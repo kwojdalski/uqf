@@ -91,7 +91,7 @@ def resolve(runtime: str, root: Path, explicit: list[Path] | tuple[Path, ...] = 
     members: dict[str, Member] = {}
     for folder, source in wanted:
         if not bundles.is_bundle(folder):
-            raise BundleError(f"{folder} holds no {bundles.MANIFEST} - it is not a bundle")
+            raise BundleError(bundles.not_a_bundle(folder))
         bundle = bundles.read_bundle(folder)
         seen = members.get(bundle.name)
         if seen is None:

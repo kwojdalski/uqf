@@ -215,3 +215,30 @@ def test_a_python_version_file_with_a_patch_release_is_compared(tmp_path):
     ]
     same = _tree(tmp_path / "b", {**files, "python/uqs/.python-version": "# pin\n3.14.1\n"})
     assert tp.problems(same, _pins("python")) == []
+
+
+def test_every_road_a_workflow_sets_up_a_python_by_is_compared(tmp_path):
+    """#3402: only setup-uv's python-version and `uv run --python` were read, so
+    setup-python, `uv sync --python` and `uv python install` passed any version."""
+    extra = """\
+jobs:
+  x:
+    steps:
+      - uses: actions/setup-python@abc # v5
+        with:
+          python-version: "3.11"
+      - run: uv sync --python 3.12
+      - run: uv python install 3.13
+"""
+    root = _tree(
+        tmp_path,
+        {
+            "pyproject.toml": 'requires-python = ">=3.14"\ntarget-version = "py314"\n',
+            "python/uqs/pyproject.toml": 'requires-python = ">=3.14"\n',
+            ".github/workflows/ci.yml": CI,
+            ".github/workflows/extra.yml": extra,
+        },
+    )
+    said = tp.problems(root, _pins("python"))
+    assert [p.split(":")[1] for p in said] == ["7", "8", "6"], said
+    assert all(p.startswith(".github/workflows/extra.yml:") for p in said)

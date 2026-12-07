@@ -94,6 +94,17 @@ def test_an_unknown_job_is_a_lookup_miss_not_a_q_trace(monkeypatch):
         uptime.gaps(paths_for_root(UQF_ROOT), "demo_deals_backfill", *DAY)
 
 
+def test_a_reaction_or_a_process_is_named_for_what_it_is(monkeypatch):
+    """ERRMSG3-9: both were "no streaming job X - `uqs job list` names them",
+    and job list lists the reaction, and the process's job."""
+    monkeypatch.setattr(uptime.runs, "query", lambda *_a, **_k: pytest.fail("q started"))
+    with pytest.raises(UqsError, match="^rebuild_positions is a reaction: it runs on its"):
+        uptime.gaps(paths_for_root(UQF_ROOT), "rebuild_positions", *DAY)
+    with pytest.raises(UqsError, match="^demo_deals_feed1 is a process, not a job: it runs .*"
+                       "demo_deals_feed - name the job"):  # fmt: skip
+        uptime.gaps(paths_for_root(UQF_ROOT), "demo_deals_feed1", *DAY)
+
+
 def test_an_empty_range_is_refused():
     with pytest.raises(UqsError, match="the range is empty"):
         uptime.gaps(paths_for_root(UQF_ROOT), "fx_markout", DAY[1], DAY[0])

@@ -59,14 +59,20 @@ DbOpt = Annotated[
 ]
 SessionOpt = Annotated[
     str | None,
-    typer.Option("--session", metavar="ID", help="Only events from this browser session id"),
+    typer.Option(
+        "--session",
+        metavar="ID",
+        help="Only events from this browser session id, or one starting with it (the table "
+        "shows 8 characters)",
+    ),
 ]
 RequestOpt = Annotated[
     str | None,
     typer.Option(
         "--request",
         metavar="ID",
-        help="Only events correlated by this request id: one operation, browser and server",
+        help="Only events correlated by this request id, or one starting with it: one "
+        "operation, browser and server",
     ),
 ]
 ActionOpt = Annotated[

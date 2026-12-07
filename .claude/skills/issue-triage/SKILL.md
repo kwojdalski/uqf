@@ -31,14 +31,24 @@ If the user provided an issue number, use that. Otherwise:
 gh issue list --state open --limit 100 --json number,title,labels,createdAt
 ```
 
-Select the highest-severity open issue using this label priority order: 1.
-`critical` / `severity:critical` / `P0` 2. `high` / `severity:high` / `P1` 3.
-`bugfinder` (auto-created by the bugfinder skill) 4. `medium` /
-`severity:medium` / `P2` 5. `low` / `severity:low` / `P3` 6. No severity label
-(fall back to oldest open issue)
+#### Selection rule
 
-If multiple issues share the same severity tier, pick the oldest (lowest issue
-number).
+This rule is shared with `auto-issue-triage`, so two sessions triaging the same
+backlog pick the same issue. Change it in both places or neither.
+
+A defect is ranked by `severity:*` and an idea by `priority:*` (uqf-developer
+W12). Rank the open issues by tier:
+
+1. `severity:critical`
+2. `severity:high` or `priority:high`
+3. `bugfinder` (auto-created by the bugfinder skill)
+4. `severity:medium` or `priority:medium`
+5. `severity:low` or `priority:low`
+6. no rank label
+
+Within a tier, pick the oldest (lowest issue number). Never give an idea a
+`severity:*` label: an unranked issue gets the one rank label its kind calls for -
+`severity:*` for a defect, `priority:*` for an idea.
 
 ### 3. Fetch full issue details
 
@@ -55,8 +65,9 @@ custom message thrown via ` '"..." `)
 ### 4. Investigate the codebase
 
 Use Read and Bash tools to inspect the relevant code. Do not guess --- verify.
-Run the test suite if the claim is testable:
-`export QHOME=~/.kx PATH="$HOME/.kx/bin:$PATH" && q tests/run_tests.q`.
+Run the module's tests if the claim is testable:
+`export QHOME=~/.kx PATH="$HOME/.kx/bin:$PATH" && q tests/run_tests.q -files test_<module>.q`
+(targeted only, never the whole suite: uqf-developer W5).
 
 For **bug reports**: - Find the exact file and line the issue refers to (or the
 closest relevant code) --- `src/<area>/<module>.q` (areas such as `foundation`,

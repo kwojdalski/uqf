@@ -9,6 +9,11 @@ import {
 import type { RemoteDeleteResponse } from "./api/services";
 import { inspectionRefusal, useCapabilities } from "./capabilities";
 
+/** An error's own text: `String(error)` prefixed it with "Error: " (WEB3-8). */
+function messageOf(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure);
+}
+
 export function FileDelete({
   target,
   dest,
@@ -61,7 +66,7 @@ export function FileDelete({
             failure.status >= 400 &&
             failure.status < 500
             ? `Deletion refused: ${failure.message}`
-            : `Deletion outcome may be unknown: ${String(failure)}. Inspect the listing before retrying.`,
+            : `Deletion outcome may be unknown: ${messageOf(failure).replace(/\.$/, "")}. Inspect the listing before retrying.`,
         );
         return;
       }
@@ -70,7 +75,7 @@ export function FileDelete({
         await onRefresh();
       } catch (failure) {
         setRefreshError(
-          `Deletion results were received, but refreshing the listing failed: ${String(failure)}`,
+          `Deletion results were received, but refreshing the listing failed: ${messageOf(failure)}`,
         );
       }
     } finally {

@@ -264,6 +264,25 @@ def test_a_manual_only_gate_hook_gates_nothing(run):
     assert "NO LINT GATE  none of ('ruff', 'ruff-format') runs on a commit or push" in out
 
 
+@pytest.mark.parametrize(
+    ("hook", "neuter", "gate"),
+    [
+        ("ruff", "        args: [--exit-zero]\n", None),
+        ("python-tests", '        entry: "true"\n', "NO TEST GATE"),
+        ("ty", "        entry: echo ty\n", "NO TYPE GATE"),
+    ],
+)
+def test_a_gate_hook_that_cannot_fail_gates_nothing(run, hook, neuter, gate):
+    """#3402: the gate looked only at hook ids, so `ruff --exit-zero` or an entry of
+    `true` counted as full coverage though it could never fail a commit."""
+    config = _config("^lib/").replace(f"id: {hook}\n", f"id: {hook}\n{neuter}")
+    if gate is None:  # ruff alone neutered: ruff-format still lints every file
+        config = config.replace("id: ruff-format\n", f"id: ruff-format\n{neuter}")
+        gate = "NO LINT GATE"
+    code, out = run(config)
+    assert code == 1 and gate in out, out
+
+
 def test_default_stages_apply_to_a_hook_without_its_own(run):
     code, out = run("default_stages: [manual]\n" + _config("^lib/"))
     assert code == 1 and "NO TEST GATE" in out

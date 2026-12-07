@@ -21,8 +21,14 @@
 / Rejecting empty and reversed intervals at construction is what stops a
 / zero-width backfill reporting success: a window where from=to covers
 / nothing, so recording it as coverage would claim completeness for no data.
-/ @throws error if the interval is empty or reversed
+/ A null or infinite end is refused too (#3389): null is the smallest value
+/ and 0W the largest, so [0N;t) passed and one claim covered all of history.
+/ @throws error if the interval is empty or reversed, or an end is null or infinite
+/ @eg .qetl.coverage.require_interval[0Np;2026.01.02D00:00]  ->  throws
 .qetl.coverage.require_interval:{[range_from;range_to]
+    if[any {[x] w:(abs type x)$0W; (null x) or x in (neg w;w),-0w 0w} each (range_from;range_to);
+        '"require_interval: both ends must be finite and not null, got [",
+         string[range_from],"; ",string[range_to],")"];
     if[not range_to>range_from;
         '"require_interval: must be non-empty and forward-going, got [",
          string[range_from],"; ",string[range_to],")"];

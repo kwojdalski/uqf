@@ -279,7 +279,7 @@ def migrate(
             "it cannot be combined with --rename or --cast"
         )
     if not reset_empty and not renames and not casts:
-        raise UqsError("name at least one --rename or --cast")
+        raise UqsError("name an operation: --rename, --cast or --reset-empty")
 
     given = hdb if hdb is not None else paths.hdb_dir
     if given.is_symlink():

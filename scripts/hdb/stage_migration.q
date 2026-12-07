@@ -153,6 +153,24 @@ if[mode~"check"; -1 "CHECKED|",string rows; exit 0];
 / PeachQ writes the enumerated column without its attribute: each one the
 / source held is set on the staged file itself, as KDB-X already wrote it.
 {[dir;c;a] if[(not null a) and not a~attr get ` sv dir,c; @[dir;c;a#]]}[hsym `$stage_dir]'[target_cols;source_attrs];
+/ Compress a staged column as its source column was: a plain set wrote every
+/ staged column uncompressed, roughly ten times the disk until housekeeping
+/ recompressed it (OPSSCR3-9; alter -cast keeps compression the same way).
+/ Its files are unlinked before the write: the values read from them stay
+/ mapped, and a file is never truncated under its own mapping.
+/ @param sdir the source table directory
+/ @param tdir the staged table directory
+/ @param s the source column
+/ @param c the staged column
+/ @return nothing; the staged column is rewritten when the source is compressed
+recompress:{[sdir;tdir;s;c]
+    z:-21!` sv sdir,s;
+    if[not count z; :()];
+    f:` sv tdir,c;
+    v:get f;
+    {[p] if[not ()~key p; hdel p]} each {[tdir;n] ` sv tdir,n}[tdir] each (c;`$string[c],"#";`$string[c],"##");
+    (f;z`logicalBlockSize;z`algorithm;z`zipLevel) set v;}
+recompress[source_dir;hsym `$stage_dir]'[source_for;target_cols];
 if[count lost:target_cols where not source_attrs~'{[dir;c] attr get ` sv dir,c}[hsym `$stage_dir] each target_cols;
     fail "the staged ",(","sv string lost)," lost the source's attribute"];
 staged:select from get hsym `$stage_dir,"/";

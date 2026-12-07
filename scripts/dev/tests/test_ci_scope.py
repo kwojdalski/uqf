@@ -371,6 +371,23 @@ def test_the_q_job_s_python_is_read_from_its_imports():
     assert not any(f.startswith("python/uqf_frontend/") for f in found)
 
 
+def test_the_q_job_s_tooling_loaded_by_path_is_in_the_q_group():
+    """DEVSCR3-12: conftest loads stack_guard, checkout_guard and pytest_shards by path,
+    and full_suite.py --bundles runs bundle_suite.py, which imports uqs.stack.bundles:
+    none was in the q group, so a change to them ran neither group on a pull request."""
+    found = scope.imported(scope.Q_ENTRIES)
+    assert {
+        "scripts/dev/stack_guard.py",
+        "scripts/dev/checkout_guard.py",
+        "scripts/dev/pytest_shards.py",
+        "scripts/dev/bundle_suite.py",
+        "python/uqs/src/uqs/stack/bundles.py",
+        "python/uqs/src/uqs/scaffold/write.py",
+    } <= found
+    s = scope.decide([("M", "scripts/dev/stack_guard.py")], None)
+    assert scope.for_pull_request(s).q
+
+
 def test_the_cli_writes_the_outputs_and_the_summary(tmp_path):
     out, summary = tmp_path / "out", tmp_path / "summary.md"
     subprocess.run(

@@ -162,6 +162,18 @@
 / @private
 .qetl.io.first_seen:{[k] (til count k)=k?k}
 
+/ Private: refuse a batch with a null guid in a row_key column. PeachQ's `?`
+/ and `in` never find 0Ng in a guid column (`=` does), so a stored null key was
+/ never matched and `ignore appended its twin where KDB-X ignored it (#3388).
+/ A null guid identifies nothing, so it is refused at write, the same on every q.
+/ @private
+.qetl.io.require_guid_keys:{[target;batch;kc]
+    g:kc where {[batch;c] 2h=type batch c}[batch] each kc;
+    n:{[batch;c] sum null batch c}[batch] each g;
+    if[any n>0;
+        '"on_conflict: ",string[target],"'s row_key ",(", " sv string g where n>0)," holds a null guid in ",
+         string[sum n]," row(s) - a null guid identifies no row, so it cannot be a key"]}
+
 / Private: true at the last occurrence of each row of `k`.
 / @private
 .qetl.io.last_seen:{[k] n:count k; (til n)=(n-1)-(reverse k)?k}
@@ -202,6 +214,7 @@
         if[not (exec t from meta existing)~exec t from meta batch;
             '"on_conflict: ",string[opts`target],"'s batch types differ from what it holds"]];
     if[`append=strategy; :existing,batch];
+    .qetl.io.require_guid_keys[opts`target;batch;kc];
     if[`ignore=strategy;
         fresh:batch where .qetl.io.first_seen kc#batch;
         :existing,fresh where not (kc#fresh) in kc#existing];

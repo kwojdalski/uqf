@@ -267,7 +267,32 @@ it("fetches a diff on demand: text as a diff, binary as sizes and hashes", async
   expect(binary.tagName).toBe("P");
   expect(binary).toHaveTextContent("binary - not diffed");
   expect(binary).toHaveTextContent(shortHash(NEW));
+  // A created file has no previous version: "none", never the "0 B" of a
+  // real empty file (WEB3-16)
+  expect(binary).toHaveTextContent("binary - not diffed: none (-)");
+  expect(binary).not.toHaveTextContent("0 B");
   expect(calls).toContain(`diff ${PUSH} shared/config/new.bin`);
+});
+
+it("closes the open push when showing another fails, so Restore cannot act on it (WEB3-9)", async () => {
+  const OTHER = "20261105T000000000Z-00000003";
+  const { ops } = fakeOps({
+    list: async () => ({
+      ...HISTORY,
+      pushes: [...HISTORY.pushes, { ...HISTORY.pushes[0], push_id: OTHER }],
+      total: 2,
+    }),
+    show: async (_t, push) => {
+      if (push === OTHER) throw new ApiError("target prod-a: ssh: timed out");
+      return DETAIL;
+    },
+  });
+  view(ops);
+  await showPush();
+  fireEvent.click(screen.getByRole("button", { name: `Show push ${OTHER}` }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("timed out");
+  expect(screen.queryByRole("region", { name: `Push ${PUSH}` })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Restore…" })).toBeNull();
 });
 
 it("restores only after the plan is confirmed, once, then reloads", async () => {

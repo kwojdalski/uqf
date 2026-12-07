@@ -477,3 +477,19 @@ def test_every_stack_module_resolves_q_from_the_runtime_environment():
         f.name for f in stack.glob("*.py") if bare.search(f.read_text()) and f.name not in _SHELL_Q
     )
     assert found == []
+
+
+def test_status_with_a_removed_variable_still_names_the_q_it_found(tmp_path):
+    """#3402: with UQF_Q_IMPL set, the headline read "not runnable (no q found)"
+    though QCMD named a working q; the problem came only in a later warning."""
+    q = _fake_q(tmp_path, "kdbx")
+    status = interpreter_status(_env(QCMD=str(q), UQF_Q_IMPL="kdbx"))
+    assert (status.binary, status.actual) == (q, "kdbx")
+    assert status.problem is not None and "UQF_Q_IMPL is no longer read" in status.problem
+    assert "no q found" not in listing.interpreter_line(status)
+
+
+def test_the_headline_of_a_qcmd_with_arguments_names_the_problem(tmp_path):
+    """#3402: the headline said "no q found" where the problem was QCMD's arguments."""
+    status = interpreter_status({"PATH": str(tmp_path), "QCMD": "q -s 4"})
+    assert "names a command with arguments" in listing.interpreter_line(status)

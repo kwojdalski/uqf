@@ -372,7 +372,8 @@
 .qetl.run.migration_plan:{[]
     path:hsym `$.qetl.run.table_path[`etl_runs];
     if[()~key path; :`state`needed`action`rows`refusal!(`absent;0b;`none;0;"")];
-    t:get path;
+    / read as reload reads it: an unreadable file is refused naming the restore, not a bare 'parse
+    t:.qetl.job.bounded.state.durable_get_exact["migrate";1_string path];
     c:asc cols t;
     if[c~asc .qetl.run.run_schema; :`state`needed`action`rows`refusal!(`current;0b;`none;0;"")];
     if[c~asc .qetl.run.previous_schema; :`state`needed`action`rows`refusal!(`previous;1b;`upgrade;count t;"")];
@@ -399,10 +400,12 @@
         plan:.qetl.run.migration_plan[];
         if[`refuse~plan`action; 'plan`refusal];
         if[not plan`needed; :0];
-        t:get path;
+        t:.qetl.job.bounded.state.durable_get_exact["migrate";1_string path];
         t:update dataset:`, source_version:`, range_from:0Np, range_to:0Np, width:0Nn,
             windows_planned:0N, windows_completed:0N, windows_failed:0N, rows_published:0N from t;
-        path set .qetl.run.run_schema xcols t;
+        / durably, as every other ledger writer: a plain `set` killed mid-write left a torn
+        / file that the upgrade, its preview and every worker then refused (#3389)
+        .qetl.job.bounded.state.durable_set[1_string path;.qetl.run.run_schema xcols t];
         count t};
         enlist path]}
 

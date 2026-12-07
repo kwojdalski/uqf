@@ -188,13 +188,14 @@ def test_show_json_has_the_record_and_the_parameters_as_q_text(store, monkeypatc
     )  # those are the record's, not parameters
 
 
-def test_an_unknown_snapshot_is_a_usage_error_naming_the_id(store, monkeypatch, log_text):
+def test_an_unrecorded_snapshot_is_refused_naming_the_id(store, monkeypatch, log_text):
+    # exit 1, as an unknown run or job is: the command line is well formed, so not 2
     code, out, err = _run(monkeypatch, log_text, "data", "snapshot", "show", "markout_nope")
-    assert code == 2
+    assert code == 1
     assert "markout_nope" in out + err
     assert "uqs data snapshot list" in out + err
     code, out, _ = _run(monkeypatch, log_text, "data", "snapshot", "show", "markout_nope", "--json")
-    assert code == 2
+    assert code == 1
     doc = _json(out)
     assert doc["ok"] is False and "markout_nope" in doc["error"]
 

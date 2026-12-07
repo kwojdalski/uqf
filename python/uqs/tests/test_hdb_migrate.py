@@ -150,6 +150,40 @@ def test_the_documented_eight_argument_form_stages_as_a_migrate(hdb, q_binary, t
     )
 
 
+COMPRESS = """\
+d:.Q.par[hsym `$first .z.x;2026.01.01;`trade];
+{[d;c] f:` sv d,c; v:get f; t:` sv d,`$string[c],".z"; (t;17;2;6) set v; hdel f;
+    system "mv '",(1_string t),"' '",(1_string f),"'"}[d] each `sym`px;
+exit 0
+"""
+#: What each staged column's -21! says, as name:algorithm (0 for a file written plain).
+ALGOS = """\
+d:hsym `$first .z.x;
+{[d;c] z:-21!` sv d,c; -1 string[c],":",string $[count z; z`algorithm; 0]}[d] each get ` sv d,`.d;
+exit 0
+"""
+
+
+def test_a_compressed_column_is_staged_compressed_as_it_was(hdb, q_binary, tmp_path):
+    """#3405 OPSSCR3-9: the staged rewrite was a plain set, which decompressed every
+    column of a compressed partition."""
+    for name, text in (("compress.q", COMPRESS), ("algos.q", ALGOS)):
+        (tmp_path / name).write_text(text)
+    made = _run(q_binary, tmp_path / "compress.q", hdb.hdb_dir)
+    assert made.returncode == 0, made.stdout + made.stderr
+    schema = tmp_path / "database.q"
+    schema.write_text(SCHEMA)
+    stage = tmp_path / "stage"
+    script = ROOT / "scripts" / hdb_migrate.STAGE_SCRIPT
+    args = (hdb.hdb_dir, schema, "2026.01.01", "trade", stage, "px", "price", "price")
+    result = _run(q_binary, script, *args)
+    assert any(line.startswith("STAGED|2|") for line in result.stdout.splitlines()), (
+        result.stdout + result.stderr
+    )
+    said = _run(q_binary, tmp_path / "algos.q", stage).stdout.split()
+    assert said == ["time:0", "sym:2", "price:2"], said
+
+
 def test_an_hdb_named_by_hdb_is_the_one_migrated_and_locked(hdb, tmp_path):
     """#2237: `data migrate --hdb DIR` - the root it migrates, and the one whose
     write lock it takes, is DIR, not this runtime's."""
@@ -710,3 +744,9 @@ def test_a_migration_keeps_the_sort_attribute_the_partition_holds_not_the_declar
     read.write_text('-1 "attr=",string attr get hsym `$first .z.x; exit 0\n')
     out = _run(q_binary, read, stage / "sym").stdout
     assert "attr=p" in out, out
+
+
+def test_no_operation_names_all_three(hdb):
+    """ERRMSG3-13: the refusal named --rename and --cast but not --reset-empty."""
+    with pytest.raises(UqsError, match="--rename, --cast or --reset-empty"):
+        hdb_migrate.migrate(hdb, "trade", DAY, {}, set())

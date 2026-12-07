@@ -24,6 +24,9 @@
 .qt.fixture.cov.add:{[a;b] a+b};
 .qt.fixture.cov.branch:{[x] $[x>0;`pos;`neg]};
 .qt.fixture.cov.guard:{[x] if[x>0; :`positive]; `other};
+.qt.fixture.cov.returns:{[x] $[x>0;:`pos;`neg]};
+.qt.fixture.cov.signals:{[x] $[x>0;'`pos;`neg]};
+.qt.fixture.cov.trapped:{[x] @[.qt.fixture.cov.signals;x;{[e] e}]};
 .qt.fixture.cov.loop:{[n] r:0; do[n; r+:1]; r};
 .qt.fixture.cov.several:{[] a:1; b:2; a+b};
 .qt.fixture.cov.nested:{[x] g:{[y] y*2}; g x};
@@ -100,6 +103,19 @@
     .cov.run[.qt.fixture.cov.branch;enlist 1;.qt.cov.only[`.qt.fixture.cov.branch]];
     .qunit.assertEquals[(.qt.fixture.cov.branch[1];.qt.fixture.cov.branch -1);`pos`neg;
         "both arms still produce what they always did"]};
+
+/ #3402: an arm that returns or signals left before the probe wrapped around
+/ it ran, so a branch the tests take was reported as never taken.
+.qt.cov.test_an_arm_that_returns_is_counted:{[t]
+    r:.cov.run[.qt.fixture.cov.returns;enlist 1;.qt.cov.only[`.qt.fixture.cov.returns]];
+    .qunit.assertEquals[first r`blockIterations;1 0;"the returning arm ran once"];
+    .qunit.assertEquals[(.qt.fixture.cov.returns 1;.qt.fixture.cov.returns -1);`pos`neg;
+        "and it still returns what it did"]};
+
+.qt.cov.test_an_arm_that_signals_is_counted:{[t]
+    r:.cov.run[.qt.fixture.cov.trapped;enlist 1;.qt.cov.only[`.qt.fixture.cov.signals]];
+    .qunit.assertEquals[first r`blockIterations;1 0;"the signalling arm ran once"];
+    .qunit.assertEquals[.qt.fixture.cov.trapped 1;"pos";"and it still signals what it did"]};
 
 .qt.cov.test_an_if_arm_is_a_block_as_well_as_a_statement:{[t]
     r:.cov.run[.qt.fixture.cov.guard;enlist -1;.qt.cov.only[`.qt.fixture.cov.guard]];

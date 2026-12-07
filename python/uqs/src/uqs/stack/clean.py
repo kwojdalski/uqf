@@ -86,8 +86,8 @@ def clean_targets(paths: UqsPaths, match: str | None = None) -> list[CleanTarget
             # where the link pointed (STACKA-18)
             raise UqsError(
                 f"{root} is a symlink to {root.resolve()}: clean would remove only the link "
-                "and leave the data there. `--match .` removes what is under it and keeps "
-                "the link; or remove the target yourself"
+                "and leave the data there. `--match '^[^/]+$'` removes everything under it, "
+                "tplogs/ included, and keeps the link; or remove the target yourself"
             )
         return [(root, _entry_size(root))]
     try:

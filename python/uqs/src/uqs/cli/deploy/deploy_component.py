@@ -105,12 +105,12 @@ def _build(
         deploy_out.failed(
             command, "arguments", ValueError(f"--python and --arch are for python, not {component}")
         )
+    root = repo_root()
     if python is not None:
         try:
-            python_runtime.check_version(python)
+            python_runtime.check_version(python, default_python(root))
         except ReleaseError as exc:
             deploy_out.failed(command, exc.stage, exc)
-    root = repo_root()
     out = output or root / DEFAULT_OUTPUT
     if dry_run:
         detail = (

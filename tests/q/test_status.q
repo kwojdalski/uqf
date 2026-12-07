@@ -232,3 +232,13 @@
     .qunit.assertEquals[0<count .qt.qetl.status.write[`failed;"again"];1b;"a failure can still be reported"];
     (hsym `$p) 0: enlist "";
     .qunit.assertEquals[0<count .qt.qetl.status.write[`starting;""];1b;"and a new run can begin"]};
+
+/ #3389 COREA3-13: a readable state this version does not know (a newer
+/ release's after a rollback, a hand edit) refused every write, so the worker
+/ could neither start nor record its failure. It is treated as unreadable.
+.qt.qetl.status.test_an_unknown_previous_state_allows_a_new_run_or_a_failure:{[t]
+    .qunit.assertEquals[.qetl.status.require_transition[`partial;`starting];1b;"a new run can begin"];
+    .qunit.assertEquals[.qetl.status.require_transition[`partial;`failed];1b;"a failure can be recorded"];
+    .qunit.assertThrows[.qetl.status.require_transition[`partial;];`running;
+        "require_transition: the previous status is unknown (partial), so running could hide a recorded failure*";
+        "progress still cannot follow a state it cannot judge"]};

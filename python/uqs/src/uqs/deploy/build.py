@@ -77,6 +77,7 @@ from uqs.deploy.payload import (
 from uqs.logger import get_logger
 from uqs.paths import repo_root
 from uqs.runtimes import DEFAULT_RUNTIME
+from uqs.stack import bundles as bundle_folders
 
 log = get_logger()
 
@@ -143,8 +144,8 @@ def stage_bundles(
     folders = []
     for b in bundles:
         folder = Path(b).resolve()
-        if not (folder / "bundle.json").is_file():
-            raise ReleaseError("bundle", f"{b} holds no bundle.json - it is not a bundle")
+        if not bundle_folders.is_bundle(folder):
+            raise ReleaseError("bundle", bundle_folders.not_a_bundle(folder, b))
         folders.append(str(folder))
     # The docs too, though a release never ships them: the generator
     # rewrites the derived tables in them, and refuses a tree without them.

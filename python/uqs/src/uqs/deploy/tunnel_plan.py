@@ -157,10 +157,16 @@ def plan(
         d = by_name[name]
         port = local.get(name, d.port + offset)
         if not MIN_LOCAL_PORT <= port <= MAX_PORT:
+            # named by where the port came from, and which way to move it (#3396 CLIB3-17)
+            if name in local:
+                fix = f"give --local {name}:PORT a port in that range"
+            else:
+                way = "larger" if port < MIN_LOCAL_PORT else "smaller"
+                fix = (f"--local-offset {offset} puts it there: give a {way} --local-offset, "
+                       f"or --local {name}:PORT")  # fmt: skip
             raise TunnelPlanError(
                 "invalid_port",
-                f"{name}: local port {port} is outside {MIN_LOCAL_PORT}-{MAX_PORT} - "
-                "give another with --local PROC:PORT, or a smaller --local-offset",
+                f"{name}: local port {port} is outside {MIN_LOCAL_PORT}-{MAX_PORT} - {fix}",
             )
         mappings.append(
             TunnelMapping(

@@ -399,3 +399,13 @@ def test_every_profile_is_declared_by_some_runtime():
 
 def test_the_torq_feed_profile_is_essential_with_the_starter_packs_feed():
     assert profiles.resolve(["feed"]) == (*profiles.resolve(["essential"]), "feed1")
+
+
+@pytest.mark.parametrize("profile", ["feed", "full", "capture"])
+def test_a_profile_that_starts_feed1_is_charged_its_plant_slot(profile):
+    """#3402: feed1 publishes through stp1, but the budget reused the default start's
+    vendored clients, which leave it out, so an over-budget start was let through."""
+    members = profiles.resolve([profile])
+    assert "feed1" in members
+    without = [p for p in members if p != "feed1"]
+    assert profiles.plant_slots(members) == profiles.plant_slots(without) + 1

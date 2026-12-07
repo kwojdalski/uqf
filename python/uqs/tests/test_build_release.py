@@ -268,6 +268,39 @@ def test_q_exclude_without_q_version_is_refused_as_a_usage_error(tmp_path, monke
     assert r.exit_code == 2
 
 
+def test_a_dry_run_refuses_a_q_version_and_a_python_the_build_cannot_use(tmp_path):
+    """#3396: --q-version was checked only after the bundles were staged (CLIB3-6),
+    and a --python below requires-python passed (CLIB3-8)."""
+    root = tmp_path / "tree"
+    clean, _ = _tools(_tree(root))
+    with pytest.raises(artifact.ReleaseError, match="--q-version '3.9' must be one of 4.0"):
+        build_checks.checked(root, "uqf", q_target="3.9", runner=clean)
+    with pytest.raises(artifact.ReleaseError, match="--python 3.13 is older than .*>=3.14"):
+        build_checks.checked(root, "uqf", python="3.13", runner=clean)
+    assert build_checks.checked(root, "uqf", python="3.14", q_target="4.0", runner=clean)
+
+
+def test_the_computed_names_waiver_without_q_version_is_refused(monkeypatch):
+    """#3396 CLIB3-7: the waiver only affects a conversion; without one it was warned
+    about as a bypass and did nothing."""
+    from typer.testing import CliRunner
+
+    from uqs import cli
+
+    monkeypatch.setattr(release_build, "build", lambda *a, **k: pytest.fail("built"))
+    argv = ["deploy", "build", "--dry-run", "--override", "allow-computed-names", "--reason", "x"]
+    assert CliRunner().invoke(cli.app, argv).exit_code == 2
+
+
+def test_a_component_python_below_requires_python_is_refused():
+    from typer.testing import CliRunner
+
+    from uqs import cli
+
+    argv = ["deploy", "component", "build", "python", "--python", "3.9", "-n"]
+    assert CliRunner().invoke(cli.app, argv).exit_code == 2
+
+
 # --- the artifact ------------------------------------------------------------
 
 
@@ -576,3 +609,11 @@ def test_an_extracted_release_runs_uqs_config_sources_from_its_own_files(tmp_pat
     shown = _uqs_from(release, elsewhere, "config", "sources")
     assert shown.returncode == 0, shown.stdout + shown.stderr
     assert "transports.csv" not in shown.stdout + shown.stderr
+
+
+def test_a_directory_given_as_the_artifact_is_named_as_one(tmp_path):
+    """ERRMSG3-14: a folder that exists was told "no artifact at"."""
+    with pytest.raises(artifact.ReleaseError, match="is a directory, not an archive"):
+        artifact.checked_archive(tmp_path, artifact.MANIFEST)
+    with pytest.raises(artifact.ReleaseError, match="no artifact at"):
+        artifact.checked_archive(tmp_path / "nosuch.tar.gz", artifact.MANIFEST)
