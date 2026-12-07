@@ -27,6 +27,34 @@ function failure(error: unknown): ApiError {
   return error instanceof ApiError ? error : new ApiError(String(error));
 }
 
+/** The remedy for a refusal that names the API's `local` or `offset`
+ *  parameter (a local port out of range, or two mappings on one port), which
+ *  this panel has no field for (WEB3-7). The panel stays a selection of
+ *  processes: the override is uqs's own, so the remedy is the command that
+ *  takes it. null when the message names neither. */
+export function localPortRemedy(
+  target: string,
+  message: string | null | undefined,
+): string | null {
+  if (!message || !/\blocal=\S+:PORT\b|\boffset\b/.test(message)) return null;
+  return (
+    "This panel cannot set a local port or an offset. Plan the tunnel with " +
+    `uqs instead: uqs target tunnel plan ${target} --local PROC:PORT ` +
+    "(or --local-offset N)."
+  );
+}
+
+function LocalPortRemedy({
+  target,
+  message,
+}: {
+  target: string;
+  message: string | null | undefined;
+}) {
+  const remedy = localPortRemedy(target, message);
+  return remedy ? <p>{remedy}</p> : null;
+}
+
 /** What a mapping is, in words: uqs's own state, and whether its local
  *  port answers now. A mapping is never "connected" on the plan's word. */
 export function mappingMarks(mapping: TunnelMapping): string[] {
@@ -143,12 +171,19 @@ export function ConnectionRows({ mappings }: { mappings: TunnelMapping[] }) {
   );
 }
 
-function CheckResult({ check }: { check: TunnelCheck }) {
+function CheckResult({
+  target,
+  check,
+}: {
+  target: string;
+  check: TunnelCheck;
+}) {
   if (check.error)
     return (
       <div className="notice error" role="alert">
         <strong>Check failed: {check.category}</strong>
         <p>{check.error}</p>
+        <LocalPortRemedy target={target} message={check.error} />
         {check.category && check.categories[check.category] && (
           <p>{check.categories[check.category]}</p>
         )}
@@ -315,6 +350,7 @@ export function TunnelPanel({
         <div className="notice error" role="alert">
           <strong>Could not plan the tunnel</strong>
           <p>{plan.error.message}</p>
+          <LocalPortRemedy target={target} message={plan.error.message} />
           {plan.error.status === 401 && (
             <p>Enter the write token in the Services view, then refresh.</p>
           )}
@@ -369,9 +405,15 @@ export function TunnelPanel({
                 <div className="notice error" role="alert">
                   <strong>Could not run the check</strong>
                   <p>{current.error.message}</p>
+                  <LocalPortRemedy
+                    target={target}
+                    message={current.error.message}
+                  />
                 </div>
               )}
-              {current.data && <CheckResult check={current.data} />}
+              {current.data && (
+                <CheckResult target={target} check={current.data} />
+              )}
             </>
           )}
         </>
@@ -442,6 +484,7 @@ export function FleetConnections() {
         <div className="notice error" role="alert">
           <strong>Could not plan the tunnel</strong>
           <p>{plan.error.message}</p>
+          <LocalPortRemedy target={target} message={plan.error.message} />
         </div>
       )}
       {plan.data && <ConnectionRows mappings={plan.data.mappings} />}

@@ -148,7 +148,8 @@ def symbols(value: str) -> tuple[str, ...]:
     """A symbol value: `` `a`b ``, `` enlist `a ``, `` enlist[`a] ``, `` (enlist `a) ``,
     `` (),`a ``, `` (`a;`b) ``, `` `a,`b `` or an empty `` `symbol$() ``, `` `$() `` or
     `` 0#`a ``; a name, verb, cast or take beside a symbol is refused, never read.
-    One with no symbol at all (a computed list) still reads as one name (#3391).
+    One with no symbol at all still reads as one name, on purpose: a bundled
+    sidecar computes its `subscribe_to`, which only q can evaluate (MODSCAF3-10).
 
     Each spelling q reads as the same symbol list reads as the same tuple: the
     word `enlist` and the brackets, parentheses, `;` and `,` around the symbols
