@@ -186,12 +186,16 @@
     $[count named; first named; `]}
 
 / Private: does `reason` name topic `tp` whole - not as part of a longer name?
+/ A "." after the name that is not followed by a topic character ends a
+/ sentence: "topic orders." names orders, "topic orders.dlq" does not.
 / @private
 .qetl.kafka.diag.names_topic:{[reason;tp]
     s:string tp;
     i:reason ss s;
     tc:.qetl.kafka.diag.topic_chars;
-    any (not reason[i-1] in tc) and not reason[i+count s] in tc}
+    after:reason i+count s;
+    ended:(not after in tc) or (after=".") and not reason[1+i+count s] in tc;
+    any (not reason[i-1] in tc) and ended}
 
 / Private: log, and never throw.
 / @private

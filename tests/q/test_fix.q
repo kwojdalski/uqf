@@ -248,3 +248,28 @@
     .qunit.assertThrows[f;"20261001-10:00:00,123";"fix: bad_value: tag 60=20261001-10:00:00,123 is not a UTCTimestamp*";"a comma before the fraction"];
     .qunit.assertThrows[f;"20261001-10:00:00.12a";"fix: bad_value: tag 60=20261001-10:00:00.12a is not a UTCTimestamp*";"a letter in the fraction"];
     .qunit.assertEquals[f "20261001-10:00:00.123456";2026.10.01D10:00:00.123456;"microseconds read"]};
+
+/ #3404 CORED3-3: an infinity is refused by name; a real and an int are written like a float and a long.
+.qt.qetl.fix.test_infinities_are_refused_and_reals_and_ints_are_written:{[t]
+    e:.qetl.fix.encode[`fix;"|"];
+    .qunit.assertThrows[e;`source_time`sym!(0Wp;`BTC);"fix: source_time 0Wp is not a finite timestamp";"an infinite timestamp"];
+    .qunit.assertThrows[e;`sym`cum_qty!(`BTC;0Wj);"fix: cum_qty 0W is not a finite integer";"an infinite long"];
+    .qunit.assertThrows[e;`sym`cum_qty!(`BTC;-0Wi);"fix: cum_qty -0Wi is not a finite integer";"an infinite int"];
+    .qunit.assertEquals[e `sym`price!(`BTC;0.1e);e `sym`price!(`BTC;0.1);"a real by its own shortest text"];
+    .qunit.assertEquals[e `sym`price!(`BTC;2i);e `sym`price!(`BTC;2j);"an int as a long"]};
+
+/ #3404 CORED3-4: parse reads SOH or a pipe only, so build refuses any other separator.
+.qt.qetl.fix.test_a_separator_other_than_soh_or_a_pipe_is_refused:{[t]
+    .qunit.assertThrows[{.qetl.fix.encode[`fix;",";`sym`side!(`BTC;1j)]};::;"fix: the separator must be SOH or \"|\", not \",\"";"encode"];
+    .qunit.assertThrows[{.qetl.fix.build[",";"FIX.4.4";enlist 35j;enlist "8"]};::;"fix: the separator must be SOH or*";"build"]};
+
+/ #3404 CORED3-5: a tag or BodyLength is plain digits - no sign, no leading zero.
+.qt.qetl.fix.test_a_tag_or_body_length_with_a_sign_or_leading_zero_is_refused:{[t]
+    fixup:{[len;body] pre:"8=FIX.4.4|9=",len,"|"; pre,body,"10=",.qetl.fix.three[.qetl.fix.checksum .qetl.fix.wire[pre,body;"|"]],"|"};
+    body:"35=8|055=BTC|+54=1|";
+    .qunit.assertThrows[.qetl.fix.parse;fixup[string count body;body];"fix: malformed_field: the tag of \"055=BTC\" is not a number*";"a leading zero"];
+    body:"35=8|55=BTC|+54=1|";
+    .qunit.assertThrows[.qetl.fix.parse;fixup[string count body;body];"fix: malformed_field: the tag of \"+54=1\" is not a number*";"a sign"];
+    body:"35=8|55=BTC|54=1|";
+    .qunit.assertThrows[.qetl.fix.parse;fixup["+",string count body;body];"fix: bad_body_length: 9=+17*";"a signed BodyLength"];
+    .qunit.assertEquals[(.qetl.fix.parse fixup[string count body;body]) 55;"BTC";"the plain message still parses"]};

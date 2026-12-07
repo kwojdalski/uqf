@@ -203,7 +203,7 @@
     t:abs type v;
     .qetl.io.odbc.require_finite v;
     $[t=11h; "'",.qetl.io.odbc.escape_text[string v],"'";
-      t=10h; "'",.qetl.io.odbc.escape_text[v],"'";
+      t=10h; "'",.qetl.io.odbc.escape_text[(),v],"'";
       t=12h; "'",.qetl.io.odbc.datetime6[v],"'";
       t=14h; "'",ssr[string v;".";"-"],"'";
       t in 5 6 7h; string v;

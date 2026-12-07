@@ -237,9 +237,14 @@
         m:spec .qetl.fix.dialect.mapped col;
         if[not v in value m; '"fix: ",string[col]," ",(.Q.s1 v)," is not one of ",", " sv .Q.s1 each distinct value m];
         :string first key[m] where value[m]=v];
+    / an infinity is written as text decode cannot read back, and differently by each interpreter
+    if[-12h=type v; if[v in (-0Wp;0Wp); '"fix: ",string[col]," ",(.Q.s1 v)," is not a finite timestamp"]];
+    if[(type v) in -5 -6 -7h; if[v in (neg;::)@\:(-5 -6 -7h!(0Wh;0Wi;0W)) type v; '"fix: ",string[col]," ",(.Q.s1 v)," is not a finite integer"]];
     if[-12h=type v; :(ssr[string `date$v;".";""]),"-",string `time$v];
     if[-9h=type v; :.qetl.fix.number v];
-    if[-7h=type v; :string v];
+    / a real is written by its own shortest text, read back as the float it names
+    if[-8h=type v; :.qetl.fix.number $[0w=abs v; "f"$v; "F"$string v]];
+    if[(type v) in -5 -6 -7h; :string v];
     if[-11h=type v; :string v];
     v}
 

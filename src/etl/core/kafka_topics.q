@@ -153,7 +153,8 @@
         if[(9h=type v) or (0h=type v) and 0=count v; :.qetl.kafka.finite[who;"";v]];
         'who,"expected an array of numbers"];
     if[t=" ";
-        if[(0h=type v) and all {(9h=type x) or 0=count x} each v;
+        / an empty element is an empty array (0h), never "" or {}, which also count 0
+        if[(0h=type v) and all {(9h=type x) or (0h=type x) and 0=count x} each v;
             :{[who;i;x] .qetl.kafka.finite[who;"array ",string[i],", ";x]}[who]'[til count v;v]];
         'who,"expected an array of arrays of numbers"];
     'who,"has the undecodable declared type ",string t}
