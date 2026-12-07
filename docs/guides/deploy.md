@@ -402,11 +402,10 @@ uqs --target uat config set stp1 taskset_no=3:5
 uqs --target uat config show stp1     # taskset_no 3:5
 ```
 
-Before the first `config set`, create
-`shared/config/python/uqs/process_overrides.csv` on the server with just the
-header `procname,field,value`. Without it, the values are kept by that release
-only. See [changing a process's
-config](runtimes-and-profiles.md#changing-a-processs-config).
+Values set before `shared/config/python/uqs/process_overrides.csv` exists on the
+server are kept in the current release. The next push copies that file into
+`shared/config/`, so every later release links the same values. See [changing a
+process's config](runtimes-and-profiles.md#changing-a-processs-config).
 
 ## A server on kdb+ 4.0
 
