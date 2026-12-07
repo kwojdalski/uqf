@@ -8,21 +8,25 @@ verified. authz.py argues - rightly - that per-user authorisation is not
 reachable on a single-host demo. This is not about users. It is the difference
 between "anyone who can reach the port" and "the operator who started the API".
 
-Two checks, both only while writes are enabled, so a read-only deployment is
-exactly what it was:
+Two checks:
 
-  token   every state-changing request under /control carries
-          `Authorization: Bearer <UQF_FRONTEND_WRITE_TOKEN>`, compared in
-          constant time. The server refuses to START with writes on and no
-          token, rather than running with writes open.
-  host    every request's Host header names an allowed host. Binding to
-          127.0.0.1 does not stop a page in a browser on the same machine:
-          DNS rebinding points evil.example at 127.0.0.1, and the browser then
-          sends `Host: evil.example` to this server. Refusing a Host this
-          server was not told it is closes that.
+  token   while writes are enabled, every state-changing request under
+          /control carries `Authorization: Bearer <UQF_FRONTEND_WRITE_TOKEN>`,
+          compared in constant time. The server refuses to START with writes
+          on and no token, rather than running with writes open.
+  host    every request's Host header names an allowed host - with writes
+          on or off. Binding to 127.0.0.1 does not stop a page in a browser
+          on the same machine: DNS rebinding points evil.example at
+          127.0.0.1, and the browser then sends `Host: evil.example` to this
+          server. Refusing a Host this server was not told it is closes that.
+          It guards reads too: a read-only deployment still serves desk
+          tables, every process's query text, the audit log and the policy,
+          and a rebound page could read all of them (#3344). The allow-list
+          defaults to the loopback names, so a correct deployment pays
+          nothing for it.
 
-Reads stay as they are: a GET of /control says whether writes are on, and is
-not itself gated - the UI needs it to decide whether to show controls.
+A GET of /control says whether writes are on, and needs no token - the UI
+needs it to decide whether to show controls.
 """
 
 from __future__ import annotations
@@ -95,14 +99,12 @@ def host_refusal(settings: Settings, host_header: str | None) -> str | None:
     The port is not part of the comparison: the allow-list names hosts, and
     the port a client reached is already the one this server listens on.
     """
-    if not settings.enable_writes:
-        return None
     host = _hostname(host_header or "")
     if host in settings.allowed_hosts:
         return None
     allowed = ", ".join(settings.allowed_hosts)
     return (
-        f"Host {host or '(none)'!r} is not one this API serves while writes are enabled "
+        f"Host {host or '(none)'!r} is not one this API serves "
         f"(allowed: {allowed}). Reach it by one of those, or add the name to "
         "UQF_FRONTEND_ALLOWED_HOSTS"
     )

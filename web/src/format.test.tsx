@@ -91,6 +91,20 @@ it("shows a timespan's nanoseconds as q does, at its declared decimals", () => {
   expect(screen.getByText("-0D00:00:00.000001500")).toBeInTheDocument();
 });
 
+it("shows a timespan past 2^53 nanoseconds, which arrives as its digits, as a timespan", () => {
+  // parseJson keeps a whole number past 2^53 exact as a string (WEB-4); a
+  // timespan over about 104 days was then shown as raw digits (#3344).
+  render(
+    <Table
+      rows={[{ window: "17280000000000000" }, { window: "-17280000000000001" }]}
+      decimals={{ window: 3 }}
+      types={{ window: "timespan" }}
+    />,
+  );
+  expect(screen.getByText("200D00:00:00.000")).toBeInTheDocument();
+  expect(screen.getByText("-200D00:00:00.000")).toBeInTheDocument();
+});
+
 it("cuts a timespan's fraction to three decimals by default", () => {
   render(
     <Table

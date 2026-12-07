@@ -49,7 +49,10 @@ def history(tmp_path) -> tuple[Path, TestClient]:
     """A history the API wrote: a click, a stop's submit and confirm, and a
     debug request; the server's audit row for the stop."""
     db = tmp_path / "activity.sqlite3"
-    client = TestClient(create_app(gateway=FakeGateway(), settings=Settings(activity_db=db)))
+    client = TestClient(
+        create_app(gateway=FakeGateway(), settings=Settings(activity_db=db)),
+        base_url="http://localhost",  # the Host check guards reads too (#3344)
+    )
     client.post(
         "/activity/events",
         json={

@@ -37,7 +37,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from uqs.attach import backfill_owner, config, native, retain, sorting
+from uqs.attach import backfill_owner, config, native, retain, sort_pending, sorting
 from uqs.attach.apply import Step
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.drift import Blocker, drift, forgotten_users, plant_ours
@@ -225,7 +225,7 @@ def _reverse(
     unknown = [
         Blocker(*found) for found in unresolved(m, plant_ours(obs, m), procs, save=not dry_run)
     ]
-    unknown += [Blocker(*found) for found in sorting.resolve_pending(m, save=not dry_run)]
+    unknown += [Blocker(*found) for found in sort_pending.resolve_pending(m, save=not dry_run)]
     unknown += [
         Blocker(*found) for found in unresolved_blocks(att, m, ipc, procs, save=not dry_run)
     ]

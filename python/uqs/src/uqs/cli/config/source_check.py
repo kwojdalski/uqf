@@ -15,7 +15,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from uqs import timerange
-from uqs.cli.common.concepts import SourcesArg
+from uqs.cli.common.concepts import NonEmptyPath, SourcesArg
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.range_options import DateOpt, RangeFromOpt, RangeToOpt
 from uqs.cli.common.renames import refused
@@ -68,6 +68,7 @@ def sources_check(
         Path | None,
         typer.Option(
             "--odbc-home",
+            click_type=NonEmptyPath(path_type=Path),
             envvar=odbc_home.ODBC_HOME_ENV,
             help="A private ODBC setup (uqs setup odbc install) whose current version to load",
         ),

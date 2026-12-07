@@ -35,11 +35,11 @@ CONFIG_FILE = "attachment.json"
 #: attachment.json's schema; a file of another is refused, never read.
 CONFIG_SCHEMA = 1
 #: What every attachment.json this uqs writes holds. A file without one of them
-#: was written before #1845 (`native`) or #2122 (`stack.base_port`,
-#: `publisher.process`), and is refused, never read (#2723).
+#: was written before #1845 (`native`), #2122 (`stack.base_port`,
+#: `publisher.process`) or #3343 (`external`), and is refused, never read (#2723).
 CONFIG_FIELDS = (
     "name", "stack", "publisher", "tables", "storage", "persist", "origin", "overrides",
-    "native", "stack.base_port", "publisher.process",
+    "native", "external", "stack.base_port", "publisher.process",
 )  # fmt: skip
 MANIFEST_FILE = "manifest.json"
 NAME = re.compile(r"^[a-z][a-z0-9-]{0,47}$")

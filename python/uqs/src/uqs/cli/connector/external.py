@@ -154,6 +154,8 @@ def _start_signature() -> inspect.Signature:
                 show_default=False,
                 rich_help_panel=panel,
                 metavar=option.shown_as,
+                min=option.minimum,
+                max=option.maximum,
                 autocompletion=_CONCEPT_COMPLETERS.get(option.shown_as or ""),
             ),
         ]
