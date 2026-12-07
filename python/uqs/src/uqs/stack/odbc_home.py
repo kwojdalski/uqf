@@ -55,6 +55,7 @@ import shutil
 import tarfile
 from pathlib import Path, PurePosixPath
 
+from uqs import state
 from uqs.paths import UqsError
 
 #: The variable naming the ODBC home, for `--home` and `--odbc-home`.
@@ -98,12 +99,16 @@ def approved(home: Path) -> dict[str, dict[str, str]]:
             f"no {APPROVED} in {home} - list each package the deployment approves "
             "as name,version,platform,sha256 before installing one"
         )
-    with path.open(newline="") as f:
-        rows = list(csv.DictReader(f))
+    # utf-8-sig: the file is hand-written, and an editor's BOM glued to the
+    # first column made a correct header read as missing it (#3398).
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        rows = [
+            {(k or "").strip(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(f)
+        ]
     need = {"name", "version", "platform", "sha256"}
     if rows and not need <= set(rows[0]):
         raise UqsError(f"{path} must have the columns {', '.join(sorted(need))}")
-    return {r["sha256"].strip().lower(): r for r in rows}
+    return {r["sha256"].lower(): r for r in rows}
 
 
 def _extract(archive: Path, into: Path) -> dict:
@@ -207,17 +212,25 @@ def _point(home: Path, name: str, target: Path) -> None:
     os.replace(tmp, home / name)
 
 
-def _set_pair(home: Path, now: Path, previous: Path | None) -> None:
-    """Make `now` current and `previous` previous: the pair first, in one
-    rename, then each link from it."""
-    pair = {
-        "current": now.resolve().name,
-        "previous": previous.resolve().name if previous else None,
-    }
-    tmp = home / f".{PAIR_FILE}.new"
-    tmp.write_text(json.dumps(pair))
-    os.replace(tmp, home / PAIR_FILE)
-    _settle(home)
+def _pair_lock(home: Path):
+    """The lock every change of the current/previous pair holds, so two installs
+    or an install and a rollback cannot each read the same `current` and drop a
+    version from the pair (#3398)."""
+    return state.locked(home / PAIR_FILE, reentrant=True)
+
+
+def _set_pair(home: Path, now: Path) -> None:
+    """Make `now` current and what was current previous: the pair first, in one
+    rename, then each link from it. The read of `current` and the write are one
+    step under the pair's lock."""
+    with _pair_lock(home):
+        _settle(home)
+        was = current(home)
+        if was is not None and was.name == now.resolve().name:
+            return
+        pair = {"current": now.resolve().name, "previous": was.name if was else None}
+        state.write_atomic(home / PAIR_FILE, json.dumps(pair))
+        _settle(home)
 
 
 def _settle(home: Path) -> None:
@@ -286,7 +299,7 @@ def install(home: Path, archive: Path, managed_qhome: Path, dry_run: bool = Fals
         # moved in whole by one rename, so it is complete - made current, not
         # refused with no command left to recover it (#3390).
         if not dry_run:
-            _set_pair(home, planned, now)
+            _set_pair(home, planned)
         return planned
     if dry_run:
         return planned
@@ -311,23 +324,28 @@ def install(home: Path, archive: Path, managed_qhome: Path, dry_run: bool = Fals
     except BaseException:
         shutil.rmtree(staged, ignore_errors=True)
         raise
-    _set_pair(home, target, current(home))
+    _set_pair(home, target)
     return target
 
 
 def rollback(home: Path, dry_run: bool = False) -> Path:
     """Make `previous` current again, and current previous; return it - with
     `dry_run`, only return it."""
-    if not dry_run:
+    if dry_run:
+        return _previous(home)
+    with _pair_lock(home):
         _settle(home)
+        back = _previous(home)
+        _set_pair(home, back)
+    return back
+
+
+def _previous(home: Path) -> Path:
+    """The version `previous` names, refused when there is none to return to."""
     prev, now = home / "previous", current(home)
     if not prev.is_symlink() or now is None:
         raise UqsError(f"{home} has no previous version to return to")
-    back = prev.resolve()
-    if dry_run:
-        return back
-    _set_pair(home, back, now)
-    return back
+    return prev.resolve()
 
 
 def status(home: Path) -> dict:

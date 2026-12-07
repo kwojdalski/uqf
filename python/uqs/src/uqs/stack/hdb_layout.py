@@ -106,14 +106,18 @@ def inspect(paths: UqsPaths, hdb_root: Path) -> Layout:
         listing, odd = hdb_shape.listing_and_mismatches(hdb_root)
         dirs = {name: hdb_root / name for name in listing}
         return Layout(listing, dirs, odd, False, None, "filesystem")
-    r = subprocess.run(
-        [str(q), str(paths.scripts_dir / SCRIPT), str(hdb_root), "-q"],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=paths.repo_root,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        timeout=600,
-    )
+    try:
+        r = subprocess.run(
+            [str(q), str(paths.scripts_dir / SCRIPT), str(hdb_root), "-q"],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=paths.repo_root,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            timeout=600,
+        )
+    except subprocess.TimeoutExpired:
+        # A refusal naming the check, not a traceback (#3398).
+        raise UqsError(f"{SCRIPT} did not finish within 600s") from None
     return parse(r.stdout, r.stderr, hdb_root)

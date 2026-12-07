@@ -50,16 +50,20 @@ def type_changes(
     with tempfile.TemporaryDirectory() as tmp:
         listed = Path(tmp) / "partitions.txt"
         listed.write_text("".join(f"{d}\n" for d in name_of))
-        r = subprocess.run(
-            [str(q), str(paths.scripts_dir / TYPES_SCRIPT), str(listed), str(schema_file)],
-            capture_output=True,
-            text=True,
-            check=False,
-            cwd=paths.repo_root,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            timeout=600,
-        )
+        try:
+            r = subprocess.run(
+                [str(q), str(paths.scripts_dir / TYPES_SCRIPT), str(listed), str(schema_file)],
+                capture_output=True,
+                text=True,
+                check=False,
+                cwd=paths.repo_root,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                timeout=600,
+            )
+        except subprocess.TimeoutExpired:
+            # A refusal naming the check, not a traceback (#3398).
+            raise UqsError(f"{TYPES_SCRIPT} did not finish within 600s") from None
     lines = r.stdout.splitlines()
     if DONE not in lines:
         said = (r.stderr or r.stdout).strip().splitlines()[-3:]

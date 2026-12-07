@@ -84,13 +84,13 @@
 / `size` is unsigned in the tape and signed here by multiplying, per the
 / shape contract - a signed size column would make `sum size` meaningless.
 / @param tape an event tape table
-/ @return the net signed volume: positive when buyers were the aggressors
+/ @return the net signed volume, a float as cumulative_trade_flow's is: positive when buyers were the aggressors
 / @throws error when the tape is malformed, or the trades span more than one sym
 / @eg .qf.mkt.signed_trade_flow[tape]  ->  -500000f
 .qf.mkt.signed_trade_flow:{[tape]
     .qf.mkt.require_tape tape;
     .qf.mkt.require_one_sym[`signed_trade_flow;tape];
-    sum exec side*size from tape where action=`trade}
+    "f"$sum exec side*size from tape where action=`trade}
 
 / Cumulative signed trade flow, one running total per trade event.
 / .

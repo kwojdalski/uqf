@@ -54,11 +54,14 @@ def follow_logs(
     The history is the point of opening it: it used to start at the end of
     every file (`tail -n 0`), so `uqs logs -f` on a quiet process showed
     nothing at all where `uqs logs` showed its last lines, and read as broken.
-    The followers start before the history is read, so a line written while
-    it is printed is shown - at worst twice, never not at all.
+    The history is read once every follower has its file open, so a line
+    written while it is printed is shown - at worst twice, never not at all.
+    A process whose log does not exist yet is waited for and read from its
+    first line once it appears (#3398).
     """
     procnames = logs.resolve_procnames(paths, procs)
-    files = logs._log_files(paths, procnames)
+    expected = logs._expected_log_files(paths, procnames)
+    files = [f for f in expected if f.is_file()]
     if not files:
         raise UqsError(f"no log yet for {procs} under {paths.log_dir} to follow - start it first")
     logs.min_level_name(min_level)  # refuse a bad --level before following anything
@@ -66,6 +69,7 @@ def follow_logs(
     follow_files(
         files,
         min_level,
+        awaited=[f for f in expected if f not in files],
         history=lambda: logs._recent_records(files, lines, min_level, chosen),
         channels=chosen,
     )
@@ -105,6 +109,11 @@ def follow_during(
 _ALL_LINES = 10**9
 
 
+#: Longest wait for a follower to say its file is open before the history is
+#: read anyway: a follower that cannot start must not hold the command.
+READY_SECONDS = 5.0
+
+
 def _follower(path: Path, from_start: bool) -> list[str]:
     """One file's follower: stack/follow.py, which re-checks what the
     out_/err_<procname>.log alias points at. Not the system `tail -F`: TorQ
@@ -112,7 +121,15 @@ def _follower(path: Path, from_start: bool) -> list[str]:
     `tail` follows it there depends on which `tail` it is - BSD's can stay on
     the file the alias used to name, and the stream goes quiet."""
     lines = _ALL_LINES if from_start else 0
-    return [sys.executable, "-m", "uqs.stack.follow", str(lines), str(path)]
+    return [sys.executable, "-m", "uqs.stack.follow", str(lines), str(path), "--ready"]
+
+
+def _await_ready(stream: Any, ready: threading.Event) -> None:
+    """Set `ready` at the follower's first stderr line (or its end), then drain
+    the rest so a chatty follower never blocks on a full pipe."""
+    for _line in stream:
+        ready.set()
+    ready.set()
 
 
 def follow_files(
@@ -131,20 +148,24 @@ def follow_files(
     lock = threading.Lock()
     done = threading.Event()
 
-    def attach(path: Path, from_start: bool) -> None:
+    def attach(path: Path, from_start: bool) -> threading.Event:
         # Under the lock, and not once `done` is set: a file that appears as
         # the command ends must not leave a tail nobody will terminate.
+        ready = threading.Event()
         with lock:
             if done.is_set():
-                return
+                ready.set()
+                return ready
             tail = subprocess.Popen(
                 _follower(path, from_start),
                 stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
                 text=True,
             )
             tails.append(tail)
         threading.Thread(target=_pump, args=(tail.stdout, line_queue, done), daemon=True).start()
+        threading.Thread(target=_await_ready, args=(tail.stderr, ready), daemon=True).start()
+        return ready
 
     def await_new(pending: list[Path]) -> None:
         deadline = time.monotonic() + AWAIT_LOG_SECONDS
@@ -154,8 +175,12 @@ def follow_files(
                 attach(path, from_start=True)
             done.wait(0.2)
 
-    for path in present:
-        attach(path, from_start=False)
+    started = [attach(path, from_start=False) for path in present]
+    deadline = time.monotonic() + READY_SECONDS
+    for ready in started:
+        # The history is read only once each follower has its file open at its
+        # end: read before, a line written in between was in neither (#3398).
+        ready.wait(max(0.0, deadline - time.monotonic()))
 
     try:
         for rec in history() if history is not None else []:

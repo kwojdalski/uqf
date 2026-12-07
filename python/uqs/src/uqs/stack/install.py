@@ -41,7 +41,7 @@ from uqs.model.declarations import (
     reaction_calls,
     strip_q_comments,
 )
-from uqs.paths import REACTION_DIR, SOURCE_DIR, STREAM_DIR, WORKER_DIR
+from uqs.paths import REACTION_DIR, SOURCE_DIR, STREAM_DIR, WORKER_DIR, UqsError
 
 #: A source registers itself through .qetl.source.define, whose name argument is
 #: usually a variable (`source_name`) rather than a literal - so a source is
@@ -109,6 +109,16 @@ def classify(text: str) -> tuple[set[Kind], tuple[str, ...]]:
     return kinds, tuple(names)
 
 
+def _classify_file(path: Path) -> tuple[set[Kind], tuple[str, ...]]:
+    """`classify` of one file, naming the file when it cannot be read: a damaged
+    declaration in one of many files said only "unterminated declaration call"
+    (#3398)."""
+    try:
+        return classify(path.read_text(errors="replace"))
+    except UqsError as exc:
+        raise UqsError(f"{path}: {exc}") from None
+
+
 def _status(source: Path, destination: Path, mode: Mode | None = None) -> Status:
     """NEW, SAME or CONFLICT. Given the `mode` the install will use, a file in
     place in the OTHER form is a conflict: a link left by `--link` is not the
@@ -136,7 +146,7 @@ def _declared_in_tree(repo_root: Path, replacing: frozenset[Path]) -> dict[str, 
         for path in declaration_paths(repo_root / directory):
             if path in replacing:
                 continue
-            _kinds, names = classify(path.read_text(errors="replace"))
+            _kinds, names = _classify_file(path)
             for name in names:
                 found.setdefault(name, path)
     return found
@@ -167,7 +177,7 @@ def plan(
         if _TEST_FILE.match(path.name):
             items.append(Item(path, None, (), None, Status.SKIPPED, "a q test: see the next steps"))
             continue
-        kinds, names = classify(path.read_text(errors="replace"))
+        kinds, names = _classify_file(path)
         if not kinds:
             items.append(
                 Item(path, None, (), None, Status.SKIPPED, "declares no source, worker or job")

@@ -20,7 +20,8 @@
 .qf.mkt.vol_timed_returns:{[w;q]
     g:.qf.mkt.vol_grid_span[w;q`start;q`end;q`step];
     k:select time, mid from g where .qf.mkt.vol_is_price mid;
-    ([] time:1_ k`time; r:1_ deltas log k`mid)};
+    / "f"$: PeachQ's deltas of an empty float vector is () (#1047, #3401)
+    ([] time:1_ k`time; r:"f"$1_ deltas log k`mid)};
 
 / Realised skewness: the third standardised moment of the intraday returns, positive when the big moves are up.
 / Formula: sqrt(n) * sum r^3 / (sum r^2)^(3/2) (Amaya et al. 2015).

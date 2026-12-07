@@ -267,3 +267,14 @@
         "unmatched_limits: limits are scoped on book, which the measurements do not carry*";"as evaluate says it"];
     .qunit.assertThrows[.qf.port.evaluate[m;];.qt.qf.port.limits.mk_limits[];
         "evaluate: limits are scoped on book, which the measurements do not carry*";"evaluate keeps its words"]};
+
+/ #3401 QUANT3-9: #3201 moved symbols off .Q.s1, but a string scope still went
+/ through it and was cut at the console width, so two long book names shared
+/ one identity.
+.qt.qf.port.limits.test_long_string_scope_names_keep_distinct_identities:{[t]
+    s:(100#"x"),/:("_desk_A";"_desk_B");
+    br:([] book:s; metric:2#`base_qty; observed:2#2e6; cap:2#1e6);
+    .qunit.assertEquals[count distinct .qf.port.identity select book, metric from br;2;"two books, two identities"];
+    r1:.qf.port.throttle[.qf.port.no_alerts[];1#br;2026.01.01D09:00;0D00:05];
+    r2:.qf.port.throttle[r1`state;1_br;2026.01.01D09:01;0D00:05];
+    .qunit.assertEquals[count r2`alerts;1;"desk B's first breach alerts although desk A's has just alerted"]};

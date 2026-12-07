@@ -623,3 +623,21 @@ def test_the_state_directory_follows_the_environment(monkeypatch, tmp_path):
     monkeypatch.delenv("UQS_DATA_ROOT")
     monkeypatch.delenv(config.ATTACH_DIR_ENV)
     assert attach_state.state_root() == ROOT / "output" / "attachments"
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["localhost", "127.0.0.2", "::1", "localhost.localdomain", "ip6-localhost", "app.localhost",
+     "0.0.0.0", "::ffff:127.0.0.1", "[::1]"],
+)  # fmt: skip
+def test_every_loopback_name_is_this_machines_discovery(host):
+    """The discovery check kept its own three loopback names, drifted from
+    stack/hosts.py: `0.0.0.0` read as another machine, and `::ffff:127.0.0.1`
+    made the malformed handle `:::ffff:127.0.0.1:15001` (#3398)."""
+    cfg = {"stack": {"discovery_host": host, "discovery_port": 15001}}
+    assert attach_state._remote_discovery(cfg) == ""
+
+
+def test_another_machines_discovery_is_still_remote():
+    cfg = {"stack": {"discovery_host": "203.0.113.9", "discovery_port": 15001}}
+    assert attach_state._remote_discovery(cfg) == ":203.0.113.9:15001"
