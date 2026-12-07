@@ -151,6 +151,15 @@
 
 / ---- vol_returns ----
 
+/ #3401 PEACHQ3-5: PeachQ's deltas of an empty float vector is (), so a window
+/ with no usable price gave an untyped list where a float vector is documented.
+.qt.qf.mkt.volatility.test_vol_returns_with_no_usable_price_is_a_typed_empty_float_vector:{[t]
+    w:([] time:2026.09.17D10:00:00 2026.09.17D10:00:01; mid:0n 0n);
+    .qunit.assertEquals[.qf.mkt.vol_returns[w;::];`float$();"the calendar clock"];
+    .qunit.assertEquals[.qf.mkt.vol_returns[w;enlist[`clock]!enlist `tick];`float$();"the tick clock"];
+    tr:.qf.mkt.vol_timed_returns[w;.qf.util.resolve_opts[`vol_returns;::;.qf.mkt.vol_clock_defaults]];
+    .qunit.assertEquals[exec t from meta tr;"pf";"the timed returns keep a float r"]};
+
 .qt.qf.mkt.volatility.test_calendar_returns_are_log_returns_between_the_grids_instants_that_have_a_mid:{[t]
     / ported from the realised_vol tests (#3051): mids 100 from 09:59:50, 101 from 10:00:10, 100.5 from 10:00:20; the window
     / 10:00:00 to 10:00:30 on a 5s grid reads 100 100 101 101 100.5 100.5 100.5, with two moves

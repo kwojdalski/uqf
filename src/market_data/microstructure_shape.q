@@ -63,7 +63,7 @@
 / Book slope: |P0-P_last|/sum(sizes), called once per side - pass
 / bid_prices/bid_sizes for the bid-side slope, ask_prices/ask_sizes for
 / the ask-side slope. Positive on either side: how far the price walks per
-/ unit of size, a steeper (thinner) ladder a larger number. Argument shape deliberately mirrors execution.q's
+/ unit of size, a steeper (thinner) ladder a larger number. Argument shape deliberately mirrors book.q's
 / sweep_price (prices;sizes) - there is no target_size here to validate,
 / so sweep_price's own validation isn't reused, just its argument order.
 / @param prices a vector of vectors, one level-0-first vector per row
@@ -134,7 +134,7 @@
     0.5*((buy_leg`avg_price)+sell_leg`avg_price)};
 
 / VAMP (volume-adjusted mid price): convert notional into a size via each
-/ side's own L0 price, then sweep each side to that size with execution.q's
+/ side's own L0 price, then sweep each side to that size with book.q's
 / sweep_price directly and average the two resulting avg_price legs - not
 / a fresh notional-walking algorithm, exactly sweep_price reused twice.
 / @param bid_prices a vector of vectors, one level-0-first vector per row

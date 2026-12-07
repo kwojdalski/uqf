@@ -119,7 +119,7 @@
     row:.qf.mkt.vol_row[`$label;name];
     if[not .Q.qt w; '(label,": w must be a table")];
     .qf.util.require_cols[`$label;`w;w;row`needs];
-    if[`time in row`needs; .qf.mkt.vol_require_ordered[label;row`input;w]];
+    if[any `time`bar_start in row`needs; .qf.mkt.vol_require_ordered[label;row`input;w]];
     merged:.qf.util.resolve_opts[`$label;p;row`defaults];
     given:$[(::)~p; `symbol$(); key p];
     if[0=count given; :merged];
@@ -129,7 +129,8 @@
 
 / Refuse a window whose time column holds a null or is not in time order (within each venue, for a cross window, whose
 / series are interleaved). Every measure reads its window as ordered by time - the grid by bin, the tick clock and the
-/ bars by row - so an unsorted window gave a plausible wrong volatility and a null time nulled the measure (#3265).
+/ bars by row - so an unsorted window gave a plausible wrong volatility and a null time nulled the measure (#3265). A
+/ bars window is ordered by bar_start: Yang-Zhang and ATR read the previous close by row (#3401).
 / @param label the called function's name, with the vol_ prefix
 / @param input the measure's input, from its registry row
 / @param w the window
@@ -137,11 +138,12 @@
 / @throws error naming the measure when a time is null or the times run backwards
 / @private
 .qf.mkt.vol_require_ordered:{[label;input;w]
-    t:w`time;
-    if[any null t; '(label,": column time must not hold a null - a window row has an instant")];
+    c:$[input=`bars; `bar_start; `time];
+    t:w c;
+    if[any null t; '(label,": column ",string[c]," must not hold a null - a window row has an instant")];
     ascending:{[t] all (1_ t)>=-1_ t};
     ok:$[input=`cross; all ascending each t group w`venue; ascending t];
-    if[not ok; '(label,": column time must be ascending",$[input=`cross;" within each venue";""]," - a window is ordered by time")];
+    if[not ok; '(label,": column ",string[c]," must be ascending",$[input=`cross;" within each venue";""]," - a window is ordered by time")];
     };
 
 / The one param every return clock reads, checked: the calendar's step (a positive timespan), the tick clock's every
@@ -294,7 +296,8 @@
     if[clock=`calendar;
         g:.qf.mkt.vol_grid_span[w;q`start;q`end;q`step];
         px:exec mid from g where .qf.mkt.vol_is_price mid;
-        :1_ deltas log px];
+        / "f"$: PeachQ's deltas of an empty float vector is () (#1047, #3401)
+        :"f"$1_ deltas log px];
     t:w`time;
     px:.qf.mkt.vol_prices w;
     keep:.qf.mkt.vol_is_price px;
@@ -303,7 +306,7 @@
     if[clock=`tick;
         kept:px where keep;
         sampled:kept where 0=(til count kept) mod `long$q`every;
-        :1_ deltas log sampled];
+        :"f"$1_ deltas log sampled];
     .qf.mkt.vol_volume_returns[w;px;keep;q`bucket]};
 
 / OHLC bars of a window's price: the open, high, low and last price of each `width` of time. A bar opens on the price
