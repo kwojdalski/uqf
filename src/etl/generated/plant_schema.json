@@ -1,6 +1,6 @@
 {
   "exporter_version": 3,
-  "fingerprint": {"tree": "cea2af8f054eed31cc63527f80c133f187862e39b7fc2c2468050b7940421e42", "vendored": "50cda818353c5d0f0b9cf6bdd93c9576ebb68e364145a33fe058554ea4c1a36d"},
+  "fingerprint": {"tree": "95b05e0acee3f22864ebe324d706055a92bf4b752b03ce4ffab486d2d4ceb827", "vendored": "16c8f9e7a969468d45cd9b53510557dadaca8ae6f4738a3974a6c0a3d97200b7"},
   "bindings": ["adopt", "adopt_attached", "adopt_vendored", "attach_block_lines", "bases", "clocks", "column_problems", "columns", "condition", "condition_ok", "condition_reads", "conditions", "definition_lines", "elements", "equivalence", "equivalence_of", "instrument_exceptions", "instrument_in", "materialise", "names", "names_cache", "nested", "nested_columns", "own", "pointer_col", "pointer_cols", "problems", "published", "read_instrument_column", "read_time_column", "require_clock", "row_ids", "schema", "schema_lines", "shape", "sort_rules", "sorting", "time_column", "undeclared", "vendored", "vendored_path", "with_flat"],
   "tables": {
     "quote": {"vendored": true, "columns": [{"name": "time", "type": "p", "attribute": ""}, {"name": "sym", "type": "s", "attribute": "g"}, {"name": "bid", "type": "f", "attribute": ""}, {"name": "ask", "type": "f", "attribute": ""}, {"name": "bsize", "type": "j", "attribute": ""}, {"name": "asize", "type": "j", "attribute": ""}, {"name": "mode", "type": "c", "attribute": ""}, {"name": "ex", "type": "c", "attribute": ""}, {"name": "src", "type": "s", "attribute": ""}], "nested": {}, "sorting": [], "time_column": "", "instrument_column": ""},

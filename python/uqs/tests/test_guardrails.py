@@ -14,7 +14,7 @@ from uqs.deploy import overrides as deploy
 from uqs.deploy import portable
 from uqs.guardrails import Guardrail
 from uqs.scaffold import remove_policy as remove
-from uqs.stack import bundles
+from uqs.stack import bundle_edits
 from uqs.stack import start_overrides as start
 
 
@@ -47,7 +47,7 @@ def test_the_catalog_lists_what_it_did_before_the_registry_in_the_same_order():
     # #3065: the waivable checks of a write into an attachment's HDB, last
     before += [(g.id, g.commands, g.description) for g in hdb_write.GUARDRAILS if g.overridable]
     # #3129: a bundle's reinstall over files edited since
-    before += [(g.id, g.commands, g.description) for g in bundles.GUARDRAILS]
+    before += [(g.id, g.commands, g.description) for g in bundle_edits.GUARDRAILS]
     assert [(g.name, g.commands, g.description) for g in safety.catalog()] == before
     assert [g.name for g in safety.catalog()] == [
         "q-version-check",

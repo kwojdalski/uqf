@@ -11,9 +11,9 @@
 / (src/etl/plant_registry.q, #2503), and nothing else: no init.q, no feed, no
 / worker, no port. The registry, in turn, reads the vendored starter pack's
 / database.q ($TORQAPPHOME's when set) - trusted tree code, both of them.
-/ A bundle's tables.q is evaluated here only once it is INSTALLED into
-/ plant_tables.q; one being inspected before install is never run (see
-/ stack/bundles.py, which validates it as text).
+/ A bundle's tables.q is validated as text first (stack/bundle_additions.py);
+/ only then is it run here, in a temporary copy of plant_tables.q holding its
+/ block, before the install writes anything (#3348), and again once installed.
 / .
 / Run from the tree's root: q <this file> -q
 

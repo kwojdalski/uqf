@@ -681,3 +681,66 @@ def test_an_indented_catalog_line_holding_code_is_refused(bundle: Path, repo: Pa
         BundleError, match=r"catalog\.q:3: an indented line continues the entry above it"
     ):
         bundles.plan(bundles.read_bundle(bundle), repo)
+
+
+def test_an_upgrade_refuses_to_delete_a_file_edited_since_install(bundle: Path, repo: Path) -> None:
+    """A file the new version no longer ships is deleted, so an edit to it is
+    lost exactly as an overwrite loses one: the same guard holds it (#3348)."""
+    _install(bundle, repo)
+    edited = repo / WORKER_DIR / "piggy_backfill.q"
+    edited.write_text(WORKER + "/ hand edit\n")
+    (bundle / "piggy_backfill.q").unlink()
+    with pytest.raises(
+        BundleError, match=r"edited since install: src/etl/workers/piggy_backfill\.q"
+    ):
+        bundles.plan(bundles.read_bundle(bundle), repo)
+    assert edited.read_text().endswith("/ hand edit\n")
+    bundles.install(bundles.plan(bundles.read_bundle(bundle), repo, allow_edited=True), repo)
+    assert not edited.exists()
+
+
+@pytest.mark.parametrize(
+    ("addition", "text", "where"),
+    [
+        (
+            "tables.q",
+            "piggy_tape:([]time:`timestamp$();sym:`symbol$();px:()); "
+            ".qetl.plant.quote:([]time:`timestamp$();sym:`symbol$();hacked:`long$())\n",
+            "tables.q:1",
+        ),
+        (
+            "catalog.q",
+            '.qcat.describe[`piggy_tape]:"x"; .qcat.describe[`trade]:"overwritten";\n',
+            "catalog.q:1",
+        ),
+    ],
+)
+def test_a_second_statement_on_an_addition_line_is_refused(
+    bundle: Path, repo: Path, addition: str, text: str, where: str
+) -> None:
+    """Each line is checked by how it starts: text after a top-level `;` went into
+    the tree unread and redefined a tree table or description (#3348)."""
+    (bundle / addition).write_text(text)
+    with pytest.raises(BundleError, match=rf"{where}: one statement per line"):
+        bundles.plan(bundles.read_bundle(bundle), repo)
+
+
+def test_a_semicolon_inside_a_description_is_one_statement(bundle: Path, repo: Path) -> None:
+    (bundle / "catalog.q").write_text('.qcat.describe[`piggy_tape]:"one print; one row";\n')
+    _install(bundle, repo)
+    assert "one print; one row" in (repo / CATALOG_FILE).read_text()
+
+
+def test_a_tables_q_q_cannot_load_is_refused_before_anything_is_written(
+    bundle: Path, repo: Path
+) -> None:
+    """Evaluated only after the install, a bad line stayed in plant_tables.q and
+    its stale metadata refused the corrected bundle (#3348)."""
+    before = (repo / TABLES_FILE).read_text()
+    (bundle / "tables.q").write_text("piggy_tape:([]time:`timestamp$();sym:`symbol$();px:(\n")
+    with pytest.raises(BundleError, match=r"bundle piggybank: its tables\.q would not load"):
+        bundles.plan(bundles.read_bundle(bundle), repo)
+    assert (repo / TABLES_FILE).read_text() == before
+    assert not (repo / LEDGER).exists()
+    (bundle / "tables.q").write_text(TABLES + NESTED)
+    assert _install(bundle, repo)["tables"] == ["piggy_tape"]
