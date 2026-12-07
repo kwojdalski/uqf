@@ -1722,8 +1722,8 @@ qf.exec,bench_temp_impact,function,3,t m p
 qf.exec,bench_trade_floor,value,,
 qf.exec,bench_units,value,,
 qf.exec,bench_vol_norm_cost,function,3,t m p
-qf.exec,bench_zone_local,function,3,label tz ts
-qf.exec,bench_zone_utc,function,3,label tz ts
+qf.exec,bench_zone_local,function,3,label tz times
+qf.exec,bench_zone_utc,function,3,label tz times
 qf.exec,bench_zones,value,,
 qf.exec,by_cols,function,1,d
 qf.exec,by_trade,function,1,matches

@@ -534,40 +534,40 @@
 / Private: refuse an instant before a zone's daylight rule, by the benchmark's name.
 / @param label the benchmark's label, for the message
 / @param tz a zone of bench_zones other than UTC
-/ @param ts timestamps
+/ @param times timestamps
 / @return null
 / @throws error naming the benchmark, the zone and the first instant before its rule
 / @private
-.qf.exec.bench_zone_covers:{[label;tz;ts]
-    ts:(),ts;
-    early:(not null ts) and (`year$ts)<.qf.exec.bench_zone_since tz;
-    if[any early; '(label,": ",string[tz],"'s daylight rule holds only from ",string[.qf.exec.bench_zone_since tz],", got ",string first ts where early)]};
+.qf.exec.bench_zone_covers:{[label;tz;times]
+    times:(),times;
+    early:(not null times) and (`year$times)<.qf.exec.bench_zone_since tz;
+    if[any early; '(label,": ",string[tz],"'s daylight rule holds only from ",string[.qf.exec.bench_zone_since tz],", got ",string first times where early)]};
 
 / A UTC instant on a zone's wall clock.
 / @param label the caller's label, for the refusal
 / @param tz a zone of bench_zones
-/ @param ts UTC timestamps
+/ @param times UTC timestamps
 / @return the local timestamps, aligned
 / @throws error when an instant is before the zone's daylight rule
 / @eg .qf.exec.bench_zone_local["bench_fixing";`$"Europe/London";2026.01.15D16:00 2026.07.15D15:00]  -> 2026.01.15D16:00:00.000000000 2026.07.15D16:00:00.000000000
-.qf.exec.bench_zone_local:{[label;tz;ts]
-    if[tz=`UTC; :ts];
-    .qf.exec.bench_zone_covers[label;tz;ts];
-    w:.qf.exec.bench_zone_daylight[tz;`year$ts];
-    ts+(.qf.exec.bench_zone_std tz)+?[(ts>=w 0) and ts<w 1;0D01:00;0D]};
+.qf.exec.bench_zone_local:{[label;tz;times]
+    if[tz=`UTC; :times];
+    .qf.exec.bench_zone_covers[label;tz;times];
+    w:.qf.exec.bench_zone_daylight[tz;`year$times];
+    times+(.qf.exec.bench_zone_std tz)+?[(times>=w 0) and times<w 1;0D01:00;0D]};
 
 / A zone's wall-clock time as a UTC instant. On the two change days a time in the hour the clock skips or repeats has
 / no single instant; it is read by the rule in force at its standard-time reading (a repeated hour is read as standard
 / time). A fixing or a roll is never in that hour.
 / @param label the caller's label, for the refusal
 / @param tz a zone of bench_zones
-/ @param ts local timestamps
+/ @param times local timestamps
 / @return the UTC timestamps, aligned
 / @throws error when an instant is before the zone's daylight rule
 / @eg .qf.exec.bench_zone_utc["bench_fixing";`$"America/New_York";2026.01.15D17:00 2026.07.15D17:00]  -> 2026.01.15D22:00:00.000000000 2026.07.15D21:00:00.000000000
-.qf.exec.bench_zone_utc:{[label;tz;ts]
-    if[tz=`UTC; :ts];
-    std:ts-.qf.exec.bench_zone_std tz;
+.qf.exec.bench_zone_utc:{[label;tz;times]
+    if[tz=`UTC; :times];
+    std:times-.qf.exec.bench_zone_std tz;
     .qf.exec.bench_zone_covers[label;tz;std];
     w:.qf.exec.bench_zone_daylight[tz;`year$std];
     std-?[(std>=w 0) and std<w 1;0D01:00;0D]};
