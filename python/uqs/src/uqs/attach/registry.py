@@ -28,10 +28,9 @@ first: the rename must replace the registry, not the link.
 from __future__ import annotations
 
 import csv
-import hashlib
 import re
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -142,14 +141,20 @@ class Registry:
 
 
 @contextmanager
-def locked(path: Path | str, root: Path | None = None) -> Iterator[None]:
+def locked(path: Path | str) -> Iterator[None]:
     """Hold the one lock every attachment takes to change the process file at
-    `path` (by the file it resolves to), waiting for another holder. The lock
-    file lives in the attachments' state folder, not beside the site's file:
-    the site's directory is not ours to leave files in."""
-    key = hashlib.sha256(str(state.real(path)).encode()).hexdigest()[:16]
-    folder = (root or config.state_root()) / ".registry-locks"
-    with state.locked(path, None, lock=folder / f"{key}.lock"):
+    `path` (by the file it resolves to), waiting for another holder.
+
+    The lock is flock on the site's file itself (config.file_locked, with its
+    re-check of a file replaced under it, #2909): every checkout and runtime that
+    attaches to the site takes the same one, and nothing is left in the site's
+    directory. A lock file in the caller's own attachments folder was one lock per
+    checkout, so two of them both held "the" lock and one row was lost (#3343)."""
+    with ExitStack() as held:
+        try:
+            held.enter_context(config.file_locked(state.real(path)))
+        except OSError as exc:
+            raise AttachmentError(f"the process file {path} cannot be locked: {exc}") from None
         yield
 
 

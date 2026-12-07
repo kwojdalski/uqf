@@ -20,6 +20,8 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+import polars as pl
+
 from uqf_frontend import control, instants, remote_files
 from uqf_frontend.catalog import QType
 from uqf_frontend.config import Settings
@@ -83,22 +85,67 @@ def _value_text(column: str, value: Any) -> str:
     return text
 
 
+#: A whole number and a decimal as the Compare view's text spells them -
+#: digits, not whatever float() reads (`nan`, `inf`, `0x1F` is not one).
+_INTEGER = re.compile(r"-?\d+")
+_DECIMAL = re.compile(r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+_BOOLEANS = {"true": True, "false": False}
+
+
+def typed_value(value: Any, qtype: QType | None) -> Any:
+    """A filter value typed by its column, where it came as text.
+
+    The Compare view sends every value as the text the operator typed, since
+    a side may be a target this stack's catalog does not describe; /query's
+    coercion, which the route holds each filter to (TWINS-11), wants a JSON
+    number for a numeric or timespan column and a JSON boolean for a boolean
+    one, so `size gt 100` could never be sent (#3344). Text that spells such
+    a value becomes it; anything else is left as it came, for the coercion
+    to refuse naming the column. An `in` list is typed item by item.
+    """
+    if isinstance(value, list):
+        return [typed_value(v, qtype) for v in value]
+    if not isinstance(value, str):
+        return value
+    text = value.strip()
+    if qtype in (QType.LONG, QType.INT, QType.SHORT, QType.TIMESPAN):
+        return int(text) if _INTEGER.fullmatch(text) else value
+    if qtype is QType.FLOAT:
+        return float(text) if _DECIMAL.fullmatch(text) else value
+    if qtype is QType.BOOLEAN:
+        return _BOOLEANS.get(text.lower(), value)
+    return value
+
+
 def _canonical(value: Any, qtype: QType | None, column: str) -> Any:
-    """A timestamp value as the one text q and /query read alike: UTC to the
-    nanosecond. /query's parser has already accepted it (the route ran
-    queries.build_filters first), and q's own reads some spellings it
-    accepts differently - an offset with seconds was null there (TWINS-11)."""
-    if qtype is not QType.TIMESTAMP or not isinstance(value, str):
+    """A value as the one text q and /query read alike, rendered from what
+    /query's coercion made of it. /query's parser has already accepted it
+    (the route ran queries.build_filters first), and q's own parse reads some
+    spellings it accepts differently (TWINS-11, #3344):
+
+      timestamp  UTC to the nanosecond - an offset with seconds was null in q
+      timespan   whole nanoseconds - 1234.0 is 1234 ns to /query, and q read
+                 the text "1234.0" as 12:34:00; 1e18 rendered "1e+18", which
+                 q refused
+      guid       the canonical dashed form - q refuses `urn:uuid:` and the
+                 32 digits with no dashes, both of which /query accepts
+    """
+    if qtype not in (QType.TIMESTAMP, QType.TIMESPAN, QType.GUID):
         return value
     from uqf_frontend import queries
 
-    stamp = queries.coerce(value, qtype, column, as_list=False)
-    return stamp.dt.to_string("%Y-%m-%dT%H:%M:%S.%9fZ")[0]
+    coerced = queries.coerce(typed_value(value, qtype), qtype, column, as_list=False)
+    if qtype is QType.TIMESTAMP:
+        return coerced.dt.to_string("%Y-%m-%dT%H:%M:%S.%9fZ")[0]
+    if qtype is QType.TIMESPAN:
+        return str(coerced.cast(pl.Int64)[0])
+    return coerced.decode()
 
 
 def filter_texts(filters: Sequence[Any], types: Mapping[str, QType] | None = None) -> list[str]:
     """Each models.Filter as the COLUMN OP VALUE text uqs takes; a value of
-    a column `types` says is a timestamp in its canonical UTC text."""
+    a column `types` says is a timestamp, timespan or guid in the canonical
+    text _canonical gives it."""
     types = types or {}
     texts = []
     for f in filters:

@@ -21,7 +21,14 @@ from uqf_frontend.routes.common import _wire
 
 #: Pending and running queries on the gateway, with the status it derives
 #: from a null submittime. Read on the gateway itself.
-QUEUE = ".gw.getqueue[]"
+#:
+#: `query` is projected to text (#3344). It holds what each client sent: a
+#: string for a text query, but a general list for a parameterised one -
+#: `(`.dataaccess.getdata;dict)`, or route()'s `(program; args...)`, which is
+#: every query this frontend causes. kola cannot decode a general list in a
+#: column ("Not supported nested list - k type 0"), so the view failed exactly
+#: while queries were pending: the same trap SERVERS avoids below.
+QUEUE = "update query:{$[10h=type x;x;-3!x]} each query from .gw.getqueue[]"
 
 #: Registered backend handles and their up/in-use state.
 #:

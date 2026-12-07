@@ -317,6 +317,28 @@ def test_coverage_heatmap_marks_each_workers_days_by_state(tmp_path, tmp_path_fa
     assert body["points"] == 8
 
 
+def test_coverage_draws_the_last_run_of_a_day_not_the_worst(
+    tmp_path, tmp_path_factory, monkeypatch
+):
+    """Each run leaves its own status file, so a failure and the re-run that
+    later succeeded are both on disk. The chart says it shows each worker's
+    last run per day: the day is green, not red forever (#3344)."""
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    window = {"range_from": "2026-11-02T00:00:00.000000000",
+              "range_to": "2026-11-03T00:00:00.000000000"}  # fmt: skip
+    write_status_file(
+        tmp_path, "fx1", worker="fxmarkout1", state="failed", error="boom",
+        updated_at="2026-11-02T18:00:00.000000000", **window,
+    )  # fmt: skip
+    write_status_file(
+        tmp_path, "fx2", worker="fxmarkout1", state="completed",
+        updated_at="2026-11-03T09:00:00.000000000", **window,
+    )  # fmt: skip
+    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    body = c.post("/charts/backfill_coverage", json={"days": 2, "end": "2026-11-03"}).json()
+    assert body["figure"]["data"][0]["text"] == [["completed", "not covered"]]
+
+
 def test_coverage_never_draws_a_dry_run_as_covered(tmp_path, tmp_path_factory, monkeypatch):
     """A dry run writes nothing, and its `completed` was a green cell for data
     never published (FRONTPY-9). It is left out, and the notes say so."""

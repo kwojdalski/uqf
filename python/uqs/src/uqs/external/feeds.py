@@ -74,6 +74,10 @@ class FeedOption:
     default_help: str = ""
     #: how --help shows its value; a comma-separated one ends ",..." (#1884)
     metavar: str = ""
+    #: an int option's least and greatest value (None: no bound), refused on
+    #: the command line and before a start or a dry run (#3345 CLIA3-4)
+    minimum: int | None = None
+    maximum: int | None = None
 
     @property
     def flag(self) -> str:
@@ -108,6 +112,15 @@ class FeedOption:
     def described(self) -> str:
         """`help`, then `fallback`: the option's whole help (#1893)."""
         return f"{self.help}; {self.fallback}" if self.fallback else self.help
+
+    def check_bounds(self, value: Any, origin: str) -> None:
+        """Refuse an int `value` outside `minimum`..`maximum`, naming `origin`."""
+        if not isinstance(value, int) or isinstance(value, bool):
+            return
+        low, high = self.minimum, self.maximum
+        if (low is not None and value < low) or (high is not None and value > high):
+            span = f"{low}..{high}" if high is not None else f"at least {low}"
+            raise UqsError(f"{origin} {value} is out of range - give {span}")
 
     def _from_env(self, environ: Mapping[str, str] | None) -> str | None:
         if not self.env:
@@ -187,9 +200,10 @@ class ExternalFeed:
         the fix rather than a publisher whose rows the tickerplant drops."""
         origins = origins or {}
         for option in self.options:
+            given_value = given.get(option.name)
+            origin = origins.get(option.name) or option.origin(given_value)
+            option.check_bounds(option.value(given_value), origin)
             if option.validate is not None:
-                given_value = given.get(option.name)
-                origin = origins.get(option.name) or option.origin(given_value)
                 option.validate(option.value(given_value), origin)
         options = self.start_options(given)
         if missing := unplanted(self, paths.repo_root):

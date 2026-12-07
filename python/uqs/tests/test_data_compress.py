@@ -326,6 +326,42 @@ def test_apply_runs_each_partition_oldest_first_and_audits_each(cli):
     assert json.loads(row["detail"])["process"] == "housekeeping1"
 
 
+def test_apply_leaves_the_frontends_rows_in_the_shared_history_alone(cli):
+    """The CLI writes to the history a running frontend owns. Opening it must
+    not settle the frontend's actions in flight as `unknown`, nor prune with
+    the package's default bounds rows the operator kept longer (#3344)."""
+    from uqf_frontend import activity
+
+    run, _, _, history = cli
+    kept = {
+        "actions": activity.Bound(365, 100_000),
+        "interactions": activity.Bound(7, 50_000),
+        "debug": activity.Bound(1, 10_000),
+    }
+    long_ago = datetime.now(UTC) - timedelta(days=200)
+    frontend = activity.ActivityStore(history, bounds=kept, clock=lambda: long_ago)
+    row = {"source": "server", "kind": activity.SERVER_KIND, "action": "lifecycle.restart",
+           "target": "local", "subject": "rdb1", "method": "POST"}  # fmt: skip
+    old_id, _ = frontend.add(**row, outcome="succeeded")
+    frontend._clock = lambda: datetime.now(UTC)
+    live_id, _ = frontend.add(**row, outcome="pending")
+    done = run("--apply", "--yes")
+    assert done.exit_code == 0, done.output
+    db = sqlite3.connect(history)
+    outcome = dict(db.execute("SELECT event_id, outcome FROM activity").fetchall())
+    assert outcome[old_id] == "succeeded", "pruned with the default retention"
+    assert outcome[live_id] == "pending", "the frontend's action in flight was settled"
+    # and the frontend, restarting, leaves a CLI run's row to that run
+    (cli_row,) = _audit(history)
+    db.execute("UPDATE activity SET outcome = 'pending' WHERE event_id = ?", (cli_row["event_id"],))
+    db.commit()
+    activity.ActivityStore(history, bounds=kept)
+    still = db.execute(
+        "SELECT outcome FROM activity WHERE event_id = ?", (cli_row["event_id"],)
+    ).fetchone()
+    assert still == ("pending",)
+
+
 def test_apply_holds_the_root_only_for_the_reload(cli, monkeypatch):
     """Each partition is claimed by housekeeping1 for its own tables (#3076), so
     uqs holds no lock while partitions are compressed and a backfill of anything

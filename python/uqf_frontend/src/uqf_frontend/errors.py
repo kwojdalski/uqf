@@ -39,6 +39,7 @@ caller sent; 404 for a named thing that does not exist, path segment or not;
     TooManyRequests          429  over the unauthenticated event rate
     BackfillNotStarted       502  torq.sh did not start the backfill
     CompareFailed            502  the comparison's q did not run
+    GatewayAnswerUnreadable  502  q answered with a shape kola cannot decode
     RemoteFailed             502  ssh or the remote helper failed
     TargetUnavailable        502  the target's gateway could not be reached
     TunnelDiscoveryFailed    502  the target's processes could not be read
@@ -115,6 +116,22 @@ class QueryTimedOut(FrontendError):
     """
 
     status_code = 504
+    transient = True
+
+
+class GatewayAnswerUnreadable(FrontendError):
+    """q answered, and kola could not decode the answer - a general list in
+    a column, say ("Not supported nested list"), as the gateway's queue
+    holds while a parameterised query is pending (#3344).
+
+    Not QueryRejected: nothing refused the query, and the caller sent nothing
+    wrong. The program asked q for a shape this client cannot read, which is
+    the server's fault. Transient, because what q answered can depend on
+    what it holds at the moment - the queue drains - so a polling view keeps
+    polling rather than stopping until the page is reloaded.
+    """
+
+    status_code = 502
     transient = True
 
 

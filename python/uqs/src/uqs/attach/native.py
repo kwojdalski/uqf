@@ -43,7 +43,7 @@ from uqs.attach.facts import Host, PublisherPort
 from uqs.attach.findings import Finding
 from uqs.attach.manifest import Manifest, now
 from uqs.attach.registry import Registry, locked, write
-from uqs.attach.topology import TICKERPLANT, Observation
+from uqs.attach.topology import TICKERPLANT, Observation, probe_dir
 from uqs.portexpr import resolve
 from uqs.stack import attach_state
 from uqs.stack.attached_publisher import with_auth
@@ -242,7 +242,7 @@ def assess(
     """The findings and the preview of the registration. Reads, changes nothing.
     `lost`: the tables a restart would not restore, as preflight judged them."""
     tp = obs.tickerplant
-    schema = (tp.probe or {}).get("schemafile", "") if tp else ""
+    schema = probe_dir(tp.probe or {}, "schemafile") if tp else ""
     files = []
     if att.persist in config.DURABLE:
         files.append({"file": schema or "(the tickerplant's -schemafile)",
@@ -319,7 +319,7 @@ def register(
     """Write the launcher, then the row - each journalled (module docstring).
     Idempotent: what already reads as derived is left alone. Returns what it did.
     `lost`: the tables a restart would not restore, as verify just judged them."""
-    with config.locked(att.name, state_dir), locked(att.native.process_file, state_dir):
+    with config.locked(att.name, state_dir), locked(att.native.process_file):
         m = Manifest.load(att.name, state_dir)
         t = target(att, root, port, state_dir)
         found = problems(t, att, m, obs, lost)
@@ -371,8 +371,8 @@ def unregister(m: Manifest, *, dry_run: bool = False) -> tuple[list[str], list[B
         if current is not None:
             m.registrations[ROW] |= {"status": "removing", "value": current, "at": now()}
             m.save()
-            # read again under it (RACES-11); the manifest is <root>/<name>/manifest.json
-            with locked(rec["path"], m.path.parent.parent):
+            # read again under it (RACES-11)
+            with locked(rec["path"]):
                 write(Path(rec["path"]), Registry.read(Path(rec["path"])).without_line(current))
             said.append(f"{rec['procname']} row removed from {rec['path']}")
         del m.registrations[ROW]
