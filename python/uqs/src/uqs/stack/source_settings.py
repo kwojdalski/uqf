@@ -176,6 +176,22 @@ def problems(row: Row, path_vars: dict[str, str], environ: dict[str, str]) -> li
 PATH_VARS = ("UQF_ROOT", "TORQDATA", "KDBHDB", "KDBWDB")
 
 
+def q_load(paths: UqsPaths) -> tuple[list[str], dict[str, str]]:
+    """The q that loads the selected file as the stack's processes do
+    (.qetl.source.load_settings), and the PATH_VARS it expands: ([], {}) when
+    there is none. For a child q that reads a source - preview, check, live
+    check: without it a credential from sources.csv is not seen, and a source
+    with a fixture reads that instead (STACK4-3, #3346)."""
+    path = selected(paths)
+    if path is None:
+        return [], {}
+    env = build_env(paths)
+    names = "`".join(PATH_VARS)
+    return [f'.qetl.source.load_settings[hsym `$"{path}";`{names}];'], {
+        name: env.get(name, "") for name in PATH_VARS
+    }
+
+
 def describe(paths: UqsPaths, transports: tuple[str, ...]) -> tuple[Path | None, list[dict]]:
     """The selected file and, per row, where its source's credential comes
     from and what would stop it resolving - for `uqs config sources`."""

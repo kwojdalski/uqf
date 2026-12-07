@@ -263,12 +263,24 @@
 
 / How many days either side of a time's date a row may be stored (#3197). A partition is the plant's RECEIPT date and a window is cut on
 / the source's clock, so a trade at 23:59:58 by the venue's clock received after midnight sits in the next date's partition: a window
-/ reads every registered partition within this many days of the dates it touches. Only the dates it touches must be registered.
+/ reads every registered partition within this many days of the dates it touches. And a window is priced only when every date from its
+/ first through this many days after its last is registered (.qetl.reference.held, #3342): with the next date's partition absent, a venue
+/ whose late trades sit there read as having traded nothing.
 .qetl.reference.skew:1
+
+/ Is each window's every partition registered: each date from its first through .qetl.reference.skew days after its last (#3342 TIME3-3).
+/ A row is stored under its receipt date, up to the skew after its source date, so the dates a window touches are not all it needs.
+/ @param have the registered dates
+/ @param first_day the first date of each window
+/ @param last_day the last date of each window
+/ @return a boolean per window
+/ @eg .qetl.reference.held[2026.12.05 2026.12.06;enlist 2026.12.05;enlist 2026.12.05]  ->  enlist 1b
+.qetl.reference.held:{[have;first_day;last_day] {[have;a;b] all (a+til 1+b-a) in have}[have]'[first_day;last_day+.qetl.reference.skew]}
 
 / The decayed volume that traded on each (sym, venue) in the window ending at each instant, over the trades' date partitions: each
 / registered date within .qetl.reference.skew of a date the window touches is read as one partition (partition_volume) and the volumes add. A window whose dates are not ALL registered
-/ is not priced - its volume is null, never the part of it that is held: a window cut by midnight must not look like a quiet venue.
+/ - through the skew after its last, where its late receipts are (.qetl.reference.held) - is not priced: its volume is null, never the part of it
+/ that is held. A window cut by midnight must not look like a quiet venue.
 / @param who the variant, for the message
 / @param name the trades table's name
 / @param window how far back from each instant a trade counts
@@ -276,15 +288,15 @@
 / @param sy the sym of each row
 / @param venue the venue of each row
 / @param at the instant of each row
-/ @return a float per row: the decayed volume, 0 where the venue traded nothing, null where a date of the window is not registered
+/ @return a float per row: the decayed volume, 0 where the venue traded nothing, null where a date the window needs is not registered
 / @throws error when the table is not registered, is not sorted on the clock of the instants, lacks size, or is not arranged
-/ @eg {.qetl.reference.add_trades[`eg_trades;2026.09.17;([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); size:`float$())]; `.qetl.plant.sort_rules upsert ([] table:3#`eg_trades; column:`sym`venue`source_time; att:`p``); .qetl.reference.traded_volume[`eg;`eg_trades;0D00:01;0D00:01;enlist `a;enlist `x;enlist 2026.09.17D10:00:00]}[]  ->  enlist 0f
+/ @eg {e:([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); size:`float$()); .qetl.reference.add_trades[`eg_trades;;e] each 2026.09.17 2026.09.18; `.qetl.plant.sort_rules upsert ([] table:3#`eg_trades; column:`sym`venue`source_time; att:`p``); .qetl.reference.traded_volume[`eg;`eg_trades;0D00:01;0D00:01;enlist `a;enlist `x;enlist 2026.09.17D10:00:00]}[]  ->  enlist 0f
 .qetl.reference.traded_volume:{[who;name;window;half_life;sy;venue;at]
     parts:.qetl.reference.trades_partitions[who;name];
     o:.qetl.reference.require_trades_clock[who;name];
     first_day:`date$at-window;
     last_day:`date$at;
-    held:{[have;a;b] all (a+til 1+b-a) in have}[key parts]'[first_day;last_day];
+    held:.qetl.reference.held[key parts;first_day;last_day];
     c:`parts`o`window`half_life`sy`venue`at`first_day`last_day`held!(parts;o;window;half_life;sy;venue;at;first_day;last_day;held);
     got:{[c;d] .qetl.reference.day_volume[c;d]}[c] each key parts;
     {[out;g] @[out;g 0;+;g 1]}/[?[held;(count at)#0f;0n];got]}
@@ -299,7 +311,7 @@
     (i;.qetl.reference.partition_volume[tb;c`o;c`window;c`half_life;(c`sy) i;(c`venue) i;(c`at) i])}
 
 / Register one date's partition of a trades table. The table is the date-only select of a mapped partition (or a table in memory), arranged by its
-/ declared sort. A window is priced only when every date it touches is registered.
+/ declared sort. A window is priced only when every date it touches, and the .qetl.reference.skew after, is registered.
 / @param name the trades table's name, as the combine's `trades` parameter
 / @param date the partition's date
 / @param tb the partition
@@ -325,7 +337,7 @@
 / @throws error when none is registered
 / @eg {.qetl.reference.add_trades[`eg_trades;2026.09.17;([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); size:`float$())]; count .qetl.reference.trades_partitions[`eg;`eg_trades]}[]  ->  1
 .qetl.reference.trades_partitions:{[who;name]
-    if[not name in key .qetl.reference.tables; '"reference: ",string[who]," reads the trades table ",string[name],", but no partition of it is registered - .qetl.reference.add_trades[name;date;table], one per date a window can touch"];
+    if[not name in key .qetl.reference.tables; '"reference: ",string[who]," reads the trades table ",string[name],", but no partition of it is registered - .qetl.reference.add_trades[name;date;table], one per date a window can touch or its rows be received on"];
     first .qetl.reference.tables name}
 
 / The trades tables a run hands the combines that read them: name -> the dictionary of date -> partition (add_trades). A partition is
@@ -402,9 +414,9 @@
         0f^total*.qetl.reference.capped[tid;w;cap]}[vol;cap];
     ok:{[m;den] den>=m}[min_volume];
     r:.qetl.reference.venue_prices[px;tid;n;weights;ok];
-    / a window with a date the trades were not registered for is not priced, and the run says why: .qetl.reference.unpriced
+    / a window with a date it needs the trades were not registered for is not priced, and the run says why: .qetl.reference.unpriced
     unheld:null vol;
-    .qetl.reference.unpriced:([] sym:(px`sym) where unheld; at:(px`at) where unheld; reason:(count where unheld)#enlist "the window starts before the trades registered for ",string params`trades);
+    .qetl.reference.unpriced:([] sym:(px`sym) where unheld; at:(px`at) where unheld; reason:(count where unheld)#enlist "a date the window needs is not registered for ",string[params`trades]," - one it touches, or one up to .qetl.reference.skew after, where its late receipts are");
     bad:tid where unheld;
     r:update bid:?[i in bad;0n;bid], ask:?[i in bad;0n;ask], mid:?[i in bad;0n;mid] from r;
     r}

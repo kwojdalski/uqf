@@ -12,10 +12,11 @@ import re
 import shutil
 from pathlib import Path
 
-from uqs import remedy
+from uqs import remedy, state
+from uqs.activity_log import history_file, history_marker
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import alive, generated
+from uqs.stack import alive, backfill_status, generated, hdb_compress_offline
 
 log = get_logger()
 
@@ -135,6 +136,7 @@ def refuse_while_running(paths: UqsPaths) -> None:
         ours[name] = sorted({*ours.get(name, []), *pids})
     up = sorted(name for name, pids in ours.items() if pids)
     if not up:
+        _refuse_other_writers(paths)
         return
     named = ", ".join(up[:_NAMED]) + (f" and {len(up) - _NAMED} more" if len(up) > _NAMED else "")
     # A bare `uqs stop` stops the default base port's stack only: name the stop
@@ -150,6 +152,39 @@ def refuse_while_running(paths: UqsPaths) -> None:
         f"the stack is running ({named}): clean would remove data its processes are "
         f"writing, the tickerplant log among it. Stop it first ({stops}), then clean"
     )
+
+
+def _refuse_other_writers(paths: UqsPaths) -> None:
+    """Refuse while a writer that is not a TorQ process has live state under the
+    data directory (STACKA3-16, RACES3-5, #3346): alive knows none of them.
+
+    An attached backfill keeps its ledger, checkpoint and stop files under
+    `status/attached/`; an offline compress, migrate, seed or sample holds the
+    HDB's write lock or a claim on it; a frontend holds its activity history
+    open, and SQLite would write on into the removed file, losing every row.
+    """
+    running = [
+        f"{row['attachment']}-{row['destination']} ({row['worker']}, {row['detail']})"
+        for row in backfill_status.rows(paths)
+        if row["state"] == "running"
+    ]
+    if running:
+        raise UqsError(
+            f"an attached backfill is running ({', '.join(running)}): clean would remove "
+            "its coverage ledger and checkpoint. Let it finish "
+            f"({remedy.command('job attachment status')} shows it), then clean"
+        )
+    if held := hdb_compress_offline.live_holders(paths.hdb_dir):
+        raise UqsError(
+            f"the HDB is held by a live writer: {'; '.join(held)}. Wait for it to "
+            "finish, then clean"
+        )
+    if state.is_held(history_marker(history_file(paths.torqdata))):
+        raise UqsError(
+            f"a frontend has {history_file(paths.torqdata)} open: clean would remove "
+            "the history it is writing, and every later row would be lost. Stop the "
+            "frontend first, then clean"
+        )
 
 
 def clean(paths: UqsPaths, match: str | None = None, dry_run: bool = False) -> list[CleanTarget]:

@@ -528,16 +528,35 @@
 / another market's books (a Saturday holds crypto alone), and reading it alone answered -0Wp for FX (#2571).
 / .
 / Run in the process that maps market_data, like tob_at.
+/ .
+/ CAPPED BY THE RECEIPT DATE (#3342 TIME3-4). What the hooks ask is how far the books are COMPLETE, and partitions are by
+/ receipt date: a venue's book stamped 23:59:59.7 and received after midnight is in the next date's partition, still in
+/ the RDB. The answer is no later than `.qetl.mapped.held_cap` of the newest partition holding any book.
 / @param arg a dictionary: order (market_data's declared sort, three columns), market (a symbol, or ` for every market)
-/ @return the newest source_time, or -0Wp when no partition holds the market
+/ @return the newest source_time, capped by the newest partition's held_cap; -0Wp when no partition holds the market
 / @eg .qetl.mapped.newest[`order`market!(`sym`source`source_time;`crypto)]
 .qetl.mapped.newest:{[arg]
     o:.qetl.mapped.order_of arg`order;
     if[3<>count o; '"mapped: newest reads books by an instrument, a venue and an as-of column, so the order must be three columns, not ",string count o];
     ds:desc exec date from select distinct date from `market_data;
+    if[0=count ds; :-0Wp];
+    cap:.qetl.mapped.held_cap first ds;
     n:-0Wp;
     while[(n=-0Wp) and count ds; n:.qetl.mapped.newest_on[o;arg`market;first ds]; ds:1_ds];
-    n}
+    $[n=-0Wp; n; n&cap]}
+
+/ How many days after its source date a row can be stored. Partitions are by the plant's receipt date (#3197), and the
+/ readers read this many days either side of a window's dates (.qetl.reference.skew, a source's date_skew).
+.qetl.mapped.receipt_skew:1
+
+/ The instant before which a date-partitioned table is complete, given the newest date partition that holds a row
+/ (#3342 TIME3-4). A row not yet held is in a later partition, so it was received on day+1 or after, and its source
+/ stamp is on day+1-receipt_skew or after: everything stamped before that midnight is held. The newest stamp held is
+/ NOT such a bound: with venues' receipt latencies different, a row stamped before it can still be in the RDB.
+/ @param day the newest date partition holding a row of the table
+/ @return the exclusive instant through which every row is held
+/ @eg .qetl.mapped.held_cap 2026.12.05  ->  2026.12.05D00:00:00.000000000
+.qetl.mapped.held_cap:{[day] `timestamp$day+1-.qetl.mapped.receipt_skew}
 
 / The newest value of a time column in a date-partitioned table, walking the partitions newest first and stopping at the
 / first that holds a row: the newest partition can be empty (a day's directory made, nothing landed), and answering
@@ -545,10 +564,11 @@
 / KDB-X refuses `exec` on a partitioned table with 'nyi, and a select over the whole table would scan every partition.
 / .
 / For a table with no declared book order (executions, trades) - market_data's own newest is `.qetl.mapped.newest`.
-/ Run in the process that maps the table.
+/ Run in the process that maps the table. Capped like `.qetl.mapped.newest`: what is asked is how far the table is
+/ complete, and a row stamped before the newest can still be in the next date's partition (#3342 TIME3-4).
 / @param tbl the partitioned table's name, a symbol
 / @param col the timestamp column to take the newest of, a symbol
-/ @return the newest value, or -0Wp when no partition holds a row
+/ @return the newest value, capped by .qetl.mapped.held_cap of the newest partition holding a row; -0Wp when none does
 / @eg .qetl.mapped.newest_stamp[`executions;`source_time]
 .qetl.mapped.newest_stamp:{[tbl;col] .qetl.mapped.newest_stamp_where[tbl;col;()]}
 
@@ -559,17 +579,20 @@
 / @param tbl the partitioned table's name, a symbol
 / @param col the timestamp column to take the newest of, a symbol
 / @param conditions a list of functional where conditions on the table's own columns, () for none
-/ @return the newest value among the rows that meet the conditions, or -0Wp when no partition holds one
+/ @return the newest value among the rows that meet the conditions, capped by .qetl.mapped.held_cap of the newest partition
+/ holding ANY row (another venue's row there proves that day's receipts are in); -0Wp when no partition holds one
 / @eg .qetl.mapped.newest_stamp_where[`market_data;`source_time;enlist (=;`sym;enlist `X)]  ->  throws
 .qetl.mapped.newest_stamp_where:{[tbl;col;conditions]
     if[(tbl~`market_data) and 0<count conditions; '"mapped: newest_stamp_where would select market_data with a where beyond the date - use .qetl.mapped.newest"];
     ds:desc exec date from .qetl.query.local[`storage;{[t] ?[t;();1b;enlist[`date]!enlist `date]};enlist tbl];
+    if[0=count ds; :-0Wp];
+    cap:.qetl.mapped.held_cap first ds;
     n:-0Wp;
     while[(n=-0Wp) and count ds;
         r:.qetl.query.local[`storage;{[t;c;w;d] ?[t;(enlist (=;`date;d)),w;0b;enlist[`m]!enlist (max;c)]};(tbl;col;conditions;first ds)];
         if[not null m:first r`m; n:m];
         ds:1_ds];
-    n}
+    $[n=-0Wp; n; n&cap]}
 
 / Private: newest's read of one partition, -0Wp when it holds no book of the market.
 / @private

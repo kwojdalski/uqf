@@ -434,7 +434,8 @@
 
 / The instant through which a window's markouts can be computed: the newest book the HDB holds, less the longest horizon - a fill marked
 / beyond the newest book would be marked against books that have not arrived. -0Wp when the HDB holds no book. The newest book is read by
-/ .qetl.mapped.newest_stamp, the newest partition holding a book first, so the read does not grow with the history the HDB holds.
+/ .qetl.mapped.newest_stamp, the newest partition holding a book first, so the read does not grow with the history the HDB holds - and
+/ capped at what that partition's date can vouch for (.qetl.mapped.held_cap, #3342).
 / @param h an open handle to the HDB
 / @return the exclusive instant
 / @eg .qpipe.source.hdb_wide_book.complete_through[{2026.09.22D10:30:00}]  ->  2026.09.22D10:29:00.000000000

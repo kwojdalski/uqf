@@ -133,9 +133,22 @@ def native_day(state: dict[str, Any]) -> date | None:
 
 
 def previous_roll(state: dict[str, Any], roll: datetime) -> datetime:
-    """The roll before `roll`: one native day earlier in the roll zone - 23 or 25 hours on a
-    day the clocks change, not always 24 (#3249)."""
-    return (of(state) or Calendar()).days_before(roll, 1)
+    """The LATEST instant the roll before `roll` can have been: what the after-roll fence needs.
+
+    One native day earlier in the roll zone is 23 or 25 hours on a day the clocks change
+    (#3249) - but that is the zone's rule, and TorQ does not follow it. eodtime.q's `adjtime`
+    reads `.z.p`, so the STP computes each next roll with the offset in force at the PREVIOUS
+    roll: a 17:00 New York stack rolled at 22:00Z on 2026-03-08 and reported 21:00Z on the 9th,
+    and on 2026-11-01 it rolls at 21:00Z and again at 22:00Z (#3342 TIME3-2). So when the
+    roll zone's offset changed in the two days before `roll`, the previous roll is taken a
+    whole day before `roll` plus that change - the latest it can have been - so that the fence
+    holds back, never admits, a run in the hour after an end of day."""
+    cal = of(state) or Calendar()
+    rule = cal.days_before(roll, 1)
+    if cal.zone is None:
+        return rule
+    shift = abs(cal.adjustment_at(roll) - cal.adjustment_at(roll - timedelta(days=2)))
+    return max(rule, roll - timedelta(days=1) + shift)
 
 
 def day_start(state: dict[str, Any], day: date, roll: datetime) -> datetime | None:

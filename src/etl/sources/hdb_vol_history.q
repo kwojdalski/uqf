@@ -57,7 +57,7 @@
     w:r[`source_time]>=range_from;
     `market_data`history_before!(r where w;r where not w)}
 
-/ The instant through which the HDB holds the books: its newest book's source stamp, -0Wp when it holds none.
+/ The instant through which the HDB holds the books: its newest book's source stamp, capped by its newest partition's date, -0Wp when it holds none.
 / @param h an open handle to the HDB
 / @return the exclusive instant through which the books are present
 / @eg .qpipe.source.hdb_vol_history.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000

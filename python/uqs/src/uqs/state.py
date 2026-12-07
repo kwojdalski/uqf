@@ -154,6 +154,31 @@ def _wait(handle, wait: float | None, message: str, refuse, on_wait) -> None:
         time.sleep(0.05)
 
 
+def hold_open(marker: Path) -> int:
+    """A shared ``flock`` on `marker`, made if missing, held by the fd returned
+    until it is closed (or the holder dies): says "in use" to `is_held` for as
+    long as a long-lived process keeps a file open, any number of holders at once."""
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(marker, os.O_RDWR | os.O_CREAT, 0o644)
+    fcntl.flock(fd, fcntl.LOCK_SH)
+    return fd
+
+
+def is_held(marker: Path) -> bool:
+    """Whether any process holds `marker` through `hold_open`."""
+    try:
+        fd = os.open(marker, os.O_RDWR)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
 def write_atomic(
     path: Path | str,
     data: str | bytes,

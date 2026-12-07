@@ -33,10 +33,12 @@
 
 .qt.qetl.reference.combines.weights:{[] (`binance_spot`okx_spot`other)!0.7 0.2 0.1}
 
-/ A (sym; venue; source_time) stand-in for the trades, with the declared sort the combine reads, and the rows given.
+/ A (sym; venue; source_time) stand-in for the trades, with the declared sort the combine reads, and the rows given - and the next date's
+/ partition, empty, as a window needs the date its late receipts are stored under registered too (#3342).
 .qt.qetl.reference.combines.declare:{[trades]
     `.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`source_time; att:`p``);
-    .qetl.reference.add_trades[`demo_trades;2026.09.17;.qetl.mapped.arrange[`demo_trades;trades]]}
+    .qetl.reference.add_trades[`demo_trades;2026.09.17;.qetl.mapped.arrange[`demo_trades;trades]];
+    .qetl.reference.add_trades[`demo_trades;2026.09.18;.qetl.mapped.arrange[`demo_trades;0#trades]]}
 
 .qt.qetl.reference.combines.forget:{[]
     delete from `.qetl.plant.sort_rules where table=`demo_trades;
@@ -266,6 +268,7 @@
     p:`trades`window`half_life!(`demo_trades;0D00:20:00;0D00:10:00);
     .qetl.reference.add_trades[`demo_trades;2026.09.17;m`prev];
     .qetl.reference.add_trades[`demo_trades;2026.09.18;m`today];
+    .qetl.reference.add_trades[`demo_trades;2026.09.19;0#m`today];
     both:.qt.qetl.reference.combines.midnight_price[m;p];
     / by hand, ages at 00:10: a 15 min and 5 min, b 20 min and 2 min; mids a 100, b 102; decay 10 min
     va:10*(exp -1.5)+exp -0.5;
@@ -274,11 +277,12 @@
     .qt.qetl.reference.combines.forget[];
     `.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`source_time; att:`p``);
     .qetl.reference.add_trades[`demo_trades;2026.09.18;m`today];
+    .qetl.reference.add_trades[`demo_trades;2026.09.19;0#m`today];
     one:.qt.qetl.reference.combines.midnight_price[m;p];
     why:.qetl.reference.unpriced;
     .qt.qetl.reference.combines.forget[];
     .qunit.assertTrue[null one;"only today held: the window starts at 23:50 yesterday, so it is not priced - not priced from the part that is held"];
-    .qunit.assertTrue[(1<=count why) and (why[0;`reason]) like "*starts before the trades registered for demo_trades*";"and the run says why"]}
+    .qunit.assertTrue[(1<=count why) and (why[0;`reason]) like "*a date the window needs is not registered for demo_trades*";"and the run says why"]}
 
 / A partition is the plant's receipt date, a window is cut on the venue's clock: a trade at 23:59:58 received after midnight is stored
 / in the next date's partition and still counts in a window that ends before midnight (#3197).
@@ -287,9 +291,24 @@
     mk:{[at] ([] sym:enlist `EURUSD; venue:enlist `a; source_time:enlist at; size:enlist 10f; price:enlist 1f)};
     .qetl.reference.add_trades[`demo_trades;2026.09.17;.qetl.mapped.arrange[`demo_trades;mk 2026.09.17D23:58:00]];
     .qetl.reference.add_trades[`demo_trades;2026.09.18;.qetl.mapped.arrange[`demo_trades;mk[2026.09.17D23:59:58],mk 2026.09.18D00:00:30]];
+    .qetl.reference.add_trades[`demo_trades;2026.09.19;.qetl.mapped.arrange[`demo_trades;0#mk 2026.09.18D00:00:30]];
     v:.qetl.reference.traded_volume[`eg;`demo_trades;0D00:05;0Wn;2#`EURUSD;2#`a;2026.09.17D23:59:59 2026.09.18D00:01:00];
     .qt.qetl.reference.combines.forget[];
     .qunit.assertTrue[all 1e-6>abs v-20 30f;"before midnight both trades of the 17th by the venue's clock count, the one stored on the 18th included; after it all three"]};
+
+/ #3342 TIME3-3: a window ending just before midnight, with the next date's partition NOT registered, read the venue's late receipts as nothing
+/ traded - a quiet venue. It is not priced until the date its late receipts are stored under is registered.
+.qt.qetl.reference.combines.test_a_window_before_midnight_is_null_until_the_next_dates_partition_is_registered:{[t]
+    `.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`source_time; att:`p``);
+    mk:{[at] ([] sym:enlist `EURUSD; venue:enlist `a; source_time:enlist at; size:enlist 10f; price:enlist 1f)};
+    .qetl.reference.add_trades[`demo_trades;2026.09.17;.qetl.mapped.arrange[`demo_trades;0#mk 2026.09.17D23:59:00]];
+    v:{.qetl.reference.traded_volume[`eg;`demo_trades;0D00:01;0Wn;enlist `EURUSD;enlist `a;enlist 2026.09.17D23:59:59]};
+    alone:v[];
+    .qetl.reference.add_trades[`demo_trades;2026.09.18;.qetl.mapped.arrange[`demo_trades;mk 2026.09.17D23:59:58]];
+    both:v[];
+    .qt.qetl.reference.combines.forget[];
+    .qunit.assertTrue[all null alone;"only the window's own date registered: null, not the 0 of a venue that traded nothing"];
+    .qunit.assertTrue[all 1e-6>abs both-10f;"with the next date's partition registered, the trade received after midnight counts"]};
 
 .qt.qetl.reference.combines.test_trades_on_another_clock_than_the_instant_are_refused_by_name:{[t]
     / sorted on the plant's receipt time, not the venue's source_time the books are priced on
@@ -320,6 +339,7 @@
     day:{[tr;d] .qetl.mapped.arrange[`demo_trades;select from tr where d=`date$source_time]}[tr];
     .qetl.reference.add_trades[`demo_trades;2026.09.17;day 2026.09.17];
     .qetl.reference.add_trades[`demo_trades;2026.09.18;day 2026.09.18];
+    .qetl.reference.add_trades[`demo_trades;2026.09.19;day 2026.09.19];
     books:.qt.qetl.reference.combines.grid[enlist `EURUSD;vns;mids;mid0];
     k:40;
     at:(mid0-0D00:05:00)+asc k?0D00:20:00;

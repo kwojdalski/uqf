@@ -283,9 +283,12 @@ refused:
   sorted (sym, venue, source_time).
 - **Midnight.** A day's partition is registered per date
   (`.qetl.reference.add_trades`, `.qetl.reference.add_books`). A window is
-  priced only when every date it touches is registered; otherwise the price is
-  null, never the price of the part held, and `.qetl.reference.unpriced` lists
-  the sym, instant and reason. A day with no trades must be registered empty.
+  priced only when every date it touches is registered, and the
+  `.qetl.reference.skew` days after its last: a row is stored under the date it
+  was received, so a trade stamped before midnight can be in the next date's
+  partition (`.qetl.reference.held`). Otherwise the price is null, never the
+  price of the part held, and `.qetl.reference.unpriced` lists the sym, instant
+  and reason. A day with no trades must be registered empty.
 
 **Configuration.** Each variant has its own `config_id`: the id of the snapshot
 `config_markout` records for the spec naming it

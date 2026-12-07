@@ -66,7 +66,8 @@ class Stack:
     def torq_like(self, what: str) -> list[str]:
         """A command line `alive.instances` takes for this stack's rdb1."""
         return [sys.executable, "-c", _PROC, what,
-                "-stackid", str(self.base), "-proctype", "rdb", "-procname", "rdb1"]  # fmt: skip
+                "-stackid", str(self.base), "-proctype", "rdb", "-procname", "rdb1",
+                "-procfile", str(stack_paths.default_paths().generated_procs)]  # fmt: skip
 
 
 @pytest.fixture
@@ -226,3 +227,14 @@ def test_a_check_that_cannot_list_processes_lets_the_start_stand(monkeypatch):
 
     monkeypatch.setattr(alive, "instances", broken)
     assert REAL_CONFIRM(stack_paths.default_paths(), lambda: ["rdb1"], {}, free_port(), 0.0) == []
+
+
+def test_another_checkout_s_process_under_this_stack_id_is_not_this_start_s(stack):
+    """STACK4-5 (#3346): torq.sh skips a start when a process of that name and stack
+    id runs, from any process file - so another checkout's rdb1 on its own port
+    confirmed this start, though nothing was launched."""
+    other = [*stack.torq_like(str(stack.port))[:-1], "/other/checkout/output/uqs/process.csv"]
+    rdb1 = stack.spawn(other)
+    _wait_listening(rdb1, stack.port)
+    (failed,) = start_check.failures(stack_paths.default_paths(), ["rdb1"], {}, stack.base)
+    assert failed.why.startswith(f"not started: pid {rdb1.pid}, another process file's rdb1")

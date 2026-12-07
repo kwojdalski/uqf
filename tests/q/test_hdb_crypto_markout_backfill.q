@@ -260,7 +260,7 @@
 / --- readiness: the window's end plus the furthest horizon must be inside the books -----
 
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_complete_through_is_the_latest_crypto_book_less_the_furthest_horizon:{[t]
-    r:.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qpipe.source.hdb_crypto_markouts.complete_through[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb]};
+    r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qpipe.source.hdb_crypto_markouts.complete_through[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb]}};
     .qunit.assertEquals[r;2026.09.17D10:00:30-0D00:00:10;"the last book is at 10:00:30 and the furthest horizon is 10s"]};
 
 / #3147 HDB-1: the books of the next day have landed and its crypto fills have not, and an FX venue's fill of that day says nothing about them
@@ -281,7 +281,7 @@
                 bid:enlist 1.1; ask:enlist 1.2; clock:enlist `receipt);
         .qpipe.source.hdb_crypto_markouts.complete_through[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb]};
     `.qt.qpipe.job.hdb_crypto_markout_backfill.fxnewer set f;
-    r:.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_markout_backfill.fxnewer[]};
+    r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_markout_backfill.fxnewer[]}};
     .qunit.assertEquals[r;2026.09.17D10:00:30-0D00:00:10;"an FX book at noon says nothing about whether the crypto books have landed"]};
 
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_an_hdb_without_books_vouches_for_nothing:{[t]

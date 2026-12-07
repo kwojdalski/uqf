@@ -449,6 +449,19 @@
     unesc:{ssr[ssr[ssr[x;"\\t";"\t"];"\\n";"\n"];"\\r";"\r"]};
     flip hdr!flip unesc each/: fields}
 
+/ Run `f` with no receipt skew (.qetl.mapped.receipt_skew 0), put back after, whatever `f` does. Since #3342 an HDB's newest stamp is
+/ capped at the midnight before its newest partition's day; a test of the logic beside that cap (a newest book less a horizon, a newest
+/ execution) runs without it, so its stand-in day still shows the stamps it is about. The cap itself is test_mapped_books.q's.
+/ @param f a niladic function
+/ @return what f returns; its error is rethrown
+.qt.support.without_receipt_skew:{[f]
+    had:.qetl.mapped.receipt_skew;
+    .qetl.mapped.receipt_skew:0;
+    r:@[{[f] (1b;f[])};f;{[e] (0b;e)}];
+    .qetl.mapped.receipt_skew:had;
+    if[not first r; 'last r];
+    last r}
+
 / The complete_through answer of each named HDB source, run in a child q against a real partitioned HDB whose newest
 / partition is empty (tests/q/run_complete_through_hdb.q): a dictionary of source name to the text it printed. A hook
 / test that stubs the handle never runs the query the hook ships; this one does (#3102).

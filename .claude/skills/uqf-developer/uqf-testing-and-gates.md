@@ -299,10 +299,13 @@ then regenerate in the same commit; never hand-edit an output.
   `docs/man.q` is not generated either: it reads the qDoc blocks when it loads.
 - **Merges never stop on a generated file.** `.gitattributes` marks the
   generated outputs `merge=uqf-generated`; the driver keeps one side and the
-  `regenerate-merged` post-merge/post-rewrite hook reruns the generators.
-  Register it once per clone: `python3 scripts/dev/merge_generated.py install`
-  (`./install.sh --dev` does it). `process_ports.csv`, the torqconfig CSVs and
-  `environment.md` are not covered by the driver; resolve those by regenerating.
+  `regenerate-merged` post-merge/post-rewrite hook reruns the generators. A
+  merge that stopped on another file runs no post-merge: the pre-commit hook
+  `regenerate-merge-commit` regenerates before the concluding commit and stops
+  it until the result is staged. Register it once per clone:
+  `python3 scripts/dev/merge_generated.py install` (`./install.sh --dev` does
+  it). `process_ports.csv`, the torqconfig CSVs and `environment.md` are not
+  covered by the driver; resolve those by regenerating.
 - `process_ports.csv` is an append-only lock: never renumber a row.
 
 ## 7. Hooks - `.pre-commit-config.yaml`
@@ -325,7 +328,8 @@ columns - write a blank line before every list or it is folded into the
 paragraph), `ruff`/`ruff-format`, `ty`, `check-hook-scopes`, the gates of
 section 5, the generator checks of section 6, `q-docs` (the docs' q blocks on
 KDB-X), `no-commit-to-branch` (refuses master/main) and
-`branch-naming-with-git-username` (renames a branch to `<gh-user>/<branch>`).
+`branch-naming-with-git-username` (renames a branch to `<gh-user>/<branch>`) and
+`regenerate-merge-commit` (only while MERGE_HEAD exists).
 
 **pre-push (the targeted suites):**
 
