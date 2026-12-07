@@ -344,6 +344,19 @@ system "l scripts/bench/compression_lib.q";
     .qunit.assertTrue[any out like "bench_compression: bench: candidate gzip/17/6+nope=none: the table has no column nope";"naming the column"];
     system "rm -rf ",1_string root}
 
+/ #3402: a refusal after the scratch directory was made exited without removing it.
+.qt.qdev.cbench.test_a_refusal_after_the_scratch_is_made_removes_it_unless_kept:{[t]
+    root:.qt.qdev.cbench.hdb[];
+    scratch:first system "mktemp -d";
+    args:"-hdb ",(1_string root)," -table quote -partition 2026.01.02 -candidates none+nope=none -tmp ",scratch;
+    out:.qt.qdev.cbench.run args;
+    .qunit.assertEquals[last out;"exit=1";"refused"];
+    .qunit.assertEquals[key hsym `$scratch;`symbol$();"the run's own directory is gone"];
+    out:.qt.qdev.cbench.run args," -keep";
+    .qunit.assertEquals[last out;"exit=1";"refused again"];
+    .qunit.assertEquals[count key hsym `$scratch;1;"-keep keeps it"];
+    system "rm -rf ",(1_string root)," ",scratch}
+
 .qt.qdev.cbench.test_a_scratch_directory_inside_the_hdb_is_refused:{[t]
     root:.qt.qdev.cbench.hdb[];
     before:.qt.qdev.cbench.bytes root;

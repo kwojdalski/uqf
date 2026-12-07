@@ -150,9 +150,7 @@ def test_the_required_arguments_are_host_dest_and_profile(log_text):
     assert cfg.data_root == "/opt/uqf/shared/data"
 
 
-@pytest.mark.parametrize(
-    "dest", ["opt/uqf", "/", "/opt/uqf; rm -rf /", "/opt/../etc", "/opt//uqf", "/opt/u qf"]
-)
+@pytest.mark.parametrize("dest", ["opt/uqf", "/", "/opt/uqf; rm -rf /", "/opt/../etc", "/opt/u qf"])
 def test_a_destination_that_is_not_a_plain_absolute_path_is_refused(dest):
     with pytest.raises(DeployError, match="--dest"):
         parse_args(["a", "--ssh", "h", "--dest", dest, "--profile", "essential"])

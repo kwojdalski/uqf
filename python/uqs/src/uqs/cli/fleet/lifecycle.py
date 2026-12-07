@@ -21,7 +21,14 @@ import typer
 from uqs.attach import live as _registers_live_check  # noqa: F401 - the start gate's (#1651)
 from uqs.cli.common import completion
 from uqs.cli.common.json_out import emit
-from uqs.cli.common.safety import ChangesState, Effect, OverrideOpt, ReasonOpt, dry_run_note, marked
+from uqs.cli.common.safety import (
+    ChangesState,
+    Effect,
+    OverrideOpt,
+    ReasonOpt,
+    dry_run_note,
+    marked,
+)
 from uqs.cli.common.shared import (
     PASS_THROUGH,
     BasePortOpt,
@@ -38,9 +45,9 @@ from uqs.cli.fleet import launch_options, start_follow, start_json, start_warnin
 from uqs.cli.fleet.launch_options import FollowOpt, GraceOpt, LevelOpt, StopOnExitOpt, TraceOpt
 from uqs.cli.fleet.start_override_opts import parsed as _overrides
 from uqs.cli.fleet.start_warnings import running as _running
-from uqs.cli.fleet.stop_options import KillOpt, StopJson, stop_document
+from uqs.cli.fleet.stop_options import KillOpt, StopJson, print_would_stop, stop_document
 from uqs.model import profiles
-from uqs.paths import UqsError, UqsUsageError
+from uqs.paths import UqsError
 from uqs.stack import procs as procs_model
 from uqs.stack import runtime, start_check, start_policy, stopping
 from uqs.stack.start_overrides import Overrides
@@ -153,11 +160,9 @@ def _launch(
     """`start` and `restart`, which differ only in the torq.sh verb they run."""
     refused = launch_options.refusal(
         follow=follow, level=level, stop_on_exit=stop_on_exit, dry_run=print_only
+    ) or launch_options.start_refusal(
+        procs, port, follow=follow, as_json=as_json, grace=grace != start_check.DEFAULT_GRACE
     )
-    if refused is None and follow and as_json:
-        refused = UqsUsageError(f"{launch_options.FOLLOW_NOT_WITH_JSON}: use --json alone")
-    if refused is None and follow and grace != start_check.DEFAULT_GRACE:  # never waited on
-        refused = UqsUsageError("--grace does not apply with --follow: the stream shows it")
     if refused is not None:
         _die(refused)
     overrides = _overrides(verb, override, reason, profile=profile, print_only=print_only)
@@ -344,10 +349,7 @@ def stop(
             _die(exc)
         if as_json:
             return emit({"dry_run": True, "would_stop": wanted, "ok": True})
-        how = "stop, SIGKILL if need be" if kill else "stop"
-        console.print(f"would {how}: {' '.join(wanted)}", markup=False)
-        console.print(dry_run_note())
-        return
+        return print_would_stop(wanted, kill)
     if as_json:
         try:
             raise typer.Exit(code=stop_document(_paths(), names, port, kill))

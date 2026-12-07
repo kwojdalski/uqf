@@ -324,7 +324,7 @@ StatusJson = json_opt(
 def status(as_json: StatusJson = False) -> None:
     """Show each entry's last outcome, and crontab lines that do not match the entries.
 
-    An entry is ok, failing, overdue or never run. A line in the block is
+    An entry is running, ok, failing, overdue or never run. A line in the block is
     reported when no entry owns it (unknown), its entry changed since it was
     installed (stale) or its checkout is gone (dead); an entry not in the block
     is missing; a line outside the block that calls `uqs cron run` is an orphan,

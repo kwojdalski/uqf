@@ -533,3 +533,21 @@ def test_the_in_process_runner_is_what_the_tests_use():
     RAN.clear()
     call("uqs_override_list")
     assert RAN == [["override", "list", "--json"]]
+
+
+@pytest.mark.parametrize(
+    ("stdout", "as_text"),
+    [('{"ok": false, "error": "no process nosuch"}', False), ("", True)],
+)
+def test_an_ordinary_refusal_is_not_logged_as_a_crash(monkeypatch, caplog, stdout, as_text):
+    """#3402: `outcome` raised, and FastMCP logged "Error calling tool" with a full
+    traceback before the middleware turned it into the one refusal."""
+    import logging
+
+    monkeypatch.setattr(
+        mcp_server, "RUN", lambda _a: mcp_server.Ran(1, stdout, "ERROR    | no process nosuch")
+    )
+    with caplog.at_level(logging.DEBUG):
+        done = call("uqs_config_show", proc="nosuch")
+    assert refused(done) == "no process nosuch"
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR], caplog.text

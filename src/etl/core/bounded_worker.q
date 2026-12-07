@@ -770,7 +770,7 @@
 .qetl.job.bounded.plan_only:{[worker;run_spec]
     v:.qetl.job.bounded.validate[worker;run_spec];
     .qetl.coverage.attach[];
-    cursor:.qetl.job.bounded.state.load_checkpoint[worker;.qetl.job.bounded.spec worker];
+    cursor:.qetl.job.bounded.state.checkpoint_hint[worker;.qetl.job.bounded.spec worker];
     live:.qetl.source.has_credentials (.qetl.job.bounded.def worker)`source;
     had:.qetl.job.bounded.read_state[worker;`handle];
     was_live:.qetl.job.bounded.read_state[worker;`live];
@@ -1055,7 +1055,7 @@
     .qetl.job.bounded.advance_phase[worker;`running;""]; .qetl.job.bounded.pin_config worker; / pinned before anything is planned or fetched (bounded_pin.q)
     recovered:.qetl.job.bounded.recover_unfinished worker;
     replayed:.qetl.job.bounded.replay_reactions worker;
-    cursor:.qetl.job.bounded.state.load_checkpoint[worker;.qetl.job.bounded.spec worker];
+    cursor:.qetl.job.bounded.state.checkpoint_hint[worker;.qetl.job.bounded.spec worker];
     windows:.qetl.job.bounded.once.limit[worker;.qetl.job.bounded.own[worker;`plan][]]; / --once: the first planned window only (bounded_once.q)
     .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`windows_planned;:;count windows]];
     if[0=count windows;
@@ -1108,7 +1108,7 @@
     why:$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; ()];
     if[p[`windows_failed]>0;
         why,:enlist string[p`windows_failed]," of ",string[count windows]," window(s) failed - they stay uncovered, so a re-run retries them"];
-    why,:.qetl.job.bounded.empty.why[worker;p],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];
+    why,:.qetl.job.bounded.empty.why[worker;p;.qetl.job.bounded.runtime.mode[]],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];
     / Report the phase reached, not asked for: a run whose ledger close failed ends `failed (#675), as its result and exit code say.
     if[(count why) and not `completed~result`state; result[`error]:"; " sv why]; / why it fell short, for a --once outcome file too (#3259)
     result[`state]:.qetl.job.bounded.advance_phase[worker;result`state;$[count why; "; " sv why; ""]];

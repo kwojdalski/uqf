@@ -624,7 +624,8 @@ def test_latency_is_drawn_per_process_from_completed_queries():
     assert boxes["hdb1"]["y"] == [30.0]
     assert body["points"] == 3
     assert any("gw1 unreachable" in n for n in body["notes"])
-    assert {(program, args) for _, program, args in fleet.calls} == {(ops.USAGE, (10,))}
+    # One past the limit, so a log of exactly `limit` reads as whole (FRONT4-7)
+    assert {(program, args) for _, program, args in fleet.calls} == {(ops.USAGE, (11,))}
 
 
 def test_latency_reads_the_usage_timer_as_microseconds():
@@ -639,10 +640,38 @@ def test_latency_reads_the_usage_timer_as_microseconds():
 
 def test_latency_says_when_a_process_log_was_cut():
     t = dt.datetime(2026, 11, 3, 10)
-    fleet = FakeFleet({"rdb1": usage([(t, 1_000_000, "c")] * 3)})
+    fleet = FakeFleet({"rdb1": usage([(t, 1_000_000, "c")] * 4)})
     body = client(fleet=fleet).post("/charts/ops_latency", json={"limit": 3}).json()
     assert body["truncated"] is True
+    assert body["points"] == 3
     assert "newest 3 queries read from rdb1" in body["notes"][-1]
+
+
+def test_latency_does_not_call_a_log_that_fits_exactly_cut():
+    """FRONT4-7: a log of exactly `limit` queries is whole, as /ops/usage
+    already says (#2220); the chart drew it as cut."""
+    t = dt.datetime(2026, 11, 3, 10)
+    fleet = FakeFleet({"rdb1": usage([(t, 1_000_000, "c")] * 3)})
+    body = client(fleet=fleet).post("/charts/ops_latency", json={"limit": 3}).json()
+    assert body["truncated"] is False
+    assert body["points"] == 3
+    assert not any("newest" in n for n in body["notes"])
+
+
+@pytest.mark.parametrize(
+    ("name", "body"),
+    [
+        ("ops_latency", {"limit": True}),
+        ("ops_latency", {"limit": "7"}),
+        ("backfill_coverage", {"days": True}),
+        ("backfill_coverage", {"days": "7"}),
+    ],
+)
+def test_a_count_that_is_not_a_json_integer_is_refused(name, body):
+    """FRONTPY3-10: `true` was read as one row (or day) and `"7"` as seven."""
+    r = client().post(f"/charts/{name}", json=body)
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"].startswith(f"chart {name!r}: {next(iter(body))}: ")
 
 
 def _thinned_latency(n: int, slowest_us: int) -> dict:

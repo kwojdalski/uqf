@@ -275,13 +275,17 @@
     closed:.qf.mkt.complete_buckets[last cum;`float$bucket];
     if[closed<1; :`float$()];
     closes:.qf.mkt.bucket_closes[cum;`float$bucket;closed];
-    1_ deltas log (px where usable) closes};
+    / the first usable trade opens the first bucket, as the tick clock samples the first row and the calendar
+    / grid the first instant: k buckets are k returns, not k-1 (#3388)
+    pu:px where usable;
+    1_ deltas log (first pu),pu closes};
 
 / Log returns of a window's price on one of three clocks, chosen by p`clock:
 / calendar - the price as-of each instant of the regular grid (start, end, step), the grid instants without a
 /   price left out, and the returns taken between the neighbouring instants that have one;
 / tick - the price of every `every`-th row inside [start, end], a return between consecutive sampled rows;
-/ volume - the price at which each COMPLETE bucket of `bucket` traded size closes (required), a return between consecutive closes; bucket j closes at the first trade taking the running size to
+/ volume - the price at which each COMPLETE bucket of `bucket` traded size closes (required), a return from the first usable trade to the first close and
+/   between consecutive closes after it; bucket j closes at the first trade taking the running size to
 /   j buckets, and a trade closing several repeats its price, a zero return; a trailing partial bucket is dropped.
 / A price that is not one (vol_is_price: null, non-positive or infinite) is dropped before any clock reads it.
 / @param w a window with time and mid or price (and size for the volume clock)

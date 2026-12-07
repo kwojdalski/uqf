@@ -124,7 +124,7 @@ def interpreter_line(status: InterpreterStatus | None = None) -> str:
     """
     status = status or interpreter_status()
     if status.binary is None:
-        return "interpreter: not runnable (no q found)"
+        return f"interpreter: not runnable ({status.problem or 'no q found'})"
     impl = status.actual or "unknown"
     try:
         limit = profiles.licence_limit()

@@ -171,3 +171,10 @@
 / PeachQ; an infinity is left out as a null is.
 .qt.qf.mkt.volatility_micro.test_vol_sample_dev_leaves_an_infinity_out:{[t]
     .qt.support.assertApprox[.qf.mkt.vol_sample_dev 1 2 0w -0w 0n;sdev 1 2f;1e-12;"the sdev of what is finite"]};
+
+/ A withdrawn book (no size left) has no imbalance: scored as a balanced 0 it
+/ read as a swing and inflated the deviation (#3388 MKTDATA3-10).
+.qt.qf.mkt.volatility_micro.test_imbalance_vol_leaves_out_a_withdrawn_book:{[t]
+    bs:(30 0 0f;30 0 0f;0 0 0f;30 0 0f); as:(10 0 0f;10 0 0f;0 0 0f;10 0 0f);
+    w:([] time:2026.09.17D10:00:00+1000000000*til 4; bid_sizes:bs; ask_sizes:as);
+    .qunit.assertEquals[.qf.mkt.vol_imbalance_vol[w;::]; 0f; "three books at 0.5 and a withdrawal do not swing"]};

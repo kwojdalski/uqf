@@ -351,7 +351,7 @@ def test_a_credential_variable_that_is_unset_is_refused_by_name(monkeypatch):
     errors = _recorded_refusals(monkeypatch)
     with pytest.raises(SystemExit):
         cli_external._start("crypto", {"tp_credential_env": "OPS_TP"}, dry_run=True)
-    assert errors == ["--tp-credential-env OPS_TP: $OPS_TP is not set"]
+    assert errors == ["--tp-credential-env OPS_TP: $OPS_TP is not set - export it first"]
 
 
 def test_a_bad_credential_in_the_named_variable_names_the_variable(monkeypatch):

@@ -132,7 +132,8 @@ def _days(a: Args) -> tuple[date | None, date | None, int]:
     --older-than means what it means to managed compression (TWINS3-2, #3374): an
     age on top of each column's own minimum age in the policy, which the offline
     engine now reads too - or, beside a range, the least age in the range, which
-    then sets the policy's aside. Alone it selects every partition but the newest."""
+    then sets the policy's aside. Alone it selects every partition but the newest, and
+    so does a range with no end of its own: --from or --last without --to (CLIA3-2)."""
     older = stack_compress.older_days(a.older_than)
     if all(v is None for v in (a.range_from, a.range_to, a.day, a.last)):
         if a.older_than is None:
@@ -141,7 +142,8 @@ def _days(a: Args) -> tuple[date | None, date | None, int]:
             )
         return None, None, older
     window = timerange.resolve(a.range_from, a.range_to, a.day, a.last, open_ended=True)
-    return (*window.partition_dates("`data compress --offline` compresses"), older)
+    first, last = window.partition_dates("`data compress --offline` compresses")
+    return first, (last if a.range_to or a.day else None), older
 
 
 def _refuse_unsupported(a: Args) -> None:
@@ -288,6 +290,18 @@ def _record(
     return audit.settle(done, why, (time.monotonic() - started) * 1000)
 
 
+def _refuse_absent(req: engine.Request, sel: list[dict[str, Any]]) -> None:
+    """Refuse a --table no selected partition holds (CLIA3-17): a misspelled table
+    planned as "not in this partition" everywhere, and --apply did nothing, exit 0."""
+    for t in req.tables:
+        mine = [s for s in sel if s["table"] == t]
+        if mine and all(s["absent"] for s in mine):
+            raise UqsUsageError(
+                f"{req.root} holds {t} in none of the {len(mine)} selected partition(s)"
+                " - check --table and the range"
+            )
+
+
 def run(a: Args) -> None:
     """Preview, report or apply `--offline`; exits 1 for a failed or recovery-required run."""
     req, root = request(a)
@@ -305,6 +319,7 @@ def run(a: Args) -> None:
         )
     plan = engine.plan(paths, req)
     doc = plan_doc(req, root, plan, mode)
+    _refuse_absent(req, doc["partitions"])
     if mode != "apply":
         if a.as_json:
             emit({**doc, "dry_run": True})

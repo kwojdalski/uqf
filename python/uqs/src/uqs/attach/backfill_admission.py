@@ -132,9 +132,16 @@ def readers_of(
         if svc["proctype"] != "hdb":
             continue
         port = port_of(svc["hpup"])
-        if port is None:
-            continue
         who, host = svc["procname"], host_of(svc["hpup"], att.stack)
+        if port is None:  # listed, and cannot be asked: never dropped (#3405 ATTACH3-13)
+            why = f"discovery lists it at {svc['hpup']!r}, which names no port"
+            if lenient:
+                out.append(Reader(who, host, 0, False, f"cannot be asked: {why}", why))
+                continue
+            raise UqsError(
+                f"HDB reader {who} cannot be asked: {why} - whether it serves the destination "
+                "cannot be established, so it cannot be left out of a reload"
+            )
         try:
             answer = ipc.call(Endpoint(who, host, port), "hdb_reader", {})
         except IpcError as exc:

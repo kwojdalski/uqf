@@ -113,6 +113,12 @@ CAPTURE_INFRA: tuple[str, ...] = (
     "feed1",
 )
 
+#: What the vendored publishers send the plant: the starter pack's feed1
+#: publishes `trade` and `quote` (lib/torq-finance-starter-pack/code/tick/feed.q,
+#: `feed`). No uqf declaration says so, so a note reading only those said
+#: nothing publishes `trade` (#3402).
+VENDORED_PUBLISHES: dict[str, tuple[str, ...]] = {"feed1": ("trade", "quote")}
+
 PROFILE_INFRA: dict[str, tuple[str, ...]] = {
     "essential": ESSENTIAL_INFRA,
     "feed": FEED_INFRA,

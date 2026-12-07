@@ -141,7 +141,12 @@ def migrate(
               "applied": apply, "dry_run": not apply, "report": report})  # fmt: skip
         return
     console.print(report, markup=False, highlight=False)
-    if apply:
+    if apply and root is None:
         console.print("[dim]restart hdb1 to load the migrated partition[/]")
+    elif apply:  # a foreign directory is not hdb1's (#3396 CLIA3-13), as data seed says
+        console.print(
+            f"reload each HDB process serving {root} to load the migrated partition",
+            markup=False, highlight=False, style="dim",
+        )  # fmt: skip
     else:
         console.print(dry_run_note("with --apply"))

@@ -143,6 +143,8 @@ def test_a_dry_run_budget_skip_writes_nothing(old_q, monkeypatch):
         (dict(names=["profile-budget-check"]), "needs --profile"),
         (dict(names=["no-such-check"]), "has no override 'no-such-check'"),
         (dict(names=["q-version-check"], reason=" "), "needs --reason"),
+        # ERRMSG3-10: an unknown name is named as unknown, not asked for a reason
+        (dict(names=["no-such-check"], reason=None), "has no override 'no-such-check'"),
         (dict(names=[]), "none was given"),
     ],
 )

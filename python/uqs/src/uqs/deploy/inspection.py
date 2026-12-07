@@ -262,15 +262,16 @@ def refuse_push(root: Path, cfgs: list, *, dry_run: bool) -> None:
     twice, the second replacing the first as `previous`."""
     from uqs.deploy.config import DeployError
 
-    seen: dict[tuple[str, str], str] = {}
+    seen: list[tuple[str, str, str]] = []
     for cfg in cfgs:
-        if (cfg.ssh, cfg.dest) in seen:
+        # one server by same_release's reading: `prod` and `deploy@prod` too
+        if twin := next((t for s, d, t in seen if same_release(s, d, cfg.ssh, cfg.dest)), None):
             raise DeployError(
                 "arguments",
-                f"targets {seen[cfg.ssh, cfg.dest]} and {cfg.target} both deploy to "
+                f"targets {twin} and {cfg.target} both deploy to "
                 f"{cfg.ssh}:{cfg.dest} - push it to one of them",
             )
-        seen[cfg.ssh, cfg.dest] = str(cfg.target)
+        seen.append((cfg.ssh, cfg.dest, str(cfg.target)))
         refuse_deploy(
             root, "`uqs deploy push`",
             name=cfg.target, ssh=cfg.ssh, dest=cfg.dest, dry_run=dry_run,
