@@ -64,6 +64,10 @@ KINDS = ("peachq-lacks: ", "tree-bug: #")
 #: A test's message this long or longer, found in its gap's reason, is a
 #: reason that restates the assertion. Shorter ones are words, not messages.
 MIN_MESSAGE = 16
+#: A timing test is no gap (#3377): the list is held both ways, and a budget
+#: PeachQ usually misses it sometimes meets on a fast runner, failing the lane
+#: as NOW PASSES. Such a test skips on PeachQ instead (.qetl.io.on_peachq).
+TIMED = re.compile(r"time_budget|\bspeed\b|\btiming\b|\bslow(er|ly)?\b|\bfaster\b", re.IGNORECASE)
 
 
 def read_gaps(path: Path = GAPS) -> dict[str, str]:
@@ -81,6 +85,9 @@ def read_gaps(path: Path = GAPS) -> dict[str, str]:
         if not reason.startswith(KINDS):
             raise SystemExit(f"{path.name}:{number}: {name}'s reason must start with "
                              f"{', '.join(repr(k.strip()) for k in KINDS)} (#986)")  # fmt: skip
+        if TIMED.search(f"{name} {reason}"):
+            raise SystemExit(f"{path.name}:{number}: {name} is a timing test - skip it on PeachQ "
+                             "rather than list it: it can pass by chance (#3377)")  # fmt: skip
         if name in gaps:
             raise SystemExit(f"{path.name}:{number}: {name} is listed twice")
         gaps[name] = reason
