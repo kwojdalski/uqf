@@ -54,6 +54,10 @@ SECRET_KEYS = frozenset(redact.SECRET_KEYS)
 LAYER_VARS = ("KDBAPPCONFIG", "KDBSERVCONFIG", "KDBCONFIG")
 
 
+#: Stands in for a "\r" inside a line while csv splits it into fields.
+_CR = "\ue000"
+
+
 @dataclass(frozen=True)
 class Row:
     """One configured source."""
@@ -100,7 +104,9 @@ def read(path: Path, transports: tuple[str, ...]) -> list[Row]:
     # Numbered before the blank lines go, so an error names the file's own line.
     # A byte-order mark is read past, as q's unbom does (#3244). Blank and
     # trimmed mean of spaces, as q's trim does: a tab is text to both (#3244).
-    text = path.read_text(encoding="utf-8-sig").splitlines()
+    # Split on "\n" only, one trailing "\r" dropped, as q's read0 does: splitlines
+    # also broke at a form feed or a lone "\r" inside a setting q accepts (#3404).
+    text = [ln.removesuffix("\r") for ln in path.read_bytes().decode("utf-8-sig").split("\n")]
     lines = [(n, ln) for n, ln in enumerate(text, start=1) if ln.strip(" ")]
     if not lines:
         raise UqsError(f"{who}: empty - it needs a header, {', '.join(COLUMNS)}")
@@ -116,36 +122,44 @@ def read(path: Path, transports: tuple[str, ...]) -> list[Row]:
         )
     if header != COLUMNS:
         raise UqsError(f"{who}: its columns must be in the order {', '.join(COLUMNS)}")
+    # Each check over every line before the next, in q's order, so a file with
+    # two mistakes is refused for the same one by uqs and by the stack (#3404).
     rows: list[Row] = []
-    seen: dict[str, int] = {}
     for line, raw in lines[1:]:
         try:
-            fields = next(csv.reader([raw], strict=True))
+            # a "\r" inside a line is text to q; csv would read it as a line break
+            fields = [
+                f.replace(_CR, "\r")
+                for f in next(csv.reader([raw.replace("\r", _CR)], strict=True))
+            ]
         except csv.Error:
             # q reads text after a closing quote into the value, quote and all.
             raise UqsError(
                 f"{who}: line {line} has text after a quoted field's closing quote"
             ) from None
         fields += [""] * (len(COLUMNS) - len(fields))
-        row = Row(*(f.strip(" ") for f in fields[: len(COLUMNS)]), line=line)
+        rows.append(Row(*(f.strip(" ") for f in fields[: len(COLUMNS)]), line=line))
+    for row in rows:
         if not (row.source and row.transport and row.setting):
-            raise UqsError(f"{who}: line {line} needs a source, a transport and a setting")
+            raise UqsError(f"{who}: line {row.line} needs a source, a transport and a setting")
+    for row in rows:
         if row.transport not in transports:
             raise UqsError(
-                f"{who}: line {line}'s transport {row.transport} is not one of "
+                f"{who}: line {row.line}'s transport {row.transport} is not one of "
                 f"{', '.join(transports)}"
             )
-        if row.source in seen:
-            raise UqsError(
-                f"{who}: {row.source} has more than one row - lines {seen[row.source]}, {line}"
-            )
+    held: dict[str, list[int]] = {}
+    for row in rows:
+        held.setdefault(row.source, []).append(row.line)
+    if dup := next((s for s, at in held.items() if len(at) > 1), None):
+        lines_of = ", ".join(str(n) for n in held[dup])
+        raise UqsError(f"{who}: {dup} has more than one row - lines {lines_of}")
+    for row in rows:
         if inline_secret(row.transport, row.setting):
             raise UqsError(
-                f"{who}: line {line} holds a secret inline - write {SECRET_PLACEHOLDER} "
+                f"{who}: line {row.line} holds a secret inline - write {SECRET_PLACEHOLDER} "
                 "and name its variable in secret_env"
             )
-        seen[row.source] = line
-        rows.append(row)
     return rows
 
 
