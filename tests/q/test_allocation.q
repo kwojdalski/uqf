@@ -556,3 +556,7 @@
         .qt.qf.exec.allocation.mk_two_lots[];
         "by_cols: venu is not a column of the table*";
         "a misspelt column is named, not silently matched"]};
+
+.qt.qf.exec.allocation.test_allocate_names_a_tape_that_spells_price_the_other_way:{[t]
+    tape:([] time:2026.01.01D09 2026.01.01D10; sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; price:1.0 2.0);
+    .qunit.assertThrows[.qf.exec.allocate[;`fifo];tape;"allocate: the fills carry price but not trade_price*";"the other spelling named (#3201 QUANT2-18)"]};

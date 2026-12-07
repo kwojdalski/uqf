@@ -277,3 +277,8 @@
     .qunit.assertEquals[exec base_qty from r; enlist 0f; "the netted group is flat"];
     .qunit.assertTrue[all null exec break_even from .qf.port.break_even r; "a flat group has no break-even"];
     .qunit.assertEquals[cols r; `sym`base_qty`quote_qty`fill_count; "no helper column leaks"]};
+
+.qt.qf.port.desk_positions.test_apply_desk_fills_names_a_tape_that_spells_price_the_other_way:{[t]
+    tape:([] sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; trade_price:1.0 2.0);
+    .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym]];tape;
+        "apply_desk_fills: the fills carry trade_price but not price*";"the other spelling named (#3201 QUANT2-18)"]};

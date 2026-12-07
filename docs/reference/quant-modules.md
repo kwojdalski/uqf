@@ -81,11 +81,14 @@ positions `src/etl/` is built on.
 ## Conventions
 
 Currency pairs follow BASE/QUOTE quoting throughout (`rate` = 1 BASE in QUOTE
-units), and `.qf.px.pip_factor` is the one pip rule: `10000` for most pairs and
-`100` for a JPY quote. All function names, parameters and locals use
-`lower_snake_case`. See the [`kdb-q-conventions`
-skill](../../.claude/skills/kdb-q-conventions/SKILL.md) for the q arithmetic
-gotcha that shaped how this code is written.
+units), and `.qf.px.pip_factor` is the one pip rule, decided by the quote
+currency: `10000` for most, `100` for JPY, `1000` for CZK, `1` for IDR. A quote
+currency with no decision (XAU, RUB) is refused by name rather than given
+`0.0001`; `.qf.px.pip_decided` asks first. `.qf.exec.markout_at_horizons` takes
+the pair's factor for a trade whose `pip_factor` is null or absent. All function
+names, parameters and locals use `lower_snake_case`. See the
+[`kdb-q-conventions` skill](../../.claude/skills/kdb-q-conventions/SKILL.md) for
+the q arithmetic gotcha that shaped how this code is written.
 
 The modules were written separately, and a mix-up between them is a wrong
 number, not an error. These are the conventions they converge on:
@@ -108,11 +111,11 @@ number, not an error. These are the conventions they converge on:
 Each function is aligned when it is next changed, not in one sweep: a sweep
 risks a silent sign error in modules no running job exercises (below).
 
-  | Convention     | Follows it                                                                                                                                                                                                            | Differs                                                                                                                                                                                                                                                                                  |
-  | ---            | ---                                                                                                                                                                                                                   | ---                                                                                                                                                                                                                                                                                      |
-  | `side` first   | `.qf.exec.markout`, `eff_spread`, `slippage` (`execution.q`)                                                                                                                                                          | `.qf.port.pnl` (`risk.q`) and `.qf.port.apply_fill` (`positions.q`) take it last                                                                                                                                                                                                         |
-  | `side` is ±1   | `execution.q`, `risk.q`, `positions.q`, `allocation.q`, `desk_positions.q`                                                                                                                                            | Applied: every `` `bid ``/`` `ask `` parameter is `book_side` (`oriented_levels`, `cross_sweep_side`, `cross_sweep_chain`, `cross_price_ok_at_size`, `cross_size_at_price`, `book_convexity`, `side_transition`, `queue_depletion_rate`); `tests/q/test_param_names.q` holds the line    |
-  | `trade_price`  | `.qf.port.apply_fills`, `.qf.exec.markout_at_horizons`, `.qf.exec.allocate`'s trades (`.qf.exec.required_cols`); its opening lots carry `price` (`.qf.exec.required_lot_cols`), a lot's price                         | `.qf.port.apply_desk_fills` reads a fill's price as `price` (`.qf.port.required_cols`)                                                                                                                                                                                                   |
+  | Convention     | Follows it                                                                                                                                                                                                            | Differs                                                                                                                                                                                                                                                                                                                                                                                       |
+  | ---            | ---                                                                                                                                                                                                                   | ---                                                                                                                                                                                                                                                                                                                                                                                           |
+  | `side` first   | `.qf.exec.markout`, `eff_spread`, `slippage` (`execution.q`)                                                                                                                                                          | `.qf.port.pnl` (`risk.q`) and `.qf.port.apply_fill` (`positions.q`) take it last                                                                                                                                                                                                                                                                                                              |
+  | `side` is ±1   | `execution.q`, `risk.q`, `positions.q`, `allocation.q`, `desk_positions.q`                                                                                                                                            | Applied: every `` `bid ``/`` `ask `` parameter is `book_side` (`oriented_levels`, `cross_sweep_side`, `cross_sweep_chain`, `cross_price_ok_at_size`, `cross_size_at_price`, `book_convexity`, `side_transition`, `queue_depletion_rate`); `tests/q/test_param_names.q` holds the line                                                                                                         |
+  | `trade_price`  | `.qf.port.apply_fills`, `.qf.exec.markout_at_horizons`, `.qf.exec.allocate`'s trades (`.qf.exec.required_cols`); its opening lots carry `price` (`.qf.exec.required_lot_cols`), a lot's price                         | `.qf.port.apply_desk_fills` reads a fill's price as `price` (`.qf.port.required_cols`); each of the three refuses a table in the other spelling by name (`.qf.util.require_price_spelling`)                                                                                                                                                                                                   |
 
 The two horizon markouts are pinned to each other. Both take `horizons` as
 timespans and refuse anything else, and `.qf.exec.cross_markout_at_horizons` and

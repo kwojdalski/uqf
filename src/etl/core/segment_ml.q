@@ -46,10 +46,8 @@
     if[(.qetl.segment.ml.loaded_from~root) and `fit in key `.ml.clust.kmeans; :1b];
     if[count miss:.qetl.segment.ml.missing[];
         '"segment: model ",string[who]," needs lib/ml, the vendored KX ML toolkit, and ",(", " sv miss)," ",$[1=count miss;"is";"are"]," not there - a checkout has lib/ml, and a release ships the files clustering needs"];
-    bridge:`e in key `.p;
-    if[not bridge; `.p.e set {'"no python bridge"}];
-    r:@[{system "l ",x; ""};(root,"/",first .qetl.segment.ml.files);{x}];
-    if[not bridge; @[{delete e from `.p};::;{}]];
+    / ml.q's bridge test, passed and cleaned up after as the volatility fits do (#3154 QUANT-10)
+    r:.qf.mkt.ml_load enlist root,"/",first .qetl.segment.ml.files;
     if[count r; '"segment: model ",string[who]," needs lib/ml, and loading ",root,"/",(first .qetl.segment.ml.files)," failed: ",r];
     {[root;f] system "l ",root,"/",f}[root] each 1_.qetl.segment.ml.files;
     .qetl.segment.ml.loaded_from:root;
