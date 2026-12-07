@@ -98,9 +98,20 @@
     / t1 was segment 2 at 09:00 and segment 1 at 10:00 (the live job republishes); the latest row wins
     segments:([] time:2026.09.17D09:00:00.000000000 2026.09.17D10:00:00.000000000 2026.09.17D09:00:00.000000000; sym:3#`EURUSD; venue:3#`a; fill_id:`t1`t1`t2; segment:2 1 2);
     by_id:.qf.exec.bench_segment_map segments;
-    got:.qf.exec.bench_lookup[key by_id;value by_id;`$("a|t1";"a|t2";"a|t9")];
+    got:.qf.exec.bench_lookup[key by_id;value by_id;`$("a|EURUSD|t1";"a|EURUSD|t2";"a|EURUSD|t9")];
     .qunit.assertEquals[got 0 1;1 2;"the later row, and a fill with one row"];
     .qunit.assertTrue[null got 2;"a fill with none"]};
+
+.qt.qf.exec.benchmarks_venues.test_a_fill_is_keyed_by_venue_sym_and_id:{[t]
+    / #3383: a venue may number its fills per symbol (#3312), so a GBPUSD fill t1 is not the EURUSD fill t1 - its
+    / segment row must not relabel the EURUSD peer. Keyed by (venue; fill_id) alone, t1 read segment 2 and the
+    / benchmark was t2's price alone
+    tape:([] time:.qt.qf.exec.benchmarks.at 1 2 3 4; sym:4#`EURUSD; venue:4#`a; price:1.0 2.0 9.0 5.0; size:1e6 3e6 1e6 1e6; fill_id:`t1`t2`t3`t4);
+    segments:([] time:.qt.qf.exec.benchmarks.at 1 2 3 4 3; sym:`EURUSD`EURUSD`EURUSD`EURUSD`GBPUSD; venue:5#`a; fill_id:`t1`t2`t3`t4`t1; segment:1 1 2 1 2);
+    judged:update fill_id:enlist `t4 from .qt.qf.exec.benchmarks.trade[4;5.0;1e6;1];
+    .qunit.assertEquals[.qf.exec.bench_segment_flow[judged;`trades`segments!(tape;segments);`min_peers`window!(1;0D00:01)];enlist 1.75;"t1 and t2, as with no GBPUSD row"];
+    by_id:.qf.exec.bench_segment_map segments;
+    .qunit.assertEquals[.qf.exec.bench_lookup[key by_id;value by_id;`$("a|EURUSD|t1";"a|GBPUSD|t1")];1 2;"one id, two symbols, two segments"]};
 
 .qt.qf.exec.benchmarks_venues.test_min_peers_takes_an_integral_float_as_bench_type_ok_does_and_refuses_a_fraction:{[t]
     tape:([] time:.qt.qf.exec.benchmarks.at 1 2 5 6 10; sym:5#`EURUSD; venue:5#`a; price:1.0 2.0 7.0 6.0 5.0; size:1e6 3e6 2e6 2e6 2e6; side:5#1);

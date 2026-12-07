@@ -20,6 +20,7 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from uqs.model.q_source import strip_q_comments
 from uqs.paths import UqsError
 from uqs.stack.bundle_blocks import BundleError
 from uqs.stack.carriable import refuse_unsafe_override
@@ -63,8 +64,10 @@ def _refuse_block_comment(line: str, where: str) -> None:
 def _refuse_second_statement(line: str, where: str) -> None:
     # Each line is checked by its start only, so text after a top-level `;`
     # went into the tree unread - `t:([]...); <tree table>:...` redefined
-    # a tree table (#3348). Strings are blanked first: a description may hold `;`.
-    if sum(bool(s.strip()) for s in statements(Q_STRING.sub('""', line))) > 1:
+    # a tree table (#3348). A trailing ` / ` comment is dropped and strings are
+    # blanked first: a comment or a description may hold `;` (#3383).
+    code = strip_q_comments(line)
+    if sum(bool(s.strip()) for s in statements(Q_STRING.sub('""', code))) > 1:
         raise BundleError(f"{where}: one statement per line - this line holds more than one")
 
 

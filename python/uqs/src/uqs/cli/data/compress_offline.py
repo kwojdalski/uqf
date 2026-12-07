@@ -36,11 +36,11 @@ OfflineOpt = Annotated[
     typer.Option(
         "--offline",
         help="Compress the HDB in a local q process of this command: no housekeeping, no IPC, "
-        "no reload. Needs --table, a range and --tmp-dir; the plan is shown first, --apply "
-        "(with --quiesced) compresses, --report says what the HDB and the journal hold. The "
-        "compression policy is not read: every column of the named partitions is compressed "
-        "with --algo, --blocksize and --gzip-level (gzip, 17 and 6 unless given), whatever "
-        "minimum age, held column or level the policy gives it",
+        "no reload. Needs --table, a range or --older-than, and --tmp-dir; the plan is shown "
+        "first, --apply (with --quiesced) compresses, --report says what the HDB and the "
+        "journal hold. Each column takes the compression policy managed compression reads - "
+        "its algorithm, block size, level and minimum age; a column it leaves uncompressed is "
+        "held - unless --algo, --blocksize or --gzip-level replace them for this run",
     ),
 ]
 TmpDirOpt = Annotated[
@@ -125,25 +125,23 @@ def parse_stop_at(text: str) -> datetime:
     return timerange.parse_bound("--stop-at", text)
 
 
-def _days(a: Args) -> tuple[date | None, date | None]:
+def _days(a: Args) -> tuple[date | None, date | None, int]:
     """The partitions asked for: the range's whole days, the first and last both
-    included. A selection must be named.
+    included, and --older-than in whole days. A selection must be named.
 
-    --older-than is refused (TWINS3-2): managed compression reads it as an age
-    on top of each table's own minimum age in the policy, and the offline engine
-    reads no policy, so it cut the range at that age alone and compressed
-    partitions - a markout's three days old, under its fourteen - that managed
-    compression leaves alone."""
-    if a.older_than is not None:
-        raise UqsUsageError(
-            "--older-than does not apply to --offline: it is an age on top of the compression "
-            "policy's own minimum age per table, and --offline reads no policy - name the "
-            "partitions with --from/--to, --date or --last"
-        )
+    --older-than means what it means to managed compression (TWINS3-2, #3374): an
+    age on top of each column's own minimum age in the policy, which the offline
+    engine now reads too - or, beside a range, the least age in the range, which
+    then sets the policy's aside. Alone it selects every partition but the newest."""
+    older = stack_compress.older_days(a.older_than)
     if all(v is None for v in (a.range_from, a.range_to, a.day, a.last)):
-        raise UqsUsageError("name the partitions to compress: --from/--to, --date or --last")
+        if a.older_than is None:
+            raise UqsUsageError(
+                "name the partitions to compress: --from/--to, --date, --last or --older-than"
+            )
+        return None, None, older
     window = timerange.resolve(a.range_from, a.range_to, a.day, a.last, open_ended=True)
-    return window.partition_dates("`data compress --offline` compresses")
+    return (*window.partition_dates("`data compress --offline` compresses"), older)
 
 
 def _refuse_unsupported(a: Args) -> None:
@@ -172,18 +170,17 @@ def request(a: Args) -> tuple[engine.Request, Path]:
             f"--offline runs q on this machine, and {a.attach}'s HDB is on {handle.ssh}: "
             f"run `uqs data compress --offline --hdb {handle.hdb}` there"
         )
-    first, last = _days(a)
+    first, last, older = _days(a)
     root = Path(handle.hdb)
     req = engine.Request(
         root=root,
         tables=tuple(dict.fromkeys(tables_given(a.table))),
         first=first,
         last=last,
-        algo=a.algo or "gzip",
-        blocksize=17 if a.blocksize is None else a.blocksize,
-        level=0
-        if (a.algo or "gzip") != "gzip" and a.level is None
-        else (6 if a.level is None else a.level),
+        older=older,
+        algo=a.algo,
+        blocksize=a.blocksize,
+        level=a.level,
         tmp_dir=a.tmp_dir.expanduser().absolute() if a.tmp_dir else None,
         stop_file=a.stop_file.expanduser().absolute() if a.stop_file else None,
         stop_at=parse_stop_at(a.stop_at) if a.stop_at else None,
@@ -207,11 +204,18 @@ def _selection(plan: dict[str, Any]) -> list[dict[str, Any]]:
                 "columns": len([c for c in cols if c["column"]]),
                 "to_compress": len(todo),
                 "already_compressed": len([c for c in cols if c["state"] == "skipped"]),
+                "held": len([c for c in cols if c["state"] == "held"]),
                 "absent": any(c["state"] == "absent" for c in cols),
                 "bytes_to_compress": sum(c["bytes"] for c in todo),
             }
         )
     return out
+
+
+def codec(req: engine.Request) -> dict[str, Any]:
+    """The run's codec: each of algo, blocksize and level the run gives every column, or
+    None where each column takes its policy row's - the plan's rows say which."""
+    return {"algo": req.algo, "blocksize": req.blocksize, "level": req.level}
 
 
 def plan_doc(req: engine.Request, root: Path, plan: dict[str, Any], mode: str) -> dict[str, Any]:
@@ -226,12 +230,13 @@ def plan_doc(req: engine.Request, root: Path, plan: dict[str, Any], mode: str) -
         "hdb": str(root),
         "state": state,
         "newest_partition": plan["newest"],
-        "codec": {"algo": req.algo, "blocksize": req.blocksize, "level": req.level},
+        "codec": codec(req),
         "partitions": sel,
         "totals": {
             "partitions": len(sel),
             "columns_to_compress": sum(s["to_compress"] for s in sel),
             "already_compressed": sum(s["already_compressed"] for s in sel),
+            "held": sum(s["held"] for s in sel),
             "bytes_to_compress": sum(s["bytes_to_compress"] for s in sel),
         },
         "interrupted": stuck,
@@ -251,7 +256,7 @@ def result_doc(req: engine.Request, root: Path, res: dict[str, Any], audit: str)
         "hdb": str(root),
         "state": res["state"],
         "reason": res["reason"],
-        "codec": {"algo": req.algo, "blocksize": req.blocksize, "level": req.level},
+        "codec": codec(req),
         "partitions": engine.partitions(rows),
         "totals": engine.totals(rows),
         "interrupted": res["interrupted"],

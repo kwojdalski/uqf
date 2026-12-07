@@ -453,6 +453,29 @@ plant_hooks:{[ask;want]
         {[id;ask;want;day]
             plant_try[id;ask;"has_log says no log";0b;{[want;day;loc] has_log[loc 0;loc 1;want;day]}[want;day]]}[id;ask;want])}
 
+/ How long after a roll the plant may take to open the new day's logs and still have them stand for
+/ that roll (#3383): its timer's next tick after the roll, then the end of day itself.
+roll_settle:0D00:10
+
+/ The roll a log opened at `began` stands for (#3383): the latest instant at or before it that has a
+/ roll's time of day, when that is at most roll_settle earlier, else `began` itself. The STP opens a day's
+/ logs AFTER its end of day - a timer tick and the end-of-day work past the roll - and that instant
+/ is not the boundary: bars refused every row of the new day's first window as closed by the old day.
+/ TorQ computes a roll's time of day as rolltimeoffset less the roll zone's offset in force at the
+/ PREVIOUS roll (eodtime.q's getroll reads .z.p), so the offset may be the one at `began` or the one a
+/ day before it; the later candidate wins, and the other is an hour before it. A log opened long after
+/ any roll - a plant started mid-day with no record on disk - did begin when it opened.
+/ @param began the UTC instant the day's first log opened, or null
+/ @param adjs the roll zone's offset at began and at began less a day
+/ @param offset the plant's rolltimeoffset
+/ @return a timestamp: the roll, or began
+/ @eg .qtorq.roll_boundary[2026.10.10D00:00:00.300;0D 0D;0D]  / 2026.10.10D00:00:00.000000000
+roll_boundary:{[began;adjs;offset]
+    if[null began; :began];
+    tods:{[offset;a] `timespan$(mod) . "j"$(offset-a;1D)}[offset] each adjs;
+    c:max {[b;z] ("d"$b-z)+z}[began] each tods;
+    $[(began-c)<=roll_settle; c; began]}
+
 / The UTC instant the plant's current log began (#2191): the plant's own roll
 / boundary, asked of it, never the job's zone or UTC midnight - the segmented
 / STP rolls at .eodtime.rolltimezone (GMT by default), whatever the host's zone
@@ -461,8 +484,9 @@ plant_hooks:{[ask;want]
 / ASKED, NOT DERIVED (#3342 TIME3-1). The segmented STP records when it opened
 / each of the day's logs (.stpm.metatable start, in its data zone: less
 / .eodtime.dailyadj it is UTC), clears that record at each roll and reads it
-/ back from disk on a restart, so the earliest start IS the instant the day's
-/ logs begin. Deriving it from .eodtime.nextroll and the zone's rules was wrong
+/ back from disk on a restart, so the earliest start is when the day's logs
+/ began - the roll it rolled at, once roll_boundary takes off the time its end
+/ of day took (#3383). Deriving it from .eodtime.nextroll and the zone's rules was wrong
 / on the days a clock changes: TorQ computes each roll with the offset in force
 / at the PREVIOUS roll (eodtime.q's adjtime reads .z.p), so a 17:00 New York
 / roll ran at 22:00 UTC on 2026-03-08 where the rules said 21:00, and on
@@ -471,10 +495,10 @@ plant_hooks:{[ask;want]
 / by the zone's offset change across it (#3261).
 / @param h the handle to the plant
 / @return a timestamp
-/ @eg .qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D;0Np)}  / 2026.10.10D00:00:00.000000000
+/ @eg .qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D;0Np;0D 0D;0D)}  / 2026.10.10D00:00:00.000000000
 plant_roll:{[h]
-    r:h"{[n] began:@[{[u] m:.stpm.metatable; $[count m; (min m`start)-.eodtime.dailyadj; 0Np]};::;0Np]; (n;{[t] exec adjustment from .tz.t asof `timezoneID`gmtDateTime!(.eodtime.rolltimezone;t)} each (n;n-1D);began)} .eodtime.nextroll";
-    $[null r 2; (r[0]-1D)+r[1;0]-r[1;1]; r 2]}
+    r:h"{[n] began:@[{[u] m:.stpm.metatable; $[count m; (min m`start)-.eodtime.dailyadj; 0Np]};::;0Np]; adj:{[t] exec adjustment from .tz.t asof `timezoneID`gmtDateTime!(.eodtime.rolltimezone;t)}; (n;adj each (n;n-1D);began;$[null began; 0D 0D; adj each (began;began-1D)];@[value;`.eodtime.rolltimeoffset;0D])} .eodtime.nextroll";
+    $[null r 2; (r[0]-1D)+r[1;0]-r[1;1]; roll_boundary[r 2;r 3;r 4]]}
 
 / Scratch for earlier_days: one log's messages, and the span's.
 collected:()

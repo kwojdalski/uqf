@@ -244,8 +244,9 @@ repos:
         language: system
         pass_filenames: false
         # the surface changes with every public q name, and contract-surface holds it current
-        # and a map line must name suite files that exist under tests/q (GATES3-3)
-        files: '^docs/reference/surfaces/current/functions\.csv$|^tests/q/coverage_(map|baseline|map_gaps)\.txt$|^tests/q/test_.*\.q$|^scripts/gates/(check|policy/coverage_map)\.py$|^scripts/gates/policy/coverage_map_gaps_snapshot\.txt$'
+        # and a map line must name suite files that exist under tests/q (GATES3-3) and a
+        # function some q file under src/ or scripts/ still defines (#3376)
+        files: '^(src|scripts)/.*\.q$|^docs/reference/surfaces/current/functions\.csv$|^tests/q/coverage_(map|baseline|map_gaps)\.txt$|^tests/q/test_.*\.q$|^scripts/gates/(check|policy/coverage_map)\.py$|^scripts/gates/policy/coverage_map_gaps_snapshot\.txt$'
 
       - id: q-module-size
         name: Check q modules stay under their line budget
@@ -419,8 +420,10 @@ repos:
         # baseline): the selector walks one from the q file naming it, so a
         # push changing only that file must start this hook too (#3316).
         # `scripts/gates/check.py hook-scopes` fails when a data file a q file
-        # names falls outside this scope or q-coverage's.
-        files: '\.q(nb)?$|^tests/qrun/(qrun_support|test_q_suite|test_documented_examples|test_worked_examples)\.py$|^(docs|scripts|src|tests)/.+\.(csv|tsv|json|txt)$'
+        # names falls outside this scope or q-coverage's. The script and
+        # documents q names one by one are listed by path, not by suffix, so a
+        # Python or docs edit elsewhere does not start q (#3376).
+        files: '\.q(nb)?$|^tests/qrun/(qrun_support|test_q_suite|test_documented_examples|test_worked_examples)\.py$|^(docs|scripts|src|tests)/.+\.(csv|tsv|json|txt)$|^docs/(architecture/event-tape|guides/execution-benchmarks|guides/volatility|services/kafka)\.md$|^scripts/dev/odbc_rosetta\.sh$|^scripts/generate/derive\.py$'
         pass_filenames: false
 
       # The ```q blocks in docs/ marked `<!-- q-example: ... -->`; CI runs the
@@ -653,8 +656,8 @@ repos:
         # The baseline too: an edit to it alone changes what this judges; and
         # the pytest module and the decision it makes (#1808). And, as
         # q-tests, every data file q reads by path - the baseline among them
-        # (#3316).
-        files: '\.q$|^tests/qrun/(qrun_support|q_coverage|test_q_coverage)\.py$|^(docs|scripts|src|tests)/.+\.(csv|tsv|json|txt)$'
+        # (#3316), the scripts and documents among them by path (#3376).
+        files: '\.q$|^tests/qrun/(qrun_support|q_coverage|test_q_coverage)\.py$|^(docs|scripts|src|tests)/.+\.(csv|tsv|json|txt)$|^docs/(architecture/event-tape|guides/execution-benchmarks|guides/volatility|services/kafka)\.md$|^scripts/dev/odbc_rosetta\.sh$|^scripts/generate/derive\.py$'
         pass_filenames: false
 
       # The q test files the branch adds or changes, on PeachQ, before the

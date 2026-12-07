@@ -45,7 +45,7 @@
     r:.qetl.source.fills.declare[`t_fills;.qt.qetl.source.fills.decl[]];
     ![`.qetl.source.fills.registry;enlist (in;`name;enlist `t_fills);0b;`symbol$()];
     .qunit.assertEquals[r`columns;`source_time`venue`fill_id`sym`side`size`price`fee`fee_ccy`clock;"the canonical columns, in order"];
-    .qunit.assertEquals[(r`types;r`time_column;r`row_key;r`tz);("psCsjfffss";`source_time;`venue`fill_id;`UTC);"types, window column, key and zone"];
+    .qunit.assertEquals[(r`types;r`time_column;r`row_key;r`tz);("psCsjfffss";`source_time;`venue`sym`fill_id;`UTC);"types, window column, key and zone"];
     .qunit.assertEquals[cols first value r`raw;`ex`id`tk`bs`qty`px`ts`fee`fee_ccy;"the live check reads the source's own column names"]};
 
 .qt.qetl.source.fills.test_a_missing_declaration_is_named:{[t]

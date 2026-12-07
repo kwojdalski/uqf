@@ -154,6 +154,25 @@
     .qunit.assertTrue[e[0;2] like "*down across an end of day, and this transport cannot replay earlier days*";"saying what is never published"];
     .qunit.assertEquals[e[0;3]`last_day_ran;2026.10.08;"from which day"]};
 
+/ #3372 (COREC3-7): a job down for days read every day's log in one call, so all
+/ of it was in memory at once. Each day is now read and replayed alone, in order.
+.qt.qetl.job.stream.bars.test_a_job_down_for_days_reads_each_days_log_on_its_own:{[t]
+    dir:"build/test-bars-days";
+    system"rm -rf ",dir;
+    setenv[`UQF_STATUS_DIR;dir];
+    nm:.qt.qetl.job.stream.bars.job `bt_midnight;
+    .qetl.job.stream.mark_day_ran[nm;2026.10.06];
+    `.qt.qetl.job.stream.bars.asked set ();
+    `.qt.qetl.job.stream.bars.seen set ();
+    tr:`earlier_days`plant_day`has_log!(
+        {[tbls;a;b] .qt.qetl.job.stream.bars.asked,:enlist (tbls;a;b); enlist (`bt_fills;([] day:enlist a))};
+        {[] 2026.10.09};
+        {[dt] 1b});
+    n:.qetl.job.stream.catch_up_restore[nm;tr;`bt_fills`bt_bars;{[t;x] .qt.qetl.job.stream.bars.seen,:x`day}];
+    .qunit.assertEquals[.qt.qetl.job.stream.bars.asked;{(`bt_fills`bt_bars;x;x)} each 2026.10.06+til 3;"one call per day, every table: a bars job reads each day it held windows of"];
+    .qunit.assertEquals[.qt.qetl.job.stream.bars.seen;2026.10.06+til 3;"replayed in day order"];
+    .qunit.assertEquals[n;3;"and counted"]};
+
 / An end of day the job closed moves its marker on; one whose on_endofday threw keeps it.
 .qt.qetl.job.stream.bars.test_an_end_of_day_moves_the_day_it_ran_on_only_when_it_closed:{[t]
     dir:"build/test-bars-midnight-eod";
@@ -399,6 +418,25 @@
     .qetl.job.stream.rolling.roll_hooks:(enlist nm) _ .qetl.job.stream.rolling.roll_hooks;
     .qunit.assertEquals[(n;(.qt.qetl.job.stream.bars.published[])`bar_start);(1;enlist 2026.10.09D20:59:00);"only the window before the roll"];
     .qunit.assertEquals[(.qt.qetl.job.stream.bars.ns[nm;`pending])`bar_start;enlist 2026.10.09D21:00:00;"the new plant day's window stays open"]};
+
+/ #3383: the TorQ plant opens the new day's logs a timer tick and its end of day after the roll. Taken as the roll, that
+/ instant became closed_before (#3337) and every row of the new day's first window - bar_start the roll itself - was
+/ dropped as late. The plant's roll is the boundary, so the window stays open and is published.
+.qt.qetl.job.stream.bars.test_end_of_day_close_keeps_the_new_days_first_window_on_a_torq_plant:{[t]
+    nm:.qt.qetl.job.stream.bars.job`bt_torq_roll;
+    / a plant rolling at 21:00 UTC that opened the new day's logs 0.3s later
+    stp:{[q] (2026.10.10D21:00:00;0D 0D;2026.10.09D21:00:00.300;0D 0D;0D21)};
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[stp;unused] .qtorq.plant_roll stp}[stp];
+    `.qt.qetl.job.stream.bars.clock set 2026.10.09D21:00:01;
+    .qt.qetl.job.stream.bars.ns[nm;`on_endofday][.qt.qetl.job.stream.bars.d1];
+    .qt.support.captured_log[0b] {[nm;x]
+        .qt.qetl.job.stream.bars.feed[nm;update time:2026.10.09D21:00:10.1 from .qt.qetl.job.stream.bars.fill[2026.10.09D21:00:10;`EURUSD;1f;1.1]];
+        .qt.qetl.job.stream.bars.feed[nm;update time:2026.10.09D21:00:40.1 from .qt.qetl.job.stream.bars.fill[2026.10.09D21:00:40;`EURUSD;1f;1.2]]}[nm];
+    .qt.qetl.job.stream.bars.ns[nm;`close_ready][2026.10.09D21:05];
+    .qetl.job.stream.rolling.roll_hooks:(enlist nm) _ .qetl.job.stream.rolling.roll_hooks;
+    .qunit.assertEquals[.qt.qetl.job.stream.bars.ns[nm;`closed_before];2026.10.09D21:00:00;"closed before the roll, not the log's opening"];
+    .qunit.assertEquals[count .qt.qetl.job.stream.bars.ns[nm;`dropped];0;"no row of the new day is late"];
+    .qunit.assertEquals[(.qt.qetl.job.stream.bars.published[])`bar_start;enlist 2026.10.09D21:00:00;"its first bar is published"]};
 
 .qt.qetl.job.stream.bars.test_an_unknown_end_of_day_is_refused:{[t]
     .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_x;];@[.qt.qetl.job.stream.bars.decl[];`end_of_day;:;`never];

@@ -96,8 +96,9 @@ system "l scripts/jobs/attached_lib.q";
 .qt.qetl.attached.test_the_reload_interval_defaults_to_thirty_seconds:{[t]
     .qunit.assertEquals[.qdev.attached.reload_interval[];0D00:00:30;"unset or invalid hdb_reload_seconds means 30"]};
 
-// #3315: a native end of day tells the gateways reloadstart before its readers reload and reloadend after;
-// an attached reload told none, so a backfilled date stayed unroutable. Every hopen is replaced here.
+// #3315: an attached reload told the gateways nothing, so a backfilled date stayed unroutable; reloadend makes
+// them re-read their servers. #3383: never reloadstart - this runs at every mid-run reload, and reloadstart
+// fails a gateway's in-flight queries. Every hopen is replaced here.
 .qt.qetl.attached.log:()
 
 // Run reload_all with inform_one and reload_one replaced by recorders; gateway gw2 refuses `bad`.
@@ -116,16 +117,19 @@ system "l scripts/jobs/attached_lib.q";
     .qdev.attached.gateways_named:.qdev.attached.gateways enlist[`gateways]!enlist enlist "_none_";
     r}
 
-.qt.qetl.attached.test_gateways_are_told_reloadstart_before_and_reloadend_after_the_readers:{[t]
+.qt.qetl.attached.test_gateways_are_told_only_reloadend_after_the_readers:{[t]
     r:.qt.qetl.attached.told[`symbol$()];
-    .qunit.assertEquals[.qt.qetl.attached.log;((`reloadstart;`gw1);(`reloadstart;`gw2);(`reload;`hdb1);(`reloadend;`gw1);(`reloadend;`gw2));
-        "start to each gateway, the readers, then end to each gateway - wdb.q's order"];
+    .qunit.assertEquals[.qt.qetl.attached.log;((`reload;`hdb1);(`reloadend;`gw1);(`reloadend;`gw2));
+        "the readers, then reloadend to each gateway - no reloadstart to fail their queries in flight"];
     .qunit.assertEquals[(r`registered;r`reloaded;r`failed);(3;3;());"each gateway counts as one more process told"]};
 
-.qt.qetl.attached.test_a_gateway_that_refuses_is_a_failure_and_still_gets_reloadend:{[t]
-    r:.qt.qetl.attached.told[enlist `reloadstart];
-    .qunit.assertTrue[(`reloadend;`gw2) in .qt.qetl.attached.log;"reloadend is sent after a failed start: no gateway is left holding queries"];
-    .qunit.assertEquals[(r`registered;r`reloaded;r`failed);(3;2;enlist "gw2: reloadstart failed: refused");
+.qt.qetl.attached.test_three_mid_run_reloads_never_send_reloadstart:{[t]
+    logs:{[x] .qt.qetl.attached.told[`symbol$()]; .qt.qetl.attached.log} each til 3;
+    .qunit.assertFalse[`reloadstart in raze first each' logs;"a reload every 30 seconds ends no gateway query"]};
+
+.qt.qetl.attached.test_a_gateway_that_refuses_reloadend_is_a_failure:{[t]
+    r:.qt.qetl.attached.told[enlist `reloadend];
+    .qunit.assertEquals[(r`registered;r`reloaded;r`failed);(3;2;enlist "gw2: reloadend failed: refused");
         "the run is not queryable while a gateway cannot route the new dates"]};
 
 .qt.qetl.attached.test_gateways_are_named_like_readers:{[t]

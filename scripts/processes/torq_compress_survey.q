@@ -78,17 +78,28 @@
         update minage:`int$older from c where minage<.qtorq.compress.never;
         update minage:minage|`int$older from c]}
 
-/ The minage the policy gives one table's column: its own row, else its table's, else
-/ the stack's `default` - the order .cmp.showcomp joins them in.
+/ The policy row one table's column takes: its own row, else its table's, else the
+/ stack's `default` - the order .cmp.showcomp joins them in, the most specific row
+/ giving every field. `uqs data compress --offline` reads its codec here too
+/ (scripts/hdb/compress_offline.q, #3374), so the two read one policy one way.
+/ @param c TorQ's config rows
+/ @param t the table
+/ @param col the column
+/ @return the row as a dictionary (table, minage, column, calgo, cblocksize, clevel); an
+/   empty table's first row - every field null - when no row reaches it
+/ @eg .qtorq.compress.policy_row[([] table:`default`q; minage:7 9i; column:`default`time; calgo:2 0i; cblocksize:16 0i; clevel:6 0i);`q;`time]`calgo  ->  0i
+.qtorq.compress.policy_row:{[c;t;col]
+    r:select from c where table=t, column=col;
+    if[0=count r; r:select from c where table=t, column=`default];
+    if[0=count r; r:select from c where table=`default, column=`default];
+    first r}
+
+/ The minage the policy gives one table's column (policy_row).
 / @param c TorQ's config rows
 / @param t the table
 / @param col the column
 / @return the minage, in days; null when no row reaches it
-.qtorq.compress.policy_minage:{[c;t;col]
-    r:select from c where table=t, column=col;
-    if[0=count r; r:select from c where table=t, column=`default];
-    if[0=count r; r:select from c where table=`default, column=`default];
-    first r`minage}
+.qtorq.compress.policy_minage:{[c;t;col] .qtorq.compress.policy_row[c;t;col]`minage}
 
 / Private: refuse an algorithm, block size or level .cmp would refuse in its config,
 / by .cmp.checkcsv itself, before it reaches a plan row.

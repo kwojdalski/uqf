@@ -68,6 +68,9 @@ extend-select = ["QP007"]
 # local midnight (#3259) - recovery falls back to that same clock when a
 # transport cannot say which day its plant is on (#1190), and the tests build
 # their days from the clock the code under test reads. The data stays UTC.
+# compress_offline.q ages a partition by `.z.D`, as TorQ's .cmp.hdbstructure does,
+# so an offline run holds what the managed run holds on the same day (#3374).
+"scripts/hdb/compress_offline.q" = ["QP003"]
 "scripts/jobs/run_stream.q" = ["QP003", "QS006"]
 "scripts/processes/torq_pipeline.q" = ["QP003"]
 "src/etl/core/stream_carry_recovery.q" = ["QP003"]

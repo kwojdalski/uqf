@@ -731,6 +731,25 @@ def test_a_semicolon_inside_a_description_is_one_statement(bundle: Path, repo: P
     assert "one print; one row" in (repo / CATALOG_FILE).read_text()
 
 
+def test_a_semicolon_inside_a_trailing_comment_is_one_statement(bundle: Path, repo: Path) -> None:
+    """A ` / ` comment runs to the end of its line in q, so a `;` in it is prose,
+    not a second statement: such a line was refused falsely (#3383)."""
+    (bundle / "tables.q").write_text(
+        "/ piggybank's tape\n"
+        "piggy_tape:([]time:`timestamp$();sym:`symbol$();px:())  / one row a tick; px is the mid\n"
+        + NESTED
+    )
+    assert _install(bundle, repo)["tables"] == ["piggy_tape"]
+
+
+def test_a_second_statement_before_a_trailing_comment_is_still_refused() -> None:
+    from uqs.stack.bundle_additions import _refuse_second_statement
+
+    with pytest.raises(BundleError, match=r"x:1: one statement per line"):
+        _refuse_second_statement("a:1; b:2  / two; really", "x:1")
+    _refuse_second_statement('a:"x / y; z"  / the slash is in the string', "x:1")
+
+
 def test_a_tables_q_q_cannot_load_is_refused_before_anything_is_written(
     bundle: Path, repo: Path
 ) -> None:

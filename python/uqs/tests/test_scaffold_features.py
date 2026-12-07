@@ -18,7 +18,7 @@ import pytest
 from plain_cli import PlainRunner
 
 from uqs import cli
-from uqs.cli.job import create, create_backfill
+from uqs.cli.job import create, create_backfill, create_shapes, create_twin
 from uqs.model.declarations import declaration_calls, symbols
 from uqs.paths import UqsError
 from uqs.scaffold import jobs, profile, templates
@@ -507,7 +507,7 @@ def test_the_budget_counts_the_producers_a_new_member_brings_with_it(monkeypatch
     from uqs.paths import repo_root  # noqa: PLC0415
 
     members = set(profiles.resolve(["fx"]))
-    fed = {*external_producers(repo_root()), *profiles.unfed_inputs(["fx"])}
+    fed = {*external_producers(repo_root()), *(t for _, t in profiles.unfed_inputs(["fx"]))}
     table = next(
         (
             t
@@ -523,6 +523,26 @@ def test_the_budget_counts_the_producers_a_new_member_brings_with_it(monkeypatch
     assert profile.membership("job_a1", known_profiles=profiles.PROFILES, **args)[0]
     with pytest.raises(UqsError, match="past its connection budget"):
         profile.membership("job_a1", known_profiles=profiles.PROFILES, inputs=[table], **args)
+
+
+def test_a_job_reading_what_its_profile_leaves_unfed_is_refused():
+    """MODSCAF3-17: `--profile crypto` wrote a job reading `trades` into crypto,
+    which leaves `trades` unfed for its normalizer only: `uqs start --profile
+    crypto` then started the job with nothing publishing to it."""
+    from uqs.model import profiles  # noqa: PLC0415
+
+    args: dict[str, Any] = {"profile": "crypto", "unprofiled": None, "start_with_all": False}
+    with pytest.raises(
+        UqsError,
+        match=r"job_a1 reads what the crypto profile leaves unfed on purpose: trades \(.*"
+        r"Nothing was written - put job_a1 in a profile that feeds trades, or exempt it "
+        r"with --unprofiled REASON",
+    ):
+        profile.membership("job_a1", known_profiles=profiles.PROFILES, inputs=["trades"], **args)
+    args["profile"], args["unprofiled"] = None, "reads trades, which crypto leaves unfed"
+    assert profile.membership(
+        "job_a1", known_profiles=profiles.PROFILES, inputs=["trades"], **args
+    )[0], "--unprofiled is the way out it names"
 
 
 def test_a_normalizer_takes_a_profile_too():
@@ -655,7 +675,7 @@ def _plant() -> dict[str, str]:
 
 
 def test_a_twin_takes_its_jobs_table_and_columns():
-    dataset, cols = create_backfill.twin_target(UQF_ROOT, "crypto_markout", None, None, _plant())
+    dataset, cols = create_twin.twin_target(UQF_ROOT, "crypto_markout", None, None, _plant())
     assert dataset == "crypto_markout", "the one table crypto_markout publishes"
     assert [c for c, _ in cols][:2] == ["time", "source_time"], "and that table's own columns"
 
@@ -664,10 +684,8 @@ def test_a_job_publishing_several_tables_needs_dataset_to_choose():
     with pytest.raises(
         UqsError, match="crypto_book, crypto_trades, crypto_public_trades - name the one"
     ):
-        create_backfill.twin_target(UQF_ROOT, "crypto_mock", None, None, _plant())
-    dataset, _ = create_backfill.twin_target(
-        UQF_ROOT, "crypto_mock", "crypto_trades", None, _plant()
-    )
+        create_twin.twin_target(UQF_ROOT, "crypto_mock", None, None, _plant())
+    dataset, _ = create_twin.twin_target(UQF_ROOT, "crypto_mock", "crypto_trades", None, _plant())
     assert dataset == "crypto_trades"
 
 
@@ -682,13 +700,13 @@ def test_a_job_publishing_several_tables_needs_dataset_to_choose():
 )
 def test_a_twin_that_would_not_be_one_is_refused(job, dataset, columns, message):
     with pytest.raises(UqsError, match=message):
-        create_backfill.twin_target(UQF_ROOT, job, dataset, columns, _plant())
+        create_twin.twin_target(UQF_ROOT, job, dataset, columns, _plant())
 
 
 def test_a_twin_applies_the_transform_its_job_declares():
     """#884: a job that names its transform hands it to its twin, so a
     refill re-derives what the job publishes rather than a copy of it."""
-    assert create_backfill.shared_transform(UQF_ROOT, "crypto_markout", None) == (
+    assert create_twin.shared_transform(UQF_ROOT, "crypto_markout", None) == (
         "crypto_markout",
         "crypto_markout_score",
     )
@@ -727,11 +745,11 @@ def test_a_planned_twin_writes_its_declaration():
 
 def test_transform_beside_a_declared_one_is_refused():
     with pytest.raises(UqsError, match="drop --transform"):
-        create_backfill.shared_transform(UQF_ROOT, "crypto_markout", "derive")
+        create_twin.shared_transform(UQF_ROOT, "crypto_markout", "derive")
 
 
 def test_a_job_that_declares_no_transform_leaves_its_twin_the_usual_scaffold():
-    assert create_backfill.shared_transform(UQF_ROOT, "arbitrage", None) is None
+    assert create_twin.shared_transform(UQF_ROOT, "arbitrage", None) is None
 
 
 # ----------------------------------------------- what the generated names are
@@ -823,11 +841,11 @@ def test_a_twin_whose_transform_registers_after_workers_is_refused():
     job's file, which src/etl/init.q loads after workers/. A twin naming it
     stopped the whole tree loading with `transform ... is not registered`."""
     with pytest.raises(UqsError, match="Move position's .qetl.transform.define"):
-        create_backfill.require_loaded_before_workers(UQF_ROOT, "posbook", "position")
+        create_twin.require_loaded_before_workers(UQF_ROOT, "posbook", "position")
 
 
 def test_a_transform_registered_under_transforms_is_loaded_before_workers():
-    create_backfill.require_loaded_before_workers(
+    create_twin.require_loaded_before_workers(
         UQF_ROOT, "book_liquidity_snapshot", "book_liquidity_snapshot"
     )
 
@@ -926,7 +944,7 @@ def test_a_passthrough_from_a_one_column_source_the_scaffold_wrote_is_planned(tm
     (tmp_path / source.path).parent.mkdir(parents=True)
     (tmp_path / source.path).write_text(flat_source(source.body, UQF_ROOT))
     assert ".qpipe.source.bf7.columns:enlist `time" in (tmp_path / source.path).read_text()
-    create_backfill.check_reused_passthrough(tmp_path, "bf8", "bf7", [("time", "`timestamp$()")])
+    create_shapes.check_reused_passthrough(tmp_path, "bf8", "bf7", [("time", "`timestamp$()")])
 
 
 def test_a_new_source_s_row_key_is_the_time_and_every_symbol_column_marked_as_a_guess():
@@ -971,7 +989,7 @@ def test_a_slice_over_a_reused_source_whose_fixture_lacks_it_is_refused(tmp_path
         match=r"--slice EURUSD: source px_hist's fixture holds no row with sym `EURUSD, .*"
         r"Give \.qpipe\.source\.px_hist\.fixture rows in slice EURUSD",
     ):
-        create_backfill.check_slice_in_fixture(
+        create_shapes.check_slice_in_fixture(
             tmp_path, "px_hist", "px_eur_backfill", "EURUSD", "sym"
         )
     # The slice a new source was scaffolded with is in its fixture (#2830).
@@ -982,7 +1000,7 @@ def test_a_slice_over_a_reused_source_whose_fixture_lacks_it_is_refused(tmp_path
         if a.path.parent.name == "sources"
     )  # fmt: skip
     (tmp_path / sliced.path).write_text(flat_source(sliced.body, UQF_ROOT))
-    create_backfill.check_slice_in_fixture(tmp_path, "px_eu", "px_eu2_backfill", "EURUSD", "sym")
+    create_shapes.check_slice_in_fixture(tmp_path, "px_eu", "px_eu2_backfill", "EURUSD", "sym")
 
 
 def test_job_new_refuses_a_slice_its_reused_source_s_fixture_does_not_hold():

@@ -85,11 +85,12 @@ DOC_HOOKS = ("q-docs", "q-docs-peachq")
 #: and a push changing only that file passed with no suite run (#3316).
 Q_SUITE_HOOKS = ("q-tests", "q-coverage")
 
-#: The data files that rule holds the scopes to: what q reads by path. Not
-#: every file q_readers reports - a suite naming `scripts/` or `src/` as a
-#: directory would hold the q hooks to every Python file and document too,
-#: which the python-tests and docs hooks own.
-Q_DATA_SUFFIXES = (".csv", ".tsv", ".json", ".txt")
+#: The files that rule holds the scopes to: what q names by path - data, and
+#: the scripts and documents a q file names one by one (#3376). A q file must
+#: name such a file, never `scripts/` or `src/` as a directory: that would hold
+#: the q hooks to every Python file and document, which the python-tests and
+#: docs hooks own.
+Q_DATA_SUFFIXES = (".csv", ".tsv", ".json", ".txt", ".py", ".md", ".sh")
 
 #: Path prefixes exempt from needing lint coverage, each with its reason.
 #: Vendored trees only: this repository's standing rule is never to edit a

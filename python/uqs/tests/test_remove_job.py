@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -1146,6 +1147,49 @@ def test_a_source_whose_query_is_written_is_refused(tree):
     assert "SCAFFOLDED" in src.read_text()
     with pytest.raises(UqsError, match="src/etl/sources/rtbf.q no longer read as the scaffold"):
         plan_removal(tree, "rtbf")
+
+
+def test_a_source_whose_fixture_is_written_is_refused(tree):
+    """MODSCAF3-16: a source whose fixture was written, its `query` still the
+    stub, read as a scaffold and was deleted. The parts the scaffold
+    regenerates from the declared columns - fixture, row key, zone - prove it."""
+    write.apply_plan(backfill.bounded_worker("rtbf", "rt_hist", _FEED), tree)
+    src = tree / "src/etl/sources/rtbf.q"
+    scaffolded = src.read_text()
+    for written in (
+        scaffolded.replace("px:enlist 1.0)}", "px:enlist 101.25)}"),
+        scaffolded.replace("row_key:`time`sym", "row_key:`time`sym`px"),
+        scaffolded.replace("tz:`UTC", 'tz:`$"Europe/London"'),
+    ):
+        assert written != scaffolded
+        src.write_text(written)
+        with pytest.raises(UqsError, match="src/etl/sources/rtbf.q no longer read as the scaffold"):
+            plan_removal(tree, "rtbf")
+    src.write_text(scaffolded)
+    assert Path("src/etl/sources/rtbf.q") in plan_removal(tree, "rtbf").deletes
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"transport": "local"},
+        {"transport": "odbc"},
+        {"partition": "EURUSD"},
+        {"columns": "sym:symbol, px:float, levels:list"},
+        {"raw": ("rt_raw", [("ts", "`timestamp$()"), ("px", "`float$()")])},
+    ],
+)
+def test_every_scaffolded_source_reads_as_untouched(kwargs):
+    """The regenerable parts hold for every source the scaffold writes: each
+    transport, a slice's value in its column, a list column, a raw table."""
+    from uqs.scaffold.remove_guards import untouched_source
+
+    args: dict[str, Any] = dict(kwargs)
+    plan = backfill.bounded_worker("rtbf", "rt_hist", args.pop("columns", _FEED), **args)
+    (body,) = [a.body for a in plan.actions if a.path == Path("src/etl/sources/rtbf.q")]
+    flat = write.flat_source(body, UQF_ROOT)
+    assert untouched_source(flat, "rtbf") and untouched_source(body, "rtbf")
 
 
 def test_a_passthrough_whose_handler_is_edited_is_refused(tree):

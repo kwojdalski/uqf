@@ -265,7 +265,7 @@
     tops:distinct .qt.qf.util.namespaces.top each all_ns;
     stray:tops where not (tops like ".q*") or (tops in key .qt.qf.util.namespaces.outside_the_prefix) or tops in key .qt.qf.util.namespaces.writes_into;
     .qunit.assertEquals[stray;`symbol$();
-        "every namespace in src/ and scripts/ is .q-prefixed, or listed in outside_the_prefix with its reason"]};
+        "every namespace in the src and scripts trees is .q-prefixed, or listed in outside_the_prefix with its reason"]};
 
 .qt.qf.util.namespaces.test_the_scan_actually_found_the_declarations:{[t]
     / Without this the test above passes over an empty list the day the

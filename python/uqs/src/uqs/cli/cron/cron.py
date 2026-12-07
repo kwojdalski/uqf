@@ -19,6 +19,7 @@ from typing import Annotated, Any
 import typer
 from typer._click.exceptions import ClickException
 
+from uqs import remedy
 from uqs.cells import Shown
 from uqs.cli.common import safety
 from uqs.cli.common.json_out import emit, json_opt
@@ -186,7 +187,7 @@ def add(
     except UqsError as exc:
         _die(exc)
     console.print(f"saved {name} in {file}: next run {nexts[0].isoformat()}")
-    console.print("`uqs cron install` puts it in the crontab")
+    console.print(f"{remedy.command('cron install')} puts it in the crontab")
 
 
 def _rows() -> list[dict[str, Any]]:
@@ -240,7 +241,7 @@ def remove(name: EntryArg, dry_run: safety.DryRunOpt = False) -> None:
             entries.save({k: v for k, v in current.items() if k != name})
     except UqsError as exc:
         _die(exc)
-    console.print(f"removed {name}: `uqs cron install` takes it out of the crontab")
+    console.print(f"removed {name}: {remedy.command('cron install')} takes it out of the crontab")
 
 
 InstallJson = json_opt('{"changed", "diff", "findings": [{kind, entry, line, message}]}')
@@ -339,7 +340,7 @@ def status(as_json: StatusJson = False) -> None:
         emit({"entries": rows, "findings": [vars(f) for f in found]})
         return
     if not rows:
-        console.print(f"no entries in {entries.path()} - add one with `uqs cron add`")
+        console.print(f"no entries in {entries.path()} - add one with {remedy.command('cron add')}")
     for r in rows:
         when = r["last_started"] or "-"
         code = "-" if r["last_exit_code"] is None else r["last_exit_code"]

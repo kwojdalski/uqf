@@ -98,14 +98,22 @@
     if[(0=count edges) or not all (1_ edges)>-1_ edges; '("bench_",string[name],": param size_edges must be a strictly ascending list of sizes")];
     edges};
 
-/ The segment each (venue; fill id) was assigned: the latest row of the flow-segment table for each, as a dictionary
-/ from the key of .qf.exec.bench_group_key to the segment.
-/ @param segments the flow-segment rows: time, venue, fill_id, segment
-/ @return a dictionary from `venue|fill_id` to the segment (a long)
+/ The key of a fill in the segment rows: its identity, (venue; sym; fill_id) as positions.q's fill_identity has it,
+/ as one .qf.exec.bench_group_key symbol. Two symbols' fills may share an id on one venue (#3312), so the id alone is
+/ not one. The columns are spelled here: execution does not depend on portfolio.
+/ @param x a table with venue, sym and fill_id
+/ @return a symbol per row, `venue|sym|fill_id`
+/ @private
+.qf.exec.bench_fill_key:{[x] .qf.exec.bench_group_key x`venue`sym`fill_id};
+
+/ The segment each fill (venue; sym; fill id) was assigned: the latest row of the flow-segment table for each, as a
+/ dictionary from the key of .qf.exec.bench_fill_key to the segment.
+/ @param segments the flow-segment rows: time, venue, sym, fill_id, segment
+/ @return a dictionary from `venue|sym|fill_id` to the segment (a long)
 / @private
 .qf.exec.bench_segment_map:{[segments]
     ordered:`time xasc segments;
-    keyed:([] segment_key:.qf.exec.bench_group_key (ordered`venue;ordered`fill_id); segment:ordered`segment);
+    keyed:([] segment_key:.qf.exec.bench_fill_key ordered; segment:ordered`segment);
     latest:0!select last segment by segment_key from keyed;
     (latest`segment_key)!latest`segment};
 
@@ -142,7 +150,7 @@
 / instant. A segment is assigned from a trade's post-trade markout curve, so a row stamped after the judged trade -
 / or a later re-segmentation - is information the trade could not have been judged against, and is not used.
 / @param tape the public trades (time sym venue price size fill_id)
-/ @param segments the flow-segment rows (time venue fill_id segment)
+/ @param segments the flow-segment rows (time venue sym fill_id segment)
 / @param t the judged trades (time sym)
 / @param t_segment the segment of each judged trade, a long, null for none
 / @param window a positive timespan: peers at times in [time - window, time)
@@ -161,8 +169,8 @@
     pair_j:last pairs;
     if[0=count pair_q; :([] vwap:vwap; peers:peers)];
     / each peer's segment as of its judged trade's time: the shared as-of rule, no tolerance
-    seg_refs:([] segment_key:.qf.exec.bench_group_key (segments`venue;segments`fill_id); time:segments`time; segment:segments`segment);
-    probe:([] segment_key:.qf.exec.bench_group_key (tape[`venue] pair_j;tape[`fill_id] pair_j); time:t[`time] pair_q);
+    seg_refs:([] segment_key:.qf.exec.bench_fill_key segments; time:segments`time; segment:segments`segment);
+    probe:([] segment_key:.qf.exec.bench_fill_key tape pair_j; time:t[`time] pair_q);
     known:.qf.mkt.lookup[seg_refs;probe;`keys`ref_time`event_time`attach`tolerance!(enlist `segment_key;`time;`time;enlist[`segment]!enlist `segment;0Nn)];
     same:where (`ok=known`status) and (known`segment)=t_segment pair_q;
     if[0=count same; :([] vwap:vwap; peers:peers)];
@@ -195,7 +203,7 @@
     segments:.qf.exec.bench_input[m;`segments];
     if[(0=count tape) or 0=count segments; :.qf.exec.bench_finish[`segment_flow;t;.qf.exec.bench_null t]];
     by_id:.qf.exec.bench_segment_map segments;
-    t_segment:.qf.exec.bench_lookup[key by_id;value by_id;.qf.exec.bench_group_key (t`venue;t`fill_id)];
+    t_segment:.qf.exec.bench_lookup[key by_id;value by_id;.qf.exec.bench_fill_key t];
     peers:.qf.exec.bench_segment_peers[tape;segments;t;t_segment;window];
     .qf.exec.bench_finish[`segment_flow;t;?[((peers`peers)>=min_peers) and not null t_segment;peers`vwap;0n]]};
 

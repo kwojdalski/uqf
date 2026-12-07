@@ -37,6 +37,7 @@ from typing import Any
 from uqs.interpreter import q_interpreter
 from uqs.liveness import process_gone
 from uqs.paths import UqsError, UqsPaths
+from uqs.stack.compression import COMPRESSION_CONFIG
 from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_lock_path import claims_register, normalized, write_lock
 
@@ -45,6 +46,8 @@ SCRIPT = Path("hdb") / "compress_offline_main.q"
 #: The algorithms q's `set` writes, by number; `none` (decompressing) is the managed path's.
 ALGO_NUMBERS = {"qipc": 1, "gzip": 2, "snappy": 3}
 #: The states a column, a partition and a run end in. A run is only the first four.
+#: A column is also `held` - listed, never touched - when the policy leaves it
+#: uncompressed, no policy row reaches it, or it is younger than its minimum age.
 RUN_STATES = ("completed", "stopped", "failed", "recovery-required")
 #: A partition's states rank worst first.
 _RANK = ("recovery-required", "failed", "stopped", "pending", "completed")
@@ -54,16 +57,26 @@ LEVELS = range(0, 10)
 
 @dataclass(frozen=True)
 class Request:
-    """What to ask the q: the HDB, the tables, whole partitions, the codec and the limits."""
+    """What to ask the q: the HDB, the tables, the partitions, the codec and the limits.
+
+    Each column takes its codec and its minimum age from the compression policy, as
+    managed compression does (scripts/hdb/compress_offline.q, THE POLICY, #3374);
+    `algo`, `blocksize` and `level` replace the policy's for this run when given."""
 
     root: Path
     tables: tuple[str, ...]
-    #: first and last partition, both included; None for open
+    #: first and last partition, both included; None for open. Naming either sets the
+    #: policy's minimum age aside, as a managed run that names its days does.
     first: date | None
     last: date | None
-    algo: str = "gzip"
-    blocksize: int = 17
-    level: int = 6
+    #: the least age, in whole days, on top of each column's policy minimum age (in
+    #: its place when a partition is named) - managed compression's --older-than
+    older: int = 0
+    algo: str | None = None
+    blocksize: int | None = None
+    level: int | None = None
+    #: the policy's CSV; None for this tree's (scripts/torqconfig/compressionconfig.csv)
+    policy: Path | None = None
     tmp_dir: Path | None = None
     stop_file: Path | None = None
     stop_at: datetime | None = None
@@ -85,17 +98,19 @@ def validate(req: Request) -> Request:
         raise UqsError(f"no HDB directory at {req.root}")
     if (req.root / "par.txt").exists():
         raise UqsError(f"{req.root} is a segmented HDB (par.txt): not compressed offline yet")
-    if req.algo not in ALGO_NUMBERS:
+    if req.algo is not None and req.algo not in ALGO_NUMBERS:
         raise UqsError(
             f"--algo {req.algo}: offline compression writes {', '.join(ALGO_NUMBERS)}; "
             "decompressing is not offered"
         )
-    if req.blocksize not in BLOCKSIZES:
+    if req.blocksize is not None and req.blocksize not in BLOCKSIZES:
         raise UqsError(f"--blocksize {req.blocksize}: a power of two from 12 to 20 (16 is 64 KB)")
-    if req.level not in LEVELS:
+    if req.level is not None and req.level not in LEVELS:
         raise UqsError(f"--gzip-level {req.level}: gzip's level is 0 to 9")
-    if req.algo != "gzip" and req.level:
+    if req.algo not in (None, "gzip") and req.level:
         raise UqsError(f"--gzip-level is gzip's: it means nothing to --algo {req.algo}")
+    if req.older < 0:
+        raise UqsError("--older-than cannot be negative")
     if req.reserve_bytes < 0:
         raise UqsError("--reserve-bytes cannot be negative")
     if req.tmp_dir is None:
@@ -156,7 +171,11 @@ def _day(day: date | None) -> str:
     return "none" if day is None else f"{day:%Y.%m.%d}"
 
 
-def _argv(req: Request, mode: str) -> list[str]:
+def _given(value: int | None) -> str:
+    return "none" if value is None else str(value)
+
+
+def _argv(req: Request, mode: str, policy: Path) -> list[str]:
     assert req.tmp_dir is not None
     return [
         mode,
@@ -164,10 +183,11 @@ def _argv(req: Request, mode: str) -> list[str]:
         ",".join(req.tables),
         _day(req.first),
         _day(req.last),
-        req.algo,
-        str(ALGO_NUMBERS[req.algo]),
-        str(req.blocksize),
-        str(req.level),
+        str(req.older),
+        _given(None if req.algo is None else ALGO_NUMBERS[req.algo]),
+        _given(req.blocksize),
+        _given(req.level),
+        str(policy),
         str(scratch_dir(req)),
         "none" if req.stop_file is None else str(req.stop_file),
         "none" if req.stop_at is None else _q_stamp(req.stop_at),
@@ -217,7 +237,8 @@ def _run(
 ) -> dict[str, Any]:
     """Run the q for `mode`; `on_column` sees each COLUMN line as it arrives."""
     q, env = _q(paths)
-    cmd = [str(q), str(paths.scripts_dir / SCRIPT), *_argv(req, mode)]
+    policy = req.policy or paths.scripts_dir / COMPRESSION_CONFIG
+    cmd = [str(q), str(paths.scripts_dir / SCRIPT), *_argv(req, mode, policy)]
     out: list[str] = []
     columns: list[dict] = []
     result: dict[str, Any] | None = None
@@ -287,7 +308,8 @@ def partitions(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for g in out.values():
         cols = g["columns"]
         g["state"] = worst(
-            [{"converted": "completed", "skipped": "completed", "absent": "completed"}.get(
+            [{"converted": "completed", "skipped": "completed", "absent": "completed",
+              "held": "completed"}.get(
                 c["state"], c["state"]) for c in cols]
         )  # fmt: skip
         g["bytes_before"] = sum(c.get("bytes_before", 0) for c in cols)
