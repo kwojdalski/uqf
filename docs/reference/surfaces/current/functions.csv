@@ -694,6 +694,7 @@ qetl.job.stream.rolling,evaluate,function,2,name now
 qetl.job.stream.rolling,history_span,function,1,name
 qetl.job.stream.rolling,installed,value,,
 qetl.job.stream.rolling,optional_keys,value,,
+qetl.job.stream.rolling,receipt,value,,
 qetl.job.stream.rolling,registry,dict,,
 qetl.job.stream.rolling,required_keys,value,,
 qetl.job.stream.rolling,roll_hooks,dict,,

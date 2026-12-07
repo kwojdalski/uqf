@@ -109,12 +109,14 @@
 / replayed row is buffered under the same rules as a live one; a replayed
 / output row sets `last_as_of`, so the grid points already published are not
 / published again. Nothing is published during a replay. The first publication
-/ after a restart is the one an uninterrupted job would make, with two
-/ exceptions it cannot avoid: an outage longer than the span skips the points
-/ older than it (CATCH-UP), and a caught-up point counts every row its window
-/ holds by the time of the replay, where the job running then would have
-/ counted only those received by its tick - a row arriving within the lateness
-/ after the point is in the caught-up point, and only in later ones live.
+/ after a restart is the one an uninterrupted job would make, with one
+/ exception it cannot avoid: an outage longer than the span skips the points
+/ older than it (CATCH-UP). A grid point reads only the rows RECEIVED by it
+/ (the buffer keeps each row's receipt, the log clock, #3429), live and caught
+/ up alike: a row arriving within the lateness after the point is in later
+/ points only, so a replay that holds it already cuts the point as the job
+/ running then did, whenever its timer fired. A row with no receipt (replayed
+/ with no `time`) is offered to every point its event time is in.
 / Across an end of day it replays the earlier days' logs first (catch_up_restore,
 / day by day, and only the days whose input can reach a point it still catches up).
 / .
@@ -149,6 +151,10 @@
 / `owns` (column -> value) marks the job's own rows on an output table it shares
 / with another job, and is required then (#3153): the shell reads that table back as its own.
 .qetl.job.stream.rolling.optional_keys:`procname`by`event_time`owns`lookback,.qetl.job.stream.passthrough_keys
+
+/ The column the buffer keeps each row's receipt (the log clock) in, so a grid point reads only the rows received by
+/ it (#3429). Never offered to the transform; an input that carries a column of this name is refused.
+.qetl.job.stream.rolling.receipt:`qetl_received
 
 / The columns the shell adds to the transform's input, with their types.
 .qetl.job.stream.rolling.shell_columns:`window`as_of`inside!"npb"
@@ -211,6 +217,8 @@
     if[count bad:(key .qetl.job.stream.rolling.shell_columns) where not (value .qetl.job.stream.rolling.shell_columns)=types key .qetl.job.stream.rolling.shell_columns;
         'who,"'s transform input types ",(", " sv string bad)," wrongly - window is a timespan, as_of a timestamp, inside a boolean"];
     if[count clash:d[`by] inter key .qetl.job.stream.rolling.shell_columns; 'who,"'s by names ",(", " sv string clash),", which the shell adds"];
+    if[.qetl.job.stream.rolling.receipt in key types;
+        'who,"'s transform input carries ",string[.qetl.job.stream.rolling.receipt],", the column the shell keeps each row's receipt in"];
     if[not -11h=type d`event_time; 'who,"'s event_time must be one column name, a symbol"];
     if[count lacks:(distinct d[`by],d`event_time) except key types;
         'who,"'s transform input carries no ",(", " sv string lacks)];
@@ -223,7 +231,7 @@
     d[`input]:first key t`inputs;
     d[`kept]:(cols ev0) except key .qetl.job.stream.rolling.shell_columns;
     ns:.qetl.job.stream.namespace name;
-    (` sv ns,`pending) set (d`kept)#ev0;
+    (` sv ns,`pending) set .qetl.job.stream.rolling.stamped[(d`kept)#ev0;`timestamp$()];
     (` sv ns,`dropped) set update reason:`symbol$() from (d`kept)#ev0;
     (` sv ns,`last_as_of) set 0Np;
     (` sv ns,`covered_from) set 0Np;
@@ -348,6 +356,10 @@
     m:`timestamp$`date$ts+.qetl.job.stream.rolling.zone_offset ts;
     m-.qetl.job.stream.rolling.zone_offset m-.qetl.job.stream.rolling.zone_offset ts}
 
+/ Private: rows with their receipt appended, the column a grid point is cut on (#3429).
+/ @private
+.qetl.job.stream.rolling.stamped:{[x;rcv] x,'flip (enlist .qetl.job.stream.rolling.receipt)!enlist rcv}
+
 / Private: buffer one batch of events - refuse the late and the unclocked, and
 / evict what no future window can hold - or, for the output table, record the
 / grid points it holds as published. A batch on any other table is ignored.
@@ -373,7 +385,7 @@
         gone:(x where out),'flip enlist[`reason]!enlist why where out;
         (` sv ns,`dropped) set -1000 sublist (get ` sv ns,`dropped),gone;
         .qetl.log.ch.warn[`transform;"row dropped - late or without an event time";(enlist[`transform]!enlist name),`rows`first_event!(count gone;min gone tc)]];
-    pq insert x where not out;
+    pq insert .qetl.job.stream.rolling.stamped[x;rcv] where not out;
     stamps:rcv where not null rcv;
     if[count stamps;
         .qetl.job.stream.rolling.mark_covered[name;ns;min stamps];
@@ -537,7 +549,10 @@
 / @private
 .qetl.job.stream.rolling.compute_each:{[name;ns;d;cf;pt]
     f:{[name;cf;pt;rows] (1b;.qetl.job.stream.rolling.compute[name;rows;pt;cf])}[name;cf;pt];
-    r:@[f;rows:get ` sv ns,`pending;{[e] (0b;e)}];
+    / only the rows received by the point, as the job running at it had (#3429); a null receipt is before any point
+    rows:get ` sv ns,`pending;
+    rows:rows where (rows .qetl.job.stream.rolling.receipt)<=pt;
+    r:@[f;rows;{[e] (0b;e)}];
     if[first r; :last r];
     g:group flip value flip d[`by]#rows;
     rs:@[f;;{[e] (0b;e)}] each rows value g;
