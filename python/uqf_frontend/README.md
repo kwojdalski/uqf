@@ -644,6 +644,12 @@ nanosecond - and a capture that resumes from the archive fetches its newest
 instant again and leaves out the rows already there, so a pass cut short
 part-way through rows sharing one instant loses none of them.
 
+The archive is rotated daily: `usage-<process>.jsonl` becomes
+`usage-<process>.<YYYYMMDD>.jsonl` when the next day's first row arrives, and a
+rotated day older than `UQF_FRONTEND_CAPTURE_RETENTION_DAYS` (30) is removed
+then. Resuming reads the newest file first, and the previous day only where an
+instant straddles the rotation.
+
 ## Prepared charts
 
 `charts.py` is a registry of named charts (#2044). Each is defined once there,
