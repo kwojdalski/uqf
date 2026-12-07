@@ -47,7 +47,11 @@ The dataset and columns are taken from the job's declaration and the plant's
 definition, so `--schema` is refused, and so is a `--outputs` the job does not
 publish (a job with several tables needs `--outputs` to pick one). When the job
 declares a `transform`, the twin applies that same one and `--transform` is
-refused; the source's fetch must hand over that transform's inputs, by name.
+refused; the source's fetch must hand over that transform's inputs, by name. A
+`--source` whose declared columns and types the transform's input does not match
+is refused before anything is written, where that input can be read without q: a
+pass-through over a plant table's shape, as `--transform passthrough` writes it.
+A `.qetl.transform.define`'s inputs are left to the load.
 
 The scaffold writes the relationship into the worker as `twin_of` (and
 `twin_calculation` `` `shared `` when the transform is shared), so q refuses the

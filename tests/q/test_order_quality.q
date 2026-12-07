@@ -189,8 +189,10 @@
 
 / #2457: a batch arriving while grid points are owed must not evict the rows they
 / still need. Here the timer stalls past the hour: the 10:00:01 order is older
-/ than the hour behind the batch at 11:00:20, but every owed point from 10:00:05
-/ to 11:00:00 holds it in its hour.
+/ than the hour behind the batch at 11:00:20, but every owed point the tick still
+/ catches up holds it in its hour. Those are the points within the span (the hour
+/ and the 5s lateness) of 11:00:20, from 10:00:15; 10:00:05 and 10:00:10 are
+/ skipped (#3372).
 .qt.qpipe.job.order_quality.test_a_batch_does_not_evict_the_rows_of_grid_points_still_owed:{[t]
     .qt.qpipe.job.order_quality.job[];
     t0:.qt.qpipe.job.order_quality.t0;
@@ -203,8 +205,9 @@
     .qpipe.job.order_quality.on_batch[`order_outcomes;r2];
     .qpipe.job.order_quality.evaluate t0+0D01:00:20;
     grid:t0+(0D00:00:05*(til 1+`long$0D01:00:20 div 0D00:00:05));
+    grid:grid where grid>=t0+0D00:00:15;
     .qunit.assertEquals[.qt.qpipe.job.order_quality.published[];.qetl.job.stream.rolling.series[`order_quality;r1,r2;grid];
-        "every grid point of the stall, each with the order still in its hour"];
+        "every grid point of the stall within the span, each with the order still in its hour"];
     .qt.qpipe.job.order_quality.release[]};
 
 / ------------------------------------------------- THE COUNTING POLICY
