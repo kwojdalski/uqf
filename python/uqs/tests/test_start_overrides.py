@@ -15,7 +15,7 @@ import shlex
 import pytest
 from typer.testing import CliRunner
 
-from uqs import cli, interpreter
+from uqs import cli, interpreter, remedy
 from uqs import paths as stack_paths
 from uqs.cli.common import shared, target_confirm
 from uqs.cli.fleet import start_override_opts
@@ -326,7 +326,8 @@ def test_a_remote_start_forwards_the_reason_intact():
     assert target_confirm.changes_the_server(args)
     r = control.Remote("uat", "h", "/srv/uqf", remote_user="svc")
     script = shlex.split(control.remote_command(r, args))[-1]  # what the account's bash runs
-    assert shlex.split(script.rsplit("exec ", 1)[1]) == [".venv/bin/uqs", *args]
+    run_uqs = script.split(f"{remedy.VIA_TARGET_ENV}=uat; ", 1)[1].split("; rc=$?", 1)[0]
+    assert shlex.split(run_uqs) == [".venv/bin/uqs", *args]
 
 
 def test_the_front_ends_that_pass_no_override_keep_every_refusal():

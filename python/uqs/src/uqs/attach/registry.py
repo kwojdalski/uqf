@@ -161,7 +161,7 @@ def locked(path: Path | str) -> Iterator[None]:
 def write(path: Path, data: bytes, mode: int | None = None) -> None:
     """Replace `path` with `data` whole or not at all, keeping its mode (and owner
     where allowed) - or `mode` for a file that does not exist yet."""
-    state.write_atomic(path, data, mode=0o644 if mode is None else mode, keep_owner=True)
+    config.replace_shared(path, data, mode=0o644 if mode is None else mode)
 
 
 def _text(line: bytes) -> str:

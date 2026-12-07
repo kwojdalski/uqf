@@ -18,8 +18,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from uqs import state
-from uqs.attach.config import AttachmentError, file_locked
+from uqs.attach.config import AttachmentError, file_locked, replace_shared
 from uqs.attach.schema import TableSpec
 
 #: sort.csv's columns as TorQ's loader requires them: `sort` last, as the `B` it parses.
@@ -180,15 +179,15 @@ def read(path: Path) -> SortFile:
 
 
 def _replace(target: Path, text: str, backup_dir: Path) -> str:
-    """Back `target` up into `backup_dir`, then replace it whole, keeping its mode
-    and, where allowed, its owner, as registry.write does (#3392). Returns the
+    """Back `target` up into `backup_dir`, then replace it whole through
+    config.replace_shared, as the schema file and process.csv are. Returns the
     backup's path."""
     backup_dir.mkdir(parents=True, exist_ok=True)
     before = target.read_bytes()
     backup = backup_dir / f"{target.name}.{hashlib.sha256(before).hexdigest()[:12]}.bak"
     if not backup.exists():
         shutil.copy2(target, backup)
-    state.write_atomic(target, text.encode(*_CODEC), keep_owner=True)
+    replace_shared(target, text.encode(*_CODEC))
     return str(backup)
 
 

@@ -220,6 +220,8 @@ for spec in fw:
     _, l, _, r = spec.split(":")
     s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind(("127.0.0.1", int(l))); s.listen(5); srvs.append(s)
+    sys.stderr.write(f"debug1: Local forwarding listening on 127.0.0.1 port {{l}}.\\n")
+sys.stderr.flush()
 def serve(s):
     while True:
         c, _ = s.accept(); c.close()

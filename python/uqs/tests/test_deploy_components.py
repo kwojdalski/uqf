@@ -62,7 +62,8 @@ def test_a_source_only_push_sends_the_server_what_it_did_before(tmp_path, modes)
     and, since #1664, the `running` report written before the start, and since
     #1557 step 7 preflight's host-contract checks (tools, python3 >= 3.8,
     hostname -I, the glibc it reports), and since #3252 its TorQ requirement and
-    the lock's own heartbeat reader. Unset or spelt out, `existing` changes
+    the lock's own heartbeat reader, and since #3434 what an existing release's
+    report says of the push that left it. Unset or spelt out, `existing` changes
     none of it."""
     remote, _ = _push(tmp_path, *modes)
     assert _normalised(remote) == GOLDEN.read_text()

@@ -89,11 +89,16 @@ def checked(
 
 def composition_members(runtime: str, root: Path, bundles: Sequence[str] = ()) -> list:
     """`runtime`'s bundles, declared and explicit, or the refusal as a
-    ReleaseError - before anything is copied or built."""
+    ReleaseError - before anything is copied or built. A bundle whose install
+    was stopped part-way in the checkout is refused too (STACKA3-3)."""
+    from uqs.model.runtime_members import half_installed
     from uqs.stack import runtime_bundles
     from uqs.stack.bundle_blocks import BundleError
+    from uqs.stack.bundles import read_ledger
 
     try:
+        if why := half_installed(read_ledger(root)):
+            raise BundleError(why)
         return runtime_bundles.resolve(runtime, root, [Path(b) for b in bundles])
     except BundleError as exc:
         raise ReleaseError("bundle", str(exc)) from None

@@ -89,7 +89,7 @@ _STREAM_HEALTH = (
 )
 
 
-def _json_file(dep: Deployment, release: str, name: str) -> dict | None:
+def release_json(dep: Deployment, release: str, name: str) -> dict | None:
     """A release's JSON file, or None when it is missing or unreadable."""
     out = dep.run(
         "status",
@@ -120,7 +120,7 @@ $check 2>&1 <<'{eof}' | sed -n 's/: FAILED$//p' || true
 """
 
 
-def _modified(dep: Deployment, release: str, files: dict) -> list[str]:
+def modified_files(dep: Deployment, release: str, files: dict) -> list[str]:
     """The files of `release` whose text differs from the sha256 its manifest
     recorded at build time, sorted; [] when the manifest lists none (#3129)."""
     if not files:
@@ -151,7 +151,7 @@ def _release(
         return None
     if release not in kept:
         return {"release": release, "kept": False}
-    m = _json_file(dep, release, MANIFEST) or {}
+    m = release_json(dep, release, MANIFEST) or {}
     return {
         "release": release,
         "kept": True,
@@ -161,12 +161,16 @@ def _release(
         "runtime": m.get("runtime"),
         "q": (m.get("target") or {}).get("q"),
         "bundles": m.get("bundles") or {},
-        **({"modified_files": _modified(dep, release, m.get("files") or {})} if hash_files else {}),
+        **(
+            {"modified_files": modified_files(dep, release, m.get("files") or {})}
+            if hash_files
+            else {}
+        ),
     }
 
 
 def _last(dep: Deployment, newest: str) -> dict:
-    report = _json_file(dep, newest, REPORT)
+    report = release_json(dep, newest, REPORT)
     if report is None:
         # a push that failed before it could write the report
         return {"release": newest, "report": False}
@@ -244,7 +248,7 @@ def status(cfg: Config, remote: Transport, *, health: bool = True) -> dict:
         key=lambda r: (int(t) if (t := stamps.get(r, "")).isdigit() else 0, r),
     )
     current = one.get("current")
-    report = _json_file(dep, current, REPORT) if current in kept else None
+    report = release_json(dep, current, REPORT) if current in kept else None
     previous = (report or {}).get("previous_release")
     named = {current, previous} - {None}
     result = {
