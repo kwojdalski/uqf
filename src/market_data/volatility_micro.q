@@ -11,11 +11,12 @@
 
 \d .
 
-/ A vector with its nulls left out.
+/ A vector with its nulls and infinities left out: sdev, var and dev of an infinite element are 0w on KDB-X and 0n on
+/ PeachQ, and an infinity is no observation either way (#3401).
 / @param x a float vector
-/ @return x without its nulls
+/ @return x without its nulls and infinities
 / @private
-.qf.mkt.vol_present:{[x] x where not null x};
+.qf.mkt.vol_present:{[x] x where (not null x) and 0w>abs x};
 
 / The sample standard deviation of a vector, nulls left out, null with fewer than two values.
 / @param x a float vector
@@ -114,7 +115,9 @@
     n:`long$q`levels;
     obi:.qf.mkt.order_book_imbalance[w`bid_sizes;w`ask_sizes;n];
     withdrawn:0f=.qf.mkt.sum_levels[w`bid_sizes;n]+.qf.mkt.sum_levels[w`ask_sizes;n];
-    .qf.mkt.vol_finish[`imbalance_vol;.qf.mkt.vol_sample_dev ?[withdrawn;0n;obi]]};
+    obi:.qf.mkt.vol_present ?[withdrawn;0n;obi];
+    / a constant imbalance has an sdev of float noise whose size depends on the interpreter; it is 0 (#3265, #3401)
+    .qf.mkt.vol_finish[`imbalance_vol;$[2>count obi; 0n; .qf.math.is_flat obi; 0f; sdev obi]]};
 
 / Depth depletion rate: the mean share of the top queue that drains between consecutive books, both sides pooled -
 / a high rate is a book being hit or pulled. Formula: mean over sides and books t>=1 of queue_depletion_rate

@@ -557,3 +557,10 @@
     tr[`poll]:{[n] '"broker unreachable"};
     st:.qetl.kafka.cycle[tr;.qetl.kafka.state_new[]];
     .qunit.assertEquals[st[`stats]`poll_errors;1;"counted; the timer that called us is not killed"]};
+
+/ #3404 CORED3-6: an array-of-arrays element is an array; "" and {} (which also count 0) are refused.
+.qt.qetl.kafka.test_an_empty_string_or_object_is_not_an_array_element:{[t]
+    m:.qetl.kafka.decode_json[`a`b!"s ";];
+    .qunit.assertThrows[m;"{\"a\":\"x\",\"b\":[[1,2],\"\"]}";"b: expected an array of arrays of numbers";"an empty string"];
+    .qunit.assertThrows[m;"{\"a\":\"x\",\"b\":[[1,2],{}]}";"b: expected an array of arrays of numbers";"an empty object"];
+    .qunit.assertEquals[last m "{\"a\":\"x\",\"b\":[[1,2],[]]}";(1 2f;0#0f);"an empty array still reads"]};

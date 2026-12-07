@@ -254,3 +254,17 @@ def test_another_checkout_s_process_under_this_stack_id_is_not_this_start_s(stac
     _wait_listening(rdb1, stack.port)
     (failed,) = start_check.failures(stack_paths.default_paths(), ["rdb1"], {}, stack.base)
     assert failed.why.startswith(f"not started: pid {rdb1.pid}, another process file's rdb1")
+
+
+def test_a_refusal_quoting_torq_shs_capture_names_that_file(tmp_path):
+    """`uqs logs` reads only the out_/err_ logs, so a refusal quoting torq.sh's
+    capture sent people to the previous run's lines; it names the file (#3398)."""
+    capture = tmp_path / "torqrdb1.txt"
+    failed = [start_check.Failure("rdb1", "exited", capture, ("'15002: Address already in use",))]
+    text = start_check.describe(failed, 5)
+    assert f"is in {capture}" in text
+    assert "for the whole log" not in text
+    plain = start_check.describe(
+        [start_check.Failure("rdb1", "exited", tmp_path / "err_rdb1.log")], 5
+    )
+    assert "`uqs logs <proc>` for the whole log" in plain

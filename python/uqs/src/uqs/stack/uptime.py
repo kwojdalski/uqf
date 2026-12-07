@@ -27,6 +27,9 @@ from uqs.stack import runs
 #: A job name as q declares it - checked before it is spliced into q.
 _JOB = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
+#: What a failed read names: not the run ledger, which it is not (#3398).
+_UPTIME = "the stream uptime record"
+
 
 def selection(paths: UqsPaths, job: str) -> list[str]:
     """`job` and the bounded workers that can refill it - .qetl.uptime.twins's
@@ -68,6 +71,7 @@ def gaps(
         attach=False,
         loads=(),
         lines=tree,
+        what=_UPTIME,
     )
     twins = runs.query(
         paths,
@@ -76,6 +80,7 @@ def gaps(
         attach=False,
         loads=(),
         lines=tree,
+        what=_UPTIME,
     )
     seen = runs.query(
         paths,
@@ -83,6 +88,7 @@ def gaps(
         attach=False,
         loads=(),
         lines=tree,
+        what=_UPTIME,
     )
     grains = {str(t["worker"]): t["align"] for t in twins}
     return holes, grains, int(seen[0]["n"])

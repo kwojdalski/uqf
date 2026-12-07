@@ -98,10 +98,15 @@
 
 .qt.qetl.enrich.test_refusals:{[t]
     .qunit.assertThrows[{.qf.mkt.lookup[.qt.qetl.enrich.refs[];.qt.qetl.enrich.ev[`a;1];`keys`ref_time!(enlist `sym;`time)]};();"asof.lookup: spec is missing event_time, attach, tolerance*";"every missing spec key is named"];
-    .qunit.assertThrows[{.qf.mkt.lookup[([] sym:enlist `a; time:enlist .qt.qetl.enrich.s 0);.qt.qetl.enrich.ev[`a;1];.qt.qetl.enrich.spec[0Nn]]};();"qasof_lookup: refs is missing*";"a reference table without the attached column"];
+    .qunit.assertThrows[{.qf.mkt.lookup[([] sym:enlist `a; time:enlist .qt.qetl.enrich.s 0);.qt.qetl.enrich.ev[`a;1];.qt.qetl.enrich.spec[0Nn]]};();"asof.lookup: refs is missing*";"a reference table without the attached column"];
     .qunit.assertThrows[{.qf.mkt.lookup[.qt.qetl.enrich.refs[];([] sym:enlist `a; time:enlist .qt.qetl.enrich.s 1; status:enlist `x);.qt.qetl.enrich.spec[0Nn]]};();"asof.lookup: result columns already in events: status*";"a result column cannot overwrite an event column"];
     .qunit.assertThrows[{.qf.mkt.lookup[.qt.qetl.enrich.refs[];.qt.qetl.enrich.ev[`a;1];.qt.qetl.enrich.spec[neg 0D00:00:01]]};();"asof.lookup: tolerance must not be negative*";"a negative tolerance"];
-    .qunit.assertThrows[{.qf.mkt.lookup[.qt.qetl.enrich.refs[];.qt.qetl.enrich.ev[`a;1];.qt.qetl.enrich.spec[10]]};();"asof.lookup: tolerance must be a timespan*";"a bare long is not a duration"]};
+    .qunit.assertThrows[{.qf.mkt.lookup[.qt.qetl.enrich.refs[];.qt.qetl.enrich.ev[`a;1];.qt.qetl.enrich.spec[10]]};();"asof.lookup: tolerance must be a timespan*";"a bare long is not a duration"];
+    / #3401 MKTDATA3-9: the missing-column refusals named the retired qasof_lookup
+    .qunit.assertThrows[{.qf.mkt.lookup[.qt.qetl.enrich.refs[];([] sym:enlist `a);.qt.qetl.enrich.spec[0Nn]]};();"asof.lookup: events is missing required column(s) time";"an event table without its time"];
+    / #3401 MKTDATA3-12: a keyed events table failed `flip` with a bare error that differed by interpreter
+    .qunit.assertThrows[{.qf.mkt.lookup[.qt.qetl.enrich.refs[];1!.qt.qetl.enrich.ev[`a;1];.qt.qetl.enrich.spec[0Nn]]};();"asof.lookup: events must be an unkeyed table - pass 0!events";"a keyed events table"];
+    .qunit.assertThrows[{.qf.mkt.lookup[.qt.qetl.enrich.refs[];1!0#.qt.qetl.enrich.ev[`a;1];.qt.qetl.enrich.spec[0Nn]]};();"asof.lookup: events must be an unkeyed table*";"and an empty keyed one"]};
 
 .qt.qetl.enrich.test_null_time_reference_row_is_never_attached:{[t]
     / A null-time row sorts first, so aj would match it for an event with no earlier

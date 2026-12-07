@@ -98,9 +98,13 @@
 / @return the field's text
 / @eg .qetl.source.csv_field "\"AAPL\"\r"  ->  "AAPL"
 / @eg .qetl.source.csv_field "\"a \"\"b\"\"\""  ->  "a \"b\""
+/ @eg .qetl.source.csv_field " \"F1\""  ->  "F1"
 / @private
 .qetl.source.csv_field:{[x]
     x:x except "\r";
+    / a quoted field after ", " is still quoted: test the pair on the trimmed text
+    t:trim x;
+    if[(1<count t) and ("\""=first t) and "\""=last t; x:t];
     $[(1<count x) and ("\""=first x) and "\""=last x; ssr[1_-1_x;"\"\"";"\""]; x]}
 
 / Send a csv source's query: read the file's rows and hand them to `f`, logged at TRACE like

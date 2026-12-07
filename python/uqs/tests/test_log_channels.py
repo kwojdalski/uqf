@@ -10,6 +10,7 @@ paths it names; this is the reader's, and the gates that keep the two lists one.
 from __future__ import annotations
 
 import re
+import signal
 import threading
 import time
 from pathlib import Path
@@ -338,3 +339,85 @@ def test_a_followed_line_that_is_not_a_record_is_kept():
     kept = logs.parse_or_keep("'type\n")
     assert kept is not None and (kept["message"], kept["unleveled"]) == ("'type", "1")
     assert logs.parse_or_keep("   \n") is None
+
+
+def test_crash_text_alone_in_its_file_sorts_after_older_records(paths):
+    """An err_ file holding only q's own crash text had no record to take a time
+    from: an empty time sorted the newest crash before every older line. It now
+    takes the next record's time, or the file's last write (#3398)."""
+    paths.torq_log("rdb1", "err").write_text("'type\n  [0]  upd[`trade;x]\n")
+    recent = logs.get_recent_logs(paths, "rdb1", 20)
+    assert _messages(recent)[-2:] == ["'type", "  [0]  upd[`trade;x]"]
+    assert all(r["time"] for r in recent)
+
+
+def test_crash_text_before_the_first_record_takes_that_records_time(paths):
+    err = paths.torq_log("hdb1", "err")
+    err.write_text("'banner\n" + _line(59, "hdb1", "ERROR", "storage", "later") + "\n")
+    recent = logs.get_recent_logs(paths, "hdb1", 20)
+    assert _messages(recent)[-2:] == ["'banner", "later"]
+
+
+def test_a_process_named_twice_is_read_once(paths):
+    """`uqs logs rdb1 rdb1` printed every line twice (#3398)."""
+    assert logs.resolve_procnames(paths, "rdb1 hdb1 rdb1") == ["rdb1", "hdb1"]
+    assert _messages(logs.get_recent_logs(paths, "rdb1 rdb1", 20)) == _messages(
+        logs.get_recent_logs(paths, "rdb1", 20)
+    )
+
+
+@pytest.fixture
+def stop_follow():
+    """A way to stop a follow once `count` lines are shown; a follow that never
+    shows them is interrupted after 15 s, failing the test rather than hanging it."""
+    main = threading.main_thread().ident or 0
+    guard = threading.Timer(15, lambda: signal.pthread_kill(main, signal.SIGINT))
+    guard.daemon = True
+    guard.start()
+
+    def until(monkeypatch, count: int) -> list[str]:
+        shown: list[str] = []
+
+        def stop_after(_log, rec, _min_level):
+            shown.append(rec["message"])
+            if len(shown) == count:
+                raise KeyboardInterrupt
+
+        monkeypatch.setattr(logs, "emit", stop_after)
+        return shown
+
+    yield until
+    guard.cancel()
+
+
+def test_a_line_written_as_the_history_is_read_is_followed(paths, monkeypatch, stop_follow):
+    """The history was read as soon as the follower was spawned, before it had
+    opened its file; a line written in between was in neither (#3398)."""
+    out = paths.log_dir / "out_rdb1.log"
+    out.write_text(_line(1, "rdb1", "INFO", "main", "msg1") + "\n")
+    shown = stop_follow(monkeypatch, 2)
+
+    def history():
+        seen = logs._recent_records([out], 20, None)
+        with out.open("a") as f:
+            f.write(_line(2, "rdb1", "INFO", "main", "msg2") + "\n")
+        return seen
+
+    log_follow.follow_files([out], None, history=history)
+    assert shown == ["msg1", "msg2"]
+
+
+def test_a_log_that_appears_after_following_began_is_followed(paths, monkeypatch, stop_follow):
+    """`uqs logs rdb1 hdb1 -f` passed only the files already there: a process
+    started afterwards was never shown (#3398)."""
+    hdb1 = paths.log_dir / "out_hdb1.log"
+    hdb1.unlink()
+    shown = stop_follow(monkeypatch, len(RDB1) + 1)
+
+    def start_hdb1():
+        time.sleep(0.5)
+        hdb1.write_text(_line(30, "hdb1", "INFO", "main", "hdb1 started") + "\n")
+
+    threading.Thread(target=start_hdb1, daemon=True).start()
+    log_follow.follow_logs(paths, "rdb1 hdb1")
+    assert shown[-1] == "hdb1 started"

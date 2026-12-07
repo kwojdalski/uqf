@@ -111,6 +111,17 @@ def test_a_job_the_tree_does_not_declare_is_refused_before_q(monkeypatch):
         stream_preview.preview(default_paths(), "nosuchjob")
 
 
+def test_a_bounded_worker_is_pointed_at_plan_mode_with_a_range(monkeypatch):
+    """The refusal suggested `--dry-run` (which fetches) and no range (which
+    backfill refuses); listing windows is `--mode plan` (#3398)."""
+    monkeypatch.setattr(stream_preview, "q_interpreter", lambda env=None: pytest.fail("asked q"))
+    with pytest.raises(UqsError) as refused:
+        stream_preview.preview(default_paths(), "hdb_fx_markouts_backfill")
+    assert "uqs job backfill hdb_fx_markouts_backfill --from A --to B --mode plan" in str(
+        refused.value
+    )
+
+
 def test_a_process_is_answered_with_its_job(monkeypatch):
     """ERRMSG3-9: a procname was "no streaming job", though `job run` maps it."""
     monkeypatch.setattr(stream_preview, "q_interpreter", lambda env=None: pytest.fail("asked q"))

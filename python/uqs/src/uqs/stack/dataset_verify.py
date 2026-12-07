@@ -29,7 +29,9 @@ from uqs.timerange import TimeRange
 #: A dataset or column as q declares it - checked before it is spliced into q.
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 #: A scope value's text, which q types by its column (.qetl.verify.typed_scope).
-_VALUE = re.compile(r"[A-Za-z0-9_.]+")
+#: `-` and `:` too, as `uqs data diff` takes them: crypto symbols (BTC-USDT) and
+#: times carry them, and neither ends a q string literal (#3398).
+_VALUE = re.compile(r"[A-Za-z0-9_.:-]+")
 _ENDPOINT = re.compile(r"[A-Za-z0-9_.-]+:\d+")
 
 _MARK = "UQS_VERIFY "

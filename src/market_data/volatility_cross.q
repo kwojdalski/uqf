@@ -16,15 +16,17 @@
 
 \d .
 
-/ The label set of a window's venue column, refused when it is absent or not a symbol vector.
+/ The label set of a window's venue column, refused when it is absent or not a symbol vector. An enumerated symbol
+/ column - one read from an HDB - is one too, and its labels are decoded (#3401).
 / @param name the measure
 / @param w the window
-/ @return the distinct labels, sorted
-/ @throws error when venue is not a symbol column
+/ @return the distinct labels, sorted, as plain symbols
+/ @throws error when venue is not a symbol column, plain or enumerated
 / @private
 .qf.mkt.vol_venues:{[name;w]
-    if[not 11h=type w`venue; '("vol_",string[name],": column venue must be a symbol column")];
-    asc distinct w`venue};
+    v:w`venue;
+    if[not (11h=type v) or (type v) within 20 76h; '("vol_",string[name],": column venue must be a symbol column, plain or enumerated")];
+    asc distinct $[11h=type v; v; value v]};
 
 / Each series of a window as-of the one regular grid: label -> the value of column `col` in force at each instant (null
 / before the series' first row). The grid is the calendar grid of the params step, start and end, over the window's own
@@ -224,7 +226,11 @@
     ws:wts*sig;
     spread:rho*(sum ws)*sum ws;
     own:(1f-rho)*sum (wts*wts)*sig*sig;
-    .qf.mkt.vol_finish[`basket_vol;.qf.mkt.vol_root spread+own]};
+    / where the two terms cancel, what is left is float noise whose size depends on the interpreter, as #3265 found
+    / elsewhere: a variance within 1e-12 of the terms it is the sum of is 0 (#3401)
+    var_basket:spread+own;
+    if[var_basket<=1e-12*((abs spread)+abs own); var_basket:0f];
+    .qf.mkt.vol_finish[`basket_vol;.qf.mkt.vol_root var_basket]};
 
 / The registry rows of measures 43-46.
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`venue_dispersion;`cross;`time`mid`venue;.qf.mkt.vol_grid_defaults,enlist[`max_age]!enlist .qf.mkt.reference_max_age;2;`bps;`proxy);

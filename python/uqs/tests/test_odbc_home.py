@@ -14,10 +14,12 @@ import json
 import os
 import subprocess
 import tarfile
+import threading
 from pathlib import Path
 
 import pytest
 
+from uqs import state
 from uqs.paths import UqsError
 from uqs.stack import odbc_home
 
@@ -432,3 +434,47 @@ def test_an_install_stopped_before_it_is_made_current_is_adopted_by_a_retry(
     assert odbc_home.status(home)["current"] is None
     assert odbc_home.install(home, pkg, qhome).name == "testodbc-1.0"
     assert odbc_home.status(home)["current"] == "testodbc-1.0"
+
+
+def test_an_approved_list_with_a_bom_is_read(tmp_path, qhome):
+    """The list is hand-written: an editor's BOM glued to the first column made
+    the visibly correct header read as missing `name` (#3398)."""
+    home = tmp_path / "odbc"
+    pkg = _package(tmp_path)
+    _approve(home, pkg)
+    listed = home / odbc_home.APPROVED
+    listed.write_bytes(b"\xef\xbb\xbf" + listed.read_bytes())
+    assert odbc_home.install(home, pkg, qhome).name == "testodbc-1.0"
+
+
+def test_a_pair_change_waits_for_one_in_progress(tmp_path, qhome):
+    """Two installs, or an install and a rollback, each read `current` and then
+    wrote the pair under one fixed temp name: one crashed after installing and a
+    version dropped out of the pair. The read and the write now hold one lock
+    (#3398)."""
+    home = tmp_path / "odbc"
+    old, new = _package(tmp_path, "1.0"), _package(tmp_path, "2.0")
+    _approve(home, old, new)
+    odbc_home.install(home, old, qhome)
+    with state.locked(home / odbc_home.PAIR_FILE, wait=0):
+        failed: list[BaseException] = []
+
+        def other() -> None:
+            try:
+                odbc_home.install(home, new, qhome)
+            except BaseException as exc:  # noqa: BLE001 - reported below
+                failed.append(exc)
+
+        worker = threading.Thread(target=other)
+        worker.start()
+        worker.join(0.5)
+        assert worker.is_alive(), "the install changed the pair while another held it"
+        assert odbc_home.status(home)["current"] == "testodbc-1.0"
+    worker.join(10)
+    assert not failed
+    assert odbc_home.status(home) | {"home": ""} == {
+        "home": "",
+        "current": "testodbc-2.0",
+        "previous": "testodbc-1.0",
+        "versions": ["testodbc-1.0", "testodbc-2.0"],
+    }

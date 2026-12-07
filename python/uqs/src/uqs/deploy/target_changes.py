@@ -108,6 +108,8 @@ def change(
     # a dry run writes nothing, not even the lock file
     with nullcontext() if dry_run else locked(root):
         before = target_file.text_of(path) if path.is_file() else ""
+        if not dry_run:
+            changelog.settle(root, before)
         try:
             data = tomllib.loads(before)
         except tomllib.TOMLDecodeError as exc:
@@ -141,8 +143,11 @@ def change(
             return Result(path, entry, False, outside)
         if first is not None:
             first()
+        logged = [e for e in (outside, entry) if e is not None]
+        changelog.begin(root, logged)
         state.write_atomic(path, after)
-        changelog.append(root, [e for e in (outside, entry) if e is not None])
+        changelog.append(root, logged)
+        changelog.finish(root)
         return Result(path, entry, True, outside)
 
 

@@ -23,6 +23,7 @@ import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 
+from uqs import state
 from uqs.deploy import target_file, targets
 from uqs.deploy.config import DeployError
 
@@ -99,10 +100,51 @@ def entry(kind: str, command: str, target: str | None, before: str, after: str, 
 
 def pending_outside_edit(root: Path) -> dict | None:
     """The "edited outside uqs" entry the next change would record first:
-    the file differs from what the log's last entry left; else None."""
+    the file differs from what the log's last entry left; else None. A change
+    whose replace landed but whose entry is still to be settled is not one."""
     path = targets.declaration_path(root)
     current = target_file.text_of(path) if path.is_file() else ""
+    if (owed := _intended(root)) and owed[-1].get("hash") == digest(current):
+        return None
     return outside(read_log(root), current, path)
+
+
+def intent_path(root: Path) -> Path:
+    """Where a change's entries wait while the file is replaced."""
+    return log_path(root).with_name(f"{log_path(root).name}.pending")
+
+
+def begin(root: Path, entries: list[dict]) -> None:
+    """Record the entries a change is about to log, before it replaces the
+    file: an interrupt between the replace and the log's append left the
+    change in the file with no entry, and the next change called it "edited
+    outside uqs" (#3398). `settle` logs them on the next change."""
+    state.write_atomic(intent_path(root), json.dumps(entries))
+
+
+def finish(root: Path) -> None:
+    """The change's entries are logged: nothing is owed."""
+    intent_path(root).unlink(missing_ok=True)
+
+
+def settle(root: Path, current: str) -> None:
+    """Log what an interrupted change owes: its entries when its replace landed
+    (`current` is what it wrote) and the log does not hold them yet; then
+    forget it either way. Called under the change lock."""
+    owed = _intended(root)
+    if owed and owed[-1].get("hash") == digest(current):
+        logged = read_log(root)
+        if not logged or logged[-1] != owed[-1]:
+            append(root, owed)
+    finish(root)
+
+
+def _intended(root: Path) -> list[dict]:
+    try:
+        owed = json.loads(intent_path(root).read_text())
+    except OSError, ValueError:
+        return []
+    return [e for e in owed if isinstance(e, dict)] if isinstance(owed, list) else []
 
 
 def outside(entries: list[dict], current: str, path: Path) -> dict | None:

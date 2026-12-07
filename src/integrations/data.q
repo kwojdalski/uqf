@@ -13,9 +13,11 @@
 / Parse a .env-style file into a dict, by the rules uqs's own reader
 / (uqs.stack.envfiles.parse_dotenv, #2395) applies, so a q started directly
 / and one started under uqs read the same values (#2544): blank lines and `#`
-/ comments are skipped, an `export` prefix is allowed, the key and value are
-/ stripped, a value in matching quotes is what is between them, an unquoted
-/ value ends at whitespace then `#` (a space or a tab, #3266), and a line that is not an assignment is skipped. A key
+/ comments are skipped, an `export` prefix is allowed, the key is stripped,
+/ the value is split before it is stripped (#3244), a value in matching
+/ quotes is what is between them plus any text glued to the closing one, an
+/ unquoted value ends at whitespace then `#` (a space or a tab, #3266), and a
+/ line that is not an assignment is skipped. A key
 / written twice keeps its last value. Missing file -> empty dict, so this is
 / safe to call unconditionally at load time.
 / @param file the .env file to parse, e.g. `:.env`
@@ -48,20 +50,25 @@ parseEnvLine:{[line]
     if[i=count line; :()];
     k:envStrip[i#line];
     if[(0=count k) or (first[k] in .Q.n) or not all k in .Q.an; :()];
-    (`$k;parseEnvValue[envStrip[(i+1)_line]])};
+    (`$k;parseEnvValue[(i+1)_line])};
 
-/ A stripped .env value: the text between matching quotes when only
-/ whitespace or a whitespace-then-`#` comment follows the closing one, else
-/ the text before the first `#` that follows whitespace - parse_dotenv's
-/ `\s#`, which a tab before the `#` meets too (#3266).
-/ @param v the value as written, already stripped
+/ A .env value, split before it is stripped as parse_dotenv splits it
+/ (#3244): quoted, it is the text between matching quotes plus any text
+/ glued to the closing one (`"x"#c` is x#c), when only whitespace or a
+/ whitespace-then-`#` comment follows; else it is the text before the first
+/ `#` that follows whitespace - parse_dotenv's `\s#`, a tab too (#3266) -
+/ stripped, so `A= # note` is empty.
+/ @param v the value as written after the `=`, not yet stripped
 / @return the value as uqs reads it
-/ @eg .qdata.parseEnvValue["\"/data/x\" # note"]
+/ @eg .qdata.parseEnvValue[" \"/data/x\"#c # note"]  -> "/data/x#c"
 parseEnvValue:{[v]
-    if[(1<count v) and first[v] in "\"'";
-        rests:{[v;e] (e+1)_v}[v] each ends:1+where first[v]=1_v;
-        ok:{[r] s:envStrip[r]; (0=count s) or ("#"=first s) and r[0] in " \t\r\n"} each rests;
-        if[any ok; :1_(ends first where ok)#v]];
+    s:envStrip[v];
+    if[(1<count s) and first[s] in "\"'";
+        ends:1+where first[s]=1_s;
+        / the tail glued to a closing quote runs to the next whitespace or quote
+        tail:{[s;e] r:(e+1)_s; (r in " \t\r\n\"'")?1b}[s] each ends;
+        ok:{[s;e;n] r:(n+e+1)_s; (0=count r) or (r[0] in " \t\r\n") and "#"=first envStrip[r]}[s]'[ends;tail];
+        if[any ok; j:first where ok; e:ends j; :(1_e#s),tail[j]#(e+1)_s]];
     comment:1+where ((1_v)="#") and (-1_v) in " \t\r\n";
     envStrip[$[count comment; first[comment]#v; v]]};
 

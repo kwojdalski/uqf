@@ -132,6 +132,16 @@ def test_a_scope_q_could_misread_is_refused(bad):
         dataset_verify.parse_scope([bad])
 
 
+@pytest.mark.parametrize("value", ["BTC-USDT", "09:30:00"])
+def test_a_crypto_symbol_or_a_time_is_a_scope(monkeypatch, value):
+    """A '-' or ':' is safe in a q string literal and the tree's crypto symbols
+    carry one, so `--scope sym=BTC-USDT` is a scope, not a malformed one (#3398)."""
+    assert dataset_verify.parse_scope([f"sym={value}"]) == {"sym": value}
+    sent = fake_q(monkeypatch, report(ALL_PASS))
+    dataset_verify.verify(default_paths(), "demo_deals", {"sym": value}, window())
+    assert f'enlist[`sym]!enlist "{value}"' in sent["script"]
+
+
 def test_a_column_given_twice_is_refused():
     with pytest.raises(UqsError, match="names sym twice"):
         dataset_verify.parse_scope(["sym=A", "sym=B"])

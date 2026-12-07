@@ -540,6 +540,15 @@
     .qunit.assertThrows[.qf.exec.position_at[tr;`fifo;];0Np;"allocate: as_of is null*";"position_at"];
     .qunit.assertThrows[.qf.exec.allocate[tr;];`method`as_of!(`fifo;0Np);"allocate: as_of is null*";"allocate"]};
 
+/ #3401 QUANT3-16: the type test stopped at 104h, so a composition (105h) or an
+/ iterator's derivative (106-111h) was refused as "not a function".
+.qt.qf.exec.allocation.test_a_derived_function_is_accepted_as_a_filter:{[t]
+    book:.qt.qf.exec.allocation.mk_two_lots[];
+    plain:.qf.exec.allocate[book;`method`where!(`fifo;.qf.exec.all_rows)];
+    derived:.qf.exec.allocate[book;`method`where!(`fifo;.qf.exec.all_rows/)];
+    .qunit.assertEquals[derived;plain;"a derivative filter (107h) works as the lambda does"];
+    .qunit.assertTrue[.qf.exec.require_method `open`pick!(.qf.exec.append_lot/;.qf.exec.pick_first);"a derivative open is a function"]};
+
 / A by_cols key that is not a column is refused by name - before, KDB-X
 / threw a bare 'type and PeachQ returned an empty book (#3388 QUANT3-13).
 .qt.qf.exec.allocation.test_by_cols_refuses_an_unknown_column:{[t]

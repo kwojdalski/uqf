@@ -257,7 +257,9 @@
 / @eg count .qetl.source.local[`:/no/such/hdb;{[read;a;b] ([] x:a,b)};1;2]  ->  2
 .qetl.source.local:{[root;f;range_from;range_to]
     read:.qetl.source.local_read[root];
-    .qetl.query.run[`channel`transport`target`f`args`shown!(`source;`local;`local;f;(read;range_from;range_to);`range_from`range_to!(range_from;range_to));
+    / the line names the HDB, the bounds and the query, not the reader projection's body (#3260 COREB-8)
+    say:{[root;f;a;b] (`local;(last "/" vs 1_string root)," [",string[a],"; ",string[b],") through ",.qetl.query.call_text f)}[root;f;range_from;range_to];
+    .qetl.query.run[`channel`transport`target`f`args`describe`shown!(`source;`local;`local;f;(read;range_from;range_to);say;`range_from`range_to!(range_from;range_to));
         {[f;a;unused_u] .[f;a]}[f;(read;range_from;range_to)]]}
 
 \d .
