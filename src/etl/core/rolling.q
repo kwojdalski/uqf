@@ -67,12 +67,22 @@
 / A look-back of 0D offers nothing extra: every existing job is unchanged.
 / .
 / EVICTION. A row is kept while it is newer than the longest window plus the
-/ look-back and the lateness behind the clock; older, it can be in no future window, and goes.
+/ look-back and the lateness (the span) behind the clock; older, it can be in no future window, and goes.
 / The buffer is therefore bounded by that span of input, however long the
-/ process runs, and so is a replay (its clock is the log's) once it has seen
-/ the job's own output. Before that it keeps every row: the grid points still
-/ owed are not yet known, and TorQ's per-table logs can replay the events
-/ before the output (#2894). The first evaluate after it bounds the buffer.
+/ process runs. A grid point still owed keeps its rows too, but only back to
+/ one span behind the clock (CATCH-UP, below), so a replay - its clock is the
+/ log's - is bounded by two spans whether or not it has seen the job's own
+/ output yet (TorQ's per-table logs can replay the events before it, #2894).
+/ .
+/ CATCH-UP (#3372). A tick that finds grid points unpublished since the last
+/ publishes those within one span of its own grid point, each as an
+/ uninterrupted job would have, and SKIPS the older ones - logged as a WARNING
+/ naming the first, the last and how many. A point older than the span is a
+/ window that had wholly passed before the job came back; publishing it would
+/ need the whole outage's input in memory and one tick per hour of outage
+/ spent computing history. The backfill twin (series) writes that range from
+/ the HDB. A late timer or a short restart owes fewer points than that, and
+/ loses none.
 / .
 / COST. A publication re-aggregates the buffered rows once per window length:
 / O(W x R) with W window lengths and R rows in the longest window, every
@@ -99,7 +109,14 @@
 / replayed row is buffered under the same rules as a live one; a replayed
 / output row sets `last_as_of`, so the grid points already published are not
 / published again. Nothing is published during a replay. The first publication
-/ after a restart is the one an uninterrupted job would make.
+/ after a restart is the one an uninterrupted job would make, with two
+/ exceptions it cannot avoid: an outage longer than the span skips the points
+/ older than it (CATCH-UP), and a caught-up point counts every row its window
+/ holds by the time of the replay, where the job running then would have
+/ counted only those received by its tick - a row arriving within the lateness
+/ after the point is in the caught-up point, and only in later ones live.
+/ Across an end of day it replays the earlier days' logs first (catch_up_restore,
+/ day by day, and only the days whose input can reach a point it still catches up).
 / .
 / PUBLISH BEFORE ADVANCE. The runner's safe timer swallows an error, so a
 / publish that throws leaves `last_as_of` and the buffer untouched and the next
@@ -360,19 +377,12 @@
     stamps:rcv where not null rcv;
     if[count stamps;
         .qetl.job.stream.rolling.mark_covered[name;ns;min stamps];
-        span:.qetl.job.stream.rolling.history_span[name]+d`lateness;
         / anchored on the grid point the next publication cuts at, as evaluate is:
         / a batch landing after a boundary but before the timer must not evict
         / rows that publication's window still holds (#1302) - nor those of an
         / earlier grid point not yet published, which the next tick catches up (#2457)
         anchor:(d`period) xbar max stamps;
-        owed:(get ` sv ns,`last_as_of)+d`period;
-        / replaying with nothing of its own output seen yet, the grid points still
-        / owed are unknown: TorQ's per-table logs can replay the events before the
-        / output that says what was published (#2894), so nothing is evicted until
-        / it has - or until the first evaluate after the replay bounds the buffer
-        if[.qetl.job.stream.replaying and null owed; :()];
-        keep_from:$[null owed; anchor; anchor&owed]-span;
+        keep_from:.qetl.job.stream.rolling.keep_from[name;anchor;get ` sv ns,`last_as_of];
         .qetl.job.stream.evict[pq;((get pq) tc)<=keep_from]];
     }
 
@@ -432,7 +442,7 @@
     if[$[null last_pub; 0b; as_of<=last_pub]; :0];
     .qetl.job.stream.rolling.mark_covered[name;ns;now];
     cf:get ` sv ns,`covered_from;
-    owed:.qetl.job.stream.rolling.owed[d`period;last_pub;as_of];
+    owed:.qetl.job.stream.rolling.skip_stale[name;ns;as_of;.qetl.job.stream.rolling.owed[d`period;last_pub;as_of]];
     / one point at a time, publish before advance, so a throw resumes at the next; a check that holds a point
     / (on_fail `hold) stops the catch-up there, and the next tick publishes from it (#3261)
     n:0; i:0;
@@ -440,11 +450,59 @@
         r:.qetl.job.stream.rolling.publish_point[name;ns;d;cf;owed i];
         if[null r; i:count owed];
         if[not null r; n+:r; i+:1]];
-    span:.qetl.job.stream.rolling.history_span[name]+d`lateness;
     / from the first point still owed, not this tick's: a held point needs its rows on the next tick
-    keep_from:(as_of&.qetl.job.stream.rolling.next_owed[d`period;get lq])-span;
-    .qetl.job.stream.evict[pq;((get pq) d`event_time)<=keep_from];
+    .qetl.job.stream.evict[pq;((get pq) d`event_time)<=.qetl.job.stream.rolling.keep_from[name;as_of;get lq]];
     n}
+
+/ How far behind a grid point a rolling job reaches: the longest window, the look-back and the lateness. A row older
+/ than this behind the next point published can be in no window; a grid point older than this behind the clock is not
+/ caught up (#3372).
+/ @param name the job
+/ @return a timespan
+/ @eg .qetl.job.stream.rolling.span[`order_quality]  ->  0D01:00:05.000000000
+.qetl.job.stream.rolling.span:{[name] .qetl.job.stream.rolling.history_span[name]+(.qetl.job.stream.rolling.def name)`lateness}
+
+/ Private: the event time at and below which a buffered row goes, as of grid point `at` (#3372). The rows kept are
+/ those the first point still owed reads - but never a point more than one span behind `at`, which a tick skips, so
+/ the buffer is bounded by two spans however long the outage. Replaying with nothing of its own output seen yet, the
+/ points owed are unknown (#2894), and every point within the span is kept for.
+/ @param name the job
+/ @param at the grid point the clock is on
+/ @param last_pub the newest grid point published, or null
+/ @return a timestamp
+/ @private
+.qetl.job.stream.rolling.keep_from:{[name;at;last_pub]
+    span:.qetl.job.stream.rolling.span name;
+    oldest:at-span;
+    first_pt:$[not null last_pub; at&oldest|.qetl.job.stream.rolling.next_owed[(.qetl.job.stream.rolling.def name)`period;last_pub];
+        .qetl.job.stream.replaying; oldest;
+        at];
+    first_pt-span}
+
+/ Private: the grid points owed that a tick still publishes - those within one span of `as_of` (#3372). The older
+/ ones are skipped: logged as a WARNING, and recorded as passed in last_as_of so the next tick neither logs them
+/ again nor keeps rows for them.
+/ @param name the job
+/ @param ns its namespace
+/ @param as_of this tick's grid point
+/ @param owed the grid points owed, oldest first
+/ @return the points to publish
+/ @private
+.qetl.job.stream.rolling.skip_stale:{[name;ns;as_of;owed]
+    stale:owed<as_of-.qetl.job.stream.rolling.span name;
+    if[not any stale; :owed];
+    gone:owed where stale;
+    .qetl.log.ch.warn[`transform;"grid points older than the window span are skipped, never published - the job was down longer than its windows reach; the backfill twin writes them";
+        (enlist[`transform]!enlist name),`first_as_of`last_as_of`points!(first gone;last gone;count gone)];
+    (` sv ns,`last_as_of) set last gone;
+    owed where not stale}
+
+/ How many plant days before the plant's own a rolling job's catch-up reads the input of (#3372): enough to hold
+/ every row a point it still catches up can read - two spans back from the clock - on days no shorter than 23 hours.
+/ @param name the job
+/ @return a long, at least 1
+/ @eg .qetl.job.stream.rolling.catch_up_days[`order_quality]  ->  1
+.qetl.job.stream.rolling.catch_up_days:{[name] 1+"j"$floor[(2*.qetl.job.stream.rolling.span name)%0D23:00]}
 
 / Private: the grid points owed since `last_pub` up to `as_of` (on the grid), each a multiple of period: a last point
 / published off the grid (a redeploy with a new period, whose replayed output says where the old one stopped) resumes
