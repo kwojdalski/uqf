@@ -476,20 +476,36 @@
 / 2026-03-08, and twice on 2026-11-01 (21:00 and 22:00 UTC). Derived from its next roll and the zone's rules the start was an hour early on
 / 03-08 and 24 hours early for the one-hour log of 11-01. The plant's own record of when it opened the day's logs is the answer.
 .qt.qtorq.pipeline.test_plant_roll_is_when_the_plant_opened_the_days_logs:{[t]
-    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.03.09D21:00:00;-0D04 -0D04;2026.03.08D22:00:00)};2026.03.08D22:00:00;"spring: the roll ran at 22:00 UTC, not the rules' 21:00"];
-    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.11.01D22:00:00;-0D05 -0D04;2026.11.01D21:00:00)};2026.11.01D21:00:00;"the one-hour log of 11-01 began at 21:00 that day, not a day before"]};
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.03.09D21:00:00;-0D04 -0D04;2026.03.08D22:00:00;-0D04 -0D05;0D17)};2026.03.08D22:00:00;"spring: the roll ran at 22:00 UTC, not the rules' 21:00"];
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.11.01D22:00:00;-0D05 -0D04;2026.11.01D21:00:00;-0D05 -0D04;0D17)};2026.11.01D21:00:00;"the one-hour log of 11-01 began at 21:00 that day, not a day before"]};
+
+/ #3383: the STP opens the new day's logs after its end of day, a timer tick and the end-of-day work past the roll.
+/ That instant is not the boundary: bars took it as closed_before and refused the new day's whole first window.
+.qt.qtorq.pipeline.test_plant_roll_is_the_roll_the_days_logs_opened_after:{[t]
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D;2026.10.10D00:00:00.300;0D 0D;0D)};2026.10.10D00:00:00;"opened 0.3s after the roll: the roll"];
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.03.09D21:00:00;-0D04 -0D04;2026.03.08D22:00:02;-0D04 -0D05;0D17)};2026.03.08D22:00:00;"spring: the roll at the previous roll's offset, 22:00"];
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.03.10D21:00:00;-0D04 -0D04;2026.03.09D21:00:02;-0D04 -0D04;0D17)};2026.03.09D21:00:00;"the day after, 21:00"];
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.11.01D22:00:00;-0D05 -0D04;2026.11.01D21:00:01;-0D05 -0D04;0D17)};2026.11.01D21:00:00;"the first of 11-01's two rolls"];
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.11.02D22:00:00;-0D05 -0D05;2026.11.01D22:00:01;-0D05 -0D04;0D17)};2026.11.01D22:00:00;"and the second"]};
+
+.qt.qtorq.pipeline.test_a_log_opened_long_after_any_roll_began_when_it_opened:{[t]
+    / a plant started mid-day with no record on disk: its log holds nothing from before it opened
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D;2026.10.10D11:30:00;0D 0D;0D)};2026.10.10D11:30:00;"not floored to the roll eleven hours before"];
+    .qunit.assertEquals[.qtorq.roll_boundary[2026.10.10D00:00:00+.qtorq.roll_settle;0D 0D;0D];2026.10.10D00:00:00;"at the settle limit, still the roll"];
+    .qunit.assertEquals[.qtorq.roll_boundary[2026.10.10D00:00:00.000000001+.qtorq.roll_settle;0D 0D;0D];2026.10.10D00:00:00.000000001+.qtorq.roll_settle;"past it, the opening instant"]};
 
 / The plant side of plant_roll, run here against a stand-in of the STP's state (put back after): the earliest log it opened, in UTC.
 .qt.qtorq.pipeline.test_plant_roll_reads_the_stps_log_record:{[t]
-    names:`.stpm.metatable`.eodtime.dailyadj`.eodtime.rolltimezone`.tz.t;
+    names:`.stpm.metatable`.eodtime.dailyadj`.eodtime.rolltimezone`.eodtime.rolltimeoffset`.tz.t;
     had:{[n] @[{[n] (1b;get n)};n;{[e] (0b;::)}]} each names;
     `.eodtime.dailyadj set 0D;
     `.eodtime.rolltimezone set `uqf_roll;
+    `.eodtime.rolltimeoffset set 0D17;
     `.tz.t set ([] timezoneID:enlist `uqf_roll; gmtDateTime:enlist 1970.01.01D00:00:00.000000000; adjustment:enlist -0D05);
     `.stpm.metatable set ([] seq:1 2i; logname:`a`b; start:2026.03.08D22:00:00.001 2026.03.08D23:00:00);
     got:@[{.qtorq.plant_roll {[q] value ssr[q;".eodtime.nextroll";"2026.03.09D21:00:00"]}};::;{[e] `threw,e}];
     {[n;h] $[first h; n set last h; ![` sv -1_` vs n;();0b;enlist last ` vs n]]}'[names;had];
-    .qunit.assertEquals[got;2026.03.08D22:00:00.001;"the earliest log the STP opened today"]};
+    .qunit.assertEquals[got;2026.03.08D22:00:00;"the earliest log the STP opened today, a millisecond after the 17:00 New York roll it stands for"]};
 
 .qt.qtorq.pipeline.test_plant_day_is_the_day_of_the_plants_current_log_directory:{[t]
     root:.qt.qtorq.pipeline.plant_root[];

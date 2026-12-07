@@ -21,8 +21,8 @@
 //   -owner       the run owner record to write while running and remove on the way out
 //   -readers     name@host:port,... - the HDB readers that serve the destination (verified by the
 //                launcher), the only processes told to reload; _none_ when there are none
-//   -gateways    name@host:port,... - the stack's gateways, told reloadstart and reloadend around each
-//                reload as a native end of day tells them (#3315); _none_ for none
+//   -gateways    name@host:port,... - the stack's gateways, told reloadend after each reload so they
+//                route the new dates (#3315), never reloadstart (#3383); _none_ for none
 //   -user        the user the readers are reached as; its password is $UQF_ATTACH_REACH_PASSWORD
 //
 // Or, when the HDB is on another machine (#1650), in place of -hdb, -max_date, -deadline, -readers
