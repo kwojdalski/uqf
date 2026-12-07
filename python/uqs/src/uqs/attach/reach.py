@@ -33,6 +33,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
+from uqs.attach import topology
 from uqs.attach.config import Attachment
 from uqs.attach.facts import Host
 from uqs.attach.findings import Finding
@@ -80,12 +81,32 @@ def check(att: Attachment, ipc: Ipc, port: int) -> Finding | None:
             Endpoint("discovery", st.discovery_host, st.discovery_port), "reach", request
         )
     except IpcError as exc:
-        reason = f"discovery could not be asked: {exc.reason}"
+        return unasked(att, exc)
     else:
         if answer.get("reached") is True:
             return None
         reason = str(answer.get("error") or "no reason given")
     return unreachable(att, where, reason)
+
+
+def unasked(att: Attachment, exc: IpcError) -> Finding:
+    """Discovery itself could not be asked to try: nothing is known about the path to the
+    publisher, so it is said as what failed - uqs's credential refused, or discovery not
+    answering - and never as the stack unable to connect back (#3405 ATTACH3-2)."""
+    if exc.refused:
+        return topology.refused(
+            att, topology.Proc("discovery", "discovery", exc.endpoint, None, exc.reason, True)
+        )
+    st = att.stack
+    return Finding(
+        "blocker",
+        "DISCOVERY_UNREACHABLE",
+        "discovery",
+        f"discovery at {st.discovery_host}:{st.discovery_port} could not be asked whether it "
+        f"reaches {att.publisher.procname}: {exc.reason}",
+        f"find why discovery does not answer (its TorQ log), then run "
+        f"`uqs job attachment add {att.name}` again",
+    )
 
 
 def unreachable(att: Attachment, where: str, reason: str) -> Finding:

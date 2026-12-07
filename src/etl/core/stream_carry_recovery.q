@@ -39,20 +39,22 @@
 
 / The batch the publish seam withheld last: its job, table, rows, how many of them were withheld and the
 / reason. A caller that saw withheld_n move reads it to tell a whole batch withheld from a part a `drop check
-/ withheld, and a plant contract refusal (the rows themselves) from a check's (#3149).
-.qetl.job.stream.withheld_last:`job`table`rows`withheld`reason!(`;`;0;0;"")
+/ withheld, and a plant contract refusal (the rows themselves) from a check's (#3149). `named` is 1b when a `drop
+/ check named every row it withheld - the job's declared loss even when it named them all (#3388).
+.qetl.job.stream.withheld_last:`job`table`rows`withheld`reason`named!(`;`;0;0;"";0b)
 
 / Did the publishes since withheld_n stood at `w0` withhold a batch whole, for a reason a later tick can clear - a
 / check (or a table outside outputs), not the plant contract, whose rows are wrong however often they are sent? A
 / publish seam withholds by returning, so a job that closes or advances on publishing reads this to keep what was
-/ held for the next tick (#3261).
+/ held for the next tick (#3261). A `drop check that named every row by itself withheld them as the declared loss,
+/ not whole: the outcome must not hang on whether a good row closed in the same tick (#3388).
 / @param w0 .qetl.job.stream.withheld_n before the publish
 / @return a boolean
 / @eg .qetl.job.stream.withheld_whole .qetl.job.stream.withheld_n  ->  0b
 .qetl.job.stream.withheld_whole:{[w0]
     if[w0=.qetl.job.stream.withheld_n; :0b];
     w:.qetl.job.stream.withheld_last;
-    $[w[`withheld]<w`rows; 0b; not w[`reason] like "plant contract*"]}
+    $[w[`withheld]<w`rows; 0b; w`named; 0b; not w[`reason] like "plant contract*"]}
 
 / At the end of a day, record that a carrying job carried across it (#1072) -
 / but only once its snapshot was published (#1307). A failed or withheld

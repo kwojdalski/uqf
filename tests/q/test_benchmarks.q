@@ -359,3 +359,16 @@
         base:.qt.qf.exec.benchmarks.rich_params name;
         p:$[99h=type base; base; ()!()],enlist[c 1]!enlist c 2;
         .qunit.assertThrows[{[a] .qf.exec.bench_measure[a 0;a 1;a 2;a 3]};(name;empty;::;p);"bench_",string[name],": param ",string[c 1]," *";string[name]," param ",string[c 1]," = ",.Q.s1 c 2]}[empty] each cases};
+
+/ A benchmark's max_age default is the one staleness policy as it is when the benchmark runs, not the value it
+/ held at load: a desk that widens .qf.mkt.reference_max_age widens the benchmarks with the markouts (#3388 QUANT3-4).
+.qt.qf.exec.benchmarks.test_max_age_follows_the_policy_set_after_load:{[t]
+    was:.qf.mkt.reference_max_age;
+    t0:2026.09.17D10:00:00;
+    bk:([] time:enlist t0; sym:enlist `EURUSD; mid:enlist 1.1);
+    tr:([] time:enlist t0+0D00:00:10; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1002; size:enlist 1e6; side:enlist 1);
+    .qunit.assertTrue[all null .qf.exec.bench_mid_at_trade[tr;enlist[`book]!enlist bk;::];"a 10s-old book is stale under 5s"];
+    `.qf.mkt.reference_max_age set 0D00:00:30;
+    r:@[{[tr;bk] .qf.exec.bench_mid_at_trade[tr;enlist[`book]!enlist bk;::]}[tr];bk;{x}];
+    `.qf.mkt.reference_max_age set was;
+    .qunit.assertEquals[r;enlist 1.1;"and fresh once the policy is widened to 30s"]};

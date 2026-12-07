@@ -159,3 +159,10 @@
     / #3265: levels 1.5 was rounded to 2 and measured.
     w:.qt.qf.mkt.volatility_micro.rich_ladder[];
     .qunit.assertThrows[{[w] .qf.mkt.vol_imbalance_vol[w;enlist[`levels]!enlist 1.5]};w;"vol_imbalance_vol: param levels must be a whole number, at least 1";"a fraction of a level"]};
+
+/ A withdrawn book (no size left) has no imbalance: scored as a balanced 0 it
+/ read as a swing and inflated the deviation (#3388 MKTDATA3-10).
+.qt.qf.mkt.volatility_micro.test_imbalance_vol_leaves_out_a_withdrawn_book:{[t]
+    bs:(30 0 0f;30 0 0f;0 0 0f;30 0 0f); as:(10 0 0f;10 0 0f;0 0 0f;10 0 0f);
+    w:([] time:2026.09.17D10:00:00+1000000000*til 4; bid_sizes:bs; ask_sizes:as);
+    .qunit.assertEquals[.qf.mkt.vol_imbalance_vol[w;::]; 0f; "three books at 0.5 and a withdrawal do not swing"]};

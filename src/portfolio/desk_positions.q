@@ -247,12 +247,17 @@
     / by nothing is 0b, not an empty dict: PeachQ refuses ()!() as a by
     grouping:$[count g; {x!x} g; 0b];
     aggs:`base_qty`quote_qty`fill_count!((sum;`base_qty);(sum;`quote_qty);(sum;`fill_count));
+    / gross: what was netted, so a group that nets flat is snapped to 0f as
+    / apply_desk_fills snaps a book - two books netting 300000000.3 against
+    / each other left -6e-8 and a break-even of 6.7e12 (#3388)
+    aggs[`gross]:(sum;(abs;`base_qty));
+    snap:{[r] delete gross from update base_qty:?[.qf.port.is_flat_netted[base_qty;gross];0f;base_qty] from r};
     / Keeping sym (or a book with no sym to net away) sums within one pair.
-    if[(`sym in g) or not `sym in .qf.port.dimensions book; :g xkey ?[rows; (); grouping; aggs]];
+    if[(`sym in g) or not `sym in .qf.port.dimensions book; :g xkey snap ?[rows; (); grouping; aggs]];
     legs:$[count rows; .qf.px.ccy_pair_legs each rows`sym; ([] base:`symbol$(); quote:`symbol$())];
     rows:update base_ccy:legs`base, quote_ccy:legs`quote from rows;
     mixed:`base_mixed`quote_mixed!((>;(count;(distinct;`base_ccy));1);(>;(count;(distinct;`quote_ccy));1));
-    r:?[rows; (); grouping; aggs,mixed];
+    r:snap ?[rows; (); grouping; aggs,mixed];
     r:update base_qty:?[base_mixed;0n;base_qty], quote_qty:?[quote_mixed;0n;quote_qty] from r;
     g xkey delete base_mixed, quote_mixed from 0!r}
 
