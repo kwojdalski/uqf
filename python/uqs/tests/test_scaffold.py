@@ -184,6 +184,24 @@ def test_a_plan_refuses_wholesale_rather_than_half_writing(tmp_path: Path):
     assert not (tmp_path / "tests").exists(), "nothing else was written"
 
 
+@pytest.mark.parametrize(
+    ("there", "said"),
+    [
+        ("/ the shipped suite\n", r"already exists - pick another name$"),
+        ("/ SCAFFOLDED. throws until written\n", r"pick another name, or undo .*`uqs job remove`"),
+    ],
+)
+def test_a_name_collision_offers_removal_only_for_a_scaffold(tmp_path: Path, there, said):
+    """#3402: "remove it first" was said of any file in the way - often shipped code,
+    such as the core catalog suite or the Kafka connector."""
+    plan = jobs.streaming_job("j", ["trades"], None, None)
+    (tmp_path / "src" / "etl" / "streaming").mkdir(parents=True)
+    (tmp_path / "src" / "etl" / "streaming" / "j.q").write_text(there)
+    with pytest.raises(UqsError, match=said) as refused:
+        write.apply_plan(plan, tmp_path)
+    assert "remove it first" not in str(refused.value)
+
+
 def test_a_process_another_job_runs_is_refused_before_anything_is_written(tmp_path: Path):
     """#1572: --proc of an existing job's process wrote the new job, and
     the tree then refused to load - one process runs one job."""

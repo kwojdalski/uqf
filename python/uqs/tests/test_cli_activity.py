@@ -317,3 +317,20 @@ def test_the_largest_list_limit_is_accepted(history):
     db, _ = history
     doc = json.loads(_run("activity", "list", "--db", str(db), "--limit", "1000", "--json"))
     assert len(doc["events"]) == 5
+
+
+def test_a_row_value_with_a_newline_cannot_split_the_text_export():
+    """#3402: only the filters were quoted; a row's subject ending in a newline
+    split its event line and started a stray one."""
+    import datetime as dt
+
+    from uqs import activity_export
+
+    row = {"time": "2026-11-04T09:00:00.000000Z", "session_id": "deadbeef00", "level": "actions",
+           "source": "browser", "kind": "click", "action": "view", "target": "local",
+           "subject": "rdb1\n", "outcome": "accepted", "duration_ms": 3.0}  # fmt: skip
+    text = activity_export.render(
+        [row], "text", exported_at=dt.datetime(2026, 11, 4, tzinfo=dt.UTC)
+    )
+    events = [line for line in text.split("\n") if line and not line.startswith("# ")]
+    assert len(events) == 1 and '"rdb1\\n"' in events[0], text

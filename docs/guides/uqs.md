@@ -289,7 +289,7 @@ uqs cron add ldn-feed --cron '0 8 * * *' --tz Europe/London -- job run demo_deal
 uqs cron list                 # each entry, its next runs in its zone and in UTC
 uqs cron install --dry-run    # the crontab diff
 uqs cron install
-uqs cron status               # last outcome per entry; overdue, failing, no work, stopped, stray lines
+uqs cron status               # last outcome per entry; running, overdue, failing, no work, stopped, stray lines
 uqs cron remove ldn-feed      # then install again
 ```
 

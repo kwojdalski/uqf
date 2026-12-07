@@ -15,6 +15,7 @@ else is refused before a file is written.
 
 from __future__ import annotations
 
+from uqs.model.qnames import reserved_reason
 from uqs.paths import REACTION_DIR, TEST_DIR, UqsError
 from uqs.scaffold.jobs import _check_name, test_namespace
 from uqs.scaffold.plan import FileAction, ScaffoldPlan
@@ -42,6 +43,9 @@ def reaction(
     _check_name(dataset, "--triggered-by")
     for table in outputs:
         _check_name(table, "--outputs")
+        # an HDB table like any other: refused as every plant table and dataset is (#3402)
+        if (why := reserved_reason(table)) is not None:
+            raise UqsError(f"--outputs {table!r} cannot be a table: it is {why}. Pick another name")
     if name in taken:
         raise UqsError(
             f"a job called {name!r} already exists, and a reaction shares its namespace "

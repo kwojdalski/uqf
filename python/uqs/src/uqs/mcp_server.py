@@ -239,17 +239,21 @@ OUTCOME_CODES = frozenset({3, 4, 5, 6})
 def outcome(ran: Ran, as_json: bool) -> dict[str, Any] | ToolResult:
     """The tool's result from one run of its command.
 
-    With --json, the one document stdout carries: a bare refusal raises, so
-    the middleware returns it as the one refusal; a refusal with details (a
+    With --json, the one document stdout carries: a bare refusal is the one
+    refusal; a refusal with details (a
     backfill's `findings`) comes back whole, marked as an error; any other
     document is the answer, with the exit code beside it where it is not 0 -
     no work (6), stopped (4) and readers not reloaded (3) are outcomes, not
     failures. Without --json, a command that exits 0 answers with what it
     printed, and one that does not is refused with what it said.
+
+    A refusal is returned, not raised: FastMCP logs a raised tool error as an
+    ERROR with its traceback, so an ordinary "no process X" read as a crash in
+    the client's server log (#3402).
     """
     if not as_json:
         if ran.exit_code != 0:
-            raise UqsError(_said(ran))
+            return refusal(_said(ran))
         document: dict[str, Any] = {"output": ran.stdout.strip()}
         if ran.stderr.strip():
             document["log"] = ran.stderr.strip()
@@ -257,12 +261,12 @@ def outcome(ran: Ran, as_json: bool) -> dict[str, Any] | ToolResult:
     try:
         document = json.loads(_document_text(ran.stdout))
     except ValueError:
-        raise UqsError(_said(ran)) from None
+        return refusal(_said(ran))
     if not isinstance(document, dict):
-        raise UqsError(f"the command printed {type(document).__name__}, not one document")
+        return refusal(f"the command printed {type(document).__name__}, not one document")
     if document.get("ok") is False and ran.exit_code not in OUTCOME_CODES:
         if set(document) == {"ok", "error"}:
-            raise UqsError(str(document["error"]))
+            return refusal(str(document["error"]))
         return ToolResult(structured_content=document, is_error=True)
     if ran.exit_code != 0:
         document.setdefault("exit_code", ran.exit_code)

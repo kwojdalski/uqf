@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
 
 from uqs import duration
 from uqs.paths import UqsUsageError
@@ -159,7 +160,10 @@ Q_EARLIEST = datetime(1709, 1, 1, tzinfo=UTC)
 Q_END = datetime(2291, 1, 1, tzinfo=UTC)
 
 #: Why a bound past q's timestamps is refused (#2519, #2951).
-_OUTSIDE = "is outside the range a timestamp can hold in q (years 1709 to 2290)"
+_OUTSIDE = (
+    "is outside the range a timestamp can hold in q (from 1709-01-01 up to, "
+    "not including, 2291-01-01)"
+)
 
 
 def _held(name: str, text: object, bound: datetime) -> datetime:
@@ -254,11 +258,12 @@ def _naive(bound: datetime) -> str:
 
 def _spoken(span: timedelta) -> str:
     """A duration in the largest unit that divides it: 36h, 90m, 45s."""
-    secs = span.total_seconds()
+    micros = span // timedelta(microseconds=1)
     for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
-        if secs % size == 0:
-            return f"{int(secs // size)}{unit}"
-    return f"{secs:g}s"
+        if micros % (size * 10**6) == 0:
+            return f"{micros // (size * 10**6)}{unit}"
+    # every digit: `%g` turned 1728001 s into 1.728e+06s, which reads as 20d (#3402)
+    return f"{Decimal(micros).scaleb(-6).normalize():f}s"
 
 
 def resolve(
@@ -298,7 +303,13 @@ def resolve(
                 end = _midnight(first + timedelta(days=1))
             except OverflowError:  # 9999-12-31: its end is in year 10000
                 raise UqsUsageError(f"--date {day!r} {_OUTSIDE}") from None
-            return TimeRange(_held("--date", day, _midnight(first)), _held("--date", day, end))
+            start = _held("--date", day, _midnight(first))
+            if end >= Q_END:  # the day is held, its exclusive end is not (#3402)
+                raise UqsUsageError(
+                    f"--date {day!r} ends at {Q_END.date()}, which a q timestamp cannot "
+                    f"hold - the last --date is {(Q_END - timedelta(days=2)).date()}"
+                )
+            return TimeRange(start, end)
         span = parse_duration("--last", "" if last is None else last)
         end = (now or datetime.now(UTC)).astimezone(UTC)
         try:
