@@ -64,6 +64,7 @@ NOT_DICTS: dict[tuple[str, str], str] = {
     ("src/etl/core/tick.q", "schemas"): "table -> its empty schema, a table",
     ("src/etl/core/config_audit.q", "watched"): "owner -> a symbol list of globals",
     ("src/etl/core/worker_dependencies.q", "declared_dependencies"): "worker -> a symbol list",
+    ("src/etl/core/worker_config.q", "override_values"): "key -> its override, a string",
     ("src/etl/generated/load_plan.q", "declares"): "file -> the names it declares, a symbol list",
     ("src/etl/generated/load_plan.q", "jobs"): "job -> the files it loads, a list of paths",
     ("src/etl/generated/load_plan.q", "procs"): "process -> the files it loads, a list of paths",
@@ -102,6 +103,10 @@ def registries(root: Path) -> dict[tuple[str, str], tuple[Path, str | None]]:
 #: `reg[d[`name]]`, `reg[first x[0]]` (#2410).
 _KEY = r"\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\]"
 
+#: The key of a joined entry: `enlist[k]`, or the parenthesised `(enlist k)` - which may
+#: hold one level of parentheses, `(enlist f x)`, `(enlist (k))` - spelt as often (GATES3-17).
+_JOIN_KEY = rf"(?:enlist\s*{_KEY}|\(\s*enlist\b(?:[^()]|\([^()]*\))*\))"
+
 
 def _writes(name: str, qualified: str | None = None) -> dict[str, re.Pattern[str]]:
     """Patterns for writes that ADD to `name`, each capturing the value
@@ -120,8 +125,8 @@ def _writes(name: str, qualified: str | None = None) -> dict[str, re.Pattern[str
         "amended": re.compile(rf"@\[\s*{sym}\s*;[^;]*;\s*:\s*;\s*(?P<rhs>.*)"),
         # .[`.ns.name;enlist k;:;v] - a one-key path (a `;` in it reaches inside an entry)
         "index-amended": re.compile(rf"(?<![\w.])\.\[\s*{sym}\s*;[^;]*;\s*:\s*;\s*(?P<rhs>.*)"),
-        # name,enlist[k]!v  - a join, as `set` or `::` writes it
-        "joined": re.compile(rf"{ref}\s*,\s*enlist\s*{_KEY}\s*!\s*(?P<rhs>.*)"),
+        # name,enlist[k]!v or name,(enlist k)!v  - a join, as `set` or `::` writes it
+        "joined": re.compile(rf"{ref}\s*,\s*{_JOIN_KEY}\s*!\s*(?P<rhs>.*)"),
         # name,:v  - append in place
         "appended": re.compile(rf"{ref}\s*,:\s*(?P<rhs>.*)"),
         # `.ns.name upsert v
@@ -188,7 +193,8 @@ def _file_problems(
             elif form == "joined":
                 if not re.match(r"enlist\s+enlist\b", rhs):
                     out.append(
-                        f"{rel}:{no}: {name},enlist[k]!... needs `enlist enlist v` - "
+                        f"{rel}:{no}: {name},enlist[k]!... (or (enlist k)!...) needs "
+                        "`enlist enlist v` - "
                         "one enlist is the list of values, the second keeps each "
                         "value from joining a table (#1028, #1030)"
                     )

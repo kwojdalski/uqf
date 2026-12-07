@@ -247,8 +247,15 @@ export function TunnelPanel({
     fetchTunnel<TunnelPlan>(tunnelPath(target, chosen), controller.signal)
       .then((data) => active && setPlan({ data, loading: false }))
       .catch(
+        // The last plan's data is kept, so its checkboxes stay: a refused
+        // selection is changed from them, not only by closing (WEB3-6).
         (error: unknown) =>
-          active && setPlan({ error: failure(error), loading: false }),
+          active &&
+          setPlan((previous) => ({
+            data: previous.data,
+            error: failure(error),
+            loading: false,
+          })),
       );
     return () => {
       active = false;
@@ -261,6 +268,12 @@ export function TunnelPanel({
     ? [...data.mappings.map((m) => m.process), ...data.available].sort()
     : [];
   const selected = new Set(data?.mappings.map((m) => m.process) ?? []);
+  // What the shown plan is for: after a refusal, the last selection that
+  // planned, which Refresh goes back to rather than resending the refusal.
+  function refresh() {
+    if (plan.error && data) setChosen([...selected].sort());
+    setRevision((r) => r + 1);
+  }
   function toggle(process: string) {
     const next = new Set(selected);
     if (next.has(process)) next.delete(process);
@@ -294,11 +307,7 @@ export function TunnelPanel({
       </div>
       <div className="refresh">
         <span role="status">{plan.loading ? "Loading plan…" : ""}</span>
-        <button
-          type="button"
-          data-activity="tunnel.refresh"
-          onClick={() => setRevision((r) => r + 1)}
-        >
+        <button type="button" data-activity="tunnel.refresh" onClick={refresh}>
           Refresh plan
         </button>
       </div>
@@ -331,36 +340,40 @@ export function TunnelPanel({
               </label>
             ))}
           </fieldset>
-          <ConnectionRows mappings={data.mappings} />
-          <h3>Launch command</h3>
-          <pre>
-            <code>{data.launch_command}</code>
-          </pre>
-          <CopyButton
-            activity="tunnel.copy-launch"
-            label="Copy launch command"
-            text={data.launch_command}
-          />
-          <p className="note">
-            The command holds the ssh destination and the ports, never a
-            password. Run it on this machine, then check the connections.
-          </p>
-          <h3>Diagnostics</h3>
-          <button
-            type="button"
-            data-activity="tunnel.check"
-            disabled={current.loading}
-            onClick={runCheck}
-          >
-            {current.loading ? "Checking…" : "Check connections"}
-          </button>
-          {current.error && (
-            <div className="notice error" role="alert">
-              <strong>Could not run the check</strong>
-              <p>{current.error.message}</p>
-            </div>
+          {!plan.error && (
+            <>
+              <ConnectionRows mappings={data.mappings} />
+              <h3>Launch command</h3>
+              <pre>
+                <code>{data.launch_command}</code>
+              </pre>
+              <CopyButton
+                activity="tunnel.copy-launch"
+                label="Copy launch command"
+                text={data.launch_command}
+              />
+              <p className="note">
+                The command holds the ssh destination and the ports, never a
+                password. Run it on this machine, then check the connections.
+              </p>
+              <h3>Diagnostics</h3>
+              <button
+                type="button"
+                data-activity="tunnel.check"
+                disabled={current.loading}
+                onClick={runCheck}
+              >
+                {current.loading ? "Checking…" : "Check connections"}
+              </button>
+              {current.error && (
+                <div className="notice error" role="alert">
+                  <strong>Could not run the check</strong>
+                  <p>{current.error.message}</p>
+                </div>
+              )}
+              {current.data && <CheckResult check={current.data} />}
+            </>
           )}
-          {current.data && <CheckResult check={current.data} />}
         </>
       )}
     </section>

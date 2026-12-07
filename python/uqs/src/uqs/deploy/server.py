@@ -83,6 +83,8 @@ class Server:
         self.release = release
         #: QCMD and QHOME as preflight resolved and checked them on the server
         self.q_env: dict[str, str] = {}
+        #: TORQHOME and TORQAPPHOME as preflight resolved them, for torq_mode existing
+        self.torq_env: dict[str, str] = {}
         #: what --jobs resolved to against the artifact's bundles
         self.selection = Selection()
         #: the runtime the artifact was built for (#852): its bundles are in it.
@@ -152,7 +154,8 @@ class Server:
         """deploy.env: the TorQ and the q - external, or the bundled runtimes'
         - a bundled Python's runtime, and the stable data directory."""
         c = self.cfg
-        torq_home, torq_app_home = c.torq_home, c.torq_app_home
+        torq_home = self.torq_env.get("TORQHOME", c.torq_home)
+        torq_app_home = self.torq_env.get("TORQAPPHOME", c.torq_app_home)
         if self.torq_runtime is not None:
             torq_home, torq_app_home = self.torq_runtime.homes(c.dest)
         q_env = [(k, self.q_env.get(k, v)) for k, v in (("QCMD", c.q_cmd), ("QHOME", c.q_home))]
@@ -249,6 +252,9 @@ class Server:
         if not facts.get("qcmd") or not facts.get("qhome"):
             raise DeployError("preflight", "preflight did not report the q it resolved")
         self.q_env = {"QCMD": facts["qcmd"], "QHOME": facts["qhome"]}
+        # pinned as q's are, so a rollback runs the TorQ that was checked (#3392)
+        torq = {"TORQHOME": facts.get("torqhome"), "TORQAPPHOME": facts.get("torqapphome")}
+        self.torq_env = {k: v for k, v in torq.items() if v}
         if facts.get("data") == "absent" and not self.cfg.init_data:
             raise DeployError(
                 "preflight",

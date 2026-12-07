@@ -238,7 +238,11 @@ class Lock:
         r = self.remote.run(
             script(
                 f"mkdir -p {q(self.cfg.dest)}",
-                f"mkdir {q(self.path)} 2>/dev/null || {{ echo held >&2; exit 3; }}",
+                # "held" only when the lock now exists: a dest that is not
+                # writable, a read-only filesystem or a full disk is mkdir's
+                # own error, not another deployment (#3392)
+                f"err=$(mkdir {q(self.path)} 2>&1) || {{ if [ -d {q(self.path)} ]; then "
+                f'echo held >&2; exit 3; fi; echo "$err" >&2; exit 1; }}',
                 f"printf '%s\\n' {q(owner)} > {q(self.path)}/owner",
                 f"date +%s > {q(self.path)}/heartbeat",
             ),

@@ -243,7 +243,8 @@ def current(home: Path) -> Path | None:
 def install(home: Path, archive: Path, managed_qhome: Path, dry_run: bool = False) -> Path:
     """Install `archive` into `home` and make it current; return its directory.
     With `dry_run`, the approval and platform are checked and the directory it
-    would install to is returned; nothing is extracted or written.
+    would install to is returned; nothing is extracted or written. A version
+    already installed but not current is made current again, not re-extracted.
 
     Refused, before anything is written, when the archive's sha256 is not in
     the home's approved list, or its manifest disagrees with that list, with
@@ -273,12 +274,21 @@ def install(home: Path, archive: Path, managed_qhome: Path, dry_run: bool = Fals
             f"{archive.name} is approved for {row['platform']}; this machine is {host_platform()}"
         )
     versions = home / "versions"
-    if dry_run:
-        planned = versions / f"{row['name']}-{row['version']}"
-        if planned.exists():
+    planned = versions / f"{row['name']}-{row['version']}"
+    if planned.is_dir():
+        now = current(home)
+        if now is not None and now.name == planned.name:
             raise UqsError(
                 f"{planned.name} is already installed - `uqs setup odbc status` shows it"
             )
+        # Installed but not current: an install interrupted between moving the
+        # version in and recording it, or one rolled back from. The version is
+        # moved in whole by one rename, so it is complete - made current, not
+        # refused with no command left to recover it (#3390).
+        if not dry_run:
+            _set_pair(home, planned, now)
+        return planned
+    if dry_run:
         return planned
     versions.mkdir(parents=True, exist_ok=True)
     staged = versions / f".staging-{digest[:12]}"

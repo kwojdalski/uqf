@@ -25,7 +25,7 @@ import csv
 import io
 
 from uqs.model.runtime_members import plant_tables
-from uqs.paths import UqsPaths
+from uqs.paths import UqsError, UqsPaths
 from uqs.stack import generated
 
 #: The vendored file's columns, in its order.
@@ -63,8 +63,16 @@ def dqe_config_rows(paths: UqsPaths) -> list[dict[str, str]]:
     vendored = paths.torqapphome / "appconfig" / "dqengineconfig.csv"
     rows: list[dict[str, str]] = []
     if vendored.is_file():
-        with vendored.open(newline="") as f:
-            rows = list(csv.DictReader(f))
+        with vendored.open(newline="", encoding="utf-8-sig") as f:
+            reader = csv.DictReader(f)
+            # By name, not the csv module's ValueError on writing it (#3390).
+            extra = [n for n in reader.fieldnames or () if n not in DQE_CONFIG_FIELDS]
+            if extra:
+                raise UqsError(
+                    f"{vendored} has column(s) {extra} that DQE's config does not "
+                    f"have - its columns are {list(DQE_CONFIG_FIELDS)}"
+                )
+            rows = list(reader)
     # A runtime without a metatable's table (#760) leaves its row out: DQE
     # would otherwise query a table that runtime's HDB never holds.
     wanted = plant_tables(paths.runtime_declaration)

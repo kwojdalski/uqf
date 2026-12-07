@@ -239,3 +239,17 @@ def test_start_all_does_not_need_the_port_of_a_process_it_does_not_start(stack, 
     occupancy.refuse_if_taken(paths, None)
     with pytest.raises(UqsError, match=rf"port {TORQ + 2} \(opt1\) is held by pid 4242"):
         occupancy.refuse_if_taken(paths, None, "opt1")
+
+
+def test_a_port_this_stack_uses_only_on_another_host_is_no_conflict(stack, monkeypatch):
+    """#3390: another stack listening locally on a port this stack assigns only
+    to a remote row is not a port a start here binds."""
+    paths, lines = stack
+
+    def rows(_paths, base):
+        return [{"procname": "a2", "port": str(base + 2), "startwithall": "1", "host": "far.test"}]
+
+    monkeypatch.setattr(alive, "_process_rows", rows)
+    uqf = _procfile(paths.repo_root / "output" / "uqs", {"rdb1": "{KDBBASEPORT}+2"})
+    lines.append((4242, _line(TORQ, "rdb1", uqf)))
+    assert occupancy.holders(paths, None) == []

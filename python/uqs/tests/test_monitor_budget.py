@@ -243,3 +243,41 @@ def test_a_set_without_monitor1_reports_nothing(monkeypatch):
     """No monitor1 in the set, no subscriptions to give up."""
     _fleet(monkeypatch, [_MONITOR, *_rows(rdb=ALLOWANCE - 1, feed=4)])
     assert procs.monitor_dropped_proctypes(_NO_PATHS, ["rdb0", "feed0", "feed1"]) == []
+
+
+def test_a_monitor1_renamed_through_an_override_keeps_its_budget(monkeypatch):
+    """#3390: matched by its effective name, a renamed monitor1 lost its
+    subscriptions, its quiet extras and the report of what it gives up."""
+    rows = [_MONITOR, *_rows(rdb=ALLOWANCE - 1, sortworker=2, feed=2)]
+    _fleet(monkeypatch, rows, overrides={"monitor1": {"procname": "hbmon"}})
+    assert procs.monitor_dropped_proctypes(_NO_PATHS) == ["sortworker", "feed"]
+    paths = cast(
+        "UqsPaths",
+        SimpleNamespace(
+            overrides_path="overrides.csv", runtime_declaration=_NO_PATHS.runtime_declaration
+        ),
+    )
+    monkeypatch.setattr(
+        procs, "_defaulted", lambda paths, qcmd: [{"extras": "", **r} for r in rows]
+    )
+    (renamed,) = [r for r in procs.effective_process_rows(paths) if r["procname"] == "hbmon"]
+    assert renamed["extras"].startswith("-.servers.CONNECTIONS rdb metrics")
+    assert renamed["extras"].endswith(monitor_budget.MONITOR_QUIET_EXTRAS)
+
+
+def test_an_app_layer_without_monitor_settings_budgets_torqs_all(monkeypatch, tmp_path):
+    """#3390: with no settings/monitor.q in the app layer, TorQ's base layer's
+    `ALL applied - every proctype, unbudgeted and unreported."""
+    base = tmp_path / "torq" / "config" / "settings"
+    base.mkdir(parents=True)
+    (base / "monitor.q").write_text("CONNECTIONS:`ALL\t\t// every connection\n")
+    paths = cast(
+        "UqsPaths", SimpleNamespace(torqapphome=tmp_path / "app", torqhome=tmp_path / "torq")
+    )
+    monkeypatch.setattr("uqs.model.profiles.q_impl", lambda env=None: "kdbx")
+    monkeypatch.delenv("UQS_LICENCE_CONNECTIONS", raising=False)
+    rows = [_MONITOR, *_rows(rdb=ALLOWANCE - 1, sortworker=2, feed=2)]
+    assert monitor_budget.monitor_dropped(paths, rows) == ["sortworker", "feed"]
+    extras = monitor_budget.monitor_connection_extras(paths, rows)
+    assert extras.split()[1:3] == ["rdb", "metrics"]
+    assert "ALL" not in extras and "monitor" not in extras.split()

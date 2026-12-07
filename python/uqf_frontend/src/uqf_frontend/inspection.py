@@ -32,7 +32,8 @@ workspace its `X-UQF-Target` header names, read by workspaces.requested - the
 same resolution workspaces.scope_of answers a scoped route from (#2029). The
 guard asks it BEFORE workspace_route refuses an unscoped route a target with
 409, so a write sent under an inspection-only workspace is refused as
-inspection mode, whichever route it names (`request_target`).
+inspection mode, whichever route it names (`request_target`) - but a neutral
+route, which ignores the header (/settings), acts on no target.
 
 EXEMPT routes are writes that change no stack and no server: the browser's
 own activity history. Each carries its reason, and test_inspection.py holds
@@ -161,13 +162,17 @@ def effective(settings: Settings) -> Effective:
 def request_target(request: Request) -> str | None:
     """The target a request acts on: its `{target}`, else the workspace its
     X-UQF-Target names - None for the local stack. A header that is not a
-    target name is None here: workspace_route refuses it after the guard."""
+    target name is None here: workspace_route refuses it after the guard.
+    A neutral route (workspaces.is_neutral: /settings, #2481) ignores the
+    header, so it acts on no target: the browser sends one on every request."""
     from uqf_frontend import workspaces
     from uqf_frontend.errors import ValidationFailed
 
     named = request.path_params.get("target")
     if named is not None:
         return str(named)
+    if workspaces.is_neutral(getattr(request.scope.get("route"), "path", None)):
+        return None
     try:
         found = workspaces.requested(request.headers)
     except ValidationFailed:

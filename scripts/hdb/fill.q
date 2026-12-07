@@ -372,7 +372,7 @@ load_snapshot_store:{[]
     f:{[d;n] hsym `$d,"../../src/etl/",n} script_dir;
     needed:f each ("core/status.q";"core/backfill_state.q";"core/config_snapshot.q";"transforms/config_markout.q");
     if[any ()~/:key each needed; die "no src/etl beside this script - the markout configuration migration needs its snapshot store (#1999)"];
-    system each "l ",/:1_/:string needed;
+    load_file each 1_/:string needed;
     / the status directory is status.q's to name; with neither of its variables set it refuses
     @[.qetl.status.status_dir;::;{[e] die "the markout configuration migration records snapshots in the status directory: set UQF_STATUS_DIR (or TORQDATA) first"}];
     1b}
