@@ -128,8 +128,10 @@ def history_marker(history: Path) -> Path:
     """The file a frontend holds (state.hold_open) while it has `history` open,
     and `uqs clean` asks about (state.is_held) before removing $TORQDATA: removed
     under a live frontend, SQLite writes on into the unlinked file and every
-    later row is lost in silence (RACES3-5, #3346)."""
-    return history.with_name(f".{history.name}.open")
+    later row is lost in silence (RACES3-5, #3346). `activity.open` beside
+    `activity.sqlite3`: not a dot-file a settings write would take for its own
+    temporary, nor one of the database's own -wal/-shm files."""
+    return history.with_name(f"{history.stem}.open")
 
 
 #: Most rows one page of the view returns, and most one export writes.

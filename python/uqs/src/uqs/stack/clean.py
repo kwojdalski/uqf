@@ -174,7 +174,7 @@ def _refuse_other_writers(paths: UqsPaths) -> None:
             "its coverage ledger and checkpoint. Let it finish "
             f"({remedy.command('job attachment status')} shows it), then clean"
         )
-    if held := hdb_compress_offline.live_holders(paths.torqdata / "hdb"):  # hdb_dir
+    if held := hdb_compress_offline.live_holders(paths.hdb_dir):
         raise UqsError(
             f"the HDB is held by a live writer: {'; '.join(held)}. Wait for it to "
             "finish, then clean"
