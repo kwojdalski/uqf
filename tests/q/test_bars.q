@@ -154,6 +154,25 @@
     .qunit.assertTrue[e[0;2] like "*down across an end of day, and this transport cannot replay earlier days*";"saying what is never published"];
     .qunit.assertEquals[e[0;3]`last_day_ran;2026.10.08;"from which day"]};
 
+/ #3372 (COREC3-7): a job down for days read every day's log in one call, so all
+/ of it was in memory at once. Each day is now read and replayed alone, in order.
+.qt.qetl.job.stream.bars.test_a_job_down_for_days_reads_each_days_log_on_its_own:{[t]
+    dir:"build/test-bars-days";
+    system"rm -rf ",dir;
+    setenv[`UQF_STATUS_DIR;dir];
+    nm:.qt.qetl.job.stream.bars.job `bt_midnight;
+    .qetl.job.stream.mark_day_ran[nm;2026.10.06];
+    `.qt.qetl.job.stream.bars.asked set ();
+    `.qt.qetl.job.stream.bars.seen set ();
+    tr:`earlier_days`plant_day`has_log!(
+        {[tbls;a;b] .qt.qetl.job.stream.bars.asked,:enlist (tbls;a;b); enlist (`bt_fills;([] day:enlist a))};
+        {[] 2026.10.09};
+        {[dt] 1b});
+    n:.qetl.job.stream.catch_up_restore[nm;tr;`bt_fills`bt_bars;{[t;x] .qt.qetl.job.stream.bars.seen,:x`day}];
+    .qunit.assertEquals[.qt.qetl.job.stream.bars.asked;{(`bt_fills`bt_bars;x;x)} each 2026.10.06+til 3;"one call per day, every table: a bars job reads each day it held windows of"];
+    .qunit.assertEquals[.qt.qetl.job.stream.bars.seen;2026.10.06+til 3;"replayed in day order"];
+    .qunit.assertEquals[n;3;"and counted"]};
+
 / An end of day the job closed moves its marker on; one whose on_endofday threw keeps it.
 .qt.qetl.job.stream.bars.test_an_end_of_day_moves_the_day_it_ran_on_only_when_it_closed:{[t]
     dir:"build/test-bars-midnight-eod";
