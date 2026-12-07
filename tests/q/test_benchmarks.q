@@ -359,3 +359,8 @@
         base:.qt.qf.exec.benchmarks.rich_params name;
         p:$[99h=type base; base; ()!()],enlist[c 1]!enlist c 2;
         .qunit.assertThrows[{[a] .qf.exec.bench_measure[a 0;a 1;a 2;a 3]};(name;empty;::;p);"bench_",string[name],": param ",string[c 1]," *";string[name]," param ",string[c 1]," = ",.Q.s1 c 2]}[empty] each cases};
+
+/ #3401 QUANT3-17: a null level was refused with an empty "got".
+.qt.qf.exec.benchmarks.test_a_null_level_is_refused_with_its_row_count:{[t]
+    two:update level:(`fill;`) from .qt.qf.exec.benchmarks.rows[0 1;1.1 1.1;1e6 1e6;1 1];
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;::;::]};two;"bench_mid_at_trade: t level is null in 1 row(s) - each row's level must be one of market, fill, parent";"a null level names the rows"]};

@@ -25,7 +25,8 @@
 / Outright forward rate under simple-interest CIRP with a year fraction per
 / currency: F = S*(1+rd*td)/(1+rf*tf). Each rate accrues on its own
 / currency's day count to the same value date - td on the quote currency's
-/ (ACT/360 for USD, EUR, JPY), tf on the base currency's (ACT/365 for GBP).
+/ (ACT/360 for USD, EUR, CHF), tf on the base currency's (ACT/365 for GBP,
+/ JPY, CAD, AUD, NZD, HKD, SGD - JPY's TONA and TIBOR accrue on ACT/365F).
 / @param spot spot rate, BASE/QUOTE
 / @param rd domestic (quote currency) decimal annual rate
 / @param rf foreign (base currency) decimal annual rate
@@ -372,7 +373,9 @@
 / A `mid` column is refused when any row inverts: 1%mid is not the mid of
 / the inverted book, and passing it through unconverted labelled a USDEUR
 / row with EURUSD's price, which is what `spot` without `fwd_points` used to
-/ do too (#806). Recompute it from the converted bid and ask.
+/ do too (#806). Recompute it from the converted bid and ask. Any other
+/ float column (a last_price, a vwap) is refused on an inverted row for the
+/ same reason.
 / @param quotes table with sym and the columns above
 / @param target_conventions dict source pair -> target pair: itself, or its
 /   inverse (legs swapped), each in any spelling normalize_ccy_pair accepts;
@@ -381,8 +384,8 @@
 /   when the table carries fwd_points; (::) when it does not
 / @return the table in target conventions, with source_sym and inverted
 / @throws error for a sym with no target, a target that is neither the pair
-/   nor its inverse, half a size pair, points without spot, a mid column on
-/   an inverted row, a lone bid or ask, sizes without both prices or part of
+/   nor its inverse, half a size pair, points without spot, a mid column or
+/   any other unconverted float column on an inverted row, a lone bid or ask, sizes without both prices or part of
 /   the four ladder columns on an inverted row, or a missing pip factor
 / @eg raze value exec bid,ask from .qf.px.convert_quotes[([] sym:enlist `EURUSD; bid:enlist 2f; ask:enlist 2.5);(enlist `EURUSD)!enlist `USDEUR;::]  -> 0.4 0.5
 .qf.px.convert_quotes:{[quotes;target_conventions;pip_factors]
@@ -409,6 +412,13 @@
             '"convert_quotes: no pip factor for ",", " sv string gone]];
     if[(`mid in c) and any flips;
         '"convert_quotes: mid has no rule for an inverted pair - drop it, or recompute it from the converted bid and ask"];
+    / Any other price-like column would pass unconverted under the inverted
+    / sym, as mid did (#806): a last_price or vwap is refused the same way.
+    converted:`sym`bid`ask`bid_size`ask_size`bid_prices`bid_sizes`ask_prices`ask_sizes`spot`fwd_points;
+    if[any flips;
+        loose:c where (not c in converted) and (type each quotes c) in 8 9h;
+        if[count loose;
+            '"convert_quotes: no rule inverts column(s) ",(", " sv string loose)," on an inverted pair - drop them, or convert them before"]];
     / The price groups below convert only whole, so on an inverted row a part
     / of one would keep the source pair's price under the target's name, as
     / mid did (#806, #2386).

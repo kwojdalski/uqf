@@ -93,7 +93,7 @@
     unknown:supplied where not supplied in .qf.exec.required,`why;
     if[count unknown;
         '"require_method: unknown matching method key ",", " sv string unknown];
-    if[not all (type each decl .qf.exec.required) within 100 104h;
+    if[not all (type each decl .qf.exec.required) within 100 111h;
         '"require_method: a matching method's open and pick must both be functions"];
     1b}
 
@@ -244,9 +244,11 @@
     / and the book read flat (#3266). (::), the default, is no truncation.
     if[not (::)~o`as_of;
         if[any null o`as_of; '"allocate: as_of is null - pass an instant, or leave it out for no truncation"]];
-    / 100 104h rather than 100h alone: by_cols returns a PROJECTION, so the
-    / filter a caller is most likely to pass is not a plain lambda.
-    if[not all (type each o`universe`where) within 100 104h;
+    / 100 111h rather than 100h alone: by_cols returns a PROJECTION, so the
+    / filter a caller is most likely to pass is not a plain lambda, and a
+    / composition (105h) or an iterator's derivative (106-111h) applies to a
+    / table as well as a lambda does.
+    if[not all (type each o`universe`where) within 100 111h;
         '"allocate: universe and where must each be a function taking a table"];
     @[o;`by;(),]}
 

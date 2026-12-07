@@ -539,3 +539,12 @@
     tr:([] time:2026.01.01D09:00:00 2026.01.01D11:00:00; sym:2#`EURUSD; side:1 1; size:2#1000000f; trade_price:1.0 2.0);
     .qunit.assertThrows[.qf.exec.position_at[tr;`fifo;];0Np;"allocate: as_of is null*";"position_at"];
     .qunit.assertThrows[.qf.exec.allocate[tr;];`method`as_of!(`fifo;0Np);"allocate: as_of is null*";"allocate"]};
+
+/ #3401 QUANT3-16: the type test stopped at 104h, so a composition (105h) or an
+/ iterator's derivative (106-111h) was refused as "not a function".
+.qt.qf.exec.allocation.test_a_derived_function_is_accepted_as_a_filter:{[t]
+    book:.qt.qf.exec.allocation.mk_two_lots[];
+    plain:.qf.exec.allocate[book;`method`where!(`fifo;.qf.exec.all_rows)];
+    derived:.qf.exec.allocate[book;`method`where!(`fifo;.qf.exec.all_rows/)];
+    .qunit.assertEquals[derived;plain;"a derivative filter (107h) works as the lambda does"];
+    .qunit.assertTrue[.qf.exec.require_method `open`pick!(.qf.exec.append_lot/;.qf.exec.pick_first);"a derivative open is a function"]};

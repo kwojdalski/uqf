@@ -164,6 +164,8 @@
 / @private
 .qf.exec.bench_check_levels:{[label;name;row;t]
     if[`level in cols t;
+        if[n_null:sum null t`level;
+            '(label,": t level is null in ",string[n_null]," row(s) - each row's level must be one of ",", " sv string .qf.exec.bench_levels)];
         bad_level:distinct (t`level) except .qf.exec.bench_levels;
         if[count bad_level; '(label,": t level must be one of ",(", " sv string .qf.exec.bench_levels),", got ",", " sv string bad_level)]];
     if[`liquidity in cols t;
@@ -361,7 +363,7 @@
 / @throws error when lag is negative or not a timespan, or max_age is not positive
 / @private
 .qf.exec.bench_book_params:{[name;q]
-    if[not (-16h=type q`lag) and (q`lag)>=0D; '("bench_",string[name],": param lag must be a timespan, zero or more")];
+    if[not $[-16h=type q`lag; (q`lag)>=0D; 0b]; '("bench_",string[name],": param lag must be a timespan, zero or more")];
     .qf.util.param_span[`bench;name;q;`max_age];
     };
 
@@ -505,7 +507,7 @@
 / @private
 .qf.exec.bench_session_start:{[name;q]
     s:q`session_start;
-    if[not (-16h=type s) and (s>=0D) and s<1D; '("bench_",string[name],": param session_start must be a time of day, a timespan from 0D up to but not including 1D")];
+    if[not $[-16h=type s; (s>=0D) and s<1D; 0b]; '("bench_",string[name],": param session_start must be a time of day, a timespan from 0D up to but not including 1D")];
     s};
 
 \d .
