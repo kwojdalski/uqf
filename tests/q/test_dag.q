@@ -430,3 +430,13 @@
     .qunit.assertEquals[count distinct ids;3;"three names, three ids"];
     .qunit.assertEquals[ids 1;"flow_src";"a safe name keeps its own spelling"];
     .qunit.assertTrue[all (raze ids) in .qetl.dag.id_chars;"and every id is still one d2 accepts"]};
+
+/ #3404 COREA3-17: a job named ext_<t> is not the external table t's node, and draws no false cycle.
+.qt.qetl.dag.test_a_job_named_like_an_external_node_is_its_own_node:{[t]
+    .qetl.dag.register[`fx_normaliser;`kind`inputs`outputs!(`stream;`vendor_ticks;`fx_ticks)];
+    .qetl.dag.register[`ext_vendor_ticks;`kind`inputs`outputs!(`stream;`fx_ticks;`fx_ext_marks)];
+    lines:"\n" vs .qetl.dag.d2[];
+    .qunit.assertTrue[any lines~\:"ext_vendor_ticks -> fx_normaliser";"the external table feeds the normaliser"];
+    j:.qetl.dag.job_id `ext_vendor_ticks;
+    .qunit.assertFalse[j~"ext_vendor_ticks";"the job takes its own id"];
+    .qunit.assertTrue[any lines~\:"fx_normaliser -> ",j,": fx_ticks";"the normaliser feeds the job, not the table"]};

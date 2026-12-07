@@ -837,6 +837,25 @@
     .qunit.assertTrue[e like "acquire_lock: *";"the refusal"];
     .qunit.assertTrue[0<count e ss "refusing a second instance";"its hint survives the cut, though the worker's name is long"]};
 
+/ #3404 COREA3-12: an ownerless lock may be one an older version left; the refusal names the way out.
+.qt.qetl.job.bounded.state.test_an_ownerless_lock_names_how_to_remove_it:{[t]
+    .qetl.job.bounded.state.release_lock[`lock_ownerless];
+    p:.qetl.job.bounded.state.lock_path[`lock_ownerless];
+    system"mkdir -p ",p;
+    e:.qunit.assertThrows[{.qetl.job.bounded.state.acquire_lock[x]};`lock_ownerless;"acquire_lock: lock_ownerless is already running*";"refused"];
+    .qunit.assertTrue[e like "*if no process uses it, remove ",p,")*";"the remedy is named, not a wait"];
+    .qetl.job.bounded.state.release_lock[`lock_ownerless]};
+
+/ #3404 COREA3-16: a checkpoint refusal puts its remedy before the two paths, so a cut at 254 bytes keeps it.
+.qt.qetl.job.bounded.state.test_an_unreadable_checkpoint_names_the_remedy_first:{[t]
+    p:.qetl.job.bounded.state.checkpoint_path`ck_remedy;
+    (hsym `$p) 0: enlist "{\"source_version\":\"v1~fix";
+    (hsym `$p,".bak") 0: enlist "{\"source_ver";
+    e:.qunit.assertThrows[.qetl.job.bounded.state.load_checkpoint[`ck_remedy;];()!();
+        "load_checkpoint: `uqs job checkpoint remove ck_remedy` starts the run over - *";"the remedy first"];
+    .qunit.assertTrue[e like "*and so is its .bak*";"then the paths"];
+    system"rm -f ",p," ",p,".bak"};
+
 / --- #3389 ----------------------------------------------------------------
 
 / COREA3-3: a breaker that died left `<lock>.break` beside the stale lock. The

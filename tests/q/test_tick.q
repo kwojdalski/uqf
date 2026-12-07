@@ -410,3 +410,12 @@
     .qunit.assertEquals[.qetl.tick.log_date;.z.D;"into today's log, rolled first"];
     .qunit.assertEquals[first -11!(-2;.qetl.tick.day_log .z.D-1);0;"and none into yesterday's"];
     .qetl.tick.reset[]};
+
+/ #3404 COREA3-11: a dictionary is not a keyed table, and a list of columns that does not fit the schema is named.
+.qt.qetl.tick.test_a_dictionary_and_a_misshapen_list_of_columns_are_named:{[t]
+    .qt.qetl.tick.setup[];
+    .qunit.assertThrows[.qetl.tick.publish[`tt_trade;];`sym`px!(`EURUSD;1.085);
+        "publish: tt_trade was given a dictionary - publish a table (enlist a one-row dictionary) or a list of column vectors";"a one-row dictionary"];
+    .qunit.assertThrows[.qetl.tick.publish[`tt_trade;];(2#.z.p;`a`b;1 2f);
+        "publish: tt_trade was given 3 column(s) and its schema has 2 besides time - the plant stamps time, so leave it out of a list of columns";"time in the list"];
+    .qunit.assertThrows[.qetl.tick.publish[`tt_trade;];(`a`b;1 2 3f);"publish: tt_trade's columns have different lengths (2 3)";"ragged columns"]};
