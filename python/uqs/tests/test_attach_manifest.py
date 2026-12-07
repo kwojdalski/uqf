@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 from attach_support import make_bundle
@@ -84,6 +85,58 @@ def test_a_finished_step_starts_a_new_cycle_with_a_new_before(att, state):
     m.finish(op, manifest.REVERTED)
     op = m.begin("stp_register", "stp1", TABLE, {"table_present": False, "second": True})
     assert op.pre["second"] is True
+
+
+def test_reopening_a_finished_step_forgets_the_last_attempts_ownership_and_post(att, state):
+    """ATTACH3-1 (#3343): a re-add after a rollback reopened the reverted step still
+    `created` with its `removed: True` post. A write lost then read as created - every
+    resolver skipped it - and the revert skipped the removal its post said was done."""
+    m = fresh(att, state)
+    op = m.begin("sort_rows", "/x/sort.csv", TABLE, {"sha": "a"})
+    m.finish(op, manifest.DONE, manifest.CREATED, {"run": "x", "removed": True})
+    m.finish(op, manifest.REVERTED)
+    again = m.begin("sort_rows", "/x/sort.csv", TABLE, {"sha": "b"})
+    assert (again.status, again.ownership, again.post, again.pre) == (
+        "pending",
+        "",
+        {},
+        {"sha": "b"},
+    )
+
+
+def test_a_lost_sort_write_after_a_rollback_is_removed_by_the_revert(tmp_path, monkeypatch):
+    """ATTACH3-1 end to end: re-adding rows a rollback took out, the write lands and
+    the run dies before it is journalled; detach settles it from the hash and removes it."""
+    from uqs.attach import sort_file, sort_pending, sorting
+    from uqs.attach.sort_plan import Change
+
+    csv = tmp_path / "sort.csv"
+    before = "tabname,att,column,sort\ndefault,p,sym,1\n"
+    csv.write_text(before)
+    m = Manifest("a1", "tok", state="detached", path=tmp_path / "manifest.json")
+    keys = [("p", "sym", True)]
+    m.operations.append(
+        Op(1, "sort_rows", str(csv), "fx", REVERTED, CREATED, pre={"sha": "x"},
+           post={"path": str(csv), "run": "fx,p,sym,1\n", "rows": [["p", "sym", True]],
+                 "removed": True})
+    )  # fmt: skip
+    ch = Change("fx", str(csv), "add", keys, [], [], [], sort_file.read(csv).sha)
+    real_add = sort_file.add
+    nothing: Any = None  # no process is asked: the file alone is the stack here
+
+    def add_then_killed(*a, **k):
+        real_add(*a, **k)  # the bytes go in ...
+        raise KeyboardInterrupt  # ... and uqs is killed before it journals them
+
+    monkeypatch.setattr(sorting, "add", add_then_killed)
+    with pytest.raises(KeyboardInterrupt):
+        sorting.apply_change(m, nothing, ch, ch.sha, tmp_path / "bk")
+    assert sort_pending.resolve_pending(m, save=False) == []
+    op = m.operations[0]
+    assert (op.status, op.ownership) == ("done", "created")
+    monkeypatch.setattr(sorting, "readers", lambda *a: [])
+    sorting.revert(nothing, nothing, nothing, m, op, tmp_path / "bk")
+    assert csv.read_text() == before
 
 
 def test_only_what_the_attachment_created_is_removable_newest_first(att, state):

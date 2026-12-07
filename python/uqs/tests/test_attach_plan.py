@@ -626,6 +626,64 @@ def test_a_relative_tickerplant_log_and_schema_file_are_pinned_where_it_resolves
     assert "STORAGE_MISMATCH" not in codes(run(kept, fake).findings)
 
 
+def test_a_relative_schema_file_is_persisted_to_where_the_tickerplant_resolves_it(
+    bundle, tmp_path, monkeypatch
+):
+    """ATTACH3-9 (#3343): the pin read a relative `-schemafile` through probe_dir, but the
+    persistence check (and apply, native, inspect) read it raw - relative to uqs's cwd."""
+    stack = tmp_path / "stack"
+    (stack / "appconfig").mkdir(parents=True)
+    (stack / "appconfig" / "database.q").write_text("trade:([] time:`timestamp$())\n")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)  # uqs runs where no appconfig/database.q is
+    fake = FakeStack(6000, schema_file="appconfig/database.q")
+    fake.named("stp1")["cwd"] = str(stack)
+    p = run(attachment(bundle, runtime_only=False), fake)
+    assert "PERSIST_UNAVAILABLE" not in codes(p.findings)
+    assert "WILL_PERSIST" in codes(p.findings, "info")
+
+
+def test_a_published_table_the_job_does_not_define_must_be_on_the_tickerplant(tmp_path):
+    """ATTACH3-4 (#3343): a table the job publishes but does not define is not the
+    attachment's to create. Without it on the tickerplant the plan blocks, by name -
+    the tickerplant would drop every row of it."""
+    folder = make_bundle(tmp_path / "pb2")
+    (folder / "pb_general_ledger.q").write_text(
+        ".qetl.job.stream.define[`pb_general_ledger;`procname`subscribe_to`outputs!"
+        "(`pb_ledger1;`symbol$();`piggybank_general_ledger`fx_missing_on_stack)];\n"
+    )
+    att = attachment(folder)
+    assert att.external == ("fx_missing_on_stack",)
+    p = run(att, FakeStack(6000))
+    missing = [f for f in p.findings if f.code == "EXTERNAL_TABLE_MISSING"]
+    assert not p.ok and [(f.level, f.component, f.facts) for f in missing] == [
+        ("blocker", "stp1", {"table": "fx_missing_on_stack"})
+    ]
+    assert "fx_missing_on_stack" in missing[0].message
+
+
+def test_a_published_table_the_stack_already_publishes_is_not_blocked(tmp_path):
+    folder = make_bundle(tmp_path / "pb2")
+    (folder / "pb_general_ledger.q").write_text(
+        ".qetl.job.stream.define[`pb_general_ledger;`procname`subscribe_to`outputs!"
+        "(`pb_ledger1;`symbol$();`piggybank_general_ledger`quote)];\n"
+    )
+    att = attachment(folder)
+    assert att.external == ("quote",)
+    assert "EXTERNAL_TABLE_MISSING" not in codes(run(att, FakeStack(6000)).findings)
+
+
+def test_the_external_tables_are_kept_with_the_attachment(tmp_path):
+    folder = make_bundle(tmp_path / "pb2")
+    (folder / "pb_general_ledger.q").write_text(
+        ".qetl.job.stream.define[`pb_general_ledger;`procname`subscribe_to`outputs!"
+        "(`pb_ledger1;`symbol$();`piggybank_general_ledger`quote)];\n"
+    )
+    config.save(attachment(folder), tmp_path / "state")
+    assert config.load("pb-uat", tmp_path / "state").external == ("quote",)
+
+
 # ------------------------------------------------------------ persistence
 
 
