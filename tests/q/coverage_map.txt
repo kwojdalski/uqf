@@ -101,6 +101,7 @@ scripts/processes/torq_pipeline.q	.qtorq.assert_subscribable	test_torq_pipeline.
 scripts/processes/torq_pipeline.q	.qtorq.credential_from	test_docstring_examples.q,test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.day_dir	test_stream_replay_guard.q,test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.day_logs	test_stream_replay_guard.q,test_torq_pipeline.q
+scripts/processes/torq_pipeline.q	.qtorq.gzipped_day	test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.dir_day	test_stream_replay_guard.q,test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.earlier_days	test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.elapsed_ms	test_torq_pipeline.q
@@ -863,6 +864,7 @@ src/etl/core/normalizer.q	.qetl.job.stream.normalizer.check_source	test_fx_sourc
 src/etl/core/normalizer.q	.qetl.job.stream.normalizer.def	test_crypto_markout.q,test_every_worker_runs.q,test_fx_source_adapters.q,test_hdb_order_quality_backfill.q,test_job_output_contracts.q,test_normalizer.q,test_order_outcomes.q,test_order_quality.q,test_stream_job.q,test_superbook.q,test_transform.q
 src/etl/core/normalizer.q	.qetl.job.stream.normalizer.define	test_declared.q,test_fx_source_adapters.q,test_job_shell_consistency.q,test_normalizer.q,test_stream_job.q
 src/etl/core/normalizer.q	.qetl.job.stream.normalizer.defined	test_docstring_examples.q,test_fx_source_adapters.q,test_normalizer.q
+src/etl/core/normalizer.q	.qetl.job.stream.normalizer.refuse_replay	test_normalizer.q
 src/etl/core/normalizer.q	.qetl.job.stream.normalizer.dispatch	test_normalizer.q
 src/etl/core/normalizer.q	.qetl.job.stream.normalizer.normalize	test_crypto_markout.q,test_every_worker_runs.q,test_fx_source_adapters.q,test_hdb_order_quality_backfill.q,test_job_output_contracts.q,test_normalizer.q,test_order_outcomes.q,test_order_quality.q,test_stream_job.q,test_superbook.q,test_transform.q
 src/etl/core/once.q	.qetl.once.conclude	test_once.q

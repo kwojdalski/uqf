@@ -87,3 +87,21 @@
     (` sv (first ns),`marks) set 1#.qetl.kafka.marks_empty;
     .qunit.assertEquals[count get ` sv (last ns),`marks;0;"and is the job's own"];
     {[ns] ![ns;();0b;.qetl.kafka.decoder.state_names]} each ns;}
+
+/ kafka_flow and dropcopy_decoder both publish onto kafka_dead_letter and both read it back on a replay
+/ (restore_from, #3162). Each counts as handled only the dead letters of its own topics, so neither marks
+/ the other's records done - and a record of an unclaimed topic is kafka_flow's alone.
+.qt.qetl.kafka.decoder.test_a_shared_dead_letter_table_is_read_back_by_topic_owner_only:{[t]
+    dl:([] time:3#2026.10.20D09:00:00; topic:`uqf.dropcopy.synthetic`uqf.client.flow`example.unclaimed; partition:0 0 0j; offset:1 2 3j;
+        msg_key:3#enlist ""; broker_time:3#2026.10.20D09:00:00; reason:`malformed`mapping`no_mapping; detail:3#enlist ""; payload:3#enlist "x");
+    jobs:`dropcopy_decoder`kafka_flow;
+    saved:{[j] get ` sv (.qetl.job.stream.namespace j),`done} each jobs;
+    was:.qetl.job.stream.replaying;
+    `.qetl.job.stream.replaying set 1b;
+    {[dl;j] .qetl.kafka.decoder.put[j;`done;.qetl.kafka.coordinate_set 0#.qetl.kafka.envelope_empty];
+        .qetl.kafka.decoder.on_batch[j;`kafka_dead_letter;dl]}[dl] each jobs;
+    got:{[j] exec topic from 0!.qetl.kafka.decoder.var[j;`done]} each jobs;
+    `.qetl.job.stream.replaying set was;
+    {[j;d] .qetl.kafka.decoder.put[j;`done;d]}'[jobs;saved];
+    .qunit.assertEquals[got 0;enlist `uqf.dropcopy.synthetic;"the drop-copy decoder takes its own dead letter only"];
+    .qunit.assertEquals[asc got 1;`example.unclaimed`uqf.client.flow;"kafka_flow takes its own and the unclaimed one, never the drop copy's"]};

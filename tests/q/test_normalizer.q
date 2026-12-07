@@ -82,6 +82,15 @@
         "*input names src more than once - one source has one mapping*";"the repeated source is named"];
     .qunit.assertTrue[not `nt_dup in .qetl.job.stream.defined[];"and nothing was registered"]};
 
+/ STREAM-5: a normalizer cannot rebuild what its sources sent while it was down; a replay declared for it is
+/ refused by name, with the reason, not as one more unknown key.
+.qt.qetl.job.stream.normalizer.test_a_replay_declared_for_a_normalizer_is_refused_by_name:{[t]
+    .qt.qetl.job.stream.normalizer.mk_xf[`normtest_good;.qt.qetl.job.stream.normalizer.canon;.qt.qetl.job.stream.normalizer.good];
+    .qunit.assertThrows[.qetl.job.stream.normalize[`nt_replay;];
+        `procname`output`input`replay!(`ntreplay1;.qt.qetl.job.stream.normalizer.canon;(enlist `src)!enlist `normtest_good;1b);
+        "*declares replay - a normalizer does not replay*";"the replay is refused, with why"];
+    .qunit.assertTrue[not `nt_replay in .qetl.job.stream.defined[];"and nothing was registered"]};
+
 / #3261: a passthrough option refused by the streaming define left the dispatcher in a namespace no job owns.
 .qt.qetl.job.stream.normalizer.test_a_refused_passthrough_leaves_no_handler_behind:{[t]
     .qt.qetl.job.stream.normalizer.mk_xf[`normtest_good;.qt.qetl.job.stream.normalizer.canon;.qt.qetl.job.stream.normalizer.good];

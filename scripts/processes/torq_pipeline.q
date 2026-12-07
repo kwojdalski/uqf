@@ -283,14 +283,18 @@ dir_day:{[dir] "D"$-10#string dir}
 / tabperiod mode, one for all tables in singular mode - so this reads that
 / rather than guessing at file names, and a log is later named by the schema
 / recorded with it, not by whatever the plant's tables are today (#1205). A
-/ day with no directory or no stpmeta contributes nothing.
+/ day with no directory or no stpmeta contributes nothing. A day housekeeping
+/ gzipped (tplogzip: `stpmeta.gz` and no `stpmeta`) is refused by name, never
+/ read as absent (OPSSCR-6): it is not read gzipped here.
 / @param dir the day's directory, as day_dir returns it
 / @param want the wanted table names
 / @return a table of seq, logname, schema (a table-to-empty-table dictionary), oldest first
-/ @throws error when the stpmeta records no schema (one written by an older plant)
+/ @throws error when the stpmeta records no schema (one written by an older plant), or the day was gzipped
 / @eg .qtorq.day_logs[`:/nonexistent/stp1_2026.10.09;enlist `trade]  / empty
 day_logs:{[dir;want]
     m:` sv dir,`stpmeta;
+    if[gzipped_day dir;
+        '"qtorq.day_logs: ",(1_string dir)," was gzipped by housekeeping (stpmeta.gz) and a gzipped plant day is not read here - gunzip the directory to replay it"];
     if[() ~ key m; :([] seq:`int$(); logname:`symbol$(); schema:())];
     t:get m;
     if[not `schema in cols t;
@@ -299,8 +303,16 @@ day_logs:{[dir;want]
     t:select seq,logname,schema from t where keep, not null logname;
     `seq`logname xasc t}
 
+/ Whether housekeeping gzipped a plant day (tplogzip): its `stpmeta.gz` is there and its
+/ `stpmeta` is not (OPSSCR-6).
+/ @param dir the day's directory, as day_dir returns it
+/ @return 1b when the day was gzipped
+/ @eg .qtorq.gzipped_day `:/nonexistent/stp1_2026.10.09  / 0b
+gzipped_day:{[dir] $[() ~ key ` sv dir,`stpmeta; not () ~ key ` sv dir,`$"stpmeta.gz"; 0b]}
+
 / Whether a plant day has a log holding any of the wanted tables: the log
-/ file stpmeta lists is there. For the transport's `has_log` (#1189).
+/ file stpmeta lists is there. For the transport's `has_log` (#1189). A gzipped
+/ day has none it can read: 0b, and earlier_days names why.
 / @param root the plant's log root
 / @param plant the plant's procname
 / @param want the wanted table names
@@ -308,7 +320,8 @@ day_logs:{[dir;want]
 / @return 1b when at least one such log file exists
 / @eg .qtorq.has_log[`:/nonexistent;`stp1;enlist `trade;2026.10.09]  / 0b
 has_log:{[root;plant;want;day]
-    logs:day_logs[day_dir[root;plant;day];(),want];
+    if[gzipped_day dir:day_dir[root;plant;day]; :0b];
+    logs:day_logs[dir;(),want];
     any {not () ~ key x} each logs`logname}
 
 / Name a logged message's columns from the schemas recorded with the day's
@@ -376,7 +389,7 @@ log_messages:{[want;day;seq;path;schema]
 / reorder). Logs of different tables in one rolling period carry no
 / shared sequence, so within a period they are interleaved by the plant's own
 / `time` stamp, stably. A missing day or log gives nothing, and the caller
-/ says what is lost.
+/ says what is lost. A day housekeeping gzipped throws, naming it (day_logs).
 / @param root the plant's log root
 / @param plant the plant's procname
 / @param want the wanted table names

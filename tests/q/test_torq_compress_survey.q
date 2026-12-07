@@ -195,6 +195,22 @@
     .qunit.assertEquals[.qt.qtorq.compress.survey.reloads;0;"the caller reloads, once"];
     .qunit.assertEquals[count .qt.qtorq.compress.survey.run[root;();();()!();.z.D-30];0;"a second run changes nothing"]}
 
+.qt.qtorq.compress.survey.test_a_partition_run_plans_no_partition_of_another_age:{[t]
+    / GH2-6: --apply runs partition by partition; each used to plan (size, read the header of) every file of the HDB
+    root:.qt.qtorq.compress.survey.hdb[];
+    plan:.qtorq.compress.plan;
+    `.qt.qtorq.compress.survey.planned set `date$();
+    `.qtorq.compress.plan set {[plan;hdb;conf;maxage]
+        r:plan[hdb;conf;maxage];
+        `.qt.qtorq.compress.survey.planned set .qt.qtorq.compress.survey.planned,exec partition from r;
+        r}[plan];
+    r:@[{[root] (`ok;.qt.qtorq.compress.survey.run[root;();();()!();.z.D-20])};root;{[e] (`err;e)}];
+    `.qtorq.compress.plan set plan;
+    if[`err~first r; 'last r];
+    .qunit.assertEquals[distinct .qt.qtorq.compress.survey.planned;enlist .z.D-20;"only the partition run was planned"];
+    .qunit.assertEquals[distinct (last r)`partition;enlist .z.D-20;"and it was compressed"];
+    .qunit.assertTrue[not any .qt.qtorq.compress.survey.compressed[root;.z.D-30;`trade];"the older partition is left"]}
+
 .qt.qtorq.compress.survey.test_a_named_day_younger_than_minage_is_compressed_and_no_other:{[t]
     root:.qt.qtorq.compress.survey.hdb[];
     d:.z.D-2;
