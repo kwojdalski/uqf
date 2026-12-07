@@ -144,15 +144,21 @@
     vals ix}
 
 / Private: columns `cs` of the splayed table at `base`, their first `n` rows
-/ (0N for all), every enumeration decoded against its own domain's file - a
-/ nested column of enumerations row by row.
+/ (0N for all), every enumeration decoded against its own domain's file. A
+/ nested column of enumeration vectors is decoded razed, in one read of its
+/ domain, and cut back into rows: row by row it read the whole domain file
+/ once per row (#3390). Anything else nested is decoded row by row.
 / @private
 .qetl.source.local_columns:{[root;base;cs;n]
     {[root;base;n;c]
         v:get hsym `$base,"/",string c;
         if[not null n; v:n sublist v];
         dec:{[root;c;x] $[(type x) within 20 76h; .qetl.source.local_decode[root;c;x]; x]}[root;c];
-        $[(type v) within 20 76h; dec v; (type v) in 0 77h; dec each v; v]
+        if[not (type v) in 0 77h; :dec v];
+        r:raze v;
+        $[(count v) and (all (type each v) within 20 76h) and (type r) within 20 76h;
+            (0,-1_sums count each v) _ dec r;
+            dec each v]
       }[root;base;n] each cs}
 
 / Private: one partition of one table, as a plain in-memory table with the
