@@ -25,7 +25,7 @@ from uqs.attach.sort_file import (
     own,
     read,
 )
-from uqs.attach.topology import Observation, Proc, ask, host_of, port_of
+from uqs.attach.topology import Observation, Proc, ask, host_of, port_of, sorts_at_end_of_day
 
 #: wdb writedown modes that partition by the `p` column of sort.csv (TorQ wdb.q).
 PARTED_MODES = ("partbyattr", "partbyenum", "partbyfirstchar")
@@ -61,8 +61,8 @@ class Reader:
 def stopped(r: Reader, host: Host) -> bool:
     """`r` is a sort or sortworker process that is not running at all - nothing listens
     on its port - so it holds no rules to reload: it reads its file when it starts. A
-    managed wdb is never `stopped` here; preflight refuses one that does not answer."""
-    if r.proc.up or r.proc.proctype == "wdb":
+    managed wdb or rdb is never `stopped` here; preflight refuses one that does not answer."""
+    if r.proc.up or r.proc.proctype in ("wdb", "rdb"):
         return False
     return not host.listening(r.proc.endpoint.host, r.proc.endpoint.port)
 
@@ -79,13 +79,15 @@ def resolve_path(probe: dict) -> str:
 
 def readers(att: Attachment, obs: Observation, ipc: Ipc) -> list[Reader]:
     """Every process whose sort rules decide how an attached table is stored: the
-    managed wdbs, and the sort and sortworker processes they name (probed here,
-    read-only). A process that cannot be asked is returned down, not dropped.
+    managed wdbs and saving rdbs (an rdb sorts each table it saves at end of day,
+    topology.sorts_at_end_of_day, #3373), and the sort and sortworker processes they
+    name (probed here, read-only). A process that cannot be asked is returned down,
+    not dropped.
 
     Each is asked at the host discovery lists it on, as the consumers were
     (topology.host_of): a sort process on a second host, asked at the stack's,
     read as stopped and was neither reloaded nor verified (#2907)."""
-    found = [c for c in obs.consumers if c.proctype == "wdb"]
+    found = [c for c in obs.consumers if sorts_at_end_of_day(c)]
     names = [t.name for t in att.tables]
     asked: set[str] = set()
     while True:  # a sort process names its own sortworkers in turn
@@ -197,7 +199,7 @@ def assess(
                 "blocker",
                 "SORT_RELOAD_UNAVAILABLE",
                 "consumers",
-                "no wdb to hold the declared sort rules",
+                "no wdb or saving rdb to hold the declared sort rules",
             )
         )
     usable: list[Reader] = []

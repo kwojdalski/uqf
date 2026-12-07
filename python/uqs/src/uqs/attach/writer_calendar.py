@@ -85,12 +85,36 @@ class Calendar:
             return timedelta(microseconds=self.roll_adj_ns // _NS)
         return when.astimezone(zone).utcoffset() or timedelta(0)
 
-    def day_of(self, when: datetime) -> date:
-        """The native partition of a UTC instant: TorQ's getday, at that instant's adjustment."""
+    def _getday(self, when: datetime) -> date:
+        """TorQ's getday of a UTC instant, at that instant's adjustment."""
         utc = when.astimezone(UTC).replace(tzinfo=None)
         return (
             utc + self.adjustment_at(when) - timedelta(microseconds=self.roll_offset_ns // _NS)
         ).date()
+
+    def _getroll(self, when: datetime) -> datetime:
+        """TorQ's getroll: the first roll after `when`, at the adjustment in force at `when`."""
+        off = timedelta(microseconds=self.roll_offset_ns // _NS)
+        z = (off - self.adjustment_at(when)) % timedelta(days=1)
+        utc = when.astimezone(UTC)
+        midnight = utc.replace(hour=0, minute=0, second=0, microsecond=0)
+        return midnight + z + (timedelta(days=1) if z <= utc - midnight else timedelta(0))
+
+    def day_of(self, when: datetime) -> date:
+        """The native partition of a UTC instant: the date the stack's STP filed it under.
+
+        TorQ computes each roll at the roll before (eodtime.q's adjtime reads `.z.p`), so on
+        a day the roll zone's clock changes it rolls an hour off the zone's rule; the period
+        a roll opens is filed under getday AT that roll, and the extra period of an autumn
+        double roll under the next date (#3373 TIME3-2). The q runner's
+        `.qdev.calendar.day` (scripts/jobs/attached_lib.q) walks the same rolls."""
+        if self.zone is None:
+            return self._getday(when)
+        before, roll = None, self._getroll(when - timedelta(days=7))
+        while (nxt := self._getroll(roll)) <= when:
+            before, roll = roll, nxt
+        day = self._getday(roll)
+        return day + timedelta(days=1) if before and self._getday(before) == day else day
 
     def days_of(self, begin: datetime, end: datetime) -> list[date]:
         """The native partitions the half-open span [begin, end) reaches, in order."""

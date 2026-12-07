@@ -150,7 +150,7 @@ def apply_change(
             raise AttachmentError(
                 f"{r.procname} did not take the sort rules for {ch.table} ({why}). The rows are "
                 f"in {ch.path} but a file alone is not configuration: the publisher stays "
-                f"stopped. Reload it by hand (`.sort.getsortcsv[.wdb.sortcsv]` on "
+                f"stopped. Reload it by hand (`.sort.getsortcsv[.{r.proc.proctype}.sortcsv]` on "
                 f"{r.procname}) or restart it, then attach again"
             )
         steps.append(("sort_reload", r.procname, ch.table, "reloaded", "live rules confirmed"))

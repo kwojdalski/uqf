@@ -312,10 +312,11 @@ def _declare(world, rule):
 
 def test_a_sort_csv_matching_the_declared_rule_is_not_a_finding(world):
     _declare(world, (("time", "s"), ("sym", "")))
-    world.stack.named("wdb1")["sortrows"] = [
-        {"tabname": DATASET, "att": "s", "col": "time", "sort": True},
-        {"tabname": DATASET, "att": "", "col": "sym", "sort": True},
-    ]
+    for writer in ("wdb1", "rdb1"):  # a saving rdb sorts at end of day too (#3373)
+        world.stack.named(writer)["sortrows"] = [
+            {"tabname": DATASET, "att": "s", "col": "time", "sort": True},
+            {"tabname": DATASET, "att": "", "col": "sym", "sort": True},
+        ]
     assert plan_with(world, facts_of())["coordination"]["wdb"] == "wdb1"
 
 

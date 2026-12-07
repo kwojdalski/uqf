@@ -81,6 +81,16 @@ class Observation:
         return [p for p in [*self.consumers, *self.unmanaged] if p.up and p.proctype == "wdb"]
 
 
+def sorts_at_end_of_day(p: Proc) -> bool:
+    """Does `p` sort the tables it saves with its sort.csv at end of day? A wdb does, and so
+    does an rdb that saves: TorQ's rdb.q `savetable` runs `.sort.sorttab` on every table
+    before writing it, when `.rdb.savetables` is set (TorQ's default). An rdb that does not
+    report the flag is taken to save, as TorQ's default does (#3373 ATTACH3-17)."""
+    if p.proctype == "wdb":
+        return True
+    return p.proctype == "rdb" and (p.probe or {}).get("savetables", True) is not False
+
+
 def probe_dir(probe: dict[str, Any], key: str) -> str:
     """A directory a process reports (a wdb's `savedir`/`hdbdir`, a tickerplant's
     `tplogdir`/`schemafile`) as a path on its host: hsym's colon dropped, and a

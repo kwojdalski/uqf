@@ -130,6 +130,13 @@ CASES = {
         {"datatz_adj": "18000000000000"},
         "wdb1 stamps `time` in a data zone other than UTC",
     ),
+    "native-ahead": (
+        _state(native_day="2026.10.15"),
+        None,
+        "wdb1",
+        {"partition": "2026-10-16", "native_day": "2026-10-15"},
+        "wdb1 is filling 2026-10-16 while its calendar names 2026-10-15",
+    ),
     "active-date-unknown": (
         _state(partition=""),
         None,
