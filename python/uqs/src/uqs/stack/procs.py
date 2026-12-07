@@ -36,7 +36,8 @@ from uqs.stack.monitor_budget import (
     monitor_dropped,
 )
 from uqs.stack.placeholders import resolve_process_config
-from uqs.stack.site_fields import declared, refuse_unknown_field
+from uqs.stack.schemafile import repointed_schemafile
+from uqs.stack.site_fields import declared, refuse_undeclared_columns, refuse_unknown_field
 
 log = get_logger()
 
@@ -172,8 +173,10 @@ def _composed_rows(paths: UqsPaths) -> list[dict[str, str]]:
     function.
     """
     vendored_procs = paths.torqapphome / "appconfig" / "process.csv"
-    with vendored_procs.open(newline="") as f:
-        rows = list(csv.DictReader(f))
+    with vendored_procs.open(newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        refuse_undeclared_columns(vendored_procs, reader.fieldnames or ())
+        rows = list(reader)
     # Without overlays the vendored rows run as shipped - feed1 on, monitor1
     # off, stp1 on the vendored database.q - and without pipelines nothing is
     # appended: the torq runtime has neither.
@@ -195,9 +198,7 @@ def _composed_rows(paths: UqsPaths) -> list[dict[str, str]]:
             # see _generated_schema_content()) instead of the vendored file
             # itself, same never-edit-the-vendored-tree approach as process.csv.
             if row["procname"] == "stp1":
-                row["extras"] = row["extras"].replace(
-                    "${TORQAPPHOME}/database.q", "${TORQDATA}/database.q"
-                )
+                row["extras"] = repointed_schemafile(row["extras"], vendored_procs)
     if declared.pipelines:
         members = pipeline_procnames(declared)
         rows.extend(r for r in _pipeline_rows() if members is None or r["procname"] in members)
@@ -233,20 +234,21 @@ def effective_process_rows(
     monitor1's own `extras` still wins outright, as it always did.
 
     A declared site column (stack/site_fields.py) is on every row, empty
-    unless an override sets it, so a site launcher always finds it (#1191).
+    unless the site's process.csv or an override sets it, so a site launcher
+    always finds it (#1191).
     """
     overrides = _checked_overrides(paths)
     site = dict.fromkeys(declared(), "")
-    rows = [
-        {**row, **site, **overrides.get(row["procname"], {})}
-        for row in _defaulted(paths, default_qcmd)
-    ]
+    composed = _defaulted(paths, default_qcmd)
+    rows = [{**site, **row, **overrides.get(row["procname"], {})} for row in composed]
     if not paths.runtime_declaration.overlays:
         # monitor1 subscribes to the vendored list, as the starter pack ships
         # it: the budget below exists for this tree's extra subscriptions.
         return rows
-    for row in rows:
-        if row["procname"] == "monitor1" and "extras" not in overrides.get("monitor1", {}):
+    # By proctype, and the override by the row's own name: a monitor1 renamed
+    # through an override keeps its budget (#3390).
+    for base, row in zip(composed, rows, strict=True):
+        if row.get("proctype") == "monitor" and "extras" not in overrides.get(base["procname"], {}):
             extras = monitor_connection_extras(paths, rows, selected)
             row["extras"] = " ".join(x for x in (row["extras"], extras, MONITOR_QUIET_EXTRAS) if x)
     return rows

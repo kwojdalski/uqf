@@ -92,6 +92,24 @@ def test_retentions_original_join_is_caught(tmp_path, no_exemptions):
     assert gate.problems(_tree(tmp_path / "b", twice)) == []
 
 
+@pytest.mark.parametrize(
+    "write",
+    [
+        "define:{[n;d] registry::registry,(enlist n)!enlist d}\n",
+        "define:{[n;d] `.qetl.kind.registry set .qetl.kind.registry,(enlist n)!enlist d}\n",
+        "define:{[n;d] registry::registry,(enlist first n)!enlist d}\n",
+    ],
+    ids=["global-assign", "set", "expression-key"],
+)
+def test_a_join_with_a_parenthesised_key_is_held_to_the_idiom(tmp_path, no_exemptions, write):
+    """GATES3-17: `(enlist k)!` is spelt as often as `enlist[k]!`, and its
+    single-enlist join passed while the same value appended in place failed."""
+    (found,) = gate.problems(_tree(tmp_path / "bad", write))
+    assert found.startswith("src/etl/core/kind.q:3: registry,enlist[k]!... (or (enlist k)!...)")
+    good = write.replace("!enlist d", "!enlist enlist d")
+    assert gate.problems(_tree(tmp_path / "good", good)) == []
+
+
 def test_a_read_a_reset_and_a_comment_are_not_writes(tmp_path, no_exemptions):
     body = (
         "get:{[n] first registry n}\n"

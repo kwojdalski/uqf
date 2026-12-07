@@ -18,7 +18,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from uqs.cli.common import safety
-from uqs.cli.common.safety import ChangesState, dry_run_note
+from uqs.cli.common.safety import ChangesState, dry_run_note, nothing_to_do_note
 from uqs.cli.common.shared import (
     JOB_AUTHORING_PANEL,
     _die,
@@ -50,9 +50,9 @@ _MODE_HELP = {
 
 
 def _dry_run_end(dry_run: bool) -> None:
-    """A dry run's last line, on a path that found nothing to do as well."""
+    """A dry run's last line on a path that found nothing to do (ERRMSG3-6)."""
     if dry_run:
-        console.print(dry_run_note())
+        console.print(nothing_to_do_note())
 
 
 def _where(item: Item, repo_root: Path) -> str:

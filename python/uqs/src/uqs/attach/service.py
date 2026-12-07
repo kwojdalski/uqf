@@ -169,14 +169,18 @@ def observed_storage(att: Attachment, obs: Observation) -> Storage:
     they all report the same - the same set preflight checks a pin against and
     the backfill admission counts as the destination's writers, so an
     attachment made with `--consumer rdb1` still learns where its HDB is, and
-    hears when it moves. Wdbs that disagree pin nothing.
+    hears when it moves. Each directory is decided by itself, as preflight
+    checks each: wdbs that disagree on one leave only that one unpinned, so sharded
+    wdbs with their own save directories still pin the HDB they share (#3392).
     """
     tp = (obs.tickerplant.probe or {}) if obs.tickerplant else {}
-    dirs = {
-        (probe_dir(w, "savedir"), probe_dir(w, "hdbdir"))
-        for w in (p.probe or {} for p in obs.hdb_wdbs())
-    }
-    savedir, hdbdir = next(iter(dirs)) if len(dirs) == 1 else ("", "")
+    probes = [p.probe or {} for p in obs.hdb_wdbs()]
+
+    def agreed(key: str) -> str:
+        dirs = {probe_dir(w, key) for w in probes}
+        return next(iter(dirs)) if len(dirs) == 1 else ""
+
+    savedir, hdbdir = agreed("savedir"), agreed("hdbdir")
     seen = {
         "tplogdir": probe_dir(tp, "tplogdir"),
         "schema_file": probe_dir(tp, "schemafile"),

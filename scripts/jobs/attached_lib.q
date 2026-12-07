@@ -115,6 +115,25 @@
 / @eg .qdev.attached.iso 2026.12.06D10:00:00.000000000  ->  "2026-12-06T10:00:00.000000000"
 .qdev.attached.iso:{[ts] s:string ts; ssr[10#s;".";"-"],"T",11_s}
 
+/ Record who is running into which destination, with the pid space its pid is
+/ numbered in, as backfill_owner.claim records it: without one, a container
+/ sharing the hostname and state dir judged this live run by host and pid alone (#3392).
+/ @param opts the parsed command line
+/ @return the owner record's path
+/ @eg .qdev.attached.claim `owner`worker`attachment`destid!(enlist "build/eg_attached/w.owner.json";enlist "w";enlist "a";enlist "abcdef012345")  ->  "build/eg_attached/w.owner.json"
+.qdev.attached.claim:{[opts]
+    path:first opts`owner;
+    .qetl.job.bounded.state.ensure_dir (neg 1+count last "/" vs path)_path;
+    r:`pid`host`pid_space`worker`attachment`destination`started!(.z.i;string .z.h;.qetl.job.bounded.state.pid_space;first opts`worker;first opts`attachment;first opts`destid;.qdev.attached.iso .z.p);
+    (hsym `$path) 0: enlist .j.j r;
+    path}
+
+/ Drop the owner record, whatever happened to the run.
+/ @param opts the parsed command line
+/ @return the generic null
+/ @eg .qdev.attached.release (enlist `owner)!enlist enlist "build/eg_attached/w.owner.json"
+.qdev.attached.release:{[opts] @[hdel;hsym `$first opts`owner;{[e] (::)}]}
+
 / ------------------------------------------------------------ READERS
 / .
 / Reached with the credentials the launcher passes, never the runtime's own: an attached stack is

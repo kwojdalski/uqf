@@ -410,3 +410,25 @@ def test_dry_runs_check_and_change_nothing(tmp_path, qhome):
     odbc_home.install(home, new, qhome)
     assert odbc_home.rollback(home, dry_run=True).name == "testodbc-1.0"
     assert odbc_home.status(home)["current"] == "testodbc-2.0"
+
+
+def test_an_install_stopped_before_it_is_made_current_is_adopted_by_a_retry(
+    tmp_path, qhome, monkeypatch
+):
+    """#3390: an interrupt between moving the version in and recording it left
+    it installed, not current, and every retry refused as already installed."""
+    home = tmp_path / "odbc"
+    pkg = _package(tmp_path)
+    _approve(home, pkg)
+    real = odbc_home._set_pair
+
+    def interrupted(*_args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(odbc_home, "_set_pair", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        odbc_home.install(home, pkg, qhome)
+    monkeypatch.setattr(odbc_home, "_set_pair", real)
+    assert odbc_home.status(home)["current"] is None
+    assert odbc_home.install(home, pkg, qhome).name == "testodbc-1.0"
+    assert odbc_home.status(home)["current"] == "testodbc-1.0"

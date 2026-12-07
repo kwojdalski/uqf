@@ -74,8 +74,8 @@ class Connection:
         )
 
     def alive(self) -> bool:
-        """Whether the ssh still holds the forwards: its first local port
-        still accepts. A dead workspace is reopened, never read through."""
+        """Whether the ssh still holds the forwards: it still runs and its
+        first local port still accepts. A dead workspace is reopened, never read through."""
         if self.closed or not self.endpoints:
             return False
         first = next(iter(self.endpoints.values()))
@@ -128,8 +128,10 @@ def open_connection(
     stack = ExitStack()
     forwards = [(e.local_port, e.remote_port) for e in endpoints.values()]
     try:
-        stack.enter_context(tunnel.forwarded(r, forwards, popen=popen, ready=ready))
+        running = stack.enter_context(tunnel.forwarded(r, forwards, popen=popen, ready=ready))
     except BaseException:
         stack.close()
         raise
-    return Connection(r.name, r.host, endpoints, ready, stack)
+    # Alive only while its own ssh runs: once it has exited, a port that
+    # accepts is another listener's, reused (#3390).
+    return Connection(r.name, r.host, endpoints, lambda port: running() and ready(port), stack)

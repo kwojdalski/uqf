@@ -382,7 +382,30 @@ def _workspace_client(tmp_path: Path, **kw: Any) -> tuple[TestClient, list[str]]
     return TestClient(app), opened
 
 
-@pytest.mark.parametrize(("method", "template"), WORKSPACE_WRITES)
+#: The neutral ones (/settings, #2481) ignore the header: they act on no target.
+SCOPED_WRITES = [r for r in WORKSPACE_WRITES if not workspaces.is_neutral(r[1])]
+NEUTRAL_WRITES = [r for r in WORKSPACE_WRITES if workspaces.is_neutral(r[1])]
+
+
+def test_the_neutral_writes_are_the_settings_routes():
+    assert NEUTRAL_WRITES == [("PUT", "/settings/access"), ("PUT", "/settings/runtime")]
+
+
+@pytest.mark.parametrize(("method", "template"), NEUTRAL_WRITES)
+def test_a_neutral_write_under_an_inspection_workspace_is_not_refused(
+    tmp_path, registry, method, template
+):
+    """The browser sends X-UQF-Target on every request; a settings write
+    changes only this frontend, so an inspection-only workspace does not
+    refuse it: it reaches the route's own validation, opening no target."""
+    c, opened = _workspace_client(tmp_path)
+    resp = _call(c, method, template, **{workspaces.TARGET_HEADER: "prod"})
+    assert not _is_inspection_refusal(resp), resp.text
+    assert resp.status_code == 422, resp.text
+    assert opened == []
+
+
+@pytest.mark.parametrize(("method", "template"), SCOPED_WRITES)
 def test_a_write_under_an_inspection_workspace_is_refused(tmp_path, registry, method, template):
     """#2029's workspace is the X-UQF-Target header (workspaces.requested):
     a write sent under an inspection-only target is refused as inspection
