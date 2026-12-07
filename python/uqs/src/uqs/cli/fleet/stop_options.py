@@ -15,6 +15,8 @@ from typing import Annotated, Any
 import typer
 
 from uqs.cli.common.json_out import emit, json_opt
+from uqs.cli.common.safety import dry_run_note, nothing_to_do_note
+from uqs.cli.common.shared import console
 
 KillOpt = Annotated[
     bool,
@@ -51,3 +53,16 @@ def stop_document(paths: Any, names: str, port: int | None, kill: bool) -> int:
         "ok": ok,
     })  # fmt: skip
     return 0 if ok else 1
+
+
+def print_would_stop(wanted: list[str], kill: bool) -> None:
+    """`uqs stop --dry-run`'s report: what it would stop, or that nothing of it
+    runs - "would stop: " then "run it again" sent the operator to a real run
+    that stops nothing (ERRMSG3-6)."""
+    if not wanted:
+        console.print("would stop: nothing - none of it is running", markup=False)
+        console.print(nothing_to_do_note())
+        return
+    how = "stop, SIGKILL if need be" if kill else "stop"
+    console.print(f"would {how}: {' '.join(wanted)}", markup=False)
+    console.print(dry_run_note())

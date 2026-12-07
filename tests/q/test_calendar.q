@@ -296,3 +296,10 @@
     .qunit.assertThrows[f;0N;"add_business_days: n must be a whole number of days, got 0N";"a null"];
     .qunit.assertThrows[f;`2;"add_business_days: n must be a whole number of days*";"not a number"];
     .qunit.assertEquals[f each (2;2f;2i);3#2026.09.22;"a whole number of any numeric type counts"]};
+
+/ An explicit value date given as a timestamp is rolled as that date, not
+/ refused as a malformed tenor (#3388 QUANT3-3).
+.qt.qf.px.calendar.test_forward_date_takes_a_timestamp_explicit_value_date:{[t]
+    r:.qf.px.forward_date[2026.09.22;2026.10.23D00:00;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions];
+    e:.qf.px.forward_date[2026.09.22;2026.10.23;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions];
+    .qunit.assertEquals[r`date; e`date; "the timestamp is its date"]};

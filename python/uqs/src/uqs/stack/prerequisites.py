@@ -47,10 +47,12 @@ def check_data_dir_was_migrated(paths: UqsPaths) -> None:
     orphaned in silence - the exact outcome it exists to prevent.
 
     Which is why the message must not say "stop the stack first": that is an
-    order this function makes impossible. The move needs no downtime. Every
-    location is inside the one checkout, so `mv` is a rename on one filesystem
-    - inodes are unchanged and every open file descriptor follows - and a
-    restart afterwards is for reopening at the new path, not for safety.
+    order this function makes impossible. Within one filesystem the move needs
+    no downtime: `mv` is a rename - inodes are unchanged and every open file
+    descriptor follows - and a restart afterwards is for reopening at the new
+    path, not for safety. A data root on another filesystem (UQS_DATA_ROOT)
+    makes `mv` a copy and a delete, so there the message says to stop the
+    processes running from the former directory first, naming how (#3390).
     """
     if paths.torqdata.exists() or paths.runtime != DEFAULT_RUNTIME:  # former: default's only
         return
@@ -58,18 +60,44 @@ def check_data_dir_was_migrated(paths: UqsPaths) -> None:
         former = paths.repo_root / relative
         if not former.is_dir():
             continue
+        if _same_filesystem(former, paths.torqdata):
+            when = (
+                "Run this now - it is safe with the stack up, because both paths are "
+                "on one filesystem, so it is a rename and every running process keeps "
+                "the files it already has open:"
+            )
+        else:
+            # A data root on another filesystem (UQS_DATA_ROOT) makes mv a copy
+            # and a delete: whatever a running process writes meanwhile is lost
+            # (#3390). `uqs stop` is refused right here, so name what to stop.
+            when = (
+                f"Stop every process still running from {former} first (ps shows "
+                f"them with -procfile {former}/process.csv; `uqs stop` is refused "
+                f"until the move). The two paths are on different filesystems, so mv "
+                f"copies then deletes, and anything written meanwhile is lost. Then run:"
+            )
         raise UqsError(
             f"{former} exists but {paths.torqdata} does not: the data directory "
             f"has moved, and nothing has moved it yet.\n\n"
-            f"Run this now - it is safe with the stack up, because both paths are "
-            f"on one filesystem, so it is a rename and every running process keeps "
-            f"the files it already has open:\n"
+            f"{when}\n"
             f"    mkdir -p {paths.torqdata.parent} && mv {former} {paths.torqdata}\n\n"
             f"Then restart the stack when convenient, so each process reopens at "
             f"the new path.\n\n"
             f"Skipping this would not fail - the stack would start against an "
             f"empty HDB and every historical query would return no rows."
         )
+
+
+def _same_filesystem(existing: Path, target: Path) -> bool:
+    """Whether `target` (which need not exist yet) would be on `existing`'s
+    filesystem: compared at its nearest existing ancestor."""
+    ancestor = target
+    while not ancestor.exists() and ancestor != ancestor.parent:
+        ancestor = ancestor.parent
+    try:
+        return existing.stat().st_dev == ancestor.stat().st_dev
+    except OSError:
+        return False
 
 
 def make_data_dir(paths: UqsPaths) -> Path:

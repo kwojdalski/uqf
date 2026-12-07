@@ -251,12 +251,15 @@ def run(
 ) -> int:
     """Run `args` (or a whole remote `command`) on `r` with its output
     streaming through; the remote exit code, after saying which side failed
-    when it was not the command."""
+    when it was not the command. A whole `command` - the interactive shell -
+    exits with its user's last status, which may be any code: it is passed
+    through, the remote preflight and ssh having said on stderr what failed."""
     try:
         done = runner(ssh_argv(r, args, tty, command), check=False)
     except OSError as exc:
         raise UqsError(f"could not run ssh: {exc}") from None
-    refuse_unreached(r, done.returncode)
+    if command is None:
+        refuse_unreached(r, done.returncode)
     return done.returncode
 
 
@@ -297,4 +300,6 @@ def current_release(r: Remote, runner: Runner = subprocess.run) -> str:
     if done.returncode:
         said = diagnostic(done) or "nothing"
         raise UqsError(f"target {r.name}: the check failed (exit {done.returncode}): {said}")
-    return done.stdout.strip()
+    # the last line: a login banner before it - `[prod]` included - is not the release
+    lines = (done.stdout or "").strip().splitlines()
+    return lines[-1].strip() if lines else ""

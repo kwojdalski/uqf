@@ -3100,7 +3100,7 @@ def test_a_start_with_no_set_keeps_the_default_fleets_plan():
     real = stack_paths.default_paths()
     rows = stack_procs.effective_process_rows(real)
     kept, dropped = monitor_budget.monitor_connection_plan(
-        monitor_budget._monitor_connections(real), rows, profiles.licence_limit()
+        monitor_budget._monitor_connections(real, rows), rows, profiles.licence_limit()
     )
     assert _monitor_connections(rows) == kept
     assert _monitor_connections(stack_procs.effective_process_rows(real, selected=None)) == kept

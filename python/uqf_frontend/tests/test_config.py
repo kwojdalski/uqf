@@ -68,6 +68,27 @@ def test_a_malformed_numeric_setting_fails_loudly(monkeypatch):
 
 
 @pytest.mark.parametrize(
+    ("var", "raw"),
+    [
+        ("UQF_FRONTEND_TIMEOUT_SECONDS", "-1"),
+        ("UQF_FRONTEND_CAPTURE_INTERVAL_SECONDS", "0"),
+    ],
+)
+def test_an_out_of_range_timeout_or_capture_interval_is_refused_by_name(monkeypatch, var, raw):
+    """A negative timeout failed every gateway call later as an unsigned
+    conversion (served as transient, so the browser polled forever), and a
+    zero interval failed inside create_app naming no variable."""
+    monkeypatch.setenv(var, raw)
+    with pytest.raises(ValueError, match=f"{var} must be .*, got {raw}$"):
+        Settings.from_env()
+
+
+def test_a_zero_timeout_still_means_wait_forever(monkeypatch):
+    monkeypatch.setenv("UQF_FRONTEND_TIMEOUT_SECONDS", "0")
+    assert Settings.from_env().timeout == 0
+
+
+@pytest.mark.parametrize(
     ("var", "raw", "said"),
     [
         ("UQF_FRONTEND_ACTIVITY_RETENTION_DAYS", "5000", "must be 1 to 3,650, got 5000"),

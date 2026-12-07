@@ -179,9 +179,10 @@
 
 .qt.qf.mkt.volatility.test_volume_returns_sample_the_price_where_each_complete_bucket_closes:{[t]
     / sizes 1 1 3 1 1 against a bucket of 2: running size 1 2 5 6 7; buckets close at 2 (row 1, price 101), 4 and 6 (first
-    / rows with size >= 4 and >= 6: rows 2 and 3, prices 100 and 102); the 7th unit is a partial bucket and is dropped
+    / rows with size >= 4 and >= 6: rows 2 and 3, prices 100 and 102); the 7th unit is a partial bucket and is dropped;
+    / the first trade, 100, opens the first bucket, so three buckets are three returns (#3388)
     w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 5;price:100 101 100 102 103f;size:1 1 3 1 1f);
-    .qt.support.assertApprox[.qf.mkt.vol_returns[w;`clock`bucket!(`volume;2f)];log 100 102f%101 100f;1e-15;"closes at rows 1, 2 and 3: 101 100 102"];
+    .qt.support.assertApprox[.qf.mkt.vol_returns[w;`clock`bucket!(`volume;2f)];log 101 100 102f%100 101 100f;1e-15;"opens at 100, closes at rows 1, 2 and 3: 101 100 102"];
     .qunit.assertEquals[count .qf.mkt.vol_returns[w;`clock`bucket!(`volume;100f)];0;"no complete bucket, no return"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;`clock`bucket!(`volume;-1f)]};w;"vol_returns: param bucket must be a positive number*";"a negative bucket"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;enlist[`clock]!enlist `volume]};w;"vol_returns: param bucket must be a positive number*";"a null bucket"];
@@ -283,7 +284,7 @@
     / trades of 1 in buckets of 1. microstructure_tape.q's rule, with its slack, counts six.
     w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 6; price:100 101 100 101 100 101f; size:6#0.1);
     r:.qf.mkt.vol_returns[w;`clock`bucket!(`volume;0.1)];
-    .qunit.assertEquals[count r;5;"six buckets, five returns"];
+    .qunit.assertEquals[count r;6;"six buckets, six returns - the first trade opens the first (#3388)"];
     .qunit.assertEquals[r;.qf.mkt.vol_returns[update size:1f from w;`clock`bucket!(`volume;1f)];"the same returns as the scaled tape"]};
 
 .qt.qf.mkt.volatility.test_vol_is_price_is_the_one_price_rule:{[t]

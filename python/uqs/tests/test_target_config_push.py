@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 from uqf_frontend import remote_helper
 from uqs.cli import app
 from uqs.cli.target import target_config_push
-from uqs.deploy import portal_push
+from uqs.deploy import portal_http, portal_push
 from uqs.paths import UqsError
 
 SERVICES_TS = Path(__file__).resolve().parents[3] / "web" / "src" / "api" / "services.ts"
@@ -143,12 +143,12 @@ def test_urllib_reads_an_error_answer_and_a_refused_connection_is_lost():
     thread = threading.Thread(target=server.handle_request, daemon=True)
     thread.start()
     url = f"http://127.0.0.1:{server.server_port}/x"
-    reply = portal_push.urllib_send("PUT", url, {}, b"bytes", 5.0)
+    reply = portal_http.urllib_send("PUT", url, {}, b"bytes", 5.0)
     thread.join(5)
     server.server_close()
     assert reply.status == 409 and reply.payload["detail"] == "exists"
-    with pytest.raises(portal_push.Lost):
-        portal_push.urllib_send("PUT", url, {}, b"bytes", 5.0)
+    with pytest.raises(portal_http.Lost):
+        portal_http.urllib_send("PUT", url, {}, b"bytes", 5.0)
 
 
 @pytest.mark.parametrize(
@@ -167,8 +167,53 @@ def test_an_unforeseen_500_leaves_the_upload_unknown(tmp_path, status, error, ou
     local.write_bytes(b"x\n")
     body = json.dumps({"error": error, "detail": "d", "transient": False}).encode()
     portal = portal_push.Portal(
-        "http://api", "t", None, send=lambda *_: portal_push.Reply(status, body)
+        "http://api", "t", None, send=lambda *_: portal_http.Reply(status, body)
     )
     item = portal_push.Item(local, "a.csv", 2, path="shared/config/a.csv")
     portal.upload("box", item, False, "20261205T120000000Z-0123abcd")
     assert (item.outcome, item.http_status, item.error) == (outcome, status, error)
+
+
+def _pushing(tmp_path, put):
+    """A portal whose open and close answer, recording each request, and whose
+    PUT is `put`: with two queued files."""
+    calls: list[str] = []
+
+    def send(method, url, headers, body, timeout):
+        calls.append(f"{method} {url.split('?')[0]}")
+        if method == "PUT":
+            return put()
+        if url.endswith("/pushes"):
+            return portal_http.Reply(200, json.dumps({"push_id": "p1", "dest": "/d"}).encode())
+        return portal_http.Reply(200, b"{}")
+
+    local = tmp_path / "a.csv"
+    local.write_bytes(b"x\n")
+    items = [portal_push.Item(local, n, 2, path=f"shared/config/{n}") for n in ("a.csv", "b.csv")]
+    return portal_push.Portal("http://api", "t", None, send=send), items, calls
+
+
+def test_a_push_is_closed_when_an_upload_raises_something_unforeseen(tmp_path):
+    """#3392 (DEPLOY3-7): only a KeyboardInterrupt in flight was caught, so a
+    dropped connection escaped run() and the opened push was never closed."""
+    import http.client
+
+    def put():
+        raise http.client.IncompleteRead(b"", 10)
+
+    portal, items, calls = _pushing(tmp_path, put)
+    with pytest.raises(http.client.IncompleteRead):
+        portal_push.run(portal, "box", "shared/config", items, False)
+    assert calls[-1].endswith("/pushes/p1/close")
+    assert [i.outcome for i in items] == ["unknown", "cancelled"]
+
+
+def test_a_ctrl_c_between_files_cancels_the_rest_and_closes_the_push(tmp_path):
+    def done(item):
+        raise KeyboardInterrupt
+
+    ok = portal_http.Reply(200, json.dumps({"sha256": "x"}).encode())
+    portal, items, calls = _pushing(tmp_path, lambda: ok)
+    result = portal_push.run(portal, "box", "shared/config", items, False, done=done)
+    assert result.interrupted and calls[-1].endswith("/pushes/p1/close")
+    assert [i.outcome for i in items] == ["succeeded", "cancelled"]

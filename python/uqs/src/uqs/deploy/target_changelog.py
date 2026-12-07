@@ -101,7 +101,7 @@ def pending_outside_edit(root: Path) -> dict | None:
     """The "edited outside uqs" entry the next change would record first:
     the file differs from what the log's last entry left; else None."""
     path = targets.declaration_path(root)
-    current = path.read_text() if path.is_file() else ""
+    current = target_file.text_of(path) if path.is_file() else ""
     return outside(read_log(root), current, path)
 
 

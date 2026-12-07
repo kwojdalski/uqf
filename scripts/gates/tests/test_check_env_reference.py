@@ -250,6 +250,22 @@ def test_a_constant_named_plain_ENV_is_a_read(tmp_path):
     assert set(cer.read_names(tmp_path)) == {"UQF_SYNTH_KNOB"}
 
 
+def test_a_shell_or_yaml_read_of_a_tree_variable_is_a_read(tmp_path):
+    """.sh and .yaml are scanned, but no pattern read them (GATES3-11): a
+    script's `${UQF_X:-default}` was never asked for a row. A local is not."""
+    sh = tmp_path / "scripts" / "dev" / "launch.sh"
+    sh.parent.mkdir(parents=True)
+    sh.write_text('q="${UQF_SYNTH_SHELL:-/opt/q}"\necho "$PREFIX $UQS_SYNTH_PLAIN"\n')
+    yml = tmp_path / "sidecars" / "x.yaml"
+    yml.parent.mkdir(parents=True)
+    yml.write_text("root: ${UQF_SYNTH_YAML}\n")
+    assert set(cer.read_names(tmp_path)) == {
+        "UQF_SYNTH_SHELL",
+        "UQS_SYNTH_PLAIN",
+        "UQF_SYNTH_YAML",
+    }
+
+
 def test_a_q_read_in_a_block_or_trailing_comment_is_not_a_read(tmp_path):
     """q_source's comment model, shared by the rules (#3187, GATES-16)."""
     q = tmp_path / "src" / "a.q"

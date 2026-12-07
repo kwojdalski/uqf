@@ -209,3 +209,34 @@ def test_a_file_that_is_already_finished_is_written_whole(tmp_path):
     out = io.StringIO()
     follow(log, 10**9, out, stop=lambda: True)
     assert out.getvalue().splitlines() == ["a", "b", "RESULT {}"]
+
+
+def test_starting_a_follower_reads_only_the_end_of_a_long_log(tmp_path, monkeypatch):
+    """#3390: the start read every line of the file to reach its end, and from
+    the first line held the whole log in memory until the first write."""
+    from uqs.stack import follow as follower
+
+    log = tmp_path / "out_p.log"
+    log.write_text("".join(f"line-{i}\n" for i in range(200_000)) + "half")
+    read: list[int] = []
+    pread = os.pread
+    monkeypatch.setattr(follower.os, "pread", lambda fd, n, at: read.append(n) or pread(fd, n, at))
+    out = io.StringIO()
+    follow(log, 2, out, stop=lambda: True)
+    assert out.getvalue() == "line-199998\nline-199999\nhalf\n"
+    assert sum(read) <= 1 << 16
+    read.clear()
+    follow(log, 10**9, io.StringIO(), stop=lambda: True)
+    assert read == [], "from the first line, nothing is read back to find it"
+
+
+def test_the_last_lines_are_found_across_block_boundaries(tmp_path):
+    from uqs.stack.follow import _seek_last_lines
+
+    log = tmp_path / "out_p.log"
+    log.write_text("".join(f"l{i}\n" for i in range(50)) + "tail")
+    for lines in (0, 1, 3, 49, 50, 51):
+        with log.open() as handle:
+            _seek_last_lines(handle, lines, block=7)
+            got = handle.read().split("\n")
+        assert got == [f"l{i}" for i in range(max(0, 50 - lines), 50)] + ["tail"]

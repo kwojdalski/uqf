@@ -89,6 +89,9 @@ def _record(dep: Deployment, target: str, then: dict, current: str) -> None:
             f"cat > {q(path)}/{REPORT}.new <<'DEPLOYREPORT'",
             json.dumps(body, indent=2),
             "DEPLOYREPORT",
+            # the report's time stays its push's: status ranks the last push by it,
+            # and a rollback is not one - a later failed push must stay last (#3403)
+            f"touch -r {q(path)}/{REPORT} {q(path)}/{REPORT}.new 2>/dev/null || true",
             f"python3 -c {q(REPLACE_PY)} {q(path)}/{REPORT}.new {q(path)}/{REPORT}",
         )
     except DeployError as exc:
@@ -140,6 +143,17 @@ def _plan(dep: Deployment, cfg: Config, to: str | None) -> tuple[dict, dict, dic
     if target == current:
         raise DeployError("rollback", f"{target} is already current")
     then = _report(dep, target)
+    if then.get("status") != "deployed":
+        # a release whose own push failed (smoke, HDB check, prepare) or never
+        # finished: starting it would skip the gates that push refused it on (#3392)
+        how = f"status {then.get('status') or 'unrecorded'}"
+        if then.get("stage"):
+            how += f" at {then['stage']}"
+        raise DeployError(
+            "rollback",
+            f"release {target} was never deployed ({how}), so it is not rolled back to - "
+            "push it again to put it through its checks",
+        )
     plan = {
         "from": current,
         "to": target,

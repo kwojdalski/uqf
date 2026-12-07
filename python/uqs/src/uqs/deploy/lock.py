@@ -235,22 +235,42 @@ class Lock:
         raise DeployError("lock", f"another deployment took {self.path} as it was broken")
 
     def _mkdir(self, owner: str) -> bool:
-        r = self.remote.run(
-            script(
-                f"mkdir -p {q(self.cfg.dest)}",
-                f"mkdir {q(self.path)} 2>/dev/null || {{ echo held >&2; exit 3; }}",
-                f"printf '%s\\n' {q(owner)} > {q(self.path)}/owner",
-                f"date +%s > {q(self.path)}/heartbeat",
-            ),
-            self.cfg.command_timeout,
-            "lock",
-        )
+        try:
+            r = self._mkdir_script(owner)
+        except BaseException:
+            # Ctrl-C or a timeout in the round trip: the mkdir may have landed.
+            # RELEASE removes the lock only while its owner is this record (#3403)
+            try:
+                self.remote.run(
+                    script(RELEASE.format(lock=q(self.path), owner=q(owner))),
+                    self.cfg.command_timeout,
+                    "lock",
+                )
+            except Exception as exc:  # noqa: BLE001 - the interruption is what is raised
+                log.warning("could not remove {} after an interrupted take: {}", self.path, exc)
+            raise
         if r.returncode == 3:
             return False
         _checked(r, "lock", "taking the deployment lock")
         self.owner = owner
         self._start_beater()
         return True
+
+    def _mkdir_script(self, owner: str):
+        return self.remote.run(
+            script(
+                f"mkdir -p {q(self.cfg.dest)}",
+                # "held" only when the lock now exists: a dest that is not
+                # writable, a read-only filesystem or a full disk is mkdir's
+                # own error, not another deployment (#3392)
+                f"err=$(mkdir {q(self.path)} 2>&1) || {{ if [ -d {q(self.path)} ]; then "
+                f'echo held >&2; exit 3; fi; echo "$err" >&2; exit 1; }}',
+                f"printf '%s\\n' {q(owner)} > {q(self.path)}/owner",
+                f"date +%s > {q(self.path)}/heartbeat",
+            ),
+            self.cfg.command_timeout,
+            "lock",
+        )
 
     def guard(self) -> list[str]:
         """The line a destructive step's script starts with: it exits LOST,
@@ -324,7 +344,8 @@ class Lock:
                 except Exception as exc:  # noqa: BLE001 - a thread's error has nowhere to go
                     log.warning("could not refresh {}: {}", self.path, exc)
                     continue
-                if holder is not None:
+                # a beat in flight as the lock is released finds no owner: no loss
+                if holder is not None and not self._stop.is_set():
                     log.error("{} was broken: it is held by {}", self.path, holder)
                     self.taken_by = holder
                     return
