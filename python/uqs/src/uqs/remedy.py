@@ -9,6 +9,12 @@ another, and on the workstation's own stack when the operator typed
 patched by hand drifted (ERRMSG3-1, STACKA3-12, ERRMSG3-3), so every remedy
 that names a scope renders through `command` here.
 
+The many remedies still written by hand as "`uqs ...`" are scoped where they
+leave the server's uqs instead: `scoped` adds `--target T` to each one, and
+cli/entry.py runs every logged line and every refusal through it (#3376). A
+command that manages the workstation itself (`uqs target ...`, `uqs deploy
+...`) is left alone: `--target` refuses or misreads it.
+
 The target comes from VIA_TARGET_ENV, which `uqs --target T` exports to the
 server's uqs (deploy/control.py). It is not UQS_TARGET: `uqs target shell`
 exports that one, and inside that shell a remedy is typed on the server
@@ -18,6 +24,7 @@ itself, where `--target` would be wrong.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 
 from uqs.runtimes import DEFAULT_RUNTIME, RUNTIME_ENV, RUNTIMES
@@ -25,6 +32,13 @@ from uqs.runtimes import DEFAULT_RUNTIME, RUNTIME_ENV, RUNTIMES
 #: The target the operator reached this uqs through (`uqs --target T`): set on
 #: the server's uqs by deploy/control.remote_command, unset everywhere else.
 VIA_TARGET_ENV = "UQS_VIA_TARGET"
+
+#: A hand-written remedy: "`uqs " opening a backticked command that does not
+#: already name a target.
+_REMEDY = re.compile(r"`uqs (?!--target\b)")
+
+#: The commands of the workstation, never run through `--target`.
+_WORKSTATION = ("target ", "target`", "deploy ", "deploy`", "list targets")
 
 
 def _runtime() -> str:
@@ -50,3 +64,20 @@ def command(words: str, base_port: int | None = None) -> str:
     if base_port is not None and base_port != RUNTIMES[runtime].base_port:
         tail = ["--base-port", str(base_port)]
     return "`" + " ".join([*head, words, *tail]) + "`"
+
+
+def scoped(message: str) -> str:
+    """`message` with `--target T` added to each "`uqs ...`" remedy in it when
+    this uqs was reached through `uqs --target T`; unchanged otherwise, and for
+    a remedy that names a target already or manages the workstation: under
+    target uat, "`uqs process list` names them" reads
+    "`uqs --target uat process list` names them"."""
+    via = os.environ.get(VIA_TARGET_ENV, "").strip()
+    if not via:
+        return message
+    head = f"`uqs --target {shlex.quote(via)} "
+
+    def one(m: re.Match[str]) -> str:
+        return m.group(0) if message.startswith(_WORKSTATION, m.end()) else head
+
+    return _REMEDY.sub(one, message)

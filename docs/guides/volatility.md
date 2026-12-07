@@ -107,7 +107,7 @@ added to the registry is published by the job with no edit to the job.
   | `hl_range_bps`     | bars  | estimator | bps        | 1        | the window's high-low range, in basis points: log of the highest high over the lowest low                 |
   | `tick_balance`     | book  | proxy     | ratio      | 2        | (upticks - downticks) over all consecutive mid pairs, a pair that did not move counting in the divisor    |
   | `tick_reversal`    | book  | proxy     | ratio      | 3        | share of changes that reverse the one before                                                              |
-  | `tick_intensity`   | book  | proxy     | rate_per_s | 2        | changes of mid per second of the span                                                                     |
+  | `tick_intensity`   | book  | proxy     | rate_per_s | 2        | changes of mid per second, from the first priced row to the window's last row                             |
   | `tick_move`        | book  | proxy     | ticks      | 2        | mean absolute change of mid, in ticks (needs the tick size)                                               |
   | `tick_levels`      | book  | proxy     | count      | 1        | distinct price levels touched                                                                             |
   | `tick_run`         | book  | proxy     | count      | 2        | longest run of same-direction changes                                                                     |

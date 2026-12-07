@@ -281,7 +281,14 @@
 / the open windows of the day that ended - its replayed bars evict the closed
 / ones - and its first tick publishes them. A transport without earlier_days
 / cannot, and that is logged as an ERROR naming the days; so is a missed day
-/ with no log.
+/ with no log, and a day whose log cannot be read (the others are replayed).
+/ .
+/ ONE DAY AT A TIME (#3372): each day is read, replayed and let go before the
+/ next, so a job down for days never holds more than one day's log - the
+/ order is the same, since each transport returns a span day by day. A
+/ rolling job reads its input only on the days a point it still catches up
+/ can reach (rolling.catch_up_days); on the earlier ones it reads only its own
+/ output, to learn what it last published.
 / @param job the job's name
 / @param tr the transport
 / @param tbls the tables subscribed to
@@ -303,15 +310,45 @@
         .qetl.log.ch.err[`eod;"down across an end of day, and this transport cannot replay earlier days - what the job held open of those days is never published";
             (enlist[`job]!enlist job),`last_day_ran`today!(last_day;today)];
         :0];
+    days:last_day+til today-last_day;
     if[`has_log in key tr;
-        days:last_day+til today-last_day;
         if[count missing:days where not tr[`has_log] each days;
             .qetl.log.ch.err[`eod;"no log for some of the days it was down across - what it held open of them is never published";
                 (enlist[`job]!enlist job),`last_day_ran`through`missing!(last_day;today-1;missing)]]];
-    if[not first r:.qetl.job.stream.read_earlier[job;tr;tbls;last_day;today-1;"what it held open of them is never published"]; :0];
-    {[h;m] h . m}[h] each msgs:last r;
+    plan:.qetl.job.stream.catch_up_plan[job;tbls;today;days];
+    n:sum .qetl.job.stream.replay_day[job;tr;h] each plan;
     .qetl.log.ch.info[`eod;"replayed the logs of the days it was down across, to rebuild what it held open";
-        (enlist[`job]!enlist job),`last_day_ran`through`messages!(last_day;today-1;count msgs)];
+        (enlist[`job]!enlist job),`last_day_ran`through`messages`input_from!(last_day;today-1;n;first (plan[;0] where 0<count each plan[;1]),0Nd)];
+    n}
+
+/ Private: what catch_up_restore reads on each day (#3372) - every table, but for a rolling job only its own output
+/ on the days before those whose input a point it still catches up can reach (rolling.catch_up_days).
+/ @param job the job's name
+/ @param tbls the tables subscribed to
+/ @param today the plant's day
+/ @param days the days to catch up, oldest first
+/ @return a list of (day; tables to read on it)
+/ @private
+.qetl.job.stream.catch_up_plan:{[job;tbls;today;days]
+    if[not job in .qetl.job.stream.rolling.defined[]; :{[tbls;dt] (dt;tbls)}[tbls] each days];
+    own:tbls inter (.qetl.job.stream.def job)`restore_from;
+    near:today-.qetl.job.stream.rolling.catch_up_days job;
+    {[tbls;own;near;dt] (dt;$[dt<near; own; tbls])}[tbls;own;near] each days}
+
+/ Private: read one earlier day's log of the tables wanted and replay it through the handler, then let it go
+/ (#3372). A day that cannot be read is logged by read_earlier, and replays nothing.
+/ @param job the job's name
+/ @param tr the transport
+/ @param h the handler
+/ @param day_want (the day; the tables to read on it)
+/ @return how many messages were replayed
+/ @private
+.qetl.job.stream.replay_day:{[job;tr;h;day_want]
+    dt:first day_want; want:last day_want;
+    if[0=count want; :0];
+    r:.qetl.job.stream.read_earlier[job;tr;want;dt;dt;"what it held open of that day is never published"];
+    if[not first r; :0];
+    {[h;m] h . m}[h] each msgs:last r;
     count msgs}
 
 \d .
