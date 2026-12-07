@@ -315,7 +315,6 @@ pair:{[s;what]
 / the old:new `uqs data alter` now passes.
 / @param s the argument
 / @return s, its pair separator spelled ":"
-/ @eg spelled "bid=bid_px" -> "bid:bid_px"
 spelled:{[s] i:first where s in "=:"; $[null i; s; @[s;i;:;":"]]}
 
 journal:();
