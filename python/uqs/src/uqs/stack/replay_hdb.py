@@ -117,7 +117,7 @@ def _local(host: str) -> bool:
     or one of this machine's own interfaces - which a socket can be bound to,
     and another machine's address cannot (#3172). A LAN address or
     `localhost.` used to pass as remote, and skip the own-stack refusal."""
-    mine = {name.lower() for name in alive._local_hosts()}  # noqa: SLF001 - torq.sh's own rule
+    mine = {name.lower() for name in alive._local_hosts()}  # noqa: SLF001 - this machine's names
     name = host.strip().lower().rstrip(".")
     if not name or name in mine:
         return True
