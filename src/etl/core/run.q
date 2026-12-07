@@ -239,16 +239,18 @@
 / .
 / Validated on the way in, so a file written by an older version of this
 / tree is refused by name rather than read and silently misinterpreted. No
-/ file is not an error: a first run has nothing to reload.
+/ file is not an error: a first run has nothing to reload. An unreadable one
+/ is refused, never replaced by its .bak: that lacks the newest `begin` row,
+/ which the next persist would then lose for good (#3338, as #3196).
 / @return the two table names
 / @eg .qetl.run.reload[]
 .qetl.run.reload:{[]
     pr:hsym `$.qetl.run.table_path[`etl_runs];
-    if[not ()~key pr; `etl_runs set .qetl.job.bounded.state.durable_get .qetl.run.table_path `etl_runs; .qetl.run.require_run_schema[]];
+    if[not ()~key pr; `etl_runs set .qetl.job.bounded.state.durable_get_exact["etl_runs";.qetl.run.table_path `etl_runs]; .qetl.run.require_run_schema[]];
     pm:hsym `$.qetl.run.table_path[`etl_run_meta];
     / the metadata table was reloaded unchecked (#1101): names and types now
     if[not ()~key pm;
-        `etl_run_meta set .qetl.job.bounded.state.durable_get .qetl.run.table_path `etl_run_meta;
+        `etl_run_meta set .qetl.job.bounded.state.durable_get_exact["etl_run_meta";.qetl.run.table_path `etl_run_meta];
         if[not (asc cols value `etl_run_meta)~asc cols .qetl.run.empty_meta[];
             '"reload: etl_run_meta has columns ",(" " sv string cols value `etl_run_meta)," - expected ",(" " sv string cols .qetl.run.empty_meta[])];
         .qetl.job.bounded.state.require_types[`etl_run_meta;value `etl_run_meta;.qetl.run.empty_meta[]]];
@@ -443,7 +445,7 @@
 / @param counts what it did: any of windows_planned, windows_completed,
 /   windows_failed and rows_published. Absent keys are recorded as nulls.
 / @return the run id that was closed
-/ @throws error when no run is in flight
+/ @throws error when no run is in flight, or its row is not in etl_runs
 / @eg .qetl.run.finish[`completed;`windows_planned`windows_completed`windows_failed`rows_published!3 3 0 42]
 .qetl.run.finish:{[status;counts]
     id:.qetl.run.require_current[];
@@ -456,6 +458,9 @@
     n:{[counts;k] "j"$.qetl.run.given[counts;k;0N]}[counts] each `windows_planned`windows_completed`windows_failed`rows_published;
     .qetl.run.under_lock[{[target;outcome;n]
         .qetl.run.reload[];
+        / closing a row the ledger no longer holds closes nothing (#3338)
+        if[not target in exec run_id from .qetl.run.runs[];
+            '"finish: run ",string[target]," is not in etl_runs - nothing to close"];
         `etl_runs set update ended_at:.z.p, status:outcome, windows_planned:n 0,
             windows_completed:n 1, windows_failed:n 2, rows_published:n 3
             from .qetl.run.runs[] where run_id=target;

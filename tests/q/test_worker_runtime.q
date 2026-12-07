@@ -59,6 +59,16 @@
 .qt.qetl.job.bounded.runtime.test_an_unrecognised_error_is_terminal:{[t]
     .qunit.assertEquals[.qetl.job.bounded.runtime.classify["something nobody anticipated"];`data;"an unclassifiable error must not retry silently"]};
 
+/ #3338: a connect that never succeeded is as transient as a dropped link. Each
+/ of these carries a data word ("invalid", "null") or no transport word at all.
+.qt.qetl.job.bounded.runtime.test_a_failed_connect_is_transport:{[t]
+    msgs:("[MySQL][ODBC 8.0(w) Driver]Can't connect to MySQL server on 'db:3306' (111)";
+      "HY000 [MySQL][ODBC 8.0(w) Driver]MySQL server has gone away";
+      "08001 [unixODBC]could not connect to server";
+      "08001 [MySQL][ODBC 8.0(a) Driver]Unknown MySQL server host 'db' (-2)";
+      "08001 [unixODBC]Unable to connect to data source (invalid null handle)");
+    .qunit.assertEquals[.qetl.job.bounded.runtime.classify each msgs;5#`transport;"a failed connect is retried, not terminal"]};
+
 .qt.qetl.job.bounded.runtime.test_only_transport_errors_are_retryable:{[t]
     .qunit.assertEquals[.qetl.job.bounded.runtime.retryable each ("connection reset";"type error");10b;"retryable follows the classification"]};
 
