@@ -456,16 +456,25 @@ plant_hooks:{[ask;want]
 / The UTC instant the plant's current log began (#2191): the plant's own roll
 / boundary, asked of it, never the job's zone or UTC midnight - the segmented
 / STP rolls at .eodtime.rolltimezone (GMT by default), whatever the host's zone
-/ is. The plant keeps the NEXT roll (.eodtime.nextroll), so the log began a day
-/ before it - moved by however much the roll zone's offset changed across that
-/ day (.tz.t, as .eodtime reads it): on the two days a year a zone with daylight
-/ saving has 23 or 25 hours, a day less a day put the start an hour out (#3261).
+/ is.
+/ .
+/ ASKED, NOT DERIVED (#3342 TIME3-1). The segmented STP records when it opened
+/ each of the day's logs (.stpm.metatable start, in its data zone: less
+/ .eodtime.dailyadj it is UTC), clears that record at each roll and reads it
+/ back from disk on a restart, so the earliest start IS the instant the day's
+/ logs begin. Deriving it from .eodtime.nextroll and the zone's rules was wrong
+/ on the days a clock changes: TorQ computes each roll with the offset in force
+/ at the PREVIOUS roll (eodtime.q's adjtime reads .z.p), so a 17:00 New York
+/ roll ran at 22:00 UTC on 2026-03-08 where the rules said 21:00, and on
+/ 2026-11-01 it rolls twice. Only a plant that keeps no log record (none
+/ opened, or a plain tickerplant) falls back to the next roll less a day, moved
+/ by the zone's offset change across it (#3261).
 / @param h the handle to the plant
 / @return a timestamp
-/ @eg .qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D)}  / 2026.10.10D00:00:00.000000000
+/ @eg .qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D;0Np)}  / 2026.10.10D00:00:00.000000000
 plant_roll:{[h]
-    r:h"{[n] (n;{[t] exec adjustment from .tz.t asof `timezoneID`gmtDateTime!(.eodtime.rolltimezone;t)} each (n;n-1D))} .eodtime.nextroll";
-    (r[0]-1D)+r[1;0]-r[1;1]}
+    r:h"{[n] began:@[{[u] m:.stpm.metatable; $[count m; (min m`start)-.eodtime.dailyadj; 0Np]};::;0Np]; (n;{[t] exec adjustment from .tz.t asof `timezoneID`gmtDateTime!(.eodtime.rolltimezone;t)} each (n;n-1D);began)} .eodtime.nextroll";
+    $[null r 2; (r[0]-1D)+r[1;0]-r[1;1]; r 2]}
 
 / Scratch for earlier_days: one log's messages, and the span's.
 collected:()

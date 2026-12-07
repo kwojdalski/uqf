@@ -14,8 +14,10 @@
 / The window is on source_time, not the plant's `time` the HDB is partitioned and sorted by. A book is stamped at the plant after its source
 / stamped it, so one just before midnight can sit in the next date's partition: the query reads a date either side.
 / .
-/ COMPLETE THROUGH the newest book the HDB holds: the end of day save lands a day's books together, and a window beyond the last one saved
-/ would be derived over books that have not arrived and recorded as done. The twin never claims what its input cannot vouch for.
+/ COMPLETE THROUGH the newest book the HDB holds, capped by its newest partition's date (.qetl.mapped.held_cap, #3342): the end of day save
+/ lands a day's books together, and a window beyond the last one saved would be derived over books that have not arrived and recorded as
+/ done; and a book stamped before the newest one held can still be in the next date's partition. The twin never claims what its input cannot
+/ vouch for.
 / .
 / Live: export UQF_SOURCE_CRED_HDB_VOL_BOOK=localhost:<hdb1's port> in the shell `uqs job backfill` runs from. Without it, the fixture below
 / is used.
@@ -67,7 +69,7 @@
     before:r[`source_time]<range_from;
     `market_data`books_before!(r where not before;r where before)}
 
-/ The instant through which the HDB holds the books: its newest book's source stamp, -0Wp when it holds none.
+/ The instant through which the HDB holds the books: its newest book's source stamp, capped by its newest partition's date, -0Wp when it holds none.
 / @param h an open handle to the HDB
 / @return the exclusive instant through which the books are present
 / @eg .qpipe.source.hdb_vol_book.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000

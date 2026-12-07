@@ -16,7 +16,10 @@
     `.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`source`source_time; att:`p``);
     `.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`source_time; att:`p``);
     .qetl.reference.add_books[`demo_books;2026.09.17;.qetl.mapped.arrange[`demo_books;snaps]];
-    .qetl.reference.add_trades[`demo_trades;2026.09.17;.qetl.mapped.arrange[`demo_trades;trades]]}
+    .qetl.reference.add_trades[`demo_trades;2026.09.17;.qetl.mapped.arrange[`demo_trades;trades]];
+    / the next date's partitions, empty: a window needs the date its late receipts are stored under registered too (#3342)
+    .qetl.reference.add_books[`demo_books;2026.09.18;.qetl.mapped.arrange[`demo_books;0#snaps]];
+    .qetl.reference.add_trades[`demo_trades;2026.09.18;.qetl.mapped.arrange[`demo_trades;0#trades]]}
 
 .qt.qetl.reference.persistent.forget:{[]
     delete from `.qetl.plant.sort_rules where table in `demo_books`demo_trades;
@@ -189,6 +192,7 @@
     n:240;
     tr:([] sym:n#`EURUSD; venue:vns (til n) mod 4; source_time:(t0-0D00:30:00)+(`long$til n)*7000000000j; size:`float$1+(til n) mod 17; price:n#1f);
     .qetl.reference.add_trades[`demo_trades;2026.09.17;.qetl.mapped.arrange[`demo_trades;tr]];
+    .qetl.reference.add_trades[`demo_trades;2026.09.18;.qetl.mapped.arrange[`demo_trades;0#tr]];
     mids:`a`b`c`d!101 102 103.5 99f;
     books:.qetl.variant.slice ([] sym:4#`EURUSD; source:vns; source_time:4#t0-0D00:40:00; bid:(mids vns)-0.5; ask:(mids vns)+0.5; clock:4#`venue;
         bid_prices:4#enlist enlist 0n; ask_prices:4#enlist enlist 0n; bid_sizes:4#enlist enlist 1f; ask_sizes:4#enlist enlist 1f);
@@ -356,21 +360,24 @@
     `.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`source_time; att:`p``);
     tr:([] sym:enlist `EURUSD; venue:enlist `a; source_time:enlist 2026.09.18D00:09:00; size:enlist 5f; price:enlist 1f);
     .qetl.reference.add_trades[`demo_trades;2026.09.18;.qetl.mapped.arrange[`demo_trades;tr]];
+    .qetl.reference.add_trades[`demo_trades;2026.09.19;.qetl.mapped.arrange[`demo_trades;0#tr]];
     par:`tau`persist_window!(0D00:10:00;0D00:20:00);
     .qetl.reference.add_books[`demo_books;2026.09.17;.qetl.mapped.arrange[`demo_books;m`yesterday]];
     .qetl.reference.add_books[`demo_books;2026.09.18;.qetl.mapped.arrange[`demo_books;m`today]];
+    .qetl.reference.add_books[`demo_books;2026.09.19;.qetl.mapped.arrange[`demo_books;0#m`today]];
     both:.qt.qetl.reference.persistent.midnight_price par;
     / 100 rested from 23:55 (15 min >= tau 10: weight 1), 90 from 00:05 (5 / 10 = 0.5): (100 x 10 + 90 x 5) / 15
     .qunit.assertTrue[.qt.qetl.reference.persistent.near[both;((100*10)+90*5)%15];"both days held: the run of 100 began yesterday, so it counts in full"];
     .qetl.reference.drop_books `demo_books;
     .qetl.reference.add_books[`demo_books;2026.09.18;.qetl.mapped.arrange[`demo_books;m`today]];
+    .qetl.reference.add_books[`demo_books;2026.09.19;.qetl.mapped.arrange[`demo_books;0#m`today]];
     one:.qt.qetl.reference.persistent.midnight_price par;
     why:.qetl.reference.unpriced;
     delete from `.qetl.plant.sort_rules where table in `demo_books`demo_trades;
     .qetl.reference.drop_books `demo_books;
     .qetl.reference.drop_trades `demo_trades;
     .qunit.assertTrue[null one;"only today held: the window starts at 23:50 yesterday - null, never priced from the part that is held"];
-    .qunit.assertTrue[any (why`reason) like "*starts before the books registered for demo_books*";"and the run says why"]}
+    .qunit.assertTrue[any (why`reason) like "*a date the window needs is not registered for demo_books*";"and the run says why"]}
 
 / --- registration refuses by name ---------------------------------------------------------------------
 

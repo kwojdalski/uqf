@@ -87,7 +87,8 @@
 .qt.qpipe.job.hdb_reference_price_backfill.test_the_books_reach_is_the_newest_book:{[t]
     md:.qt.support.stand_in_market_data .qt.qpipe.job.hdb_reference_price_backfill.market[];
     r:.qt.qpipe.job.hdb_reference_price_backfill.with_market[md;{[a] .qpipe.source.hdb_reference_price.complete_through {value x}};enlist 0];
-    .qunit.assertEquals[r;.qt.qpipe.job.hdb_reference_price_backfill.at 9;"a window ending at or before the newest book has every book its prices read"]};
+    / the newest book, capped by its partition's date (#3342): a book stamped earlier can still be in the next date's partition
+    .qunit.assertEquals[r;.qetl.mapped.held_cap 2026.09.19;"a window ending at or before what the newest partition vouches for has every book its prices read"]};
 
 .qt.qpipe.job.hdb_reference_price_backfill.test_the_worker_writes_under_the_live_jobs_key_and_replaces:{[t]
     d:.qetl.job.bounded.def `hdb_reference_price_backfill;

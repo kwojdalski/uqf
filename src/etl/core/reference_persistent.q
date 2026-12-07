@@ -212,7 +212,7 @@
 / @param sy the sym of each row
 / @param venue the venue of each row
 / @param at the instant of each row
-/ @return table bid, ask, held: a row per input row; held is 0b where a date of the window is not registered (never priced from the part held)
+/ @return table bid, ask, held: a row per input row; held is 0b where a date the window needs is not registered (.qetl.reference.held: never priced from the part held)
 / @throws error when the table is not registered, is not sorted on the clock of the instants, or is not arranged
 / @eg count .qetl.reference.persist.prices[`eg;`absent_books;()!();`symbol$();`symbol$();`timestamp$()]  ->  0
 / @private
@@ -222,7 +222,7 @@
     parts:.qetl.reference.books_partitions[who;name];
     o:.qetl.reference.require_clock[who;name;"books"];
     w:par`persist_window;
-    held:{[have;a;b] all (a+til 1+b-a) in have}[key parts]'[`date$at-w;`date$at];
+    held:.qetl.reference.held[key parts;`date$at-w;`date$at];
     / one probe per distinct (sym, venue, instant) the held windows ask for
     asked:flip (sy;venue;at);
     probes:distinct asked where held;
@@ -243,7 +243,7 @@
     `bid`ask`held!(@[k#0n;where held;:;(got`bid) ix];@[k#0n;where held;:;(got`ask) ix];held)}
 
 / Register one date's partition of a table of order-book snapshots: the date-only select of a mapped partition of market_data, or a table in memory,
-/ arranged by its declared sort, carrying the four ladders. A window is priced only when every date it touches is registered.
+/ arranged by its declared sort, carrying the four ladders. A window is priced only when every date it touches, and the .qetl.reference.skew after, is registered.
 / @param name the table's name, as the combine's `books` parameter
 / @param date the partition's date
 / @param tb the partition: the declared sort's columns and bid_prices, bid_sizes, ask_prices, ask_sizes
@@ -269,7 +269,7 @@
 / @throws error when none is registered
 / @eg {.qetl.reference.add_books[`eg_books;2026.09.17;([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())]; count .qetl.reference.books_partitions[`eg;`eg_books]}[]  ->  1
 .qetl.reference.books_partitions:{[who;name]
-    if[not name in key .qetl.reference.tables; '"reference: ",string[who]," reads the books table ",string[name],", but no partition of it is registered - .qetl.reference.add_books[name;date;table], one per date a window can touch"];
+    if[not name in key .qetl.reference.tables; '"reference: ",string[who]," reads the books table ",string[name],", but no partition of it is registered - .qetl.reference.add_books[name;date;table], one per date a window can touch or its rows be received on"];
     first .qetl.reference.tables name}
 
 / Refuse anti_spoof_persistent parameters that are not acceptable: anti_spoof's, and its own, each by name.
@@ -303,7 +303,7 @@
     r:.qetl.reference.volume_priced[`anti_spoof_persistent;tid;seen;n;params];
     / a window with a date the snapshots were not registered for is not priced, and says so beside the trades' reasons
     unheld:not pr`held;
-    why:([] sym:(px`sym) where unheld; at:(px`at) where unheld; reason:(count where unheld)#enlist "the window starts before the books registered for ",string params`books);
+    why:([] sym:(px`sym) where unheld; at:(px`at) where unheld; reason:(count where unheld)#enlist "a date the window needs is not registered for ",string[params`books]," - one it touches, or one up to .qetl.reference.skew after, where its late receipts are");
     .qetl.reference.unpriced:.qetl.reference.unpriced,why;
     bad:tid where unheld;
     update bid:?[i in bad;0n;bid], ask:?[i in bad;0n;ask], mid:?[i in bad;0n;mid] from r}
