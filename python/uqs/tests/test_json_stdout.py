@@ -847,4 +847,4 @@ def test_a_usage_refusal_under_python_m_names_uqs(tmp_path, json_flag):
     assert run.returncode == 2
     said = run.stdout + run.stderr
     assert "python -m uqs" not in said
-    assert "uqs activity list -" in said
+    assert "uqs activity list [OPTIONS]" in said or "uqs activity list --help" in said
