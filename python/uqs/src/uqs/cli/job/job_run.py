@@ -19,6 +19,7 @@ from typing import Annotated, Any, NoReturn
 
 import typer
 
+from uqs import remedy
 from uqs.cli.common import completion
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, dry_run_note
@@ -61,7 +62,8 @@ def report(procname: str, job: str, outcome: stack_once.Outcome, as_json: bool) 
     colour = _STYLE.get(outcome.outcome, "red")
     words = outcome.outcome.replace("_", " ")
     rows = f", {doc['rows']} row(s) published" if doc.get("rows") else ""
-    console.print(f"[{colour}]{procname}: {words}[/]{rows} - `uqs logs {procname}` for its log")
+    logs = remedy.command(f"logs {procname}")
+    console.print(f"[{colour}]{procname}: {words}[/]{rows} - {logs} for its log")
     if outcome.reason:
         console.print(f"  {outcome.reason}", markup=False)
     raise typer.Exit(code=outcome.code)

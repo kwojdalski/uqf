@@ -13,7 +13,7 @@ from typing import Annotated
 
 import typer
 
-from uqs import timerange
+from uqs import remedy, timerange
 from uqs.attach.backfill_forced import ANY_WRITER
 from uqs.cli.common import completion, safety
 from uqs.cli.common.choices import ChoiceOpt, alternatives
@@ -389,7 +389,8 @@ def backfill(
         emit({**started, **backfill_attached.outcome(state, code), "error": error})
         raise typer.Exit(code=code)
     colour = "green" if code == 0 else "red"
-    console.print(f"[{colour}]{procname}: {state}[/] - `uqs logs {procname}` for its log")
+    logs = remedy.command(f"logs {procname}")
+    console.print(f"[{colour}]{procname}: {state}[/] - {logs} for its log")
     if error:
         console.print(f"  {error}", markup=False)
     if code == 0 and dry_run:
