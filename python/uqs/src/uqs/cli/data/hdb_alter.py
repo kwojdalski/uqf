@@ -140,11 +140,12 @@ def _one(flag: str, values: list[str] | None) -> str | None:
 
 
 def _rename(value: str | None) -> str | None:
-    """`--rename OLD:NEW`, as `data migrate` spells it (#1856), in the OLD=NEW
-    hdb/alter.q reads."""
+    """`--rename OLD:NEW`, as `data migrate` spells it (#1856), passed as given: the
+    plan and the journal print it as typed (#3239). hdb/alter.q reads OLD=NEW too,
+    so a journal written before then still undoes and resumes."""
     if value is None:
         return None
     old, sep, new = value.partition(":")
     if not sep or not old or not new:
         raise UqsError(f"--rename {value!r} must be OLD:NEW")
-    return f"{old}={new}"
+    return value

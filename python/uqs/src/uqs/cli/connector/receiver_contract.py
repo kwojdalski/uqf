@@ -193,7 +193,7 @@ def list_(
     One row each, with every listing's flags; --json prints the records."""
     try:
         found = receiver_contract.records(attach)
-        rows = _sorted_items([_row(r) for r in found], sort, reverse)
+        rows = _sorted_items([_row(r) for r in found], sort, reverse, _COLUMNS)
     except UqsError as exc:
         _die(exc)
     _export(rows, export)
@@ -211,6 +211,10 @@ def list_(
     for row in rows:
         table.add_row(*(str(v) for v in row.values()))
     _show(table, interactive)
+
+
+#: a contract's row keys (`_row`): an empty listing still refuses an unknown --sort (CLI2-15)
+_COLUMNS = ("identity", "dataset", "worker", "approved_at", "approved_by")
 
 
 def _row(record: dict) -> dict:

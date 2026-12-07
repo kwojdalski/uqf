@@ -205,3 +205,58 @@ def test_an_output_path_that_cannot_be_written_is_refused(monkeypatch, tmp_path,
     result = _run(monkeypatch, "activity", "export", "--format", "jsonl", "--output", str(bad))
     assert result.exit_code == 1, result.output
     assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+@pytest.mark.parametrize(
+    ("argv", "empty", "known"),
+    [
+        (
+            ["job", "attachment", "contract", "list", "--attachment", "pb-uat"],
+            ("uqs.cli.connector.receiver_contract", "receiver_contract.records"),
+            "worker",
+        ),
+        (["segment", "list"], ("uqs.cli.segment.segment", "segments.listing"), "config_id"),
+    ],
+)
+def test_an_unknown_sort_is_refused_on_these_empty_listings_too(
+    monkeypatch, log_text, argv, empty, known
+):
+    """CLI2-15 (#3239): listings that learned their columns from their rows still
+    accepted any --sort when they had none."""
+    import importlib
+
+    module = importlib.import_module(empty[0])
+    owner, name = empty[1].split(".")
+    monkeypatch.setattr(getattr(module, owner), name, lambda *a, **kw: [])
+    result = _run(monkeypatch, *argv, "--sort", "bogus")
+    assert result.exit_code == 2, result.output
+    assert "cannot sort by 'bogus'" in log_text()
+    assert _run(monkeypatch, *argv, "--sort", known).exit_code == 0
+
+
+def test_every_listing_names_its_columns_or_says_why_not():
+    """CLI2-15 (#3239): a `_sorted_items` call without `columns` cannot refuse an
+    unknown --sort on an empty listing. Each one left says why."""
+    import ast
+    from pathlib import Path
+
+    import uqs.cli
+
+    reasons = {
+        # events are whatever the frontend's audit recorded: no fixed set of keys
+        "fleet/activity.py",
+        # status adds columns per option (graph, Responds, Batches): no one fixed set
+        "summary/summary_table.py",
+    }
+    cli = Path(uqs.cli.__file__).parent
+    bare = set()
+    for path in cli.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (
+                isinstance(node, ast.Call)
+                and getattr(node.func, "id", None) == "_sorted_items"
+                and len(node.args) < 4
+                and not any(k.arg == "columns" for k in node.keywords)
+            ):
+                bare.add(path.relative_to(cli).as_posix())
+    assert bare == reasons
