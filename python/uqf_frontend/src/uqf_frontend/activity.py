@@ -726,6 +726,12 @@ class ActivityStore:
     *path* None keeps it in memory, for the life of the process only, which
     `persistence.persistent` says. *bounds* gives each of activity_log's
     EVENT_LEVELS its own retention and row cap.
+
+    *append_only* is for a writer that shares the file with a running API -
+    the CLI's `uqs data compress --apply` (#3344). It only adds and updates
+    its own rows: it neither settles the pending rows it finds, which are the
+    API's actions in flight, nor prunes, which is the API's to do with the
+    bounds its operator configured rather than the package defaults.
     """
 
     def __init__(
@@ -734,11 +740,13 @@ class ActivityStore:
         *,
         bounds: Mapping[str, Bound],
         clock: Callable[[], dt.datetime] = _now,
+        append_only: bool = False,
     ) -> None:
         if missing := sorted(set(EVENT_LEVELS) - set(bounds)):
             raise ValueError(f"activity bounds missing for levels {missing}")
         self.bounds = {level: bounds[level] for level in EVENT_LEVELS}
         self._clock = clock
+        self._append_only = append_only
         self._lock = threading.Lock()
         self._inserts = 0
         self.persistence = Persistence(
@@ -776,8 +784,9 @@ class ActivityStore:
                 f"activity history cannot be kept at {path}: {exc} - set "
                 "UQF_FRONTEND_ACTIVITY_DB to a writable file"
             ) from None
-        self._settle_abandoned()
-        self.prune()
+        if not append_only:
+            self._settle_abandoned()
+            self.prune()
 
     # -- writing --------------------------------------------------------------
 
@@ -879,7 +888,7 @@ class ActivityStore:
     def _counted(self, n: int) -> None:
         before = self._inserts
         self._inserts += n
-        if self._inserts // PRUNE_EVERY != before // PRUNE_EVERY:
+        if not self._append_only and self._inserts // PRUNE_EVERY != before // PRUNE_EVERY:
             self.prune()
 
     def note_dropped(self, level: str, reason: str, count: int) -> None:
@@ -951,11 +960,13 @@ class ActivityStore:
 
     def _settle_abandoned(self) -> None:
         """A server row left `pending` by a previous run never learned its
-        outcome: the API stopped mid-action. One API process per file."""
+        outcome: the API stopped mid-action. One API process per file - but
+        not the only writer: a CLI run's row (method `CLI`, an append-only
+        store) is that run's to settle, and may still be in flight (#3344)."""
         self._write(
             "UPDATE activity SET outcome = 'unknown', "
             "detail = json_set(detail, '$.reason', 'server stopped before the outcome was known') "
-            "WHERE source = 'server' AND outcome = 'pending'",
+            "WHERE source = 'server' AND outcome = 'pending' AND method IS NOT 'CLI'",
             (),
         )
 

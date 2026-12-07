@@ -55,3 +55,15 @@ def limit_field(default: int, cap: int | None, description: str) -> Any:
         description=description,
         json_schema_extra={"x-uqf-limit": "server-cap" if cap is None else cap},
     )
+
+
+#: The longest text a filter value, or a coverage dataset, slice or release,
+#: may be where it reaches q as a symbol (#3344). q interns every symbol it
+#: decodes and never frees one, so a client string with no bound grows the
+#: gateway's and every tier's symbol pool by as much as it likes. Generous
+#: for any instrument, venue, dataset or release name.
+MAX_SYMBOL_CHARS = 256
+
+#: The most values one `in` filter may list (#3344), for the same reason:
+#: each is a symbol, or a value, q decodes.
+MAX_IN_VALUES = 1000
