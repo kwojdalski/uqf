@@ -1353,6 +1353,7 @@ qetl.segment.tools,through_program,value,,
 qetl.segment.tools,window_rows,function,3,tbl range_from range_to
 qetl.snapshot,attach,function,1,
 qetl.snapshot,audit,function,1,
+qetl.snapshot,base_cache,dict,,
 qetl.snapshot,checked,dict,,
 qetl.snapshot,content_of,function,1,id
 qetl.snapshot,decode,function,1,cell
@@ -1372,6 +1373,8 @@ qetl.snapshot,require_pinned,function,1,ids
 qetl.snapshot,schema,value,,
 qetl.snapshot,show,function,1,id
 qetl.snapshot,store,function,1,
+qetl.snapshot,tail_max,value,,
+qetl.snapshot,tail_path,function,1,
 qetl.snapshot,verified,value,,
 qetl.source,ambiguous_message,function,3,tz bad cs
 qetl.source,batch_read,function,1,source

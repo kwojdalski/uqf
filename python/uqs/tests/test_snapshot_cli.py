@@ -40,16 +40,17 @@ d:@[c;`report_ccy`datasets;:;(`EUR;enlist `crypto_markout)];
 exit 0
 """
 
-#: Change one snapshot's digest in the file, behind the interface's back.
+#: Change one snapshot's digest behind the interface's back, in whichever of the
+#: store's files holds it: the base or its tail (#3374).
 TAMPER = r"""
 \l src/init.q
 \l src/etl/core/status.q
 \l src/etl/core/backfill_state.q
 \l src/etl/core/config_snapshot.q
-p:.qetl.snapshot.path[];
-t:.qetl.job.bounded.state.durable_get p;
-.qetl.job.bounded.state.durable_set[p;update digest:`deadbeefdeadbeefdeadbeefdeadbeef
-    from t where snapshot_id=`markout_bbbb];
+edit:{[p] if[not ()~key hsym `$p; t:.qetl.job.bounded.state.durable_get p;
+    .qetl.job.bounded.state.durable_set[p;update digest:`deadbeefdeadbeefdeadbeefdeadbeef
+        from t where snapshot_id=`markout_bbbb]]};
+edit each (.qetl.snapshot.path[];.qetl.snapshot.tail_path[]);
 exit 0
 """
 
