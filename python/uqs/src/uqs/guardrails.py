@@ -130,13 +130,17 @@ def from_policy(
 
 
 def aggregate(groups: Iterable[Iterable[Guardrail]]) -> tuple[Guardrail, ...]:
-    """The guardrails of `groups`, in order - refusing an id declared twice."""
-    seen: set[str] = set()
+    """The guardrails of `groups`, in order - refusing an id declared twice, as
+    `--override` spells it: `TORQ_VERSION` and `torq-version` are one name to an
+    operator, and `safety.given` would send it to whichever came last (#3402)."""
+    seen: dict[str, str] = {}
     out: list[Guardrail] = []
     for group in groups:
         for g in group:
-            if g.id in seen:
-                raise ValueError(f"guardrail {g.id!r} is declared twice: ids must be unique")
-            seen.add(g.id)
+            name = spelled(g.id)
+            if name in seen:
+                also = "" if seen[name] == g.id else f" (as {seen[name]!r} too)"
+                raise ValueError(f"guardrail {g.id!r} is declared twice{also}: ids must be unique")
+            seen[name] = g.id
             out.append(g)
     return tuple(out)

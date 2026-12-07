@@ -499,6 +499,23 @@ def test_a_profile_the_process_would_take_past_its_budget_is_refused(monkeypatch
         profile.membership("job_a1", known_profiles=PROFILES, **args)
 
 
+@pytest.mark.parametrize(
+    ("kwargs", "drop"), [({"start_with_all": True}, True), ({"profile": "fx"}, False)]
+)
+def test_the_budget_refusal_for_start_with_all_says_to_drop_it(monkeypatch, kwargs, drop):
+    """#3402: past the default budget, --start-with-all's refusal named --unprofiled
+    and another profile - one refused beside it, the other still adding default."""
+    from uqs.model.profiles import PROFILES  # noqa: PLC0415
+
+    args: dict[str, Any] = {"profile": None, "unprofiled": None, "start_with_all": False, **kwargs}
+    _licence_with_room(monkeypatch, "default" if drop else "fx", 0)
+    with pytest.raises(UqsError) as refused:
+        profile.membership("job_a1", known_profiles=PROFILES, **args)
+    assert (
+        "Nothing was written - drop --start-with-all, then put job_a1" in str(refused.value)
+    ) is drop
+
+
 def test_the_budget_counts_the_producers_a_new_member_brings_with_it(monkeypatch):
     """A subscriber to a table nothing in the profile publishes starts that
     table's producer too, so its slot is charged as well."""
@@ -1054,3 +1071,13 @@ def test_the_start_note_names_the_processes_that_publish_its_inputs():
     assert note.startswith("start it with its producers: " + " ".join(fed)), note
     assert f"nothing publishes {unfed} - scaffold its producer first" in note
     assert ": trades" not in note
+
+
+def test_the_start_note_names_the_starter_packs_feed1_for_trade_and_quote():
+    """#3402: the note read only uqf declarations, so a subscriber to `trade` was told
+    nothing publishes it, and one to `quote` was not told of feed1."""
+    note = profile.producers_note(["trade", "quote"])
+    assert "nothing publishes" not in note, note
+    assert (
+        "the starter pack's feed1 publishes quote, trade (--profile capture / feed / full)" in note
+    )

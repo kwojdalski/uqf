@@ -156,7 +156,6 @@ def test_last_must_cover_time(text):
         ({"range_from": "1708-12-31T23:59:59.999999", "range_to": "2026-01-01"}, "--from"),
         ({"range_from": "2026-01-01", "range_to": "3000-01-01"}, "--to"),
         ({"range_from": "2026-01-01", "range_to": "2291-01-01"}, "--to"),
-        ({"day": "2290-12-31"}, "--date"),
         ({"day": "1700-01-01"}, "--date"),
         ({"last": "200000d"}, "--last"),
     ],
@@ -341,3 +340,40 @@ def test_adjacent_ranges_share_their_boundary_exactly_once():
 def test_a_reversed_range_is_refused_like_an_empty_one():
     with pytest.raises(UqsError, match="the range is empty"):
         timerange.resolve("2026-09-14", "2026-09-13")
+
+
+def test_the_last_day_refused_names_its_end_not_its_year():
+    """#3402: --date 2290-12-31 was "outside ... years 1709 to 2290" - a 2290 date. Its
+    exclusive end, 2291-01-01, is what q's timestamp cannot hold."""
+    with pytest.raises(UqsUsageError, match=re.escape(
+        "--date '2290-12-31' ends at 2291-01-01, which a q timestamp cannot hold - "
+        "the last --date is 2290-12-30"
+    )):  # fmt: skip
+        timerange.resolve(None, None, day="2290-12-31")
+    assert timerange.resolve(None, None, day="2290-12-30").bounds[1] == datetime(
+        2290, 12, 31, tzinfo=UTC
+    )
+    with pytest.raises(UqsUsageError, match="not including, 2291-01-01"):
+        timerange.resolve("2290-12-31", "2291-01-01")
+
+
+@pytest.mark.parametrize(("last", "said"), [(1728001, "1728001s"), (1234567.5, "1234567.5s")])
+def test_the_whole_days_refusal_keeps_every_digit_of_last(last, said):
+    """#3402: `%g` printed --last 1728001 as 1.728e+06s, which reads as exactly 20 days."""
+    rng = timerange.resolve(None, None, None, last, open_ended=True, now=NOW)
+    with pytest.raises(UqsUsageError, match=re.escape(f"--last {said} is not a whole number")):
+        rng.partition_dates("x copies")
+
+
+def test_a_last_finer_than_a_microsecond_is_refused_as_typed():
+    """#3402: the option had already turned the text to float seconds, so the refusal
+    quoted 1e-07, not what was typed (ERRMSG-18 fixed this for zero only)."""
+    import typer
+
+    from uqs.cli.common import vocabulary
+
+    with pytest.raises(
+        typer.BadParameter, match=re.escape("'0.0000001' is finer than a microsecond")
+    ):
+        vocabulary.span_seconds("0.0000001")
+    assert vocabulary.span_seconds("0.000001") == 0.000001

@@ -150,3 +150,13 @@ def _refusal(argv: list[str], monkeypatch) -> str:
 )
 def test_process_options_are_refused_not_ignored(extra, message, monkeypatch):
     assert message in _refusal(["rx", "--triggered-by", "demo_deals", *extra], monkeypatch)
+
+
+@pytest.mark.parametrize(
+    ("table", "why"), [("date", "a partition name"), ("sym", "a global"), ("select", "a q keyword")]
+)
+def test_an_output_with_a_reserved_name_is_refused(table, why):
+    """#3402: a reaction's outputs skipped reserved_reason, which every plant table
+    and dataset gets, so `--outputs date` wrote a node writing `date`."""
+    with pytest.raises(UqsError, match=rf"--outputs '{table}' cannot be a table: it is {why}"):
+        _plan(writes=[table])
