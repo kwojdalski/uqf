@@ -88,6 +88,13 @@ A profile names the processes you came for, its leaves; everything they read is
 derived from the dependency graph. Profiles are declared in
 `python/uqs/src/uqs/model/profiles.py`.
 
+A profile can leave a table unfed on purpose, for the subscribers it names in
+`PROFILE_UNFED_INPUTS`: `crypto` leaves the FX tables its normalizers also map
+unfed for those normalizers. Only they are exempt. Any other member reading such
+a table brings its producer in, and `uqs job new --profile crypto` refuses a job
+that reads one, because nothing in `crypto` would feed it: pick another profile,
+or pass `--unprofiled REASON`.
+
 ```bash
 uqs profile list
 uqs start --profile arbitrage

@@ -43,7 +43,7 @@ from uqs.paths import (
 from uqs.scaffold.external import EXTERNAL_DIR, connector_mark, external_files, feed_module
 from uqs.scaffold.jobs import test_namespace
 from uqs.scaffold.profile import PROFILES_FILE
-from uqs.scaffold.remove_guards import reads_source, untouched_test
+from uqs.scaffold.remove_guards import reads_source, untouched_source, untouched_test
 from uqs.scaffold.transform import MODES, streaming_handler, streaming_test
 
 MARKER = "SCAFFOLDED"
@@ -147,11 +147,14 @@ def refuse_written(
 def _untouched(path: Path, text: str, exact: str | None) -> bool:
     """Whether `path`, holding `text`, is as the scaffold wrote it: `exact`'s
     text, or a q test the regenerated stub (MODSCAF3-16) - a test's markers
-    survive its being written - or any other file `still_scaffold`."""
+    survive its being written - a source `still_scaffold` with its regenerable
+    parts unwritten, or any other file `still_scaffold`."""
     if text == exact:
         return True
     if path.parent == TEST_DIR and path.suffix == ".q":
         return untouched_test(path, text)
+    if path.parent == SOURCE_DIR:
+        return still_scaffold(text, path) and untouched_source(text, path.stem)
     return still_scaffold(text, path)
 
 
@@ -304,7 +307,9 @@ def _names(text: str, name: str, tables: set[str]) -> bool:
 def user_of(repo_root: Path, name: str, gone: set[Path], *, source: bool = False) -> Path | None:
     """The first q file that stays and names `name` (a table or a source) - see
     `_names`. A `source` is named only by a reference that resolves to it
-    (`reads_source`): a config key spelling it kept it and its table (MODSCAF3-4)."""
+    (`reads_source`): a config key spelling it kept it and its table (MODSCAF3-4).
+    A table keeps the lone-symbol rule: a handler's `t=`market_data` and a
+    transform's `executions`market_data!` inputs are uses no declaration lists."""
     pattern = re.compile(rf"`{re.escape(name)}\b")
     plant = repo_root / TABLES_FILE
     tables = set(definitions_in(plant.read_text())) if plant.is_file() else set()
