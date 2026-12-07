@@ -103,11 +103,31 @@
 /   inverse of a canonical pair (PLNUSD) gets the reversed, flipped route
 / @return table `pair`step`leg`invert`version, one row per leg in chain order;
 /   a direct pair is one row. Deterministic and acyclic.
+/ The convention is held to attribution_convention_check first - once, not
+/ per call: the last convention that passed is remembered. Unchecked, an
+/ exception keyed as quoted (PLNUSD) was silently ignored and a duplicated
+/ currency silently took its first bridge, under the convention's own version
+/ label (#3388).
 / @throws error naming the currency if either currency is not in the
-/   convention, if both are the same currency, or if an exception route is malformed
+/   convention, if both are the same currency, or if an exception route is
+/   malformed; any refusal of attribution_convention_check
 / @eg .qf.mkt.attribution_route_with[.qf.mkt.attribution_convention;`USDPLN]`leg  -> `EURUSD`EURPLN
 / @eg .qf.mkt.attribution_route_with[.qf.mkt.attribution_convention;`USDPLN]`invert  -> 10b
 .qf.mkt.attribution_route_with:{[conv;pair]
+    if[not conv~.qf.mkt.attr_last_checked;
+        .qf.mkt.attribution_convention_check conv;
+        .qf.mkt.attr_last_checked:conv];
+    .qf.mkt.attr_route_unchecked[conv;pair]};
+
+/ The last convention attribution_convention_check passed, so
+/ attribution_route_with checks a convention once rather than on every call.
+/ @private
+.qf.mkt.attr_last_checked:(::)
+
+/ Private: attribution_route_with without the convention check - what the
+/ check itself routes every pair with.
+/ @private
+.qf.mkt.attr_route_unchecked:{[conv;pair]
     pair:.qf.px.normalize_ccy_pair pair;
     ends:.qf.px.ccy_pair_legs pair;
     ccys:conv[`currencies]`ccy;
@@ -167,7 +187,7 @@
         '"attribution_convention: exception pairs must be canonical (base ranks before quote) and in the convention, not ",", " sv string bad];
     if[count dup:where 1<count each group ex;
         '"attribution_convention: duplicate exception pair ",", " sv string dup];
-    .qf.mkt.attribution_route_with[conv;] each pairs;
+    .qf.mkt.attr_route_unchecked[conv;] each pairs;
     conv};
 
 / The route of a pair as one readable symbol: the legs in chain order, each

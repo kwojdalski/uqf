@@ -121,13 +121,22 @@
 / mapping that forgot to stamp it, and throwing withholds the whole batch
 / (.qetl.job.stream.checked) rather than publishing a fill the core could
 / score against the wrong clock.
+/ .
+/ And a fill with a null sym or venue fails by row (`malformed_fill, #3388):
+/ published, posbook and fx_positions booked a position and P&L under sym `,
+/ which market_data's own check refuses for a book. Under on_fail `drop only
+/ that row is withheld, so the batch's good fills still reach the books.
 / @param rows executions rows
-/ @return no failures, when every clock is `venue or `receipt
+/ @return failures: check, status, detail, and `row`, the index in rows
 / @throws error when any row's clock is null or neither
 / @eg count .qpipe.job.executions.check[0#.qpipe.job.executions.executions]  ->  0
 .qpipe.job.executions.check:{[rows]
     .qetl.plant.require_clock[`executions;rows];
-    .qetl.job.bounded.no_failures[]}
+    if[0=count rows; :.qetl.job.bounded.no_failures[]];
+    blank:{[rows;c] null rows c}[rows] each `sym`venue;
+    bad:where any blank;
+    why:{[b] "the ",(", " sv string `sym`venue where b)," is null"};
+    ([] check:count[bad]#`malformed_fill; status:count[bad]#`malformed; detail:why each flip blank[;bad]; row:bad)}
 
 \d .
 
@@ -173,7 +182,9 @@
             venue:`fx`fx; side:1 1; size:1e6 5e5; price:1.085 149.5; fee:0 0f;
             fee_ccy:``; fill_id:(enlist "1";enlist "3"); book:`london`newyork; product:`spot`fwd; clock:`receipt`receipt)))];
 
-/ on_fail `hold: the check throws, so the whole batch is withheld either way.
+/ on_fail `drop: a fill with a null sym or venue is withheld by row, the rest
+/ published (#3388); a row with no clock still throws, which withholds the
+/ whole batch under either choice.
 .qetl.job.stream.normalize[`executions;`procname`output`input`start_with_all`note`check`on_fail!(
     `executions1;
     .qpipe.job.executions.executions;
@@ -181,4 +192,4 @@
     1b;
     "every fill as one tape: trades, crypto_trades and filled orders -> executions";
     .qpipe.job.executions.check;
-    `hold)];
+    `drop)];

@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 from uqf_frontend import remote_helper
 from uqs.cli import app
 from uqs.cli.target import target_config_push
-from uqs.deploy import portal_push
+from uqs.deploy import portal_http, portal_push
 from uqs.paths import UqsError
 
 SERVICES_TS = Path(__file__).resolve().parents[3] / "web" / "src" / "api" / "services.ts"
@@ -143,12 +143,12 @@ def test_urllib_reads_an_error_answer_and_a_refused_connection_is_lost():
     thread = threading.Thread(target=server.handle_request, daemon=True)
     thread.start()
     url = f"http://127.0.0.1:{server.server_port}/x"
-    reply = portal_push.urllib_send("PUT", url, {}, b"bytes", 5.0)
+    reply = portal_http.urllib_send("PUT", url, {}, b"bytes", 5.0)
     thread.join(5)
     server.server_close()
     assert reply.status == 409 and reply.payload["detail"] == "exists"
-    with pytest.raises(portal_push.Lost):
-        portal_push.urllib_send("PUT", url, {}, b"bytes", 5.0)
+    with pytest.raises(portal_http.Lost):
+        portal_http.urllib_send("PUT", url, {}, b"bytes", 5.0)
 
 
 @pytest.mark.parametrize(
@@ -167,7 +167,7 @@ def test_an_unforeseen_500_leaves_the_upload_unknown(tmp_path, status, error, ou
     local.write_bytes(b"x\n")
     body = json.dumps({"error": error, "detail": "d", "transient": False}).encode()
     portal = portal_push.Portal(
-        "http://api", "t", None, send=lambda *_: portal_push.Reply(status, body)
+        "http://api", "t", None, send=lambda *_: portal_http.Reply(status, body)
     )
     item = portal_push.Item(local, "a.csv", 2, path="shared/config/a.csv")
     portal.upload("box", item, False, "20261205T120000000Z-0123abcd")
@@ -184,8 +184,8 @@ def _pushing(tmp_path, put):
         if method == "PUT":
             return put()
         if url.endswith("/pushes"):
-            return portal_push.Reply(200, json.dumps({"push_id": "p1", "dest": "/d"}).encode())
-        return portal_push.Reply(200, b"{}")
+            return portal_http.Reply(200, json.dumps({"push_id": "p1", "dest": "/d"}).encode())
+        return portal_http.Reply(200, b"{}")
 
     local = tmp_path / "a.csv"
     local.write_bytes(b"x\n")
@@ -212,7 +212,7 @@ def test_a_ctrl_c_between_files_cancels_the_rest_and_closes_the_push(tmp_path):
     def done(item):
         raise KeyboardInterrupt
 
-    ok = portal_push.Reply(200, json.dumps({"sha256": "x"}).encode())
+    ok = portal_http.Reply(200, json.dumps({"sha256": "x"}).encode())
     portal, items, calls = _pushing(tmp_path, lambda: ok)
     result = portal_push.run(portal, "box", "shared/config", items, False, done=done)
     assert result.interrupted and calls[-1].endswith("/pushes/p1/close")
