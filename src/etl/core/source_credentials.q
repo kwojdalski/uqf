@@ -147,7 +147,15 @@
     / colon, since q accepts one that holds colons - not the last segment, which left its
     / start in the message (#2330). An ODBC string can hold colons too (SERVER=tcp:h:1433),
     / but its first segment carries an "=", which no ipc host does.
-    if[(3<=sum cred=":") and not "=" in (cred?":")#cred; secrets,:enlist (1+(where cred=":") 2)_cred];
+    url:0<count cred ss "://";
+    if[(not url) and (3<=sum cred=":") and not "=" in (cred?":")#cred; secrets,:enlist (1+(where cred=":") 2)_cred];
+    / a URL's //user:password@, as stack/redact.py masks it (#3389)
+    if[url;
+        a:(3+first cred ss "://")_cred;
+        a:(a?"/")#a;
+        i:a?"@";
+        j:a?":";
+        if[(i<count a) and j<i; secrets,:enlist (j+1)_i#a]];
     hide:distinct secrets where 0<count each secrets;
     / longest first, so one secret inside another is masked whole
     hide:hide idesc count each hide;
