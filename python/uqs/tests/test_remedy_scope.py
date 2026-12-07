@@ -8,13 +8,17 @@ Every process listing is faked: nothing here starts, stops or reaches a process.
 from __future__ import annotations
 
 import contextlib
+import os
 import shlex
 import subprocess
+import sys
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
 from uqs import remedy
+from uqs.cli import entry
 from uqs.cli.fleet import query as fleet_query
 from uqs.deploy import control
 from uqs.paths import UqsError, default_paths
@@ -112,3 +116,46 @@ def test_a_target_s_uqs_is_told_it_was_reached_through_the_target(monkeypatch):
     monkeypatch.setenv(remedy.VIA_TARGET_ENV, "uat")
     said = str(procs.unknown_processes("nosuch1"))
     assert "`uqs --target uat process list` names them" in said
+
+
+# --- hand-written remedies, scoped where they leave the server (#3376) -----
+
+
+def test_a_hand_written_remedy_is_scoped_only_under_a_target(monkeypatch):
+    said = "nosuch is not an entry (`uqs cron list` names them)"
+    assert remedy.scoped(said) == said
+    monkeypatch.setenv(remedy.VIA_TARGET_ENV, "uat")
+    assert remedy.scoped(said) == "nosuch is not an entry (`uqs --target uat cron list` names them)"
+    # once only, however often it runs: a remedy.command one names the target already
+    assert remedy.scoped(remedy.scoped(said)) == remedy.scoped(said)
+    assert remedy.scoped(remedy.command("stop rdb1")) == "`uqs --target uat stop rdb1`"
+
+
+def test_a_workstation_command_is_left_as_written(monkeypatch):
+    """`uqs --target T target ...` is refused, and deploy runs from the
+    workstation: naming the target in either would be wrong."""
+    monkeypatch.setenv(remedy.VIA_TARGET_ENV, "uat")
+    said = "`uqs target list` names them; `uqs deploy push` again; `uqs list targets`"
+    assert remedy.scoped(said) == said
+
+
+def test_a_refusal_and_a_log_line_from_a_target_s_uqs_name_the_target(monkeypatch):
+    monkeypatch.setenv(remedy.VIA_TARGET_ENV, "uat")
+    record = {"message": "stop it first (`uqs stop rdb1`)"}
+    entry._scope_remedies(cast(Any, record))  # a loguru Record is a dict
+    assert record["message"] == "stop it first (`uqs --target uat stop rdb1`)"
+    seen: list[str] = []
+    monkeypatch.setattr(entry, "json_refusal", seen.append)
+    with pytest.raises(SystemExit):
+        entry._refuse("`uqs process list` names them", 1)
+    assert seen == ["`uqs --target uat process list` names them"]
+
+
+def test_the_server_s_uqs_scopes_a_hand_written_refusal_end_to_end():
+    """ERRMSG3-3: cron's refusal is written by hand, not with remedy.command;
+    through `--target` it named the server's own `uqs cron list`."""
+    env = {**os.environ, remedy.VIA_TARGET_ENV: "uat"}
+    argv = [sys.executable, "-m", "uqs", "cron", "remove", "no_such_entry", "--dry-run"]
+    done = subprocess.run(argv, env=env, capture_output=True, text=True, check=False)
+    assert done.returncode == 1
+    assert "`uqs --target uat cron list` names them" in done.stderr
