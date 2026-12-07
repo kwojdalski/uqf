@@ -19,7 +19,7 @@ from pathlib import Path
 from uqs import qjson
 from uqs.interpreter import q_interpreter
 from uqs.model import load_plan_q
-from uqs.model.jobs import job_rows
+from uqs.model.jobs import job_rows, refuse_a_process
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import runs, source_settings
 from uqs.stack.env import with_interpreter
@@ -81,7 +81,10 @@ _NOT_STREAMING = ("backfill", "reaction")
 def _refuse_unstreamed(paths: UqsPaths, job: str) -> None:
     """A name that is no streaming job, refused by name before q - q's own refusal blamed a
     wiring bug (#1885). A bounded worker or a reaction `uqs job list` lists is named as one."""
-    kind = {r["job"]: r["kind"] for r in job_rows(paths.repo_root)}.get(job)
+    rows = job_rows(paths.repo_root)
+    kind = {r["job"]: r["kind"] for r in rows}.get(job)
+    if kind is None:
+        refuse_a_process(rows, job)
     if kind == "backfill":
         raise UqsError(
             f"{job} is a bounded worker: preview reads a streaming job's next page - "
