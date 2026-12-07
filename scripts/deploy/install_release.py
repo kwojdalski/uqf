@@ -32,7 +32,8 @@ In order, each step refusing with what to do before the next one writes:
      `--env-file`, a line loading that site file, so `.venv/bin/uqs` (and
      `uqs --target`) run the release with it; for a release that carries
      KX's Kafka client, UQF_KFK_HOME and LD_LIBRARY_PATH naming the release's
-     own copy, as a push's deploy.env does.
+     own copy, as a push's deploy.env does; and always UV_OFFLINE=1 and the
+     manifest's UQS_RUNTIME, which a push's deploy.env also sets.
 
 Nothing outside the release directory is written: not the system Python, not q,
 not TorQ, not `current`. Switching the current release and starting processes
@@ -309,7 +310,8 @@ def env_lines(release: Path, manifest: dict, env_file: str | None) -> list[str]:
     """deploy.env's lines: loading the site's own file - which stays where it
     is, outside the release, so no setting is copied into it - and, for a
     release carrying KX's Kafka client, its own copy ahead of anything the
-    site's environment holds. Empty when there is nothing to write."""
+    site's environment holds. As a push's, it names the manifest's runtime and
+    keeps uv offline (#3353)."""
     lines = []
     if env_file is not None:
         lines.append(f"set -a; . {shlex.quote(env_file)}; set +a")
@@ -320,7 +322,9 @@ def env_lines(release: Path, manifest: dict, env_file: str | None) -> list[str]:
             f"export UQF_KFK_HOME={shlex.quote(str(home))}",
             f"export LD_LIBRARY_PATH={shlex.quote(str(home / KAFKA_LIB))}{rest}",
         ]
-    return lines
+    if manifest.get("runtime"):  # after the site file: the release names its runtime
+        lines.append(f"export UQS_RUNTIME={shlex.quote(manifest['runtime'])}")
+    return [*lines, "export UV_OFFLINE=1"]
 
 
 def write_env(release: Path, lines: list[str]) -> None:

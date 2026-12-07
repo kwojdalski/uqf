@@ -29,7 +29,7 @@ Where the file is read and changed is a `File`: `LocalFile` on this machine,
 or `RemoteFile`, the tickerplant's own file changed by the tickerplant
 (schema_files.py, #1651). Every change is one append or one cut, composed here from
 the text the file held, so both apply exactly the same rules. Whether the file
-can be written is preflight's question (preflight_components.persistence);
+can be written is preflight's question (preflight_persistence.persistence);
 this assumes the answer was yes. Finding a block in the text, and what lies
 outside every one, is block_text.py's: this writes, checks and removes.
 """

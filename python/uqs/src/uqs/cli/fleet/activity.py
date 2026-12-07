@@ -24,7 +24,7 @@ from rich.table import Table
 
 from uqs import activity_export, activity_log, paths, timerange
 from uqs.cli.common.choices import ChoiceOpt
-from uqs.cli.common.concepts import limit_opt
+from uqs.cli.common.concepts import NonEmptyPath, limit_opt
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.range_options import DateOpt, LastOpt, RangeFromOpt, RangeToOpt
 from uqs.cli.common.safety import Effect, ReadOnly, marked
@@ -51,6 +51,7 @@ DbOpt = Annotated[
     Path | None,
     typer.Option(
         "--db",
+        click_type=NonEmptyPath(path_type=Path),
         metavar="FILE",
         help="The activity history's SQLite file, if not the one UQF_FRONTEND_ACTIVITY_DB "
         "names, or else this stack's frontend/activity.sqlite3 under TORQDATA",
@@ -280,7 +281,13 @@ def export_(
     limit: _ExportLimitOpt = activity_log.EXPORT_DEFAULT,
     db: DbOpt = None,
     output: Annotated[
-        Path | None, typer.Option("--output", "-o", help="Write it to this file, not stdout")
+        Path | None,
+        typer.Option(
+            "--output",
+            "-o",
+            click_type=NonEmptyPath(path_type=Path),
+            help="Write it to this file, not stdout",
+        ),
     ] = None,
 ) -> None:
     """Export the frontend's activity history, oldest first.

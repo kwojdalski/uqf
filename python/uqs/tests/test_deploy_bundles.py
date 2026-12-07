@@ -339,6 +339,38 @@ def test_server_secrets_are_sourced_never_shipped_and_must_be_private(tmp_path):
     assert "/opt/uqf/shared/config/python/uqs/process_overrides.csv" in prepare
 
 
+def test_overrides_config_set_wrote_into_the_current_release_survive_the_next_push(tmp_path):
+    """#3353: `uqs --target T config set` before shared/config held the file
+    wrote it into the current release, and the next push installed a release
+    without it - a site column such as taskset_no gone without a word. prepare
+    seeds shared/config from it; a file the new release ships is never seeded."""
+    from uqs.deploy.config import shared_config_lines
+
+    dest = tmp_path / "uqf"
+    old, new = dest / "releases" / "A", dest / "releases" / "B"
+    overrides, sources = "python/uqs/process_overrides.csv", "scripts/torqconfig/sources.csv"
+    for rel in (overrides, sources):
+        (old / rel).parent.mkdir(parents=True, exist_ok=True)
+        (old / rel).write_text(f"site's own {rel}\n")
+    (new / sources).parent.mkdir(parents=True)
+    (new / sources).write_text("shipped\n")
+    (dest / "current").symlink_to(old)
+    shared = dest / "shared" / "config"
+    lines = shared_config_lines(str(shared), str(dest / "current"))
+    subprocess.run(["bash", "-ec", "\n".join(lines)], cwd=new, check=True)
+    assert (new / overrides).is_symlink() and (shared / overrides).is_file()
+    assert (new / overrides).read_text() == f"site's own {overrides}\n"
+    assert not (shared / sources).exists() and (new / sources).read_text() == "shipped\n"
+    # once seeded, shared/config is the copy every later release links
+    (shared / overrides).write_text("edited through the link\n")
+    (dest / "current").unlink()
+    (dest / "current").symlink_to(new)
+    third = dest / "releases" / "C"
+    third.mkdir()
+    subprocess.run(["bash", "-ec", "\n".join(lines)], cwd=third, check=True)
+    assert (third / overrides).read_text() == "edited through the link\n"
+
+
 def test_an_env_file_in_a_bundle_never_reaches_an_artifact():
     assert payload.is_excluded("src/etl/streaming/.env")
     assert payload.is_excluded("python/uqs/.env.local")

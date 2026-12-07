@@ -52,6 +52,7 @@ import polars as pl
 from uqf_frontend import instants
 from uqf_frontend.catalog import GUID_OPERATORS, LIST_OPERATORS, OPERATORS, QType, Table
 from uqf_frontend.errors import ValidationFailed
+from uqf_frontend.limits import MAX_IN_VALUES, MAX_SYMBOL_CHARS
 
 #: Every table a data tier holds, with each column's `meta` type character.
 #:
@@ -171,6 +172,11 @@ def coerce(value: Any, qtype: QType, column: str, *, as_list: bool) -> Any:
             raise ValidationFailed(
                 f"operator on column {column!r} needs a non-empty list of values"
             )
+        if len(value) > MAX_IN_VALUES:
+            raise ValidationFailed(
+                f"operator on column {column!r} lists {len(value)} values; "
+                f"at most {MAX_IN_VALUES} may be given"
+            )
         values = [coerce(v, qtype, column, as_list=False) for v in value]
         if qtype is QType.SHORT:
             # A list of ints goes to q as a LONG vector, and KDB-X's `in`
@@ -187,6 +193,13 @@ def coerce(value: Any, qtype: QType, column: str, *, as_list: bool) -> Any:
         case QType.SYMBOL:
             if not isinstance(value, str):
                 raise ValidationFailed(f"column {column!r} is a symbol; expected a string")
+            if len(value) > MAX_SYMBOL_CHARS:
+                # q interns a symbol for good: an unbounded one grows the
+                # gateway's and every tier's pool (#3344).
+                raise ValidationFailed(
+                    f"column {column!r} is a symbol; a value is at most "
+                    f"{MAX_SYMBOL_CHARS} characters"
+                )
             return value
         case QType.FLOAT:
             if isinstance(value, bool) or not isinstance(value, (int, float)):

@@ -19,7 +19,14 @@ from uqs.attach import backfill_owner, config, receiver_contract
 from uqs.attach.backfill import Destination, require_verified
 from uqs.attach.backfill_admission import admit
 from uqs.attach.backfill_coordination import assess
-from uqs.attach.backfill_run import LOG_STAMP, LOGS, REACH_PASSWORD_ENV, q_date
+from uqs.attach.backfill_run import (
+    LOG_STAMP,
+    LOGS,
+    REACH_PASSWORD_ENV,
+    abandoned_unless_claimed,
+    q_date,
+)
+from uqs.attach.backfill_stop import run_alive
 from uqs.attach.remote import Ipc
 from uqs.interpreter import q_interpreter
 from uqs.liveness import on_this_host
@@ -107,13 +114,19 @@ def receive(
         logs.mkdir(parents=True, exist_ok=True)
         log = logs / f"{receiver}-{datetime.now(UTC).strftime(LOG_STAMP)}.log"
         env = {**os.environ, REACH_PASSWORD_ENV: att.stack.password()}
-        with log.open("wb") as out:
-            proc = subprocess.Popen(
-                [str(q), str(paths.repo_root / RECEIVER), *flags],
-                cwd=paths.repo_root, env=env, stdin=subprocess.DEVNULL,
-                stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
-            )  # fmt: skip
-        backfill_owner.claim(attachment, receiver, proc.pid, dest.identity, attach_root)
+        try:
+            with log.open("wb") as out:
+                proc = subprocess.Popen(
+                    [str(q), str(paths.repo_root / RECEIVER), *flags],
+                    cwd=paths.repo_root, env=env, stdin=subprocess.DEVNULL,
+                    stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
+                )  # fmt: skip
+        except OSError as exc:
+            raise UqsError(f"could not start the receiver: {exc}. See {log}") from None
+        # a Ctrl-C between the start and the claim must not leave a receiver listening and
+        # committing that no owner record names (#3343, as launch does since #3253)
+        with abandoned_unless_claimed(proc):
+            backfill_owner.claim(attachment, receiver, proc.pid, dest.identity, attach_root)
     return _served(proc.pid, port, dest, contract, binding, co, readers, str(log))
 
 
@@ -160,7 +173,10 @@ def stop_receivers(
     ]
     if dry_run:  # the ones that would stop: nothing signalled, nothing released
         return runs
-    done = stop_pids([backfill_owner.run_pid(run) for run in runs], kill=kill, grace=grace)
+    # alive while the pid is still the receiver its record names: a pid given to another
+    # process once the receiver exited is the receiver gone, never one to signal (#3343)
+    alive = {backfill_owner.run_pid(run): run_alive(run) for run in runs}
+    done = stop_pids(list(alive), kill=kill, grace=grace, running=lambda pid: alive[pid](pid))
     gone = []
     for run, result in zip(runs, done, strict=True):
         run["outcome"] = result.verdict

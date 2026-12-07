@@ -414,7 +414,7 @@ def test_refused_reads_cannot_evict_the_audit(tmp_path):
     c = _client(
         _settings(
             tmp_path, enable_writes=True, write_token=TOKEN,
-            allowed_hosts=("testserver",),
+            allowed_hosts=("localhost", "testserver"),
         )
     )  # fmt: skip
     c.post(
@@ -481,6 +481,45 @@ def test_every_chart_names_a_real_feature_it_requires():
         assert action in access.FEATURES[feature], chart.name
 
 
+#: The desk granted, the coverage view not.
+DESK_ONLY = """\
+p, viewers, desk, read
+g, bob, viewers
+"""
+
+
+def test_a_coverage_check_on_a_query_needs_coverage_read(tmp_path):
+    """/query's require_coverage reads the ledger GET /coverage reads, and its
+    409 lists the gaps: a caller refused coverage:read could map a dataset's
+    coverage by bisecting ranges (#3344)."""
+    desk_only = tmp_path / "desk_only.csv"
+    desk_only.write_text(DESK_ONLY)
+    c = _client(_settings(tmp_path, policy_file=desk_only))
+    window = {"dataset": "trades", "slice": "", "source_version": "v1",
+              "range_from": "2026-01-01T00:00:00Z", "range_to": "2026-01-03T00:00:00Z"}  # fmt: skip
+    assert c.get("/coverage", params=window, headers={HEADER: "bob"}).status_code == 403
+    resp = c.post(
+        "/query", json={"table": "trades", "require_coverage": window}, headers={HEADER: "bob"}
+    )
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["detail"] == "coverage:read is not granted to bob"
+    plain = c.post("/query", json={"table": "trades"}, headers={HEADER: "bob"})
+    assert plain.status_code == 200, plain.text
+
+
+def test_coverage_names_are_bounded(tmp_path):
+    """Each reaches q as a symbol, which q never frees (#3344)."""
+    from uqf_frontend.limits import MAX_SYMBOL_CHARS
+
+    c = _client(_settings(tmp_path))
+    long_name = "d" * (MAX_SYMBOL_CHARS + 1)
+    window = {"dataset": long_name, "slice": "", "source_version": "v1"}
+    assert c.get("/coverage", params=window, headers={HEADER: "alice"}).status_code == 422
+    body = {"table": "trades", "require_coverage": window | {
+        "range_from": "2026-01-01T00:00:00Z", "range_to": "2026-01-03T00:00:00Z"}}  # fmt: skip
+    assert c.post("/query", json=body, headers={HEADER: "alice"}).status_code == 422
+
+
 def test_a_granted_read_is_allowed_and_not_audited(tmp_path):
     c = _client(_settings(tmp_path))
     assert (
@@ -498,7 +537,7 @@ def test_a_refused_write_is_one_row_naming_the_permission(tmp_path):
     c = _client(
         _settings(
             tmp_path, enable_writes=True, write_token=TOKEN,
-            allowed_hosts=("testserver",),
+            allowed_hosts=("localhost", "testserver"),
         )
     )  # fmt: skip
     resp = c.post(
@@ -523,7 +562,7 @@ def test_the_write_token_still_stands_in_front_of_a_granted_write(tmp_path):
     c = _client(
         _settings(
             tmp_path, enable_writes=True, write_token=TOKEN,
-            allowed_hosts=("testserver",),
+            allowed_hosts=("localhost", "testserver"),
         )
     )  # fmt: skip
     resp = c.post(
@@ -565,7 +604,8 @@ def test_two_groups_see_different_capabilities_and_the_api_agrees(tmp_path):
 def test_capabilities_never_carry_a_secret(tmp_path):
     c = _client(
         _settings(
-            tmp_path, enable_writes=True, write_token=TOKEN, allowed_hosts=("testserver",),
+            tmp_path, enable_writes=True, write_token=TOKEN,
+            allowed_hosts=("localhost", "testserver"),
             passwd="gw-secret", data_passwd="data-secret",
         )
     )  # fmt: skip

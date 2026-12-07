@@ -16,7 +16,7 @@ from typing import Annotated
 import typer
 
 from uqs.cli.common.choices import ChoiceOpt
-from uqs.cli.common.concepts import ComponentArg
+from uqs.cli.common.concepts import ComponentArg, NonEmptyPath
 from uqs.cli.common.safety import ChangesState, dry_run_note
 from uqs.cli.common.shared import console
 from uqs.cli.deploy import deploy_output as deploy_out
@@ -47,7 +47,9 @@ Component = ComponentArg
 Output = Annotated[
     Path | None,
     typer.Option(
-        "--output-dir", help="Directory to write it into; default: dist/ at the repo root"
+        "--output-dir",
+        click_type=NonEmptyPath(path_type=Path),
+        help="Directory to write it into; default: dist/ at the repo root",
     ),
 ]
 Arch = ChoiceOpt(

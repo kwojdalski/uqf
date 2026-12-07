@@ -132,12 +132,21 @@ def test_a_root_path_prefix_does_not_take_a_route_out_of_the_token_check(gw, pat
     assert gw.calls == [], "the handler must not have run"
 
 
-def test_with_writes_off_neither_check_applies(gw):
-    """A read-only deployment is exactly what it was: any Host, no token."""
-    c = TestClient(
-        create_app(gateway=gw, settings=Settings()), headers={"Host": "anything.example"}
-    )
-    assert c.get("/control").status_code == 200
+def test_with_writes_off_the_host_check_still_guards_reads(gw):
+    """A read-only deployment still serves desk tables, query text and the
+    audit log: a page that rebinds its name to 127.0.0.1 must not read them
+    (#3344). No token is asked for, but the Host is checked."""
+    app = create_app(gateway=gw, settings=Settings())
+    rebound = TestClient(app, headers={"Host": "evil.example"})
+    for r in (
+        rebound.get("/control"),
+        rebound.post("/query", json={"table": "trades"}),
+        rebound.get("/activity"),
+    ):
+        assert r.status_code == 403, r.text
+        assert r.json()["error"] == "HostNotAllowed"
+        assert "evil.example" in r.json()["detail"]
+    assert TestClient(app, headers={"Host": "localhost:8000"}).get("/control").status_code == 200
 
 
 # ------------------------------------------------- off by default, loudly
@@ -761,6 +770,21 @@ def test_the_range_reaches_the_process_as_flags_with_q_timestamps(writeable, mon
     assert flags["-version"] == "v1"
     assert flags["-from"].startswith("2026.09.11D00:00:00")
     assert flags["-to"].startswith("2026.09.12D00:00:00")
+
+
+def test_a_backfill_of_a_worker_already_running_is_refused(writeable, monkeypatch):
+    """torq.sh's `start` of a running procname echoes "already running" and
+    exits 0: this answered 200 for a range that never ran, where `uqs job
+    backfill` refuses (#3344, #2862). Nothing is started."""
+    from uqf_frontend import control
+
+    seen = _patch_torq_sh(monkeypatch)
+    monkeypatch.setattr(control, "_observe", lambda paths, base_port, timeout=None: {
+        "deals_backfill1": [4242]})  # fmt: skip
+    r = writeable.post("/control/backfill", json=_backfill_body())
+    assert r.status_code == 422, r.text
+    assert "deals_backfill1 is already running, so this range would not start" in r.text
+    assert seen == {}, "torq.sh was not asked to start it"
 
 
 def test_a_launcher_failure_is_a_502_naming_the_process(writeable, monkeypatch):

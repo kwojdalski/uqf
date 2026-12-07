@@ -46,6 +46,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs import remedy
 from uqs.deploy import history, target_keys, targets
 from uqs.deploy.config import DEFAULT_CONNECT_TIMEOUT, DeployError
 from uqs.deploy.launch import (
@@ -187,8 +188,11 @@ def command_words(args: Sequence[str]) -> tuple[str, ...]:
 def remote_command(r: Remote, args: Sequence[str]) -> str:
     """The one string the remote login shell runs: check there is a release
     that can launch uqs, then the release's own uqs with its environment.
-    Every value is quoted."""
-    run_uqs = f"exec {uqs_command(r.launch_mode, r.launch_python)} " + " ".join(
+    Every value is quoted. The server's uqs is told it was reached through
+    `--target` (remedy.VIA_TARGET_ENV), so each remedy it prints names it -
+    copied at the workstation, a bare one acts on the local stack (#3345)."""
+    via = f"export {remedy.VIA_TARGET_ENV}={shlex.quote(r.name)}; "
+    run_uqs = f"{via}exec {uqs_command(r.launch_mode, r.launch_python)} " + " ".join(
         shlex.quote(a) for a in args
     )
     return _in_release(r, run_uqs.rstrip())

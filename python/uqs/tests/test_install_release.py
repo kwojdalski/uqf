@@ -332,10 +332,27 @@ def test_every_release_names_the_tools_preflight_checks(tmp_path):
 
 def test_no_env_file_and_no_kafka_still_write_a_deploy_env(release):
     """#3252: uqs --target and adopt launch a release by its deploy.env, so an
-    install with nothing to set still writes one, setting nothing."""
+    install with no site file and no Kafka still writes one, keeping uv offline."""
     assert _install(release) == 0
     lines = (release / installer.ENV_FILE).read_text().splitlines()
-    assert len(lines) == 1 and lines[0].startswith("#")
+    assert lines[0].startswith("#") and lines[1:] == ["export UV_OFFLINE=1"]
+
+
+def test_deploy_env_names_the_manifest_runtime_as_a_push_does(release, tmp_path):
+    """#3353: an installed crypto release ran as the default runtime under
+    `uqs --target`, its deploy.env naming no UQS_RUNTIME although a push's does.
+    After the site file, so the release's own runtime is the one it runs."""
+    _manifest(release, runtime="crypto")
+    site = tmp_path / "site.env"
+    site.write_text("export UQS_RUNTIME=default\n")
+    assert _install(release, "--env-file", str(site)) == 0
+    lines = (release / installer.ENV_FILE).read_text().splitlines()
+    assert lines[2:] == ["export UQS_RUNTIME=crypto", "export UV_OFFLINE=1"]
+    out = subprocess.run(
+        ["bash", "-c", f". {release / installer.ENV_FILE}; echo $UQS_RUNTIME $UV_OFFLINE"],
+        capture_output=True, text=True, check=True,
+    ).stdout.split()  # fmt: skip
+    assert out == ["crypto", "1"]
 
 
 def test_a_reinstall_without_an_env_file_drops_the_old_deploy_env(release, tmp_path):
@@ -361,6 +378,7 @@ def test_a_release_carrying_kafka_names_its_own_copy_in_deploy_env(release, tmp_
         f"set -a; . {env_file}; set +a",
         f"export UQF_KFK_HOME={home}",
         f'export LD_LIBRARY_PATH={home}/lib"${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"',
+        "export UV_OFFLINE=1",
     ], "the site file first, so the release's own copy comes ahead of the site's"
     out = subprocess.run(
         ["bash", "-c", f". {release / installer.ENV_FILE}; echo $UQF_KFK_HOME; "

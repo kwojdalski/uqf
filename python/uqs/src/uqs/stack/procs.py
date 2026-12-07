@@ -19,6 +19,7 @@ import csv
 from collections.abc import Iterable
 from contextlib import nullcontext
 
+from uqs import remedy
 from uqs.logger import get_logger
 from uqs.model.pipelines import _pipeline_rows
 from uqs.model.runtime_members import pipeline_procnames
@@ -296,7 +297,8 @@ def unknown_processes(names: list[str] | str, then: str = "") -> UqsUnknownProce
     two dumping all 65 names as a Python list. `then` says what was not done."""
     then = f". {then}" if then else ""
     return UqsUnknownProcess(
-        no_such("process", names, "`uqs process list` names them", "in this runtime") + then
+        no_such("process", names, f"{remedy.command('process list')} names them", "in this runtime")
+        + then
     )
 
 

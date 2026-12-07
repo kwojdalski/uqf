@@ -110,6 +110,11 @@ POLICY: dict[str, Policy] = {
         "the name is already bound to something else on the process (a TorQ global, a view, a "
         "keyword); registering the table would overwrite it for every table",
     ),
+    "EXTERNAL_TABLE_MISSING": Policy(
+        False,
+        "the job publishes a table the stack does not have and the attachment does not create: "
+        "the tickerplant would drop every row of it",
+    ),
     "NOT_PUBLISHED": Policy(False, "the table is not a pub/sub table; ownership of it is unclear"),
     "STACK_MISMATCH": Policy(
         False, "the process belongs to another stack; identity is not negotiable"

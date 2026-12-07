@@ -117,12 +117,14 @@ FEEDS = (
                 "Book depth levels per snapshot",
                 type=int,
                 default=CRYPTO_RECORDER_DEFAULT_BOOK_DEPTH,
+                minimum=1,
             ),
             FeedOption(
                 "interval_ms",
                 "Publish interval in milliseconds",
                 type=int,
                 default=CRYPTO_RECORDER_DEFAULT_INTERVAL_MS,
+                minimum=0,  # 0 is a value, given as typed (#505); a negative is not
             ),
             FeedOption(
                 "trades_table",
@@ -160,6 +162,7 @@ FEEDS = (
                 "Poll interval in milliseconds",
                 type=int,
                 default=CRYPTO_FILLS_RECORDER_DEFAULT_POLL_MS,
+                minimum=1,
             ),
             connection.BASE_PORT,
             connection.TP_CREDENTIAL,

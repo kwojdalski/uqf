@@ -12,7 +12,7 @@ from uqf_frontend.catalog import QType
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import WriteTokenRequired
 from uqf_frontend.models.compare import CompareRequest, CompareResponse
-from uqf_frontend.routes.common import require_target_access, run_policy
+from uqf_frontend.routes.common import require_feature, require_target_access, run_policy
 
 
 def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], None]) -> None:
@@ -32,6 +32,11 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
         header on scoped routes, #2067 - cannot see a side named in the body),
         services:read, and remote operations, as it is reached over ssh with
         the operator's key. The Host check ran in the middleware already."""
+        # The diff carries row data - each row's key, and both sides of every
+        # column that differs - so it is refused as /query is to a caller
+        # without desk:read, before any side is reached (#3344), as a chart
+        # is refused as its view is (#2476).
+        require_feature(request, "desk", "read")
         targets = compare.sides(req.left, req.right)
         if targets and settings.enable_writes:
             refused = write_guard.token_refusal(
@@ -53,13 +58,22 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
         # refuses - 0Wi, a timestamp with a lowercase z - and read others
         # another way. Its types then render each value as q reads it alike.
         side = compare.LOCAL if len(targets) < 2 else req.left
+        # A value typed as text is typed by its column first (#3344): the
+        # Compare view sends `size gt 100` as "100", which /query's coercion
+        # refuses for a long column.
         filters: list[tuple[str, str, Any]] = [(f.column, f.op, f.value) for f in req.filters]
         types: dict[str, QType] = {}
         with request.app.state.workspaces.lease(side) as scope:
             for table in req.tables:
                 tbl = scope.catalog.table(table)
                 run_policy(request, table=tbl.name)
-                queries.build_filters(tbl, filters)
+                queries.build_filters(
+                    tbl,
+                    [
+                        (column, op, compare.typed_value(value, tbl.columns.get(column)))
+                        for column, op, value in filters
+                    ],
+                )
                 for column, _, _ in filters:
                     types.setdefault(column, tbl.columns[column])
         return CompareResponse(**compare.run(settings, req, types))
