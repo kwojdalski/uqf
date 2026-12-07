@@ -133,3 +133,25 @@
     .qunit.assertEquals[exec venue from .qpipe.transform.exec_benchmark.book_of b;`V1`V2;"in venue order"];
     p:([] source_time:enlist t0+1000000000; venue:enlist `V1; sym:enlist `X; side:enlist 1; price:enlist 101.02; size:enlist 1f; trade_id:enlist "p1");
     .qunit.assertEquals[.qpipe.transform.exec_benchmark.trade_rows[p;b];.qpipe.transform.exec_benchmark.trade_rows[p;reverse b];"and so the same benchmark rows"]};
+
+/ #3341 (ETLINST3-5): a day fitted again stores a second snapshot with the same fit_to; the tie went to the larger md5 id, so the
+/ superseded fit was used about half the time. The one recorded last wins, as in vol_measure.
+.qt.qpipe.transform.exec_benchmark.test_a_day_fitted_again_uses_the_fit_recorded_last_in_either_store_order:{[t]
+    old:`exec_cost_model_ffff0000aaaa; new:`exec_cost_model_0000ffffaaaa;
+    fits:([] sym:`X`X; fit_from:2#2026.09.10D00:00; fit_to:2#2026.09.17D00:00; model_id:old,new; recorded:2026.09.17D01:00 2026.09.17D02:00);
+    pick:{[f] `.qpipe.transform.exec_benchmark.cache set f; `.qpipe.transform.exec_benchmark.cached_at set .z.p;
+        first .qpipe.transform.exec_benchmark.fit_for[enlist `X;enlist 2026.09.17D10:00:00]};
+    got:(pick fits;pick reverse fits);
+    `.qpipe.transform.exec_benchmark.cache set ();
+    `.qpipe.transform.exec_benchmark.cached_at set 0Np;
+    .qunit.assertEquals[got;(new;new);"the re-fit, whichever was stored first"]};
+
+/ #3341 (ETLINST3-6): a print or fill at a price of 0 or 0w was judged and published as an infinite or -10000 bps benchmark.
+.qt.qpipe.transform.exec_benchmark.test_a_print_or_fill_with_an_unusable_price_or_size_is_not_judged_and_not_kept:{[t]
+    bk:.qt.qpipe.transform.exec_benchmark.books[];
+    p:update price:0w 0 100.01, size:2 1 0f, side:1 -1 1 from .qt.qpipe.transform.exec_benchmark.prints[];
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.keep p;000b;"an infinite price, a zero price and a zero size: none is kept"];
+    .qunit.assertEquals[count .qpipe.transform.exec_benchmark.trade_rows[p;bk];0;"and none is judged"];
+    exe:([] source_time:.qt.qpipe.transform.exec_benchmark.t0+1000000000*20 30; venue:2#`V1; sym:2#`X; side:1 -1; size:1 0w; price:0 100.05; fill_id:("a1";"a2"); clock:2#`venue);
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.keep exe;00b;"a fill at 0 and one of infinite size are not kept"];
+    .qunit.assertEquals[count .qpipe.transform.exec_benchmark.fill_rows_live[exe;bk];0;"nor judged"]};

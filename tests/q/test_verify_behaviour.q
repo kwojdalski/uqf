@@ -104,3 +104,18 @@
     g:.qetl.verify.behaviour_gaps .qetl.verify.producers `demo_deals;
     .qunit.assertEquals[g`behaviour;`slow_queries`startup_failure`late_arrivals;"what no harness exercises"];
     .qunit.assertEquals[distinct g`status;enlist `UNVERIFIED;"never a pass"]};
+
+.qt.qetl.verify.behaviour.bars:{[t] ([] sym:enlist `X; bar_start:enlist t)}
+
+.qt.qetl.verify.behaviour.test_windows_place_rows_by_the_window_column_the_transform_writes:{[t]
+    f:.qt.qetl.verify.behaviour.from; e:f+1D;
+    r:.qetl.verify.check_windows[`hdb_exec_bars_backfill;f;e;.qt.qetl.verify.behaviour.bars f+0D00:01];
+    .qunit.assertEquals[(r`status;r`evidence);(`PASS;"24 window(s) of 0D01:00:00.000000000; 1 row(s), 0 outside the range, 0 repeated across windows");
+        "the bars carry bar_start, not the source's source_time"];
+    r2:.qetl.verify.check_windows[`hdb_exec_bars_backfill;f;e;.qt.qetl.verify.behaviour.bars e+0D00:01];
+    .qunit.assertEquals[(r2`status;r2`reason);(`FAIL;"a window returned rows outside the range");"and a bar outside it is caught"]};
+
+.qt.qetl.verify.behaviour.test_windows_without_the_window_column_are_unverified:{[t]
+    f:.qt.qetl.verify.behaviour.from;
+    r:.qetl.verify.check_windows[`hdb_exec_bars_backfill;f;f+1D;([] sym:enlist `X; px:enlist 1f)];
+    .qunit.assertEquals[(r`status;r`reason);(`UNVERIFIED;"the captured rows have no bar_start column to place in the windows");"nothing to place, nothing passed"]};

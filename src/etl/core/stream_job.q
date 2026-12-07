@@ -479,12 +479,21 @@
     @[{[t;c;x] r:.qetl.job.stream.as_rows[c;x];
             .qetl.plant.problems[t] (cols[r] except `time)#r}[t;c];x;{[e] enlist "could not be checked: ",e}]}
 
-/ Private: a batch in any shape a publisher takes, as a table (#1164): a table
-/ as it is, a dict of atoms as one row, a dict of vectors flipped to N rows, a
-/ list of column vectors flipped under the names in `c`. The one reading of
-/ "the rows of this batch"; throws on a ragged dict or list.
-/ @private
-.qetl.job.stream.as_rows:{[c;x] 0!$[.Q.qt x; x; 99h=type x; $[all 0>type each value x; enlist x; flip x]; flip c!x]}
+/ A batch in any shape a publisher takes, as a table (#1164): a table as it is,
+/ a list of column vectors flipped under the names in `c`, a dict as ONE row
+/ when any value is an atom or every value a string (a string id #3189, a
+/ ladder), else flipped to N rows. The one reading of "the rows of this batch":
+/ the contract and .qtorq.publish both use it (#3341); throws when ragged.
+/ @param c the table's column names, for a list of column vectors
+/ @param x a table, keyed table, dict or list of column vectors
+/ @return an unkeyed table
+/ @eg count .qetl.job.stream.as_rows[`sym`px;`sym`px!(`X;1 2f)]  ->  1
+/ @eg count .qetl.job.stream.as_rows[`sym`px;`sym`px!(`X`Y;1 2f)]  ->  2
+.qetl.job.stream.as_rows:{[c;x]
+    if[99h=type x; if[not .Q.qt x;
+        vt:type each value x;
+        :$[(any vt<0) or all vt=10h; enlist x; flip x]]];
+    0!$[.Q.qt x; x; flip c!x]}
 
 / Private: how many rows a batch holds, whatever its shape (#1164). A batch
 / that cannot be made a table (ragged) counts as 1: it is withheld whole.

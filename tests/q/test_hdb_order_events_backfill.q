@@ -131,6 +131,19 @@
     `.qetl.kafka.topic.registry set reg;
     .qunit.assertEquals[r`topic;enlist `venue.xsim.execreports;"the venue's topic is in the window"]};
 
+/ #3341 (ETLSRC3-3): the source read the topics the plan says the decoder claims, the worker kept only the ones
+/ this process declared - so a claimed topic declared by a bundle not loaded here was fetched, dropped and the window
+/ covered with no rows. One topic set now, and a record the decoder has no declaration for is refused by name.
+.qt.qpipe.job.hdb_order_events_backfill.test_a_claimed_topic_this_process_has_no_declaration_for_is_refused_not_dropped:{[t]
+    had:`topics in key `.qetl.load;
+    plan:$[had; .qetl.load.topics; (`symbol$())!`symbol$()];
+    .qetl.load.topics:plan,(enlist `site.venue.fix)!enlist `dropcopy_decoder;
+    fx:update topic:`site.venue.fix from .qpipe.source.hdb_dropcopy_message.fixture[] where topic=`uqf.dropcopy.synthetic;
+    .qunit.assertThrows[.qpipe.job.hdb_order_events_backfill.rebuild;fx;
+        "hdb_order_events_backfill: the window holds records of site.venue.fix, which dropcopy_decoder claims but this process has no declaration for - load the bundle or site file that declares the topic";
+        "refused, naming the topic, rather than covered with no rows"];
+    $[had; .qetl.load.topics:plan; ![`.qetl.load;();0b;enlist `topics]];}
+
 .qt.qpipe.job.hdb_order_events_backfill.test_the_live_inputs_satisfy_the_contract_as_the_fixture_does:{[t]
     fx:.qpipe.source.hdb_dropcopy_message.fixture[];
     r:.qt.qpipe.job.hdb_order_events_backfill.with_kafka_message[update date:`date$time, msg_key:count[fx]#enlist "" from fx;{.qpipe.source.hdb_dropcopy_message.query[.qt.qpipe.job.hdb_order_events_backfill.hdb;2026.10.09D00:00;2026.10.10D00:00]}];

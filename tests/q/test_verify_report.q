@@ -91,3 +91,9 @@
     .qunit.assertEquals[r[`checks]`category;.qetl.verify.categories;"the categories a report lists"];
     .qunit.assertTrue[all (r[`checks]`status) in .qetl.verify.statuses;"and no status is a fourth word"];
     .qunit.assertTrue[all (r[`behaviours]`status) in .qetl.verify.statuses;"nor a behaviour's"]};
+
+.qt.qetl.verify.report.test_a_dataset_only_reactions_produce_is_unverified_not_passed:{[t]
+    r:.qetl.verify.run[`deal_positions;()!();.qt.qetl.verify.report.from;.qt.qetl.verify.report.to;::;1b];
+    .qunit.assertEquals[count r`behaviours;0;"a reaction has no behaviour to exercise"];
+    .qunit.assertEquals[(.qt.qetl.verify.report.status[r;`behaviour];first exec reason from r[`checks] where category=`behaviour);
+        (`UNVERIFIED;"no producer whose behaviour can be exercised");"so nothing compared is not a PASS"]};
