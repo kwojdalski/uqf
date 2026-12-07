@@ -21,7 +21,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from uqs.attach import config, durability, live, persist, plan, reach, schema_files, sorting
+from uqs.attach import (
+    config,
+    durability,
+    live,
+    overrides,
+    persist,
+    plan,
+    reach,
+    schema_files,
+    sorting,
+)
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Facts, Host
 from uqs.attach.findings import blockers
@@ -222,7 +232,7 @@ def preflight_now(att: Attachment, ipc: Ipc, root: Path, m: Manifest) -> list[Ch
     out += [
         Check("an accepted risk is still valid", False, problem)
         for problem in now.override_problems
-        if "stale" in problem or "not overridable" in problem
+        if problem.kind in (overrides.STALE, overrides.NOT_OVERRIDABLE)
     ]
     return out
 

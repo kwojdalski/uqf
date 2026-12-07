@@ -59,6 +59,21 @@ class ProbeResult:
         return f"{self.millis:.0f}ms" if self.millis is not None else self.outcome
 
 
+def sort_key(text: object) -> tuple[int, float, str] | None:
+    """A Responds cell's sort key (`status --sort Responds`, #3396 CLIB3-11): a round
+    trip by its milliseconds, then each outcome that is not one - the slowest - and
+    None for "-", nothing asked, which sorts with the empty cells."""
+    text = str(text).strip()
+    if text in {"", "-"}:
+        return None
+    if text.endswith("ms"):
+        try:
+            return (0, float(text[:-2]), "")
+        except ValueError:
+            pass
+    return (1, 0.0, text)
+
+
 def probe(
     port: int,
     host: str = "localhost",

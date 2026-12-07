@@ -484,3 +484,11 @@
     row:first (last out) 1;
     .qunit.assertEquals[(row`id;row`sym;row`loglevel);(`coverage;.qetl.log.process[];`WARNING);
         "the logmsg row has the channel as id and the process as sym - sym used to be the worker"]};
+
+/ #3389 CORED3-11: .Q.s1 writes a symbol raw, so a symbol from source data
+/ holding a space, = or a newline forged k=v fields or split the line.
+.qt.qetl.log.test_a_symbol_that_could_forge_a_field_is_escaped:{[t]
+    r:.qt.qetl.log.real_render `a`b!(`$"x y=1";`$"p\nq");
+    .qunit.assertEquals[r;"a=`$\"x y=1\" b=`$\"p\\nq\"";"each is one field, on one line"];
+    .qunit.assertEquals[value each ("`$\"x y=1\"";.qetl.log.value1 `$("a b";"c"));(`$"x y=1";`$("a b";"c"));"and reads back as itself"];
+    .qunit.assertEquals[.qetl.log.value1 `demo_deals.v1;"`demo_deals.v1";"an ordinary symbol is written as before"]};

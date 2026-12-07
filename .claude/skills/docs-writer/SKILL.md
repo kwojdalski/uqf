@@ -176,7 +176,7 @@ direction: down a: "Entry point: .qf.<domain>.<fn>" b: "..." c: "..." a -> b b
 
 | Shape | Columns/Fields | Purpose |
 |---|---|---|
-| `quotes` table | `` `ts`sym`bid_prices`bid_sizes`ask_prices`ask_sizes `` | level-0-first book snapshots, input to `forwards.q`'s cross-book family |
+| `quotes` table | `` `ts`sym`bid_prices`bid_sizes`ask_prices`ask_sizes `` | level-0-first book snapshots, input to `cross.q`'s cross-book family |
 | `<other shape>` | | |
 
 ## Usage Examples
@@ -262,7 +262,7 @@ How to add a new implementation (e.g., a new cross-pair convention, a new markou
 1. <step: implement following the existing family's shape>
 2. <step: add qDoc with `@param`/`@return`/`@throws`/`@eg`>
 3. <step: add tests to `tests/q/test_<module>.q` — known reference value or provable identity>
-4. <step: run `q tests/run_tests.q` under KDB-X>
+4. <step: run `q tests/run_tests.q -files test_<module>.q` under KDB-X>
 
 ## Known Constraints
 
@@ -298,7 +298,7 @@ One paragraph: the scenario this guide targets (e.g., "use this when adding a ne
 
 ```bash
 # concrete command
-q tests/run_tests.q
+q tests/run_tests.q -files test_<module>.q
 ````
 
 Explanation of what happens and what to expect.

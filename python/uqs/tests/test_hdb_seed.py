@@ -321,6 +321,40 @@ def test_a_string_id_column_is_seeded(hdbs, tmp_path):
     assert "ids:F-1" in ids
 
 
+def test_a_symbol_id_column_is_refused_naming_its_type_and_the_fix(hdbs, tmp_path):
+    """#3405 OPSSCR3-12: a pre-#3010 source stores the id as a symbol; the refusal named
+    the declared type as a blank and no remedy."""
+    src, dst, q = hdbs
+    dst.generated_schema.write_text(
+        SCHEMA + "fills_log:([]time:`timestamp$();sym:`symbol$();fill_id:();size:`long$())\n"
+    )
+    _run(
+        q,
+        MAKE_IDS.replace('enlist "F-1"', "`sym$enlist`GBPUSD").replace(
+            "SRC", str(src.torqdata / "hdb")
+        ),
+        tmp_path,
+    )
+    with pytest.raises(UqsError) as exc:
+        hdb_seed.seed(dst, src, ["fills_log"])
+    said = str(exc.value)
+    assert "column fill_id is s in the source but a general list (string) in the target" in said
+    assert "uqs data check --apply" in said
+    assert not (dst.torqdata / "hdb" / "2026.01.04").exists()
+
+
+def test_a_source_table_directory_without_d_is_refused_by_name(hdbs):
+    """#3405 OPSSCR3-13: a table directory a stopped writer left, with no .d, gave a q trace."""
+    src, dst, _ = hdbs
+    left = src.torqdata / "hdb" / "2026.01.06" / "trade"
+    left.mkdir(parents=True)
+    with pytest.raises(
+        UqsError, match=r"trade on 2026\.01\.06: .* holds no \.d, so it is not a table"
+    ):
+        hdb_seed.seed(dst, src)
+    assert not (dst.torqdata / "hdb" / "2026.01.01").exists()
+
+
 def test_a_segmented_source_is_refused_with_nothing_written(hdbs, tmp_path):
     """#3189: a par.txt source keeps its partitions in the segments; seeding it copied nothing."""
     src, dst, _ = hdbs

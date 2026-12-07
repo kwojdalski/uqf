@@ -99,6 +99,10 @@ def _check_name(name: str, what: str) -> str:
     if what == "procname" and any(word in name for word in TORQ_SH_WORDS):  # STACK3-2
         raise UqsError(f"procname {name!r} contains 'csv' or 'extras', which torq.sh reads"
                        " as its own flags anywhere - pass --proc without either")  # fmt: skip
+    if what == "procname" and name == "all":  # MODSCAF3-14
+        raise UqsError("procname 'all' is the word torq.sh, `uqs logs` and every launcher read"
+                       " as every process, so a process by that name could never be started,"
+                       " stopped or followed alone - pass another --proc")  # fmt: skip
     return name
 
 

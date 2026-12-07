@@ -23,6 +23,7 @@ repository, and never printed.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -93,7 +94,7 @@ def http_get(url: str) -> bytes:
     try:
         with _OPENER.open(urllib.request.Request(url, headers=headers), timeout=TIMEOUT) as r:  # noqa: S310 - https only, checked by the caller
             return r.read()
-    except OSError as exc:
+    except (OSError, http.client.HTTPException) as exc:  # IncompleteRead: dropped mid-body
         raise DeployError("artifact", f"could not download {url}: {exc}") from None
 
 
@@ -124,12 +125,18 @@ def _download(url: str, opener: Opener, dest: Path) -> Path:
 
 
 def _tag_url(tag: str, repo: str, opener: Opener) -> str:
-    body = json.loads(opener(f"{API}/repos/{repo}/releases/tags/{tag}"))
-    urls = [
-        a["browser_download_url"]
-        for a in body.get("assets", [])
-        if ARCHIVE.fullmatch(a.get("name", ""))
-    ]
+    try:
+        body = json.loads(opener(f"{API}/repos/{repo}/releases/tags/{tag}"))
+        urls = [
+            a["browser_download_url"]
+            for a in body.get("assets", [])
+            if ARCHIVE.fullmatch(a.get("name", ""))
+        ]
+    except ValueError, AttributeError, KeyError, TypeError:
+        # a proxy's HTML page, a JSON array, an asset with no download URL
+        raise DeployError(
+            "artifact", f"release {tag}: GitHub answered something that is not a release"
+        ) from None
     if not urls:
         raise DeployError("artifact", f"release {tag} of {repo} carries no uqf artifact")
     if len(urls) > 1:

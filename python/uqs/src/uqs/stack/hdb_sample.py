@@ -77,7 +77,22 @@ def resolve_roots(source: Path, destination: Path) -> tuple[Path, Path]:
     for root, flag in ((src, "--hdb"), (dst, "--into-hdb")):
         if (root / "par.txt").exists():
             raise UqsError(f"{flag} {root} is a segmented HDB (par.txt): not sampled yet")
+    if dst.is_dir() and not _holds_hdb(dst):  # CLIA3-14
+        raise UqsError(
+            f"--into-hdb {destination}: a directory holding other files, not an HDB (no sym "
+            "file, no date partition) - name a new directory, or one holding a sample already"
+        )
     return src, dst
+
+
+_PARTITION = re.compile(r"^\d{4}\.\d{2}\.\d{2}$")
+
+
+def _holds_hdb(root: Path) -> bool:
+    """An empty directory (hidden files aside), or one holding a sym file or a date
+    partition: a sample writes sym and partitions next to whatever else is there."""
+    names = [p.name for p in root.iterdir() if not p.name.startswith(".")]
+    return not names or "sym" in names or any(_PARTITION.match(n) for n in names)
 
 
 def lock_root(root: Path) -> Path:

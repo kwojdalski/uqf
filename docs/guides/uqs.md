@@ -145,7 +145,9 @@ lists.
 
 When `output/uqs/` is a symlink, a full wipe is refused, naming where the link
 points: removing it would remove only the link and leave the data there.
-`--match .` removes what is under it and keeps the link.
+`--match '^[^/]+$'` removes everything under it, `tplogs/` included, and keeps
+the link. A bare `--match .` leaves `tplogs/` behind: a match under it must name
+the whole `tplogs` component.
 
 ## Listing things
 
@@ -287,7 +289,7 @@ uqs cron add ldn-feed --cron '0 8 * * *' --tz Europe/London -- job run demo_deal
 uqs cron list                 # each entry, its next runs in its zone and in UTC
 uqs cron install --dry-run    # the crontab diff
 uqs cron install
-uqs cron status               # last outcome per entry; overdue, failing, no work, stopped, stray lines
+uqs cron status               # last outcome per entry; running, overdue, failing, no work, stopped, stray lines
 uqs cron remove ldn-feed      # then install again
 ```
 

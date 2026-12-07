@@ -137,6 +137,13 @@
     .qetl.job.bounded.state.save_checkpoint[`reference;.qt.qetl.job.bounded.spec_for[`v1;1;2];.qt.qetl.job.bounded.d[2]];
     .qunit.assertEquals[null .qetl.job.bounded.state.load_checkpoint[`reference;.qt.qetl.job.bounded.spec_for[`v1;1;9]];1b;"a cursor from a narrower run must not be used to resume a wider one"]};
 
+/ #3402: every case changed range_to or the version; one where only range_from differs
+/ let same_run drop its range_from comparison and still pass.
+.qt.qetl.job.bounded.test_a_range_with_another_start_is_discarded:{[t]
+    .qetl.job.bounded.state.save_checkpoint[`reference;.qt.qetl.job.bounded.spec_for[`v1;2;4];.qt.qetl.job.bounded.d[3]];
+    .qunit.assertEquals[null .qetl.job.bounded.state.load_checkpoint[`reference;.qt.qetl.job.bounded.spec_for[`v1;1;4]];1b;"a run starting earlier is another run"];
+    .qunit.assertEquals[.qetl.job.bounded.state.load_checkpoint[`reference;.qt.qetl.job.bounded.spec_for[`v1;2;4]];.qt.qetl.job.bounded.d[3];"the same run still reports its cursor"]};
+
 .qt.qetl.job.bounded.test_a_new_source_version_is_discarded:{[t]
     .qetl.job.bounded.state.save_checkpoint[`reference;.qt.qetl.job.bounded.spec_for[`v1;1;4];.qt.qetl.job.bounded.d[2]];
     .qunit.assertEquals[null .qetl.job.bounded.state.load_checkpoint[`reference;.qt.qetl.job.bounded.spec_for[`v2;1;4]];1b;"a version bump invalidates the cursor"]};

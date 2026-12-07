@@ -409,6 +409,21 @@ def test_the_backfill_chart_in_a_target_workspace_is_not_scoped(declared, target
     assert "workspace prod-a" in resp.json()["detail"]
 
 
+def test_the_backfill_chart_is_refused_before_the_target_is_opened(declared, targets, local_gw):
+    """FRONT4-6: the scope was leased - the target's ssh opened - before the
+    chart refused, so an unreachable target answered 502 TargetUnavailable
+    where the chart meant 409 TargetNotScoped."""
+    targets.refuse["prod-a"] = workspaces.TargetUnavailable("target prod-a is unavailable")
+    c = _client(_app(targets, local_gw))
+    resp = c.post("/charts/backfill_coverage", json={"days": 4}, headers={HEADER: "prod-a"})
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["error"] == "TargetNotScoped"
+    # A reachable target is refused the same way, and its ssh is not opened.
+    resp = c.post("/charts/backfill_coverage", json={"days": 4}, headers={HEADER: "uat-b"})
+    assert resp.status_code == 409, resp.text
+    assert not targets.opened
+
+
 def test_neutral_routes_ignore_the_target(declared, targets, local_gw):
     c = _client(_app(targets, local_gw))
     for path in ("/services", "/workspaces", "/health", "/me/capabilities"):

@@ -267,6 +267,22 @@ def _type_filter(hook: dict) -> str | None:
     return "^" + "".join(parts)
 
 
+#: Entries that run nothing and exit 0: a hook entered as one gates nothing.
+_NO_OP_ENTRIES = frozenset({"true", ":", "echo"})
+
+
+def _cannot_fail(hook: dict) -> bool:
+    """Whether a hook can never fail a commit: `--exit-zero` among its args or
+    entry, or an entry that runs nothing (`true`, `:`, `echo ...`). Such a hook
+    gates nothing, and counting it was the "looks gated when it is not" failure
+    this rule exists for (#3402)."""
+    entry = str(hook.get("entry") or "").split()
+    words = [str(a) for a in hook.get("args") or []] + entry
+    if any(w == "--exit-zero" or w.startswith("--exit-zero=") for w in words):
+        return True
+    return bool(entry) and entry[0] in _NO_OP_ENTRIES
+
+
 def _hooks(config_text: str) -> list[tuple[str, str | None, str | None, bool, bool]]:
     """Every hook as (id, files, exclude, gates, scoped), in file order.
 
@@ -311,6 +327,7 @@ def _hooks(config_text: str) -> list[tuple[str, str | None, str | None, bool, bo
                 excludes = ["|".join(f"(?:{x})" for x in excludes)]
             stages = hook.get("stages", default_stages)
             gates = stages is None or bool(GATING_STAGES & set(stages))
+            gates = gates and not _cannot_fail(hook)
             hooks.append(
                 (str(hook["id"]), files, next(iter(excludes), None), gates, own is not None)
             )

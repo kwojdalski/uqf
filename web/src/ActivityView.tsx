@@ -8,6 +8,7 @@ import type {
   ActivitySource,
   SessionLevel,
 } from "./api/activity";
+import { errorBody } from "./api/client";
 import { validateTime, validateWindow } from "./api/query";
 import {
   LEVELS,
@@ -174,9 +175,11 @@ export function ActivityView() {
     event.preventDefault();
     try {
       // Both bounds: the end after the start, as every window here (WEB-2).
-      if (draft.since && draft.until) validateWindow(draft.since, draft.until);
-      else if (draft.since) validateTime(draft.since);
-      else if (draft.until) validateTime(draft.until);
+      // /activity carries a microsecond, no finer (WEB3-12).
+      if (draft.since && draft.until)
+        validateWindow(draft.since, draft.until, "us");
+      else if (draft.since) validateTime(draft.since, "us");
+      else if (draft.until) validateTime(draft.until, "us");
       setError("");
       apply(draft);
     } catch (failure) {
@@ -194,8 +197,14 @@ export function ActivityView() {
     setExported(null);
     try {
       const response = await fetch(exportQuery(applied, format));
-      if (!response.ok)
-        throw new Error(`The export failed (${response.status}).`);
+      if (!response.ok) {
+        // The server's {error, detail} says why - a 422 on a bound, a 429 -
+        // which the status alone does not (WEB3-11).
+        const payload: unknown = await response.json().catch(() => null);
+        throw new Error(
+          `The export failed: ${errorBody(payload, response.status).detail}`,
+        );
+      }
       const url = URL.createObjectURL(await response.blob());
       // Not added to the page: a click on it is no control of this app's.
       const file = document.createElement("a");

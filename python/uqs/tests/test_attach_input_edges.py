@@ -65,7 +65,9 @@ def test_an_owner_record_that_is_not_an_object_is_an_unreadable_live_run(tmp_pat
     folder = config.directory("pb-uat", tmp_path) / backfill_owner.SUBDIR
     folder.mkdir(parents=True)
     (folder / "w.owner.json").write_text(text)
-    assert backfill_owner.active("pb-uat", tmp_path) == [{"file": str(folder / "w.owner.json")}]
+    file = str(folder / "w.owner.json")
+    want = [{"worker": "w", "file": file, "unreadable": True}]  # worker from the name (#3405)
+    assert backfill_owner.active("pb-uat", tmp_path) == want
 
 
 def test_a_contract_column_type_that_is_a_list_is_refused_as_a_contract_error():

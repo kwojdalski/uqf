@@ -170,6 +170,16 @@
     .qunit.assertEquals[(r`state;r`rows;exec sum n from .qt.qetl.job.stream.poll.sent;.qetl.job.continuous.load_cursor `spt_feed);
         (`published;3;3;.qt.qetl.job.stream.poll.d[3]);"three rows published and the cursor moved past them"]};
 
+/ #3402: nothing pinned tick's `rows` to what reached the plant rather than the page
+/ fetched, though verify's check_cursor compares it against what was published.
+.qt.qetl.job.stream.poll.test_a_tick_reports_the_rows_published_not_the_page:{[t]
+    .qt.qetl.job.stream.poll.declare[`spt_quote;`spt_out;{[page] select ts, v from page where v>2};.qt.qetl.job.stream.poll.after];
+    r:.qetl.job.stream.tick `spt_quote;
+    .qunit.assertEquals[(r`rows;exec sum n from .qt.qetl.job.stream.poll.sent);2 2;
+        "normalize kept two of the page's three rows, and two are reported"];
+    .qunit.assertEquals[.qetl.job.continuous.load_cursor `spt_quote;.qt.qetl.job.stream.poll.d[3];
+        "the cursor still moves past the whole page"]};
+
 .qt.qetl.job.stream.poll.test_the_generated_timer_ticks:{[t]
     (.qetl.job.stream.def[`spt_feed]`on_timer)[];
     .qunit.assertEquals[.qetl.job.continuous.load_cursor `spt_feed;.qt.qetl.job.stream.poll.d[3];"on_timer is the tick"]};
