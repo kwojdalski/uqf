@@ -209,6 +209,19 @@
     .qunit.assertEquals[.qetl.compare.typed["n";"-5"];neg 0D00:00:00.000000005;"a negative count"];
     .qunit.assertEquals[.qetl.compare.typed["n";"0D00:01:00"];0D00:01:00;"a span with a D is q's"]};
 
+/ #3389 CORED3-7: a timespan not in digits, a time, minute or second, and a
+/ datetime still went through raw casts ("N"$"1.5" is 01:00:00.5, "T"$"1.5"
+/ 01:00:00.500, "Z"$ drops an offset), and 0W of a short or int was accepted.
+.qt.qetl.compare.test_temporal_and_integer_filters_go_through_the_coercion_rules:{[t]
+    {[ty;v] .qunit.assertThrows[.qetl.compare.typed[ty];v;"\"",v,"\" is not a*";ty," ",v," is refused"]} .'
+        (("n";"1.5");("n";"3600.0");("n";"0D25:00:00");("t";"1.5");("u";"1.5");("u";"09:30:15");("h";"32767");("i";"2147483647"));
+    .qunit.assertEquals[.qetl.compare.typed["n";"0D01:30"];0D01:30;"a span in q's spelling is read"];
+    .qunit.assertEquals[.qetl.compare.typed["t";"09:30:00.250"];09:30:00.250;"a time to the ms"];
+    .qunit.assertEquals[.qetl.compare.typed["u";"09:30"];09:30;"a minute"];
+    .qunit.assertEquals[.qetl.compare.typed["v";"09:30:15"];09:30:15;"a second"];
+    .qunit.assertEquals[.qetl.compare.typed["z";"2026-09-15T10:00:00+02:00"];2026.09.15T08:00:00.000;"a datetime's offset applied"];
+    .qunit.assertEquals[.qetl.compare.typed["h";"32766"];32766h;"the largest finite short"]};
+
 .qt.qetl.compare.test_a_timestamp_has_its_offset_applied:{[t]
     .qunit.assertEquals[.qetl.compare.typed["p";"2026-09-13T06:00:00+02:00"];2026.09.13D04:00;"+02:00 applied"];
     .qunit.assertEquals[.qetl.compare.typed["p";"2026-09-13T06:00:00.000000001Z"];2026.09.13D06:00:00.000000001;"Z, to the ns"];
