@@ -120,6 +120,21 @@ class Chart:
     build: Callable[[Read, Any, int], Built]
     #: What the caller must also hold to draw it (module docstring).
     requires: tuple[str, str]
+    #: It reads this server's own files, so no target workspace has it
+    #: (#2585): refused by name before the target's scope is opened (FRONT4-6).
+    local_only: bool = False
+
+
+def refuse_outside_local(chart: Chart, target: str) -> None:
+    """Refuse a local-only chart in a target workspace, 409 TargetNotScoped as
+    /ops/backfill is. POST /charts/{name} calls it before it leases the
+    target's scope, so naming a target opens no ssh for a chart that would
+    not read through it (FRONT4-6)."""
+    if chart.local_only and target != workspaces.LOCAL:
+        raise workspaces.TargetNotScoped(
+            f"chart {chart.name!r} reads this server's own files, so it is not "
+            f"available in workspace {target} - switch to local for it"
+        )
 
 
 @dataclass(frozen=True)
@@ -139,6 +154,8 @@ def render(chart: Chart, sources: Sources, body: dict[str, Any]) -> Rendered:
     figure. A body the schema refuses is a 422 naming the field, before any
     read."""
     from pydantic import ValidationError
+
+    refuse_outside_local(chart, sources.target)
 
     try:
         params = chart.params.model_validate(body)
@@ -418,7 +435,10 @@ def _markout_build(read: Read, p: MarkoutParams, cap: int) -> Built:
 
 
 class CoverageParams(ChartParams):
-    days: int = Field(default=14, ge=1, le=92, title="Days", description="days back from the end")
+    # Strict, as a row limit is: `true` is not one day (FRONTPY3-10).
+    days: int = Field(
+        default=14, strict=True, ge=1, le=92, title="Days", description="days back from the end"
+    )
     end: str = Field(
         default="",
         title="End date",
@@ -496,13 +516,6 @@ def _covered_nothing(s: status.WorkerStatus) -> bool:
 
 
 def _coverage_read(sources: Sources, p: CoverageParams) -> Read:
-    if sources.target != workspaces.LOCAL:
-        # The status files are this server's own stack's: a target's are on
-        # its machine, out of reach, as /ops/backfill is (#2585).
-        raise workspaces.TargetNotScoped(
-            f"chart 'backfill_coverage' reads this server's own backfill status files, "
-            f"so it is not available in workspace {sources.target} - switch to local for it"
-        )
     statuses, unreadable = status.read_dir(status.status_directory(sources.settings))
     # A dry run wrote nothing, so it covers no day (FRONTPY-9): drawn, its
     # `completed` was a green cell for data that was never published.
@@ -735,18 +748,28 @@ def _mid_spread_build(read: Read, p: MidSpreadParams, cap: int) -> Built:
 
 class LatencyParams(ChartParams):
     limit: int = Field(
-        default=1000, ge=1, le=5000, title="Rows per process", description="newest first"
+        default=1000,
+        strict=True,
+        ge=1,
+        le=5000,
+        title="Rows per process",
+        description="newest first",
     )
 
 
 def _latency_read(sources: Sources, p: LatencyParams) -> Read:
     limit = min(p.limit, sources.settings.max_rows)
-    results = sources.fleet.per_process(ops.USAGE, limit)
-    rows, unreachable = ops.merge_usage(results)
+    # One row past the limit from each process, as /ops/usage asks (#2220): a
+    # log of exactly `limit` queries is whole, and was drawn as cut (FRONT4-7).
+    results = sources.fleet.per_process(ops.USAGE, limit + 1)
+    merged, unreachable = ops.merge_usage(results)
     counts: dict[str, int] = {}
-    for row in rows:
-        counts[row["source_process"]] = counts.get(row["source_process"], 0) + 1
-    full = sorted(name for name, n in counts.items() if n >= limit)
+    rows = []
+    for row in merged:  # newest first, so each process keeps its newest `limit`
+        n = counts[row["source_process"]] = counts.get(row["source_process"], 0) + 1
+        if n <= limit:
+            rows.append(row)
+    full = sorted(name for name, n in counts.items() if n > limit)
     notes = [f"{u['process']} unreachable: {u['error']}" for u in unreachable]
     if full:
         notes.append(f"only the newest {limit} queries read from {', '.join(full)}")
@@ -846,6 +869,9 @@ CHARTS: dict[str, Chart] = {
             read=_coverage_read,
             build=_coverage_build,
             requires=("backfills", "read"),
+            # The status files are this server's own stack's: a target's are
+            # on its machine, out of reach, as /ops/backfill is (#2585).
+            local_only=True,
         ),
         Chart(
             name="mid_spread_fills",
