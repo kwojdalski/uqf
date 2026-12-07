@@ -224,3 +224,18 @@ def test_two_feed_modules_of_one_bundle_declaring_one_feed_are_refused(repo, tmp
         r"piggybank/piggy2_feed\.py's"
     ):  # fmt: skip
         bundles.plan(bundles.read_bundle(folder), repo)
+
+
+def test_a_reinstall_refuses_to_replace_a_connector_edited_since_install(repo, tmp_path):  # noqa: F811
+    """A connector copy is replaced on every install, so it is recorded with its
+    hash and held by the bundle-edited-files guard like a q file (#3348)."""
+    folder = _bundle(tmp_path)
+    entry = _install(folder, repo)
+    rel = str(INSTALLED_CONNECTORS / "piggybank" / "piggy_streamer.py")
+    assert set(entry["connector_files"]) == set(entry["connectors"])
+    (repo / rel).write_text("print('hand edit')\n")
+    with pytest.raises(BundleError, match=rf"edited since install: {rel}"):
+        bundles.plan(bundles.read_bundle(folder), repo)
+    assert (repo / rel).read_text() == "print('hand edit')\n"
+    bundles.install(bundles.plan(bundles.read_bundle(folder), repo, allow_edited=True), repo)
+    assert (repo / rel).read_text() == "print('streaming')\n"

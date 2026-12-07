@@ -24,7 +24,7 @@ from uqs.cli.common.safety import dry_run_note
 from uqs.cli.common.shared import _die, console, log
 from uqs.cli.job.regenerate import _DERIVED, _regenerate_derived, derived_command, tree_lock
 from uqs.paths import INSTALLED_CONNECTORS, UqsError
-from uqs.stack import bundle_instance, bundles
+from uqs.stack import bundle_edits, bundle_instance, bundles
 from uqs.stack.install import Mode, Status
 
 
@@ -103,12 +103,12 @@ def install(
         waived = safety.given("job install", override, reason)
     except UqsError as exc:
         _die(exc)
-    allow_edited = bundles.EVEN_IF_EDITED in waived
+    allow_edited = bundle_edits.EVEN_IF_EDITED in waived
     if allow_edited:
         log.warning(
             "uqs job install: --override {} ({})",
-            bundles.EVEN_IF_EDITED,
-            waived[bundles.EVEN_IF_EDITED],
+            bundle_edits.EVEN_IF_EDITED,
+            waived[bundle_edits.EVEN_IF_EDITED],
         )
     if mode is Mode.SYMLINK:
         _die(bundles.BundleError("a bundle installs as copies only - drop --link"))

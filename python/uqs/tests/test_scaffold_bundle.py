@@ -110,6 +110,9 @@ def test_a_transform_mode_job_carries_its_transform_in_its_own_bundle_file(
     job = (folder / "mock_echo.q").read_text()
     assert "on_batch" in job and ".qetl.transform.passthrough[`mock_echo_passthrough;" in job
     assert "\\d .qpipe" not in job, "written fully qualified"
+    # #3348: the job's define refuses a transform not yet registered, so the
+    # transform must come first in the one file
+    assert job.index(".qetl.transform.passthrough[") < job.index(".qetl.job.stream.define[")
     bundles.read_bundle(folder)
 
 

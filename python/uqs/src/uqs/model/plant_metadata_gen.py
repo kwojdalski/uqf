@@ -20,7 +20,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from uqs import state
@@ -98,6 +100,21 @@ def _check(found: dict) -> None:
                 )
             if c["attribute"] not in ATTRIBUTES:
                 raise SchemaMetadataError(f"{where} has unknown attribute {c['attribute']!r}")
+
+
+def check_text(root: Path, tables_text: str) -> None:
+    """Refuse `tables_text` as `root`'s plant_tables.q when q cannot load it, or
+    loads tables the metadata cannot carry - evaluated in a temporary copy
+    beside `root`'s plant_registry.q and starter pack, so nothing in `root` is
+    written (#3348). A bundle install asks this before it writes: evaluated only
+    after, a bad line was left in the tree with stale metadata that then refused
+    the corrected bundle."""
+    with tempfile.TemporaryDirectory(prefix="uqs-plant-") as tmp:
+        copy = Path(tmp)
+        (copy / TABLES_FILE).parent.mkdir(parents=True)
+        (copy / TABLES_FILE).write_text(tables_text)
+        shutil.copy2(root / PLANT_REGISTRY_FILE, copy / PLANT_REGISTRY_FILE)
+        _check(export(copy, vendored_schema(root)))
 
 
 def render(root: Path, found: dict, vendored: Path) -> str:

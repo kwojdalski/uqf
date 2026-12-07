@@ -38,14 +38,12 @@ What each addition file may hold is stack/bundle_additions.py's.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from uqs.guardrails import Guardrail
 from uqs.model import q_support, registry
 from uqs.model.declarations import read_declarations, read_file
 from uqs.model.pipeline import PipelineKind
@@ -54,6 +52,7 @@ from uqs.stack import bundle_additions, bundle_connectors, bundle_shadowing, gen
 from uqs.stack import install as stack_install
 from uqs.stack import overrides as override_files
 from uqs.stack.bundle_blocks import BundleError, with_block, without_block
+from uqs.stack.bundle_edits import refuse_edited, sha256
 from uqs.stack.install import Item, Kind, Mode, Status
 
 MANIFEST = "bundle.json"
@@ -115,10 +114,6 @@ def read_ledger(root: Path) -> dict[str, dict]:
         raise BundleError(f"{LEDGER} is not JSON ({exc}) - fix or remove it by hand") from None
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def revision(folder: Path) -> dict[str, object] | None:
     """The bundle's git revision and whether it had uncommitted changes, or
     None when it is not a git checkout."""
@@ -159,50 +154,6 @@ class Plan:
     shared: list[Path] = field(default_factory=list)
 
 
-#: The one refusal `uqs job install <bundle>` may be told past (#3129): the install
-#: would overwrite a file the bundle owns that someone has edited since.
-EVEN_IF_EDITED = "bundle-edited-files"
-GUARDRAILS = (
-    Guardrail(
-        EVEN_IF_EDITED,
-        ("job install",),
-        "install a bundle over files it installed that have been edited since, replacing "
-        "those edits with the bundle's own text",
-        risk="the edits are overwritten and are in no ledger: only git, if anything, has them",
-        action="copy or commit the edited files first; carry the edits into the bundle's folder",
-    ),
-)
-
-
-def refuse_edited(
-    root: Path, entry: dict, destinations: list[Path], allow_edited: bool = False
-) -> list[Path]:
-    """The files this install would replace that the bundle's ledger entry owns
-    and whose text is no longer what was installed (its recorded sha256).
-
-    Raised, naming each, as `edited since install: <path>` unless `allow_edited`
-    (`--override bundle-edited-files --reason TEXT`); returned, for the caller
-    to report, when it is. An entry still `pending` - an install stopped part-way
-    - may have written some files' NEW text, recorded under `installing`: a file
-    holding either text is not edited, any other text is (#3173). A file that
-    is gone is not edited."""
-    recorded, installing = entry.get("files", {}), entry.get("installing", {})
-    edited = [
-        d
-        for d in destinations
-        if d.is_file()
-        and (want := recorded.get(rel := str(d.relative_to(root))))
-        and _sha256(d) not in {want, *installing.get(rel, [])}
-    ]
-    if edited and not allow_edited:
-        raise BundleError(
-            "; ".join(f"edited since install: {d.relative_to(root)}" for d in edited)
-            + " - installing would overwrite the edit; carry it into the bundle's folder, "
-            f"or pass --override {EVEN_IF_EDITED} --reason TEXT to replace it"
-        )
-    return edited
-
-
 def _owned(root: Path, ledger: dict[str, dict], name: str) -> set[Path]:
     return {root / rel for rel in ledger.get(name, {}).get("files", {})}
 
@@ -210,8 +161,8 @@ def _owned(root: Path, ledger: dict[str, dict], name: str) -> set[Path]:
 def plan(bundle: Bundle, root: Path, allow_edited: bool = False) -> Plan:
     """Everything installing `bundle` into the tree at `root` would do, with
     every refusal raised here - before a single file is written. A file the
-    bundle installed and someone edited since is one (refuse_edited), unless
-    `allow_edited`."""
+    bundle installed and someone edited since, which the install would overwrite
+    or delete, is one (stack/bundle_edits.py), unless `allow_edited`."""
     ledger = read_ledger(root)
     mine = _owned(root, ledger, bundle.name)
     others = {p for name in ledger if name != bundle.name for p in _owned(root, ledger, name)}
@@ -238,17 +189,12 @@ def plan(bundle: Bundle, root: Path, allow_edited: bool = False) -> Plan:
             shared.append(item.destination)
             continue
         items.append(item)
-    refuse_edited(
-        root,
-        ledger.get(bundle.name, {}),
-        [i.destination for i in items if i.status is Status.CONFLICT and i.destination],
-        allow_edited,
-    )
     if not items:
         raise BundleError(f"bundle {bundle.name} declares no source, worker or streaming job")
 
     known = bundle_shadowing.known_tables(root, bundle.name)
     table_body, tables = bundle_additions.table_lines(bundle, known)
+    bundle_shadowing.refuse_unloadable(root, bundle.name, table_body)
     catalog_text = without_block((root / CATALOG_FILE).read_text(), bundle.name, str(CATALOG_FILE))
     catalog_body = bundle_additions.catalog_lines(
         bundle, tables, bundle_additions.described(catalog_text)
@@ -268,6 +214,12 @@ def plan(bundle: Bundle, root: Path, allow_edited: bool = False) -> Plan:
     procnames = {d.procname for d in declared if d.kind is not PipelineKind.BACKFILL}
     overrides = bundle_additions.override_rows(bundle, procnames)
     stale = sorted(p for p in mine if p not in {i.destination for i in items} and p.suffix == ".q")
+    # Everything this install overwrites or deletes: a file it no longer ships
+    # and a connector copy lose an edit as surely as an overwrite does (#3348).
+    entry = ledger.get(bundle.name, {})
+    replaced_now = [i.destination for i in items if i.status is Status.CONFLICT and i.destination]
+    feeds_before = [root / rel for rel in entry.get("connectors", [])]
+    refuse_edited(root, entry, replaced_now + stale + feeds_before, allow_edited)
     bundle_shadowing.refuse(root, items, stale)
     feeds = bundle_connectors.check(bundle.name, bundle.root, root, tables)
     return Plan(
@@ -309,7 +261,7 @@ def _install(p: Plan, root: Path, runtime: str | None) -> dict:
         "version": p.bundle.version,
         "revision": revision(p.bundle.root),
         "files": {
-            str(i.destination.relative_to(root)): _sha256(i.destination)
+            str(i.destination.relative_to(root)): sha256(i.destination)
             for i in p.jobs
             if i.destination
         },
@@ -320,6 +272,7 @@ def _install(p: Plan, root: Path, runtime: str | None) -> dict:
             p.bundle.name, p.connectors, root, previous.get("connectors", [])
         ),
     }
+    entry["connector_files"] = {rel: sha256(root / rel) for rel in entry["connectors"]}
     if runtime is not None or "runtimes" in previous:
         entry["runtimes"] = sorted({*previous.get("runtimes", []), *([runtime] if runtime else [])})
     ledger[p.bundle.name] = entry
@@ -338,17 +291,20 @@ def _claim(ledger: dict[str, dict], p: Plan, root: Path) -> None:
     when the install finishes replaces it."""
     previous = ledger.get(p.bundle.name, {})
     files = {
-        str(i.destination.relative_to(root)): _sha256(i.source) for i in p.jobs if i.destination
+        str(i.destination.relative_to(root)): sha256(i.source) for i in p.jobs if i.destination
     }
     overrides = [list(row) for row in p.overrides]
     connectors = [str(INSTALLED_CONNECTORS / p.bundle.name / s.name) for s in p.connectors]
+    feeds = {c: sha256(s) for c, s in zip(connectors, p.connectors, strict=True)}
     was = previous.get("installing", {})
     claimed = {
         **previous,
         "files": {**files, **previous.get("files", {})},
         # the text each file may hold once this install writes it: refuse_edited's
         # guard on a rerun, beside the previous install's hash kept in `files`
-        "installing": {rel: sorted({*was.get(rel, []), h}) for rel, h in files.items()},
+        "installing": {
+            rel: sorted({*was.get(rel, []), h}) for rel, h in {**files, **feeds}.items()
+        },
         "overrides": previous.get("overrides", [])
         + [row for row in overrides if row not in previous.get("overrides", [])],
         "connectors": sorted({*previous.get("connectors", []), *connectors}),

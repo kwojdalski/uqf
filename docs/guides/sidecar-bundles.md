@@ -41,14 +41,17 @@ read without a policy needs a `` .qcat.unbounded[`table]:"reason" `` line in
 `catalog.q`. An indented `catalog.q` line continues the entry above it, so it
 may hold only that entry's quoted text (`    "a description";`).
 
-Before it installs, a bundle's `tables.q` is only read as text, line by line,
-and never run: the line forms above are the whole grammar, and anything else is
-refused. The install then has q evaluate `src/etl/plant_tables.q` again and
-rewrite `src/etl/generated/plant_schema.json`, the schema metadata every uqs
-command reads, so installing a bundle (and building a release with `--bundle`)
-needs a q interpreter (`$QCMD`). If the rewrite fails, the bundle stays
-installed and every schema read reports the metadata as stale and names the
-command that rewrites it.
+A bundle's `tables.q` is first read as text, line by line: the line forms above
+are the whole grammar, one statement per line (in `catalog.q` too), and anything
+else is refused. Only text that passes is run: q loads `plant_tables.q` with the
+bundle's block in a temporary copy, so a `tables.q` q cannot load is refused
+before anything is written, `--dry-run` included. The install then has q
+evaluate `src/etl/plant_tables.q` again and rewrite
+`src/etl/generated/plant_schema.json`, the schema metadata every uqs command
+reads, so installing a bundle (and building a release with `--bundle`) needs a q
+interpreter (`$QCMD`). If the rewrite fails, the bundle stays installed and
+every schema read reports the metadata as stale and names the command that
+rewrites it.
 
 ### Connectors
 
@@ -172,7 +175,8 @@ into the ignored `python/uqs/bundle_overrides.csv`; host settings stay in
 `src/etl/installed_bundles.json` records what each bundle installed: its job
 `files`, `tables`, `overrides` and `connectors`. The commit hook refuses staging
 any of them. Reinstalling is idempotent, and an upgrade replaces only the
-bundle's own files. It never replaces one that has been edited since: the ledger
+bundle's own files. It never replaces or deletes one that has been edited since -
+a job file, one the new version no longer ships, or a connector copy: the ledger
 holds each file's sha256 as installed, and a file whose text differs is refused
 (`edited since install: <path>`). Carry the edit into the bundle's folder, or
 replace it deliberately with `--override bundle-edited-files --reason TEXT`. A

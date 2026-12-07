@@ -10,8 +10,8 @@ from pathlib import Path
 
 from uqs.model import plant_metadata
 from uqs.model.load_plan import load_plan
-from uqs.paths import UqsError, paths_for_root
-from uqs.stack.bundle_blocks import BundleError
+from uqs.paths import TABLES_FILE, UqsError, paths_for_root
+from uqs.stack.bundle_blocks import BundleError, with_block
 from uqs.stack.install import Item
 
 
@@ -22,7 +22,8 @@ def known_tables(root: Path, bundle: str) -> set[str]:
     same name would redefine at the next load. The pack adds none when absent.
 
     The tree's side as q evaluated it (#1781): trusted code, already installed.
-    The bundle's own tables.q is read as text by bundle_additions.table_lines, never run."""
+    The bundle's own tables.q is read as text by bundle_additions.table_lines, and
+    run (refuse_unloadable) only once that has passed it."""
     from uqs.stack.bundles import read_ledger
 
     try:
@@ -32,6 +33,23 @@ def known_tables(root: Path, bundle: str) -> set[str]:
         raise BundleError(str(exc)) from None
     mine = set(read_ledger(root).get(bundle, {}).get("tables", []))
     return (set(meta.own()) - mine) | set(theirs)
+
+
+def refuse_unloadable(root: Path, bundle: str, body: list[str]) -> None:
+    """Before anything is written: refuse `bundle`'s tables block when the
+    tree's plant_tables.q holding it would not load in q (#3348). Written first
+    and evaluated after, the bad line stayed in the tree and its stale metadata
+    refused the corrected bundle. Needs q only when the block changes."""
+    from uqs.model import plant_metadata_gen
+
+    current = (root / TABLES_FILE).read_text()
+    text = with_block(current, bundle, body, str(TABLES_FILE))
+    if text == current:
+        return
+    try:
+        plant_metadata_gen.check_text(root, text)
+    except plant_metadata.SchemaMetadataError as exc:
+        raise BundleError(f"bundle {bundle}: its tables.q would not load: {exc}") from None
 
 
 def evaluate_tables(root: Path, bundle: str) -> None:

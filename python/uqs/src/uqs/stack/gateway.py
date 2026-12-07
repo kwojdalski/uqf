@@ -46,7 +46,7 @@ _IN_PLACE = re.compile(
     r"|(?:!|@|(?<![\w.])\.)\[\s*`",
 )
 #: A q string literal, \-escapes and all: what the in-place search skips.
-_STRING = re.compile(r'"(?:[^"\\]|\\.)*"?')
+Q_STRING = re.compile(r'"(?:[^"\\]|\\.)*"?')
 
 #: An assignment to a name: `trade:...`, `trade::...`, `trade,:...` - on a
 #: server a global, a table among them, so routed it would replace or amend
@@ -59,7 +59,7 @@ _ASSIGN_OP = re.compile(r"\s*[-+*%&|^,#_!<>=~$?@.:]?:")
 _GLOBAL_SET = re.compile(r"(?<![\w.])\.?[A-Za-z][\w.]*\s*::")
 
 
-def _statements(expr: str) -> list[str]:
+def statements(expr: str) -> list[str]:
     """`expr` split at its top-level `;`, not those inside () [] {}."""
     parts, depth, start = [], 0, 0
     for i, char in enumerate(expr):
@@ -95,10 +95,10 @@ def _assigns(statement: str) -> bool:
 
 def _in_place(expr: str) -> bool:
     """Whether `expr`, its strings blanked, changes a table or global in place."""
-    bare = _STRING.sub('""', expr)
+    bare = Q_STRING.sub('""', expr)
     if _IN_PLACE.search(bare) or _GLOBAL_SET.search(bare):
         return True
-    return any(_assigns(part) for part in _statements(bare))
+    return any(_assigns(part) for part in statements(bare))
 
 
 def expression(

@@ -242,8 +242,9 @@ of location.
 They stay: shadowing refusal (#1545), because q still upserts on a second define
 whichever directory it came from, though it no longer needs files substituted;
 the bundle's text validation (`table_lines`, `catalog_lines`,
-`_refuse_block_comment`), because a bundle file is still never run before it is
-installed; and the two test exemptions above, rewritten.
+`_refuse_block_comment`), because a bundle file is still never run before it
+passes them (only its validated `tables.q` block is then loaded, in a temporary
+copy, #3348); and the two test exemptions above, rewritten.
 
 ## Migration, in order
 

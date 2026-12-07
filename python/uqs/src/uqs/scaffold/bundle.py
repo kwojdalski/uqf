@@ -169,8 +169,13 @@ def into_bundle(plan: ScaffoldPlan, bundle_dir: Path) -> ScaffoldPlan:
             # two creates of one path would leave only the second (#1569). So
             # does a streaming job's own transform file: a bundle holds job
             # files only, and installs them before the tree's workers (#3204).
+            # The transform goes FIRST: the job's define refuses a transform
+            # not yet registered, so after it the tree stopped loading (#3348).
             first = actions[created[target]]
-            body = first.body.rstrip("\n") + "\n" + action.body
+            if action.path.parent == TRANSFORM_DIR:
+                body = action.body.rstrip("\n") + "\n" + first.body
+            else:
+                body = first.body.rstrip("\n") + "\n" + action.body
             actions[created[target]] = FileAction(target, body)
         elif action.mode is WriteMode.CREATE and target in created:
             raise UqsError(f"this scaffold would create {target} more than once")

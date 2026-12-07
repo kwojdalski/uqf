@@ -8,7 +8,8 @@ hidden reason) for every table the bundle defines and an unbounded reason only
 for its own, process_overrides.csv rows for the bundle's OWN processes. None
 of them may define, describe or set what the tree already does; a line of
 only `/` or `\\` is refused, since it would open a q block comment in the
-tree file. stack/bundles.py plans and installs what these return.
+tree file, and so is a line holding a second statement, which no check reads.
+stack/bundles.py plans and installs what these return.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from typing import TYPE_CHECKING
 from uqs.paths import UqsError
 from uqs.stack.bundle_blocks import BundleError
 from uqs.stack.carriable import refuse_unsafe_override
+from uqs.stack.gateway import Q_STRING, statements
 
 if TYPE_CHECKING:
     from uqs.stack.bundles import Bundle
@@ -58,6 +60,14 @@ def _refuse_block_comment(line: str, where: str) -> None:
         raise BundleError(f"{where}: a line of only {line.strip()!r} opens a q block comment")
 
 
+def _refuse_second_statement(line: str, where: str) -> None:
+    # Each line is checked by its start only, so text after a top-level `;`
+    # went into the tree unread - `t:([]...); .qetl.plant.quote:...` redefined
+    # a tree table (#3348). Strings are blanked first: a description may hold `;`.
+    if sum(bool(s.strip()) for s in statements(Q_STRING.sub('""', line))) > 1:
+        raise BundleError(f"{where}: one statement per line - this line holds more than one")
+
+
 def table_lines(bundle: Bundle, known: set[str]) -> tuple[list[str], list[str]]:
     """tables.q's lines and the tables it defines. `known` is every table
     the tree already defines outside this bundle's block."""
@@ -68,6 +78,7 @@ def table_lines(bundle: Bundle, known: set[str]) -> tuple[list[str], list[str]]:
         _refuse_block_comment(line, where)
         if not line.strip() or line.startswith("/ "):
             continue
+        _refuse_second_statement(line, where)
         if m := _TABLE.match(line):
             if m.group(1) in known:
                 raise BundleError(f"{where}: table {m.group(1)} is already defined in the tree")
@@ -113,6 +124,7 @@ def catalog_lines(bundle: Bundle, tables: list[str], described: set[str]) -> lis
             continue
         if not line.strip() or line.startswith("/ "):
             continue
+        _refuse_second_statement(line, where)
         if u := _UNBOUNDED.match(line):
             if u.group(1) not in tables:
                 raise BundleError(
