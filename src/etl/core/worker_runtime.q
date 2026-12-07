@@ -38,10 +38,14 @@
 / patterns: a lost ODBC link (SQLSTATE 08S01), a host name that does not
 / resolve, a TLS stream cut short. Each carried no transport word, or a data
 / one - "Connection timed out (invalid socket)", "server closed the connection
-/ unexpectedly (null)" - and so read as data: terminal, never retried.
+/ unexpectedly (null)" - and so read as data: terminal, never retried. A connect
+/ that never succeeded (SQLSTATE 08001, MySQL's "Can't connect" and "server has
+/ gone away", libpq's "could not connect", an unknown server host) is just as
+/ transient, and was classified data until #3338.
 .qetl.job.bounded.runtime.transport_phrases:("*communication link*";"*08s01*";"*nodename nor servname*";
                     "*name resolution*";"*could not translate host*";"*eof detected*";"*invalid socket*";
-                    "*closed the connection*";"*connection timed out*")
+                    "*closed the connection*";"*connection timed out*";"*08001*";"*can't connect*";
+                    "*could not connect*";"*unable to connect*";"*gone away*";"*unknown mysql server host*")
 
 / Data failures: the payload is wrong. Terminal, because the next attempt is
 / identical.

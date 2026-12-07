@@ -166,6 +166,28 @@
 .qt.qetl.run.test_finish_refuses_outside_a_run:{[t]
     .qunit.assertError[{[x] .qetl.run.finish[`completed;()!()]};::;"no run in flight"]};
 
+/ #3338: a torn etl_runs fell back to its .bak, which lacks the newest begin
+/ row, and the next persist wrote that older generation back - losing the run
+/ for good. The newest generation or a refusal, as for coverage (#3196).
+.qt.qetl.run.test_a_torn_ledger_is_refused_not_replaced_by_its_bak:{[t]
+    .qetl.run.begin[`wA;()!()]; .qetl.run.finish[`completed;()!()];
+    .qetl.run.begin[`wB;()!()];
+    p:.qetl.run.table_path`etl_runs;
+    (hsym `$p) 1: 0x0102;
+    .qunit.assertThrows[{[x] .qetl.run.finish[`completed;()!()]};::;"etl_runs: unreadable - restore it; its .bak is not used*";
+        "an unreadable ledger is refused by name"];
+    .qunit.assertEquals[0x0102;read1 hsym `$p;"and nothing wrote the older generation over it"];
+    .qetl.run.release[]};
+
+/ #3338: a run whose row is not in the ledger had finish "close" zero rows and
+/ return its id as if it had closed it.
+.qt.qetl.run.test_finish_refuses_a_run_the_ledger_does_not_hold:{[t]
+    id:.qetl.run.begin[`w1;()!()];
+    .qetl.job.bounded.state.durable_set[.qetl.run.table_path`etl_runs;delete from .qetl.run.runs[] where run_id=id];
+    .qunit.assertThrows[{[x] .qetl.run.finish[`completed;()!()]};::;"finish: run * is not in etl_runs - nothing to close";
+        "closing a row that is not there closes nothing, and says so"];
+    .qetl.run.release[]};
+
 .qt.qetl.run.test_an_interrupted_run_stays_running:{[t]
     / The state a crashed process leaves behind, and the one a reader needs
     / to be able to find. Nothing here can detect a crash, so `running` on a

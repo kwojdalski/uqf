@@ -33,7 +33,7 @@ from uqs.attach.manifest import CREATED, DONE, EXISTING, FAILED, SHARED, Manifes
 from uqs.attach.outcome import subscription
 from uqs.attach.remote import Ipc, IpcError
 from uqs.attach.schema import TableSpec
-from uqs.attach.topology import Proc
+from uqs.attach.topology import Proc, probe_dir
 
 
 class ApplyRefused(AttachmentError):
@@ -175,7 +175,7 @@ def _register(m: Manifest, ipc: Ipc, att: Attachment, tp: Proc, spec: TableSpec)
         {"table_present": bool(probe.get("schemas", {}).get(spec.name)),
          "multilog": probe.get("multilog"), "tables": probe.get("published", []),
          # where a restart would look for an adopted table's definition (durability.py)
-         "schemafile": probe.get("schemafile", "")},
+         "schemafile": probe_dir(probe, "schemafile")},
     )  # fmt: skip
     try:
         answer = ipc.call(tp.endpoint, "stp_register", _request(m, att, spec))

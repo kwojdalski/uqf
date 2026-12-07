@@ -563,3 +563,32 @@ def test_two_attachments_registering_in_one_process_file_keep_both_rows(tmp_path
     assert not b_done.is_set(), "the second registration wrote while the first held the file"
     procnames = [line.split(",")[3] for line in site.read_text().splitlines()[1:]]
     assert sorted(procnames) == ["feeda1", "feedb1", "tickerplant1"]
+
+
+def test_two_checkouts_take_one_lock_on_one_site_process_file(tmp_path, monkeypatch):
+    """RACES3-3 (#3343): the lock was a file in each checkout's own attachments folder,
+    so a second checkout (another $UQS_ATTACH_DIR) took "the" lock while the first held
+    it. It is the site file's own flock now: the second waits, and nothing is left in
+    either attachments folder or beside the site's file."""
+    import threading
+
+    from uqs.attach import registry
+
+    site = tmp_path / "site" / "process.csv"
+    site.parent.mkdir()
+    site.write_text("host,port,proctype,procname\nlocalhost,5000,rdb,rdb1\n")
+    took = threading.Event()
+
+    def other_checkout():
+        with registry.locked(site):
+            took.set()
+
+    monkeypatch.setenv("UQS_ATTACH_DIR", str(tmp_path / "checkout_a"))
+    with registry.locked(site):
+        monkeypatch.setenv("UQS_ATTACH_DIR", str(tmp_path / "checkout_b"))
+        b = threading.Thread(target=other_checkout)
+        b.start()
+        assert not took.wait(0.3), "the second checkout took the lock the first holds"
+    b.join(10)
+    assert took.is_set()
+    assert sorted(p.name for p in tmp_path.rglob("*")) == ["process.csv", "site"]

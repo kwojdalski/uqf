@@ -191,9 +191,11 @@ def starting(
     start takes, re-entrant, so run_torq_sh inside takes it again freely - the second
     launch checks only once the first's process is up, and is refused.
 
-    Not `lock` - a rehearsal (validate, plan, dry run), which must change no path, and the
-    lock would create its file - checks without it."""
-    if not lock:
+    Not `lock` - a rehearsal (validate, plan, dry run), which must change no path - still
+    takes the lock when its file is there, as on any stack a start has bootstrapped: holding
+    an existing lock changes nothing, and two rehearsals launch a process each just as runs
+    do (#3338). Only where the lock would create its file does it check without it."""
+    if not lock and not generated.lock_path(paths).exists():
         refuse_if_running(paths, procname, base_port, once=once)
         yield
         return

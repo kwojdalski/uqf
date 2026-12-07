@@ -139,6 +139,19 @@
     .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`book];`time`sym`px`venue`bids`qty`flag;
         "and writes the declared table the partition lacked"]};
 
+/ OPSSCR3-2: dbmaint's allpaths read a segment par.txt names relatively against the working
+/ directory, not the root as q reads it, so from anywhere else the fill found no partition and
+/ reported "already rectangular" with tables missing.
+.qt.qproc.fillhdb.test_a_relative_par_txt_segment_is_filled_from_any_working_directory:{[t]
+    root:.qt.qproc.fillhdb.scratch[];
+    r:hsym `$root;
+    (` sv r,`par.txt) 0: enlist "seg1";
+    (` sv r,`seg1`2026.01.05`other`) set .Q.en[r] ([] time:1#2026.01.05D00:00; v:1#1f);
+    res:.qt.qproc.fillhdb.run[root;.qt.qproc.fillhdb.schema];
+    .qunit.assertEquals[res 1;0;"the repair exits clean"];
+    .qunit.assertEquals[get ` sv r,`seg1`2026.01.05`book`.d;`time`sym`px`venue`bids`qty`flag;
+        "and writes the declared table the segment's partition lacked"]};
+
 .qt.qproc.fillhdb.test_a_table_absent_from_every_partition_is_written_without_a_reference:{[t]
     root:.qt.qproc.fillhdb.scratch[];
     t0:2026.01.01D00:00:00.000000000;

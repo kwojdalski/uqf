@@ -457,13 +457,15 @@ def test_a_preview_names_whole_days_start_included_end_excluded_and_writes_nothi
     assert offline(hdb, tmp_path, "--from", "2026-11-17T06:00", "--to", "2026-11-19").exit_code != 0
 
 
-def test_older_than_cuts_the_range_at_that_many_whole_days_before_today():
-    from datetime import date
-
-    a = compress_offline.Args(None, 7 * 86400, None, None, None, None, None, None, None, None,
-                              None, False, False, False, False, None, None, None, 0, None, None,
-                              False)  # fmt: skip
-    assert compress_offline._days(a, today=date(2026, 12, 1)) == (None, date(2026, 11, 24))  # noqa: SLF001
+def test_older_than_is_refused_offline_which_reads_no_policy_to_add_it_to(hdb, tmp_path, said):
+    """TWINS3-2: managed compression reads --older-than on top of each table's own
+    minimum age; offline cut the range at that age alone, so `--older-than 3d`
+    compressed markout partitions the policy keeps raw until fourteen days."""
+    before = tree(hdb)
+    r = offline(hdb, tmp_path, "--older-than", "3d")
+    assert r.exit_code != 0
+    assert "--older-than does not apply to --offline" in " ".join(said), r.output
+    assert tree(hdb) == before
 
 
 def test_each_refusal_names_what_is_wrong_and_changes_nothing(q, hdb, tmp_path, said):

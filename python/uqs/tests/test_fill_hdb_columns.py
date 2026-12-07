@@ -124,6 +124,57 @@ def test_the_repair_is_idempotent(drifted_hdb, q_binary, repo_root):
     assert "already rectangular - nothing to do" in again.stdout
 
 
+#: A partition whose `px` file holds data that its `.d` does not name: a write
+#: that stopped between the column and its `.d` (#3339).
+UNLISTED = """\
+root:.z.x 0;
+t:([] time:2#2026.09.15D10:00; px:1.5 2.5);
+(hsym `$root,"/2026.09.15/t/") set t;
+(hsym `$root,"/2026.09.16/t/") set t;
+(hsym `$root,"/2026.09.15/t/.d") set enlist `time;
+exit 0
+"""
+
+READ_PX = """\
+-1 "px=",.Q.s1 get hsym `$(.z.x 0),"/2026.09.15/t/px";
+-1 "d=",.Q.s1 get hsym `$(.z.x 0),"/2026.09.15/t/.d";
+exit 0
+"""
+
+
+def test_a_column_file_its_d_does_not_name_is_never_written_over(
+    tmp_path: Path, q_binary, repo_root
+):
+    """#3339: fill.q went by `.d`, found `px` missing, and dbmaint's add1col
+    wrote declared nulls over the real file. The check and the fill now read
+    columns by one rule (hdb_shape.table_shape): both name the mismatch, and
+    the fill refuses rather than writes."""
+    from uqs.stack import hdb_shape
+
+    hdb = tmp_path / "hdb"
+    build = tmp_path / "build.q"
+    build.write_text(UNLISTED)
+    assert _run(q_binary, repo_root, str(build), str(hdb)).returncode == 0
+    schema = tmp_path / "database.q"
+    schema.write_text("t:([] time:`timestamp$(); px:`float$())\n")
+
+    listing, odd = hdb_shape.listing_and_mismatches(hdb)
+    assert odd == {"2026.09.15": {"t": {"no_file": [], "not_in_d": ["px"]}}}
+    assert hdb_shape.shape_gaps(listing, {"t": ["time", "px"]})[1] == {"2026.09.15": {"t": {"px"}}}
+
+    filler = repo_root / "scripts" / "hdb" / "fill.q"
+    fixed = _run(q_binary, repo_root, str(filler), str(hdb), str(schema))
+    assert fixed.returncode == 1, fixed.stdout
+    assert "column file(s) .d does not name in" in fixed.stderr
+    assert "adding column px" not in fixed.stdout
+
+    read = tmp_path / "read.q"
+    read.write_text(READ_PX)
+    out = _run(q_binary, repo_root, str(read), str(hdb)).stdout
+    assert "px=1.5 2.5" in out, out
+    assert "d=,`time" in out, out
+
+
 def test_an_empty_hdb_is_a_no_op(tmp_path: Path, q_binary, repo_root):
     """A fresh install's HDB exists and holds no partition. That is already
     whole: exit 0, say so, write nothing. It used to signal 'type in the

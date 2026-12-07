@@ -25,7 +25,11 @@
 /   still arriving chunk by chunk is not given up on (#2435).
 / .
 /   RESENDING IS SAFE. A chunk sent twice replaces itself; a batch already
-/   committed answers `duplicate at its first chunk, before anything is staged.
+/   committed answers `duplicate at its first chunk, before anything is staged,
+/   when one chunk can speak for it - a manager that cannot lose rows, or a
+/   batch of one chunk. Into an HDB, whose partitions retire and retention
+/   remove, a resend is staged and take judges every row, as for a batch sent
+/   whole (#3339).
 / .
 / Each chunk is admitted as it arrives - the grant, the user, the schema, the
 / window and the per-message max_rows - so a bad batch is refused at its first
@@ -111,8 +115,12 @@
     .qetl.io.remote.require_admitted[g;whole;user;g`max_rows];
     id:req`batch_id;
     held:exec rows from .qetl.io.remote.journal where batch_id=id, state=`committed;
-    / a chunk whose partitions are gone is staged, and the whole batch judged by take (#2845)
-    if[(count held) and all .qetl.io.remote.holds[g;req`target;req`rows]; :`status`batch_id`rows!(`duplicate;id;first held)];
+    / committed already: answered at once only where one chunk can speak for the batch -
+    / a manager that cannot lose rows (no holds), or a batch of one chunk. Otherwise its
+    / later chunks' partitions may be gone while this one's survive (retire, retention),
+    / so it is staged and the whole batch judged by take, as a batch sent whole is (#2845, #3339)
+    if[(count held) and ((1=req`of) or not `holds in key g`mgr) and all .qetl.io.remote.holds[g;req`target;req`rows];
+        :`status`batch_id`rows!(`duplicate;id;first held)];
     .qetl.io.remote.expire_staged[.z.p];
     .qetl.io.remote.require_room[id;req];
     e:$[id in key .qetl.io.remote.staged; .qetl.io.remote.staged id;

@@ -19,7 +19,7 @@ from uqs.attach import plan as planning
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Host
 from uqs.paths import UqsError, UqsPaths, repo_root
-from uqs.stack import runtime
+from uqs.stack import alive, runtime
 from uqs.stack.attach_state import PUBLISHER_HOST
 
 
@@ -70,9 +70,16 @@ class UqsPublisher:
 
     def running(self, att: Attachment) -> bool:
         """Listening HERE: the publisher runs where `start` started it, not on
-        the stack's host, which may hold another process on that port (#1651)."""
+        the stack's host, which may hold another process on that port (#1651).
+
+        And a process of this publisher is running: a listening port alone is not
+        it, since another process may hold the port (an accepted PORT_CONFLICT). A
+        start would then be skipped as "already running" and every detach refused
+        as "still listening after stop" (#3343)."""
         port = planning.publisher_port(att, repo_root()).port
-        return port is not None and self._host.listening(PUBLISHER_HOST, port)
+        if port is None or not self._host.listening(PUBLISHER_HOST, port):
+            return False
+        return publisher_process(att)
 
     def start(self, att: Attachment) -> None:
         try:
@@ -107,3 +114,15 @@ class UqsPublisher:
                 f"{att.publisher.procname} did not stop (exit {done.returncode}): "
                 f"{(done.stdout or '') + (done.stderr or '')}".strip()
             )
+
+
+def publisher_process(att: Attachment) -> bool:
+    """Whether a process on this machine has the publisher's start line: torq.sh's
+    own match (stack/alive.py), `-stackid <base port>` and `-procname <name>`. When
+    the processes cannot be listed, True: the listening port decides, as it did."""
+    try:
+        lines = alive._command_lines(10)
+    except UqsError:
+        return True
+    stack, proc = f"-stackid {att.stack.id} ", f"-procname {att.publisher.procname} "
+    return any(stack in args + " " and proc in args + " " for _, args in lines)

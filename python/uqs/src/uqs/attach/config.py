@@ -168,6 +168,9 @@ class Attachment:
     overrides: tuple[Override, ...] = ()
     #: the publisher's registration in the stack's own process.csv, if any
     native: Native = field(default_factory=Native)
+    #: tables the job publishes that its source does not define: not ours to create,
+    #: so the plan requires the tickerplant to publish them already (#3343)
+    external: tuple[str, ...] = ()
 
     @property
     def schema_writer(self) -> str:
@@ -209,6 +212,7 @@ def to_json(att: Attachment) -> dict:
         {"name": t.name, "columns": t.as_pairs(), "sort": t.sort_pairs()} for t in att.tables
     ]
     data["stack"]["consumers"] = list(att.stack.consumers)
+    data["external"] = list(att.external)
     data["overrides"] = [o.as_dict() for o in att.overrides]
     return data
 
@@ -244,6 +248,7 @@ def from_json(data: dict) -> Attachment:
         origin=data.get("origin", {}),
         overrides=tuple(Override(**o) for o in data.get("overrides", [])),
         native=Native(**data["native"]),
+        external=tuple(data["external"]),
     )
 
 
