@@ -189,6 +189,15 @@ never removes it. An upgrade may rename its own job files. Installs into one
 tree take turns on its write lock (`.uqs-job.lock`, the one `uqs job new`
 takes), so two at once cannot lose each other's ledger entry.
 
+An install stopped part-way leaves its ledger entry marked `pending`: some job
+files may already be the new version's while the entry still names the old one.
+Until the install is run again, `uqs deploy build` and `uqs runtime prepare`
+(unless it reinstalls that bundle itself) refuse the tree, so it is never
+shipped as the old version. Commands that read the stack's process list, such as
+`uqs start` and `uqs stop`, warn and go on, so the stack can still be stopped.
+Rerun `uqs job install <folder>`, or `uqs runtime prepare` for a runtime's
+bundle, to finish the install.
+
 ## Bundles a runtime declares
 
 A runtime decides which stack exists, so it also decides which bundles are in

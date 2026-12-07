@@ -254,11 +254,14 @@
     domain:ks where not {[dom;d;r;c] dom[d c]~dom r c}[dom;disk;rows] each ks;
     kn:(k where native[k] in .Q.A) except bad;
     nested:kn where not {[n;r;c] all ((.Q.t?lower n c)=type each r c) or (0h=type each r c) and 0=count each r c}[native;rows] each kn;
-    if[0=count[bad]+count[domain]+count nested; :1b];
+    / a column the partition lacks: splayed upsert threw a bare 'mismatch (#3404)
+    extra:(key batch) except k;
+    if[0=count[bad]+count[domain]+count[nested]+count extra; :1b];
     '"hdb: the batch does not match the partition ",(1_string part)," - nothing was written; ",
         "; " sv ({[n;b;c] string[c],": partition ",$[" "=n c; "a general list"; n c],", batch ",$[not c in key b; "(absent)"; " "=b c; "a general list"; b c]}[native;batch] each bad),
         ({[dom;d;r;c] string[c],": partition enumerated against ",string[dom d c],", batch against ",string dom r c}[dom;disk;rows] each domain),
-        {[n;c] string[c],": partition ",n[c],", batch has a row of another type"}[native] each nested}
+        ({[n;c] string[c],": partition ",n[c],", batch has a row of another type"}[native] each nested),
+        {string[x],": batch only"} each extra}
 
 / Private: the batch with the plant's `time` column, refused when it cannot
 / be partitioned, would land in the tickerplant's dates, or would land in a
@@ -327,8 +330,8 @@
         / a visited day is written too, rows or not (#2186)
         .qetl.io.require_eod_done[root;target;dates]];
     o:opts,enlist[`target]!enlist target;
-    / Every refusal before .Q.en extends the sym file, as the append path's (#3432 COREB3-12):
-    / a refused batch's new symbols otherwise stayed in the sym file for good.
+    / Every refusal before .Q.en extends the sym file, as the append path's: a refused
+    / batch's new symbols otherwise stayed in the sym file for good (#3404, #3432 COREB3-12).
     .qetl.io.keyed_refusals[root;target;data;days;dates;strategy;o];
     data:.qetl.io.sym_locked[root;.Q.en;(root;data)];
     / NEW KEYS ARE APPENDED, not resolved into a rewrite (#1086). Every
@@ -399,10 +402,10 @@
     n}
 
 / Private: throw what a keyed write would refuse, before anything is enumerated
-/ or written (#3432 COREB3-12). Per date: resolve on the partition's first row,
-/ for its column, type, guid-key and replace-window refusals; under `fail,
-/ resolve on the partition's whole key, for a clash; and the append path's own
-/ check of each partition's types (#2329, #3389). The batch's symbols are still
+/ or written (#3432 COREB3-12). Per date: the append path's own check of the
+/ partition's types (#2329, #3389); resolve on the partition's first row, for
+/ its column, type, guid-key and replace-window refusals; and under `fail,
+/ resolve on the partition's whole key, for a clash. The batch's symbols are still
 / plain here, which these compare as the enumerated ones they will become.
 / @param data the batch, shaped by hdb_rows and not enumerated
 / @param days the partition date of each row
@@ -415,13 +418,14 @@
         part:hsym `$(string .Q.par[root;d;target]),"/";
         rows:data where days=d;
         held:not ()~key part;
+        / the append path's own check first, so a keyed batch is refused as an append is (#3404)
+        if[held and count rows; .qetl.io.require_part_types[part;rows]];
         existing:$[held; flip {x til 1&count x} each flip select from get part; 0#rows];
         .qetl.io.resolve[strategy;existing;rows;o];
         if[held and (`fail=strategy) and count[rows] and count existing;
             kc:(),o`row_key;
             ks:.qetl.query.local[`storage;{[part;kc] ?[part;();0b;kc!kc]};(part;kc)];
             .qetl.io.resolve[`fail;ks;kc#rows;o]];
-        if[held and count rows; .qetl.io.require_part_types[part;rows]];
         }[root;target;data;days;strategy;o] each dates;
     1b}
 

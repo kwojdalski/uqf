@@ -64,6 +64,11 @@ def limit_field(default: int, cap: int | None, description: str) -> Any:
 #: decodes and never frees one, so a client string with no bound grows the
 #: gateway's and every tier's symbol pool by as much as it likes. Generous
 #: for any instrument, venue, dataset or release name.
+#: These bound one request, not the pool: distinct values sent over many
+#: requests are still interned for good (FRONTPY3-8). Sending values as text
+#: does not avoid that, because comparing with a symbol column either casts
+#: back to a symbol on the tier or scans as strings, which changes getdata on
+#: every tier. That accepted limit is stated in the README.
 MAX_SYMBOL_CHARS = 256
 
 #: The most values one `in` filter may list (#3344), for the same reason:

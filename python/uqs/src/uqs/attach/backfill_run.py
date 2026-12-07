@@ -27,7 +27,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from uqs.attach import backfill_audit, backfill_owner, config
+from uqs.attach import backfill_audit, backfill_owner, config, run_log_retention
 from uqs.attach.backfill import Destination, require_verified
 from uqs.attach.backfill_plan import plan_attached
 from uqs.attach.remote import Ipc
@@ -300,6 +300,7 @@ def launch(
         )
         logs = dest.state_dir / LOGS
         logs.mkdir(parents=True, exist_ok=True)
+        run_log_retention.prune(logs, worker)  # GROWTH3-5
         log = logs / f"{worker}-{datetime.now(UTC).strftime(LOG_STAMP)}.log"
         # each waiver is on record, durably, before the runner exists to write (#1829)
         command = backfill_audit.command_of(worker, attachment, plan, mode, version, on_conflict)

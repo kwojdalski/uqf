@@ -70,6 +70,7 @@ def test_a_tunnels_ssh_can_go_on_writing_to_stderr_for_its_whole_life(tmp_path):
     progress = tmp_path / "progress"
     child = (
         "import sys\n"
+        "sys.stderr.write('debug1: Local forwarding listening on 127.0.0.1 port 1.\\n')\n"
         "for i in range(3000):\n"
         "    sys.stderr.write(f'channel {i}: open failed: connect failed: refused\\n')\n"
         "    sys.stderr.flush()\n"
@@ -99,6 +100,37 @@ def test_a_tunnel_that_dies_still_says_what_ssh_said(tmp_path):
     with pytest.raises(UqsError, match="Address already in use"):
         with tunnel.forwarded(r, [(1, 2)], popen=popen, ready=lambda _p: False):
             pass
+
+
+def test_a_port_another_listener_took_before_ssh_bound_it_is_not_ready():
+    """RACES3-6: ssh binds its -L only after authenticating; a listener that
+    took the port free_port() handed out in that window accepted, and the
+    tunnel was reported ready to it. Ready now needs ssh's own word."""
+
+    def popen(argv, **kw):
+        said = "bind [127.0.0.1]:1: Address already in use"
+        code = f"import sys, time; time.sleep(0.5); print({said!r}, file=sys.stderr); sys.exit(9)"
+        return subprocess.Popen([sys.executable, "-c", code], **kw)
+
+    r = control.Remote("uat", "uat-host", "/srv/uat", None, 5)
+    with pytest.raises(UqsError, match="Address already in use"):
+        with tunnel.forwarded(r, [(1, 2)], popen=popen, ready=lambda _p: True):
+            pytest.fail("reported ready on a port another listener holds")
+
+
+def test_a_tunnels_ssh_runs_verbose_and_without_a_control_master():
+    seen = []
+
+    def popen(argv, **kw):
+        seen.append(argv)
+        line = "debug1: Local forwarding listening on 127.0.0.1 port 1."
+        code = f"import sys, time; print({line!r}, file=sys.stderr, flush=True); time.sleep(30)"
+        return subprocess.Popen([sys.executable, "-c", code], **kw)
+
+    r = control.Remote("uat", "uat-host", "/srv/uat", None, 5)
+    with tunnel.forwarded(r, [(1, 2)], popen=popen, ready=lambda _p: True) as running:
+        assert running()
+    assert seen[0][-4:] == ["-v", "-o", "ControlPath=none", "uat-host"]
 
 
 def test_a_login_banner_before_the_process_list_is_skipped():

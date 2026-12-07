@@ -1096,3 +1096,22 @@
     f:{[l] .qf.mkt.book_pressure_at_level[enlist 100 50;enlist 40 60;l]};
     {[f;l] .qunit.assertThrows[f;l;"book_pressure_at_level: level must be a whole number of at least 0*";"level ",.Q.s1 l]}[f] each (-1;0N;1.5);
     .qt.support.assertApprox[f 1;enlist -0.0909090909;1e-9;"level 1 still reads"]};
+
+/ One whole-number rule (#3430): .qf.util.param_whole took 3f as 3 while require_levels, require_window, vpin and a
+/ stream's window refused it, so the same parameter was accepted through one door and refused through the other. They
+/ all ask .qf.util.is_whole now: an integral float is the whole number, a fraction or an infinity is refused by name.
+.qt.qf.mkt.microstructure.test_an_integral_float_is_the_whole_number_through_every_check:{[t]
+    bs:enlist 100 50 20f; as:enlist 40 60 10f;
+    / (170 - 110) % (170 + 110), by hand
+    .qt.support.assertApprox[.qf.mkt.order_book_imbalance[bs;as;3f];enlist 60%280;1e-12;"3f levels is 3 levels"];
+    .qunit.assertEquals[.qf.mkt.order_book_imbalance[bs;as;3f];.qf.mkt.order_book_imbalance[bs;as;3];"the same answer as the long"];
+    .qunit.assertEquals[.qf.mkt.rolling_ofi[1 2 3f;2f];0n 3 5f;"a 2f window is 2 rows: 1+2, 2+3"];
+    .qunit.assertEquals[.qf.mkt.book_pressure_at_level[enlist 100 50;enlist 40 60;1f];.qf.mkt.book_pressure_at_level[enlist 100 50;enlist 40 60;1];"level 1f is level 1"];
+    .qunit.assertEquals[.qf.mkt.vwmp_skew[enlist 1.1000 1.0998;enlist 100 100;enlist 1.1002 1.1004;enlist 100 100;2f];enlist 0f;"vwmp_skew takes 2f"];
+    .qunit.assertEquals[(.qf.mkt.stream_config enlist[`window]!enlist 5f)`window;5;"a stream's 5f window is 5, a long"]};
+
+.qt.qf.mkt.microstructure.test_a_fraction_or_an_infinity_is_still_refused_by_name:{[t]
+    bs:enlist 100 50 20f; as:enlist 40 60 10f;
+    {[bs;as;n] .qunit.assertThrows[{[bs;as;n] .qf.mkt.order_book_imbalance[bs;as;n]}[bs;as];n;"order_book_imbalance: n_levels must be a positive integer*";"n_levels ",.Q.s1 n]}[bs;as] each (2.5;0f;0W;0w);
+    {[w] .qunit.assertThrows[{[w] .qf.mkt.rolling_ofi[1 2 3f;w]};w;"rolling_ofi: window must be a positive integer*";"window ",.Q.s1 w]} each (1.5;0W);
+    .qunit.assertThrows[{[w] .qf.mkt.stream_config enlist[`window]!enlist w};2.5;"stream: window must be a positive integer*";"a stream's fractional window"]};

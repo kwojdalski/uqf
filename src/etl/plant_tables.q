@@ -633,7 +633,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / and, at end of day, once for each order still working with `final_status` open and its `done_time` null. An order that
 / stays open across days therefore has an open row each day and one terminal row at the end; read the latest.
 / `created_time` is the first report (pending_new or new, or the reject), `ack_time` the report `new`. `filled_qty` is
-/ the sum of the fills' last_qty, `avg_px` their quantity-weighted price, `fill_ids` their ExecIDs joined by commas -
+/ the sum of the fills' last_qty, `avg_px` their quantity-weighted price, `fill_ids` their ExecIDs joined by commas (a comma or percent inside one as %2C or %25, #3429) -
 / the values of crypto_trades.exchange_fill_id. `reject_reason` is the reject's text. `violations` counts the illegal
 / transitions the order showed before it ended (a fill that disagrees with cum_qty, cum_qty going down); they are logged
 / as they happen, and one after the end is logged but cannot change a row already published.
@@ -642,10 +642,11 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 .qetl.plant.nested[`order_lifecycle;`order_id`cl_ord_id`parent_id`reject_reason`fill_ids!"CCCCC"];
 
 / The orders order_lifecycle1 is carrying, published at end of day and read back on a restart (the job's carry, #963).
-/ One row per order the job still holds: the working ones, and those that ended since the last end of day, kept so a
-/ report arriving after the end is recognized as one. The columns are order_lifecycle's, then what the job needs to go
+/ One row per order still working at the end of the day: the job drops the orders that ended then, and a restart holds
+/ what the running job does (#3429; a snapshot written before then also holds the day's ended orders, which a restart
+/ drops). The columns are order_lifecycle's, then what the job needs to go
 / on: `okey` (venue and first ClOrdID as a symbol), `status` (its current state), `chain` (every ClOrdID the order has
-/ had, comma-joined), `cum_qty` (the last CumQty reported). `carried_to` is the plant time of the last batch applied.
+/ had, comma-joined and encoded as fill_ids is), `cum_qty` (the last CumQty reported). `carried_to` is the plant time of the last batch applied.
 / Not a table to query: order_lifecycle is.
 .qetl.plant.order_open:([]time:`timestamp$(); okey:`symbol$(); venue:`symbol$(); sym:`g#`symbol$(); order_id:(); cl_ord_id:(); parent_id:(); side:`long$(); order_qty:`float$(); price:`float$(); created_time:`timestamp$(); ack_time:`timestamp$(); first_fill_time:`timestamp$(); last_fill_time:`timestamp$(); done_time:`timestamp$(); status:`symbol$(); filled_qty:`float$(); avg_px:`float$(); n_fills:`long$(); n_replaces:`long$(); reject_reason:(); fill_ids:(); violations:`long$(); chain:(); cum_qty:`float$(); carried_to:`timestamp$())
 .qetl.plant.nested[`order_open;`order_id`cl_ord_id`parent_id`reject_reason`fill_ids`chain!"CCCCCC"];

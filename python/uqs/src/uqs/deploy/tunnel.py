@@ -24,6 +24,7 @@ gateway session does not reach it; `tunnel()` ends it on every way out.
 from __future__ import annotations
 
 import json
+import re
 import socket
 import subprocess
 import threading
@@ -46,6 +47,10 @@ READY_GRACE = 5.0
 #: How many of ssh's last stderr lines are kept for its refusal: the pipe is
 #: drained for the tunnel's whole life, and only this tail is held.
 STDERR_TAIL = 50
+#: What `ssh -v` says once it has bound a `-L` local port itself - the proof
+#: that a port which accepts is this ssh's, not another listener's that took
+#: it between free_port() and ssh's bind (RACES3-6).
+LISTENING = re.compile(r"^debug\d+: Local forwarding listening on \S+ port (\d+)")
 
 Runner = Callable[..., subprocess.CompletedProcess]
 #: subprocess.Popen, or a test's stand-in with its poll/terminate/wait.
@@ -280,8 +285,11 @@ def forwarded(
     """One ssh holding every (local, remote) forward, for the `with` block:
     ready once each local port accepts, ended however the block is left.
     Yields whether that ssh still runs: a local port that accepts after it
-    has gone is some other listener's (#3390)."""
+    has gone is some other listener's (#3390). A port is ready only once ssh
+    has said it listens there (LISTENING), and ControlPath=none keeps a
+    ControlMaster, which binds for its clients unreported, out of it."""
     argv = forwards_argv(r.host, r.connect_timeout, forwards)
+    argv[-1:-1] = ["-v", "-o", "ControlPath=none"]
     try:
         proc = popen(
             argv,
@@ -301,8 +309,9 @@ def forwarded(
         _stop(proc)
 
 
-#: ssh's stderr tail, and the thread filling it (None for a stand-in without one).
-Drain = tuple[deque[str], threading.Thread | None]
+#: ssh's stderr tail (no -v debug lines), the thread filling it and the ports ssh
+#: said it bound - both None for a stand-in without a stderr: `ready` judges it.
+Drain = tuple[deque[str], threading.Thread | None, set[int] | None]
 
 
 def _drain(proc: subprocess.Popen) -> Drain:
@@ -312,10 +321,22 @@ def _drain(proc: subprocess.Popen) -> Drain:
     tail: deque[str] = deque(maxlen=STDERR_TAIL)
     stream = getattr(proc, "stderr", None)
     if stream is None:
-        return tail, None
-    thread = threading.Thread(target=tail.extend, args=(stream,), daemon=True)
+        return tail, None, None
+    listening: set[int] = set()
+    thread = threading.Thread(target=_read, args=(stream, tail, listening), daemon=True)
     thread.start()
-    return tail, thread
+    return tail, thread, listening
+
+
+def _read(stream: Any, tail: deque[str], listening: set[int]) -> None:
+    """Each stderr line: a bind ssh reports goes to `listening`, its other
+    debug lines are dropped, and what is left is the tail a refusal quotes."""
+    for line in stream:
+        bound = LISTENING.match(line)
+        if bound:
+            listening.add(int(bound.group(1)))
+        elif not line.startswith("debug"):
+            tail.append(line)
 
 
 def _wait_ready(
@@ -339,7 +360,10 @@ def _wait_ready(
                 f"(ssh exit {code}){': ' + said if said else ''} - check that "
                 f"`ssh -o BatchMode=yes {r.host} true` works"
             )
-        pending = [local for local in pending if not ready(local)]
+        heard = drain[2]
+        pending = [
+            local for local in pending if not ((heard is None or local in heard) and ready(local))
+        ]
         if not pending:
             return
         if time.monotonic() >= limit:
@@ -353,7 +377,7 @@ def _wait_ready(
 def _stderr(proc: subprocess.Popen, drain: Drain) -> str:
     """What ssh said - read through remote.diagnostic, so without its own
     notices - at most a few lines. ssh has exited, so the drain ends soon."""
-    tail, thread = drain
+    tail, thread, _listening = drain
     if thread is not None:
         thread.join(timeout=2)
     try:

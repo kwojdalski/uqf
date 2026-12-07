@@ -155,3 +155,18 @@
     exe:([] source_time:.qt.qpipe.transform.exec_benchmark.t0+1000000000*20 30; venue:2#`V1; sym:2#`X; side:1 -1; size:1 0w; price:0 100.05; fill_id:("a1";"a2"); clock:2#`venue);
     .qunit.assertEquals[.qpipe.transform.exec_benchmark.keep exe;00b;"a fill at 0 and one of infinite size are not kept"];
     .qunit.assertEquals[count .qpipe.transform.exec_benchmark.fill_rows_live[exe;bk];0;"nor judged"]};
+
+/ Parent ids are matched as strings, as fill ids are: one interned per parent grew the symbol pool for the life of a
+/ backfill process, window after window (#3430).
+.qt.qpipe.transform.exec_benchmark.test_parent_ids_are_never_interned:{[t]
+    batch:{[k;n]
+        ids:{"q3430parent",string x} each k+til n;
+        fo:([] fill_id:{"q3430fill",string x} each k+til n; parent_id:ids; placed_time:n#.qt.qpipe.transform.exec_benchmark.t0; liquidity:n#`aggressive);
+        po:([] parent_id:ids; sym:n#`X; side:n#1; decision_time:n#.qt.qpipe.transform.exec_benchmark.t0; start_time:n#.qt.qpipe.transform.exec_benchmark.t0; end_time:n#.qt.qpipe.transform.exec_benchmark.t0+0D01; total_qty:n#1f; limit_price:n#0n);
+        exe:([] source_time:n#.qt.qpipe.transform.exec_benchmark.t0+0D00:00:01; venue:n#`V1; sym:n#`X; side:n#1; size:n#1f; price:n#100f; fill_id:fo`fill_id; clock:n#`venue);
+        .qpipe.transform.exec_benchmark.fills_of[exe;fo;po]};
+    batch[0;10];
+    s0:.Q.w[]`syms;
+    p:batch[1000;500];
+    .qunit.assertEquals[(.Q.w[]`syms)-s0;0;"500 new parents intern no symbol"];
+    .qunit.assertEquals[(distinct p[`t]`level;first p[`t]`parent_id;first p[`parents]`parent_id);(enlist `parent;"q3430parent1000";"q3430parent1000");"each fill is a parent row, its parent id a string"]};

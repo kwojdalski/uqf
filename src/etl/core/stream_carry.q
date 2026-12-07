@@ -33,6 +33,12 @@
 /   roll          with no snapshot; catch_up (stream_carry_recovery.q) first
 /                 replays the logs since the last end of day it saw (#1072).
 / .
+/ A carry may declare `keep`, a function of the state's rows (unkeyed) returning the
+/ rows a snapshot carries: the snapshot publishes only those, and a restore keeps only
+/ those of what it reads, so a snapshot published before the job declared it is read
+/ the same way (#3429: order_lifecycle drops its ended orders at end of day, after the
+/ snapshot, and a restart restored them).
+/ .
 / What a recording holds is capped (`cap` rows, default 100000), because a
 / log with no snapshot - an empty book yesterday - is recorded to its end.
 / Only the batches of the tables the state folds are recorded - the carry's
@@ -67,7 +73,8 @@
     if[not -11h=type c`state; 'who,"'s state must be the name of a variable in the job's namespace"];
     if[not (c`table) in (),decl`outputs; 'who,"'s table ",string[c`table]," must be one the job publishes"];
     if[not replays; 'who," needs replay 1b - the snapshot is read back by a replay"];
-    .qetl.declared.refuse_unknown[who;"a carry";c;`state`table`cap`inputs];
+    .qetl.declared.refuse_unknown[who;"a carry";c;`state`table`cap`inputs`keep];
+    if[$[`keep in key c; not .qetl.declared.callable c`keep; 0b]; 'who,"'s keep must be a function of the state's rows, returning the rows a snapshot carries"];
     if[`inputs in key c;
         if[not $[11h=abs type c`inputs; 0<count c`inputs; 0b]; 'who,"'s inputs must be a symbol list: the tables whose batches change ",string[c`state]];
         if[count stray:((),c`inputs) except (),decl`subscribe_to;
@@ -121,6 +128,10 @@
     c:.qetl.job.stream.def[job]`carry;
     $[`inputs in key c; ((),tbls) inter (),c`inputs; ((),tbls) except c`table]}
 
+/ Private: the rows of a job's state its snapshot carries - all of them, or those its carry's `keep` returns (#3429).
+/ @private
+.qetl.job.stream.carry_keep:{[job;rows] c:.qetl.job.stream.def[job]`carry; $[`keep in key c; (c`keep) rows; rows]}
+
 / Private: how many rows a job's carry may hold during a replay.
 / @private
 .qetl.job.stream.carry_cap:{[job] $[`cap in key .qetl.job.stream.def[job]`carry; .qetl.job.stream.def[job][`carry]`cap; 100000]}
@@ -157,7 +168,7 @@
     cur:get v;
     if[count lacks:(cols 0!cur) except cols x;
         '"carry snapshot on ",string[c`table]," lacks ",(", " sv string lacks),", which ",string[c`state]," now has - the state changed shape since it was published"];
-    rows:(cols 0!cur)#x;
+    rows:.qetl.job.stream.carry_keep[job;(cols 0!cur)#x];
     v set $[99h=type cur; (keys cur) xkey rows; rows];
     / The state now holds what the snapshot applied, so the next snapshot says
     / so too (#2337). Neither null nor -0Wp (max over nulls) is a boundary.
@@ -176,7 +187,7 @@
 / @eg .qetl.job.stream.snapshot[`fx_positions]
 .qetl.job.stream.snapshot:{[job]
     c:.qetl.job.stream.def[job]`carry;
-    rows:0!get ` sv (.qetl.job.stream.def[job]`ns),c`state;
+    rows:.qetl.job.stream.carry_keep[job;0!get ` sv (.qetl.job.stream.def[job]`ns),c`state];
     if[count rows;
         hwm:$[job in key .qetl.job.stream.carried_to; .qetl.job.stream.carried_to job; 0Np];
         rows:update carried_to:hwm from rows;

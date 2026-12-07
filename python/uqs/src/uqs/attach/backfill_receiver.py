@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from uqs.attach import backfill_owner, config, receiver_contract
+from uqs.attach import backfill_owner, config, receiver_contract, run_log_retention
 from uqs.attach.backfill import Destination, require_verified
 from uqs.attach.backfill_admission import admit
 from uqs.attach.backfill_coordination import assess
@@ -112,6 +112,7 @@ def receive(
         ]  # fmt: skip
         logs = dest.state_dir / LOGS
         logs.mkdir(parents=True, exist_ok=True)
+        run_log_retention.prune(logs, receiver)  # GROWTH3-5
         log = logs / f"{receiver}-{datetime.now(UTC).strftime(LOG_STAMP)}.log"
         env = {**os.environ, REACH_PASSWORD_ENV: att.stack.password()}
         try:

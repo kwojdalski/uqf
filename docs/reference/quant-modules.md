@@ -154,16 +154,18 @@ if one of them were. A module leaves this list when a job under `src/etl/` or
 ## Markout attribution routes
 
 `.qf.mkt.cross_decomp` picks the shortest chain through the books that exist,
-which is right for pricing a cross and wrong for attributing a markout: USDPLN
-would be attributed to EURUSD+EURPLN until a USDPLN book appeared, then to
-USDPLN. `.qf.mkt.attribution_route[pair]` generates the legs (and which to
-invert) from a compact convention instead, so a route depends on the pair and
-the convention version only, never on which books exist.
-`.qf.exec.cross_markout_attribution` allocates a signed markout along that
-route: a prescribed leg whose own book is missing is `unavailable` (null
-allocation), never rerouted; an explicit `residual` row (reference-price total
-less allocations) makes legs plus residual equal the total; every row records
-the convention `version`. Generic shortest-path pricing is unchanged.
+bridging through the convention's currencies first (USD, then EUR, on a tie), so
+a crypto book such as BTCCAD bridges only when no chain of currencies does. That
+is right for pricing a cross and wrong for attributing a markout: USDPLN would
+be attributed to EURUSD+EURPLN until a USDPLN book appeared, then to USDPLN.
+`.qf.mkt.attribution_route[pair]` generates the legs (and which to invert) from
+a compact convention instead, so a route depends on the pair and the convention
+version only, never on which books exist. `.qf.exec.cross_markout_attribution`
+allocates a signed markout along that route: a prescribed leg whose own book is
+missing is `unavailable` (null allocation), never rerouted; an explicit
+`residual` row (reference-price total less allocations) makes legs plus residual
+equal the total; every row records the convention `version`. Generic
+shortest-path pricing is unchanged.
 
 **The default convention (`proposed_v1`) is PROPOSED and has not been approved
 by any desk.** Its rules, each with its rationale, are in the header of

@@ -299,8 +299,10 @@
 .qf.mkt.vpin:{[tape;bucket_volume;n_buckets]
     .qf.mkt.require_tape tape;
     .qf.mkt.require_one_sym[`vpin;tape];
-    if[not $[(type n_buckets) in -5 -6 -7h; n_buckets>=1; 0b];
+    / is_whole's rule, the one every whole-number param here takes: 50f is 50 buckets (#3430)
+    if[not .qf.util.is_whole[n_buckets;1];
         '"vpin: n_buckets must be a positive integer number of buckets, got ",.Q.s1 n_buckets];
+    n_buckets:`long$n_buckets;
     buckets:.qf.mkt.volume_buckets[tape;bucket_volume];
     if[0=count buckets; :select bucket, end_time, vpin:`float$() from buckets];
     imb:buckets`imbalance;

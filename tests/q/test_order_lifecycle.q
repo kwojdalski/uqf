@@ -226,7 +226,7 @@
 .qt.qpipe.job.order_lifecycle.test_the_job_publishes_only_the_declared_tables:{[t]
     d:.qetl.job.stream.def `order_lifecycle;
     .qunit.assertEquals[d`outputs;`order_lifecycle`order_open;"the lifecycle and its carry"];
-    .qunit.assertEquals[d`carry;`state`table!(`open;`order_open);"the carry is the working orders"];
+    .qunit.assertEquals[d`carry;`state`table`keep!(`open;`order_open;.qpipe.transform.order_lifecycle.drop_ended);"the carry is the working orders (#3429)"];
     .qunit.assertEquals[cols .qpipe.transform.order_lifecycle.fresh[];(cols .qetl.plant.published `order_open) except `carried_to;"the state is order_open without its stamp, key first"]};
 
 / What tests/q/test_job_output_contracts.q drives: a parent's reports, a part-filled order left working, end of day, and the shell's snapshot, so order_lifecycle (ended and open) and order_open are all published, held to the plant's shapes.
@@ -321,3 +321,72 @@
     .qetl.job.stream.wire[`order_lifecycle;{[t;x] '"tickerplant down"}];
     @[.qpipe.job.order_lifecycle.on_batch[`order_events];first_half;{x}];
     .qunit.assertEquals[.qpipe.job.order_lifecycle.open;want;"the state is the one a working publish leaves"]};
+
+/ --- ids with a comma, and ended orders across a restart (#3429) -----------------
+
+/ order_events rows from report dicts, stamped by the plant at their source_time.
+.qt.qpipe.job.order_lifecycle.events_of:{[ds]
+    ev:(.qetl.plant.published `order_events) upsert .qt.qpipe.job.order_lifecycle.report each ds;
+    `time xcols update time:source_time from ev}
+
+/ ETLINST3-4: a chain re-split on commas lost a replace to ClOrdID "C2,X" when its fill came in a later batch.
+.qt.qpipe.job.order_lifecycle.test_a_clordid_with_a_comma_follows_its_chain_across_batches:{[t]
+    t0:.qt.qpipe.job.order_lifecycle.t0;
+    ev:.qetl.plant.published[`order_events] upsert .qt.qpipe.job.order_lifecycle.report each (
+        `source_time`exec_id`exec_type`ord_status`order_qty`price!(t0;"E1";`new;`new;1f;100f);
+        `source_time`exec_id`cl_ord_id`orig_cl_ord_id`exec_type`ord_status!(t0+1;"E2";"C2,X";"C1";`replaced;`replaced);
+        `source_time`exec_id`cl_ord_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+2;"E3";"C2,X";`fill;`filled;1f;100f;1f));
+    one:.qpipe.transform.order_lifecycle.apply[.qpipe.transform.order_lifecycle.fresh[];ev];
+    r1:.qpipe.transform.order_lifecycle.apply[.qpipe.transform.order_lifecycle.fresh[];2#ev];
+    two:.qpipe.transform.order_lifecycle.apply[r1`state;2_ev];
+    .qunit.assertEquals[(count one`done;count two`done);1 1;"the fill ends the order in one batch and in two"];
+    .qunit.assertEquals[count two`violations;0;"and no report is an unknown_order"];
+    .qunit.assertEquals[.qpipe.transform.order_lifecycle.ids first exec chain from 0!two`state;("C1";"C2,X");"the chain holds the ClOrdID whole"]};
+
+/ ETLINST3-4: an ExecID with a comma split into two ids, so another ExecID that was one of the halves read as a duplicate.
+.qt.qpipe.job.order_lifecycle.test_an_exec_id_with_a_comma_is_one_exec_id:{[t]
+    t0:.qt.qpipe.job.order_lifecycle.t0;
+    r:.qt.qpipe.job.order_lifecycle.machine (
+        `source_time`exec_id`exec_type`ord_status`order_qty`price!(t0;"E0";`new;`new;2f;100f);
+        `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+1;"E1,X";`partial_fill;`partially_filled;1f;100f;1f);
+        `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+2;"E1,X";`partial_fill;`partially_filled;1f;100f;1f);
+        `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+3;"E1";`fill;`filled;1f;100f;2f));
+    .qunit.assertEquals[r[`violations]`name;enlist `duplicate_exec_id;"only the second report of E1,X is a duplicate - E1 is not"];
+    d:first r`done;
+    .qunit.assertEquals[(d`n_fills;d`filled_qty);(2;2f);"both fills are applied"];
+    .qunit.assertEquals[.qpipe.transform.order_lifecycle.ids d`fill_ids;("E1,X";"E1");"and fill_ids gives each ExecID back whole"]};
+
+/ ETLINST3-9: the snapshot carried the day's ended orders, which the running job drops at end of day, so a report of one
+/ after the roll was an unknown_order live and a fill_after_terminal after a restart. The carry now keeps only the
+/ working orders - and drops the ended ones from a snapshot written before it did.
+.qt.qpipe.job.order_lifecycle.test_a_restart_holds_no_order_the_running_job_dropped_at_end_of_day:{[t]
+    t0:2026.10.09D23:00:00;
+    d1:.qt.qpipe.job.order_lifecycle.events_of (
+        `source_time`exec_id`exec_type`ord_status`order_qty`price!(t0;"E1";`new;`new;1f;100f);
+        `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+1;"E2";`fill;`filled;1f;100f;1f);
+        `source_time`exec_id`cl_ord_id`exec_type`ord_status`order_qty`price!(t0+2;"E3";"C9";`new;`new;1f;100f));
+    late:.qt.qpipe.job.order_lifecycle.events_of enlist `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(2026.10.10D00:00:05;"E4";`fill;`filled;1f;100f;1f);
+    .qt.fixture.dropcopy.ready `order_lifecycle;
+    h:.qetl.job.stream.handler `order_lifecycle;
+    h[`order_events;d1];
+    .qunit.assertEquals[.qetl.job.stream.snapshot `order_lifecycle;1;"the snapshot carries the working order only"];
+    snap:update time:2026.10.10D00:00:01 from .qt.fixture.dropcopy.rows_of `order_open;
+    .qpipe.job.order_lifecycle.on_endofday 2026.10.09;
+    .qpipe.job.order_lifecycle.violations:(`symbol$())!`long$();
+    h[`order_events;late];
+    left:(.qpipe.job.order_lifecycle.open;.qpipe.job.order_lifecycle.violations);
+    .qunit.assertEquals[last left;enlist[`unknown_order]!enlist 1;"live, the late report is of an order the job no longer holds"];
+    / a snapshot written before the carry kept only working orders holds the ended one too
+    old:update time:2026.10.10D00:00:01, carried_to:max d1`time from 0!.qpipe.transform.order_lifecycle.apply[.qpipe.transform.order_lifecycle.fresh[];delete time from d1]`state;
+    .qunit.assertEquals[2;count old;"the old snapshot held the ended order"];
+    .qunit.assertEquals[.qt.qpipe.job.order_lifecycle.restarted[h;late] each (snap;(cols snap)#old);(left;left);"restarted from either snapshot, the job holds and counts what the running one does"]};
+
+/ The job restarted into a log that opens with snapshot s and then holds the reports late: its state and its counts.
+.qt.qpipe.job.order_lifecycle.restarted:{[h;late;s]
+    .qetl.job.stream.reset `order_lifecycle;
+    `.qetl.job.stream.replaying set 1b;
+    h[`order_open;s];
+    h[`order_events;late];
+    `.qetl.job.stream.replaying set 0b;
+    .qetl.job.stream.replayed `order_lifecycle;
+    (.qpipe.job.order_lifecycle.open;.qpipe.job.order_lifecycle.violations)}

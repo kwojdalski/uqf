@@ -587,7 +587,7 @@
     .qunit.assertEquals[.qetl.job.bounded.read_span[cfg;spec`range_from;spec`range_to];1D;"the width is the widest window of a longer range, and demo_deals reads no more"];
     .qunit.assertEquals[.qetl.job.bounded.require_read_span[`demo_deals_backfill;cfg;spec,enlist[`max_read_span]!enlist 1D];spec,enlist[`max_read_span]!enlist 1D;"at the cap is allowed"];
     .qunit.assertThrows[{.qetl.job.bounded.require_read_span[`demo_deals_backfill;.qetl.job.bounded.def `demo_deals_backfill;x]};spec,enlist[`max_read_span]!enlist 0D12:00;
-        "max_read_span: demo_deals_backfill's widest window reads 1D00:00:00.000000000 (the window 1D00:00:00.000000000 plus the source's read margin 0D00:00:00.000000000), over -max_read_span 0D12:00:00.000000000 - not clipped*";
+        "max_read_span: demo_deals_backfill's widest window reads 1D00:00:00.000000000, over -max_read_span 0D12:00:00.000000000 - not clipped: narrow the range or the worker's width, or raise the cap*";
         "the span, its parts and the cap are stated"];
     .qunit.assertThrows[{.qetl.job.bounded.validate[`demo_deals_backfill;x]};(enlist[`source_version]!enlist `v1),spec,enlist[`max_read_span]!enlist 0D12:00;"*over -max_read_span*";"refused by validate too, before anything is opened"]};
 

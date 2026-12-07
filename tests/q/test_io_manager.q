@@ -231,7 +231,7 @@
     .qetl.io.write_keyed[m;`iodeals;.qt.qetl.io.deals[];up];
     before:get ` sv root,`sym;
     b:([] deal_time:enlist 2026.01.02D10:00:00.000000000; sym:enlist `JUNKONE; notional:enlist 5);
-    .qunit.assertThrows[.qetl.io.write_keyed[m;`iodeals;;up];b;"*batch types differ*";"another column type is refused"];
+    .qunit.assertThrows[.qetl.io.write_keyed[m;`iodeals;;up];b;"hdb: the batch does not match the partition*";"another column type is refused"];
     b:([] deal_time:2#2026.01.02D10:00:00.000000000; sym:`GBPUSD`JUNKTWO; notional:5e6 6e6);
     .qunit.assertThrows[.qetl.io.write_keyed[m;`iodeals;;@[up;`on_conflict;:;`fail]];b;"on_conflict fail: 1 row(s)*";"a clash is refused"];
     .qunit.assertEquals[get ` sv root,`sym;before;"neither refused batch added a symbol to the sym file"]};

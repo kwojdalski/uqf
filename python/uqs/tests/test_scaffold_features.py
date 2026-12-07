@@ -23,7 +23,7 @@ from uqs.model.declarations import declaration_calls, symbols
 from uqs.paths import UqsError
 from uqs.scaffold import jobs, profile, templates
 from uqs.scaffold import worker as backfill
-from uqs.scaffold.columns import definition_columns, parse_columns
+from uqs.scaffold.columns import Shape, definition_columns, parse_columns
 from uqs.scaffold.normalizer import normalizer
 
 UQF_ROOT = Path(__file__).resolve().parents[3]
@@ -711,8 +711,9 @@ def test_a_job_publishing_several_tables_needs_dataset_to_choose():
     [
         ("nope", None, None, "'nope' is not a streaming job"),
         ("crypto_markout", "trades", None, "trades is not a table crypto_markout publishes"),
-        # #3396 CLIB3-14: a shape from --schema-from is refused too, so both are named
-        ("crypto_markout", None, "a:float", "drop --schema or --schema-from"),
+        # #3434 CLIB3-14: the refusal names the flag that was given
+        ("crypto_markout", None, "a:float", r"drop --schema$"),
+        ("crypto_markout", None, Shape((("a", "0n"),)), r"drop --schema-from$"),
         ("cross", None, None, "publishes nothing"),
     ],
 )

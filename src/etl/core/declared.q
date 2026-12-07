@@ -40,7 +40,7 @@
 / .
 / REDECLARING A NAME. The rule is "the same declaration again passes (a reload re-runs
 / its file); a different one under a held name is refused" (refuse_redeclared), and it
-/ holds for a bounded worker, a source and a retention. Three declarations differ on
+/ holds for a bounded worker, a source, a retention and a compression policy. Three declarations differ on
 / purpose: a streaming job refuses even an identical one, because a second declaration
 / would wire its buffers and publish again (#2858); a transform may be redefined while no
 / job applies it, and refuses a changed contract once one does (refuse_breaking_redefine,

@@ -2002,6 +2002,8 @@ src/etl/transforms/markout_variants.q	.qpipe.transform.markout_variants.calc	tes
 src/etl/transforms/markout_variants.q	.qpipe.transform.markout_variants.ids	test_docstring_examples.q,test_variant_run.q
 src/etl/transforms/markout_variants.q	.qpipe.transform.markout_variants.pin	test_docstring_examples.q,test_variant_run.q
 src/etl/transforms/markout_variants.q	.qpipe.transform.markout_variants.under	test_docstring_examples.q,test_variant_run.q
+src/etl/transforms/order_lifecycle.q	.qpipe.transform.order_lifecycle.encode_id	test_docstring_examples.q,test_hdb_order_lifecycle_backfill.q,test_order_lifecycle.q
+src/etl/transforms/order_lifecycle.q	.qpipe.transform.order_lifecycle.ids	test_docstring_examples.q,test_hdb_order_lifecycle_backfill.q,test_order_lifecycle.q
 src/etl/transforms/order_outcome.q	.qpipe.transform.order_outcome.status_map	test_docstring_examples.q,test_order_outcomes.q
 src/etl/transforms/order_outcome.q	.qpipe.transform.order_outcome.translate	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_order_quality_backfill.q,test_job_output_contracts.q,test_order_outcomes.q,test_order_quality.q,test_transform.q
 src/etl/transforms/order_quality.q	.qpipe.transform.order_quality.requests	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_order_quality_backfill.q,test_job_output_contracts.q,test_order_outcomes.q,test_order_quality.q,test_replay_equivalence.q,test_transform.q
@@ -2391,4 +2393,8 @@ src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.line_end	te
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.position_path	test_dropcopy_file_feed.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.saved_position	test_dropcopy_file_feed.q
 src/etl/sources/hdb_dropcopy_message.q	.qpipe.source.hdb_dropcopy_message.topics	test_docstring_examples.q,test_hdb_order_events_backfill.q
+src/etl/transforms/exec_benchmark.q	.qpipe.transform.exec_benchmark.parent_strings	test_docstring_examples.q,test_exec_benchmark.q,test_exec_benchmark_fills.q
+src/execution/benchmarks.q	.qf.exec.bench_zone_local	test_benchmarks_market.q,test_docstring_examples.q
+src/execution/benchmarks.q	.qf.exec.bench_zone_utc	test_benchmarks_market.q,test_docstring_examples.q
+src/foundation/schema.q	.qf.util.is_whole	test_docstring_examples.q,test_microstructure.q,test_schema.q
 src/market_data/volatility.q	.qf.mkt.vol_is_price	test_docstring_examples.q,test_volatility.q,test_volatility_ticks.q
