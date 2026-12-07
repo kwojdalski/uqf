@@ -719,10 +719,17 @@ sub_arm_resubscribe:{[handle_name]
 / @throws error if handed something that isn't a table, keyed table or dict
 as_table:{[data]
     t:type data;
-    / invariant 2 (unkey a keyed table) and invariant 3 (a dict of one row's
-    / values is one row - atoms, a string id (#3189), a ladder) are the
-    / streaming contract's own reading of a batch, so the two cannot drift (#3341)
-    if[t in 98 99h; :.qetl.job.stream.as_rows[$[t=99h; key data; cols data];data]];
+    / invariant 2: a keyed table goes out unkeyed. Invariant 3: a dict is ONE
+    / row when any value is an atom or every value a string (a string id
+    / #3189, a ladder), else flipped to N rows - the rule of
+    / .qetl.job.stream.as_rows, the streaming contract's reading of a batch
+    / (#3341). Written out, not called: replay_hdb.q loads this file without
+    / src/etl; test_stream_job.q holds the two to the same answers.
+    if[98h=t; :data];
+    if[99h=t;
+        if[.Q.qt data; :0!data];
+        vt:type each value data;
+        :$[(any vt<0) or all vt=10h; enlist data; flip data]];
     '"qtorq.publish: expected a table, keyed table or dict, got type ",string t}
 
 / Private: is this the list-of-columns form - one vector per column, no

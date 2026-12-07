@@ -929,7 +929,9 @@
     `.qt.qetl.job.stream.sent set ();
     .qunit.assertEquals[.qtorq.publish[.qt.qetl.job.stream.fake_handle;`market_data;md];1;"publish sends the ladder row as one row"];
     .qunit.assertEquals[.qt.qetl.job.stream.sent[0;2;4];enlist 1.1 1.09;"its ladder one cell"];
-    .qunit.assertEquals[count .qetl.job.stream.as_rows[`sym`px;`sym`px!(`X`Y;1 2f)];2;"a dict of vectors is still N rows"]};
+    .qunit.assertEquals[count .qetl.job.stream.as_rows[`sym`px;`sym`px!(`X`Y;1 2f)];2;"a dict of vectors is still N rows"];
+    cases:(ex;md;`sym`px!(`X`Y;1 2f);`a`b!("xy";"zw");([k:`a`b] v:1 2);([] a:1 2));
+    .qunit.assertEquals[.qtorq.as_table each cases;{.qetl.job.stream.as_rows[$[98h=type x; cols x; key x];x]} each cases;"publish's copy of the rule gives the contract's answer"]};
 
 .qt.qetl.job.stream.test_the_adapter_publishes_nothing_for_empty_columns:{[t]
     `.qt.qetl.job.stream.sent set ();
