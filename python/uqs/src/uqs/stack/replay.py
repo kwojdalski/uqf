@@ -284,7 +284,9 @@ def plan(
     has already been stopped. A `base_port` that is only the runtime's default
     (`base_port_given` False) must be the running plant's `-stackid`.
     """
-    given = {"--tplogdir": log_dir, "--schema-file": schema_file, "--hdb": hdb_dir}
+    # --hdb is not a plant's to supply: it comes from the hdb process alone
+    # (running_hdb_dir), so leaving it out needs no running tickerplant (#3398).
+    given = {"--tplogdir": log_dir, "--schema-file": schema_file}
     missing = tuple(flag for flag, value in given.items() if value is None)
     if base_port is None:
         missing += ("--base-port",)

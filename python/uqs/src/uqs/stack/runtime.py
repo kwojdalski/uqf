@@ -167,7 +167,7 @@ def run_torq_sh(
     capture: bool = False,
     timeout: float | None = None,
     selected: Sequence[str] | None = None,
-    skips: start_overrides.Overrides = start_overrides.NONE,
+    skips: start_overrides.Overrides | None = None,
     lock_wait: float | None = None,
     before: Callable[[], subprocess.CompletedProcess[str]] | None = None,
 ) -> subprocess.CompletedProcess[str]:
@@ -188,7 +188,7 @@ def run_torq_sh(
     one.
 
     `selected` is a profile start's set: what TorQ discovers (stack/deployment.py).
-    `skips` names refusals to skip for this start (stack/start_overrides.py).
+    `skips` names refusals to skip (stack/start_overrides.py); None, none offered.
 
     From bootstrap to torq.sh's exit the stack's lifecycle lock is held
     (stack/generated.py, #2028), so two commands on one stack - `uqs` and the

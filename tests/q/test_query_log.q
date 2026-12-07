@@ -117,3 +117,16 @@
     .qunit.assertEquals[f`qsql;"as-of search of market_data: keys sym, source; as-of column source_time; match none; probes 2";"it says what was asked"];
     .qunit.assertEquals[f`rows;count .qt.qetl.query.books;"and the books it matched are its rows"];
     .qunit.assertTrue[(count lines)>1;"the date-only partition read beneath it is a logged query of its own"]}
+
+/ #3404 COREB3-5: a source with supporting inputs returns a dictionary of tables; its rows are theirs.
+.qt.qetl.query.test_a_dictionary_of_tables_logs_the_rows_of_its_tables:{[t]
+    lines:.qt.qetl.query.logged {.qetl.query.local[`storage;{[a] `trades`quotes!(([] px:1000#1f);([] bid:500#1f))};enlist 0]};
+    .qunit.assertEquals[(first lines)[3]`rows;1500;"1000 + 500 rows, not the 2 inputs"];
+    .qunit.assertEquals[.qetl.query.rows ([k:1 2] v:3 4);2;"a keyed table counts its rows"]};
+
+/ #3404 COREB3-14: a local source's line names the HDB and the query, not the reader projection's body.
+.qt.qetl.query.test_a_local_source_line_names_the_hdb_not_the_reader_body:{[t]
+    lines:.qt.qetl.query.logged {.qetl.source.local[`:/no/such/hdb;{[read;a;b] ([] x:a,b)};1;2]};
+    f:(first lines)[3];
+    .qunit.assertEquals[(f`qsql_form;f`qsql);(`local;"hdb [1; 2) through {[read;a;b] ([] x:a,b)}");"the HDB's name, the bounds and the query's text"];
+    .qunit.assertFalse[f[`qsql] like "*local_read*";"no reader body"]};

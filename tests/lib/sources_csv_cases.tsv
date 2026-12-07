@@ -21,6 +21,7 @@ an extra column	source,transport,setting,secret_env,password\n		password is not 
 a missing column	source,transport,setting\n		its header lacks secret_env
 columns out of order	transport,source,setting,secret_env\n		its columns must be in the order source, transport, setting, secret_env
 an empty file	\n		empty - it needs a header, source, transport, setting, secret_env
+a quoted header name	"source",transport,setting,secret_env\n		its header lacks source
 two mistakes: a transport, then a quote	source,transport,setting,secret_env\na,bogus,x,\nb,odbc,"y"z,\n		line 3 has text after a quoted field's closing quote
 two mistakes: a secret inline, then a duplicate	source,transport,setting,secret_env\na,odbc,DRIVER=x;PWD=hunter2,\nb,odbc,x,\nb,odbc,y,\n		b has more than one row - lines 3, 4
 a carriage return inside a setting	source,transport,setting,secret_env\nmss,odbc,x\r,\n	mss|odbc|x\r|	accepted

@@ -8,7 +8,8 @@
 / loaded the equity files to be told what is not crypto. The answer belongs to
 / neither dataset, so it is here, in the core every process loads.
 / .
-/ A venue belongs to exactly one market:
+/ A venue belongs to exactly one market (a null venue is no venue, and in none;
+/ the closed lists match without regard to case):
 / .
 /   equity   a closed list - the exchanges the equity feed fills on
 /   fx       a closed list - the FX feed's one venue
@@ -51,14 +52,18 @@
 / Every market there is.
 .qetl.venue.markets:(key .qetl.venue.closed),.qetl.venue.open
 
-/ The market of each venue.
+/ The market of each venue. The closed lists match without regard to case
+/ (xnas is XNAS, an equity venue, not crypto), and a null venue is no venue:
+/ its market is null, so it is in no market.
 / @param venues a symbol list of venues, as `executions`venue` (a book's `source` is the same name)
-/ @return a symbol list, one market each
+/ @return a symbol list, one market each, null for a null venue
 / @eg .qetl.venue.market_of `XNAS`fx`binance_spot  ->  `equity`fx`crypto
+/ @eg .qetl.venue.market_of ``xnas  ->  ``equity
 .qetl.venue.market_of:{[venues]
     names:raze {count[y]#x}'[key .qetl.venue.closed;value .qetl.venue.closed];
     claimed:raze value .qetl.venue.closed;
-    (names,.qetl.venue.open) claimed?venues}
+    m:(names,.qetl.venue.open) (lower claimed)?lower venues;
+    @[m;where null venues;:;`]}
 
 / Which of some venues are a market's.
 / @param market equity, fx or crypto

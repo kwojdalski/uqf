@@ -54,6 +54,14 @@ def _name(value: str) -> str:
     return value
 
 
+def _is_inode(path: Path, inode: int | None) -> bool:
+    """Whether `path` is the directory whose inode is `inode`."""
+    try:
+        return inode is not None and path.stat().st_ino == inode
+    except OSError:
+        return False
+
+
 def _exchange(left: Path, right: Path) -> None:
     """Exchange two populated directories atomically, or change neither."""
     libc = ctypes.CDLL(None, use_errno=True)
@@ -198,28 +206,32 @@ def _run_stage(
     with tempfile.TemporaryDirectory(prefix="uqf_migration_schema_") as schema_tmp:
         schema_file = Path(schema_tmp) / "database.q"
         schema_file.write_text(schema)
-        result = subprocess.run(
-            [
-                str(q),
-                str(paths.scripts_dir / STAGE_SCRIPT),
-                str(root),
-                str(schema_file),
-                partition.strftime("%Y.%m.%d"),
-                table,
-                str(stage),
-                ",".join(renames) or "-",
-                ",".join(renames.values()) or "-",
-                ",".join(sorted(casts)) or "-",
-                mode,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-            cwd=paths.repo_root,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            timeout=600,
-        )
+        try:
+            result = subprocess.run(
+                [
+                    str(q),
+                    str(paths.scripts_dir / STAGE_SCRIPT),
+                    str(root),
+                    str(schema_file),
+                    partition.strftime("%Y.%m.%d"),
+                    table,
+                    str(stage),
+                    ",".join(renames) or "-",
+                    ",".join(renames.values()) or "-",
+                    ",".join(sorted(casts)) or "-",
+                    mode,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                cwd=paths.repo_root,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                timeout=600,
+            )
+        except subprocess.TimeoutExpired:
+            # A refusal naming the check, not a traceback (#3398).
+            raise UqsError(f"{STAGE_SCRIPT} did not finish within 600s") from None
     tag = {"reset-check": "PLAN|", "check": "CHECKED|"}.get(mode, "STAGED|")
     lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
     if result.returncode != 0 or len(lines) != 1:
@@ -319,6 +331,7 @@ def migrate(
 
     stage_root: Path | None = None
     swapped = False
+    staged: int | None = None  # the staged table's inode, once it is staged
     try:
         stage_root = Path(tempfile.mkdtemp(prefix=root.name + ".migration-", dir=root.parent))
         stage = stage_root / "new" / partition.strftime("%Y.%m.%d") / table
@@ -339,11 +352,15 @@ def migrate(
         )
         mode = "reset" if reset_empty else "migrate"
         count = _run_stage(paths, q, env, root, partition, table, stage, mode, renames, casts)
+        staged = stage.stat().st_ino
         _exchange(live, stage)
         swapped = True
         return f"migrated {description}; {count} row(s); previous table retained at {stage}"
     finally:
-        if stage_root is not None and not swapped:
+        # Swapped is judged by what is live, not only the flag: an interrupt
+        # between the exchange and the flag left stage_root holding the
+        # previous table - the backup this command keeps - and deleted it (#3398).
+        if stage_root is not None and not swapped and not _is_inode(live, staged):
             shutil.rmtree(stage_root)
         # A release that fails must not hide the migration's own outcome, and
         # cannot strand the root: the lock names this pid, so the next q

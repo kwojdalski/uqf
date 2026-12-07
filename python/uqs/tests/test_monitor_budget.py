@@ -281,3 +281,15 @@ def test_an_app_layer_without_monitor_settings_budgets_torqs_all(monkeypatch, tm
     extras = monitor_budget.monitor_connection_extras(paths, rows)
     assert extras.split()[1:3] == ["rdb", "metrics"]
     assert "ALL" not in extras and "monitor" not in extras.split()
+
+
+def test_a_type_that_frees_no_slot_is_kept_and_an_early_drop_fits_again():
+    """The greedy loop gave up `reporter` though none starts (it freed nothing, and
+    a later `uqs start reporter1` went unmonitored), and never took back
+    `housekeeping` once dropping `feed` had made room for it (#3398)."""
+    rows = _rows(rdb=ALLOWANCE - 2, sortworker=2, housekeeping=1, feed=4)
+    connections = ["rdb", "sortworker", "reporter", "housekeeping", "feed"]
+    kept, dropped = monitor_connection_plan(connections, rows)
+    assert dropped == ["sortworker", "feed"]
+    assert kept == ["rdb", "reporter", "housekeeping"]
+    assert _held(kept, rows) <= ALLOWANCE

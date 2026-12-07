@@ -73,6 +73,17 @@ def test_a_job_with_no_sessions_is_down_for_the_whole_range(status, monkeypatch)
     assert twins == {}
 
 
+def test_a_damaged_uptime_record_is_named_not_called_the_run_ledger(tmp_path, monkeypatch):
+    """runs.query is the reader for uptime too; its failure said "reading the run
+    ledger failed" for a damaged uptime file (#3398)."""
+    if q_interpreter(os.environ) is None:
+        pytest.skip("no q interpreter - set $QCMD, or put q on PATH")
+    (tmp_path / "etl_stream_uptime").write_bytes(b"not a q object")
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    with pytest.raises(UqsError, match="^reading the stream uptime record failed"):
+        uptime.gaps(paths_for_root(UQF_ROOT), "fx_markout", *DAY)
+
+
 @pytest.mark.parametrize("job", ["markout;exit 0", "", "1abc", "a b"])
 def test_a_job_name_is_checked_before_it_reaches_q(job):
     with pytest.raises(UqsError, match="not a streaming job name"):

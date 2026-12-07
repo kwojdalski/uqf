@@ -1192,6 +1192,23 @@
     .qunit.assertThrows[.qf.mkt.cross_book_at[q;`EURUSD;2026.01.01D12;`float$();];enlist `last;
         "cross_book_at: side must be one of*";"with no sizes too"]};
 
+/ #3401 QUANT3-6: only mid was refused on an inverted row; a last_price or a
+/ vwap passed through with the source pair's price under the inverted sym.
+.qt.qf.px.forwards.test_convert_quotes_refuses_any_unconverted_float_column_on_an_inverted_row:{[t]
+    q:([] sym:enlist `EURUSD; bid:enlist 1.0998; ask:enlist 1.1002; last_price:enlist 1.1001; vwap:enlist 1.1);
+    .qunit.assertThrows[.qf.px.convert_quotes[;(enlist `EURUSD)!enlist `USDEUR;::];q;
+        "convert_quotes: no rule inverts column(s) last_price, vwap on an inverted pair*";"a price column would keep the source pair's price"];
+    r:.qf.px.convert_quotes[q;(enlist `EURUSD)!enlist `EURUSD;::];
+    .qunit.assertEquals[r`last_price;enlist 1.1001;"a row that does not invert keeps its columns"]};
+
+/ #3401 QUANT3-15: the baseline was priced before the checks, so an unsorted
+/ table or a bare long horizon was refused under cross_ref_price_at's name.
+.qt.qf.px.forwards.test_cross_impact_at_horizons_refuses_under_its_own_name:{[t]
+    quotes:.qt.qf.px.forwards.mk_ts_quotes_table[::];
+    f:{[q;h] .qf.exec.cross_impact_at_horizons[q;`AUDPLN;`AUDUSD;2026.01.01D00:00:00.500;1;10000;h;1]};
+    .qunit.assertThrows[f[;0D00:00:01];reverse quotes;"cross_impact_at_horizons: quotes must be sorted*";"an unsorted table"];
+    .qunit.assertThrows[f[quotes;];1000;"cross_impact_at_horizons: horizons must be a timespan or list of timespans*";"a long horizon"]};
+
 / A timestamp date argument counts as its date (#3388 QUANT3-3): the near
 / leg settling on the valuation day still counts at 10:00 that day, and a
 / forward priced mid-curve or on the last node's day is not refused.

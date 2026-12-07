@@ -272,6 +272,7 @@ def clear_checkpoint(paths: UqsPaths, worker: str, dry_run: bool = False) -> Pat
         paths,
         f"enlist .qetl.job.bounded.state.clear_checkpoint_locked[`{worker};{int(dry_run)}b]",
         attach=False,
+        what=f"{worker}'s checkpoint",
     )
     if answer["status"] == "held":
         raise UqsError(

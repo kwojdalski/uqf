@@ -26,6 +26,7 @@ from pathlib import Path
 
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths, repo_root
+from uqs.stack.hosts import loopback
 from uqs.stack.procs import effective_process_rows
 
 log = get_logger()
@@ -134,11 +135,6 @@ def scan(root: Path | None = None) -> tuple[list[Published], list[str]]:
     return found, broken
 
 
-#: Names that are always this machine. uqs.attach.facts holds the same three;
-#: `stack` may not import `attach`.
-_LOOPBACK = ("localhost", "127.0.0.1", "::1")
-
-
 def config_problem(cfg: object) -> str:
     """Why `cfg` is not an attachment.json this uqs writes, or "" when it is."""
     if not isinstance(cfg, dict):
@@ -182,7 +178,8 @@ def _remote_discovery(cfg: dict) -> str:
     host = str(stack.get("discovery_host") or "").lower()
     port = stack.get("discovery_port")
     here = socket.gethostname().lower()
-    if not host or not port or host in _LOOPBACK or host.startswith("127."):
+    # hosts.loopback, the one list: a private three-name copy had drifted (#3398)
+    if not host or not port or loopback(host):
         return ""
     named, mine = host.split("."), here.split(".")
     if host == here or (named[0] == mine[0] and 1 in (len(named), len(mine))):

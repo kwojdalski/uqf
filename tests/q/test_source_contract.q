@@ -947,3 +947,13 @@
     .qunit.assertEquals[.qetl.source.live_check_table[reader;"t";`t;`time`sym`note;"psC"];::;"an untyped () where a string column is declared"];
     .qunit.assertThrows[{.qetl.source.live_check_table[x;"t";`t;`time`sym`note;"psC"]};{[nm] ([] c:`time`sym`note; t:"psj")};
         "validate_live: t type mismatch on note (expected C, got j)";"a typed column of another type is still refused"]};
+
+/ #3404 COREB3-7: a null time in a UTC source is named as a null, not as a row outside the window.
+.qt.qetl.source.test_a_null_live_time_is_refused_as_a_null_not_as_outside_the_window:{[t]
+    d:.qetl.source.def`demo_deals;
+    tbl:update deal_time:(2026.01.02D10:00;0Np) from 2#(d`fixture)[];
+    .qunit.assertThrows[{.qetl.source.require_live_window[`demo_deals;x 0;x 1;2026.01.02D00:00;2026.01.03D00:00]};(d;tbl);
+        "fetch_window: demo_deals returned 1 primary row(s) with a null deal_time";"the null is named"];
+    tbl:update deal_time:(2026.01.02D10:00;2026.01.04D00:00) from tbl;
+    .qunit.assertThrows[{.qetl.source.require_live_window[`demo_deals;x 0;x 1;2026.01.02D00:00;2026.01.03D00:00]};(d;tbl);
+        "fetch_window: demo_deals returned 1 primary row(s) outside the requested UTC window on deal_time";"a row past the window is still refused"]};

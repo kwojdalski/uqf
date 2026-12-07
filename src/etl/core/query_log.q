@@ -56,6 +56,15 @@
     r:@[{[s] $[`describe in key s; s[`describe][]; .qetl.qsql.of_call[s`f;s`args]]};spec;{[e] (`error;"qsql: ",e)}];
     `qsql_form`qsql!(r 0;r 1)}
 
+/ Private: the rows a query returned, for its log line - a dictionary of tables
+/ (a source with supporting inputs) counts the rows of every table in it.
+/ @param r what the query returned
+/ @return the row count
+/ @eg .qetl.query.rows `a`b!(([] x:1 2 3);([] y:1 2))  ->  5
+/ @private
+.qetl.query.rows:{[r]
+    $[99h<>type r; count r; 98h=type key r; count r; all 98h=type each value r; sum count each value r; count r]}
+
 / Private: a log call that can never cost a query its answer.
 / @private
 .qetl.query.say:{[level;channel;text;fields]
@@ -98,8 +107,10 @@
             say[`WARNING;ch;"query failed";req,sh,(enlist[`target]!enlist tg),`error`ms!(e;ms)]];
         'e}[.qetl.query.say;ch;tr;req;sh;spec`target;t0]];
     ms:`long$(.z.p-t0)%1000000;
-    $[tr; .qetl.query.say[`TRACE;`source;"query returned";req,`rows`ms!(count r;ms)];
-        .qetl.query.say[`INFO;ch;"query";req,sh,(enlist[`target]!enlist spec`target),`rows`ms!(count r;ms)]];
+    / a multi-input source returns a dictionary of tables: its rows are theirs, not its input count
+    n:.qetl.query.rows r;
+    $[tr; .qetl.query.say[`TRACE;`source;"query returned";req,`rows`ms!(n;ms)];
+        .qetl.query.say[`INFO;ch;"query";req,sh,(enlist[`target]!enlist spec`target),`rows`ms!(n;ms)]];
     r}
 
 / Run `f` on `args` in this process, as a logged query: f . args.

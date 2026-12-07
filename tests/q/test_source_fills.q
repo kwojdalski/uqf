@@ -351,3 +351,10 @@
     f:(first last r)[3];
     .qunit.assertEquals[(f`qsql_form;f`qsql;f`rows);(`csv;"big.csv (200 rows) through {[rows;a;b] count rows}";1);
         "the file's name and row count, then the function"]};
+
+/ #3404 COREB3-10: a quoted field after ", " loses its quotes too (the COREB-7 fix tested the first character only).
+.qt.qetl.source.fills.test_a_quoted_field_after_a_space_is_read_without_its_quotes:{[t]
+    p:.qt.qetl.source.fills.file["sp.csv";("venue,fill_id,sym";"XNYS, \"F1\", \"AAPL\"";"XNYS,F2,AAPL")];
+    r:.qetl.source.csv_rows p;
+    .qunit.assertEquals[(r`fill_id;r`sym);(("F1";"F2");("AAPL";"AAPL"));"the same keys as the unquoted row"];
+    .qunit.assertEquals[.qetl.source.fills.symbols[0b;r`sym];`AAPL`AAPL;"one symbol, not \"AAPL\" beside AAPL"]};

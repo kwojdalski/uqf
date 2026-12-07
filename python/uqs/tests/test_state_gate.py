@@ -74,10 +74,6 @@ ALLOWED: dict[str, str] = {
     ),
     "stack/odbc_home.py:_point": "swaps a symlink (`current`) in one rename: not a file write",
     "stack/odbc_home.py:install": "renames a staged directory into place: not a file write",
-    "stack/odbc_home.py:_set_pair": (
-        "the ODBC home's current/previous pair file, temp + rename without fsync; "
-        "open PR #3311 changes odbc_home.py - follow-up: state.write_atomic"
-    ),
     "external/lifecycle.py:_start": (
         "truncates the process's log file for its stdout: a log, not the pid file"
     ),

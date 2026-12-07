@@ -182,3 +182,11 @@
     code:{$[0=count x; 0N; all x in "-0123456789"; "J"$x; `$x]} each c`code;
     got:{[cd;r;b] .qetl.kafka.diag.context[`bootstrap]:$[count b; enlist b; ()]; d:.qetl.kafka.diag.classify[cd;r]; (d`stage;d`kind;d`endpoint)}'[code;c`reason;c`bootstrap];
     .qunit.assertEquals[got;flip (c`stage;c`kind;c`endpoint);"every case, as the table says"]};
+
+/ #3404 CORED3-15: a topic named at the end of a sentence is named; a "." followed by a topic character is not punctuation.
+.qt.qetl.kafka.diag.test_a_topic_ending_a_sentence_is_named:{[t]
+    .qunit.assertTrue[.qetl.kafka.diag.names_topic["Not authorized to access topic orders.";`orders];"a sentence-ending period"];
+    .qunit.assertTrue[.qetl.kafka.diag.names_topic["topic orders. Retrying";`orders];"a period then a space"];
+    .qunit.assertFalse[.qetl.kafka.diag.names_topic["topic orders.dlq failed";`orders];"a longer name is still not this one"];
+    `.qetl.kafka.diag.context set `bootstrap`group`topics!(enlist "localhost:9092";"uqf-example-g1";`orders`fx.quotes);
+    .qunit.assertEquals[(.qetl.kafka.diag.classify_topic[`TOPIC_AUTHORIZATION_FAILED;"Not authorized to access topic orders.";`])`subject;`orders;"so the cause has its subject"]};

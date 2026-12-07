@@ -19,7 +19,7 @@ from uqs import paths as stack_paths
 from uqs.cli.job import install as cli_install
 from uqs.cli.job import regenerate
 from uqs.cli.job.regenerate import _DERIVED, _WITH_Q
-from uqs.paths import SOURCE_DIR, STREAM_DIR, WORKER_DIR
+from uqs.paths import SOURCE_DIR, STREAM_DIR, WORKER_DIR, UqsError
 from uqs.stack import install
 from uqs.stack.install import Kind, Mode, Status
 
@@ -86,6 +86,19 @@ def test_plan_refuses_a_file_of_two_kinds(sidecar: Path, repo: Path) -> None:
     item = _by_name(install.plan(sidecar, repo))["both.q"]
     assert item.status is Status.SKIPPED
     assert "one kind per file" in item.reason
+
+
+def test_a_damaged_declaration_is_refused_naming_its_file(sidecar: Path, repo: Path) -> None:
+    """A sidecar file with an unclosed declaration call was refused only as
+    "unterminated declaration call", naming none of the files (#3398)."""
+    damaged = sidecar / "b_src.q"
+    damaged.write_text(".qetl.job.bounded.define[`b_backfill;\n")
+    with pytest.raises(UqsError, match=rf"^{damaged}: unterminated declaration call"):
+        install.plan(sidecar, repo)
+    damaged.unlink()
+    (repo / STREAM_DIR / "broken.q").write_text(".qetl.job.stream.define[`broken;\n")
+    with pytest.raises(UqsError, match=r"broken\.q: unterminated declaration call"):
+        install.plan(sidecar, repo)
 
 
 def test_plan_refuses_a_name_the_tree_already_declares(sidecar: Path, repo: Path) -> None:

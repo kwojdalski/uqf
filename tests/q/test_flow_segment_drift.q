@@ -93,3 +93,13 @@
     .qt.support.assertApprox[m`fit_confidence;avg a`confidence;1e-12;"the mean confidence"];
     .qunit.assertTrue[(m`fit_distance_p50)<=m`fit_distance_p90;"the quantiles ascend"];
     .qunit.assertEquals[r`model_id;.qetl.snapshot.id_of[.qetl.segment.model_kind;m];"and the model's id is the digest of all it holds, so these are in it"]};
+
+/ #3404 CORED3-10: no notional is "not measurable" (null), not "identical to the fit" (0); a null segment is refused.
+.qt.qetl.segment.drift.test_no_notional_is_not_measurable_and_a_null_segment_is_refused:{[t]
+    m:`share`fit_distance_p50`fit_distance_p90`fit_confidence!(0.5 0.3 0.2;1f;2f;0.8);
+    th:`share_tv`distance_ratio`confidence_drop!0.2 1.5 0.1;
+    r:.qetl.segment.drift.measure[m;([] segment:0 1; notional:0 0f; distance:1 2f; confidence:0.9 0.9);th];
+    .qunit.assertTrue[null r`share_tv;"no notional, no share distance"];
+    .qunit.assertTrue[null .qetl.segment.drift.total_variation[0.5 0.5;0n 0n];"null shares, null distance"];
+    .qunit.assertThrows[{.qetl.segment.drift.measure[x 0;([] segment:0 0N; notional:1 9f; distance:1 2f; confidence:0.9 0.9);x 1]};(m;th);
+        "drift: a row names no segment";"a null segment"]};

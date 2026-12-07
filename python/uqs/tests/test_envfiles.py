@@ -189,3 +189,16 @@ def test_a_child_process_inherits_what_was_loaded(tmp_path: Path, monkeypatch: p
         assert out.stdout == "reached"
     finally:
         os.environ.pop("UQS_ENVFILES_TEST", None)
+
+
+def test_a_bom_does_not_drop_the_first_variable(tmp_path):
+    """An editor's UTF-8 BOM would make the first name fail the key check, and
+    that line - often the credential - was skipped in silence (#3398)."""
+    assert parse_dotenv("\ufeffKX_LICENSE_B64=abc\nOTHER=1\n") == {
+        "KX_LICENSE_B64": "abc",
+        "OTHER": "1",
+    }
+    (tmp_path / ".env").write_bytes("\ufeffFIRST_VAR=abc\n".encode("utf-8"))
+    env: dict[str, str] = {}
+    load_env_files(tmp_path, env)
+    assert env.get("FIRST_VAR") == "abc"

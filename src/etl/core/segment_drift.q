@@ -44,9 +44,9 @@
 / The total variation distance between two share vectors: half the sum of the absolute differences.
 / @param a one share vector
 / @param b another, as long
-/ @return a float in [0, 1] when both sum to one
+/ @return a float in [0, 1] when both sum to one, null when either holds a null (no notional: not measurable)
 / @eg .qetl.segment.drift.total_variation[0.5 0.3 0.2;0.25 0.5 0.25]  ->  0.25
-.qetl.segment.drift.total_variation:{[a;b] 0.5*(sum abs a-b)}
+.qetl.segment.drift.total_variation:{[a;b] $[any null a,b; 0n; 0.5*(sum abs a-b)]}
 
 / Each of k segments' share of the notional of some rows.
 / @param k how many segments the model has
@@ -63,12 +63,13 @@
 / @param rows the interval's complete rows: segment, notional, distance and confidence
 / @param th the thresholds: share_tv (total variation distance above this flags), distance_ratio (live p90 over fit p90 above this flags) and confidence_drop (fit mean confidence less live mean above this flags)
 / @return a dictionary: trades, share_tv, distance_p50, distance_p90, fit_distance_p50, fit_distance_p90, confidence, fit_confidence and drifted
-/ @throws error when the model has no share, or a row names a segment the model does not have
+/ @throws error when the model has no share, or a row names no segment or one the model does not have
 / @eg (.qetl.segment.drift.measure[(enlist `share)!enlist 0.5 0.3 0.2;([] segment:0 1 1 2; notional:4#1f; distance:1 2 3 4f; confidence:0.9 0.8 0.7 0.6);`share_tv`distance_ratio`confidence_drop!0.2 1.5 0.1])`share_tv  ->  0.25
 .qetl.segment.drift.measure:{[model;rows;th]
     if[not `share in key model; '"drift: the model has no fit-time shares"];
     fit:model`share;
     k:count fit;
+    if[any null rows`segment; '"drift: a row names no segment"];
     if[any (rows`segment)>=k; '"drift: a row names a segment the model does not have"];
     tv:.qetl.segment.drift.total_variation[fit;.qetl.segment.drift.shares[k;rows`segment;rows`notional]];
     got:{[m;c] $[c in key m; m c; 0n]}[model];

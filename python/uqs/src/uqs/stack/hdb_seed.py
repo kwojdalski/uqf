@@ -71,8 +71,15 @@ def seed(
         raise UqsError(f"--hdb {dst_hdb}: no such directory on this machine")
     _refuse_roots(src_hdb, dst_hdb)
     if dry_run:
-        return _plan(src_hdb, dst_hdb, tables or sorted(declared_tables(target)), first, last,
-                     overwrite)  # fmt: skip
+        declared = declared_tables(target)
+        # seed.q's refusal of an undeclared table, before the plan too: the plan
+        # counted it, and --apply then refused what the operator confirmed (#3398)
+        if undeclared := [t for t in tables or () if t not in declared]:
+            raise UqsError(
+                f"hdb_seed: the target does not declare {', '.join(undeclared)} - only a "
+                "table both runtimes declare can be seeded"
+            )
+        return _plan(src_hdb, dst_hdb, tables or sorted(declared), first, last, overwrite)
     schema = (schema if schema is not None else target.generated_schema).absolute()
     if not (dst_hdb.is_dir() and schema.is_file()):
         raise UqsError(f"the {target.runtime} runtime is not bootstrapped: no {dst_hdb}")

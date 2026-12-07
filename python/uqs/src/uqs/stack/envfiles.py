@@ -76,7 +76,9 @@ def parse_dotenv(text: str) -> dict[str, str]:
     line must not stop the fleet being inspected.
     """
     values: dict[str, str] = {}
-    for raw in text.splitlines():
+    # An editor's UTF-8 BOM would glue itself to the first name and drop that
+    # variable - often the credential (#3398).
+    for raw in text.removeprefix("\ufeff").splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -152,7 +154,9 @@ def load_env_files(root: Path, environ: MutableMapping[str, str] = os.environ) -
     in this module's docstring. Returns what was set and what was shadowed."""
     loaded = Loaded()
     dotenv_path = root / ".env"
-    dotenv = parse_dotenv(dotenv_path.read_text(encoding="utf-8")) if dotenv_path.is_file() else {}
+    dotenv = (
+        parse_dotenv(dotenv_path.read_text(encoding="utf-8-sig")) if dotenv_path.is_file() else {}
+    )
     envrc = envrc_values(root, environ)
     for name, value in {**dotenv, **envrc}.items():
         if name in environ:

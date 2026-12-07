@@ -87,3 +87,11 @@
     .qunit.assertEquals[cols b;`bar_start`open`high`low`close;"the bars' columns all the same"];
     r:{[b;n] .qf.mkt.vol_measure[n;b;::]}[b] each `parkinson`garman_klass`rogers_satchell`atr`hl_range_bps;
     .qunit.assertTrue[all null r;"every range estimator null"]};
+
+/ #3401 MKTDATA3-5: the ordering check ran only on `time`, so bars out of
+/ order passed, and Yang-Zhang and ATR read the previous close by row.
+.qt.qf.mkt.volatility_range.test_bars_out_of_order_are_refused_by_name:{[t]
+    b:reverse .qt.qf.mkt.volatility_range.three_bars[];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_yang_zhang[w;::]};b;"vol_yang_zhang: column bar_start must be ascending - a window is ordered by time";"yang_zhang"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_atr[w;::]};b;"vol_atr: column bar_start must be ascending*";"atr"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_parkinson[w;::]};update bar_start:0Np from b;"vol_parkinson: column bar_start must not hold a null*";"a null bar_start"]};
