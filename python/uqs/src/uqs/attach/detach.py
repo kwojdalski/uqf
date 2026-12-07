@@ -298,7 +298,7 @@ def _rollback(
             elif op.op in BLOCKS and op.ownership in (CREATED, SHARED):
                 result.steps.append(retain.unblock(att, m, op, ipc, procs))
             elif op.ownership == SHARED:
-                retain.leave(ipc, procs, m, op)
+                retain.leave(ipc, procs, m, op, retain.listed(obs))
                 m.finish(op, REVERTED, note="no longer a user of the table")
                 result.steps.append(Step("ledger_leave", op.process, op.table, "left", ""))
             elif op.ownership == CREATED:

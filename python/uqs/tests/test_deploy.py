@@ -351,6 +351,24 @@ def test_a_failed_profile_release_stops_every_process_it_started(tmp_path):
     assert "all" not in named
 
 
+def test_a_push_records_the_profile_members_it_started_and_a_later_stop_reads_them(
+    tmp_path, monkeypatch
+):
+    """DEPLOY-20 (#3239): a report that names no verified process was read by
+    resolving its profile with whatever uqs read it later. The push now records the
+    members it resolved, and a later stop takes those, not another uqs's answer."""
+    from uqs.deploy import report as deploy_report
+    from uqs.deploy import selection
+
+    rules = {"uqs deploy verify --profile": _verified(False, "no answer from crossarb1")}
+    code, _, report = _run(tmp_path, rules, args=["--profile", "arbitrage"])
+    assert code == 1 and {"arbitrage1", "crossarb1"} <= set(report["profile_processes"])
+    recorded = {"profile": "arbitrage", "profile_processes": ["arbitrage1", "rdb1"]}
+    monkeypatch.setattr(selection.profiles, "resolve", lambda names: ("other1",))
+    assert deploy_report.started(recorded) == ["arbitrage1", "rdb1"]
+    assert deploy_report.started({"profile": "arbitrage"}) == ["other1"]  # an older report
+
+
 def test_a_failed_upgrade_restores_the_previous_release(tmp_path):
     previous = json.dumps({"profile": "fx", "processes": [{"process": "rdb1"}]})
     rules = {
@@ -687,6 +705,22 @@ def test_a_release_activated_meanwhile_without_restart_is_refused_under_the_lock
         driver.deploy(parse_args(_args(_artifact(tmp_path))), remote, out=io.StringIO())
     assert err.value.stage == "lock"
     assert remote.puts == [] and remote.ran("rm -rf /opt/uqf/deploy.lock")
+
+
+def test_a_push_over_an_adopted_release_is_refused_under_the_lock_before_any_change(tmp_path):
+    """DEPLOY-6 (#3239): an adopted release has no deploy-report.json, so nothing says
+    what it runs. The push transferred, prepared and smoked the new release, then
+    failed reading the report; now it is refused under the lock, naming the release."""
+    adopted = "current=adopted-20261101T000000Z\ncurrent_unreported=yes\n"
+    remote = FakeRemote({**_HEALTHY, "readlink": _done(adopted)})
+    args = parse_args(_args(_artifact(tmp_path), "--restart"))
+    with pytest.raises(
+        DeployError, match="adopted-20261101T000000Z, which has no deploy-rep"
+    ) as err:
+        driver.deploy(args, remote, out=io.StringIO())
+    assert err.value.stage == "lock" and "uqs target adopt" in str(err.value)
+    assert remote.puts == [] and not remote.ran("bin/uqs stop")
+    assert remote.ran("rm -rf /opt/uqf/deploy.lock")
 
 
 def test_with_restart_the_release_current_under_the_lock_is_the_one_stopped(tmp_path):
