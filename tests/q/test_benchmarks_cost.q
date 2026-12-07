@@ -137,7 +137,8 @@
 .qt.qf.exec.benchmarks_cost.test_session_volume_drops_correction_prints_as_the_clock_does:{[t]
     tape:.qt.qf.exec.benchmarks.tape[0 10 20;1.1 1.1 1.1;2e6 -1e6 1e6];
     judged:.qt.qf.exec.benchmarks.trade[7200;1.1;1e6;1];
-    .qunit.assertEquals[.qf.exec.bench_session_volume[judged;tape;0D];enlist 3e6;"the correction is not volume"];
-    .qunit.assertEquals[.qf.exec.bench_session_volume_before[judged;tape;0D;judged`time];enlist 3e6;"the clock agrees"];
+    start:.qf.exec.bench_session_start[`sqrt_impact;`session_start`session_tz!(0D;`UTC)];
+    .qunit.assertEquals[.qf.exec.bench_session_volume[judged;tape;start];enlist 3e6;"the correction is not volume"];
+    .qunit.assertEquals[.qf.exec.bench_session_volume_before[judged;tape;start;judged`time];enlist 3e6;"the clock agrees"];
     / sqrt(1e6/3e6) * 0.01 * 1e4
     .qt.support.assertApprox[.qf.exec.bench_sqrt_impact[judged;enlist[`trades]!enlist tape;`coef`sigma!(1f;0.01)];enlist 100f*sqrt 1%3;1e-9;"the impact reads it"]};
