@@ -162,13 +162,17 @@
 / @private
 .qetl.io.first_seen:{[k] (til count k)=k?k}
 
-/ Private: table `t` with its guid columns among `kc` copied into memory. On
-/ PeachQ `?` and `in` of a null guid against a guid column read from a splayed
-/ partition miss the null (`=` finds it), so a stored 0Ng row key was never
-/ matched and `ignore appended its twin (#3388). A copy matches as KDB-X does;
-/ only guids are copied, the one type that misses.
+/ Private: refuse a batch with a null guid in a row_key column. PeachQ's `?`
+/ and `in` never find 0Ng in a guid column (`=` does), so a stored null key was
+/ never matched and `ignore appended its twin where KDB-X ignored it (#3388).
+/ A null guid identifies nothing, so it is refused at write, the same on every q.
 / @private
-.qetl.io.keys_in_memory:{[t;kc] @[t;kc;{$[2h=type x; (),x; x]}]}
+.qetl.io.require_guid_keys:{[target;batch;kc]
+    g:kc where {[batch;c] 2h=type batch c}[batch] each kc;
+    n:{[batch;c] sum null batch c}[batch] each g;
+    if[any n>0;
+        '"on_conflict: ",string[target],"'s row_key ",(", " sv string g where n>0)," holds a null guid in ",
+         string[sum n]," row(s) - a null guid identifies no row, so it cannot be a key"]}
 
 / Private: true at the last occurrence of each row of `k`.
 / @private
@@ -210,7 +214,7 @@
         if[not (exec t from meta existing)~exec t from meta batch;
             '"on_conflict: ",string[opts`target],"'s batch types differ from what it holds"]];
     if[`append=strategy; :existing,batch];
-    existing:.qetl.io.keys_in_memory[existing;kc];
+    .qetl.io.require_guid_keys[opts`target;batch;kc];
     if[`ignore=strategy;
         fresh:batch where .qetl.io.first_seen kc#batch;
         :existing,fresh where not (kc#fresh) in kc#existing];

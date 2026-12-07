@@ -154,16 +154,14 @@
 
 / --- a null guid row key (#3388 PEACHQ3-4) ------------------------------------------------
 
-/ PeachQ's `?` and `in` miss a null guid in a column read from a splayed partition, so a stored
-/ 0Ng key was judged new and `ignore appended its twin; KDB-X ignored it. Both must ignore it.
-.qt.qetl.io.writes.test_ignore_matches_a_stored_null_guid_key:{[t]
+/ PeachQ's `?` and `in` never find a null guid, so a stored 0Ng key was judged new and `ignore appended
+/ its twin where KDB-X ignored it. A null guid identifies no row: it is refused at write on every q.
+.qt.qetl.io.writes.test_a_null_guid_row_key_is_refused:{[t]
     root:.qt.qetl.io.writes.root[];
     m:.qetl.io.hdb[root;`time];
-    g:0Ng,"G"$"00000000-0000-0000-0000-000000000002";
     o:`on_conflict`row_key`time_column`range_from`range_to!(`ignore;`id;`time;2026.01.02D;2026.01.03D);
-    .qetl.io.write_keyed[m;`gk;([] time:2026.01.02D10:00:00 2026.01.02D10:00:01; id:g; v:1 2f);o];
-    .qetl.io.finish m;
-    n:.qetl.io.write_keyed[m;`gk;([] time:enlist 2026.01.02D12:00:00; id:enlist 0Ng; v:enlist 100f);o];
-    .qetl.io.finish m;
-    .qunit.assertEquals[n;0;"the stored null key is matched, nothing is written"];
-    .qunit.assertEquals[asc exec v from .qt.qetl.io.writes.part[root;2026.01.02;`gk];1 2f;"the partition keeps its two rows"]};
+    b:([] time:2026.01.02D10:00:00 2026.01.02D10:00:01; id:0Ng,"G"$"00000000-0000-0000-0000-000000000002"; v:1 2f);
+    .qunit.assertThrows[.qetl.io.write_keyed[m;`gk;;o];b;
+        "on_conflict: gk's row_key id holds a null guid in 1 row(s) - a null guid identifies no row, so it cannot be a key";
+        "refused by name, the same on KDB-X and PeachQ"];
+    .qunit.assertEquals[.qetl.io.write_keyed[m;`gk;1_b;o];1;"a batch of real guids is written"]};
