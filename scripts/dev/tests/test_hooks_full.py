@@ -72,13 +72,24 @@ def test_a_full_only_hook_is_entered_through_the_switch(hook):
     assert entry.startswith(f"uv run python scripts/dev/hooks_full.py --hook {hook} -- "), entry
 
 
+#: Each full-only hook's CI group, as ci_scope.py names it.
+_GROUP = {"doc-links": "docs", "q-docs-peachq": "hooks"}
+
+
 @pytest.mark.parametrize("hook", FULL_ONLY)
 def test_a_skipped_hook_says_where_ci_runs_it(hook, monkeypatch, capsys):
-    """Both run in CI on pull requests, not only on master and nightly (#3268)."""
+    """q-docs-peachq runs on every pull request, not only on master and nightly
+    (#3268); the Docs links job is left to master by a lean pull request
+    (ci_scope.ON_MASTER), and the line said it ran on every one (#3402)."""
+    cs = _load("ci_scope")
     monkeypatch.delenv(hf.ENV, raising=False)
     assert hf.main(["--hook", hook, "--", sys.executable, "-c", "pass"]) == 0
     out = capsys.readouterr().out
-    assert "pull request" in out and "nightly" not in out
+    if _GROUP[hook] in cs.ON_MASTER:
+        assert "on master and nightly" in out and cs.FULL_LABEL in out, out
+        assert "every pull request" not in out, out
+    else:
+        assert "every pull request" in out and "nightly" not in out, out
 
 
 def test_a_full_only_hook_runs_its_command_only_in_full_mode(monkeypatch, tmp_path, capsys):

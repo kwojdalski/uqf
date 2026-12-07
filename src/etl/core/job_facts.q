@@ -131,7 +131,12 @@
         if[not $[99h=type o; $[11h=type key o; $[count o; all 0>type each value o; 0b]; 0b]; 0b];
             'who,"'s owns must be a dictionary of column -> atom, the values that mark its rows, e.g. (enlist `source)!enlist `my_input"];
         if[count lacks:(key o) except cols schema;
-            'who,"'s owns names ",(", " sv string lacks),", which its output does not carry"]];
+            'who,"'s owns names ",(", " sv string lacks),", which its output does not carry"];
+        / a value of another type than its column passed, and own_rows' v=x c threw a bare 'type on every batch of the
+        / job's own output (#3401); a general column takes any atom
+        ct:type each schema key o;
+        if[count mistyped:(key o) where (ct<>0h) and ct<>neg type each value o;
+            'who,"'s owns gives ",(", " sv string mistyped)," a value of another type than its output column"]];
     js:.qetl.job.stream.defined[] except job;
     / a plant table: what a deployed job publishes onto and reads back from the plant
     outs:o where (o:(),decl`outputs) in .qetl.plant.names[];

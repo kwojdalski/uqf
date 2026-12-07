@@ -7,7 +7,7 @@ from __future__ import annotations
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import overrides as override_files
-from uqs.stack.procs import _write_overrides
+from uqs.stack.procs import _write_overrides, list_process_names, unknown_processes
 
 log = get_logger()
 
@@ -42,6 +42,10 @@ def _checked(
     key = override_files.row_key(override_files.effective(paths), procname)
     have = overrides.get(key, {})
     if missing := [f for f in fields if f not in have]:
+        # a typo in the name is no process, not a missing override (#3396 CLIA3-10);
+        # a stale override of a process since removed can still be taken out
+        if not have and procname not in list_process_names(paths):
+            raise unknown_processes(procname)
         raise UqsError(_no_override(paths, procname, key, have, missing))
     return overrides, key, have
 

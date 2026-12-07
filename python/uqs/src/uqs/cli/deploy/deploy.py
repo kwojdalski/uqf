@@ -142,6 +142,10 @@ def build(
     if q_exclude and not q_target:  # ignored without a conversion, so refused (#3182)
         why = "--q-exclude needs --q-version: it names what a conversion leaves as written"
         deploy_out.failed("uqs deploy build", "arguments", RuntimeError(why))
+    if portable.ALLOW_COMPUTED_NAMES in waived and not q_target:  # its sibling (#3396 CLIB3-7)
+        why = (f"--override {portable.ALLOW_COMPUTED_NAMES} needs --q-version: it waives a "
+               "conversion's refusal")  # fmt: skip
+        deploy_out.failed("uqs deploy build", "arguments", RuntimeError(why))
     if shutil.which("uv") is None:
         deploy_out.failed("uqs deploy build", "prerequisites", RuntimeError("uv is not on PATH"))
     if dry_run:  # the build's own refusals, then the composition (#3182)

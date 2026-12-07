@@ -58,9 +58,9 @@ that fits what the job does:
   | none of the above                                         | streaming, custom `on_batch`/`on_timer` | `--subscribe-to ... --outputs ...`                                | `superbook.q`, `posbook.q`           |
 
 When you land on the last rung, say in the commit message which rungs you ruled
-out and why: a reviewer reads that line first. Seventeen of the tree's 29
-streaming jobs are custom handlers. Seven are synthetic or vendor feeds on a
-timer, and several predate the kind that would now fit them, so the custom
+out and why: a reviewer reads that line first. Many of the tree's streaming jobs
+(`src/etl/streaming/`) are custom handlers. Some are synthetic or vendor feeds
+on a timer, and several predate the kind that would now fit them, so the custom
 handlers show what a handler can do but are a weak precedent for a new job.
 
 For bars and rolling, scaffold the etl shape (it writes the table, process,

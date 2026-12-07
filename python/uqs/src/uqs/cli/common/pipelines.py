@@ -35,8 +35,10 @@ def needs_pipelines(reason: str, base: type[TyperCommand] = TyperCommand) -> typ
     `needs_pipelines(WHY, ReadOnly)`."""
 
     def parse_args(self: Any, ctx: Any, args: list[str]) -> list[str]:
-        # completion and target_confirm's parse are resilient: they run nothing
-        if not ctx.resilient_parsing:
+        # completion and target_confirm's parse are resilient: they run nothing;
+        # --help is static text that states nothing about the runtime (#3396 CLIA3-12)
+        helping = set(self.get_help_option_names(ctx)).intersection(args)
+        if not ctx.resilient_parsing and not helping:
             _refuse_without_pipelines(ctx, reason)
         return super(marked, self).parse_args(ctx, args)
 

@@ -212,7 +212,12 @@ def select(db: sqlite3.Connection, q: Query, *, max_limit: int = MAX_LIMIT) -> l
     if q.until is not None:
         where.append("time < ?")
         args.append(stamp(q.until))
-    for column in ("session_id", "request_id", "target", "subject", "outcome", "source"):
+    # an id matches by its start: `activity list` shows 8 characters (#3396 CLIB3-4)
+    for column in ("session_id", "request_id"):
+        if (value := getattr(q, column)) is not None:
+            where.append(f"substr({column}, 1, ?) = ?")
+            args.extend([len(value), value])
+    for column in ("target", "subject", "outcome", "source"):
         value = getattr(q, column)
         if value is not None:
             where.append(f"{column} = ?")

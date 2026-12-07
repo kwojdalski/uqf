@@ -837,3 +837,14 @@ def test_an_override_record_written_before_2122_is_not_read(tmp_path):
         "file, and `uqs job attachment show` lists the others"
     ]
     assert json.loads(log.read_text().splitlines()[0]) == old
+
+
+@pytest.mark.parametrize("json_flag", [(), ("--json",)])
+def test_a_usage_refusal_under_python_m_names_uqs(tmp_path, json_flag):
+    """#3402: run as `python -m uqs` (the MCP server's child), a usage refusal told
+    the reader to run `python -m uqs activity list --help`."""
+    run = _uqs(tmp_path, "activity", "list", "--last", "abc", *json_flag)
+    assert run.returncode == 2
+    said = run.stdout + run.stderr
+    assert "python -m uqs" not in said
+    assert "uqs activity list [OPTIONS]" in said or "uqs activity list --help" in said

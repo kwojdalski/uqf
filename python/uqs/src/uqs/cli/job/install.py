@@ -306,6 +306,10 @@ def install_jobs(
     repo_root = _paths().repo_root
     sidecar = sidecar.resolve()
     if bundles.is_bundle(sidecar):
+        if overwrite:  # a bundle leaves the tree's own differing files as they are (#3396 CLIB3-9)
+            _die(UqsUsageError("--overwrite applies to a plain sidecar: a bundle never replaces "
+                               "a tree file that differs - `--override bundle-edited-files "
+                               "--reason TEXT` replaces an edit to one it installed"))  # fmt: skip
         install_bundle.install(
             sidecar,
             repo_root,

@@ -440,6 +440,9 @@ def test_a_tracked_file_deleted_from_the_tree_is_refused_before_any_wheel(tmp_pa
     root = tmp_path / "repo"
     (root / "src").mkdir(parents=True)
     (root / "src" / "a.q").write_text("a:1\n")
+    # --python is checked against requires-python's floor first (#3396 CLIB3-8)
+    (root / "python" / "uqs").mkdir(parents=True)
+    (root / "python" / "uqs" / "pyproject.toml").write_text('requires-python = ">=3.14"\n')
 
     def runner(argv, **_kw):
         out = {"status": " D src/b.q\n", "rev-parse": "0" * 40 + "\n",

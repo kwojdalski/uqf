@@ -121,13 +121,18 @@ Q_PATHS = re.compile(
     rf"^scripts/portable/|^scripts/peachq/pin\.json$|^pyproject\.toml$|^uv\.lock$|{OWN}"
 )
 #: The Python the q job runs: pytest's root conftest, the suite's drivers (the
-#: KDB-X one and PeachQ's), the PeachQ resolver.
+#: KDB-X one and PeachQ's), the PeachQ resolver, and the script full_suite.py
+#: --bundles runs as a subprocess (DEVSCR3-12: a path, not an import).
 Q_ENTRIES = (
     "conftest.py",
     "tests/qrun/test_q_suite.py",
     "scripts/peachq/full_suite.py",
     "scripts/peachq/resolve.py",
+    "scripts/dev/bundle_suite.py",
 )
+#: A scripts/dev module loaded by path - conftest's `_dev_module("stack_guard")`,
+#: this file's `_sibling("_git")` - which no import statement names (DEVSCR3-12).
+_BY_PATH = ("_dev_module", "_sibling")
 
 #: The browser application: its own npm package, reading nothing outside it.
 FRONTEND = re.compile(r"^web/")
@@ -203,7 +208,8 @@ def _module_file(name: str, near: Path, root: Path) -> Path | None:
 
 def imported(entries: Iterable[str], root: Path = REPO) -> set[str]:
     """`entries` and every repository module they import, transitively, read
-    from the import statements - a package's __init__ included."""
+    from the import statements - a package's __init__ included - and every
+    scripts/dev module they load by path through `_BY_PATH`."""
     seen: set[Path] = set()
     todo = [root / e for e in entries if (root / e).is_file()]
     while todo:
@@ -217,6 +223,14 @@ def imported(entries: Iterable[str], root: Path = REPO) -> set[str]:
                 names = [a.name for a in node.names]
             elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
                 names = [node.module, *(f"{node.module}.{a.name}" for a in node.names)]
+            if (
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in _BY_PATH and node.args
+                and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
+            ):  # fmt: skip
+                dev = root / "scripts" / "dev" / f"{node.args[0].value}.py"
+                if dev.is_file() and dev not in seen:
+                    todo.append(dev)
             for name in names:
                 parts = name.split(".")
                 for i in range(1, len(parts) + 1):

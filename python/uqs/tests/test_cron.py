@@ -610,3 +610,22 @@ def test_a_run_while_the_last_still_runs_is_skipped(cron_dir, tmp_path, monkeypa
     )  # fmt: skip
     last = runs.last_outcome("d")
     assert last is not None and last["exit_code"] == 0
+
+
+def test_status_calls_an_entry_whose_run_holds_its_lock_running(cron_dir):
+    """#3402: a run longer than the period records nothing until it ends; while it
+    holds the entry's lock, status said overdue."""
+    import fcntl
+
+    e = entries.entry("h", "0 * * * *", "job run x --once")
+    out = entries.outcomes_path("h")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"entry": "h", "started": "2026-11-27T08:00:00+00:00",
+                               "finished": "x", "command": [], "exit_code": 0}) + "\n")  # fmt: skip
+    assert runs.status(e, at("2026-11-27T12:30"))["state"] == "overdue"
+    lock = runs.lock_path("h")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        assert runs.status(e, at("2026-11-27T12:30"))["state"] == "running"
+    assert runs.status(e, at("2026-11-27T12:30"))["state"] == "overdue"

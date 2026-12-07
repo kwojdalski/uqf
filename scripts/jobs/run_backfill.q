@@ -119,7 +119,8 @@ if[`fixture in key .Q.opt .z.x; .qetl.cfg.set_override[`fixture_writes;"1"]];
 / into the -hdb root.
 @[{[o] .qetl.job.bounded.runtime.use_on_conflict["run_backfill";o]; .qetl.job.bounded.runtime.use_mode["run_backfill";o]; .qetl.io.use_no_lock o};
     .Q.opt .z.x;{[e] -1 e; exit 2}];
-/ A read-only mode stops here: nothing opened, nothing written.
+/ A read-only mode stops here: nothing written - plan still reads the ledger and opens a live source to ask
+/ complete_through (#1201, #3401).
 md:.qetl.job.bounded.runtime.mode[];
 / -once asks for the first planned window, and a read-only mode runs none: refused, as torq_backfill.q
 / refuses it, rather than ignored (GH2-9).
@@ -132,7 +133,7 @@ if[md in `validate`plan;
     / untrapped throw is a raw trace, or a debug prompt on a terminal.
     r:@[{[w;sp;m] $[m~`validate; .qetl.job.bounded.validate[w;sp]; .qetl.job.bounded.plan_only[w;sp]]}[worker;s`spec];
         md;{[e] -1 "run_backfill: ",e; exit 2}];
-    .qetl.log.ch.info[`lifecycle;string[md]," - nothing opened, nothing written";(enlist[`worker]!enlist worker),`plan _ r];
+    .qetl.log.ch.info[`lifecycle;string[md]," - nothing written";(enlist[`worker]!enlist worker),`plan _ r];
     exit 0];
 / -once: the first planned window only, as torq_backfill.q does (#2798). A read-only mode ran no window.
 if[.qetl.once.requested .Q.opt .z.x; .qetl.job.bounded.once.request worker];

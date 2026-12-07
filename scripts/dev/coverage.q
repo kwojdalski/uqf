@@ -274,7 +274,11 @@ analyse:{[src;lbase;bbase]
                       st:t[nx]`start;
                       out,:src cursor+til st-cursor; cursor:st;
                       blocks,:enlist (st;span_end[t;nx;ns]);
-                      out,:".cov.b[",string[bbase+count[blocks]-1],";";
+                      / An arm that returns (`:x`) or signals (`'x`) leaves before
+                      / an enclosing .cov.b runs, so it was never counted (#3402):
+                      / it gets a probe STATEMENT ahead of it, `[.cov.bs[i]; arm]`.
+                      bid:string bbase+count[blocks]-1;
+                      out,:$[src[st] in ":'"; "[.cov.bs[",bid,"];"; ".cov.b[",bid,";"];
                       swrap[count[swrap]-1]:1b]];
                  [out,:src cursor+til 1+s-cursor; cursor:s+1]];
              if[0<count sarm; sarm[count[sarm]-1]+:1]];
@@ -312,7 +316,9 @@ l:{[i] lineHits[i]+:1;}
 / Probe: a control-statement arm ran. Same shape as `l`, separate counter.
 bs:{[i] blockHits[i]+:1;}
 
-/ Probe: a `$` arm ran. An EXPRESSION that returns the arm's own value, so
+/ Probe: a `$` arm ran (one that returns or signals takes `bs` as a statement
+/ before it instead, since it leaves before this would run). An EXPRESSION that
+/ returns the arm's own value, so
 / wrapping an arm cannot change what the conditional evaluates to - and
 / because the wrapper sits inside the arm, q's laziness is preserved and an
 / untaken arm is still not evaluated.

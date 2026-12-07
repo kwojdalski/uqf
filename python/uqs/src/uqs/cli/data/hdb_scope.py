@@ -230,9 +230,10 @@ def _shape(s: dict[str, Any] | None) -> str:
 def show_plan(handle: Handle, doc: dict[str, Any]) -> None:
     """The plan as a person reads it: the HDB and where it came from first."""
     console.print(f"HDB        {handle.hdb}  [dim]({handle.source})[/]")
-    console.print(f"table      {doc.get('table')}")
-    op = doc.get("operation", "")
-    if op not in ("check", "fill"):
+    # a refused plan may name neither: never "table None" or an empty operation (ERRMSG3-5)
+    console.print(f"table      {doc.get('table') or '-'}")
+    op = doc.get("operation") or ""
+    if op not in ("", "check", "fill"):
         undo = "undo of " if doc.get("mode") == "undo" else ""
         console.print(f"operation  {undo}{op} {doc.get('argument', '')}")
     held, lacking = doc.get("partitions_holding", []), doc.get("partitions_lacking", [])
@@ -290,7 +291,13 @@ def apply_plan(
             # recorded before the write, or nothing is written (backfill_audit, #3065)
             run = hdb_waivers.record(handle, req)
             # hdb/alter.q takes the HDB write lock itself, on whichever host it runs (#2740)
-            result = handle.run(req, apply=True)
+            try:
+                result = handle.run(req, apply=True)
+            except BaseException as exc:
+                # a raise (a timeout, an ssh drop) left the waiver with no outcome
+                # (CLIA3-7); a write that timed out may still have changed partitions
+                hdb_waivers.outcome(handle, run, {"status": "unknown", "error": str(exc)})
+                raise
             hdb_waivers.outcome(handle, run, result)
     else:
         result = handle.run(req, apply=True)
