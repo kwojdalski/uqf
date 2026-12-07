@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from uqs.interpreter import q_interpreter
-from uqs.model import load_plan
+from uqs.model import load_plan, load_plan_q
 from uqs.paths import UqsError
 
 REPO = Path(__file__).resolve().parents[3]
@@ -68,7 +68,7 @@ def test_every_topic_is_claimed_by_the_job_whose_file_declares_it(plan):
     assert plan.topics == TREE_TOPICS
     extra = {"src/etl/transforms/zz_map.q": SIDE_MAP, "src/etl/streaming/zz_decoder.q": SIDE_JOB}
     assert load_plan.load_plan(REPO, extra).topics["zz.topic"] == "zz_decoder"
-    assert '.qetl.load.topics[`$"uqf.client.flow"]:`kafka_flow' in load_plan.render(plan)
+    assert '.qetl.load.topics[`$"uqf.client.flow"]:`kafka_flow' in load_plan_q.render(plan)
 
 
 def test_two_jobs_claiming_one_topic_are_refused_at_generation():
@@ -76,7 +76,7 @@ def test_two_jobs_claiming_one_topic_are_refused_at_generation():
     twin = twin.replace("zz.topic", "uqf.client.flow")
     extra = {"src/etl/streaming/zz_twin.q": twin}
     with pytest.raises(UqsError, match="uqf.client.flow.*kafka_flow.*zz_twin"):
-        load_plan.render(load_plan.load_plan(REPO, extra))
+        load_plan_q.render(load_plan.load_plan(REPO, extra))
 
 
 def test_the_example_bundle_adds_a_topic_and_a_process_without_touching_the_tree(plan):

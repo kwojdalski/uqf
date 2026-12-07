@@ -72,9 +72,9 @@
 / What define installs in .qpipe.job.<name>: pending (rows of windows still
 / open), closed (windows published, until their lateness has passed on the log clock),
 / dropped (late rows, with the reason), publish (the seam), now (the clock),
-/ on_batch, close_ready[now], on_timer, on_endofday[date] and open_roll (the plant's roll of a day end of day left
-/ windows of open, null when none).
-.qetl.job.stream.bars.installed:`pending`closed`dropped`publish`now`on_batch`close_ready`on_timer`on_endofday`open_roll
+/ on_batch, close_ready[now], on_timer, on_endofday[date], open_roll (the plant's roll of a day end of day left
+/ windows of open, null when none) and closed_before (the last roll end of day `close closed every window before).
+.qetl.job.stream.bars.installed:`pending`closed`dropped`publish`now`on_batch`close_ready`on_timer`on_endofday`open_roll`closed_before
 
 / The window start of each row: its event time floored to a multiple of width.
 / The twin's transform calls this too, so a window is cut one way.
@@ -150,6 +150,7 @@
     (` sv ns,`dropped) set update reason:`symbol$() from ev0;
     (` sv ns,`publish) set .qetl.job.stream.unwired name;
     (` sv ns,`open_roll) set 0Np;
+    (` sv ns,`closed_before) set 0Np;
     / .z.p, as horizon.q: .u.upd stamps rows in UTC. A function, so a test can stand a time in.
     (` sv ns,`now) set {[] .z.p};
     (` sv ns,`on_batch) set .qetl.job.stream.bars.on_batch[name;;];
@@ -157,7 +158,7 @@
     (` sv ns,`on_endofday) set .qetl.job.stream.bars.end_of_day[name;];
     (` sv ns,`on_timer) set {[ns;tick] (get ` sv ns,`close_ready) (get ` sv ns,`now)[]}[ns]; / noqa: QF016 on_timer callback signature
     / the buffers and ledgers, so `reset` empties exactly what define made (#967)
-    extra:(.qetl.job.stream.passthrough decl),enlist[`state]!enlist `pending`closed`dropped`open_roll;
+    extra:(.qetl.job.stream.passthrough decl),enlist[`state]!enlist `pending`closed`dropped`open_roll`closed_before;
     .qetl.job.stream.define[name;(`procname`subscribe_to`outputs`on_batch`period`on_timer`transform`on_endofday`replay`restore_from!(
         .qetl.job.procname_of[name;decl];
         enlist decl`events;
@@ -225,7 +226,8 @@
         (` sv ns,`dropped) set -1000 sublist (get ` sv ns,`dropped),update reason:`no_event_time from x where blank;
         .qetl.log.ch.warn[`transform;"row dropped - it has no event time to window it on";(enlist[`transform]!enlist name),`rows`event_time!("j"$sum blank;d`event_time)];
         x:x where not blank; rcv:rcv where not blank];
-    stale:(x[`bar_start]+(d`width)+.qetl.job.stream.bars.refuse_after[d])<=rcv;
+    / a window of a day end of day `close closed is out, whether or not it had a bar (#3337)
+    stale:((x[`bar_start]+(d`width)+.qetl.job.stream.bars.refuse_after[d])<=rcv) | x[`bar_start]<get ` sv ns,`closed_before;
     out:stale | .qetl.job.stream.bars.wkey[ck;x] in .qetl.job.stream.bars.wkey[ck;get ` sv ns,`closed];
     / replaying, a row of a window whose bar the log already holds is in that bar, not late:
     / TorQ replays a day table by table, the output's log before the input's (#3153), and
@@ -256,6 +258,22 @@
     cq insert new;
     }
 
+/ Private: the transform's bars for `ready`. When the batched call throws, each window is aggregated on its own: one
+/ whose rows throw is dropped with reason `transform_failed` and the error logged, and the others go on - one bad
+/ window must not hold every key's for ever, as horizon scores each event alone (#3149, #3337).
+/ @private
+.qetl.job.stream.bars.aggregate:{[name;d;ns;ready]
+    f:{[d;r] (1b;.qetl.transform.apply[d`transform;enlist[d`input]!enlist r])}[d];
+    r:@[f;ready;{[e] (0b;e)}];
+    if[first r; :last r];
+    g:value group .qetl.job.stream.bars.wkey[d[`by],`bar_start;ready];
+    rs:@[f;;{[e] (0b;e)}] each ready g;
+    bad:raze g where not ok:first each rs;
+    (` sv ns,`dropped) set -1000 sublist (get ` sv ns,`dropped),update reason:`transform_failed from ready bad;
+    .qetl.log.ch.warn[`transform;"a window's transform threw - it is dropped, the other windows are published";
+        (enlist[`transform]!enlist name),`rows`first_window`error!(count bad;min ready[`bar_start] bad;300 sublist last first rs where not ok)];
+    raze last each rs where ok}
+
 / Private: aggregate, publish and then evict the pending rows `pick` selects -
 / whole windows, so a window is never published twice - and remember them as
 / closed.
@@ -267,7 +285,7 @@
     mask:pick get pq;
     if[not any mask; :0];
     ready:(get pq) where mask;
-    out:.qetl.transform.apply[d`transform;enlist[d`input]!enlist ready];
+    out:.qetl.job.stream.bars.aggregate[name;d;ns;ready];
     w0:.qetl.job.stream.withheld_n;
     if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
     / the seam withholds by returning: a check that held the bars whole (on_fail `hold) leaves their windows open for
@@ -325,6 +343,7 @@
     hold:$[`lateness=d`end_of_day; d`lateness; 0D];
     / the plant's roll, not UTC midnight: a plant rolling at 17:00 New York ends the day at 21:00 or 22:00 UTC (#3261)
     roll:.qetl.job.stream.bars.roll_of[name;dt];
+    if[`close=d`end_of_day; (` sv (.qetl.job.stream.namespace name),`closed_before) set roll];
     n:.qetl.job.stream.bars.close_windows[name;{[roll;w;hold;p] (p[`bar_start]+w+hold)<=roll}[roll;d`width;hold]];
     / a window of the day still open (held by the lateness, or by a check) holds the day: its marker moves on only once
     / the timer has closed the last of them, so a restart before then still replays the day's log (#3261)

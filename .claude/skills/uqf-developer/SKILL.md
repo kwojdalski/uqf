@@ -120,7 +120,8 @@ Specialist agents (hand work to them where they are the specialist):
   (`# kdbx-only`) run only in your local hooks, so run them when you have KDB-X.
   `scripts/dev/ship.sh` merges on green. Never merge unless asked; only PRs
   authored by `kwojdalski` merge (`CONTRIBUTING.md`).
-- **W7** When done with an issue: push, open the PR, `/release <n>`, then
+- **W7** When done with an issue: push, open the PR with `Closes #<n>` in its
+  body, `/release <n>` (removes `in-progress`; the merge closes the issue), then
   `git worktree remove .claude/worktrees/issue-<n>`.
 - **W8** Never `uqs job install` or `uqs runtime prepare` in this checkout or a
   worktree (`--dry-run` is fine); `.claude/hooks/no_bundle_install.py` blocks

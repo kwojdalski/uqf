@@ -67,6 +67,15 @@ def test_the_script_previews_the_job_once(monkeypatch):
     assert "UQF_STATUS_DIR" in sent["env"], "it reads the cursor the running feed writes"
 
 
+def test_the_child_loads_only_the_jobs_closure(monkeypatch):
+    """Not the whole tree, which died on any job whose table the site's schema
+    lacks, whatever job was asked about (#3324)."""
+    sent = fake_q(monkeypatch, PAGE)
+    stream_preview.preview(default_paths(), "vectorize2", 7)
+    lines = sent["script"].splitlines()
+    assert lines[:3] == ["\\l src/init.q", ".qetl.load.only:(),`vectorize2;", "\\l src/etl/init.q"]
+
+
 def test_the_answer_is_the_marked_line(monkeypatch):
     fake_q(monkeypatch, PAGE)
     assert stream_preview.preview(default_paths(), "vectorize2") == PAGE
@@ -351,9 +360,11 @@ def _real_page(monkeypatch, sample: str) -> dict:
     """The preview's own script run by a real q, with the job's page replaced
     by `sample` - a q dict of table name to rows - so what is tested is the
     crossing: what the child prints and what Python reads of it."""
-    page = f"`job`state`sample!(`vectorize2;`previewed;enlist[`t]!enlist {sample})"
+    page = f"`job`state`sample!(`vectorize;`previewed;enlist[`t]!enlist {sample})"
     monkeypatch.setattr(stream_preview, "_call", lambda *a: page)
-    return stream_preview.preview(default_paths(), "vectorize2")
+    # a job the load plan knows: the child loads only its closure (#3324)
+    monkeypatch.setattr(stream_preview, "streaming_jobs", lambda _paths: {"vectorize"})
+    return stream_preview.preview(default_paths(), "vectorize")
 
 
 @needs_q

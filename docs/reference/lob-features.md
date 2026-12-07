@@ -90,8 +90,8 @@ per window. Params are beyond `start`, `end`, `max_age` and `agg`. VWAP(Q) is
 
   | Feature                 | Measures                                                                           | Unit           | Agg         | Params (defaults)                                 |
   | ---                     | ---                                                                                | ---            | ---         | ---                                               |
-  | `spread_bps`            | quoted spread, 1e4·(ask−bid)/mid; negative when crossed                            | `bps`          | `twa`       |                                                   |
-  | `sweep_spread_bps`      | round trip of a clip, 1e4·(VWAP_ask(size)−VWAP_bid(size))/mid                      | `bps`          | `twa`       | `size` 1e6                                        |
+  | `spread_bps`            | quoted spread, 1e4·(ask−bid)/mid; null when crossed                                | `bps`          | `twa`       |                                                   |
+  | `sweep_spread_bps`      | round trip of a clip, 1e4·(VWAP_ask(size)−VWAP_bid(size))/mid; null when crossed   | `bps`          | `twa`       | `size` 1e6                                        |
   | `sweep_cost_bps`        | one way from the mid, buy 1e4·(VWAP_ask(size)−mid)/mid                             | `bps`          | `twa`       | `size` 1e6, `direction` buy                       |
   | `microprice_offset_bps` | 1e4·(microprice−mid)/mid, positive when the bid queue is larger                    | `bps`          | `twa`       |                                                   |
   | `mid_last`              | the mid in force at `end`                                                          | `price`        | `last` only |                                                   |

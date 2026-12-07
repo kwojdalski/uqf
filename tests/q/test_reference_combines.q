@@ -357,3 +357,12 @@
     `.qetl.reference.variants set `qt_v_ab`qt_v_ba _ .qetl.reference.variants;
     .qunit.assertTrue[same;"the order and a repeat change nothing"];
     .qunit.assertThrows[.qetl.reference.register[`qt_v_null;];d `binance`;"reference: qt_v_null's venues must not hold a null symbol";"a null venue is refused"]};
+
+/ #3337: the vwap and topn_w ladder helpers summed a null price as 0 while counting its size, halving the price, and
+/ a ragged ladder threw a bare 'length. They skip what .qf.mkt.level_ok says is no level, as sweep_price does.
+.qt.qetl.reference.combines.test_the_ladder_helpers_skip_levels_that_are_no_price:{[t]
+    .qunit.assertEquals[.qetl.reference.level_price[2;100 0n;100 100f];100f;"the null-priced level is skipped, not priced at 0"];
+    .qt.support.assertApprox[.qetl.reference.fill_price[150f;100 0n 102f;100 100 100f];(.qf.mkt.sweep_price[100 0n 102f;100 100 100f;150f])`avg_price;1e-9;
+        "fill_price agrees with sweep_price: 100 at 100 and 50 at 102 is 100.667"];
+    .qunit.assertThrows[{.[.qetl.reference.fill_price[150f];x]};(100 101 102f;100 100f);"reference: fill_price - the ladder's prices and sizes must be the same length";"a ragged ladder is refused by name"];
+    .qunit.assertThrows[{.[.qetl.reference.level_price[3];x]};(100 101 102f;100 100f);"reference: level_price - the ladder's prices and sizes must be the same length";"in level_price too"]};

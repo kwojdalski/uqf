@@ -141,22 +141,20 @@ no processes/IPC/tables).
   style" and "the third-party framework's naming contract" are in direct
   conflict, and the framework wins - you won't get an error when you get it
   wrong, the hook just quietly stops firing.
-- **Write a `select`/`update` clause's `by` before `from`** - the canonical
-  order. KDB-X tolerates the reordering, so this is now legibility rather than a
-  parse requirement; a reordered clause reads as a typo. It is worth knowing
-  that a `parse` error at load time carries no line number and silently aborts
-  the rest of that file, so every later function in the same file ends up
-  undefined too (found via `src/market_data/dqchecks.q`'s `check_stale_quotes` -
-  always re-check the whole file loaded cleanly after a `parse` error, not just
-  that one function).
-- **`$[cond;a;b]` with a vector `cond` works under KDB-X.** The second
-  interpreter this repo used to target accepted only a scalar, which is why
-  `dqchecks.q` builds status columns by boolean-indexing a symbol vector
-  (`` `ok`bad boolvec ``). **That constraint is gone.** The idiom is kept where
-  it already reads well; for 3+-way branching, compute a 0/1/2... index via
-  ordinary arithmetic on the condition vectors, then index a symbol vector by
-  that, rather than reaching for `$` on a vector at all (found via
-  `src/market_data/dqchecks.q`'s `check_market_data_quality`).
+- **A `select`/`update` clause's `by` must precede `from`**:
+  `select sum a by b from t`. `select sum a from t by b` throws `'b` on KDB-X.
+  It is worth knowing that a `parse` error at load time carries no line number
+  and silently aborts the rest of that file, so every later function in the same
+  file ends up undefined too (found via `src/market_data/dqchecks.q`'s
+  `check_stale_quotes` - always re-check the whole file loaded cleanly after a
+  `parse` error, not just that one function).
+- **`$[cond;a;b]` takes an atom `cond`**; a vector `cond` throws `'type`. For
+  vectors use `?[cond;a;b]` (vector conditional) or boolean indexing, as
+  `dqchecks.q` does to build status columns (`` `ok`bad boolvec ``). For 3+-way
+  branching, compute a 0/1/2... index via ordinary arithmetic on the condition
+  vectors, then index a symbol vector by that, rather than reaching for `$` on a
+  vector at all (found via `src/market_data/dqchecks.q`'s
+  `check_market_data_quality`).
 - **Real KDB-X: inside a `select`/`update` clause's per-row expression, a bare
   (unqualified) call to a function defined in the *same* namespace can fail to
   resolve** - throws an error literally named after the function (e.g. ` 'fn `) -

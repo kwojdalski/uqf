@@ -32,6 +32,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import reaction_calls, read_declarations
 from uqs.model.pipeline import PipelineKind
 from uqs.paths import REACTION_DIR
@@ -87,7 +88,7 @@ def producers(root: Path) -> dict[str, tuple[Producer, ...]]:
         table: tuple(p for job in jobs if job.kind == BOUNDED for p in job.processes)
         for table, jobs in found.items()
     }
-    for path in sorted((root / REACTION_DIR).glob("*.q")):
+    for path in declaration_paths(root / REACTION_DIR):
         for r in reaction_calls(path.read_text()):
             job = Producer(reaction_job(r.dataset, r.name), REACTION, fillers.get(r.dataset, ()))
             for table in dict.fromkeys(r.outputs):

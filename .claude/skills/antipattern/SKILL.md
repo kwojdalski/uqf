@@ -162,7 +162,9 @@ ANTI-PATTERN REPORT
 
 ## Interactive Review
 
-Work through the ranked list one item at a time. For each item:
+Work through the ranked list one item at a time. Make every edit in a worktree
+off `origin/master` (uqf-developer W1), created before the first fix is applied.
+For each item:
 
 - Print the item number, category, severity, file, and line range.
 - Show the full problematic code block with at least 5 lines of context before
@@ -237,16 +239,10 @@ When the user types `done`, or all items have been reviewed:
 - Run the full test suite (`q tests/run_tests.q`, and real KDB-X if available) ---
   do not commit a fix that hasn't been verified on both.
 
-- Create a git commit for each changed file (or one commit per logical fix
-  group): message format `Fix: <short description of anti-pattern removed>`
-
-- For every anti-pattern that was fixed, close its corresponding GitHub issue
-  with a comment that cites the fix commit hash:
-  ```bash
-  gh issue close <number> --comment "Fixed in <commit_hash>: <one-line description of what was changed>."
-  ```
-  Do this for each fixed issue before reporting. Do not close issues that were
-  skipped or left unfixed.
+- Commit in that worktree (one commit per logical fix group): message format
+  `Fix: <short description of anti-pattern removed>`. Push the branch and open
+  one PR (W7) whose body has a `Closes #<number>` line for every fixed issue;
+  the issues close when it merges. Leave skipped or unfixed issues out of it.
 
 - Report: how many issues reviewed, how many fixed, how many issues closed,
   which files changed.

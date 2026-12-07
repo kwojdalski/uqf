@@ -263,3 +263,15 @@ def test_run_passes_and_reports_what_it_could_not_verify(tmp_path, scan, capsys)
     assert cdr.run(tmp_path) == 0
     out = capsys.readouterr().out
     assert "cite only functions that exist" in out and ".qnotours" in out
+
+
+@pytest.mark.parametrize("rel", ["README.md", "python/uqs/README.md", "CLAUDE.md"])
+def test_the_readmes_and_project_instructions_are_checked(tmp_path, scan, rel):
+    """DOC_ROOTS never reached the root README, the uqs README or CLAUDE.md,
+    so a stale call there passed (GATES3-13)."""
+    scan("nothing here\n")
+    path = tmp_path / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("Call `.qetl.coverage.stage_coverage[a;b]`.\n")
+    problems, _ = cdr.check(tmp_path)
+    assert len(problems) == 1 and rel in problems[0] and "stage_coverage" in problems[0], problems
