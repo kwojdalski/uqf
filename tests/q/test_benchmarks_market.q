@@ -76,8 +76,9 @@
     m:enlist[`trades]!enlist tape;
     p:enlist[`bucket]!enlist 2f;
     judged:.qt.qf.exec.benchmarks.rows[0 1 2 3 10;5#1.0;5#1e6;5#1];
-    / bucket 0: (1*1 + 2*3)/4 = 1.75; bucket 2: (3*1 + 4*1)/2 = 3.5; the trade at second 10 follows 6 of volume: bucket 3, nothing in it
-    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;m;p];1.75 1.75 3.5 3.5 0n;"each trade in the VWAP of its volume bucket"];
+    / bucket 0: (1*1 + 2*3)/4 = 1.75; bucket 2: (3*1 + 4*1)/2 = 3.5; the trade at second 10 follows 6 of volume: bucket 3,
+    / nothing in it yet, so it reads bucket 2, the last with prints (#3401)
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;m;p];1.75 1.75 3.5 3.5 3.5;"each trade in the VWAP of its volume bucket"];
     .qunit.assertThrows[{[x] .qf.exec.bench_bucket_vwap[x;::;::]};judged;"bench_bucket_vwap: param bucket must be a positive number (a null is refused)";"the bucket is required"];
     .qunit.assertThrows[{[x] .qf.exec.bench_bucket_vwap[x;::;enlist[`bucket]!enlist -1f]};judged;"bench_bucket_vwap: param bucket must be a positive number*";"and positive"];
     .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;::;p];(count judged)#0n;"no tape, no bucket"];
@@ -174,3 +175,21 @@
     .qunit.assertEquals[.qf.exec.bench_next_open[judged;m;enlist[`session_start]!enlist 0D17:00];enlist 1.101;"Monday's open, the weekend passed over"];
     / a session that traded but opened late is still not an open: the first print after is that session's, 17 hours in
     .qunit.assertTrue[null first .qf.exec.bench_next_open[judged;m;::];"midnight sessions: Sunday's traded at 17:00, no open"]};
+
+/ #3401 QUANT3-5: a trade after a tape whose volume ended exactly on a bucket
+/ boundary fell in an empty bucket and was null, though the docstring promised
+/ the VWAP of the partial bucket in progress.
+.qt.qf.exec.benchmarks_market.test_bucket_vwap_after_a_tape_ending_on_a_boundary_reads_the_last_bucket:{[t]
+    tape:.qt.qf.exec.benchmarks.tape[0 1 2 3;1.10 1.11 1.12 1.13;4#1e6];
+    judged:.qt.qf.exec.benchmarks.trade[5;1.13;1e6;1];
+    p:enlist[`bucket]!enlist 2e6;
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;enlist[`trades]!enlist tape;p];enlist 1.125;"the last bucket with prints"];
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;enlist[`trades]!enlist -1_tape;p];enlist 1.12;"a partial bucket reads what has traded"]};
+
+/ #3401 QUANT3-14: a timespan vector passed the type check and then threw a
+/ bare 'type, where an atom outside the range is refused by name.
+.qt.qf.exec.benchmarks_market.test_a_timespan_vector_param_is_refused_by_name:{[t]
+    one:.qt.qf.exec.benchmarks.trade[0;1.1;1e6;1];
+    .qunit.assertThrows[{[x] .qf.exec.bench_fixing[x;::;enlist[`fixing]!enlist 0D16:00 0D17:00]};one;"bench_fixing: param fixing must be a time of day*";"a fixing vector"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_session_vwap[x;::;enlist[`session_start]!enlist 0D00:00 0D01:00]};one;"bench_session_vwap: param session_start must be a time of day*";"a session_start vector"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_mid_at_trade[x;::;enlist[`lag]!enlist 0D00:00:01 0D00:00:02]};one;"bench_mid_at_trade: param lag must be a timespan, zero or more";"a lag vector"]};

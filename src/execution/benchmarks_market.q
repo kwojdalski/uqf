@@ -112,7 +112,8 @@
 / first bucket is the first `bucket` of volume of the window, the next the following, ...), and a trade is judged
 / against the VWAP of the bucket its volume-time falls in, the bucket holding the size traded before it. Time is
 / volume time, so a quiet hour and a busy minute weigh the same. A trade at the very end of the tape sits in a bucket
-/ that is still partial, and its VWAP is that of what has traded.
+/ that is still partial, and its VWAP is that of what has traded - when the tape's volume ends exactly on a boundary,
+/ the last bucket that has prints.
 / @param t the trades judged
 / @param m the market: needs trades (time sym price size)
 / @param p bucket (the traded size per bucket; required, positive)
@@ -130,6 +131,11 @@
     tape_key:.qf.exec.bench_group_key (tape`sym;tape_bucket);
     t_key:.qf.exec.bench_group_key (t`sym;t_bucket);
     v:.qf.exec.bench_group_vwap[tape_key;tape;t_key];
+    / A trade after a tape whose volume ends exactly on a bucket boundary
+    / falls in a bucket with no prints yet: the one in progress is then the
+    / last that has any, so it is judged against that one.
+    earlier:.qf.exec.bench_group_vwap[tape_key;tape;.qf.exec.bench_group_key (t`sym;t_bucket-1)];
+    v:?[null v;earlier;v];
     .qf.exec.bench_finish[`bucket_vwap;t;?[null clock 1;0n;v]]};
 
 / The price of the instrument at the fixing of the trade's day: the latest mid (source mid) or trade price (source
@@ -145,7 +151,7 @@
 .qf.exec.bench_fixing:{[t;m;p]
     q:.qf.exec.bench_params[`fixing;t;m;p];
     fixing:q`fixing;
-    if[not (-16h=type fixing) and (fixing>=0D) and fixing<1D; '"bench_fixing: param fixing must be a time of day, a timespan from midnight such as 0D16:00 (a null is refused)"];
+    if[not $[-16h=type fixing; (fixing>=0D) and fixing<1D; 0b]; '"bench_fixing: param fixing must be a time of day, a timespan from midnight such as 0D16:00 (a null is refused)"];
     source:.qf.util.param_choice[`bench;`fixing;q;`source;`mid`trade];
     .qf.util.param_span[`bench;`fixing;q;`max_age];
     instants:(`timestamp$`date$t`time)+fixing;

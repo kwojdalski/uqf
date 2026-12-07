@@ -395,7 +395,7 @@
 
 .qt.qf.mkt.microstructure.test_rolling_ofi_matches_msum_directly:{[t]
     series:1 -1 2 0 -3;
-    .qt.support.assertApprox[.qf.mkt.rolling_ofi[series;2];msum[2;series];1e-9;"rolling_ofi is exactly msum"]};
+    .qt.support.assertApprox[1_ .qf.mkt.rolling_ofi[series;2];1_ msum[2;series];1e-9;"rolling_ofi is msum once the window fills"]};
 
 .qt.qf.mkt.microstructure.test_spread_ratio_matches_direct_spread_bps_and_mavg:{[t]
     t0:2026.01.01D09:00:00.000000000;
@@ -408,7 +408,8 @@
     spreads:.qf.mkt.spread_bps[quotes`bid_prices;quotes`ask_prices];
     expected:spreads%mavg[2;spreads];
     r:.qf.mkt.spread_ratio[quotes;`EURUSD;2];
-    .qt.support.assertApprox[r;expected;1e-9;"spread_ratio matches spread_bps % mavg computed directly"]};
+    .qunit.assertTrue[null first r;"the row before the first full window has no ratio (#3401)"];
+    .qt.support.assertApprox[1_ r;1_ expected;1e-9;"spread_ratio matches spread_bps % mavg computed directly"]};
 
 / ---- inter_event_time ----
 
@@ -969,7 +970,7 @@
         .qunit.assertThrows[{[a] .qf.mkt.rolling_return_variance[a 0;`A;a 1]};(q;w);msg["rolling_return_variance";w];"rolling_return_variance ",.Q.s1 w];
         .qunit.assertThrows[{[a] .qf.mkt.spread_ratio[a 0;`A;a 1]};(q;w);msg["spread_ratio";w];"spread_ratio ",.Q.s1 w]
         }[q] each (0;-2;1.5;0N);
-    .qunit.assertEquals[.qf.mkt.rolling_ofi[1 -1 2 0 -3f;2];1 0 1 2 -3f;"a positive window still rolls"]};
+    .qunit.assertEquals[.qf.mkt.rolling_ofi[1 -1 2 0 -3f;2];0n 0 1 2 -3f;"a positive window still rolls"]};
 
 .qt.qf.mkt.microstructure.test_the_ladder_shape_features_read_a_generic_empty_side_as_withdrawn_and_vamp_refuses_by_its_own_name:{[t]
     / #3200: a withdrawn side that is a generic () made vwmp_skew fail 'type for the whole vector; it is null for that row
@@ -997,9 +998,9 @@
     / #3265: the crossed row's negative spread was averaged in, pulling the mean toward zero. It is null, its ratio is null, and the
     / uncrossed rows of one spread are each 1.
     q:([] time:2026.09.17D10:00:00+1000000000*til 4; sym:`E`E`E`E; bid_prices:(enlist 1.0999;enlist 1.0999;enlist 1.1004;enlist 1.0999); bid_sizes:4#enlist enlist 1f; ask_prices:4#enlist enlist 1.1001; ask_sizes:4#enlist enlist 1f);
-    r:.qf.mkt.spread_ratio[q;`E;3];
+    r:.qf.mkt.spread_ratio[q;`E;2];
     .qunit.assertTrue[null r 2;"the crossed row has no ratio"];
-    .qt.support.assertApprox[r 0 1 3;1 1 1f;1e-12;"the others are 1, the crossed row out of the mean"]};
+    .qt.support.assertApprox[r 1 3;1 1f;1e-12;"the others are 1, the crossed row out of the mean"]};
 
 .qt.qf.mkt.microstructure.test_ofi_autocorrelation_and_vpin_refuse_a_fraction_by_name:{[t]
     / #3265: a fractional window or bucket count failed with a bare 'type.
@@ -1073,3 +1074,25 @@
     a:{"F"$string x} each (k+1)%100000;
     .qunit.assertEquals[.qf.mkt.price_ticks[0.5*b+a;0.00001];k+1;"every half tick away from zero"];
     .qunit.assertEquals[.qf.mkt.price_ticks[-2.5 0.5 1.4 1.6 -1.6;1f];-3 1 1 2 -2;"whole ticks, negative ones too"]};
+
+/ #3401 MKTDATA3-6: rolling_ofi gave 0 at row 0 (ofi's null summed as 0) and a
+/ partial sum until the window filled, where vpin and rolling_return_variance
+/ null their warm-up; the stream reproduced the same 0.
+.qt.qf.mkt.microstructure.test_rolling_ofi_is_null_before_its_first_full_window_in_batch_and_stream:{[t]
+    .qunit.assertEquals[.qf.mkt.rolling_ofi[0n 2 2 0;3];0n 0n 4 4f;"null until three rows exist"];
+    q:.qt.qf.mkt.microstructure.mk_ofi_quotes[::];
+    cfg:enlist[`window]!enlist 3;
+    want:.qf.mkt.rolling_ofi[.qf.mkt.ofi[q;`EURUSD];3];
+    .qunit.assertTrue[all null 2#want;"the batch warm-up is null"];
+    one:.qf.mkt.stream_update[.qf.mkt.stream_init[`rolling_ofi;cfg];enlist[`quotes]!enlist q;cfg];
+    .qunit.assertEquals[one[`quotes]`rolling_ofi;want;"the stream agrees with the batch"];
+    a:.qf.mkt.stream_update[.qf.mkt.stream_init[`rolling_ofi;cfg];enlist[`quotes]!enlist 1#q;cfg];
+    b:.qf.mkt.stream_update[a`state;enlist[`quotes]!enlist 1_q;cfg];
+    .qunit.assertEquals[(a[`quotes]`rolling_ofi),b[`quotes]`rolling_ofi;want;"and so does a stream fed one row, then the rest"]};
+
+/ #3401 MKTDATA3-8: a negative or null level read nulls and a fraction threw a
+/ bare 'type.
+.qt.qf.mkt.microstructure.test_book_pressure_at_level_refuses_a_level_that_is_not_a_whole_number_by_name:{[t]
+    f:{[l] .qf.mkt.book_pressure_at_level[enlist 100 50;enlist 40 60;l]};
+    {[f;l] .qunit.assertThrows[f;l;"book_pressure_at_level: level must be a whole number of at least 0*";"level ",.Q.s1 l]}[f] each (-1;0N;1.5);
+    .qt.support.assertApprox[f 1;enlist -0.0909090909;1e-9;"level 1 still reads"]};

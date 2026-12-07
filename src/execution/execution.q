@@ -268,6 +268,12 @@
     / a buy lifts the traded base; impact_sym rises with the shared currency when it is impact_sym's base
     direction:$[ccy=traded_legs`base;1;-1]*$[ccy=impact_legs`base;1;-1];
     .qf.util.require_sides[`cross_impact_at_horizons;side];
+    / Checked here, before the baseline is priced, so a refusal names this
+    / function rather than cross_ref_price_at or the delegate.
+    .qf.exec.require_horizons[`cross_impact_at_horizons;horizons];
+    .qf.util.require_depth_quotes[`cross_impact_at_horizons;quotes];
+    if[not quotes~`sym`time xasc quotes;
+        '"cross_impact_at_horizons: quotes must be sorted `sym`time xasc for an as-of lookup - try `sym`time xasc quotes first"];
     baseline:.qf.mkt.cross_ref_price_at[quotes;impact_sym;trade_time;ref_size];
     .qf.exec.cross_markout_at_horizons[quotes;impact_sym;trade_time;direction*side;baseline;pip_factor;horizons;ref_size]};
 

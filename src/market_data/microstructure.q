@@ -134,10 +134,13 @@
 / from level_at's null for a level that doesn't exist at all.
 / @param bid_sizes a vector of vectors, one level-0-first vector per row
 / @param ask_sizes a vector of vectors, one level-0-first vector per row
-/ @param level the level index (0 = top of book)
+/ @param level the level index (0 = top of book), a whole number of at least 0
 / @return a vector, one pressure value per row
+/ @throws error naming book_pressure_at_level when level is not a whole number of at least 0
 / @eg .qf.mkt.book_pressure_at_level[enlist 100 50;enlist 40 60;0]  -> ,0.4285714
 .qf.mkt.book_pressure_at_level:{[bid_sizes;ask_sizes;level]
+    if[not $[(type level) in -5 -6 -7h; level>=0; 0b]; / a negative or null level read nulls, a fraction a bare 'type (#3401)
+        '("book_pressure_at_level: level must be a whole number of at least 0 (0 is the top of the book), got ",.Q.s1 level)];
     bid_lvl:.qf.mkt.level_at[bid_sizes;level];
     ask_lvl:.qf.mkt.level_at[ask_sizes;level];
     denom:bid_lvl+ask_lvl;
@@ -398,26 +401,30 @@
     };
 
 / Rolling (moving-window) sum of an OFI series - a thin wrapper around
-/ kdb+'s builtin msum, not a hand-rolled moving sum.
+/ kdb+'s builtin msum, not a hand-rolled moving sum. A row before the first
+/ full window is null, as vpin's and rolling_return_variance's are: msum
+/ gave a made-up 0 at row 0 and a short window's sum after it (#3401).
 / @param ofi_series an OFI vector, e.g. from ofi or ofi_multilevel
 / @param window the moving-window size, in number of rows (a positive integer)
-/ @return a vector, msum[window;ofi_series]
+/ @return a float vector, msum[window;ofi_series], null before the first full window
 / @throws error if window is not a positive integer
-/ @eg .qf.mkt.rolling_ofi[1 -1 2 0 -3;2]  -> 1 0 1 2 -3
+/ @eg .qf.mkt.rolling_ofi[1 -1 2 0 -3;2]  -> 0n 0 1 2 -3
 .qf.mkt.rolling_ofi:{[ofi_series;window]
     .qf.mkt.require_window[`rolling_ofi;window];
-    msum[window;ofi_series]};
+    r:"f"$msum[window;ofi_series];
+    @[r;til (window-1)&count r;:;0n]};
 
 / Ratio of the current quoted spread (spread_bps) to its own rolling mean
 / (kdb+'s builtin mavg, not hand-rolled) over window - >1 means the
 / spread is currently wider than its recent average. A crossed book (bid above
 / ask) has a negative spread, a bad book: it is null, so its own ratio is null
 / and it stays out of every mean it falls in - averaged in, it pulled the mean
-/ toward zero and the ratios of the books around it up (#3265).
+/ toward zero and the ratios of the books around it up (#3265). A row before
+/ the first full window has no mean to compare with, so it is null (#3401).
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
 / @param sym the sym to compute spread_ratio for
 / @param window the moving-window size, in number of rows (a positive integer)
-/ @return a vector, one spread_ratio value per quote row for sym, in time order
+/ @return a vector, one spread_ratio value per quote row for sym, in time order, null before the first full window
 / @throws error if quotes is missing a required column, or window is not a positive integer
 / @eg .qf.mkt.spread_ratio[quotes;`EURUSD;5]
 .qf.mkt.spread_ratio:{[quotes;sym;window]
@@ -425,7 +432,8 @@
     sub:.qf.mkt.quotes_for_sym[`spread_ratio;quotes;sym];
     raw:.qf.mkt.spread_bps[sub`bid_prices;sub`ask_prices];
     spreads:?[raw<0f;0n;raw];
-    spreads%mavg[window;spreads]};
+    r:spreads%mavg[window;spreads];
+    @[r;til (window-1)&count r;:;0n]};
 
 / Log-scaled inter-quote gap, in seconds: log(1+gap), where gap is the
 / time since the sym's previous quote. Index 0 is null "for free": `prev`
@@ -645,7 +653,9 @@
     / the sym's very first row has no prior snapshot - null, as ofi's is
     if[0=st`rows; flow:@[flow;0;:;0n]];
     ofi_hist:(st`ofi_tail),flow;
-    rolled:(neg n)#msum[window;ofi_hist];
+    rolled:(neg n)#"f"$msum[window;ofi_hist];
+    / null before the sym's first full window, as the batch rolling_ofi is (#3401)
+    rolled:@[rolled;where (st[`rows]+til n)<window-1;:;0n];
     / the batch reference's mid (rolling_return_variance): a level 0 that is
     / not a price is null there, so it is here - a raw zero bid gave a return
     / the batch nulled, and the promised equality broke (#3154)
