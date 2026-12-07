@@ -257,8 +257,30 @@ def test_the_write_replaces_the_file_in_one_rename(declared, monkeypatch):
     real = os.replace
     monkeypatch.setattr(state.os, "replace", lambda a, b: calls.append((a, b)) or real(a, b))
     target_changes.set_keys(ROOT, "prod", {"dest": "/srv/new"}, "test")
-    ((src, dst),) = calls
-    assert Path(dst) == declared and Path(src).parent == declared.parent
+    ((src, dst),) = [(a, b) for a, b in calls if Path(b) == declared]
+    assert Path(src).parent == declared.parent
+
+
+def test_a_change_interrupted_after_the_replace_is_logged_as_its_own(declared, monkeypatch):
+    """An interrupt between replacing the file and appending its entry left the
+    change in the file with no entry; the next change recorded it as "edited
+    outside uqs", with no command or target (#3398)."""
+    real = target_changelog.append
+
+    def killed(*_args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(target_changelog, "append", killed)
+    with pytest.raises(KeyboardInterrupt):
+        target_changes.set_keys(ROOT, "prod", {"dest": "/srv/new"}, "uqs target set prod")
+    monkeypatch.setattr(target_changelog, "append", real)
+    assert "/srv/new" in declared.read_text()
+    assert target_changelog.pending_outside_edit(ROOT) is None
+    target_changes.set_keys(ROOT, "prod", {"dest": "/srv/next"}, "uqs target set prod again")
+    logged = _log(declared)
+    assert [e["command"] for e in logged] == ["uqs target set prod", "uqs target set prod again"]
+    assert target_changelog.OUTSIDE not in [e["kind"] for e in logged]
+    assert not target_changelog.intent_path(ROOT).exists()
 
 
 def test_a_dry_run_shows_the_change_and_writes_nothing(declared):
