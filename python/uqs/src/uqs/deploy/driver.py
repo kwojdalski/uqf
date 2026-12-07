@@ -20,12 +20,20 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from uqs.deploy import bundled, components, converted_override, fetch, hdb, overrides
+from uqs.deploy import (
+    bundled,
+    components,
+    converted_override,
+    fetch,
+    hdb,
+    overrides,
+    site_edits,
+)
 from uqs.deploy.artifact import Artifact, ReleaseError, release_runtime
 from uqs.deploy.config import Config, DeployError, load_artifact, redact
 from uqs.deploy.lock import LockLost
 from uqs.deploy.plan import no_keep, plan
-from uqs.deploy.prune import prune_locked
+from uqs.deploy.prune import prune_after
 from uqs.deploy.remote import Transport
 from uqs.deploy.report import Report
 from uqs.deploy.selection import Selection, select_jobs, started_by
@@ -96,6 +104,7 @@ def deploy(
     facts = dep.preflight()
     report.previous_release = facts.get("current")
     report.qversion = facts.get("qversion") or None
+    site_edits.refuse_lost_edits(dep, facts.get("current"))  # DEPLOY4-5
     python = pkg.manifest["target"]["python"]
     shipped = bundled.records(dep)
     report.components = components.observed(cfg, facts, python, f"{dep.releases}/{rid}", shipped)
@@ -138,7 +147,15 @@ def _run(
     facts: dict,
     on_report: OnReport | None = None,
 ) -> int:
-    broke = dep.take_lock()
+    try:
+        broke = dep.take_lock()
+    except BaseException as exc:
+        # Ctrl-C in the round trip: _mkdir has tried RELEASE; the history says so (DEPLOY3-15)
+        if not isinstance(exc, DeployError) and on_report:
+            report.status, report.stage, report.error = "failed", "interrupted", _describe(exc)
+            report.rollback = "nothing to roll back: interrupted while taking the lock"
+            on_report(report)
+        raise
     said = "a stale holder's lock broken" if broke else "the lock was free"
     overrides.settle(report.exceptions, overrides.BREAK_LOCK, broke, said)
     release: str | None = None
@@ -258,7 +275,7 @@ def _run(
         # `current`. Nothing after this may roll it back (#2174).
         activated = True
         if cfg.keep is not None:
-            _prune_after(dep, report, cfg.keep)
+            prune_after(dep, report, cfg.keep)
     except LockLost as exc:
         # Another run holds the lock now: rolling back would stop or start
         # processes beside it. Stop, and say so (#2978).
@@ -268,7 +285,7 @@ def _run(
         log.error("STOPPED: {}", redact(str(exc)))
         report.rollback = "not rolled back: the lock is another run's now - check by hand"
     except DeployError as exc:
-        # never after activation: _prune_after catches every DeployError
+        # never after activation: prune_after catches every DeployError
         report.status = "failed"
         report.stage = exc.stage
         report.error = str(exc)
@@ -279,7 +296,7 @@ def _run(
         )
     except BaseException as exc:
         if activated:
-            raise  # deployed; _prune_after recorded the prune as interrupted
+            raise  # deployed; prune_after recorded the prune as interrupted
         # Ctrl-C in the verify wait, or a bug's KeyError: the previous release
         # may already be down, so it is rolled back as a failed stage is, and
         # then the interruption goes on to the caller (#1664).
@@ -299,29 +316,6 @@ def _run(
         if on_report:  # the workstation's deployment history (#956)
             on_report(report)
     return 0 if report.status == "deployed" else 1
-
-
-def _prune_after(dep: Deployment, report: Report, keep: int) -> None:
-    """--keep, once the release is current and the lock still held. The
-    deployment has succeeded by then, so a prune that fails is reported, not
-    rolled back - and one interrupted is reported, then the interruption goes
-    on: the push is still `deployed`, its prune incomplete (#2174)."""
-    try:
-        dep.beat()
-        report.pruned = prune_locked(dep, keep)
-    except DeployError as exc:
-        log.warning("the deployment succeeded, but pruning old releases failed: {}", exc)
-        report.pruned = {"prune": "failed", "keep": keep, "error": redact(str(exc))}
-    except BaseException as exc:
-        error = redact(_describe(exc))
-        log.error(
-            "deployed; prune incomplete: the new release is current and running, but pruning "
-            "old releases was interrupted ({}) - `uqs deploy prune --keep {}` finishes it",
-            error,
-            keep,
-        )
-        report.pruned = {"prune": "interrupted", "keep": keep, "error": error}
-        raise
 
 
 def _describe(exc: BaseException) -> str:

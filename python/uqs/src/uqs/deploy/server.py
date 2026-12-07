@@ -267,13 +267,24 @@ class Server:
                 "--init-data to create it (it is never created implicitly)",
             )
         if facts.get("release_exists"):
+            there = f"release {self.release} is already on {self.cfg.ssh} under {self.releases}"
+            prune = (
+                "`uqs deploy prune --keep 0` removes every release but current, its rollback "
+                "target and any still in use (--dry-run lists them)"
+            )
+            if facts.get("release_status") == "failed" and facts.get("current") != self.release:
+                # a rebuild is a new release, and cannot meet an expected_sha256 pin (DEPLOY4-12)
+                at = facts.get("release_stage") or "an unknown stage"
+                raise DeployError(
+                    "preflight",
+                    f"{there}, left by an earlier push of it that failed at {at} and never made "
+                    f"it current - remove it, then push it again: {prune}",
+                )
             raise DeployError(
                 "preflight",
-                f"release {self.release} is already on {self.cfg.ssh} under {self.releases} - "
-                "an artifact is deployed to a destination once; build a new one to redeploy, "
-                "or, when an earlier push of it failed and it never became current, remove it "
-                "first: `uqs deploy prune --keep 0` removes every release but current, its "
-                "rollback target and any still in use (--dry-run lists them)",
+                f"{there} - an artifact is deployed to a destination once; build a new one to "
+                "redeploy, or, when an earlier push of it failed and it never became current, "
+                f"remove it first: {prune}",
             )
         if facts.get("current") and not self.cfg.restart:
             raise DeployError(

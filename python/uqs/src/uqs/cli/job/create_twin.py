@@ -19,7 +19,7 @@ from uqs.model.declarations import read_declarations
 from uqs.model.pipeline import PipelineKind
 from uqs.model.q_source import strip_q_comments
 from uqs.paths import ETL_DIR, SOURCE_DIR, UqsError
-from uqs.scaffold.columns import Columns, definition_columns, type_char
+from uqs.scaffold.columns import Columns, Shape, definition_columns, type_char
 
 
 def twin_target(
@@ -43,10 +43,10 @@ def twin_target(
             f"--twin-of {twin_of!r} is not a streaming job in this tree - "
             f"the streaming jobs are {', '.join(sorted(jobs))}"
         )
-    if shape:  # a shape from either flag: name both (#3396 CLIB3-14)
+    if shape:  # name the flag given: --schema-from hands over a whole Shape (#3434 CLIB3-14)
+        flag = "--schema-from" if isinstance(shape, Shape) else "--schema"
         raise UqsError(
-            f"--twin-of takes the columns from the table {twin_of} publishes - drop "
-            "--schema or --schema-from, whichever was given"
+            f"--twin-of takes the columns from the table {twin_of} publishes - drop {flag}"
         )
     published = list(jobs[twin_of].publishes)
     if not published:
