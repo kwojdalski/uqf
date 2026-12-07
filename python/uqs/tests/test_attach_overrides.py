@@ -63,8 +63,8 @@ def test_every_code_the_preflight_raises_has_a_policy():
     be silently non-overridable, or worse, unreviewed: this keeps the table whole."""
     found: set[str] = set()
     scanned = (
-        "preflight.py", "preflight_components.py", "topology.py", "sorting.py", "reach.py",
-        "native.py",
+        "preflight.py", "preflight_components.py", "preflight_persistence.py", "topology.py",
+        "sorting.py", "reach.py", "native.py",
     )  # fmt: skip
     for name in scanned:
         tree = ast.parse((ROOT / "python/uqs/src/uqs/attach" / name).read_text())

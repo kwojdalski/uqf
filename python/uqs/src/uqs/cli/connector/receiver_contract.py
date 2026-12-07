@@ -20,7 +20,7 @@ from rich.table import Table
 from uqs.attach import receiver_contract
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt
-from uqs.cli.common.concepts import attach_opt
+from uqs.cli.common.concepts import NonEmptyPath, attach_opt
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, Effect, ReadOnly, dry_run_note, marked
 from uqs.cli.common.shared import (
@@ -63,7 +63,13 @@ def export(
         ),
     ],
     output: Annotated[
-        Path | None, typer.Option("--output", "-o", help="Write it to this file, not stdout")
+        Path | None,
+        typer.Option(
+            "--output",
+            "-o",
+            click_type=NonEmptyPath(path_type=Path),
+            help="Write it to this file, not stdout",
+        ),
     ] = None,
 ) -> None:
     """Print JOB's receiver contract, derived from its declarations.

@@ -15,6 +15,7 @@ import typer
 from uqs.attach import config, service
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt
+from uqs.cli.common.concepts import NonEmptyPath
 from uqs.paths import UqsError, repo_root
 
 JobOpt = Annotated[
@@ -22,7 +23,11 @@ JobOpt = Annotated[
 ]
 BundleOpt = Annotated[
     Path | None,
-    typer.Option("--bundle", help="The sidecar bundle holding the job (default: this tree)"),
+    typer.Option(
+        "--bundle",
+        click_type=NonEmptyPath(path_type=Path),
+        help="The sidecar bundle holding the job (default: this tree)",
+    ),
 ]
 BasePortOpt = Annotated[
     int | None,
@@ -96,6 +101,7 @@ ProcessFileOpt = Annotated[
     Path | None,
     typer.Option(
         "--process-file",
+        click_type=NonEmptyPath(path_type=Path),
         help="Register the publisher in this existing TorQ process registry (the stack's "
         "process.csv, on this machine), so its native torq.sh can start it. Only this "
         "option writes to that file; the row added is recorded and removed by `remove`.",

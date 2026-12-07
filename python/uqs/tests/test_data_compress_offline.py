@@ -457,13 +457,15 @@ def test_a_preview_names_whole_days_start_included_end_excluded_and_writes_nothi
     assert offline(hdb, tmp_path, "--from", "2026-11-17T06:00", "--to", "2026-11-19").exit_code != 0
 
 
-def test_older_than_cuts_the_range_at_that_many_whole_days_before_today():
-    from datetime import date
-
-    a = compress_offline.Args(None, 7 * 86400, None, None, None, None, None, None, None, None,
-                              None, False, False, False, False, None, None, None, 0, None, None,
-                              False)  # fmt: skip
-    assert compress_offline._days(a, today=date(2026, 12, 1)) == (None, date(2026, 11, 24))  # noqa: SLF001
+def test_older_than_is_refused_offline_which_reads_no_policy_to_add_it_to(hdb, tmp_path, said):
+    """TWINS3-2: managed compression reads --older-than on top of each table's own
+    minimum age; offline cut the range at that age alone, so `--older-than 3d`
+    compressed markout partitions the policy keeps raw until fourteen days."""
+    before = tree(hdb)
+    r = offline(hdb, tmp_path, "--older-than", "3d")
+    assert r.exit_code != 0
+    assert "--older-than does not apply to --offline" in " ".join(said), r.output
+    assert tree(hdb) == before
 
 
 def test_each_refusal_names_what_is_wrong_and_changes_nothing(q, hdb, tmp_path, said):
@@ -588,6 +590,34 @@ def test_the_json_tells_completed_stopped_failed_apart_and_a_failure_exits_one(
     assert [p["state"] for p in doc["partitions"]] == ["completed", "completed"]
     again = json.loads(offline(hdb, tmp_path, *go).stdout)
     assert again["state"] == "completed" and not again["totals"]["columns"].get("converted")
+
+
+def test_a_q_that_dies_after_converting_columns_reports_them_and_its_exit_code(
+    q, hdb, tmp_path, monkeypatch
+):
+    """#3345 CLIA3-8: a q killed after its last column (an OOM, kill -9) was
+    settled "refused" with nothing done, its error the raw COLUMN|/RESULT| lines,
+    while the HDB had been rewritten."""
+
+    class Killed(subprocess.Popen):
+        def wait(self, *a, **k):
+            code = super().wait(*a, **k)
+            return 137 if "apply" in list(cast(Any, self.args)) else code  # the plan runs first
+
+    monkeypatch.setattr(engine.subprocess, "Popen", Killed)
+    run = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced", "--json")
+    assert run.exit_code == 1, run.output
+    doc = json.loads(run.stdout)
+    assert (doc["state"], doc["ok"]) == ("failed", False)
+    assert doc["totals"]["columns"] == {"converted": 6}, "what it converted is reported"
+    assert "exited with code 137 after converting 6 column(s)" in doc["reason"]
+    assert "COLUMN|" not in doc["reason"] and "RESULT|" not in doc["reason"]
+    import sqlite3
+
+    with sqlite3.connect(tmp_path / "activity.sqlite3") as db:
+        outcome, detail = db.execute("select outcome, detail from activity").fetchone()
+    # its two partitions on the record, not "failed, 0 partitions, 0 bytes saved"
+    assert outcome == "unknown" and json.loads(detail)["partition_count"] == 2, detail
 
 
 def test_report_says_what_a_run_left_unfinished(q, hdb, tmp_path, monkeypatch):

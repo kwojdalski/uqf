@@ -76,10 +76,14 @@
     .qunit.assertEquals[r;([] a:1 2; whole:2020.01.02 2020.01.03; part:("z"$2020.01.02;"z"$2020.01.02)+0 0.5; id:1 2);
         "the all-midnight column is a date; a column with any time of day, and the rest, are untouched"]};
 
-.qt.odbc.test_an_empty_or_null_datetime_column_counts_as_whole_days:{[t]
+/ #3339: an empty column counted as whole days, so a metadata query (WHERE 1=0)
+/ reported every TIMESTAMP column as a date.
+.qt.odbc.test_an_empty_or_all_null_datetime_column_stays_a_datetime:{[t]
     e:.qt.odbc.with[([] e:0#"z"$2020.01.01);{.odbc.eval[.odbc.open "x";"q"]}];
+    a:.qt.odbc.with[([] a:2#0Nz);{.odbc.eval[.odbc.open "x";"q"]}];
     n:.qt.odbc.with[([] n:"z"$(2020.01.02;0N));{.odbc.eval[.odbc.open "x";"q"]}];
-    .qunit.assertEquals[(type e`e;type n`n);(14h;14h);"as odbc.k does: an empty column and a null one convert"]};
+    .qunit.assertEquals[(type e`e;type a`a;type n`n);15 15 14h;
+        "an empty or all-null column has no value to judge; whole days beside a null still convert"]};
 
 .qt.odbc.test_a_result_that_is_not_a_table_is_returned_as_is:{[t]
     r:.qt.odbc.with[3j;{.odbc.eval[.odbc.open "x";"insert"]}];

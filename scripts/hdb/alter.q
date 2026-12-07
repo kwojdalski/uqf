@@ -219,22 +219,39 @@ has_d:{[dir] present ` sv dir,`.d}
 / A file in a table directory.
 in_dir:{[dir;name] ` sv dir,name}
 
-/ Every date partition's directory for a table, oldest first; allpaths
-/ follows par.txt. The directory need not exist.
+/ The directories holding a table's partitions, as allpaths names them, but
+/ with each segment par.txt names relatively read against the HDB root, as q
+/ reads it: allpaths hsyms it as it stands, so against the working directory,
+/ and found no partition from anywhere else (OPSSCR3-2; layout.q and sort_lib's
+/ segment_copies read a segment the same way).
+/ @param root the HDB root, a file symbol
+/ @param t the table
+/ @return the table directories, which need not exist
+rooted_paths:{[root;t]
+    pt:` sv root,`par.txt;
+    if[()~key pt; :allpaths[root;t]];
+    segs:{[root;s] hsym `$$["/"=first s; s; (1_string root),"/",s]}[root] each l where 0<count each l:trim read0 pt;
+    raze allpaths[;t] each segs}
+
+/ Every date partition's directory for a table, oldest first, following
+/ par.txt. The directory need not exist.
 table_dirs:{[t]
-    ds:allpaths[hdb;t];
+    ds:rooted_paths[hdb;t];
     ds:ds where date_shaped each partition_of each ds;
     ds iasc partition_of each ds}
 
 / A column's type as one character: q's type letter, "s" for a symbol or an
-/ enumeration, "*" for a general or nested column, "?" for a missing file.
+/ enumeration, "*" for a general or nested column, "?" for a missing file,
+/ "!" for a file q cannot read (a nested column without its c#).
 type_char:{[t] $[t within 1 19h; .Q.t t; t within 20 76h; "s"; "*"]}
 
-/ A column's type on disk.
-col_type:{[dir;c] f:in_dir[dir;c]; $[present f; type_char type get f; "?"]}
+/ A column's type on disk. An unreadable one is reported as "!", never thrown:
+/ a rename killed between c and c# left one, and every check, a resume and an
+/ undo died on it with q's bare error (OPSSCR3-6).
+col_type:{[dir;c] f:in_dir[dir;c]; $[present f; @[{[f] type_char type get f};f;"!"]; "?"]}
 
-/ A column's attribute on disk, ` for none.
-col_attr:{[dir;c] f:in_dir[dir;c]; $[present f; attr get f; `]}
+/ A column's attribute on disk, ` for none or a file q cannot read.
+col_attr:{[dir;c] f:in_dir[dir;c]; $[present f; @[{[f] attr get f};f;`]; `]}
 
 / What a partition holds: its .d, and each column's type.
 shape_of:{[dir] c:get in_dir[dir;`.d]; `cols`types!(c;col_type[dir] each c)}
@@ -323,16 +340,7 @@ reorder_to:`symbol$();
 if[op~`reorder; reorder_to:`$"," vs arg];
 if[op~`rename;
     p:pair[arg;"rename"]; target_col:p 0; new_value:`$p 1;
-    if[not validcolname new_value; refuse string[new_value]," is not a valid column name"];
-    / lower_snake_case, as a scaffold and an attachment require (uqs.model.qnames
-    / column_name_reason, tests/lib/column_name_cases.tsv): validcolname takes Px,
-    / and a renamed column would then be one no other path accepts (#3305)
-    if[not (first[string new_value] in .Q.a) and all string[new_value] in .Q.a,.Q.n,"_";
-        refuse string[new_value]," is not lower_snake_case: a column starts with a letter and holds only lower-case letters, digits and underscores"];
-    / a partition name is the column q adds to every partitioned table: a stored
-    / column of that name is shadowed by it (TWINS-8; uqs.model.qnames' rule)
-    if[new_value in `date`month`year`int;
-        refuse string[new_value]," is the HDB's partition column, which q adds to every partitioned table: queries would read the partition, not the column"]];
+    if[not validcolname new_value; refuse string[new_value]," is not a valid column name"]];
 if[op~`attr;
     p:pair[arg;"attr"]; target_col:p 0; new_value:`$p 1;
     if[not new_value in `p`s`g`u`none; refuse "an attribute is p, s, g, u or none, not ",p 1];
@@ -387,6 +395,22 @@ if[not undoing;
             refuse "an interrupted run on ",string[tbl]," left ",(1_string open 0)," (",j[`operation]," ",j[`argument],", ",j[`status],"): finish it with the same operation, or undo it first (uqs data alter --undo JOURNAL, the journal named here)"];
         resumed:1b; journal_path:open 0; journal:j]];
 note[`resumed;resumed];
+
+/ The rules a NEW rename's name is held to. A journalled one - its undo, or the
+/ resume of an interrupted one - replays a name an earlier alter.q accepted, so
+/ it is never refused by a rule added since: that left a rename stopped part
+/ way with no way forward or back, and the table refused by every other
+/ operation as inconsistent (ARCHFIX-1).
+if[(op~`rename) and not undoing or resumed;
+    / lower_snake_case, as a scaffold and an attachment require (uqs.model.qnames
+    / column_name_reason, tests/lib/column_name_cases.tsv): validcolname takes Px,
+    / and a renamed column would then be one no other path accepts (#3305)
+    if[not (first[string new_value] in .Q.a) and all string[new_value] in .Q.a,.Q.n,"_";
+        refuse string[new_value]," is not lower_snake_case: a column starts with a letter and holds only lower-case letters, digits and underscores"];
+    / a partition name is the column q adds to every partitioned table: a stored
+    / column of that name is shadowed by it (TWINS-8; uqs.model.qnames' rule)
+    if[new_value in `date`month`year`int;
+        refuse string[new_value]," is the HDB's partition column, which q adds to every partitioned table: queries would read the partition, not the column"]];
 
 source_shape:$[resumed or undoing; shape_from journal`source; count holding; first distinct_shapes; ()];
 if[(not resumed or undoing) and 1<count distinct_shapes;
@@ -536,17 +560,22 @@ if[op~`fill;
 / ------------------------------------------------------- the per-partition state
 
 / Where a partition stands against the operation: `source (not yet changed),
-/ `target (changed), `partial (a -rename stopped between its file and its .d),
-/ or `other (neither: it disagrees with the run).
+/ `target (changed), `partial (a -rename stopped part way: some of the
+/ column's files - c, c#, c## - moved and some not, or all moved and its .d not
+/ yet written), or `other (neither: it disagrees with the run).
 / @param tgt the target shape
 / @param d the table directory
+/ The suffixes of a column's files: the column, and the # and ## files a
+/ nested one keeps beside it.
+suffixes:{[d;c] sx:("";"#";"##"); sx where present each in_dir[d;] each `$string[c],/:sx}
+
 state_of:{[tgt;d]
     s:shape_of d;
     $[op~`attr;
         $[not s~source_shape; `other; new_value~col_attr[d;target_col]; `target; `source];
       op~`rename;
         $[s~source_shape; `source; s~tgt; `target;
-          (target_col in s`cols) and present in_dir[d;new_value]; `partial; `other];
+          (0<count suffixes[d;new_value]) and (0<count suffixes[d;target_col]) or target_col in s`cols; `partial; `other];
       op~`cast;
         $[s~tgt; `target;
           not s~source_shape; `other;
@@ -582,13 +611,23 @@ journal_parts:$[count journalled; `$journalled`partition; `symbol$()];
 mine:$[undoing; (part_sym each holding) in journal_parts; count[holding]#1b];
 if[any mine and states=`other;
     refuse "partitions of ",string[tbl]," match neither ",describe_shape[source_shape]," nor ",describe_shape[target_shape],":\n","\n" sv shape_lines[]];
+/ An undo reverses only the partitions its journal names, and its final check
+/ wants every partition holding the table back in the source shape: one
+/ written since in another shape (a backfill under the renamed schema) would
+/ leave the partitions disagreeing, and every cross-date query failing
+/ (OPSSCR3-7). Refused in the plan, before any write.
+if[undoing and count since:holding where (not mine) and not shapes~\:source_shape;
+    refuse "partitions of ",string[tbl]," written since the run, which its journal does not name, are not ",describe_shape[source_shape],
+        ", so undoing it would leave the partitions disagreeing: ",(", " sv partition_of each since)," (",describe_shape[first shapes holding?since],
+        ") - change them back to the source shape first, or leave the run done"];
 
 / The files one partition's step writes, renames or deletes, as text.
 / @param st the partition's state
 step_of:{[st]
     c:string target_col;
     $[op~`reorder; enlist "write .d";
-      op~`rename; $[st~`partial; enlist "write .d"; ("rename ",c," -> ",string new_value;"write .d")];
+      op~`rename; $[st~`partial; ("rename ",c,"'s files still under that name -> ",string new_value;"write .d");
+                    ("rename ",c," -> ",string new_value;"write .d")];
       op~`attr; enlist "set ",c,"'s attribute to ",$[null new_value; "none"; string new_value];
       op~`cast; ("write ",c,".uqf-new as ",cast_to;"link ",c," -> ",c,".uqf-orig";"rename ",c,".uqf-new -> ",c);
       ()]}
@@ -598,8 +637,7 @@ undo_step_of:{[d;st]
     c:string target_col;
     $[st~`source; ();
       op~`reorder; enlist "write .d as before";
-      op~`rename; $[st~`partial; enlist ("rename ",string[new_value]," -> ",c);
-                    ("rename ",string[new_value]," -> ",c;"write .d as before")];
+      op~`rename; ("rename ",string[new_value]," -> ",c;"write .d as before");
       op~`attr; enlist "set ",c,"'s attribute back";
       op~`cast; $[present in_dir[d;`$c,".uqf-orig"]; enlist "rename ",c,".uqf-orig -> ",c;
                   enlist "cast ",c," back to ",source_shape[`types] source_shape[`cols]?target_col];
@@ -702,10 +740,6 @@ tick:{[]
 / The journal's entry for a partition.
 entry_of:{[d] journalled journal_parts?part_sym d}
 
-/ The suffixes of a column's files: the column, and the # and ## files a
-/ nested one keeps beside it.
-suffixes:{[d;c] sx:("";"#";"##"); sx where present each in_dir[d;] each `$string[c],/:sx}
-
 / Rename a column's files, every one of them.
 rename_files:{[d;from;to]
     {[d;from;to;sx] move[in_dir[d;`$string[from],sx];in_dir[d;`$string[to],sx]]}[d;from;to] each suffixes[d;from];}
@@ -726,11 +760,12 @@ replace_col:{[d;c;v;keep]
     move[fresh;f];}
 
 / One partition, forwards.
-forward:{[d;st]
+forward:{[d]
     c:target_col;
     if[op~`reorder; @[d;`.d;:;reorder_to]];
     if[op~`rename;
-        if[st~`source; rename_files[d;c;new_value]];
+        / a partial one too: whichever of c, c# and c## the stopped run did not move (OPSSCR3-6)
+        rename_files[d;c;new_value];
         dc:get in_dir[d;`.d];
         @[d;`.d;:;@[dc;where dc=c;:;new_value]]];
     if[op~`attr; @[d;c;new_value#]];
@@ -749,7 +784,7 @@ backward:{[d]
     was_d:`$e`d;
     if[op~`reorder; @[d;`.d;:;was_d]];
     if[op~`rename;
-        if[present in_dir[d;new_value]; rename_files[d;new_value;c]];
+        rename_files[d;new_value;c];
         @[d;`.d;:;was_d]];
     if[op~`attr; @[d;c;(`$e[`attrs] was_d?c)#]];
     if[op~`cast;
@@ -764,7 +799,7 @@ backward:{[d]
            replace_col[d;c;w;0b]]]];
     tick[];}
 
-.[{[ds;sts] $[undoing; backward each ds; forward'[ds;sts]]};(todo;todo_states);
+.[{[ds] $[undoing; backward each ds; forward each ds]};enlist todo;
     {[e] fail "the run stopped part way (",e,"): the journal ",(1_string journal_path)," holds what an undo needs (uqs data alter --undo JOURNAL)"}];
 
 / ---------------------------------------------------------------- final check

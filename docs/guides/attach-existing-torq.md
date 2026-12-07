@@ -35,6 +35,7 @@ before you attach:
   | `SORT_CONFIG`                                       | a wdb `sort.csv` that can sort the table, or end of day fails. Declare a [sort rule](#sort-rules), or add a row   |
   | `PERSIST_UNAVAILABLE`                               | a tickerplant `-schemafile` that can be appended to, or the registration is lost on a restart. Else `--transient` |
   | `TORQ_VERSION`                                      | TorQ 5.2.12, the one tested version. Another one can be [accepted as a risk](#accepting-a-finding)                |
+  | `EXTERNAL_TABLE_MISSING`                            | each table the job publishes but does not define, published by the tickerplant. Else its rows are dropped         |
 
 Every column of the table needs a concrete type, or end of day can abort for
 every table. Write ``note:`symbol$()``. For a list per row, add a line giving

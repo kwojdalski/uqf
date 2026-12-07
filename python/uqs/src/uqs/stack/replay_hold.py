@@ -20,6 +20,7 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from uqs import remedy
 from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
@@ -70,7 +71,7 @@ def run(
             raise UqsError(
                 f"{procname} is already running under base port {base_port}, so this replay "
                 f"would not start: an earlier replay is still writing. Wait for it to exit, or "
-                f"stop it (`uqs stop {procname}`), then run this again"
+                f"stop it ({remedy.command(f'stop {procname}', base_port)}), then run this again"
             )
         try:
             done = launch()
@@ -102,9 +103,9 @@ def wait_until_gone(paths: UqsPaths, procname: str, base_port: int) -> None:
             interrupted = True
             log.warning(
                 "{} is still writing the HDB, so its root stays held until it exits - "
-                "`uqs stop {}` ends the replay",
+                "{} ends the replay",
                 procname,
-                procname,
+                remedy.command(f"stop {procname}", base_port),
             )
     if interrupted:
         raise KeyboardInterrupt

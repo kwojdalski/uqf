@@ -51,6 +51,8 @@ class Layout:
 
     listing: hdb_shape.Listing
     dirs: dict[str, Path]
+    #: where a table's `.d` and its column files disagree (hdb_shape.Mismatches)
+    mismatches: hdb_shape.Mismatches
     segmented: bool
     #: q's own table list once loaded - None when no q was asked
     tables: list[str] | None
@@ -78,14 +80,22 @@ def parse(stdout: str, stderr: str, hdb_root: Path) -> Layout:
     segmented = bool(doc["segmented"])
     listing: hdb_shape.Listing = {}
     dirs: dict[str, Path] = {}
+    odd: hdb_shape.Mismatches = {}
     for part in doc["partitions"]:
         key = _key(part, segmented)
-        listing[key] = {
-            table: sorted(hdb_shape.column_names(files))
-            for table, files in (part["tables"] or {}).items()
-        }
+        listed = part.get("listed") or {}
+        listing[key] = {}
+        # one rule with the filesystem listing and fill.q: hdb_shape.table_shape (#3339)
+        for table, files in (part["tables"] or {}).items():
+            held, no_file, not_in_d = hdb_shape.table_shape(files, listed.get(table))
+            listing[key][table] = sorted(held)
+            if no_file or not_in_d:
+                odd.setdefault(key, {})[table] = {
+                    "no_file": sorted(no_file),
+                    "not_in_d": sorted(not_in_d),
+                }
         dirs[key] = Path(part["dir"]) / part["partition"]
-    return Layout(listing, dirs, segmented, list(doc["tables"]), "q")
+    return Layout(listing, dirs, odd, segmented, list(doc["tables"]), "q")
 
 
 def inspect(paths: UqsPaths, hdb_root: Path) -> Layout:
@@ -93,9 +103,9 @@ def inspect(paths: UqsPaths, hdb_root: Path) -> Layout:
     env = with_interpreter(paths)
     q = q_interpreter(env)
     if q is None:
-        listing = hdb_shape.listing(hdb_root)
+        listing, odd = hdb_shape.listing_and_mismatches(hdb_root)
         dirs = {name: hdb_root / name for name in listing}
-        return Layout(listing, dirs, False, None, "filesystem")
+        return Layout(listing, dirs, odd, False, None, "filesystem")
     r = subprocess.run(
         [str(q), str(paths.scripts_dir / SCRIPT), str(hdb_root), "-q"],
         capture_output=True,

@@ -302,3 +302,37 @@ def test_an_attachment_with_no_runs_anywhere_is_still_checked_to_exist(state, mo
     monkeypatch.setattr(backfill_owner, "active", lambda attachment, root=None: [])
     with pytest.raises(UqsError, match="nosuch"):
         runs._where("nosuch")
+
+
+def test_kill_never_signals_a_process_that_took_the_exited_runs_pid(tmp_path, monkeypatch):
+    """The run exited and its pid went to a process started after the run's claim: that is
+    the run gone, not one to SIGTERM and SIGKILL (#3343)."""
+    from datetime import UTC, datetime
+
+    from uqs import liveness
+
+    monkeypatch.setattr(liveness, "pid_alive", lambda pid: True)
+    monkeypatch.setattr(
+        liveness, "process_started", lambda pid: datetime(2026, 12, 6, 10, 5, tzinfo=UTC)
+    )
+    sent = []
+    record = {"worker": WORKER, "pid": 424242, "host": socket.gethostname(),
+              "started": "2026-12-06T10:00:00+00:00"}  # fmt: skip
+    out = backfill_stop.stop(
+        record, tmp_path, timeout=2, kill=True, sleep=lambda _: None,
+        send=lambda *a: sent.append(a),
+    )  # fmt: skip
+    assert sent == [] and out.state == backfill_stop.ENDED
+
+
+def test_a_run_still_holding_its_pid_is_alive(monkeypatch):
+    from datetime import UTC, datetime
+
+    from uqs import liveness
+
+    monkeypatch.setattr(liveness, "pid_alive", lambda pid: True)
+    monkeypatch.setattr(
+        liveness, "process_started", lambda pid: datetime(2026, 12, 6, 9, 59, tzinfo=UTC)
+    )
+    record = {"host": socket.gethostname(), "started": "2026-12-06T10:00:00+00:00"}
+    assert backfill_stop.run_alive(record)(424242) is True

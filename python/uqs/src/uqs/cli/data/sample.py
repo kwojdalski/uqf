@@ -11,6 +11,7 @@ import typer
 from uqs import timerange
 from uqs.cli.common import completion, safety
 from uqs.cli.common.choices import ChoiceOpt
+from uqs.cli.common.concepts import NonEmptyPath
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.range_options import DateOpt, DayFromOpt, DayLastOpt, DayToOpt
 from uqs.cli.common.safety import ConfirmsOnServer, dry_run_note
@@ -56,6 +57,7 @@ def sample(
         Path | None,
         typer.Option(
             "--into-hdb",
+            click_type=NonEmptyPath(path_type=Path),
             metavar="DIR",
             help="Where to write the sample: a new directory, or one holding a sample already",
         ),

@@ -614,3 +614,45 @@ def test_a_target_declaration_under_a_directory_with_a_space_is_loaded(tmp_path)
     )
     said = hdb_seed.seed(dst, src, ["trade"])
     assert "2026.01.01 trade: 3 row(s)" in said, said
+
+
+#: A quote partition in the source on 2026.01.01, beside its trade.
+MAKE_QUOTE = r"""
+src:hsym `$"SRC"
+sym:get ` sv src,`sym
+t:([]time:enlist 2026.01.01D10:00;sym:`sym$enlist`EURUSD;bid:enlist 1.1;ask:enlist 1.2)
+(` sv .Q.par[src;2026.01.01;`quote],`) set t
+exit 0
+"""
+
+
+def test_an_empty_table_the_filler_wrote_is_seeded_over_not_skipped(hdbs, tmp_path):
+    """OPSSCR3-5: the filler, run straight after a seed, writes an empty table of
+    every declared table into each new partition; a later seed of another table
+    took that empty one for one the target holds, skipped it and copied nothing."""
+    src, dst, q = hdbs
+    _run(q, MAKE_QUOTE.replace("SRC", str(src.torqdata / "hdb")), tmp_path)
+    hdb_seed.seed(dst, src, ["trade"])
+    filled = dst.torqdata / "hdb" / "2026.01.01" / "quote" / ".d"
+    assert filled.is_file(), "the filler's empty quote"
+    said = hdb_seed.seed(dst, src, ["quote"])
+    assert "seeded 1 table partition(s)" in said and "skipped" not in said, said
+    assert "2026.01.01 quote: 1 row(s)" in said, said
+
+
+def test_a_seed_whose_staging_fails_leaves_the_target_as_it_was(hdbs):
+    """OPSSCR3-4: an overwrite wrote each column straight into the live partition,
+    so a write that stopped part way left new columns beside old ones of another
+    length, and a query read rows nobody wrote. Staged beside the target and only
+    then swapped in, a write that stops leaves the target as it was."""
+    src, dst, _ = hdbs
+    hdb_seed.seed(dst, src, ["trade"])
+    root = dst.torqdata / "hdb"
+    staging = root.parent / "hdb.staging"
+    shutil.rmtree(staging / "new", ignore_errors=True)  # the first seed's, empty
+    staging.mkdir(exist_ok=True)
+    (staging / "new").write_text("not a directory\n")
+    before = _tree(root)
+    with pytest.raises(UqsError, match="staging a table stopped"):
+        hdb_seed.seed(dst, src, ["trade"], overwrite=True)
+    assert _tree(root) == before

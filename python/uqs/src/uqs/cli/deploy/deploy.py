@@ -21,7 +21,7 @@ import typer
 
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt
-from uqs.cli.common.concepts import profile_opt
+from uqs.cli.common.concepts import NonEmptyPath, profile_opt
 from uqs.cli.common.safety import ChangesState, DryRunOpt, OverrideOpt, ReasonOpt, YesOpt
 from uqs.cli.common.shared import app
 from uqs.cli.deploy import deploy_components as components
@@ -74,6 +74,7 @@ def build(
         Path | None,
         typer.Option(
             "--output-dir",
+            click_type=NonEmptyPath(path_type=Path),
             help="Directory to write the artifact into; default: dist/ at the repo root",
         ),
     ] = None,
@@ -88,6 +89,7 @@ def build(
         list[Path] | None,
         typer.Option(
             "--bundle",
+            click_type=NonEmptyPath(path_type=Path),
             help="A sidecar bundle (a folder with bundle.json) to install into the release, "
             "beside those the runtime declares; repeatable",
         ),
@@ -105,14 +107,26 @@ def build(
     override: OverrideOpt = None,
     reason: ReasonOpt = None,
     kafka_home: Annotated[
-        Path | None, typer.Option("--kfk-home", metavar="DIR", help=kafka.HOME_HELP)
+        Path | None,
+        typer.Option(
+            "--kfk-home",
+            click_type=NonEmptyPath(path_type=Path),
+            metavar="DIR",
+            help=kafka.HOME_HELP,
+        ),
     ] = None,
     with_kafka_connector: Annotated[
         bool, typer.Option("--kafka-connector/--no-kafka-connector", help=kafka.CONNECTOR_HELP)
     ] = False,
     python_component: components.CarriedPythonRuntime = None,
     frontend_dist: Annotated[
-        Path | None, typer.Option("--frontend", metavar="DIST", help=frontend.HELP)
+        Path | None,
+        typer.Option(
+            "--frontend",
+            click_type=NonEmptyPath(path_type=Path),
+            metavar="DIST",
+            help=frontend.HELP,
+        ),
     ] = None,
 ) -> None:
     """Build a release artifact once, for `uqs deploy push` to put on any number of servers.
@@ -261,6 +275,7 @@ def push(
         Path | None,
         typer.Option(
             "--odbc-home",
+            click_type=NonEmptyPath(path_type=Path),
             help="A private ODBC setup on the server (uqs setup odbc install), loaded by every "
             "process the release starts",
         ),
