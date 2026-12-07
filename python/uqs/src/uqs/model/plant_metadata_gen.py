@@ -112,7 +112,7 @@ def check_text(root: Path, tables_text: str) -> None:
     with tempfile.TemporaryDirectory(prefix="uqs-plant-") as tmp:
         copy = Path(tmp)
         (copy / TABLES_FILE).parent.mkdir(parents=True)
-        (copy / TABLES_FILE).write_text(tables_text)
+        state.write_atomic(copy / TABLES_FILE, tables_text)
         shutil.copy2(root / PLANT_REGISTRY_FILE, copy / PLANT_REGISTRY_FILE)
         _check(export(copy, vendored_schema(root)))
 
