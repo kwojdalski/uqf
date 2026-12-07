@@ -87,6 +87,13 @@ def test_a_local_port_can_be_named_and_the_offset_changed():
         ({"selected": ["rdb1"], "local": {"hdb1": 7000}}, "invalid_port", "does not forward"),
         ({"selected": ["rdb1"], "local": {"rdb1": 80}}, "invalid_port", "outside 1024-65535"),
         ({"offset": 60000}, "invalid_port", "smaller --local-offset"),
+        # #3396 CLIB3-17: named by where the port came from and which way to move it
+        (
+            {"selected": ["rdb1"], "local": {"rdb1": 80}},
+            "invalid_port",
+            r"give --local rdb1:PORT a port in that range$",
+        ),
+        ({"offset": -6000}, "invalid_port", "give a larger --local-offset"),
         (
             {"selected": ["rdb1", "hdb1"], "local": {"rdb1": 7000, "hdb1": 7000}},
             "port_conflict",

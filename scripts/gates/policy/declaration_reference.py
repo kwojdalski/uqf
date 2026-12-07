@@ -121,8 +121,11 @@ def check(page: str, core: Path) -> list[str]:
         listed = {k for name in lists for k in q_list(code, name)} - derived
         for k in sorted(listed - set(rows)):
             problems.append(f"{heading[3:]}: {file} declares `{k}` but the page has no row for it")
+        # Mentioned in CODE: a removed key quoted in its refusal message - the usual
+        # way to retire one - is a string, not a mention (#3402).
+        bare = q_source.code(source, blank_strings=True)
         for k in rows:
-            if k not in forwarded and not re.search(rf"`{k}\b|(?<![\w.`]){k}:(?!:)", code):
+            if k not in forwarded and not re.search(rf"`{k}\b|(?<![\w.`]){k}:(?!:)", bare):
                 problems.append(
                     f"{heading[3:]}: the page describes `{k}`, which {file} never mentions"
                 )

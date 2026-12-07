@@ -192,6 +192,71 @@ it("shows a table's first rows as soon as it is chosen, with nothing to submit",
     "true",
   );
 });
+it("defaults the coverage dataset to the table queried until it is typed in (WEB3-15)", async () => {
+  mockApi((path, options) =>
+    path === "/catalog"
+      ? ok({
+          tables: [
+            { name: "trades", description: "Client fills", columns: [] },
+            { name: "fx_markout", description: "Markouts", columns: [] },
+          ],
+          operators: ["eq"],
+        })
+      : ok({
+          table: JSON.parse(options.body as string).table,
+          tier: "rdb",
+          row_count: 0,
+          truncated: false,
+          rows: [],
+          poll_seconds: 10,
+        }),
+  );
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: /Desk/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "fx_markout" }));
+  fireEvent.click(
+    screen.getByLabelText(/Require complete publication coverage/),
+  );
+  // the table queried, not a fixed "trades"
+  expect(await screen.findByLabelText("Dataset")).toHaveValue("fx_markout");
+  fireEvent.click(screen.getByRole("button", { name: "trades" }));
+  expect(screen.getByLabelText("Dataset")).toHaveValue("trades");
+  // typed in, it stays what was typed
+  fireEvent.change(screen.getByLabelText("Dataset"), {
+    target: { value: "fx_markout" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "trades" }));
+  expect(screen.getByLabelText("Dataset")).toHaveValue("fx_markout");
+});
+it("says when a view was updated in UTC, as every other time on the page (WEB3-17)", async () => {
+  mockApi((path, options) =>
+    path === "/catalog"
+      ? ok({
+          tables: [
+            { name: "trades", description: "Client fills", columns: [] },
+          ],
+          operators: ["eq"],
+        })
+      : ok({
+          table: JSON.parse(options.body as string).table,
+          tier: "rdb",
+          row_count: 1,
+          truncated: false,
+          rows: [{ sym: "EURUSD" }],
+          poll_seconds: 10,
+        }),
+  );
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: /Desk/ }));
+  expect(await screen.findByText("EURUSD")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(
+      screen
+        .getAllByRole("status")
+        .some((s) => /Updated \d{2}:\d{2}:\d{2}Z/.test(s.textContent ?? "")),
+    ).toBe(true),
+  );
+});
 it("shows reloads as temporary status rather than a permanent failure", async () => {
   mockApi(() => ({
     ok: false,

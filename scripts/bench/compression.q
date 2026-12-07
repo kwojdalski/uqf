@@ -91,6 +91,10 @@ tmp:$[`tmp in key opts;
         first system "mktemp -d ",.qdev.cbench.sh (abs_dir first opts`tmp),"/compression.XXXXXX"];
     first system "mktemp -d"];
 refuse_inside tmp;
+/ From here a refusal removes the fresh directory, and any copies in it, unless -keep:
+/ every later `fail` - a bad candidate column, no candidate written - left it (#3402).
+fail:{[why] if[not `keep in key opts; @[system;"rm -rf ",.qdev.cbench.sh tmp;::]];
+    -2 "bench_compression: ",why; exit 1};
 
 / The policy candidate: this stack's declaration, resolved for the table.
 cols_src:get hsym `$(.qdev.cbench.path src),"/.d";

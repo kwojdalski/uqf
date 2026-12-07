@@ -140,30 +140,32 @@ def literal_fields(expr: str) -> dict[str, str] | None:
     return dict(zip(keys, values, strict=True))
 
 
+#: A symbol literal's tokens: symbols, `enlist` and punctuation - never a name or verb.
+_SYMBOL_LITERAL = re.compile(r"(?:\s+|`[\w.]*|(?<![\w.])enlist(?![\w.])|[()\[\];,])*")
+
+
 def symbols(value: str) -> tuple[str, ...]:
     """A symbol value: `` `a`b ``, `` enlist `a ``, `` enlist[`a] ``, `` (enlist `a) ``,
     `` (),`a ``, `` (`a;`b) ``, `` `a,`b `` or an empty `` `symbol$() ``, `` `$() `` or
-    `` 0#`a ``; any other cast or take is refused, never read as a name.
+    `` 0#`a ``; a name, verb, cast or take beside a symbol is refused, never read.
+    One with no symbol at all (a computed list) still reads as one name (#3391).
 
     Each spelling q reads as the same symbol list reads as the same tuple: the
     word `enlist` and the brackets, parentheses, `;` and `,` around the symbols
     are punctuation, not part of a name. Read as text it once came back as
-    `(enlist` and `a)`, or as `a;` and `b)`.
+    `(enlist` and `a)`, or as `a;` and `b)`; a verb as a symbol (MODSCAF3-10).
     """
     compact = re.sub(r"\s+", "", value)
     # Every empty spelling: `symbol$(), `$() (q casts to symbol either way) and
     # a take of none, 0#... - read as the symbols `$` and `0#` until MODSCAF-8.
-    if "symbol$()" in compact or compact in ("()", "`$()") or compact.startswith("0#"):
+    if "symbol$()" in compact or compact in ("", "()", "`$()") or compact.startswith("0#"):
         return ()
-    bare = re.sub(r"(?<![`\w.])enlist\b", "", value)
-    bare = re.sub(r"[()\[\];,\s]", "", bare)
-    parts = tuple(part for part in bare.split("`") if part)
-    if any(re.search(r"[$#]", part) for part in parts):
-        raise UqsError(
-            f"{value!r} is not a symbol list this can read: write it as a literal - "
-            "`a`b, enlist `a, or `symbol$() for none"
-        )
-    return parts
+    if "`" not in value and not re.search(r"[$#]", value):
+        return (re.sub(r"(?<![`\w.])enlist\b|[()\[\];,\s]", "", value),)
+    if not _SYMBOL_LITERAL.fullmatch(value):
+        raise UqsError(f"{value!r} is not a symbol list this can read: write it as a literal - "
+                       "`a`b, enlist `a, or `symbol$() for none")  # fmt: skip
+    return tuple(re.findall(r"`([\w.]+)", value))
 
 
 #: The declaration keys `outputs` replaced (#2102), with the migration each one

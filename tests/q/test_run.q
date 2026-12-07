@@ -484,3 +484,26 @@
 .qt.qetl.run.test_a_status_file_is_named_by_the_process_under_torq:{[t]
     .qunit.assertEquals[.qt.support.with_procname[`runtest_proc1;{.qetl.job.bounded.instance `demo_deals_backfill}];
         `runtest_proc1;"under TorQ the process does, since one process runs one worker (#608)"]};
+
+/ --- #3389 COREA3-9: the upgrade writes as every other ledger writer does ---
+
+/ A plain `set` truncated the ledger first, so a kill mid-upgrade left a torn
+/ file. Written durably, the previous generation stays beside it as `.bak`.
+.qt.qetl.run.test_migrate_writes_the_ledger_durably:{[t]
+    p:.qetl.run.table_path `etl_runs;
+    .qetl.job.bounded.state.durable_remove p;
+    (hsym `$p) set .qt.qetl.run.old_ledger[];
+    .qetl.run.migrate[];
+    .qunit.assertEquals[asc cols get hsym `$p,".bak";asc cols .qt.qetl.run.old_ledger[];
+        "the old shape is kept as the previous generation, as durable_set keeps it"];
+    .qunit.assertEquals[asc cols get hsym `$p;asc .qetl.run.run_schema;"and the upgraded ledger is in place"]};
+
+/ A torn ledger is refused by name, telling the operator to restore it - not a bare 'parse.
+.qt.qetl.run.test_plan_of_a_torn_ledger_names_the_restore:{[t]
+    f:hsym `$.qetl.run.table_path `etl_runs;
+    f set .qt.qetl.run.old_ledger[];
+    f 1: 12#read1 f;
+    .qunit.assertThrows[{[x] .qetl.run.migration_plan[]};::;"migrate: unreadable - restore it*";
+        "the preview names what to do"];
+    .qunit.assertThrows[{[x] .qetl.run.migrate[]};::;"migrate: unreadable - restore it*";
+        "and so does the upgrade"]};

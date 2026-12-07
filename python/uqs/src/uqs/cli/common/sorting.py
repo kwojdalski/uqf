@@ -8,8 +8,8 @@ its refusals; this is the part only the listing commands use.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping
-from typing import Annotated
+from collections.abc import Callable, Iterable, Mapping
+from typing import Annotated, Any
 
 import typer
 
@@ -42,7 +42,8 @@ def _column_key(values: list[object]):
     finite number, else case-insensitive text for the whole column (#2415) -
     decided once per column, so the order is always a total one.
 
-    Empties group together at one end rather than sorting as the empty
+    An empty cell's key is None: empties group together after every value,
+    in either direction (`_sorted_items`), rather than sorting as the empty
     string among real values - a process with no override set is not
     "before aaa", it is absent.
     """
@@ -52,10 +53,8 @@ def _column_key(values: list[object]):
     def key(value: object):
         text = cell(value).strip()
         if not text:
-            return (1, 0.0, "")
-        if numeric:
-            return (0, _finite(text), "")
-        return (0, 0.0, text.casefold())
+            return None
+        return _finite(text) if numeric else text.casefold()
 
     return key
 
@@ -66,6 +65,7 @@ def _sorted_items[Row: dict](
     reverse: bool,
     columns: Iterable[str] = (),
     titles: Mapping[str, str] | None = None,
+    keys: Mapping[str, Callable[[object], Any]] | None = None,
 ) -> list[Row]:
     """`items` ordered by one column, or untouched when none is named.
 
@@ -86,6 +86,10 @@ def _sorted_items[Row: dict](
     `titles` maps a column's title as the table prints it to the row key it
     holds, where the two differ (`when` for `at`): a column is sorted by the
     word the reader sees on it, as well as by its key.
+
+    `keys` gives a column whose cells are not plain numbers or words its own key
+    (status's Responds: "12ms", "timeout"), returning None for an empty cell.
+    Empty cells come last whichever the direction (#3396 CLIB3-10).
     """
     if not sort:
         return items
@@ -108,5 +112,8 @@ def _sorted_items[Row: dict](
         )
     if not items:
         return items
-    key = _column_key([item.get(column, "") for item in items])
-    return sorted(items, key=lambda item: key(item.get(column, "")), reverse=reverse)
+    key = (keys or {}).get(column) or _column_key([item.get(column, "") for item in items])
+    keyed = [(key(item.get(column, "")), item) for item in items]
+    filled = sorted((pair for pair in keyed if pair[0] is not None),
+                    key=lambda pair: pair[0], reverse=reverse)  # fmt: skip
+    return [item for _, item in filled] + [item for k, item in keyed if k is None]

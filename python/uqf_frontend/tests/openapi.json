@@ -3113,6 +3113,14 @@
             "type": "boolean",
             "title": "Filterable"
           },
+          "operators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Operators",
+            "description": "The operators a filter on this column takes - empty when it is not filterable, and only eq, in and ne on a guid (FRONTPY3-7)"
+          },
           "decimals": {
             "anyOf": [
               {

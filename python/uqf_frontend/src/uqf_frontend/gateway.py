@@ -286,7 +286,8 @@ class KolaGateway:
             # configuration, not an outage: no retry fixes it (FRONTPY-3).
             refused = any(m in str(exc).lower() for m in _LOGIN_REFUSED_MARKERS)
             raise (GatewayLoginUnusable if refused else GatewayUnavailable)(
-                f"{self._noun} at {host}:{port} is not reachable: {exc} "
+                f"{self._noun} at {host}:{port} "
+                f"{'refused the login' if refused else 'is not reachable'}: {exc} "
                 f"(set UQF_FRONTEND_STACK_ROOT, and {self._login_variable} / _PASSWORD "
                 f"for the login this connection uses; the local demo stack's are "
                 f"{_DEMO_LOGINS.get(self._login_variable, 'its own')})"

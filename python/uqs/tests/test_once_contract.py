@@ -407,6 +407,16 @@ def test_a_running_process_is_refused_and_left_alone(monkeypatch):
     assert seen.torq_sh == [] and seen.stopped == [], "no start line was run and nothing stopped"
 
 
+def test_a_dry_run_refuses_a_running_process_as_the_real_run_does(monkeypatch):
+    """`--once --dry-run` passed and said "run it again" when the real run is refused
+    (#3396 CLIB3-5); backfill's rehearsal already refused it."""
+    log = _errors(monkeypatch)
+    seen = _Launched(monkeypatch, running={"demo_deals_feed1"})
+    result = _invoke("demo_deals_feed", "--once", "--dry-run")
+    assert result.exit_code == EXIT_REFUSED and seen.torq_sh == []
+    assert any("never stops or reuses a running process" in m for m in log), log
+
+
 def test_the_refusal_says_why_and_how_to_get_a_fresh_unit(monkeypatch):
     log = _errors(monkeypatch)
     _Launched(monkeypatch, running={"demo_deals_feed1"})

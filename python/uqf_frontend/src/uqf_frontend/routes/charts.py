@@ -5,11 +5,29 @@ from __future__ import annotations
 import typing
 from typing import Any
 
-from fastapi import Body, FastAPI, Request
+from fastapi import Body, Depends, FastAPI, Request
 
-from uqf_frontend import charts
+from uqf_frontend import charts, workspaces
 from uqf_frontend.models.charts import ChartInfo, ChartResponse, ChartsResponse
-from uqf_frontend.routes.common import ScopeOf, require_feature, run_policy
+from uqf_frontend.routes.common import (
+    ScopeOf,
+    require_feature,
+    require_target_access,
+    run_policy,
+)
+
+
+def refuse_local_only(name: str, request: Request) -> None:
+    """Refuse a chart that reads only this server's files in a target
+    workspace, before ScopeOf leases the target's scope: that opened its ssh
+    for nothing, and an unreachable target answered 502 where the chart meant
+    409 TargetNotScoped (FRONT4-6). A dependency, declared before ScopeOf, so
+    it runs first."""
+    target = workspaces.requested(request.headers)
+    if target == workspaces.LOCAL or name not in charts.CHARTS:
+        return
+    require_target_access(request, f"workspace {target}")
+    charts.refuse_outside_local(charts.CHARTS[name], target)
 
 
 def install(app: FastAPI) -> None:
@@ -38,6 +56,7 @@ def install(app: FastAPI) -> None:
         name: str,
         request: Request,
         body: typing.Annotated[dict[str, Any], Body()],
+        _local: typing.Annotated[None, Depends(refuse_local_only)],
         scope: ScopeOf,
     ) -> ChartResponse:
         """One prepared chart's figure. The body is validated against the

@@ -104,8 +104,12 @@ BROWSE = ".uqf.browse"
 #:
 #: The as-of is a REQUIRED parameter for the reason `source_version` is
 #:: an optional filter is one a caller forgets, and forgetting this one
-#: returns a plausible interval list rather than an error. Pass the gateway's
-#: own `.z.p` for "now".
+#: returns a plausible interval list rather than an error. /coverage passes
+#: the API host's clock (routes/query.py `_coverage`), not the gateway's
+#: `.z.p`: the claims are stamped by the stack's clock, so an API host whose
+#: clock runs behind the stack's does not see a claim recorded within that skew,
+#: and still sees one superseded within it (FRONTPY3-6). The as-of is also
+#: sent at microsecond precision against nanosecond `recorded_at`.
 #:
 #: `recorded_at<=at<superseded_at` — current rows carry `0Wp` rather than a
 #: null precisely so this comparison needs no special case; see

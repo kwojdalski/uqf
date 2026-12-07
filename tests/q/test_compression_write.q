@@ -325,3 +325,17 @@
         base:.qetl.io.part_path[root;2026.01.02;`wt_zero];
         z:{[b;c] .qetl.compression.is_compressed hsym `$b,"/",c}[base] each ("px";"flag");
         .qunit.assertEquals[z;10b;"px is compressed by its override, flag is left as the table says"]}};
+
+/ #3389 COREB3-1: PeachQ rewrites sym uncompressed when the append takes p# off
+/ it, and the partition then read as "already compressed" by its other columns,
+/ so the second finish rewrote every column uncompressed for good. On both
+/ interpreters a second window into a write partition leaves it compressed.
+.qt.qetl.compression.write.test_a_write_partition_stays_compressed_after_a_second_window:{[t]
+    .qt.qetl.compression.write.sandboxed {[]
+        root:.qt.qetl.compression.write.save[`wt_twice;`write];
+        mgr:.qetl.io.hdb[root;`time];
+        more:.qt.qetl.compression.write.batch[100];
+        .qetl.io.write[mgr;`wt_twice;update time:time+0D12 from more];
+        .qetl.io.finish mgr;
+        st:.qt.qetl.compression.write.state[root;`wt_twice];
+        .qunit.assertEquals[0<count each value st;1111b;"time, sym, px and flag are all still compressed"]}};

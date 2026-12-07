@@ -22,6 +22,9 @@ export interface Column {
   name: string;
   type: ColumnType;
   filterable: boolean;
+  /** The operators a filter on this column takes: empty when it is not
+   *  filterable, and only eq, in and ne on a guid (FRONTPY3-7). */
+  operators: string[];
   /** Decimal places this column is shown with, resolved server-side from the
    * column, then its table, then its type. Null means show it as it arrives. */
   decimals: number | null;
@@ -251,23 +254,50 @@ function instant(value: string): bigint | null {
     BigInt(whole) * 1_000_000_000n + BigInt((fraction ?? "").padEnd(9, "0"))
   );
 }
-export function validateTime(value: string) {
-  if (instant(value) === null)
+/** How fine a bound the receiving route carries: "ns" for a q timestamp,
+ *  "us" where the server turns it into a datetime (/activity, /compare),
+ *  which refuses anything finer than a microsecond (WEB3-12). */
+export type Precision = "ns" | "us";
+export function validateTime(value: string, precision: Precision = "ns") {
+  const at = instant(value);
+  if (at === null)
     throw new Error(
       "Use an ISO timestamp with a timezone, e.g. 2026-09-16T00:00:00Z.",
+    );
+  if (precision === "us" && at % 1000n !== 0n)
+    throw new Error(
+      `${value} is finer than a microsecond; use at most six fractional digits.`,
     );
 }
 /** A half-open window [from, to): two aware instants, the end after the
  *  start - the one check the Coverage, Desk, Compare and Activity forms
- *  share, so none sends a window the server would refuse (WEB-2). */
-export function validateWindow(from: string, to: string) {
-  validateTime(from);
-  validateTime(to);
+ *  share, so none sends a window the server would refuse (WEB-2), at the
+ *  precision the receiving route carries. */
+export function validateWindow(
+  from: string,
+  to: string,
+  precision: Precision = "ns",
+) {
+  validateTime(from, precision);
+  validateTime(to, precision);
   if (instant(from)! >= instant(to)!)
     throw new Error("Range end must be after range start.");
 }
-export function validateRange(value: CoverageRequest) {
-  if (!value.dataset.trim() || !value.source_version.trim())
+/** The coverage request to send, trimmed - or why it cannot be sent. The
+ *  trimmed fields are the ones checked AND the ones sent: a stray space
+ *  reached q as part of the symbol, named a dataset that does not exist and
+ *  answered "Gaps found" for the whole window (WEB3-5). */
+export function validateRange(value: CoverageRequest): CoverageRequest {
+  const range = {
+    ...value,
+    dataset: value.dataset.trim(),
+    slice: value.slice.trim(),
+    source_version: value.source_version.trim(),
+    range_from: value.range_from.trim(),
+    range_to: value.range_to.trim(),
+  };
+  if (!range.dataset || !range.source_version)
     throw new Error("Dataset and source version are required.");
-  validateWindow(value.range_from, value.range_to);
+  validateWindow(range.range_from, range.range_to);
+  return range;
 }

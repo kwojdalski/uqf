@@ -234,6 +234,35 @@
     .qunit.assertEquals[{[base;c] count get hsym `$base,"/",string c}[base] each `time`deal_time`sym`notional`note;5#2;
         "every column still ends at the partition's own two rows"]};
 
+/ #3389 COREB3-4: meta's one character hid two mismatches. A nested column is
+/ typed by its first row, so an atom further down passed as "J"; and a column
+/ enumerated against another domain read "s" as sym's does, then threw a bare
+/ 'type part-way through the append.
+.qt.qetl.io.test_a_nested_column_with_an_atom_row_is_refused_whole:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`deal_time];
+    .qetl.io.write[m;`iodeals;update n:(1 2;3 4) from 2#.qt.qetl.io.deals[]];
+    b:([] deal_time:2026.01.02D11:00:00.000000000 2026.01.02D12:00:00.000000000; sym:`AUDUSD`AUDUSD; notional:5e6 6e6; n:(5 6;7));
+    .qunit.assertThrows[.qetl.io.write[m;`iodeals];b;"*n: partition J, batch has a row of another type*";"refused, naming the column"];
+    base:.qetl.io.part_path[root;2026.01.02;`iodeals];
+    .qunit.assertEquals[{[base;c] count get hsym `$base,"/",string c}[base] each `time`deal_time`sym`notional`n;5#2;
+        "every column still ends at the partition's own two rows"]};
+
+.qt.qetl.io.test_a_column_enumerated_against_another_domain_is_refused_whole:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    / written by another tool: ex enumerated against a domain of its own, `exch
+    base:.qetl.io.part_path[root;2026.01.02;`ioex];
+    (hsym `$(string root),"/exch") set `NYSE`LSE;
+    `exch set get hsym `$(string root),"/exch";
+    (hsym `$base,"/") set update ex:`exch$`LSE`NYSE from .Q.en[root;([] time:2026.01.02D09:00 2026.01.02D09:30; sym:`a`b)];
+    m:.qetl.io.hdb[root;`time];
+    b:([] time:enlist 2026.01.02D10:00; sym:enlist `c; ex:enlist `NYSE);
+    r:@[.qetl.io.write[m;`ioex];b;{[e] e}];
+    delete exch from `.;
+    .qunit.assertTrue[r like "*ex: partition enumerated against exch, batch against sym";"refused, naming both domains"];
+    .qunit.assertEquals[{[base;c] count get hsym `$base,"/",string c}[base] each `time`sym`ex;3#2;
+        "every column still ends at the partition's own two rows"]};
+
 .qt.qetl.io.test_hdb_refuses_today:{[t]
     root:.qt.qetl.io.hdb_dir[];
     b:([] deal_time:enlist .z.p; sym:enlist `EURUSD; notional:enlist 1e6);

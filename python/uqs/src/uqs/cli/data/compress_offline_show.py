@@ -3,6 +3,7 @@ column as it ends, and the result (cli/data/compress_offline.py)."""
 
 from __future__ import annotations
 
+import shlex
 from typing import Any
 
 from uqs.cli.common.shared import console
@@ -12,6 +13,12 @@ from uqs.cli.data.compress_plan import _size as size  # noqa: PLC2701 - the one 
 def say(text: str) -> None:
     """A line, printed as written: paths and q's messages hold brackets."""
     console.print(text, markup=False, highlight=False)
+
+
+def mv(f: dict[str, Any]) -> str:
+    """The recovery `mv BACKUP LIVE`, each path quoted: it is pasted into a shell,
+    and a path may hold a space (#3396 CLIA3-11)."""
+    return f"mv {shlex.quote(str(f['backup']))} {shlex.quote(str(f['live']))}"
 
 
 def show_plan(doc: dict[str, Any]) -> None:
@@ -49,10 +56,7 @@ def show_plan(doc: dict[str, Any]) -> None:
             "put it back (mv BACKUP LIVE), then delete the journal entry and rerun:"
         )
         for f in u["files"]:
-            p(
-                f"    mv {f['backup']} {f['live']}"
-                + ("" if f["backup_present"] else "   (no backup: nothing moved)")
-            )
+            p(f"    {mv(f)}" + ("" if f["backup_present"] else "   (no backup: nothing moved)"))
     for e in doc["incomplete"]:
         if e["state"] != "installing":
             p(
@@ -87,7 +91,7 @@ def print_result(out: dict[str, Any]) -> None:
             markup=False,
         )
         for f in u["files"]:
-            console.print(f"    mv {f['backup']} {f['live']}", markup=False, highlight=False)
+            console.print(f"    {mv(f)}", markup=False, highlight=False)
     by = ", ".join(f"{n} {s}" for s, n in sorted(t["columns"].items())) or "no columns"
     before, after = size(t["bytes_before"]), size(t["bytes_after"])
     console.print(f"{out['state']}: {by}; {before} -> {after}", markup=False)

@@ -55,7 +55,8 @@ target_app = typer.Typer(
 app.add_typer(target_app, name="target")
 
 _ACCOUNT = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
-_LABEL = re.compile(r"([A-Za-z0-9_.-]+)=(\S*)")
+#: key=value; any value, a space too, as `target set` takes it (#3396 CLIB3-13)
+_LABEL = re.compile(r"([A-Za-z0-9_.-]+)=(.*)", re.S)
 Name = LatestTargetArg
 
 

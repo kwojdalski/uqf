@@ -264,6 +264,13 @@ def closure(leaves: Iterable[str], unfed: Iterable[tuple[str, str]] = ()) -> set
     return seen
 
 
+#: The vendored processes that hold a plant slot WHEN STARTED. The default
+#: start's set (VENDORED_PLANT_CLIENTS) leaves out feed1, which that start never
+#: runs; the feed, full and capture profiles do, and feed1 holds an stp1 handle
+#: it publishes `.u.upd` through - uncounted, an over-budget start passed (#3402).
+_STARTED_PLANT_CLIENTS: frozenset[str] = VENDORED_PLANT_CLIENTS | {"feed1"}
+
+
 def plant_slots(procnames: Iterable[str]) -> int:
     """Tickerplant connections `procnames` would hold, with the vendored ones.
 
@@ -273,7 +280,7 @@ def plant_slots(procnames: Iterable[str]) -> int:
       and exits, and never subscribes to the plant. The same distinction
       `verify_pipeline_edges` draws when it counts the default start.
     * A VENDORED process is counted only if it is in
-      `VENDORED_PLANT_CLIENTS`, and only when it is one of `procnames`. Most of
+      `_STARTED_PLANT_CLIENTS`, and only when it is one of `procnames`. Most of
       `CORE_INFRA` opens no plant handle: the gateway queries the databases,
       discovery is registered WITH, and stp1 is the plant. Counting every
       infrastructure process as a client put a bare `crypto` profile over a
@@ -287,7 +294,7 @@ def plant_slots(procnames: Iterable[str]) -> int:
         for procname in wanted
         if procname in kinds and kinds[procname] is not PipelineKind.BACKFILL
     }
-    return len(subscribers | (VENDORED_PLANT_CLIENTS & wanted))
+    return len(subscribers | (_STARTED_PLANT_CLIENTS & wanted))
 
 
 def resolve(names: Iterable[str]) -> tuple[str, ...]:

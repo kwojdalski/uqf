@@ -65,6 +65,11 @@ def find(attachment: str, worker: str, root: Path | None = None) -> dict:
     for record in backfill_owner.active(attachment, root):
         if record.get("worker") != worker:
             continue
+        if record.get("unreadable"):
+            raise UqsError(
+                f"{worker}'s owner record {record['file']} is unreadable: it names no run to "
+                "stop. Remove it once the run is gone. Nothing was changed."
+            )
         if not on_this_host(str(record.get("host", "")), record.get("pid_space")):
             raise UqsError(
                 f"{worker}'s run into {attachment} is on {record.get('host', '?')}, not this "
