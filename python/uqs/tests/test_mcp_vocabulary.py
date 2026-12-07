@@ -16,6 +16,10 @@ and every failure `{"ok": false, "error"}`.
 
 from __future__ import annotations
 
+import asyncio
+import json
+import sys
+
 import pytest
 from mcp_support import RAN, call, refused, tools
 
@@ -408,16 +412,11 @@ def test_a_refusal_reaches_the_client_as_plain_text(monkeypatch):
 
 def test_the_child_inherits_nothing_that_forces_colour(monkeypatch):
     """The child's environment drops each variable typer colours under."""
-    seen = {}
-
-    def capture(argv, **kwargs):
-        seen.update(kwargs["env"])
-        return mcp_server.subprocess.CompletedProcess(argv, 0, "", "")
-
+    prints_env = "import json, os; print(json.dumps(dict(os.environ)))"
     for name in ("FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS"):
         monkeypatch.setenv(name, "1")
-    monkeypatch.setattr(mcp_server.subprocess, "run", capture)
-    mcp_server.run_child(["status"])
+    monkeypatch.setattr(mcp_server, "child_argv", lambda _a: [sys.executable, "-c", prints_env])
+    seen = json.loads(asyncio.run(mcp_server.run_child(["status"])).stdout)
     assert seen["NO_COLOR"] == "1"
     assert not {"FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS"} & set(seen)
 
@@ -465,7 +464,7 @@ def test_every_retired_tool_names_live_tools():
 
 def test_the_server_runs_the_cli_in_a_child():
     """The server's own runner, once: a child process, its document parsed."""
-    ran = mcp_server.run_child(["override", "list", "--json"])
+    ran = asyncio.run(mcp_server.run_child(["override", "list", "--json"]))
     assert ran.exit_code == 0, ran.stderr
     assert "overrides" in mcp_server.outcome(ran, as_json=True)
 

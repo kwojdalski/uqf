@@ -7,3 +7,4 @@ run_version	.qetl.job.bounded.runtime.run_version	uqs.stack.runs.untagged	run_ve
 column_name	scripts/hdb/alter.q -rename	uqs.model.qnames.column_name_reason	column_name_cases.tsv	tests/q/test_hdb_alter.q	python/uqs/tests/test_twin_cases.py
 time_fraction	uqs.timefmt.finer_than_a_microsecond	uqf_frontend.instants.to_datetime	time_fraction_cases.tsv	python/uqs/tests/test_twin_cases.py	python/uqs/tests/test_twin_cases.py
 nested_column	uqs.stack.hdb_shape.column_names	uqs.deploy.hdb.LIST_PY	nested_column_cases.tsv	python/uqs/tests/test_twin_cases.py	python/uqs/tests/test_twin_cases.py
+kafka_topics	.qpipe.job.kafka_feed.topics_from	uqs.external.kafka_feed.check_topics	kafka_topics_cases.tsv	tests/q/test_kafka_feed.q	python/uqs/tests/test_twin_cases.py

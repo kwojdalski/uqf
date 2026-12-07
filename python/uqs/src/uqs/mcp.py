@@ -6,7 +6,8 @@ THE TOOLS ARE DERIVED, NOT WRITTEN (#2988). Every visible leaf of the CLI's
 command tree is one tool, named after it - `uqs job backfill` is
 uqs_job_backfill - whose parameters are that command's, spelled as
 cli/common/vocabulary.py's `spelling` spells them (`--base-port` is
-`base_port`, `PROC...` is `procs`) with the type the CLI gives them. A call
+`base_port`, `PROC...` is `procs`) with the type the CLI gives them and its
+help as their description (a DURATION a number too, #3352). A call
 runs the command itself (uqs.mcp_server.RUN) with `--json` where it has one,
 and returns its one document. Fifteen hand-written tools had covered a sixth
 of the CLI and drifted from the rest; a command added to the CLI is a tool
@@ -46,9 +47,10 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Iterator
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from mcp.types import ToolAnnotations
+from pydantic import Field
 
 from uqs import mcp_server as server
 from uqs.cli.common import safety, vocabulary
@@ -133,13 +135,16 @@ def spelled(param: Any) -> str:
 #: The CLI's global options a tool takes, by spelling.
 GLOBAL = ("runtime",)
 
-#: A click type's name -> the Python type a tool's parameter takes.
-_TYPES: dict[str, type] = {
+#: A click type's name -> the Python type a tool's parameter takes. A DURATION
+#: (vocabulary.PARSERS) is a number of seconds or text such as "5m", so a JSON
+#: number is one too, passed on as text (#3352).
+_TYPES: dict[str, Any] = {
     "int": int,
     "int range": int,
     "boolean": bool,
     "float": float,
     "float range": float,
+    **{parser.__name__: str | int | float for parser in vocabulary.PARSERS},
 }
 
 
@@ -207,7 +212,7 @@ def _annotation(param: Any) -> Any:
     many = getattr(param, "multiple", False) or (
         param.param_type_name == "argument" and param.nargs == -1
     )
-    return list[one] if many else one  # ty: ignore[invalid-type-form]
+    return list[one] if many else one
 
 
 def _default(param: Any) -> Any:
@@ -264,6 +269,13 @@ def _argv(path: str, command: Any, by_name: dict[str, Any], arguments: dict[str,
     return argv + options + positionals
 
 
+def _described(annotation: Any, param: Any) -> Any:
+    """`annotation` with the CLI option's help as its description, so a client
+    reads what the parameter does rather than guessing from its name (#3352)."""
+    text = inspect.cleandoc(getattr(param, "help", None) or "")
+    return Annotated[annotation, Field(description=text)] if text else annotation
+
+
 def _signature(path: str, command: Any) -> tuple[inspect.Signature, dict[str, Any]]:
     """The tool's signature, derived from the command, and its parameters by name."""
     required = REQUIRED.get(path, frozenset())
@@ -272,15 +284,22 @@ def _signature(path: str, command: Any) -> tuple[inspect.Signature, dict[str, An
     for name, param in by_name.items():
         annotation = _annotation(param)
         if param.required or name in required:
-            params.append(inspect.Parameter(name, kind, annotation=annotation))
+            params.append(inspect.Parameter(name, kind, annotation=_described(annotation, param)))
         else:
-            params.append(inspect.Parameter(name, kind, default=_default(param),
-                                            annotation=annotation | None))  # fmt: skip
+            optional = _described(annotation | None, param)
+            params.append(
+                inspect.Parameter(name, kind, default=_default(param), annotation=optional)
+            )
     if confirms(path, command):
-        params.append(inspect.Parameter(CONFIRM, kind, default=False, annotation=bool))
+        says = Field(description="true answers the command's question yes (--yes); false previews")
+        params.append(
+            inspect.Parameter(CONFIRM, kind, default=False, annotation=Annotated[bool, says])
+        )
     for name in GLOBAL:
         if name not in by_name:
-            params.append(inspect.Parameter(name, kind, default=None, annotation=str | None))
+            option = next(p for p in CLI.params if vocabulary.spelling(p) == name)
+            params.append(inspect.Parameter(name, kind, default=None,
+                                            annotation=_described(str | None, option)))  # fmt: skip
     params.sort(key=lambda p: p.default is not inspect.Parameter.empty)
     return inspect.Signature(params, return_annotation=dict[str, Any]), by_name
 
@@ -306,9 +325,11 @@ def _register(path: str, command: Any) -> None:
     signature, by_name = _signature(path, command)
     as_json = "--json" in flags(command)
 
-    def mirrored(**arguments: Any) -> Any:
-        # server.RUN read at call time: tests run the CLI in process instead
-        return outcome(server.RUN(_argv(path, command, by_name, arguments)), as_json)
+    async def mirrored(**arguments: Any) -> Any:
+        # server.RUN read at call time: tests run the CLI in process instead.
+        # Awaited, so a cancelled call stops its child (run_child, #3352).
+        ran = server.RUN(_argv(path, command, by_name, arguments))
+        return outcome(await ran if inspect.isawaitable(ran) else ran, as_json)
 
     mirrored.__signature__ = signature  # ty: ignore[unresolved-attribute]
     mirrored.__annotations__ = {p.name: p.annotation for p in signature.parameters.values()} | {

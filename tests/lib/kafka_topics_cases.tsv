@@ -1,0 +1,11 @@
+topics	subscribes
+	every
+   	every
+uqf.client.flow	uqf.client.flow
+ uqf.client.flow 	uqf.client.flow
+uqf.client.flow,	uqf.client.flow
+uqf.client.flow, ,uqf.client.flow	uqf.client.flow
+,	refused
+,,	refused
+ , 	refused
+nope.topic	refused

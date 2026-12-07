@@ -58,7 +58,12 @@ def config_get(
         str, typer.Argument(metavar="PROC", help="The process", autocompletion=completion.procname)
     ],
     field: Annotated[
-        str | None, typer.Argument(metavar="FIELD", autocompletion=completion.csv_fields)
+        str | None,
+        typer.Argument(
+            metavar="FIELD",
+            help="One process.csv field to show; every field when left out",
+            autocompletion=completion.csv_fields,
+        ),
     ] = None,
     port: BasePortOpt = None,
     raw: Annotated[

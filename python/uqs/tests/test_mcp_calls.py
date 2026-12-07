@@ -1,0 +1,155 @@
+"""uqs-mcp's tool calls as a client makes them (#3352): every parameter says
+what it does, a DURATION takes a JSON number, a multi-line refusal arrives
+whole, and a call the client gives up on, or that outruns its limit, stops its
+child. The child is `sleep` standing in for a `uqs` command that hangs: no
+stack is started."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Any
+
+import pytest
+from fastmcp import Client
+from mcp_support import call, refused, tools
+
+from uqs import mcp, mcp_server
+
+TOOLS = {t.name: t for t in tools()}
+
+
+# -------------------------------------------------- what a parameter says
+
+
+def test_every_parameter_carries_a_description():
+    """None of the 748 did: a client guessed what `fixture` or `slice` meant."""
+    bare = {
+        (name, param)
+        for name, t in TOOLS.items()
+        for param, schema in t.input_schema["properties"].items()
+        if not schema.get("description", "").strip()
+    }
+    assert not bare, f"(tool, parameter with no description): {sorted(bare)[:20]}"
+
+
+def test_a_parameters_description_is_its_cli_options_help():
+    path = mcp.MIRRORS["uqs_deploy_push"]
+    option = mcp.parameters(path, mcp.cli_command(path))["fixture"]
+    schema = TOOLS["uqs_deploy_push"].input_schema["properties"]["fixture"]
+    assert schema["description"] == option.help.strip()
+    runtime = TOOLS["uqs_status"].input_schema["properties"]["runtime"]["description"]
+    assert runtime.startswith("Which stack to build and run")
+
+
+# ----------------------------------------------------- a DURATION's number
+
+
+@pytest.fixture
+def ran(monkeypatch):
+    """Record the command line each call runs, and answer with `{}`."""
+    seen: list[list[str]] = []
+
+    def run(argv):
+        seen.append(argv)
+        return mcp_server.Ran(0, "{}", "")
+
+    monkeypatch.setattr(mcp_server, "RUN", run)
+    return seen
+
+
+@pytest.mark.parametrize(("last", "sent"), [(3600, "3600"), (1.5, "1.5"), ("5m", "5m")])
+def test_a_duration_takes_a_json_number_or_its_text(ran, last, sent):
+    """`last=3600` was refused as not a string, though a bare number is the
+    grammar's own form (UQSMISC-16 fixed only the float types)."""
+    assert not call("uqs_activity_list", last=last).is_error
+    assert ran[0][ran[0].index("--last") + 1] == sent
+    schema = TOOLS["uqs_status"].input_schema["properties"]["timeout"]
+    assert {"integer", "number"} <= {s.get("type") for s in schema["anyOf"]}
+
+
+# --------------------------------------------------- a multi-line refusal
+
+
+def test_a_multi_line_refusal_arrives_whole(monkeypatch):
+    """Only the ERROR line's first line came back: the list it introduced, and
+    the advice after it, were dropped."""
+    said = (
+        "INFO     | building\n"
+        "ERROR    | these files would ship as tree content:\n"
+        "  src/a.q: bundle x\n"
+        "  src/b.q: bundle y\n"
+        "Build from a checkout without them.\n"
+        "INFO     | done\n"
+    )
+    monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(1, "", said))
+    assert refused(call("uqs_deploy_build")) == (
+        "these files would ship as tree content:\n"
+        "  src/a.q: bundle x\n"
+        "  src/b.q: bundle y\n"
+        "Build from a checkout without them."
+    )
+
+
+def test_a_one_line_refusal_is_unchanged(monkeypatch):
+    monkeypatch.setattr(
+        mcp_server, "RUN", lambda _a: mcp_server.Ran(1, "", "WARNING  | hm\nERROR    | it broke\n")
+    )
+    assert refused(call("uqs_deploy_build")) == "it broke"
+
+
+# ---------------------------------------------- a call the client abandons
+
+
+@pytest.fixture
+def hung(monkeypatch) -> list[Any]:
+    """The server's own runner, with `sleep 30` for the child: every child it starts."""
+    started: list[Any] = []
+    spawn = asyncio.create_subprocess_exec
+
+    async def recorded(*_argv: str, **kwargs: Any) -> Any:
+        child = await spawn("sleep", "30", **kwargs)
+        started.append(child)
+        return child
+
+    monkeypatch.setattr(mcp_server, "RUN", mcp_server.run_child)
+    monkeypatch.setattr(mcp_server.asyncio, "create_subprocess_exec", recorded)
+    return started
+
+
+def test_a_cancelled_call_stops_its_child(hung):
+    """The child ran on after the client gave up, and the session could not
+    close until it finished."""
+
+    async def give_up() -> float:
+        async with Client(mcp.mcp) as client:
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(client.call_tool("uqs_runtime_list", {}), 1.0)
+            for _ in range(50):
+                if hung and hung[0].returncode is not None:
+                    break
+                await asyncio.sleep(0.1)
+            opened = time.monotonic()
+        return time.monotonic() - opened
+
+    closed_in = asyncio.run(give_up())
+    assert len(hung) == 1
+    assert hung[0].returncode is not None, "the child outlived the call"
+    assert closed_in < 5
+
+
+def test_a_call_that_outruns_its_limit_is_refused_and_its_child_stopped(hung, monkeypatch):
+    monkeypatch.setenv(mcp_server.TIMEOUT_ENV, "0.5")
+    error = refused(call("uqs_runtime_list"))
+    assert "did not finish within 0.5 s and was stopped" in error
+    assert mcp_server.TIMEOUT_ENV in error
+    assert hung[0].returncode is not None
+
+
+@pytest.mark.parametrize("value", ["soon", "0", "-5", "inf", "nan"])
+def test_a_limit_that_is_no_number_of_seconds_is_refused(hung, monkeypatch, value):
+    monkeypatch.setenv(mcp_server.TIMEOUT_ENV, value)
+    assert refused(call("uqs_runtime_list")) == (
+        f"$UQS_MCP_TIMEOUT_SECONDS: {value!r} is not a number of seconds above zero"
+    )
+    assert not hung, "a child was started under a limit that is none"

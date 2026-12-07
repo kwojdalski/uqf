@@ -106,11 +106,15 @@ Every CLI command is a tool, named after it: `uqs_start` is `uqs start`,
 command is a tool without anything to write. A tool takes its command's options
 spelled as identifiers: `base_port` is `--base-port`, `password_env` is
 `--password-env`, and a range is `range_from`/`range_to` for `--from`/`--to`.
-Every tool also takes `runtime`, the CLI's global `--runtime`.
+Every tool also takes `runtime`, the CLI's global `--runtime`. Each parameter's
+description is its option's `--help` text, and a DURATION option such as `last`
+or `timeout` takes a JSON number of seconds as well as text like `"5m"`.
 
 A call runs the command with `--json` and returns its document. A non-zero exit
 that is an outcome, such as no work (6), comes back as `exit_code`. A failure is
-`{"ok": false, "error": "..."}`, marked as an error.
+`{"ok": false, "error": "..."}`, marked as an error, with every line of a
+multi-line refusal. A call the client cancels stops its command, and one that
+runs past `UQS_MCP_TIMEOUT_SECONDS` (an hour unless set) is stopped and refused.
 
 A tool whose command asks before it changes something is a preview unless
 `confirm=true`. Without it, the tool passes `--dry-run`, or leaves `--apply`
