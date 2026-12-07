@@ -161,10 +161,13 @@ def push(
                 "close_error": None}  # fmt: skip
     if not as_json:
         _show_plan(name, dest, base, items, overwrite)
-    if dry_run:
-        _report(document, items, 0, as_json)
+    if dry_run:  # the code the real run would end with: an invalid file is 3 (#3396 CLIB3-3)
+        code = EXIT_PARTIAL if len(queued) < len(items) else 0
+        _report(document, items, code, as_json)
         if not as_json:
             console.print(dry_run_note())
+        if code:
+            raise typer.Exit(code=code)
         return
     try:
         safety.confirm(f"Push {len(queued)} file(s) to {name}?", yes=yes)

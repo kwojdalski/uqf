@@ -694,7 +694,8 @@ def test_a_job_publishing_several_tables_needs_dataset_to_choose():
     [
         ("nope", None, None, "'nope' is not a streaming job"),
         ("crypto_markout", "trades", None, "trades is not a table crypto_markout publishes"),
-        ("crypto_markout", None, "a:float", "drop --schema"),
+        # #3396 CLIB3-14: a shape from --schema-from is refused too, so both are named
+        ("crypto_markout", None, "a:float", "drop --schema or --schema-from"),
         ("cross", None, None, "publishes nothing"),
     ],
 )

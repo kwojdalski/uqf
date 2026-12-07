@@ -58,6 +58,26 @@ def test_the_documents_ok_tracks_its_exit_code(capsys, code):
     assert (doc["ok"], doc["exit_code"]) == (code == 0, code)
 
 
+def test_a_dry_run_ends_with_the_code_the_real_run_would(tmp_path, monkeypatch):
+    """A dry run said ok, exit 0, though a file it found invalid makes the real run
+    exit 3 (#3396 CLIB3-3)."""
+    targets = json.dumps({"targets": [{"target": "box", "dest": "/opt/u"}]}).encode()
+    monkeypatch.setattr(target_config_push, "SEND",
+                        lambda *a: portal_push.Reply(200, targets))  # fmt: skip
+    (tmp_path / "a.csv").write_bytes(b"a\n")
+    f = str(tmp_path / "a.csv")
+    argv = ["target", "config", "push", "box", f, f, "--dry-run", "--json"]
+    monkeypatch.setattr("sys.argv", ["uqs", *argv])
+    result = CliRunner().invoke(app, argv)
+    doc = json.loads(result.stdout)
+    assert (result.exit_code, doc["ok"], doc["exit_code"]) == (3, False, 3)
+    assert [f["outcome"] for f in doc["files"]] == ["queued", "invalid"]
+    argv = ["target", "config", "push", "box", f, "--dry-run", "--json"]
+    monkeypatch.setattr("sys.argv", ["uqs", *argv])
+    result = CliRunner().invoke(app, argv)
+    assert (result.exit_code, json.loads(result.stdout)["ok"]) == (0, True)
+
+
 def test_without_the_token_nothing_is_sent(tmp_path, monkeypatch, logged):
     sent: list[str] = []
     monkeypatch.setattr(target_config_push, "SEND", lambda method, url, *a: sent.append(url))
