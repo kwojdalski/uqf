@@ -117,7 +117,11 @@ function text(value: unknown, decimals?: number | null, type?: string) {
     return timespan(value, decimals ?? 9);
   if (decimals == null) return String(value);
   if (typeof value === "number") {
-    return Number.isFinite(value) ? value.toFixed(decimals) : String(value);
+    if (!Number.isFinite(value)) return String(value);
+    const fixed = value.toFixed(decimals);
+    // A value that rounds to zero is zero: toFixed keeps the minus sign, and
+    // "-0.00000" beside "0.00000" reads as a loss (WEB3-13).
+    return Number(fixed) === 0 ? fixed.replace(/^-/, "") : fixed;
   }
   if (typeof value === "string") {
     const parts = ISO_INSTANT.exec(value);
@@ -265,7 +269,10 @@ function ResourceStatus<T>({
           {resource.loading
             ? "Refreshing…"
             : resource.updated
-              ? `Updated ${resource.updated.toLocaleTimeString()}`
+              ? // UTC with its Z, as every other time on a page headed
+                // "UTC at source" - the browser's local time was off by its
+                // offset beside them (WEB3-17).
+                `Updated ${resource.updated.toISOString().slice(11, 19)}Z`
               : "Waiting for a response"}
           {resource.cadence && !resource.paused
             ? ` · Every ${resource.cadence}s`
@@ -384,15 +391,15 @@ function CoverageView() {
   function submit(event: FormEvent) {
     event.preventDefault();
     try {
-      validateRange(range);
-      setApplied({ ...range });
+      const sent = validateRange(range);
+      setApplied(sent);
       setError("");
       resource.refresh();
       // The dataset it names, never the version or the window typed with
       // it (activity.ts: nothing typed is recorded, WEB-7).
       record("submit", "coverage.check", {
-        subject: range.dataset,
-        detail: { dataset: range.dataset },
+        subject: sent.dataset,
+        detail: { dataset: sent.dataset },
       });
     } catch (error) {
       setError((error as Error).message);
@@ -571,6 +578,21 @@ function DeskView() {
     catalog.data?.tables.find((item) => item.name === table) ??
     catalog.data?.tables[0];
   const columns = selected?.columns.filter((column) => column.filterable) ?? [];
+  // The coverage dataset follows the table queried until it is typed in:
+  // a fixed "trades" guaranteed a fx_markout query by trades' coverage, and
+  // the server does not compare the two (WEB3-15).
+  const [datasetTyped, setDatasetTyped] = useState(false);
+  const coverageShown =
+    datasetTyped || !selected
+      ? coverage
+      : { ...coverage, dataset: selected.name };
+  // A column's own operators: the server refuses a range on a guid, so the
+  // picker must not offer one (FRONTPY3-7). The catalog-wide list is the
+  // fallback for a column that does not carry them.
+  const operatorsOf = (name: string): string[] =>
+    columns.find((column) => column.name === name)?.operators ??
+    catalog.data?.operators ??
+    [];
   const resource = useResource<QueryResult>(
     applied ? "/query" : null,
     applied ? JSON.stringify(applied) : undefined,
@@ -613,7 +635,7 @@ function DeskView() {
         );
       const limit = typedLimit;
       setLimit(limit);
-      if (requireCoverage) validateRange(coverage);
+      const required = requireCoverage ? validateRange(coverageShown) : null;
       const parsed = filters.map((filter) => {
         const column = columns.find((column) => column.name === filter.column);
         if (!column) throw new Error("Choose a filter column.");
@@ -628,7 +650,7 @@ function DeskView() {
         tier,
         limit,
         filters: parsed,
-        ...(requireCoverage ? { require_coverage: { ...coverage } } : {}),
+        ...(required ? { require_coverage: required } : {}),
       });
       setError("");
       resource.refresh();
@@ -810,7 +832,17 @@ function DeskView() {
                         setFilters(
                           filters.map((item, i) =>
                             i === index
-                              ? { ...item, column: event.target.value, raw: "" }
+                              ? {
+                                  ...item,
+                                  column: event.target.value,
+                                  op: operatorsOf(event.target.value).includes(
+                                    item.op,
+                                  )
+                                    ? item.op
+                                    : ((operatorsOf(event.target.value)[0] ??
+                                        item.op) as FilterOp),
+                                  raw: "",
+                                }
                               : item,
                           ),
                         )
@@ -843,7 +875,7 @@ function DeskView() {
                         )
                       }
                     >
-                      {catalog.data?.operators.map((op) => (
+                      {operatorsOf(filter.column).map((op) => (
                         <option key={op}>{op}</option>
                       ))}
                     </select>
@@ -887,7 +919,14 @@ function DeskView() {
                 Require complete publication coverage before querying
               </label>
               {requireCoverage && (
-                <RangeFields value={coverage} onChange={setCoverage} />
+                <RangeFields
+                  value={coverageShown}
+                  onChange={(next) => {
+                    if (next.dataset !== coverageShown.dataset)
+                      setDatasetTyped(true);
+                    setCoverage(next);
+                  }}
+                />
               )}
               <div className="form-footer">
                 <span>Read-only · filters validated by the API</span>
