@@ -273,6 +273,7 @@ def _run(
         report.stage = exc.stage
         report.error = str(exc)
         log.error("FAILED at {}: {}", exc.stage, redact(str(exc)))
+        report.rollback = "rollback interrupted - the previous release may be down: check it"
         report.rollback = _rollback(
             dep, release, started, stopped_previous, previous, (prev_profile, prev_extra, prev_env)
         )
@@ -286,6 +287,7 @@ def _run(
         report.stage = "interrupted"
         report.error = _describe(exc)
         log.error("INTERRUPTED: {}", redact(report.error))
+        report.rollback = "rollback interrupted - the previous release may be down: check it"
         report.rollback = _rollback(
             dep, release, started, stopped_previous, previous, (prev_profile, prev_extra, prev_env)
         )

@@ -106,7 +106,7 @@ def _settings(tmp_path: Path, **kw: Any) -> Settings:
     base: dict[str, Any] = {
         "enable_writes": True,
         "write_token": TOKEN,
-        "allowed_hosts": ("testserver",),
+        "allowed_hosts": ("localhost", "testserver"),
         "activity_db": tmp_path / "activity.sqlite3",
     }
     base.update(kw)

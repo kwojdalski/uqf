@@ -36,6 +36,17 @@ SERVER_SCRIPT = """
 opens:0;
 .z.po:{opens+:1};
 drop_others:{[unused] h:(key .z.W) except .z.w; hclose each h; count h};
+/ TorQ's queue, as lib/torq/code/processes/gateway.q's getqueue reads it, with
+/ a text query, a getdata call and a routed program pending - the shapes a
+/ client, the dataaccess API and this frontend's route() send (#3344).
+.gw.queryqueue:([] queryid:1 2 3; time:3#2026.11.30D10:00; clienth:3#5i;
+    query:("select from trades";
+        (`.dataaccess.getdata;`tablename`starttime!(`trades;2026.11.30D10:00));
+        (".uqf.browse";`trades;`sym));
+    servertype:3#enlist `rdb`hdb; submittime:0N 2026.11.30D10:00 0Np; returntime:3#0Np);
+.gw.getqueue:{select queryid,time,clienth,query,servertype,
+    status:?[null submittime;`pending;`running],submittime
+    from .gw.queryqueue where null returntime};
 """
 
 
@@ -66,6 +77,31 @@ def test_an_unreachable_gateway_is_unavailable_not_rejected(q_port, unused_port)
     rejected would send the operator to debug a query that is fine."""
     with pytest.raises(GatewayUnavailable, match="not reachable"):
         KolaGateway(Settings(port=unused_port)).call("1")
+
+
+def test_the_queue_reads_while_parameterised_queries_are_pending(q_port):
+    """A getdata call or a routed program in the queue is a general list,
+    which kola cannot decode in a column: the Queue view failed exactly while
+    queries were pending (#3344). Each query reads as text."""
+    from uqf_frontend import ops
+    from uqf_frontend.routes.common import _rows
+
+    rows = _rows(KolaGateway(Settings(port=q_port)).call(ops.QUEUE))
+    assert [r["queryid"] for r in rows] == [1, 2, 3]
+    assert rows[0]["query"] == "select from trades"
+    assert rows[1]["query"].startswith("(`.dataaccess.getdata;")
+    assert ".uqf.browse" in rows[2]["query"]
+    assert [r["status"] for r in rows] == ["pending", "running", "pending"]
+
+
+def test_an_answer_kola_cannot_decode_is_not_a_rejection(q_port):
+    """kola refusing q's answer is not q refusing the query: a 502 the view
+    keeps polling through, not a 400 that stops it (#3344)."""
+    from uqf_frontend.errors import GatewayAnswerUnreadable
+
+    with pytest.raises(GatewayAnswerUnreadable, match="could not be decoded") as raised:
+        KolaGateway(Settings(port=q_port)).call("([] q:(1;`a))")
+    assert raised.value.status_code == 502 and raised.value.transient
 
 
 def test_a_q_error_is_a_rejection_that_carries_q_s_message(q_port):

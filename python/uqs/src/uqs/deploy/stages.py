@@ -15,7 +15,6 @@ from uqs.deploy.config import (
     REPORT,
     SECRETS,
     SHA256_PY,
-    SHARED_CONFIG,
     SMOKE_MARKER,
     UNPARSED,
     UNPARSED_BUSY,
@@ -23,6 +22,7 @@ from uqs.deploy.config import (
     WRITE_NEW_PY,
     DeployError,
     redact,
+    shared_config_lines,
 )
 from uqs.deploy.remote import diagnostic, q, script
 from uqs.deploy.report import Report
@@ -182,12 +182,7 @@ class Deployment(Server):
             lines.append(f"mkdir -p {q(c.data_root)}")
         missing = q(f"no runtime data directory {c.data_root}")
         lines.append(f"test -d {q(c.data_root)} || {{ echo {missing} >&2; exit 1; }}")
-        for rel in SHARED_CONFIG:
-            src = f"{self.shared_config}/{rel}"
-            lines.append(
-                f"if [ -f {q(src)} ]; then mkdir -p {q(str(Path(rel).parent))}; "
-                f"ln -sfn {q(src)} {q(rel)}; fi"
-            )
+        lines += shared_config_lines(self.shared_config, self.current)
         # OFFLINE, from the artifact's wheels: the dependencies with their
         # locked hashes required, then uqs itself, which the lock does not pin.
         # A bundled Python makes .venv itself, with -m venv and pip: no uv.

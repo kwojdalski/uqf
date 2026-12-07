@@ -445,8 +445,9 @@ class CoverageParams(ChartParams):
         return end
 
 
-#: A worker's state on a day, worst first: what a cell shows when two runs of
-#: one worker cover the same day. The number is the cell's colour.
+#: A worker's state on a day, worst first. The number is the cell's colour;
+#: when two runs of one worker cover a day, the cell shows the one updated
+#: last, and the worse of them only when both were updated at once (#3344).
 _STATE_RANK = {
     "failed": 5,
     "abandoned": 4,
@@ -538,17 +539,26 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
     cut = len(workers) > fit
     workers = sorted(workers[:fit])
     grid = {w: [0] * len(days) for w in workers}
-    for row in frame.iter_rows(named=True):
+    # Each run leaves its own status file, so a failed run and the re-run
+    # that later succeeded are both on disk: the cell is the worker's LAST
+    # run over the day, as the chart says, not the worst of them - a failure
+    # stayed red forever after (#3344). Newest first, and the worse state
+    # first among runs updated at the same instant.
+    newest = frame.with_columns(
+        pl.col("state").replace_strict(_STATE_RANK, default=0, return_dtype=pl.Int64).alias("rank")
+    ).sort(["updated_at", "rank"], descending=[True, True])
+    taken = {w: [False] * len(days) for w in workers}
+    for row in newest.iter_rows(named=True):
         if row["worker"] not in grid:
             continue
         span = _covered_days(row["range_from"], row["range_to"])
         if span is None:
             continue
         first, last = span
-        rank = _STATE_RANK.get(row["state"], 0)
         for k, day in enumerate(days):
-            if first <= day <= last:
-                grid[row["worker"]][k] = max(grid[row["worker"]][k], rank)
+            if first <= day <= last and not taken[row["worker"]][k]:
+                grid[row["worker"]][k] = row["rank"]
+                taken[row["worker"]][k] = True
     names = {
         r: " / ".join(k for k, v in _STATE_RANK.items() if v == r and k != "starting")
         for r in set(_STATE_RANK.values())

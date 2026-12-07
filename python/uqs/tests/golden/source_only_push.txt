@@ -212,8 +212,11 @@ if [ -f /opt/uqf/shared/config/secrets.env ] && [ -n "$(find -L /opt/uqf/shared/
   echo '/opt/uqf/shared/config/secrets.env may be read by others - make it owner-only' >&2; exit 1
 fi
 test -d /opt/uqf/shared/data || { echo 'no runtime data directory /opt/uqf/shared/data' >&2; exit 1; }
+if [ ! -e /opt/uqf/shared/config/scripts/torqconfig/permissions/gateway_users.csv ] && [ ! -e scripts/torqconfig/permissions/gateway_users.csv ] && [ -f /opt/uqf/current/scripts/torqconfig/permissions/gateway_users.csv ]; then mkdir -p /opt/uqf/shared/config/scripts/torqconfig/permissions && cp -p /opt/uqf/current/scripts/torqconfig/permissions/gateway_users.csv /opt/uqf/shared/config/scripts/torqconfig/permissions/gateway_users.csv; fi
 if [ -f /opt/uqf/shared/config/scripts/torqconfig/permissions/gateway_users.csv ]; then mkdir -p scripts/torqconfig/permissions; ln -sfn /opt/uqf/shared/config/scripts/torqconfig/permissions/gateway_users.csv scripts/torqconfig/permissions/gateway_users.csv; fi
+if [ ! -e /opt/uqf/shared/config/scripts/torqconfig/sources.csv ] && [ ! -e scripts/torqconfig/sources.csv ] && [ -f /opt/uqf/current/scripts/torqconfig/sources.csv ]; then mkdir -p /opt/uqf/shared/config/scripts/torqconfig && cp -p /opt/uqf/current/scripts/torqconfig/sources.csv /opt/uqf/shared/config/scripts/torqconfig/sources.csv; fi
 if [ -f /opt/uqf/shared/config/scripts/torqconfig/sources.csv ]; then mkdir -p scripts/torqconfig; ln -sfn /opt/uqf/shared/config/scripts/torqconfig/sources.csv scripts/torqconfig/sources.csv; fi
+if [ ! -e /opt/uqf/shared/config/python/uqs/process_overrides.csv ] && [ ! -e python/uqs/process_overrides.csv ] && [ -f /opt/uqf/current/python/uqs/process_overrides.csv ]; then mkdir -p /opt/uqf/shared/config/python/uqs && cp -p /opt/uqf/current/python/uqs/process_overrides.csv /opt/uqf/shared/config/python/uqs/process_overrides.csv; fi
 if [ -f /opt/uqf/shared/config/python/uqs/process_overrides.csv ]; then mkdir -p python/uqs; ln -sfn /opt/uqf/shared/config/python/uqs/process_overrides.csv python/uqs/process_overrides.csv; fi
 export UV_OFFLINE=1
 uv venv --quiet --python 3.14 .venv
