@@ -106,7 +106,8 @@ def test_a_discovery_that_cannot_be_asked_is_no_pass(bundle):
     fake, att = FakeStack(6000), _att(bundle)
     fake.down.add(6001)
     found = reach.check(att, fake, 6020)
-    assert found is not None and "discovery could not be asked" in found.message
+    assert found is not None and found.code == "DISCOVERY_UNREACHABLE", found
+    assert "could not be asked whether it reaches" in found.message
 
 
 def test_a_just_started_publisher_is_retried_until_it_listens(bundle):

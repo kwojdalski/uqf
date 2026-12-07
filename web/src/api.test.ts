@@ -11,6 +11,7 @@ import {
   filterValue,
   validateRange,
   validateTime,
+  validateWindow,
   type Column,
   type ColumnType,
 } from "./api/query";
@@ -18,6 +19,7 @@ const column = (type: ColumnType): Column => ({
   name: "value",
   type,
   filterable: true,
+  operators: ["eq", "in"],
   decimals: null,
 });
 it("sends typed numbers, booleans and lists; preserves symbol text without query interpolation", () => {
@@ -63,6 +65,16 @@ it("rejects naive and reversed time ranges before requesting coverage", () => {
   expect(() => validateRange({ ...range, source_version: "" })).toThrow(
     /required/,
   );
+  // What is checked trimmed is sent trimmed (WEB3-5): " trades " reached q
+  // as a symbol with spaces, a dataset that does not exist.
+  expect(
+    validateRange({
+      ...range,
+      dataset: " trades ",
+      slice: " ",
+      source_version: "v1 ",
+    }),
+  ).toEqual(range);
 });
 it("sends a timespan as whole nanoseconds, typed either way the Desk shows it", () => {
   // #1329: the server takes nanoseconds and no longer rounds them to the
@@ -190,6 +202,17 @@ it("takes the instants the server takes and refuses the ones it refuses (#3186)"
     "2026-01-01T00:00:00.123456789-00:00",
   ])
     expect(() => validateTime(taken), taken).not.toThrow();
+  // /activity and /compare carry a microsecond, no finer (WEB3-12): a ninth
+  // digit is refused there, and taken where a q timestamp receives it.
+  const fine = "2026-09-11T00:00:00.000000001Z";
+  expect(() => validateTime(fine, "us")).toThrow(/finer than a microsecond/);
+  expect(() => validateWindow(fine, "2026-09-12T00:00:00Z", "us")).toThrow(
+    /finer than a microsecond/,
+  );
+  expect(() =>
+    validateTime("2026-09-11T00:00:00.123456000Z", "us"),
+  ).not.toThrow();
+  expect(() => validateWindow(fine, "2026-09-12T00:00:00Z")).not.toThrow();
   // +0530 is read as the offset it is, not dropped: these are one instant
   const range = {
     dataset: "trades",
