@@ -828,6 +828,7 @@ qetl.mapped,depth_at,function,1,arg
 qetl.mapped,depth_reads,value,,
 qetl.mapped,full_check_rows,value,,
 qetl.mapped,gather,function,1,arg
+qetl.mapped,held_cap,function,1,day
 qetl.mapped,keys_for,function,3,order tob firsts
 qetl.mapped,ladders,value,,
 qetl.mapped,last_tops,function,1,arg
@@ -843,6 +844,7 @@ qetl.mapped,pointer,function,2,keycols ok
 qetl.mapped,pointers,dict,,
 qetl.mapped,probes,function,3,legs t0 horizons
 qetl.mapped,read_books,function,5,h probes read_from skew venues
+qetl.mapped,receipt_skew,value,,
 qetl.mapped,require_arranged,function,3,who order tob
 qetl.mapped,require_match,function,5,who order types conditions match
 qetl.mapped,require_probed_reference,function,2,who spec
