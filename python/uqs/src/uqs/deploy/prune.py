@@ -38,8 +38,9 @@ import re
 from collections.abc import Callable
 
 from uqs.deploy.components import COMPONENTS
-from uqs.deploy.config import Config, DeployError
+from uqs.deploy.config import Config, DeployError, redact
 from uqs.deploy.remote import Transport, q
+from uqs.deploy.report import Report
 from uqs.deploy.stages import Deployment
 from uqs.logger import get_logger
 
@@ -267,6 +268,29 @@ def prune_locked(
     for name in unused:
         log.info("{} runtime {}", "would remove" if dry_run else "removed", name)
     return {"prune": "planned" if dry_run else "done", **result}
+
+
+def prune_after(dep: Deployment, report: Report, keep: int) -> None:
+    """--keep, once the release is current and the lock still held. The
+    deployment has succeeded by then, so a prune that fails is reported, not
+    rolled back - and one interrupted is reported, then the interruption goes
+    on: the push is still `deployed`, its prune incomplete (#2174)."""
+    try:
+        dep.beat()
+        report.pruned = prune_locked(dep, keep)
+    except DeployError as exc:
+        log.warning("the deployment succeeded, but pruning old releases failed: {}", exc)
+        report.pruned = {"prune": "failed", "keep": keep, "error": redact(str(exc))}
+    except BaseException as exc:
+        error = redact(": ".join(filter(None, (type(exc).__name__, str(exc)))))
+        log.error(
+            "deployed; prune incomplete: the new release is current and running, but pruning "
+            "old releases was interrupted ({}) - `uqs deploy prune --keep {}` finishes it",
+            error,
+            keep,
+        )
+        report.pruned = {"prune": "interrupted", "keep": keep, "error": error}
+        raise
 
 
 def prune(

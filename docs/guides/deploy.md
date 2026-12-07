@@ -249,13 +249,19 @@ fails the deployment, before `current` moves, if a streaming job reports
 ### When a push fails
 
 A failure before `start` leaves only a new directory under `releases/`, kept for
-inspection. From `start` on, the new release's processes are stopped. If
-`--restart` stopped the previous ones, they are started again and verified.
-`current` still names the previous release, and the report's `rollback` field
-says what was done. Ctrl-C is handled the same way.
+inspection. Pushing the same artifact again is refused while that directory is
+there. The refusal names the stage the earlier push failed at and how to remove
+the release: `uqs deploy prune --keep 0` removes every release except `current`,
+its rollback target and any release still in use. Rebuilding does not help when
+the target pins `expected_sha256`. From `start` on, the new release's processes
+are stopped. If `--restart` stopped the previous ones, they are started again
+and verified. `current` still names the previous release, and the report's
+`rollback` field says what was done. Ctrl-C is handled the same way.
 
 A push killed outright leaves `deploy.lock/` behind, and the next run stops,
-naming the holder. `--override break-lock --reason TEXT` on `push` or `rollback`
+naming the holder. A Ctrl-C while the lock is being taken removes the lock if
+this run took it, and the push is recorded in `uqs deploy history` as
+`interrupted`. `--override break-lock --reason TEXT` on `push` or `rollback`
 removes the lock once its holder is gone. A run whose lock was broken stops at
 its next step and does not roll back.
 
@@ -303,6 +309,12 @@ A command that can change the server asks first and names the target, as do
 commands run directly. `uqs target shell uat` opens a shell in `<dest>/current`
 with `deploy.env` loaded. To query through an ssh tunnel instead, see [a
 deployed target, from here](connecting.md#a-deployed-target-from-here).
+
+The remote command's exit code is passed through, with one exception.
+`uqs --target` reserves 255 for an ssh failure and 64 to 69 for a release it
+cannot launch. If the remote command exits with one of those codes itself (`uqs`
+passes on what `torq.sh` or q exited with), stderr names the code and the exit
+code is 1.
 
 `uqs deploy history` lists every `push` and `rollback` made from this machine. A
 successful push to a server no target names registers one, unless you pass
@@ -438,6 +450,13 @@ when that file exists. See [the environment
 reference](../reference/environment.md). The gateway has only the starter pack's
 logins. To add users, put your own file at
 `/opt/uqf/shared/config/scripts/torqconfig/permissions/gateway_users.csv`.
+
+Edit these files in `shared/config/`, not in the release. A release brings its
+own `sources.csv` and `gateway_users.csv`, and links the `shared/config/` copy
+only when there is one. If the current release's copy was edited in place,
+`push` refuses before it changes anything, because the new release would drop
+the edit. The refusal gives the `cp` command that keeps the edit in
+`shared/config/`. To drop the edit instead, put the shipped copy back.
 
 ## Not in v1
 
