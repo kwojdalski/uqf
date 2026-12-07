@@ -267,3 +267,13 @@
     r:.qf.port.rollup[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book];f];enlist `book];
     .qunit.assertThrows[.qf.port.desk_ccy_exposure[;()];r;
         "desk_ccy_exposure: the book is not keyed on sym*";"exposure of a book rolled past sym is refused by name, not a bare 'type"]};
+
+/ Two books that net flat at sym level roll up flat, not to float residue
+/ that break_even divides cash by (#3388 QUANT3-8).
+.qt.qf.port.desk_positions.test_rollup_snaps_a_group_that_nets_flat:{[t]
+    fl:([] sym:3#`EURUSD; book:`A`A`B; side:1 1 -1; size:100000000.1 200000000.2 300000000.3; price:1.085 1.086 1.087);
+    b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book];fl];
+    r:.qf.port.rollup[b;enlist `sym];
+    .qunit.assertEquals[exec base_qty from r; enlist 0f; "the netted group is flat"];
+    .qunit.assertTrue[all null exec break_even from .qf.port.break_even r; "a flat group has no break-even"];
+    .qunit.assertEquals[cols r; `sym`base_qty`quote_qty`fill_count; "no helper column leaks"]};
