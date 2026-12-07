@@ -119,9 +119,8 @@
     t0:.qt.qetl.job.stream.inputs.t0;
     .qpipe.job.cross.take (q[t0+0D00:00:01;`GBPUSD;1.4;1.4002]),(q[t0;`USDJPY;150f;150.02]),q[t0;`GBPUSD;1.3;1.3002];
     .qpipe.job.cross.take q[t0+0D00:00:02;`USDJPY;151f;151.02];
-    .qunit.assertEquals[count .qpipe.job.cross.fx_orderbook;4;"the mirror holds every quote"];
     held:.qpipe.job.cross.latest;
     .qunit.assertEquals[exec sym!time from held;`GBPUSD`USDJPY!(t0+0D00:00:01;t0+0D00:00:02);"the newest quote of each sym, a late one not taken over it"];
-    .qunit.assertEquals[cols held;cols .qpipe.job.cross.fx_orderbook_in;"in the mirror's shape"];
+    .qunit.assertEquals[cols held;cols .qpipe.job.cross.fx_orderbook_in;"in fx_orderbook's shape"];
     out:.qpipe.job.cross.reprice t0+0D00:00:05;
     .qunit.assertEquals[out`bid;enlist 1.4*151f;"priced from those quotes"]};

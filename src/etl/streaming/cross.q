@@ -1,20 +1,19 @@
 / cross.q - the whole of the cross-rate reprice job (.qpipe.job.cross).
 / .
-/ Subscribes to `fx_orderbook`, mirrors it, and after every batch reprices three
-/ synthetic cross pairs through USD, keeping the result as private process
-/ state. It publishes nothing: the crosses are there to be queried on the
+/ Subscribes to `fx_orderbook`, keeps the newest quote of each sym, and after
+/ every batch reprices three synthetic cross pairs through USD, keeping the
+/ result as private process state. It publishes nothing: the crosses are there to be queried on the
 / process itself.
 / .
-/ WHAT IS IN THIS FILE: the mirror's schema, the repricing transform with its
+/ WHAT IS IN THIS FILE: the input's schema, the repricing transform with its
 / examples, the batch handler, the job's state, and the declaration the
 / runner reads. Every step, in the order it runs.
 / .
 / Loaded by src/etl/init.q in any q process: nothing here touches TorQ.
 / .
-/ The mirror grows for as long as the job runs - a proof-of-concept
-/ tradeoff, kept deliberately: an eviction policy here would have to decide
-/ how much history a cross chain may need, which is a real question this
-/ demo does not answer.
+/ Nothing here grows without bound (#3341): a cross chain prices each leg from
+/ its newest quote only (#3263), so no history of fx_orderbook is kept - only
+/ `latest`, one row per sym - and `crosses` holds its newest max_crosses rows.
 
 \d .
 
@@ -85,33 +84,33 @@
 / it gets an error naming the job rather than silent rows.
 .qpipe.job.cross.publish:.qetl.job.stream.unwired `cross;
 
-/ The quote mirror, grouped on sym for the as-of lookups the chain does.
-.qpipe.job.cross.fx_orderbook:update `g#sym from .qpipe.job.cross.fx_orderbook_in;
-
-/ The newest quote of each sym, in the mirror's shape: what a reprice reads (#3263). The
-/ reprice prices each leg from its latest quote, so reading the whole growing mirror on every
-/ batch (808 ms a batch at a million rows, #3102 item 30) bought nothing.
+/ The newest quote of each sym, in fx_orderbook's shape: what a reprice reads (#3263). The
+/ reprice prices each leg from its latest quote, so the full mirror of fx_orderbook this job
+/ used to keep - read by nothing once the reprice stopped reading it - is gone (#3341).
 .qpipe.job.cross.latest:.qpipe.job.cross.fx_orderbook_in;
 
-/ Take rows into the mirror and into the newest quote of each sym. Of two quotes of a sym,
-/ the later `time` is kept, whichever arrived last.
+/ Take rows into the newest quote of each sym. Of two quotes of a sym, the later `time` is
+/ kept, whichever arrived last.
 / @param x fx_orderbook rows, carrying `time`
 / @return nothing
 / @eg .qpipe.job.cross.take 0#.qpipe.job.cross.fx_orderbook_in
 .qpipe.job.cross.take:{[x]
-    `.qpipe.job.cross.fx_orderbook insert x;
     both:`time xasc .qpipe.job.cross.latest,(cols .qpipe.job.cross.fx_orderbook_in)#x;
     `.qpipe.job.cross.latest set select from both where i=(last;i) fby sym;
     }
 
-/ The repriced crosses, appended to on every batch.
+/ The repriced crosses, appended to on every batch and trimmed to the newest max_crosses rows.
 .qpipe.job.cross.crosses:.qpipe.job.cross.cross_quotes;
+
+/ How many repriced crosses the job keeps: up to 3 rows a batch, so the newest few thousand
+/ batches. The job has no end of day, so without a cap the table grew for as long as it ran (#3341).
+.qpipe.job.cross.max_crosses:10000
 
 / The pairs the last reprice could not price, so a WARNING is logged when that
 / set changes rather than on every batch.
 .qpipe.job.cross.unpriced:`symbol$();
 
-/ Take the batch into the mirror, then reprice every cross pair as of one
+/ Take the batch into the newest quotes, then reprice every cross pair as of one
 / instant read here.
 / .
 / A pair with no price is logged by name, as a WARNING when the set of unpriced
@@ -127,7 +126,8 @@
     .qpipe.job.cross.reprice[.qpipe.job.cross.now[]];
     }
 
-/ Reprice from the newest quote of each sym as of `now`, append, and log any pair that
+/ Reprice from the newest quote of each sym as of `now`, append (keeping the newest
+/ max_crosses rows), and log any pair that
 / could not be priced. Separate from on_batch, and taking the instant as an
 / argument, so a test can drive it without a clock.
 / @param now the instant to price as of
@@ -142,7 +142,10 @@
     if[count back:.qpipe.job.cross.unpriced except missing;
         .qetl.log.ch.info[`transform;"pairs priced again";`job`pairs!(`cross;back)]];
     .qpipe.job.cross.unpriced:missing;
-    if[count out; `.qpipe.job.cross.crosses insert out];
+    if[count out;
+        `.qpipe.job.cross.crosses insert out;
+        if[.qpipe.job.cross.max_crosses<count .qpipe.job.cross.crosses;
+            `.qpipe.job.cross.crosses set neg[.qpipe.job.cross.max_crosses]#.qpipe.job.cross.crosses]];
     out}
 
 / The clock, as a function so a test can replace it.
@@ -190,5 +193,5 @@
     `symbol$();
     .qpipe.job.cross.on_batch;
     "keeps cross_quotes as private process state, publishes no table - so it is a leaf, and nothing downstream stalls while it is stopped. startwithall:0 to stay inside LICENCE_CONNECTION_LIMIT (#285); fxorderbookfeed1 runs by default, so `uqs start cross1` is enough";
-    `fx_orderbook`latest`crosses`unpriced;
-    "a mirror of fx_orderbook and the crosses priced from it: the next fx_orderbook snapshot rebuilds both, and it publishes nothing downstream to fall behind")];
+    `latest`crosses`unpriced;
+    "the newest fx_orderbook quote of each sym and the crosses priced from them: the next fx_orderbook snapshot rebuilds both, and it publishes nothing downstream to fall behind")];

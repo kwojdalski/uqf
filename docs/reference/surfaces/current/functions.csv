@@ -543,6 +543,7 @@ qetl.job.continuous,poll_once,function,4,worker fetch_page publish_page next_cur
 qetl.job.continuous,register_feeder,function,2,worker dataset
 qetl.job.continuous,save_cursor,function,2,worker cursor
 qetl.job.continuous,save_cursor_value,function,2,worker cursor
+qetl.job.stream,as_rows,function,2,c x
 qetl.job.stream,at_bars,function,2,name decl
 qetl.job.stream,at_horizons,function,2,name decl
 qetl.job.stream,at_rolling,function,2,name decl
@@ -1349,6 +1350,7 @@ qetl.segment.tools,through_program,value,,
 qetl.segment.tools,window_rows,function,3,tbl range_from range_to
 qetl.snapshot,attach,function,1,
 qetl.snapshot,audit,function,1,
+qetl.snapshot,checked,dict,,
 qetl.snapshot,content_of,function,1,id
 qetl.snapshot,decode,function,1,cell
 qetl.snapshot,digest,function,2,kind content
@@ -2198,9 +2200,9 @@ qpipe.job.book_liquidity_1m,publish,projection,2,t x
 qpipe.job.cross,cross_pairs,value,,
 qpipe.job.cross,cross_quotes,table,,
 qpipe.job.cross,crosses,table,,
-qpipe.job.cross,fx_orderbook,table,,
 qpipe.job.cross,fx_orderbook_in,table,,
 qpipe.job.cross,latest,table,,
+qpipe.job.cross,max_crosses,value,,
 qpipe.job.cross,now,function,1,
 qpipe.job.cross,on_batch,function,2,t x
 qpipe.job.cross,publish,projection,2,t x

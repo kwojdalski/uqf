@@ -131,8 +131,8 @@
     ran:$[behaviours; .qetl.verify.behaviour_results[cap;range_from;range_to]; 0#gaps];
     bh:ran,gaps;
     unrun:$[behaviours; ""; "behaviours were not run (--no-behaviours)"];
-    bstatus:$[any bh[`status]=`FAIL; `FAIL; (not behaviours) or any bh[`status]=`UNVERIFIED; `UNVERIFIED; `PASS];
-    breason:$[bstatus=`UNVERIFIED; $[count unrun; unrun; string[count select from bh where status=`UNVERIFIED]," of ",string[count bh]," behaviour check(s) are unverified: ",", " sv string distinct exec behaviour from bh where status=`UNVERIFIED]; ""];
+    bstatus:$[any bh[`status]=`FAIL; `FAIL; (not behaviours) or (0=count bh) or any bh[`status]=`UNVERIFIED; `UNVERIFIED; `PASS];
+    breason:$[bstatus=`UNVERIFIED; $[count unrun; unrun; 0=count bh; "no producer whose behaviour can be exercised"; string[count select from bh where status=`UNVERIFIED]," of ",string[count bh]," behaviour check(s) are unverified: ",", " sv string distinct exec behaviour from bh where status=`UNVERIFIED]; ""];
     blines:{[r] string[r`status]," ",string[r`behaviour]," (",string[r`producer],")",$[count r`reason; ": ",r`reason; ""]} each bh;
     sb:"sandboxed: a throwaway status directory, publish on a recorder, faults on fixtures only";
     checks:raze (
