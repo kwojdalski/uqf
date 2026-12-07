@@ -137,6 +137,7 @@ def create(
         storage=storage or Storage(),
         persist=persist_mode(runtime_only, schema_writer),
         origin=spec.origin,
+        external=spec.external,
     )
 
 

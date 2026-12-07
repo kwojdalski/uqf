@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -185,9 +186,30 @@ def _q(paths: UqsPaths) -> tuple[Path, dict[str, str]]:
     return q, env
 
 
-def _refusal(stderr: str, stdout: str) -> str:
-    said = (stderr or stdout).strip().splitlines()
-    return " ".join(said[-3:]).removeprefix("compress_offline: ") or "the q script failed"
+#: A line of the q script's protocol (`COLUMN|{...}`, `RESULT|{...}`): data, never
+#: the words of a refusal.
+_PROTOCOL = re.compile(r"^[A-Z]+\|")
+
+
+class QExited(UqsError):
+    """The q exited non-zero after it had reported work (#3345 CLIA3-8): an OOM or
+    a kill -9 after its last column. `columns` are the COLUMN rows it reported -
+    those columns were rewritten - and `result` its RESULT, when it got that far."""
+
+    def __init__(
+        self, message: str, code: int, columns: list[dict], result: dict[str, Any] | None
+    ) -> None:
+        super().__init__(message)
+        self.code, self.columns, self.result = code, columns, result
+
+
+def _refusal(stderr: str, stdout: str, code: int) -> str:
+    """The q's own last words, without its protocol lines; else its exit code."""
+    said = [ln for ln in (stderr or stdout).strip().splitlines() if not _PROTOCOL.match(ln)]
+    if not said and stderr:
+        said = [ln for ln in stdout.strip().splitlines() if not _PROTOCOL.match(ln)]
+    text = " ".join(said[-3:]).removeprefix("compress_offline: ")
+    return text or f"the q script exited with code {code}"
 
 
 def _run(
@@ -197,6 +219,7 @@ def _run(
     q, env = _q(paths)
     cmd = [str(q), str(paths.scripts_dir / SCRIPT), *_argv(req, mode)]
     out: list[str] = []
+    columns: list[dict] = []
     result: dict[str, Any] | None = None
     with tempfile.TemporaryFile("w+") as err:
         proc = subprocess.Popen(  # noqa: S603 - argv, never a shell
@@ -206,15 +229,24 @@ def _run(
         assert proc.stdout is not None
         for line in proc.stdout:
             out.append(line)
-            if line.startswith("COLUMN|") and on_column:
-                on_column(json.loads(line[len("COLUMN|") :]))
+            if line.startswith("COLUMN|"):
+                columns.append(json.loads(line[len("COLUMN|") :]))
+                if on_column:
+                    on_column(columns[-1])
             elif line.startswith(tag + "|"):
                 result = json.loads(line[len(tag) + 1 :])
         code = proc.wait()
         err.seek(0)
         stderr = err.read()
+    if code != 0 and mode == "apply" and (columns or result is not None):
+        said = _refusal(stderr, "".join(out), code)
+        converted = sum(1 for c in columns if c.get("state") == "converted")
+        raise QExited(
+            f"the q exited with code {code} after converting {converted} column(s) - {said}",
+            code, columns, result,
+        )  # fmt: skip
     if code != 0 or result is None:
-        raise UqsError(_refusal(stderr, "".join(out)))
+        raise UqsError(_refusal(stderr, "".join(out), code))
     return result
 
 

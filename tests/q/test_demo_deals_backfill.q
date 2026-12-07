@@ -357,6 +357,20 @@
     .qunit.assertEquals[(r`state;.qetl.job.bounded.read_state[`demo_deals_backfill;`phase]);(`failed;`failed);
         "idle is not reported when its run was never recorded"]};
 
+/ #3338: a begin that failed is only warned about - attribution is never a
+/ precondition for running - so its end has no row to close. That run did its
+/ work, and was then failed with "its etl_runs row stays open" for a row that
+/ never existed, and every retry failed the same way.
+.qt.qpipe.job.demo_deals_backfill.test_a_run_whose_ledger_could_not_open_still_completes:{[t]
+    .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4]];
+    saved:.qetl.run.begin;
+    .qetl.run.begin:{[worker;spec] '"etl_runs mutex timed out"};
+    r:@[.qpipe.job.demo_deals_backfill.run;::;{x}];
+    .qetl.run.begin:saved;
+    s:.j.k first read0 .qt.qpipe.job.demo_deals_backfill.status_path .qetl.job.bounded.instance `demo_deals_backfill;
+    .qunit.assertEquals[(r`state;r`windows_completed;.qetl.job.bounded.exit_code r`state;s`state;s`error);(`completed;3;0i;"completed";"");
+        "the run did all its work, so it completes: no open row is claimed for a row never opened"]};
+
 / A rehearsal moves the status file and heartbeat like a run - an
 / orchestrator needs to know how it ended - but opens no ledger row.
 .qt.qpipe.job.demo_deals_backfill.test_a_dry_run_moves_the_phase_and_opens_no_ledger_row:{[t]

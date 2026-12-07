@@ -232,22 +232,26 @@
 
 / Build a SingleStore connection string from its parts.
 / .
-/ The credential is NOT a parameter: it is read from the environment by
-/ .qetl.source.require_credentials, because nothing secret lives in this
-/ tree and a parameter is something a caller can log.
+/ The password is a parameter, so a caller must take it from the environment
+/ (.qetl.source.require_credentials) and never log it or this string: nothing
+/ secret lives in this tree. A value holding ; { or } goes in braced, } doubled,
+/ as .qetl.source.resolve_setting quotes a secret: raw, s3c;r3t}x was sent as
+/ PWD=s3c and a stray attribute, and redaction masked only s3c (#3339).
 / @param host the SingleStore host
 / @param port the port, as a long
 / @param database the database name
 / @param user the username
 / @param password the password, from the environment
 / @return the ODBC connection string
+/ @eg .qetl.io.odbc.build_connection_string["db.example";3306;"deals";"svc";"a;b"]  ->  "DRIVER=SingleStore ODBC Driver;SERVER=db.example;PORT=3306;DATABASE=deals;UID=svc;PWD={a;b}"
 .qetl.io.odbc.build_connection_string:{[host;port;database;user;password]
+    braced:{[v] $[any v in ";{}"; "{",ssr[v;"}";"}}"],"}"; v]};
     ";" sv ("DRIVER=SingleStore ODBC Driver";
-            "SERVER=",host;
+            "SERVER=",braced host;
             "PORT=",string port;
-            "DATABASE=",database;
-            "UID=",user;
-            "PWD=",password)}
+            "DATABASE=",braced database;
+            "UID=",braced user;
+            "PWD=",braced password)}
 
 / Open a connection, or refuse.
 / @param conn the connection string

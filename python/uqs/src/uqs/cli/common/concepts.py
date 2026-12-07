@@ -150,14 +150,29 @@ def lines_opt(help: str) -> Any:  # noqa: A002
     return Annotated[int, typer.Option("--lines", "-l", min=0, help=help)]
 
 
+def _empty_refusal(param: Any) -> str:
+    flag = param.opts[0] if param is not None and param.opts else None
+    out = f", or leave {flag} out" if flag and not param.required else ""
+    return f"is empty - give a path{out}"
+
+
+def refuse_empty_text(param: typer.CallbackParam, value: Any) -> Any:
+    """A `callback` doing NonEmptyPath's refusal for a path option taken as text,
+    where another command's option of that name is text too (one name, one value
+    type: test_cli_conventions.py rule 3)."""
+    if isinstance(value, str) and not value.strip():
+        raise typer.BadParameter(_empty_refusal(param), param=param)
+    return value
+
+
 class NonEmptyPath(TyperPath):
     """A path option's value, but an empty one refused by name rather than read as
     `.` - what Path("") is - so `--hdb ""` never acts on the working directory
-    (#3063, #3246). Not given, the option keeps its own default."""
+    (#3063, #3246). Every path option takes it (#3345 CLIA3-1): `--stop-file ""`
+    named the working directory, which always exists, so every run stopped.
+    Not given, the option keeps its own default."""
 
     def convert(self, value: Any, param: Any, ctx: Any) -> Any:
         if isinstance(value, str) and not value.strip():
-            flag = param.opts[0] if param is not None and param.opts else None
-            out = f", or leave {flag} out" if flag and not param.required else ""
-            self.fail(f"is empty - give the directory{out}", param, ctx)
+            self.fail(_empty_refusal(param), param, ctx)
         return super().convert(value, param, ctx)

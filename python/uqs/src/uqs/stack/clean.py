@@ -12,7 +12,7 @@ import re
 import shutil
 from pathlib import Path
 
-from uqs import state
+from uqs import remedy, state
 from uqs.activity_log import history_file, history_marker
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
@@ -139,9 +139,18 @@ def refuse_while_running(paths: UqsPaths) -> None:
         _refuse_other_writers(paths)
         return
     named = ", ".join(up[:_NAMED]) + (f" and {len(up) - _NAMED} more" if len(up) > _NAMED else "")
+    # A bare `uqs stop` stops the default base port's stack only: name the stop
+    # for each base port it runs under, or the refusal loops (#3345 ERRMSG3-1).
+    try:
+        ports = sorted(alive.process_file_stacks(paths, timeout=10))
+    except Exception as exc:  # noqa: BLE001 - advisory: the refusal stands without it
+        log.debug("could not tell which base ports the stack runs under: {}", exc)
+        ports = []
+    # the default's own stop is bare, so it is named once however it is reached
+    stops = " and ".join(dict.fromkeys(remedy.command("stop", p) for p in ports or [None]))
     raise UqsError(
         f"the stack is running ({named}): clean would remove data its processes are "
-        f"writing, the tickerplant log among it. Stop it first (`uqs stop`), then clean"
+        f"writing, the tickerplant log among it. Stop it first ({stops}), then clean"
     )
 
 
@@ -162,8 +171,8 @@ def _refuse_other_writers(paths: UqsPaths) -> None:
     if running:
         raise UqsError(
             f"an attached backfill is running ({', '.join(running)}): clean would remove "
-            "its coverage ledger and checkpoint. Let it finish (`uqs job attachment "
-            "status` shows it), then clean"
+            "its coverage ledger and checkpoint. Let it finish "
+            f"({remedy.command('job attachment status')} shows it), then clean"
         )
     if held := hdb_compress_offline.live_holders(paths.hdb_dir):
         raise UqsError(

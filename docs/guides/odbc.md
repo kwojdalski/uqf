@@ -163,17 +163,20 @@ own wrapper, `src/etl/core/odbc.q`, over the same native `odbc.so`;
 `.odbc.close` and `.odbc.tables` and nothing else (see their qDoc). A dotted DSN
 symbol (odbc.k's `.mdb`/`.dsn` file conveniences) is refused, a handle the
 registry does not hold is refused with `invalid`, and `eval` returns whole-day
-datetime columns as dates. `odbc.so` is found in `QHOME` on first use, not at
-load.
+datetime columns as dates. Unlike `odbc.k`, a datetime column that is empty or
+all null stays a datetime, so a metadata query (`WHERE 1=0`) does not report
+every `TIMESTAMP` column as a date; the source metadata reader then reports a
+`TIMESTAMP` column as a timestamp, the type a raw contract declares (#3339).
+`odbc.so` is found in `QHOME` on first use, not at load.
 
 ### What is verified
 
-  | Where                                         | What                                                                                                                                                     |
-  | ---                                           | ---                                                                                                                                                      |
-  | every lane, with no ODBC                      | `tests/q/test_odbc.q`: the registry, the refusals, timeout routing and the whole-day conversion, against a double of `odbc.so`                           |
-  | KDB-X, x86_64 under Rosetta, DuckDB driver    | `tests/qrun/test_odbc_parity.py`: `odbc.k` and `odbc.q` give identical output for the same queries, including the refusals and the whole-day case        |
-  | PeachQ, with `odbc.so` doubled                | the same default-lane suite (it needs no `odbc.so`)                                                                                                      |
-  | **not verified**                              | `odbc.so` returning tables to PeachQ: KX's macOS `odbc.so` is x86_64-only, so it needs Linux x86_64. Timeout *expiry*: DuckDB's driver never expires one |
+  | Where                                         | What                                                                                                                                                         |
+  | ---                                           | ---                                                                                                                                                          |
+  | every lane, with no ODBC                      | `tests/q/test_odbc.q`: the registry, the refusals, timeout routing and the whole-day conversion, against a double of `odbc.so`                               |
+  | KDB-X, x86_64 under Rosetta, DuckDB driver    | `tests/qrun/test_odbc_parity.py`: `odbc.k` and `odbc.q` give identical output for the same queries, the refusals and whole-day case too, but an empty column |
+  | PeachQ, with `odbc.so` doubled                | the same default-lane suite (it needs no `odbc.so`)                                                                                                          |
+  | **not verified**                              | `odbc.so` returning tables to PeachQ: KX's macOS `odbc.so` is x86_64-only, so it needs Linux x86_64. Timeout *expiry*: DuckDB's driver never expires one     |
 
 The parity test needs `scripts/dev/odbc_rosetta.sh setup` and
 `scripts/dev/odbc_rosetta.sh fetch-odbc-k` (KX's `odbc.k`, the reference; no

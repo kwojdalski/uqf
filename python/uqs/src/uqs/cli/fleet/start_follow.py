@@ -22,6 +22,7 @@ from collections.abc import Callable
 
 import typer
 
+from uqs import remedy
 from uqs.cli.common.shared import _paths, console, log
 from uqs.paths import UqsError
 from uqs.stack import listing, log_follow, runtime
@@ -81,8 +82,8 @@ def follow(
     if not stop:
         if started:
             console.print(
-                f"[dim]left running: {' '.join(started)} - `uqs stop {' '.join(started)}` "
-                "stops them[/]"
+                f"[dim]left running: {' '.join(started)} - "
+                f"{remedy.command('stop ' + ' '.join(started), port)} stops them[/]"
             )
         raise typer.Exit(code=exit_code)
     if not started:

@@ -18,7 +18,7 @@ from typing import Annotated
 
 import typer
 
-from uqs import qjson
+from uqs import qjson, remedy
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.concepts import target_opt
@@ -99,7 +99,8 @@ def _proc_port(procname: str, base_port: int | None) -> int:
         log.debug("could not tell whether {} is running: {}", procname, exc)
         up = True
     if not up:
-        raise UqsError(f"{procname} is not running - start it with `uqs start {procname}`")
+        start = remedy.command(f"start {procname}", base_port)
+        raise UqsError(f"{procname} is not running - start it with {start}")
     return int(ports[procname])
 
 

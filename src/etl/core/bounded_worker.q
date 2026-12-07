@@ -1186,13 +1186,13 @@
 / With the run's counts: windows planned, completed and failed, and rows
 / published.
 / Never throws - it runs after the status file already says how the run
-/ ended - but no longer swallows: (1b;"") when the row is closed or there is
-/ none to close, (0b;error) when the close failed, for advance_phase to act
+/ ended - but no longer swallows: (1b;"") when the row is closed or none was
+/ opened (begin_run warned, #3338), (0b;error) when the close failed, for advance_phase to act
 / on (#675). A close that failed silently left the file `completed and the
 / row `running for good.
 / @private
 .qetl.job.bounded.end_run:{[worker;state;counts]
-    if[not .qetl.job.bounded.runtime.allows`record_run; :(1b;"")];
+    if[(not .qetl.job.bounded.runtime.allows`record_run) or not @[{.qetl.run.is_running[]};::;0b]; :(1b;"")];
     .[{.qetl.run.finish_for[x;y;z]; (1b;"")};(worker;state;counts);{[e] (0b;$[10h=type e; e; .Q.s1 e])}]}
 
 / Private: the counts the worker's progress holds, as end_run records them.
