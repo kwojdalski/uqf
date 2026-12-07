@@ -128,5 +128,5 @@
 .qt.qetl.query.test_a_local_source_line_names_the_hdb_not_the_reader_body:{[t]
     lines:.qt.qetl.query.logged {.qetl.source.local[`:/no/such/hdb;{[read;a;b] ([] x:a,b)};1;2]};
     f:(first lines)[3];
-    .qunit.assertEquals[(f`qsql_form;f`qsql);(`local;"hdb through {[read;a;b] ([] x:a,b)}");"the HDB's name and the query's text"];
+    .qunit.assertEquals[(f`qsql_form;f`qsql);(`local;"hdb [1; 2) through {[read;a;b] ([] x:a,b)}");"the HDB's name, the bounds and the query's text"];
     .qunit.assertFalse[f[`qsql] like "*local_read*";"no reader body"]};
