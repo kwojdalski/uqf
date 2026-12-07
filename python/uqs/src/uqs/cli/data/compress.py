@@ -27,7 +27,7 @@ import typer
 from rich.table import Table
 
 from uqs.cli.common import completion, safety
-from uqs.cli.common.concepts import limit_opt
+from uqs.cli.common.concepts import NonEmptyPath, limit_opt
 from uqs.cli.common.json_out import Verbatim, emit, json_opt
 from uqs.cli.common.range_options import DateOpt, DayFromOpt, DayLastOpt, DayToOpt
 from uqs.cli.common.safety import ConfirmsOnServer
@@ -154,7 +154,7 @@ def compress(
             "--older-than",
             integer=True,
             help="Only partitions at least this old, a DURATION in whole days (7d), on top "
-            "of the policy's own minimum age",
+            "of the policy's own minimum age; not with --offline, which reads no policy",
         ),
     ] = None,
     range_from: DayFromOpt = None,
@@ -196,6 +196,7 @@ def compress(
         str | None,
         typer.Option(
             "--sort-csv",
+            click_type=NonEmptyPath(path_type=str),
             metavar="FILE",
             help="With --report: judge sorting by this sort.csv, a path on the machine the "
             "report reads (the target's, under --target). Without it --hdb on a target is "
@@ -236,8 +237,9 @@ def compress(
 
     `--offline` compresses a local HDB in a q process of this command instead: no
     housekeeping, no IPC, no reload, and nothing stopped or started. It needs
-    --table, a range (or --older-than), --tmp-dir on the HDB's filesystem, and
-    your word, --quiesced, that readers and writers are stopped, for --apply.
+    --table, a range, --tmp-dir on the HDB's filesystem, and your word,
+    --quiesced, that readers and writers are stopped, for --apply. It reads no
+    compression policy, so --older-than (an age on top of the policy's) is refused.
     Each column is compressed into a copy, verified, and swapped in by rename,
     journaled in --tmp-dir; a rerun skips what is done. --stop-file and --stop-at
     end it cleanly before the next column. The newest partition is never touched.

@@ -31,7 +31,7 @@ from pathlib import Path
 from uqs import process_stop
 from uqs.attach import backfill_owner, backfill_run
 from uqs.attach.backfill import state_dir_for
-from uqs.liveness import on_this_host, pid_alive, recorded_instant
+from uqs.liveness import on_this_host, pid_alive, process_gone, recorded_instant
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack.backfill_status import result_line
 
@@ -96,14 +96,19 @@ def stop(
     *,
     timeout: float,
     kill: bool,
-    alive: Callable[[int], bool] = pid_alive,
+    alive: Callable[[int], bool] | None = None,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
     send: Callable[[int, int], None] = os.kill,
 ) -> Outcome:
     """Ask the run in `record` to stop, wait up to `timeout` seconds for it to, and - only with
-    `kill` - SIGKILL one that has not."""
+    `kill` - SIGKILL one that has not.
+
+    The run is alive while its pid is AND that process is the one the record names
+    (`run_alive`, #3343): a pid handed to another process once the run exited is the run
+    gone, and is never signalled."""
     worker, pid = str(record["worker"]), backfill_owner.run_pid(record)
+    alive = alive or run_alive(record)
     path = backfill_run.stop_file_for(state_dir, worker, pid)
     path.touch()
     if _wait_gone(pid, timeout, alive, clock, sleep):
@@ -117,6 +122,19 @@ def stop(
         path.unlink(missing_ok=True)  # nothing is left to read it
         return Outcome(worker, pid, KILLED, path)
     return Outcome(worker, pid, RUNNING, path)
+
+
+def run_alive(record: dict) -> Callable[[int], bool]:
+    """Whether a pid is still the run `record` names: alive, and not a process that started
+    after the record's `started` or in another pid space (liveness.process_gone, the rule
+    backfill_owner.active counts a run by). Bare pid liveness would follow a reused pid to
+    an unrelated process, and `--kill` would signal it (#3343)."""
+    host, started, space = (
+        str(record.get("host", "")),
+        record.get("started"),
+        record.get("pid_space"),
+    )
+    return lambda pid: not process_gone(host, pid, started, space)
 
 
 def recorded_state(state_dir: Path, record: dict) -> str:

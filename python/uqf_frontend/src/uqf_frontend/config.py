@@ -142,7 +142,7 @@ class Settings:
     #: write_guard.py. Empty by default, and the server refuses to start with
     #: writes on and this empty, for the same reason `user` has no default.
     write_token: str = ""
-    #: Hosts a request's Host header may name while writes are on - the
+    #: Hosts a request's Host header may name, with writes on or off - the
     #: DNS-rebinding check in write_guard.py. The loopback names by default:
     #: the single-host deployment this tree runs.
     allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1", "::1")

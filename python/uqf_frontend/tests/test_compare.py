@@ -117,6 +117,7 @@ def _gateway() -> FakeGateway:
                 {"table": "demo_deals", "column": "live", "kind": "b"},
                 {"table": "demo_deals", "column": "qty", "kind": "i"},
                 {"table": "demo_deals", "column": "run_id", "kind": "g"},
+                {"table": "demo_deals", "column": "skew", "kind": "n"},
             ],
         }
     )
@@ -309,6 +310,12 @@ def test_the_response_echoes_the_filters_as_they_were_sent(registry, asked):
         ({"column": "px", "op": "ge", "value": 1.1}, "px>=1.1"),
         ({"column": "live", "op": "eq", "value": True}, "live=1"),
         ({"column": "sym", "op": "in", "value": ["EURUSD", "GBPUSD"]}, "sym=EURUSD,GBPUSD"),
+        # the Compare view sends every value as text: typed by its column, as
+        # /query would take it, rather than refused (#3344)
+        ({"column": "px", "op": "ge", "value": "1.1"}, "px>=1.1"),
+        ({"column": "qty", "op": "gt", "value": "100"}, "qty>100"),
+        ({"column": "live", "op": "eq", "value": "true"}, "live=true"),
+        ({"column": "qty", "op": "in", "value": ["1", "2"]}, "qty=1,2"),
     ],
 )
 def test_each_operator_reaches_uqs_as_its_text(registry, asked, sent, text):
@@ -331,7 +338,10 @@ def test_each_operator_reaches_uqs_as_its_text(registry, asked, sent, text):
         # #2479: sent as px<=1.5 / px>=1.5, q would read le / ge - and a float
         # takes a number, as /query's does (TWINS-11)
         ({"column": "px", "op": "lt", "value": "=1.5"}, "is a float; expected a number"),
-        ({"column": "px", "op": "ge", "value": "1.1"}, "is a float; expected a number"),
+        # text the Compare view sends is typed by its column first (#3344),
+        # and what does not spell the column's type is still refused
+        ({"column": "qty", "op": "gt", "value": "1.5"}, "expected an integer"),
+        ({"column": "live", "op": "eq", "value": "yes"}, "expected true or false"),
         ({"column": "sym", "op": "in", "value": ["=A", "B"]}, "does not start with `=`"),
         # TWINS-11: what /query refuses, /compare refuses - q typed these
         ({"column": "qty", "op": "eq", "value": 2147483647}, "outside -2147483646"),
@@ -359,6 +369,38 @@ def test_a_timestamp_reaches_q_as_its_canonical_utc_text(registry, asked):
     r = _client().post("/compare", json=BODY | {"filters": [sent]})
     assert r.status_code == 200, r.text
     assert calls[0]["filters"] == ["time>=2026-09-15T07:30:00.000000000Z"]
+
+
+@pytest.mark.parametrize(
+    ("sent", "text"),
+    [
+        # 1234.0 is 1234 ns to /query; q read the text "1234.0" as 12:34:00
+        ({"column": "skew", "op": "eq", "value": 1234.0}, "skew=1234"),
+        # rendered "1e+18", which q refused
+        ({"column": "skew", "op": "lt", "value": 1e18}, "skew<1000000000000000000"),
+        ({"column": "skew", "op": "eq", "value": "1234"}, "skew=1234"),
+        # /query reads these ids; q's "G"$ refuses both spellings
+        (
+            {
+                "column": "run_id",
+                "op": "eq",
+                "value": "urn:uuid:8c6b8b64-6815-6084-0a3e-178401251b68",
+            },
+            "run_id=8c6b8b64-6815-6084-0a3e-178401251b68",
+        ),
+        (
+            {"column": "run_id", "op": "eq", "value": "8C6B8B64681560840A3E178401251B68"},
+            "run_id=8c6b8b64-6815-6084-0a3e-178401251b68",
+        ),
+    ],
+)
+def test_a_value_reaches_q_as_query_read_it(registry, asked, sent, text):
+    """Every value /query reads one way and q's text parser another is sent
+    as /query read it, not only a timestamp (#3344, TWINS-11)."""
+    calls, _ = asked
+    r = _client().post("/compare", json=BODY | {"filters": [sent]})
+    assert r.status_code == 200, r.text
+    assert calls[0]["filters"] == [text]
 
 
 def test_a_value_q_would_read_as_part_of_the_operator_is_refused():
@@ -589,22 +631,35 @@ def test_a_target_side_needs_services_read(registry, asked, tmp_path, sides):
     assert not asked[0]
 
 
-def test_a_target_side_with_services_read_is_compared(registry, asked, tmp_path):
+def test_a_comparison_needs_desk_read(registry, asked, tmp_path):
+    """The diff carries rows - each key, and both sides of every column that
+    differs - so a caller /query refuses for want of desk:read is refused
+    here too, before any side is reached (#3344)."""
     settings = _policy(tmp_path, "p, *, compare, read", "p, *, services, read")
+    c = _client(settings=settings)
+    assert c.post("/query", json={"table": "trades"}).status_code == 403
+    r = c.post("/compare", json=BODY)
+    assert r.status_code == 403, r.text
+    assert r.json()["detail"] == "desk:read is not granted to anonymous"
+    assert not asked[0]
+
+
+def test_a_target_side_with_services_read_is_compared(registry, asked, tmp_path):
+    settings = _policy(tmp_path, "p, *, compare, read", "p, *, desk, read", "p, *, services, read")
     r = _client(settings=settings).post("/compare", json=BODY)
     assert r.status_code == 200, r.text
     assert [(c["left"], c["right"]) for c in asked[0]] == [("local", "box")]
 
 
 def test_a_local_comparison_needs_no_services_read(registry, asked, tmp_path):
-    settings = _policy(tmp_path, "p, *, compare, read")
+    settings = _policy(tmp_path, "p, *, compare, read", "p, *, desk, read")
     r = _client(settings=settings).post("/compare", json=BODY | {"right": "local"})
     assert r.status_code == 200, r.text
     assert [(c["left"], c["right"]) for c in asked[0]] == [("local", "local")]
 
 
 def test_a_target_side_refused_services_read_is_audited(registry, asked, tmp_path):
-    settings = _policy(tmp_path, "p, *, compare, read")
+    settings = _policy(tmp_path, "p, *, compare, read", "p, *, desk, read")
     r = _client(settings=settings).post("/compare", json=BODY, headers={"x-uqf-user": "bob"})
     assert r.status_code == 403, r.text
     with sqlite3.connect(tmp_path / "activity.sqlite3") as conn:

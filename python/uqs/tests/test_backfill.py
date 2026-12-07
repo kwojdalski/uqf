@@ -63,6 +63,31 @@ def test_a_version_with_at_and_plus_reaches_q_and_the_refusal_names_the_characte
         backfill.backfill_flags("demo_deals_backfill", "v1 x", FROM, TO)
 
 
+@pytest.mark.parametrize(
+    ("variable", "held", "kw", "said"),
+    [
+        ("UQF_MODE", "run", {"mode": "plan"},
+         "--mode plan would be ignored - UQF_MODE=run is exported and outranks it; "
+         "unset UQF_MODE and run this again"),
+        ("UQF_ON_CONFLICT", "upsert", {"on_conflict": "replace"},
+         "--on-conflict replace would be ignored - UQF_ON_CONFLICT=upsert is exported and "
+         "outranks it; unset UQF_ON_CONFLICT and run this again"),
+    ],
+)  # fmt: skip
+def test_a_flag_an_exported_variable_outranks_is_refused_before_a_launch(
+    monkeypatch, variable, held, kw, said
+):
+    """#3345 ERRMSG3-2: refused only in the process's log, offering "drop the flag" -
+    which makes a plan asked for a run that writes the HDB. Never offered here."""
+    monkeypatch.setenv(variable, held)
+    with pytest.raises(UqsError) as refused:
+        backfill.backfill_flags("demo_deals_backfill", "v1", FROM, TO, **kw)
+    assert str(refused.value) == said
+    flag, _ = next(iter(kw.items()))
+    monkeypatch.setenv(variable, held.upper())  # one that agrees, in any case, is no conflict
+    assert backfill.backfill_flags("demo_deals_backfill", "v1", FROM, TO, **{flag: held})
+
+
 @pytest.mark.parametrize("version", ["v1;rm -rf x", "v 1", "$(id)", "v1`x"])
 def test_a_value_a_shell_would_interpret_is_refused(version):
     """torq.sh `eval`s the start line."""

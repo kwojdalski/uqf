@@ -16,6 +16,7 @@ from typing import Annotated
 import typer
 
 from uqs.cli.common import completion, safety
+from uqs.cli.common.concepts import NonEmptyPath
 from uqs.cli.common.renames import SLICE, SLICE_COLUMN, refused
 from uqs.cli.common.shared import (
     JOB_AUTHORING_PANEL,
@@ -230,6 +231,7 @@ def new_job(
         Path | None,
         typer.Option(
             "--bundle",
+            click_type=NonEmptyPath(path_type=Path),
             help="Scaffold into this sidecar bundle folder instead of the tree "
             "(made a bundle if it is not one yet)",
         ),

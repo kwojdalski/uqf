@@ -114,6 +114,8 @@ BASE_PORT = FeedOption(
     "Stack base port",
     type=int,
     default_help="the runtime's own",
+    minimum=1,  # BasePortOpt's bounds, which runtimes.py also holds a port to
+    maximum=65535,
 )
 
 

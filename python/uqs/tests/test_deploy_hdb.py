@@ -127,6 +127,18 @@ def test_a_type_change_is_always_refused(fix_hdb):
         hdb.check(_dep(FakeRemote(changed), fix_hdb=fix_hdb), "/r")
 
 
+@pytest.mark.parametrize("fix_hdb", [False, True])
+def test_a_d_that_disagrees_with_its_files_is_refused_and_never_filled(fix_hdb):
+    """#3339: the fill would have written nulls over a column file `.d` does not
+    name; the gate names the table and runs no --apply."""
+    odd = {**SHORT, "ok": False, "column_file_mismatches": {
+        "2026.01.02": {"quote": {"no_file": [], "not_in_d": ["venue"]}}}}  # fmt: skip
+    remote = FakeRemote(odd, fixed=CLEAN)
+    with pytest.raises(DeployError, match=r"\.d and column files disagree \(2026.01.02/quote\)"):
+        hdb.check(_dep(remote, fix_hdb=fix_hdb), "/r")
+    assert not any("--apply" in s for s in remote.scripts), "nothing is written"
+
+
 def _hdb(root: Path) -> None:
     for part, tables in {"2026.01.01": {"quote": ["time", "sym"]}, "2026.01.02": {}}.items():
         (root / part).mkdir(parents=True)

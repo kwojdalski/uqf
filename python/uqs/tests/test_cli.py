@@ -367,9 +367,10 @@ def test_up_passes_the_level_filter_to_the_stream(monkeypatch):
     assert follow["min_level"] == "WARNING"
 
 
-def test_restart_follow_restarts_and_on_ctrl_c_stops_what_was_not_running(monkeypatch):
-    """`restart -f` is `start -f` for a fleet already up (#1734): what was
-    running before it began is left running."""
+def test_restart_follow_stop_on_exit_stops_every_process_it_restarted(monkeypatch):
+    """`restart -f --stop-on-exit` stops what it restarted (#3345 CLIB3-1): a
+    process that was up before a restart is one the restart launched, so it is
+    not "already running" the way it is for a start."""
     result, restart, stop, follow = _up(
         monkeypatch,
         ["rdb1", "fxpositions1"],
@@ -379,11 +380,16 @@ def test_restart_follow_restarts_and_on_ctrl_c_stops_what_was_not_running(monkey
     assert result.exit_code == 0, result.output
     assert restart.args[1] == "rdb1 fxpositions1"
     assert follow["procnames"] == ["rdb1", "fxpositions1"]
-    assert stop.args[1] == "fxpositions1"
+    assert stop.args[1] == "rdb1 fxpositions1"
 
 
-@pytest.mark.parametrize("command", [("start", "-f"), ("restart", "--follow")])
-def test_ctrl_c_on_follow_ends_the_stream_and_leaves_the_processes_running(monkeypatch, command):
+@pytest.mark.parametrize(
+    ("command", "left"),
+    [(("start", "-f"), "fxpositions1"), (("restart", "--follow"), "rdb1 fxpositions1")],
+)
+def test_ctrl_c_on_follow_ends_the_stream_and_leaves_the_processes_running(
+    monkeypatch, command, left
+):
     """#1854: --follow's Ctrl-C means what it means on `logs --follow`; stopping is
     --stop-on-exit, asked for by name."""
     result, _, stop, follow = _up(
@@ -392,7 +398,16 @@ def test_ctrl_c_on_follow_ends_the_stream_and_leaves_the_processes_running(monke
     assert result.exit_code == 0, result.output
     assert follow["procnames"] == ["rdb1", "fxpositions1"]
     assert stop.calls == []
-    assert "left running: fxpositions1" in result.output
+    assert f"left running: {left} -" in result.output
+
+
+def test_follow_left_running_names_the_stop_for_its_base_port(monkeypatch):
+    """#3345 ERRMSG3-1: `uqs stop X` stops the default base port's X."""
+    result, _, _, _ = _up(
+        monkeypatch, ["rdb1", "--base-port", "16000"], already=set(), command=("start", "-f")
+    )
+    assert result.exit_code == 0, result.output
+    assert "left running: rdb1 - `uqs stop rdb1 --base-port 16000` stops them" in result.output
 
 
 @pytest.mark.parametrize(
@@ -781,6 +796,27 @@ def test_probe_timeout_zero_skips_the_probe(monkeypatch):
     result = runner.invoke(cli.app, ["status", "--columns", "status", "--probe-timeout", "0"])
     assert result.exit_code == 0, result.output
     assert rec.calls == []
+
+
+def test_status_json_asks_every_column_whatever_columns_names(monkeypatch):
+    """#3345 CLIB3-2: `--json --columns Process,Status` skipped the probe and
+    reported `silent: []`, an all-clear for a process never asked."""
+    _summary_ok(monkeypatch, rows=[_row()])
+    _patch(monkeypatch, probe, "probe_all", result={"rdb1": probe.ProbeResult("timeout")})
+    result = runner.invoke(cli.app, ["status", "--json", "--columns", "Process,Status"])
+    doc = json.loads(result.stdout)
+    assert doc["silent"] == ["rdb1"]
+    assert {"responds", "batches", "depends_on", "inputs", "outputs"} <= set(doc["processes"][0])
+
+
+def test_status_export_writes_only_the_columns_shown(monkeypatch, tmp_path):
+    """#3345 CLIB3-2: --export said "the columns the table shows" and wrote every one."""
+    monkeypatch.setenv("COLUMNS", "220")
+    _summary_ok(monkeypatch, rows=[_row()])
+    out = tmp_path / "s.csv"
+    result = runner.invoke(cli.app, ["status", "--columns", "Process,Status", "--export", str(out)])
+    assert result.exit_code == 0, result.output
+    assert out.read_text().splitlines()[0] == "Process,Status"
 
 
 def test_columns_status_gives_back_the_narrow_table(monkeypatch):
@@ -1773,7 +1809,16 @@ def test_connector_restart_stops_a_running_feed_then_starts_it_with_the_options(
 
 
 @pytest.mark.parametrize(
-    ("args", "code"), [(["--topics", "t"], 2), (["--tp-credential-env", "NO_SUCH_VAR_X"], 1)]
+    ("args", "code"),
+    [
+        (["--topics", "t"], 2),
+        (["--tp-credential-env", "NO_SUCH_VAR_X"], 1),
+        # #3345 CLIA3-4: refused only by the start, after the stop - a traceback
+        (["--base-port", "0"], 2),
+        (["--base-port", "99999"], 2),
+        (["--book-depth", "-5"], 2),
+        (["--interval-ms", "-1"], 2),
+    ],
 )
 def test_connector_restart_refuses_a_bad_option_before_stopping(monkeypatch, args, code):
     """#3176: refused after the stop, the connector was left down."""
@@ -1783,6 +1828,18 @@ def test_connector_restart_refuses_a_bad_option_before_stopping(monkeypatch, arg
     stop = _patch(monkeypatch, crypto, "stop_crypto_recorder")
     assert runner.invoke(cli.app, ["connector", "restart", "crypto", *args]).exit_code == code
     assert stop.calls == [] and start.calls == []
+
+
+def test_a_feed_option_out_of_its_bounds_is_refused_before_a_start():
+    """#3345 CLIA3-4: the bounds hold off the command line too (a caller of
+    check_bindings), naming the option and the range."""
+    from uqs.external import connection, crypto_feed
+
+    with pytest.raises(UqsError, match=r"--base-port 0 is out of range - give 1\.\.65535"):
+        connection.BASE_PORT.check_bounds(0, "--base-port")
+    fills = next(f for f in crypto_feed.FEEDS if f.name == "crypto-fills")
+    with pytest.raises(UqsError, match="--poll-interval-ms -1 is out of range - give at least 1"):
+        fills.check_bindings(UqsPaths.__new__(UqsPaths), {"poll_interval_ms": -1})
 
 
 def test_connector_restart_and_start_take_one_option_set():
@@ -1901,20 +1958,12 @@ def test_kafka_starts_with_its_own_defaults(monkeypatch):
 def test_a_zero_feed_option_reaches_the_feed_as_typed(monkeypatch):
     """Defaults fill in what was NOT given. `--interval-ms 0` was given, and
     used to become 1000 without a word (#505). An empty `--symbols ""` is not
-    defaulted either: it is refused (#2633, test_core.py)."""
+    defaulted either: it is refused (#2633, test_core.py). A book depth of 0
+    is out of its range, refused (#3345)."""
     rec = _patch(monkeypatch, crypto, "start_crypto_recorder", result=1)
-    argv = [
-        "connector",
-        "start",
-        "crypto",
-        "--interval-ms",
-        "0",
-        "--book-depth",
-        "0",
-    ]
+    argv = ["connector", "start", "crypto", "--interval-ms", "0"]
     assert runner.invoke(cli.app, argv).exit_code == 0
     assert rec.kwargs["interval_ms"] == 0
-    assert rec.kwargs["book_depth"] == 0
     assert rec.kwargs["venues"] == CRYPTO_RECORDER_DEFAULT_VENUES, "an option not given defaults"
 
 

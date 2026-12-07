@@ -51,7 +51,33 @@ def test_an_empty_hdb_is_refused_by_name_never_the_working_directory(argv, tmp_p
     monkeypatch.chdir(tmp_path)
     result = run(*argv)
     assert result.exit_code == 2, result.output
-    assert "is empty - give the directory, or leave --hdb out" in said(result)
+    assert "is empty - give a path, or leave --hdb out" in said(result)
+
+
+@pytest.mark.parametrize(
+    ("argv", "flag"),
+    [
+        (("data", "compress", "--offline", "--hdb", "h", "--table", "t", "--stop-file", ""),
+         "--stop-file"),
+        (("data", "compress", "--offline", "--hdb", "h", "--table", "t", "--tmp-dir", ""),
+         "--tmp-dir"),
+        (("data", "compress", "--report", "--hdb", "h", "--sort-csv", ""), "--sort-csv"),
+        (("data", "sample", "--hdb", "h", "--into-hdb", "", "--date", "2026-11-19"),
+         "--into-hdb"),
+        (("data", "replay", "--tplogdir", ""), "--tplogdir"),
+        (("data", "replay", "--tplogdir", "x", "--schema-file", ""), "--schema-file"),
+        (("data", "replay", "--from-hdb", "--hdb", "h", "--table", "t", "--stop-file", ""),
+         "--stop-file"),
+        (("config", "sources", "check", "x", "--odbc-home", ""), "--odbc-home"),
+    ],
+)  # fmt: skip
+def test_every_empty_path_option_is_refused_by_name(argv, flag, tmp_path, monkeypatch):
+    """#3345 CLIA3-1: CLIA-5's fix covered --hdb alone. `--stop-file ""` was the
+    working directory - always there, so every offline run stopped at once, exit 0."""
+    monkeypatch.chdir(tmp_path)
+    result = run(*argv)
+    assert result.exit_code == 2, result.output
+    assert f"is empty - give a path, or leave {flag} out" in said(result)
 
 
 @pytest.mark.parametrize(

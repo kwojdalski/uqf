@@ -23,13 +23,17 @@
 / TWO PASSES. Every partition to copy is read and checked first; only when
 / all of them pass is anything written. A schema mismatch is refused naming
 / the table and the column, with the target exactly as it was. The source is
-/ only ever read.
+/ only ever read. The second pass stages every table in the target's staging
+/ area beside its root and only then swaps each in whole (io_hdb_staging.q,
+/ as a backfill writes): a write that stops part way never reaches a live
+/ partition.
 / .
 / What is refused: a table the target's schema does not declare, and a
 / column whose type differs from the declaration or that the declaration
 / does not have. A column the source lacks is not refused: the filler, run
 / straight after, adds it as nulls. A partition the target already holds a
-/ table for is skipped, unless overwrite is 1. A declared general-list column
+/ table for is skipped, unless overwrite is 1 - an empty one, as the filler
+/ writes, is not held, and is replaced. A declared general-list column
 / (`fill_id:()`, a string id since #3010) takes a string column, or any other
 / nested one: the declaration's " " matches any upper-case type, as sample.q's
 / same_ty has it.
@@ -83,8 +87,9 @@ if[not ()~key ` sv dst_root,`par.txt; fail "the target is a segmented HDB (par.t
 / The target's exclusive hold, from the lock modules beside this script, so it
 / is found from any working directory.
 script_dir:{[f] $[0=count i:where "/"=f; ""; (1+last i)#f]} string .z.f;
-lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"lock_wait.q";"io_hdb.q";"io_hdb_claims.q");
-if[count gone:lock_modules where ()~/:key each lock_modules; fail "no ",(1_string first gone)," - the write lock needs it"];
+/ io_hdb_staging.q too: each table is staged beside the target and swapped in.
+lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"lock_wait.q";"io_hdb.q";"io_hdb_staging.q";"io_hdb_claims.q");
+if[count gone:lock_modules where ()~/:key each lock_modules; fail "no ",(1_string first gone)," - the write lock and the staging need it"];
 {load_file 1_string x} each lock_modules;
 taken:@[{[r] .qetl.io.exclusive_take[r;0D;.z.i]; 1b};dst_root;{[e] e}];
 / One line: uqs reports the last line of a refusal.
@@ -145,13 +150,28 @@ mismatch:{[table_name;got]
             (want first bad)," in the target's declaration"];
     ""}
 
-/ Pass one: what to copy, every one read and checked.
+/ The rows the target holds of a table on a day: 0 when it holds none, and
+/ when it holds the empty table the filler writes into every new partition.
+/ @param part the partition's date
+/ @param table_name the table
+/ @return the row count, from its first column
+held_rows:{[part;table_name]
+    dir:.Q.par[dst_root;part;table_name];
+    if[()~key d:` sv dir,`.d; :0];
+    c:get d;
+    $[count c; count get ` sv dir,first c; 0]}
+
+/ Pass one: what to copy, every one read and checked. An empty table in the
+/ target is not one it holds: `uqs data seed` runs the filler straight after,
+/ which writes an empty table of every declared table into each new partition,
+/ so a later seed of another table skipped it there and copied nothing
+/ (OPSSCR3-5).
 plan:([] part:`date$(); table_name:`symbol$());
 skipped:0;
 {[part]
     {[part;table_name]
         if[()~key .Q.par[src_root;part;table_name]; :()];
-        if[(not overwrite) and not ()~key ` sv .Q.par[dst_root;part;table_name],`.d;
+        if[(not overwrite) and 0<held_rows[part;table_name];
             `skipped set skipped+1; :()];
         why:mismatch[table_name;read_table[src_root;part;table_name]];
         if[count why; fail string[table_name]," on ",string[part],": ",why,
@@ -174,10 +194,6 @@ enumerate:{[root;v] $[11h=type v; (` sv root,`sym)?v; v]}
 / The source's attribute put back (`p# on sym, as the wdb sorts it).
 with_attr:{[a;v] $[null a; v; a#v]}
 
-/ Write a splayed table and give its row count.
-write_table:{[dir;c;vals]
-    (` sv dir,`) set flip c!vals;
-    count first vals}
 
 / The columns of a source table in the order the target declares them: a seed
 / that kept the source's order left partitions `uqs data alter` refuses as
@@ -188,11 +204,31 @@ write_table:{[dir;c;vals]
 / @return the same, reordered
 declared_order:{[table_name;got] i:(got 0)?(cols value table_name) inter got 0; got[;i]}
 
-/ Pass two: write them, re-enumerated against the target, attributes kept.
+/ Pass two: stage each table, re-enumerated against the target, attributes
+/ kept, in the target's staging area beside its root (io_hdb_staging.q), and
+/ only once every one is staged swap each in whole. Written straight into the
+/ live partition, a write that failed part way - a full disk, a file it could
+/ not replace, a kill - left new columns beside old ones of another length,
+/ which a query read as rows nobody wrote (OPSSCR3-4). A failure while staging
+/ leaves the target as it was. Whatever a killed run left in the staging area
+/ for a table is put right first, as every writer does (sweep_staging).
+{[t] .qetl.io.sweep_staging[dst_root;t]} each distinct plan`table_name;
+/ @[f;::;h], not .[f;();h]: a niladic function applied to () is not called.
+@[{[ignored]
+    {[part;table_name]
+        got:declared_order[table_name;read_table[src_root;part;table_name]];
+        .qetl.io.stage[dst_root;part;table_name;flip got[0]!with_attr'[got 2;enumerate[dst_root] each got 1]];
+        }'[plan`part;plan`table_name]};::;
+    {[e]
+        {[t] @[.qetl.io.sweep_staging[dst_root];t;{[e] (::)}]} each distinct plan`table_name;
+        fail "staging a table stopped (",e,") - the target is as it was"}];
 {[part;table_name]
-    got:declared_order[table_name;read_table[src_root;part;table_name]];
-    n:write_table[.Q.par[dst_root;part;table_name];got 0;with_attr'[got 2;enumerate[dst_root] each got 1]];
-    -1 "  ",string[part]," ",string[table_name],": ",string[n]," row(s)";
+    .[.qetl.io.swap;(dst_root;part;table_name);
+        {[part;table_name;e]
+            / a retired copy whose live table is missing goes back (sweep_staging)
+            @[.qetl.io.sweep_staging[dst_root];table_name;{[e] (::)}];
+            fail "swapping in ",string[table_name]," on ",string[part]," stopped (",e,")"}[part;table_name]];
+    -1 "  ",string[part]," ",string[table_name],": ",string[held_rows[part;table_name]]," row(s)";
     }'[plan`part;plan`table_name];
 
 -1 "seeded ",string[count plan]," table partition(s) from ",string[src_root]," into ",string[dst_root],

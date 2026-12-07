@@ -13,7 +13,9 @@
 /               database takes from its LATEST partition
 /   partitions  one per partition q maps, oldest first: its date, the
 /               directory holding it (the root, or the segment) and
-/               {table: the files in that table's directory}
+/               {table: the files in that table's directory} and
+/               listed, {table: the names its .d holds} for each table with
+/               a readable .d
 /   problems    why the layout cannot be judged whole; empty when it can
 / .
 / q decides what the partitions are: the database is loaded with `\l`, and
@@ -104,12 +106,21 @@ if[count .qhdblayout.loaded;
 / is made absolute.
 .qhdblayout.dir_text:{[d] $[d~`:.; .qhdblayout.root_text; "/"=first s:1_string d; s; .qhdblayout.absolute s]}
 
+/ What each table's .d names, for the tables that have a readable one: q and
+/ fill.q's add1col go by .d, so a column file it does not name is no column
+/ to them, and a name without a file fails the query (#3339). The caller
+/ judges files against these by hdb_shape.table_shape - one rule for both.
+.qhdblayout.listed_of:{[dir;ts]
+    ds:{[dir;t] @[get;` sv dir,t,`.d;{[e] ::}]}[dir] each ts;
+    ok:where 11h=type each ds;
+    (ts ok)!string ds ok}
+
 / One partition: its date, the directory holding it, and what it holds.
 .qhdblayout.partition:{[d;p]
     dir:` sv d,`$string p;
     held:@[.qhdblayout.tables_of;dir;{[e] e}];
     if[10h=type held; '"cannot list ",(.qhdblayout.dir_text d),"/",string[p],": ",held];
-    `partition`dir`tables!(string p;.qhdblayout.dir_text d;held)}
+    `partition`dir`tables`listed!(string p;.qhdblayout.dir_text d;held;.qhdblayout.listed_of[dir;key held])}
 
 / .Q.pv and .Q.pd are defined once a partitioned database is loaded; an empty
 / root defines neither, and has no partition.

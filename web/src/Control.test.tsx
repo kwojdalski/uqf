@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import App from "./App";
+import App, { livenessOf } from "./App";
 
 const ok = (body: unknown) => ({ ok: true, json: async () => body });
 
@@ -136,6 +136,37 @@ it("can pick exactly the processes that are down", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "down only" }));
   fireEvent.click(screen.getByRole("button", { name: "start" }));
   expect(await lifecycleBody(fetcher, "start")).toEqual({ procs: "rdb2 tap1" });
+});
+
+it("gives no liveness to a process the server cannot tell is up or down", () => {
+  // An unresolved port (up false) and a port answering as another process
+  // (up true) are "Undetermined" and "Identity mismatch" on the Fleet view:
+  // no badge, and neither "down only" nor "up only" picks them (#3344).
+  const live = livenessOf([
+    {
+      process: "rdb1",
+      up: false,
+      port_unresolved: true,
+      identity_mismatch: null,
+    },
+    {
+      process: "hdb1",
+      up: true,
+      port_unresolved: false,
+      identity_mismatch: "gw1",
+    },
+    {
+      process: "gw1",
+      up: false,
+      port_unresolved: false,
+      identity_mismatch: null,
+    },
+  ]);
+  expect([...live]).toEqual([
+    ["rdb1", undefined],
+    ["hdb1", undefined],
+    ["gw1", false],
+  ]);
 });
 
 it("refuses to run an action on an empty selection", async () => {

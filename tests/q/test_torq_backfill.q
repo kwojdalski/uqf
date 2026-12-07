@@ -39,14 +39,14 @@
     .qt.qproc.backfill.load_flag_handling[];
     r:.qt.qproc.backfill.with_env["run";"";{.qproc.backfill.use_mode enlist[`mode]!enlist enlist "plan"}];
     .qunit.assertEquals[r;
-        (`err;"torq_backfill: -mode plan would be ignored - UQF_MODE=run outranks it; unset it or drop the flag");
+        (`err;"torq_backfill: -mode plan (uqs --mode plan) would be ignored - UQF_MODE=run outranks it; unset UQF_MODE and run this again");
         "plan asked, run in the environment: refused with the text"]}
 
 .qt.qproc.backfill.test_an_on_conflict_flag_the_environment_would_outrank_is_refused:{[t]
     .qt.qproc.backfill.load_flag_handling[];
     r:.qt.qproc.backfill.with_env["";"upsert";{.qproc.backfill.use_on_conflict enlist[`on_conflict]!enlist enlist "replace"}];
     .qunit.assertEquals[r;
-        (`err;"torq_backfill: -on_conflict replace would be ignored - UQF_ON_CONFLICT=upsert outranks it; unset it or drop the flag");
+        (`err;"torq_backfill: -on_conflict replace (uqs --on-conflict replace) would be ignored - UQF_ON_CONFLICT=upsert outranks it; unset UQF_ON_CONFLICT and run this again");
         "replace asked, upsert in the environment: refused with the text"]}
 
 .qt.qproc.backfill.test_a_flag_the_environment_agrees_with_is_accepted:{[t]
@@ -121,7 +121,7 @@
 .qt.qproc.backfill.test_a_dev_run_refuses_a_mode_the_environment_would_outrank:{[t]
     r:.qt.qproc.backfill.run_dev["-mode plan";"UQF_MODE=run "];
     .qunit.assertEquals[r 2;2;"refused, not run"];
-    .qunit.assertTrue[any (r 0) like\: "run_backfill: -mode plan would be ignored - UQF_MODE=run outranks it*";
+    .qunit.assertTrue[any (r 0) like\: "run_backfill: -mode plan (uqs --mode plan) would be ignored - UQF_MODE=run outranks it*";
         "the refusal is the shared text with this launcher's name"];
     .qunit.assertFalse[.qt.qproc.backfill.hdb_written r 1;"nothing written"]}
 
@@ -138,7 +138,7 @@
     .qunit.assertEquals[r;(`plan;`replace;"replace");"-on_conflict reaches .qetl.cfg, -mode is the mode in force"];
     r2:.qt.qproc.backfill.with_env["run";"";
         {.qetl.job.bounded.runtime.use_mode["run_backfill";enlist[`mode]!enlist enlist "plan"]}];
-    .qunit.assertEquals[r2;(`err;"run_backfill: -mode plan would be ignored - UQF_MODE=run outranks it; unset it or drop the flag");
+    .qunit.assertEquals[r2;(`err;"run_backfill: -mode plan (uqs --mode plan) would be ignored - UQF_MODE=run outranks it; unset UQF_MODE and run this again");
         "the launcher is named in the refusal"]}
 
 / --- -once, on both launchers (#2798) -----------------------------------------------------

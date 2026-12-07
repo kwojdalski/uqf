@@ -86,6 +86,15 @@ def test_q_output_without_a_zone_is_utc():
     assert instants.from_q("2026-09-13T02:00:00+02:00") == "2026-09-13T00:00:00.000000000Z"
 
 
+def test_q_output_from_peachq_reads_as_from_kdbx():
+    """PeachQ's `.j.j` separates date and time with `D` where KDB-X writes
+    `T`. Its nine-digit fraction was refused, so every status file a PeachQ
+    worker wrote was unreadable here, while the Airflow sensor and uqs read
+    it (#3344)."""
+    assert instants.from_q("2026-09-13D00:00:00.000000000") == "2026-09-13T00:00:00.000000000Z"
+    assert instants.from_q("2026-12-06D19:38:26.803027001") == "2026-12-06T19:38:26.803027001Z"
+
+
 # --- the four routes -------------------------------------------------------
 
 

@@ -182,6 +182,17 @@
     b:.qetl.io.odbc.build_connection_string["h";1;"d";"u";"two"];
     .qunit.assertTrue[not a~b;"the password reaches the string it is passed to"]};
 
+/ #3339: a password holding ; or } was spliced raw - PWD=s3c and a stray
+/ attribute ;r3t}x - and redaction then printed the tail it did not parse.
+.qt.qetl.io.odbc.test_a_password_holding_odbc_syntax_is_braced_and_redacted_whole:{[t]
+    conn:.qetl.io.odbc.build_connection_string["h";1;"d";"u";"s3c;r3t}x"];
+    .qunit.assertEquals[conn;"DRIVER=SingleStore ODBC Driver;SERVER=h;PORT=1;DATABASE=d;UID=u;PWD={s3c;r3t}}x}";
+        "braced, } doubled, as resolve_setting quotes a secret"];
+    .qunit.assertEquals[(.qetl.source.cred_settings conn)`pwd;"s3c;r3t}x";"so the driver reads the whole password"];
+    msg:.qetl.source.redact["could not connect - [",conn,"]";conn];
+    .qunit.assertEquals[msg;"could not connect - [DRIVER=SingleStore ODBC Driver;SERVER=h;PORT=1;DATABASE=d;UID=u;PWD={<redacted>}]";
+        "and redaction masks all of it"]};
+
 / --- run_sql, against a stubbed driver --------------------------------------
 
 / A fake odbc.so: the natives src/etl/core/odbc.q binds, minus the driver, with

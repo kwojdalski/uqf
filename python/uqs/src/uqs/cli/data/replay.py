@@ -19,6 +19,7 @@ from rich.table import Table
 
 from uqs import timerange
 from uqs.cli.common import completion, safety
+from uqs.cli.common.concepts import refuse_empty_text
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.q_login import DEFAULT_USER, QPasswordEnvOpt, QUserOpt
 from uqs.cli.common.range_options import DateOpt
@@ -82,7 +83,9 @@ def replay(
     dir_: Annotated[
         str | None,
         typer.Option(
-            "--tplogdir", help="Replay this log directory, instead of resolving a running plant"
+            "--tplogdir",
+            callback=refuse_empty_text,
+            help="Replay this log directory, instead of resolving a running plant",
         ),
     ] = None,
     hdb: HdbOpt = None,
@@ -90,7 +93,9 @@ def replay(
     schema: Annotated[
         str | None,
         typer.Option(
-            "--schema-file", help="Load this schema file, instead of the plant's -schemafile"
+            "--schema-file",
+            callback=refuse_empty_text,
+            help="Load this schema file, instead of the plant's -schemafile",
         ),
     ] = None,
     table: Annotated[

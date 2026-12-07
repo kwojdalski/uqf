@@ -50,7 +50,7 @@ contract_path:statusdir,"/contract.json";
 / to reload here, the writer allowed as this account, the fence fifteen minutes away: a receiver
 / this run fails to stop still stops itself then, rather than idling on its port (#1760)
 flags:" -contract ",contract_path," -attachment uat -destid rwtest -hdb ",root,
-    " -max_date ",string[.z.d-1]," -deadline ",string[.z.p+0D00:15]," -readers _none_ -user nobody",
+    " -max_date ",string[.z.d-1]," -deadline ",string[.z.p+0D00:15]," -readers _none_ -gateways _none_ -user nobody",
     " -journal ",statusdir,"/journal -writers ",string .z.u;
 pid:.qt.support.spawn_q["scripts/jobs/attached_receiver.q";port;flags;log_path];
 / whatever way this process ends - a failed check, an error, the end - the receiver ends with it
