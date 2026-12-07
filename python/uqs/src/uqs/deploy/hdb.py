@@ -37,21 +37,38 @@ from uqs.deploy.stages import Deployment
 from uqs.runtimes import RUNTIMES
 from uqs.stack import hdb_shape
 
-#: The HDB at argv[1] much as hdb_shape.listing reads one: {partition: {table:
-#: [columns]}}, by the same rules - date-named partitions, a column per file
-#: but `.d`, a nested column's `#` file never one (hdb_shape.column_names, and
-#: tests hold the two equal). {} for no HDB. A segmented one (par.txt) prints
-#: SEGMENTED instead: its partitions are in the segments, which only q's load
-#: finds - prepare's data check asks it. Files only: a `.d` naming a column
-#: without its file, or a file `.d` does not name (#3339), is judged in
-#: prepare, whose check reads `.d` too (hdb_shape.table_shape) and refuses it.
+#: The HDB at argv[1] much as hdb_shape.listing_and_mismatches reads one:
+#: {"partitions": {partition: {table: [columns]}}, "mismatches": {partition:
+#: {table: {"no_file", "not_in_d"}}}}, by the same rules - date-named
+#: partitions, a column held when `.d` names it and its file is there, a
+#: nested column's `#` file never one, the files alone when `.d` cannot be
+#: read here (hdb_shape.table_shape and listed_columns; tests hold the two
+#: equal). A table whose `.d` and files disagree (#3339) is in "mismatches",
+#: which prepare's data check refuses too. Both empty for no HDB. A segmented one
+#: (par.txt) prints SEGMENTED instead: its partitions are in the segments,
+#: which only q's load finds - prepare's data check asks it.
 LIST_PY = r"""
 import json, os, re, sys
 root = sys.argv[1]
-out = {}
+out, odd = {}, {}
 if os.path.isfile(os.path.join(root, "par.txt")):
     print("SEGMENTED")
     sys.exit(0)
+def listed(d):
+    try:
+        with open(os.path.join(d, ".d"), "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    if len(data) < 8 or data[:3] != b"\xff\x01\x0b":
+        return None
+    names = data[8:].split(b"\0")
+    if names and names[-1] == b"":
+        names = names[:-1]
+    try:
+        return [n.decode() for n in names]
+    except UnicodeDecodeError:
+        return None
 if os.path.isdir(root):
     for p in sorted(os.listdir(root)):
         if not re.match(r"^\d{4}\.\d{2}\.\d{2}$", p) or not os.path.isdir(os.path.join(root, p)):
@@ -62,9 +79,17 @@ if os.path.isdir(root):
             if os.path.isdir(d):
                 names = (f for f in os.listdir(d) if f != ".d" and not f.endswith("#"))
                 files = {f for f in names if os.path.isfile(os.path.join(d, f))}
-                tables[t] = sorted(files)
+                named = listed(d)
+                if named is None:
+                    tables[t] = sorted(files)
+                    continue
+                tables[t] = sorted(files & set(named))
+                no_file, not_in_d = set(named) - files, files - set(named)
+                if no_file or not_in_d:
+                    m = {"no_file": sorted(no_file), "not_in_d": sorted(not_in_d)}
+                    odd.setdefault(p, {})[t] = m
         out[p] = tables
-print(json.dumps(out))
+print(json.dumps({"partitions": out, "mismatches": odd}))
 """
 
 
@@ -83,7 +108,16 @@ def planned(dep: Deployment, manifest: dict) -> str:
     last = out.strip().splitlines()[-1]
     if last == "SEGMENTED":
         return "not judged - a segmented HDB (par.txt) is judged by q's own load in prepare"
-    tables, columns = hdb_shape.shape_gaps(json.loads(last), declared)
+    found = json.loads(last)
+    odd = found["mismatches"]
+    if odd:
+        named = "; ".join(f"{p}/{t}" for p in sorted(odd) for t in sorted(odd[p]))[:300]
+        return (
+            f"{sum(len(t) for t in odd.values())} table(s) whose .d and column files disagree "
+            f"({named}) - refused in prepare, never filled: check each column file on the "
+            "server and add it to .d or delete it by hand"
+        )
+    tables, columns = hdb_shape.shape_gaps(found["partitions"], declared)
     if not tables and not columns:
         return "every partition holds every declared table and column; types checked in prepare"
     n_tables = sum(len(t) for t in tables.values())

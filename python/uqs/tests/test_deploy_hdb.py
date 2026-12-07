@@ -186,8 +186,39 @@ def test_a_nested_columns_hash_file_alone_is_a_gap_here_and_on_the_server(tmp_pa
         ["python3", "-c", hdb.LIST_PY, str(tmp_path / "hdb")],
         capture_output=True, text=True, check=True,
     )  # fmt: skip
-    server = set(json.loads(out.stdout)["2026.01.02"]["book"])
+    server = set(json.loads(out.stdout)["partitions"]["2026.01.02"]["book"])
     assert server == hdb_shape.table_columns(table) == {"time", "ask_prices"}
+
+
+def test_the_dry_run_names_a_d_that_disagrees_with_its_files(peachq, tmp_path):
+    """#3374 (TWINS3-3): the listing read files only, so a column file `.d` does not
+    name (or a `.d` name with no file) planned as whole. It now reads `.d` by
+    hdb_shape's rule, and the plan names the table prepare will refuse."""
+    from uqs.stack import hdb_shape
+
+    root = tmp_path / "uqs" / "hdb"
+    (tmp_path / "mk.q").write_text(
+        "t:([] time:2#2026.09.15D10:00; px:1.5 2.5);\n"
+        "`:uqs/hdb/2026.09.15/t/ set t; `:uqs/hdb/2026.09.16/t/ set t;"
+        " `:uqs/hdb/2026.09.17/t/ set t;\n"
+        "`:uqs/hdb/2026.09.15/t/.d set enlist `time;\n"
+        "`:uqs/hdb/2026.09.17/t/.d set `time`px`venue;\nexit 0\n"
+    )
+    subprocess.run([str(peachq), "mk.q", "-q"], cwd=tmp_path, check=True, stdin=subprocess.DEVNULL)
+    out = subprocess.run(
+        ["python3", "-c", hdb.LIST_PY, str(root)], capture_output=True, text=True, check=True
+    ).stdout
+    listing, odd = hdb_shape.listing_and_mismatches(root)
+    assert json.loads(out) == {"partitions": listing, "mismatches": odd}
+    assert odd == {
+        "2026.09.15": {"t": {"no_file": [], "not_in_d": ["px"]}},
+        "2026.09.17": {"t": {"no_file": ["venue"], "not_in_d": []}},
+    }
+    line = hdb.planned(
+        _dep(LocalRemote(), data_dir=str(tmp_path)), {"hdb_shape": {"t": ["time", "px"]}}
+    )
+    assert line.startswith("2 table(s) whose .d and column files disagree")
+    assert "2026.09.15/t; 2026.09.17/t" in line and "refused in prepare" in line
 
 
 def test_an_artifact_without_a_shape_is_not_judged_in_the_dry_run():
