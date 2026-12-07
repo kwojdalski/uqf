@@ -352,17 +352,22 @@
 / "N"$ reads anything numeric as SOME span (#3195): "3600" as 36 hours, "3600.0" as
 / 1D12:00, "90." as 3D18:00, "1.5" as an hour and half a second, and "0D25:00:00"
 / rolls into 1D01:00. A cap written as seconds became a different cap, and nothing said so.
+/ A day count past 106751, or a span past 0W, is refused too: multiplied out it wraps.
 / @param str the text to coerce
 / @return the timespan, or 0Nn when the text is not in that spelling
 / @eg .qetl.coerce.to_timespan "1D06:30"  ->  1D06:30:00.000000000
 / @eg null .qetl.coerce.to_timespan each ("3600";"3600.0";"90.";"0D25:00:00")  ->  1111b
+/ @eg null .qetl.coerce.to_timespan each ("106752D";"106751D23:59:59";"99999999999999999999D01:00")  ->  111b
 .qetl.coerce.to_timespan:{[str]
     s:trim (),str;
     hasd:"D" in s;
     days:$[hasd; (s?"D")#s; ""];
     clock:$[hasd; (1+s?"D")_s; s];
     if[hasd and not (0<count days) and all days in .Q.n; :0Nn];
-    if[0=count clock; :$[hasd; `timespan$86400000000000*"J"$days; 0Nn]];
+    / a day count past the longest span (106751D) wraps negative when multiplied out
+    dn:$[hasd and 18>=count days; "J"$days; 0];
+    if[hasd and ((18<count days) or null[dn] or dn>106751); :0Nn];
+    if[0=count clock; :$[hasd; `timespan$86400000000000*dn; 0Nn]];
     frac:$["." in clock; (1+clock?".")_clock; ""];
     if["." in clock; clock:(clock?".")#clock];
     hms:":" vs clock;
@@ -373,7 +378,9 @@
     if[("." in s) and not (0<count frac) and all frac in .Q.n; :0Nn];
     if[not all ("J"$hms)<count[hms]#24 60 60; :0Nn];
     / built from its fields rather than by "N"$, which reads "1D" and "0D12" as null on PeachQ
-    `timespan$(86400000000000*0^"J"$days)+(sum (count[hms]#3600000000000 60000000000 1000000000)*"J"$hms)+"J"$9#frac,9#"0"}
+    rest:(sum (count[hms]#3600000000000 60000000000 1000000000)*"J"$hms)+"J"$9#frac,9#"0";
+    if[rest>=0W-(86400000000000*dn); :0Nn];
+    `timespan$(86400000000000*dn)+rest}
 
 / ---------------------------------------------------------------- SYMBOL
 

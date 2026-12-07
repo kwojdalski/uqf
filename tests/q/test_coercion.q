@@ -283,3 +283,10 @@
     .qunit.assertTrue[all null f each ("2026-09-15T1";"2026-09-15T09.5";"2026-09-15T0930.5";"2026-09-15T09::00";"2026-09-15T09:30:00:00";"2026-09-15T09:30:00.");
         "a one-digit hour, a fraction of an hour or minute, an empty or fourth field, a bare point: not a clock"];
     .qunit.assertEquals[.qetl.coerce.to_date_as_midnight each ("2026-9-5";"2026.9.15");2026.09.05D00:00 2026.09.15D00:00;"a one-digit month or day"]};
+
+/ #3341 (CORED3-1): the day count was multiplied out unchecked, so 106752D wrapped to a negative
+/ span and a day count too long for "J"$ read as 0 days, leaving only the clock.
+.qt.qetl.coerce.test_a_timespan_past_the_longest_span_is_refused_not_wrapped:{[t]
+    .qunit.assertEquals[null .qetl.coerce.to_timespan each ("106752D";"200000D";"106751D23:59:59";"99999999999999999999D01:00");4#1b;
+        "past 106751 days, past 0W, or too long to read: no span"];
+    .qunit.assertEquals[.qetl.coerce.to_timespan each ("106751D";"106751D23:00");106751D 106751D23:00;"the longest spans still read"]};

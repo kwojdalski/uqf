@@ -9,6 +9,8 @@
 \d .
 
 / Do a capture's windows tile its range exactly, with every row inside it once?
+/ The rows are the transform's output, so each is placed by the worker's
+/ window_column (the source's time_column only when none is declared).
 / @param worker the bounded worker
 / @param range_from the range's first instant
 / @param range_to the instant after its last
@@ -18,13 +20,14 @@
 .qetl.verify.check_windows:{[worker;range_from;range_to;rows]
     cfg:.qetl.job.bounded.def worker;
     w:.qetl.job.bounded.runtime.windows[range_from;range_to;cfg`width];
-    tc:(.qetl.source.def cfg`source)`time_column;
+    tc:$[null cfg`window_column; (.qetl.source.def cfg`source)`time_column; cfg`window_column];
     tiled:((first w`range_from)=range_from) and ((last w`range_to)=range_to) and (all (w`range_from)<w`range_to)
         and all (1_ w`range_from)=-1_ w`range_to;
     ev:string[count w]," window(s) of ",string[cfg`width];
     if[not tiled; :`status`reason`evidence!(`FAIL;"the windows leave a gap or overlap inside the range";ev)];
     if[not 98h=type rows; :`status`reason`evidence!(`UNVERIFIED;"empty sample - no rows were captured to place in the windows";ev)];
     if[0=count rows; :`status`reason`evidence!(`UNVERIFIED;"empty sample - no rows were captured to place in the windows";ev)];
+    if[not tc in cols rows; :`status`reason`evidence!(`UNVERIFIED;"the captured rows have no ",string[tc]," column to place in the windows";ev)];
     t:rows tc;
     outside:sum (t<range_from) or t>=range_to;
     ks:(),cfg`target_key;
