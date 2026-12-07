@@ -236,6 +236,21 @@ def req_for(root: Path, target: Double | None, **kw: Any) -> engine.Request:
 # --------------------------------------------------------------------- reproduction
 
 
+def test_a_relative_hdb_root_finds_its_partitions(q, hdb, tmp_path):
+    """#3405 OPSSCR3-14: `.qrph.open` cds into the root; a relative root kept as given
+    then named a directory under itself, so the engine found no partition."""
+    rel = os.path.relpath(hdb, ROOT)
+    script = tmp_path / "open.q"
+    script.write_text(
+        'system "l scripts/hdb/replay_hdb.q";\n'
+        f'.qrph.open "{rel}";\n'
+        '-1 "parts=",string count .qrph.partitions[0Nd;0Nd];\n'
+        "exit 0\n"
+    )
+    out = run_q(q[1], script, dict(os.environ))
+    assert "parts=0" not in out and "parts=" in out, out
+
+
 def test_a_replay_reproduces_every_row_in_event_order_across_two_tables(q, hdb, target, tmp_path):
     res = engine.apply(_paths(tmp_path), req_for(hdb, target, max_rows=5))
     assert res["state"] == "completed" and res["drops"] == {}
