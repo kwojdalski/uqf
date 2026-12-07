@@ -290,6 +290,9 @@
     -1 "  lob_measure: the hour's publication over ",string[count b]," books took ",string[ms]," ms";
     .qunit.assertEquals[distinct r`window;.qpipe.transform.lob_measure.windows;"all three window lengths were published"];
     .qunit.assertTrue[(count r)>=120;"and the features of each"];
+    / The budgets are a production interpreter's: PeachQ computes the same rows (held equal by the twin test)
+    / more slowly, and by a varying margin, so a timing is no known gap there - it is measured on KDB-X (#3377)
+    if[.qetl.io.on_peachq; :.qunit.assertTrue[1b;"PeachQ's speed is not KDB-X's: the budget is measured on KDB-X"]];
     .qunit.assertTrue[ms<.qt.qpipe.job.lob_measure.budget_hour_ms;"the five minute point (all three windows) is inside ",string[.qt.qpipe.job.lob_measure.budget_hour_ms]," ms"];
     b2:b,.qt.qpipe.job.lob_measure.hour_books[a+0D00:00:00.100;0D00:00:00.100;300;10];
     s:.z.p;
