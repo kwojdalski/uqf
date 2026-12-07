@@ -119,8 +119,12 @@ ALLOWED[("exec_benchmark_fit", "model_id")] = (
 WORDS = frozenset(
     "acid avoid android bid grid humid hybrid lipid liquid mid paid rapid rid rigid solid "
     "squid stupid timid valid vivid void fluid orchid placid candid morbid florid "
-    "frigid insipid lucid tepid torrid turbid".split()
+    "frigid insipid lucid tepid torrid turbid "
+    "amid arid laid maid raid said skid slid quid braid staid ovoid".split()
 )
+
+#: A last word that names a unique-per-row id (GATES3-8): `fill_id`, `trade_ids`, `order_uuid`.
+ID_WORDS = frozenset({"id", "ids", "uid", "uuid", "guid"})
 
 #: A plant table declaration, keyed (`([k:...] v:...)`) or not (`([] v:...)`).
 _TABLE = re.compile(r"^\.qetl\.plant\.(?P<table>\w+)\s*:\s*\(\s*\[")
@@ -136,19 +140,21 @@ _SYMBOL = re.compile(r"`(?:symbol)?\$\(\)|\"[sS]\"\$\(\)|\b0\s*#\s*`")
 def is_id_name(name: str) -> bool:
     """Is `name` spelt like an id? Case does not matter.
 
-    Its last word is `id` (`id`, `fill_id`, `fillID`, `fillId`), or it is ONE glued word of
-    three or more letters before `id` (`orderid`) that is not an English word (`paid`). A
-    name of several words that ends in a word merely spelt `...id` (`predicted_mid`,
+    Its last word is an id word (ID_WORDS: `id`, `fill_id`, `fillID`, `trade_ids`,
+    `order_uuid`), or it is ONE glued word of two or more letters before `id` or `ids`
+    (`orderid`, `txid`, `uuid`, `guid`) that is not an English word (`paid`). A name of
+    several words that ends in a word merely spelt `...id` (`predicted_mid`,
     `predictedMid`) is not an id.
     """
     words = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)
     if not words:
         return False
     last = words[-1].lower()
-    if last == "id":
+    if last in ID_WORDS:
         return True
     glued = name.lower()
-    return len(words) == 1 and glued.endswith("id") and glued not in WORDS and len(glued) - 2 >= 3
+    stem = glued[:-1] if glued.endswith("ids") else glued
+    return len(words) == 1 and stem.endswith("id") and stem not in WORDS and len(stem) - 2 >= 2
 
 
 def _body(text: str, start: int) -> str:

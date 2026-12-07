@@ -192,14 +192,17 @@ uqs deploy rollback prod-a
 ```
 
 This returns the server to the release the current one replaced, or to
-`--release RELEASE`. It stops the current release's processes, starts the
-earlier release's, and moves `current` once they verify. If they do not verify,
-it starts the current release again. Nothing is deleted. Once `current` moves,
-the earlier release's report records the one rolled back from as the release it
-replaced, so `status` shows it as previous, `prune` keeps it, and a second
-rollback returns to it. If you interrupt a rollback, read its log: when it says
-the current release was not restored, neither release may be running, and the
-lock is kept as for a push (see [When a push fails](#when-a-push-fails)).
+`--release RELEASE`. A release whose own push did not deploy it (it failed at
+the smoke test or the HDB check, or never finished) is refused: push it again so
+it goes through those checks. It stops the current release's processes, starts
+the earlier release's, and moves `current` once they verify. If they do not
+verify, it starts the current release again. Nothing is deleted. Once `current`
+moves, the earlier release's report records the one rolled back from as the
+release it replaced, so `status` shows it as previous, `prune` keeps it, and a
+second rollback returns to it. If you interrupt a rollback, read its log: when
+it says the current release was not restored, neither release may be running,
+and the lock is kept as for a push (see [When a push
+fails](#when-a-push-fails)).
 
 ## Removing old releases
 

@@ -77,31 +77,15 @@ EOD_GUARD = timedelta(hours=1)
 IN_PLACE_PROCTYPES = ("compression",)
 #: Processes that may touch the directory, per a config this cannot see.
 MAYBE_PROCTYPES = ("housekeeping",)
-#: Filesystem types whose advisory locking kdb+'s sym-file serialisation cannot rely on.
-#: A FUSE mount is matched by its subtype: Linux reports SSHFS as `fuse.sshfs` (#2304).
-NETWORK_FILESYSTEMS = (
-    "nfs",
-    "nfs4",
-    "cifs",
-    "smbfs",
-    "smb3",
-    "afpfs",
-    "webdav",
-    "sshfs",
-    "9p",
-    "rclone",
-    "s3fs",
-    "gcsfuse",
-    # cluster filesystems: their locking is their own, not the local kernel's (#3177)
-    "lustre",
-    "ceph",
-    "cephfs",
-    "glusterfs",
-    "gpfs",
-    "beegfs",
-    "ocfs2",
-    "gfs2",
-)
+#: Filesystem types known to be local, whose advisory locking kdb+'s sym-file
+#: serialisation can rely on. An allow-list (#3392): anything else - NFS, SMB, a
+#: FUSE mount (`fuse.sshfs`, `fuse.juicefs`, macOS's `macfuse`), a cluster
+#: filesystem (#2304, #3177) - or a type that cannot be read ("unknown") is refused,
+#: since missing evidence is never a risk to weigh.
+LOCAL_FILESYSTEMS = frozenset(
+    {"ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "f2fs", "jfs", "reiserfs", "bcachefs",
+     "tmpfs", "ramfs", "overlay", "apfs", "hfs", "ufs"}
+)  # fmt: skip
 #: This machine, as the checks ask about it (a test replaces it).
 HOST = Host()
 
@@ -236,13 +220,14 @@ def examine(
             )
         )
     kind = filesystem_of(dest.hdb_dir)
-    if kind.removeprefix("fuse.") in NETWORK_FILESYSTEMS:
+    if kind not in LOCAL_FILESYSTEMS:
+        on = f"a {kind} filesystem" if kind != "unknown" else "a filesystem of unknown type"
         blockers.append(
             blocker(
                 "network-filesystem",
                 hdb,
-                f"{dest.hdb_dir} is on a {kind} filesystem: kdb+'s serialisation of the sym file "
-                "relies on local file locking",
+                f"{dest.hdb_dir} is on {on}: kdb+'s serialisation of the sym file relies on "
+                "local file locking",
                 filesystem=kind,
             )
         )

@@ -115,6 +115,8 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], tuple[str, str]] = {
     ("GET", "/docs"): ("settings", "read"),
     ("GET", "/redoc"): ("settings", "read"),
     ("GET", "/ops/backfill"): ("backfills", "read"),
+    # the queryable surface (FRONT4-3): what Desk builds its controls from
+    ("GET", "/catalog"): ("desk", "read"),
     ("POST", "/query"): ("desk", "read"),
     # prepared charts (#2051): the POST runs a chart over the caller's
     # parameters and changes nothing - a read, as /query is
