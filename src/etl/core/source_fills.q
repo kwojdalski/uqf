@@ -167,7 +167,7 @@
     s:.qetl.source.fills.require_sides[who;decl`sides];
     `.qetl.source.fills.registry upsert (source;decl`transport;decl`table_name;enlist m;enlist s;decl`clock);
     `source`table_name`time_column`row_key`columns`types`tz`transport`raw!(
-        source;decl`table_name;`source_time;`venue`fill_id;.qetl.source.fills.columns;.qetl.source.fills.types;`UTC;decl`transport;
+        source;decl`table_name;`source_time;.qf.port.fill_identity;.qetl.source.fills.columns;.qetl.source.fills.types;`UTC;decl`transport;
         enlist[decl`table_name]!enlist flip (distinct value m)!count[distinct value m]#enlist ())}
 
 / ------------------------------------------------------------------- ODBC

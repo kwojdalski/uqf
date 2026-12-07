@@ -84,6 +84,16 @@
     .qunit.assertEquals[(f`first_fill;f`last_fill);2026.02.25D14:30:00.020000000 2026.02.26D14:31:00.000000000;"first and last execution time"];
     .qunit.assertEquals[(.qpipe.job.eq_fills_backfill.facts 0#.qt.qpipe.job.eq_fills_backfill.expected[])`window;"empty window";"a zero-row window is legal and says so"]};
 
+/ #3383 REGR-1: the write key is the identity the check uses. Two symbols' fills sharing an id on one venue pass
+/ the check, so an upsert keyed by (venue; fill_id) alone kept one of them and lost the other without an error.
+.qt.qpipe.job.eq_fills_backfill.test_the_write_key_keeps_two_symbols_sharing_an_id:{[t]
+    e:update fill_id:(count i)#enlist "x0001" from .qt.qpipe.job.eq_fills_backfill.expected[] where fill_id in ("x0001";"x0002");
+    k:.qetl.job.bounded.require_target_key[`eq_fills_backfill;.qetl.job.bounded.def `eq_fills_backfill];
+    .qunit.assertEquals[k;.qf.port.fill_identity;"the write key is a fill's identity, (venue; sym; fill_id)"];
+    .qunit.assertEquals[count .qpipe.job.eq_fills_backfill.quality_check e;0;"one id on two symbols is two fills"];
+    w:.qetl.io.resolve[`upsert;0#e;e;`row_key`target!(k;`executions)];
+    .qunit.assertEquals[count w;count e;"so the upsert keeps both"]};
+
 / --- a full pass on the fixture ---------------------------------------------
 
 .qt.qpipe.job.eq_fills_backfill.test_no_credential_means_the_fixture_path:{[t]
@@ -117,7 +127,7 @@
     .qpipe.job.eq_fills_backfill.init[.qt.qpipe.job.eq_fills_backfill.spec_for[`v2;0;2]];
     r:.qpipe.job.eq_fills_backfill.run[];
     .qunit.assertEquals[(r`state;r`windows_completed);(`completed;2);"a corrected drop is fetched again"];
-    .qunit.assertEquals[value `executions;.qt.qpipe.job.eq_fills_backfill.expected[];"and replaces the rows with the same (venue; fill_id), not appends"]};
+    .qunit.assertEquals[value `executions;.qt.qpipe.job.eq_fills_backfill.expected[];"and replaces the rows with the same (venue; sym; fill_id), not appends"]};
 
 / --- a live run: the csv file through the csv transport -------------------
 

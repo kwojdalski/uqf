@@ -88,8 +88,8 @@
 /   a symbol list either way (an untyped () made the closing RESULT line throw)
 .qdev.attached.readers:{[opts] .qdev.attached.endpoints first opts`readers}
 
-/ The gateways named on the command line (-gateways): told `reloadstart` before the readers reload
-/ and `reloadend` after, as a native end of day tells them (#3315).
+/ The gateways named on the command line (-gateways): told `reloadend` after the readers reload, so
+/ they route the backfilled dates (#3315) - never `reloadstart`, which fails their in-flight queries (#3383).
 / @param opts the parsed command line
 / @return a table of name, host and port, as readers returns
 .qdev.attached.gateways:{[opts] .qdev.attached.endpoints first opts`gateways}
@@ -199,11 +199,12 @@
     @[hclose;h;{[e] (::)}];
     res}
 
-/ Ask every named reader, and say how it went. The named gateways are told `reloadstart` first and
-/ `reloadend` after, as a native end of day tells them (#3315): reloadend makes a gateway re-read the
-/ dates and tables its servers hold, so until it is told a backfilled date cannot be routed. A gateway
-/ counts as one more process to reload: it reloaded when it took both messages. reloadend is sent even
-/ after a failed reloadstart, so no gateway is left holding its queries.
+/ Ask every named reader, and say how it went. The named gateways are then told `reloadend` (#3315):
+/ it makes a gateway re-read the dates and tables its servers hold, so until it is told a backfilled
+/ date cannot be routed. They are NOT told `reloadstart` (#3383): this runs at every mid-run reload,
+/ every hdb_reload_seconds, and TorQ's reloadstart fails every query the gateway has in flight ("query
+/ did not return prior to eod reload") - a native end of day does that once a day, a backfill would do
+/ it every 30 seconds. A gateway counts as one more process to reload: it reloaded when it took reloadend.
 / @param dates the dates every reader must be able to serve: those of the claims being released
 / @return dict: registered, opened (reached), reloaded, and failed as "name: why" strings
 .qdev.attached.reload_all:{[dates]
@@ -212,10 +213,8 @@
     user:.qdev.attached.reach_user;
     pass:getenv `UQF_ATTACH_REACH_PASSWORD;
     need:(`dataset`dates!(.qdev.attached.dataset;asc distinct `date$dates)),.qdev.attached.shape;
-    started:.qdev.attached.inform_one[user;pass;`reloadstart] each gs;
     out:.qdev.attached.reload_one[user;pass;need] each rs;
-    ended:.qdev.attached.inform_one[user;pass;`reloadend] each gs;
-    told:{[s;e] $[not first s; s; e]}'[started;ended];
+    told:.qdev.attached.inform_one[user;pass;`reloadend] each gs;
     names:(rs`name),gs`name;
     out:out,told;
     ok:first each out;
