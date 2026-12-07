@@ -42,15 +42,17 @@ uqs data check --apply   # write each missing table and column, via vendored KX 
 
 `--apply` shows what it would write and asks first. `--yes` skips the question,
 and without a terminal `--apply` needs it. The fill is additive: an existing
-table directory is left alone, and a second run changes nothing. Every `uqs`
-command runs this fill, so you rarely need it by hand.
+table directory is left alone, and a second run changes nothing. Every command
+that bootstraps the stack (`start`, `restart`, `exec`, `job run`,
+`job backfill`, `data replay`, `data seed`) runs this fill, so you rarely need
+it by hand; `status`, `query` and `stop` do not.
 
 ## Bringing old partitions up to date
 
 Partitions written by older versions can lack columns, or the row order, that
 current code expects. `uqs data check` reports them, and
 `uqs data check --apply` fixes them after asking. Run `--apply` yourself: the
-fill that runs with every `uqs` command leaves existing markout and
+fill that runs with every bootstrapping command leaves existing markout and
 `market_data` partitions as they are.
 
 Before the first `--apply`:
@@ -205,9 +207,10 @@ whom](#who-waits-for-whom)), on the host where it writes. While one run is
 alive, a second is refused, naming it. A run whose ssh session was interrupted
 can still be running on the stack's host. With `--attachment`, a run is refused
 within an hour of the stack's end of day. With `--hdb`, end of day is not
-checked, and the plan prints the reload command for you to run. On this
-runtime's own HDB, the HDB processes are asked to reload on the runtime's ports.
-For a stack started with `--base-port N`, pass the same `--base-port N`.
+checked, and the applied run (not the dry-run plan) prints the reload command
+for you to run. On this runtime's own HDB, the HDB processes are asked to reload
+on the runtime's ports. For a stack started with `--base-port N`, pass the same
+`--base-port N`.
 
 ### Waiving a check on an attachment's HDB
 

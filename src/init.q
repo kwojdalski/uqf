@@ -20,8 +20,9 @@
 //   .qf.math  numerical primitives - stats.q clusters.q
 //   .qf.util  schema checks, metadata tables, rendering and namespace
 //             discovery - schema.q render.q metatables.q namespaces.q
-//   .qf.demo  example defaults and the synthetic market - example_defaults.q
-//             and src/etl/synthetic_market.q (the ETL loads that one)
+//   .qf.demo  example defaults and the synthetic market - example_defaults.q,
+//             src/etl/synthetic_market.q (the ETL loads that one) and
+//             src/etl/core/segment_demo.q (src/etl/core/segment.q loads it)
 //
 // docs/reference/qf-domains.md has the domain boundaries, the helper
 // conventions and the table from every former .q<abbrev> name to its new one.
