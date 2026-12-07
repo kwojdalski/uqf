@@ -47,7 +47,8 @@
 / Ordered by the end of the window each was FITTED on (fit_to), the time the model describes, and only then by when it was stored (created_at) and by id: a
 / backfill of a past window stores a model while a live job runs, and that model is stored last and fitted first.
 / Reads the snapshot file, not memory, so a model another process stored is seen. A snapshot whose digest does not match its content is
-/ left out here; load_model refuses it by name should it be asked for.
+/ left out here; load_model refuses it by name should it be asked for. Each model's configuration and fit_to are decoded once and kept by
+/ digest (.qetl.segment.model_meta): a live job asks every minute, and decoding every model every time grew with the store (#3239 COREC-10).
 / @param name a registered segmentation
 / @return a table of snapshot_id, created_at and fit_to, one row per model fitted under the segmentation's configuration
 / @throws error when the snapshot file is not a snapshot table
@@ -56,12 +57,18 @@
     cid:.qetl.segment.config_id name;
     k:.qetl.segment.model_kind;
     a:.qetl.snapshot.audit[];
-    a:select snapshot_id, created_at, content from a where kind=k, digest_ok;
+    a:select snapshot_id, created_at, digest, content from a where kind=k, digest_ok;
     if[0=count a; :select snapshot_id, created_at, fit_to:`timestamp$() from a];
-    dec:.qetl.snapshot.decode each a`content;
-    mine:cid=dec@\:`config_id;
-    a:update fit_to:`timestamp$(dec@\:`fit_to) from a;
-    `fit_to`created_at`snapshot_id xasc select snapshot_id, created_at, fit_to from (a where mine)}
+    new:a where not (a`digest) in exec digest from .qetl.segment.model_meta;
+    dec:.qetl.snapshot.decode each new`content;
+    `.qetl.segment.model_meta upsert ([] digest:new`digest; config_id:dec@\:`config_id; fit_to:`timestamp$dec@\:`fit_to);
+    m:.qetl.segment.model_meta ([] digest:a`digest);
+    a:update fit_to:m`fit_to from a;
+    `fit_to`created_at`snapshot_id xasc select snapshot_id, created_at, fit_to from (a where cid~/:m`config_id)}
+
+/ Private: the config_id and fit_to of every model stored_models has decoded, by digest. A digest names its content, so a row never goes stale.
+/ @private
+.qetl.segment.model_meta:([digest:`symbol$()] config_id:(); fit_to:`timestamp$())
 
 / The newest model for a segmentation, the one fitted on the latest window (ties: stored last): what a live job assigns by.
 / @param name a registered segmentation

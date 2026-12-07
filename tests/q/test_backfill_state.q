@@ -780,8 +780,9 @@
     deadline:.z.p+0D00:00:30;
     while[.z.p<deadline;
         pids:@[{"J"$" " vs first read0 hsym `$x};f;{[e] 0N 0N}];
-        if[not null first pids;
-            if["Z"=first trim first @[system;"ps -o stat= -p ",string first pids;{[e] enlist " "}],"?"; :pids]];
+        / the state as one string, "" when ps printed nothing or failed: a char atom here once reached trim, which KDB-X refuses with 'type
+        st:$[(2=count pids) and not null first pids; raze @[system;"ps -o stat= -p ",string first pids;{[e] ""}]; ""];
+        if[(0<count st) and "Z"=first trim st; :pids];
         system"sleep 0.05"];
     '"the probe made no zombie in 30s"}
 

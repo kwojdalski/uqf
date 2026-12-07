@@ -10,12 +10,14 @@ target, to whatever its sym file holds at the source's indices.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from datetime import date
 from pathlib import Path
 
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
+from uqs.stack import hdb_migrate
 from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_fill import fill_hdb_partitions
 from uqs.stack.hdb_shape import declared_tables
@@ -97,22 +99,38 @@ def seed(
         first.strftime("%Y.%m.%d") if first else "-",
         last.strftime("%Y.%m.%d") if last else "-",
         "1" if overwrite else "0",
+        "-holder",
+        str(os.getpid()),
     ]
-    # stdin closed: a q whose script signals waits on stdin, so an inherited
-    # terminal hung the seed silently (#1513). No timeout: killing q mid-copy
-    # would leave the target's write lock held, which its .z.exit gives up.
-    result = subprocess.run(
-        argv,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=target.repo_root,
-        env=env,
-    )
-    if result.returncode != 0:
-        raise UqsError(_failure(result))
-    fill_hdb_partitions(target, hdb=dst_hdb, schema=schema, strict=True)
+    # ONE HOLD over the copy and the fill after it (#3239): each took its own, so a
+    # writer could land between them. Taken here, through lock.q, for this pid; the
+    # two q children adopt it (-holder), and it is given back however they end.
+    code = target.scripts_dir.parent  # the checkout seed.q loads its lock modules from
+    try:
+        hdb_migrate._write_lock(target, q, env, "acquire", dst_hdb, op="uqs data seed", code=code)
+    except UqsError as exc:
+        raise UqsError(
+            f"hdb_seed: the target's HDB write lock is held - {exc}; stop the writers, "
+            "or run it again once they have ended - nothing was written"
+        ) from exc
+    try:
+        # stdin closed: a q whose script signals waits on stdin, so an inherited
+        # terminal hung the seed silently (#1513). No timeout: killing q mid-copy
+        # would leave the target half-written.
+        result = subprocess.run(
+            argv,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=target.repo_root,
+            env=env,
+        )
+        if result.returncode != 0:
+            raise UqsError(_failure(result))
+        fill_hdb_partitions(target, hdb=dst_hdb, schema=schema, strict=True, holder=os.getpid())
+    finally:
+        hdb_migrate._write_lock(target, q, env, "release", dst_hdb, code=code)
     return result.stdout.strip()
 
 

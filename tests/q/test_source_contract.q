@@ -957,3 +957,13 @@
     tbl:update deal_time:(2026.01.02D10:00;2026.01.04D00:00) from tbl;
     .qunit.assertThrows[{.qetl.source.require_live_window[`demo_deals;x 0;x 1;2026.01.02D00:00;2026.01.03D00:00]};(d;tbl);
         "fetch_window: demo_deals returned 1 primary row(s) outside the requested UTC window on deal_time";"a row past the window is still refused"]};
+
+/ #3239 COREB-2: a primary column declared " " is a general column and accepts any type - on purpose, for the ladder
+/ sources' float vectors. Pinned so a stricter check cannot start refusing them unannounced.
+.qt.qetl.source.test_a_primary_column_declared_space_accepts_any_type:{[t]
+    ladder:([] time:2#2026.01.02D00:00:00.000000000; px:(1 2f;3 4 5f));
+    .qunit.assertEquals[.qetl.source.check_table[`ladder;"";`time`px;"p ";ladder];::;"float vectors"];
+    .qunit.assertEquals[.qetl.source.check_table[`ladder;"";`time`px;"p ";update px:`a`b from ladder];::;"or symbols: nothing is checked"];
+    .qunit.assertEquals[.qetl.source.check_table[`ladder;"";`time`px;"p ";0#ladder];::;"or an empty window"];
+    .qunit.assertEquals[(.qpipe.source[`hdb_market_data`hdb_crypto_book`hdb_vol_book]@\:`types) like\: "*  *";111b;
+        "the three ladder sources still declare theirs so"]};
