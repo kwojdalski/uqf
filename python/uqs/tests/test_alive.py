@@ -44,7 +44,7 @@ def fake_os(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     monkeypatch.setattr(alive.subprocess, "run", run)
     monkeypatch.setattr(alive, "_process_rows", lambda paths, base_port: ROWS)
-    monkeypatch.setattr(alive, "_hostname_words", lambda flag: set())
+    monkeypatch.setattr(alive, "_hostname_text", lambda flag: "")
     return seen
 
 
@@ -166,7 +166,7 @@ def test_newest_is_by_start_time_not_pid(monkeypatch) -> None:
         ),
     )
     monkeypatch.setattr(alive, "_process_rows", lambda paths, base_port: ROWS[:1])
-    monkeypatch.setattr(alive, "_hostname_words", lambda flag: set())
+    monkeypatch.setattr(alive, "_hostname_text", lambda flag: "")
     assert alive.instances(stack_paths.default_paths(), 6050) == {"rdb1": [99812, 312]}
     assert "| rdb1 | up | 312 |" in alive.status_table(stack_paths.default_paths(), 6050)
 
@@ -176,3 +176,26 @@ def test_etime_is_read_in_every_ps_form() -> None:
     assert alive._elapsed("01:00:00") == 3600
     assert alive._elapsed("2-00:00:01") == 172801
     assert alive._elapsed("q") == -1
+
+
+@pytest.mark.parametrize(
+    ("host", "local"),
+    [("localhost", True), ("", True), ("127.0.0.1", False), ("::1", False),
+     ("box.local", False), ("10.0.0.5", True), ("192.168.1.7", True), ("box.lan", True),
+     ("192.168.1.70", False), ("elsewhere.example", False)],
+)  # fmt: skip
+def test_a_host_is_local_exactly_when_torq_sh_starts_it_here(host, local) -> None:
+    """STACK4-6 (#3346): uqs's own rule took 127.0.0.1, ::1 and a macOS hostname
+    for local - torq.sh starts none of them - and skipped an empty host, which
+    torq.sh starts here (an empty pattern matches). Its test, exactly."""
+    here = ("10.0.0.5", "10.0.0.5 192.168.1.7 ", "box.lan ")
+    assert alive.starts_here(host, here) is local
+    assert alive.starts_here("", ("", "", "")) and not alive.starts_here("box.local", ("", "", ""))
+
+
+def test_a_process_with_an_empty_host_is_seen_and_stoppable(fake_os, monkeypatch) -> None:
+    """STACK4-6 (#3346): `config set rdb1 host=` is accepted and torq.sh starts it
+    here, so status and stop must see it."""
+    rows = [{"host": "", "proctype": "rdb", "procname": "rdb1"}]
+    monkeypatch.setattr(alive, "_process_rows", lambda paths, base_port: rows)
+    assert 104 in alive.instances(stack_paths.default_paths(), base_port=6050)["rdb1"]

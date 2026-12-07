@@ -687,6 +687,19 @@ repos:
         pass_filenames: false
         stages: [post-merge, post-rewrite]
 
+      # A merge that stopped on another file and is concluded with `git commit`
+      # or `git merge --continue` runs no post-merge, so the generated file the
+      # driver kept one side of would be committed as it is (#3350). With
+      # MERGE_HEAD present this regenerates it first and stops the commit when
+      # that changed something: stage the result and commit again.
+      - id: regenerate-merge-commit
+        name: Regenerate the generated files a stopped merge kept one side of
+        entry: uv run python scripts/dev/merge_generated.py before-commit
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-commit]
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v2.2.1
     hooks:

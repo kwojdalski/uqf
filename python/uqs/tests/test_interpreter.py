@@ -141,6 +141,16 @@ def test_a_q_path_with_a_space_in_it_is_still_a_binary(tmp_path):
     assert q_interpreter({"PATH": str(tmp_path), "QCMD": str(q)}) == q
 
 
+def test_a_relative_qcmd_keeps_its_directory(tmp_path, monkeypatch):
+    """STACK4-1 (#3346): `QCMD=./q` came back as `Path("q")`, which every
+    caller then ran on PATH - a different binary from the one QCMD named."""
+    q = _fake_q(tmp_path, "kdbx")
+    monkeypatch.chdir(tmp_path)
+    found = q_interpreter({"PATH": "/usr/bin", "QCMD": f"./{q.name}"})
+    assert found is not None and found.is_absolute()
+    assert found == q
+
+
 def test_the_binary_is_asked_once_per_process(tmp_path):
     q = _fake_q(tmp_path, "kdbx")
     for _ in range(3):

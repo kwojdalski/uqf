@@ -137,7 +137,11 @@ it.
 `uqs clean` refuses while any of the stack's processes is up, or while a start,
 stop or restart is under way: the running stack is writing these files, and
 today's tickerplant log may be the only copy of data not yet in the HDB. Run
-`uqs stop` first. `--dry-run` still lists.
+`uqs stop` first. It also refuses while a writer that is not a stack process has
+live state in the data directory: an attached backfill that is running
+(`uqs job attachment status`), a process holding the HDB's write lock or a claim
+on it, or a frontend that has its activity history open. `--dry-run` still
+lists.
 
 When `output/uqs/` is a symlink, a full wipe is refused, naming where the link
 points: removing it would remove only the link and leave the data there.

@@ -76,6 +76,24 @@ def test_the_child_loads_only_the_jobs_closure(monkeypatch):
     assert lines[:3] == ["\\l src/init.q", ".qetl.load.only:(),`vectorize2;", "\\l src/etl/init.q"]
 
 
+def test_the_child_loads_the_source_settings_the_job_s_process_loads(monkeypatch, tmp_path):
+    """STACK4-3 (#3346): the child never loaded sources.csv, so a credential set
+    there was not seen and the job's poll read its fixture instead."""
+    from uqs.stack import source_settings
+
+    settings = tmp_path / "sources.csv"
+    settings.write_text("source,transport,setting\n")
+    monkeypatch.setattr(source_settings, "selected", lambda paths: settings)
+    sent = fake_q(monkeypatch, PAGE)
+    stream_preview.preview(default_paths(), "vectorize2", 7)
+    lines = sent["script"].splitlines()
+    load = next(i for i, line in enumerate(lines) if ".qetl.source.load_settings" in line)
+    assert f'hsym `$"{settings}"' in lines[load]
+    assert load > lines.index("\\l src/etl/init.q"), "after the tree that defines it"
+    assert load < next(i for i, line in enumerate(lines) if "preview[" in line)
+    assert all(name in sent["env"] for name in source_settings.PATH_VARS)
+
+
 def test_the_answer_is_the_marked_line(monkeypatch):
     fake_q(monkeypatch, PAGE)
     assert stream_preview.preview(default_paths(), "vectorize2") == PAGE
