@@ -44,6 +44,30 @@ def test_config_set_takes_several_field_value_pairs_and_unset_removes_one(monkey
     assert refused.exit_code == 1
 
 
+def test_config_set_writes_a_rename_and_another_field_together(monkeypatch, tmp_path):
+    """#3345 CLIA3-3: every write is keyed by PROC, so the rename goes last - a
+    field after it found no 'rdb1' and left the rename half-written, exit 1."""
+    from uqs.stack import overrides as override_files
+
+    paths = UqsPaths.__new__(UqsPaths)
+    monkeypatch.setattr("uqs.cli.config.config._paths", lambda: paths)
+    monkeypatch.setattr(type(paths), "overrides_path", tmp_path / "o.csv", raising=False)
+    monkeypatch.setattr(type(paths), "repo_root", tmp_path, raising=False)
+    monkeypatch.setattr(type(paths), "orchestrator_dir", tmp_path, raising=False)
+
+    def rows(_p):  # rdb1's row with the file's overrides on top, as bootstrap reads it
+        row = {"procname": "rdb1", "host": "localhost", "port": "6060"}
+        row.update(override_files.read_file(tmp_path / "o.csv").get("rdb1", {}))
+        return [row]
+
+    monkeypatch.setattr(stack_procs, "effective_process_rows", rows)
+    monkeypatch.setattr(stack_procs, "build_env", lambda _p: {"KDBBASEPORT": "6050"})
+    ok = runner.invoke(cli.app, ["config", "set", "rdb1", "procname=rdbx", "port=6061"])
+    assert ok.exit_code == 0, ok.output
+    text = (tmp_path / "o.csv").read_text()
+    assert "rdb1,procname,rdbx" in text and "rdb1,port,6061" in text
+
+
 def test_the_old_two_word_config_set_is_refused(monkeypatch):
     seen = []
     monkeypatch.setattr(stack_procs, "set_process_config", lambda *a: seen.append(a[1:4]))

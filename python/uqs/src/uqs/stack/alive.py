@@ -280,6 +280,22 @@ def from_process_file(paths: UqsPaths, timeout: float | None = None) -> dict[str
     return dict(found)
 
 
+def process_file_stacks(paths: UqsPaths, timeout: float | None = None) -> set[int]:
+    """The base ports (torq.sh's `-stackid`) this tree's running processes were
+    started under - as from_process_file finds them - so a refusal can name
+    the `--base-port` that stops each (#3345 ERRMSG3-1)."""
+    mine = paths.generated_procs.resolve()
+    found: set[int] = set()
+    for _pid, args in _command_lines(timeout):
+        if _procfile(args) != mine:
+            continue
+        words = args.split()
+        stack = next((v for f, v in zip(words, words[1:], strict=False) if f == "-stackid"), "")
+        if stack.isdigit():
+            found.add(int(stack))
+    return found
+
+
 def _procfile(args: str) -> Path | None:
     """The process.csv a start line names with `-procfile`, resolved; None without one."""
     words = args.split()

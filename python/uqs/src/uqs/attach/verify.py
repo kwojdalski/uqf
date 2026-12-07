@@ -27,7 +27,7 @@ from uqs.attach.facts import Facts, Host
 from uqs.attach.findings import blockers
 from uqs.attach.manifest import CREATED, DONE, SHARED, Manifest
 from uqs.attach.preflight import identity
-from uqs.attach.preflight_components import runtime_only
+from uqs.attach.preflight_persistence import runtime_only
 from uqs.attach.remote import Ipc
 from uqs.attach.schema import TableSpec, differences
 from uqs.attach.topology import Observation, Proc, observe
