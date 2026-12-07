@@ -40,7 +40,7 @@ from uqs.cli.connector.attachment import attachment_app
 from uqs.cli.target.target import target_app
 from uqs.deploy import targets
 from uqs.paths import UqsError
-from uqs.stack import housekeeping, listing
+from uqs.stack import housekeeping, listing, start_lines
 from uqs.stack.env import build_env
 from uqs.stack.procs import get_process_config
 
@@ -228,7 +228,7 @@ attachment_app.command("status", cls=safety.ReadOnly)(
 def _housekeeping() -> list[dict]:
     paths = _paths()
     try:
-        localtime = get_process_config(paths, "housekeeping1")["localtime"] != "0"
+        localtime = start_lines.local_clock(get_process_config(paths, "housekeeping1")["localtime"])
     except UqsError:  # a runtime without housekeeping1: the rules it would run
         localtime = True
     return housekeeping.effective_schedule(paths, build_env(paths), localtime)

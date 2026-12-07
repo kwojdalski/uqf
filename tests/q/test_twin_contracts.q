@@ -204,7 +204,10 @@
     .qunit.assertThrows[w;enlist[`twin_of]!enlist "twin_live";"define: twin_backfill's twin_of must be a symbol*";"a string"];
     .qunit.assertThrows[w;enlist[`twin_of]!enlist `twin_backfill;"define: twin_backfill's twin_of names itself*";"itself"];
     .qunit.assertThrows[w;enlist[`twin_calculation]!enlist `shared;"define: twin_backfill declares twin_calculation without twin_of*";"a promise about nothing"];
-    .qunit.assertThrows[w;`twin_of`twin_calculation!(`twin_live;`same);"define: twin_backfill's twin_calculation must be one of shared*";"a promise q cannot hold"]};
+    .qunit.assertThrows[w;`twin_of`twin_calculation!(`twin_live;`same);"define: twin_backfill's twin_calculation must be one of shared*";"a promise q cannot hold"];
+    / #3401 COREC3-11: a string's null test is a vector, and threw a bare 'type before either refusal
+    .qunit.assertThrows[w;`twin_of`twin_calculation!(`twin_live;"shared");"define: twin_backfill's twin_calculation must be one of shared*";"a string promise"];
+    .qunit.assertThrows[w;enlist[`twin_calculation]!enlist "shared";"define: twin_backfill declares twin_calculation without twin_of*";"a string promise about nothing"]};
 
 .qt.qetl.twin.test_a_twin_of_a_bounded_worker_is_refused:{[t]
     .qt.qetl.twin.worker[`twin_marks;`twin_pass;()!()];
