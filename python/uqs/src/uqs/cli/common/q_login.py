@@ -46,10 +46,23 @@ def q_password(password_env: str | None) -> str:
     `--password-env` names, else TorQ's demo one (#1853)."""
     if password_env is None:
         return DEFAULT_PASSWORD
-    value = os.environ.get(password_env)
+    return env_secret("--password-env", password_env)
+
+
+def env_secret(flag: str, variable: str) -> str:
+    """The secret in the variable `flag` names - the one rule for every
+    `--...-env NAME` (#3396 CLIA3-15): refused when unset, and when set but
+    empty, saying which; the value itself is never printed.
+
+    @param flag: the option that named the variable, e.g. "--password-env"
+    @param variable: the variable's name
+    @return: its value
+    @eg env_secret("--password-env", "QPW") with QPW unset ->
+        UqsError "--password-env QPW: $QPW is not set - export it first"
+    """
+    value = os.environ.get(variable)
     if value is None:
-        raise UqsError(
-            f"--password-env {password_env}: ${password_env} is not set - export the "
-            "password in it first"
-        )
+        raise UqsError(f"{flag} {variable}: ${variable} is not set - export it first")
+    if not value.strip():
+        raise UqsError(f"{flag} {variable}: ${variable} is empty - export the secret in it")
     return value

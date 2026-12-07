@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import functools
 import inspect
-import os
 from typing import Annotated, Any
 
 import typer
@@ -44,6 +43,7 @@ from uqs.cli.common import completion
 from uqs.cli.common.choices import alternatives
 from uqs.cli.common.json_out import emit, json_opt, snake
 from uqs.cli.common.pipelines import needs_pipelines
+from uqs.cli.common.q_login import env_secret
 from uqs.cli.common.safety import ChangesState, DryRunOpt, ReadOnly, dry_run_note
 from uqs.cli.common.shared import _die, _paths, app, console
 from uqs.cli.fleet.stop_options import KillOpt
@@ -257,10 +257,7 @@ def _secrets_from_env(options: dict[str, Any]) -> tuple[dict[str, Any], dict[str
         flag = "--" + key.replace("_", "-")
         if variable is None:
             continue
-        value = os.environ.get(variable, "")
-        if not value.strip():
-            raise UqsError(f"{flag}-env {variable}: ${variable} is not set")
-        given[key], origins[key] = value, f"${variable}"
+        given[key], origins[key] = env_secret(f"{flag}-env", variable), f"${variable}"
     return given, origins
 
 
