@@ -165,6 +165,19 @@ def read_span_refusal(max_read_span: str | None, attachment: str | None) -> UqsU
     return None
 
 
+def start_refusal(
+    procs: list[str] | None, port: int | None, *, follow: bool, as_json: bool, grace: bool
+) -> UqsUsageError | None:
+    """The first rule `start`/`restart` alone break, or None: --follow with --json, a
+    --grace (`grace`: one was given) that a followed start never waits on, and a named
+    backfill process."""
+    if follow and as_json:
+        return UqsUsageError(f"{FOLLOW_NOT_WITH_JSON}: use --json alone")
+    if follow and grace:
+        return UqsUsageError("--grace does not apply with --follow: the stream shows it")
+    return bounded_worker_refusal(procs, port)
+
+
 def bounded_worker_refusal(procs: list[str] | None, port: int | None) -> UqsUsageError | None:
     """`start`/`restart` of a backfill process by name (ERRMSG3-7): it dies on -worker,
     -from and -to, q flags they cannot pass, so `uqs job backfill` starts it."""
