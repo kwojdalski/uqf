@@ -176,6 +176,31 @@ def test_the_real_q_hook_scopes_take_every_data_file_q_reads():
     assert chs.q_scope_drift(hooks, data) == []
 
 
+def test_a_script_or_document_q_names_is_held_to_the_scope(tmp_path):
+    """The .py, .md and .sh files q names were left out (#3376): a push
+    changing only one of them started no q suite."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "a.q").write_text('l:read0 `:docs/read.md;\n"run tools/fix.sh"\n')
+    files = ["tests/a.q", "docs/read.md", "docs/other.md", "tools/fix.sh", "tools/x.py"]
+    for f in files[1:]:
+        (tmp_path / f).parent.mkdir(exist_ok=True)
+        (tmp_path / f).write_text("x\n")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    assert chs.q_data_files(tmp_path, files) == {"docs/read.md", "tools/fix.sh"}
+
+
+def test_the_real_q_hook_scopes_take_every_script_and_document_q_names():
+    """And no q file names `scripts/` or `src/` as a whole directory: that held
+    the q hooks to over a hundred Python files and documents (#3376)."""
+    hooks = chs.scoped_hooks((REPO / chs.CONFIG).read_text())
+    data = chs.q_data_files(REPO, chs.tracked_files(REPO))
+    named = {f for f in data if f.endswith((".py", ".md", ".sh"))}
+    assert "docs/guides/volatility.md" in named
+    assert len(named) < 20, sorted(named)
+    assert chs.q_scope_drift(hooks, data) == []
+
+
 # --- every hook runs the project's interpreter, not PATH's (#2449) ----------
 
 # `python3`/`python` as a command word: at the start of a line, or after a

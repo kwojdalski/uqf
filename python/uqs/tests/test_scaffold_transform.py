@@ -344,13 +344,13 @@ def test_transform_is_refused_where_it_does_not_apply(argv, message, monkeypatch
 def test_a_transform_mode_job_declares_its_transform_for_a_twin(mode, tmp_path):
     """#1571: the generated declaration names the transform its handler
     applies, so a later `--twin-of` reuses it instead of scaffolding its own."""
-    from uqs.cli.job import create_backfill
+    from uqs.cli.job import create_twin
 
     plan = _stream("notional", mode, columns="sym:symbol, px:float")
     job = next(a for a in plan.actions if str(a.path).endswith("streaming/notional.q"))
     (tmp_path / job.path).parent.mkdir(parents=True)
     (tmp_path / job.path).write_text(job.body)
-    assert create_backfill.shared_transform(tmp_path, "notional", None) == (
+    assert create_twin.shared_transform(tmp_path, "notional", None) == (
         "notional",
         f"notional_{mode}",
     )
@@ -361,11 +361,62 @@ def test_a_transform_mode_job_can_be_twinned(mode, tmp_path):
     """#3204 UQS3-6: the transform was registered in the streaming job's own
     file, which loads after workers - so --twin-of refused every such job as
     registered too late. It is written into src/etl/transforms/ instead."""
-    from uqs.cli.job import create_backfill
+    from uqs.cli.job import create_twin
 
     plan = _stream("notional", mode, columns="sym:symbol, px:float")
     for action in plan.actions:
         if action.path.parts[:2] == ("src", "etl"):
             (tmp_path / action.path).parent.mkdir(parents=True, exist_ok=True)
             (tmp_path / action.path).write_text(action.body)
-    create_backfill.require_loaded_before_workers(tmp_path, "notional", f"notional_{mode}")
+    create_twin.require_loaded_before_workers(tmp_path, "notional", f"notional_{mode}")
+
+
+def _source(root, name: str, columns: str, types: str) -> None:
+    path = root / "src" / "etl" / "sources" / f"{name}.q"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        f'.qpipe.source.{name}.columns:{columns}\n.qpipe.source.{name}.types:"{types}"\n'
+    )
+
+
+def test_a_twin_source_its_shared_transform_cannot_read_is_refused(tmp_path):
+    """MODSCAF3-7: every shape check was skipped for a twin whose job declares
+    its transform, so `--twin-of tcopy --source hdb_transfer` wrote a worker
+    whose transform does not read the source's contract - and the tree no
+    longer loaded. The source is now held to the transform's declared input."""
+    from uqs.cli.job import create_twin
+
+    plan = _stream("notional", "passthrough", columns="sym:symbol, px:float")
+    for action in plan.actions:
+        if action.path.parts[:2] == ("src", "etl"):
+            (tmp_path / action.path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / action.path).write_text(action.body)
+    inputs = create_twin.transform_inputs(tmp_path, "notional_passthrough", DEFS)
+    assert inputs is not None and [c for c, _ in inputs["batch"]] == ["sym", "px"]
+    _source(tmp_path, "wide", "`time`trade_id`sym`price", "pjsf")
+    with pytest.raises(
+        UqsError,
+        match=r"--twin-of notional applies its transform notional_passthrough, which does not "
+        r"read source wide's contract \(.*\): missing column\(s\) time, trade_id, price; "
+        r"unexpected column\(s\) px\. The worker would stop the tree loading",
+    ):
+        create_twin.check_twin_source(tmp_path, "notional", "notional_passthrough", "wide", DEFS)
+    _source(tmp_path, "typed", "`sym`px", "sj")
+    with pytest.raises(UqsError, match=r"wrong type\(s\): px \(source j, transform f\)"):
+        create_twin.check_twin_source(tmp_path, "notional", "notional_passthrough", "typed", DEFS)
+    _source(tmp_path, "same", "`sym`px", "sf")
+    create_twin.check_twin_source(tmp_path, "notional", "notional_passthrough", "same", DEFS)
+
+
+def test_a_twin_transform_this_cannot_read_is_left_to_the_load(tmp_path):
+    """A `.qetl.transform.define` builds its inputs in q: no Python guess."""
+    from uqs.cli.job import create_twin
+
+    plan = _stream("notional", "derive", columns="sym:symbol, px:float")
+    for action in plan.actions:
+        if action.path.parts[:2] == ("src", "etl"):
+            (tmp_path / action.path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / action.path).write_text(action.body)
+    assert create_twin.transform_inputs(tmp_path, "notional_derive", DEFS) is None
+    _source(tmp_path, "wide", "`time`trade_id", "pj")
+    create_twin.check_twin_source(tmp_path, "notional", "notional_derive", "wide", DEFS)

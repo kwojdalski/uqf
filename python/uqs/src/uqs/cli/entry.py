@@ -91,13 +91,16 @@ from uqs.cli.config import lists  # noqa: F401
 from uqs.cli.cron import cron  # noqa: F401
 
 # isort: on
+import os
 import sys
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 import typer.main
+from loguru import logger as loguru_logger
 from typer import Abort
 from typer._click.exceptions import ClickException, UsageError
 
+from uqs import remedy
 from uqs.cli.common.shared import EXIT_REFUSED, EXIT_USAGE, _env_log_level, app, json_refusal
 from uqs.cli.common.zsh_completion import patch_zsh_completion_script
 from uqs.deploy import control
@@ -105,6 +108,9 @@ from uqs.interpreter import removed_variables_problem
 from uqs.logger import configure_logging, get_logger, json_requested
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack.envfiles import load_repo_env_files
+
+if TYPE_CHECKING:
+    from loguru import Record
 
 log = get_logger()
 
@@ -117,6 +123,10 @@ def main() -> None:
     # set LOG_LEVEL, and a warning about the files needs a logger to land in.
     load_repo_env_files()
     configure_logging(component="uqs", level=_env_log_level())
+    # Under `uqs --target T`, every remedy this server's uqs logs - a refusal,
+    # a warning, a hint - names the target it was reached through (#3376).
+    if os.environ.get(remedy.VIA_TARGET_ENV):
+        loguru_logger.configure(patcher=_scope_remedies)
     # The variables that chose an interpreter before #1753 (QCMD alone does
     # now): refused before any command, so none of them is silently ignored.
     removed = removed_variables_problem()
@@ -144,6 +154,11 @@ def main() -> None:
         _refuse(str(exc), _exit_code(exc))
 
 
+def _scope_remedies(record: Record) -> None:
+    """A log record's message with its remedies scoped (remedy.scoped)."""
+    record["message"] = remedy.scoped(record["message"])
+
+
 def _exit_code(exc: UqsError) -> int:
     """2 for a command line wrong as given, 1 for any other refusal (#1885)."""
     return EXIT_USAGE if isinstance(exc, UqsUsageError) else EXIT_REFUSED
@@ -152,6 +167,7 @@ def _exit_code(exc: UqsError) -> int:
 def _refuse(message: str, code: int) -> NoReturn:
     """Log `message`, print it as the --json refusal when --json was asked
     for (#1882), and exit `code`."""
+    message = remedy.scoped(message)
     log.error("{}", message)
     json_refusal(message)
     sys.exit(code)

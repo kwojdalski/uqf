@@ -16,6 +16,7 @@ from typing import Annotated
 import typer
 from rich.table import Table
 
+from uqs import remedy
 from uqs.cli.common.concepts import NonEmptyPath
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, Effect, ReadOnly, dry_run_note, marked
@@ -127,7 +128,7 @@ def status(home: Home, as_json: StatusJson = False) -> None:
         table.add_row(name, mark)
     console.print(table)
     if not found["versions"]:
-        console.print("[dim]nothing installed - `uqs setup odbc install` first[/]")
+        console.print(f"[dim]nothing installed - {remedy.command('setup odbc install')} first[/]")
 
 
 @odbc_app.command(

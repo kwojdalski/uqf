@@ -32,7 +32,14 @@ functions must be:
 
 A map line counts only when it names suites: an empty suite column, or a
 suite file that is not under tests/q, maps the function to nothing the
-push-time hook can run, so it fails (GATES3-3).
+push-time hook can run, so it fails (GATES3-3). So does a line naming a
+function no q file under DEFINITION_ROOTS defines at all: the map lists
+private helpers on purpose, so being off the surface is no fault, but a
+function nothing defines was renamed or removed and its line is stale
+(#3376). A definition is a line assigning the whole name, or the short name
+under the `\\d` context that completes it, or a backtick name passed to `set`;
+a name the surface lists counts too, since the surface is read off the loaded
+tree and holds the names a framework installs at load (each job's `now`).
 
     python3 scripts/gates/check.py coverage-map
 """
@@ -40,6 +47,7 @@ push-time hook can run, so it fails (GATES3-3).
 from __future__ import annotations
 
 import csv
+import re
 from pathlib import Path
 
 SURFACE = "docs/reference/surfaces/current/functions.csv"
@@ -54,6 +62,13 @@ GAPS_SNAPSHOT = "scripts/gates/policy/coverage_map_gaps_snapshot.txt"
 
 #: Where a map line's suite files live.
 SUITES_DIR = "tests/q"
+
+#: The trees whose q files define the functions the map lists.
+DEFINITION_ROOTS = ("src", "scripts")
+
+_CONTEXT = re.compile(r"\\d\s+(\S+)")
+_ASSIGN = re.compile(r"\s*([.A-Za-z][\w.]*)\s*:")
+_SET = re.compile(r"`(\.[\w.]+)\s+set\b")
 
 
 def surface_functions(root: Path) -> set[str]:
@@ -112,6 +127,44 @@ def unrunnable(root: Path) -> list[str]:
     return out
 
 
+def defined(root: Path) -> set[str]:
+    """Every name a q file under DEFINITION_ROOTS assigns, fully qualified: a
+    dotted name as written, a bare one under the `\\d` context in force."""
+    out: set[str] = set()
+    for top in DEFINITION_ROOTS:
+        for path in sorted((root / top).rglob("*.q")):
+            ctx = ""
+            for line in path.read_text(errors="replace").splitlines():
+                if m := _CONTEXT.match(line):
+                    ctx = "" if m.group(1) == "." else m.group(1)
+                    continue
+                out.update(_SET.findall(line))
+                if m := _ASSIGN.match(line):
+                    name = m.group(1)
+                    out.add(name if name.startswith(".") or not ctx else f"{ctx}.{name}")
+    return out
+
+
+def undefined(root: Path) -> list[str]:
+    """One message per map line naming a function no q file defines (#3376)."""
+    path = root / MAP_FILE
+    if not path.exists():
+        return []
+    known = defined(root) | surface_functions(root)
+    out = []
+    for n, line in enumerate(path.read_text().splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        fn = parts[1].strip() if len(parts) > 1 else parts[0].strip()
+        if fn not in known:
+            out.append(
+                f"{MAP_FILE}:{n}: {fn} is defined by no q file under "
+                f"{', '.join(DEFINITION_ROOTS)} - it was renamed or removed; remove its line"
+            )
+    return out
+
+
 def baselined(root: Path) -> set[str]:
     """The functions tests/q/coverage_baseline.txt lists."""
     return _names(root / BASELINE_FILE)
@@ -128,8 +181,9 @@ def snapshot(root: Path) -> set[str]:
 
 
 def problems(root: Path) -> list[str]:
-    """Every surface function nowhere, every map line naming no runnable suite,
-    every stale gap, and every gap off its snapshot, one message each."""
+    """Every surface function nowhere, every map line naming no runnable suite
+    or an undefined function, every stale gap, and every gap off its snapshot,
+    one message each."""
     surface = surface_functions(root)
     known = mapped(root) | baselined(root)
     listed = gaps(root)
@@ -154,4 +208,5 @@ def problems(root: Path) -> list[str]:
     for fn in sorted(recorded - listed):
         out.append(f"{GAPS_SNAPSHOT}: {fn} is off {GAPS_FILE} now - remove its line")
     out.extend(unrunnable(root))
+    out.extend(undefined(root))
     return out

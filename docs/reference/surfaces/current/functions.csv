@@ -682,6 +682,7 @@ qetl.job.stream.once,rows,value,,
 qetl.job.stream.once,run,function,3,job tr timeout
 qetl.job.stream.once,state,dict,,
 qetl.job.stream.once,timers,dict,,
+qetl.job.stream.rolling,catch_up_days,function,1,name
 qetl.job.stream.rolling,compute,function,4,name rows as_of covered_from
 qetl.job.stream.rolling,def,function,1,name
 qetl.job.stream.rolling,define,function,2,name decl
@@ -696,6 +697,7 @@ qetl.job.stream.rolling,required_keys,value,,
 qetl.job.stream.rolling,roll_hooks,dict,,
 qetl.job.stream.rolling,series,function,3,name rows as_ofs
 qetl.job.stream.rolling,shell_columns,dict,,
+qetl.job.stream.rolling,span,function,1,name
 qetl.kafka,above_marks,function,2,marks rows
 qetl.kafka,advance,function,2,marks rows
 qetl.kafka,backlog_cap,value,,

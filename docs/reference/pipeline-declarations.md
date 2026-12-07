@@ -754,7 +754,18 @@ local midnight; the first message where the plant cannot say; never the host's
 zone), and withholds a window length whose span reaches before it (logged when
 the set changes) rather than publishing a rate over part of its window. The job
 replays its input and restores from its own output (`restore_from`), so the
-first publication after a restart is the one an uninterrupted job would make.
+first publication after a restart is the one an uninterrupted job would make,
+with two exceptions it cannot avoid (#3372). A tick catches up only the grid
+points within one span (the longest window plus `lookback` plus `lateness`) of
+its own and skips the older ones, logging a WARNING with the first, the last and
+how many: an outage longer than the span loses those points live, and the
+backfill twin writes them. The replay keeps at most two spans of input, however
+long the outage. And a caught-up point counts every row its window holds by the
+replay, where the running job would have counted only those received by its
+tick, so a row arriving within `lateness` after a point is in the caught-up
+point. Down across an end of day, the earlier days' logs are replayed one day at
+a time, the input only on the days a point it still catches up can reach
+(`catch_up_days`), its own output on the others.
 `.qetl.job.stream.rolling.compute` and `series` are the pure form, for a
 backfill twin reading the HDB at a fixed cadence. `define` installs `pending`,
 `dropped`, `last_as_of`, `covered_from`, `withheld`, `publish`, `now`,

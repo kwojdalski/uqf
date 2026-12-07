@@ -59,7 +59,7 @@ def test_every_profile_is_closed_over_its_inputs(name):
     `crypto_book` comes from cryptorust's recorder in the normal case, so
     `marketdata1` is fed without `cryptomock1` - which must NOT be started
     alongside the real thing. So are the tables a profile's PROFILE_UNFED_INPUTS
-    leaves unfed on purpose.
+    leaves unfed on purpose, for the subscriber it names them for.
     """
     members = set(profiles.resolve([name])) & PROCNAMES
     producers = dependencies.producers_by_table()
@@ -67,11 +67,26 @@ def test_every_profile_is_closed_over_its_inputs(name):
     unfed = []
     for procname in sorted(members):
         for table in dependencies.inputs_by_process().get(procname, ()):
-            if table in dependencies.external_producers(repo_root()) or table in left_unfed:
+            if table in dependencies.external_producers(repo_root()):
+                continue
+            if (procname, table) in left_unfed:
                 continue
             if not producers.get(table, set()) & members:
                 unfed.append(f"{procname} <- {table}")
     assert not unfed, f"profile {name} starts a process nothing in it feeds: {unfed}"
+
+
+def test_an_unfed_input_is_exempt_only_for_the_subscriber_it_names(monkeypatch):
+    """MODSCAF3-17: crypto leaves `trades` unfed for executions1, the normalizer
+    that maps it on its own. Treated as fed for every subscriber, a new job
+    reading `trades` joined crypto and started with no producer, up and idle."""
+    unfed = profiles.unfed_inputs(["crypto"])
+    assert ("executions1", "trades") in unfed
+    feeds = dependencies.producers_by_table()["trades"]
+    assert not profiles.closure(["executions1"], unfed) & feeds, "the normalizer stays exempt"
+    reads = {**dependencies.inputs_by_process(), "zz_reader1": ("trades",)}
+    monkeypatch.setattr(profiles, "inputs_by_process", lambda: reads)
+    assert profiles.closure(["zz_reader1"], unfed) & feeds, "any other reader pulls a producer in"
 
 
 @pytest.mark.parametrize("name", NAMES)
