@@ -13,7 +13,9 @@
 / STATE ACROSS DAYS AND RESTARTS IS DECLARED, not hand-built (carry, #963): the orders the job
 / holds are published onto `order_open` at end of day and restored from it on a replay, with the
 / batches logged ahead of the snapshot applied again. An order that ended stays in the state
-/ until the next end of day, so a report that arrives after the end is recognized for what it is.
+/ until the next end of day, so a report that arrives after the end is recognized for what it is;
+/ end of day drops it, and the snapshot carries only the working orders (the carry's `keep`), so a
+/ restarted job holds what the running one does and a late report is an unknown_order in both (#3429).
 / .
 / ILLEGAL TRANSITIONS are never repaired. A report the machine cannot apply, or applies and
 / doubts, is a violation: it is logged with the order and the report, counted by name in
@@ -70,8 +72,8 @@
 
 / End of day: publish each order still working as open, then drop the orders that ended.
 / .
-/ The shell has already published the whole state onto order_open (the carry), so what is dropped
-/ here is still in that snapshot, and a restart that reads it holds the orders one day longer.
+/ The shell has already published the working orders onto order_open (the carry keeps only those,
+/ and drops an ended one from an older snapshot it restores), so a restart holds what this leaves (#3429).
 / @param dt the date that ended
 / @return nothing
 .qpipe.job.order_lifecycle.on_endofday:{[dt]
@@ -89,7 +91,7 @@
     .qpipe.job.order_lifecycle.on_batch;
     .qpipe.job.order_lifecycle.on_endofday;
     1b;
-    `state`table!(`open;`order_open);
+    `state`table`keep!(`open;`order_open;.qpipe.transform.order_lifecycle.drop_ended);
     `hdb_order_lifecycle_rebuild;
     "one row per child order, from order_events: created, acknowledged, filled, replaced and ended, linked to its parent and its fills' ExecIDs. Published when an order ends and, at end of day, once for each still working (open); illegal transitions are logged and counted, never fixed. Carries its working orders across days (order_open). Not started with the stack: it needs the drop-copy decoder beside it, which needs a producer";
     `open`violations)];

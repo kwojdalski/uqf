@@ -3942,7 +3942,9 @@ qpipe.transform.order_latency,width,value,,
 qpipe.transform.order_lifecycle,aliases,function,1,state
 qpipe.transform.order_lifecycle,apply,function,2,state events
 qpipe.transform.order_lifecycle,drop_ended,function,1,state
+qpipe.transform.order_lifecycle,encode_id,function,1,id
 qpipe.transform.order_lifecycle,fresh,function,1,
+qpipe.transform.order_lifecycle,ids,function,1,s
 qpipe.transform.order_lifecycle,kept,value,,
 qpipe.transform.order_lifecycle,log_violations,function,1,v
 qpipe.transform.order_lifecycle,okey,function,2,venue cl
