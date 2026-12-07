@@ -564,6 +564,19 @@ def test_a_target_that_is_down_is_a_finding_in_the_plan_and_a_refusal_to_apply(q
         engine.apply(_paths(tmp_path), req)
 
 
+def test_a_dry_run_against_a_target_that_is_down_exits_1_without_the_rerun_hint(
+    q, hdb, tmp_path, said
+):
+    """ERRMSG3-6: it exited 0 with "Run it again with --apply", which was then refused."""
+    port = str(free_port())
+    r = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--port", port)
+    assert r.exit_code == 1, r.output
+    assert "Run it again" not in r.output
+    assert any("the target will not take this replay" in m for m in said)
+    j = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--port", port, "--json")
+    assert j.exit_code == 1 and json.loads(j.stdout)["ok"] is False
+
+
 def test_a_range_that_holds_no_row_plans_none(q, hdb, tmp_path):
     """OPSSCR-5: a range with no partition in it had no plan rows, and their sum was q's 'type."""
     later = DAY2 + timedelta(days=30)

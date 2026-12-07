@@ -420,7 +420,7 @@ def test_the_last_worker_on_a_shared_source_takes_the_table_its_source_reads(tre
 
 def test_a_written_job_is_refused_without_force(tree):
     """alert_sink carries no SCAFFOLDED marker: it is real work, not a scaffold."""
-    with pytest.raises(UqsError, match="no SCAFFOLDED marker left"):
+    with pytest.raises(UqsError, match="carries no SCAFFOLDED marker - it was written by hand"):
         plan_removal(tree, "alert_sink")
     assert (
         Path("src/etl/streaming/alert_sink.q")
@@ -771,7 +771,7 @@ def test_a_written_job_is_removed_only_through_the_named_override(tree, monkeypa
 
     monkeypatch.setattr(remove_cli, "_die", record)
     refused = runner.invoke(cli.app, ["job", "remove", "alert_sink", "--dry-run"])
-    assert refused.exit_code == 1 and any("no SCAFFOLDED marker left" in e for e in errors)
+    assert refused.exit_code == 1 and any("even-if-edited" in e for e in errors)
     errors.clear()
     shown = runner.invoke(cli.app, ["job", "remove", "alert_sink", "--dry-run", *argv])
     assert shown.exit_code == 0 and errors == [], errors
@@ -1130,6 +1130,22 @@ def test_a_job_whose_handler_is_written_is_refused_though_its_header_says_scaffo
     with pytest.raises(UqsError, match="rtetl.q has no SCAFFOLDED marker left but its"):
         plan_removal(tree, "rtetl")
     assert Path("src/etl/streaming/rtetl.q") in plan_removal(tree, "rtetl", force=True).deletes
+
+
+def test_a_job_with_no_marker_at_all_is_named_as_no_scaffold(tree):
+    """ERRMSG3-16: a job the tree ships was never scaffolded, yet was told its
+    marker was gone "but its description and note"; and a file git tracks was
+    offered the override rather than `git rm`."""
+    import subprocess
+
+    with pytest.raises(UqsError, match="alert_sink.q carries no SCAFFOLDED marker - it was") as e:
+        plan_removal(tree, "alert_sink")
+    assert "description and note" not in str(e.value) and "even-if-edited" in str(e.value)
+    subprocess.run(["git", "init", "-q", str(tree)], check=True)
+    subprocess.run(["git", "-C", str(tree), "add", "src/etl/streaming/alert_sink.q"], check=True)
+    with pytest.raises(UqsError, match=r"git tracks it: remove it by hand \(`git rm`\)") as e:
+        plan_removal(tree, "alert_sink")
+    assert "--override" not in str(e.value)
 
 
 def test_a_source_whose_query_is_written_is_refused(tree):

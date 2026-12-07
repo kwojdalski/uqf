@@ -111,6 +111,13 @@ def test_a_job_the_tree_does_not_declare_is_refused_before_q(monkeypatch):
         stream_preview.preview(default_paths(), "nosuchjob")
 
 
+def test_a_process_is_answered_with_its_job(monkeypatch):
+    """ERRMSG3-9: a procname was "no streaming job", though `job run` maps it."""
+    monkeypatch.setattr(stream_preview, "q_interpreter", lambda env=None: pytest.fail("asked q"))
+    with pytest.raises(UqsError, match="demo_deals_feed1 is a process, not a job: it runs"):
+        stream_preview.preview(default_paths(), "demo_deals_feed1")
+
+
 def test_the_help_s_example_names_a_streaming_job_the_tree_declares():
     """It named the hypothetical vectorize2 from docs/scaffolding/feed.md (#2617)."""
     from uqs.cli.job import stream

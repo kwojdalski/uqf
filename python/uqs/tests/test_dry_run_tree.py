@@ -35,7 +35,7 @@ from dry_run_support import Sandbox, changes, copy_repo, snapshot
 from rich.text import Text
 from test_cli_conventions import LEAVES
 
-from uqs.cli.common.safety import Effect, dry_run_note
+from uqs.cli.common.safety import Effect, dry_run_note, nothing_to_do_note
 from uqs.cli.common.target_confirm import changes_the_server, effect_of, trait_of
 
 pytestmark = pytest.mark.xdist_group("dry_run_tree")
@@ -43,6 +43,8 @@ pytestmark = pytest.mark.xdist_group("dry_run_tree")
 NOTE = Text.from_markup(dry_run_note()).plain
 #: The note of a command whose dry run is its default: "... Run it again with --apply".
 APPLY_NOTE = Text.from_markup(dry_run_note("with --apply")).plain.rstrip(".")
+#: The note of a dry run whose plan is empty, which has nothing to run again (ERRMSG3-6).
+NOTHING_NOTE = Text.from_markup(nothing_to_do_note()).plain
 
 #: The commands whose dry run starts a process - the worker, to fetch and
 #: transform every window (#1732) - so `uqs --target` asks before it:
@@ -403,7 +405,7 @@ def test_a_dry_run_ends_with_the_note(case, shared_repo):
     if case.dry_by_default:  # its note names --apply, how to act on it (#1854)
         assert lines and lines[-1].startswith(APPLY_NOTE), f"stdout:\n{out}\n--- stderr\n{err}"
         return
-    assert lines and lines[-1] == NOTE, f"stdout:\n{out}\n--- stderr\n{err[-2000:]}"
+    assert lines and lines[-1] in (NOTE, NOTHING_NOTE), f"stdout:\n{out}\n--- stderr\n{err[-2000:]}"
 
 
 @pytest.mark.parametrize("case", CASES, ids=_id)
