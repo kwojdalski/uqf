@@ -278,6 +278,8 @@ if[mode=`measure_trades;
     ve:ps?trade_venues;
     at:(`timestamp$day)+3600000000000+ps?72000000000000;
     .qetl.reference.add_trades[`demo_trades;day;select sym, venue, source_time, size from demo_trades where date=day];
+    / the next date, empty: a window needs the date its late receipts are stored under registered too (#3342)
+    .qetl.reference.add_trades[`demo_trades;day+1;0#select sym, venue, source_time, size from demo_trades where date=day];
     .Q.gc[];
     u0:used[];
     v:.qetl.reference.traded_volume[`measure;`demo_trades;0D00:05;0D00:01;sy;ve;at];
@@ -305,6 +307,7 @@ if[mode=`measure_persist;
     ve:ps?trade_venues;
     at:(`timestamp$day)+3600000000000+ps?72000000000000;
     .qetl.reference.add_books[`demo_books;day;select sym, source, source_time, bid_prices, bid_sizes, ask_prices, ask_sizes from demo_books where date=day];
+    .qetl.reference.add_books[`demo_books;day+1;0#select sym, source, source_time, bid_prices, bid_sizes, ask_prices, ask_sizes from demo_books where date=day];
     par:`persist_window`tau`level_quantile`level_cap!(0D00:05;0D00:00:30;0.9;0n);
     / one probe first: what a first call allocates once (the code paths, the sym lookups) is not what a probe costs
     .qetl.reference.persist.prices[`measure;`demo_books;par;1#sy;1#ve;1#at];

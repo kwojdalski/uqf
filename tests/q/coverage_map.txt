@@ -959,6 +959,7 @@ src/etl/core/reference_library.q	.qetl.reference.add_trades	test_docstring_examp
 src/etl/core/reference_library.q	.qetl.reference.blend	test_docstring_examples.q,test_reference_combines.q
 src/etl/core/reference_library.q	.qetl.reference.capped	test_docstring_examples.q,test_reference_combines.q
 src/etl/core/reference_library.q	.qetl.reference.day_volume	test_docstring_examples.q,test_reference_combines.q
+src/etl/core/reference_library.q	.qetl.reference.held	test_docstring_examples.q,test_mapped_heap.q,test_reference_combines.q,test_reference_persistent.q
 src/etl/core/reference_library.q	.qetl.reference.drop_trades	test_docstring_examples.q,test_reference_combines.q
 src/etl/core/reference_library.q	.qetl.reference.fill_price	test_docstring_examples.q,test_reference_consolidated.q,test_reference_starter.q,test_variant_run.q
 src/etl/core/reference_library.q	.qetl.reference.level_price	test_docstring_examples.q,test_reference_starter.q,test_variant_run.q
