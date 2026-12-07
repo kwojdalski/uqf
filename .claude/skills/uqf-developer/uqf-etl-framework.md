@@ -159,8 +159,8 @@ Optional keys: `procname` (default `<job>1`), `on_batch`, `on_timer` with
 - Windows are half-open `[range_from;range_to)`; `source_version` is required,
   never an optional filter. A window covered at this version is skipped; at a
   different version it is refetched. Re-running the same command is the resume.
-- Declared dependencies resolve through `.servers` in
-  `core/worker_dependencies.q` - the one file `etl-layering` lets read it.
+- `core/worker_dependencies.q` is the one file `etl-layering` lets read
+  `.servers` (`procname_of`, for a query's log line).
 - `twin_of` (on a worker) names the streaming job it refills; with a shared
   `transform` a refill re-derives exactly what the job publishes (`core/twin.q`,
   checked from both ends and at the end of a full load).

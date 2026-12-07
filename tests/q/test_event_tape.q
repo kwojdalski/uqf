@@ -412,8 +412,8 @@
 
 / --- the events worker's contract methods (#185 coverage) ----------------
 
-/ Same gap the demo_deals worker had: five delegators that
-/ require_contract checks EXIST and nothing calls. qcov reported each as an
+/ Same gap the demo_deals worker had: five delegators that define
+/ stamps and nothing calls. qcov reported each as an
 / uncovered statement. The one that matters most here is `facts`, which is
 / this worker's own code rather than a delegation - it is the hook that
 / attaches materialisation metadata, and an empty window must not make it
@@ -423,7 +423,7 @@
     ok:all {[nm] 100h=type value ` sv `.qpipe.job.demo_events_backfill,nm} each .qetl.job.bounded.state.bounded_worker_methods;
     .qunit.assertEquals[ok;1b;"every required method is a function, not merely a name"]};
 
-/ Called, not just declared. Existence is what require_contract checks; that
+/ Called, not just declared. Existence is what define guarantees; that
 / each one reaches the shell with its arguments intact is what nothing did.
 .qt.qpipe.event_tape.test_the_events_worker_spec_delegates:{[t]
     .qpipe.job.demo_events_backfill.init .qt.qpipe.event_tape.espec[0;10];
