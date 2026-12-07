@@ -464,13 +464,32 @@
 
 .qt.qtorq.pipeline.test_plant_roll_is_a_day_before_the_plants_next_roll:{[t]
     / the plant's own boundary, whatever zone the host or this process is in (#2191)
-    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D)};2026.10.10D00:00:00;"asked of the plant: its next roll less a day"]};
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D;0Np)};2026.10.10D00:00:00;"a plant that keeps no log record: its next roll less a day"]};
 
 / #3261: on the day a roll zone springs forward the day is 23 hours long: London's next roll is 23:00 UTC, and the log
 / began at the previous local midnight, 00:00 UTC - not a whole day before.
 .qt.qtorq.pipeline.test_plant_roll_moves_with_the_roll_zones_offset_change:{[t]
-    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.03.29D23:00:00;0D01 0D)};2026.03.29D00:00:00;"spring forward: 23 hours"];
-    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.10.26D00:00:00;0D 0D01)};2026.10.24D23:00:00;"fall back: 25 hours"]};
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.03.29D23:00:00;0D01 0D;0Np)};2026.03.29D00:00:00;"spring forward: 23 hours"];
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.10.26D00:00:00;0D 0D01;0Np)};2026.10.24D23:00:00;"fall back: 25 hours"]};
+
+/ #3342 TIME3-1: TorQ computes each roll with the offset in force at the PREVIOUS roll, so a 17:00 New York plant rolled at 22:00 UTC on
+/ 2026-03-08, and twice on 2026-11-01 (21:00 and 22:00 UTC). Derived from its next roll and the zone's rules the start was an hour early on
+/ 03-08 and 24 hours early for the one-hour log of 11-01. The plant's own record of when it opened the day's logs is the answer.
+.qt.qtorq.pipeline.test_plant_roll_is_when_the_plant_opened_the_days_logs:{[t]
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.03.09D21:00:00;-0D04 -0D04;2026.03.08D22:00:00)};2026.03.08D22:00:00;"spring: the roll ran at 22:00 UTC, not the rules' 21:00"];
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.11.01D22:00:00;-0D05 -0D04;2026.11.01D21:00:00)};2026.11.01D21:00:00;"the one-hour log of 11-01 began at 21:00 that day, not a day before"]};
+
+/ The plant side of plant_roll, run here against a stand-in of the STP's state (put back after): the earliest log it opened, in UTC.
+.qt.qtorq.pipeline.test_plant_roll_reads_the_stps_log_record:{[t]
+    names:`.stpm.metatable`.eodtime.dailyadj`.eodtime.rolltimezone`.tz.t;
+    had:{[n] @[{[n] (1b;get n)};n;{[e] (0b;::)}]} each names;
+    `.eodtime.dailyadj set 0D;
+    `.eodtime.rolltimezone set `uqf_roll;
+    `.tz.t set ([] timezoneID:enlist `uqf_roll; gmtDateTime:enlist 1970.01.01D00:00:00.000000000; adjustment:enlist -0D05);
+    `.stpm.metatable set ([] seq:1 2i; logname:`a`b; start:2026.03.08D22:00:00.001 2026.03.08D23:00:00);
+    got:@[{.qtorq.plant_roll {[q] value ssr[q;".eodtime.nextroll";"2026.03.09D21:00:00"]}};::;{[e] `threw,e}];
+    {[n;h] $[first h; n set last h; ![` sv -1_` vs n;();0b;enlist last ` vs n]]}'[names;had];
+    .qunit.assertEquals[got;2026.03.08D22:00:00.001;"the earliest log the STP opened today"]};
 
 .qt.qtorq.pipeline.test_plant_day_is_the_day_of_the_plants_current_log_directory:{[t]
     root:.qt.qtorq.pipeline.plant_root[];

@@ -142,8 +142,10 @@ def fence(
             )
         )
     # the previous roll is one native day back in the roll zone: 23 or 25 hours on a day the
-    # clocks change, so "24 hours" admitted runs into the hour after a DST roll (#3249)
-    since = now - writer_calendar.previous_roll(state, roll)
+    # clocks change, so "24 hours" admitted runs into the hour after a DST roll (#3249); and
+    # TorQ rolls with the offset of the roll before, so near a change it is the LATEST the
+    # roll can have been, which can be after now: no less than zero minutes, then (#3342)
+    since = max(now - writer_calendar.previous_roll(state, roll), timedelta(0))
     if since < guard:
         blockers.append(
             blocker(

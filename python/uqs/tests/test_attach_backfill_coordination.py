@@ -898,6 +898,31 @@ def test_the_last_end_of_day_is_one_native_day_back_not_24_hours_on_a_dst_day():
     assert after.facts["minutes_since_roll"] == "30"
 
 
+@pytest.mark.parametrize(
+    ("rolled", "next_roll"),
+    [
+        # TorQ rolls with the offset in force at the PREVIOUS roll (eodtime.q's adjtime reads .z.p):
+        # spring, it rolled at 22:00Z (EST) and reported the next at 21:00Z (EDT)
+        ("2026.03.08D22:00:00.000000000", "2026.03.09D21:00:00.000000000"),
+        # autumn, it rolled at 21:00Z (EDT) and reported the next at 21:00Z (EST, 16:00 local)
+        ("2026.10.31D21:00:00.000000000", "2026.11.01D21:00:00.000000000"),
+    ],
+)
+def test_the_after_roll_fence_holds_ten_minutes_after_a_dst_roll_as_torq_makes_it(
+    rolled, next_roll
+):
+    """#3342 TIME3-2: the fence took the previous roll for one wall-clock day before the next,
+    an hour before TorQ's actual roll on both transition days, said 70 minutes had passed
+    when 10 had, and admitted a backfill into the stack's sort, merge and reload."""
+    now = rolled.replace("D22:00", "D22:10").replace("D21:00", "D21:10")
+    state = NEW_YORK_DST | {"now": now, "next_roll": next_roll}
+    found: list = []
+    backfill_fence.fence(state, [], timedelta(hours=1), found)
+    after = [f for f in found if f.code == "eod-fence" and f.facts["window"] == "after-roll"]
+    assert after, [f.facts for f in found]
+    assert int(after[0].facts["minutes_since_roll"]) <= 10
+
+
 def test_the_runner_is_told_the_roll_zone_so_each_date_gets_its_own_offset():
     """TIME-2: the adjustment writer_state reports is today's; the runner was given only it, and
     applied it to every date it wrote."""
