@@ -80,12 +80,17 @@ def holders(
     paths: UqsPaths, base_port: int | None, procs: str = "all", timeout: float | None = 10
 ) -> list[Holder]:
     """Processes of any OTHER stack on a port that `procs` of this one would
-    use (`all`: every startwithall=1 process this runtime declares)."""
+    use on this host (`all`: every startwithall=1 process this runtime declares)."""
     base = paths.runtime_declaration.resolve_base_port(base_port)
+    # Only rows that start on this host, as squatters filters them: a port
+    # this stack uses only on another host is not one a start here binds.
+    here = alive.torq_hostnames()
     ours = {
         int(row["port"]): row["procname"]
         for row in alive._process_rows(paths, base)
-        if str(row.get("port", "")).isdigit() and _needed(row, procs)
+        if str(row.get("port", "")).isdigit()
+        and _needed(row, procs)
+        and alive.starts_here(row.get("host", "localhost"), here)
     }
     found = []
     # Both sides resolved, as alive.stoppable compares them: the same data

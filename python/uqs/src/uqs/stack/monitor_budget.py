@@ -85,17 +85,26 @@ def _vendored_monitor_connections(paths: UqsPaths) -> list[str]:
 
         CONNECTIONS:`discovery`rdb`hdb`...`sortworker
 
-    Returns [] if the file or the line is not found, which makes the
-    override below a no-op rather than a truncation - losing nine
-    subscriptions would be a far worse failure than not adding one.
+    An app layer whose settings do not set it leaves TorQ's own base layer
+    (config/settings/monitor.q) in force, as TorQ loads them - and that one
+    says `ALL, which is every proctype and the saturation this module exists
+    to prevent (#3390). So the base layer is read next, and `ALL comes back
+    as ["ALL"] for _monitor_connections to expand.
+
+    Returns [] if neither file has the line, which makes the override below
+    a no-op rather than a truncation - losing nine subscriptions would be a
+    far worse failure than not adding one.
     """
-    settings = paths.torqapphome / "appconfig" / "settings" / "monitor.q"
-    if not settings.is_file():
-        return []
-    for line in settings.read_text().splitlines():
-        stripped = line.strip()
-        if stripped.startswith("CONNECTIONS:`"):
-            return [part for part in stripped[len("CONNECTIONS:") :].split("`") if part]
+    for settings in (
+        paths.torqapphome / "appconfig" / "settings" / "monitor.q",
+        paths.torqhome / "config" / "settings" / "monitor.q",
+    ):
+        if not settings.is_file():
+            continue
+        for line in settings.read_text().splitlines():
+            stripped = line.split("//")[0].strip()
+            if stripped.startswith("CONNECTIONS:`"):
+                return [part for part in stripped[len("CONNECTIONS:") :].split("`") if part]
     return []
 
 
@@ -203,12 +212,15 @@ def monitor_connection_plan(
 MONITOR_QUIET_EXTRAS = "-.servers.DEBUG 0"
 
 
-def _monitor_connections(paths: UqsPaths) -> list[str]:
+def _monitor_connections(paths: UqsPaths, rows: list[dict[str, str]]) -> list[str]:
     """Every proctype monitor1 would subscribe to with no budget: the vendored
-    list plus this tree's extras. [] when the vendored list cannot be read."""
+    list plus this tree's extras. [] when the vendored list cannot be read.
+    TorQ's `ALL is every proctype in `rows` but the monitor's own."""
     connections = _vendored_monitor_connections(paths)
     if not connections:
         return []
+    if connections == ["ALL"]:
+        connections = sorted({t for r in rows if (t := r.get("proctype", "")) and t != "monitor"})
     return connections + [p for p in MONITOR_EXTRA_CONNECTIONS if p not in connections]
 
 
@@ -227,9 +239,10 @@ def monitor_dropped(
     monitor1 is not among what starts - no collector, nothing given up.
     """
     fleet = planned_fleet(rows, selected)
-    if not any(r.get("procname") == "monitor1" and r.get("startwithall") == "1" for r in fleet):
+    # By proctype: a monitor1 renamed through an override is still the monitor.
+    if not any(r.get("proctype") == "monitor" and r.get("startwithall") == "1" for r in fleet):
         return []
-    connections = _monitor_connections(paths)
+    connections = _monitor_connections(paths, rows)
     if not connections:
         return []
     dropped = monitor_connection_plan(connections, fleet, profiles.licence_limit())[1]
@@ -251,7 +264,7 @@ def monitor_connection_extras(
     . It REPLACES rather than appends, which is why the vendored list
      is read back above and passed through in full.
     """
-    connections = _monitor_connections(paths)
+    connections = _monitor_connections(paths, rows)
     if not connections:
         return ""
     fleet = planned_fleet(rows, selected)
