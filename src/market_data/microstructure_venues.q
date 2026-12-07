@@ -84,7 +84,11 @@
 / quote best_mid_across_venues prices from, for a consumer that publishes
 / the sides too (last_value, #990). Same rules: per venue the latest top at
 / or before the target, dropped when older than max_age; a side with no
-/ live venue is null, and so is the mid.
+/ live venue is null, and so is the mid. A crossed consolidated book - one
+/ venue's bid above another's ask - is returned as it is (#3145 REF-18): each
+/ consumer decides, and they differ. last_value drops it, bench_consolidated_mid
+/ is null there, bench_best_venue keeps each side's touch (it could be traded),
+/ and posbook marks by its mid.
 / @param tob top of book rows: table time, sym, venue, bid, ask
 / @param targets table sym, time - the instants to price
 / @param max_age the oldest a venue's book may be and still count: a timespan, 0Nn (or 0Wn) for no limit, as for every other max_age
