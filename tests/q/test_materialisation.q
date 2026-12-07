@@ -570,6 +570,17 @@
     .qunit.assertEquals[count .qetl.coverage.history[`ds1;`;`v1];2;
         "both the withdrawn claim and its replacement remain on record"]};
 
+/ #3402: recorded_at<=as_of<superseded_at - the recorded bound was held by a test,
+/ the superseded one was not, so `as_of<=superseded_at` passed every suite.
+.qt.qetl.coverage.test_a_read_at_the_supersession_instant_no_longer_sees_the_claim:{[t]
+    .qetl.coverage.stage_completion[`ds1;`;`v1;.qt.qetl.coverage.d[1];.qt.qetl.coverage.d[2];10];
+    .qetl.coverage.supersede[`ds1;`;`v1;.qt.qetl.coverage.d[1];.qt.qetl.coverage.d[2]];
+    withdrawn:first exec superseded_at from .qetl.coverage.history[`ds1;`;`v1];
+    .qunit.assertEquals[count .qetl.coverage.valid_at[`ds1;`;`v1;withdrawn];0;
+        "at the instant it was withdrawn, the claim is no longer true"];
+    .qunit.assertEquals[count .qetl.coverage.valid_at[`ds1;`;`v1;withdrawn-1];1;
+        "a nanosecond before, it still was"]};
+
 .qt.qetl.coverage.test_current_rows_use_infinity_not_null:{[t]
     / 0Wp, not 0Np. A null would make `as_of<superseded_at` false for every
     / current row, so a fully published range would read as empty - a
