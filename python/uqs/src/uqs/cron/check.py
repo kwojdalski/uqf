@@ -130,13 +130,18 @@ def run_plan(e: Entry, parsed: Parsed, runner: Runner) -> dict[str, Any] | None:
         raise UqsError(f"`uqs {' '.join(args)}` printed no plan document") from None
 
 
+def _instant(text: Any) -> datetime:
+    return datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+
+
 def refuse_in_fence(e: Entry, plan: dict[str, Any], now: datetime) -> None:
     """Refuse an entry whose next runs fall within the attachment's end-of-day fence:
     `eod_guard_minutes` either side of its writers' daily roll, as the plan reports it.
 
-    A roll kept on a local calendar (the plan's `calendar` is not empty) can move an
-    hour with a clock change, and the plan names no zone to say when: a later day's
-    roll is held to the fence at its time and an hour either side."""
+    The plan reports each day's roll (`next_rolls`), walked through any clock change
+    in the writers' roll zone, and each is held to the fence exactly (UQSREST-12). A
+    plan from before then reports only the next: on a local calendar a later day's roll
+    is then held to the fence at its time and an hour either side."""
     co = plan.get("plan", plan).get("coordination") or {}
     roll_text, guard_min = co.get("next_roll"), co.get("eod_guard_minutes")
     if not roll_text or guard_min is None:
@@ -144,14 +149,20 @@ def refuse_in_fence(e: Entry, plan: dict[str, Any], now: datetime) -> None:
             f"the plan for {e.name} does not report its writers' next roll, so whether the "
             "entry's time is inside the end-of-day fence cannot be told"
         )
-    roll = datetime.fromisoformat(str(roll_text).replace("Z", "+00:00"))
+    roll = _instant(roll_text)
     guard = timedelta(minutes=int(guard_min))
-    local = bool(co.get("calendar"))
+    calendar = str(co.get("calendar") or "")
+    reported = co.get("next_rolls")
+    exact = [_instant(r) for r in reported] if reported else None
     runs = schedule.next_runs(e.parsed, e.tz, now, 1 << 30, until=now + FENCE_HORIZON)
     for run in runs:
         days = round((run - roll).total_seconds() / 86_400)
-        shifts = (-_DST_SHIFT, timedelta(0), _DST_SHIFT) if local and days else (timedelta(0),)
-        near = [roll + timedelta(days=days) + s for s in shifts]
+        if exact and days >= 0 and run <= exact[-1] + timedelta(hours=12):
+            near = exact
+        else:
+            band = calendar and days
+            shifts = (-_DST_SHIFT, timedelta(0), _DST_SHIFT) if band else (timedelta(0),)
+            near = [roll + timedelta(days=days) + s for s in shifts]
         nearest = min(near, key=lambda r: abs(run - r))
         if abs(run - nearest) < guard:
             raise UqsError(

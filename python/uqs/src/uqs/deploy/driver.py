@@ -29,6 +29,7 @@ from uqs.deploy import (
     overrides,
     site_edits,
 )
+from uqs.deploy import previous as previous_release
 from uqs.deploy.artifact import Artifact, ReleaseError, release_runtime
 from uqs.deploy.config import Config, DeployError, load_artifact, redact
 from uqs.deploy.lock import LockLost
@@ -160,7 +161,7 @@ def _run(
     overrides.settle(report.exceptions, overrides.BREAK_LOCK, broke, said)
     release: str | None = None
     try:
-        state = dep.locked_state()
+        state = previous_release.locked_state(dep)
     except BaseException:
         # Ctrl-C too: nothing is changed yet, so nothing holds the lock (#2978)
         dep.release_lock()
@@ -206,12 +207,15 @@ def _run(
             record = converted_override.write(dep, release, facts)
             report.exceptions.append(overrides.converted(record))
             start_env[ATTEMPT_VAR] = record["attempt"]
+        report.profile_processes = started_by(cfg.profile, [])
         # Before anything is stopped or started: a push killed outright from
         # here on leaves a release whose report says `running`, which prune
         # will not remove and status reports as a push in progress (#1664).
         dep.write_report(release, report)
         if previous:
-            prev_profile, prev_procs, prev_extra, prev_env = dep.previous_processes(previous)
+            prev_profile, prev_procs, prev_extra, prev_env = previous_release.processes(
+                dep, previous
+            )
             log.info("stopping release {}'s processes", previous)
             # Set before the stop, not after: a stop that fails part-way has
             # still taken some of them down, and rollback must start them.

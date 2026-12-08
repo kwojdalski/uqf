@@ -231,3 +231,13 @@ def read(path: Path | str, *, binary: bool = False) -> str | bytes | None:
         return target.read_bytes() if binary else target.read_text(encoding="utf-8")
     except FileNotFoundError:
         return None
+
+
+def rotate(path: Path | str, to: Path | str) -> bool:
+    """Rename the real file `path` names to `to` in one rename, replacing it: a log's
+    generation moved aside (cron/retention.py). False when there is no such file."""
+    try:
+        os.replace(real(path), to)
+    except FileNotFoundError:
+        return False
+    return True

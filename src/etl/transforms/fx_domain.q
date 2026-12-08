@@ -124,12 +124,16 @@
 
 / ------------------------------------------------------------------ MEASURES
 
-/ The pip factor of each instrument: how many pips are one price unit.
+/ The pip factor of each instrument: how many pips are one price unit. A pair
+/ whose quote currency has no pip-size decision (.qf.px.pip_decided) gets a null
+/ factor: the convention cannot route it, so its row is refused anyway, and one
+/ such row must not throw away the batch (#3145 REF-15).
 / @param syms instruments, currency pairs
-/ @return a long per instrument
-/ @eg .qpipe.transform.fx_domain.pip_factor_of[`EURUSD`USDJPY`EURUSD]  ->  10000 100 10000
+/ @return a long per instrument, null where no pip size is decided
+/ @eg .qpipe.transform.fx_domain.pip_factor_of[`EURUSD`USDJPY`EURUSD`USDRUB]  ->  10000 100 10000 0N
 .qpipe.transform.fx_domain.pip_factor_of:{[syms]
     pairs:distinct syms;
+    pairs:pairs where .qf.px.pip_decided pairs;
     `long$(pairs!.qf.px.pip_factor pairs) syms}
 
 / Pips of a price difference, signed by the side: positive when the market moved
