@@ -218,7 +218,9 @@ Under messier delivery they can differ, and each case leaves a trace:
   a second set would leave a reader two answers. The live row is the first
   delivery's; the refill, which sees every delivery, scores the last.
 - **A book that arrives out of order within one source**, after the execution
-  was already scored, is not seen live; the refill's as-of uses it.
+  was already scored, is not seen live; the refill's as-of uses it. The live job
+  counts such books per job in `.qetl.job.stream.horizons.reordered` and logs a
+  warning for each batch that holds one.
 - **An execution given up on at `expire_after`** is still scored live on the
   books held, so a horizon its books never covered is `unavailable`, as the
   refill publishes it; the event and the reason are in `expired`.

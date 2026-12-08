@@ -119,6 +119,39 @@
     latest:o last each value group series#hist o;
     hist asc (til[count hist] except old),latest}
 
+/ Per job, how many reference rows arrived behind a newer row of their own series (LIVE-3).
+.qetl.job.stream.horizons.reordered:(`symbol$())!`long$()
+
+/ Count, and log, the reference rows of a batch that arrived out of order within their series (a source's rows
+/ for one key, retain_by): stamped before a row of the same series already held or earlier in the batch. LIVE-3:
+/ readiness reads how far each series has advanced, so an event already scored never saw such a row, where the
+/ bounded twin's as-of uses it. Live cannot wait for a reordering nobody bounds; it names it instead.
+/ @param name the job
+/ @param d the job's declaration
+/ @param x the reference rows of one batch, before they are buffered
+/ @return how many arrived behind
+/ @eg .qetl.job.stream.horizons.note_reordered[`eg;`retain_by`reference_time!(enlist `sym;`time);([] time:`timestamp$(); sym:`symbol$())]  ->  0
+.qetl.job.stream.horizons.note_reordered:{[name;d;x]
+    if[`keep in key d; x:x where (d`keep) x];
+    if[0=count x; :0];
+    rb:(),d`retain_by; rt:d`reference_time;
+    held:@[get;` sv (.qetl.job.stream.namespace name),`history;{[e] ()}];
+    at:x rt; g:group rb#x;
+    / the newest row of the same series before each row of the batch, and the newest held
+    cm:@[(count x)#0Np;raze value g;:;raze maxs each at value g];
+    behind:at<cm;
+    / a buffer shared with another job that read this batch first already ends with it (horizon_shared.q)
+    if[98h=type held; if[all (cols held) in cols x; if[(count held)>=count x;
+        if[((cols held)#x)~(neg count x)#held; held:(neg count x)_held]]]];
+    if[98h=type held; if[count held;
+        gh:group rb#held;
+        behind:behind or at<((key gh)!max each (held rt) value gh) rb#x]];
+    if[0=n:`long$sum behind; :0];
+    .qetl.job.stream.horizons.reordered[name]:n+0^.qetl.job.stream.horizons.reordered name;
+    .qetl.log.ch.warn[`transform;"reference rows arrived behind a newer row of their own source - an event already scored did not see them; the bounded twin's as-of does";
+        (enlist[`transform]!enlist name),enlist[`rows]!enlist n];
+    n}
+
 / The earliest instant any of a job's pending events can still ask about, before its lookback: the oldest
 / pending event time, or, with nothing pending, one horizon before now; moved back by the job's lateness, since
 / a late event may be older than everything pending but not than now less the lateness. What a trim keeps
