@@ -160,6 +160,7 @@ def _write_lock(
     *,
     wait_s: int | str = 0,
     op: str = "",
+    code: Path | None = None,
 ) -> str:
     """Acquire or release the HDB root's write lock through q, for this pid.
 
@@ -167,10 +168,11 @@ def _write_lock(
     not resolved: .qetl.io.hdb_lock computes the path, so both sides agree.
     `hdb` is a root named by --hdb; None, this runtime's. An acquire waits up to
     `wait_s` seconds for a live holder - WRITER_WAIT: as long as a backfill's
-    write waits - and records `op` as what holds the lock.
+    write waits - and records `op` as what holds the lock. `code` is the checkout
+    lock.q loads src/ from; None, the runtime's repository root.
     """
     result = _run_lock_script(
-        paths, q, env, action, paths.repo_root, hdb or paths.hdb_dir, wait_s=wait_s, op=op
+        paths, q, env, action, code or paths.repo_root, hdb or paths.hdb_dir, wait_s=wait_s, op=op
     )
     tag = "LOCKED|" if action == "acquire" else "RELEASED|"
     lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
