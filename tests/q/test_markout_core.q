@@ -739,3 +739,15 @@
     d:([] venue:`a`a`a; sym:`x`y`x; fill_id:("42";"42";"42"); price:1 2 3f);
     kept:.qpipe.transform.markout_core.last_delivery d;
     .qunit.assertEquals[(kept`sym;kept`price);(`y`x;2 3f);"one per (venue; sym; id): y's trade, and x's last delivery"]};
+
+/ CORE-17 (#3144, open): t0 reads the book AT OR BEFORE the fill, as the contract says, so a book stamped at the
+/ fill's own nanosecond sets ref_t0 - even one the fill itself may have caused. Reading strictly before is a formula
+/ change (a contract_version bump); this pins the rule so changing it is a decision.
+.qt.qpipe.transform.markout_core.test_a_book_at_the_fills_own_nanosecond_sets_ref_t0:{[tc]
+    t:.qt.qpipe.transform.markout_core.t;
+    m:.qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`USDJPY;`a;`venue;149.9;149.9],
+        .qt.qpipe.transform.markout_core.bk[t;`USDJPY;`a;`venue;150.2;150.2],
+        .qt.qpipe.transform.markout_core.bk[t+0D00:00:09;`USDJPY;`a;`venue;150.3;150.3];
+    r:.qt.qpipe.transform.markout_core.calc[.qt.qpipe.transform.markout_core.sp[()!()];.qt.qpipe.transform.markout_core.fill[`USDJPY;1;1e6;150f;`f1;`venue];m];
+    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[enlist .qt.qpipe.transform.markout_core.at[r;`total;.qt.qpipe.transform.markout_core.ten_s;`ref_t0];enlist 150.2];
+        "the book at the fill's instant, not the one a second before"]};
