@@ -1075,3 +1075,25 @@
     o:`target`row_key`time_column`range_from`range_to`partition_column`partition!(`t;`id;`time;2026.09.15D00:00;2026.09.16D00:00;`venue;`B);
     r:.qetl.io.resolve[`replace;held;batch;o];
     .qunit.assertEquals[r;([] time:2026.09.15D10:00 2026.09.15D10:00; venue:`A`B; id:1 1; px:1 9f);"A's row stays, B's is replaced"]};
+
+/ #3157 ARCH-6: a process that loaded the HDB writer without the plant, the pointer columns or the compression policy -
+/ as the lock-only loaders do - once sorted by the default, skipped the row numbers and wrote uncompressed, saying
+/ nothing. Each step now refuses by name. Run in a child that loads what scripts/hdb/lock.q loads, and nothing else.
+.qt.qetl.io.test_a_writer_step_whose_module_was_never_loaded_is_refused_by_name:{[t]
+    dir:first system "mktemp -d";
+    (hsym `$dir,"/child.q") 0: (
+        "\\l src/etl/core/backfill_state.q";
+        "\\l src/etl/core/lock_wait.q";
+        "\\l src/etl/core/io_hdb.q";
+        "\\l src/etl/core/io_hdb_claims.q";
+        "f:{[g] @[{(1b;x[])};g;{(0b;x)}]};";
+        "{-1 \"STEP|\",$[first x; \"ran\"; last x]} each f each ({.qetl.io.declared_rule`t};{.qetl.io.assign_row_ids[`:x/;`t]};{.qetl.io.write_triple[`t;`:x/]});";
+        "exit 0");
+    out:system "env ",.qt.support.q_interpreter[]," ",dir,"/child.q -q < /dev/null 2>&1";
+    system "rm -rf ",dir;
+    got:5_/:out where out like "STEP|*";
+    .qunit.assertEquals[got;(
+        "io_hdb: the sort rule of t needs .qetl.plant.sort_rules - load src/etl/plant_registry.q (src/etl/init.q loads it)";
+        "io_hdb: the row numbers of t needs .qetl.plant.row_ids - load src/etl/plant_tables.q (src/etl/init.q loads it)";
+        "io_hdb: the compression of t needs .qetl.compression.for_write - load src/etl/core/compression.q (src/etl/init.q loads it)");
+        "the sort rule, the row numbers and the compression each refuse, naming the module to load"]};

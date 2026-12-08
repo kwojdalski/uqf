@@ -483,16 +483,31 @@
     existing:flip {x til count x} each flip select from tbl;
     enlist (part;d;.qetl.io.plain existing where not hit)}
 
+/ Private: refuse, by name, a writer step whose module this process never loaded (#3157 ARCH-6).
+/ The plant, the pointer columns and the compression policy load after this file, so they are
+/ read at call time; a lock-only loader (scripts/hdb/lock.q) loads this file without them and
+/ never writes. A writer without them once wrote unsorted, unnumbered or uncompressed
+/ partitions and said nothing.
+/ @param step what needs the module, for the message
+/ @param probe the namespace and the name in it the module defines, as `ns`name
+/ @param file the file that defines it
+/ @return the generic null when the module is loaded
+/ @throws error naming the step, the missing name and the file to load
+/ @private
+.qetl.io.require_module:{[step;probe;file]
+    if[(last probe) in key first probe; :(::)];
+    '"io_hdb: ",step," needs ",string[` sv probe]," - load ",file," (src/etl/init.q loads it)"}
+
 / Private: the declared sort rule of `tbl` as column -> attribute in sort order
 / (` for none), or the empty dictionary when the table declares none (#1861).
-/ .qetl.plant is loaded after this file, so it is read at call time, and a
-/ process that never loaded it - or a table the plant does not know, as a
-/ scoped writer's - has no rule: the default applies.
+/ A table the plant does not know, as a scoped writer's, has no rule: the
+/ default applies. A process that never loaded the plant is refused.
 / @param tbl the table
 / @return a dictionary of sort column to attribute, empty when nothing is declared
+/ @throws error when .qetl.plant is not loaded
 / @private
 .qetl.io.declared_rule:{[tbl]
-    if[not `sort_rules in key `.qetl.plant; :(`symbol$())!`symbol$()];
+    .qetl.io.require_module["the sort rule of ",string tbl;`.qetl.plant`sort_rules;"src/etl/plant_registry.q"];
     exec column!att from .qetl.plant.sort_rules where table=tbl}
 
 / Private: how a partition of `tbl` with columns `c` is finished: the declared
@@ -523,7 +538,8 @@
 / @param tbl the table
 / @private
 .qetl.io.assign_row_ids:{[part;tbl]
-    if[not `row_ids in key `.qetl.plant; :(::)];
+    .qetl.io.require_module["the row numbers of ",string tbl;`.qetl.plant`row_ids;"src/etl/plant_tables.q"];
+    .qetl.io.require_module["the pointer columns of ",string tbl;`.qetl.mapped.pointers`write;"src/etl/core/mapped_pointers.q"];
     if[not tbl in key .qetl.plant.row_ids; :(::)];
     col:.qetl.plant.row_ids tbl;
     base:-1_string part;
@@ -532,7 +548,7 @@
     if[(not col in c) or 0=count others; :(::)];
     (hsym `$base,"/",string col) set til count get hsym `$base,"/",string first others;
     / the pointer columns of the table's declared conditions (#3000) lie on the same final order
-    if[`write in key `.qetl.mapped.pointers; .qetl.mapped.pointers.write[part;tbl]];}
+    .qetl.mapped.pointers.write[part;tbl];}
 
 / Private: sort a staged partition by its rule, put each attribute on, and number its rows.
 / @private
@@ -541,14 +557,14 @@
     .qetl.io.assign_row_ids[part;tbl]}
 
 / Private: what this partition is compressed with when it is finished: the
-/ table's write-time triple, or the empty list. Nothing where the policy module is
+/ table's write-time triple, or the empty list; refused where the policy module is
 / not loaded. On PeachQ v0.92 the sort compresses under .z.zd as on KDB-X, but -19!
 / is 'nyi, and a column override is applied with it (.qetl.compression.apply_columns,
 / #2153): so there a table with an override is left uncompressed rather than
 / compressed only in part.
 / @private
 .qetl.io.write_triple:{[tbl;part]
-    if[not `for_write in key `.qetl.compression; :()];
+    .qetl.io.require_module["the compression of ",string tbl;`.qetl.compression`for_write;"src/etl/core/compression.q"];
     if[.qetl.io.on_peachq and count .qetl.compression.column_triples tbl; :()];
     .qetl.compression.for_write[tbl;part]}
 
