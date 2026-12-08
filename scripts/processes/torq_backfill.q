@@ -48,6 +48,9 @@
 /             write does with a row whose row_key is already there, for this
 /             run only, over the worker's declared strategy.
 /             `uqs job backfill --on-conflict` passes it.
+/   -window_order  optional: oldest_first (the default) or newest_first - the order this
+/             run does its windows in (src/etl/core/window_order.q).
+/             `uqs job backfill --window-order` passes it.
 /   -max_read_span  optional: a q timespan (0D12:00:00), the most one window may read - the
 /             window's width plus its source's read_margin (the reference lookback before
 /             it and the horizon reach after it). A run with a window over it is refused
@@ -259,6 +262,7 @@
              decl`width;.qproc.backfill.window_count[spec;decl`width])];
     oc:.qproc.backfill.use_on_conflict .Q.opt .z.x;
     if[not null oc; .qetl.log.ch.info[`config;"on_conflict for this run";(enlist[`worker]!enlist worker),enlist[`on_conflict]!enlist oc]];
+    .qetl.log.ch.info[`config;"window order";(enlist[`worker]!enlist worker),enlist[`window_order]!enlist .qetl.job.bounded.use_window_order["torq_backfill";.Q.opt .z.x]];
     md:.qproc.backfill.use_mode .Q.opt .z.x;
     .qetl.log.ch.info[`config;"mode";(enlist[`worker]!enlist worker),enlist[`mode]!enlist md];
     .qetl.io.use_no_lock .Q.opt .z.x;

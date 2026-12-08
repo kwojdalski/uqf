@@ -100,6 +100,7 @@
 / segmentations. A leaf - nothing else calls it - so removing it starts with this line; segment.q says the rest.
 \l src/etl/core/segment.q
 \l src/etl/core/worker_config.q
+\l src/etl/core/window_order.q
 \l src/etl/core/worker_runtime.q
 \l src/etl/core/worker_authority.q
 \l src/etl/core/worker_dependencies.q

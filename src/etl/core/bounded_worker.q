@@ -716,7 +716,7 @@
 
     .qetl.source.validate_fixture cfg`source;
     .qetl.log.ch.dbg[`config;"init: source fixture satisfies the contract";(enlist[`worker]!enlist worker),enlist[`source]!enlist cfg`source];
-    .qetl.job.bounded.require_replaceable worker;
+    .qetl.job.bounded.require_replaceable worker; .qetl.job.bounded.require_orderable worker;
     .qetl.job.bounded.spec worker}
 
 / The validate mode: is this a run that could start? Checks the declaration,
@@ -760,7 +760,7 @@
 .qetl.job.bounded.plan_only:{[worker;run_spec]
     v:.qetl.job.bounded.validate[worker;run_spec];
     .qetl.coverage.attach[];
-    cursor:.qetl.job.bounded.state.checkpoint_hint[worker;.qetl.job.bounded.spec worker];
+    cursor:.qetl.job.bounded.state.checkpoint_hint[worker;.qetl.window_order.stamped .qetl.job.bounded.spec worker];
     live:.qetl.source.has_credentials (.qetl.job.bounded.def worker)`source;
     had:.qetl.job.bounded.read_state[worker;`handle];
     was_live:.qetl.job.bounded.read_state[worker;`live];
@@ -855,7 +855,7 @@
 / checkpointed cursor was a hard lower bound. The plan takes no cursor at all
 / (#1648): coverage alone decides, so a cursor argument could only mislead.
 / @param worker the worker's name
-/ @return the windows still to do: table range_from, range_to
+/ @return the windows still to do, in the run's order (window_order.q): table range_from, range_to
 .qetl.job.bounded.plan:{[worker]
     cfg:.qetl.job.bounded.def worker;
     s:.qetl.job.bounded.spec worker;
@@ -890,7 +890,7 @@
     / the middle must not be bridged by a window spanning it.
     ws:raze {[width;w] .qetl.job.bounded.runtime.windows[w`range_from;w`range_to;width]}[cfg`width] each todo;
     .qetl.log.ch.dbg[`lifecycle;"planned";(enlist[`worker]!enlist worker),`gaps`windows`width!(count todo;count ws;cfg`width)];
-    ws}
+    .qetl.window_order.arrange ws}
 
 / ------------------------------------------------------- FETCH / PUBLISH
 
@@ -961,7 +961,7 @@
 / Save the cursor. Present because the contract requires it; the
 / write goes through .qetl.job.bounded.state so the checkpoint's spec-binding is not
 / re-implemented.
-.qetl.job.bounded.checkpoint:{[worker;cursor] .qetl.job.bounded.state.save_checkpoint[worker;.qetl.job.bounded.spec worker;cursor]}
+.qetl.job.bounded.checkpoint:{[worker;cursor] .qetl.job.bounded.state.save_checkpoint[worker;.qetl.window_order.stamped .qetl.job.bounded.spec worker;cursor]}
 
 / ------------------------------------------------------------------- RUN
 
@@ -1045,7 +1045,7 @@
     .qetl.job.bounded.advance_phase[worker;`running;""]; .qetl.job.bounded.pin_config worker; / pinned before anything is planned or fetched (bounded_pin.q)
     recovered:.qetl.job.bounded.recover_unfinished worker;
     replayed:.qetl.job.bounded.replay_reactions worker;
-    cursor:.qetl.job.bounded.state.checkpoint_hint[worker;.qetl.job.bounded.spec worker];
+    cursor:.qetl.job.bounded.state.checkpoint_hint[worker;.qetl.window_order.stamped .qetl.job.bounded.spec worker];
     windows:.qetl.job.bounded.once.limit[worker;.qetl.job.bounded.own[worker;`plan][]]; / --once: the first planned window only (bounded_once.q)
     .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`windows_planned;:;count windows]];
     if[0=count windows;
@@ -1309,15 +1309,15 @@
           {[worker;w;e] .qetl.log.ch.err[`lifecycle;"reactions to this window not queued";(enlist[`worker]!enlist worker),`range_from`range_to`error!(w`range_from;w`range_to;e)]}[worker;w]]];
     .qetl.job.bounded.write_state[worker;`progress;
         @[@[@[@[.qetl.job.bounded.read_state[worker;`progress];`windows_completed;+;1];`rows_published;+;r`rows_published];`rows_fetched;+;s`fetched];
-          `cursor;.qetl.job.bounded.advanced_to[worker];w`range_to]];
+          `cursor;.qetl.job.bounded.advanced_to[worker];.qetl.window_order.cursor[w`range_from;w`range_to]]];
     / FINISH WHAT IS BEHIND THIS WINDOW. Windows run in order, so a store can
     / finish whatever lies wholly before this one's end now rather than at
     / the run's end - the HDB writer sorts those partitions, and its on_ready
     / lets the deployment make them queryable while the run goes on. After
     / the cursor and coverage, so nothing is shown that the run has not
     / recorded. A no-op for a manager without flush, and on a dry run, which
-    / wrote nothing.
-    if[.qetl.job.bounded.runtime.allows`finish_store; .qetl.io.flush[.qetl.io.for_cfg cfg;w`range_to]];
+    / wrote nothing. Newest first, everything written is finished (window_order.q).
+    if[.qetl.job.bounded.runtime.allows`finish_store; .qetl.io.flush[.qetl.io.for_cfg cfg;.qetl.window_order.flush_upto w`range_to]];
     .qetl.hb.beat_window[worker];
     1b}
 
@@ -1458,32 +1458,20 @@
       (cfg`dataset;w`range_from;w`range_to;framework,declared);
       {[worker;w;e] .qetl.log.ch.err[`lifecycle;"run facts not recorded";(enlist[`worker]!enlist worker),`range_from`range_to`error!(w`range_from;w`range_to;e)]}[worker;w]]}
 
-/ Private: the new cursor, refusing any move that is not strictly forward.
+/ Private: the new cursor, refusing any move that is not strictly the way the run goes -
+/ forward, or back for a newest-first run (window_order.q, #3456).
 / .
-/ It was asked whether backfill is strictly oldest-first, and whether the order
-/ matters to correctness or only to observability. It is oldest-first by
-/ construction - windows[] builds starts as range_from+width*til n, and remaining
-/ hands back ascending sub-ranges. The order used to matter to CORRECTNESS:
-/ plan[] took this cursor as a hard lower bound, so a window processed out
-/ of order pushed the cursor past windows still uncovered and "they simply
-/ never got filled while that checkpoint stood". plan[] no longer does that
-/ - coverage decides what is left, and a gap behind the cursor is planned -
-/ so the consequence is gone. The invariant stays, because a cursor that
-/ moves backwards or stands still would still mean a window was processed
-/ out of the order the plan produced, which is a bug worth refusing loudly
-/ rather than one the new plan[] happens to survive.
-/ .
-/ So the ordering was load-bearing and unenforced. .qetl.job.continuous.advance already
-/ refuses a non-strictly-forward continuous cursor for a closely related
-/ reason; this is the same invariant on the bounded path, which had a plain
-/ assignment. One comparison, and the asymmetry is gone.
-/ @throws error when the cursor would stand still or move backwards
+/ The order no longer decides what gets filled: coverage plans every gap (#1648), where
+/ plan[] once took this cursor as a lower bound and a window done out of order hid those
+/ behind it for good. The check stays because such a cursor still means a window was done
+/ out of the order the plan gave - a bug worth refusing loudly. .qetl.job.continuous.advance
+/ holds the continuous cursor to the same rule.
+/ @throws error when the cursor would stand still or move against the run's order
 / @private
 .qetl.job.bounded.advanced_to:{[worker;current;next_cursor]
-    if[(not null current) and not next_cursor>current;
-        '"cursor for ",string[worker]," would move from ",string[current],
-         " to ",string[next_cursor]," - plan uses it as a lower bound, so a ",
-         "cursor that is not strictly forward skips windows that are still uncovered"];
+    if[not .qetl.window_order.advances[current;next_cursor];
+        '"cursor for ",string[worker]," would move from ",string[current]," to ",string[next_cursor],
+         " in a run that goes ",string[.qetl.window_order.current[]]," - a window was done out of the planned order"];
     next_cursor}
 
 / Private: a NILADIC publisher for one worker's pending batch. A projection

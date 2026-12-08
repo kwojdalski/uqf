@@ -48,7 +48,9 @@
 / nothing later in the run writes to them again, and finishing them now
 / rather than at the end is what lets a running HDB show a backfill day by
 / day. It reports how many partitions are still open, because a reload while
-/ one is mid-append would map a half-written, unsorted partition.
+/ one is mid-append would map a half-written, unsorted partition. A run that
+/ goes newest first passes 0Wp, and every partition written is finished after
+/ every window (window_order.q, #3456).
 / .
 / Neither tells a running HDB to reload: that needs the stack, so the
 / manager's on_ready does it, set by scripts/processes/torq_backfill.q.
@@ -384,6 +386,7 @@
         / 'splay), and turns an enumerated sym into plain symbols (so the
         / splayed `set` below throws 'type). Indexing keeps the enumeration.
         existing:$[()~key part; 0#rows; flip {x til count x} each flip select from get part];
+        rows:.qetl.io.without_superseded[existing;rows;o];
         r:.qetl.io.resolve[strategy;existing;rows;o];
         if[`fill=strategy; .qetl.io.log_fill[target;existing;rows;o`row_key]];
         (part;d;.qetl.io.plain r;.qetl.io.written[strategy;existing;rows;r;o`row_key])
@@ -680,11 +683,13 @@
 .qetl.io.finish_hdb:{[root;ignored]
     .qetl.io.finish_parts[root;distinct select dt, tbl from .qetl.io.touched where hdb_root=root]}
 
-/ Private: the partitions of this root dated wholly before `upto`, and how
-/ many of its partitions are still open after them.
+/ Private: the partitions of this root dated wholly before `upto` - every one
+/ written, when it is 0Wp: a newest-first run's (window_order.q) - and how many
+/ of its partitions are still open after them.
 / @private
 .qetl.io.flush_hdb:{[root;upto]
-    n:.qetl.io.finish_parts[root;distinct select dt, tbl from .qetl.io.touched where hdb_root=root, dt<.qetl.io.days_of[root;upto]];
+    before:$[0Wp=upto; 0Wd; .qetl.io.days_of[root;upto]];
+    n:.qetl.io.finish_parts[root;distinct select dt, tbl from .qetl.io.touched where hdb_root=root, dt<before];
     `finished`pending!(n;count distinct select dt, tbl from .qetl.io.touched where hdb_root=root)}
 
 \d .

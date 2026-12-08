@@ -159,6 +159,7 @@ def test_on_conflict_and_modes_are_read_from_q_not_copied():
     """`--on-conflict` and `--mode` offer q's own values (#818): the CLI
     spelling of a mode swaps q's underscore for a hyphen, and nothing else."""
     assert backfill.ON_CONFLICT == q_facts.IO_STRATEGIES
+    assert backfill.WINDOW_ORDERS == tuple(o.replace("_", "-") for o in q_facts.WINDOW_ORDERS)
     assert run_modes.MODES == tuple(m.replace("_", "-") for m in q_facts.RUN_MODES)
 
 

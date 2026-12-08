@@ -256,6 +256,25 @@
     hit:hit and inside;
     (existing where not hit or inside),fresh}
 
+/ The batch without the rows a LATER one already holds the key of, for a run that goes newest first (#3456).
+/ .
+/ An upsert keeps the row written last. Going forward that is the later row, so a correction wins; going back
+/ it is the EARLIER one, which would put the corrected value back. So there, a stored row whose time column is
+/ at or after the window's end stays, and the batch's row of that key is dropped. A stored row inside the
+/ window or before it is replaced as ever.
+/ @param existing the rows the target holds
+/ @param batch the rows being written
+/ @param opts as resolve takes them; keep_later present asks for this, judged by time_column and range_to
+/ @return the rows still to write - the batch itself when keep_later is not asked for
+/ @eg .qetl.io.without_superseded[([] id:1 2; t:2026.01.01D20:00 2026.01.01D09:00);([] id:1 2; t:2#2026.01.01D10:00);`row_key`time_column`range_to`keep_later!(`id;`t;2026.01.01D12:00;1b)]  ->  ([] id:enlist 2; t:enlist 2026.01.01D10:00)
+.qetl.io.without_superseded:{[existing;batch;opts]
+    if[not `keep_later in key opts; :batch];
+    kc:(),opts`row_key; tc:opts`time_column;
+    / a column missing from either side is resolve's to refuse, by name
+    if[not all ((kc,tc) in cols existing),kc in cols batch; :batch];
+    later:(kc#existing) where (`timestamp$existing tc)>=opts`range_to;
+    batch where not (kc#batch) in later}
+
 / Private: one cell of a general column is null: an atom null, or an empty list.
 / @private
 .qetl.io.empty_cell:{[x] $[0>type x; null x; 0=count x]}
@@ -371,6 +390,7 @@
     / The range is the window's, and opts`time_column is the column the window
     / was cut on, as the batch holds it (#972) - not `time, which a transform
     / may have moved.
+    batch:.qetl.io.without_superseded[existing;batch;opts];
     target set r:.qetl.io.resolve[opts`on_conflict;existing;batch;opts,enlist[`target]!enlist target];
     if[`fill=opts`on_conflict; .qetl.io.log_fill[target;existing;batch;opts`row_key]];
     .qetl.io.written[opts`on_conflict;existing;batch;r;opts`row_key]}
@@ -513,7 +533,7 @@
 / .
 / A manager without flush finishes nothing early and reports nothing open.
 / @param mgr the manager
-/ @param upto a timestamp - the end of the window just written
+/ @param upto a timestamp - the end of the window just written, or 0Wp to finish everything written so far
 / @return `finished`pending
 / @eg .qetl.io.flush[.qetl.io.memory;2026.01.03D00:00]  ->  `finished`pending!0 0
 .qetl.io.flush:{[mgr;upto]

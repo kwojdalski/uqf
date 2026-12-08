@@ -15,12 +15,11 @@ import typer
 
 from uqs import remedy, timerange
 from uqs.attach.backfill_forced import ANY_WRITER
-from uqs.cli.common import completion, safety
+from uqs.cli.common import completion, range_options, safety
 from uqs.cli.common.choices import ChoiceOpt, alternatives
 from uqs.cli.common.concepts import attach_opt
 from uqs.cli.common.json_out import JSON_HELP, emit
 from uqs.cli.common.pipelines import needs_pipelines
-from uqs.cli.common.range_options import DateOpt, LastOpt, MaxReadSpanOpt, RangeFromOpt, RangeToOpt
 from uqs.cli.common.shared import (
     JOB_OPERATIONS_PANEL,
     BasePortOpt,
@@ -80,10 +79,10 @@ def backfill(
             autocompletion=completion.backfill_workers,
         ),
     ],
-    range_from: RangeFromOpt = None,
-    range_to: RangeToOpt = None,
-    day: DateOpt = None,
-    last: LastOpt = None,
+    range_from: range_options.RangeFromOpt = None,
+    range_to: range_options.RangeToOpt = None,
+    day: range_options.DateOpt = None,
+    last: range_options.LastOpt = None,
     version: Annotated[
         str | None,
         typer.Option(
@@ -93,7 +92,8 @@ def backfill(
         ),
     ] = None,
     on_conflict: _OnConflictOpt = None,
-    max_read_span: MaxReadSpanOpt = None,
+    window_order: range_options.WindowOrderOpt = None,
+    max_read_span: range_options.MaxReadSpanOpt = None,
     mode: Annotated[
         str | None,
         typer.Option(
@@ -278,7 +278,7 @@ def backfill(
         )
     refused = launch_options.refusal(follow=follow, level=level, stop_on_exit=stop_on_exit)
     refused = refused or launch_options.once_refusal(once=once, once_timeout=None, follow=follow)
-    refused = refused or launch_options.read_span_refusal(max_read_span, attach)
+    refused = refused or launch_options.stack_run_refusal(max_read_span, window_order, attach)
     if refused is not None:
         _die(refused)
     if once and (attach is not None or mode in run_modes.READ_ONLY_MODES):
@@ -354,6 +354,7 @@ def backfill(
                 on_conflict=on_conflict,
                 mode=mode,
                 fixture=fixture,
+                **({"window_order": window_order} if window_order else {}),
                 **({"max_read_span": max_read_span} if max_read_span else {}),
                 **({"capture": True} if as_json else {}),
                 **({"once": True} if once else {}),

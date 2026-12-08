@@ -29,6 +29,7 @@
 \l src/etl/core/run.q
 \l src/etl/core/config_snapshot.q
 \l src/etl/core/worker_config.q
+\l src/etl/core/window_order.q
 \l src/etl/core/worker_runtime.q
 
 if[""~getenv `UQF_STATUS_DIR;

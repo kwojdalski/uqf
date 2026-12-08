@@ -42,6 +42,9 @@ _SAFE_VALUE = re.compile(f"[{re.escape(q_facts.VERSION_CHARS)}]+")
 #: overrides it for one run.
 ON_CONFLICT = q_facts.IO_STRATEGIES
 
+#: The orders `--window-order` takes, spelled as a command line spells them.
+WINDOW_ORDERS = tuple(o.replace("_", "-") for o in q_facts.WINDOW_ORDERS)
+
 
 def backfill_workers() -> dict[str, str]:
     """worker name -> the procname that runs it, from the registry."""
@@ -112,6 +115,7 @@ def backfill_flags(
     verbose: bool = False,
     trace: bool = False,
     on_conflict: str | None = None,
+    window_order: str | None = None,
     max_read_span: str | None = None,
     mode: str | None = None,
     fixture: bool = False,
@@ -129,7 +133,9 @@ def backfill_flags(
     any window, when one would read more than it. `fixture` adds `-fixture`: a
     source with no credential may write its fixture, which is refused otherwise
     (#1082). `no_lock` adds `-no_lock`, and its reason as `-lock_reason`
-    (stack/no_lock.py): this run alone goes without its locks.
+    (stack/no_lock.py): this run alone goes without its locks. `window_order`
+    adds `-window_order`, spelled as q spells it: newest-first runs the newest
+    window first (src/etl/core/window_order.q).
     """
     if mode is not None and mode not in MODES:
         raise UqsError(f"--mode {mode!r} is not one of {', '.join(MODES)}")
@@ -137,7 +143,10 @@ def backfill_flags(
         raise UqsError(
             f"--on-conflict {on_conflict!r} is not one of {', '.join(sorted(ON_CONFLICT))}"
         )
+    if window_order is not None and window_order not in WINDOW_ORDERS:
+        raise UqsError(f"--window-order {window_order!r} is not one of {', '.join(WINDOW_ORDERS)}")
     _refuse_outranked("--mode", "UQF_MODE", mode)
+    _refuse_outranked("--window-order", "UQF_WINDOW_ORDER", window_order)
     _refuse_outranked("--on-conflict", "UQF_ON_CONFLICT", on_conflict)
     if range_from >= range_to:
         raise UqsError(
@@ -164,6 +173,8 @@ def backfill_flags(
             )
     if on_conflict is not None:
         flags += ["-on_conflict", on_conflict]
+    if window_order is not None:
+        flags += ["-window_order", window_order.replace("-", "_")]
     if max_read_span is not None:
         flags += ["-max_read_span", max_read_span]
     if mode is not None:
@@ -189,6 +200,7 @@ def start(
     verbose: bool = False,
     trace: bool = False,
     on_conflict: str | None = None,
+    window_order: str | None = None,
     max_read_span: str | None = None,
     mode: str | None = None,
     fixture: bool = False,
@@ -218,6 +230,7 @@ def start(
         verbose=verbose,
         trace=trace,
         on_conflict=on_conflict,
+        window_order=window_order,
         max_read_span=max_read_span,
         mode=mode,
         fixture=fixture,

@@ -50,6 +50,7 @@ PROVIDER_OUT = (
 #: must print, so a fact added on one side only fails here.
 FACTS = {
     "IO_STRATEGIES": "what a write may do with a row whose key exists - .qetl.io.strategies",
+    "WINDOW_ORDERS": "the order a backfill does its windows in - .qetl.window_order.known",
     "DEFAULT_IO_STRATEGY": (
         "the strategy a worker that declares none writes with - .qetl.io.default_strategy"
     ),

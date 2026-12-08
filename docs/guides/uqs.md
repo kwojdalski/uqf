@@ -255,6 +255,30 @@ uqs job backfill hdb_eq_markout_backfill --from 2026-11-01 --to 2026-11-02 \
   --source-version v1 --max-read-span 6h
 ```
 
+### The newest data first (`--window-order newest-first`)
+
+A backfill runs its windows oldest first. `--window-order newest-first` runs the
+same windows from the newest back, so the latest hours are there first:
+
+```bash
+uqs job backfill hdb_fx_markouts_backfill --from 2026-11-01 --to 2026-12-01 \
+  --source-version v1 --window-order newest-first
+```
+
+Either order stores the same rows. A run that stops part way is finished by a
+run in either order, because coverage says which windows are left.
+
+- **A part-filled day is queryable.** When a worker's windows are shorter than a
+  day, the day is finished after each of them, so it first appears with only its
+  newest hours. Coverage says which hours are in.
+- **It costs more.** That day is sorted again after every window: 24 times for
+  one-hour windows. With one-day windows there is no extra sort.
+- **A correction stays.** Under `upsert`, a key that a later window already
+  wrote is not overwritten by the older row. `ignore`, `fill` and `fail` keep
+  whichever row came first, so they are refused unless the key holds the
+  window's own column.
+- It runs in this stack, not with `--attachment`.
+
 ### A run that fetched nothing
 
 A run whose every completed window fetched 0 rows is still `completed`, since an

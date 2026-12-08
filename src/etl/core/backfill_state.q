@@ -683,21 +683,23 @@
 / Sep 5) run at source_version v1 says nothing about a [Sep 1; Sep 30) run
 / at v2, and resuming from it would skip most of the second run's range
 / while reporting progress.
-/ The cursor never moves back within one run (#3197): a window refilled behind
-/ it - a gap coverage planned - does not make the run less far on.
+/ The cursor never loses ground within one run (#3197): a window refilled behind
+/ it - a gap coverage planned - does not make the run less far on. A run stamped
+/ newest_first (window_order.q, #3456) goes back, so its furthest is its earliest.
 / @param worker the worker's name
-/ @param spec the run specification - source_version, range_from, range_to
+/ @param spec the run specification - source_version, range_from, range_to, and window_order when stamped
 / @param cursor how far the run has got: the EXCLUSIVE END of the furthest completed
 /   window, range_to of [from;to) - not the last event seen (#2055). A row timed
-/   exactly at the cursor is the next window's
+/   exactly at the cursor is the next window's. Newest first, that window's range_from
 / @return the path written
 .qetl.job.bounded.state.save_checkpoint:{[worker;spec;cursor]
     .qetl.job.bounded.state.ensure_dir .qetl.job.bounded.state.lock_dir[];
     path:.qetl.job.bounded.state.checkpoint_path[worker];
     saved:$[()~key hsym `$path; ()!(); @[.qetl.job.bounded.state.read_json_dict;path;{[e] ()!()}]];
-    if[$[0=count saved; 0b; .qetl.job.bounded.state.same_run[saved;spec]]; cursor:cursor|"P"$saved`cursor];
+    if[$[0=count saved; 0b; .qetl.job.bounded.state.same_run[saved;spec]]; cursor:{[back;a;b] $[back; a&b; a|b]}[`window_order in key spec;cursor;cursor^"P"$saved`cursor]];
     payload:`source_version`range_from`range_to`cursor`saved_at!
             (spec`source_version;spec`range_from;spec`range_to;cursor;.z.p);
+    if[`window_order in key spec; payload,:enlist[`window_order]!enlist spec`window_order];
     .qetl.job.bounded.state.durable_lines[path;enlist .j.j payload];
     .[{.qetl.log.ch.dbg[`coverage;y;(enlist[`worker]!enlist x),z]};(worker;"checkpoint saved";enlist[`cursor]!enlist cursor);::];
     path}
@@ -750,9 +752,9 @@
         0Np}[worker]]}
 
 / Private: is a parsed checkpoint for this run - version and both ends equal, compared PARSED (.j.j writes ISO
-/ timestamps, so strings never match), since a narrowed or widened range is another run?
+/ timestamps, so strings never match), since a narrowed or widened range is another run? So is one in the other order.
 / @private
-.qetl.job.bounded.state.same_run:{[saved;spec] all ((`$saved`source_version;"P"$saved`range_from;"P"$saved`range_to)~'spec`source_version`range_from`range_to)}
+.qetl.job.bounded.state.same_run:{[saved;spec] ((`window_order in key saved)=`window_order in key spec) and all ((`$saved`source_version;"P"$saved`range_from;"P"$saved`range_to)~'spec`source_version`range_from`range_to)}
 
 / Remove a worker's checkpoint, for a deliberate restart from the beginning.
 .qetl.job.bounded.state.clear_checkpoint:{[worker] .qetl.job.bounded.state.durable_remove .qetl.job.bounded.state.checkpoint_path worker}

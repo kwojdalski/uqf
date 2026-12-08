@@ -15,6 +15,12 @@ IO_STRATEGIES: tuple[str, ...] = (
     "fail",
 )
 
+#: the order a backfill does its windows in - .qetl.window_order.known
+WINDOW_ORDERS: tuple[str, ...] = (
+    "oldest_first",
+    "newest_first",
+)
+
 #: the strategy a worker that declares none writes with - .qetl.io.default_strategy
 DEFAULT_IO_STRATEGY: str = "upsert"
 
