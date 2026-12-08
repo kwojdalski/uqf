@@ -1167,6 +1167,7 @@ qetl.retention,record_schema,value,,
 qetl.retention,run,function,3,name as_of opts
 qetl.run,attach,function,1,
 qetl.run,begin,function,2,worker spec
+qetl.run,close_orphans,function,1,worker
 qetl.run,current,function,1,
 qetl.run,current_run,value,,
 qetl.run,empty_meta,function,1,

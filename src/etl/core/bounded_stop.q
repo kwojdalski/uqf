@@ -92,3 +92,17 @@
     0b}
 
 \d .
+
+/ ---------------------------------------------------------------- A RUN THAT STOPPED UNSEEN
+
+/ Private: record a run an earlier process never finished as failed - in its status file and, for a run of this
+/ host whose process is gone, in its etl_runs row (#3239 COREC-5), which otherwise read `running for good. Moved
+/ here from bounded_worker.q, at its line cap: a stop nobody asked for is this file's other half.
+/ @param worker the worker's name
+/ @private
+.qetl.job.bounded.record_orphan:{[worker]
+    id:.qetl.job.bounded.instance worker;
+    if[not (.qetl.status.previous_state id) in `starting`running`unreadable; :(::)];
+    .qetl.status.write_status[worker;id;`failed;.qetl.job.bounded.spec worker;.qetl.job.bounded.progress_now worker;
+        "the previous run never recorded an outcome - it was killed or crashed"];
+    if[.qetl.job.bounded.runtime.allows`record_run; .qetl.run.close_orphans worker];}
