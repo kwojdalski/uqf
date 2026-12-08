@@ -1288,7 +1288,7 @@
     / Materialisation metadata, recorded HERE rather than in
     / finish_window because this is the only place the batch itself is in
     / hand - finish_window receives a niladic publisher, not rows.
-    .qetl.job.bounded.record_facts[worker;cfg;w;out;r];
+    .qetl.job.bounded.record_facts[worker;cfg;w;out;r,enlist[`fetched]!enlist s`fetched];
     / THE PUBLICATION EVENT (.qetl.reaction). One place rows enter a dataset on this
     / path, so this is where downstream work hears about it - with the range
     / in hand, rather than a timer discovering it later by diffing coverage.
@@ -1417,9 +1417,9 @@
 / .
 / Two sources, deliberately separated:
 / .
-/   framework facts   rows, source_version, dry_run - true of every
-/                     materialisation, knowable without reading a single
-/                     column, so no worker has to remember to record them.
+/   framework facts   rows, source_version, dry_run, fetched (the primary input's
+/                     rows read, HDB-6) - true of every materialisation, knowable
+/                     without reading a column, so no worker must remember them.
 /   declared facts    whatever the worker's optional `facts` function
 /                     returns for this batch. Anything needing to know what
 /                     a column MEANS lives here, because the framework
@@ -1436,8 +1436,8 @@
 / precondition.
 / @private
 .qetl.job.bounded.record_facts:{[worker;cfg;w;batch;r]
-    framework:`rows`source_version`dry_run!  / a dry run's rows: those it would publish (#2951)
-        ($[r`dry_run; count batch; r`rows_published];(.qetl.job.bounded.spec worker)`source_version;r`dry_run);
+    framework:`rows`source_version`dry_run`fetched!  / a dry run's rows: those it would publish (#2951)
+        ($[r`dry_run; count batch; r`rows_published];(.qetl.job.bounded.spec worker)`source_version;r`dry_run;$[`fetched in key r; `long$r`fetched; 0Nj]);
     declared:$[(::)~cfg`facts;
         ()!();
         @[{[f;b] f b}[cfg`facts;];batch;

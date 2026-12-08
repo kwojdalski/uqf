@@ -138,7 +138,11 @@ single-pair behaviour above, and the shipped spec's `config_id` is unchanged.
   them gone quiet at the horizon, or a member that quotes while its conversion
   rate is missing, leaves the row `unavailable` rather than moving the reference
   ([markout contract](../architecture/markout-contract.md#resolver-contract),
-  #3144).
+  #3144). Live, readiness waits for the book of EVERY member: a member that
+  never quotes holds the fill until `expire_after`, when it is scored on the
+  books held - the rows the twin gives - and recorded in `expired`. Waiting on
+  any one member needs `legs` to name alternatives, which the horizon kind
+  cannot declare yet (#3170).
 
 Both are exercised by `tests/q/test_crypto_markout_routes.q` and section 9 of
 the notebook `scripts/examples/notebooks/04_markouts.qnb`. The keys are set in
@@ -176,7 +180,11 @@ the venue is what tells a fill's dataset.
   `tests/q/test_hdb_eq_markout_backfill.q`: a META sell ten seconds before the
   close is priced at 5s and unavailable at 30s and 1min. The calendar skips NYSE
   holidays, has no extended hours and is data in the spec, so a site with
-  another declares its own.
+  another declares its own. Live readiness does not read the calendar: a fill
+  whose furthest horizon falls after the close waits for books that come only at
+  the next open, so it is published at `expire_after`, on the books held, and
+  recorded in `expired`. Its rows are the twin's (`tests/q/test_eq_markout.q`);
+  only their time and the `expired` entry differ (#3170).
 - **Both clocks are the venue's.** The Databento bundle's books are on the
   `venue` clock and so are the fills `eq_fills_backfill1` declares; a fill on
   the `receipt` clock is a `clock_mismatch` row, as for crypto.

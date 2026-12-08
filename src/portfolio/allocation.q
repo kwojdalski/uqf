@@ -272,6 +272,7 @@
 / @private
 .qf.exec.prepared:{[trades;bys]
     if[not 98h=type trades; '"allocate: trades must be a table"];
+    .qf.util.require_price_spelling[`allocate;trades;`trade_price];
     .qf.util.require_cols[`allocate;`trades;trades;distinct .qf.exec.required_cols,bys];
     / The same check prepared_opening makes of a lot (#588), here before any
     / universe filter so the refusal does not depend on it. lot_match_step

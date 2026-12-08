@@ -105,6 +105,16 @@
     .qunit.assertEquals[(r`state;count get `fx_markout);(`completed;36);"every component of every priced execution lands"];
     .qunit.assertEquals[cols get `fx_markout;cols .qetl.plant.shape `fx_markout;"in fx_markout's own columns, as the live job writes them"]};
 
+.qt.qpipe.job.hdb_fx_markouts_backfill.test_a_run_records_the_executions_it_read_beside_those_it_scored:{[t]
+    / HDB-6: an exclusion produces no rows, so `executions` alone could not say how many the window read.
+    / The fixture's BTC-USDT fill has no FX route: read, and excluded.
+    .qt.qpipe.job.hdb_fx_markouts_backfill.run_with[.qpipe.source.hdb_fx_markouts.fixture];
+    id:exec last run_id from .qetl.run.runs[] where worker=`hdb_fx_markouts_backfill;
+    / one row per window and fact; the windows' sums over the run
+    n:exec sum "J"$text by label from .qetl.run.facts_of id where label in `fetched`executions;
+    .qunit.assertEquals[n`fetched;count .qpipe.source.hdb_fx_markouts.raw_executions[];"every execution the windows read"];
+    .qunit.assertEquals[(n`fetched)-n`executions;1;"so the one excluded is counted"]};
+
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_a_restatement_replaces_rather_than_duplicates:{[t]
     .qpipe.job.hdb_fx_markouts_backfill.init[.qt.qpipe.job.hdb_fx_markouts_backfill.spec_for[`v1;.qt.qpipe.job.hdb_fx_markouts_backfill.day[]0;.qt.qpipe.job.hdb_fx_markouts_backfill.day[]1]];
     .qpipe.job.hdb_fx_markouts_backfill.run[];

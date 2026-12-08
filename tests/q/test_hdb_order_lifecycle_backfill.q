@@ -2,7 +2,8 @@
 / .
 / LIVE EQUALS BATCH, on the whole story: the live job is fed the reports a day at a time, ending each day as the shell
 / does, and the twin is fed the same reports as one window with the days before it as context. They must publish the
-/ same rows - the ended orders, and the open rows of the day's end. Two flows: the hand-built fixture of the source (five
+/ same rows - the ended orders, and the open rows of the day before's end, which the live job publishes after the roll
+/ into the window's day (#3208). Two flows: the hand-built fixture of the source (five
 / orders, one carried over from the day before), and the synthetic source's own, cut so some orders are still working.
 
 .qt.qpipe.job.hdb_order_lifecycle_backfill.beforeNamespace_status_dir:{[]
@@ -13,27 +14,29 @@
 / Rows without the plant's stamp, in a fixed order.
 .qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows:{[rows] `cl_ord_id`final_status`created_time xasc (cols[rows] except `time)#rows}
 
-/ The live job over a window of reports and the days before it: the rows it published from the window's first report on.
+/ The live job over a window of reports and the days before it: the rows the plant files in the window's day - the open
+/ rows the day before ended with, which it publishes after the roll, and the orders the window's reports end.
 / @param before reports of the earlier day(s)
 / @param window the window's reports (one day)
 .qt.qpipe.job.hdb_order_lifecycle_backfill.live:{[before;window]
     .qt.fixture.dropcopy.ready `order_lifecycle;
     stamped:{update time:source_time from x};
     .qpipe.job.order_lifecycle.on_batch[`order_events;stamped before];
-    .qpipe.job.order_lifecycle.on_endofday `date$max before`source_time;
     skip:count .qt.fixture.dropcopy.published;
+    .qpipe.job.order_lifecycle.on_endofday `date$max before`source_time;
     .qpipe.job.order_lifecycle.on_batch[`order_events;stamped window];
+    stop:count .qt.fixture.dropcopy.published;
     .qpipe.job.order_lifecycle.on_endofday `date$max window`source_time;
-    rows:(,/) (skip _ .qt.fixture.dropcopy.published)[;1];
-    rows}
+    rows:(,/) (skip _ stop#.qt.fixture.dropcopy.published)[;1];
+    $[count rows; rows; .qetl.plant.shape `order_lifecycle]}
 
 .qt.qpipe.job.hdb_order_lifecycle_backfill.test_the_batch_agrees_with_the_live_job_on_the_fixtures_orders:{[t]
     fx:.qpipe.source.hdb_order_events.fixture[];
     live:.qt.qpipe.job.hdb_order_lifecycle_backfill.live[fx`order_events_before;fx`order_events];
     batch:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[fx`order_events;fx`order_events_before];
-    .qunit.assertEquals[count batch;6;"four ended and two open"];
+    .qunit.assertEquals[count batch;5;"four ended, and the one open when the day before ended"];
     .qunit.assertEquals[.qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows batch;.qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows live;"the twin's rows are the live job's, column for column"];
-    .qunit.assertEquals[asc exec final_status from batch;asc `filled`filled`canceled`rejected`open`open;"the five courses and the one carried over"]};
+    .qunit.assertEquals[asc exec final_status from batch;asc `filled`filled`canceled`rejected`open;"the four courses and the one carried over"]};
 
 .qt.qpipe.job.hdb_order_lifecycle_backfill.test_the_twin_gives_the_live_series_over_an_hour_row_for_row:{[t]
     fx:.qpipe.source.hdb_order_events.fixture[];
@@ -45,9 +48,11 @@
     ev:.qt.fixture.dropcopy.events 3;
     stop:2026.10.09D09:00:01.100000000;
     window:select from ev where source_time<stop;
-    live:.qt.qpipe.job.hdb_order_lifecycle_backfill.live[0#ev;window];
-    batch:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[window;0#ev];
-    .qunit.assertTrue[any (batch`final_status)=`open;"the cut leaves orders working, so the day ends with open rows"];
+    / the rest of the flow, a day later: the next window, which the cut day's open rows open
+    later:update time:source_time+1D, source_time:source_time+1D from select from ev where source_time>=stop;
+    live:.qt.qpipe.job.hdb_order_lifecycle_backfill.live[window;later];
+    batch:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[later;window];
+    .qunit.assertTrue[any (batch`final_status)=`open;"the cut left orders working, so the next day opens with open rows"];
     .qunit.assertTrue[any (batch`final_status)=`filled;"and others ended"];
     .qunit.assertEquals[.qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows batch;.qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows live;"the same rows, ended and open"]};
 
@@ -107,10 +112,26 @@
     / the venue stamps the fill a millisecond before midnight; it reaches the plant after the roll
     b:.qt.qpipe.job.hdb_order_lifecycle_backfill.reports enlist `time`source_time`offset`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!((d+1)+00:00:00.002;d+23:59:59.999;1;"E1";`fill;`filled;1f;100f;1f);
     day:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[a;0#a];
-    .qunit.assertEquals[exec final_status from day;enlist `open;"on its own day the order is still working at the plant's end of day, as live"];
+    .qunit.assertEquals[count day;0;"on its own day the order is still working at the plant's end of day: its open row is the next day's"];
     later:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[b;a];
-    .qunit.assertEquals[(exec final_status from later;exec done_time from later);(enlist `filled;enlist d+23:59:59.999);"it ends on the next day, at the venue's done_time"];
-    .qunit.assertEquals[`date$exec time from later;enlist d+1;"its row stamped inside the day it ended on"]};
+    .qunit.assertEquals[(exec final_status from later;exec done_time from later);(`open`filled;(0Np;d+23:59:59.999));"the next day opens with it working, and it ends there, at the venue's done_time"];
+    .qunit.assertEquals[`date$exec time from later;2#d+1;"both rows stamped inside the next day"]};
+
+/ #3208: an order open at the end of D and ended on D+1, both days rebuilt over what the live job published. The live
+/ job's open row of D is in D+1 (published after the roll); the twin's open row used to be in D, under no key of D+1's
+/ rows, so the day had two.
+.qt.qpipe.job.hdb_order_lifecycle_backfill.test_rebuilding_both_days_of_an_order_open_across_midnight_leaves_one_open_row:{[t]
+    d:2026.10.09;
+    a:.qt.qpipe.job.hdb_order_lifecycle_backfill.reports enlist `time`source_time`exec_id`exec_type`ord_status`order_qty`price!(d+23:00:00.003;d+23:00:00.000;"E0";`new;`new;1f;100f);
+    b:.qt.qpipe.job.hdb_order_lifecycle_backfill.reports enlist `time`source_time`offset`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!((d+1)+10:00:00.002;(d+1)+10:00:00.000;1;"E1";`fill;`filled;1f;100f;1f);
+    live:.qt.qpipe.job.hdb_order_lifecycle_backfill.live[a;b];
+    / the plant's stamp: the open row a moment after the roll, the ended one a moment after its order ended
+    live:(cols .qetl.plant.shape `order_lifecycle) xcols update time:?[final_status=`open;(`timestamp$d+1)+0D00:00:00.005;done_time+0D00:00:00.005] from live;
+    k:(.qetl.job.bounded.def `hdb_order_lifecycle_backfill)`target_key;
+    on_d:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[a;0#a];
+    on_next:.qetl.io.resolve[`upsert;live;.qpipe.job.hdb_order_lifecycle_backfill.rebuild[b;a];`row_key`target!(k;`order_lifecycle)];
+    .qunit.assertEquals[exec final_status from on_d,on_next;`open`filled;"one open row and one ended row across the two days"];
+    .qunit.assertEquals[`date$exec time from on_next;2#d+1;"both in the day the live job filed them in"]};
 
 .qt.qpipe.job.hdb_order_lifecycle_backfill.test_a_replay_without_the_plants_stamp_is_refused:{[t]
     ev:delete time from .qpipe.source.hdb_order_events.fixture[]`order_events;
@@ -138,8 +159,8 @@
 .qt.qpipe.job.hdb_order_lifecycle_backfill.test_the_worker_writes_the_fixtures_orders_for_a_whole_day:{[t]
     .qpipe.job.hdb_order_lifecycle_backfill.init .qt.qpipe.job.hdb_order_lifecycle_backfill.spec_for[2026.10.09D00:00;2026.10.10D00:00];
     r:.qpipe.job.hdb_order_lifecycle_backfill.run[];
-    .qunit.assertEquals[(r`state;count order_lifecycle);(`completed;6);"six rows for the day: four ended, two open"];
-    .qunit.assertEquals[(order_lifecycle`final_status) where (order_lifecycle`cl_ord_id) in ("CE";"CF");`open`open;"E and F are open at the day's end, E carried over from the day before"]};
+    .qunit.assertEquals[(r`state;count order_lifecycle);(`completed;5);"five rows for the day: four ended, and E open from the day before"];
+    .qunit.assertEquals[(order_lifecycle`final_status) where (order_lifecycle`cl_ord_id) in ("CE";"CF");enlist `open;"E is open as the day begins; E and F at its end are the next day's"]};
 
 .qt.qpipe.job.hdb_order_lifecycle_backfill.test_a_range_that_is_not_whole_days_is_refused:{[t]
     msg:"init: hdb_order_lifecycle_backfill builds 1D00:00:00.000000000 bars - --from and --to must be multiples of it*";

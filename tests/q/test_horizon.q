@@ -1002,3 +1002,16 @@
         "the correction replaced the pending event, and nothing expired"];
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;update id:`e2, time:time+0D00:00:10 from e];
     .qunit.assertEquals[(.qt.qetl.job.stream.horizons.ns[nm;`expired])`reason;enlist `later_than_lateness;"a late event with no pending twin is still expired"]};
+
+/ LIVE-3: a book stamped before one its source already delivered is not seen by an event already scored; the live
+/ job cannot wait for a reordering nobody bounds, so it counts and logs it. Rows of ANOTHER source, or in order, are not.
+.qt.qetl.job.stream.horizons.test_a_reference_row_behind_its_own_source_is_counted_and_logged:{[t]
+    nm:.qt.qetl.job.stream.horizons.msjob[`hz_reorder;enlist[`retain_by]!enlist `sym`source];
+    ob:.qt.qetl.job.stream.horizons.ns[nm;`on_batch];
+    t0:.qt.qetl.job.stream.horizons.t0;
+    ob[`hz_refs;([] time:t0+0D00:00:05 0D00:00:06; sym:`a`a; source:`s1`s2; mid:1 2f)];
+    lines:.qt.support.captured_log[0b;{[ob;t0;u] ob[`hz_refs;([] time:t0+0D00:00:03 0D00:00:07 0D00:00:06; sym:`a`a`a; source:`s1`s2`s2; mid:3 4 5f)]}[ob;t0]];
+    .qunit.assertEquals[.qetl.job.stream.horizons.reordered nm;2;"s1's 3s book behind its 5s one, and s2's 6s behind the 7s just before it"];
+    .qunit.assertTrue[any {[l] l[2] like "reference rows arrived behind*"} each lines;"and the batch is logged"];
+    .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`history];5;"every row is still kept: the twin's as-of would use them"];
+    `.qetl.job.stream.horizons.reordered set (enlist nm) _ .qetl.job.stream.horizons.reordered}

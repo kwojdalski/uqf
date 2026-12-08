@@ -272,6 +272,8 @@
 / then .cmp.compressfromtable and the read-back check. The HDB is not reloaded here: the
 / caller reloads once, after the last partition (.qtorq.reload_hdb). `uqs data compress
 / --apply` calls it per partition; the partition's claim is taken here (.qtorq.compress.claimed).
+/ .cmp plans only partitions of this one's age (GH2-6): the walk of the directory tree is still
+/ TorQ's whole one, but no file of another age is sized or has its header read.
 / @param hdb the HDB root, a file symbol
 / @param conf the compression config, a file symbol or string path
 / @param only the tables to reach, or () for all
@@ -283,7 +285,16 @@
 / @throws what .qtorq.compress.apply_plan throws - a named error when a file did not reach its target state
 .qtorq.compress.apply_partition:{[hdb;conf;only;older;days;change;part]
     pt:.qtorq.compress.partition_of[part];
-    .qtorq.compress.claimed[hdb;select from .qtorq.compress.selected[hdb;conf;only;older;days;change] where partition=pt]}
+    a:.qtorq.compress.age_of pt;
+    / GH2-6: plan only partitions of this one's age (a day of margin for a midnight roll), not the
+    / whole HDB. Raising `older` to the age keeps every row the full plan gave this partition: a row
+    / reaches it exactly when its scoped minage is at most its age.
+    p:.qtorq.compress.selected_to[hdb;conf;only;older|a;days;change;a+1];
+    .qtorq.compress.claimed[hdb;select from p where partition=pt]}
+
+/ Private: a partition's age as .cmp.hdbstructure counts it - days for a date, months for a month.
+/ @private
+.qtorq.compress.age_of:{[pt] $[-14h=type pt; .z.D-pt; (`month$.z.D)-pt]}
 
 / Run one partition's rows of a selection through apply_held, holding a scoped claim on exactly the
 / tables it compresses in that partition (`table/partition`, io_hdb_claims.q, #3076): a backfill of

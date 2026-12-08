@@ -419,9 +419,12 @@ its prefixed column (`execution_status`); it does not compute `partial` (#3143).
 ### Exclusion reasons
 
 Not row statuses: an excluded execution produces no rows. A live job logs the
-exclusions. A bounded run does not count them yet: its facts are computed from
-the rows it produced, and an exclusion produces none, so an HDB markout twin's
-`executions` fact is the executions it scored, not those it read (#3147).
+exclusions. A bounded run records, for every window, the framework fact
+`fetched`: the rows of its source's primary input it read, which for an HDB
+markout twin is the executions (or, for the trade twin, the public trades). Its
+`executions` fact is those it scored, so `fetched - executions` is how many it
+excluded. The reasons are not counted per window: the worker's facts are
+computed from the rows it produced, and an exclusion produces none (#3147).
 
   | Reason        | Meaning                                                       |
   | ------------- | ----------------------------------------                      |
@@ -434,7 +437,9 @@ the rows it produced, and an exclusion produces none, so an HDB markout twin's
   | `no_clock`    | `clock` is null or `unknown`                                  |
 
 A null `size` is `bad_size` only when `markout_core.exclude_bad_size` is on; it
-is off by default, so FX keeps scoring a null size as it always has.
+is off by default, so FX keeps scoring a null size as it always has: an `ok` row
+whose `move` is priced and whose `quote_amount` and `report_amount` are null
+(see [Open decisions](#open-decisions)).
 
 Identity is (`venue`, `fill_id`), and the **last delivery decides**: the core
 keeps the last delivery of each identity first and only then excludes, so a
@@ -481,7 +486,11 @@ markout, declared as the source's `reference_read`
 - **Date skew.** The HDB is partitioned by the plant's `time`, but the window is
   on `source_time`, so the source declares how many days apart the two can be
   (`date_skew`, default 1 either side). It must be a non-negative whole number
-  of days, and at least what the live job's `lateness` allows for.
+  of days, and at least what the live job's `lateness` allows for. A fill the
+  plant received more than `date_skew` days after its `source_time` (a Friday
+  fill redelivered on Monday) sits in a partition no window reads: it is neither
+  scored nor counted. A feed that redelivers that late needs a wider
+  `date_skew`, which every window then pays for in partitions read (#3147).
 - **Symbol filter.** Only the readiness legs are read: the union of the resolver
   `legs` and the conversion legs of the window's executions.
 - **Lookback.** The read reaches back from the window's start by `max_age` plus
@@ -553,3 +562,25 @@ published
 6. **`no_rate` nulls only `report_amount`**; `quote_amount` needs no rate.
 7. **The contract version is `contract_version`, a `long` starting at 1**, kept
    apart from FX's `version`.
+
+## Open decisions
+
+Three behaviors the 2026-12 bug hunt questioned stand as written, because each
+changes the status vocabulary or a formula, and so the contract version, with
+everything [Versioning](#versioning) says lands with it. Each is pinned by a
+test, so changing one is a decision made on purpose, not a drift (#3171):
+
+- **A crossed synthetic book is scored at its mid (CORE-12).** The best bid and
+  the best ask are taken across routes, and across sources, independently, so
+  the combined book may cross and its mid is still the reference, `ok`. Marking
+  it needs a status or a column. Pinned by
+  `test_a_crossed_synthetic_book_across_routes_is_scored_at_its_mid`
+  (`test_crypto_markout_routes.q`).
+- **A null size is `ok` with null money (CORE-16, open question 13).** Turning
+  `exclude_bad_size` on, or a `no_size` status, changes what FX publishes.
+  Pinned by `test_a_null_size_scores_with_null_money_unless_excluded`
+  (`test_markout_core.q`).
+- **t0 is at or before the fill (CORE-17).** A book stamped at the fill's own
+  nanosecond, which the fill may have caused, sets `ref_t0`. Reading strictly
+  before is a formula change in the reference variant's select. Pinned by
+  `test_a_book_at_the_fills_own_nanosecond_sets_ref_t0` (`test_markout_core.q`).

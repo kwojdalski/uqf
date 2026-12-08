@@ -45,6 +45,7 @@ def fill_hdb_partitions(
     hdb: Path | None = None,
     schema: Path | None = None,
     strict: bool = False,
+    holder: int | None = None,
 ) -> bool:
     """Write an empty copy of every declared table into every partition
     that lacks one, and every declared column into every table that lacks
@@ -77,6 +78,9 @@ def fill_hdb_partitions(
     fault - must not stop an operator stopping the stack or reading a log.
     It is reported and stepped over; `uqs data check` says the same
     thing on demand, and the smoke lane says it about a running stack.
+
+    `holder` is the pid of this process when it already holds the root through
+    scripts/hdb/lock.q: the filler adopts that hold rather than taking its own.
 
     `strict` is an operator's explicit write (`data check --apply`, `data seed`):
     no time limit - killing q mid-migration leaves the HDB half-written with its
@@ -112,6 +116,7 @@ def fill_hdb_partitions(
                 str(hdb_root),
                 str((schema if schema is not None else paths.generated_schema).absolute()),
                 *([MIGRATE_ARG] if migrate else []),
+                *(["-holder", str(holder)] if holder is not None else []),
             ],
             stdin=subprocess.DEVNULL,
             capture_output=True,

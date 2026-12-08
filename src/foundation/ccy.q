@@ -86,16 +86,36 @@
 / currency needs a pip-size decision rather than silently getting 0.0001.
 .qf.px.pip_size_default_quotes:`EUR`GBP`AUD`NZD`USD`CAD`CHF`NOK`SEK`PLN`RON`TRY`ZAR`MXN`BRL`CNH`SGD`HKD`THB`ILS
 
+/ Whether each pair's quote currency has a pip-size decision: a key of
+/ pip_size_by_quote or a member of pip_size_default_quotes. pip_size refuses a
+/ pair without one, so a caller that may meet such a pair asks here first.
+/ @param pair a pair, or a list of pairs, in any format normalize_ccy_pair accepts
+/ @return a boolean - one per pair for a list
+/ @eg .qf.px.pip_decided `EURUSD`USDRUB`XAUUSD`USDXAU  -> 1010b
+.qf.px.pip_decided:{[pair]
+    one:(0>type pair) or 10h=type pair;
+    quotes:{(.qf.px.ccy_pair_legs[x])`quote} each $[one; enlist pair; pair];
+    ok:quotes in (key .qf.px.pip_size_by_quote),.qf.px.pip_size_default_quotes;
+    $[one; first ok; ok]}
+
 / The pip size of a pair: by quote currency (pip_size_by_quote, e.g. 0.01 for
-/ JPY, 0.001 for CZK, 1 for IDR), 0.0001 otherwise.
+/ JPY, 0.001 for CZK, 1 for IDR), 0.0001 for the quote currencies
+/ pip_size_default_quotes lists. A quote currency in neither (XAU, RUB) is
+/ refused by name: it used to get 0.0001 silently, so a USDRUB slip read 100x
+/ too many pips and a USDXAU one meant nothing at all (#3145 REF-15).
 / @param pair a pair, or a list of pairs, in any format normalize_ccy_pair accepts
 / @return the pip size, as a float - one per pair for a list
+/ @throws pip_size: no pip size is decided for quote currency X - naming each
+/   such currency, when a pair's quote currency is in neither list
 / @eg .qf.px.pip_size `EURUSD`USDJPY  -> 0.0001 0.01
 .qf.px.pip_size:{[pair]
     / One pair is a symbol atom OR a string ("usd/jpy"): (),pair would have
     / taken a string's characters for pairs.
     one:(0>type pair) or 10h=type pair;
     quotes:{(.qf.px.ccy_pair_legs[x])`quote} each $[one; enlist pair; pair];
+    if[count bad:distinct quotes except (key .qf.px.pip_size_by_quote),.qf.px.pip_size_default_quotes;
+        '"pip_size: no pip size is decided for quote currency ",(", " sv string bad),
+            " - add it to .qf.px.pip_size_by_quote or .qf.px.pip_size_default_quotes"];
     sz:0.0001^.qf.px.pip_size_by_quote quotes;
     $[one; first sz; sz]}
 
@@ -103,6 +123,7 @@
 / What .qf.exec.markout and every `pip_factor` column multiply by.
 / @param pair a pair, or a list of pairs
 / @return the factor, as a long - one per pair for a list
+/ @throws pip_size's refusal, for a quote currency with no pip-size decision
 / @eg .qf.px.pip_factor `EURUSD`USDJPY`EURJPY`USDHUF`EURCZK`USDIDR  -> 10000 100 100 100 1000 1
 .qf.px.pip_factor:{[pair] "j"$1%.qf.px.pip_size[pair]}
 
