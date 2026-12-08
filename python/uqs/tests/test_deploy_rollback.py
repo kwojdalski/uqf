@@ -14,6 +14,7 @@ import pytest
 from typer.testing import CliRunner
 
 from uqs import cli
+from uqs.deploy import previous as previous_release
 from uqs.deploy import rollback, verify
 from uqs.deploy.config import DeployError, make_config
 
@@ -419,7 +420,7 @@ def test_push_reads_the_previous_release_as_a_rollback_does():
     remote = FakeRemote({f"releases/{OLD}/deploy-report.json": _done(json.dumps(report))})
     dep = Deployment(make_config(artifact="a", ssh="h", dest="/opt/uqf", profile="essential",
                                  restart=True), remote)  # fmt: skip
-    profile, procs, extra, env = dep.previous_processes(OLD)
+    profile, procs, extra, env = previous_release.processes(dep, OLD)
     assert profile == "essential" and extra == ["piggy1"]
     assert procs == [*started_by("essential", []), "piggy1"]
     assert env == {ATTEMPT_VAR: "t0k"}

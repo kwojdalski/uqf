@@ -266,6 +266,17 @@ def of_runner_text(text: str) -> Calendar:
     return Calendar(int(fields["off"]), int(fields["adj"]), roll_zone=fields.get("zone", ""))
 
 
+def rolls_from(text: str, roll: datetime, count: int) -> list[datetime]:
+    """`roll` and the `count - 1` rolls after it, for the calendar a `runner_text` names: each
+    the next TorQ's getroll gives from the one before, so a clock change in a named roll
+    zone moves them as it moves the stack's (UQSREST-12). What a plan reports as its
+    writers' next rolls, for `uqs cron add`'s fence."""
+    cal, out = of_runner_text(text), [roll]
+    while len(out) < count:
+        out.append(cal._getroll(out[-1]))
+    return out
+
+
 def runner_text_of(state: dict[str, Any]) -> str:
     """The runner's calendar text for a reported state; UTC when it reports none."""
     return (of(state) or Calendar()).runner_text

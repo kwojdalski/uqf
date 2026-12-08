@@ -27,6 +27,9 @@ class Report:
     dest: str
     profile: str
     status: str = "running"
+    #: the profile's members as this push resolved them when it started the release
+    #: (#3239): what a later stop reads, so another uqs never resolves it differently
+    profile_processes: list[str] = field(default_factory=list)
     stage: str = ""
     error: str = ""
     previous_release: str | None = None
@@ -79,13 +82,15 @@ def read(data: dict) -> dict:
 
 def started(data: dict) -> list[str]:
     """What a release's start ran, as a read report says: its verified processes -
-    or, in a report that names none, its profile resolved - and its extra
-    processes (#1040). Push's stop of the previous release and a rollback's
+    or, in a report that names none, the profile's members its push recorded
+    (#3239), or, in one from before then, its profile resolved here - and its
+    extra processes (#1040). Push's stop of the previous release and a rollback's
     both take it from here (#3179): an empty list would be a bare `uqs stop`,
     which stops everything."""
     from uqs.deploy.selection import started_by
 
-    procs = [p["process"] for p in data.get("processes") or []] or started_by(data["profile"], [])
+    procs = [p["process"] for p in data.get("processes") or []]
+    procs = procs or list(data.get("profile_processes") or []) or started_by(data["profile"], [])
     return list(dict.fromkeys([*procs, *data.get("extra_processes", [])]))
 
 

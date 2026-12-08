@@ -892,6 +892,22 @@ def test_a_user_that_cannot_leave_a_down_consumer_s_ledger_is_not_recorded_as_le
     assert all(left[o.id] == "reverted" for o in shared)
 
 
+def test_a_consumer_gone_from_discovery_is_named_apart_from_a_down_one(world):
+    """#3239 (AD2-1 remainder): a consumer removed from the stack read as merely
+    unreachable. uqs cannot tell removed from stopped, so it still refuses, but it
+    says the process is not in discovery and what to do for each case."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b", runtime_only=True)
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    fake.publish(TABLE, 3)
+    del fake.procs[fake.named("rdb1")["port"]]
+    fake.refresh_discovery()
+    with pytest.raises(AttachmentError, match="rdb1 is not in the stack's discovery.*removed"):
+        detach_(b, fake, state)
+    assert Manifest.load("pb-b", state).state != "detached"
+
+
 def test_a_step_of_unknown_outcome_after_publication_refuses_the_detach(world):
     """ATTACH-14: after publication a consumer step whose outcome apply never
     learned was skipped, and the attachment marked detached while the down

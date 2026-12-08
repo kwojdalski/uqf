@@ -216,8 +216,26 @@
     r:.qt.qpipe.job.cross_arbitrage.eurjpy[.qpipe.job.cross_arbitrage.evaluate[state;1e6;.qt.qpipe.job.cross_arbitrage.t0]];
     .qunit.assertEquals[r`fully_filled;0b;
         "a profit that cannot be worked through every leg is reported as such"];
-    .qunit.assertEquals[r`active;1b;"still an opportunity, just not at this size"];
+    .qunit.assertEquals[r`active;0b;"not an opportunity at the size the row states (#3218 JOBS2-3)"];
+    .qunit.assertTrue[0<r`gross_edge;"the edge is still there to see"];
     .qunit.assertTrue[null r`gross_profit;"and no profit is claimed for a notional it cannot carry (#3199)"]};
+
+.qt.qpipe.job.cross_arbitrage.test_a_full_amount_sources_levels_are_left_out_of_the_sweeps:{[t]
+    / FA quotes full amounts: its 1mm and 5mm levels are two prices for one trade, which a sweep
+    / would add to 6mm (#3218 JOBS2-7). LP is additive; a source with no declared kind is kept as before.
+    saved:.qetl.venue.ladder_sources;
+    `.qetl.venue.ladder_sources set saved,`LP`FA!`additive`full_amount;
+    `.qpipe.job.cross_arbitrage.set_aside set `symbol$();
+    t0:.qt.qpipe.job.cross_arbitrage.t0;
+    row:`sym`as_of`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times!
+        (`EURUSD;t0;1.1001 1.1000 1.0999;1e6 5e6 2e6;`FA`FA`LP;3#t0;1.1002 1.1003;5e6 1e6;`LP`FA;2#t0);
+    r:first .qpipe.job.cross_arbitrage.additive_levels enlist row;
+    `.qetl.venue.ladder_sources set saved;
+    .qunit.assertEquals[r`bid_prices;enlist 1.0999;"only LP's bid is left"];
+    .qunit.assertEquals[r`bid_sizes;enlist 2e6;"with its size"];
+    .qunit.assertEquals[r`ask_sources;enlist `LP;"and only LP's ask"];
+    .qunit.assertEquals[.qpipe.job.cross_arbitrage.set_aside;enlist `FA;"FA is warned about once, by name"];
+    .qunit.assertEquals[.qpipe.job.cross_arbitrage.additive_levels enlist row;enlist row;"no full-amount source declared: the book is as it was"]};
 
 / --- the graph as a whole -------------------------------------------------
 

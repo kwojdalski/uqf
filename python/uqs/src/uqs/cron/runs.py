@@ -14,6 +14,7 @@ on, whatever cron's environment says (#3253). One run of an entry at a time:
 a run holds the entry's lock for as long as its command runs, and a firing
 while it is held logs that it was skipped and exits 0, recording no outcome.
 Outcomes are appended as runs END, so status reads the one that STARTED last.
+Both files are rotated at a size limit before a run appends to them (retention.py).
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from uqs import state
-from uqs.cron import entries, schedule
+from uqs.cron import entries, retention, schedule
 from uqs.cron.check import BACKFILL
 from uqs.cron.crontab import ENTRY_ENV
 from uqs.cron.entries import Entry
@@ -72,6 +73,7 @@ def run(e: Entry, path: tuple[str, ...], repo: Path, root: Path | None = None) -
                 out.write(f"--- {datetime.now(UTC).isoformat()} uqs cron run {e.name}: "
                           "skipped - the previous run is still running\n")  # fmt: skip
             return 0
+        retention.rotate(log)
         return _run_locked(e, args, repo, log, root)
 
 
@@ -103,7 +105,9 @@ def _run_locked(e: Entry, args: list[str], repo: Path, log: Path, root: Path | N
         "command": ["uqs", *args],
         "exit_code": code,
     }
-    with entries.outcomes_path(e.name, root).open("a") as f:
+    outcomes = entries.outcomes_path(e.name, root)
+    retention.rotate(outcomes)
+    with outcomes.open("a") as f:
         f.write(json.dumps(record) + "\n")
     return code
 
