@@ -63,7 +63,7 @@
 / bridge a placeholder `.p.e` passes its test and is taken out after, and so is ml.q's `.pykx.loaded` flag when the
 / process did not have it before: it told any later bridge check that this process had tried PyKX (#3154 QUANT-10). q
 / cannot drop a namespace, so an empty `.p` and `.pykx` stay, but no name in them says a bridge was there. The
-/ volatility fits and the segmentation models (.qetl.segment.ml.require) both load through it.
+/ volatility fits load through it, and so may any other lib/ml caller.
 / @param paths the files to load, as strings
 / @return "" once they are loaded, or the load's error text
 / @eg .qf.mkt.ml_load ()  -> ""
