@@ -3,10 +3,9 @@
 / .
 / WHAT THIS FIXES. Backfill workers were spawned ad hoc - `system "q ..."`
 / from a test harness - so a running backfill had no presence in
-/ `.servers.SERVERS`. Nothing could find it. That included .qetl.job.bounded.runtime.connected,
-/ which reads exactly that table to decide whether a worker's declared
-/ dependencies are up: a backfill could not be a dependency of anything,
-/ and an operator had no way to ask the fleet what was running.
+/ `.servers.SERVERS`. Nothing could find it: a backfill could not be a
+/ dependency of anything, and an operator had no way to ask the fleet what
+/ was running.
 / .
 / Started through torq.sh with proctype `backfill`, TorQ's own startup
 / registers the process with discovery before this script's last line runs.

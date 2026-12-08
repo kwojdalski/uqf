@@ -8,7 +8,7 @@
 // There are SIX bounded-lifecycle decision points, each "a place where a
 // wrong answer is silent":
 //
-//   1. contract completeness       5. coverage staging
+//   1. the run specification      5. coverage staging
 //   2. cursor advancement          6. version-specific coverage admission
 //   3. run-spec invalidation
 //   4. window boundaries
@@ -49,24 +49,7 @@
     .qt.fixture.etl.install[`checkpoint;{[cursor] cursor}];
     }
 
-/ --- 1. contract completeness -------------------------------------------
-
-.qt.qetl.job.bounded.test_the_reference_worker_satisfies_the_contract:{[t]
-    .qunit.assertEquals[.qetl.job.bounded.state.require_contract `reference;`reference;"the reference worker implements every contract method and global"]};
-
-/ The contract is only worth having if an incomplete worker actually fails.
-/ A worker missing one method is the realistic case - it is what a
-/ half-finished implementation looks like.
-.qt.qetl.job.bounded.test_a_worker_missing_one_method_is_rejected:{[t]
-    `.qt.fixture.partial_worker.init set {[x] x};
-    `.qt.fixture.partial_worker.plan set {[x] x};
-    `.qt.fixture.partial_worker.fetch set {[a;b] ()};
-    `.qt.fixture.partial_worker.publish set {[x] x};
-    `.qt.fixture.partial_worker.source_version set `v1;
-    `.qt.fixture.partial_worker.range_from set .qt.qetl.job.bounded.d 1;
-    `.qt.fixture.partial_worker.range_to set .qt.qetl.job.bounded.d 2;
-    .qetl.job.bounded.state.register[`partial;`.qt.fixture.partial_worker];
-    .qunit.assertError[{.qetl.job.bounded.state.require_contract x};`partial;"a worker missing only checkpoint still fails the contract"]};
+/ --- 1. the run specification -------------------------------------------
 
 .qt.qetl.job.bounded.test_init_records_the_run_specification:{[t]
     got:.qt.fixture.reference_worker.init .qt.qetl.job.bounded.spec_for[`v1;1;4];
@@ -284,15 +267,15 @@
     .qunit.assertEquals[.qetl.coverage.is_covered[`refdata;`;`v2;.z.p;.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[4]];0b;"a v2 run is not satisfied by v1 coverage"]};
 
 .qt.qetl.job.bounded.test_an_upstream_precondition_blocks_before_any_work:{[t]
-    .qunit.assertError[{.qetl.job.bounded.runtime.require_upstream[`upstream;`;`v1;.z.p;x 0;x 1]};(.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[4]);"an unpublished upstream stops the run at init, before a window is fetched"]};
+    .qunit.assertThrows[{.qetl.coverage.require_covered[`upstream;`;`v1;.z.p;x 0;x 1]};(.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[4]);"*upstream[[]] at source_version v1 is not fully published*";"an unpublished upstream range is refused"]};
 
 .qt.qetl.job.bounded.test_partial_upstream_coverage_is_not_enough:{[t]
     .qetl.coverage.stage_completion[`upstream;`;`v1;.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[2];10];
-    .qunit.assertError[{.qetl.job.bounded.runtime.require_upstream[`upstream;`;`v1;.z.p;x 0;x 1]};(.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[4]);"one covered day out of three does not admit a three-day run"]};
+    .qunit.assertThrows[{.qetl.coverage.require_covered[`upstream;`;`v1;.z.p;x 0;x 1]};(.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[4]);"*upstream[[]] at source_version v1 is not fully published*";"one covered day out of three does not admit a three-day run"]};
 
 .qt.qetl.job.bounded.test_full_upstream_coverage_admits_the_run:{[t]
     .qetl.coverage.stage_completion[`upstream;`;`v1;.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[4];30];
-    .qunit.assertEquals[.qetl.job.bounded.runtime.require_upstream[`upstream;`;`v1;.z.p;.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[4]];1b;"a fully published upstream admits the run"]};
+    .qunit.assertEquals[.qetl.coverage.require_covered[`upstream;`;`v1;.z.p;.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[4]];1b;"a fully published upstream range passes"]};
 
 / --- the doubles discipline -----------------------------------------------
 

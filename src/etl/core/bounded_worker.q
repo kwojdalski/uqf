@@ -13,18 +13,17 @@
 / .
 / WHY STATE STILL LIVES IN THE WORKER'S OWN NAMESPACE
 / .
-/ The obvious design is for this file to hold the state. It cannot: the contract's
-/ contract, enforced by .qetl.job.bounded.state.require_contract, requires
-/ source_version/range_from/range_to to be names in the WORKER's namespace,
-/ so that "is this worker complete" stays a deterministic check rather than
-/ a code-review question. Moving them here would make every worker pass the
-/ contract vacuously - the check would be inspecting the shell, not the
-/ worker.
+/ The obvious design is for this file to hold the state. It does not:
+/ source_version/range_from/range_to are names in the WORKER's namespace, so
+/ a worker's run is inspectable where its own code is, and one process can
+/ hold several workers without their state sharing a name. (A contract
+/ check, require_contract, once read them there at init; it could not fail
+/ for a worker built through define and was removed, #2719 and #3432.)
 / .
 / So the shell reads and writes through the worker's namespace
 / (read_state/write_state below), and the names live there. The cost is two
-/ indirection helpers; the benefit is that require_contract still means
-/ something.
+/ indirection helpers; the benefit is one place per worker to look for its
+/ run.
 / .
 / HOW A WORKER INHERITS THEM (#227)
 / .
@@ -577,8 +576,8 @@
 / starting, running, then idle, completed or failed. Airflow's sensor
 / (python/uqf_airflow_provider) polls it and nothing else, so a run that
 / never writes it leaves the sensor waiting until its timeout. Until this
-/ section the only writer was .qetl.job.bounded.state.fail, which nothing on
-/ the live path called.
+/ section the only writer was a shell helper (state.fail, removed in #3432)
+/ that nothing on the live path called.
 / .
 / Written in every mode that runs windows, dry_run included: the file says
 / how the PROCESS ended, which an orchestrator running a rehearsal needs as
