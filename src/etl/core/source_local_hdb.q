@@ -124,6 +124,30 @@
 / @return the dates, ascending
 .qetl.source.local_dates:{[root;d0;d1] distinct exec date from .qetl.source.local_parts[root;d0;d1]}
 
+/ Private: domain file -> (its size in bytes; its symbols), as local_domain last read it.
+/ @private
+.qetl.source.local_domains:(`symbol$())!()
+
+/ Private: the symbols of the domain file `f`, read once while its size stays
+/ the same (#3432 GROWTH3-7). Every enumerated column of every partition used to
+/ get the whole file again, so a window's cost grew with the source's sym file
+/ rather than its rows. A domain file is appended to, never rewritten in place,
+/ so an unchanged size is an unchanged file; local_read also starts each read
+/ afresh, which bounds what a same-size rewrite could leave stale to one window.
+/ Refuses a file that is not a symbol list, which is never kept.
+/ @param f the domain file, as a file symbol
+/ @return its symbols
+/ @private
+.qetl.source.local_domain:{[f]
+    n:hcount f;
+    c:.qetl.source.local_domains;
+    / nested, not `and`: q evaluates both sides, and a missing key reads ()
+    if[f in key c; if[n=first c f; :last c f]];
+    vals:get f;
+    if[11h<>type vals; '"local: ",(1_string f)," is not a symbol list - not a domain file"];
+    .qetl.source.local_domains[f]:(n;vals);
+    vals}
+
 / Private: an enumerated column, decoded against its own domain's file under
 / `root`. Refuses a domain file that is missing, or too short for the
 / positions the column holds - either would decode to blank symbols.
@@ -136,8 +160,7 @@
     dom:key v;
     f:` sv root,dom;
     if[()~key f; '"local: column ",string[c]," is enumerated against `",string[dom],", but ",(1_string f)," does not exist"];
-    vals:get f;
-    if[11h<>type vals; '"local: ",(1_string f)," is not a symbol list - not a domain file"];
+    vals:.qetl.source.local_domain f;
     ix:"j"$v;
     if[(count ix) and (max ix)>=count vals;
         '"local: column ",string[c]," needs ",string[1+max ix]," entries of `",string[dom],", and ",(1_string f)," holds ",string count vals];
@@ -196,6 +219,7 @@
 .qetl.source.local_read:{[root;table;range_from;range_to]
     want:$[-11h=type table; `symbol$(); (),table 1];
     table:first table;
+    .qetl.source.local_domains:(`symbol$())!();
     if[not -11h=type table; '"local: read takes a table name, or (name;columns)"];
     / range_to is EXCLUSIVE: a window ending at midnight touches no part of the
     / next day, so its partition is not read.

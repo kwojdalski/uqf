@@ -103,6 +103,45 @@ def test_a_record_left_by_an_aborted_merge_is_not_regenerated_later(conflict: Pa
     assert f"ignoring {PLAN}" in out
 
 
+def test_an_aborted_merge_s_record_is_told_apart_from_the_next_merge_from_the_same_head(
+    conflict: Path, capsys
+) -> None:
+    # #3239 (DEVSCR-19 residual): abort, then merge something else from the very same
+    # HEAD - ORIG_HEAD is the same, so the old record read as this merge's.
+    for side in ("a", "b"):
+        git(conflict, "checkout", "-q", side)
+        (conflict / "notes.txt").write_text(f"{side}\n")
+        git(conflict, "add", "notes.txt")
+        git(conflict, "commit", "-q", "-m", f"notes {side}")
+    git(conflict, "checkout", "-q", "-b", "c", "a")
+    (conflict / "other.txt").write_text("c\n")
+    git(conflict, "add", "other.txt")
+    git(conflict, "commit", "-q", "-m", "c")
+    git(conflict, "checkout", "-q", "a")
+    mg.install(cwd=conflict)
+    head = git(conflict, "rev-parse", "HEAD").stdout.strip()
+    assert git(conflict, "merge", "-q", "--no-edit", "b", check=False).returncode != 0
+    git(conflict, "merge", "--abort")
+    git(conflict, "merge", "-q", "--no-ff", "--no-edit", "c")
+    assert mg.operation(conflict) == head, "control: the same ORIG_HEAD as the aborted merge"
+    assert mg.regenerate(dry_run=True, cwd=conflict) == 0
+    out = capsys.readouterr().out
+    assert "derive.py" not in out, out
+    assert f"ignoring {PLAN}" in out
+
+
+def test_a_stopped_merge_still_regenerates_what_its_other_side_changed(conflict: Path) -> None:
+    mg.install(cwd=conflict)
+    for side in ("a", "b"):
+        git(conflict, "checkout", "-q", side)
+        (conflict / "notes.txt").write_text(f"{side}\n")
+        git(conflict, "add", "notes.txt")
+        git(conflict, "commit", "-q", "-m", f"notes {side}")
+    git(conflict, "checkout", "-q", "a")
+    assert git(conflict, "merge", "-q", "--no-edit", "b", check=False).returncode != 0
+    assert mg._theirs_touched([PLAN], conflict) == [PLAN]
+
+
 def test_regenerate_names_the_target_and_clears_the_record(conflict: Path, capsys) -> None:
     mg.install(cwd=conflict)
     git(conflict, "merge", "-q", "--no-edit", "b")

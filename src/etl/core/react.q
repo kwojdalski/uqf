@@ -349,7 +349,7 @@
 / @return the job names that declared it as an input, empty when nothing reads it
 / @eg .qetl.reaction.dag_consumers `demo_deals
 .qetl.reaction.dag_consumers:{[dataset]
-    @[{.qetl.dag.consumers x};dataset;{[e] `$()}]}
+    .qetl.dag.consumers dataset}
 
 / Which registered reactions have no job in the graph behind them, and which
 / graph edges have no reaction wired?
@@ -434,18 +434,14 @@
 
 / ------------------------------------------------------ DURABLE OUTCOMES
 / .
-/ `history` dies with the process, and a reaction runs AFTER its window's
-/ coverage is recorded. So a process killed between the two, or a reaction
-/ that throws, left a window the ledger calls covered and a derived table
-/ nobody rebuilt - and a re-run, finding the window covered, reported idle.
-/ Nothing anywhere said so.
+/ `history` dies with the process, and a reaction runs AFTER its window's coverage is recorded: a process killed
+/ between the two, or a reaction that threw, left a covered window and a derived table nobody rebuilt, and a re-run
+/ reported idle. So every outcome is also written to `etl_reactions` beside the coverage ledger, and `pending`
+/ answers "which covered windows have a reaction that has not succeeded since the window was last covered"; a
+/ bounded run fires those again (.qetl.job.bounded.replay_reactions) - a backstop to the notification.
 / .
-/ Every outcome is therefore also written to `etl_reactions` beside the
-/ coverage ledger, and `pending` answers "which covered windows have a
-/ reaction that has not succeeded since the window was last covered". A
-/ bounded run asks it over its own range and fires those again
-/ (.qetl.job.bounded.replay_reactions) - the reconciler, as a backstop to
-/ the notification, not a replacement for it.
+/ BOUNDED (#3159 ETLCORE-2): an `ok replaces its window's earlier rows, which it makes moot to `pending`; one row per
+/ window and reaction stays, plus failures since. Still rewritten whole per outcome: an append log is what remains.
 
 / The ledger's shape. An outcome carries the partition and source_version
 / of the coverage it answers (#1099): `pending` matches coverage on both, so
@@ -474,13 +470,19 @@
     if[not `revision in cols t; t:update revision:` from t];
     cols[.qetl.reaction.empty_outcomes[]]#t}
 
-/ Private: append one outcome, read-modify-write under its own mutex - the
-/ same pattern as the coverage and run ledgers.
+/ Private: the ledger `t` without the rows an `ok outcome `r` makes moot: those of its dataset, partition,
+/ source_version, reaction, window and revision recorded at or before it. Any other outcome removes nothing.
+/ @private
+.qetl.reaction.superseded_out:{[t;r]
+    k:`dataset`partition`source_version`name`range_from`range_to`revision;
+    $[`ok=r`outcome; t where not (all (t k)=r k) and t[`at]<=r`at; t]}
+
+/ Private: append one outcome, read-modify-write under its own mutex - the same pattern as the coverage and run ledgers.
 / @private
 .qetl.reaction.persist_outcome:{[row]
     .qetl.job.bounded.state.with_file_lock[`etl_reactions;
-        {[row] .qetl.job.bounded.state.durable_set[.qetl.reaction.outcomes_path[];.qetl.reaction.outcomes[],enlist cols[.qetl.reaction.empty_outcomes[]]!row]};
-        enlist row]}
+        {[r] .qetl.job.bounded.state.durable_set[.qetl.reaction.outcomes_path[];.qetl.reaction.superseded_out[.qetl.reaction.outcomes[];r],enlist r]};
+        enlist cols[.qetl.reaction.empty_outcomes[]]!row]}
 
 / The (reaction; window) pairs still owed: covered windows of `ds` in
 / [from_ts;to_ts) with a reaction that has no `ok outcome recorded at or

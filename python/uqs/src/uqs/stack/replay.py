@@ -51,7 +51,7 @@ from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import replay_hold, runtime
 from uqs.stack.alive import _command_lines
-from uqs.stack.replay_fence import replayable_days, require_handed_over
+from uqs.stack.replay_fence import Env, replayable_days, require_handed_over
 from uqs.stack.replay_plan import ReplayPlan, origins
 
 log = get_logger()
@@ -274,6 +274,7 @@ def plan(
     timeout: float | None = None,
     base_port_given: bool = True,
     wdb_dir: Path | None = None,
+    env: Env = None,
 ) -> ReplayPlan:
     """Resolve what to replay, preferring what was asked for over what is up.
 
@@ -282,7 +283,8 @@ def plan(
     supplies `log_dir`, `hdb_dir`, `schema_file` and `base_port` touches no
     process at all, which is what makes the command usable on a stack that
     has already been stopped. A `base_port` that is only the runtime's default
-    (`base_port_given` False) must be the running plant's `-stackid`.
+    (`base_port_given` False) must be the running plant's `-stackid`. The
+    end-of-day fence's q is found on `env`, the runtime's (STACK2-10).
     """
     # --hdb is not a plant's to supply: it comes from the hdb process alone
     # (running_hdb_dir), so leaving it out needs no running tickerplant (#3398).
@@ -325,15 +327,15 @@ def plan(
         assert plant is not None
         if date is None:
             days = [str(_log_date(d)) for d in log_dirs(plant)]
-            ok = replayable_days(days, hdb_dir, wdb_dir)
+            ok = replayable_days(days, hdb_dir, wdb_dir, env)
             log_dir = resolve_log_dir(plant, None, ok)
         else:
-            require_handed_over(date, hdb_dir, wdb_dir)
+            require_handed_over(date, hdb_dir, wdb_dir, env)
             log_dir = resolve_log_dir(plant, date)
     elif (named := _LOG_DIR.match(log_dir.name)) is not None:
         # A directory named outright is judged by its name when it has one
         # of a plant's; any other name cannot be dated, so it is the operator's.
-        require_handed_over(named["date"], hdb_dir, wdb_dir)
+        require_handed_over(named["date"], hdb_dir, wdb_dir, env)
 
     if schema_file is None:
         assert plant is not None

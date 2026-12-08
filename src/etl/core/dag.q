@@ -378,7 +378,7 @@
 / @eg .qetl.dag.adopt_streams[]
 .qetl.dag.adopt_streams:{[]
     js:key .qetl.job.stream.jobs;
-    norms:@[{key .qetl.job.stream.normalizer.registry};::;{`$()}];
+    norms:key .qetl.job.stream.normalizer.registry;
     {[norms;j]
         d:first .qetl.job.stream.jobs j;
         .qetl.dag.register[j;`kind`inputs`outputs!

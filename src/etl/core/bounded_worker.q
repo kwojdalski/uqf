@@ -13,18 +13,17 @@
 / .
 / WHY STATE STILL LIVES IN THE WORKER'S OWN NAMESPACE
 / .
-/ The obvious design is for this file to hold the state. It cannot: the contract's
-/ contract, enforced by .qetl.job.bounded.state.require_contract, requires
-/ source_version/range_from/range_to to be names in the WORKER's namespace,
-/ so that "is this worker complete" stays a deterministic check rather than
-/ a code-review question. Moving them here would make every worker pass the
-/ contract vacuously - the check would be inspecting the shell, not the
-/ worker.
+/ The obvious design is for this file to hold the state. It does not:
+/ source_version/range_from/range_to are names in the WORKER's namespace, so
+/ a worker's run is inspectable where its own code is, and one process can
+/ hold several workers without their state sharing a name. (A contract
+/ check, require_contract, once read them there at init; it could not fail
+/ for a worker built through define and was removed, #2719 and #3432.)
 / .
 / So the shell reads and writes through the worker's namespace
 / (read_state/write_state below), and the names live there. The cost is two
-/ indirection helpers; the benefit is that require_contract still means
-/ something.
+/ indirection helpers; the benefit is one place per worker to look for its
+/ run.
 / .
 / HOW A WORKER INHERITS THEM (#227)
 / .
@@ -577,8 +576,8 @@
 / starting, running, then idle, completed or failed. Airflow's sensor
 / (python/uqf_airflow_provider) polls it and nothing else, so a run that
 / never writes it leaves the sensor waiting until its timeout. Until this
-/ section the only writer was .qetl.job.bounded.state.fail, which nothing on
-/ the live path called.
+/ section the only writer was a shell helper (state.fail, removed in #3432)
+/ that nothing on the live path called.
 / .
 / Written in every mode that runs windows, dry_run included: the file says
 / how the PROCESS ended, which an orchestrator running a rehearsal needs as
@@ -683,7 +682,7 @@
         / Release the run in memory, after the file has named it: the row
         / stays open on disk, but this process must not refuse every later
         / run as "already in flight".
-        @[{.qetl.run.release[]};::;{[e] (::)}]];
+        .qetl.run.release[]];
     to}
 
 / Private: record a run an earlier process never finished as failed.
@@ -1192,7 +1191,7 @@
 / row `running for good.
 / @private
 .qetl.job.bounded.end_run:{[worker;state;counts]
-    if[(not .qetl.job.bounded.runtime.allows`record_run) or not @[{.qetl.run.is_running[]};::;0b]; :(1b;"")];
+    if[(not .qetl.job.bounded.runtime.allows`record_run) or not .qetl.run.is_running[]; :(1b;"")];
     .[{.qetl.run.finish_for[x;y;z]; (1b;"")};(worker;state;counts);{[e] (0b;$[10h=type e; e; .Q.s1 e])}]}
 
 / Private: the counts the worker's progress holds, as end_run records them.
@@ -1307,8 +1306,8 @@
     / Suppressed on a dry run, which published nothing: firing there would
     / make a rehearsal trigger real downstream work.
     / .
-    / Protected like begin_run for the same reason - react.q is not a load
-    / time dependency and a minimal loader must still run a worker.
+    / A refusal to queue is logged, not thrown (it was swallowed whole, #3166 ARCH-7): the rows are written, and
+    / failing the window now would re-run a published one. react.q always loads with this file (src/etl/init.q).
     if[.qetl.job.bounded.runtime.allows`notify_reactions;
         / The rows written - last_batch, which publish folds as the write did
         / (#2879) - and the IO manager go with it: a reaction reads what was
@@ -1316,7 +1315,7 @@
         / root table to read back under .qetl.io.hdb (#541).
         @[{[a] .qetl.reaction.notify_published_for . a};
           (cfg`dataset;cfg`partition;(.qetl.job.bounded.spec worker)`source_version;w`range_from;w`range_to;.qetl.job.bounded.read_state[worker;`last_batch];.qetl.io.for_cfg cfg);
-          {[e] (::)}]];
+          {[worker;w;e] .qetl.log.ch.err[`lifecycle;"reactions to this window not queued";(enlist[`worker]!enlist worker),`range_from`range_to`error!(w`range_from;w`range_to;e)]}[worker;w]]];
     .qetl.job.bounded.write_state[worker;`progress;
         @[@[@[@[.qetl.job.bounded.read_state[worker;`progress];`windows_completed;+;1];`rows_published;+;r`rows_published];`rows_fetched;+;s`fetched];
           `cursor;.qetl.job.bounded.advanced_to[worker];w`range_to]];
