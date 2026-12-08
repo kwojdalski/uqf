@@ -432,10 +432,7 @@ qetl.job.bounded.runtime,allows,function,1,effect
 qetl.job.bounded.runtime,backoff_ms,function,2,pol attempt
 qetl.job.bounded.runtime,classify,function,1,err
 qetl.job.bounded.runtime,commit,function,4,dry effect action args
-qetl.job.bounded.runtime,connected,function,1,
 qetl.job.bounded.runtime,data_patterns,value,,
-qetl.job.bounded.runtime,declare_dependencies,function,2,worker procs
-qetl.job.bounded.runtime,declared_dependencies,dict,,
 qetl.job.bounded.runtime,default_policy,dict,,
 qetl.job.bounded.runtime,finish_window,function,7,worker ds part spec from_ts to_ts publish
 qetl.job.bounded.runtime,fixture_claimed,function,2,worker w
@@ -454,9 +451,7 @@ qetl.job.bounded.runtime,refuse_fixture,function,2,who source
 qetl.job.bounded.runtime,remaining,function,6,ds part version as_of from_ts to_ts
 qetl.job.bounded.runtime,require_align,function,2,worker decl
 qetl.job.bounded.runtime,require_aligned,function,4,worker cfg range_from range_to
-qetl.job.bounded.runtime,require_dependencies,function,1,worker
 qetl.job.bounded.runtime,require_revision,function,2,worker decl
-qetl.job.bounded.runtime,require_upstream,function,6,upstream upstream_part version as_of from_ts to_ts
 qetl.job.bounded.runtime,require_valid_config,function,1,
 qetl.job.bounded.runtime,retire_fixture_claims,function,2,worker rows
 qetl.job.bounded.runtime,retry_boundary,value,,
@@ -472,7 +467,6 @@ qetl.job.bounded.runtime,windows,function,3,from_ts to_ts width
 qetl.job.bounded.runtime,with_retry,function,2,pol f
 qetl.job.bounded.runtime,write_strategy,function,2,worker w
 qetl.job.bounded.state,acquire_lock,function,1,worker
-qetl.job.bounded.state,bounded_worker_globals,value,,
 qetl.job.bounded.state,bounded_worker_methods,value,,
 qetl.job.bounded.state,bounded_workers,dict,,
 qetl.job.bounded.state,break_stale,function,1,path
@@ -487,7 +481,6 @@ qetl.job.bounded.state,durable_read,function,3,who path reader
 qetl.job.bounded.state,durable_remove,function,1,path
 qetl.job.bounded.state,durable_set,function,2,path v
 qetl.job.bounded.state,ensure_dir,function,1,dir
-qetl.job.bounded.state,fail,function,4,worker spec progress err
 qetl.job.bounded.state,file_lock_path,function,1,name
 qetl.job.bounded.state,file_lock_wait,value,,
 qetl.job.bounded.state,holder_op,function,1,
@@ -512,9 +505,7 @@ qetl.job.bounded.state,register,function,2,worker ns
 qetl.job.bounded.state,registered,function,1,
 qetl.job.bounded.state,release_lock,function,1,worker
 qetl.job.bounded.state,release_lock_at,function,2,path pid
-qetl.job.bounded.state,require_contract,function,1,worker
 qetl.job.bounded.state,require_types,function,3,name got want
-qetl.job.bounded.state,run_pass,function,3,worker spec pass
 qetl.job.bounded.state,save_checkpoint,function,3,worker spec cursor
 qetl.job.bounded.state,shell_word,function,1,path
 qetl.job.bounded.state,take_lock_at,function,3,path wait pid
@@ -1630,14 +1621,17 @@ qetl.verify,statuses,value,,
 qetl.verify,type_name,function,1,c
 qetl.verify,type_names,dict,,
 qetl.verify,typed_scope,function,2,m scope
-qetl.webhook,address,function,1,u
 qetl.webhook,auth_header,function,1,cred
 qetl.webhook,check,function,1,raw
+qetl.webhook,curl_config,function,5,url auth body out ms
+qetl.webhook,default_timeout_ms,value,,
 qetl.webhook,exchange,function,2,target body
+qetl.webhook,outcome,function,5,code raw err host ms
 qetl.webhook,post,function,2,target body
-qetl.webhook,request,function,4,host path cred body
+qetl.webhook,run,function,1,cmd
 qetl.webhook,split_url,function,1,url
 qetl.webhook,status_of,function,1,raw
+qetl.webhook,timeout_ms,function,1,
 qetl.webhook,wire_parts,function,1,u
 qf.demo,cycles,value,,
 qf.demo,drift_one,function,1,s

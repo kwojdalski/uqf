@@ -162,6 +162,27 @@
     .qunit.assertEquals[r`tags;(`x`y;`symbol$();`z`z`x);"each row's symbols, the empty row kept"];
     .qunit.assertEquals[.qt.qetl.source.local.decoded;1;"one decode for the whole column"]};
 
+/ #3432 GROWTH3-7: every enumerated column of every partition read the whole
+/ domain file again, so a window cost what the source's sym file weighed. Read
+/ once while its size holds: a planted copy of the same size is what decodes.
+.qt.qetl.source.local.test_a_domain_file_is_read_once_while_its_size_holds:{[t]
+    d:"build/test-local-domain-once"; system"rm -rf ",d; system"mkdir -p ",d;
+    f:hsym `$d,"/sym";
+    f set `x`y`z;
+    keep:@[get;`sym;{[e] `symbol$()}];
+    `sym set `x`y`z;
+    v:`sym$`x`z;
+    `sym set keep;
+    .qunit.assertEquals[.qetl.source.local_decode[hsym `$d;`s;v];`x`z;"the first decode reads the file"];
+    .qetl.source.local_domains[f]:(hcount f;`p`q`r);
+    .qunit.assertEquals[.qetl.source.local_decode[hsym `$d;`s;v];`p`r;"the next one reuses what it read"];
+    f set `x`y`z`w;
+    .qunit.assertEquals[.qetl.source.local_decode[hsym `$d;`s;v];`x`z;"a file that grew is read again"];
+    .qetl.source.local_domains[f]:(hcount f;`p`q`r`s);
+    / no partition holds `t, so the read throws - after it has started afresh
+    @[{.qetl.source.local_read[hsym `$x;`t;2026.09.17D00:00;2026.09.18D00:00]};d;{[e] e}];
+    .qunit.assertEquals[.qetl.source.local_domains;(`symbol$())!();"and each read starts afresh"]};
+
 .qt.qetl.source.local.test_a_domain_file_that_is_not_symbols_is_refused:{[t]
     d:"build/test-local-baddomain"; system"rm -rf ",d; system"mkdir -p ",d;
     keep:@[get;`sym;{[e] `symbol$()}];

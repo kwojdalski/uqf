@@ -28,8 +28,6 @@
     .qetl.cfg.set_layers[()!();()!();()!()];
     setenv[`UQF_DRY_RUN;""];
     setenv[`UQF_MODE;""];
-    .qetl.job.bounded.runtime.connected_override:();
-    .qetl.job.bounded.runtime.declared_dependencies:(`symbol$())!();
     }
 
 / --- classification ---------------------------------
@@ -308,54 +306,6 @@
     gap:.qetl.job.bounded.runtime.remaining[`markouts;`;`v1;.z.p;.qt.qetl.job.bounded.runtime.d[1];.qt.qetl.job.bounded.runtime.d[4]];
     .qunit.assertEquals[(count gap;first gap`range_from);(1;.qt.qetl.job.bounded.runtime.d[2]);"the retry resumes at the boundary, not at the start"]};
 
-/ --- dependencies ------------------------------------------------
-
-.qt.qetl.job.bounded.runtime.test_a_worker_with_no_declared_dependencies_starts:{[t]
-    .qunit.assertEquals[.qetl.job.bounded.runtime.require_dependencies[`plain];`plain;"declaring nothing requires nothing"]};
-
-.qt.qetl.job.bounded.runtime.test_a_satisfied_dependency_starts:{[t]
-    .qetl.job.bounded.runtime.declare_dependencies[`w;`tickerplant`hdb];
-    .qetl.job.bounded.runtime.connected_override:`tickerplant`hdb`rdb;
-    .qunit.assertEquals[.qetl.job.bounded.runtime.require_dependencies[`w];`w;"every declared connection resolves"]};
-
-/ At init, not at first use: a worker that runs for twenty minutes before
-/ discovering the hdb was never reachable has already published a partial
-/ window.
-.qt.qetl.job.bounded.runtime.test_a_missing_dependency_refuses_to_start:{[t]
-    .qetl.job.bounded.runtime.declare_dependencies[`w;`tickerplant`hdb];
-    .qetl.job.bounded.runtime.connected_override:enlist `tickerplant;
-    .qunit.assertError[{.qetl.job.bounded.runtime.require_dependencies[x]};`w;"an unavailable dependency fails initialisation rather than a later window"]};
-
-.qt.qetl.job.bounded.runtime.test_every_missing_dependency_is_named_at_once:{[t]
-    .qetl.job.bounded.runtime.declare_dependencies[`w;`tickerplant`hdb`rdb];
-    .qetl.job.bounded.runtime.connected_override:enlist `tickerplant;
-    err:@[{.qetl.job.bounded.runtime.require_dependencies[x]; ""};`w;{x}];
-    / `like`, not `in`: `in` on two strings compares per-character and would
-    / pass for any message containing the letters h, d and b anywhere.
-    .qunit.assertEquals[all err like/: ("*hdb*";"*rdb*");1b;"both missing dependencies are reported, not just the first"]};
-
-/ One process type, as an atom, is a one-element list (#2402). Stored bare, it
-/ made the registry a symbol vector: the worker itself, a worker that declared
-/ nothing and every later declaration then threw 'type.
-.qt.qetl.job.bounded.runtime.test_a_single_dependency_given_as_an_atom_is_a_list_of_one:{[t]
-    .qetl.job.bounded.runtime.declare_dependencies[`w;`hdb];
-    .qetl.job.bounded.runtime.connected_override:enlist `hdb;
-    .qunit.assertEquals[.qetl.job.bounded.runtime.require_dependencies[`w];`w;"the one dependency resolves"];
-    .qunit.assertEquals[.qetl.job.bounded.runtime.require_dependencies[`plain];`plain;"declaring nothing still requires nothing"];
-    .qunit.assertEquals[.qetl.job.bounded.runtime.declare_dependencies[`x;`tickerplant`hdb];`tickerplant`hdb;"and a later worker can declare two"];
-    .qunit.assertThrows[.qetl.job.bounded.runtime.declare_dependencies[`y;];"hdb";
-        "declare_dependencies: y's process types must be a symbol or a symbol list, got type 10";"a string is not a process type"]};
-
-/ Distinct from needs_fetch: that asks about this worker's OUTPUT, this asks
-/ about its INPUT. Computing markouts over a range whose trades are missing
-/ would record coverage asserting the work was done.
-.qt.qetl.job.bounded.runtime.test_an_unpublished_upstream_blocks_the_run:{[t]
-    .qunit.assertError[{.qetl.job.bounded.runtime.require_upstream[`trades;`;`v1;.z.p;x 0;x 1]};(.qt.qetl.job.bounded.runtime.d[1];.qt.qetl.job.bounded.runtime.d[2]);"a coverage precondition is checked before the run, not assumed"]};
-
-.qt.qetl.job.bounded.runtime.test_a_published_upstream_admits_the_run:{[t]
-    .qetl.coverage.stage_completion[`trades;`;`v1;.qt.qetl.job.bounded.runtime.d[1];.qt.qetl.job.bounded.runtime.d[2];500];
-    .qunit.assertEquals[.qetl.job.bounded.runtime.require_upstream[`trades;`;`v1;.z.p;.qt.qetl.job.bounded.runtime.d[1];.qt.qetl.job.bounded.runtime.d[2]];1b;"a fully published upstream lets the run proceed"]};
-
 / ---------------------------------------------------------------------------
 / Inherited delegators: every worker, not two of them
 / ---------------------------------------------------------------------------
@@ -436,12 +386,6 @@
     want:count[workers]#enlist asc `source_version`range_from`range_to;
     .qunit.assertEquals[shapes;want;
         "every worker's spec returns its own three state keys"]};
-
-.qt.qetl.job.bounded.runtime.test_the_dependency_check_is_on_the_ipc_channel:{[t]
-    .qetl.job.bounded.runtime.declare_dependencies[`w;`tickerplant`hdb];
-    .qetl.job.bounded.runtime.connected_override:`tickerplant`hdb`rdb;
-    lines:.qt.support.captured_log[0b;{.qetl.log.debug[1b]; .qetl.job.bounded.runtime.require_dependencies[`w]; .qetl.log.debug[0b]}];
-    .qunit.assertEquals[(lines[;1];lines[;2]);(enlist `ipc;enlist "dependencies");"which connections it needs is an ipc line"]};
 
 / --- the policy is bounded (#3152) ---------------------------------------
 
