@@ -74,7 +74,7 @@
 /   -> starting  a worker beginning a genuinely new run.
 /   -> failed    a failure, which must ALWAYS be recordable.
 / .
-/ That second one matters more than it looks. .qetl.job.bounded.state.fail is the shell's
+/ That second one matters more than it looks. A failed status is the shell's
 / error path, so refusing `failed -> failed` made a second consecutive
 / failure THROW INSIDE THE ERROR HANDLER - masking the original error with a
 / complaint about state transitions. A rule that exists to stop a failure

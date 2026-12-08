@@ -59,7 +59,8 @@ qlint_graph = _load_qlint_graph()
 #: Files of the largest cycle today: the cap, which can only come down.
 #: 77 since io_hdb.q's staging area became a file of its own (io_hdb_staging.q,
 #: #3260): the same code, one more file - the edges between them are a split.
-LARGEST = 77
+#: 76 since worker_dependencies.q lost its guards (#3432) and left the cycle.
+LARGEST = 76
 
 #: The cycles of today other than the largest, each a set of files apart from
 #: every other cycle. A cycle may shrink or split; it may not take in a file of
@@ -157,7 +158,6 @@ IN_CYCLE: frozenset[str] = frozenset(
         "verify_behaviour.q",
         "verify_behaviour_bounded.q",
         "verify_schema.q",
-        "worker_dependencies.q",
         "worker_runtime.q",
     }
 )

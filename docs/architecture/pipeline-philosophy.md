@@ -298,15 +298,15 @@ frameworks of the same shape rather than one framework with a flag:
   | lifecycle   | init → plan → fetch → transform → publish → cover → **done**              | wire `publish` → subscribe → `on_batch` per tick, `on_timer` per period → **forever**           |
 
 A bounded worker covers a stated range and finishes, so it can carry a contract
-(`.qetl.job.bounded.state.require_contract`) and a coverage claim. A streaming
-job never finishes, so it carries neither (§2: state the weakest guarantee that
-is true --- for a tailer that is freshness, not completion). Forcing the two
-under one abstraction would give every instance a lifecycle half of which is
-null. The instance namespace is derived from the name in both (`.qpipe.job.x`,
-`.qpipe.job.x`), and an instance file is its own logic plus one declaration: on
-the bounded side `define` stamps the inherited lifecycle methods into the
-namespace, on the streaming side the declaration carries the callbacks and the
-runner wires only `publish`.
+(the lifecycle methods and range globals `define` stamps into its namespace) and
+a coverage claim. A streaming job never finishes, so it carries neither (§2:
+state the weakest guarantee that is true --- for a tailer that is freshness, not
+completion). Forcing the two under one abstraction would give every instance a
+lifecycle half of which is null. The instance namespace is derived from the name
+in both (`.qpipe.job.x`, `.qpipe.job.x`), and an instance file is its own logic
+plus one declaration: on the bounded side `define` stamps the inherited
+lifecycle methods into the namespace, on the streaming side the declaration
+carries the callbacks and the runner wires only `publish`.
 
 **Nothing under `src/etl/` knows TorQ exists**. That is what lets a worker or
 job load in a plain q process and be tested with a recorder in place of a

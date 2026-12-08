@@ -1,9 +1,12 @@
 / bounded_contract.q - the bounded worker lifecycle contract (.qetl.job.bounded.state).
 / .
-/ The distinction this file exists to enforce:
+/ The distinction this file exists to name:
 /   a BOUNDED worker takes an explicit [range_from;range_to) request, a
 /   resumable run specification, a private state file, and has a terminal
-/   completion path. That is an enforced contract, checked at init.
+/   completion path. .qetl.job.bounded.define builds every one from the
+/   same declaration, stamping the lifecycle methods below and the range
+/   globals into the worker's namespace, so no separate check runs at init:
+/   a worker built through define cannot lack them (#2719, #3432).
 /   a CONTINUOUS worker is a long-running poll-and-cursor loop. That is an
 /   established pattern with NO registry and no contract, and the
 /   asymmetry is deliberate - see issue #62.
@@ -19,33 +22,25 @@
 
 / ---------------------------------------------------------------- CONTRACT
 
-/ Every bounded worker must define these functions in its own namespace.
-/ Chosen to match the lifecycle the framework actually drives: acquire a
+/ Every bounded worker has these functions in its own namespace: define
+/ stamps each one the worker does not define itself (bounded_worker.q). Chosen to match the lifecycle the framework actually drives: acquire a
 / request, turn a cursor into windows, fetch one window, publish it, then
 / record the cursor that acknowledges it.
 .qetl.job.bounded.state.bounded_worker_methods:`init`plan`fetch`publish`checkpoint
-
-/ ...and these globals. range_from/range_to make the bound explicit and
-/ inspectable rather than buried in a call; source_version is mandatory
-/ because coverage recorded under one source release says nothing about
-/ another, so a run that cannot name its release cannot record
-/ coverage either.
-.qetl.job.bounded.state.bounded_worker_globals:`source_version`range_from`range_to
 
 / worker name -> the namespace symbol holding its implementation.
 .qetl.job.bounded.state.bounded_workers:(`symbol$())!`symbol$()
 
 / Private: the names defined in a namespace, or an empty list if the
 / namespace does not exist. Wrapped because `key` on an absent namespace
-/ throws rather than returning empty, and a missing namespace is a contract
-/ violation we want reported by name rather than as a bare error.
+/ throws rather than returning empty, and define asks it of a namespace it
+/ is about to create.
 / @private
 .qetl.job.bounded.state.ns_names:{[ns] @[{key x};ns;`symbol$()]}
 
-/ Register a bounded worker. Does NOT validate - require_contract does that,
-/ at init, when the namespace is actually populated. Registering early and
-/ checking late is deliberate: a worker's methods are defined as its file
-/ loads, so validating at registration would force declaration order.
+/ Register a bounded worker: record which namespace holds its implementation.
+/ Nothing is validated here - define stamps the contract's names into that
+/ namespace itself (#3432).
 / @param worker the worker's name, e.g. `markout_backfill
 / @param ns the namespace symbol holding its implementation, e.g.
 /   `.qpipe.job.markout_backfill - .qetl.job.bounded.define derives it, so only a worker
@@ -58,34 +53,3 @@
 
 / Every registered bounded worker, for introspection and for tests.
 .qetl.job.bounded.state.registered:{[] key .qetl.job.bounded.state.bounded_workers}
-
-/ Check that a registered worker implements the whole contract, and throw
-/ naming everything missing if it does not.
-/ .
-/ Called during the worker's own initialisation, so an incomplete worker
-/ fails at startup rather than part-way through a backfill against a live
-/ source. It reports ALL missing names at once rather than the first,
-/ because fixing them one error at a time is the slow way to find out a
-/ worker was never wired up.
-/ .
-/ This is what makes "is this worker complete" a deterministic test rather
-/ than a code-review question.
-/ @param worker a name previously passed to register
-/ @return the worker name, so it can be used inline in an init chain
-/ @throws error if the worker is unregistered, its namespace is absent, or
-/   any contract method or global is missing
-/ @eg .qetl.job.bounded.state.require_contract[`demo_deals_backfill]
-.qetl.job.bounded.state.require_contract:{[worker]
-    if[not worker in key .qetl.job.bounded.state.bounded_workers;
-        '"require_contract: ",string[worker]," is not registered - call .qetl.job.bounded.state.register first"];
-    ns:.qetl.job.bounded.state.bounded_workers worker;
-    names:.qetl.job.bounded.state.ns_names[ns];
-    if[0=count names;
-        '"require_contract: ",string[worker],"'s namespace ",string[ns]," is empty or absent"];
-    missing_methods:.qetl.job.bounded.state.bounded_worker_methods where not .qetl.job.bounded.state.bounded_worker_methods in names;
-    missing_globals:.qetl.job.bounded.state.bounded_worker_globals where not .qetl.job.bounded.state.bounded_worker_globals in names;
-    if[count missing_methods,missing_globals;
-        '"require_contract: ",string[worker]," is incomplete",
-         $[count missing_methods; " - missing method(s): ",", " sv string missing_methods; ""],
-         $[count missing_globals; " - missing global(s): ",", " sv string missing_globals; ""]];
-    worker}
