@@ -484,6 +484,7 @@
 / @eg .qetl.run.close_orphans `demo_deals_backfill
 .qetl.run.close_orphans:{[worker]
     .qetl.run.under_lock[{[w]
+        .qetl.run.init_runs[];
         .qetl.run.reload[];
         r:select run_id, pid from .qetl.run.runs[] where worker=w, status=.qetl.run.in_flight, host=.z.h, pid<>.z.i;
         ids:exec run_id from r where not .qetl.job.bounded.state.pid_alive each pid;

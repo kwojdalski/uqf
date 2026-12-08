@@ -524,3 +524,8 @@
     .qunit.assertEquals[st;`failed`running`running`running`running;"closed as failed; the live, this process's, another host's and another worker's stay"];
     .qunit.assertTrue[not null exec first ended_at from .qetl.run.runs[] where run_id=first rows`run_id;"with an end"];
     .qunit.assertEquals[.qetl.run.close_orphans `w;0#0Ng;"and a second call closes nothing more"]};
+
+/ A worker's next start can call it before anything made etl_runs: no table in memory and no file. It threw 'etl_runs.
+.qt.qetl.run.test_close_orphans_in_a_fresh_process_closes_nothing:{[t]
+    ![`.;();0b;`etl_runs`etl_run_meta];
+    .qunit.assertEquals[.qetl.run.close_orphans `w;0#0Ng;"no ledger yet, so no run to close"]};
