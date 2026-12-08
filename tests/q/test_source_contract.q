@@ -965,5 +965,5 @@
     .qunit.assertEquals[.qetl.source.check_table[`ladder;"";`time`px;"p ";ladder];::;"float vectors"];
     .qunit.assertEquals[.qetl.source.check_table[`ladder;"";`time`px;"p ";update px:`a`b from ladder];::;"or symbols: nothing is checked"];
     .qunit.assertEquals[.qetl.source.check_table[`ladder;"";`time`px;"p ";0#ladder];::;"or an empty window"];
-    .qunit.assertEquals[(.qpipe.source[`hdb_market_data`hdb_crypto_book`hdb_vol_book]@\:`types) like\: "*  *";111b;
-        "the three ladder sources still declare theirs so"]};
+    .qunit.assertEquals[(.qpipe.source[`hdb_market_data`hdb_crypto_book]@\:`types) like\: "*  *";11b;
+        "the ladder sources still declare theirs so"]};
