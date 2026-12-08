@@ -419,9 +419,12 @@ its prefixed column (`execution_status`); it does not compute `partial` (#3143).
 ### Exclusion reasons
 
 Not row statuses: an excluded execution produces no rows. A live job logs the
-exclusions. A bounded run does not count them yet: its facts are computed from
-the rows it produced, and an exclusion produces none, so an HDB markout twin's
-`executions` fact is the executions it scored, not those it read (#3147).
+exclusions. A bounded run records, for every window, the framework fact
+`fetched`: the rows of its source's primary input it read, which for an HDB
+markout twin is the executions (or, for the trade twin, the public trades). Its
+`executions` fact is those it scored, so `fetched - executions` is how many it
+excluded. The reasons are not counted per window: the worker's facts are
+computed from the rows it produced, and an exclusion produces none (#3147).
 
   | Reason        | Meaning                                                       |
   | ------------- | ----------------------------------------                      |
@@ -483,7 +486,11 @@ markout, declared as the source's `reference_read`
 - **Date skew.** The HDB is partitioned by the plant's `time`, but the window is
   on `source_time`, so the source declares how many days apart the two can be
   (`date_skew`, default 1 either side). It must be a non-negative whole number
-  of days, and at least what the live job's `lateness` allows for.
+  of days, and at least what the live job's `lateness` allows for. A fill the
+  plant received more than `date_skew` days after its `source_time` (a Friday
+  fill redelivered on Monday) sits in a partition no window reads: it is neither
+  scored nor counted. A feed that redelivers that late needs a wider
+  `date_skew`, which every window then pays for in partitions read (#3147).
 - **Symbol filter.** Only the readiness legs are read: the union of the resolver
   `legs` and the conversion legs of the window's executions.
 - **Lookback.** The read reaches back from the window's start by `max_age` plus

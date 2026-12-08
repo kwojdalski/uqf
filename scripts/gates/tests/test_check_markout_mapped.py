@@ -250,8 +250,59 @@ def test_a_markout_file_missing_from_the_path_is_refused(tmp_path, monkeypatch):
     f.parent.mkdir(parents=True)
     f.write_text("x:1;\n")
     monkeypatch.setattr(mm, "PATH", ())
+    monkeypatch.setattr(mm, "BOOK_PATH", ())
     out = mm.problems(tmp_path)
     assert out == [
         f"{rel}: a markout file not in PATH - add it to PATH in "
         "scripts/gates/policy/markout_mapped.py so its market_data reads are judged"
+    ]
+
+
+# --- a sidecar's book markout: crypto_book by the date alone (HDB-11) -------------------
+
+BOOK = "sidecars/x_markout/hdb_x_book.q"
+
+
+def _book_problems(tmp_path: Path, text: str) -> list[str]:
+    f = tmp_path / BOOK
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text)
+    return mm.problems(tmp_path, (), (BOOK,))
+
+
+def test_the_wide_markout_reader_is_on_the_book_path():
+    assert "sidecars/wide_markout/hdb_wide_book.q" in mm.BOOK_PATH
+
+
+def test_a_book_select_by_the_date_alone_with_its_ladders_passes(tmp_path):
+    text = "f:{[d] select time, bid_prices, ask_prices from `crypto_book where date=d}\n"
+    assert _book_problems(tmp_path, text) == []
+
+
+def test_a_book_select_constrained_beyond_the_date_is_refused(tmp_path):
+    out = _book_problems(tmp_path, "f:{[d;s] select from `crypto_book where date=d, sym=s}\n")
+    assert len(out) == 1 and "crypto_book selected with `where sym=s`" in out[0], out
+
+
+def test_a_book_select_with_no_where_and_a_held_book_are_refused(tmp_path):
+    out = _book_problems(tmp_path, "f:{[] select from `crypto_book}\ng:{[] b:crypto_book; b}\n")
+    assert len(out) == 2, out
+
+
+def test_a_function_argument_named_for_the_book_is_a_table_in_memory(tmp_path):
+    text = "f:{[top;crypto_book] select sym, venue from crypto_book}\n"
+    assert _book_problems(tmp_path, text) == []
+
+
+def test_a_sidecar_markout_file_off_both_paths_is_refused(tmp_path, monkeypatch):
+    rel = "sidecars/y/y_markout_backfill.q"
+    (tmp_path / rel).parent.mkdir(parents=True)
+    (tmp_path / rel).write_text("x:1;\n")
+    (tmp_path / "sidecars/y/test_y_markout.q").write_text("x:1;\n")
+    monkeypatch.setattr(mm, "PATH", ())
+    monkeypatch.setattr(mm, "BOOK_PATH", ())
+    out = mm.problems(tmp_path)
+    assert out == [
+        f"{rel}: a sidecar markout file not in PATH or BOOK_PATH - add it to BOOK_PATH in "
+        "scripts/gates/policy/markout_mapped.py so its crypto_book reads are judged"
     ]
