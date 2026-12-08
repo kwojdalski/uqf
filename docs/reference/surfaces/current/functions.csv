@@ -2220,6 +2220,7 @@ qpipe.job.cross,reprice_crosses,function,2,quotes as_of
 qpipe.job.cross,take,function,1,x
 qpipe.job.cross,unpriced,value,,
 qpipe.job.cross_arbitrage,active,value,,
+qpipe.job.cross_arbitrage,additive_levels,function,1,rows
 qpipe.job.cross_arbitrage,books,dict,,
 qpipe.job.cross_arbitrage,cross_arbitrage,table,,
 qpipe.job.cross_arbitrage,direct_side,function,3,row side size
@@ -2234,6 +2235,7 @@ qpipe.job.cross_arbitrage,publish,projection,2,t x
 qpipe.job.cross_arbitrage,quotable,function,1,state
 qpipe.job.cross_arbitrage,refused,value,,
 qpipe.job.cross_arbitrage,route_for,function,2,avail sym
+qpipe.job.cross_arbitrage,set_aside,value,,
 qpipe.job.crypto_book_1s,book_rows,table,,
 qpipe.job.crypto_book_1s,close_ready,projection,1,now
 qpipe.job.crypto_book_1s,closed,table,,

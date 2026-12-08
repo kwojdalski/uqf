@@ -83,7 +83,14 @@ the edge is real at some smaller size and not at this one. It is reported with
 `fully_filled=0b` rather than silently priced at a level nobody can trade, and
 its `gross_profit` is null rather than the notional times an edge only part of
 it can earn --- an unfillable "profit" is the main way a detector like this
-lies.
+lies. It is also published `active=0b`: `active` claims an edge at the row's
+`size`, and the row keeps `gross_edge` so the edge can still be seen.
+
+**Full-amount sources.** `superbook` merges every source into one ladder, and
+the sweeps add its levels up. A source whose levels are each a full-amount quote
+(`full_amount` in `.qetl.venue.ladder_sources`) has no depth to add, so its
+levels are left out of the books this job holds and the source is warned about
+once. A source with no declared kind is kept, as before.
 
 **`skew`.** A synthetic price multiplies legs quoted at different moments.
 `superbook`'s own expiry does not prevent a two-second-old EURUSD being combined

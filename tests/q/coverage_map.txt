@@ -1731,6 +1731,7 @@ src/etl/streaming/cross.q	.qpipe.job.cross.on_batch	test_stream_job.q
 src/etl/streaming/cross.q	.qpipe.job.cross.reprice	test_stream_job.q
 src/etl/streaming/cross.q	.qpipe.job.cross.reprice_crosses	test_stream_job.q,test_transform.q
 src/etl/streaming/cross.q	.qpipe.job.cross.take	test_stream_job.q,test_stream_job_inputs.q
+src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.additive_levels	test_cross_arbitrage.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.chain_times	test_cross_arbitrage.q,test_job_output_contracts.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.cleared	test_cross_arbitrage.q,test_job_output_contracts.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.direct_side	test_cross_arbitrage.q,test_docstring_examples.q,test_job_output_contracts.q
