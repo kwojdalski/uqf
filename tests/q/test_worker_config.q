@@ -110,8 +110,7 @@
 / --- accumulated validation ---------------------------------------
 
 / Reporting one error at a time means finding out over N restarts that a
-/ worker was never configured. require_contract in backfill_state.q makes
-/ the same choice for the same reason.
+/ worker was never configured.
 .qt.qetl.cfg.test_every_bad_setting_is_reported_at_once:{[t]
     .qetl.cfg.set_layers[()!();()!();`x`y`z!("thre";"maybe";"5")];
     .qetl.cfg.get_long[`x;3j];

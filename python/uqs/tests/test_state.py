@@ -66,7 +66,8 @@ import sys
 from uqs import state
 path, times = sys.argv[1], int(sys.argv[2])
 for _ in range(times):
-    state.locked_update(path, lambda old: f"{int(old or 0) + 1}\\n", wait=None)
+    with state.locked(path, wait=None):
+        state.write_atomic(path, f"{int(state.read(path) or 0) + 1}\\n")
 """
 
 
@@ -88,22 +89,10 @@ def test_an_interrupted_write_leaves_the_old_file_and_no_temp_file(tmp_path, mon
         raise KeyboardInterrupt
 
     monkeypatch.setattr(state.os, "replace", killed)
-    with pytest.raises(KeyboardInterrupt):
-        state.locked_update(path, lambda old: f"{old}new\n")
+    with pytest.raises(KeyboardInterrupt), state.locked(path):
+        state.write_atomic(path, f"{state.read(path)}new\n")
     assert path.read_text() == "old\n"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["settings.csv", "settings.csv.lock"]
-
-
-def test_a_change_that_raises_writes_nothing(tmp_path):
-    path = tmp_path / "settings.csv"
-    path.write_text("old\n")
-
-    def refuses(old):
-        raise ValueError("no")
-
-    with pytest.raises(ValueError):
-        state.locked_update(path, refuses)
-    assert path.read_text() == "old\n"
 
 
 HOLDER = """
@@ -166,7 +155,7 @@ def test_the_write_keeps_the_old_mode_and_a_new_file_takes_the_umask(tmp_path):
         os.umask(mask)
     assert fresh.stat().st_mode & 0o777 == 0o640
     assert fresh.read_bytes() == b"\x00raw\r\n"
-    given = state.write_atomic(tmp_path / "given", "z", mode=0o600, fsync_dir=True)
+    given = state.write_atomic(tmp_path / "given", "z", mode=0o600)
     assert given.stat().st_mode & 0o777 == 0o600
 
 
@@ -179,13 +168,5 @@ def test_a_new_file_never_touches_the_process_umask(tmp_path, monkeypatch):
     assert calls == []
 
 
-def test_an_unchanged_or_declined_update_writes_nothing(tmp_path):
-    path = tmp_path / "f"
-    path.write_text("same")
-    before = path.stat().st_ino
-    assert state.locked_update(path, lambda old: old) == "same"
-    assert state.locked_update(path, lambda old: None) == "same"
-    assert path.stat().st_ino == before
-    assert state.locked_update(tmp_path / "missing", lambda old: None) is None
-    assert state.read_locked(path) == "same"
+def test_a_missing_file_reads_as_none(tmp_path):
     assert state.read(tmp_path / "missing") is None

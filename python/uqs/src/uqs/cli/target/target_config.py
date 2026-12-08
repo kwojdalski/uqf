@@ -73,6 +73,13 @@ DiffJson = json_opt(
     "size, previous_sha256, sha256}]}"
 )
 
+#: history's row keys: an empty history still refuses an unknown --sort (CLI2-15)
+_HISTORY_COLUMNS = (
+    *("push_id", "created", "user", "via", "what"),
+    *("files", "bytes", "pending", "failed"),
+)
+_HISTORY_TITLES = {"push": "push_id", "when": "created", "who": "user"}
+
 
 def _call(work: Callable[[Any], dict[str, Any]], name: str) -> dict[str, Any]:
     """Run `work` on target `name`'s control.Remote; a refusal ends the command."""
@@ -137,9 +144,7 @@ def history(
     ]
     push_of = {id(row): push for row, push in zip(rows, answer["pushes"], strict=True)}
     try:
-        rows = _sorted_items(
-            rows, sort, reverse, titles={"push": "push_id", "when": "created", "who": "user"}
-        )
+        rows = _sorted_items(rows, sort, reverse, _HISTORY_COLUMNS, _HISTORY_TITLES)
     except UqsError as exc:
         _die(exc)
     _export(rows, export)
