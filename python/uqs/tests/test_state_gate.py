@@ -187,8 +187,8 @@ def test_no_lock_or_rename_outside_uqs_state():
     in ALLOWED, with its reason."""
     unlisted = {k: v for k, v in _violations().items() if k not in ALLOWED}
     assert not unlisted, (
-        "lock or atomic write written outside uqs.state - use state.locked, "
-        "state.write_atomic or state.locked_update (#3306):\n"
+        "lock or atomic write written outside uqs.state - use state.locked "
+        "or state.write_atomic (#3306):\n"
         + "\n".join(f"  {k}: {'; '.join(v)}" for k, v in sorted(unlisted.items()))
     )
 

@@ -177,6 +177,24 @@ def unit_verdict(outcomes: Path) -> str | None:
     return f"{len(bad)} test(s) did not pass in the q-coverage run:\n  {shown}"
 
 
+def interpreter(tree: Path, launcher: Path = REPO) -> tuple[list[str], dict[str, str]]:
+    """How `tree`'s suite is run: (the Python command, the environment it adds).
+
+    This process's venv has the LAUNCHING checkout's packages installed editable,
+    so a bare `sys.executable` ran master's tests against this worktree's uqs
+    (DEVSCR-14). The tree's own sources (`python/*/src`) go first on PYTHONPATH,
+    so the code under test is the tree's. When the tree's uv.lock differs from
+    the launcher's, its third-party dependencies may too: the run then takes
+    `uv run --frozen --project <tree>`, which syncs a venv for the tree - the
+    cost paid only when it buys something."""
+    lock, mine = tree / "uv.lock", launcher / "uv.lock"
+    if lock.is_file() and mine.is_file() and lock.read_bytes() != mine.read_bytes():
+        return ["uv", "run", "--frozen", "--project", str(tree), "python"], {}
+    sources = sorted(str(p) for p in (tree / "python").glob("*/src") if p.is_dir())
+    path = os.pathsep.join([*sources, *filter(None, [os.environ.get("PYTHONPATH")])])
+    return [sys.executable], {"PYTHONPATH": path}
+
+
 def run(tree: Path, scratch: Path) -> tuple[int, Path]:
     """The whole-suite coverage gate in `tree`, and q-unit's verdict from it:
     (0 passed, 1 failed or 2 no verdict - it recorded no test outcome -, where
@@ -184,10 +202,11 @@ def run(tree: Path, scratch: Path) -> tuple[int, Path]:
     outcomes = scratch / "outcomes"
     outcomes.mkdir()
     fresh = scratch / "coverage_map.txt"
-    env = {**os.environ, **outcome_env(outcomes)}
+    python, python_env = interpreter(tree)
+    env = {**os.environ, **outcome_env(outcomes), **python_env}
     cov = subprocess.run(
         [
-            sys.executable,
+            *python,
             "-m",
             "pytest",
             "-q",

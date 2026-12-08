@@ -8,7 +8,7 @@
 / written. When v2 overwrote a window v1 had claimed, v1's claim stayed
 / current and said the destination held v1's rows, which it no longer did: a
 / re-run at v1 - rolling back a bad release - was idle and left v2's rows,
-/ and require_upstream at v1 admitted a consumer that then read v2's. The
+/ and require_covered at v1 admitted a consumer that then read v2's. The
 / header's rule 2, coverage under one release says nothing about another, is
 / what that broke: v1's claim was answering for v2's data.
 / .

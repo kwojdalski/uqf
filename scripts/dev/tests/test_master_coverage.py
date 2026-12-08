@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -51,6 +52,26 @@ def test_the_whole_suite_runs_with_no_selection_and_writes_the_map(monkeypatch, 
         "-m", "pytest", "-q", "-p", "no:cacheprovider", "-m", "coverage", "--require-q", "kdbx",
         "tests/qrun/test_q_coverage.py", "--q-coverage-map", str(fresh),
     ]  # fmt: skip
+
+
+def _tree(root: Path, lock: str) -> Path:
+    (root / "python" / "uqs" / "src").mkdir(parents=True)
+    (root / "uv.lock").write_text(lock)
+    return root
+
+
+def test_the_tree_s_own_sources_come_first_not_the_launcher_s(tmp_path):
+    """DEVSCR-14: master's suite ran on the launching worktree's editable uqs."""
+    tree, launcher = _tree(tmp_path / "tree", "same"), _tree(tmp_path / "me", "same")
+    python, env = mc.interpreter(tree, launcher)
+    assert python == [sys.executable]
+    assert env["PYTHONPATH"].split(os.pathsep)[0] == str(tree / "python" / "uqs" / "src")
+
+
+def test_a_tree_locked_differently_gets_its_own_venv(tmp_path):
+    tree, launcher = _tree(tmp_path / "tree", "new"), _tree(tmp_path / "me", "old")
+    python, env = mc.interpreter(tree, launcher)
+    assert python == ["uv", "run", "--frozen", "--project", str(tree), "python"] and env == {}
 
 
 def test_a_coverage_failure_fails_it(monkeypatch, tmp_path, capsys):
