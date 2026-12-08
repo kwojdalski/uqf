@@ -72,6 +72,9 @@ def test_a_version_with_at_and_plus_reaches_q_and_the_refusal_names_the_characte
         ("UQF_ON_CONFLICT", "upsert", {"on_conflict": "replace"},
          "--on-conflict replace would be ignored - UQF_ON_CONFLICT=upsert is exported and "
          "outranks it; unset UQF_ON_CONFLICT and run this again"),
+        ("UQF_WINDOW_ORDER", "oldest_first", {"window_order": "newest-first"},
+         "--window-order newest-first would be ignored - UQF_WINDOW_ORDER=oldest_first is "
+         "exported and outranks it; unset UQF_WINDOW_ORDER and run this again"),
     ],
 )  # fmt: skip
 def test_a_flag_an_exported_variable_outranks_is_refused_before_a_launch(
@@ -85,7 +88,9 @@ def test_a_flag_an_exported_variable_outranks_is_refused_before_a_launch(
     assert str(refused.value) == said
     flag, _ = next(iter(kw.items()))
     monkeypatch.setenv(variable, held.upper())  # one that agrees, in any case, is no conflict
-    assert backfill.backfill_flags("demo_deals_backfill", "v1", FROM, TO, **{flag: held})
+    assert backfill.backfill_flags(
+        "demo_deals_backfill", "v1", FROM, TO, **{flag: held.replace("_", "-")}
+    )
 
 
 @pytest.mark.parametrize("version", ["v1;rm -rf x", "v 1", "$(id)", "v1`x"])
@@ -250,6 +255,36 @@ def test_max_read_span_is_refused_with_an_attachment(log_text):
     result = runner.invoke(cli.app, argv)
     assert result.exit_code != 0
     assert "--max-read-span is for a backfill run in this stack" in log_text() + result.output
+
+
+def test_window_order_reaches_the_process_spelled_as_q_spells_it(monkeypatch):
+    """#3456: --window-order newest-first is the process's -window_order newest_first."""
+    seen = {}
+
+    def fake(*args, **kwargs):
+        seen.update(kwargs)
+        return type("Completed", (), {"returncode": 0})()
+
+    monkeypatch.setattr(backfill, "start", fake)
+    argv = ["job", "backfill", "demo_deals_backfill", "--source-version", "v2"]
+    argv += ["--from", "2026-09-13", "--to", "2026-09-15", "--window-order", "newest-first"]
+    result = runner.invoke(cli.app, argv)
+    assert result.exit_code == 0, result.output
+    flags = backfill.backfill_flags(
+        "demo_deals_backfill", "v1", FROM, TO, window_order=seen["window_order"]
+    )
+    assert flags[flags.index("-window_order") + 1] == "newest_first"
+    assert "-window_order" not in backfill.backfill_flags("demo_deals_backfill", "v1", FROM, TO)
+    with pytest.raises(UqsError, match="is not one of oldest-first, newest-first"):
+        backfill.backfill_flags("demo_deals_backfill", "v1", FROM, TO, window_order="newest")
+
+
+def test_window_order_is_refused_with_an_attachment(log_text):
+    argv = ["job", "backfill", "demo_deals_backfill", "--attachment", "x", "--source-version", "v1"]
+    argv += ["--from", "2026-09-13", "--to", "2026-09-15", "--window-order", "newest-first"]
+    result = runner.invoke(cli.app, argv)
+    assert result.exit_code != 0
+    assert "--window-order is for a backfill run in this stack" in log_text() + result.output
 
 
 def test_no_on_conflict_leaves_the_worker_its_own():

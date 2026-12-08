@@ -1524,10 +1524,12 @@ def _authorities() -> dict[tuple[str, str], tuple[str, ...]]:
     from uqs.generated import q_facts
     from uqs.model.kinds import SCAFFOLD_KINDS
     from uqs.scaffold import transform
+    from uqs.stack import backfill as stack_backfill
     from uqs.stack import multitail, render, run_modes
 
     out = {
         ("job backfill", "--on-conflict"): q_facts.IO_STRATEGIES,
+        ("job backfill", "--window-order"): stack_backfill.WINDOW_ORDERS,
         ("job attachment contract approve", "--on-conflict"): receiver_contract.STRATEGIES,
         ("job backfill", "--mode"): run_modes.MODE_OPTION_MODES,
         ("job new", "--kind"): SCAFFOLD_KINDS,

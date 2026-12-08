@@ -50,7 +50,7 @@ LIMIT = 800
 #: its cap, why it is one piece, and the issue or PR that recorded it.
 EXEMPT: dict[str, Exemption] = {
     "src/etl/core/bounded_worker.q": Exemption(
-        1524,
+        1502,
         "the bounded-worker lifecycle (define, plan, run, retry, cleanup) in one namespace; "
         "the next split after source_contract.q, not yet done",
         "#970",

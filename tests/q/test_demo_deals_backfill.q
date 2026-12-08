@@ -1253,17 +1253,13 @@
 
 / --- the cursor is forward-only ------------------------------------
 
-/ Backfill is oldest-first by construction, and plan[] uses the cursor
-/ as its LOWER bound - so a cursor pushed past windows that are still
-/ uncovered means the next run plans from beyond them and never comes back.
-/ Coverage still shows them as gaps, so nothing is wrongly reported complete;
-/ they just never get filled. That made the ordering load-bearing and
-/ unenforced, while .qetl.job.continuous.advance had guarded the same invariant on the
-/ continuous path all along.
+/ A run goes oldest first unless told otherwise (window_order.q), so its cursor
+/ only moves forward: one that did not would mean a window was done out of the
+/ planned order. test_window_order.q holds the newest-first run to the reverse.
 .qt.qpipe.job.demo_deals_backfill.test_a_backwards_cursor_is_refused:{[t]
     .qunit.assertError[{.qetl.job.bounded.advanced_to[`demo_deals_backfill;x 0;x 1]};
         (.qt.qpipe.job.demo_deals_backfill.d[4];.qt.qpipe.job.demo_deals_backfill.d[2]);
-        "a cursor that moves backwards skips windows that are still uncovered"]};
+        "a cursor that moves backwards is a window done out of order"]};
 
 .qt.qpipe.job.demo_deals_backfill.test_a_standing_still_cursor_is_refused:{[t]
     .qunit.assertError[{.qetl.job.bounded.advanced_to[`demo_deals_backfill;x;x]};

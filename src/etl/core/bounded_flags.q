@@ -173,6 +173,41 @@
     spec:`source_version`range_from`range_to!(.qetl.job.bounded.version_from_flags[opts;worker];from_ts;to_ts);
     `worker`spec!(worker;spec,.qetl.job.bounded.max_read_span_from_flags opts)}
 
+/ Apply -window_order, when given, as this run's order: the window_order config
+/ override, which .qetl.window_order.current reads (#3456).
+/ @param who the launcher's name, for a refusal
+/ @param opts the parsed command line, as .Q.opt returns it
+/ @return the order in force
+/ @throws error for an unknown order, none or several words, or one an environment variable outranks
+/ @eg .qetl.job.bounded.use_window_order["backfill";()!()]  ->  `oldest_first
+.qetl.job.bounded.use_window_order:{[who;opts]
+    if[not `window_order in key opts; :.qetl.window_order.current[]];
+    v:.qetl.job.bounded.one_word[who;opts;`window_order];
+    .qetl.window_order.require `$v;
+    .qetl.job.bounded.runtime.flag_vs_env[who;`window_order;v];
+    .qetl.cfg.set_override[`window_order;v];
+    .qetl.window_order.current[]}
+
+/ Refuse newest first for a run whose stored rows would then depend on the order (#3456).
+/ .
+/ Safe whatever the strategy when the key holds the window's column: two windows never
+/ share a key. Otherwise `replace touches only its own window's rows, `append matches none,
+/ and `upsert keeps the later row (.qetl.io.without_superseded) given a column to tell it
+/ by. `ignore, `fill and `fail act on whichever window came first, so they are refused.
+/ @param worker the worker's name
+/ @return the worker
+/ @throws error naming the worker, its strategy and what would do
+/ @private
+.qetl.job.bounded.require_orderable:{[worker]
+    if[not .qetl.window_order.is_newest_first[]; :worker];
+    cfg:.qetl.job.bounded.def worker; c:cfg`window_column; oc:.qetl.job.bounded.on_conflict worker;
+    if[(not null c) and c in cfg`target_key; :worker];
+    if[oc in `replace`append; :worker];
+    if[null c; '"window_order newest_first: ",string[worker],"'s output has no window column, so a later row cannot be told from an earlier one - run it oldest_first"];
+    if[not `upsert=oc;
+        '"window_order newest_first: ",string[worker]," under on_conflict ",string[oc]," keeps whichever row came first, so the order would change what is stored - use upsert or replace, or run it oldest_first"];
+    worker}
+
 / The -max_read_span flag as a spec entry: the cap on what one window may read, a q timespan
 / (`0D12:00:00`). Absent when not given; given with no value, or not a timespan, is refused -
 / digits alone too (#3195): "N"$"3600" is 36 hours, not 3600 seconds, and "N"$"3600.0" a day

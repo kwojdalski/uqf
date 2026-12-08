@@ -486,7 +486,7 @@
         (ds;part;spec`source_version;from_ts;to_ts;rows;wrote)];
     / written; queryable now, or when the deployment says so (#1094)
     if[`done~first covered; .qetl.coverage.note_written[ds;part;spec`source_version; .qetl.io.defers_ready .qetl.io.for_cfg $[worker in .qetl.job.bounded.defined[]; .qetl.job.bounded.def worker; ()!()]]];
-    checkpointed:@[.qetl.job.bounded.runtime.commit[dry;`write_checkpoint;.qetl.job.bounded.state.save_checkpoint;];(worker;spec;to_ts);
+    checkpointed:@[.qetl.job.bounded.runtime.commit[dry;`write_checkpoint;.qetl.job.bounded.state.save_checkpoint;];(worker;.qetl.window_order.stamped spec;.qetl.window_order.cursor[from_ts;to_ts]);
         {[w;c;e] .[{.qetl.log.ch.warn[x;y;z]};(`lifecycle;"checkpoint not saved - the window is covered, so a re-run still skips it";`worker`cursor`error!(w;c;e));::]; (`failed;`write_checkpoint;e)}[worker;to_ts]];
     .[{.qetl.log.ch.dbg[`lifecycle;y;(enlist[`worker]!enlist x),z]};(worker;"window finished";
         `range_from`range_to`rows`dry_run!(from_ts;to_ts;rows;dry));::];
@@ -642,8 +642,10 @@
     cfg:.qetl.job.bounded.def worker;
     if[`replace=strategy; .qetl.job.bounded.runtime.require_replace_scoped[worker]];
     / source_version: a restatement is a new window to a remote receiver (#1650)
-    `on_conflict`row_key`time_column`range_from`range_to`partition_column`partition`source_version!
-        (strategy;cfg`target_key;cfg`window_column;w`range_from;w`range_to;cfg`partition_column;cfg`partition;.qetl.job.bounded.read_state[worker;`source_version])}
+    (`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition`source_version!
+        (strategy;cfg`target_key;cfg`window_column;w`range_from;w`range_to;cfg`partition_column;cfg`partition;.qetl.job.bounded.read_state[worker;`source_version])),
+        / newest first, a key already there at or after the window's end is a later row: it stays (#3456)
+        $[(`upsert=strategy) and .qetl.window_order.is_newest_first[]; enlist[`keep_later]!enlist 1b; ()!()]}
 
 / The other partitions of this worker's dataset that it can see: those of
 / loaded workers' declarations, and those the coverage ledger has recorded.

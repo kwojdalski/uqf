@@ -11,7 +11,9 @@ from typing import Annotated
 
 import typer
 
+from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.vocabulary import duration, q_timespan
+from uqs.generated import q_facts
 from uqs.timerange import BOUND_FORMS, DAY_FORMS
 
 #: A time range, the one way every command takes it (#1735): --from/--to,
@@ -54,6 +56,19 @@ MaxReadSpanOpt = Annotated[
         "window - narrow the range or raise the cap. For a smoke run's size",
     ),
 ]
+
+#: The order a bounded run works through its range in (#3456), q's own values
+#: spelled with hyphens.
+WindowOrderOpt = ChoiceOpt(
+    tuple(o.replace("_", "-") for o in q_facts.WINDOW_ORDERS),
+    "--window-order",
+    "The order to run the range's windows in - {values}. Either completes the same range",
+    notes={
+        "oldest-first": "the default",
+        "newest-first": "the latest hours are queryable first; a day is sorted again after "
+        "each of its windows",
+    },
+)
 
 #: The same range on a command that acts on whole HDB partitions (`data
 #: replay`, `data seed`, `data compress`), which takes whole days only and
