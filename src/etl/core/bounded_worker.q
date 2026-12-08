@@ -685,15 +685,6 @@
         .qetl.run.release[]];
     to}
 
-/ Private: record a run an earlier process never finished as failed.
-/ @param worker the worker's name
-/ @private
-.qetl.job.bounded.record_orphan:{[worker]
-    id:.qetl.job.bounded.instance worker;
-    if[(.qetl.status.previous_state id) in `starting`running`unreadable;
-        .qetl.status.write_status[worker;id;`failed;.qetl.job.bounded.spec worker;.qetl.job.bounded.progress_now worker;
-            "the previous run never recorded an outcome - it was killed or crashed"]]}
-
 / Private: fail the worker's run, never throwing - it runs on the error path.
 / @param worker the worker's name
 / @param e the error, as caught

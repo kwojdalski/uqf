@@ -60,7 +60,9 @@ qlint_graph = _load_qlint_graph()
 #: 77 since io_hdb.q's staging area became a file of its own (io_hdb_staging.q,
 #: #3260): the same code, one more file - the edges between them are a split.
 #: 76 since worker_dependencies.q lost its guards (#3432) and left the cycle.
-LARGEST = 76
+#: 52 since log.q names the process through process_name.q, not run.q (#3166
+#: ARCH-2): log.q, and the files that reach the cycle only through it, left it.
+LARGEST = 52
 
 #: The cycles of today other than the largest, each a set of files apart from
 #: every other cycle. A cycle may shrink or split; it may not take in a file of
@@ -85,7 +87,6 @@ IN_CYCLE: frozenset[str] = frozenset(
         "bounded_batch_read.q",
         "bounded_batching.q",
         "bounded_connect.q",
-        "bounded_empty.q",
         "bounded_flags.q",
         "bounded_once.q",
         "bounded_pin.q",
@@ -114,15 +115,11 @@ IN_CYCLE: frozenset[str] = frozenset(
         "kafka_diagnostics.q",
         "kafka_ingest.q",
         "lock_wait.q",
-        "log.q",
         "mapped_books.q",
-        "mapped_pointers.q",
         "materialisation.q",
         "materialisation_versions.q",
         "normalizer.q",
         "once.q",
-        "qsql_text.q",
-        "query_log.q",
         "react.q",
         "react_replay.q",
         "reference_consolidated.q",
@@ -133,12 +130,9 @@ IN_CYCLE: frozenset[str] = frozenset(
         "run.q",
         "segment_market.q",
         "segment_registry.q",
-        "singlestore_odbc.q",
         "source_batch_read.q",
         "source_credentials.q",
-        "source_csv.q",
         "source_fetch.q",
-        "source_local_hdb.q",
         "source_registry.q",
         "source_transports.q",
         "source_validation.q",
@@ -151,7 +145,6 @@ IN_CYCLE: frozenset[str] = frozenset(
         "stream_job.q",
         "stream_poll.q",
         "stream_replay_guard.q",
-        "transform.q",
         "twin.q",
         "uptime.q",
         "variant_run.q",

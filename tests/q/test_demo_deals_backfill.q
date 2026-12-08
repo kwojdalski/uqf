@@ -1657,3 +1657,20 @@
     .qunit.assertEquals[99h=type plan;1b;"the plan is made from coverage, not refused over the hint"];
     r:@[{.qpipe.job.demo_deals_backfill.run[]};::;{[e] e}];
     .qunit.assertEquals[(r`state;r`windows_completed);(`completed;3);"and the run completes every window"]};
+
+/ #3239 COREC-5: a run killed mid-way left its status file `running, which the next start marked failed, and its
+/ etl_runs row `running for good. The next start now closes that row too.
+.qt.qpipe.job.demo_deals_backfill.test_the_next_start_closes_a_killed_runs_ledger_row:{[t]
+    w:`demo_deals_backfill;
+    sp:.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4];
+    .qetl.run.attach[];
+    blank:(.qetl.run.empty_runs[]) 0;
+    dead:.qetl.run.mint[];
+    `etl_runs set .qetl.run.runs[],enlist blank,`run_id`worker`process`host`pid`started_at`ended_at`status!(dead;w;`p;.z.h;99999999i;.z.p;.qetl.run.not_ended;.qetl.run.in_flight);
+    .qetl.run.persist[];
+    {[w;sp;st] .qetl.status.write_status[w;.qetl.job.bounded.instance w;st;@[sp;`source_version;:;.qt.qpipe.job.demo_deals_backfill.fv];
+        `cursor`rows_published`windows_completed!(0Np;0;0);""]}[w;sp] each `starting`running;
+    .qpipe.job.demo_deals_backfill.init sp;
+    r:.qpipe.job.demo_deals_backfill.run[];
+    .qunit.assertEquals[r`windows_completed;3;"the new run runs"];
+    .qunit.assertEquals[exec first status from .qetl.run.runs[] where run_id=dead;`failed;"and the killed run's row is closed as failed"]};

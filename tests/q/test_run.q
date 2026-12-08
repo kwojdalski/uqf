@@ -507,3 +507,25 @@
         "the preview names what to do"];
     .qunit.assertThrows[{[x] .qetl.run.migrate[]};::;"migrate: unreadable - restore it*";
         "and so does the upgrade"]};
+
+/ #3239 COREC-5: a run whose process died kept `running in etl_runs for good. The worker's next start closes the in-flight
+/ rows of this host whose pid no longer runs, as failed - and leaves a live pid's, this process's and another host's.
+.qt.qetl.run.test_close_orphans_fails_only_the_dead_runs_of_this_host:{[t]
+    .qetl.run.attach[];
+    blank:(.qetl.run.empty_runs[]) 0;
+    row:{[blank;w;h;p] enlist blank,`run_id`worker`process`host`pid`started_at`ended_at`status!(.qetl.run.mint[];w;`p;h;`int$p;.z.p;.qetl.run.not_ended;.qetl.run.in_flight)}[blank];
+    live:"J"$first system "ps -o ppid= -p ",string .z.i;
+    rows:raze (row[`w;.z.h;99999999];row[`w;.z.h;live];row[`w;.z.h;.z.i];row[`w;`elsewhere;99999999];row[`other;.z.h;99999999]);
+    `etl_runs set .qetl.run.runs[],rows;
+    .qetl.run.persist[];
+    closed:.qetl.run.close_orphans `w;
+    .qunit.assertEquals[closed;enlist first rows`run_id;"only the dead pid's run of this host and this worker"];
+    st:exec status from .qetl.run.runs[] where run_id in rows`run_id;
+    .qunit.assertEquals[st;`failed`running`running`running`running;"closed as failed; the live, this process's, another host's and another worker's stay"];
+    .qunit.assertTrue[not null exec first ended_at from .qetl.run.runs[] where run_id=first rows`run_id;"with an end"];
+    .qunit.assertEquals[.qetl.run.close_orphans `w;0#0Ng;"and a second call closes nothing more"]};
+
+/ A worker's next start can call it before anything made etl_runs: no table in memory and no file. It threw 'etl_runs.
+.qt.qetl.run.test_close_orphans_in_a_fresh_process_closes_nothing:{[t]
+    ![`.;();0b;`etl_runs`etl_run_meta];
+    .qunit.assertEquals[.qetl.run.close_orphans `w;0#0Ng;"no ledger yet, so no run to close"]};

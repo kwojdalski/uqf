@@ -25,6 +25,7 @@
 \l src/etl/core/intervals.q
 \l src/etl/core/materialisation.q
 \l src/etl/core/materialisation_versions.q
+\l src/etl/core/process_name.q
 \l src/etl/core/run.q
 \l src/etl/core/config_snapshot.q
 \l src/etl/core/worker_config.q
