@@ -12,6 +12,8 @@
 / The best price at the time: the price the trader's own side could have had at the touch of the best venue - the
 / lowest ask over the live venues for a buy, the highest bid for a sell - at the trade's instant (less lag). A venue's
 / book older than max_age does not count. A trade is judged against the market's touch, not the touch of its own venue.
+/ A crossed consolidated book (one venue's bid above another's ask) still gives each side its touch: that ask could be
+/ bought, which is the question this benchmark asks; consolidated_mid, whose answer would be no price, is null there.
 / @param t the trades judged
 / @param m the market: needs book (time sym venue bid ask), one book stream per venue
 / @param p lag (read the books this long before the trade, default 0D); max_age (default 5 seconds)
@@ -30,14 +32,15 @@
 / @param t the trades judged
 / @param m the market: needs book (time sym venue bid ask), one book stream per venue
 / @param p lag (default 0D); max_age (default 5 seconds)
-/ @return the consolidated mid, null when either side has no live venue
+/ @return the consolidated mid, null when either side has no live venue, or when the venues' books cross (the best bid
+/   above the best ask, #3145 REF-18): the middle of a crossed consolidated book is no market mid
 / @throws error for a bad t, m or param
 / @eg .qf.exec.bench_consolidated_mid[([] time:enlist 2026.09.17D10:00:01.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1002; size:enlist 1e6; side:enlist 1);enlist[`book]!enlist ([] time:2#2026.09.17D10:00:00.000000000; sym:2#`EURUSD; venue:`a`b; bid:1.0999 1.1000; ask:1.1003 1.1002);::]  -> ,1.1001
 .qf.exec.bench_consolidated_mid:{[t;m;p]
     q:.qf.exec.bench_params[`consolidated_mid;t;m;p];
     .qf.exec.bench_book_params[`consolidated_mid;q];
     best:.qf.exec.bench_cross_venue[t;m;q];
-    .qf.exec.bench_finish[`consolidated_mid;t;best`mid]};
+    .qf.exec.bench_finish[`consolidated_mid;t;?[best[`bid]>best`ask;0n;best`mid]]};
 
 / The best bid, best ask and mid across venues at each trade: .qf.mkt.best_across_venues over the book rows in m,
 / priced at the trade's instant less lag. Null (all three) when m holds no book.

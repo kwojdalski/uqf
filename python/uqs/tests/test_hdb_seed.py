@@ -23,7 +23,7 @@ from uqs import cli
 from uqs.cli.data import seed as cli_seed
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import hdb_seed
+from uqs.stack import hdb_lock_path, hdb_seed
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -698,3 +698,23 @@ def test_a_seed_whose_staging_fails_leaves_the_target_as_it_was(hdbs):
     with pytest.raises(UqsError, match="staging a table stopped"):
         hdb_seed.seed(dst, src, ["trade"], overwrite=True)
     assert _tree(root) == before
+
+
+def test_the_copy_and_the_fill_run_under_one_hold_of_the_target(hdbs, monkeypatch):
+    """#3239: seed.q and the fill each took the target's root for themselves, so a writer
+    could land between the copy and the fill. Now this process holds it across both: the
+    fill adopts the hold (-holder) while the root's lock is still taken, and it is given
+    back after."""
+    src, dst, _ = hdbs
+    root = dst.torqdata / "hdb"
+    seen: list[tuple[int | None, bool]] = []
+    real = hdb_seed.fill_hdb_partitions
+
+    def fill(*args, **kwargs):
+        seen.append((kwargs.get("holder"), hdb_lock_path.write_lock(root).exists()))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(hdb_seed, "fill_hdb_partitions", fill)
+    assert "seeded 2 table partition(s)" in hdb_seed.seed(dst, src)
+    assert seen == [(os.getpid(), True)], "the fill adopts this process's hold, still taken"
+    assert not hdb_lock_path.write_lock(root).exists(), "and the hold is given back"

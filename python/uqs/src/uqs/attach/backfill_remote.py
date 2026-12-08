@@ -46,6 +46,7 @@ from uqs.attach import (
     backfill_forced,
     backfill_owner,
     config,
+    forced_spelling,
     run_log_retention,
     service,
 )
@@ -159,10 +160,11 @@ def forced_destination(
     where = Path(att.storage.hdb_dir or FORCED_HDB)
     # A host name is the same name in any case, and with DNS's root dot: one
     # writer spelled kdb1 and KDB1 must not keep two coverage ledgers (#3177).
-    ident = identity_of(f"{FORCED_PREFIX}{host.lower().rstrip('.')}", port, where)
-    return Destination(
-        att.name, att.stack.id, host, where, dataset, ident, state_dir_for(paths, att.name, ident)
-    )
+    ident = identity_of(f"{FORCED_PREFIX}{forced_spelling.canonical(host)}", port, where)
+    mine = state_dir_for(paths, att.name, ident)
+    # kdb1 and kdb1.example.com need DNS to be told apart: refused, never resolved
+    forced_spelling.refuse_other_spelling(mine.parent, att.name, host, port, mine, WRITERS)
+    return Destination(att.name, att.stack.id, host, where, dataset, ident, mine)
 
 
 def launch_remote(

@@ -554,3 +554,17 @@
     f:`mu`alpha`beta!(0.1;0.5;1f);
     .qt.support.assertApprox[enlist .qf.mkt.vol_hawkes[w;enlist[`params]!enlist f];enlist 0.1+0.5*(exp -9f)+exp -8f;1e-12;"at T = 10 s"];
     .qunit.assertEquals[(.qf.mkt.vol_mid_events w)`span;10f;"the span runs to the last row"]};
+
+.qt.qf.mkt.volatility_models.test_loading_lib_ml_leaves_no_sign_of_a_python_bridge:{[t]
+    / ml.q's bridge test is passed by a placeholder; the load left ml.q's
+    / .pykx.loaded behind, which tells a later bridge check PyKX was tried (#3154 QUANT-10)
+    / with no bridge, a .pykx.loaded already here is an earlier load's leftover in this
+    / process (another suite's): taken out first, so this load is the one judged
+    .qunit.assertFalse[`e in key `.p;"this process has no python bridge"];
+    @[{delete loaded from `.pykx};::;{}];
+    saved_from:.qf.mkt.vol_ml_loaded_from;
+    `.qf.mkt.vol_ml_loaded_from set "";
+    .qf.mkt.vol_ml_require`vol_garch_fit;
+    `.qf.mkt.vol_ml_loaded_from set saved_from;
+    .qunit.assertFalse[`loaded in key `.pykx;"no .pykx.loaded where there was none"];
+    .qunit.assertFalse[`e in key `.p;"and no placeholder .p.e"]};

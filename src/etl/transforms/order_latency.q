@@ -19,6 +19,13 @@
 / Windowing on `time` and never on a venue stamp is what makes live equal batch row for row: the live job and the HDB
 / read the same stamp.
 / .
+/ WHICH RECEIPT (open, #3218 JOBS2-4). An order_events row's `time` is the plant's stamp of the DECODED row, so live
+/ venue_to_receipt also counts the decoder's own delay: after a backlog it measures the backlog. A window rebuilt by
+/ hdb_order_events_backfill stamps the Kafka record's receipt instead (that worker's header), so the same reports give
+/ a smaller latency there, in an earlier hour. Choosing the stamp - the broker's, or the record's receipt carried into
+/ order_events as a column of its own - changes what order_latency publishes for both lifecycles and order_events'
+/ schema, and is left to that decision.
+/ .
 / WIDTH. One hour. No daily rollup: percentiles do not merge (the median of two hours' medians is no one's median), so a
 / day's p99 cannot be made from hourly rows, and a daily bar is a second pass over the raw rows. A second width in
 / the table would collide on its key at every midnight. A desk that wants days sets `width` to 1D here (a bars width must divide a

@@ -46,7 +46,6 @@
 
 \l src/etl/core/status.q
 \l src/etl/core/backfill_state.q
-\l src/etl/core/bounded_shell.q
 \l src/etl/core/lock_wait.q
 \l src/etl/core/bounded_contract.q
 \l src/etl/core/log.q

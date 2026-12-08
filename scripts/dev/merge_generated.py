@@ -183,6 +183,35 @@ def before_commit(dry_run: bool = False, cwd: Path | None = None) -> int:
     return 1
 
 
+def _rev(name: str, cwd: Path | None) -> str | None:
+    r = subprocess.run(
+        ["git", "rev-parse", "-q", "--verify", f"{name}^{{commit}}"],
+        cwd=cwd, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    return r.stdout.strip() or None
+
+
+def _theirs_touched(paths: list[str], cwd: Path | None) -> list[str]:
+    """Of `paths`, those the merge's other side changed. A merge aborted and followed
+    by another from the same HEAD left a record that reads as this one's (both have
+    its ORIG_HEAD): a path the other side never changed cannot have been kept by
+    this merge, so it is not regenerated. The other side is MERGE_HEAD while a
+    merge is stopped, the merge commit's second parent after it; a rebase has
+    neither, and its record stands as it is (#3239)."""
+    ours, theirs = _rev("HEAD", cwd), _rev("MERGE_HEAD", cwd)
+    if theirs is None and _rev("HEAD^2", cwd):
+        ours, theirs = _rev("HEAD^1", cwd), _rev("HEAD^2", cwd)
+    if not (paths and ours and theirs):
+        return paths
+    base = subprocess.run(
+        ["git", "merge-base", ours, theirs], cwd=cwd, capture_output=True, text=True, check=False
+    ).stdout.strip()
+    if not base:
+        return paths
+    changed = git("diff", "--name-only", base, theirs, "--", *paths, cwd=cwd).splitlines()
+    return [p for p in paths if p in changed]
+
+
 def _regenerate(dry_run: bool, cwd: Path | None) -> tuple[list[str], list[str]]:
     """The recorded paths this operation kept, and the targets that failed."""
     record = record_file(cwd)
@@ -193,8 +222,8 @@ def _regenerate(dry_run: bool, cwd: Path | None) -> tuple[list[str], list[str]]:
     # operation kept is regenerated (#3192).
     now = operation(cwd)
     lines = [ln.partition("\t") for ln in record.read_text().splitlines() if ln]
-    paths = sorted({p for p, _, op in lines if op == now})
-    stale = sorted({p for p, _, op in lines if op != now} - set(paths))
+    paths = _theirs_touched(sorted({p for p, _, op in lines if op == now}), cwd)
+    stale = sorted({p for p, _, _ in lines} - set(paths))
     if stale:
         print(f"{NAME}: ignoring {', '.join(stale)}: kept by a merge or rebase that did not finish")
     if not paths:
