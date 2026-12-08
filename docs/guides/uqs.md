@@ -301,15 +301,19 @@ options that make no sense under cron (`--dry-run`, `--mode`, `--follow`,
 `--json`). It parses the command with uqs itself and runs a backfill once with
 `--mode plan` (without the entry's `--wait` or `--once`, which a plan refuses),
 so the stack must be up. With `--attachment`, a time within the end-of-day fence
-of the attachment's writers is refused.
+of the attachment's writers is refused. The plan reports each day's roll for the
+next two weeks, walked through any clock change in the writers' roll zone, and
+the fence is held around each of them.
 
 Entries are kept per machine in `cron/cron.toml`, beside the attachments
 directory, with each entry's log (`<entry>.log`) and one outcome record per run
-(`<entry>.outcomes.jsonl`). The crontab calls `uqs cron run ENTRY`, which adds
-`--wait` to a backfill, logs the command's output and exits with its code. The
-environment comes from `.env` and `.envrc`, which uqs loads itself. An entry
-records the runtime `add` checked it on (`uqs --runtime fx cron add ...`), and
-its command runs on that runtime. One run of an entry happens at a time: a
+(`<entry>.outcomes.jsonl`). A run renames either file to `<file>.1` once it
+reaches `UQS_CRON_LOG_MAX_BYTES` (10 MiB unless set), so one earlier generation
+is kept and neither grows without limit. The crontab calls `uqs cron run ENTRY`,
+which adds `--wait` to a backfill, logs the command's output and exits with its
+code. The environment comes from `.env` and `.envrc`, which uqs loads itself. An
+entry records the runtime `add` checked it on (`uqs --runtime fx cron add ...`),
+and its command runs on that runtime. One run of an entry happens at a time: a
 firing while the last run is still going logs that it was skipped and exits 0.
 `status` reads a last exit of 6 (`--once` had nothing to do) as `no work` and 4
 (a run stopped on request) as `stopped`, not `failing`.
