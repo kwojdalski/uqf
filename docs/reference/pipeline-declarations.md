@@ -557,6 +557,13 @@ Besides these, it accepts the passthrough options (see the streaming job).
 batch to the columns its transform declares, applies it, and publishes. The
 normalizer's file never handles a batch.
 
+A normalizer does not replay. It starts from the plant's next message, so what
+its sources published while it was down is never normalized onto the canonical
+table, and no worker rebuilds that table from its sources yet. `define` refuses
+`replay`, `restore_from`, `carry`, `on_replayed` and `state` by name: a replay
+would publish again every row the canonical table already holds, or, muted as
+replays are, publish nothing.
+
 ## Order-outcome contract --- `order_outcomes`
 
 The normalizer that makes order-quality analytics independent of the order

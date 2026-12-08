@@ -667,7 +667,9 @@ qetl.job.stream.normalizer,def,function,1,name
 qetl.job.stream.normalizer,define,function,2,name decl
 qetl.job.stream.normalizer,defined,function,1,
 qetl.job.stream.normalizer,normalize,function,3,name src batch
+qetl.job.stream.normalizer,refuse_replay,function,2,who decl
 qetl.job.stream.normalizer,registry,dict,,
+qetl.job.stream.normalizer,replay_keys,value,,
 qetl.job.stream.normalizer,required_keys,value,,
 qetl.job.stream.once,active,value,,
 qetl.job.stream.once,expire,function,2,job unused

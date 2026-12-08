@@ -96,10 +96,14 @@ row by `(topic, partition, offset, broker_time)`, as the decoder drops
 redeliveries, so a producer that restarted its offsets keeps both runs. The
 lifecycle twin is cut to whole days of the plant's `time`, the clock the live
 job's day ends on, and keys a row by `(venue, cl_ord_id, final_status)`, so its
-ended rows replace the live job's whatever their stamps. It is told its window
-by its reports, so a day with no report gets no open snapshot from it, where the
-live job would publish one; an order working for longer than seven days before
-the window is not known to it.
+ended rows replace the live job's whatever their stamps. Its open rows land
+where the live job's do: the live job publishes a day's open rows after the
+plant's roll, into the next day's partition, so the twin's window for a day
+publishes the open rows of the day before's end, stamped the window's first
+nanosecond, and replaces them there. It is told its window by its reports, so a
+day with no report gets no open snapshot from it, where the live job would
+publish one; an order working for longer than seven days before the window is
+not known to it.
 
 ## Order latency
 

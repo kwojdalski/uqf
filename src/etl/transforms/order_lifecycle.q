@@ -267,11 +267,18 @@
     {[r] .qetl.log.ch.warn[`lifecycle;"illegal order transition";`violation`cl_ord_id`exec_id!(r`name;r`cl_ord_id;r`exec_id)]} each v;
     }
 
-/ One day of the replay: apply the day's reports, keep what the day published, snapshot what is open, drop what ended.
+/ One day of the replay: publish the open snapshot the day before ended with, apply the day's reports, keep what the
+/ day published, drop what ended.
 / .
 / The day is the plant's: a report belongs to the day its `time` falls in, as it reached the live job before or after
 / that day's end. An ended row is stamped its done_time, held inside the day - a report the venue stamped before
 / midnight that reached the plant after it ends its order on the plant's next day, as it does live.
+/ .
+/ THE OPEN ROWS OF A DAY ARE THE NEXT DAY'S (#3208). The live job publishes a day's open rows after the plant's roll,
+/ so the plant stamps them into the next day's partition. The replay puts them there too: day d publishes the orders
+/ still working when the day before it ended, stamped d's first nanosecond. A twin that stamped them inside their own
+/ day left a second open row for an order open at the end of D and ended on D+1, once both days were rebuilt: its own
+/ in D, and the live job's in D+1, which no key of D+1's rows replaced.
 / @param first_day the first date whose rows are kept; earlier days only build the state
 / @param ev every report, sorted
 / @param acc dict of `state` and `out` (a list of tables)
@@ -279,25 +286,27 @@
 / @return acc after the day
 / @private
 .qpipe.transform.order_lifecycle.day:{[first_day;ev;acc;d]
+    keep:d>=first_day;
+    snap:$[keep; update time:`timestamp$d from .qpipe.transform.order_lifecycle.open_rows acc`state; ()];
     r:.qpipe.transform.order_lifecycle.apply[acc`state;delete time from select from ev where d=`date$time];
     .qpipe.transform.order_lifecycle.log_violations r`violations;
-    keep:d>=first_day;
     last_ns:(`timestamp$d+1)-0D00:00:00.000000001;
     kept:$[keep; update time:(`timestamp$d)|last_ns&done_time from r`done; ()];
-    snap:$[keep; update time:last_ns from .qpipe.transform.order_lifecycle.open_rows r`state; ()];
-    `state`out!(.qpipe.transform.order_lifecycle.drop_ended r`state;(acc`out),$[keep;(kept;snap);()])}
+    `state`out!(.qpipe.transform.order_lifecycle.drop_ended r`state;(acc`out),$[keep;(snap;kept);()])}
 
 / The lifecycle rows a run of reports over whole days publishes: what the live job publishes, from the same rules.
 / .
 / Reports are applied in the order the plant received them (its `time`, then their coordinates), a day of the
 / plant's at a time: the live job applies them as they arrive, and ends its day when the plant does, not when the
-/ venue's clock passes midnight. Each day ends as the live job's does: the orders still working are published as
-/ open, stamped the last nanosecond of the day, and the orders that ended are dropped. Days before `first_day` only
-/ build the state the first day starts from. A day with no report gets no open snapshot, which the live job
-/ would publish: the twin is told its window by its rows, as a rolling twin is, so a window must hold a report.
+/ venue's clock passes midnight. Each day ends as the live job's does: the orders that ended are dropped, and the
+/ orders still working are published as open in the NEXT day, where the live job's land - stamped its first
+/ nanosecond, by the next day's replay (#3208). Days before `first_day` only build the state the first day starts
+/ from, and the first day publishes the open rows the day before it ended with. The last day's open rows are the
+/ next window's. A window with no report publishes nothing, so not the open rows the live job would put in it: the
+/ twin is told its window by its rows, as a rolling twin is, so a window must hold a report.
 / @param events order_events rows: time (the plant's stamp), source_time, topic, partition, offset and the machine's columns
 / @param first_day the first date whose rows are published
-/ @return order_lifecycle's columns with `time` first: an ended order's at its done_time (held inside its day), an open one's at the end of its day
+/ @return order_lifecycle's columns with `time` first: an ended order's at its done_time (held inside its day), an open one's at the first nanosecond of the day after the day it was working at the end of
 / @throws error naming `time` when the events do not carry it
 / @eg count .qpipe.transform.order_lifecycle.replay[.qetl.plant.shape `order_events;2026.10.09]  ->  0
 .qpipe.transform.order_lifecycle.replay:{[events;first_day]
@@ -308,8 +317,9 @@
     ev:`time`topic`partition`offset xasc events;
     days:asc distinct `date$ev`time;
     acc:.qpipe.transform.order_lifecycle.day[first_day;ev]/[`state`out!(.qpipe.transform.order_lifecycle.fresh[];());days];
-    parts:acc`out;
+    / a day may publish nothing at all: its open rows are the next day's (#3208)
+    parts:{x where 0<count each x} acc`out;
     if[0=count parts; :shape];
-    `time xasc (cols shape) xcols (,/) parts where 0<count each parts}
+    `time xasc (cols shape) xcols (,/) parts}
 
 \d .

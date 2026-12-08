@@ -65,6 +65,7 @@
     .qetl.declared.require_form["normalizer";name;decl];
     who:"define: normalizer ",string[name];
     .qetl.job.refuse_name[who;name];
+    .qetl.job.stream.normalizer.refuse_replay[who;decl];
     .qetl.declared.refuse_unknown[who;"a normalizer";decl;.qetl.job.stream.normalizer.required_keys,`procname,.qetl.job.stream.passthrough_keys];
     missing:.qetl.job.stream.normalizer.required_keys where not .qetl.job.stream.normalizer.required_keys in key decl;
     if[count missing; 'who," is missing ",", " sv string missing];
@@ -98,6 +99,24 @@
     / registered only once the streaming job is, as horizon does
     .qetl.job.stream.normalizer.registry[name]:enlist decl;
     name}
+
+/ The declarations that would have a normalizer replay or restore anything: none is taken.
+.qetl.job.stream.normalizer.replay_keys:`replay`restore_from`carry`on_replayed`state
+
+/ Refuse, by name, a normalizer declaring a replay (STREAM-5). A normalizer starts from
+/ the plant's next message: what its sources published while it was down is never
+/ normalized, and no rebuild worker refills the canonical table yet. Replaying the
+/ day's log at start is not the fix - its publish is muted during a replay, and
+/ unmuted it would publish again every row already on the canonical table.
+/ @param who the message prefix
+/ @param decl the normalizer's declaration
+/ @return nothing - it throws when a replay key is declared
+/ @throws error naming the keys and why
+/ @eg .qetl.job.stream.normalizer.refuse_replay["define: normalizer x";enlist[`output]!enlist ([] a:`long$())]
+.qetl.job.stream.normalizer.refuse_replay:{[who;decl]
+    if[count bad:.qetl.job.stream.normalizer.replay_keys inter key decl;
+        'who," declares ",(", " sv string bad)," - a normalizer does not replay: its canonical table holds every row it published, so a replay would publish them again or publish nothing; what its sources sent while it was down is lost until a rebuild worker exists (STREAM-5)"];
+    }
 
 / Private: one source's transform, held to the canonical output.
 / @private
