@@ -461,10 +461,9 @@ def test_neither_a_flattened_tree_nor_a_peachq_runtime_is_asked(tmp_path, monkey
     qtree.refuse_unloadable(_start_paths(monkeypatch, "source"), _env(QCMD=str(peachq)))
 
 
-#: The stack module that still resolves q from the shell alone, and why: the
-#: end-of-day fence (#2196) is asked about a running plant found by its port,
-#: and no runtime's paths reach it - replay.py names hdb/wdb directories only.
-_SHELL_Q = {"replay_fence.py"}
+#: Stack modules allowed to resolve q from the shell alone: none since the
+#: end-of-day fence takes the runtime's environment (#3239).
+_SHELL_Q: set[str] = set()
 
 
 def test_every_stack_module_resolves_q_from_the_runtime_environment():
