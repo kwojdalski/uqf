@@ -16,8 +16,8 @@
 
 / One pip, in rate terms - the increment example scripts use between
 / adjacent synthetic order book levels (e.g. spot, spot-pip_size,
-/ spot-2*pip_size, ...). Not the same thing as pip_factor (10000 for most
-/ pairs, 100 for JPY crosses), which is the real library's caller-
+/ spot-2*pip_size, ...). Not the same thing as pip_factor (the pair's
+/ .qf.px.pip_factor: 10000 for EURUSD, 100 for USDJPY), which is the library's caller-
 / supplied scaling parameter for markout/eff_spread/slippage/etc - this
 / is 1%10000 in the same units pip_factor scales, purely for building
 / demo data.

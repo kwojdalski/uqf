@@ -105,6 +105,17 @@ def test_one_writer_spelled_in_another_case_keeps_one_ledger(world):
     assert len(spelled) == 1
 
 
+def test_a_writer_spelled_short_after_its_full_name_is_refused(world):
+    """ATTACH-19: kdb1 and kdb1.example.com need DNS to be told apart, so a forced run
+    through one after a run through the other is refused, not filed apart."""
+    save_attachment("pb-uat", world.hdb, state="applied", pin=False)
+    full = backfill_remote.forced_destination(world.paths, "pb-uat", WORKER, "uat-box.lan:6055")
+    full.state_dir.mkdir(parents=True)
+    backfill_remote.note_writer(full.state_dir, 1, "uat-box.lan:6055", forced=True)
+    with pytest.raises(UqsError, match="pass --writer uat-box.lan:6055"):
+        backfill_remote.forced_destination(world.paths, "pb-uat", WORKER, "uat-box:6055")
+
+
 def test_a_forced_launch_passes_force_and_skips_verification(world, monkeypatch):
     save_attachment("pb-uat", world.hdb, state="applied", pin=False)
     run_, plan = _launch(world, monkeypatch, force=True)

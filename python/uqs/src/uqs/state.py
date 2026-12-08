@@ -31,14 +31,13 @@ the old file's mode (a new file: `mode`, or what the umask gives), with
 `keep_owner` the old file's owner where this user may set it, and renames it
 over the real file with one ``os.replace``. A reader sees the old file or the
 new one, never a prefix. A failure or an interrupt anywhere before the rename
-removes the temporary file and leaves the old file as it was. `fsync_dir`
-also fsyncs the directory, so the rename itself survives a power loss.
+removes the temporary file and leaves the old file as it was.
 
-The change. `locked_update(path, fn)` is the read-modify-write: under the
-lock it reads the file (None when there is none), calls `fn` with that, and
-writes what `fn` returns - nothing when it returns None or the same text.
-`read_locked` reads under the lock, for a decision that must not interleave
-with a change. A plain read needs no lock: every write is one rename.
+The change. A read-modify-write reads INSIDE the lock it writes under:
+``with locked(path): new = change(read(path)); write_atomic(path, new)``. Each
+caller writes those three lines itself, beside what it changes. (A
+`locked_update` helper for them had no caller and was removed, #3432.) A
+plain read needs no lock: every write is one rename.
 
 Standard library only, and no import from the rest of uqs but its error type,
 so any module may use it. `tests/test_state_gate.py` refuses a lock or a
@@ -55,7 +54,6 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
 
 from uqs.paths import UqsError
 
@@ -185,7 +183,6 @@ def write_atomic(
     *,
     mode: int | None = None,
     keep_owner: bool = False,
-    fsync_dir: bool = False,
 ) -> Path:
     """Replace the file `path` names with `data` in one rename; the real file.
 
@@ -224,18 +221,7 @@ def write_atomic(
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
-    if fsync_dir:
-        _fsync_dir(target.parent)
     return target
-
-
-def _fsync_dir(directory: Path) -> None:
-    """Make a rename in `directory` durable: fsync the directory itself."""
-    fd = os.open(directory, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
 
 
 def read(path: Path | str, *, binary: bool = False) -> str | bytes | None:
@@ -247,33 +233,11 @@ def read(path: Path | str, *, binary: bool = False) -> str | bytes | None:
         return None
 
 
-def read_locked(
-    path: Path | str, wait: float | None = LOCK_WAIT, *, binary: bool = False, **lock_args
-) -> str | bytes | None:
-    """`read`, holding the file's lock: no change interleaves with it."""
-    with locked(path, wait, **lock_args):
-        return read(path, binary=binary)
-
-
-def locked_update(
-    path: Path | str,
-    fn: Callable[[Any], Any],
-    wait: float | None = LOCK_WAIT,
-    *,
-    binary: bool = False,
-    mode: int | None = None,
-    keep_owner: bool = False,
-    fsync_dir: bool = False,
-    **lock_args,
-):
-    """Read, change and write the file `path` under its lock: `fn` gets what is
-    there now (None for no file) and returns the new content, or None to write
-    nothing - text, or bytes with `binary`. Returns the content on disk
-    afterwards. `lock_args` go to `locked`."""
-    with locked(path, wait, **lock_args):
-        old = read(path, binary=binary)
-        new = fn(old)
-        if new is None or new == old:
-            return old
-        write_atomic(path, new, mode=mode, keep_owner=keep_owner, fsync_dir=fsync_dir)
-        return new
+def rotate(path: Path | str, to: Path | str) -> bool:
+    """Rename the real file `path` names to `to` in one rename, replacing it: a log's
+    generation moved aside (cron/retention.py). False when there is no such file."""
+    try:
+        os.replace(real(path), to)
+    except FileNotFoundError:
+        return False
+    return True

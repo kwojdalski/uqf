@@ -320,19 +320,20 @@
     if[`append=strategy; :.qetl.io.write_hdb[root;partition_column;target;batch]];
     / Shaped even when empty: a `replace of a day the source has emptied
     / still needs the target's columns to resolve against.
-    raw:.qetl.io.hdb_rows[root;partition_column;target;batch];
-    days:.qetl.io.days_of[root;raw`time];
+    data:.qetl.io.hdb_rows[root;partition_column;target;batch];
+    days:.qetl.io.days_of[root;data`time];
     dates:distinct days;
-    / Every date's types, and a replace's end-of-day handover, are checked before
-    / .Q.en extends the sym file, as the append path does (#2329): a refused keyed
-    / batch otherwise left its new symbols in the HDB's sym file for good (#3404).
-    {[root;target;raw;days;d] .qetl.io.require_part_types[hsym `$(string .Q.par[root;d;target]),"/";raw where days=d]
-        }[root;target;raw;days] each dates;
     if[`replace=strategy;
         span:{[f;t] f+til 1+t-f}[.qetl.io.days_of[root;opts`range_from];.qetl.io.days_of[root;opts[`range_to]-1]];
-        .qetl.io.require_eod_done[root;target;distinct dates,span where (span<.z.d) and
-            {[root;target;d] not ()~key hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each span]];
-    data:.qetl.io.sym_locked[root;.Q.en;(root;raw)];
+        dates:distinct dates,span where (span<.z.d) and
+            {[root;target;d] not ()~key hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each span;
+        / a visited day is written too, rows or not (#2186)
+        .qetl.io.require_eod_done[root;target;dates]];
+    o:opts,enlist[`target]!enlist target;
+    / Every refusal before .Q.en extends the sym file, as the append path's: a refused
+    / batch's new symbols otherwise stayed in the sym file for good (#3404, #3432 COREB3-12).
+    .qetl.io.keyed_refusals[root;target;data;days;dates;strategy;o];
+    data:.qetl.io.sym_locked[root;.Q.en;(root;data)];
     / NEW KEYS ARE APPENDED, not resolved into a rewrite (#1086). Every
     / window used to read its date whole, resolve and swap it back, so a
     / day filled window by window was rewritten once per window. Under
@@ -360,19 +361,12 @@
         / ...and the next day owes it no late-filed twin (#3260 ETLSRC-3): that is the full path's
         if[(all clean) and not count .qetl.io.spill_steps[root;target;data;opts;dates;strategy];
             .qetl.io.write_hdb[root;partition_column;target;fold]; :count fold]];
-    if[`replace=strategy;
-        span:{[f;t] f+til 1+t-f}[.qetl.io.days_of[root;opts`range_from];.qetl.io.days_of[root;opts[`range_to]-1]];
-        dates:distinct dates,span where (span<.z.d) and
-            {[root;target;d] not ()~key hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each span;
-        / a visited day is written too, rows or not (#2186)
-        .qetl.io.require_eod_done[root;target;dates]];
     / The window is cleared on opts`time_column - the column it was cut on, as
     / the output holds it (#972) - while the PARTITION is still by `time`. They
     / differ when a transform moves time (markouts: trade_time+horizon), and
     / then only the visited dates are cleared: the window's own days and the
     / batch's. A row an earlier run filed on a later day, which this batch no
     / longer produces, is not reached.
-    o:opts,enlist[`target]!enlist target;
     / NO ROW OF THE WINDOW ON DISK: the replace is an append (#3102, io_hdb_window.q)
     if[`replace=strategy;
         fold:.qetl.io.window_append[root;target;data;days;dates;o];
@@ -406,6 +400,34 @@
     {[root;target;step] .qetl.io.stage[root;step 1;target;step 2]}[root;target] each plan;
     {[root;target;step] .qetl.io.swap[root;step 1;target]; `.qetl.io.touched upsert (root;step 1;target);}[root;target] each plan;
     n}
+
+/ Private: throw what a keyed write would refuse, before anything is enumerated
+/ or written (#3432 COREB3-12). Per date: the append path's own check of the
+/ partition's types (#2329, #3389); resolve on the partition's first row, for
+/ its column, type, guid-key and replace-window refusals; and under `fail,
+/ resolve on the partition's whole key, for a clash. The batch's symbols are still
+/ plain here, which these compare as the enumerated ones they will become.
+/ @param data the batch, shaped by hdb_rows and not enumerated
+/ @param days the partition date of each row
+/ @param dates every date the write visits
+/ @param o the write's options, with target
+/ @return 1b when nothing is refused
+/ @private
+.qetl.io.keyed_refusals:{[root;target;data;days;dates;strategy;o]
+    {[root;target;data;days;strategy;o;d]
+        part:hsym `$(string .Q.par[root;d;target]),"/";
+        rows:data where days=d;
+        held:not ()~key part;
+        / the append path's own check first, so a keyed batch is refused as an append is (#3404)
+        if[held and count rows; .qetl.io.require_part_types[part;rows]];
+        existing:$[held; flip {x til 1&count x} each flip select from get part; 0#rows];
+        .qetl.io.resolve[strategy;existing;rows;o];
+        if[held and (`fail=strategy) and count[rows] and count existing;
+            kc:(),o`row_key;
+            ks:.qetl.query.local[`storage;{[part;kc] ?[part;();0b;kc!kc]};(part;kc)];
+            .qetl.io.resolve[`fail;ks;kc#rows;o]];
+        }[root;target;data;days;strategy;o] each dates;
+    1b}
 
 / Private: the spill steps a keyed write owes (#884): spill's, under `replace
 / or `upsert with a key that leaves out both `time and the window column, and
@@ -461,16 +483,31 @@
     existing:flip {x til count x} each flip select from tbl;
     enlist (part;d;.qetl.io.plain existing where not hit)}
 
+/ Private: refuse, by name, a writer step whose module this process never loaded (#3157 ARCH-6).
+/ The plant, the pointer columns and the compression policy load after this file, so they are
+/ read at call time; a lock-only loader (scripts/hdb/lock.q) loads this file without them and
+/ never writes. A writer without them once wrote unsorted, unnumbered or uncompressed
+/ partitions and said nothing.
+/ @param step what needs the module, for the message
+/ @param probe the namespace and the name in it the module defines, as `ns`name
+/ @param file the file that defines it
+/ @return the generic null when the module is loaded
+/ @throws error naming the step, the missing name and the file to load
+/ @private
+.qetl.io.require_module:{[step;probe;file]
+    if[(last probe) in key first probe; :(::)];
+    '"io_hdb: ",step," needs ",string[` sv probe]," - load ",file," (src/etl/init.q loads it)"}
+
 / Private: the declared sort rule of `tbl` as column -> attribute in sort order
 / (` for none), or the empty dictionary when the table declares none (#1861).
-/ .qetl.plant is loaded after this file, so it is read at call time, and a
-/ process that never loaded it - or a table the plant does not know, as a
-/ scoped writer's - has no rule: the default applies.
+/ A table the plant does not know, as a scoped writer's, has no rule: the
+/ default applies. A process that never loaded the plant is refused.
 / @param tbl the table
 / @return a dictionary of sort column to attribute, empty when nothing is declared
+/ @throws error when .qetl.plant is not loaded
 / @private
 .qetl.io.declared_rule:{[tbl]
-    if[not `sort_rules in key `.qetl.plant; :(`symbol$())!`symbol$()];
+    .qetl.io.require_module["the sort rule of ",string tbl;`.qetl.plant`sort_rules;"src/etl/plant_registry.q"];
     exec column!att from .qetl.plant.sort_rules where table=tbl}
 
 / Private: how a partition of `tbl` with columns `c` is finished: the declared
@@ -501,7 +538,8 @@
 / @param tbl the table
 / @private
 .qetl.io.assign_row_ids:{[part;tbl]
-    if[not `row_ids in key `.qetl.plant; :(::)];
+    .qetl.io.require_module["the row numbers of ",string tbl;`.qetl.plant`row_ids;"src/etl/plant_tables.q"];
+    .qetl.io.require_module["the pointer columns of ",string tbl;`.qetl.mapped.pointers`write;"src/etl/core/mapped_pointers.q"];
     if[not tbl in key .qetl.plant.row_ids; :(::)];
     col:.qetl.plant.row_ids tbl;
     base:-1_string part;
@@ -510,7 +548,7 @@
     if[(not col in c) or 0=count others; :(::)];
     (hsym `$base,"/",string col) set til count get hsym `$base,"/",string first others;
     / the pointer columns of the table's declared conditions (#3000) lie on the same final order
-    if[`write in key `.qetl.mapped.pointers; .qetl.mapped.pointers.write[part;tbl]];}
+    .qetl.mapped.pointers.write[part;tbl];}
 
 / Private: sort a staged partition by its rule, put each attribute on, and number its rows.
 / @private
@@ -519,14 +557,14 @@
     .qetl.io.assign_row_ids[part;tbl]}
 
 / Private: what this partition is compressed with when it is finished: the
-/ table's write-time triple, or the empty list. Nothing where the policy module is
+/ table's write-time triple, or the empty list; refused where the policy module is
 / not loaded. On PeachQ v0.92 the sort compresses under .z.zd as on KDB-X, but -19!
 / is 'nyi, and a column override is applied with it (.qetl.compression.apply_columns,
 / #2153): so there a table with an override is left uncompressed rather than
 / compressed only in part.
 / @private
 .qetl.io.write_triple:{[tbl;part]
-    if[not `for_write in key `.qetl.compression; :()];
+    .qetl.io.require_module["the compression of ",string tbl;`.qetl.compression`for_write;"src/etl/core/compression.q"];
     if[.qetl.io.on_peachq and count .qetl.compression.column_triples tbl; :()];
     .qetl.compression.for_write[tbl;part]}
 

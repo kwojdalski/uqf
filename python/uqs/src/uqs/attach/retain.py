@@ -75,7 +75,7 @@ def retain(
                     unleft.append(f"the +uses block for {op.table} could not be removed: {exc}")
                 continue
             try:
-                leave(ipc, procs, m, op)
+                leave(ipc, procs, m, op, listed(obs))
             except AttachmentError as exc:
                 unleft.append(str(exc))  # still a user: left DONE, for a retry
                 continue
@@ -142,14 +142,32 @@ def unblock(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Pro
     return Step(op.op, op.process, op.table, "removed", "block removed")
 
 
-def leave(ipc: Ipc, procs: dict[str, Proc], m: Manifest, op: Op) -> None:
+def listed(obs: Observation | None) -> frozenset[str] | None:
+    """The processes the stack's discovery lists, up or not (None when not observed)."""
+    return None if obs is None else frozenset(p.procname for p in obs.procs())
+
+
+def leave(
+    ipc: Ipc, procs: dict[str, Proc], m: Manifest, op: Op, known: frozenset[str] | None = None
+) -> None:
     """Take this attachment out of `op.table`'s users ledger on `op.process`.
     Raises AttachmentError when the process is not up: its ledger still lists
-    the attachment, so the leave is not done (AD2-1, #3177)."""
+    the attachment, so the leave is not done (AD2-1, #3177). A process the
+    stack's discovery (`known`, when given) no longer lists at all is named apart
+    from one that is down: it may have been removed for good, which uqs cannot
+    tell from a stop, so it is never forgotten on its own (#3239)."""
     proc = procs.get(op.process)
+    if (proc is None or not proc.up) and known is not None and op.process not in known:
+        raise AttachmentError(
+            f"{op.process} is not in the stack's discovery, so this attachment cannot leave "
+            f"the users of {op.table} there. If it is only stopped, start it and detach again. "
+            "If it was removed from the stack for good, uqs cannot tell that from a stop and "
+            "does not forget a user on its own: add it back and start it, detach, then remove it"
+        )
     if proc is None or not proc.up:
         raise AttachmentError(
             f"{op.process} cannot be reached to leave the users of {op.table}: it still "
-            "lists this attachment, and the table's creator cannot detach until it does"
+            "lists this attachment, and the table's creator cannot detach until it does. "
+            "Start it, then detach again"
         )
     ipc.call(proc.endpoint, "ledger_leave", {"table": op.table, "attachment": m.attachment})

@@ -406,3 +406,11 @@
     a:.qf.port.first_deliveries[.qf.port.no_fills_applied[];1#f;1D];
     b:.qf.port.first_deliveries[a`seen;1_f;1D];
     .qunit.assertEquals[b`repeat;01b;"across batches too: the GBPUSD fill is new, the EURUSD redelivery is not"]};
+
+.qt.qf.port.positions.test_apply_fills_names_a_tape_that_spells_price_the_other_way:{[t]
+    / desk_positions reads price, positions and allocation trade_price (#3201 QUANT2-18):
+    / a tape with only price was refused as a fill with a null price
+    tape:([] time:2026.01.01D09 2026.01.01D10; sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; price:1.0 2.0);
+    .qunit.assertThrows[.qf.port.apply_fills[.qf.port.empty_book[]];tape;
+        "apply_fills: the fills carry price but not trade_price - positions and allocation read trade_price, desk_positions reads price*";
+        "the spelling is named"]};

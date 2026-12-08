@@ -7,13 +7,23 @@
 / and to whom; it never calls .Q.hp/.Q.hg/.Q.hmb itself, and
 / scripts/gates/check.py etl-layering refuses it (this file is the exception).
 / .
-/ WHAT THIS RELIES ON (checked against the issue's run on KDB-X, not against
-/ q.k, which is not shipped here): hopen on a `:http://host[:port]` or
-/ `:https://host` address gives a handle on which a request string returns the
-/ whole raw response, status line and headers included. The URL is split here
-/ (.qetl.webhook.split_url) into (scheme://; user:password; host[:port]; path),
-/ the shape KDB-X's .Q.hap gives, because PeachQ has no .Q.hap (#3262). The
-/ status parsing below is pure and tested without a network.
+/ BOUNDED (#3432 COREA3-5). The request went over `hopen` on a `:http://`
+/ address, and `h req` blocked until the server closed the connection: an
+/ endpoint that accepted and never answered wedged the whole streaming
+/ process - every batch, every timer, the uptime beat. A q handle has no read
+/ timeout, so delivery runs in a child process instead: curl, with
+/ --connect-timeout and --max-time both set from UQF_WEBHOOK_TIMEOUT_MS
+/ (.qetl.webhook.timeout_ms), its raw response (status line and headers
+/ included, -i) read back from a file. The wait is bounded by that setting, and
+/ the request is the one this file always sent: the same path, the same Basic
+/ header from URL credentials, no redirect followed. The URL and the header
+/ (credentials both) travel in a config file in a private mktemp directory,
+/ never on curl's command line, where `ps` would show them.
+/ .
+/ The URL is split here (.qetl.webhook.split_url) into (scheme://;
+/ user:password; host[:port]; path), the shape KDB-X's .Q.hap gives, because
+/ PeachQ has no .Q.hap (#3262). The status parsing, the config and the outcome
+/ below are pure and tested without a network.
 / .
 / Retry and dead-letter policy stays with the caller (alert_sink): this is
 / the transport only, and a second sink reuses it rather than copying it.
@@ -66,32 +76,12 @@
     k:auth?"@";
     $[k=count auth; ((i+3)#url;"";auth;path); ((i+3)#url;k#auth;(k+1)_auth;path)]}
 
-/ The handle address for a split URL. split_url's first element already carries
-/ the separator ("http://"), and hopen on it names host[:port] only: no
-/ credentials, no path (#1269).
-/ @param u the split_url result: (scheme://; user:password; host[:port]; path)
-/ @return a `:http://host[:port] symbol
-/ @eg .qetl.webhook.address ("http://";"";"hook.invalid:8080";"/t")
-.qetl.webhook.address:{[u] `$":",u[0],u 2}
-
 / The Authorization header for URL credentials, or nothing without them.
 / ("c"$ keeps PeachQ's .Q.btoa, which is not a plain string there, concatenable.)
 / @param cred the user:password text from the URL, "" when there is none
 / @return the header line with its CRLF, or ""
 / @eg .qetl.webhook.auth_header "user:secret"
 .qetl.webhook.auth_header:{[cred] $[count cred; "Authorization: Basic ",("c"$.Q.btoa cred),"\r\n"; ""]}
-
-/ The HTTP request text for a JSON POST. Connection: close, so one request
-/ is one handle.
-/ @param host host[:port]
-/ @param path the request path, from the slash
-/ @param cred the user:password text from the URL, "" when there is none
-/ @param body the JSON text
-/ @return the request as a string
-/ @eg .qetl.webhook.request["hook.invalid";"/t";"";"{}"]
-.qetl.webhook.request:{[host;path;cred;body]
-    "POST ",path," HTTP/1.1\r\nHost: ",host,"\r\n",.qetl.webhook.auth_header[cred],"Content-Type: application/json\r\nContent-Length: ",
-    string[count body],"\r\nConnection: close\r\n\r\n",body}
 
 / The request path and the credentials of a split URL, as they go on the wire.
 / split_url leaves both as written: the user:password percent-encoded, as a URL
@@ -104,24 +94,103 @@
     path:(u[3]?"#")#u 3;
     ($[count path; path; "/"]; .h.uh u 1)}
 
+/ The default bound on one delivery, in milliseconds: connect and answer.
+.qetl.webhook.default_timeout_ms:10000
+
+/ The bound on one delivery: UQF_WEBHOOK_TIMEOUT_MS, else the default.
+/ @return milliseconds, a positive long
+/ @throws error when the setting is not a positive integer
+/ @eg .qetl.webhook.timeout_ms[]  ->  10000
+.qetl.webhook.timeout_ms:{[]
+    v:.qetl.cfg.raw `webhook_timeout_ms;
+    if[0=count v; :.qetl.webhook.default_timeout_ms];
+    t:$[.qetl.cfg.is_integer_text v; "J"$v; 0Nj];
+    if[(null t) or (t<=0) or 0W=t;
+        '"webhook: UQF_WEBHOOK_TIMEOUT_MS must be a positive whole number of milliseconds, got ",v];
+    t}
+
+/ Private: one curl config value, quoted: a backslash or a double quote in it
+/ escaped, a line break refused - it would end the line and start another option.
+/ @private
+.qetl.webhook.quoted:{[v]
+    if[any v in "\r\n"; '"webhook: a URL or header holds a line break - refused, it would inject a curl option"];
+    "\"",ssr[ssr[v;"\\";"\\\\"];"\"";"\\\""],"\""}
+
+/ The curl config for one POST: what curl reads with -K, so no credential is
+/ on its command line.
+/ @param url scheme://host[:port]/path - no credentials, no fragment
+/ @param auth the Authorization header line with its CRLF, or ""
+/ @param body the file holding the request body
+/ @param out the file the raw response goes to
+/ @param ms the bound, in milliseconds, on connecting and on the whole exchange
+/ @return the config lines
+/ @eg .qetl.webhook.curl_config["http://hook.invalid/t";"";"/tmp/b";"/tmp/r";2500]
+.qetl.webhook.curl_config:{[url;auth;body;out;ms]
+    / seconds with three decimals, as curl reads them: string 10000%1000 would be "10f"
+    s:string[ms div 1000],".",-3#"00",string ms mod 1000;
+    h:("Content-Type: application/json";"Expect:"),$[count auth; enlist -2_auth; ()];
+    ("url = ",.qetl.webhook.quoted url;
+     "request = \"POST\"";
+     "data-binary = ",.qetl.webhook.quoted "@",body;
+     "output = ",.qetl.webhook.quoted out;
+     "connect-timeout = ",s;
+     "max-time = ",s),{[q;x] "header = ",q x}[.qetl.webhook.quoted] each h}
+
+/ What one curl run comes to: the raw response, or the refusal it is.
+/ @param code curl's exit status
+/ @param raw the response file's text, "" when there is none
+/ @param err curl's own error text
+/ @param host host[:port], for the message
+/ @param ms the bound it ran under
+/ @return the raw response
+/ @throws error naming the bound when curl timed out (exit 28), or curl's error otherwise
+/ @eg .qetl.webhook.outcome[0;"HTTP/1.1 204 No Content\r\n\r\n";"";"hook.invalid";10000]
+.qetl.webhook.outcome:{[code;raw;err;host;ms]
+    if[28=code;
+        '"webhook: ",host," gave no answer within ",string[ms]," ms (UQF_WEBHOOK_TIMEOUT_MS) - delivery abandoned"];
+    if[not 0=code;
+        '"webhook: delivery to ",host," failed (curl exit ",string[code],")",$[count err; ": ",err; ""]];
+    raw}
+
+/ The seam a test replaces: run one shell command, returning its output lines.
+/ @param cmd the command
+/ @return its standard output, a list of strings
+/ @eg .qetl.webhook.run "echo 0"  ->  enlist enlist "0"
+.qetl.webhook.run:{[cmd] system cmd}
+
 / POST JSON and return the raw response, whatever its status. For a caller
 / that must tell one non-2xx from another (PagerDuty: 429 and 5xx retry, 400
 / never succeeds) or read a header such as Retry-After; `post` is this plus
-/ the 2xx rule.
+/ the 2xx rule. Never waits longer than .qetl.webhook.timeout_ms (#3432).
 / @param target the URL, as a string or a `:http://... symbol
 / @param body the JSON text
 / @return the raw response text, status line and headers included
-/ @throws error on a connection failure
+/ @throws error on a connection failure, or when no answer comes within the bound
 / @eg .qetl.webhook.exchange["http://localhost:9/hook";"{}"]
 .qetl.webhook.exchange:{[target;body]
     url:$[-11h=type target; 1_string target; target];
     u:.qetl.webhook.split_url url;
     w:.qetl.webhook.wire_parts u;
-    h:hopen .qetl.webhook.address u;
-    res:.[{[h;req] (1b;h req)}; (h;.qetl.webhook.request[u 2;w 0;w 1;body]); {[e] (0b;e)}];
-    hclose h;
+    ms:.qetl.webhook.timeout_ms[];
+    d:first .qetl.webhook.run "mktemp -d";
+    f:{[d;n] d,"/",n}[d] each `cfg`body`out`err!("curl.cfg";"body";"response";"stderr");
+    res:.[.qetl.webhook.deliver;(f;u[0],u[2],w 0;.qetl.webhook.auth_header w 1;body;u 2;ms);{[e] (0b;e)}];
+    @[.qetl.webhook.run;"rm -rf ",.qetl.job.bounded.state.shell_word d;::];
     if[not first res; 'last res];
     last res}
+
+/ Private: write the request's files under `f`, run curl on them, and read
+/ back what it answered; exchange removes the directory, whatever happens.
+/ @return (1b; the raw response)
+/ @private
+.qetl.webhook.deliver:{[f;url;auth;body;host;ms]
+    (hsym `$f`body) 1: "x"$body;
+    (hsym `$f`cfg) 0: .qetl.webhook.curl_config[url;auth;f`body;f`out;ms];
+    sw:.qetl.job.bounded.state.shell_word;
+    r:.qetl.webhook.run "curl -q -sS -i --http1.1 -K ",sw[f`cfg]," 2>",sw[f`err],"; echo $?";
+    rd:{[p] $[()~key hsym `$p; ""; "c"$read1 hsym `$p]};
+    err:{[t] $[count t; first "\n" vs t; t]} rd f`err;
+    (1b;.qetl.webhook.outcome["J"$last r;rd f`out;err;host;ms])}
 
 / POST JSON and require a 2xx answer. The seam alert_sink's `post` calls.
 / @param target the URL, as a string or a `:http://... symbol

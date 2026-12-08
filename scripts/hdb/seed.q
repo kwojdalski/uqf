@@ -3,7 +3,7 @@
 / .
 / Run as:  q scripts/hdb/seed.q <source hdb root> <target hdb root>
 /            <target database.q> <tables, comma-separated, or "-" for all>
-/            <first date or "-"> <last date or "-"> <overwrite: 0 or 1>
+/            <first date or "-"> <last date or "-"> <overwrite: 0 or 1> [-holder <pid>]
 / .
 / WHY. Each runtime keeps its own HDB, and a fresh one starts from the
 / starter pack's two sample partitions. Comparing torq against uqf on the
@@ -45,7 +45,10 @@
 / THE WRITE HOLD. The target is held exclusively for the whole run, as fill.q,
 / alter.q and migrate hold theirs: the root lock, then the end of every live
 / claim, then the sym mutex, waiting for nothing - a held root means something
-/ is still writing, and the operator is told who. Given up on every exit.
+/ is still writing, and the operator is told who. Given up on every exit. A
+/ parent that already holds the root (`-holder <its pid>`) is adopted instead
+/ (.qetl.io.adopt_hold), and gets it back: `uqs data seed` holds it across the
+/ seed and the fill that follows, so no writer lands between the two (#3239).
 
 args:.z.x;
 if[7>count args; -2 "hdb_seed: needs 7 arguments - see the header"; exit 2];
@@ -91,11 +94,14 @@ script_dir:{[f] $[0=count i:where "/"=f; ""; (1+last i)#f]} string .z.f;
 lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"lock_wait.q";"io_hdb.q";"io_hdb_staging.q";"io_hdb_claims.q");
 if[count gone:lock_modules where ()~/:key each lock_modules; fail "no ",(1_string first gone)," - the write lock and the staging need it"];
 {load_file 1_string x} each lock_modules;
-taken:@[{[r] .qetl.io.exclusive_take[r;0D;.z.i]; 1b};dst_root;{[e] e}];
+holder:.Q.opt[.z.x]`holder;
+taken:$[count holder;
+    @[{[r;h] .qetl.io.adopt_hold[r;h]; 1b}[;"J"$first holder];dst_root;{[e] e}];
+    @[{[r] .qetl.io.exclusive_take[r;0D;.z.i]; 1b};dst_root;{[e] e}]];
 / One line: uqs reports the last line of a refusal.
 if[not 1b~taken; fail "the target's HDB write lock is held - ",taken,
     "; stop the writers, or run it again once they have ended - nothing was written"];
-.z.exit:{[code] @[.qetl.io.exclusive_give[;.z.i];dst_root;{[e] -2 "hdb_seed: ",e}];};
+if[0=count holder; .z.exit:{[code] @[.qetl.io.exclusive_give[;.z.i];dst_root;{[e] -2 "hdb_seed: ",e}];}];
 
 / The target's declared tables, loaded at root as the filler does.
 before_load:tables[];

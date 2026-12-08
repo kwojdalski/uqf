@@ -437,7 +437,9 @@ computed from the rows it produced, and an exclusion produces none (#3147).
   | `no_clock`    | `clock` is null or `unknown`                                  |
 
 A null `size` is `bad_size` only when `markout_core.exclude_bad_size` is on; it
-is off by default, so FX keeps scoring a null size as it always has.
+is off by default, so FX keeps scoring a null size as it always has: an `ok` row
+whose `move` is priced and whose `quote_amount` and `report_amount` are null
+(see [Open decisions](#open-decisions)).
 
 Identity is (`venue`, `fill_id`), and the **last delivery decides**: the core
 keeps the last delivery of each identity first and only then excludes, so a
@@ -560,3 +562,25 @@ published
 6. **`no_rate` nulls only `report_amount`**; `quote_amount` needs no rate.
 7. **The contract version is `contract_version`, a `long` starting at 1**, kept
    apart from FX's `version`.
+
+## Open decisions
+
+Three behaviors the 2026-12 bug hunt questioned stand as written, because each
+changes the status vocabulary or a formula, and so the contract version, with
+everything [Versioning](#versioning) says lands with it. Each is pinned by a
+test, so changing one is a decision made on purpose, not a drift (#3171):
+
+- **A crossed synthetic book is scored at its mid (CORE-12).** The best bid and
+  the best ask are taken across routes, and across sources, independently, so
+  the combined book may cross and its mid is still the reference, `ok`. Marking
+  it needs a status or a column. Pinned by
+  `test_a_crossed_synthetic_book_across_routes_is_scored_at_its_mid`
+  (`test_crypto_markout_routes.q`).
+- **A null size is `ok` with null money (CORE-16, open question 13).** Turning
+  `exclude_bad_size` on, or a `no_size` status, changes what FX publishes.
+  Pinned by `test_a_null_size_scores_with_null_money_unless_excluded`
+  (`test_markout_core.q`).
+- **t0 is at or before the fill (CORE-17).** A book stamped at the fill's own
+  nanosecond, which the fill may have caused, sets `ref_t0`. Reading strictly
+  before is a formula change in the reference variant's select. Pinned by
+  `test_a_book_at_the_fills_own_nanosecond_sets_ref_t0` (`test_markout_core.q`).

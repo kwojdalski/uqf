@@ -22,6 +22,12 @@
 / written with that many reads back as, so 1.2631 stays 1.2631, where 17 spell
 / the binary noise - 1.2630999999999999. What is longer than even 2000 columns
 / is rendered in pieces that each fit (uncut), so nothing ends in ".." (#3196).
+/ IN A SECONDARY THREAD (peach) q refuses both settings, so the text is still
+/ whole (the pieces are cut at the thread's width) but floats come out at the
+/ thread's \P - 7 digits on KDB-X, where 1.23456789 reads 1.234568. The value is
+/ rendered, not refused, because dqchecks and the run facts call this from
+/ wherever they run; a pure formatter that reads no session setting is the
+/ open design call (#3154 QUANT-12).
 / @param v any value
 / @return its q literal, as .Q.s1 spells it
 / @eg count .qf.util.full 300#"a"  ->  302

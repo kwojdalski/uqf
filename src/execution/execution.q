@@ -18,7 +18,7 @@
 / @param side 1 for a buy, -1 for a sell
 / @param trade_price the execution price
 / @param ref_price the reference/mid price at the markout horizon (atom or vector)
-/ @param pip_factor 10000 for most pairs, 100 for JPY crosses
+/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
 / @return the markout, in pips
 / @throws error naming markout when a side is not 1 or -1
 / @eg .qf.exec.markout[1;1.1000;1.1010;10000]  -> 10f
@@ -44,7 +44,9 @@
 / a mid that is not positive, is no reference and gives nulls too (#3145).
 / @param quotes table with columns `sym`time`mid - need not be
 /   pre-sorted, this sorts its own copy before joining
-/ @param trades table with columns `sym`time`side`trade_price`pip_factor
+/ @param trades table with columns `sym`time`side`trade_price, and pip_factor:
+/   a null or absent one is the pair's .qf.px.pip_factor (#3145 REF-14), a given
+/   one is used as given, so a crypto or custom unit keeps its own
 / @param horizons a timespan, or list of timespans, to look ahead from
 /   each trade's time, e.g. 0D00:00:01 0D00:00:10 0D00:01:00 for 1s/10s/1m
 / @return a table with one row per (trade, horizon), in markout_cols:
@@ -57,18 +59,20 @@
 /   horizon, so a consumer reads it from the row instead of pairing by position.
 /   A keyed trades table (fills keyed on fill_id) is unkeyed first, its key
 /   carried through the same way (#2433)
-/ @throws error naming every column missing from trades (`sym`time`side`trade_price`pip_factor)
+/ @throws error naming every column missing from trades (`sym`time`side`trade_price)
 /   or quotes (`sym`time`mid) - checked explicitly up front so a malformed/mistyped
 /   table fails loudly here rather than surfacing as a bare `domain error deep inside aj;
 /   or if horizons is not a timespan or list of timespans (a bare long would be read
-/   as nanoseconds without complaint), or a side is not 1 or -1
+/   as nanoseconds without complaint), a side is not 1 or -1, or a given
+/   pip_factor is not positive and finite
 / @eg .qf.exec.markout_at_horizons[mid_quotes;markout_trades;0D00:00:01 0D00:00:10]
 .qf.exec.markout_at_horizons:{[quotes;trades;horizons]
     .qf.exec.markout_at_horizons_within[quotes;trades;horizons;.qf.mkt.reference_max_age]};
 
 / markout_at_horizons with the staleness limit as an argument.
 / @param quotes table with columns `sym`time`mid, in any order
-/ @param trades table with columns `sym`time`side`trade_price`pip_factor
+/ @param trades table with columns `sym`time`side`trade_price, and pip_factor (null
+/   or absent: the pair's .qf.px.pip_factor)
 / @param horizons a timespan, or list of timespans
 / @param max_age the oldest a quote may be at the target time, a timespan; 0Wn for no limit
 / @return the table markout_at_horizons returns
@@ -77,12 +81,13 @@
 .qf.exec.markout_at_horizons_within:{[quotes;trades;horizons;max_age]
     .qf.exec.require_horizons[`markout_at_horizons;horizons];
     .qf.mkt.require_max_age[`markout_at_horizons;max_age];
-    .qf.util.require_cols[`markout_at_horizons;`trades;trades;`sym`time`side`trade_price`pip_factor];
+    .qf.util.require_cols[`markout_at_horizons;`trades;trades;`sym`time`side`trade_price];
     .qf.util.require_cols[`markout_at_horizons;`quotes;quotes;`sym`time`mid];
     / require_cols reads a keyed table's key columns too, but indexing one by
     / row number looks the numbers up as keys: a bare 'length (#2433)
     trades:0!trades;
     .qf.util.require_sides[`markout_at_horizons;trades`side];
+    pip_factors:.qf.exec.trade_pip_factors[`markout_at_horizons;trades];
     horizon_list:$[0>type horizons; enlist horizons; horizons];
     num_trades:count trades;
     num_horizons:count horizon_list;
@@ -100,7 +105,7 @@
     joined:.qf.mkt.lookup[quotes;lookup_tbl;`keys`ref_time`event_time`attach`tolerance!(enlist `sym;`time;`time;enlist[`mid]!enlist `mid;max_age)];
     ref_price:joined`mid;
     ref_price:@[ref_price;where not (`ok=joined`status) and ref_price>0;:;first 0#ref_price];
-    markout_pips:.qf.exec.markout[exp_trades`side;exp_trades`trade_price;ref_price;exp_trades`pip_factor];
+    markout_pips:.qf.exec.markout[exp_trades`side;exp_trades`trade_price;ref_price;pip_factors trade_idx];
     base:flip .qf.exec.markout_cols!(target_time;exp_trades`sym;exp_trades`time;exp_horizons;exp_trades`trade_price;ref_price;markout_pips);
     extra_cols:(cols trades) except `sym`time`side`trade_price`pip_factor,.qf.exec.markout_cols;
     $[count extra_cols; base,'extra_cols#exp_trades; base]};
@@ -137,7 +142,7 @@
 / @param trade_time the trade's own timestamp
 / @param side 1 for a buy, -1 for a sell
 / @param trade_price the execution price
-/ @param pip_factor 10000 for most pairs, 100 for JPY crosses
+/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
 / @param horizons a timespan, or list of timespans, offset from
 /   trade_time - negative looks backward, 0D00:00:00 is at the trade itself,
 /   positive looks forward
@@ -194,7 +199,7 @@
 / @param sym the pair, any format ccy.q's normalize_ccy_pair accepts
 / @param t0 the earlier reference time
 / @param t1 the later reference time
-/ @param pip_factor 10000 for most pairs, 100 for JPY crosses
+/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
 / @param ref_size the size to sweep in the cross pair's base currency;
 /   also used for the standalone leg mids reported in price_t0/price_t1
 / @return a table, one row per leg in chain order: `leg`invert`price_t0`price_t1`contribution_pips
@@ -238,7 +243,7 @@
 / @param impact_sym the different pair to check for impact, same format rules
 / @param trade_time the traded pair's own trade timestamp
 / @param side 1 for a buy, -1 for a sell of traded_sym - with the shared currency's place in each pair, sets impact_sym's markout sign
-/ @param pip_factor 10000 for most pairs, 100 for JPY crosses - applies to impact_sym
+/ @param pip_factor the pips per unit of price of impact_sym - .qf.px.pip_factor impact_sym (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
 / @param horizons a timespan, or list of timespans, offset from
 /   trade_time - negative looks backward, 0D00:00:00 is at trade_time itself,
 /   positive looks forward
@@ -282,7 +287,7 @@
 / @param side 1 for a buy, -1 for a sell
 / @param trade_price the execution price
 / @param mid_at_trade the mid price at the moment of execution
-/ @param pip_factor 10000 for most pairs, 100 for JPY crosses
+/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
 / @return the effective spread, in pips
 / @throws error naming eff_spread when a side is not 1 or -1
 / @eg .qf.exec.eff_spread[1;1.1002;1.1000;10000]  -> 4f
@@ -293,7 +298,7 @@
 / @param side 1 for a buy, -1 for a sell
 / @param arrival_price the decision/arrival price
 / @param exec_price the actual execution price
-/ @param pip_factor 10000 for most pairs, 100 for JPY crosses
+/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
 / @return the slippage, in pips
 / @throws error naming slippage when a side is not 1 or -1
 / @eg .qf.exec.slippage[1;1.1000;1.1003;10000]  -> 3f

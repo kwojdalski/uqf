@@ -34,6 +34,13 @@
 / unknown side, a level with a negative price) is REFUSED, by name and count: a
 / vendor changing a code is a break to see, not rows to lose.
 / .
+/ THE BOOK-LEVELS ADAPTER IS NOT WIRED (#3218 JOBS2-9): no job runs
+/ market_data_from_book_levels. Its levels are full-amount quotes, so wiring it
+/ needs each feed declared `full_amount in .qetl.venue.ladder_sources, or every
+/ market_data reader that sweeps depth adds alternative prices up as one ladder;
+/ book_liquidity and cross_arbitrage honor the declaration, superbook's merged
+/ ladder does not carry it.
+/ .
 / Time stays the source's. deal_time and ts become source_time; the plant's
 / receipt `time` is not an input. So the clock is `venue: both adapters stamp
 / `clock` `venue (#1925), because the only timestamp either source delivers is

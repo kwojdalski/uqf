@@ -64,6 +64,8 @@
 / originals replay no longer reads and a later run removes.
 / .
 / Where TorQ cannot replay a gzipped log at all, the directory is left as it is.
+/ A streaming job's catch-up does not read a zipped day: .qtorq.day_logs refuses it
+/ by name, and the job is marked not caught up (OPSSCR-6).
 / @param dir string   the directory, as housekeeping's find returns it
 / @return ::
 tplogzip:{[dir]

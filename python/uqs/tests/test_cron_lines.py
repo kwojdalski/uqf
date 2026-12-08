@@ -15,6 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from uqs import cli
+from uqs.attach import backfill_policy, writer_calendar
 from uqs.cli.cron import cron as cron_cli
 from uqs.cron import check, crontab, entries, guard, runs
 from uqs.paths import UqsError
@@ -214,6 +215,52 @@ def test_a_roll_on_a_local_calendar_is_fenced_across_a_clock_change():
     check.refuse_in_fence(e, plan_doc("2026-03-27T00:00:00Z"), now)  # a UTC roll: clear
     with pytest.raises(UqsError, match="end of day"):
         check.refuse_in_fence(e, plan_doc("2026-03-27T00:00:00Z", "off=0,adj=0"), now)
+
+
+LONDON_CAL = "off=0,adj=0,zone=Europe/London"
+
+
+def zoned_plan(roll: str, calendar: str) -> dict:
+    """A plan as attach now writes it: each day's roll walked through clock changes."""
+    doc = plan_doc(roll, calendar)
+    first = datetime.fromisoformat(roll.replace("Z", "+00:00"))
+    rolls = writer_calendar.rolls_from(calendar, first, backfill_policy.ROLLS_AHEAD)
+    doc["coordination"]["next_rolls"] = [r.isoformat() for r in rolls]
+    return doc
+
+
+def test_a_plan_s_reported_rolls_are_fenced_exactly_not_banded():
+    # UQSREST-12: December London rolls at 00:00 UTC every day, so 23:00 UTC is an hour
+    # clear; only a plan reporting the next roll alone still needs the band
+    e = entries.entry("late", "0 23 * * *", "job backfill x --last 1d")
+    now = datetime(2026, 12, 1, 12, tzinfo=UTC)
+    check.refuse_in_fence(e, zoned_plan("2026-12-02T00:00:00Z", LONDON_CAL), now)
+    with pytest.raises(UqsError, match="end of day"):
+        check.refuse_in_fence(e, plan_doc("2026-12-02T00:00:00Z", LONDON_CAL), now)
+
+
+def test_reported_rolls_still_fence_the_roll_a_clock_change_moves():
+    # after 29 March TorQ's London midnight roll is 23:00 UTC (from the 30th: getroll uses
+    # the adjustment in force at the roll before)
+    e = entries.entry("late", "0 23 * * *", "job backfill x --last 1d")
+    now = datetime(2026, 3, 26, 12, tzinfo=UTC)
+    with pytest.raises(UqsError, match=r"end of day \(2026-03-30T23:00:00\+00:00\)"):
+        check.refuse_in_fence(e, zoned_plan("2026-03-27T00:00:00Z", LONDON_CAL), now)
+
+
+def test_a_plan_reports_its_writers_rolls_through_a_clock_change():
+    co = backfill_policy.Coordination(
+        wdb="wdb1",
+        active_date=datetime(2026, 3, 27).date(),
+        now=datetime(2026, 3, 26, 12, tzinfo=UTC),
+        next_roll=datetime(2026, 3, 27, tzinfo=UTC),
+        guard_minutes=10,
+        filesystem="local",
+        calendar=LONDON_CAL,
+    ).as_dict()
+    rolls = co["next_rolls"]
+    assert len(rolls) == backfill_policy.ROLLS_AHEAD and rolls[0] == "2026-03-27T00:00:00+00:00"
+    assert "2026-03-30T00:00:00+00:00" in rolls and "2026-03-30T23:00:00+00:00" in rolls
 
 
 def test_last_outcome_reads_only_the_tail(cron_dir):
