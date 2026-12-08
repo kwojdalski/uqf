@@ -88,6 +88,11 @@ SegmentationArg = Annotated[
     typer.Argument(metavar="SEGMENTATION", help="A segmentation, from `uqs segment list`"),
 ]
 
+#: `.qetl.segment.tools.list`'s keys: an empty listing still refuses an unknown --sort
+#: (CLI2-15)
+_LIST_COLUMNS = ("name", "config_id", "entity", "features", "window", "model", "label", "input",
+                 "models", "model_ids")  # fmt: skip
+
 
 def _model_arg(which: str) -> Any:
     return Annotated[
@@ -153,7 +158,7 @@ def list_segmentations(
     oldest first - give one to `uqs segment model show` or two to `model diff`.
     """
     try:
-        rows = _sorted_items(segments.listing(_paths()), sort, reverse)
+        rows = _sorted_items(segments.listing(_paths()), sort, reverse, _LIST_COLUMNS)
     except UqsError as exc:
         _die(exc)
     _export(rows, export)

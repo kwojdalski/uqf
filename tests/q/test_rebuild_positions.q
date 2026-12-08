@@ -377,3 +377,17 @@
     .qunit.assertThrows[.qpipe.job.rebuild_positions.as_fills;
         ([] sym:enlist `EURUSD; side:enlist `SELL; notional:enlist 1e6; rate:enlist 1.08);
         "*deal side must be buy or sell, not SELL*";"a misspelt side does not flip a position"]};
+
+/ #3166 ARCH-7: a refusal to queue the reactions to a published window was swallowed whole. It is logged by name, and
+/ the window, whose rows are written, still completes.
+.qt.qpipe.job.rebuild_positions.test_a_refusal_to_queue_the_reactions_is_logged_not_swallowed:{[t]
+    keep:.qetl.reaction.notify_published_for;
+    .qetl.reaction.notify_published_for:{[ds;p;v;f;t;rows;io] '"queue full"};
+    r:@[{(1b;.qt.support.captured_log[0b;{`.qt.qpipe.job.rebuild_positions.ran set .qt.qpipe.job.rebuild_positions.run_worker `rp3166}])};::;{(0b;x)}];
+    .qetl.reaction.notify_published_for:keep;
+    .qunit.assertTrue[first r;"the run does not throw"];
+    lines:last r;
+    hit:lines where {x[2]~"reactions to this window not queued"} each lines;
+    .qunit.assertEquals[(.qt.qpipe.job.rebuild_positions.ran)`windows_completed;5;"every window completes: its rows are written"];
+    .qunit.assertEquals[count hit;5;"and each window's refusal is logged"];
+    .qunit.assertEquals[distinct {x[3]`error} each hit;enlist "queue full";"naming why"]};
