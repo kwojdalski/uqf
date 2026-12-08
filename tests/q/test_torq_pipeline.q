@@ -408,6 +408,18 @@
     ![`.;();0b;enlist `upd];
     .qunit.assertEquals[r;`mine;"the job's own upd is put back after the logs are read"]};
 
+/ OPSSCR-6: housekeeping's tplogzip leaves stpmeta.gz and no stpmeta; that day was read as absent
+.qt.qtorq.pipeline.test_a_gzipped_plant_day_is_refused_by_name_not_read_as_absent:{[t]
+    root:.qt.qtorq.pipeline.plant_root[];
+    d:` sv root,`stp1_2026.10.09;
+    system "gzip ",1_string ` sv d,`stpmeta;
+    .qunit.assertThrows[{.qtorq.earlier_days[x;`stp1;`pos`fill;2026.10.08;2026.10.09]};root;
+        "*stp1_2026.10.09 was gzipped by housekeeping*";
+        "the zipped day is named, not skipped"];
+    hooks:.qtorq.plant_hooks[.qt.qtorq.pipeline.ask[root;` sv root,`stp1_2026.10.10];`pos`fill];
+    .qunit.assertEquals[hooks[`has_log] 2026.10.09;0b;"no log it can read, so never caught up"];
+    .qunit.assertEquals[hooks[`has_log] 2026.10.08;1b;"the day left plain still has its logs"]};
+
 / --- the recorded schema names an old log's columns (#1205) -------------------
 
 / A one-day plant root with one pos log, a given recorded schema and message.

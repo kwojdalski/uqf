@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from uqs.attach import writer_calendar
 from uqs.attach.findings import Finding
 from uqs.attach.overrides import Policy
 from uqs.guardrails import Guardrail
@@ -166,6 +167,11 @@ class Assessment:
         return [f for f in self.findings if f.level == "blocker"]
 
 
+#: How many of the writers' rolls a plan reports (`next_rolls`): `uqs cron add` holds
+#: an entry's next two weeks to the fence around them.
+ROLLS_AHEAD = 16
+
+
 @dataclass
 class Coordination:
     """What coordination established for a destination."""
@@ -208,6 +214,11 @@ class Coordination:
             "eod_fence_bypassed": self.eod_fence_bypassed,
             "now": self.now.isoformat(),
             "next_roll": self.next_roll.isoformat(),
+            # each day's roll, walked through any clock change (UQSREST-12)
+            "next_rolls": [
+                r.isoformat()
+                for r in writer_calendar.rolls_from(self.calendar, self.next_roll, ROLLS_AHEAD)
+            ],
             "eod_guard_minutes": self.guard_minutes,
             "writers": self.writers,
             "calendar": self.calendar,

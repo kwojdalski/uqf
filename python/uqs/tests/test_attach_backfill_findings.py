@@ -299,6 +299,8 @@ def test_a_healthy_stack_is_admitted_with_the_same_coordination(world):
         "writes_stop_at",
         "now",
         "next_roll",
+        # #3239 (UQSREST-12): each day's roll, for `uqs cron add`'s fence
+        "next_rolls",
         "eod_guard_minutes",
         "writers",
         "calendar",

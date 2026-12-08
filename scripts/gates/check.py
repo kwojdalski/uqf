@@ -179,7 +179,8 @@ def _markout_mapped(mapped: ModuleType, root: Path) -> int:
     return report(
         "markout-mapped",
         mapped.problems(root),
-        f"{len(mapped.PATH)} markout files select market_data by date alone and read no depth",
+        f"{len(mapped.PATH)} markout files select market_data by date alone and read no depth; "
+        f"{len(mapped.BOOK_PATH)} sidecar files select crypto_book by date alone",
     )
 
 

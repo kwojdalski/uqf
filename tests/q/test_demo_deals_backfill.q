@@ -841,9 +841,8 @@
 
 / --- the contract methods themselves (#185 coverage) ---------------------
 
-/ THE GAP THESE CLOSE. .qetl.job.bounded.state.require_contract checks the five methods
-/ EXIST by name; the suite drives .qetl.job.bounded.* directly. So the delegators were
-/ declared, existence-checked, and never executed - qcov reported every one
+/ THE GAP THESE CLOSE. define stamps the five methods by name; the suite drives .qetl.job.bounded.* directly. So the delegators were
+/ declared and never executed - qcov reported every one
 / of them as an uncovered statement. A delegator with its arguments swapped,
 / .qetl.job.bounded.fetch[worker;to_ts;from_ts], would have passed every test in this
 / file while fetching a backwards window.
@@ -1029,18 +1028,18 @@
     .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4]];
     ok:all {[nm] 100h=type value ` sv `.qpipe.job.demo_deals_backfill,nm} each .qetl.job.bounded.state.bounded_worker_methods;
     .qunit.assertEquals[ok;1b;
-        "require_contract checks these names exist; this checks they are functions"]};
+        "define stamps these names; this checks they are functions"]};
 
 / --- the shell's own guards (#124, #60) ---------------------------------
 
 / --- inheritance (#227) --------------------------------------------------
 
 / The worker's file writes none of the contract's names; define stamps them.
-/ Checked against the contract's own lists, so a method added to either is
+/ Checked against the shell's own method list, so a method added to it is
 / covered without editing this test.
 .qt.qpipe.job.demo_deals_backfill.test_define_stamps_the_contract_into_the_workers_namespace:{[t]
     names:key `.qpipe.job.demo_deals_backfill;
-    wanted:.qetl.job.bounded.state.bounded_worker_globals,.qetl.job.bounded.inherited_methods;
+    wanted:`source_version`range_from`range_to,.qetl.job.bounded.inherited_methods;
     .qunit.assertEquals[wanted where not wanted in names;`symbol$();
         "every contract global and every delegator is present without being written in the file"]};
 
@@ -1620,7 +1619,7 @@
         .qpipe.job.demo_deals_backfill.run[]}];
     .qt.support.set_field[`.qetl.job.bounded.worker_cfg;`demo_deals_backfill;`facts;::];
     id:exec last run_id from .qetl.run.runs[] where worker=`demo_deals_backfill;
-    .qunit.assertEquals[asc exec label from .qetl.run.facts_of id;`dry_run`rows`source_version;"the framework's facts are recorded"];
+    .qunit.assertEquals[asc exec label from .qetl.run.facts_of id;`dry_run`fetched`rows`source_version;"the framework's facts are recorded"];
     .qunit.assertTrue[any {[l] (`ERROR=l 0) and l[2] like "facts function returned*"} each lines;"and the bad facts are logged at ERROR"]};
 
 / #2951: a dry run's `rows fact was finish_window's rows_published, 0 because

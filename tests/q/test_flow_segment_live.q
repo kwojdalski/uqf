@@ -706,3 +706,25 @@
     .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.drift_every;
     .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.drift_published[];0;"nothing to compare, nothing published"];
     .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];4;"and the segments still are"]};
+
+/ #3239 COREC-10: the live job asks for the stored models every minute, and each ask decoded every model in the store. A model is
+/ decoded once, by digest; a later ask decodes only what was stored since.
+/ How many snapshot contents `f` decodes, and what it returns.
+.qt.qpipe.job.flow_segment_live.decodes:{[f]
+    keep:.qetl.snapshot.decode; `.qt.qpipe.job.flow_segment_live.decoded set 0;
+    .qetl.snapshot.decode:{[keep;c] .qt.qpipe.job.flow_segment_live.decoded+:1; keep c}[keep];
+    r:@[{(1b;x[])};f;{(0b;x)}];
+    .qetl.snapshot.decode:keep;
+    if[not first r; 'last r];
+    (.qt.qpipe.job.flow_segment_live.decoded;last r)}
+
+.qt.qpipe.job.flow_segment_live.test_each_stored_model_is_decoded_once_however_often_the_models_are_asked_for:{[t]
+    mk:{[fit_to] .qt.qpipe.job.flow_segment_live.model[.qt.qpipe.job.flow_segment_live.centroids;`a`b;fit_to]};
+    .qt.qpipe.job.flow_segment_live.store mk 2026.07.01D00:00:01;
+    .qt.qpipe.job.flow_segment_live.store mk 2026.07.02D00:00:01;
+    r:.qt.qpipe.job.flow_segment_live.decodes {[] .qetl.segment.stored_models each 3#`eg_live};
+    .qunit.assertTrue[2>=first r;"three asks over two models decode each at most once"];
+    .qt.qpipe.job.flow_segment_live.store mk 2026.07.03D00:00:01;
+    s:.qt.qpipe.job.flow_segment_live.decodes {[] .qetl.segment.stored_models `eg_live};
+    .qunit.assertEquals[(last s)`fit_to;2026.07.01D00:00:01 2026.07.02D00:00:01 2026.07.03D00:00:01;"a model stored since is found"];
+    .qunit.assertEquals[first s;1;"decoding only it"]};

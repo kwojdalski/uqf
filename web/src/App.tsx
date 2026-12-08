@@ -198,6 +198,15 @@ function Badge({ value }: { value: string }) {
     </span>
   );
 }
+/** The whole value of a cell shown cut to its column's decimals, for its
+ *  tooltip; undefined when nothing was cut. A timestamp shown to the
+ *  millisecond is not the value a filter must be given to match it: q
+ *  carries nanoseconds (#3239, FRONT-11). */
+function fullText(value: unknown, decimals?: number | null, type?: string) {
+  if (decimals == null) return undefined;
+  const whole = text(value, undefined, type);
+  return whole === text(value, decimals, type) ? undefined : whole;
+}
 export function Table({
   rows,
   empty = "No records returned.",
@@ -230,7 +239,14 @@ export function Table({
           {rows.map((row, index) => (
             <tr key={index}>
               {columns.map((column) => (
-                <td key={column}>
+                <td
+                  key={column}
+                  title={fullText(
+                    row[column],
+                    decimals?.[column],
+                    types?.[column],
+                  )}
+                >
                   {column === "state" ? (
                     <Badge value={text(row[column])} />
                   ) : (

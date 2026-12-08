@@ -766,3 +766,24 @@
     bad:{[b] ([] check:enlist `bad_rate; status:enlist `fail; detail:enlist "rate")};
     r:.qt.qetl.reaction.replay_under[`rx2399b;{[bad;x] w:`demo_deals_backfill; .qetl.job.bounded.worker_cfg[w]:@[.qetl.job.bounded.worker_cfg w;`check;:;bad];}[bad]];
     .qunit.assertEquals[r;(`partial;3;0);"no reaction ran over rows the quality check refuses, and all three are still owed"]};
+
+/ #3159 ETLCORE-2: the reactions ledger grew a row per outcome for good. An `ok replaces its window's earlier rows -
+/ which `pending` can no longer see past - and nothing else: another window, partition or reaction keeps its rows, and
+/ a failure after the last `ok stays.
+.qt.qetl.reaction.test_an_ok_replaces_the_earlier_rows_of_its_window_and_nothing_else:{[t]
+    .qetl.reaction.reset_outcomes[];
+    .qetl.coverage.init_ledger[];
+    d:.qt.qetl.reaction.d;
+    item:{[part;f;to] `dataset`partition`source_version`range_from`range_to`depth!(`ds;part;`v1;f;to;0)};
+    .qetl.reaction.record[item[`EURUSD;d 1;d 2];`r;`failed;"boom"];
+    .qetl.reaction.record[item[`EURUSD;d 1;d 2];`r;`ok;""];
+    .qetl.reaction.record[item[`EURUSD;d 2;d 3];`r;`ok;""];
+    .qetl.reaction.record[item[`GBPUSD;d 1;d 2];`r;`ok;""];
+    .qetl.reaction.record[item[`EURUSD;d 1;d 2];`other;`failed;"no"];
+    .qunit.assertEquals[count .qetl.reaction.outcomes[];4;"the failure the ok answered is gone; four windows' rows stay"];
+    .qetl.reaction.record[item[`EURUSD;d 1;d 2];`r;`ok;""];
+    .qetl.reaction.record[item[`EURUSD;d 1;d 2];`r;`failed;"later"];
+    o:select outcome from .qetl.reaction.outcomes[] where name=`r, partition=`EURUSD, range_from=d 1;
+    .qunit.assertEquals[o`outcome;`ok`failed;"a second ok replaces the first; a failure after it stays"];
+    .qunit.assertEquals[count .qetl.reaction.outcomes[];5;"and nothing else moved"];
+    .qetl.reaction.reset_outcomes[]};

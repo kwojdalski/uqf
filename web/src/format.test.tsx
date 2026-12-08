@@ -193,3 +193,23 @@ it("shows a time as sent, and a time's or a date's infinity as one", () => {
   );
   expect(cells).toEqual(["10:00:00.123", "2026-01-01", "∞", "-∞"]);
 });
+
+it("keeps a cut instant's whole value in its tooltip (FRONT-11)", () => {
+  // Shown to the millisecond, an instant typed back into a filter matched
+  // nothing: q carries nanoseconds. The cell's title holds the whole value.
+  render(
+    <Table
+      rows={[{ time: "2026-09-17T10:00:00.123456789" }]}
+      decimals={{ time: 3 }}
+    />,
+  );
+  expect(screen.getByText("2026-09-17T10:00:00.123")).toHaveAttribute(
+    "title",
+    "2026-09-17T10:00:00.123456789",
+  );
+});
+
+it("gives a cell nothing was cut from no tooltip", () => {
+  render(<Table rows={[{ sym: "EURUSD" }]} />);
+  expect(screen.getByText("EURUSD")).not.toHaveAttribute("title");
+});

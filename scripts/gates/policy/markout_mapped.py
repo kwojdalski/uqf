@@ -26,6 +26,12 @@ crypto trade markout's included.
 Comments are not code and are not scanned. Add a file to the list to bring it under the
 rule; a file named for the markout (MARKOUT_GLOBS) that is not on it fails until it is.
 
+A SIDECAR'S BOOK MARKOUT (BOOK_PATH, HDB-11): the wide_markout bundle reads `crypto_book`,
+whose ladders are exactly what it widens, so the depth names are its own to read. The
+mapped-memory rule still holds for it: every select of `crypto_book` on BOOK_PATH keeps to the
+same `where date=d` alone, with no other constraint, no held table and no `.Q.ind`. A sidecar
+file named for a markout (BOOK_GLOBS) must be on PATH or BOOK_PATH.
+
     python3 scripts/gates/check.py markout-mapped
 """
 
@@ -104,15 +110,39 @@ MARKOUT_GLOBS = (
     "src/etl/streaming/*markout*.q",
 )
 
+#: The sidecar files that read crypto_book for a markout: judged by the date-only select rule on
+#: crypto_book, not the depth names (HDB-11).
+BOOK_PATH = (
+    "sidecars/wide_markout/hdb_wide_book.q",
+    "sidecars/wide_markout/wide_markout_backfill.q",
+    "sidecars/wide_markout/nested_markout_backfill.q",
+    "sidecars/wide_markout/book_marks_by_fill_backfill.q",
+)
+
+#: Where a sidecar's markout file lives: each must be on PATH or BOOK_PATH (its tests aside).
+BOOK_GLOBS = ("sidecars/*/*markout*.q",)
+
 #: Names a markout-path file may not use.
 FORBIDDEN = ("bid_prices", "ask_prices", "bid_sizes", "ask_sizes", "top_sides", "depth_at")
 
 _TOKEN = re.compile(r"\b(" + "|".join(FORBIDDEN) + r")\b")
-#: `from market_data` / ``from `market_data`` / `from `.x.market_data`.
-_FROM = re.compile(r"\bfrom\s+`?(?:\.?\w+\.)*market_data\b(?![\w.])")
-#: A functional select: ``?[`market_data;...`` - or ``?[market_data;...``, the table by
-#: value, which copies no less.
-_FUNCTIONAL = re.compile(r"[?!]\[\s*`?(?:\.?\w+\.)*market_data\b(?![\w.])")
+
+
+#: The patterns of one table's selects, as (from, functional, held, indexed):
+#: `from T` / ``from `T`` / `from `.x.T`; a functional ``?[`T;...`` or ``?[T;...`` (the table by
+#: value, which copies no less); T held in a variable (a select through it names no table the
+#: gate can see); and the copying row indexer.
+def _patterns(table: str) -> tuple[re.Pattern[str], ...]:
+    t = r"`?(?:\.?\w+\.)*" + table + r"\b(?![\w.])"
+    return (
+        re.compile(r"\bfrom\s+" + t),
+        re.compile(r"[?!]\[\s*" + t),
+        re.compile(r"\w+\s*:\s*" + t + r"\s*(?:[;}\n)]|$)"),
+        re.compile(r"\.Q\.ind\s*\[\s*`?(?:\.?\w+\.)*" + table + r"\b"),
+    )
+
+
+_FROM, _FUNCTIONAL, _HELD, _IND = _patterns("market_data")
 #: A constraint that keeps the select mapped: the date equal to one value, and nothing joined
 #: to it - by `&`/`|` or by their names, `and`/`or`.
 _DATE_ONLY = re.compile(r"^`?date\s*=\s*(?![^\"]*?(?:[&|]|\band\b|\bor\b))\S.*$")
@@ -120,11 +150,9 @@ _DATE_ONLY = re.compile(r"^`?date\s*=\s*(?![^\"]*?(?:[&|]|\band\b|\bor\b))\S.*$"
 _DATE_RANGE = re.compile(r"^`?date\s+(?:within|in)\b")
 #: The select list of a statement that only reads the partition dates.
 _LISTS_DATES = re.compile(r"select\s+(?:distinct\s+)?date\s+from\b")
-#: market_data held in a variable (the select through it names no table the gate can see), and the
-#: copying row indexer.
-_HELD = re.compile(r"\w+\s*:\s*`?(?:\.?\w+\.)*market_data\b(?![\w.])\s*(?:[;}\n)]|$)")
-_IND = re.compile(r"\.Q\.ind\s*\[\s*`?(?:\.?\w+\.)*market_data\b")
 _CLOSERS = {"(": ")", "[": "]", "{": "}"}
+#: A definition at the start of a line, and its lambda's parameters.
+_DEFINES = re.compile(r"^\S+?\s*:\s*\{\[([^\]]*)\]")
 
 
 def code(text: str) -> list[tuple[int, str]]:
@@ -187,11 +215,11 @@ def _statement(lines: list[tuple[int, str]], index: int, start: int) -> str:
     return " ".join(parts)
 
 
-def _lone_date_constraint(call: str) -> bool:
-    """Is the where argument of the functional select that starts `call` exactly
+def _lone_date_constraint(call: str, table: str = "market_data") -> bool:
+    """Is the where argument of the functional select of `table` that starts `call` exactly
     ``enlist (=;`date;<value>)``? The second argument is cut at its top-level `;`, so a
     list of constraints, an `in` or a `within` is not it."""
-    m = re.match(r"[?!]\[\s*`?(?:\.?\w+\.)*market_data\s*;", call)
+    m = re.match(r"[?!]\[\s*`?(?:\.?\w+\.)*" + table + r"\s*;", call)
     if m is None:
         return False
     depth, arg = 0, []
@@ -224,20 +252,88 @@ def _lone_date_constraint(call: str) -> bool:
     return len(parts) == 3 and parts[0] == "=" and parts[1] == "`date"
 
 
-def unlisted(root: Path, path: tuple[str, ...] = PATH) -> list[str]:
-    """The files MARKOUT_GLOBS finds under `root` that `path` does not list."""
+def unlisted(
+    root: Path, path: tuple[str, ...] = PATH, globs: tuple[str, ...] = MARKOUT_GLOBS
+) -> list[str]:
+    """The files `globs` finds under `root` that `path` does not list."""
     listed = set(path)
     return sorted(
         rel
-        for pattern in MARKOUT_GLOBS
+        for pattern in globs
         for rel in (str(p.relative_to(root)) for p in root.glob(pattern))
         if rel not in listed
     )
 
 
-def problems(root: Path, path: tuple[str, ...] | None = None) -> list[str]:
-    """Every finding over `path` - PATH when not given, and then also every markout file
-    PATH does not list."""
+def _selects(rel: str, text: str, table: str) -> list[str]:
+    """The findings of one file's selects of `table`: a `where` beyond `date=d`, none at
+    all, a functional select not constrained by the date alone, a held table or .Q.ind."""
+    found: list[str] = []
+    lines = code(text)
+    #: the same lines with every string's inside blanked: a `from market_data` in prose
+    #: (a note, a message) is no select, so its missing `where` is no finding
+    bare = q_source.code_lines(text, blank_strings=True)
+    from_, functional, held, ind = _patterns(table)
+    params: list[str] = []
+    for i, (n, line) in enumerate(lines):
+        if line[:1] not in ("", " ", "\t"):
+            d = _DEFINES.match(line)
+            params = [p.strip() for p in d.group(1).split(";")] if d else []
+        for m in from_.finditer(line):
+            if table in params and m.group(0).split()[-1] == table:
+                continue  # the function's own argument of that name: a table in memory
+            items = _where_items(_statement(lines, i, m.end()))
+            lists_dates = bool(_LISTS_DATES.search(line[: m.end()]))
+            if items is None:
+                in_string = bare[i][m.start() : m.end()] != line[m.start() : m.end()]
+                if not lists_dates and not in_string:
+                    found.append(
+                        f"{rel}:{n}: {table} selected with no `where` - every partition "
+                        "and every column it names is read into the heap: select one date, "
+                        "`where date=d`"
+                    )
+                continue
+            for item in items:
+                if lists_dates and _DATE_RANGE.match(item):
+                    continue
+                if not _DATE_ONLY.match(item):
+                    found.append(
+                        f"{rel}:{n}: {table} selected with `where {item}` - only the date "
+                        "may constrain it: any other where clause copies every column it names "
+                        "into the heap (select the date's columns and let the as-of search do "
+                        "the rest, mapped_books.q)"
+                    )
+                    break
+        for m in functional.finditer(line):
+            if not _lone_date_constraint(_statement(lines, i, m.start()), table):
+                found.append(
+                    f"{rel}:{n}: a functional select of {table} whose constraint is not a "
+                    "lone `date=` one - the date, equal to one value, is the only constraint "
+                    "that keeps it mapped"
+                )
+        if held.search(line) or ind.search(line):
+            found.append(
+                f"{rel}:{n}: {table} held in a variable, or indexed with .Q.ind - a select "
+                "through either hides its where from this gate and may copy the table: select "
+                f"it by name, `where date=d`"
+            )
+    return found
+
+
+def _read(root: Path, rel: str, found: list[str]) -> str | None:
+    """A listed file's text, or None with a finding when it is not there."""
+    f = root / rel
+    if not f.is_file():
+        found.append(f"{rel}: listed in PATH but not there - remove it or restore it")
+        return None
+    return f.read_text(encoding="utf-8", errors="replace")
+
+
+def problems(
+    root: Path, path: tuple[str, ...] | None = None, book_path: tuple[str, ...] | None = None
+) -> list[str]:
+    """Every finding over `path` and `book_path` - PATH and BOOK_PATH when not given, and
+    then also every markout file neither lists."""
     found: list[str] = []
     if path is None:
         path = PATH
@@ -246,58 +342,27 @@ def problems(root: Path, path: tuple[str, ...] | None = None) -> list[str]:
             "scripts/gates/policy/markout_mapped.py so its market_data reads are judged"
             for rel in unlisted(root, path)
         ]
+        if book_path is None:
+            book_path = BOOK_PATH
+            found += [
+                f"{rel}: a sidecar markout file not in PATH or BOOK_PATH - add it to BOOK_PATH in "
+                "scripts/gates/policy/markout_mapped.py so its crypto_book reads are judged"
+                for rel in unlisted(root, PATH + BOOK_PATH, BOOK_GLOBS)
+                if not Path(rel).name.startswith("test_")
+            ]
     for rel in path:
-        f = root / rel
-        if not f.is_file():
-            found.append(f"{rel}: listed in PATH but not there - remove it or restore it")
+        text = _read(root, rel, found)
+        if text is None:
             continue
-        text = f.read_text(encoding="utf-8", errors="replace")
-        lines = code(text)
-        #: the same lines with every string's inside blanked: a `from market_data` in prose
-        #: (a note, a message) is no select, so its missing `where` is no finding
-        bare = q_source.code_lines(text, blank_strings=True)
-        for n, line in lines:
+        for n, line in code(text):
             for token in _TOKEN.findall(line):
                 found.append(
                     f"{rel}:{n}: `{token}` on a markout's path - a markout prices from the flat "
                     "top of book (bid, ask) and never reads a ladder or calls the depth reader"
                 )
-        for i, (n, line) in enumerate(lines):
-            for m in _FROM.finditer(line):
-                items = _where_items(_statement(lines, i, m.end()))
-                lists_dates = bool(_LISTS_DATES.search(line[: m.end()]))
-                if items is None:
-                    in_string = bare[i][m.start() : m.end()] != line[m.start() : m.end()]
-                    if not lists_dates and not in_string:
-                        found.append(
-                            f"{rel}:{n}: market_data selected with no `where` - every partition "
-                            "and every column it names is read into the heap: select one date, "
-                            "`where date=d`"
-                        )
-                    continue
-                for item in items:
-                    if lists_dates and _DATE_RANGE.match(item):
-                        continue
-                    if not _DATE_ONLY.match(item):
-                        found.append(
-                            f"{rel}:{n}: market_data selected with `where {item}` - only the date "
-                            "may constrain it: any other where clause copies every column it names "
-                            "into the heap (select the date's columns and let the as-of search do "
-                            "the rest, mapped_books.q)"
-                        )
-                        break
-            for m in _FUNCTIONAL.finditer(line):
-                rest = _statement(lines, i, m.start())
-                if not _lone_date_constraint(rest):
-                    found.append(
-                        f"{rel}:{n}: a functional select of market_data whose constraint is not a "
-                        "lone `date=` one - the date, equal to one value, is the only constraint "
-                        "that keeps it mapped"
-                    )
-            if _HELD.search(line) or _IND.search(line):
-                found.append(
-                    f"{rel}:{n}: market_data held in a variable, or indexed with .Q.ind - a select "
-                    "through either hides its where from this gate and may copy the table: select "
-                    "it by name, `where date=d`"
-                )
+        found += _selects(rel, text, "market_data")
+    for rel in book_path or ():
+        text = _read(root, rel, found)
+        if text is not None:
+            found += _selects(rel, text, "crypto_book")
     return found

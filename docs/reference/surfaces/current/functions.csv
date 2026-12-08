@@ -432,10 +432,7 @@ qetl.job.bounded.runtime,allows,function,1,effect
 qetl.job.bounded.runtime,backoff_ms,function,2,pol attempt
 qetl.job.bounded.runtime,classify,function,1,err
 qetl.job.bounded.runtime,commit,function,4,dry effect action args
-qetl.job.bounded.runtime,connected,function,1,
 qetl.job.bounded.runtime,data_patterns,value,,
-qetl.job.bounded.runtime,declare_dependencies,function,2,worker procs
-qetl.job.bounded.runtime,declared_dependencies,dict,,
 qetl.job.bounded.runtime,default_policy,dict,,
 qetl.job.bounded.runtime,finish_window,function,7,worker ds part spec from_ts to_ts publish
 qetl.job.bounded.runtime,fixture_claimed,function,2,worker w
@@ -454,9 +451,7 @@ qetl.job.bounded.runtime,refuse_fixture,function,2,who source
 qetl.job.bounded.runtime,remaining,function,6,ds part version as_of from_ts to_ts
 qetl.job.bounded.runtime,require_align,function,2,worker decl
 qetl.job.bounded.runtime,require_aligned,function,4,worker cfg range_from range_to
-qetl.job.bounded.runtime,require_dependencies,function,1,worker
 qetl.job.bounded.runtime,require_revision,function,2,worker decl
-qetl.job.bounded.runtime,require_upstream,function,6,upstream upstream_part version as_of from_ts to_ts
 qetl.job.bounded.runtime,require_valid_config,function,1,
 qetl.job.bounded.runtime,retire_fixture_claims,function,2,worker rows
 qetl.job.bounded.runtime,retry_boundary,value,,
@@ -472,7 +467,6 @@ qetl.job.bounded.runtime,windows,function,3,from_ts to_ts width
 qetl.job.bounded.runtime,with_retry,function,2,pol f
 qetl.job.bounded.runtime,write_strategy,function,2,worker w
 qetl.job.bounded.state,acquire_lock,function,1,worker
-qetl.job.bounded.state,bounded_worker_globals,value,,
 qetl.job.bounded.state,bounded_worker_methods,value,,
 qetl.job.bounded.state,bounded_workers,dict,,
 qetl.job.bounded.state,break_stale,function,1,path
@@ -487,7 +481,6 @@ qetl.job.bounded.state,durable_read,function,3,who path reader
 qetl.job.bounded.state,durable_remove,function,1,path
 qetl.job.bounded.state,durable_set,function,2,path v
 qetl.job.bounded.state,ensure_dir,function,1,dir
-qetl.job.bounded.state,fail,function,4,worker spec progress err
 qetl.job.bounded.state,file_lock_path,function,1,name
 qetl.job.bounded.state,file_lock_wait,value,,
 qetl.job.bounded.state,holder_op,function,1,
@@ -512,9 +505,7 @@ qetl.job.bounded.state,register,function,2,worker ns
 qetl.job.bounded.state,registered,function,1,
 qetl.job.bounded.state,release_lock,function,1,worker
 qetl.job.bounded.state,release_lock_at,function,2,path pid
-qetl.job.bounded.state,require_contract,function,1,worker
 qetl.job.bounded.state,require_types,function,3,name got want
-qetl.job.bounded.state,run_pass,function,3,worker spec pass
 qetl.job.bounded.state,save_checkpoint,function,3,worker spec cursor
 qetl.job.bounded.state,shell_word,function,1,path
 qetl.job.bounded.state,take_lock_at,function,3,path wait pid
@@ -678,7 +669,9 @@ qetl.job.stream.normalizer,def,function,1,name
 qetl.job.stream.normalizer,define,function,2,name decl
 qetl.job.stream.normalizer,defined,function,1,
 qetl.job.stream.normalizer,normalize,function,3,name src batch
+qetl.job.stream.normalizer,refuse_replay,function,2,who decl
 qetl.job.stream.normalizer,registry,dict,,
+qetl.job.stream.normalizer,replay_keys,value,,
 qetl.job.stream.normalizer,required_keys,value,,
 qetl.job.stream.once,active,value,,
 qetl.job.stream.once,expire,function,2,job unused
@@ -1632,14 +1625,17 @@ qetl.verify,statuses,value,,
 qetl.verify,type_name,function,1,c
 qetl.verify,type_names,dict,,
 qetl.verify,typed_scope,function,2,m scope
-qetl.webhook,address,function,1,u
 qetl.webhook,auth_header,function,1,cred
 qetl.webhook,check,function,1,raw
+qetl.webhook,curl_config,function,5,url auth body out ms
+qetl.webhook,default_timeout_ms,value,,
 qetl.webhook,exchange,function,2,target body
+qetl.webhook,outcome,function,5,code raw err host ms
 qetl.webhook,post,function,2,target body
-qetl.webhook,request,function,4,host path cred body
+qetl.webhook,run,function,1,cmd
 qetl.webhook,split_url,function,1,url
 qetl.webhook,status_of,function,1,raw
+qetl.webhook,timeout_ms,function,1,
 qetl.webhook,wire_parts,function,1,u
 qf.demo,cycles,value,,
 qf.demo,drift_one,function,1,s
@@ -1903,6 +1899,7 @@ qf.mkt,mid_moves,function,1,mids
 qf.mkt,mid_price,function,2,bid_prices ask_prices
 qf.mkt,mid_price_acceleration,function,2,quotes sym
 qf.mkt,mid_price_velocity,function,2,quotes sym
+qf.mkt,ml_load,function,1,paths
 qf.mkt,newer_by_sym,function,2,held rows
 qf.mkt,newer_venue_tops,function,2,tob tops
 qf.mkt,odd_lot_imbalance,function,2,tape threshold
@@ -2111,6 +2108,7 @@ qf.px,gk_delta_call,function,6,s k rd rf sigma t
 qf.px,gk_delta_put,function,6,s k rd rf sigma t
 qf.px,gk_gamma,function,6,s k rd rf sigma t
 qf.px,gk_price,function,7,s k rd rf sigma t is_call
+qf.px,gk_price_delivered,function,8,s k rd rf sigma t t_delivery is_call
 qf.px,gk_put,function,6,s k rd rf sigma t
 qf.px,gk_rho,function,7,s k rd rf sigma t is_call
 qf.px,gk_rho_call,function,6,s k rd rf sigma t
@@ -2132,6 +2130,7 @@ qf.px,inverse_pair,function,1,pair
 qf.px,invert_rate,function,1,rate
 qf.px,is_business_day,function,4,d ccys calendars weekend
 qf.px,is_ccy_pair,function,1,x
+qf.px,iv_settings,value,,
 qf.px,mock_calendars,dict,,
 qf.px,mock_conventions,dict,,
 qf.px,mock_fwd_curve,table,,
@@ -2140,6 +2139,7 @@ qf.px,mock_swap,dict,,
 qf.px,mock_swap_market,dict,,
 qf.px,month_end_business_day,function,4,d ccys calendars weekend
 qf.px,normalize_ccy_pair,function,1,x
+qf.px,pip_decided,function,1,pair
 qf.px,pip_factor,function,1,pair
 qf.px,pip_size,function,1,pair
 qf.px,pip_size_by_quote,dict,,
@@ -2180,6 +2180,7 @@ qf.util,renamed_opts,dict,,
 qf.util,require_cols,function,4,fn_name table_name tbl req
 qf.util,require_depth_quotes,function,2,fn_name quotes
 qf.util,require_name,function,1,name
+qf.util,require_price_spelling,function,3,fn_name tbl want
 qf.util,require_sides,function,2,fn_name sides
 qf.util,require_year_fraction,function,2,fn_name t
 qf.util,resolve_opts,function,3,fn_name opts defaults
@@ -2228,6 +2229,7 @@ qpipe.job.cross,reprice_crosses,function,2,quotes as_of
 qpipe.job.cross,take,function,1,x
 qpipe.job.cross,unpriced,value,,
 qpipe.job.cross_arbitrage,active,value,,
+qpipe.job.cross_arbitrage,additive_levels,function,1,rows
 qpipe.job.cross_arbitrage,books,dict,,
 qpipe.job.cross_arbitrage,cross_arbitrage,table,,
 qpipe.job.cross_arbitrage,direct_side,function,3,row side size
@@ -2242,6 +2244,7 @@ qpipe.job.cross_arbitrage,publish,projection,2,t x
 qpipe.job.cross_arbitrage,quotable,function,1,state
 qpipe.job.cross_arbitrage,refused,value,,
 qpipe.job.cross_arbitrage,route_for,function,2,avail sym
+qpipe.job.cross_arbitrage,set_aside,value,,
 qpipe.job.crypto_book_1s,book_rows,table,,
 qpipe.job.crypto_book_1s,close_ready,projection,1,now
 qpipe.job.crypto_book_1s,closed,table,,

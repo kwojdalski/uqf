@@ -282,3 +282,16 @@
     pt:([] source_time:enlist .qt.qpipe.transform.crypto_markout.routes.t0; venue:enlist `binance_spot; sym:enlist `$"ETH-BTC"; side:enlist 1; price:enlist 0.049; size:enlist 2f; trade_id:enlist "t1");
     .qunit.assertEquals[first .qpipe.transform.crypto_trade_markout_outputs.legs pt;`$("ETH-USDT";"BTC-USDT");"crypto_trade_markout waits on the same two"];
     .qunit.assertEquals[.qpipe.transform.crypto_markout_outputs.keep ([] sym:`$("ETH-USDT";"BTC-USDT";"EURUSD"); source:3#`binance_spot);110b;"the legs' books are kept"]};
+
+/ CORE-12 (#3144, open): the best bid and the best ask are taken across the routes independently, so the synthetic book
+/ may cross, and its mid is the reference, scored `ok`. Flagging or voiding it is a status or column the contract does
+/ not have yet (a contract_version bump); until then this pins what a crossed group gives, so changing it is a decision.
+/ USDT 59990/60010; BTC-USD 58900/58950 at USDT-USD 0.98 is 60102.04/60153.06 in USDT: best bid 60102.04 above best
+/ ask 60010, and the mid 0.5*(58900%0.98)+60010.
+.qt.qpipe.transform.crypto_markout.routes.test_a_crossed_synthetic_book_across_routes_is_scored_at_its_mid:{[t]
+    s:.qt.qpipe.transform.crypto_markout.routes.spec[`rates`quote_group!((enlist `USDT)!enlist (`x,`$"USDT-USD");`USDT`USD)];
+    md:((`$"BTC-USDT";`a;59990f;60010f;59990f;60010f);(`$"BTC-USD";`b;58900f;58950f;58900f;58950f);(`$"USDT-USD";`x;0.98;0.98;0.98;0.98));
+    r:.qt.qpipe.transform.crypto_markout.routes.scored[s;.qt.qpipe.transform.crypto_markout.routes.fill[`a;"BTC-USDT";1f;60000f];md];
+    f:.qt.qpipe.transform.crypto_markout.routes.total;
+    .qt.support.assertApprox[f[r;`ref_t0];0.5*(58900%0.98)+60010;1e-6;"the crossed book's mid is the reference"];
+    .qunit.assertEquals[f[r;`status];`ok;"and the row says nothing of the cross"]};

@@ -21,7 +21,7 @@ def test_a_fence_that_does_not_answer_in_time_is_a_refusal(monkeypatch):
     def slow(cmd, **kw):
         raise subprocess.TimeoutExpired(cmd, kw["timeout"])
 
-    monkeypatch.setattr(replay_fence, "q_interpreter", lambda: Path("q"))
+    monkeypatch.setattr(replay_fence, "q_interpreter", lambda env=None: Path("q"))
     monkeypatch.setattr(replay_fence.subprocess, "run", slow)
     with pytest.raises(UqsError, match="did not answer within 60s - nothing was replayed"):
         replay_fence.replayable_days(["2026.01.02"], Path("/data/hdb"), None)
@@ -40,3 +40,23 @@ def test_the_fence_loads_in_a_checkout_whose_path_has_a_space(monkeypatch, tmp_p
     hdb = tmp_path / "hdb"
     hdb.mkdir()
     assert replay_fence.replayable_days(["2026.01.02"], hdb, None) == frozenset({"2026.01.02"})
+
+
+def test_the_fence_runs_the_runtime_s_q_not_the_shell_s(monkeypatch, tmp_path):
+    """STACK2-10: the fence resolved q from the shell's environment alone, so a
+    runtime on PeachQ was fenced by whatever q the shell found."""
+    runtime_q = tmp_path / "runtime-q"
+    runtime_q.write_text("#!/bin/sh\n")
+    runtime_q.chmod(0o755)
+    seen = {}
+
+    def run(cmd, **kw):
+        seen.update(q=cmd[0], env=kw.get("env"))
+        return subprocess.CompletedProcess(cmd, 0, "OK 2026.01.02\n", "")
+
+    monkeypatch.delenv("QCMD", raising=False)
+    monkeypatch.setattr(replay_fence.subprocess, "run", run)
+    env = {**os.environ, "QCMD": str(runtime_q)}
+    days = replay_fence.replayable_days(["2026.01.02"], tmp_path, None, env)
+    assert days == frozenset({"2026.01.02"})
+    assert seen["q"] == str(runtime_q) and seen["env"]["QCMD"] == str(runtime_q)

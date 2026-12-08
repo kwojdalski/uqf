@@ -42,8 +42,7 @@
 / Where the optimiser was loaded from, so a changed root is looked at again.
 .qf.mkt.vol_ml_loaded_from:""
 
-/ Bring in lib/ml's BFGS on first use. ml.q insists on a Python bridge that the optimiser does not use, so it is
-/ loaded with a placeholder `.p.e` that is taken out again after, as the segmentation models load it.
+/ Bring in lib/ml's BFGS on first use, through ml_load: ml.q insists on a Python bridge that the optimiser does not use.
 / @param who what needs it, for the message: the fit's name
 / @return 1b once .ml.optimize.BFGS is defined
 / @throws error naming who and the missing files, or when loading fails
@@ -55,13 +54,28 @@
     miss:paths where {()~key hsym `$x} each paths;
     if[count miss;
         '(string who),": the fit needs lib/ml, the vendored KX ML toolkit, and ",(", " sv miss)," ",$[1=count miss;"is";"are"]," not there"];
-    bridge:`e in key `.p;
-    if[not bridge; `.p.e set {'"no python bridge"}];
-    r:@[{[ps] {system "l ",x} each ps; ""};paths;{x}];
-    if[not bridge; @[{delete e from `.p};::;{}]];
+    r:.qf.mkt.ml_load paths;
     if[count r; '(string who),": loading lib/ml failed: ",r];
     .qf.mkt.vol_ml_loaded_from:root;
     1b};
+
+/ Load lib/ml files that need no Python bridge, in order. ml.q insists on one (PyKX or embedPy) at load, so without a
+/ bridge a placeholder `.p.e` passes its test and is taken out after, and so is ml.q's `.pykx.loaded` flag when the
+/ process did not have it before: it told any later bridge check that this process had tried PyKX (#3154 QUANT-10). q
+/ cannot drop a namespace, so an empty `.p` and `.pykx` stay, but no name in them says a bridge was there. The
+/ volatility fits load through it, and so may any other lib/ml caller.
+/ @param paths the files to load, as strings
+/ @return "" once they are loaded, or the load's error text
+/ @eg .qf.mkt.ml_load ()  -> ""
+.qf.mkt.ml_load:{[paths]
+    bridge:`e in key `.p;
+    had_flag:`loaded in key `.pykx;
+    if[not bridge; `.p.e set {'"no python bridge"}];
+    r:@[{[ps] {system "l ",x} each ps; ""};paths;{x}];
+    if[not bridge;
+        @[{delete e from `.p};::;{}];
+        if[not had_flag; @[{delete loaded from `.pykx};::;{}]]];
+    r}
 
 / Minimise a function of a parameter vector with lib/ml's BFGS, from a fixed start, and refuse a result that is not
 / a finite point.

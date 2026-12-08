@@ -17,7 +17,7 @@ a fully qualified reference, `.qf.px.fwd_simple`, and asking which file DEFINES
 is always fully qualified (a bare name only reaches the file's own
 definitions), and because of the fourth rule below.
 
-Four rules, each a failure on its own:
+Five rules, each a failure on its own:
 
 * **Every edge is listed.** A reference from one library module to another
   that ALLOWED does not hold fails, naming the file and line. Adding the edge
@@ -32,6 +32,10 @@ Four rules, each a failure on its own:
   `.qf.<domain>` and both define `name:` leave the winner to load order, and
   the loser's callers silently get the other function. Refused, naming both
   files; rename the one that means something narrower.
+* **The library does not reach into the ETL.** A reference from a library
+  file to `.qetl`, `.qpipe` or `.qtorq` is refused unless LIBRARY_ETL_REFS
+  lists it with its reason (#3201 QUANT2-13): the graph is drawn over the
+  library's files only, so such an edge was invisible to the rules above.
 
 A `\\d` that opens a nested context is refused by `check.py nested-contexts`.
 
@@ -72,6 +76,23 @@ def _load_qlint_graph():
 
 
 qlint_graph = _load_qlint_graph()
+
+
+def _load_q_source():
+    """scripts/gates/q_source.py: the q comment model every rule shares (#3187)."""
+    path = Path(__file__).resolve().parents[1] / "q_source.py"
+    loaded = sys.modules.get("q_source")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("q_source", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["q_source"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+q_source = _load_q_source()
 
 #: The library: one module per file directly under these src/ directories.
 #: Not src/etl/ (held by `check.py etl-layering`) and not the loaders.
@@ -203,6 +224,23 @@ ALLOWED = frozenset(
     }
 )
 
+#: The ETL's namespaces. The library sits below the ETL, so a reference out of
+#: it into one of these is an edge the graph above cannot see - it is read from
+#: the library's files only (QUANT2-13, #3201).
+ETL_NAMESPACES = (".qetl", ".qpipe", ".qtorq")
+
+#: Library references into the ETL kept on purpose: (file, namespace prefix) ->
+#: why. Any other is refused, and an entry nothing makes any more is reported.
+LIBRARY_ETL_REFS = {
+    ("src/metadata/metatables.q", ".qetl.coverage"): (
+        "reconcile compares a metatable with the coverage ledger's claims, and refuses "
+        "by name when materialisation.q is not loaded; moving reconcile into src/etl or "
+        "taking the claims as an argument is the open design call (#3201 QUANT2-13)"
+    ),
+}
+
+_ETL_REF = re.compile(r"(?<![\w.])(\.(?:qetl|qpipe|qtorq)(?:\.[A-Za-z_]\w*)?)")
+
 _NS_LINE = re.compile(r"^(?:\\d\s+(\.qdata)\s*$|(\.qf\.[a-z]+)\.[A-Za-z_]\w*\s*:)", re.MULTILINE)
 _NS_ANY = re.compile(r"^\\d\s+(\S+)\s*$")
 _DEF = re.compile(r"^([A-Za-z_]\w*)\s*:")
@@ -331,6 +369,33 @@ def cycle(graph: frozenset[tuple[str, str]] | set[tuple[str, str]]) -> list[str]
     return []
 
 
+def etl_refs(root: Path = REPO) -> dict[tuple[str, str], int]:
+    """{(library file, `.ns.sub` it names): first line}, comments and strings aside."""
+    found: dict[tuple[str, str], int] = {}
+    for path in files(root):
+        rel = str(path.relative_to(root))
+        text = path.read_text(errors="replace")
+        for n, line in enumerate(q_source.code_lines(text, blank_strings=True), 1):
+            for m in _ETL_REF.finditer(line):
+                found.setdefault((rel, m.group(1)), n)
+    return found
+
+
+def etl_ref_problems(root: Path = REPO, listed: dict = LIBRARY_ETL_REFS) -> list[str]:
+    out: list[str] = []
+    found = etl_refs(root)
+    for (rel, ref), line in sorted(found.items()):
+        if (rel, ref) not in listed:
+            out.append(
+                f"{rel}:{line}: the library reaches into the ETL ({ref}) - the library sits "
+                "below src/etl; take what it needs as an argument, or list it in "
+                "LIBRARY_ETL_REFS in scripts/gates/policy/module_deps.py with its reason"
+            )
+    for rel, ref in sorted(set(listed) - set(found)):
+        out.append(f"LIBRARY_ETL_REFS lists {rel} -> {ref}, which no code makes - remove it")
+    return out
+
+
 def problems(
     root: Path = REPO,
     allowed: frozenset[tuple[str, str]] = ALLOWED,
@@ -358,4 +423,6 @@ def problems(
     if loop:
         out.append("the module graph has a cycle: " + " -> ".join(loop))
     out.extend(duplicates(root))
+    # LIBRARY_ETL_REFS names this tree's files; a scratch tree is held to none.
+    out.extend(etl_ref_problems(root, LIBRARY_ETL_REFS if root.resolve() == REPO else {}))
     return out

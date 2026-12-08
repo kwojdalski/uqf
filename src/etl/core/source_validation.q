@@ -48,7 +48,9 @@
 / Private: refuse `tbl` unless it carries `columns` with `types`, naming
 / every missing field and every type mismatch at once. `what` is "" for a
 / source's only input, or "'s input <name>" for one of several. A type of
-/ " " - a general column in a supporting input's contract - accepts any. An
+/ " " - a general column, in a primary or a supporting contract - accepts any:
+/ deliberate, and the sources that read book ladders rely on it (#3239
+/ COREB-2). An
 / empty table's nested column is an untyped `()` that meta reads as " ", so
 / there " " satisfies a declared upper-case type: a quiet window passes
 / whenever a populated one would (#2400).
