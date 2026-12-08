@@ -32,7 +32,6 @@
     .qt.fixture.reference_worker.source_version::run_spec`source_version;
     .qt.fixture.reference_worker.range_from::run_spec`range_from;
     .qt.fixture.reference_worker.range_to::run_spec`range_to;
-    .qetl.job.bounded.state.require_contract `reference;
     .qt.fixture.reference_worker.spec[]}
 
 / Turn a cursor into the windows still to do.

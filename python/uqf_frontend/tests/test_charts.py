@@ -192,6 +192,20 @@ def test_a_markout_window_is_on_the_fills_own_time_not_the_rows(dataset):
     assert window == [("source_time", "ge"), ("source_time", "lt")]
 
 
+def test_an_empty_curve_over_a_given_window_says_old_fills_are_not_reached():
+    """FRONT2-4 (#3239): the gateway windows reads on `time` by the policy's span,
+    so a window of fills older than that drew nothing and said only "no rows"."""
+    gw = TableGateway({"fx_markout": markout_fixture().head(0)})  # as the policy's window reads
+    body = {"range_from": "2020-01-01T00:00:00+00:00", "range_to": "2020-01-02T00:00:00+00:00"}
+    r = client(gw).post("/charts/markout_curve", json=body)
+    assert r.status_code == 200, r.text
+    notes = r.json()["notes"]
+    assert notes[0] == "no markout rows in this window"
+    assert "fills older than that span are not reached" in notes[1]
+    unbounded = client(gw).post("/charts/markout_curve", json={}).json()
+    assert unbounded["notes"] == ["no markout rows in this window"], "no window given"
+
+
 def test_a_bad_timestamp_is_refused_by_the_catalogs_coercion():
     gw = TableGateway({"fx_markout": markout_fixture()})
     r = client(gw).post("/charts/markout_curve", json={"range_from": "2026-11-03 10:00"})

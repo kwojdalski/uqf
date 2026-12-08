@@ -45,6 +45,19 @@ def _about(entry: dict, name: str) -> bool:
 
 #: The table's titles, as --sort takes them, and the key each shows (#3182).
 _TITLES = {"#": "number", "when": "at", "who": "user", "change": "kind"}
+#: a change's row keys: an empty log still refuses an unknown --sort (CLI2-15)
+_COLUMNS = (
+    "number",
+    "at",
+    "user",
+    "kind",
+    "command",
+    "target",
+    "machine",
+    "tables",
+    "diff",
+    "hash",
+)
 
 _LogLimitOpt = limit_opt("The most recent N changes")
 
@@ -103,7 +116,7 @@ def log_(
     ]
     try:
         changes = _sorted_items(
-            changes, _TITLES.get((sort or "").strip().casefold(), sort), reverse
+            changes, _TITLES.get((sort or "").strip().casefold(), sort), reverse, _COLUMNS
         )
     except UqsError as exc:
         _die(exc)

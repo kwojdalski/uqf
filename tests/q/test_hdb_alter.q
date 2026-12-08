@@ -585,3 +585,24 @@
     res:.qt.qproc.hdbalter.run["-hdb ",root," -table other -fill -json"];
     .qunit.assertEquals[res 1;0;"the plan is valid"];
     .qunit.assertEquals[(.j.k last res 0)`partitions_holding;enlist "2026.01.05";"the segment's partition is found"]};
+
+/ --- #3239 (DOCS-4): a rename journalled as old=new resumes and undoes as old:new ---
+
+.qt.qproc.hdbalter.test_a_rename_journalled_old_equals_new_resumes_as_old_colon_new:{[t]
+    / `uqs data alter` passed -rename old=new before #3239 and passes old:new since:
+    / a run interrupted under the old spelling must resume under the new one
+    root:.qt.qproc.hdbalter.build_nested[];
+    k:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -rename note=memo -apply -test_interrupt_after 1"];
+    .qunit.assertEquals[k 1;3;"stopped after one partition"];
+    a:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -rename note:memo -apply -json"];
+    .qunit.assertEquals[a 1;0;"the old journal's run resumes under the new spelling"];
+    .qunit.assertEquals[(.j.k last a 0)`status;"applied";"and completes"]};
+
+.qt.qproc.hdbalter.test_a_new_rename_is_journalled_as_typed:{[t]
+    root:.qt.qproc.hdbalter.build_nested[];
+    before:.qt.qproc.hdbalter.snapshot[root];
+    a:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -rename note:memo -apply -json"];
+    .qunit.assertEquals[(.j.k last a 0)`argument;"note:memo";"the plan prints the rename as OLD:NEW"];
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertEquals[u 1;0;"its journal undoes"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"every file restored"]};

@@ -2,7 +2,7 @@
 // transition rules (src/etl/core/status.q).
 //
 // write_status had no direct q tests before this file - it was exercised only
-// indirectly, through .qetl.job.bounded.state.fail. That is how the transition gap survived:
+// indirectly, through the shell's failure helper. That is how the transition gap survived:
 // the states were validated and the transitions were not, so every illegal
 // one wrote cleanly.
 //
@@ -94,7 +94,7 @@
 
 / A failure must ALWAYS be recordable, from any state. The first version of
 / this rule refused `failed -> failed`, which made a second consecutive
-/ failure throw INSIDE .qetl.job.bounded.state.fail - the shell's own error path - masking
+/ failure throw INSIDE the shell's failure helper - the shell's own error path - masking
 / the original error with a complaint about state transitions. A rule that
 / exists to stop a failure being hidden must not itself hide one.
 .qt.qetl.status.test_a_failure_is_recordable_from_any_state:{[t]
