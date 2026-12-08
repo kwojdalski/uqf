@@ -36,7 +36,7 @@ def test_alter_rename_is_old_colon_new_and_old_equals_new_is_refused():
     """`data alter --rename OLD:NEW`, as `data migrate` spells it (#1856)."""
     from uqs.cli.data import hdb_alter
 
-    assert hdb_alter._rename("amt:amount") == "amt=amount"
+    assert hdb_alter._rename("amt:amount") == "amt:amount"  # as typed, into the journal (#3239)
     with pytest.raises(UqsError, match="must be OLD:NEW"):
         hdb_alter._rename("amt=amount")
 

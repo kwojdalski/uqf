@@ -682,7 +682,7 @@
         / Release the run in memory, after the file has named it: the row
         / stays open on disk, but this process must not refuse every later
         / run as "already in flight".
-        @[{.qetl.run.release[]};::;{[e] (::)}]];
+        .qetl.run.release[]];
     to}
 
 / Private: fail the worker's run, never throwing - it runs on the error path.
@@ -1182,7 +1182,7 @@
 / row `running for good.
 / @private
 .qetl.job.bounded.end_run:{[worker;state;counts]
-    if[(not .qetl.job.bounded.runtime.allows`record_run) or not @[{.qetl.run.is_running[]};::;0b]; :(1b;"")];
+    if[(not .qetl.job.bounded.runtime.allows`record_run) or not .qetl.run.is_running[]; :(1b;"")];
     .[{.qetl.run.finish_for[x;y;z]; (1b;"")};(worker;state;counts);{[e] (0b;$[10h=type e; e; .Q.s1 e])}]}
 
 / Private: the counts the worker's progress holds, as end_run records them.
@@ -1297,8 +1297,8 @@
     / Suppressed on a dry run, which published nothing: firing there would
     / make a rehearsal trigger real downstream work.
     / .
-    / Protected like begin_run for the same reason - react.q is not a load
-    / time dependency and a minimal loader must still run a worker.
+    / A refusal to queue is logged, not thrown (it was swallowed whole, #3166 ARCH-7): the rows are written, and
+    / failing the window now would re-run a published one. react.q always loads with this file (src/etl/init.q).
     if[.qetl.job.bounded.runtime.allows`notify_reactions;
         / The rows written - last_batch, which publish folds as the write did
         / (#2879) - and the IO manager go with it: a reaction reads what was
@@ -1306,7 +1306,7 @@
         / root table to read back under .qetl.io.hdb (#541).
         @[{[a] .qetl.reaction.notify_published_for . a};
           (cfg`dataset;cfg`partition;(.qetl.job.bounded.spec worker)`source_version;w`range_from;w`range_to;.qetl.job.bounded.read_state[worker;`last_batch];.qetl.io.for_cfg cfg);
-          {[e] (::)}]];
+          {[worker;w;e] .qetl.log.ch.err[`lifecycle;"reactions to this window not queued";(enlist[`worker]!enlist worker),`range_from`range_to`error!(w`range_from;w`range_to;e)]}[worker;w]]];
     .qetl.job.bounded.write_state[worker;`progress;
         @[@[@[@[.qetl.job.bounded.read_state[worker;`progress];`windows_completed;+;1];`rows_published;+;r`rows_published];`rows_fetched;+;s`fetched];
           `cursor;.qetl.job.bounded.advanced_to[worker];w`range_to]];

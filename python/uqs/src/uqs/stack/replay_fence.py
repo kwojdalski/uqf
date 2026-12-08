@@ -9,10 +9,15 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, repo_root
+
+#: The environment the fence's q is found on and run with: the runtime's, from
+#: stack/env.with_interpreter; None is this process's own.
+Env = Mapping[str, str] | None
 
 #: Seconds the fence's own q is given to answer.
 FENCE_TIMEOUT_S = 60
@@ -37,9 +42,12 @@ exit 0
 """
 
 
-def _ask_fence(mode: str, dates: list[str], hdb_dir: Path, wdb_dir: Path | None) -> str:
-    """Run the fence in a q of its own; the text after its `OK `, or a refusal."""
-    q = q_interpreter()
+def _ask_fence(
+    mode: str, dates: list[str], hdb_dir: Path, wdb_dir: Path | None, env: Env = None
+) -> str:
+    """Run the fence in a q of its own - the runtime's (`env`, stack/env.with_interpreter),
+    not the shell's (STACK2-10) - and return the text after its `OK `, or a refusal."""
+    q = q_interpreter(env)
     if q is None:
         raise UqsError("no q interpreter to ask the end-of-day fence - set QCMD")
     with tempfile.TemporaryDirectory() as tmp:
@@ -61,6 +69,7 @@ def _ask_fence(mode: str, dates: list[str], hdb_dir: Path, wdb_dir: Path | None)
                 text=True,
                 stdin=subprocess.DEVNULL,
                 timeout=FENCE_TIMEOUT_S,
+                env=None if env is None else dict(env),
             )
         except subprocess.TimeoutExpired:
             # a slow q is a refusal by name, not a traceback (STACKB-19)
@@ -76,21 +85,23 @@ def _ask_fence(mode: str, dates: list[str], hdb_dir: Path, wdb_dir: Path | None)
     return lines[-1]
 
 
-def replayable_days(dates: list[str], hdb_dir: Path, wdb_dir: Path | None) -> frozenset[str]:
+def replayable_days(
+    dates: list[str], hdb_dir: Path, wdb_dir: Path | None, env: Env = None
+) -> frozenset[str]:
     """Which of these `YYYY.MM.DD` days end of day has handed over to the HDB."""
     if not dates:
         return frozenset()
-    answer = _ask_fence("handed", dates, hdb_dir, wdb_dir)
+    answer = _ask_fence("handed", dates, hdb_dir, wdb_dir, env)
     if not answer.startswith("OK "):
         raise UqsError(f"the end-of-day fence failed: {answer}")
     return frozenset(answer[3:].split())
 
 
-def require_handed_over(date: str, hdb_dir: Path, wdb_dir: Path | None) -> None:
+def require_handed_over(date: str, hdb_dir: Path, wdb_dir: Path | None, env: Env = None) -> None:
     """Refuse a day end of day has not handed over, with the fence's own error.
 
     @throws UqsError naming the day, as `.qetl.io.require_handed_over` does
     """
-    answer = _ask_fence("require", [date], hdb_dir, wdb_dir)
+    answer = _ask_fence("require", [date], hdb_dir, wdb_dir, env)
     if answer.startswith("ERR "):
         raise UqsError(answer[4:])

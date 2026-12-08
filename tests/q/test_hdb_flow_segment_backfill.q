@@ -95,7 +95,9 @@
         "f:",string[.qpipe.source.hdb_flow_segment.newest_rows],";";
         "hsym[`$\"",root,"/out\"] set f `crypto_trade_markout;";
         "exit 0");
-    system .qt.support.q_interpreter[]," ",root,"/probe.q -q </dev/null";
+    / "env " first: a command that starts with q is q's own \q, not the shell's - KDB-X starts that child itself, does not wait for it and
+    / ignores the redirection, so the read below raced it and found no out (#3171)
+    system "env ",.qt.support.q_interpreter[]," ",root,"/probe.q -q </dev/null";
     r:get hsym `$root,"/out";
     got:.qpipe.source.hdb_flow_segment.complete_through[{[r;x] r}[r]];
     system "rm -rf ",root;
