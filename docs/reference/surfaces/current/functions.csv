@@ -1895,6 +1895,7 @@ qf.mkt,mid_moves,function,1,mids
 qf.mkt,mid_price,function,2,bid_prices ask_prices
 qf.mkt,mid_price_acceleration,function,2,quotes sym
 qf.mkt,mid_price_velocity,function,2,quotes sym
+qf.mkt,ml_load,function,1,paths
 qf.mkt,newer_by_sym,function,2,held rows
 qf.mkt,newer_venue_tops,function,2,tob tops
 qf.mkt,odd_lot_imbalance,function,2,tape threshold
@@ -2103,6 +2104,7 @@ qf.px,gk_delta_call,function,6,s k rd rf sigma t
 qf.px,gk_delta_put,function,6,s k rd rf sigma t
 qf.px,gk_gamma,function,6,s k rd rf sigma t
 qf.px,gk_price,function,7,s k rd rf sigma t is_call
+qf.px,gk_price_delivered,function,8,s k rd rf sigma t t_delivery is_call
 qf.px,gk_put,function,6,s k rd rf sigma t
 qf.px,gk_rho,function,7,s k rd rf sigma t is_call
 qf.px,gk_rho_call,function,6,s k rd rf sigma t
@@ -2124,6 +2126,7 @@ qf.px,inverse_pair,function,1,pair
 qf.px,invert_rate,function,1,rate
 qf.px,is_business_day,function,4,d ccys calendars weekend
 qf.px,is_ccy_pair,function,1,x
+qf.px,iv_settings,value,,
 qf.px,mock_calendars,dict,,
 qf.px,mock_conventions,dict,,
 qf.px,mock_fwd_curve,table,,
@@ -2132,6 +2135,7 @@ qf.px,mock_swap,dict,,
 qf.px,mock_swap_market,dict,,
 qf.px,month_end_business_day,function,4,d ccys calendars weekend
 qf.px,normalize_ccy_pair,function,1,x
+qf.px,pip_decided,function,1,pair
 qf.px,pip_factor,function,1,pair
 qf.px,pip_size,function,1,pair
 qf.px,pip_size_by_quote,dict,,
@@ -2172,6 +2176,7 @@ qf.util,renamed_opts,dict,,
 qf.util,require_cols,function,4,fn_name table_name tbl req
 qf.util,require_depth_quotes,function,2,fn_name quotes
 qf.util,require_name,function,1,name
+qf.util,require_price_spelling,function,3,fn_name tbl want
 qf.util,require_sides,function,2,fn_name sides
 qf.util,require_year_fraction,function,2,fn_name t
 qf.util,resolve_opts,function,3,fn_name opts defaults
@@ -2220,6 +2225,7 @@ qpipe.job.cross,reprice_crosses,function,2,quotes as_of
 qpipe.job.cross,take,function,1,x
 qpipe.job.cross,unpriced,value,,
 qpipe.job.cross_arbitrage,active,value,,
+qpipe.job.cross_arbitrage,additive_levels,function,1,rows
 qpipe.job.cross_arbitrage,books,dict,,
 qpipe.job.cross_arbitrage,cross_arbitrage,table,,
 qpipe.job.cross_arbitrage,direct_side,function,3,row side size
@@ -2234,6 +2240,7 @@ qpipe.job.cross_arbitrage,publish,projection,2,t x
 qpipe.job.cross_arbitrage,quotable,function,1,state
 qpipe.job.cross_arbitrage,refused,value,,
 qpipe.job.cross_arbitrage,route_for,function,2,avail sym
+qpipe.job.cross_arbitrage,set_aside,value,,
 qpipe.job.crypto_book_1s,book_rows,table,,
 qpipe.job.crypto_book_1s,close_ready,projection,1,now
 qpipe.job.crypto_book_1s,closed,table,,

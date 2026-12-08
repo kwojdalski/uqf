@@ -84,3 +84,17 @@
 
 .qt.qf.px.ccy.test_pip_size_is_the_factors_inverse:{[t]
     .qunit.assertEquals[.qf.px.pip_size `EURUSD`USDJPY;0.0001 0.01;"one pip, as a price"]};
+
+/ --- an undecided quote currency is refused, not given 0.0001 (#3145 REF-15) -
+
+.qt.qf.px.ccy.test_a_quote_currency_with_no_pip_decision_is_refused_by_name:{[t]
+    .qunit.assertThrows[.qf.px.pip_size;`USDRUB;"pip_size: no pip size is decided for quote currency RUB - add it to*";
+        "USDRUB used to get 0.0001 and read 100x too many pips"];
+    .qunit.assertThrows[.qf.px.pip_factor;`EURUSD`USDXAU`USDRUB;"pip_size: no pip size is decided for quote currency XAU, RUB*";
+        "every undecided quote currency is named, through pip_factor too"];
+    .qunit.assertEquals[.qf.px.pip_factor `XAUUSD;10000;"a metal BASE with a decided quote is still priced"]};
+
+.qt.qf.px.ccy.test_pip_decided_says_which_pairs_pip_size_takes:{[t]
+    .qunit.assertEquals[.qf.px.pip_decided `EURUSD`USDRUB`USDJPY`USDXAU;1010b;"decided by the quote currency"];
+    .qunit.assertEquals[.qf.px.pip_decided "usd/jpy";1b;"an atom in, an atom out"];
+    .qunit.assertEquals[.qf.px.pip_decided `symbol$();`boolean$();"no pairs, no answers"]};

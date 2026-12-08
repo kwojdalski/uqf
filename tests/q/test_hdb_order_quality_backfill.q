@@ -172,3 +172,16 @@
 .qt.qpipe.job.hdb_order_quality_backfill.test_the_facts_count_quiet_rows_as_a_long:{[t]
     f:.qpipe.job.hdb_order_quality_backfill.facts ([] as_of:3#2026.10.09D10:00:00; book:`a`b`c; n_orders:0 1 0i);
     .qunit.assertEquals[f;`as_ofs`books`quiet_rows!1 3 2j;"two rows with no order, counted as a long"]};
+
+.qt.qpipe.job.hdb_order_quality_backfill.test_a_second_order_source_is_refused_not_left_out_of_the_rebuild:{[t]
+    / the twin rebuilds order_outcomes from orders alone (#3218 JOBS2-10): with a second source
+    / declared, a rebuilt window would replace the live series with one missing that source's requests
+    reg:.qetl.job.stream.normalizer.registry;
+    d:.qetl.job.stream.normalizer.def[`order_outcomes];
+    .qetl.job.stream.normalizer.registry[`order_outcomes]:enlist d,enlist[`input]!enlist (d`input),(enlist `oms2_orders)!enlist `order_outcomes_from_oms2;
+    rows:([] time:enlist 2026.10.09D10:00:00; order_id:enlist 1; book:enlist `london; product:enlist `spot; order_status:enlist `filled);
+    r:@[.qpipe.job.hdb_order_quality_backfill.outcomes_of;rows;{x}];
+    `.qetl.job.stream.normalizer.registry set reg;
+    .qunit.assertEquals[r;"hdb_order_quality_backfill: order_outcomes also reads oms2_orders - this twin rebuilds it from orders alone, so a rebuilt window would leave those requests out";
+        "the other source is named"];
+    .qunit.assertEquals[count .qpipe.job.hdb_order_quality_backfill.outcomes_of rows;1;"with orders alone it rebuilds as before"]};

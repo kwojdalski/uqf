@@ -80,3 +80,10 @@
     .qunit.assertEquals[l1`price_t0;3.99 3.99 1.25 5 0n;"a total and an execution residual start at the fill"];
     .qunit.assertEquals[l1`price_t1;5.5 4 1 5.5 0n;"and end at the reference at the horizon and at the execution"];
     .qunit.assertEquals[l1`pip_value;5#100f;"1e6 USDPLN is 100 PLN a pip"]};
+
+.qt.qpipe.transform.fx_domain.test_an_undecided_quote_currency_gets_a_null_pip_factor_not_a_refused_batch:{[tc]
+    / USDRUB has no pip-size decision: the library refuses it (#3145 REF-15), and the
+    / domain, which never routes it, gives its row a null factor instead of throwing
+    / away the rows of every other instrument with it
+    .qunit.assertEquals[.qpipe.transform.fx_domain.pip_factor_of`EURUSD`USDRUB`USDJPY`USDRUB;10000 0N 100 0N;"null where no pip size is decided"];
+    .qunit.assertEquals[.qpipe.transform.fx_domain.pip_factor_of`symbol$();`long$();"no instruments, no factors"]};

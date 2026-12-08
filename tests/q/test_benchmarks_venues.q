@@ -121,3 +121,11 @@
     .qunit.assertEquals[.qf.exec.bench_peer_flow[judged;m;`min_peers`window!(2f;0D00:01)];enlist 4.125;"and the value is the same"];
     .qunit.assertThrows[{[x] .qf.exec.bench_peer_flow[x;::;enlist[`min_peers]!enlist 1.5]};judged;"bench_peer_flow: param min_peers must be a whole number, one or more";"a fraction"];
     .qunit.assertThrows[{[x] .qf.exec.bench_peer_flow[x;::;enlist[`min_peers]!enlist 0f]};judged;"bench_peer_flow: param min_peers must be a whole number, one or more";"zero as a float"]};
+
+.qt.qf.exec.benchmarks_venues.test_a_crossed_consolidated_book_has_no_mid_but_keeps_each_touch:{[t]
+    / venue a bids 1.1005 while venue b offers 1.1002: crossed across venues (#3145 REF-18)
+    book:([] time:2#2026.09.17D10:00:00.000000000; sym:2#`EURUSD; venue:`a`b; bid:1.1005 1.1000; ask:1.1008 1.1002);
+    m:enlist[`book]!enlist book;
+    judged:([] time:2#2026.09.17D10:00:01.000000000; sym:2#`EURUSD; venue:`a`a; price:2#1.1003; size:2#1e6; side:1 -1);
+    .qunit.assertEquals[.qf.exec.bench_consolidated_mid[judged;m;::];2#0n;"the middle of a crossed book is no market mid"];
+    .qunit.assertEquals[.qf.exec.bench_best_venue[judged;m;::];1.1002 1.1005;"each side's touch could still be traded"]};

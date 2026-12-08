@@ -481,3 +481,10 @@ Nothing is checked on the stack's side:
   over.
 - The wdb blocks during each call, so live ingestion queues behind a large date.
 - No reader is told to reload. Run `\l .` on the HDB processes yourself.
+
+Coverage for these runs is filed under the writer's address, folded to lower
+case and without DNS's trailing dot. A short name and a full name of one machine
+(`uat-host` and `uat-host.example.com`) cannot be matched without DNS, so a run
+through one after a run through the other is refused, naming the spelling
+already on record. Use that spelling for the same machine, or a full name or an
+address for a different one.

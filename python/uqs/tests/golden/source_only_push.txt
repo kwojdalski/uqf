@@ -171,7 +171,7 @@ date +%s > /opt/uqf/deploy.lock/heartbeat
 =====
 [lock]
 set -euo pipefail
-if [ -L /opt/uqf/current ]; then echo "current=$(basename "$(readlink /opt/uqf/current)")"; fi
+if [ -L /opt/uqf/current ]; then echo "current=$(basename "$(readlink /opt/uqf/current)")"; [ -r /opt/uqf/current/deploy-report.json ] || echo current_unreported=yes; fi
 if [ -e /opt/uqf/releases/20261007T000000Z-0123456789ab ]; then echo release_exists=yes; fi
 
 =====

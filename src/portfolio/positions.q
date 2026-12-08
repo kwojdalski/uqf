@@ -110,8 +110,10 @@
 /   -1 sell), and time (sorted into time order before folding - the table
 /   need not already be sorted)
 / @return pos with every trade in trades applied, oldest first
+/ @throws error naming apply_fills when trades carries price but not trade_price
 / @eg .qf.port.apply_fills[.qf.port.empty_book[];trades]
 .qf.port.apply_fills:{[pos;trades]
+    .qf.util.require_price_spelling[`apply_fills;trades;`trade_price];
     {[pos;row] .qf.port.apply_fill[pos;row`sym;row`size;row`trade_price;row`side]}/[pos;`time xasc trades]};
 
 / A fill's identity: (venue; sym; fill_id). A venue numbers its fills and

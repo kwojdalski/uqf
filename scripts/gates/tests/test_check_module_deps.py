@@ -324,3 +324,39 @@ def test_a_qlinter_other_than_the_pin_is_refused(tmp_path, monkeypatch):
     (tmp_path / "pin").mkdir()
     monkeypatch.setenv("QLINTER", _fake_qlinter(tmp_path / "pin", pinned.removeprefix("v")))
     assert cmd.qlint_graph.require(root=REPO) == str(tmp_path / "pin" / "qlinter")
+
+
+def test_a_library_reference_into_the_etl_is_refused_unless_listed(tmp_path):
+    # QUANT2-13 (#3201): the graph is drawn over the library's files only, so a
+    # call out of the library into .qetl/.qpipe drew no edge and nothing saw it.
+    root = _tree(
+        tmp_path,
+        {
+            "src/metadata/meta.q": (
+                ".qf.util.reach:{[] .qetl.coverage.gaps[0;1;()]}\n"
+                "/ a comment naming .qpipe.job.x draws nothing\n"
+                '.qf.util.say:{[] "nor does .qetl.run in a string"}\n'
+            )
+        },
+    )
+    found = cmd.etl_ref_problems(root, listed={})
+    assert len(found) == 1
+    assert found[0].startswith(
+        "src/metadata/meta.q:1: the library reaches into the ETL (.qetl.coverage)"
+    )
+    assert (
+        cmd.etl_ref_problems(root, listed={("src/metadata/meta.q", ".qetl.coverage"): "why"}) == []
+    )
+
+
+def test_a_listed_library_etl_reference_nothing_makes_is_reported(tmp_path):
+    root = _tree(tmp_path, {"src/metadata/meta.q": ".qf.util.quiet:{[] 1}\n"})
+    found = cmd.etl_ref_problems(root, listed={("src/metadata/meta.q", ".qetl.coverage"): "why"})
+    assert found == [
+        "LIBRARY_ETL_REFS lists src/metadata/meta.q -> .qetl.coverage, "
+        "which no code makes - remove it"
+    ]
+
+
+def test_the_real_library_reaches_into_the_etl_only_where_listed():
+    assert cmd.etl_ref_problems() == []
