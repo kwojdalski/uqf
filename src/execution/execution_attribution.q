@@ -16,8 +16,27 @@
 / from the prescribed route, so the two can differ (a USDPLN book quoted away
 / from EURUSD*EURPLN) and that difference is the explicit RESIDUAL row:
 / allocations + residual = total, always.
+/ .
+/ It also holds trade_pip_factors, the pip factor rule markout_at_horizons
+/ (execution.q) reads, to keep execution.q under the module size cap.
 
 \d .
+
+/ Private: each trade's pip factor, as a float. A null one, or every one when
+/ trades has no pip_factor column, is the pair's .qf.px.pip_factor; one that is
+/ given must be positive and finite, since 0 read every markout as 0 pips and a
+/ negative one flipped its sign (#3145 REF-14).
+/ @param fn_name the caller, for the message
+/ @param trades an unkeyed table with at least sym
+/ @return a float per trade
+/ @throws error naming fn_name for a given factor that is not positive and finite
+/ @private
+.qf.exec.trade_pip_factors:{[fn_name;trades]
+    pf:$[`pip_factor in cols trades; `float$trades`pip_factor; (count trades)#0n];
+    if[count gap:where null pf; pf[gap]:`float$.qf.px.pip_factor trades[`sym] gap];
+    if[any (pf<=0) or pf=0w;
+        '(string fn_name),": pip_factor must be positive and finite - leave it null for the pair's own .qf.px.pip_factor"];
+    pf}
 
 / Private: the waterfall behind cross_markout_decomp (execution.q) and
 / cross_markout_attribution - revalue the legs of path one at a time, in
@@ -57,7 +76,7 @@
 / @param side 1 for a buy, -1 for a sell
 / @param t0 the earlier reference time
 / @param t1 the later reference time
-/ @param pip_factor 10000 for most pairs, 100 for JPY crosses
+/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
 / @param ref_size the size swept for every price
 / @return table `time`sym`kind`step`leg`invert`price_t0`price_t1`pips`status`version.
 /   time is t1. kind `leg rows follow the route: pips is that leg's signed
@@ -126,7 +145,7 @@
 / @param side 1 for a buy, -1 for a sell
 / @param t0 the earlier reference time
 / @param t1 the later reference time
-/ @param pip_factor 10000 for most pairs, 100 for JPY crosses
+/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
 / @param ref_size the size swept for every price
 / @return table, see cross_markout_attribution_with
 / @throws error as cross_markout_attribution_with does

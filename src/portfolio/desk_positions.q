@@ -101,6 +101,7 @@
 .qf.port.apply_desk_fills:{[book;batch]
     dims:.qf.port.dimensions[book];
     if[not 98h=type batch; '"apply_desk_fills: fills must be a table"];
+    .qf.util.require_price_spelling[`apply_desk_fills;batch;`price];
     .qf.util.require_cols[`apply_desk_fills;`fills;batch;distinct .qf.port.required_cols,dims];
     / base_qty is in each pair's base currency: a book that does not keep the
     / pairs apart netted a EURUSD buy and a GBPUSD buy into one figure in no

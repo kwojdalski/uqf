@@ -3,7 +3,10 @@
 / s = spot, k = strike, rd = domestic (quote-currency) risk-free rate,
 / rf = foreign (base-currency) risk-free rate, sigma = volatility (decimal,
 / e.g. 0.10 = 10%), t = year fraction to expiry. Setting rf=0 reduces the
-/ model to plain Black-Scholes.
+/ model to plain Black-Scholes. One t serves the volatility AND the forward and
+/ discounting, so delivery is taken to be at expiry; gk_price_delivered prices
+/ an option delivered a spot lag after expiry (#3154 QUANT-13). Its greeks and
+/ implied vol are not written yet.
 / .
 / Requires stats.q (ncdf/npdf) and rates.q (df_cont) to be loaded first.
 
@@ -111,6 +114,32 @@
 / @eg .qf.px.gk_price[1.10;1.12;0.045;0.02;0.10;0.75;1b]  -> 0.03781082
 / ? not $: a vector of is_call flags prices calls and puts element by element.
 .qf.px.gk_price:{[s;k;rd;rf;sigma;t;is_call] ?[is_call;.qf.px.gk_call[s;k;rd;rf;sigma;t];.qf.px.gk_put[s;k;rd;rf;sigma;t]]};
+
+/ A premium whose expiry and delivery differ: the volatility runs to expiry
+/ (t) and the forward and the discounting to delivery (t_delivery), a spot lag
+/ after it. Every other GK function here takes one t for both, which is this
+/ with t_delivery=t (#3154 QUANT-13). Priced as Black-76 on the delivery
+/ forward F = S*DFf(t_delivery)/DFd(t_delivery):
+/ DFd(t_delivery)*(F*N(d1) - K*N(d2)) for a call, d1 = (ln(F/K) + sigma^2*t/2)/(sigma*sqrt t).
+/ @param s spot rate
+/ @param k strike
+/ @param rd domestic (quote currency) decimal annual rate
+/ @param rf foreign (base currency) decimal annual rate
+/ @param sigma volatility, decimal (0.10 = 10%)
+/ @param t year fraction to expiry
+/ @param t_delivery year fraction to delivery, at or after expiry
+/ @param is_call 1b for a call, 0b for a put
+/ @return the call or put premium, paid at spot
+/ @throws options: t_delivery must not be before t - when delivery is before
+/   expiry; and d1_d2's refusals of a negative t or sigma
+/ @eg .qf.px.gk_price_delivered[1.10;1.12;0.045;0.02;0.10;0.75;0.75;1b]  -> 0.03781082
+/ @eg .qf.px.gk_price_delivered[1.10;1.12;0.045;0.02;0.10;0.75;0.7556;1b]  -> 0.03788031
+.qf.px.gk_price_delivered:{[s;k;rd;rf;sigma;t;t_delivery;is_call]
+    .qf.util.require_year_fraction[`options;t_delivery];
+    if[any t_delivery<t; '"options: t_delivery must not be before t"];
+    dfd:.qf.px.df_cont[rd;t_delivery];
+    fwd:s*.qf.px.df_cont[rf;t_delivery]%dfd;
+    dfd*.qf.px.gk_price[fwd;k;0f;0f;sigma;t;is_call]};
 
 / Call delta: sensitivity of the premium to a change in spot.
 / @param s spot rate
@@ -351,6 +380,7 @@
 /   a property of the option)
 / @private
 .qf.px.bisect_vol:{[price;s;k;rd;rf;t;is_call]
+    .qf.px.require_iv_settings[];
     lo:.qf.px.BISECT_VOL_LO; hi:.qf.px.BISECT_VOL_HI;
     / A price no volatility in [lo;hi] produces - below intrinsic, or above
     / the price at hi - has no implied vol: null, not the nearer bound.
@@ -383,6 +413,36 @@
 .qf.px.IMPLIED_VOL_VEGA_FLOOR:1e-12;
 .qf.px.IMPLIED_VOL_SIGMA_FLOOR:0.0001;
 
+/ Every implied-vol setting there is. require_iv_settings refuses any other
+/ .qf.px.IMPLIED_VOL_* or BISECT_VOL_* name, so a typo is not silently ignored.
+.qf.px.iv_settings:`IMPLIED_VOL_INITIAL_SIGMA`IMPLIED_VOL_MAX_ITER`IMPLIED_VOL_PRICE_TOL`IMPLIED_VOL_VEGA_FLOOR`IMPLIED_VOL_SIGMA_FLOOR`BISECT_VOL_LO`BISECT_VOL_HI`BISECT_VOL_MAX_ITER
+
+/ Private: refuse the implied-vol settings as they stand, before a search reads
+/ them. They are globals a caller overrides (#3154 QUANT-11): a misspelt one
+/ (.qf.px.IMPLIED_VOL_PRICETOL) used to be ignored, and a zero tolerance, a
+/ fractional iteration cap or a bracket with LO above HI searched quietly wrong.
+/ @return 1b when every setting is a positive finite number, both iteration caps
+/   are whole, and BISECT_VOL_LO is below BISECT_VOL_HI
+/ @throws implied_vol: unknown setting - naming each misspelt global, and the
+/   known ones; implied_vol: .qf.px.<name> must be ... - naming the first bad value
+/ @private
+.qf.px.require_iv_settings:{[]
+    / The namespace's names, spelt as a string so the module graph does not read
+    / a reference to the whole of .qf.px as an edge to every file in it.
+    names:key `$".qf.px";
+    odd:(names where (names like "IMPLIED_VOL_*") or names like "BISECT_VOL_*") except .qf.px.iv_settings;
+    if[count odd;
+        '"implied_vol: unknown setting ",(", " sv ".qf.px.",/:string odd)," - the settings are ",", " sv string .qf.px.iv_settings];
+    vals:(.qf.px.IMPLIED_VOL_INITIAL_SIGMA;.qf.px.IMPLIED_VOL_MAX_ITER;.qf.px.IMPLIED_VOL_PRICE_TOL;
+        .qf.px.IMPLIED_VOL_VEGA_FLOOR;.qf.px.IMPLIED_VOL_SIGMA_FLOOR;.qf.px.BISECT_VOL_LO;.qf.px.BISECT_VOL_HI;
+        .qf.px.BISECT_VOL_MAX_ITER);
+    bad:.qf.px.iv_settings where not {[v] (type[v] in -5 -6 -7 -8 -9h) and (v>0) and v<0w} each vals;
+    if[count bad; '"implied_vol: .qf.px.",string[first bad]," must be a positive finite number"];
+    bad:`IMPLIED_VOL_MAX_ITER`BISECT_VOL_MAX_ITER where not .qf.util.is_whole[;1] each (.qf.px.IMPLIED_VOL_MAX_ITER;.qf.px.BISECT_VOL_MAX_ITER);
+    if[count bad; '"implied_vol: .qf.px.",string[first bad]," must be a whole number of iterations"];
+    if[not .qf.px.BISECT_VOL_LO<.qf.px.BISECT_VOL_HI; '"implied_vol: .qf.px.BISECT_VOL_LO must be below .qf.px.BISECT_VOL_HI"];
+    1b}
+
 / Implied volatility via Newton-Raphson (vega as derivative), falling back
 / to bisection if vega collapses. An in-the-money premium is solved as the
 / out-of-the-money option on the other side of put-call parity, so the vol is
@@ -396,6 +456,8 @@
 / @param is_call 1b for a call, 0b for a put
 / @return sigma such that gk_price[...;sigma;...;is_call] ~ price - null
 /   where none does, including for any null input
+/ @throws the settings' refusal (require_iv_settings) when a .qf.px.IMPLIED_VOL_*
+/   or BISECT_VOL_* global is misspelt or out of range
 / @eg .qf.px.implied_vol[.qf.px.gk_call[1.10;1.12;0.045;0.02;0.12;0.75];1.10;1.12;0.045;0.02;0.75;1b]  -> 0.12
 / @eg .qf.px.implied_vol[0n;1.10;1.12;0.045;0.02;0.75;1b]  -> 0n
 / @eg .qf.px.implied_vol[0f;1.10;1.60;0.045;0.02;0.25;1b]  -> 0n
@@ -403,7 +465,7 @@
 .qf.px.implied_vol:{[price;s;k;rd;rf;t;is_call]
     / A null diff passes the convergence test below (0n<tol is true in q),
     / which returned the initial guess as a vol for a missing quote (#2385).
-    .qf.util.require_year_fraction[`implied_vol;t];
+    .qf.util.require_year_fraction[`implied_vol;t]; .qf.px.require_iv_settings[];
     if[any null (price;s;k;rd;rf;t); :0n];
     / At or past expiry the premium is intrinsic whatever the vol, so no vol
     / is implied - the first iteration matched and returned the guess (#2555).

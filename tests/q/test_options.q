@@ -294,3 +294,37 @@
     k:f*exp neg 0.5*0.1*0.1*0.75;
     .qunit.assertTrue[0<.qf.px.gk_vanna[1.10;0.5*k+f;0.045;0.02;0.10;0.75];"between the d2 root and the forward"];
     .qunit.assertTrue[0>.qf.px.gk_vanna[1.10;k-0.001;0.045;0.02;0.10;0.75];"and negative below the d2 root"]};
+
+/ --- implied-vol settings are checked, not trusted (#3154 QUANT-11) ---------
+
+.qt.qf.px.options.test_a_misspelt_implied_vol_setting_is_refused_not_ignored:{[t]
+    p:.qf.px.gk_call[1.10;1.12;0.045;0.02;0.12;0.75];
+    `.qf.px.IMPLIED_VOL_PRICETOL set 1e-6;
+    r:@[.qf.px.implied_vol[p;1.10;1.12;0.045;0.02;0.75;];1b;{x}];
+    delete IMPLIED_VOL_PRICETOL from `.qf.px;
+    .qunit.assertTrue[r like "implied_vol: unknown setting .qf.px.IMPLIED_VOL_PRICETOL - the settings are *";"the typo is named"];
+    .qunit.assertTrue[r like "*IMPLIED_VOL_PRICE_TOL*";"with the setting it was meant to be among the known ones"];
+    .qt.support.assertApprox[.qf.px.implied_vol[p;1.10;1.12;0.045;0.02;0.75;1b];0.12;1e-8;"and once it is gone the vol comes back"]};
+
+.qt.qf.px.options.test_an_implied_vol_setting_out_of_range_is_refused_by_name:{[t]
+    p:.qf.px.gk_call[1.10;1.12;0.045;0.02;0.12;0.75];
+    try:{[p;nm;v] old:get nm; nm set v; r:@[.qf.px.implied_vol[p;1.10;1.12;0.045;0.02;0.75;];1b;{x}]; nm set old; r}[p];
+    .qunit.assertEquals[try[`.qf.px.IMPLIED_VOL_PRICE_TOL;0f];"implied_vol: .qf.px.IMPLIED_VOL_PRICE_TOL must be a positive finite number";"a zero tolerance"];
+    .qunit.assertEquals[try[`.qf.px.IMPLIED_VOL_MAX_ITER;2.5];"implied_vol: .qf.px.IMPLIED_VOL_MAX_ITER must be a whole number of iterations";"a fractional cap"];
+    .qunit.assertEquals[try[`.qf.px.BISECT_VOL_LO;6f];"implied_vol: .qf.px.BISECT_VOL_LO must be below .qf.px.BISECT_VOL_HI";"an empty bracket"];
+    .qunit.assertEquals[try[`.qf.px.BISECT_VOL_HI;"5"];"implied_vol: .qf.px.BISECT_VOL_HI must be a positive finite number";"a string"];
+    .qt.support.assertApprox[.qf.px.implied_vol[p;1.10;1.12;0.045;0.02;0.75;1b];0.12;1e-8;"every setting is put back"]};
+
+/ --- expiry and delivery apart (#3154 QUANT-13) -----------------------------
+
+.qt.qf.px.options.test_a_premium_delivered_after_expiry_takes_the_delivery_forward:{[t]
+    s:1.10; k:1.12; rd:0.045; rf:0.02; sg:0.10; te:0.75; td:0.7556;
+    f:s*exp (rd-rf)*td;
+    d1:(log[f%k]+0.5*sg*sg*te)%sg*sqrt te; d2:d1-sg*sqrt te;
+    call:exp[neg rd*td]*(f*.qf.math.ncdf d1)-k*.qf.math.ncdf d2;
+    put:exp[neg rd*td]*(k*.qf.math.ncdf neg d2)-f*.qf.math.ncdf neg d1;
+    .qt.support.assertApprox[.qf.px.gk_price_delivered[s;k;rd;rf;sg;te;td;10b];(call;put);1e-12;"Black-76 on the delivery forward, vol to expiry"];
+    .qunit.assertTrue[1e-5<abs call-.qf.px.gk_call[s;k;rd;rf;sg;te];"not the one-t price at expiry"];
+    .qunit.assertTrue[1e-5<abs call-.qf.px.gk_call[s;k;rd;rf;sg;td];"nor the one-t price at delivery"];
+    .qt.support.assertApprox[.qf.px.gk_price_delivered[s;k;rd;rf;sg;te;te;10b];.qf.px.gk_price[s;k;rd;rf;sg;te;10b];1e-12;"delivery at expiry is gk_price"];
+    .qunit.assertThrows[.qf.px.gk_price_delivered[s;k;rd;rf;sg;te;;1b];0.5;"options: t_delivery must not be before t";"delivery before expiry"]};
