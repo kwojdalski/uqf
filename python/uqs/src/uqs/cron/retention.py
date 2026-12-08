@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from uqs import state
 from uqs.paths import UqsError
 
 MAX_BYTES_ENV = "UQS_CRON_LOG_MAX_BYTES"
@@ -53,5 +54,4 @@ def rotate(path: Path) -> bool:
         return False
     if size < max_bytes():
         return False
-    os.replace(path, rotated(path))
-    return True
+    return state.rotate(path, rotated(path))
