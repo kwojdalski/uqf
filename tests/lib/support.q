@@ -430,6 +430,9 @@
 // otherwise `q`, resolved by the shell on PATH. TorQ's rule (torq.sh), and
 // uqs.interpreter.q_command's (#414); the pytest runner passes QCMD on to every script
 // it runs, so the children run the binary the runner itself was started with.
+// Start the command with "env " (or "exec env "): a system command whose text
+// begins with q is q's own \q, not a shell command - KDB-X starts that child
+// itself, returns before it ends and ignores the redirections (#3171).
 .qt.support.q_interpreter:{[] $[""~getenv `QCMD; "q"; getenv `QCMD]}
 
 // A twin pair's shared case table, tests/lib/<name> (#3305): a rule written in both

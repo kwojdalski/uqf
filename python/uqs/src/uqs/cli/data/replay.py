@@ -36,6 +36,7 @@ from uqs.cli.data import replay_hdb
 from uqs.cli.data.hdb_scope import AttachOpt, HdbOpt, local_hdb, tables_given
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import replay as stack_replay
+from uqs.stack.env import with_interpreter
 
 app.add_typer(data_app, name="data")
 
@@ -204,6 +205,7 @@ def replay(
             base_port=_paths().runtime_declaration.resolve_base_port(port),
             base_port_given=port is not None,
             wdb_dir=_paths().torqdata / "wdbhdb",
+            env=with_interpreter(_paths()),
         )
     except UqsError as exc:
         _die(exc)

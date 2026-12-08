@@ -26,8 +26,6 @@
 .qetl.io.odbc.window_query
 # alert_sink.post POSTs to a webhook, so needs an HTTP endpoint (#947)
 .qpipe.job.alert_sink.post
-# webhook.exchange is the HTTP call webhook.post and the pagerduty bundle make, for the same reason (#987, #3103)
-.qetl.webhook.exchange
 .qpipe.source.duckdb_deals.query
 # once.exit ends the process, so a test that entered it would end the run: every --once test
 # replaces it with a recorder, and the two real-process tests in test_once.q and the dev launcher's

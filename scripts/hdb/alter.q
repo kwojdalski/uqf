@@ -13,7 +13,7 @@
 /                          (schema: T from -schema FILE when that file defines it,
 /                          else the partition -template DATE, else the latest one)
 /   -reorder c1,c2,...     every existing column, in a new order (.d only)
-/   -rename old=new        a column file renamed, and .d
+/   -rename old:new        a column file renamed, and .d (old=new is read too)
 /   -attr col:p|s|g|u|none the column's attribute (its header)
 /   -cast col:TYPE         the column's data, written to col.uqf-new beside it
 /                          and renamed over it; the original is hard-linked to
@@ -310,6 +310,13 @@ pair:{[s;what]
     if[null i; refuse "a ",what," takes COLUMN:VALUE, not ",s];
     (`$i#s;(1+i)_s)}
 
+/ A pair argument as one spelling: its first "=" or ":" is ":". A journal from
+/ before #3239 records a rename as old=new; its resume is the same operation as
+/ the old:new `uqs data alter` now passes.
+/ @param s the argument
+/ @return s, its pair separator spelled ":"
+spelled:{[s] i:first where s in "=:"; $[null i; s; @[s;i;:;":"]]}
+
 journal:();
 journal_path:`;
 undoing:op~`undo;
@@ -390,7 +397,7 @@ if[not undoing;
     open:open_run[];
     if[count open;
         j:open 1;
-        same:(op~`$j`operation) and arg~j`argument;
+        same:(op~`$j`operation) and (spelled arg)~spelled j`argument;
         if[(not same) or (j`status)~"undoing";
             refuse "an interrupted run on ",string[tbl]," left ",(1_string open 0)," (",j[`operation]," ",j[`argument],", ",j[`status],"): finish it with the same operation, or undo it first (uqs data alter --undo JOURNAL, the journal named here)"];
         resumed:1b; journal_path:open 0; journal:j]];

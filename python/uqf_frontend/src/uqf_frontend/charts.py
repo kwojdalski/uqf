@@ -380,6 +380,16 @@ def _markout_read(sources: Sources, p: MarkoutParams) -> Read:
     return Read({"markout": frame}, truncated=cut is not None, notes=[cut] if cut else [])
 
 
+#: Said beside an empty curve over a window the caller gave (FRONT2-4): the gateway
+#: windows every read on `time` - a markout row's fill + horizon - by the query
+#: policy's span, and a horizon may be negative, so no `time` bound can be derived
+#: from `source_time` here. Fills older than that span cannot be charted yet.
+_OLD_FILLS = [
+    "markout reads are windowed on time (fill + horizon) by the query policy's span: "
+    "fills older than that span are not reached by this chart"
+]
+
+
 def _markout_build(read: Read, p: MarkoutParams, cap: int) -> Built:
     measure, unit = _MARKOUT_MEASURE[p.dataset]
     frame = read.frames["markout"]
@@ -390,7 +400,8 @@ def _markout_build(read: Read, p: MarkoutParams, cap: int) -> Built:
         yaxis={"title": {"text": f"mean markout ({unit})"}},
     )
     if frame.is_empty():
-        return Built(fig, 0, notes=["no markout rows in this window"])
+        notes = ["no markout rows in this window", *(_OLD_FILLS if p.range_from else [])]
+        return Built(fig, 0, notes=notes)
     horizon = pl.col("horizon")
     if isinstance(frame.schema["horizon"], pl.Duration):
         horizon = horizon.dt.total_nanoseconds()

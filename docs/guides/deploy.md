@@ -329,6 +329,12 @@ under `<dest>/releases/`, links `current` and saves the target. `prune` never
 removes an adopted release. When `current` already links to a release, that is
 the one adopted, and a `--release-dir` naming another is refused.
 
+An adopted release has no `deploy-report.json`, so nothing records which
+processes it runs. `uqs deploy push --restart` over it is refused under the
+lock, before anything is copied, stopped or started. Stop its processes yourself
+(`uqs --target NAME stop ...`), remove the `<dest>/current` link, then push
+again. Without `current` there is nothing for a failed push to restart.
+
 ```bash
 uqs target adopt lvc --ssh svc@lvc.example --dest /srv/uqf                # a dry run (-n says so)
 ```

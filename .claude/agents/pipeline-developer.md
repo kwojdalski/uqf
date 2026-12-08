@@ -133,8 +133,7 @@ Two registry facts that changed under you, and that a job no longer states:
 - **Bounded retries are idempotent** through range-and-version skipping. A
   window already covered at this version is not re-fetched; at a *different*
   version it is.
-- **Declared dependencies resolve through `.servers`, and missing window
-  parameters are refused together**, not one at a time.
+- **Missing window parameters are refused together**, not one at a time.
 - **Use `etl_test_doubles`** to replace fetch/publish/checkpoint. Doubling the
   edges is not the same as testing the middle.
 - **Source secrets come from the environment only.** What a source connects to

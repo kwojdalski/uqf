@@ -3,15 +3,11 @@ run as, what preflight finds, what the destination holds, and the lock."""
 
 from __future__ import annotations
 
-import json
 import time
 
 from uqs.deploy import preflight as checks
-from uqs.deploy import report as deploy_report
 from uqs.deploy.artifact import compatible
 from uqs.deploy.config import (
-    REPORT,
-    UNREADABLE_REPORT,
     Config,
     DeployError,
     redact,
@@ -304,53 +300,6 @@ class Server:
                 "{} is held ({}); --override break-lock will try it", self.lock, facts["locked"]
             )
         return facts
-
-    def previous_processes(self, previous: str) -> tuple[str, list[str], list[str], dict[str, str]]:
-        """(profile, what its start ran, its extra processes, the env its start
-        needs), from the previous release's report - what to stop, as a rollback
-        reads it too (report.started), and what to start it again with (#3179)."""
-        out = self.run(
-            "restart",
-            "reading the previous deployment's report",
-            f"cat {q(self.releases)}/{q(previous)}/{REPORT}",
-        )
-        try:
-            prev = deploy_report.read(json.loads(out))
-            extra = list(prev.get("extra_processes", []))
-            env = deploy_report.start_env(prev)
-            return prev["profile"], deploy_report.started(prev), extra, env
-        except UNREADABLE_REPORT:
-            raise DeployError(
-                "restart", f"release {previous} has no readable {REPORT} to say what it runs"
-            ) from None
-
-    def locked_state(self) -> dict[str, str]:
-        """What the destination holds NOW, read under the lock.
-
-        Preflight's reading is from before the lock: another deployment could
-        have activated between the two, and acting on the stale `current`
-        would stop and roll back the wrong release. So the decisions that
-        depend on it are taken again from this.
-        """
-        out = self.run(
-            "lock",
-            "reading the destination under the lock",
-            f"if [ -L {q(self.current)} ]; then "
-            f'echo "current=$(basename "$(readlink {q(self.current)})")"; fi',
-            f"if [ -e {q(self.releases)}/{q(self.release)} ]; then echo release_exists=yes; fi",
-        )
-        state = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
-        if state.get("release_exists"):
-            raise DeployError(
-                "lock", f"release {self.release} appeared on the server before the lock was taken"
-            )
-        if state.get("current") and not self.cfg.restart:
-            raise DeployError(
-                "lock",
-                f"{self.cfg.dest} now runs release {state['current']} - "
-                "pass --restart to replace it",
-            )
-        return state
 
     def take_lock(self, command: str = "push") -> bool:
         """Hold deploy.lock, recording who holds it (uqs.deploy.lock); with

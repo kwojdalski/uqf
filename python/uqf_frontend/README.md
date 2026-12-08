@@ -707,6 +707,11 @@ gateway function with its own policy.
   | `mid_spread_fills`  | `market_data`'s flat `bid` and `ask`, and `executions` or `trades` | mid and spread per `source`, with buys and sells overlaid |
   | `ops_latency`       | `.usage.usage` on every process, as `/ops/usage` does              | completed query durations per process, as box plots       |
 
+`markout_curve` windows on the fills' own `source_time`, but the gateway still
+bounds every read on `time` (fill + horizon) by the query policy's span. Fills
+older than that span are not reached. An empty curve over a window you gave says
+so in its notes.
+
 ## Comparing endpoints
 
 `POST /compare` (#2033) is the Compare view's one call. It names both sides
