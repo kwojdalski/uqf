@@ -423,7 +423,9 @@
     w:"j"$width;
     n:(span div w)+0<span mod w;
     starts:from_ts+(width*til n);
-    ([] range_from:starts; range_to:to_ts&starts+width)}
+    / width&to_ts-starts, not to_ts&starts+width: a width near 0Wn overflows the sum
+    / into a range_to before range_from (#3463)
+    ([] range_from:starts; range_to:starts+width&to_ts-starts)}
 
 / ----------------------------------------------------- COVERAGE SKIPPING
 

@@ -161,6 +161,11 @@
     w:.qetl.job.bounded.runtime.windows[.qt.qetl.job.bounded.d[1];(.qt.qetl.job.bounded.d[1])+0D12;1D];
     .qunit.assertEquals[(count w;last exec range_to from w);(1;.qt.qetl.job.bounded.d[1]+0D12);"a partial final window is clipped, never extended past to_ts"]};
 
+.qt.qetl.job.bounded.test_a_width_wider_than_any_range_is_one_window:{[t]
+    / #3463: starts+width overflowed for a width near 0Wn, planning range_to before range_from
+    w:.qetl.job.bounded.runtime.windows[.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[4];0Wn];
+    .qunit.assertEquals[w;([] range_from:enlist .qt.qetl.job.bounded.d[1]; range_to:enlist .qt.qetl.job.bounded.d[4]);"one window over the whole range, forward-going"]};
+
 .qt.qetl.job.bounded.test_a_ragged_range_still_tiles_exactly:{[t]
     w:.qetl.job.bounded.runtime.windows[.qt.qetl.job.bounded.d[1];(.qt.qetl.job.bounded.d[3])+0D06;1D];
     .qunit.assertEquals[(count w;last exec range_to from w);(3;(.qt.qetl.job.bounded.d[3])+0D06);"two full days and a six-hour remainder"]};

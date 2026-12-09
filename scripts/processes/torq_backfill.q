@@ -144,7 +144,11 @@
 / @param width the worker's declared window width
 / @return the window count
 .qproc.backfill.window_count:{[spec;width]
-    `long$ceiling (spec[`range_to]-spec`range_from)%width}
+    / integer div/mod as .qetl.job.bounded.runtime.windows plans: a float ceiling drops a
+    / nanosecond tail (#975, #3459)
+    span:"j"$spec[`range_to]-spec`range_from;
+    w:"j"$width;
+    (span div w)+0<span mod w}
 
 / The HDB this backfill writes into: $KDBHDB, which uqs sets for every
 / process it starts (python/uqs/src/uqs/stack/env.py). Refused when unset

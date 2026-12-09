@@ -95,6 +95,22 @@
     .qunit.assertEquals[last r`offset;2j;"and the offsets go on, so a decoder never sees one twice"];
     .qunit.assertTrue[any (lines[;0]=`WARNING) and lines[;2] like "drop-copy log was rotated*";"the rotation is said out loud"]};
 
+/ #3462: a log emptied by rotation is said once; until it grows, later polls are quiet
+/ and the position is reset, not left at the old size.
+.qt.qpipe.job.dropcopy_file_feed.test_an_emptied_log_warns_once:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.ready[];
+    .qt.qpipe.job.dropcopy_file_feed.put "a\nb\n";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    .qt.qpipe.job.dropcopy_file_feed.put "";
+    l1:.qt.support.captured_log[0b;.qpipe.job.dropcopy_file_feed.poll];
+    l2:.qt.support.captured_log[0b;.qpipe.job.dropcopy_file_feed.poll];
+    warned:{any (x[;0]=`WARNING) and x[;2] like "drop-copy log was rotated*"};
+    .qunit.assertEquals[(warned l1;warned l2;.qpipe.job.dropcopy_file_feed.pos);(1b;0b;0);"one warning, then quiet, at position 0"];
+    .qt.qpipe.job.dropcopy_file_feed.put "c\n";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    r:.qt.fixture.dropcopy.rows_of `kafka_message;
+    .qunit.assertEquals[(last r`payload;last r`offset);(enlist "c";2j);"the regrown file is read, offsets running on"]};
+
 / A rotated log already longer than the old read position is caught by its first bytes,
 / not missed by its size: before #3199 its first lines were skipped for good.
 .qt.qpipe.job.dropcopy_file_feed.test_a_rotated_log_longer_than_the_old_one_is_read_from_its_start:{[t]
