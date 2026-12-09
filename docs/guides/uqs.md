@@ -255,6 +255,27 @@ uqs job backfill hdb_eq_markout_backfill --from 2026-11-01 --to 2026-11-02 \
   --source-version v1 --max-read-span 6h
 ```
 
+### Fills that arrived too late to be scored (`uqs job stranded`, `--date-skew`)
+
+A markout source reads its executions where the partition date is within its
+declared `date_skew` days of the window. A fill the plant received later than
+that (a Friday fill redelivered on Monday) sits in a partition no window of its
+day reads, so it is never scored. `uqs job stranded [WORKER] --from D --to D`
+(or `--date`, `--last`) counts them over those arrival partitions, reading only
+`source_time`, per arrival date and day stamped, with how late and how many, and
+prints the backfill that refills each run of days:
+
+```bash
+uqs job stranded hdb_fx_markouts_backfill --from 2026-09-01 --to 2026-10-01
+uqs job backfill hdb_fx_markouts_backfill --from 2026-09-11 --to 2026-09-13 \
+  --date-skew 3 --source-version v1.skew3
+```
+
+`--date-skew DAYS` widens the days a run reads either side of a window, for that
+run only; a value under the source's declared one is refused. The declared skew
+is not widened, so ordinary backfills read no more than before. It runs in this
+stack, not with `--attachment`.
+
 ### The newest data first (`--window-order newest-first`)
 
 A backfill runs its windows oldest first. `--window-order newest-first` runs the

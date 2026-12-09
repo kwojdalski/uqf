@@ -94,6 +94,7 @@ def backfill(
     on_conflict: _OnConflictOpt = None,
     window_order: range_options.WindowOrderOpt = None,
     max_read_span: range_options.MaxReadSpanOpt = None,
+    date_skew: range_options.DateSkewOpt = None,
     mode: Annotated[
         str | None,
         typer.Option(
@@ -278,7 +279,9 @@ def backfill(
         )
     refused = launch_options.refusal(follow=follow, level=level, stop_on_exit=stop_on_exit)
     refused = refused or launch_options.once_refusal(once=once, once_timeout=None, follow=follow)
-    refused = refused or launch_options.stack_run_refusal(max_read_span, window_order, attach)
+    refused = refused or launch_options.stack_run_refusal(
+        max_read_span, window_order, attach, date_skew
+    )
     if refused is not None:
         _die(refused)
     if once and (attach is not None or mode in run_modes.READ_ONLY_MODES):
@@ -356,6 +359,7 @@ def backfill(
                 fixture=fixture,
                 **({"window_order": window_order} if window_order else {}),
                 **({"max_read_span": max_read_span} if max_read_span else {}),
+                **({"date_skew": date_skew} if date_skew is not None else {}),
                 **({"capture": True} if as_json else {}),
                 **({"once": True} if once else {}),
                 **({"no_lock": lock_off} if lock_off is not None else {}),

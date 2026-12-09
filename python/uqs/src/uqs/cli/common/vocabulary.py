@@ -247,6 +247,7 @@ DOMAIN_VERBS = {
     "run": "run one unit of a job, then exit with its outcome",
     "preview": "fetch a feed's rows without publishing them",
     "gaps": "a job's missing ranges",
+    "stranded": "fills a markout source's date_skew leaves unread",
     "audit": "one window across runs",
     "export": "write a record out for another machine",
     "approve": "accept a record another machine exported",

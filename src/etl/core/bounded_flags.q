@@ -188,6 +188,20 @@
     .qetl.cfg.set_override[`window_order;v];
     .qetl.window_order.current[]}
 
+/ Apply -date_skew, when given, as this run's date_skew: the days either side of a window its source reads, widened
+/ beyond the source's declaration to reach a fill the plant received later than that (#3471). Widening only.
+/ @param who the launcher's name, for a refusal
+/ @param worker the worker being run
+/ @param opts the parsed command line, as .Q.opt returns it
+/ @return the days this run widens to, or 0 when -date_skew was not given
+/ @throws error for a value that is not a whole number of days, one under the source's declared date_skew, or a source that declares none
+/ @eg .qetl.job.bounded.use_date_skew["backfill";`hdb_fx_markouts_backfill;()!()]  ->  0
+.qetl.job.bounded.use_date_skew:{[who;worker;opts]
+    if[not `date_skew in key opts; :0];
+    v:.qetl.job.bounded.one_word[who;opts;`date_skew];
+    if[not (0<count v) and all v in .Q.n; 'who,": -date_skew must be a whole number of days, got ",v];
+    .qetl.source.widen_skew[(.qetl.job.bounded.def worker)`source;"J"$v]}
+
 / Refuse newest first for a run whose stored rows would then depend on the order (#3456).
 / .
 / Safe whatever the strategy when the key holds the window's column: two windows never

@@ -57,6 +57,20 @@ MaxReadSpanOpt = Annotated[
     ),
 ]
 
+#: How many days either side of a window a markout run reads, over its source's declared
+#: date_skew (#3471): the way to reach a fill the plant received later than that.
+DateSkewOpt = Annotated[
+    int | None,
+    typer.Option(
+        "--date-skew",
+        min=0,
+        help="Read DAYS either side of each window, over the source's declared date_skew, to "
+        "reach a fill the plant received later than that (`uqs job stranded` lists them and "
+        "prints this). Only widens: a value under the declaration is refused by the run",
+        show_default=False,
+    ),
+]
+
 #: The order a bounded run works through its range in (#3456), q's own values
 #: spelled with hyphens.
 WindowOrderOpt = ChoiceOpt(

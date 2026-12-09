@@ -45,6 +45,7 @@ from uqs.cli.job import runs  # noqa: F401
 from uqs.cli.job import runs_stop  # noqa: F401
 from uqs.cli.connector import receiver_contract  # noqa: F401
 from uqs.cli.job import gaps  # noqa: F401
+from uqs.cli.job import stranded  # noqa: F401
 from uqs.cli.job import stream  # noqa: F401
 from uqs.cli.job import verify  # noqa: F401
 from uqs.cli.data import replay  # noqa: F401

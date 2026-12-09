@@ -55,6 +55,9 @@
 /             window's width plus its source's read_margin (the reference lookback before
 /             it and the horizon reach after it). A run with a window over it is refused
 /             before any window, never clipped. `uqs job backfill --max-read-span` passes it.
+/   -date_skew  optional: whole days - the days either side of a window the worker's source reads, over the
+/             source's declared date_skew, to reach a fill the plant received later than that (#3471).
+/             Widening only: under the declaration is refused. `uqs job backfill --date-skew` passes it.
 /   -no_lock  optional: run without the worker's instance lock and the HDB write locks, this run only
 /             (see .qetl.io.lift_locks); -lock_reason carries why, hex-encoded.
 /             `uqs job backfill --no-lock [--reason TEXT]` passes both.
@@ -267,6 +270,7 @@
     oc:.qproc.backfill.use_on_conflict .Q.opt .z.x;
     if[not null oc; .qetl.log.ch.info[`config;"on_conflict for this run";(enlist[`worker]!enlist worker),enlist[`on_conflict]!enlist oc]];
     .qetl.log.ch.info[`config;"window order";(enlist[`worker]!enlist worker),enlist[`window_order]!enlist .qetl.job.bounded.use_window_order["torq_backfill";.Q.opt .z.x]];
+    if[0<ds:.qetl.job.bounded.use_date_skew["torq_backfill";worker;.Q.opt .z.x]; .qetl.log.ch.info[`config;"date_skew widened for this run";(enlist[`worker]!enlist worker),enlist[`date_skew]!enlist ds]];
     md:.qproc.backfill.use_mode .Q.opt .z.x;
     .qetl.log.ch.info[`config;"mode";(enlist[`worker]!enlist worker),enlist[`mode]!enlist md];
     .qetl.io.use_no_lock .Q.opt .z.x;

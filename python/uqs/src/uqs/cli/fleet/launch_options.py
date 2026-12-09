@@ -155,7 +155,10 @@ def once_refusal(*, once: bool, once_timeout: float | None, follow: bool) -> Uqs
 
 
 def stack_run_refusal(
-    max_read_span: str | None, window_order: str | None, attachment: str | None
+    max_read_span: str | None,
+    window_order: str | None,
+    attachment: str | None,
+    date_skew: int | None = None,
 ) -> UqsUsageError | None:
     """`--max-read-span` caps a worker run in this stack: an attached backfill is run by
     another launcher, which does not read it, so a cap there would be silently ignored.
@@ -170,6 +173,11 @@ def stack_run_refusal(
         return UqsUsageError(
             "--window-order is for a backfill run in this stack: --attachment's runner goes "
             "oldest first"
+        )
+    if date_skew is not None and attachment is not None:
+        return UqsUsageError(
+            "--date-skew is for a backfill run in this stack: --attachment's runner does not "
+            "read it, so the widening would not apply"
         )
     return None
 

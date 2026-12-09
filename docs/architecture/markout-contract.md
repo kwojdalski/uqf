@@ -489,8 +489,16 @@ markout, declared as the source's `reference_read`
   of days, and at least what the live job's `lateness` allows for. A fill the
   plant received more than `date_skew` days after its `source_time` (a Friday
   fill redelivered on Monday) sits in a partition no window reads: it is neither
-  scored nor counted. A feed that redelivers that late needs a wider
-  `date_skew`, which every window then pays for in partitions read (#3147).
+  scored nor counted. Widening `date_skew` would make every window pay for the
+  rare row in partitions read (#3147), so it stays as declared and the late
+  fills are reported on demand instead (#3471):
+  `uqs job stranded [WORKER] --from D --to D` counts, per arrival partition and
+  `source_time` day, the rows with `date > date_skew + date$source_time`
+  (reading only `source_time`), and prints the refill for each run of days. The
+  refill is `uqs job backfill --date-skew N`, a per-run widening of the source's
+  `date_skew` (a value under the declaration is refused), under a source release
+  of its own because the windows were covered at the declared one. Rows of
+  venues a source leaves to another worker are counted too.
 - **Symbol filter.** Only the readiness legs are read: the union of the resolver
   `legs` and the conversion legs of the window's executions.
 - **Lookback.** The read reaches back from the window's start by `max_age` plus
