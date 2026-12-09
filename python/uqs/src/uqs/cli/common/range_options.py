@@ -78,11 +78,12 @@ SetOpt = Annotated[
     typer.Option(
         "--set",
         metavar="KEY=VALUE",
-        help="A process setting for this run only, repeatable: q options T (client timeout, "
-        "seconds) and g (gc mode), and retry_max_attempts, retry_base_delay_ms, "
-        "retry_max_delay_ms, webhook_timeout_ms, hdb_lock_wait_seconds (whole "
-        "seconds). Over the worker's declared settings; q refuses an unknown key or a "
-        "malformed value, naming the known ones. Writes nothing to process_overrides.csv",
+        help="A process setting for this run only, repeatable: q options T (client timeout) "
+        "and g (gc mode), and retry_max_attempts, retry_base_delay_ms, "
+        "retry_max_delay_ms, webhook_timeout_ms, hdb_lock_wait_seconds (each a whole "
+        "number; docs/guides/uqs.md has the units). Over the worker's declared settings; q "
+        "refuses an unknown key or a malformed value, naming the known ones. Writes nothing "
+        "to process_overrides.csv",
         show_default=False,
     ),
 ]
