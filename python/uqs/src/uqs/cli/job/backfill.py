@@ -356,7 +356,7 @@ def backfill(
                 on_conflict=on_conflict,
                 mode=mode,
                 fixture=fixture,
-                **opts,
+                **{k: v for k, v in opts.items() if k != "dates" or v},  # days: several only
                 **({"capture": True} if as_json else {}),
                 **({"once": True} if once else {}),
                 **({"no_lock": lock_off} if lock_off is not None else {}),

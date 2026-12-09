@@ -6,17 +6,18 @@ on any other command is refused rather than left to Click's last-wins.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime
 
 import pytest
-from typer.testing import CliRunner
+from plain_cli import PlainRunner
 
 from uqs import cli, timerange
 from uqs.paths import UqsUsageError
 from uqs.stack import backfill
 from uqs.stack import runs as stack_runs
 
-runner = CliRunner()
+runner = PlainRunner()
 WORKER = "demo_deals_backfill"
 FROM = datetime(2026, 10, 19, tzinfo=UTC)
 TO = datetime(2026, 11, 21, tzinfo=UTC)
@@ -107,7 +108,7 @@ def test_the_command_hands_the_days_and_their_span_to_start(monkeypatch):
 def test_one_date_is_handed_over_as_a_plain_range(monkeypatch):
     result, seen = _invoke(monkeypatch, "--date", "2026-10-19")
     assert result.exit_code == 0, result.output
-    assert seen["dates"] == ()
+    assert "dates" not in seen  # a plain range: start is not handed `dates` at all
 
 
 def test_dates_with_a_range_are_refused_by_the_command(monkeypatch, log_text):
@@ -144,8 +145,9 @@ def test_several_days_are_refused_with_an_attachment(monkeypatch, log_text):
 def test_every_other_command_refuses_a_repeated_date(command):
     result = runner.invoke(cli.app, [*command, "--date", "2026-10-19", "--date", "2026-11-04"])
     assert result.exit_code == 2, result.output
-    assert "--date was given 2 times" in result.output
-    assert "takes one day" in result.output
+    said = " ".join(re.sub("[│╭╮╰╯─]", " ", result.output).split())  # rich wraps it in a box
+    assert "--date was given 2 times" in said
+    assert "takes one day" in said
 
 
 def test_the_equals_form_counts_too_and_a_value_that_looks_like_the_flag_does_not():
