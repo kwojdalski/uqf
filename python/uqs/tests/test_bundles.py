@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,7 +18,6 @@ from uqs import cli
 from uqs import paths as stack_paths
 from uqs.cli.job import install as cli_install
 from uqs.cli.job import install_bundle as cli_bundle
-from uqs.cli.job.regenerate import _DERIVED
 from uqs.paths import CATALOG_FILE, REACTION_DIR, SOURCE_DIR, STREAM_DIR, TABLES_FILE, WORKER_DIR
 from uqs.stack import bundle_blocks, bundle_instance, bundles
 from uqs.stack.bundles import LEDGER, OVERRIDES_FILE, BundleError
@@ -371,11 +369,7 @@ def test_an_empty_body_removes_the_block() -> None:
 @pytest.fixture
 def cli_repo(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(cli_install, "_paths", lambda: stack_paths.paths_for_root(repo))
-    monkeypatch.setattr(
-        cli_bundle,
-        "_regenerate_derived",
-        lambda _root: [subprocess.CompletedProcess([], 0, "", "")] * len(_DERIVED),
-    )
+    monkeypatch.setattr(cli_bundle, "report_regeneration", lambda _root: True)
     return repo
 
 
@@ -391,6 +385,26 @@ def test_cli_installs_a_bundle(bundle: Path, cli_repo: Path) -> None:
     assert "uqs start piggy_spread1" in out
     assert "Installed, not run" in out
     assert (cli_repo / LEDGER).is_file()
+
+
+def test_cli_regenerates_every_derived_target(
+    bundle: Path, cli_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#3465: only two of the five derived targets were regenerated; a bundle
+    install runs the same regeneration as `job install`."""
+    ran: list[Path] = []
+    monkeypatch.setattr(cli_bundle, "report_regeneration", lambda root: ran.append(root) or True)
+    code, out = _run(str(bundle), "--yes")
+    assert code == 0, out
+    assert ran == [cli_repo]
+
+
+def test_cli_fails_when_regeneration_fails(
+    bundle: Path, cli_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli_bundle, "report_regeneration", lambda root: False)
+    code, _ = _run(str(bundle), "--yes")
+    assert code == 1
 
 
 def test_cli_dry_run_writes_nothing(bundle: Path, cli_repo: Path) -> None:
