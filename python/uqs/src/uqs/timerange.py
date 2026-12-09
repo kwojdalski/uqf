@@ -266,6 +266,37 @@ def _spoken(span: timedelta) -> str:
     return f"{Decimal(micros).scaleb(-6).normalize():f}s"
 
 
+def resolve_dates(
+    range_from: str | None,
+    range_to: str | None,
+    days: list[str] | None,
+    last: str | float | None = None,
+) -> tuple[datetime, datetime, tuple[date, ...]]:
+    """A backfill's range, from a repeatable `--date` (#3481): (start, end, days).
+
+    One `--date`, or the same day more than once, is the range `resolve` gives and no days
+    (`()`): a run over [D, D+1) as before. Several different days are one run over those
+    days and none between: `days` is them, ascending, each once, and start and end are the
+    range they span, [first, last + 1) - what the run's lock, checkpoint and ledger row cover.
+    A mix with `--from`, `--to` or `--last` is refused, as one day's is.
+
+    @raise UqsUsageError as `resolve` does, for a mix, or for a day or a range it refuses.
+    """
+    parsed = sorted({parse_day("--date", text) for text in days or ()})
+    if len(parsed) < 2:
+        start, end = resolve(range_from, range_to, (days or [None])[0], last).bounds
+        return start, end, ()
+    given = [
+        flag
+        for flag, value in (("--from", range_from), ("--to", range_to), ("--last", last))
+        if value is not None
+    ]
+    if given:
+        raise UqsUsageError(f"--date and {' and '.join(given)} cannot be given together - {USAGE}")
+    spans = [resolve(None, None, day.isoformat()).bounds for day in parsed]
+    return spans[0][0], spans[-1][1], tuple(parsed)
+
+
 def resolve(
     range_from: str | None,
     range_to: str | None,

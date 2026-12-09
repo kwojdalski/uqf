@@ -276,6 +276,30 @@ run only; a value under the source's declared one is refused. The declared skew
 is not widened, so ordinary backfills read no more than before. It runs in this
 stack, not with `--attachment`.
 
+### Specific days (`--date` repeated)
+
+`--date D` is one day, `[D, D+1)`. Given more than once, a backfill runs those
+days and none between, in one process under one worker lock, so a set of days
+that failed or need redoing is one command and one run in the history:
+
+```bash
+uqs job backfill hdb_fx_markouts_backfill --source-version v1 \
+  --date 2026-10-19 --date 2026-11-04 --date 2026-11-20
+```
+
+Days run in the `--window-order` order (oldest first by default), and a day
+given twice counts once. Coverage is unchanged: a day already covered at this
+`--source-version` is skipped and named (`days already covered: ...` in the log,
+and in the status of a run that found nothing to do); to redo one, pass a new
+`--source-version`. If a day fails, the run stops there and the status names the
+days it completed and those it did not; run the same command again for the rest.
+(A range, by contrast, goes on to its later windows after one fails.) The run
+records the days, so `uqs job runs show` prints a re-run command with the same
+`--date` flags. `--date` repeated is refused with `--from`, `--to` or `--last`
+and with `--attachment`; every other command that takes `--date` (`data replay`,
+`data migrate`, `data compress`, `data sample`, ...) takes one day and refuses a
+second.
+
 ### Process settings for one run (`--set`)
 
 A worker run is its own q process, so a setting that suits it belongs to the

@@ -80,7 +80,7 @@ def backfill(
     ],
     range_from: range_options.RangeFromOpt = None,
     range_to: range_options.RangeToOpt = None,
-    day: range_options.DateOpt = None,
+    day: range_options.DatesOpt = None,
     last: range_options.LastOpt = None,
     version: Annotated[
         str | None,
@@ -279,7 +279,7 @@ def backfill(
         )
     refused = launch_options.refusal(follow=follow, level=level, stop_on_exit=stop_on_exit)
     refused = refused or launch_options.once_refusal(once=once, once_timeout=None, follow=follow)
-    opts = launch_options.stack_run_options(window_order, max_read_span, date_skew, settings)
+    opts = launch_options.stack_run_options(window_order, max_read_span, date_skew, settings, day)
     refused = refused or launch_options.stack_run_refusal(opts, attach)
     if refused is not None:
         _die(refused)
@@ -300,7 +300,9 @@ def backfill(
     if wait and mode in run_modes.READ_ONLY_MODES:
         _die(UqsUsageError(f"--wait has nothing to wait for with --mode {mode}: no status"))
     try:
-        bound_from, bound_to = timerange.resolve(range_from, range_to, day, last).bounds
+        bound_from, bound_to, opts["dates"] = timerange.resolve_dates(
+            range_from, range_to, day, last
+        )
     except UqsError as exc:
         _die(exc)
     if attach is not None:

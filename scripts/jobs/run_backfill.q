@@ -117,7 +117,7 @@ if[`fixture in key .Q.opt .z.x; .qetl.cfg.set_override[`fixture_writes;"1"]];
 / opened: a bad value, or a variable that outranks the flag, is refused here
 / rather than ignored (#1319). A -mode plan the script dropped wrote rows
 / into the -hdb root.
-@[{[w;o] .qetl.job.bounded.runtime.use_on_conflict["run_backfill";o]; .qetl.job.bounded.use_window_order["run_backfill";o]; .qetl.job.bounded.use_date_skew["run_backfill";w;o]; .qetl.settings.start["run_backfill";(.qetl.job.bounded.def w)`settings;o]; .qetl.job.bounded.runtime.use_mode["run_backfill";o]; .qetl.io.use_no_lock o}[worker];
+@[{[w;o] .qetl.job.bounded.runtime.use_on_conflict["run_backfill";o]; .qetl.job.bounded.use_window_order["run_backfill";o]; .qetl.job.bounded.use_date_skew["run_backfill";w;o]; .qetl.settings.start["run_backfill";(.qetl.job.bounded.def w)`settings;o]; .qetl.job.bounded.days.use[w;o]; .qetl.job.bounded.runtime.use_mode["run_backfill";o]; .qetl.io.use_no_lock o}[worker];
     .Q.opt .z.x;{[e] -1 e; exit 2}];
 / A read-only mode stops here: nothing written - plan still reads the ledger and opens a live source to ask
 / complete_through (#1201, #3401).

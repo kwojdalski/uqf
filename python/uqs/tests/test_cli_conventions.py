@@ -1000,6 +1000,8 @@ RULE3_TYPE_ALLOWLIST: dict[str, str] = {}
 #: Names one command takes once and another many times, by what each does with
 #: it - the type is still one. Each says why.
 ONE_OR_MANY = {
+    "--date": "job backfill runs several days in one run; every other command takes one, and "
+    "refuses a second (cli/common/single_date.py, #3481)",
     "--bundle": "job new scaffolds into one bundle; a release or a runtime carries several",
     "--on-conflict": "contract approve permits several policies; a write uses one",
     "--proc": "deploy check expects several; a new job runs in one",

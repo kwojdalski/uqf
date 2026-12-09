@@ -34,6 +34,7 @@ from typing import Any, TypeGuard
 
 from typer.core import TyperCommand, TyperOption
 
+from uqs.cli.common import single_date
 from uqs.guardrails import Guardrail, spelled
 
 #: ctx.meta's record of the skips a command line gave, as a Request.
@@ -176,6 +177,7 @@ class SkipOptions(TyperCommand):
         return [*params[:n], *extra, *params[n:]]
 
     def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
+        single_date.refuse_repeated(self, ctx, args)
         rest = super().parse_args(ctx, args)
         given: list[tuple[str, str]] = []
         for opt in self._generated(ctx):
