@@ -78,12 +78,14 @@
 
 / The wait in force: the hdb_lock_wait_seconds setting - whole seconds, e.g. UQF_HDB_LOCK_WAIT_SECONDS=1800 or
 / `uqs job backfill --set hdb_lock_wait_seconds=1800` (.qetl.settings, #3480) - else the constant above, which
-/ is the default and stays assignable for a test. Every reader of the wait goes through here.
+/ is the default and stays assignable for a test. Every reader of the wait goes through here. A standalone
+/ script (scripts/hdb/*.q) loads this file without worker_config.q: there the environment variable, the top
+/ layer, is read directly.
 / @return a timespan
 / @throws error when the setting is not a whole number of seconds, 1 or more
 / @eg .qetl.io.lock_wait[]  ->  0D00:10:00.000000000
 .qetl.io.lock_wait:{[]
-    v:.qetl.cfg.raw `hdb_lock_wait_seconds;
+    v:$[`raw in key `.qetl.cfg; .qetl.cfg.raw `hdb_lock_wait_seconds; getenv `UQF_HDB_LOCK_WAIT_SECONDS];
     if[0=count v; :.qetl.io.hdb_lock_wait];
     n:$[(0<count v) and (19>count v) and all v in .Q.n; "J"$v; 0Nj];
     if[(null n) or n<1; '"hdb_lock_wait_seconds must be a whole number of seconds, 1 or more, got ",v];
