@@ -49,16 +49,16 @@
 / @param lat the venue latencies
 .qt.qpipe.transform.order_latency.reports:{[v;t0;lat]
     t:t0+1000000000*til count lat;
-    ([] time:t; venue:(count lat)#v; source_time:t-lat; sending_time:t-2*lat; exec_type:(count lat)#`new)}
+    ([] time:t; receipt_time:t; venue:(count lat)#v; source_time:t-lat; sending_time:t-2*lat; exec_type:(count lat)#`new)}
 
 / The hour 10:00's reports of the suite: xsim's ten, a report with neither stamp, one stamped after it was received (and no SendingTime),
 / ysim's one report of 1ms, and an xsim report at exactly 11:00:00, which opens the next bar.
 .qt.qpipe.transform.order_latency.fixture:{[]
     t:2026.10.09D10:00:00;
     base:.qt.qpipe.transform.order_latency.reports[`xsim;t;.qt.qpipe.transform.order_latency.ten[]];
-    odd:([] time:(t+20000000000;t+21000000000); venue:2#`xsim; source_time:(0Np;t+21005000000); sending_time:(0Np;0Np); exec_type:2#`new);
+    odd:([] time:(t+20000000000;t+21000000000); receipt_time:(t+20000000000;t+21000000000); venue:2#`xsim; source_time:(0Np;t+21005000000); sending_time:(0Np;0Np); exec_type:2#`new);
     other:.qt.qpipe.transform.order_latency.reports[`ysim;t+30000000000;enlist 0D00:00:00.001];
-    nxt:update time:2026.10.09D11:00:00, source_time:2026.10.09D10:59:59.990, sending_time:2026.10.09D10:59:59.980 from 1#base;
+    nxt:update time:2026.10.09D11:00:00, receipt_time:2026.10.09D11:00:00, source_time:2026.10.09D10:59:59.990, sending_time:2026.10.09D10:59:59.980 from 1#base;
     base,odd,other,nxt}
 
 / One bar's row of the summary.
@@ -243,6 +243,18 @@
     .qunit.assertEquals[count (k a) inter k b;0;"no (bar; venue; metric) in both: neither job overwrites the other"];
     .qunit.assertEquals[(distinct a`source;distinct b`source);(enlist `order_events;enlist `order_lifecycle);"each is its own source, the column the twins are partitioned by"]};
 
+/ A report the decoder published 5s after the record arrived: `time` is the decoded row's stamp, `receipt_time` the record's (#3472).
+/ Measured to `time` the venue latency would be 5.01s; measured to `receipt_time` it is 10ms. Both stamps are in the 10:00 hour.
+.qt.qpipe.transform.order_latency.test_the_latency_is_measured_to_the_records_receipt_not_the_decoded_rows_time:{[t]
+    x:([] time:enlist 2026.10.09D10:00:05; receipt_time:enlist 2026.10.09D10:00:00.000; venue:enlist `xsim;
+        source_time:enlist 2026.09.09D00:00:00; sending_time:enlist 2026.10.09D00:00:00; bar_start:enlist 2026.10.09D10:00:00);
+    y:update source_time:2026.10.08D23:59:59.990, sending_time:2026.10.08D23:59:59.980, receipt_time:2026.10.09D00:00:00, time:2026.10.09D00:00:05, bar_start:2026.10.09D00:00:00 from x;
+    r:.qpipe.transform.order_latency.events y;
+    v:.qt.qpipe.transform.order_latency.row[r;2026.10.09D00:00:00;`xsim;`venue_to_receipt];
+    s:.qt.qpipe.transform.order_latency.row[r;2026.10.09D00:00:00;`xsim;`sending_to_receipt];
+    .qunit.assertEquals[(v`n_valid;v`p50;v`max_latency);(1j;0D00:00:00.010;0D00:00:00.010);"venue_to_receipt is receipt_time minus source_time, whatever time says"];
+    .qunit.assertEquals[(s`n_valid;s`p50);(1j;0D00:00:00.020);"sending_to_receipt is receipt_time minus sending_time"]};
+
 / --- the drop copy, end to end ---------------------------------------------------
 
 .qt.qpipe.transform.order_latency.test_the_synthetic_drop_copy_gives_consistent_latency_rows_from_both_jobs:{[t]
@@ -253,12 +265,12 @@
     got:0!select total:sum n_valid+n_missing+n_negative by metric from ev_rows;
     .qunit.assertEquals[got`total;2#n;"both metrics account for every report"];
     v:.qt.qpipe.transform.order_latency.row[ev_rows;2026.10.09D09:00:00;`xsim;`venue_to_receipt];
-    lat:asc (ev`time)-ev`source_time;
+    lat:asc (ev`receipt_time)-ev`source_time;
     .qunit.assertEquals[v`max_latency;last lat;"the largest is the largest, computed independently"];
     .qunit.assertEquals[v`p50;lat -1+ceiling 0.5*count lat;"the median, nearest rank"];
     .qunit.assertEquals[sum v .qpipe.transform.order_latency.buckets;v`n_valid;"the histogram holds the valid latencies"];
     s:.qt.qpipe.transform.order_latency.row[ev_rows;2026.10.09D09:00:00;`xsim;`sending_to_receipt];
-    .qunit.assertEquals[(s`p50;s`max_latency;s`lt_10ms);(0D00:00:00.004;0D00:00:00.004;n);"the plant stamped each report 4ms after its SendingTime"];
+    .qunit.assertEquals[(s`p50;s`max_latency;s`lt_10ms);(0D00:00:00.002;0D00:00:00.002;n);"the record was received 2ms after its SendingTime (the broker's time): the decoded row's later stamp does not count"];
     / the orders job, fed the lifecycle of the same reports
     .qt.fixture.dropcopy.ready `order_lifecycle;
     .qpipe.job.order_lifecycle.on_batch[`order_events;ev];

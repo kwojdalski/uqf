@@ -40,7 +40,29 @@
     env:.qt.fixture.dropcopy.messages 1;
     batch:.qpipe.job.hdb_order_events_backfill.rebuild env;
     .qunit.assertEquals[batch`time;env`time;"`time` is the record's own stamp, in the record's order"];
+    .qunit.assertEquals[batch`receipt_time;env`time;"`receipt_time` is the same stamp: our receipt of the raw record"];
     .qunit.assertEquals[cols batch;cols .qetl.plant.shape `order_events;"in order_events' columns"]};
+
+/ #3472: the live decoder publishes a row LATER than its record arrived (here 2ms: `time` is the broker's time and four milliseconds, the record's
+/ `time` its broker time and two), and the twin stamps `time` with the record's own receipt. The receipt a latency is measured to must not move.
+.qt.qpipe.job.hdb_order_events_backfill.test_live_and_twin_measure_the_same_receipt_and_the_same_latency:{[t]
+    env:.qt.qpipe.job.hdb_order_events_backfill.awkward[];
+    live:.qt.fixture.dropcopy.arrived (.qt.fixture.dropcopy.decode env)`events;
+    twin:.qpipe.job.hdb_order_events_backfill.rebuild env;
+    key_:`topic`partition`offset;
+    lv:key_ xasc live;
+    tw:key_ xasc twin;
+    .qunit.assertEquals[lv`receipt_time;tw`receipt_time;"the same receipt_time, record for record"];
+    .qunit.assertEquals[lv`receipt_time;lv[`broker_time]+0D00:00:00.002;"the record's own time, not the decoder's"];
+    .qunit.assertEquals[lv[`time]-lv`receipt_time;(count lv)#0D00:00:00.002;"live `time` is the decoder's publication, 2ms after the receipt"];
+    .qunit.assertEquals[tw`time;tw`receipt_time;"the twin's `time` stays the record's own receipt"];
+    lat:{[x] x:.qetl.job.stream.bars.assign[.qpipe.transform.order_latency.width;`time;`time`receipt_time`venue`source_time`sending_time#x];
+        .qpipe.transform.order_latency.events x};
+    lr:lat lv;
+    tr:lat tw;
+    .qunit.assertEquals[(cols[lr] except `time)#lr;(cols[tr] except `time)#tr;"venue_to_receipt and sending_to_receipt: the same bars, live and rebuilt"];
+    v:first select from lr where metric=`venue_to_receipt;
+    .qunit.assertEquals[v`max_latency;max (lv`receipt_time)-lv`source_time;"venue_to_receipt is receipt_time minus source_time"]};
 
 .qt.qpipe.job.hdb_order_events_backfill.test_a_window_with_nothing_to_decode_is_empty_not_an_error:{[t]
     shape:.qetl.plant.shape `order_events;

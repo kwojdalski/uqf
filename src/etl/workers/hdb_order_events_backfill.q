@@ -14,6 +14,8 @@
 / WHERE IT DIFFERS, on purpose. A record it cannot decode is counted and logged by the decoder as always, but
 / it is not written to kafka_dead_letter here: that table is the live job's. The rows' `time` is the record's
 / receipt stamp on kafka_message, where the live job's is the plant's stamp of the decoded row a moment later.
+/ `receipt_time` (#3472) is NOT where they differ: both set it from the same kafka_message `time` (.qetl.kafka.process), so the
+/ same records give the same receipt_time, and the same order_latency, live and rebuilt. `time` stays as it was.
 
 \d .
 
@@ -32,12 +34,13 @@
     if[count lacking;
         '"hdb_order_events_backfill: the window holds records of ",(", " sv string lacking),
             ", which dropcopy_decoder claims but this process has no declaration for - load the bundle or site file that declares the topic"];
-    env:update msg_key:count[rows]#enlist "" from rows;
+    env:update msg_key:count[rows]#enlist "" from rows;  / `time` stays on it: process reads it as the receipt
     mine:.qetl.kafka.first_per_coordinate env where env[`topic] in claimed;
     if[0=count mine; :shape];
     r:.qetl.kafka.process mine;
     if[not `order_events in key r`out; :shape];
     stamp:`topic`partition`offset`broker_time xkey select topic, partition, offset, broker_time, time from mine;
+    / receipt_time is already set by .qetl.kafka.process from the same `time`; `time` is the record's own here
     out:(r[`out]`order_events) lj stamp;
     `time xasc (cols shape) xcols out}
 
@@ -68,7 +71,8 @@
             order_qty:0.5 0.5 2f; price:62000 62000 3000f; last_qty:0n 0.5 0n; last_px:0n 62000 0n; cum_qty:0 0.5 0n; leaves_qty:0.5 0 0n; avg_px:0n 62000 0n;
             fee:3#0n; fee_ccy:3#`; text:("";"";"price outside the band");
             topic:3#`uqf.dropcopy.synthetic; partition:3#0j; offset:0 1 2j;
-            broker_time:2026.10.09D10:00:00.101000000 2026.10.09D10:00:00.401000000 2026.10.09D10:00:00.701000000)))];
+            broker_time:2026.10.09D10:00:00.101000000 2026.10.09D10:00:00.401000000 2026.10.09D10:00:00.701000000;
+            receipt_time:2026.10.09D10:00:00.103000000 2026.10.09D10:00:00.403000000 2026.10.09D10:00:00.703000000)))];
 
 / `twin_of` names the live job this worker repairs; its dataset is order_events, keyed (topic, partition, offset, broker_time).
 .qetl.job.bounded.define[`hdb_order_events_backfill;

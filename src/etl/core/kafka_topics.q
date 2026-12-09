@@ -87,6 +87,10 @@
 .qetl.kafka.coordinates:key .qetl.kafka.provenance
 .qetl.kafka.coordinate_types:value .qetl.kafka.provenance
 
+/ The column a decoded table may carry for the record's receipt (#3472): the `time` the plant stamped on the record's kafka_message row.
+/ The framework fills it (.qetl.kafka.process); a topic's mapping never returns it.
+.qetl.kafka.receipt:`receipt_time
+
 / The column an expanded output also carries: the row's position within its record.
 .qetl.kafka.row_index:`row_index
 
@@ -262,7 +266,7 @@
 / @eg cols .qetl.kafka.topic.payload_schema[`client_flow]  ->  `message_index`sym`side`qty`price`client`trade_id
 .qetl.kafka.topic.payload_schema:{[out]
     pub:.qetl.plant.published out;
-    pay:(cols[pub] except .qetl.kafka.coordinates,.qetl.kafka.row_index)#pub;
+    pay:(cols[pub] except .qetl.kafka.coordinates,.qetl.kafka.row_index,.qetl.kafka.receipt)#pub;
     flip (enlist[.qetl.kafka.message_index],cols pay)!(enlist `long$()),value flip pay}
 
 / Private: refuse an output table that does not carry the provenance contract.

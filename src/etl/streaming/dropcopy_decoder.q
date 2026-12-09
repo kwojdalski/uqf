@@ -25,7 +25,8 @@
 / runs. Start it with one.
 / .
 / Loaded by src/etl/init.q in any q process: nothing here touches TorQ.
-/ `time` is not published - .u.upd stamps its own (invariant 1).
+/ `time` is not published - .u.upd stamps its own (invariant 1). That is the DECODED row's stamp; `receipt_time` carries the
+/ kafka_message record's own `time`, our receipt of the raw record, so a decoder's delay never reaches order_latency (#3472).
 
 \d .
 
@@ -35,8 +36,8 @@
 / marks, held and done, as .qetl.kafka.decoder keeps them.
 .qetl.kafka.decoder.init `dropcopy_decoder;
 
-/ The columns the payload fills: order_events' own, without the plant's stamp and the record's provenance.
-.qpipe.transform.dropcopy_fix_map.fields:(cols .qetl.plant.published `order_events) except `time,.qetl.kafka.coordinates
+/ The columns the payload fills: order_events' own, without the plant's stamp, the record's provenance and its receipt (.qetl.kafka.process sets that from the record's `time`, #3472).
+.qpipe.transform.dropcopy_fix_map.fields:(cols .qetl.plant.published `order_events) except `time,.qetl.kafka.receipt,.qetl.kafka.coordinates
 
 / The record as the decoder hands it over: coordinates, then the payload's fields.
 .qpipe.transform.dropcopy_fix_map.message:(.qetl.plant.columns[`order_events;.qetl.kafka.coordinates]),'.qetl.plant.columns[`order_events;.qpipe.transform.dropcopy_fix_map.fields]

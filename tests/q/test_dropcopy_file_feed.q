@@ -159,8 +159,8 @@
     d:.qt.fixture.dropcopy.decode env;
     ref:.qt.fixture.dropcopy.decode m;
     .qunit.assertEquals[count d`events;count m;"every line of the log is a row"];
-    .qunit.assertEquals[(cols ref`events) except `topic`broker_time;(cols d`events) except `topic`broker_time;"the same columns"];
-    cs:(cols d`events) except `topic`broker_time;
+    .qunit.assertEquals[(cols ref`events) except `topic`broker_time`receipt_time;(cols d`events) except `topic`broker_time`receipt_time;"the same columns"];
+    cs:(cols d`events) except `topic`broker_time`receipt_time;
     .qunit.assertEquals[cs#d`events;cs#ref`events;"the same rows as the source's own messages decode to"];
     .qunit.assertEquals[distinct (d`events)`topic;enlist `uqf.dropcopy.file;"under the file's topic"]};
 
