@@ -79,3 +79,11 @@
 / @return the specification
 / @eg .qetl.window_order.stamped enlist[`source_version]!enlist `v1  ->  enlist[`source_version]!enlist `v1
 .qetl.window_order.stamped:{[spec] $[.qetl.window_order.is_newest_first[]; spec,enlist[`window_order]!enlist `newest_first; spec]}
+
+/ The facts a run records about its order: a newest-first run's, so `uqs job runs show`'s re-run
+/ line goes the same way and resumes its newest-first checkpoint (#3461). An oldest-first run
+/ records none: it is the default a re-run takes anyway. Returned, not recorded here: the run
+/ ledger is the worker's to write, and this module stays out of its dependency cycle.
+/ @return a dict of symbol labels to values, empty for oldest first
+/ @eg .qetl.window_order.run_facts[]  ->  ()!()
+.qetl.window_order.run_facts:{[] $[.qetl.window_order.is_newest_first[]; enlist[`window_order]!enlist `newest_first; ()!()]}

@@ -249,6 +249,52 @@ def test_a_config_key_spelling_a_source_is_not_a_reader(tree):
     assert _snapshot(tree) == before
 
 
+def test_an_enlist_dict_key_spelling_a_table_is_not_a_use(tree):
+    """#3467: `enlist[`rates]!...` is a dictionary key; it kept the scaffolded table."""
+    before = _snapshot(tree)
+    write.apply_plan(jobs.streaming_job("zq_pf", [], "zq_rates", "px:float"), tree)
+    other = tree / "tests/q/test_zq_markout.q"
+    other.write_text("x:id s[enlist[`zq_rates]!enlist enlist[`PLN]!enlist 0.25];\n")
+    removal = plan_removal(tree, "zq_pf")
+    assert not any("kept table zq_rates" in n for n in removal.notes), removal.notes
+    removal.apply(tree)
+    other.unlink()
+    assert _snapshot(tree) == before
+
+
+def _cli_remove(tree, monkeypatch, *args):
+    from typer.testing import CliRunner
+
+    from uqs import cli
+    from uqs.cli.job import remove as remove_cli
+
+    monkeypatch.setattr(remove_cli, "_paths", lambda: type("P", (), {"repo_root": tree})())
+    monkeypatch.setattr(remove_cli, "report_regeneration", lambda root: True)
+    return CliRunner().invoke(cli.app, ["job", "remove", "pulse", *args])
+
+
+def test_a_reference_holding_square_brackets_is_printed_as_text(tree, monkeypatch):
+    """#3464: a line naming the job with `[/mnt/src]` crashed Rich with a MarkupError."""
+    write.apply_plan(jobs.streaming_job("pulse", [], "pulse", "px:float"), tree)
+    guide = tree / "docs/guide.md"
+    guide.parent.mkdir(parents=True, exist_ok=True)
+    guide.write_text("Start `pulse1` first, [red]v2[/red] from [/mnt/src]\n")
+    result = _cli_remove(tree, monkeypatch, "-n")
+    assert result.exit_code == 0, result.output
+    assert "[/mnt/src]" in result.output
+
+
+def test_a_strict_dry_run_exits_as_the_real_run_does(tree, monkeypatch):
+    """#3466: --strict --dry-run said it would refuse and exited 0."""
+    write.apply_plan(jobs.streaming_job("pulse", [], "pulse", "px:float"), tree)
+    guide = tree / "docs/guide.md"
+    guide.parent.mkdir(parents=True, exist_ok=True)
+    guide.write_text("Start `pulse1` first.\n")
+    assert _cli_remove(tree, monkeypatch, "-n", "--strict").exit_code == 1
+    assert _cli_remove(tree, monkeypatch, "--strict", "-y").exit_code == 1
+    assert _cli_remove(tree, monkeypatch, "-n").exit_code == 0
+
+
 _FEED = "sym:symbol, px:float"
 _FEED_TABLE = table_definition("rt_ticks", parse_columns(_FEED))
 _REF_TABLE = table_definition("rt_ref", parse_columns(_FEED))
@@ -549,7 +595,7 @@ def test_strict_refuses_and_dry_run_only_says_it_would(tree, monkeypatch):
     monkeypatch.setattr(remove_cli, "_die", record)
     runner = CliRunner()
     shown = runner.invoke(cli.app, ["job", "remove", "pulse", "--dry-run", "--strict"])
-    assert shown.exit_code == 0 and "--strict would refuse" in shown.output
+    assert shown.exit_code == 1 and "--strict would refuse" in shown.output  # #3466
     result = runner.invoke(cli.app, ["job", "remove", "pulse", "--strict", "--yes"])
     assert result.exit_code == 1 and refused and "1 line(s)" in refused[0]
     assert (tree / "src/etl/streaming/pulse.q").is_file(), "and nothing was removed"

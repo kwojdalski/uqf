@@ -13,13 +13,22 @@ import contextlib
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 from rich.text import Text
 
 from uqs.cli.common import safety
 from uqs.cli.common.concepts import job_arg
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, OverrideOpt, ReasonOpt, dry_run_note
-from uqs.cli.common.shared import JOB_AUTHORING_PANEL, _die, _paths, console, job_app, log
+from uqs.cli.common.shared import (
+    EXIT_REFUSED,
+    JOB_AUTHORING_PANEL,
+    _die,
+    _paths,
+    console,
+    job_app,
+    log,
+)
 from uqs.cli.job.regenerate import report_regeneration, tree_lock
 from uqs.paths import UqsError
 from uqs.scaffold.remove import plan_removal
@@ -117,23 +126,27 @@ def remove_job(
     except UqsError as exc:
         _die(exc)
     refused = strict and bool(removal.references)  # what the real run refuses on
+    refusal = UqsError(
+        f"--strict: {len(removal.references)} line(s) outside this removal still name "
+        f"{removal.name} - edit them, then run it again"
+    )
     if as_json and dry_run:
         # the real run's refusal, said: ok:true would read as "go ahead"
-        return emit(_document(removal, dry_run) | ({"ok": False} if refused else {}))
+        emit(_document(removal, dry_run) | ({"ok": False} if refused else {}))
+        if refused:
+            raise typer.Exit(code=EXIT_REFUSED)
+        return
     if not as_json:
-        console.print(removal.render())
+        console.print(escape(removal.render()))
     if dry_run:
         if refused:
             console.print("[yellow]--strict would refuse: the lines above still name it[/]")
         console.print(dry_run_note())
+        if refused:
+            _die(refusal)  # the dry run exits as the real run does (#3466)
         return
     if refused:
-        _die(
-            UqsError(
-                f"--strict: {len(removal.references)} line(s) outside this removal still name "
-                f"{removal.name} - edit them, then run it again"
-            )
-        )
+        _die(refusal)
     try:
         safety.json_needs_yes(as_json, yes, "remove the job")
         safety.confirm("Remove these?", yes=yes)

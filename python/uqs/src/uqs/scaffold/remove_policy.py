@@ -273,6 +273,8 @@ def _names(text: str, name: str, tables: set[str]) -> bool:
     other names (`id`venue`bps) are columns, and kept every scaffolded table
     whose name a column shared (MODSCAF-4)."""
     for found in _SYMBOLS.finditer(text):
+        if text[: found.start()].endswith("enlist[") and text[found.end() :].startswith("]!"):
+            continue  # `enlist[`t]!v` is a dict key spelled t, not the table (#3467)
         syms = found.group(1).split("`")[1:]
         if name in syms:
             others = [s for s in syms if s != name]

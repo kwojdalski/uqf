@@ -112,7 +112,10 @@ GapsJson = json_opt(
 
 def refills(holes: list[dict], twins: dict) -> tuple[list[dict], bool]:
     """The backfill that refills each gap, per twin worker, and whether today's part was cut."""
-    advised, cut = refillable(holes, _utc_today())
+    today = _utc_today()
+    advised, cut = refillable(holes, today)
+    midnight = datetime.combine(today, time(), UTC)
+    midnight_stamp = f"{today.isoformat()}T00:00:00.000000000"
     out = []
     for worker, align in twins.items() if advised else ():
         try:
@@ -127,9 +130,16 @@ def refills(holes: list[dict], twins: dict) -> tuple[list[dict], bool]:
         flag = f" --source-version {version}" if version else ""
         for hole in advised:
             start = stack_runs._as_bound(widen_to_grain(str(hole["range_from"]), align))
-            end = stack_runs._as_bound(
-                widen_to_grain(str(hole["range_to"]), align, upper=True), upper=True
-            )
+            widened = widen_to_grain(str(hole["range_to"]), align, upper=True)
+            if stack_runs.ledger_moment(widened, upper=True) > midnight:
+                # An align that does not divide a day ceils today's midnight
+                # into today, which the writer refuses: floor it onto the grid
+                # instead - midnight itself is off the grid (#1306, #3458).
+                widened = widen_to_grain(midnight_stamp, align)
+                cut = True
+                if stack_runs.ledger_moment(widened) <= stack_runs.ledger_moment(start):
+                    continue
+            end = stack_runs._as_bound(widened, upper=True)
             command = f"uqs job backfill {worker} --from {start} --to {end}{flag}"
             out.append({
                 "worker": worker,

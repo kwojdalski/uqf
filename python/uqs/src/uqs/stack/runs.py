@@ -276,7 +276,12 @@ def untagged(version: str) -> str:
     return re.sub(rf"{re.escape(REVISION_TAG)}\d+$", "", bare)
 
 
-def rerun_command(run: dict, attach: str | None = None, writer: dict | None = None) -> str | None:
+def rerun_command(
+    run: dict,
+    attach: str | None = None,
+    writer: dict | None = None,
+    facts: list[dict] | None = None,
+) -> str | None:
     """The command that re-runs `run`'s range - which, because coverage skips
     what is already covered, is also how a failed or interrupted run resumes.
 
@@ -304,6 +309,16 @@ def rerun_command(run: dict, attach: str | None = None, writer: dict | None = No
         + (f" --attachment {attach}" if attach else "")
         + (f" --writer {writer['writer']}" if writer else "")
         + (" --override any-writer" if writer and writer.get("forced") else "")
+        + (" --window-order newest-first" if _newest_first(facts) else "")
+    )
+
+
+def _newest_first(facts: list[dict] | None) -> bool:
+    """Did the run record that it went newest window first (#3461)? A run that did
+    is re-run the same way, or its newest-first checkpoint is not the one resumed."""
+    return any(
+        str(f.get("label")) == "window_order" and str(f.get("text")) == "newest_first"
+        for f in facts or ()
     )
 
 

@@ -245,3 +245,15 @@
     dirs:{[out] line:first out where out like "*private status directory*"; (2+last ss[line;": "])_line} each runs[;0];
     .qunit.assertTrue[all 0<count each dirs;"each names its directory"];
     .qunit.assertEquals[{()~key hsym `$x} each dirs;11b;"and neither is left behind"]};
+
+/ #3459: window_count, for the log's "range ... windows" line, counts as
+/ .qetl.job.bounded.runtime.windows plans - integer div/mod, never a float
+/ ceiling that drops a nanosecond tail past ~104 days.
+.qt.qproc.backfill.test_the_logged_window_count_matches_the_planned_windows:{[t]
+    ls:read0 `:scripts/processes/torq_backfill.q;
+    from_i:first where ls like ".qproc.backfill.window_count:{*";
+    to_i:1+from_i+first where (from_i _ ls) like "*}";
+    value "\n" sv from_i _ to_i # ls;
+    spec:`range_from`range_to!(2026.01.01D00:00;2026.07.20D00:00:00.000000001);
+    planned:count .qetl.job.bounded.runtime.windows[spec`range_from;spec`range_to;1D];
+    .qunit.assertEquals[(.qproc.backfill.window_count[spec;1D];planned);201 201j;"a one-nanosecond tail is a window of its own"]};

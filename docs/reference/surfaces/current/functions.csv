@@ -1649,6 +1649,7 @@ qetl.window_order,flush_upto,function,1,to_ts
 qetl.window_order,is_newest_first,function,1,
 qetl.window_order,known,value,,
 qetl.window_order,require,function,1,o
+qetl.window_order,run_facts,function,1,
 qetl.window_order,stamped,function,1,spec
 qf.demo,cycles,value,,
 qf.demo,drift_one,function,1,s

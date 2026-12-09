@@ -191,8 +191,8 @@ def write_plan(plan: ScaffoldPlan, repo_root: Path, *, dry_run: bool) -> None:
             written = write.apply_plan(plan, repo_root)
             console.print(f"\n[green]scaffolded {len(written)} file(s)[/]")
             regenerated = report_regeneration(repo_root)
-    except UqsError as exc:
-        _die(exc)
+    except (UqsError, OSError) as exc:  # a write failure is one line, not a traceback (#3468)
+        _die(UqsError(str(exc)) if isinstance(exc, OSError) else exc)
     for note in plan.notes:
         console.print(f"  [yellow]next[/] {note}")
     if not regenerated:

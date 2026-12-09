@@ -352,7 +352,14 @@ class _Died(Exception):
 
 
 def _write_plan_dies(
-    monkeypatch, plan, root: Path, *, dry_run: bool, q: bool, regenerates: bool = True
+    monkeypatch,
+    plan,
+    root: Path,
+    *,
+    dry_run: bool,
+    q: bool,
+    regenerates: bool = True,
+    apply=lambda plan, root: [Path("x.q")],
 ):
     """write_plan over `plan` with nothing written: the message it dies with,
     or None. Whether q is installed and whether regeneration succeeds are set."""
@@ -366,7 +373,7 @@ def _write_plan_dies(
 
     monkeypatch.setattr(regenerate, "_die", die)
     monkeypatch.setattr(regenerate, "q_interpreter", lambda: Path("q") if q else None)
-    monkeypatch.setattr(regenerate.write, "apply_plan", lambda plan, root: [Path("x.q")])
+    monkeypatch.setattr(regenerate.write, "apply_plan", apply)
     monkeypatch.setattr(regenerate.write, "prepare", lambda plan, root: None)
     monkeypatch.setattr(regenerate, "report_regeneration", lambda root: regenerates)
     try:
@@ -388,6 +395,17 @@ def test_a_scaffold_whose_regeneration_fails_exits_nonzero(monkeypatch, tmp_path
         "scaffolded fx_backfill, but the tree does not regenerate"
     )
     assert _write_plan_dies(monkeypatch, plan, tmp_path, dry_run=False, q=True) is None
+
+
+def test_a_write_failure_is_one_error_not_a_traceback(monkeypatch, tmp_path):
+    """#3468: a read-only file under `job new` surfaced as a raw PermissionError."""
+
+    def unwritable(plan, root):
+        raise PermissionError("[Errno 13] Permission denied: 'docs/services/README.md'")
+
+    plan = backfill.bounded_worker("fx", "fx_rates", "px:float")
+    message = _write_plan_dies(monkeypatch, plan, tmp_path, dry_run=False, q=True, apply=unwritable)
+    assert message is not None and "Permission denied" in message
 
 
 @pytest.mark.parametrize("dry_run", [False, True])

@@ -2602,6 +2602,7 @@ src/etl/core/window_order.q	.qetl.window_order.flush_upto	test_window_order.q
 src/etl/core/window_order.q	.qetl.window_order.is_newest_first	test_window_order.q
 src/etl/core/window_order.q	.qetl.window_order.require	test_window_order.q
 src/etl/core/window_order.q	.qetl.window_order.stamped	test_window_order.q
+src/etl/core/window_order.q	.qetl.window_order.run_facts	test_window_order.q
 src/etl/sources/hdb_ended_orders.q	.qpipe.source.hdb_ended_orders.fixture	test_hdb_order_latency_backfill.q
 src/etl/sources/hdb_ended_orders.q	.qpipe.source.hdb_ended_orders.query	test_hdb_order_latency_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.complete_through	test_hdb_exec_benchmark_fills_backfill.q

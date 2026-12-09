@@ -22,7 +22,7 @@ from uqs.checks.traced_queries import untraced_lines
 from uqs.cli.common import safety
 from uqs.cli.common.safety import dry_run_note
 from uqs.cli.common.shared import _die, console, log
-from uqs.cli.job.regenerate import _DERIVED, _regenerate_derived, derived_command, tree_lock
+from uqs.cli.job.regenerate import report_regeneration, tree_lock
 from uqs.paths import INSTALLED_CONNECTORS, UqsError
 from uqs.stack import bundle_edits, bundle_instance, bundles
 from uqs.stack.install import Mode, Status
@@ -165,14 +165,8 @@ def _plan_and_install(
         f"{len(entry['overrides'])} override(s), {len(entry['connectors'])} connector file(s)"
         + ("" if changes else " - unchanged")
     )
-    for derived, regen in zip(_DERIVED, _regenerate_derived(root), strict=True):
-        if regen.returncode:
-            console.print(
-                f"[red]✗ could not regenerate[/] - run `{derived_command(derived)}`:\n"
-                f"{regen.stdout}{regen.stderr}"
-            )
-            raise typer.Exit(code=1)
-        console.print(f"[green]✓[/] regenerated via {' '.join(derived)}")
+    if not report_regeneration(root):  # every derived target, as `job install` does (#3465)
+        raise typer.Exit(code=1)
     streaming = [j["procname"] for j in entry["jobs"] if j["kind"] == "streaming"]
     workers = [j["name"] for j in entry["jobs"] if j["kind"] == "worker"]
     if streaming:

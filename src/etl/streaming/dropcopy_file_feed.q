@@ -182,7 +182,12 @@
     if[rotated;
         .qetl.log.ch.warn[`source;"drop-copy log was rotated (shorter than it was read, or new first bytes) - reading it from its start";`path`was`now!(path;pos;size)];
         pos:0;
-        held:""];
+        held:"";
+        / kept, not only local: an emptied file would otherwise read as rotated on every poll (#3462)
+        .qpipe.job.dropcopy_file_feed.pos:0;
+        .qpipe.job.dropcopy_file_feed.pending:"";
+        .qpipe.job.dropcopy_file_feed.head:"";
+        .qpipe.job.dropcopy_file_feed.save_position[path;0;.qpipe.job.dropcopy_file_feed.offset;""]];
     if[size=pos; :0];
     fresh:"c"$read1 (hsym `$path;pos;size-pos);
     s:.qpipe.job.dropcopy_file_feed.split[held;fresh];
