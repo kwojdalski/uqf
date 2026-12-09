@@ -154,27 +154,34 @@ def once_refusal(*, once: bool, once_timeout: float | None, follow: bool) -> Uqs
     return None
 
 
-def stack_run_refusal(
-    max_read_span: str | None,
-    window_order: str | None,
-    attachment: str | None,
-    date_skew: int | None = None,
-) -> UqsUsageError | None:
+def stack_run_options(
+    window_order: str | None, max_read_span: str | None, date_skew: int | None
+) -> dict:
+    """The per-run options given to a backfill in this stack, by `stack.backfill`'s keyword:
+    one dict that `stack_run_refusal` judges and the launch is then handed whole."""
+    given = {"window_order": window_order, "max_read_span": max_read_span, "date_skew": date_skew}
+    return {k: v for k, v in given.items() if v is not None}
+
+
+def stack_run_refusal(opts: dict, attachment: str | None) -> UqsUsageError | None:
     """`--max-read-span` caps a worker run in this stack: an attached backfill is run by
     another launcher, which does not read it, so a cap there would be silently ignored.
     `--window-order newest-first` is refused there too (#3456): that launcher runs oldest
-    first only, so `oldest-first` - its own order - is accepted (#3460)."""
-    if max_read_span is not None and attachment is not None:
+    first only, so `oldest-first` - its own order - is accepted (#3460). `--date-skew`
+    likewise (#3471). `opts` is `stack_run_options`'s."""
+    if attachment is None:
+        return None
+    if "max_read_span" in opts:
         return UqsUsageError(
             "--max-read-span is for a backfill run in this stack: --attachment's runner does "
             "not read it, so the cap would not apply"
         )
-    if window_order == "newest-first" and attachment is not None:
+    if opts.get("window_order") == "newest-first":
         return UqsUsageError(
             "--window-order is for a backfill run in this stack: --attachment's runner goes "
             "oldest first"
         )
-    if date_skew is not None and attachment is not None:
+    if "date_skew" in opts:
         return UqsUsageError(
             "--date-skew is for a backfill run in this stack: --attachment's runner does not "
             "read it, so the widening would not apply"
