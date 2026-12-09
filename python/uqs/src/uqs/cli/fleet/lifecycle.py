@@ -26,7 +26,6 @@ from uqs.cli.common.safety import (
     Effect,
     OverrideOpt,
     ReasonOpt,
-    dry_run_note,
     marked,
 )
 from uqs.cli.common.shared import (
@@ -41,8 +40,16 @@ from uqs.cli.common.shared import (
     console,
     log,
 )
-from uqs.cli.fleet import launch_options, start_follow, start_json, start_warnings
-from uqs.cli.fleet.launch_options import FollowOpt, GraceOpt, LevelOpt, StopOnExitOpt, TraceOpt
+from uqs.cli.fleet import launch_options, start_dry_run, start_follow, start_json, start_warnings
+from uqs.cli.fleet.launch_options import (
+    FollowOpt,
+    GraceOpt,
+    LevelOpt,
+    LockOpt,
+    StopOnExitOpt,
+    TraceOpt,
+)
+from uqs.cli.fleet.start_override_opts import announce, lock_request
 from uqs.cli.fleet.start_override_opts import parsed as _overrides
 from uqs.cli.fleet.start_warnings import running as _running
 from uqs.cli.fleet.stop_options import KillOpt, StopJson, print_would_stop, stop_document
@@ -156,6 +163,7 @@ def _launch(
     grace: float = start_check.DEFAULT_GRACE,
     trace: bool = False,
     as_json: bool = False,
+    no_lock: bool = False,
 ) -> None:
     """`start` and `restart`, which differ only in the torq.sh verb they run."""
     refused = launch_options.refusal(
@@ -165,18 +173,20 @@ def _launch(
     )
     if refused is not None:
         _die(refused)
-    overrides = _overrides(verb, override, reason, profile=profile, print_only=print_only)
+    lock_off, left = lock_request(no_lock, override, reason)
+    overrides = _overrides(verb, override, left, profile=profile, print_only=print_only)
     names = _names_to_start(procs, profile, overrides, as_json, verb=verb, dry_run=print_only)
     if print_only:
         _reject_unknown(names)
         if as_json:
-            start_json.dry_run(verb, names, port, _selected(names, profile), trace)
-        _print_startlines(verb, names, port, profile, trace)
+            start_json.dry_run(verb, names, port, _selected(names, profile), trace, lock_off)
+        start_dry_run.print_startlines(verb, names, port, profile, trace, lock_off)
         return
     launch = runtime.start if verb == "start" else runtime.restart
     selected = _selected(names, profile)
     kwargs: dict[str, Any] = {"base_port": port, "selected": selected, "skips": overrides}
-    kwargs["trace"] = trace  # -extras -trace on each start line (runtime.TRACE_EXTRAS)
+    kwargs |= {"trace": trace, "no_lock": lock_off}  # -extras on each start line (start_extras)
+    announce(lock_off, verb, names)
     untraced = start_warnings.untraced(verb, names, port, _running) if trace else []
     if as_json:
         run = lambda paths, names, **kw: launch(paths, names, **kwargs, **kw)  # noqa: E731
@@ -248,6 +258,7 @@ def start(
     grace: GraceOpt = start_check.DEFAULT_GRACE,
     trace: TraceOpt = False,
     as_json: start_json.JsonOpt = False,
+    lock: LockOpt = True,
 ) -> None:
     """Start every startwithall=1 process (or specific process name(s)).
 
@@ -268,7 +279,7 @@ def start(
     """
     _launch(
         "start", procs, port, profile, follow, level, print_only,
-        override, reason, stop_on_exit, grace, trace, as_json,
+        override, reason, stop_on_exit, grace, trace, as_json, not lock,
     )  # fmt: skip
 
 
@@ -286,6 +297,7 @@ def restart(
     grace: GraceOpt = start_check.DEFAULT_GRACE,
     trace: TraceOpt = False,
     as_json: start_json.JsonOpt = False,
+    lock: LockOpt = True,
 ) -> None:
     """Restart every startwithall=1 process (or specific process name(s)).
 
@@ -296,7 +308,7 @@ def restart(
     """
     _launch(
         "restart", procs, port, profile, follow, level, print_only,
-        override, reason, stop_on_exit, grace, trace, as_json,
+        override, reason, stop_on_exit, grace, trace, as_json, not lock,
     )  # fmt: skip
 
 
@@ -356,29 +368,6 @@ def stop(
         except UqsError as exc:
             _die(exc)
     _run_streaming(runtime.stop, names, base_port=port, kill=kill)
-
-
-def _print_startlines(
-    verb: str, names: str, port: int | None, profile: str | None, trace: bool = False
-) -> None:
-    """`start --dry-run` and `restart --dry-run`: what a restart would stop, then
-    each start line - composed, never bootstrapped, so nothing is written here
-    or on a server `uqs --target` sent it to (stack/start_lines.py, #1880)."""
-    try:  # what is running of it: torq.sh's restart stops only its startwithall=1 rows
-        halting = (
-            stopping.would_stop(_paths(), names, port, running=False) if verb == "restart" else []
-        )
-        result = runtime.print_procs(
-            _paths(), names, base_port=port, selected=_selected(names, profile), trace=trace
-        )
-    except UqsError as exc:
-        _die(exc)
-    if halting:
-        console.print(f"would stop: {' '.join(halting)}", markup=False)
-    console.print(result.stdout.rstrip("\n"), markup=False, highlight=False)
-    if result.returncode:
-        raise typer.Exit(code=result.returncode)
-    console.print(dry_run_note())
 
 
 def _exec(ctx: typer.Context, port: BasePortOpt = None) -> None:

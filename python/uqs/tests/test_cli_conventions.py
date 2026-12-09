@@ -688,6 +688,8 @@ OPTIONS = {
     "--to": Meaning("end of a time range, exclusive", r"exclusive"),
     "--tplogdir": Meaning("a tickerplant's log directory", r"log directory"),
     "--tunnel": Meaning("a deploy target reached through an ssh tunnel", r"ssh tunnel"),
+    "--lock": Meaning("take the locks (the default)", r"^Take the (run's )?locks"),
+    "--no-lock": Meaning("run without the locks", r"without (them|their locks)"),
     "--trace": Meaning(
         "log every query the source is sent", r"every query the (source is sent|fetch sends)"
     ),

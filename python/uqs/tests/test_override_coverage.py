@@ -170,7 +170,8 @@ def test_the_start_verbs_read_their_skips_under_their_own_name():
     opts = (SRC / "cli" / "fleet" / "start_override_opts.py").read_text()
     for call in VERB_READERS.values():
         assert call in lifecycle, call
-    assert "_overrides(verb, override, reason" in lifecycle
+    # the reason --no-lock leaves to the overrides (start_override_opts.lock_request, #3484)
+    assert "_overrides(verb, override, left" in lifecycle
     assert "given = safety.given(command, names, reason)" in opts
 
 

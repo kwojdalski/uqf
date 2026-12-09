@@ -323,7 +323,10 @@ def test_the_real_tree_takes_a_declared_skip(monkeypatch):
     """`uqs start` under a declaration: in its help, nothing else changed."""
     _with(monkeypatch, set(), dataclasses.replace(GUARD, commands=("start", "restart")))
     for path in (["start"], ["restart"]):
-        out = " ".join(runner.invoke(cli.app, [*path, "--help"]).output.split())
+        # wide: at CI's 80 columns the --lock/--no-lock pair's column cuts long names short
+        out = " ".join(
+            runner.invoke(cli.app, [*path, "--help"], env={"COLUMNS": "200"}).output.split()
+        )
         assert "--skip-test-guard" in out and "Skips the test guard" in out
     assert "--skip-test-guard" not in runner.invoke(cli.app, ["stop", "--help"]).output
 

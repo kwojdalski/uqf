@@ -25,6 +25,7 @@ from uqs.stack import (
     gateway_access,
     generated,
     qtree,
+    start_extras,
     start_lines,
     start_overrides,
     start_policy,
@@ -38,6 +39,7 @@ from uqs.stack.hdb_fill import fill_hdb_partitions
 from uqs.stack.hdb_types import declared_schema
 from uqs.stack.housekeeping import write_housekeeping_config
 from uqs.stack.launcher import torq_launcher
+from uqs.stack.no_lock import NoLock
 from uqs.stack.prerequisites import check_prerequisites
 from uqs.stack.procs import effective_process_rows
 from uqs.stack.reporter import write_reporter_config
@@ -256,28 +258,19 @@ def _bootstrap_and_run(
         ) from exc
 
 
-#: What `trace=True` appends to each start line, through torq.sh's `-extras`:
-#: the flag uqf's process scripts read to switch source-query tracing on before
-#: their first source request, as torq_backfill.q always has (#2675).
-TRACE_EXTRAS = ("-trace",)
-
-
-def _extras(trace: bool) -> list[str]:
-    """torq.sh's `-extras` for a start or restart: `-trace`, or nothing."""
-    return ["-extras", *TRACE_EXTRAS] if trace else []
-
-
 def start(
     paths: UqsPaths,
     procs: str = "all",
     base_port: int | None = None,
     trace: bool = False,
+    no_lock: NoLock | None = None,
     **kw: Any,
 ):
     """`selected=` a profile's resolved set; `capture=`, `timeout=` as run_torq_sh.
-    `trace` starts each process with `-trace` (TRACE_EXTRAS)."""
+    `trace` starts each process with `-trace` (TRACE_EXTRAS); `no_lock` with `-no_lock`."""
     kw.setdefault("capture", False)
-    return run_torq_sh(paths, ["start", procs, *_extras(trace)], base_port=base_port, **kw)
+    args = ["start", procs, *start_extras.argv(trace, no_lock)]
+    return run_torq_sh(paths, args, base_port=base_port, **kw)
 
 
 def stop(paths: UqsPaths, procs: str = "all", base_port: int | None = None, **kw: Any):
@@ -290,7 +283,7 @@ def restart(paths: UqsPaths, procs: str = "all", base_port: int | None = None, *
     stops only the startwithall=1 rows it starts again, leaving name-started ones up (#3033)."""
     kw.setdefault("capture", False)
     first = lambda: stop(paths, procs, base_port, capture=kw["capture"], running=False)  # noqa: E731
-    args = ["restart", procs, *_extras(kw.pop("trace", False))]
+    args = ["restart", procs, *start_extras.argv(kw.pop("trace", False), kw.pop("no_lock", None))]
     return run_torq_sh(paths, args, base_port=base_port, before=first, **kw)
 
 
@@ -310,10 +303,11 @@ def print_procs(
     base_port: int | None = None,
     selected: Sequence[str] | None = None,
     trace: bool = False,
+    no_lock: NoLock | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """What `torq.sh print` shows for `procs`, composed without bootstrapping:
-    a dry run writes nothing (stack/start_lines.py, #1880). `trace` as `start`'s."""
-    extras = TRACE_EXTRAS if trace else ()
+    a dry run writes nothing (stack/start_lines.py, #1880). `trace`, `no_lock` as `start`'s."""
+    extras = start_extras.flags(trace, no_lock)
     lines = start_lines.plan(paths, procs, base_port, selected, extras=extras)
     text = "".join(f"{line.printed()}\n" for line in lines)
     return subprocess.CompletedProcess(["print", procs], 0, text, "")

@@ -409,7 +409,7 @@ uqs job backfill demo_deals_backfill --source-version v1 --date 2026-09-13 --no-
 
 It takes no worker instance lock, no HDB claim, exclusive hold or sym mutex,
 and, with `--attachment`, no attachment file lock. The ledgers' own brief file
-locks stay, because they protect the worker's files, not the HDB. A TorQ
+locks stay, because they protect the worker's files, not the HDB. Another
 process, a compression or another `uqs` command is not affected: only the run
 that asked skips what it would have taken, and nothing is saved, so the next run
 is locked again. An unlocked run writing alongside compression, end of day or
@@ -418,6 +418,22 @@ at WARN when it starts; `--mode plan` shows a `LOCKS` line; an attached run adds
 a `no-lock` entry to its `backfill_overrides.jsonl` (`uqs job attachment show`
 lists it), and a run in a stack adds one to the runtime's
 `start_overrides.jsonl`. It is not available with `--writer`.
+
+### Starting processes without locks
+
+`uqs start PROCS --no-lock` and `uqs restart PROCS --no-lock` (`--reason TEXT`
+says why) start those processes without their locks: the pipeline and stream
+writers, the HDB fence in `wdb1` and `sort1` (savedown and end of day take no
+sym mutex and no exclusive hold) and compression in `housekeeping1` (no
+partition claim, no root hold for its reload). The flag goes on their start line
+as `-no_lock` (the reason as `-lock_reason`, hex-encoded), so only the processes
+that command starts are affected, and nothing is saved: the next start without
+it is locked again, and `uqs restart` without it puts the locks back. A process
+that takes no locks ignores it. Each process logs `locks lifted for this run` at
+WARN when it starts, the command warns about the risk, and each use adds an
+entry naming the processes and the reason to the runtime's
+`start_overrides.jsonl`. The risk is the backfill's: a process writing alongside
+compression, end of day or another writer can corrupt a partition.
 
 ## Replaying a tickerplant log
 

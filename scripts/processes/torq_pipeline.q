@@ -122,7 +122,7 @@ check_cycles:0W
 / Says so on stdout before and after, with the time it took: .qetl.log is one of
 / the files being loaded, so it cannot report its own load, and a process
 / that dies here otherwise leaves a log with no line from uqf at all. Then
-/ applies -verbose and -trace (see apply_log_flags) and loads the source
+/ applies -verbose and -trace (see apply_log_flags), -no_lock (.qetl.io.use_no_lock) and loads the source
 / settings (see load_source_settings), so a traced process traces its first
 / source request.
 load_uqf:{[only]
@@ -140,6 +140,9 @@ load_uqf:{[only]
     if[not outcome~`ok; '"qtorq.load_uqf: could not load uqf and its ETL tree: ",outcome];
     -1 string[.z.p]," | qtorq: uqf tree loaded in ",string[elapsed_ms t0],"ms";
     apply_log_flags .Q.opt .z.x;
+    / `uqs start --no-lock` (#3484): the process takes none of the locks the coordinator and its instance lock
+    / would take, as a backfill's -no_lock does - never saved, so the next start is locked again.
+    .qetl.io.use_no_lock .Q.opt .z.x;
     load_source_settings[];
     }
 

@@ -34,6 +34,11 @@
 if[not all `locked_within`sym_locked_within in key `.qetl.io;
     '"uqs_hdb_fence: load src/etl/core/backfill_state.q, lock_wait.q, io_hdb.q and io_hdb_claims.q before this file"];
 
+/ `uqs start wdb1 --no-lock` (#3484): -no_lock lifts this process's locks, so its savedowns and end of day take
+/ no sym mutex and no exclusive hold (locked_within and sym_locked_within skip them). Never saved: the next
+/ start is locked again.
+.qetl.io.use_no_lock .Q.opt .z.x;
+
 / How long end of day, and a savedown, wait for uqf's maintenance before they fail, loudly. Long: a
 / failed end of day is a day not saved.
 .qtorq.fence.wait:0D06:00

@@ -344,7 +344,9 @@
 / THE OPT-OUT. A run may lift every lock this coordinator and the worker's instance lock take, for itself alone: a
 / process-global switch (.qetl.job.bounded.state.locks_lifted) that the three entry points above and
 / acquire_lock/release_lock read. The claim and exclusive-take primitives stay as they are, so a tool that
-/ takes a hold directly (`uqs data` commands, uqs_hdb_fence.q, a compression) is never lifted, and only the process
+/ takes a hold directly (`uqs data` commands, through scripts/hdb/lock.q) is never lifted. A process that goes
+/ through the three entry points - a pipeline, a stream, uqs_hdb_fence.q's savedowns and end of day, a compression - lifts
+/ them with its own -no_lock (`uqs start --no-lock`, `uqs job backfill --no-lock`), and only the process
 / that asked skips what it would have taken. A ledger's own brief mutex (with_file_lock) is kept: it protects the
 / worker's own files, not the HDB. Arguments are still validated, so a typo in a resource fails as it would locked.
 

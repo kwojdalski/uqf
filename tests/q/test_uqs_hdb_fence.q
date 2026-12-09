@@ -90,3 +90,40 @@
     .qunit.assertEquals[got;`trade;"it returns what the original does"];
     .qunit.assertEquals[.qt.qtorq.fence.seen;enlist 10b;"its .Q.en runs under the sym mutex, not the root"];
     .qunit.assertEquals[.qt.qtorq.fence.held[];00b;"which is given up after"]}
+
+/ `uqs start wdb1 --no-lock` (#3484): the flag on the start line lifts the fence's own savedown and end-of-day
+/ locks. Proved in a child q, because the flag is read from the process's own command line: it loads the
+/ coordinator and the fence as wdb1 does, runs both wrappers, and says what was held while they ran.
+.qt.qtorq.fence.probe:{[flag]
+    f:"build/test-fence/probe.q";
+    (hsym `$f) 0: (
+        "\\l src/etl/core/log.q";
+        "\\l src/etl/core/status.q";
+        "\\l src/etl/core/backfill_state.q";
+        "\\l src/etl/core/lock_wait.q";
+        "\\l src/etl/core/io_hdb.q";
+        "\\l src/etl/core/io_hdb_claims.q";
+        ".wdb.hdbsettings:(`compression`hdbdir)!(();hsym `$\"build/test-fence/probe_hdb\");";
+        "held:{r:.wdb.hdbsettings`hdbdir; string sum (not ()~key hsym `$.qetl.io.hdb_sym_lock r; not ()~key hsym `$.qetl.io.hdb_lock r)};";
+        ".wdb.savetables:{[dir;pt;forcesave;tablename] -1 \"savedown held \",.wdb.held[]; tablename};";
+        ".wdb.endofdaysort:{[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod] -1 \"eod held \",.wdb.held[]; pt};";
+        ".wdb.inittable:{[t;pt] t};";
+        ".wdb.idbreload:{[pt] pt};";
+        ".wdb.held:held;";
+        "\\l scripts/processes/uqs_hdb_fence.q";
+        "-1 \"lifted \",string `int$.qetl.io.locks_lifted[];";
+        ".wdb.savetables[`:x;2026.01.02;0b;`trade];";
+        ".wdb.endofdaysort[`:x;2026.01.02;()!();`default;();.wdb.hdbsettings;`part];";
+        "exit 0");
+    system "rm -rf build/test-fence/probe_hdb*";
+    system "env UQF_STATUS_DIR=build/test-fence/status ",.qt.support.q_interpreter[]," ",f," ",flag," -q < /dev/null 2>&1"}
+
+.qt.qtorq.fence.test_the_start_flag_no_lock_lifts_the_fences_locks:{[t]
+    locked:.qt.qtorq.fence.probe "";
+    lifted:.qt.qtorq.fence.probe "-no_lock";
+    .qunit.assertTrue[any locked like "lifted 0";"a start without the flag leaves the locks on"];
+    .qunit.assertTrue[any locked like "savedown held 1";"and a savedown holds the sym mutex"];
+    .qunit.assertTrue[any locked like "eod held 2";"and end of day the root lock too"];
+    .qunit.assertTrue[any lifted like "lifted 1";"-no_lock lifts the process's locks"];
+    .qunit.assertTrue[any lifted like "savedown held 0";"a savedown then takes no sym mutex"];
+    .qunit.assertTrue[any lifted like "eod held 0";"and end of day takes no root lock"]};

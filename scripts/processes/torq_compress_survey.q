@@ -40,6 +40,12 @@
 
 \d .
 
+/ `uqs start housekeeping1 --no-lock` (#3484): -no_lock lifts this process's claims and holds, so a compression
+/ takes no partition claim and no root hold for its reload. Never saved: the next start is locked again.
+/ housekeeping1 loads this after io_hdb_claims.q (CMP_PROCESS_LOAD); the plain-q loaders of the tests and docs
+/ load it before the ETL tree, and take no flag.
+if[`use_no_lock in key `.qetl.io; .qetl.io.use_no_lock .Q.opt .z.x];
+
 / A minage no partition reaches: the age of a partition 2,700 years old.
 .qtorq.compress.never:1000000i
 

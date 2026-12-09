@@ -360,3 +360,10 @@
     `.qetl.coverage.read_disk set keep 1;
     .qunit.assertEquals[none;0Nd;"no ledger, nothing written"];
     .qunit.assertEquals[lately;2026.03.04;"the claim recorded a day ago counts, the one a month ago does not"]};
+
+/ `uqs start housekeeping1 --no-lock` (#3484): the survey, loaded after the coordinator as housekeeping1 loads it,
+/ applies the start line's -no_lock, so its partition claims and root hold are lifted; without it they are not.
+.qt.qtorq.compress.survey.test_the_start_flag_no_lock_lifts_its_locks:{[t]
+    run:{[flags] system "(env ",.qt.support.q_interpreter[]," tests/q/run_torq_compress_flags.q ",flags," -q < /dev/null 2>&1)"};
+    .qunit.assertTrue[any run[""] like "LOCKS_LIFTED 0";"locked without the flag"];
+    .qunit.assertTrue[any run["-no_lock"] like "LOCKS_LIFTED 1";"-no_lock lifts them"]};
