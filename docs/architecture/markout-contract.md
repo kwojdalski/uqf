@@ -53,7 +53,7 @@ memory-mapped partition. A (`sym`, `source`) is on one clock.
 offset) over the flat keys by `aj`, TRANSFORM of one book, COMBINE across
 venues. The spec's `reference` key names it (default `best_top`: every venue,
 the latest book within `max_age`, level 0, the best bid and ask). `best_top` is
-what `contract_version` 2 means, so it adds nothing to `config_id`; any other
+what `contract_version` 3 means, so it adds nothing to `config_id`; any other
 variant is recorded in full in the configuration snapshot.
 
 ## Datasets
@@ -230,8 +230,17 @@ Not part of the contract.
   `version` (the convention version), and pip value per trade in quote currency.
   `price_t0`/`price_t1` duplicate `price`/`ref_t0`/`ref_t1` on `total` and
   `execution` rows; both are kept so FX's rows reproduce exactly.
-- **Crypto:** `markout_bps` and fee-adjusted measures computed from `fee` and
-  `fee_ccy`, both already on `executions`.
+- **Crypto:** `crossed_ref` (a boolean: the reference was crossed, best bid
+  above best ask, at t0 or at the horizon; a caveat on a priced row, never a
+  status - #3476), `markout_bps` and fee-adjusted measures computed from `fee`
+  and `fee_ccy`, both already on `executions`. `crossed_ref` follows the core's
+  columns and precedes the measures, on `crypto_markout` and
+  `crypto_trade_markout`. FX and equity rows do not carry it: their reference is
+  one declared chain. A crypto spec with `quote_group` takes best bid and best
+  ask independently across routes, so the combined book can cross; a single book
+  (or a cross's chain) is flagged the same way when it is crossed itself. The
+  core computes it from the reference's sides at each instant (the domain
+  declares `flag_crossed`); a null side is not crossed.
 - **Equity:** the declared benchmark and session fields.
 
 ## Configuration snapshots
@@ -328,7 +337,8 @@ never reads as a market move (#3144):
   that have a book then.
 
 Best bid and best ask are taken independently, so the synthetic book can be
-crossed; its mid is used as it is. The crypto domain uses both (`cross_quote`,
+crossed; its mid is used as it is, and the crypto contract's `crossed_ref`
+column says so (below). The crypto domain uses both (`cross_quote`,
 `cross_listed`, `quote_group`; see [markouts](../services/markouts.md)).
 
 **For conversion** the resolver gives the rate's leg, a `market_data` sym, and
@@ -344,7 +354,11 @@ currency. A resolver that cannot supply one reports the instrument as not `ok`.
 which books exist, which is what lets readiness and scoring agree.
 
 **The reference.** The core builds it with no FX knowledge: each leg's level-0
-book per source at or before the instant; the best bid and ask across sources no
+book per source at or before the instant (at t0, strictly before the fill: the
+instant is `source_time` less one nanosecond, so a book stamped at the fill's
+own nanosecond, which the fill may have caused, never sets `ref_t0`, #3477; the
+horizons are read at `source_time + horizon` as before, so a zero horizon still
+sees the book at the fill's instant); the best bid and ask across sources no
 older than `max_age`; each leg oriented by `invert`, then chained; the mid of
 the chain. A single leg with no inversion is the plain best mid across sources.
 A leg whose bid, ask or mid is present but not positive and finite - a vendor's
@@ -541,11 +555,13 @@ trades), so a day whose books landed before its fills is not planned early
 whose recorder lags the rest is still scored `unavailable` and covered.
 
 An HDB twin reads, for each probe, the latest top of book at or before the
-instant. A spec whose reference needs anything else - an `offset`, a `match`, a
-transform reading columns beyond the flat top, a ladder combine, or a reference
-policy - is refused by the twin's query
-(`.qetl.mapped.require_probed_reference`) rather than scored `unavailable` over
-the live job's rows.
+instant; its probes are the execution's own instant (rates), one nanosecond
+before it (t0's reference, `.qpipe.transform.markout_routes.probe_offsets`) and
+each horizon, so it reads the book the live job's t0 reads. A spec whose
+reference needs anything else - an `offset`, a `match`, a transform reading
+columns beyond the flat top, a ladder combine, or a reference policy - is
+refused by the twin's query (`.qetl.mapped.require_probed_reference`) rather
+than scored `unavailable` over the live job's rows.
 
 The live job needs no such hook. Its `ready_on` `both` waits for each leg to
 cover the horizon, and an execution whose legs never do is expired, not
@@ -570,22 +586,31 @@ published
 5. **`rates` is keyed by quote currency**, because one crypto dataset can hold
    USDT, USDC and BTC-quoted pairs. `report_ccy` is required, with no default.
 6. **`no_rate` nulls only `report_amount`**; `quote_amount` needs no rate.
-7. **The contract version is `contract_version`, a `long` starting at 1, now 2
-   (#3470)**, kept apart from FX's `version`.
+7. **The contract version is `contract_version`, a `long` starting at 1, now 3
+   (#3470, #3476, #3477)**, kept apart from FX's `version`.
+8. **A crossed crypto reference is flagged, not refused (CORE-12, #3476).**
+   `crossed_ref` is 1b when the combined best bid exceeds the best ask at t0 or
+   at the horizon; the row stays priced and its status is unchanged.
+9. **t0 reads strictly before the fill (CORE-17, #3477)**, for every domain, as
+   of `source_time` less one nanosecond. Horizons are unchanged. A reference
+   policy's rule is still selected at the fill's own instant; money rates
+   (`rate_timing`) are read at the fill's instant as before. `max_age` is
+   measured from the shifted instant, so the freshness window at t0 reaches one
+   nanosecond further back than the fill's.
+
+Both moved `contract_version` from 2 to 3, so every row's `config_id` changed
+(FX and equity too); stored history is re-scored by a re-backfill, and an
+existing HDB partition gets the `crossed_ref` column through
+`uqs data check --apply`.
 
 ## Open decisions
 
-Three behaviors the 2026-12 bug hunt questioned stand as written, because each
-changes the status vocabulary or a formula, and so the contract version, with
-everything [Versioning](#versioning) says lands with it. Each is pinned by a
-test, so changing one is a decision made on purpose, not a drift (#3171):
+Behaviors the 2026-12 bug hunt questioned stand as written when each changes the
+status vocabulary or a formula, and so the contract version, with everything
+[Versioning](#versioning) says lands with it. Each is pinned by a test, so
+changing one is a decision made on purpose, not a drift (#3171). CORE-12 and
+CORE-17 were decided in 2026-12 and are in the decisions above (8, 9).
 
-- **A crossed synthetic book is scored at its mid (CORE-12).** The best bid and
-  the best ask are taken across routes, and across sources, independently, so
-  the combined book may cross and its mid is still the reference, `ok`. Marking
-  it needs a status or a column. Pinned by
-  `test_a_crossed_synthetic_book_across_routes_is_scored_at_its_mid`
-  (`test_crypto_markout_routes.q`).
 - **A null size is `no_size` (CORE-16, open question 13, decided #3470).** The
   row keeps `move`, `ref_t0`, `ref_t1` and the domain measures; `quote_amount`
   and `report_amount` are null. Zero, negative and infinite sizes are still
@@ -593,7 +618,3 @@ test, so changing one is a decision made on purpose, not a drift (#3171):
   row's `config_id` changed; stored history is re-scored by a re-backfill.
   Pinned by `test_a_null_size_is_no_size_with_null_money`
   (`test_markout_core.q`).
-- **t0 is at or before the fill (CORE-17).** A book stamped at the fill's own
-  nanosecond, which the fill may have caused, sets `ref_t0`. Reading strictly
-  before is a formula change in the reference variant's select. Pinned by
-  `test_a_book_at_the_fills_own_nanosecond_sets_ref_t0` (`test_markout_core.q`).

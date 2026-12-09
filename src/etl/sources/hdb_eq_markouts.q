@@ -95,7 +95,7 @@
     early:.qpipe.transform.eq_markout_outputs.lookback[];
     lb:.qetl.source.reference_lookback[.qpipe.source.hdb_eq_markouts.source_name;spec`max_age;early];
     legs:.qpipe.transform.markout_core.legs_of[.qpipe.transform.eq_domain.domain;spec;deals];
-    probes:.qetl.mapped.probes[legs;deals`source_time;.qpipe.transform.markout_core.horizons_of spec];
+    probes:.qetl.mapped.probes[legs;deals`source_time;.qpipe.transform.markout_routes.probe_offsets spec];
     `executions`market_data!(deals;.qetl.mapped.read_books[h;probes;range_from-lb;skew;ven])}
 
 / How far the HDB holds both inputs: the equity books' reach less the furthest horizon, and no
@@ -140,14 +140,14 @@
         size:100 50 10 1e6; price:271.5 271.75 643.25 1.1; fill_id:("e1";"e2";"e3";"e4");
         fee:0.35 0.2 0.1 0f; fee_ccy:4#`USD; clock:`venue`receipt`venue`receipt)}
 
-/ The books: AAPL on XNAS around the first fill (271.25/271.50 at 15:00:00, then 271.50/271.75 at
+/ The books: AAPL on XNAS around the first fill (271.25/271.50 at 14:59:59, a second before the fill - t0 reads strictly before it - then 271.50/271.75 at
 / 15:00:03, 271.75/272.00 at 15:00:20 and 272.00/272.25 at 15:00:50), META on XNAS around the
 / close (642.75/643.25 at 20:59:49, 642.25/642.75 at 20:59:54, and 640.75/641.25 at 21:00:20, after
 / it), and a EURUSD book on another source, which the equity venues' filter leaves out.
 / @return the books, as the HDB's market_data holds them
 / @eg count .qpipe.source.hdb_eq_markouts.raw_market_data[]  ->  8
 .qpipe.source.hdb_eq_markouts.raw_market_data:{[]
-    ([] source_time:2026.02.25D15:00:00 2026.02.25D15:00:03 2026.02.25D15:00:20 2026.02.25D15:00:50 2026.02.25D20:59:49 2026.02.25D20:59:54 2026.02.25D21:00:20 2026.02.25D15:00:00;
+    ([] source_time:2026.02.25D14:59:59 2026.02.25D15:00:03 2026.02.25D15:00:20 2026.02.25D15:00:50 2026.02.25D20:59:49 2026.02.25D20:59:54 2026.02.25D21:00:20 2026.02.25D14:59:59;
         sym:`AAPL`AAPL`AAPL`AAPL`META`META`META`EURUSD;
         source:(7#`XNAS),`a;
         market:(7#`equity),`fx;

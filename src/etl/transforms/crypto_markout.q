@@ -57,6 +57,14 @@
 / sym QUOTE-REPORT (USDT-USD), never inverted, when a spec's rates names a
 / source for it. A fixed rate (USDT = 1 USD) is the spec's, never assumed here.
 / .
+/ THE CAVEAT, a domain column on the core's rows (#3476).
+/ .
+/   crossed_ref      1b when the reference was crossed - best bid above best ask - at t0 or at the horizon. With
+/                    quote_group the best bid and best ask are taken independently across routes, so the combined
+/                    book can be crossed; a single book, or a cross's chain of them, is flagged the same way
+/                    when it is crossed itself. The row is still priced and its status unchanged: it is a caveat, not a
+/                    disposition. The core computes it (flag_crossed in the domain dictionary, markout_core.q).
+/ .
 / THE MEASURES, domain columns on the core's rows. move is the core's
 / side*(ref-price).
 / .
@@ -306,7 +314,7 @@
 
 / The crypto domain, as the core takes it (the way .qpipe.transform.fx_domain.domain
 / is): resolve (per symbol), resolve_at (per symbol and venue), convert, and the three optional spec keys
-/ (cross_quote, cross_listed, quote_group; see the header). A fee-adjusted measure is a
+/ (cross_quote, cross_listed, quote_group; see the header) and flag_crossed (the crossed_ref column). A fee-adjusted measure is a
 / presentation column, so there is no attribute and no availability rule.
 / revision is the rules that price a pair - BASE-QUOTE parsed from the symbol, the
 / conversion pair BASE-REPORT - recorded by the configuration snapshot (#1999); bump
@@ -316,6 +324,6 @@
 
 / datasets: crypto_markout (our own fills) and crypto_trade_markout (public trades, #3013) are scored under this one
 / domain and the same spec, so one configuration snapshot explains both and each is listed under it.
-.qpipe.transform.crypto_markout.domain:`resolve`resolve_at`convert`keys`optional`validate`name`revision`datasets!(.qpipe.transform.crypto_markout.resolve;.qpipe.transform.crypto_markout.resolve_at;.qpipe.transform.crypto_markout.convert;.qpipe.transform.crypto_markout.optional_keys;.qpipe.transform.crypto_markout.optional_keys;.qpipe.transform.crypto_markout.validate;`crypto;.qpipe.transform.crypto_markout.revision;`crypto_markout`crypto_trade_markout)
+.qpipe.transform.crypto_markout.domain:`resolve`resolve_at`convert`keys`optional`validate`name`revision`datasets`flag_crossed!(.qpipe.transform.crypto_markout.resolve;.qpipe.transform.crypto_markout.resolve_at;.qpipe.transform.crypto_markout.convert;.qpipe.transform.crypto_markout.optional_keys;.qpipe.transform.crypto_markout.optional_keys;.qpipe.transform.crypto_markout.validate;`crypto;.qpipe.transform.crypto_markout.revision;`crypto_markout`crypto_trade_markout;`crossed_ref)
 
 \d .

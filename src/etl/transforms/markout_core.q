@@ -61,6 +61,12 @@
 /                        at0, at1 of per-leg tables bid, ask (oriented), mid
 /                        (the leg's own) at the execution and at the horizon. The
 /                        core adds the money, the conversion and the statuses.
+/   flag_crossed  optional  a symbol: the name of a boolean column the core appends after the core's and
+/                        the attribute's columns, set on every row of an (execution, horizon) when the
+/                        reference it read at t0 or at the horizon was crossed (best bid above best ask).
+/                        The row's status is unchanged: a caveat, not a disposition (#3476). Absent, the
+/                        domain's result has no such column (FX and equity, whose references are one
+/                        chain, do not declare it).
 / .
 / ROUTES. A resolution row may carry three more columns, all or none: routes (a list of
 / routes, each a list of market_data syms chained as legs is), route_invert (the matching
@@ -248,11 +254,12 @@
 / @eg .qpipe.transform.markout_core.wait[enlist[`horizons]!enlist -0D00:00:01 0D00:00:10;0D00:00:01]  ->  0D00:00:10
 .qpipe.transform.markout_core.wait:{[spec;settle] settle|max .qpipe.transform.markout_core.horizons_of spec}
 
-/ How far BEFORE an execution the reference is read: the most negative horizon, or none.
+/ How far BEFORE an execution the reference is read: the most negative horizon, or the nanosecond t0's book is read
+/ before the fill (#3477), whichever is more.
 / @param spec the spec
-/ @return a timespan of zero or more
+/ @return a timespan of at least the t0 lag
 / @eg .qpipe.transform.markout_core.lookback[enlist[`horizons]!enlist -0D00:00:30 0D00:00:01]  ->  0D00:00:30
-.qpipe.transform.markout_core.lookback:{[spec] 0D|neg min .qpipe.transform.markout_core.horizons_of spec}
+.qpipe.transform.markout_core.lookback:{[spec] .qpipe.transform.markout_routes.t0_lag|neg min .qpipe.transform.markout_core.horizons_of spec}
 
 / How far AFTER an execution the reference is read: the furthest horizon, or none.
 / @param spec the spec
@@ -616,7 +623,7 @@
 / Private: a prepared calculation scored under one validated spec (one variant), inside calc's checking scope.
 / @private
 .qpipe.transform.markout_core.score_prepared:{[domain;spec;p]
-    if[0=count p`exe; :0#.qpipe.transform.markout_core.result];
+    if[0=count p`exe; :.qpipe.transform.markout_routes.flagged[domain;0#.qpipe.transform.markout_core.result;`long$();()]];
     exe:p`exe; fr:p`fr; lg:p`lg; tob:p`tob; rt:p`rt; ma:spec`max_age; vr:spec`reference;
     / t0 and t1 are priced independently (a policy selects a rule per instant); t0 once per execution, expanded (#3102)
     r0:.qpipe.transform.markout_routes.t0_refs[domain;spec;tob;fr;lg;count exe;ma;vr];
@@ -648,7 +655,9 @@
     c:`ri`ord xasc c;
     out:.qpipe.transform.markout_core.finish[.qpipe.transform.config_markout.id[domain;spec];fr;rt;c];
     out:(cols .qpipe.transform.markout_core.result)#out;
-    $[count xc; out,'xc#c; out]}
+    out:$[count xc; out,'xc#c; out];
+    / a domain's flag column: set when the reference at either instant of the row's pair was crossed (#3476)
+    .qpipe.transform.markout_routes.flagged[domain;out;c`ri;(rf`crossed0) or rf`crossed1]}
 
 / The top of book in the order the core requires, for an INPUT THAT IS NOT ALREADY IN IT: a live job's buffer
 / (rows in arrival order) or a hand-built example. A table that is arranged - what a twin's source reads from the

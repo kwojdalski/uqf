@@ -134,7 +134,7 @@
     base:([] time:n#2026.09.17D10:00:10; source_time:n#2026.09.17D10:00:00; clock:n#`venue; venue:n#`a;
         sym:n#`$"BTC-USDT"; horizon:h; kind:k; step:n#0; price:n#62000f; quote_ccy:n#`USDT; ref_t0:n#62006f;
         ref_t1:62006 62006 62015 62015f; rate:n#1f; rate_source:n#`fixed; rate_sym:n#`; rate_time:n#0Np;
-        config_id:n#.qpipe.transform.crypto_markout_outputs.config_id; fee_quote:n#0f; fee_bps:n#0f);
+        config_id:n#.qpipe.transform.crypto_markout_outputs.config_id; crossed_ref:n#0b; fee_quote:n#0f; fee_bps:n#0f);
     t1:update fill_id:n#enlist "t1", side:n#1, size:n#0.25, move:mv, quote_amount:0.25*mv, report_amount:0.25*mv, status:n#`ok,
         markout_bps:10000*mv%62000, markout_net_bps:(10000*6%62000;0n;10000*15%62000;0n) from base;
     t2:update fill_id:n#enlist "t2", side:n#0, size:n#0.1, move:n#0n, quote_amount:n#0n, report_amount:n#0n, status:n#`unknown_side,

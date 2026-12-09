@@ -3958,6 +3958,9 @@ qpipe.transform.markout_layouts,require_spec,function,1,spec
 qpipe.transform.markout_layouts,unnest,function,1,nst
 qpipe.transform.markout_layouts,wide,function,2,spec lng
 qpipe.transform.markout_routes,chain_sides,function,1,books
+qpipe.transform.markout_routes,crossed,function,2,bid ask
+qpipe.transform.markout_routes,probe_offsets,function,1,spec
+qpipe.transform.markout_routes,t0_lag,value,,
 qpipe.transform.markout_variants,calc,function,5,domain spec exe md names
 qpipe.transform.markout_variants,ids,function,3,domain spec names
 qpipe.transform.markout_variants,pin,function,4,domain spec names reason

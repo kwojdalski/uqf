@@ -90,7 +90,7 @@
 
 / How far BEFORE a fill the reference is read: the most negative horizon, or none.
 / @return a timespan of zero or more
-/ @eg .qpipe.transform.crypto_markout_outputs.lookback[]  ->  0D00:00:00
+/ @eg .qpipe.transform.crypto_markout_outputs.lookback[]  ->  0D00:00:00.000000001
 .qpipe.transform.crypto_markout_outputs.lookback:{[]
     .qpipe.transform.markout_core.lookback .qpipe.transform.crypto_markout_outputs.job_spec}
 
@@ -161,10 +161,10 @@
     ([] source_time:enlist 2026.09.17D10:00:00; venue:enlist `a; sym:enlist `$"BTC-USDT"; side:enlist 1;
         size:enlist 0.25; price:enlist 62000f; fee:enlist 15.5; fee_ccy:enlist `USDT; fill_id:enlist "f1"; clock:enlist `venue)}
 
-/ Two venues' books around it: both quote at the fill, then only a does, nine seconds later.
+/ Two venues' books around it: both quote a second before the fill (t0 reads strictly before it, #3477), then only a does, nine seconds after.
 / @private
 .qpipe.transform.crypto_markout_outputs.sample_books:{[]
-    ([] source_time:2026.09.17D10:00:00 2026.09.17D10:00:00 2026.09.17D10:00:09;
+    ([] source_time:2026.09.17D09:59:59 2026.09.17D09:59:59 2026.09.17D10:00:09;
         sym:3#`$"BTC-USDT"; source:`a`b`a;
         bid:62000 62004 62010f;
         ask:62010 62008 62020f;
@@ -179,7 +179,7 @@
         price:n#62000f; quote_ccy:n#`USDT; ref_t0:n#62006f; ref_t1:62006 62006 62015 62015f;
         move:6 6 15 6f; quote_amount:1.5 1.5 3.75 1.5; rate:n#1f; rate_source:n#`fixed;
         rate_sym:n#`; rate_time:n#0Np; report_amount:1.5 1.5 3.75 1.5;
-        status:n#`ok; config_id:n#.qpipe.transform.crypto_markout_outputs.config_id;
+        status:n#`ok; config_id:n#.qpipe.transform.crypto_markout_outputs.config_id; crossed_ref:n#0b;
         markout_bps:10000*6 6 15 6f%62000; fee_quote:n#15.5; fee_bps:n#10f;
         markout_net_bps:(-10+(10000*6%62000);0n;-10+(10000*15%62000);0n))}
 
@@ -189,7 +189,7 @@
 / .
 / All worked by hand; none is read back from the function it checks.
 / .
-/ A buy of 0.25 BTC at 62000 against two venues. At the fill a quotes 62000/62010 and b
+/ A buy of 0.25 BTC at 62000 against two venues. A second before the fill a quotes 62000/62010 and b
 / 62004/62008: the best bid and ask are b's, mid 62006. +1s: the same books are the
 / latest, so 62006. +10s: b's book is ten seconds old, past the five-second max_age, and
 / a's 9s-old book 62010/62020 is the only one: mid 62015. Moves 6 and 15 on the total; 6 on the

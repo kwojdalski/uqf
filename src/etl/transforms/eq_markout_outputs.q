@@ -263,7 +263,7 @@
 
 / How far BEFORE a fill the reference is read: the most negative horizon, or none.
 / @return a timespan of zero or more
-/ @eg .qpipe.transform.eq_markout_outputs.lookback[]  ->  0D00:00:00
+/ @eg .qpipe.transform.eq_markout_outputs.lookback[]  ->  0D00:00:00.000000001
 .qpipe.transform.eq_markout_outputs.lookback:{[]
     .qpipe.transform.markout_core.lookback .qpipe.transform.eq_markout_outputs.job_spec}
 
@@ -331,10 +331,10 @@
     ([] source_time:enlist 2026.02.25D15:00:00; venue:enlist `XNAS; sym:enlist `AAPL; side:enlist 1;
         size:enlist 100f; price:enlist 271.5; fill_id:enlist "e1"; clock:enlist `venue)}
 
-/ XNAS's AAPL books around it: a touch at the fill, then re-quoted at +3s, +20s and +50s.
+/ XNAS's AAPL books around it: a touch a second before the fill (t0 reads strictly before it, #3477), then re-quoted at +3s, +20s and +50s.
 / @private
 .qpipe.transform.eq_markout_outputs.sample_books:{[]
-    ([] source_time:2026.02.25D15:00:00 2026.02.25D15:00:03 2026.02.25D15:00:20 2026.02.25D15:00:50;
+    ([] source_time:2026.02.25D14:59:59 2026.02.25D15:00:03 2026.02.25D15:00:20 2026.02.25D15:00:50;
         sym:4#`AAPL; source:4#`XNAS;
         bid:271.25 271.5 271.75 272f;
         ask:271.5 271.75 272 272.25f;

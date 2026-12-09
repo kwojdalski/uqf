@@ -25,6 +25,16 @@
 / Best bid and best ask are still taken independently across the routes, so the synthetic book can be crossed and its
 / mid is used as it is.
 / .
+/ .
+/ A CROSSED REFERENCE IS FLAGGED, NOT REFUSED (#3476). `crossed` says whether a side pair is crossed (bid above ask), and the refs
+/ carry crossed0 and crossed1: whether the reference that priced each instant was. A domain that names a flag column
+/ (markout_core.q, flag_crossed) gets one boolean per row, set when either instant's reference is crossed - the row stays
+/ priced, the flag is the caveat. A single chain is held to the same test as the routed book: one crossed venue book
+/ crosses it just as the independent best bid and best ask across routes can.
+/ .
+/ THE t0 REFERENCE IS THE BOOK STRICTLY BEFORE THE FILL (#3477): t0_refs reads at source_time less one nanosecond, so a book
+/ stamped at the fill's own instant - often the fill's own impact - never sets it. Horizons are read at t0+h as before.
+/ .
 / Everything here is called by markout_core.q at run time, never at load, so the load order of the two files
 / does not matter.
 
@@ -86,6 +96,37 @@
 .qpipe.transform.markout_routes.expand:{[ex;x]
     $[99h=type x; (key x)!.qpipe.transform.markout_routes.expand[ex;] each value x; 98h=type x; x ex; 0h=type x; .qpipe.transform.markout_routes.expand[ex;] each x; x ex]}
 
+/ Whether a pair of sides is crossed: a bid above its ask. Null sides (a book that is missing or a voided instant) are
+/ not crossed - there is no book to be crossed.
+/ @param bid best bids, a float per row
+/ @param ask best asks, a float per row
+/ @return a boolean per row
+/ @eg .qpipe.transform.markout_routes.crossed[1.2 1.0 0n 1.0;1.1 1.0 1.0 0n]  ->  1000b
+.qpipe.transform.markout_routes.crossed:{[bid;ask]
+    (not null bid) and (not null ask) and bid>ask}
+
+/ How far before the fill t0 reads: one nanosecond, so the as-of lands on the book strictly before source_time (#3477).
+.qpipe.transform.markout_routes.t0_lag:0D00:00:00.000000001
+
+/ The offsets from an execution at which the core asks the market a question, beyond the execution's own instant (which
+/ rates read): t0's reference one nanosecond before it (#3477), then every horizon. What a twin's source hands
+/ .qetl.mapped.probes as its horizons, so it reads the book the core reads and no other - live and backfill price one set.
+/ @param spec dict with a `horizons` key
+/ @return a timespan list: the t0 lag, negated, then the horizons
+/ @throws error when the spec has no horizons or the grid is refused by require_horizons
+/ @eg .qpipe.transform.markout_routes.probe_offsets[enlist[`horizons]!enlist enlist 0D00:00:10]  ->  -0D00:00:00.000000001 0D00:00:10
+.qpipe.transform.markout_routes.probe_offsets:{[spec]
+    (neg .qpipe.transform.markout_routes.t0_lag),.qpipe.transform.markout_core.horizons_of spec}
+
+/ Private: the domain's flag column, appended after the core's and the attribute's columns when the domain names one
+/ (flag_crossed): a boolean per row, the value of its (execution, horizon) frame row. A domain without it is unchanged.
+/ @private
+.qpipe.transform.markout_routes.flagged:{[domain;out;ri;crossed]
+    if[not `flag_crossed in key domain; :out];
+    nm:domain`flag_crossed;
+    / dictionaries joined, not `,'` of two tables: that is () on PeachQ when empty
+    flip (flip out),enlist[nm]!enlist $[count out; `boolean$crossed ri; `boolean$()]}
+
 / Private: the t0 references of a frame, priced ONCE PER EXECUTION and expanded to every horizon row. t0 is the same
 / for all of an execution's horizons (the frame is execution-major, m rows each), so the variant SELECT, the route rates
 / and the leg orientation run over n rows, not n*m (#3102).
@@ -96,27 +137,33 @@
     i:m*til n;
     ex:(til count fr) div m;
     f0:fr i;
+    / strictly before the fill: every book the reference reads - a route's, and the rate converting it - is as-of 1ns earlier
+    tb:f0[`t0]-.qpipe.transform.markout_routes.t0_lag;
+    / a policy's rule is selected at the fill's own instant - it is the rule in force when the fill happened - and applied to the books before it
     pr:.qpipe.transform.markout_core.pricer[vr;tob;ma;f0`sym;f0`t0];
     r:$[`routes in cols f0;
-        .qpipe.transform.markout_routes.route_refs[domain;spec;tob;f0;pr;f0`t0;::];
-        .qpipe.transform.markout_routes.single_t0[f0;(lg`legs)@\:i;(lg`invs)@\:i;pr]];
-    out:`i`ex`ref0`any0`bk0!(i;ex;((r`same)`mid) ex;((r`any)`mid) ex;.qpipe.transform.markout_routes.expand[ex;r`books]);
+        .qpipe.transform.markout_routes.route_refs[domain;spec;tob;f0;pr;tb;::];
+        .qpipe.transform.markout_routes.single_t0[f0;(lg`legs)@\:i;(lg`invs)@\:i;pr;tb]];
+    out:`i`ex`ref0`any0`bk0`crossed0!(i;ex;((r`same)`mid) ex;((r`any)`mid) ex;.qpipe.transform.markout_routes.expand[ex;r`books];
+        (.qpipe.transform.markout_routes.crossed[(r`same)`bid;(r`same)`ask]) ex);
     / a routed frame also carries which routes set each t0 reference, so the horizon is priced over the same ones
     $[`used in key r; out,enlist[`used0]!enlist .qpipe.transform.markout_routes.expand[ex;r`used]; out]}
 
 / Private: one chain's sides at t0 in route_refs' shape: same and any (each a table with mid) and the leg books.
 / @private
-.qpipe.transform.markout_routes.single_t0:{[f0;legs;invs;pr]
-    b:.qpipe.transform.markout_core.leg_books[pr;`legs`invs!(legs;invs);f0`t0;f0`clock];
-    `same`any`books!(([] mid:.qpipe.transform.markout_core.chain_mid[b`same]);([] mid:.qpipe.transform.markout_core.chain_mid[b`any]);b`same)}
+.qpipe.transform.markout_routes.single_t0:{[f0;legs;invs;pr;tb]
+    b:.qpipe.transform.markout_core.leg_books[pr;`legs`invs!(legs;invs);tb;f0`clock];
+    s:.qpipe.transform.markout_routes.chain_sides[b`same];
+    `same`any`books!(([] bid:s`bid; ask:s`ask; mid:.qpipe.transform.markout_core.chain_mid[b`same]);([] mid:.qpipe.transform.markout_core.chain_mid[b`any]);b`same)}
 
 / Private: the references of a route-less domain: the one chain of the legs, at t1 (priced here) and t0 (r0, priced once
 / per execution by t0_refs).
 / @private
 .qpipe.transform.markout_routes.single_refs:{[fr;lg;pr1;r0]
     b1:.qpipe.transform.markout_core.leg_books[pr1;lg;fr`t1;fr`clock];
-    `ref0`ref1`any0`any1`bk0`bk1!(r0`ref0;.qpipe.transform.markout_core.chain_mid[b1`same];
-        r0`any0;.qpipe.transform.markout_core.chain_mid[b1`any];r0`bk0;b1`same)}
+    s1:.qpipe.transform.markout_routes.chain_sides[b1`same];
+    `ref0`ref1`any0`any1`bk0`bk1`crossed0`crossed1!(r0`ref0;.qpipe.transform.markout_core.chain_mid[b1`same];
+        r0`any0;.qpipe.transform.markout_core.chain_mid[b1`any];r0`bk0;b1`same;r0`crossed0;.qpipe.transform.markout_routes.crossed[s1`bid;s1`ask])}
 
 / Private: one route's two sides at an instant, `same` and `any`, in the instrument's own quote currency: the chain of
 / the route's legs, times the conversion of the route's unit to that quote currency (rate of the unit over rate of the
@@ -178,6 +225,7 @@
 / @private
 .qpipe.transform.markout_routes.routed_refs:{[domain;spec;tob;fr;pr1;r0]
     r1:.qpipe.transform.markout_routes.route_refs[domain;spec;tob;fr;pr1;fr`t1;r0`used0];
-    `ref0`ref1`any0`any1`bk0`bk1!(r0`ref0;(r1`same)`mid;r0`any0;(r1`any)`mid;r0`bk0;r1`books)}
+    `ref0`ref1`any0`any1`bk0`bk1`crossed0`crossed1!(r0`ref0;(r1`same)`mid;r0`any0;(r1`any)`mid;r0`bk0;r1`books;
+        r0`crossed0;.qpipe.transform.markout_routes.crossed[(r1`same)`bid;(r1`same)`ask])}
 
 \d .

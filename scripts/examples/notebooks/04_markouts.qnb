@@ -805,7 +805,7 @@
     "    (\"four variants at two instants give eight prices\";(8=count many) and four~distinct many`variant);",
     "    (\"a policy without the weekend rule is refused as a gap on Saturday\";(refused_gap like \"*no rule covers*\") and refused_gap like \"*on sat*\");",
     "    (\"the policy picks morning, afternoon, weekend\";`morning`afternoon`weekend~.qetl.reference.policy.select[`sessions;3#pair;asked]);",
-    "    (\"under the policy f1's ten-second reference is the median 62022.5 and its execution reference best_top's 62002\";(62022.5=row[under_policy;\"f1\";at_10;`total]`ref_t1) and 62002f=row[under_policy;\"f1\";at_10;`total]`ref_t0);",
+    "    (\"under the policy f1's ten-second reference is the median 62022.5 and its execution reference best_top's 62000\";(62022.5=row[under_policy;\"f1\";at_10;`total]`ref_t1) and 62000f=row[under_policy;\"f1\";at_10;`total]`ref_t0);",
     "    (\"the lineage names morning at t0 and afternoon at f1's ten-second t1\";`morning`afternoon~value first select ref_rule_t0, ref_rule_t1 from ((select fill_id, horizon from under_policy),'lineage) where fill_id like \"f1\", horizon=at_10);",
     "    (\"16 rows are scored, none for f5\";(16=count scored) and not any (scored`fill_id) like \"f5\");",
     "    (\"f1's ten-second total moved +17.5, worth 8.75 USDT and 8.75 USD\";(17.5=f1_total`move) and (8.75=f1_total`quote_amount) and 8.75=f1_total`report_amount);",
@@ -829,7 +829,7 @@
     "    (\"an unlisted leg is no_route, not a fallback to ETH-BTC\";(1=count x_refused) and `no_route~first x_refused`reason);",
     "    (\"three stable quotes make one reference: best bid 60000 (USD), best ask 60006.12 (USDC), mid 60003.06 against the pair alone at 60000\";(1e-6>abs (0.5*60000+59400*0.99%0.98)-first exec ref_t0 from x_grouped where horizon=0D00:00:10, kind=`total) and 1e-9>abs 60000f-first exec ref_t0 from x_alone where horizon=0D00:00:10, kind=`total);",
     "    (\"a group quote with no declared rate is refused, never assumed worth 1\";(x_refused_group like \"*USDC*\") and x_refused_group like \"*never assumed*\");",
-    "    (\"a spec without the keys keeps the shipped config_id, and one that states a key has its own\";(.qpipe.transform.crypto_markout_outputs.config_id=`markout_72054757aedb06ab) and not .qpipe.transform.crypto_markout_outputs.config_id=.qpipe.transform.config_markout.id[dom;.qpipe.transform.markout_core.validate[dom;x_group_spec]]));",
+    "    (\"a spec without the keys keeps the shipped config_id, and one that states a key has its own\";(.qpipe.transform.crypto_markout_outputs.config_id=`markout_303f79d7f4a4572d) and not .qpipe.transform.crypto_markout_outputs.config_id=.qpipe.transform.config_markout.id[dom;.qpipe.transform.markout_core.validate[dom;x_group_spec]]));",
     "broken:claims[;0] where not claims[;1];",
     "if[count broken; '\"notebook 4 no longer holds: \",\"; \" sv broken];",
     "`claims_checked`all_hold!(count claims;1b)"
