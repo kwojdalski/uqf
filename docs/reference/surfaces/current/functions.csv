@@ -263,6 +263,7 @@ qetl.io,is_scoped,function,1,root
 qetl.io,kept,function,3,strategy batch row_key
 qetl.io,lift_locks,function,1,reason
 qetl.io,lift_reason,value,,
+qetl.io,lock_wait,function,1,
 qetl.io,locked_within,function,4,root wait f args
 qetl.io,locks_lifted,function,1,
 qetl.io,memory,dict,,
@@ -1357,6 +1358,15 @@ qetl.segment.tools,stored,function,1,id
 qetl.segment.tools,summed,function,3,name c limit
 qetl.segment.tools,through_program,value,,
 qetl.segment.tools,window_rows,function,3,tbl range_from range_to
+qetl.settings,given,dict,,
+qetl.settings,known,function,1,
+qetl.settings,parse,function,2,who words
+qetl.settings,refused,dict,,
+qetl.settings,require,function,3,who given env
+qetl.settings,require_declared,function,2,who decl
+qetl.settings,rules,dict,,
+qetl.settings,run_facts,function,1,
+qetl.settings,start,function,3,who declared opts
 qetl.snapshot,attach,function,1,
 qetl.snapshot,audit,function,1,
 qetl.snapshot,base_cache,dict,,

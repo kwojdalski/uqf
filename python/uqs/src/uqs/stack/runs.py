@@ -310,7 +310,19 @@ def rerun_command(
         + (f" --writer {writer['writer']}" if writer else "")
         + (" --override any-writer" if writer and writer.get("forced") else "")
         + (" --window-order newest-first" if _newest_first(facts) else "")
+        + "".join(f" --set {setting}" for setting in _settings(facts))
     )
+
+
+def _settings(facts: list[dict] | None) -> list[str]:
+    """The `KEY=VALUE` words the run's `--set` gave (#3480), from the `set_<key>` facts q
+    records (.qetl.settings.run_facts). Only what the command line gave is recorded: a worker's
+    declared settings come back on their own when it is re-run."""
+    return [
+        f"{str(f['label'])[4:]}={f['text']}"
+        for f in facts or ()
+        if str(f.get("label")).startswith("set_")
+    ]
 
 
 def _newest_first(facts: list[dict] | None) -> bool:

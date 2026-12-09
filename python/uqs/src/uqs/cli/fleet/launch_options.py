@@ -155,12 +155,17 @@ def once_refusal(*, once: bool, once_timeout: float | None, follow: bool) -> Uqs
 
 
 def stack_run_options(
-    window_order: str | None, max_read_span: str | None, date_skew: int | None
+    window_order: str | None,
+    max_read_span: str | None,
+    date_skew: int | None,
+    settings: list[str] | None = None,
 ) -> dict:
     """The per-run options given to a backfill in this stack, by `stack.backfill`'s keyword:
     one dict that `stack_run_refusal` judges and the launch is then handed whole."""
     given = {"window_order": window_order, "max_read_span": max_read_span, "date_skew": date_skew}
-    return {k: v for k, v in given.items() if v is not None}
+    return {k: v for k, v in given.items() if v is not None} | (
+        {"settings": settings} if settings else {}
+    )
 
 
 def stack_run_refusal(opts: dict, attachment: str | None) -> UqsUsageError | None:
@@ -168,7 +173,7 @@ def stack_run_refusal(opts: dict, attachment: str | None) -> UqsUsageError | Non
     another launcher, which does not read it, so a cap there would be silently ignored.
     `--window-order newest-first` is refused there too (#3456): that launcher runs oldest
     first only, so `oldest-first` - its own order - is accepted (#3460). `--date-skew`
-    likewise (#3471). `opts` is `stack_run_options`'s."""
+    likewise (#3471), and `--set` (#3480). `opts` is `stack_run_options`'s."""
     if attachment is None:
         return None
     if "max_read_span" in opts:
@@ -185,6 +190,11 @@ def stack_run_refusal(opts: dict, attachment: str | None) -> UqsUsageError | Non
         return UqsUsageError(
             "--date-skew is for a backfill run in this stack: --attachment's runner does not "
             "read it, so the widening would not apply"
+        )
+    if "settings" in opts:
+        return UqsUsageError(
+            "--set is for a backfill run in this stack: --attachment's runner does not read it, "
+            "so the setting would not apply"
         )
     return None
 

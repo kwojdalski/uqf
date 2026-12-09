@@ -71,6 +71,23 @@ DateSkewOpt = Annotated[
     ),
 ]
 
+#: A setting for this run's process only (#3480): KEY=VALUE, repeatable. Python checks the
+#: shape; q decides the keys.
+SetOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--set",
+        metavar="KEY=VALUE",
+        help="A process setting for this run only, repeatable: q options T (client timeout) "
+        "and g (gc mode), and retry_max_attempts, retry_base_delay_ms, "
+        "retry_max_delay_ms, webhook_timeout_ms, hdb_lock_wait_seconds (each a whole "
+        "number; docs/guides/uqs.md has the units). Over the worker's declared settings; q "
+        "refuses an unknown key or a malformed value, naming the known ones. Writes nothing "
+        "to process_overrides.csv",
+        show_default=False,
+    ),
+]
+
 #: The order a bounded run works through its range in (#3456), q's own values
 #: spelled with hyphens.
 WindowOrderOpt = ChoiceOpt(

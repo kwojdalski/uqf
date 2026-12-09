@@ -1,9 +1,8 @@
 """`uqs job backfill`: run a bounded worker over a range.
 
-Its own command rather than `uqs start <process>`, because a backfill takes
-arguments no other process does - which worker, which source release, which
-window - and they reach the process as flags on its start line. See
-stack/backfill.py.
+Its own command rather than `uqs start <process>`, because a backfill takes arguments no
+other process does - which worker, which source release, which window - and they reach the
+process as flags on its start line. See stack/backfill.py.
 """
 
 from __future__ import annotations
@@ -95,6 +94,7 @@ def backfill(
     window_order: range_options.WindowOrderOpt = None,
     max_read_span: range_options.MaxReadSpanOpt = None,
     date_skew: range_options.DateSkewOpt = None,
+    settings: range_options.SetOpt = None,
     mode: Annotated[
         str | None,
         typer.Option(
@@ -279,7 +279,7 @@ def backfill(
         )
     refused = launch_options.refusal(follow=follow, level=level, stop_on_exit=stop_on_exit)
     refused = refused or launch_options.once_refusal(once=once, once_timeout=None, follow=follow)
-    opts = launch_options.stack_run_options(window_order, max_read_span, date_skew)
+    opts = launch_options.stack_run_options(window_order, max_read_span, date_skew, settings)
     refused = refused or launch_options.stack_run_refusal(opts, attach)
     if refused is not None:
         _die(refused)

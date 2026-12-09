@@ -58,6 +58,10 @@
 /   -date_skew  optional: whole days - the days either side of a window the worker's source reads, over the
 /             source's declared date_skew, to reach a fill the plant received later than that (#3471).
 /             Widening only: under the declaration is refused. `uqs job backfill --date-skew` passes it.
+/   -set      optional: KEY=VALUE words (one flag, several words) - process settings for this run only: the
+/             q options T and g, and the config settings retry_*, webhook_timeout_ms and hdb_lock_wait_seconds. Over the
+/             worker's declared `settings`; q refuses an unknown key or a malformed value, naming the known ones
+/             (src/etl/core/run_settings.q, #3480). `uqs job backfill --set KEY=VALUE` passes it.
 /   -no_lock  optional: run without the worker's instance lock and the HDB write locks, this run only
 /             (see .qetl.io.lift_locks); -lock_reason carries why, hex-encoded.
 /             `uqs job backfill --no-lock [--reason TEXT]` passes both.
@@ -271,6 +275,7 @@
     if[not null oc; .qetl.log.ch.info[`config;"on_conflict for this run";(enlist[`worker]!enlist worker),enlist[`on_conflict]!enlist oc]];
     .qetl.log.ch.info[`config;"window order";(enlist[`worker]!enlist worker),enlist[`window_order]!enlist .qetl.job.bounded.use_window_order["torq_backfill";.Q.opt .z.x]];
     if[0<ds:.qetl.job.bounded.use_date_skew["torq_backfill";worker;.Q.opt .z.x]; .qetl.log.ch.info[`config;"date_skew widened for this run";(enlist[`worker]!enlist worker),enlist[`date_skew]!enlist ds]];
+    if[count st:.qetl.settings.start["torq_backfill";decl`settings;.Q.opt .z.x]; .qetl.log.ch.info[`config;"settings for this run";(enlist[`worker]!enlist worker),(`$"set_",/:string key st)!value st]];
     md:.qproc.backfill.use_mode .Q.opt .z.x;
     .qetl.log.ch.info[`config;"mode";(enlist[`worker]!enlist worker),enlist[`mode]!enlist md];
     .qetl.io.use_no_lock .Q.opt .z.x;
