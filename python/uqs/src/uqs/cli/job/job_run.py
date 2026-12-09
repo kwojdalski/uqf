@@ -28,7 +28,7 @@ from uqs.cli.fleet import launch_options
 from uqs.cli.fleet.launch_options import OnceOpt, OnceTimeoutOpt
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import once as stack_once
-from uqs.stack import runtime, start_lines
+from uqs.stack import runtime, start_extras, start_lines
 
 JsonOpt = json_opt(
     '{"once", "process", "job", "outcome", "exit_code", ...}',
@@ -71,7 +71,7 @@ def report(procname: str, job: str, outcome: stack_once.Outcome, as_json: bool) 
 
 def _start_flags(trace: bool, timeout: float | None) -> list[str]:
     """What torq.sh's `-extras` carries for a one-unit start: `-trace` when asked, then `-once`."""
-    return [*(runtime.TRACE_EXTRAS if trace else ()), *stack_once.flags(timeout)]
+    return [*(start_extras.TRACE_EXTRAS if trace else ()), *stack_once.flags(timeout)]
 
 
 @job_app.command("run", rich_help_panel=JOB_OPERATIONS_PANEL, cls=ChangesState)

@@ -89,6 +89,21 @@ TraceOpt = Annotated[
     ),
 ]
 
+#: `uqs start`'s and `restart`'s `--lock/--no-lock` (#3484): `uqs job backfill` has the pair for the
+#: one run it starts, and this is the same lifted locks for the processes a start launches.
+LockOpt = Annotated[
+    bool,
+    typer.Option(
+        "--lock/--no-lock",
+        help="Take the locks of the processes started here (--lock, the default), or with "
+        "--no-lock start them without their locks: no instance lock and no HDB write locks "
+        "(claims, exclusive holds, sym mutex), as `uqs job backfill --no-lock`. Carried as "
+        "-no_lock on their start lines and never saved: the next start without it is locked "
+        "again. A process writing alongside compression, end of day or another writer can "
+        "corrupt a partition. --reason says why; it is warned and recorded",
+    ),
+]
+
 #: What `--once` exits with, one sentence for every command's help (#2798): q's codes,
 #: uqs.generated.q_facts, so the help cannot drift from what the process leaves with.
 ONCE_EXITS = (

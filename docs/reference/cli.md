@@ -84,6 +84,11 @@ its previous release. `unset` removes a setting so the layer beneath applies.
   without its locks (also with `--attachment`). It is warned about and recorded;
   see [Running one backfill without
   locks](../guides/hdb.md#running-one-backfill-without-locks).
+- `--no-lock [--reason TEXT]` on `uqs start` and `uqs restart` starts the
+  processes that command starts without their locks (the pipeline and stream
+  writers, the HDB fence, compression). It is warned about and recorded; see
+  [Starting processes without
+  locks](../guides/hdb.md#starting-processes-without-locks).
 
 A command that rewrites data in place (`data check`, `data alter`,
 `data compress`, `data migrate`, `data replay`, `data sample`, `data seed`,

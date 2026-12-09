@@ -23,8 +23,9 @@ from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.shared import EXIT_REFUSED, _die, _paths, console, log
 from uqs.cli.fleet import start_follow
 from uqs.paths import UqsError
-from uqs.stack import runtime, start_check, start_lines
+from uqs.stack import start_check, start_extras, start_lines
 from uqs.stack import stopping as stop_policy
+from uqs.stack.no_lock import NoLock
 
 JsonOpt = json_opt(
     '{"started", "already_running", "untraced", "warnings", ...}',
@@ -33,7 +34,12 @@ JsonOpt = json_opt(
 
 
 def dry_run(
-    verb: str, names: str, port: int | None, selected: list[str] | None, trace: bool
+    verb: str,
+    names: str,
+    port: int | None,
+    selected: list[str] | None,
+    trace: bool,
+    no_lock: NoLock | None = None,
 ) -> None:
     """`--dry-run --json`: each start line, composed and never bootstrapped
     (stack/start_lines.py, #1880), and what a restart would stop."""
@@ -43,7 +49,7 @@ def dry_run(
             if verb == "restart"
             else []
         )
-        extras = runtime.TRACE_EXTRAS if trace else ()
+        extras = start_extras.flags(trace, no_lock)
         lines = start_lines.plan(_paths(), names, port, selected, extras=extras)
     except UqsError as exc:
         _die(exc)

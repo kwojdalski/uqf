@@ -9,8 +9,9 @@ for a dry run, and the budget estimate is a profile's only.
 from __future__ import annotations
 
 from uqs.cli.common import safety
-from uqs.cli.common.shared import _die
+from uqs.cli.common.shared import _die, _paths
 from uqs.paths import UqsError, UqsUsageError
+from uqs.stack import no_lock as no_lock_run
 from uqs.stack.start_overrides import FLAGS, NAMES, Overrides
 
 
@@ -45,3 +46,20 @@ def parsed(command: str, names: list[str] | None, reason: str | None, **kw) -> O
         return overrides_from(command, names, reason, **kw)
     except UqsError as exc:
         _die(exc)
+
+
+def lock_request(
+    no_lock: bool, override: list[str] | None, reason: str | None
+) -> tuple[no_lock_run.NoLock | None, str | None]:
+    """`--no-lock`'s request and the `--reason` left to the `--override`s (a reason with
+    neither is theirs to refuse), as `uqs job backfill` reads them (#3484)."""
+    request = no_lock_run.requested(no_lock, reason)
+    return request, no_lock_run.reason_for_overrides(request, override, reason)
+
+
+def announce(request: no_lock_run.NoLock | None, command: str, names: str) -> None:
+    """The warning, and the start_overrides.jsonl record, of a start without locks."""
+    if request is None:
+        return
+    no_lock_run.warn(request, names, f"uqs {command}")
+    no_lock_run.record_start(_paths(), request, command, names)

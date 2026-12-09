@@ -63,7 +63,7 @@ class UqsPublisher:
         self, paths: UqsPaths, host: Host | None = None, *, trace: bool = False, kill: bool = False
     ) -> None:
         """`trace` starts it with `-trace` on its start line, as `uqs start --trace`
-        does (runtime.TRACE_EXTRAS, #2687): its process script reads it. `kill`
+        does (start_extras.TRACE_EXTRAS, #2687): its process script reads it. `kill`
         stops it as `uqs stop --kill` does: SIGKILL if SIGTERM and the grace
         leave it running (#2689)."""
         self._paths, self._host, self._trace, self._kill = paths, host or Host(), trace, kill

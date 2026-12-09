@@ -653,3 +653,14 @@
     r:.qproc.stream.not_streaming `zz_no_such_job;
     .qunit.assertTrue[r like " - the streaming jobs are: *";"anything else is told the streaming jobs"];
     .qunit.assertTrue[0<count r ss "superbook";"listed from the plan, loaded or not"]}
+
+/ `uqs start --no-lock` (#3484): a pipeline or stream process loads uqf through .qtorq.load_uqf, which applies the
+/ start line's -no_lock (and its hex -lock_reason) as it applies -trace; a start without it is locked.
+.qt.qtorq.pipeline.test_load_uqf_lifts_the_locks_for_no_lock:{[t]
+    run:{[flags] system "(env UQF_ROOT=",(first system "pwd")," ",.qt.support.q_interpreter[],
+        " tests/q/run_torq_load_flags.q ",flags," -q < /dev/null 2>&1)"};
+    locked:run "";
+    lifted:run "-no_lock -lock_reason ",raze string "x"$"for the backfill";
+    .qunit.assertTrue[any locked like "LOCKS_LIFTED 0";"locked without the flag: ",-3!locked];
+    .qunit.assertTrue[any lifted like "LOCKS_LIFTED 1";"-no_lock lifts them: ",-3!lifted];
+    .qunit.assertTrue[any lifted like "LOCK_REASON for the backfill";"with its hex reason decoded"]};

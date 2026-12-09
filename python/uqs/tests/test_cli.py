@@ -71,6 +71,7 @@ from uqs.stack import (
     log_follow,
     probe,
     runtime,
+    start_extras,
     stream_health,
     table_export,
 )
@@ -595,7 +596,7 @@ def test_start_dry_run_json_lists_the_start_lines(monkeypatch):
     assert doc["start_lines"] == [
         {"process": "rdb1", "line": "q torq.q -procname rdb1 -trace ", "log": "rdb1.txt"}
     ]
-    assert seen == {"procs": "rdb1", "extras": runtime.TRACE_EXTRAS}
+    assert seen == {"procs": "rdb1", "extras": start_extras.TRACE_EXTRAS}
     assert rec.calls == [], "a dry run starts nothing"
 
 

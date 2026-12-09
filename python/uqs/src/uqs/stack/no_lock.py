@@ -77,10 +77,10 @@ def flags(request: NoLock | None) -> list[str]:
     return out
 
 
-def warn(request: NoLock | None, where: str) -> None:
+def warn(request: NoLock | None, where: str, command: str = "uqs job backfill") -> None:
     """Say, once, that this command's run goes without locks."""
     if request is not None:
-        log.warning("uqs job backfill: {} ({}). Risk: {}", request.text, where, RISK)
+        log.warning("{}: {} ({}). Risk: {}", command, request.text, where, RISK)
 
 
 def plan_line(plan: dict[str, Any]) -> list[str]:
