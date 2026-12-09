@@ -462,7 +462,7 @@
     "- **`f3`** came before any book. Its execution reference is null, so every `execution` row and the one-second `total` are **`unavailable`**, with no move. At ten seconds there are books, and the `total` row is `ok`. A status belongs to a row, not to a fill.",
     "- **`f4`** is on the `receipt` clock, and every book here is on the `venue` clock. The core never scores across clocks, and the row names the cause: **`clock_mismatch`** - books exist, just not on its clock. That is what the `same`/`any` pair of section 4 is for.",
     "",
-    "The statuses take precedence in that order: `unavailable`, then `clock_mismatch`, then `no_rate`, then `ok`."
+    "The statuses take precedence in that order: `unavailable`, then `clock_mismatch`, then `no_size` (an execution with a null size: the move is kept, the money is null), then `no_rate`, then `ok`."
    ]
   },
   {
@@ -829,7 +829,7 @@
     "    (\"an unlisted leg is no_route, not a fallback to ETH-BTC\";(1=count x_refused) and `no_route~first x_refused`reason);",
     "    (\"three stable quotes make one reference: best bid 60000 (USD), best ask 60006.12 (USDC), mid 60003.06 against the pair alone at 60000\";(1e-6>abs (0.5*60000+59400*0.99%0.98)-first exec ref_t0 from x_grouped where horizon=0D00:00:10, kind=`total) and 1e-9>abs 60000f-first exec ref_t0 from x_alone where horizon=0D00:00:10, kind=`total);",
     "    (\"a group quote with no declared rate is refused, never assumed worth 1\";(x_refused_group like \"*USDC*\") and x_refused_group like \"*never assumed*\");",
-    "    (\"a spec without the keys keeps the shipped config_id, and one that states a key has its own\";(.qpipe.transform.crypto_markout_outputs.config_id=`markout_12a851c81274afdd) and not .qpipe.transform.crypto_markout_outputs.config_id=.qpipe.transform.config_markout.id[dom;.qpipe.transform.markout_core.validate[dom;x_group_spec]]));",
+    "    (\"a spec without the keys keeps the shipped config_id, and one that states a key has its own\";(.qpipe.transform.crypto_markout_outputs.config_id=`markout_72054757aedb06ab) and not .qpipe.transform.crypto_markout_outputs.config_id=.qpipe.transform.config_markout.id[dom;.qpipe.transform.markout_core.validate[dom;x_group_spec]]));",
     "broken:claims[;0] where not claims[;1];",
     "if[count broken; '\"notebook 4 no longer holds: \",\"; \" sv broken];",
     "`claims_checked`all_hold!(count claims;1b)"

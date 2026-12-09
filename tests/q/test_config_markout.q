@@ -81,7 +81,7 @@
 
 .qt.qpipe.transform.config_markout.test_the_snapshot_records_the_code_contract_and_domain_revisions:{[t]
     c:.qpipe.transform.config_markout.content[.qt.qpipe.transform.config_markout.dom[];.qt.qpipe.transform.config_markout.spec[()!()]];
-    .qunit.assertEquals[(c`contract_version;c`code_revision;c`domain;c`domain_revision);(1;1;`fx;`fx_r1);"contract, code, domain and its rules"];
+    .qunit.assertEquals[(c`contract_version;c`code_revision;c`domain;c`domain_revision);(2;1;`fx;`fx_r1);"contract, code, domain and its rules"];
     .qunit.assertEquals[c`datasets;`fx_markout`fx_markout_wide;"the datasets the spec produces"];
     .qunit.assertEquals[(c`report_ccy;c`rate_timing;c`horizons);(`USD;`execution;-0D00:00:01 0D00:00:00 0D00:00:01 0D00:00:10);"the validated parameters, horizons ascending"];
     .qunit.assertTrue[`convention in key c`domain_spec;"and the domain's own spec keys"]};
@@ -132,7 +132,7 @@
     e:.qpipe.transform.config_markout.enrich rows;
     .qunit.assertEquals[count e;count rows;"one row in, one row out"];
     .qunit.assertEquals[(cols e) except cols rows;`contract_version`code_revision`domain`domain_revision`report_ccy`rate_timing`max_age`legacy`digest;"the configuration's fields are added"];
-    .qunit.assertEquals[distinct select contract_version, report_ccy, rate_timing from e;([] contract_version:enlist 1; report_ccy:enlist `USD; rate_timing:enlist `execution);"read from the producing snapshot"];
+    .qunit.assertEquals[distinct select contract_version, report_ccy, rate_timing from e;([] contract_version:enlist 2; report_ccy:enlist `USD; rate_timing:enlist `execution);"read from the producing snapshot"];
     .qunit.assertEquals[distinct e`domain_revision;enlist `fx_r1;"with the rules' revision"]};
 
 .qt.qpipe.transform.config_markout.test_a_row_whose_snapshot_is_missing_fails_and_is_never_given_another:{[t]
@@ -144,14 +144,14 @@
     msg:"snapshot: ",string[id]," is not recorded - a result must name the configuration that produced it; there is no default to fall back to";
     .qunit.assertThrows[.qpipe.transform.config_markout.enrich;rows;msg;"enrich"];
     .qunit.assertThrows[.qpipe.transform.config_markout.params;rows;msg;"params"];
-    .qunit.assertThrows[.qpipe.transform.config_markout.require_version[;1];rows;msg;"a consumer pinned to a version"]};
+    .qunit.assertThrows[.qpipe.transform.config_markout.require_version[;2];rows;msg;"a consumer pinned to a version"]};
 
 .qt.qpipe.transform.config_markout.test_a_consumer_pinned_to_a_version_refuses_another:{[t]
     in_:.qt.qpipe.transform.config_markout.inputs[0D;`x1];
     rows:.qpipe.transform.fx_markout.calc[.qt.qpipe.transform.config_markout.spec[()!()];in_ 0;in_ 1];
     .qpipe.transform.fx_markout_outputs.pin[];
-    .qunit.assertEquals[count .qpipe.transform.config_markout.require_version[rows;1];count rows;"the pinned version passes"];
-    .qunit.assertThrows[.qpipe.transform.config_markout.require_version[;2];rows;"config_markout: contract version 1 is not the pinned 2";"another version"]};
+    .qunit.assertEquals[count .qpipe.transform.config_markout.require_version[rows;2];count rows;"the pinned version passes"];
+    .qunit.assertThrows[.qpipe.transform.config_markout.require_version[;3];rows;"config_markout: contract version 2 is not the pinned 3";"another version"]};
 
 / --- partial backfills keep lineage ------------------------------------------------------
 
