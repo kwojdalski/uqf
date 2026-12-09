@@ -276,6 +276,36 @@ run only; a value under the source's declared one is refused. The declared skew
 is not widened, so ordinary backfills read no more than before. It runs in this
 stack, not with `--attachment`.
 
+### Process settings for one run (`--set`)
+
+A worker run is its own q process, so a setting that suits it belongs to the
+run, not to the host. `--set KEY=VALUE` (repeatable) is for this run only:
+nothing is written to `process_overrides.csv`, and the process ends with its
+settings.
+
+```bash
+uqs job backfill hdb_fx_markouts_backfill --from 2026-11-01 --to 2026-11-02 \
+  --source-version v1 --set T=600 --set hdb_lock_wait_seconds=1800
+```
+
+q owns the keys: `T` (client query timeout, whole seconds, 0 for none), `g` (GC
+mode, 0 or 1), `retry_max_attempts`, `retry_base_delay_ms`,
+`retry_max_delay_ms`, `webhook_timeout_ms` and `hdb_lock_wait_seconds` (whole
+seconds the HDB write lock is waited for; the default is 600). The workspace
+limit `w` is a q command-line option neither KDB-X nor PeachQ sets at runtime,
+so it is refused by name. An unknown key, a malformed value or a repeated key is
+refused naming the known keys, and all of them are checked before any is
+applied. A config setting an exported `UQF_*` variable outranks is refused too,
+as `--window-order` is.
+
+A worker may declare its own `settings` in `.qetl.job.bounded.define`
+(`settings` => `` `T`hdb_lock_wait_seconds!(600;1800) ``). They apply at run
+start and a `--set` of the same key outranks them; an exported `UQF_*` variable
+outranks a declared one without a refusal. The run records what `--set` gave as
+run facts (`set_<key>`), so `uqs job runs show` prints a re-run command that
+repeats it; declared settings come back on their own. It runs in this stack, not
+with `--attachment`.
+
 ### The newest data first (`--window-order newest-first`)
 
 A backfill runs its windows oldest first. `--window-order newest-first` runs the

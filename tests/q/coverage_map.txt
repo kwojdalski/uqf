@@ -550,6 +550,7 @@ src/etl/core/io_hdb.q	.qetl.io.hdb_rows	test_bounded_batching.q,test_compression
 src/etl/core/io_hdb.q	.qetl.io.holds_hdb	test_io_remote.q
 src/etl/core/io_hdb.q	.qetl.io.in_order	test_io_manager.q
 src/etl/core/io_hdb.q	.qetl.io.is_finished	test_demo_deals_backfill.q,test_io_hdb_crash.q,test_io_hdb_scoped.q,test_io_manager.q,test_rebuild_positions.q,test_retention.q
+src/etl/core/io_hdb.q	.qetl.io.lock_wait	test_run_settings.q
 src/etl/core/io_hdb.q	.qetl.io.locked	test_bounded_batching.q,test_compression_write.q,test_demo_deals_backfill.q,test_fx_markout_characterization.q,test_io_hdb_crash.q,test_io_hdb_eod.q,test_io_hdb_scoped.q,test_io_manager.q,test_io_remote.q,test_rebuild_positions.q,test_retention.q,test_torq_compress_survey.q
 src/etl/core/io_hdb.q	.qetl.io.order_partition	test_compression_write.q,test_demo_deals_backfill.q,test_io_hdb_crash.q,test_io_hdb_eod.q,test_io_hdb_scoped.q,test_io_manager.q,test_io_remote.q,test_rebuild_positions.q
 src/etl/core/io_hdb.q	.qetl.io.part_path	test_bounded_batching.q,test_compression_write.q,test_demo_deals_backfill.q,test_fx_markout_characterization.q,test_io_hdb_crash.q,test_io_hdb_eod.q,test_io_hdb_scoped.q,test_io_manager.q,test_io_remote.q,test_rebuild_positions.q,test_retention.q
@@ -2606,6 +2607,12 @@ src/etl/core/segment_tools.q	.qetl.segment.tools.stats	test_flow_segment_tools.q
 src/etl/core/segment_tools.q	.qetl.segment.tools.stored	test_flow_segment_tools.q
 src/etl/core/segment_tools.q	.qetl.segment.tools.summed	test_flow_segment_logic_fixes.q,test_flow_segment_tools.q,test_hdb_flow_segment_stats_backfill.q
 src/etl/core/segment_tools.q	.qetl.segment.tools.window_rows	test_flow_segment_tools.q
+src/etl/core/run_settings.q	.qetl.settings.known	test_run_settings.q
+src/etl/core/run_settings.q	.qetl.settings.parse	test_run_settings.q
+src/etl/core/run_settings.q	.qetl.settings.require	test_run_settings.q
+src/etl/core/run_settings.q	.qetl.settings.require_declared	test_run_settings.q
+src/etl/core/run_settings.q	.qetl.settings.run_facts	test_run_settings.q
+src/etl/core/run_settings.q	.qetl.settings.start	test_run_settings.q
 src/etl/core/window_order.q	.qetl.window_order.advances	test_window_order.q
 src/etl/core/window_order.q	.qetl.window_order.arrange	test_window_order.q
 src/etl/core/window_order.q	.qetl.window_order.current	test_window_order.q

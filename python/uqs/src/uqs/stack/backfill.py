@@ -118,6 +118,7 @@ def backfill_flags(
     window_order: str | None = None,
     max_read_span: str | None = None,
     date_skew: int | None = None,
+    settings: list[str] | None = None,
     mode: str | None = None,
     fixture: bool = False,
     once: bool = False,
@@ -138,7 +139,9 @@ def backfill_flags(
     adds `-window_order`, spelled as q spells it: newest-first runs the newest
     window first (src/etl/core/window_order.q). `date_skew` adds `-date_skew`:
     the run reads that many days either side of a window, widening its source's declared
-    date_skew (#3471); q refuses a value under the declaration.
+    date_skew (#3471); q refuses a value under the declaration. `settings` adds `-set`,
+    the run's KEY=VALUE process settings (#3480): checked here for shape and shell-safe
+    characters only - q decides the keys and values (src/etl/core/run_settings.q).
     """
     if mode is not None and mode not in MODES:
         raise UqsError(f"--mode {mode!r} is not one of {', '.join(MODES)}")
@@ -184,6 +187,8 @@ def backfill_flags(
         if date_skew < 0:
             raise UqsError(f"--date-skew {date_skew} is not a whole number of days, 0 or more")
         flags += ["-date_skew", str(date_skew)]
+    if settings:
+        flags += ["-set", *_checked_settings(settings)]
     if mode is not None:
         flags += ["-mode", mode.replace("-", "_")]
     return [
@@ -194,6 +199,23 @@ def backfill_flags(
         *(["-verbose"] if verbose else []),
         *(["-trace"] if trace else []),
     ]
+
+
+#: A --set word: KEY=VALUE, shell-safe, and no more - q decides which keys exist.
+_SETTING = re.compile(
+    f"[{re.escape(q_facts.VERSION_CHARS)}]+=[{re.escape(q_facts.VERSION_CHARS)}]+"
+)
+
+
+def _checked_settings(settings: list[str]) -> list[str]:
+    """Refuse a --set word that is not KEY=VALUE in shell-safe characters, naming every one."""
+    bad = [w for w in settings if not _SETTING.fullmatch(w)]
+    if bad:
+        raise UqsError(
+            f"--set takes KEY=VALUE, each side from {q_facts.VERSION_CHARS} "
+            f"(torq.sh runs the start line through a shell), not: {', '.join(map(repr, bad))}"
+        )
+    return settings
 
 
 def start(
@@ -210,6 +232,7 @@ def start(
     window_order: str | None = None,
     max_read_span: str | None = None,
     date_skew: int | None = None,
+    settings: list[str] | None = None,
     mode: str | None = None,
     fixture: bool = False,
     capture: bool = False,
@@ -241,6 +264,7 @@ def start(
         window_order=window_order,
         max_read_span=max_read_span,
         date_skew=date_skew,
+        settings=settings,
         mode=mode,
         fixture=fixture,
         once=once,

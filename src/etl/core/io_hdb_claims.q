@@ -203,7 +203,7 @@
 / @return what f returns
 / @throws what f throws, after the claim is given up; or the claim's own error after the wait
 / @eg .qetl.io.claimed[`:/tmp/uqf_eg_claims/hdb;`$"trade/2026.01.02";{x+1};enlist 1]  ->  2
-.qetl.io.claimed:{[root;res;f;args] .qetl.io.claimed_within[root;res;.qetl.io.hdb_lock_wait;f;args]}
+.qetl.io.claimed:{[root;res;f;args] .qetl.io.claimed_within[root;res;.qetl.io.lock_wait[];f;args]}
 
 / claimed, waiting up to `wait` for the claim.
 / @param root the HDB root
@@ -326,7 +326,7 @@
 / @return what f returns
 / @throws what f throws, after the mutex is given up; or the mutex's error after .qetl.io.hdb_lock_wait
 / @eg .qetl.io.sym_locked[`:/tmp/uqf_eg_claims/hdb;{x+1};enlist 1]  ->  2
-.qetl.io.sym_locked:{[root;f;args] .qetl.io.sym_locked_within[root;.qetl.io.hdb_lock_wait;f;args]}
+.qetl.io.sym_locked:{[root;f;args] .qetl.io.sym_locked_within[root;.qetl.io.lock_wait[];f;args]}
 
 / sym_locked, waiting up to `wait`: for TorQ's savedowns (uqs_hdb_fence.q), which wait longer than a uqf
 / writer before they fail.

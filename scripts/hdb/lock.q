@@ -62,7 +62,7 @@ refuse:{[e] -2 "hdb_lock: ",e; exit 1};
 / The holder on a line of its own: q cuts an error's text at about 250 characters, and a long root takes up
 / most of them, so the refusal alone can lose who holds the lock (#3076).
 if["acquire"~args 0;
-    .[.qetl.io.exclusive_take[hsym `$args 1;;];($[0Wj=wait_s; .qetl.io.hdb_lock_wait; `timespan$1000000000*wait_s];holder);
+    .[.qetl.io.exclusive_take[hsym `$args 1;;];($[0Wj=wait_s; .qetl.io.lock_wait[]; `timespan$1000000000*wait_s];holder);
         {[path;e] -2 "hdb_lock: ",e; -2 "hdb_lock: the lock is held by ",(.qetl.job.bounded.state.owner_desc path); exit 1}[path]];
     -1 "LOCKED|",path];
 if["release"~args 0;

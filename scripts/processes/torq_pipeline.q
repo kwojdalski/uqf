@@ -1088,7 +1088,7 @@ reload_hdb:{[]
 / @return .qtorq.reload_hdb's `registered`opened`reloaded counts
 / @throws the lock's error when the root is still held after the wait
 / @eg .qtorq.reload_hdb_held `:/tmp/uqf_eg_claims/hdb
-reload_hdb_held:{[hdb] .qetl.io.locked_within[hdb;.qetl.io.hdb_lock_wait;.qtorq.reload_hdb;enlist (::)]}
+reload_hdb_held:{[hdb] .qetl.io.locked_within[hdb;.qetl.io.lock_wait[];.qtorq.reload_hdb;enlist (::)]}
 
 / Ask each handle to reload, and report how many were registered, opened
 / and reloaded - so "none running", "running but refused us" and "reloaded"
