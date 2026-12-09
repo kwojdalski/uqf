@@ -64,6 +64,17 @@
     off:w update pips:5f from s where kind=`residual;
     .qunit.assertEquals[(no_rate;ok;unavailable;mismatch;partial;off);`no_rate`ok`unavailable`clock_mismatch`partial`unreconciled;"converted and reconciled; not converted; not priced; not priced on the right clock; priced but not fully; priced but the legs do not add up"]};
 
+.qt.qpipe.job.fx_markout_wide.test_no_size_outranks_partial_and_unreconciled_in_the_wide_status:{[tc]
+    sp:.qt.qpipe.job.fx_markout_wide.spec[];
+    s:update status:`ok from .qt.qpipe.job.fx_markout_wide.sample[];
+    s:update status:`reconciled from s where kind=`residual;
+    no_size:update status:`no_size from s where kind=`total;
+    w:{[sp;r] first (.qpipe.transform.fx_markout_outputs.wide[sp;r])`status}[sp];
+    .qunit.assertEquals[w no_size;`no_size;"a priced total with no size says so"];
+    .qunit.assertEquals[w update pips:5f from no_size where kind=`residual;`no_size;"even when the legs do not add up"];
+    .qunit.assertEquals[w update pips:0n, status:`unavailable from no_size where kind=`execution;`no_size;"or a component is unpriced"];
+    .qunit.assertEquals[w update status:`clock_mismatch from no_size where kind=`total;`clock_mismatch;"a total not priced on its clock outranks it"]};
+
 .qt.qpipe.job.fx_markout_wide.test_a_route_longer_than_the_layout_is_refused_not_truncated:{[tc]
     s:.qt.qpipe.job.fx_markout_wide.sample[];
     long_route:s,update step:4, leg:`EURGBP from s where kind=`leg, step=2;

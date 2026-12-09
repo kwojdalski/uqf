@@ -227,9 +227,10 @@
     .qunit.assertEquals[a;b;"every value and the config_id equal the domain without the keys"];
     .qunit.assertEquals[distinct a`config_id;enlist .qpipe.transform.crypto_markout_outputs.config_id;"under the shipped snapshot"]};
 
-/ markout_12a851c81274afdd is the id the job spec had on master before #3052.
+/ markout_72054757aedb06ab is the id of the job spec under contract_version 2 (#3470; was markout_12a851c81274afdd under
+/ version 1, the id it had on master before #3052). The id moves with the contract, not with an optional key.
 .qt.qpipe.transform.crypto_markout.routes.test_the_shipped_specs_config_id_has_not_moved:{[t]
-    .qunit.assertEquals[.qpipe.transform.crypto_markout_outputs.config_id;`markout_12a851c81274afdd;"the id the job spec had before the optional keys"];
+    .qunit.assertEquals[.qpipe.transform.crypto_markout_outputs.config_id;`markout_72054757aedb06ab;"the id the job spec had before the optional keys"];
     c:.qpipe.transform.config_markout.content[.qpipe.transform.crypto_markout.domain;.qpipe.transform.crypto_markout_outputs.job_spec];
     .qunit.assertEquals[c`domain_spec;(`symbol$())!();"no optional key stated, none recorded"];
     s:.qpipe.transform.crypto_markout_outputs.job_spec,(enlist `quote_group)!enlist `USDT`USD;
@@ -262,7 +263,7 @@
     .qt.support.assertApprox[first t10`ref_t1;0.0505;1e-12;"3030 over 60000"];
     .qt.support.assertApprox[first t10`report_amount;180f;1e-9;"2 * 0.0015 BTC at 60000"];
     .qunit.assertEquals[first t10`config_id;.qpipe.transform.config_markout.id[.qpipe.transform.crypto_markout.domain;.qpipe.transform.markout_core.validate[.qpipe.transform.crypto_markout.domain;.qpipe.transform.crypto_markout_outputs.job_spec]];"stamped with the extended spec's own snapshot"];
-    .qunit.assertTrue[(first t10`config_id)<>`markout_12a851c81274afdd;"which is not the shipped one"]};
+    .qunit.assertTrue[(first t10`config_id)<>`markout_72054757aedb06ab;"which is not the shipped one"]};
 
 / crypto_trade_markout (public trades): the same trade, the same books, the same numbers; the aggressor's side is the buy.
 .qt.qpipe.transform.crypto_markout.routes.datasets.test_the_public_trades_dataset_prices_the_same_cross:{[t]

@@ -57,7 +57,9 @@ in the quote currency, `size ÷ pip_factor`. `quote_amount` is `size × move`;
 book of the execution's instant. A quote currency with no declared rate in the
 spec's `rates` is `no_rate`: the pips and `quote_amount` are kept and
 `report_amount` is null. A site declares the rate book each of its currencies
-converts through.
+converts through. A fill with a null `size` is `no_size`: the pips are kept and
+`quote_amount` and `report_amount` are null; `unavailable` and `clock_mismatch`
+outrank it, and it outranks `no_rate`.
 
 So `total = execution + Σ leg + residual` for every `(execution, horizon)`.
 Reference and allocation are priced along one route, so the residual is float

@@ -255,13 +255,28 @@
     .qunit.assertEquals[r`status;`unavailable`unavailable;"no book is unavailable even when no rate exists either"];
     .qunit.assertTrue[all null r`report_amount;"no money"]};
 
-.qt.qpipe.transform.markout_core.test_a_null_size_scores_with_null_money_unless_excluded:{[tc]
+.qt.qpipe.transform.markout_core.test_a_null_size_is_no_size_with_null_money:{[tc]
     t:.qt.qpipe.transform.markout_core.t;
     m:.qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`ACME;`q;`receipt;49.75;50.25],.qt.qpipe.transform.markout_core.bk[t+0D00:00:09;`ACME;`q;`receipt;50.5;51f];
     r:.qt.qpipe.transform.markout_core.calc[.qt.qpipe.transform.markout_core.sp[()!()];.qt.qpipe.transform.markout_core.fill[`ACME;-1;0n;50.5;`e1;`receipt];m];
-    .qunit.assertEquals[r`status;`ok`ok;"today's FX scoring keeps a null size"];
+    .qunit.assertEquals[r`status;`no_size`no_size;"a null size is no_size, not an ok row that contributes nothing"];
     .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[exec move from r where kind=`total;enlist -0.25];"the move is priced"];
-    .qunit.assertTrue[all null r`quote_amount;"but there is no money"]};
+    .qunit.assertTrue[not any null (r`ref_t0),r`ref_t1;"and so are its references"];
+    .qunit.assertTrue[all null (r`quote_amount),r`report_amount;"but there is no money"]};
+
+.qt.qpipe.transform.markout_core.test_a_size_that_is_not_a_size_is_still_excluded_as_bad_size:{[tc]
+    exe:.qt.qpipe.transform.markout_core.fill[`ACME;1;1f;50f;`z1;`receipt],.qt.qpipe.transform.markout_core.fill[`ACME;1;0f;50f;`z2;`receipt],.qt.qpipe.transform.markout_core.fill[`ACME;1;-1f;50f;`z3;`receipt],.qt.qpipe.transform.markout_core.fill[`ACME;1;0w;50f;`z4;`receipt],.qt.qpipe.transform.markout_core.fill[`ACME;1;0n;50f;`z5;`receipt];
+    w:.qpipe.transform.markout_core.why[.qt.qpipe.transform.markout_core.domain[];.qt.qpipe.transform.markout_core.sp[()!()];exe];
+    .qunit.assertEquals[w;``bad_size`bad_size`bad_size`;"zero, negative and infinite are bad_size; a null size is scored"]};
+
+.qt.qpipe.transform.markout_core.test_unavailable_and_clock_mismatch_outrank_no_size_which_outranks_no_rate:{[tc]
+    t:.qt.qpipe.transform.markout_core.t;
+    sp:.qt.qpipe.transform.markout_core.sp[()!()];
+    own:.qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`ACME;`q;`receipt;49.75;50.25],.qt.qpipe.transform.markout_core.bk[t+0D00:00:09;`ACME;`q;`receipt;50.5;51f];
+    other:update clock:`venue from own;
+    nosz:.qt.qpipe.transform.markout_core.fill[`ACME;1;0n;50f;`n1;`receipt];
+    .qunit.assertEquals[distinct (.qt.qpipe.transform.markout_core.calc[sp;nosz;0#.qpipe.transform.markout_core.market_data_in])`status;enlist `unavailable;"no book: unavailable outranks no_size"];
+    .qunit.assertEquals[distinct (.qt.qpipe.transform.markout_core.calc[sp;nosz;other])`status;enlist `clock_mismatch;"another clock: clock_mismatch outranks no_size"]};
 
 .qt.qpipe.transform.markout_core.test_the_last_delivery_of_an_identity_wins:{[tc]
     t:.qt.qpipe.transform.markout_core.t;

@@ -3900,7 +3900,6 @@ qpipe.transform.markout_core,conversion_pairs,function,3,domain spec pending
 qpipe.transform.markout_core,core_cols,value,,
 qpipe.transform.markout_core,core_keys,value,,
 qpipe.transform.markout_core,declare,function,4,name domain spec examples
-qpipe.transform.markout_core,exclude_bad_size,value,,
 qpipe.transform.markout_core,executions_in,table,,
 qpipe.transform.markout_core,fixed_source,value,,
 qpipe.transform.markout_core,fixture_domain,dict,,
