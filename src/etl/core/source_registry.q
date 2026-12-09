@@ -155,15 +155,46 @@
     rr:.qetl.source.reference_read[source];
     $[max_age=0Wn; rr`lookback_cap; max_age+horizon_lookback]}
 
-/ A source's declared reference read, or a refusal naming it.
+/ A source's declared reference read, exactly as the source declares it, or a refusal naming it.
+/ @param source a registered source name
+/ @return the dict date_skew, lookback_cap, symbols
+/ @throws error when the source declares no reference_read
+/ @eg key .qetl.source.declared_read `hdb_fx_markouts  ->  `date_skew`lookback_cap`symbols
+.qetl.source.declared_read:{[source]
+    rr:(.qetl.source.def[source])`reference_read;
+    if[not 99h=type rr;
+        '"reference_read: ",string[source]," declares no reference_read - its query owns what it reads"];
+    rr}
+
+/ The days a run reads beyond its source's declared date_skew, 0 when it widens nothing. Set for one run by
+/ -date_skew (widen_skew): a fill the plant received later than the declared skew sits in a partition no
+/ window reads (docs/architecture/markout-contract.md, Date skew), and only a wider read reaches it.
+.qetl.source.skew_floor:0
+
+/ Widen the date_skew every read of a source's reference_read answers with, for this run. Widening only: a
+/ smaller value than the declaration would read fewer partitions than the contract promises.
+/ @param source a registered source name that declares reference_read
+/ @param days the skew this run reads, whole days
+/ @return the skew in force
+/ @throws error when days is not a whole number, or is smaller than the declared date_skew
+/ @eg .qetl.source.widen_skew[`hdb_fx_markouts;1]  ->  1
+.qetl.source.widen_skew:{[source;days]
+    declared:(.qetl.source.declared_read source)`date_skew;
+    if[not (-7h=type days) and days>=0; '"date_skew: a whole number of days, 0 or more"];
+    if[days<declared;
+        '"date_skew: ",string[days]," is under ",string[source],"'s declared ",string[declared]," - a run only widens, it never reads fewer days than the declaration"];
+    .qetl.source.skew_floor::days;
+    days}
+
+/ A source's reference read as this run reads it: the declaration, its date_skew widened by -date_skew
+/ when the run asked (widen_skew).
 / @param source a registered source name
 / @return the dict date_skew, lookback_cap, symbols
 / @throws error when the source declares no reference_read
 / @eg key .qetl.source.reference_read `hdb_fx_markouts  ->  `date_skew`lookback_cap`symbols
 .qetl.source.reference_read:{[source]
-    rr:(.qetl.source.def[source])`reference_read;
-    if[not 99h=type rr;
-        '"reference_read: ",string[source]," declares no reference_read - its query owns what it reads"];
+    rr:.qetl.source.declared_read source;
+    rr[`date_skew]:rr[`date_skew]|.qetl.source.skew_floor;
     rr}
 
 / Private: refuse a malformed reference_read, naming every fault at once.

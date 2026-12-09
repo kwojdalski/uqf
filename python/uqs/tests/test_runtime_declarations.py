@@ -131,6 +131,7 @@ PIPELINE_MODULES = {
     "uqs.stack.dataset_verify",
     "uqs.stack.runs",
     "uqs.stack.snapshots",
+    "uqs.stack.stranded",
     "uqs.stack.stream_preview",
 }
 

@@ -23,35 +23,35 @@ options, run `uqs <command> --help`. `-h` is `--help` everywhere.
 
 Every verb comes from one fixed vocabulary:
 
-  | verb                                                | means                                                                            |
-  | ---                                                 | ---                                                                              |
-  | `status`                                            | the state of something running or installed                                      |
-  | `check`                                             | actively probe; exit non-zero on a problem                                       |
-  | `list`                                              | many records                                                                     |
-  | `show`                                              | one record                                                                       |
-  | `set`                                               | change one setting                                                               |
-  | `add` `remove`                                      | create or delete one thing                                                       |
-  | `start` `stop` `restart` `logs`                     | the stack's lifecycle, and a connector's                                         |
-  | `clean`                                             | delete the runtime state the stack wrote                                         |
-  | `exec`                                              | run any other torq.sh verb, passed straight through                              |
-  | `query` `graph` `schema`                            | read a running stack                                                             |
-  | `new` `install`                                     | write a job into the tree, or place one built elsewhere                          |
-  | `run` `backfill` `preview` `gaps` `audit`           | operate a job and its runs                                                       |
-  | `export` `approve`                                  | a receiver contract, on each side                                                |
-  | `replay` `seed` `migrate` `sample`                  | move data into the HDB, or a sample of it into another                           |
-  | `upgrade`                                           | bring a store an older uqs wrote up to today's layout                            |
-  | `alter`                                             | change one table in every HDB partition holding it                               |
-  | `compress`                                          | an HDB's compression: report it, plan it, or run TorQ's .cmp over it             |
-  | `diff` `prepare`                                    | compare runtimes, or a table on two endpoints; install a runtime's bundles       |
-  | `stub`                                              | add a placeholder source row                                                     |
-  | `env`                                               | print variables to source                                                        |
-  | `build` `push` `rollback` `prune` `history`         | releases and their deployment; `push` also files into a target's shared/config   |
-  | `shell`                                             | a shell on a target                                                              |
-  | `unset` `rename` `edit`                             | a target's settings: remove one, rename it, edit the file                        |
-  | `log` `revert`                                      | a target's change log, and undoing one change in it                              |
-  | `adopt`                                             | take over a release copied onto a server by hand                                 |
-  | `restore`                                           | a config push's files back as they were, as a new push                           |
-  | `plan`                                              | what a tunnel to a target forwards, without opening it                           |
+  | verb                                                 | means                                                                            |
+  | ---                                                  | ---                                                                              |
+  | `status`                                             | the state of something running or installed                                      |
+  | `check`                                              | actively probe; exit non-zero on a problem                                       |
+  | `list`                                               | many records                                                                     |
+  | `show`                                               | one record                                                                       |
+  | `set`                                                | change one setting                                                               |
+  | `add` `remove`                                       | create or delete one thing                                                       |
+  | `start` `stop` `restart` `logs`                      | the stack's lifecycle, and a connector's                                         |
+  | `clean`                                              | delete the runtime state the stack wrote                                         |
+  | `exec`                                               | run any other torq.sh verb, passed straight through                              |
+  | `query` `graph` `schema`                             | read a running stack                                                             |
+  | `new` `install`                                      | write a job into the tree, or place one built elsewhere                          |
+  | `run` `backfill` `preview` `gaps` `stranded` `audit` | operate a job and its runs                                                       |
+  | `export` `approve`                                   | a receiver contract, on each side                                                |
+  | `replay` `seed` `migrate` `sample`                   | move data into the HDB, or a sample of it into another                           |
+  | `upgrade`                                            | bring a store an older uqs wrote up to today's layout                            |
+  | `alter`                                              | change one table in every HDB partition holding it                               |
+  | `compress`                                           | an HDB's compression: report it, plan it, or run TorQ's .cmp over it             |
+  | `diff` `prepare`                                     | compare runtimes, or a table on two endpoints; install a runtime's bundles       |
+  | `stub`                                               | add a placeholder source row                                                     |
+  | `env`                                                | print variables to source                                                        |
+  | `build` `push` `rollback` `prune` `history`          | releases and their deployment; `push` also files into a target's shared/config   |
+  | `shell`                                              | a shell on a target                                                              |
+  | `unset` `rename` `edit`                              | a target's settings: remove one, rename it, edit the file                        |
+  | `log` `revert`                                       | a target's change log, and undoing one change in it                              |
+  | `adopt`                                              | take over a release copied onto a server by hand                                 |
+  | `restore`                                            | a config push's files back as they were, as a new push                           |
+  | `plan`                                               | what a tunnel to a target forwards, without opening it                           |
 
 Three verbs sit beside a near neighbour. `log` is a record's change history,
 `logs` is processes' output and `history` is what was deployed. `revert` undoes

@@ -81,6 +81,7 @@ USAGE = {
     "deploy rollback": ["deploy", "rollback"],
     "deploy prune": ["deploy", "prune"],
     "job gaps": ["job", "gaps", "crypto_markout"],
+    "job stranded": ["job", "stranded"],
     "job check": ["job", "check", "demo_deals"],
     "--yes before the command": ["--yes", "job", "remove", "x"],
     "--target after the root": ["--target", "uat", "status"],

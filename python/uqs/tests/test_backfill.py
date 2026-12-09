@@ -291,9 +291,12 @@ def test_oldest_first_the_attachment_runners_own_order_is_accepted():
     """#3460: only newest-first is refused with --attachment; oldest-first is what it runs."""
     from uqs.cli.fleet import launch_options
 
-    assert launch_options.stack_run_refusal(None, "oldest-first", "x") is None
-    assert launch_options.stack_run_refusal(None, "newest-first", "x") is not None
-    assert launch_options.stack_run_refusal(None, "newest-first", None) is None
+    def opts(order):
+        return launch_options.stack_run_options(order, None, None)
+
+    assert launch_options.stack_run_refusal(opts("oldest-first"), "x") is None
+    assert launch_options.stack_run_refusal(opts("newest-first"), "x") is not None
+    assert launch_options.stack_run_refusal(opts("newest-first"), None) is None
 
 
 def test_a_newest_first_runs_rerun_command_goes_newest_first():
