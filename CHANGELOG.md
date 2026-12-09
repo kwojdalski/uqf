@@ -2,6 +2,61 @@
 
 Daily stable snapshots of this repository. Newest first.
 
+## stable/2026-12-09
+
+### Overview
+
+Five days of hardening plus a set of settled design decisions. Fixes from three
+bug hunts (#3143-#3156, #3172-#3205, the third hunt #3337-#3405) and the
+2026-12-09 hunt (#3458-#3468) land across the ETL core, the uqs CLI,
+deploy/attach and the frontend. New this snapshot: newest-first backfills, a
+markout contract at version 3, a stranded-fill report, and order latency
+measured to our record receipt.
+
+### Changes by area
+
+- **Markout contract (`src/etl/transforms/`)** - `contract_version` 3: a
+  null-size fill is `no_size`, not `ok` (#3470); t0 reads the book strictly
+  before the fill (#3477); crypto markouts carry `crossed_ref` for a crossed
+  consolidated reference (#3476). Every `config_id` moves; stored history needs
+  a re-backfill to be re-scored.
+- **Bounded workers (`src/etl/core/`)** - `--window-order newest-first` runs a
+  range's latest window first (#3456); the run ledger closes a killed run's row
+  on the next start (#3452); window planning survives a 0Wn width (#3463).
+- **HDB markout backfills** - `uqs job stranded` lists fills received later than
+  a source's `date_skew` and prints their refill;
+  `uqs job backfill --date-skew N` widens one run (#3471).
+- **Order latency** - `order_events.receipt_time` (our receipt of the raw
+  record) is what live and rebuilt `venue_to_receipt`/`sending_to_receipt`
+  measure to (#3472). Existing partitions gain the column via
+  `uqs data check --apply`.
+- **ETL core and streaming** - locks, run ledger, HDB writes, coercion, Kafka
+  marks, bars/rolling roll-safety, horizon expiry, reaction replay, restart
+  catch-up bounded day by day; TorQ DST rolls modeled on uqf's side.
+- **Quant library (`src/{foundation,pricing,execution,market_data}`)** -
+  forwards day count, ncdf tail, pip rules, implied-vol settings, delivery-time
+  GK, flat books and null dates.
+- **uqs CLI (`python/uqs/`)** - refuses options a command would drop,
+  scaffolding/remove/install fixes (Rich markup crash, bundle regeneration,
+  `--strict --dry-run` exit), gaps refill bounds, runs re-run lines,
+  cron/zone/DST handling, MCP parameter descriptions.
+- **Deploy and attach** - interrupted rollbacks reported, attached backfills
+  follow the native stack's partitions, rolls and gateways, preflight
+  persistence split out.
+- **Frontend (`python/uqf_frontend/`, `web/`)** - read-side gaps, typed compare
+  filters, stale states; the worker-config route answers 410.
+- **Gates and tests (`scripts/gates/`, `tests/`)** - module line budgets as
+  ratcheted exemptions, core cycle cap 76 -> 52, coverage-map gaps 715 -> 289, q
+  tests that proved nothing now fail, deterministic flaky tests, push-time
+  selection fails instead of passing on nothing.
+- **Docs** - markout contract, uqs guide (newest-first, stranded fills),
+  drop-copy guide, environment and declaration references brought in line with
+  the code.
+
+### Files changed
+
+1391 files changed, 65026 insertions(+), 13460 deletions(-) across 284 commits.
+
 ## stable/2026-12-04
 
 **Overview.** This release:
