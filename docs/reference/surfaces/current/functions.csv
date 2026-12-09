@@ -409,6 +409,7 @@ qetl.job.bounded,spec_from_flags,function,1,opts
 qetl.job.bounded,state,dict,,
 qetl.job.bounded,stop,dict,,
 qetl.job.bounded,unpartitioned,value,,
+qetl.job.bounded,use_date_skew,function,3,who worker opts
 qetl.job.bounded,use_window_order,function,2,who opts
 qetl.job.bounded,validate,function,2,worker run_spec
 qetl.job.bounded,version_chars,value,,
@@ -1398,6 +1399,7 @@ qetl.source,csv_lines,value,,
 qetl.source,csv_meta,function,1,h
 qetl.source,csv_path,function,1,cred
 qetl.source,csv_rows,function,1,h
+qetl.source,declared_read,function,1,source
 qetl.source,def,function,1,source
 qetl.source,default_transport,value,,
 qetl.source,define,function,2,source decl
@@ -1454,6 +1456,7 @@ qetl.source,settings,dict,,
 qetl.source,settings_cols,value,,
 qetl.source,settings_path_vars,value,,
 qetl.source,settings_stub,value,,
+qetl.source,skew_floor,value,,
 qetl.source,sources,dict,,
 qetl.source,transport,dict,,
 qetl.source,transport_accepts,dict,,
@@ -1467,6 +1470,7 @@ qetl.source,utc_to_local,function,2,tz ts
 qetl.source,validate,function,2,source tbl
 qetl.source,validate_fixture,function,1,source
 qetl.source,validate_live,function,2,source h
+qetl.source,widen_skew,function,2,source days
 qetl.source,zone_names,value,,
 qetl.source,zone_table,table,,
 qetl.source.fills,adapt,function,2,source raw
@@ -1498,6 +1502,12 @@ qetl.status,status_dir,function,1,
 qetl.status,status_states,value,,
 qetl.status,terminal_states,value,,
 qetl.status,write_status,function,6,worker instance_id state spec progress err
+qetl.stranded,of_source,function,4,root source from_date to_date
+qetl.stranded,of_table,function,5,root table skew from_date to_date
+qetl.stranded,partitions,function,3,root from_date to_date
+qetl.stranded,report,function,4,root workers from_date to_date
+qetl.stranded,sources,function,1,
+qetl.stranded,workers,function,1,
 qetl.stream_health,batches,dict,,
 qetl.stream_health,doubts,dict,,
 qetl.stream_health,doubts_of,function,1,job

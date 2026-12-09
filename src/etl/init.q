@@ -113,6 +113,7 @@
 \l src/etl/core/source_credentials.q
 \l src/etl/core/source_zones.q
 \l src/etl/core/source_local_hdb.q
+\l src/etl/core/stranded_fills.q
 / unparse is vendored and optional: a release carries no lib/, and a tree
 / without it renders every query as a parse tree (qsql_text.q). It is loaded here
 / because this plan is what knows the repository root; a declaration loading it

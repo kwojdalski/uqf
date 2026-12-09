@@ -117,6 +117,7 @@ def backfill_flags(
     on_conflict: str | None = None,
     window_order: str | None = None,
     max_read_span: str | None = None,
+    date_skew: int | None = None,
     mode: str | None = None,
     fixture: bool = False,
     once: bool = False,
@@ -135,7 +136,9 @@ def backfill_flags(
     (#1082). `no_lock` adds `-no_lock`, and its reason as `-lock_reason`
     (stack/no_lock.py): this run alone goes without its locks. `window_order`
     adds `-window_order`, spelled as q spells it: newest-first runs the newest
-    window first (src/etl/core/window_order.q).
+    window first (src/etl/core/window_order.q). `date_skew` adds `-date_skew`:
+    the run reads that many days either side of a window, widening its source's declared
+    date_skew (#3471); q refuses a value under the declaration.
     """
     if mode is not None and mode not in MODES:
         raise UqsError(f"--mode {mode!r} is not one of {', '.join(MODES)}")
@@ -177,6 +180,10 @@ def backfill_flags(
         flags += ["-window_order", window_order.replace("-", "_")]
     if max_read_span is not None:
         flags += ["-max_read_span", max_read_span]
+    if date_skew is not None:
+        if date_skew < 0:
+            raise UqsError(f"--date-skew {date_skew} is not a whole number of days, 0 or more")
+        flags += ["-date_skew", str(date_skew)]
     if mode is not None:
         flags += ["-mode", mode.replace("-", "_")]
     return [
@@ -202,6 +209,7 @@ def start(
     on_conflict: str | None = None,
     window_order: str | None = None,
     max_read_span: str | None = None,
+    date_skew: int | None = None,
     mode: str | None = None,
     fixture: bool = False,
     capture: bool = False,
@@ -232,6 +240,7 @@ def start(
         on_conflict=on_conflict,
         window_order=window_order,
         max_read_span=max_read_span,
+        date_skew=date_skew,
         mode=mode,
         fixture=fixture,
         once=once,
