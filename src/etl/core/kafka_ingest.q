@@ -63,6 +63,14 @@
 .qetl.kafka.envelope_columns:`topic`partition`offset`msg_key`broker_time`payload
 .qetl.kafka.envelope_empty:([] topic:`symbol$(); partition:`long$(); offset:`long$(); msg_key:(); broker_time:`timestamp$(); payload:())
 
+/ The envelope as a decoder reads it: the published columns plus the plant's `time`, which is our receipt of the record.
+/ @param rows envelope rows, with or without a `time`
+/ @return the envelope's columns then `time`, a null time where the rows had none (a receipt is never invented)
+/ @eg cols .qetl.kafka.received .qetl.kafka.envelope_empty
+.qetl.kafka.received:{[rows]
+    if[not `time in cols rows; rows:update time:(count rows)#0Np from rows];
+    (.qetl.kafka.envelope_columns,`time)#rows}
+
 / The dead letter as it is published on kafka_dead_letter.
 .qetl.kafka.dead_empty:([] topic:`symbol$(); partition:`long$(); offset:`long$(); msg_key:(); broker_time:`timestamp$(); reason:`symbol$(); detail:(); payload:())
 
@@ -353,6 +361,8 @@
         if[not (asc idx)~til n; 'who,string[mk]," must name each of the ",string[n]," record(s) exactly once"]];
     res:rows,'.qetl.kafka.coordinates#src idx;
     if[d`expand; res:res,'([] row_index:num)];
+    / the receipt is the framework's, set by .qetl.kafka.process (#3472): null until then
+    if[.qetl.kafka.receipt in cols pub; res:res,'([] receipt_time:(count res)#0Np)];
     res:cols[pub]#res;
     p:.qetl.transform.problems[pub;res;1b];
     if[count p; 'who,"does not produce ",string[d`output],": ","; " sv p];
@@ -367,11 +377,11 @@
 / .
 / Pure: it publishes nothing and keeps nothing, so the same rows give the
 / same answer on a replay.
-/ @param rows envelope rows (a `time` column, if the plant added one, is ignored)
+/ @param rows envelope rows; a `time` column, if the plant added one, is the record's receipt and fills `receipt_time` of an output that has the column (#3472)
 / @return dict of `out` (plant table -> rows, only tables that got rows) and `dead` (dead-letter rows)
 / @eg count .qetl.kafka.process[.qetl.kafka.envelope_empty]`dead  ->  0
 .qetl.kafka.process:{[rows]
-    rows:.qetl.kafka.envelope_columns#rows;
+    rows:.qetl.kafka.received rows;
     / A record without its own coordinates cannot be keyed, deduplicated or traced.
     nocoord:(null rows`topic) or (null rows`partition) or null rows`offset;
     nometa:rows where nocoord;
@@ -386,7 +396,21 @@
     dead:dead,(,/) enlist[.qetl.kafka.dead_empty],parts[;`dead];
     names:{(.qetl.kafka.topic.def x)`output} each topics;
     outs:(distinct names)!{[names;parts;n] (,/) (parts[;`out]) where names=n}[names;parts] each distinct names;
+    outs:(key outs)!.qetl.kafka.stamp_receipt[known] each value outs;
     `out`dead!((where 0<count each outs)#outs;dead)}
+
+/ Private: a decoded table with `receipt_time` set from the records it came from, the one place a decoded row gets it.
+/ Keyed by the record's coordinates, as the marks are; a table without the column is returned as it is.
+/ @param known the envelope rows that were decoded, with their `time`
+/ @param out one output table's rows
+/ @return the rows, `receipt_time` the `time` of the record each came from
+/ @private
+.qetl.kafka.stamp_receipt:{[known;out]
+    if[not .qetl.kafka.receipt in cols out; :out];
+    if[0=count out; :out];
+    k:.qetl.kafka.coordinates;
+    stamp:k xkey 0!select receipt_time:first time by topic,partition,offset,broker_time from known;
+    (cols out) xcols ((cols[out] except .qetl.kafka.receipt)#out) lj stamp}
 
 / ------------------------------------------------------------- THE CYCLE
 

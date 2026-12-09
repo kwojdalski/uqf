@@ -53,6 +53,18 @@
     .qunit.assertEquals[ev`offset;env`offset;"the offset"];
     .qunit.assertEquals[ev`broker_time;env`broker_time;"the broker's time: the report's SendingTime for the synthetic source"]};
 
+/ #3472: the decoder publishes after the record arrived, so the row's own `time` (the plant's, later) is not the receipt. receipt_time is
+/ the kafka_message record's `time`, on the first delivery and when a replayed batch is decoded after a restart.
+.qt.qpipe.job.dropcopy_decoder.test_receipt_time_is_the_records_time_whenever_the_decoder_publishes:{[t]
+    env:.qt.fixture.dropcopy.messages 2;
+    ev:(.qt.fixture.dropcopy.decode env)`events;
+    .qunit.assertEquals[ev`receipt_time;env`time;"receipt_time is the record's `time`, record for record"];
+    late:update time:time+0D00:00:07 from env;
+    ev2:(.qt.fixture.dropcopy.decode late)`events;
+    .qunit.assertEquals[ev2`receipt_time;late`time;"whatever the record's time, the decoder's own clock never enters"];
+    none:.qt.fixture.dropcopy.decode delete time from env;
+    .qunit.assertEquals[(none`events)`receipt_time;(count env)#0Np;"a record with no `time` has a null receipt, never an invented one"]};
+
 .qt.qpipe.job.dropcopy_decoder.test_a_redelivered_record_is_decoded_once:{[t]
     env:.qt.fixture.dropcopy.messages 2;
     .qt.fixture.dropcopy.ready `dropcopy_decoder;

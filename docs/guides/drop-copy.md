@@ -114,14 +114,29 @@ half-open, summing to `n_valid`). The metrics:
 
   | metric               | per     | from              | latency                                                                 |
   | -------------------- | ------- | ---------------   | --------------------------------------------------------                |
-  | `venue_to_receipt`   | report  | `order_events`    | receipt `time` minus `source_time` (FIX 60)                             |
-  | `sending_to_receipt` | report  | `order_events`    | receipt `time` minus `sending_time` (FIX 52)                            |
+  | `venue_to_receipt`   | report  | `order_events`    | `receipt_time` minus `source_time` (FIX 60)                             |
+  | `sending_to_receipt` | report  | `order_events`    | `receipt_time` minus `sending_time` (FIX 52)                            |
   | `submit_to_ack`      | order   | `order_lifecycle` | `ack_time` minus `created_time` (pending_new to `new`)                  |
   | `ack_to_first_fill`  | order   | `order_lifecycle` | `first_fill_time` minus `ack_time`                                      |
 
-A bar is cut on the plant's receipt `time`: a report belongs to the hour it was
-received in, an order to the hour its ended row was. An order still working
-(`final_status` open) is counted once, when it ends.
+The receipt is OURS of the raw record: `receipt_time`, the `time` of the
+record's `kafka_message` row, carried into `order_events` by the live decoder
+and by `hdb_order_events_backfill` alike, so the same records give the same
+latency either way. It is not the order_events `time` (the decoded row's stamp,
+which also counts the decoder's own delay) and not `broker_time`. A bar is cut
+on the plant's `time`: a report belongs to the hour its `order_events` row was
+stamped in (a rebuilt row, the hour its record was received in), an order to the
+hour its ended row was. A report received just before an hour ends and decoded
+just after it is in the later hour's bar, with the receipt's latency; rebuilding
+the window can move it to the earlier bar.
+
+`receipt_time` is a column added in #3472. Partitions written before it get it
+as a null column from `uqs data check --apply` (every bootstrapping command runs
+that fill), and their reports count in `n_missing`. To put the receipt on past
+dates, rebuild them: `uqs job backfill hdb_order_events_backfill`, then
+`hdb_order_latency_events_backfill` over the same range.
+
+An order still working (`final_status` open) is counted once, when it ends.
 
 A stamp that is absent is counted in `n_missing` and never read as zero (a
 rejected order has no ack, a canceled one may have no fill, and an order first

@@ -726,6 +726,7 @@ src/etl/core/kafka_ingest.q	.qetl.kafka.plan_commit	test_job_output_contracts.q,
 src/etl/core/kafka_ingest.q	.qetl.kafka.process	test_docstring_examples.q,test_job_output_contracts.q,test_kafka_flow.q,test_kafka_ingest.q,test_kafka_provenance.q
 src/etl/core/kafka_ingest.q	.qetl.kafka.propagate	test_docstring_examples.q,test_job_output_contracts.q,test_kafka_flow.q,test_kafka_ingest.q,test_kafka_provenance.q
 src/etl/core/kafka_ingest.q	.qetl.kafka.publish_backlog	test_docstring_examples.q,test_job_output_contracts.q,test_kafka_feed.q,test_kafka_flow.q,test_kafka_ingest.q,test_stream_job.q
+src/etl/core/kafka_ingest.q	.qetl.kafka.received	test_docstring_examples.q,test_dropcopy_decoder.q,test_kafka_decoder.q,test_kafka_flow.q
 src/etl/core/kafka_ingest.q	.qetl.kafka.reset_restarted	test_job_output_contracts.q,test_kafka_feed.q,test_kafka_flow.q,test_kafka_ingest.q
 src/etl/core/kafka_ingest.q	.qetl.kafka.restart_runs	test_job_output_contracts.q,test_kafka_feed.q,test_kafka_flow.q,test_kafka_ingest.q,test_kafka_provenance.q
 src/etl/core/kafka_ingest.q	.qetl.kafka.restart_tops	test_job_output_contracts.q,test_kafka_feed.q,test_kafka_flow.q,test_kafka_ingest.q,test_kafka_provenance.q

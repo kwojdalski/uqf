@@ -728,6 +728,8 @@ qetl.kafka,poll_max,value,,
 qetl.kafka,process,function,1,rows
 qetl.kafka,propagate,function,3,d src mapped
 qetl.kafka,provenance,dict,,
+qetl.kafka,receipt,value,,
+qetl.kafka,received,function,1,rows
 qetl.kafka,restarted,function,2,marks rows
 qetl.kafka,row_index,value,,
 qetl.kafka,state_new,function,1,

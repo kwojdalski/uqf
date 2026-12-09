@@ -622,8 +622,13 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / The last four columns are the Kafka provenance contract (src/etl/core/kafka_topics.q): the record the row came from.
 / A file tail and the synthetic source publish through the same envelope, so their offsets are a line or sequence number
 / and a gap in one partition's offsets is a lost message. `broker_time` is null for a record that had no broker.
+/ `receipt_time` (#3472) is the `time` of the kafka_message record the row was decoded from: this stack's receipt of the raw
+/ record, before any decoder ran. It is the receipt order_latency measures to. `time` keeps its meaning (the plant's stamp of the
+/ DECODED row; for a row hdb_order_events_backfill rebuilt, the record's own `time`), so a decoder's delay or backlog moves `time`
+/ and never `receipt_time`. Null only for a record handed to the decoder with no `time` of its own. It is framework-supplied, like the
+/ coordinates: a topic's mapping never returns it.
 / Published by dropcopy_decoder1; its HDB twin is hdb_order_events_backfill1.
-.qetl.plant.order_events:([]time:`timestamp$(); source_time:`timestamp$(); sending_time:`timestamp$(); venue:`g#`symbol$(); sym:`g#`symbol$(); order_id:(); cl_ord_id:(); orig_cl_ord_id:(); parent_id:(); exec_id:(); exec_type:`symbol$(); ord_status:`symbol$(); side:`long$(); order_qty:`float$(); price:`float$(); last_qty:`float$(); last_px:`float$(); cum_qty:`float$(); leaves_qty:`float$(); avg_px:`float$(); fee:`float$(); fee_ccy:`symbol$(); text:(); topic:`symbol$(); partition:`long$(); offset:`long$(); broker_time:`timestamp$())
+.qetl.plant.order_events:([]time:`timestamp$(); source_time:`timestamp$(); sending_time:`timestamp$(); venue:`g#`symbol$(); sym:`g#`symbol$(); order_id:(); cl_ord_id:(); orig_cl_ord_id:(); parent_id:(); exec_id:(); exec_type:`symbol$(); ord_status:`symbol$(); side:`long$(); order_qty:`float$(); price:`float$(); last_qty:`float$(); last_px:`float$(); cum_qty:`float$(); leaves_qty:`float$(); avg_px:`float$(); fee:`float$(); fee_ccy:`symbol$(); text:(); topic:`symbol$(); partition:`long$(); offset:`long$(); broker_time:`timestamp$(); receipt_time:`timestamp$())
 .qetl.plant.nested[`order_events;`order_id`cl_ord_id`orig_cl_ord_id`parent_id`exec_id`text!"CCCCCC"];
 
 / One row per child ORDER, from its creation to its end, built from order_events (#3092). An order is a chain of
@@ -655,8 +660,8 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / the hour [bar_start, bar_start+1h) of the plant's `time` (#3093). Built from order_events and order_lifecycle by
 / order_latency_events1 and order_latency_orders1; their HDB twins are hdb_order_latency_events_backfill1 and
 / hdb_order_latency_orders_backfill1. The metrics, each a timespan from one stamp to another:
-/ .   venue_to_receipt    order_events: receipt `time` minus `source_time` (TransactTime, the venue's clock), per report
-/ .   sending_to_receipt  order_events: receipt `time` minus `sending_time` (SendingTime), per report
+/ .   venue_to_receipt    order_events: `receipt_time` (our receipt of the raw record) minus `source_time` (TransactTime, the venue's clock), per report
+/ .   sending_to_receipt  order_events: `receipt_time` minus `sending_time` (SendingTime), per report
 / .   submit_to_ack       order_lifecycle: `ack_time` minus `created_time`, per order that ended in the hour
 / .   ack_to_first_fill   order_lifecycle: `first_fill_time` minus `ack_time`, per order that ended in the hour
 / `source` names the table the metric is measured from, order_events or order_lifecycle: each twin fills one source's rows, so its

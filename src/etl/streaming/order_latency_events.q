@@ -1,8 +1,8 @@
 / order_latency_events.q - the whole of the per-report order latency job (.qpipe.job.order_latency_events, #3093).
 / .
 / Subscribes to `order_events` and publishes `order_latency` rows for two metrics, one number per report: venue_to_receipt
-/ (the plant's receipt `time` minus `source_time`, FIX 60, the venue's clock) and sending_to_receipt (receipt `time` minus
-/ `sending_time`, FIX 52), per venue per hour of receipt. The distribution - nearest-rank p50, p90, p99, max, a fixed-edge
+/ (`receipt_time`, our receipt of the raw record, minus `source_time`, FIX 60, the venue's clock) and sending_to_receipt
+/ (`receipt_time` minus `sending_time`, FIX 52), per venue per hour of the row's `time`. The distribution - nearest-rank p50, p90, p99, max, a fixed-edge
 / histogram - and the counts of reports with a missing stamp or a negative latency are in .qetl.plant.order_latency.
 / .
 / ITS SIBLING, order_latency_orders, reads order_lifecycle for the per-order metrics (submit_to_ack, ack_to_first_fill):
@@ -14,8 +14,8 @@
 
 \d .
 
-/ The reports the aggregation reads, with the window the kind cuts for them: the plant's receipt `time`.
-.qpipe.job.order_latency_events.report_rows:update bar_start:`timestamp$() from .qetl.plant.columns[`order_events;`time`venue`source_time`sending_time]
+/ The reports the aggregation reads, with the window the kind cuts for them: the plant's `time`; the latency is measured to `receipt_time`.
+.qpipe.job.order_latency_events.report_rows:update bar_start:`timestamp$() from .qetl.plant.columns[`order_events;`time`receipt_time`venue`source_time`sending_time]
 
 \d .
 
@@ -30,6 +30,7 @@
     / sending_to_receipt: valid 4ms 5ms, both in [1ms,10ms).
     enlist `inputs`expected!(
         enlist[`reports]!enlist ([] time:2026.10.09D10:00:00.010 2026.10.09D10:00:00.020 2026.10.09D10:00:00.030;
+            receipt_time:2026.10.09D10:00:00.010 2026.10.09D10:00:00.020 2026.10.09D10:00:00.030;
             venue:3#`xsim;
             source_time:2026.10.09D10:00:00.000 2026.10.09D10:00:00.017 2026.10.09D10:00:00.040;
             sending_time:(2026.10.09D10:00:00.005;0Np;2026.10.09D10:00:00.026);
@@ -41,7 +42,7 @@
             lt_100us:0 0j; lt_1ms:0 0j; lt_10ms:2 1j; lt_100ms:0 1j; lt_1s:0 0j; lt_10s:0 0j; lt_60s:0 0j; ge_60s:0 0j)))];
 
 / An hourly bar, closed 5 seconds after its hour ends, looked for every 10 seconds. A window is cut on the plant's
-/ receipt `time`, so a report is refused only when its hour is already out. The kind also closes the day's last hours at end of day.
+/ `time`, so a report is refused only when its hour is already out. The kind also closes the day's last hours at end of day.
 .qetl.job.stream.at_bars[`order_latency_events;`procname`events`by`transform`outputs`owns`width`lateness`period`start_with_all`note!(
     `order_latency_events1;
     `order_events;
@@ -53,4 +54,4 @@
     .qpipe.transform.order_latency.lateness;
     0D00:00:10;
     0b;
-    "per venue per hour: how long a drop-copy report took from the venue's TransactTime and SendingTime to this stack's receipt, as nearest-rank percentiles and a fixed-edge histogram, with the reports missing a stamp or running backwards counted; the window is the receipt time. Not started with the stack: it needs the drop-copy decoder beside it")];
+    "per venue per hour: how long a drop-copy report took from the venue's TransactTime and SendingTime to this stack's receipt, as nearest-rank percentiles and a fixed-edge histogram, with the reports missing a stamp or running backwards counted; the window is the row's time. Not started with the stack: it needs the drop-copy decoder beside it")];

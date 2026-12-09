@@ -49,7 +49,7 @@
 .qetl.kafka.decoder.init:{[job]
     ns:.qetl.job.stream.namespace job;
     (` sv ns,`marks) set .qetl.kafka.marks_empty;
-    (` sv ns,`held) set .qetl.kafka.envelope_empty;
+    (` sv ns,`held) set .qetl.kafka.received 0#.qetl.kafka.envelope_empty;
     (` sv ns,`done) set .qetl.kafka.coordinate_set 0#.qetl.kafka.envelope_empty;
     job}
 
@@ -130,7 +130,7 @@
 / newer than the mark's (restarted's rule).
 / @private
 .qetl.kafka.decoder.fresh:{[job;rows]
-    rows:.qetl.kafka.envelope_columns#rows;
+    rows:.qetl.kafka.received rows;
     before:.qetl.kafka.decoder.var[job;`marks];
     back:.qetl.kafka.restarted[before;rows];
     / the old generation's redelivered tail of a restarted partition is not new (#3262)
@@ -178,7 +178,7 @@
             .qetl.kafka.decoder.put[job;`done;(.qetl.kafka.decoder.var[job;`done]) upsert .qetl.kafka.coordinate_set mine]];
         :()];
     if[not t=`kafka_message; :()];
-    rows:.qetl.kafka.decoder.mine[job;.qetl.kafka.envelope_columns#x];
+    rows:.qetl.kafka.decoder.mine[job;.qetl.kafka.received x];
     if[.qetl.job.stream.replaying;
         .qetl.kafka.decoder.put[job;`held;.qetl.kafka.decoder.var[job;`held],rows];
         :()];

@@ -129,7 +129,7 @@
     .qunit.assertThrows[f;b[(enlist 60)!enlist "yesterday"];"fix: bad_value: tag 60=yesterday is not a UTCTimestamp*";"a time that is not a UTCTimestamp"]};
 
 .qt.qetl.fix.test_the_dialect_maps_exactly_the_columns_of_order_events:{[t]
-    payload:(cols .qetl.plant.published `order_events) except .qetl.kafka.coordinates;
+    payload:(cols .qetl.plant.published `order_events) except .qetl.kafka.coordinates,.qetl.kafka.receipt;
     .qunit.assertEquals[asc key (.qetl.fix.dialect.get `fix)`tags;asc payload;"every payload column has a tag and no tag has no column"]};
 
 .qt.qetl.fix.test_every_exec_type_status_and_side_maps_to_the_plants_words:{[t]

@@ -2,7 +2,8 @@
 / .
 / The live order_latency_events job builds each hour's latency bar in memory that dies with its process: an hour it was
 / down for has no bar. This source is what hdb_order_latency_events_backfill reads instead - the HDB's `order_events`,
-/ but only the columns a latency needs: the plant's receipt `time` and the two stamps it is measured from.
+/ but only the columns a latency needs: the plant's `time` (the window), `receipt_time` (what the latency is measured to,
+/ #3472) and the two stamps it is measured from.
 / .
 / The window is on the plant's `time`, the clock the live bars are cut on and the one the HDB is partitioned by,
 / so the query reads exactly the partitions the window touches and the twin's bars equal the live job's.
@@ -15,8 +16,8 @@
 .qpipe.source.hdb_order_stamps.source_name:`hdb_order_stamps
 
 / The receipt time, the venue stamps, and the coordinates that name a report (one Kafka record).
-.qpipe.source.hdb_order_stamps.columns:`time`source_time`sending_time`venue`topic`partition`offset`exec_id
-.qpipe.source.hdb_order_stamps.types:"pppssjjC"
+.qpipe.source.hdb_order_stamps.columns:`time`receipt_time`source_time`sending_time`venue`topic`partition`offset`exec_id
+.qpipe.source.hdb_order_stamps.types:"ppppssjjC"
 
 / The column the window is taken on.
 .qpipe.source.hdb_order_stamps.time_column:`time
@@ -35,7 +36,7 @@
 / @return the reports' stamps, by time
 .qpipe.source.hdb_order_stamps.query:{[h;range_from;range_to]
     .qetl.source.ipc[h;{[from_ts;to_ts]
-        `time xasc select time, source_time, sending_time, venue, topic, partition, offset, exec_id from `order_events
+        `time xasc select time, receipt_time, source_time, sending_time, venue, topic, partition, offset, exec_id from `order_events
             where date within `date$(from_ts;to_ts), time>=from_ts, time<to_ts
       };range_from;range_to]}
 
@@ -45,6 +46,7 @@
 / @eg count .qpipe.source.hdb_order_stamps.fixture[]  ->  3
 .qpipe.source.hdb_order_stamps.fixture:{[]
     ([] time:2026.10.09D10:00:00.010 2026.10.09D10:00:00.020 2026.10.09D10:00:00.030;
+        receipt_time:2026.10.09D10:00:00.010 2026.10.09D10:00:00.020 2026.10.09D10:00:00.030;
         source_time:2026.10.09D10:00:00.000 2026.10.09D10:00:00.017 2026.10.09D10:00:00.040;
         sending_time:(2026.10.09D10:00:00.005;0Np;2026.10.09D10:00:00.026);
         venue:3#`xsim; topic:3#`uqf.dropcopy.synthetic; partition:3#0j; offset:0 1 2j; exec_id:("X1";"X2";"X3"))}

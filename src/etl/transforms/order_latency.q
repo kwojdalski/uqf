@@ -11,20 +11,26 @@
 / two jobs write disjoint keys (bar_start; venue; metric) into the one table, and a twin of one can never replace the
 / other's rows (which is why each carries its own `source` column: the twins' coverage and any `replace` are scoped to it).
 / .
-/ THE WINDOW is the plant's `time`, half-open, one hour. For order_events that is the receipt time, which is the
-/ other stamp of venue_to_receipt, so a report belongs to the hour it was received in. For order_lifecycle it is the
+/ THE WINDOW is the plant's `time`, half-open, one hour. For order_events that is the stamp of the decoded row (see WHICH
+/ RECEIPT for how it relates to the receipt a latency is measured to). For order_lifecycle it is the
 / publication of the order's ended row, so an order belongs to the hour it ENDED in, as the plant saw it (a rebuilt
 / lifecycle row's `time` is its done_time; either way the HDB holds the stamp the live job saw). A row of an order still
 / working (final_status open) measures nothing yet and is left out: the order's ended row is counted once, when it comes.
 / Windowing on `time` and never on a venue stamp is what makes live equal batch row for row: the live job and the HDB
 / read the same stamp.
 / .
-/ WHICH RECEIPT (open, #3218 JOBS2-4). An order_events row's `time` is the plant's stamp of the DECODED row, so live
-/ venue_to_receipt also counts the decoder's own delay: after a backlog it measures the backlog. A window rebuilt by
-/ hdb_order_events_backfill stamps the Kafka record's receipt instead (that worker's header), so the same reports give
-/ a smaller latency there, in an earlier hour. Choosing the stamp - the broker's, or the record's receipt carried into
-/ order_events as a column of its own - changes what order_latency publishes for both lifecycles and order_events'
-/ schema, and is left to that decision.
+/ WHICH RECEIPT (decided, #3472, from #3218 JOBS2-4). The receipt of venue_to_receipt and sending_to_receipt is OUR receipt of
+/ the RAW record: the `time` of its kafka_message row, carried into order_events as `receipt_time`. The live dropcopy_decoder and
+/ hdb_order_events_backfill both set it from that one stamp (.qetl.kafka.process), so the same records give the same latency
+/ live and rebuilt. Not the order_events `time`, which is the plant's stamp of the DECODED row and so also counts the decoder's
+/ delay (after a backlog it would measure the backlog); not broker_time, the broker's clock, which is null without a broker.
+/ .
+/ THE WINDOW STAYS ON `time` (the bars framework cuts on the plant's `time`, and so does the HDB partition). So a report is
+/ counted in the hour its order_events row was STAMPED, while its latency is measured to `receipt_time`. For a live row the two
+/ differ by the decoder's delay, so a report received just before an hour ends and decoded just after is in the next hour's bar
+/ with a latency that is the receipt's. For a row rebuilt by hdb_order_events_backfill, `time` IS the record's receipt (so the
+/ rebuilt row lands in the receipt's hour), and the live row it replaces may sit in a later hour; rebuilding a window therefore
+/ moves such a report between the neighbouring bars, by at most the decoder's delay. The latency itself never differs.
 / .
 / WIDTH. One hour. No daily rollup: percentiles do not merge (the median of two hours' medians is no one's median), so a
 / day's p99 cannot be made from hourly rows, and a daily bar is a second pass over the raw rows. A second width in
@@ -108,14 +114,14 @@
     ([] bar_start:x`bar_start; venue:x`venue; metric:(count x)#metric; source:(count x)#src;
         lat:.qpipe.transform.order_latency.span[x end_c;x start_c])}
 
-/ The per-report metrics of a window of order_events: venue_to_receipt (receipt time minus source_time) and
-/ sending_to_receipt (receipt time minus sending_time), over every report whatever its exec_type.
-/ @param x order_events rows carrying time, venue, source_time, sending_time and bar_start
+/ The per-report metrics of a window of order_events: venue_to_receipt (receipt_time minus source_time) and
+/ sending_to_receipt (receipt_time minus sending_time), over every report whatever its exec_type.
+/ @param x order_events rows carrying receipt_time, venue, source_time, sending_time and bar_start
 / @return order_latency's columns without time
-/ @eg count .qpipe.transform.order_latency.events ([] time:enlist 2026.10.09D10:00:01; venue:enlist `xsim; source_time:enlist 2026.10.09D10:00:00; sending_time:enlist 2026.10.09D10:00:00.5; bar_start:enlist 2026.10.09D10:00:00)  ->  2
+/ @eg count .qpipe.transform.order_latency.events ([] receipt_time:enlist 2026.10.09D10:00:01; venue:enlist `xsim; source_time:enlist 2026.10.09D10:00:00; sending_time:enlist 2026.10.09D10:00:00.5; bar_start:enlist 2026.10.09D10:00:00)  ->  2
 .qpipe.transform.order_latency.events:{[x]
-    o:.qpipe.transform.order_latency.observe[x;`venue_to_receipt;`order_events;`time;`source_time];
-    o,:.qpipe.transform.order_latency.observe[x;`sending_to_receipt;`order_events;`time;`sending_time];
+    o:.qpipe.transform.order_latency.observe[x;`venue_to_receipt;`order_events;`receipt_time;`source_time];
+    o,:.qpipe.transform.order_latency.observe[x;`sending_to_receipt;`order_events;`receipt_time;`sending_time];
     .qpipe.transform.order_latency.summarize o}
 
 / The per-order metrics of a window of order_lifecycle rows: submit_to_ack (ack_time minus created_time) and

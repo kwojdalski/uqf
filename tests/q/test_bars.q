@@ -621,7 +621,7 @@
     {[j] (` sv (.qetl.job.stream.namespace j),`now) set {[] 2026.10.09D11:00:06}} each js;
     o:([] time:enlist 2026.10.09D10:30:00; venue:`xsim; final_status:`filled; created_time:2026.10.09D10:00:00.000; ack_time:2026.10.09D10:00:00.002; first_fill_time:2026.10.09D10:00:00.052);
     .qpipe.job.order_latency_orders.on_batch[`order_lifecycle;o];
-    e:([] time:enlist 2026.10.09D10:31:00; venue:`xsim; source_time:2026.10.09D10:30:59.990; sending_time:2026.10.09D10:30:59.995);
+    e:([] time:enlist 2026.10.09D10:31:00; venue:`xsim; source_time:2026.10.09D10:30:59.990; sending_time:2026.10.09D10:30:59.995; receipt_time:2026.10.09D10:31:00);
     .qpipe.job.order_latency_events.on_batch[`order_events;e];
     .qpipe.job.order_latency_events.on_timer[::];
     echo:update time:2026.10.09D11:00:06 from raze last each .qt.qetl.job.stream.bars.sent;

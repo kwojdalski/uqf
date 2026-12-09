@@ -83,7 +83,7 @@
     got:{[ns] get each ` sv/: ns,/:.qetl.kafka.decoder.state_names} each ns;
     .qunit.assertEquals[first got;last got;"the same empty state for each"];
     .qunit.assertEquals[count each first got;0 0 0;"marks, held and done all empty"];
-    .qunit.assertEquals[meta (first got) 1;meta .qetl.kafka.envelope_empty;"held has the envelope's columns"];
+    .qunit.assertEquals[meta (first got) 1;meta .qetl.kafka.received 0#.qetl.kafka.envelope_empty;"held has the envelope's columns and the receipt `time`"];
     (` sv (first ns),`marks) set 1#.qetl.kafka.marks_empty;
     .qunit.assertEquals[count get ` sv (last ns),`marks;0;"and is the job's own"];
     {[ns] ![ns;();0b;.qetl.kafka.decoder.state_names]} each ns;}

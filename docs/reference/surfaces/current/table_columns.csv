@@ -555,6 +555,7 @@
 "order_events","partition","j"
 "order_events","offset","j"
 "order_events","broker_time","p"
+"order_events","receipt_time","p"
 "order_latency","time","p"
 "order_latency","bar_start","p"
 "order_latency","venue","s"
