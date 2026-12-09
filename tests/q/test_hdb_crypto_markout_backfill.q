@@ -156,10 +156,10 @@
     .qunit.assertEquals[.qt.qpipe.job.hdb_crypto_markout_backfill.sent 0;w;"executions over the window itself"];
     a:first .qt.qpipe.job.hdb_crypto_markout_backfill.sent 1;
     spec:.qpipe.transform.crypto_markout_outputs.job_spec;
-    .qunit.assertEquals[a`read_from;(w 0)-spec`max_age;"no book older than the reference's max_age before the window's start (the grid has no negative horizon)"];
+    .qunit.assertEquals[a`read_from;(w 0)-spec[`max_age]+0D00:00:00.000000001;"no book older than the reference's max_age before the window's start, less the nanosecond t0 reads before the fill (the grid has no negative horizon)"];
     .qunit.assertEquals[(a`skew;a`venues);(1;`all);"a day either side, every venue"];
     .qunit.assertEquals[asc distinct (a`probes)`sym;asc `$("BTC-USDT";"ETH-USDT");"only the pairs the executions' routes need"];
-    .qunit.assertEquals[(min (a`probes)`time;max (a`probes)`time);(2026.09.17D10:00:00;2026.09.17D10:00:31);"the instants scoring asks about: each execution's own and each horizon from it"];
+    .qunit.assertEquals[(min (a`probes)`time;max (a`probes)`time);(2026.09.17D09:59:59.999999999;2026.09.17D10:00:31);"the instants scoring asks about: each execution's own, one nanosecond before it (t0 reads strictly before the fill) and each horizon from it"];
     .qunit.assertEquals[key r;`executions`market_data;"both inputs, raw - the scoring is the transform's"];
     .qunit.assertEquals[count .qt.qpipe.job.hdb_crypto_markout_backfill.scored r;12;"the window's three crypto executions, scored"]};
 
@@ -191,6 +191,24 @@
     r:.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_markout_backfill.early[]};
     s:select from .qt.qpipe.job.hdb_crypto_markout_backfill.scored r where kind=`execution, horizon=0D00:00:01;
     .qunit.assertEquals[s`ref_t0;enlist 62011f;"priced against the 09:59:59 mid (62011), not null"]};
+
+/ #3477: t0 reads strictly before the fill, on the twin as on the live job. A book stamped at the fill's own nanosecond
+/ is read (the horizon still sees it) but never sets ref_t0; the twin's probes include the instant before the fill, so the
+/ book before it is fetched even though a later book answers the probe at the fill's own instant.
+.qt.qpipe.job.hdb_crypto_markout_backfill.test_a_book_at_the_fills_own_nanosecond_does_not_set_ref_t0_on_the_twin_or_live:{[t]
+    f:{
+        `executions set ([] date:enlist 2026.09.17; source_time:enlist 2026.09.17D10:00:03; venue:enlist `a; sym:enlist `$"BTC-USDT";
+            side:enlist 1; size:enlist 1f; price:enlist 62000f; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist "e1"; clock:enlist `venue);
+        `market_data set .qt.support.stand_in_market_data ([] source_time:2026.09.17D10:00:01 2026.09.17D10:00:03; market:2#`crypto;
+            sym:2#`$"BTC-USDT"; source:2#`a; bid:62010 62020f; ask:62012 62022f; clock:2#`venue);
+        .qpipe.source.hdb_crypto_markouts.query[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};
+    `.qt.qpipe.job.hdb_crypto_markout_backfill.nano set f;
+    r:.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_markout_backfill.nano[]};
+    twin:select from .qt.qpipe.job.hdb_crypto_markout_backfill.scored r where kind=`execution, horizon=0D00:00:01;
+    .qunit.assertEquals[twin`ref_t0;enlist 62011f;"the twin's t0 is the 10:00:01 mid, not the book stamped at the fill"];
+    .qunit.assertEquals[twin`ref_t1;enlist 62021f;"and the horizon reads the book at the fill's instant, as before"];
+    live:select from .qpipe.transform.crypto_markout_outputs.rows[r`executions;r`market_data] where kind=`execution, horizon=0D00:00:01;
+    .qunit.assertEquals[(live`ref_t0;live`ref_t1);(twin`ref_t0;twin`ref_t1);"live and backfill price the same references"]};
 
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_the_book_before_a_window_is_bounded_by_the_references_max_age:{[t]
     f:{

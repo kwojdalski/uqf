@@ -82,7 +82,7 @@
     .qunit.assertEquals[(d`events;d`reference;first d`outputs);(`executions;`market_data;`eq_markout);"the two canonical tables in, the dataset out"];
     .qunit.assertEquals[(d`event_time;d`reference_time;d`ready_on);(`source_time;`source_time;`both);"source_time on both clocks, wall and reference readiness"];
     .qunit.assertEquals[(d`identity;d`retain_by;d`by);(`venue`sym`fill_id;`sym`source;enlist `sym);"identity, per-source retention, readiness keyed by symbol"];
-    .qunit.assertEquals[(d`horizon;d`lookback;d`max_age);(0D00:01:00;0D;0D00:01:00);"the furthest horizon, no reach back, a minute of staleness"];
+    .qunit.assertEquals[(d`horizon;d`lookback;d`max_age);(0D00:01:00;0D00:00:00.000000001;0D00:01:00);"the furthest horizon, a nanosecond of reach back (t0 reads strictly before the fill), a minute of staleness"];
     .qunit.assertEquals[d`procname;`eq_markout1;"the process is named for the job"];
     .qunit.assertTrue[d[`expire_after]>d`horizon;"and a fill is given up on afterwards"]};
 
@@ -331,7 +331,7 @@
     .qunit.assertEquals[f 2025.03.07D13:45:00;3#`unavailable;"2025-03-07 is standard time: 13:45 UTC is before the 14:30 open"];
     .qunit.assertEquals[f 2025.03.10D13:45:00;3#`ok;"2025-03-10 is daylight time: opens 13:30 UTC"];
     e:([] source_time:enlist 2025.06.16D15:00:00; venue:enlist `XNAS; sym:enlist `AAPL; side:enlist 1; size:enlist 100f; price:enlist 271.5; fill_id:enlist "e1"; clock:enlist `venue);
-    m:([] source_time:2025.06.16D15:00:00 2025.06.16D15:00:03 2025.06.16D15:00:20 2025.06.16D15:00:50; sym:4#`AAPL; source:4#`XNAS; bid:271.25 271.5 271.75 272f; ask:271.5 271.75 272 272.25f; clock:4#`venue);
+    m:([] source_time:2025.06.16D14:59:59 2025.06.16D15:00:03 2025.06.16D15:00:20 2025.06.16D15:00:50; sym:4#`AAPL; source:4#`XNAS; bid:271.25 271.5 271.75 272f; ask:271.5 271.75 272 272.25f; clock:4#`venue);
     r:.qpipe.transform.eq_markout_outputs.live[e;m];
     .qunit.assertEquals[distinct r`status;enlist `ok;"every row of the 2025 fill is scored"];
     .qunit.assertEquals[exec move from r where kind=`total, horizon=0D00:00:05;enlist 0.125;"+5s: 271.625 against the 271.5 fill"]};

@@ -168,9 +168,9 @@
     hl:([] sym:enlist `ACME; halt_from:enlist 2026.09.17D15:00:00.000000000; halt_to:enlist 2026.09.17D15:00:10.000000000);
     r:mk[neg 0D00:00:05;hf;raze (.qt.qpipe.transform.eq_domain.bk[hf-0D00:00:06;`ACME;49.75;50.25];.qt.qpipe.transform.eq_domain.bk[hf;`ACME;50.5;51f]);hl];
     .qunit.assertEquals[distinct r`status;enlist `unavailable;"the span 15:00:07 to 15:00:12 overlaps the halt ending 15:00:10"];
-    / in session, clear of any halt: scored
+    / in session, clear of any halt: scored (the t0 book a second before the fill: t0 reads strictly before it, #3477)
     k:2026.09.17D16:00:00.000000000;
-    r:mk[neg 0D00:00:05;k;raze (.qt.qpipe.transform.eq_domain.bk[k-0D00:00:06;`ACME;49.75;50.25];.qt.qpipe.transform.eq_domain.bk[k;`ACME;50.5;51f]);hl];
+    r:mk[neg 0D00:00:05;k;raze (.qt.qpipe.transform.eq_domain.bk[k-0D00:00:06;`ACME;49.75;50.25];.qt.qpipe.transform.eq_domain.bk[k-0D00:00:01;`ACME;50.5;51f]);hl];
     .qunit.assertEquals[distinct r`status;enlist `ok;"a clean negative span is still priced"]};
 
 .qt.qpipe.transform.eq_domain.test_positive_horizons_are_unchanged_by_the_ordered_span:{[t]

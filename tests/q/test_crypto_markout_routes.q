@@ -12,9 +12,9 @@
 .qt.qpipe.transform.crypto_markout.routes.bk:{[off;sym;src;bid;ask]
     ([] source_time:enlist .qt.qpipe.transform.crypto_markout.routes.t0+off; sym:enlist sym; source:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist `venue)}
 
-/ Books at the fill and nine seconds later (the 10s horizon reads the second set), from (sym; source; bid at t0; ask at t0; bid at t1; ask at t1) rows.
+/ Books a second before the fill (t0 reads strictly before it, #3477) and nine seconds after (the 10s horizon reads the second set), from (sym; source; bid at t0; ask at t0; bid at t1; ask at t1) rows.
 .qt.qpipe.transform.crypto_markout.routes.books:{[rows]
-    raze {[r] (.qt.qpipe.transform.crypto_markout.routes.bk[0D;r 0;r 1;r 2;r 3]),.qt.qpipe.transform.crypto_markout.routes.bk[0D00:00:09;r 0;r 1;r 4;r 5]} each rows}
+    raze {[r] (.qt.qpipe.transform.crypto_markout.routes.bk[neg 0D00:00:01;r 0;r 1;r 2;r 3]),.qt.qpipe.transform.crypto_markout.routes.bk[0D00:00:09;r 0;r 1;r 4;r 5]} each rows}
 
 / One buy of size at price on a venue, with no fee.
 .qt.qpipe.transform.crypto_markout.routes.fill:{[venue;sym;size;price]
@@ -224,13 +224,14 @@
     a:.qpipe.transform.markout_core.score[.qpipe.transform.crypto_markout.domain;s;exe;md];
     b:.qpipe.transform.markout_core.score[.qt.qpipe.transform.crypto_markout.routes.legacy_domain[];s;exe;md];
     .qunit.assertTrue[0<count a;"it scored something"];
-    .qunit.assertEquals[a;b;"every value and the config_id equal the domain without the keys"];
+    .qunit.assertEquals[(cols a) except `crossed_ref;cols b;"the flag column is the only difference between the domains"];
+    .qunit.assertEquals[(`crossed_ref) _ flip a;flip b;"every value and the config_id equal the domain without the keys"];
     .qunit.assertEquals[distinct a`config_id;enlist .qpipe.transform.crypto_markout_outputs.config_id;"under the shipped snapshot"]};
 
-/ markout_72054757aedb06ab is the id of the job spec under contract_version 2 (#3470; was markout_12a851c81274afdd under
+/ markout_303f79d7f4a4572d is the id of the job spec under contract_version 3 (#3476, #3477; was markout_72054757aedb06ab under version 2, markout_12a851c81274afdd under
 / version 1, the id it had on master before #3052). The id moves with the contract, not with an optional key.
 .qt.qpipe.transform.crypto_markout.routes.test_the_shipped_specs_config_id_has_not_moved:{[t]
-    .qunit.assertEquals[.qpipe.transform.crypto_markout_outputs.config_id;`markout_72054757aedb06ab;"the id the job spec had before the optional keys"];
+    .qunit.assertEquals[.qpipe.transform.crypto_markout_outputs.config_id;`markout_303f79d7f4a4572d;"the id the job spec had before the optional keys"];
     c:.qpipe.transform.config_markout.content[.qpipe.transform.crypto_markout.domain;.qpipe.transform.crypto_markout_outputs.job_spec];
     .qunit.assertEquals[c`domain_spec;(`symbol$())!();"no optional key stated, none recorded"];
     s:.qpipe.transform.crypto_markout_outputs.job_spec,(enlist `quote_group)!enlist `USDT`USD;
@@ -263,7 +264,7 @@
     .qt.support.assertApprox[first t10`ref_t1;0.0505;1e-12;"3030 over 60000"];
     .qt.support.assertApprox[first t10`report_amount;180f;1e-9;"2 * 0.0015 BTC at 60000"];
     .qunit.assertEquals[first t10`config_id;.qpipe.transform.config_markout.id[.qpipe.transform.crypto_markout.domain;.qpipe.transform.markout_core.validate[.qpipe.transform.crypto_markout.domain;.qpipe.transform.crypto_markout_outputs.job_spec]];"stamped with the extended spec's own snapshot"];
-    .qunit.assertTrue[(first t10`config_id)<>`markout_72054757aedb06ab;"which is not the shipped one"]};
+    .qunit.assertTrue[(first t10`config_id)<>`markout_303f79d7f4a4572d;"which is not the shipped one"]};
 
 / crypto_trade_markout (public trades): the same trade, the same books, the same numbers; the aggressor's side is the buy.
 .qt.qpipe.transform.crypto_markout.routes.datasets.test_the_public_trades_dataset_prices_the_same_cross:{[t]
@@ -284,15 +285,39 @@
     .qunit.assertEquals[first .qpipe.transform.crypto_trade_markout_outputs.legs pt;`$("ETH-USDT";"BTC-USDT");"crypto_trade_markout waits on the same two"];
     .qunit.assertEquals[.qpipe.transform.crypto_markout_outputs.keep ([] sym:`$("ETH-USDT";"BTC-USDT";"EURUSD"); source:3#`binance_spot);110b;"the legs' books are kept"]};
 
-/ CORE-12 (#3144, open): the best bid and the best ask are taken across the routes independently, so the synthetic book
-/ may cross, and its mid is the reference, scored `ok`. Flagging or voiding it is a status or column the contract does
-/ not have yet (a contract_version bump); until then this pins what a crossed group gives, so changing it is a decision.
+/ CORE-12 (#3476): the best bid and the best ask are taken across the routes independently, so the synthetic book
+/ may cross; its mid is still the reference and the row stays `ok, but crossed_ref says so.
 / USDT 59990/60010; BTC-USD 58900/58950 at USDT-USD 0.98 is 60102.04/60153.06 in USDT: best bid 60102.04 above best
 / ask 60010, and the mid 0.5*(58900%0.98)+60010.
-.qt.qpipe.transform.crypto_markout.routes.test_a_crossed_synthetic_book_across_routes_is_scored_at_its_mid:{[t]
+.qt.qpipe.transform.crypto_markout.routes.test_a_crossed_synthetic_book_across_routes_is_scored_at_its_mid_and_flagged:{[t]
     s:.qt.qpipe.transform.crypto_markout.routes.spec[`rates`quote_group!((enlist `USDT)!enlist (`x,`$"USDT-USD");`USDT`USD)];
     md:((`$"BTC-USDT";`a;59990f;60010f;59990f;60010f);(`$"BTC-USD";`b;58900f;58950f;58900f;58950f);(`$"USDT-USD";`x;0.98;0.98;0.98;0.98));
     r:.qt.qpipe.transform.crypto_markout.routes.scored[s;.qt.qpipe.transform.crypto_markout.routes.fill[`a;"BTC-USDT";1f;60000f];md];
     f:.qt.qpipe.transform.crypto_markout.routes.total;
     .qt.support.assertApprox[f[r;`ref_t0];0.5*(58900%0.98)+60010;1e-6;"the crossed book's mid is the reference"];
-    .qunit.assertEquals[f[r;`status];`ok;"and the row says nothing of the cross"]};
+    .qunit.assertEquals[f[r;`status];`ok;"the status is untouched: a caveat, not a disposition"];
+    .qunit.assertEquals[r`crossed_ref;(count r)#1b;"every component of the crossed pair carries the flag"]};
+
+/ An uncrossed group: the books of the worked group above, best bid 60000 below best ask 60006.12.
+.qt.qpipe.transform.crypto_markout.routes.test_an_uncrossed_group_reference_is_not_flagged:{[t]
+    e:.qt.qpipe.transform.crypto_markout.routes.fill[`a;"BTC-USDT";1f;60000f];
+    r:.qt.qpipe.transform.crypto_markout.routes.scored[.qt.qpipe.transform.crypto_markout.routes.group_spec[];e;.qt.qpipe.transform.crypto_markout.routes.group_books[]];
+    .qunit.assertEquals[r`crossed_ref;(count r)#0b;"best bid below best ask at both instants"]};
+
+/ Crossed at the horizon only: a row is flagged when EITHER instant is crossed. BTC-USDT is a normal 59990/60010 a second
+/ before the fill and a crossed 60020/60010 nine seconds after it (a single book, no group).
+.qt.qpipe.transform.crypto_markout.routes.test_a_single_book_crossed_at_the_horizon_only_is_flagged:{[t]
+    md:enlist (`$"BTC-USDT";`a;59990f;60010f;60020f;60010f);
+    e:.qt.qpipe.transform.crypto_markout.routes.fill[`a;"BTC-USDT";1f;60000f];
+    r:.qt.qpipe.transform.crypto_markout.routes.scored[.qt.qpipe.transform.crypto_markout.routes.spec[(enlist `rates)!enlist (enlist `USDT)!enlist 1f];e;md];
+    .qunit.assertEquals[r`crossed_ref;(count r)#1b;"a crossed single book at t1 flags the row"];
+    .qunit.assertEquals[.qt.qpipe.transform.crypto_markout.routes.total[r;`status];`ok;"and it is still priced"]};
+
+/ Crossed at t0 only, on a single book (a spec with no routes at all).
+.qt.qpipe.transform.crypto_markout.routes.test_a_single_book_crossed_at_t0_is_flagged_and_an_uncrossed_one_is_not:{[t]
+    sp:.qt.qpipe.transform.crypto_markout.routes.spec[(enlist `rates)!enlist (enlist `USDT)!enlist 1f];
+    e:.qt.qpipe.transform.crypto_markout.routes.fill[`a;"BTC-USDT";1f;60000f];
+    crossed:.qt.qpipe.transform.crypto_markout.routes.scored[sp;e;enlist (`$"BTC-USDT";`a;60020f;60010f;59990f;60010f)];
+    .qunit.assertEquals[crossed`crossed_ref;(count crossed)#1b;"crossed at t0"];
+    plain:.qt.qpipe.transform.crypto_markout.routes.scored[sp;e;enlist (`$"BTC-USDT";`a;59990f;60010f;59990f;60010f)];
+    .qunit.assertEquals[plain`crossed_ref;(count plain)#0b;"an ordinary book is not"]};

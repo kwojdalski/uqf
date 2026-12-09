@@ -446,8 +446,9 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / is the execution's, and so every reference's. config_id names the configuration snapshot the row was
 / produced under (horizons, max_age, report_ccy, rate_timing, rates, contract_version, the domain's rules
 / revision - src/etl/core/config_snapshot.q, #1999): a row no longer repeats report_ccy, rate_timing or
-/ contract_version. Replaces crypto_execution_quality.
-.qetl.plant.crypto_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); markout_bps:`float$(); fee_quote:`float$(); fee_bps:`float$(); markout_net_bps:`float$())
+/ contract_version. crossed_ref is 1b when the reference was crossed (best bid above best ask, across the quote group's
+/ routes or in a single book) at t0 or at the horizon: a caveat on a priced row, never a status (#3476). Replaces crypto_execution_quality.
+.qetl.plant.crypto_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); crossed_ref:`boolean$(); markout_bps:`float$(); fee_quote:`float$(); fee_bps:`float$(); markout_net_bps:`float$())
 .qetl.plant.nested[`crypto_markout;(enlist `fill_id)!enlist "C"];
 
 / crypto_trade_markout1's output (#3013): crypto_markout's dataset over PUBLIC trades, not our fills - one row
@@ -456,7 +457,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / horizon; kind; step) is the key - a venue numbers its trades per symbol (#3149). A trade whose aggressor the venue did not report (side 0) is not scored with
 / a guessed sign: its rows carry side 0, status `unknown_side and null move, amounts and bps (the references stay). Kept apart from crypto_markout, whose
 / rows are our own executions - a mean over both is a number about neither.
-.qetl.plant.crypto_trade_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); markout_bps:`float$(); fee_quote:`float$(); fee_bps:`float$(); markout_net_bps:`float$())
+.qetl.plant.crypto_trade_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); crossed_ref:`boolean$(); markout_bps:`float$(); fee_quote:`float$(); fee_bps:`float$(); markout_net_bps:`float$())
 .qetl.plant.nested[`crypto_trade_markout;(enlist `fill_id)!enlist "C"];
 
 / eq_markout1's output (#1981): the equity markout dataset of the markout contract

@@ -124,7 +124,7 @@
 
 .qt.qpipe.transform.fx_markout.test_the_inverse_spelling_of_a_pair_is_priced_from_the_inverted_book:{[tc]
     sp:.qt.qpipe.transform.fx_markout.spec_of[`horizons`tolerance!(enlist .qt.qpipe.transform.fx_markout.one_s;1e-6)];
-    m:.qt.qpipe.transform.fx_markout.bk[.qt.qpipe.transform.fx_markout.t;`USDJPY;`a;150.00;150.02],.qt.qpipe.transform.fx_markout.bk[.qt.qpipe.transform.fx_markout.t+0D00:00:00.5;`USDJPY;`a;150.10;150.12];
+    m:.qt.qpipe.transform.fx_markout.bk[.qt.qpipe.transform.fx_markout.t-0D00:00:01;`USDJPY;`a;150.00;150.02],.qt.qpipe.transform.fx_markout.bk[.qt.qpipe.transform.fx_markout.t+0D00:00:00.5;`USDJPY;`a;150.10;150.12];
     r:.qt.qpipe.transform.fx_markout.calc[sp;.qt.qpipe.transform.fx_markout.fill[.qt.qpipe.transform.fx_markout.t;`JPYUSD;1;0.0066;`i1];m];
     / JPYUSD bid = 1/ask, ask = 1/bid, so the mid is the mean of 1/150.02 and 1/150.00
     ref0:0.5*((1%150.02)+(1%150.00));
@@ -308,7 +308,7 @@
     .qunit.assertEquals[.qpipe.transform.fx_markout.lookback[sp];0D00:00:30;"reaches back as far as the most negative"];
     sp2:.qt.qpipe.transform.fx_markout.spec_of[enlist[`horizons]!enlist 0D00:00:01 0D00:01];
     .qunit.assertEquals[.qpipe.transform.fx_markout.wait[sp2;0D00:00:01];0D00:01;"waits for the furthest horizon"];
-    .qunit.assertEquals[.qpipe.transform.fx_markout.lookback[sp2];0D;"and needs no history before the execution"]};
+    .qunit.assertEquals[.qpipe.transform.fx_markout.lookback[sp2];0D00:00:00.000000001;"and only the nanosecond t0 reads before the fill (#3477) when no horizon is negative"]};
 
 / --- identity, eligibility, clocks -----------------------------------------------
 

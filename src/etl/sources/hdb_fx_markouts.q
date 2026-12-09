@@ -132,7 +132,7 @@
     spec:.qetl.mapped.require_probed_reference[.qpipe.source.hdb_fx_markouts.source_name;.qpipe.transform.fx_markout_outputs.job_spec];
     rr:.qetl.source.reference_read .qpipe.source.hdb_fx_markouts.source_name;
     legs:.qpipe.transform.markout_core.legs_of[.qpipe.transform.fx_domain.domain;spec;deals];
-    probes:.qetl.mapped.probes[legs;deals`source_time;.qpipe.transform.markout_core.horizons_of spec];
+    probes:.qetl.mapped.probes[legs;deals`source_time;.qpipe.transform.markout_routes.probe_offsets spec];
     / ` means every sym the executions need; a symbol list narrows to those
     if[not $[-11h=type only; null only; 0b]; probes:select from probes where sym in only];
     .qetl.mapped.read_books[h;probes;.qpipe.source.hdb_fx_markouts.read_from range_from;rr`date_skew;`all]}

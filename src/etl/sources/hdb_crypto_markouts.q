@@ -98,7 +98,7 @@
     early:.qpipe.transform.crypto_markout_outputs.lookback[];
     lb:.qetl.source.reference_lookback[.qpipe.source.hdb_crypto_markouts.source_name;spec`max_age;early];
     legs:.qpipe.transform.markout_core.legs_of[.qpipe.transform.crypto_markout.domain;spec;deals];
-    probes:.qetl.mapped.probes[legs;deals`source_time;.qpipe.transform.markout_core.horizons_of spec];
+    probes:.qetl.mapped.probes[legs;deals`source_time;.qpipe.transform.markout_routes.probe_offsets spec];
     `executions`market_data!(deals;.qetl.mapped.read_books[h;probes;range_from-lb;skew;`all])}
 
 / How far the HDB holds both inputs: the crypto books' reach less the furthest horizon, and no
@@ -148,14 +148,14 @@
 / and BTC-USDT on a around the third (which is on the receipt clock, so these venue-clock books are
 / no reference for it). Each is re-quoted within the reference's max_age
 / (.qf.mkt.reference_max_age, 5s) of every instant a fill is scored at, because a book older than that
-/ is not a reference (#1410). In order: BTC a 62000/62010 and b 62004/62008 at 10:00:00, BTC a
+/ is not a reference (#1410). In order: BTC a 62000/62010 and b 62004/62008 at 09:59:59 (a second before the fills: t0 reads strictly before them, #3477), BTC a
 / 62010/62020 at 10:00:09; ETH a 2999/3001 and b 2998/3002 at 10:00:19; BTC a 62005/62015 at
 / 10:00:20; ETH a 2997/2999 and b 2996/3000 at 10:00:21; ETH a 2990/2992 and b 2989/2993 at
 / 10:00:28; BTC a 62005/62015 at 10:00:30.
 / @return the books, as the HDB's market_data holds them
 / @eg count .qpipe.source.hdb_crypto_markouts.raw_market_data[]  ->  11
 .qpipe.source.hdb_crypto_markouts.raw_market_data:{[]
-    ([] source_time:2026.09.17D10:00:00 2026.09.17D10:00:00 2026.09.17D10:00:09 2026.09.17D10:00:19 2026.09.17D10:00:19 2026.09.17D10:00:20 2026.09.17D10:00:21 2026.09.17D10:00:21 2026.09.17D10:00:28 2026.09.17D10:00:28 2026.09.17D10:00:30;
+    ([] source_time:2026.09.17D09:59:59 2026.09.17D09:59:59 2026.09.17D10:00:09 2026.09.17D10:00:19 2026.09.17D10:00:19 2026.09.17D10:00:20 2026.09.17D10:00:21 2026.09.17D10:00:21 2026.09.17D10:00:28 2026.09.17D10:00:28 2026.09.17D10:00:30;
         sym:`$("BTC-USDT";"BTC-USDT";"BTC-USDT";"ETH-USDT";"ETH-USDT";"BTC-USDT";"ETH-USDT";"ETH-USDT";"ETH-USDT";"ETH-USDT";"BTC-USDT");
         source:`a`b`a`a`b`a`a`b`a`b`a;
         bid:62000 62004 62010 2999 2998 62005 2997 2996 2990 2989 62005f;

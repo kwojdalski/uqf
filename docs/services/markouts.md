@@ -25,6 +25,13 @@ from the fill to the reference at the fill).
   (`.qf.mkt.reference_max_age`). The highest bid and lowest ask over the venues
   left give the mid. A venue that went quiet does not set the price. `posbook1`
   marks crypto positions with the same function.
+- **A crossed reference is flagged.** `crossed_ref` is 1b on a row whose
+  reference was crossed - best bid above best ask - at the fill or at the
+  horizon, which a `quote_group` can produce because the best bid and ask are
+  taken independently across its routes (a single crossed book sets it too). The
+  row is still priced and its status unchanged: a caveat, not a disposition. The
+  fill's reference is the book strictly before it, never one stamped at the
+  fill's own nanosecond.
 - **Basis points, and the fee.**
   `markout_bps = side x 10000 x (ref - price) / price`, positive when the market
   moved in your favour. `fee_quote` is the fill's fee in the quote currency (a

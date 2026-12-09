@@ -2046,6 +2046,8 @@ src/etl/transforms/markout_layouts.q	.qpipe.transform.markout_layouts.sample_spe
 src/etl/transforms/markout_layouts.q	.qpipe.transform.markout_layouts.unnest	test_docstring_examples.q,test_markout_layouts.q
 src/etl/transforms/markout_layouts.q	.qpipe.transform.markout_layouts.wide	test_docstring_examples.q,test_every_worker_runs.q,test_fx_markout.q,test_fx_markout_characterization.q,test_fx_markout_wide.q,test_hdb_fx_markout_wide_backfill.q,test_job_output_contracts.q,test_markout_layouts.q,test_transform.q,test_twins.q
 src/etl/transforms/markout_layouts.q	.qpipe.transform.markout_layouts.wide_name	test_docstring_examples.q,test_every_worker_runs.q,test_fx_markout.q,test_fx_markout_characterization.q,test_fx_markout_wide.q,test_hdb_fx_markout_wide_backfill.q,test_job_output_contracts.q,test_markout_layouts.q,test_transform.q,test_twins.q
+src/etl/transforms/markout_routes.q	.qpipe.transform.markout_routes.crossed	test_crypto_markout_routes.q,test_docstring_examples.q
+src/etl/transforms/markout_routes.q	.qpipe.transform.markout_routes.probe_offsets	test_docstring_examples.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markouts_backfill.q
 src/etl/transforms/markout_variants.q	.qpipe.transform.markout_variants.calc	test_docstring_examples.q,test_variant_run.q
 src/etl/transforms/markout_variants.q	.qpipe.transform.markout_variants.ids	test_docstring_examples.q,test_variant_run.q
 src/etl/transforms/markout_variants.q	.qpipe.transform.markout_variants.pin	test_docstring_examples.q,test_variant_run.q

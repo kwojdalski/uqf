@@ -523,8 +523,8 @@
 .qt.qetl.job.stream.markout_inputs:{[]
     t0:.qt.qetl.job.stream.d[0];
     sym:`$"BTC-USDT";
-    / a venue-clock book at the fill and a closing one past the furthest horizon, so the reference covers both
-    .qpipe.job.crypto_markout.on_batch[`market_data;([] time:2#t0; source_time:t0,t0+0D00:00:11; sym:2#sym; source:2#`a; market:2#`crypto;
+    / a venue-clock book a second before the fill (t0 reads strictly before it) and a closing one past the furthest horizon, so the reference covers both
+    .qpipe.job.crypto_markout.on_batch[`market_data;([] time:2#t0; source_time:(t0-0D00:00:01),t0+0D00:00:11; sym:2#sym; source:2#`a; market:2#`crypto;
         bid_prices:2#enlist enlist 62000f; bid_sizes:2#enlist enlist 1f; ask_prices:2#enlist enlist 62010f; ask_sizes:2#enlist enlist 1f; clock:2#`venue; bid:2#62000f; ask:2#62010f; rid:2#0N)];
     .qpipe.job.crypto_markout.on_batch[`executions;([] time:enlist t0; source_time:enlist t0; sym:enlist sym; venue:enlist `a; side:enlist 1;
         size:enlist 0.5; price:enlist 62000f; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist "f1"; book:enlist `; product:enlist `; clock:enlist `venue)]}

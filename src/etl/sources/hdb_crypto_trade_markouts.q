@@ -77,7 +77,7 @@
     lb:.qetl.source.reference_lookback[.qpipe.source.hdb_crypto_trade_markouts.source_name;spec`max_age;early];
     exe:.qpipe.transform.crypto_trade_markout_outputs.as_executions trades;
     legs:.qpipe.transform.markout_core.legs_of[.qpipe.transform.crypto_markout.domain;spec;exe];
-    probes:.qetl.mapped.probes[legs;trades`source_time;.qpipe.transform.markout_core.horizons_of spec];
+    probes:.qetl.mapped.probes[legs;trades`source_time;.qpipe.transform.markout_routes.probe_offsets spec];
     `crypto_public_trades`market_data!(trades;.qetl.mapped.read_books[h;probes;range_from-lb;skew;`all])}
 
 / How far the HDB holds both inputs: the crypto books' reach less the furthest horizon, and no further than the
@@ -116,13 +116,13 @@
         price:62000 62010 62000 3000 1.1f; size:0.25 0.5 0.1 2 1e6;
         trade_id:("t1";"t2";"t3";"t4";"t5"))}
 
-/ The books: the same eleven as hdb_crypto_markouts' fixture - BTC-USDT on venues a and b around 10:00:00, ETH-USDT on both
+/ The books: the same eleven as hdb_crypto_markouts' fixture - BTC-USDT on venues a and b a second before 10:00:00, ETH-USDT on both
 / around the ETH trade, and BTC-USDT closing the window - each re-quoted within the reference's max_age of every
 / instant a trade is scored at (a book older than that is not a reference, #1410).
 / @return the books, as the HDB's market_data holds them
 / @eg count .qpipe.source.hdb_crypto_trade_markouts.raw_market_data[]  ->  11
 .qpipe.source.hdb_crypto_trade_markouts.raw_market_data:{[]
-    ([] source_time:2026.09.17D10:00:00 2026.09.17D10:00:00 2026.09.17D10:00:09 2026.09.17D10:00:19 2026.09.17D10:00:19 2026.09.17D10:00:20 2026.09.17D10:00:21 2026.09.17D10:00:21 2026.09.17D10:00:28 2026.09.17D10:00:28 2026.09.17D10:00:30;
+    ([] source_time:2026.09.17D09:59:59 2026.09.17D09:59:59 2026.09.17D10:00:09 2026.09.17D10:00:19 2026.09.17D10:00:19 2026.09.17D10:00:20 2026.09.17D10:00:21 2026.09.17D10:00:21 2026.09.17D10:00:28 2026.09.17D10:00:28 2026.09.17D10:00:30;
         sym:`$("BTC-USDT";"BTC-USDT";"BTC-USDT";"ETH-USDT";"ETH-USDT";"BTC-USDT";"ETH-USDT";"ETH-USDT";"ETH-USDT";"ETH-USDT";"BTC-USDT");
         source:`a`b`a`a`b`a`a`b`a`b`a;
         bid:62000 62004 62010 2999 2998 62005 2997 2996 2990 2989 62005f;

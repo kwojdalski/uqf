@@ -394,7 +394,7 @@
     .qunit.assertEquals[.qpipe.transform.fx_markout.wait[sp -0D00:00:30 -0D00:00:01;0D00:00:01];0D00:00:01;"only negative horizons: the wait is the settle"];
     .qunit.assertEquals[.qpipe.transform.fx_markout.wait[sp 0D00:00:01 0D00:00:10;0D00:00:01];0D00:00:10;"the furthest horizon ahead"];
     .qunit.assertEquals[.qpipe.transform.fx_markout.lookback sp -0D00:00:30 0D00:00:10;0D00:00:30;"the lookback is the most negative horizon"];
-    .qunit.assertEquals[.qpipe.transform.fx_markout.lookback sp 0D00:00:00 0D00:00:10;0D00:00:00;"and none when no horizon is negative"]};
+    .qunit.assertEquals[.qpipe.transform.fx_markout.lookback sp 0D00:00:00 0D00:00:10;0D00:00:00.000000001;"and the t0 nanosecond when no horizon is negative (#3477)"]};
 
 / ------------------------------------------------------------------ last delivery
 

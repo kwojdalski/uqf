@@ -87,7 +87,7 @@
     .qunit.assertEquals[(d`events;d`reference;first d`outputs);(`executions;`market_data;`crypto_markout);"the two canonical tables in, the dataset out - never crypto_trades or crypto_book"];
     .qunit.assertEquals[(d`event_time;d`reference_time;d`ready_on);(`source_time;`source_time;`both);"source_time on both clocks, wall and reference readiness"];
     .qunit.assertEquals[(d`identity;d`retain_by;d`by);(`venue`sym`fill_id;`sym`source;enlist `sym);"identity, per-venue retention, readiness keyed by pair"];
-    .qunit.assertEquals[(d`horizon;d`lookback;d`max_age);(0D00:00:10;0D;.qf.mkt.reference_max_age);"the furthest horizon, no reach back, the library's staleness limit"];
+    .qunit.assertEquals[(d`horizon;d`lookback;d`max_age);(0D00:00:10;0D00:00:00.000000001;.qf.mkt.reference_max_age);"the furthest horizon, a nanosecond of reach back (t0 reads strictly before the fill), the library's staleness limit"];
     .qunit.assertEquals[d`procname;`crypto_markout1;"the process keeps its name"];
     .qunit.assertTrue[d[`expire_after]>d`horizon;"and a fill is given up on afterwards"]};
 
@@ -101,7 +101,7 @@
 .qt.qpipe.job.crypto_markout.test_the_retired_table_is_gone_and_the_dataset_conforms:{[tc]
     .qunit.assertFalse[`crypto_execution_quality in .qetl.plant.names[];"crypto_execution_quality is retired"];
     .qunit.assertTrue[`crypto_markout in .qetl.plant.names[];"and crypto_markout is on the plant"];
-    .qunit.assertEquals[cols .qetl.plant.shape `crypto_markout;(cols .qpipe.transform.markout_core.result),`markout_bps`fee_quote`fee_bps`markout_net_bps;
+    .qunit.assertEquals[cols .qetl.plant.shape `crypto_markout;(cols .qpipe.transform.markout_core.result),`crossed_ref`markout_bps`fee_quote`fee_bps`markout_net_bps;
         "the core's long result, then the crypto measures"]};
 
 .qt.qpipe.job.crypto_markout.test_the_job_keeps_only_what_scoring_can_use:{[tc]
