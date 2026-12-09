@@ -215,3 +215,14 @@
     r:exec px from (value `wo_out) where id=7;
     ![`.;();0b;enlist `wo_out];
     .qunit.assertEquals[r;enlist 105f;"the correction stays"]};
+
+/ #3461: a newest-first run says so in its facts, which `uqs job runs show` reads to re-run it
+/ the same way; an oldest-first run records nothing, the default being what a re-run takes.
+.qt.qetl.window_order.test_a_newest_first_run_records_its_order_as_a_fact:{[t]
+    fact:{[] exec text from .qetl.run.meta_table[] where label=`window_order, run_id=last exec run_id from .qetl.run.runs[]};
+    .qt.qetl.window_order.run[];
+    fwd:fact[];
+    .qt.qetl.window_order.tearDown_restore[]; .qt.qetl.window_order.setUp_fresh[];
+    .qt.qetl.window_order.go `newest_first;
+    .qt.qetl.window_order.run[];
+    .qunit.assertEquals[(fwd;fact[]);(();enlist "newest_first");"recorded for the newest-first run only"]};

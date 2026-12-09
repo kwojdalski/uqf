@@ -287,6 +287,27 @@ def test_window_order_is_refused_with_an_attachment(log_text):
     assert "--window-order is for a backfill run in this stack" in log_text() + result.output
 
 
+def test_oldest_first_the_attachment_runners_own_order_is_accepted():
+    """#3460: only newest-first is refused with --attachment; oldest-first is what it runs."""
+    from uqs.cli.fleet import launch_options
+
+    assert launch_options.stack_run_refusal(None, "oldest-first", "x") is None
+    assert launch_options.stack_run_refusal(None, "newest-first", "x") is not None
+    assert launch_options.stack_run_refusal(None, "newest-first", None) is None
+
+
+def test_a_newest_first_runs_rerun_command_goes_newest_first():
+    """#3461: the run's window_order fact is carried into its re-run line."""
+    from uqs.stack import runs as stack_runs
+
+    run = {"worker": "w", "range_from": "2026-09-13T00:00:00.000000000",
+           "range_to": "2026-09-14T00:00:00.000000000", "source_version": "v1"}  # fmt: skip
+    fact = {"label": "window_order", "text": "newest_first"}
+    assert str(stack_runs.rerun_command(run, facts=[fact])).endswith(" --window-order newest-first")
+    assert "--window-order" not in str(stack_runs.rerun_command(run, facts=[]))
+    assert "--window-order" not in str(stack_runs.rerun_command(run))
+
+
 def test_no_on_conflict_leaves_the_worker_its_own():
     assert "-on_conflict" not in backfill.backfill_flags("demo_deals_backfill", "v1", FROM, TO)
 

@@ -159,13 +159,14 @@ def stack_run_refusal(
 ) -> UqsUsageError | None:
     """`--max-read-span` caps a worker run in this stack: an attached backfill is run by
     another launcher, which does not read it, so a cap there would be silently ignored.
-    `--window-order` is refused there too (#3456): that launcher runs oldest first only."""
+    `--window-order newest-first` is refused there too (#3456): that launcher runs oldest
+    first only, so `oldest-first` - its own order - is accepted (#3460)."""
     if max_read_span is not None and attachment is not None:
         return UqsUsageError(
             "--max-read-span is for a backfill run in this stack: --attachment's runner does "
             "not read it, so the cap would not apply"
         )
-    if window_order is not None and attachment is not None:
+    if window_order == "newest-first" and attachment is not None:
         return UqsUsageError(
             "--window-order is for a backfill run in this stack: --attachment's runner goes "
             "oldest first"

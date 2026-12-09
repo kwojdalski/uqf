@@ -223,6 +223,20 @@ def test_a_gap_across_midnight_into_today_is_refilled_up_to_midnight(monkeypatch
     assert "after end of day" in result.output
 
 
+def test_an_align_that_does_not_divide_a_day_never_ceils_past_midnight(monkeypatch):
+    """#3458: midnight is off a 7-minute grid; the end is floored onto it, not ceiled into today."""
+    monkeypatch.setattr(gaps_cli, "_utc_today", lambda: date(2026, 9, 13))
+    hole = {
+        "range_from": "2026-09-12T10:00:00.000000000",
+        "range_to": "2026-09-13T09:00:00.000000000",
+    }
+    found, cut = gaps_cli.refills([hole], {"w": 7 * 60 * 10**9})
+    end = datetime.fromisoformat(found[0]["range_to"]).replace(tzinfo=UTC)
+    assert end <= datetime(2026, 9, 13, tzinfo=UTC)
+    assert found[0]["range_to"].startswith("2026-09-12T23:5"), found[0]["range_to"]
+    assert cut
+
+
 def test_a_gap_before_today_is_advised_whole_and_nothing_is_said_about_today(monkeypatch):
     monkeypatch.setattr(gaps_cli, "_utc_today", lambda: date(2026, 9, 14))
     result = _gaps_cli(monkeypatch, [_HOLE], ["hdb_fx_markouts_backfill"])
