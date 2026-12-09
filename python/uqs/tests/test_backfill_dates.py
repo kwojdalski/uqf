@@ -39,8 +39,8 @@ def test_one_day_or_none_is_the_range_as_before():
         assert flags[flags.index("-from") + 1].startswith("2026.10.19")
 
 
-def test_resolve_dates_gives_the_span_and_the_days_once_ascending():
-    start, end, days = timerange.resolve_dates(
+def test_days_range_gives_the_span_and_the_days_once_ascending():
+    start, end, days = timerange.days_range(
         None, None, ["2026-11-20", "2026.10.19", "2026-11-04", "2026-11-04"]
     )
     assert (start, end) == (FROM, TO)
@@ -48,9 +48,9 @@ def test_resolve_dates_gives_the_span_and_the_days_once_ascending():
 
 
 def test_one_day_repeated_is_one_day():
-    start, end, days = timerange.resolve_dates(None, None, ["2026-10-19", "2026.10.19"])
+    start, end, days = timerange.days_range(None, None, ["2026-10-19", "2026.10.19"])
     assert (start, end, days) == (FROM, datetime(2026, 10, 20, tzinfo=UTC), ())
-    assert timerange.resolve_dates(None, None, ["2026-10-19"]) == (
+    assert timerange.days_range(None, None, ["2026-10-19"]) == (
         *timerange.resolve(None, None, "2026-10-19").bounds,
         (),
     )
@@ -67,19 +67,19 @@ def test_one_day_repeated_is_one_day():
 def test_days_mixed_with_a_range_are_refused(extra, named):
     kw = {"range_from": None, "range_to": None, "last": None, **extra}
     with pytest.raises(UqsUsageError, match=f"--date and {named} cannot be given together"):
-        timerange.resolve_dates(
+        timerange.days_range(
             kw["range_from"], kw["range_to"], ["2026-10-19", "2026-11-04"], kw["last"]
         )
 
 
 def test_a_single_date_mixed_with_a_range_is_still_refused():
     with pytest.raises(UqsUsageError, match="cannot be given together"):
-        timerange.resolve_dates("2026-10-01", None, ["2026-10-19"])
+        timerange.days_range("2026-10-01", None, ["2026-10-19"])
 
 
 def test_a_bad_day_is_named():
     with pytest.raises(UqsUsageError, match="--date must be a day"):
-        timerange.resolve_dates(None, None, ["2026-10-19", "soon"])
+        timerange.days_range(None, None, ["2026-10-19", "soon"])
 
 
 def _invoke(monkeypatch, *argv):

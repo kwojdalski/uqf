@@ -266,7 +266,7 @@ def _spoken(span: timedelta) -> str:
     return f"{Decimal(micros).scaleb(-6).normalize():f}s"
 
 
-def resolve_dates(
+def days_range(
     range_from: str | None,
     range_to: str | None,
     days: list[str] | None,

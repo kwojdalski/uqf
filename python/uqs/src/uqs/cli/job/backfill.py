@@ -300,9 +300,7 @@ def backfill(
     if wait and mode in run_modes.READ_ONLY_MODES:
         _die(UqsUsageError(f"--wait has nothing to wait for with --mode {mode}: no status"))
     try:
-        bound_from, bound_to, opts["dates"] = timerange.resolve_dates(
-            range_from, range_to, day, last
-        )
+        bound_from, bound_to, opts["dates"] = timerange.days_range(range_from, range_to, day, last)
     except UqsError as exc:
         _die(exc)
     if attach is not None:
