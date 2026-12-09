@@ -53,7 +53,7 @@ memory-mapped partition. A (`sym`, `source`) is on one clock.
 offset) over the flat keys by `aj`, TRANSFORM of one book, COMBINE across
 venues. The spec's `reference` key names it (default `best_top`: every venue,
 the latest book within `max_age`, level 0, the best bid and ask). `best_top` is
-what `contract_version` 1 means, so it adds nothing to `config_id`; any other
+what `contract_version` 2 means, so it adds nothing to `config_id`; any other
 variant is recorded in full in the configuration snapshot.
 
 ## Datasets
@@ -378,14 +378,15 @@ references](#reading-references) and [Readiness](#readiness)).
 
 ### Row statuses
 
-  | Status           | Meaning                                                                                                                               |
-  | ---              | ---                                                                                                                                   |
-  | `ok`             | priced and converted                                                                                                                  |
-  | `unavailable`    | a leg has no book within `max_age` at the instant the row needs, or the domain marked it unpriced. `move` and the amounts are null    |
-  | `clock_mismatch` | a leg's only book within `max_age` is on another clock than the execution's. Unpriced, like `unavailable`, but naming the cause       |
-  | `no_rate`        | priced, but no conversion rate. `move`, `quote_amount` and the domain measures are kept; `report_amount` is null                      |
-  | `reconciled`     | FX `residual` rows only: the residual is within `tolerance`                                                                           |
-  | `unreconciled`   | FX `residual` rows only: the residual is outside `tolerance`                                                                          |
+  | Status           | Meaning                                                                                                                                              |
+  | ---              | ---                                                                                                                                                  |
+  | `ok`             | priced and converted                                                                                                                                 |
+  | `unavailable`    | a leg has no book within `max_age` at the instant the row needs, or the domain marked it unpriced. `move` and the amounts are null                   |
+  | `clock_mismatch` | a leg's only book within `max_age` is on another clock than the execution's. Unpriced, like `unavailable`, but naming the cause                      |
+  | `no_size`        | priced, but the execution's `size` is null. `move`, `ref_t0`, `ref_t1` and the domain measures are kept; `quote_amount` and `report_amount` are null |
+  | `no_rate`        | priced, but no conversion rate. `move`, `quote_amount` and the domain measures are kept; `report_amount` is null                                     |
+  | `reconciled`     | FX `residual` rows only: the residual is within `tolerance`                                                                                          |
+  | `unreconciled`   | FX `residual` rows only: the residual is outside `tolerance`                                                                                         |
 
 The instant a row needs is its component's: the `execution` row reads the
 reference at the execution, and the `total` row, `side * (ref_t1 - price)`,
@@ -394,8 +395,9 @@ markout with an `unavailable` execution row (#3143). A domain's attributed rows
 take the `total` row's cause.
 
 When more than one applies, the first in the order `unavailable`,
-`clock_mismatch`, `no_rate`, `ok` wins. A residual row takes `reconciled` or
-`unreconciled` when it is priced, and `unavailable` when it is not.
+`clock_mismatch`, `no_size`, `no_rate`, `ok` wins. A residual row takes
+`reconciled` or `unreconciled` when it is priced, and `unavailable` when it is
+not.
 
 A bounded markout worker records `status_counts` among its run facts for every
 window: the rows under each status, from
@@ -411,10 +413,11 @@ row count alone.
 
 FX's wide row (`fx_markout_outputs.wide`) adds `partial`: the markout is priced
 but a component is not. Its statuses are `ok`, `partial`, `unavailable` and
-`unreconciled`, plus `clock_mismatch` and `no_rate` under the same precedence.
-The generic wide layout (`markout_layouts.wide`, used by crypto and equity)
-carries the `total` row's status as it is, with each component's own status in
-its prefixed column (`execution_status`); it does not compute `partial` (#3143).
+`unreconciled`, plus `clock_mismatch`, `no_size` and `no_rate` under the same
+precedence. The generic wide layout (`markout_layouts.wide`, used by crypto and
+equity) carries the `total` row's status as it is, with each component's own
+status in its prefixed column (`execution_status`); it does not compute
+`partial` (#3143).
 
 ### Exclusion reasons
 
@@ -436,10 +439,9 @@ computed from the rows it produced, and an exclusion produces none (#3147).
   | `bad_size`    | `size` is zero, negative or infinite: `side` carries the sign |
   | `no_clock`    | `clock` is null or `unknown`                                  |
 
-A null `size` is `bad_size` only when `markout_core.exclude_bad_size` is on; it
-is off by default, so FX keeps scoring a null size as it always has: an `ok` row
-whose `move` is priced and whose `quote_amount` and `report_amount` are null
-(see [Open decisions](#open-decisions)).
+A null `size` is not an exclusion: it is scored, and the row is `no_size`, with
+its `move` priced and its `quote_amount` and `report_amount` null (see [Open
+decisions](#open-decisions)).
 
 Identity is (`venue`, `fill_id`), and the **last delivery decides**: the core
 keeps the last delivery of each identity first and only then excludes, so a
@@ -568,8 +570,8 @@ published
 5. **`rates` is keyed by quote currency**, because one crypto dataset can hold
    USDT, USDC and BTC-quoted pairs. `report_ccy` is required, with no default.
 6. **`no_rate` nulls only `report_amount`**; `quote_amount` needs no rate.
-7. **The contract version is `contract_version`, a `long` starting at 1**, kept
-   apart from FX's `version`.
+7. **The contract version is `contract_version`, a `long` starting at 1, now 2
+   (#3470)**, kept apart from FX's `version`.
 
 ## Open decisions
 
@@ -584,9 +586,12 @@ test, so changing one is a decision made on purpose, not a drift (#3171):
   it needs a status or a column. Pinned by
   `test_a_crossed_synthetic_book_across_routes_is_scored_at_its_mid`
   (`test_crypto_markout_routes.q`).
-- **A null size is `ok` with null money (CORE-16, open question 13).** Turning
-  `exclude_bad_size` on, or a `no_size` status, changes what FX publishes.
-  Pinned by `test_a_null_size_scores_with_null_money_unless_excluded`
+- **A null size is `no_size` (CORE-16, open question 13, decided #3470).** The
+  row keeps `move`, `ref_t0`, `ref_t1` and the domain measures; `quote_amount`
+  and `report_amount` are null. Zero, negative and infinite sizes are still
+  excluded as `bad_size`. This moved `contract_version` from 1 to 2, so every
+  row's `config_id` changed; stored history is re-scored by a re-backfill.
+  Pinned by `test_a_null_size_is_no_size_with_null_money`
   (`test_markout_core.q`).
 - **t0 is at or before the fill (CORE-17).** A book stamped at the fill's own
   nanosecond, which the fill may have caused, sets `ref_t0`. Reading strictly

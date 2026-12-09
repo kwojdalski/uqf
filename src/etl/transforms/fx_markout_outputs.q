@@ -64,8 +64,8 @@
 / .
 / status is the total's (`ok, or `no_rate when no rate converts the money) when
 / every component is priced and the residual reconciles within the spec's
-/ tolerance; the total's own `unavailable or `clock_mismatch when the markout
-/ itself is not priced; `partial when it is but a component (the execution
+/ tolerance; the total's own `unavailable, `clock_mismatch or `no_size when the markout
+/ itself is not priced or has no size to score money with (precedence: unavailable, clock_mismatch, no_size); `partial when it is but a component (the execution
 / residual, a leg) is not; and `unreconciled when everything is priced and the legs
 / do not add up.
 / @param spec the spec, at least tolerance
@@ -81,7 +81,7 @@
     w:.qpipe.transform.markout_layouts.wide[.qpipe.transform.fx_markout_outputs.layout_spec[];res];
     w:(`pips`leg1_leg`leg2_leg`leg3_leg!`total_pips`leg1`leg2`leg3) xcol w;
     missing:((not null w`leg1)&null w`leg1_pips)|((not null w`leg2)&null w`leg2_pips)|(not null w`leg3)&null w`leg3_pips;
-    unpriced:(w`status) in `unavailable`clock_mismatch;
+    unpriced:(w`status) in `unavailable`clock_mismatch`no_size;
     reconciled:(not null w`residual_pips) and (spec`tolerance)>=abs w`residual_pips;
     st:?[unpriced;w`status;
         ?[missing | null w`execution_pips;`partial;

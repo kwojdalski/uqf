@@ -44,7 +44,7 @@
 / The contract version (open question 5 of the markout contract: a long starting at 1,
 / apart from FX's own `version`). A change to anything the contract fixes bumps it.
 / A row does not carry it: the snapshot its config_id names does.
-.qpipe.transform.config_markout.contract_version:1
+.qpipe.transform.config_markout.contract_version:2
 
 / The revision of the core's calculation: bumped by a change to how the core scores
 / that the contract's columns do not show - a formula, a status rule, the order of
