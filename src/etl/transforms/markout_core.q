@@ -101,7 +101,8 @@
 /   10     rate_same_clock
 /   11     legs_of (the conversion leg joins the readiness legs)
 /   12     mismatch_status
-/   13     exclude_bad_size
+/   13     decided: a null size is the row status no_size (finish); zero, negative and
+/          infinite sizes are bad_size, and nothing else is configurable
 /   14     refuse_undeclared
 /   15     the domain argument of calc and declare
 / .
@@ -147,10 +148,6 @@
 / question 12). Set it to `unavailable to count the mismatch in the run's facts
 / instead of naming it on the row.
 .qpipe.transform.markout_core.mismatch_status:`clock_mismatch
-
-/ Refuse an execution with a null size (open question 13). Off: today's FX
-/ scoring keeps such a row, and money for it is null.
-.qpipe.transform.markout_core.exclude_bad_size:0b
 
 / Refuse a spec key neither the core nor the domain declares (open question 14).
 .qpipe.transform.markout_core.refuse_undeclared:1b
@@ -414,7 +411,7 @@
 / resolver cannot price it), no identity (a null venue, or a fill_id that is not a
 / non-empty string), no time, no clock, a side other than 1 or -1, a price that is
 / not positive and finite, a size that is zero, negative or infinite (the side
-/ carries the sign), and optionally a null size.
+/ carries the sign). A null size is not refused: finish scores it no_size.
 / @param domain the domain dictionary
 / @param spec the validated spec
 / @param exe executions
@@ -431,7 +428,7 @@
         (`no_clock; not (exe`clock) in .qpipe.transform.markout_core.clocks);
         (`bad_side; not (exe`side) in 1 -1);
         (`bad_price; not (exe[`price]>0f) and exe[`price]<0w);
-        (`bad_size; .qpipe.transform.markout_core.not_price[exe`size] or .qpipe.transform.markout_core.exclude_bad_size and null exe`size));
+        (`bad_size; .qpipe.transform.markout_core.not_price[exe`size]));
     f:{[why;m] @[why;where m 1;:;m 0]};
     f/[n#`;reverse masks]}
 
@@ -572,7 +569,10 @@
     priced:((c`cause)=`ok) and not null r`rate;
     / open question 6: only report_amount is null without a rate; quote_amount needs none
     ra:?[priced; qa*r`rate; 0n];
-    st:?[(c`cause)<>`ok; c`cause; ?[null r`rate; `no_rate; c`dstatus]];
+    / a null size is scored, not refused (open question 13, decided): the move is kept and the money is null, so the
+    / row says no_size rather than reading as an ok row that contributes nothing. unavailable > clock_mismatch >
+    / no_size > no_rate > ok.
+    st:?[(c`cause)<>`ok; c`cause; ?[null f`size; `no_size; ?[null r`rate; `no_rate; c`dstatus]]];
     ([] time:f`time; source_time:f`source_time; clock:f`clock; venue:f`venue; fill_id:f`fill_id; sym:f`sym; side:f`side; size:f`size;
         horizon:f`horizon; kind:c`kind; step:c`step; price:f`price; quote_ccy:f`quote_ccy; ref_t0:f`ref_t0; ref_t1:f`ref_t1;
         move:c`move; quote_amount:qa; rate:r`rate; rate_source:r`rate_source;
