@@ -884,7 +884,7 @@
     / the gaps all lie after it and the plan starts there. A gap behind it is
     / planned too, because a gap is a fact about the data and a cursor is a
     / note about a previous run.
-    todo:.qetl.job.bounded.runtime.remaining[cfg`dataset;cfg`partition;s`source_version;as_of;s`range_from;to];
+    todo:.qetl.job.bounded.days.remaining[worker;.qetl.job.bounded.runtime.remaining[cfg`dataset;cfg`partition;s`source_version;as_of];s`range_from;to]; / the named days only, when the run was given days (bounded_days.q)
     if[0=count todo; :.qetl.job.bounded.empty_windows[]];
     / one set of windows per uncovered sub-range, then flattened - a gap in
     / the middle must not be bridged by a window spanning it.
@@ -1066,7 +1066,7 @@
         owed:.qetl.job.bounded.owed_reactions worker;
         .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`cursor`reactions_owed;:;(cursor;count owed)]];
         / The phase REACHED, which is `failed if the run ledger refused it.
-        ended:.qetl.job.bounded.advance_phase[worker;$[count owed; `partial; `idle];$[count owed; .qetl.job.bounded.owed_error owed; ""]];
+        ended:.qetl.job.bounded.advance_phase[worker;$[count owed; `partial; `idle];$[count owed; .qetl.job.bounded.owed_error owed; .qetl.job.bounded.days.idle_note worker]];
         :`state`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!
             (ended;0;0;0;0;cursor;count owed)];
     stopped:.qetl.job.bounded.run_windows[worker;windows]; / stops BETWEEN windows when asked (bounded_stop.q)
@@ -1098,7 +1098,7 @@
     why:$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; ()];
     if[p[`windows_failed]>0;
         why,:enlist string[p`windows_failed]," of ",string[count windows]," window(s) failed - they stay uncovered, so a re-run retries them"];
-    why,:.qetl.job.bounded.empty.why[worker;p;.qetl.job.bounded.runtime.mode[]],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];
+    why,:.qetl.job.bounded.days.why[worker;windows;p],.qetl.job.bounded.empty.why[worker;p;.qetl.job.bounded.runtime.mode[]],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];
     / Report the phase reached, not asked for: a run whose ledger close failed ends `failed (#675), as its result and exit code say.
     if[(count why) and not `completed~result`state; result[`error]:"; " sv why]; / why it fell short, for a --once outcome file too (#3259)
     result[`state]:.qetl.job.bounded.advance_phase[worker;result`state;$[count why; "; " sv why; ""]];
@@ -1164,7 +1164,7 @@
     @[{[w] cfg:.qetl.job.bounded.def w; s:.qetl.job.bounded.spec w;
         .qetl.run.attach[];
         .qetl.run.begin[w;`dataset`source_version`range_from`range_to`width!
-            (cfg`dataset;s`source_version;s`range_from;s`range_to;cfg`width)]; if[count f:.qetl.window_order.run_facts[],.qetl.settings.run_facts[]; .qetl.run.record[cfg`dataset;s`range_from;s`range_to;f]]};
+            (cfg`dataset;s`source_version;s`range_from;s`range_to;cfg`width)]; if[count f:.qetl.window_order.run_facts[],.qetl.settings.run_facts[],.qetl.job.bounded.days.run_facts w; .qetl.run.record[cfg`dataset;s`range_from;s`range_to;f]]};
       worker;{[w;e] .qetl.log.ch.warn[`coverage;"could not open a run in the run ledger";(enlist[`worker]!enlist w),enlist[`error]!enlist e];}[worker]]}
 
 / Private: close this execution's run with its outcome.

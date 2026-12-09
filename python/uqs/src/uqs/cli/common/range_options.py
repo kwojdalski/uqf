@@ -35,6 +35,19 @@ DateOpt = Annotated[
         help=f"One day, {DAY_FORMS}: the same as --from D --to D+1",
     ),
 ]
+#: `uqs job backfill`'s own --date: repeatable, one run over those days and none between
+#: (#3481). Every other command takes DateOpt, and refuses a second one (single_date.py).
+DatesOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--date",
+        metavar="DAY",
+        help=f"A day, {DAY_FORMS}: the same as --from D --to D+1. Repeat it to run those days "
+        "and none between, in one run: a covered day is skipped, and a failed one stops the run "
+        "- run the same command again for the rest. Not with --from, --to or --last",
+        show_default=False,
+    ),
+]
 LastOpt = Annotated[
     float | None,
     duration(

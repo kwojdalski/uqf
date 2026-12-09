@@ -302,9 +302,15 @@ def rerun_command(
     recorded = str(run["source_version"])
     fixture = recorded.endswith(FIXTURE_TAG)
     version = untagged(recorded)
+    days = _dates(facts)
+    span = (
+        "".join(f" --date {d}" for d in days)
+        if days
+        else f" --from {_as_bound(str(run['range_from']))} "
+        f"--to {_as_bound(str(run['range_to']), upper=True)}"
+    )
     return (
-        f"uqs job backfill {run['worker']} --from {_as_bound(str(run['range_from']))} "
-        f"--to {_as_bound(str(run['range_to']), upper=True)} --source-version {version}"
+        f"uqs job backfill {run['worker']}{span} --source-version {version}"
         + (" --fixture" if fixture else "")
         + (f" --attachment {attach}" if attach else "")
         + (f" --writer {writer['writer']}" if writer else "")
@@ -312,6 +318,17 @@ def rerun_command(
         + (" --window-order newest-first" if _newest_first(facts) else "")
         + "".join(f" --set {setting}" for setting in _settings(facts))
     )
+
+
+def _dates(facts: list[dict] | None) -> list[str]:
+    """The days a run over named days recorded (#3481), as `--date` takes them - empty for a range.
+    q records them as the `dates` fact, 2026.10.19 2026.11.04, ascending."""
+    return [
+        d.replace(".", "-")
+        for f in facts or ()
+        if str(f.get("label")) == "dates"
+        for d in str(f["text"]).split()
+    ]
 
 
 def _settings(facts: list[dict] | None) -> list[str]:

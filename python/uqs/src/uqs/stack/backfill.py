@@ -18,7 +18,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from uqs.generated import q_facts
@@ -119,6 +119,7 @@ def backfill_flags(
     max_read_span: str | None = None,
     date_skew: int | None = None,
     settings: list[str] | None = None,
+    dates: tuple[date, ...] = (),
     mode: str | None = None,
     fixture: bool = False,
     once: bool = False,
@@ -141,7 +142,10 @@ def backfill_flags(
     the run reads that many days either side of a window, widening its source's declared
     date_skew (#3471); q refuses a value under the declaration. `settings` adds `-set`,
     the run's KEY=VALUE process settings (#3480): checked here for shape and shell-safe
-    characters only - q decides the keys and values (src/etl/core/run_settings.q).
+    characters only - q decides the keys and values (src/etl/core/run_settings.q). `dates`, two or
+    more days (`--date` given so, #3481), replace `-from` and `-to` with `-dates`: the run does
+    those days and none between, in one process under one lock. `range_from` and `range_to` are then
+    the range the days span, and are only checked. One day, or none, is the range as ever.
     """
     if mode is not None and mode not in MODES:
         raise UqsError(f"--mode {mode!r} is not one of {', '.join(MODES)}")
@@ -164,10 +168,11 @@ def backfill_flags(
         worker,
         "-version",
         source_version,
-        "-from",
-        runs.to_q_timestamp(range_from),
-        "-to",
-        runs.to_q_timestamp(range_to),
+        *(
+            ["-dates", *(d.strftime("%Y.%m.%d") for d in sorted(set(dates)))]
+            if len(set(dates)) > 1
+            else ["-from", runs.to_q_timestamp(range_from), "-to", runs.to_q_timestamp(range_to)]
+        ),
     ]
     for name, value in (("worker", worker), ("version", source_version)):
         if not _SAFE_VALUE.fullmatch(value):
@@ -233,13 +238,15 @@ def start(
     max_read_span: str | None = None,
     date_skew: int | None = None,
     settings: list[str] | None = None,
+    dates: tuple[date, ...] = (),
     mode: str | None = None,
     fixture: bool = False,
     capture: bool = False,
     once: bool = False,
     no_lock: no_lock_run.NoLock | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """Start the process that runs `worker`, over [range_from, range_to).
+    """Start the process that runs `worker`, over [range_from, range_to) - or, given `dates`,
+    over those days alone (backfill_flags).
 
     A rehearsal - any mode but a run: validate, plan, dry-run - starts it
     against the data directory as it is, without bootstrapping it, and is
@@ -265,6 +272,7 @@ def start(
         max_read_span=max_read_span,
         date_skew=date_skew,
         settings=settings,
+        dates=dates,
         mode=mode,
         fixture=fixture,
         once=once,
