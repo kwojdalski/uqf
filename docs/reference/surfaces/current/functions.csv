@@ -363,6 +363,7 @@ qetl.job.bounded,checkpoint,function,2,worker cursor
 qetl.job.bounded,cleanup,function,1,worker
 qetl.job.bounded,connect_error,function,2,source e
 qetl.job.bounded,dataset_columns,function,1,d
+qetl.job.bounded,days,dict,,
 qetl.job.bounded,def,function,1,worker
 qetl.job.bounded,default_version,function,1,worker
 qetl.job.bounded,define,function,2,worker decl
@@ -423,6 +424,17 @@ qetl.job.bounded.batching,keys,value,,
 qetl.job.bounded.batching,plan,function,2,spec rows
 qetl.job.bounded.batching,reset_reads,function,1,
 qetl.job.bounded.batching,tick,value,,
+qetl.job.bounded.days,chosen,dict,,
+qetl.job.bounded.days,given,function,1,worker
+qetl.job.bounded.days,halt,function,2,worker progress
+qetl.job.bounded.days,idle_note,function,1,worker
+qetl.job.bounded.days,parse,function,1,opts
+qetl.job.bounded.days,remaining,function,4,worker gaps_of from_ts to_ts
+qetl.job.bounded.days,run_facts,function,1,worker
+qetl.job.bounded.days,seen,dict,,
+qetl.job.bounded.days,use,function,2,worker opts
+qetl.job.bounded.days,why,function,3,worker windows progress
+qetl.job.bounded.days,with_range,function,1,opts
 qetl.job.bounded.empty,why,function,3,worker p mode
 qetl.job.bounded.once,conclude,function,2,ctx result
 qetl.job.bounded.once,limit,function,2,worker windows

@@ -88,7 +88,8 @@
                 (enlist[`worker]!enlist worker),`stop_file`windows_done`windows_left!(`$.qetl.job.bounded.stop.path[worker;.z.i];i;count[windows]-i)];
             :1b];
         .qetl.job.bounded.do_window[worker] windows i;
-        i+:1];
+        i+:1;
+        if[.qetl.job.bounded.days.halt[worker;.qetl.job.bounded.read_state[worker;`progress]]; :0b]]; / named days: a failure stops the run (bounded_days.q)
     0b}
 
 \d .

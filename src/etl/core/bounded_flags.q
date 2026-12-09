@@ -165,7 +165,7 @@
 / @return a dict of worker and spec (source_version, range_from, range_to)
 / @throws error when a flag is missing, a bound is not a year-first date or timestamp, or -from is not before -to
 .qetl.job.bounded.spec_from_flags:{[opts]
-    f:.qetl.job.bounded.require_flags opts;
+    f:.qetl.job.bounded.require_flags opts:.qetl.job.bounded.days.with_range opts; / -dates is a range too: the days it spans (bounded_days.q)
     from_ts:.qetl.job.bounded.bound_from_flag[`from;f`from];
     to_ts:.qetl.job.bounded.bound_from_flag[`to;f`to];
     if[to_ts<=from_ts; '"backfill: -from is not before -to"];

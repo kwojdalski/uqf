@@ -62,6 +62,10 @@
 /             q options T and g, and the config settings retry_*, webhook_timeout_ms and hdb_lock_wait_seconds. Over the
 /             worker's declared `settings`; q refuses an unknown key or a malformed value, naming the known ones
 /             (src/etl/core/run_settings.q, #3480). `uqs job backfill --set KEY=VALUE` passes it.
+/   -dates   optional, instead of -from and -to: day words (2026.10.19 2026.11.04 ...) - run [D,D+1) for each day
+/             given and no day between, in this one process under one lock; a covered day is skipped and named, and a
+/             failed day stops the run. Not with -from or -to (src/etl/core/bounded_days.q, #3481).
+/             `uqs job backfill --date D --date D2` passes it.
 /   -no_lock  optional: run without the worker's instance lock and the HDB write locks, this run only
 /             (see .qetl.io.lift_locks); -lock_reason carries why, hex-encoded.
 /             `uqs job backfill --no-lock [--reason TEXT]` passes both.
@@ -276,6 +280,7 @@
     .qetl.log.ch.info[`config;"window order";(enlist[`worker]!enlist worker),enlist[`window_order]!enlist .qetl.job.bounded.use_window_order["torq_backfill";.Q.opt .z.x]];
     if[0<ds:.qetl.job.bounded.use_date_skew["torq_backfill";worker;.Q.opt .z.x]; .qetl.log.ch.info[`config;"date_skew widened for this run";(enlist[`worker]!enlist worker),enlist[`date_skew]!enlist ds]];
     if[count st:.qetl.settings.start["torq_backfill";decl`settings;.Q.opt .z.x]; .qetl.log.ch.info[`config;"settings for this run";(enlist[`worker]!enlist worker),(`$"set_",/:string key st)!value st]];
+    if[count dy:.qetl.job.bounded.days.use[worker;.Q.opt .z.x]; .qetl.log.ch.info[`config;"only these days, none between";(enlist[`worker]!enlist worker),enlist[`days]!enlist .qetl.job.bounded.days.words dy]];
     md:.qproc.backfill.use_mode .Q.opt .z.x;
     .qetl.log.ch.info[`config;"mode";(enlist[`worker]!enlist worker),enlist[`mode]!enlist md];
     .qetl.io.use_no_lock .Q.opt .z.x;
