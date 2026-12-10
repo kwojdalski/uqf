@@ -2551,7 +2551,9 @@ src/etl/core/fix_dialect.q	.qetl.fix.row	test_dropcopy_synth.q,test_fix.q,test_h
 src/etl/core/fix_dialect.q	.qetl.fix.timestamp	test_dropcopy_synth.q,test_fix.q,test_hdb_order_events_backfill.q,test_hdb_order_lifecycle_backfill.q,test_order_latency.q
 src/etl/core/io_hdb_claims.q	.qetl.io.claim_check	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.claim_give	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
+src/etl/core/io_hdb_claims.q	.qetl.io.claim_mode_check	test_io_hdb_claims.q
 src/etl/core/io_hdb_claims.q	.qetl.io.claim_take	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
+src/etl/core/io_hdb_claims.q	.qetl.io.claim_take_as	test_io_hdb_claims.q
 src/etl/core/io_hdb_claims.q	.qetl.io.claimed	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.claimed_within	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.claims_overlap	test_io_hdb_claims.q,test_no_lock.q
@@ -2562,6 +2564,8 @@ src/etl/core/io_hdb_claims.q	.qetl.io.hdb_sym_lock	test_demo_deals_backfill.q,te
 src/etl/core/io_hdb_claims.q	.qetl.io.lift_locks	test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.locked_within	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.locks_lifted	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
+src/etl/core/io_hdb_claims.q	.qetl.io.read_claimed	test_io_hdb_claims.q
+src/etl/core/io_hdb_claims.q	.qetl.io.read_claimed_within	test_io_hdb_claims.q
 src/etl/core/io_hdb_claims.q	.qetl.io.restore_locks	test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.sym_locked	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.sym_locked_within	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q

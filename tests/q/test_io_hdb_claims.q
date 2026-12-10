@@ -88,7 +88,7 @@
     .qt.qetl.io.claims.clear[];
     r:.qt.qetl.io.claims.root;
     / a claimant killed between making its entry and writing what it claims
-    e:.qetl.io.claim_record[.qetl.io.hdb_claims r;(`$"trade/*");.qt.qetl.io.claims.other[]];
+    e:.qetl.io.claim_record[.qetl.io.hdb_claims r;(`$"trade/*");`write;"c";.qt.qetl.io.claims.other[]];
     hdel hsym `$e,"/resources";
     .qunit.assertThrows[.qetl.io.claim_take[r;;0D;.z.i];(`$"quote/2026.01.02");"hdb claim: could not claim*";
         "an entry with no resources is taken to hold everything"];
@@ -259,9 +259,118 @@
     was:.qetl.job.bounded.state.pid_space;
     / another container sharing this hostname, whose holder has this process's pid number
     .qetl.job.bounded.state.pid_space:"boot-b/pid:[2]";
-    e:.qetl.io.claim_record[.qetl.io.hdb_claims r;(`$"trade/*");.z.i];
+    e:.qetl.io.claim_record[.qetl.io.hdb_claims r;(`$"trade/*");`write;"c";.z.i];
     .qetl.job.bounded.state.pid_space:"boot-a/pid:[1]";
-    blockers:@[.qetl.io.claim_blockers[r;;.z.i];enlist `$"trade/*";{[e] `error}];
+    blockers:@[.qetl.io.claim_blockers[r;;`write;.z.i];enlist `$"trade/*";{[e] `error}];
     .qetl.job.bounded.state.pid_space:was;
     .qunit.assertEquals[blockers;enlist e;"the other container's live claim blocks this process"];
     system"rm -rf ",e};
+
+/ --- read claims (#3488) ---------------------------------------------------------------------------------
+
+/ A second live pid that is neither this process nor `other`: its parent's.
+.qt.qetl.io.claims.another:{[] "J"$first system"ps -o ppid= -p ",string .qt.qetl.io.claims.other[]}
+
+.qt.qetl.io.claims.day:`$"trade/2026.01.02"
+
+.qt.qetl.io.claims.pending:{[r] .qetl.io.register_entries[.qetl.io.hdb_claims r;"p"]}
+
+.qt.qetl.io.claims.test_reads_of_one_resource_are_held_at_once:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    a:.qetl.io.claim_take_as[r;.qt.qetl.io.claims.day;`read;0D;.qt.qetl.io.claims.other[]];
+    b:.qetl.io.claim_take_as[r;`$("trade/*";"quote/2026.01.02");`read;0D;.qt.qetl.io.claims.another[]];
+    c:.qetl.io.claim_take_as[r;.qt.qetl.io.claims.day;`read;0D;.z.i];
+    .qunit.assertEquals[.qetl.io.claim_mode each (a;b;c);`read`read`read;"three readers of trade's 2nd, each recorded as a read"];
+    .qetl.io.claim_give each (a;b;c)};
+
+.qt.qetl.io.claims.test_a_read_waits_for_an_overlapping_write_and_a_write_for_an_overlapping_read:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    other:.qt.qetl.io.claims.other[];
+    w:.qetl.io.claim_take[r;`$"trade/*";0D;other];
+    got:@[.qetl.io.claim_take_as[r;;`read;0D00:00:00.2;.z.i];.qt.qetl.io.claims.day;{x}];
+    .qunit.assertTrue[0<count got ss "hdb claim: could not claim trade/2026.01.02 to read within 0D00:00:00.200000000";"a read waits for the write"];
+    .qunit.assertTrue[0<count got ss "held by pid ",string other;"naming its holder"];
+    .qetl.io.claim_give w;
+    rd:.qetl.io.claim_take_as[r;.qt.qetl.io.claims.day;`read;0D;other];
+    got:@[.qetl.io.claim_take[r;;0D00:00:00.2;.z.i];`$"trade/*";{x}];
+    .qunit.assertTrue[got like "hdb claim: could not claim trade/[*] within*";"a write waits for the read"];
+    .qetl.io.claim_give rd;
+    .qunit.assertEquals[.qetl.io.claim_mode .qetl.io.claim_take_as[r;`$"quote/2026.01.02";`read;0D;other];`read;"a read of another table is not in the way"]};
+
+.qt.qetl.io.claims.test_a_claim_entry_without_a_mode_is_a_write:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    / as a process from before modes records it: no mode file
+    e:.qetl.io.claim_record[.qetl.io.hdb_claims r;.qt.qetl.io.claims.day;`write;"c";.qt.qetl.io.claims.other[]];
+    .qunit.assertTrue[()~key hsym `$e,"/mode";"a write writes no mode"];
+    .qunit.assertEquals[.qetl.io.claim_mode e;`write;"and reads as one"];
+    .qunit.assertThrows[.qetl.io.claim_take_as[r;;`read;0D;.z.i];.qt.qetl.io.claims.day;"hdb claim: could not claim trade/2026.01.02 to read*";
+        "so a read waits for it"];
+    .qetl.io.claim_give e};
+
+.qt.qetl.io.claims.test_a_waiting_writer_holds_new_reads_back:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    other:.qt.qetl.io.claims.other[];
+    / a writer of trade waiting, as claim_take_as marks it while reads are in its way
+    p:.qetl.io.claim_record[.qetl.io.hdb_claims r;`$"trade/*";`write;"p";other];
+    got:@[.qetl.io.claim_take_as[r;;`read;0D00:00:00.2;.z.i];.qt.qetl.io.claims.day;{x}];
+    .qunit.assertTrue[0<count got ss "to read within";"a new read waits behind the writer"];
+    .qunit.assertTrue[0<count got ss "a writer waiting for it is pid ",string other;"and says so"];
+    e:.qetl.io.claim_take[r;.qt.qetl.io.claims.day;0D;.z.i];
+    .qunit.assertTrue[0<count e;"another write is not held back by the marker: it is for reads"];
+    .qetl.io.claim_give e;
+    .qunit.assertEquals[.qetl.io.claim_mode .qetl.io.claim_take_as[r;`$"quote/2026.01.02";`read;0D;.z.i];`read;"nor is a read of another table"];
+    .qetl.io.claim_give p};
+
+.qt.qetl.io.claims.test_a_write_that_waits_marks_itself_and_gives_the_mark_up_however_it_ends:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    rd:.qetl.io.claim_take_as[r;.qt.qetl.io.claims.day;`read;0D;.qt.qetl.io.claims.other[]];
+    .qt.qetl.io.claims.seen:();
+    / watch the register while the write waits: the lock_wait report is called on every wait
+    lw:.qetl.job.bounded.state.lock_wait;
+    .qetl.job.bounded.state.lock_wait:{[r;k;e;w] .qt.qetl.io.claims.seen,:count .qt.qetl.io.claims.pending r; w}[r];
+    got:@[.qetl.io.claim_take[r;;0D00:00:00.3;.z.i];`$"trade/*";{x}];
+    .qetl.job.bounded.state.lock_wait:lw;
+    .qunit.assertTrue[got like "hdb claim: could not claim trade/[*] within*";"refused: the read is still held"];
+    .qunit.assertTrue[any 0<.qt.qetl.io.claims.seen;"while it waited, it was marked"];
+    .qunit.assertEquals[count .qt.qetl.io.claims.pending r;0;"and the mark went with the refusal"];
+    .qetl.io.claim_give rd;
+    e:.qetl.io.claim_take[r;`$"trade/*";0D;.z.i];
+    .qunit.assertEquals[count .qt.qetl.io.claims.pending r;0;"a write taken at once leaves no mark"];
+    .qetl.io.claim_give e};
+
+.qt.qetl.io.claims.test_a_dead_writers_mark_is_removed_by_the_next_reader:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    p:.qetl.io.claim_record[.qetl.io.hdb_claims r;`$"trade/*";`write;"p";.qt.qetl.io.claims.dead];
+    e:.qetl.io.claim_take_as[r;.qt.qetl.io.claims.day;`read;0D;.z.i];
+    .qunit.assertTrue[()~key hsym `$p;"the dead writer's mark is gone"];
+    .qetl.io.claim_give e};
+
+.qt.qetl.io.claims.test_an_exclusive_take_waits_for_read_claims_too:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    rd:.qetl.io.claim_take_as[r;.qt.qetl.io.claims.day;`read;0D;.qt.qetl.io.claims.other[]];
+    got:@[.qetl.io.exclusive_take[r;;.z.i];0D00:00:00.2;{x}];
+    .qunit.assertTrue[0<count got ss "a claim is held by pid ",string .qt.qetl.io.claims.other[];"a read is a claim an exclusive holder waits out"];
+    .qetl.io.claim_give rd};
+
+.qt.qetl.io.claims.test_read_claimed_gives_the_claim_up_however_its_function_ends:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    .qunit.assertEquals[.qetl.io.read_claimed[r;.qt.qetl.io.claims.day;{count .qetl.io.claim_entries .qetl.io.hdb_claims x};enlist r];1;
+        "one claim held while the function runs"];
+    .qunit.assertThrows[.qetl.io.read_claimed[r;.qt.qetl.io.claims.day;{'"boom"};];enlist 0;"boom";"its error comes out"];
+    .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and no claim is left either way"]};
+
+.qt.qetl.io.claims.test_a_mode_that_is_not_one_is_refused_by_name:{[t]
+    .qunit.assertThrows[.qetl.io.claim_take_as[.qt.qetl.io.claims.root;.qt.qetl.io.claims.day;`share;0D;];.z.i;
+        "hdb claim: the mode is read or write - not share";"named"];
+    .qetl.io.lift_locks "";
+    .qunit.assertThrows[.qetl.io.read_claimed_within[.qt.qetl.io.claims.root;`$"trade";0D;{x};];enlist 1;
+        "hdb claim: trade is not a resource*";"lifted, a read still checks what it names"];
+    .qetl.io.restore_locks[]};
