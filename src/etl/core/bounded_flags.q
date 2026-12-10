@@ -215,7 +215,7 @@
     if[0=count k:`fill_when`fill_columns inter key opts; :()!()];
     if[not `fill=oc:.qetl.job.bounded.on_conflict worker;
         'who,": -",string[first k]," (uqs --",ssr[string first k;"_";"-"],") applies only under on_conflict fill, and this run writes under ",
-         string[oc]," - pass -on_conflict fill (uqs --on-conflict fill)"];
+         string[oc]," - pass -on_conflict fill (uqs job backfill --on-conflict fill)"];
     cfg:.qetl.job.bounded.def worker;
     if[`fill_when in k;
         v:lower .qetl.job.bounded.one_word[who;opts;`fill_when];

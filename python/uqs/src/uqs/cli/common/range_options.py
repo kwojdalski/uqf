@@ -127,7 +127,7 @@ FillColumnsOpt = Annotated[
     list[str] | None,
     typer.Option(
         "--fill-columns",
-        metavar="COLUMN[,COLUMN]",
+        metavar="COLUMN,...",
         help="With --on-conflict fill (or a worker that declares it): the output columns whose "
         "gaps count, comma-separated or repeated. Default: the worker's fill_columns (every "
         "column but the key and time unless it declares some). A patched row is still replaced "

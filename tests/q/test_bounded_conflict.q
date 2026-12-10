@@ -83,10 +83,10 @@
 
 .qt.qetl.job.bounded.conflict.test_a_fill_flag_under_another_strategy_is_refused:{[t]
     .qunit.assertThrows[.qt.qetl.job.bounded.conflict.use;("-fill_when";"all");
-        "backfill: -fill_when (uqs --fill-when) applies only under on_conflict fill, and this run writes under upsert - pass -on_conflict fill (uqs --on-conflict fill)";
+        "backfill: -fill_when (uqs --fill-when) applies only under on_conflict fill, and this run writes under upsert - pass -on_conflict fill (uqs job backfill --on-conflict fill)";
         "the worker declares upsert, so the flag would change nothing"];
     .qunit.assertThrows[.qt.qetl.job.bounded.conflict.use;("-on_conflict";"replace";"-fill_columns";"sym");
-        "backfill: -fill_columns (uqs --fill-columns) applies only under on_conflict fill, and this run writes under replace - pass -on_conflict fill (uqs --on-conflict fill)";
+        "backfill: -fill_columns (uqs --fill-columns) applies only under on_conflict fill, and this run writes under replace - pass -on_conflict fill (uqs job backfill --on-conflict fill)";
         "nor under a strategy the run itself names"]};
 
 .qt.qetl.job.bounded.conflict.test_no_fill_flag_leaves_the_policy_to_the_declaration:{[t]

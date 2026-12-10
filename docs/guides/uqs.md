@@ -378,8 +378,9 @@ uqs job backfill hdb_crypto_markout_backfill --from 2026-11-01 --to 2026-11-08 \
 
 Two options narrow which gaps count, for this run only:
 
-- `--fill-columns C[,C]` checks only the output columns named, comma-separated
-  or repeated. Without it every column but the key and `time` is checked.
+- `--fill-columns COLUMN,...` checks only the output columns named,
+  comma-separated or repeated. Without it every column but the key and `time` is
+  checked.
 - `--fill-when any|all`: `any` (the default) patches a row with a gap in one of
   the checked columns, `all` only a row that is null in every one of them.
 
