@@ -119,8 +119,11 @@ the source HDB's own domain files, never the destination's.
   ``read[(`trades;`time`sym`price);from;to]`` reads only those.
   ``read[`table`columns`time!(`trades;`time`sym`price;`time);from;to]`` also
   keeps only the rows of `[from, to)` on `time`, and adding `syms` (with
-  `sym_column`, `sym` by default) keeps only those symbols' rows. A requested
-  column the table lacks is refused by name.
+  `sym_column`, `sym` by default) keeps only those symbols' rows. `date_skew`
+  reads that many dates either side, for a window column on another clock than
+  the partitions', and `finished` refuses a partition a writer appended to and
+  has not sorted yet (for the stack's own HDB). A requested column the table
+  lacks is refused by name.
 - **Memory.** Column files are memory-mapped, and only the rows a read selects
   are copied out of them, with symbols decoded afterwards. A window column with
   `s#` on disk is binary-searched; without it, the reader passes over that one

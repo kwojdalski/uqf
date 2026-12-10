@@ -68,7 +68,7 @@
 / the declaration it always did.
 .qetl.source.sources:([name:`symbol$()] source:`symbol$(); table_name:`symbol$();
     time_column:`symbol$(); row_key:(); columns:(); types:(); query:(); fixture:();
-    tz:`symbol$(); transport:`symbol$(); credential_example:(); supporting:(); raw:(); complete_through:(); ready:(); reference_read:(); batch_read:(); read_margin:())
+    tz:`symbol$(); transport:`symbol$(); transports:(); shared_credential:`symbol$(); credential_example:(); supporting:(); raw:(); complete_through:(); ready:(); reference_read:(); batch_read:(); read_margin:())
 
 / ------------------------------------------------------- COMPLETE THROUGH
 / .
@@ -264,6 +264,13 @@
 /     symbol: `UTC, or a tz-database name such as `$"Europe/London"
 / and optionally:
 /   transport - `ipc (the default), `odbc or `local, see `transports`
+/   transports - every transport this source's query runs over, as a symbol
+/     list holding `transport`: the deployment picks one by the source's
+/     credential (.qetl.source.transport_of, #3488). Default: `transport` alone
+/   shared_credential - a credential this source takes when it has none of
+/     its own: UQF_SOURCE_CRED_<NAME>, or a sources.csv row for <name> - one
+/     setting for every source that reads the same place (e.g. `hdb, the
+/     stack's HDB). Default: none
 /   credential_example - what this source's credential LOOKS like, as a
 /     string, for the warning a worker logs when none is set. Optional
 /     because a generic one per transport is better than nothing; declared
@@ -425,6 +432,7 @@
     / Every declaration is stored with every column: a key no column holds
     / would have nowhere to go, so it is refused by name rather than dropped.
     decl[`transport]:tr;
+    decl[`transports`shared_credential]:.qetl.source.check_transports[source;decl;tr];
     / Store row_key NORMALISED to a vector, always.
     / .
     / Two reasons, and the second is not obvious. Semantically it means no
@@ -452,6 +460,21 @@
     `.qetl.source.sources upsert (source,decl cols value .qetl.source.sources);
     .[{.qetl.log.ch.dbg[x;y;z]};(`config;"source registered";
         `source`columns`time_column`tz`transport`row_key!(source;decl`columns;decl`time_column;decl`tz;tr;decl`row_key));::];}
+
+/ Private: a declaration's transports and shared_credential, checked: every transport registered and
+/ holding `tr`, the declared one; the shared credential a symbol.
+/ @private
+.qetl.source.check_transports:{[source;decl;tr]
+    who:"define: ",string source;
+    ts:$[`transports in key decl; decl`transports; `symbol$()];
+    if[not 11h=abs type ts; 'who,"'s transports must be a symbol list, e.g. `ipc`local"];
+    ts:distinct $[count ts:(),ts; ts; enlist tr];
+    if[count bad:ts except .qetl.source.transports[];
+        'who,"'s transports names ",(", " sv string bad),", not one of ",", " sv string .qetl.source.transports[]];
+    if[not tr in ts; 'who,"'s transport ",string[tr]," is not among its transports (",(", " sv string ts),")"];
+    sc:$[`shared_credential in key decl; decl`shared_credential; `];
+    if[not -11h=type sc; 'who,"'s shared_credential must be a symbol, the shared setting's name, e.g. `hdb"];
+    (ts;sc)}
 
 / Private: refuse the values of a source declaration that contradict it, or that
 / would fail with a bare 'type further in (#2953). Split out of define, whose

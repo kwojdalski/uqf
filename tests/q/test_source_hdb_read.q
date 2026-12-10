@@ -1,0 +1,174 @@
+/ test_source_hdb_read.q - a source over the stack's HDB, read over IPC or from its files, the transport
+/ picked by its credential (.qetl.source.hdb_read, .qetl.source.transport_of, shared_credential; #3488).
+/ .
+/ hdb_market_data is the source converted: one read, served by an HDB process or by the mapped reader.
+/ The HDB here is written by the test, under build/, from the source's own fixture books plus one book
+/ stamped just after midnight - the row date_skew exists to reach. The IPC side is the same select run
+/ against an in-memory market_data through a handle that evaluates what it is sent ({value x}).
+
+.qt.qetl.source.hdb_read.dir:{[] "build/test-hdb-read"}
+
+/ The fixture's books, stamped by the plant a second after the source, plus a book from 23:59:59.5
+/ that the plant stamped after midnight: in the next date's partition.
+.qt.qetl.source.hdb_read.books:{[]
+    f:.qpipe.source.hdb_market_data.fixture[];
+    late:select from f where i=0;
+    late:update source_time:2026.10.09D23:59:59.5 from late;
+    t:f,late;
+    update time:source_time+0D00:00:01 from t}
+
+.qt.qetl.source.hdb_read.build:{[]
+    d:.qt.qetl.source.hdb_read.dir[];
+    system"rm -rf ",d; system"mkdir -p ",d;
+    root:hsym `$d;
+    b:.qt.qetl.source.hdb_read.books[];
+    / enumerated against the test HDB's own sym file, this process's sym put back after (#1694)
+    keep:@[get;`sym;{[e] `symbol$()}];
+    `sym set `symbol$();
+    {[root;b;dt]
+        p:`sym`source`source_time xasc select from b where dt=`date$time;
+        p:`time xcols p;
+        .Q.dd[root;dt,`market_data`] set .Q.en[root;p];
+        @[.Q.dd[root;dt,`market_data];`sym;`p#]}[root;b] each asc distinct `date$b`time;
+    `sym set keep;
+    root}
+
+/ The same books in memory, with the date a partitioned select gives them.
+.qt.qetl.source.hdb_read.in_memory:{[] update date:`date$time from .qt.qetl.source.hdb_read.books[]}
+
+.qt.qetl.source.hdb_read.ipc:{[] {[x] `market_data set .qt.qetl.source.hdb_read.in_memory[]; value x}}
+
+.qt.qetl.source.hdb_read.vars:`UQF_SOURCE_CRED_HDB`UQF_SOURCE_CRED_HDB_MARKET_DATA`UQF_SOURCE_CRED_HDBREAD_SRC`UQF_SOURCE_CRED_HDBREAD_SHARED
+
+.qt.qetl.source.hdb_read.beforeNamespace_isolate:{[]
+    setenv[`UQF_STATUS_DIR;"build/test-status"];
+    system"mkdir -p build/test-status";
+    }
+
+.qt.qetl.source.hdb_read.beforeNamespace_define:{[]
+    .qetl.source.define[`hdbread_src;
+        `source`table_name`time_column`row_key`columns`types`query`fixture`tz`transports`shared_credential!
+        (`hdbread_src;`trades;`time;enlist `time;`time`px;"pf";{[h;a;b] ([] time:`timestamp$(); px:`float$())};
+         {[] ([] time:`timestamp$(); px:`float$())};`UTC;`ipc`local;`hdbread_shared)];
+    }
+
+.qt.qetl.source.hdb_read.setUp_fresh:{[]
+    {setenv[x;""]} each .qt.qetl.source.hdb_read.vars;
+    .qetl.source.clear_settings[];
+    .qt.qetl.source.hdb_read.root:.qt.qetl.source.hdb_read.build[];
+    }
+
+.qt.qetl.source.hdb_read.tearDown_clear:{[]
+    {setenv[x;""]} each .qt.qetl.source.hdb_read.vars;
+    .qetl.source.clear_settings[];
+    if[`market_data in tables `.; delete market_data from `.];
+    }
+
+.qt.qetl.source.hdb_read.settings:{[rows]
+    f:hsym `$(first system"mktemp -d"),"/sources.csv";
+    f 0: enlist["source,transport,setting,secret_env"],rows;
+    .qetl.source.load_settings[f;`symbol$()]}
+
+/ --- the declaration -----------------------------------------------------------------------------------
+
+.qt.qetl.source.hdb_read.test_a_source_runs_over_its_declared_transport_alone_by_default:{[t]
+    .qunit.assertEquals[(.qetl.source.def `demo_deals)`transports`shared_credential;(enlist `ipc;`);"one transport, nothing shared"];
+    .qunit.assertEquals[(.qetl.source.def `hdb_market_data)`transports`shared_credential;(`ipc`local;`hdb);"the converted source runs over both, from the stack's HDB"]};
+
+.qt.qetl.source.hdb_read.test_a_declaration_whose_transports_do_not_hold_up_is_refused:{[t]
+    d:.qetl.source.def `hdbread_src;
+    def:{[d;extra] .qt.support.drop_rows[`.qetl.source.sources;`hdbread_bad]; .qetl.source.define[`hdbread_bad;@[d,extra;`source;:;`hdbread_bad]]}[`source _ d];
+    .qunit.assertThrows[def;enlist[`transports]!enlist "ipc";"define: hdbread_bad's transports must be a symbol list*";"not symbols"];
+    .qunit.assertThrows[def;enlist[`transports]!enlist `ipc`pigeon;"define: hdbread_bad's transports names pigeon, not one of*";"an unknown one"];
+    .qunit.assertThrows[def;`transport`transports!(`odbc;`ipc`local);"define: hdbread_bad's transport odbc is not among its transports (ipc, local)";"the declared one outside them"];
+    .qunit.assertThrows[def;enlist[`shared_credential]!enlist "hdb";"define: hdbread_bad's shared_credential must be a symbol*";"a string"]};
+
+/ --- which transport ------------------------------------------------------------------------------------
+
+.qt.qetl.source.hdb_read.test_without_a_credential_a_source_runs_over_its_declared_transport:{[t]
+    .qunit.assertEquals[.qetl.source.transport_of `hdbread_src;`ipc;"the declared transport"];
+    .qunit.assertEquals[.qetl.source.credential_origin `hdbread_src;`none;"no credential"]};
+
+.qt.qetl.source.hdb_read.test_a_credential_variable_picks_by_its_form:{[t]
+    setenv[`UQF_SOURCE_CRED_HDBREAD_SRC;.qt.qetl.source.hdb_read.dir[]];
+    .qunit.assertEquals[.qetl.source.transport_of `hdbread_src;`local;"a path is the HDB's directory"];
+    setenv[`UQF_SOURCE_CRED_HDBREAD_SRC;"localhost:5013"];
+    .qunit.assertEquals[.qetl.source.transport_of `hdbread_src;`ipc;"host:port is a process"];
+    .qunit.assertEquals[.qetl.source.transport_of `demo_deals;`ipc;"a source with one transport keeps it whatever"]};
+
+.qt.qetl.source.hdb_read.test_a_row_picks_by_its_transport_column_and_one_it_cannot_run_over_is_refused:{[t]
+    .qt.qetl.source.hdb_read.settings enlist "hdbread_src,local,",.qt.qetl.source.hdb_read.dir[],",";
+    .qunit.assertEquals[(.qetl.source.credential_origin `hdbread_src;.qetl.source.transport_of `hdbread_src);(`settings;`local);"the row's transport"];
+    .qt.qetl.source.hdb_read.settings enlist "hdbread_src,odbc,DRIVER=x,";
+    .qunit.assertThrows[.qetl.source.transport_of;`hdbread_src;"source hdbread_src in * says transport odbc, but the source runs over ipc, local";"named"];
+    .qunit.assertThrows[.qetl.source.require_credentials;`hdbread_src;"*says transport odbc, but the source runs over ipc, local";"and so is its credential"]};
+
+.qt.qetl.source.hdb_read.test_a_source_without_its_own_credential_takes_the_shared_one:{[t]
+    setenv[`UQF_SOURCE_CRED_HDBREAD_SHARED;.qt.qetl.source.hdb_read.dir[]];
+    .qunit.assertEquals[(.qetl.source.credential_origin `hdbread_src;.qetl.source.credential_key `hdbread_src);(`shared_env;`hdbread_shared);"the shared variable"];
+    .qunit.assertEquals[(.qetl.source.transport_of `hdbread_src;.qetl.source.require_credentials `hdbread_src);(`local;.qt.qetl.source.hdb_read.dir[]);"read from it"];
+    setenv[`UQF_SOURCE_CRED_HDBREAD_SHARED;""];
+    .qt.qetl.source.hdb_read.settings enlist "hdbread_shared,ipc,localhost:5013,";
+    .qunit.assertEquals[(.qetl.source.credential_origin `hdbread_src;.qetl.source.transport_of `hdbread_src;.qetl.source.require_credentials `hdbread_src);
+        (`shared_settings;`ipc;"localhost:5013");"a row for the shared name, as any row is read"];
+    .qunit.assertTrue[.qetl.source.has_credentials `hdbread_src;"which is a credential"]};
+
+.qt.qetl.source.hdb_read.test_a_sources_own_credential_wins_over_the_shared_one:{[t]
+    .qt.qetl.source.hdb_read.settings ("hdbread_shared,ipc,localhost:5013,";"hdbread_src,local,",.qt.qetl.source.hdb_read.dir[],",");
+    .qunit.assertEquals[(.qetl.source.credential_origin `hdbread_src;.qetl.source.transport_of `hdbread_src);(`settings;`local);"its own row"];
+    setenv[`UQF_SOURCE_CRED_HDBREAD_SRC;"localhost:6000"];
+    .qunit.assertEquals[(.qetl.source.credential_origin `hdbread_src;.qetl.source.transport_of `hdbread_src);(`env;`ipc);"its own variable before anything"]};
+
+.qt.qetl.source.hdb_read.test_without_any_credential_the_refusal_names_the_shared_one:{[t]
+    .qunit.assertThrows[.qetl.source.require_credentials;`hdbread_src;
+        "require_credentials: hdbread_src has no credential - set UQF_SOURCE_CRED_HDBREAD_SRC, or UQF_SOURCE_CRED_HDBREAD_SHARED (its shared credential, hdbread_shared)*";
+        "both ways named"]};
+
+/ --- the read --------------------------------------------------------------------------------------------
+
+.qt.qetl.source.hdb_read.window:{[h] .qpipe.source.hdb_market_data.query[h;2026.10.09D00:00;2026.10.10D00:00]}
+
+.qt.qetl.source.hdb_read.test_the_same_query_reads_the_same_books_over_ipc_and_from_the_files:{[t]
+    loc:.qt.qetl.source.hdb_read.window .qt.qetl.source.hdb_read.root;
+    rem:.qt.qetl.source.hdb_read.window .qt.qetl.source.hdb_read.ipc[];
+    .qunit.assertEquals[loc;rem;"row for row, in source_time order"];
+    .qunit.assertEquals[cols loc;.qpipe.source.hdb_market_data.columns;"the declared columns, no partition date"];
+    .qunit.assertEquals[count loc;7;"the fixture's six books and the one the plant stamped after midnight"];
+    .qunit.assertEquals[last loc`source_time;2026.10.09D23:59:59.5;"reached in the next date's partition"]};
+
+.qt.qetl.source.hdb_read.test_a_window_reads_only_its_own_books:{[t]
+    r:.qpipe.source.hdb_market_data.query[.qt.qetl.source.hdb_read.root;2026.10.09D11:00;2026.10.09D12:00];
+    .qunit.assertEquals[r`source_time;enlist 2026.10.09D11:00:30;"the one book in the 11:00 hour"];
+    .qunit.assertEquals[r~.qpipe.source.hdb_market_data.query[.qt.qetl.source.hdb_read.ipc[];2026.10.09D11:00;2026.10.09D12:00];1b;"as over ipc"]};
+
+.qt.qetl.source.hdb_read.test_from_the_files_a_partition_its_writer_has_not_finished_is_refused:{[t]
+    / a writer's append takes p# off sym until it finishes
+    f:.Q.dd[.qt.qetl.source.hdb_read.root;2026.10.09,`market_data`sym];
+    f set `#get f;
+    .qunit.assertThrows[.qt.qetl.source.hdb_read.window;.qt.qetl.source.hdb_read.root;
+        "local: market_data on 2026.10.09 is written but not finished*";"refused, naming the partition"]};
+
+.qt.qetl.source.hdb_read.test_a_read_that_names_no_columns_is_refused:{[t]
+    .qunit.assertThrows[.qetl.source.hdb_read[.qt.qetl.source.hdb_read.root;;2026.10.09D00:00;2026.10.10D00:00];`table`time!(`market_data;`source_time);
+        "hdb_read: name the columns*";"what is read must not depend on the transport"]};
+
+/ --- a backfill from the files ----------------------------------------------------------------------------
+
+.qt.qetl.source.hdb_read.test_a_backfill_given_the_hdbs_directory_reads_it_with_no_process:{[t]
+    .qt.support.reset_coverage_ledger[];
+    .qetl.cfg.reset[];
+    w:`hdb_book_liquidity_1m_backfill;
+    .qetl.job.bounded.state.release_lock w;
+    .qetl.job.bounded.state.clear_checkpoint w;
+    `book_liquidity_1m set 0#.qetl.plant.shape `book_liquidity_1m;
+    setenv[`UQF_SOURCE_CRED_HDB;.qt.qetl.source.hdb_read.dir[]];
+    .qpipe.job.hdb_book_liquidity_1m_backfill.init[`source_version`range_from`range_to!(`v1;2026.10.09D10:00;2026.10.09D12:00)];
+    live:.qetl.job.bounded.read_state[w;`live];
+    h:.qetl.job.bounded.read_state[w;`handle];
+    r:.qpipe.job.hdb_book_liquidity_1m_backfill.run[];
+    .qpipe.job.hdb_book_liquidity_1m_backfill.cleanup[];
+    .qunit.assertEquals[(live;h);(1b;hsym `$.qt.qetl.source.hdb_read.dir[]);"live, its handle the HDB's directory: no process opened"];
+    .qunit.assertEquals[r`state;`completed;"completed"];
+    want:.qpipe.job.hdb_book_liquidity_1m_backfill.minutes .qpipe.source.hdb_market_data.fixture[];
+    .qunit.assertEquals[`sym`source`req_size`bar_start xasc value `book_liquidity_1m;`sym`source`req_size`bar_start xasc want;
+        "the minutes the live calculation gives the same books"]};

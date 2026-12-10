@@ -1428,6 +1428,7 @@ qetl.source,column_names,function,1,tbl
 qetl.source,complete_through_of,function,3,source h live
 qetl.source,configured,function,1,
 qetl.source,credential_example,function,1,source
+qetl.source,credential_key,function,1,source
 qetl.source,credential_origin,function,1,source
 qetl.source,credential_prefix,value,,
 qetl.source,credential_var,function,1,source
@@ -1451,10 +1452,12 @@ qetl.source,fixture_version,function,1,v
 qetl.source,fixture_writes_allowed,function,1,
 qetl.source,for_source,function,1,source
 qetl.source,has_credentials,function,1,source
+qetl.source,hdb_read,function,4,h spec range_from range_to
 qetl.source,inline_secret,function,2,tr setting
 qetl.source,input_names,function,1,source
 qetl.source,ipc,function,4,h f range_from range_to
 qetl.source,ipc_call,function,3,h f args
+qetl.source,is_path,function,1,cred
 qetl.source,is_secret_key,function,1,k
 qetl.source,live_contracts,function,1,source
 qetl.source,live_required,function,1,
@@ -1476,6 +1479,7 @@ qetl.source,preflight,function,1,source
 qetl.source,primary,function,2,source fetched
 qetl.source,read_margin,function,1,source
 qetl.source,read_settings,function,1,path
+qetl.source,read_spec,function,1,spec
 qetl.source,redact,function,2,text cred
 qetl.source,reference_lookback,function,3,source max_age horizon_lookback
 qetl.source,reference_read,function,1,source
@@ -1494,6 +1498,7 @@ qetl.source,settings,dict,,
 qetl.source,settings_cols,value,,
 qetl.source,settings_path_vars,value,,
 qetl.source,settings_stub,value,,
+qetl.source,shared_of,function,1,source
 qetl.source,skew_floor,value,,
 qetl.source,sources,dict,,
 qetl.source,transport,dict,,
@@ -1501,6 +1506,7 @@ qetl.source,transport_accepts,dict,,
 qetl.source,transport_def,function,1,name
 qetl.source,transport_fields,value,,
 qetl.source,transport_functions,value,,
+qetl.source,transport_of,function,1,source
 qetl.source,transport_preflight,dict,,
 qetl.source,transports,function,1,
 qetl.source,unbom,function,1,lines
@@ -3611,6 +3617,7 @@ qpipe.source.hdb_fx_markouts,window,function,3,h range_from range_to
 qpipe.source.hdb_market_data,columns,value,,
 qpipe.source.hdb_market_data,fixture,function,1,
 qpipe.source.hdb_market_data,query,function,3,h range_from range_to
+qpipe.source.hdb_market_data,read,dict,,
 qpipe.source.hdb_market_data,row_key,value,,
 qpipe.source.hdb_market_data,source_name,value,,
 qpipe.source.hdb_market_data,time_column,value,,

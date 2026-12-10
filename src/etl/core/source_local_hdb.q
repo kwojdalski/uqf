@@ -216,20 +216,26 @@
     p:"j"$vals?syms;
     p where p<count vals}
 
-/ Private: what a read asks for, as a dictionary: table, columns (every one when empty), time (the window
-/ column, ` for whole partitions), syms and sym_column (` and empty for every row), limit (0N for all).
-/ A table name alone, or (name;columns), are whole partitions.
-/ @private
-.qetl.source.local_spec:{[spec]
-    d:`table`columns`time`syms`sym_column`finished`limit!(`;`symbol$();`;`symbol$();`;0b;0N);
+/ What a read asks for, as a dictionary with every key: table, columns (every one when empty), time (the
+/ window column, ` for whole partitions), syms and sym_column (` and empty for every row), finished,
+/ date_skew and limit (0N for all). A table name alone, or (name;columns), are whole partitions. The one
+/ vocabulary of a read, whichever transport serves it (.qetl.source.hdb_read).
+/ @param spec a table name, (name;columns), or a dictionary of some of those keys
+/ @return the dictionary, every key present
+/ @throws error naming a key that is not one, or a value of the wrong kind
+/ @eg (.qetl.source.read_spec `table`time!(`trades;`time))`columns`time`date_skew  ->  (`symbol$();`time;0)
+.qetl.source.read_spec:{[spec]
+    d:`table`columns`time`syms`sym_column`finished`date_skew`limit!(`;`symbol$();`;`symbol$();`;0b;0;0N);
     if[-11h=type spec; :@[d;`table;:;spec]];
     if[(0h=type spec) and 2=count spec; :d,`table`columns!(first spec;(),spec 1)];
     if[not 99h=type spec; '"local: read takes a table name, (name;columns) or a dictionary of table, columns, time, syms, sym_column"];
     if[count bad:key[spec] except key d;
-        '"local: read takes table, columns, time, syms, sym_column, finished - not ",", " sv string bad];
+        '"local: read takes table, columns, time, syms, sym_column, finished, date_skew - not ",", " sv string bad];
     d:d,spec;
     if[not -11h=type d`table; '"local: read's table is a symbol, the table's name"];
     if[not -1h=type d`finished; '"local: read's finished is a boolean"];
+    if[not (type d`date_skew) in -5 -6 -7h; '"local: read's date_skew is a whole number of days"];
+    if[0>d`date_skew; '"local: read's date_skew is 0 or more"];
     d[`columns`syms]:(),/:d`columns`syms;
     if[(count d`syms) and null d`sym_column; d[`sym_column]:`sym];
     d}
@@ -277,7 +283,7 @@
 / Private: one partition of one table, its first `n` rows (0N for all), claimed and as local_window reads it.
 / @private
 .qetl.source.local_partition:{[root;table;want;n;part]
-    s:@[.qetl.source.local_spec (table;want);`limit;:;n];
+    s:@[.qetl.source.read_spec (table;want);`limit;:;n];
     .qetl.source.local_claimed[root;table;enlist part`date;.qetl.source.local_window;(root;s;0Np;0Np;part)]}
 
 / The rows of `table` from every date partition that [range_from;range_to) touches, mapped and claimed
@@ -285,8 +291,9 @@
 / @param root the HDB directory, as a file symbol
 / @param spec the table's name; or (name; the columns to read); or a dictionary: table, and optionally
 /   columns, time (the window column: only the rows in [range_from;range_to)), syms (only the rows of
-/   these symbols), sym_column (the column they are in, `sym by default) and finished (1b refuses a
-/   partition a writer has not finished - FINISHED)
+/   these symbols), sym_column (the column they are in, `sym by default), finished (1b refuses a
+/   partition a writer has not finished - FINISHED) and date_skew (days either side to read too: a
+/   window column on another clock than the partitions' reaches the neighbouring dates)
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return a plain table, attributes not kept: whole partitions without `time`, else the window's rows;
@@ -294,10 +301,12 @@
 / @throws error when no partition anywhere in the HDB holds the table, a requested column is not in it,
 /   or the partitions cannot be claimed
 .qetl.source.local_read:{[root;spec;range_from;range_to]
-    s:.qetl.source.local_spec spec;
+    s:.qetl.source.read_spec spec;
     / range_to is EXCLUSIVE: a window ending at midnight touches no part of the
     / next day, so its partition is not read.
-    ps:.qetl.source.local_parts[root;`date$range_from;`date$range_to-1];
+    / date_skew reaches the dates either side: rows stamped by another clock than the partition's
+    k:"j"$s`date_skew;
+    ps:.qetl.source.local_parts[root;(`date$range_from)-k;k+`date$range_to-1];
     parts:.qetl.source.local_claimed[root;s`table;ps`date;{[root;s;a;b;ps] .qetl.source.local_window[root;s;a;b] each ps};
         (root;s;range_from;range_to;ps)];
     keep:where 0<count each parts;

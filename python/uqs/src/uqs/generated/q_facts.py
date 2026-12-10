@@ -283,6 +283,9 @@ SOURCE_TRANSPORTS: dict[str, str] = {
     "upstream_trades": "ipc",
 }
 
+#: source -> the shared credential it takes when it has none of its own (#3488)
+SOURCE_SHARED_CREDENTIALS: dict[str, str] = {"hdb_market_data": "hdb"}
+
 #: the worker-config layers, most significant first - .qetl.cfg.sources
 CFG_SOURCES: tuple[str, ...] = (
     "env",

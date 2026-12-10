@@ -218,7 +218,7 @@
 / schema stage sees the measured metadata.
 .qt.qetl.livecheck.as_measured:{[with_raw]
     d:.qetl.source.def `duckdb_deals;
-    d:@[d;`source`transport;:;(`livetest_src;`livetest_tx)];
+    d:@[d;`source`transport`transports;:;(`livetest_src;`livetest_tx;enlist `livetest_tx)];
     if[not with_raw; d:@[d;`raw;:;()!()]];
     .qt.support.drop_rows[`.qetl.source.sources;`livetest_src];
     .qetl.source.define[`livetest_src;d];

@@ -25,6 +25,9 @@ datasets:{[] exec distinct dataset from .qetl.job.bounded.worker_cfg}
 / declared one, or the default - however the source's file spelled it.
 source_transport:{[s] string (.qetl.source.def s)`transport}
 
+/ Each source that takes a shared credential when it has none of its own -> that shared name (#3488).
+shared_credentials:{[] s:asc .qetl.source.defined[]; sh:{(.qetl.source.def x)`shared_credential} each s; (s where not null sh)!string sh where not null sh}
+
 / The job graph's producers (#1862): every table a job writes -> the jobs that
 / write it, named as .qetl.dag names them, reactions (`dataset~reaction`)
 / included. uqs's producer map is held to this, so it cannot quietly cover only
@@ -89,6 +92,7 @@ facts:(!) . flip (
     / Who writes each table, by job (#1862).
     (`DAG_PRODUCERS;                      dag_producers[]);
     (`SOURCE_TRANSPORTS;                  (!) . (asc .qetl.source.defined[]; source_transport each asc .qetl.source.defined[]));
+    (`SOURCE_SHARED_CREDENTIALS;          shared_credentials[]);
     / Names q computes and the browser and `uqs` repeat (#1368).
     (`CFG_SOURCES;            .qetl.cfg.sources);
     (`CFG_ENV_LAYER;          .qetl.cfg.env_layer);
