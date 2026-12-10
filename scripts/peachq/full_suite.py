@@ -243,7 +243,10 @@ def run_shards(
             missing.append(f"{tree.name} (exit {code})")
             continue
         merged.update(read_failures(failures))
-    keep_results([tree.parent / f"{tree.name}.results.tsv" for tree, _, _ in procs])
+    keep_results(
+        [tree.parent / f"{tree.name}.results.tsv" for tree, _, _ in procs],
+        [failures for _, failures, _ in procs],
+    )
     if missing:
         print(f"these shards did not finish loading: {', '.join(missing)}", file=sys.stderr)
         return None
@@ -255,15 +258,30 @@ def run_shards(
 RESULTS_ENV = "UQF_PEACHQ_RESULTS"
 
 
-def keep_results(files: list[Path]) -> Path | None:
-    """Every test's outcome the suite wrote, one line each, gathered into $UQF_PEACHQ_RESULTS
-    when it is set; the file, or None when it is not set."""
+def keep_results(results: list[Path], failures: list[Path]) -> Path | None:
+    """Every test the suite ran with its status - `pass`, or the status its failures file gives
+    (`fail`, `error`) - one `status<TAB>namespace<TAB>test` line each, gathered into
+    $UQF_PEACHQ_RESULTS when it is set; the file, or None when it is not set."""
     target = os.environ.get(RESULTS_ENV, "").strip()
     if not target:
         return None
+    status = {}
+    for f in failures:
+        if f.is_file():
+            for line in f.read_text().splitlines():
+                parts = line.split("\t")
+                if len(parts) >= 2 and parts[0]:
+                    status[parts[0]] = parts[1]
+    lines = []
+    for f in results:
+        if f.is_file():
+            for line in f.read_text().splitlines():
+                if line.strip():
+                    test = line.split("\t")[-1]
+                    lines.append(f"{status.get(test, 'pass')}\t{line}\n")
     out = Path(target)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("".join(f.read_text() for f in files if f.is_file()))
+    out.write_text("".join(lines))
     return out
 
 
@@ -302,7 +320,7 @@ def run(
             code: int | str = r.returncode
         except subprocess.TimeoutExpired:
             code = f"nothing: it timed out after {timeout:g}s"
-        keep_results([results])
+        keep_results([results], [failures])
         if not failures.exists():
             print(f"the suite exited {code} without writing its failures - it did not "
                   "finish loading", file=sys.stderr)  # fmt: skip
