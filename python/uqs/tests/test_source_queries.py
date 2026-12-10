@@ -38,7 +38,12 @@ TRACED = (
 #: the HDB maps its partitions (src/etl/core/refprice.q), not a lambda of the source's.
 #: An HDB read is one description served over IPC or from the files (#3488):
 #: .qetl.source.hdb_read sends it through .qetl.source.ipc or .qetl.source.local.
-TRACED_READERS = (".qetl.refprice.hdb ", ".qetl.source.hdb_read[", ".qetl.source.hdb_call[")
+TRACED_READERS = (
+    ".qetl.refprice.hdb ",
+    ".qetl.source.hdb_read[",
+    ".qetl.source.hdb_call[",
+    ".qetl.source.mapped_call[",
+)
 
 
 def definition_body(name: str) -> str:
