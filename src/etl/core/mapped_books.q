@@ -37,7 +37,7 @@
 
 \d .
 
-/ WHERE THE BOOKS ARE (#3488). Every read of market_data in these files goes through dates, part and columns below, so one search
+/ WHERE THE BOOKS ARE (#3488). Every read of market_data in these files goes through dates, part and market_columns below, so one search
 / runs where an HDB process has the table loaded - the default, the global `market_data` - and in a worker reading the HDB's files
 / (the local transport, .qetl.source.hdb_call). .qetl.mapped.store is () for the global table, or the three functions that read
 / an HDB's directory instead (.qetl.source.local_store), which hdb_call sets for the call alone, holding a read claim on the table
@@ -49,7 +49,7 @@
 / @param lo the first date
 / @param hi the last date, inclusive
 / @return a date list
-/ @eg .qetl.mapped.dates[2026.01.01;2026.01.02]
+/ @eg {`market_data set ([] date:2026.01.01 2026.01.03; sym:`a`b); r:.qetl.mapped.dates[2026.01.01;2026.01.02]; delete market_data from `.; r}[]  ->  `s#enlist 2026.01.01
 .qetl.mapped.dates:{[lo;hi]
     if[()~.qetl.mapped.store; :asc exec distinct date from select date from `market_data where date within (lo;hi)];
     .qetl.mapped.store[`dates][lo;hi]}
@@ -59,15 +59,15 @@
 / @param d the date
 / @return a table, its columns memory-mapped
 / @throws the missing column's name, as a select would, when the partition lacks one
-/ @eg .qetl.mapped.part[`sym`bid!`sym`bid;2026.01.01]
+/ @eg {`market_data set ([] date:2026.01.01 2026.01.03; sym:`a`b; bid:1 2f); r:.qetl.mapped.part[`s`b!`sym`bid;2026.01.03]; delete market_data from `.; r}[]  ->  ([] s:enlist `b; b:enlist 2f)
 .qetl.mapped.part:{[sel;d]
     if[()~.qetl.mapped.store; :.qetl.query.local[`storage;{[sel;d] ?[`market_data;enlist (=;`date;d);0b;sel]};(sel;d)]];
     .qetl.query.local[`storage;.qetl.mapped.store`part;(sel;d)]}
 
 / market_data's columns: the global table's, or the newest partition's under the HDB's directory.
 / @return a symbol list
-/ @eg .qetl.mapped.columns[]
-.qetl.mapped.columns:{[] $[()~.qetl.mapped.store; cols `market_data; .qetl.mapped.store[`columns][]]}
+/ @eg {`market_data set ([] date:enlist 2026.01.01; sym:enlist `a); r:.qetl.mapped.market_columns[]; delete market_data from `.; r}[]  ->  `date`sym
+.qetl.mapped.market_columns:{[] $[()~.qetl.mapped.store; cols `market_data; .qetl.mapped.store[`columns][]]}
 
 / The columns of a top-of-book table, and of its input contract.
 .qetl.mapped.columns:`sym`source`source_time`bid`ask`clock

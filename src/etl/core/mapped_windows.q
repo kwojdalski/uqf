@@ -245,7 +245,7 @@
 / @private
 .qetl.mapped.win.market_parts:{[o;lo_d;hi_d]
     have:.qetl.mapped.dates[lo_d;hi_d];
-    c:o,`bid`ask,$[`clock in .qetl.mapped.columns[]; enlist `clock; `symbol$()];
+    c:o,`bid`ask,$[`clock in .qetl.mapped.market_columns[]; enlist `clock; `symbol$()];
     sel:c!c;
     .qetl.mapped.part[sel] each have}
 

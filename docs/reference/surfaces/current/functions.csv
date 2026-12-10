@@ -866,6 +866,7 @@ qetl.mapped,held_cap,function,1,day
 qetl.mapped,keys_for,function,3,order tob firsts
 qetl.mapped,ladders,value,,
 qetl.mapped,last_tops,function,1,arg
+qetl.mapped,market_columns,function,1,
 qetl.mapped,market_conditions,function,1,
 qetl.mapped,market_order,function,1,
 qetl.mapped,nested,value,,
