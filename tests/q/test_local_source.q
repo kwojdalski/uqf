@@ -441,7 +441,7 @@
 .qt.qetl.source.local.test_a_read_spec_that_is_not_one_is_refused_by_name:{[t]
     r:.qt.qetl.source.local.root;
     .qunit.assertThrows[.qetl.source.local_read[r;;.qt.qetl.source.local.day;.qt.qetl.source.local.day+1D];`table`window!(`trades;`time);
-        "local: read takes table, columns, time, syms, sym_column - not window";"an unknown key"];
+        "local: read takes table, columns, time, syms, sym_column, finished - not window";"an unknown key"];
     .qunit.assertThrows[.qetl.source.local_read[r;;.qt.qetl.source.local.day;.qt.qetl.source.local.day+1D];`table`time!(`trades;`stamp);
         "*has no column(s) stamp*";"a window column the table lacks"]};
 
@@ -531,3 +531,17 @@
     system"chmod u+w ",d;
     .qunit.assertTrue[got like "local: cannot claim the partitions of *";"refused, naming the root"];
     .qunit.assertTrue[0<count got ss "--no-lock";"and the way to read it anyway"]};
+
+/ --- finished partitions ---
+
+.qt.qetl.source.local.test_a_read_asking_for_finished_partitions_refuses_one_a_writer_left_unsorted:{[t]
+    r:.qt.qetl.source.local.root;
+    s:`table`time`finished!(`trades;`time;1b);
+    / the fixture's partitions have no p# on sym: as a backfill leaves them between windows
+    .qunit.assertThrows[.qetl.source.local_read[r;s;;2026.09.18D00:00];2026.09.17D00:00;
+        "local: trades on 2026.09.17 is written but not finished*";"refused, naming the partition"];
+    .qunit.assertEquals[count .qetl.source.local_read[r;@[s;`finished;:;0b];2026.09.17D00:00;2026.09.18D00:00];2;"read without asking"];
+    / finished, as finish leaves it: p# on sym
+    f:hsym `$.qt.qetl.source.local.dir[],"/2026.09.17/trades/sym";
+    v:get f; f set `p#v asc v;
+    .qunit.assertEquals[count .qetl.source.local_read[r;s;2026.09.17D00:00;2026.09.18D00:00];2;"a finished partition is read"]};

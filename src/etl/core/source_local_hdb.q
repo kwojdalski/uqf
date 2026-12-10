@@ -54,6 +54,14 @@
 / reads unclaimed. The claim is recorded beside the root, so reading an HDB
 / needs write access to its parent directory.
 / .
+/ FINISHED (#3488). The claim guards the files, not their content: a backfill appends
+/ to a partition window by window and sorts it only when it finishes, so between
+/ its windows a partition holds part of a run, unsorted, without p#. A read asked
+/ for `finished` refuses such a partition, judged from its files as the writer
+/ judges it (.qetl.io.is_finished: the declared sort's attributes, else p# on sym
+/ or s# on time). For the stack's own HDB; an HDB other tools write, whose
+/ partitions carry no attributes, is read without it.
+/ .
 / WHAT LAYOUTS IT READS. Date partitions, directly under the root or across the
 / segments a par.txt names (a segmented HDB), with the sym file at the root -
 / native kdb+ layout. Month, year and int partitions are refused by name
@@ -213,14 +221,15 @@
 / A table name alone, or (name;columns), are whole partitions.
 / @private
 .qetl.source.local_spec:{[spec]
-    d:`table`columns`time`syms`sym_column`limit!(`;`symbol$();`;`symbol$();`;0N);
+    d:`table`columns`time`syms`sym_column`finished`limit!(`;`symbol$();`;`symbol$();`;0b;0N);
     if[-11h=type spec; :@[d;`table;:;spec]];
     if[(0h=type spec) and 2=count spec; :d,`table`columns!(first spec;(),spec 1)];
     if[not 99h=type spec; '"local: read takes a table name, (name;columns) or a dictionary of table, columns, time, syms, sym_column"];
     if[count bad:key[spec] except key d;
-        '"local: read takes table, columns, time, syms, sym_column - not ",", " sv string bad];
+        '"local: read takes table, columns, time, syms, sym_column, finished - not ",", " sv string bad];
     d:d,spec;
     if[not -11h=type d`table; '"local: read's table is a symbol, the table's name"];
+    if[not -1h=type d`finished; '"local: read's finished is a boolean"];
     d[`columns`syms]:(),/:d`columns`syms;
     if[(count d`syms) and null d`sym_column; d[`sym_column]:`sym];
     d}
@@ -233,6 +242,8 @@
     base:string ` sv part[`dir],s`table;
     if[()~key hsym `$base,"/.d"; :()];
     cs:get hsym `$base,"/.d";
+    if[(s`finished) and not .qetl.io.is_finished[root;part`date;s`table];
+        '"local: ",string[s`table]," on ",string[part`date]," is written but not finished - a writer appended to it and has not sorted it yet; read it once it has"];
     want:$[count s`columns; s[`columns] except `date; cs];
     absent:(distinct (s`columns),(s`time),s`sym_column) except cs,``date;
     if[count absent;
@@ -274,7 +285,8 @@
 / @param root the HDB directory, as a file symbol
 / @param spec the table's name; or (name; the columns to read); or a dictionary: table, and optionally
 /   columns, time (the window column: only the rows in [range_from;range_to)), syms (only the rows of
-/   these symbols) and sym_column (the column they are in, `sym by default)
+/   these symbols), sym_column (the column they are in, `sym by default) and finished (1b refuses a
+/   partition a writer has not finished - FINISHED)
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return a plain table, attributes not kept: whole partitions without `time`, else the window's rows;
