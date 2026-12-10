@@ -247,6 +247,9 @@ CASES: dict[str, tuple[list[str], str]] = {
     "job run": (["job", "run", "nosuch", "--once"], "no job 'nosuch'"),
     # no entries under this test's own attachments directory (#2987)
     "cron list": (["cron", "list"], "entries"),
+    # no presets under this test's own data root, nor this tree's shared one by that name (#3491)
+    "preset list": (["preset", "list"], "presets"),
+    "preset show": (["preset", "show", "nosuch-3491"], "nosuch-3491 is not a preset"),
 }
 #: --json commands with no offline case, and why.
 NO_OFFLINE_CASE = {
