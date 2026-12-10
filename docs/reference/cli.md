@@ -36,7 +36,7 @@ Every verb comes from one fixed vocabulary:
   | `exec`                                               | run any other torq.sh verb, passed straight through                              |
   | `query` `graph` `schema`                             | read a running stack                                                             |
   | `new` `install`                                      | write a job into the tree, or place one built elsewhere                          |
-  | `run` `backfill` `preview` `gaps` `stranded` `audit` | operate a job and its runs                                                       |
+  | `run` `backfill` `preview` `gaps` `stranded` `audit` | operate a job and its runs; `preset run` runs a preset                           |
   | `export` `approve`                                   | a receiver contract, on each side                                                |
   | `replay` `seed` `migrate` `sample`                   | move data into the HDB, or a sample of it into another                           |
   | `upgrade`                                            | bring a store an older uqs wrote up to today's layout                            |

@@ -400,6 +400,45 @@ refused when the run does not write under `fill`, and with `--attachment`.
 `uqs job runs show`'s re-run command repeats them, with the run's
 `--on-conflict`.
 
+## Presets: a command saved under a name
+
+A preset is a uqs command saved under a name, so you run it by the name instead
+of retyping every argument:
+
+```bash
+uqs preset add deals-catchup --note "the last three days" -- \
+  job backfill demo_deals_backfill --last 3d --source-version v1
+uqs preset run deals-catchup              # exactly as saved
+uqs preset run deals-catchup --dry-run    # options for this one time, appended
+uqs preset list                           # where each comes from, how it last ended
+uqs preset show deals-catchup
+uqs preset remove deals-catchup
+```
+
+- **Checked when added.** The command is parsed by uqs itself, as `uqs cron add`
+  parses its command: a word it doesn't take, a missing argument, a bad value, a
+  help option, a group alone or another `preset run` is refused.
+- **Two files.** `runs.toml` at the repository root is tracked and holds the
+  shared presets (`add --shared`, `remove --shared`). This machine's own
+  presets, which may name its attachments or hosts, live beside the cron entries
+  and override a shared preset of the same name.
+- **Options for one time are added, never contradicting.** An option the preset
+  already gives is refused, so a second `--source-version` never silently wins.
+  A repeatable one such as `--date` or `--set` is appended. Save another preset
+  for another value.
+- **Its runtime and outcome.** A preset runs on the runtime it was saved on
+  (`uqs --runtime` when you add it), as a child uqs with its output on your
+  terminal. `uqs preset run` exits with the command's code, and each run's
+  outcome is recorded for `list` and `show`.
+- **What it holds.** What a job always uses (its declared `source_version`,
+  `on_conflict`, `settings`, `fill_columns`) belongs in the job's declaration. A
+  preset holds how you invoke it: the range, the attachment, the mode.
+
+A cron entry can run a preset:
+`uqs cron add deals-daily --cron '10 6 * * 1-5' -- preset run deals-catchup` is
+checked as the command the preset runs, and each firing runs the preset as it is
+saved then, so editing the preset updates the schedule.
+
 ## Scheduling commands with cron
 
 `uqs cron` runs uqs commands on a schedule from your own crontab. An entry is a
