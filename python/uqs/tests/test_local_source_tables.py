@@ -19,8 +19,9 @@ ROOT = repo_root()
 
 #: (source_name;`table_name;... - the define call's second value.
 _DECLARED = re.compile(r"\((?:\.[\w.]+\.)?source_name;`([a-z_][a-z0-9_]*);")
-#: read[`trades;...] or read[(`trades;`time`sym);...] inside a local query.
-_READS = re.compile(r"\bread\[\(?`([a-z_][a-z0-9_]*)")
+#: read[`trades;...], read[(`trades;`time`sym);...] or, a dictionary naming the table first,
+#: read[`table`columns`time!(`trades;...);...] inside a local query (#3488).
+_READS = re.compile(r"\bread\[(?:\(?`([a-z_][a-z0-9_]*)[;)]|`table[`\w]*!\(`([a-z_][a-z0-9_]*))")
 
 
 def _local_sources() -> list[Path]:
@@ -41,7 +42,7 @@ def test_table_name_is_the_table_the_query_reads(path: Path) -> None:
     declared = _DECLARED.findall(text)
     assert len(declared) == 1, f"{path.name}: expected one .qetl.source.define call"
     query = text[text.index("query:") : text.index("fixture:")]
-    read = set(_READS.findall(query))
+    read = {a or b for a, b in _READS.findall(query)}
     assert read == {declared[0]}, (
         f"{path.name} declares table_name `{declared[0]} but its query reads "
         f"{', '.join('`' + t for t in sorted(read)) or 'nothing'} - validate_live "

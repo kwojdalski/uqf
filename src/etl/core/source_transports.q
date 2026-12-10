@@ -66,7 +66,7 @@
 
 / Every registered transport's name.
 / @return a symbol vector
-/ @eg .qetl.source.transports[]  ->  `ipc`odbc`local`mock`csv
+/ @eg .qetl.source.transports[]  ->  `ipc`odbc`mock`csv`local
 .qetl.source.transports:{[] (key .qetl.source.transport)`name}
 
 / A transport's row, or a refusal naming it and the ones there are - before
@@ -138,14 +138,6 @@
     / a connection string has an = in it; a bare name that is on disk is a path
     on_disk:$[path or "="in cred; 0b; not ()~@[key;hsym `$cred;{[e] ()}]];
     $[path or on_disk; "a filesystem path"; ""]}
-
-.qetl.source.register_transport[`local;.qetl.source.transport_fields!(
-    {[cred] .qetl.source.local_root cred};
-    {[h] (::)};
-    {[h;table_name] .qetl.source.local_meta[h;table_name]};
-    "the path of an HDB directory on this machine";
-    "/path/to/hdb";
-    "/ `h` is the HDB directory, read from its files with no process in between.\n/ Send the query with .qetl.source.local[h;{[read;from_ts;to_ts] ...};range_from;range_to]:\n/ read[`table;from_ts;to_ts] returns the whole date partitions the window\n/ touches, symbols decoded against the HDB's own sym file - filter the rows\n/ to [from_ts;to_ts) yourself. read[(`table;`col1`col2);from_ts;to_ts] reads\n/ only those columns' files.")];
 
 / A source with nothing behind it: the credential is an integer seed, and the
 / query GENERATES the window's rows from it. For exercising a worker - a

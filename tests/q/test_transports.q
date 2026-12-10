@@ -25,7 +25,7 @@
 / ------------------------------------------------------------ registration
 
 .qt.qetl.source.transport.test_the_built_in_transports_are_registered:{[t]
-    .qunit.assertEquals[.qetl.source.transports[];`ipc`odbc`local`mock`csv;"ipc, odbc, local, mock and csv"];
+    .qunit.assertEquals[.qetl.source.transports[];`ipc`odbc`mock`csv`local;"ipc, odbc, mock, csv and local (registered by source_local_hdb.q, loaded after)"];
     .qunit.assertEquals[98h=type key .qetl.source.transport;1b;"in a declared keyed table (#512)"]};
 
 .qt.qetl.source.transport.test_a_mock_credential_is_its_seed:{[t]
@@ -71,13 +71,13 @@
 
 .qt.qetl.source.transport.test_an_unknown_transport_is_refused_before_anything_is_opened:{[t]
     .qunit.assertThrows[.qetl.source.transport_def;`carrier_pigeon;
-        "*carrier_pigeon is not registered - the transports are ipc, odbc, local*";
+        "*carrier_pigeon is not registered - the transports are ipc, odbc, mock, csv, local*";
         "an unknown transport is named, with the ones there are"]};
 
 .qt.qetl.source.transport.test_a_source_on_an_unknown_transport_is_refused_at_define:{[t]
     d:`source`table_name`time_column`row_key`columns`types`query`fixture`tz`transport!(
         `trtest_src;`t;`time;`time;enlist `time;enlist "p";{[h;a;b] ()};{[] ([] time:enlist .z.p)};`UTC;`carrier_pigeon);
-    .qunit.assertThrows[.qetl.source.define[`trtest_src];d;"*transport must be one of ipc, odbc, local*";
+    .qunit.assertThrows[.qetl.source.define[`trtest_src];d;"*transport must be one of ipc, odbc, mock, csv, local*";
         "the transport is checked when the source is declared"]};
 
 / ----------------------------------------------------------------- dispatch
