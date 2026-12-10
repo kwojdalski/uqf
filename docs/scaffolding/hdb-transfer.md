@@ -115,13 +115,24 @@ the source HDB's own domain files, never the destination's.
   segment is taken from the root, as kdb+ does. A segment that is missing or
   unreadable fails at connect, naming it. An HDB partitioned by month, year or
   int is refused with a message that says so, rather than read as empty.
-- **Columns.** ``read[`trades;from;to]`` reads every column file of each
-  partition. ``read[(`trades;`time`sym`price);from;to]`` reads only those. A
-  requested column the table lacks is refused by name.
-- **Cost.** A window reads every partition it touches *whole* and the query
-  filters the rows afterwards, so an hourly backfill over one day reads that
-  day's partition 24 times. Checking a source's schema (`validate_live`) reads
-  the newest partition's `.d` file and decodes only one row.
+- **Columns.** ``read[`trades;from;to]`` reads every column of each partition.
+  ``read[(`trades;`time`sym`price);from;to]`` reads only those.
+  ``read[`table`columns`time!(`trades;`time`sym`price;`time);from;to]`` also
+  keeps only the rows of `[from, to)` on `time`, and adding `syms` (with
+  `sym_column`, `sym` by default) keeps only those symbols' rows. A requested
+  column the table lacks is refused by name.
+- **Memory.** Column files are memory-mapped, and only the rows a read selects
+  are copied out of them, with symbols decoded afterwards. A window column with
+  `s#` on disk is binary-searched; without it, the reader passes over that one
+  column. So a windowed read's memory is the window's rows, not the partition's.
+  A compressed column is decompressed into the worker when it is mapped, and on
+  PeachQ a nested column is read whole. Checking a source's schema
+  (`validate_live`) reads the newest partition's `.d` file and one row.
+- **Claims.** Each read takes a read claim on every partition it touches from
+  the HDB's coordinator, so it waits for a writer of those partitions (end of
+  day, a compression, a backfill) and never sees one half-written. The claim is
+  given back before the read returns. The claims are recorded beside the HDB
+  root, so its parent directory must be writable; `--no-lock` reads without.
 - **Attributes.** What a read returns is decoded and razed, so `p#`, `s#` and
   `g#` from disk are not kept.
 

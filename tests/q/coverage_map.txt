@@ -1277,7 +1277,6 @@ src/etl/core/source_fills.q	.qetl.source.fills.texts	test_docstring_examples.q,t
 src/etl/core/source_fills.q	.qetl.source.fills.window_rows	test_eq_fills_backfill.q,test_source_fills.q
 src/etl/core/source_local_hdb.q	.qetl.source.local	test_docstring_examples.q,test_half_open_windows.q,test_hdb_transfer_backfill.q,test_local_source.q
 src/etl/core/source_local_hdb.q	.qetl.source.local_check_layout	test_half_open_windows.q,test_hdb_transfer_backfill.q,test_local_source.q,test_transports.q
-src/etl/core/source_local_hdb.q	.qetl.source.local_columns	test_half_open_windows.q,test_hdb_transfer_backfill.q,test_local_source.q,test_transports.q
 src/etl/core/source_local_hdb.q	.qetl.source.local_dates	test_half_open_windows.q,test_local_source.q
 src/etl/core/source_local_hdb.q	.qetl.source.local_decode	test_hdb_transfer_backfill.q,test_local_source.q,test_transports.q
 src/etl/core/source_local_hdb.q	.qetl.source.local_latest	test_local_source.q

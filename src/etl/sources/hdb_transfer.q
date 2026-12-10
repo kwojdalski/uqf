@@ -39,19 +39,17 @@
 
 / `h` is the HDB directory, read from its files with no process in between.
 / Send the query with .qetl.source.local[h;{[read;from_ts;to_ts] ...};range_from;range_to]:
-/ read[`table;from_ts;to_ts] returns the whole date partitions the window
-/ touches, symbols decoded against the HDB's own sym file - filter the rows
-/ to [from_ts;to_ts) yourself.
+/ read[`table`columns`time!(...);from_ts;to_ts] returns the rows of [from_ts;to_ts)
+/ on the `time` column, only the columns named, symbols decoded against the
+/ HDB's own sym file - mapped, so only those rows are copied, and read under
+/ a read claim on each partition (source_local_hdb.q).
 / .
 / Half-open [range_from;range_to) - a DIFFERENT rule: >= on the lower
 / bound and < on the upper, so a boundary row is published exactly once.
 .qpipe.source.hdb_transfer.query:{[h;range_from;range_to]
     .qetl.source.local[h;{[read;from_ts;to_ts]
-        / Whole partitions come back; keep [from_ts;to_ts) and the declared
-        / columns. Indexed rather than select-from: a bare name after `from`
-        / is what .qt.qetl.source guards against in a query sent to a remote.
-        t:read[`trades;from_ts;to_ts];
-        (`time`trade_id`sym`price`size`side)#t where (t[`time]>=from_ts) & t[`time]<to_ts};
+        / the declared columns, without the partition's date
+        (`time`trade_id`sym`price`size`side)#read[`table`columns`time!(`trades;`time`trade_id`sym`price`size`side;`time);from_ts;to_ts]};
         range_from;range_to]}
 
 / How far the source HDB vouches for its trades: through its newest date

@@ -29,15 +29,38 @@
 
 / ATTRIBUTES ARE NOT KEPT. What a read returns is decoded and razed from
 / partitions, so a p#, s# or g# on disk is gone from it. Filtering does not
-/ need them; a caller that relies on one re-applies it.
+/ need them; a caller that relies on one re-applies it. The reader itself uses
+/ them while it selects: an s# window column is searched, not scanned.
 / .
-/ WHAT IT COSTS. A read of [from;to) reads every partition that range touches,
-/ WHOLE, every column unless the query names the ones it needs - read[(`trades;
-/ `time`sym`px);from;to] reads three column files where read[`trades;from;to]
-/ reads them all. An hourly backfill over one day therefore reads that day's
-/ partition 24 times. That is the trade-off of reading files with no process
-/ in between: for repeated, selective queries over a large HDB, serve it and
-/ use an `ipc source instead.
+/ MAPPED, NOT COPIED (#3488). A column file is mapped (`get` of the file), which
+/ reads nothing until it is indexed; only the rows a read selects are taken out
+/ of it, and an enumeration is decoded after that, against the HDB's own domain
+/ file, by position. So a read's heap is the rows it returns. Naming the window
+/ column (`time`) selects [from;to) inside the reader: by binary search when the
+/ column is s#, else by one pass over that column's pages, and naming symbols
+/ (`syms`) keeps only their rows, compared by their positions in the domain file,
+/ never through this process's own `sym`. Without `time`, a read takes whole
+/ partitions, as it always did. A compressed column is decompressed into this
+/ process's memory when mapped, and on PeachQ a nested column is read whole.
+/ .
+/ CLAIMED (#3488). Every read takes a READ claim on each `table/date` it touches,
+/ in one claim, from the coordinator of the HDB it reads (io_hdb_claims.q), and
+/ takes its rows out under it: a writer rewriting one of those partitions waits
+/ for the read, and a read waits for the writer, so a read never sees torn
+/ columns, a vanished file or a sym file shorter than a column. What a read
+/ returns is copied out and stays as it was whatever a writer does next; it
+/ gives the claim back as it returns, so the query that called it writes
+/ nothing while claiming. A process running with its locks lifted (-no_lock)
+/ reads unclaimed. The claim is recorded beside the root, so reading an HDB
+/ needs write access to its parent directory.
+/ .
+/ FINISHED (#3488). The claim guards the files, not their content: a backfill appends
+/ to a partition window by window and sorts it only when it finishes, so between
+/ its windows a partition holds part of a run, unsorted, without p#. A read asked
+/ for `finished` refuses such a partition, judged from its files as the writer
+/ judges it (.qetl.io.is_finished: the declared sort's attributes, else p# on sym
+/ or s# on time). For the stack's own HDB; an HDB other tools write, whose
+/ partitions carry no attributes, is read without it.
 / .
 / WHAT LAYOUTS IT READS. Date partitions, directly under the root or across the
 / segments a par.txt names (a segmented HDB), with the sym file at the root -
@@ -166,73 +189,128 @@
         '"local: column ",string[c]," needs ",string[1+max ix]," entries of `",string[dom],", and ",(1_string f)," holds ",string count vals];
     vals ix}
 
-/ Private: columns `cs` of the splayed table at `base`, their first `n` rows
-/ (0N for all), every enumeration decoded against its own domain's file. A
-/ nested column of enumeration vectors is decoded razed, in one read of its
-/ domain, and cut back into rows: row by row it read the whole domain file
-/ once per row (#3390). Anything else nested is decoded row by row.
+/ Private: the rows `idx` of one column as its file maps it, every enumeration decoded against its own
+/ domain's file. A nested column of enumeration vectors is decoded razed, in one read of its domain, and
+/ cut back into rows: row by row it read the whole domain file once per row (#3390). Anything else nested
+/ is decoded row by row.
 / @private
-.qetl.source.local_columns:{[root;base;cs;n]
-    {[root;base;n;c]
-        v:get hsym `$base,"/",string c;
-        if[not null n; v:n sublist v];
-        dec:{[root;c;x] $[(type x) within 20 76h; .qetl.source.local_decode[root;c;x]; x]}[root;c];
-        if[not (type v) in 0 77h; :dec v];
-        r:raze v;
-        $[(count v) and (all (type each v) within 20 76h) and (type r) within 20 76h;
-            (0,-1_sums count each v) _ dec r;
-            dec each v]
-      }[root;base;n] each cs}
+.qetl.source.local_take:{[root;c;v;idx]
+    x:v idx;
+    dec:{[root;c;x] $[(type x) within 20 76h; .qetl.source.local_decode[root;c;x]; x]}[root;c];
+    if[not (type x) in 0 77h; :dec x];
+    r:raze x;
+    $[(count x) and (all (type each x) within 20 76h) and (type r) within 20 76h;
+        (0,-1_sums count each x) _ dec r;
+        dec each x]}
 
-/ Private: one partition of one table, as a plain in-memory table with the
-/ partition's `date` first (as a select from a mapped HDB has it). `want`
-/ names the columns to read - every one when empty - and `n` how many rows
-/ (0N for all). Empty list when that partition has no such table.
+/ Private: the rows of a mapped window column in [a;b): by binary search when it is s#, else one pass.
 / @private
-.qetl.source.local_partition:{[root;table;want;n;part]
-    base:string ` sv part[`dir],table;
+.qetl.source.local_within:{[t;a;b] $[`s=attr t; i+til (t binr b)-i:t binr a; where (t>=a)&t<b]}
+
+/ Private: the positions of `syms` in the domain file the enumerated column `v` names - those it holds.
+/ @private
+.qetl.source.local_positions:{[root;c;v;syms]
+    f:` sv root,key v;
+    if[()~key f; '"local: column ",string[c]," is enumerated against `",string[key v],", but ",(1_string f)," does not exist"];
+    vals:.qetl.source.local_domain f;
+    p:"j"$vals?syms;
+    p where p<count vals}
+
+/ Private: what a read asks for, as a dictionary: table, columns (every one when empty), time (the window
+/ column, ` for whole partitions), syms and sym_column (` and empty for every row), limit (0N for all).
+/ A table name alone, or (name;columns), are whole partitions.
+/ @private
+.qetl.source.local_spec:{[spec]
+    d:`table`columns`time`syms`sym_column`finished`limit!(`;`symbol$();`;`symbol$();`;0b;0N);
+    if[-11h=type spec; :@[d;`table;:;spec]];
+    if[(0h=type spec) and 2=count spec; :d,`table`columns!(first spec;(),spec 1)];
+    if[not 99h=type spec; '"local: read takes a table name, (name;columns) or a dictionary of table, columns, time, syms, sym_column"];
+    if[count bad:key[spec] except key d;
+        '"local: read takes table, columns, time, syms, sym_column, finished - not ",", " sv string bad];
+    d:d,spec;
+    if[not -11h=type d`table; '"local: read's table is a symbol, the table's name"];
+    if[not -1h=type d`finished; '"local: read's finished is a boolean"];
+    d[`columns`syms]:(),/:d`columns`syms;
+    if[(count d`syms) and null d`sym_column; d[`sym_column]:`sym];
+    d}
+
+/ Private: one partition of one table, the rows a read selects, with the partition's `date` first (as a
+/ select from a mapped HDB has it). Each column it needs is mapped, the rows found on the window and
+/ symbol columns, and only those rows taken out. Empty list when that partition has no such table.
+/ @private
+.qetl.source.local_window:{[root;s;range_from;range_to;part]
+    base:string ` sv part[`dir],s`table;
     if[()~key hsym `$base,"/.d"; :()];
     cs:get hsym `$base,"/.d";
-    if[count want;
-        absent:want except cs,`date;
-        if[count absent;
-            '"local: ",string[table]," in ",(1_base)," has no column(s) ",", " sv string absent];
-        cs:want except `date];
-    / `date is virtual, so a date-only request has no column to carry the
-    / row count: read the first physical one for it (#2318).
-    if[0=count cs;
-        :([] date:(count first .qetl.source.local_columns[root;base;1#get hsym `$base,"/.d";n])#part`date)];
-    `date xcols update date:part`date from flip cs!.qetl.source.local_columns[root;base;cs;n]}
+    if[(s`finished) and not .qetl.io.is_finished[root;part`date;s`table];
+        '"local: ",string[s`table]," on ",string[part`date]," is written but not finished - a writer appended to it and has not sorted it yet; read it once it has"];
+    want:$[count s`columns; s[`columns] except `date; cs];
+    absent:(distinct (s`columns),(s`time),s`sym_column) except cs,``date;
+    if[count absent;
+        '"local: ",string[s`table]," in ",(1_base)," has no column(s) ",", " sv string absent];
+    / `date is virtual, so a date-only request maps the first physical column to count the rows (#2318)
+    need:distinct ((want,s`time),s`sym_column) except `;
+    need:$[count need; need; 1#cs];
+    m:need!{[base;c] get hsym `$base,"/",string c}[base] each need;
+    idx:$[null s`time; til count m first need; .qetl.source.local_within[m s`time;range_from;range_to]];
+    if[count s`syms;
+        v:(m s`sym_column) idx;
+        idx:idx where $[(type v) within 20 76h; ("j"$v) in .qetl.source.local_positions[root;s`sym_column;v;s`syms]; v in s`syms]];
+    if[not null s`limit; idx:(s`limit) sublist idx];
+    if[0=count want; :([] date:(count idx)#part`date)];
+    `date xcols update date:part`date from flip want!.qetl.source.local_take[root;;;idx]'[want;m want]}
 
-/ The rows of `table` from every date partition that [range_from;range_to) touches
-/ - whole partitions, to be filtered by the caller - read as
-/ local_partition reads them.
+/ Private: run f . args holding a read claim on `table/date` for each of `dates` (CLAIMED), with the
+/ domain cache started afresh. A root whose claims cannot be recorded beside it is refused by name.
+/ @private
+.qetl.source.local_claimed:{[root;table;dates;f;args]
+    .qetl.source.local_domains:(`symbol$())!();
+    if[0=count dates; :f . args];
+    res:`$(string[table],"/"),/:string distinct dates;
+    .[.qetl.io.read_claimed;(root;res;f;args);{[root;e]
+        if[(e like "hdb claim: could not record a claim*") or e like "lock: cannot create a lock*";
+            / short, the remedy first: q cuts a signalled error at 255 characters
+            '"local: cannot claim the partitions of ",(1_string root)," to read them (--no-lock reads unclaimed): ",
+             .qetl.io.hdb_claims[root]," cannot be written"];
+        'e}[root]]}
+
+/ Private: one partition of one table, its first `n` rows (0N for all), claimed and as local_window reads it.
+/ @private
+.qetl.source.local_partition:{[root;table;want;n;part]
+    s:@[.qetl.source.local_spec (table;want);`limit;:;n];
+    .qetl.source.local_claimed[root;table;enlist part`date;.qetl.source.local_window;(root;s;0Np;0Np;part)]}
+
+/ The rows of `table` from every date partition that [range_from;range_to) touches, mapped and claimed
+/ (MAPPED, NOT COPIED; CLAIMED).
 / @param root the HDB directory, as a file symbol
-/ @param table the table's name, or (name; the columns to read) - a query that
-/   names its columns reads only those column files
+/ @param spec the table's name; or (name; the columns to read); or a dictionary: table, and optionally
+/   columns, time (the window column: only the rows in [range_from;range_to)), syms (only the rows of
+/   these symbols), sym_column (the column they are in, `sym by default) and finished (1b refuses a
+/   partition a writer has not finished - FINISHED)
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
-/ @return a plain table, attributes not kept; empty, in the table's shape,
-/   when no partition in range holds it
-/ @throws error when no partition anywhere in the HDB holds the table, or a
-/   requested column is not in it
-.qetl.source.local_read:{[root;table;range_from;range_to]
-    want:$[-11h=type table; `symbol$(); (),table 1];
-    table:first table;
-    .qetl.source.local_domains:(`symbol$())!();
-    if[not -11h=type table; '"local: read takes a table name, or (name;columns)"];
+/ @return a plain table, attributes not kept: whole partitions without `time`, else the window's rows;
+/   empty, in the table's shape, when no partition in range holds it
+/ @throws error when no partition anywhere in the HDB holds the table, a requested column is not in it,
+/   or the partitions cannot be claimed
+.qetl.source.local_read:{[root;spec;range_from;range_to]
+    s:.qetl.source.local_spec spec;
     / range_to is EXCLUSIVE: a window ending at midnight touches no part of the
     / next day, so its partition is not read.
     ps:.qetl.source.local_parts[root;`date$range_from;`date$range_to-1];
-    parts:.qetl.source.local_partition[root;table;want;0N] each ps;
+    parts:.qetl.source.local_claimed[root;s`table;ps`date;{[root;s;a;b;ps] .qetl.source.local_window[root;s;a;b] each ps};
+        (root;s;range_from;range_to;ps)];
     keep:where 0<count each parts;
-    if[0=count keep; :0#.qetl.source.local_partition[root;table;want;1;.qetl.source.local_latest_part[root;table]]];
+    if[0=count keep;
+        / an empty partition's shape is still what the read would have returned
+        shape:{[root;s;part] 0#.qetl.source.local_window[root;@[s;`limit;:;0];0Np;0Np;part]};
+        :0#raze parts,enlist .qetl.source.local_claimed[root;s`table;enlist l`date;shape;(root;s;l:.qetl.source.local_latest_part[root;s`table])]];
     / Partitions with different columns cannot be one table - a mapped HDB
     / refuses them too - and razing them would hand the query a list of
     / dicts that fails somewhere far from here.
     shapes:cols each parts keep;
     if[1<count distinct shapes;
-        '"local: ",string[table],"'s columns differ between partitions ",
+        '"local: ",string[s`table],"'s columns differ between partitions ",
          (", " sv string ps[`date] keep where not shapes~\:first shapes)," and ",string first ps[`date] keep];
     raze parts keep}
 
@@ -269,10 +347,10 @@
 / that shares the request number when it throws, and the error rethrown.
 / With TRACE off it only calls.
 / .
-/ `f` takes (read;range_from;range_to), where read[table;range_from;range_to] is
-/ local_read over this HDB: so a query reads `read[`trades;range_from;range_to]`
-/ where an IPC one selects from `trades on the far side, and filters the
-/ rows itself, the partition being the unit read.
+/ `f` takes (read;range_from;range_to), where read[spec;range_from;range_to] is
+/ local_read over this HDB: so a query reads
+/ `read[`table`time!(`trades;`time);range_from;range_to]` - the window's rows,
+/ mapped and claimed - where an IPC one selects from `trades on the far side.
 / @param root the HDB directory, as a file symbol - the source's handle
 / @param f the query, taking (read;range_from;range_to)
 / @param range_from inclusive lower bound
@@ -285,5 +363,16 @@
     say:{[root;f;a;b] (`local;(last "/" vs 1_string root)," [",string[a],"; ",string[b],") through ",.qetl.query.call_text f)}[root;f;range_from;range_to];
     .qetl.query.run[`channel`transport`target`f`args`describe`shown!(`source;`local;`local;f;(read;range_from;range_to);say;`range_from`range_to!(range_from;range_to));
         {[f;a;unused_u] .[f;a]}[f;(read;range_from;range_to)]]}
+
+/ The `local` transport (source_transports.q), registered here rather than there: the reader takes claims
+/ from the HDB coordinator (io_hdb_claims.q), so a registration in source_transports.q would pull this file
+/ into the core's dependency cycle through it (core_cycles.py).
+.qetl.source.register_transport[`local;.qetl.source.transport_fields!(
+    {[cred] .qetl.source.local_root cred};
+    {[h] (::)};
+    {[h;table_name] .qetl.source.local_meta[h;table_name]};
+    "the path of an HDB directory on this machine";
+    "/path/to/hdb";
+    "/ `h` is the HDB directory, read from its files with no process in between.\n/ Send the query with .qetl.source.local[h;{[read;from_ts;to_ts] ...};range_from;range_to]:\n/ read[`table`columns`time!(`table;`col1`col2;`time);from_ts;to_ts] returns the\n/ rows of [from_ts;to_ts) on the `time` column, only those columns, symbols decoded\n/ against the HDB's own sym file: mapped, so only those rows are copied, and read\n/ under a read claim on each partition. Add syms (and sym_column) to keep only\n/ those symbols' rows. read[`table;from_ts;to_ts] alone returns whole partitions.")];
 
 \d .

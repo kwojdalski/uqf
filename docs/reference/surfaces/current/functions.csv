@@ -1465,7 +1465,7 @@ qetl.source,local_dates,function,3,root d0 d1
 qetl.source,local_latest,function,2,root table
 qetl.source,local_meta,function,2,root table
 qetl.source,local_parts,function,3,root d0 d1
-qetl.source,local_read,function,4,root table range_from range_to
+qetl.source,local_read,function,4,root spec range_from range_to
 qetl.source,local_root,function,1,path
 qetl.source,local_segments,function,1,root
 qetl.source,local_to_utc,function,2,tz ts

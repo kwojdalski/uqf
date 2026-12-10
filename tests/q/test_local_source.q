@@ -404,3 +404,144 @@
     .qunit.assertEquals[.qetl.source.local_meta[.qt.qetl.source.local.root;`trades];
         ([] c:`date`time`sym`px; t:"dpsf");
         "the columns and types come from the .d file and one decoded row"]};
+
+/ --- mapped and claimed reads (#3488) -------------------------------------------------------------------
+
+.qt.qetl.source.local.day:2026.09.17D00:00
+
+.qt.qetl.source.local.test_a_read_naming_its_window_column_returns_only_the_windows_rows:{[t]
+    r:.qetl.source.local_read[.qt.qetl.source.local.root;`table`time!(`trades;`time);2026.09.17D10:00;2026.09.18D10:00];
+    .qunit.assertEquals[exec time from r;2026.09.17D10:00 2026.09.17D11:00;"half-open: 10:00 on the 17th in, 10:00 on the 18th out"];
+    .qunit.assertEquals[exec sym from r;`EURUSD`USDJPY;"decoded against the HDB's own sym file"]};
+
+.qt.qetl.source.local.test_a_sorted_window_column_is_searched_and_gives_the_rows_a_scan_does:{[t]
+    d:.qt.qetl.source.local.dir[];
+    / the 18th's time column, s# on disk
+    f:hsym `$d,"/2026.09.18/trades/time";
+    f set `s#get f;
+    .qunit.assertEquals[attr get f;`s;"sorted on disk"];
+    w:{[a;b] exec time from .qetl.source.local_read[.qt.qetl.source.local.root;`table`time!(`trades;`time);a;b]};
+    .qunit.assertEquals[w[2026.09.18D10:30;2026.09.18D11:00:00.000000001];enlist 2026.09.18D11:00;"searched"];
+    .qunit.assertEquals[w[2026.09.18D00:00;2026.09.18D10:00];`timestamp$();"an empty window is empty"];
+    .qunit.assertEquals[.qetl.source.local_within[2026.09.18D10:00 2026.09.18D11:00;2026.09.18D10:30;2026.09.18D11:00:00.000000001];enlist 1;
+        "and an unsorted column is scanned to the same rows"]};
+
+.qt.qetl.source.local.test_a_read_naming_symbols_keeps_only_their_rows:{[t]
+    r:.qt.qetl.source.local.root;
+    k:{[r;syms] exec sym from .qetl.source.local_read[r;`table`time`syms!(`trades;`time;syms);2026.09.17D00:00;2026.09.19D00:00]}[r];
+    .qunit.assertEquals[k enlist `USDJPY;`USDJPY`USDJPY;"compared by their positions in the HDB's sym file"];
+    .qunit.assertEquals[k `EURUSD`USDJPY;`EURUSD`USDJPY`USDJPY`EURUSD;"several"];
+    .qunit.assertEquals[k enlist `GBPUSD;`symbol$();"a symbol the HDB never saw keeps nothing"];
+    / this process's own `sym holds other symbols at the same positions: the read never consults it
+    keep:@[get;`sym;{`symbol$()}]; `sym set `USDJPY`GBPUSD`EURUSD;
+    got:k enlist `EURUSD;
+    `sym set keep;
+    .qunit.assertEquals[got;`EURUSD`EURUSD;"whatever this process's own sym holds"]};
+
+.qt.qetl.source.local.test_a_read_spec_that_is_not_one_is_refused_by_name:{[t]
+    r:.qt.qetl.source.local.root;
+    .qunit.assertThrows[.qetl.source.local_read[r;;.qt.qetl.source.local.day;.qt.qetl.source.local.day+1D];`table`window!(`trades;`time);
+        "local: read takes table, columns, time, syms, sym_column, finished - not window";"an unknown key"];
+    .qunit.assertThrows[.qetl.source.local_read[r;;.qt.qetl.source.local.day;.qt.qetl.source.local.day+1D];`table`time!(`trades;`stamp);
+        "*has no column(s) stamp*";"a window column the table lacks"]};
+
+/ A partition big enough that copying it shows: a million rows, a window of a thousand.
+.qt.qetl.source.local.big:{[]
+    d:"build/test-local-big";
+    system"rm -rf ",d; system"mkdir -p ",d;
+    (hsym `$d,"/sym") set `AAA`BBB;
+    keep:@[get;`sym;{`symbol$()}]; `sym set `AAA`BBB;
+    n:1000000;
+    (hsym `$d,"/2026.09.17/trades/") set ([] time:2026.09.17D00:00+1000000*til n; sym:`sym!n#0 1; px:n?100f);
+    `sym set keep;
+    hsym `$d}
+
+.qt.qetl.source.local.test_a_windowed_read_copies_the_windows_rows_not_the_partition:{[t]
+    r:.qt.qetl.source.local.big[];
+    / time is 1ms apart: [0;1s) is a thousand rows of a million
+    a:2026.09.17D00:00; b:a+0D00:00:01;
+    .Q.gc[]; before:.Q.w[]`used;
+    got:.qetl.source.local_read[r;`table`time!(`trades;`time);a;b];
+    grew:(.Q.w[]`used)-before;
+    .qunit.assertEquals[count got;1000;"the window's thousand rows"];
+    / the partition's px and sym alone are 12 MB; a thousand rows of four columns are a few KB
+    .qunit.assertTrue[grew<1000000;"the heap grew by the window's rows, not the partition's: ",string grew];
+    .qunit.assertEquals[exec distinct sym from got;`AAA`BBB;"decoded after the rows were cut"]};
+
+.qt.qetl.source.local.test_what_a_read_returns_stays_as_it_was_when_the_files_change:{[t]
+    r:.qt.qetl.source.local.root;
+    got:.qetl.source.local_read[r;`table`time!(`trades;`time);2026.09.17D00:00;2026.09.18D00:00];
+    f:hsym `$.qt.qetl.source.local.dir[],"/2026.09.17/trades/px";
+    / a writer's rename over the column file, as a compression or a keyed write leaves it
+    (hsym `$(1_string f),".new") set 99 99f;
+    system"mv ",(1_string f),".new ",1_string f;
+    .qunit.assertEquals[exec px from got;1.1 150.;"the rows read are their own, not views of the file"]};
+
+/ --- the claim ---
+
+.qt.qetl.source.local.other:{[] "J"$first system"ps -o ppid= -p ",string .z.i}
+
+.qt.qetl.source.local.unclaim:{[] r:.qt.qetl.source.local.root; system"rm -rf ",.qetl.io.hdb_claims[r]," ",.qetl.io.hdb_lock r}
+
+.qt.qetl.source.local.test_a_read_waits_for_a_writer_of_its_partition_and_names_it:{[t]
+    .qt.qetl.source.local.unclaim[];
+    r:.qt.qetl.source.local.root;
+    other:.qt.qetl.source.local.other[];
+    w:.qetl.io.claim_take[r;`$"trades/2026.09.18";0D;other];
+    .qetl.cfg.set_override[`hdb_lock_wait_seconds;"1"];
+    got:@[.qetl.source.local_read[r;;2026.09.17D00:00;2026.09.19D00:00];`table`time!(`trades;`time);{x}];
+    .qetl.cfg.reset[];
+    .qunit.assertTrue[0<count got ss "could not claim trades/2026.09.17, trades/2026.09.18 to read";"refused after its wait, both dates in one claim"];
+    .qunit.assertTrue[0<count got ss "held by pid ",string other;"naming the writer"];
+    .qetl.io.claim_give w;
+    .qunit.assertEquals[count .qetl.source.local_read[r;`table`time!(`trades;`time);2026.09.17D00:00;2026.09.19D00:00];4;"the writer gone, it reads"];
+    .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and gives its claim back"]};
+
+.qt.qetl.source.local.test_a_read_shares_its_partition_with_another_reader:{[t]
+    .qt.qetl.source.local.unclaim[];
+    r:.qt.qetl.source.local.root;
+    rd:.qetl.io.claim_take_as[r;`$"trades/2026.09.17";`read;0D;.qt.qetl.source.local.other[]];
+    .qunit.assertEquals[count .qetl.source.local_read[r;`table`time!(`trades;`time);2026.09.17D00:00;2026.09.18D00:00];2;"read beside the other reader"];
+    .qetl.io.claim_give rd};
+
+.qt.qetl.source.local.test_a_read_holds_its_claim_while_it_takes_the_rows_out:{[t]
+    .qt.qetl.source.local.unclaim[];
+    r:.qt.qetl.source.local.root;
+    held:.qetl.source.local_claimed[r;`trades;enlist 2026.09.17;{[r] .qetl.io.claim_mode each .qetl.io.claim_entries .qetl.io.hdb_claims r};enlist r];
+    .qunit.assertEquals[held;enlist `read;"one read claim while inside"];
+    .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"none after"]};
+
+.qt.qetl.source.local.test_with_locks_lifted_a_read_claims_nothing:{[t]
+    .qt.qetl.source.local.unclaim[];
+    r:.qt.qetl.source.local.root;
+    w:.qetl.io.claim_take[r;`$"trades/*";0D;.qt.qetl.source.local.other[]];
+    .qetl.io.lift_locks "test";
+    got:@[.qetl.source.local_read[r;;2026.09.17D00:00;2026.09.18D00:00];`table`time!(`trades;`time);{x}];
+    .qetl.io.restore_locks[];
+    .qetl.io.claim_give w;
+    .qunit.assertEquals[count got;2;"read past the writer, as -no_lock asks"]};
+
+.qt.qetl.source.local.test_an_hdb_whose_claims_cannot_be_recorded_is_refused_by_name:{[t]
+    d:"build/test-local-ro";
+    system"chmod -R u+w ",d," 2>/dev/null; rm -rf ",d; system"mkdir -p ",d,"/hdb";
+    (hsym `$d,"/hdb/sym") set enlist `EURUSD;
+    (hsym `$d,"/hdb/2026.09.17/trades/") set ([] time:enlist 2026.09.17D10:00; px:enlist 1.1);
+    system"chmod a-w ",d;
+    got:@[.qetl.source.local_read[hsym `$d,"/hdb";;2026.09.17D00:00;2026.09.18D00:00];`table`time!(`trades;`time);{x}];
+    system"chmod u+w ",d;
+    .qunit.assertTrue[got like "local: cannot claim the partitions of *";"refused, naming the root"];
+    .qunit.assertTrue[0<count got ss "--no-lock";"and the way to read it anyway"]};
+
+/ --- finished partitions ---
+
+.qt.qetl.source.local.test_a_read_asking_for_finished_partitions_refuses_one_a_writer_left_unsorted:{[t]
+    r:.qt.qetl.source.local.root;
+    s:`table`time`finished!(`trades;`time;1b);
+    / the fixture's partitions have no p# on sym: as a backfill leaves them between windows
+    .qunit.assertThrows[.qetl.source.local_read[r;s;;2026.09.18D00:00];2026.09.17D00:00;
+        "local: trades on 2026.09.17 is written but not finished*";"refused, naming the partition"];
+    .qunit.assertEquals[count .qetl.source.local_read[r;@[s;`finished;:;0b];2026.09.17D00:00;2026.09.18D00:00];2;"read without asking"];
+    / finished, as finish leaves it: p# on sym
+    f:hsym `$.qt.qetl.source.local.dir[],"/2026.09.17/trades/sym";
+    v:get f; f set `p#v asc v;
+    .qunit.assertEquals[count .qetl.source.local_read[r;s;2026.09.17D00:00;2026.09.18D00:00];2;"a finished partition is read"]};

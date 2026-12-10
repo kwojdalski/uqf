@@ -254,9 +254,15 @@ def test_a_worker_is_pointed_at_a_quality_check():
 def test_the_transports_are_the_ones_q_registers():
     """The surface's list is generated from these calls; this catches a
     registration added without re-exporting the surface."""
-    registered = re.findall(
-        r"^\.qetl\.source\.register_transport\[`(\w+);", TRANSPORTS_Q.read_text(), re.M
-    )
+    # in load order: source_local_hdb.q registers `local` itself (#3488), after
+    # source_transports.q
+    registered = [
+        name
+        for path in (TRANSPORTS_Q, TRANSPORTS_Q.with_name("source_local_hdb.q"))
+        for name in re.findall(
+            r"^\.qetl\.source\.register_transport\[`(\w+);", path.read_text(), re.M
+        )
+    ]
     assert transports.names() == tuple(registered)
     assert transports.default() == "ipc"
 
