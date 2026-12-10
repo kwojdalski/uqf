@@ -37,6 +37,38 @@
 
 \d .
 
+/ WHERE THE BOOKS ARE (#3488). Every read of market_data in these files goes through dates, part and columns below, so one search
+/ runs where an HDB process has the table loaded - the default, the global `market_data` - and in a worker reading the HDB's files
+/ (the local transport, .qetl.source.hdb_call). .qetl.mapped.store is () for the global table, or the three functions that read
+/ an HDB's directory instead (.qetl.source.local_store), which hdb_call sets for the call alone, holding a read claim on the table
+/ and the HDB's sym file as `sym`. A partition read either way is a date-only read of the columns asked for: every column stays
+/ memory-mapped.
+.qetl.mapped.store:()
+
+/ The dates in [lo;hi] holding market_data, ascending.
+/ @param lo the first date
+/ @param hi the last date, inclusive
+/ @return a date list
+/ @eg .qetl.mapped.dates[2026.01.01;2026.01.02]
+.qetl.mapped.dates:{[lo;hi]
+    if[()~.qetl.mapped.store; :asc exec distinct date from select date from `market_data where date within (lo;hi)];
+    .qetl.mapped.store[`dates][lo;hi]}
+
+/ One date's partition of market_data: its columns `value sel` under the names `key sel`, as a date-only select gives them.
+/ @param sel a dictionary: name -> column
+/ @param d the date
+/ @return a table, its columns memory-mapped
+/ @throws the missing column's name, as a select would, when the partition lacks one
+/ @eg .qetl.mapped.part[`sym`bid!`sym`bid;2026.01.01]
+.qetl.mapped.part:{[sel;d]
+    if[()~.qetl.mapped.store; :.qetl.query.local[`storage;{[sel;d] ?[`market_data;enlist (=;`date;d);0b;sel]};(sel;d)]];
+    .qetl.query.local[`storage;.qetl.mapped.store`part;(sel;d)]}
+
+/ market_data's columns: the global table's, or the newest partition's under the HDB's directory.
+/ @return a symbol list
+/ @eg .qetl.mapped.columns[]
+.qetl.mapped.columns:{[] $[()~.qetl.mapped.store; cols `market_data; .qetl.mapped.store[`columns][]]}
+
 / The columns of a top-of-book table, and of its input contract.
 .qetl.mapped.columns:`sym`source`source_time`bid`ask`clock
 
@@ -450,11 +482,11 @@
     lo:(`date$arg`read_from)-skew;
     hi:(`date$max p`time)+skew;
     / `market_data, quoted: the coverage tool re-evaluates a function in its own namespace, where a bare name is not the global
-    have:asc exec distinct date from select date from `market_data where date within (lo;hi);
+    have:.qetl.mapped.dates[lo;hi];
     if[0=count have; :.qetl.mapped.declared[o;.qetl.mapped.arrange[co;empty]]];
     / a partition older than a column the search reads fails here, naming the fix, and not as a bare `bid in a select;
     / any other read error is raised as itself, with its partition (#3262): it is not a missing column
-    part:{[sel;x] .[{[sel;x] .qetl.query.local[`storage;{[sel;x] ?[`market_data;enlist (=;`date;x);0b;sel]};(sel;x)]};(sel;x);
+    part:{[sel;x] .[.qetl.mapped.part;(sel;x);
         {[x;cs;e] $[(`$e) in cs; '"mapped: the partition of ",string[x]," lacks the column ",e,", which the search reads - run `uqs data check --apply`";
             '"mapped: reading the partition of ",string[x]," failed: ",e]}[x;distinct value sel]]}[sel];
     pairs:distinct raze {[part;co;syms;d] .qetl.mapped.keys_for[co;part d;syms]}[part;co;distinct p`sym] each have;
@@ -503,12 +535,12 @@
     empty:0#([] sym:`symbol$(); source:`symbol$(); market:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());
     sel:(co,`market`bid`ask`clock)!(o,`market`bid`ask`clock);
     / `market_data, quoted: as in tob_at, a bare name is not the global under the coverage tool
-    have:desc exec distinct date from select date from `market_data where date within (`date$arg`read_from;`date$before);
+    have:desc .qetl.mapped.dates[`date$arg`read_from;`date$before];
     got:empty;
     while[count have;
         d:first have;
         have:1_have;
-        part:.qetl.query.local[`storage;{[sel;d] ?[`market_data;enlist (=;`date;d);0b;sel]};(sel;d)];
+        part:.qetl.mapped.part[sel;d];
         r:.qetl.mapped.runs[co;part;`];
         if[count r;
             r:update market:`symbol$.qetl.mapped.plain (part`market) lo from r;
@@ -538,7 +570,7 @@
 .qetl.mapped.newest:{[arg]
     o:.qetl.mapped.order_of arg`order;
     if[3<>count o; '"mapped: newest reads books by an instrument, a venue and an as-of column, so the order must be three columns, not ",string count o];
-    ds:desc exec date from select distinct date from `market_data;
+    ds:desc .qetl.mapped.dates[0Nd;0Wd];
     if[0=count ds; :-0Wp];
     cap:.qetl.mapped.held_cap first ds;
     n:-0Wp;
@@ -599,7 +631,7 @@
 .qetl.mapped.newest_on:{[o;mkt;d]
     co:.qetl.mapped.roles;
     sel:$[null mkt; co!o; (co,`market)!o,`market];
-    t:.qetl.query.local[`storage;{[sel;d] ?[`market_data;enlist (=;`date;d);0b;sel]};(sel;d)];
+    t:.qetl.mapped.part[sel;d];
     r:.qetl.mapped.runs[co;t;`];
     if[0=count r; :-0Wp];
     if[not null mkt; r:r where (.qetl.mapped.plain (t`market) r`lo)=mkt];

@@ -38,7 +38,7 @@ TRACED = (
 #: the HDB maps its partitions (src/etl/core/refprice.q), not a lambda of the source's.
 #: An HDB read is one description served over IPC or from the files (#3488):
 #: .qetl.source.hdb_read sends it through .qetl.source.ipc or .qetl.source.local.
-TRACED_READERS = (".qetl.refprice.hdb ", ".qetl.source.hdb_read[")
+TRACED_READERS = (".qetl.refprice.hdb ", ".qetl.source.hdb_read[", ".qetl.source.hdb_call[")
 
 
 def definition_body(name: str) -> str:
@@ -73,7 +73,10 @@ def test_a_source_sends_its_query_through_a_traced_path(path):
 @pytest.mark.parametrize("reader", TRACED_READERS)
 def test_a_delegated_reader_sends_through_a_traced_path(reader):
     body = definition_body(reader.strip().rstrip("["))
-    assert any(call in body for call in TRACED), f"{reader.strip()} sends through none of {TRACED}"
+    others = tuple(r for r in TRACED_READERS if r != reader)
+    assert any(call in body for call in TRACED + others), (
+        f"{reader.strip()} sends through none of {TRACED} nor another traced reader"
+    )
     assert not DIRECT.search(body), f"{reader.strip()} applies the handle directly"
 
 

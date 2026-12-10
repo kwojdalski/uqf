@@ -284,7 +284,7 @@ SOURCE_TRANSPORTS: dict[str, str] = {
 }
 
 #: source -> the shared credential it takes when it has none of its own (#3488)
-SOURCE_SHARED_CREDENTIALS: dict[str, str] = {"hdb_market_data": "hdb"}
+SOURCE_SHARED_CREDENTIALS: dict[str, str] = {"hdb_market_data": "hdb", "hdb_reference_price": "hdb"}
 
 #: the worker-config layers, most significant first - .qetl.cfg.sources
 CFG_SOURCES: tuple[str, ...] = (

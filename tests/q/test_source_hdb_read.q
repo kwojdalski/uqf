@@ -172,3 +172,63 @@
     want:.qpipe.job.hdb_book_liquidity_1m_backfill.minutes .qpipe.source.hdb_market_data.fixture[];
     .qunit.assertEquals[`sym`source`req_size`bar_start xasc value `book_liquidity_1m;`sym`source`req_size`bar_start xasc want;
         "the minutes the live calculation gives the same books"]};
+
+/ --- the mapped readers from the files: hdb_reference_price ---------------------------------------------------
+
+/ Two venues' books on 2026.09.19, as test_hdb_reference_price_backfill.q prices them.
+.qt.qetl.source.hdb_read.at:{[sec] 2026.09.19D10:00:00+"n"$1000000000*sec}
+.qt.qetl.source.hdb_read.refmarket:{[]
+    n:6;
+    ([] sym:n#`BTC; source:`x`y`x`y`x`y; source_time:.qt.qetl.source.hdb_read.at 1 2 4 6 7 9; market:n#`crypto;
+        bid:100 101 102 99 100 98f; ask:102 103 104 101 102 100f; clock:n#`venue)}
+
+/ The stand-in market_data written as the HDB's partitions: sorted by its order, p# on sym, enumerated against the HDB's own sym.
+.qt.qetl.source.hdb_read.refhdb:{[md]
+    d:"build/test-hdb-read-ref";
+    system"rm -rf ",d; system"mkdir -p ",d;
+    root:hsym `$d;
+    keep:@[get;`sym;{[e] `symbol$()}];
+    `sym set `symbol$();
+    {[root;md;dt]
+        .Q.dd[root;dt,`market_data`] set .Q.en[root;delete date from select from md where date=dt];
+        @[.Q.dd[root;dt,`market_data];`sym;`p#]}[root;md] each distinct md`date;
+    `sym set keep;
+    root}
+
+.qt.qetl.source.hdb_read.refdefine:{[]
+    .qetl.refprice.define[`hr_ref;`sym`rules!(`BTC;([] rule_id:`grid`events; days:2#`all; from:(00:00;10:00:04); to:(10:00:04;24:00); venues:2#`all;
+        method:`twap_mid`best_top; window:(0D00:00:02;0D); every:(0D00:00:02;0D); stale:2#0D00:00:10))]}
+
+.qt.qetl.source.hdb_read.refforget:{[]
+    names:key .qetl.refprice.defs;
+    `.qetl.refprice.defs set (`symbol$())!();
+    `.qetl.reference.policies set (key[.qetl.reference.policies] except `$"refprice.",/:string names)#.qetl.reference.policies;
+    gone:key[.qetl.reference.variants] where string[key .qetl.reference.variants] like "refprice.*";
+    `.qetl.reference.variants set (key[.qetl.reference.variants] except gone)#.qetl.reference.variants;}
+
+.qt.qetl.source.hdb_read.test_reference_prices_from_the_files_are_the_ones_the_hdb_process_computes:{[t]
+    .qt.qetl.source.hdb_read.refforget[];
+    .qt.qetl.source.hdb_read.refdefine[];
+    md:.qt.support.stand_in_market_data .qt.qetl.source.hdb_read.refmarket[];
+    root:.qt.qetl.source.hdb_read.refhdb md;
+    f:.qt.qetl.source.hdb_read.at 0; to:.qt.qetl.source.hdb_read.at 12;
+    keep:@[get;`sym;{[e] `symbol$()}];
+    loc:.qpipe.source.hdb_reference_price.query[root;f;to];
+    .qunit.assertEquals[@[get;`sym;{[e] `symbol$()}];keep;"this process's sym is put back after the call"];
+    .qunit.assertEquals[.qetl.mapped.store;();"and the mapped readers read the global table again"];
+    `market_data set md;
+    rem:.qpipe.source.hdb_reference_price.query[{value x};f;to];
+    reach:.qpipe.source.hdb_reference_price.complete_through {value x};
+    delete market_data from `.;
+    .qt.qetl.source.hdb_read.refforget[];
+    .qunit.assertTrue[0<count loc;"prices computed from the files"];
+    .qunit.assertEquals[loc;rem;"the prices the HDB process computes from the same books"];
+    .qunit.assertEquals[.qpipe.source.hdb_reference_price.complete_through root;reach;"and the books reach as far"]};
+
+.qt.qetl.source.hdb_read.test_a_call_from_the_files_holds_a_read_claim_on_its_tables:{[t]
+    root:.qt.qetl.source.hdb_read.root;
+    held:.qetl.source.hdb_call[root;`market_data;{[r] (key .qetl.mapped.store;.qetl.io.claim_mode each .qetl.io.claim_entries .qetl.io.hdb_claims r)};enlist root];
+    .qunit.assertEquals[held;(`dates`part`columns;enlist `read);"reading the files, one read claim while inside"];
+    .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims root;0;"none after"];
+    .qunit.assertThrows[.qetl.source.hdb_call[root;`market_data;{[x] '"boom"};];enlist 0;"boom";"an error comes out"];
+    .qunit.assertEquals[(.qetl.mapped.store;count .qetl.io.claim_entries .qetl.io.hdb_claims root);(();0);"with the readers and the claim put back"]};

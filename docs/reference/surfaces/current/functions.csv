@@ -857,6 +857,7 @@ qetl.mapped,checked,value,,
 qetl.mapped,columns,value,,
 qetl.mapped,computable,function,1,tob
 qetl.mapped,condition_reads,function,1,columns
+qetl.mapped,dates,function,2,lo hi
 qetl.mapped,depth_at,function,1,arg
 qetl.mapped,depth_reads,value,,
 qetl.mapped,full_check_rows,value,,
@@ -872,6 +873,7 @@ qetl.mapped,newest,function,1,arg
 qetl.mapped,newest_stamp,function,2,tbl col
 qetl.mapped,newest_stamp_where,function,3,tbl col conditions
 qetl.mapped,order_of,function,1,x
+qetl.mapped,part,function,2,sel d
 qetl.mapped,plain,function,1,x
 qetl.mapped,pointer,function,2,keycols ok
 qetl.mapped,pointers,dict,,
@@ -884,6 +886,7 @@ qetl.mapped,require_probed_reference,function,2,who spec
 qetl.mapped,roles,value,,
 qetl.mapped,runs,function,3,order tob firsts
 qetl.mapped,sample_pairs,value,,
+qetl.mapped,store,value,,
 qetl.mapped,stored,dict,,
 qetl.mapped,tob_at,function,1,arg
 qetl.mapped,win,dict,,
@@ -1452,6 +1455,8 @@ qetl.source,fixture_version,function,1,v
 qetl.source,fixture_writes_allowed,function,1,
 qetl.source,for_source,function,1,source
 qetl.source,has_credentials,function,1,source
+qetl.source,hdb_call,function,4,h reads f args
+qetl.source,hdb_callers,dict,,
 qetl.source,hdb_read,function,4,h spec range_from range_to
 qetl.source,inline_secret,function,2,tr setting
 qetl.source,input_names,function,1,source
@@ -1471,7 +1476,9 @@ qetl.source,local_parts,function,3,root d0 d1
 qetl.source,local_read,function,4,root spec range_from range_to
 qetl.source,local_root,function,1,path
 qetl.source,local_segments,function,1,root
+qetl.source,local_store,function,1,root
 qetl.source,local_to_utc,function,2,tz ts
+qetl.source,mapped_call,function,3,h f args
 qetl.source,mock_meta,function,1,tbl
 qetl.source,mock_seed,function,1,cred
 qetl.source,optional_declarations,dict,,

@@ -272,7 +272,11 @@
 .qetl.source.local_claimed:{[root;table;dates;f;args]
     .qetl.source.local_domains:(`symbol$())!();
     if[0=count dates; :f . args];
-    res:`$(string[table],"/"),/:string distinct dates;
+    .qetl.source.local_claimed_res[root;`$(string[table],"/"),/:string distinct dates;f;args]}
+
+/ Private: local_claimed over named resources (`table/date` or `table/*`), refusing a root whose claims cannot be recorded by name.
+/ @private
+.qetl.source.local_claimed_res:{[root;res;f;args]
     .[.qetl.io.read_claimed;(root;res;f;args);{[root;e]
         if[(e like "hdb claim: could not record a claim*") or e like "lock: cannot create a lock*";
             / short, the remedy first: q cuts a signalled error at 255 characters
@@ -372,6 +376,55 @@
     say:{[root;f;a;b] (`local;(last "/" vs 1_string root)," [",string[a],"; ",string[b],") through ",.qetl.query.call_text f)}[root;f;range_from;range_to];
     .qetl.query.run[`channel`transport`target`f`args`describe`shown!(`source;`local;`local;f;(read;range_from;range_to);say;`range_from`range_to!(range_from;range_to));
         {[f;a;unused_u] .[f;a]}[f;(read;range_from;range_to)]]}
+
+/ The mapped readers' provider over an HDB's directory (mapped_books.q's WHERE THE BOOKS ARE): the dates holding market_data,
+/ one date's partition with each column file mapped, and the newest partition's columns. A date held in two segments is refused:
+/ joining them would copy every column.
+/ @param root the HDB directory, as a file symbol
+/ @return the dictionary of three functions .qetl.mapped.store holds
+/ @eg key .qetl.source.local_store `:/no/such/hdb  ->  `dates`part`columns
+.qetl.source.local_store:{[root]
+    t:`market_data;
+    parts:{[root;t;lo;hi]
+        ps:.qetl.source.local_parts[root;lo;hi];
+        ps where {[t;p] not ()~key hsym `$(string ` sv p[`dir],t),"/.d"}[t] each ps}[root;t];
+    part:{[parts;t;sel;d]
+        ps:parts[d;d];
+        if[0=count ps; :flip (key sel)!(count sel)#enlist ()];
+        if[1<count ps; '"local: ",string[t]," on ",string[d]," is in ",string[count ps]," segments - read it through an HDB process"];
+        base:string ` sv (first ps)[`dir],t;
+        cs:get hsym `$base,"/.d";
+        if[count miss:(value sel) except cs; 'string first miss];
+        flip (key sel)!{[base;c] get hsym `$base,"/",string c}[base] each value sel}[parts;t];
+    columns:{[parts;t] ps:parts[0Nd;0Wd]; $[count ps; get hsym `$(string ` sv (last ps)[`dir],t),"/.d"; `symbol$()]}[parts;t];
+    `dates`part`columns!({[parts;lo;hi] asc distinct (parts[lo;hi])`date}[parts];part;columns)}
+
+/ Private: f . args with the mapped readers on root's files and root's sym file as `sym`, both put back however f ends. Both
+/ are set through a computed name: written as `sym set or `.qetl.mapped.store set, the dependency graph takes this file for a
+/ second definition of each, and every file that reads a sym column or the store for one that depends on it (core_cycles.py).
+/ The store is mapped_books.q's, and `sym the domain every enumerated column resolves against: this file only lends them.
+/ @private
+.qetl.source.at_root:{[root;f;args]
+    dom:`$"sym"; store:`$".qetl.mapped.store";
+    had:$[dom in key `.; (1b;get dom); (0b;::)];
+    was:get store;
+    f_sym:` sv root,dom;
+    dom set $[()~key f_sym; `symbol$(); get f_sym];
+    store set .qetl.source.local_store root;
+    r:.[{[f;args] (1b;f . args)};(f;args);{[e] (0b;e)}];
+    store set was;
+    $[first had; dom set last had; ![`.;();0b;enlist dom]];  / not a query: removes the sym this call set
+    if[not first r; 'last r];
+    last r}
+
+/ How the local transport runs a function where the HDB is (.qetl.source.hdb_call): here, under a read claim on every date of
+/ the tables it reads, traced as a local query.
+/ Registered by name, as a hook: source_fetch.q owns the registry and must not depend on this file.
+@[`.qetl.source.hdb_callers;`local;:;enlist {[h;reads;f;args]
+    res:`$((string (),reads),\:"/*");
+    say:{[h;f] (`local;(last "/" vs 1_string h)," through ",.qetl.query.call_text f)}[h;f];
+    .qetl.query.run[`channel`transport`target`f`args`describe!(`source;`local;`local;f;args;say);
+        {[h;res;f;args;unused_u] .qetl.source.local_claimed_res[h;res;.qetl.source.at_root;(h;f;args)]}[h;res;f;args]]}];
 
 / The `local` transport (source_transports.q), registered here rather than there: the reader takes claims
 / from the HDB coordinator (io_hdb_claims.q), so a registration in source_transports.q would pull this file

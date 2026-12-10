@@ -125,6 +125,11 @@
     "DRIVER=<driver>;<driver-specific settings>";
     "/ `h` is an ODBC handle from .qetl.io.odbc.open. Build the SELECT with every\n/ bound through .qetl.io.odbc.literal - never string concatenation of a raw\n/ value - run it with .qetl.io.odbc.run_sql, and return the declared columns\n/ and types (src/etl/sources/duckdb_deals.q's sql_for and adapt).")];
 
+/ How each transport other than ipc runs a function where the stack's HDB is, by transport: (h;reads;f;args) -> what f returns
+/ (.qetl.source.hdb_call), each stored enlisted. The local transport registers its row (source_local_hdb.q): a file symbol handle
+/ is the HDB's directory.
+.qetl.source.hdb_callers:(`symbol$())!()
+
 / What a transport refuses of a credential's FORM, by transport: a function of the
 / credential returning "" when it is acceptable, else a few words on what it looks
 / like (checked by .qetl.source.require_form, in the credential's one reading path).

@@ -405,6 +405,33 @@ waiting on the sym mutex and cannot answer a call made from inside it; a
 backfill behind it fails its window after its own wait, and the next run writes
 it again.
 
+### A backfill reading the HDB's files
+
+`hdb_market_data` and `hdb_reference_price` read the stack's HDB either over
+IPC, from an HDB process, or straight from its partitions, with no process at
+all. Their credential decides, and they share one: `hdb`.
+
+```bash
+export UQF_SOURCE_CRED_HDB=/data/hdb        # from the files
+export UQF_SOURCE_CRED_HDB=localhost:6053   # over IPC, from hdb1
+```
+
+A row for `hdb` in `sources.csv` does the same, and a source's own variable or
+row points that source alone elsewhere. From the files, a read:
+
+- memory-maps the column files and copies out only the window's rows, so the
+  worker's memory is the rows it reads, not the partitions;
+- takes a read claim on what it reads, so end of day, a compression or a
+  backfill rewriting the same date waits for it, and it for them; it never sees
+  a partition half-written;
+- refuses a date a backfill appended to and has not finished sorting;
+- runs the same mapped search (`.qetl.mapped.*`) the HDB process runs for a
+  reference price, against the files.
+
+It needs the HDB on a local disk: on a network filesystem a file another host
+replaces under a mapping can stop the worker. The claims are written beside the
+HDB, so its parent directory must be writable, or the run needs `--no-lock`.
+
 ### Running one backfill without locks
 
 Locking is the default, and stays it. For the occasional run that has to go
