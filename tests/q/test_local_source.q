@@ -441,7 +441,7 @@
 .qt.qetl.source.local.test_a_read_spec_that_is_not_one_is_refused_by_name:{[t]
     r:.qt.qetl.source.local.root;
     .qunit.assertThrows[.qetl.source.local_read[r;;.qt.qetl.source.local.day;.qt.qetl.source.local.day+1D];`table`window!(`trades;`time);
-        "local: read takes table, columns, time, syms, sym_column, finished - not window";"an unknown key"];
+        "local: read takes table, columns, time, syms, sym_column, finished, date_skew - not window";"an unknown key"];
     .qunit.assertThrows[.qetl.source.local_read[r;;.qt.qetl.source.local.day;.qt.qetl.source.local.day+1D];`table`time!(`trades;`stamp);
         "*has no column(s) stamp*";"a window column the table lacks"]};
 

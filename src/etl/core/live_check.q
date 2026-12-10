@@ -108,7 +108,8 @@
     finish:{[t0;r] r[`elapsed_ms]:`long$(.z.p-t0)%1000000; r}[t0];
     decl:@[.qetl.source.def;source;{(`error;x)}];
     if[.qetl.livecheck.failed[decl]; :finish r,`stage`diagnostic!(`declaration;last decl)];
-    r[`transport]:decl`transport;
+    / a row naming a transport the source does not run over is reported by the credential stage below
+    r[`transport]:@[.qetl.source.transport_of;source;{[e] `}];
     if[not .qetl.source.has_credentials source;
         :finish r,enlist[`diagnostic]!enlist
             string[source]," has no credential - set ",.qetl.source.credential_var[source],
@@ -120,7 +121,7 @@
     if[count off;
         :finish r,`stage`diagnostic!(`tls;"the credential turns certificate verification off (",
             .qetl.source.redact[off;cred],") - the live check refuses it; verify the server's certificate instead")];
-    tr:.qetl.source.transport_def decl`transport;
+    tr:.qetl.source.transport_def r`transport;
     h:@[tr`open;cred;{(`error;x)}];
     if[.qetl.livecheck.failed[h];
         :finish r,`stage`diagnostic!(`connect;.qetl.source.redact[last h;cred])];

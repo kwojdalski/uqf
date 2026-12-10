@@ -35,8 +35,11 @@
 / The prices are stamped in UTC, as the sources' own stamps are; a definition's own zone only decides which rule an instant falls under.
 .qpipe.source.hdb_reference_price.tz:`UTC
 
-/ The prices of every defined reference for a window, computed where the HDB maps its partitions.
-/ @param h an open handle to the HDB
+/ The prices of every defined reference for a window, computed where the partitions are mapped: on the HDB process over
+/ IPC, or here from the HDB's files (#3488) - the same mapped readers either way (.qetl.source.hdb_call). Live: the
+/ stack's HDB, shared by the sources that read it - UQF_SOURCE_CRED_HDB=localhost:<hdb1's port> or =/path/to/hdb, or
+/ a row for `hdb` in sources.csv.
+/ @param h a handle to the HDB process, or the HDB's directory
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return table time, source_time, sym, definition, bid, ask, mid, rule, config_id; empty when nothing is defined
@@ -55,7 +58,7 @@
 / @return the exclusive instant through which the books are present
 / @eg .qpipe.source.hdb_reference_price.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000
 .qpipe.source.hdb_reference_price.complete_through:{[h]
-    .qetl.source.ipc_call[h;{[a] .qetl.mapped.newest a};enlist `order`market!(.qetl.mapped.market_order[];`)]}
+    .qetl.source.mapped_call[h;{[a] .qetl.mapped.newest a};enlist `order`market!(.qetl.mapped.market_order[];`)]}
 
 / Can this window be priced? The definitions are this process's (.qetl.refprice.define), not the HDB's: a process that loaded none prices
 / nothing, and the worker's `replace would then delete the live job's prices of the window. A LIVE window read while nothing is defined is
@@ -84,7 +87,7 @@
 
 / Register on load, so the declaration and the implementation cannot drift.
 .qetl.source.define[.qpipe.source.hdb_reference_price.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`complete_through`ready!
-    (.qpipe.source.hdb_reference_price.source_name;`reference_price;.qpipe.source.hdb_reference_price.time_column;.qpipe.source.hdb_reference_price.row_key;.qpipe.source.hdb_reference_price.columns;.qpipe.source.hdb_reference_price.types;.qpipe.source.hdb_reference_price.query;.qpipe.source.hdb_reference_price.fixture;.qpipe.source.hdb_reference_price.tz;.qpipe.source.hdb_reference_price.complete_through;.qpipe.source.hdb_reference_price.ready)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`complete_through`ready`transports`shared_credential!
+    (.qpipe.source.hdb_reference_price.source_name;`reference_price;.qpipe.source.hdb_reference_price.time_column;.qpipe.source.hdb_reference_price.row_key;.qpipe.source.hdb_reference_price.columns;.qpipe.source.hdb_reference_price.types;.qpipe.source.hdb_reference_price.query;.qpipe.source.hdb_reference_price.fixture;.qpipe.source.hdb_reference_price.tz;.qpipe.source.hdb_reference_price.complete_through;.qpipe.source.hdb_reference_price.ready;`ipc`local;`hdb)];
 
 \d .

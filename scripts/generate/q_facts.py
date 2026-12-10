@@ -99,6 +99,9 @@ FACTS = {
         "table -> the jobs that write it, reactions included - .qetl.dag.producers (#1862)"
     ),
     "SOURCE_TRANSPORTS": "source -> its transport, as its declaration resolved it (#1865)",
+    "SOURCE_SHARED_CREDENTIALS": (
+        "source -> the shared credential it takes when it has none of its own (#3488)"
+    ),
     "CFG_SOURCES": "the worker-config layers, most significant first - .qetl.cfg.sources",
     "CFG_ENV_LAYER": "the layer that outranks a worker-config override - .qetl.cfg.env_layer",
     "CFG_OVERRIDE_LAYER": "the layer a worker-config override sits in - .qetl.cfg.override_layer",

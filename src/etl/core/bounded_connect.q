@@ -16,7 +16,7 @@
 .qetl.job.bounded.connect:{[worker]
     source:(.qetl.job.bounded.def worker)`source;
     cred:.qetl.source.require_credentials source;
-    transport:(.qetl.source.def source)`transport;
+    transport:.qetl.source.transport_of source;
     .qetl.log.ch.dbg[`ipc;"connecting to the source";`worker`source`transport!(worker;source;transport)];
     opener:(.qetl.source.transport_def transport)`open;
     / redacted as the live check redacts: a driver's login error often quotes

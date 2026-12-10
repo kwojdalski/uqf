@@ -95,15 +95,15 @@
 / @return 1b
 / @throws error from the transport's preflight
 .qetl.source.preflight:{[source]
-    tr:(.qetl.source.def source)`transport;
+    tr:.qetl.source.transport_of source;
     if[(tr in key .qetl.source.transport_preflight) and .qetl.source.has_credentials source;
         .qetl.source.transport_preflight[tr][]];
     1b}
 
-/ A source's transport row.
+/ A source's transport row: the transport its credential picks (.qetl.source.transport_of).
 / @param source a registered source
 / @return dict of transport_fields
-.qetl.source.for_source:{[source] .qetl.source.transport_def (.qetl.source.def[source])`transport}
+.qetl.source.for_source:{[source] .qetl.source.transport_def .qetl.source.transport_of source}
 
 .qetl.source.register_transport[`ipc;.qetl.source.transport_fields!(
     {[cred] hopen (hsym `$":",cred;5000j)};
@@ -125,6 +125,11 @@
     "DRIVER=<driver>;<driver-specific settings>";
     "/ `h` is an ODBC handle from .qetl.io.odbc.open. Build the SELECT with every\n/ bound through .qetl.io.odbc.literal - never string concatenation of a raw\n/ value - run it with .qetl.io.odbc.run_sql, and return the declared columns\n/ and types (src/etl/sources/duckdb_deals.q's sql_for and adapt).")];
 
+/ How each transport other than ipc runs a function where the stack's HDB is, by transport: (h;reads;f;args) -> what f returns
+/ (.qetl.source.hdb_call), each stored enlisted. The local transport registers its row (source_local_hdb.q): a file symbol handle
+/ is the HDB's directory.
+.qetl.source.hdb_callers:(`symbol$())!()
+
 / What a transport refuses of a credential's FORM, by transport: a function of the
 / credential returning "" when it is acceptable, else a few words on what it looks
 / like (checked by .qetl.source.require_form, in the credential's one reading path).
@@ -133,11 +138,16 @@
 / existing file or directory, was meant for transport local (or csv) and reached the
 / driver as a bad DSN.
 / @eg .qetl.source.transport_accepts[`odbc] "/data/hdb"  ->  "a filesystem path"
-.qetl.source.transport_accepts:(enlist `odbc)!enlist {[cred]
+.qetl.source.transport_accepts:(enlist `odbc)!enlist {[cred] $[.qetl.source.is_path cred; "a filesystem path"; ""]}
+
+/ Does a credential name a filesystem path: absolute or relative, or a bare name that is on disk? A
+/ connection string has an = in it and is not one, and neither is host:port.
+/ @param cred the credential, a string
+/ @return a boolean
+/ @eg .qetl.source.is_path each ("/data/hdb";"localhost:5010")  ->  10b
+.qetl.source.is_path:{[cred]
     path:$[0=count cred; 0b; ("/"=first cred) or any (2#cred)~/:("./";"~/";"..")];
-    / a connection string has an = in it; a bare name that is on disk is a path
-    on_disk:$[path or "="in cred; 0b; not ()~@[key;hsym `$cred;{[e] ()}]];
-    $[path or on_disk; "a filesystem path"; ""]}
+    $[path; 1b; ("=" in cred) or 0=count cred; 0b; not ()~@[key;hsym `$cred;{[e] ()}]]}
 
 / A source with nothing behind it: the credential is an integer seed, and the
 / query GENERATES the window's rows from it. For exercising a worker - a
@@ -175,6 +185,6 @@
 / batch_read's default is no declaration: a window is read whole (source_batch_read.q).
 / read_margin's default is no declaration: a read reaches its window and no further (.qetl.source.read_margin).
 / ready's default has no requirement a window can fail (see READINESS in source_registry.q).
-.qetl.source.optional_declarations:`transport`credential_example`supporting`raw`complete_through`ready`reference_read`batch_read`read_margin!(.qetl.source.default_transport;"";()!();()!();{[h] 0Wp};{[batch;range_from;range_to] ()};();();())
+.qetl.source.optional_declarations:`transport`transports`shared_credential`credential_example`supporting`raw`complete_through`ready`reference_read`batch_read`read_margin!(.qetl.source.default_transport;0#`;`;"";()!();()!();{[h] 0Wp};{[batch;range_from;range_to] ()};();();())
 
 \d .

@@ -121,7 +121,7 @@
 / @throws error naming the table, and every missing column or each column's
 /   expected and actual type
 .qetl.source.validate_live:{[source;h]
-    tr:.qetl.source.def[source]`transport;
+    tr:.qetl.source.transport_of source;
     reader:(.qetl.source.transport_def[tr])[`metadata][h;];
     c:.qetl.source.live_contracts source;
     / a csv file's columns are all text, typed by the adapter: only their names can be checked

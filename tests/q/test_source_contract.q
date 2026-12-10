@@ -456,7 +456,7 @@
 
 .qt.qetl.source.test_a_transport_the_source_does_not_declare_is_refused:{[t]
     .qetl.source.load_settings[.qt.qetl.source.settings_file[enlist "demo_deals,odbc,DRIVER=x,"];`symbol$()];
-    .qunit.assertThrows[.qetl.source.require_credentials;`demo_deals;"*says transport odbc, but the source declares ipc*";"an incompatible setting is named"]};
+    .qunit.assertThrows[.qetl.source.require_credentials;`demo_deals;"*says transport odbc, but the source runs over ipc*";"an incompatible setting is named"]};
 
 .qt.qetl.source.test_an_inline_secret_is_refused_when_the_file_is_read:{[t]
     f:.qt.qetl.source.settings_file[enlist "demo_deals,odbc,DRIVER=x;PWD=hunter2,"];

@@ -830,7 +830,7 @@
         .qetl.log.ch.warn[`source;"no credential - running on the source's fixture, not live data. To go live: give the source a row in sources.csv (`uqs config sources` shows which file is read), or export the variable below in the shell you run `uqs job backfill` from, then run it again. A secret is only ever read from the environment - a row names its variable - so a password stays out of this repository and off the command line";
             (enlist[`worker]!enlist worker),`variable`settings_row`expects`example!(
                 .qetl.source.credential_var cfg`source;
-                "," sv (string cfg`source;string (.qetl.source.def cfg`source)`transport;.qetl.source.credential_example cfg`source;"");
+                "," sv (string cfg`source;string .qetl.source.transport_of cfg`source;.qetl.source.credential_example cfg`source;"");
                 tr`expects;
                 .qetl.source.credential_example cfg`source)]];
     .qetl.job.bounded.write_state[worker;`handle;$[live; .qetl.job.bounded.connect worker; 0Ni]];

@@ -266,15 +266,63 @@
 / The sources the loaded settings configure.
 .qetl.source.configured:{[] exec source from 0!.qetl.source.settings}
 
-/ Where a source's credential would come from now: `env when its variable is
-/ set, `settings when a loaded row configures it, `none otherwise. Never the
-/ value.
+/ The shared credential a source takes when it has none of its own (its
+/ declared shared_credential), ` for none or for a name no source is defined under.
 / @param source a source name
-/ @return `env, `settings or `none
+/ @return a symbol
+/ @eg .qetl.source.shared_of `no_such_source  ->  `
+.qetl.source.shared_of:{[source] $[source in .qetl.source.defined[]; (.qetl.source.def source)`shared_credential; `]}
+
+/ Where a source's credential would come from now: `env when its variable is
+/ set, `settings when a loaded row configures it; failing both, when it
+/ declares a shared_credential, `shared_env when the shared name's variable is
+/ set and `shared_settings when a row configures the shared name; `none
+/ otherwise. Never the value. A source's own setting always wins over the
+/ shared one, so one source can be pointed elsewhere.
+/ @param source a source name
+/ @return `env, `settings, `shared_env, `shared_settings or `none
+/ @eg .qetl.source.credential_origin `no_such_source  ->  `none
 .qetl.source.credential_origin:{[source]
+    sh:.qetl.source.shared_of source;
     $[0<count getenv `$.qetl.source.credential_var[source]; `env;
       source in .qetl.source.configured[]; `settings;
+      null sh; `none;
+      0<count getenv `$.qetl.source.credential_var[sh]; `shared_env;
+      sh in .qetl.source.configured[]; `shared_settings;
       `none]}
+
+/ The name a source's credential is read under: its own, or its shared_credential's when that is where
+/ credential_origin finds it.
+/ @param source a source name
+/ @return a symbol: the source, or the shared name
+/ @eg .qetl.source.credential_key `no_such_source  ->  `no_such_source
+.qetl.source.credential_key:{[source]
+    $[(.qetl.source.credential_origin source) in `shared_env`shared_settings; .qetl.source.shared_of source; source]}
+
+/ The transport a source runs over in this deployment (#3488). A source declares the transports its
+/ query runs over (`transports`, its declared `transport` among them); its credential picks one: a
+/ sources.csv row by its transport column, and a credential variable by its form - a filesystem path
+/ is `local, anything else the declared transport - when the source runs over `local and another.
+/ Without a credential it is the declared transport. Every runtime choice of a transport goes through
+/ here: connect, preflight, the live check and its metadata read.
+/ @param source a registered source
+/ @return the transport, a symbol
+/ @throws error when a row names a transport the source does not run over
+/ @eg .qetl.source.transport_of `demo_deals  ->  `ipc
+.qetl.source.transport_of:{[source]
+    d:.qetl.source.def source;
+    ts:d`transports;
+    o:.qetl.source.credential_origin source;
+    if[o in `settings`shared_settings;
+        r:.qetl.source.settings k:.qetl.source.credential_key source;
+        if[not r[`transport] in ts;
+            '"source ",string[source],$[k~source; ""; " (shared ",string[k],")"]," in ",r[`origin]," says transport ",
+             string[r`transport],", but the source runs over ",", " sv string ts];
+        :r`transport];
+    if[(o in `env`shared_env) and (`local in ts) and 1<count ts;
+        :$[.qetl.source.is_path getenv `$.qetl.source.credential_var .qetl.source.credential_key source;
+            `local; first ts except `local]];
+    d`transport}
 
 / Replace each ${VAR} in a setting with that variable's value, when VAR is
 / one of settings_path_vars and is set; refuse any other.
@@ -299,17 +347,18 @@
     txt}
 
 / A configured source's setting, ready for its transport's `open`: ${VAR}s
-/ expanded and {secret} replaced from secret_env. Refuses a stub, a
-/ transport the source does not declare, and a secret that is not there.
-/ @param source a source the loaded settings configure
+/ expanded and {secret} replaced from secret_env. The row is the source's own,
+/ or its shared_credential's (credential_key). Refuses a stub, a transport the
+/ source does not run over (transport_of), and a secret that is not there.
+/ @param source a source the loaded settings configure, itself or through its shared credential
 / @return the setting, as a string - which may now hold a secret, so never log it
 / @throws error naming the source, what is wrong, and the file it came from
 .qetl.source.resolve_setting:{[source]
-    r:.qetl.source.settings source;
-    who:"source ",(string source)," in ",r`origin;
+    k:.qetl.source.credential_key source;
+    r:.qetl.source.settings k;
+    who:"source ",(string source),$[k~source; ""; " (shared ",string[k],")"]," in ",r`origin;
     if[.qetl.source.settings_stub~r`setting; 'who," is still the scaffold's stub - write its setting, or delete the row to run on the fixture"];
-    tr:(.qetl.source.def[source])`transport;
-    if[not tr~r`transport; 'who," says transport ",(string r`transport),", but the source declares ",string tr];
+    tr:.qetl.source.transport_of source;
     txt:.qetl.source.expand_path_vars[who;r`setting];
     uses:0<count txt ss .qetl.source.secret_placeholder;
     if[uses and null r`secret_env; 'who,": its setting has {secret}, but secret_env names no variable"];
@@ -334,7 +383,7 @@
 / @throws error naming the source, what the credential looks like and what the transport expects
 / @eg .qetl.source.require_form[`demo_deals;"localhost:5010"]  ->  "localhost:5010"
 .qetl.source.require_form:{[source;cred]
-    tr:(.qetl.source.def source)`transport;
+    tr:.qetl.source.transport_of source;
     seen:$[tr in key .qetl.source.transport_accepts; .qetl.source.transport_accepts[tr] cred; ""];
     if[count seen;
         want:(.qetl.source.transport_def[tr])`expects;
@@ -361,8 +410,11 @@
     / Where it came from - never the value, which may be a credential.
     .[{.qetl.log.ch.dbg[`source;y;(enlist[`source]!enlist x),z]};(source;"credential lookup";`var`present`origin!(env_var;0<count v;origin));::];
     if[`env~origin; :.qetl.source.require_form[source;v]];
-    if[`settings~origin; :.qetl.source.resolve_setting[source]];
+    if[`shared_env~origin; :.qetl.source.require_form[source;getenv `$.qetl.source.credential_var .qetl.source.shared_of source]];
+    if[origin in `settings`shared_settings; :.qetl.source.resolve_setting[source]];
+    sh:.qetl.source.shared_of source;
     '"require_credentials: ",string[source]," has no credential - set ",env_var,
+     $[null sh; ""; ", or ",.qetl.source.credential_var[sh]," (its shared credential, ",string[sh],")"],
      ", or give it a row in sources.csv. Nothing secret lives in this repository"}
 
 / Is a credential available? For deciding between the live and fixture paths

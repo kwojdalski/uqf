@@ -238,6 +238,7 @@ def describe(paths: UqsPaths, transports: tuple[str, ...]) -> tuple[Path | None,
         out.append(
             {
                 "source": row.source,
+                "shared_by": shared_by(row.source),
                 "transport": row.transport,
                 "line": row.line,
                 "secret_env": row.secret_env,
@@ -298,11 +299,29 @@ def _stub(
     return f"added a {STUB} row for {source} to {app}{copied}"
 
 
+def shared_by(name: str) -> list[str]:
+    """The sources that take `name` as their shared credential (#3488), from
+    `q_facts.SOURCE_SHARED_CREDENTIALS`: a row for it configures each of them
+    that has no credential of its own. Empty for a source's own row."""
+    return sorted(s for s, shared in q_facts.SOURCE_SHARED_CREDENTIALS.items() if shared == name)
+
+
 def declared_transport(source: str) -> str:
     """The transport q resolved for `source` - `q_facts.SOURCE_TRANSPORTS`,
     from `.qetl.source.def`, so a declaration spelled any way q accepts reads
-    the same. A source q_facts does not list (one added since it was
-    generated) is refused: its transport is not Python's to guess."""
+    the same. A shared credential's name takes the transport its sources
+    declare, when they agree (#3488). A source q_facts does not list (one
+    added since it was generated) is refused: its transport is not Python's
+    to guess."""
+    if sharers := shared_by(source):
+        declared = {q_facts.SOURCE_TRANSPORTS[s] for s in sharers}
+        if len(declared) == 1:
+            return declared.pop()
+        raise UqsError(
+            f"{source} is the shared credential of {', '.join(sharers)}, which declare "
+            f"different transports ({', '.join(sorted(declared))}) - add its row by hand, "
+            "naming the transport it is read over"
+        )
     try:
         return q_facts.SOURCE_TRANSPORTS[source]
     except KeyError:

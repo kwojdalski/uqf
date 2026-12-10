@@ -377,10 +377,10 @@
         if[not id=first .qetl.refprice.slice_cache; .qetl.refprice.slice_cache:(id;.qetl.variant.slice buffer)];
         last .qetl.refprice.slice_cache}[id]}
 
-/ A reader over the partitions of market_data mapped in the process behind a handle - the HDB, over IPC - or in this one: the
-/ primitives of mapped_books.q and mapped_windows.q run where the market is mapped, and what comes back is the instants' and
-/ the venues' prices, never the rows.
-/ @param h a handle to the process that maps market_data (a function, for a process that maps it itself)
+/ A reader over the partitions of market_data mapped in the process behind a handle - the HDB, over IPC - or in this one, given
+/ the HDB's directory (.qetl.source.hdb_call, #3488): the primitives of mapped_books.q and mapped_windows.q run where the market
+/ is mapped, and what comes back is the instants' and the venues' prices, never the rows.
+/ @param h a handle to the process that maps market_data (a function, for a process that maps it itself), or the HDB's directory
 / @return a dictionary of three functions, as memory returns
 / @eg key .qetl.refprice.hdb {value x}  ->  `events`windows`variants
 .qetl.refprice.hdb:{[h]
@@ -388,10 +388,10 @@
     sk:.qetl.refprice.skew;
     ev:{[h;o;sk;syms;venues;clock;f;t]
         a:`order`syms`venues`clock`from`to`skew!(o;syms;venues;clock;f;t;sk);
-        .qetl.source.ipc_call[h;{[a] .qetl.mapped.win.market_events a};enlist a]}[h;o;sk];
+        .qetl.source.mapped_call[h;{[a] .qetl.mapped.win.market_events a};enlist a]}[h;o;sk];
     wi:{[h;o;sk;spec;syms;times]
         a:(`order`syms`times`cap`skew!(o;syms;times;.qetl.refprice.cap;sk)),spec;
-        .qetl.source.ipc_call[h;{[a] .qetl.mapped.win.market a};enlist a]}[h;o;sk];
+        .qetl.source.mapped_call[h;{[a] .qetl.mapped.win.market a};enlist a]}[h;o;sk];
     va:{[h;sk;names;max_age;syms;times;clock]
         probes:distinct ([] sym:syms; time:times);
         r:.qetl.variant.read[h;probes;(min times)-max_age;sk;names;max_age];
