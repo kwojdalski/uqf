@@ -380,14 +380,22 @@ Every uqf process that changes an HDB goes through one coordinator for its root
   | the sym mutex                             | `<hdb>.write.sym`, around each enumeration against the sym file                         | a backfill's write, inside its claim; a TorQ WDB savedown or empty-table init                                                                                                                                                 |
 
 So two backfills of different tables write at the same time, and a compression
-holds off only the backfills of the tables it is compressing. A process that
-holds a claim takes nothing else on that root, only the sym mutex: an exclusive
-taker waiting for its claim to end keeps the root lock, so a second claim or an
-exclusive hold taken inside the first would wait on the taker, which waits on
-the claim, until one of the two waits runs out. A writer claims everything it
-needs in one claim. Whoever waits reports it at once and every 30 seconds,
-naming the holder and its operation. A holder that died is found by its pid and
-host and set aside.
+holds off only the backfills of the tables it is compressing.
+
+A claim is a write unless it says it is a read. A process reading the
+partitions' files directly takes a read claim on each `table/partition` it
+reads: reads of one partition run at once, and a read waits for a write that
+overlaps it, as a write waits for the read. A write that has to wait leaves a
+pending marker beside the claims, and a new read of what it waits for waits
+behind it, so a stream of readers cannot hold a writer off until its wait runs
+out. A claim recorded without a mode, by a process older than read claims, is
+taken as a write. A process that holds a claim takes nothing else on that root,
+only the sym mutex: an exclusive taker waiting for its claim to end keeps the
+root lock, so a second claim or an exclusive hold taken inside the first would
+wait on the taker, which waits on the claim, until one of the two waits runs
+out. A writer claims everything it needs in one claim. Whoever waits reports it
+at once and every 30 seconds, naming the holder and its operation. A holder that
+died is found by its pid and host and set aside.
 
 TorQ's writes are fenced in only in a stack uqs runs
 (`scripts/processes/uqs_hdb_fence.q`), not in an attached stack. End of day

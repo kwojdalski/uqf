@@ -20,6 +20,25 @@
 /   - A writer's write and keyed write claim `table/*` for the call: the staging area is swept per table,
 /     across every date (sweep_staging), so two writers of one table must not interleave.
 /   - A compression claims `table/date` for each table it compresses in a partition.
+/   - A reader of the partitions' files (the local transport) claims `table/date` for each date it reads,
+/     in READ mode (below).
+/ .
+/ MODES (#3488). A claim is a WRITE (every claim above but a reader's) or a READ. Two reads of one resource
+/ run at once; a write overlapping anything waits, and so does a read overlapping a write. A claim entry
+/ says `read in a `mode` file; one without (a claim recorded before modes existed, or one whose mode is
+/ not written yet) is a write - the reading that excludes more, so an old process never mistakes a write
+/ for something it may share.
+/ .
+/ WRITERS GO FIRST. A write waiting behind reads would otherwise wait for as long as new reads kept
+/ arriving, until its wait ran out. So a write that has to wait leaves a PENDING marker in the register
+/ (p.<pid>.<n>, owned and with its resources, as a claim's entry is), and a new read overlapping it waits
+/ behind it. The marker goes when the write is taken or gives up, and a dead writer's is removed as a dead
+/ claim is. An exclusive taker needs none: it keeps the root lock while it waits, so no claim of either
+/ mode begins.
+/ .
+/ A READER TAKES THE CLAIM FOR THE READ ALONE. A file it has taken out as a vector is its own from then on
+/ (a writer's rename or new file leaves the vector as it was), so it gives the claim back before it
+/ writes anything - holding it across its own write would be a second claim inside the first, below.
 / .
 / THE SYM FILE is not a claim but a mutex of its own, <root>.write.sym, taken only around .Q.en and only
 / by a process that already holds a claim (sym_locked). It is a LEAF: nothing is taken while it is held.
@@ -108,24 +127,55 @@
     r:@[read0;hsym `$e,"/resources";{[x] ()}];
     $[count r; `$r; enlist `$"*"]}
 
-/ Private: the entries of a register - c.<pid>.<n> - leaving out the scratch names try_take and a breaker
-/ make beside them.
+/ Private: the entries of a register of one kind - c.<pid>.<n> for claims, p.<pid>.<n> for writers
+/ waiting (pending) - leaving out the scratch names try_take and a breaker make beside them.
 / @private
-.qetl.io.claim_entries:{[reg]
+.qetl.io.register_entries:{[reg;kind]
     if[()~key hsym `$reg; :()];
     n:key hsym `$reg;
-    n:n where {[n] p:"." vs string n; (3=count p) and (enlist "c")~first p} each n;
+    n:n where {[kind;n] p:"." vs string n; (3=count p) and (enlist kind)~first p}[kind] each n;
     {[reg;n] reg,"/",string n}[reg] each n}
 
-/ Private: the live claims of other holders that overlap res, removing dead ones on the way. Called only
-/ holding the root lock. `pid` is this caller's holder: its own claims never count against it.
+/ Private: a register's claim entries.
 / @private
-.qetl.io.claim_blockers:{[root;res;pid]
-    es:.qetl.io.claim_entries .qetl.io.hdb_claims root;
+.qetl.io.claim_entries:{[reg] .qetl.io.register_entries[reg;"c"]}
+
+/ The modes a claim is taken in: a `read shares a resource with other reads, a `write with nothing.
+.qetl.io.claim_modes:`read`write
+
+/ Refuse what is not a claim mode.
+/ @param mode the candidate, a symbol
+/ @return mode
+/ @throws error naming the modes
+/ @eg .qetl.io.claim_mode_check `read  ->  `read
+.qetl.io.claim_mode_check:{[mode]
+    if[not mode in .qetl.io.claim_modes;
+        '"hdb claim: the mode is ",(" or " sv string .qetl.io.claim_modes)," - not ",string mode];
+    mode}
+
+/ Private: a claim entry's mode: `read when its entry says so, else `write (see MODES).
+/ @private
+.qetl.io.claim_mode:{[e] $[(enlist "read")~@[read0;hsym `$e,"/mode";{[x] ()}]; `read; `write]}
+
+/ Private: the live entries of one kind in root's register held by others than pid that overlap res,
+/ removing dead ones on the way.
+/ @private
+.qetl.io.live_overlapping:{[root;res;kind;pid]
+    es:.qetl.io.register_entries[.qetl.io.hdb_claims root;kind];
     es:es where not .qetl.job.bounded.state.remove_if_stale each es;
     mine:{[pid;e] .qetl.job.bounded.state.owned_by[.qetl.job.bounded.state.read_owner e;pid]}[pid] each es;
     es:es where not mine;
     es where {[res;e] .qetl.io.claims_overlap[res;.qetl.io.claim_resources e]}[res] each es}
+
+/ Private: what keeps a claim of `mode` on res from being taken: the live claims of other holders that
+/ overlap it - for a read only their writes - and, for a read, the writers waiting on an overlapping
+/ resource (WRITERS GO FIRST). Removes dead entries on the way. Called only holding the root lock. `pid`
+/ is this caller's holder: its own entries never count against it.
+/ @private
+.qetl.io.claim_blockers:{[root;res;mode;pid]
+    es:.qetl.io.live_overlapping[root;res;"c";pid];
+    if[`write=mode; :es];
+    (es where `write=.qetl.io.claim_mode each es),.qetl.io.live_overlapping[root;res;"p";pid]}
 
 / Private: give the root lock back that this process took for pid - its own, and no one else's (#3106). The root
 / lock is a take-and-give of an instant, but a holder slow enough to be judged dead has it broken and taken by
@@ -133,8 +183,8 @@
 / @private
 .qetl.io.gate_give:{[gate;pid] @[.qetl.job.bounded.state.release_lock_at[gate;];pid;{0b}]}
 
-/ Claim resources of a root for a holder, waiting up to `wait` while another holds an overlapping claim or
-/ the root lock.
+/ Claim resources of a root for a holder, to write, waiting up to `wait` while another holds an overlapping
+/ claim or the root lock: claim_take_as for a `write.
 / @param root the HDB root, a file symbol
 / @param res the resources (claim_check)
 / @param wait the longest to wait, a timespan
@@ -145,39 +195,76 @@
 /   and is given back by (root;pid)
 / @throws error when the claim cannot be made within the wait, naming the holder in the way
 / @eg .qetl.io.claim_give .qetl.io.claim_take[`:/tmp/uqf_eg_claims/hdb;`$"trade/2026.01.02";0D;.z.i]  ->  1b
-.qetl.io.claim_take:{[root;res;wait;pid]
+.qetl.io.claim_take:{[root;res;wait;pid] .qetl.io.claim_take_as[root;res;`write;wait;pid]}
+
+/ Claim resources of a root for a holder in a mode (MODES), waiting up to `wait` while what claim_blockers
+/ names is in the way or another holds the root lock. A write that waits leaves a pending marker, which
+/ holds new reads back until it is taken or gives up (WRITERS GO FIRST).
+/ @param root the HDB root, a file symbol
+/ @param res the resources (claim_check)
+/ @param mode `read or `write
+/ @param wait the longest to wait, a timespan
+/ @param pid the holder: .z.i, or the process this one claims for
+/ @return the claim's entry, for claim_give; "" when this process already holds the root exclusively
+/ @throws error when the claim cannot be made within the wait, naming the holder in the way
+/ @eg .qetl.io.claim_give .qetl.io.claim_take_as[`:/tmp/uqf_eg_claims/hdb;`$"trade/2026.01.02";`read;0D;.z.i]  ->  1b
+.qetl.io.claim_take_as:{[root;res;mode;wait;pid]
     res:.qetl.io.claim_check res;
+    mode:.qetl.io.claim_mode_check mode;
     gate:.qetl.io.hdb_lock root;
     / Already this process's exclusively (.qetl.io.locked): everything in it is, and there is nothing to record.
     if[(`$gate) in .qetl.io.holding; :""];
     reg:.qetl.io.hdb_claims root;
-    w:(.z.p;.z.p+wait;0Np);
-    / The gate is held only for the length of this call, by the process making it - .z.i, not `pid`,
-    / which names whose claim is recorded. exclusive_take holds it for `pid`, across calls.
+    w:(t;(t:.z.p)+wait;0Np);
+    / a write's pending marker, "" until it first has to wait; given up however this call ends
+    r:.qetl.io.claim_attempts[root;res;mode;pid;gate;reg;w];
+    .qetl.io.claim_give r 2;
+    if[not first r; 'r 1];
+    r 1}
+
+/ Private: claim_take_as's loop: (1b;entry;marker) once taken, (0b;error;marker) when refused - never a
+/ throw, so the caller always learns the marker it must give up. The gate is held only for the length of
+/ one attempt, by the process making it - .z.i, not `pid`, which names whose claim is recorded.
+/ exclusive_take holds it for `pid`, across calls.
+/ @private
+.qetl.io.claim_attempts:{[root;res;mode;pid;gate;reg;w]
+    marker:"";
     while[1b;
-        .qetl.job.bounded.state.take_lock_at[gate;0D|(w 1)-.z.p;.z.i];
-        in_way:@[.qetl.io.claim_blockers[root;res;];pid;{[g;e] .qetl.io.gate_give[g;.z.i]; 'e}[gate]];
+        took:.[{[gate;w] .qetl.job.bounded.state.take_lock_at[gate;0D|(w 1)-.z.p;.z.i]; 1b};(gate;w);{[e] e}];
+        if[not 1b~took; :(0b;took;marker)];
+        in_way:@[.qetl.io.claim_blockers[root;res;mode;];pid;{[e] (`err;e)}];
+        if[(2=count in_way) and `err~first in_way; .qetl.io.gate_give[gate;.z.i]; :(0b;last in_way;marker)];
         if[0=count in_way;
-            e:@[.qetl.io.claim_record[reg;res;];pid;{[g;e] .qetl.io.gate_give[g;.z.i]; 'e}[gate]];
+            e:@[.qetl.io.claim_record[reg;res;mode;"c";];pid;{[e] (`err;e)}];
             .qetl.io.gate_give[gate;.z.i];
+            if[`err~first e; :(0b;last e;marker)];
             .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;reg;w);::];
-            :e];
+            :(1b;e;marker)];
+        / a write that waits says so while it holds the gate, so no read decided after this one passes it
+        if[(`write=mode) and ""~marker;
+            m:@[.qetl.io.claim_record[reg;res;mode;"p";];pid;{[e] (`err;e)}];
+            if[`err~first m; .qetl.io.gate_give[gate;.z.i]; :(0b;last m;marker)];
+            marker:m];
         .qetl.io.gate_give[gate;.z.i];
         if[.z.p>w 1;
             .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;first in_way;w);::];
-            '"hdb claim: could not claim ",(", " sv string res)," within ",string[wait],
-             " - held by ",(.qetl.job.bounded.state.owner_desc first in_way)];
+            who:$[(enlist "p")~first "." vs last "/" vs first in_way; "a writer waiting for it is "; "held by "];
+            msg:"hdb claim: could not claim ",(", " sv string res),$[`read=mode; " to read"; ""]," within ",string[(w 1)-w 0];
+            :(0b;msg," - ",who,.qetl.job.bounded.state.owner_desc first in_way;marker)];
         w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;first in_way;w);w];
         system"sleep 0.05"]}
 
-/ Private: write a claim's entry - its owner, atomically with the directory, then its resources.
+/ Private: write a register entry - a claim (kind "c") or a writer's pending marker ("p"): its owner,
+/ atomically with the directory, then a read's mode, then its resources. Until they are written the entry
+/ reads as a write of everything (claim_mode, claim_resources): the reading that excludes more.
 / @private
-.qetl.io.claim_record:{[reg;res;pid]
-    e:reg,"/c.",string[pid],".",string "j"$.z.p;
+.qetl.io.claim_record:{[reg;res;mode;kind;pid]
+    e:reg,"/",kind,".",string[pid],".",string "j"$.z.p;
     / twice: the last claim's give may remove the register between the make and the take (claim_give)
     if[0<>{[reg;e;pid] .qetl.job.bounded.state.ensure_dir reg; .qetl.job.bounded.state.try_take[e;pid]}[reg;e;pid];
         .qetl.job.bounded.state.ensure_dir reg;
         if[0<>.qetl.job.bounded.state.try_take[e;pid]; '"hdb claim: could not record a claim at ",e]];
+    if[`read=mode; (hsym `$e,"/mode") 0: enlist "read"];
     (hsym `$e,"/resources") 0: string (),res;
     e}
 
@@ -194,7 +281,7 @@
     @[system;"rmdir ",.qetl.job.bounded.state.shell_word[(neg 1+count last "/" vs e)_e]," 2>/dev/null";::];
     1b}
 
-/ Run f . args holding a claim on res, giving it up however f ends - waiting up to the writers' wait,
+/ Run f . args holding a write claim on res, giving it up however f ends - waiting up to the writers' wait,
 / .qetl.io.hdb_lock_wait (claimed_within for another). With locks lifted (lift_locks) it runs f at once.
 / @param root the HDB root
 / @param res the resources
@@ -214,9 +301,36 @@
 / @return what f returns
 / @throws what f throws, after the claim is given up; or the claim's own error after the wait
 / @eg .qetl.io.claimed_within[`:/tmp/uqf_eg_claims/hdb;`$"trade/2026.01.02";0D;{x+1};enlist 1]  ->  2
-.qetl.io.claimed_within:{[root;res;wait;f;args]
-    if[.qetl.io.locks_lifted[]; .qetl.io.claim_check res; :f . args];
-    e:.qetl.io.claim_take[root;res;wait;.z.i];
+.qetl.io.claimed_within:{[root;res;wait;f;args] .qetl.io.claimed_as[root;res;`write;wait;f;args]}
+
+/ Run f . args holding a READ claim on res (MODES), giving it up however f ends - waiting up to the
+/ writers' wait, .qetl.io.lock_wait. What f returns must not reach back into the files: take each column
+/ out as a vector inside f (A READER TAKES THE CLAIM FOR THE READ ALONE).
+/ @param root the HDB root
+/ @param res the resources
+/ @param f the function
+/ @param args its arguments, a list
+/ @return what f returns
+/ @throws what f throws, after the claim is given up; or the claim's own error after the wait
+/ @eg .qetl.io.read_claimed[`:/tmp/uqf_eg_claims/hdb;`$"trade/2026.01.02";{x+1};enlist 1]  ->  2
+.qetl.io.read_claimed:{[root;res;f;args] .qetl.io.read_claimed_within[root;res;.qetl.io.lock_wait[];f;args]}
+
+/ read_claimed, waiting up to `wait` for the claim.
+/ @param root the HDB root
+/ @param res the resources
+/ @param wait the longest to wait for the claim, a timespan
+/ @param f the function
+/ @param args its arguments, a list
+/ @return what f returns
+/ @throws what f throws, after the claim is given up; or the claim's own error after the wait
+/ @eg .qetl.io.read_claimed_within[`:/tmp/uqf_eg_claims/hdb;`$"trade/2026.01.02";0D;{x+1};enlist 1]  ->  2
+.qetl.io.read_claimed_within:{[root;res;wait;f;args] .qetl.io.claimed_as[root;res;`read;wait;f;args]}
+
+/ Private: claimed_within or read_claimed_within, by mode.
+/ @private
+.qetl.io.claimed_as:{[root;res;mode;wait;f;args]
+    if[.qetl.io.locks_lifted[]; .qetl.io.claim_check res; .qetl.io.claim_mode_check mode; :f . args];
+    e:.qetl.io.claim_take_as[root;res;mode;wait;.z.i];
     r:@[{[fa] (1b;(fa 0) . fa 1)};(f;args);{[e] (0b;e)}];
     .qetl.io.claim_give e;
     if[not first r; 'last r];
@@ -236,7 +350,7 @@
     gate:.qetl.io.hdb_lock root;
     w:(.z.p;.z.p+wait;0Np);
     .qetl.job.bounded.state.take_lock_at[gate;wait;pid];
-    while[count in_way:@[.qetl.io.claim_blockers[root;`$"*";];pid;{[g;p;e] .qetl.io.gate_give[g;p]; 'e}[gate;pid]];
+    while[count in_way:@[.qetl.io.claim_blockers[root;`$"*";`write;];pid;{[g;p;e] .qetl.io.gate_give[g;p]; 'e}[gate;pid]];
         if[.z.p>w 1;
             .qetl.io.gate_give[gate;pid];
             .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;first in_way;w);::];

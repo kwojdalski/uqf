@@ -230,7 +230,10 @@ qetl.io,calendar_adopter,function,3,offset_ns adj_ns zone
 qetl.io,calendar_bound,function,1,opts
 qetl.io,claim_check,function,1,res
 qetl.io,claim_give,function,1,e
+qetl.io,claim_mode_check,function,1,mode
+qetl.io,claim_modes,value,,
 qetl.io,claim_take,function,4,root res wait pid
+qetl.io,claim_take_as,function,5,root res mode wait pid
 qetl.io,claimed,function,4,root res f args
 qetl.io,claimed_within,function,5,root res wait f args
 qetl.io,claims_overlap,function,2,a b
@@ -274,6 +277,8 @@ qetl.io,odbc,dict,,
 qetl.io,on_peachq,value,,
 qetl.io,optional,value,,
 qetl.io,parent_pid,function,1,
+qetl.io,read_claimed,function,4,root res f args
+qetl.io,read_claimed_within,function,5,root res wait f args
 qetl.io,recover,function,4,mgr target range_from range_to
 qetl.io,remote,dict,,
 qetl.io,require_eod_done,function,3,root target dates
