@@ -12,6 +12,7 @@ import shlex
 import shutil
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
@@ -85,6 +86,19 @@ def parse_run(words: Sequence[str]) -> check.Parsed:
     )
 
 
+def resolved(e: Entry) -> tuple[Entry, check.Parsed]:
+    """An entry as it runs, and its command parsed: an entry whose command is `preset run
+    PRESET ...` runs that preset (#3491) - as it is saved NOW, on its runtime, with the entry's
+    further words appended - so it is checked and fired as that command."""
+    parsed = parse_run(e.args)
+    if parsed.path != ("preset", "run"):
+        return e, parsed
+    from uqs.cli.preset.preset import compose
+
+    r, args, parsed = compose(e.args[2], e.args[3:])
+    return replace(e, run=shlex.join(args), runtime=r.runtime), parsed
+
+
 def _uqs() -> list[str]:
     """The absolute uqs to put on a crontab line, as words the line shell-quotes: this
     one, else the one on PATH, else this Python running the package."""
@@ -150,9 +164,11 @@ def add(
 
     COMMAND is parsed by uqs itself and must be `job backfill JOB ...` or
     `job run JOB --once`: a streaming job is supervised by TorQ, and a reaction
-    runs when its window is published. A backfill is run once with `--mode
-    plan`, so the stack must be up; with `--attachment`, a time inside its
-    end-of-day fence is refused. `uqs cron install` puts it in the crontab.
+    runs when its window is published. `preset run` and a preset's name schedules
+    that preset, checked as the command it runs; each firing runs it as it is saved
+    then. A backfill is run once with `--mode plan`, so the stack must be up; with
+    `--attachment`, a time inside its end-of-day fence is refused. `uqs cron
+    install` puts it in the crontab.
 
     e.g.
 
@@ -169,11 +185,12 @@ def add(
         e = entries.entry(name, cron, shlex.join(words), tz, runtime_from_env())
         if not schedule.next_runs(e.parsed, e.tz, now, 1):
             raise UqsError(f"{e.cron} never fires")
-        parsed = parse_run(e.args)
+        # a preset (`-- preset run ...`) is checked as the command it runs (#3491)
+        runs_as, parsed = resolved(e)
         check.refuse_unschedulable(parsed, job_rows(repo_root()), attach_config.names())
-        plan = check.run_plan(e, parsed, check.default_runner(repo_root()))
+        plan = check.run_plan(runs_as, parsed, check.default_runner(repo_root()))
         if plan is not None:
-            check.refuse_in_fence(e, plan, now)
+            check.refuse_in_fence(runs_as, plan, now)
         nexts = schedule.next_runs(e.parsed, e.tz, now, 1)
         if dry_run:
             console.print(f"{name}: {e.cron} {e.tz} - uqs {e.run} (next {nexts[0].isoformat()})")
@@ -308,10 +325,10 @@ def run(name: EntryArg) -> None:
     ):
         raise typer.Exit(code=0)
     try:
-        parsed = parse_run(e.args)
+        runs_as, parsed = resolved(e)
     except UqsError as exc:
         _die(exc)
-    raise typer.Exit(code=runs.run(e, parsed.path, repo_root()))
+    raise typer.Exit(code=runs.run(runs_as, parsed.path, repo_root()))
 
 
 StatusJson = json_opt(

@@ -1,0 +1,234 @@
+"""Presets (#3491): `uqs preset add PRESET -- COMMAND`, `uqs preset run PRESET [OPTIONS]`,
+list, show, remove, two layers, and a cron entry that runs one
+(`uqs cron add E --cron X -- preset run P`)."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+from plain_cli import PlainRunner
+
+from uqs import cli
+from uqs.cron import entries
+from uqs.paths import UqsError
+from uqs.preset import execute, store
+
+runner = PlainRunner()
+
+
+@pytest.fixture
+def places(tmp_path, monkeypatch):
+    """A machine directory and a repository of the test's own; every child uqs captured."""
+    monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path / "data"))
+    monkeypatch.delenv("UQS_ATTACH_DIR", raising=False)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.setattr(store, "repo_root", lambda: repo)
+    ran: list[dict] = []
+
+    class Done:
+        returncode = 3
+
+    def fake_run(argv, cwd, env, check):
+        ran.append({"argv": argv, "cwd": cwd, "env": env})
+        return Done()
+
+    monkeypatch.setattr(execute.subprocess, "run", fake_run)
+    return {"repo": repo, "machine": tmp_path / "data" / "runs", "ran": ran}
+
+
+def _uqs(*argv: str):
+    return runner.invoke(cli.app, list(argv), env={"COLUMNS": "200"})
+
+
+def _said(result, log_text=None) -> str:
+    text = result.output + (log_text() if log_text else "")
+    return " ".join(re.sub("[│╭╮╰╯─┃━┏┓┗┛┡┩└┘┌┐├┤┼]", " ", text).split())
+
+
+BACKFILL = ["job", "backfill", "demo_deals_backfill", "--last", "3d", "--source-version", "v1"]
+
+
+# --- the store ------------------------------------------------------------------------------------
+
+
+def test_a_machine_run_overrides_a_shared_one_whole(places):
+    (places["repo"] / "runs.toml").write_text(
+        '[a]\nrun = "job list"\nnote = "shared"\n[b]\nrun = "status"\n'
+    )
+    places["machine"].mkdir(parents=True)
+    (places["machine"] / "runs.toml").write_text('[a]\nrun = "job list --json"\n')
+    runs = store.load()
+    assert (runs["a"].run, runs["a"].layer, runs["a"].note) == ("job list --json", "machine", "")
+    assert (runs["b"].layer, runs["b"].runtime) == ("shared", "uqf")
+    assert store.overridden() == {"a"}
+
+
+@pytest.mark.parametrize(
+    ("text", "complaint"),
+    [
+        (
+            '[a]\nrun = "x"\ncron = "* * * * *"\n',
+            "takes `run`, and optionally `runtime` and `note`",
+        ),
+        ("[a]\nrun = 3\n", "`run` must be a string"),
+        ('[a]\nrun = ""\n', "`run` is empty"),
+        ('[a]\nrun = "x"\nruntime = "nope"\n', "is not a runtime"),
+        ('["Bad Name"]\nrun = "x"\n', "is not a preset name"),
+    ],
+)
+def test_a_malformed_file_is_refused_naming_what_is_wrong(places, text, complaint):
+    (places["repo"] / "runs.toml").write_text(text)
+    with pytest.raises(UqsError, match=re.escape(complaint)):
+        store.load()
+
+
+def test_an_outcome_is_recorded_and_the_last_one_read_back(places):
+    assert store.last_outcome("a") is None
+    store.record("a", {"exit_code": 1, "started": "s1", "ended": "e1"})
+    store.record("a", {"exit_code": 0, "started": "s2", "ended": "e2"})
+    assert store.last_outcome("a") == {"exit_code": 0, "started": "s2", "ended": "e2"}
+
+
+def test_a_repeated_option_clashes_and_a_repeatable_one_does_not():
+    class P:
+        def __init__(self, *opts, multiple=False, secondary=()):
+            self.opts, self.multiple, self.secondary_opts, self.count = (
+                list(opts),
+                multiple,
+                list(secondary),
+                False,
+            )
+
+    params = [
+        P("--from"),
+        P("--date", multiple=True),
+        P("--lock", secondary=("--no-lock",)),
+        P("job"),
+    ]
+    assert execute.clashes(params, ["--from", "x"], ["--from=y"]) == ["--from"]
+    assert execute.clashes(params, ["--date", "a"], ["--date", "b"]) == []
+    assert execute.clashes(params, ["--lock"], ["--no-lock"]) == ["--lock/--no-lock"]
+    assert execute.clashes(params, ["job"], ["job"]) == [], "an argument's name is not an option"
+
+
+# --- the command ----------------------------------------------------------------------------------
+
+
+def test_a_run_is_saved_checked_and_run_by_name(places):
+    result = _uqs("preset", "add", "catchup", "--note", "three days", "--", *BACKFILL)
+    assert result.exit_code == 0, result.output
+    saved = store.get("catchup")
+    assert (saved.args, saved.note, saved.layer) == (BACKFILL, "three days", "machine")
+    result = _uqs("preset", "run", "catchup", "--dry-run")
+    assert result.exit_code == 3, "the command's own exit code"
+    call = places["ran"][-1]
+    assert call["argv"][-len(BACKFILL) - 1 :] == [*BACKFILL, "--dry-run"], "the options appended"
+    assert (call["env"]["UQS_RUNTIME"], call["env"][execute.ENV]) == ("uqf", "catchup")
+    last = store.last_outcome("catchup")
+    assert last is not None
+    assert (last["exit_code"], last["command"]) == (3, ["uqs", *BACKFILL, "--dry-run"])
+
+
+def test_an_option_the_run_already_gives_is_refused_and_a_repeatable_one_appended(places, log_text):
+    day = [
+        "job",
+        "backfill",
+        "demo_deals_backfill",
+        "--date",
+        "2026-10-19",
+        "--source-version",
+        "v1",
+    ]
+    _uqs("preset", "add", "day", "--", *day)
+    result = _uqs("preset", "run", "day", "--source-version", "v2")
+    assert result.exit_code != 0
+    assert "preset day already gives --source-version" in _said(result, log_text)
+    assert not places["ran"], "nothing ran"
+    result = _uqs("preset", "run", "day", "--date", "2026-10-21")
+    assert result.exit_code == 3, result.output
+    assert places["ran"][-1]["argv"][-2:] == ["--date", "2026-10-21"]
+
+
+@pytest.mark.parametrize(
+    ("argv", "complaint"),
+    [
+        (["preset", "add", "a", "--", "job", "no-such-command"], "does not parse"),
+        (["preset", "add", "a", "--", "job"], "names a group, not a command"),
+        (["preset", "add", "a", "--", "job", "list", "--help"], "asks for help"),
+        (["preset", "add", "Bad", "--", "job", "list"], "is not a preset name"),
+        (
+            ["preset", "add", "b", "--", "preset", "run", "a"],
+            "runs a preset - save the command itself",
+        ),
+        (["preset", "run", "nosuch"], "nosuch is not a preset"),
+    ],
+)
+def test_what_add_and_run_refuse(places, argv, complaint, log_text):
+    store.save("machine", {"a": store.run("a", "job list")})
+    result = _uqs(*argv)
+    assert result.exit_code != 0
+    assert complaint in _said(result, log_text)
+
+
+def test_a_shared_run_is_saved_in_the_repository_and_a_machine_one_overrides_it(places):
+    assert _uqs("preset", "add", "jobs", "--shared", "--", "job", "list").exit_code == 0
+    assert "jobs" in store.load_layer("shared")
+    result = _uqs("preset", "add", "jobs", "--", "job", "list", "--json")
+    assert "overrides the shared preset jobs" in _said(result)
+    rows = json.loads(_uqs("preset", "list", "--json").output)["presets"]
+    assert [(r["run"], r["layer"]) for r in rows] == [("jobs", "machine (over shared)")]
+
+
+def test_show_and_remove(places, log_text):
+    _uqs("preset", "add", "jobs", "--shared", "--", "job", "list")
+    doc = json.loads(_uqs("preset", "show", "jobs", "--json").output)
+    assert (doc["command"], doc["layer"], doc["last"]) == ("uqs job list", "shared", None)
+    result = _uqs("preset", "remove", "jobs")
+    assert "is in the shared presets (with --shared)" in _said(result, log_text)
+    assert _uqs("preset", "remove", "jobs", "--shared").exit_code == 0
+    assert store.load() == {}
+
+
+def test_a_dry_run_add_saves_nothing(places):
+    result = _uqs("preset", "add", "jobs", "--dry-run", "--", "job", "list")
+    assert result.exit_code == 0
+    assert "would save jobs" in _said(result)
+    assert store.load() == {}
+
+
+# --- cron ---------------------------------------------------------------------------------------
+
+
+def test_a_cron_entry_runs_the_saved_run_as_it_is_saved_then(places):
+    from uqs.cli.cron.cron import resolved
+
+    store.save("machine", {"catchup": store.run("catchup", " ".join(BACKFILL), "uqf")})
+    e = entries.entry("daily", "10 6 * * 1-5", "preset run catchup --date 2026-10-19")
+    runs_as, parsed = resolved(e)
+    assert parsed.path == ("job", "backfill")
+    assert runs_as.args == [*BACKFILL, "--date", "2026-10-19"]
+    assert runs_as.name == "daily", "its outcomes stay the entry's"
+    store.save(
+        "machine", {"catchup": store.run("catchup", " ".join(BACKFILL[:-1] + ["v2"]), "uqf")}
+    )
+    assert resolved(e)[0].args[-3:] == ["v2", "--date", "2026-10-19"], (
+        "an edit to the run reaches the entry"
+    )
+
+
+def test_cron_refuses_a_saved_run_that_is_not_schedulable(places, monkeypatch, log_text):
+    monkeypatch.setattr("uqs.cron.entries.directory", lambda: places["machine"].parent / "cron")
+    store.save("machine", {"jobs": store.run("jobs", "job list")})
+    result = _uqs("cron", "add", "nightly", "--cron", "0 1 * * *", "--", "preset", "run", "jobs")
+    assert result.exit_code != 0
+    assert "job list" in _said(result, log_text) or "schedul" in _said(result, log_text)
+
+
+def test_the_tree_ships_a_shared_runs_file_that_loads():
+    repo = Path(__file__).resolve().parents[3]
+    shared = store.load_layer("shared", repo=repo)
+    assert shared, "runs.toml at the repository root names the shared runs"

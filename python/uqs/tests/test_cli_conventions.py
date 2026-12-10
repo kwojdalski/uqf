@@ -667,6 +667,9 @@ OPTIONS = {
         "reach the server first; save nothing it cannot reach", r"^reach the server first"
     ),
     "--reason": Meaning("why an --override is acceptable", r"--override"),
+    "--shared": Meaning(
+        "the repository's tracked presets, not this machine's", r"tracked runs\.toml"
+    ),
     "--release": Meaning("a release on the server, by name - not a path", r"^the release\b"),
     "--remote-user": Meaning("run as this account through sudo", r"sudo"),
     "--rename": Meaning("rename a column", r"rename"),
@@ -1190,7 +1193,7 @@ def test_rule5_the_marks_beyond_an_effect_are_declared_where_their_command_is():
     commands (`safety.marked`), which `uqs --target` reads too - so a new
     command with one of these properties cannot skip being confirmed."""
     assert set(OWN_OUTPUT) == {"activity export", "cron run", "exec",
-                               "job attachment contract export", "setup odbc env",
+                               "job attachment contract export", "preset run", "setup odbc env",
                                "target shell"}  # fmt: skip
     assert set(NO_DRY_RUN) == {"query"}
     starts = set(_marked("dry_run_starts"))
@@ -2088,7 +2091,7 @@ VOCABULARY = {
     "PROC", "JOB", "TARGET", "TABLE", "DATASET", "SOURCE", "KIND", "EXPR", "FIELD",
     "VALUE", "PARTITION", "RUNTIME", "RUN", "ATTACHMENT", "FILE", "CONNECTOR",
     "PACKAGE", "ARTIFACT", "COMPONENT", "BUNDLE", "KEY", "CHANGE", "NEW", "PUSH", "SNAPSHOT_ID",
-    "ENTRY", "COMMAND",
+    "ENTRY", "COMMAND", "PRESET",
     "SEGMENTATION",
 }  # fmt: skip
 #: Placeholders the vocabulary replaced: in help they may only name a command's

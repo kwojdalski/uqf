@@ -149,7 +149,7 @@ KNOWN = re.compile(
     r"|^(README\.md|CHANGELOG\.md|CLAUDE\.md|CONTRIBUTING\.md|LICENSE|LICENSING\.md|install\.sh"
     r"|\.env\.example|\.gitattributes|\.gitignore|\.kodiak\.toml|\.panache\.toml"
     r"|\.pre-commit-config\.yaml"
-    r"|\.qlinter-version|\.qlinter\.toml|conftest\.py|pyproject\.toml|uv\.lock)$"
+    r"|\.qlinter-version|\.qlinter\.toml|conftest\.py|pyproject\.toml|runs\.toml|uv\.lock)$"
 )
 
 #: The groups after the always-run hooks job, in report order, by job title.

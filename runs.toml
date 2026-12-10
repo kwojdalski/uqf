@@ -1,0 +1,16 @@
+# Shared saved runs: a uqs command saved under a name, run with `uqs run NAME` (#3491).
+#
+#   [NAME]
+#   run     = "..."       # the uqs command, exactly as typed after `uqs`
+#   runtime = "uqf"       # the runtime it runs on
+#   note    = "..."       # optional
+#
+# This file is tracked: runs here are the tree's, for everyone. `uqs run add NAME -- COMMAND`
+# saves a run on this machine instead (beside the cron entries), and `--shared` writes here.
+# A machine run of the same name overrides one here. What a job always uses - its declared
+# source_version, on_conflict, settings - belongs in its declaration, not in a run.
+
+[demo-deals-catchup]
+run = "job backfill demo_deals_backfill --last 3d --source-version v1 --fixture"
+runtime = "uqf"
+note = "the demo deals' last three days, on the fixture"

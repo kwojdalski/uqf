@@ -122,6 +122,11 @@ def _odbc_home(sb: Sandbox) -> None:
     (sb.home / "qhome").mkdir()
 
 
+def _preset(sb: Sandbox) -> None:
+    """One saved preset, under the sandbox's data root (#3491)."""
+    _uqs("preset", "add", "p1", "--", "job", "list")(sb)
+
+
 def _cron_entry(sb: Sandbox) -> None:
     """One saved `uqs cron` entry, under the sandbox's data root."""
     _uqs("cron", "add", "e1", "--cron", "0 6 * * *", "--", "job", "run", "demo_deals_feed",
@@ -189,6 +194,8 @@ CASES = [
     ),  # fmt: skip
     Case("cron install", (), _cron_entry),
     Case("cron remove", ("e1",), _cron_entry),
+    Case("preset add", ("p1",), after=("--", "job", "list")),
+    Case("preset remove", ("p1",), _preset),
     Case("connector start", ("kafka",)),
     Case("connector stop", ("kafka",)),
     Case("connector restart", ("kafka",)),

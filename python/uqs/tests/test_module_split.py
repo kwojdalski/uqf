@@ -147,6 +147,9 @@ ALLOWED_IMPORTS = {
     # scheduled uqs commands (#2987): the entries sit beside the attachments (stack);
     # what `run` means is handed in by the CLI, so nothing above it but the CLI.
     "cron": {"generated", "model", "stack"},
+    # presets (#3491): a uqs command saved under a name, kept beside the cron entries (stack)
+    # and its outcomes rotated as theirs are (cron); parsing one is the CLI's.
+    "preset": {"generated", "model", "stack", "cron"},
     "cli": {
         "generated",
         "model",
@@ -157,6 +160,7 @@ ALLOWED_IMPORTS = {
         "deploy",
         "attach",
         "cron",
+        "preset",
     },  # fmt: skip
 }
 
