@@ -39,8 +39,6 @@ from uqs.stack import attach_state
 FILE = "runs.toml"
 #: A run's name: the attachments' rule, so it is safe in a file name.
 NAME = attach_state.NAME
-#: Names `uqs preset` would read as one of its own words.
-RESERVED = frozenset()
 _KEYS = {"run", "runtime", "note"}
 LOCK_WAIT_SECONDS = 30.0
 #: The layers, most significant first.

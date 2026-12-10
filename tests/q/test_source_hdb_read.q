@@ -232,3 +232,59 @@
     .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims root;0;"none after"];
     .qunit.assertThrows[.qetl.source.hdb_call[root;`market_data;{[x] '"boom"};];enlist 0;"boom";"an error comes out"];
     .qunit.assertEquals[(.qetl.mapped.store;count .qetl.io.claim_entries .qetl.io.hdb_claims root);(();0);"with the readers and the claim put back"]};
+
+/ --- the acceptance of #3488: no read claim held while writing, and a backfill the same over either transport ---------
+
+/ A backfill of hdb_book_liquidity_1m over two hours of 2026.10.09, its source's shared credential set to `cred`: what it
+/ wrote, sorted by its key.
+.qt.qetl.source.hdb_read.backfill:{[cred]
+    .qt.support.reset_coverage_ledger[];
+    .qetl.cfg.reset[];
+    w:`hdb_book_liquidity_1m_backfill;
+    .qetl.job.bounded.state.release_lock w;
+    .qetl.job.bounded.state.clear_checkpoint w;
+    `book_liquidity_1m set 0#.qetl.plant.shape `book_liquidity_1m;
+    setenv[`UQF_SOURCE_CRED_HDB;cred];
+    .qpipe.job.hdb_book_liquidity_1m_backfill.init[`source_version`range_from`range_to!(`v1;2026.10.09D10:00;2026.10.09D12:00)];
+    r:.qpipe.job.hdb_book_liquidity_1m_backfill.run[];
+    .qpipe.job.hdb_book_liquidity_1m_backfill.cleanup[];
+    setenv[`UQF_SOURCE_CRED_HDB;""];
+    (r`state;`sym`source`req_size`bar_start xasc value `book_liquidity_1m)}
+
+.qt.qetl.source.hdb_read.test_a_backfill_from_the_files_holds_no_read_claim_while_it_writes:{[t]
+    root:.qt.qetl.source.hdb_read.root;
+    other:"J"$first system"ps -o ppid= -p ",string .z.i;
+    real:.qetl.io.write_keyed;
+    .qt.qetl.source.hdb_read.at_write:();
+    / at every write: the claims on the HDB read, and whether end of day - another holder - takes the HDB at once
+    .qetl.io.write_keyed:{[real;root;other;m;t;b;o]
+        held:.qetl.io.claim_entries .qetl.io.hdb_claims root;
+        eod:.[{[r;p] .qetl.io.exclusive_take[r;0D;p]; .qetl.io.exclusive_give[r;p]; 1b};(root;other);{[e] 0b}];
+        .qt.qetl.source.hdb_read.at_write,:enlist (count held;eod);
+        real[m;t;b;o]}[real;root;other];
+    r:@[.qt.qetl.source.hdb_read.backfill;.qt.qetl.source.hdb_read.dir[];{[e] (`threw;e)}];
+    .qetl.io.write_keyed:real;
+    .qunit.assertEquals[first r;`completed;"the backfill read the files and completed"];
+    .qunit.assertTrue[0<count .qt.qetl.source.hdb_read.at_write;"it wrote"];
+    .qunit.assertEquals[distinct .qt.qetl.source.hdb_read.at_write;enlist (0;1b);
+        "no read claim held at any write, and end of day took the HDB at once each time"]};
+
+/ An HDB process over the test's HDB, on a port of its own: its pid and port.
+.qt.qetl.source.hdb_read.serve:{[]
+    port:20000+.z.i mod 20000;
+    pid:"J"$first system "(",(first .z.X)," ",.qt.qetl.source.hdb_read.dir[]," -p ",string[port]," -q </dev/null >/dev/null 2>&1 & echo $!)";
+    / up when it answers: a few seconds at most
+    n:0; h:0Ni;
+    while[(null h) and n<100; h:@[hopen;(`$"::",string port;1000);{[e] 0Ni}]; if[null h; system"sleep 0.1"]; n+:1];
+    if[null h; system"kill ",string pid; '"the test HDB process did not answer on ",string port];
+    hclose h;
+    (pid;port)}
+
+.qt.qetl.source.hdb_read.test_a_backfill_writes_the_same_rows_over_ipc_as_from_the_files:{[t]
+    s:.qt.qetl.source.hdb_read.serve[];
+    remote:@[.qt.qetl.source.hdb_read.backfill;"localhost:",string s 1;{[e] (`threw;e)}];
+    system"kill ",string first s;
+    local:.qt.qetl.source.hdb_read.backfill .qt.qetl.source.hdb_read.dir[];
+    .qunit.assertEquals[(first remote;first local);`completed`completed;"both runs completed"];
+    .qunit.assertTrue[0<count last local;"and wrote minutes"];
+    .qunit.assertEquals[last local;last remote;"the same rows, row for row, whichever transport read the HDB"]};
