@@ -386,7 +386,19 @@ jobs:
         timeout-minutes: 10
         # tests/qrun/test_q_suite.py drives it (#1808), and --require-q peachq
         # fails it, rather than skipping, should PeachQ not be had.
+        # every test's outcome, gathered (scripts/peachq/full_suite.py), kept below
+        env:
+          UQF_PEACHQ_RESULTS: ${{ runner.temp }}/peachq-q-results.tsv
         run: QCMD="$PEACHQ_BIN" uv run pytest -q -rs --require-q peachq -m "q_suite and peachq" tests/qrun/test_q_suite.py
+      - name: Keep every q test's outcome on PeachQ
+        # one line per test, its status and detail: what a test's own pass on Linux is read back from (#3488)
+        if: ${{ !cancelled() && env.PEACHQ_BIN != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: peachq-q-results
+          path: ${{ runner.temp }}/peachq-q-results.tsv
+          if-no-files-found: warn
+          retention-days: 30
 
   peachq-python:
     name: PeachQ Python tests (${{ matrix.shard }}/${{ strategy.job-total }})

@@ -41,6 +41,9 @@ FILE = "runs.toml"
 NAME = attach_state.NAME
 _KEYS = {"run", "runtime", "note"}
 LOCK_WAIT_SECONDS = 30.0
+#: `uqs preset`'s own commands: a preset is never named as one, so `uqs preset list` is always the
+#: listing and never reads like running a preset - and the name stays free for a shorthand later.
+RESERVED = frozenset({"add", "run", "list", "show", "remove"})
 #: The layers, most significant first.
 LAYERS = ("machine", "shared")
 
@@ -81,6 +84,11 @@ def check_name(name: str) -> str:
         raise UqsError(
             f"{name!r} is not a preset name - lowercase letters, digits and '-', "
             "starting with a letter"
+        )
+    if name in RESERVED:
+        raise UqsError(
+            f"{name!r} is one of `uqs preset`'s own commands ({', '.join(sorted(RESERVED))}) - "
+            "name the preset otherwise"
         )
     return name
 

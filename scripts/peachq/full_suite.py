@@ -224,9 +224,11 @@ def run_shards(
     for tree, mine in shards:
         failures = tree.parent / f"{tree.name}.failures.txt"
         failures.unlink(missing_ok=True)  # only this run's may count
+        results = tree.parent / f"{tree.name}.results.tsv"
+        results.unlink(missing_ok=True)
         procs.append((tree, failures, subprocess.Popen(
             [q, "tests/run_tests.q", "-q", "-files", ",".join(mine)], cwd=tree,
-            env={**env, "UQF_TEST_FAILURES": str(failures)},
+            env={**env, "UQF_TEST_FAILURES": str(failures), "UQF_TEST_RESULTS": str(results)},
         )))  # fmt: skip
     merged: dict[str, str] = {}
     missing = []
@@ -241,10 +243,28 @@ def run_shards(
             missing.append(f"{tree.name} (exit {code})")
             continue
         merged.update(read_failures(failures))
+    keep_results([tree.parent / f"{tree.name}.results.tsv" for tree, _, _ in procs])
     if missing:
         print(f"these shards did not finish loading: {', '.join(missing)}", file=sys.stderr)
         return None
     return merged
+
+
+#: Where a run gathers every test's outcome, when set: CI keeps it, so a test's own pass on
+#: PeachQ - not only the build's - can be read back (#3488).
+RESULTS_ENV = "UQF_PEACHQ_RESULTS"
+
+
+def keep_results(files: list[Path]) -> Path | None:
+    """Every test's outcome the suite wrote, one line each, gathered into $UQF_PEACHQ_RESULTS
+    when it is set; the file, or None when it is not set."""
+    target = os.environ.get(RESULTS_ENV, "").strip()
+    if not target:
+        return None
+    out = Path(target)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("".join(f.read_text() for f in files if f.is_file()))
+    return out
 
 
 def run(
@@ -270,7 +290,10 @@ def run(
             return 1 if merged is None else report(merged, gaps, recorded, here)
         failures = work / "failures.txt"
         failures.unlink(missing_ok=True)  # a --keep tree's last run must not count (#3192)
-        env = {**os.environ, "QCMD": q, "UQF_TEST_FAILURES": str(failures)}
+        results = work / "results.tsv"
+        results.unlink(missing_ok=True)
+        env = {**os.environ, "QCMD": q, "UQF_TEST_FAILURES": str(failures),
+               "UQF_TEST_RESULTS": str(results)}  # fmt: skip
         try:
             r = subprocess.run(
                 [q, "tests/run_tests.q", "-q"],
@@ -279,6 +302,7 @@ def run(
             code: int | str = r.returncode
         except subprocess.TimeoutExpired:
             code = f"nothing: it timed out after {timeout:g}s"
+        keep_results([results])
         if not failures.exists():
             print(f"the suite exited {code} without writing its failures - it did not "
                   "finish loading", file=sys.stderr)  # fmt: skip
