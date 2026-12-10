@@ -103,6 +103,31 @@
 / @eg .qetl.source.ipc_call[{value x};{[c] c+1};enlist 41] -> 42
 .qetl.source.ipc_call:{[h;f;args] .qetl.source.traced_ipc[h;f;args;enlist[`args]!enlist args]}
 
+/ Run f . args where the stack's HDB is, for a source's query (#3488): on the HDB process over IPC (ipc_call), or, given the
+/ HDB's directory, in this process as the local transport runs it - under a read claim on the tables f reads, the mapped readers
+/ pointed at the directory and the HDB's sym file as `sym`, both put back however f ends. What f computes is the same either
+/ way: the mapped readers read their partitions through one provider (mapped_books.q's WHERE THE BOOKS ARE). f must return
+/ what it read copied out, not views of the files: the claim ends with the call.
+/ @param h the source's handle: the HDB root as a file symbol (local), or a handle to the HDB process
+/ @param reads the tables f reads, claimed whole for the call when it runs here
+/ @param f the function, as ipc_call takes it
+/ @param args its arguments, a list
+/ @return what f returns
+/ @throws what f throws
+/ @eg .qetl.source.hdb_call[{value x};`market_data;{[a] a+1};enlist 1]  ->  2
+.qetl.source.hdb_call:{[h;reads;f;args]
+    if[not -11h=type h; :.qetl.source.ipc_call[h;f;args]];
+    (first .qetl.source.hdb_callers`local)[h;reads;f;args]}
+
+/ hdb_call for a function of the mapped readers (mapped_books.q, mapped_windows.q, mapped_depth.q): it reads the table they
+/ search, market_data, and that is what it claims when it runs here.
+/ @param h the source's handle, as hdb_call takes it
+/ @param f the function, as ipc_call takes it
+/ @param args its arguments, a list
+/ @return what f returns
+/ @eg .qetl.source.mapped_call[{value x};{[a] a+1};enlist 1]  ->  2
+.qetl.source.mapped_call:{[h;f;args] .qetl.source.hdb_call[h;`market_data;f;args]}
+
 / Private: send `f` with `args` over `h` as a logged query (.qetl.query.run):
 / at TRACE with `shown` beside the call - before it is sent, and with the rows
 / and milliseconds, or the error, when it comes back; with the queries switch

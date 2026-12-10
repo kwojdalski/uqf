@@ -88,7 +88,7 @@
         ix:where (b`date)=d;
         / date-only: every column stays mapped, and indexing it by rid reads those rows' pages
         wanted:distinct `bid`ask,cs;
-        m:.qetl.query.local[`storage;{[wanted;d] ?[`market_data;enlist (=;`date;d);0b;wanted!wanted]};(wanted;d)];
+        m:.qetl.mapped.part[wanted!wanted;d];
         rid:(b`rid) ix;
         .qetl.mapped.depth_reads+:count rid;
         lie:"depth_at: a rid does not point at the row its flat top describes in the partition of ",string[d]," - its rid column was not assigned by the sort";
@@ -189,7 +189,7 @@
     if[0=count p; :.qetl.mapped.arrange[o;.qetl.mapped.window_empty o]];
     lo_d:(`date$(min p ac)-reach)-arg`skew;
     hi_d:(`date$max p ac)+arg`skew;
-    have:asc exec distinct date from select date from `market_data where date within (lo_d;hi_d);
+    have:.qetl.mapped.dates[lo_d;hi_d];
     parts:.qetl.mapped.win.market_parts[o;lo_d;hi_d];
     if[(count have)<>count parts; '"window_books: the partitions changed while they were read"];
     pr:flip (ks,`t0`t1)!(({[p;c] p c}[p] each ks),(enlist (p ac)-reach),enlist p ac);

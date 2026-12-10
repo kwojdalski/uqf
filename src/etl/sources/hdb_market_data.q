@@ -14,8 +14,17 @@
 / Only the columns the calculation reads are fetched; which of the books are
 / eligible (FX only) is the calculation's decision, not the query's.
 / .
-/ Live: export UQF_SOURCE_CRED_HDB_MARKET_DATA=localhost:<hdb1's port> in the
-/ shell `uqs job backfill` runs from. Without it, the fixture below is used.
+/ READ OVER IPC OR FROM THE FILES (#3488). The query is one read
+/ (.qetl.source.hdb_read): over a handle to an HDB process it is a select there;
+/ given the HDB's directory it is read from the partitions themselves - mapped,
+/ under a read claim on each date, refusing a date a writer has not finished -
+/ so a backfill needs no HDB process at all.
+/ .
+/ Live: the stack's HDB, shared by the sources that read it (shared_credential
+/ `hdb): export UQF_SOURCE_CRED_HDB=localhost:<hdb1's port> (over IPC) or
+/ UQF_SOURCE_CRED_HDB=/path/to/hdb (from the files), or give `hdb` a row in
+/ sources.csv. UQF_SOURCE_CRED_HDB_MARKET_DATA, or a row of its own, points this
+/ source alone elsewhere. Without any, the fixture below is used.
 
 \d .
 
@@ -35,18 +44,18 @@
 / .u.upd stamps `time` in UTC, and the sources' own stamps are UTC.
 .qpipe.source.hdb_market_data.tz:`UTC
 
-/ The window's books, from the HDB. Parameterised, half-open on source_time; the
-/ table is date-partitioned, so the partition is constrained first, one date
-/ either side for the reason in the header.
-/ @param h an open handle to the HDB
+/ What the query reads: the columns, half-open on source_time, one date either
+/ side for the reason in the header, and only partitions their writer finished.
+.qpipe.source.hdb_market_data.read:`table`columns`time`date_skew`finished!(
+    `market_data;.qpipe.source.hdb_market_data.columns;`source_time;1;1b)
+
+/ The window's books, from the HDB, over IPC or from its files (see the header).
+/ @param h a handle to the HDB process, or the HDB's directory
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return the books, by source_time
 .qpipe.source.hdb_market_data.query:{[h;range_from;range_to]
-    .qetl.source.ipc[h;{[from_ts;to_ts]
-        `source_time xasc select source_time, sym, source, market, bid_prices, bid_sizes, ask_prices, ask_sizes from `market_data
-            where date within (-1 1)+`date$(from_ts;to_ts-1), source_time>=from_ts, source_time<to_ts
-      };range_from;range_to]}
+    `source_time xasc .qetl.source.hdb_read[h;.qpipe.source.hdb_market_data.read;range_from;range_to]}
 
 / The fixture's books: the liquidity example of book_liquidity_1m.q (UQFDEPTH twice in
 / the 10:00 minute and once on 10:01:00, a crypto book and a malformed LP_B book),
@@ -63,7 +72,7 @@
         ask_sizes:(2e6 4e6;enlist 1f;1e6 6e6;1e6 1e6;enlist 1e6;enlist 1e6))}
 
 .qetl.source.define[.qpipe.source.hdb_market_data.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz!
-    (.qpipe.source.hdb_market_data.source_name;`market_data;.qpipe.source.hdb_market_data.time_column;.qpipe.source.hdb_market_data.row_key;.qpipe.source.hdb_market_data.columns;.qpipe.source.hdb_market_data.types;.qpipe.source.hdb_market_data.query;.qpipe.source.hdb_market_data.fixture;.qpipe.source.hdb_market_data.tz)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`transports`shared_credential!
+    (.qpipe.source.hdb_market_data.source_name;`market_data;.qpipe.source.hdb_market_data.time_column;.qpipe.source.hdb_market_data.row_key;.qpipe.source.hdb_market_data.columns;.qpipe.source.hdb_market_data.types;.qpipe.source.hdb_market_data.query;.qpipe.source.hdb_market_data.fixture;.qpipe.source.hdb_market_data.tz;`ipc`local;`hdb)];
 
 \d .

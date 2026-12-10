@@ -216,20 +216,26 @@
     p:"j"$vals?syms;
     p where p<count vals}
 
-/ Private: what a read asks for, as a dictionary: table, columns (every one when empty), time (the window
-/ column, ` for whole partitions), syms and sym_column (` and empty for every row), limit (0N for all).
-/ A table name alone, or (name;columns), are whole partitions.
-/ @private
-.qetl.source.local_spec:{[spec]
-    d:`table`columns`time`syms`sym_column`finished`limit!(`;`symbol$();`;`symbol$();`;0b;0N);
+/ What a read asks for, as a dictionary with every key: table, columns (every one when empty), time (the
+/ window column, ` for whole partitions), syms and sym_column (` and empty for every row), finished,
+/ date_skew and limit (0N for all). A table name alone, or (name;columns), are whole partitions. The one
+/ vocabulary of a read, whichever transport serves it (.qetl.source.hdb_read).
+/ @param spec a table name, (name;columns), or a dictionary of some of those keys
+/ @return the dictionary, every key present
+/ @throws error naming a key that is not one, or a value of the wrong kind
+/ @eg (.qetl.source.read_spec `table`time!(`trades;`time))`columns`time`date_skew  ->  (`symbol$();`time;0)
+.qetl.source.read_spec:{[spec]
+    d:`table`columns`time`syms`sym_column`finished`date_skew`limit!(`;`symbol$();`;`symbol$();`;0b;0;0N);
     if[-11h=type spec; :@[d;`table;:;spec]];
     if[(0h=type spec) and 2=count spec; :d,`table`columns!(first spec;(),spec 1)];
     if[not 99h=type spec; '"local: read takes a table name, (name;columns) or a dictionary of table, columns, time, syms, sym_column"];
     if[count bad:key[spec] except key d;
-        '"local: read takes table, columns, time, syms, sym_column, finished - not ",", " sv string bad];
+        '"local: read takes table, columns, time, syms, sym_column, finished, date_skew - not ",", " sv string bad];
     d:d,spec;
     if[not -11h=type d`table; '"local: read's table is a symbol, the table's name"];
     if[not -1h=type d`finished; '"local: read's finished is a boolean"];
+    if[not (type d`date_skew) in -5 -6 -7h; '"local: read's date_skew is a whole number of days"];
+    if[0>d`date_skew; '"local: read's date_skew is 0 or more"];
     d[`columns`syms]:(),/:d`columns`syms;
     if[(count d`syms) and null d`sym_column; d[`sym_column]:`sym];
     d}
@@ -266,7 +272,11 @@
 .qetl.source.local_claimed:{[root;table;dates;f;args]
     .qetl.source.local_domains:(`symbol$())!();
     if[0=count dates; :f . args];
-    res:`$(string[table],"/"),/:string distinct dates;
+    .qetl.source.local_claimed_res[root;`$(string[table],"/"),/:string distinct dates;f;args]}
+
+/ Private: local_claimed over named resources (`table/date` or `table/*`), refusing a root whose claims cannot be recorded by name.
+/ @private
+.qetl.source.local_claimed_res:{[root;res;f;args]
     .[.qetl.io.read_claimed;(root;res;f;args);{[root;e]
         if[(e like "hdb claim: could not record a claim*") or e like "lock: cannot create a lock*";
             / short, the remedy first: q cuts a signalled error at 255 characters
@@ -277,7 +287,7 @@
 / Private: one partition of one table, its first `n` rows (0N for all), claimed and as local_window reads it.
 / @private
 .qetl.source.local_partition:{[root;table;want;n;part]
-    s:@[.qetl.source.local_spec (table;want);`limit;:;n];
+    s:@[.qetl.source.read_spec (table;want);`limit;:;n];
     .qetl.source.local_claimed[root;table;enlist part`date;.qetl.source.local_window;(root;s;0Np;0Np;part)]}
 
 / The rows of `table` from every date partition that [range_from;range_to) touches, mapped and claimed
@@ -285,8 +295,9 @@
 / @param root the HDB directory, as a file symbol
 / @param spec the table's name; or (name; the columns to read); or a dictionary: table, and optionally
 /   columns, time (the window column: only the rows in [range_from;range_to)), syms (only the rows of
-/   these symbols), sym_column (the column they are in, `sym by default) and finished (1b refuses a
-/   partition a writer has not finished - FINISHED)
+/   these symbols), sym_column (the column they are in, `sym by default), finished (1b refuses a
+/   partition a writer has not finished - FINISHED) and date_skew (days either side to read too: a
+/   window column on another clock than the partitions' reaches the neighbouring dates)
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return a plain table, attributes not kept: whole partitions without `time`, else the window's rows;
@@ -294,10 +305,12 @@
 / @throws error when no partition anywhere in the HDB holds the table, a requested column is not in it,
 /   or the partitions cannot be claimed
 .qetl.source.local_read:{[root;spec;range_from;range_to]
-    s:.qetl.source.local_spec spec;
+    s:.qetl.source.read_spec spec;
     / range_to is EXCLUSIVE: a window ending at midnight touches no part of the
     / next day, so its partition is not read.
-    ps:.qetl.source.local_parts[root;`date$range_from;`date$range_to-1];
+    / date_skew reaches the dates either side: rows stamped by another clock than the partition's
+    k:"j"$s`date_skew;
+    ps:.qetl.source.local_parts[root;(`date$range_from)-k;k+`date$range_to-1];
     parts:.qetl.source.local_claimed[root;s`table;ps`date;{[root;s;a;b;ps] .qetl.source.local_window[root;s;a;b] each ps};
         (root;s;range_from;range_to;ps)];
     keep:where 0<count each parts;
@@ -363,6 +376,55 @@
     say:{[root;f;a;b] (`local;(last "/" vs 1_string root)," [",string[a],"; ",string[b],") through ",.qetl.query.call_text f)}[root;f;range_from;range_to];
     .qetl.query.run[`channel`transport`target`f`args`describe`shown!(`source;`local;`local;f;(read;range_from;range_to);say;`range_from`range_to!(range_from;range_to));
         {[f;a;unused_u] .[f;a]}[f;(read;range_from;range_to)]]}
+
+/ The mapped readers' provider over an HDB's directory (mapped_books.q's WHERE THE BOOKS ARE): the dates holding market_data,
+/ one date's partition with each column file mapped, and the newest partition's columns. A date held in two segments is refused:
+/ joining them would copy every column.
+/ @param root the HDB directory, as a file symbol
+/ @return the dictionary of three functions .qetl.mapped.store holds
+/ @eg key .qetl.source.local_store `:/no/such/hdb  ->  `dates`part`columns
+.qetl.source.local_store:{[root]
+    t:`market_data;
+    parts:{[root;t;lo;hi]
+        ps:.qetl.source.local_parts[root;lo;hi];
+        ps where {[t;p] not ()~key hsym `$(string ` sv p[`dir],t),"/.d"}[t] each ps}[root;t];
+    part:{[parts;t;sel;d]
+        ps:parts[d;d];
+        if[0=count ps; :flip (key sel)!(count sel)#enlist ()];
+        if[1<count ps; '"local: ",string[t]," on ",string[d]," is in ",string[count ps]," segments - read it through an HDB process"];
+        base:string ` sv (first ps)[`dir],t;
+        cs:get hsym `$base,"/.d";
+        if[count miss:(value sel) except cs; 'string first miss];
+        flip (key sel)!{[base;c] get hsym `$base,"/",string c}[base] each value sel}[parts;t];
+    columns:{[parts;t] ps:parts[0Nd;0Wd]; $[count ps; get hsym `$(string ` sv (last ps)[`dir],t),"/.d"; `symbol$()]}[parts;t];
+    `dates`part`columns!({[parts;lo;hi] asc distinct (parts[lo;hi])`date}[parts];part;columns)}
+
+/ Private: f . args with the mapped readers on root's files and root's sym file as `sym`, both put back however f ends. Both
+/ are set through a computed name: written as `sym set or `.qetl.mapped.store set, the dependency graph takes this file for a
+/ second definition of each, and every file that reads a sym column or the store for one that depends on it (core_cycles.py).
+/ The store is mapped_books.q's, and `sym the domain every enumerated column resolves against: this file only lends them.
+/ @private
+.qetl.source.at_root:{[root;f;args]
+    dom:`$"sym"; store:`$".qetl.mapped.store";
+    had:$[dom in key `.; (1b;get dom); (0b;::)];
+    was:get store;
+    f_sym:` sv root,dom;
+    dom set $[()~key f_sym; `symbol$(); get f_sym];
+    store set .qetl.source.local_store root;
+    r:.[{[f;args] (1b;f . args)};(f;args);{[e] (0b;e)}];
+    store set was;
+    $[first had; dom set last had; ![`.;();0b;enlist dom]];  / not a query: removes the sym this call set
+    if[not first r; 'last r];
+    last r}
+
+/ How the local transport runs a function where the HDB is (.qetl.source.hdb_call): here, under a read claim on every date of
+/ the tables it reads, traced as a local query.
+/ Registered by name, as a hook: source_fetch.q owns the registry and must not depend on this file.
+@[`.qetl.source.hdb_callers;`local;:;enlist {[h;reads;f;args]
+    res:`$((string (),reads),\:"/*");
+    say:{[h;f] (`local;(last "/" vs 1_string h)," through ",.qetl.query.call_text f)}[h;f];
+    .qetl.query.run[`channel`transport`target`f`args`describe!(`source;`local;`local;f;args;say);
+        {[h;res;f;args;unused_u] .qetl.source.local_claimed_res[h;res;.qetl.source.at_root;(h;f;args)]}[h;res;f;args]]}];
 
 / The `local` transport (source_transports.q), registered here rather than there: the reader takes claims
 / from the HDB coordinator (io_hdb_claims.q), so a registration in source_transports.q would pull this file

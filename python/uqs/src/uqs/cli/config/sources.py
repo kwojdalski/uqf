@@ -59,8 +59,9 @@ def sources_show(ctx: typer.Context) -> None:
     for col in ("source", "transport", "credential from", "secret_env", "problems"):
         table.add_column(col)
     for row in rows:
+        shared = row.get("shared_by") or []
         table.add_row(
-            row["source"],
+            row["source"] + (f" (shared by {', '.join(shared)})" if shared else ""),
             row["transport"],
             row["origin"],
             row["secret_env"],

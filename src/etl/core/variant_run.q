@@ -110,7 +110,7 @@
     declared:distinct raze p`needs;
     if[count bad:declared except key .qetl.mapped.stored; '"variant: ",(", " sv string bad)," is read by ",(", " sv string distinct (p`name) where {[bad;n] any n in bad}[bad] each p`needs)," but the mapped market does not store it - a promoted variant is evaluated over books that carry it (.qetl.variant.flat)"];
     arg:`order`probes`read_from`skew`groups`cols!(.qetl.mapped.market_order[];probes;.qetl.variant.reads_from[p;max_age;read_from];skew;g;declared);
-    r:.qetl.source.ipc_call[h;{[a] .qetl.mapped.gather a};enlist arg];
+    r:.qetl.source.mapped_call[h;{[a] .qetl.mapped.gather a};enlist arg];
     `slice`reads`groups!(.qetl.variant.slice r`slice;r`reads;count g)}
 
 / Private: the first variant of each id in a plan's id column, in id order.

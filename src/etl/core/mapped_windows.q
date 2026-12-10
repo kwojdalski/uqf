@@ -244,10 +244,10 @@
 / every column stays memory-mapped. The order's own column names come back, with the flat top and the clock.
 / @private
 .qetl.mapped.win.market_parts:{[o;lo_d;hi_d]
-    have:asc exec distinct date from select date from `market_data where date within (lo_d;hi_d);
-    c:o,`bid`ask,$[`clock in cols `market_data; enlist `clock; `symbol$()];
+    have:.qetl.mapped.dates[lo_d;hi_d];
+    c:o,`bid`ask,$[`clock in .qetl.mapped.market_columns[]; enlist `clock; `symbol$()];
     sel:c!c;
-    {[sel;d] .qetl.query.local[`storage;{[sel;d] ?[`market_data;enlist (=;`date;d);0b;sel]};(sel;d)]}[sel] each have}
+    .qetl.mapped.part[sel] each have}
 
 / The window prices of instants, read from the global `market_data`: .qetl.mapped.win.windows over the partitions the windows can
 / touch, which are the dates from the oldest a book in force at a window's start may be (window and stale back) to the last
