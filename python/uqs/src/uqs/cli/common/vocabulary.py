@@ -257,6 +257,7 @@ DOMAIN_VERBS = {
     "migrate": "migrate an HDB partition's schema",
     "alter": "change one table in every HDB partition holding it",
     "compress": "an HDB's compression: report it, plan it, or run TorQ's .cmp over it",
+    "compact": "rewrite an HDB's sym file to hold only the symbols its columns use",
     "upgrade": "bring a store an older uqs wrote up to today's layout",
     "diff": "compare two runtimes, a config push's files before and after it, or a table "
     "on two endpoints",

@@ -55,6 +55,7 @@ from uqs.cli.data import migrate  # noqa: F401
 from uqs.cli.data import compress  # noqa: F401
 from uqs.cli.data import hdb_check  # noqa: F401
 from uqs.cli.data import hdb_alter  # noqa: F401
+from uqs.cli.data import hdb_sym  # noqa: F401
 from uqs.cli.data import snapshot  # noqa: F401
 from uqs.cli.data import data_diff  # noqa: F401
 from uqs.cli.segment import segment  # noqa: F401

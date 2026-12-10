@@ -270,6 +270,49 @@ For a table a backfill wrote into a production TorQ HDB on some dates only:
    prints is never written. `uqs data alter --attachment NAME --undo JOURNAL`
    takes it to reverse the change.
 
+## The sym file
+
+Every enumerated column holds positions into a domain file at the HDB's root,
+`sym` usually, and nothing else in kdb+ looks after it. `uqs data sym check`
+reads every partition, table and enumerated column (nested ones too) and
+reports, per domain, its entries and bytes, how many some column uses, and
+duplicate symbols:
+
+```bash
+uqs data sym check                 # this runtime's HDB; --hdb DIR for another
+uqs data sym compact               # the plan: writes nothing
+uqs data sym compact --apply       # asks, then compacts
+```
+
+These are problems, and `check` exits 1 on any of them:
+
+- a missing domain file, or one that isn't a symbol list;
+- a column holding a position past the domain's end, named by partition and
+  column. Those rows read as blank symbols with no error anywhere. A sym file
+  cut short by a crash or a bad copy does this; restore an earlier copy (any
+  copy at least as long holds the same entries) or rebuild the data from source;
+- a compaction stopped part way.
+
+`compact` rewrites each domain to hold only the symbols some column uses, each
+once, in the order it held them, and re-enumerates every column against it.
+Values, attributes (`p#` and `s#` stay true) and compression are kept. A domain
+with a problem is refused. With `--apply`:
+
+1. It holds the HDB exclusively.
+2. It copies each domain to `<hdb>.sym-backup-<time>/`.
+3. It writes every new column and domain beside its live file, changing nothing
+   live.
+4. It records the renames in `<hdb>.sym-compact.json`.
+5. It makes the renames, then asks this runtime's HDB processes to reload.
+
+A run stopped during the renames is finished by the next `compact --apply`. Stop
+whatever writes symbols to the HDB as values that are always new (order ids,
+say) first, or the domain grows straight back: write them as strings.
+
+`--attachment` is refused: a compaction needs every reader of the HDB reloaded,
+which uqs asks only of this runtime's stack, or tells you for an HDB named with
+`--hdb`.
+
 ## How the HDB is compressed
 
 ```bash
