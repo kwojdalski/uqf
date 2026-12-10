@@ -21,6 +21,12 @@ WINDOW_ORDERS: tuple[str, ...] = (
     "newest_first",
 )
 
+#: which gaps make an on_conflict fill patch a row - .qetl.io.fill_whens
+FILL_WHENS: tuple[str, ...] = (
+    "any",
+    "all",
+)
+
 #: the strategy a worker that declares none writes with - .qetl.io.default_strategy
 DEFAULT_IO_STRATEGY: str = "upsert"
 

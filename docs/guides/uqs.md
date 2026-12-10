@@ -376,6 +376,29 @@ uqs job backfill hdb_crypto_markout_backfill --from 2026-11-01 --to 2026-11-08 \
   --source-version v1-patch1 --on-conflict fill
 ```
 
+Two options narrow which gaps count, for this run only:
+
+- `--fill-columns C[,C]` checks only the output columns named, comma-separated
+  or repeated. Without it every column but the key and `time` is checked.
+- `--fill-when any|all`: `any` (the default) patches a row with a gap in one of
+  the checked columns, `all` only a row that is null in every one of them.
+
+```bash
+# patch only the rows still missing a markout price, whatever else they lack
+uqs job backfill hdb_crypto_markout_backfill --from 2026-11-01 --to 2026-11-08 \
+  --source-version v1-patch2 --on-conflict fill --fill-columns markout_bps
+```
+
+A patched row is still replaced whole, so a stored value in a column you did not
+name changes too. A row the new one is null in where the stored row holds a
+value is kept, whichever columns you named. A worker can declare the same policy
+with `fill_columns` and `fill_when` ([pipeline
+declarations](../reference/pipeline-declarations.md)); the options outrank it,
+and `UQF_FILL_COLUMNS` / `UQF_FILL_WHEN` sit between the two. Either option is
+refused when the run does not write under `fill`, and with `--attachment`.
+`uqs job runs show`'s re-run command repeats them, with the run's
+`--on-conflict`.
+
 ## Scheduling commands with cron
 
 `uqs cron` runs uqs commands on a schedule from your own crontab. An entry is a

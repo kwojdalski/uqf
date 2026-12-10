@@ -246,7 +246,9 @@ qetl.io,eod_waiting_for,function,3,cfg range_from range_to
 qetl.io,eod_wdb,dict,,
 qetl.io,exclusive_give,function,2,root pid
 qetl.io,exclusive_take,function,3,root wait pid
-qetl.io,fill_counts,function,3,existing batch row_key
+qetl.io,fill_counts,function,3,existing batch opts
+qetl.io,fill_policy,function,2,t opts
+qetl.io,fill_whens,value,,
 qetl.io,finish,function,1,mgr
 qetl.io,flush,function,2,mgr upto
 qetl.io,folded,function,3,target batch row_key
@@ -361,6 +363,7 @@ qetl.job.bounded,batching,dict,,
 qetl.job.bounded,bound_from_flag,function,2,flag text
 qetl.job.bounded,checkpoint,function,2,worker cursor
 qetl.job.bounded,cleanup,function,1,worker
+qetl.job.bounded,conflict,dict,,
 qetl.job.bounded,connect_error,function,2,source e
 qetl.job.bounded,dataset_columns,function,1,d
 qetl.job.bounded,days,dict,,
@@ -412,6 +415,7 @@ qetl.job.bounded,state,dict,,
 qetl.job.bounded,stop,dict,,
 qetl.job.bounded,unpartitioned,value,,
 qetl.job.bounded,use_date_skew,function,3,who worker opts
+qetl.job.bounded,use_fill,function,3,who worker opts
 qetl.job.bounded,use_window_order,function,2,who opts
 qetl.job.bounded,validate,function,2,worker run_spec
 qetl.job.bounded,version_chars,value,,
@@ -424,6 +428,11 @@ qetl.job.bounded.batching,keys,value,,
 qetl.job.bounded.batching,plan,function,2,spec rows
 qetl.job.bounded.batching,reset_reads,function,1,
 qetl.job.bounded.batching,tick,value,,
+qetl.job.bounded.conflict,declared,function,3,who decl out
+qetl.job.bounded.conflict,fill_of,function,1,cfg
+qetl.job.bounded.conflict,require_columns,function,4,who fc out kc
+qetl.job.bounded.conflict,require_when,function,2,who w
+qetl.job.bounded.conflict,run_facts,function,1,strategy
 qetl.job.bounded.days,chosen,dict,,
 qetl.job.bounded.days,given,function,1,worker
 qetl.job.bounded.days,halt,function,2,worker progress

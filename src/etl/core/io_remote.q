@@ -78,7 +78,7 @@
 / The options a request may carry: what .qetl.job.bounded.runtime.write_opts
 / builds. Anything else is refused, so a request cannot smuggle a setting the
 / receiver would act on.
-.qetl.io.remote.opt_keys:`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition`source_version
+.qetl.io.remote.opt_keys:`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition`source_version`fill_columns`fill_when
 
 / The keys a request carries, exactly.
 .qetl.io.remote.request_keys:`attachment`dataset`target`batch_id`opts`batch

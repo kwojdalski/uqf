@@ -175,12 +175,18 @@ def stack_run_options(
     date_skew: int | None,
     settings: list[str] | None = None,
     days: list[str] | None = None,
+    *,
+    fill: tuple[str | None, list[str] | None] = (None, None),
 ) -> dict:
     """The per-run options given to a backfill in this stack, by `stack.backfill`'s keyword:
-    one dict that `stack_run_refusal` judges and the launch is then handed whole."""
+    one dict that `stack_run_refusal` judges and the launch is then handed whole. `fill` is
+    `--fill-when` and `--fill-columns` (#3486), the columns split on commas."""
     given = {"window_order": window_order, "max_read_span": max_read_span, "date_skew": date_skew}
+    columns = [c.strip() for v in fill[1] or () for c in v.split(",") if c.strip()]
     return (
         {k: v for k, v in given.items() if v is not None}
+        | ({"fill_when": fill[0]} if fill[0] is not None else {})
+        | ({"fill_columns": columns} if fill[1] is not None else {})
         | ({"settings": settings} if settings else {})
         | ({"dates": days} if days and len(days) > 1 else {})  # the days given, as typed (#3481)
     )
@@ -191,8 +197,8 @@ def stack_run_refusal(opts: dict, attachment: str | None) -> UqsUsageError | Non
     another launcher, which does not read it, so a cap there would be silently ignored.
     `--window-order newest-first` is refused there too (#3456): that launcher runs oldest
     first only, so `oldest-first` - its own order - is accepted (#3460). `--date-skew`
-    likewise (#3471), and `--set` (#3480); so does more than one `--date` (#3481). `opts` is
-    `stack_run_options`'s."""
+    likewise (#3471), and `--set` (#3480); so does more than one `--date` (#3481), and
+    `--fill-when` or `--fill-columns` (#3486). `opts` is `stack_run_options`'s."""
     if attachment is None:
         return None
     if "max_read_span" in opts:
@@ -215,6 +221,13 @@ def stack_run_refusal(opts: dict, attachment: str | None) -> UqsUsageError | Non
             "--set is for a backfill run in this stack: --attachment's runner does not read it, "
             "so the setting would not apply"
         )
+    for key in ("fill_when", "fill_columns"):
+        if key in opts:
+            flag = "--" + key.replace("_", "-")
+            return UqsUsageError(
+                f"{flag} is for a backfill run in this stack: --attachment's runner does not "
+                "read it, so the fill policy would not apply"
+            )
     if "dates" in opts:
         return UqsUsageError(
             "--attachment takes one --date: its runner takes one range, not a list of days - run "

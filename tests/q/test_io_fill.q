@@ -63,10 +63,10 @@
     .qunit.assertEquals[(r`id;r`v);(1 2 7j;6 20 0Nj);"the last row of each key decides: id 1 is filled with 6, id 7 is appended as its last row"]};
 
 .qt.qetl.io.fill.test_the_counts_are_appended_patched_kept_and_kept_but_different:{[t]
-    c:.qetl.io.fill_counts[.qt.qetl.io.fill.held[];.qt.qetl.io.fill.incoming[];`id];
+    c:.qetl.io.fill_counts[.qt.qetl.io.fill.held[];.qt.qetl.io.fill.incoming[];.qt.qetl.io.fill.opts[]];
     .qunit.assertEquals[c;`appended`patched`kept`kept_different!1 1 2 1;
         "id 5 appended, id 2 patched, ids 3 and 4 kept, id 3 kept with a different value"];
-    .qunit.assertEquals[.qetl.io.fill_counts[0#.qt.qetl.io.fill.held[];.qt.qetl.io.fill.incoming[];`id];`appended`patched`kept`kept_different!4 0 0 0;
+    .qunit.assertEquals[.qetl.io.fill_counts[0#.qt.qetl.io.fill.held[];.qt.qetl.io.fill.incoming[];.qt.qetl.io.fill.opts[]];`appended`patched`kept`kept_different!4 0 0 0;
         "an empty target appends everything"]};
 
 .qt.qetl.io.fill.test_a_fill_is_written_once_and_a_second_run_changes_nothing:{[t]
@@ -145,3 +145,64 @@
     o:@[.qt.qetl.io.fill.hopts[];`range_to;:;2026.02.01D00:00:00.000000000];
     .qunit.assertEquals[.qetl.io.write_keyed[m;`iofillh;0#.qt.qetl.io.fill.first_run[];o];0;"an empty batch writes nothing"];
     .qunit.assertEquals[(count .qt.qetl.io.fill.part[root;2026.01.02];count .qt.qetl.io.fill.part[root;2026.01.03]);6 6;"and removes nothing"]};
+
+/ --- which gaps count: fill_columns and fill_when (#3486) -----------------------------------------
+
+/ A quote-shaped row: id the key, bid and ask the prices, venue a label. Each stored row has a different gap.
+.qt.qetl.io.fill.quotes:{[]
+    ([] id:1 2 3 4 5j; bid:1 0n 0n 4 5f; ask:1 2 0n 0n 5f; venue:``a`b`c`d; time:5#.qt.qetl.io.fill.t0)}
+
+/ Every row complete, recomputed later.
+.qt.qetl.io.fill.quotes_again:{[]
+    ([] id:1 2 3 4 5j; bid:9 9 9 9 9f; ask:9 9 9 9 9f; venue:`z`z`z`z`z; time:5#.qt.qetl.io.fill.t0+1D)}
+
+.qt.qetl.io.fill.patched:{[o]
+    h:.qt.qetl.io.fill.quotes[];
+    r:`id xasc .qetl.io.resolve[`fill;h;.qt.qetl.io.fill.quotes_again[];.qt.qetl.io.fill.opts[],o];
+    exec id from r where not time=.qt.qetl.io.fill.t0}
+
+.qt.qetl.io.fill.test_by_default_a_gap_in_any_column_patches_the_row:{[t]
+    .qunit.assertEquals[.qt.qetl.io.fill.patched ()!();1 2 3 4j;"id 1's venue, 2's bid, 3's both prices, 4's ask; id 5 is complete"];
+    .qunit.assertEquals[.qt.qetl.io.fill.patched `fill_when`fill_columns!(`any;`symbol$());1 2 3 4j;"any and no columns are the defaults, spelled out"]};
+
+.qt.qetl.io.fill.test_fill_columns_counts_only_the_gaps_in_the_columns_named:{[t]
+    .qunit.assertEquals[.qt.qetl.io.fill.patched enlist[`fill_columns]!enlist `bid`ask;2 3 4j;"id 1's venue gap no longer counts"];
+    .qunit.assertEquals[.qt.qetl.io.fill.patched enlist[`fill_columns]!enlist `bid;2 3j;"only a missing bid"];
+    .qunit.assertEquals[.qt.qetl.io.fill.patched enlist[`fill_columns]!enlist `venue;enlist 1j;"a symbol column, named alone (an atom)"]};
+
+.qt.qetl.io.fill.test_fill_when_all_patches_only_a_row_null_in_every_column_checked:{[t]
+    .qunit.assertEquals[.qt.qetl.io.fill.patched `fill_when`fill_columns!(`all;`bid`ask);enlist 3j;"only id 3 lacks both prices"];
+    .qunit.assertEquals[.qt.qetl.io.fill.patched enlist[`fill_when]!enlist `all;`long$();"no row is null in every column"];
+    .qunit.assertEquals[.qt.qetl.io.fill.patched `fill_when`fill_columns!(`all;enlist `ask);3 4j;"all of one column is any of it"]};
+
+.qt.qetl.io.fill.test_a_patch_still_replaces_the_row_whole_and_never_trades_a_value_for_a_null:{[t]
+    h:.qt.qetl.io.fill.quotes[];
+    r:`id xasc .qetl.io.resolve[`fill;h;.qt.qetl.io.fill.quotes_again[];.qt.qetl.io.fill.opts[],enlist[`fill_columns]!enlist `bid];
+    .qunit.assertEquals[r 1;(.qt.qetl.io.fill.quotes_again[]) 1;"id 2 is the batch's row whole: its stored ask of 2 is replaced too"];
+    / the batch would fill id 2's bid, but it lacks the venue the stored row holds - a column fill_columns does not name
+    b:update venue:` from .qt.qetl.io.fill.quotes_again[] where id=2;
+    r:`id xasc .qetl.io.resolve[`fill;h;b;.qt.qetl.io.fill.opts[],enlist[`fill_columns]!enlist `bid];
+    .qunit.assertEquals[r 1;h 1;"a null outside the columns named would still erase a value, so id 2 is kept"]};
+
+.qt.qetl.io.fill.test_the_counts_follow_the_policy:{[t]
+    c:.qetl.io.fill_counts[.qt.qetl.io.fill.quotes[];.qt.qetl.io.fill.quotes_again[];.qt.qetl.io.fill.opts[],`fill_when`fill_columns!(`all;`bid`ask)];
+    .qunit.assertEquals[c;`appended`patched`kept`kept_different!0 1 4 4;"id 3 patched; the four kept each differ where both hold a value"]};
+
+.qt.qetl.io.fill.test_a_policy_naming_what_fill_never_compares_is_refused:{[t]
+    h:.qt.qetl.io.fill.quotes[]; b:.qt.qetl.io.fill.quotes_again[]; o:.qt.qetl.io.fill.opts[];
+    .qunit.assertThrows[.qetl.io.resolve[`fill;h;b;];o,enlist[`fill_columns]!enlist `mid;"on_conflict fill: fill_columns mid - not a column of the target";"an absent column"];
+    .qunit.assertThrows[.qetl.io.resolve[`fill;h;b;];o,enlist[`fill_columns]!enlist `id;"on_conflict fill: fill_columns id - not the key or time, which fill never compares";"the key"];
+    .qunit.assertThrows[.qetl.io.resolve[`fill;h;b;];o,enlist[`fill_columns]!enlist `time;"on_conflict fill: fill_columns time - not the key or time, which fill never compares";"time"];
+    .qunit.assertThrows[.qetl.io.resolve[`fill;h;b;];o,enlist[`fill_when]!enlist `most;"on_conflict fill: fill_when must be one of any, all - not most";"a quantifier that is not one"]};
+
+.qt.qetl.io.fill.test_hdb_fill_honours_the_policy:{[t]
+    root:.qt.qetl.io.fill.hdb_dir[];
+    m:.qetl.io.hdb[root;`time];
+    o:.qt.qetl.io.fill.hopts[];
+    / the first run's gap rows lack v; also blank the status of every row, a gap fill_columns will not name
+    run1:update status:` from .qt.qetl.io.fill.first_run[];
+    .qetl.io.write_keyed[m;`iofillh;run1;o];
+    m[`finish][::];
+    n:.qetl.io.write_keyed[m;`iofillh;update status:`ok from .qt.qetl.io.fill.repaired[];o,enlist[`fill_columns]!enlist `v];
+    m[`finish][::];
+    .qunit.assertEquals[n;count select from run1 where null v;"only the rows lacking v are written, not every row lacking a status"]};

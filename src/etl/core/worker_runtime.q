@@ -646,6 +646,7 @@
     / source_version: a restatement is a new window to a remote receiver (#1650)
     (`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition`source_version!
         (strategy;cfg`target_key;cfg`window_column;w`range_from;w`range_to;cfg`partition_column;cfg`partition;.qetl.job.bounded.read_state[worker;`source_version])),
+        $[`fill=strategy; .qetl.job.bounded.conflict.fill_of cfg; ()!()],
         / newest first, a key already there at or after the window's end is a later row: it stays (#3456)
         $[(`upsert=strategy) and .qetl.window_order.is_newest_first[]; enlist[`keep_later]!enlist 1b; ()!()]}
 

@@ -101,6 +101,41 @@ SetOpt = Annotated[
     ),
 ]
 
+#: What a bounded run's write does with a row whose key is already there, for this run only:
+#: q's strategies (.qetl.io.strategies), over the worker's declared one.
+OnConflictOpt = ChoiceOpt(
+    q_facts.IO_STRATEGIES,
+    "--on-conflict",
+    "For this run: what a write does with a row whose row_key is already there - "
+    "{values}. Default: the worker's own "
+    f"({q_facts.DEFAULT_IO_STRATEGY} unless it declares otherwise)",
+)
+#: Which gaps make an on_conflict fill patch a stored row, for this run only (#3486): q decides
+#: the columns and refuses either option under any other strategy (src/etl/core/bounded_conflict.q).
+FillWhenOpt = ChoiceOpt(
+    q_facts.FILL_WHENS,
+    "--fill-when",
+    "With --on-conflict fill (or a worker that declares it): patch a stored row on a gap in "
+    "{values} of the columns checked. Default: the worker's fill_when (any unless it declares "
+    "otherwise)",
+    notes={
+        "any": "a null in one of them",
+        "all": "only a row null in every one of them",
+    },
+)
+FillColumnsOpt = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--fill-columns",
+        metavar="COLUMN[,COLUMN]",
+        help="With --on-conflict fill (or a worker that declares it): the output columns whose "
+        "gaps count, comma-separated or repeated. Default: the worker's fill_columns (every "
+        "column but the key and time unless it declares some). A patched row is still replaced "
+        "whole, and never by a row that is null where the stored row holds a value",
+        show_default=False,
+    ),
+]
+
 #: The order a bounded run works through its range in (#3456), q's own values
 #: spelled with hyphens.
 WindowOrderOpt = ChoiceOpt(

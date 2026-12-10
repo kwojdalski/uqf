@@ -202,6 +202,31 @@
     if[not (0<count v) and all v in .Q.n; 'who,": -date_skew must be a whole number of days, got ",v];
     .qetl.source.widen_skew[(.qetl.job.bounded.def worker)`source;"J"$v]}
 
+/ Apply -fill_when and -fill_columns, when given, as this run's fill policy (bounded_conflict.q, #3486): the
+/ config overrides .qetl.job.bounded.conflict.fill_of reads ahead of the worker's declaration. Applied after
+/ -on_conflict, and refused unless the run writes under `fill: under any other strategy they would change nothing.
+/ @param who the launcher's name, for a refusal
+/ @param worker the worker being run
+/ @param opts the parsed command line, as .Q.opt returns it; -fill_columns takes words, or one word of commas
+/ @return the fill policy in force, `fill_columns`fill_when, or an empty dict when neither flag was given
+/ @throws error under another strategy, for a quantifier not `any or `all, a column fill does not compare, or a flag an environment variable outranks
+/ @eg .qetl.job.bounded.use_fill["backfill";`demo_deals_backfill;()!()]  ->  ()!()
+.qetl.job.bounded.use_fill:{[who;worker;opts]
+    if[0=count k:`fill_when`fill_columns inter key opts; :()!()];
+    if[not `fill=oc:.qetl.job.bounded.on_conflict worker;
+        'who,": -",string[first k]," (uqs --",ssr[string first k;"_";"-"],") applies only under on_conflict fill, and this run writes under ",
+         string[oc]," - pass -on_conflict fill (uqs --on-conflict fill)"];
+    cfg:.qetl.job.bounded.def worker;
+    if[`fill_when in k;
+        v:lower .qetl.job.bounded.one_word[who;opts;`fill_when];
+        .qetl.job.bounded.conflict.require_when[who,": -fill_when";`$v];
+        .qetl.job.bounded.runtime.flag_vs_env[who;`fill_when;v]; .qetl.cfg.set_override[`fill_when;v]];
+    if[`fill_columns in k;
+        if[0=count fc:.qetl.job.bounded.conflict.words " " sv opts`fill_columns; 'who,": -fill_columns is given with no value"];
+        fc:.qetl.job.bounded.conflict.require_columns[who,": -fill_columns";fc;cols (.qetl.transform.require[who;cfg`transform])`output;cfg`target_key];
+        .qetl.job.bounded.runtime.flag_vs_env[who;`fill_columns;v:"," sv string fc]; .qetl.cfg.set_override[`fill_columns;v]];
+    .qetl.job.bounded.conflict.fill_of cfg}
+
 / Refuse newest first for a run whose stored rows would then depend on the order (#3456).
 / .
 / Safe whatever the strategy when the key holds the window's column: two windows never
