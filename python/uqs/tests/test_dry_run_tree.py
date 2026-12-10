@@ -203,6 +203,7 @@ CASES = [
     # the --apply commands' defaults (#2235): each a dry run
     Case("data check", (), _hdb("uqs")),
     Case("data alter", ("quote", "--rename", "bid:bid2"), _hdb("uqs")),
+    Case("data sym compact", (), _hdb("uqs")),
     Case("data compress", NO_STACK, _hdb("uqs")),
     # every input named, so no running plant is asked and the plan is printed
     Case(

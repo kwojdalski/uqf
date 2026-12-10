@@ -58,8 +58,8 @@ JOB_OPERATIONS_PANEL = "Operations"
 data_app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
-    help="Fill, check, change and compare HDBs: replay, seed, sample, migrate, check, alter, "
-    "compress, snapshot, diff.",
+    help="Fill, check and change HDBs: replay, seed, sample, migrate, check, alter, sym, compress, "
+    "snapshot, diff.",
 )
 
 DEFAULT_LOG_LEVEL = "INFO"

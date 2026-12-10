@@ -99,6 +99,11 @@ CASES: dict[str, tuple[list[str], str]] = {
     "job attachment list": (["job", "attachment", "list"], "["),
     "override list": (["override", "list"], "q-version-check"),
     "data check": (["data", "check"], "present"),
+    "data sym check": (["data", "sym", "check", "--hdb", "/nonexistent-3494"], "no such directory"),
+    "data sym compact": (
+        ["data", "sym", "compact", "--hdb", "/nonexistent-3494"],
+        "no such directory",
+    ),
     "data alter": (
         ["data", "alter", "pb", "--hdb", "/nonexistent-1755", "--reorder", "a"],
         "no such directory",
