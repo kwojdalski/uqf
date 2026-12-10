@@ -131,3 +131,17 @@
     .qunit.assertEquals[((first r)`status;last r);("applied";0);"finished"];
     .qunit.assertEquals[.qt.qproc.hdbsym.decoded root;was;"every column decodes to what it did"];
     .qunit.assertEquals[get hsym `$root,"/sym";get hsym `$done,"/sym";"the same domain as the run that was not stopped"]};
+
+.qt.qproc.hdbsym.test_a_compressed_column_is_written_compressed_as_it_was:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    f:hsym `$root,"/2026.01.02/t/s";
+    v:get f;
+    (f;17;2;6) set v;
+    before:-21!f;
+    .qunit.assertTrue[0<count before;"the fixture's column is compressed"];
+    was:.qt.qproc.hdbsym.decoded root;
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply";
+    .qunit.assertEquals[last r;0;"applied"];
+    after:-21!f;
+    .qunit.assertEquals[after`algorithm`logicalBlockSize`zipLevel;before`algorithm`logicalBlockSize`zipLevel;"compressed as it was"];
+    .qunit.assertEquals[.qt.qproc.hdbsym.decoded root;was;"and decodes as it did"]};
