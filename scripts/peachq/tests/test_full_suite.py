@@ -286,3 +286,22 @@ def test_a_kept_tree_is_rebuilt_without_files_the_checkout_no_longer_has(tmp_pat
     (work / "tree" / "stale.q").write_text("old\n")
     fs.build_tree(work)
     assert sorted(p.name for p in (work / "tree").iterdir()) == ["a.q"]
+
+
+def test_every_tests_outcome_is_gathered_where_ci_keeps_it(tmp_path, monkeypatch):
+    """#3488: CI keeps every q test's outcome on PeachQ, its status beside it, so one test's own
+    pass on Linux can be read back, not only inferred from the build's."""
+    a, b = tmp_path / "a.results.tsv", tmp_path / "b.results.tsv"
+    a.write_text(".qt.x\t.qt.x.test_one\n")
+    b.write_text(".qt.y\t.qt.y.test_two\n")
+    failed = tmp_path / "b.failures.txt"
+    failed.write_text(".qt.y.test_two\tfail\tthe values differ\n")
+    monkeypatch.delenv(fs.RESULTS_ENV, raising=False)
+    assert fs.keep_results([a, b], [failed]) is None, "nothing kept unless asked"
+    target = tmp_path / "out" / "all.tsv"
+    monkeypatch.setenv(fs.RESULTS_ENV, str(target))
+    assert fs.keep_results([a, tmp_path / "missing.tsv", b], [failed]) == target
+    want = "pass\t.qt.x\t.qt.x.test_one\nfail\t.qt.y\t.qt.y.test_two\n"
+    assert target.read_text() == want, (
+        "each test with its status; a shard that wrote none adds nothing"
+    )

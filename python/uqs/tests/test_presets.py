@@ -78,6 +78,7 @@ def test_a_machine_run_overrides_a_shared_one_whole(places):
         ('[a]\nrun = ""\n', "`run` is empty"),
         ('[a]\nrun = "x"\nruntime = "nope"\n', "is not a runtime"),
         ('["Bad Name"]\nrun = "x"\n', "is not a preset name"),
+        ('[run]\nrun = "x"\n', "one of `uqs preset`'s own commands"),
     ],
 )
 def test_a_malformed_file_is_refused_naming_what_is_wrong(places, text, complaint):
@@ -160,6 +161,7 @@ def test_an_option_the_run_already_gives_is_refused_and_a_repeatable_one_appende
         (["preset", "add", "a", "--", "job"], "names a group, not a command"),
         (["preset", "add", "a", "--", "job", "list", "--help"], "asks for help"),
         (["preset", "add", "Bad", "--", "job", "list"], "is not a preset name"),
+        (["preset", "add", "list", "--", "job", "list"], "one of `uqs preset`'s own commands"),
         (
             ["preset", "add", "b", "--", "preset", "run", "a"],
             "runs a preset - save the command itself",
