@@ -71,7 +71,7 @@
 / the names are .qetl.job.bounded.defined.
 .qetl.job.bounded.worker_cfg:([name:`symbol$()] source:`symbol$(); dataset:`symbol$(); width:`timespan$();
     transform:`symbol$(); ns:`symbol$(); partition:`symbol$(); procname:`symbol$(); note:();
-    on_conflict:`symbol$(); source_version:`symbol$(); target_key:(); check:(); io:(); facts:(); window_column:`symbol$(); partition_column:`symbol$(); revision:`long$(); align:`timespan$(); batching:(); pin:(); twin_of:`symbol$(); twin_calculation:`symbol$(); q:(); reads:(); settings:())
+    on_conflict:`symbol$(); source_version:`symbol$(); target_key:(); check:(); io:(); facts:(); window_column:`symbol$(); partition_column:`symbol$(); revision:`long$(); align:`timespan$(); batching:(); pin:(); twin_of:`symbol$(); twin_calculation:`symbol$(); q:(); reads:(); settings:(); fill_columns:(); fill_when:`symbol$())
 
 / Every defined worker's name.
 / @return a symbol vector, empty when no worker has been defined
@@ -210,7 +210,7 @@
 /   require_window_column), partition_column (the output column holding the partition, #1476) and
 /   source_version (the default release a run records coverage under; none
 /   by default, so a run must name one), revision (the output logic's, #1097), align (bar width; an unaligned run is refused, #1303) and
-/   batching (compute batching inside a window, off unless declared - bounded_batching.q, #1921) pin (a niladic function recording the configuration snapshot its rows name - bounded_pin.q), and `twin_of with `twin_calculation (the streaming job it repairs, held to its output, contract and calculation whenever both load - twin.q, #2103), and q (the q interpreters it runs on, e.g. "kdbx>=4.1 peachq" - declared.q, #2747), and reads (the tables it reads from the HDB, a symbol list: a runtime that holds all of them has this worker, #3032), and settings (process settings for its runs, a dict of symbol key to value - .qetl.settings; `--set` outranks them, #3480)
+/   batching (compute batching inside a window, off unless declared - bounded_batching.q, #1921) pin (a niladic function recording the configuration snapshot its rows name - bounded_pin.q), and `twin_of with `twin_calculation (the streaming job it repairs, held to its output, contract and calculation whenever both load - twin.q, #2103), and q (the q interpreters it runs on, e.g. "kdbx>=4.1 peachq" - declared.q, #2747), and reads (the tables it reads from the HDB, a symbol list: a runtime that holds all of them has this worker, #3032), and settings (process settings for its runs, a dict of symbol key to value - .qetl.settings; `--set` outranks them, #3480), and fill_columns with fill_when (the gaps an on_conflict `fill patches - bounded_conflict.q, #3486)
 / @throws error naming every missing or malformed field at once
 .qetl.job.bounded.define:{[worker;decl]
     .qetl.declared.require_form["";worker;decl];
@@ -296,7 +296,7 @@
         '"define: ",string[worker],"'s source_version must be a symbol, e.g. `v1 - the release a run records coverage under when it names none"];
     decl[`source_version]:$[null dv; dv; .qetl.job.bounded.require_version[string[worker],"'s source_version";dv]];
     decl[`target_key]:.qetl.job.bounded.require_target_key[worker;decl];
-    decl[`window_column]:.qetl.job.bounded.require_window_column[worker;decl];
+    decl[`window_column]:.qetl.job.bounded.require_window_column[worker;decl]; decl:.qetl.job.bounded.conflict.declared["define: ",string worker;decl;cols (.qetl.transform.require["define: ",string worker;decl`transform])`output];
     / Batching is validated and normalized HERE, only when declared: a stored declaration
     / read back with .qetl.job.bounded.def carries (::) for it, and that is "off", not a malformed dictionary.
     if[$[`batching in key decl; not (::)~decl`batching; 0b]; decl[`batching]:.qetl.job.bounded.batching.require[worker;decl]];
@@ -1164,7 +1164,7 @@
     @[{[w] cfg:.qetl.job.bounded.def w; s:.qetl.job.bounded.spec w;
         .qetl.run.attach[];
         .qetl.run.begin[w;`dataset`source_version`range_from`range_to`width!
-            (cfg`dataset;s`source_version;s`range_from;s`range_to;cfg`width)]; if[count f:.qetl.window_order.run_facts[],.qetl.settings.run_facts[],.qetl.job.bounded.days.run_facts w; .qetl.run.record[cfg`dataset;s`range_from;s`range_to;f]]};
+            (cfg`dataset;s`source_version;s`range_from;s`range_to;cfg`width)]; if[count f:.qetl.window_order.run_facts[],.qetl.settings.run_facts[],.qetl.job.bounded.conflict.run_facts[.qetl.job.bounded.on_conflict w],.qetl.job.bounded.days.run_facts w; .qetl.run.record[cfg`dataset;s`range_from;s`range_to;f]]};
       worker;{[w;e] .qetl.log.ch.warn[`coverage;"could not open a run in the run ledger";(enlist[`worker]!enlist w),enlist[`error]!enlist e];}[worker]]}
 
 / Private: close this execution's run with its outcome.

@@ -44,10 +44,16 @@
 /             it goes and again with the rows and milliseconds it took - and
 /             DEBUG with it, as -verbose does: a query is read beside the window
 /             it was sent for. `uqs job backfill --trace` passes it.
-/   -on_conflict  optional: upsert, replace, ignore, append or fail - what a
+/   -on_conflict  optional: upsert, replace, ignore, fill, append or fail - what a
 /             write does with a row whose row_key is already there, for this
 /             run only, over the worker's declared strategy.
 /             `uqs job backfill --on-conflict` passes it.
+/   -fill_when  optional, under on_conflict fill only: any (the default) or all - patch a stored row
+/             on a gap in any checked column, or only when every one is null (#3486).
+/             `uqs job backfill --fill-when` passes it.
+/   -fill_columns  optional, under on_conflict fill only: the output columns whose gaps count, as
+/             words (`-fill_columns bid ask`) - every column but the key and time when not given.
+/             `uqs job backfill --fill-columns` passes it.
 /   -window_order  optional: oldest_first (the default) or newest_first - the order this
 /             run does its windows in (src/etl/core/window_order.q).
 /             `uqs job backfill --window-order` passes it.
@@ -277,6 +283,7 @@
              decl`width;.qproc.backfill.window_count[spec;decl`width])];
     oc:.qproc.backfill.use_on_conflict .Q.opt .z.x;
     if[not null oc; .qetl.log.ch.info[`config;"on_conflict for this run";(enlist[`worker]!enlist worker),enlist[`on_conflict]!enlist oc]];
+    if[count fp:.qetl.job.bounded.use_fill["torq_backfill";worker;.Q.opt .z.x]; .qetl.log.ch.info[`config;"fill policy for this run";(enlist[`worker]!enlist worker),fp]];
     .qetl.log.ch.info[`config;"window order";(enlist[`worker]!enlist worker),enlist[`window_order]!enlist .qetl.job.bounded.use_window_order["torq_backfill";.Q.opt .z.x]];
     if[0<ds:.qetl.job.bounded.use_date_skew["torq_backfill";worker;.Q.opt .z.x]; .qetl.log.ch.info[`config;"date_skew widened for this run";(enlist[`worker]!enlist worker),enlist[`date_skew]!enlist ds]];
     if[count st:.qetl.settings.start["torq_backfill";decl`settings;.Q.opt .z.x]; .qetl.log.ch.info[`config;"settings for this run";(enlist[`worker]!enlist worker),(`$"set_",/:string key st)!value st]];

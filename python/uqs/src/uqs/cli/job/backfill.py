@@ -15,7 +15,7 @@ import typer
 from uqs import remedy, timerange
 from uqs.attach.backfill_forced import ANY_WRITER
 from uqs.cli.common import completion, range_options, safety
-from uqs.cli.common.choices import ChoiceOpt, alternatives
+from uqs.cli.common.choices import alternatives
 from uqs.cli.common.concepts import attach_opt
 from uqs.cli.common.json_out import JSON_HELP, emit
 from uqs.cli.common.pipelines import needs_pipelines
@@ -32,7 +32,6 @@ from uqs.cli.common.shared import (
 from uqs.cli.fleet import launch_options
 from uqs.cli.fleet.launch_options import FollowOpt, LevelOpt, OnceOpt, StopOnExitOpt, TraceOpt
 from uqs.cli.job import backfill_attached
-from uqs.generated import q_facts
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import backfill as stack_backfill
 from uqs.stack import backfill_wait as stack_backfill_wait
@@ -40,13 +39,6 @@ from uqs.stack import no_lock as no_lock_run
 from uqs.stack import once as stack_once
 from uqs.stack import run_modes
 
-_OnConflictOpt = ChoiceOpt(
-    stack_backfill.ON_CONFLICT,
-    "--on-conflict",
-    "For this run: what a write does with a row whose row_key is already there - "
-    "{values}. Default: the worker's own "
-    f"({q_facts.DEFAULT_IO_STRATEGY} unless it declares otherwise)",
-)
 _AttachOpt = attach_opt(
     "The saved attachment whose native HDB to backfill into "
     "(`uqs job attachment add`), taking the stack and the destination from it. plan "
@@ -90,7 +82,9 @@ def backfill(
             "declares a default; a new value re-fetches windows already covered (a restatement)",
         ),
     ] = None,
-    on_conflict: _OnConflictOpt = None,
+    on_conflict: range_options.OnConflictOpt = None,
+    fill_when: range_options.FillWhenOpt = None,
+    fill_columns: range_options.FillColumnsOpt = None,
     window_order: range_options.WindowOrderOpt = None,
     max_read_span: range_options.MaxReadSpanOpt = None,
     date_skew: range_options.DateSkewOpt = None,
@@ -279,7 +273,9 @@ def backfill(
         )
     refused = launch_options.refusal(follow=follow, level=level, stop_on_exit=stop_on_exit)
     refused = refused or launch_options.once_refusal(once=once, once_timeout=None, follow=follow)
-    opts = launch_options.stack_run_options(window_order, max_read_span, date_skew, settings, day)
+    opts = launch_options.stack_run_options(
+        window_order, max_read_span, date_skew, settings, day, fill=(fill_when, fill_columns)
+    )
     refused = refused or launch_options.stack_run_refusal(opts, attach)
     if refused is not None:
         _die(refused)

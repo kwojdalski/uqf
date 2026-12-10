@@ -42,6 +42,9 @@ _SAFE_VALUE = re.compile(f"[{re.escape(q_facts.VERSION_CHARS)}]+")
 #: overrides it for one run.
 ON_CONFLICT = q_facts.IO_STRATEGIES
 
+#: Which gaps make a fill patch a row - `--fill-when`'s values, read from q (#3486).
+FILL_WHENS = q_facts.FILL_WHENS
+
 #: The orders `--window-order` takes, spelled as a command line spells them.
 WINDOW_ORDERS = tuple(o.replace("_", "-") for o in q_facts.WINDOW_ORDERS)
 
@@ -115,6 +118,8 @@ def backfill_flags(
     verbose: bool = False,
     trace: bool = False,
     on_conflict: str | None = None,
+    fill_when: str | None = None,
+    fill_columns: list[str] | None = None,
     window_order: str | None = None,
     max_read_span: str | None = None,
     date_skew: int | None = None,
@@ -130,8 +135,11 @@ def backfill_flags(
     `verbose` adds `-verbose`, which switches the process's DEBUG log level on;
     `trace` adds `-trace`, its TRACE level - every query the source is sent.
     `on_conflict` adds `-on_conflict`, this run's strategy for a row already
-    there, over the worker's own. `mode` adds `-mode`, spelled as q spells it
-    (dry-run becomes dry_run); left out, the process runs for real.
+    there, over the worker's own. `fill_when` and `fill_columns` add `-fill_when` and
+    `-fill_columns`, which gaps an on_conflict fill patches (#3486): checked here for shape
+    only - q refuses them under another strategy, and a column fill does not compare. `mode`
+    adds `-mode`, spelled as q spells it (dry-run becomes dry_run); left out, the process runs
+    for real.
     `max_read_span` adds `-max_read_span`, a q timespan: q refuses the run, before
     any window, when one would read more than it. `fixture` adds `-fixture`: a
     source with no credential may write its fixture, which is refused otherwise
@@ -158,6 +166,12 @@ def backfill_flags(
     _refuse_outranked("--mode", "UQF_MODE", mode)
     _refuse_outranked("--window-order", "UQF_WINDOW_ORDER", window_order)
     _refuse_outranked("--on-conflict", "UQF_ON_CONFLICT", on_conflict)
+    if fill_when is not None and fill_when not in FILL_WHENS:
+        raise UqsError(f"--fill-when {fill_when!r} is not one of {', '.join(FILL_WHENS)}")
+    _refuse_outranked("--fill-when", "UQF_FILL_WHEN", fill_when)
+    if fill_columns is not None:
+        _checked_columns(fill_columns)
+        _refuse_outranked("--fill-columns", "UQF_FILL_COLUMNS", ",".join(fill_columns))
     if range_from >= range_to:
         raise UqsError(
             f"the range is empty: from {range_from.isoformat()} is not before "
@@ -184,6 +198,10 @@ def backfill_flags(
             )
     if on_conflict is not None:
         flags += ["-on_conflict", on_conflict]
+    if fill_when is not None:
+        flags += ["-fill_when", fill_when]
+    if fill_columns is not None:
+        flags += ["-fill_columns", *fill_columns]
     if window_order is not None:
         flags += ["-window_order", window_order.replace("-", "_")]
     if max_read_span is not None:
@@ -206,10 +224,25 @@ def backfill_flags(
     ]
 
 
+#: A --fill-columns name: a q column name.
+_COLUMN = re.compile("[A-Za-z][A-Za-z0-9_]*")
+
 #: A --set word: KEY=VALUE, shell-safe, and no more - q decides which keys exist.
 _SETTING = re.compile(
     f"[{re.escape(q_facts.VERSION_CHARS)}]+=[{re.escape(q_facts.VERSION_CHARS)}]+"
 )
+
+
+def _checked_columns(columns: list[str]) -> list[str]:
+    """Refuse an empty --fill-columns, or a name that is not a q column name - which q's own
+    check would see only after torq.sh's shell had read it."""
+    bad = [c for c in columns if not _COLUMN.fullmatch(c)]
+    if not columns or bad:
+        raise UqsError(
+            "--fill-columns takes output column names - letters, digits and _, starting with a "
+            f"letter - comma-separated or repeated, not: {', '.join(map(repr, bad)) or 'nothing'}"
+        )
+    return columns
 
 
 def _checked_settings(settings: list[str]) -> list[str]:
@@ -234,6 +267,8 @@ def start(
     verbose: bool = False,
     trace: bool = False,
     on_conflict: str | None = None,
+    fill_when: str | None = None,
+    fill_columns: list[str] | None = None,
     window_order: str | None = None,
     max_read_span: str | None = None,
     date_skew: int | None = None,
@@ -268,6 +303,8 @@ def start(
         verbose=verbose,
         trace=trace,
         on_conflict=on_conflict,
+        fill_when=fill_when,
+        fill_columns=fill_columns,
         window_order=window_order,
         max_read_span=max_read_span,
         date_skew=date_skew,

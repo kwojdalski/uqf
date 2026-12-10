@@ -51,6 +51,7 @@ attributes:attr each (`s#0 1;`u#0 1;`p#0 0 1;`g#0 1);
 facts:(!) . flip (
     (`IO_STRATEGIES;        .qetl.io.strategies);
     (`WINDOW_ORDERS;        .qetl.window_order.known);
+    (`FILL_WHENS;           .qetl.io.fill_whens);
     (`DEFAULT_IO_STRATEGY;  .qetl.io.default_strategy);
     (`RUN_MODES;            .qetl.job.bounded.runtime.modes);
     (`READ_ONLY_RUN_MODES;  .qetl.job.bounded.runtime.read_only_modes);

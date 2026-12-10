@@ -71,6 +71,7 @@
 \l src/etl/core/compression.q
 \l src/etl/core/run.q
 \l src/etl/core/config_snapshot.q
+\l src/etl/core/io_fill.q
 \l src/etl/core/io_manager.q
 \l src/etl/core/io_hdb.q
 \l src/etl/core/io_hdb_staging.q
@@ -102,6 +103,7 @@
 \l src/etl/core/worker_config.q
 \l src/etl/core/window_order.q
 \l src/etl/core/run_settings.q
+\l src/etl/core/bounded_conflict.q
 \l src/etl/core/worker_runtime.q
 \l src/etl/core/worker_authority.q
 \l src/etl/core/worker_dependencies.q

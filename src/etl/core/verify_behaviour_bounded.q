@@ -101,8 +101,8 @@
     if[not 98h=type batch; :`status`reason`evidence!(`UNVERIFIED;"empty sample - no captured rows to write twice";"")];
     if[0=count batch; :`status`reason`evidence!(`UNVERIFIED;"empty sample - no captured rows to write twice";"")];
     strategy:.qetl.job.bounded.on_conflict worker;
-    opts:`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition`source_version!
-        (strategy;cfg`target_key;cfg`window_column;range_from;range_to;cfg`partition_column;cfg`partition;`verify);
+    opts:(`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition`source_version!
+        (strategy;cfg`target_key;cfg`window_column;range_from;range_to;cfg`partition_column;cfg`partition;`verify)),$[`fill=strategy; .qetl.job.bounded.conflict.fill_of cfg; ()!()];
     target:`verify_conflict_sandbox;
     write:{[target;batch;opts] @[{[a] .qetl.io.write_keyed[.qetl.io.memory;a 0;a 1;a 2]};(target;batch;opts);{[e] (`refused;e)}]};
     write[target;batch;opts];

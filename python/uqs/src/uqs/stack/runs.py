@@ -316,6 +316,7 @@ def rerun_command(
         + (f" --writer {writer['writer']}" if writer else "")
         + (" --override any-writer" if writer and writer.get("forced") else "")
         + (" --window-order newest-first" if _newest_first(facts) else "")
+        + "".join(f" {flag} {text}" for flag, text in _conflict(facts))
         + "".join(f" --set {setting}" for setting in _settings(facts))
     )
 
@@ -340,6 +341,24 @@ def _settings(facts: list[dict] | None) -> list[str]:
         for f in facts or ()
         if str(f.get("label")).startswith("set_")
     ]
+
+
+#: The conflict-policy facts a run records when config gave them
+#: (.qetl.job.bounded.conflict.run_facts, #3486), and the option each is replayed as - in this
+#: order, --on-conflict before what needs it.
+_CONFLICT_FLAGS = (
+    ("on_conflict", "--on-conflict"),
+    ("fill_when", "--fill-when"),
+    ("fill_columns", "--fill-columns"),
+)
+
+
+def _conflict(facts: list[dict] | None) -> list[tuple[str, str]]:
+    """The (option, value) pairs that re-run `facts`' conflict policy: a run given --on-conflict, or
+    a fill policy, writes again the way it did. A worker's declared policy is not recorded, and
+    comes back on its own."""
+    given = {str(f.get("label")): str(f.get("text")) for f in facts or ()}
+    return [(flag, given[label]) for label, flag in _CONFLICT_FLAGS if given.get(label)]
 
 
 def _newest_first(facts: list[dict] | None) -> bool:
