@@ -92,8 +92,8 @@ def wait_for_outcome(
     chaining on it that the range is there.
 
     `live_edge` is a range that ends at the launch's own now (`--last`): an HDB-writing
-    worker is always clipped at today's midnight, the live day not being its to write, so a
-    clip there is all there was to do, not a gap - and a scheduled `--last` run would
+    worker is always clipped at the launch day's midnight, the live day not being its to
+    write, so a clip there is all there was to do, not a gap - and a scheduled `--last` run would
     otherwise end failing every day (#3501). A clip anywhere earlier is still a gap.
     """
     path = runs.status_dir(paths) / f"{STATUS_FILE_PREFIX}{procname}{STATUS_FILE_SUFFIX}"
@@ -110,8 +110,8 @@ def wait_for_outcome(
         ours = _is_this_run(status, source_version, range_from, range_to, launched_at, mode)
         return status if ours else None
 
+    live = launched_at.astimezone(UTC).date() if live_edge else None
     while True:
-        live = now().date() if live_edge else None
         status = this_run()
         if status is None and now() - launched_at >= STARTUP_GRACE and not is_up():
             # It may have written its outcome and exited since the read above.

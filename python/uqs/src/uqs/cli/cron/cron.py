@@ -172,7 +172,7 @@ def add(
 
     e.g.
 
-        uqs cron add deals-daily --cron '10 6 * * 1-5' -- job backfill demo_deals_backfill --last 3d
+        uqs cron add up --cron '10 6 * * 1-5' -- job backfill upstream_trades_backfill --last 3d
     """
     from uqs.attach import config as attach_config
     from uqs.model.jobs import job_rows

@@ -446,7 +446,7 @@ five-field cron expression, a time zone (UTC when you give none) and the uqs
 command, exactly as you would type it after `uqs`:
 
 ```bash
-uqs cron add deals-daily --cron '10 6 * * 1-5' -- job backfill demo_deals_backfill --last 3d --source-version v1
+uqs cron add trades-daily --cron '10 6 * * 1-5' -- job backfill upstream_trades_backfill --last 3d --source-version v1
 uqs cron add ldn-feed --cron '0 8 * * *' --tz Europe/London -- job run demo_deals_feed --once
 uqs cron list                 # each entry, its next runs in its zone and in UTC
 uqs cron install --dry-run    # the crontab diff

@@ -3,7 +3,7 @@
     [deals-daily]
     cron = "10 6 * * 1-5"     # standard five-field cron
     tz   = "UTC"              # optional; UTC when absent
-    run  = "job backfill demo_deals_backfill --last 3d --source-version v1"
+    run  = "job backfill upstream_trades_backfill --last 3d --source-version v1"
     runtime = "uqf"           # optional; the default runtime when absent
 
 `run` runs on the runtime `uqs cron add` was given (`uqs --runtime`), which

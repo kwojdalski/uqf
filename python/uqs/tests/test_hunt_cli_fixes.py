@@ -90,10 +90,10 @@ def test_a_sigterm_to_the_wrapper_reaches_the_child_and_it_is_waited_for(tmp_pat
         os.kill(os.getpid(), signal.SIGTERM)
 
     threading.Thread(target=term).start()
-    started = time.monotonic()
+    started, before = time.monotonic(), signal.getsignal(signal.SIGTERM)
     assert child.run(argv).returncode == 7
     assert marker.read_text() == "TERM" and time.monotonic() - started < 15
-    assert signal.getsignal(signal.SIGTERM) in (signal.SIG_DFL, signal.default_int_handler) or True
+    assert signal.getsignal(signal.SIGTERM) is before, "the wrapper's own handler is back"
 
 
 # --- C09: a preset does not widen what a client may do -----------------------------------------
@@ -241,12 +241,12 @@ def test_a_crontab_that_is_not_utf8_round_trips_byte_for_byte(tmp_path, monkeypa
     text = crontab.read()
     entry = entries.entry("d", "10 6 * * *", "job backfill syn_backfill --last 1d")
     planned = crontab.plan(text, {"d": entry}, _ctx())
-    assert "�" not in planned.diff() or True  # printable, never raising
+    planned.diff().encode("utf-8")  # printable: no lone surrogate
     crontab.write_over(text, planned.after)
     assert stored.read_bytes().startswith(mine)
     again = crontab.plan(crontab.read(), {}, _ctx())
     crontab.write_over(crontab.read(), again.after)
-    assert stored.read_bytes() == mine.replace(b"\r\n", b"\r\n"), "removing ours restores theirs"
+    assert stored.read_bytes() == mine, "removing ours restores theirs"
 
 
 @pytest.mark.parametrize("char", ["\x0c", "\x85", " ", "\x1c"])
@@ -332,11 +332,41 @@ def test_redaction_leaves_a_time_and_a_file_line_column_alone(text):
     assert redact(text) == text
 
 
-def test_redaction_still_masks_an_ipc_password():
-    assert redact("h:5010:user:pw rest") == "h:5010:user:<redacted> rest"
+@pytest.mark.parametrize(
+    "address", ["h:5010:user", "h:5010:1svc", "10.0.0.1:5010:007", ":h:5010:u"]
+)
+def test_redaction_still_masks_an_ipc_password(address):
+    assert redact(f"{address}:pw rest") == f"{address}:<redacted> rest"
 
 
 # --- C26: a --last run clipped at today's midnight did all there was to do ---------------------
+
+
+@pytest.mark.parametrize(("clipped", "code"), [("2026-12-10", 0), ("2026-12-09", 1)])
+def test_a_last_run_that_ends_after_midnight_is_judged_by_its_launch_day(
+    tmp_path, monkeypatch, clipped, code
+):
+    """The plan is clipped when the run starts, however long it then takes."""
+    import json
+
+    from uqs import paths as stack_paths
+
+    launched = datetime(2026, 12, 10, 23, 50, tzinfo=UTC)
+    start = datetime(2026, 12, 8, 23, 50, tzinfo=UTC)
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    (tmp_path / "airflow_status_w1.txt").write_text(json.dumps({
+        "state": "completed", "source_version": "v1", "error": "",
+        "range_from": "2026-12-08T23:50:00.000000000",
+        "range_to": "2026-12-10T23:50:00.000000000",
+        "clipped_to": f"{clipped}T00:00:00.000000000",
+        "updated_at": "2026-12-11T00:20:00.000000000",
+    }))  # fmt: skip
+    ended = backfill_wait.wait_for_outcome(
+        stack_paths.default_paths(), "w1", "v1", start, launched, launched, live_edge=True,
+        sleep=lambda _: None, is_up=lambda: True,
+        now=lambda: datetime(2026, 12, 11, 0, 20, tzinfo=UTC),
+    )  # fmt: skip
+    assert ended[:2] == ("completed", code)
 
 
 def test_a_clip_at_the_live_days_midnight_is_no_gap_for_a_last_range():

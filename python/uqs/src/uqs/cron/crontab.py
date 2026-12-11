@@ -4,7 +4,7 @@
     # uqs-cron-block: sha=<hash of the lines below, as installed>
     # uqs-cron: entry=deals-daily managed-by=uqs schedules=/abs/cron.toml repo=/abs/repo \
     #   tz=UTC sha=<entry>   (one line in the crontab)
-    # deals-daily: job backfill demo_deals_backfill --last 3d --source-version v1
+    # deals-daily: job backfill upstream_trades_backfill --last 3d --source-version v1
     #   10 6 * * 1-5 UTC (06:10, Mon-Fri, UTC); log: /abs/cron/deals-daily.log
     10 6 * * 1-5 cd /abs/repo && UQS_CRON_ENTRY=deals-daily /abs/uqs cron run deals-daily
     # <<< uqs cron <<<
