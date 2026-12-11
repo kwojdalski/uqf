@@ -30,8 +30,9 @@ the tree is uqf's own; a vendored table it reads or writes is marked **(TorQ)**.
 These invent or replay data, so the rest of the stack has something to work on.
 
 **`fxfeed1` · synthetic FX quotes** --- top-of-book quotes for EURUSD, GBPUSD,
-USDJPY and AUDUSD: a level wandering around a fixed spot, one pip wide.
-Publishes `quote`. [Details](synthetic-feeds.md)
+USDJPY, AUDUSD and EURJPY: a level wandering around a fixed spot, with the bid
+and ask one pip either side of it (two pips wide). Publishes `quote`.
+[Details](synthetic-feeds.md)
 
 **`fxorderbookfeed1` · synthetic FX books** --- depth-aware FX quotes, three
 levels a side. Publishes `fx_orderbook`, which the depth tools and the cross
@@ -76,9 +77,10 @@ shape. Reads `databento_mbp10`, publishes `eq_orderbook`.
 [Details](databento.md)
 
 **`kafka_flow1` · client flow from Kafka** --- client FX trades consumed off a
-Kafka topic by `external/kafka_feed.py`, deduplicated on the record's
-(partition; offset) so a redelivery is never counted twice. Reads
-`kafka_client_flow`, publishes `client_flow`. [Details](kafka.md)
+Kafka topic by `external/kafka_feed.py`, deduplicated on the record's (topic;
+partition; offset) so a redelivery is never counted twice. Reads
+`kafka_message`, publishes `client_flow` (and what it cannot decode to
+`kafka_dead_letter`). [Details](kafka.md)
 
 **`crypto_book_decoder1` · cryptorust books from Kafka** --- the sampled full
 books cryptorust's `kafka-market-data-recorder` publishes to
