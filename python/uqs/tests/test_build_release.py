@@ -540,6 +540,45 @@ def test_an_artifact_that_differs_from_its_manifest_is_refused(tmp_path, kwargs,
         artifact.read_artifact(_rewrite(art, **kwargs))
 
 
+def test_a_truncated_or_corrupt_archive_is_a_named_refusal_not_an_abort(tmp_path):
+    """D15: the EOFError read from a cut-short archive escaped, and click reads an
+    EOFError as the user's Ctrl-D: the push said only 'Aborted.'"""
+    art, _ = _build(tmp_path)
+    raw = art.path.read_bytes()
+    cut = tmp_path / "trunc.tar.gz"
+    cut.write_bytes(raw[: len(raw) // 2])
+    with pytest.raises(artifact.ReleaseError, match="trunc.tar.gz is not a readable tar.gz"):
+        artifact.read_artifact(cut)
+    flipped = tmp_path / "flip.tar.gz"
+    mid = len(raw) // 2
+    flipped.write_bytes(raw[:mid] + bytes(b ^ 0xFF for b in raw[mid : mid + 50]) + raw[mid + 50 :])
+    with pytest.raises(
+        artifact.ReleaseError, match="readable tar.gz|is not JSON|carries no|does not match"
+    ):
+        artifact.read_artifact(flipped)
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "said"),
+    [
+        ("dirty", None, "'dirty' is missing"),
+        ("files", ["a"], "not a name -> checksum table"),
+        ("python", ["x"], "'python' is not a dict"),
+        ("target", "linux", "'target' is not a dict"),
+    ],
+)
+def test_a_malformed_manifest_is_refused_by_name_not_a_traceback(tmp_path, key, value, said):
+    art, _ = _build(tmp_path)
+    manifest = {**art.manifest}
+    if value is None:
+        del manifest[key]
+    else:
+        manifest[key] = value
+    bad = _rewrite(art, change=(artifact.MANIFEST, json.dumps(manifest).encode()))
+    with pytest.raises(artifact.ReleaseError, match=said):
+        artifact.read_artifact(bad)
+
+
 def test_an_expected_checksum_is_enforced(tmp_path):
     art, _ = _build(tmp_path)
     with pytest.raises(artifact.ReleaseError, match="not 00"):

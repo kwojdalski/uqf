@@ -15,6 +15,7 @@ import hashlib
 import json
 import re
 import tarfile
+import zlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -158,6 +159,19 @@ class Checked:
     manifest_sha256: str
 
 
+#: The manifest keys a push reads whole, and the type each must have: a hand-edited
+#: or foreign manifest that leaves one out or changes its type failed as a
+#: KeyError or a TypeError in the middle of the push (D15).
+MANIFEST_SHAPE: dict[str, type] = {
+    "release": str,
+    "revision": str,
+    "dirty": bool,
+    "target": dict,
+    "python": dict,
+    "files": dict,
+}
+
+
 def read_artifact(path: Path, expected_sha256: str | None = None) -> Artifact:
     """A release artifact, checked whole (checked_archive) before anything
     trusts it, and its manifest's format and uqs wheel."""
@@ -166,7 +180,14 @@ def read_artifact(path: Path, expected_sha256: str | None = None) -> Artifact:
         raise ReleaseError(
             "artifact", f"manifest format {c.manifest.get('format')!r}, this deploy reads {FORMAT}"
         )
-    if not c.manifest.get("python", {}).get("app_wheel"):
+    for key, kind in MANIFEST_SHAPE.items():
+        if not isinstance(c.manifest.get(key), kind):
+            what = "missing" if key not in c.manifest else f"not a {kind.__name__}"
+            raise ReleaseError(
+                "artifact",
+                f"the manifest's {key!r} is {what} - was it written by `uqs deploy build`?",
+            )
+    if not c.manifest["python"].get("app_wheel"):
         raise ReleaseError("artifact", "the manifest names no uqs wheel")
     return Artifact(path=path, sha256=c.sha256, manifest=c.manifest, pinned=c.pinned)
 
@@ -204,34 +225,45 @@ def checked_archive(path: Path, manifest_name: str, expected_sha256: str | None 
         tar = tarfile.open(path, "r:gz")
     except (tarfile.TarError, OSError) as exc:
         raise ReleaseError("artifact", f"{path.name} is not a readable tar.gz: {exc}") from None
-    with tar:
-        seen: dict[str, str] = {}
-        manifest, manifest_sha256 = None, ""
-        for member in tar:
-            if _unsafe(member.name):
-                raise ReleaseError("artifact", f"member {member.name!r} is not a relative path")
-            if not member.isfile():
-                raise ReleaseError("artifact", f"member {member.name!r} is not a regular file")
-            if LICENCE.search(member.name):
-                raise ReleaseError(
-                    "artifact", f"member {member.name!r} is a licence file - none is ever shipped"
-                )
-            if member.name in seen or (member.name == manifest_name and manifest is not None):
-                raise ReleaseError("artifact", f"member {member.name!r} appears twice")
-            f = tar.extractfile(member)
-            assert f is not None  # a regular file always extracts
-            if member.name == manifest_name:
-                data = f.read()
-                manifest_sha256 = hashlib.sha256(data).hexdigest()
-                try:
-                    manifest = json.loads(data)
-                except ValueError:
-                    raise ReleaseError("artifact", f"{manifest_name} is not JSON") from None
-                continue
-            seen[member.name] = _digest(f)
+    seen: dict[str, str] = {}
+    manifest, manifest_sha256 = None, ""
+    # The whole read is inside the try: a truncated or flipped archive fails in
+    # the middle of a member (EOFError, zlib.error, a tar error), long after the
+    # open succeeded, and click reads an EOFError as the user pressing Ctrl-D (D15).
+    try:
+        with tar:
+            for member in tar:
+                if _unsafe(member.name):
+                    raise ReleaseError("artifact", f"member {member.name!r} is not a relative path")
+                if not member.isfile():
+                    raise ReleaseError("artifact", f"member {member.name!r} is not a regular file")
+                if LICENCE.search(member.name):
+                    raise ReleaseError(
+                        "artifact",
+                        f"member {member.name!r} is a licence file - none is ever shipped",
+                    )
+                if member.name in seen or (member.name == manifest_name and manifest is not None):
+                    raise ReleaseError("artifact", f"member {member.name!r} appears twice")
+                f = tar.extractfile(member)
+                assert f is not None  # a regular file always extracts
+                if member.name == manifest_name:
+                    data = f.read()
+                    manifest_sha256 = hashlib.sha256(data).hexdigest()
+                    try:
+                        manifest = json.loads(data)
+                    except ValueError:
+                        raise ReleaseError("artifact", f"{manifest_name} is not JSON") from None
+                    continue
+                seen[member.name] = _digest(f)
+    except (EOFError, zlib.error, tarfile.TarError, OSError) as exc:
+        raise ReleaseError(
+            "artifact", f"{path.name} is not a readable tar.gz: {exc or type(exc).__name__}"
+        ) from None
     if not isinstance(manifest, dict):
         raise ReleaseError("artifact", f"{path.name} carries no {manifest_name}")
     listed = manifest.get("files", {})
+    if not isinstance(listed, dict):
+        raise ReleaseError("artifact", f"{manifest_name}'s files is not a name -> checksum table")
     for name in sorted(set(listed) | set(seen)):
         if name not in seen:
             raise ReleaseError("artifact", f"{name} is in the manifest but not the archive")
