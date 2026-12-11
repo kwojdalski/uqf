@@ -91,7 +91,9 @@
     f:(),f;
     i:first where f in "=!<>";
     if[null i; '"filter ",f,": expected COLUMN OP VALUE, e.g. sym=EURUSD - OP one of = != < <= > >="];
-    w:1+(count[f]>i+1) and "="=f (i+1)&count[f]-1;
+    / the whole run of operator characters, so `<>` is refused as itself, not read as `<` of a value ">x" (#3499)
+    r:(i _ f) in "=!<>";
+    w:$[all r; count r; first where not r];
     op:f i+til w;
     o:.qetl.compare.ops op;
     if[null o; '"filter ",f,": ",op," is not an operator - one of = != < <= > >="];
@@ -124,7 +126,8 @@
 / @eg .qetl.compare.typed["b";"true"]  ->  1b
 / @eg .qetl.compare.typed["p";"2026-09-13T06:00:00+02:00"]  ->  2026.09.13D04:00:00.000000000
 .qetl.compare.typed:{[ty;v]
-    if[ty=" "; '"a nested column cannot be filtered on"];
+    / a nested column reports " " while empty and an upper-case letter once it has rows (#3499)
+    if[(ty=" ") or ty in .Q.A; '"a nested column cannot be filtered on"];
     if[(ty="c") and not 1=count v; '"\"",v,"\" is not a ",.qetl.verify.type_name ty];
     d:$["-"=first v; 1_v; v];
     if[(ty="b") and not (lower v) in ("true";"false";enlist "1";enlist "0");
@@ -273,7 +276,10 @@
     lt:exec c!t from l; rt:exec c!t from r;
     every:(l`c) union r`c;
     name:{[ts;c] $[c in key ts; .qetl.verify.type_name ts c; "absent"]};
-    d:every where not {[lt;rt;c] (c in key lt) and (c in key rt) and lt[c]=rt c}[lt;rt] each every;
+    / meta reports a general column as " " while the table is empty and as an upper-case letter once it has
+    / rows: an unknown element type is no difference (#3499)
+    same:{[a;b] (a=b) or ((a=" ") and b in .Q.A) or (b=" ") and a in .Q.A};
+    d:every where not {[same;lt;rt;c] (c in key lt) and (c in key rt) and same[lt c;rt c]}[same;lt;rt] each every;
     ([] column:d; left:name[lt] each d; right:name[rt] each d)}
 
 / Private: a side's coverage, for the report.

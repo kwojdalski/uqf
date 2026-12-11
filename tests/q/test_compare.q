@@ -293,3 +293,22 @@
     .qunit.assertThrows[ty["t"];"25:00:00";"\"25:00:00\" is not a time (t)";"an hour past 23"];
     .qunit.assertEquals[(ty["j";"-5"];ty["f";"-1.5"];ty["d";"2026-09-05"];ty["t";"23:59:59.999"]);(-5;-1.5;2026.09.05;23:59:59.999);
         "values that are what they say still read"]};
+
+/ #3499 A22: q's own not-equal is refused as itself, not read as `<` of the value ">EURUSD" (which matched nothing).
+.qt.qetl.compare.test_an_operator_it_does_not_have_is_refused_whole:{[t]
+    .qunit.assertThrows[.qetl.compare.parse_filter;"sym<>EURUSD";"filter sym<>EURUSD: <> is not an operator*";"q's not-equal"];
+    .qunit.assertThrows[.qetl.compare.parse_filter;"px=>1";"filter px=>1: => is not an operator*";"a reversed >="];
+    .qunit.assertEquals[.qetl.compare.parse_filter["px<=1.5"]`op`values;(`le;enlist "1.5");"the two-character operators it has still read"]};
+
+/ #3499 A06: meta says " " for a general column while the table is empty and a letter once it has rows - the same declaration.
+.qt.qetl.compare.test_an_empty_general_column_is_not_a_schema_difference:{[t]
+    e:([] c:`a`b`px; t:" ", " ", "f"); f:([] c:`a`b`px; t:"CF", "f"); g:([] c:`a`b`px; t:"CF", "j");
+    .qunit.assertEquals[count .qetl.compare.schema_differences[e;f];0;"an unknown element type is no difference"];
+    .qunit.assertEquals[count .qetl.compare.schema_differences[f;e];0;"either way round"];
+    .qunit.assertEquals[(.qetl.compare.schema_differences[e;g])`column;enlist `px;"a real difference still shows"]};
+
+/ #3499 A23: a nested column cannot be filtered on, populated or not.
+.qt.qetl.compare.test_a_populated_nested_column_is_refused_as_an_empty_one_is:{[t]
+    .qunit.assertThrows[.qetl.compare.typed["F";];"1.1";"a nested column cannot be filtered on";"a ladder with rows"];
+    .qunit.assertThrows[.qetl.compare.typed["C";];"abc";"a nested column cannot be filtered on";"a string with rows"];
+    .qunit.assertThrows[.qetl.compare.typed[" ";];"1.1";"a nested column cannot be filtered on";"empty"]};

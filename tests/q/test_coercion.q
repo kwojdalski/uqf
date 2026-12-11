@@ -35,6 +35,12 @@
 .qt.qetl.coerce.test_a_mixed_comma_and_dot_is_refused_rather_than_guessed:{[t]
     .qunit.assertEquals[null .qetl.coerce.to_float["1,234.56"];1b;"an ambiguous separator is nulled, not guessed at"]};
 
+/ #3499 A19: the three digits are counted up to an exponent, which is no part of them.
+.qt.qetl.coerce.test_a_comma_before_three_digits_and_an_exponent_is_refused:{[t]
+    .qunit.assertEquals[null .qetl.coerce.to_float["1,234e5"];1b;"as ambiguous as 1,234"];
+    .qunit.assertEquals[.qetl.coerce.to_float["1,5e3"];1500f;"one digit, then an exponent: a decimal comma"];
+    .qunit.assertEquals[.qetl.coerce.to_float["1,2345e1"];12.345;"four digits are unambiguous"]};
+
 .qt.qetl.coerce.test_a_comma_before_exactly_three_digits_is_refused:{[t]
     / 1234 with a thousands separator, or 1.234 with a decimal comma: either
     / reading is common, and the wrong one is 1000x off
