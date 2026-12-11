@@ -55,6 +55,9 @@
     / and close the whole position at this price (#2380); apply_desk_fills
     / refuses the same fill (#1309).
     if[any null (size;price;side); '"apply_fill: a fill with a null size, side or price cannot be applied"];
+    / A whole-number or float32 price or size is a price or a size: the book's float columns take it as float, not as its own type
+    size:`float$size;
+    price:`float$price;
     .qf.util.require_sides[`apply_fill;side];
     / A negative size would net as the opposite direction (#2533): size is
     / unsigned, and allocate and apply_desk_fills refuse the same fill.
@@ -212,10 +215,12 @@
         sym:all_syms;
         computed_qty:comp_qty; reference_qty:ref_qty; qty_diff:comp_qty-ref_qty;
         computed_avg_price:comp_avg; reference_avg_price:ref_avg; avg_price_diff:comp_avg-ref_avg);
-    result:update qty_break:qty_tol<abs qty_diff from result;
+    / A reference nobody supplied (a null quantity or price) is not a match: a null on either side is a break, as limits.q's
+    / evaluate refuses an unmeasured scope
+    result:update qty_break:(null qty_diff) or qty_tol<abs qty_diff from result;
     / Gated on flatness, not on qty_tol (#2621): a position no bigger than
     / the qty tolerance is still open, and its avg_price still has to agree.
-    result:update avg_price_break:(not .qf.port.is_flat computed_qty) and (not .qf.port.is_flat reference_qty) and price_tol<abs avg_price_diff from result;
+    result:update avg_price_break:((not .qf.port.is_flat computed_qty) and not .qf.port.is_flat reference_qty) and (null avg_price_diff) or price_tol<abs avg_price_diff from result;
     result:update status:`match`break qty_break or avg_price_break from result;
     `status xasc result};
 
@@ -338,7 +343,8 @@
         / the legs cross_book_at chained: the quotes' own syms, so each one's
         / latest row at or before as_of is the row it priced from
         legs:.qf.mkt.cross_decomp[distinct quotes`sym;pair];
-        oldest:min {[quotes;as_of;leg] exec last time from quotes where sym=leg, time<=as_of}[quotes;as_of] each legs;
+        / cutoff, not as_of: a quotes table with an as_of column (superbook's history) would read the column in the where
+        oldest:min {[quotes;cutoff;leg] exec last time from quotes where sym=leg, time<=cutoff}[quotes;as_of] each legs;
         (amount*r`mid;oldest;r[`bid_fully_filled] and r`ask_fully_filled)};
     / `float$ / `timestamp$ / `boolean$: each over an empty book's no rows
     / gives an untyped empty list.

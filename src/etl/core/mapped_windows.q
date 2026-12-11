@@ -101,7 +101,10 @@
     ok:not null v;
     lastv:@[n#0n;pid where ok;:;v where ok];
     if[method=`median_mid;
-        g:0!select m:med v by pid from ([] pid:pid where ok; v:v where ok);
+        / a book replaced at its own stamp (en=st) was in force at no moment of the window: it is no book to count, unless it
+        / is the probe's last (a book stamped at the window's end, or a window of no length)
+        counted:ok and (en>st) or pid<>next pid;
+        g:0!select m:med v by pid from ([] pid:pid where counted; v:v where counted);
         :@[n#0n;g`pid;:;g`m]];
     w:$[method=`twap_mid;
         "f"$en-st;

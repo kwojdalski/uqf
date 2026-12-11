@@ -211,7 +211,7 @@
 / Prado, O'Hara 2012). Formula: sqrt(sum r_i^2) over the prices where each complete bucket closes.
 / @param w a window with time, price and size (trades)
 / @param p bucket (traded size per bucket; required, positive), start and end
-/ @return one float, null with fewer than two complete buckets
+/ @return one float, null with no complete bucket (each complete bucket is one return, from the first usable trade to the first close and between closes after it, so one bucket is a one-return volatility, #3388)
 / @throws error when bucket is not positive
 / @eg .qf.mkt.vol_volume_rv[([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02;price:100 101 100f;size:1 1 1f);enlist[`bucket]!enlist 1f]  -> 0.01407189
 .qf.mkt.vol_volume_rv:{[w;p] .qf.mkt.vol_on_series[`volume_rv;w;p;`volume;{[r] .qf.mkt.vol_root .qf.mkt.vol_rv_var r}]};

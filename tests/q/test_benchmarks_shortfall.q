@@ -216,3 +216,48 @@
     .qunit.assertEquals[.qf.exec.bench_ac_gap[half;m;@[p;`slices;:;2f]];.qf.exec.bench_ac_gap[half;m;p];"2f slices are 2"];
     .qt.support.assertApprox[.qf.exec.bench_ac_gap[half;m;@[p;`slices;:;2f]];2#10f;1e-9;"and the gap is the worked 10 bps"];
     .qunit.assertThrows[{[a] .qf.exec.bench_ac_gap[a 0;a 1;a 2]};(half;m;@[p;`slices;:;2.5f]);"bench_ac_gap: param slices must be a whole number, at least 1";"a fractional float"]};
+
+/ One parent of two 1e6 fills of a 2e6 order, as symbol or string ids; the market around it (#3500).
+.qt.qf.exec.benchmarks_shortfall.small_parent:{[pid_of]
+    d:2026.09.17D10:00:00.000000000;
+    t:([] time:d+0D00:00:01*1 2; sym:2#`EURUSD; venue:2#`a; price:1.1002 1.1002; size:1e6 1e6; side:1 1; level:2#`parent; parent_id:2#enlist pid_of "p1");
+    par:([] parent_id:enlist pid_of "p1"; side:1#1; decision_time:1#d; start_time:1#d; end_time:1#d+0D00:00:20; total_qty:1#2e6);
+    bk:([] time:d+0D00:00:01*til 21; sym:21#`EURUSD; mid:21#1.1; bid:21#1.0999; ask:21#1.1001);
+    (t;`book`parents!(bk;par))}
+
+.qt.qf.exec.benchmarks_shortfall.test_the_parent_costs_read_string_parent_ids_as_they_read_symbols:{[t]
+    as_sym:.qt.qf.exec.benchmarks_shortfall.small_parent {`$x};
+    as_str:.qt.qf.exec.benchmarks_shortfall.small_parent {x};
+    names:`is_delay`is_timing`is_impact`is_opportunity`is_total`missed_fill`temp_impact;
+    {[as_sym;as_str;n]
+        want:.qf.exec.bench_measure[n;as_sym 0;as_sym 1;::];
+        got:.qf.exec.bench_measure[n;as_str 0;as_str 1;::];
+        .qunit.assertEquals[got;want;"string ids: ",string n]}[as_sym;as_str] each names;
+    .qt.support.assertApprox[.qf.exec.bench_is_total[as_str 0;as_str 1;::];2#1.818181818;1e-6;"the worked shortfall"];
+    p:`risk_aversion`sigma`eta`slices!(1000f;0.004;0.002;2);
+    .qunit.assertEquals[.qf.exec.bench_ac_gap[as_str 0;as_str 1;p];.qf.exec.bench_ac_gap[as_sym 0;as_sym 1;p];"the trajectory gap reads string ids"];
+    other:update parent_id:("p1";"p10") from as_str 0;
+    .qunit.assertEquals[.qf.exec.bench_ac_gap[other;as_str 1;p];2#0n;"an id that is only a prefix of another is not that parent"]};
+
+.qt.qf.exec.benchmarks_shortfall.test_an_order_filled_in_full_in_fractional_sizes_has_no_opportunity_cost:{[t]
+    d:2026.09.17D10:00:00.000000000;
+    par:([] parent_id:1#`p1; side:1#1; decision_time:1#d; start_time:1#d; end_time:1#d+0D00:00:20; total_qty:1#1f);
+    bk:([] time:d+0D00:00:01*til 5; sym:5#`EURUSD; mid:5#1.1);
+    ten:([] time:d+0D00:00:00.1*til 10; sym:10#`EURUSD; venue:10#`a; price:10#1.1002; size:10#0.1; side:10#1; level:10#`parent; parent_id:10#`p1);
+    m:`book`parents!(bk;par);
+    .qt.support.assertApprox[.qf.exec.bench_is_total[ten;m;::];10#1.818181818;1e-6;"ten fills of 0.1 fill an order of 1"];
+    .qunit.assertEquals[.qf.exec.bench_missed_fill[ten;m;::];10#0f;"and nothing is missed"];
+    / only a share within a part in a million of the whole is the whole
+    .qunit.assertEquals[(.qf.exec.bench_shares[enlist sum 10#0.1;enlist 1f])`unfilled_share;enlist 0f;"0.9999999999999999 of the order is all of it"];
+    .qt.support.assertApprox[(.qf.exec.bench_shares[enlist 0.9999;enlist 1f])`unfilled_share;enlist 1e-4;1e-12;"0.9999 of it is not"]};
+
+.qt.qf.exec.benchmarks_shortfall.test_a_fill_at_a_price_that_is_not_positive_leaves_its_parent_null:{[t]
+    s:.qt.qf.exec.benchmarks_shortfall.small_parent {`$x};
+    .qunit.assertEquals[.qf.exec.bench_is_total[update price:1.1002 0f from s 0;s 1;::];2#0n;"a zero price"];
+    .qunit.assertEquals[.qf.exec.bench_is_total[update price:1.1002 -1.1 from s 0;s 1;::];2#0n;"a negative price"]};
+
+.qt.qf.exec.benchmarks_shortfall.test_a_keyed_t_or_market_table_is_refused_by_name:{[t]
+    s:.qt.qf.exec.benchmarks_shortfall.small_parent {`$x};
+    .qunit.assertThrows[{[s] .qf.exec.bench_arrival_mid[`time xkey s 0;s 1;::]};s;"bench_arrival_mid: t must be an unkeyed table*";"a keyed t"];
+    keyed:@[s 1;`parents;`parent_id xkey];
+    .qunit.assertThrows[{[s;k] .qf.exec.bench_arrival_mid[s 0;k;::]}[s];keyed;"bench_arrival_mid: m.parents must be an unkeyed table*";"a keyed parents table"]};

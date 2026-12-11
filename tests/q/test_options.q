@@ -328,3 +328,11 @@
     .qunit.assertTrue[1e-5<abs call-.qf.px.gk_call[s;k;rd;rf;sg;td];"nor the one-t price at delivery"];
     .qt.support.assertApprox[.qf.px.gk_price_delivered[s;k;rd;rf;sg;te;te;10b];.qf.px.gk_price[s;k;rd;rf;sg;te;10b];1e-12;"delivery at expiry is gk_price"];
     .qunit.assertThrows[.qf.px.gk_price_delivered[s;k;rd;rf;sg;te;;1b];0.5;"options: t_delivery must not be before t";"delivery before expiry"]};
+
+.qt.qf.px.options.test_gk_price_delivered_prices_a_null_delivery_null_and_keeps_the_rest_of_the_batch:{[t]
+    one:.qf.px.gk_price_delivered[1.1;1.12;.045;.02;.1;.75;0n;1b];
+    .qunit.assertEquals[null one;1b;"a missing delivery date prices null"];
+    batch:.qf.px.gk_price_delivered[1.1;1.12;.045;.02;.1;.75;0.75 0n 0.7556;1b];
+    .qunit.assertTrue[(null batch 1) and not any null batch 0 2;"and does not fail the others"];
+    .qt.support.assertApprox[batch 0;0.03781082;1e-7;"the priced one is the worked example"];
+    .qunit.assertThrows[.qf.px.gk_price_delivered[1.1;1.12;.045;.02;.1;.75;;1b];0.5;"options: t_delivery must not be before t";"a delivery before expiry is still refused"]};

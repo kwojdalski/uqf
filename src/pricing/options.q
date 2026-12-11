@@ -131,12 +131,13 @@
 / @param is_call 1b for a call, 0b for a put
 / @return the call or put premium, paid at spot
 / @throws options: t_delivery must not be before t - when delivery is before
-/   expiry; and d1_d2's refusals of a negative t or sigma
+/   expiry (a null t_delivery is not: it prices null); and d1_d2's refusals of a negative t or sigma
 / @eg .qf.px.gk_price_delivered[1.10;1.12;0.045;0.02;0.10;0.75;0.75;1b]  -> 0.03781082
 / @eg .qf.px.gk_price_delivered[1.10;1.12;0.045;0.02;0.10;0.75;0.7556;1b]  -> 0.03788031
 .qf.px.gk_price_delivered:{[s;k;rd;rf;sigma;t;t_delivery;is_call]
     .qf.util.require_year_fraction[`options;t_delivery];
-    if[any t_delivery<t; '"options: t_delivery must not be before t"];
+    / a null delivery is a missing date and prices null, as every null input does; null sorts below every t
+    if[any (t_delivery<t) and not null t_delivery; '"options: t_delivery must not be before t"];
     dfd:.qf.px.df_cont[rd;t_delivery];
     fwd:s*.qf.px.df_cont[rf;t_delivery]%dfd;
     dfd*.qf.px.gk_price[fwd;k;0f;0f;sigma;t;is_call]};

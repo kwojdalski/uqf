@@ -38,9 +38,12 @@
 / @private
 .qf.exec.bench_by_parent:{[pid;values;ok]
     if[0=count pid; :`float$()];
-    summed:0!select total:sum v, unusable:sum bad by pid from ([] pid:pid; v:?[ok;`float$values;0f]; bad:`long$not ok) where not null pid;
-    totals:.qf.exec.bench_lookup[summed`pid;summed`total;pid];
-    unusable:.qf.exec.bench_lookup[summed`pid;summed`unusable;pid];
+    has:.qf.exec.bench_has_id pid;
+    parents:distinct pid where has;
+    slot:parents?pid;
+    summed:0!select total:sum v, unusable:sum bad by slot from ([] slot:slot; v:?[ok;`float$values;0f]; bad:`long$not ok) where has;
+    totals:.qf.exec.bench_lookup[summed`slot;summed`total;slot];
+    unusable:.qf.exec.bench_lookup[summed`slot;summed`unusable;slot];
     ?[unusable=0;totals;0n]};
 
 / What the fills of each row's parent amount to: the filled quantity, their average price and their size-weighted average
@@ -55,14 +58,15 @@
     size:`float$t`size;
     price:`float$t`price;
     mid:(.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;(t`time)-q`lag;enlist `mid;q`max_age])`mid;
-    ok:(not null size) and (not null price) and size>0f;
+    ok:((not null size) and not null price) and (size>0f) and price>0f;
     filled:.qf.exec.bench_by_parent[pid;size;ok];
     notional:.qf.exec.bench_by_parent[pid;size*price;ok];
     mid_notional:.qf.exec.bench_by_parent[pid;size*mid;ok and not null mid];
     ([] filled:filled; avg_price:notional%filled; avg_mid:mid_notional%filled)};
 
 / The filled and the unfilled share of the parent's total_qty, null where either is unknown or the parent was
-/ over-filled (by more than a part in a million: the fills do not belong to this order).
+/ over-filled (by more than a part in a million: the fills do not belong to this order). A parent filled to within a part
+/ in a million of its total_qty is filled in full: its unfilled share is 0f, whatever the float sum of its fills.
 / @param filled the filled quantity per row
 / @param total_qty the parent's quantity per row
 / @return a table filled_share, unfilled_share aligned to the rows
@@ -71,7 +75,9 @@
     share:filled%total_qty;
     consistent:(total_qty>0f) and (not null share) and share<=1f+1e-6;
     filled_share:?[consistent;share;0n];
-    unfilled_share:?[consistent;0f|1f-share;0n];
+    / a share within the over-fill tolerance of 1 is the whole order: 10 fills of 0.1 sum to 0.9999999999999999
+    unfilled:1f-share;
+    unfilled_share:?[consistent;?[unfilled<=1e-6;0f;unfilled];0n];
     ([] filled_share:filled_share; unfilled_share:unfilled_share)};
 
 / The four parts of the implementation shortfall and their sum for every row, each in bps of the decision-price value of
@@ -358,7 +364,7 @@
     v:.qf.exec.bench_per_parent[pid;{[t;pid;pr;model;rows]
         {[t;pid;pr;model;r]
             if[not pr[`has] r; :0n];
-            mine:where pid=pid r;
+            mine:where pid~\:pid r;
             window:((pr`start_time) r;(pr`end_time) r;(pr`total_qty) r);
             .qf.exec.bench_ac_one[(t`time) mine;`float$(t`size) mine;window;model]
             }[t;pid;pr;model] each rows}[t;pid;pr;model]];

@@ -72,7 +72,8 @@
 / @private
 .qf.mkt.sum_levels:{[sizes;n_levels]
     / a level the row does not have adds no size, where one it has but holds null stays null (#3102 item 34)
-    lens:count each sizes;
+    / "j"$ so no rows is an empty long vector, not the untyped () that ?[();..] refuses
+    lens:"j"$count each sizes;
     per_level:{[sizes;lens;l] ?[l<lens; .qf.mkt.level_at[sizes;l]; 0f]}[sizes;lens;] each til n_levels;
     sum per_level};
 

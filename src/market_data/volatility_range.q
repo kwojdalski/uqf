@@ -11,6 +11,16 @@
 \d .
 
 
+/ The bars whose open, high, low and close are all prices (vol_is_price: null, non-positive and infinite are not). A bar
+/ without them is a missing bar, not a bar of no range: a sum over nulls is 0, and a 0f-padded gap would count it into
+/ the mean as a calm one. Dropped before any estimator reads the window; the measure is null when too few are left.
+/ @param w a bars table
+/ @return w without the bars that hold a price vol_is_price refuses
+/ @private
+.qf.mkt.vol_priced_bars:{[w]
+    ok:(.qf.mkt.vol_is_price w`open) and (.qf.mkt.vol_is_price w`high) and (.qf.mkt.vol_is_price w`low) and .qf.mkt.vol_is_price w`close;
+    w where ok};
+
 / The per-bar log ranges the estimators are built from, as one dictionary of vectors.
 / @param w a bars table
 / @return hl (ln high/low), co (ln close/open), ho, hc, lo, lc (ln of the first over the second)
@@ -27,6 +37,8 @@
 / @eg .qf.mkt.vol_parkinson[([] bar_start:enlist 2026.09.17D10:00:00;open:enlist 100f;high:enlist 101f;low:enlist 99f;close:enlist 100.5);::]  -> 0.01201162
 .qf.mkt.vol_parkinson:{[w;p]
     if[.qf.mkt.vol_skip[`parkinson;w;p]; :0n];
+    w:.qf.mkt.vol_priced_bars w;
+    if[.qf.mkt.vol_thin[`parkinson;w]; :0n];
     b:.qf.mkt.vol_bar_logs w;
     .qf.mkt.vol_finish[`parkinson;.qf.mkt.vol_root (sum (b`hl)*b`hl)%4f*log 2f]};
 
@@ -38,6 +50,8 @@
 / @eg .qf.mkt.vol_garman_klass[([] bar_start:enlist 2026.09.17D10:00:00;open:enlist 100f;high:enlist 101f;low:enlist 99f;close:enlist 100.5);::]  -> 0.0137987
 .qf.mkt.vol_garman_klass:{[w;p]
     if[.qf.mkt.vol_skip[`garman_klass;w;p]; :0n];
+    w:.qf.mkt.vol_priced_bars w;
+    if[.qf.mkt.vol_thin[`garman_klass;w]; :0n];
     b:.qf.mkt.vol_bar_logs w;
     half:0.5*(b`hl)*b`hl;
     drift:((2f*log 2f)-1f)*(b`co)*b`co;
@@ -50,6 +64,8 @@
 / @eg .qf.mkt.vol_rogers_satchell[([] bar_start:enlist 2026.09.17D10:00:00;open:enlist 100f;high:enlist 101f;low:enlist 99f;close:enlist 100.5);::]  -> 0.01416041
 .qf.mkt.vol_rogers_satchell:{[w;p]
     if[.qf.mkt.vol_skip[`rogers_satchell;w;p]; :0n];
+    w:.qf.mkt.vol_priced_bars w;
+    if[.qf.mkt.vol_thin[`rogers_satchell;w]; :0n];
     b:.qf.mkt.vol_bar_logs w;
     up:(b`hc)*b`ho;
     down:(b`lc)*b`lo;
@@ -65,6 +81,8 @@
 / @eg .qf.mkt.vol_yang_zhang[([] bar_start:2026.09.17D10:00:00 2026.09.17D10:01:00 2026.09.17D10:02:00;open:100 100.5 101.5;high:101 102 102.5;low:99 100 100.8;close:100.5 101 102f);::]  -> 0.01800899
 .qf.mkt.vol_yang_zhang:{[w;p]
     if[.qf.mkt.vol_skip[`yang_zhang;w;p]; :0n];
+    w:.qf.mkt.vol_priced_bars w;
+    if[.qf.mkt.vol_thin[`yang_zhang;w]; :0n];
     b:.qf.mkt.vol_bar_logs w;
     m:(count w)-1;
     o:log (1 _ `float$w`open)%(-1 _ `float$w`close);
@@ -85,6 +103,8 @@
 / @eg .qf.mkt.vol_atr[([] bar_start:2026.09.17D10:00:00 2026.09.17D10:01:00 2026.09.17D10:02:00;open:100 100.5 101.5;high:101 102 102.5;low:99 100 100.8;close:100.5 101 102f);::]  -> 0.01884258
 .qf.mkt.vol_atr:{[w;p]
     if[.qf.mkt.vol_skip[`atr;w;p]; :0n];
+    w:.qf.mkt.vol_priced_bars w;
+    if[.qf.mkt.vol_thin[`atr;w]; :0n];
     hi:`float$w`high; lw:`float$w`low; cl:`float$w`close;
     pc:prev cl;
     own:log hi%lw;
@@ -101,6 +121,8 @@
 / @eg .qf.mkt.vol_hl_range_bps[([] bar_start:2026.09.17D10:00:00 2026.09.17D10:01:00 2026.09.17D10:02:00;open:100 100.5 101.5;high:101 102 102.5;low:99 100 100.8;close:100.5 101 102f);::]  -> 347.4295
 .qf.mkt.vol_hl_range_bps:{[w;p]
     if[.qf.mkt.vol_skip[`hl_range_bps;w;p]; :0n];
+    w:.qf.mkt.vol_priced_bars w;
+    if[.qf.mkt.vol_thin[`hl_range_bps;w]; :0n];
     .qf.mkt.vol_finish[`hl_range_bps;1e4*log (max `float$w`high)%(min `float$w`low)]};
 
 / The registry rows of measures 15-20.

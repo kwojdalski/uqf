@@ -209,6 +209,7 @@
 .qf.exec.bench_params_as:{[label;name;t;m;p]
     row:.qf.exec.bench_row[`$label;name];
     if[not .Q.qt t; '(label,": t must be a table")];
+    if[99h=type t; '(label,": t must be an unkeyed table, not a keyed one (0! t)")];
     .qf.util.require_cols[`$label;`t;t;.qf.exec.bench_trade_floor];
     .qf.util.require_sides[`$label;t`side];
     .qf.exec.bench_check_levels[label;name;row;t];
@@ -217,7 +218,9 @@
     if[not 99h=type held; '(label,": m must be (::) or a dictionary of ",", " sv string inputs)];
     unknown:(key held) except inputs;
     if[count unknown; '(label,": m has unknown input(s) ",(", " sv string unknown)," - known: ",", " sv string inputs)];
-    {[label;held;input] if[not .Q.qt held input; '(label,": m.",string[input]," must be a table")]}[label;held] each key held;
+    {[label;held;input]
+        if[not .Q.qt held input; '(label,": m.",string[input]," must be a table")];
+        if[99h=type held input; '(label,": m.",string[input]," must be an unkeyed table, not a keyed one (0! m.",string[input],")")]}[label;held] each key held;
     / A registered max_age is the one staleness policy, read now as the markouts read it - not the value
     / .qf.mkt.reference_max_age held when the benchmark was registered (#3388).
     defaults:row`defaults;

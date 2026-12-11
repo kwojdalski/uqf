@@ -224,3 +224,11 @@
     b:.qt.qetl.mapped.win.books[19;20];
     .qunit.assertThrows[.qetl.mapped.win.windows;.qt.qetl.mapped.win.arg[enlist b;enlist 2026.09.17D10:05:00;`twap_mid;0D;0D00:00:20;0f;10];"*needs a window above zero*";"a zero window is the price at an instant, which is a variant"];
     .qunit.assertThrows[{[a] .qetl.mapped.win.reduce . a};(`vwap_mid;0f;([] pid:`long$(); source_time:`timestamp$(); bid:`float$(); ask:`float$());`timestamp$();`timestamp$());"*is not a window method*";"an unknown method"]};
+
+.qt.qetl.mapped.win.test_a_book_replaced_at_its_own_instant_is_no_book_of_the_median:{[t]
+    / mid 100 from 10:00:00, then 500 and 101 both stamped 10:00:05: the 500 was in force at no moment, so the median is of 100 and 101
+    t0:2026.09.17D10:00:00.000000000;
+    b:.qetl.mapped.arrange[.qt.qetl.mapped.win.order;([] sym:3#`a; source:3#`v; source_time:t0+0D00:00:01*0 5 5; bid:99 499 100f; ask:101 501 102f; clock:3#`venue)];
+    one:{[b;m] first .qetl.mapped.win.windows .qt.qetl.mapped.win.arg[enlist b;enlist 2026.09.17D10:00:08;m;0D00:00:08;0D00:00:20;5e9;1000]}[b];
+    .qunit.assertEquals[(one`median_mid)`mid;100.5;"the median of the two books that were in force"];
+    .qt.support.assertApprox[enlist (one`twap_mid)`mid;enlist 100.375;1e-9;"the twap already ignores the replaced book"]};

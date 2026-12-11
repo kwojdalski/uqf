@@ -126,8 +126,8 @@
     tape:.qf.exec.bench_input[m;`trades];
     if[0=count tape; :.qf.exec.bench_finish[`bucket_vwap;t;.qf.exec.bench_null t]];
     clock:.qf.exec.bench_volume_clock[tape;t`sym;t`time];
-    tape_bucket:floor (clock 0)%bucket;
-    t_bucket:floor (clock 1)%bucket;
+    tape_bucket:.qf.mkt.complete_buckets[clock 0;bucket];
+    t_bucket:.qf.mkt.complete_buckets[clock 1;bucket];
     tape_key:.qf.exec.bench_group_key (tape`sym;tape_bucket);
     t_key:.qf.exec.bench_group_key (t`sym;t_bucket);
     v:.qf.exec.bench_group_vwap[tape_key;tape;t_key];
