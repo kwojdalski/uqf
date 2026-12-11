@@ -1288,3 +1288,31 @@ def test_a_table_listed_among_plant_tables_is_still_a_use(tree):
     assert _names("f `rt_new", "rt_new", set())
     assert not _names("c:`id`venue`rt_new", "rt_new", {"trades"})
     assert not _names("t`rt_new", "rt_new", {"trades"})
+
+
+def test_a_removal_that_fails_part_way_leaves_the_tree_as_it_was(tree, monkeypatch):
+    """D03: an unwritable file stopped the removal after the first rewrites, as a
+    traceback; the rerun then planned from the half-edited tree, exited 0 and
+    left the catalog describing a table no longer defined."""
+    write.apply_plan(
+        jobs.streaming_job("zz_rx", ["trades"], "zz_out", "sym:symbol, px:float", unprofiled="x"),
+        tree,
+    )
+    before = _snapshot(tree)
+    removal = plan_removal(tree, "zz_rx")
+    assert len(removal.rewrites) > 1 and removal.deletes
+    last = list(removal.rewrites)[-1]
+    real = Path.write_text
+
+    def refuse(self, *a, **k):
+        if self == tree / last:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "write_text", refuse)
+    with pytest.raises(UqsError, match="could not remove zz_rx.*nothing was changed"):
+        removal.apply(tree)
+    monkeypatch.setattr(Path, "write_text", real)
+    assert _snapshot(tree) == before
+    plan_removal(tree, "zz_rx").apply(tree)
+    assert "zz_out" not in (tree / CATALOG_FILE).read_text()

@@ -127,10 +127,38 @@ class Removal:
         return "\n".join(lines)
 
     def apply(self, repo_root: Path) -> None:
-        for path, text in self.rewrites.items():
-            (repo_root / path).write_text(text)
-        for path in self.deletes:
-            (repo_root / path).unlink()
+        """Make the edits, or - if one fails or the run is interrupted - put
+        every file back as it was, as scaffold/write.py's `_write_all` does for
+        `job new`. The plan is worked out from the tree, so a half-applied
+        removal could not be resumed: the rerun would find the rewrites done
+        and keep what they should have taken (D03). A failed write is a
+        UqsError naming the file, not a traceback."""
+        originals = {
+            p: (repo_root / p).read_bytes()
+            for p in [*self.rewrites, *self.deletes]
+            if (repo_root / p).is_file()
+        }
+        touched: list[Path] = []
+        try:
+            for path, text in self.rewrites.items():
+                touched.append(path)
+                (repo_root / path).write_text(text)
+            for path in self.deletes:
+                touched.append(path)
+                (repo_root / path).unlink()
+        except BaseException as exc:
+            for path in touched:
+                try:
+                    if path in originals:
+                        (repo_root / path).write_bytes(originals[path])
+                except OSError:  # a file that will not take its old text stays as it is
+                    pass
+            if isinstance(exc, OSError):
+                raise UqsError(
+                    f"could not remove {self.name}: {exc.filename or exc} - {exc.strerror or exc}; "
+                    "nothing was changed"
+                ) from None
+            raise
 
 
 def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:
