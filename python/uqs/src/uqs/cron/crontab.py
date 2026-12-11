@@ -55,22 +55,16 @@ from datetime import datetime
 from pathlib import Path
 
 from uqs.cron import schedule
+from uqs.cron.crontab_text import BEGIN, CRON_TZ, END, CrontabError, printable, split
 from uqs.cron.entries import Entry
-from uqs.paths import UqsError
 
 #: The crontab program, as argv. Replaced by tests: never this machine's real one there.
 COMMAND: Sequence[str] = ("crontab",)
-BEGIN = "# >>> uqs cron (managed by `uqs cron install`; edit with `uqs cron`, not by hand) >>>"
-END = "# <<< uqs cron <<<"
 BLOCK_SHA = "# uqs-cron-block: sha="
 ANNOTATION = "# uqs-cron: "
 ENTRY_ENV = "UQS_CRON_ENTRY"
 _CALLS_RUN = re.compile(r"\bcron\s+run\b")
 _DAYS = "Sun Mon Tue Wed Thu Fri Sat".split()
-
-
-class CrontabError(UqsError):
-    """The crontab cannot be read, written or changed as asked."""
 
 
 def entry_sha(e: Entry) -> str:
@@ -185,31 +179,6 @@ def foreign(block: Sequence[str], ctx: Context) -> list[list[str]]:
 
 
 @dataclass(frozen=True)
-class Split:
-    before: list[str]
-    block: list[str] | None
-    after: list[str]
-
-
-def split(text: str) -> Split:
-    """The crontab around the block, and the block (markers included), or None."""
-    # Only a newline ends a line: str.splitlines also breaks at form feed, U+0085, U+2028 and
-    # \x1c, which cron does not, so a user's line holding one would be cut in two (#3501).
-    lines = (text[:-1] if text.endswith("\n") else text).split("\n") if text else []
-    if BEGIN not in lines:
-        return Split(lines, None, [])
-    i = lines.index(BEGIN)
-    try:
-        j = lines.index(END, i)
-    except ValueError:
-        raise CrontabError(
-            "the crontab has the start of the uqs cron block but not its end - fix it with "
-            "`crontab -e` (delete the block from its first line), then `uqs cron install`"
-        ) from None
-    return Split(lines[:i], lines[i : j + 1], lines[j + 1 :])
-
-
-@dataclass(frozen=True)
 class Annotation:
     """One `uqs-cron:` comment and the schedule line beneath it."""
 
@@ -251,16 +220,6 @@ class Finding:
     entry: str
     line: str
     message: str
-
-
-#: A CRON_TZ assignment line: its value.
-_CRON_TZ = re.compile(r"(?m)^[ \t]*CRON_TZ[ \t]*=[ \t]*(.*?)[ \t]*$")
-
-
-def printable(text: str) -> str:
-    """`text` as read (`read`) made fit to print: a byte that was not UTF-8, kept as a
-    surrogate for the write back, shown as the replacement character."""
-    return text.encode("utf-8", errors="surrogateescape").decode("utf-8", errors="replace")
 
 
 def findings(text: str, entries: dict[str, Entry], ctx: Context | None = None) -> list[Finding]:
@@ -319,7 +278,7 @@ def _findings(text: str, entries: dict[str, Entry], ctx: Context | None = None) 
             Finding("missing", n, "", f"{n} is not in the crontab: `uqs cron install` adds it")
             for n in sorted(entries)
         ]
-    zone = _CRON_TZ.findall("\n".join(parts.before))
+    zone = CRON_TZ.findall("\n".join(parts.before))
     if zone and zone[-1].strip("\"' ") and (ctx is None or zone[-1].strip("\"' ") != ctx.host_tz):
         out.append(Finding("zone", "", f"CRON_TZ={zone[-1]}",
                            "a CRON_TZ line above the uqs cron block applies to every line "

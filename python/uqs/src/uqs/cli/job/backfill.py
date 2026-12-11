@@ -381,16 +381,9 @@ def backfill(
                 f"[dim]waiting for {procname}'s outcome (Ctrl-C stops waiting, not the run)[/]"
             )
         state, code, error = stack_backfill_wait.wait_for_outcome(
-            paths,
-            procname,
-            resolved,
-            bound_from,
-            bound_to,
-            launched_at,
-            base_port=port,
-            mode=mode,
-            live_edge=last is not None,
-        )
+            paths, procname, resolved, bound_from, bound_to, launched_at,
+            base_port=port, mode=mode, live_edge=last is not None,
+        )  # fmt: skip
     except UqsError as exc:
         _die(exc)
     if as_json:

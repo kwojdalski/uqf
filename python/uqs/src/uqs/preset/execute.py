@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from uqs import child
+from uqs.cron import child
 from uqs.paths import UqsError
 from uqs.preset import store
 from uqs.runtimes import RUNTIME_ENV

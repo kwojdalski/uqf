@@ -17,8 +17,8 @@ from pathlib import Path
 import pytest
 from plain_cli import PlainRunner
 
-from uqs import child, cli, mcp, remedy
-from uqs.cron import crontab, entries, guard, runs, schedule
+from uqs import cli, mcp, mcp_preset, remedy
+from uqs.cron import child, crontab, entries, guard, runs, schedule
 from uqs.preset import execute, store
 from uqs.stack import backfill_wait
 from uqs.stack import runs as stack_runs
@@ -96,6 +96,11 @@ def test_a_sigterm_to_the_wrapper_reaches_the_child_and_it_is_waited_for(tmp_pat
     assert signal.getsignal(signal.SIGTERM) is before, "the wrapper's own handler is back"
 
 
+def _refusal(name: str) -> str | None:
+    call = {"preset": name, "commands": []}
+    return mcp_preset.preset_refusal(call, mcp.EXCLUDED, mcp.confirms)
+
+
 # --- C09: a preset does not widen what a client may do -----------------------------------------
 
 
@@ -110,14 +115,14 @@ def test_a_sigterm_to_the_wrapper_reaches_the_child_and_it_is_waited_for(tmp_pat
 )
 def test_a_preset_the_client_could_not_run_directly_is_refused(places, command, complaint):
     store.save("machine", {"p": store.run("p", command)})
-    why = mcp.preset_refusal({"preset": "p", "commands": []})
+    why = _refusal("p")
     assert why is not None and complaint in why
 
 
 def test_a_preset_of_an_ordinary_command_is_allowed_and_an_unknown_one_refused(places):
     store.save("machine", {"p": store.run("p", "job list")})
-    assert mcp.preset_refusal({"preset": "p", "commands": []}) is None
-    assert "nosuch is not a preset" in str(mcp.preset_refusal({"preset": "nosuch"}))
+    assert _refusal("p") is None
+    assert "nosuch is not a preset" in str(_refusal("nosuch"))
 
 
 # --- C10..C16, C18: the preset commands --------------------------------------------------------
