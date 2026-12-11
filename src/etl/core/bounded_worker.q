@@ -1164,7 +1164,7 @@
     @[{[w] cfg:.qetl.job.bounded.def w; s:.qetl.job.bounded.spec w;
         .qetl.run.attach[];
         .qetl.run.begin[w;`dataset`source_version`range_from`range_to`width!
-            (cfg`dataset;s`source_version;s`range_from;s`range_to;cfg`width)]; if[count f:.qetl.window_order.run_facts[],.qetl.settings.run_facts[],.qetl.job.bounded.conflict.run_facts[.qetl.job.bounded.on_conflict w],.qetl.job.bounded.days.run_facts w; .qetl.run.record[cfg`dataset;s`range_from;s`range_to;f]]};
+            (cfg`dataset;s`source_version;s`range_from;s`range_to;cfg`width)]; if[count f:.qetl.window_order.run_facts[],.qetl.settings.run_facts[],.qetl.job.bounded.conflict.run_facts[.qetl.job.bounded.on_conflict w],(.qetl.job.bounded.days.run_facts w),.qetl.source.skew_facts[]; .qetl.run.record[cfg`dataset;s`range_from;s`range_to;f]]};
       worker;{[w;e] .qetl.log.ch.warn[`coverage;"could not open a run in the run ledger";(enlist[`worker]!enlist w),enlist[`error]!enlist e];}[worker]]}
 
 / Private: close this execution's run with its outcome.

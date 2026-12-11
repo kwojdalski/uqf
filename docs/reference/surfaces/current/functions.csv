@@ -1507,6 +1507,7 @@ qetl.source,settings_cols,value,,
 qetl.source,settings_path_vars,value,,
 qetl.source,settings_stub,value,,
 qetl.source,shared_of,function,1,source
+qetl.source,skew_facts,function,1,
 qetl.source,skew_floor,value,,
 qetl.source,sources,dict,,
 qetl.source,transport,dict,,

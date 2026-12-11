@@ -317,6 +317,7 @@ def rerun_command(
         + (" --override any-writer" if writer and writer.get("forced") else "")
         + (" --window-order newest-first" if _newest_first(facts) else "")
         + "".join(f" {flag} {text}" for flag, text in _conflict(facts))
+        + _date_skew(facts)
         + "".join(f" --set {setting}" for setting in _settings(facts))
     )
 
@@ -359,6 +360,14 @@ def _conflict(facts: list[dict] | None) -> list[tuple[str, str]]:
     comes back on its own."""
     given = {str(f.get("label")): str(f.get("text")) for f in facts or ()}
     return [(flag, given[label]) for label, flag in _CONFLICT_FLAGS if given.get(label)]
+
+
+def _date_skew(facts: list[dict] | None) -> str:
+    """` --date-skew N` when the run widened its source's date_skew (#3499): without it the
+    remaining windows are read at the declared skew and the late fills are missed again."""
+    return "".join(
+        f" --date-skew {f['text']}" for f in facts or () if str(f.get("label")) == "date_skew"
+    )
 
 
 def _newest_first(facts: list[dict] | None) -> bool:

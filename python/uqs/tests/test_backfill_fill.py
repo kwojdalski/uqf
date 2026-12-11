@@ -140,3 +140,9 @@ def test_a_run_on_its_declaration_is_replayed_without_one():
     command = str(stack_runs.rerun_command(RUN, facts=[]))
     assert "--on-conflict" not in command
     assert "--fill" not in command
+
+
+def test_a_widened_run_is_replayed_with_its_date_skew():
+    command = str(stack_runs.rerun_command(RUN, facts=[{"label": "date_skew", "text": "3"}]))
+    assert " --date-skew 3" in command
+    assert "--date-skew" not in str(stack_runs.rerun_command(RUN, facts=[]))
