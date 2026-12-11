@@ -227,7 +227,7 @@
 .qetl.source.read_spec:{[spec]
     d:`table`columns`time`syms`sym_column`finished`date_skew`limit!(`;`symbol$();`;`symbol$();`;0b;0;0N);
     if[-11h=type spec; :@[d;`table;:;spec]];
-    if[(0h=type spec) and 2=count spec; :d,`table`columns!(first spec;(),spec 1)];
+    if[(2=count spec) and (type spec) in 0 11h; :d,`table`columns!(first spec;(),spec 1)];
     if[not 99h=type spec; '"local: read takes a table name, (name;columns) or a dictionary of table, columns, time, syms, sym_column"];
     if[count bad:key[spec] except key d;
         '"local: read takes table, columns, time, syms, sym_column, finished, date_skew - not ",", " sv string bad];
@@ -248,7 +248,7 @@
     base:string ` sv part[`dir],s`table;
     if[()~key hsym `$base,"/.d"; :()];
     cs:get hsym `$base,"/.d";
-    if[(s`finished) and not .qetl.io.is_finished[root;part`date;s`table];
+    if[(s`finished) and not .qetl.io.is_finished_in[root;base];
         '"local: ",string[s`table]," on ",string[part`date]," is written but not finished - a writer appended to it and has not sorted it yet; read it once it has"];
     want:$[count s`columns; s[`columns] except `date; cs];
     absent:(distinct (s`columns),(s`time),s`sym_column) except cs,``date;
@@ -316,7 +316,7 @@
     keep:where 0<count each parts;
     if[0=count keep;
         / an empty partition's shape is still what the read would have returned
-        shape:{[root;s;part] 0#.qetl.source.local_window[root;@[s;`limit;:;0];0Np;0Np;part]};
+        shape:{[root;s;part] 0#.qetl.source.local_window[root;@[s;`limit`finished;:;(0;0b)];0Np;0Np;part]};
         :0#raze parts,enlist .qetl.source.local_claimed[root;s`table;enlist l`date;shape;(root;s;l:.qetl.source.local_latest_part[root;s`table])]];
     / Partitions with different columns cannot be one table - a mapped HDB
     / refuses them too - and razing them would hand the query a list of

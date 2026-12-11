@@ -683,8 +683,17 @@
 / with neither was written and never finished. One with neither column has
 / nothing to judge by and reads as finished, as does one that does not exist.
 / @private
-.qetl.io.is_finished:{[root;d;t]
-    base:string .Q.par[root;d;t];
+.qetl.io.is_finished:{[root;d;t] .qetl.io.is_finished_in[root;string .Q.par[root;d;t]]}
+
+/ Private: is_finished of the table directory at `base`, wherever it is - a reader that found the
+/ partition itself (a segmented root, relative segments) judges the one it found, not the one .Q.par
+/ computes from the root (#3499).
+/ @param root the HDB root
+/ @param base the table's directory, a string without a trailing slash
+/ @return 1b when finished, or when there is nothing to judge
+/ @private
+.qetl.io.is_finished_in:{[root;base]
+    t:`$last "/" vs base;
     if[()~key hsym `$base,"/.d"; :1b];
     c:get hsym `$base,"/.d";
     / A declared rule is judged by its own attributes, or by its order where
