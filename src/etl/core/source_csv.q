@@ -43,7 +43,7 @@
 / @private
 .qetl.source.csv_names:{[h;lines]
     if[0=count lines; '"csv: ",(1_string h)," is empty - a csv source needs a header line"];
-    `$trim each "," vs (first .qetl.source.unbom lines) except "\r"}
+    `$trim each .qetl.source.csv_field each "," vs (first .qetl.source.unbom lines) except "\r"}
 
 / A file's lines without the UTF-8 byte order mark Excel's "CSV UTF-8" opens with:
 / left on, it is part of the first column's name, and that column reads as absent (#2550).

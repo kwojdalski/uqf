@@ -141,6 +141,13 @@
     .qunit.assertEquals[r`source_time;enlist 2026.10.09D11:00:30;"the one book in the 11:00 hour"];
     .qunit.assertEquals[r~.qpipe.source.hdb_market_data.query[.qt.qetl.source.hdb_read.ipc[];2026.10.09D11:00;2026.10.09D12:00];1b;"as over ipc"]};
 
+/ #3499 B17: limit is in read_spec's vocabulary, so it holds whichever transport serves the read.
+.qt.qetl.source.hdb_read.test_a_limit_holds_over_ipc_as_it_does_from_the_files:{[t]
+    spec:`table`columns`time`limit!(`market_data;`source_time`sym;`source_time;2);
+    loc:.qetl.source.hdb_read[.qt.qetl.source.hdb_read.root;spec;2026.10.09D00:00;2026.10.10D00:00];
+    rem:.qetl.source.hdb_read[.qt.qetl.source.hdb_read.ipc[];spec;2026.10.09D00:00;2026.10.10D00:00];
+    .qunit.assertEquals[(count loc;count rem);2 2;"two rows either way"]};
+
 .qt.qetl.source.hdb_read.test_from_the_files_a_partition_its_writer_has_not_finished_is_refused:{[t]
     / a writer's append takes p# off sym until it finishes
     f:.Q.dd[.qt.qetl.source.hdb_read.root;2026.10.09,`market_data`sym];
