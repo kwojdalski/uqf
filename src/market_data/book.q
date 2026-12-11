@@ -227,6 +227,8 @@
 .qf.mkt.sweep_price:{[prices;sizes;target_size]
     if[target_size<=0; '"sweep_price: size must be positive"];
     if[(count prices)<>count sizes; '"sweep_price: prices and sizes must be the same length"];
+    / a withdrawn side stored as an untyped () is an empty float ladder: indexing a generic empty list by no levels gave 'type downstream
+    if[0=count prices; prices:"f"$prices; sizes:"f"$sizes];
     usable:.qf.mkt.level_ok["f"$prices;"f"$sizes];
     usable_idx:where usable;
     prices:prices usable_idx;

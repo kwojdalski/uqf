@@ -150,3 +150,11 @@
     bk:([] bid_prices:enlist each px; bid_sizes:enlist each sz; ask_prices:5#enlist enlist 1.12; ask_sizes:5#enlist enlist 1e6);
     sb:{first .qpipe.job.superbook.levels[enlist x;enlist y]`price}'[px;sz];
     .qunit.assertEquals[sb;(.qf.mkt.top_sides bk)`bid;"superbook keeps exactly the level-0 prices top_sides does"]};
+
+.qt.qf.mkt.book.test_a_withdrawn_side_stored_as_an_untyped_empty_list_prices_null_through_the_cross_functions:{[t]
+    .qunit.assertEquals[(.qf.mkt.sweep_price[();();1f])`fully_filled;0b;"an untyped empty ladder fills nothing"];
+    .qunit.assertEquals[(.qf.mkt.sweep_price[();();1f])`avg_price;0n;"and has no price"];
+    t0:2026.09.17D10:00:00.000000000;
+    q:([] time:t0+0D00:00:01*til 2; sym:2#`EURUSD; bid_prices:(enlist 1.1;()); bid_sizes:(enlist 1e6;()); ask_prices:2#enlist enlist 1.2; ask_sizes:2#enlist enlist 1e6);
+    .qunit.assertEquals[.qf.mkt.cross_ref_price_at[q;`EURUSD;t0;1];1.15;"a quote with its bid in force prices"];
+    .qunit.assertEquals[.qf.mkt.cross_ref_price_at[q;`EURUSD;t0+0D00:00:01;1];0n;"the withdrawn bid is null, not a type error"]};
