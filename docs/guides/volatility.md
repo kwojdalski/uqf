@@ -225,8 +225,8 @@ publishes no model measure.
 
 ```text
 uqs start vol_measure1 vol_measure_trades1   # the book and trade measures, once market_data and trades flow
-uqs job backfill hdb_vol_fit_backfill --from 2026-09-17 --to 2026-09-18
-uqs job backfill hdb_vol_measure_backfill --from 2026-09-17T10:00 --to 2026-09-17T11:00
+uqs job backfill hdb_vol_fit_backfill --from 2026-09-17 --to 2026-09-18 --source-version v1
+uqs job backfill hdb_vol_measure_backfill --from 2026-09-17T10:00 --to 2026-09-17T11:00 --source-version v1
 ```
 
 The twins take an aligned hour. Export `UQF_SOURCE_CRED_HDB_VOL_BOOK`,

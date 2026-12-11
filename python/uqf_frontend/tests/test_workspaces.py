@@ -264,6 +264,28 @@ def test_a_target_process_it_does_not_start_is_not_down_unexpectedly(
     assert (summary["down"], summary["down_unexpected"]) == (2, 1), summary
 
 
+def test_a_target_workspace_asks_only_the_processes_its_release_starts(
+    declared, targets, local_gw, monkeypatch
+):
+    """E12: the Usage and Connections views fanned out to every endpoint the release
+    declares, so each on-demand process that was not running read as unreachable."""
+    from dataclasses import replace
+
+    opener = targets.opener
+
+    def optional_rdb(settings, name):
+        conn = opener(settings, name)
+        conn.endpoints["rdb1"] = replace(conn.endpoints["rdb1"], start_with_all=False)
+        return conn
+
+    monkeypatch.setattr(targets, "opener", optional_rdb)
+    c = _client(_app(targets, local_gw))
+    for path in ("/ops/usage", "/ops/clients"):
+        body = c.get(path, headers={HEADER: "prod-a"}).json()
+        assert body["unreachable"] == [], (path, body)
+        assert body.get("processes_configured", 1) == 1, (path, body)
+
+
 def test_the_catalog_is_the_target_s(declared, targets, local_gw):
     c = _client(_app(targets, local_gw))
     c.get("/catalog", headers={HEADER: "prod-a"})

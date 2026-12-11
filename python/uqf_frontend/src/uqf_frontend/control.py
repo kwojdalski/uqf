@@ -535,7 +535,7 @@ def start_backfill(
             # for a range that never ran (#3344). Checked under the lock, as
             # `uqs job backfill` checks it (uqs.stack.once.starting, #2862),
             # with the match torq.sh itself makes (_observe).
-            if procname in _observe(paths, base_port):
+            if _observe(paths, base_port).get(procname):
                 raise UqsError(
                     f"{procname} is already running, so this range would not start: a worker "
                     f"runs one range at a time. Wait for it (see /ops/backfill), or stop it, "

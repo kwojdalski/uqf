@@ -115,7 +115,14 @@ def findings(lines: list[str]) -> list[tuple[str, str]]:
 #: Absolute URLs are left alone - they are not ours to verify. Same-page links
 #: were left alone too, on the belief that Quarto checked them; it does not
 #: (#1336), so a renamed heading broke every in-page link to it silently.
-ANCHOR_LINK = re.compile(r"\]\((?!https?:)([^)\s#]*)#([^)\s]+)\)")
+ANCHOR_LINK = re.compile(r"\]\((?!https?:)([^)\s#]*)#([^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)")
+
+#: The same link in reference style: `[text][id]` is read at its definition line,
+#: `[id]: path.md#anchor`, with an optional title after it. Both forms went
+#: unchecked beside the plain inline link (D12).
+REFERENCE_DEFINITION = re.compile(
+    r"^ {0,3}\[[^\]]+\]:[ \t]*<?(?!https?:)([^\s#>]*)#([^\s>]+)>?", re.MULTILINE
+)
 
 #: An ATX heading, and a setext heading's underline - the text line above it is
 #: the heading. Fenced code and front matter are stripped first, so a
@@ -243,7 +250,8 @@ def broken_anchors(docs: Path = DOCS) -> list[tuple[str, str]]:
         if "_site" in doc.parts:
             continue
         # a link written inside a fence is code, not a link (GATES-17)
-        for target, anchor in ANCHOR_LINK.findall(without_fences(doc.read_text(encoding="utf-8"))):
+        text = without_fences(doc.read_text(encoding="utf-8"))
+        for target, anchor in (*ANCHOR_LINK.findall(text), *REFERENCE_DEFINITION.findall(text)):
             dest = (doc.parent / target).resolve() if target else doc.resolve()
             if dest.suffix not in DOC_SUFFIXES or not dest.is_file():
                 continue  # a missing FILE is Quarto's finding, not this one

@@ -127,7 +127,9 @@ repos:
         name: Run the Python tests the push reaches (all with UQF_HOOKS_FULL=1)
         entry: uv run python scripts/dev/python_tests_hook.py
         language: system
-        files: '.'
+        # not `files:`: pre-commit drops a deleted path before it applies one, so a
+        # push that only removes files ran no test (D02); the selector decides NONE
+        always_run: true
         pass_filenames: false
         stages: [pre-push]
 
@@ -225,7 +227,10 @@ repos:
 
       - id: module-deps
         name: Check the q library's module graph is acyclic and reviewed
-        entry: uv run python scripts/gates/check.py module-deps
+        # always_run + hook_reach.py: pre-commit drops a deleted path before `files:`, so a
+        # removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit module-deps -- uv run python scripts/gates/check.py module-deps
+        always_run: true
         language: system
         pass_filenames: false
         # .qlinter-version too: the graph the rule reads is the pinned qlinter's (GATES-18)
@@ -240,7 +245,10 @@ repos:
 
       - id: coverage-map
         name: Check every public q function is in the coverage map or a listed gap
-        entry: uv run python scripts/gates/check.py coverage-map
+        # always_run + hook_reach.py: pre-commit drops a deleted path before `files:`, so a
+        # removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit coverage-map -- uv run python scripts/gates/check.py coverage-map
+        always_run: true
         language: system
         pass_filenames: false
         # the surface changes with every public q name, and contract-surface holds it current
@@ -370,7 +378,10 @@ repos:
       - id: q-tests
         # kdbx-only
         name: Run qUnit tests for uqf
-        entry: bash
+        # always_run + hook_reach.py: pre-commit drops a deleted path before `files:`, so a
+        # removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage push q-tests -- bash
+        always_run: true
         language: system
         stages: [pre-push]
         args:
@@ -489,7 +500,10 @@ repos:
         # interpreter upgrade that changes nothing public changes nothing.
         # To accept an intended change:
         #   uv run python scripts/generate/derive.py contract-surface
-        entry: uv run python scripts/generate/derive.py contract-surface --check
+        # always_run + hook_reach.py: pre-commit drops a deleted path before `files:`, so a
+        # removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit contract-surface -- uv run python scripts/generate/derive.py contract-surface --check
+        always_run: true
         language: system
         pass_filenames: false
         # q for functions and tables, the Python registry for processes, the
@@ -612,7 +626,10 @@ repos:
       - id: q-coverage
         # kdbx-only
         name: Check every function a test should reach is reached
-        entry: bash
+        # always_run + hook_reach.py: pre-commit drops a deleted path before `files:`, so a
+        # removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage push q-coverage -- bash
+        always_run: true
         language: system
         stages: [pre-push]
         args:
@@ -714,62 +731,8 @@ repos:
     hooks:
       - id: branch-naming-with-git-username
         name: Enforce git-username/branch-name convention with auto-rename
-        entry: bash
+        entry: bash scripts/dev/branch_naming.sh
         language: system
-        args:
-          - -c
-          - |
-            branch=$(git rev-parse --abbrev-ref HEAD)
-            if [[ "$branch" == "master" || "$branch" == "main" || "$branch" =~ ^release/ ]]; then
-              exit 0  # Skip check for protected branches
-            fi
-
-            # Try to get GitHub username from various sources
-            github_username=""
-
-            # Method 1: the git remote URL. Local, free, and correct - it
-            # yields the same answer as the GitHub API for any GitHub remote.
-            # This runs FIRST because the API call below costs ~0.57s of
-            # network per commit, which measured as more than every test in
-            # this repository combined.
-            remote_url=$(git config --get remote.origin.url 2>/dev/null || echo "")
-            if [[ "$remote_url" =~ github\.com[:/]([^/]+)/ ]]; then
-              github_username="${BASH_REMATCH[1]}"
-            fi
-
-            # Method 2: ask GitHub, for a remote this cannot parse.
-            if [[ -z "$github_username" ]] && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-              github_username=$(gh api user --jq '.login' 2>/dev/null)
-            fi
-
-            # Method 3: normalized git config user.name. Last resort, because
-            # it is a display name and need not match the GitHub login - here
-            # it yields "krzysztofwojdalski" where the login is "kwojdalski",
-            # which would rename a correctly-named branch.
-            if [[ -z "$github_username" ]]; then
-              github_username=$(git config user.name | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]//g')
-            fi
-
-            if [[ -z "$github_username" ]]; then
-              echo "❌ Could not determine GitHub username"
-              echo "Try: gh auth login, or ensure remote origin points to GitHub"
-              exit 1
-            fi
-
-            if [[ "$branch" =~ ^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$ ]]; then
-              branch_username=$(echo "$branch" | cut -d'/' -f1)
-              if [[ "$branch_username" != "$github_username" ]]; then
-                echo "❌ Branch username '$branch_username' doesn't match GitHub username '$github_username'"
-                exit 1
-              fi
-              exit 0  # Branch already follows convention
-            fi
-
-            # Auto-rename branch to include GitHub username
-            new_branch="${github_username}/${branch}"
-            echo "🔄 Renaming branch from '$branch' to '$new_branch'"
-            git branch -m "$new_branch"
-            echo "✅ Branch renamed to follow convention with GitHub username"
         stages: [pre-commit]
         always_run: true
         pass_filenames: false

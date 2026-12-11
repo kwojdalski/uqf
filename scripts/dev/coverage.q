@@ -276,9 +276,11 @@ analyse:{[src;lbase;bbase]
                       blocks,:enlist (st;span_end[t;nx;ns]);
                       / An arm that returns (`:x`) or signals (`'x`) leaves before
                       / an enclosing .cov.b runs, so it was never counted (#3402):
-                      / it gets a probe STATEMENT ahead of it, `[.cov.bs[i]; arm]`.
+                      / it gets a probe STATEMENT ahead of it, `[.cov.bs[i]; arm]`. So does an arm
+                      / that is a block, `[a;:a]`: it holds statements, and the ordinary
+                      / multi-statement arm is the one that returns from inside (D13).
                       bid:string bbase+count[blocks]-1;
-                      out,:$[src[st] in ":'"; "[.cov.bs[",bid,"];"; ".cov.b[",bid,";"];
+                      out,:$[src[st] in ":'["; "[.cov.bs[",bid,"];"; ".cov.b[",bid,";"];
                       swrap[count[swrap]-1]:1b]];
                  [out,:src cursor+til 1+s-cursor; cursor:s+1]];
              if[0<count sarm; sarm[count[sarm]-1]+:1]];

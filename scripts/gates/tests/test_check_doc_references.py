@@ -275,3 +275,14 @@ def test_the_readmes_and_project_instructions_are_checked(tmp_path, scan, rel):
     path.write_text("Call `.qetl.coverage.stage_coverage[a;b]`.\n")
     problems, _ = cdr.check(tmp_path)
     assert len(problems) == 1 and rel in problems[0] and "stage_coverage" in problems[0], problems
+
+
+def test_a_family_written_with_a_wildcard_exists_when_something_is_named_so(scan):
+    """D21: `.qf.px.gk_*` was reported as `.qf.px.gk_`, which no name is."""
+    problems, _ = scan("the pricing calls `.qf.px.gk_*` all take a spot\n")
+    assert problems == []
+
+
+def test_a_family_nothing_is_named_after_is_still_reported(scan):
+    problems, _ = scan("the calls `.qf.px.zz_nothing_*` do not exist\n")
+    assert len(problems) == 1 and "zz_nothing_" in problems[0]

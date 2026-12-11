@@ -122,6 +122,19 @@
     .qunit.assertEquals[md`bid_prices;book`bid_prices;"prices pass through"];
     .qunit.assertEquals[md`ask_sizes;`float$/:book`ask_sizes;"sizes are the book's, as floats"]};
 
+.qt.qpipe.job.eq_orderbook.test_a_side_the_feed_sends_as_ten_nulls_is_a_withdrawal_not_a_bad_level:{[t]
+    / E01: UNDEF_PRICE and a null size at every level of an emptied side reached market_data as a
+    / ten-null ladder, was withheld as bad_level, and the last two-sided book stood
+    nulls:10#0n;
+    book:([] sym:enlist `AAPL; ts_event:enlist 2026.02.25D14:30:00.016039462;
+        bid_prices:enlist 271.45,9#0n; bid_sizes:enlist 100,9#0n; ask_prices:enlist nulls; ask_sizes:enlist nulls);
+    md:.qpipe.job.eq_orderbook.to_market_data book;
+    .qunit.assertEquals[first md`ask_prices;`float$();"an undefined side is the empty ladder"];
+    .qunit.assertEquals[first md`ask_sizes;`float$();"its sizes with it"];
+    .qunit.assertEquals[first md`bid_prices;enlist 271.45;"the defined side keeps its defined levels only"];
+    .qunit.assertEquals[first md`bid_sizes;enlist 100f;"and their sizes"];
+    .qunit.assertEquals[count .qpipe.job.eq_orderbook.gate md;0;"market_data's own check does not withhold it"]};
+
 .qt.qpipe.job.eq_orderbook.test_the_publish_seam_drops_a_crossed_market_data_book_and_keeps_the_book:{[t]
     / the wired seam sees both tables: the crossed snapshot is withheld from market_data, while
     / eq_orderbook (which the gate does not judge) keeps all four rows

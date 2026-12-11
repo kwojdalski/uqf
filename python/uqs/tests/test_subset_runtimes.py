@@ -56,8 +56,9 @@ def test_a_subset_runtime_has_exactly_its_profile_s_pipelines(runtime):
     streaming = profiles.closure(
         profiles.PROFILES[runtime.profile], profiles.unfed_inputs([runtime.profile])
     )
-    workers = bounded_workers(streaming)
-    assert pipelines == streaming | {d.procname for d in workers} | live_halves(streaming, workers)
+    halves = live_halves(streaming, bounded_workers(streaming))
+    workers = bounded_workers(streaming | halves)
+    assert pipelines == streaming | {d.procname for d in workers} | halves
 
 
 def test_crypto_has_only_the_crypto_chain():
@@ -78,6 +79,9 @@ def test_crypto_has_only_the_crypto_chain():
         "hdb_flow_segment_backfill1",
         # the live half of flow segmentation: on demand, fed by what a worker reads (#3045)
         "flow_segment_live1",
+        # what rolls the live half up, and its bounded twin (E09)
+        "flow_segment_stats1",
+        "hdb_flow_segment_stats_backfill1",
     }
 
 
@@ -161,7 +165,8 @@ def test_the_crypto_runtime_runs_flow_segmentation_over_its_own_hdb():
 def test_the_crypto_runtime_has_the_live_half_of_flow_segmentation_on_demand():
     """`flow_segment_live1` subscribes to crypto_trade_markout, which the flow segmentation
     worker reads, so the runtime has it - never started with the stack - and no other
-    on-demand job (#3045)."""
+    on-demand job (#3045) but the one that rolls its rows up, `flow_segment_stats1`: the
+    guide runs both on this runtime (E09)."""
     crypto = _paths("crypto")
     rows = {r["procname"]: r for r in effective_process_rows(crypto)}
     assert rows["flow_segment_live1"]["startwithall"] == "0", "on demand, never with the stack"
@@ -177,7 +182,10 @@ def test_the_crypto_runtime_has_the_live_half_of_flow_segmentation_on_demand():
         and d.procname in members
         and d.procname not in in_by_profile
     }
-    assert extra == {"flow_segment_live1"}, "an on-demand job came in that no worker reads for"
+    assert extra == {"flow_segment_live1", "flow_segment_stats1"}, (
+        "an on-demand job came in that no worker reads for, nor a live half feeds"
+    )
+    assert "flow_segment_stats" in (plant_tables(runtimes.RUNTIMES["crypto"]) or set())
 
 
 def test_a_worker_reading_what_the_fx_runtime_lacks_is_not_in_it():

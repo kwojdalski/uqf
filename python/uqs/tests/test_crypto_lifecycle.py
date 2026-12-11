@@ -253,3 +253,18 @@ def test_a_corrupt_fills_pid_file_reads_as_not_running(paths):
     paths.torqdata.mkdir(parents=True, exist_ok=True)
     paths.crypto_fills_recorder_pid_path.write_text("garbage")
     assert crypto.is_crypto_fills_recorder_running(paths) is False
+
+
+@pytest.mark.parametrize("start", ["start_crypto_recorder", "start_crypto_fills_recorder"])
+def test_no_cargo_on_the_path_is_a_one_line_refusal_and_spawns_nothing(
+    paths, fake_build, monkeypatch, start
+):
+    """D09: a PATH without cargo (cron, launchd) was a 60-line FileNotFoundError."""
+
+    def no_cargo(cmd, **kw):
+        raise FileNotFoundError(2, "No such file or directory", "cargo")
+
+    monkeypatch.setattr(crypto.subprocess, "run", no_cargo)
+    with pytest.raises(UqsError, match="cannot run cargo to build .* put cargo on the PATH"):
+        getattr(crypto, start)(paths)
+    assert fake_build["spawned"] == []

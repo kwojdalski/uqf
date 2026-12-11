@@ -117,8 +117,11 @@ DOCS_ENTRIES = (
 )
 
 #: The q job's inputs, beyond .q files, what q names, and the Python its tooling imports.
+#: A bundle's bundle.json decides which of its q full_suite.py --bundles installs into
+#: the suite's tree, so a change to it reaches the job though it is no q file (D10).
 Q_PATHS = re.compile(
-    rf"^scripts/portable/|^scripts/peachq/pin\.json$|^pyproject\.toml$|^uv\.lock$|{OWN}"
+    rf"^scripts/portable/|^scripts/peachq/pin\.json$|^pyproject\.toml$|^uv\.lock$"
+    rf"|^sidecars/[^/]+/bundle\.json$|{OWN}"
 )
 #: The Python the q job runs: pytest's root conftest, the suite's drivers (the
 #: KDB-X one and PeachQ's), the PeachQ resolver, and the script full_suite.py

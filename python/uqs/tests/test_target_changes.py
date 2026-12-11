@@ -588,3 +588,22 @@ def test_edit_mends_a_file_a_hand_edit_left_unreadable(declared, tmp_path, monke
     r = uqs("target", "edit")
     assert r.exit_code == 0, r.output
     assert declared.read_text() == HAND_WRITTEN
+
+
+@pytest.mark.parametrize("text", ["targets = 5\n", "[[targets]]\n", "[targets]\na = 5\n"])
+def test_a_change_to_a_file_of_the_wrong_shape_is_the_listing_s_refusal(declared, capfd, text):
+    """D17: `target set` on a malformed file was a TypeError from its own lookups;
+    `target list` said how targets are declared."""
+    declared.write_text(text)
+    r = uqs("target", "set", "a", "keep=4")
+    assert "declare targets as [targets.<name>] tables" in told(r, capfd), told(r, capfd)
+    assert declared.read_text() == text, "nothing was written"
+    assert r.exception is None or isinstance(r.exception, SystemExit)
+
+
+@pytest.mark.parametrize("dest", ["5", "2026-01-01"])
+def test_a_dest_that_is_not_a_string_is_a_refusal_not_an_attribute_error(declared, capfd, dest):
+    declared.write_text(f'[targets.a]\nssh = "h"\ndest = {dest}\nprofile = "p"\n')
+    r = uqs("target", "list")
+    assert "is not a path" in told(r, capfd), told(r, capfd)
+    assert r.exception is None or isinstance(r.exception, SystemExit)

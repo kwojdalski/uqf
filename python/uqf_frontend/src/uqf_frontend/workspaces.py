@@ -329,7 +329,11 @@ class Workspaces:
             port=gw.local_port,
             stack_root=None,
             process_csv=None,
-            processes=tuple(Process(e.process, LOOPBACK, e.local_port) for e in endpoints),
+            # the fan-out of the local stack: what `uqs start` starts. A process the target
+            # never starts (an on-demand worker, a stream) is not unreachable (E12)
+            processes=tuple(
+                Process(e.process, LOOPBACK, e.local_port) for e in endpoints if e.start_with_all
+            ),
         )
         gateway = KolaGateway(at)
         return Scope(

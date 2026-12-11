@@ -409,3 +409,32 @@
     nss:`.q`.qunit`.qt`.qt.support`.qt.qetl.io`.qetl.io`.qpipe.job.x`.qtorq;
     .qunit.assertEquals[.qt.support.library_only nss;`.qetl.io`.qpipe.job.x`.qtorq;
         ".qf.util.owned lists every root namespace starting with q, which includes .qt"]};
+
+/ --- a lone backslash ends the script ---------------------------------------
+
+.qt.harness.layout.test_a_lone_backslash_outside_a_block_comment_drops_what_follows_and_is_said:{[t]
+    lone:enlist "\\";
+    lines:("/ a comment opened by text";lone;".qt.a.test_that_fails:{[t] 0b}";"";lone;"more");
+    .qunit.assertEquals[.qt.support.dropped_lines lines;3 6;
+        "the lines q never loads are named; the backslash lines and blanks are not"];
+    .qunit.assertEquals[.qt.support.dropped_lines (enlist "/";"x";lone;".qt.a.test_x:{1}");`long$();
+        "a block comment closed by its backslash drops nothing"] }
+
+.qt.harness.layout.test_a_file_with_nothing_after_its_lone_backslash_is_clean:{[t]
+    .qunit.assertEquals[.qt.support.dropped_lines (".qt.a.test_x:{1}";enlist "\\";"  ";"");`long$();
+        "only blank lines follow"] }
+
+/ --- the failures file is one line per failure -----------------------------
+
+.qt.harness.layout.test_a_failures_message_holding_a_carriage_return_stays_on_its_line:{[t]
+    f:`$":/tmp/uqf_failures_",(string .z.i),".txt";
+    old:getenv `UQF_TEST_FAILURES;
+    setenv[`UQF_TEST_FAILURES;1_string f];
+    res:([] namespace:enlist `.qt.a; name:enlist `.qt.a.test_x; status:enlist `fail; result:enlist 0b;
+        msg:enlist "line one\r second\tthird\nfourth");
+    .qt.support.write_outcomes res;
+    setenv[`UQF_TEST_FAILURES;old];
+    raw:read1 f;
+    system "rm -f ",1_string f;
+    .qunit.assertEquals["j"$sum raw=13;0;"no carriage return reaches the file, where a reader splitting lines would see two failures"];
+    .qunit.assertEquals["j"$sum raw=10;1;"one line, the record's own end"] }

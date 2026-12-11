@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 import subprocess
 
 import polars as pl
@@ -360,3 +361,66 @@ def test_usage_asks_each_process_for_one_row_past_the_limit():
     assert c.get("/ops/usage", params={"limit": 5}).json()["truncated"] is True
     assert fleet.calls[-1][2] == (6,)
     assert c.get("/ops/usage", params={"limit": 6}).json()["truncated"] is False
+
+
+def _q_in_zone(tmp_path, setup: str, program: str, zone: str = "America/New_York") -> str:
+    """As `_q_answers`, on a host whose zone is `zone`, with TorQ's own clock
+    (`.proc.cp` is `.z.P` under `-localtime 1`)."""
+    script = tmp_path / "z.q"
+    script.write_text(f".proc.cp:{{.z.P}}\n{setup}\n-1 .Q.s1 {program};\nexit 0\n")
+    env = {**os.environ, "TZ": zone}
+    return subprocess.run(
+        [str(q_interpreter()), str(script), "-q"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        stdin=subprocess.DEVNULL,
+        env=env,
+    ).stdout.strip()
+
+
+@pytest.mark.skipif(q_interpreter() is None, reason="no q interpreter")
+def test_process_clients_lists_only_the_open_sessions(tmp_path):
+    """E02: TorQ keeps a closed session (`w` null) for .clients.RETAIN, and every
+    call the frontend makes opens and closes one: they filled the limit."""
+    setup = ".clients.clients:([] w:1 0N 0N 4i; u:`live`dead1`dead2`live2)"
+    out = _q_answers(tmp_path, setup, "exec u from " + ops.PROCESS_CLIENTS)
+    assert out == "`live`live2", out
+
+
+@pytest.mark.skipif(q_interpreter() is None, reason="no q interpreter")
+def test_the_timestamps_of_a_local_time_process_are_shifted_to_utc(tmp_path):
+    """E03: `.proc.cp[]` is `.z.P` under `-localtime 1`, so a reading was five
+    hours off UTC on a New York host - labeled Z. Each program asks the
+    process what its clock is. Seen from outside, a row stamped now reads as now."""
+    setup = (
+        ".usage.usage:([] time:enlist .z.P; id:enlist 1j);"
+        ".clients.clients:([] w:enlist 1i; startp:enlist .z.P; endp:enlist 0Np)"
+    )
+    near = "abs[(`long$.z.p-first x)]<0D00:01"
+    usage = _q_in_zone(tmp_path, setup, "{" + near + "}[exec time from " + ops.USAGE + "[0]]")
+    assert usage == "1b", usage
+    since = "{" + near + "}[exec time from " + ops.USAGE_SINCE + "[-946684800000000000;0]]"
+    assert _q_in_zone(tmp_path, setup, since) == "1b"
+    clients = _q_in_zone(
+        tmp_path,
+        setup,
+        "{" + near + "}[exec startp from " + ops.PROCESS_CLIENTS + "]",
+    )
+    assert clients == "1b", clients
+    # the stored value is untouched where the watermark compares it
+    kept = _q_in_zone(
+        tmp_path,
+        setup,
+        "(exec time_ns from "
+        + ops.USAGE_SINCE
+        + '[-946684800000000000;0])~"j"$exec time from .usage.usage',
+    )
+    assert kept == "1b", kept
+    # a process on GMT (-localtime 0) or with no .proc: nothing to shift
+    plain = _q_answers(
+        tmp_path,
+        ".usage.usage:([] time:enlist 2026.01.01D10:00; id:enlist 1j)",
+        "exec time from " + ops.USAGE + "[0]",
+    )
+    assert plain == ",2026.01.01D10:00:00.000000000", plain

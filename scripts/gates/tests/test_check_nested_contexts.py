@@ -49,6 +49,11 @@ def test_the_same_switch_as_a_command_fails(tmp_path):
     assert len(cnc.problems(root, ("src",))) == 1
 
 
+def test_the_bracketed_command_fails_too(tmp_path):
+    root = _tree(tmp_path, {"src/a.q": 'system["d .a.b"];\nsystem [ "d .c.d" ];\n'})
+    assert len(cnc.problems(root, ("src",))) == 2
+
+
 def test_a_q_fence_in_a_document_is_read_and_prose_is_not(tmp_path):
     doc = "Say `\\d .a.b` in prose.\n\n```q\n\\d .a.b\nf:{x}\n```\n"
     root = _tree(tmp_path, {"docs/g.md": doc})

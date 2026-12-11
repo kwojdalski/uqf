@@ -162,24 +162,7 @@ def start_crypto_recorder(
     # is safe to force rather than requiring a specific Python on PATH.
     env = {**os.environ, "PYO3_USE_ABI3_FORWARD_COMPATIBILITY": "1"}
     log.info("building cryptorust's kdb-market-data-recorder (first run may take a while)...")
-    build = subprocess.run(
-        [
-            "cargo",
-            "build",
-            "--quiet",
-            "--features",
-            "standalone",
-            "--bin",
-            "kdb-market-data-recorder",
-        ],
-        cwd=root,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if build.returncode != 0:
-        raise UqsError(f"cargo build failed:\n{build.stderr}")
+    _cargo_build(root, env, "kdb-market-data-recorder")
 
     binary = root / "target" / "debug" / "kdb-market-data-recorder"
     proc = _recorder(paths)
@@ -198,6 +181,28 @@ def start_crypto_recorder(
         proc.log_path,
     )
     return pid
+
+
+def _cargo_build(root: Path, env: dict[str, str], binary: str) -> None:
+    """`cargo build` of one cryptorust binary, or a UqsError: a failed build, or no
+    cargo on PATH - the likeliest prerequisite to be absent, and from cron or
+    launchd the PATH is short (D09)."""
+    try:
+        build = subprocess.run(
+            ["cargo", "build", "--quiet", "--features", "standalone", "--bin", binary],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise UqsError(
+            f"cannot run cargo to build {binary} ({exc.strerror or exc}) - install Rust "
+            "(https://rustup.rs) or put cargo on the PATH uqs runs with"
+        ) from None
+    if build.returncode != 0:
+        raise UqsError(f"cargo build failed:\n{build.stderr}")
 
 
 def stop_crypto_recorder(paths: UqsPaths, *, kill: bool = False) -> int | None:
@@ -293,16 +298,7 @@ def start_crypto_fills_recorder(
     # same PyO3/system-Python workaround as start_crypto_recorder above.
     env = {**os.environ, "PYO3_USE_ABI3_FORWARD_COMPATIBILITY": "1"}
     log.info("building cryptorust's kdb-fills-recorder (first run may take a while)...")
-    build = subprocess.run(
-        ["cargo", "build", "--quiet", "--features", "standalone", "--bin", "kdb-fills-recorder"],
-        cwd=root,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if build.returncode != 0:
-        raise UqsError(f"cargo build failed:\n{build.stderr}")
+    _cargo_build(root, env, "kdb-fills-recorder")
 
     binary = root / "target" / "debug" / "kdb-fills-recorder"
     proc = _fills_recorder(paths)

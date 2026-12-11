@@ -227,3 +227,18 @@ def test_the_schema_s_type_is_read_whatever_the_spelling(tmp_path, no_exemptions
     )
     out = gate.problems(root)
     assert len(out) == 1 and "probe_tbl.fill_id" in out[0], out
+
+
+def test_a_table_not_declared_as_a_literal_is_judged_by_the_schema_alone(tmp_path, no_exemptions):
+    """D20: a `flip` of casts is no `([...` literal, so the text parser found no column and
+    the schema - the authority - was never asked."""
+    root = _tree(tmp_path, '.qetl.plant.zz_ids:flip `time`sym`order_id!"pss"$\\:()\n')
+    assert gate.problems(root) == []
+    schema = root / gate.SCHEMA
+    schema.parent.mkdir(parents=True, exist_ok=True)
+    schema.write_text(
+        '{"tables": {"zz_ids": {"columns": [{"name": "time", "type": "p"}, '
+        '{"name": "sym", "type": "s"}, {"name": "order_id", "type": "s"}]}}}'
+    )
+    out = gate.problems(root)
+    assert len(out) == 1 and "zz_ids.order_id" in out[0] and ":1:" in out[0], out

@@ -392,6 +392,29 @@
     w:.uqf.browse_window[enlist `time;enlist `in;enlist enlist each asked;1D;2026.11.04D00:00];
     .qunit.assertEquals[w;asc asked;"the earliest instant to the latest, not the policy's latest span"]};
 
+/ E05: a `date` filter - the one filter a table only the HDB holds has - chose no
+/ window, so an older date read "the latest span ending now" and found nothing.
+.qt.qtorq.querypolicy.test_browse_takes_its_window_from_a_date_condition:{[t]
+    now:2026.12.11D16:00;
+    .qunit.assertEquals[.uqf.browse_window[enlist `date;enlist `eq;enlist 2026.01.02;1D;now];2026.01.02D 2026.01.03D;
+        "date eq d reads the day"];
+    .qunit.assertEquals[.uqf.browse_window[`date`date;`ge`lt;(2026.01.02;2026.01.05);1D;now];2026.01.02D 2026.01.05D;
+        "[d1; d2) is d1's midnight to d2's"];
+    .qunit.assertEquals[.uqf.browse_window[`date`date;`gt`le;(2026.01.02;2026.01.05);1D;now];2026.01.03D 2026.01.06D;
+        "gt starts after the day, le includes it"];
+    .qunit.assertEquals[.uqf.browse_window[enlist `date;enlist `in;enlist 2026.01.02 2026.01.09;1D;now];2026.01.02D 2026.01.10D;
+        "an in list is its first day to the end of its last"];
+    .qunit.assertEquals[.uqf.browse_window[`date`time;`eq`ge;(2026.01.02;2026.01.02D10:00);1D;now];2026.01.02D10:00 2026.01.03D;
+        "a time bound narrows the day"];
+    .qunit.assertEquals[.uqf.browse_window[enlist `date;enlist `ne;enlist 2026.01.02;1D;now];(now-1D;now);
+        "ne bounds nothing, so the policy's latest span stands"]};
+
+.qt.qtorq.querypolicy.test_browse_hands_getdata_the_window_of_a_date_filter:{[t]
+    .qt.qtorq.querypolicy.browse_with[`maxrange`maxrows!(1D;10);
+        {[] .uqf.browse[`trades_copy;enlist `date;enlist `eq;enlist 2026.01.02;100;enlist `hdb]}];
+    d:.qt.qtorq.querypolicy.asked;
+    .qunit.assertEquals[d`starttime`endtime;2026.01.02D 2026.01.03D;"getdata reads the day asked, not the latest span"]};
+
 .qt.qtorq.querypolicy.test_browse_hands_getdata_a_window_covering_every_time_in_instant:{[t]
     .qt.qtorq.querypolicy.browse_with[`maxrange`maxrows!(1D;10);
         {[] .uqf.browse[`crypto_markout;enlist `time;enlist `in;enlist enlist each 2026.10.01D10:00 2026.10.01D12:00;1000;`rdb`hdb]}];

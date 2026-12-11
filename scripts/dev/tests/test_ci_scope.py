@@ -68,6 +68,8 @@ ALL = (True, True, True, True)
         ([("M", "tests/qrun/test_q_suite.py")], (False, True, False, True)),
         ([("M", "python/uqs/src/uqs/interpreter.py")], (False, True, False, True)),
         ([("M", "scripts/portable/flatten_contexts.py")], (False, True, False, True)),
+        # a bundle's manifest decides which of its q full_suite.py --bundles installs (D10)
+        ([("M", "sidecars/lob/bundle.json")], (False, True, False, True)),
         # -- executable docs: rendered, and their q blocks run as Python tests
         ([("M", "docs/guides/deploy.md")], (True, False, False, True)),
         ([("M", "tests/qrun/test_doc_blocks.py")], (False, False, False, True)),
