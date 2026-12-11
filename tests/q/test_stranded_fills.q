@@ -76,3 +76,9 @@
     wide:.qpipe.source.hdb_fx_markouts.deals_remote[3] . window;
     delete executions from `.;
     .qunit.assertEquals[(count plain;count wide);0 1;"a plain backfill at skew 1 cannot reach Monday's partition; skew 3 does"]};
+
+/ B20: a run widened with -date_skew records it, so the re-run line reads as many days; a run that widened nothing records nothing.
+.qt.qetl.stranded_fills.test_a_widened_run_records_its_date_skew_for_the_rerun_line:{[t]
+    .qunit.assertEquals[.qetl.source.skew_facts[];()!();"nothing widened, nothing recorded"];
+    .qetl.source.widen_skew[`hdb_fx_markouts;3];
+    .qunit.assertEquals[.qetl.source.skew_facts[];enlist[`date_skew]!enlist `3;"the widened days are the fact"]};

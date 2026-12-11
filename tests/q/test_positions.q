@@ -414,3 +414,32 @@
     .qunit.assertThrows[.qf.port.apply_fills[.qf.port.empty_book[]];tape;
         "apply_fills: the fills carry price but not trade_price - positions and allocation read trade_price, desk_positions reads price*";
         "the spelling is named"]};
+
+.qt.qf.port.positions.test_reconcile_trades_does_not_match_a_reference_with_a_null_quantity_or_price:{[t]
+    trades:([] time:1#.z.p; sym:`EURUSD; size:1e6; trade_price:1.1; side:1);
+    null_qty:.qf.port.reconcile_trades[([sym:1#`EURUSD] qty:1#0n; avg_price:1#1.1);trades;1f;1e-5];
+    .qunit.assertEquals[null_qty`status;enlist `break;"a null reference quantity is a break"];
+    .qunit.assertEquals[null_qty`qty_break;enlist 1b;"in the quantity"];
+    null_px:.qf.port.reconcile_trades[([sym:1#`EURUSD] qty:1#1e6; avg_price:1#0n);trades;1f;1e-5];
+    .qunit.assertEquals[null_px`status;enlist `break;"a null reference price on an open position is a break"];
+    .qunit.assertEquals[null_px`avg_price_break;enlist 1b;"in the price"];
+    ok:.qf.port.reconcile_trades[([sym:1#`EURUSD] qty:1#1e6; avg_price:1#1.1);trades;1f;1e-5];
+    .qunit.assertEquals[ok`status;enlist `match;"a supplied reference that agrees still matches"]};
+
+.qt.qf.port.positions.test_apply_fill_takes_an_integer_or_float32_price_and_size_as_floats:{[t]
+    reference:.qf.port.apply_fill[.qf.port.empty_book[];`USDJPY;1000000f;150f;1];
+    .qunit.assertEquals[.qf.port.apply_fill[.qf.port.empty_book[];`USDJPY;1000000;150;1];reference;"long size and price"];
+    .qunit.assertEquals[.qf.port.apply_fill[.qf.port.empty_book[];`USDJPY;1000000i;150i;1];reference;"int size and price"];
+    .qunit.assertEquals[.qf.port.apply_fill[.qf.port.empty_book[];`USDJPY;1000000e;150e;1];reference;"real size and price"];
+    tape:([] time:2#.z.p; sym:2#`USDJPY; size:1000000 500000; trade_price:150 151; side:1 -1);
+    book:.qf.port.apply_fills[.qf.port.empty_book[];tape];
+    .qunit.assertEquals[(book `USDJPY)`qty;500000f;"a fills table with long prices folds"]};
+
+.qt.qf.port.positions.test_ccy_exposure_in_reads_quote_time_at_as_of_when_the_quotes_carry_an_as_of_column:{[t]
+    t0:2026.09.17D10:00:00.000000000;
+    q:`sym`time xasc ([] time:t0+0D01*0 1; sym:2#`EURUSD; bid_prices:(enlist 1.1;enlist 1.3); bid_sizes:2#enlist enlist 1e6; ask_prices:(enlist 1.1002;enlist 1.3002); ask_sizes:2#enlist enlist 1e6);
+    bk:.qf.port.apply_fill[.qf.port.empty_book[];`EURUSD;1000f;1.1;1];
+    plain:.qf.port.ccy_exposure_in[bk;q;`USD;t0+0D00:30];
+    carried:.qf.port.ccy_exposure_in[bk;update as_of:time from q;`USD;t0+0D00:30];
+    .qunit.assertEquals[(first select from carried where ccy=`EUR)`quote_time;t0;"the 10:00 quote, not the 11:00 one after as_of"];
+    .qunit.assertEquals[carried;plain;"an as_of column in the quotes changes nothing"]};

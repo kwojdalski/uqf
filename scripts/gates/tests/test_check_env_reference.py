@@ -377,3 +377,36 @@ def test_an_aliased_read_and_a_click_envvar_are_reads_and_an_assignment_is_not(t
 def test_tz_is_a_prerequisite_q_reads_without_naming_it():
     assert "TZ" in cer.PREREQUISITES
     assert "`TZ`" in (REPO / cer.DOC).read_text()
+
+
+# The sources below are written in pieces: this file is scanned by the gate it tests,
+# and a read spelled out whole in a string would be a read of this file.
+_READ_OF_A = "getenv" + '("ZZ_A")'
+_READ_OF_E = "os.environ" + '.get("ZZ_E")'
+
+
+def test_every_way_python_reads_the_environment_is_a_read(tmp_path):
+    """D19: only the `.get` form was seen of five spellings."""
+    (tmp_path / "python" / "x" / "src").mkdir(parents=True)
+    (tmp_path / "python" / "x" / "src" / "m.py").write_text(
+        "from os import getenv\n"
+        "import os\n"
+        f"a = {_READ_OF_A}\n"
+        'b = "ZZ_B" in os.environ\n'
+        'c = os.environ.setdefault("ZZ_C", "1")\n'
+        'd = os.environ.pop("ZZ_D")\n'
+        f"e = {_READ_OF_E}\n"
+        'f = "not_a_name" in os.environ\n'
+        'g = "ZZ_G" in some_dict\n'
+    )
+    names = cer.read_names(tmp_path)
+    assert {"ZZ_A", "ZZ_B", "ZZ_C", "ZZ_D", "ZZ_E"} <= set(names)
+    assert "ZZ_G" not in names and "not_a_name" not in names
+
+
+def test_q_reads_through_a_cast_symbol_and_a_parenthesized_list_are_reads(tmp_path):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "m.q").write_text(
+        "a:getenv" + '`$"ZZ_A";\n' + "b:getenv each " + "(`ZZ_B;`ZZ_C);\n"
+    )
+    assert {"ZZ_A", "ZZ_B", "ZZ_C"} <= set(cer.read_names(tmp_path))

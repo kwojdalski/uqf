@@ -787,6 +787,16 @@
     .qunit.assertEquals[(r`state;r`windows_completed);(`completed;2);"rolling back to v1 writes it again, not idle"];
     .qunit.assertEquals[.qt.qpipe.job.demo_deals_backfill.covered_at each `v1`v2;10b;"and v1 claims it now"]};
 
+/ #3499: the withdrawal comes BEFORE the publish writes. A v2 publish that dies part way has swapped some dates
+/ already, and v1's claim left standing over them answered for v2's rows: a re-run at v1 was idle.
+.qt.qpipe.job.demo_deals_backfill.test_a_failed_overwrite_still_withdraws_the_other_versions_claim:{[t]
+    .qt.qpipe.job.demo_deals_backfill.run_at `v1;
+    d:.qt.qpipe.job.demo_deals_backfill.d;
+    spec:`source_version`range_from`range_to!(`$"v2~fixture";d 1;d 3);
+    r:@[.qetl.job.bounded.runtime.finish_window[`demo_deals_backfill;`demo_deals;`;spec;d 1;d 3;];{'"no space left on device"};{x}];
+    .qunit.assertEquals[r;"no space left on device";"the publish died"];
+    .qunit.assertEquals[.qt.qpipe.job.demo_deals_backfill.covered_at each `v1`v2;00b;"v1's claim is gone though v2 never completed: an under-claim"]};
+
 .qt.qpipe.job.demo_deals_backfill.test_an_append_keeps_every_versions_claim:{[t]
     .qetl.cfg.set_override[`on_conflict;"append"];
     .qt.qpipe.job.demo_deals_backfill.run_at `v1;

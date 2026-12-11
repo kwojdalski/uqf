@@ -139,6 +139,7 @@ qetl.coverage,unready,table,,
 qetl.coverage,unreleased,function,1,at
 qetl.coverage,with_lock,function,2,f args
 qetl.coverage,withdraw_other_versions,function,5,ds part version from_ts to_ts
+qetl.coverage,withdraw_versions,function,5,ds part keep from_ts to_ts
 qetl.dag,adopt_all,function,1,
 qetl.dag,adopt_feeders,function,1,
 qetl.dag,adopt_pipelines,function,1,
@@ -238,6 +239,9 @@ qetl.io,claimed,function,4,root res f args
 qetl.io,claimed_within,function,5,root res wait f args
 qetl.io,claims_overlap,function,2,a b
 qetl.io,clip_to_eod,function,4,worker cfg range_from range_to
+qetl.io,compacting,value,,
+qetl.io,compaction_journal,function,1,root
+qetl.io,compaction_refusal,function,1,root
 qetl.io,days_of,function,2,root times
 qetl.io,default,dict,,
 qetl.io,default_strategy,value,,
@@ -1507,6 +1511,7 @@ qetl.source,settings_cols,value,,
 qetl.source,settings_path_vars,value,,
 qetl.source,settings_stub,value,,
 qetl.source,shared_of,function,1,source
+qetl.source,skew_facts,function,1,
 qetl.source,skew_floor,value,,
 qetl.source,sources,dict,,
 qetl.source,transport,dict,,
@@ -1921,6 +1926,7 @@ qf.mkt,lob_book,function,4,x tcol start end
 qf.mkt,lob_book_lambda,function,2,w p
 qf.mkt,lob_columns,value,,
 qf.mkt,lob_cover,function,2,w q
+qf.mkt,lob_cover_uncrossed,function,2,w q
 qf.mkt,lob_crossed_share,function,2,w p
 qf.mkt,lob_depth_size,function,2,w p
 qf.mkt,lob_depth_within_bps,function,2,w p
@@ -1957,6 +1963,7 @@ qf.mkt,lob_size_at_cost,function,2,w p
 qf.mkt,lob_slope_asymmetry,function,2,w p
 qf.mkt,lob_slope_bps,function,2,w p
 qf.mkt,lob_spread_bps,function,2,w p
+qf.mkt,lob_spread_features,value,,
 qf.mkt,lob_stale_share,function,2,w p
 qf.mkt,lob_sweep,function,2,ladder q
 qf.mkt,lob_sweep_cost_bps,function,2,w p

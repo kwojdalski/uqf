@@ -967,3 +967,11 @@
     .qunit.assertEquals[.qetl.source.check_table[`ladder;"";`time`px;"p ";0#ladder];::;"or an empty window"];
     .qunit.assertEquals[(.qpipe.source[`hdb_market_data`hdb_crypto_book]@\:`types) like\: "*  *";11b;
         "the ladder sources still declare theirs so"]};
+
+/ #3499 B14: validate resolved only a source's own row, so a broken shared_credential row passed it and failed the run.
+.qt.qetl.source.test_validate_refuses_a_broken_shared_credential_row:{[t]
+    .qetl.source.load_settings[.qt.qetl.source.settings_file[enlist "hdb,ipc,host:5010:u:{secret},SRCTEST_NO_SUCH_VAR"];`symbol$()];
+    setenv[`SRCTEST_NO_SUCH_VAR;""];
+    sp:`source_version`range_from`range_to!(`v1;2026.10.09D;2026.10.10D);
+    .qunit.assertEquals[.qetl.source.credential_origin `hdb_market_data;`shared_settings;"the row is the shared one"];
+    .qunit.assertThrows[.qetl.job.bounded.validate[`hdb_book_liquidity_1m_backfill;];sp;"*SRCTEST_NO_SUCH_VAR*";"validate catches what init would"]};

@@ -205,6 +205,12 @@
     ![`.qetl.source.fills.registry;enlist (in;`name;enlist `t_fills);0b;`symbol$()];
     .qunit.assertEquals[r`fill_id;enlist "a1";"the time column, first in the file, is found"]};
 
+/ #3499 B21: an exporter that quotes its values quotes its header too.
+.qt.qetl.source.fills.test_a_quoted_header_names_its_columns_without_the_quotes:{[t]
+    q:{"\"",x,"\""};
+    p:.qt.qetl.source.fills.file["quoted.csv";enlist ","sv q each ("id";"px")];
+    .qunit.assertEquals[.qetl.source.csv_names[p;enlist ","sv q each ("id";" px")];`id`px;"quotes taken off each name, and the space before one"]};
+
 .qt.qetl.source.fills.test_an_empty_fill_id_refuses_the_window:{[t]
     r:.qt.qetl.source.fills.with_source[`t_fills;enlist "2026-02-25T14:31:00Z,XNAS,,AAPL,B,10,271.7,0.1,USD";{.qt.qetl.source.fills.window[`t_fills;x]}];
     .qunit.assertEquals[r;(`threw;"fills: t_fills data row 1 has an empty fill id (fill_id; 1 row(s) in the window)");"a fill with no id cannot be keyed"]};

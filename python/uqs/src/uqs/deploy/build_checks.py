@@ -15,7 +15,14 @@ from pathlib import Path
 
 from uqs.deploy import foreign_blocks, frontend, kafka, portable, python_runtime
 from uqs.deploy.artifact import ReleaseError, Target
-from uqs.deploy.payload import Runner, default_python, revision, tracked_files
+from uqs.deploy.payload import (
+    Runner,
+    check_output_dir,
+    default_python,
+    dirty_under,
+    revision,
+    tracked_files,
+)
 
 
 @dataclass(frozen=True)
@@ -43,9 +50,12 @@ def checked(
     python_runtime_file: Path | str | None = None,
     frontend_dist: Path | str | None = None,
     kafka_home: Path | str | None = None,
+    output_dir: Path | str | None = None,
     runner: Runner = subprocess.run,
 ) -> Checked:
     """Every refusal a build makes before packaging, as a ReleaseError; nothing is written."""
+    if output_dir is not None:
+        check_output_dir(Path(output_dir))
     members = composition_members(runtime, root, bundles)
     if python is not None:
         python_runtime.check_version(python, default_python(root))
@@ -57,6 +67,9 @@ def checked(
     if kafka_home is not None:  # what kafka.select packages, checked without the copy
         kafka.checked(kafka_home, arch, runner)
     rev, dirty = revision(root, runner)
+    # A bundle's folder (sidecars/, or one outside the tree) is packaged but is not
+    # under payload.ALLOWLIST, so `revision` never sees an edit to it (D01).
+    dirty = dirty or any(dirty_under(m.bundle.root, runner) for m in members)
     if dirty and not allow_dirty:
         why = "the tree has uncommitted changes - commit them, or --override allow-dirty --reason R"
         raise ReleaseError("package", why)

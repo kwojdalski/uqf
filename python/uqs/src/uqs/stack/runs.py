@@ -352,6 +352,9 @@ _CONFLICT_FLAGS = (
     ("on_conflict", "--on-conflict"),
     ("fill_when", "--fill-when"),
     ("fill_columns", "--fill-columns"),
+    # not conflict policy, but a fact replayed as given all the same: without it the rest of a
+    # widened run misses the late fills again (#3499)
+    ("date_skew", "--date-skew"),
 )
 
 

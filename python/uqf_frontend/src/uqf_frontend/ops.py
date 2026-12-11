@@ -19,6 +19,26 @@ import polars as pl
 
 from uqf_frontend.routes.common import _wire
 
+#: What to add to a time the process wrote with `.proc.cp[]` to get UTC, as a
+#: q expression yielding a timespan (#3502).
+#:
+#: Every process of this stack runs `-localtime 1` (the process rows set it, and
+#: uqs reads `localtime` as the host's own clock: stack/start_lines.local_clock),
+#: where TorQ's `.proc.cp[]` is `.z.P` - the host's local time, not GMT. The
+#: usage log's `time` and a client's `startp`/`lastp`/`endp` are stamped by it,
+#: and this package labels every timestamp UTC (routes/common._wire), so a host
+#: five hours behind showed (and archived) its readings five hours wrong, with
+#: a Z. The process says what its clock is: the offset is `.z.p` (UTC) less
+#: `.proc.cp[]`, 0 for a process on GMT (`-localtime 0`) and for a plain q
+#: process with no `.proc`. Rounded to a quarter hour, because the two reads
+#: are an instant apart; no zone's offset is anything else.
+#:
+#: The offset is the one NOW: a reading from before the host's last clock
+#: change is shifted by the new one, an hour out at most, and only until the
+#: process drops it (`.usage.flushtime`). No timezone table is consulted - a
+#: process cannot be asked what its clock said an hour ago.
+UTC_SHIFT = '`timespan$900000000000j*floor .5+("j"$.z.p-@[{.proc.cp[]};::;.z.p])%900000000000f'
+
 #: Pending and running queries on the gateway, with the status it derives
 #: from a null submittime. Read on the gateway itself.
 #:
@@ -83,15 +103,28 @@ CLIENTS = "0!select by clienth from .gw.clients where clienth in key .z.W"
 #: `key `` lists the namespaces; `key `.` lists the ROOT namespace's names,
 #: where `clients` never is - so a guard on that was always false and this
 #: view was always empty (#3185).
-PROCESS_CLIENTS = "$[`clients in key `; delete w from 0!.clients.clients; ()]"
+#:
+#: Only the OPEN sessions (#3502). TorQ keeps a closed session in the table, `w`
+#: null and `endp` set, for `.clients.RETAIN` (two hours by default), and every
+#: call this frontend makes opens and closes a connection of its own: a poll
+#: every five seconds leaves hundreds of closed rows per process, which sorted
+#: least-recently-heard first and cut at the limit pushed the live clients out.
+#: The question is who is connected; the table's history is TorQ's, kept for
+#: its own cleanup. The timestamp columns are UTC (`UTC_SHIFT`).
+PROCESS_CLIENTS = (
+    "$[`clients in key `; {[o;x] "
+    'x:{[o;x;c] @[x;c;+;o]}[o]/[x;exec c from meta x where t="p"]; x}'
+    f"[{UTC_SHIFT}; delete w from select from 0!.clients.clients where not null w]; ()]"
+)
 
 #: This process's own query log, newest first, capped.
 #:
 #: `.usage.usage` is per-process with no fleet-wide rollup, so this is
 #: fanned out by :class:`uqf_frontend.fleet.Fleet` and merged here.
-USAGE = """{[lim]
-  r:`time xdesc .usage.usage;
-  $[lim>0; lim sublist r; r]}"""
+#: `time` is UTC (`UTC_SHIFT`): `.usage.usage.time` is `.proc.cp[]`.
+USAGE = f"""{{[lim]
+  r:`time xdesc update time:time+{UTC_SHIFT} from .usage.usage;
+  $[lim>0; lim sublist r; r]}}"""
 
 #: Rows newer than a watermark, oldest first - the usage capture query.
 #:
@@ -117,12 +150,23 @@ USAGE = """{[lim]
 #: are returned; and when that leaves none - the batch is one time throughout -
 #: every row at that time is returned instead, more than ``lim``, so the
 #: watermark still moves.
-USAGE_SINCE = """{[since;lim]
+#:
+#: THE WATERMARK IS IN THE PROCESS'S OWN CLOCK (#3502). `time_ns` and `since`
+#: are `.usage.usage.time` as the process wrote it, which on a `-localtime 1`
+#: process is local time; only the `time` each row carries is shifted to UTC
+#: (`UTC_SHIFT`), as every other instant here is. The filter has to compare
+#: what is stored, so `time_ns` is not `time` in nanoseconds. A local clock that
+#: goes back at the end of daylight saving makes the rows of the repeated hour
+#: older than the watermark, which this does not repair: that needs a watermark
+#: that is not a time (see capture.py).
+USAGE_SINCE = f"""{{[since;lim]
   r:`time xasc select from .usage.usage where ("j"$time)>since;
   r:update time_ns:"j"$time from r;
-  if[(lim<=0)|lim>=count r; :r];
+  o:{UTC_SHIFT};
+  if[(lim<=0)|lim>=count r; :update time:time+o from r];
   t:r[`time_ns] lim;
-  $[t>first r`time_ns; select from r where time_ns<t; select from r where time_ns=t]}"""
+  update time:time+o from
+    $[t>first r`time_ns; select from r where time_ns<t; select from r where time_ns=t]}}"""
 
 #: What a process can say about itself over IPC.
 #:

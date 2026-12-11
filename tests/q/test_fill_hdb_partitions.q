@@ -620,7 +620,7 @@
     system "cp lib/kx-dbmaint/* ",tree,"/lib/kx-dbmaint/";
     / the write lock's modules, which a release ships under src/ beside the scripts
     system "mkdir -p ",tree,"/src/etl/core";
-    system "cp src/etl/core/backfill_state.q src/etl/core/lock_wait.q src/etl/core/io_hdb.q src/etl/core/io_hdb_claims.q ",tree,"/src/etl/core/";
+    system "cp src/etl/core/backfill_state.q src/etl/core/lock_wait.q src/etl/core/io_hdb.q src/etl/core/io_hdb_staging.q src/etl/core/io_hdb_claims.q ",tree,"/src/etl/core/";
     root:.qt.qproc.fillhdb.build[];
     / from a directory that is not the tree: the script finds dbmaint by its own path, not the cwd
     r:.qt.qproc.fillhdb.run_script[root;"book:([] time:`timestamp$(); sym:`symbol$(); px:`float$())\nnewtab:([] time:`timestamp$())\n";tree,"/scripts/hdb/fill.q"];

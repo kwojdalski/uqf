@@ -162,3 +162,12 @@
     setenv[`UQF_FILL_WHEN;"all"];
     .qunit.assertEquals[.qetl.job.bounded.conflict.run_facts `upsert;()!();"it changed nothing the run wrote"];
     .qunit.assertEquals[.qetl.job.bounded.conflict.run_facts `fill;enlist[`fill_when]!enlist `all;"under fill it did"]};
+
+/ B20: -date_skew is a fact of the run too, or the re-run line resumes it narrower and loses what the widening reached.
+.qt.qetl.job.bounded.conflict.test_a_widened_run_records_its_date_skew:{[t]
+    .qetl.source.skew_floor:3;
+    .qt.qetl.job.bounded.conflict.run ();
+    .qetl.source.skew_floor:0;
+    m:.qetl.run.meta_table[];
+    r:exec last run_id from .qetl.run.runs[] where started_at=max started_at;
+    .qunit.assertEquals[exec text from m where run_id=r, label=`date_skew;enlist enlist "3";"the run says how far it read"]};

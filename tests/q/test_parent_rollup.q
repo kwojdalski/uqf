@@ -61,3 +61,11 @@
     .qunit.assertEquals[type r`last_done;12h;"still a timestamp column"];
     ended:update final_status:`canceled`open, done_time:(2026.10.09D10:01:00.000000000;0Np) from lc;
     .qunit.assertEquals[first (.qf.exec.parent_rollup ended)`last_done;2026.10.09D10:01:00.000000000;"the latest of the children that ended"]};
+
+.qt.qf.exec.parent_rollup.test_a_parent_whose_children_have_no_created_time_has_a_null_first_created:{[t]
+    lc:([] venue:2#`a; cl_ord_id:("1";"2"); parent_id:2#enlist "p"; final_status:`open`filled; n_fills:0 1; order_qty:1 1f; filled_qty:0 1f; avg_px:0n 1.1; created_time:2#0Np; done_time:0Np,2026.09.17D10:00);
+    r:.qf.exec.parent_rollup lc;
+    .qunit.assertEquals[r`first_created;enlist 0Np;"a missing time is null, not 0Wp"];
+    .qunit.assertEquals[r`last_done;enlist 2026.09.17D10:00:00.000000000;"the done time is read"];
+    stamped:.qf.exec.parent_rollup update created_time:2026.09.17D09:00:00.000000000 2026.09.17D09:30 from lc;
+    .qunit.assertEquals[stamped`first_created;enlist 2026.09.17D09:00:00.000000000;"a created time still counts"]};

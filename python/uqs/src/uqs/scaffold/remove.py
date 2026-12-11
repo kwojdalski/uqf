@@ -78,7 +78,13 @@ from uqs.scaffold.docs import SHOWCASE_PAGE, STACK_PAGE, without_stubs
 from uqs.scaffold.example import GENERATED_BY, example_path
 from uqs.scaffold.profile import PROFILES_FILE, UNPROFILED_FILE
 from uqs.scaffold.references import Reference, stale_references
-from uqs.scaffold.remove_edits import drop_from_profiles, drop_table, edit, tables_defined_by
+from uqs.scaffold.remove_edits import (
+    apply_edits,
+    drop_from_profiles,
+    drop_table,
+    edit,
+    tables_defined_by,
+)
 from uqs.scaffold.remove_guards import (
     refuse_bundled,
     refuse_bundled_leftovers,
@@ -127,10 +133,7 @@ class Removal:
         return "\n".join(lines)
 
     def apply(self, repo_root: Path) -> None:
-        for path, text in self.rewrites.items():
-            (repo_root / path).write_text(text)
-        for path in self.deletes:
-            (repo_root / path).unlink()
+        apply_edits(repo_root, self.name, self.rewrites, self.deletes)
 
 
 def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:

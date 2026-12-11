@@ -38,7 +38,7 @@ Reading the book needs no handle of your own --- `--port` is the one
 
 ```bash
 uqs query --port 6089 "0!.qpipe.job.fx_positions.positions"
-uqs query --port 6089 "select from fx_limit_breach"
+uqs query rdb1 "select from fx_limit_breach"   # the breaches, as rdb1 stores them
 uqs query --port 6089                    # an interactive qcon session
 ```
 

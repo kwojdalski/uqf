@@ -102,6 +102,19 @@
     .qunit.assertTrue[any (r 0) like\: "*plan - nothing written*";"and says what it did"];
     .qunit.assertFalse[any (r 0) like\: "*nothing opened*";"and does not claim to have opened nothing"]}
 
+/ #3499 B13: the plan was answered before the HDB's manager was installed, so end of day's waiting days were
+/ not clipped away from it and waiting_for_eod was always empty.
+.qt.qproc.backfill.test_a_plan_over_today_names_the_days_end_of_day_has_not_handed_over:{[t]
+    root:first system "mktemp -d";
+    cmd:"env -u UQF_MODE -u UQF_ON_CONFLICT UQF_STATUS_DIR=",root,"/st ",$[""~getenv `QCMD; "q"; getenv `QCMD],
+        " scripts/jobs/run_backfill.q -worker demo_events_backfill -version v3 -fixture -mode plan -from ",
+        string[.z.d-1],"D00:00:00.000000000 -to ",string[.z.d+1],"D00:00:00.000000000 -hdb ",root,"/hdb < /dev/null > ",root,"/out.txt 2>&1; echo $?";
+    code:"J"$first system cmd;
+    out:read0 hsym `$root,"/out.txt";
+    .qunit.assertEquals[code;0;"a plan is a clean exit"];
+    line:first out where out like "*plan - nothing written*";
+    .qunit.assertTrue[0<count ss[last "waiting_for_eod=" vs line;string .z.d];"today waits for end of day, and the plan says so"]};
+
 .qt.qproc.backfill.test_a_dev_run_refuses_a_plan_over_an_unaligned_range_cleanly:{[t]
     r:.qt.qproc.backfill.run_dev_for["hdb_exec_bars_backfill";"2026.09.13D00:00:30.000000000";"-mode plan";""];
     .qunit.assertEquals[r 2;2;"a refusal exits 2, as the flag refusals do"];

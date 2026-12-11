@@ -401,7 +401,7 @@
         (hsym `$getenv `UQF_TEST_RESULTS) 0: {(string x`namespace),"\t",string x`name} each 0!select namespace,name from res];
     if[count getenv `UQF_TEST_FAILURES;
         bad:select name,status,detail:{$[x=`error; y; z]}'[status;result;msg] from res where status<>`pass;
-        flat:{ssr[ssr[x;"\n";" "];"\t";" "]};
+        flat:{ssr[ssr[ssr[x;"\n";" "];"\r";" "];"\t";" "]};
         lines:{[flat;r] "\t" sv (string r`name;string r`status;flat $[10h=type d:r`detail; d; -3!d])}[flat] each bad;
         (hsym `$getenv `UQF_TEST_FAILURES) 0: $[count lines; lines; enlist ""]];
     }

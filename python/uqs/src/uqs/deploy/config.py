@@ -257,6 +257,8 @@ def make_config(
     """A Config from `uqs deploy push`'s options - each value checked, since
     every one of them ends up inside a script the server's shell runs."""
     try:
+        if not isinstance(dest, str):  # a hand-edited targets file: dest = 5 or a TOML date
+            raise ValueError(f"--dest {dest!r} is not a path")
         if not values.HOST.fullmatch(ssh):
             raise ValueError(f"--ssh {ssh!r} is not an ssh destination")
         if remote_user is not None and not values.USER.fullmatch(remote_user):

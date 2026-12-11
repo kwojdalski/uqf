@@ -441,6 +441,9 @@
     out:update sym:target_of sym from out;
     if[not any flips; :out];
     w:where out`inverted;
+    / the amends below write floats: a long size or a real price column takes them as float, not as its own type
+    scalars:`bid`ask`bid_size`ask_size`spot`fwd_points inter c;
+    if[count scalars; out:![out;();0b;scalars!{(`float$;x)} each scalars]];
     if[all `bid`ask in c;
         old_bid:out[w;`bid]; old_ask:out[w;`ask];
         out:.[out;(w;`bid);:;1%old_ask];

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import sys
 from pathlib import Path
@@ -34,30 +35,74 @@ WHY = (
 )
 
 
-def _segments(command: str) -> list[list[str]]:
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
+_HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+
+
+def _logical_lines(command: str) -> list[str]:
+    """`command` as the shell reads it line by line: a heredoc's body dropped (an
+    apostrophe in it made shlex refuse the whole command), and a line left open
+    by a quote or a trailing backslash joined to the next (D05)."""
+    lines, ending = [], None
+    for line in command.splitlines():
+        if ending is not None:
+            if line.strip() == ending:
+                ending = None
+            continue
+        lines.append(line)
+        if heredoc := _HEREDOC.search(line):
+            ending = heredoc.group(2)
+    joined, pending = [], ""
+    for line in lines:
+        pending = f"{pending}\n{line}" if pending else line
+        if pending.endswith("\\") or _unbalanced(pending):
+            continue
+        joined.append(pending)
+        pending = ""
+    if pending:  # never closed: its lines singly, whatever of them can be read
+        joined.extend(pending.splitlines())
+    return joined
+
+
+def _unbalanced(text: str) -> bool:
     try:
-        words = list(lexer)
-    except ValueError:  # an unbalanced quote: nothing this hook can read
-        return []
-    found: list[list[str]] = [[]]
-    for word in words:
-        if word in SEPARATORS:
-            found.append([])
-        else:
-            found[-1].append(word)
+        list(_lexer(text))
+    except ValueError:
+        return True
+    return False
+
+
+def _lexer(text: str) -> shlex.shlex:
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    return lexer
+
+
+def _segments(command: str) -> list[list[str]]:
+    """The simple commands of `command`: split at a separator and at a newline."""
+    found: list[list[str]] = []
+    for line in _logical_lines(command):
+        try:
+            words = list(_lexer(line))
+        except ValueError:  # a quote this hook cannot read: the other lines are still read
+            continue
+        found.append([])
+        for word in words:
+            if word in SEPARATORS:
+                found.append([])
+            else:
+                found[-1].append(word)
     return [s for s in found if s]
 
 
-def _uqs_args(words: list[str]) -> list[str] | None:
-    """The arguments of the uqs invocation in `words`, or None when there is none."""
+def _uqs_calls(words: list[str]) -> list[list[str]]:
+    """The arguments of every uqs invocation in `words` (D05: not just the first)."""
+    calls = []
     for i, word in enumerate(words):
         if Path(word).name == "uqs":
-            return words[i + 1 :]
-        if word == "-m" and words[i + 1 : i + 2] == ["uqs"]:
-            return words[i + 2 :]
-    return None
+            calls.append(words[i + 1 :])
+        elif word == "-m" and words[i + 1 : i + 2] == ["uqs"]:
+            calls.append(words[i + 2 :])
+    return calls
 
 
 def _positional(args: list[str]) -> list[str]:
@@ -72,21 +117,46 @@ def _positional(args: list[str]) -> list[str]:
     return found
 
 
+def _unknowable(word: str) -> bool:
+    """A word whose value the shell decides: a variable, a substitution, a glob."""
+    return any(c in word for c in "$`*?[{~")
+
+
+def _is_bundle(word: str, dirs: list[Path]) -> bool:
+    folder = Path(word)
+    if folder.is_absolute():
+        return (folder / MANIFEST).is_file()
+    return any((d / folder / MANIFEST).is_file() for d in dirs)
+
+
 def refusal(command: str, root: Path) -> str | None:
     """Why `command`, run in `root`, may not run; None when it may."""
     if (root / INSTANCE_MARKER).exists():
         return None
+    here = root
     for words in _segments(command):
-        args = _uqs_args(words)
-        if args is None or DRY_RUN & set(args):
+        if words[0] == "cd" and len(words) > 1:
+            here = here / words[1] if not _unknowable(words[1]) else root
             continue
-        words = _positional(args)
-        if words[:2] == ["runtime", "prepare"]:
-            return f"`uqs runtime prepare` is blocked in this checkout: {WHY}"
-        if words[:2] == ["job", "install"] and len(words) > 2:
-            folder = Path(words[2])
-            if ((folder if folder.is_absolute() else root / folder) / MANIFEST).is_file():
-                return f"`uqs job install {words[2]}` is blocked in this checkout: {WHY}"
+        dirs = [root] if here == root else [here, root]
+        for args in _uqs_calls(words):
+            if DRY_RUN & set(args):
+                continue
+            positional = _positional(args)
+            if positional[:2] == ["runtime", "prepare"]:
+                return f"`uqs runtime prepare` is blocked in this checkout: {WHY}"
+            if positional[:2] == ["job", "install"]:
+                # every word after `install`, not the first: an option's value (`--override
+                # NAME --reason TEXT`) comes before the folder (D06)
+                for word in positional[2:]:
+                    if _is_bundle(word, dirs):
+                        return f"`uqs job install {word}` is blocked in this checkout: {WHY}"
+                    if _unknowable(word):
+                        return (
+                            f"`uqs job install {word}` names its folder by a variable, a glob or "
+                            f"a substitution this hook cannot resolve, so it cannot tell whether "
+                            f"it is a bundle: spell the folder out. {WHY}"
+                        )
     return None
 
 

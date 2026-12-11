@@ -787,6 +787,19 @@ def test_a_backfill_of_a_worker_already_running_is_refused(writeable, monkeypatc
     assert seen == {}, "torq.sh was not asked to start it"
 
 
+def test_a_backfill_of_a_declared_worker_that_is_down_starts(writeable, monkeypatch):
+    """alive.instances lists every declared process, [] for one that is down:
+    only a worker with a pid is running, so a down one starts."""
+    from uqf_frontend import control
+
+    seen = _patch_torq_sh(monkeypatch)
+    monkeypatch.setattr(control, "_observe", lambda paths, base_port, timeout=None: {
+        "deals_backfill1": [], "rdb1": [7]})  # fmt: skip
+    r = writeable.post("/control/backfill", json=_backfill_body())
+    assert r.status_code == 200, r.text
+    assert seen != {}, "torq.sh was asked to start it"
+
+
 def test_a_launcher_failure_is_a_502_naming_the_process(writeable, monkeypatch):
     """torq.sh failing is not the caller's fault (422) and must not read as
     started (200)."""

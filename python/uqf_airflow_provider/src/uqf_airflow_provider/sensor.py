@@ -163,13 +163,26 @@ def launched_at(not_before: str | datetime | None) -> datetime:
     otherwise drop the one check that tells a re-run from the run before it
     (#3317), so it is refused by name rather than read as "any time".
     """
-    if not_before is None or (isinstance(not_before, str) and not not_before.strip()):
+    # "None" is what Airflow's text rendering gives a null: a launching task that has
+    # not started has no start_date (E15)
+    if (
+        not_before is None
+        or (isinstance(not_before, str) and not not_before.strip())
+        or (isinstance(not_before, str) and not_before.strip() == "None")
+    ):
         raise ValueError(
             "not_before is required: pass when the task that launched the worker started, "
             "e.g. {{ dag_run.get_task_instance('<launch task>').start_date }} - without it "
             "a re-run of the same range would succeed on the previous run's status file"
         )
-    return _utc(not_before)
+    try:
+        return _utc(not_before)
+    except ValueError as exc:
+        raise ValueError(
+            f"not_before {not_before!r} is not a time ({exc}): pass when the task that "
+            "launched the worker started, e.g. "
+            "{{ dag_run.get_task_instance('<launch task>').start_date }}"
+        ) from None
 
 
 def build_sensor_class() -> type[Any]:

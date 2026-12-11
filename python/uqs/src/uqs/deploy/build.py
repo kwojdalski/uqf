@@ -299,11 +299,11 @@ def build(
     build_checks.checked, which `deploy build --dry-run` runs alone (#3182)."""
     root = root or repo_root()
     runtime = runtime or DEFAULT_RUNTIME
+    output = Path(output) if output is not None else root / DEFAULT_OUTPUT
     ok = build_checks.checked(root, runtime, bundles, arch=arch, python=python,
                               allow_dirty=allow_dirty, q_target=q_target, runner=runner,
                               python_runtime_file=python_runtime_file,
-                              frontend_dist=frontend_dist)  # fmt: skip
-    output = Path(output) if output is not None else root / DEFAULT_OUTPUT
+                              frontend_dist=frontend_dist, output_dir=output)  # fmt: skip
     members, rev, dirty, target, files = ok.members, ok.rev, ok.dirty, ok.target, ok.files
     carried, front, rid = ok.carried, ok.front, release_id(rev)
     with tempfile.TemporaryDirectory() as tmp:

@@ -155,7 +155,9 @@ TORQ_REMOTE_CALLS = {
 #: A read of a TorQ environment variable: getenv`TORQDATA, getenv[`TORQAPPHOME].
 #: TorQ's own contract, so src/ either takes the value from its own UQF_*
 #: variable or is listed in TORQ_ENV_READS (#2653).
-TORQ_ENV_RE = re.compile(r"getenv\s*\[?\s*`(TORQ\w*)")
+#: A list read at once, `getenv each `TORQDATA`TORQHOME`, names each variable in it
+#: (D11): the match is the whole symbol run, and the names are split from it.
+TORQ_ENV_RE = re.compile(r"getenv\s*(?:each\s*)?\[?\s*((?:`\w*)+)")
 
 #: TorQ environment reads src/ makes on purpose: (file, variable) -> why. An
 #: entry nothing uses any more is reported, as with TORQ_REMOTE_CALLS.
@@ -179,7 +181,7 @@ TORQ_ENV_READS = {
 #: group 2; a load whose target is built at run time (`"l ",path`) has none here
 #: and is the caller's own path, so only a literal is judged. A `cd` is judged
 #: whatever it names: it moves every other relative path in the process.
-CWD_CALL_RE = re.compile(r'system\s*"\s*(l|cd)\s+([^"]*)"')
+CWD_CALL_RE = re.compile(r'system\s*\[?\s*"\s*(l|cd)\s+([^"]*)"')
 
 #: The same two commands written as q script lines, `\l <file>` and `\cd <dir>`:
 #: a relative `\l` reads the working directory exactly as `system "l"` does, and
@@ -252,7 +254,9 @@ HTTP_OWNER = "src/etl/core/webhook.q"
 HTTP_RE = re.compile(r"\.Q\.(?:hp|hg|hmb|hap)\b|`:https?://")
 #: The same reach held in a string, so read with strings kept (GATES3-9): q's string form
 #: of an HTTP handle (`hopen `$":http://..."`) and a shell-out to curl or wget.
-HTTP_STRING_RE = re.compile(r"\"\s*:https?://|\bsystem\s*\"\s*(?:curl|wget)\b")
+#: `system["curl ..."]` is the same call as `system "curl ..."`, and a path to the
+#: binary is the same shell-out (D11).
+HTTP_STRING_RE = re.compile(r"\"\s*:https?://|\bsystem\s*\[?\s*\"\s*(?:\S*/)?(?:curl|wget)\b")
 
 #: A namespace a declaration owns, read from its first name, e.g.
 #: `.qpipe.job.demo_deals_backfill.quality_check:{...}` owns
@@ -404,7 +408,9 @@ def _torq_env_reads(root: Path) -> Iterator[tuple[str, int, str]]:
         code = strip_comments_and_strings(path.read_text(encoding="utf-8"))
         for lineno, line in enumerate(code.splitlines(), 1):
             for match in TORQ_ENV_RE.finditer(line):
-                yield rel, lineno, match.group(1)
+                for name in match.group(1).split("`"):
+                    if name.startswith("TORQ"):
+                        yield rel, lineno, name
 
 
 def torq_env_reach(root: Path) -> list[str]:

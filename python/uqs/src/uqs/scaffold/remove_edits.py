@@ -8,10 +8,11 @@ may go at all.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from uqs.paths import CATALOG_FILE, STACK_TABLES_LIST, STACK_TABLES_TEST, TABLES_FILE
+from uqs.paths import CATALOG_FILE, STACK_TABLES_LIST, STACK_TABLES_TEST, TABLES_FILE, UqsError
 from uqs.scaffold.remove_policy import refuse_still_profiled
 
 if TYPE_CHECKING:
@@ -152,3 +153,42 @@ def drop_from_profiles(text: str, proc: str) -> str:
     new = "".join(out)
     refuse_still_profiled(new, proc)
     return new
+
+
+def apply_edits(
+    repo_root: Path, name: str, rewrites: Mapping[Path, str], deletes: Iterable[Path]
+) -> None:
+    """Make a removal's edits, or - if one fails or the run is interrupted - put every file
+    back as it was, as scaffold/write.py's `_write_all` does for `job new`. The plan is worked
+    out from the tree, so a half-applied removal could not be resumed: the rerun would find the
+    rewrites done and keep what they should have taken (#3502). A failed write is a UqsError
+    naming the file, not a traceback, and it names any file that could not be put back."""
+    deletes = list(deletes)
+    originals = {
+        p: (repo_root / p).read_bytes() for p in [*rewrites, *deletes] if (repo_root / p).is_file()
+    }
+    touched: list[Path] = []
+    try:
+        for path, text in rewrites.items():
+            touched.append(path)
+            (repo_root / path).write_text(text)
+        for path in deletes:
+            touched.append(path)
+            (repo_root / path).unlink()
+    except BaseException as exc:
+        stuck = []
+        for path in touched:
+            try:
+                if path in originals and (
+                    not (repo_root / path).is_file()
+                    or (repo_root / path).read_bytes() != originals[path]
+                ):
+                    (repo_root / path).write_bytes(originals[path])
+            except OSError:
+                stuck.append(str(path))
+        if isinstance(exc, OSError):
+            left = f"could not put back {', '.join(stuck)}" if stuck else "nothing was changed"
+            raise UqsError(
+                f"could not remove {name}: {exc.filename or exc} - {exc.strerror or exc}; {left}"
+            ) from None
+        raise

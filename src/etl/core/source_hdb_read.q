@@ -39,4 +39,6 @@
     if[0=count s`columns;
         '"hdb_read: name the columns - a query reads the same columns whichever transport serves it"];
     if[-11h=type h; :(s`columns)#.qetl.source.local[h;{[s;read;a;b] read[s;a;b]}[s];range_from;range_to]];
-    .qetl.source.ipc[h;.qetl.source.hdb_select[`table`columns`time`syms`sym_column`date_skew#s];range_from;range_to]}
+    r:.qetl.source.ipc[h;.qetl.source.hdb_select[`table`columns`time`syms`sym_column`date_skew#s];range_from;range_to];
+    / limit is the vocabulary's, whichever transport serves it: applied here, as the local reader applies it (#3499)
+    $[null s`limit; r; (s`limit) sublist r]}

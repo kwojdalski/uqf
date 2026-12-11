@@ -92,11 +92,11 @@ def _load(root: Path) -> dict:
     path = declaration_path(root)
     if not path.is_file():
         raise DeployError(TARGET, f"a target needs {path}, which does not exist")
-    return _tables(target_file.text_of(path), path)
+    return check_shape(target_file.text_of(path), path)
 
 
-def _tables(text: str, path: Path) -> dict:
-    """_load's work on the file's text, so a change can be checked before it
+def check_shape(text: str, path: Path) -> dict:
+    """The tables of the file's text, a misshapen one refused, so a change can be checked before it
     is written (deploy/target_file.py)."""
     try:
         data = tomllib.loads(text)
@@ -246,7 +246,7 @@ def validate(text: str, path: Path) -> dict[str, dict]:
     line - unless every layer holds only known keys with values push and
     `uqs --target` accept: an override, an unknown key, an undeclared
     environment, a bad launch_mode or a source-only target missing a path."""
-    data = _tables(text, path)
+    data = check_shape(text, path)
     _options(DEFAULTS, data[DEFAULTS], text, path)
     for env, settings in data[ENVIRONMENTS].items():
         _options(f"environment {env}", settings, text, path)

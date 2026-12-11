@@ -1008,10 +1008,10 @@
     .qetl.io.write[m;`iodeals;.qt.qetl.io.deals[]];
     base:string .Q.par[root;2026.01.02;`iodeals];
     c:`sym`time;
-    .qunit.assertTrue[not .qetl.io.in_order[base;c];"written in arrival order, GBPUSD first"];
+    .qunit.assertTrue[not .qetl.io.in_order[root;base;c];"written in arrival order, GBPUSD first"];
     .qetl.io.finish m;
-    .qunit.assertTrue[.qetl.io.in_order[base;c];"finished: sorted by sym, then time"];
-    .qunit.assertTrue[.qetl.io.in_order[base;`symbol$()];"no sort columns: nothing to be out of order"]};
+    .qunit.assertTrue[.qetl.io.in_order[root;base;c];"finished: sorted by sym, then time"];
+    .qunit.assertTrue[.qetl.io.in_order[root;base;`symbol$()];"no sort columns: nothing to be out of order"]};
 
 / #3102: a `replace of a window the partition holds nothing in is an append, not a
 / rewrite of the whole date - and equals what the full path writes.

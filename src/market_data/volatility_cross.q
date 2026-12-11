@@ -92,7 +92,8 @@
 / @return 1f when one venue's bid exceeds a different venue's ask, 0f when not, null when undefined
 / @private
 .qf.mkt.vol_crossed_at:{[b;a]
-    quoting:(not null b) and not null a;
+    / a price, by the one rule (vol_is_price): a zero ask is a withdrawn side's placeholder, not a quote that every bid crosses
+    quoting:(.qf.mkt.vol_is_price b) and .qf.mkt.vol_is_price a;
     if[2>sum quoting; :0n];
     bq:b where quoting;
     aq:a where quoting;

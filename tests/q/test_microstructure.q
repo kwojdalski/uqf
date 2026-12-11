@@ -1115,3 +1115,7 @@
     {[bs;as;n] .qunit.assertThrows[{[bs;as;n] .qf.mkt.order_book_imbalance[bs;as;n]}[bs;as];n;"order_book_imbalance: n_levels must be a positive integer*";"n_levels ",.Q.s1 n]}[bs;as] each (2.5;0f;0W;0w);
     {[w] .qunit.assertThrows[{[w] .qf.mkt.rolling_ofi[1 2 3f;w]};w;"rolling_ofi: window must be a positive integer*";"window ",.Q.s1 w]} each (1.5;0W);
     .qunit.assertThrows[{[w] .qf.mkt.stream_config enlist[`window]!enlist w};2.5;"stream: window must be a positive integer*";"a stream's fractional window"]};
+
+.qt.qf.mkt.microstructure.test_order_book_imbalance_of_no_rows_is_an_empty_float_vector:{[t]
+    .qunit.assertEquals[.qf.mkt.order_book_imbalance[();();2];`float$();"no rows is no imbalance, not a type error"];
+    .qunit.assertEquals[.qf.mkt.sum_levels[();2];`float$();"and no size summed"]};

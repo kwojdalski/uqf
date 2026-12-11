@@ -40,6 +40,7 @@ DBMAINT = Path("lib") / "kx-dbmaint" / "dbmaint.q"
 LOCK_FILES = (
     Path("src") / "etl" / "core" / "backfill_state.q",
     Path("src") / "etl" / "core" / "io_hdb.q",
+    Path("src") / "etl" / "core" / "io_hdb_staging.q",
     Path("src") / "etl" / "core" / "io_hdb_claims.q",
 )
 

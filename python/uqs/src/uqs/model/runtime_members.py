@@ -120,29 +120,48 @@ def pipeline_procnames(runtime: Runtime) -> set[str] | None:
         [*profiles.PROFILES[runtime.profile], *sorted(included)],
         profiles.unfed_inputs([runtime.profile]),
     )
-    workers = bounded_workers(streaming)
-    return streaming | {d.procname for d in workers} | live_halves(streaming, workers)
+    halves = live_halves(streaming, bounded_workers(streaming))
+    # a live half's own bounded twin is the runtime's too (hdb_flow_segment_stats_backfill)
+    workers = bounded_workers(streaming | halves)
+    return streaming | {d.procname for d in workers} | halves
 
 
 def live_halves(members: set[str], workers: list[Declaration]) -> set[str]:
-    """The on-demand streaming jobs that are the live half of one of `workers`.
+    """The on-demand streaming jobs that are the live half of one of `workers`,
+    and those fed by what a live half publishes.
 
     A job is when it is not started with the stack, subscribes to a table a worker
     reads from the HDB, and subscribes to nothing the runtime's processes do not
-    hold (so it can be fed there). A job already in `members` is not repeated.
+    hold (so it can be fed there). One that subscribes to what such a job publishes
+    is as well, and so on: flow_segment_stats1 rolls up flow_segment_live1's rows,
+    so the runtime that has the one runs the other (E09). A job already in
+    `members` is not repeated.
     """
     inputs, outputs = inputs_by_process(), outputs_by_process()
     held = {t for p in members for t in (*inputs.get(p, ()), *outputs.get(p, ()))}
-    read = {t for d in workers for t in d.reads}
-    return {
-        d.procname
+    fed = {t for d in workers for t in d.reads}
+    declarations = [
+        d
         for d in read_declarations(repo_root())
         if d.kind is not PipelineKind.BACKFILL
         and not d.start_with_all
         and d.procname not in members
-        and set(d.subscribe_to) & read
-        and set(d.subscribe_to) <= held
-    }
+    ]
+    found: set[str] = set()
+    while True:
+        new = {
+            d.procname
+            for d in declarations
+            if d.procname not in found and set(d.subscribe_to) & fed and set(d.subscribe_to) <= held
+        }
+        if not new:
+            return found
+        found |= new
+        for p in new:
+            held |= set(inputs.get(p, ()))
+            made = set(outputs.get(p, ()))
+            held |= made
+            fed |= made
 
 
 def bounded_workers(members: set[str]) -> list[Declaration]:

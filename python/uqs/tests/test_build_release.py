@@ -540,6 +540,45 @@ def test_an_artifact_that_differs_from_its_manifest_is_refused(tmp_path, kwargs,
         artifact.read_artifact(_rewrite(art, **kwargs))
 
 
+def test_a_truncated_or_corrupt_archive_is_a_named_refusal_not_an_abort(tmp_path):
+    """D15: the EOFError read from a cut-short archive escaped, and click reads an
+    EOFError as the user's Ctrl-D: the push said only 'Aborted.'"""
+    art, _ = _build(tmp_path)
+    raw = art.path.read_bytes()
+    cut = tmp_path / "trunc.tar.gz"
+    cut.write_bytes(raw[: len(raw) // 2])
+    with pytest.raises(artifact.ReleaseError, match="trunc.tar.gz is not a readable tar.gz"):
+        artifact.read_artifact(cut)
+    flipped = tmp_path / "flip.tar.gz"
+    mid = len(raw) // 2
+    flipped.write_bytes(raw[:mid] + bytes(b ^ 0xFF for b in raw[mid : mid + 50]) + raw[mid + 50 :])
+    with pytest.raises(
+        artifact.ReleaseError, match="readable tar.gz|is not JSON|carries no|does not match"
+    ):
+        artifact.read_artifact(flipped)
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "said"),
+    [
+        ("dirty", None, "'dirty' is missing"),
+        ("files", ["a"], "not a name -> checksum table"),
+        ("python", ["x"], "'python' is not a dict"),
+        ("target", "linux", "'target' is not a dict"),
+    ],
+)
+def test_a_malformed_manifest_is_refused_by_name_not_a_traceback(tmp_path, key, value, said):
+    art, _ = _build(tmp_path)
+    manifest = {**art.manifest}
+    if value is None:
+        del manifest[key]
+    else:
+        manifest[key] = value
+    bad = _rewrite(art, change=(artifact.MANIFEST, json.dumps(manifest).encode()))
+    with pytest.raises(artifact.ReleaseError, match=said):
+        artifact.read_artifact(bad)
+
+
 def test_an_expected_checksum_is_enforced(tmp_path):
     art, _ = _build(tmp_path)
     with pytest.raises(artifact.ReleaseError, match="not 00"):
@@ -617,3 +656,81 @@ def test_a_directory_given_as_the_artifact_is_named_as_one(tmp_path):
         artifact.checked_archive(tmp_path, artifact.MANIFEST)
     with pytest.raises(artifact.ReleaseError, match="no artifact at"):
         artifact.checked_archive(tmp_path / "nosuch.tar.gz", artifact.MANIFEST)
+
+
+def test_a_bundle_folder_edit_makes_the_build_dirty(tmp_path):
+    """D01: sidecars/ is packaged but outside payload.ALLOWLIST, so an edit to a
+    bundle's file was shipped as dirty: false and push took it with no override."""
+    import subprocess
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "x@example.com")
+    git("config", "user.name", "x")
+    (tmp_path / "sidecars/lob").mkdir(parents=True)
+    (tmp_path / "sidecars/lob/a.q").write_text("a:1\n")
+    git("add", ".")
+    git("commit", "-qm", "c")
+    folder = tmp_path / "sidecars/lob"
+    assert payload.dirty_under(folder) is False
+    (folder / "a.q.swp").write_text("swap\n")
+    assert payload.dirty_under(folder) is False, "an untracked file is not an edit"
+    (folder / "a.q").write_text("a:2\n")
+    assert payload.dirty_under(folder) is True
+    assert payload.dirty_under(tmp_path / "nowhere") is False
+
+
+def test_checked_refuses_a_dirty_bundle_the_tree_check_cannot_see(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    root = tmp_path / "tree"
+    files = _tree(root)
+    folder = root / "sidecars/lob"
+    member = SimpleNamespace(bundle=SimpleNamespace(root=folder, name="lob"))
+    monkeypatch.setattr(build_checks, "composition_members", lambda *a, **k: [member])
+    monkeypatch.setattr(build_checks.foreign_blocks, "refuse", lambda *a, **k: None)
+    tools, _ = _tools(files)
+
+    def runner(argv, **kw):  # the bundle's folder alone has an edit
+        if "status" in argv and str(folder) in argv:
+            return _done(" M sidecars/lob/a.q\n")
+        return tools(argv, **kw)
+
+    with pytest.raises(artifact.ReleaseError, match="uncommitted"):
+        build_checks.checked(root, "uqf", bundles=["sidecars/lob"], runner=runner)
+    assert build_checks.checked(root, "uqf", bundles=["sidecars/lob"], runner=tools).dirty is False
+    assert (
+        build_checks.checked(
+            root, "uqf", bundles=["sidecars/lob"], allow_dirty=True, runner=runner
+        ).dirty
+        is True
+    )
+
+
+def test_an_output_dir_that_cannot_be_made_is_refused_before_anything_is_built(tmp_path):
+    """D16: --output-dir naming a file, or under one, or under a directory with no
+    write access, ended in a traceback - after every wheel was fetched, for a build."""
+    afile = tmp_path / "afile"
+    afile.write_text("x")
+    with pytest.raises(artifact.ReleaseError, match="is a file, not a directory"):
+        payload.check_output_dir(afile)
+    with pytest.raises(artifact.ReleaseError, match="cannot be made: .*afile is a file"):
+        payload.check_output_dir(afile / "sub" / "dist")
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o555)
+    try:
+        with pytest.raises(artifact.ReleaseError, match="cannot be written"):
+            payload.check_output_dir(locked / "dist")
+    finally:
+        locked.chmod(0o755)
+    payload.check_output_dir(tmp_path / "new" / "deeper")  # nothing to refuse, nothing made
+    assert not (tmp_path / "new").exists()
+    root = tmp_path / "tree"
+    files = _tree(root)
+    tools, calls = _tools(files)
+    with pytest.raises(artifact.ReleaseError, match="is a file"):
+        build_checks.checked(root, "uqf", output_dir=afile, runner=tools)
+    assert not [c for c in calls if "download" in c or "build" in c]

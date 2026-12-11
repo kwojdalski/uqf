@@ -75,7 +75,14 @@ def test_a_name_that_only_contains_one_is_not_a_read(tmp_path):
     assert layering.torq_reach(root) == []
 
 
-@pytest.mark.parametrize("call", ["getenv`TORQDATA", "getenv[`TORQAPPHOME]", "getenv `TORQHOME"])
+@pytest.mark.parametrize(
+    "call",
+    [
+        "getenv`TORQDATA",
+        "getenv[`TORQAPPHOME]",
+        "getenv `TORQHOME",
+    ],
+)
 def test_reading_a_torq_environment_variable_is_flagged(tmp_path, call):
     root = _tree(tmp_path, {"src/etl/core/other.q": f"d:{call}\n"})
     (hit,) = layering.torq_env_reach(root)
@@ -119,6 +126,9 @@ def test_the_real_tree_reads_only_the_listed_torq_variables():
         'system"l thing.q"',
         'system "cd ",home',
         'system "cd /var/data"',
+        # D11: f[x] and f x are one call
+        'system["l thing.q"]',
+        'system ["cd /tmp"]',
     ],
 )
 def test_a_relative_load_or_a_cd_is_flagged(tmp_path, line):
@@ -171,6 +181,8 @@ def test_the_real_tree_is_clean():
         '.Q.hp[u;"application/json";b]', ".Q.hg u", ".Q.hmb[u;`GET;()]", "hopen `:http://h:80",
         # GATES3-9: the string form of the handle, and a shell-out, were passed
         'hopen `$":http://h:80"', 'system "curl -X POST https://h/x"', 'system "wget -q h"',
+        # D11: the bracketed call, and the binary by its path
+        'system["curl -X POST https://h/x"]', 'system "/usr/bin/curl -s h"', 'system["wget h"]',
     ],
 )  # fmt: skip
 def test_outbound_http_outside_the_transport_is_flagged(tmp_path, call):
@@ -407,3 +419,9 @@ def test_run_fails_on_each_rule_s_finding(monkeypatch, capsys, rule, hit, says):
 def test_run_passes_over_the_real_tree(capsys):
     assert layering.run(layering.REPO) == 0
     assert "etl-layering:" in capsys.readouterr().out
+
+
+def test_a_list_of_torq_variables_read_at_once_names_each(tmp_path):
+    root = _tree(tmp_path, {"src/etl/core/other.q": "d:getenv each `TORQDATA`TORQHOME\n"})
+    hits = layering.torq_env_reach(root)
+    assert len(hits) == 2 and "$TORQDATA" in hits[0] and "$TORQHOME" in hits[1]

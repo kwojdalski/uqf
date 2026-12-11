@@ -545,3 +545,29 @@
     f:hsym `$.qt.qetl.source.local.dir[],"/2026.09.17/trades/sym";
     v:get f; f set `p#v asc v;
     .qunit.assertEquals[count .qetl.source.local_read[r;s;2026.09.17D00:00;2026.09.18D00:00];2;"a finished partition is read"]};
+
+/ #3499 B15: finished is judged on the partition the read found, not the one .Q.par computes from the root:
+/ in a segmented HDB the two differ for one date in two, and with relative segments .Q.par found nothing.
+.qt.qetl.source.local.test_finished_is_judged_in_a_segmented_hdb_whichever_segment_holds_the_date:{[t]
+    .qt.qetl.source.local.build_segmented[];
+    root:.qetl.source.local_root .qt.qetl.source.local.segdir[];
+    s:`table`time`finished!(`trades;`time;1b);
+    .qunit.assertThrows[.qetl.source.local_read[root;s;;2026.09.18D00:00];2026.09.17D00:00;
+        "local: trades on 2026.09.17 is written but not finished*";"the first segment's date"];
+    .qunit.assertThrows[.qetl.source.local_read[root;s;;2026.09.19D00:00];2026.09.18D00:00;
+        "local: trades on 2026.09.18 is written but not finished*";"the second segment's date"]};
+
+/ #3499 B16: a window with no partition takes only the table's SHAPE from the newest one, and an unfinished
+/ newest partition is not in the window to be refused.
+.qt.qetl.source.local.test_an_empty_window_is_not_refused_for_the_newest_partition_being_unfinished:{[t]
+    r:.qt.qetl.source.local.root;
+    s:`table`time`finished!(`trades;`time;1b);
+    got:.qetl.source.local_read[r;s;2026.09.25D00:00;2026.09.26D00:00];
+    .qunit.assertEquals[(count got;cols got);(0;`date`time`sym`px);"no rows, in the table's shape"]};
+
+/ #3499 B24: (name;columns) with one column is two symbols, a symbol vector, and was refused.
+.qt.qetl.source.local.test_a_name_and_one_column_is_a_read:{[t]
+    d:.qetl.source.read_spec (`trades;`px);
+    .qunit.assertEquals[(d`table;d`columns);(`trades;enlist `px);"the second symbol is the column"];
+    d:.qetl.source.read_spec (`trades;`px`sym);
+    .qunit.assertEquals[d`columns;`px`sym;"as it was for two"]};

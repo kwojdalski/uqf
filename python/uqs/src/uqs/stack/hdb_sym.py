@@ -20,16 +20,44 @@ SCRIPT = Path("hdb") / "sym.q"
 TIMEOUT_S = 6 * 3600
 
 
-def args(hdb: str, *, compact: bool, apply: bool) -> list[str]:
-    """The script's command line after its path; -json always, the document this reads."""
+def args(
+    hdb: str,
+    *,
+    compact: bool,
+    apply: bool,
+    wdb: str | None = None,
+    no_wdb: bool = False,
+    planned: str | None = None,
+) -> list[str]:
+    """The script's command line after its path; -json always, the document this reads.
+
+    `wdb` names the WDB save directory the compaction must find empty, `no_wdb` says
+    there is none; neither and the script refuses to compact, for it cannot see what a
+    running WDB holds (sym.q, THE WDB). `planned` is the plan the caller confirmed."""
     return [
         "-hdb",
         hdb,
+        *(["-wdb", wdb] if wdb else []),
+        *(["-no_wdb"] if no_wdb else []),
         *(["-compact"] if compact else []),
         *(["-apply"] if apply else []),
+        *(["-planned", planned] if planned else []),
         "-json",
         "-q",
     ]
+
+
+def planned_spec(plan: dict[str, Any]) -> str:
+    """A plan as sym.q's -planned reads it: `interrupted`, or each step as
+    domain:entries:after:columns - the plan the operator was shown and confirmed."""
+    if plan.get("status") == "interrupted":
+        return "interrupted"
+    steps = plan.get("steps") or []
+    if not steps:
+        return "nothing"
+    return ",".join(
+        f"{s['domain']}:{int(s['entries'])}:{int(s['after'])}:{int(s['columns'])}" for s in steps
+    )
 
 
 def parse(result: subprocess.CompletedProcess[str]) -> dict[str, Any]:
@@ -53,7 +81,16 @@ def parse(result: subprocess.CompletedProcess[str]) -> dict[str, Any]:
     return out
 
 
-def run(paths: UqsPaths, hdb: str, *, compact: bool, apply: bool) -> dict[str, Any]:
+def run(
+    paths: UqsPaths,
+    hdb: str,
+    *,
+    compact: bool,
+    apply: bool,
+    wdb: str | None = None,
+    no_wdb: bool = False,
+    planned: str | None = None,
+) -> dict[str, Any]:
     """Run the script over `hdb` on this machine: a check, a plan, or the compaction."""
     env = with_interpreter(paths)
     q = q_interpreter(env)
@@ -61,7 +98,11 @@ def run(paths: UqsPaths, hdb: str, *, compact: bool, apply: bool) -> dict[str, A
         raise UqsError(f"no q interpreter ({q_command(env)!r} is not runnable) - set QCMD")
     try:
         result = subprocess.run(
-            [str(q), str(paths.scripts_dir / SCRIPT), *args(hdb, compact=compact, apply=apply)],
+            [
+                str(q),
+                str(paths.scripts_dir / SCRIPT),
+                *args(hdb, compact=compact, apply=apply, wdb=wdb, no_wdb=no_wdb, planned=planned),
+            ],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,

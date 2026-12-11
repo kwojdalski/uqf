@@ -258,12 +258,19 @@ def test_not_before_is_required_so_a_rerun_never_succeeds_on_the_last_runs_file(
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, rerun) is PokeOutcome.PENDING
 
 
-@pytest.mark.parametrize("rendered", [None, "", "  "])
+@pytest.mark.parametrize("rendered", [None, "", "  ", "None", " None "])
 def test_a_not_before_that_rendered_to_nothing_is_refused_by_name(rendered):
     """A template naming the wrong task renders empty: read as "any time", it
     would drop the one check that tells a re-run from the run before it."""
     with pytest.raises(ValueError, match="not_before is required"):
         launched_at(rendered)
+
+
+def test_a_not_before_that_is_no_time_names_not_before(tmp_path):
+    """E15: the operator saw a date-parsing error naming neither the field nor the
+    launching task."""
+    with pytest.raises(ValueError, match="not_before 'yesterday' is not a time"):
+        launched_at("yesterday")
 
 
 def test_not_before_reads_however_the_dag_spells_it():

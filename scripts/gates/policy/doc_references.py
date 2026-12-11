@@ -384,6 +384,13 @@ def check(root: Path) -> tuple[list[str], dict[str, int]]:
                     continue
                 if ref[1:] in namespaces:
                     continue
+                if line[match.end() : match.end() + 1] == "*":
+                    # `.qf.px.gk_*` names a family: it exists when something is named so (D21)
+                    family = f"q{ns}.{name}"
+                    if any(n.startswith(name) for n in surface.get(f"q{ns}", {})) or any(
+                        n.startswith(family) for n in namespaces
+                    ):
+                        continue
                 if f"q{ns}" not in surface:
                     if f"q{ns}" not in namespaces and f"q{ns}".split(".")[0] in roots:
                         problems.append(

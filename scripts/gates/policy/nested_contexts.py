@@ -58,7 +58,7 @@ SCOPE = (
 )
 
 _NESTED = re.compile(r"^\\d\s+\.[A-Za-z_]\w*\.\S")
-_COMMAND = re.compile(r'system\s*"d\s+\.[A-Za-z_]\w*\.\S')
+_COMMAND = re.compile(r'system\s*\[?\s*"d\s+\.[A-Za-z_]\w*\.\S')
 _FENCE_OPEN = re.compile(r"^\s*```+\s*q\s*$")
 _FENCE_CLOSE = re.compile(r"^\s*```+\s*$")
 

@@ -95,7 +95,8 @@
     / a decimal comma, only when there is no dot - "1,234.56" is a thousands
     / separator and this layer deliberately does NOT guess at those
     if[any trimmed=","; if[any trimmed="."; :0n]];
-    if[1=sum trimmed=","; if[3=count (1+first where trimmed=",")_trimmed; :0n]];
+    / the digits after the comma, up to an exponent or the end: "1,234e5" is as ambiguous as "1,234" (#3499)
+    if[1=sum trimmed=","; after:(1+first where trimmed=",")_trimmed; if[3=first (where not after in .Q.n),count after; :0n]];
     normalised:$[any trimmed=","; ssr[trimmed;",";"."]; trimmed];
     if[not all normalised in .qetl.coerce.numeric_chars; :0n];
     if[not .qetl.coerce.signs_placed normalised; :0n];

@@ -321,9 +321,13 @@ class UsageCapture:
         """`rows` without those the archive already held when this capture
         resumed - each one once, so two identical rows fetched where one was
         archived still append the other."""
-        archived = self._archived.get(process)
-        if not archived:
+        held = self._archived.get(process)
+        if not held:
             return rows
+        # a copy: the count is spent only when the pass is - `_advance` drops it. A
+        # pass whose append fails keeps the watermark, so the next fetches the
+        # instant again and must leave out the same rows (E11)
+        archived = Counter(held)
         kept = []
         for row in rows:
             key = _key(row)

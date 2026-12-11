@@ -113,6 +113,11 @@ if[count undeclared:wanted except declared;
     fail "the target does not declare ",(", " sv string undeclared),
         " - only a table both runtimes declare can be seeded"];
 
+/ What a killed write left in the target's staging area goes back BEFORE the plan is made (#2866): the only copy of a
+/ partition is there when a writer died between its swap's two renames, so the target would read as holding nothing
+/ and the seed would replace what it holds without overwrite.
+{[t] .qetl.io.restore_retired[dst_root;t]} each wanted;
+
 / The partition dates under a root, oldest first, within the asked range.
 parts:{[root]
     entries:key root;

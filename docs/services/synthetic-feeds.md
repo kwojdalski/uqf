@@ -12,10 +12,11 @@ stack](../guides/uqs.md).
 
 `src/etl/streaming/fx_feed.q` publishes synthetic top-of-book quotes for
 `EURUSD`/`GBPUSD`/`USDJPY`/`AUDUSD`/`EURJPY` (a level wandering around a fixed
-spot, shared with every other feed through `.qf.demo.level`, 1 pip wide) into
-the `quote` table the vendored `feed1` writes equity quotes into: `sym` is just
-a symbol column, so FX pairs and equity tickers coexist with no schema change.
-It is the worked example for "how do I add a process that publishes rows".
+spot, shared with every other feed through `.qf.demo.level`; bid and ask one pip
+either side of it, so two pips wide) into the `quote` table the vendored `feed1`
+writes equity quotes into: `sym` is just a symbol column, so FX pairs and equity
+tickers coexist with no schema change. It is the worked example for "how do I
+add a process that publishes rows".
 
 **It is a declaration, not a process script.** The job file declares its timer
 body and the table it publishes, `.qetl.job.stream.define` records that, and one

@@ -479,11 +479,14 @@
 .qetl.job.bounded.runtime.finish_window:{[worker;ds;part;spec;from_ts;to_ts;publish]
     dry:.qetl.job.bounded.runtime.is_dry_run[];
     seen:count .qetl.io.touched;
+    / a window the publish overwrote is no longer another source_version's (#2846)
+    overwrote:$[worker in .qetl.job.bounded.defined[]; .qetl.job.bounded.on_conflict[worker] in `upsert`replace; 0b];
+    / ...and its claims go BEFORE the publish writes, so one dying part way leaves an under-claim (#3499); a FIXTURE'S
+    / stays for the publish to retire: it is how it, or its re-run, knows of fixture rows to clear (#1082)
+    if[overwrote and not dry; .qetl.coverage.withdraw_versions[ds;part;distinct (v;.qetl.source.fixture_version v:spec`source_version);from_ts;to_ts]];
     published:.qetl.job.bounded.runtime.commit[dry;`publish_rows;publish;()];
     rows:$[`done~first published; last published; 0];
     wrote:$[`done~first published; .qetl.io.touched_since seen; `date$()];
-    / a window the publish overwrote is no longer another source_version's (#2846)
-    overwrote:$[worker in .qetl.job.bounded.defined[]; .qetl.job.bounded.on_conflict[worker] in `upsert`replace; 0b];
     covered:.qetl.job.bounded.runtime.commit[dry;`publish_coverage;$[overwrote; .qetl.coverage.stage_overwriting; .qetl.coverage.stage_written];
         (ds;part;spec`source_version;from_ts;to_ts;rows;wrote)];
     / written; queryable now, or when the deployment says so (#1094)

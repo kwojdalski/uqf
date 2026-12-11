@@ -142,6 +142,27 @@ def test_a_stopped_merge_still_regenerates_what_its_other_side_changed(conflict:
     assert mg._theirs_touched([PLAN], conflict) == [PLAN]
 
 
+def test_a_squash_merge_from_a_merge_commit_is_regenerated(
+    conflict: Path, capsys, monkeypatch
+) -> None:
+    """D14: a squash makes no commit, so with HEAD a merge commit the other side was
+    read as HEAD^2 - an earlier merge's - and the kept file was left stale."""
+    mg.install(cwd=conflict)
+    git(conflict, "checkout", "-q", "-b", "d", "master")
+    (conflict / "d.txt").write_text("d\n")
+    git(conflict, "add", "d.txt")
+    git(conflict, "commit", "-q", "-m", "d")
+    git(conflict, "checkout", "-q", "a")
+    git(conflict, "merge", "-q", "--no-ff", "--no-edit", "d")
+    assert git(conflict, "rev-parse", "-q", "--verify", "HEAD^2", check=False).returncode == 0
+    assert git(conflict, "merge", "--squash", "b", check=False).returncode == 0
+    assert git(conflict, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False).returncode != 0
+    monkeypatch.setenv(mg.SQUASH_ENV, "1")  # as pre-commit's post-merge hook sets it
+    assert mg.regenerate(dry_run=True, cwd=conflict) == 0
+    out = capsys.readouterr().out
+    assert "derive.py" in out and "ignoring" not in out, out
+
+
 def test_regenerate_names_the_target_and_clears_the_record(conflict: Path, capsys) -> None:
     mg.install(cwd=conflict)
     git(conflict, "merge", "-q", "--no-edit", "b")

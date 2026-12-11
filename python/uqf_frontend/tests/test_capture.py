@@ -461,3 +461,33 @@ def test_the_watermark_and_the_instant_resume_across_a_rotation(tmp_path):
     sink.append("rdb1", [same | {"id": 2}])
     assert [r["id"] for r in sink.rows_at("rdb1", same["time_ns"])] == [2, 1]
     assert sink.last_watermark("rdb1") == same["time_ns"]
+
+
+def test_a_failed_first_append_after_a_restart_does_not_archive_the_resumed_rows_twice(tmp_path):
+    """E11: the resume count was spent before the append; a write that failed kept the
+    watermark, the next pass fetched the instant again with the count already gone,
+    and the rows the archive held there were appended a second time."""
+    rows = [row(10), row(11), row(12)]
+
+    def usage_since(since, lim):
+        return [r for r in rows if r["time_ns"] > since]
+
+    UsageCapture(FakeFleet({"rdb1": usage_since}), JsonlSink(tmp_path)).capture_once()
+
+    class FlakySink(JsonlSink):
+        fail = True
+
+        def append(self, process, rows):
+            if FlakySink.fail:
+                FlakySink.fail = False
+                raise OSError("No space left on device")
+            super().append(process, rows)
+
+    again = UsageCapture(FakeFleet({"rdb1": usage_since}), FlakySink(tmp_path))
+    rows.append(row(13))
+    assert again.capture_once().failed, "the first append fails"
+    assert again.capture_once().failed == {}
+    ids = [
+        json.loads(line)["id"] for line in (tmp_path / "usage-rdb1.jsonl").read_text().splitlines()
+    ]
+    assert ids == [10, 11, 12, 13], ids
