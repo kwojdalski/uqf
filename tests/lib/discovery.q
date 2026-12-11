@@ -185,12 +185,28 @@
 // @param lines a list of source lines
 // @return the lines q runs, in order
 .qt.support.code_lines:{[lines]
+    lines where (.qt.support.script_state[lines]=0) and not (rtrim each lines)~\:enlist "\\"}
+
+// What q does with each line of a script: 0 code, 1 inside a block comment,
+// 2 past the end of the script (after a lone `\` outside a block comment).
+// @param lines a list of source lines
+// @return a list of longs, one per line
+.qt.support.script_state:{[lines]
     r:rtrim each lines;
     opens:r~\:enlist "/";
     closes:r~\:enlist "\\";
-    / state after each line: 0 code, 1 in a block comment, 2 past the script's end
-    st:{[s;o;c] $[s=2; 2; s=1; $[c; 0; 1]; o; 1; c; 2; 0]}\[0;opens;closes];
-    lines where (st=0) and not closes}
+    {[s;o;c] $[s=2; 2; s=1; $[c; 0; 1]; o; 1; c; 2; 0]}\[0;opens;closes]}
+
+// The lines a lone `\` outside a block comment cuts off: non-blank ones after
+// it, which q never loads. A comment opened by `/ text` and closed by `\` does
+// this - the `\` is not inside a block - and every test below it was dropped
+// while the declared tests, read the same way, agreed and nothing was said.
+// @param lines a file's source lines
+// @return the 1-based line numbers of the dropped lines, empty when none
+.qt.support.dropped_lines:{[lines]
+    st:.qt.support.script_state lines;
+    r:rtrim each lines;
+    1+where (st=2) and (0<count each trim each lines) and not r~\:enlist "\\"}
 
 // Every .qt path defined in some lines of source, in order, repeats kept.
 // @param lines a list of source lines
@@ -256,6 +272,7 @@
     declared:distinct raze .qt.support.declared_tests each lines;
     suites:.qt.support.suites[];
     live:raze {[ns] ` sv/: ns,/:.qt.support.tests_in[ns]} each suites;
+    problems,:raze {[f;ln] $[count d:.qt.support.dropped_lines ln; enlist f,": ",string[count d]," line(s) after a lone \\ that ends the script are never loaded (first: line ",string[first d],") - close a block comment with a line holding only \\ after one holding only /"; ()]}'[files;lines];
     problems,:("a suite outside .qt: ",/:string each .qt.support.outside_suites[]);
     problems,:("declared but not discovered as a test: ",/:string each asc declared except live);
     problems,:("discovered but not declared in a suite file: ",/:string each asc live except declared);

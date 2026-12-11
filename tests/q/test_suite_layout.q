@@ -409,3 +409,17 @@
     nss:`.q`.qunit`.qt`.qt.support`.qt.qetl.io`.qetl.io`.qpipe.job.x`.qtorq;
     .qunit.assertEquals[.qt.support.library_only nss;`.qetl.io`.qpipe.job.x`.qtorq;
         ".qf.util.owned lists every root namespace starting with q, which includes .qt"]};
+
+/ --- a lone backslash ends the script ---------------------------------------
+
+.qt.harness.layout.test_a_lone_backslash_outside_a_block_comment_drops_what_follows_and_is_said:{[t]
+    lone:enlist "\\";
+    lines:("/ a comment opened by text";lone;".qt.a.test_that_fails:{[t] 0b}";"";lone;"more");
+    .qunit.assertEquals[.qt.support.dropped_lines lines;3 6;
+        "the lines q never loads are named; the backslash lines and blanks are not"];
+    .qunit.assertEquals[.qt.support.dropped_lines (enlist "/";"x";lone;".qt.a.test_x:{1}");`long$();
+        "a block comment closed by its backslash drops nothing"] }
+
+.qt.harness.layout.test_a_file_with_nothing_after_its_lone_backslash_is_clean:{[t]
+    .qunit.assertEquals[.qt.support.dropped_lines (".qt.a.test_x:{1}";enlist "\\";"  ";"");`long$();
+        "only blank lines follow"] }
