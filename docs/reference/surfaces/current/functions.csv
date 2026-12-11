@@ -139,6 +139,7 @@ qetl.coverage,unready,table,,
 qetl.coverage,unreleased,function,1,at
 qetl.coverage,with_lock,function,2,f args
 qetl.coverage,withdraw_other_versions,function,5,ds part version from_ts to_ts
+qetl.coverage,withdraw_versions,function,5,ds part keep from_ts to_ts
 qetl.dag,adopt_all,function,1,
 qetl.dag,adopt_feeders,function,1,
 qetl.dag,adopt_pipelines,function,1,

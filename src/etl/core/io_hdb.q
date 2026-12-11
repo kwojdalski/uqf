@@ -387,7 +387,9 @@
     o:opts,enlist[`target]!enlist target;
     / Every refusal before .Q.en extends the sym file, as the append path's: a refused
     / batch's new symbols otherwise stayed in the sym file for good (#3404, #3432 COREB3-12).
-    .qetl.io.keyed_refusals[root;target;data;days;dates;strategy;o];
+    / They resolve against the held partition, and .Q.en has loaded no sym yet: with the root's own (#3499).
+    .qetl.io.with_domains[root;{[root;target;d] hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each dates;
+        .qetl.io.keyed_refusals;(root;target;data;days;dates;strategy;o)];
     data:.qetl.io.sym_locked[root;.Q.en;(root;data)];
     / NEW KEYS ARE APPENDED, not resolved into a rewrite (#1086). Every
     / window used to read its date whole, resolve and swap it back, so a

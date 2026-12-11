@@ -204,6 +204,19 @@
     .qetl.io.finish m;
     .qunit.assertEquals[count .qt.qetl.io.writes.part[root;2026.01.02;`quotes];3;"the day holds both writes"]};
 
+/ The keyed strategies resolve against the held partition before .Q.en has loaded its sym: a new process's first window did not.
+.qt.qetl.io.writes.test_every_keyed_write_into_a_held_partition_needs_no_sym_in_the_process:{[t]
+    got:{[strategy]
+        root:.qt.qetl.io.writes.root[];
+        m:.qetl.io.hdb[root;`time];
+        .qetl.io.write[m;`quotes;.qt.qetl.io.writes.sym_rows `ZZZ`MMM];
+        .qetl.io.finish m;
+        ![`.;();0b;enlist `sym];
+        o:`on_conflict`row_key`time_column`range_from`range_to!(strategy;`time`sym;`time;2026.01.02D00:00;2026.01.03D00:00);
+        rows:update time:time+1000000000 from .qt.qetl.io.writes.sym_rows enlist `AAA;
+        @[{[m;rows;o] (m`write_keyed)[`quotes;rows;o]; `wrote}[m;rows];o;{[e] `$e}]} each `upsert`replace`ignore`fail;
+    .qunit.assertEquals[got;4#`wrote;"no strategy needs a sym the process never loaded"]};
+
 / B12: finish sorts by the HDB's symbols, not this process's copy of them: a stale sym made other workers' symbols nulls.
 .qt.qetl.io.writes.test_finish_sorts_by_the_roots_sym_whatever_the_process_had:{[t]
     root:.qt.qetl.io.writes.root[];

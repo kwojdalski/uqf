@@ -44,26 +44,38 @@
 / @throws error when version is null, or the interval is not a proper half-open range
 / @eg .qetl.coverage.withdraw_other_versions[`no_such_dataset;`;`v2;2026.09.12D00:00;2026.09.13D00:00]  ->  0
 .qetl.coverage.withdraw_other_versions:{[ds;part;version;from_ts;to_ts]
-    if[null version;
+    .qetl.coverage.withdraw_versions[ds;part;enlist version;from_ts;to_ts]}
+
+/ withdraw_other_versions, keeping the claims of more than one version: the first of `keep` is the one overwriting.
+/ @param ds the dataset
+/ @param part the partition, or ` for an unpartitioned dataset
+/ @param keep the versions whose claims stay, the overwriting one first
+/ @param from_ts inclusive lower bound
+/ @param to_ts exclusive upper bound
+/ @return the number of claims withdrawn
+/ @throws error when a kept version is null, or the interval is not a proper half-open range
+/ @eg .qetl.coverage.withdraw_versions[`no_such_dataset;`;`v2`v3;2026.09.12D00:00;2026.09.13D00:00]  ->  0
+.qetl.coverage.withdraw_versions:{[ds;part;keep;from_ts;to_ts]
+    if[any null keep;
         '"stage_completion: source_version must be set - coverage under one source release says nothing about another"];
     .qetl.coverage.require_interval[from_ts;to_ts];
     .qetl.coverage.init_ledger[];
-    n:.qetl.coverage.with_lock[{[ds;part;version;from_ts;to_ts]
+    n:.qetl.coverage.with_lock[{[ds;part;keep;from_ts;to_ts]
         .qetl.coverage.reload[];
         / a local copy of still_current: see supersede_locked
         cur:.qetl.coverage.still_current;
         hit:select from .qetl.coverage.ledger[]
-            where dataset=ds, partition=part, not source_version=version,
+            where dataset=ds, partition=part, not source_version in keep,
                   superseded_at=cur, range_from<to_ts, from_ts<range_to;
         rest:raze .qetl.coverage.remainders[from_ts;to_ts] each hit;
         n:sum "j"$.qetl.coverage.supersede_locked[ds;part;;from_ts;to_ts] each distinct hit`source_version;
         if[count rest; `etl_coverage upsert rest];
         if[n>0; .qetl.coverage.persist[]];
         n};
-        (ds;part;version;from_ts;to_ts)];
+        (ds;part;keep;from_ts;to_ts)];
     if[n>0;
         .[{.qetl.log.ch.info[x;y;z]};(`coverage;"withdrew other source versions' claims over a window this one overwrote";
-            `dataset`partition`source_version`range_from`range_to`withdrawn!(ds;part;version;from_ts;to_ts;n));::]];
+            `dataset`partition`source_version`range_from`range_to`withdrawn!(ds;part;first keep;from_ts;to_ts;n));::]];
     n}
 
 / Private: what is left of claim `c` outside [from_ts;to_ts) - none, one or
