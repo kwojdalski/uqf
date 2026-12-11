@@ -184,3 +184,39 @@
         "on_conflict: gk's row_key id holds a null guid in 1 row(s) - a null guid identifies no row, so it cannot be a key";
         "refused by name, the same on KDB-X and PeachQ"];
     .qunit.assertEquals[.qetl.io.write_keyed[m;`gk;1_b;o];1;"a batch of real guids is written"]};
+
+/ --- the process's own sym is never what a partition is read or sorted by (#3499) -----------
+
+/ A table's sym column as the symbols the ROOT'S sym file gives, whatever this process has loaded.
+.qt.qetl.io.writes.syms:{[root;d;t]
+    (get .Q.dd[root;`sym]) `int$get hsym `$.qetl.io.part_path[root;d;t],"/sym"}
+
+.qt.qetl.io.writes.sym_rows:{[s] ([] time:2026.01.02D10:00:00+1000000000*til count s; sym:s; v:1.0*1+til count s)}
+
+/ B11: the first window with rows meets an existing partition in a process nothing loaded sym in: meta threw ..sym.
+.qt.qetl.io.writes.test_a_write_into_a_held_partition_needs_no_sym_in_the_process:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qetl.io.write[m;`quotes;.qt.qetl.io.writes.sym_rows `ZZZ`MMM];
+    .qetl.io.finish m;
+    ![`.;();0b;enlist `sym];
+    .qetl.io.write[m;`quotes;update time:time+1000000000 from .qt.qetl.io.writes.sym_rows enlist `AAA];
+    .qetl.io.finish m;
+    .qunit.assertEquals[count .qt.qetl.io.writes.part[root;2026.01.02;`quotes];3;"the day holds both writes"]};
+
+/ B12: finish sorts by the HDB's symbols, not this process's copy of them: a stale sym made other workers' symbols nulls.
+.qt.qetl.io.writes.test_finish_sorts_by_the_roots_sym_whatever_the_process_had:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qetl.io.write[m;`quotes;.qt.qetl.io.writes.sym_rows `ZZZ`MMM`AAA];
+    own:enlist `ZZZ;
+    `sym set own;
+    .qetl.io.finish m;
+    got:.qt.qetl.io.writes.syms[root;2026.01.02;`quotes];
+    .qunit.assertEquals[got;`AAA`MMM`ZZZ;"sorted by the symbols themselves"];
+    .qunit.assertEquals[sym;own;"the process's own sym is put back, not the root's"];
+    .qetl.io.write[m;`quotes;update time:time+1D from .qt.qetl.io.writes.sym_rows `CCC`BBB];
+    ![`.;();0b;enlist `sym];
+    .qetl.io.finish m;
+    .qunit.assertEquals[.qt.qetl.io.writes.syms[root;2026.01.03;`quotes];`BBB`CCC;"and with no sym loaded at all"];
+    .qunit.assertEquals[`sym in key `.;0b;"a process that had none has none after"]};

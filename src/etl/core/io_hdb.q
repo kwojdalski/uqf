@@ -214,7 +214,7 @@
     days:.qetl.io.days_of[root;data`time];
     / Every date's types are checked before any is touched, and before .Q.en
     / extends the sym file (#2329).
-    {[root;target;data;days;d] .qetl.io.require_part_types[hsym `$(string .Q.par[root;d;target]),"/";data where days=d]
+    {[root;target;data;days;d] .qetl.io.require_part_types[root;hsym `$(string .Q.par[root;d;target]),"/";data where days=d]
         }[root;target;data;days] each distinct days;
     / the sym mutex, only for the enumeration: the table's own claim is already held (#3076)
     data:.qetl.io.sym_locked[root;.Q.en;(root;data)];
@@ -242,6 +242,38 @@
         }[root;target;data;days] each distinct days;
     count batch}
 
+/ Private: the enumeration domains a table directory's columns are enumerated against.
+/ @param part the table directory, a file symbol
+/ @return the domain names, `sym symbols when none is enumerated
+/ @private
+.qetl.io.part_domains:{[part]
+    base:string part;
+    base:$["/"=last base; base; base,"/"];
+    if[()~key hsym `$base,".d"; :`symbol$()];
+    dom:{[base;c] x:get hsym `$base,string c; $[(abs type x) within 20 76h; key x; `symbol$()]}[base];
+    distinct raze dom each get hsym `$base,".d"}
+
+/ Private: run f over args with this root's enumeration domains (sym, and any other the
+/ partitions use) read FROM THE ROOT'S FILES, whatever this process had loaded.
+/ A mapped splayed table with an enumerated column cannot be read - meta throws '..sym, and xasc
+/ sorts by the symbols it resolves, so a stale copy orders another worker's new symbols as nulls (#3499) -
+/ unless the domain is loaded and current. So every read of a mapped partition goes through here: each
+/ domain is set from the file under the root it belongs to, and the process's own copy is put back
+/ afterwards (or removed, when it had none) - another root's sym is not disturbed. Nothing is written.
+/ @param root the HDB root, a file symbol
+/ @param parts the table directories to be read, file symbols
+/ @param f the function to run
+/ @param args its arguments
+/ @return what f returns
+/ @private
+.qetl.io.with_domains:{[root;parts;f;args]
+    ds:distinct `sym,raze .qetl.io.part_domains each parts;
+    held:{$[x in key `.; (1b;get x); (0b;::)]} each ds;
+    {[root;d] file:.Q.dd[root;d]; d set $[()~key file; `symbol$(); get file]}[root] each ds;
+    res:.[{[f;a] (1b;f . a)};(f;args);{(0b;x)}];
+    {[d;h] $[h 0; d set h 1; ![`.;();0b;enlist d]]}'[ds;held];  / not a query: removes a global variable
+    $[res 0; res 1; 'res 1]}
+
 / Private: refuse rows whose column types are not their partition's own (#2329).
 / .
 / upsert onto a splayed table appends column by column, so a batch with one
@@ -253,11 +285,17 @@
 / columns before it were written - the same torn partition.
 / `meta get part`, not `meta part`: PeachQ v0.92 still throws 'type on meta of a
 / directory, and on KDB-X the two are the same.
+/ @param root the HDB root, whose sym file the partition's enumerated columns are read against
 / @private
-.qetl.io.require_part_types:{[part;rows]
+.qetl.io.require_part_types:{[root;part;rows]
     if[()~key part; :1b];
     / an empty table is written as a first write is, whatever its types (#3260 COREB-3)
     if[0=count get part; :1b];
+    .qetl.io.with_domains[root;enlist part;.qetl.io.check_part_types;(part;rows)]}
+
+/ Private: require_part_types' comparison, run with the partition's enumeration domains loaded.
+/ @private
+.qetl.io.check_part_types:{[part;rows]
     disk:get part;
     native:exec c!t from meta disk;
     batch:exec c!t from meta rows;
@@ -437,7 +475,7 @@
         rows:data where days=d;
         held:not ()~key part;
         / the append path's own check first, so a keyed batch is refused as an append is (#3404)
-        if[held and count rows; .qetl.io.require_part_types[part;rows]];
+        if[held and count rows; .qetl.io.require_part_types[root;part;rows]];
         existing:$[held; flip {x til 1&count x} each flip select from get part; 0#rows];
         .qetl.io.resolve[strategy;existing;rows;o];
         if[held and (`fail=strategy) and count[rows] and count existing;
@@ -617,7 +655,8 @@
         / this process writes is compressed. A partition already compressed
         / gets no triple: it is not compressed again, and xasc leaves it as it is.
         zd:.qetl.io.write_triple[t;part];
-        .qetl.compression.with_zd[zd;.qetl.io.order_partition;(part;rule;t)];
+        / the sort resolves the symbols: against the root's file, not this process's copy (#3499)
+        .qetl.io.with_domains[root;enlist part;{[zd;a] .qetl.compression.with_zd[zd;.qetl.io.order_partition;a]}[zd];enlist (part;rule;t)];
         if[(count zd) and count rule; .qetl.compression.apply_columns[t;part]];
         .qetl.io.step`sorted;
         .qetl.io.swap[root;d;t];
@@ -656,7 +695,7 @@
         / values, whose key is no column name (#1891)
         have:(where not (null r) or .qetl.io.on_peachq and r=`g)#r;
         :$[0=count have;
-            .qetl.io.in_order[base;key r];
+            .qetl.io.in_order[root;base;key r];
             all {[base;col;a] a=attr get hsym `$base,"/",string col}[base]'[key have;value have]]];
     $[`sym in c; `p=attr get hsym `$base,"/sym";
       `time in c; `s=attr get hsym `$base,"/time";
@@ -665,10 +704,10 @@
 / Private: is the partition at `base` sorted by `order`, finish's sort columns?
 / How a declared rule with no attribute tells a finished partition.
 / @private
-.qetl.io.in_order:{[base;order]
+.qetl.io.in_order:{[root;base;order]
     if[0=count order; :1b];
     t:flip order!{[base;x] get hsym `$base,"/",string x}[base] each order;
-    t~order xasc t}
+    .qetl.io.with_domains[root;enlist hsym `$base,"/";{[order;t] t~order xasc t}[order];enlist t]}
 
 / Private: queue the partitions of `target` in [range_from;range_to) that
 / were written and never finished, for the next finish.
