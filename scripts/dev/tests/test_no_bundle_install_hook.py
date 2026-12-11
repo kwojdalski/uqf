@@ -35,6 +35,18 @@ def tree(tmp_path: Path) -> Path:
         "uv run uqs --runtime peachq-etl runtime prepare --bundle sidecars/pb",
         ".venv/bin/uqs runtime prepare",
         "uv run python -m uqs job install sidecars/pb --yes",
+        # D05: a later line of the same call, a heredoc with an apostrophe before it
+        "uqs status\nuqs runtime prepare",
+        "uqs job check foo\nuqs job install sidecars/pb",
+        "ls uqs\nuqs runtime prepare",
+        "cat <<'EOF'\nit's here\nEOF\nuqs job install sidecars/pb",
+        "echo it's\nuqs runtime prepare",
+        "uqs status; ls uqs && uqs runtime prepare",
+        # D06: an option's value before the folder, a cd, a variable or a glob
+        "uqs job install --override bundle-edited-files --reason x sidecars/pb",
+        "cd sidecars && uqs job install pb",
+        "for b in sidecars/*; do uqs job install $b; done",
+        "uqs job install sidecars/*",
     ],
 )
 def test_an_install_into_the_checkout_is_refused(tree: Path, command: str) -> None:
@@ -52,6 +64,9 @@ def test_an_install_into_the_checkout_is_refused(tree: Path, command: str) -> No
         "grep -rn 'runtime prepare' docs",
         "uv run python scripts/dev/bundle_suite.py sidecars/pb",
         "uqs deploy build --bundle sidecars/pb",
+        "uqs status\nuqs job install jobs --yes\nls",
+        "cat <<'EOF'\nit's here: uqs runtime prepare\nEOF\nls",
+        "uqs job install --override x --reason y jobs",
     ],
 )
 def test_everything_else_is_allowed(tree: Path, command: str) -> None:
