@@ -96,20 +96,39 @@
 .qpipe.job.eq_orderbook.book_in:([] sym:`symbol$(); ts_event:`timestamp$();
     bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())
 
+/ A ladder with its undefined levels cut off. An MBP-10 record whose side is
+/ empty arrives as UNDEF_PRICE and a null size in all ten levels, which the feed
+/ handler sends as ten nulls - never as an empty list. A ladder of nulls is not a
+/ withdrawal to market_data (its check reads it as a bad level-0 price and
+/ withholds the row, so the last two-sided book stood), so the null tail goes: a
+/ side with nothing defined is the empty ladder the withdrawal is written as.
+/ The sizes are cut where their prices are, so the two stay one length.
+/ @param px price ladders, one list per book
+/ @param sz size ladders, one list per book
+/ @return the price ladders and the size ladders, each as `float$ lists
+/ @eg .qpipe.job.eq_orderbook.defined_levels[(1.5 0n 0n;3#0n);(10 0n 0n;3#0n)] -> ((enlist 1.5;`float$());(enlist 10f;`float$()))
+.qpipe.job.eq_orderbook.defined_levels:{[px;sz]
+    px:`float$/:px;
+    sz:`float$/:sz;
+    k:{$[count w:where not null x; 1+last w; 0]} each px;
+    (k#'px; k#'sz)}
+
 / A folded equity book as a market_data snapshot: one row per book event,
 / replacing the (sym, source) book, ladders level-0-first.
 / .
 / Sizes become floats, market_data's type for every asset class (a share
 / count is whole, but the table is one shape). An empty ladder passes
-/ through as a withdrawal, which is how a venue pulls its book.
+/ through as a withdrawal, which is how a venue pulls its book, and so does a
+/ ladder of nothing but nulls, as the live feed sends it (defined_levels).
 / @param batch a folded book: sym, ts_event and the four ladders
 / @return market_data rows without `time`, clock `venue, market `equity
 / @eg count .qpipe.job.eq_orderbook.to_market_data[.qpipe.job.eq_orderbook.book_in] -> 0
 .qpipe.job.eq_orderbook.to_market_data:{[batch]
     n:count batch;
+    b:.qpipe.job.eq_orderbook.defined_levels[batch`bid_prices;batch`bid_sizes];
+    a:.qpipe.job.eq_orderbook.defined_levels[batch`ask_prices;batch`ask_sizes];
     .qetl.plant.with_flat ([] sym:batch`sym; source:n#.qpipe.job.eq_orderbook.market_source; market:n#`equity; source_time:batch`ts_event;
-        bid_prices:`float$/:batch`bid_prices; bid_sizes:`float$/:batch`bid_sizes;
-        ask_prices:`float$/:batch`ask_prices; ask_sizes:`float$/:batch`ask_sizes; clock:n#`venue)}
+        bid_prices:b 0; bid_sizes:b 1; ask_prices:a 0; ask_sizes:a 1; clock:n#`venue)}
 
 / The quality gate for the market_data rows this job publishes, and only for
 / them: the job's publish seam sees eq_orderbook rows too, which are not
