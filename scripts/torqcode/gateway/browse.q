@@ -66,6 +66,12 @@ browse_pair:{[o;v]
 / no bound, it fetched the latest span instead, and instants older than that
 / came back as a complete-looking empty result. A list wider than the policy's
 / maxrange is then refused by the policy, as any other window is.
+/ .
+/ A `date` condition bounds it the same way (E05): a table only the HDB holds is
+/ filterable by its partition column, and `date eq d` with no `time` condition
+/ read the latest span ending now - against which no row of d could match, and
+/ the answer was an empty one that looked complete. A date is the whole day,
+/ [d; d+1D), as the column filter that travels with it says.
 / @param fc the filter columns
 / @param fo their operators
 / @param fv their values; a timestamp as an atom or a one-item vector, the
@@ -75,12 +81,14 @@ browse_pair:{[o;v]
 / @return (starttime;endtime)
 / @eg .uqf.browse_window[`time`sym;`ge`eq;(2026.01.01D10:00;`EURUSD);1D;2026.01.02D00:00]
 browse_window:{[fc;fo;fv;span;now]
-    t:where fc=`time;
+    t:where fc in `time`date;
     lo:t where fo[t] in `ge`gt`eq`in;
     hi:t where fo[t] in `le`lt`eq`in;
     at:{[fv;i] `timestamp$raze (),/:browse_value each fv i}[fv];
-    e:$[count hi; min raze {[at;fo;i] $[`in=fo i; max at i; min at i]}[at;fo] each hi; now];
-    s:$[count lo; max raze {[at;fo;i] $[`in=fo i; min at i; max at i]}[at;fo] each lo; e-span];
+    / a `date bound covers the whole day: its start is midnight, and every end
+    / but an exclusive `lt is the next midnight; `gt starts after the day
+    e:$[count hi; min raze {[at;fo;fc;i] b:$[`in=fo i; max at i; min at i]; b+$[(`date=fc i) and not `lt=fo i; 1D; 0D]}[at;fo;fc] each hi; now];
+    s:$[count lo; max raze {[at;fo;fc;i] b:$[`in=fo i; min at i; max at i]; b+$[(`date=fc i) and `gt=fo i; 1D; 0D]}[at;fo;fc] each lo; e-span];
     (s;e)}
 
 / Private: an integral column with an infinity in it, as floats. kola turns
