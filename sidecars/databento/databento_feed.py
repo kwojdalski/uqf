@@ -150,12 +150,15 @@ def start_databento_feed(
     return pid
 
 
-def stop_databento_feed(paths: UqsPaths, *, kill: bool = False) -> None:
-    """Stop it, and say so when there was nothing to stop."""
+def stop_databento_feed(paths: UqsPaths, *, kill: bool = False) -> int | None:
+    """Stop it, and say so when there was nothing to stop. The pid it stopped, or
+    None: `uqs connector stop` reports from it (ExternalFeed.stop's contract), and
+    reported a feed it had just stopped as not running when this returned nothing."""
     pid = _process(paths).stop(kill=kill)
     log.info(
         "no databento feed running" if pid is None else f"stopped the databento feed (pid {pid})"
     )
+    return pid
 
 
 def databento_feed_status(paths: UqsPaths) -> dict[str, str]:

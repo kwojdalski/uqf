@@ -423,6 +423,21 @@ def test_stopping_when_nothing_runs_is_quiet_and_clears_the_pid(tmp_path):
     assert not databento_feed.pid_path(paths).exists()
 
 
+def test_stopping_a_running_feed_returns_the_pid_it_stopped(tmp_path, monkeypatch):
+    """E10: it returned nothing, so `uqs connector stop` said the feed it had
+    stopped was not running, and --json carried pid: null."""
+    stopped = []
+
+    class Proc:
+        def stop(self, kill=False):
+            stopped.append(kill)
+            return 4242
+
+    monkeypatch.setattr(databento_feed, "_process", lambda paths: Proc())
+    assert databento_feed.stop_databento_feed(_paths(tmp_path)) == 4242
+    assert stopped == [False]
+
+
 def test_status_names_what_folds_the_rows(tmp_path):
     """The handler publishes raw MBP-10; someone reading `status` should
     not have to guess where eq_orderbook comes from."""
