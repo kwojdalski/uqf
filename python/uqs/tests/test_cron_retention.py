@@ -13,9 +13,7 @@ from uqs.paths import UqsError
 @pytest.fixture
 def cron_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("UQS_ATTACH_DIR", str(tmp_path / "attachments"))
-    monkeypatch.setattr(
-        runs.subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0)
-    )
+    monkeypatch.setattr(runs.child, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0))
     return tmp_path / "cron"
 
 

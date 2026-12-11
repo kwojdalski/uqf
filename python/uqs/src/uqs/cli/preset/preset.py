@@ -15,13 +15,17 @@ import shlex
 from typing import Annotated, Any
 
 import typer
+from rich.console import Console
 
 from uqs.cli.common import safety
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.shared import _die, app, console
 from uqs.cli.common.target_confirm import find
-from uqs.paths import UqsError, repo_root, runtime_from_env
+from uqs.paths import UqsError, runtime_from_env
 from uqs.preset import execute, store
+
+#: The header a run prints: a diagnostic, so it stays off the stdout the command owns.
+err_console = Console(stderr=True, soft_wrap=True)
 
 preset_app = typer.Typer(
     no_args_is_help=True,
@@ -96,8 +100,12 @@ def run(
         r, args, _ = compose(name, list(extra or []))
     except UqsError as exc:
         _die(exc)
-    console.print(f"[dim]{name}: uqs {shlex.join(args)} (runtime {r.runtime})[/]")
-    raise typer.Exit(code=execute.execute(r, args, repo_root()))
+    # The command is data, not markup; and on stderr, so a --json command's stdout is its one
+    # document (#3501).
+    err_console.print(
+        f"{name}: uqs {shlex.join(args)} (runtime {r.runtime})", style="dim", markup=False
+    )
+    raise typer.Exit(code=execute.execute(r, args))
 
 
 @preset_app.command("add", cls=safety.ChangesState)
@@ -124,7 +132,7 @@ def add(
 
     e.g.
 
-        uqs preset add deals-catchup -- job backfill demo_deals_backfill --last 3d
+        uqs preset add deals-catchup -- job backfill demo_deals_backfill --date 2026-10-19
     """
     from uqs.cli.cron.cron import parse_run
 
@@ -134,9 +142,12 @@ def add(
         if parse_run(r.args).path[:2] == ("preset", "run"):
             raise UqsError(f"`uqs {r.run}` runs a preset - save the command itself")
         hides = layer == "machine" and name in store.load_layer("shared")
+        if name in store.load_layer(layer):  # a dry run predicts the real one
+            raise UqsError(f"{name} is saved already: `uqs preset remove {name}` first")
         if dry_run:
             console.print(
-                f"would save {name}: uqs {r.run} (runtime {r.runtime}) in {store.path(layer)}"
+                f"would save {name}: uqs {r.run} (runtime {r.runtime}) in {store.path(layer)}",
+                markup=False,
             )
             console.print(safety.dry_run_note())
             return
@@ -147,7 +158,14 @@ def add(
             file = store.save(layer, {**current, name: r})
     except UqsError as exc:
         _die(exc)
-    console.print(f"saved {name} in {file}: `uqs preset run {name}` runs it")
+    if layer == "shared" and name in store.load_layer("machine"):
+        console.print(
+            f"saved {name} in {file}, where this machine's own preset {name} overrides it: "
+            f"`uqs preset run {name}` runs that one here",
+            markup=False,
+        )
+    else:
+        console.print(f"saved {name} in {file}: `uqs preset run {name}` runs it", markup=False)
     if hides:
         console.print(f"  it overrides the shared preset {name} on this machine")
 
@@ -237,6 +255,9 @@ def remove(name: PresetArg, shared: SharedOpt = False, dry_run: safety.DryRunOpt
             current = store.load_layer(layer)
             current.pop(name, None)
             store.save(layer, current)
+            if layer == "machine" or name not in store.load_layer("machine"):
+                # the outcomes are keyed by name: a preset saved later under it has not run
+                store.outcomes_path(name).unlink(missing_ok=True)
     except UqsError as exc:
         _die(exc)
     console.print(f"removed {name} from {store.path(layer)}")

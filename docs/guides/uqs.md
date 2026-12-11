@@ -406,8 +406,8 @@ A preset is a uqs command saved under a name, so you run it by the name instead
 of retyping every argument:
 
 ```bash
-uqs preset add deals-catchup --note "the last three days" -- \
-  job backfill demo_deals_backfill --last 3d --source-version v1
+uqs preset add deals-catchup --note "one day" -- \
+  job backfill demo_deals_backfill --date 2026-10-19 --source-version v1
 uqs preset run deals-catchup              # exactly as saved
 uqs preset run deals-catchup --dry-run    # options for this one time, appended
 uqs preset list                           # where each comes from, how it last ended
@@ -446,7 +446,7 @@ five-field cron expression, a time zone (UTC when you give none) and the uqs
 command, exactly as you would type it after `uqs`:
 
 ```bash
-uqs cron add deals-daily --cron '10 6 * * 1-5' -- job backfill demo_deals_backfill --last 3d --source-version v1
+uqs cron add trades-daily --cron '10 6 * * 1-5' -- job backfill upstream_trades_backfill --last 3d --source-version v1
 uqs cron add ldn-feed --cron '0 8 * * *' --tz Europe/London -- job run demo_deals_feed --once
 uqs cron list                 # each entry, its next runs in its zone and in UTC
 uqs cron install --dry-run    # the crontab diff

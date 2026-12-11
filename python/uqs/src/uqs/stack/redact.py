@@ -47,7 +47,14 @@ _SECRETISH = re.compile(
 
 #: The password of an IPC address, TorQ's [:]host:port:user:password - q's
 #: `.qetl.source.redact` masks it too - and of a URL's //user:password@ (#3389).
-_HPUP = re.compile(r"((?<![\w.\-/])[\w.\-]+:\d+:[^:\s\"'@/]+):[^\s,;\"'\])]+")
+#: Two shapes that are not addresses are left alone (#3501): an ISO time with an offset
+#: (`2026-12-11T15:58:10+00:00`) and a source position (`lib.q:12:34:oops`). Only those:
+#: a user that merely starts with a digit is still a user, and its password is masked.
+_HPUP = re.compile(
+    r"((?<![\w.\-/])(?!\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?[+-]\d\d:\d\d)"
+    r"(?![\w.\-]+\.(?:q|k|py|sh|ts|tsx):\d+:\d+:)"
+    r"[\w.\-]+:\d+:[^:\s\"'@/]+):[^\s,;\"'\])]+"
+)
 _URL = re.compile(r"(//[^:/\s@]+):[^@\s]+@")
 
 

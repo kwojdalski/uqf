@@ -197,7 +197,11 @@ def query(
     ] = None,
     base_port: Annotated[
         int | None,
-        typer.Option(help="Stack base port PROC is resolved against (default: the runtime's)"),
+        typer.Option(
+            min=1,
+            max=65535,
+            help="Stack base port PROC is resolved against (default: the runtime's)",
+        ),
     ] = None,
     host: QHostOpt = "localhost",
     target: Annotated[

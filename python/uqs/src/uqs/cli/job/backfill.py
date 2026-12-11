@@ -363,6 +363,8 @@ def backfill(
             "mode": mode or "run", "started": result.returncode == 0, "dry_run": dry_run,
             "output": (result.stdout or "").splitlines() if as_json else [],
         }  # fmt: skip
+        if opts["dates"]:  # separate days: the range spans them, but only these were run (#3481)
+            started["dates"] = [d.isoformat() for d in opts["dates"]]
         if once and result.returncode == 0:  # the unit's outcome is the command's exit
             from uqs.cli.job import job_run  # noqa: PLC0415 - entry.py registers it after backfill
 
@@ -379,8 +381,9 @@ def backfill(
                 f"[dim]waiting for {procname}'s outcome (Ctrl-C stops waiting, not the run)[/]"
             )
         state, code, error = stack_backfill_wait.wait_for_outcome(
-            paths, procname, resolved, bound_from, bound_to, launched_at, base_port=port, mode=mode
-        )
+            paths, procname, resolved, bound_from, bound_to, launched_at,
+            base_port=port, mode=mode, live_edge=last is not None,
+        )  # fmt: skip
     except UqsError as exc:
         _die(exc)
     if as_json:
