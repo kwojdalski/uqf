@@ -616,18 +616,26 @@ if[0=count partitions; -1 ""; -1 "already rectangular - nothing to do"; exit 0];
 / bootstrap runs this on every command, and a whole database must not be refused because a backfill is running. A parent
 / that already holds the root (`-holder <its pid>`, last on the line) is adopted instead (.qetl.io.adopt_hold), so a q
 / child works under its uqs parent's hold; this process then gives back nothing. Given up on every exit, a refusal too.
-lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"lock_wait.q";"io_hdb.q";"io_hdb_claims.q");
+/ io_hdb_staging.q too: what a killed write left in the staging area is put back before anything is decided to be missing.
+lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"lock_wait.q";"io_hdb.q";"io_hdb_staging.q";"io_hdb_claims.q");
 
-/ Take, or adopt, the root's exclusive hold for the rest of this run.
+/ Take, or adopt, the root's exclusive hold for the rest of this run, and put back every table a killed write left in the staging
+/ area (.qetl.io.restore_every_retired, #2866): the only copy of a partition a writer killed between its swap's two renames left
+/ is there, so the partition reads as missing a table, and an empty one written over it would be taken by the next write for
+/ the replacement - and the retired rows deleted.
 / @return the root lock's path
 take_root:{[]
-    if[not `exclusive_take in key `.qetl.io;
+    if[not all `exclusive_take`restore_every_retired in key `.qetl.io;
         if[count gone:lock_modules where ()~/:key each lock_modules; die "no ",1_string first gone," - the write lock needs it"];
         {load_file 1_string x} each lock_modules];
-    if[count h:.Q.opt[.z.x]`holder; :.qetl.io.adopt_hold[hdb_root;"J"$first h]];
-    .qetl.io.exclusive_take[hdb_root;0D;.z.i];
-    .qetl.io.holding,:g:`$.qetl.io.hdb_lock hdb_root;
-    .z.exit:{[code] @[.qetl.io.exclusive_give[hdb_root;];.z.i;{[e] -2 "hdb_fill: ",e}];};
+    g:$[count h:.Q.opt[.z.x]`holder;
+        `$.qetl.io.adopt_hold[hdb_root;"J"$first h];
+        [.qetl.io.exclusive_take[hdb_root;0D;.z.i];
+         .qetl.io.holding,:g:`$.qetl.io.hdb_lock hdb_root;
+         .z.exit:{[code] @[.qetl.io.exclusive_give[hdb_root;];.z.i;{[e] -2 "hdb_fill: ",e}];};
+         g]];
+    n:.qetl.io.restore_every_retired hdb_root;
+    if[n; -1 "restored ",string[n]," table(s) a killed write left in ",.qetl.io.staging hdb_root];
     string g}
 
 / What an unmigrated run would still have to write: a missing table or column, or a directory left alone.
