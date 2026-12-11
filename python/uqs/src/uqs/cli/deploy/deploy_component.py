@@ -25,7 +25,7 @@ from uqs.deploy import python_runtime, q_runtime, torq_runtime
 from uqs.deploy.artifact import PLATFORMS, ReleaseError
 from uqs.deploy.build import DEFAULT_OUTPUT
 from uqs.deploy.components import COMPONENTS
-from uqs.deploy.payload import default_python
+from uqs.deploy.payload import check_output_dir, default_python
 from uqs.interpreter import KDBX
 from uqs.logger import get_logger
 from uqs.paths import repo_root
@@ -112,6 +112,10 @@ def _build(
         except ReleaseError as exc:
             deploy_out.failed(command, exc.stage, exc)
     out = output or root / DEFAULT_OUTPUT
+    try:
+        check_output_dir(out)
+    except ReleaseError as exc:
+        deploy_out.failed(command, exc.stage, exc)
     if dry_run:
         detail = (
             f" (Python {python or default_python(root)}, {arch})" if component == "python" else ""

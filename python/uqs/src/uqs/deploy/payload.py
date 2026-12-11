@@ -4,6 +4,7 @@ uqs.deploy.build packages them."""
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from collections.abc import Callable, Sequence
@@ -144,6 +145,27 @@ def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
         return False
     paths = (ln[3:].rpartition(" -> ")[2] for ln in status.stdout.splitlines() if ln.strip())
     return any(not is_excluded(f) for f in paths)
+
+
+def check_output_dir(out: Path) -> None:
+    """Refuse an --output-dir the build could not write, before anything is built:
+    it names a file, or sits under one, or under a directory this user cannot write.
+    Nothing is created - `deploy build --dry-run` asks it too. The mkdir that was
+    the build's last step ended in a traceback, after every wheel was fetched (D16)."""
+    out = Path(out)
+    probe = out
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    if probe == out and not out.is_dir():
+        raise ReleaseError("arguments", f"--output-dir {out} is a file, not a directory")
+    if probe != out and not probe.is_dir():
+        raise ReleaseError(
+            "arguments", f"--output-dir {out} cannot be made: {probe} is a file, not a directory"
+        )
+    if not os.access(probe, os.W_OK | os.X_OK):
+        raise ReleaseError(
+            "arguments", f"--output-dir {out} cannot be written: no access to {probe}"
+        )
 
 
 def release_id(rev: str, now: datetime | None = None) -> str:

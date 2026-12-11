@@ -707,3 +707,30 @@ def test_checked_refuses_a_dirty_bundle_the_tree_check_cannot_see(tmp_path, monk
         ).dirty
         is True
     )
+
+
+def test_an_output_dir_that_cannot_be_made_is_refused_before_anything_is_built(tmp_path):
+    """D16: --output-dir naming a file, or under one, or under a directory with no
+    write access, ended in a traceback - after every wheel was fetched, for a build."""
+    afile = tmp_path / "afile"
+    afile.write_text("x")
+    with pytest.raises(artifact.ReleaseError, match="is a file, not a directory"):
+        payload.check_output_dir(afile)
+    with pytest.raises(artifact.ReleaseError, match="cannot be made: .*afile is a file"):
+        payload.check_output_dir(afile / "sub" / "dist")
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o555)
+    try:
+        with pytest.raises(artifact.ReleaseError, match="cannot be written"):
+            payload.check_output_dir(locked / "dist")
+    finally:
+        locked.chmod(0o755)
+    payload.check_output_dir(tmp_path / "new" / "deeper")  # nothing to refuse, nothing made
+    assert not (tmp_path / "new").exists()
+    root = tmp_path / "tree"
+    files = _tree(root)
+    tools, calls = _tools(files)
+    with pytest.raises(artifact.ReleaseError, match="is a file"):
+        build_checks.checked(root, "uqf", output_dir=afile, runner=tools)
+    assert not [c for c in calls if "download" in c or "build" in c]
