@@ -1242,3 +1242,13 @@
     mk:{[s;t;b;a] ([] time:enlist t; sym:enlist s; bid_prices:enlist enlist b; bid_sizes:enlist enlist 1e9; ask_prices:enlist enlist a; ask_sizes:enlist enlist 1e9)};
     q:`sym`time xasc raze mk'[`USDCAD`USDJPY`BTCCAD`BTCJPY;t0;1.3599 149.99 129000 14000000;1.3601 150.01 131000 14300000f];
     .qt.support.assertApprox[.qf.mkt.cross_ref_price_at[q;`CADJPY;t0;1];0.5*(149.99%1.3601)+150.01%1.3599;1e-9;"the mid of 149.99 / 1.3601 and 150.01 / 1.3599"]};
+
+.qt.qf.px.forwards.test_convert_quotes_takes_long_sizes_and_real_prices:{[t]
+    flip_to:(1#`EURUSD)!1#`USDEUR;
+    reference:.qf.px.convert_quotes[([] sym:1#`EURUSD; bid:1#1.1; ask:1#1.2; bid_size:1#1000000f; ask_size:1#1000000f);flip_to;::];
+    longs:.qf.px.convert_quotes[([] sym:1#`EURUSD; bid:1#1.1; ask:1#1.2; bid_size:1#1000000; ask_size:1#1000000);flip_to;::];
+    .qunit.assertEquals[longs;reference;"long sizes give what float sizes give"];
+    mixed:.qf.px.convert_quotes[([] sym:`EURUSD`EURUSD; bid:1.1 1.1; ask:1.2 1.2; bid_size:1000000 2000000; ask_size:1000000 2000000);flip_to;::];
+    .qunit.assertEquals[type mixed`bid_size;9h;"the size column is a float column"];
+    reals:.qf.px.convert_quotes[([] sym:1#`EURUSD; bid:1#1.25e; ask:1#2e);flip_to;::];
+    .qt.support.assertApprox[reals`bid;enlist 0.5;1e-6;"real prices invert: 1 % ask"]};
