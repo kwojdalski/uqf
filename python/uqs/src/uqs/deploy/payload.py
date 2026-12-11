@@ -130,6 +130,22 @@ def revision(root: Path, runner: Runner = subprocess.run) -> tuple[str, bool]:
     return head.stdout.strip(), bool(changed)
 
 
+def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
+    """Whether a tracked file under *folder* has changed. `revision` asks only
+    over ALLOWLIST, which holds neither sidecars/ nor an outside bundle folder,
+    though a release carries both. As there, an untracked file does not count."""
+    status = runner(
+        ["git", "-C", str(folder), "status", "--porcelain", "--untracked-files=no", "--", "."],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if status.returncode:  # not a git checkout: nothing to say about its edits
+        return False
+    paths = (ln[3:].rpartition(" -> ")[2] for ln in status.stdout.splitlines() if ln.strip())
+    return any(not is_excluded(f) for f in paths)
+
+
 def release_id(rev: str, now: datetime | None = None) -> str:
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     return f"{stamp}-{rev[:12]}"

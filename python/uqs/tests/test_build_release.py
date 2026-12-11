@@ -617,3 +617,54 @@ def test_a_directory_given_as_the_artifact_is_named_as_one(tmp_path):
         artifact.checked_archive(tmp_path, artifact.MANIFEST)
     with pytest.raises(artifact.ReleaseError, match="no artifact at"):
         artifact.checked_archive(tmp_path / "nosuch.tar.gz", artifact.MANIFEST)
+
+
+def test_a_bundle_folder_edit_makes_the_build_dirty(tmp_path):
+    """D01: sidecars/ is packaged but outside payload.ALLOWLIST, so an edit to a
+    bundle's file was shipped as dirty: false and push took it with no override."""
+    import subprocess
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "x@example.com")
+    git("config", "user.name", "x")
+    (tmp_path / "sidecars/lob").mkdir(parents=True)
+    (tmp_path / "sidecars/lob/a.q").write_text("a:1\n")
+    git("add", ".")
+    git("commit", "-qm", "c")
+    folder = tmp_path / "sidecars/lob"
+    assert payload.dirty_under(folder) is False
+    (folder / "a.q.swp").write_text("swap\n")
+    assert payload.dirty_under(folder) is False, "an untracked file is not an edit"
+    (folder / "a.q").write_text("a:2\n")
+    assert payload.dirty_under(folder) is True
+    assert payload.dirty_under(tmp_path / "nowhere") is False
+
+
+def test_checked_refuses_a_dirty_bundle_the_tree_check_cannot_see(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    root = tmp_path / "tree"
+    files = _tree(root)
+    folder = root / "sidecars/lob"
+    member = SimpleNamespace(bundle=SimpleNamespace(root=folder, name="lob"))
+    monkeypatch.setattr(build_checks, "composition_members", lambda *a, **k: [member])
+    monkeypatch.setattr(build_checks.foreign_blocks, "refuse", lambda *a, **k: None)
+    tools, _ = _tools(files)
+
+    def runner(argv, **kw):  # the bundle's folder alone has an edit
+        if "status" in argv and str(folder) in argv:
+            return _done(" M sidecars/lob/a.q\n")
+        return tools(argv, **kw)
+
+    with pytest.raises(artifact.ReleaseError, match="uncommitted"):
+        build_checks.checked(root, "uqf", bundles=["sidecars/lob"], runner=runner)
+    assert build_checks.checked(root, "uqf", bundles=["sidecars/lob"], runner=tools).dirty is False
+    assert (
+        build_checks.checked(
+            root, "uqf", bundles=["sidecars/lob"], allow_dirty=True, runner=runner
+        ).dirty
+        is True
+    )
