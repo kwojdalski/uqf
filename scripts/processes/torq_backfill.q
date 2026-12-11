@@ -301,7 +301,9 @@
     / validate and plan stop here: no HDB and no lock; validate opens no ledger and no source, plan reads the
     / ledger and opens a live source only to ask complete_through (#1201).
     if[md~`validate; :.qproc.backfill.report[worker;.qetl.job.bounded.validate[worker;spec]]];
-    if[md~`plan; :.qproc.backfill.report[worker;.qetl.job.bounded.plan_only[worker;spec]]];
+    / the plan is the windows a run would fetch NOW, so it asks the HDB's manager which days end of day has not
+    / handed over (#3499): opening it writes nothing
+    if[md~`plan; .qproc.backfill.use_hdb decl; :.qproc.backfill.report[worker;.qetl.job.bounded.plan_only[worker;spec]]];
     .qproc.backfill.use_hdb decl;
     / The run ledger, attached HERE and unprotected: the worker's own
     / begin_run tolerates any failure, so a ledger it cannot write - one from

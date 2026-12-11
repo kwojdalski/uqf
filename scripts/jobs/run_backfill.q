@@ -127,6 +127,8 @@ md:.qetl.job.bounded.runtime.mode[];
 if[(.qetl.once.requested .Q.opt .z.x) and md in .qetl.job.bounded.runtime.read_only_modes;
     -1 "run_backfill: -once runs one window, and -mode ",string[md]," runs none";
     exit 2];
+/ A plan asks the manager which days end of day has not handed over, as the run will (#3499): opening it writes nothing.
+if[md~`plan; .qdev.runbackfill.use_io[.Q.opt .z.x;worker]];
 if[md in `validate`plan;
     / Caught like the flag refusals above (#1373): validate and plan_only throw
     / on their first refusal - an unaligned range, a bad source row - and an
