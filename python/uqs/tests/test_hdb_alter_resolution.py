@@ -360,10 +360,11 @@ def test_an_unreachable_ssh_destination_is_refused_naming_the_setting(tmp_path):
 
 def test_the_remote_script_carries_its_files_and_cleans_up():
     script = hdb_remote.remote_script(UQF_ROOT, Request("/d/hdb", "pb", "check"), apply=False)
-    assert script.count("base64 -d") == 5, "hdb/alter.q, dbmaint.q and the three lock files"
+    assert script.count("base64 -d") == 6, "hdb/alter.q, dbmaint.q and the four lock files"
     for f in (
         "src/etl/core/backfill_state.q",
         "src/etl/core/io_hdb.q",
+        "src/etl/core/io_hdb_staging.q",
         "src/etl/core/io_hdb_claims.q",
     ):
         assert f'> "$tmp/{f}"' in script, f
@@ -676,3 +677,18 @@ def test_the_stacks_gateways_are_told_reloadstart_before_and_reloadend_after(mon
         ("gw2", "failed"),
     ]
     assert rows[2]["detail"] == "reloadstart: cannot connect: Connection refused"
+
+
+def test_every_file_the_script_loads_for_the_lock_is_one_it_is_sent_with():
+    """`uqs data alter --attachment` copies LOCK_FILES beside the script, which refuses to run
+    without each file its own `lock_files` names (#3498)."""
+    import re
+
+    from uqs.paths import repo_root
+    from uqs.stack import hdb_alter
+
+    script = (repo_root() / "scripts" / hdb_alter.SCRIPT).read_text()
+    line = re.search(r"(?m)^lock_files:.*$", script)
+    assert line
+    loads = set(re.findall(r"\.\./\.\./(src/[\w/]+\.q)", line.group()))
+    assert loads == {p.as_posix() for p in hdb_alter.LOCK_FILES}

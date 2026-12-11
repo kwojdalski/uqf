@@ -189,7 +189,7 @@
 / The run fact naming a widened date_skew, for etl_run_meta: what a re-run command replays as --date-skew.
 / A run that widened nothing records nothing, and its re-run takes the declaration as it did.
 / @return a dict of date_skew to the days, empty when the run widened nothing
-/ @eg .qetl.source.skew_facts[]  ->  ()!()
+/ @eg count .qetl.source.skew_facts[]  ->  0
 .qetl.source.skew_facts:{[] $[0<.qetl.source.skew_floor; enlist[`date_skew]!enlist `$string .qetl.source.skew_floor; ()!()]}
 
 / A source's reference read as this run reads it: the declaration, its date_skew widened by -date_skew

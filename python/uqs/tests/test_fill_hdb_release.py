@@ -45,6 +45,7 @@ LOCK_MODULES = (
     "src/etl/core/backfill_state.q",
     "src/etl/core/lock_wait.q",
     "src/etl/core/io_hdb.q",
+    "src/etl/core/io_hdb_staging.q",
     "src/etl/core/io_hdb_claims.q",
 )
 
