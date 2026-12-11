@@ -32,11 +32,11 @@ def places(tmp_path, monkeypatch):
     class Done:
         returncode = 3
 
-    def fake_run(argv, cwd, env, check):
+    def fake_run(argv, cwd=None, env=None):
         ran.append({"argv": argv, "cwd": cwd, "env": env})
         return Done()
 
-    monkeypatch.setattr(execute.subprocess, "run", fake_run)
+    monkeypatch.setattr(execute.child, "run", fake_run)
     return {"repo": repo, "machine": tmp_path / "data" / "runs", "ran": ran}
 
 

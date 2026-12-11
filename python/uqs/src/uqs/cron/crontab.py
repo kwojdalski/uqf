@@ -50,7 +50,7 @@ import subprocess
 import tempfile
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -193,7 +193,9 @@ class Split:
 
 def split(text: str) -> Split:
     """The crontab around the block, and the block (markers included), or None."""
-    lines = text.splitlines()
+    # Only a newline ends a line: str.splitlines also breaks at form feed, U+0085, U+2028 and
+    # \x1c, which cron does not, so a user's line holding one would be cut in two (#3501).
+    lines = (text[:-1] if text.endswith("\n") else text).split("\n") if text else []
     if BEGIN not in lines:
         return Split(lines, None, [])
     i = lines.index(BEGIN)
@@ -245,13 +247,28 @@ def edited(block: Sequence[str]) -> bool:
 
 @dataclass(frozen=True)
 class Finding:
-    kind: str  # unknown | stale | missing | orphan | edited | dead
+    kind: str  # unknown | stale | missing | orphan | zone | edited | dead
     entry: str
     line: str
     message: str
 
 
+#: A CRON_TZ assignment line: its value.
+_CRON_TZ = re.compile(r"(?m)^[ \t]*CRON_TZ[ \t]*=[ \t]*(.*?)[ \t]*$")
+
+
+def printable(text: str) -> str:
+    """`text` as read (`read`) made fit to print: a byte that was not UTF-8, kept as a
+    surrogate for the write back, shown as the replacement character."""
+    return text.encode("utf-8", errors="surrogateescape").decode("utf-8", errors="replace")
+
+
 def findings(text: str, entries: dict[str, Entry], ctx: Context | None = None) -> list[Finding]:
+    """`_findings`, its lines made printable."""
+    return [replace(f, line=printable(f.line)) for f in _findings(text, entries, ctx)]
+
+
+def _findings(text: str, entries: dict[str, Entry], ctx: Context | None = None) -> list[Finding]:
     """What in the crontab does not match the entries; reported, never changed. With `ctx`,
     another schedules file's lines are not reported, and a line whose five fields are not
     what this host's zone now needs is stale (#3181: the zone changed since install)."""
@@ -302,6 +319,13 @@ def findings(text: str, entries: dict[str, Entry], ctx: Context | None = None) -
             Finding("missing", n, "", f"{n} is not in the crontab: `uqs cron install` adds it")
             for n in sorted(entries)
         ]
+    zone = _CRON_TZ.findall("\n".join(parts.before))
+    if zone and zone[-1].strip("\"' ") and (ctx is None or zone[-1].strip("\"' ") != ctx.host_tz):
+        out.append(Finding("zone", "", f"CRON_TZ={zone[-1]}",
+                           "a CRON_TZ line above the uqs cron block applies to every line "
+                           "after it on cronie, so the entries fire in that zone, not their "
+                           "own: move the block above it, or set CRON_TZ= to the host's "
+                           "zone before the block"))  # fmt: skip
     for line in [*parts.before, *parts.after]:
         if not line.lstrip().startswith("#") and _CALLS_RUN.search(line) and "uqs" in line:
             out.append(Finding("orphan", "", line,
@@ -313,14 +337,17 @@ def findings(text: str, entries: dict[str, Entry], ctx: Context | None = None) -
 def read() -> str:
     """`crontab -l`, or "" when the user has no crontab yet."""
     try:
-        done = subprocess.run([*COMMAND, "-l"], capture_output=True, text=True, check=False)
+        done = subprocess.run([*COMMAND, "-l"], capture_output=True, check=False)
     except OSError as exc:
         raise CrontabError(f"{COMMAND[0]} cannot be run: {exc}") from None
     if done.returncode:
-        if "no crontab" in (done.stderr or "").lower():
+        said = done.stderr.decode(errors="replace")
+        if "no crontab" in said.lower():
             return ""
-        raise CrontabError(f"`crontab -l` failed: {(done.stderr or '').strip()}")
-    return done.stdout
+        raise CrontabError(f"`crontab -l` failed: {said.strip()}")
+    # The user's crontab is theirs, in whatever bytes: a byte that is not UTF-8 is kept as a
+    # lone surrogate and written back as the byte it was (see `write`), line endings as read.
+    return done.stdout.decode("utf-8", errors="surrogateescape")
 
 
 @contextmanager
@@ -347,9 +374,14 @@ def write_over(read_as: str, text: str) -> None:
 
 def write(text: str) -> None:
     """`crontab -`, with `text` on its stdin."""
-    done = subprocess.run([*COMMAND, "-"], input=text, capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        [*COMMAND, "-"],
+        input=text.encode("utf-8", errors="surrogateescape"),
+        capture_output=True,
+        check=False,
+    )
     if done.returncode:
-        raise CrontabError(f"`crontab -` failed: {(done.stderr or '').strip()}")
+        raise CrontabError(f"`crontab -` failed: {done.stderr.decode(errors='replace').strip()}")
 
 
 @dataclass(frozen=True)
@@ -364,8 +396,8 @@ class Install:
     def diff(self) -> str:
         return "".join(
             difflib.unified_diff(
-                self.before.splitlines(keepends=True),
-                self.after.splitlines(keepends=True),
+                printable(self.before).splitlines(keepends=True),
+                printable(self.after).splitlines(keepends=True),
                 "crontab (now)",
                 "crontab (installed)",
             )

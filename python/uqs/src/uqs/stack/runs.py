@@ -24,7 +24,7 @@ import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from uqs import qjson
+from uqs import qjson, remedy
 from uqs.generated.q_facts import FIXTURE_TAG, REVISION_TAG
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
@@ -309,8 +309,8 @@ def rerun_command(
         else f" --from {_as_bound(str(run['range_from']))} "
         f"--to {_as_bound(str(run['range_to']), upper=True)}"
     )
-    return (
-        f"uqs job backfill {run['worker']}{span} --source-version {version}"
+    words = (
+        f"job backfill {run['worker']}{span} --source-version {version}"
         + (" --fixture" if fixture else "")
         + (f" --attachment {attach}" if attach else "")
         + (f" --writer {writer['writer']}" if writer else "")
@@ -319,6 +319,8 @@ def rerun_command(
         + "".join(f" {flag} {text}" for flag, text in _conflict(facts))
         + "".join(f" --set {setting}" for setting in _settings(facts))
     )
+    # scoped as the command that prints it ran: on its runtime, through its target (#3345)
+    return remedy.command(words).strip("`")
 
 
 def _dates(facts: list[dict] | None) -> list[str]:

@@ -279,7 +279,9 @@ def install(dry_run: safety.DryRunOpt = False, as_json: InstallJson = False) -> 
             text = crontab.read()
             ctx = _context(datetime.now(UTC))
             planned = crontab.plan(text, current, ctx)
-            orphans = [f for f in crontab.findings(text, current, ctx) if f.kind == "orphan"]
+            orphans = [
+                f for f in crontab.findings(text, current, ctx) if f.kind in ("orphan", "zone")
+            ]
             if planned.changed and not dry_run:
                 crontab.write_over(text, planned.after)
     except UqsError as exc:
@@ -327,6 +329,10 @@ def run(name: EntryArg) -> None:
     try:
         runs_as, parsed = resolved(e)
     except UqsError as exc:
+        try:
+            runs.refused(e, str(exc))
+        except OSError:  # the refusal is still said
+            pass
         _die(exc)
     raise typer.Exit(code=runs.run(runs_as, parsed.path, repo_root()))
 

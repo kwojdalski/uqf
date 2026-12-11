@@ -14,13 +14,14 @@ command tree first (uqs.cli.preset.preset).
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from uqs import child
+from uqs.paths import UqsError
 from uqs.preset import store
 from uqs.runtimes import RUNTIME_ENV
 
@@ -55,27 +56,28 @@ def clashes(params: Iterable[Any], saved: list[str], extra: list[str]) -> list[s
     return sorted(out)
 
 
-def execute(r: store.Run, args: list[str], repo: Path, machine_root: Path | None = None) -> int:
-    """Run `args` as a child uqs on `r`'s runtime, record the outcome, return its exit code."""
+def execute(
+    r: store.Run, args: list[str], cwd: Path | None = None, machine_root: Path | None = None
+) -> int:
+    """Run `args` as a child uqs on `r`'s runtime, in the caller's directory (`cwd` None), as
+    typed there would; record the outcome, return its exit code."""
     env = {**os.environ, RUNTIME_ENV: r.runtime, ENV: r.name}
     started = datetime.now(UTC)
+    code = child.run([sys.executable, "-m", "uqs", *args], cwd=cwd, env=env).returncode
     try:
-        code = subprocess.run(
-            [sys.executable, "-m", "uqs", *args], cwd=repo, env=env, check=False
-        ).returncode
-    except KeyboardInterrupt:
-        code = 130
-    store.record(
-        r.name,
-        {
-            "run": r.name,
-            "layer": r.layer,
-            "started": started.isoformat(),
-            "ended": datetime.now(UTC).isoformat(),
-            "command": ["uqs", *args],
-            "runtime": r.runtime,
-            "exit_code": code,
-        },
-        machine_root,
-    )
+        store.record(
+            r.name,
+            {
+                "run": r.name,
+                "layer": r.layer,
+                "started": started.isoformat(),
+                "ended": datetime.now(UTC).isoformat(),
+                "command": ["uqs", *args],
+                "runtime": r.runtime,
+                "exit_code": code,
+            },
+            machine_root,
+        )
+    except (OSError, UqsError) as exc:  # the command's code is the answer, not this
+        print(f"uqs preset run {r.name}: its outcome could not be recorded: {exc}", file=sys.stderr)
     return code

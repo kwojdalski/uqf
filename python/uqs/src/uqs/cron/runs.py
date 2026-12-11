@@ -28,7 +28,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from uqs import state
+from uqs import child, state
 from uqs.cron import entries, retention, schedule
 from uqs.cron.check import BACKFILL
 from uqs.cron.crontab import ENTRY_ENV
@@ -85,19 +85,26 @@ def _run_locked(e: Entry, args: list[str], repo: Path, log: Path, root: Path | N
         out.write(f"--- {started.isoformat()} uqs cron run {e.name}: uqs {' '.join(args)}\n")
         out.flush()
         try:
-            code = subprocess.run(
+            code = child.run(
                 [sys.executable, "-m", "uqs", *args],
                 cwd=repo,
                 env=env,
                 stdout=out,
                 stderr=subprocess.STDOUT,
-                check=False,
             ).returncode
         except OSError as exc:
             out.write(f"uqs cron run {e.name}: cannot start uqs: {exc}\n")
             code = 1
         finished = datetime.now(UTC)
         out.write(f"--- {finished.isoformat()} uqs cron run {e.name}: exit {code}\n")
+    _record(e, started, finished, args, code, root)
+    return code
+
+
+def _record(
+    e: Entry, started: datetime, finished: datetime, args: list[str], code: int, root: Path | None
+) -> None:
+    """Append one run's outcome to the entry's outcomes file."""
     record = {
         "entry": e.name,
         "started": started.isoformat(),
@@ -109,7 +116,20 @@ def _run_locked(e: Entry, args: list[str], repo: Path, log: Path, root: Path | N
     retention.rotate(outcomes)
     with outcomes.open("a") as f:
         f.write(json.dumps(record) + "\n")
-    return code
+
+
+def refused(e: Entry, message: str, root: Path | None = None) -> int:
+    """A firing whose command cannot start - its preset is gone, its words no longer parse -
+    is a failed run like any other: the message in the entry's log, a failed outcome, so
+    `status` says failing and not the last good run's ok (#3501). Its exit code, 1."""
+    log = entries.log_path(e.name, root)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    retention.rotate(log)
+    now = datetime.now(UTC)
+    with log.open("a") as out:
+        out.write(f"--- {now.isoformat()} uqs cron run {e.name}: refused: {message}\n")
+    _record(e, now, now, e.args, 1, root)
+    return 1
 
 
 #: How much of the end of an outcomes file `last_outcome` reads: the file only grows (#3181).

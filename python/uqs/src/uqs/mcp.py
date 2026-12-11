@@ -46,6 +46,7 @@ at this):
 from __future__ import annotations
 
 import inspect
+import shlex
 from collections.abc import Iterator
 from typing import Annotated, Any, Literal
 
@@ -170,6 +171,39 @@ def flags(command: Any) -> frozenset[str]:
 def confirms(path: str, command: Any) -> bool:
     """Whether the tool for `path` is a preview unless confirm=true."""
     return "--yes" in flags(command) or path in PREVIEW_FIRST
+
+
+def preset_refusal(arguments: dict[str, Any]) -> str | None:
+    """Why `uqs_preset_run` must not run this call, or None. A preset is a command saved
+    under a name, so running it must not widen what a client may do: the command it resolves
+    to is held to the rules its own tool is - not a tool at all (EXCLUDED), not on another
+    machine (`--target`), not one that asks or changes a server unless confirm=true. The tool
+    has no confirm, so a preset of such a command is refused: call that command's own tool.
+    Failing closed: a preset that does not resolve or parse is refused too (#3501)."""
+    from uqs.cli.preset.preset import compose
+    from uqs.paths import UqsError
+
+    name = str(arguments.get("preset"))
+    try:
+        _, args, parsed = compose(name, [str(c) for c in arguments.get("commands") or []])
+    except UqsError as exc:
+        return str(exc)
+    path = " ".join(parsed.path)
+    lead = args[: args.index(parsed.path[0])] if parsed.path[0] in args else args
+    if any(w in ("--target", "--yes", "-y") or w.startswith("--target=") for w in lead):
+        return (
+            f"preset {name} runs `uqs {shlex.join(args)}` on a target or answering for itself, "
+            "which tools do not offer: run it from a terminal"
+        )
+    if path in EXCLUDED:
+        return f"preset {name} runs `uqs {path}`, which is not a tool: {EXCLUDED[path]}"
+    command = cli_command(path)
+    if confirms(path, command):
+        return (
+            f"preset {name} runs `uqs {path}`, which is a preview unless confirm=true, and "
+            f"uqs_preset_run has no confirm: call {tool_name(path)} with its arguments instead"
+        )
+    return None
 
 
 def read_only(command: Any) -> bool:
@@ -328,6 +362,10 @@ def _register(path: str, command: Any) -> None:
     async def mirrored(**arguments: Any) -> Any:
         # server.RUN read at call time: tests run the CLI in process instead.
         # Awaited, so a cancelled call stops its child (run_child, #3352).
+        if path == "preset run":
+            why = preset_refusal(arguments)
+            if why is not None:
+                raise ValueError(why)
         ran = server.RUN(_argv(path, command, by_name, arguments))
         return outcome(await ran if inspect.isawaitable(ran) else ran, as_json)
 

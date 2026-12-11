@@ -109,6 +109,8 @@ def _field(text: str, index: int) -> frozenset[int]:
     for part in text.split(","):
         body, _, step_text = part.partition("/")
         step = 1
+        if "/" in part and not step_text:
+            raise CronError(f"{part!r}: a step needs a number after the /, e.g. */5")
         if step_text:
             if not (step_text.isascii() and step_text.isdigit()) or int(step_text) == 0:
                 raise CronError(f"{part!r}: the step of a {name} is a whole number from 1")
@@ -122,7 +124,12 @@ def _field(text: str, index: int) -> frozenset[int]:
                 raise CronError(f"{part!r}: a {name} range runs low to high")
         else:
             first = _value(body, index)
-            last = high if step_text else first
+            if step_text:  # cron takes a step only after * or a range
+                raise CronError(
+                    f"{part!r}: a step goes after * or a range, e.g. */{step_text} or "
+                    f"{body}-{high}/{step_text}"
+                )
+            last = first
         out.update(range(first, last + 1, step))
     if index == 4 and 7 in out:  # 7 is Sunday, as 0 is
         out = (out - {7}) | {0}
