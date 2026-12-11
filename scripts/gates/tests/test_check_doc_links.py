@@ -52,6 +52,24 @@ def test_a_broken_anchor_in_another_page_is_still_reported(tmp_path):
     assert links.broken_anchors(docs) == [("page.md", "other.md#no-such-section")]
 
 
+def test_a_link_with_a_title_and_a_reference_link_are_checked_too(tmp_path):
+    """D12: only an inline link closed right after the fragment was read."""
+    docs = _docs(
+        tmp_path,
+        {
+            "page.md": (
+                'A [d](other.md#nope "title") and [e][r] and [ok](other.md#there "t").\n\n'
+                '[r]: other.md#nope2\n[s]: other.md#there "title"\n'
+            ),
+            "other.md": "## There\n",
+        },
+    )
+    assert links.broken_anchors(docs) == [
+        ("page.md", "other.md#nope"),
+        ("page.md", "other.md#nope2"),
+    ]
+
+
 def test_an_absolute_url_is_not_ours_to_check(tmp_path):
     docs = _docs(tmp_path, {"page.md": "[x](https://example.com/a#nowhere)\n"})
     assert links.broken_anchors(docs) == []
