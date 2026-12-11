@@ -95,6 +95,12 @@ def _load(root: Path) -> dict:
     return _tables(target_file.text_of(path), path)
 
 
+def check_shape(text: str, path: Path) -> None:
+    """Refuse a declaration whose tables are not the shape `_tables` names - the
+    one refusal `uqs target list` gives - before anything reads into it."""
+    _tables(text, path)
+
+
 def _tables(text: str, path: Path) -> dict:
     """_load's work on the file's text, so a change can be checked before it
     is written (deploy/target_file.py)."""

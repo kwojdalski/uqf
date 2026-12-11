@@ -119,6 +119,11 @@ def change(
                 ) from None
             data = {}
         outside = changelog.outside(changelog.read_log(root), before, path)
+        if kind != "edit" and before.strip():
+            # the file's own shape, before a change reads it: `targets = 5` or
+            # `[[targets]]` was a TypeError in the change's lookups (D17); `target
+            # edit` is the way to mend it, so it is exempt
+            targets.check_shape(before, path)
         planned = edit(before, data)
         after = planned.text
         try:
