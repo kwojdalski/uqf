@@ -1,9 +1,9 @@
 """Presets: a name for a uqs command, run by it with `uqs preset run NAME` (#3491).
 
     [deals-catchup]
-    run     = "job backfill demo_deals_backfill --last 3d --source-version v1"
+    run     = "job backfill demo_deals_backfill --date 2026-10-19 --source-version v1"
     runtime = "uqf"                     # optional: the default runtime when absent
-    note    = "the last three days"     # optional
+    note    = "one day"     # optional
 
 `run` is exactly what one would type after `uqs`, split as a shell splits it -
 the same form a cron entry's `run` takes (uqs.cron.entries).
@@ -188,22 +188,34 @@ def save(
 ) -> Path:
     """Write a layer's runs, in name order; the runtime always written, a note when there is one."""
     import tomlkit
+    import tomlkit.exceptions
 
-    doc = tomlkit.document()
-    doc.add(
-        tomlkit.comment(
-            "uqs presets (managed by `uqs preset add`/`remove`; see `uqs preset --help`)"
+    file = path(layer, machine_root, repo)
+    try:  # the file as it is, so its comments (the tracked runs.toml's header) survive
+        doc = tomlkit.parse(file.read_text())
+    except FileNotFoundError:
+        doc = tomlkit.document()
+        doc.add(
+            tomlkit.comment(
+                "uqs presets (managed by `uqs preset add`/`remove`; see `uqs preset --help`)"
+            )
         )
-    )
+    except (OSError, tomlkit.exceptions.TOMLKitError) as exc:
+        raise UqsError(f"{file} cannot be read: {exc}") from None
+    for name in [n for n in doc if n not in runs]:
+        del doc[name]
     for name in sorted(runs):
         r = runs[name]
+        fields = {"run": r.run, "runtime": r.runtime, **({"note": r.note} if r.note else {})}
+        if name in doc and dict(doc[name]) == fields:
+            continue  # unchanged: its comments stay
         table = tomlkit.table()
-        table.add("run", r.run)
-        table.add("runtime", r.runtime)
-        if r.note:
-            table.add("note", r.note)
-        doc.add(name, table)
-    file = path(layer, machine_root, repo)
+        for key, value in fields.items():
+            table.add(key, value)
+        if name in doc:
+            doc[name] = table
+        else:
+            doc.add(name, table)
     state.write_atomic(file, tomlkit.dumps(doc))
     return file
 

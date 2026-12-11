@@ -373,7 +373,7 @@ def test_a_command_without_json_answers_with_what_it_printed(monkeypatch):
 
 
 @pytest.mark.parametrize("tool", sorted(TOOLS))
-def test_every_failure_is_one_refusal(tool, monkeypatch):
+def test_every_failure_is_one_refusal(tool, monkeypatch, tmp_path):
     """Each tool, its command failing - with a refusal document under --json,
     or an ERROR line without it. Every one says so as `{"ok": false,
     "error"}`, none as text or a raise."""
@@ -384,6 +384,11 @@ def test_every_failure_is_one_refusal(tool, monkeypatch):
         return mcp_server.Ran(1, "", "INFO     | starting\nERROR    | no stack here\n")
 
     monkeypatch.setattr(mcp_server, "RUN", failed)
+    if tool == "uqs_preset_run":  # a preset is resolved before it runs (#3501): save the one named
+        from uqs.preset import store
+
+        monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path))
+        store.save("machine", {"rdb1": store.run("rdb1", "job list")})
     required = TOOLS[tool].input_schema.get("required", [])
     values = {"string": "rdb1", "integer": 1, "boolean": False, "array": ["x"]}
     props = TOOLS[tool].input_schema["properties"]

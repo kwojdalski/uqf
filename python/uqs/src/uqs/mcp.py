@@ -54,6 +54,7 @@ from pydantic import Field
 
 from uqs import mcp_server as server
 from uqs.cli.common import safety, vocabulary
+from uqs.mcp_preset import preset_refusal
 from uqs.mcp_server import (
     CLI,
     CONFIRM,
@@ -328,6 +329,9 @@ def _register(path: str, command: Any) -> None:
     async def mirrored(**arguments: Any) -> Any:
         # server.RUN read at call time: tests run the CLI in process instead.
         # Awaited, so a cancelled call stops its child (run_child, #3352).
+        if path == "preset run":
+            if why := preset_refusal(arguments, EXCLUDED, confirms):
+                raise ValueError(why)
         ran = server.RUN(_argv(path, command, by_name, arguments))
         return outcome(await ran if inspect.isawaitable(ran) else ran, as_json)
 

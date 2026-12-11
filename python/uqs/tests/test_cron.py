@@ -456,7 +456,7 @@ def test_run_adds_wait_logs_and_records_the_outcome(cron_dir, tmp_path, monkeypa
         kw["stdout"].write("worker said hello\n")
         return subprocess.CompletedProcess(argv, 4)
 
-    monkeypatch.setattr(runs.subprocess, "run", fake_run)
+    monkeypatch.setattr(runs.child, "run", fake_run)
     assert runs.run(e, check.BACKFILL, tmp_path) == 4
     assert seen["env"]["UQS_CRON_ENTRY"] == "d" and seen["argv"][-1] == "--wait"
     log = entries.log_path("d").read_text()
@@ -546,7 +546,7 @@ def test_an_entry_runs_on_the_runtime_it_was_added_on(cron_dir, tmp_path, monkey
         seen.update(env=kw["env"])
         return subprocess.CompletedProcess(argv, 0)
 
-    monkeypatch.setattr(runs.subprocess, "run", fake_run)
+    monkeypatch.setattr(runs.child, "run", fake_run)
     assert runs.run(entries.load()["fx-daily"], check.RUN, tmp_path) == 0
     assert seen["env"]["UQS_RUNTIME"] == "fx"
     assert entries.entry("d", "0 6 * * *", "job x").runtime == "uqf"  # none given: the default
@@ -596,7 +596,7 @@ def test_a_run_while_the_last_still_runs_is_skipped(cron_dir, tmp_path, monkeypa
     import fcntl
 
     e = entries.entry("d", "0 6 * * *", "job run x --once")
-    monkeypatch.setattr(runs.subprocess, "run", lambda *a, **k: pytest.fail("ran twice"))
+    monkeypatch.setattr(runs.child, "run", lambda *a, **k: pytest.fail("ran twice"))
     runs.lock_path("d").parent.mkdir(parents=True, exist_ok=True)
     with runs.lock_path("d").open("a") as held:
         fcntl.flock(held, fcntl.LOCK_EX)

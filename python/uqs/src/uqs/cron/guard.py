@@ -31,11 +31,29 @@ def fired(name: str, environ: dict[str, str] | None = None) -> bool:
     return (os.environ if environ is None else environ).get(ENTRY_ENV) == name
 
 
+def _env_may_move_entries(environ: dict[str, str] | None = None) -> bool:
+    """Whether the entries file this check would read is the checkout's default while the
+    checkout's `.env` or `.envrc`, not yet loaded, may move it (UQS_DATA_ROOT, UQS_ATTACH_DIR):
+    a stale file there, holding an entry of the name, would end the firing for good (#3501)."""
+    env = os.environ if environ is None else environ
+    if any(env.get(k, "").strip() for k in ("UQS_ATTACH_DIR", "UQS_DATA_ROOT")):
+        return False  # already set: the path read is the one the command reads
+    try:
+        from uqs.paths import repo_root
+
+        root = repo_root()
+        return (root / ".env").exists() or (root / ".envrc").exists()
+    except Exception:  # anything odd: say nothing
+        return True
+
+
 def not_due(name: str, now: datetime | None = None, host: str | None = LOCAL) -> bool:
     """Whether entry `name` is certainly not due now: a guarded line firing off its time."""
     now = now or datetime.now(UTC)
     if not fired(name):
         return False  # by hand: run it now
+    if _env_may_move_entries():
+        return False  # the file read here may not be the one `.env` selects: the command decides
     try:
         e = entries.load().get(name)
     except Exception:  # anything odd: let the command say what is wrong
