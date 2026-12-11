@@ -29,8 +29,11 @@ PLAN = {
 def calls(tmp_path, monkeypatch):
     seen: list[dict] = []
 
-    def fake(paths, hdb, *, compact, apply):
-        seen.append({"hdb": hdb, "compact": compact, "apply": apply})
+    def fake(paths, hdb, *, compact, apply, wdb=None, no_wdb=False, planned=None):
+        seen.append(
+            {"hdb": hdb, "compact": compact, "apply": apply, "wdb": wdb, "no_wdb": no_wdb,
+             "planned": planned}
+        )  # fmt: skip
         if apply:
             return {"ok": True, "status": "applied", "backup": "b", "moved": 3, "exit_code": 0}
         return PLAN if compact else {**PLAN, "status": "ok", "steps": []}
@@ -44,7 +47,9 @@ def test_check_reports_and_writes_nothing(calls):
     result = runner.invoke(cli.app, ["data", "sym", "check", "--hdb", calls["hdb"], "--json"])
     assert result.exit_code == 0, result.output
     assert json.loads(result.output)["domains"][0]["unused"] == 4
-    assert calls["seen"] == [{"hdb": calls["hdb"], "compact": False, "apply": False}]
+    assert [(c["hdb"], c["compact"], c["apply"]) for c in calls["seen"]] == [
+        (calls["hdb"], False, False)
+    ]
 
 
 def test_compact_without_apply_is_the_plan_alone(calls):
@@ -82,3 +87,96 @@ def test_an_attachment_is_refused_saying_why(calls):
     result = runner.invoke(cli.app, ["data", "sym", "check", "--attachment", "prod"])
     assert result.exit_code != 0
     assert not calls["seen"]
+
+
+def test_a_directory_named_with_hdb_must_say_its_wdb_or_that_there_is_none(calls):
+    """#3498: a compaction cannot see a WDB's splays outside the root, so an HDB that is
+    not this runtime's is told where it is (--wdb) or that there is none (--without-wdb)."""
+    base = ["data", "sym", "check", "--hdb", calls["hdb"]]
+    runner.invoke(cli.app, base)
+    runner.invoke(cli.app, [*base, "--without-wdb"])
+    runner.invoke(cli.app, [*base, "--wdb", "/somewhere/wdb"])
+    got = [(c["wdb"], c["no_wdb"]) for c in calls["seen"]]
+    assert got == [(None, False), (None, True), ("/somewhere/wdb", False)]
+    both = runner.invoke(cli.app, [*base, "--without-wdb", "--wdb", "/x"])
+    assert both.exit_code != 0
+
+
+def test_a_runtimes_own_hdb_names_its_wdb_directory(tmp_path, monkeypatch):
+    seen: list = []
+
+    def fake(paths, hdb, **kw):
+        seen.append(kw)
+        return {"ok": True, "status": "ok", "domains": [], "problems": [], "exit_code": 0}
+
+    monkeypatch.setattr(hdb_sym, "run", fake)
+    result = runner.invoke(cli.app, ["data", "sym", "check"])
+    assert result.exit_code == 0, result.output
+    assert seen[0]["wdb"].endswith("wdbhdb")
+
+
+def test_apply_passes_the_plan_it_confirmed_to_the_script(calls):
+    runner.invoke(
+        cli.app,
+        ["data", "sym", "compact", "--hdb", calls["hdb"], "--apply", "--yes", "--without-wdb"],
+    )
+    assert [c["planned"] for c in calls["seen"]] == [None, "sym:7:3:2"]
+
+
+def test_a_refusal_says_why_in_the_text_output(tmp_path, monkeypatch):
+    """C06: the reason was only in --json; the text said `refused` and nothing else."""
+    refused = {
+        "ok": False, "status": "refused", "exit_code": 1, "problems": [],
+        "refused": "the HDB write lock is held - held by pid 7",
+    }  # fmt: skip
+    plan = {**PLAN, "domains": [{"domain": "ven", "entries": None, "columns": 1}]}
+
+    def fake(paths, hdb, *, compact, apply, **kw):
+        return refused if apply else plan
+
+    monkeypatch.setattr(hdb_sym, "run", fake)
+    (tmp_path / "hdb").mkdir()
+    result = runner.invoke(
+        cli.app,
+        [
+            "data",
+            "sym",
+            "compact",
+            "--hdb",
+            str(tmp_path / "hdb"),
+            "--apply",
+            "--yes",
+            "--without-wdb",
+        ],
+    )
+    assert result.exit_code == 1, result.output
+    assert "refused: the HDB write lock is held - held by pid 7" in result.output
+    assert "ven: unreadable" in result.output and "None" not in result.output
+    only = runner.invoke(
+        cli.app, ["data", "sym", "check", "--hdb", str(tmp_path / "hdb"), "--without-wdb"]
+    )
+    assert "dry run" not in only.output
+
+
+def test_a_refused_plan_does_not_say_to_run_it_with_apply(tmp_path, monkeypatch):
+    refused = {
+        "ok": False, "status": "refused", "exit_code": 1, "problems": [],
+        "refused": "/x does not exist",
+    }  # fmt: skip
+    monkeypatch.setattr(hdb_sym, "run", lambda *a, **k: refused)
+    (tmp_path / "hdb").mkdir()
+    result = runner.invoke(
+        cli.app, ["data", "sym", "compact", "--hdb", str(tmp_path / "hdb"), "--apply", "--yes"]
+    )
+    assert result.exit_code == 1
+    assert "refused: /x does not exist" in result.output
+    assert "dry run" not in result.output and "--apply" not in result.output
+
+
+def test_the_plan_a_run_confirmed_is_spelt_as_the_script_reads_it():
+    assert hdb_sym.planned_spec(PLAN) == "sym:7:3:2"
+    assert hdb_sym.planned_spec({"status": "interrupted"}) == "interrupted"
+    assert hdb_sym.planned_spec({"status": "planned", "steps": []}) == "nothing"
+    argv = hdb_sym.args("/h", compact=True, apply=True, wdb="/w", planned="sym:7:3:2")
+    assert argv == ["-hdb", "/h", "-wdb", "/w", "-compact", "-apply", "-planned", "sym:7:3:2",
+                    "-json", "-q"]  # fmt: skip
