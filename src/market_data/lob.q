@@ -327,7 +327,10 @@
     .qf.util.require_cols[`$label;`w;w;distinct `time,row`needs];
     t:w`time;
     if[not all (1_t)>=(neg 1)_t; '(label,": w must be ordered by time")];
-    merged:.qf.util.resolve_opts[`$label;p;row`defaults];
+    / the max_age default is the one staleness policy, read now - not the value .qf.mkt.reference_max_age held at load (#3388)
+    defaults:row`defaults;
+    if[`max_age in key defaults; defaults[`max_age]:.qf.mkt.reference_max_age];
+    merged:.qf.util.resolve_opts[`$label;p;defaults];
     given:$[(::)~p; `symbol$(); key p];
     bad:given where not {[d;p;k] .qf.util.param_type_ok[d k;p k]}[row`defaults;p] each given;
     if[count bad; '(label,": param ",(", " sv string bad)," has the wrong type - it must have the type of its default")];
@@ -425,6 +428,24 @@
     two:(not null w`bid) and not null w`ask;
     (sum dur where two)%len};
 
+/ The share of the window with a two-sided book that is not stale and not crossed (bid over ask): the support a
+/ spread feature is judged by. A crossed book counts against the cover like a one-sided one (#3340), where lob_cover
+/ counts it as a book - so a window crossed for most of its length is thin, not the spread of its few valid seconds.
+/ @param w the window
+/ @param q merged params with start, end and max_age
+/ @return a float from 0 to 1, null for a window of no length
+/ @eg .qf.mkt.lob_cover_uncrossed[.qf.demo.lob_window`additive;.qf.demo.lob_span,enlist[`max_age]!enlist 0D00:00:05]  -> 0.8
+.qf.mkt.lob_cover_uncrossed:{[w;q]
+    len:.qf.mkt.lob_length q;
+    if[not len>0f; :0n];
+    dur:.qf.mkt.lob_durations[w;q];
+    two:(not null w`bid) and not null w`ask;
+    ok:two and not (w`bid)>w`ask;
+    (sum dur where ok)%len};
+
+/ The features whose value is a spread, null on a crossed book: their cover is lob_cover_uncrossed's.
+.qf.mkt.lob_spread_features:`spread_bps`sweep_spread_bps
+
 / Is the window too thin for the feature: fewer books in force than its min_obs,
 / or less cover than its min_cover, or no bounds at all?
 / @param name the feature
@@ -437,7 +458,7 @@
     if[(null q`start) or null q`end; :1b];
     if[(sum .qf.mkt.lob_in_force[w;q])<row`min_obs; :1b];
     if[0f=row`min_cover; :0b];
-    cover:.qf.mkt.lob_cover[w;q];
+    cover:$[name in .qf.mkt.lob_spread_features; .qf.mkt.lob_cover_uncrossed[w;q]; .qf.mkt.lob_cover[w;q]];
     $[null cover; 1b; cover<row`min_cover]};
 
 / A state feature's value for every book of the window, computed once: the part
@@ -593,7 +614,7 @@
 .qf.mkt.lob_depth_near:{[ladder;mid;bps]
     m:.qf.mkt.lob_marginal ladder;
     ref:mid ladder`rid;
-    near:(not null ref) and (1e4*(abs (ladder`p)-ref)%ref)<=bps;
+    near:(not null ref) and (1e4*(abs (ladder`p)-ref)%ref)<=bps*1f+1e-9;
     d:.qf.mkt.lob_by_book[ladder;m*near];
     ?[null mid;0n;d]};
 

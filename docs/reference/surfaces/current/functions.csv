@@ -1921,6 +1921,7 @@ qf.mkt,lob_book,function,4,x tcol start end
 qf.mkt,lob_book_lambda,function,2,w p
 qf.mkt,lob_columns,value,,
 qf.mkt,lob_cover,function,2,w q
+qf.mkt,lob_cover_uncrossed,function,2,w q
 qf.mkt,lob_crossed_share,function,2,w p
 qf.mkt,lob_depth_size,function,2,w p
 qf.mkt,lob_depth_within_bps,function,2,w p
@@ -1957,6 +1958,7 @@ qf.mkt,lob_size_at_cost,function,2,w p
 qf.mkt,lob_slope_asymmetry,function,2,w p
 qf.mkt,lob_slope_bps,function,2,w p
 qf.mkt,lob_spread_bps,function,2,w p
+qf.mkt,lob_spread_features,value,,
 qf.mkt,lob_stale_share,function,2,w p
 qf.mkt,lob_sweep,function,2,ladder q
 qf.mkt,lob_sweep_cost_bps,function,2,w p

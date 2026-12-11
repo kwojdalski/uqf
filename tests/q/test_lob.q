@@ -119,3 +119,43 @@
 
 .qt.qf.mkt.lob.test_first_flagged_finds_each_books_first_flagged_level:{[t]
     .qunit.assertEquals[.qf.mkt.lob_first_flagged[0 0 1 1 3;01011b;4];1 3 0N 4;"per book, null where none is flagged"]};
+
+.qt.qf.mkt.lob.test_a_window_before_the_first_book_is_an_empty_window_not_a_type_error:{[t]
+    t0:2026.09.17D10:00:00.000000000;
+    b:([] source_time:t0+0D00:00:01*til 3; bid_prices:3#enlist 1.1 1.09; bid_sizes:3#enlist 1 1f; ask_prices:3#enlist 1.2 1.21; ask_sizes:3#enlist 1 1f; ladder:3#`additive);
+    w:.qf.mkt.lob_book[b;`source_time;t0-0D00:01;t0-0D00:00:30];
+    .qunit.assertEquals[count w;0;"no book in or before the window"];
+    .qunit.assertEquals[type w`bid_size;9h;"typed columns"];
+    .qunit.assertEquals[count .qf.mkt.vol_book[0#b;`source_time];0;"vol_book of an empty slice"]};
+
+.qt.qf.mkt.lob.crossed_window:{[bids;asks]
+    c:([] time:2026.09.17D10:00:00+0D00:00:10*til 10; ladder:10#`additive);
+    update mid:.5*bids+asks, bid:bids, ask:asks, bid_size:1f, ask_size:1f, bid_prices:enlist each bids, bid_sizes:enlist each 10#1f, ask_prices:enlist each asks, ask_sizes:enlist each 10#1f from c}
+
+.qt.qf.mkt.lob.test_a_window_crossed_for_most_of_its_length_is_thin_for_the_spread:{[t]
+    p:`start`end`max_age!(2026.09.17D10:00:00;2026.09.17D10:01:40;0D00:01);
+    crossed:.qt.qf.mkt.lob.crossed_window[1f,9#1.2;10#1.1];
+    one_sided:.qt.qf.mkt.lob.crossed_window[1f,9#0n;10#1.1];
+    normal:.qt.qf.mkt.lob.crossed_window[10#1f;10#1.1];
+    .qunit.assertEquals[.qf.mkt.lob_spread_bps[crossed;p];0n;"crossed for 90 s of 100: null, as one-sided is"];
+    .qunit.assertEquals[.qf.mkt.lob_spread_bps[one_sided;p];0n;"the one-sided window"];
+    .qunit.assertEquals[.qf.mkt.lob_sweep_spread_bps[crossed;p,enlist[`size]!enlist 1f];0n;"the sweep spread likewise"];
+    .qunit.assertTrue[not null .qf.mkt.lob_spread_bps[normal;p];"an uncrossed window still has its spread"];
+    .qt.support.assertApprox[.qf.mkt.lob_cover_uncrossed[crossed;p];0.1;1e-9;"the cover of the crossed window is the 10 s of valid book"];
+    .qt.support.assertApprox[.qf.mkt.lob_cover[crossed;p];1f;1e-9;"lob_cover is the two-sided share and is unchanged"]};
+
+.qt.qf.mkt.lob.test_depth_within_bps_counts_the_level_exactly_bps_from_the_mid:{[t]
+    b:([] time:2026.09.17D10:00:00+0D00:00:01*til 2; mid:100 100f; bid:99.99 99.99; ask:100.01 100.01; bid_prices:2#enlist enlist 99.99; bid_sizes:2#enlist enlist 1f; ask_prices:2#enlist enlist 100.01; ask_sizes:2#enlist enlist 1f; ladder:2#`additive);
+    p:`start`end`bps!(2026.09.17D10:00:00;2026.09.17D10:00:02;1f);
+    .qunit.assertEquals[.qf.mkt.lob_depth_within_bps[b;p];2f;"both touches are 1 bp away and inside 1 bp"];
+    .qunit.assertEquals[.qf.mkt.lob_depth_within_bps[b;@[p;`bps;:;0.99]];0f;"and outside 0.99 bp"]};
+
+.qt.qf.mkt.lob.test_the_staleness_policy_is_read_when_a_feature_is_called_not_when_it_registered:{[t]
+    was:.qf.mkt.reference_max_age;
+    `.qf.mkt.reference_max_age set 0D00:01;
+    w:.qf.demo.lob_window`additive;
+    seen:@[{(.qf.mkt.lob_params[`spread_bps;x;::])`max_age};w;{[e] `$e}];
+    vol:@[{(.qf.mkt.vol_params[`venue_dispersion;x;::])`max_age};([] time:enlist 2026.09.17D10:00:00.000000000; mid:enlist 1.1; venue:enlist `a);{[e] `$e}];
+    `.qf.mkt.reference_max_age set was;
+    .qunit.assertEquals[seen;0D00:01;"the lob features read the current policy"];
+    .qunit.assertEquals[vol;0D00:01;"and so do the cross-venue measures"]};

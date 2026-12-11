@@ -2794,6 +2794,7 @@ src/execution/benchmarks_venues.q	.qf.exec.bench_segment_flow	test_benchmarks.q
 src/market_data/lob.q	.qf.mkt.lob_agg	test_lob_features.q,test_lob_features_price.q
 src/market_data/lob.q	.qf.mkt.lob_book	test_lob_features.q,test_lob_features_price.q
 src/market_data/lob.q	.qf.mkt.lob_cover	test_lob_features.q,test_lob_features_price.q
+src/market_data/lob.q	.qf.mkt.lob_cover_uncrossed	test_lob.q
 src/market_data/lob.q	.qf.mkt.lob_durations	test_lob_features.q,test_lob_features_price.q
 src/market_data/lob.q	.qf.mkt.lob_in_force	test_lob_features.q,test_lob_features_price.q
 src/market_data/lob.q	.qf.mkt.lob_ladder	test_lob_features.q,test_lob_features_price.q

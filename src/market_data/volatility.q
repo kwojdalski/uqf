@@ -120,7 +120,10 @@
     if[not .Q.qt w; '(label,": w must be a table")];
     .qf.util.require_cols[`$label;`w;w;row`needs];
     if[any `time`bar_start in row`needs; .qf.mkt.vol_require_ordered[label;row`input;w]];
-    merged:.qf.util.resolve_opts[`$label;p;row`defaults];
+    / A max_age default is the one staleness policy, read now - not the value .qf.mkt.reference_max_age held when the measure registered (#3388)
+    defaults:row`defaults;
+    if[`max_age in key defaults; defaults[`max_age]:.qf.mkt.reference_max_age];
+    merged:.qf.util.resolve_opts[`$label;p;defaults];
     given:$[(::)~p; `symbol$(); key p];
     if[0=count given; :merged];
     bad:given where not {[d;p;k] .qf.util.param_type_ok[d k;p k]}[row`defaults;p] each given;
@@ -350,7 +353,7 @@
 .qf.mkt.vol_book:{[x;tcol]
     .qf.util.require_cols[`vol_book;`x;x;tcol,`bid_prices`bid_sizes`ask_prices`ask_sizes];
     ts:.qf.mkt.top_sides x;
-    top:{[ok;sz] ?[ok;{$[count x;"f"$first x;0n]} each sz;0n]};
+    top:{[ok;sz] ?[ok;"f"${$[count x;"f"$first x;0n]} each sz;0n]};
     ([] time:x tcol; mid:0.5*((ts`bid)+ts`ask); bid:ts`bid; ask:ts`ask;
         bid_size:top[not null ts`bid;x`bid_sizes]; ask_size:top[not null ts`ask;x`ask_sizes];
         bid_prices:x`bid_prices; bid_sizes:x`bid_sizes; ask_prices:x`ask_prices; ask_sizes:x`ask_sizes)};
