@@ -30,6 +30,7 @@ keys to prove the precedence order, and demanding rows for ``UQF_X`` and
 
 from __future__ import annotations
 
+import ast
 import csv
 import importlib.util
 import re
@@ -121,6 +122,10 @@ LITERAL_READS = (
     # without this KDBSERVCODE - set by build_env, read only there - looked
     # exported to nobody.
     re.compile(r"getenv\s+each\s+((?:`[A-Z][A-Z0-9_]*)+)"),
+    # q: a name cast from a string, getenv`$"NAME", and a list in parentheses,
+    # `getenv each (`A;`B)` - a literal name in the text of each (D19).
+    re.compile(r"getenv\s*\[?\s*`\$\s*\"([A-Z][A-Z0-9_]*)\""),
+    re.compile(r"getenv\s+each\s*\(\s*((?:`[A-Z][A-Z0-9_]*\s*;?\s*)+)\)"),
     # TypeScript: process.env.NAME
     re.compile(r"process\.env\.([A-Z][A-Z0-9_]*)"),
     # `.qdata.cfg` wraps getenv with a `.env`-file fallback, so its reads are
@@ -220,6 +225,44 @@ SELF = Path("scripts/gates/policy/env_reference.py")
 PREREQUISITES = frozenset({"HOME", "QHOME", "PATH", "TZ"})
 
 
+def python_reads(text: str) -> set[str]:
+    """The literal variable names a Python module reads, however its environment is
+    reached (D19): `getenv("N")` after `from os import getenv`, `"N" in os.environ`,
+    `os.environ.setdefault("N", ...)` and `.pop("N")`, beside the `.get` and `[...]`
+    forms the patterns above read. A module that does not parse is left to them."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return set()
+
+    def name_of(node: ast.AST | None) -> str | None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value if re.fullmatch(r"[A-Z][A-Z0-9_]*", node.value) else None
+        return None
+
+    def is_environ(node: ast.AST) -> bool:
+        return (isinstance(node, ast.Attribute) and node.attr == "environ") or (
+            isinstance(node, ast.Name) and node.id == "environ"
+        )
+
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and node.args:
+            func = node.func
+            bare = isinstance(func, ast.Name) and func.id == "getenv"
+            method = isinstance(func, ast.Attribute) and (
+                func.attr == "getenv"
+                or (func.attr in ("get", "setdefault", "pop") and is_environ(func.value))
+            )
+            if (bare or method) and (n := name_of(node.args[0])):
+                found.add(n)
+        elif isinstance(node, ast.Compare) and len(node.ops) == 1:
+            if isinstance(node.ops[0], ast.In | ast.NotIn) and is_environ(node.comparators[0]):
+                if n := name_of(node.left):
+                    found.add(n)
+    return found
+
+
 def scanned_files(root: Path) -> list[Path]:
     """Every file whose environment reads this gate holds the doc to."""
     out: list[Path] = []
@@ -252,8 +295,12 @@ def read_names(root: Path) -> dict[str, list[str]]:
         for pattern in LITERAL_READS:
             for m in pattern.findall(text):
                 # A backtick run like "`A`B`C" is one match; split it.
-                names.update(x for x in m.split("`") if x) if "`" in m else names.add(m)
+                names.update(
+                    x.strip(" ;") for x in m.split("`") if x.strip(" ;")
+                ) if "`" in m else names.add(m)
         names |= {"UQF_" + key.upper() for key in QWCFG_READ.findall(text)}
+        if path.suffix == ".py":
+            names |= python_reads(text)
         if path.suffix in SHELL_SUFFIXES:
             names.update(SHELL_READ.findall(text))
         for name in names:
