@@ -26,6 +26,7 @@
 .qt.fixture.cov.guard:{[x] if[x>0; :`positive]; `other};
 .qt.fixture.cov.returns:{[x] $[x>0;:`pos;`neg]};
 .qt.fixture.cov.signals:{[x] $[x>0;'`pos;`neg]};
+.qt.fixture.cov.block_returns:{[c] $[c;[a:1;:a];2]};
 .qt.fixture.cov.trapped:{[x] @[.qt.fixture.cov.signals;x;{[e] e}]};
 .qt.fixture.cov.loop:{[n] r:0; do[n; r+:1]; r};
 .qt.fixture.cov.several:{[] a:1; b:2; a+b};
@@ -110,6 +111,17 @@
     r:.cov.run[.qt.fixture.cov.returns;enlist 1;.qt.cov.only[`.qt.fixture.cov.returns]];
     .qunit.assertEquals[first r`blockIterations;1 0;"the returning arm ran once"];
     .qunit.assertEquals[(.qt.fixture.cov.returns 1;.qt.fixture.cov.returns -1);`pos`neg;
+        "and it still returns what it did"]};
+
+/ D13: the ordinary multi-statement arm starts with `[`, not `:` or `'`, and was
+/ wrapped like an arm that cannot leave early - so one that returns from inside
+/ was never counted.
+.qt.cov.test_a_block_arm_that_returns_is_counted:{[t]
+    r:.cov.run[.qt.fixture.cov.block_returns;enlist 1b;.qt.cov.only[`.qt.fixture.cov.block_returns]];
+    .qunit.assertEquals[first r`blockIterations;1 0;"the block arm ran once"];
+    r:.cov.run[.qt.fixture.cov.block_returns;enlist 0b;.qt.cov.only[`.qt.fixture.cov.block_returns]];
+    .qunit.assertEquals[first r`blockIterations;0 1;"and the other arm ran once"];
+    .qunit.assertEquals[(.qt.fixture.cov.block_returns 1b;.qt.fixture.cov.block_returns 0b);1 2;
         "and it still returns what it did"]};
 
 .qt.cov.test_an_arm_that_signals_is_counted:{[t]
