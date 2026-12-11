@@ -599,6 +599,11 @@ OPTIONS = {
     "--force": Meaning("retired: each use gets its own name", None),
     "--from": Meaning("start of a time range", r"^start of the time range"),
     "--hdb": Meaning("an HDB directory", r"HDB directory|this database"),
+    # `uqs data sym check` and `compact` (#3498): the WDB's splays sym.q cannot see
+    "--wdb": Meaning(
+        "the WDB save directory a compaction must find empty", r"^the WDB save directory"
+    ),
+    "--without-wdb": Meaning("no WDB saves into this HDB", r"^say no WDB saves"),
     "--fixture": Meaning(
         "a source with no credential may run on its fixture; --live refuses it",
         r"^let a (worker whose )?source (with|has) no credential",

@@ -239,6 +239,9 @@ qetl.io,claimed,function,4,root res f args
 qetl.io,claimed_within,function,5,root res wait f args
 qetl.io,claims_overlap,function,2,a b
 qetl.io,clip_to_eod,function,4,worker cfg range_from range_to
+qetl.io,compacting,value,,
+qetl.io,compaction_journal,function,1,root
+qetl.io,compaction_refusal,function,1,root
 qetl.io,days_of,function,2,root times
 qetl.io,default,dict,,
 qetl.io,default_strategy,value,,

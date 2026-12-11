@@ -73,6 +73,15 @@
 / this tree nests today. The sym mutex is the one thing taken inside a claim, because it is a leaf that needs no
 / root lock.
 / .
+/ A STOPPED SYM COMPACTION STOPS EVERY WRITER (#3498). `uqs data sym compact --apply` renames side files over live
+/ columns and a new sym file, and records them first in <root>.sym-compact.json. Killed between the renames, the
+/ root is half old and half new: a column enumerated against the old domain beside a domain that is the new one.
+/ Any write, from any process, would then enumerate against a domain that does not match the columns it appends
+/ to, and the compaction's own finish would rename over what that write put there. So while the journal exists
+/ a claim, an exclusive take and the sym mutex are all REFUSED, naming the journal, except for the process that
+/ declared itself the compaction (.qetl.io.compacting) - which is the one that finishes it. The check is made
+/ holding the root lock (a claim, an exclusive take), so no write begins between the check and the hold.
+/ .
 / TorQ's own writes in a stack uqs runs are fenced in by scripts/processes/uqs_hdb_fence.q: a WDB savedown
 / holds the sym mutex, and the end-of-day sort, merge and reload hold the root exclusively.
 
@@ -157,6 +166,25 @@
 / @private
 .qetl.io.claim_mode:{[e] $[(enlist "read")~@[read0;hsym `$e,"/mode";{[x] ()}]; `read; `write]}
 
+/ The journal a sym compaction leaves while it is part way (scripts/hdb/sym.q), beside the root as its lock is.
+/ @param root the HDB root, a file symbol
+/ @return its path, absolute
+/ @eg .qetl.io.compaction_journal `:/data/hdb  ->  "/data/hdb.sym-compact.json"
+.qetl.io.compaction_journal:{[root] (neg[count ".write.lock"]_.qetl.io.hdb_lock root),".sym-compact.json"}
+
+/ The journals of the compactions this process is itself, which it may pass: only scripts/hdb/sym.q adds one.
+.qetl.io.compacting:`symbol$()
+
+/ Why a root may not be written or claimed now: a sym compaction was stopped part way and is not this process's.
+/ @param root the HDB root, a file symbol
+/ @return "" when nothing stops a write, else the refusal naming the journal and how to finish it
+/ @eg .qetl.io.compaction_refusal `:/tmp/uqf_eg_claims/no_compaction  ->  ""
+.qetl.io.compaction_refusal:{[root]
+    j:.qetl.io.compaction_journal root;
+    if[(()~key hsym `$j) or (`$j) in .qetl.io.compacting; :""];
+    "hdb claim: a sym compaction of ",.qetl.io.hdb_lock[root]," was stopped part way - ",j," lists the renames left, and every ",
+        "write waits for it: run `uqs data sym compact --apply` to finish it"}
+
 / Private: the live entries of one kind in root's register held by others than pid that overlap res,
 / removing dead ones on the way.
 / @private
@@ -232,6 +260,8 @@
     while[1b;
         took:.[{[gate;w] .qetl.job.bounded.state.take_lock_at[gate;0D|(w 1)-.z.p;.z.i]; 1b};(gate;w);{[e] e}];
         if[not 1b~took; :(0b;took;marker)];
+        / decided holding the gate: no claim begins between this check and the record below
+        if[count why:.qetl.io.compaction_refusal root; .qetl.io.gate_give[gate;.z.i]; :(0b;why;marker)];
         in_way:@[.qetl.io.claim_blockers[root;res;mode;];pid;{[e] (`err;e)}];
         if[(2=count in_way) and `err~first in_way; .qetl.io.gate_give[gate;.z.i]; :(0b;last in_way;marker)];
         if[0=count in_way;
@@ -350,6 +380,7 @@
     gate:.qetl.io.hdb_lock root;
     w:(.z.p;.z.p+wait;0Np);
     .qetl.job.bounded.state.take_lock_at[gate;wait;pid];
+    if[count why:.qetl.io.compaction_refusal root; .qetl.io.gate_give[gate;pid]; 'why];
     while[count in_way:@[.qetl.io.claim_blockers[root;`$"*";`write;];pid;{[g;p;e] .qetl.io.gate_give[g;p]; 'e}[gate;pid]];
         if[.z.p>w 1;
             .qetl.io.gate_give[gate;pid];
@@ -453,6 +484,7 @@
 .qetl.io.sym_locked_within:{[root;wait;f;args]
     if[.qetl.io.locks_lifted[]; :f . args];
     if[(`$.qetl.io.hdb_lock root) in .qetl.io.holding; :f . args];
+    if[count why:.qetl.io.compaction_refusal root; 'why];
     .qetl.job.bounded.state.with_lock_within[.qetl.io.hdb_sym_lock root;wait;f;args]}
 
 / THE OPT-OUT. A run may lift every lock this coordinator and the worker's instance lock take, for itself alone: a

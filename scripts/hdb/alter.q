@@ -180,7 +180,7 @@ load_file 1_string dbmaint_file;
 / The lock protocol and the lock's path, which need nothing else in the tree
 / (as hdb/lock.q loads them): from a checkout, a release, or the temporary
 / directory `uqs data alter --attachment` copies them into.
-lock_files:hsym `$script_dir,/:("../../src/etl/core/backfill_state.q";"../../src/etl/core/io_hdb.q";"../../src/etl/core/io_hdb_claims.q");
+lock_files:hsym `$script_dir,/:("../../src/etl/core/backfill_state.q";"../../src/etl/core/io_hdb.q";"../../src/etl/core/io_hdb_staging.q";"../../src/etl/core/io_hdb_claims.q");
 lock_path:"";
 if[applying;
     if[count missing:lock_files where ()~/:key each lock_files; refuse "no ",1_string first missing];
@@ -192,7 +192,11 @@ if[applying;
     taken:@[{[r] .qetl.io.exclusive_take[r;0D;.z.i]; 1b};given_hdb;{[e] e}];
     if[not 1b~taken; refuse "the HDB write lock is held - ",taken];
     / Given up on every exit: a refusal, a failure, a completed run.
-    .z.exit:{[code] @[.qetl.io.exclusive_give[;.z.i];given_hdb;{[e] -2 "hdb_alter: ",e}];}];
+    .z.exit:{[code] @[.qetl.io.exclusive_give[;.z.i];given_hdb;{[e] -2 "hdb_alter: ",e}];};
+    / What a killed write left in the HDB's staging area goes back first (#2866): the only copy of a partition is there when a
+    / writer died between its swap's two renames, and every read below would take the table for missing.
+    restored:.qetl.io.restore_every_retired given_hdb;
+    if[restored; -2 "hdb_alter: restored ",string[restored]," table(s) a killed write left in ",.qetl.io.staging given_hdb]];
 
 / The HDB's symbol domain, so enumerated columns can be read and a template
 / taken from a partition carries its enumeration.

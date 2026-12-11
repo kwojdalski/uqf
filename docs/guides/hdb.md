@@ -291,23 +291,59 @@ These are problems, and `check` exits 1 on any of them:
   column. Those rows read as blank symbols with no error anywhere. A sym file
   cut short by a crash or a bad copy does this; restore an earlier copy (any
   copy at least as long holds the same entries) or rebuild the data from source;
+- a `par.txt` segment that does not exist or cannot be listed (an unmounted
+  disk, say), or a table whose `.d` or column file this q cannot read: a nested
+  enumerated column on PeachQ is one. Such a column is never "not enumerated";
+- a table a killed write left in `<hdb>.staging` (`uqs data check --apply`
+  restores it);
 - a compaction stopped part way.
+
+`check` also lists what `compact` would refuse without the HDB being defective,
+and does not exit 1 for it. That is the rule for what the tool cannot see.
+
+**What it walks.** Every partition (a date, month, year or int) of the root or
+of each `par.txt` segment, every splayed table at the root, every flat table
+file at the root, and every column of each, nested ones too. A compaction
+refuses what it cannot walk or rewrite: a flat table enumerated against a
+domain, a directory that is not a partition, a table or a segment, and the WDB.
+
+**The WDB.** A running WDB enumerates today's splays against this HDB's sym file
+and keeps them in its own save directory, outside the root, where the compaction
+cannot see them. Those rows would read as other symbols after it, and end of day
+would move them into the HDB so. So `compact` is told the directory and refuses
+while it holds anything: this runtime's own HDB names its WDB directory itself;
+for an HDB named with `--hdb`, pass `--wdb DIR` or say `--without-wdb`. Nothing
+else outside the root is looked at: whatever else writes symbols into the HDB is
+a writer, and the hold stops it.
 
 `compact` rewrites each domain to hold only the symbols some column uses, each
 once, in the order it held them, and re-enumerates every column against it.
-Values, attributes (`p#` and `s#` stay true) and compression are kept. A domain
-with a problem is refused. With `--apply`:
+Values, attributes (`p#` and `s#` stay true) and compression are kept. Any
+problem, or anything it cannot see, refuses it. With `--apply`:
 
-1. It holds the HDB exclusively.
+1. It holds the HDB exclusively, before it reads anything, and keeps the hold to
+   the end: the scan that decides what is unused is made under it, and must find
+   the plan you confirmed.
 2. It copies each domain to `<hdb>.sym-backup-<time>/`.
-3. It writes every new column and domain beside its live file, changing nothing
-   live.
-4. It records the renames in `<hdb>.sym-compact.json`.
-5. It makes the renames, then asks this runtime's HDB processes to reload.
+3. It writes every new column and domain beside its live file, reads each back
+   decoded, and refuses unless it gives the symbols the live one does. Nothing
+   live changes.
+4. It records the renames, with a checksum of each file, in
+   `<hdb>.sym-compact.json`.
+5. It makes the renames, reads the whole HDB again, and only if every column is
+   there, nothing has a problem and no compacted domain keeps an unused entry or
+   a duplicate removes the journal and asks this runtime's HDB processes to
+   reload.
 
-A run stopped during the renames is finished by the next `compact --apply`. Stop
-whatever writes symbols to the HDB as values that are always new (order ids,
-say) first, or the domain grows straight back: write them as strings.
+A run stopped during the renames leaves the journal, and **every writer of the
+HDB is refused until it is finished**: a claim, an exclusive hold and the sym
+mutex all fail naming the journal, so nothing writes to a root that is half old
+and half new. The next `compact --apply` finishes it, and nothing else. First it
+checks each file against the journal and, if any changed since the plan, refuses
+and moves nothing; then the files must be restored from before the compaction or
+from the backup beside the root, and the journal removed by hand. Stop whatever
+writes symbols to the HDB as values that are always new (order ids, say) first,
+or the domain grows straight back: write them as strings.
 
 `--attachment` is refused: a compaction needs every reader of the HDB reloaded,
 which uqs asks only of this runtime's stack, or tells you for an HDB named with

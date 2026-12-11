@@ -26,13 +26,35 @@
     `sym set keep;
     root}
 
-/ Run the script: (its JSON document, or () when it printed none; its exit code).
+/ Run the script: (its JSON document, or () when it printed none; its exit code). With no WDB named it says there is none.
 .qt.qproc.hdbsym.run:{[args]
+    wdb:$[(0<count args ss "-wdb") or 0<count args ss "-no_wdb"; ""; " -no_wdb"];
+    .qt.qproc.hdbsym.run_as_given[args,wdb]}
+
+/ Run the script with exactly these arguments: (its JSON document, or (); its exit code).
+.qt.qproc.hdbsym.run_as_given:{[args]
     out:.qt.qproc.hdbsym.scratch[],"/out.txt";
     code:"J"$first system "env ",.qt.support.q_interpreter[]," scripts/hdb/sym.q ",args," -json -q < /dev/null > ",out," 2>&1; echo $?";
     lines:read0 hsym `$out;
     js:lines where lines like "{*";
     ($[count js; .j.k last js; ()];code)}
+
+/ Checksum and size of a file as the journal records them, "-" when it is not there.
+.qt.qproc.hdbsym.fp:{[f] $[()~key hsym `$f; "-"; first system "cksum < '",f,"'"]}
+
+/ Leave `root` as a compaction killed after two renames does: the clean run `done`'s files beside the live ones, the journal
+/ recorded with their checksums, two moves made, the domain last.
+.qt.qproc.hdbsym.stop_part_way:{[done;root]
+    rel:{[root;f] (count root)_f}[done] each system "find ",done," -type f -not -name '*.d' | sort";
+    rel:rel where not rel like "*/px";
+    {[done;root;x] system "command cp ",done,x," ",root,x,".uqf-symnew"}[done;root] each rel;
+    moves:{[root;x] (root,x,".uqf-symnew";root,x)}[root] each rel;
+    / the domain last, as the script orders it
+    moves:(moves where not (last each moves) like "*/sym"),moves where (last each moves) like "*/sym";
+    doc:`side`live`sidefp`livefp`domains`columns!(moves[;0];moves[;1];.qt.qproc.hdbsym.fp each moves[;0];.qt.qproc.hdbsym.fp each moves[;1];enlist "sym";$[.qt.qproc.hdbsym.nested[]; 4; 2]);
+    (hsym `$root,".sym-compact.json") 0: enlist .j.j doc;
+    {[m] system "mv ",m[0]," ",m 1} each 2#moves;
+    }
 
 / What every enumerated column decodes to, by partition: decoded against the domain FILE, by position.
 .qt.qproc.hdbsym.decoded:{[root]
@@ -116,14 +138,7 @@
     / a copy stopped part way: its side files written (the clean run's files), the journal recorded, two moves made
     root:.qt.qproc.hdbsym.build[];
     was:.qt.qproc.hdbsym.decoded root;
-    rel:{[root;f] (count root)_f}[done] each system "find ",done," -type f -not -name '*.d' | sort";
-    rel:rel where not rel like "*/px";
-    {[done;root;x] system "command cp ",done,x," ",root,x,".uqf-symnew"}[done;root] each rel;
-    moves:{[root;x] (root,x,".uqf-symnew";root,x)}[root] each rel;
-    / the domain last, as the script orders it
-    moves:(moves where not (last each moves) like "*/sym"),moves where (last each moves) like "*/sym";
-    (hsym `$root,".sym-compact.json") 0: enlist .j.j enlist[`moves]!enlist moves;
-    {[m] system "mv ",m[0]," ",m 1} each 2#moves;
+    .qt.qproc.hdbsym.stop_part_way[done;root];
     r:.qt.qproc.hdbsym.run "-hdb ",root;
     .qunit.assertEquals[last r;1;"check reports the stopped compaction"];
     .qunit.assertTrue[any ((first r)`problems) like "a compaction was stopped part way*";"and how to finish it"];
@@ -145,3 +160,191 @@
     after:-21!f;
     .qunit.assertEquals[after`algorithm`logicalBlockSize`zipLevel;before`algorithm`logicalBlockSize`zipLevel;"compressed as it was"];
     .qunit.assertEquals[.qt.qproc.hdbsym.decoded root;was;"and decodes as it did"]};
+
+/ Does some line of `lines` (a string or a list of them) hold `text`, as it is? `like` is 'nyi on KDB-X past one wildcard.
+.qt.qproc.hdbsym.says:{[lines;text]
+    lines:$[10h=type lines; enlist lines; lines];
+    any 0<count each {[t;l] l ss t}[text] each lines}
+
+/ --- what the walk sees, and what it refuses (#3498) ---------------------------------------------------------
+
+/ The positions a table directory's enumerated column `c` holds, decoded against the domain FILE.
+.qt.qproc.hdbsym.decoded_dir:{[root;dir;c] (get hsym `$root,"/sym") "j"$get hsym `$dir,"/",c}
+
+/ A splayed table at the root enumerated against sym: AAA junk2 BBB CCC.
+.qt.qproc.hdbsym.add_root_table:{[root]
+    r:hsym `$root;
+    keep:@[get;`sym;{[e] `symbol$()}];
+    `sym set get ` sv r,`sym;
+    (` sv r,`inst`) set ([] s:`sym!1 2 3 5i; lot:10 20 30 40);
+    `sym set keep;
+    root,"/inst"}
+
+.qt.qproc.hdbsym.test_a_splayed_table_at_the_root_is_walked_and_re_enumerated:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    dir:.qt.qproc.hdbsym.add_root_table root;
+    r:.qt.qproc.hdbsym.run "-hdb ",root;
+    .qunit.assertEquals[(first r)`problems;();"healthy"];
+    d:first (first r)`domains;
+    .qunit.assertEquals[d`used;$[.qt.qproc.hdbsym.nested[]; 5f; 5f];"its positions are counted as used: AAA junk2 BBB AAA CCC"];
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply";
+    .qunit.assertEquals[((first r)`status;last r);("applied";0);"applied"];
+    .qunit.assertEquals[.qt.qproc.hdbsym.decoded_dir[root;dir;"s"];`AAA`junk2`BBB`CCC;"the root table reads the symbols it did"];
+    .qunit.assertEquals[count get hsym `$root,"/sym";4;"and the domain holds what the walk found used, each once"]};
+
+.qt.qproc.hdbsym.test_a_flat_table_or_an_unknown_directory_at_the_root_refuses_the_compaction:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    r:hsym `$root;
+    keep:@[get;`sym;{[e] `symbol$()}];
+    `sym set get ` sv r,`sym;
+    (` sv r,`flat) set ([] s:`sym!1 2i);
+    `sym set keep;
+    before:.qt.qproc.hdbsym.snapshot root;
+    c:.qt.qproc.hdbsym.run "-hdb ",root;
+    .qunit.assertEquals[((first c)`problems;last c);((),();0);"a check finds no defect"];
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first c)`blockers;"the root's flat table flat is enumerated against sym"];"but says what a compaction would refuse"];
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply";
+    .qunit.assertEquals[((first r)`status;last r);("refused";1);"refused"];
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"flat table flat"];"naming the table"];
+    system "rm -rf ",root,"/flat; mkdir ",root,"/mystery";
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply";
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"the root holds mystery"];"a directory it cannot classify"];
+    .qunit.assertEquals[(get hsym `$root,"/sym";()~key hsym `$root,".sym-compact.json");(`junk1`AAA`junk2`BBB`AAA`CCC`junk3;1b);"nothing was written"]};
+
+.qt.qproc.hdbsym.test_a_segment_that_is_not_there_is_a_problem_and_never_compacted:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    base:first system "dirname ",root;
+    system "mkdir ",base,"/s1 ",base,"/s2; mv ",root,"/2026.01.01 ",base,"/s1/; mv ",root,"/2026.01.02 ",base,"/s2/";
+    (hsym `$root,"/par.txt") 0: (base,"/s1";base,"/s2");
+    c:.qt.qproc.hdbsym.run "-hdb ",root;
+    .qunit.assertEquals[last c;0;"both segments mounted: healthy"];
+    .qunit.assertEquals[((first c)`domains)[0]`used;$[.qt.qproc.hdbsym.nested[]; 4f; 3f];"both are walked"];
+    system "mv ",base,"/s2 ",base,"/s2gone";
+    before:.qt.qproc.hdbsym.snapshot root;
+    c:.qt.qproc.hdbsym.run "-hdb ",root;
+    .qunit.assertEquals[last c;1;"a check exits 1"];
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first c)`problems;"s2 named in par.txt does not exist or cannot be listed"];"naming the segment"];
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply";
+    .qunit.assertEquals[((first r)`status;last r);("refused";1);"a compaction refuses"];
+    .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"and writes nothing"]};
+
+.qt.qproc.hdbsym.test_a_column_this_q_cannot_read_is_a_problem_not_not_enumerated:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    hdel hsym `$root,"/2026.01.02/t/px";
+    before:.qt.qproc.hdbsym.snapshot root;
+    c:.qt.qproc.hdbsym.run "-hdb ",root;
+    .qunit.assertEquals[last c;1;"a check exits 1"];
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first c)`problems;"partition 2026.01.02 t, column px cannot be read by this q: "];"naming the column"];
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply";
+    .qunit.assertEquals[((first r)`status;last r);("refused";1);"refused"];
+    .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"nothing written"]};
+
+.qt.qproc.hdbsym.test_a_table_a_killed_write_left_in_staging_is_a_problem_and_never_compacted:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    system "mkdir -p ",root,".staging/old/2026.01.01 && mv ",root,"/2026.01.01/t ",root,".staging/old/2026.01.01/t";
+    before:.qt.qproc.hdbsym.snapshot root;
+    c:.qt.qproc.hdbsym.run "-hdb ",root;
+    .qunit.assertEquals[last c;1;"a check exits 1"];
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first c)`problems;"holds 1 table(s) a killed write left (old/2026.01.01/t)"];"naming it"];
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply";
+    .qunit.assertEquals[((first r)`status;last r);("refused";1);"refused"];
+    .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"nothing written"]};
+
+.qt.qproc.hdbsym.test_a_wdb_save_directory_that_holds_anything_or_is_not_named_refuses:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    c:.qt.qproc.hdbsym.run_as_given "-hdb ",root;
+    .qunit.assertEquals[((first c)`problems;last c);((),();0);"a check without it finds no defect"];
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first c)`blockers;"the WDB save directory is not named"];"but says what a compaction would refuse"];
+    r:.qt.qproc.hdbsym.run_as_given "-hdb ",root," -compact -apply";
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"the WDB save directory is not named"];"a compaction told neither refuses"];
+    wdb:first system "dirname ",root;
+    wdb,:"/wdb";
+    system "mkdir -p ",wdb,"/2026.01.03/t";
+    before:.qt.qproc.hdbsym.snapshot root;
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -wdb ",wdb," -compact -apply";
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"the WDB save directory ",wdb," holds 1 entry"];"a save directory holding a partition refuses"];
+    .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"nothing written"];
+    system "rm -rf ",wdb,"/2026.01.03";
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -wdb ",wdb," -compact -apply";
+    .qunit.assertEquals[((first r)`status;last r);("applied";0);"an empty one is not in the way"]};
+
+.qt.qproc.hdbsym.test_a_held_root_is_refused_before_anything_is_scanned:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    .qetl.io.exclusive_take[hsym `$root;0D;.z.i];
+    r:@[{[root] .qt.qproc.hdbsym.run "-hdb ",root," -compact -apply"};root;{[e] .qetl.io.exclusive_give[hsym `$root;.z.i]; 'e}];
+    .qetl.io.exclusive_give[hsym `$root;.z.i];
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"the HDB write lock is held - "];"refused for the hold"];
+    .qunit.assertFalse[`domains in key first r;"and it had not scanned: no domain was read before the hold"]};
+
+.qt.qproc.hdbsym.test_the_plan_the_caller_confirmed_must_be_the_plan_under_the_hold:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    before:.qt.qproc.hdbsym.snapshot root;
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply -planned sym:7:99:2";
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"the HDB is not as it was when the plan was made - planned sym:7:99:2, now sym:7:"];"refused, saying both"];
+    .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"nothing written"];
+    p:.qt.qproc.hdbsym.run "-hdb ",root," -compact";
+    s:first (first p)`steps;
+    spec:":" sv (s`domain;string "j"$s`entries;string "j"$s`after;string "j"$s`columns);
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply -planned ",spec;
+    .qunit.assertEquals[((first r)`status;last r);("applied";0);"the plan as confirmed applies"]};
+
+.qt.qproc.hdbsym.test_an_hdb_path_with_a_space_is_compacted:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    base:first system "dirname ",root;
+    spaced:base,"/my hdb";
+    system "mv ",root," '",spaced,"'";
+    r:.qt.qproc.hdbsym.run "-hdb ",spaced," -compact -apply";
+    .qunit.assertEquals[((first r)`status;last r);("applied";0);"applied"];
+    .qunit.assertTrue[()~key hsym `$base,"/my";"and no stray directory was made at the first word"]};
+
+.qt.qproc.hdbsym.test_an_hdb_with_no_enumerated_column_or_with_a_second_domain_reports:{[t]
+    base:.qt.qproc.hdbsym.scratch[];
+    system "mkdir ",base,"/empty";
+    c:.qt.qproc.hdbsym.run "-hdb ",base,"/empty";
+    .qunit.assertEquals[((first c)`status;last c;(first c)`domains);("ok";0;());"an empty HDB is ok, with no domains"];
+    root:.qt.qproc.hdbsym.build[];
+    r:hsym `$root;
+    `ven set `V1`V2;
+    (` sv r,`ven) set ven;
+    .Q.dd[r;2026.01.01,`u`] set ([] v:`ven!0 1i);
+    ![`.;();0b;enlist `ven];
+    hdel ` sv r,`ven;
+    c:.qt.qproc.hdbsym.run "-hdb ",root;
+    .qunit.assertEquals[last c;1;"a missing second domain: exit 1, not a trace"];
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first c)`problems;"ven is missing: 1 column(s) are enumerated against it"];"the documented problem"]};
+
+/ --- a stopped compaction stops every writer (#3498) ---------------------------------------------------------
+
+.qt.qproc.hdbsym.test_a_stopped_compaction_refuses_every_claim_and_hold_until_it_is_finished:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    r:hsym `$root;
+    j:.qetl.io.compaction_journal r;
+    (hsym `$j) 0: enlist "{}";
+    msg:"*was stopped part way*";
+    .qunit.assertThrows[{[a] .qetl.io.claim_take[a 0;`$"t/*";0D;.z.i]};enlist r;msg;"a write claim"];
+    .qunit.assertThrows[{[a] .qetl.io.claim_take_as[a 0;`$"t/*";`read;0D;.z.i]};enlist r;msg;"a read claim"];
+    .qunit.assertThrows[{[a] .qetl.io.exclusive_take[a 0;0D;.z.i]};enlist r;msg;"an exclusive hold"];
+    .qunit.assertThrows[{[a] .qetl.io.sym_locked_within[a 0;0D;{x};enlist 1]};enlist r;msg;"the sym mutex"];
+    .qunit.assertEquals[(key hsym `$.qetl.io.hdb_lock r);();"and the root lock is not left taken by a refusal"];
+    / the compaction itself is the one that passes
+    .qetl.io.compacting,:`$j;
+    e:@[{[r] .qetl.io.exclusive_take[r;0D;.z.i]; 1b};r;{[e] e}];
+    .qetl.io.exclusive_give[r;.z.i];
+    .qetl.io.compacting:.qetl.io.compacting except `$j;
+    hdel hsym `$j;
+    .qunit.assertEquals[e;1b;"the process declared as the compaction takes its hold"];
+    .qunit.assertEquals[.qetl.io.claim_give .qetl.io.claim_take[r;`$"t/*";0D;.z.i];1b;"and with the journal gone a claim is taken again"]};
+
+.qt.qproc.hdbsym.test_finishing_refuses_when_a_live_file_changed_since_the_plan:{[t]
+    done:.qt.qproc.hdbsym.build[];
+    .qt.qproc.hdbsym.run "-hdb ",done," -compact -apply";
+    root:.qt.qproc.hdbsym.build[];
+    .qt.qproc.hdbsym.stop_part_way[done;root];
+    / a write the journal did not know of: the domain, which is moved last, gains an entry
+    dom:hsym `$root,"/sym";
+    dom set (get dom),`NEWSYM;
+    before:.qt.qproc.hdbsym.snapshot root;
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply";
+    .qunit.assertEquals[((first r)`status;last r;(first r)`failed);("refused";1;"");"refused"];
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"the HDB changed since the compaction was planned, so it will not be finished - nothing was moved: "] and .qt.qproc.hdbsym.says[(first r)`refused;"sym: live_changed"];"naming the file"];
+    .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"and nothing moved"]};
