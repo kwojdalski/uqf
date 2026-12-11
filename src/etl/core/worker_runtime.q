@@ -479,11 +479,13 @@
 .qetl.job.bounded.runtime.finish_window:{[worker;ds;part;spec;from_ts;to_ts;publish]
     dry:.qetl.job.bounded.runtime.is_dry_run[];
     seen:count .qetl.io.touched;
+    / a window the publish overwrote is no longer another source_version's (#2846)
+    overwrote:$[worker in .qetl.job.bounded.defined[]; .qetl.job.bounded.on_conflict[worker] in `upsert`replace; 0b];
+    / ...and its claims go BEFORE the publish writes (#3499): a publish dying part way leaves an under-claim
+    if[overwrote and not dry; .qetl.coverage.withdraw_other_versions[ds;part;spec`source_version;from_ts;to_ts]];
     published:.qetl.job.bounded.runtime.commit[dry;`publish_rows;publish;()];
     rows:$[`done~first published; last published; 0];
     wrote:$[`done~first published; .qetl.io.touched_since seen; `date$()];
-    / a window the publish overwrote is no longer another source_version's (#2846)
-    overwrote:$[worker in .qetl.job.bounded.defined[]; .qetl.job.bounded.on_conflict[worker] in `upsert`replace; 0b];
     covered:.qetl.job.bounded.runtime.commit[dry;`publish_coverage;$[overwrote; .qetl.coverage.stage_overwriting; .qetl.coverage.stage_written];
         (ds;part;spec`source_version;from_ts;to_ts;rows;wrote)];
     / written; queryable now, or when the deployment says so (#1094)
