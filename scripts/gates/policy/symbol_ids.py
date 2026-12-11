@@ -268,12 +268,28 @@ def symbol_ids(
     text: str, symbols: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset()
 ) -> list[tuple[str, int, str]]:
     """(table, line, column) of every symbol column in `text` that is named like an id: typed
-    `s` in `symbols` (SCHEMA's), or spelt as an empty symbol list."""
-    return [
+    `s` in `symbols` (SCHEMA's), or spelt as an empty symbol list.
+
+    SCHEMA's type is the authority, so a column it types `s` is found though the text
+    declares it some way no spelling matches - a `flip` of a cast list, a
+    table not written as a `([...` literal at all (D20). It is reported at its table's
+    line, or line 1 where the text has no such declaration."""
+    found = [
         (table, line, name)
         for table, line, name, decl in columns(text)
         if is_id_name(name) and ((table, name) in symbols or _SYMBOL.search(decl))
     ]
+    seen = {(table, name) for table, _, name in found}
+    at: dict[str, int] = {}
+    for number, line in enumerate(q_source.code_lines(text), 1):
+        if m := re.match(r"^\.qetl\.plant\.(\w+)\s*:", line):
+            at.setdefault(m.group(1), number)
+    found += [
+        (table, at.get(table, 1), name)
+        for table, name in sorted(symbols)
+        if is_id_name(name) and (table, name) not in seen
+    ]
+    return found
 
 
 def problems(root: Path) -> list[str]:
