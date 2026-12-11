@@ -224,3 +224,11 @@
     before:update time:2026.07.15D20:00 from judged;
     .qunit.assertEquals[.qf.exec.bench_next_open[before;m;ny,enlist[`open_within]!enlist 0D01:00];enlist 2f;"the next session opens at 21:00 UTC, its first print at 21:30"];
     .qunit.assertThrows[{[x;m] .qf.exec.bench_session_vwap[x;m;`session_start`session_tz!(0D17:00;`NYC)]}[;m];judged;"bench_session_vwap: param session_tz must be one of*";"an unknown zone"]};
+
+.qt.qf.exec.benchmarks_market.test_bucket_vwap_cuts_fractional_sizes_by_the_volume_clocks_one_rule:{[t]
+    / ten prints of 0.1 against a bucket of 0.1: one print per bucket, though 0.1 added eight times is 0.7999999999999999 (#3500)
+    tape:([] time:2026.09.17D10:00:00.000000000+0D00:00:01*til 10; sym:10#`BTCUSD; price:"f"$1+til 10; size:10#0.1);
+    judged:update venue:`a, side:1 from tape;
+    m:enlist[`trades]!enlist tape;
+    .qt.support.assertApprox[.qf.exec.bench_bucket_vwap[judged;m;enlist[`bucket]!enlist 0.1];"f"$1+til 10;1e-12;"one print per bucket"];
+    .qt.support.assertApprox[.qf.exec.bench_bucket_vwap[judged;m;enlist[`bucket]!enlist 0.2];1.5 1.5 3.5 3.5 5.5 5.5 7.5 7.5 9.5 9.5;1e-12;"two prints per bucket of 0.2"]};
