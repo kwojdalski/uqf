@@ -568,3 +568,20 @@
     `.qf.mkt.vol_ml_loaded_from set saved_from;
     .qunit.assertFalse[`loaded in key `.pykx;"no .pykx.loaded where there was none"];
     .qunit.assertFalse[`e in key `.p;"and no placeholder .p.e"]};
+
+.qt.qf.mkt.volatility_models.test_har_takes_integral_float_look_backs_as_it_takes_integers:{[t]
+    w:([] time:2026.09.17D10:00:00+0D00:00:01*til 600; mid:1.1+sums 1e-5*-1+600?3);
+    ints:`bucket`weekly`monthly!(0D00:00:10;5;22);
+    floats:`bucket`weekly`monthly!(0D00:00:10;5f;22f);
+    fit_int:.qf.mkt.vol_har_fit[w;ints];
+    fit_flt:.qf.mkt.vol_har_fit[w;floats];
+    .qt.support.assertApprox[fit_flt`b_d`b_w`b_m`c;fit_int`b_d`b_w`b_m`c;1e-12;"the fit is the same"];
+    run:`bucket`weekly`monthly`params!(0D00:00:10;5f;22f;fit_flt);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_har[w;run];enlist .qf.mkt.vol_har[w;@[run;`weekly`monthly;:;(5;22)]];1e-12;"and so is the forecast"]};
+
+.qt.qf.mkt.volatility_models.test_hawkes_of_a_dead_feed_is_null_not_the_baseline_rate:{[t]
+    p:enlist[`params]!enlist `mu`alpha`beta!.5 .3 1f;
+    dead:([] time:2026.09.17D10:00:00+0D00:00:01*til 40; mid:40#0n);
+    .qunit.assertEquals[.qf.mkt.vol_hawkes[dead;p];0n;"no priced mid"];
+    one:update mid:?[i=3;1.1;0n] from dead;
+    .qunit.assertEquals[.qf.mkt.vol_hawkes[one;p];0n;"one priced mid"]};

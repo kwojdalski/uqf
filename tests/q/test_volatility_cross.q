@@ -185,3 +185,9 @@
     n:60; i:til n;
     w:([] time:2026.09.17D10:00:00+1000000000*i; mid:1.1*1.0001 xexp i; venue:n#`A`B`C);
     .qunit.assertEquals[.qf.mkt.vol_basket_vol[w;::];0f;"0 on every interpreter"]};
+
+.qt.qf.mkt.volatility_cross.test_a_zero_ask_placeholder_is_not_a_crossed_market:{[t]
+    w:([] time:2026.09.17D10:00:00+0D00:00:01*til 4; venue:`a`b`a`b; bid:4#1f; ask:1.1 0 1.1 0);
+    .qunit.assertEquals[.qf.mkt.vol_venue_crossing[w;::];0n;"venue b's zero ask is no quote: only one venue quotes both sides"];
+    both:([] time:2026.09.17D10:00:00+0D00:00:01*til 4; venue:`a`b`a`b; bid:4#1f; ask:1.1 1.1 1.1 1.1);
+    .qunit.assertEquals[.qf.mkt.vol_venue_crossing[both;::];0f;"two real quotes that do not cross"]};

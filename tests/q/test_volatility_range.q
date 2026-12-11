@@ -95,3 +95,15 @@
     .qunit.assertThrows[{[w] .qf.mkt.vol_yang_zhang[w;::]};b;"vol_yang_zhang: column bar_start must be ascending - a window is ordered by time";"yang_zhang"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_atr[w;::]};b;"vol_atr: column bar_start must be ascending*";"atr"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_parkinson[w;::]};update bar_start:0Np from b;"vol_parkinson: column bar_start must not hold a null*";"a null bar_start"]};
+
+.qt.qf.mkt.volatility_range.test_bars_without_prices_are_missing_not_calm:{[t]
+    nulls:([] bar_start:2026.09.17D10:00:00+0D00:00:01*til 5; open:5#0n; high:5#0n; low:5#0n; close:5#0n);
+    ms:`parkinson`garman_klass`rogers_satchell`yang_zhang`atr`hl_range_bps;
+    .qunit.assertEquals[{[w;n] .qf.mkt.vol_measure[n;w;::]}[nulls] each ms;6#0n;"every estimator of an all-null window is null, not 0"];
+    full:([] bar_start:2026.09.17D10:00:00+0D00:00:01*til 5; open:100 100.5 101 100.8 101.2; high:101 101.5 102 101.8 102.2; low:99 99.5 100 99.8 100.2; close:100.5 101 100.8 101.2 101.5);
+    holed:update open:0n, high:0n, low:0n, close:0n from full where i=0;
+    rest:1_ full;
+    .qt.support.assertApprox[.qf.mkt.vol_atr[holed;::];.qf.mkt.vol_atr[rest;::];1e-12;"a null bar is dropped, not counted as a bar of no range"];
+    .qt.support.assertApprox[.qf.mkt.vol_parkinson[holed;::];.qf.mkt.vol_parkinson[rest;::];1e-12;"likewise for Parkinson"];
+    zero:update low:0f from full where i=2;
+    .qt.support.assertApprox[.qf.mkt.vol_parkinson[zero;::];.qf.mkt.vol_parkinson[full _ 2;::];1e-12;"a zero low is a withdrawn placeholder, not a price"]};

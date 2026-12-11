@@ -75,8 +75,9 @@
     q:qr 0;
     m:.qf.mkt.vol_har_sampling[`har_fit;q];
     rv:.qf.mkt.vol_har_buckets[qr 1;m];
-    weekly:q`weekly;
-    monthly:q`monthly;
+    / an integral float (5f) is a whole number (#3430): the look-backs index and take, so they are longs
+    weekly:`long$q`weekly;
+    monthly:`long$q`monthly;
     rows:(count rv)-monthly;
     if[rows<20; '("vol_har_fit: the history gives ",string[count rv]," buckets and a fit needs at least ",string monthly+20)];
     comp:.qf.mkt.vol_har_components[rv;weekly;monthly];
@@ -111,8 +112,8 @@
         rv:.qf.mkt.vol_har_buckets[r;.qf.mkt.vol_har_sampling[`har;q]];
         if[(count rv)<q`monthly; :0n];
         daily:last rv;
-        weekly:avg (neg q`weekly)#rv;
-        monthly:avg (neg q`monthly)#rv;
+        weekly:avg (neg `long$q`weekly)#rv;
+        monthly:avg (neg `long$q`monthly)#rv;
         pred:(f`c)+((f`b_d)*daily);
         pred:(pred+((f`b_w)*weekly))+((f`b_m)*monthly);
         .qf.mkt.vol_root pred}]};
@@ -307,7 +308,7 @@
 / window's span to its last row, priced or not (Hawkes 1971; Bacry, Mastromatteo, Muzy 2015).
 / @param w a window with time and mid
 / @param p params (required: the vol_hawkes_fit dictionary)
-/ @return one float (a rate per second), null below 2 rows
+/ @return one float (a rate per second), null below 2 rows or below 2 priced mids
 / @throws error when params is missing, incomplete or outside the constraints (mu>0, 0<=alpha<1, beta>0)
 / @eg .qf.mkt.vol_hawkes[([] time:2026.09.17D10:00:00+1000000000*til 3;mid:100 101 102f);enlist[`params]!enlist `mu`alpha`beta!(0.2;0.5;1f)]  -> 0.8839397
 .qf.mkt.vol_hawkes:{[w;p]
@@ -318,6 +319,8 @@
         if[not (f`beta)>0f; :"beta must be positive"];
         ""};q];
     if[.qf.mkt.vol_thin[`hawkes;w]; :0n];
+    / below two priced mids there is no change to excite anything: a dead feed is null, not the baseline rate
+    if[2>sum .qf.mkt.vol_is_price .qf.mkt.vol_prices w; :0n];
     f:q`params;
     ev:.qf.mkt.vol_mid_events w;
     excite:sum exp neg (f`beta)*((ev`span)-ev`events);
