@@ -305,3 +305,17 @@ def test_every_tests_outcome_is_gathered_where_ci_keeps_it(tmp_path, monkeypatch
     assert target.read_text() == want, (
         "each test with its status; a shard that wrote none adds nothing"
     )
+
+
+def test_a_carriage_return_in_a_message_is_not_a_second_failure(tmp_path):
+    """D18: `splitlines` split at the \\r, inventing a failure named ' second' that no
+    known-gaps entry could name - so a listed gap failed the lane."""
+    p = tmp_path / "failures.txt"
+    p.write_bytes(b".a.test_x\tfail\tline one\r second\n.a.test_y\terror\tnyi\n")
+    assert list(fs.read_failures(p)) == [".a.test_x", ".a.test_y"]
+
+
+def test_a_byte_that_is_not_utf8_is_read_not_fatal(tmp_path):
+    p = tmp_path / "failures.txt"
+    p.write_bytes(b".a.test_x\tfail\tbad \xff byte\n")
+    assert fs.read_failures(p)[".a.test_x"].startswith("fail: bad ")

@@ -141,7 +141,11 @@ def restated(gaps: dict[str, str], tests: Path = REPO / "tests" / "q") -> list[s
 def read_failures(path: Path) -> dict[str, str]:
     """The suite's failures file: test name -> `status: detail`."""
     failed: dict[str, str] = {}
-    for line in path.read_text().splitlines():
+    # One record per `\n`: `splitlines` also splits at a carriage return (and others),
+    # and a test's message holding one invented a second failure no known-gaps entry
+    # could name. Bytes that are not UTF-8 are replaced, not fatal to every shard (D18).
+    text = path.read_bytes().decode("utf-8", errors="replace")
+    for line in text.split("\n"):
         if not line.strip():
             continue
         name, status, detail = (line.split("\t") + ["", ""])[:3]

@@ -423,3 +423,18 @@
 .qt.harness.layout.test_a_file_with_nothing_after_its_lone_backslash_is_clean:{[t]
     .qunit.assertEquals[.qt.support.dropped_lines (".qt.a.test_x:{1}";enlist "\\";"  ";"");`long$();
         "only blank lines follow"] }
+
+/ --- the failures file is one line per failure -----------------------------
+
+.qt.harness.layout.test_a_failures_message_holding_a_carriage_return_stays_on_its_line:{[t]
+    f:`$":/tmp/uqf_failures_",(string .z.i),".txt";
+    old:getenv `UQF_TEST_FAILURES;
+    setenv[`UQF_TEST_FAILURES;1_string f];
+    res:([] namespace:enlist `.qt.a; name:enlist `.qt.a.test_x; status:enlist `fail; result:enlist 0b;
+        msg:enlist "line one\r second\tthird\nfourth");
+    .qt.support.write_outcomes res;
+    setenv[`UQF_TEST_FAILURES;old];
+    raw:read1 f;
+    system "rm -f ",1_string f;
+    .qunit.assertEquals["j"$sum raw=13;0;"no carriage return reaches the file, where a reader splitting lines would see two failures"];
+    .qunit.assertEquals["j"$sum raw=10;1;"one line, the record's own end"] }
