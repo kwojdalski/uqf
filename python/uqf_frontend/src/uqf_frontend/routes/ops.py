@@ -177,7 +177,8 @@ def install(app: FastAPI, *, settings: Settings) -> None:
             )
         try:
             # The base port as setenv.sh says now, not at startup (#2027).
-            declared = procfile.read(settings.process_csv, settings.facts().base_port)
+            facts = settings.facts()
+            declared = procfile.read(settings.process_csv, facts.base_port, facts.deployment)
         except FileNotFoundError as exc:
             raise ValidationFailed(str(exc)) from None
         return _fleet_health(scope.fleet, declared, str(settings.process_csv))
