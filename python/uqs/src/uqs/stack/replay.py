@@ -49,7 +49,7 @@ from pathlib import Path
 
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import replay_hold, runtime
+from uqs.stack import hdb_alter, replay_hold, runtime
 from uqs.stack.alive import _command_lines
 from uqs.stack.replay_fence import Env, replayable_days, require_handed_over
 from uqs.stack.replay_plan import ReplayPlan, origins
@@ -385,4 +385,21 @@ def start(
             base_port=replay.base_port,
             capture=capture,
         ),
+        reload=lambda: own_readers(paths, replay),
     )
+
+
+def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:
+    """Reload the stack's HDB readers when the replay wrote the database they serve.
+
+    A reader holds the partitions it mapped when it started or last reloaded, so the
+    days a replay rewrote are stale there until it reloads (#3508). One serving
+    another directory than `replay.hdb_dir` is not touched. With no HDB running there
+    is nothing to reload: it maps the replay's days when it starts."""
+    try:
+        served = running_hdb_dir(replay.base_port)
+    except UqsError:
+        return []
+    if served.resolve() != replay.hdb_dir.resolve():
+        return []
+    return hdb_alter.reload_own_readers(paths, replay.base_port)

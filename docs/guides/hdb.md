@@ -569,6 +569,9 @@ the plant when more than one is up with a log of its own.
 The replay holds the HDB root exclusively until `tpreplay1` has finished, so no
 backfill, compression or end of day writes beside it. It is refused, naming the
 holder, when something else holds the root; `uqs` waits for the process to exit.
+Once it has, and before the root is released, the stack's hdb processes that
+serve the replayed database are reloaded, so a query sees the days it wrote; one
+that cannot be reloaded is reported, and `uqs restart hdb1` reloads it.
 
 ## Replaying an HDB into a stack
 

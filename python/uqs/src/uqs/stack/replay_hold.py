@@ -19,6 +19,7 @@ import subprocess
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 from uqs import remedy
 from uqs.interpreter import q_interpreter
@@ -61,6 +62,7 @@ def run(
     procname: str,
     base_port: int,
     launch: Callable[[], subprocess.CompletedProcess[str]],
+    reload: Callable[[], list[dict[str, Any]]] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Launch `procname` under the hold on `hdb_dir`, and keep it until it has gone.
 
@@ -72,7 +74,12 @@ def run(
 
     torq.sh's exit says only that it launched `procname`: a replay that died while
     loading (a bad schema file, an unreadable log, a q error) reported success. So
-    once it has gone, its out_ log must say FINISHED, or this refuses (STACKB3-9)."""
+    once it has gone, its out_ log must say FINISHED, or this refuses (STACKB3-9).
+
+    `reload` asks the stack's own HDB readers to reload, and runs while the hold is
+    still taken: the replay rewrites partitions under a reader that has them mapped,
+    and one left alone answers `count i` from its old map and `select` from the new
+    files (#3508). A reader that did not reload is reported, not hidden."""
     mark = log_mark(paths, procname)
     with held(paths, hdb_dir):
         if procname in alive.running(paths, base_port):
@@ -89,7 +96,25 @@ def run(
         if done.returncode == 0:
             wait_until_gone(paths, procname, base_port)
             confirm_finished(paths, procname, mark)
+            if reload is not None:
+                report_readers(reload())
     return done
+
+
+def report_readers(rows: list[dict[str, Any]]) -> None:
+    """Say which HDB readers were reloaded after a replay, and warn for each one that
+    could not be: it keeps serving what it mapped before the replay wrote."""
+    for row in rows:
+        if row["outcome"] == "reloaded":
+            log.info("{} reloaded: it serves the replayed partitions", row["process"])
+        elif row["outcome"] in ("failed", "not asked"):
+            log.warning(
+                "{} was not reloaded ({}): it may answer from the partitions it mapped "
+                "before the replay - `uqs restart {}` reloads it",
+                row["process"],
+                row["detail"],
+                row["process"],
+            )
 
 
 def log_mark(paths: UqsPaths, procname: str) -> tuple[Path | None, int]:
