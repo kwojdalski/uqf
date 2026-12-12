@@ -201,7 +201,7 @@
     nd:count ds;
     i:0;
     while[i<nd;
-        lo:$[i=0; c[`lo]|c`thr; 0Np];
+        lo:.qrph.lower[c;i];
         hi:$[i=nd-1; c`hi; 0Wp];
         rows,:raze .qrph.part_rows[ds i;lo;hi] each c`tabs;
         i+:1];
@@ -290,6 +290,14 @@
             s:e];
         k+:1];}
 
+/ The lower event-time cut of the i-th partition of a run: the first reads from the range's start or the start offset, whichever is
+/ later; a later one is read from its own start, unless the offset reaches past it, when the offset cuts it too (a start offset is
+/ seconds of EVENT time skipped from the range's start, whatever days they span).
+/ @param c the request
+/ @param i the partition's rank in the run
+/ @return a timestamp, null for no cut
+.qrph.lower:{[c;i] $[i=0; c[`lo]|c`thr; c[`thr]>c`lo; c`thr; 0Np]}
+
 / Run the replay of the request c over every partition in its range.
 / @return the RESULT document
 .qrph.apply:{[c]
@@ -300,7 +308,7 @@
     nd:count ds;
     i:0;
     while[(i<nd) and null .qrph.halt;
-        lo:$[i=0; c[`lo]|c`thr; 0Np];
+        lo:.qrph.lower[c;i];
         hi:$[i=nd-1; c`hi; 0Wp];
         .qrph.play[c;ds i;lo;hi];
         i+:1];

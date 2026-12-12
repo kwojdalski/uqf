@@ -191,11 +191,15 @@
 / @param book a book from apply_desk_fills
 / @param group_cols the dimensions to report within, e.g. `book, or () for the whole desk
 / @return a table of group_cols plus ccy and amount
-/ @throws error when a book that holds rows is not keyed on sym - without the
+/ @throws error when a group column is not one of the book's dimensions, or when a book that holds rows is not keyed on sym - without the
 /   pair there is no currency to report (#3266)
 / @eg exec amount from .qf.port.desk_ccy_exposure[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.085)];()] -> 1000000 -1085000f
 .qf.port.desk_ccy_exposure:{[book;group_cols]
     g:(),group_cols;
+    unknown:g where not g in .qf.port.dimensions book;
+    if[count unknown;
+        '"desk_ccy_exposure: ",(", " sv string unknown)," is not a dimension of this book - it is keyed on ",
+         ", " sv string .qf.port.dimensions book];
     rows:0!book;
     / Empty, but the SAME shape as a non-empty result: keyed on the group
     / columns (typed as the book has them) plus ccy, with amount - it used to

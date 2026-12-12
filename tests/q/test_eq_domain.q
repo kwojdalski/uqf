@@ -83,6 +83,12 @@
     fr:([] sym:enlist `ACME; t0:enlist 2026.09.17D13:29:59.000000000; t1:enlist 2026.09.17D13:30:04.000000000);
     .qunit.assertEquals[.qpipe.transform.eq_domain.available[`sessions`halts!(.qt.qpipe.transform.eq_domain.session[];.qpipe.transform.eq_domain.defaults`halts);fr];enlist 0b;"filled before the open"]};
 
+.qt.qpipe.transform.eq_domain.test_a_fill_at_the_open_is_unavailable_as_its_reference_is_read_before_it:{[t]
+    / t0's book is read 1ns before the fill (#3477): at the open that is the pre-open book, an overnight gap
+    o:2026.09.17D13:30:00.000000000;
+    fr:([] sym:3#`ACME; t0:(o-0D00:00:00.000000001;o;o+0D00:00:00.000000001); t1:3#o+0D00:00:01);
+    .qunit.assertEquals[.qpipe.transform.eq_domain.available[`sessions`halts!(.qt.qpipe.transform.eq_domain.session[];.qpipe.transform.eq_domain.defaults`halts);fr];001b;"only a fill after the open reads a book inside the session"]};
+
 .qt.qpipe.transform.eq_domain.test_a_session_is_per_instrument_when_it_names_one:{[t]
     / ACME trades 13:30 to 20:00; EARLY closes at 17:00 (a half day), so its 19:59:50 fill is outside
     s:([] sym:`ACME`EARLY; open_time:2#2026.09.17D13:30:00.000000000; close_time:2026.09.17D20:00:00.000000000 2026.09.17D17:00:00.000000000);

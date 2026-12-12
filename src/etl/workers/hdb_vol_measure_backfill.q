@@ -16,8 +16,9 @@
 / WHERE IT DIFFERS FROM THE LIVE JOB, on purpose.
 / .  A window with NO book in it publishes nothing (a bounded worker's rule: an empty primary input runs no transform), where the live job
 /    keeps publishing for a key that was active in the previous hour.
-/ .  No lateness: an HDB book has no receipt time distinct from its stamp, so none is dropped as late, and no window length is withheld for
-/    want of coverage - the source reads the whole lookback, which a live job restarted at midnight does not have.
+/ .  No window length is withheld for want of coverage - the source reads the whole lookback, which a live job restarted at midnight does not have.
+/    Lateness and the receipt cut ARE shared: the source reads each book's plant `time`, and the rolling kind's series drops a book received later
+/    than the lateness after its stamp and leaves a book out of the grid points before its receipt, as the live job does.
 / .  `time` is as_of, where the live job's is the plant's stamp a moment later.
 / .  The fits are those stored when it runs: a model measure is as complete as the snapshot store was.
 

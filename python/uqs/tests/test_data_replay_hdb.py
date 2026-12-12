@@ -290,6 +290,19 @@ def test_the_range_cuts_by_event_time_and_the_offset_skips_into_it(q, hdb, targe
     assert res["first_event"] >= "2026.11.17D00:00:04", "3s into the range plus the 1s offset"
 
 
+def test_an_offset_reaching_past_the_first_partition_skips_rows_of_the_later_ones(
+    q, hdb, target, tmp_path
+):
+    """The start offset is seconds of event time from the range's start, so one that reaches
+    into the second day cuts that day too (it cut only the first partition)."""
+    offset = (DAY2 - DAY1).total_seconds() + 3.0
+    end = DAY2 + timedelta(days=1)
+    res = engine.apply(_paths(tmp_path), req_for(hdb, target, start=DAY1, end=end, offset=offset))
+    got = verify(q, hdb, target, tmp_path, BOOK, TRADES, lo="2026.11.18D00:00:03")
+    assert got["ok"] is True and got["received"] == sum(res["rows"].values())
+    assert res["first_event"] >= "2026.11.18D00:00:03", res["first_event"]
+
+
 # ------------------------------------------------------------------------- pacing
 
 
