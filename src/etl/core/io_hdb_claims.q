@@ -485,7 +485,15 @@
     if[.qetl.io.locks_lifted[]; :f . args];
     if[(`$.qetl.io.hdb_lock root) in .qetl.io.holding; :f . args];
     if[count why:.qetl.io.compaction_refusal root; 'why];
-    .qetl.job.bounded.state.with_lock_within[.qetl.io.hdb_sym_lock root;wait;f;args]}
+    .qetl.job.bounded.state.with_lock_within[.qetl.io.hdb_sym_lock root;wait;.qetl.io.sym_guarded[root;f];args]}
+
+/ Private: f, refused when a compaction journal exists once the sym mutex is held. The check before the wait
+/ cannot see a journal written while this process waited (a compaction that took the mutex first and then died or
+/ failed with its journal left), and enumerating into that half-renamed root is what the journal forbids (#3498).
+/ @private
+.qetl.io.sym_guarded:{[root;f;args]
+    if[count why:.qetl.io.compaction_refusal root; 'why];
+    f . args}
 
 / THE OPT-OUT. A run may lift every lock this coordinator and the worker's instance lock take, for itself alone: a
 / process-global switch (.qetl.job.bounded.state.locks_lifted) that the three entry points above and
