@@ -173,7 +173,10 @@ class KolaGateway:
         # bytes, not str: kola maps str to a q symbol, and a symbol at the
         # head of the query list makes the backend's `value` try to resolve a
         # variable named the whole lambda.
-        query = [program.encode(), *args]
+        # A program with no arguments goes as the bare char vector: `value`
+        # of a one-item list throws 'length on KDB-X, which took /catalog
+        # and /query down there (L04).
+        query = [program.encode(), *args] if args else program.encode()
         return self._exec(".gw.syncexec", (query, tiers))
 
     def browse(

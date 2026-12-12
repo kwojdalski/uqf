@@ -72,6 +72,14 @@ def test_route_sends_the_program_as_something_q_can_value(q_port):
     assert out == 42
 
 
+def test_route_sends_an_argument_less_program_as_a_plain_expression(q_port):
+    """`value` of a one-item list throws 'length on KDB-X (PeachQ accepts it),
+    which took /catalog and every /query down on the stack's default
+    interpreter: the SCHEMA program has no argument, so it goes as the bare
+    char vector, not as `enlist` of it."""
+    assert KolaGateway(Settings(port=q_port)).route("1+41", (), ["rdb"]) == 42
+
+
 def test_an_unreachable_gateway_is_unavailable_not_rejected(q_port, unused_port):
     """Nothing is listening, so the query was never judged. Reporting it as
     rejected would send the operator to debug a query that is fine."""
