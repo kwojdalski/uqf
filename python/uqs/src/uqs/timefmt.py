@@ -36,7 +36,7 @@ def finer_than_a_microsecond(text: str) -> bool:
     the frontend's ISO bounds (uqf_frontend.control).
     Refused rather than rounded, by every caller: these are values someone
     typed, and a bound moved either way - truncated short or widened out - is
-    a different range from the one they typed. (runs._as_bound rounds
+    a different range from the one they typed. (rerun.as_bound rounds
     outwards instead because its input is the ledger's own `.z.p`, which
     nobody typed, and it is building a command that has to run.) Trailing
     zeros are not finer: .123456000 is .123456.

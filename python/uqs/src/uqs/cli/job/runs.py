@@ -10,7 +10,6 @@ as `data migrate`'s HDB schema migration (#1737).
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -37,8 +36,10 @@ from uqs.cli.common.shared import (
     job_app,
 )
 from uqs.cli.common.sorting import ReverseOpt, SortOpt, _sorted_items
+from uqs.cli.job.runs_window import overlaps
 from uqs.generated import q_facts
 from uqs.paths import UqsError
+from uqs.stack import rerun as stack_rerun
 from uqs.stack import runs as stack_runs
 
 #: What every `job runs` command needs: a runtime without it refuses them.
@@ -200,7 +201,7 @@ def list_runs(
         rows = _history(stack_runs.unfinished if unfinished else stack_runs.history, attach)
         if any(v is not None for v in (range_from, range_to, day, last)):
             window = timerange.resolve(range_from, range_to, day, last, open_ended=True)
-            rows = [r for r in rows if _overlaps(r, window)]
+            rows = [r for r in rows if overlaps(r, window)]
         rows = _sorted_items(rows, sort, reverse, _RUN_COLUMNS)
     except UqsError as exc:
         _die(exc)
@@ -212,37 +213,6 @@ def list_runs(
         _print("unfinished runs", rows, _LISTED_COLUMNS, "no unfinished runs", interactive)
     else:
         _print("runs", rows, _LISTED_COLUMNS, "no runs recorded", interactive)
-
-
-def _overlaps(row: dict, window: timerange.TimeRange) -> bool:
-    """Whether a run's [range_from, range_to) meets `window`.
-
-    A run with no recorded range meets no window. q spells that null as JSON
-    `null` on PeachQ and as `""` on KDB-X (`.j.j` formats `string 0Np`), so
-    both are read as absent rather than parsed as a bound (#2471). A bound is
-    read as the ledger's own value, nine digits and all (#2864).
-    """
-    lo, hi = row.get("range_from"), row.get("range_to")
-    if not lo or not hi:
-        return False
-    if row.get("dates"):
-        # a run of separate days did nothing between them: it meets a window only on its days
-        return any(
-            _meets(_day_start(d), _day_start(d) + timedelta(days=1), window) for d in row["dates"]
-        )
-    return _meets(
-        stack_runs.ledger_moment(str(lo)), stack_runs.ledger_moment(str(hi), upper=True), window
-    )
-
-
-def _day_start(day: str) -> datetime:
-    return datetime.fromisoformat(day).replace(tzinfo=UTC)
-
-
-def _meets(start: datetime, end: datetime, window: timerange.TimeRange) -> bool:
-    return (window.end is None or start < window.end) and (
-        window.start is None or end > window.start
-    )
 
 
 @runs_app.command("upgrade", cls=needs_pipelines(_LEDGER, ChangesState))
@@ -298,7 +268,7 @@ def show(
             "facts": [_record(f, _FACT_COLUMNS) for f in facts],
             "logs": [str(state / "logs")] if state
             else [str(p) for p in stack_runs.log_files(_paths(), run[0])],
-            "rerun": stack_runs.rerun_command(run[0], attach, _writer(state, run[0]), facts)
+            "rerun": stack_rerun.rerun_command(run[0], attach, _writer(state, run[0]), facts)
             or None,
         })  # fmt: skip
         return
@@ -344,7 +314,7 @@ def _print_next_steps(
         console.print(
             "\n[bold]logs[/]   this run recorded no TorQ process - plain q logs to its console"
         )
-    command = stack_runs.rerun_command(run, attach, _writer(state, run), facts)
+    command = stack_rerun.rerun_command(run, attach, _writer(state, run), facts)
     if command:
         # Re-running IS the resume: coverage skips every window already covered.
         console.print(f"[bold]re-run[/] {escape(command)}", soft_wrap=True)

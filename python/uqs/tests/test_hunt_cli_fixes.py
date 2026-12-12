@@ -21,7 +21,7 @@ from uqs import cli, mcp, mcp_preset, remedy
 from uqs.cron import child, crontab, entries, guard, runs, schedule
 from uqs.preset import execute, store
 from uqs.stack import backfill_wait
-from uqs.stack import runs as stack_runs
+from uqs.stack import rerun as stack_rerun
 from uqs.stack.redact import redact
 
 runner = PlainRunner()
@@ -337,11 +337,11 @@ def test_the_rerun_command_names_the_runtime_and_the_target(monkeypatch):
            "range_to": "2026-12-02T00:00:00.000000000", "source_version": "v1"}  # fmt: skip
     monkeypatch.delenv(remedy.VIA_TARGET_ENV, raising=False)
     monkeypatch.setenv("UQS_RUNTIME", "crypto")
-    assert (stack_runs.rerun_command(row, facts=[]) or "").startswith(
+    assert (stack_rerun.rerun_command(row, facts=[]) or "").startswith(
         "uqs --runtime crypto job backfill w"
     )
     monkeypatch.setenv(remedy.VIA_TARGET_ENV, "uat")
-    assert (stack_runs.rerun_command(row, facts=[]) or "").startswith(
+    assert (stack_rerun.rerun_command(row, facts=[]) or "").startswith(
         "uqs --target uat job backfill w"
     )
 

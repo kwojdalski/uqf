@@ -301,14 +301,16 @@ def test_oldest_first_the_attachment_runners_own_order_is_accepted():
 
 def test_a_newest_first_runs_rerun_command_goes_newest_first():
     """#3461: the run's window_order fact is carried into its re-run line."""
-    from uqs.stack import runs as stack_runs
+    from uqs.stack import rerun as stack_rerun
 
     run = {"worker": "w", "range_from": "2026-09-13T00:00:00.000000000",
            "range_to": "2026-09-14T00:00:00.000000000", "source_version": "v1"}  # fmt: skip
     fact = {"label": "window_order", "text": "newest_first"}
-    assert str(stack_runs.rerun_command(run, facts=[fact])).endswith(" --window-order newest-first")
-    assert "--window-order" not in str(stack_runs.rerun_command(run, facts=[]))
-    assert "--window-order" not in str(stack_runs.rerun_command(run))
+    assert str(stack_rerun.rerun_command(run, facts=[fact])).endswith(
+        " --window-order newest-first"
+    )
+    assert "--window-order" not in str(stack_rerun.rerun_command(run, facts=[]))
+    assert "--window-order" not in str(stack_rerun.rerun_command(run))
 
 
 def test_no_on_conflict_leaves_the_worker_its_own():

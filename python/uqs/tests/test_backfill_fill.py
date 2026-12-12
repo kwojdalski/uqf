@@ -18,7 +18,7 @@ from uqs import cli
 from uqs.generated import q_facts
 from uqs.paths import UqsError
 from uqs.stack import backfill
-from uqs.stack import runs as stack_runs
+from uqs.stack import rerun as stack_rerun
 
 runner = PlainRunner()
 WORKER = "demo_deals_backfill"
@@ -132,17 +132,17 @@ def test_a_fill_run_is_replayed_with_its_policy():
         {"label": "on_conflict", "text": "fill"},
         {"label": "fill_when", "text": "all"},
     ]
-    command = str(stack_runs.rerun_command(RUN, facts=facts))
+    command = str(stack_rerun.rerun_command(RUN, facts=facts))
     assert command.endswith(" --on-conflict fill --fill-when all --fill-columns bid,ask")
 
 
 def test_a_run_on_its_declaration_is_replayed_without_one():
-    command = str(stack_runs.rerun_command(RUN, facts=[]))
+    command = str(stack_rerun.rerun_command(RUN, facts=[]))
     assert "--on-conflict" not in command
     assert "--fill" not in command
 
 
 def test_a_widened_run_is_replayed_with_its_date_skew():
-    command = str(stack_runs.rerun_command(RUN, facts=[{"label": "date_skew", "text": "3"}]))
+    command = str(stack_rerun.rerun_command(RUN, facts=[{"label": "date_skew", "text": "3"}]))
     assert " --date-skew 3" in command
-    assert "--date-skew" not in str(stack_runs.rerun_command(RUN, facts=[]))
+    assert "--date-skew" not in str(stack_rerun.rerun_command(RUN, facts=[]))
