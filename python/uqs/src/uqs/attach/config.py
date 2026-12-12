@@ -44,11 +44,11 @@ from uqs import state
 from uqs.attach.overrides import Override
 from uqs.attach.schema import TableSpec
 from uqs.paths import UqsError, no_such
-from uqs.stack import attach_state
+from uqs.stack import attach_config_check, attach_state
 from uqs.stack.attach_state import ATTACH_DIR_ENV as ATTACH_DIR_ENV  # re-exported
 from uqs.stack.attach_state import CONFIG_FILE
 
-SCHEMA_VERSION = attach_state.CONFIG_SCHEMA
+SCHEMA_VERSION = attach_config_check.CONFIG_SCHEMA
 #: schema-file: a marked block appended to the tickerplant's schema file from this
 #: machine (`--schema-writer cli`); remote-schema-file: the same block, appended by
 #: the tickerplant itself (`--schema-writer tickerplant`, schema_files.RemoteFile,
@@ -224,10 +224,10 @@ def to_json(att: Attachment) -> dict:
 
 
 def from_json(data: dict) -> Attachment:
-    if problem := attach_state.config_problem(data):
+    if problem := attach_config_check.config_problem(data):
         name = data.get("name") if isinstance(data, dict) else None
         raise AttachmentError(
-            f"attachment {name} cannot be read: {problem}. {attach_state.replan(str(name))}"
+            f"attachment {name} cannot be read: {problem}. {attach_config_check.replan(str(name))}"
         )
     stack = dict(data["stack"])
     stack["id"] = int(stack.pop("base_port"))
@@ -349,7 +349,7 @@ def load(name: str, root: Path | None = None) -> Attachment:
     try:
         data = json.loads(path.read_text())
         try:
-            attach_state.refuse_old_config(data, path)
+            attach_config_check.refuse_old_config(data, path)
         except UqsError as exc:
             raise AttachmentError(str(exc)) from None
         return from_json(data)
