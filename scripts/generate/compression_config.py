@@ -42,14 +42,16 @@ OUT = REPO / "scripts" / "torqconfig" / "compressionconfig.csv"
 #: what a compressionconfig.csv may hold.
 CMP = REPO / "lib" / "torq" / "code" / "common" / "compress.q"
 
-#: Loads compress.q with just enough of TorQ stubbed, then loadcsv - which runs
-#: checkcsv - over the file named by the file under test. `.lg.e` is what checkcsv reports
-#: through; here it prints its message and exits non-zero.
+#: Loads compress.q (by its path from the repository root, where q runs: q's `\\l` takes no
+#: path with a space in it, and a checkout may sit under one) with just enough of TorQ
+#: stubbed, then loadcsv - which runs checkcsv - over the file named by the file under test.
+#: `.lg.e` is what checkcsv reports through; here it prints its message and exits non-zero.
 _CHECK_Q = """
 .lg.o:{[a;b] ::};
 .lg.e:{[a;b] -2 b; exit 1};
 .proc.getconfigfile:{enlist `:/nonexistent};
 \\l %(cmp)s
+-1 "compress.q loaded";
 .cmp.inputcsv:"%(csv)s";
 .cmp.loadcsv[hsym `$"%(csv)s"];
 -1 "rows ",string count .cmp.compressioncsv;
@@ -79,13 +81,18 @@ def torq_check(text: str) -> int:
         csv.write_text(text)
         result = subprocess.run(
             [str(q), "-q"],
-            input=_CHECK_Q % {"cmp": CMP, "csv": csv},
+            input=_CHECK_Q % {"cmp": CMP.relative_to(REPO), "csv": csv},
             cwd=REPO,
             env=env,
             capture_output=True,
             text=True,
             timeout=120,
             check=False,
+        )
+    if "compress.q loaded" not in result.stdout:
+        raise SystemExit(
+            f"q could not load TorQ's compress.q, so the CSV was not checked:\n"
+            f"{result.stdout}{result.stderr}"
         )
     if result.returncode != 0 or "rows " not in result.stdout:
         raise SystemExit(
