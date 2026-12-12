@@ -746,7 +746,9 @@ def test_a_monitor_that_did_not_reset_is_not_blamed_on_the_connection_cap(monkey
     _patch(monkeypatch, listing, "summary_rows", result=[_row(Process="monitor1", Status="up")])
     flat = " ".join(runner.invoke(cli.app, ["status"]).stdout.split())
     assert said in flat
-    assert "connection cap" not in flat
+    # the licence's cap, not the interpreter line's "no connection cap" under PeachQ
+    assert "licence connection cap" not in flat
+    assert "reset the connection" not in flat
 
 
 def test_a_monitor_this_runtime_does_not_start_is_not_called_dead(monkeypatch):
