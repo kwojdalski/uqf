@@ -726,7 +726,7 @@
         if[mute; live:get pub:` sv (d`ns),`publish; pub set {[t;x] count x}]; / noqa: QF016 publish signature, replay discards
         / a batch that fails to apply while replaying is quarantined, not fatal (#2195)
         if[replay; `.qetl.job.stream.replaying set 1b; .qetl.job.stream.catching_up[job;1b]];
-        today:.qetl.job.stream.plant_today tr;
+        today:.qetl.job.stream.plant_today tr; if[replay and `carry in key .qetl.job.stream.def job; .qetl.job.stream.mark_first_start[job;today]];
         r:@[{[job;tr;tbls;h;replay]
                 if[replay and `carry in key .qetl.job.stream.def job; .qetl.job.stream.catch_up[job;tr;tbls;h]];
                 if[.qetl.job.stream.restores job; .qetl.job.stream.catch_up_restore[job;tr;tbls;h]];

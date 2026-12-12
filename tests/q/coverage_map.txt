@@ -1370,6 +1370,7 @@ src/etl/core/stream_carry_recovery.q	.qetl.job.stream.day_marker_path	test_bars.
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.last_day_ran	test_bars.q,test_docstring_examples.q,test_kafka_flow.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.last_end_seen	test_endofday.q,test_stream_job.q,test_torq_pipeline.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.mark_day_ran	test_bars.q,test_docstring_examples.q,test_kafka_flow.q
+src/etl/core/stream_carry_recovery.q	.qetl.job.stream.mark_first_start	test_endofday.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.missed_end_of_day	test_endofday.q,test_stream_job.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.plant_today	test_bars.q,test_docstring_examples.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q,test_torq_pipeline.q,test_uptime.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.replayed	test_bars.q,test_docstring_examples.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q,test_uptime.q

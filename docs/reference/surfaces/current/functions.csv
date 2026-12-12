@@ -609,6 +609,7 @@ qetl.job.stream,jobs,dict,,
 qetl.job.stream,last_day_ran,function,1,job
 qetl.job.stream,last_end_seen,function,1,job
 qetl.job.stream,mark_day_ran,function,2,job day
+qetl.job.stream,mark_first_start,function,2,job today
 qetl.job.stream,missed_end_of_day,function,2,job today
 qetl.job.stream,namespace,function,1,job
 qetl.job.stream,next_position,function,1,job
