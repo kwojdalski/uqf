@@ -356,6 +356,17 @@
     m:`timestamp$`date$ts+.qetl.job.stream.rolling.zone_offset ts;
     m-.qetl.job.stream.rolling.zone_offset m-.qetl.job.stream.rolling.zone_offset ts}
 
+/ Private: the UTC instant the plant's log for a LOCAL date began - that date's local midnight. day_start is asked
+/ about an instant, and UTC noon of the date is not in the date east of UTC+12 (noon UTC is already tomorrow there),
+/ which put a whole day's roll a day late (#3506): the instant asked about is the date's own local noon.
+/ @param day the plant's date, a date
+/ @return a timestamp, null for a null day
+/ @private
+.qetl.job.stream.rolling.local_day_start:{[day]
+    if[null day; :0Np];
+    noon:(`timestamp$day)+0D12;
+    .qetl.job.stream.rolling.day_start noon-.qetl.job.stream.rolling.zone_offset noon}
+
 / Private: rows with their receipt appended, the column a grid point is cut on (#3429).
 / @private
 .qetl.job.stream.rolling.stamped:{[x;rcv] x,'flip (enlist .qetl.job.stream.rolling.receipt)!enlist rcv}
