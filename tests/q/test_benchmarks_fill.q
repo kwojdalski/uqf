@@ -100,7 +100,9 @@
     .qunit.assertTrue[null first .qf.exec.bench_pretrade_cost[fill_rows;::;p];"no book"];
     .qunit.assertTrue[null first .qf.exec.bench_pretrade_cost[fill_rows;book;`params`sigma!(p`params;0.004)];"no volume given and no tape"];
     locked:enlist[`book]!enlist ([] time:enlist .qt.qf.exec.benchmarks.at 0; sym:enlist `EURUSD; mid:enlist 1.1; bid:enlist 1.1; ask:enlist 1.1);
-    .qunit.assertTrue[null first .qf.exec.bench_pretrade_cost[fill_rows;locked;p];"a locked book has no spread to read"];
+    .qt.support.assertApprox[first .qf.exec.bench_pretrade_cost[fill_rows;locked;p];4.3;1e-8;"a locked book is a fresh one with a spread of 0 bps: the intercept and the impact"];
+    crossed:enlist[`book]!enlist ([] time:enlist .qt.qf.exec.benchmarks.at 0; sym:enlist `EURUSD; mid:enlist 1.1; bid:enlist 1.1002; ask:enlist 1.0998);
+    .qunit.assertTrue[null first .qf.exec.bench_pretrade_cost[fill_rows;crossed;p];"a crossed book has no spread to read"];
     .qunit.assertTrue[null first .qf.exec.bench_pretrade_cost[update level:`market from fill_rows;book;p];"a row that is a public print has no placement: the level gate"]};
 
 .qt.qf.exec.benchmarks_fill.test_the_estimate_refuses_to_run_without_a_fit:{[t]
