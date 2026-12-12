@@ -585,6 +585,36 @@ def test_prune_leaves_alone_a_push_whose_lock_is_held(root):
     assert {p["push_id"] for p in answer["pruned"]} == {old, "20261104T100001000Z-00000002"}
 
 
+def test_a_push_still_open_is_not_cut_off_by_another_operators_push(root):
+    """Opening a push pruned the other operator's still-open push past the row
+    cap: its remaining uploads failed 'pruned' and the files it had replaced
+    lost their before-copies (E01). Closed, or abandoned past the grace, it is
+    pruned as ever."""
+    (root / "shared/config/a").write_bytes(b"old")
+    mine = _open(root, max_kept=1)
+    assert _put(root, mine, "shared/config/a", b"new", overwrite=True)["ok"]
+    theirs = _ask(root, "push_open", push_id=remote_files.new_push_id(),
+                  config_dir="shared/config", max_kept=1)  # fmt: skip
+    assert theirs["pruned"] == []
+    assert _put(root, mine, "shared/config/b", b"b")["ok"]
+    assert _ask(root, "push_close", push_id=mine)["ok"]
+    after = _ask(root, "push_open", push_id=remote_files.new_push_id(),
+                 config_dir="shared/config", max_kept=1)  # fmt: skip
+    assert [p["push_id"] for p in after["pruned"]] == [mine]
+
+
+def test_the_diff_splits_lines_at_newlines_only(root):
+    """str.splitlines broke a line at a form feed or U+2028 and printed a
+    false 'No newline at end of file' mid-file (E02)."""
+    old = b'k:1\r\nv:"a\x0cb\xe2\x80\xa8z"\r\nz:2\r\n'
+    new = old.replace(b"a\x0cb", b"a\x0cc")
+    diff = remote_helper._unified("x.q", old, new)
+    assert "No newline" not in diff
+    assert "@@ -1,3 +1,3 @@" in diff
+    assert '-v:"a\x0cb\u2028z"\r\n' in diff and '+v:"a\x0cc\u2028z"\r\n' in diff
+    assert "\\ No newline at end of file" in remote_helper._unified("x.q", b"a", b"b")
+
+
 def test_a_push_opened_during_a_restore_does_not_prune_the_push_it_restores(root, monkeypatch):
     # A restore holds its source push's lock from its first look to its last
     # write, so another operator's push_open, pruning hard, leaves it whole (#2981).
