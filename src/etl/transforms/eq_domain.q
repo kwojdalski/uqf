@@ -207,7 +207,8 @@
 / @return a boolean per frame row
 / @eg .qpipe.transform.eq_domain.available[`sessions`halts!(([] sym:enlist `; open_time:enlist 2026.09.17D13:30:00; close_time:enlist 2026.09.17D20:00:00);0#.qpipe.transform.eq_domain.defaults`halts);([] sym:`A`A; t0:2#2026.09.17D19:59:50; t1:2026.09.17D19:59:55 2026.09.17D20:00:20)]  ->  10b
 .qpipe.transform.eq_domain.available:{[spec;fr]
-    lo:(fr`t0)&fr`t1;
+    / t0's reference is read a nanosecond before the fill (#3477), so it is that instant which must lie in the session
+    lo:((fr`t0)-.qpipe.transform.markout_routes.t0_lag)&fr`t1;
     hi:(fr`t0)|fr`t1;
     g:group fr`sym;
     f:{[spec;lo;hi;res;s;ix] @[res;ix;:;.qpipe.transform.eq_domain.span_available[spec;s;lo ix;hi ix]]}[spec;lo;hi];
