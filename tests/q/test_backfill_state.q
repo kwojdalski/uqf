@@ -745,6 +745,20 @@
     .qunit.assertTrue[e like "*if no process uses it, remove ",p,")*";"the remedy is named, not a wait"];
     .qetl.job.bounded.state.release_lock[`lock_ownerless]};
 
+/ #3506: a timed-out wait said "its holder is still running" of every lock it could not judge stale, an ownerless
+/ lock or one a process on another host holds included - and, for the first, contradicted its own hint.
+.qt.qetl.job.bounded.state.test_a_timed_out_wait_says_of_the_holder_only_what_is_known:{[t]
+    wait:{[w;plant] p:.qetl.job.bounded.state.lock_path w; .qetl.job.bounded.state.rm_lock p; plant[w];
+        e:@[.qetl.job.bounded.state.take_lock_at[;0D00:00:00.05;.z.i];p;{[e] e}];
+        .qetl.job.bounded.state.rm_lock p; e};
+    ownerless:wait[`lock_wait_none;{[w] system"mkdir -p ",.qetl.job.bounded.state.lock_path w}];
+    foreign:wait[`lock_wait_far;{[w] .qt.qetl.job.bounded.state.plant_lock[w;999999;"some-other-host"]}];
+    live:wait[`lock_wait_live;{[w] .qt.qetl.job.bounded.state.plant_lock[w;.z.i;string .z.h]}];
+    .qunit.assertTrue[ownerless like "*its holder is not recorded: *";"an ownerless lock has no holder to call running"];
+    .qunit.assertTrue[foreign like "*its holder cannot be shown to be gone from here: *";"a holder on another host cannot be judged from here"];
+    .qunit.assertTrue[live like "*its holder is still running: *";"a live local pid is running"];
+    .qunit.assertFalse[any (ownerless;foreign) like "*still running*";"and neither of the others says it"]};
+
 / #3404 COREA3-16: a checkpoint refusal puts its remedy before the two paths, so a cut at 254 bytes keeps it.
 .qt.qetl.job.bounded.state.test_an_unreadable_checkpoint_names_the_remedy_first:{[t]
     p:.qetl.job.bounded.state.checkpoint_path`ck_remedy;
