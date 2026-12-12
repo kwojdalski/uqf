@@ -57,12 +57,22 @@ def test_an_interrupt_of_the_wrapper_waits_for_the_child_to_finish(tmp_path):
         tmp_path,
         f"""
         import time, pathlib
+        pathlib.Path({str(marker)!r} + ".up").write_text("up")
         time.sleep(1.0)
         pathlib.Path({str(marker)!r}).write_text("DONE")
         raise SystemExit(3)
         """,
     )
-    threading.Timer(0.4, lambda: os.kill(os.getpid(), signal.SIGINT)).start()
+    up = Path(str(marker) + ".up")
+
+    def interrupt():
+        # once the child runs: a fixed delay sent it before the child started under load
+        deadline = time.monotonic() + 10
+        while not up.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        os.kill(os.getpid(), signal.SIGINT)
+
+    threading.Thread(target=interrupt).start()
     assert child.run(argv).returncode == 3, "the child's own code, not 130"
     assert marker.read_text() == "DONE", "its cleanup was not cut off"
 
