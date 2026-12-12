@@ -63,7 +63,7 @@
 
 .qt.qetl.verify.behaviour.test_windows_tile_the_range_and_hold_each_row_once:{[t]
     r:.qetl.verify.check_windows[`demo_deals_backfill;.qt.qetl.verify.behaviour.from;.qt.qetl.verify.behaviour.to;select from .qt.qetl.verify.behaviour.rows[] where deal_time within (.qt.qetl.verify.behaviour.from;.qt.qetl.verify.behaviour.to-1)];
-    .qunit.assertEquals[(r`status;r`evidence);(`PASS;"3 window(s) of 1D00:00:00.000000000; 3 row(s), 0 outside the range, 0 repeated across windows");"tiled, inside, once"]};
+    .qunit.assertEquals[(r`status;r`evidence);(`PASS;"3 window(s) of 1D00:00:00.000000000; 3 row(s), 0 outside the range, 0 repeated within a window");"tiled, inside, once"]};
 
 .qt.qetl.verify.behaviour.test_a_row_outside_the_range_or_in_two_windows_fails:{[t]
     all_rows:.qt.qetl.verify.behaviour.rows[];
@@ -71,8 +71,21 @@
     .qunit.assertEquals[(r`status;r`reason);(`FAIL;"a window returned rows outside the range");"the fixture's later deals are not in this range"];
     inside:select from all_rows where deal_time<.qt.qetl.verify.behaviour.to;
     r2:.qetl.verify.check_windows[`demo_deals_backfill;.qt.qetl.verify.behaviour.from;.qt.qetl.verify.behaviour.to;inside,1#inside];
-    .qunit.assertEquals[(r2`status;r2`reason);(`FAIL;"a row came back from more than one window");"one row twice"];
+    .qunit.assertEquals[(r2`status;r2`reason);(`FAIL;"a row key came back more than once from one window");"one row twice"];
     .qunit.assertEquals[(.qetl.verify.check_windows[`demo_deals_backfill;.qt.qetl.verify.behaviour.from;.qt.qetl.verify.behaviour.to;::])`status;`UNVERIFIED;"no rows, no judgement"]};
+
+/ #3506: each window is published, and keyed, on its own, so a key may recur in the next one - an order working across
+/ a day has an `open` row in each - and correct output is not a failure.
+.qt.qetl.verify.behaviour.next_day_copy:{[]
+    inside:select from .qt.qetl.verify.behaviour.rows[] where deal_time<.qt.qetl.verify.behaviour.to;
+    inside,update deal_time:deal_time+1D from 1#inside}
+
+.qt.qetl.verify.behaviour.test_a_key_recurring_in_another_window_is_not_a_repeat:{[t]
+    rows:.qt.qetl.verify.behaviour.next_day_copy[];
+    r:.qetl.verify.check_windows[`demo_deals_backfill;.qt.qetl.verify.behaviour.from;.qt.qetl.verify.behaviour.to;rows];
+    .qunit.assertEquals[(r`status;r`evidence);(`PASS;"3 window(s) of 1D00:00:00.000000000; 4 row(s), 0 outside the range, 0 repeated within a window");"one key in two windows"];
+    c:.qetl.verify.check_conflict[`demo_deals_backfill;rows;.qt.qetl.verify.behaviour.from;.qt.qetl.verify.behaviour.to];
+    .qunit.assertEquals[(c`status;c`evidence);(`PASS;"upsert on deal_id: 4 row(s) held after writing 4 twice, 0 repeated");"written window by window, each holds its own"]};
 
 .qt.qetl.verify.behaviour.test_a_transport_failure_is_retried_and_a_data_failure_is_not:{[t]
     r:.qetl.verify.check_retries[`demo_deals_backfill;.qt.qetl.verify.behaviour.from;.qt.qetl.verify.behaviour.from+1D];
@@ -110,7 +123,7 @@
 .qt.qetl.verify.behaviour.test_windows_place_rows_by_the_window_column_the_transform_writes:{[t]
     f:.qt.qetl.verify.behaviour.from; e:f+1D;
     r:.qetl.verify.check_windows[`hdb_exec_bars_backfill;f;e;.qt.qetl.verify.behaviour.bars f+0D00:01];
-    .qunit.assertEquals[(r`status;r`evidence);(`PASS;"24 window(s) of 0D01:00:00.000000000; 1 row(s), 0 outside the range, 0 repeated across windows");
+    .qunit.assertEquals[(r`status;r`evidence);(`PASS;"24 window(s) of 0D01:00:00.000000000; 1 row(s), 0 outside the range, 0 repeated within a window");
         "the bars carry bar_start, not the source's source_time"];
     r2:.qetl.verify.check_windows[`hdb_exec_bars_backfill;f;e;.qt.qetl.verify.behaviour.bars e+0D00:01];
     .qunit.assertEquals[(r2`status;r2`reason);(`FAIL;"a window returned rows outside the range");"and a bar outside it is caught"]};
