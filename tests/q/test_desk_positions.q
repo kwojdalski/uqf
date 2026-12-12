@@ -229,6 +229,12 @@
 
 / #2383: sym in group_cols put sym twice in the long form's select - 'dup on
 / PeachQ, a duplicate-column table on KDB-X - so per-pair exposure failed.
+.qt.qf.port.desk_positions.test_ccy_exposure_refuses_a_group_column_that_is_not_a_dimension_empty_book_or_not:{[t]
+    msg:"desk_ccy_exposure: desk is not a dimension of this book - it is keyed on sym, book";
+    full:.qf.port.apply_desk_fills[.qf.port.empty_desk_book`sym`book;([] sym:`EURUSD`GBPUSD; book:`b1`b2; side:1 -1; size:1e6 2e6; price:1.1 1.27)];
+    .qunit.assertThrows[.qf.port.desk_ccy_exposure[full;];`desk;msg;"a typo of book, on a filled book"];
+    .qunit.assertThrows[.qf.port.desk_ccy_exposure[.qf.port.empty_desk_book`sym`book;];`desk;msg;"and on an empty one: no made-up column"]};
+
 .qt.qf.port.desk_positions.test_ccy_exposure_can_be_reported_per_sym:{[t]
     bk:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book];([] sym:`EURUSD`EURGBP; book:`a`a; side:1 -1; size:1e6 4e5; price:1.085 0.85)];
     e:.qf.port.desk_ccy_exposure[bk;`sym];
