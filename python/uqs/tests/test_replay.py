@@ -22,7 +22,7 @@ from uqs import paths as stack_paths
 from uqs.cli.data import replay as cli_replay
 from uqs.paths import UqsError
 from uqs.runtimes import RUNTIMES
-from uqs.stack import replay, runtime
+from uqs.stack import replay, replay_logs, runtime
 from uqs.stack.replay_flags import replay_flags
 
 runner = PlainRunner()
@@ -160,13 +160,13 @@ def logs(tmp_path):
 def test_the_default_day_is_the_plants_newest(logs):
     """Newest rather than today's: a stack started yesterday and left running
     has no directory for today until the first message of the day lands."""
-    assert replay.resolve_log_dir(logs).name == "stp1_2026.09.25"
+    assert replay_logs.resolve_log_dir(logs).name == "stp1_2026.09.25"
 
 
 def test_another_plants_log_in_the_same_directory_is_not_a_candidate(logs):
     """One tplogdir holds every plant's logs side by side, and sctp1's sorts
     last."""
-    assert [d.name for d in replay.log_dirs(logs)] == [
+    assert [d.name for d in replay_logs.log_dirs(logs)] == [
         "stp1_2026.09.23",
         "stp1_2026.09.24",
         "stp1_2026.09.25",
@@ -175,13 +175,13 @@ def test_another_plants_log_in_the_same_directory_is_not_a_candidate(logs):
 
 def test_a_day_that_was_never_logged_is_refused_with_the_days_that_were(logs):
     with pytest.raises(UqsError, match="no log for 2020.01.01 - it has: 2026.09.23"):
-        replay.resolve_log_dir(logs, "2020.01.01")
+        replay_logs.resolve_log_dir(logs, "2020.01.01")
 
 
 def test_a_tplogdir_that_does_not_exist_names_the_plant_that_claims_it(logs):
     missing = replace(logs, tplogdir=Path("/nope"))
     with pytest.raises(UqsError, match="stp1 is running with -tplogdir /nope"):
-        replay.log_dirs(missing)
+        replay_logs.log_dirs(missing)
 
 
 @pytest.mark.parametrize(

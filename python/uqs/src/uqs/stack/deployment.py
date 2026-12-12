@@ -63,7 +63,10 @@ def _admitted(paths: UqsPaths, procs: str) -> tuple[str, ...] | None:
     if "all" in names:
         rows = effective_process_rows(paths)
         names = [row["procname"] for row in rows if row.get("startwithall") == "1"]
-    return (*current, *sorted(profiles.closure(names) - set(current)))
+    # What a member reads was settled when it was added, under that start's own
+    # profile exemptions (PROFILE_UNFED_INPUTS): restarting one must not walk its
+    # inputs again and admit the producers the profile left out (#3508).
+    return (*current, *sorted(profiles.closure(names, satisfied=current) - set(current)))
 
 
 def admit(paths: UqsPaths, procs: str) -> None:

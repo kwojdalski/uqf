@@ -492,3 +492,19 @@ def test_list_attachments_shows_a_detaching_state_as_it_is(att, state):
     with_state(att, "detaching")
     row = next(r for r in attach_inventory.inventory(state) if r["attachment"] == "ex-uat")
     assert row["state"] == "detaching"
+
+
+def test_a_copy_of_an_attachment_folder_is_skipped_not_a_failure_of_every_stop(
+    att, state, log_text
+):
+    """#3508: `cp -r ex-uat ex-uat.bak` left a folder holding a valid attachment.json
+    that no attachment name allows, and the first `directory('ex-uat.bak')` -
+    `registered_process_files`, called for every `uqs stop` - raised."""
+    import shutil
+
+    shutil.copytree(state / "ex-uat", state / "ex-uat.bak")
+    found, broken = attach_state.scan()
+    assert [pub.attachment for pub in found] == ["ex-uat"] and broken == []
+    assert config.names() == ["ex-uat"]
+    assert attach_state.registered_process_files(STACK) == {}
+    assert "'ex-uat.bak' is not an attachment name" in log_text()

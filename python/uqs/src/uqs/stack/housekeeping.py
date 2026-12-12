@@ -78,6 +78,10 @@ HOUSEKEEPING_FIELDS = ("function", "path", "match", "exclude", "age", "agemin", 
 #: only once its last change is more than this many whole days old.
 TPLOG_REPLAY_RETENTION_DAYS = 7
 
+#: The rule that gzips a process log. Not TorQ's `zip`, which runs /bin/gzip - a path
+#: macOS lacks, so no log was ever zipped there and the `*.gz` removal below never
+#: had a file to remove (#3508). `logzip` is uqs_housekeeping_config.q's, on the PATH's gzip.
+LOG_FUNCTION = "logzip"
 #: The rule function for tickerplant log directories, defined at the root by
 #: scripts/processes/uqs_housekeeping_config.q (housekeeping.q runs only functions
 #: in the root namespace).
@@ -146,7 +150,7 @@ def housekeeping_rows() -> list[dict[str, str]]:
     if TPLOG_REPLAY_RETENTION_DAYS < 1:
         raise ValueError("TPLOG_REPLAY_RETENTION_DAYS must be at least 1: today's log is live")
     return [
-        {"function": "zip", "path": "{KDBLOG}/", "match": "*.log", "age": "10"},
+        {"function": LOG_FUNCTION, "path": "{KDBLOG}/", "match": "*.log", "age": "10"},
         {"function": "rm", "path": "{KDBLOG}/", "match": "*.gz", "age": "30"},
         {
             "function": TPLOG_FUNCTION,

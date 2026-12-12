@@ -238,7 +238,7 @@ def test_default_goes_to_the_targets_gateway_routed(server, asked, died):
     assert result.exit_code == 0, result.output
     (call,) = asked
     assert call["host"] == "127.0.0.1" and call["port"] != 17007
-    assert call["expr"].startswith(".gw.syncexec[")
+    assert call["expr"].startswith(".gw.syncexecj[")
     (list_call, tunnel_call) = _calls(server)
     assert "-N" in tunnel_call.split() and "ExitOnForwardFailure=yes" in tunnel_call
     assert f"127.0.0.1:{call['port']}:127.0.0.1:17007" in tunnel_call
