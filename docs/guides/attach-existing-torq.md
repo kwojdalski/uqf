@@ -322,8 +322,11 @@ logged the rows, an `immediate` one has logged and sent them to subscribers, and
 a `memorybatch` one holds them in memory only until its next timer.
 
 A tick fetches the page after the saved cursor, publishes it, then saves the
-cursor (`<name>.cursor` in `$UQF_STATUS_DIR`, else `$TORQDATA/status`). A tick
-interrupted between the publish and the save leaves its page in doubt.
+cursor (`<name>.cursor` in `$UQF_STATUS_DIR`, else `$TORQDATA/status`; an
+attached publisher's launcher sets it to the attachment's own `status` folder,
+so the cursor of a run of the same job on this checkout's own stack is not its
+cursor). A tick interrupted between the publish and the save leaves its page in
+doubt.
 
 - Without a `row_key` on the poll, an in-doubt page is published again. The log
   says `in-doubt page published again - possibly duplicated` at WARNING.
