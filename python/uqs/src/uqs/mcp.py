@@ -175,8 +175,7 @@ def confirms(path: str, command: Any) -> bool:
 
 def terminal_flags(path: str, command: Any) -> frozenset[str]:
     """The flags of `path`'s command that its tool is not offered (TERMINAL_ONLY)."""
-    banned = terminal_only(path)
-    params = [p for p in command.params if spelled(p) in banned]
+    params = [p for p in command.params if spelled(p) in terminal_only(path)]
     return frozenset(f for p in params for f in (*p.opts, *p.secondary_opts))
 
 
