@@ -424,6 +424,15 @@
     .qunit.assertEquals[.qt.support.dropped_lines (".qt.a.test_x:{1}";enlist "\\";"  ";"");`long$();
         "only blank lines follow"] }
 
+.qt.harness.layout.test_trailing_tabs_and_returns_on_a_comment_marker_line_are_read_as_q_reads_them:{[t]
+    tab:"\t";
+    lines:(".qt.zz.test_a:{[t] 1b}";"/",tab;"parked";"\\",tab;".qt.zz.test_b:{[t] 1b}";"/ \r";"x";enlist "\\");
+    .qunit.assertEquals[.qt.support.code_lines lines;(".qt.zz.test_a:{[t] 1b}";".qt.zz.test_b:{[t] 1b}");
+        "a `/<TAB>` opens a block comment and a `\\<TAB>` closes it"];
+    .qunit.assertEquals[.qt.support.dropped_lines lines;`long$();"nothing is dropped"];
+    .qunit.assertEquals[.qt.support.untail "ab \t \r";"ab";"trailing blanks, tabs and returns go"];
+    .qunit.assertEquals[.qt.support.untail "";"";"an empty line stays empty"] }
+
 / --- the failures file is one line per failure -----------------------------
 
 .qt.harness.layout.test_a_failures_message_holding_a_carriage_return_stays_on_its_line:{[t]
