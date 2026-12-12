@@ -374,6 +374,38 @@ def test_kola_is_given_the_timeout_in_seconds_its_own_unit(monkeypatch, timeout_
     assert given == [seconds]
 
 
+def test_kola_is_given_the_ipv4_address_of_a_name_that_resolves_to_ipv6_first(monkeypatch):
+    """Discovery lists every process under the machine's own name, which
+    resolves to ::1 first, and kola with a timeout tries only that address:
+    every process came back unreachable on a stack that was up (M04)."""
+    import sys
+    import types
+
+    from uqs.attach import remote
+
+    hosts: list = []
+
+    class Q:
+        def __init__(self, host, *a, **k):
+            hosts.append(host)
+
+        def sync(self, *_a):
+            return '{"ok": true}'
+
+        def disconnect(self):
+            pass
+
+    def resolve(host, port, family=0, *a):
+        if family == 0:
+            return [(0, 0, 0, "", ("::1", port)), (0, 0, 0, "", ("127.0.0.1", port))]
+        return [(0, 0, 0, "", ("127.0.0.1", port))]
+
+    monkeypatch.setitem(sys.modules, "kola", types.SimpleNamespace(Q=Q))
+    monkeypatch.setattr(remote.socket, "getaddrinfo", resolve)
+    KolaIpc("u", "p").call(Endpoint("rdb1", "this-mac.local", 5000), "writer_state", {})
+    assert hosts == ["127.0.0.1"]
+
+
 def test_attachment_calls_end_on_a_process_that_never_answers(bundle, silent_port, monkeypatch):
     """kola's timeout bounds the connect, not the answer: attach, detach, backfill
     and HDB scoping waited forever on a process that accepted and never answered.

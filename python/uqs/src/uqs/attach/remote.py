@@ -30,6 +30,7 @@ from importlib import resources
 from typing import Any, Protocol
 
 from uqs.attach.config import AttachmentError
+from uqs.stack.runtime import kola_host
 
 #: The credential uqs uses for the processes it starts on this machine (stack/channel.py).
 LOCAL_USER = LOCAL_PASSWORD = "admin"
@@ -103,8 +104,7 @@ class KolaIpc:
     def call(self, endpoint: Endpoint, op: str, request: dict[str, Any]) -> dict[str, Any]:
         import kola  # lazy: only the commands that talk to a stack need it
 
-        # 127.0.0.1, not "localhost": with a timeout kola tries ::1 only and q listens on IPv4.
-        host = "127.0.0.1" if endpoint.host == "localhost" else endpoint.host
+        host = endpoint.host
         user, password = (
             (LOCAL_USER, LOCAL_PASSWORD) if endpoint.local else (self._user, self._password)
         )
@@ -119,7 +119,12 @@ class KolaIpc:
         # they were made a 3 s probe a 50-minute one (#2877). A part second rounds up.
         seconds = max(1, -(-self._timeout // 1000))
         try:
-            conn = kola.Q(host, endpoint.port, user=user, passwd=password, timeout=seconds)
+            # IPv4, not the name: with a timeout kola tries only the first address, and this
+            # machine's own name (as discovery lists every process) resolves to ::1 first
+            # while q listens on IPv4 (M04).
+            conn = kola.Q(
+                kola_host(host, seconds), endpoint.port, user=user, passwd=password, timeout=seconds
+            )
         except Exception as exc:  # noqa: BLE001 - kola raises its own, untyped, errors
             raise _failure(endpoint, op, exc, user, "cannot connect") from None
         try:
