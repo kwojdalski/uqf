@@ -21,7 +21,9 @@ this script's own command:
 
 WHAT COUNTS AS A CONTRACT. A public function's name, rank and parameter names;
 a table's columns and types; a process name and its port offset; an
-environment variable; a CLI command. **Not** implementation bodies - two trees
+environment variable. **Not** a CLI command: the surface exports no command tree, so
+renaming or removing a `uqs` command does not show in `--check` (J04); the commands are
+documented by the CLI's own reference and tested there. **Not** implementation bodies - two trees
 may implement a function differently and still honour the same contract, and
 diffing bodies would bury the handful of differences that matter under
 hundreds that do not.
@@ -133,7 +135,7 @@ def export_q_surface() -> dict[str, Any]:
 
 
 def export_python_surface() -> dict[str, Any]:
-    """The Python side: processes, their ports, and the CLI commands.
+    """The Python side: processes and their ports (not the CLI commands: J04).
 
     Imported rather than parsed, because `PIPELINE_OFFSETS` is *computed* -
     an auto-allocated pipeline has `offset=None` and its real port is
