@@ -2482,6 +2482,7 @@ qpipe.job.dropcopy_file_feed,pos,value,,
 qpipe.job.dropcopy_file_feed,position_file,value,,
 qpipe.job.dropcopy_file_feed,position_path,function,1,
 qpipe.job.dropcopy_file_feed,publish,projection,2,t x
+qpipe.job.dropcopy_file_feed,retry_at,value,,
 qpipe.job.dropcopy_file_feed,saved_position,function,3,f path size
 qpipe.job.dropcopy_file_feed,size,function,1,path
 qpipe.job.dropcopy_file_feed,split,function,2,held fresh
