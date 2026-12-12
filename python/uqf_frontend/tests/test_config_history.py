@@ -328,6 +328,8 @@ def test_a_restore_after_pruning_is_refused_clearly(served, tmp_path):
     c = _client(Loopback(), tmp_path, config_history_max_kept=1)
     gone = _open(c)
     _upload(c, gone, "shared/config/x", b"x")
+    # closed: a push still open is in use, and is not pruned (E01)
+    c.post(f"/services/box/config/pushes/{gone}/close", json={"reported": []})
     newer = _open(c)
     resp = c.post(f"/services/box/config/pushes/{gone}/restore", json={"confirmed": True})
     assert resp.status_code == 410 and resp.json()["error"] == "HistoryPruned"

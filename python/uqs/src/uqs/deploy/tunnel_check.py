@@ -300,7 +300,7 @@ def run(
         p = tunnel_plan.plan(r.name, r.host, r.connect_timeout,
                              tunnel_plan.discover(r, runtime_name, runner),
                              selected, local, offset, report["release"],
-                             tunnel_plan.is_inspection(r, root))  # fmt: skip
+                             tunnel_plan.is_inspection(r, root), runtime_name)  # fmt: skip
     except tunnel_plan.TunnelPlanError as exc:
         report.update(category=exc.kind, error=scrub(str(exc)))
         return report

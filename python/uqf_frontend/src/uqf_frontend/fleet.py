@@ -118,28 +118,30 @@ class KolaFleet:
         proc = self._by_name.get(process)
         if proc is None:
             return ProcessResult(process=process, ok=False, error="not a configured process")
+        client = self._client(proc.host, proc.port)
         try:
-            return ProcessResult(
-                process=process,
-                ok=True,
-                value=self._client(proc.host, proc.port).call(program, *args),
-            )
+            return ProcessResult(process=process, ok=True, value=client.call(program, *args))
         except Exception as exc:
             # Deliberately broad: any failure reaching one process is reported
             # against that process so the fan-out continues.
             return ProcessResult(process=process, ok=False, error=str(exc))
+        finally:
+            # a throwaway client leaves no handle behind: the licence caps a
+            # process at 16, and a pooled one lived until the next GC (O01)
+            client.close()
 
     def per_process(self, program: str, *args: Any) -> list[ProcessResult]:
         return concurrently(lambda name: self.one(name, program, *args), self.processes)
 
     def probe(self, host: str, port: int, program: str, *args: Any) -> ProcessResult:
         label = f"{host}:{port}"
+        client = self._client(host, port)
         try:
-            return ProcessResult(
-                process=label, ok=True, value=self._client(host, port).call(program, *args)
-            )
+            return ProcessResult(process=label, ok=True, value=client.call(program, *args))
         except Exception as exc:
             return ProcessResult(process=label, ok=False, error=str(exc))
+        finally:
+            client.close()
 
 
 class FakeFleet:

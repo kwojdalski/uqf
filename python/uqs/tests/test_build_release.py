@@ -676,10 +676,37 @@ def test_a_bundle_folder_edit_makes_the_build_dirty(tmp_path):
     folder = tmp_path / "sidecars/lob"
     assert payload.dirty_under(folder) is False
     (folder / "a.q.swp").write_text("swap\n")
-    assert payload.dirty_under(folder) is False, "an untracked file is not an edit"
+    assert payload.dirty_under(folder) is False, "a swap file is not shipped"
+    (folder / "lob_new.q").write_text("b:1\n")
+    assert payload.dirty_under(folder) is True, "an untracked job file is installed (D09)"
+    (folder / "lob_new.q").unlink()
     (folder / "a.q").write_text("a:2\n")
     assert payload.dirty_under(folder) is True
     assert payload.dirty_under(tmp_path / "nowhere") is False
+
+
+def test_an_untracked_file_in_a_wheels_sources_makes_the_build_dirty(tmp_path):
+    """J01: the wheel is built from the working tree, so an untracked module or a
+    scratch .env under python/uqs/src shipped in it as dirty: false."""
+    import subprocess
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "x@example.com")
+    git("config", "user.name", "x")
+    src = tmp_path / "python/uqs/src/uqs"
+    src.mkdir(parents=True)
+    (src / "a.py").write_text("a = 1\n")
+    git("add", ".")
+    git("commit", "-qm", "c")
+    assert payload.untracked_in_wheels(tmp_path) == []
+    (src / "scratch.env").write_text("TOKEN=x\n")
+    assert payload.untracked_in_wheels(tmp_path) == ["python/uqs/src/uqs/scratch.env"]
+    assert payload.revision(tmp_path)[1] is False, "revision looks at tracked files only"
+    with pytest.raises(artifact.ReleaseError, match="uncommitted"):
+        build_checks.checked(tmp_path, "uqf")
 
 
 def test_checked_refuses_a_dirty_bundle_the_tree_check_cannot_see(tmp_path, monkeypatch):

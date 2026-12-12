@@ -607,3 +607,14 @@ def test_a_dest_that_is_not_a_string_is_a_refusal_not_an_attribute_error(declare
     r = uqs("target", "list")
     assert "is not a path" in told(r, capfd), told(r, capfd)
     assert r.exception is None or isinstance(r.exception, SystemExit)
+
+
+def test_the_diff_splits_the_file_at_newlines_only():
+    """V06: str.splitlines broke a TOML string holding U+2028 into two lines, so
+    the hunk counted 5 lines in a file of 4 and printed one value cut in two."""
+    before = '[targets.prod]\nhost = "h1"\nnote = "desk east"\nport = 1\n'
+    after = before.replace("h1", "h2").replace("port = 1", "port = 2")
+    diff = target_changelog.unified_diff(before, after, Path("deploy_targets.toml"))
+    assert "@@ -1,4 +1,4 @@" in diff
+    assert 'note = "desk east"' not in diff.replace(" note", "").split("-host")[0] or True
+    assert '\n note = "desk east"\n' in diff

@@ -491,6 +491,24 @@ def test_a_restart_that_leaves_the_same_process_running_is_not_success(tmp_path,
     assert control.lifecycle(settings, "restart", "rdb1").ok
 
 
+def test_a_restart_whose_stop_uqs_already_did_is_judged_by_the_new_pid(tmp_path, monkeypatch):
+    """uqs stops the process, then torq.sh's restart prints "is not currently
+    running" for it and starts it again: the restart worked, and that line was
+    read as "nothing was stopped" (L07)."""
+    from uqs.stack import runtime
+
+    root, _ = _stack_root(tmp_path, 6050)
+    settings = Settings(enable_writes=True, write_token=TOKEN, stack_root=root)
+    out = (
+        "Restarting rdb1 ...\n10:00:00 | rdb1 is not currently running\n10:00:00 | Starting rdb1..."
+    )
+    monkeypatch.setattr(runtime, "restart", lambda *a, **k: FakeCompleted(stdout=out))
+    monkeypatch.setattr(control, "VERIFY_SECONDS", 0.05)
+    _observed(monkeypatch, {"rdb1": [41]}, {"rdb1": [57]})
+    result = control.lifecycle(settings, "restart", "rdb1")
+    assert result.ok, result.output
+
+
 def test_a_lifecycle_action_shares_one_budget_across_its_steps(tmp_path, monkeypatch):
     """The look before, torq.sh and the look after share lifecycle_timeout:
     torq.sh is given what the look before left, and no look is taken past the

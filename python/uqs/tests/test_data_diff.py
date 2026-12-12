@@ -226,7 +226,9 @@ def report(outcome: str, **kw) -> dict:
 
 
 @contextmanager
-def _reached(name: str, user: str, passwd: str, paths=None) -> Iterator[data_diff.Endpoint]:
+def _reached(
+    name: str, user: str, passwd: str, paths=None, base_port=None
+) -> Iterator[data_diff.Endpoint]:
     yield data_diff.Endpoint(name, "localhost:1")
 
 
@@ -316,11 +318,17 @@ def test_a_command_that_names_nothing_to_compare_is_refused(monkeypatch, extra, 
 # ------------------------------------------------------------- reaching a side
 
 
+def _ports_17007(paths, base_port=None):
+    return {"gateway1": "17007"}
+
+
 def test_a_local_stack_that_is_down_is_an_unavailable_side(monkeypatch):
     monkeypatch.setattr(
-        diff_endpoints.listing, "configured_ports", lambda paths: {"gateway1": "17007"}
+        diff_endpoints.listing,
+        "configured_ports",
+        _ports_17007,
     )
-    monkeypatch.setattr(diff_endpoints.alive, "running", lambda paths: set())
+    monkeypatch.setattr(diff_endpoints.alive, "running", lambda paths, base_port=None: set())
     with diff_endpoints.reach("local", "u", "p") as ep:
         assert ep == data_diff.Endpoint(
             "local", error="gateway1 on this machine: gateway1 is not running - start it with "
@@ -332,20 +340,47 @@ def test_the_start_advice_names_the_runtime_the_diff_ran_under(monkeypatch):
     """I04: `uqs start gateway1` pasted bare started the default runtime's gateway."""
     monkeypatch.setenv("UQS_RUNTIME", "crypto")
     monkeypatch.setattr(
-        diff_endpoints.listing, "configured_ports", lambda paths: {"gateway1": "17007"}
+        diff_endpoints.listing,
+        "configured_ports",
+        lambda paths, base_port=None: {"gateway1": "17007"},
     )
-    monkeypatch.setattr(diff_endpoints.alive, "running", lambda paths: set())
+    monkeypatch.setattr(diff_endpoints.alive, "running", lambda paths, base_port=None: set())
     with diff_endpoints.reach("local", "u", "p") as ep:
         assert "`uqs --runtime crypto start gateway1`" in str(ep.error)
 
 
 def test_a_running_local_stack_is_its_gateways_port(monkeypatch):
     monkeypatch.setattr(
-        diff_endpoints.listing, "configured_ports", lambda paths: {"gateway1": "17007"}
+        diff_endpoints.listing,
+        "configured_ports",
+        _ports_17007,
     )
-    monkeypatch.setattr(diff_endpoints.alive, "running", lambda paths: {"gateway1"})
+    monkeypatch.setattr(diff_endpoints.alive, "running", lambda paths, base_port=None: {"gateway1"})
     with diff_endpoints.reach("local", "u", "p") as ep:
         assert ep == data_diff.Endpoint("local", "localhost:17007")
+
+
+def test_the_local_side_is_the_stack_at_the_base_port_given(monkeypatch):
+    """V01: `local` was always the runtime's default base port, so a stack
+    started with --base-port was 'not running' and another stack's gateway on the
+    default ports would have been diffed in its place."""
+    seen = []
+
+    def ports(paths, base_port=None):
+        seen.append(("ports", base_port))
+        return {"gateway1": str((base_port or 6000) + 7)}
+
+    def running(paths, base_port=None):
+        seen.append(("running", base_port))
+        return {"gateway1"} if base_port == 48000 else set()
+
+    monkeypatch.setattr(diff_endpoints.listing, "configured_ports", ports)
+    monkeypatch.setattr(diff_endpoints.alive, "running", running)
+    with diff_endpoints.reach("local", "u", "p", base_port=48000) as ep:
+        assert ep == data_diff.Endpoint("local", "localhost:48007")
+    assert seen == [("ports", 48000), ("running", 48000)]
+    with diff_endpoints.reach("local", "u", "p", base_port=48100) as ep:
+        assert "uqs start gateway1 --base-port 48100" in ep.error
 
 
 def test_an_undeclared_target_is_refused_not_reported(monkeypatch):
@@ -515,7 +550,7 @@ def test_the_command_end_to_end_on_fixture_targets(fixture_targets, monkeypatch)
     sides = {"local": fixture_targets("local"), "prod": fixture_targets("prod", "changed")}
 
     @contextmanager
-    def reached(name, user, passwd, paths=None):
+    def reached(name, user, passwd, paths=None, base_port=None):
         yield sides[name]
 
     monkeypatch.setattr(diff_endpoints, "reach", reached)

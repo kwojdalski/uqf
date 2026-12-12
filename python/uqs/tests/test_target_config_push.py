@@ -171,6 +171,43 @@ def test_urllib_reads_an_error_answer_and_a_refused_connection_is_lost():
         portal_http.urllib_send("PUT", url, {}, b"bytes", 5.0)
 
 
+def test_a_redirect_to_another_origin_is_not_followed_and_gets_no_token():
+    """The write token goes only to the --api given: a redirect (an auth
+    proxy, a moved service) is reported, never followed (J03)."""
+    seen: list[str | None] = []
+
+    class Target(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - http.server's name
+            seen.append(self.headers.get("Authorization"))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, format, *args):  # noqa: A002 - the stdlib's name
+            pass
+
+    other = http.server.HTTPServer(("127.0.0.1", 0), Target)
+
+    class Redirect(Target):
+        def do_GET(self):  # noqa: N802 - http.server's name
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{other.server_port}/login")
+            self.end_headers()
+
+    api = http.server.HTTPServer(("127.0.0.1", 0), Redirect)
+    for server in (api, other):
+        threading.Thread(target=server.handle_request, daemon=True).start()
+    headers = {"Authorization": "Bearer faketoken"}
+    reply = portal_http.urllib_send(
+        "GET", f"http://127.0.0.1:{api.server_port}/services", headers, None, 5.0
+    )
+    api.server_close()
+    other.server_close()
+    assert reply.status == 302 and "not followed" in reply.payload["detail"]
+    assert f":{other.server_port}/login" in reply.payload["detail"]
+    assert seen == [], "the other origin must not be reached at all"
+
+
 @pytest.mark.parametrize(
     ("status", "error", "outcome"),
     [
