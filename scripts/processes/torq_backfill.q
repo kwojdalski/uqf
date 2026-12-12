@@ -393,6 +393,9 @@
             `source`file!(c`source;$[`adopted~c`source; 1_string fallback; "this process type's own"])]];
  }[];
 
+/ Discovery connects a process to the types in .servers.CONNECTIONS only; a backfill's is empty, so it would
+/ register for nothing and reload_hdb would find no HDB to tell (#3506).
+.qtorq.connect_hdbs[];
 .qetl.log.ch.dbg[`ipc;"registering with discovery";()!()];
 {[t0]
   .servers.startup[];
