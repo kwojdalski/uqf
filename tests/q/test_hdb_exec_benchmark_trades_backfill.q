@@ -165,6 +165,27 @@
     none:.qt.qpipe.job.hdb_exec_benchmark_trades_backfill.with_hdb {.qpipe.source.hdb_exec_benchmark_trades.query[.qt.qpipe.job.hdb_exec_benchmark_trades_backfill.hdb;2026.09.19D00:00:00;2026.09.20D00:00:00]};
     .qunit.assertEquals[(count none`crypto_public_trades;count none`market_data);(0;0);"a window with no prints reads no books"]};
 
+/ The scenario's books with a venue's side withdrawn now and then: every other book of V2 on X (not its first) has no bid, so the venue's latest book is often one-sided
+/ and its previous one (two seconds before) is two-sided.
+.qt.qpipe.job.hdb_exec_benchmark_trades_backfill.withdrawn:{[]
+    b:.qt.qpipe.job.hdb_exec_benchmark_trades_backfill.scenario[];
+    ix:exec i from b where sym=`X, source=`V2;
+    update bid:0n from b where i in ix where 1=(til count ix) mod 2}
+
+.qt.qpipe.job.hdb_exec_benchmark_trades_backfill.test_a_venue_with_a_withdrawn_side_is_read_through_its_last_two_sided_book:{[t]
+    b:.qt.qpipe.job.hdb_exec_benchmark_trades_backfill.withdrawn[];
+    .qunit.assertTrue[0<sum null b`bid;"the scenario has one-sided books"];
+    had:{[nm] $[nm in key `.; (1b;get nm); (0b;::)]} each `crypto_public_trades`market_data;
+    `crypto_public_trades set update date:`date$source_time from .qpipe.source.hdb_exec_benchmark_trades.raw_trades[];
+    `market_data set .qt.support.stand_in_market_data update market:`crypto from b;
+    r:@[{.qpipe.source.hdb_exec_benchmark_trades.query[.qt.qpipe.job.hdb_exec_benchmark_trades_backfill.hdb;2026.09.17D00:00:00;2026.09.18D00:00:00]};::;{[e] `threw,e}];
+    {[nm;k] $[first k; nm set last k; ![`.;();0b;enlist nm]]}'[`crypto_public_trades`market_data;had];
+    .qunit.assertTrue[99h=type r;"the query ran"];
+    from_read:.qpipe.transform.exec_benchmark.trade_rows[r`crypto_public_trades;r`market_data];
+    from_all:.qpipe.transform.exec_benchmark.trade_rows[r`crypto_public_trades;b];
+    .qunit.assertTrue[(count from_all)>0;"a real series"];
+    .qunit.assertEquals[.qt.qpipe.job.hdb_exec_benchmark_trades_backfill.norm from_read;.qt.qpipe.job.hdb_exec_benchmark_trades_backfill.norm from_all;"the twin judges a print against each venue's last two-sided book, as the live job does"]};
+
 .qt.qpipe.job.hdb_exec_benchmark_trades_backfill.test_complete_through_is_the_books_reach_less_the_furthest_horizon_and_never_a_wrapped_instant:{[t]
     .qunit.assertEquals[.qpipe.source.hdb_exec_benchmark_trades.complete_through[{2026.09.17D12:00:00}];2026.09.17D12:00:00-0D00:01:00;"the books' reach less the minute the reversion reads on; the prints reach as far"];
     .qunit.assertEquals[.qpipe.source.hdb_exec_benchmark_trades.complete_through[{-0Wp}];-0Wp;"an HDB with no books vouches for nothing, not a far-future instant"]};

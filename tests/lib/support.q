@@ -89,12 +89,17 @@
 
 // market_data rows as an HDB holds them (#2288), for a stand-in that runs queries in this process:
 // sorted by sym, source, source_time, a `date` column in place of the partition, and `rid`, each row's
-// position in its date's partition. Tests that stand a table in for the mapped HDB build it with this.
+// position in its date's partition, and, when the rows carry bid and ask, `two_sided_rid`, the pointer of the
+// condition two_sided as the partition writer stores it (a position in the date's partition). Tests that stand a
+// table in for the mapped HDB build it with this.
 // @param rows market_data rows with source_time, sym, source, bid, ask and clock
 // @return the rows in the order and with the columns a partition has
 .qt.support.stand_in_market_data:{[rows]
     t:`sym`source`source_time xasc update date:`date$source_time from rows;
-    update rid:til count i by date from t}
+    t:update rid:til count i by date from t;
+    $[all `bid`ask in cols t;
+        `sym`source`source_time xasc raze {[t;d] .qetl.mapped.with_pointers[`market_data;select from t where date=d;enlist `two_sided]}[t] each distinct t`date;
+        t]}
 
 // A genuinely empty etl_coverage ledger, whatever shape it currently has.
 //
