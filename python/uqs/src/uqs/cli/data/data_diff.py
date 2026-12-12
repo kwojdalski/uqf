@@ -23,7 +23,7 @@ from uqs.cli.common.q_login import DEFAULT_USER, QPasswordEnvOpt, QUserOpt, q_pa
 from uqs.cli.common.range_options import DateOpt, LastOpt, RangeFromOpt, RangeToOpt
 from uqs.cli.common.renames import SLICE, refused
 from uqs.cli.common.safety import ReadOnly
-from uqs.cli.common.shared import _die, _paths, console, data_app
+from uqs.cli.common.shared import BasePortOpt, _die, _paths, console, data_app
 from uqs.cli.data.hdb_scope import tables_given
 from uqs.deploy import diff_endpoints
 from uqs.paths import UqsError
@@ -140,6 +140,7 @@ def diff(
             "coverage key such as a symbol, not a date",
         ),
     ] = None,
+    base_port: BasePortOpt = None,
     user: QUserOpt = DEFAULT_USER,
     password_env: QPasswordEnvOpt = None,
     as_json: DiffJson = False,
@@ -163,7 +164,7 @@ def diff(
         report = diff_endpoints.run(
             _paths(), left, right, tables_given(table), window,
             filters=filters, limit=limit, source_version=source_version,
-            partition=partition, user=user, passwd=passwd,
+            partition=partition, user=user, passwd=passwd, base_port=base_port,
         )  # fmt: skip
     except UqsError as exc:
         _die(exc)

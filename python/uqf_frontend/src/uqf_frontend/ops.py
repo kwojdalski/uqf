@@ -39,6 +39,18 @@ from uqf_frontend.routes.common import _wire
 #: process cannot be asked what its clock said an hour ago.
 UTC_SHIFT = '`timespan$900000000000j*floor .5+("j"$.z.p-@[{.proc.cp[]};::;.z.p])%900000000000f'
 
+
+def _in_utc(table: str) -> str:
+    """The q expression *table* with every timestamp column shifted to UTC
+    (`UTC_SHIFT`): for the views of a table a process stamped with
+    `.proc.cp[]`, whose columns are local time under `-localtime 1` (V03)."""
+    return (
+        "{[o;x] "
+        'x:{[o;x;c] @[x;c;+;o]}[o]/[x;exec c from meta x where t="p"]; x}'
+        f"[{UTC_SHIFT}; {table}]"
+    )
+
+
 #: Pending and running queries on the gateway, with the status it derives
 #: from a null submittime. Read on the gateway itself.
 #:
@@ -48,7 +60,7 @@ UTC_SHIFT = '`timespan$900000000000j*floor .5+("j"$.z.p-@[{.proc.cp[]};::;.z.p])
 #: every query this frontend causes. kola cannot decode a general list in a
 #: column ("Not supported nested list - k type 0"), so the view failed exactly
 #: while queries were pending: the same trap SERVERS avoids below.
-QUEUE = "update query:{$[10h=type x;x;-3!x]} each query from .gw.getqueue[]"
+QUEUE = _in_utc("update query:{$[10h=type x;x;-3!x]} each query from .gw.getqueue[]")
 
 #: Registered backend handles and their up/in-use state.
 #:
@@ -59,7 +71,7 @@ QUEUE = "update query:{$[10h=type x;x;-3!x]} each query from .gw.getqueue[]"
 #: Dropping that one column is what makes the rest of the table readable -
 #: the alternative is the whole view failing because of a field no ops
 #: dashboard displays anyway.
-SERVERS = "delete attributes from 0!.gw.servers"
+SERVERS = _in_utc("delete attributes from 0!.gw.servers")
 
 #: Currently connected clients, as the GATEWAY sees them.
 #:
@@ -72,7 +84,7 @@ SERVERS = "delete attributes from 0!.gw.servers"
 #: listed every client that had ever connected, and a handle q had since
 #: reused appeared once per past owner. Only the latest row per handle, and
 #: only handles still open (`.z.W`), are connected now.
-CLIENTS = "0!select by clienth from .gw.clients where clienth in key .z.W"
+CLIENTS = _in_utc("0!select by clienth from .gw.clients where clienth in key .z.W")
 
 #: Clients connected to ONE process, from TorQ's own per-process client table.
 #:
@@ -112,9 +124,9 @@ CLIENTS = "0!select by clienth from .gw.clients where clienth in key .z.W"
 #: The question is who is connected; the table's history is TorQ's, kept for
 #: its own cleanup. The timestamp columns are UTC (`UTC_SHIFT`).
 PROCESS_CLIENTS = (
-    "$[`clients in key `; {[o;x] "
-    'x:{[o;x;c] @[x;c;+;o]}[o]/[x;exec c from meta x where t="p"]; x}'
-    f"[{UTC_SHIFT}; delete w from select from 0!.clients.clients where not null w]; ()]"
+    "$[`clients in key `; "
+    + _in_utc("delete w from select from 0!.clients.clients where not null w")
+    + "; ()]"
 )
 
 #: This process's own query log, newest first, capped.

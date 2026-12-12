@@ -327,10 +327,12 @@ def _verify(
 
     if not before:
         return ()
+    # a restart's stop is uqs's own, done before torq.sh runs: torq.sh then
+    # finds nothing to stop, which says nothing - the new pid decides (L07)
     problems = [
         f"{name} was running (pid {before[name][-1]}) at base port {base_port}, but torq.sh "
         f"reported it not running - nothing was stopped"
-        for name in _NOT_RUNNING.findall(output)
+        for name in (_NOT_RUNNING.findall(output) if action == "stop" else [])
         if before.get(name)
     ]
     if problems:

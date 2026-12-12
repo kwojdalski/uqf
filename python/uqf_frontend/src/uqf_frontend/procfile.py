@@ -19,6 +19,7 @@ None, reported as undetermined, rather than to the base port.
 from __future__ import annotations
 
 import csv
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,6 +37,7 @@ class DeclaredProcess:
     #: Whether `torq.sh start all` brings it up. A process with
     #: startwithall=0 being down is expected, not a fault - tap1 is the
     #: example in this repo - so the health view must not report it as one.
+    #: Under a profile start it is the deployment set that says (`read`).
     start_with_all: bool
 
 
@@ -48,8 +50,16 @@ def resolve_port(raw: str, base_port: int) -> int | None:
     return portexpr.resolve(raw, {"KDBBASEPORT": str(base_port)})
 
 
-def read(path: Path, base_port: int) -> list[DeclaredProcess]:
-    """Parse process.csv. Rows without a procname are skipped as malformed."""
+def read(
+    path: Path, base_port: int, deployment: Collection[str] | None = None
+) -> list[DeclaredProcess]:
+    """Parse process.csv. Rows without a procname are skipped as malformed.
+
+    *deployment* is the set a profile start recorded (uqs.stack.deployment):
+    when one exists, the processes the stack runs are exactly its members, and
+    a row's `start_with_all` says whether the deployment runs it - whatever its
+    startwithall column says (N03). None: no profile start, the column decides.
+    """
     if not path.is_file():
         raise FileNotFoundError(f"no process.csv at {path}")
 
@@ -65,7 +75,9 @@ def read(path: Path, base_port: int) -> list[DeclaredProcess]:
                     proctype=(row.get("proctype") or "").strip() or "unknown",
                     host=(row.get("host") or "localhost").strip() or "localhost",
                     port=resolve_port(row.get("port") or "", base_port),
-                    start_with_all=(row.get("startwithall") or "").strip() == "1",
+                    start_with_all=procname in deployment
+                    if deployment is not None
+                    else (row.get("startwithall") or "").strip() == "1",
                 )
             )
     return out

@@ -23,6 +23,7 @@ discovered, and its streamer beside it on sys.path.
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import os
 import sys
@@ -460,11 +461,13 @@ def test_the_streamer_script_it_launches_exists():
     assert runner.is_file(), f"the streamer databento_feed launches is missing: {runner}"
 
 
-def test_its_pid_file_is_where_uqs_kept_it(tmp_path):
-    """The same file on disk as before the move (#1776): a feed started by an
-    older uqs is still found, and stopped, by this one."""
+def test_its_pid_file_is_the_runtimes_own(tmp_path):
+    """Under the runtime's data, so one runtime's feed neither blocks nor is
+    stopped by another's (W03); a pid file in the checkout was every runtime's."""
     paths = _paths(tmp_path)
-    assert databento_feed.pid_path(paths) == paths.orchestrator_dir / "databento_feed.pid"
+    assert databento_feed.pid_path(paths) == paths.torqdata / "databento_feed.pid"
+    other = dataclasses.replace(paths, torqdata=tmp_path / "output" / "uqs-crypto")
+    assert databento_feed.pid_path(other) != databento_feed.pid_path(paths)
 
 
 def test_the_connector_runs_from_its_installed_copy():
