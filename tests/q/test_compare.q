@@ -81,6 +81,17 @@
     .qunit.assertEquals[(v`outcome;v`unpaired;count v`rows);(`equal_in_sample;2j;0);"deals 2 and 4 each in one sample only: not judged"];
     .qunit.assertTrue[v[`label] like "*(2 keys in one sample only, not judged)";"and counted in the label"]};
 
+.qt.qetl.compare.test_a_side_read_whole_that_lacks_keys_the_cut_side_holds_differs:{[t]
+    d:.qt.qetl.compare.deals[];
+    empty:.qt.qetl.compare.target[enlist[`demo_deals]!enlist 0#d;.qt.qetl.compare.whole];
+    v:first .qt.qetl.compare.cmp[empty;.qt.qetl.compare.same[];enlist[`limit]!enlist 3j]`tables;
+    .qunit.assertEquals[(v`outcome;v`truncated;v`read);(`differs;1b;0 3j);"an empty side is not equal to a full one"];
+    .qunit.assertEquals[distinct (v`rows)`kind;enlist `only_right;"the three rows the empty side lacks"];
+    part:.qt.qetl.compare.target[enlist[`demo_deals]!enlist select from d where deal_id in 1 2;.qt.qetl.compare.whole];
+    w:first .qt.qetl.compare.cmp[part;.qt.qetl.compare.same[];enlist[`limit]!enlist 3j]`tables;
+    .qunit.assertEquals[(w`outcome;w`unpaired);(`differs;0j);"keys 1 and 2 pair; the whole side lacks deal 3"];
+    .qunit.assertEquals[(w`rows)`kind;enlist `only_right;"deal 3, held by the cut side alone"]};
+
 / --- a table with no declared key (#2065) --------------------------------
 
 / Five ticks of a table no producer declares a key for, as the plant holds it.
