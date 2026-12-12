@@ -36,7 +36,16 @@ _RELOADING_MARKERS = (
     "unable to query multiple servers during eod reload",
     "query did not return prior to eod reload",
 )
-_TIMEOUT_MARKERS = ("timeout", "timed out")
+#: TorQ's own "query has exceeded specified timeout value", q's `query timeout`
+#: and an OS "timed out". A bare "timeout" matched `timeouts+1` (an undefined
+#: name) and "no timeout configured" as the gateway's timeout firing (Y02).
+_TIMEOUT_MARKERS = ("query timeout", "exceeded specified timeout", "timed out")
+#: How kola words its own read timeout (UQF_FRONTEND_TIMEOUT_SECONDS): the
+#: socket's EAGAIN, errno 35 on macOS and 11 on Linux.
+_READ_TIMEOUT_MARKERS = ("os error 35", "os error 11)", "temporarily unavailable", "would block")
+#: A connect that was reset: what a process past its licence connection cap
+#: does to a new handle (errno 54 on macOS, 104 on Linux) (Y06).
+_RESET_MARKERS = ("reset by peer", "os error 54", "os error 104")
 #: How kola words a q answer it cannot decode ("Not supported nested list -
 #: k type 0.", "Not supported k type 100"), as opposed to an error q raised.
 _UNDECODABLE_MARKERS = ("not supported",)
@@ -160,7 +169,10 @@ class KolaGateway:
         #: What a refused connection calls the far end: a fleet probe reaches
         #: an rdb or a tickerplant, not the gateway (FRONTPY-6).
         self._noun = noun
-        self._connect = connect or self._kola_connect
+        # None, not `self._kola_connect`: a bound method stored on self is a
+        # reference cycle, which kept every per-call client's socket open
+        # until a generation-2 collection (O01).
+        self._connect = connect
         self._idle: list[Any] = []
         self._pool_address: tuple[str, int] | None = None
         self._lock = threading.Lock()
@@ -198,7 +210,7 @@ class KolaGateway:
             )
         with self._lock:
             if self._data is None:
-                connect = None if self._connect == self._kola_connect else self._connect
+                connect = self._connect
                 self._data = type(self)(
                     s,
                     connect,
@@ -241,7 +253,7 @@ class KolaGateway:
             _close(q)
         # Outside the lock: a slow connect must not stall requests that have
         # an idle handle waiting.
-        return self._connect()
+        return (self._connect or self._kola_connect)()
 
     def _checkin(self, q: Any, address: tuple[str, int] | None = None) -> None:
         with self._lock:
@@ -287,13 +299,24 @@ class KolaGateway:
             # nothing about where the setting lives - so the reader is left
             # guessing at a package they did not write. A refused login is
             # configuration, not an outage: no retry fixes it (FRONTPY-3).
-            refused = any(m in str(exc).lower() for m in _LOGIN_REFUSED_MARKERS)
-            raise (GatewayLoginUnusable if refused else GatewayUnavailable)(
-                f"{self._noun} at {host}:{port} "
-                f"{'refused the login' if refused else 'is not reachable'}: {exc} "
-                f"(set UQF_FRONTEND_STACK_ROOT, and {self._login_variable} / _PASSWORD "
+            text = str(exc).lower()
+            refused = any(m in text for m in _LOGIN_REFUSED_MARKERS)
+            if not refused and any(m in text for m in _RESET_MARKERS):
+                # The address and login were right: the far end took the
+                # connection and reset it, which is what a process at its
+                # licence connection cap does to a new handle (Y06).
+                raise GatewayUnavailable(
+                    f"{self._noun} at {host}:{port} reset the connection: {exc} - it is "
+                    f"probably at its licence connection cap; see its open handles"
+                ) from exc
+            hint = (
+                f" (set UQF_FRONTEND_STACK_ROOT, and {self._login_variable} / _PASSWORD "
                 f"for the login this connection uses; the local demo stack's are "
                 f"{_DEMO_LOGINS.get(self._login_variable, 'its own')})"
+            )
+            raise (GatewayLoginUnusable if refused else GatewayUnavailable)(
+                f"{self._noun} at {host}:{port} "
+                f"{'refused the login' if refused else 'is not reachable'}: {exc}{hint}"
             ) from exc
         return q
 
@@ -342,6 +365,11 @@ def _classify(exc: Exception) -> Exception:
     # the timeout: a read that timed out is a timeout, whatever class kola
     # gives it.
     if type(exc).__name__ == "KolaIOError":
+        if any(m in message for m in _READ_TIMEOUT_MARKERS):
+            return QueryTimedOut(
+                f"the query ran past the frontend's own timeout "
+                f"(UQF_FRONTEND_TIMEOUT_SECONDS) and was given up on: {exc}"
+            )
         return GatewayUnavailable(f"the gateway connection failed and will be reopened: {exc}")
     if any(m in message for m in _RELOADING_MARKERS):
         return GatewayReloading(f"the gateway is reloading and is refusing queries: {exc}")
