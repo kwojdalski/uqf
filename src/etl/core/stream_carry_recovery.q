@@ -149,9 +149,11 @@
 .qetl.job.stream.mark_first_start:{[job;today]
     if[null today; :0b];
     if[.qetl.job.stream.once.active; :0b];
-    if[not ()~key hsym `$.qetl.job.stream.carry_marker_path job; :0b];
-    @[{[day;j] .qetl.job.bounded.state.durable_set[.qetl.job.stream.carry_marker_path[j];([] last_end_of_day:enlist day-1)]; 1b}[today];job;
-        {[j;e] .qetl.log.ch.warn[`eod;"could not record the day this job first started on";(enlist[`job]!enlist j),enlist[`error]!enlist e]; 0b}[job]]}
+    / under the trap: a marker that cannot be written costs the marker, not the start
+    @[{[day;j] p:.qetl.job.stream.carry_marker_path j;
+        if[not ()~key hsym `$p; :0b];
+        .qetl.job.bounded.state.durable_set[p;([] last_end_of_day:enlist day-1)]; 1b}[today];job;
+        {[j;e] $[e like "status_dir:*"; ::; .qetl.log.ch.warn[`eod;"could not record the day this job first started on";(enlist[`job]!enlist j),enlist[`error]!enlist e]]; 0b}[job]]}  / no status directory: no state is kept at all, said nowhere
 
 / Before a carrying job replays today's log, rebuild what an end of day it
 / was down for left out (#1072). The snapshot is written by a job RUNNING at
