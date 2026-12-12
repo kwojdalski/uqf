@@ -10,6 +10,7 @@ as `data migrate`'s HDB schema migration (#1737).
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -68,6 +69,8 @@ _RUN_COLUMNS = (
     "started_at",
     "ended_at",
 )
+#: A list's columns: the days a run over separate days was given, not only its span (#3481).
+_LISTED_COLUMNS = (*_RUN_COLUMNS, "dates")
 _FACT_COLUMNS = ("run_id", "dataset", "range_from", "range_to", "label", "text")
 
 
@@ -135,6 +138,8 @@ def _found(run_id: str, attach: str | None) -> tuple[list[dict], list[dict], Pat
 def _cell(value: object) -> str:
     """A ledger value for display: a null - a run that never finished has no
     counts - as blank. Text, never markup: a fact may hold `[/mnt/src]`."""
+    if isinstance(value, list):
+        return escape(" ".join(map(str, value)))
     return "" if value is None else escape(str(value))
 
 
@@ -187,7 +192,8 @@ def list_runs(
     runs that ended with work left too - stopped, partial or failed - which the
     same backfill command again resumes.
 
-    A time range keeps the runs whose window overlaps it, and the
+    A time range keeps the runs whose window overlaps it - a run of separate days (`--date`
+    twice or more) only on those days, which the `dates` column names - and the
     list takes every listing's flags: --export, --sort, --reverse, -i.
     """
     try:
@@ -198,14 +204,14 @@ def list_runs(
         rows = _sorted_items(rows, sort, reverse, _RUN_COLUMNS)
     except UqsError as exc:
         _die(exc)
-    _export([_record(r, _RUN_COLUMNS) for r in rows], export)
+    _export([_record(r, _LISTED_COLUMNS) for r in rows], export)
     if as_json:
-        emit({"runs": [_record(r, _RUN_COLUMNS) for r in rows]})
+        emit({"runs": [_record(r, _LISTED_COLUMNS) for r in rows]})
         return
     if unfinished:
-        _print("unfinished runs", rows, _RUN_COLUMNS, "no unfinished runs", interactive)
+        _print("unfinished runs", rows, _LISTED_COLUMNS, "no unfinished runs", interactive)
     else:
-        _print("runs", rows, _RUN_COLUMNS, "no runs recorded", interactive)
+        _print("runs", rows, _LISTED_COLUMNS, "no runs recorded", interactive)
 
 
 def _overlaps(row: dict, window: timerange.TimeRange) -> bool:
@@ -219,8 +225,21 @@ def _overlaps(row: dict, window: timerange.TimeRange) -> bool:
     lo, hi = row.get("range_from"), row.get("range_to")
     if not lo or not hi:
         return False
-    start = stack_runs.ledger_moment(str(lo))
-    end = stack_runs.ledger_moment(str(hi), upper=True)
+    if row.get("dates"):
+        # a run of separate days did nothing between them: it meets a window only on its days
+        return any(
+            _meets(_day_start(d), _day_start(d) + timedelta(days=1), window) for d in row["dates"]
+        )
+    return _meets(
+        stack_runs.ledger_moment(str(lo)), stack_runs.ledger_moment(str(hi), upper=True), window
+    )
+
+
+def _day_start(day: str) -> datetime:
+    return datetime.fromisoformat(day).replace(tzinfo=UTC)
+
+
+def _meets(start: datetime, end: datetime, window: timerange.TimeRange) -> bool:
     return (window.end is None or start < window.end) and (
         window.start is None or end > window.start
     )

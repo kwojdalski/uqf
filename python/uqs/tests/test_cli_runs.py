@@ -6,6 +6,8 @@ needs q; these need none.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from typer.testing import CliRunner
 
@@ -277,3 +279,40 @@ def test_runs_py_carries_no_schema_classification_of_its_own():
     src = inspect.getsource(stack_runs)
     assert "_WOULD_MIGRATE" not in src
     assert "previous_schema" not in src and "run_schema" not in src
+
+
+# --- a run of separate days is not the days between them (#3481) -----------------------------
+
+_DAYS_RUN = {
+    "run_id": "d",
+    "range_from": "2026-12-01T00:00:00.000000000",
+    "range_to": "2026-12-04T00:00:00.000000000",
+    "dates": ["2026-12-01", "2026-12-03"],
+}
+
+
+@pytest.mark.parametrize(
+    ("day", "meets"),
+    [("2026-12-01", True), ("2026-12-02", False), ("2026-12-03", True), ("2026-12-04", False)],
+)
+def test_a_run_of_separate_days_meets_only_its_days(day, meets):
+    from uqs import timerange
+
+    window = timerange.resolve(None, None, day, None, open_ended=True)
+    assert cli_runs._overlaps(_DAYS_RUN, window) is meets
+    # the same span as a plain range meets every day in it
+    assert cli_runs._overlaps({**_DAYS_RUN, "dates": []}, window) is (day != "2026-12-04")
+
+
+def test_list_json_names_the_days_a_run_ran(monkeypatch):
+    monkeypatch.setattr(stack_runs, "history", lambda paths: [_DAYS_RUN])
+    result = runner.invoke(cli.app, ["job", "runs", "list", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["runs"][0]["dates"] == ["2026-12-01", "2026-12-03"]
+    result = runner.invoke(cli.app, ["job", "runs", "list", "--date", "2026-12-02", "--json"])
+    assert json.loads(result.output)["runs"] == []
+
+
+def test_the_dates_fact_text_is_read_as_days():
+    assert stack_runs.days_of("2026.10.19 2026.11.04") == ["2026-10-19", "2026-11-04"]
+    assert stack_runs.days_of("") == stack_runs.days_of(None) == []

@@ -51,6 +51,26 @@ _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _SHOWN = "{[tbl] update ended_at:?[ended_at=.qetl.run.not_ended;0Np;ended_at] from tbl}"
 
 
+#: A run list's rows with the days a run over separate days was given (#3481, `dates` fact):
+#: one column, the days as q wrote them ("2026.10.19 2026.11.04") or "" for a plain range. Found
+#: with `?`, not a join: PeachQ's `lj` on a guid key returns nulls.
+_DATED = (
+    "{[tbl] .qetl.run.init_meta[]; "
+    "m:select run_id,text from .qetl.run.meta_table[] where label=`dates; "
+    'update dates:{[m;r] $[(i:(m`run_id)?r)<count m; m[`text] i; ""]}[m] each run_id from tbl}'
+)
+
+
+def days_of(text: object) -> list[str]:
+    """The days q's `dates` fact names (`2026.10.19 2026.11.04`) as ISO days; none for a range."""
+    return [d.replace(".", "-") for d in str(text or "").split()]
+
+
+def _listed(rows: list[dict]) -> list[dict]:
+    """`rows` with `dates` as a list of ISO days: empty for a run over a plain range."""
+    return [{**row, "dates": days_of(row.get("dates"))} for row in rows]
+
+
 def status_dir(paths: UqsPaths, env: dict[str, str] | None = None) -> Path:
     """Where the fleet's processes keep the ledger: `$UQF_STATUS_DIR`, else
     `$TORQDATA/status` - `.qetl.status.status_dir`'s own rule.
@@ -201,12 +221,12 @@ def migrate(paths: UqsPaths, dry_run: bool = False, **kw) -> int:
 
 def unfinished(paths: UqsPaths, **kw) -> list[dict]:
     """Runs that began and never finished - interrupted executions included."""
-    return query(paths, f"{_SHOWN} .qetl.run.unfinished[]", **kw)
+    return _listed(query(paths, f"{_DATED} {_SHOWN} .qetl.run.unfinished[]", **kw))
 
 
 def history(paths: UqsPaths, **kw) -> list[dict]:
     """Every run, newest first."""
-    return query(paths, f"{_SHOWN} .qetl.run.history[]", **kw)
+    return _listed(query(paths, f"{_DATED} {_SHOWN} .qetl.run.history[]", **kw))
 
 
 def show(paths: UqsPaths, run_id: str, **kw) -> tuple[list[dict], list[dict]]:
