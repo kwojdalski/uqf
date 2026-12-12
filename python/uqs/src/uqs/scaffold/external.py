@@ -114,6 +114,7 @@ def external_feed(
         unprofiled=unprofiled,
         known_profiles=known_profiles,
         showcase=EXTERNAL,
+        fed_from_outside={raw_table: f"the external {name} feed (`uqs connector start {name}`)"},
     )
     raw = [
         FileAction(

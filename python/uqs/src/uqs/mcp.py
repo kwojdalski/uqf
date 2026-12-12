@@ -173,6 +173,13 @@ def confirms(path: str, command: Any) -> bool:
     return "--yes" in flags(command) or path in PREVIEW_FIRST
 
 
+def terminal_flags(path: str, command: Any) -> frozenset[str]:
+    """The flags of `path`'s command that its tool is not offered (TERMINAL_ONLY)."""
+    banned = terminal_only(path)
+    params = [p for p in command.params if spelled(p) in banned]
+    return frozenset(f for p in params for f in (*p.opts, *p.secondary_opts))
+
+
 def read_only(command: Any) -> bool:
     """Whether the command declares it changes nothing (safety.Effect, its
     `cls=`), for the client's annotations: the declaration `uqs --target`
@@ -330,7 +337,7 @@ def _register(path: str, command: Any) -> None:
         # server.RUN read at call time: tests run the CLI in process instead.
         # Awaited, so a cancelled call stops its child (run_child, #3352).
         if path == "preset run":
-            if why := preset_refusal(arguments, EXCLUDED, confirms):
+            if why := preset_refusal(arguments, EXCLUDED, confirms, terminal_flags):
                 raise ValueError(why)
         ran = server.RUN(_argv(path, command, by_name, arguments))
         return outcome(await ran if inspect.isawaitable(ran) else ran, as_json)

@@ -172,3 +172,13 @@ def test_a_raw_contract_the_fixture_cannot_seed_says_whose_seed_it_is():
     ).body  # fmt: skip
     assert "`TxEvents,`}" in body, "the source HDB holds the physical table"
     assert "seed the raw rows of TxEvents by hand: the fixture has no EVT_TS" in body
+
+
+def test_a_connectors_note_does_not_say_nothing_publishes_the_table_it_scaffolds():
+    """I01: the plan wrote the producer of --raw-table and then said none was declared."""
+    plan = external_feed(
+        "zz_conn", "zz_raw", "zz_out", "sym:symbol, px:float", known_tables=set(), unprofiled="t"
+    )
+    (note,) = [n for n in plan.notes if n.startswith("start it with its producers")]
+    assert "nothing publishes zz_raw" not in note
+    assert "fed from outside the stack: zz_raw (from the external zz_conn feed" in note
