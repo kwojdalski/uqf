@@ -116,6 +116,10 @@ def test_no_feed_or_source_in_the_tree_sends_an_untraced_query(path):
         '(-h)"select from t"',
         'conn:hopen 5000; (neg conn)"x"; (-conn)("select from t")',
         '.feed.h:@[hopen;5000;0Ni]; (- .feed.h)"select from t"',
+        # a global amend, a conditional open and `set` hold a handle too
+        'conn::hopen 5000; conn"select from t"',
+        'conn:$[x;hopen 5000;0Ni]; conn"select from t"',
+        '`.feed.conn set hopen 5000; .feed.conn"select from t"',
     ],
 )
 def test_every_spelling_of_an_opened_or_async_handle_is_checked(body):
@@ -125,4 +129,6 @@ def test_every_spelling_of_an_opened_or_async_handle_is_checked(body):
 
 def test_a_name_assigned_from_something_else_on_the_line_is_not_a_handle():
     body = "n:count rows; up:hopen 5000; .qetl.source.ipc[up;q]"
+    assert untraced_lines(POLL.format(name="fetch", body=body)) == []
+    body = "n::count rows; m:f[a;b]; up:hopen 5000; .qetl.source.ipc[up;q]; n 1"
     assert untraced_lines(POLL.format(name="fetch", body=body)) == []
