@@ -35,7 +35,7 @@ from uqs.stack import render as stack_render
 from uqs.stack.compression import write_compression_config
 from uqs.stack.dqe import write_dqe_config
 from uqs.stack.env import build_env, interpreter_env, with_interpreter
-from uqs.stack.hdb_fill import fill_hdb_partitions
+from uqs.stack.hdb_fill import fill_hdb_partitions, reload_readers
 from uqs.stack.hdb_types import declared_schema
 from uqs.stack.housekeeping import write_housekeeping_config
 from uqs.stack.launcher import torq_launcher
@@ -98,25 +98,8 @@ def bootstrap(
     wrote: list[str] = []
     fill_hdb_partitions(paths, wrote=wrote)
     if wrote:
-        _reload_hdb_readers(paths, base_port)
+        reload_readers(paths, base_port)
     return write_setenv(paths, base_port)
-
-
-def _reload_hdb_readers(paths: UqsPaths, base_port: int | None) -> None:
-    """After the bootstrap's fill wrote tables or columns, ask each running HDB process
-    to reload: it keeps answering from what it loaded, so a new job's table stays
-    invisible to it and to the gateway until something reloads it (#3509, X03). Never
-    fails a bootstrap; a process that is not up is left to load the filled HDB itself."""
-    from uqs.stack import hdb_alter  # here: hdb_alter imports this module for `query`
-
-    try:
-        for reader in hdb_alter.reload_own_readers(paths, base_port):
-            if reader["outcome"] != "down":
-                log.info(
-                    "hdb: reload {}: {} {}", reader["process"], reader["outcome"], reader["detail"]
-                )
-    except Exception as exc:  # noqa: BLE001 - a reload must not stop a command
-        log.warning("could not ask the HDB processes to reload the filled HDB: {}", exc)
 
 
 def bootstrap_publisher(

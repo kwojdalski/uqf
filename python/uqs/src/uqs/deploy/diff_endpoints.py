@@ -20,6 +20,7 @@ from contextlib import ExitStack, contextmanager
 from typing import Any
 
 from uqs import paths as stack_paths
+from uqs import remedy
 from uqs.deploy import control, tunnel
 from uqs.deploy import query_target as via_target
 from uqs.paths import UqsError, UqsPaths, UqsUsageError, repo_root
@@ -40,7 +41,7 @@ def _local_port(paths: UqsPaths, proc: str) -> int:
     except UqsError, OSError:  # ps could not answer: the connection will
         up = True
     if not up:
-        raise UqsError(f"{proc} is not running - start it with `uqs start {proc}`")
+        raise UqsError(f"{proc} is not running - start it with {remedy.command(f'start {proc}')}")
     return int(ports[proc])
 
 

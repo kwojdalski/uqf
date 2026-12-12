@@ -91,6 +91,16 @@ def test_a_run_of_days_is_one_refill_reading_as_far_back_as_its_longest_delay(st
     )  # fmt: skip
 
 
+def test_the_refill_command_names_the_runtime_it_was_asked_under(stack, monkeypatch):
+    """V02: pasted bare, it refilled the default runtime's HDB."""
+    monkeypatch.setenv("UQS_RUNTIME", "crypto")
+    rows = stranded.find(stack, [WORKER], date(2026, 9, 1), date(2026, 9, 30))
+    assert all(
+        r["command"].startswith(f"uqs --runtime crypto job backfill {WORKER}")
+        for r in stranded.refills(rows)
+    )
+
+
 def test_the_refill_is_a_command_the_backfill_accepts(stack):
     """The printed flag reaches the worker as q's -date_skew."""
     flags = backfill.backfill_flags(

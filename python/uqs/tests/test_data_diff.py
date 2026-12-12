@@ -328,6 +328,17 @@ def test_a_local_stack_that_is_down_is_an_unavailable_side(monkeypatch):
         )  # fmt: skip
 
 
+def test_the_start_advice_names_the_runtime_the_diff_ran_under(monkeypatch):
+    """I04: `uqs start gateway1` pasted bare started the default runtime's gateway."""
+    monkeypatch.setenv("UQS_RUNTIME", "crypto")
+    monkeypatch.setattr(
+        diff_endpoints.listing, "configured_ports", lambda paths: {"gateway1": "17007"}
+    )
+    monkeypatch.setattr(diff_endpoints.alive, "running", lambda paths: set())
+    with diff_endpoints.reach("local", "u", "p") as ep:
+        assert "`uqs --runtime crypto start gateway1`" in str(ep.error)
+
+
 def test_a_running_local_stack_is_its_gateways_port(monkeypatch):
     monkeypatch.setattr(
         diff_endpoints.listing, "configured_ports", lambda paths: {"gateway1": "17007"}

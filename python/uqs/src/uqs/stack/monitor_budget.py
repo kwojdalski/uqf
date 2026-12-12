@@ -89,7 +89,7 @@ def _vendored_monitor_connections(paths: UqsPaths) -> list[str]:
     (config/settings/monitor.q) in force, as TorQ loads them - and that one
     says `ALL, which is every proctype and the saturation this module exists
     to prevent (#3390). So the base layer is read next, and `ALL comes back
-    as ["ALL"] for _monitor_connections to expand.
+    as ["ALL"] for monitor_connections to expand.
 
     Returns [] if neither file has the line, which makes the override below
     a no-op rather than a truncation - losing nine subscriptions would be a
@@ -221,7 +221,7 @@ def monitor_connection_plan(
 MONITOR_QUIET_EXTRAS = "-.servers.DEBUG 0"
 
 
-def _monitor_connections(paths: UqsPaths, rows: list[dict[str, str]]) -> list[str]:
+def monitor_connections(paths: UqsPaths, rows: list[dict[str, str]]) -> list[str]:
     """Every proctype monitor1 would subscribe to with no budget: the vendored
     list plus this tree's extras. [] when the vendored list cannot be read.
     TorQ's `ALL is every proctype in `rows` but the monitor's own."""
@@ -251,7 +251,7 @@ def monitor_dropped(
     # By proctype: a monitor1 renamed through an override is still the monitor.
     if not any(r.get("proctype") == "monitor" and r.get("startwithall") == "1" for r in fleet):
         return []
-    connections = _monitor_connections(paths, rows)
+    connections = monitor_connections(paths, rows)
     if not connections:
         return []
     dropped = monitor_connection_plan(connections, fleet, profiles.licence_limit())[1]
@@ -273,7 +273,7 @@ def monitor_connection_extras(
     . It REPLACES rather than appends, which is why the vendored list
      is read back above and passed through in full.
     """
-    connections = _monitor_connections(paths, rows)
+    connections = monitor_connections(paths, rows)
     if not connections:
         return ""
     fleet = planned_fleet(rows, selected)
