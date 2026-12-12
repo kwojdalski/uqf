@@ -107,7 +107,11 @@ def test_process_log_rules_are_kept_as_the_starter_pack_keeps_them():
         theirs = [r for r in csv.DictReader(f) if r["path"].startswith("{KDBLOG}")]
     ours = [r for r in housekeeping.housekeeping_rows() if r["path"].startswith("{KDBLOG}")]
     key = ("function", "path", "match", "age")
-    assert [tuple(r[k] for k in key) for r in ours] == [tuple(r[k] for k in key) for r in theirs]
+    # `logzip` is TorQ's `zip` on the PATH's gzip rather than /bin/gzip (#3508)
+    same = {"logzip": "zip"}
+    assert [
+        tuple(same.get(r[k], r[k]) if k == "function" else r[k] for k in key) for r in ours
+    ] == [tuple(r[k] for k in key) for r in theirs]
 
 
 # ------------------------------------------------------------- the q side
@@ -317,3 +321,19 @@ def test_the_reload_connects_first_and_nothing_connects_at_load(
         x.startswith("W could not register the HDBs to reload: nodiscovery") for x in lines
     )
     assert warned == fail, lines
+
+
+def test_a_process_log_is_gzipped_where_there_is_no_bin_gzip(stack):
+    """#3508: TorQ's `zip` runs /bin/gzip, absent on macOS, so no log was ever
+    zipped there and the `*.gz` removal never had one to remove."""
+    run, _paths, old, _recent = stack
+    logs = old.parent.parent / "logs"
+    log = logs / "out_x.log"
+    log.write_text("INFO a record\n")
+    young = logs / "out_y.log"
+    young.write_text("INFO a record\n")
+    stamp = time.time() - 11 * DAY
+    os.utime(log, (stamp, stamp))
+    said = run(gz=False)
+    assert not [x for x in said if "Failed to zip" in x], said
+    assert _listing(logs) == ["out_x.log.gz", "out_y.log"]

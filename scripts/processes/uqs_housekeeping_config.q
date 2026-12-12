@@ -51,6 +51,16 @@
   cmd:"gzip -f",$[keep;"k";""]," \"",file,"\"";
   @[{[c] .proc.sys c; 1b};cmd;{[f;e] .lg.e[`housekeeping;"Failed to zip ",f," : ",e]; 0b}[file]]};
 
+/ The rule function for a process log: gzip it in place. TorQ's own `zip` runs
+/ /bin/gzip, which macOS does not have, so no log was zipped there and the gzipped
+/ ones the next rule removes never existed (#3508); this runs the gzip on the PATH.
+/ @param file string   the file, as housekeeping's find returns it
+/ @return ::
+logzip:{[file]
+  .lg.o[`housekeeping;"zipping ",file];
+  .qtorq.hk.gzip[0b;file];
+  };
+
 / The rule function for a segmented tickerplant's log directory for one day:
 / gzip it so that TorQ's replay reads it at every step. Never a tarball, which
 / replay cannot read at all.
