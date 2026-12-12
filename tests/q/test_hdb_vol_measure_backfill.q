@@ -16,11 +16,14 @@
 
 / --------------------------------------------------------------- THE SCENARIO
 
+/ How long after its stamp the plant receives a book (its `time`); a test sets it to give the books a recorder latency.
+.qt.qpipe.job.hdb_vol_measure_backfill.lag:0D
+
 / n two-level books a step apart from 10:00:00 of one sym on one source: the mid on the library tests' walk from `base`, shifted by `lag` steps
 / so the series differ, the depth uneven so the depth measures have something to measure.
 .qt.qpipe.job.hdb_vol_measure_backfill.books:{[sym;source;base;lag;n;step]
     mid:base+0.25f*n#(lag rotate 0 1 2 1 0 -1 0 1 3 2 4 3 3 2 0 -2);
-    ([] source_time:2026.09.17D10:00:00.000000000+step*til n; sym:n#sym; source:n#source;
+    update time:source_time+.qt.qpipe.job.hdb_vol_measure_backfill.lag from ([] source_time:2026.09.17D10:00:00.000000000+step*til n; sym:n#sym; source:n#source;
         bid_prices:{[m;i] m-0.05 0.1+0.01*i mod 3}'[mid;til n]; bid_sizes:{[i] 1e6*1 2f+i mod 4}each til n;
         ask_prices:{[m;i] m+0.05 0.1+0.01*i mod 2}'[mid;til n]; ask_sizes:{[i] 2e6*1 3f+i mod 3}each til n)}
 
@@ -32,7 +35,7 @@
     `source_time xasc a,b,c}
 
 .qt.qpipe.job.hdb_vol_measure_backfill.before:{[]
-    update source_time:2026.09.17D09:50:00 from 1#.qt.qpipe.job.hdb_vol_measure_backfill.books[`X;`LP_A;99.5;0;1;0D00:00:01]}
+    update source_time:2026.09.17D09:50:00, time:2026.09.17D09:50:00 from 1#.qt.qpipe.job.hdb_vol_measure_backfill.books[`X;`LP_A;99.5;0;1;0D00:00:01]}
 
 / The fit both the live job and the twin read: a garch for X on LP_A, ended the day before.
 .qt.qpipe.job.hdb_vol_measure_backfill.fit_params:{[] `omega`alpha`beta`step!(1e-8;0.1;0.8;0D00:00:01)}
@@ -41,8 +44,8 @@
 
 / The books after lo and up to a, fed, and then the grid point a evaluated.
 .qt.qpipe.job.hdb_vol_measure_backfill.tick_to:{[o;lo;a]
-    rows:select from o where source_time>lo, source_time<=a;
-    if[count rows; .qpipe.job.vol_measure.on_batch[`market_data;update time:source_time from rows]];
+    rows:select from o where time>lo, time<=a;
+    if[count rows; .qpipe.job.vol_measure.on_batch[`market_data;rows]];
     `.qt.qpipe.job.hdb_vol_measure_backfill.clock set a;
     .qpipe.job.vol_measure.evaluate a}
 
@@ -75,6 +78,7 @@
 
 .qt.qpipe.job.hdb_vol_measure_backfill.setUp_fresh:{[]
     setenv[`UQF_STATUS_DIR;.qt.qpipe.job.hdb_vol_measure_backfill.dir];
+    `.qt.qpipe.job.hdb_vol_measure_backfill.lag set 0D;
     .qt.support.reset_coverage_ledger[];
     .qt.support.reset_snapshots[];
     .qetl.cfg.reset[];
@@ -142,6 +146,18 @@
     .qunit.assertTrue[(`venue_dispersion in lv`measure) and `basket_vol in lv`measure;"and so are the cross rows"];
     .qunit.assertEquals[count .qt.qpipe.job.hdb_vol_measure_backfill.norm tw 1;count lv;"as many rows"];
     .qunit.assertEquals[.qt.qpipe.job.hdb_vol_measure_backfill.norm[tw 1];lv;"the same series, row for row, to the last digit"]};
+
+.qt.qpipe.job.hdb_vol_measure_backfill.test_the_twin_cuts_each_grid_point_on_the_receipt_as_the_live_job_does:{[t]
+    / every book reaches the plant 30ms after its stamp: the book stamped just before a grid point is received after it
+    `.qt.qpipe.job.hdb_vol_measure_backfill.lag set 0D00:00:00.030;
+    `.qt.qpipe.job.hdb_vol_measure_backfill.scn set .qt.qpipe.job.hdb_vol_measure_backfill.scenario[];
+    from_ts:.qt.qpipe.job.hdb_vol_measure_backfill.t0;
+    to_ts:.qt.qpipe.job.hdb_vol_measure_backfill.t0+0D01;
+    o:.qt.qpipe.job.hdb_vol_measure_backfill.before[],.qt.qpipe.job.hdb_vol_measure_backfill.scn;
+    lv:.qt.qpipe.job.hdb_vol_measure_backfill.norm[.qt.qpipe.job.hdb_vol_measure_backfill.live[o;from_ts;to_ts]];
+    tw:.qt.qpipe.job.hdb_vol_measure_backfill.twin[from_ts;to_ts];
+    `.qt.qpipe.job.hdb_vol_measure_backfill.lag set 0D;
+    .qunit.assertEquals[.qt.qpipe.job.hdb_vol_measure_backfill.norm[tw 1];lv;"the same series with a receipt latency"]};
 
 .qt.qpipe.job.hdb_vol_measure_backfill.test_a_fit_made_after_the_window_is_not_in_the_twins_rows_either:{[t]
     c:`sym`venue`measure`fit_from`fit_to`n_obs`params!(`X;`LP_A;`gjr;2026.09.17D00:00:00;2026.09.18D00:00:00;1000;`omega`alpha`gamma`beta`step!(1e-8;0.05;0.1;0.8;0D00:00:01));
