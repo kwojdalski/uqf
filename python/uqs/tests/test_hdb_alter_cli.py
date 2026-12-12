@@ -112,6 +112,18 @@ def test_a_dry_run_writes_nothing_and_creates_no_journal(world):
     assert not (hdb.parent / "hdb.uqf-alter").exists(), "and no journal was created"
 
 
+def test_check_json_prints_one_document_for_a_refused_table(world, monkeypatch):
+    """C04: _one printed the table's document, then the summary printed a second."""
+    hdb = world.build()
+    line = ["data", "check", "--hdb", str(hdb), "--table", "nosuch", "--json"]
+    monkeypatch.setattr("sys.argv", ["uqs", *line])  # json_requested reads it
+    result = run_uqs(*line)
+    assert result.exit_code == 1, result.output
+    report = doc(result)  # json.loads fails with "Extra data" on a second document
+    assert report["ok"] is False
+    assert "no partition holds nosuch" in report["error"]
+
+
 def test_check_goes_on_past_a_refused_table_to_the_next(world):
     """#3182: `data check --table A --table B` stopped at A's refusal, B unchecked."""
     hdb = world.build()

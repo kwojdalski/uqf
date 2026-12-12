@@ -163,7 +163,11 @@ def hdb_check(
             n for n in names if not _one(handle, schema, declared, n, day, apply, yes, as_json)
         ]
         if failed:
-            _die(UqsError(f"data check: {', '.join(failed)} refused or failed - see above"))
+            summary = f"data check: {', '.join(failed)} refused or failed - see above"
+            if as_json:  # _one already printed the table's own document: one document only
+                shared.log.error("{}", summary)
+                raise typer.Exit(code=EXIT_REFUSED)
+            _die(UqsError(summary))
         return
     if waived:
         try:
