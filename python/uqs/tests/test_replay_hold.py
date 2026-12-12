@@ -43,7 +43,7 @@ def steps(monkeypatch):
     monkeypatch.setattr(
         replay_hold, "wait_until_gone", lambda paths, name, port: seen.append(("wait", name, port))
     )
-    monkeypatch.setattr(replay_hold, "confirm_finished", lambda paths, name, mark: None)
+    monkeypatch.setattr(replay_hold, "confirm_finished", lambda paths, name, mark, hdb=None: None)
 
     def started(paths, args, **kw):
         seen.append(("start", args[1], None))
@@ -124,7 +124,7 @@ def test_a_ctrl_c_does_not_give_up_the_hold_while_the_replay_still_writes(monkey
 
     monkeypatch.setattr(alive, "instances", instances)
     monkeypatch.setattr(replay_hold.time, "sleep", ctrl_c)
-    monkeypatch.setattr(replay_hold, "confirm_finished", lambda paths, name, mark: None)
+    monkeypatch.setattr(replay_hold, "confirm_finished", lambda paths, name, mark, hdb=None: None)
     with pytest.raises(KeyboardInterrupt):
         replay.start(stack_paths.default_paths(), _plan())
     assert seen == ["acquire", "running True", "running True", "running False", "release"]
@@ -201,7 +201,11 @@ def test_a_replay_that_died_while_loading_is_refused_not_reported_done(monkeypat
         return subprocess.CompletedProcess(args, 0)
 
     monkeypatch.setattr(runtime, "run_torq_sh", died)
-    with pytest.raises(UqsError, match=r"tpreplay1 exited without finishing.*ERROR schema: type"):
+    with pytest.raises(
+        UqsError,
+        match=r"tpreplay1 exited without finishing.*ERROR schema: type.*`uqs data check --apply "
+        r"--hdb /data/hdb`, and run the replay again",
+    ):
         replay.start(paths, _plan())
 
     def finished(paths, args, **kw):

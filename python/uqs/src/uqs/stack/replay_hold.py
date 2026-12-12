@@ -95,7 +95,7 @@ def run(
             raise
         if done.returncode == 0:
             wait_until_gone(paths, procname, base_port)
-            confirm_finished(paths, procname, mark)
+            confirm_finished(paths, procname, mark, hdb_dir)
             if reload is not None:
                 report_readers(reload(), base_port)
     return done
@@ -127,10 +127,18 @@ def log_mark(paths: UqsPaths, procname: str) -> tuple[Path | None, int]:
         return None, 0
 
 
-def confirm_finished(paths: UqsPaths, procname: str, mark: tuple[Path | None, int]) -> None:
+def confirm_finished(
+    paths: UqsPaths, procname: str, mark: tuple[Path | None, int], hdb_dir: Path | None = None
+) -> None:
     """Refuse unless `procname`'s out_ log, since `mark`, says FINISHED. TorQ opens
     a new dated log on each start and repoints the alias, so a new file is read
-    whole and the same one from where it ended."""
+    whole and the same one from where it ended.
+
+    The refusal names the step a run that died after emptying a table needs first
+    (M07, #3508): TorQ empties the tables it replays by deleting their directories in
+    the partitions it touches, and a later replay of that day dies in `cleanhdb` on the
+    missing one - with a message that names no cause - until `data check --apply` has
+    written the table back."""
     alias = paths.torq_log(procname, "out")
     before, size = mark
     said = ""
@@ -145,10 +153,14 @@ def confirm_finished(paths: UqsPaths, procname: str, mark: tuple[Path | None, in
         return
     tail = [line for line in said.splitlines() if line.strip()][-5:]
     last = ("; last lines: " + " | ".join(tail)) if tail else ""
+    check = "data check --apply" + (
+        f" --hdb {hdb_dir}" if hdb_dir is not None and hdb_dir != paths.hdb_dir else ""
+    )
     raise UqsError(
         f"{procname} exited without finishing the replay: {alias} never said "
         f"{FINISHED!r}{last}. Partitions it touched may be emptied or partly written - "
-        f"see `uqs logs {procname}`, fix the cause and run the replay again"
+        f"see `uqs logs {procname}`, fix the cause, write back the tables it removed with "
+        f"{remedy.command(check)}, and run the replay again"
     )
 
 
