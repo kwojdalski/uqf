@@ -119,3 +119,29 @@ def test_an_approved_packages_row_with_an_extra_cell_is_refused_by_file_and_line
         odbc_home.approved(tmp_path)
     (tmp_path / odbc_home.APPROVED).write_text("name,version,platform,sha256\nok,1,linux,AB\n")
     assert list(odbc_home.approved(tmp_path)) == ["ab"]
+
+
+def test_a_replays_remedies_name_the_runtime_and_base_port_they_refuse_for(monkeypatch):
+    """C07: `uqs start stp1` as printed started the default runtime's plant, and the
+    replay asked for another's refused again."""
+    from uqs.stack import replay
+
+    monkeypatch.setenv("UQS_RUNTIME", "torq")
+    monkeypatch.delenv("UQS_VIA_TARGET", raising=False)
+    monkeypatch.setattr(replay, "running_plants", lambda timeout=None: [])
+    with pytest.raises(UqsError, match=r"`uqs --runtime torq start stp1 --base-port 47300`"):
+        replay.resolve_plant(base_port=47300, strict=True)
+    monkeypatch.setattr(replay, "_command_lines", lambda timeout=None: [])
+    with pytest.raises(UqsError, match=r"`uqs --runtime torq start hdb1 --base-port 47300`"):
+        replay.running_hdb_dir(47300)
+
+
+def test_a_rehearsals_refusal_names_the_start_for_its_runtime_and_port(tmp_path, monkeypatch):
+    from uqs.stack import rehearsal
+
+    monkeypatch.setenv("UQS_RUNTIME", "torq")
+    monkeypatch.delenv("UQS_VIA_TARGET", raising=False)
+    monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path))
+    paths = paths_for_root(repo_root(), "torq")
+    with pytest.raises(UqsError, match=r"run `uqs --runtime torq start --base-port 47300` first"):
+        rehearsal.refuse_unbootstrapped(paths, ["start", "rdb1"], 47300)

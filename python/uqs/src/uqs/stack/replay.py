@@ -47,6 +47,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs import remedy
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import hdb_alter, replay_hold, runtime
@@ -172,7 +173,8 @@ def resolve_plant(
     if not plants:
         raise UqsError(
             f"no tickerplant is running{where} to take {', '.join(missing)} from - start one "
-            f"with `uqs start stp1`, or give {' and '.join(missing)} yourself"
+            f"with {remedy.command('start stp1', base_port)}, or give "
+            f"{' and '.join(missing)} yourself"
         )
     if len(plants) > 1:
         names = ", ".join(p.procname for p in plants)
@@ -197,7 +199,8 @@ def running_hdb_dir(base_port: int, timeout: float | None = None) -> Path:
             return Path(load)
     raise UqsError(
         f"no hdb process is running under stackid {base_port}, so there is no database "
-        "to write into - start one with `uqs start hdb1`, or name it with --hdb"
+        f"to write into - start one with {remedy.command('start hdb1', base_port)}, "
+        "or name it with --hdb"
     )
 
 

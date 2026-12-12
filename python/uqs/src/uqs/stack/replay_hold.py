@@ -97,11 +97,11 @@ def run(
             wait_until_gone(paths, procname, base_port)
             confirm_finished(paths, procname, mark)
             if reload is not None:
-                report_readers(reload())
+                report_readers(reload(), base_port)
     return done
 
 
-def report_readers(rows: list[dict[str, Any]]) -> None:
+def report_readers(rows: list[dict[str, Any]], base_port: int | None = None) -> None:
     """Say which HDB readers were reloaded after a replay, and warn for each one that
     could not be: it keeps serving what it mapped before the replay wrote."""
     for row in rows:
@@ -110,10 +110,10 @@ def report_readers(rows: list[dict[str, Any]]) -> None:
         elif row["outcome"] in ("failed", "not asked"):
             log.warning(
                 "{} was not reloaded ({}): it may answer from the partitions it mapped "
-                "before the replay - `uqs restart {}` reloads it",
+                "before the replay - {} reloads it",
                 row["process"],
                 row["detail"],
-                row["process"],
+                remedy.command(f"restart {row['process']}", base_port),
             )
 
 
