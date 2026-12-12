@@ -128,7 +128,7 @@ def _launch_checks(verb: str, names: str, port: int | None, profile: str | None)
     """What runs before torq.sh is asked to start anything: the name check,
     then the advisory warnings, which count the requested set."""
     _reject_unknown(names)
-    start_warnings.unfed_inputs(names, port)
+    start_warnings.unfed_inputs(names, port, profile)
     start_warnings.connection_cap(names, port)
     start_warnings.monitor_coverage(verb, names, profile)
 

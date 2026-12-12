@@ -14,6 +14,7 @@ from typing import Annotated
 import typer
 from rich.table import Table
 
+from uqs import remedy
 from uqs.cli.common import completion
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import Effect, marked
@@ -38,6 +39,7 @@ from uqs.cli.common.vocabulary import (
 )
 from uqs.cli.summary.summary_actions import process_actions
 from uqs.cli.summary.summary_columns import presets_help, resolve_columns, resolve_sort_column
+from uqs.cli.summary.summary_notes import heartbeat_note, silent_notes, unheard_notes
 from uqs.cli.summary.summary_table import exported, gather, record, render
 from uqs.interpreter import interpreter_status
 from uqs.model import dependencies, profiles
@@ -147,7 +149,9 @@ def _json(rows: list[dict], gathered, status) -> None:
         "failing": gathered.failing,
         "starved": [
             {"process": p, "reasons": list(r)}
-            for p, r in sorted(dependencies.starved_processes(up).items())
+            for p, r in sorted(
+                dependencies.starved_processes(up, unfed=deployment.left_unfed(_paths())).items()
+            )
         ],
         "heartbeats_collected": gathered.heartbeats is not None,
     })  # fmt: skip
@@ -278,13 +282,10 @@ def summary(
     )
     if _debug_requested(ctx):
         _print_startups(paths.log_dir, [row["Process"] for row in rows])
-    if silent:
+    for line in silent_notes(rows, silent, probe_timeout):
         # Up by PID, and silent when asked: the case neither Status nor a
         # heartbeat within its tolerance shows yet.
-        console.print(
-            f"\n[bold red]{len(silent)} up process(es) did not answer within "
-            f"{probe_timeout:g}s:[/] {', '.join(silent)}"
-        )
+        console.print(f"\n{line}")
 
     if failing:
         # Up, heartbeat ok, and answering - and dropping batches: the transport
@@ -296,17 +297,19 @@ def summary(
             console.print(
                 f"  {record['job']} ({record['process']}), last at "
                 f"{record.get('last_failure_at', '')}: {record.get('last_error', '')} - "
-                f"`uqs job gaps {record['job']}` shows the span it dropped, "
-                f"`uqs logs {record['process']}` the error",
+                f"{remedy.command(f'job gaps {record["job"]}', port)} shows the span it dropped, "
+                f"{remedy.command(f'logs {record["process"]}', port)} the error",
                 markup=False,
             )
 
     # Up and fed are different questions, and the table above only answers
     # the first. A process can hold a PID, heartbeat `ok`, and still be
     # receiving nothing because whatever publishes its input is stopped -
-    # which has no other symptom at all (#290).
+    # which has no other symptom at all (#290). What the stack's profile leaves
+    # unfed on purpose is no fault (#3509, X02).
     starved = dependencies.starved_processes(
-        {row["Process"] for row in rows if row["Status"] == "up"}
+        {row["Process"] for row in rows if row["Status"] == "up"},
+        unfed=deployment.left_unfed(paths),
     )
     log.debug("starved process(es): {}", ", ".join(sorted(starved)) or "none")
     if starved:
@@ -318,52 +321,18 @@ def summary(
             console.print(f"  [yellow]·[/] {reason}")
 
     if heartbeats is None:
-        # This used to assert "monitor1 is not running", which is one cause
-        # and not the common one. Saturation looks identical from here and is
-        # what actually happens on a full stack: monitor1 opens a handle to
-        # every process it monitors, the licence caps a q process at
-        # profiles.licence_limit() concurrent connections, and once it is at
-        # the cap it cannot accept the inbound handle this query needs - so a
-        # monitor that is running perfectly, and collecting heartbeats
-        # correctly, is unreachable. Telling the reader to restart it then
-        # sends them to fix a process that has nothing wrong with it.
+        # The cause is read off the evidence, not assumed: monitor1 not started on
+        # this runtime, not running, or up and failing one way or another. The
+        # licence cap is named only for a reset, which is what it does (#3509).
         monitor_up = any(r["Process"] == MONITOR_PROCNAME and r["Status"] == "up" for r in rows)
-        limit = profiles.licence_limit()
-        cause = (
-            (
-                "It is up, so it is most likely at its connection cap "
-                f"({limit} on this licence) and cannot accept another handle"
-                if limit is not None
-                else "It is up but did not answer, and PeachQ has no connection cap"
-            )
-            + " - check `err_monitor1.log`, which will still be recording the "
-            "heartbeats it collected"
-            if monitor_up
-            else "It is not running - it starts with the stack, so it died or was "
-            "stopped. Run `uqs start monitor1`"
-        )
-        console.print(
-            f"[dim]Heartbeats not collected: monitor1 could not be reached. {cause}. "
-            "Status above is a PID check, which cannot tell a hung process from a "
-            "working one.[/]"
-        )
+        console.print(heartbeat_note(paths, monitor_up, gathered.heartbeat_failure, port))
     else:
         # A "-" on an `up` process is not an all-clear and not a fault: it
-        # means monitor1 holds no subscription to it. On the KDB-X community
-        # edition that is the usual cause - the licence caps concurrent
-        # connections (~16 in practice), so monitor1 saturates partway
-        # through the fleet and the rest are simply never subscribed. Saying
-        # so beats leaving a dash the reader has to guess at.
+        # means monitor1 holds no subscription to it, for a reason that differs
+        # by process (summary_notes.unheard_notes).
         unheard = [r["Process"] for r in rows if r["Status"] == "up" and r["Heartbeat"] == "-"]
-        if unheard:
-            console.print(
-                f"[dim]No heartbeat collected for {len(unheard)} running "
-                f"process(es): {', '.join(unheard)}. monitor1 holds no "
-                "subscription to them - on the KDB-X community edition its "
-                "connection count is licence-capped, so it cannot reach the "
-                "whole fleet. This is a monitoring gap, not a fault in those "
-                "processes.[/]"
-            )
+        for line in unheard_notes(paths, unheard) if unheard else ():
+            console.print(line)
     _note_monitor_coverage()
     if any(r["PortSource"] == "configured" for r in rows):
         console.print(

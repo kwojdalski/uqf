@@ -16,6 +16,13 @@ from uqs.paths import UqsError
 from uqs.stack import runtime
 
 
+@pytest.fixture(autouse=True)
+def _nothing_died(monkeypatch):
+    """What a start left running is `ps`'s to say: stubbed, so these tests look at no process."""
+    monkeypatch.setattr(summary_actions.start_check, "snapshot", lambda paths, port: {})
+    monkeypatch.setattr(summary_actions.start_check, "confirm", lambda *a, **k: [])
+
+
 @dataclass
 class Done:
     returncode: int = 0
@@ -163,3 +170,28 @@ def test_a_refresh_that_fails_leaves_the_rows():
     _, actions = recording()
     _, shown, _, _ = drive(["R"], actions, refresh=broken)
     assert shown[0] == ["rdb1", "down"]
+
+
+def test_a_start_whose_process_died_while_loading_is_not_reported_as_started(monkeypatch):
+    """X05: torq.sh returns 0 once the process is forked; `uqs start` checks it stayed up."""
+    from uqs.stack.start_check import Failure
+
+    calls(monkeypatch)
+    asked = []
+
+    def died(paths, started, before, port, grace=0, **kw):
+        asked.append((started(), port, kw["restarted"]))
+        return [Failure("rdb1", "exited: failed to set port", None)]
+
+    monkeypatch.setattr(summary_actions.start_check, "confirm", died)
+    with pytest.raises(UqsError, match="start rdb1: exited: failed to set port"):
+        action("s", 7000).run({"Process": "rdb1"})
+    with pytest.raises(UqsError, match="restart rdb1: exited"):
+        action("r", 7000).run({"Process": "rdb1"})
+    assert asked == [(["rdb1"], 7000, False), (["rdb1"], 7000, True)]
+
+
+def test_a_stop_of_a_process_that_was_not_running_says_so(monkeypatch):
+    calls(monkeypatch, Done(stdout="12:00:00 | rdb1 is not currently running\n"))
+    with pytest.raises(UqsError, match="stop rdb1: it was not running"):
+        action("x").run({"Process": "rdb1"})

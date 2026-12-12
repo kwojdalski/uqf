@@ -60,11 +60,14 @@ DIRECT = direct()
 
 #: A name a handle is held by: one assigned from an expression that calls
 #: `hopen` - `h:hopen p`, `h:@[hopen;p;0Ni]`, `h:(hopen p)`, a namespaced
-#: `.feed.h:hopen p` (UQSMISC3-6: only the bare `h:hopen` was read) - or a
+#: `.feed.h:hopen p` (UQSMISC3-6: only the bare `h:hopen` was read), a global
+#: amend `conn::hopen p`, a conditional open `h:$[x;hopen p;0Ni]` (a `;` is
+#: part of the right side inside its brackets) or `` `h set hopen p`` - or a
 #: source query's first parameter.
 _HANDLE_NAMES = re.compile(
-    r"(?<![\w.])(\.?[A-Za-z_][\w.]*)\s*:(?!:)[^;\n:{}]*?(?<![\w.])hopen\b"
+    r"(?<![\w.])(\.?[A-Za-z_][\w.]*)\s*::?(?:[^;\n:{}\[]|\[[^\n{}\]]*)*?(?<![\w.])hopen\b"
     r"|\bquery\s*:\s*\{\s*\[\s*(\w+)"
+    r"|`(\.?[A-Za-z_][\w.]*)\s+set\s+[^;\n{}]*?(?<![\w.])hopen\b"
 )
 
 #: The marker that keeps one line direct, on purpose.
@@ -82,7 +85,7 @@ def untraced_lines(text: str) -> list[tuple[int, str]]:
     EXEMPT marker is allowed."""
     if not _QUERIES.search(text):
         return []
-    names = {"h"} | {a or b for a, b in _HANDLE_NAMES.findall(text)}
+    names = {"h"} | {a or b or c for a, b, c in _HANDLE_NAMES.findall(text)}
     pattern = direct(frozenset(names))
     lines = text.splitlines()
     found = []

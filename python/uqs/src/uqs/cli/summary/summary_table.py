@@ -38,6 +38,8 @@ class Gathered:
     heartbeats: dict[str, str] | None
     #: Up processes that did not answer the probe.
     silent: list[str]
+    #: Why the heartbeat query failed (stack/heartbeat_failure.py); None when it did not.
+    heartbeat_failure: str | None = None
     #: The stream_health records of jobs whose batches are failing.
     failing: list[dict] = field(default_factory=list)
 
@@ -94,14 +96,20 @@ def gather(
     # latter comes from torq.sh's PID lookup, and a hung process still has a
     # PID. None here means monitor1 could not be reached, which is a gap in
     # MONITORING rather than a verdict on the fleet - rendered as such below.
+    failure = None
     try:
         # kola's timeout is whole seconds, so the remaining budget is rounded
         # UP: rounding down could hand it 0, which kola reads as "wait
         # forever" - the exact opposite of a spent budget.
         left = remaining()
+        failed: list[str] = []
         heartbeats = listing.heartbeat_states(
-            paths, base_port=port, timeout=0 if left is None else max(1, math.ceil(left))
+            paths,
+            base_port=port,
+            timeout=0 if left is None else max(1, math.ceil(left)),
+            failure=failed,
         )
+        failure = failed[0] if failed else None
     except UqsError as exc:
         # Two distinct failures reach the same printed sentence below, and it
         # names only the commoner one. This branch is monitor1 missing from
@@ -131,7 +139,7 @@ def gather(
     failing = stream_health.attach_batches_column(rows, _paths()) if "Batches" in needed else []
     rows = _sorted_items(rows, sort_column, reverse, keys={"Responds": probe.sort_key})
 
-    return Gathered(result, rows, heartbeats, silent, failing)
+    return Gathered(result, rows, heartbeats, silent, failure, failing)
 
 
 def render(rows: list[dict[str, str]], chosen: list[str], port: int | None) -> Table:

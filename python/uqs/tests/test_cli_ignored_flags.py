@@ -71,6 +71,19 @@ def test_subscribed_logs_refuse_a_typed_lines(monkeypatch, log_text):
     assert len(seen) == 1
 
 
+def test_subscribed_logs_reach_the_stack_on_its_base_port(monkeypatch, log_text):
+    """L05: --subscribe always read the runtime's default ports, never a --base-port stack's."""
+    from uqs.stack import channel
+
+    seen = []
+    monkeypatch.setattr(channel, "follow_channel", lambda paths, procs, **kw: seen.append(kw))
+    assert _run(monkeypatch, "logs", "rdb1", "--subscribe", "--base-port", "48000").exit_code == 0
+    assert seen[0]["base_port"] == 48000
+    result = _run(monkeypatch, "logs", "rdb1", "--base-port", "48000")
+    assert result.exit_code == 2
+    assert "--base-port is for --subscribe" in log_text()
+
+
 def test_a_plain_sidecar_install_refuses_override_and_reason(monkeypatch, tmp_path, log_text):
     """CLI2-5: only a bundle's install takes an override; a plain sidecar dropped both."""
     for extra in (["--override", "bundle-edited-files"], ["--reason", "because"]):

@@ -14,12 +14,15 @@ def preset_refusal(
     arguments: dict[str, Any],
     excluded: Mapping[str, str],
     confirms: Callable[[str, Any], bool],
+    terminal_flags: Callable[[str, Any], frozenset[str]],
 ) -> str | None:
     """Why `uqs_preset_run` must not run this call, or None. A preset is a command saved
     under a name, so running it must not widen what a client may do: the command it resolves
     to is held to the rules its own tool is - not a tool at all (excluded), not on another
     machine (`--target`), not one that asks or changes a server unless confirm=true. The tool
     has no confirm, so a preset of such a command is refused: call that command's own tool.
+    A flag only a terminal can use (--follow, --subscribe, -i, --every: `terminal_flags`)
+    is refused too - the call would hold the client until the timeout and return nothing.
     Failing closed: a preset that does not resolve or parse is refused too (#3501)."""
     from uqs.cli.preset.preset import compose
     from uqs.paths import UqsError
@@ -39,6 +42,12 @@ def preset_refusal(
     if path in excluded:
         return f"preset {name} runs `uqs {path}`, which is not a tool: {excluded[path]}"
     command = cli_command(path)
+    if used := sorted({w.split("=")[0] for w in args} & terminal_flags(path, command)):
+        return (
+            f"preset {name} runs `uqs {path}` with {', '.join(used)}, which only a terminal "
+            f"can use - a tool returns one result and is called again for more: run it from a "
+            "terminal"
+        )
     if confirms(path, command):
         return (
             f"preset {name} runs `uqs {path}`, which is a preview unless confirm=true, and "

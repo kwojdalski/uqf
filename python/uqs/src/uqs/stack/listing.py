@@ -19,6 +19,7 @@ from uqs.model.registry import PIPELINES
 from uqs.paths import WORKER_DIR, UqsError, UqsPaths
 from uqs.stack import attach_inventory, backfill_status, runtime_report
 from uqs.stack.env import build_env, with_interpreter
+from uqs.stack.heartbeat_failure import heartbeat_failure
 from uqs.stack.placeholders import resolve_process_config
 from uqs.stack.procs import _read_overrides, effective_process_rows
 from uqs.stack.runtime import query
@@ -264,7 +265,10 @@ def configured_ports(paths: UqsPaths, base_port: int | None = None) -> dict[str,
 
 
 def heartbeat_states(
-    paths: UqsPaths, base_port: int | None = None, timeout: int = 0
+    paths: UqsPaths,
+    base_port: int | None = None,
+    timeout: int = 0,
+    failure: list[str] | None = None,
 ) -> dict[str, str] | None:
     """procname -> heartbeat state, or None when monitor1 cannot be reached.
 
@@ -282,14 +286,18 @@ def heartbeat_states(
     `checkheartbeat` when a process has not heartbeated within
     `warningtolerance`/`errortolerance` times the publish interval. That is
     the signal a PID cannot give: a hung process still has a PID.
+
+    `failure`, when given, gets why the query failed (heartbeat_failure).
     """
     try:
         rows = query(HEARTBEAT_QUERY, _monitor_port(paths, base_port), timeout=timeout)
-    except Exception:
+    except Exception as exc:  # noqa: BLE001
         # Deliberately broad: kola raises its own connection errors, and a
         # summary that dies because the optional monitor is down would be a
         # worse regression than the gap this closes. A timeout lands here too
         # and is the same answer - the column is a monitoring gap either way.
+        if failure is not None:
+            failure.append(heartbeat_failure(exc))
         return None
     return _heartbeat_by_procname(rows)
 

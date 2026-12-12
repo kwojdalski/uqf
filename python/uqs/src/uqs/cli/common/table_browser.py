@@ -10,7 +10,9 @@ Typing filters (see table_filter.py); up/down and page keys move through the
 rows; Enter exits and prints the highlighted row, tab-separated, so a run id
 or a process name can be picked and piped; Escape exits printing nothing.
 
-A command that hands in a `refresh` gets `R` to re-read the table on demand,
+A command that hands in a `refresh` gets `R` to re-read the table on demand
+(`ctrl+r` when it has no row actions, because the filter box then holds focus
+and takes every printable key),
 and with `every` it also re-reads it on a timer - `schema -i` does, every five
 seconds, so a table filling up can be watched. A timed re-read is quiet: it
 keeps the filter and the highlighted row, notes the time under the filter box,
@@ -125,7 +127,11 @@ def browser(
                 if actions
                 else []
             ),
-            *([Binding("R", "reload", "Refresh")] if refresh is not None else []),
+            *(
+                [Binding("R" if actions else "ctrl+r", "reload", "Refresh")]
+                if refresh is not None
+                else []
+            ),
         ]
 
         def __init__(self) -> None:
@@ -152,9 +158,20 @@ def browser(
         def on_input_changed(self, event: Input.Changed) -> None:
             self.refill(event.value)
 
-        def refill(self, query: str) -> None:
+        def refill(self, query: str, held: str | None = None) -> None:
+            """Redraw the rows for `query`, keeping the cursor on the row it was on.
+
+            `held` is the first cell of the row to stay on; without it, the row
+            under the cursor now. A reorder moves rows under a cursor that
+            keeps its index, and the stop key acts on whatever is under it, so
+            the cursor follows the row, and falls back to its index only when
+            that row is gone.
+            """
             table = self.query_one(DataTable)
             at = table.cursor_row
+            if held is None:
+                index = self.highlighted_index()
+                held = self.plain[index][0] if index is not None and self.plain[index] else None
             table.clear()
             kept: list[tuple[int, Hits]] = filter_rows(self.plain, query)
             for index, hits in kept:
@@ -163,7 +180,13 @@ def browser(
                 ]
                 table.add_row(*cells, key=str(index), height=None)
             if table.row_count:
-                table.move_cursor(row=min(max(at, 0), table.row_count - 1))
+                follow = [i for i, (index, _) in enumerate(kept) if self.plain[index][:1] == [held]]
+                to = (
+                    follow[0]
+                    if held is not None and follow
+                    else min(max(at, 0), table.row_count - 1)
+                )
+                table.move_cursor(row=to)
             count = f"{len(kept)} of {len(self.rows)} rows"
             if every and refresh is not None:
                 when = f"refreshed {self.refreshed}" if self.refreshed else "not refreshed yet"
@@ -259,10 +282,12 @@ def browser(
         def finish(self, fresh: list[list[Text]] | None, message: str, ok: bool) -> None:
             self.busy = False
             if fresh is not None:
+                index = self.highlighted_index()
+                held = self.plain[index][0] if index is not None and self.plain[index] else None
                 self.refreshed = time.strftime("%H:%M:%S")
                 self.rows = fresh
                 self.plain = [[cell.plain for cell in row] for row in fresh]
-                self.refill(self.query_one(Input).value)
+                self.refill(self.query_one(Input).value, held)
             if message:
                 self.notify(message, severity="information" if ok else "error", timeout=8)
 

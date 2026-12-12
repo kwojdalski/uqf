@@ -147,6 +147,7 @@ def streaming_job(
     definitions: dict[str, str] | None = None,
     nested: Mapping[str, Nested] | None = None,
     showcase: str | None = None,
+    fed_from_outside: Mapping[str, str] | None = None,
 ) -> ScaffoldPlan:
     """Plan a new streaming job: the q file, its table and its test.
 
@@ -376,5 +377,5 @@ publish:.qetl.job.stream.unwired `{name};
     actions += member_actions
     notes += member_notes
     if not is_feed:
-        notes.append(producers_note(subscribe_to))
+        notes.append(producers_note(subscribe_to, fed_from_outside))
     return ScaffoldPlan(name=name, actions=actions, notes=notes)

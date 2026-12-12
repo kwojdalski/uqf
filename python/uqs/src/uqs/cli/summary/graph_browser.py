@@ -121,7 +121,8 @@ def browser(
 
         def action_choose(self) -> None:
             node = self.query_one(Tree).cursor_node
-            if node is not None and node.data:
+            # a pseudo node ("(table: external)") is no process: Enter must not pick it
+            if node is not None and node.data and not node.data.startswith("("):
                 self.exit(node.data)
 
         def action_quit_browser(self) -> None:

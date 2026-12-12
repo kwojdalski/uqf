@@ -161,3 +161,23 @@ def test_ctrl_t_turns_the_tree_upstream():
 def test_enter_returns_the_highlighted_process():
     chosen, _ = drive(["down", "enter"])
     assert chosen == "a"
+
+
+def test_enter_on_an_external_source_pseudo_node_picks_nothing():
+    """C12: `(t: external)` is no process, so Enter must not print it as one."""
+    edges = [Edge("(t: external)", "a", ("t",))]
+    app = browser(["a", "(t: external)"], edges, {}, {}, "downstream", None)
+
+    async def run() -> str:
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            node = app.query_one(Tree).cursor_node
+            seen = str(node.data if node is not None else None)
+            await pilot.press("enter")
+            await pilot.pause()
+            if app.is_running:
+                await pilot.press("escape")
+            return seen
+
+    assert asyncio.run(run()) == "(t: external)"
+    assert app.return_value is None

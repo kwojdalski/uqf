@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
-from uqs.model import profiles
+from uqs.model import dependencies, profiles
 from uqs.paths import UqsPaths
 from uqs.stack import generated, start_policy
 from uqs.stack.procs import effective_process_rows
@@ -41,6 +41,31 @@ def members(paths: UqsPaths) -> tuple[str, ...] | None:
     except FileNotFoundError:
         return None
     return tuple(line.strip() for line in text.splitlines() if line.strip())
+
+
+def left_unfed(paths: UqsPaths) -> frozenset[tuple[str, str]]:
+    """The (subscriber, table) pairs this stack's profiles leave unfed on purpose.
+
+    `crypto` has no FX feed (profiles.PROFILE_UNFED_INPUTS), so its normalizers' FX
+    inputs are no fault and no reason to start the FX chain: `uqs status` and the
+    start warning must not say so (#3509, X02). A profile counts when the runtime is
+    declared from it, or when the recorded deployment holds all its processes; and
+    a pair only while the deployment holds no producer of its table - a stack that
+    also runs the FX feeds is held to them again.
+    """
+    held = members(paths)
+    named = {paths.runtime_declaration.profile} - {None}
+    if held is not None:
+        named |= {
+            name
+            for name in profiles.PROFILE_UNFED_INPUTS
+            if name in profiles.PROFILES and set(profiles.resolve([name])) <= set(held)
+        }
+    pairs = {pair for name in named for pair in profiles.unfed_inputs([str(name)])}
+    if held is None:
+        return frozenset(pairs)
+    producers = dependencies.producers_by_table()
+    return frozenset(p for p in pairs if not producers.get(p[1], set()) & set(held))
 
 
 def _write(paths: UqsPaths, procnames: Iterable[str]) -> None:

@@ -98,7 +98,7 @@ def test_a_sigterm_to_the_wrapper_reaches_the_child_and_it_is_waited_for(tmp_pat
 
 def _refusal(name: str) -> str | None:
     call = {"preset": name, "commands": []}
-    return mcp_preset.preset_refusal(call, mcp.EXCLUDED, mcp.confirms)
+    return mcp_preset.preset_refusal(call, mcp.EXCLUDED, mcp.confirms, mcp.terminal_flags)
 
 
 # --- C09: a preset does not widen what a client may do -----------------------------------------
@@ -117,6 +117,23 @@ def test_a_preset_the_client_could_not_run_directly_is_refused(places, command, 
     store.save("machine", {"p": store.run("p", command)})
     why = _refusal("p")
     assert why is not None and complaint in why
+
+
+@pytest.mark.parametrize(
+    ("command", "flag"),
+    [
+        ("logs stp1 --follow", "--follow"),
+        ("logs stp1 -f", "-f"),
+        ("logs stp1 --subscribe", "--subscribe"),
+        ("status -i", "-i"),
+        ("status --every 5", "--every"),
+    ],
+)
+def test_a_preset_with_a_terminal_only_flag_is_refused_naming_it(places, command, flag):
+    """I05: a tool never offers these, and the call would be held to the hour-long timeout."""
+    store.save("machine", {"p": store.run("p", command)})
+    why = _refusal("p")
+    assert why is not None and flag in why and "only a terminal can use" in why
 
 
 def test_a_preset_of_an_ordinary_command_is_allowed_and_an_unknown_one_refused(places):
