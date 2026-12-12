@@ -20,7 +20,7 @@ from uqs.cli.common.concepts import attach_opt, lines_opt
 from uqs.cli.common.json_out import emit, json_opt, records
 from uqs.cli.common.renames import refused
 from uqs.cli.common.safety import ReadOnly
-from uqs.cli.common.shared import ProcsArg, _die, _paths, _procs, app, console, log
+from uqs.cli.common.shared import BasePortOpt, ProcsArg, _die, _paths, _procs, app, console, log
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import attached_logs, log_follow
 from uqs.stack import channel as stack_channel
@@ -136,6 +136,7 @@ def logs(
         list[str] | None,
         typer.Option("--channel", help=stack_logs.CHANNEL_HELP),
     ] = None,
+    base_port: BasePortOpt = None,
     attach: _AttachOpt = None,
     worker: Annotated[
         str | None,
@@ -182,8 +183,11 @@ def logs(
     which need it. `--subscribe` and `--multitail` each read PROC another way:
     `--stream`, `--pane-columns` and `--show-command` need `--multitail`.
     `--follow`, `--lines` and `--level` go with the files and with `--attachment`;
-    `--channel` goes with the files and `--subscribe`.
+    `--channel` goes with the files and `--subscribe`; `--base-port` goes with
+    `--subscribe` alone, to reach a stack started on another base port.
     """
+    if base_port is not None and not subscribe:
+        _die(UqsUsageError("--base-port is for --subscribe: reading the log files uses no port"))
     if as_json:
         live = {"--follow": follow, "--subscribe": subscribe, "--multitail": multitail}
         for option, used in live.items():
@@ -264,7 +268,11 @@ def logs(
     try:
         if subscribe:
             stack_channel.follow_channel(
-                _paths(), _procs(procs), channels=channels or (), min_level=level
+                _paths(),
+                _procs(procs),
+                channels=channels or (),
+                min_level=level,
+                base_port=base_port,
             )
         elif multitail:
             argv = stack_multitail.multitail_command(
