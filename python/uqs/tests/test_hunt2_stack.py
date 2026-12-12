@@ -11,7 +11,7 @@ import pytest
 from uqs import paths as stack_paths
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, paths_for_root, repo_root
-from uqs.stack import alive, gateway, occupancy, start_lines
+from uqs.stack import alive, gateway, occupancy, odbc_home, start_lines
 
 
 def _section(text: str, name: str) -> str:
@@ -108,3 +108,14 @@ def test_the_gateway_join_concatenates_lists_and_passes_one_answer_through(tmp_p
 def test_a_query_over_one_server_type_still_uses_torqs_own_join():
     assert gateway.expression("1", "rdb") == '.gw.syncexec["1";`rdb]'
     assert gateway.expression("1").startswith(f'.gw.syncexecj["1";`rdb`hdb;{gateway.JOIN}')
+
+
+def test_an_approved_packages_row_with_an_extra_cell_is_refused_by_file_and_line(tmp_path):
+    """C06: a trailing comma was a bare AttributeError traceback."""
+    (tmp_path / odbc_home.APPROVED).write_text(
+        "name,version,platform,sha256\nok,1,linux,AB\nother,0.9,linux-x86_64,abc,\n"
+    )
+    with pytest.raises(UqsError, match=r"approved_packages\.csv:3: expected name,version"):
+        odbc_home.approved(tmp_path)
+    (tmp_path / odbc_home.APPROVED).write_text("name,version,platform,sha256\nok,1,linux,AB\n")
+    assert list(odbc_home.approved(tmp_path)) == ["ab"]
