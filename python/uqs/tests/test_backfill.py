@@ -22,7 +22,7 @@ from uqs import paths as stack_paths
 from uqs.cli.common import shared
 from uqs.cli.fleet import cleanup as cli_cleanup
 from uqs.paths import UqsError
-from uqs.stack import backfill, backfill_wait, runtime
+from uqs.stack import backfill, backfill_wait, rehearsal_outcome, runtime
 
 runner = CliRunner()
 
@@ -679,6 +679,7 @@ def test_the_cli_passes_the_mode_through(monkeypatch):
         return type("Completed", (), {"returncode": 0})()
 
     monkeypatch.setattr(backfill, "start", fake)
+    monkeypatch.setattr(rehearsal_outcome, "require_ok", lambda *a, **k: None)
     argv = [
         "job",
         "backfill",

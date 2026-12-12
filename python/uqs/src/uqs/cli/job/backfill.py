@@ -37,7 +37,7 @@ from uqs.stack import backfill as stack_backfill
 from uqs.stack import backfill_wait as stack_backfill_wait
 from uqs.stack import no_lock as no_lock_run
 from uqs.stack import once as stack_once
-from uqs.stack import run_modes
+from uqs.stack import rehearsal_outcome, run_modes
 
 _AttachOpt = attach_opt(
     "The saved attachment whose native HDB to backfill into "
@@ -334,6 +334,8 @@ def backfill(
         launched_at, procname = datetime.now(UTC), stack_backfill.procname_for(worker)
         # never stop or reuse a running process of the worker (#2798): torq.sh would only say it
         # is running, exit 0, and this would report a start that never was (#2862, RACES-12)
+        read_only = mode in run_modes.READ_ONLY_MODES
+        before = rehearsal_outcome.marks(paths, procname) if read_only else {}
         with stack_once.starting(
             paths, procname, port, once=once, lock=mode not in run_modes.REHEARSAL_MODES
         ):
@@ -365,6 +367,8 @@ def backfill(
         }  # fmt: skip
         if opts["dates"]:  # separate days: the range spans them, but only these were run (#3481)
             started["dates"] = [d.isoformat() for d in opts["dates"]]
+        if result.returncode == 0 and read_only:
+            rehearsal_outcome.require_ok(paths, procname, str(mode), before, base_port=port)
         if once and result.returncode == 0:  # the unit's outcome is the command's exit
             from uqs.cli.job import job_run  # noqa: PLC0415 - entry.py registers it after backfill
 
