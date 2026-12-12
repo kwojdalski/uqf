@@ -42,7 +42,7 @@
         line:first "\r\n" vs raw;
         rest:4_(first i)_raw;
         st:"J"$(" " vs line) 1;
-        proxy:(st within 100 199) or (st=200) and line like "*Connection established*";
+        proxy:((st>=100) and st<200) or (st=200) and line like "*Connection established*";
         if[not (proxy and rest like "HTTP/*"); :raw];
         raw:rest];
     raw}
