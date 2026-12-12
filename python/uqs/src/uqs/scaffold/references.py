@@ -134,6 +134,7 @@ def stale_references(
     deletes: list[Path],
     rewrites: dict[Path, str],
     jobs: set[str] | None = None,
+    sources: set[str] | None = None,
 ) -> list[Reference]:
     """Every line outside the removal's own edits that still names one of `names`,
     or calls into the namespace `.qpipe.job.<job>` of one of `jobs`.
@@ -141,7 +142,9 @@ def stale_references(
     A name matches on word boundaries, so a backfill's NAME does not match
     inside NAME_backfill - which is why the caller passes both. `jobs` is
     searched even when the same spelling is a kept table's name (#1589): a
-    call into a removed job's namespace is never a use of the table.
+    call into a removed job's namespace is never a use of the table. `sources` are
+    removed sources whose name a surviving job shares (a twin's): only a use of the
+    source itself - `.qpipe.source.<name>`, `for_source[`<name>` - is stale.
     """
     alternatives = []
     if names:
@@ -155,6 +158,11 @@ def stale_references(
             r"\.qpipe\.job\.(?:"
             + "|".join(re.escape(j) for j in sorted(jobs, key=len, reverse=True))
             + r")(?![\w])"
+        )
+    if sources:
+        spelled = "|".join(re.escape(n) for n in sorted(sources, key=len, reverse=True))
+        alternatives.append(
+            rf"\.qpipe\.source\.(?:{spelled})(?![\w])|for_source\[?\s*`(?:{spelled})(?![\w])"
         )
     if not alternatives:
         return []

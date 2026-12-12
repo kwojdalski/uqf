@@ -20,6 +20,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 from attach_backfill_support import HdbStack, save_attachment
@@ -342,3 +343,25 @@ def test_attach_refuses_while_a_backfill_owns_the_attachment(world, attached):
     assert result.exit_code == 1
     assert any("attached backfill running" in e for e in world.errors), world.errors
     assert digest(attached.hdb) == before
+
+
+def test_an_undo_plan_shows_the_current_shape_and_what_it_becomes(monkeypatch):
+    """C10: the journal's source and target were printed as shape and becomes whichever
+    way the run went, so an undo's plan said the opposite of its steps."""
+    from types import SimpleNamespace
+
+    from uqs.cli.data import hdb_scope
+
+    said: list[str] = []
+    monkeypatch.setattr(hdb_scope.console, "print", lambda text, *a, **k: said.append(str(text)))
+    handle: Any = SimpleNamespace(hdb="/h", source="--hdb", warnings=[])
+    renamed = {
+        "source": {"cols": ["time", "bid"], "types": "pf"},
+        "target": {"cols": ["time", "bidpx"], "types": "pf"},
+        "table": "quote",
+    }
+    hdb_scope.show_plan(handle, {**renamed, "mode": "apply"})
+    assert "shape      time:p, bid:f" in said and "becomes    time:p, bidpx:f" in said
+    said.clear()
+    hdb_scope.show_plan(handle, {**renamed, "mode": "undo"})
+    assert "shape      time:p, bidpx:f" in said and "becomes    time:p, bid:f" in said

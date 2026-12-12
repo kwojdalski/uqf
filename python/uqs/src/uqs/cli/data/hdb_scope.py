@@ -246,10 +246,15 @@ def show_plan(handle: Handle, doc: dict[str, Any]) -> None:
         console.print(f"lacking    {len(lacking)} partition(s): {', '.join(lacking)}")
     if doc.get("partitions_without_d"):
         console.print(f"[yellow]no .d     {', '.join(doc['partitions_without_d'])} - left alone[/]")
-    if doc.get("source"):
-        console.print(f"shape      {_shape(doc.get('source'))}")
-    if doc.get("target") and doc.get("target") != doc.get("source"):
-        console.print(f"becomes    {_shape(doc.get('target'))}")
+    # the journal's source is the shape BEFORE the run it records: for its undo, what the
+    # HDB holds now is the run's target and what it becomes is the run's source (C10)
+    now, then = doc.get("source"), doc.get("target")
+    if doc.get("mode") == "undo":
+        now, then = then, now
+    if now:
+        console.print(f"shape      {_shape(now)}")
+    if then and then != now:
+        console.print(f"becomes    {_shape(then)}")
     for step in doc.get("steps") or []:
         console.print(f"  {step['partition']}: {', '.join(step['actions'])}")
     if doc.get("partitions_already_done"):

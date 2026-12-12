@@ -947,6 +947,24 @@ def test_a_job_with_a_twin_is_refused_naming_the_twin(tree):
         plan_removal(tree, "zq_a", force=True)
 
 
+def test_removing_a_twin_does_not_list_its_streaming_jobs_lines_as_leftovers(tree):
+    """C09: the twin's source shares its name with the streaming job that stays, so every
+    line of that job was listed as one to "remove or rewrite by hand"."""
+    write.apply_plan(jobs.streaming_job("zq_c", [], "zq_c_t", "sym:symbol, px:float"), tree)
+    write.apply_plan(
+        backfill.bounded_worker(
+            "zq_c", "zq_c_t", "sym:symbol, px:float", twin_of="zq_c", define_table=False
+        ),
+        tree,
+    )
+    removal = plan_removal(tree, "zq_c_backfill")
+    assert Path("src/etl/sources/zq_c.q") in removal.deletes, "the twin's source goes"
+    stale = {str(ref.path) for ref in removal.references}
+    assert not {p for p in stale if "streaming/zq_c.q" in p or "test_zq_c.q" in p}, (
+        removal.references
+    )
+
+
 def test_a_worker_a_reaction_watches_is_refused_naming_the_reaction(tree):
     write.apply_plan(backfill.bounded_worker("zq_bf", "zq_bf", "amt:float"), tree)
     write.apply_plan(
