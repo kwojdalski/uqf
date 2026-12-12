@@ -110,6 +110,19 @@ def scan(root: Path | None = None) -> tuple[list[Published], list[str]]:
         cfg_path = folder / CONFIG_FILE
         if not folder.is_dir():
             continue
+        if not NAME.fullmatch(folder.name):
+            # a copy of one (`cp -r b b.bak`) can never be an attachment, whatever its
+            # attachment.json says: every later `directory(name)` refuses its name, which
+            # stopped `uqs stop` and every detach (#3508). Said, not read.
+            if cfg_path.is_file():
+                log.warning(
+                    "{} is not an attachment: {!r} is not an attachment name - lowercase "
+                    "letters, digits and '-', starting with a letter. Move it out of {}",
+                    folder,
+                    folder.name,
+                    base,
+                )
+            continue
         try:
             # read, not is_file first: is_file says False for a folder this
             # user may not enter, which would make that attachment invisible

@@ -200,7 +200,13 @@ def names(root: Path | None = None) -> list[str]:
     base = root or state_root()
     if not base.is_dir():
         return []
-    return sorted(p.name for p in base.iterdir() if (p / CONFIG_FILE).is_file())
+    # a folder whose name no attachment can have (a copy, `b.bak`) is no attachment
+    # (#3508): its name is refused wherever it is read back
+    return sorted(
+        p.name
+        for p in base.iterdir()
+        if attach_state.NAME.fullmatch(p.name) and (p / CONFIG_FILE).is_file()
+    )
 
 
 def to_json(att: Attachment) -> dict:
