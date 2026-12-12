@@ -21,7 +21,7 @@ from uqs.generated.q_facts import (
     STATUS_TERMINAL_STATES,
 )
 from uqs.liveness import process_gone
-from uqs.paths import UqsPaths
+from uqs.paths import UqsError, UqsPaths
 from uqs.stack import alive, runs
 
 
@@ -81,6 +81,10 @@ def wait_for_outcome(
     not this run's. Left None, the worker resolved the mode from its own
     configuration, and the file is judged on the rest.
 
+    A file a LATER run of the worker has rewritten since the launch - the next DAG run, a
+    relaunch - no longer holds this run's outcome, so it is read from the run ledger, which
+    keeps every run (`_from_ledger`; X01). Left alone, the wait took the run for abandoned.
+
     A process found gone is not taken as abandoned on the file read before the
     check: it may have written its outcome and exited in between, so the file
     is read again first (RACES-7).
@@ -110,9 +114,27 @@ def wait_for_outcome(
         ours = _is_this_run(status, source_version, range_from, range_to, launched_at, mode)
         return status if ours else None
 
+    def later_run() -> dict | None:
+        """The file when a LATER run of this worker has rewritten it since this launch."""
+        try:
+            status = json.loads(path.read_text())
+            written = _ns_stamp(status["updated_at"])
+        except OSError, ValueError, KeyError:
+            return None
+        return status if written >= launched_at.astimezone(UTC) else None
+
     live = launched_at.astimezone(UTC).date() if live_edge else None
+    asked: str | None = None
     while True:
         status = this_run()
+        if status is None and (later := later_run()) is not None:
+            if (stamp := str(later["updated_at"])) != asked:  # one ledger read per rewrite
+                asked = stamp
+                found = _from_ledger(
+                    paths, procname, source_version, range_from, range_to, launched_at, later
+                )
+                if found is not None:
+                    return found
         if status is None and now() - launched_at >= STARTUP_GRACE and not is_up():
             # It may have written its outcome and exited since the read above.
             status = this_run()
@@ -132,6 +154,105 @@ def wait_for_outcome(
                 return outcome
             return "abandoned", 1, "its process is gone and it never recorded an outcome"
         sleep(poll_seconds)
+
+
+def _from_ledger(
+    paths: UqsPaths,
+    procname: str,
+    source_version: str,
+    range_from: datetime,
+    range_to: datetime,
+    launched_at: datetime,
+    later: dict,
+) -> tuple[str, int, str] | None:
+    """This run's outcome from the run ledger, once the status file names a later run.
+
+    The file is one per process and every run rewrites it; the ledger keeps every run. The
+    run is the first of this process, release and range that began after the launch. None
+    when the ledger cannot be read or holds no such run: the file's rules go on.
+
+    The ledger records how a run ended and its window counts, not where the plan clipped the
+    range (`clipped_to`), and `idle` and `stopped` say less than the file did. So it vouches
+    for success only when every window of the range was run and none failed: anything else is
+    `superseded`, non-zero, with the ledger's own words - never a success for a range it
+    cannot show covered.
+    """
+    try:
+        rows = runs.history(paths)
+    except UqsError:
+        return None
+    ours = [
+        r
+        for r in rows
+        if r.get("process") == procname
+        and runs.untagged(str(r.get("source_version") or "")) == source_version
+        and _same_range(r, range_from, range_to)
+        and _began_at(r) >= launched_at.astimezone(UTC)
+    ]
+    if not ours:
+        return None
+    mine = min(ours, key=_began_at)
+    if _fully_run(mine, range_from, range_to):
+        return "completed", 0, ""
+    counts = ", ".join(
+        f"{k.removeprefix('windows_')} {mine[k]}"
+        for k in ("windows_planned", "windows_completed", "windows_failed")
+        if mine.get(k) is not None
+    )
+    return (
+        "superseded",
+        1,
+        f"superseded by run {later.get('run_id') or later.get('range_from')}; this run's "
+        f"outcome per the ledger: {mine.get('status')}"
+        + (f" ({counts})" if counts else "")
+        + " - the ledger cannot show its whole range covered; see `uqs job runs show "
+        f"{mine['run_id']}`",
+    )
+
+
+def _began_at(row: dict) -> datetime:
+    try:
+        return runs.ledger_moment(str(row["started_at"]))
+    except KeyError, ValueError:
+        return datetime.max.replace(tzinfo=UTC)
+
+
+def _same_range(row: dict, range_from: datetime, range_to: datetime) -> bool:
+    try:
+        return runs.ledger_moment(str(row["range_from"])) == range_from.astimezone(UTC) and (
+            runs.ledger_moment(str(row["range_to"])) == range_to.astimezone(UTC)
+        )
+    except KeyError, ValueError:
+        return False
+
+
+def _fully_run(row: dict, range_from: datetime, range_to: datetime) -> bool:
+    """Whether the ledger shows every window of the range run, none failed: completed, and
+    as many windows planned and completed as the range holds at the run's width."""
+    try:
+        planned, done = int(row["windows_planned"]), int(row["windows_completed"])
+        width = _timespan(str(row["width"]))
+    except KeyError, TypeError, ValueError:
+        return False
+    span = range_to - range_from
+    return (
+        row.get("status") == "completed"
+        and not int(row.get("windows_failed") or 0)
+        and planned == done > 0
+        and width > timedelta(0)
+        and planned * width == span
+    )
+
+
+def _timespan(text: str) -> timedelta:
+    """A q timespan as the ledger's JSON spells it: `1D00:00:00.000000000`."""
+    days, _, clock = text.partition("D")
+    hours, minutes, seconds = clock.split(":")
+    whole, _, fraction = seconds.partition(".")
+    return timedelta(
+        days=int(days), hours=int(hours), minutes=int(minutes), seconds=int(whole),
+        microseconds=int(fraction.ljust(9, "0")[:6]),
+    )  # fmt: skip
 
 
 def _outcome(status: dict, live_day: date | None = None) -> tuple[str, int, str] | None:
