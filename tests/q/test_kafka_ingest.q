@@ -460,6 +460,40 @@
     .qunit.assertEquals[count .qetl.kafka.restarted[.qetl.kafka.marks_empty;e];0;"and an unseen partition is never a restart"];
     .qunit.assertEquals[count .qetl.kafka.restarted[marks;0#e];0;"nor an empty batch"]};
 
+/ #3506: CreateTime does not rise with the offset when two producers write one partition. Record 8 was stamped
+/ 2s AHEAD of record 10, so a rebalance's redelivery of 8 looked newer than the mark's record (10): the partition
+/ read as restarted, 8 was published again and the mark moved back.
+.qt.qetl.kafka.test_a_redelivery_of_a_record_stamped_ahead_of_the_top_is_not_a_restart:{[t]
+    .qt.qetl.kafka.reset[];
+    t0:2026.10.20D09:00:00;
+    live:update msgtime:t0+0D00:00:02 0D00:00:01 0D00:00:00 from .qt.qetl.kafka.msgs[`t;3#0;8 9 10;3#enlist "x"];
+    `.qt.qetl.kafka.inbox set enlist live;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    `.qt.qetl.kafka.inbox set enlist update msgtime:t0+0D00:00:02 0D00:00:01 from .qt.qetl.kafka.msgs[`t;2#0;8 9;2#enlist "x"];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    `.qt.qetl.kafka.inbox set enlist update msgtime:t0 from .qt.qetl.kafka.msgs[`t;enlist 0;enlist 10;enlist "x"];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;8 9 10j;"each record is published once, the redelivery of the early-stamped ones included"];
+    .qunit.assertEquals[first exec offset from st`marks;10j;"and the mark did not move back"];
+    .qunit.assertEquals[st[`stats]`duplicates;3;"three redelivered records counted as duplicates"]};
+
+/ #3506: the first generation of a restarted partition is judged against the marks as they were; a publish that
+/ failed forgot them, and the retry then published the old generation's redelivered tail again.
+.qt.qetl.kafka.test_a_failed_publish_leaves_the_marks_so_the_retry_still_drops_the_old_tail:{[t]
+    .qt.qetl.kafka.reset[];
+    `.qt.qetl.kafka.inbox set enlist .qt.qetl.kafka.msgs[`t;11#0;til 11;11#enlist "old"];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    tail:update msgtime:2026.10.20D09:00:05+0D00:00:01*til 5 from .qt.qetl.kafka.msgs[`t;5#0;5+til 5;5#enlist "old"];
+    gen:update msgtime:msgtime+0D01:00:00 from .qt.qetl.kafka.msgs[`t;4#0;til 4;4#enlist "new"];
+    `.qt.qetl.kafka.inbox set enlist tail,gen;
+    `.qt.qetl.kafka.failing set enlist `publish;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[first exec offset from st`marks;10j;"the failed publish changed no mark"];
+    `.qt.qetl.kafka.failing set `symbol$();
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;(til 11),til 4;"the retry publishes the new generation once and the old tail never"];
+    .qunit.assertEquals[first exec offset from st`marks;3j;"the mark is the new generation's top"]};
+
 .qt.qetl.kafka.test_advance_keeps_the_broker_time_of_the_highest_offset:{[t]
     e:update broker_time:2026.10.20D09:00:00+(0D00:00:01*3 1 2) from .qt.qetl.kafka.env[`t;3#0;7 3 5;3#enlist "x"];
     m:.qetl.kafka.advance[.qetl.kafka.marks_empty;e];

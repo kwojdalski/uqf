@@ -1367,6 +1367,25 @@
     .qpipe.job.posbook.on_batch[`executions;] each .qt.qetl.job.stream.redelivered_fills[];
     .qunit.assertEquals[exec qty from 0!.qpipe.job.posbook.book;enlist 2500000f;"the redelivered 1mm is applied once"]};
 
+/ #3506: a fill whose first delivery cannot be applied (no price) is dropped BEFORE its identity is recorded, so
+/ its corrected redelivery is a first delivery and reaches the book. Recorded first, the good row was dropped as
+/ already applied and both books stayed empty.
+.qt.qetl.job.stream.corrected_fill:{[px]
+    ([] time:enlist .qt.qetl.job.stream.d 0; source_time:enlist .qt.qetl.job.stream.d 0; sym:enlist `EURUSD; venue:enlist `fx; side:enlist 1;
+        size:enlist 1000000f; price:enlist px; fee:enlist 0f; fee_ccy:enlist `USD; fill_id:enlist enlist "7"; book:enlist `london; product:enlist `spot; clock:enlist `venue)}
+
+.qt.qetl.job.stream.test_positions_net_the_corrected_redelivery_of_an_unusable_fill:{[t]
+    .qt.qetl.job.stream.reset[];
+    .qpipe.job.fx_positions.on_batch[`executions;.qt.qetl.job.stream.corrected_fill 0n];
+    .qpipe.job.fx_positions.on_batch[`executions;update time:.qt.qetl.job.stream.d 1 from .qt.qetl.job.stream.corrected_fill 1.1];
+    .qt.support.assertApprox[.qpipe.job.fx_positions.positions[`EURUSD`london`spot]`base_qty;1000000f;1e-9;"the fill with a price is netted"]};
+
+.qt.qetl.job.stream.test_posbook_applies_the_corrected_redelivery_of_an_unusable_fill:{[t]
+    .qt.qetl.job.stream.reset[];
+    .qpipe.job.posbook.on_batch[`executions;.qt.qetl.job.stream.corrected_fill 0n];
+    .qpipe.job.posbook.on_batch[`executions;update time:.qt.qetl.job.stream.d 1 from .qt.qetl.job.stream.corrected_fill 1.1];
+    .qunit.assertEquals[exec qty from 0!.qpipe.job.posbook.book;enlist 1000000f;"the fill with a price is applied"]};
+
 / The same fill twice in ONE batch is also one fill; a fill with no id has
 / no identity, so two of them are two fills.
 .qt.qetl.job.stream.test_positions_net_a_fill_repeated_within_a_batch_once:{[t]

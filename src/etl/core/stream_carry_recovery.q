@@ -135,6 +135,26 @@
             (enlist[`job]!enlist job),`first_day`through`error!(a;b;last r)]];
     r}
 
+/ A carrying job's first start: record that it began on the plant's day `today`, as if it had seen the end of the day
+/ before (#3506). The marker says "the state was complete as of this day's start", and a job starting for the first
+/ time is - there was nothing to carry, so a book flat then plus the day's fills is the whole state. Without it a job
+/ that ran its first day, then was down across the first end of day, restarted with NO marker: read as a first start
+/ again, so neither catch_up nor missed_end_of_day said anything and the day it had run was gone. Written only when
+/ there is no marker file at all - an unreadable one is not a first start (last_end_seen) - and never by a --once
+/ run, which does not carry anything to the next.
+/ @param job the job's name
+/ @param today the plant's day (plant_today), null when the plant cannot say
+/ @return 1b when the marker was written
+/ @eg .qetl.job.stream.mark_first_start[`no_such_job;0Nd]  / 0b
+.qetl.job.stream.mark_first_start:{[job;today]
+    if[null today; :0b];
+    if[.qetl.job.stream.once.active; :0b];
+    / under the trap: a marker that cannot be written costs the marker, not the start
+    @[{[day;j] p:.qetl.job.stream.carry_marker_path j;
+        if[not ()~key hsym `$p; :0b];
+        .qetl.job.bounded.state.durable_set[p;([] last_end_of_day:enlist day-1)]; 1b}[today];job;
+        {[j;e] $[e like "status_dir:*"; ::; .qetl.log.ch.warn[`eod;"could not record the day this job first started on";(enlist[`job]!enlist j),enlist[`error]!enlist e]]; 0b}[job]]}  / no status directory: no state is kept at all, said nowhere
+
 / Before a carrying job replays today's log, rebuild what an end of day it
 / was down for left out (#1072). The snapshot is written by a job RUNNING at
 / the roll, so one down across it restarts into a log with none. The state

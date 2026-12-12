@@ -8,7 +8,7 @@
 
 \d .
 
-/ Do a capture's windows tile its range exactly, with every row inside it once?
+/ Do a capture's windows tile its range exactly, with every row inside it, no key repeated within a window?
 / The rows are the transform's output, so each is placed by the worker's
 / window_column (the source's time_column only when none is declared).
 / @param worker the bounded worker
@@ -31,10 +31,12 @@
     t:rows tc;
     outside:sum (t<range_from) or t>=range_to;
     ks:(),cfg`target_key;
-    twice:(count rows)-count distinct ks#rows;
-    ev:ev,"; ",string[count rows]," row(s), ",string[outside]," outside the range, ",string[twice]," repeated across windows";
+    / each window is published, and keyed, on its own (a key may recur in the next one: an order working across a day
+    / has an `open` row in each, #3506), so a key is repeated only when it recurs INSIDE one window
+    twice:(count rows)-count distinct ([] window:(w`range_from) bin t),'ks#rows;
+    ev:ev,"; ",string[count rows]," row(s), ",string[outside]," outside the range, ",string[twice]," repeated within a window";
     $[outside>0; `status`reason`evidence!(`FAIL;"a window returned rows outside the range";ev);
-      twice>0; `status`reason`evidence!(`FAIL;"a row came back from more than one window";ev);
+      twice>0; `status`reason`evidence!(`FAIL;"a row key came back more than once from one window";ev);
       `status`reason`evidence!(`PASS;"";ev)]}
 
 / The source read as it was, kept while a check replaces it.
@@ -103,17 +105,28 @@
     strategy:.qetl.job.bounded.on_conflict worker;
     opts:(`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition`source_version!
         (strategy;cfg`target_key;cfg`window_column;range_from;range_to;cfg`partition_column;cfg`partition;`verify)),$[`fill=strategy; .qetl.job.bounded.conflict.fill_of cfg; ()!()];
-    target:`verify_conflict_sandbox;
+    / one sandbox table per window, written window by window as stage_publish does: a key recurs in the next window by
+    / design (an order working across a day), and one table would fold it into the first (#3506)
+    w:.qetl.job.bounded.runtime.windows[range_from;range_to;cfg`width];
+    tc:$[null cfg`window_column; (.qetl.source.def cfg`source)`time_column; cfg`window_column];
+    placed:$[tc in cols batch; 0|(w`range_from) bin batch tc; (count batch)#0];
     write:{[target;batch;opts] @[{[a] .qetl.io.write_keyed[.qetl.io.memory;a 0;a 1;a 2]};(target;batch;opts);{[e] (`refused;e)}]};
-    write[target;batch;opts];
-    two:write[target;batch;opts];
-    held:$[target in tables `.; value target; ()];
     ks:(),cfg`target_key;
-    n:count held;
-    dup:n-count distinct ks#held;
+    trial:{[write;ks;batch;opts;i]
+        target:`$"verify_conflict_sandbox_",string i;
+        write[target;batch;opts];
+        two:write[target;batch;opts];
+        held:$[target in tables `.; value target; ()];
+        if[target in tables `.; ![`.;();0b;enlist target]];  / not a query: deletes a test global
+        (two;count held;(count held)-count distinct ks#held)}[write;ks];
+    r:{[trial;opts;batch;placed;w;tc;i]
+        o:opts;
+        if[tc in cols batch; o[`range_from]:(w`range_from) i; o[`range_to]:(w`range_to) i];
+        trial[batch where placed=i;o;i]}[trial;opts;batch;placed;w;tc] each distinct placed;
+    refused:all {[a] (0h=type a) and `refused~first a} each r[;0];
+    n:sum r[;1]; dup:sum r[;2];
     ev:string[strategy]," on ",(", " sv string ks),": ",string[n]," row(s) held after writing ",string[count batch]," twice, ",string[dup]," repeated";
-    if[target in tables `.; ![`.;();0b;enlist target]];  / not a query: deletes a test global
-    $[strategy=`fail; $[(0h=type two) and `refused~first two; `status`reason`evidence!(`PASS;"";ev,"; the second write was refused");
+    $[strategy=`fail; $[refused; `status`reason`evidence!(`PASS;"";ev,"; the second write was refused");
                         `status`reason`evidence!(`FAIL;"on_conflict fail accepted the same rows twice";ev)];
       strategy=`append; `status`reason`evidence!(`UNVERIFIED;"append keeps every write, so re-publication repeats rows by design; no conflict handling to judge";ev);
       dup>0; `status`reason`evidence!(`FAIL;"the same rows written twice left repeated keys";ev);

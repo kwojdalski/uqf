@@ -80,8 +80,20 @@
 / @return what the job's handler returned
 / @private
 .qetl.job.stream.once.on_batch:{[job;h;t;x]
+    / the counting is part of the job's unit: a batch a publish let in is counted, and may end the run, in its turn -
+    / not as the run's first batch while the unit that was running has not finished (#3506)
+    .qetl.job.stream.serial.run[job;.qetl.job.stream.once.unit;(job;h;t;x)]}
+
+/ The body of on_batch: the handler, then the count, as one unit of the job.
+/ @param job the job's name
+/ @param h the job's handler, a function of (table; rows)
+/ @param t the table
+/ @param x the rows
+/ @return what the job's handler returned
+/ @private
+.qetl.job.stream.once.unit:{[job;h;t;x]
     s:.qetl.job.stream.once.state;
-    r:.[{[h;t;x] (1b;h[t;x])};(h;t;x);{[e] (0b;e)}];
+    r:.[{[job;h;t;x] (1b;.qetl.job.stream.serial.within[job;h;(t;x)])};(job;h;t;x);{[e] (0b;e)}];
     counts:(not .qetl.job.stream.replaying) and (not s`seen) and t in (.qetl.job.stream.def job)`subscribe_to;
     if[not counts; if[not first r; 'last r]; :last r];
     .qetl.job.stream.once.state[`seen]:1b;

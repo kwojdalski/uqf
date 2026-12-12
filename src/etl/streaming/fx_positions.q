@@ -233,6 +233,17 @@
             (enlist[`job]!enlist `fx_positions),enlist[`variable]!enlist "UQF_FX_POSITION_LIMITS"]];
     count .qpipe.job.fx_positions.limits}
 
+/ The rows of a batch that can be netted: a side of 1 or -1 and a price and size that are positive and finite.
+/ @param x executions rows
+/ @return the usable rows; the rest are said out loud
+/ @private
+.qpipe.job.fx_positions.unusable_dropped:{[x]
+    bad:(not (x`side) in -1 1) or not .qf.mkt.level_ok["f"$x`price;"f"$x`size];
+    if[any bad;
+        .qetl.log.ch.warn[`transform;"dropped fills with a price or size that is not positive and finite, or a side that is not 1 or -1 - they cannot be netted";
+            (enlist[`job]!enlist `fx_positions),enlist[`fills]!enlist `long$sum bad]];
+    x where not bad}
+
 / The fills of a batch the book has not applied yet, recording them: a
 / repeat of an applied fill is dropped and said out loud (#2878).
 / @param x executions rows
@@ -261,6 +272,9 @@
         :()];
     if[not t=`executions; :()];
     if[0=count x; :()];
+    / a fill that cannot be netted is dropped BEFORE its identity is recorded: recorded first, its corrected
+    / redelivery was dropped as already applied and the book never saw it (#3506); net_fills keeps its own check
+    x:.qpipe.job.fx_positions.unusable_dropped x;
     x:.qpipe.job.fx_positions.first_deliveries x;
     if[0=count x; :()];
     updated:.qetl.transform.apply[`fx_positions;`book`executions!(

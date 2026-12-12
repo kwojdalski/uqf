@@ -593,6 +593,27 @@
     .qunit.assertEquals[count e;1;"the existing detection still speaks"];
     .qunit.assertEquals[exec base_qty from .qpipe.job.fx_positions.positions;enlist 1e5;"and the book is today's fill alone"]};
 
+/ #3506: a carrying job's first start is the first marker. Without one, a job that ran its first day and was then down
+/ across its first end of day restarted as if for the first time: no catch-up, no error, the day's book gone.
+.qt.qetl.job.stream.endofday.test_a_job_down_across_its_first_end_of_day_catches_up_from_its_first_start:{[t]
+    .qt.qetl.job.stream.endofday.missed_logs_to[.z.D-1;0b;.z.D];
+    p:.qetl.job.stream.carry_marker_path `fx_positions;
+    system "rm -f ",p,"*";
+    .qetl.job.stream.reset `fx_positions;
+    .qetl.job.stream.start[`fx_positions;.qt.qetl.job.stream.endofday.gap_transport[]];
+    first_day:(.qetl.job.stream.last_end_seen `fx_positions;exec base_qty from .qpipe.job.fx_positions.positions);
+    / the plant rolls while the job is down, and logs a fill of the new day
+    .qetl.tick.roll .z.D+1;
+    .qetl.tick.publish[`executions;.qt.qetl.job.stream.endofday.fill[`EURUSD;1;1e5;1.1;`london;`spot]];
+    .qetl.job.stream.reset `fx_positions;
+    e:.qt.qetl.job.stream.endofday.errors[.qt.support.captured_log[0b] {.qetl.job.stream.start[`fx_positions;.qt.qetl.job.stream.endofday.gap_transport[]]}];
+    book:exec base_qty from .qpipe.job.fx_positions.positions;
+    system "rm -f ",p,"*";
+    .qetl.tick.reset[];
+    .qunit.assertEquals[first_day;(.z.D-1;enlist 1e5);"the first start records the day before its first log, with that day's fill in the book"];
+    .qunit.assertEquals[book;enlist 2e5;"restarted after the first end of day it was down for, it replays the day it ran: both days' fills"];
+    .qunit.assertEquals[count e;0;"and nothing is reported lost"]};
+
 / #2310: a marker that is there but unreadable, .bak and all, is not a first
 / start - the restart says what it cannot tell, rather than replay quietly.
 .qt.qetl.job.stream.endofday.test_an_unreadable_carry_marker_is_reported_not_a_first_start:{[t]

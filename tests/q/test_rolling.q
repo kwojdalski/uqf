@@ -844,6 +844,17 @@
     .qetl.job.stream.rolling.zone_offset:old;
     .qunit.assertEquals[r;2026.03.29D00:00 2026.10.24D23:00 2026.05.31D23:00;"each day's local midnight, in UTC"]};
 
+/ #3506: a plant east of UTC+12 began its log for a date at that date's local midnight, the evening before in UTC.
+/ The date's UTC noon is already the next local date there, so the roll came out a day late and a bars job's end of
+/ day refused the whole next day as late.
+.qt.qetl.job.stream.rolling.test_the_log_of_a_date_begins_at_its_local_midnight_in_every_zone:{[t]
+    old:.qetl.job.stream.rolling.zone_offset;
+    r:{[o] .qetl.job.stream.rolling.zone_offset:{[o;ts] o}[o]; .qetl.job.stream.rolling.local_day_start 2026.12.11} each (0D13;0D12;0D01;0D;-0D05;-0D12);
+    .qetl.job.stream.rolling.zone_offset:old;
+    .qunit.assertEquals[r;2026.12.10D11:00 2026.12.10D12:00 2026.12.10D23:00 2026.12.11D00:00 2026.12.11D05:00 2026.12.11D12:00;
+        "local midnight of the date, in UTC, for zones from UTC+13 to UTC-12"];
+    .qunit.assertEquals[.qetl.job.stream.rolling.local_day_start 0Nd;0Np;"no date, no roll"]};
+
 / --- #3337 -------------------------------------------------------------------
 
 / The test statistic, throwing on any row of key `bad.

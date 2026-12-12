@@ -109,6 +109,15 @@ def test_the_written_launcher_hands_q_the_sites_auth(world, secure, tmp_path):
     assert log.read_text().split() == ["1", str(secure), TREE_ENV["UQF_ROOT"]]
 
 
+def test_the_launcher_keeps_the_publishers_state_in_the_attachments_own_folder(world, secure):
+    """The publisher's cursor, uptime and health files are the attachment's, not the ones a run of
+    the same job on this checkout's own stack keeps: sharing the cursor sent the attached stack
+    nothing that run had already delivered (#3506)."""
+    assert run("add", *new(world), "--yes").exit_code == 0
+    own = (world.state_dir / "pb-uat").absolute() / "status"
+    assert f"export UQF_STATUS_DIR={own}\n" in _launcher(world)
+
+
 # --------------------------------------------------------- the starter pack
 
 

@@ -84,6 +84,22 @@
     .qunit.assertEquals[.qpipe.job.dropcopy_file_feed.poll[];2;"the next poll publishes them"];
     .qunit.assertEquals[.qt.fixture.dropcopy.rows_of[`kafka_message]`offset;0 1j;"with the offsets they would have had"]};
 
+/ #3506: lines read again after a publish that threw are the SAME records: a later broker time made the decoder
+/ take them for a restarted partition and decode every one a second time.
+.qt.qpipe.job.dropcopy_file_feed.test_the_lines_read_again_keep_the_instant_of_the_poll_that_threw:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.ready[];
+    .qt.qpipe.job.dropcopy_file_feed.put "a\nb\n";
+    keep:.qpipe.job.dropcopy_file_feed.publish;
+    .qpipe.job.dropcopy_file_feed.publish:{[t;x] '"handle closed"};
+    @[.qpipe.job.dropcopy_file_feed.poll;::;{x}];
+    .qpipe.job.dropcopy_file_feed.publish:keep;
+    .qpipe.job.dropcopy_file_feed.clock:2026.10.09D12:00:07;
+    .qpipe.job.dropcopy_file_feed.poll[];
+    .qunit.assertEquals[distinct .qt.fixture.dropcopy.rows_of[`kafka_message]`broker_time;enlist 2026.10.09D12:00:00;"the re-read lines carry the instant they were first read"];
+    .qt.qpipe.job.dropcopy_file_feed.put "a\nb\nc\n";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    .qunit.assertEquals[last .qt.fixture.dropcopy.rows_of[`kafka_message]`broker_time;2026.10.09D12:00:07;"and once a publish returned, the next poll is read at its own instant"]};
+
 .qt.qpipe.job.dropcopy_file_feed.test_a_rotated_log_is_read_from_its_start:{[t]
     .qt.qpipe.job.dropcopy_file_feed.ready[];
     .qt.qpipe.job.dropcopy_file_feed.put "first line\nsecond line\n";
