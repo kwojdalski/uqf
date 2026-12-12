@@ -185,8 +185,8 @@ def untracked_in_wheels(root: Path, runner: Runner = subprocess.run) -> list[str
         text=True,
         check=False,
     )
-    if status.returncode:
-        raise ReleaseError("package", f"git status failed: {status.stderr.strip()}")
+    if status.returncode:  # not a git checkout: `revision` is the one that refuses it
+        return []
     return sorted(ln[3:] for ln in status.stdout.splitlines() if ln.startswith("??"))
 
 
