@@ -18,7 +18,9 @@ for the scope:
 `--stage push` reads origin/master...the commit being pushed (PRE_COMMIT_TO_REF,
 which need not be HEAD), as q_test_impact reads it; `--stage commit` reads the
 index. When nothing at all has changed the command runs, as it does for
-`pre-commit run --all-files`. Not reached: exit 0, one line saying so.
+`pre-commit run --all-files`; so it does for any run git did not start (an `--all-files`
+or `--files` run, or a `--from-ref` one), whatever else is staged (D05). Not reached: exit 0,
+one line saying so.
 
 Needs PyYAML (the project's own environment has it, as hook_scopes.py needs it).
 """
@@ -71,6 +73,15 @@ def changed(stage: str, environ: Mapping[str, str] | None = None, root: Path = R
     return git.changed(f"{BASE}...{pushed}", cwd=root, status=False)
 
 
+def started_by_git(stage: str, environ: Mapping[str, str] | None = None) -> bool:
+    """Whether git itself started this run: a commit (git sets GIT_INDEX_FILE for its hooks) or
+    a push (pre-commit's pre-push script sets PRE_COMMIT_TO_REF). Anything else - `pre-commit
+    run --all-files`, `--files`, `--from-ref` - asked for the hook over files the index or the
+    pushed range does not name, and the staged paths are no answer to it (D05)."""
+    env = os.environ if environ is None else environ
+    return "GIT_INDEX_FILE" in env if stage == "commit" else "PRE_COMMIT_TO_REF" in env
+
+
 def reached(paths: list[str], pattern: str) -> bool:
     """Whether some path matches `pattern`; an empty change reaches everything."""
     if not paths:
@@ -90,6 +101,8 @@ def main(argv: list[str]) -> int:
         return 2
     stage, hook_id = head[1], head[2]
     if any(os.environ.get(v) == "1" for v in FULL_ENV):
+        return subprocess.run(command, check=False).returncode
+    if not started_by_git(stage):
         return subprocess.run(command, check=False).returncode
     pattern = hook_files(hook_id)
     try:

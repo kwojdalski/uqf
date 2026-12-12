@@ -47,8 +47,27 @@ tree and holds the names a framework installs at load (each job's `now`).
 from __future__ import annotations
 
 import csv
+import importlib.util
 import re
+import sys
 from pathlib import Path
+
+
+def _load_q_source():
+    """scripts/gates/q_source.py: the q comment model every rule shares (#3187)."""
+    path = Path(__file__).resolve().parents[1] / "q_source.py"
+    loaded = sys.modules.get("q_source")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("q_source", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["q_source"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+q_source = _load_q_source()
 
 SURFACE = "docs/reference/surfaces/current/functions.csv"
 MAP_FILE = "tests/q/coverage_map.txt"
@@ -134,13 +153,17 @@ def defined(root: Path) -> set[str]:
     for top in DEFINITION_ROOTS:
         for path in sorted((root / top).rglob("*.q")):
             ctx = ""
-            for line in path.read_text(errors="replace").splitlines():
+            # comments (a block one too) are not code, and a string's inside is not a name (D07)
+            text = path.read_text(errors="replace")
+            for line in q_source.code_lines(text, blank_strings=True):
                 if m := _CONTEXT.match(line):
                     ctx = "" if m.group(1) == "." else m.group(1)
                     continue
                 out.update(_SET.findall(line))
                 if m := _ASSIGN.match(line):
                     name = m.group(1)
+                    if not name.startswith(".") and line[:1] in (" ", "\t"):
+                        continue  # an indented bare name is a local of a lambda, no function
                     out.add(name if name.startswith(".") or not ctx else f"{ctx}.{name}")
     return out
 

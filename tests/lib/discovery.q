@@ -177,6 +177,12 @@
     p:i#ln;
     $[all p in .Q.an,"._"; `$p; `]}
 
+// A line without its trailing blanks, tabs and returns. q's rtrim removes spaces only, and
+// q reads a `/<TAB>` line as opening a block comment all the same (D10).
+// @param x a string
+// @return the string without its trailing white space
+.qt.support.untail:{[x] x:(),x; (neg sum mins reverse x in " \t\r")_x}
+
 // The lines of source q loads as code: not those inside a block comment (a
 // line holding only `/` to one holding only `\`, trailing blanks allowed), and
 // none after a lone `\` outside one, which ends the script. A test parked in a
@@ -185,14 +191,14 @@
 // @param lines a list of source lines
 // @return the lines q runs, in order
 .qt.support.code_lines:{[lines]
-    lines where (.qt.support.script_state[lines]=0) and not (rtrim each lines)~\:enlist "\\"}
+    lines where (.qt.support.script_state[lines]=0) and not (.qt.support.untail each lines)~\:enlist "\\"}
 
 // What q does with each line of a script: 0 code, 1 inside a block comment,
 // 2 past the end of the script (after a lone `\` outside a block comment).
 // @param lines a list of source lines
 // @return a list of longs, one per line
 .qt.support.script_state:{[lines]
-    r:rtrim each lines;
+    r:.qt.support.untail each lines;
     opens:r~\:enlist "/";
     closes:r~\:enlist "\\";
     {[s;o;c] $[s=2; 2; s=1; $[c; 0; 1]; o; 1; c; 2; 0]}\[0;opens;closes]}
@@ -205,7 +211,7 @@
 // @return the 1-based line numbers of the dropped lines, empty when none
 .qt.support.dropped_lines:{[lines]
     st:.qt.support.script_state lines;
-    r:rtrim each lines;
+    r:.qt.support.untail each lines;
     1+where (st=2) and (0<count each trim each lines) and not r~\:enlist "\\"}
 
 // Every .qt path defined in some lines of source, in order, repeats kept.

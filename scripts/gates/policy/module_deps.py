@@ -287,12 +287,14 @@ def definitions(root: Path = REPO) -> dict[tuple[str, str], list[Path]]:
         for path in sorted((root / d).rglob("*.q")) if (root / d).is_dir() else []:
             if path in seen:
                 continue
-            for line in path.read_text(errors="replace").splitlines():
+            # code only: a commented-out old version is no second definition (D08)
+            text = path.read_text(errors="replace")
+            for line in q_source.code_lines(text, blank_strings=True):
                 if m := _QDEF.match(line):
                     found.setdefault((m.group(1), m.group(2)), []).append(path)
     for path in paths:
         ns = ""
-        for line in path.read_text(errors="replace").splitlines():
+        for line in q_source.code_lines(path.read_text(errors="replace"), blank_strings=True):
             if m := _NS_ANY.match(line):
                 ns = m.group(1) if m.group(1) != "." else ""
                 continue

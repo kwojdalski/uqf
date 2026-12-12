@@ -46,6 +46,7 @@ def test_the_scope_is_the_hooks_own_files_regex():
 def test_a_command_runs_when_reached_and_not_when_not(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("UQF_HOOKS_FULL", raising=False)
     monkeypatch.delenv("UQF_Q_TESTS_FULL", raising=False)
+    monkeypatch.setenv("PRE_COMMIT_TO_REF", "HEAD")  # a push git started
     monkeypatch.setattr(hr, "changed", lambda stage, *a, **k: ["docs/a.md"])
     cmd = [sys.executable, "-c", "raise SystemExit(7)"]
     assert hr.main(["--stage", "push", "module-deps", "--", *cmd]) == 0
@@ -55,3 +56,25 @@ def test_a_command_runs_when_reached_and_not_when_not(tmp_path, monkeypatch, cap
     monkeypatch.setattr(hr, "changed", lambda stage, *a, **k: ["docs/a.md"])
     monkeypatch.setenv("UQF_HOOKS_FULL", "1")
     assert hr.main(["--stage", "push", "module-deps", "--", *cmd]) == 7
+
+
+def test_a_run_git_did_not_start_runs_the_command_whatever_is_staged(monkeypatch, capsys):
+    """D05: `pre-commit run --all-files` or `--files` with an unrelated path staged."""
+    monkeypatch.delenv("UQF_HOOKS_FULL", raising=False)
+    monkeypatch.delenv("UQF_Q_TESTS_FULL", raising=False)
+    monkeypatch.delenv("GIT_INDEX_FILE", raising=False)
+    monkeypatch.delenv("PRE_COMMIT_TO_REF", raising=False)
+    monkeypatch.setattr(hr, "changed", lambda stage, *a, **k: ["README.md"])
+    cmd = [sys.executable, "-c", "raise SystemExit(7)"]
+    assert hr.main(["--stage", "commit", "module-deps", "--", *cmd]) == 7
+    assert hr.main(["--stage", "push", "module-deps", "--", *cmd]) == 7
+    monkeypatch.setenv("GIT_INDEX_FILE", ".git/index")  # a commit git started
+    assert hr.main(["--stage", "commit", "module-deps", "--", *cmd]) == 0
+    assert "not run" in capsys.readouterr().out
+
+
+def test_git_starts_a_commit_with_its_index_and_a_push_with_the_pushed_ref():
+    assert hr.started_by_git("commit", {"GIT_INDEX_FILE": ".git/index"})
+    assert hr.started_by_git("push", {"PRE_COMMIT_TO_REF": "abc"})
+    assert not hr.started_by_git("commit", {"PRE_COMMIT_TO_REF": "abc"})
+    assert not hr.started_by_git("push", {})
