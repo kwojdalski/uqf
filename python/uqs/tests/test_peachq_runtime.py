@@ -91,13 +91,43 @@ def test_bootstrap_hands_torq_sh_and_setenv_the_peachq_binary(pinned, monkeypatc
     (root / "lib" / "torq" / "torq.q").touch()
     (root / "src" / "etl").mkdir(parents=True)
     fake_which(monkeypatch, {"q": None}, other="/usr/bin/true")
-    monkeypatch.setattr(runtime, "fill_hdb_partitions", lambda paths: False)
+    monkeypatch.setattr(runtime, "fill_hdb_partitions", lambda paths, wrote=None: False)
     p = stack_paths.paths_for_root(root, "peachq")
     env = runtime.bootstrap(p)
     assert env["QCMD"] == str(pinned)
     assert f"export QCMD={shlex.quote(str(pinned))}" in p.generated_setenv.read_text()
     with p.generated_procs.open(newline="") as f:
         assert {r["qcmd"] for r in csv.DictReader(f)} == {str(pinned)}, "every row runs PeachQ"
+
+
+@pytest.mark.parametrize(
+    ("lines", "asked"), [(["2026.01.01: wrote 3 missing table(s)"], True), ([], False)]
+)
+def test_a_bootstrap_whose_fill_wrote_asks_the_running_hdb_to_reload(
+    pinned, monkeypatch, tmp_path, lines, asked
+):
+    """A running hdb1 keeps what it loaded: a table filled in beside it stays invisible (X03)."""
+    root = tmp_path / "repo"
+    shutil.copytree(
+        ROOT / "lib" / "torq-finance-starter-pack", root / "lib" / "torq-finance-starter-pack"
+    )
+    (root / "lib" / "torq").mkdir(parents=True)
+    (root / "lib" / "torq" / "torq.q").touch()
+    (root / "src" / "etl").mkdir(parents=True)
+    fake_which(monkeypatch, {"q": None}, other="/usr/bin/true")
+
+    def fill(paths, wrote: list[str] | None = None):
+        assert wrote is not None
+        wrote.extend(lines)
+        return True
+
+    calls: list[int | None] = []
+    monkeypatch.setattr(runtime, "fill_hdb_partitions", fill)
+    monkeypatch.setattr(
+        "uqs.stack.hdb_alter.reload_own_readers", lambda paths, port=None: calls.append(port) or []
+    )
+    runtime.bootstrap(stack_paths.paths_for_root(root, "peachq"), 48000)
+    assert calls == ([48000] if asked else [])
 
 
 def test_the_peachq_runtime_is_held_to_no_licence_budget(monkeypatch):

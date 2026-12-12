@@ -33,6 +33,7 @@ from uqs.cli.data.hdb_scope import (
     YesOpt,
     _table,
     confirm,
+    print_readers,
     resolve,
     run_scoped,
     tables_given,
@@ -223,6 +224,7 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
         layout = hdb_layout.inspect(paths, hdb_root)
     except UqsError as exc:
         _die(exc)
+    reloaded: list[dict] = []
     if apply:
         try:
             handle = resolve(None, None, writes=True)
@@ -240,6 +242,14 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
             layout = hdb_layout.inspect(paths, hdb_root)
         except UqsError as exc:
             _die(exc)
+        # a running hdb keeps what it loaded: ask it to reload what was just written, as
+        # every other in-place HDB writer does (#3509, X03)
+        try:
+            reloaded = hdb_alter.reload_own_readers(paths)
+        except Exception as exc:  # noqa: BLE001 - the fill is done: say the reload failed, not crash
+            reloaded = [hdb_alter.reader_row("-", "failed", f"could not list the processes: {exc}")]
+        if not as_json:
+            print_readers(reloaded)
     declared = hdb_shape.declared_columns(paths)
     expected = set(declared)
     short, thin = hdb_shape.shape_gaps(layout.listing, declared)
@@ -276,6 +286,7 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
             # a report: whether source_time ascends within each (sym, venue) of a table sorted by
             # sym, venue, time. It never changes "ok" or the exit code (#3006).
             "source_time_order": stamps,
+            "readers": reloaded,
         })  # fmt: skip
         if short or thin or odd or changed or unordered:
             raise typer.Exit(code=1)

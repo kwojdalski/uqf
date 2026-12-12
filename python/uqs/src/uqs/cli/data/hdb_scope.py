@@ -349,14 +349,19 @@ def finish(
     else:
         console.print(f"[green]applied[/] in {len(result.get('partitions_touched') or [])} "
                       "partition(s); final check clean")  # fmt: skip
-        for r in result.get("readers", []):
-            style = {"reloaded": "green", "failed": "red"}.get(r["outcome"], "dim")
-            console.print(
-                f"  reload {escape(str(r['process']))}: [{style}]{escape(str(r['outcome']))}[/] "
-                f"{escape(str(r['detail']))}"
-            )
+        print_readers(result.get("readers", []))
     if not ok:
         raise typer.Exit(code=1)
+
+
+def print_readers(rows: list[dict[str, Any]]) -> None:
+    """One line per HDB process asked to reload what was written."""
+    for r in rows:
+        style = {"reloaded": "green", "failed": "red"}.get(r["outcome"], "dim")
+        console.print(
+            f"  reload {escape(str(r['process']))}: [{style}]{escape(str(r['outcome']))}[/] "
+            f"{escape(str(r['detail']))}"
+        )
 
 
 def run_scoped(
