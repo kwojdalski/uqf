@@ -730,7 +730,7 @@
         r:@[{[job;tr;tbls;h;replay]
                 if[replay and `carry in key .qetl.job.stream.def job; .qetl.job.stream.catch_up[job;tr;tbls;h]];
                 if[.qetl.job.stream.restores job; .qetl.job.stream.catch_up_restore[job;tr;tbls;h]];
-                tr[`subscribe][tbls;h;replay]; (1b;::)}[job;tr;tbls;.qetl.job.stream.tolerant[job;.qetl.job.stream.handler[job]]];
+                tr[`subscribe][tbls;h;replay]; (1b;::)}[job;tr;tbls;.qetl.job.stream.serial.wrap[job;.qetl.job.stream.tolerant[job;.qetl.job.stream.handler[job]]]];
             replay;{[e] (0b;e)}];
         if[mute; pub set live]; `.qetl.job.stream.replaying set 0b; .qetl.job.stream.catching_up[job;0b];
         if[replay and `carry in key d; .qetl.job.stream.missed_end_of_day[job;today]];
@@ -748,7 +748,7 @@
         tr[`timer][`$(string job),"_uptime";.qetl.uptime.period;{[job;tr;unused] .qetl.job.stream.watch_subscription[job;tr]; @[.qetl.uptime.beat;::;{[e] .qetl.log.ch.warn[`lifecycle;"could not record a beat";enlist[`error]!enlist e];}]}[job;tr]]};
       (tr;job);
       {[job;e] .qetl.log.ch.warn[`lifecycle;"could not open an uptime session - its gaps will read as down";(enlist[`job]!enlist job),enlist[`error]!enlist e];}[job]];
-    if[`period in key d; tr[`timer][job;d`period;.qetl.job.stream.timed[job;d`on_timer]]];
+    if[`period in key d; tr[`timer][job;d`period;.qetl.job.stream.serial.wrap_tick[job;.qetl.job.stream.timed[job;d`on_timer]]]];
     if[count .qetl.cfg.audit.watching job;
         `.qetl.cfg.audit.owner_here set job;
         tr[`timer][`$(string job),"_config";.qetl.cfg.audit.period;.qetl.cfg.audit.poll_and_publish]];
@@ -782,9 +782,9 @@
     / carried state first (#963): its snapshot opens the new day's log
     cs:.qetl.job.stream.running where {[j] `carry in key .qetl.job.stream.def j} each .qetl.job.stream.running;
     / and, only for a snapshot that was published, the day it saw end (#1072, #1307)
-    .qetl.job.stream.carry_end_of_day[dt] each cs;
+    {[dt;j] .qetl.job.stream.serial.run[j;.qetl.job.stream.carry_end_of_day;(dt;j)]}[dt] each cs;
     js:.qetl.job.stream.running where {[j] `on_endofday in key .qetl.job.stream.def j} each .qetl.job.stream.running;
-    ok:{[dt;j] @[{[dt;j] (.qetl.job.stream.def[j]`on_endofday) dt; 1b}[dt];j;
+    ok:{[dt;j] @[{[dt;j] .qetl.job.stream.serial.run[j;.qetl.job.stream.def[j]`on_endofday;enlist dt]; 1b}[dt];j;
         {[dt;j;e] .qetl.log.ch.err[`lifecycle;"on_endofday failed";(enlist[`job]!enlist j),`date`error!(dt;e)]; 0b}[dt;j]]}[dt] each js;
     / a job that restores from its output has closed the day: it now runs on the
     / next. One whose on_endofday threw keeps the day, so a restart replays it (#2854)

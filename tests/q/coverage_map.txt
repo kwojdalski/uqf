@@ -1457,6 +1457,11 @@ src/etl/core/stream_replay_guard.q	.qetl.job.stream.next_position	test_bars.q,te
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.quarantine	test_endofday.q,test_stream_replay_guard.q
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.tolerant	test_bars.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.watch_subscription	test_stream_replay_guard.q
+src/etl/core/stream_serial.q	.qetl.job.stream.serial.defer	test_once.q,test_stream_serial.q
+src/etl/core/stream_serial.q	.qetl.job.stream.serial.run	test_once.q,test_stream_serial.q
+src/etl/core/stream_serial.q	.qetl.job.stream.serial.within	test_once.q,test_stream_serial.q
+src/etl/core/stream_serial.q	.qetl.job.stream.serial.wrap	test_once.q,test_stream_serial.q
+src/etl/core/stream_serial.q	.qetl.job.stream.serial.wrap_tick	test_once.q,test_stream_serial.q
 src/etl/core/tick.q	.qetl.tick.can_send	test_bars.q,test_docstring_examples.q,test_endofday.q,test_superbook.q,test_tick.q,test_torq_pipeline.q
 src/etl/core/tick.q	.qetl.tick.day_log	test_bars.q,test_docstring_examples.q,test_endofday.q,test_tick.q
 src/etl/core/tick.q	.qetl.tick.earlier_days	test_bars.q,test_docstring_examples.q,test_endofday.q

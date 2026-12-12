@@ -147,6 +147,7 @@ if[not ()~key `:lib/unparse/unparse.q; system "l lib/unparse/unparse.q"];
 \l src/etl/core/stream_health.q
 \l src/etl/core/uptime.q
 \l src/etl/core/retention.q
+\l src/etl/core/stream_serial.q
 \l src/etl/core/stream_job.q
 \l src/etl/core/stream_buffer.q
 \l src/etl/core/stream_carry.q
