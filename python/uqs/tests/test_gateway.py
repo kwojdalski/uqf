@@ -137,7 +137,7 @@ def test_with_a_console_size_the_gateway_lays_out_the_joined_result():
     before its deferred reply - the only place a -30! reply still sees it."""
     q = gateway.expression("tables[]", "rdb hdb", (40, 120))
     assert q.startswith('.gw.syncexecj["tables[]";`rdb`hdb;{')
-    assert ".Q.s raze x" in q and 'system"c 40 120"' in q
+    assert f".Q.s {gateway.JOIN} x" in q and 'system"c 40 120"' in q
 
 
 def test_an_as_typed_call_with_a_console_size_is_wrapped():

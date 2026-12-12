@@ -77,6 +77,7 @@ from uqs.stack import (
 )
 from uqs.stack import channel as stack_channel
 from uqs.stack import clean as stack_clean
+from uqs.stack import gateway as stack_gateway
 from uqs.stack import logs as stack_logs
 from uqs.stack import multitail as stack_multitail
 from uqs.stack import procs as stack_procs
@@ -2619,7 +2620,7 @@ def test_query_with_neither_asks_the_gateway_through_syncexec(monkeypatch):
     rec = _patch(monkeypatch, runtime, "query", result="42")
     result = runner.invoke(cli.app, ["query", "1+1", "--render", "kola"])
     assert result.exit_code == 0, result.output
-    assert rec.args[:2] == ('.gw.syncexec["1+1";`rdb`hdb]', 6057)
+    assert rec.args[:2] == (f'.gw.syncexecj["1+1";`rdb`hdb;{stack_gateway.JOIN}]', 6057)
     assert "base" in seen, "the port came from the stack's own map"
 
 
@@ -2650,7 +2651,7 @@ def test_a_routed_query_is_laid_out_by_the_gateway_not_wrapped_again(monkeypatch
     result = runner.invoke(cli.app, ["query", "tables[]"])
     assert result.exit_code == 0, result.output
     assert rec.kwargs["render"] is None
-    assert 'system"c 40 120"' in rec.args[0] and ".Q.s raze x" in rec.args[0]
+    assert 'system"c 40 120"' in rec.args[0] and f".Q.s {stack_gateway.JOIN} x" in rec.args[0]
     assert result.output == "`s#`quote`trade\n"
 
 
