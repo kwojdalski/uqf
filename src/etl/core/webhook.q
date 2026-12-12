@@ -30,6 +30,23 @@
 
 \d .
 
+/ The endpoint's own response in the raw text curl -i prints: without the response headers of a proxy's CONNECT
+/ tunnel ("HTTP/1.1 200 Connection established") or any interim 1xx answer ahead of it, which curl prints first and
+/ which status_of read as the endpoint's answer - a 500 from an https webhook behind https_proxy counted as delivered
+/ (#3506). Only a block that another HTTP response follows is skipped.
+/ @param raw the response text
+/ @return the text from the endpoint's status line on
+/ @eg .qetl.webhook.endpoint_response "HTTP/1.1 200 Connection established\r\n\r\nHTTP/1.1 500 X\r\n\r\nb"  ->  "HTTP/1.1 500 X\r\n\r\nb"
+.qetl.webhook.endpoint_response:{[raw]
+    while[(10h=type raw) and (raw like "HTTP/*") and count i:raw ss "\r\n\r\n";
+        line:first "\r\n" vs raw;
+        rest:4_(first i)_raw;
+        st:"J"$(" " vs line) 1;
+        proxy:(st within 100 199) or (st=200) and line like "*Connection established*";
+        if[not (proxy and rest like "HTTP/*"); :raw];
+        raw:rest];
+    raw}
+
 / The HTTP status of a raw response.
 / @param raw the response text, from the status line on
 / @return the status code as a long
@@ -37,7 +54,7 @@
 / @eg .qetl.webhook.status_of "HTTP/1.1 500 Internal Server Error\r\n\r\nwebhook down"
 .qetl.webhook.status_of:{[raw]
     if[not 10h=type raw; '"webhook: no HTTP status line in the response"];
-    line:first "\r\n" vs raw;
+    line:first "\r\n" vs .qetl.webhook.endpoint_response raw;
     parts:" " vs line;
     s:$[(2<=count parts) and (first parts) like "HTTP/*"; "J"$parts 1; 0N];
     if[null s; '"webhook: no HTTP status line in the response"];
@@ -51,6 +68,7 @@
 .qetl.webhook.check:{[raw]
     s:.qetl.webhook.status_of[raw];
     if[not s within 200 299; '"webhook: answered ",string[s]];
+    raw:.qetl.webhook.endpoint_response raw;
     i:raw ss "\r\n\r\n";
     $[count i; 4_(first i)_raw; ""]}
 

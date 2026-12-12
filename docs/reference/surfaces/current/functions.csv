@@ -1711,6 +1711,7 @@ qetl.webhook,auth_header,function,1,cred
 qetl.webhook,check,function,1,raw
 qetl.webhook,curl_config,function,5,url auth body out ms
 qetl.webhook,default_timeout_ms,value,,
+qetl.webhook,endpoint_response,function,1,raw
 qetl.webhook,exchange,function,2,target body
 qetl.webhook,outcome,function,5,code raw err host ms
 qetl.webhook,post,function,2,target body

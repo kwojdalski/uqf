@@ -1610,6 +1610,7 @@ src/etl/core/verify_snapshot.q	.qetl.verify.tree	test_docstring_examples.q,test_
 src/etl/core/webhook.q	.qetl.webhook.auth_header	test_webhook.q
 src/etl/core/webhook.q	.qetl.webhook.check	test_alert_sink.q,test_webhook.q
 src/etl/core/webhook.q	.qetl.webhook.curl_config	test_webhook.q
+src/etl/core/webhook.q	.qetl.webhook.endpoint_response	test_docstring_examples.q,test_webhook.q
 src/etl/core/webhook.q	.qetl.webhook.exchange	test_webhook.q
 src/etl/core/webhook.q	.qetl.webhook.outcome	test_webhook.q
 src/etl/core/webhook.q	.qetl.webhook.run	test_webhook.q
