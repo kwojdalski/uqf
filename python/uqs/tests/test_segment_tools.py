@@ -125,7 +125,7 @@ def reach_gateway(monkeypatch, endpoint: data_diff.Endpoint) -> list[tuple[str, 
     asked: list[tuple[str, str]] = []
 
     @contextmanager
-    def reached(name, user, passwd, paths=None):
+    def reached(name, user, passwd, paths=None, base_port=None):
         asked.append((name, f"{user}:{passwd}"))
         yield endpoint
 
