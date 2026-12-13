@@ -145,7 +145,8 @@ Optional keys: `procname` (default `<job>1`), `on_batch`, `on_timer` with
 - Accepted keys are the `worker_cfg` columns: `partition`, `procname`, `note`,
   `on_conflict` (default `` `upsert ``), `source_version`, `target_key`,
   `check`, `io`, `facts`, `window_column`, `partition_column`, `revision`,
-  `align`, `batching`, `pin`, `twin_of`, `twin_calculation`, `q`.
+  `align`, `output_reach`, `batching`, `pin`, `twin_of`, `twin_calculation`,
+  `q`.
 - `define` stamps `init`, `plan`, `fetch`, `publish`, `checkpoint`, `spec`,
   `run`, `cleanup` into the worker's namespace unless it defined them first.
 - Phases: ready -> running -> idle \| completed \| partial \| failed \| stopped.

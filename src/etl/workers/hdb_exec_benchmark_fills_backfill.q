@@ -82,9 +82,9 @@
         .qpipe.job.hdb_exec_benchmark_fills_backfill.example_expected[]))];
 
 .qetl.job.bounded.define[`hdb_exec_benchmark_fills_backfill;
-    `source`outputs`width`transform`check`facts`procname`note`target_key`window_column`on_conflict`twin_of`partition`partition_column!
+    `source`outputs`width`transform`check`facts`procname`note`target_key`window_column`on_conflict`output_reach`twin_of`partition`partition_column!
     (`hdb_exec_benchmark_fills;enlist `exec_benchmark;.qpipe.job.hdb_exec_benchmark_fills_backfill.width;`hdb_exec_benchmark_fills;
      .qpipe.job.hdb_exec_benchmark_fills_backfill.quality_check;.qpipe.job.hdb_exec_benchmark_fills_backfill.facts;
      `hdb_exec_benchmark_fills_backfill1;
      "bounded: judges the HDB's own fills against its market_data, with their orders and parents where the HDB has them, into exec_benchmark, with the function exec_benchmark_fills1 applies live";
-     `feed`venue`sym`trade_id`benchmark;`trade_time;`replace;`exec_benchmark_fills;`fill;`feed)];
+     `feed`venue`sym`trade_id`benchmark;`trade_time;`replace;{[] .qpipe.transform.exec_benchmark.horizon[]};`exec_benchmark_fills;`fill;`feed)];

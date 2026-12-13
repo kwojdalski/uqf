@@ -59,12 +59,40 @@
     hit:i<count fo;
     ([] sym:(exe`sym) where hit; time:(fo[`placed_time] i) where hit)}
 
+/ The syms the target already holds a pretrade_cost value of in a window, read from the HDB process over IPC. A table never written holds none.
+/ @param h a handle to the HDB
+/ @param range_from inclusive lower bound, on trade_time
+/ @param range_to exclusive upper bound
+/ @return a symbol list
+/ @eg .qpipe.source.hdb_exec_benchmark_fills.held_pretrade_syms[{`symbol$()};2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  `symbol$()
+.qpipe.source.hdb_exec_benchmark_fills.held_pretrade_syms:{[h;range_from;range_to]
+    .qetl.source.ipc[h;{[a;b]
+        if[not `exec_benchmark in tables[]; :`symbol$()];
+        $[`date in cols exec_benchmark;
+          exec distinct sym from exec_benchmark where date within (-1 1)+`date$(a;b), feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b;
+          exec distinct sym from exec_benchmark where feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b]};range_from;range_to]}
+
+/ Refuse a window whose target holds pretrade_cost values of a sym this process does not declare a sigma and a volume for: pretrade_cost
+/ has none without both (.qpipe.transform.exec_benchmark.declared), and the worker's `replace clears the whole window, so a run would delete
+/ the values an earlier, fully declared run wrote and the window would be claimed covered (#3516).
+/ @param h a handle to the HDB
+/ @param range_from inclusive lower bound
+/ @param range_to exclusive upper bound
+/ @return the generic null when every sym held is declared
+/ @throws error naming the syms held and not declared
+.qpipe.source.hdb_exec_benchmark_fills.require_syms_declared:{[h;range_from;range_to]
+    missing:.qpipe.source.hdb_exec_benchmark_fills.held_pretrade_syms[h;range_from;range_to] except (.qpipe.transform.exec_benchmark.declared[])`sym;
+    if[count missing;
+        '"hdb_exec_benchmark_fills: the target holds pretrade_cost of ",(", " sv string missing)," in the window, but no sigma and volume are declared for ",$[1=count missing;"it";"them"]," (.qpipe.transform.exec_benchmark.sigmas, volumes) - a replace would delete it: declare them, then run again"];
+    }
+
 / The window's fills, the books they are judged against, and their orders and parents where the HDB has them.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return `executions`market_data`fill_orders`parent_orders!(...)
 .qpipe.source.hdb_exec_benchmark_fills.query:{[h;range_from;range_to]
+    .qpipe.source.hdb_exec_benchmark_fills.require_syms_declared[h;range_from;range_to];
     exe:.qetl.source.ipc[h;{[from_ts;to_ts]
         r:`source_time xasc select source_time, venue, sym, side, size, price, fill_id, clock from `executions
             where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts;
