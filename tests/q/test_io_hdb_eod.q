@@ -194,7 +194,7 @@
     `.qetl.io.default set .qetl.io.hdb[root;`time];
     cfg:.qetl.job.bounded.def `hdb_book_liquidity_1m_backfill;
     today:`timestamp$.z.d;
-    .qunit.assertEquals[cfg`output_reach;0D00:01;"the minute-bar worker declares its rows run a bar past the window"];
+    .qunit.assertEquals[.qetl.io.output_reach cfg;0D00:01;"the minute-bar worker declares its rows run a bar past the window"];
     .qunit.assertEquals[.qetl.io.clip_to_eod[`w;cfg;today-0D02;today];today-0D00:01;"the last minute waits: its bar is stamped at midnight, which is today's"];
     .qunit.assertEquals[.qetl.io.clip_to_eod[`w;cfg;today-0D02;today-0D00:01];today-0D00:01;"a window ending a bar before midnight is whole"];
     .qunit.assertEquals[.qetl.io.clip_to_eod[`w;cfg;today-0D02;today+0D01];today-0D00:01;"and a plan into today stops at the same place"];
@@ -204,12 +204,33 @@
 .qt.qetl.io.hdb_eod.test_every_bar_worker_declares_its_bar_as_its_reach:{[t]
     ws:`hdb_book_liquidity_1m_backfill`hdb_crypto_book_backfill`hdb_exec_bars_backfill`hdb_order_latency_events_backfill`hdb_order_latency_orders_backfill`hdb_flow_segment_stats_backfill;
     d:.qetl.job.bounded.def each ws;
-    .qunit.assertEquals[d`output_reach;d`align;"a bar is stamped with its end, so the reach is the bar"]};
+    .qunit.assertEquals[.qetl.io.output_reach each d;d`align;"a bar is stamped with its end, so the reach is the bar"]};
 
 .qt.qetl.io.hdb_eod.test_an_output_reach_that_is_not_a_timespan_of_zero_or_more_is_refused:{[t]
     f:{.qetl.io.require_output_reach[`w;enlist[`output_reach]!enlist x]};
     .qunit.assertThrows[f;5;"*w's output_reach must be a timespan*";"not a timespan"];
     .qunit.assertThrows[f;-0D00:01;"*w's output_reach must not be negative*";"negative"];
-    .qunit.assertEquals[f 0Nn;0Nn;"null declares none"];
-    .qunit.assertEquals[f 0D00:05;0D00:05;"as declared"];
-    .qunit.assertEquals[.qetl.io.require_output_reach[`w;()!()];0Nn;"absent declares none"]};
+    .qunit.assertEquals[f 0Nn;(::);"null declares none"];
+    .qunit.assertEquals[.qetl.io.output_reach enlist[`output_reach]!enlist f 0D00:05;0D00:05;"as declared"];
+    .qunit.assertEquals[.qetl.io.require_output_reach[`w;()!()];(::);"absent declares none"]};
+
+/ output_reach may be a niladic lambda, read when the plan is cut, as a source's read_margin is (#3516).
+.qt.qetl.io.hdb_eod.test_an_output_reach_lambda_is_read_at_call_and_refused_unless_it_gives_a_timespan:{[t]
+    ok:enlist[`output_reach]!enlist {[] 0D00:07};
+    .qunit.assertEquals[.qetl.io.output_reach ok;0D00:07;"a lambda's value"];
+    .qunit.assertThrows[{.qetl.io.require_output_reach[`w;enlist[`output_reach]!enlist x]};{[a] 0D};"*w's output_reach must take no arguments*";"a parameter"];
+    f:{.qetl.io.output_reach enlist[`output_reach]!enlist x};
+    .qunit.assertThrows[f;{[] 5};"*must return a finite timespan of zero or more, not type -7*";"a long"];
+    .qunit.assertThrows[f;{[] -0D00:01};"*must return a finite timespan of zero or more*";"negative"];
+    .qunit.assertThrows[f;{[] 0Wn};"*must return a finite timespan of zero or more*";"infinite"];
+    .qunit.assertThrows[f;{[] '"boom"};"*output_reach failed: boom*";"a failing lambda says so"];
+    .qunit.assertEquals[.qetl.io.output_reach ()!();0D;"none declared is no reach"]};
+
+.qt.qetl.io.hdb_eod.test_the_markout_and_benchmark_twins_reach_their_furthest_horizon:{[t]
+    d:{.qetl.io.output_reach .qetl.job.bounded.def x};
+    .qunit.assertEquals[d `hdb_crypto_markout_backfill;.qpipe.transform.markout_core.reach .qpipe.transform.crypto_markout_outputs.job_spec;"crypto"];
+    .qunit.assertEquals[d `hdb_crypto_trade_markout_backfill;d `hdb_crypto_markout_backfill;"crypto trades score at the same horizons"];
+    .qunit.assertEquals[d `hdb_eq_markout_backfill;.qpipe.transform.markout_core.reach .qpipe.transform.eq_markout_outputs.job_spec;"equity"];
+    .qunit.assertEquals[d each `hdb_fx_markouts_backfill`hdb_fx_markout_wide_backfill;2#.qpipe.transform.markout_core.reach .qpipe.transform.fx_markout_outputs.job_spec;"fx, long and wide"];
+    .qunit.assertEquals[d each `hdb_exec_benchmark_fills_backfill`hdb_exec_benchmark_trades_backfill;2#.qpipe.transform.exec_benchmark.horizon[];"a benchmark is stamped at the trade plus its horizon and settle"];
+    .qunit.assertTrue[all 0D<d each `hdb_crypto_markout_backfill`hdb_eq_markout_backfill`hdb_fx_markouts_backfill;"and each is a real reach"]};

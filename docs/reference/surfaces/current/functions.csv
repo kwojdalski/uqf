@@ -280,6 +280,7 @@ qetl.io,native_day_fn,function,1,times
 qetl.io,odbc,dict,,
 qetl.io,on_peachq,value,,
 qetl.io,optional,value,,
+qetl.io,output_reach,function,1,cfg
 qetl.io,parent_pid,function,1,
 qetl.io,read_claimed,function,4,root res f args
 qetl.io,read_claimed_within,function,5,root res wait f args
