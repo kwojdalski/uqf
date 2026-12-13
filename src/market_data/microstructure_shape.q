@@ -88,7 +88,9 @@
 / rather than indexing out of bounds.
 / @private
 .qf.mkt.book_convexity_one:{[prices;book_side]
-    prices:prices where .qf.mkt.level_ok["f"$prices;1f];
+    / floats first: a long or real ladder gave a long atom the float result vector refused (#3519)
+    prices:"f"$prices;
+    prices:prices where .qf.mkt.level_ok[prices;1f];
     $[3>count prices;
         0n;
         [raw:(prices[0]-prices[1])-(prices[1]-prices[2]);

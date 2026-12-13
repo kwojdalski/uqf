@@ -81,27 +81,23 @@
     out:.qetl.job.stream.rolling.series[`order_quality;o;.qpipe.job.hdb_order_quality_backfill.grid[ws]];
     (cols .qetl.plant.shape `order_quality) xcols update time:as_of from out}
 
-/ The ratios are shares, the counts are consistent, and a book has a row only
-/ if the live statistic could have made it: a book is published while it has an
-/ order in the longest window, so a row of that window with no order is one the
-/ statistic never makes (#3264).
+/ The ratios are shares and the counts are consistent. A row of a book with n_orders 0 is NOT refused: the statistic
+/ publishes a book while any request of it is in the longest window, and n_orders counts only the requests that
+/ ended, so a book whose only orders are still working or unmapped has rows with none (#3519). The batch holds no
+/ outcomes to tell that from an invented row, so what is checked is what the rows themselves can show.
 / @param batch the transformed rows
 / @return no failures, or the offending rows
-/ @eg count .qpipe.job.hdb_order_quality_backfill.quality_check[([] window:enlist 0D01; n_orders:enlist 0; n_filled:enlist 0; n_rejected:enlist 0; fill_ratio:enlist 0n; reject_ratio:enlist 0n)]  ->  1
+/ @eg count .qpipe.job.hdb_order_quality_backfill.quality_check[([] window:enlist 0D01; n_orders:enlist 1; n_filled:enlist 2; n_rejected:enlist 0; fill_ratio:enlist 2f; reject_ratio:enlist 0f)]  ->  1
 .qpipe.job.hdb_order_quality_backfill.quality_check:{[batch]
     if[0=count batch; :.qetl.job.bounded.no_failures[]];
     ok_counts:(batch[`n_filled]+batch`n_rejected)<=batch`n_orders;
     ok_fill:null[batch`fill_ratio] | batch[`fill_ratio] within 0 1f;
     ok_rej:null[batch`reject_ratio] | batch[`reject_ratio] within 0 1f;
     bad:batch where not ok_counts&ok_fill&ok_rej;
-    idle:sum (batch[`window]=max .qpipe.transform.order_quality.windows) and 0=batch`n_orders;
     out:.qetl.job.bounded.no_failures[];
     if[count bad;
         out,:([] check:enlist `consistent_counts; status:enlist `fail;
             detail:enlist string[count bad]," row(s) whose counts or ratios cannot come from the statistic")];
-    if[idle;
-        out,:([] check:enlist `book_without_orders; status:enlist `fail;
-            detail:enlist string[idle]," row(s) of a book with no order in the longest window, which the statistic does not publish")];
     out}
 
 / What a run records about its window.

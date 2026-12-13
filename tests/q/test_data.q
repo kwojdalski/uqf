@@ -97,3 +97,13 @@
     .qunit.assertEquals[d`C;"x#c";"text glued to the closing quote is part of the value"];
     .qunit.assertEquals[d`D;"yz";"a glued tail before a comment"];
     .qunit.assertEquals[d`B;"plain";"an unquoted value still ends at its comment"]};
+
+
+/ #3519: uqs's parse_dotenv drops a UTF-8 BOM (#3398); the first key must read here too.
+.qt.qdata.testParseEnvDropsAByteOrderMark:{[t]
+    f:hsym `$"/tmp/uqf_test_data_parseenv_bom_",string[.z.i],".env";
+    f 0: enlist["\357\273\277DATABENTO_DATA_DIR=/data/db"],enlist "OTHER=1";
+    d:.qdata.parseEnv[f];
+    hdel f;
+    .qunit.assertEquals[d`DATABENTO_DATA_DIR;"/data/db";"the first variable survives the BOM"];
+    .qunit.assertEquals[d`OTHER;enlist "1";"and the rest"]};

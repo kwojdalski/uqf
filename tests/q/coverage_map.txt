@@ -1766,8 +1766,10 @@ src/etl/sources/hdb_orders.q	.qpipe.source.hdb_orders.fixture	test_docstring_exa
 src/etl/sources/hdb_orders.q	.qpipe.source.hdb_orders.reach	test_docstring_examples.q,test_hdb_order_quality_backfill.q
 src/etl/sources/hdb_reference_price.q	.qpipe.source.hdb_reference_price.complete_through	test_docstring_examples.q,test_hdb_reference_price_backfill.q
 src/etl/sources/hdb_reference_price.q	.qpipe.source.hdb_reference_price.fixture	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_reference_price_backfill.q
+src/etl/sources/hdb_reference_price.q	.qpipe.source.hdb_reference_price.held_definitions	test_docstring_examples.q,test_hdb_reference_price_backfill.q
 src/etl/sources/hdb_reference_price.q	.qpipe.source.hdb_reference_price.query	test_docstring_examples.q,test_hdb_reference_price_backfill.q
 src/etl/sources/hdb_reference_price.q	.qpipe.source.hdb_reference_price.ready	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_reference_price_backfill.q
+src/etl/sources/hdb_reference_price.q	.qpipe.source.hdb_reference_price.require_defs_loaded	test_hdb_reference_price_backfill.q
 src/etl/sources/hdb_transfer.q	.qpipe.source.hdb_transfer.complete_through	test_hdb_transfer_backfill.q
 src/etl/sources/hdb_transfer.q	.qpipe.source.hdb_transfer.fixture	test_every_worker_runs.q,test_hdb_transfer_backfill.q
 src/etl/sources/hdb_transfer.q	.qpipe.source.hdb_transfer.query	test_hdb_transfer_backfill.q

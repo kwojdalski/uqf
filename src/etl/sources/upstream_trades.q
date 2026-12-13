@@ -69,7 +69,7 @@
 .qpipe.source.upstream_trades.query:{[h;range_from;range_to]
     .qetl.source.ipc[h;{[from_ts;to_ts]
         select time, sym, ex, price, size, side from `trade
-            where date within `date$(from_ts;to_ts), time>=from_ts, time<to_ts
+            where date within (-1 1)+`date$(from_ts;to_ts), time>=from_ts, time<to_ts
       };range_from;range_to]}
 
 / ------------------------------------------------------------ THE FIXTURE
