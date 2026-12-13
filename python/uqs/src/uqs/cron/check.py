@@ -56,6 +56,9 @@ class Parsed:
     job: str | None = None
     attachment: str | None = None
     given: frozenset[str] = field(default_factory=frozenset)
+    #: The command's own positional words, as it read them - global options before the
+    #: command's path are not among them (`preset run P ...` is P, then its further words).
+    positional: tuple[str, ...] = ()
 
 
 def refuse_unschedulable(

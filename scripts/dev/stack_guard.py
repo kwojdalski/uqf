@@ -8,8 +8,12 @@ hours later. The test passed; nothing said so.
 
 This is the backstop. At the start of a run it notes which processes run this
 checkout's lib/torq/torq.q - a stack the developer started is theirs, and is
-left alone - and at the end it stops every one that was not there before,
-then fails the run naming them. A process of another checkout runs another
+left alone - and at the end it stops every one that was not there before AND
+that a test of this run started, then fails the run naming them. A test's
+process is told by the environment marker the run exports (MARKER, a token
+unique to the run, set once and inherited by every child and daemon a test starts, xdist
+workers included): a stack another session or the developer starts while the
+suite runs has no such marker and is never touched. A process of another checkout runs another
 torq.q (a worktree's is under .claude/worktrees/...), and matches only by its
 own path, never by this one's. Two `ps` calls a run, in the xdist controller
 or a plain run - never in a worker, which would see the other workers'
@@ -20,13 +24,18 @@ Loaded by the root conftest.py.
 
 from __future__ import annotations
 
+import os
 import subprocess
+import uuid
 from pathlib import Path
 
 import pytest
 
 #: Each leftover's SIGTERM grace, then SIGKILL (uqs.process_stop.stop_pids).
 GRACE_SECONDS = 5.0
+
+#: The environment variable carrying the run's token to every process a test starts.
+MARKER = "UQF_STACK_GUARD_RUN"
 
 
 def torq_script(root: Path) -> set[str]:
@@ -57,9 +66,34 @@ def running(root: Path) -> dict[int, str]:
     return found
 
 
-def leftovers(root: Path, before: dict[int, str]) -> dict[int, str]:
-    """What runs `root`'s torq.q now and did not when the run began."""
-    return {pid: cmd for pid, cmd in running(root).items() if before.get(pid) != cmd}
+def environment(pid: int) -> str:
+    """`pid`'s environment as text ('' when unreadable): /proc on Linux, `ps -E` on macOS."""
+    try:
+        return (
+            Path(f"/proc/{pid}/environ").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+        )
+    except OSError:
+        pass
+    done = subprocess.run(
+        ["ps", "-E", "-ww", "-p", str(pid), "-o", "command="],
+        capture_output=True, text=True, timeout=30, check=False,
+    )  # fmt: skip
+    return done.stdout
+
+
+def started_by_run(pid: int, token: str) -> bool:
+    """Whether `pid` carries this run's marker: a test started it, or a child of one."""
+    return f"{MARKER}={token}" in environment(pid).split()
+
+
+def leftovers(root: Path, before: dict[int, str], token: str) -> dict[int, str]:
+    """What runs `root`'s torq.q now, did not when the run began, and a test of this
+    run started - not what another session or the developer started meanwhile."""
+    return {
+        pid: cmd
+        for pid, cmd in running(root).items()
+        if before.get(pid) != cmd and started_by_run(pid, token)
+    }
 
 
 def stop(pids) -> list:
@@ -86,6 +120,8 @@ class StackGuard:
 
     def __init__(self, root: Path) -> None:
         self.root = root
+        # An xdist worker (and a nested pytest) inherits the controller's token.
+        self.token = os.environ.setdefault("UQF_STACK_GUARD_RUN", uuid.uuid4().hex)
         self.before: dict[int, str] | None = None
         self.problem: str | None = None
 
@@ -101,7 +137,7 @@ class StackGuard:
     def pytest_sessionfinish(self, session) -> None:
         if self.before is None:
             return
-        left = leftovers(self.root, self.before)
+        left = leftovers(self.root, self.before, self.token)
         if not left:
             return
         self.problem = describe(self.root, left, stop(left))

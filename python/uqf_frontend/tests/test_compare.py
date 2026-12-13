@@ -379,6 +379,9 @@ def test_a_timestamp_reaches_q_as_its_canonical_utc_text(registry, asked):
         # rendered "1e+18", which q refused
         ({"column": "skew", "op": "lt", "value": 1e18}, "skew<1000000000000000000"),
         ({"column": "skew", "op": "eq", "value": "1234"}, "skew=1234"),
+        # the literal the Desk shows and filters by, and `uqs data diff` takes (#3519)
+        ({"column": "skew", "op": "eq", "value": "0D00:00:01"}, "skew=1000000000"),
+        ({"column": "skew", "op": "gt", "value": "-1D01:02:03.5"}, "skew>-90123500000000"),
         # /query reads these ids; q's "G"$ refuses both spellings
         (
             {
@@ -849,3 +852,11 @@ def test_a_refusal_names_the_request_s_fields_not_cli_flags(registry, asked, rai
     r = _client().post("/compare", json=BODY)
     assert r.status_code == status, r.text
     assert said in r.json()["detail"] and "--" not in r.json()["detail"]
+
+
+def test_a_timespan_literal_past_what_q_reads_is_refused_naming_the_column(registry, asked):
+    r = _client().post(
+        "/compare", json=BODY | {"filters": [{"column": "skew", "op": "eq", "value": "0D00:61:00"}]}
+    )
+    assert r.status_code == 422, r.text
+    assert "column 'skew' is a timespan" in r.text

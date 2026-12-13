@@ -67,16 +67,41 @@ NON_JOB_PIPELINES: tuple[Pipeline, ...] = (
 VENDORED_PROCESSES = Path("lib") / "torq-finance-starter-pack" / "appconfig" / "process.csv"
 
 
-def vendored_procnames(root: Path) -> frozenset[str]:
-    """The procnames the vendored TorQ stack runs (#2823): `root`'s copy, or,
-    for a partial tree (a scaffold's scratch view), the one uqs was installed
-    from - the same fallback scaffold/write.py's converter takes."""
-    path = next((b / VENDORED_PROCESSES for b in (root, repo_root())
+def _vendored_csv(root: Path) -> Path | None:
+    """`root`'s copy of the starter pack's process.csv, or, for a partial tree (a
+    scaffold's scratch view), the one uqs was installed from - the same fallback
+    scaffold/write.py's converter takes."""
+    return next((b / VENDORED_PROCESSES for b in (root, repo_root())
                  if (b / VENDORED_PROCESSES).is_file()), None)  # fmt: skip
+
+
+def vendored_procnames(root: Path) -> frozenset[str]:
+    """The procnames the vendored TorQ stack runs (#2823)."""
+    path = _vendored_csv(root)
     if path is None:
         return frozenset()
     with path.open(newline="") as f:
         return frozenset(row["procname"] for row in csv.DictReader(f))
+
+
+def process_csv_cells(root: Path, declarations: Iterable[Declaration]) -> set[str]:
+    """Every cell process.csv will hold besides a procname: the vendored rows' values and
+    every column's name, and the rows `declarations` and NON_JOB_PIPELINES generate. A
+    new process name equal to one of them matches several lines of the file (#3519)."""
+    from uqs.model.pipelines import PROCESS_CSV_FIELDS
+
+    cells = set(PROCESS_CSV_FIELDS) | {"localhost", "q", "0", "1"}
+    if (path := _vendored_csv(root)) is not None:
+        with path.open(newline="") as f:
+            reader = csv.DictReader(f)
+            cells.update(reader.fieldnames or ())
+            for row in reader:
+                cells.update(v for k, v in row.items() if k != "procname" and v)
+    for p in [_pipeline(d, (), 0) for d in declarations] + list(NON_JOB_PIPELINES):
+        cells.update(
+            (p.proctype, p.startwithall, p.access_list, p.localtime, p.load_column(), p.extras)
+        )
+    return cells
 
 
 def refuse_taken(new: Iterable[Declaration], existing: Iterable[Declaration], root: Path) -> None:
@@ -90,7 +115,10 @@ def refuse_taken(new: Iterable[Declaration], existing: Iterable[Declaration], ro
     NON_JOB_PIPELINES run it, or the vendored TorQ stack does (#2823). A procname
     may not be another job's name, nor a job name another's procname (#3348). Each of
     `new` is checked against the others too. And a new process must have a
-    port: one whose offset would leave this runtime's span is refused (#2949).
+    port: one whose offset would leave this runtime's span is refused (#2949). A
+    procname that is also another cell of process.csv - a proctype, host, flag or
+    column - is refused as `uqs config set` refuses it: torq.sh finds a process's row
+    by searching for its name between commas (#3244, #3519).
     """
     names = {d.name: d.kind.value for d in existing}
     # A reaction is `.qpipe.job.<name>` too, with no declaration of its own
@@ -98,6 +126,8 @@ def refuse_taken(new: Iterable[Declaration], existing: Iterable[Declaration], ro
     for path in declaration_paths(root / REACTION_DIR):
         names |= {r.name: "reaction" for r in reaction_calls(path.read_text())}
     vendored = vendored_procnames(root)
+    existing = list(existing)
+    cells = process_csv_cells(root, [*existing, *new])
     taken = {p: f"the vendored TorQ stack ({VENDORED_PROCESSES})" for p in vendored}
     taken |= {p.procname: p.procname for p in NON_JOB_PIPELINES}
     taken |= {d.procname: d.name for d in existing}
@@ -125,6 +155,12 @@ def refuse_taken(new: Iterable[Declaration], existing: Iterable[Declaration], ro
                 f"a job called {d.name!r} would share its name with process {d.name}, which "
                 f"{taken[d.name]} runs - a selected load would load that job in its place: "
                 "pick another name"
+            )
+        if d.procname in cells:
+            raise UqsError(
+                f"{d.name} would run as {d.procname}, which is also a value or column of "
+                "process.csv, and torq.sh finds a process's row by searching for its name "
+                "between commas - pick another --proc, one nothing else in the file uses"
             )
         names[d.name] = d.kind.value
         taken[d.procname] = d.name
