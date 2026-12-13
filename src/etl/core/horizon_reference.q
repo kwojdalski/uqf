@@ -114,10 +114,29 @@
     o:old iasc rt old;
     / a series' anchor is only an ANSWER while it is within max_age; with max_age the
     / only anchor still needed is readiness's, one per `by` key, so a source that
-    / stopped quoting does not keep its last book for ever (#1410)
+    / stopped quoting does not keep its last book for ever (#1410) - and a series still
+    / within its liveness window keeps its newest too, so a slow source is waited for (live_series)
     series:$[aged; (),d`by; d`retain_by];
     latest:o last each value group series#hist o;
-    hist asc (til[count hist] except old),latest}
+    live:.qetl.job.stream.horizons.live_series[d;hist;o;earliest];
+    hist asc distinct (til[count hist] except old),latest,live}
+
+/ Private: with max_age, the newest row below the cutoff of each series (retain_by) that is still within its own
+/ liveness window - the row readiness needs to keep waiting for a source (#3516). A venue that quotes less often than
+/ lateness + max_age is not stale, it is slow: its previous book is all the buffer knows of it until the next one
+/ arrives, and with it gone `a source has not reached the horizon` stops naming it and an event is scored without
+/ it, where the backfill's as-of uses the book in flight. A series is live while its newest row is within
+/ horizon + lateness + max_age of the earliest instant a pending event can ask about; beyond that it is a source
+/ that has stopped, and goes (#1410's "for ever" does not return).
+/ @private
+.qetl.job.stream.horizons.live_series:{[d;hist;o;earliest]
+    / the lookup only when the key is there: q evaluates both sides of `and`
+    if[not `max_age in key d; :`long$()];
+    if[0Wn=d`max_age; :`long$()];
+    window:d[`horizon]+d[`lateness]+d`max_age;
+    fresh:o where (hist[d`reference_time] o)>=earliest-window;
+    if[0=count fresh; :`long$()];
+    fresh last each value group (d`retain_by)#hist fresh}
 
 / Per job, how many reference rows arrived behind a newer row of their own series (LIVE-3).
 .qetl.job.stream.horizons.reordered:(`symbol$())!`long$()
