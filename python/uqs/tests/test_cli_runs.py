@@ -6,12 +6,16 @@ needs q; these need none.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from typer.testing import CliRunner
 
 from uqs import cli
 from uqs.cli.job import runs as cli_runs
+from uqs.cli.job import runs_window
 from uqs.paths import UqsError
+from uqs.stack import rerun as stack_rerun
 from uqs.stack import runs as stack_runs
 
 runner = CliRunner()
@@ -90,7 +94,7 @@ def test_a_run_with_no_recorded_range_meets_no_window(blank):
         "range_from": "2000-01-01T00:00:00.000000000",
         "range_to": "2100-01-01T00:00:00.000000000",
     }
-    assert [r["run_id"] for r in (rangeless, ranged) if cli_runs._overlaps(r, window)] == ["b"]
+    assert [r["run_id"] for r in (rangeless, ranged) if runs_window.overlaps(r, window)] == ["b"]
 
 
 @pytest.mark.parametrize(
@@ -115,7 +119,7 @@ def test_a_nanosecond_run_range_is_filtered_not_refused(window_from, window_to, 
         "range_from": "2026-09-13T06:30:00.123456789",
         "range_to": "2026-09-13T06:30:00.500000001",
     }
-    assert cli_runs._overlaps(run, window) is meets
+    assert runs_window.overlaps(run, window) is meets
 
 
 # --- what to do next, from `uqs job runs show` (#636) -----------------------------
@@ -137,7 +141,7 @@ def test_the_rerun_command_is_one_the_cli_accepts():
     as-is, the command would fail when pasted."""
     from uqs import timerange
 
-    command = stack_runs.rerun_command(_FAILED_RUN)
+    command = stack_rerun.rerun_command(_FAILED_RUN)
     assert command == (
         "uqs job backfill demo_deals_backfill --from 2026-09-13T00:00:00 "
         "--to 2026-09-15T00:00:00 --source-version v1"
@@ -150,7 +154,7 @@ def test_a_sub_second_bound_keeps_every_digit_as_a_q_literal():
     from uqs import timerange
 
     run = {**_FAILED_RUN, "range_from": "2026-09-13T06:30:00.123456000"}
-    command = stack_runs.rerun_command(run)
+    command = stack_rerun.rerun_command(run)
     assert command is not None
     assert "--from 2026.09.13D06:30:00.123456000" in command
     parsed = timerange.parse_bound("--from", "2026.09.13D06:30:00.123456000")
@@ -174,7 +178,7 @@ def test_a_sub_second_bound_keeps_every_digit_as_a_q_literal():
 def test_a_bound_is_rounded_outwards_to_the_microsecond(ledger, upper, bound):
     from uqs import timerange
 
-    assert stack_runs._as_bound(ledger, upper=upper) == bound
+    assert stack_rerun.as_bound(ledger, upper=upper) == bound
     timerange.parse_bound("--to" if upper else "--from", bound)
 
 
@@ -184,14 +188,14 @@ def test_a_nanosecond_run_range_reruns_over_a_range_that_covers_it():
         "range_from": "2026-09-13T06:30:00.123456789",
         "range_to": "2026-09-13T07:30:00.987654321",
     }
-    command = stack_runs.rerun_command(run)
+    command = stack_rerun.rerun_command(run)
     assert command is not None
     assert "--from 2026.09.13D06:30:00.123456000 --to 2026.09.13D07:30:00.987655000" in command
 
 
 def test_no_rerun_command_without_a_recorded_range():
     """A run begun before the ledger recorded ranges cannot be re-run from its row."""
-    assert stack_runs.rerun_command({**_FAILED_RUN, "range_from": None}) is None
+    assert stack_rerun.rerun_command({**_FAILED_RUN, "range_from": None}) is None
 
 
 def test_show_prints_the_logs_and_the_command_that_resumes(monkeypatch):
@@ -217,7 +221,7 @@ def test_show_says_so_when_the_run_had_no_torq_process(monkeypatch):
 def test_a_fixture_runs_rerun_asks_for_the_fixture_again():
     """#1082: a run on a fixture records `v1~fixture`, which --source-version refuses;
     the command names the release and passes --fixture instead."""
-    command = stack_runs.rerun_command({**_FAILED_RUN, "source_version": "v1~fixture"})
+    command = stack_rerun.rerun_command({**_FAILED_RUN, "source_version": "v1~fixture"})
     assert command is not None
     assert command.endswith("--source-version v1 --fixture")
 
@@ -229,7 +233,7 @@ def test_a_revised_runs_rerun_names_only_the_release():
         ("v1@r2", "--source-version v1"),
         ("v1@r2~fixture", "--source-version v1 --fixture"),
     ):
-        command = stack_runs.rerun_command({**_FAILED_RUN, "source_version": recorded})
+        command = stack_rerun.rerun_command({**_FAILED_RUN, "source_version": recorded})
         assert command is not None
         assert command.endswith(tail), command
 
@@ -277,3 +281,40 @@ def test_runs_py_carries_no_schema_classification_of_its_own():
     src = inspect.getsource(stack_runs)
     assert "_WOULD_MIGRATE" not in src
     assert "previous_schema" not in src and "run_schema" not in src
+
+
+# --- a run of separate days is not the days between them (#3481) -----------------------------
+
+_DAYS_RUN = {
+    "run_id": "d",
+    "range_from": "2026-12-01T00:00:00.000000000",
+    "range_to": "2026-12-04T00:00:00.000000000",
+    "dates": ["2026-12-01", "2026-12-03"],
+}
+
+
+@pytest.mark.parametrize(
+    ("day", "meets"),
+    [("2026-12-01", True), ("2026-12-02", False), ("2026-12-03", True), ("2026-12-04", False)],
+)
+def test_a_run_of_separate_days_meets_only_its_days(day, meets):
+    from uqs import timerange
+
+    window = timerange.resolve(None, None, day, None, open_ended=True)
+    assert runs_window.overlaps(_DAYS_RUN, window) is meets
+    # the same span as a plain range meets every day in it
+    assert runs_window.overlaps({**_DAYS_RUN, "dates": []}, window) is (day != "2026-12-04")
+
+
+def test_list_json_names_the_days_a_run_ran(monkeypatch):
+    monkeypatch.setattr(stack_runs, "history", lambda paths: [_DAYS_RUN])
+    result = runner.invoke(cli.app, ["job", "runs", "list", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["runs"][0]["dates"] == ["2026-12-01", "2026-12-03"]
+    result = runner.invoke(cli.app, ["job", "runs", "list", "--date", "2026-12-02", "--json"])
+    assert json.loads(result.output)["runs"] == []
+
+
+def test_the_dates_fact_text_is_read_as_days():
+    assert stack_runs.days_of("2026.10.19 2026.11.04") == ["2026-10-19", "2026-11-04"]
+    assert stack_runs.days_of("") == stack_runs.days_of(None) == []

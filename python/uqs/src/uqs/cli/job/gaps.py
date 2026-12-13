@@ -24,6 +24,7 @@ from uqs.cli.common.shared import (
 )
 from uqs.paths import UqsError
 from uqs.stack import backfill as stack_backfill
+from uqs.stack import rerun as stack_rerun
 from uqs.stack import runs as stack_runs
 from uqs.stack import uptime as stack_uptime
 
@@ -84,7 +85,7 @@ def widen_to_grain(ledger_value: str, align_ns: int | None, *, upper: bool = Fal
     A worker that declares `align` refuses a bound that is not a multiple of
     it (#1306), and an uptime edge is a wall-clock instant. So a range's
     start is floored to the grid and its end (`upper`) ceiled - the same
-    widening `_as_bound` does for the microsecond, safe for the same reason:
+    widening `as_bound` does for the microsecond, safe for the same reason:
     covered windows are skipped. A worker without `align` is left as is.
     """
     if not align_ns:
@@ -129,7 +130,7 @@ def refills(holes: list[dict], twins: dict) -> tuple[list[dict], bool]:
             version = None
         flag = f" --source-version {version}" if version else ""
         for hole in advised:
-            start = stack_runs._as_bound(widen_to_grain(str(hole["range_from"]), align))
+            start = stack_rerun.as_bound(widen_to_grain(str(hole["range_from"]), align))
             widened = widen_to_grain(str(hole["range_to"]), align, upper=True)
             if stack_runs.ledger_moment(widened, upper=True) > midnight:
                 # An align that does not divide a day ceils today's midnight
@@ -139,7 +140,7 @@ def refills(holes: list[dict], twins: dict) -> tuple[list[dict], bool]:
                 cut = True
                 if stack_runs.ledger_moment(widened) <= stack_runs.ledger_moment(start):
                     continue
-            end = stack_runs._as_bound(widened, upper=True)
+            end = stack_rerun.as_bound(widened, upper=True)
             # scoped as this command ran: its runtime and target, or the paste fills another HDB
             command = remedy.command(f"job backfill {worker} --from {start} --to {end}{flag}")
             command = command.strip("`")
