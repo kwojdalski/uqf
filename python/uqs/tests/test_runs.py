@@ -445,3 +445,48 @@ def test_a_q_that_does_not_answer_in_time_is_a_refusal(monkeypatch, paths, tmp_p
     monkeypatch.setattr(runs.subprocess, "run", slow)
     with pytest.raises(UqsError, match="did not finish within 60s"):
         runs._query(paths, "x", tmp_path, False, (), Path("q"), {})
+
+
+_WRITE_DAYS = """
+\\l src/init.q
+\\l src/etl/core/backfill_state.q
+\\l src/etl/core/intervals.q
+\\l src/etl/core/materialisation.q
+\\l src/etl/core/process_name.q
+\\l src/etl/core/run.q
+\\l src/etl/core/status.q
+.qetl.run.attach[];
+w:(2026.12.01D00:00;2026.12.04D00:00);
+f:(enlist `dates)!enlist "2026.12.01 2026.12.03";
+s:`dataset`source_version`range_from`range_to`width!(`demo_deals;`v1;w 0;w 1;1D);
+.qetl.run.begin[`days_run;s];
+.qetl.run.record[`demo_deals;2026.12.01D00:00;2026.12.02D00:00;f];
+.qetl.run.record[`demo_deals;2026.12.03D00:00;2026.12.04D00:00;f];
+.qetl.run.finish[`completed;()!()];
+.qetl.run.begin[`plain_run;s];
+.qetl.run.finish[`completed;()!()];
+exit 0
+"""
+
+
+def test_a_run_over_separate_days_lists_its_days_and_a_range_none(tmp_path, paths):
+    """#3481: the ledger's list names the days a run was given, from its `dates` fact, so a
+    reader does not take the span between them as filled."""
+    q = q_interpreter(os.environ)
+    if q is None:
+        pytest.skip("no q interpreter - set $QCMD, or put q on PATH")
+    script = tmp_path / "write.q"
+    script.write_text(_WRITE_DAYS)
+    done = subprocess.run(
+        [str(q), str(script), "-q"],
+        cwd=UQF_ROOT,
+        env={**os.environ, "UQF_STATUS_DIR": str(tmp_path)},
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    found = {r["worker"]: r["dates"] for r in runs.history(paths, directory=tmp_path)}
+    assert found == {"days_run": ["2026-12-01", "2026-12-03"], "plain_run": []}

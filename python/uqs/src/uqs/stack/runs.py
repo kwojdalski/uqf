@@ -24,7 +24,7 @@ import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from uqs import qjson, remedy
+from uqs import qjson
 from uqs.generated.q_facts import FIXTURE_TAG, REVISION_TAG
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
@@ -49,6 +49,26 @@ _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 #: 2292-04-10T23:47:16.854775807, which a reader took for an end time
 #: (#2865). It is shown as no end, as the same run's counts are.
 _SHOWN = "{[tbl] update ended_at:?[ended_at=.qetl.run.not_ended;0Np;ended_at] from tbl}"
+
+
+#: A run list's rows with the days a run over separate days was given (#3481, `dates` fact):
+#: one column, the days as q wrote them ("2026.10.19 2026.11.04") or "" for a plain range. Found
+#: with `?`, not a join: PeachQ's `lj` on a guid key returns nulls.
+_DATED = (
+    "{[tbl] .qetl.run.init_meta[]; "
+    "m:select run_id,text from .qetl.run.meta_table[] where label=`dates; "
+    'update dates:{[m;r] $[(i:(m`run_id)?r)<count m; m[`text] i; ""]}[m] each run_id from tbl}'
+)
+
+
+def days_of(text: object) -> list[str]:
+    """The days q's `dates` fact names (`2026.10.19 2026.11.04`) as ISO days; none for a range."""
+    return [d.replace(".", "-") for d in str(text or "").split()]
+
+
+def _listed(rows: list[dict]) -> list[dict]:
+    """`rows` with `dates` as a list of ISO days: empty for a run over a plain range."""
+    return [{**row, "dates": days_of(row.get("dates"))} for row in rows]
 
 
 def status_dir(paths: UqsPaths, env: dict[str, str] | None = None) -> Path:
@@ -201,12 +221,12 @@ def migrate(paths: UqsPaths, dry_run: bool = False, **kw) -> int:
 
 def unfinished(paths: UqsPaths, **kw) -> list[dict]:
     """Runs that began and never finished - interrupted executions included."""
-    return query(paths, f"{_SHOWN} .qetl.run.unfinished[]", **kw)
+    return _listed(query(paths, f"{_DATED} {_SHOWN} .qetl.run.unfinished[]", **kw))
 
 
 def history(paths: UqsPaths, **kw) -> list[dict]:
     """Every run, newest first."""
-    return query(paths, f"{_SHOWN} .qetl.run.history[]", **kw)
+    return _listed(query(paths, f"{_DATED} {_SHOWN} .qetl.run.history[]", **kw))
 
 
 def show(paths: UqsPaths, run_id: str, **kw) -> tuple[list[dict], list[dict]]:
@@ -220,26 +240,6 @@ def show(paths: UqsPaths, run_id: str, **kw) -> tuple[list[dict], list[dict]]:
         query(paths, f"{_SHOWN} .qetl.run.of_run[{literal}]", **kw),
         query(paths, f".qetl.run.facts_of[{literal}]", **kw),
     )
-
-
-def _as_bound(ledger_value: str, *, upper: bool = False) -> str:
-    """A ledger timestamp as `uqs job backfill --from/--to` takes it.
-
-    The ledger's JSON spells nanoseconds - 2026-09-13T00:00:00.000000000 -
-    which `datetime.fromisoformat` refuses, so the command would not run as
-    printed. A whole second is printed as ISO (the common case); a fraction
-    becomes the q literal `timerange.parse_bound` reads.
-
-    `parse_bound` stops at the microsecond, and q's `.z.p` does not - on Linux
-    an uptime edge carries nine digits (#1253). So a finer value is rounded
-    outwards to the microsecond: down for a range's start, up (`upper`) for
-    its end. The range only widens, which is safe because a backfill skips
-    the windows already covered; narrowing it would leave a sliver unfilled.
-    """
-    moment = ledger_moment(ledger_value, upper=upper).replace(tzinfo=None)
-    if not moment.microsecond:
-        return moment.isoformat()
-    return f"{moment:%Y.%m.%dD%H:%M:%S}.{moment.microsecond:06d}000"
 
 
 def ledger_moment(ledger_value: str, *, upper: bool = False) -> datetime:
@@ -274,105 +274,6 @@ def untagged(version: str) -> str:
     `uqf_airflow_provider.sensor._untagged`."""
     bare = version.removesuffix(FIXTURE_TAG)
     return re.sub(rf"{re.escape(REVISION_TAG)}\d+$", "", bare)
-
-
-def rerun_command(
-    run: dict,
-    attach: str | None = None,
-    writer: dict | None = None,
-    facts: list[dict] | None = None,
-) -> str | None:
-    """The command that re-runs `run`'s range - which, because coverage skips
-    what is already covered, is also how a failed or interrupted run resumes.
-
-    None when the row lacks what the command needs (a run begun before the
-    ledger recorded ranges; see `migrate`). `attach` names the attachment a run
-    into a native stack's HDB was for: the command must say so, or it would write
-    the runtime's own HDB (#1454). `writer` is what the run recorded of the
-    receiver it wrote through (uqs.attach.backfill_remote.writer_of), which the
-    command names again (#2950); a forced run's override with it, whose
-    --reason is the operator's to give.
-    """
-    needed = ("worker", "range_from", "range_to", "source_version")
-    if any(not run.get(k) for k in needed):
-        return None
-    # A run records its release tagged: `@r<n>` for the worker's output
-    # revision (#1097), which the worker declares, and `~fixture` for a run on
-    # the fixture (#1082), which the command asks for again.
-    recorded = str(run["source_version"])
-    fixture = recorded.endswith(FIXTURE_TAG)
-    version = untagged(recorded)
-    days = _dates(facts)
-    span = (
-        "".join(f" --date {d}" for d in days)
-        if days
-        else f" --from {_as_bound(str(run['range_from']))} "
-        f"--to {_as_bound(str(run['range_to']), upper=True)}"
-    )
-    words = (
-        f"job backfill {run['worker']}{span} --source-version {version}"
-        + (" --fixture" if fixture else "")
-        + (f" --attachment {attach}" if attach else "")
-        + (f" --writer {writer['writer']}" if writer else "")
-        + (" --override any-writer" if writer and writer.get("forced") else "")
-        + (" --window-order newest-first" if _newest_first(facts) else "")
-        + "".join(f" {flag} {text}" for flag, text in _conflict(facts))
-        + "".join(f" --set {setting}" for setting in _settings(facts))
-    )
-    # scoped as the command that prints it ran: on its runtime, through its target (#3345)
-    return remedy.command(words).strip("`")
-
-
-def _dates(facts: list[dict] | None) -> list[str]:
-    """The days a run over named days recorded (#3481), as `--date` takes them - empty for a range.
-    q records them as the `dates` fact, 2026.10.19 2026.11.04, ascending."""
-    return [
-        d.replace(".", "-")
-        for f in facts or ()
-        if str(f.get("label")) == "dates"
-        for d in str(f["text"]).split()
-    ]
-
-
-def _settings(facts: list[dict] | None) -> list[str]:
-    """The `KEY=VALUE` words the run's `--set` gave (#3480), from the `set_<key>` facts q
-    records (.qetl.settings.run_facts). Only what the command line gave is recorded: a worker's
-    declared settings come back on their own when it is re-run."""
-    return [
-        f"{str(f['label'])[4:]}={f['text']}"
-        for f in facts or ()
-        if str(f.get("label")).startswith("set_")
-    ]
-
-
-#: The conflict-policy facts a run records when config gave them
-#: (.qetl.job.bounded.conflict.run_facts, #3486), and the option each is replayed as - in this
-#: order, --on-conflict before what needs it.
-_CONFLICT_FLAGS = (
-    ("on_conflict", "--on-conflict"),
-    ("fill_when", "--fill-when"),
-    ("fill_columns", "--fill-columns"),
-    # not conflict policy, but a fact replayed as given all the same: without it the rest of a
-    # widened run misses the late fills again (#3499)
-    ("date_skew", "--date-skew"),
-)
-
-
-def _conflict(facts: list[dict] | None) -> list[tuple[str, str]]:
-    """The (option, value) pairs that re-run `facts`' conflict policy: a run given --on-conflict, or
-    a fill policy, writes again the way it did. A worker's declared policy is not recorded, and
-    comes back on its own."""
-    given = {str(f.get("label")): str(f.get("text")) for f in facts or ()}
-    return [(flag, given[label]) for label, flag in _CONFLICT_FLAGS if given.get(label)]
-
-
-def _newest_first(facts: list[dict] | None) -> bool:
-    """Did the run record that it went newest window first (#3461)? A run that did
-    is re-run the same way, or its newest-first checkpoint is not the one resumed."""
-    return any(
-        str(f.get("label")) == "window_order" and str(f.get("text")) == "newest_first"
-        for f in facts or ()
-    )
 
 
 def log_files(paths: UqsPaths, run: dict) -> list[Path]:
