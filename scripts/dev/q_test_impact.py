@@ -87,9 +87,11 @@ coverage_for for when.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
+import pickle
 import re
 import subprocess
 import sys
@@ -470,9 +472,43 @@ def runner_files(files: list[str], texts: dict[str, str]) -> set[str]:
     return out
 
 
+#: A directory to keep built trees in between runs (CI's actions/cache, #3527);
+#: unset, every build draws the graph afresh.
+CACHE_ENV = "UQF_TEST_IMPACT_CACHE"
+
+
 def build(root: Path = REPO, qlinter: str | None = None) -> Tree:
-    """Read the tree and draw its graph."""
+    """Read the tree and draw its graph - or, with $UQF_TEST_IMPACT_CACHE set,
+    reuse the tree built from the same q files, file list, qlinter and code."""
     qlinter = qlint_graph.require(qlinter)
+    cache = os.environ.get(CACHE_ENV)
+    if not cache:
+        return _build(root, qlinter)
+    files = tracked(root)
+    h = hashlib.sha256(qlint_graph.installed_version(qlinter).encode())
+    for mod in (__file__, qlint_graph.__file__, etl_layering.__file__):
+        h.update(Path(mod).read_bytes())
+    for f in files:
+        h.update(f.encode() + b"\0")
+        if f.endswith(".q"):
+            h.update((root / f).read_bytes())
+    key = h.hexdigest()
+    # one file per root, so a tree rebuilt replaces its own stale entry
+    path = Path(cache, hashlib.sha256(str(root).encode()).hexdigest()[:16] + ".pickle")
+    if path.is_file():
+        stored_key, tree = pickle.loads(path.read_bytes())
+        if stored_key == key:
+            return tree
+    tree = _build(root, qlinter)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # replaced whole, so a parallel worker never reads half a file
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_bytes(pickle.dumps((key, tree)))
+    tmp.replace(path)
+    return tree
+
+
+def _build(root: Path, qlinter: str) -> Tree:
     files = tracked(root)
     dirs = {str(p) for f in files for p in Path(f).parents if str(p) != "."}
     known = set(files) | dirs
