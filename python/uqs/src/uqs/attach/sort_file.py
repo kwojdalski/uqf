@@ -19,6 +19,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs import state
 from uqs.attach.config import AttachmentError, file_locked, replace_shared
 from uqs.attach.schema import TableSpec
 
@@ -212,10 +213,7 @@ def _record_write(record: Path, data: dict | None) -> None:
     if data is None:
         record.unlink(missing_ok=True)
         return
-    record.parent.mkdir(parents=True, exist_ok=True)
-    tmp = record.with_name(record.name + ".tmp")
-    tmp.write_text(json.dumps(data))
-    tmp.replace(record)
+    state.write_atomic(record, json.dumps(data))
 
 
 def add(path: Path, expected: str, table: str, keys: list[Key], backup_dir: Path) -> dict:
