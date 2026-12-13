@@ -898,6 +898,7 @@ qetl.mapped,pointer,function,2,keycols ok
 qetl.mapped,pointers,dict,,
 qetl.mapped,probes,function,3,legs t0 horizons
 qetl.mapped,read_books,function,5,h probes read_from skew venues
+qetl.mapped,read_books_where,function,7,h probes read_from skew venues match limit
 qetl.mapped,receipt_skew,value,,
 qetl.mapped,require_arranged,function,3,who order tob
 qetl.mapped,require_match,function,5,who order types conditions match

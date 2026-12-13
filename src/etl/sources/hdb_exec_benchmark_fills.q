@@ -48,6 +48,17 @@
     if[0=count parents; :0#([] sym:`symbol$(); time:`timestamp$())];
     raze {[parents;c] ([] sym:parents`sym; time:parents c)}[parents] each `decision_time`start_time`end_time}
 
+/ The instants fills were placed, as probes: queue_drift and the cost of a placement read the book at placement, which no other probe need coincide with.
+/ @param exe the fills
+/ @param fo their orders: fill_id, placed_time
+/ @return a table sym, time
+/ @private
+.qpipe.source.hdb_exec_benchmark_fills.placement_probes:{[exe;fo]
+    if[0=count fo; :0#([] sym:`symbol$(); time:`timestamp$())];
+    i:(fo`fill_id)?exe`fill_id;
+    hit:i<count fo;
+    ([] sym:(exe`sym) where hit; time:(fo[`placed_time] i) where hit)}
+
 / The window's fills, the books they are judged against, and their orders and parents where the HDB has them.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
@@ -65,7 +76,10 @@
     if[0=count exe; :nothing];
     fo:.qpipe.transform.exec_benchmark.read_fill_orders[h;range_from;range_to;exe`fill_id];
     po:.qpipe.transform.exec_benchmark.read_parent_orders[h;distinct (fo`parent_id) where 0<count each fo`parent_id];
-    books:.qpipe.transform.exec_benchmark.books_at[h;exe`sym;exe`source_time;.qpipe.transform.exec_benchmark.steps[] except 0D;.qpipe.source.hdb_exec_benchmark_fills.parent_probes po;range_from-.qpipe.transform.exec_benchmark.reach_before[]];
+    / the instants the benchmarks of a placement and of a parent read, as probes: a placement or a parent's start may be before the window, so the read reaches back to the earliest
+    extra:.qpipe.source.hdb_exec_benchmark_fills.parent_probes[po],.qpipe.source.hdb_exec_benchmark_fills.placement_probes[exe;fo];
+    earliest:min range_from,(extra`time) where not null extra`time;
+    books:.qpipe.transform.exec_benchmark.books_at[h;exe`sym;exe`source_time;.qpipe.transform.exec_benchmark.steps[] except 0D;extra;earliest-.qpipe.transform.exec_benchmark.reach_before[]];
     `executions`market_data`fill_orders`parent_orders!(exe;books;fo;po)}
 
 / How far the HDB holds what the window needs: the books' reach less the furthest horizon, and no further than the newest fill.
