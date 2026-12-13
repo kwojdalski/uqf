@@ -69,6 +69,11 @@ class Sink(Protocol):
         capture leaves out when it fetches that instant again (RACES-5)."""
         ...
 
+    def rows_since(self, process: str, stamp: int) -> list[dict[str, Any]]:
+        """The rows already appended for `process` whose ``time_ns`` is at least
+        `stamp` - what a capture re-reading an overlap leaves out (#3516)."""
+        ...
+
 
 class JsonlSink:
     """Append rows as JSON Lines, one file per process, rotated daily.
@@ -179,6 +184,23 @@ class JsonlSink:
                 found.append(json.loads(line))
         return found
 
+    def rows_since(self, process: str, stamp: int) -> list[dict[str, Any]]:
+        """The archive's rows whose ``time_ns`` is at least `stamp`, read from
+        the end until a row is more than `_SKEW_NS` older: after a clock goes
+        back the archive is no longer in time order, so the first older row is
+        not the edge (#3516)."""
+        found: list[dict[str, Any]] = []
+        for path in self._chain(process):
+            for line in _lines_from_end(path):
+                seen = _time_ns(line)
+                if seen is None:
+                    continue
+                if seen < stamp - _SKEW_NS:
+                    return found
+                if seen >= stamp:
+                    found.append(json.loads(line))
+        return found
+
 
 #: A rotated day of one process's archive: usage-<process>.<YYYYMMDD>[.<n>].jsonl.
 _ROTATED = re.compile(r"usage-(?P<process>.+)\.(?P<day>\d{8})(?:\.(?P<n>\d+))?\.jsonl")
@@ -203,6 +225,25 @@ def _lines_from_end(path: Path) -> Iterator[bytes]:
             # the first piece may be the end of a line that starts earlier
             tail = lines[0] if pos > 0 else b""
             yield from reversed(lines if pos == 0 else lines[1:])
+
+
+#: How far back a process's clock goes when daylight saving ends, and so how much of
+#: its recent log a capture re-reads on a day the clock changes (#3516).
+CLOCK_BACK_NS = 3600 * 1_000_000_000
+#: How far past that an archive's order is read for an edge (`rows_since`).
+_SKEW_NS = 2 * CLOCK_BACK_NS
+
+
+def clock_changed_lately(now: float | None = None) -> bool:
+    """Whether this host's clock changed its UTC offset in the last day - the
+    days a `-localtime 1` process's log can run backwards (#3516). A day, not
+    the hour of the change: a capture that was down through the repeated hour
+    must still read it back when it returns."""
+    at = time.time() if now is None else now
+    return (
+        datetime.fromtimestamp(at).astimezone().utcoffset()
+        != datetime.fromtimestamp(at - 86400).astimezone().utcoffset()
+    )
 
 
 def _key(row: dict[str, Any]) -> str:
@@ -254,6 +295,9 @@ class MemorySink:
     def rows_at(self, process: str, stamp: int) -> list[dict[str, Any]]:
         return [r for r in self.rows.get(process, []) if r.get("time_ns") == stamp]
 
+    def rows_since(self, process: str, stamp: int) -> list[dict[str, Any]]:
+        return [r for r in self.rows.get(process, []) if int(r.get("time_ns", stamp - 1)) >= stamp]
+
 
 @dataclass
 class CaptureResult:
@@ -287,8 +331,17 @@ class UsageCapture:
     #: past so the first pass takes whatever is currently in memory.
     EPOCH = -946_684_800_000_000_000
 
-    def __init__(self, fleet: Fleet, sink: Sink, *, batch: int = DEFAULT_BATCH) -> None:
+    def __init__(
+        self,
+        fleet: Fleet,
+        sink: Sink,
+        *,
+        batch: int = DEFAULT_BATCH,
+        clock_changed: Callable[[], bool] = clock_changed_lately,
+    ) -> None:
         self._fleet = fleet
+        #: Asked every pass: on a day the clock changes the pass re-reads an hour (#3516).
+        self._clock_changed = clock_changed
         self._sink = sink
         self._batch = batch
         self._watermarks: dict[str, int] = {}
@@ -317,11 +370,13 @@ class UsageCapture:
                 )
         return self._watermarks[process]
 
-    def _unarchived(self, process: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """`rows` without those the archive already held when this capture
-        resumed - each one once, so two identical rows fetched where one was
-        archived still append the other."""
-        held = self._archived.get(process)
+    def _unarchived(
+        self, process: str, rows: list[dict[str, Any]], held: Counter[str] | None = None
+    ) -> list[dict[str, Any]]:
+        """`rows` without those the archive already held - when this capture
+        resumed, or over an overlap (`held`) - each one once, so two identical
+        rows fetched where one was archived still append the other."""
+        held = held if held is not None else self._archived.get(process)
         if not held:
             return rows
         # a copy: the count is spent only when the pass is - `_advance` drops it. A
@@ -350,9 +405,17 @@ class UsageCapture:
         result = CaptureResult()
 
         for process in self._fleet.processes:
-            proc_result = self._fleet.one(
-                process, ops.USAGE_SINCE, self.watermark(process), self._batch
-            )
+            # A local clock that goes back makes the rows of the repeated hour older
+            # than the watermark, so q's strictly-newer filter never returns them.
+            # On a day the clock changes, an hour before the watermark is read again
+            # and the rows the sink holds - by their whole content - are left out (#3516).
+            held: Counter[str] | None = None
+            since, limit = self.watermark(process), self._batch
+            if self._clock_changed():
+                since -= CLOCK_BACK_NS
+                held = Counter(_key(r) for r in self._sink.rows_since(process, since))
+                limit += sum(held.values())
+            proc_result = self._fleet.one(process, ops.USAGE_SINCE, since, limit)
             if not proc_result.ok:
                 result.failed[proc_result.process] = proc_result.error or "unreachable"
                 continue
@@ -360,7 +423,7 @@ class UsageCapture:
             # nanosecond. Archived raw, kola's datetime was written naive and
             # to the microsecond, and rows of one microsecond read as one.
             fetched = ops._wired_rows(proc_result.value)
-            rows = self._unarchived(proc_result.process, fetched)
+            rows = self._unarchived(proc_result.process, fetched, held)
             if not rows:
                 self._advance(proc_result.process, fetched)
                 result.captured[proc_result.process] = 0
@@ -381,10 +444,13 @@ class UsageCapture:
         against - never from `time`, which lost its nanoseconds on the way
         into Python. The rows the archive held at resume matter only to the
         first pass past them."""
+        before = self.watermark(process)
         self._watermarks[process] = max(
             (int(r["time_ns"]) for r in fetched if r.get("time_ns") is not None),
             default=self.watermark(process),
         )
+        # never back: an overlap's rows are older than the watermark (#3516)
+        self._watermarks[process] = max(self._watermarks[process], before)
         self._archived.pop(process, None)
 
 
