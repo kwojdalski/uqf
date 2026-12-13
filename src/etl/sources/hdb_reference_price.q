@@ -44,8 +44,9 @@
 / @eg .qpipe.source.hdb_reference_price.held_definitions[{`symbol$()};2026.09.18D00:00:00;2026.09.19D00:00:00]  ->  `symbol$()
 .qpipe.source.hdb_reference_price.held_definitions:{[h;range_from;range_to]
     if[-11h=type h;
-        :@[.qetl.source.local[h;{[read;a;b] distinct (read[`table`columns`time!(`reference_price;enlist `definition;`source_time);a;b])`definition};range_from;range_to];
-            ::;{[e] `symbol$()}]];
+        / the read runs inside the trap: an HDB with no reference_price partition yet holds no definition
+        :.[{[h;a;b] .qetl.source.local[h;{[read;a;b] distinct (read[`table`columns`time!(`reference_price;enlist `definition;`source_time);a;b])`definition};a;b]};
+            (h;range_from;range_to);{[e] $[e like "*no partition of reference_price*"; `symbol$(); 'e]}]];
     .qetl.source.ipc[h;{[a;b]
         if[not `reference_price in tables[]; :`symbol$()];
         $[`date in cols reference_price;
