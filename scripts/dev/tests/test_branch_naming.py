@@ -60,3 +60,20 @@ def test_a_detached_head_is_left_alone_and_nothing_is_said_to_be_renamed(tmp_pat
     r = _run(root)
     assert r.returncode == 0
     assert "renamed" not in r.stdout and "Renaming" not in r.stdout
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "ssh://git@github.com:22/someone/uqf.git",
+        "git@github.com:someone/uqf.git",
+        "ssh://git@github.com/someone/uqf.git",
+    ],
+)
+def test_the_owner_is_read_past_a_port_and_a_scp_colon(tmp_path, url):
+    """D02: an ssh:// URL's port is not the user name."""
+    root = _repo(tmp_path)
+    _git(root, "remote", "set-url", "origin", url)
+    _git(root, "checkout", "-q", "-b", "plain")
+    assert _run(root).returncode == 0
+    assert _git(root, "branch", "--show-current") == "someone/plain"

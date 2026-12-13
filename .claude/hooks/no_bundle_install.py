@@ -22,7 +22,11 @@ from pathlib import Path
 INSTANCE_MARKER = ".uqf-instance"
 MANIFEST = "bundle.json"
 #: What separates one shell command from the next.
-SEPARATORS = frozenset({"&&", "||", ";", "|", "&"})
+SEPARATORS = frozenset({"&&", "||", ";", "|", "&", "(", ")", "{", "}"})
+#: Commands that move the shell to another directory.
+CHDIR = frozenset({"cd", "pushd"})
+#: Shells whose `-c` script is another command line to read.
+SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh"})
 DRY_RUN = frozenset({"--dry-run", "-n"})
 #: uqs's global options that take a value, before the command.
 VALUED = frozenset({"--runtime"})
@@ -129,16 +133,40 @@ def _is_bundle(word: str, dirs: list[Path]) -> bool:
     return any((d / folder / MANIFEST).is_file() for d in dirs)
 
 
+def _scripts(words: list[str]) -> list[str]:
+    """The `-c` script of every shell invocation in `words` (D01: it is one shlex word,
+    so it is never read as commands unless it is lexed again)."""
+    found = []
+    for i, word in enumerate(words):
+        if Path(word).name not in SHELLS:
+            continue
+        for j in range(i + 1, len(words)):
+            flag = words[j]
+            if not flag.startswith("-") or flag.startswith("--"):
+                break
+            if "c" in flag and j + 1 < len(words):
+                found.append(words[j + 1])
+                break
+    return found
+
+
 def refusal(command: str, root: Path) -> str | None:
     """Why `command`, run in `root`, may not run; None when it may."""
     if (root / INSTANCE_MARKER).exists():
         return None
-    here = root
+    return _refusal(command, root, root, [])
+
+
+def _refusal(command: str, root: Path, here: Path, seen: list[Path]) -> str | None:
     for words in _segments(command):
-        if words[0] == "cd" and len(words) > 1:
+        if words[0] in CHDIR and len(words) > 1:
             here = here / words[1] if not _unknowable(words[1]) else root
+            seen.append(here)  # a subshell's cd is undone, a pushd popped: keep every one
             continue
-        dirs = [root] if here == root else [here, root]
+        for script in _scripts(words):
+            if why := _refusal(script, root, here, seen):
+                return why
+        dirs = [here, *seen, root]
         for args in _uqs_calls(words):
             if DRY_RUN & set(args):
                 continue

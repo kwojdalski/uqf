@@ -183,6 +183,9 @@ def test_the_real_tree_is_clean():
         'hopen `$":http://h:80"', 'system "curl -X POST https://h/x"', 'system "wget -q h"',
         # D11: the bracketed call, and the binary by its path
         'system["curl -X POST https://h/x"]', 'system "/usr/bin/curl -s h"', 'system["wget h"]',
+        # W05: the command held in a name, behind timeout or env, and `.Q` indexed by name
+        'cmd:"curl -sS ",u; system cmd', 'system "timeout 5 curl -sS ",u',
+        'system "/usr/bin/env curl -sS ",u', ".Q[`hg] `$\":\",u",
     ],
 )  # fmt: skip
 def test_outbound_http_outside_the_transport_is_flagged(tmp_path, call):
@@ -197,7 +200,8 @@ def test_the_transport_file_may_speak_http_and_a_comment_may_name_it(tmp_path):
         {
             layering.HTTP_OWNER: "u:.Q.hap x\n",
             "src/etl/streaming/sink.q": '/ .Q.hp returns the body of a 500\nm:"see .Q.hp"\n'
-            '/ hopen `$":http://h" or system "curl h" in a comment\n',
+            '/ hopen `$":http://h" or system "curl h" in a comment\n'
+            'n:"curl failed: see the log"\n',
         },
     )
     assert layering.http_reach(root) == []
