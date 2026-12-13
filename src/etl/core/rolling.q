@@ -329,15 +329,28 @@
     (d[`by],`window) xasc out}
 
 / The rolling series over a grid of instants: what a backfill twin writes for a
-/ range, and what the live job publishes tick by tick.
+/ range, and what the live job publishes tick by tick. The live job cuts every grid point on
+/ the rows RECEIVED by it and drops a row received later than the lateness after its event
+/ time (see LATENESS); a twin reading the plant's own `time` stamp beside the event time
+/ gets the same cut and the same drop. Rows with no `time` column (or an event time that IS
+/ `time`) have no distinct receipt: nothing is cut or dropped, as a row replayed with no `time`.
 / @param name the job
-/ @param rows the input rows
+/ @param rows the input rows; a `time` column, the plant's receipt stamp, is read when the event time is another column
 / @param as_ofs the instants to evaluate at
 / @return the outputs of compute at each, stacked
 / @eg count .qetl.job.stream.rolling.series[`order_quality;([] source_time:enlist 2026.10.09D10:00:30; source:enlist `a; request_id:enlist "r1"; outcome:enlist `filled; book:enlist `london);2026.10.09D10:01:00 2026.10.09D10:02:00]  ->  6
 .qetl.job.stream.rolling.series:{[name;rows;as_ofs]
-    t:.qetl.transform.require["rolling job ",string name;(.qetl.job.stream.rolling.def[name])`transform];
-    outs:{[name;rows;a] .qetl.job.stream.rolling.compute[name;rows;a;0Np]}[name;rows] each as_ofs;
+    d:.qetl.job.stream.rolling.def name;
+    t:.qetl.transform.require["rolling job ",string name;d`transform];
+    tc:d`event_time;
+    stamped:(tc<>`time) and `time in cols rows;
+    rcv:$[stamped; rows`time; `timestamp$()];
+    if[stamped;
+        keep:not (rcv-rows tc)>d`lateness;
+        rows:rows where keep;
+        rcv:rcv where keep];
+    outs:{[name;rows;rcv;stamped;a]
+        .qetl.job.stream.rolling.compute[name;$[stamped; rows where rcv<=a; rows];a;0Np]}[name;rows;rcv;stamped] each as_ofs;
     $[count outs; raze outs; 0#t`output]}
 
 / Private: how far the host's clock is ahead of UTC at instant `ts`, to the minute. The plant

@@ -24,7 +24,8 @@
 /   | {"action": "cut", "expect": md5, "block", "token", "start", "end", "trim"}
 /   - start and end are byte offsets, trim drops the final newline after the cut
 / @return JSON {"status": "read"|"appended"|"cut"|"absent"|"refused"|"failed",
-/   "path", "detail", "md5"} - read adds "bytes" (hex) and "writable"
+/   "path", "detail", "md5"} - read adds "bytes" (hex) and "writable": the file can be appended
+/   to AND its directory takes a new file, which a cut needs for its backup and its copy
 {[req]
  r:.j.k $[10h=type req;req;string req];
  prm:@[value;`.proc.params;()!()];
@@ -37,7 +38,7 @@
  sum5:{raze string md5 x};
  act:r`action;
  if[act~"read";
-  :out[p;"read";"";`md5`bytes`writable!(sum5 cur;$[count cur;raze string "x"$cur;""];@[{hclose hopen x;1b};f;0b])]];
+  :out[p;"read";"";`md5`bytes`writable!(sum5 cur;$[count cur;raze string "x"$cur;""];@[{hclose hopen x;1b};f;0b] and @[{hclose hopen x;hdel x;1b};hsym`$p,".uqs-attach.tmp";0b])]];
  if[not act in ("append";"cut");:out[p;"refused";"unknown action";()!()]];
  if[not (r`expect)~sum5 cur;:out[p;"refused";"the file changed since it was read";()!()]];
  blk:r`block;tok:r`token;
@@ -65,7 +66,11 @@
   rest:-1_rest];
  if[p like "*'*";:out[p;"refused";"the path holds a quote";()!()]];
  bak:hsym`$p,".uqs-attach.bak";tmp:hsym`$p,".uqs-attach.tmp";
- w:@[{[b;t;c;n;p] b 1: "x"$c;t 1: "x"$n;system "cp '",(1_string t),"' '",p,"'";""}[bak;tmp;cur;rest];p;{x}];
+ w:@[{[b;c;z] b 1: "x"$c;""}[bak;cur];0;{x}];
+ if[count w;:out[p;"failed";"the backup could not be written (",w,"); nothing was changed";()!()]];
+ w:@[{[t;n;z] t 1: "x"$n;""}[tmp;rest];0;{x}];
+ if[count w;@[hdel;bak;{}];:out[p;"failed";"the new bytes could not be written beside the file (",w,"); nothing was changed";()!()]];
+ w:@[{[t;p;z] system "cp '",(1_string t),"' '",p,"'";""}[tmp;p];0;{x}];
  if[count w;:out[p;"failed";"the copy failed (",w,"); the old bytes are in ",1_string bak;()!()]];
  if[not rest~"c"$read1 f;:out[p;"failed";"the file does not read back as written; the old bytes are in ",1_string bak;()!()]];
  hdel each (tmp;bak);

@@ -196,16 +196,18 @@
 .qf.mkt.lob_slope_asymmetry:{[w;p] .qf.mkt.lob_state[`slope_asymmetry;w;p]};
 
 / Private: the cost of sweeping size measured from the touch, per book, in bps:
-/ buy 1e4*(VWAP_ask-a0)/a0, sell 1e4*(b0-VWAP_bid)/b0.
+/ buy 1e4*(VWAP_ask-a0)/a0, sell 1e4*(b0-VWAP_bid)/b0. A sweep that stays on the touch costs
+/ exactly zero: its VWAP, (size*p)%size, can land an ulp off p, and that residue (1e-12 bps)
+/ is not a cost, so a distance within 1e-12 of the touch's own price is zero.
 / @param w the window
 / @param direction buy or sell
 / @param size the size
 / @return a float per book
 / @private
 .qf.mkt.lob_cost_from_touch:{[w;direction;size]
-    $[direction=`buy;
-        [a0:"f"$w`ask; 1e4*((.qf.mkt.lob_vwap[w;`ask;size])-a0)%a0];
-        [b0:"f"$w`bid; 1e4*(b0-.qf.mkt.lob_vwap[w;`bid;size])%b0]]};
+    t:$[direction=`buy; "f"$w`ask; "f"$w`bid];
+    d:$[direction=`buy; (.qf.mkt.lob_vwap[w;`ask;size])-t; t-.qf.mkt.lob_vwap[w;`bid;size]];
+    1e4*(?[(abs d)<=1e-12*abs t;0f*d;d])%t};
 
 / Private: book_lambda per book.
 / @param w the window

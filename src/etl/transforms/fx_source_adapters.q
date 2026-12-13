@@ -142,6 +142,8 @@
 .qpipe.transform.fx_source_adapters.ladders:{[levels;snaps;want]
     rows:select sym:pair, source:feed, source_time:ts, px, qty from levels where side=want;
     rows:0!select last qty by sym, source, source_time, px from rows;
+    / a level whose last row is a withdrawal (zero quantity) is no level: the redelivery decides, then the zeros go
+    rows:select from rows where not qty=0f;
     rows:$[want=`bid; `px xdesc rows; `px xasc rows];
     g:0!select px, qty by sym, source, source_time from rows;
     at:(`sym`source`source_time#g)?`sym`source`source_time#snaps;
@@ -175,7 +177,7 @@
     .qpipe.transform.fx_source_adapters.refuse["book_levels";"with a price but no quantity";kept`px;(not null kept`px) & null kept`qty];
     .qpipe.transform.fx_source_adapters.refuse["book_levels";"with a price that is not positive and finite";kept`px;(not marker) & not .qpipe.transform.fx_source_adapters.positive[kept`px]];
     / a zero-quantity level is a withdrawn one (book_levels): priced or not, it is no liquidity and no top of book
-    levels:select from kept where not marker, not qty=0f;
+    levels:select from kept where not marker;
     if[0=count kept; :0#.qpipe.transform.fx_source_adapters.market_data];
     snaps:0!select by sym:pair, source:feed, source_time:ts from kept;
     n:count snaps;
