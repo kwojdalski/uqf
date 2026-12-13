@@ -1057,6 +1057,19 @@ safe_timer:{[name;interval;f;timer_desc]
 / hdbtypes).
 hdb_type:`hdb
 
+/ Make discovery hand this process the HDBs, which it must reach to tell them to reload.
+/ .
+/ .servers.startup[] connects to the process types in .servers.CONNECTIONS and to no others,
+/ and a proctype with no row of its own in default.q has none: a backfill registered with
+/ discovery for NOTHING, so reload_hdb found no HDB registered, counted no shortfall, and the
+/ run reported its rows queryable while a running HDB kept serving the old map (#3506). Call
+/ it before .servers.startup[]; what was already asked for stays.
+/ @return the process types the process now connects to
+/ @eg .qtorq.connect_hdbs[]
+connect_hdbs:{[]
+    `.servers.CONNECTIONS set c:distinct (),(@[value;`.servers.CONNECTIONS;`symbol$()]),.qtorq.hdb_type;
+    c}
+
 / Tell every running HDB to reload, so rows a backfill wrote straight into
 / its partitions (.qetl.io.hdb) become queryable.
 / .

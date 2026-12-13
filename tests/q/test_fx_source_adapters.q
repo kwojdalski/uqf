@@ -136,6 +136,16 @@
     .qunit.assertEquals[r`ask_prices;(`float$();enlist 1.1005;`float$();1.1001 1.1002 1.1003);"asks by rising price"];
     .qunit.assertEquals[r`ask_sizes;(`float$();enlist 3e6;`float$();4e6 2e6 1e6);"sizes stay aligned with their prices"]};
 
+.qt.qpipe.transform.fx_source_adapters.test_a_level_redelivered_with_no_quantity_is_withdrawn:{[tc]
+    t0:2026.09.17D10:00:00;
+    b:([] ts:7#t0; instrument:7#`$"EUR/USD"; feed:7#`LPA; category:7#`FULL_AMOUNT; settle:7#`SP;
+        side:`bid`bid`ask`bid`ask`bid`ask; lvl:7#0;
+        px:1.0999 1.0998 1.1001 1.0999 1.1002 1.0997 1.1002; qty:1e6 2e6 1e6 0.0 3e6 1e6 0.0);
+    r:.qpipe.transform.fx_source_adapters.from_book_levels b;
+    .qunit.assertEquals[r`bid_prices;enlist 1.0998 1.0997;"the withdrawn 1.0999 is no level, so 1.0998 is the top"];
+    .qunit.assertEquals[r`bid_sizes;enlist 2e6 1e6;"sizes stay aligned"];
+    .qunit.assertEquals[r`ask_prices;enlist enlist 1.1001;"an ask withdrawn by its last row is gone too"]};
+
 .qt.qpipe.transform.fx_source_adapters.test_a_nineteen_digit_id_is_kept_exactly_and_neighbours_stay_distinct:{[tc]
     e:raze (.qt.qpipe.transform.fx_source_adapters.deal[1234567890123456789;1;.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`fill;`B;1.1;(1e5;1e5)];.qt.qpipe.transform.fx_source_adapters.deal[1234567890123456790;1;.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`fill;`B;1.1;(1e5;1e5)]);
     r:.qt.qpipe.transform.fx_source_adapters.from_tape[e];

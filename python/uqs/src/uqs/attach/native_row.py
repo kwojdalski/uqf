@@ -70,6 +70,8 @@ from uqs.stack.odbc_home import ODBC_HOME_ENV
 
 #: The file in the attachment's folder a registered row's qcmd names.
 LAUNCHER = "native_start.sh"
+#: The folder, under the attachment's own, that its publisher keeps its delivery state in.
+STATUS_DIR = "status"
 #: This tree's variables a row may name, written out as paths in the row and
 #: exported by the launcher: the site's environment has none of them.
 TREE_VARS = ("UQF_ROOT", "UQF_SCRIPTS", "KDBSERVCONFIG", "KDBSERVCODE")
@@ -176,6 +178,9 @@ def launcher_text(
     """The launcher, as a POSIX sh script. Everything in it is derived: the
     attachment, the state folder the gate reads, this uqs's interpreter."""
     state = str(config.directory(att.name, state_dir).parent.absolute())
+    # the publisher's own delivery state (cursor, uptime, health): the attachment's, never the
+    # status directory a run of the same job on this checkout's own stack keeps (#3506)
+    status = config.directory(att.name, state_dir).absolute() / STATUS_DIR
     gate = [python or sys.executable, "-I", "-m", "uqs.attach.native_gate", att.name]
     home = odbc_home if odbc_home is not None else os.environ.get(ODBC_HOME_ENV, "")
     lines = [
@@ -193,6 +198,7 @@ def launcher_text(
         "# the start gate: verified, under its stack, its tables on the tickerplant",
         f'{shlex.join(gate)} --state-dir {shlex.quote(state)} --stack-id "$stackid" || exit $?',
         *(f"export {name}={shlex.quote(path)}" for name, path in sorted(env.items())),
+        f"export UQF_STATUS_DIR={shlex.quote(str(status))}",
         *([f". {shlex.quote(home + '/current/env.sh')}"] if home else []),
         "# unquoted, as torq.sh runs it: QCMD may be a command and its words (rlwrap q)",
         'exec ${QCMD:-q} "$@"',

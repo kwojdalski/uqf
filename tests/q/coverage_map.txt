@@ -1370,6 +1370,7 @@ src/etl/core/stream_carry_recovery.q	.qetl.job.stream.day_marker_path	test_bars.
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.last_day_ran	test_bars.q,test_docstring_examples.q,test_kafka_flow.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.last_end_seen	test_endofday.q,test_stream_job.q,test_torq_pipeline.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.mark_day_ran	test_bars.q,test_docstring_examples.q,test_kafka_flow.q
+src/etl/core/stream_carry_recovery.q	.qetl.job.stream.mark_first_start	test_endofday.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.missed_end_of_day	test_endofday.q,test_stream_job.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.plant_today	test_bars.q,test_docstring_examples.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q,test_torq_pipeline.q,test_uptime.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.replayed	test_bars.q,test_docstring_examples.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q,test_uptime.q
@@ -1457,6 +1458,11 @@ src/etl/core/stream_replay_guard.q	.qetl.job.stream.next_position	test_bars.q,te
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.quarantine	test_endofday.q,test_stream_replay_guard.q
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.tolerant	test_bars.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q
 src/etl/core/stream_replay_guard.q	.qetl.job.stream.watch_subscription	test_stream_replay_guard.q
+src/etl/core/stream_serial.q	.qetl.job.stream.serial.defer	test_once.q,test_stream_serial.q
+src/etl/core/stream_serial.q	.qetl.job.stream.serial.run	test_once.q,test_stream_serial.q
+src/etl/core/stream_serial.q	.qetl.job.stream.serial.within	test_once.q,test_stream_serial.q
+src/etl/core/stream_serial.q	.qetl.job.stream.serial.wrap	test_once.q,test_stream_serial.q
+src/etl/core/stream_serial.q	.qetl.job.stream.serial.wrap_tick	test_once.q,test_stream_serial.q
 src/etl/core/tick.q	.qetl.tick.can_send	test_bars.q,test_docstring_examples.q,test_endofday.q,test_superbook.q,test_tick.q,test_torq_pipeline.q
 src/etl/core/tick.q	.qetl.tick.day_log	test_bars.q,test_docstring_examples.q,test_endofday.q,test_tick.q
 src/etl/core/tick.q	.qetl.tick.earlier_days	test_bars.q,test_docstring_examples.q,test_endofday.q
@@ -1604,6 +1610,7 @@ src/etl/core/verify_snapshot.q	.qetl.verify.tree	test_docstring_examples.q,test_
 src/etl/core/webhook.q	.qetl.webhook.auth_header	test_webhook.q
 src/etl/core/webhook.q	.qetl.webhook.check	test_alert_sink.q,test_webhook.q
 src/etl/core/webhook.q	.qetl.webhook.curl_config	test_webhook.q
+src/etl/core/webhook.q	.qetl.webhook.endpoint_response	test_docstring_examples.q,test_webhook.q
 src/etl/core/webhook.q	.qetl.webhook.exchange	test_webhook.q
 src/etl/core/webhook.q	.qetl.webhook.outcome	test_webhook.q
 src/etl/core/webhook.q	.qetl.webhook.run	test_webhook.q

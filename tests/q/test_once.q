@@ -302,6 +302,26 @@
     .qunit.assertEquals[(doc`outcome;doc`rows);("done";2f);"the rows it published are counted"];
     .qunit.assertEquals[.qt.qetl.once.timer_calls;0;"the job's own timer was not run to flush anything"]};
 
+/ The plant's next batch, queued on the handle, runs inside the first batch's publish (#3506): the unit that
+/ ended the run was then the nested one, reported as the whole run while two units ran.
+.qt.qetl.once.test_a_batch_let_in_by_the_publish_is_not_the_runs_unit:{[t]
+    was:.qt.qetl.once.send;
+    `.qt.qetl.once.nested set ([] sym:`AUDUSD`NZDUSD`USDCAD; px:0.6 0.55 1.4);
+    `.qt.qetl.once.send set {[t;x]
+        n:.qt.qetl.once.nested; `.qt.qetl.once.nested set 0#n;
+        if[count n; .qt.qetl.once.live[`once_in;n]];
+        `.qt.qetl.once.sent upsert (t;count x); count x};
+    .qetl.job.stream.once.run[`once_sub;.qt.qetl.once.transport[];0D00:00:30];
+    .qt.qetl.once.live[`once_in;.qt.qetl.once.a_batch[]];
+    `.qt.qetl.once.send set was;
+    doc:.j.k raze read0 hsym `$.qetl.once.path `once_sub1;
+    @[hdel;hsym `$.qetl.once.path `once_sub1;{[e] (::)}];
+    .qunit.assertEquals[.qt.qetl.once.batches;2;"both batches were processed"];
+    .qunit.assertEquals[.qt.qetl.once.exits;enlist 0;"and the run ended once"];
+    .qunit.assertEquals[doc`detail;"once_in x 2";"the unit it reports is the first batch, not the one the publish let in"]};
+
+.qt.qetl.once.nested:()
+
 .qt.qetl.once.test_a_second_batch_does_not_end_a_second_run:{[t]
     .qetl.job.stream.once.run[`once_sub;.qt.qetl.once.transport[];0D00:00:30];
     .qt.qetl.once.live[`once_in;.qt.qetl.once.a_batch[]];
