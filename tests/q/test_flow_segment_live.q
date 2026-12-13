@@ -238,8 +238,7 @@
     r:.qetl.segment.demo[];
     .qetl.segment.pin_models enlist r`model_id;
     `.qpipe.job.flow_segment_live.segmentation set `public_trade_curve;
-    / the apply window the demo assigned: its second seed
-    markouts:.qf.demo.flow_markouts[60;2;2026.09.17D00:00:00];
+    markouts:.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];
     deliver markouts;
     live:select from (.qt.qpipe.job.flow_segment_live.published[]) where complete;
     `batch`live!(`venue`fill_id xasc r`rows;`venue`fill_id xasc live)}

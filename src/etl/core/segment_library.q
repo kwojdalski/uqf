@@ -196,7 +196,11 @@
 / @eg .qetl.segment.kmeans_rows `k`seed`max_silhouette!(2 3 4;7;2000)  ->  5
 .qetl.segment.kmeans_rows:{[p] 1+max (),p`k}
 
-/ One k-means fit, and how well it separates: the centroids (k vectors) and the mean silhouette of a sample of its entities. A point alone in
+/ How many starts one k gets: k-means++ can start two centroids in one cluster and settle there, and the silhouette then holds a good k to be a poor
+/ one (three well-separated behaviours came out as two segments for a quarter of the draws, #3531). The best of these starts is the fit.
+.qetl.segment.kmeans_starts:8
+
+/ One k-means start, and how well it separates: the centroids (k vectors) and the mean silhouette of a sample of its entities. A point alone in
 / its cluster scores 0, as Rousseeuw defines it and sklearn does: lib/ml leaves it null, which `avg` would skip, and a k that split one outlier
 / off would gain silhouette for free.
 / @param x the standardised, weighted matrix: d vectors
@@ -204,8 +208,8 @@
 / @param k the number of segments asked
 / @return the list (k; centroids; silhouette), k being the number of centroids the fit came to
 / @throws error when lib/ml is absent
-/ @eg first .qetl.segment.kmeans_one[(1 1.1 9 9.1f;1 1.2 9 9.2f);100;2]  ->  2
-.qetl.segment.kmeans_one:{[x;cap;k]
+/ @eg first .qetl.segment.kmeans_start[(1 1.1 9 9.1f;1 1.2 9 9.2f);100;2]  ->  2
+.qetl.segment.kmeans_start:{[x;cap;k]
     .qetl.segment.ml.require `kmeans;
     r:.ml.clust.kmeans.fit[x;`e2dist;k;::];
     info:r`modelInfo;
@@ -216,8 +220,24 @@
     sil:$[2>count distinct clust; -1f; avg 0f^.ml.clust.silhouette[x[;pick];`edist;clust;0b]];
     (count info`repPts;info`repPts;sil)}
 
+/ One k-means fit: the best by silhouette of `.qetl.segment.kmeans_starts` starts. A start that leaves a cluster empty (lib/ml's bare 'length) is
+/ passed over; where every start does, the error is the first one's.
+/ @param x the standardised, weighted matrix: d vectors
+/ @param cap the most entities the silhouette is computed over
+/ @param k the number of segments asked
+/ @return the list (k; centroids; silhouette) of the best start
+/ @throws error when lib/ml is absent, or 'length when no start gave clusters that each hold a point
+/ @eg first .qetl.segment.kmeans_one[(1 1.1 9 9.1f;1 1.2 9 9.2f);100;2]  ->  2
+.qetl.segment.kmeans_one:{[x;cap;k]
+    / the same k, started again each time: lib/ml draws every start's centroids from q's generator, which has moved on
+    fits:{[x;cap;k] @[.qetl.segment.kmeans_start[x;cap];k;{[e] $[e~"length"; (); 'e]}]}[x;cap] each .qetl.segment.kmeans_starts#k;
+    fits:fits where 0<count each fits;
+    if[0=count fits; '"length"];
+    sils:fits[;2];
+    fits first where sils=max sils}
+
 .qetl.segment.add_model[`kmeans;`defaults`revision`centroids`needs_ml`check`segments`rows`fit`assign!(
-    `k`seed`max_silhouette!(3;7;2000);1;1b;1b;
+    `k`seed`max_silhouette!(3;7;2000);2;1b;1b;
     {[p]
         $[not (type p`k) in -7 7h; "k must be a long, or a list of the candidates the silhouette chooses between";
           0=count p`k; "k must name at least one candidate";

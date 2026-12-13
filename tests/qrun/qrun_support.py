@@ -70,13 +70,38 @@ def q_env(q: Path, extra: Mapping[str, str] | None = None) -> dict[str, str]:
     return env
 
 
+def _descendants(pid: int) -> list[int]:
+    """Every process below `pid`, by parent: found before q is stopped, as they
+    are re-parented once it is gone."""
+    out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True)
+    children: dict[int, list[int]] = {}
+    for line in out.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and all(p.isdigit() for p in parts):
+            children.setdefault(int(parts[1]), []).append(int(parts[0]))
+    found, todo = [], [pid]
+    while todo:
+        for child in children.get(todo.pop(), []):
+            found.append(child)
+            todo.append(child)
+    return found
+
+
 def _stop(proc: subprocess.Popen[str]) -> None:
-    """Stop `proc`'s whole process group: SIGTERM, then SIGKILL."""
+    """Stop `proc`'s whole process group and every process below it: SIGTERM,
+    then SIGKILL. PeachQ v0.94 starts what `system` runs in a group of its own
+    (v0.92 and KDB-X leave it in q's), which the group's signal does not reach (#3531)."""
+    below = _descendants(proc.pid)
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(proc.pid, sig)
         except ProcessLookupError:
-            return
+            pass
+        for pid in below:
+            try:
+                os.kill(pid, sig)
+            except ProcessLookupError, PermissionError:
+                pass
         try:
             proc.wait(timeout=GRACE_SECONDS)
             return

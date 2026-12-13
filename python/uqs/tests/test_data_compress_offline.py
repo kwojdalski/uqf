@@ -362,22 +362,14 @@ def test_a_codec_this_q_cannot_write_is_refused_by_name_never_replaced_by_gzip(q
     assert set(algs(snapshot(q, hdb, tmp_path), "2026.11.17", "deal_a").values()) == {3}
 
 
-def test_a_nested_column_is_written_in_kx_layout_or_refused_before_anything_changes(
-    q, hdb, tmp_path
-):
+def test_a_nested_column_is_written_in_kx_layout(q, hdb, tmp_path):
+    """c and c#, on KDB-X and on PeachQ v0.94 (v0.92 wrote c alone, and the engine refused it)."""
     before = snapshot(q, hdb, tmp_path)
     files = {p.name for p in (hdb / "2026.11.17" / "deal_n").iterdir()}
     assert {"tags", "tags#"} <= files
     req = req_for(hdb, tmp_path, tables=("deal_a", "deal_n"))
-    if q[0] == "peachq":
-        with pytest.raises(
-            UqsError, match=r"nested columns cannot be written.*deal_n/2026.11.17/tags"
-        ):
-            engine.apply(_paths(tmp_path), req)
-        assert snapshot(q, hdb, tmp_path) == before, "not one column of deal_a was converted either"
-        return
     res = engine.apply(_paths(tmp_path), req)
-    assert res["state"] == "completed"
+    assert res["state"] == "completed", [r for r in res["rows"] if r["state"] != "pending"]
     after = snapshot(q, hdb, tmp_path)
     assert values(after) == values(before)
     assert after["2026.11.17/deal_n/tags"][0] == 2
@@ -530,7 +522,7 @@ def test_each_column_takes_its_policy_rows_codec_and_a_held_column_is_never_touc
     before = snapshot(q, hdb, tmp_path)
     req = req_for(hdb, tmp_path, policy=policy(tmp_path, 7))
     res = engine.apply(_paths(tmp_path), req)
-    assert res["state"] == "completed", res
+    assert res["state"] == "completed", [r for r in res["rows"] if r["state"] != "pending"]
     after = snapshot(q, hdb, tmp_path)
     assert values(after) == values(before)
     got = {k.split("/")[2]: (v[0], v[2], v[3]) for k, v in after.items()

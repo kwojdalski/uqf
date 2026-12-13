@@ -496,12 +496,9 @@
 / noise) and the day after it assigned. What the examples, the notebook and the tests run, so that they agree.
 / @return the run's result: model_id, model, rows, prep, fit_prep
 / @throws error when lib/ml is absent
-/ The seeds are 1 and 2 because the silhouette picks three of the candidates for most draws of this flow, not all (a quarter of the seeds
-/ 1 to 24 pick two on one q or another), and a q's generator gives a seed its own stream: seeds 11 and 12 recover the behaviours on KDB-X and
-/ PeachQ v0.92 but not on PeachQ v0.94 (#3531). Seeds 1 and 2 recover them, to the letter of the tests, on all three.
 / @eg count (.qetl.segment.demo[])`rows  ->  180
 .qetl.segment.demo:{[]
-    .qetl.segment.run[`public_trade_curve;.qf.demo.flow_markouts[60;1;2026.09.16D00:00:00];.qf.demo.flow_markouts[60;2;2026.09.17D00:00:00];2026.09.17D00:00:00;2026.09.18D00:00:00]}
+    .qetl.segment.run[`public_trade_curve;.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];2026.09.17D00:00:00;2026.09.18D00:00:00]}
 
 / The flow_segment rows of an assignment.
 / @param name a registered segmentation

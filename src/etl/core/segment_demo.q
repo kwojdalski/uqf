@@ -16,7 +16,8 @@
 
 / Invented crypto flow, marked out: `per` trades of EACH behaviour in .qf.demo.flow_patterns, spread over the day from t0, as the
 / long markout layout crypto_markout has (a `total row per trade and horizon). Each trade's markout is its behaviour's curve plus
-/ noise that grows with the horizon, scaled by 2 bps. A fill_id starts with the behaviour that made the trade (ins_, spk_, noi_), so
+/ noise that grows with the horizon, scaled by 2 bps. The noise is a tenth of a vol at the first horizon, small beside the gaps between the curves, so that three
+/ segments are what the silhouette finds on any draw, not on a lucky one (#3531). A fill_id starts with the behaviour that made the trade (ins_, spk_, noi_), so
 / a test can tell whether a method recovered them. The random generator is seeded, so the same arguments give the same flow.
 / @param per trades of each behaviour
 / @param seed the generator's seed
@@ -39,7 +40,7 @@
         n:count base;
         h:.qf.demo.flow_horizons j;
         noise:(sum (12,n)#(12*n)?1f)-6f;
-        grow:0.25*((h%first .qf.demo.flow_horizons) xexp 0.25);
+        grow:0.1*((h%first .qf.demo.flow_horizons) xexp 0.25);
         bps:2f*(((amp[;j]) which)+(grow*noise));
         update horizon:n#h, kind:n#`total, move:(base`price)*bps%10000f, status:n#`ok from base};
     raze leg[base;amp;which] each til count .qf.demo.flow_horizons}

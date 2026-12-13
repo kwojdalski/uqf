@@ -209,7 +209,7 @@
     .qunit.assertEquals[.qetl.segment.market.needed each `public_trade_curve`public_trade_market_state;01b;"public_trade_market_state reads the market; public_trade_curve does not"];
     .qunit.assertEquals[.qetl.segment.market.reach `public_trade_curve;0D;"no reach for a segmentation that reads none"];
     .qunit.assertEquals[.qetl.segment.market.reach `public_trade_market_state;0D00:05;"the longest of its features': five minutes"];
-    .qunit.assertEquals[.qetl.segment.config_id `public_trade_curve;`flow_segmentation_76cc685f9a23503e;"public_trade_curve's id is the one it had before the market features existed: nothing it declares changed"];
+    .qunit.assertEquals[.qetl.segment.config_id `public_trade_curve;`flow_segmentation_12932d4c9b6fdcf6;"public_trade_curve's id is the one it had before the market features existed: nothing it declares changed"];
     .qunit.assertTrue[(.qetl.segment.config_id `public_trade_market_state)<>.qetl.segment.config_id `public_trade_curve;"the second segmentation is its own id"];
     fl:(((.qetl.segment.def `public_trade_curve)`spec)`features)[;0];
     .qunit.assertTrue[0=count fl inter `book_imbalance`spread_bps`microprice_gap`realised_vol_30s`realised_vol_5m`ofi_10s;"none of the new features is in the default"]};

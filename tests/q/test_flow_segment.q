@@ -109,8 +109,8 @@
         rows:r`rows;
         got:.qt.qetl.segment.label_of rows;
         pure:(count select by truth:.qt.qetl.segment.truth fill_id, segment from rows)=3;
-        pure and (got`ins`spk`noi)~`informed`fast_reverting`noise} each 31 47 59;
-    .qunit.assertEquals[ok;111b;"three draws, three recoveries"]};
+        pure and (3=(r`model)`k) and (got`ins`spk`noi)~`informed`fast_reverting`noise} each seeds:31 47 59 3 20 42 4 11 21 38 7 15;
+    .qunit.assertEquals[ok;(count seeds)#1b;"every draw, a recovery of three segments (draws that gave two on PeachQ v0.94 or KDB-X with one k-means start, #3531)"]};
 
 .qt.qetl.segment.test_a_row_is_distance_margin_and_confidence_from_its_centroid:{[t]
     rows:(.qetl.segment.demo[])`rows;

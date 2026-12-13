@@ -1157,6 +1157,7 @@ src/etl/core/run.q	.qetl.run.under_lock	test_bounded_batch_read.q,test_bounded_b
 src/etl/core/run.q	.qetl.run.unfinished	test_run.q
 src/etl/core/segment_library.q	.qetl.segment.curve_column	test_docstring_examples.q,test_every_worker_runs.q,test_flow_segment.q,test_hdb_flow_segment_backfill.q,test_transform.q
 src/etl/core/segment_library.q	.qetl.segment.kmeans_one	test_docstring_examples.q,test_every_worker_runs.q,test_flow_segment.q,test_hdb_flow_segment_backfill.q,test_transform.q
+src/etl/core/segment_library.q	.qetl.segment.kmeans_start	test_docstring_examples.q,test_every_worker_runs.q,test_flow_segment.q,test_hdb_flow_segment_backfill.q,test_transform.q
 src/etl/core/segment_library.q	.qetl.segment.kmeans_rows	test_docstring_examples.q,test_flow_segment.q
 src/etl/core/segment_library.q	.qetl.segment.market_volatility	test_flow_segment_core_fixes.q,test_flow_segment_live.q,test_flow_segment_logic_fixes.q,test_flow_segment_market.q
 src/etl/core/segment_library.q	.qetl.segment.spread	test_flow_segment_core_fixes.q,test_flow_segment_live.q,test_flow_segment_logic_fixes.q,test_flow_segment_market.q
