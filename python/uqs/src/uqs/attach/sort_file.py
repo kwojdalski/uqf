@@ -13,6 +13,7 @@ there, once, as whole lines, and alone for its table.
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -191,6 +192,32 @@ def _replace(target: Path, text: str, backup_dir: Path) -> str:
     return str(backup)
 
 
+def _record_path(path: Path, backup_dir: Path) -> Path:
+    """The shared separator record for the sort.csv at `path`: one file beside the
+    attachments' folders (backups sit at <root>/<name>/backups), so every
+    attachment on that file reads and writes the same one (#3516)."""
+    key = hashlib.sha256(str(path).encode(*_CODEC)).hexdigest()[:16]
+    return backup_dir.parent.parent / "sort_separators" / f"{key}.json"
+
+
+def _record_read(record: Path) -> dict | None:
+    try:
+        return json.loads(record.read_text())
+    except FileNotFoundError:
+        return None
+
+
+def _record_write(record: Path, data: dict | None) -> None:
+    """Replace, or with None delete, the record. Called under the sort.csv's lock."""
+    if data is None:
+        record.unlink(missing_ok=True)
+        return
+    record.parent.mkdir(parents=True, exist_ok=True)
+    tmp = record.with_name(record.name + ".tmp")
+    tmp.write_text(json.dumps(data))
+    tmp.replace(record)
+
+
 def add(path: Path, expected: str, table: str, keys: list[Key], backup_dir: Path) -> dict:
     """Append `keys` for `table` to the file at `path` - which must still hash to
     `expected` - and say exactly what was added. Raises AttachmentError otherwise.
@@ -207,6 +234,14 @@ def add(path: Path, expected: str, table: str, keys: list[Key], backup_dir: Path
         sep, run = current.separator(), current.run(table, keys)
         after = current.text + sep + run
         backup = _replace(path, after, backup_dir)
+        # The line ending belongs to the attachments as a group, not to the one that
+        # added it: the last of their runs to go takes it out (#3516).
+        record_at = _record_path(path, backup_dir)
+        record = _record_read(record_at)
+        if record is None and sep:
+            record = {"separator": sep, "runs": []}
+        if record is not None:
+            _record_write(record_at, {**record, "runs": [*record["runs"], run]})
     return {
         "path": str(path),
         "run": run,
@@ -267,9 +302,19 @@ def remove(post: dict, table: str, backup_dir: Path) -> dict:
         text = read(path).text
         (at,) = _whole_line_matches(text, run)
         rest = text[:at] + text[at + len(run) :]
-        if sep and at == len(rest) and rest.endswith(sep):
-            rest = rest[: -len(sep)]  # the line ending this attachment added before its run
+        record_at = _record_path(path, backup_dir)
+        record = _record_read(record_at)
+        if record is not None:
+            runs = list(record["runs"])
+            if run in runs:
+                runs.remove(run)
+            if not runs and rest.endswith(record["separator"]):
+                rest = rest[: -len(record["separator"])]  # the last run out takes the line ending
+        elif sep and at == len(rest) and rest.endswith(sep):
+            rest = rest[: -len(sep)]  # a manifest from before the record: its own run's ending
         backup = _replace(path, rest, backup_dir)
+        if record is not None:
+            _record_write(record_at, {**record, "runs": runs} if runs else None)
     return {"sha_removed": sha(rest), "removal_backup": backup}
 
 
