@@ -480,6 +480,16 @@ jobs:
           "$bin" "$RUNNER_TEMP/peachq-smoke.q" -q
           echo "PEACHQ_BIN=$bin" >> "$GITHUB_ENV"
           echo "PeachQ: built from peachq-org/peachq@$(python3 scripts/peachq/resolve.py --commit)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Restore the test-impact graph of the real tree
+        # Drawing it takes ~9 minutes of one shard (#3527). build() checks its own
+        # exact key (q files, file list, qlinter, its code) and redraws on a miss, so
+        # a stale restore from restore-keys costs a rebuild, never a wrong graph.
+        if: ${{ !cancelled() && env.PEACHQ_BIN != '' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/test-impact-graph
+          key: test-impact-${{ runner.os }}-${{ matrix.shard }}-${{ hashFiles('**/*.q', '.qlinter-version', 'scripts/dev/q_test_impact.py', 'scripts/gates/qlint_graph.py', 'scripts/gates/policy/etl_layering.py') }}
+          restore-keys: test-impact-${{ runner.os }}-${{ matrix.shard }}-
       - name: Run the Python tests that need a q, on PeachQ (blocking)
         # Without KDB-X, every Python test that starts a q skips in the hooks
         # above. With PeachQ as the q they run, held to
@@ -493,6 +503,7 @@ jobs:
         timeout-minutes: 15
         env:
           UQF_PEACHQ_STACK_TEST: "1"
+          UQF_TEST_IMPACT_CACHE: ${{ runner.temp }}/test-impact-graph
         # Every configured testpath (pyproject.toml), not just python/: the gates'
         # own tests (scripts/gates/tests) ran only in the python-tests hook,
         # which this job replaces in CI. -n auto: in parallel (pytest-xdist);

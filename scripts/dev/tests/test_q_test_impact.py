@@ -224,6 +224,23 @@ def _pick(tree, *changed):
 
 
 @GRAPH
+def test_a_cached_build_is_the_fresh_one_until_a_q_file_changes(tmp_path, monkeypatch):
+    """$UQF_TEST_IMPACT_CACHE reuses a tree only while its q files are the same (#3527)."""
+    root = _tree(tmp_path / "tree", _SMALL)
+    monkeypatch.delenv(ti.CACHE_ENV, raising=False)
+    fresh = ti.build(root)
+    monkeypatch.setenv(ti.CACHE_ENV, str(tmp_path / "cache"))
+    assert ti.build(root) == fresh  # drawn, then stored
+    assert len(list((tmp_path / "cache").glob("*.pickle"))) == 1
+    assert ti.build(root) == fresh  # read back
+    (root / "src/c.q").write_text(".qf.c.h:{.qf.a.f x}\n")
+    changed = ti.build(root)
+    assert changed != fresh
+    monkeypatch.delenv(ti.CACHE_ENV)
+    assert changed == ti.build(root)
+
+
+@GRAPH
 def test_a_change_reaches_its_suites_through_every_dependent(small):
     sel = _pick(small, "src/a.q")
     assert not sel.all
