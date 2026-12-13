@@ -223,7 +223,7 @@ def _running_or_none(port: int | None) -> set[str] | None:
     """What is up now, or None when that cannot be told (not knowing only widens a warning)."""
     try:
         return _running(port)
-    except (UqsError, OSError) as exc:
+    except Exception as exc:  # noqa: BLE001 - advisory: never block a start
         log.debug("could not tell what was running before the start: {}", exc)
         return None
 
