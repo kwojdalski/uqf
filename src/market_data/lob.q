@@ -121,7 +121,7 @@
     consumed:0f|(qv[ladder`rid]&cum)-before;
     filled:"f"$sum each starts cut consumed;
     spent:"f"$sum each starts cut consumed*p;
-    touched:"j"$sum each starts cut consumed>0f;
+    touched:"j"$sum each starts cut consumed>.qf.mkt.sweep_residue*qv ladder`rid;
     / an additive sweep consumes a prefix of its book, so its last level is starts+touched-1
     last_touched:starts+(touched-1);
     (?[filled>0f;spent%filled;0n];filled;filled>=qv;?[touched>0;p last_touched;0n];touched)}

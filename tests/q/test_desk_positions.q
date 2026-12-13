@@ -282,3 +282,10 @@
     tape:([] sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; trade_price:1.0 2.0);
     .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym]];tape;
         "apply_desk_fills: the fills carry trade_price but not price*";"the other spelling named (#3201 QUANT2-18)"]};
+
+
+.qt.qf.port.desk_positions.test_a_whole_number_size_in_a_new_pair_nets_to_the_books_float_column:{[t]
+    b1:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.085)];
+    b2:.qf.port.apply_desk_fills[b1;([] sym:enlist `GBPUSD; side:enlist 1; size:enlist 400000; price:enlist 1.27)];
+    .qunit.assertEquals[(exec t from meta b2) where (cols b2) in `base_qty`quote_qty;"ff";"base_qty and quote_qty stay float (#3519)"];
+    .qunit.assertEquals[(0!b2)`base_qty;1000000 400000f;"the long size is netted as float"]};

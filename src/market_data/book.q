@@ -202,6 +202,11 @@
 / @eg .qf.mkt.invert_book_depth[1.1000 1.1002;1000000 1000000]  -> (0.9090909 0.9089256;1100000 1100200f)
 .qf.mkt.invert_book_depth:{[prices;sizes] (1%prices;sizes*prices)};
 
+/ The share of a sweep's size under which a level's consumed slice is float
+/ rounding of the running sum, not a fill: 1e-13 is some 450 ulps of a double,
+/ the room .qf.port.flat_relative gives a netting (#3519).
+.qf.mkt.sweep_residue:1e-13;
+
 / Walk a stack of order book levels to price a sweep of target_size: the
 / blended price you'd get consuming best-to-worst levels until target_size
 / is filled or the book runs out. Pass the ask side (best/lowest price
@@ -241,7 +246,8 @@
     filled_size:sum consumed;
     notional:sum consumed*prices;
     avg_price:$[filled_size>0; notional%filled_size; 0n];
-    touched_idx:where consumed>0;
+    / a slice that is float residue of the running sum (0.7+0.1 is one ulp short of 0.8) is no level touched
+    touched_idx:where consumed>.qf.mkt.sweep_residue*target_size;
     worst_price:$[count touched_idx; prices last touched_idx; 0n];
     fully_filled:filled_size>=target_size;
     levels_used:usable_idx touched_idx;

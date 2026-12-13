@@ -2016,6 +2016,7 @@ qf.mkt,stream_update,function,3,state batch opts
 qf.mkt,stream_version,value,,
 qf.mkt,summarize_checks,function,1,named_checks
 qf.mkt,sweep_price,function,3,prices sizes target_size
+qf.mkt,sweep_residue,value,,
 qf.mkt,symbolize_columns,function,2,tbl sym_cols
 qf.mkt,tape_actions,value,,
 qf.mkt,tape_cols,value,,
