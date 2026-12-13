@@ -77,6 +77,16 @@ def test_a_log_that_is_a_new_file_is_read_whole(logs):
     assert _wait(paths, before, timeout=0) == (1, REASON)
 
 
+def test_a_log_rewritten_in_place_shorter_is_read_whole(logs):
+    """The same inode, as a filesystem that hands a deleted file's inode back gives it."""
+    paths, out = logs
+    out.write_text("x" * 5000)
+    before = rehearsal_outcome.marks(paths, PROC)
+    with out.open("w") as handle:  # truncated in place: the inode stays
+        handle.write("\n".join(FAILED) + "\n")
+    assert _wait(paths, before, timeout=0) == (1, REASON)
+
+
 def test_a_refused_plan_is_a_refusal_with_the_workers_reason(logs):
     paths, out = logs
     out.write_text("\n".join(FAILED) + "\n")

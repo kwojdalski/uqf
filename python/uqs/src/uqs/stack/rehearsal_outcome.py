@@ -62,8 +62,10 @@ def _new_lines(paths: UqsPaths, procname: str, before: Marks) -> list[str]:
         try:
             seen = file.stat()
             start = before.get(file, (0, 0))
-            # a new log (the alias moved to this run's file) is read whole
-            offset = start[1] if seen.st_ino == start[0] else 0
+            # a new log (the alias moved to this run's file) is read whole; a file shorter than the
+            # mark is new too, though the filesystem gave it the old file's inode back
+            same = seen.st_ino == start[0] and seen.st_size >= start[1]
+            offset = start[1] if same else 0
             with file.open("rb") as handle:
                 handle.seek(offset)
                 text = handle.read().decode("utf-8", "replace")
