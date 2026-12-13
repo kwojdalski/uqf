@@ -12,13 +12,24 @@
 / the process currently maps (.Q.PV), i.e. what it will show a query before a
 / reload.
 / .
-/ @param req JSON, ignored (kept so every operation takes one string)
+/ serves is answered only when the request names `dir`, the directory the caller means: the
+/ caller on another machine holds the pin as written, which can reach the database through a
+/ link, while hdbdir is the physical path. This process resolves both on its own host, so the
+/ comparison is one it can make (in a subshell: q's own `cd` would move this process): serves is false when the directory cannot be resolved here, and
+/ null when no directory was asked about.
+/ .
+/ @param req JSON, optionally {"dir": the directory asked about}
 / @return JSON string
 {[req]
  g:{@[value;x;y]};
  prm:g[`.proc.params;()!()];
  stack:$[`stackid in key prm;"," sv prm`stackid;""];
  pv:g[`.Q.PV;()];
- .j.j `procname`proctype`stackid`hdbdir`partitions`lastpartition`port`host!(
-  string g[`.proc.procname;`];string g[`.proc.proctype;`];stack;first system"pwd";
-  count pv;$[count pv;string last pv;""];`long$system"p";string .z.h)}
+ r:.j.k $[10h=type req;req;string req];
+ here:first system"pwd";
+ want:$[(99h=type r) and `dir in key r;r`dir;""];
+ phys:{[d] $[(0=count d) or d like "*'*";"";first @[system;"(cd '",d,"' && pwd -P)";{enlist ""}]]};
+ serves:$[count want;$[count w:phys want;w~here;0b];0b];
+ .j.j `procname`proctype`stackid`hdbdir`partitions`lastpartition`port`host`serves!(
+  string g[`.proc.procname;`];string g[`.proc.proctype;`];stack;here;
+  count pv;$[count pv;string last pv;""];`long$system"p";string .z.h;$[count want;serves;(::)])}

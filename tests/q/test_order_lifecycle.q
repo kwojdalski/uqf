@@ -289,6 +289,40 @@
     d:first r`done;
     .qunit.assertEquals[(d`n_replaces;d`violations);1 1j;"applied once, and counted on the row"]};
 
+.qt.qpipe.job.order_lifecycle.rows_of:{[ds]
+    ev:(.qetl.plant.published `order_events) upsert .qt.qpipe.job.order_lifecycle.report each ds;
+    ev}
+
+/ The machine over the reports in one call and one call per report: the state and the violations, without the order of the keys.
+.qt.qpipe.job.order_lifecycle.both_ways:{[ds]
+    ev:.qt.qpipe.job.order_lifecycle.rows_of ds;
+    one:.qpipe.transform.order_lifecycle.apply[.qpipe.transform.order_lifecycle.fresh[];ev];
+    s:.qpipe.transform.order_lifecycle.fresh[]; v:();
+    i:0; do[count ev; r:.qpipe.transform.order_lifecycle.apply[s;ev enlist i]; s:r`state; v,:enlist r`violations; i+:1];
+    (`okey xasc 0!one`state;`okey xasc 0!s;one`violations;(,/) v)}
+
+.qt.qpipe.job.order_lifecycle.test_a_refused_replace_leaves_no_alias_in_the_batch_either:{[t]
+    t0:.qt.qpipe.job.order_lifecycle.t0;
+    / C1 is filled, then replaced to C2 (refused: the order ended), then a `new` for C2: its own order, however the reports are batched
+    r:.qt.qpipe.job.order_lifecycle.both_ways (
+        `source_time`exec_id`order_qty`price!(t0;"E0";1f;100f);
+        `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+1;"E1";`fill;`filled;1f;100f;1f);
+        `source_time`exec_id`cl_ord_id`orig_cl_ord_id`exec_type`ord_status!(t0+2;"E2";"C2";"C1";`replaced;`replaced);
+        `source_time`exec_id`cl_ord_id`exec_type`ord_status`order_qty`price!(t0+3;"E3";"C2";`new;`new;1f;100f));
+    .qunit.assertEquals[r 0;r 1;"one call and one call per report leave the same orders"];
+    .qunit.assertEquals[r 2;r 3;"and name the same violations"];
+    .qunit.assertEquals[count r 0;2;"C2 is an order of its own"]};
+
+.qt.qpipe.job.order_lifecycle.test_a_replace_to_an_id_another_order_holds_is_refused_and_named:{[t]
+    t0:.qt.qpipe.job.order_lifecycle.t0;
+    r:.qt.qpipe.job.order_lifecycle.both_ways (
+        `source_time`exec_id`cl_ord_id`order_id`order_qty`price!(t0;"E0";"C1";"V1";1f;100f);
+        `source_time`exec_id`cl_ord_id`order_id`order_qty`price!(t0+1;"E1";"C9";"V2";1f;100f);
+        `source_time`exec_id`cl_ord_id`orig_cl_ord_id`exec_type`ord_status!(t0+2;"E2";"C9";"C1";`replaced;`replaced));
+    .qunit.assertEquals[r 0;r 1;"the same orders however the reports are batched"];
+    .qunit.assertEquals[r[2]`name;enlist `replace_to_known_id;"named"];
+    .qunit.assertEquals[(r 0)`n_replaces;0 0;"C1 was not replaced"]};
+
 .qt.qpipe.job.order_lifecycle.test_a_refused_report_is_counted_on_the_orders_row:{[t]
     t0:.qt.qpipe.job.order_lifecycle.t0;
     f1:`source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+1;"E1";`partial_fill;`partially_filled;0.5;100f;0.5);

@@ -157,7 +157,11 @@
     k:til n;
     ([] source_time:from_ts+(step*k); sym:n#sym; source:n#source; market:n#mkt;
         bid_prices:{[m;i] m-(0.05 0.1 0.2+(0.01*i mod 3))}'[mid;k]; bid_sizes:{[i] 1e6*(1 2 3f+i mod 4)}each k;
-        ask_prices:{[m;i] m+(0.05 0.1 0.2+(0.01*i mod 2))}'[mid;k]; ask_sizes:{[i] 2e6*(1 3 2f+i mod 3)}each k)}
+        ask_prices:{[m;i] m+(0.05 0.1 0.2+(0.01*i mod 2))}'[mid;k]; ask_sizes:{[i] 2e6*(1 3 2f+i mod 3)}each k;
+        time:from_ts+(step*k)+.qt.qpipe.job.lob_measure.lag)}
+
+/ How long after its stamp the plant receives a book (its `time`); a test sets it to give the books a recorder latency.
+.qt.qpipe.job.lob_measure.lag:0D
 
 / An hour of X on two sources and Y on one, books every 5 seconds (a few quiet stretches), and a book before the hour for the opening book of the first windows.
 .qt.qpipe.job.lob_measure.scenario:{[]
@@ -169,12 +173,12 @@
     s where not (s`source_time) within (f+0D00:20:00;f+0D00:21:00)}
 
 .qt.qpipe.job.lob_measure.before:{[]
-    update source_time:2026.09.17D09:59:57 from 1#.qt.qpipe.job.lob_measure.books[`X;`UQFDEPTH;`fx;2026.09.17D10:00:00;0D00:00:01;1;0]}
+    update source_time:2026.09.17D09:59:57, time:2026.09.17D09:59:57 from 1#.qt.qpipe.job.lob_measure.books[`X;`UQFDEPTH;`fx;2026.09.17D10:00:00;0D00:00:01;1;0]}
 
 / The books after lo and up to a, fed, and then the grid point a evaluated.
 .qt.qpipe.job.lob_measure.tick_to:{[o;lo;a]
-    rows:select from o where source_time>lo, source_time<=a;
-    if[count rows; .qpipe.job.lob_measure.on_batch[`market_data;update time:source_time from rows]];
+    rows:select from o where time>lo, time<=a;
+    if[count rows; .qpipe.job.lob_measure.on_batch[`market_data;rows]];
     `.qt.qpipe.job.lob_measure.clock set a;
     .qpipe.job.lob_measure.evaluate a}
 
@@ -204,6 +208,7 @@
 
 .qt.qpipe.job.hdb_lob_measure_backfill.setUp_fresh:{[]
     setenv[`UQF_STATUS_DIR;.qt.qpipe.job.lob_measure.dir];
+    `.qt.qpipe.job.lob_measure.lag set 0D;
     .qt.support.reset_coverage_ledger[];
     .qetl.cfg.reset[];
     .qetl.cfg.set_layers[(enlist `on_conflict)!enlist "replace";()!();()!()];
@@ -246,6 +251,18 @@
     .qunit.assertTrue[(`spread_bps in lv`measure) and `ofi_beta in lv`measure;"state, flow and window features alike"];
     .qunit.assertEquals[count .qt.qpipe.job.lob_measure.norm tw 1;count lv;"as many rows"];
     .qunit.assertEquals[.qt.qpipe.job.lob_measure.norm[tw 1];lv;"the same series, row for row, to the last digit"]};
+
+.qt.qpipe.job.hdb_lob_measure_backfill.test_the_twin_cuts_each_grid_point_on_the_receipt_as_the_live_job_does:{[t]
+    / every book reaches the plant 30ms after its stamp: a book stamped just before a grid point is received after it
+    `.qt.qpipe.job.lob_measure.lag set 0D00:00:00.030;
+    `.qt.qpipe.job.lob_measure.scn set .qt.qpipe.job.lob_measure.scenario[];
+    from_ts:.qt.qpipe.job.lob_measure.t0;
+    to_ts:from_ts+0D01;
+    o:.qt.qpipe.job.lob_measure.before[],.qt.qpipe.job.lob_measure.scn;
+    lv:.qt.qpipe.job.lob_measure.norm[.qt.qpipe.job.lob_measure.live[o;from_ts;to_ts]];
+    tw:.qt.qpipe.job.lob_measure.twin[from_ts;to_ts];
+    `.qt.qpipe.job.lob_measure.lag set 0D;
+    .qunit.assertEquals[.qt.qpipe.job.lob_measure.norm[tw 1];lv;"the same series with a receipt latency"]};
 
 .qt.qpipe.job.hdb_lob_measure_backfill.test_rerunning_a_window_replaces_its_rows_and_clears_a_stale_one:{[t]
     f:.qt.qpipe.job.lob_measure.t0;
