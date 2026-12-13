@@ -18,15 +18,15 @@
     one:{[sym;venue;base;lag;n]
         ([] source_time:2026.09.17D10:00:00.000000000+1000000000*til n; venue:n#venue; sym:n#sym; side:n#1 -1 1;
             price:base+0.25f*n#(lag rotate 0 1 2 1 0 -1 0 1 3 2 4 3 3 2 0 -2); size:n#1 2 0.5 3f;
-            trade_id:(string[sym],"-"),/:string til n)};
+            trade_id:(string[sym],"-"),/:string til n; time:2026.09.17D10:00:00.000000000+1000000000*til n)};
     `source_time xasc (one[`X;`V1;100f;0;120]),(one[`X;`V2;100.1;3;120]),one[`Y;`V1;50f;5;120]}
 
 .qt.qpipe.job.hdb_vol_measure_trades_backfill.before:{[]
-    ([] source_time:enlist 2026.09.17D09:50:00; venue:enlist `V1; sym:enlist `X; side:enlist 1; price:enlist 99.5; size:enlist 1f; trade_id:enlist "b0")}
+    ([] source_time:enlist 2026.09.17D09:50:00; venue:enlist `V1; sym:enlist `X; side:enlist 1; price:enlist 99.5; size:enlist 1f; trade_id:enlist "b0"; time:enlist 2026.09.17D09:50:00)}
 
 .qt.qpipe.job.hdb_vol_measure_trades_backfill.tick_to:{[o;lo;a]
-    rows:select from o where source_time>lo, source_time<=a;
-    if[count rows; .qpipe.job.vol_measure_trades.on_batch[`crypto_public_trades;update time:source_time from rows]];
+    rows:select from o where time>lo, time<=a;
+    if[count rows; .qpipe.job.vol_measure_trades.on_batch[`crypto_public_trades;rows]];
     `.qt.qpipe.job.hdb_vol_measure_trades_backfill.clock set a;
     .qpipe.job.vol_measure_trades.evaluate a}
 

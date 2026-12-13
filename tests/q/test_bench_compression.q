@@ -307,6 +307,16 @@ system "l scripts/bench/compression_lib.q";
     .qunit.assertTrue[any out like "*policy = *";"what the policy is"];
     system "rm -rf ",1_string root}
 
+.qt.qdev.cbench.test_a_scratch_directory_with_a_space_in_its_path_is_loaded_by_each_child:{[t]
+    root:.qt.qdev.cbench.hdb[];
+    parent:(first system "mktemp -d"),"/sp ace";
+    system "mkdir -p ",.qdev.cbench.sh parent;
+    out:.qt.qdev.cbench.run "-hdb ",(1_string root)," -table quote -partition 2026.01.02 -candidates current -reps 1 -points 5 -probes 10 -tmp ",.qdev.cbench.sh parent;
+    .qunit.assertEquals[last out;"exit=0";"q's \\l takes no path with a space: ","\n" sv out];
+    .qunit.assertFalse[any out like "*nyi*";"no child died on its load"];
+    system "rm -rf ",.qdev.cbench.sh parent;
+    system "rm -rf ",1_string root}
+
 .qt.qdev.cbench.test_tmp_names_a_parent_and_only_the_run_s_own_directory_is_removed:{[t]
     root:.qt.qdev.cbench.hdb[];
     scratch:first system "mktemp -d";

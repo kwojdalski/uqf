@@ -13,14 +13,17 @@ fi
 # Try to get GitHub username from various sources
 github_username=""
 
-# Method 1: the git remote URL. Local, free, and correct - it
-# yields the same answer as the GitHub API for any GitHub remote.
+# Method 1: the git remote URL. Local and free, and the login for a personal repository
+# or fork (the usual remote here); the OWNER of a clone of someone else's repository or of
+# an organization's is not the login, and that clone has to be named by Method 2 (`gh auth
+# login` and a remote the owner of which is not you). An ssh:// URL's port (`github.com:22/
+# owner/repo`) is not the owner (D02).
 # This runs FIRST because the API call below costs ~0.57s of
 # network per commit, which measured as more than every test in
 # this repository combined.
 remote_url=$(git config --get remote.origin.url 2>/dev/null || echo "")
-if [[ "$remote_url" =~ github\.com[:/]([^/]+)/ ]]; then
-  github_username="${BASH_REMATCH[1]}"
+if [[ "$remote_url" =~ github\.com(:[0-9]+/|[:/])([^/:]+)/ ]]; then
+  github_username="${BASH_REMATCH[2]}"
 fi
 
 # Method 2: ask GitHub, for a remote this cannot parse.

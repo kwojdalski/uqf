@@ -18,7 +18,10 @@ a `/` that follows whitespace OUTSIDE a string literal - the string scan is
 what lets this strip trailing comments at all, where the copies either left
 them in or cut a string that held ` / `. `blank_strings=True` also blanks the
 inside of every string, for a rule that must not read prose in a message as
-code. A string is read one line at a time, escapes honored. A system command
+code. A string may span lines (W04): one left open at the end of a line goes on into the
+next line when that begins with whitespace, as q's own continuation does, and
+that line is prose up to the closing quote - a leading `/` there is no comment.
+Escapes honored. A system command
 line (`\cd /tmp`, `\l x.q`) is kept whole: q hands it the rest of the line.
 
     python3 -c 'import q_source; print(q_source.code_lines(open("f.q").read()))'
@@ -34,14 +37,15 @@ _BLOCK_OPEN = re.compile(r"^/\s*$")
 _BLOCK_CLOSE = re.compile(r"^\\\s*$")
 
 
-def _strip_line(line: str, blank_strings: bool) -> str:
-    """One line without its trailing comment, strings blanked if asked."""
-    if line.lstrip().startswith("/"):
-        return ""
-    if line.startswith("\\"):
-        return line.rstrip()  # a system command takes the rest of its line: `\cd /tmp`
+def _strip_line(line: str, blank_strings: bool, in_string: bool = False) -> tuple[str, bool]:
+    """One line without its trailing comment, strings blanked if asked, and whether a
+    string is still open at its end. `in_string`: the line starts inside one."""
+    if not in_string:
+        if line.lstrip().startswith("/"):
+            return "", False
+        if line.startswith("\\"):
+            return line.rstrip(), False  # a system command takes the rest: `\cd /tmp`
     out: list[str] = []
-    in_string = False
     i = 0
     while i < len(line):
         ch = line[i]
@@ -63,7 +67,7 @@ def _strip_line(line: str, blank_strings: bool) -> str:
         else:
             out.append(ch)
         i += 1
-    return "".join(out).rstrip()
+    return "".join(out).rstrip(), in_string
 
 
 def code_lines(text: str, *, blank_strings: bool = False) -> list[str]:
@@ -73,8 +77,14 @@ def code_lines(text: str, *, blank_strings: bool = False) -> list[str]:
     out: list[str] = []
     in_block = False
     ended = False
+    open_string = False
     for line in text.splitlines():
-        if ended:
+        if open_string and line[:1] not in (" ", "\t"):
+            open_string = False  # a statement starts at column 0: the quote was never closed
+        if open_string:
+            kept, open_string = _strip_line(line, blank_strings, True)
+            out.append(kept)
+        elif ended:
             out.append("")
         elif in_block:
             in_block = not _BLOCK_CLOSE.match(line)
@@ -86,7 +96,8 @@ def code_lines(text: str, *, blank_strings: bool = False) -> list[str]:
             ended = True
             out.append("")
         else:
-            out.append(_strip_line(line, blank_strings))
+            kept, open_string = _strip_line(line, blank_strings)
+            out.append(kept)
     return out
 
 

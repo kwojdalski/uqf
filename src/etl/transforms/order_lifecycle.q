@@ -32,6 +32,7 @@
 /   duplicate_replace    a replace to a ClOrdID the order already has: the same replace again (ignored)
 /   reject_after_ack     a reject of an order already acknowledged (ignored)
 /   bad_replace          a replace whose OrigClOrdID is on no order the machine holds (ignored)
+/   replace_to_known_id  a replace to a ClOrdID another order already holds, which one id cannot name twice (ignored)
 /   unknown_order        a report, other than one that creates an order, for an order it does not hold (ignored)
 /   fill_after_terminal, event_after_terminal   a report for an order that already ended (ignored)
 / .
@@ -209,10 +210,15 @@
         :acc];
     o:((enlist `okey)!enlist root),(acc`state) root;
     was:o`status;
+    / an id names one order: the map rebuilt from the state's chains cannot say which of two held it
+    if[replace and (not null al k) and not root=al k;
+        if[not was in .qpipe.transform.order_lifecycle.terminal; o[`violations]:1+o`violations; acc[`state]:(acc`state) upsert o];
+        :note[acc;`replace_to_known_id]];
     r:.qpipe.transform.order_lifecycle.apply_one[o;e];
     o:first r;
     acc:note/[acc;r 1];
-    if[replace; acc[`alias]:al,(enlist k)!enlist root];
+    / the id joins the map only when the replace was applied, as the map rebuilt from the state's chains has it
+    if[replace and .qpipe.transform.order_lifecycle.holds_id[o`chain;e`cl_ord_id]; acc[`alias]:al,(enlist k)!enlist root];
     acc[`state]:(acc`state) upsert o;
     if[(not was in .qpipe.transform.order_lifecycle.terminal) and (o`status) in .qpipe.transform.order_lifecycle.terminal; acc[`done]:(acc`done),enlist .qpipe.transform.order_lifecycle.row o];
     acc}

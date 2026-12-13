@@ -26,8 +26,10 @@
 / that stopped there is TRUNCATED: rows past the cut were never compared, and
 / because each side cut at its own place, a key the other side's sample lacks
 / says nothing - it may simply lie past that side's cut. So in a truncated
-/ comparison only paired rows are judged, and the keys either side holds
-/ alone are counted as unpaired, not reported missing. `equal_in_sample` is
+/ comparison only paired rows are judged, and the keys a CUT side lacks are
+/ counted as unpaired, not reported missing. A side read whole lacks a key for
+/ certain, so a key the cut side holds and it lacks is a real difference (an
+/ empty side against a full one is never equal). `equal_in_sample` is
 / the only "equal" there is, and its label says whether every row in the
 / window was read or only a sample - never that the tables are equal.
 / .
@@ -323,14 +325,18 @@
 
 / The rows two samples hold, compared: paired on the table's key with
 / .qetl.verify.compare_rows, over the columns both hold as one type, the
-/ destination's own (`time`) left out. In a truncated comparison a key either
-/ sample holds alone may lie past the other side's cut, so only paired rows
-/ are judged and the rest are counted as unpaired.
+/ destination's own (`time`) left out. A key one sample holds and the other
+/ lacks may lie past the other's cut, so a side that was cut cannot say a key
+/ is missing from it: those rows are counted as unpaired, not judged. A side
+/ read whole did read every row of the window, so a key it lacks IS missing
+/ (a key on the left alone is not judged when the right was cut, one on the
+/ right alone when the left was; every other is). A table with no usable key is matched
+/ whole rows at a time and judges nothing from a cut sample.
 / @param tbl the table
 / @param names the sides' names
 / @param lr the left sample
 / @param rr the right sample
-/ @param trunc whether either sample was cut
+/ @param trunc whether each sample was cut: (left;right), or one boolean for both
 / @return a dict key, basis, rows (rowkey, kind, detail), unpaired
 / @eg (.qetl.compare.rows_compared[`demo_deals;("a";"b");([] deal_id:1 2j; rate:1 2f);([] deal_id:1 2j; rate:1 3f);0b])`unpaired  ->  0
 .qetl.compare.rows_compared:{[tbl;names;lr;rr;trunc]
@@ -342,8 +348,13 @@
     if[count ks except same; ks:same; b[`basis]:`events];
     diffs:$[(0=count ks) or 0=count[lr]+count rr; .qetl.verify.no_differences[];
         .qetl.verify.compare_rows[same#lr;same#rr;ks;`symbol$();b`basis]];
-    unpaired:$[trunc; exec count i from diffs where kind in `missing`extra`duplicated; 0j];
-    if[trunc; diffs:select from diffs where kind=`changed];
+    sides:2#trunc;
+    / a keyless table, or a duplicate, is judged from no cut sample; a key a CUT side lacks says nothing
+    undecided:$[not any sides; `symbol$();
+        .qetl.compare.keyless[tbl;lr;rr]; `missing`extra`duplicated;
+        `duplicated,(`missing`extra) where reverse sides];
+    unpaired:exec count i from diffs where kind in undecided;
+    diffs:select from diffs where not kind in undecided;
     `key`basis`rows`unpaired!(ks;b`basis;.qetl.compare.sided[names;diffs];unpaired)}
 
 / Private: "n thing" or "n things".
@@ -411,7 +422,7 @@
     trunc:any (l`truncated;r`truncated);
     v,:`truncated`read`schema`coverage!(trunc;(count l`rows;count r`rows);.qetl.compare.schema_differences[l`schema;r`schema];
         `left`right!.qetl.compare.coverage_out each (l`coverage;r`coverage));
-    v,:.qetl.compare.rows_compared[tbl;names;l`rows;r`rows;trunc];
+    v,:.qetl.compare.rows_compared[tbl;names;l`rows;r`rows;(l`truncated;r`truncated)];
     gaps:{[c] $[(::)~c; (); 0!c`gaps]} each (l`coverage;r`coverage);
     checked:not (::)~l`coverage;
     aspects:(`schema`coverage`rows) where (0<count v`schema;checked and not (~). gaps;0<count v`rows);
