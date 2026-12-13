@@ -36,8 +36,8 @@
             entity_share:(2%3;1%3;1f); confidence:0.5 0.6 0.5; curve_end:2 5 9f; curve_peak:3 6 10f; curve_retain:0.5 1 0.25; retain_entities:2 1 1)))];
 
 .qetl.job.bounded.define[`hdb_flow_segment_stats_backfill;
-    `source`outputs`width`transform`facts`procname`note`target_key`window_column`on_conflict`align`twin_of!
+    `source`outputs`width`transform`facts`procname`note`target_key`window_column`on_conflict`align`output_reach`twin_of!
         (`hdb_flow_segment_stats;enlist `flow_segment_stats;0D01;`flow_segment_stats_twin;.qpipe.job.hdb_flow_segment_stats_backfill.facts;
          `hdb_flow_segment_stats_backfill1;
          "bounded: re-derives flow segmentation's interval statistics from the HDB's flow_segment with the computation flow_segment_stats1 applies live";
-         `bar_start`model_id`config_id`segment`label`venue`sym;`bar_start;`replace;.qpipe.transform.segment_cells.width;`flow_segment_stats)];
+         `bar_start`model_id`config_id`segment`label`venue`sym;`bar_start;`replace;.qpipe.transform.segment_cells.width;.qpipe.transform.segment_cells.width;`flow_segment_stats)];

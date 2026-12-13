@@ -185,3 +185,31 @@
     cfg:enlist[`io]!enlist .qetl.io.hdb[hsym `$(first system"mktemp -d"),"/hdb";`time];
     lines:.qt.support.captured_log[0b;{[cfg;unused_x] .qetl.io.clip_to_eod[`w;cfg;`timestamp$.z.d-1;.z.p]}[cfg]];
     .qunit.assertEquals[lines[;0];enlist `INFO;"every live plan clips today, so it is an INFO line, not a WARNING"]};
+
+/ A bar's row is stamped with the bar's END, so the day's last window's rows are dated the next day (#3516):
+/ the plan stops short by the worker's declared output_reach, or the window is built and then refused.
+.qt.qetl.io.hdb_eod.test_a_worker_whose_rows_run_past_its_window_is_clipped_by_its_reach:{[t]
+    .qt.qetl.io.hdb_eod.setUp_clean[];
+    root:hsym `$(first system"mktemp -d"),"/hdb";
+    `.qetl.io.default set .qetl.io.hdb[root;`time];
+    cfg:.qetl.job.bounded.def `hdb_book_liquidity_1m_backfill;
+    today:`timestamp$.z.d;
+    .qunit.assertEquals[cfg`output_reach;0D00:01;"the minute-bar worker declares its rows run a bar past the window"];
+    .qunit.assertEquals[.qetl.io.clip_to_eod[`w;cfg;today-0D02;today];today-0D00:01;"the last minute waits: its bar is stamped at midnight, which is today's"];
+    .qunit.assertEquals[.qetl.io.clip_to_eod[`w;cfg;today-0D02;today-0D00:01];today-0D00:01;"a window ending a bar before midnight is whole"];
+    .qunit.assertEquals[.qetl.io.clip_to_eod[`w;cfg;today-0D02;today+0D01];today-0D00:01;"and a plan into today stops at the same place"];
+    plain:`output_reach _ cfg;
+    .qunit.assertEquals[.qetl.io.clip_to_eod[`w;plain;today-0D02;today];today;"without a reach the plan ends at midnight, as before"]};
+
+.qt.qetl.io.hdb_eod.test_every_bar_worker_declares_its_bar_as_its_reach:{[t]
+    ws:`hdb_book_liquidity_1m_backfill`hdb_crypto_book_backfill`hdb_exec_bars_backfill`hdb_order_latency_events_backfill`hdb_order_latency_orders_backfill`hdb_flow_segment_stats_backfill;
+    d:.qetl.job.bounded.def each ws;
+    .qunit.assertEquals[d`output_reach;d`align;"a bar is stamped with its end, so the reach is the bar"]};
+
+.qt.qetl.io.hdb_eod.test_an_output_reach_that_is_not_a_timespan_of_zero_or_more_is_refused:{[t]
+    f:{.qetl.io.require_output_reach[`w;enlist[`output_reach]!enlist x]};
+    .qunit.assertThrows[f;5;"*w's output_reach must be a timespan*";"not a timespan"];
+    .qunit.assertThrows[f;-0D00:01;"*w's output_reach must not be negative*";"negative"];
+    .qunit.assertEquals[f 0Nn;0Nn;"null declares none"];
+    .qunit.assertEquals[f 0D00:05;0D00:05;"as declared"];
+    .qunit.assertEquals[.qetl.io.require_output_reach[`w;()!()];0Nn;"absent declares none"]};

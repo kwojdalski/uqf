@@ -288,6 +288,7 @@ qetl.io,remote,dict,,
 qetl.io,require_eod_done,function,3,root target dates
 qetl.io,require_handed_over,function,3,root target days
 qetl.io,require_manager,function,1,mgr
+qetl.io,require_output_reach,function,2,worker decl
 qetl.io,require_strategy,function,1,strategy
 qetl.io,required,value,,
 qetl.io,resolve,function,4,strategy existing batch opts
