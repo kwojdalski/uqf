@@ -293,7 +293,7 @@ def removal_problems(post: dict, table: str) -> list[str]:
 def remove(post: dict, table: str, backup_dir: Path) -> dict:
     """Take out the rows recorded in `post` - only if removal_problems is empty -
     under the file's lock from that check to the replace (#2909)."""
-    path, run, sep = Path(post["path"]), post["run"], post.get("separator", "")
+    path, run = Path(post["path"]), post["run"]
     if not path.is_file():
         raise AttachmentError(f"{path} no longer exists")
     with file_locked(path):
@@ -310,8 +310,6 @@ def remove(post: dict, table: str, backup_dir: Path) -> dict:
                 runs.remove(run)
             if not runs and rest.endswith(record["separator"]):
                 rest = rest[: -len(record["separator"])]  # the last run out takes the line ending
-        elif sep and at == len(rest) and rest.endswith(sep):
-            rest = rest[: -len(sep)]  # a manifest from before the record: its own run's ending
         backup = _replace(path, rest, backup_dir)
         if record is not None:
             _record_write(record_at, {**record, "runs": runs} if runs else None)
