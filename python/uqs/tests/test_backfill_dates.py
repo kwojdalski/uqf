@@ -15,7 +15,7 @@ from plain_cli import PlainRunner
 from uqs import cli, timerange
 from uqs.paths import UqsUsageError
 from uqs.stack import backfill
-from uqs.stack import runs as stack_runs
+from uqs.stack import rerun as stack_rerun
 
 runner = PlainRunner()
 WORKER = "demo_deals_backfill"
@@ -179,9 +179,9 @@ def test_a_run_over_days_is_replayed_as_those_days():
     run = {"worker": "w", "range_from": "2026-10-19T00:00:00.000000000",
            "range_to": "2026-11-21T00:00:00.000000000", "source_version": "v1"}  # fmt: skip
     facts = [{"label": "dates", "text": "2026.10.19 2026.11.04 2026.11.20"}]
-    command = str(stack_runs.rerun_command(run, facts=facts))
+    command = str(stack_rerun.rerun_command(run, facts=facts))
     assert command == (
         "uqs job backfill w --date 2026-10-19 --date 2026-11-04 --date 2026-11-20 "
         "--source-version v1"
     )
-    assert " --from " in str(stack_runs.rerun_command(run, facts=[]))
+    assert " --from " in str(stack_rerun.rerun_command(run, facts=[]))

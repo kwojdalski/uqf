@@ -22,7 +22,7 @@ from uqs import paths as stack_paths
 from uqs.cli.common import shared
 from uqs.cli.fleet import cleanup as cli_cleanup
 from uqs.paths import UqsError
-from uqs.stack import backfill, backfill_wait, runtime
+from uqs.stack import backfill, backfill_wait, rehearsal_outcome, runtime
 
 runner = CliRunner()
 
@@ -301,14 +301,16 @@ def test_oldest_first_the_attachment_runners_own_order_is_accepted():
 
 def test_a_newest_first_runs_rerun_command_goes_newest_first():
     """#3461: the run's window_order fact is carried into its re-run line."""
-    from uqs.stack import runs as stack_runs
+    from uqs.stack import rerun as stack_rerun
 
     run = {"worker": "w", "range_from": "2026-09-13T00:00:00.000000000",
            "range_to": "2026-09-14T00:00:00.000000000", "source_version": "v1"}  # fmt: skip
     fact = {"label": "window_order", "text": "newest_first"}
-    assert str(stack_runs.rerun_command(run, facts=[fact])).endswith(" --window-order newest-first")
-    assert "--window-order" not in str(stack_runs.rerun_command(run, facts=[]))
-    assert "--window-order" not in str(stack_runs.rerun_command(run))
+    assert str(stack_rerun.rerun_command(run, facts=[fact])).endswith(
+        " --window-order newest-first"
+    )
+    assert "--window-order" not in str(stack_rerun.rerun_command(run, facts=[]))
+    assert "--window-order" not in str(stack_rerun.rerun_command(run))
 
 
 def test_no_on_conflict_leaves_the_worker_its_own():
@@ -679,6 +681,7 @@ def test_the_cli_passes_the_mode_through(monkeypatch):
         return type("Completed", (), {"returncode": 0})()
 
     monkeypatch.setattr(backfill, "start", fake)
+    monkeypatch.setattr(rehearsal_outcome, "require_ok", lambda *a, **k: None)
     argv = [
         "job",
         "backfill",
