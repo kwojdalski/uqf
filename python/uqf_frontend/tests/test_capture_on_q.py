@@ -29,6 +29,9 @@ SERVER_SCRIPT = """
     2026.10.14D10:00:01.123456789; proctype:3#`rdb; id:til 3);
 / One more row, a single nanosecond after the newest - inside the window a
 / microsecond watermark could never see.
+add_same_time:{[unused]
+    `.usage.usage insert (max .usage.usage`time;`rdb;count .usage.usage);
+    count .usage.usage};
 add_one_ns_later:{[unused]
     `.usage.usage insert (1+max .usage.usage`time;`rdb;count .usage.usage);
     count .usage.usage};
@@ -126,3 +129,20 @@ def test_a_batch_all_at_one_time_takes_every_row_so_the_watermark_moves(tied):
     assert cap.capture_once().captured == {"rdb1": 5}
     assert cap.capture_once().captured == {"rdb1": 0}
     assert [r["id"] for r in sink.rows["rdb1"]] == [10, 11, 12, 13, 14]
+
+
+def test_same_nanosecond_arrives_between_polls(fleet):
+    sink = MemorySink()
+    cap = UsageCapture(fleet, sink, clock_changed=lambda: False)
+    assert cap.capture_once().total == 3
+    assert fleet.one("rdb1", "add_same_time", 0).value == 4
+    assert cap.capture_once().total == 1
+    assert cap.capture_once().total == 0
+    assert [r["id"] for r in sink.rows["rdb1"]] == [0, 1, 2, 3]
+
+
+def test_replayed_group_does_not_block_a_larger_next_group(tied):
+    sink = MemorySink()
+    cap = UsageCapture(tied, sink, batch=1, clock_changed=lambda: False)
+    assert [cap.capture_once().total for _ in range(4)] == [2, 3, 2, 0]
+    assert [r["id"] for r in sink.rows["rdb1"]] == list(range(7))

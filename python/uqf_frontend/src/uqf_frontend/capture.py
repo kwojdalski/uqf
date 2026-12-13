@@ -19,10 +19,9 @@ Getting this wrong is unrecoverable in a way most bugs are not: if capture is
 added later, the history in between is simply gone. That is why B2 builds it
 rather than deferring it with the views that read it.
 
-The design is deliberately dull: a watermark of the newest row captured, a
-fetch of everything strictly newer, an append to a sink, then the watermark
-advances - and only after the append succeeds, so a failed write is retried
-rather than skipped. That ordering is the same publish-before-checkpoint rule
+Each fetch includes the newest archived instant and subtracts rows already
+held there. The watermark advances only after the append succeeds, so a
+failed write is retried. This is the same publish-before-checkpoint rule
 the ETL framework follows for cursors.
 """
 
@@ -227,9 +226,9 @@ def _lines_from_end(path: Path) -> Iterator[bytes]:
             yield from reversed(lines if pos == 0 else lines[1:])
 
 
-#: How far back a process's clock goes when daylight saving ends, and so how much of
-#: its recent log a capture re-reads on a day the clock changes (#3516).
-CLOCK_BACK_NS = 3600 * 1_000_000_000
+#: Replay up to two hours on transition days. A one-hour window misses
+#: the earlier part of the repeated interval in Antarctica/Troll.
+CLOCK_BACK_NS = 2 * 3600 * 1_000_000_000
 #: How far past that an archive's order is read for an edge (`rows_since`).
 _SKEW_NS = 2 * CLOCK_BACK_NS
 
@@ -247,7 +246,10 @@ def clock_changed_lately(now: float | None = None) -> bool:
 
 
 def _key(row: dict[str, Any]) -> str:
-    """A row as one comparable text: what it is archived as, keys sorted."""
+    """Use the stored process clock. The displayed UTC time is recomputed
+    at query time and can shift between polls across a clock change."""
+    if row.get("time_ns") is not None:
+        row = {k: v for k, v in row.items() if k != "time"}
     return json.dumps(row, default=str, sort_keys=True)
 
 
@@ -271,7 +273,7 @@ def _time_ns(line: bytes) -> int | None:
     """One archived row's ``time_ns``, or None for a torn or foreign line."""
     try:
         stamp = json.loads(line).get("time_ns")
-        return None if stamp is None else int(stamp)
+        return stamp if type(stamp) is int else None
     except ValueError, TypeError, AttributeError:
         return None
 
@@ -345,44 +347,28 @@ class UsageCapture:
         self._sink = sink
         self._batch = batch
         self._watermarks: dict[str, int] = {}
-        #: Per process resumed from the sink: the rows it already holds at its
-        #: newest instant, as `_key`s, to leave out of the first pass.
+        # Multiplicities at the watermark, including ties appended on later polls.
         self._archived: dict[str, Counter[str]] = {}
 
     def watermark(self, process: str) -> int:
-        """The newest row captured for `process`: this object's own, or - the
-        first time it is asked, as after an API restart - the sink's, so a
-        restart does not append every row still in memory again (#2413).
-
-        Resumed from the sink, it is one before the archive's newest instant
-        (RACES-5): a capture killed mid-append may have written only some of
-        the rows sharing that instant, and resuming strictly after it lost
-        the rest. That instant is fetched again, and the rows the archive
-        already holds there are left out (`_unarchived`)."""
+        """Newest archived instant, recovered from the sink on first use."""
         if process not in self._watermarks:
             recovered = self._sink.last_watermark(process)
             if recovered is None:
                 self._watermarks[process] = self.EPOCH
             else:
-                self._watermarks[process] = recovered - 1
+                self._watermarks[process] = recovered
                 self._archived[process] = Counter(
                     _key(r) for r in self._sink.rows_at(process, recovered)
                 )
         return self._watermarks[process]
 
-    def _unarchived(
-        self, process: str, rows: list[dict[str, Any]], held: Counter[str] | None = None
-    ) -> list[dict[str, Any]]:
-        """`rows` without those the archive already held - when this capture
-        resumed, or over an overlap (`held`) - each one once, so two identical
-        rows fetched where one was archived still append the other."""
-        held = held if held is not None else self._archived.get(process)
+    @staticmethod
+    def _unarchived(rows: list[dict[str, Any]], held: Counter[str]) -> list[dict[str, Any]]:
+        """Subtract each archived occurrence once, keeping counts intact for retries."""
         if not held:
             return rows
-        # a copy: the count is spent only when the pass is - `_advance` drops it. A
-        # pass whose append fails keeps the watermark, so the next fetches the
-        # instant again and must leave out the same rows (E11)
-        archived = Counter(held)
+        archived = held.copy()
         kept = []
         for row in rows:
             key = _key(row)
@@ -396,25 +382,21 @@ class UsageCapture:
         """One pass over the fleet. Safe to call repeatedly.
 
         A process whose sink write fails keeps its old watermark, so the next
-        pass retries the same rows rather than losing them. A row exactly at
-        the watermark is never re-fetched, because ``USAGE_SINCE`` filters
-        strictly greater on the same long the watermark was taken from - so a
-        successful pass is idempotent, and a pass after a successful pass
-        with nothing new on the process captures nothing.
+        pass retries the same rows. A new row may share the newest timestamp
+        already captured. Fetch that instant again, allowing room for all its
+        old rows so that a full batch of ties cannot stall the next poll.
         """
         result = CaptureResult()
 
         for process in self._fleet.processes:
-            # A local clock that goes back makes the rows of the repeated hour older
-            # than the watermark, so q's strictly-newer filter never returns them.
-            # On a day the clock changes, an hour before the watermark is read again
-            # and the rows the sink holds - by their whole content - are left out (#3516).
-            held: Counter[str] | None = None
-            since, limit = self.watermark(process), self._batch
+            since = self.watermark(process)
+            held = self._archived.get(process, Counter())
+            if held:
+                since -= 1  # USAGE_SINCE uses strict > on nanoseconds
             if self._clock_changed():
                 since -= CLOCK_BACK_NS
-                held = Counter(_key(r) for r in self._sink.rows_since(process, since))
-                limit += sum(held.values())
+                held = Counter(_key(r) for r in self._sink.rows_since(process, since + 1))
+            limit = self._batch + sum(held.values()) if self._batch > 0 else self._batch
             proc_result = self._fleet.one(process, ops.USAGE_SINCE, since, limit)
             if not proc_result.ok:
                 result.failed[proc_result.process] = proc_result.error or "unreachable"
@@ -423,9 +405,8 @@ class UsageCapture:
             # nanosecond. Archived raw, kola's datetime was written naive and
             # to the microsecond, and rows of one microsecond read as one.
             fetched = ops._wired_rows(proc_result.value)
-            rows = self._unarchived(proc_result.process, fetched, held)
+            rows = self._unarchived(fetched, held)
             if not rows:
-                self._advance(proc_result.process, fetched)
                 result.captured[proc_result.process] = 0
                 continue
             try:
@@ -433,25 +414,24 @@ class UsageCapture:
             except Exception as exc:
                 result.failed[proc_result.process] = f"sink write failed: {exc}"
                 continue
-            self._advance(proc_result.process, fetched)
+            self._advance(proc_result.process, rows)
             result.captured[proc_result.process] = len(rows)
 
         return result
 
-    def _advance(self, process: str, fetched: list[dict[str, Any]]) -> None:
-        """Move `process`'s watermark past `fetched`, once it is all in the
-        sink (publish, then acknowledge). From time_ns, the long q compared
-        against - never from `time`, which lost its nanoseconds on the way
-        into Python. The rows the archive held at resume matter only to the
-        first pass past them."""
+    def _advance(self, process: str, rows: list[dict[str, Any]]) -> None:
+        """Remember only published rows at the newest instant, never moving back."""
         before = self.watermark(process)
-        self._watermarks[process] = max(
-            (int(r["time_ns"]) for r in fetched if r.get("time_ns") is not None),
-            default=self.watermark(process),
+        newest = max(
+            (int(r["time_ns"]) for r in rows if r.get("time_ns") is not None), default=before
         )
-        # never back: an overlap's rows are older than the watermark (#3516)
-        self._watermarks[process] = max(self._watermarks[process], before)
-        self._archived.pop(process, None)
+        if newest > before:
+            self._watermarks[process] = newest
+            self._archived[process] = Counter()
+        stamp = self._watermarks[process]
+        self._archived.setdefault(process, Counter()).update(
+            _key(r) for r in rows if r.get("time_ns") == stamp
+        )
 
 
 class CaptureScheduler:

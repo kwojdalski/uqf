@@ -234,20 +234,25 @@
     if[(count prices)<>count sizes; '"sweep_price: prices and sizes must be the same length"];
     / a withdrawn side stored as an untyped () is an empty float ladder: indexing a generic empty list by no levels gave 'type downstream
     if[0=count prices; prices:"f"$prices; sizes:"f"$sizes];
-    usable:.qf.mkt.level_ok["f"$prices;"f"$sizes];
+    / Integral infinities look finite after a float cast. Check them in the original ladder.
+    usable:.qf.mkt.level_ok[prices;sizes];
     usable_idx:where usable;
     prices:prices usable_idx;
     sizes:sizes usable_idx;
+    / An int ladder can hold more than an int in total. Cap before differencing
+    / so a large next level cannot erase the size already filled.
+    if[(type sizes) in 5 6h; sizes:"j"$sizes];
     cum_size:sums sizes;
-    prior_cum:cum_size-sizes;
     capped_cum:target_size&cum_size;
-    raw_consumed:capped_cum-prior_cum;
-    consumed:0|raw_consumed;
+    consumed:deltas capped_cum;
     filled_size:sum consumed;
-    notional:sum consumed*prices;
+    notional:sum ("f"$consumed)*prices;
     avg_price:$[filled_size>0; notional%filled_size; 0n];
     / a slice that is float residue of the running sum (0.7+0.1 is one ulp short of 0.8) is no level touched
-    touched_idx:where consumed>.qf.mkt.sweep_residue*target_size;
+    / Scale by the actual fill: a large unfilled balance says nothing
+    / about the size of a real trade. Fully consumed levels always count.
+    residue:.qf.mkt.sweep_residue*filled_size;
+    touched_idx:where (consumed>residue) or consumed=sizes;
     worst_price:$[count touched_idx; prices last touched_idx; 0n];
     fully_filled:filled_size>=target_size;
     levels_used:usable_idx touched_idx;
@@ -262,7 +267,13 @@
 / @param size the matching size(s)
 / @return boolean, aligned
 / @eg .qf.mkt.level_ok[1.1 0 0w 1.1 1.1;1e6 1e6 1e6 0 0w]  ->  10000b
-.qf.mkt.level_ok:{[price;size] (0<price) & (0w>price) & (0<size) & 0w>size}
+.qf.mkt.level_ok:{[price;size]
+    positive:{[v]
+        k:abs type v;
+        if[k=0h; :.z.s each v];
+        inf:$[k=7h;0W;k=6h;0Wi;k=5h;0Wh;0w];
+        (0<v) & v<inf};
+    positive[price] & positive[size]}
 
 / Each book's level-0 bid and ask: the ONE top-of-book extraction every
 / consumer of market_data prices from (#998). A side with an empty ladder is

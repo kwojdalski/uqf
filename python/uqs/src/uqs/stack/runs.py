@@ -28,6 +28,7 @@ from uqs import qjson
 from uqs.generated.q_facts import FIXTURE_TAG, REVISION_TAG
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
+from uqs.timefmt import finer_than_a_microsecond
 
 #: The files attaching to the ledger needs, in load order - read_runs.q's.
 _LOADS = (
@@ -254,10 +255,9 @@ def ledger_moment(ledger_value: str, *, upper: bool = False) -> datetime:
     before it exactly when the start rounded down is, and an end is after it
     exactly when the end rounded up is.
     """
-    stamp, _, fraction = ledger_value.partition(".")
-    digits = fraction.ljust(9, "0")
-    moment = datetime.fromisoformat(stamp) + timedelta(microseconds=int(digits[:6]))
-    if upper and digits[6:].strip("0"):
+    # fromisoformat keeps the offset and floors fractional seconds to microseconds.
+    moment = datetime.fromisoformat(ledger_value)
+    if upper and finer_than_a_microsecond(ledger_value):
         moment += timedelta(microseconds=1)
     return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
 

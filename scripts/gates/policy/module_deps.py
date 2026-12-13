@@ -215,6 +215,7 @@ ALLOWED = frozenset(
         ("positions", "schema"),
         ("risk", "schema"),
         ("rates", "schema"),
+        ("rates", "stats"),  # Horner evaluation of small-period rate conversions
         ("risk", "stats"),
         ("volatility", "asof"),
         ("volatility", "book"),

@@ -255,11 +255,9 @@ def _instants(frame: pl.DataFrame, column: str) -> list[str]:
 
 
 def _nanos(frame: pl.DataFrame, column: str) -> list[int]:
-    col = pl.col(column)
-    kind = frame.schema[column]
-    if isinstance(kind, pl.Datetime) and kind.time_zone is not None:
-        col = col.dt.replace_time_zone(None)
-    return frame.select(col.dt.cast_time_unit("ns").cast(pl.Int64)).to_series().to_list()
+    # A timezone-aware column already stores instants. Stripping the zone
+    # first would collapse the two occurrences of a repeated local hour.
+    return frame[column].dt.cast_time_unit("ns").cast(pl.Int64).to_list()
 
 
 # ------------------------------------------------------------- downsampling
@@ -279,21 +277,24 @@ def lttb(xs: Sequence[float], ys: Sequence[float], n: int) -> list[int]:
         return list(range(m))
     if n < 3:
         return [0, m - 1][:n]
-    every = (m - 2) / (n - 2)
+
+    def boundary(i: int) -> int:
+        # Floor the exact fraction so the penultimate point is never skipped.
+        return 1 + i * (m - 2) // (n - 2)
+
     kept = [0]
     a = 0
     for i in range(n - 2):
-        start = int(i * every) + 1
-        end = int((i + 1) * every) + 1
-        nxt = slice(end, min(int((i + 2) * every) + 1, m))
+        start, end = boundary(i), boundary(i + 1)
+        nxt = slice(end, min(boundary(i + 2), m))
         nx, ny = xs[nxt], ys[nxt]
-        if len(nx):
-            avg_x, avg_y = sum(nx) / len(nx), sum(ny) / len(ny)
-        else:
-            avg_x, avg_y = xs[m - 1], ys[m - 1]
+        # Subtract the anchor before dividing. Epoch nanoseconds lose their
+        # low bits when converted to a double to form an absolute mean.
+        dx = sum(x - xs[a] for x in nx) / len(nx)
+        dy = sum(y - ys[a] for y in ny) / len(ny)
         best, area = start, -1.0
         for j in range(start, end):
-            here = abs((xs[a] - avg_x) * (ys[j] - ys[a]) - (xs[a] - xs[j]) * (avg_y - ys[a]))
+            here = abs(dx * (ys[j] - ys[a]) - (xs[j] - xs[a]) * dy)
             if here > area:
                 best, area = j, here
         kept.append(best)
@@ -512,27 +513,32 @@ def _state_colours() -> list[tuple[float, str]]:
 _STATE_COLOUR = _state_colours()
 
 
+_DAY_NS = 86_400 * 10**9
+_EPOCH_DAY = dt.date(1970, 1, 1)
+
+
 def _covered_days(range_from: str, range_to: str) -> tuple[dt.date, dt.date] | None:
-    """The first and last day a status window `[range_from, range_to)` touches,
-    or None when either bound is not an instant. The end is exclusive, so a
-    window ending at midnight does not cover the day it ends on."""
+    """First and last UTC day touched by a nonempty half-open window."""
     try:
-        start = dt.datetime.fromisoformat(range_from[:19])
-        end = dt.datetime.fromisoformat(range_to[:19])
-    except ValueError:
+        start = instants.nanoseconds(range_from)
+        end = instants.nanoseconds(range_to)
+        if start >= end:
+            return None
+        return (
+            _EPOCH_DAY + dt.timedelta(days=start // _DAY_NS),
+            _EPOCH_DAY + dt.timedelta(days=(end - 1) // _DAY_NS),
+        )
+    except ValueError, OverflowError:
         return None
-    last = end.date()
-    if end.time() == dt.time() and end > start:
-        last -= dt.timedelta(days=1)
-    return start.date(), last
 
 
 def _wholly_covers(range_from: str, range_to: str, day: dt.date) -> bool:
     """Whether `[range_from, range_to)` holds the whole of `day` (UTC)."""
-    start = dt.datetime.fromisoformat(range_from[:19])
-    end = dt.datetime.fromisoformat(range_to[:19])
-    midnight = dt.datetime.combine(day, dt.time())
-    return start <= midnight and end >= midnight + dt.timedelta(days=1)
+    midnight = (day - _EPOCH_DAY).days * _DAY_NS
+    return (
+        instants.nanoseconds(range_from) <= midnight
+        and instants.nanoseconds(range_to) >= midnight + _DAY_NS
+    )
 
 
 def _covered_nothing(s: status.WorkerStatus) -> bool:
@@ -880,17 +886,23 @@ def _latency_build(read: Read, p: LatencyParams, cap: int) -> Built:
         showlegend=False,
     )
     points, downsampled = 0, False
-    processes = done["process"].unique(maintain_order=True).to_list()
-    share = cap // max(1, len(processes))
-    for process in processes:
-        ms = done.filter(pl.col("process") == process)["ms"].to_list()
+    samples = done.group_by("process", maintain_order=True).agg(pl.col("ms"))
+    dropped = max(0, samples.height - cap)
+    notes = [] if samples.height else ["no completed queries in the usage logs"]
+    if dropped:
+        # When one point per process won't fit, keep the slowest processes.
+        samples = samples.sort(pl.col("ms").list.max(), descending=True, maintain_order=True).head(
+            cap
+        )
+        notes.append(f"{dropped} process(es) left out to stay under {cap} points")
+    share = cap // max(1, samples.height)
+    for process, ms in samples.iter_rows():
         if len(ms) > share:
             ms = _latency_thin(ms, share)
             downsampled = True
         points += len(ms)
         fig.add_trace(go.Box(y=ms, name=process, boxpoints="outliers"))
-    notes = [] if points else ["no completed queries in the usage logs"]
-    return Built(fig, points, downsampled=downsampled, notes=notes)
+    return Built(fig, points, downsampled=downsampled, truncated=bool(dropped), notes=notes)
 
 
 # ------------------------------------------------------------------ registry

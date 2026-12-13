@@ -22,8 +22,8 @@ JSON string is left as it is.
 The other road out of q is kola, which `uqs query` and MCP `query` take.
 kola keeps a float's 0w, but makes an integral 0W, -0W and 0N alike null, so
 a document said "no value" for "no limit" (#2874). `carried` asks q for an
-expression's result with each integral column that holds an infinity as
-floats, which kola keeps - scripts/torqcode/gateway/browse.q's
+expression's result with each integral column that holds an infinity in a form
+kola keeps - scripts/torqcode/gateway/browse.q's
 `browse_infinity`, which does the same for the Desk (#1330), sent with the
 expression because the process asked need not have it loaded.
 """
@@ -53,9 +53,15 @@ def loads(text: str) -> Any:
 #: holds 0W or -0W as floats, with those as 0w and -0w - `"f"$0W` is
 #: 9.2e18, not 0w - and anything else as it was. A table, a keyed table's
 #: two sides, and a dictionary's values are read column by column.
+#: A long beyond the exact integer range of doubles must keep all 64 bits.
+#: For these mixed vectors use q timespans as the wire type. Kola preserves
+#: their null and both infinity sentinels, and temporal_text already decodes
+#: their raw nanosecond counts as integers for both JSON and CSV.
 CARRY_INFINITIES = (
     '{[r] f:{[x] if[not (k:abs type x) in 5 6 7h; :x]; w:("hij"!(0Wh;0Wi;0W)) .Q.t k;'
-    ' if[not any w=abs x; :x]; ?[x=neg w;-0w;?[x=w;0w;"f"$x]]};'
+    " if[not any w=abs x; :x];"
+    ' if[7h=type x; if[any (w>abs x) and 9007199254740992<abs x; :"n"$x]];'
+    ' ?[x=neg w;-0w;?[x=w;0w;"f"$x]]};'
     " $[98h=type r; flip f each flip r; 99h<>type r; f r;"
     " 98h=type key r; (flip f each flip key r)!flip f each flip value r; f each r]}"
 )

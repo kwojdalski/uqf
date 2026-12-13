@@ -44,6 +44,11 @@
     drift_term:drift_rate*t;
     vol_sqrt_t:sigma*sqrt[t];
     numer:log_moneyness+drift_term;
+    / At zero variance log(S/K) and the carry can cancel only approximately.
+    / Compare K with the forward itself before choosing the half-delta limit.
+    if[any vol_sqrt_t=0;
+        at_forward:k=s*.qf.px.growth_cont[rd-rf;t];
+        numer:?[(vol_sqrt_t=0)&at_forward;0f;numer]];
     d1v:?[(vol_sqrt_t=0)&numer=0;0f;numer%vol_sqrt_t];
     d2v:d1v-vol_sqrt_t;
     (d1v;d2v)};
@@ -168,7 +173,8 @@
 .qf.px.gk_delta_put:{[s;k;rd;rf;sigma;t]
     d1v:.qf.px.d1[s;k;rd;rf;sigma;t];
     foreign_df:.qf.px.df_cont[rf;t];
-    foreign_df*(.qf.math.ncdf[d1v]-1)};
+    / N(d1)-1 cancels a small but non-zero put delta in the far tail.
+    neg foreign_df*.qf.math.ncdf[neg d1v]};
 
 / Delta: sensitivity of the premium to a change in spot.
 / @param s spot rate
@@ -390,7 +396,10 @@
     if[(price<p_lo) or price>p_hi; :0n];
     / Nor does a price every vol in the bracket gives - at expiry, intrinsic
     / at any vol: that returned the bracket's midpoint walk, 5 (#2555).
-    if[(p_hi-p_lo)<.qf.px.IMPLIED_VOL_PRICE_TOL; :0n];
+    / Relative to the quote, as in Newton's test, so changing currency
+    / units cannot turn a priced interval into a flat one.
+    if[p_hi=p_lo; :0n];
+    if[(p_hi-p_lo)<.qf.px.IMPLIED_VOL_PRICE_TOL*1&price; :0n];
     i:0;
     while[i<.qf.px.BISECT_VOL_MAX_ITER;
         mid:0.5*(lo+hi);
@@ -479,7 +488,12 @@
     / whose whole premium is time value. The call is in the money when that
     / parity value is positive (the forward above the strike), the put when it
     / is negative.
-    parity:(s*.qf.px.df_cont[rf;t])-(k*.qf.px.df_cont[rd;t]);
+    spot_pv:s*.qf.px.df_cont[rf;t];
+    strike_pv:k*.qf.px.df_cont[rd;t];
+    / No finite volatility reaches this upper bound, even if Newton's
+    / price tolerance would accept a very large sigma.
+    if[price>=$[is_call;spot_pv;strike_pv]; :0n];
+    parity:spot_pv-strike_pv;
     if[$[is_call; parity>0; parity<0];
         otm:$[is_call; price-parity; price+parity];
         / Time value under 1e-13 of the premium is below what a float premium
@@ -497,16 +511,13 @@
     tol:.qf.px.IMPLIED_VOL_PRICE_TOL*1&price;
     sigma:.qf.px.IMPLIED_VOL_INITIAL_SIGMA;
     i:0;
-    result:0n;
     while[i<.qf.px.IMPLIED_VOL_MAX_ITER;
-        model_price:.qf.px.gk_price[s;k;rd;rf;sigma;t;is_call];
-        diff:model_price-price;
-        if[(abs diff)<tol; result:sigma; i:.qf.px.IMPLIED_VOL_MAX_ITER];
-        if[i<.qf.px.IMPLIED_VOL_MAX_ITER;
-            vega_val:.qf.px.gk_vega[s;k;rd;rf;sigma;t];
-            $[vega_val<.qf.px.IMPLIED_VOL_VEGA_FLOOR;
-                [result:.qf.px.bisect_vol[price;s;k;rd;rf;t;is_call]; i:.qf.px.IMPLIED_VOL_MAX_ITER];
-                [sigma-:(diff%vega_val); sigma:.qf.px.IMPLIED_VOL_SIGMA_FLOOR|sigma; i+:1]]]];
-    $[null result; .qf.px.bisect_vol[price;s;k;rd;rf;t;is_call]; result]};
+        diff:.qf.px.gk_price[s;k;rd;rf;sigma;t;is_call]-price;
+        if[(abs diff)<tol; :sigma];
+        vega_val:.qf.px.gk_vega[s;k;rd;rf;sigma;t];
+        if[vega_val<.qf.px.IMPLIED_VOL_VEGA_FLOOR; :.qf.px.bisect_vol[price;s;k;rd;rf;t;is_call]];
+        sigma:.qf.px.IMPLIED_VOL_SIGMA_FLOOR|sigma-(diff%vega_val);
+        i+:1];
+    .qf.px.bisect_vol[price;s;k;rd;rf;t;is_call]};
 
 \d .

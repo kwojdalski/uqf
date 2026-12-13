@@ -172,3 +172,14 @@
     .qunit.assertEquals[r`margin;0 0f;"no margin over the second"];
     .qunit.assertEquals[r`confidence;0 0f;"so no confidence, on the centroids or off them"];
     .qunit.assertEquals[(.qf.math.nearest[(0 0f;10 10f);(enlist 0f;enlist 0f)])`confidence;enlist 1f;"on a centroid with a distinct second, still 1"]};
+
+.qt.qf.math.clusters.test_no_prior_weight_needs_no_prior_value:{[t]
+    .qunit.assertEquals[.qf.math.shrink[10;0;3f;0n];3f;"no prior needed at k=0"];
+    .qunit.assertEquals[.qf.math.shrink[10 10 0;0 1 0;3f;0n];3 0n 0n;"missing prior matters if weighted or no sample"];
+    .qunit.assertEquals[.qf.math.shrink[10;0;0n;3f];3f;"a null estimate still falls back to the prior"]};
+
+.qt.qf.math.clusters.test_nearest_norm_survives_extreme_coordinate_scales:{[t]
+    pts:(3e200 3e-200 0f;4e200 4e-200 0f);
+    r:.qf.math.nearest[enlist 0 0f;pts];
+    .qt.support.assertApprox[(2#r`distance)%1e200 1e-200;5 5f;1e-12;"3-4-5 distance on both scales"];
+    .qunit.assertEquals[last r`distance;0f;"a zero displacement stays zero"]};

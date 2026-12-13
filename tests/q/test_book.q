@@ -165,3 +165,25 @@
     .qunit.assertEquals[(r`worst_price;r`levels_used;r`fully_filled);(1.2;0 1;1b);"0.7+0.1 fills 0.8 at level 1 (#3519)"];
     r2:.qf.mkt.sweep_price[1.1 1.2 1.3;0.7 0.1 0.4;0.9];
     .qunit.assertEquals[r2`levels_used;0 1 2;"a real slice of the next level still counts"]};
+
+.qt.qf.mkt.book.test_sweep_widens_int_depth_before_accumulating:{[t]
+    r:.qf.mkt.sweep_price[1 2f;2000000000 2000000000i;3000000000];
+    .qunit.assertTrue[r`fully_filled;"two int levels together cover a long target"];
+    .qunit.assertEquals[r`filled_size;3000000000;"consume one billion at the second level"];
+    .qt.support.assertApprox[r`avg_price;4%3;1e-12;"both levels price the fill"]};
+
+.qt.qf.mkt.book.test_sweep_skips_integral_infinities_before_casting:{[t]
+    {[ladder]
+        r:.qf.mkt.sweep_price[1 2;ladder;20];
+        .qunit.assertTrue[20=r`filled_size;"an infinite size is padding"];
+        .qunit.assertEquals[r`levels_used;enlist 1;"the second level alone prices the fill"];
+        p:.qf.mkt.sweep_price[ladder;100 100;20];
+        .qunit.assertEquals[p`levels_used;enlist 1;"an infinite price is padding too"]} each (0W 100h;0W 100i;0W 100;(0W;100f))};
+
+.qt.qf.mkt.book.test_sweep_handles_orders_and_levels_of_different_magnitudes:{[t]
+    r:.qf.mkt.sweep_price[1 2f;1 1e18;2];
+    .qunit.assertEquals[r`filled_size;2f;"the large level cannot erase the first fill and overfill the order"];
+    .qunit.assertEquals[r`avg_price;1.5;"one unit from each level"];
+    p:.qf.mkt.sweep_price[enlist 1f;enlist 1f;1e18];
+    .qunit.assertEquals[p`worst_price;1f;"a small real fill has a marginal price even on a huge order"];
+    .qunit.assertEquals[p`levels_used;enlist 0;"the real fill names its level"]};

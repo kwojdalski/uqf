@@ -140,8 +140,8 @@ USAGE = f"""{{[lim]
 
 #: Rows newer than a watermark, oldest first - the usage capture query.
 #:
-#: Strictly greater than the watermark so a row already captured is never
-#: captured twice, which makes the capture idempotent under retry.
+#: Strictly greater than the supplied lower bound. Capture sends one
+#: nanosecond before the watermark to replay ties, then removes archived rows.
 #:
 #: The watermark is a LONG - ``time`` as nanoseconds since 2000.01.01 - on
 #: both sides of the wire, never a timestamp (#1316). ``.usage.usage.time``
@@ -153,15 +153,9 @@ USAGE = f"""{{[lim]
 #: the sink once per interval, forever. Each row carries its own ``time_ns``
 #: so the caller can advance the watermark without ever touching ``time``.
 #:
-#: A full batch is cut at a TIME boundary, never mid-tie (#1661). The caller
-#: moves the watermark to the last row's time and the next sweep asks for
-#: strictly later rows, so a row sharing the cut row's time but falling past
-#: ``lim`` would never be fetched. Ties are real: ``.z.p`` has microsecond
-#: resolution on macOS. So when more than ``lim`` rows qualify, only rows
-#: strictly before the time of row ``lim`` (the first one that does not fit)
-#: are returned; and when that leaves none - the batch is one time throughout -
-#: every row at that time is returned instead, more than ``lim``, so the
-#: watermark still moves.
+#: Keep timestamp groups together (#1661). Normally trim the group that
+#: would straddle the limit. If that would return only the replayed instant
+#: (since + 1 ns), or nothing, include the whole next group to make progress.
 #:
 #: THE WATERMARK IS IN THE PROCESS'S OWN CLOCK (#3502). `time_ns` and `since`
 #: are `.usage.usage.time` as the process wrote it, which on a `-localtime 1`
@@ -170,7 +164,7 @@ USAGE = f"""{{[lim]
 #: what is stored, so `time_ns` is not `time` in nanoseconds. A local clock that
 #: goes back at the end of daylight saving makes the rows of the repeated hour
 #: older than the watermark, which this does not repair: capture.py asks for an
-#: hour before the watermark on a day the clock changes and leaves out the rows
+#: overlap before the watermark on a day the clock changes and leaves out the rows
 #: it already holds (#3516).
 USAGE_SINCE = f"""{{[since;lim]
   r:`time xasc select from .usage.usage where ("j"$time)>since;
@@ -178,8 +172,9 @@ USAGE_SINCE = f"""{{[since;lim]
   o:{UTC_SHIFT};
   if[(lim<=0)|lim>=count r; :update time:time+o from r];
   t:r[`time_ns] lim;
+  can_trim:any (r[`time_ns]>since+1)&r[`time_ns]<t;
   update time:time+o from
-    $[t>first r`time_ns; select from r where time_ns<t; select from r where time_ns=t]}}"""
+    $[can_trim; select from r where time_ns<t; select from r where time_ns<=t]}}"""
 
 #: What a process can say about itself over IPC.
 #:
@@ -246,7 +241,7 @@ def merge_usage(results: list[Any]) -> tuple[list[dict[str, Any]], list[dict[str
             unreachable.append({"process": result.process, "error": result.error or "unknown"})
             continue
         for row in _wired_rows(result.value):
-            rows.append({"source_process": result.process, **row})
+            rows.append({**row, "source_process": result.process})
 
     rows.sort(key=lambda r: r.get("time") or "", reverse=True)
     return rows, unreachable
@@ -273,7 +268,7 @@ def merge_process_clients(
             unreachable.append({"process": result.process, "error": result.error or "unknown"})
             continue
         for row in _wired_rows(result.value):
-            rows.append({"source_process": result.process, **row})
+            rows.append({**row, "source_process": result.process})
 
     # Least recently heard from first (#3185): a recorder that has stopped
     # sending is the row an operator opens this view for, and sorting it last

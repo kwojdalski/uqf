@@ -138,16 +138,24 @@ TAIL_BYTES = 64 * 1024
 
 def last_outcome(name: str, root: Path | None = None) -> dict[str, Any] | None:
     """The entry's last outcome record, or None when it never ran (or it is unreadable).
-    Only the file's last TAIL_BYTES are read, so status costs the same at any age."""
+    Read the last TAIL_BYTES, extending back to the start of the first
+    record in that window so a long command cannot hide the latest run."""
     try:
         with entries.outcomes_path(name, root).open("rb") as f:
             size = f.seek(0, os.SEEK_END)
-            f.seek(max(0, size - TAIL_BYTES))
-            lines = f.read().decode(errors="replace").splitlines()
+            start = max(0, size - TAIL_BYTES)
+            while start:
+                pos = max(0, start - TAIL_BYTES)
+                f.seek(pos)
+                boundary = f.read(start - pos).rfind(b"\n")
+                if boundary >= 0:
+                    start = pos + boundary + 1
+                    break
+                start = pos
+            f.seek(start)
+            lines = f.read(size - start).decode(errors="replace").splitlines()
     except OSError:
         return None
-    if size > TAIL_BYTES:
-        lines = lines[1:]  # the first is cut part-way
     records = []
     for i, line in enumerate(lines):
         try:

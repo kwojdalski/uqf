@@ -377,3 +377,8 @@ def test_a_last_finer_than_a_microsecond_is_refused_as_typed():
     ):
         vocabulary.span_seconds("0.0000001")
     assert vocabulary.span_seconds("0.000001") == 0.000001
+
+
+def test_last_requires_a_representable_end_too():
+    with pytest.raises(UqsUsageError, match="outside"):
+        timerange.resolve(None, None, last="1d", now=timerange.Q_END)

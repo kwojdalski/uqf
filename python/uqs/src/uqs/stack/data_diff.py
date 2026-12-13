@@ -84,7 +84,7 @@ class Endpoint:
 def _q_text(text: str) -> str:
     """`text` as a q string literal - one character is enlisted, as q needs."""
     body = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-    return f'enlist "{body}"' if len(text) == 1 else f'"{body}"'
+    return f'enlist "{body}"' if len(text.encode("utf-8")) == 1 else f'"{body}"'
 
 
 def _q_symbol(value: str | None, what: str) -> str:

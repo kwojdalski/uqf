@@ -47,3 +47,10 @@
     .qunit.assertThrows[.qf.px.df_simple[0.05;];-1f;"df_simple: t must be >= 0";"simple discount factor, negative t"];
     .qunit.assertThrows[.qf.px.df_cont[0.05;];-1f;"df_cont: t must be >= 0";"continuous discount factor, negative t"];
     .qt.support.assertApprox[.qf.px.df_simple[0.05;1];0.952381;1e-6;"a positive t still discounts"]};
+
+.qt.qf.px.rates.test_short_periods_retain_the_annual_rate:{[t]
+    terms:0 1e-15 1e-12 1f;
+    .qt.support.assertApprox[.qf.px.simple_to_cont[0.05;terms];0.05 0.05 0.04999999999999875 0.048790164169432;1e-14;"tiny simple growth"];
+    .qt.support.assertApprox[.qf.px.cont_to_simple[0.05;terms];0.05 0.05 0.05000000000000125 0.051271096376024;1e-14;"tiny continuous growth"];
+    .qt.support.assertApprox[.qf.px.cont_to_simple[-0.03;1e-15];-0.03;1e-15;"negative rates too"];
+    .qunit.assertTrue[null .qf.px.simple_to_cont[0.05;0n];"a missing term is still missing"]};

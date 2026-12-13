@@ -90,7 +90,8 @@
 .qf.mkt.signed_trade_flow:{[tape]
     .qf.mkt.require_tape tape;
     .qf.mkt.require_one_sym[`signed_trade_flow;tape];
-    "f"$sum exec side*size from tape where action=`trade}
+    / Widen each clip before summing, just as in cumulative_trade_flow.
+    sum exec `float$side*size from tape where action=`trade}
 
 / Cumulative signed trade flow, one running total per trade event.
 / .
@@ -227,7 +228,8 @@
     / For bucket b spanning [lo;hi), each trade contributes the overlap of
     / its own [start;end) with that span - which is what splits a straddling
     / trade proportionally without special-casing it.
-    slice:{[trades;starts;cum;bucket_volume;b]
+    closes:.qf.mkt.bucket_closes[cum;bucket_volume;n];
+    slice:{[trades;starts;cum;bucket_volume;closes;b]
         lo:bucket_volume*b;
         hi:lo+bucket_volume;
         overlap:0f|(hi&cum)-lo|starts;
@@ -236,20 +238,23 @@
         / end_time is the time of the trade that FILLED the bucket - the
         / instant the observation completed, which is what a series of VPIN
         / values should be indexed by.
-        filled:(count[cum]-1)&first where cum>=hi*(1f-1e-9);
-        (b;trades[`time] filled;buys;sells;abs buys-sells)};
-    rows:slice[trades;starts;cum;bucket_volume] each til n;
+        (b;trades[`time] closes b;buys;sells;abs buys-sells)};
+    rows:slice[trades;starts;cum;bucket_volume;closes] each til n;
     flip `bucket`end_time`buy_volume`sell_volume`imbalance!flip rows}
 
-/ How many complete buckets of `bucket` size a running total `total` fills, with a relative slack for float rounding: six
+/ How many complete buckets of `bucket` size a running total `total` fills, with relative slack for float rounding: six
 / trades of 0.1 sum to 0.5999999999999999, which a plain floor read as five buckets of 0.1 (#1262). The one rule of
 / the volume clock, shared by VPIN's buckets and the volatility measures' volume returns, which had dropped the last
-/ bucket to that rounding (#3265).
+/ bucket to that rounding (#3265). Keep slack for long fractional tapes, but cap it at one millionth of a bucket:
+/ unrestricted, one billion complete buckets would count as one more.
 / @param total the traded size so far, a float
 / @param bucket the size per bucket, positive
 / @return the number of complete buckets, a long
 / @eg .qf.mkt.complete_buckets[sum 6#0.1;0.1]  -> 6
-.qf.mkt.complete_buckets:{[total;bucket] "j"$floor (total%bucket)*(1f+1e-9)}
+.qf.mkt.complete_buckets:{[total;bucket]
+    ratio:total%bucket;
+    slack:1e-6&(1e-9*ratio);
+    "j"$floor ratio+slack}
 
 / Where each of the first n buckets closes in a running total: the index of the first total to reach j buckets, with the
 / same slack as complete_buckets, so a bucket counted complete is also found closed.
@@ -258,7 +263,7 @@
 / @param n how many buckets
 / @return n indices into cum
 / @eg .qf.mkt.bucket_closes[sums 6#0.1;0.1;6]  -> 0 1 2 3 4 5
-.qf.mkt.bucket_closes:{[cum;bucket;n] cum binr (bucket*`float$(1+til n))*(1f-1e-9)}
+.qf.mkt.bucket_closes:{[cum;bucket;n] .qf.mkt.complete_buckets[cum;bucket] binr 1+til n}
 
 .qf.mkt.empty_buckets:{[] ([] bucket:`long$(); end_time:`timestamp$();
     buy_volume:`float$(); sell_volume:`float$(); imbalance:`float$())}

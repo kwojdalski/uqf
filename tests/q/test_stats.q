@@ -53,3 +53,9 @@
     .qunit.assertTrue[.qf.math.is_flat 1 0n 1f;"nulls are left out"];
     .qunit.assertTrue[.qf.math.is_flat enlist 1f;"one value"];
     .qunit.assertFalse[.qf.math.is_flat 1 2 3f;"a series that varies"]};
+
+.qt.qf.math.stats.test_round_preserves_whole_numbers_near_double_precision_limits:{[t]
+    ints:4503599627370497 9007199254740993 -9007199254740993 0N;
+    .qunit.assertEquals[.qf.math.round_half_away ints;ints;"integral inputs need no float arithmetic"];
+    .qunit.assertEquals[.qf.math.round_half_away 4503599627370497f;first ints;"adding a half would round up a whole double"];
+    .qunit.assertEquals[.qf.math.round_half_away 0.49999999999999994 0.5;0 1;"a number immediately below a half stays below it"]};

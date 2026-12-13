@@ -42,7 +42,12 @@
 / @eg .qf.px.simple_to_cont[0.05;1]  -> 0.04879016
 / At t=0 the growth is 1 over a zero period; the t->0 limit is r itself, returned
 / rather than the null 0%0 (? not $: t may be a vector).
-.qf.px.simple_to_cont:{[r;t] ?[t=0;r+(0f*t);log[.qf.px.growth_simple[r;t]]%t]};
+.qf.px.simple_to_cont:{[r;t]
+    / Near zero, log(1+x)/x loses the interest when 1+x rounds to 1.
+    / Its cubic expansion has a next term below 2e-17 for |x| < 1e-4.
+    x:r*t;
+    ratio:.qf.math.horner_eval[(-0.25;1%3;-0.5;1f);x];
+    ?[1e-4>abs x;r*ratio;log[.qf.px.growth_simple[r;t]]%t]};
 
 / Convert a continuously compounded rate to the equivalent simple rate
 / over the same period t.
@@ -51,6 +56,10 @@
 / @return the simple rate with the same growth over t
 / @eg .qf.px.cont_to_simple[0.04879016;1]  -> 0.05
 / At t=0 returns r, the t->0 limit, rather than the null 0%0.
-.qf.px.cont_to_simple:{[r;t] ?[t=0;r+(0f*t);(.qf.px.growth_cont[r;t]-1)%t]};
+.qf.px.cont_to_simple:{[r;t]
+    / (exp(x)-1)/x through the cubic term avoids subtracting nearly equal values.
+    x:r*t;
+    ratio:.qf.math.horner_eval[(1%24;1%6;0.5;1f);x];
+    ?[1e-4>abs x;r*ratio;(.qf.px.growth_cont[r;t]-1)%t]};
 
 \d .

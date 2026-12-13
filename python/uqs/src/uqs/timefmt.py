@@ -103,8 +103,10 @@ def timestamp(value: Any, naive: Literal["local", "utc"] = "local") -> str | Non
         zone = _offset(_naive(wall, naive))
     elif zone == "Z":
         zone = "+00:00"
-    elif ":" not in zone:
-        zone = f"{zone[:3]}:{zone[3:]}"
+    else:
+        if int(zone[1:3]) >= 24 or int(zone[-2:]) >= 60:
+            return text
+        zone = f"{zone[:3]}:{zone[-2:]}"
     fraction = f".{fraction}" if fraction else ""
     return f"{year}-{month}-{day}T{hh}:{mm}:{ss}{fraction}{zone}"
 

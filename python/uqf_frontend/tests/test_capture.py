@@ -65,7 +65,7 @@ def test_the_watermark_is_passed_to_q_so_filtering_happens_there():
     assert program == ops.USAGE_SINCE
     assert args[0] == UsageCapture.EPOCH
     cap.capture_once()
-    assert fleet.calls[-1][2][0] == q_ns(dt.datetime(2026, 9, 15, 10))
+    assert fleet.calls[-1][2][0] == q_ns(dt.datetime(2026, 9, 15, 10)) - 1
 
 
 def test_the_watermark_is_a_q_long_never_a_datetime():
@@ -82,10 +82,10 @@ def test_the_watermark_is_a_q_long_never_a_datetime():
         "the watermark keeps the nanosecond tail the datetime dropped"
     )
     cap.capture_once()
-    assert fleet.calls[-1][2][0] == q_ns(dt.datetime(2026, 9, 15, 10)) + 789
+    assert fleet.calls[-1][2][0] == cap.watermark("rdb1") - 1
 
 
-def test_a_row_with_a_nanosecond_tail_is_not_re_fetched_by_the_next_sweep():
+def test_a_row_with_a_nanosecond_tail_is_not_re_archived_by_the_next_sweep():
     """#1316, the failure as it presented. The fleet filters exactly as
     USAGE_SINCE does - on the long - so this is only correct when the
     watermark the capture sends back is the long it was handed."""
@@ -329,8 +329,7 @@ def test_a_restart_over_the_same_jsonl_sink_does_not_capture_rows_again(tmp_path
     sink = JsonlSink(tmp_path)
     UsageCapture(FakeFleet({"rdb1": usage_since}), sink).capture_once()
     again = UsageCapture(FakeFleet({"rdb1": usage_since}), JsonlSink(tmp_path))
-    # one before the newest archived instant, fetched again (RACES-5)
-    assert again.watermark("rdb1") == rows[-1]["time_ns"] - 1
+    assert again.watermark("rdb1") == rows[-1]["time_ns"]
     again.capture_once()
     lines = (tmp_path / "usage-rdb1.jsonl").read_text().splitlines()
     assert len(lines) == len(rows)
@@ -491,3 +490,39 @@ def test_a_failed_first_append_after_a_restart_does_not_archive_the_resumed_rows
         json.loads(line)["id"] for line in (tmp_path / "usage-rdb1.jsonl").read_text().splitlines()
     ]
     assert ids == [10, 11, 12, 13], ids
+
+
+def test_late_ties_survive_retries_and_leave_room_for_newer_rows():
+    same = row(10, tail_ns=789)
+    log = [same]
+    fleet = FakeFleet({"rdb1": lambda since, lim: [r for r in log if r["time_ns"] > since][:lim]})
+    sink = MemorySink()
+    cap = UsageCapture(fleet, sink, batch=1, clock_changed=lambda: False)
+    assert cap.capture_once().total == 1
+    log.extend([same.copy(), row(11)])
+    sink.fail_on.add("rdb1")
+    assert cap.capture_once().failed
+    sink.fail_on.clear()
+    assert cap.capture_once().total == 1
+    assert cap.capture_once().total == 1
+    assert cap.capture_once().total == 0
+    assert sink.rows["rdb1"] == log
+
+
+def test_empty_resume_poll_keeps_archived_tie_counts():
+    sink = MemorySink()
+    sink.append("rdb1", [row(10)])
+    log = []
+    cap = UsageCapture(
+        FakeFleet({"rdb1": lambda since, lim: log}), sink, clock_changed=lambda: False
+    )
+    assert cap.capture_once().total == 0
+    log.extend([row(10), row(10, status="c")])
+    assert cap.capture_once().total == 1
+    assert sink.rows["rdb1"] == log
+
+
+def test_a_fractional_watermark_does_not_replace_an_archived_instant(tmp_path):
+    sink = JsonlSink(tmp_path)
+    sink.append("rdb1", [{"time_ns": 2}, {"time_ns": 3.9}])
+    assert sink.last_watermark("rdb1") == 2

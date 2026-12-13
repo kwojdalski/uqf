@@ -55,12 +55,15 @@ def evaluate(raw: str | None, env: Mapping[str, str]) -> int | None:
     match = _PORT_CELL.match((raw or "").strip())
     if match is None:
         return None
-    if match["literal"] is not None:
-        return int(match["literal"])
-    value = env.get(match["name"], "").strip()
-    if not _INTEGER.fullmatch(value):
+    try:
+        if match["literal"] is not None:
+            return int(match["literal"])
+        value = env.get(match["name"], "").strip()
+        if not _INTEGER.fullmatch(value):
+            return None
+        return int(value) + int(match["offset"] or 0)
+    except ValueError:  # Python's decimal integer digit limit
         return None
-    return int(value) + int(match["offset"] or 0)
 
 
 def in_range(port: int) -> bool:

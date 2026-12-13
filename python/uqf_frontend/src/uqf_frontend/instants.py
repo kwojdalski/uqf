@@ -47,7 +47,14 @@ _EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
 #: separated by `T` (or a space), or by `D` as PeachQ's `.j.j` writes a q
 #: timestamp - `fromisoformat` reads that too, so without it here a status
 #: file PeachQ wrote was refused for its nine-digit fraction (#3344).
-_FRACTION = re.compile(r"^(\d{4}-?\d{2}-?\d{2}[Tt D]\d{2}:?\d{2}:?\d{2})[.,](\d+)(.*)$")
+_FRACTION = re.compile(
+    r"^(\d{4}-?(?:\d{2}-?\d{2}|W\d{2}(?:-?\d)?)[Tt D]\d{2}:?\d{2}:?\d{2})[.,](\d+)(.*)$"
+)
+
+
+# fromisoformat normalizes offsets such as +00:00:00.5 to UTC before
+# utcoffset() can tell us about the fractional second.
+_OFFSET_FRACTION = re.compile(r"[+-]\d{2}(?::?\d{2}){0,2}[.,](\d+)$")
 
 
 class InstantRefused(ValueError):
@@ -83,7 +90,10 @@ def _split(text: str) -> tuple[dt.datetime, int]:
             "it would be read as the server's local time and name the wrong instant"
         )
     offset = parsed.utcoffset()
-    if offset is not None and offset % dt.timedelta(minutes=1):
+    fractional_offset = _OFFSET_FRACTION.search(text)
+    if (offset is not None and offset % dt.timedelta(minutes=1)) or (
+        fractional_offset and fractional_offset[1].strip("0")
+    ):
         # Python reads an offset to the microsecond, q to the minute - a
         # filter on one would name another instant there (FRONTPY-10).
         raise InstantRefused(

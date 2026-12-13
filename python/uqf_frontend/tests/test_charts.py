@@ -842,3 +842,54 @@ def test_coverage_says_when_the_run_ledger_cannot_be_read(tmp_path, tmp_path_fac
     body = c.post("/charts/backfill_coverage", json={"days": 3, "end": "2026-11-03"}).json()
     assert body["figure"]["data"][0]["text"] == [["completed", "completed", "not covered"]]
     assert any("run ledger could not be read (gateway down)" in n for n in body["notes"])
+
+
+def test_nanosecond_at_midnight_changes_coverage():
+    day = dt.date(2026, 1, 1)
+    start = "2026-01-01T00:00:00.000000001Z"
+    end = "2026-01-02T00:00:00.000000001Z"
+    assert charts._covered_days(start, end) == (day, day + dt.timedelta(days=1))
+    assert not charts._wholly_covers(start, end, day)
+    assert charts._covered_days(start, start) is None
+
+
+def test_lttb_keeps_peak_after_epoch_shift():
+    base = 1700000000000000000
+    assert charts.lttb(range(base, base + 5), [0, 0, 10, 0, 0], 3) == [0, 2, 4]
+
+
+def test_lttb_includes_penultimate_sample_in_last_bucket():
+    assert charts.lttb(range(505), [0] * 503 + [100, 0], 500)[-2:] == [503, 504]
+
+
+def test_epoch_coordinates_keep_both_occurrences_of_local_hour():
+    times = pl.Series("time", [dt.datetime(2026, 10, 25, h, 30, tzinfo=dt.UTC) for h in (0, 1)])
+    a, b = charts._nanos(times.dt.convert_time_zone("Europe/London").to_frame(), "time")
+    assert b - a == 3600 * 10**9
+
+
+def test_latency_over_capacity_keeps_slowest_and_reports_truncation():
+    frame = pl.DataFrame({"process": ["a", "b", "c"], "timer": [1, 3, 2], "status": ["c"] * 3})
+    built = charts._latency_build(charts.Read({"usage": frame}), charts.LatencyParams(), 2)
+    assert built.points == 2 and built.truncated
+    assert {t.name for t in built.figure.data} == {"b", "c"}
+    assert "1 process" in built.notes[0]
+
+
+def test_ledger_nanoseconds_reach_the_coverage_chart():
+    start = 1767225600000000000
+    end = start + 86400 * 10**9 + 1
+    frame = pl.DataFrame(
+        {
+            "worker": ["fx"],
+            "run_id": ["one"],
+            "status": ["completed"],
+            "range_from": [start],
+            "range_to": [end],
+            "started_at": [start],
+            "ended_at": [end],
+        }
+    ).with_columns(pl.col(pl.Int64).cast(pl.Datetime("ns", "UTC")))
+    rows, notes = charts.coverage_runs.ledger_rows(FakeGateway({queries.WORKER_RUNS: frame}), [])
+    assert not notes
+    assert rows[0]["range_to"] == "2026-01-02T00:00:00.000000001Z"

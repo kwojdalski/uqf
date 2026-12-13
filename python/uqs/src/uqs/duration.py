@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import math
 import re
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 #: The grammar, as every help and every refusal says it.
 EXAMPLES = "30, 1.5m, 500ms, 30s, 5m, 2h, 7d"
@@ -52,7 +52,10 @@ def nanoseconds(value: str | float) -> int:
         if m is None:
             raise DurationError(f"{value!r}: a duration is {FORMS}")
         amount, unit = Decimal(m.group(1)), m.group(2) or "s"
-    ns = amount * _NS[unit]
+    # Decimal's default 28 digits can round away a non-zero sub-nanosecond tail.
+    with localcontext() as ctx:
+        ctx.prec = len(amount.as_tuple().digits) + len(str(_NS[unit]))
+        ns = amount * _NS[unit]
     if ns != ns.to_integral_value():
         raise DurationError(f"{value!r} is finer than a nanosecond")
     return int(ns)
@@ -72,4 +75,8 @@ def seconds(value: str | float) -> float:
 def whole_seconds(value: str | float) -> int:
     """DURATION -> whole seconds, rounded up: an ssh ConnectTimeout or a remote
     `timeout` takes no fraction."""
+    if isinstance(value, str):
+        return -(-nanoseconds(value) // _NS["s"])
+    if type(value) is int:
+        return value
     return math.ceil(seconds(value))

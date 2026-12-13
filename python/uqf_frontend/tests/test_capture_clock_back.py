@@ -90,3 +90,20 @@ def test_the_host_clock_check_sees_a_change_within_a_day(monkeypatch):
     finally:
         monkeypatch.undo()
         time.tzset()
+
+
+def test_recomputed_display_time_is_not_a_new_row():
+    log = [usage(at(1, 30), 1)]
+    cap = UsageCapture(FakeFleet({"rdb1": q(log)}), MemorySink(), clock_changed=lambda: True)
+    assert cap.capture_once().total == 1
+    log[0] = log[0] | {"time": "2026-10-25T01:30:00Z"}
+    assert cap.capture_once().total == 0
+
+
+def test_two_hour_rollback_keeps_early_rows():
+    log = [usage(at(2, 59), 1)]
+    cap = UsageCapture(FakeFleet({"rdb1": q(log)}), MemorySink(), clock_changed=lambda: True)
+    assert cap.capture_once().total == 1
+    log.append(usage(at(1, 5), 2))
+    assert cap.capture_once().total == 1
+    assert cap.capture_once().total == 0
