@@ -183,6 +183,16 @@ def test_the_json_refill_says_its_source_version_is_unnamed(monkeypatch):
     assert found[0]["command"].endswith("--to 2026-09-13T10:20:00")
 
 
+def test_the_refill_command_names_the_runtime_it_was_asked_under(monkeypatch):
+    """V02: pasted bare, it filled the default runtime's HDB while the gap stayed open."""
+    monkeypatch.setattr(gaps_cli, "_utc_today", lambda: date(2026, 9, 20))
+    monkeypatch.setenv("UQS_RUNTIME", "crypto")
+    found, _ = gaps_cli.refills([_HOLE], {"hdb_fx_markouts_backfill": None})
+    assert found[0]["command"].startswith(
+        "uqs --runtime crypto job backfill hdb_fx_markouts_backfill"
+    )
+
+
 def test_the_cli_says_when_nothing_can_refill_the_gap(monkeypatch):
     result = _gaps_cli(monkeypatch, [_HOLE], [])
     assert "cannot be refilled from here" in result.output

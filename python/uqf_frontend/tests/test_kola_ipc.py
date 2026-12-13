@@ -72,6 +72,14 @@ def test_route_sends_the_program_as_something_q_can_value(q_port):
     assert out == 42
 
 
+def test_route_sends_an_argument_less_program_as_a_plain_expression(q_port):
+    """`value` of a one-item list throws 'length on KDB-X (PeachQ accepts it),
+    which took /catalog and every /query down on the stack's default
+    interpreter: the SCHEMA program has no argument, so it goes as the bare
+    char vector, not as `enlist` of it."""
+    assert KolaGateway(Settings(port=q_port)).route("1+41", (), ["rdb"]) == 42
+
+
 def test_an_unreachable_gateway_is_unavailable_not_rejected(q_port, unused_port):
     """Nothing is listening, so the query was never judged. Reporting it as
     rejected would send the operator to debug a query that is fine."""
@@ -390,6 +398,10 @@ def test_browse_brings_back_the_cap_the_policy_set(browse_port):
         ("error: query did not return prior to eod reload", GatewayReloading),
         ("service not available", QueryRejected),
         ("type", QueryRejected),
+        ("error: query has exceeded specified timeout value", QueryTimedOut),
+        # a name or message that merely contains "timeout" is not the timeout firing (Y02)
+        ('Internal Server Error - "timeouts"', QueryRejected),
+        ("no timeout configured for this source", QueryRejected),
     ],
 )
 def test_q_error_text_is_classified_into_what_the_operator_does_next(text, kind):
@@ -399,7 +411,7 @@ def test_q_error_text_is_classified_into_what_the_operator_does_next(text, kind)
 
 
 def test_classification_ignores_case():
-    assert isinstance(_classify(Exception("TIMEOUT")), QueryTimedOut)
+    assert isinstance(_classify(Exception("QUERY TIMEOUT")), QueryTimedOut)
 
 
 # ----------------------------------------------------------------- KolaFleet
@@ -453,3 +465,36 @@ def test_probe_reports_an_unreachable_address(q_port, unused_port):
 def test_the_process_names_are_the_configured_ones_in_order(q_port):
     fleet = _fleet(q_port, Process("hdb1", "localhost", 1))
     assert fleet.processes == ("rdb1", "hdb1")
+
+
+def test_a_query_that_outruns_the_frontends_timeout_is_a_timeout_not_an_outage(q_port):
+    """kola words its own read timeout as EAGAIN ("Resource temporarily
+    unavailable"), which was claimed as a dropped connection: a 503 'will be
+    reopened' for a query that was only slow (Y02)."""
+    gw = KolaGateway(Settings(port=q_port, timeout=1))
+    with pytest.raises(QueryTimedOut, match="UQF_FRONTEND_TIMEOUT_SECONDS"):
+        gw.call('{[x] system"sleep 3"; x}', 1)
+
+
+def test_a_fleet_call_leaves_no_connection_open(start_q):
+    """A per-call client parked its handle in an idle pool and was dropped in
+    a reference cycle: the socket stayed open until a full GC, and a process
+    holds only 16 on the community licence (O01)."""
+    import gc
+
+    def handles(port: int) -> int:
+        # the counting client's own handle is in the count, the same each time
+        return KolaGateway(Settings(port=port)).call("{count key .z.W}", 0)
+
+    with start_q("-q") as port:
+        gc.collect()
+        gc.disable()
+        try:
+            fleet = _fleet(port)
+            before = handles(port)
+            for _ in range(3):
+                assert fleet.one("rdb1", "{x}", 1).ok
+            assert fleet.probe("localhost", port, "{x}", 1).ok
+            assert handles(port) == before
+        finally:
+            gc.enable()

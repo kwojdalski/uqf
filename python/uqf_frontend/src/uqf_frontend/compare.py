@@ -232,6 +232,8 @@ def run(settings: Settings, req: Any, types: Mapping[str, QType] | None = None) 
             filters=filters, limit=min(req.limit, settings.max_rows),
             source_version=req.source_version,
             partition=req.slice, **settings.uqs_login,
+            # the stack the frontend serves, wherever it was started (V01)
+            base_port=settings.facts().base_port if settings.stack_root else None,
             # killed inside the browser's own wait, so it sees a 504, not an
             # anonymous timeout while q runs on (#2529)
             timeout=settings.lifecycle_timeout,

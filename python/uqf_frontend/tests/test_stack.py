@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from uqf_frontend import stack
+from uqf_frontend import procfile, stack
 from uqf_frontend.config import Settings
 from uqf_frontend.stack import DEFAULT_BASE_PORT, GATEWAY_PORT_OFFSET, Process, StackFacts
 from uqs import paths as stack_paths
@@ -103,6 +103,30 @@ def test_the_facts_come_from_the_bootstrapped_stack(tmp_path, monkeypatch):
         Process("gateway1", "gw.internal", 7007),
     )
     assert s.stack_root == root
+
+
+def test_a_profile_start_decides_the_fleet_not_the_startwithall_column(tmp_path):
+    """A profile starts the processes it resolves to, startwithall=0 ones
+    included, and not the rest: the fan-out is the deployment set it recorded,
+    and a process outside it is not 'down unexpectedly' (N03)."""
+    root = _root(tmp_path)
+    paths = _bootstrapped(
+        root,
+        7000,
+        _row("localhost", "{KDBBASEPORT}+2", "rdb", "rdb1"),
+        _row("localhost", "{KDBBASEPORT}+7", "gateway", "gateway1"),
+        _row("localhost", "{KDBBASEPORT}+20", "streaming", "superbook1", "0"),
+        _row("localhost", "{KDBBASEPORT}+21", "streaming", "posbook1", "1"),
+    )
+    assert [p.name for p in stack.derive(root).processes] == ["rdb1", "gateway1", "posbook1"]
+    before = stack.current(root)
+    paths.generated_deployment.parent.mkdir(parents=True, exist_ok=True)
+    paths.generated_deployment.write_text("rdb1\ngateway1\nsuperbook1\n")
+    facts = stack.current(root)
+    assert facts is not before, "a new deployment file is read again"
+    assert [p.name for p in facts.processes] == ["rdb1", "gateway1", "superbook1"]
+    declared = procfile.read(paths.generated_procs, 7000, facts.deployment)
+    assert {d.procname for d in declared if d.start_with_all} == {"rdb1", "gateway1", "superbook1"}
 
 
 def test_before_the_first_bootstrap_the_runtimes_base_port_is_used(tmp_path):

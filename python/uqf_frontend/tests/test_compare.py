@@ -747,7 +747,7 @@ def test_the_view_reads_q_s_own_document_from_fixture_targets(registry, tmp_path
                 time.sleep(0.05)
 
     @contextmanager
-    def reached(name, user, passwd, paths=None):
+    def reached(name, user, passwd, paths=None, base_port=None):
         yield sides[name]
 
     monkeypatch.setattr(uqs_diff, "reach", reached)

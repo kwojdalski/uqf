@@ -331,7 +331,7 @@ def bounded_worker(
             "optional: a quality check that fails a window on bad rows - write "
             f".qpipe.job.{worker}.quality_check and declare it as the worker's `check`, as "
             "src/etl/workers/demo_deals_backfill.q does, or "
-            f"`uqs job remove {name}` and scaffold again with --check"
+            f"`uqs job remove {worker}` and scaffold again with --check"
         )
     actions.append(
         FileAction(

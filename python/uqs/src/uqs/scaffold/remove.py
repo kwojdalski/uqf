@@ -179,6 +179,8 @@ def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:
     kept: set[str] = set()
     # The table a source this takes reads: once the source goes, nothing names it.
     source_reads: tuple[str, ...] = ()
+    #: A source this takes away, by name; a twin shares it with its streaming job (C09).
+    sources: set[str] = set()
 
     if fn == BOUNDED:
         tables = list(declared_outputs(fields, job)[:1])
@@ -201,6 +203,7 @@ def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:
                 removal.deletes.append(src_file)
                 gone.add(src_file)
                 names.add(source[0])
+                sources.add(source[0])
             else:
                 # NAME is the source's name too: something else reads it, so
                 # its mentions are that reader's.
@@ -260,7 +263,10 @@ def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:
     for page in (STACK_PAGE, SHOWCASE_PAGE):
         edit(removal, repo_root, page, lambda t: without_stubs(t, proc))
     refuse_written(removal.deletes, repo_root, force, proven, exact)
-    return _with_references(removal, repo_root, names - kept, {job})
+    # A twin's source is named for its streaming job, which stays: its lines are right, so
+    # only the source's own spellings are searched for what the removal leaves stale (C09).
+    shared = sources & living
+    return _with_references(removal, repo_root, names - kept - shared, {job}, shared)
 
 
 def _leftovers_removal(repo_root: Path, name: str, force: bool) -> Removal | None:
@@ -324,11 +330,17 @@ def _leftovers_of(repo_root: Path, name: str, job: str, force: bool) -> Removal 
 
 
 def _with_references(
-    removal: Removal, repo_root: Path, names: set[str], jobs: set[str] | None = None
+    removal: Removal,
+    repo_root: Path,
+    names: set[str],
+    jobs: set[str] | None = None,
+    sources: set[str] | None = None,
 ) -> Removal:
-    """`removal`, with every line its edits leave still naming one of `names`
-    or calling into one of `jobs`' namespaces."""
-    removal.references = stale_references(repo_root, names, removal.deletes, removal.rewrites, jobs)
+    """`removal`, with every line its edits leave still naming one of `names`,
+    calling into one of `jobs`' namespaces or reading one of `sources`."""
+    removal.references = stale_references(
+        repo_root, names, removal.deletes, removal.rewrites, jobs, sources
+    )
     return removal
 
 

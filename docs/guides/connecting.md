@@ -8,7 +8,7 @@ expression it opens an interactive session.
 
 ```bash
 uqs query rdb1 "select from trade"             # rdb1 directly, as typed
-uqs query "select count i by sym from trade"   # .gw.syncexec[...;`rdb`hdb]
+uqs query "select from trade where sym=`EURUSD" # .gw.syncexecj[...;`rdb`hdb;join]
 uqs query "select from trade" --servers hdb    # history only
 uqs query "tables[]" --no-gateway              # the gateway's own tables[]
 uqs query                          # a session on gateway1, every line routed
@@ -33,9 +33,15 @@ uqs query rdb1 "count trade" --user ops --password-env Q_PW
 ### Through the gateway
 
 The gateway holds no tables of its own, so `uqs` routes what you send it. The
-expression runs on the RDB and HDB through TorQ's `.gw.syncexec`, and their
-results are joined. `--servers` names other process types. Three things are not
-routed:
+expression runs on the RDB and HDB through TorQ's `.gw.syncexecj`, and their
+results are joined: tables are appended with every column kept (the HDB's carry
+`date`, the RDB's do not), and lists are concatenated. An answer that is one
+atom, dictionary or keyed table per server - `count trade`,
+`select count i by sym from trade` - is a per-server aggregate that no join can
+combine for every query, so the gateway refuses it. Ask one server
+(`--servers rdb`, `--servers hdb`) or the process (`uqs query rdb1 ...`), or
+return a plain table and total it yourself. `--servers` names other process
+types. Three things are not routed:
 
 - A `.gw.*` call of your own and a `\` system command are sent as typed.
 - An in-place change is refused, because routed it would change the RDB's live

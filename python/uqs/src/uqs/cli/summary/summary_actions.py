@@ -9,12 +9,13 @@ about to act on, and a stopped process is one `s` away from running again.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 
 from uqs.cli.common.shared import _paths
 from uqs.cli.common.table_browser import RowAction
 from uqs.paths import UqsError
-from uqs.stack import runtime
+from uqs.stack import runtime, start_check
 
 #: (key, label, past tense, the stack.runtime function), looked up by name
 #: when it runs.
@@ -31,10 +32,24 @@ def act(verb: str, done: str, function: str, port: int | None, row: dict[str, st
     if not procname:
         raise UqsError("this table has no Process column - drop --columns to act on processes")
     run: Callable = getattr(runtime, function)
-    result = run(_paths(), procname, base_port=port, capture=True)
+    paths = _paths()
+    launches = function in ("start", "restart")
+    before = start_check.snapshot(paths, port) if launches else {}
+    since = time.time()
+    result = run(paths, procname, base_port=port, capture=True)
     if result.returncode != 0:
         said = (result.stderr or result.stdout or "").strip().splitlines()
         raise UqsError(f"{verb.lower()} {procname} failed: {said[-1] if said else 'no output'}")
+    if function == "stop" and "is not currently running" in (result.stdout or ""):
+        raise UqsError(f"stop {procname}: it was not running")
+    if launches:
+        # torq.sh returns once the process is forked, not once it is up (#2180): the same
+        # check `uqs start` makes, so a process that dies while loading is not "started"
+        failed = start_check.confirm(
+            paths, lambda: [procname], before, port, restarted=function == "restart", since=since
+        )
+        if failed:
+            raise UqsError(f"{verb.lower()} {procname}: {failed[0].why}")
     return f"{done} {procname}"
 
 

@@ -25,7 +25,7 @@ def running(port: int | None) -> set[str]:
     return alive.running(_paths(), base_port=port)
 
 
-def unfed_inputs(procs: str, port: int | None) -> None:
+def unfed_inputs(procs: str, port: int | None, profile: str | None = None) -> None:
     """Say so when what is being started subscribes to a table nothing
     running publishes.
 
@@ -47,8 +47,14 @@ def unfed_inputs(procs: str, port: int | None) -> None:
         if not names:
             return  # `start all` brings up every startwithall=1 producer too
         up = running(port)
+        # what the profile being started, or the stack's own, leaves unfed on purpose
+        unfed = deployment.left_unfed(_paths()) | (
+            profiles.unfed_inputs(profile.split(",")) if profile else frozenset()
+        )
         warnings = [
-            line for name in names for line in dependencies.unfed_inputs(name, up | set(names))
+            line
+            for name in names
+            for line in dependencies.unfed_inputs(name, up | set(names), unfed=unfed)
         ]
     except Exception as exc:  # noqa: BLE001 - see docstring: never block a start
         # loguru formats with str.format, not %-interpolation: the `%s` this

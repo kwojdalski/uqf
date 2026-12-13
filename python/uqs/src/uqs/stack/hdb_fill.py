@@ -46,6 +46,7 @@ def fill_hdb_partitions(
     schema: Path | None = None,
     strict: bool = False,
     holder: int | None = None,
+    wrote: list[str] | None = None,
 ) -> bool:
     """Write an empty copy of every declared table into every partition
     that lacks one, and every declared column into every table that lacks
@@ -85,6 +86,10 @@ def fill_hdb_partitions(
     `strict` is an operator's explicit write (`data check --apply`, `data seed`):
     no time limit - killing q mid-migration leaves the HDB half-written with its
     write lock held - and a failure raises UqsError instead of a warning (STACK3-5).
+
+    `wrote`, when given, collects the filler's report lines of what it changed: a
+    running HDB process holds the tables it loaded, so a caller that finds any
+    asks the readers to reload (#3509, X03).
     """
     hdb_root = (hdb if hdb is not None else paths.hdb_dir).absolute()
     if not hdb_root.is_dir():
@@ -155,4 +160,23 @@ def fill_hdb_partitions(
             for word in ("wrote", "filled", "added", "dropped", "legacy snapshot", "rewritten")
         ):
             log.info("hdb: {}", line.strip())
+            if wrote is not None:
+                wrote.append(line.strip())
     return True
+
+
+def reload_readers(paths: UqsPaths, base_port: int | None) -> None:
+    """After the bootstrap's fill wrote tables or columns, ask each running HDB process
+    to reload: it keeps answering from what it loaded, so a new job's table stays
+    invisible to it and to the gateway until something reloads it (#3509, X03). Never
+    fails a bootstrap; a process that is not up is left to load the filled HDB itself."""
+    from uqs.stack import hdb_alter  # here: hdb_alter imports stack.runtime, which imports this
+
+    try:
+        for reader in hdb_alter.reload_own_readers(paths, base_port):
+            if reader["outcome"] != "down":
+                log.info(
+                    "hdb: reload {}: {} {}", reader["process"], reader["outcome"], reader["detail"]
+                )
+    except Exception as exc:  # noqa: BLE001 - a reload must not stop a command
+        log.warning("could not ask the HDB processes to reload the filled HDB: {}", exc)
