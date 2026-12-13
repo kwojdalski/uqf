@@ -28,20 +28,24 @@ _SPEC.loader.exec_module(guard)
 SLEEPER = "import time; time.sleep(120)"
 
 
-def _fake_torq(root: Path) -> subprocess.Popen:
-    """A process whose command line names `root`'s torq.q, as TorQ's do."""
+def _fake_torq(root: Path, token: str | None = None) -> subprocess.Popen:
+    """A process whose command line names `root`'s torq.q, as TorQ's do. With a
+    token it carries the run's marker, as a process a test started does."""
     script = root / "lib" / "torq" / "torq.q"
+    env = {k: v for k, v in os.environ.items() if k != guard.MARKER}
+    if token:
+        env[guard.MARKER] = token
     return subprocess.Popen(
         [sys.executable, "-c", SLEEPER, str(script), "-stackid", "6999", "-procname", "rdb1"],
-        start_new_session=True,
-    )
+        start_new_session=True, env=env,
+    )  # fmt: skip
 
 
 @pytest.fixture
 def spawned():
     """Every stand-in a test starts, stopped whatever the test's outcome."""
     procs: list[subprocess.Popen] = []
-    yield lambda root: procs.append(_fake_torq(root)) or procs[-1]
+    yield lambda root, token=None: procs.append(_fake_torq(root, token)) or procs[-1]
     for proc in procs:
         proc.kill()
         proc.wait(timeout=10)
@@ -71,9 +75,19 @@ def test_leftovers_leave_out_what_ran_before_the_run(tmp_path, spawned):
     before_run = spawned(tmp_path)
     assert _listed(tmp_path, before_run.pid)
     before = guard.running(tmp_path)
-    during = spawned(tmp_path)
+    during = spawned(tmp_path, "run1")
     assert _listed(tmp_path, during.pid)
-    assert set(guard.leftovers(tmp_path, before)) == {during.pid}
+    assert set(guard.leftovers(tmp_path, before, "run1")) == {during.pid}
+
+
+def test_leftovers_leave_out_a_stack_another_session_starts_mid_run(tmp_path, spawned):
+    before = guard.running(tmp_path)
+    theirs = spawned(tmp_path)  # started during the run, but not by a test of it
+    other_run = spawned(tmp_path, "run2")
+    mine = spawned(tmp_path, "run1")
+    for proc in (theirs, other_run, mine):
+        assert _listed(tmp_path, proc.pid)
+    assert set(guard.leftovers(tmp_path, before, "run1")) == {mine.pid}
 
 
 def test_stop_ends_a_leftover(tmp_path, spawned):
@@ -141,6 +155,36 @@ def test_a_run_that_leaves_a_stack_fails_naming_it_and_stops_it(tmp_path, spawne
         assert developers.poll() is None and other.poll() is None, "others' left running"
     finally:
         guard.stop([p for p in guard.running(tmp_path) if p != developers.pid])
+
+
+def test_a_stack_started_mid_run_by_someone_else_is_left_alone(tmp_path):
+    (tmp_path / "conftest.py").write_text(CONFTEST)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    mid = tmp_path / "mid.py"
+    mid.write_text(  # a developer's stack, started from outside the run while it runs
+        "import subprocess, sys, pathlib\n"
+        "root = pathlib.Path(sys.argv[1])\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)',\n"
+        "    str(root / 'lib' / 'torq' / 'torq.q'), '-stackid', '6998'], start_new_session=True)\n"
+    )
+    (tmp_path / "test_leaks.py").write_text(
+        "import subprocess, sys, os\n"
+        "def test_passes():\n"
+        f"    env = {{k: v for k, v in os.environ.items() if k != {guard.MARKER!r}}}\n"
+        f"    cmd = [sys.executable, {str(mid)!r}, {str(tmp_path)!r}]\n"
+        "    subprocess.run(cmd, env=env, check=True)\n"
+    )
+    try:
+        done = subprocess.run(
+            [sys.executable, "-m", "pytest", "test_leaks.py", "-p", "no:cacheprovider",
+             "-p", "no:xdist", "-o", "addopts="],
+            cwd=tmp_path, capture_output=True, text=True, env=env, timeout=120, check=False,
+        )  # fmt: skip
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert "TorQ processes left running" not in done.stdout
+        assert guard.running(tmp_path), "the developer's stack was left running"
+    finally:
+        guard.stop(list(guard.running(tmp_path)))
 
 
 def test_a_run_that_leaves_nothing_passes(tmp_path):
