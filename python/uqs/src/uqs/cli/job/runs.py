@@ -36,8 +36,10 @@ from uqs.cli.common.shared import (
     job_app,
 )
 from uqs.cli.common.sorting import ReverseOpt, SortOpt, _sorted_items
+from uqs.cli.job.runs_window import overlaps
 from uqs.generated import q_facts
 from uqs.paths import UqsError
+from uqs.stack import rerun as stack_rerun
 from uqs.stack import runs as stack_runs
 
 #: What every `job runs` command needs: a runtime without it refuses them.
@@ -68,6 +70,8 @@ _RUN_COLUMNS = (
     "started_at",
     "ended_at",
 )
+#: A list's columns: the days a run over separate days was given, not only its span (#3481).
+_LISTED_COLUMNS = (*_RUN_COLUMNS, "dates")
 _FACT_COLUMNS = ("run_id", "dataset", "range_from", "range_to", "label", "text")
 
 
@@ -135,6 +139,8 @@ def _found(run_id: str, attach: str | None) -> tuple[list[dict], list[dict], Pat
 def _cell(value: object) -> str:
     """A ledger value for display: a null - a run that never finished has no
     counts - as blank. Text, never markup: a fact may hold `[/mnt/src]`."""
+    if isinstance(value, list):
+        return escape(" ".join(map(str, value)))
     return "" if value is None else escape(str(value))
 
 
@@ -187,43 +193,26 @@ def list_runs(
     runs that ended with work left too - stopped, partial or failed - which the
     same backfill command again resumes.
 
-    A time range keeps the runs whose window overlaps it, and the
+    A time range keeps the runs whose window overlaps it - a run of separate days (`--date`
+    twice or more) only on those days, which the `dates` column names - and the
     list takes every listing's flags: --export, --sort, --reverse, -i.
     """
     try:
         rows = _history(stack_runs.unfinished if unfinished else stack_runs.history, attach)
         if any(v is not None for v in (range_from, range_to, day, last)):
             window = timerange.resolve(range_from, range_to, day, last, open_ended=True)
-            rows = [r for r in rows if _overlaps(r, window)]
+            rows = [r for r in rows if overlaps(r, window)]
         rows = _sorted_items(rows, sort, reverse, _RUN_COLUMNS)
     except UqsError as exc:
         _die(exc)
-    _export([_record(r, _RUN_COLUMNS) for r in rows], export)
+    _export([_record(r, _LISTED_COLUMNS) for r in rows], export)
     if as_json:
-        emit({"runs": [_record(r, _RUN_COLUMNS) for r in rows]})
+        emit({"runs": [_record(r, _LISTED_COLUMNS) for r in rows]})
         return
     if unfinished:
-        _print("unfinished runs", rows, _RUN_COLUMNS, "no unfinished runs", interactive)
+        _print("unfinished runs", rows, _LISTED_COLUMNS, "no unfinished runs", interactive)
     else:
-        _print("runs", rows, _RUN_COLUMNS, "no runs recorded", interactive)
-
-
-def _overlaps(row: dict, window: timerange.TimeRange) -> bool:
-    """Whether a run's [range_from, range_to) meets `window`.
-
-    A run with no recorded range meets no window. q spells that null as JSON
-    `null` on PeachQ and as `""` on KDB-X (`.j.j` formats `string 0Np`), so
-    both are read as absent rather than parsed as a bound (#2471). A bound is
-    read as the ledger's own value, nine digits and all (#2864).
-    """
-    lo, hi = row.get("range_from"), row.get("range_to")
-    if not lo or not hi:
-        return False
-    start = stack_runs.ledger_moment(str(lo))
-    end = stack_runs.ledger_moment(str(hi), upper=True)
-    return (window.end is None or start < window.end) and (
-        window.start is None or end > window.start
-    )
+        _print("runs", rows, _LISTED_COLUMNS, "no runs recorded", interactive)
 
 
 @runs_app.command("upgrade", cls=needs_pipelines(_LEDGER, ChangesState))
@@ -279,7 +268,7 @@ def show(
             "facts": [_record(f, _FACT_COLUMNS) for f in facts],
             "logs": [str(state / "logs")] if state
             else [str(p) for p in stack_runs.log_files(_paths(), run[0])],
-            "rerun": stack_runs.rerun_command(run[0], attach, _writer(state, run[0]), facts)
+            "rerun": stack_rerun.rerun_command(run[0], attach, _writer(state, run[0]), facts)
             or None,
         })  # fmt: skip
         return
@@ -325,7 +314,7 @@ def _print_next_steps(
         console.print(
             "\n[bold]logs[/]   this run recorded no TorQ process - plain q logs to its console"
         )
-    command = stack_runs.rerun_command(run, attach, _writer(state, run), facts)
+    command = stack_rerun.rerun_command(run, attach, _writer(state, run), facts)
     if command:
         # Re-running IS the resume: coverage skips every window already covered.
         console.print(f"[bold]re-run[/] {escape(command)}", soft_wrap=True)
