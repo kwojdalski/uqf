@@ -336,3 +336,24 @@
     .qunit.assertTrue[(null batch 1) and not any null batch 0 2;"and does not fail the others"];
     .qt.support.assertApprox[batch 0;0.03781082;1e-7;"the priced one is the worked example"];
     .qunit.assertThrows[.qf.px.gk_price_delivered[1.1;1.12;.045;.02;.1;.75;;1b];0.5;"options: t_delivery must not be before t";"a delivery before expiry is still refused"]};
+
+.qt.qf.px.options.test_zero_vol_delta_at_a_forward_with_carry:{[t]
+    .qt.support.assertApprox[.qf.px.gk_delta_call[1;exp 0.05;0.05;0;0;1];0.5;1e-12;"roundoff in the log must not turn the ATM call into a digital"];
+    fwd:1.1*exp 0.03;
+    puts:.qf.px.gk_delta_put[1.1;fwd*0.99 1 1.01;0.05;0.02;0f;1];
+    .qt.support.assertApprox[puts;0 -0.5 -1f*exp -0.02;1e-12;"the forward put gets half of the discounted delta"]};
+
+.qt.qf.px.options.test_no_finite_implied_vol_at_the_upper_price_bound:{[t]
+    .qunit.assertTrue[null .qf.px.implied_vol[1;1;1;0;0;1;1b];"a call cannot be worth all of spot"];
+    .qunit.assertTrue[null .qf.px.implied_vol[1.2*exp -0.03;1.1;1.2;0.03;0.02;1;0b];"the put bound discounts the strike"];
+    .qunit.assertTrue[null .qf.px.implied_vol[1.1;1.1;1.2;0.03;0.02;1;1b];"the call bound discounts spot"]};
+
+.qt.qf.px.options.test_put_delta_keeps_the_far_tail:{[t]
+    delta:.qf.px.gk_delta_put[2.5;1;0;0;0.1;1];
+    .qunit.assertTrue[delta<0;"a put with a finite strike retains a negative delta"];
+    .qunit.assertEquals[delta;neg .qf.math.ncdf neg .qf.px.d1[2.5;1;0;0;0.1;1];"the directly computed normal tail"]};
+
+.qt.qf.px.options.test_bisection_is_invariant_to_quote_units:{[t]
+    premium:.qf.px.gk_call[1e-12;1e-12;0;0;0.3;1];
+    sigma:.qf.px.implied_vol[premium;1e-12;1e-12;0;0;1;1b];
+    .qt.support.assertApprox[sigma;0.3;1e-10;"small spot units still price a unique volatility"]};

@@ -16,27 +16,26 @@ from typing import Any
 
 import polars as pl
 
-from uqf_frontend import queries, status
+from uqf_frontend import instants, queries, status
 from uqf_frontend.errors import FrontendError
 from uqf_frontend.gateway import Gateway
-
-#: The instant text a status file carries: UTC to the nanosecond.
-_STAMP = "%Y-%m-%dT%H:%M:%S.%f"
+from uqf_frontend.routes.common import _wire
 
 
 def _instant(value: Any) -> str:
-    """`value` - a kola datetime, or none - as a status file spells an instant;
-    "" for none, and for q's end-of-time sentinel (a run still going)."""
-    if not isinstance(value, dt.datetime) or value.year >= 2262:
+    """Normalize both q timestamps and nanosecond wire values to UTC."""
+    if isinstance(value, dt.datetime):
+        value = value.isoformat()
+    if not isinstance(value, str) or value in ("", "inf", "-inf"):
         return ""
-    return value.strftime(_STAMP) + "000"
+    return instants.from_q(value)
 
 
 def _records(result: Any) -> list[dict[str, Any]]:
     if result is None:
         return []
     if isinstance(result, pl.DataFrame):
-        return result.to_dicts()
+        return _wire(result)  # to_dicts truncates timestamp columns to microseconds
     return list(result)
 
 
@@ -64,14 +63,11 @@ def ledger_rows(
             f"the run ledger could not be read ({exc}): only each worker's last run is drawn"
         ]
     known = {str(s.run_id).lower() for s in statuses if s.run_id}
-    held = {(s.worker, s.range_from[:19], s.range_to[:19]) for s in statuses}
+    held = {(s.worker, s.range_from, s.range_to) for s in statuses}
     rows = []
     for run in runs:
         start, end = _instant(run["range_from"]), _instant(run["range_to"])
-        if (
-            str(run["run_id"]).lower() in known
-            or (str(run["worker"]), start[:19], end[:19]) in held
-        ):
+        if str(run["run_id"]).lower() in known or (str(run["worker"]), start, end) in held:
             continue
         if not (start and end) or run["status"] not in ("completed", "failed", "running"):
             continue

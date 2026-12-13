@@ -650,12 +650,12 @@ capture = UsageCapture(KolaFleet(settings), JsonlSink(Path("captured")))
 capture.capture_once()  # safe to call repeatedly, on any scheduler
 ```
 
-The ordering is deliberately dull and follows the publish-before-checkpoint
-rule: fetch everything strictly newer than the watermark, append to the sink,
-and advance the watermark **only after the append succeeds**. A failed write
-keeps the old watermark so the next pass retries the same rows rather than
-losing them, and because the fetch filters strictly greater, a successful pass
-captures each row exactly once.
+Each poll includes the newest archived timestamp so a row that arrives later
+with that same timestamp is still captured. It subtracts the archived count of
+each matching row, then appends the remaining rows to the sink. The watermark
+and counts advance **only after the append succeeds**, so a failed write can be
+retried. The batch limit allows room for the replayed rows and keeps timestamp
+groups together.
 
 The API runs it itself, in a daemon thread started and stopped with the app,
 every `UQF_FRONTEND_CAPTURE_INTERVAL_SECONDS` (900), once

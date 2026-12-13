@@ -577,3 +577,8 @@ def test_partition_is_refused_naming_slice(monkeypatch):
     assert (
         "`--partition` is now `--slice` (the coverage slice); a date partition is `--date`" in said
     )
+
+
+def test_one_multibyte_character_is_already_a_q_string():
+    assert data_diff._q_text("é") == '"é"'
+    assert data_diff._q_text("x") == 'enlist "x"'

@@ -255,12 +255,15 @@ def next_runs(
             if _fires(cron, where, t):
                 out.append(local)
             t += timedelta(minutes=1)
-        elif not day_ok:
-            # to the last hour of the local day at most: a 23-hour day must not be overshot
-            left = 24 * 60 - (local.hour * 60 + local.minute)
-            t += timedelta(minutes=max(left - 60, 1))
-        elif local.hour not in cron.hours:
-            t += timedelta(minutes=60 - local.minute)
+        elif not day_ok or local.hour not in cron.hours:
+            # Skip only across a constant UTC offset. A transition can remove
+            # two hours (Troll) or only half an hour (Lord Howe).
+            left = 60 - local.minute if day_ok else (24 - local.hour) * 60 - local.minute
+            target = t + timedelta(minutes=left)
+            if target.astimezone(where).utcoffset() != local.utcoffset():
+                t += timedelta(minutes=1)
+            else:
+                t = target
         else:
             if _fires(cron, where, t):
                 out.append(local)

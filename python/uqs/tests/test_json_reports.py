@@ -336,3 +336,16 @@ def test_query_export_csv_writes_the_values_the_json_writes(monkeypatch, tmp_pat
         "inf,inf,5.0,inf",
         ",,6.0,",
     ]
+
+
+@needs_q
+def test_large_longs_with_infinities_remain_exact_in_json_and_csv(tmp_path):
+    from uqs.stack.table_export import _csv_values
+
+    frame = _through_kola(
+        tmp_path, qjson.carried("([] n:9007199254740993 -9007199254740993 0W -0W 0N 0)")
+    )
+    rows = json_out.plain(json_out.Verbatim(frame))
+    values = [9007199254740993, -9007199254740993, "inf", "-inf", None, 0]
+    assert [r["n"] for r in rows] == values
+    assert _csv_values(frame)["n"].to_list() == [None if v is None else str(v) for v in values]

@@ -61,7 +61,11 @@
 / @return the P&L, in quote currency
 / @throws error naming pnl when a side is not 1 or -1
 / @eg .qf.port.pnl[1000000;1.1000;1.1050;1]  -> 5000f
-.qf.port.pnl:{[notional;entry_rate;exit_rate;side] .qf.util.require_sides[`pnl;side]; side*notional*(exit_rate-entry_rate)};
+.qf.port.pnl:{[notional;entry_rate;exit_rate;side]
+    .qf.util.require_sides[`pnl;side];
+    / Promote short and int quotes before the difference and the notional product.
+    if[(abs type exit_rate) in 5 6h; exit_rate:"j"$exit_rate];
+    side*notional*(exit_rate-entry_rate)};
 
 / Forward premium/discount implied by spot vs. an outright, as a decimal
 / return: (F-S)/S. Positive means the base currency trades forward at a
@@ -144,11 +148,12 @@
     if[0=count outcomes; '"var_historical: no non-null P&L outcome to take a percentile of"];
     n:count outcomes;
     sorted:asc outcomes;
-    / The epsilon is for floating point: (1-0.9)*10 is 0.9999999999999998,
-    / and floor of that picked the worst outcome instead of the next one.
-    raw_idx:floor 1e-9+((1-confidence)*n);
-    clamped_low:0|raw_idx;
-    idx:(n-1)&clamped_low;
+    / floor((1-confidence)*n) = n-ceiling(confidence*n). Compare the
+    / confidence to the rank fraction itself: 0.07*100 rounds above 7,
+    / but 7%100 is exactly the requested confidence. No fixed epsilon.
+    lower_rank:floor confidence*n;
+    above:0<confidence-(lower_rank%n);
+    idx:n-(lower_rank+above);
     neg sorted idx};
 
 \d .

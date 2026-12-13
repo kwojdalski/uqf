@@ -272,3 +272,21 @@ def test_last_outcome_reads_only_the_tail(cron_dir):
     assert out.stat().st_size > runs.TAIL_BYTES
     last = runs.last_outcome("syn")
     assert last is not None and last["exit_code"] == len(lines) - 1
+
+
+@pytest.mark.parametrize("extra", [0, 500])
+def test_outcome_at_or_across_tail_boundary(tmp_path, monkeypatch, extra):
+    def record(day):
+        return (
+            json.dumps(
+                {"started": f"2026-01-0{day}T00:00:00+00:00", "exit_code": day, "args": "x" * extra}
+            )
+            + "\n"
+        )
+
+    tail = record(3) + record(2)
+    monkeypatch.setattr(runs, "TAIL_BYTES", len(tail) if not extra else len(record(2)) + 10)
+    entries.outcomes_path("test", tmp_path).write_text(record(1) + tail)
+    outcome = runs.last_outcome("test", tmp_path)
+    assert outcome is not None
+    assert outcome["exit_code"] == 3

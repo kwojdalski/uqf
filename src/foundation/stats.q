@@ -78,7 +78,13 @@
 / @param x a number or a numeric vector
 / @return x rounded to whole numbers, as longs; a null stays null
 / @eg .qf.math.round_half_away -2.5 0.5 1.4 2.5  -> -3 1 1 3
-.qf.math.round_half_away:{[x] (signum x)*floor (0.5+abs x)};
+.qf.math.round_half_away:{[x]
+    if[(abs type x) in 1 4 5 6 7h; :"j"$x];
+    / Adding 0.5 can round a large odd whole number up to the next integer.
+    magnitude:abs x;
+    whole:floor magnitude;
+    up:0<=(magnitude-whole)-0.5;
+    (signum x)*(whole+up)};
 
 / Does a series not vary, once floating-point noise is set aside? A constant series has a variance of 0 in exact
 / arithmetic but of a few units in the last place in floats, and how many depends on the interpreter (var 40#0.3 is

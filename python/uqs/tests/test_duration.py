@@ -55,3 +55,13 @@ def test_a_number_that_is_not_finite_is_no_span_of_seconds(value):
     """#2520: TOML reads inf and nan as numbers; whole_seconds then overflowed."""
     with pytest.raises(duration.DurationError, match=r"a number of seconds, or a number and"):
         duration.whole_seconds(value)
+
+
+def test_decimal_multiplication_cannot_hide_a_subnanosecond_remainder():
+    with pytest.raises(duration.DurationError, match="finer"):
+        duration.nanoseconds("1." + "0" * 28 + "1s")
+
+
+def test_timeout_rounds_up_before_any_float_conversion():
+    assert duration.whole_seconds("16777216.000000001s") == 16777217
+    assert duration.whole_seconds(9007199254740993) == 9007199254740993

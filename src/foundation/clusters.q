@@ -40,8 +40,10 @@
 / @eg .qf.math.shrink[3;1;10f;2f]  ->  8f
 .qf.math.shrink:{[n;k;x;baseline]
     denom:n+k;
+    / Zero strength needs no prior, even when the prior is missing.
+    weighted_prior:?[(k=0) and null baseline;0f;("f"$k)*baseline];
     / 0%0 is a null, and a null estimate is no estimate: the prior stands
-    baseline^(((n*x)+(k*baseline))%denom)}
+    baseline^(((n*x)+weighted_prior)%denom)}
 
 / Fit a standardisation: each feature's mean, and the scale it is divided by. Features that share a pool name are one
 / quantity measured several times (a markout at each horizon) and share ONE scale - the root of their mean
@@ -99,7 +101,13 @@
     n:count first z;
     / no points: flip of k empty distance lists is not a table of rows, and asc each of it 'typed
     if[0=n; :([] segment:`long$(); distance:`float$(); margin:`float$(); confidence:`float$())];
-    dist:{[z;c] sqrt sum (z-c)*(z-c)}[z] each centroids;
+    / Scale each displacement before squaring: a norm can be representable
+    / even when its square overflows or underflows. Leave zero vectors zero.
+    dist:{[z;c]
+        gap:z-c;
+        scale:max abs gap;
+        unit:gap%\:?[scale=0;1f;scale];
+        scale*sqrt sum unit*unit}[z] each centroids;
     by_point:flip dist;
     d1:min dist;
     second:$[1<count centroids; (asc each by_point)[;1]; n#0n];

@@ -629,3 +629,11 @@ def test_status_calls_an_entry_whose_run_holds_its_lock_running(cron_dir):
         fcntl.flock(handle, fcntl.LOCK_EX)
         assert runs.status(e, at("2026-11-27T12:30"))["state"] == "running"
     assert runs.status(e, at("2026-11-27T12:30"))["state"] == "overdue"
+
+
+def test_short_day_does_not_jump_over_monday_midnight():
+    cron = schedule.parse("0 0 * * mon")
+    start = datetime(2026, 3, 28, 23, 59, tzinfo=UTC)
+    assert schedule.next_runs(cron, "Antarctica/Troll", start, 1) == [
+        datetime(2026, 3, 29, 22, tzinfo=UTC)
+    ]

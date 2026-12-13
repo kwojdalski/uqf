@@ -500,3 +500,15 @@
     tp:.qt.qpipe.event_tape.tape[`trade`trade`trade;1 -1 1;3 1 2];
     .qunit.assertEquals[.qf.mkt.signed_trade_flow tp;4f;"a float, whatever the size type"];
     .qunit.assertEquals[.qf.mkt.signed_trade_flow tp;last exec cum_flow from .qf.mkt.cumulative_trade_flow tp;"the last of the cumulative series"]};
+
+.qt.qpipe.event_tape.test_signed_trade_flow_widens_ints_before_summing:{[t]
+    tp:.qt.qpipe.event_tape.tape[`trade`trade;1 1i;2000000000 2000000000i];
+    .qunit.assertEquals[.qf.mkt.signed_trade_flow tp;4000000000f;"the sum of two int clips exceeds the int range"];
+    .qunit.assertEquals[.qf.mkt.signed_trade_flow tp;last exec cum_flow from .qf.mkt.cumulative_trade_flow tp;"total agrees with running flow"]};
+
+.qt.qpipe.event_tape.test_volume_clock_slack_is_bounded:{[t]
+    .qunit.assertEquals[.qf.mkt.complete_buckets[1000000000f;1f];1000000000;"a billion units fill exactly a billion buckets"];
+    .qunit.assertEquals[.qf.mkt.complete_buckets[sum 6#0.1;0.1];6;"roundoff at 0.6 still counts"];
+    tp:.qt.qpipe.event_tape.tape[2#`trade;2#1;4999.999998 0.000002];
+    .qunit.assertEquals[last .qf.mkt.bucket_closes[sums tp`size;1f;5000];1;"the final bucket needs the final trade"];
+    .qunit.assertEquals[last (.qf.mkt.volume_buckets[tp;1f])`end_time;last tp`time;"VPIN uses the same close"]};

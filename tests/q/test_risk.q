@@ -136,3 +136,14 @@
     .qunit.assertThrows[.qf.port.var_parametric[1000000;;1%252;0.95];0n;"var_parametric: vol must be a non-negative*";"a null vol"];
     .qunit.assertThrows[.qf.port.var_parametric[1000000;0.10;;0.95];0n;"var_parametric: t is null*";"a null horizon"];
     .qunit.assertEquals[.qf.port.var_parametric[1000000;0f;1%252;0.95];0f;"a zero vol is no risk, not an error"]};
+
+.qt.qf.port.risk.test_pnl_widens_ints_before_multiplying:{[t]
+    .qunit.assertEquals[.qf.port.pnl[1000000000i;100i;105i;1i];5000000000;"the five-point gain exceeds the int range"];
+    .qunit.assertEquals[.qf.port.pnl[1000000000i;100i;105 95i;-1i];-5000000000 5000000000;"short positions keep the sign of each move"]};
+
+.qt.qf.port.risk.test_var_separates_an_exact_percentile_from_its_neighbours:{[t]
+    p:-100 -1 0 1 2 3 4 5 6 7f;
+    .qunit.assertEquals[.qf.port.var_historical[p;0.90000000005];100f;"above 90% selects the worst loss"];
+    .qunit.assertEquals[.qf.port.var_historical[p;0.9];1f;"90% itself selects the next loss"];
+    .qunit.assertEquals[.qf.port.var_historical[p;0.89999999995];1f;"below 90% retains that loss"];
+    .qunit.assertEquals[.qf.port.var_historical[neg 1+til 100;0.07];7;"0.07 times 100 rounds just above seven"]};

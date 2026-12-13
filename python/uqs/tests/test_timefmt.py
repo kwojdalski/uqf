@@ -109,3 +109,9 @@ def test_a_time_of_day_later_than_now_is_yesterdays(monkeypatch):
     monkeypatch.setattr(timefmt, "datetime", JustAfterMidnight)
     assert timefmt.timestamp("23:59:59", naive="utc") == "2026-12-06T23:59:59+00:00"
     assert timefmt.timestamp("00:00:01", naive="utc") == "2026-12-07T00:00:01+00:00"
+
+
+@pytest.mark.parametrize("zone", ["+2530", "-01:60"])
+def test_invalid_zone_is_left_unformatted(zone):
+    raw = "2026.01.01D00:00:00" + zone
+    assert timestamp(raw) == raw

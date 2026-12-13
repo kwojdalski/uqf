@@ -342,7 +342,7 @@ def resolve(
                 )
             return TimeRange(start, end)
         span = parse_duration("--last", "" if last is None else last)
-        end = (now or datetime.now(UTC)).astimezone(UTC)
+        end = _held("--last", last, (now or datetime.now(UTC)).astimezone(UTC))
         try:
             return TimeRange(_held("--last", last, end - span), end, span)
         except OverflowError:

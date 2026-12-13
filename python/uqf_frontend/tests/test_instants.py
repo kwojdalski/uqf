@@ -321,3 +321,14 @@ def test_an_offset_with_seconds_is_refused_not_read_a_second_out(raw):
 def test_a_fraction_of_the_time_of_day_is_still_read():
     assert instants.canonical("2026-09-15T09:30:00.123+02:00") == "2026-09-15T07:30:00.123000000Z"
     assert instants.canonical("20260915T093000.5Z") == "2026-09-15T09:30:00.500000000Z"
+
+
+@pytest.mark.parametrize("day", ["2026-W01-1", "2026W011"])
+def test_week_dates_keep_nanoseconds(day):
+    assert instants.canonical(day + "T00:00:00.000000001Z") == "2025-12-29T00:00:00.000000001Z"
+
+
+@pytest.mark.parametrize("offset", ["+00:00:00.5", "-000000,000000001"])
+def test_subsecond_only_offset_is_not_utc(offset):
+    with pytest.raises(instants.InstantRefused, match="offset with seconds"):
+        instants.nanoseconds("2026-01-01T00:00:00" + offset)

@@ -449,3 +449,9 @@ def test_the_timestamps_of_a_local_time_process_are_shifted_to_utc(tmp_path):
         "exec time from " + ops.USAGE + "[0]",
     )
     assert plain == ",2026.01.01D10:00:00.000000000", plain
+
+
+def test_usage_row_cannot_replace_its_actual_process():
+    fleet = FakeFleet({"rdb1": [{"source_process": "other", "time": dt.datetime(2026, 9, 15, 10)}]})
+    body = client_with(fleet=fleet).get("/ops/usage").json()
+    assert body["rows"][0]["source_process"] == "rdb1"

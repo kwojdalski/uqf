@@ -88,3 +88,9 @@ def test_importing_portexpr_loads_no_other_uqs_module():
         [sys.executable, "-c", probe], capture_output=True, text=True, check=True
     ).stdout.strip()
     assert out == "[]"
+
+
+def test_unreadable_integer_does_not_break_port_resolution():
+    digits = "9" * 4400
+    for cell in (digits, "{BASE}", "{PORT}+" + digits):
+        assert portexpr.resolve(cell, {"BASE": digits, "PORT": "6000"}) is None

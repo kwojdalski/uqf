@@ -490,3 +490,11 @@ def test_a_run_over_separate_days_lists_its_days_and_a_range_none(tmp_path, path
     assert done.returncode == 0, done.stdout + done.stderr
     found = {r["worker"]: r["dates"] for r in runs.history(paths, directory=tmp_path)}
     assert found == {"days_run": ["2026-12-01", "2026-12-03"], "plain_run": []}
+
+
+def test_ledger_rounds_only_fractional_digits():
+    base = datetime(2026, 1, 1, 0, 0, 0, 123456, tzinfo=UTC)
+    assert runs.ledger_moment("2026-01-01T00:00:00.123456Z", upper=True) == base
+    assert runs.ledger_moment(
+        "2026-01-01T01:00:00.123456001+01:00", upper=True
+    ) == base + timedelta(microseconds=1)
