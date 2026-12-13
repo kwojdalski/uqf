@@ -394,6 +394,22 @@ def test_edit_discards_an_invalid_copy_on_request(declared, tmp_path, monkeypatc
     assert declared.read_text() == HAND_WRITTEN and _log(declared) == []
 
 
+def test_edit_prints_the_refusal_as_text_not_markup(
+    declared, tmp_path, monkeypatch, capfd, terminal
+):
+    """Rich read each bracketed table in the guidance as a style tag and dropped
+    it; a `[/b]` in it died with a MarkupError (#3519)."""
+    _editor(tmp_path, monkeypatch, "s|^\\[targets.prod\\]|[target.prod]|")
+    r = uqs("target", "edit", input="n\n")
+    said = told(r, capfd)
+    assert "[targets.<name>]" in said and "[defaults]" in said, said
+    assert r.exit_code == 1 and "edit discarded" in said
+    _editor(tmp_path, monkeypatch, 's|^\\[defaults\\]|["[/b]"]|')
+    r = uqs("target", "edit", input="n\n")
+    assert r.exit_code == 1 and "MarkupError" not in repr(r.exception), told(r, capfd)
+    assert declared.read_text() == HAND_WRITTEN
+
+
 def test_edit_refuses_to_overwrite_a_change_made_meanwhile(declared, tmp_path, monkeypatch, capfd):
     script = tmp_path / "editor.sh"
     script.write_text(

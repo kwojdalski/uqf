@@ -1180,6 +1180,15 @@ def test_every_heartbeat_state_renders(monkeypatch, state):
 # ----------------------------------------------------------------- export
 
 
+def test_export_names_the_file_as_written_not_as_rich_markup(monkeypatch, tmp_path):
+    _patch(monkeypatch, listing, "list_items", result=[{"procname": "rdb1"}])
+    _patch(monkeypatch, table_export, "export_table")
+    target = tmp_path / "procs[final].csv"
+    result = runner.invoke(cli.app, ["process", "list", "--export", str(target)])
+    assert result.exit_code == 0
+    assert "procs[final].csv" in result.stdout.replace("\n", "")
+
+
 def test_export_writes_when_a_path_is_given(monkeypatch, tmp_path):
     _patch(monkeypatch, listing, "list_items", result=[{"procname": "rdb1"}])
     rec = _patch(monkeypatch, table_export, "export_table")

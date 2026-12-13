@@ -130,7 +130,7 @@ def log_(
             "outside uqs since the last change - the next change records it"
         )
     if not changes:
-        console.print(f"no changes recorded in {target_changelog.log_path(root)}")
+        console.print(f"no changes recorded in {target_changelog.log_path(root)}", markup=False)
         return
     table = Table(*_TITLES, "target", "what")
     for e in changes:

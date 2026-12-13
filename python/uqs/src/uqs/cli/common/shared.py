@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Annotated, NoReturn
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from uqs import paths as stack_paths
@@ -274,7 +275,7 @@ def _export(rows, export: Path | None) -> None:
     if json_requested():  # stdout is the one JSON document
         log.info("exported to {}", export)
         return
-    console.print(f"[green]exported to {export}[/]")
+    console.print(f"[green]exported to {escape(str(export))}[/]")
 
 
 def _procs(names: list[str] | None) -> str:
