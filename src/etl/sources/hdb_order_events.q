@@ -59,7 +59,7 @@
 .qpipe.source.hdb_order_events.query:{[h;range_from;range_to]
     f:{[from_ts;to_ts]
         `time xasc select time, source_time, topic, partition, offset, venue, sym, order_id, cl_ord_id, orig_cl_ord_id, parent_id, exec_id, exec_type, ord_status, side, order_qty, price, last_qty, last_px, cum_qty, text from `order_events
-            where date within `date$(from_ts;to_ts), time>=from_ts, time<to_ts};
+            where date within (-1 1)+`date$(from_ts;to_ts), time>=from_ts, time<to_ts};
     `order_events`order_events_before!(.qetl.source.ipc[h;f;range_from;range_to];
         .qetl.source.ipc[h;f;range_from-.qpipe.source.hdb_order_events.reach[];range_from])}
 

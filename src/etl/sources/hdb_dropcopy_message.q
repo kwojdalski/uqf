@@ -47,7 +47,7 @@
     owned:.qpipe.source.hdb_dropcopy_message.topics[];
     .qetl.source.ipc_call[h;{[from_ts;to_ts;owned]
         `time xasc select time, topic, partition, offset, broker_time, payload from `kafka_message
-            where date within `date$(from_ts;to_ts), time>=from_ts, time<to_ts, topic in owned
+            where date within (-1 1)+`date$(from_ts;to_ts), time>=from_ts, time<to_ts, topic in owned
       };(range_from;range_to;owned)]}
 
 / The fixture's records on 2026.10.09: a new order and its fill (the fill delivered twice), a rejected
