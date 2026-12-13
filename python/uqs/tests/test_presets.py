@@ -116,6 +116,20 @@ def test_a_repeated_option_clashes_and_a_repeatable_one_does_not():
     assert execute.clashes(params, ["job"], ["job"]) == [], "an argument's name is not an option"
 
 
+def test_an_option_saved_in_clicks_attached_short_form_clashes_too():
+    class P:
+        opts, secondary_opts, multiple, count = ["--lines", "-l"], [], False, False
+
+    for saved, extra in [
+        (["-l5"], ["--lines", "7"]),
+        (["--lines", "5"], ["-l7"]),
+        (["-l", "5"], ["-l7"]),
+    ]:
+        assert execute.clashes([P], saved, extra) == ["--lines/-l"], (saved, extra)
+    assert execute.clashes([P], ["-l5"], ["--other", "-x7"]) == []
+    assert execute.clashes([P], ["-3"], ["-l7"]) == [], "a negative number is not an option"
+
+
 # --- the command ----------------------------------------------------------------------------------
 
 
