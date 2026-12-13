@@ -23,7 +23,7 @@ from typer.testing import CliRunner
 from uqs import cli
 from uqs.attach import backfill_audit, backfill_owner, config
 from uqs.attach import backfill_plan as planning
-from uqs.stack import backfill, no_lock
+from uqs.stack import backfill, no_lock, rehearsal_outcome
 
 FROM = datetime(2026, 9, 13, tzinfo=UTC)
 TO = datetime(2026, 9, 15, tzinfo=UTC)
@@ -119,7 +119,9 @@ def test_a_locked_run_passes_nothing_and_records_nothing(started):
     assert not (started["torqdata"] / "start_overrides.jsonl").exists()
 
 
-def test_a_plan_in_a_stack_records_nothing(started):
+def test_a_plan_in_a_stack_records_nothing(started, monkeypatch):
+    monkeypatch.setattr(rehearsal_outcome, "marks", lambda *a, **k: {})
+    monkeypatch.setattr(rehearsal_outcome, "require_ok", lambda *a, **k: None)
     result = CliRunner().invoke(cli.app, [*ARGV, "--mode", "plan", "--no-lock", "--reason", WHY])
     assert result.exit_code == 0, result.output
     assert not (started["torqdata"] / "start_overrides.jsonl").exists()

@@ -325,8 +325,9 @@
 
 / The books a window's trades are judged against, read where the market is mapped (the HDB): for each trade's sym, the latest book of each venue at or
 / before the trade and at or before each horizon after it (.qetl.mapped.tob_at) - exactly the instants the benchmarks ask about and no others, so the
-/ memory is proportional to the trades and never to the books. A benchmark reads the latest book at or before an instant, so these are the books the
-/ live job's buffer would have answered the same question with.
+/ memory is proportional to the trades and never to the books. A benchmark reads the latest USABLE book at or before an instant: book_of keeps
+/ only the books with both sides quoted, so a venue that withdrew a side is answered by its last two-sided book, within reach_before. The read
+/ takes the same (the `two_sided` match, limited to reach_before), so these are the books the live job's buffer would have answered with.
 / @param h an open handle to the HDB
 / @param syms the trades' syms
 / @param times the trades' times
@@ -338,7 +339,7 @@
 .qpipe.transform.exec_benchmark.books_at:{[h;syms;times;horizons;extra;read_from]
     probes:.qetl.mapped.probes[enlist each syms;times;horizons];
     probes:distinct probes,extra;
-    .qetl.mapped.read_books[h;probes;read_from;1;`all]}
+    .qetl.mapped.read_books_where[h;probes;read_from;1;`all;enlist[`two_sided]!enlist 1b;.qpipe.transform.exec_benchmark.reach_before[]]}
 
 / The orders of some fills, where the HDB holds the table: empty when it does not.
 / @param h an open handle to the HDB
