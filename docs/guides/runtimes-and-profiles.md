@@ -174,6 +174,14 @@ It receives nothing, and the only symptom is an output table that stays empty.
 `start` and `restart` warn about it, and `status` lists such processes as
 `up, but idle` with the command that starts the producer.
 
+The same happens the other way round: restart the tickerplant (`stp1`) and the
+TorQ subscribers that were already up (`rdb1`, `wdb1`, `sctp1`, `metrics1`) stay
+subscribed to its previous run, up with a heartbeat `ok`, receiving nothing, so
+every row from then on misses the RDB and the HDB. `start` and `restart` of the
+tickerplant name them with the `uqs restart` command, and `status` flags any
+that started before their tickerplant did. uqf's own jobs resubscribe
+themselves.
+
 The warnings never block a start. Processes named in the same command count as
 present, so start a chain together; [`--profile arbitrage`](#profiles) starts
 this one with both detectors, `arbitrage1` and
