@@ -15,7 +15,7 @@ from uqs import cli
 from uqs.cli.fleet import launch_options
 from uqs.paths import UqsError
 from uqs.stack import backfill
-from uqs.stack import runs as stack_runs
+from uqs.stack import rerun as stack_rerun
 
 runner = CliRunner()
 FROM = datetime(2026, 9, 13, tzinfo=UTC)
@@ -82,7 +82,7 @@ def test_a_run_s_set_facts_are_replayed_as_set_flags():
         {"label": "window_order", "text": "newest_first"},
         {"label": "set_hdb_lock_wait_seconds", "text": "1800"},
     ]
-    command = str(stack_runs.rerun_command(run, facts=facts))
+    command = str(stack_rerun.rerun_command(run, facts=facts))
     assert command.endswith(" --set T=30 --set hdb_lock_wait_seconds=1800")
-    assert "--set" not in str(stack_runs.rerun_command(run, facts=[]))
-    assert "--set" not in str(stack_runs.rerun_command(run))
+    assert "--set" not in str(stack_rerun.rerun_command(run, facts=[]))
+    assert "--set" not in str(stack_rerun.rerun_command(run))
