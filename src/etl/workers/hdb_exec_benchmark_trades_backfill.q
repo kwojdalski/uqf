@@ -67,9 +67,9 @@
     )];
 
 .qetl.job.bounded.define[`hdb_exec_benchmark_trades_backfill;
-    `source`outputs`width`transform`check`facts`procname`note`target_key`window_column`on_conflict`twin_of`partition`partition_column!
+    `source`outputs`width`transform`check`facts`procname`note`target_key`window_column`on_conflict`output_reach`twin_of`partition`partition_column!
     (`hdb_exec_benchmark_trades;enlist `exec_benchmark;.qpipe.job.hdb_exec_benchmark_trades_backfill.width;`hdb_exec_benchmark_trades;
      .qpipe.job.hdb_exec_benchmark_trades_backfill.quality_check;.qpipe.job.hdb_exec_benchmark_trades_backfill.facts;
      `hdb_exec_benchmark_trades_backfill1;
      "bounded: judges the HDB's public prints against its market_data, into exec_benchmark, with the function exec_benchmark_trades1 applies live";
-     `feed`venue`sym`trade_id`benchmark;`trade_time;`replace;`exec_benchmark_trades;`trade;`feed)];
+     `feed`venue`sym`trade_id`benchmark;`trade_time;`replace;{[] .qpipe.transform.exec_benchmark.horizon[]};`exec_benchmark_trades;`trade;`feed)];

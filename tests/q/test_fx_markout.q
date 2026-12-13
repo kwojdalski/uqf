@@ -423,10 +423,11 @@
     .qt.qpipe.job.fx_markout.feed[`fx_markout;`market_data;.qt.qpipe.job.fx_markout.dead_source_books[]];
     .qt.qpipe.job.fx_markout.feed[`fx_markout;`executions;.qt.qpipe.job.fx_markout.buy[]];
     .qt.qpipe.job.fx_markout.tick[`fx_markout;t+0D00:00:10];
-    / a minute on: the queue reaches back lateness+lookback+max_age from the next execution, past s's book
-    .qt.qpipe.job.fx_markout.feed[`fx_markout;`market_data;.qt.qpipe.job.fx_markout.bk[t+0D00:01:00;`EURUSD;`a;1.1000;1.1010]];
-    .qt.qpipe.job.fx_markout.feed[`fx_markout;`executions;.qt.qpipe.job.fx_markout.ex[t+0D00:01:00;t+0D00:01:00.2;`EURUSD;1;1.1001;`x2]];
-    .qt.qpipe.job.fx_markout.tick[`fx_markout;t+0D00:01:01];
+    / five minutes on: the queue reaches back lateness+lookback+max_age from the next execution, and s's book is past
+    / its own liveness window - horizon + lateness + max_age before that (#3516; within it, it is a slow source, kept)
+    .qt.qpipe.job.fx_markout.feed[`fx_markout;`market_data;.qt.qpipe.job.fx_markout.bk[t+0D00:05:00;`EURUSD;`a;1.1000;1.1010]];
+    .qt.qpipe.job.fx_markout.feed[`fx_markout;`executions;.qt.qpipe.job.fx_markout.ex[t+0D00:05:00;t+0D00:05:00.2;`EURUSD;1;1.1001;`x2]];
+    .qt.qpipe.job.fx_markout.tick[`fx_markout;t+0D00:05:01];
     held:exec source from .qt.qpipe.job.fx_markout.state[`fx_markout;`history];
     .qunit.assertTrue[not `s in held;"the book of a source silent past max_age is not kept for ever"];
     .qunit.assertTrue[`a in held;"while the live source's is"]};

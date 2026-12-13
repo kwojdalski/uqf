@@ -280,6 +280,7 @@ qetl.io,native_day_fn,function,1,times
 qetl.io,odbc,dict,,
 qetl.io,on_peachq,value,,
 qetl.io,optional,value,,
+qetl.io,output_reach,function,1,cfg
 qetl.io,parent_pid,function,1,
 qetl.io,plant_day_start,function,1,day
 qetl.io,plant_today,function,1,root
@@ -290,6 +291,7 @@ qetl.io,remote,dict,,
 qetl.io,require_eod_done,function,3,root target dates
 qetl.io,require_handed_over,function,3,root target days
 qetl.io,require_manager,function,1,mgr
+qetl.io,require_output_reach,function,2,worker decl
 qetl.io,require_strategy,function,1,strategy
 qetl.io,required,value,,
 qetl.io,resolve,function,4,strategy existing batch opts
@@ -3551,6 +3553,7 @@ qpipe.source.hdb_eq_markouts,tz,value,,
 qpipe.source.hdb_exec_benchmark_fills,columns,value,,
 qpipe.source.hdb_exec_benchmark_fills,complete_through,function,1,h
 qpipe.source.hdb_exec_benchmark_fills,fixture,function,1,
+qpipe.source.hdb_exec_benchmark_fills,held_pretrade_syms,function,3,h range_from range_to
 qpipe.source.hdb_exec_benchmark_fills,no_fill_orders,table,,
 qpipe.source.hdb_exec_benchmark_fills,no_parent_orders,table,,
 qpipe.source.hdb_exec_benchmark_fills,query,function,3,h range_from range_to
@@ -3559,6 +3562,7 @@ qpipe.source.hdb_exec_benchmark_fills,raw_fill_orders,function,1,
 qpipe.source.hdb_exec_benchmark_fills,raw_market_data,function,1,
 qpipe.source.hdb_exec_benchmark_fills,raw_parent_orders,function,1,
 qpipe.source.hdb_exec_benchmark_fills,ready,function,3,batch range_from range_to
+qpipe.source.hdb_exec_benchmark_fills,require_syms_declared,function,3,h range_from range_to
 qpipe.source.hdb_exec_benchmark_fills,row_key,value,,
 qpipe.source.hdb_exec_benchmark_fills,source_name,value,,
 qpipe.source.hdb_exec_benchmark_fills,supporting,dict,,
