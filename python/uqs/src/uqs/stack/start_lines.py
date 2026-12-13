@@ -30,7 +30,7 @@ from uqs.paths import UqsPaths
 from uqs.stack import attach_state, attached_publisher, deployment
 from uqs.stack.env import build_env, interpreter_env, with_interpreter
 from uqs.stack.launcher import torq_launcher
-from uqs.stack.placeholders import envsubst
+from uqs.stack.placeholders import envsubst, resolve_process_config
 from uqs.stack.prerequisites import check_prerequisites
 from uqs.stack.procs import effective_process_rows
 
@@ -112,7 +112,10 @@ def plan(
         rows, env = attached_publisher.with_auth(rows, attached, how), {**env, **how.env()}
     extras = [*extras, *attach_state.publisher_extras(paths, procs, base_port)]
     by_name = {r["procname"]: r for r in rows}
+    names = _names(procs, rows, env)
+    for name in names:
+        resolve_process_config(by_name[name], env)  # refuses a port past 65535 (#3508)
     return [
         StartLine(name, _line(by_name[name], env, extras), f"{env['KDBLOG']}/torq{name}.txt")
-        for name in _names(procs, rows, env)
+        for name in names
     ]

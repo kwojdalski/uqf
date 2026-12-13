@@ -42,16 +42,17 @@ through instead, and `--dry-run` exists to show what a run would do first.
 
 from __future__ import annotations
 
-import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs import remedy
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import replay_hold, runtime
+from uqs.stack import hdb_alter, replay_hold, runtime
 from uqs.stack.alive import _command_lines
 from uqs.stack.replay_fence import Env, replayable_days, require_handed_over
+from uqs.stack.replay_logs import LOG_DIR, log_date, log_dirs, resolve_log_dir
 from uqs.stack.replay_plan import ReplayPlan, origins
 
 log = get_logger()
@@ -67,10 +68,6 @@ PLANT_PROCTYPES = ("segmentedtickerplant", "tickerplant", "segmentedchainedticke
 
 #: The process whose `-load` is the HDB directory to write into.
 HDB_PROCTYPE = "hdb"
-
-#: A segmented log directory: `<procname>_<YYYY.MM.DD>`, one per day, holding
-#: a file per table per period plus the `stpmeta` table that names them.
-_LOG_DIR = re.compile(r"^(?P<procname>.+)_(?P<date>\d{4}\.\d{2}\.\d{2})$")
 
 
 def _switch(command: str, name: str) -> str | None:
@@ -172,7 +169,8 @@ def resolve_plant(
     if not plants:
         raise UqsError(
             f"no tickerplant is running{where} to take {', '.join(missing)} from - start one "
-            f"with `uqs start stp1`, or give {' and '.join(missing)} yourself"
+            f"with {remedy.command('start stp1', base_port)}, or give "
+            f"{' and '.join(missing)} yourself"
         )
     if len(plants) > 1:
         names = ", ".join(p.procname for p in plants)
@@ -197,70 +195,9 @@ def running_hdb_dir(base_port: int, timeout: float | None = None) -> Path:
             return Path(load)
     raise UqsError(
         f"no hdb process is running under stackid {base_port}, so there is no database "
-        "to write into - start one with `uqs start hdb1`, or name it with --hdb"
+        f"to write into - start one with {remedy.command('start hdb1', base_port)}, "
+        "or name it with --hdb"
     )
-
-
-def log_dirs(plant: RunningPlant) -> list[Path]:
-    """The plant's own log directories, oldest first.
-
-    Only the ones named for THIS plant: one `tplogdir` holds every plant's
-    logs side by side, and replaying `sctp1_...` because it sorted last would
-    be the same wrong-log mistake as reading the configured path.
-    """
-    if not plant.tplogdir.is_dir():
-        raise UqsError(
-            f"{plant.procname} is running with -tplogdir {plant.tplogdir}, which does not "
-            "exist - the plant has written no log yet, or it cannot be read from here"
-        )
-    found = []
-    for entry in plant.tplogdir.iterdir():
-        match = _LOG_DIR.match(entry.name)
-        if entry.is_dir() and match and match["procname"] == plant.procname:
-            found.append((match["date"], entry))
-    return [entry for _date, entry in sorted(found)]
-
-
-def _log_date(directory: Path) -> str | None:
-    """The `YYYY.MM.DD` a log directory is named for, or None."""
-    match = _LOG_DIR.match(directory.name)
-    return match["date"] if match else None
-
-
-def resolve_log_dir(
-    plant: RunningPlant, date: str | None = None, replayable: frozenset[str] | None = None
-) -> Path:
-    """The log directory to replay: the day asked for, or the plant's newest
-    REPLAYABLE one.
-
-    The newest log is today's while the plant is writing, and today is not the
-    HDB's to take (#2196), so the default is the newest day in `replayable` -
-    the dates end of day has handed over. `replayable` None means "no
-    restriction", which is only right when nothing can be judged.
-    """
-    dirs = log_dirs(plant)
-    if not dirs:
-        raise UqsError(
-            f"{plant.tplogdir} holds no log directory for {plant.procname} - it is named "
-            f"{plant.procname}_<date>, and nothing there matches"
-        )
-    if date is None:
-        eligible = [d for d in dirs if replayable is None or _log_date(d) in replayable]
-        if not eligible:
-            days = ", ".join(str(_log_date(d)) for d in dirs)
-            raise UqsError(
-                f"{plant.procname} has no log for a day end of day has handed over to the "
-                f"HDB (it has: {days}) - the live day is the rdb's and the wdb's to write. "
-                "Pass --date for a handed-over day, or --tplogdir for a log of your own"
-            )
-        return eligible[-1]
-    wanted = plant.tplogdir / f"{plant.procname}_{date}"
-    if wanted not in dirs:
-        # Split rather than re-matched: every name here came back from
-        # log_dirs, which only returns what already matched.
-        days = ", ".join(d.name.rsplit("_", 1)[-1] for d in dirs)
-        raise UqsError(f"{plant.procname} has no log for {date} - it has: {days}")
-    return wanted
 
 
 def plan(
@@ -326,13 +263,13 @@ def plan(
     if log_dir is None:
         assert plant is not None
         if date is None:
-            days = [str(_log_date(d)) for d in log_dirs(plant)]
+            days = [str(log_date(d)) for d in log_dirs(plant)]
             ok = replayable_days(days, hdb_dir, wdb_dir, env)
             log_dir = resolve_log_dir(plant, None, ok)
         else:
             require_handed_over(date, hdb_dir, wdb_dir, env)
             log_dir = resolve_log_dir(plant, date)
-    elif (named := _LOG_DIR.match(log_dir.name)) is not None:
+    elif (named := LOG_DIR.match(log_dir.name)) is not None:
         # A directory named outright is judged by its name when it has one
         # of a plant's; any other name cannot be dated, so it is the operator's.
         require_handed_over(named["date"], hdb_dir, wdb_dir, env)
@@ -385,4 +322,21 @@ def start(
             base_port=replay.base_port,
             capture=capture,
         ),
+        reload=lambda: own_readers(paths, replay),
     )
+
+
+def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:
+    """Reload the stack's HDB readers when the replay wrote the database they serve.
+
+    A reader holds the partitions it mapped when it started or last reloaded, so the
+    days a replay rewrote are stale there until it reloads (#3508). One serving
+    another directory than `replay.hdb_dir` is not touched. With no HDB running there
+    is nothing to reload: it maps the replay's days when it starts."""
+    try:
+        served = running_hdb_dir(replay.base_port)
+    except UqsError:
+        return []
+    if served.resolve() != replay.hdb_dir.resolve():
+        return []
+    return hdb_alter.reload_own_readers(paths, replay.base_port)

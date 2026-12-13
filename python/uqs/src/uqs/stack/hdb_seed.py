@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -81,7 +82,7 @@ def seed(
                 f"hdb_seed: the target does not declare {', '.join(undeclared)} - only a "
                 "table both runtimes declare can be seeded"
             )
-        return _plan(src_hdb, dst_hdb, tables or sorted(declared), first, last, overwrite)
+        return _plan(src_hdb, dst_hdb, tables or sorted(declared), first, last, overwrite, target)
     schema = (schema if schema is not None else target.generated_schema).absolute()
     if not (dst_hdb.is_dir() and schema.is_file()):
         raise UqsError(f"the {target.runtime} runtime is not bootstrapped: no {dst_hdb}")
@@ -165,6 +166,51 @@ def _refuse_roots(src_hdb: Path, dst_hdb: Path) -> None:
             )
 
 
+#: seed.q's held_rows for each table directory, as 1 or 0: the rows of the first
+#: column its `.d` names.
+_HELD_Q = (
+    "held:{[d] if[()~key f:` sv d,`.d; :0b]; c:get f;"
+    " $[count c; 0<count get ` sv d,first c; 0b]};\n"
+)
+
+
+def _q_string(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _held(
+    candidates: list[tuple[str, str]], dst_hdb: Path, target: UqsPaths
+) -> list[tuple[str, str]]:
+    """The (partition, table) pairs among `candidates` that hold rows, as seed.q's
+    held_rows judges them. Asked of q; with none runnable every one that has a `.d` is
+    taken as held, which can over-count what the filler left empty."""
+    if not candidates:
+        return []
+    env = with_interpreter(target)
+    q = q_interpreter(env)
+    if q is None:
+        return candidates
+    dirs = ";".join(_q_string(str(dst_hdb / d / t)) for d, t in candidates)
+    script = f'{_HELD_Q}-1 "," sv string held each hsym each `$1_("";{dirs});\nexit 0\n'
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "held.q"
+        path.write_text(script)
+        done = subprocess.run(
+            [str(q), str(path), "-q"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+            env=env,
+        )
+    said = done.stdout.strip().splitlines()
+    flags = said[0].split(",") if said else []
+    if len(flags) != len(candidates):
+        return candidates
+    return [c for c, flag in zip(candidates, flags, strict=True) if flag == "1"]
+
+
 def _plan(
     src_hdb: Path,
     dst_hdb: Path,
@@ -172,10 +218,13 @@ def _plan(
     first: date | None,
     last: date | None,
     overwrite: bool,
+    target: UqsPaths,
 ) -> str:
     """A dry run's report: the source partitions in range, and the table
     partitions the copy would write - seed.q's own count, which skips a table
-    the destination already holds unless `overwrite` (STACK3-8)."""
+    the destination already holds unless `overwrite` (STACK3-8). A table is held
+    when it has rows: the empty one the filler writes into every new partition is
+    not (held_rows, #3508)."""
     days = sorted(
         d.name
         for d in src_hdb.iterdir()
@@ -186,7 +235,7 @@ def _plan(
         and (last is None or d.name <= last.strftime("%Y.%m.%d"))
     )
     pairs = [(d, t) for d in days for t in tables if (src_hdb / d / t).is_dir()]
-    held = [(d, t) for d, t in pairs if (dst_hdb / d / t / ".d").exists()]
+    held = _held([(d, t) for d, t in pairs if (dst_hdb / d / t / ".d").exists()], dst_hdb, target)
     writes = len(pairs) - (0 if overwrite else len(held))
     span = f"{days[0]}..{days[-1]}" if days else "none"
     kept = f"; {len(held)} the destination already holds would be " + (
