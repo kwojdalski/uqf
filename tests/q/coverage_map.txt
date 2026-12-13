@@ -2675,12 +2675,14 @@ src/etl/sources/hdb_ended_orders.q	.qpipe.source.hdb_ended_orders.fixture	test_h
 src/etl/sources/hdb_ended_orders.q	.qpipe.source.hdb_ended_orders.query	test_hdb_order_latency_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.complete_through	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.fixture	test_hdb_exec_benchmark_fills_backfill.q
+src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.held_pretrade_syms	test_docstring_examples.q,test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.query	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.raw_executions	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.raw_fill_orders	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.raw_market_data	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.raw_parent_orders	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.ready	test_hdb_exec_benchmark_fills_backfill.q
+src/etl/sources/hdb_exec_benchmark_fills.q	.qpipe.source.hdb_exec_benchmark_fills.require_syms_declared	test_hdb_exec_benchmark_fills_backfill.q
 src/etl/sources/hdb_exec_benchmark_trades.q	.qpipe.source.hdb_exec_benchmark_trades.complete_through	test_hdb_exec_benchmark_trades_backfill.q
 src/etl/sources/hdb_exec_benchmark_trades.q	.qpipe.source.hdb_exec_benchmark_trades.fixture	test_hdb_exec_benchmark_trades_backfill.q
 src/etl/sources/hdb_exec_benchmark_trades.q	.qpipe.source.hdb_exec_benchmark_trades.query	test_hdb_exec_benchmark_trades_backfill.q

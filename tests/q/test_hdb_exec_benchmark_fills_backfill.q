@@ -209,3 +209,20 @@
     live:.qpipe.job.exec_benchmark_fills.example_expected[];
     .qunit.assertEquals[distinct live`level;enlist `fill;"the live job's example is at fill level: it knows no order"];
     .qunit.assertEquals[distinct live`judged;enlist `market;"judged at market"]};
+
+/ #3516: a sym with no declared sigma and volume has no pretrade_cost, so a replace would delete the values an earlier, fully declared run wrote.
+.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_a_window_holding_pretrade_cost_of_an_undeclared_sym_is_refused:{[t]
+    run:{.qpipe.source.hdb_exec_benchmark_fills.query[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.17D00:00:00;2026.09.18D00:00:00]};
+    row:`time`trade_time`sym`venue`feed`trade_id`parent_id`level`judged`benchmark`val`unit`model_id!(2026.09.17D10:01:30;2026.09.17D10:00:30;`X;`V1;`fill;"f2";"";`fill;`market;`pretrade_cost;1.5;`bps;`m1);
+    saved:(.qpipe.transform.exec_benchmark.sigmas;.qpipe.transform.exec_benchmark.volumes);
+    `exec_benchmark set (0#.qetl.plant.shape `exec_benchmark) upsert row;
+    `.qpipe.transform.exec_benchmark.sigmas set (`symbol$())!`float$();
+    `.qpipe.transform.exec_benchmark.volumes set (`symbol$())!`float$();
+    r:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;run];
+    `.qpipe.transform.exec_benchmark.sigmas set (`X`Y)!1 2f;
+    `.qpipe.transform.exec_benchmark.volumes set (`X`Y)!10 20f;
+    ok:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;run];
+    `.qpipe.transform.exec_benchmark.sigmas set saved 0;
+    `.qpipe.transform.exec_benchmark.volumes set saved 1;
+    .qunit.assertTrue[(`threw~first r) and (1_r) like "*the target holds pretrade_cost of X in the window*";"the refusal names the sym not declared"];
+    .qunit.assertEquals[count ok`executions;3;"a window holding only declared syms is read"]};
