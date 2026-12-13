@@ -163,6 +163,27 @@
     .qunit.assertTrue[`arrival_mid in from_read`benchmark;"the parent's reference prices are read: the probes include its instants"];
     .qunit.assertEquals[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.norm from_read;.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.norm from_all;"judged against the books the query read, the fills have the values they have against every book"]};
 
+.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_a_window_starting_after_the_parent_still_reads_the_parents_books:{[t]
+    f:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;{
+        r:.qpipe.source.hdb_exec_benchmark_fills.query[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.17D10:00:25;2026.09.18D00:00:00];
+        (.qpipe.transform.exec_benchmark.fill_rows[r`executions;r`market_data;r`fill_orders;r`parent_orders];.qpipe.transform.exec_benchmark.fill_rows[r`executions;.qpipe.source.hdb_exec_benchmark_fills.raw_market_data[];r`fill_orders;r`parent_orders])}];
+    .qunit.assertTrue[all `arrival_mid`decision_price`arrival_far`arrival_near`delay_cost in (f 0)`benchmark;"the parent's rows, read at its decision and start before the window, are there"];
+    .qunit.assertEquals[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.norm f 0;.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.norm f 1;"the window's boundary changes no benchmark"]};
+
+.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_a_placement_between_other_probes_is_probed:{[t]
+    r:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;{
+        md:.qpipe.source.hdb_exec_benchmark_fills.raw_market_data[];
+        md:`source_time xasc md,([] source_time:2026.09.17D10:00:33 2026.09.17D10:00:33.001; sym:`X`X; source:`V1`V2; bid:100.99 100.99; ask:101.01 101.01; clock:`venue`venue);
+        fo:.qpipe.source.hdb_exec_benchmark_fills.raw_fill_orders[];
+        fo:update placed_time:2026.09.17D10:00:34 from fo where fill_id like "f3";
+        `market_data set .qt.support.stand_in_market_data update market:`crypto from md;
+        `fill_orders set update date:`date$placed_time from fo;
+        r:.qpipe.source.hdb_exec_benchmark_fills.query[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.17D00:00:00;2026.09.18D00:00:00];
+        (r;.qpipe.transform.exec_benchmark.fill_rows[r`executions;r`market_data;r`fill_orders;r`parent_orders];.qpipe.transform.exec_benchmark.fill_rows[r`executions;delete date, rid, market from md;r`fill_orders;r`parent_orders])}];
+    pick:{[x] select trade_id, benchmark, val from x where trade_id like "f3", benchmark=`queue_drift};
+    .qunit.assertTrue[0<count pick r 1;"f3 has a queue_drift"];
+    .qunit.assertEquals[pick r 1;pick r 2;"queue_drift against the books read is what it is against every book"]};
+
 .qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_an_hdb_without_the_optional_tables_gives_empty_ones_and_the_fills_alone:{[t]
     r:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[0b;{.qpipe.source.hdb_exec_benchmark_fills.query[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.17D00:00:00;2026.09.18D00:00:00]}];
     .qunit.assertEquals[(count r`executions;count r`fill_orders;count r`parent_orders);(3;0;0);"no orders, no parents: the fills are judged on what they are"];
