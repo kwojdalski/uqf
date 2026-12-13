@@ -1140,7 +1140,7 @@ holds for everything:
    ```q
    .pm.addrole[`inspector;"the frontend's own reads in inspection mode (#2032)"]
    .pm.grantfunction[;`inspector;{1b}] each
-     `.qcat.surface`.gw.getqueue`.qetl.coverage.claims`.qetl.coverage.ready_claims`.qetl.coverage.compose
+     `.qcat.surface`.gw.getqueue`.qetl.coverage.claims`.qetl.coverage.ready_claims`.qetl.coverage.compose`.uqf.worker_runs
    ```
 
    Add the user to the deployment's `gateway_users.csv` with role `inspector`,

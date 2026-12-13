@@ -788,3 +788,57 @@ def test_reduce_leaves_a_short_series_alone_and_keeps_gaps_in_a_long_one():
     assert cut is True
     assert len(kept) <= 50
     assert 100 in kept  # the gap's first point, so the line breaks there
+
+
+def test_coverage_keeps_a_completed_day_after_the_worker_runs_another_range(
+    tmp_path, tmp_path_factory, monkeypatch
+):
+    """#3516: a status file is one per process and each run overwrites it, so
+    the earlier run's days were drawn "not covered". The run ledger keeps every
+    run, and the gateway serves it."""
+    import datetime as dt
+
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    write_status_file(  # the worker's LAST run, the one file it has
+        tmp_path, "w1", worker="deals_bf", state="completed", run_id="",
+        range_from="2026-01-01T00:00:00.000000000", range_to="2026-01-20T00:00:00.000000000",
+        updated_at="2026-12-03T10:00:00.000000000",
+    )  # fmt: skip
+
+    def run(status, start, end, **more):
+        stamp = lambda d: dt.datetime.fromisoformat(d)  # noqa: E731
+        return {
+            "run_id": "00000000-0000-0000-0000-000000000001", "worker": "deals_bf",
+            "status": status, "range_from": stamp(start), "range_to": stamp(end),
+            "started_at": stamp(start), "ended_at": stamp(end),
+            "windows_planned": 2, "windows_completed": 2, "windows_failed": 0, **more,
+        }  # fmt: skip
+
+    ledger = [
+        run("completed", "2026-11-01", "2026-11-03"),
+        run("failed", "2026-11-03", "2026-11-04", windows_completed=0, windows_failed=1),
+        run("completed", "2026-11-04", "2026-11-06", windows_completed=1),  # clipped: not drawn
+    ]
+    gw = FakeGateway({queries.WORKER_RUNS: ledger})
+    c = client(gw, stack_root=_unbootstrapped_root(tmp_path_factory))
+    body = c.post("/charts/backfill_coverage", json={"days": 6, "end": "2026-11-06"}).json()
+    assert body["figure"]["data"][0]["text"] == [
+        ["completed", "completed", "failed", "not covered", "not covered", "not covered"]
+    ]
+    assert (queries.WORKER_RUNS, ("",)) in gw.calls
+
+
+def test_coverage_says_when_the_run_ledger_cannot_be_read(tmp_path, tmp_path_factory, monkeypatch):
+    from uqf_frontend.errors import GatewayUnavailable
+
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    write_status_file(
+        tmp_path, "w1", worker="deals_bf", state="completed",
+        range_from="2026-11-01T00:00:00.000000000", range_to="2026-11-03T00:00:00.000000000",
+    )  # fmt: skip
+    gw = FakeGateway()
+    gw.raises = GatewayUnavailable("gateway down")
+    c = client(gw, stack_root=_unbootstrapped_root(tmp_path_factory))
+    body = c.post("/charts/backfill_coverage", json={"days": 3, "end": "2026-11-03"}).json()
+    assert body["figure"]["data"][0]["text"] == [["completed", "completed", "not covered"]]
+    assert any("run ledger could not be read (gateway down)" in n for n in body["notes"])

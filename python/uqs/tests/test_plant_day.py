@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from uqs.attach import plant_day
 from uqs.attach.remote import IpcError
 from uqs.paths import UqsError, paths_for_root
-from uqs.stack import plant_day
 
 UQF_ROOT = Path(__file__).resolve().parents[3]
 

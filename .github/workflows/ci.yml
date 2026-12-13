@@ -488,7 +488,9 @@ jobs:
         # so does a listed test that passes. UQF_PEACHQ_STACK_TEST also starts
         # a PeachQ stack from a copy of the tree (test_peachq_pipelines.py).
         if: ${{ !cancelled() && env.PEACHQ_BIN != '' }}
-        timeout-minutes: 10
+        # 15, not 10: the real-tree test-impact graph alone takes ~9 minutes of one
+        # shard on a hosted runner, so a slower runner timed out with every test passing (#3527)
+        timeout-minutes: 15
         env:
           UQF_PEACHQ_STACK_TEST: "1"
         # Every configured testpath (pyproject.toml), not just python/: the gates'

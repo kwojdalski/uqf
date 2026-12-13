@@ -19,7 +19,7 @@ from rich.markup import escape
 from uqs import remedy
 from uqs.model import profiles
 from uqs.paths import UqsPaths
-from uqs.stack import deployment, monitor_gaps
+from uqs.stack import deployment, monitor_gaps, plant_consumers
 from uqs.stack import procs as stack_procs
 from uqs.stack.listing import MONITOR_PROCNAME
 
@@ -49,6 +49,25 @@ def silent_notes(
         f"{_SILENT[outcome].format(timeout=probe_timeout)}:[/] {', '.join(names)}"
         for outcome in _SILENT
         if (names := by_outcome.get(outcome))
+    ]
+
+
+def stranded_notes(
+    paths: UqsPaths, rows: Sequence[dict[str, str]], port: int | None = None
+) -> list[str]:
+    """One line per tickerplant that was restarted after its subscribers subscribed
+    (#3516): they are `up` with heartbeat `ok` and receive nothing, so no cell of the
+    table shows it. Advisory: a process list it cannot read names none."""
+    try:
+        plants = plant_consumers.plants_of(stack_procs.effective_process_rows(paths))
+        found = plant_consumers.stranded(rows, plants)
+    except Exception:  # noqa: BLE001 - advisory: unreadable, say nothing
+        return []
+    return [
+        f"[yellow]{plant} was restarted after {' '.join(names)} subscribed to it: they are "
+        "up but receive nothing, and every row since misses the RDB and the HDB.[/] "
+        f"Restart them: {remedy.command(f'restart {chr(32).join(names)}', port)}"
+        for plant, names in found.items()
     ]
 
 

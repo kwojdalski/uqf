@@ -304,6 +304,15 @@ def refuse_unverified_start(paths: UqsPaths, procs: str, base_port: int | None) 
                 f"the stack, so restore it rather than delete it - and `uqs job attachment add "
                 f"{pub.attachment}` has verified it. Nothing was started."
             )
+        if pub.state in REMOVED:
+            raise UqsError(
+                f"{pub.procname} is held stopped by attachment {pub.attachment} (stack "
+                f"{pub.stack_id}), which was removed ({pub.state}) but whose folder still "
+                f"holds the start gate. Release it with `uqs job attachment add "
+                f"{pub.attachment}`, which verifies it again, or, if that attachment is gone "
+                f"for good, move its folder {directory(pub.attachment)} out of "
+                f"{state_root()}. Nothing was started."
+            )
         if pub.state != VERIFIED:
             raise UqsError(
                 f"{pub.procname} is the publisher of attachment {pub.attachment} (stack "
