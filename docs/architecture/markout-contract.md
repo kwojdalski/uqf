@@ -43,6 +43,14 @@ primitives in `.qf.mkt` instead: `.qf.mkt.top_sides` (taken at write time into
 `market_data`'s flat `bid` and `ask`, #2288), `.qf.mkt.best_across_venues` and
 `.qf.mkt.reference_max_age`.
 
+**When a change to `.qf.mkt.reference_max_age` takes effect.** The `.qf`
+primitives and `exec_benchmark` read it when called, so a change reaches them at
+once. A running job reads it at load: `posbook`, `last_value`, the
+`markout_core` spec default, `crypto_markout`'s spec and `fx_markout`'s default
+spec each copy it when their file loads, so a changed policy reaches them on
+restart. Until then those jobs keep pricing under the old age while the
+benchmarks price under the new one (#3516).
+
 **The market input is the flat top of book** (#2288): `sym`, `source`,
 `source_time`, `bid`, `ask`, `clock`, sorted by `sym`, `source`, `source_time`
 with `p#` on `sym`. The core checks that order and reads the table as it is - it
