@@ -94,12 +94,17 @@ browse_window:{[fc;fo;fv;span;now]
 / Private: an integral column with an infinity in it, as floats. kola turns
 / 0W and -0W into null on the way to Python, where they would reach the
 / browser as a missing value; 0w and -0w survive it, as inf (#1330). Only a
-/ column that holds one is converted, and a long past 2^53 loses nothing the
-/ browser's own numbers would have kept.
+/ column that holds one is converted. A long column with a finite value past
+/ 2^53 (an order id, #1324) is not cast whole: floats would round those ids, which
+/ the browser's parseJson keeps exact (WEB-4). It goes as a general list, each
+/ finite value a long and each infinity a float (#3519).
 browse_infinity:{[x]
     if[not (k:abs type x) in 5 6 7h; :x];
     w:("hij"!(0Wh;0Wi;0W)) .Q.t k;
     if[not any w=abs x; :x];
+    inf:(x=w) or x=neg w;
+    if[(7=k) and any (not inf) and 9007199254740992<abs x;
+        :{[v;s;i] $[i;s*0w;v]}'[x;(x>0)-(x<0);inf]];
     f:"f"$x;
     f[where x=w]:0w;
     f[where x=neg w]:-0w;

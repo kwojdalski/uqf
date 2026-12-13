@@ -481,3 +481,10 @@
     setenv[`UQF_SITE_AUTH;""];
     $[had;.pm.enabled:was;delete enabled from `.pm];
     .qunit.assertEquals[loaded;`loaded;"the site's .pm users are left as they are"]};
+
+
+/ #3519: a long past 2^53 is not rounded by the cast to float that an infinity in its column asks for.
+.qt.qtorq.querypolicy.test_a_long_id_past_2_53_stays_exact_beside_an_infinity:{[t]
+    r:.uqf.browse_infinite ([] order_id:9007199254740993 9007199254740995 0W; px:1.1 1.2 1.3);
+    .qunit.assertEquals[(r`order_id) 0 1;9007199254740993 9007199254740995;"finite ids travel as longs"];
+    .qunit.assertEquals[(r`order_id) 2;0w;"the infinity as inf"]};

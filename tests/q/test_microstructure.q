@@ -1119,3 +1119,10 @@
 .qt.qf.mkt.microstructure.test_order_book_imbalance_of_no_rows_is_an_empty_float_vector:{[t]
     .qunit.assertEquals[.qf.mkt.order_book_imbalance[();();2];`float$();"no rows is no imbalance, not a type error"];
     .qunit.assertEquals[.qf.mkt.sum_levels[();2];`float$();"and no size summed"]};
+
+
+.qt.qf.mkt.microstructure.test_book_convexity_takes_long_and_real_ladders_like_float_ones:{[t]
+    f:.qf.mkt.book_convexity[enlist 62000 61999 61997f;`bid];
+    .qunit.assertEquals[.qf.mkt.book_convexity[enlist 62000 61999 61997;`bid];f;"a long ladder (#3519)"];
+    .qunit.assertEquals[.qf.mkt.book_convexity[(62000 61999 61997f;62000 61999 61997);`bid];2#f;"a column mixing float and long rows"];
+    .qunit.assertEquals[count .qf.mkt.book_convexity[enlist 1.1 1.0998 1.0995e;`bid];1;"a real ladder"]};

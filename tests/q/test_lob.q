@@ -159,3 +159,8 @@
     `.qf.mkt.reference_max_age set was;
     .qunit.assertEquals[seen;0D00:01;"the lob features read the current policy"];
     .qunit.assertEquals[vol;0D00:01;"and so do the cross-venue measures"]};
+
+
+.qt.qf.mkt.lob.test_an_additive_sweep_ignores_float_residue_on_the_next_level:{[t]
+    r:.qf.mkt.lob_sweep[.qf.mkt.lob_ladder[`ask;enlist 1.1 1.2 1.3;enlist 0.7 0.1 0.4;`additive];0.8];
+    .qunit.assertEquals[(first r`worst;first r`levels);(1.2;2);"two levels fill 0.8 (#3519)"]};

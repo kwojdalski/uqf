@@ -36,7 +36,7 @@
 .qpipe.source.hdb_ended_orders.query:{[h;range_from;range_to]
     .qetl.source.ipc[h;{[from_ts;to_ts]
         `time xasc select time, venue, cl_ord_id, final_status, created_time, ack_time, first_fill_time from `order_lifecycle
-            where date within `date$(from_ts;to_ts), time>=from_ts, time<to_ts, not final_status=`open
+            where date within (-1 1)+`date$(from_ts;to_ts), time>=from_ts, time<to_ts, not final_status=`open
       };range_from;range_to]}
 
 / The fixture's orders, the worked example of order_latency_orders.q without its open row (the source does not return one):

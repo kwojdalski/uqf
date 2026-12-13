@@ -20,7 +20,7 @@
 .qt.qpipe.job.hdb_reference_price_backfill.with_market:{[md;f;args]
     had:$[`market_data in key `.; (1b;get `market_data); (0b;::)];
     `market_data set md;
-    r:.[f;args;{[e] `threw,e}];
+    r:.[f;args;{[e] (`threw;e)}];
     $[first had; `market_data set last had; ![`.;();0b;enlist `market_data]];
     if[`threw~first r; 'last r];
     r}
@@ -137,3 +137,20 @@
     .qt.qpipe.job.hdb_reference_price_backfill.define[];
     .qunit.assertEquals[ready w;();"with a definition, an empty window is a real answer"];
     .qpipe.job.hdb_reference_price_backfill.live:0b};
+
+/ #3519: loading some definitions is not loading all of them - the replace would delete the others' prices of the window.
+.qt.qpipe.job.hdb_reference_price_backfill.test_a_window_holding_a_definition_not_loaded_here_is_refused:{[t]
+    .qt.qpipe.job.hdb_reference_price_backfill.define[];
+    md:.qt.support.stand_in_market_data .qt.qpipe.job.hdb_reference_price_backfill.market[];
+    f:.qt.qpipe.job.hdb_reference_price_backfill.at 0;
+    to:.qt.qpipe.job.hdb_reference_price_backfill.at 12;
+    had:$[`reference_price in key `.; (1b;get `reference_price); (0b;::)];
+    row:(`time`source_time`sym`definition`bid`ask`mid`rule`config_id)!(f+0D00:00:01;f+0D00:00:01;`$"ETH-USDT";`eth_ref;10f;12f;11f;`r1;`live_eth);
+    run:{[f;to] .qpipe.source.hdb_reference_price.query[{value x};f;to]};
+    `reference_price set (0#.qetl.plant.shape `reference_price) upsert row;
+    .qunit.assertThrows[{[a] .qt.qpipe.job.hdb_reference_price_backfill.with_market[a 0;a 1;a 2]};(md;run;(f;to));
+        "*the target holds prices of eth_ref in the window*";"the refusal names the definition not loaded"];
+    `reference_price set (0#.qetl.plant.shape `reference_price) upsert @[row;`definition;:;`bf_ref];
+    ok:.qt.qpipe.job.hdb_reference_price_backfill.with_market[md;run;(f;to)];
+    $[first had; `reference_price set last had; ![`.;();0b;enlist `reference_price]];
+    .qunit.assertTrue[0<count ok;"a window holding only loaded definitions is computed"]};

@@ -25,7 +25,10 @@
 / @eg .qdata.parseEnv[`:.env]
 parseEnv:{[file]
     if[()~key file; :()!()];
-    kvs:{x where 0<count each x} parseEnvLine each read0 file;
+    lines:read0 file;
+    / a UTF-8 BOM opens a file some editors save; parse_dotenv drops it (#3398), so the first key reads
+    if[count lines; if["\357\273\277"~3#first lines; lines[0]:3_first lines]];
+    kvs:{x where 0<count each x} parseEnvLine each lines;
     if[0=count kvs; :()!()];
     k:first each kvs;
     (distinct k)#(reverse k)!reverse last each kvs};

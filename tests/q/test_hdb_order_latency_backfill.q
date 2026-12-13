@@ -154,3 +154,12 @@
     live:.qt.qpipe.transform.order_latency.live[`order_latency_orders;`order_lifecycle;lc];
     batch:.qpipe.job.hdb_order_latency_orders_backfill.bars select from lc where not final_status=`open;
     .qunit.assertEquals[.qt.qpipe.transform.order_latency.same batch;.qt.qpipe.transform.order_latency.same live;"the same bars, column for column"]};
+
+.qt.qpipe.job.hdb_order_latency_events_backfill.test_a_report_filed_under_the_next_date_is_read_by_its_time:{[t]
+    / a stack rolling at 17:00 New York files 21:30 UTC under the NEXT date (#3519)
+    fx:.qpipe.source.hdb_order_stamps.fixture[];
+    tbl:update date:2026.10.10, time:2026.10.09D21:30, receipt_time:2026.10.09D21:30 from 1#fx;
+    r:.qt.qpipe.job.hdb_order_latency_events_backfill.with_table[`order_events;tbl;{.qpipe.source.hdb_order_stamps.query[{[msg] value msg};2026.10.09D21:00;2026.10.09D22:00]}];
+    .qunit.assertEquals[count r;1;"the report in the window is read though its partition is the next day's"];
+    r2:.qt.qpipe.job.hdb_order_latency_events_backfill.with_table[`order_events;tbl;{.qpipe.source.hdb_order_stamps.query[{[msg] value msg};2026.10.09D20:00;2026.10.09D21:00]}];
+    .qunit.assertEquals[count r2;0;"and a window it is not in still excludes it"]};

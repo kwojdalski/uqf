@@ -419,13 +419,14 @@
     if[0=count ix; :empty];
     rows:opening ix;
     n:count rows;
+    / side is cast to the trades' type (require_sides has checked it is 1 or -1): a float 1f upserted into a long column was a bare 'type (#3519).
     / A carried-in lot with no trade behind it gets a null id and a null
     / time, of the trades table's own types - so the queue stays one
     / typed table whatever mixture it holds.
     (m`open)/[empty; empty upsert ([]
         trade_id:$[`trade_id in cols rows; rows`trade_id; n#first 0#trades`trade_id];
         time:$[`time in cols rows; rows`time; n#first 0#trades`time];
-        qty:"f"$rows`qty; price:"f"$rows`price; side:rows`side)]}
+        qty:"f"$rows`qty; price:"f"$rows`price; side:(type 0#trades`side)$rows`side)]}
 
 / Private: match one bucket, returning its ledger and its leftover lots.
 / @private
