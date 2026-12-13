@@ -48,3 +48,16 @@ def test_comments_are_blanked_line_for_line(text, code):
 def test_strings_can_be_blanked_too():
     assert qs.code_lines('m:"call .gw.x" / not .gw.y\n', blank_strings=True) == ['m:"          "']
     assert qs.code("a\n/\nb\n\\\nc\n") == "a\n\n\n\nc"
+
+
+def test_a_string_spanning_lines_hides_no_code_after_its_closing_quote():
+    # W04: the closing quote on the second line is not an opening one
+    text = '.x.read:{[t]\n    note:"reading every row\n at once"; ?[t;();0b;()]}\n'
+    out = qs.code_lines(text, blank_strings=True)
+    assert "?[t;();0b;()]" in out[2], out
+    # a continuation line of the string that starts with `/` is prose, not a comment
+    text = '.x.f:{[t]\n    n:"a\n / b"; 1+1}\n'
+    assert "1+1" in qs.code_lines(text, blank_strings=True)[2]
+    # a quote never closed does not swallow a statement at column 0
+    text = 'a:"open\n.x.g:{1}\n'
+    assert qs.code_lines(text) == ['a:"open', ".x.g:{1}"]

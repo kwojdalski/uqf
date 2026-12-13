@@ -182,6 +182,30 @@ def test_a_dry_run_counts_what_the_copy_writes_not_what_it_skips(hdbs, declared)
     assert again.startswith("would copy 2 table partition(s)"), again
 
 
+EMPTY_TRADE = r"""
+dst:hsym `$"DST";
+d:.Q.par[dst;2026.01.01;`trade];
+(` sv d,`.d) set `time`sym`price`size
+(` sv d,`time) set `timestamp$()
+(` sv d,`sym) set `symbol$()
+(` sv d,`price) set `float$()
+(` sv d,`size) set `long$()
+exit 0
+"""
+
+
+def test_a_dry_run_does_not_count_the_empty_table_the_filler_left_as_held(hdbs, declared, tmp_path):
+    """C01 (#3508): the plan said the destination already held a trade partition the
+    filler had written empty, and would skip it; seed.q (held_rows) copies over it."""
+    src, dst, q = hdbs
+    _run(q, EMPTY_TRADE.replace("DST", str(dst.torqdata / "hdb")), tmp_path)
+    said = hdb_seed.seed(
+        dst, src, ["trade"], first=date(2026, 1, 1), last=date(2026, 1, 1), dry_run=True
+    )
+    assert said.startswith("would copy 1 table partition(s) of trade"), said
+    assert "already holds" not in said, said
+
+
 def test_a_dry_run_of_a_segmented_source_is_refused_as_the_copy_is(hdbs, declared, tmp_path):
     """STACKA-11: the plan said "0 partitions" of a par.txt source the copy refuses."""
     src, dst, _ = hdbs

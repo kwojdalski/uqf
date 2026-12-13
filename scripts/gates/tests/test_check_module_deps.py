@@ -224,6 +224,20 @@ def test_a_namespace_only_file_is_read_for_duplicates(tmp_path):
     assert len(cmd.duplicates(root)) == 1
 
 
+def test_a_commented_out_or_quoted_definition_is_no_duplicate(tmp_path):
+    """D08: q loads neither a block-commented old version nor a name inside a
+    multi-line string, so nothing 'silently wins'."""
+    root = _tree(
+        tmp_path,
+        {
+            "src/pricing/forwards.q": ".qf.px.fwd:{x}\n",
+            "src/pricing/cross.q": ".qf.px.other:{x}\n/\n.qf.px.fwd:{x+1}\n\\\n",
+            "scripts/notes.q": 'note:"\n .qf.px.fwd:{x}\n";\n',
+        },
+    )
+    assert cmd.duplicates(root) == []
+
+
 def test_a_qf_name_defined_outside_the_library_directories_is_read(tmp_path):
     """A `.qf.*` name loads into the library's namespace from any file; only the
     library's own directories were read (GATES-16). A bare name under another

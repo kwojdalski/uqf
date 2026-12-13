@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, time
 
 from rich.table import Table
 
-from uqs import timerange
+from uqs import remedy, timerange
 from uqs.cli.common import completion
 from uqs.cli.common.concepts import job_arg
 from uqs.cli.common.json_out import emit, json_opt, utc_times
@@ -140,7 +140,9 @@ def refills(holes: list[dict], twins: dict) -> tuple[list[dict], bool]:
                 if stack_runs.ledger_moment(widened) <= stack_runs.ledger_moment(start):
                     continue
             end = stack_runs._as_bound(widened, upper=True)
-            command = f"uqs job backfill {worker} --from {start} --to {end}{flag}"
+            # scoped as this command ran: its runtime and target, or the paste fills another HDB
+            command = remedy.command(f"job backfill {worker} --from {start} --to {end}{flag}")
+            command = command.strip("`")
             out.append({
                 "worker": worker,
                 "range_from": start,

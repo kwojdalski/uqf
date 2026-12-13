@@ -138,6 +138,10 @@ def test_restore_round_trip_from_the_cli(server):
 
 def test_a_conflict_or_a_pruned_push_is_refused_writing_nothing(server, monkeypatch, logged):
     push = _push(server, {"shared/config/app.env": b"a=2\n"})
+    # closed: a push still open is in use, and is not pruned (E01)
+    closed = remote_helper.handle({"protocol": 1, "op": "push_close", "root": str(server),
+                                   "push_id": push, "reported": []})  # fmt: skip
+    assert closed["ok"], closed
     (server / "shared/config/app.env").write_bytes(b"edited\n")
     refused = _uqs("restore", "box", push, "--yes")
     assert refused.exit_code != 0 and "changed since push" in "".join(logged)

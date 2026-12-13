@@ -39,8 +39,8 @@
 .qpipe.source.hdb_lob_book.source_name:`hdb_lob_book
 
 / The ladders are float vectors per row: a general column, whose meta type is " ". `market` is what .qetl.venue.ladder_of reads with the source.
-.qpipe.source.hdb_lob_book.columns:`source_time`sym`source`market`bid_prices`bid_sizes`ask_prices`ask_sizes
-.qpipe.source.hdb_lob_book.types:"psss    "
+.qpipe.source.hdb_lob_book.columns:`source_time`sym`source`market`bid_prices`bid_sizes`ask_prices`ask_sizes`time
+.qpipe.source.hdb_lob_book.types:"psss    p"
 
 .qpipe.source.hdb_lob_book.time_column:`source_time
 
@@ -66,7 +66,7 @@
 / @return the books, by source_time
 / @private
 .qpipe.source.hdb_lob_book.rows:{[from_ts;to_ts]
-    r:`source_time xasc select source_time, sym, source, market, bid_prices, bid_sizes, ask_prices, ask_sizes from `market_data
+    r:`source_time xasc select source_time, sym, source, market, bid_prices, bid_sizes, ask_prices, ask_sizes, time from `market_data
         where date within (-1 1)+`date$(from_ts;to_ts-1), source_time>=from_ts, source_time<to_ts;
     flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
 
@@ -288,7 +288,7 @@
         ask_sizes:{[k] 2e6*(1 1 2f+k mod 2)}each i mod 3)}
 
 / The transform's input, empty: the books with the columns the rolling kind adds.
-.qpipe.transform.lob_measure.book_rows:update window:`timespan$(), as_of:`timestamp$(), inside:`boolean$() from .qetl.plant.columns[`market_data;.qpipe.source.hdb_lob_book.columns]
+.qpipe.transform.lob_measure.book_rows:update window:`timespan$(), as_of:`timestamp$(), inside:`boolean$() from .qetl.plant.columns[`market_data;.qpipe.source.hdb_lob_book.columns except `time]
 
 / The books the rolling kind offers every window length at an instant, written out from the definition (a book is in the window ending at as_of
 / when its stamp is after as_of less the window, and not after as_of): each of the books, once per length.
@@ -335,8 +335,8 @@
 / @return `market_data`books_before!(...)
 / @eg count .qpipe.source.hdb_lob_book.fixture[]`market_data  ->  24
 .qpipe.source.hdb_lob_book.fixture:{[]
-    b:.qpipe.transform.lob_measure.books[2026.09.17D10:00:00;0D00:00:05;24;`X;`UQFDEPTH];
-    before:.qpipe.transform.lob_measure.books[2026.09.17D09:59:58;0D00:00:05;1;`X;`UQFDEPTH];
+    b:update time:source_time from .qpipe.transform.lob_measure.books[2026.09.17D10:00:00;0D00:00:05;24;`X;`UQFDEPTH];
+    before:update time:source_time from .qpipe.transform.lob_measure.books[2026.09.17D09:59:58;0D00:00:05;1;`X;`UQFDEPTH];
     `market_data`books_before!(b;before)}
 
 .qetl.source.define[.qpipe.source.hdb_lob_book.source_name;

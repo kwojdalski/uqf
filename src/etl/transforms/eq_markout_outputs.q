@@ -169,7 +169,7 @@
 / @param fr the core's frame: t0 and t1 are read
 / @return a boolean per frame row
 / @throws if a frame instant lies after calendar_horizon or before calendar_floor
-/ @eg .qpipe.transform.eq_markout_outputs.available[.qpipe.transform.markout_core.validate[.qpipe.transform.eq_domain.domain;.qpipe.transform.eq_markout_outputs.job_spec];([] sym:enlist `AAPL; t0:enlist 2035.03.12D13:30:00; t1:enlist 2035.03.12D13:30:05)]  ->  enlist 1b
+/ @eg .qpipe.transform.eq_markout_outputs.available[.qpipe.transform.markout_core.validate[.qpipe.transform.eq_domain.domain;.qpipe.transform.eq_markout_outputs.job_spec];([] sym:enlist `AAPL; t0:enlist 2035.03.12D13:30:01; t1:enlist 2035.03.12D13:30:06)]  ->  enlist 1b
 .qpipe.transform.eq_markout_outputs.available:{[spec;fr]
     hi_t:max (fr`t0)|fr`t1;
     hi_d:`date$hi_t;

@@ -1,0 +1,20 @@
+"""Why monitor1's heartbeat query failed, by what `uqs status` can say of it (#3509, Y03)."""
+
+from __future__ import annotations
+
+
+def heartbeat_failure(exc: BaseException) -> str:
+    """Why a heartbeat query failed, by what `uqs status` can say of it: "reset" (the
+    handshake was dropped - what a process at its licence connection cap does),
+    "refused" (nothing listening), "timeout" (it did not answer in time: busy, or
+    still loading), "access" (the login was refused) or "error"."""
+    low = str(exc).lower()
+    if isinstance(exc, TimeoutError) or any(w in low for w in ("timed out", "timeout")):
+        return "timeout"
+    if "refused" in low or "failed to connect" in low:
+        return "refused"
+    if "reset" in low or "broken pipe" in low:
+        return "reset"
+    if any(w in low for w in ("access", "denied", "login", "auth")):
+        return "access"
+    return "error"

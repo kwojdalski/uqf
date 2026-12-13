@@ -199,7 +199,7 @@ class _DropsMidBody:
 
 
 def test_deploy3_8_a_connection_dropped_mid_body_is_lost(monkeypatch):
-    monkeypatch.setattr(portal_http.urllib.request, "urlopen", lambda *a, **k: _DropsMidBody())
+    monkeypatch.setattr(portal_http._OPENER, "open", lambda *a, **k: _DropsMidBody())
     with pytest.raises(portal_http.Lost, match="IncompleteRead"):
         portal_http.urllib_send("PUT", "http://api/x", {}, b"x", 5.0)
 

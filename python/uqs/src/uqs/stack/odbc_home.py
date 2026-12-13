@@ -101,10 +101,18 @@ def approved(home: Path) -> dict[str, dict[str, str]]:
         )
     # utf-8-sig: the file is hand-written, and an editor's BOM glued to the
     # first column made a correct header read as missing it (#3398).
+    # A row with more cells than the header (a trailing comma) lands under the
+    # key None as a list: refused by file and line, as overrides.read_file does (#3508).
+    rows = []
     with path.open(newline="", encoding="utf-8-sig") as f:
-        rows = [
-            {(k or "").strip(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(f)
-        ]
+        reader = csv.DictReader(f)
+        for r in reader:
+            if None in r:
+                raise UqsError(
+                    f"{path}:{reader.line_num}: expected name,version,platform,sha256, "
+                    f"got {len(r) - 1 + len(r[None])} cells"
+                )
+            rows.append({k.strip(): (v or "").strip() for k, v in r.items()})
     need = {"name", "version", "platform", "sha256"}
     if rows and not need <= set(rows[0]):
         raise UqsError(f"{path} must have the columns {', '.join(sorted(need))}")

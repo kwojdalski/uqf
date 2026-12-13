@@ -389,6 +389,31 @@ def test_process_clients_lists_only_the_open_sessions(tmp_path):
 
 
 @pytest.mark.skipif(q_interpreter() is None, reason="no q interpreter")
+def test_the_gateways_own_views_are_shifted_to_utc_too(tmp_path):
+    """V03: the queue, the servers and the clients of the gateway are stamped
+    with `.proc.cp[]` as well, so they were five hours off on a New York host -
+    labeled Z, as the usage log was before E03."""
+    setup = (
+        '.gw.getqueue:{([] queryid:enlist 1j; time:enlist .z.P; query:enlist "1+1";'
+        " submittime:enlist 0Np)};"
+        ".gw.servers:([serverid:enlist 1j] attributes:enlist ()!(); lastquery:enlist .z.P);"
+        ".gw.clients:([] time:enlist .z.P; clienth:enlist 5i; user:enlist `u); "
+        "W:(enlist 5i)!enlist 0"
+    )
+    near = "{abs[(`long$.z.p-first x)]<0D00:01}"
+    for column, program in (
+        ("time", ops.QUEUE),
+        ("lastquery", ops.SERVERS),
+        ("time", ops.CLIENTS.replace(".z.W", "W")),
+    ):
+        out = _q_in_zone(tmp_path, setup, near + f"[exec {column} from " + program + "]")
+        assert out == "1b", (program, out)
+    # an unset time stays unset
+    nulls = _q_in_zone(tmp_path, setup, "null exec submittime from " + ops.QUEUE)
+    assert nulls == ",1b", nulls
+
+
+@pytest.mark.skipif(q_interpreter() is None, reason="no q interpreter")
 def test_the_timestamps_of_a_local_time_process_are_shifted_to_utc(tmp_path):
     """E03: `.proc.cp[]` is `.z.P` under `-localtime 1`, so a reading was five
     hours off UTC on a New York host - labeled Z. Each program asks the

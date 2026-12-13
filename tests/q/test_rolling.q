@@ -653,8 +653,8 @@
     .qunit.assertTrue[0<count twin;"the twin produces a series"];
     .qunit.assertEquals[twin;.qt.qetl.job.stream.rolling.published[];"the same input, one statistic, two lifecycles"];
     / and the full history differs from the live series exactly where a row came late:
-    / the 10:00:30 publication could not hold the row that arrived at 10:00:33
-    final:.qetl.job.stream.rolling.series[nm;accepted;enlist .qt.qetl.job.stream.rolling.t0+0D00:00:30];
+    / the 10:00:30 publication could not hold the row that arrived at 10:00:33; rows stamped at their event time are all offered
+    final:.qetl.job.stream.rolling.series[nm;update time:t from accepted;enlist .qt.qetl.job.stream.rolling.t0+0D00:00:30];
     .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[final;`a;0D00:01])`n;2;"history is complete: the late-arriving row is in"];
     .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[.qt.qetl.job.stream.rolling.published[];`a;0D00:01])`n;1;"live, at the time, it was not - the next publication carries it"]};
 
@@ -775,8 +775,17 @@
     nm:`rt_tw;
     live:.qt.qetl.job.stream.rolling.feed_open[.qt.qetl.job.stream.rolling.lookjob[nm;0D00:10];as_of];
     rows:([] time:4#as_of; t:as_of-0D00:08 0D00:07 0D00:02 0D00:00:30; k:`a`b`a`a; v:7 5 9 11f);
-    twin:.qetl.job.stream.rolling.series[nm;rows;enlist as_of];
+    twin:.qetl.job.stream.rolling.series[nm;update time:t from rows;enlist as_of];
     .qunit.assertEquals[twin;live;"one cut, so the live job and its twin offer the same before-rows"]};
+
+.qt.qetl.job.stream.rolling.test_the_twin_cuts_a_grid_point_on_the_receipt_and_drops_the_late:{[t]
+    nm:.qt.qetl.job.stream.rolling.job`rt_s;
+    p:.qt.qetl.job.stream.rolling.t0+0D00:00:30;
+    / r2 is received 30ms after its stamp, after the point: in later points only; r3 is received 25s after its stamp: late, dropped
+    rows:([] time:(p-0D00:00:10;p+0D00:00:00.020;p-0D00:00:05); t:(p-0D00:00:10;p-0D00:00:00.010;p-0D00:00:30); k:3#`a; v:1 2 3f);
+    at:{[nm;rows;a] (.qt.qetl.job.stream.rolling.cell[.qetl.job.stream.rolling.series[nm;rows;enlist a];`a;0D00:01])`n}[nm;rows];
+    .qunit.assertEquals[at p;1;"the point holds only the row received by it, and not the late one"];
+    .qunit.assertEquals[at p+0D00:00:01;2;"the next point holds the one received after, never the dropped"]};
 
 / --- the quality gate (#1232) -----------------------------------------------
 

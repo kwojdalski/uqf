@@ -137,7 +137,7 @@ def _patterns(table: str) -> tuple[re.Pattern[str], ...]:
     return (
         re.compile(r"\bfrom\s+" + t),
         re.compile(r"[?!]\[\s*" + t),
-        re.compile(r"\w+\s*:\s*" + t + r"\s*(?:[;}\n)]|$)"),
+        re.compile(r"\w+\s*:\s*(?:(?:value|get)\s+)?" + t + r"\s*(?:[;}\n)]|$)"),
         re.compile(r"\.Q\.ind\s*\[\s*`?(?:\.?\w+\.)*" + table + r"\b"),
     )
 
@@ -149,7 +149,9 @@ _DATE_ONLY = re.compile(r"^`?date\s*=\s*(?![^\"]*?(?:[&|]|\band\b|\bor\b))\S.*$"
 #: ``date within`` / ``date in``: allowed only to list the dates a table holds.
 _DATE_RANGE = re.compile(r"^`?date\s+(?:within|in)\b")
 #: The select list of a statement that only reads the partition dates.
-_LISTS_DATES = re.compile(r"select\s+(?:distinct\s+)?date\s+from\b")
+#: Matched against the text just before this select's own `from`, so a listing earlier on the
+#: line is not borrowed by a later select (D06).
+_LISTS_DATES = re.compile(r"select\s+(?:distinct\s+)?date\s+$")
 _CLOSERS = {"(": ")", "[": "]", "{": "}"}
 #: A definition at the start of a line, and its lambda's parameters.
 _DEFINES = re.compile(r"^\S+?\s*:\s*\{\[([^\]]*)\]")
@@ -283,7 +285,7 @@ def _selects(rel: str, text: str, table: str) -> list[str]:
             if table in params and m.group(0).split()[-1] == table:
                 continue  # the function's own argument of that name: a table in memory
             items = _where_items(_statement(lines, i, m.end()))
-            lists_dates = bool(_LISTS_DATES.search(line[: m.end()]))
+            lists_dates = bool(_LISTS_DATES.search(line[: m.start()]))
             if items is None:
                 in_string = bare[i][m.start() : m.end()] != line[m.start() : m.end()]
                 if not lists_dates and not in_string:

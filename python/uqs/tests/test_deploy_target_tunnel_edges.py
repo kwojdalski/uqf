@@ -205,6 +205,24 @@ def test_an_inspection_targets_plan_offers_the_read_it_allows(declared, tmp_path
     assert plain.mappings[0].query_command == "uqs query --tunnel prod rdb1"
 
 
+def test_a_plan_made_under_a_runtime_queries_under_it(declared, tmp_path, monkeypatch):
+    """J02: the plan's processes are the runtime's, and its query_command named
+    them without it: run, it discovered the default runtime's ports (J02)."""
+    seen: list = []
+
+    def discover(r, runtime=None, runner=None):
+        seen.append(runtime)
+        return [tunnel_plan.Declared("gateway1", "gateway", 7007)]
+
+    monkeypatch.setattr(tunnel_plan, "discover", discover)
+    monkeypatch.setattr(tunnel_plan.control, "current_release", lambda r, runner=None: "r7")
+    p = tunnel_plan.for_target("prod", tmp_path, runtime="crypto")
+    assert seen == ["crypto"]
+    assert p.mappings[0].query_command == "uqs --runtime crypto query --tunnel prod gateway1"
+    plain = tunnel_plan.for_target("prod", tmp_path)
+    assert plain.mappings[0].query_command == "uqs query --tunnel prod gateway1"
+
+
 def test_a_tunnel_plan_names_the_release_it_read(declared, tmp_path, monkeypatch):
     """DEPLOY-18: `tunnel plan --json` always said `release: null`."""
     monkeypatch.setattr(tunnel_plan, "discover", lambda r, runtime=None, runner=None: [

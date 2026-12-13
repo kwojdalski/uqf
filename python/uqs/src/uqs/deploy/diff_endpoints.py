@@ -20,6 +20,7 @@ from contextlib import ExitStack, contextmanager
 from typing import Any
 
 from uqs import paths as stack_paths
+from uqs import remedy
 from uqs.deploy import control, tunnel
 from uqs.deploy import query_target as via_target
 from uqs.paths import UqsError, UqsPaths, UqsUsageError, repo_root
@@ -29,27 +30,35 @@ from uqs.timefmt import timestamp
 from uqs.timerange import TimeRange
 
 
-def _local_port(paths: UqsPaths, proc: str) -> int:
-    """The port `proc` listens on in the stack at `paths`, refusing one that is
-    not declared there or not running - `uqs query`'s rule, for any stack."""
-    ports = listing.configured_ports(paths)
+def _local_port(paths: UqsPaths, proc: str, base_port: int | None = None) -> int:
+    """The port `proc` listens on in the stack at `paths` and `base_port`,
+    refusing one that is not declared there or not running - `uqs query`'s
+    rule, for any stack. Without `base_port`, the runtime's own: a stack
+    started on another one is a different stack (V01)."""
+    ports = listing.configured_ports(paths, base_port)
     if proc not in ports:
         raise UqsError(f"{proc} is not declared in this stack")
     try:
-        up = proc in alive.running(paths)
+        up = proc in alive.running(paths, base_port)
     except UqsError, OSError:  # ps could not answer: the connection will
         up = True
     if not up:
-        raise UqsError(f"{proc} is not running - start it with `uqs start {proc}`")
+        raise UqsError(
+            f"{proc} is not running - start it with {remedy.command(f'start {proc}', base_port)}"
+        )
     return int(ports[proc])
 
 
 @contextmanager
 def reach(
-    name: str, user: str, passwd: str, paths: UqsPaths | None = None
+    name: str,
+    user: str,
+    passwd: str,
+    paths: UqsPaths | None = None,
+    base_port: int | None = None,
 ) -> Iterator[data_diff.Endpoint]:
-    """`name`'s gateway, for the block: this machine's (the stack at `paths`), or
-    a target's through a tunnel.
+    """`name`'s gateway, for the block: this machine's (the stack at `paths` and
+    `base_port`), or a target's through a tunnel.
 
     An undeclared target is refused - it is a mistake in the command - while one
     that is declared and cannot be reached is yielded with why, for q to report.
@@ -57,7 +66,7 @@ def reach(
     proc = stack_gateway.DEFAULT_PROC
     if name == data_diff.LOCAL:
         try:
-            port = _local_port(paths or stack_paths.default_paths(), proc)
+            port = _local_port(paths or stack_paths.default_paths(), proc, base_port)
         except UqsError as exc:
             yield data_diff.Endpoint(name, error=f"{proc} on this machine: {exc}")
             return
@@ -103,6 +112,7 @@ def run(
     user: str = "admin",
     passwd: str = "admin",
     timeout: float = data_diff.DEFAULT_TIMEOUT,
+    base_port: int | None = None,
 ) -> dict:
     """The comparison `uqs data diff --json` prints: both sides reached, q's
     report, its times in UTC and `ok` - what the frontend's /compare returns.
@@ -116,7 +126,10 @@ def run(
         raise UqsUsageError(f"--left and --right both name {left} - compare two endpoints")
     if partition and not source_version:
         raise UqsUsageError("--slice reads coverage, which needs --source-version")
-    with reach(left, user, passwd, paths) as lside, reach(right, user, passwd, paths) as rside:
+    with (
+        reach(left, user, passwd, paths, base_port) as lside,
+        reach(right, user, passwd, paths, base_port) as rside,
+    ):
         report = data_diff.compare(
             paths, lside, rside, tables, window,
             filters=filters or [], limit=limit, source_version=source_version,

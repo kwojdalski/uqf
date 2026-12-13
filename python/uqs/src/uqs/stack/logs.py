@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -340,10 +340,12 @@ def _file_records(f: Path, lines: int) -> list[dict[str, str]]:
 
 
 def _mtime_stamp(f: Path) -> str:
-    """The file's last write as a .lg.format time, in GMT - TorQ's clock unless a
-    process runs with -localtime, which none in this tree does."""
+    """The file's last write as a .lg.format time, on the clock the records beside
+    it are written on: local time, as every process.csv row here runs with
+    `-localtime 1` (.proc.cp is .z.P). In GMT the stamp was off by the zone's
+    offset and sorted before the records it followed (#3508)."""
     try:
-        when = datetime.fromtimestamp(f.stat().st_mtime, UTC)
+        when = datetime.fromtimestamp(f.stat().st_mtime)
     except OSError:
         return ""
     return when.strftime("%Y.%m.%dD%H:%M:%S.%f") + "000"
