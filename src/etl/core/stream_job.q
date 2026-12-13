@@ -735,7 +735,7 @@
         if[mute; pub set live]; `.qetl.job.stream.replaying set 0b; .qetl.job.stream.catching_up[job;0b];
         if[replay and `carry in key d; .qetl.job.stream.missed_end_of_day[job;today]];
         .qetl.job.stream.replayed[job];
-        if[not first r; 'last r];
+        if[not first r; 'last r]; if[(.qetl.job.stream.restores job) and job in key .qetl.job.stream.bars.registry; .qetl.job.stream.bars.withhold_rolled job]; / N05 (#3516)
         / not a --once run: it never runs the timer that publishes the windows it replayed,
         / so the next start must replay those days again (#3153)
         if[(.qetl.job.stream.restores job) and not .qetl.job.stream.once.active; .qetl.job.stream.mark_day_ran[job;today]];
