@@ -96,6 +96,14 @@ def test_a_refused_plan_is_a_refusal_with_the_workers_reason(logs):
     rehearsal_outcome.require_ok(paths, PROC, "plan", {}, base_port=None)
 
 
+def test_a_plan_that_never_reports_its_end_is_refused_by_name(logs, monkeypatch):
+    paths, out = logs
+    out.write_text("\n".join(PLANNED[:1]) + "\n")  # started, never said how it ended
+    monkeypatch.setattr(rehearsal_outcome, "wait", lambda *a, **k: None)
+    with pytest.raises(UqsError, match=r"--mode plan started, but the worker did not report"):
+        rehearsal_outcome.require_ok(paths, PROC, "plan", {}, base_port=None)
+
+
 def test_the_command_exits_non_zero_when_the_worker_refused_the_plan(monkeypatch, log_text):
     monkeypatch.setattr(
         backfill, "start", lambda *a, **k: subprocess.CompletedProcess([], 0, "", "")
