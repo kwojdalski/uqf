@@ -1298,6 +1298,8 @@ qetl.segment,fitted,dict,,
 qetl.segment,kind,value,,
 qetl.segment,kmeans_one,function,3,x cap k
 qetl.segment,kmeans_rows,function,1,p
+qetl.segment,kmeans_start,function,3,x cap k
+qetl.segment,kmeans_starts,value,,
 qetl.segment,labels,dict,,
 qetl.segment,latest_model,function,1,name
 qetl.segment,live_assign,function,4,name f t n

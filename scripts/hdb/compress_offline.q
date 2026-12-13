@@ -216,12 +216,16 @@
 
 / ------------------------------------------------------------------ one column
 
+/ The type of a column as read back, a mapped nested column being 77 whichever way it is shown: KDB-X reads a nested file as 77 plain or compressed,
+/ PeachQ as 87 plain and 77 compressed, the same values in the same layout (#3531).
+.qcmpo.ty:{[x] t:type x; $[t in 77 87h; 77h; t]}
+
 .qcmpo.verify_copy:{[c;col;fs;v]
     work:(c`scratch),"/work";
     made:string key .qcmpo.hp work;
     if[not (asc made)~asc fs; '"the copy's files (",(", " sv made),") are not the source's (",(", " sv fs),")"];
     w:get .qcmpo.hp work,"/",string col;
-    if[not type[w]=type v; '"the copy's type is ",string[type w]," not ",string type v];
+    if[not .qcmpo.ty[w]=.qcmpo.ty v; '"the copy's type is ",string[type w]," not ",string type v];
     if[not attr[w]=attr v; '"the copy's attribute is ",string[attr w]," not ",string attr v];
     if[not w~v; '"the copy's content differs from the source"];
     {[c;work;f]
@@ -246,7 +250,7 @@
     {[tdir;work;f] .qcmpo.mv[work,"/",f;tdir,"/",f]}[tdir;work] each fs;
     .qcmpo.fsync tdir;
     w:get .qcmpo.hp tdir,"/",string col;
-    if[not (w~v) and (type[w]=type v) and attr[w]=attr v; '"the installed column differs from the source"];
+    if[not (w~v) and (.qcmpo.ty[w]=.qcmpo.ty v) and attr[w]=attr v; '"the installed column differs from the source"];
     {[c;tdir;f] if[not .qcmpo.is_target[c;.qcmpo.header[tdir;f]]; '"the installed file ",f," does not report the requested compression"]}[c;tdir] each fs;
     1b}
 
@@ -348,7 +352,7 @@
     .qcmpo.record each .qcmpo.as_row each mine where mine[`state]=`held;}
 
 / The tiny write that proves a codec before anything is touched: gzip, qipc etc. may be absent from a q build.
-/ Also whether this q lays a nested column out as KX does (c and c#): PeachQ writes c alone.
+/ Also whether this q lays a nested column out as KX does (c and c#): PeachQ before v0.94 wrote c alone, and is then refused.
 .qcmpo.probe:{[c]
     dir:(c`scratch),"/probe";
     .qcmpo.rm dir; .qcmpo.mkdir dir;

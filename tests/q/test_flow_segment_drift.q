@@ -87,9 +87,9 @@
     m:r`model;
     a:.qetl.segment.assign[m;r`fit_prep];
     / stored to 12 significant digits (#3063 CORE-19)
-    .qt.support.assertApprox[m`fit_distance_p50;.qetl.segment.drift.quantile[0.5;a`distance];1e-11;"the median of the fit entities' distances"];
-    / stored to 12 significant digits (#3063 CORE-19)
-    .qt.support.assertApprox[m`fit_distance_p90;.qetl.segment.drift.quantile[0.9;a`distance];1e-11;"the 90th"];
+    .qt.support.assertApprox[m`fit_distance_p50;.qetl.segment.drift.quantile[0.5;a`distance];1e-10;"the median of the fit entities' distances"];
+    / stored to 12 significant digits (#3063 CORE-19): 1e-10: the centroids are stored rounded, which moves a distance by about 1e-11 on some draws (#3531)
+    .qt.support.assertApprox[m`fit_distance_p90;.qetl.segment.drift.quantile[0.9;a`distance];1e-10;"the 90th"];
     .qt.support.assertApprox[m`fit_confidence;avg a`confidence;1e-12;"the mean confidence"];
     .qunit.assertTrue[(m`fit_distance_p50)<=m`fit_distance_p90;"the quantiles ascend"];
     .qunit.assertEquals[r`model_id;.qetl.snapshot.id_of[.qetl.segment.model_kind;m];"and the model's id is the digest of all it holds, so these are in it"]};

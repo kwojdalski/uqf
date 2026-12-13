@@ -117,7 +117,8 @@
 .qt.qetl.variant.columns.test_a_two_sided_variant_prices_the_latest_passing_book_of_each_source_inside_its_staleness:{[t]
     md:.qt.qetl.variant.columns.market[1500;51];
     tob:.qt.qetl.variant.columns.books md;
-    tg:.qt.qetl.variant.columns.targets[500;52];
+    / and an instant an hour before the first book, which a real sym has no book at whatever the draw: whether the draw has one is luck
+    tg:.qt.qetl.variant.columns.targets[500;52],([] sym:enlist `EURUSD; time:enlist 2026.09.17D09:00:00; clock:enlist `venue);
     two:enlist[`two_sided]!enlist 1b;
     d:`venues`stale`offset`transform`combine!(`all;0D00:00:06;0D;`top;`best);
     .qetl.reference.register[`eg_two_sided;d,enlist[`match]!enlist two];
@@ -129,7 +130,9 @@
     .qunit.assertEquals[(got`same)`mid;want`mid;"the mid of the latest passing books"];
     .qunit.assertEquals[(got`same)`bid;want`bid;"the best bid"];
     .qunit.assertEquals[(got`same)`ask;want`ask;"the best ask"];
-    .qunit.assertTrue[any (not null (got`same)`mid) & null (plain`same)`mid;"a book that does not quote both sides is passed over for an earlier one"];
+    / not "priced where the plain variant is not": whether a draw of 500 instants has one is a matter of luck (none on some draws on KDB-X and
+    / PeachQ v0.94, #3531). Some instant priced differently is what passing a one-sided book over does, in about a fifth of them on every draw.
+    .qunit.assertTrue[any not ((got`same)[`mid]=(plain`same)`mid) | (null (got`same)`mid) & null (plain`same)`mid;"a book that does not quote both sides is passed over for an earlier one"];
     .qunit.assertTrue[any (null (got`same)`mid) & (tg`sym)<>`NOBOOK;"and where nothing in the window passes there is no price"];
     .qunit.assertTrue[all (null (got`same)`mid) | not null (got`same)`ask;"a priced instant has both sides"]}
 

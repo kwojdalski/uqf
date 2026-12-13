@@ -6,13 +6,10 @@
 # only shrinks, like tests/q/peachq_known_gaps.txt. Format: `nodeid  # reason`.
 
 python/uqs/tests/test_fill_hdb_columns.py::test_the_query_fails_before_the_repair  # PeachQ's error text: selecting a column a partition lacks fails with a bare 'io from .Q.i.part, where KDB-X names the missing file (book/venue)
-python/uqs/tests/test_fill_hdb_columns.py::test_the_repair_makes_the_query_run  # PeachQ's take of an empty list: `3#0#x` fills with zeros, not nulls (an empty enumeration gives index 0), so dbmaint's add1col (`num#defaultvalue`) writes the first sym file entry where KDB-X writes a null venue
 
 python/uqs/tests/test_hdb_layout.py::test_the_fixtures_are_what_q_says_they_are  # PeachQ's error text: a directory it cannot read fails as a bare 'io, not KDB-X's `<path>: Permission denied`
 python/uqs/tests/test_hdb_layout.py::test_a_segment_q_cannot_read_is_named  # PeachQ's error text: a directory it cannot read fails as a bare 'io, not KDB-X's `<path>: Permission denied`
 
-python/uqs/tests/test_data_compress_report.py::test_the_report_reads_each_columns_compression_and_names_the_unsorted_partitions  # PeachQ's .Q.en drops a symbol column's attribute, so the fixture's p#sym days are written plain and reported unsorted
 
-python/uqs/tests/test_gaps.py::test_the_hole_between_two_sessions_and_the_twin_that_refills_it  # PeachQ's .j.j writes a timestamp with q's `D` separator where KDB-X writes JSON's `T`, so the hole's bounds come back as 2026-09-13D10:00 rather than 2026-09-13T10:00
 python/uqs/tests/test_attach_two_hosts.py::test_the_publisher_refusing_the_stacks_credential  # PeachQ result differs: a refused credential fails hopen as `access. <host>:<port>: credentials or handshake rejected`, not KDB-X's bare `access`
 python/uqs/tests/test_attach_two_hosts.py::test_the_stack_refusing_the_publishers_credential  # PeachQ result differs: a refused credential fails hopen as `access. <host>:<port>: credentials or handshake rejected`, not KDB-X's bare `access`
