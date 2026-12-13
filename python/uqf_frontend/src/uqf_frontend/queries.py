@@ -142,6 +142,13 @@ COVERAGE = ".qetl.coverage.claims"
 #: than returned under a completeness guarantee.
 READY_CLAIMS = ".qetl.coverage.ready_claims"
 
+#: Every run of a worker - or of every worker, for the empty name - from the run
+#: ledger (`etl_runs`), the gateway's `.uqf.worker_runs`
+#: (scripts/torqcode/gateway/runs.q, #3516). A status file is one per process and
+#: each run overwrites it; the ledger keeps them all. A NAME on the gateway, read
+#: only, so a role is granted it as it is granted `.uqf.browse`.
+WORKER_RUNS = ".uqf.worker_runs"
+
 #: The coverage ledger's own interval arithmetic, run on the GATEWAY
 #: (`Gateway.call`, not `route`): COVERAGE's rows come back razed from both
 #: tiers, and only the gateway holds both halves, so that is where they are

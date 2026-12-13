@@ -1,0 +1,48 @@
+// test_gateway_runs.q - .uqf.worker_runs, the run ledger's rows the frontend's
+// backfill coverage chart reads from the gateway (#3516). The ledger is written
+// the way a worker persists it (src/etl/core/run.q), read by the gateway's file.
+
+\l src/init.q
+\l src/etl/core/backfill_state.q
+\l src/etl/core/status.q
+\l src/etl/core/run.q
+\l scripts/torqcode/gateway/runs.q
+
+.qt.qtorq.runs.dir:{[] system "mkdir -p build/test-gateway-runs"; (first system "pwd"),"/build/test-gateway-runs"}
+
+.qt.qtorq.runs.ledger:{[]
+    ([] run_id:3?0Ng; worker:`demo_a`demo_a`demo_b; process:`p1`p1`p2; host:3#`h; pid:1 2 3i;
+        started_at:2026.12.01D01:00 2026.01.01D01:00 2026.06.01D01:00;
+        ended_at:2026.12.01D02:00 2026.01.01D02:00 2026.06.01D02:00;
+        status:`completed`failed`completed; dataset:3#`ds; source_version:3#`v1;
+        range_from:2026.12.01D00:00 2026.01.01D00:00 2026.06.01D00:00;
+        range_to:2026.12.03D00:00 2026.01.20D00:00 2026.06.02D00:00; width:3#1D;
+        windows_planned:2 20 1; windows_completed:2 0 1; windows_failed:0 20 0; rows_published:5 0 1)}
+
+.qt.qtorq.runs.test_every_run_of_a_worker_is_served_not_only_the_last:{[]
+    d:.qt.qtorq.runs.dir[];
+    (hsym `$d,"/etl_runs") set .qt.qtorq.runs.ledger[];
+    old:getenv`UQF_STATUS_DIR; setenv[`UQF_STATUS_DIR;d];
+    r:.uqf.worker_runs`demo_a;
+    all_:.uqf.worker_runs`;
+    setenv[`UQF_STATUS_DIR;old];
+    .qunit.assertEquals[r`status;`failed`completed;"both runs of demo_a, oldest first"];
+    .qunit.assertEquals[count all_;3;"the null symbol is every worker"];
+    .qunit.assertEquals[cols r;.uqf.worker_runs_cols;"the columns the chart reads"]}
+
+.qt.qtorq.runs.test_no_ledger_is_no_runs:{[]
+    old:getenv`UQF_STATUS_DIR; setenv[`UQF_STATUS_DIR;.qt.qtorq.runs.dir[],"/none"];
+    r:.uqf.worker_runs`demo_a;
+    setenv[`UQF_STATUS_DIR;old];
+    .qunit.assertEquals[(count r;cols r);(0;.uqf.worker_runs_cols);"typed and empty"]}
+
+.qt.qtorq.runs.test_a_worker_that_is_not_a_symbol_is_refused:{[]
+    .qunit.assertThrows[.uqf.worker_runs;"demo_a";"*the worker is a symbol*";"a string"]}
+
+.qt.qtorq.runs.test_a_ledger_before_the_runs_range_says_what_to_run:{[]
+    d:.qt.qtorq.runs.dir[];
+    (hsym `$d,"/etl_runs") set `run_id`worker`status#.qt.qtorq.runs.ledger[];
+    old:getenv`UQF_STATUS_DIR; setenv[`UQF_STATUS_DIR;d];
+    e:@[.uqf.worker_runs;`;{x}];
+    setenv[`UQF_STATUS_DIR;old];
+    .qunit.assertTrue[(e like "*missing range_from*") and e like "*runs upgrade*";"names what is missing and the upgrade"]}
