@@ -29,6 +29,7 @@ from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.runtimes import DEFAULT_RUNTIME, RUNTIMES
 from uqs.stack import alive
+from uqs.stack.placeholders import PortOutOfRange
 
 log = get_logger()
 
@@ -178,11 +179,15 @@ def refuse_if_taken(paths: UqsPaths, base_port: int | None, procs: str = "all") 
     not this stack's (#2180) - holds a port this start needs.
 
     Advisory when it cannot look: a `ps` that fails or hangs is logged and
-    the start goes ahead, which is how starts behaved before this check.
+    the start goes ahead, which is how starts behaved before this check. A base
+    port that puts a process's port out of range is no failed look: the start
+    could not bind, so it is refused (#2609, #3508).
     """
     try:
         taken = holders(paths, base_port, procs)
         foreign = [] if taken else squatters(paths, base_port, procs)
+    except PortOutOfRange:
+        raise
     except UqsError as exc:
         log.warning("could not check for another stack on these ports: {}", exc)
         return

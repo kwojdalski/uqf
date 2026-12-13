@@ -551,6 +551,9 @@ def test_the_fleet_logs_in_as_the_inspection_login(monkeypatch):
         def __init__(self, settings: Settings, *, login: tuple[str, str], **_: Any) -> None:
             seen.append(login)
 
+        def close(self) -> None:
+            pass
+
         def call(self, *_: Any) -> Any:
             return []
 

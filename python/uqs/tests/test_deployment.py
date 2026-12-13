@@ -111,6 +111,18 @@ def test_a_started_job_brings_what_it_reads(paths):
     assert profiles.closure(["posbook1"]) <= set(deployment.members(paths) or ())
 
 
+def test_restarting_a_member_of_a_profile_changes_nothing_in_the_set(paths):
+    """#3508: restarting crypto_markout1 walked its inputs again, without the crypto
+    profile's exemptions, and admitted the FX feeds that profile leaves out - so
+    reporter1 alerted that fx_orderbook was stale on a stack with no FX."""
+    crypto = profiles.resolve(["crypto"])
+    deployment.select(paths, crypto)
+    assert "fxfeed1" not in crypto and "crypto_markout1" in crypto
+    before = deployment.members(paths)
+    deployment.admit(paths, "crypto_markout1")
+    assert deployment.members(paths) == before
+
+
 def test_start_all_adds_every_startwithall_row(paths):
     deployment.select(paths, ["discovery1"])
     deployment.admit(paths, "all")

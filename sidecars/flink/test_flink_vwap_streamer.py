@@ -159,3 +159,17 @@ def test_the_feed_runs_its_streamer_from_beside_its_installed_copy():
     installed = REPO / "src" / "etl" / "connectors" / "flink"
     assert Path(str(feed.__file__)).resolve() == (installed / "flink_vwap_feed.py").resolve()
     assert Path(str(flink_vwap_streamer.__file__)).resolve().parent == installed.resolve()
+
+
+def test_the_feeds_pid_file_is_the_runtimes_own(tmp_path):
+    """Under the runtime's data, so one runtime's feed neither blocks nor is
+    stopped by another's (W03); a pid file in the checkout was every runtime's."""
+    import dataclasses
+
+    from uqs.paths import default_paths
+
+    feed = sys.modules[cli_external.FEEDS["flink_vwap"].start.__module__]
+    here = dataclasses.replace(default_paths(), torqdata=tmp_path / "uqs")
+    there = dataclasses.replace(here, torqdata=tmp_path / "uqs-crypto")
+    assert feed.pid_path(here) == tmp_path / "uqs" / "flink_vwap_feed.pid"
+    assert feed.pid_path(there) != feed.pid_path(here)

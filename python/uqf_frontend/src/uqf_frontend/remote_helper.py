@@ -123,6 +123,7 @@ import difflib
 import errno
 import fcntl
 import hashlib
+import io
 import json
 import os
 import re
@@ -216,6 +217,10 @@ PRUNED_LOG = "pruned.jsonl"
 PRUNED_LOG_MAX = 1000
 #: The retention bound when the caller names none, and the most it may name.
 DEFAULT_KEEP = 50
+#: How long a push that is not closed yet counts as in use: row-cap pruning
+#: leaves it, so another operator's push_open cannot cut it off half-way
+#: (E01). Past it the push is abandoned and is pruned like any other.
+OPEN_PUSH_SECONDS = 3600
 DEFAULT_KEEP_DAYS = 90
 MAX_KEEP = 10000
 MAX_KEEP_DAYS = 3650
@@ -1177,6 +1182,18 @@ def prune(hfd, max_kept, retention_days, protect=(), now=None):
         return _prune(hfd, max_kept, retention_days, protect, now)
 
 
+def _is_open(hfd, name):
+    """Whether push `name` has not been closed: its manifest says `closed` null.
+    A manifest that cannot be read is not an open push."""
+    pfd = _open_dir(hfd, name)
+    try:
+        return _read_manifest(pfd).get("closed") is None
+    except Refusal:
+        return False
+    finally:
+        os.close(pfd)
+
+
 def _prune(hfd, max_kept, retention_days, protect, now):
     now = time.time() if now is None else now
     with os.scandir(hfd) as it:
@@ -1193,6 +1210,8 @@ def _prune(hfd, max_kept, retention_days, protect, now):
             why = "retention"
         if why is None:
             continue
+        if why == "row_cap" and now - _push_time(name) < OPEN_PUSH_SECONDS and _is_open(hfd, name):
+            continue  # another operator's push still being made
         held = _try_lock(hfd, name)
         if held is None:
             continue  # in use - a restore reading it: pruned by a later push
@@ -1420,11 +1439,18 @@ def _side(pfd, side, rel):
     return data, None
 
 
+def _lines(data):
+    """A file's lines, split at newlines only: str.splitlines also breaks at
+    form feeds, U+2028 and other separators, which are not line ends in a
+    config file (E02)."""
+    return io.StringIO(data.decode("utf-8"), newline="\n").readlines()
+
+
 def _unified(path, old, new):
     out = []
     lines = difflib.unified_diff(
-        old.decode("utf-8").splitlines(keepends=True),
-        new.decode("utf-8").splitlines(keepends=True),
+        _lines(old),
+        _lines(new),
         fromfile=f"a/{path}", tofile=f"b/{path}",
     )  # fmt: skip
     for line in lines:

@@ -14,7 +14,9 @@ is read from where uqs keeps it:
 - process.csv: the generated one (``UqsPaths.generated_procs``);
 - the gateway: its row of that process.csv, host and port, else localhost
   at the base port + GATEWAY_PORT_OFFSET;
-- the fan-out list: every process.csv row ``torq.sh start all`` starts;
+- the fan-out list: the processes the stack runs - the deployment set a
+  profile start recorded, else every process.csv row ``torq.sh start all``
+  starts (N03);
 - web/dist: ``<root>/web/dist``, when it has been built;
 - the status directory: ``status.status_directory``, read per request.
 
@@ -87,6 +89,20 @@ class StackFacts:
     #: Where activity history is kept (activity.py): beside the workers'
     #: status files under $TORQDATA, so a stack's history lives with its data.
     activity_db: Path | None = None
+    #: The processes a profile start recorded as the deployment
+    #: (data/uqs/deployment.txt), None before one has. When set, it - not
+    #: the startwithall column - says which processes the stack runs (N03).
+    deployment: frozenset[str] | None = None
+
+
+def deployment_set(path: Path) -> frozenset[str] | None:
+    """The names in the deployment file, None when no profile start wrote one.
+    Read here, not through uqs.stack.deployment, to keep that off this path."""
+    try:
+        text = path.read_text()
+    except FileNotFoundError:
+        return None
+    return frozenset(line.strip() for line in text.splitlines() if line.strip())
 
 
 def derive(root: Path | None) -> StackFacts:
@@ -111,7 +127,8 @@ def derive(root: Path | None) -> StackFacts:
     if base_port is None:
         base_port = paths.runtime_declaration.base_port
     process_csv = paths.generated_procs
-    declared = procfile.read(process_csv, base_port) if process_csv.is_file() else []
+    deployment = deployment_set(paths.generated_deployment)
+    declared = procfile.read(process_csv, base_port, deployment) if process_csv.is_file() else []
     gateway = next((p for p in declared if p.proctype == "gateway" and p.port is not None), None)
     web_dist = root / "web" / "dist"
     return StackFacts(
@@ -126,6 +143,7 @@ def derive(root: Path | None) -> StackFacts:
         ),
         web_dist=web_dist if web_dist.is_dir() else None,
         activity_db=activity_log.history_file(paths.torqdata),
+        deployment=deployment,
     )
 
 
@@ -144,6 +162,7 @@ def current(root: Path) -> StackFacts:
     key = (
         _signature(paths.generated_procs),
         _signature(paths.generated_setenv),
+        _signature(paths.generated_deployment),
         (root / "web" / "dist").is_dir(),
     )
     with _CURRENT_LOCK:

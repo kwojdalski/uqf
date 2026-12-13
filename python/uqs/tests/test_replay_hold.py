@@ -43,7 +43,7 @@ def steps(monkeypatch):
     monkeypatch.setattr(
         replay_hold, "wait_until_gone", lambda paths, name, port: seen.append(("wait", name, port))
     )
-    monkeypatch.setattr(replay_hold, "confirm_finished", lambda paths, name, mark: None)
+    monkeypatch.setattr(replay_hold, "confirm_finished", lambda paths, name, mark, hdb=None: None)
 
     def started(paths, args, **kw):
         seen.append(("start", args[1], None))
@@ -124,7 +124,7 @@ def test_a_ctrl_c_does_not_give_up_the_hold_while_the_replay_still_writes(monkey
 
     monkeypatch.setattr(alive, "instances", instances)
     monkeypatch.setattr(replay_hold.time, "sleep", ctrl_c)
-    monkeypatch.setattr(replay_hold, "confirm_finished", lambda paths, name, mark: None)
+    monkeypatch.setattr(replay_hold, "confirm_finished", lambda paths, name, mark, hdb=None: None)
     with pytest.raises(KeyboardInterrupt):
         replay.start(stack_paths.default_paths(), _plan())
     assert seen == ["acquire", "running True", "running True", "running False", "release"]
@@ -201,7 +201,11 @@ def test_a_replay_that_died_while_loading_is_refused_not_reported_done(monkeypat
         return subprocess.CompletedProcess(args, 0)
 
     monkeypatch.setattr(runtime, "run_torq_sh", died)
-    with pytest.raises(UqsError, match=r"tpreplay1 exited without finishing.*ERROR schema: type"):
+    with pytest.raises(
+        UqsError,
+        match=r"tpreplay1 exited without finishing.*ERROR schema: type.*`uqs data check --apply "
+        r"--hdb /data/hdb`, and run the replay again",
+    ):
         replay.start(paths, _plan())
 
     def finished(paths, args, **kw):
@@ -210,3 +214,44 @@ def test_a_replay_that_died_while_loading_is_refused_not_reported_done(monkeypat
 
     monkeypatch.setattr(runtime, "run_torq_sh", finished)
     assert replay.start(paths, _plan()).returncode == 0
+
+
+def test_the_stacks_hdb_readers_are_reloaded_under_the_hold_after_the_replay(steps, monkeypatch):
+    """#3508: tpreplay1 rewrites partitions under a running hdb1, which kept its old
+    map (`count i` 159, `select` 203 for one day). They are reloaded before the
+    hold is released, once the replay has gone."""
+    monkeypatch.setattr(replay, "running_hdb_dir", lambda base_port: HDB)
+    monkeypatch.setattr(
+        replay.hdb_alter,
+        "reload_own_readers",
+        lambda paths, base_port: (
+            steps.append(("reload", base_port, None))
+            or [replay.hdb_alter.reader_row("hdb1", "reloaded", "reloaded")]
+        ),
+    )
+    replay.start(stack_paths.default_paths(), _plan())
+    assert [s[0] for s in steps] == ["acquire", "start", "wait", "reload", "release"]
+    assert ("reload", 6050, None) in steps
+
+
+def test_a_reader_serving_another_directory_is_left_alone(steps, monkeypatch):
+    monkeypatch.setattr(replay, "running_hdb_dir", lambda base_port: Path("/elsewhere/hdb"))
+    monkeypatch.setattr(replay.hdb_alter, "reload_own_readers", _no_reload)
+    replay.start(stack_paths.default_paths(), _plan())
+    assert [s[0] for s in steps] == ["acquire", "start", "wait", "release"]
+
+
+def _no_reload(*a, **k):
+    raise AssertionError("a reader of another database was reloaded")
+
+
+def test_a_reader_that_would_not_reload_is_reported(steps, monkeypatch, log_text):
+    monkeypatch.setattr(replay, "running_hdb_dir", lambda base_port: HDB)
+    monkeypatch.setattr(
+        replay.hdb_alter,
+        "reload_own_readers",
+        lambda paths, base_port: [replay.hdb_alter.reader_row("hdb1", "failed", "'os")],
+    )
+    assert replay.start(stack_paths.default_paths(), _plan()).returncode == 0
+    assert "hdb1 was not reloaded ('os)" in log_text()
+    assert "`uqs restart hdb1`" in log_text()

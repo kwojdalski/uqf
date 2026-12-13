@@ -5,10 +5,11 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from uqs.model import dependencies
+from uqs.model import dependencies, profiles
 from uqs.model.registry import PIPELINES
 from uqs.model.schemas import _DEFINITION
-from uqs.paths import TABLES_FILE
+from uqs.paths import TABLES_FILE, paths_for_root, repo_root
+from uqs.stack import deployment
 
 #: Every pipeline by procname, for the tests that look one up.
 BY_NAME = {p.procname: p for p in PIPELINES}
@@ -137,6 +138,36 @@ def test_only_running_processes_are_reported_as_starved():
     assert dependencies.starved_processes(running=set()) == {}
     starved = dependencies.starved_processes(running={"superbook1"})
     assert set(starved) == {"superbook1"}
+
+
+def test_what_the_profile_leaves_unfed_on_purpose_is_no_starvation():
+    """X02: a crypto stack's normalizers read FX tables its profile leaves out on
+    purpose, and were called idle and told to start the FX feeds."""
+    members = set(profiles.resolve(["crypto"]))
+    assert set(dependencies.starved_processes(members)) == {"executions1", "marketdata1"}
+    unfed = profiles.unfed_inputs(["crypto"])
+    assert dependencies.starved_processes(members, unfed=unfed) == {}
+    assert "marketdata1" in dependencies.starved_processes({"marketdata1"}), "unless exempted"
+
+
+def test_a_deployment_that_holds_the_profile_leaves_its_inputs_unfed(monkeypatch):
+    paths = paths_for_root(repo_root())
+    crypto = profiles.resolve(["crypto"])
+    monkeypatch.setattr(deployment, "members", lambda p: crypto)
+    assert deployment.left_unfed(paths) == profiles.unfed_inputs(["crypto"])
+    monkeypatch.setattr(deployment, "members", lambda p: (*crypto, "fxfeed1", "fxorderbookfeed1"))
+    assert ("marketdata1", "quote") not in deployment.left_unfed(paths), "its feed is deployed"
+    monkeypatch.setattr(deployment, "members", lambda p: profiles.resolve(["essential"]))
+    assert deployment.left_unfed(paths) == frozenset()
+    monkeypatch.setattr(deployment, "members", lambda p: None)
+    assert deployment.left_unfed(paths) == frozenset()
+
+
+def test_the_start_advice_is_scoped_to_the_runtime_it_was_given_under(monkeypatch):
+    """V02: `uqs start fxfeed1` pasted bare starts the default runtime's feed."""
+    monkeypatch.setenv("UQS_RUNTIME", "crypto")
+    lines = dependencies.unfed_inputs("superbook1", running=set())
+    assert lines and all("`uqs --runtime crypto start " in line for line in lines)
 
 
 def test_a_dynamic_subscriber_declares_no_inputs_to_check():

@@ -35,6 +35,7 @@ from uqs.cli.common.q_login import DEFAULT_USER, QPasswordEnvOpt, QUserOpt, q_pa
 from uqs.cli.common.range_options import DateOpt, LastOpt, RangeFromOpt, RangeToOpt
 from uqs.cli.common.safety import ReadOnly
 from uqs.cli.common.shared import (
+    BasePortOpt,
     ExportOpt,
     InteractiveOpt,
     _die,
@@ -186,6 +187,7 @@ def show(
     last: LastOpt = None,
     limit: LimitOpt = 20,
     hdb: HdbOpt = None,
+    base_port: BasePortOpt = None,
     user: QUserOpt = DEFAULT_USER,
     password_env: QPasswordEnvOpt = None,
     as_json: ShowJson = False,
@@ -211,7 +213,7 @@ def show(
         window = timerange.resolve(range_from, range_to, day, last)
         passwd = q_password(password_env)
         paths = _paths()
-        with diff_endpoints.reach(data_diff.LOCAL, user, passwd, paths) as gateway:
+        with diff_endpoints.reach(data_diff.LOCAL, user, passwd, paths, base_port) as gateway:
             doc = segments.stats(
                 paths, segmentation, window, limit=limit,
                 hdb=hdb or paths.hdb_dir, gateway=gateway, login=f"{user}:{passwd}",

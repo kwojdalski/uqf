@@ -22,10 +22,16 @@ from uqs.paths import UqsPaths
 RAW_TABLE = "flink_vwap_raw"
 
 
+def pid_path(paths: UqsPaths) -> Path:
+    """Under the runtime's data, as the other external publishers' are: a file
+    in the checkout was every runtime's (W03, #3204)."""
+    return paths.torqdata / "flink_vwap_feed.pid"
+
+
 def _process(paths: UqsPaths) -> DetachedProcess:
     return DetachedProcess(
         "the flink_vwap feed",
-        paths.orchestrator_dir / "flink_vwap_feed.pid",
+        pid_path(paths),
         paths.log_dir / "flink_vwap_feed.log",
     )
 

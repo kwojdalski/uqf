@@ -26,10 +26,11 @@ prevents.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from pathlib import Path
 from typing import Any
 
+from uqs import remedy
 from uqs.cells import Shown
 from uqs.logger import get_logger
 from uqs.model.connectors import CONNECTOR_DIR, bundle_connectors, feed_produces
@@ -218,6 +219,7 @@ def unfed_inputs(
     procname: str,
     running: Iterable[str],
     pipelines: Iterable[Any] = PIPELINES,
+    unfed: Collection[tuple[str, str]] = frozenset(),
 ) -> list[str]:
     """Human-readable lines for *procname*'s inputs that nothing running publishes.
 
@@ -230,6 +232,10 @@ def unfed_inputs(
     A table with no declared producer at all is reported with what to start
     instead, from `external_producers`, rather than as an error - some tables
     genuinely come from outside the process list.
+
+    `unfed` is the (subscriber, table) pairs the stack's profile leaves unfed on
+    purpose (deployment.left_unfed): `crypto` has no FX feed, so its normalizers'
+    FX inputs are no fault and no reason to start the FX chain (#3509, X02).
     """
     running = set(running)
     producers = producers_by_table(pipelines)
@@ -237,7 +243,7 @@ def unfed_inputs(
     lines: list[str] = []
     for table in inputs_by_process(pipelines).get(procname, ()):
         declared = producers.get(table, set())
-        if declared & running:
+        if declared & running or (procname, table) in unfed:
             continue
         # An external source means the table may well be flowing from
         # outside this stack, so this is context rather than a fault, and
@@ -247,7 +253,7 @@ def unfed_inputs(
             names = " ".join(sorted(declared))
             line = (
                 f"{procname} subscribes to `{table}`, which no running process "
-                f"publishes - start `uqs start {names}`"
+                f"publishes - start {remedy.command(f'start {names}')}"
             )
             lines.append(
                 f"{line}, unless it is coming from {external}." if external else f"{line}."
@@ -268,6 +274,7 @@ def unfed_inputs(
 def starved_processes(
     running: Iterable[str],
     pipelines: Iterable[Any] = PIPELINES,
+    unfed: Collection[tuple[str, str]] = frozenset(),
 ) -> dict[str, list[str]]:
     """{procname: why it is starved} for every RUNNING process going hungry.
 
@@ -279,7 +286,7 @@ def starved_processes(
     running = set(running)
     starved = {}
     for procname in sorted(running):
-        reasons = unfed_inputs(procname, running, pipelines)
+        reasons = unfed_inputs(procname, running, pipelines, unfed)
         if reasons:
             starved[procname] = reasons
     return starved

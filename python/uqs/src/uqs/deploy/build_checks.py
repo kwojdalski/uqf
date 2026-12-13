@@ -22,6 +22,7 @@ from uqs.deploy.payload import (
     dirty_under,
     revision,
     tracked_files,
+    untracked_in_wheels,
 )
 
 
@@ -70,6 +71,8 @@ def checked(
     # A bundle's folder (sidecars/, or one outside the tree) is packaged but is not
     # under payload.ALLOWLIST, so `revision` never sees an edit to it (D01).
     dirty = dirty or any(dirty_under(m.bundle.root, runner) for m in members)
+    # The wheels are built from the working tree, untracked files and all (J01)
+    dirty = dirty or bool(untracked_in_wheels(root, runner))
     if dirty and not allow_dirty:
         why = "the tree has uncommitted changes - commit them, or --override allow-dirty --reason R"
         raise ReleaseError("package", why)

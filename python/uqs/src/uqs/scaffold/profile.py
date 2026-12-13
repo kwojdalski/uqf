@@ -24,7 +24,7 @@ from __future__ import annotations
 import ast
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from uqs.paths import PACKAGE_DIR, UqsError
@@ -202,18 +202,21 @@ def _past_budget(proc: str, profile: str, inputs: Iterable[str]) -> str | None:
     )
 
 
-def producers_note(inputs: Iterable[str]) -> str:
+def producers_note(inputs: Iterable[str], fed_from_outside: Mapping[str, str] | None = None) -> str:
     """What to start beside a job reading `inputs`: the PROCESSES publishing
     them, as `uqs start` takes them - the tables themselves were listed, which
     no command starts (MODSCAF-14). A table fed from outside the stack says so
     (cryptomock1 stands in for such a feed, never beside it), and one nothing
-    publishes is named as such: the job would never receive a row."""
+    publishes is named as such: the job would never receive a row. `fed_from_outside`
+    is what the same plan makes the outside producer of a table - a connector's own
+    feed module, which does not exist in the tree yet (#3509, I01)."""
     from uqs.model.dependencies import external_producers, producers_by_table
     from uqs.model.infra import PROFILE_INFRA, VENDORED_PUBLISHES
     from uqs.paths import repo_root
 
     tables = sorted(set(inputs))
-    producers, outside = producers_by_table(), external_producers(repo_root())
+    producers = producers_by_table()
+    outside = {**external_producers(repo_root()), **(fed_from_outside or {})}
     procs = sorted({p for t in tables for p in producers.get(t, ())})
     note = "start it with its producers: " + (" ".join(procs) or "none is declared")
     named = [f"{t} (from {outside[t]})" for t in tables if t in outside]
