@@ -236,8 +236,11 @@
 / The rows of a batch that can be netted: a side of 1 or -1 and a price and size that are positive and finite.
 / @param x executions rows
 / @return the usable rows; the rest are said out loud
+/ @throws when x lacks a side, price or size column
 / @private
 .qpipe.job.fx_positions.unusable_dropped:{[x]
+    / a batch without the columns is malformed, not a fill to drop: it throws, so the job quarantines it
+    if[count miss:`side`price`size except cols x; '"executions rows lack ",", " sv string miss];
     bad:(not (x`side) in -1 1) or not .qf.mkt.level_ok["f"$x`price;"f"$x`size];
     if[any bad;
         .qetl.log.ch.warn[`transform;"dropped fills with a price or size that is not positive and finite, or a side that is not 1 or -1 - they cannot be netted";
