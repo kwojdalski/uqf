@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -121,6 +121,17 @@ def test_an_empty_range_is_refused():
         uptime.gaps(paths_for_root(UQF_ROOT), "fx_markout", DAY[1], DAY[0])
 
 
+def _plant_day_began(monkeypatch, start):
+    """The tickerplant's roll the command is told of: its current day began at `start` (#3516)."""
+    monkeypatch.setattr(gaps_cli, "_plant_day_start", lambda: start)
+
+
+@pytest.fixture(autouse=True)
+def plant_long_since_rolled(monkeypatch):
+    """Unless a case says otherwise, the plant's day began after every gap these cases name."""
+    _plant_day_began(monkeypatch, datetime(2026, 12, 1, tzinfo=UTC))
+
+
 def _gaps_cli(monkeypatch, holes, twins, sessions=1, seen=None):
     grains = twins if isinstance(twins, dict) else dict.fromkeys(twins)
 
@@ -177,17 +188,21 @@ def test_a_twin_without_a_default_version_is_advised_a_command_a_shell_can_run(m
 
 
 def test_the_json_refill_says_its_source_version_is_unnamed(monkeypatch):
-    monkeypatch.setattr(gaps_cli, "_utc_today", lambda: date(2026, 9, 20))
-    found, _ = gaps_cli.refills([_HOLE], {"hdb_fx_markouts_backfill": None})
+    _plant_day_began(monkeypatch, datetime(2026, 9, 20, tzinfo=UTC))
+    found, _ = gaps_cli.refills(
+        [_HOLE], {"hdb_fx_markouts_backfill": None}, datetime(2026, 9, 20, tzinfo=UTC)
+    )
     assert [r["source_version"] for r in found] == [None]
     assert found[0]["command"].endswith("--to 2026-09-13T10:20:00")
 
 
 def test_the_refill_command_names_the_runtime_it_was_asked_under(monkeypatch):
     """V02: pasted bare, it filled the default runtime's HDB while the gap stayed open."""
-    monkeypatch.setattr(gaps_cli, "_utc_today", lambda: date(2026, 9, 20))
+    _plant_day_began(monkeypatch, datetime(2026, 9, 20, tzinfo=UTC))
     monkeypatch.setenv("UQS_RUNTIME", "crypto")
-    found, _ = gaps_cli.refills([_HOLE], {"hdb_fx_markouts_backfill": None})
+    found, _ = gaps_cli.refills(
+        [_HOLE], {"hdb_fx_markouts_backfill": None}, datetime(2026, 9, 20, tzinfo=UTC)
+    )
     assert found[0]["command"].startswith(
         "uqs --runtime crypto job backfill hdb_fx_markouts_backfill"
     )
@@ -211,7 +226,7 @@ def test_the_cli_says_when_the_job_was_up_throughout(monkeypatch):
 
 def test_a_gap_today_prints_no_command_and_says_when_it_can_be_refilled(monkeypatch):
     """#770: the HDB writer refuses rows dated today, so no command is advised."""
-    monkeypatch.setattr(gaps_cli, "_utc_today", lambda: date(2026, 9, 13))
+    _plant_day_began(monkeypatch, datetime(2026, 9, 13, tzinfo=UTC))
     result = _gaps_cli(monkeypatch, [_HOLE], ["hdb_fx_markouts_backfill"])
     assert result.exit_code == 0, result.output
     assert "2026-09-13T10:20:00.000000000" in result.output, "the gap itself is still shown"
@@ -220,7 +235,7 @@ def test_a_gap_today_prints_no_command_and_says_when_it_can_be_refilled(monkeypa
 
 
 def test_a_gap_across_midnight_into_today_is_refilled_up_to_midnight(monkeypatch):
-    monkeypatch.setattr(gaps_cli, "_utc_today", lambda: date(2026, 9, 14))
+    _plant_day_began(monkeypatch, datetime(2026, 9, 14, tzinfo=UTC))
     hole = {
         "range_from": "2026-09-13T23:00:00.000000000",
         "range_to": "2026-09-14T01:00:00.000000000",
@@ -235,12 +250,12 @@ def test_a_gap_across_midnight_into_today_is_refilled_up_to_midnight(monkeypatch
 
 def test_an_align_that_does_not_divide_a_day_never_ceils_past_midnight(monkeypatch):
     """#3458: midnight is off a 7-minute grid; the end is floored onto it, not ceiled into today."""
-    monkeypatch.setattr(gaps_cli, "_utc_today", lambda: date(2026, 9, 13))
+    _plant_day_began(monkeypatch, datetime(2026, 9, 13, tzinfo=UTC))
     hole = {
         "range_from": "2026-09-12T10:00:00.000000000",
         "range_to": "2026-09-13T09:00:00.000000000",
     }
-    found, cut = gaps_cli.refills([hole], {"w": 7 * 60 * 10**9})
+    found, cut = gaps_cli.refills([hole], {"w": 7 * 60 * 10**9}, datetime(2026, 9, 13, tzinfo=UTC))
     end = datetime.fromisoformat(found[0]["range_to"]).replace(tzinfo=UTC)
     assert end <= datetime(2026, 9, 13, tzinfo=UTC)
     assert found[0]["range_to"].startswith("2026-09-12T23:5"), found[0]["range_to"]
@@ -248,7 +263,7 @@ def test_an_align_that_does_not_divide_a_day_never_ceils_past_midnight(monkeypat
 
 
 def test_a_gap_before_today_is_advised_whole_and_nothing_is_said_about_today(monkeypatch):
-    monkeypatch.setattr(gaps_cli, "_utc_today", lambda: date(2026, 9, 14))
+    _plant_day_began(monkeypatch, datetime(2026, 9, 14, tzinfo=UTC))
     result = _gaps_cli(monkeypatch, [_HOLE], ["hdb_fx_markouts_backfill"])
     assert "--to 2026-09-13T10:20:00\n" in result.output
     assert "after end of day" not in result.output
@@ -316,7 +331,7 @@ def test_the_printed_refill_runs_through_the_backfill_cli(monkeypatch):
 
 
 def test_an_end_a_nanosecond_before_midnight_rounds_up_into_the_next_day(monkeypatch):
-    monkeypatch.setattr(gaps_cli, "_utc_today", lambda: date(2026, 9, 20))
+    _plant_day_began(monkeypatch, datetime(2026, 9, 20, tzinfo=UTC))
     hole = {
         "range_from": "2026-09-13T23:00:00.000000000",
         "range_to": "2026-09-13T23:59:59.999999999",
@@ -427,3 +442,49 @@ def test_the_child_loads_the_job_and_its_twins_only():
     assert names[0] == "fx_markout"
     assert "hdb_fx_markouts_backfill" in names
     assert "market_data" not in names
+
+
+# --- the plant's day, not UTC's (#3516 N06) ------------------------------------------------------
+
+
+def test_a_gap_before_the_plants_roll_is_refilled_though_the_utc_date_is_not_over(monkeypatch):
+    """A plant rolling at 22:00 UTC: at 22:03 the day that ended at 22:00 is the HDB's, though
+    UTC is still on that date. The gap 21:59:29 - 22:02:01 is refilled up to the roll, not
+    called 'not refillable yet' whole."""
+    _plant_day_began(monkeypatch, datetime(2026, 12, 11, 22, 0, tzinfo=UTC))
+    hole = {
+        "range_from": "2026-12-11T21:59:29.864330000",
+        "range_to": "2026-12-11T22:02:01.902422000",
+    }
+    found, cut = gaps_cli.refills(
+        [hole], {"hdb_fx_markouts_backfill": None}, datetime(2026, 12, 11, 22, 0, tzinfo=UTC)
+    )
+    assert [(r["range_from"], r["range_to"]) for r in found] == [
+        ("2026.12.11D21:59:29.864330000", "2026-12-11T22:00:00")
+    ]
+    assert cut, "what follows the roll is the plant's today, and said to be"
+
+
+def test_a_gap_wholly_after_the_roll_is_the_plants_today_even_before_utc_midnight(monkeypatch):
+    began = datetime(2026, 12, 11, 22, 0, tzinfo=UTC)
+    hole = {
+        "range_from": "2026-12-11T22:00:30.000000000",
+        "range_to": "2026-12-11T22:02:00.000000000",
+    }
+    found, cut = gaps_cli.refills([hole], {"hdb_fx_markouts_backfill": None}, began)
+    assert found == [] and cut
+
+
+def test_a_plant_that_cannot_say_its_roll_is_named_and_the_gaps_are_still_listed(monkeypatch):
+    def refuse():
+        raise UqsError(
+            "stp1 (port 48006) does not answer (cannot connect): the plant's roll is unknown"
+        )
+
+    monkeypatch.setattr(gaps_cli, "_plant_day_start", refuse)
+    result = _gaps_cli(monkeypatch, [_HOLE], ["hdb_fx_markouts_backfill"])
+    assert result.exit_code == 0, result.output
+    assert "2026-09-13T10:00:00" in result.output, "the gap is listed"
+    assert "no refill is advised" in result.output
+    assert "stp1 (port 48006) does not answer" in result.output
+    assert "job backfill" not in result.output, "no command is guessed from UTC midnight"

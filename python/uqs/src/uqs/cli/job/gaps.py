@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, datetime
 
 from rich.table import Table
 
 from uqs import remedy, timerange
+from uqs.attach import plant_day
 from uqs.cli.common import completion
 from uqs.cli.common.concepts import job_arg
 from uqs.cli.common.json_out import emit, json_opt, utc_times
@@ -29,8 +30,14 @@ from uqs.stack import runs as stack_runs
 from uqs.stack import uptime as stack_uptime
 
 
-def _utc_today() -> date:
-    return datetime.now(UTC).date()
+def _plant_day_start() -> datetime:
+    """When the plant's current day began: its tickerplant's roll, never UTC midnight (#3516)."""
+    return plant_day.current_start(_paths())
+
+
+def _stamp(moment: datetime) -> str:
+    """A ledger bound spelled as the backfill takes it."""
+    return f"{moment.astimezone(UTC):%Y-%m-%dT%H:%M:%S}.{moment.microsecond:06d}000"
 
 
 def _utc_now() -> datetime:
@@ -49,26 +56,26 @@ def until_now(bound_from: datetime, bound_to: datetime) -> tuple[datetime, datet
     return bound_from, min(bound_to, now)
 
 
-def refillable(holes: list[dict], today: date) -> tuple[list[dict], bool]:
+def refillable(holes: list[dict], start: datetime) -> tuple[list[dict], bool]:
     """The part of each gap a backfill can refill, and whether any was cut.
 
     A backfill writes through the HDB writer, which refuses a row dated today
-    or later: today belongs to the tickerplant and end of day (#770). So each
-    gap is clipped to today's UTC midnight, and one lying wholly in today is
-    dropped. Each bound is compared as the moment it is, never as a string: q
+    or later: today belongs to the tickerplant and end of day (#770). Today is
+    the PLANT's: it began at `start`, the roll its tickerplant made (#3516), so each
+    gap is clipped there and one lying wholly in today is dropped. Each bound is compared as
+    the moment it is, never as a string: q
     spells the ledger's timestamps with a `T` on KDB-X and a `D` on PeachQ, and
-    `D` sorts before `T`, so today's gap read as before midnight there.
+    `D` sorts before `T`, so today's gap read as before the start there.
     """
-    midnight = datetime.combine(today, time(), UTC)
-    stamp = f"{today.isoformat()}T00:00:00.000000000"
+    stamp = _stamp(start)
 
     def past(hole: dict) -> bool:
-        return stack_runs.ledger_moment(str(hole["range_to"]), upper=True) > midnight
+        return stack_runs.ledger_moment(str(hole["range_to"]), upper=True) > start
 
     kept = [
         {**hole, "range_to": stamp if past(hole) else hole["range_to"]}
         for hole in holes
-        if stack_runs.ledger_moment(str(hole["range_from"])) < midnight
+        if stack_runs.ledger_moment(str(hole["range_from"])) < start
     ]
     cut = len(kept) < len(holes) or any(past(h) for h in holes)
     return kept, cut
@@ -106,17 +113,19 @@ def widen_to_grain(ledger_value: str, align_ns: int | None, *, upper: bool = Fal
 GapsJson = json_opt(
     '{"job", "gaps": [{range_from, range_to}], "sessions", "refillable": bool, '
     '"refills": [{worker, range_from, range_to, source_version, command}], '
-    '"today_not_refillable": bool} - source_version is null where the twin declares '
+    '"today_not_refillable": bool, "refill_refused": null or why the plant\'s roll could not be '
+    "told} - source_version is null where the twin declares "
     "no default: its command then omits --source-version, which the operator must add"
 )
 
 
-def refills(holes: list[dict], twins: dict) -> tuple[list[dict], bool]:
-    """The backfill that refills each gap, per twin worker, and whether today's part was cut."""
-    today = _utc_today()
-    advised, cut = refillable(holes, today)
-    midnight = datetime.combine(today, time(), UTC)
-    midnight_stamp = f"{today.isoformat()}T00:00:00.000000000"
+def refills(holes: list[dict], twins: dict, began: datetime) -> tuple[list[dict], bool]:
+    """The backfill that refills each gap, per twin worker, and whether today's part was cut.
+
+    `began` is when the plant's day began: what is before it is the HDB's, what is after
+    belongs to the tickerplant until its end of day."""
+    advised, cut = refillable(holes, began)
+    boundary_stamp = _stamp(began)
     out = []
     for worker, align in twins.items() if advised else ():
         try:
@@ -132,11 +141,11 @@ def refills(holes: list[dict], twins: dict) -> tuple[list[dict], bool]:
         for hole in advised:
             start = stack_rerun.as_bound(widen_to_grain(str(hole["range_from"]), align))
             widened = widen_to_grain(str(hole["range_to"]), align, upper=True)
-            if stack_runs.ledger_moment(widened, upper=True) > midnight:
-                # An align that does not divide a day ceils today's midnight
+            if stack_runs.ledger_moment(widened, upper=True) > began:
+                # An align that does not divide a day ceils the day's start
                 # into today, which the writer refuses: floor it onto the grid
-                # instead - midnight itself is off the grid (#1306, #3458).
-                widened = widen_to_grain(midnight_stamp, align)
+                # instead - the start itself is off the grid (#1306, #3458).
+                widened = widen_to_grain(boundary_stamp, align)
                 cut = True
                 if stack_runs.ledger_moment(widened) <= stack_runs.ledger_moment(start):
                     continue
@@ -152,6 +161,17 @@ def refills(holes: list[dict], twins: dict) -> tuple[list[dict], bool]:
                 "command": command,
             })  # fmt: skip
     return out, cut
+
+
+def _plant_start(needed: bool) -> tuple[datetime | None, str]:
+    """(when the plant's day began, "") - or (None, why not): only a refill needs the roll, so
+    a job with no twin does not ask, and the gaps are listed whether or not the plant answers."""
+    if not needed:
+        return None, ""
+    try:
+        return _plant_day_start(), ""
+    except UqsError as exc:
+        return None, str(exc)
 
 
 _JobOpt = job_arg("The streaming job, e.g. markout", completion.streaming_jobs)
@@ -190,8 +210,9 @@ def gaps(
         holes, twins, sessions = stack_uptime.gaps(_paths(), job, bound_from, bound_to)
     except UqsError as exc:
         _die(exc)
+    start, refused = _plant_start(bool(twins and holes))
     if as_json:
-        found, cut = refills(holes, twins)
+        found, cut = refills(holes, twins, start) if start else ([], False)
         emit({
             "job": job,
             "gaps": [
@@ -202,6 +223,7 @@ def gaps(
             "refillable": bool(twins),
             "refills": [utc_times(r) for r in found],
             "today_not_refillable": cut,
+            "refill_refused": refused or None,
         })  # fmt: skip
         return
     if not holes:
@@ -224,7 +246,10 @@ def gaps(
             "refilled from here"
         )
         return
-    found, cut = refills(holes, twins)
+    if start is None:
+        console.print(f"[yellow]no refill is advised[/]: {refused}")
+        return
+    found, cut = refills(holes, twins, start)
     if found:
         console.print("\n[bold]refill[/] - re-running is idempotent: covered windows are skipped")
     for refill in found:
@@ -239,6 +264,7 @@ def gaps(
     if cut:
         console.print(
             "[yellow]today's part of these gaps is not refillable yet[/]: a backfill cannot "
-            "write rows dated today, which belong to the tickerplant until end of day. "
+            "write rows dated today, which belong to the tickerplant until its end of day "
+            "(the plant's day began " + start.isoformat() + "). "
             "Run this same `uqs job gaps` command after end of day for its refill."
         )

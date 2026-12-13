@@ -194,6 +194,21 @@ def previous_roll(state: dict[str, Any], roll: datetime) -> datetime:
     return max(rule, roll - timedelta(days=1) + shift)
 
 
+def earliest_day_start(state: dict[str, Any], roll: datetime) -> datetime:
+    """The EARLIEST instant the native day that `roll` closes can have begun: previous_roll's
+    counterpart, for a bound a write must stay on the safe side of (uqs job gaps).
+
+    The day before `roll` is one native day earlier in the roll zone, and TorQ computes each roll
+    from the one before, so on a day the zone's clock changes the true start is within that change
+    of a whole day. The earliest is returned."""
+    cal = of(state) or Calendar()
+    rule = cal.days_before(roll, 1)
+    if cal.zone is None:
+        return rule
+    shift = abs(cal.adjustment_at(roll) - cal.adjustment_at(roll - timedelta(days=2)))
+    return min(rule, roll - timedelta(days=1) - shift)
+
+
 def day_start(state: dict[str, Any], day: date, roll: datetime) -> datetime | None:
     """The UTC instant at which native day `day` begins, from the next roll and today's native day.
 

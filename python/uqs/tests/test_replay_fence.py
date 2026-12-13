@@ -35,7 +35,8 @@ def test_the_fence_loads_in_a_checkout_whose_path_has_a_space(monkeypatch, tmp_p
     root = tmp_path / "my checkout"
     eod = root / "src" / "etl" / "core"
     eod.mkdir(parents=True)
-    os.symlink(UQF_ROOT / "src" / "etl" / "core" / "io_hdb_eod.q", eod / "io_hdb_eod.q")
+    for name in ("io_hdb_scoped.q", "io_hdb_eod.q"):
+        os.symlink(UQF_ROOT / "src" / "etl" / "core" / name, eod / name)
     monkeypatch.setattr(replay_fence, "repo_root", lambda: root)
     hdb = tmp_path / "hdb"
     hdb.mkdir()

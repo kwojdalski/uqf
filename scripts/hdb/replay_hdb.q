@@ -18,8 +18,13 @@
 / merged by that time, ties in the order the tables were named, then in row order
 / (a stable sort). Across partitions the order is partition order: a row belongs
 / to the partition of its plant `time`, and a source_time just across midnight is
-/ not moved. The event bounds (from, to) cut the first and the last partition
-/ read, not the ones between.
+/ not moved. A partition is the PLANT's day, which a stack rolling off UTC midnight (17:00 New
+/ York is 21:00 or 22:00 UTC) cuts elsewhere than at the UTC date: an event of the range can be
+/ filed one partition either side of the UTC dates of its ends, and the HDB does not say what its
+/ stack's roll was. So the partitions read are those of the range's dates and one beyond each
+/ end, and the event bounds (from, to) cut EVERY partition read: the rows in range are
+/ replayed whatever the roll, none is dropped for being filed in a partition the UTC dates
+/ do not name, and none outside the range is sent.
 / .
 / MEMORY. A day of books is never loaded. Per partition and table only the event
 / time and the row number of the rows in range are held (16 bytes a row), read
@@ -98,6 +103,11 @@
     .qrph.root:hsym `$raze system "cd";
     system "l .";
     .qrph.root}
+
+/ The partitions to read for a range whose end dates are first_day and last_day: those dates and one beyond each end, because
+/ the plant's day is cut at its roll, not at the UTC dates the range's ends fall on. A null bound is open.
+.qrph.reach:{[first_day;last_day]
+    .qrph.partitions[$[null first_day; first_day; first_day-1]; $[null last_day; last_day; last_day+1]]}
 
 / The partitions on disk, ascending, within [first_day; last_day]; a null bound is open.
 .qrph.partitions:{[first_day;last_day]
@@ -196,15 +206,15 @@
 / @param c the request
 / @return the PLAN document
 .qrph.report:{[c]
-    ds:.qrph.partitions[c`first;c`last];
+    ds:.qrph.reach[c`first;c`last];
     rows:();
     nd:count ds;
     i:0;
     while[i<nd;
-        lo:.qrph.lower[c;i];
-        hi:$[i=nd-1; c`hi; 0Wp];
-        rows,:raze .qrph.part_rows[ds i;lo;hi] each c`tabs;
+        rows,:raze .qrph.part_rows[ds i;.qrph.lower c;c`hi] each c`tabs;
         i+:1];
+    / a partition read only for reach, with nothing in range, is no row: the plan names where the range's rows are
+    if[count rows; rows:rows where (0<rows`rows) or ("D"$rows`partition) within (-0Wd^c`first;0Wd^c`last)];
     / no partition or no table in range is no row: rows is then the empty list, which has no `rows (OPSSCR-5)
     `hdb`speed`partitions`rows`total_rows!(1_string .qrph.root;c`speed;string ds;rows;$[count rows; sum rows`rows; 0])}
 
@@ -290,27 +300,24 @@
             s:e];
         k+:1];}
 
-/ The lower event-time cut of the i-th partition of a run: the first reads from the range's start or the start offset, whichever is
-/ later; a later one is read from its own start, unless the offset reaches past it, when the offset cuts it too (a start offset is
-/ seconds of EVENT time skipped from the range's start, whatever days they span).
+/ The lower event-time cut of every partition of a run: the range's start or the start offset, whichever is later (a start offset
+/ is seconds of EVENT time skipped from the range's start, whatever days they span). Every partition, not only the first: the
+/ plant's day is cut at its roll, so a partition a run reaches into can hold events before the range (see the header).
 / @param c the request
-/ @param i the partition's rank in the run
-/ @return a timestamp, null for no cut
-.qrph.lower:{[c;i] $[i=0; c[`lo]|c`thr; c[`thr]>c`lo; c`thr; 0Np]}
+/ @return a timestamp
+.qrph.lower:{[c] c[`lo]|c`thr}
 
 / Run the replay of the request c over every partition in its range.
 / @return the RESULT document
 .qrph.apply:{[c]
     .qrph.reset[];
-    ds:.qrph.partitions[c`first;c`last];
+    ds:.qrph.reach[c`first;c`last];
     .qrph.nextprogress:$[0<c`every; .z.p+(`long$1e9*c`every); 0Wp];
     t0:.z.p;
     nd:count ds;
     i:0;
     while[(i<nd) and null .qrph.halt;
-        lo:.qrph.lower[c;i];
-        hi:$[i=nd-1; c`hi; 0Wp];
-        .qrph.play[c;ds i;lo;hi];
+        .qrph.play[c;ds i;.qrph.lower c;c`hi];
         i+:1];
     state:$[null .qrph.halt; `completed; .qrph.halt];
     `state`reason`rows`drops`batches`max_lag_ms`wall_seconds`first_event`last_event`resume_from!(

@@ -733,6 +733,47 @@ def test_a_stop_is_never_taken_where_the_named_from_would_lose_a_row(q, tmp_path
     assert line == "first=1 2|rest=3 4|state=stopped", out
 
 
+#: An HDB a stack rolling at 21:00 UTC (17:00 New York) wrote: each partition is the plant's
+#: day, so the evening before its date is in it. One trade at 22:00 and one at 10:00 UTC on
+#: each of the 9th and the 10th.
+ROLLED = r"""
+r:hsym `$getenv`HDB;
+w:{[r;d;ts]
+    n:count ts;
+    t:([] time:ts; source_time:ts; venue:n#`BNC; sym:n#`AAA; side:n#1j;
+        price:100e0+til n; size:n#1e0; trade_id:string til n);
+    `crypto_public_trades set `sym xasc t;
+    .Q.dpft[r;d;`sym;`crypto_public_trades]};
+w[r;2026.12.10;2026.12.09D22:00:00 2026.12.10D10:00:00];
+w[r;2026.12.11;2026.12.10D22:00:00 2026.12.11D10:00:00];
+exit 0
+"""
+
+
+def test_a_range_is_replayed_whole_from_an_hdb_rolling_before_utc_midnight(q, tmp_path):
+    """X04 (#3516): the partitions read were the UTC dates of the range's ends, so the 22:00 of
+    the 10th, filed in partition 2026.12.11 by a plant rolling at 21:00 UTC, was never read."""
+    root, script = tmp_path / "rolled", tmp_path / "rolled.q"
+    script.write_text(ROLLED)
+    run_q(q[1], script, {**os.environ, "HDB": str(root)})
+    start, end = datetime(2026, 12, 10, tzinfo=UTC), datetime(2026, 12, 11, tzinfo=UTC)
+    target = Double(q[1], tmp_path)
+    try:
+        req = req_for(root, target, tables=(TRADES,), start=start, end=end)
+        plan = engine.plan(_paths(tmp_path), req)
+        res = engine.apply(_paths(tmp_path), req)
+        assert plan["total_rows"] == 2
+        assert [(p["partition"], p["rows"]) for p in plan["rows"]] == [
+            ("2026.12.10", 1),
+            ("2026.12.11", 1),
+        ], "the partitions read only for reach, holding nothing in range, are no plan rows"
+        assert res["rows"] == {TRADES: 2}
+        assert res["first_event"] == "2026.12.10D10:00:00.000000000"
+        assert res["last_event"] == "2026.12.10D22:00:00.000000000"
+    finally:
+        target.stop()
+
+
 @pytest.mark.parametrize("given", [["trade, quote"], ["trade", " quote "], ["trade,,quote,"]])
 def test_a_table_list_is_stripped_of_its_spaces(given):
     """#3182: `--table "trade, quote"` named " quote", which no HDB holds."""

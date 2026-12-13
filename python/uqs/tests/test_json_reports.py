@@ -11,6 +11,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import subprocess
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import polars as pl
@@ -21,6 +22,7 @@ from uqs import cli, qjson
 from uqs.checks import schema_view
 from uqs.cli.common import json_out
 from uqs.cli.connector import external
+from uqs.cli.job import gaps as gaps_cli
 from uqs.cli.summary import graph as graph_cli
 from uqs.cli.summary import summary_table
 from uqs.deploy import control, history, verify
@@ -173,6 +175,7 @@ def test_job_gaps_prints_the_gaps_and_their_refills(monkeypatch):
     hole = {"range_from": "2024-01-01T00:00:00.000000000"}
     holes = [hole | {"range_to": "2024-01-01T01:00:00.000000000"}]
     monkeypatch.setattr(stack_uptime, "gaps", lambda *_a: (holes, {"w_backfill": None}, 2))
+    monkeypatch.setattr(gaps_cli, "_plant_day_start", lambda: datetime(2026, 1, 1, tzinfo=UTC))
     doc = _doc(["job", "gaps", "j", "--from", "2024-01-01", "--to", "2024-01-02"])
     # the ledger's .z.p, spelt with its UTC offset (#1882)
     utc = [{k: f"{v}+00:00" for k, v in h.items()} for h in holes]
