@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import backfill, rehearsal, runtime
+from uqs.stack import backfill, rehearsal, rehearsal_outcome, runtime
 from uqs.stack.run_modes import MODES, REHEARSAL_MODES
 
 REPO = Path(__file__).resolve().parents[3]
@@ -159,6 +159,7 @@ def test_a_started_dry_run_ends_with_the_note(monkeypatch, flag, noted):
     monkeypatch.setattr(
         backfill, "start", lambda *a, **k: subprocess.CompletedProcess([], 0, "", "")
     )
+    monkeypatch.setattr(rehearsal_outcome, "require_ok", lambda *a, **k: None)
     argv = ["job", "backfill", WORKER, "--source-version", "v1", "--date", "2026-09-13", flag]
     result = CliRunner().invoke(cli.app, argv)
     assert result.exit_code == 0, result.output

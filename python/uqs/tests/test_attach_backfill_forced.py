@@ -340,7 +340,7 @@ def test_runs_show_re_runs_a_writer_run_through_its_writer(world, monkeypatch, f
     """#2950: the re-run `job runs show` printed had no --writer, so it took the local
     attached path, which refuses an HDB that is not on this machine - or writes one that is
     directly, past the receiver."""
-    from uqs.stack import runs as stack_runs
+    from uqs.stack import rerun as stack_rerun
 
     save_attachment("pb-uat", world.hdb)
     run_, _ = _launch(world, monkeypatch, force=force)
@@ -350,7 +350,7 @@ def test_runs_show_re_runs_a_writer_run_through_its_writer(world, monkeypatch, f
         "host": socket.gethostname().upper(), "pid": 4242, "started_at": "2999-01-01T00:00:00",
     }  # fmt: skip
     noted = backfill_remote.writer_of(run_.state_dir, row)
-    command = stack_runs.rerun_command(row, "pb-uat", noted)
+    command = stack_rerun.rerun_command(row, "pb-uat", noted)
     assert command is not None and command.endswith(
         "--attachment pb-uat --writer uat-box:6055" + (" --override any-writer" if force else "")
     ), command

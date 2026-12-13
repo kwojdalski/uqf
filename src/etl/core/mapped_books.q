@@ -684,6 +684,22 @@
 / @return the top-of-book table, memory proportional to the probes
 / @eg count .qetl.mapped.read_books[{value x};0#([] sym:`symbol$(); time:`timestamp$());2026.09.17D00:00:00;1;`all]  ->  0
 .qetl.mapped.read_books:{[h;probes;read_from;skew;venues]
+    .qetl.mapped.read_books_where[h;probes;read_from;skew;venues;(`symbol$())!();0D]}
+
+/ read_books, where a book counts only if it meets a match: for each probe and venue, the latest book at or before the probe that passes a
+/ declared condition (tob_at's `match`), no older than `limit` before the probe. A venue whose latest book fails the condition (a withdrawn
+/ side) is read through its last book that passes, as a live buffer that keeps only the books it can use answers it.
+/ @param h the handle to the process that maps market_data
+/ @param probes table sym, time (probes)
+/ @param read_from the oldest source_time a book may have
+/ @param skew days either side of a time's date its books may be stored
+/ @param venues `all, or the sources that count
+/ @param match a declared condition -> 1b, or an empty dictionary for the latest book whatever it holds
+/ @param limit how far before its probe a book that meets the match may be (ignored without a match)
+/ @return the top-of-book table, memory proportional to the probes
+/ @eg count .qetl.mapped.read_books_where[{value x};0#([] sym:`symbol$(); time:`timestamp$());2026.09.17D00:00:00;1;`all;enlist[`two_sided]!enlist 1b;0D00:00:05]  ->  0
+.qetl.mapped.read_books_where:{[h;probes;read_from;skew;venues;match;limit]
     arg:`order`probes`read_from`skew`venues!(.qetl.mapped.order_of `market_data;probes;read_from;skew;venues);
+    if[count match; arg:arg,`match`limit!(match;limit)];
     b:.qetl.source.ipc_call[h;{[a] .qetl.mapped.tob_at a};enlist arg];
     .qetl.mapped.columns#b}
