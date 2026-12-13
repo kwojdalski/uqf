@@ -934,11 +934,20 @@ def test_an_empty_graph_cell_is_a_dash_not_a_blank(monkeypatch):
 def test_the_graph_columns_come_from_the_declared_pipelines(monkeypatch):
     """Derived from the same Pipeline declarations verify_pipeline_edges
     checks, so a row here cannot claim an edge the build would reject."""
-    rows = [_row(Process="posbook1")]
+    rows = [_row(Process="posbook1"), _row(Process="executions1")]
     summary_graph.attach_graph_columns(rows)
     assert "executions" in rows[0]["Inputs"]
     assert "position" in rows[0]["Outputs"]
     assert "executions1" in rows[0]["Depends on"]
+
+
+def test_the_graph_columns_name_no_producer_the_runtime_does_not_run():
+    """Under crypto fxfeed1 is no process; status must not list it among what
+    marketdata1 depends on (#3519). The rows are the runtime's whole fleet."""
+    rows = [_row(Process="marketdata1"), _row(Process="cryptomock1")]
+    summary_graph.attach_graph_columns(rows)
+    assert "cryptomock1" in rows[0]["Depends on"]
+    assert "fxfeed1" not in rows[0]["Depends on"]
 
 
 def test_a_backfill_row_shows_its_workers_source_and_dataset(monkeypatch):
