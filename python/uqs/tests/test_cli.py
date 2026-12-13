@@ -77,6 +77,7 @@ from uqs.stack import (
 )
 from uqs.stack import channel as stack_channel
 from uqs.stack import clean as stack_clean
+from uqs.stack import gateway as stack_gateway
 from uqs.stack import logs as stack_logs
 from uqs.stack import multitail as stack_multitail
 from uqs.stack import procs as stack_procs
@@ -933,11 +934,20 @@ def test_an_empty_graph_cell_is_a_dash_not_a_blank(monkeypatch):
 def test_the_graph_columns_come_from_the_declared_pipelines(monkeypatch):
     """Derived from the same Pipeline declarations verify_pipeline_edges
     checks, so a row here cannot claim an edge the build would reject."""
-    rows = [_row(Process="posbook1")]
+    rows = [_row(Process="posbook1"), _row(Process="executions1")]
     summary_graph.attach_graph_columns(rows)
     assert "executions" in rows[0]["Inputs"]
     assert "position" in rows[0]["Outputs"]
     assert "executions1" in rows[0]["Depends on"]
+
+
+def test_the_graph_columns_name_no_producer_the_runtime_does_not_run():
+    """Under crypto fxfeed1 is no process; status must not list it among what
+    marketdata1 depends on (#3519). The rows are the runtime's whole fleet."""
+    rows = [_row(Process="marketdata1"), _row(Process="cryptomock1")]
+    summary_graph.attach_graph_columns(rows)
+    assert "cryptomock1" in rows[0]["Depends on"]
+    assert "fxfeed1" not in rows[0]["Depends on"]
 
 
 def test_a_backfill_row_shows_its_workers_source_and_dataset(monkeypatch):
@@ -1177,6 +1187,15 @@ def test_every_heartbeat_state_renders(monkeypatch, state):
 
 
 # ----------------------------------------------------------------- export
+
+
+def test_export_names_the_file_as_written_not_as_rich_markup(monkeypatch, tmp_path):
+    _patch(monkeypatch, listing, "list_items", result=[{"procname": "rdb1"}])
+    _patch(monkeypatch, table_export, "export_table")
+    target = tmp_path / "procs[final].csv"
+    result = runner.invoke(cli.app, ["process", "list", "--export", str(target)])
+    assert result.exit_code == 0
+    assert "procs[final].csv" in result.stdout.replace("\n", "")
 
 
 def test_export_writes_when_a_path_is_given(monkeypatch, tmp_path):
@@ -2665,7 +2684,7 @@ def test_query_with_neither_asks_the_gateway_through_syncexec(monkeypatch):
     rec = _patch(monkeypatch, runtime, "query", result="42")
     result = runner.invoke(cli.app, ["query", "1+1", "--render", "kola"])
     assert result.exit_code == 0, result.output
-    assert rec.args[:2] == ('.gw.syncexec["1+1";`rdb`hdb]', 6057)
+    assert rec.args[:2] == (f'.gw.syncexecj["1+1";`rdb`hdb;{stack_gateway.JOIN}]', 6057)
     assert "base" in seen, "the port came from the stack's own map"
 
 
@@ -2696,7 +2715,7 @@ def test_a_routed_query_is_laid_out_by_the_gateway_not_wrapped_again(monkeypatch
     result = runner.invoke(cli.app, ["query", "tables[]"])
     assert result.exit_code == 0, result.output
     assert rec.kwargs["render"] is None
-    assert 'system"c 40 120"' in rec.args[0] and ".Q.s raze x" in rec.args[0]
+    assert 'system"c 40 120"' in rec.args[0] and f".Q.s {stack_gateway.JOIN} x" in rec.args[0]
     assert result.output == "`s#`quote`trade\n"
 
 

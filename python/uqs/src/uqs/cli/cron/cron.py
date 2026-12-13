@@ -78,11 +78,18 @@ def parse_run(words: Sequence[str]) -> check.Parsed:
         if getattr(ctx.get_parameter_source(param.name), "name", None) == "COMMANDLINE":
             given.update(param.opts)
     params = ctx.params
+    positional: list[str] = []
+    for param in cmd.params:
+        if param.param_type_name == "argument":
+            value = params.get(param.name)
+            values = value if isinstance(value, list | tuple) else [value]
+            positional += [str(v) for v in values if v is not None]
     return check.Parsed(
         tuple(path),
         job=params.get("worker") or params.get("job"),
         attachment=params.get("attach"),
         given=frozenset(given),
+        positional=tuple(positional),
     )
 
 
@@ -95,7 +102,7 @@ def resolved(e: Entry) -> tuple[Entry, check.Parsed]:
         return e, parsed
     from uqs.cli.preset.preset import compose
 
-    r, args, parsed = compose(e.args[2], e.args[3:])
+    r, args, parsed = compose(parsed.positional[0], list(parsed.positional[1:]))
     return replace(e, run=shlex.join(args), runtime=r.runtime), parsed
 
 

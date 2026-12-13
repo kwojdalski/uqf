@@ -70,6 +70,16 @@ def _same_dir(reported: str, where: Path, *, remote: bool = False) -> bool:
     return canonical(reported) == where
 
 
+def _serves(answer: dict[str, Any], hdb_dir: Path, remote: bool) -> bool:
+    """Does the reader that gave `answer` map `hdb_dir`? A remote reader says so itself when
+    asked (`serves`): it resolves the pin and its own directory through ITS links, which this
+    machine cannot - its working directory is the physical path, the pin is as written (a
+    symlinked HDB). Otherwise, or on this machine, the directory it reports is compared."""
+    if remote and isinstance(answer.get("serves"), bool):
+        return answer["serves"]
+    return _same_dir(str(answer.get("hdbdir", "")), hdb_dir, remote=remote)
+
+
 def _is_remote(hdb_dir: Path) -> bool:
     """A destination on another machine: destination_dir keeps a pin that is not
     a directory here as written, and canonicalizes one that is."""
@@ -143,7 +153,10 @@ def readers_of(
                 "cannot be established, so it cannot be left out of a reload"
             )
         try:
-            answer = ipc.call(Endpoint(who, host, port), "hdb_reader", {})
+            # a remote reader is asked about the pin itself: it compares on its own host,
+            # where the links resolve
+            asked = {"dir": str(hdb_dir)} if remote else {}
+            answer = ipc.call(Endpoint(who, host, port), "hdb_reader", asked)
         except IpcError as exc:
             if _not_listening(exc):
                 # Nothing listens: it serves nothing now and maps the partitions when it starts, as
@@ -161,7 +174,7 @@ def readers_of(
         if answer.get("stackid") not in ("", str(att.stack.id)):
             detail = f"stack {answer.get('stackid')}, not {att.stack.id}"
             out.append(Reader(who, host, port, False, detail))
-        elif not _same_dir(str(answer.get("hdbdir", "")), hdb_dir, remote=remote):
+        elif not _serves(answer, hdb_dir, remote):
             detail = f"serves {answer.get('hdbdir') or 'an unknown directory'}"
             out.append(Reader(who, host, port, False, detail))
         else:

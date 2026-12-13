@@ -40,7 +40,9 @@ from uqs.cli.common.shared import (
 from uqs.cli.common.table_filter import match_row, terms
 from uqs.model import process_graph
 from uqs.model.process_graph import Direction, Node
+from uqs.model.registry import PIPELINES
 from uqs.paths import UqsError
+from uqs.runtimes import DEFAULT_RUNTIME
 from uqs.stack import listing, runtime
 from uqs.stack import procs as stack_procs
 
@@ -191,9 +193,19 @@ def graph(
         info = {r["procname"]: r for r in listing.list_items(paths, "processes", base_port=port)}
     except UqsError as exc:
         _die(exc)
-    edges = process_graph.edges()
-    known = set(info) | {e.producer for e in edges} | {e.consumer for e in edges}
-    if proc is not None and proc not in known:
+    # The graph of THIS runtime: the pipelines it declares, and the edges between them - not
+    # every pipeline of the tree, whose producers `start` here calls unknown (#3519).
+    members = [p for p in PIPELINES if p.procname in info]
+    if not members:
+        declared = _paths().runtime_declaration
+        _die(
+            UqsError(
+                f"`uqs graph` draws this tree's pipeline declarations; the {declared.name} "
+                f"runtime has none of them. Use --runtime {DEFAULT_RUNTIME}"
+            )
+        )
+    edges = process_graph.edges(members)
+    if proc is not None and proc not in info:
         _die(stack_procs.unknown_processes(proc))
     status = {} if offline else live_status(port)
     direction: Direction = "upstream" if upstream else "downstream"

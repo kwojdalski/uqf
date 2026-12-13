@@ -60,7 +60,8 @@
     volume:.qf.exec.bench_period_volume[name;t;m;q;placed];
     found:.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;placed-q`lag;`mid`bid`ask;q`max_age];
     quoted:(found`ask)-found`bid;
-    spread_bps:?[(quoted>0f) and (found`mid)>0f;10000f*quoted%found`mid;0n];
+    / a locked book (a zero spread) is a fresh book and a spread of 0 bps is an input; only a crossed book or no mid is no spread
+    spread_bps:?[(quoted>=0f) and (found`mid)>0f;10000f*quoted%found`mid;0n];
     share:(`float$t`size)%volume;
     impact_bps:10000f*sigma*sqrt share;
     ([] spread_bps:spread_bps; impact_bps:impact_bps; mid:found`mid)};

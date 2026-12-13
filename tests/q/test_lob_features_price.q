@@ -98,6 +98,16 @@
     .qunit.assertTrue[null v[`additive;()!()];"1m costs nothing from the touch"];
     .qunit.assertThrows[v[`additive];`size1`size2!4e6 2e6;"lob_impact_convexity: param size2 must be larger than size1";"sizes the wrong way round"]};
 
+.qt.qf.mkt.lob_features_price.test_a_sweep_that_stays_on_the_touch_costs_nothing_not_a_float_residue:{[t]
+    / 1e6 of a 2e6 touch level at 0.0089991: (1e6*p)%1e6 is an ulp off p, a cost of 1.9e-12 bps that made the convexity 1.15e11
+    mk:{[ap;az] .qf.mkt.lob_book[([] t:2026.01.01D00:00:00 2026.01.01D00:00:10; bid_prices:2#enlist enlist 0.0089982; bid_sizes:2#enlist enlist 5e6;
+        ask_prices:2#enlist ap; ask_sizes:2#enlist az; ladder:`additive`additive);`t;0Np;0Np]};
+    w:mk[0.0089991 0.0090009;2e6 2e6];
+    p:`size1`size2`direction!(1e6;3e6;`buy);
+    .qunit.assertTrue[null .qf.mkt.lob_impact_convexity[w;p];"size1 fills at the touch, so there is no cost to compare against"];
+    .qunit.assertEquals[.qf.mkt.lob_cost_from_touch[w;`buy;1e6];0 0f;"and its cost is exactly zero"];
+    .qunit.assertTrue[0f<first .qf.mkt.lob_cost_from_touch[w;`buy;3e6];"a sweep past the touch still costs"]};
+
 .qt.qf.mkt.lob_features_price.test_a_crossed_book_is_left_out_of_the_spread:{[t]
     / #3340: four 1 s books, three at 1.1000/1.1002 and one crossed at 1.1004/1.1002. The crossed book's -1.8 bps was
     / weighed in (twa 0.909, min -1.818); null on it, the spread is the valid books' 1e4*0.0002/1.1001, as vol_quoted_spread.

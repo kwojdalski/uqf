@@ -29,30 +29,32 @@ from uqs.runtimes import RUNTIME_ENV
 ENV = "UQS_PRESET"
 
 
-def option_names(words: Iterable[str]) -> set[str]:
-    """The option names `words` give - `--from` for `--from=x` - up to a bare `--`."""
-    out = set()
+def _gives(words: Iterable[str], opts: set[str]) -> bool:
+    """Whether `words` give one of `opts`, in any spelling Click reads: `--from x`, `--from=x`,
+    and a short option with its value attached (`-l5` is `-l 5`; #3519). Up to a bare `--`."""
+    shorts = {o for o in opts if len(o) == 2 and o[0] == "-" and o[1] != "-"}
     for w in words:
         if w == "--":
             break
-        if w.startswith("-") and len(w) > 1 and not w[1:2].isdigit():
-            out.add(w.split("=", 1)[0])
-    return out
+        if not w.startswith("-") or len(w) < 2 or w[1].isdigit():
+            continue
+        if w.split("=", 1)[0] in opts or (not w.startswith("--") and w[:2] in shorts):
+            return True
+    return False
 
 
 def clashes(params: Iterable[Any], saved: list[str], extra: list[str]) -> list[str]:
     """The options both `saved` and `extra` give, among the command's single-valued ones:
     `params` are its Click parameters. A repeatable option (`--date`, `--set`) adds a value
     and is no clash; any other given twice would let the later silently win."""
-    given, more = option_names(saved), option_names(extra)
     out = []
     for p in params:
-        opts = set(getattr(p, "opts", ())) | set(getattr(p, "secondary_opts", ()))
+        opts: set[str] = {*getattr(p, "opts", ()), *getattr(p, "secondary_opts", ())}
         is_option = any(o.startswith("-") for o in opts)  # an argument's opts is its bare name
         if not is_option or getattr(p, "multiple", False) or getattr(p, "count", False):
             continue
-        if opts & given and opts & more:
-            out.append("/".join(sorted(opts & (given | more))))
+        if _gives(saved, opts) and _gives(extra, opts):
+            out.append("/".join(sorted(opts)))
     return sorted(out)
 
 

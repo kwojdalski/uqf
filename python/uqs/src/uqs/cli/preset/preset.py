@@ -248,7 +248,7 @@ def remove(name: PresetArg, shared: SharedOpt = False, dry_run: safety.DryRunOpt
             )
             raise UqsError(f"{name} is not in the {layer} presets{hint}")
         if dry_run:
-            console.print(f"would remove {name} from {store.path(layer)}")
+            console.print(f"would remove {name} from {store.path(layer)}", markup=False)
             console.print(safety.dry_run_note())
             return
         with store.locked(layer):
@@ -260,4 +260,4 @@ def remove(name: PresetArg, shared: SharedOpt = False, dry_run: safety.DryRunOpt
                 store.outcomes_path(name).unlink(missing_ok=True)
     except UqsError as exc:
         _die(exc)
-    console.print(f"removed {name} from {store.path(layer)}")
+    console.print(f"removed {name} from {store.path(layer)}", markup=False)

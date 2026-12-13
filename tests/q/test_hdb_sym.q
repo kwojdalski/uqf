@@ -315,6 +315,21 @@
 
 / --- a stopped compaction stops every writer (#3498) ---------------------------------------------------------
 
+.qt.qproc.hdbsym.test_a_journal_written_while_the_sym_mutex_was_awaited_refuses_the_write:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    r:hsym `$root;
+    j:.qetl.io.compaction_journal r;
+    real:.qetl.io.compaction_refusal;
+    .qt.qproc.hdbsym.ticks:0;
+    / no journal at the first look (before the wait), one by the time the mutex is held
+    .qetl.io.compaction_refusal:{[r] $[1<.qt.qproc.hdbsym.ticks+:1; "the compaction journal appeared"; ""]};
+    .qt.qproc.hdbsym.ran:0b;
+    e:@[{[r] .qetl.io.sym_locked_within[r;0D;{[x] .qt.qproc.hdbsym.ran:1b; x};enlist 1]; ""};r;{[e] e}];
+    .qetl.io.compaction_refusal:real;
+    .qunit.assertEquals[e;"the compaction journal appeared";"refused under the mutex"];
+    .qunit.assertTrue[not .qt.qproc.hdbsym.ran;"and the body did not run"];
+    .qunit.assertEquals[(key hsym `$.qetl.io.hdb_sym_lock r);();"and the sym mutex is given back"]};
+
 .qt.qproc.hdbsym.test_a_stopped_compaction_refuses_every_claim_and_hold_until_it_is_finished:{[t]
     root:.qt.qproc.hdbsym.build[];
     r:hsym `$root;

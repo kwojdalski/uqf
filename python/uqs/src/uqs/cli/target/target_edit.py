@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 
 from uqs.cli.common import completion, safety
 from uqs.cli.common.concepts import TargetArg
@@ -93,7 +94,7 @@ def edit(
                 _die(UqsError(f"the editor exited {done.returncode} - {path} is unchanged"))
             text = _strip_note(copy.read_text())
             if text == original:
-                console.print(f"no change: {path} is as it was")
+                console.print(f"no change: {path} is as it was", markup=False)
                 if dry_run:
                     console.print(dry_run_note())
                 return
@@ -107,7 +108,7 @@ def edit(
                 _die(UqsError(str(exc)))
             except DeployError as exc:
                 problem = str(exc)
-                console.print(f"[red]✗[/] {problem}", highlight=False)
+                console.print(f"[red]✗[/] {escape(problem)}", highlight=False)
                 again = safety.interactive() and safety.ask(
                     "Reopen the editor to fix it?", default=True
                 )

@@ -123,6 +123,28 @@ def test_the_command_refuses_an_unknown_process():
     assert result.exit_code == 1
 
 
+def test_a_runtime_draws_only_the_processes_it_declares(monkeypatch, log_text):
+    """crypto holds no fxfeed1, so `start` calls it unknown; the graph must not draw it
+    feeding marketdata1 or accept it as a PROC (#3519)."""
+    monkeypatch.delenv("UQS_RUNTIME", raising=False)
+    result = runner.invoke(
+        cli.app, ["--runtime", "crypto", "graph", "--offline", "--upstream", "marketdata1"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "cryptomock1" in result.output
+    assert "fxfeed1" not in result.output and "fxorderbookfeed1" not in result.output
+    result = runner.invoke(cli.app, ["--runtime", "crypto", "graph", "fxfeed1", "--offline"])
+    assert result.exit_code == 1
+    assert "no process 'fxfeed1' in this runtime" in log_text()
+
+
+def test_a_runtime_without_a_pipeline_of_this_tree_refuses_the_graph(monkeypatch, log_text):
+    monkeypatch.delenv("UQS_RUNTIME", raising=False)
+    result = runner.invoke(cli.app, ["--runtime", "peachq-etl", "graph", "--offline"])
+    assert result.exit_code == 1
+    assert "the peachq-etl runtime has none of them" in log_text()
+
+
 def drive(keys: list[str]) -> tuple[str | None, list[str]]:
     """Press `keys` in a browser over EDGES; its result and the labels showing."""
     app = browser(PROCS, EDGES, {"a": "up", "b": "down"}, {}, "downstream", None)

@@ -230,7 +230,11 @@ def _procnames() -> set[str]:
     return {pipeline.procname for pipeline in PIPELINES}
 
 
-def closure(leaves: Iterable[str], unfed: Iterable[tuple[str, str]] = ()) -> set[str]:
+def closure(
+    leaves: Iterable[str],
+    unfed: Iterable[tuple[str, str]] = (),
+    satisfied: Iterable[str] = (),
+) -> set[str]:
     """Every uqf process `leaves` need, themselves included.
 
     Walks inputs to the processes that publish them, transitively. A table in
@@ -242,6 +246,11 @@ def closure(leaves: Iterable[str], unfed: Iterable[tuple[str, str]] = ()) -> set
     as external for the subscriber it names, and only for it: satisfied, no
     producer pulled in.
 
+    `satisfied` names processes already part of the deployment: neither returned
+    nor walked, since what they read was settled when they were added - a
+    profile's own exemptions (`unfed`) are not known later, and walking a member
+    again pulled in the FX feeds a crypto stack left out on purpose (#3508).
+
     Vendored infrastructure is not here: it is `CORE_INFRA` (or a profile's
     own PROFILE_INFRA set), not derivable from a graph that only knows
     uqf's own jobs.
@@ -250,11 +259,12 @@ def closure(leaves: Iterable[str], unfed: Iterable[tuple[str, str]] = ()) -> set
     producers = producers_by_table()
     external = external_producers(repo_root())
     exempt = set(unfed)
+    done = set(satisfied)
     seen: set[str] = set()
     pending = list(leaves)
     while pending:
         procname = pending.pop()
-        if procname in seen:
+        if procname in seen or procname in done:
             continue
         seen.add(procname)
         for table in inputs.get(procname, ()):

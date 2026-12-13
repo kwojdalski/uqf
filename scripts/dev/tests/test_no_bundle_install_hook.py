@@ -47,6 +47,12 @@ def tree(tmp_path: Path) -> Path:
         "cd sidecars && uqs job install pb",
         "for b in sidecars/*; do uqs job install $b; done",
         "uqs job install sidecars/*",
+        # D01: a subshell, pushd, and a shell's -c script
+        "(cd sidecars && uqs job install pb --copy --yes)",
+        "pushd sidecars && uqs job install pb --copy --yes",
+        "bash -c 'uqs job install sidecars/pb --copy --yes'",
+        'sh -c "cd sidecars; uqs job install pb --yes --copy"',
+        "{ uqs runtime prepare; }",
     ],
 )
 def test_an_install_into_the_checkout_is_refused(tree: Path, command: str) -> None:
@@ -67,6 +73,8 @@ def test_an_install_into_the_checkout_is_refused(tree: Path, command: str) -> No
         "uqs status\nuqs job install jobs --yes\nls",
         "cat <<'EOF'\nit's here: uqs runtime prepare\nEOF\nls",
         "uqs job install --override x --reason y jobs",
+        "(cd jobs && uqs job install jobs --yes)",
+        "bash -c 'uqs job install sidecars/pb --dry-run'",
     ],
 )
 def test_everything_else_is_allowed(tree: Path, command: str) -> None:

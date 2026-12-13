@@ -10,7 +10,8 @@
 / THE COORDINATES. The partition is 0 and the offset counts lines, so a lost line is a gap in
 / the offsets, which is how "no gaps" is checked on order_events. The broker time is the instant
 / the line was read: a file has no broker, and a time that is the same every run would make a
-/ re-read look like a redelivery of records the decoder had already seen.
+/ re-read look like a redelivery of records the decoder had already seen. A poll whose publish threw keeps its
+/ instant for the re-read of the same lines, which IS a redelivery (#3506).
 / .
 / WHERE IT STARTS. Where the last run stopped, when it can be known (#3263): after each poll the
 / position - the end of the last complete line, the next offset and the file's first bytes - is
@@ -56,6 +57,10 @@
 .qpipe.job.dropcopy_file_feed.pending:""
 .qpipe.job.dropcopy_file_feed.offset:0
 .qpipe.job.dropcopy_file_feed.head:""
+
+/ The instant of a poll whose publish threw, held until a publish returns: the lines are read again with the same
+/ offsets, and a later broker time would make the decoder take them for a restarted partition and decode them twice (#3506).
+.qpipe.job.dropcopy_file_feed.retry_at:0Np
 
 / How many of a file's first bytes identify it.
 .qpipe.job.dropcopy_file_feed.head_bytes:256
@@ -193,7 +198,10 @@
     s:.qpipe.job.dropcopy_file_feed.split[held;fresh];
     n:count s`lines;
     if[n;
-        .qpipe.job.dropcopy_file_feed.publish[`kafka_message;.qpipe.job.dropcopy_file_feed.envelope[s`lines;.qpipe.job.dropcopy_file_feed.offset;.qpipe.job.dropcopy_file_feed.now[]]]];
+        at:$[null .qpipe.job.dropcopy_file_feed.retry_at; .qpipe.job.dropcopy_file_feed.now[]; .qpipe.job.dropcopy_file_feed.retry_at];
+        .qpipe.job.dropcopy_file_feed.retry_at:at;
+        .qpipe.job.dropcopy_file_feed.publish[`kafka_message;.qpipe.job.dropcopy_file_feed.envelope[s`lines;.qpipe.job.dropcopy_file_feed.offset;at]];
+        .qpipe.job.dropcopy_file_feed.retry_at:0Np];
     .qpipe.job.dropcopy_file_feed.pos:size;
     .qpipe.job.dropcopy_file_feed.head:.qpipe.job.dropcopy_file_feed.head_of[path;size];
     .qpipe.job.dropcopy_file_feed.pending:s`pending;
@@ -244,5 +252,5 @@
     .qpipe.job.dropcopy_file_feed.on_timer;
     .qpipe.job.dropcopy_file_feed.on_start;
     "tails the FIX drop-copy log named by UQF_DROPCOPY_FILE and publishes each complete line onto kafka_message (topic uqf.dropcopy.file) for dropcopy_decoder1, which decodes it. Needs the variable, so it is started on demand, never with the stack";
-    `path`pos`pending`offset`clock`head`position_file;
+    `path`pos`pending`offset`clock`head`position_file`retry_at;
     "the position in the file is saved after each poll in the status directory and resumed at start, offsets running on; with none saved (a first start, another file, a rotated one) it is the end, or the start with UQF_DROPCOPY_FROM=start, and the decoder reads restarted offsets as a restarted partition")];
