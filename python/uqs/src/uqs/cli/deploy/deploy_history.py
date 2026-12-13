@@ -86,7 +86,7 @@ def deploy_history(
         emit({"deployments": [r | {"at": timestamp(r["at"], naive="utc")} for r in rows]})
         return
     if not rows:
-        console.print(f"no deployments recorded in {history.history_path(root)}")
+        console.print(f"no deployments recorded in {history.history_path(root)}", markup=False)
         return
     table = Table("", "when", "target", "server", "dest", "release", "profile", "status")
     for r in rows:

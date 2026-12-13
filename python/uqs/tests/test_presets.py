@@ -116,6 +116,20 @@ def test_a_repeated_option_clashes_and_a_repeatable_one_does_not():
     assert execute.clashes(params, ["job"], ["job"]) == [], "an argument's name is not an option"
 
 
+def test_an_option_saved_in_clicks_attached_short_form_clashes_too():
+    class P:
+        opts, secondary_opts, multiple, count = ["--lines", "-l"], [], False, False
+
+    for saved, extra in [
+        (["-l5"], ["--lines", "7"]),
+        (["--lines", "5"], ["-l7"]),
+        (["-l", "5"], ["-l7"]),
+    ]:
+        assert execute.clashes([P], saved, extra) == ["--lines/-l"], (saved, extra)
+    assert execute.clashes([P], ["-l5"], ["--other", "-x7"]) == []
+    assert execute.clashes([P], ["-3"], ["-l7"]) == [], "a negative number is not an option"
+
+
 # --- the command ----------------------------------------------------------------------------------
 
 
@@ -220,6 +234,18 @@ def test_a_cron_entry_runs_the_saved_run_as_it_is_saved_then(places):
     assert resolved(e)[0].args[-3:] == ["v2", "--date", "2026-10-19"], (
         "an edit to the run reaches the entry"
     )
+
+
+@pytest.mark.parametrize("before", ["--debug", "--runtime fx"])
+def test_a_cron_entry_with_a_global_option_before_the_preset_runs_that_preset(places, before):
+    """The preset name is the one the command parsed, not the third word (#3519)."""
+    from uqs.cli.cron.cron import resolved
+
+    store.save("machine", {"catchup": store.run("catchup", " ".join(BACKFILL), "uqf")})
+    e = entries.entry("daily", "10 6 * * 1-5", f"{before} preset run catchup --date 2026-10-19")
+    runs_as, parsed = resolved(e)
+    assert parsed.path == ("job", "backfill")
+    assert runs_as.args == [*BACKFILL, "--date", "2026-10-19"]
 
 
 def test_cron_refuses_a_saved_run_that_is_not_schedulable(places, monkeypatch, log_text):

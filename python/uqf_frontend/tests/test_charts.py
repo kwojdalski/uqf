@@ -390,6 +390,37 @@ def test_coverage_draws_a_clipped_run_only_to_where_it_covered(
     assert heat["text"] == [["not covered", "completed", "not covered", "not covered"]]
 
 
+def test_coverage_does_not_draw_a_day_a_run_covered_only_part_of_as_completed(
+    tmp_path, tmp_path_factory, monkeypatch
+):
+    """The run was clipped at 13:00 on the 5th: 13:00-24:00 holds no data, so the
+    day is partly covered, not green (#3519). A day a later run covers whole
+    still takes that run's state, and a failed run is shown over any day."""
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    write_status_file(
+        tmp_path, "fx1", worker="fxmarkout1", state="completed",
+        range_from="2026-11-03T00:00:00.000000000", range_to="2026-11-08T00:00:00.000000000",
+        clipped_to="2026-11-05T13:00:00.000000000",
+    )  # fmt: skip
+    write_status_file(
+        tmp_path, "cr1", worker="cryptomarkout1", state="completed",
+        range_from="2026-11-04T00:00:00.000000000", range_to="2026-11-05T12:00:00.000000000",
+    )  # fmt: skip
+    write_status_file(
+        tmp_path, "cr2", worker="cryptomarkout1", state="completed",
+        range_from="2026-11-05T00:00:00.000000000", range_to="2026-11-06T00:00:00.000000000",
+        updated_at="2026-11-09T00:00:00.000000000",
+    )  # fmt: skip
+    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    body = c.post("/charts/backfill_coverage", json={"days": 5, "end": "2026-11-06"}).json()
+    heat = body["figure"]["data"][0]
+    assert heat["y"] == ["cryptomarkout1", "fxmarkout1"]
+    assert heat["text"] == [
+        ["not covered", "not covered", "completed", "completed", "not covered"],
+        ["not covered", "completed", "completed", "partly covered", "not covered"],
+    ]
+
+
 def test_coverage_leaves_out_workers_past_the_point_limit(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
     for i in range(50):

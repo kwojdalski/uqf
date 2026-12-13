@@ -90,6 +90,23 @@ def _value_text(column: str, value: Any) -> str:
 _INTEGER = re.compile(r"-?\d+")
 _DECIMAL = re.compile(r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 _BOOLEANS = {"true": True, "false": False}
+#: A q timespan literal as the Desk shows and filters by one (web/src/api/query.ts
+#: qTimespan): 0D00:00:01, up to nine fractional digits.
+_TIMESPAN = re.compile(r"(-)?(\d+)D(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?")
+
+
+def _timespan_ns(text: str) -> int | None:
+    """A q timespan literal as nanoseconds, or None for any other text (an hour
+    past 23, a minute or second past 59 is one q refuses, so it is not read)."""
+    parts = _TIMESPAN.fullmatch(text)
+    if not parts:
+        return None
+    sign, days, hours, minutes, seconds, fraction = parts.groups()
+    if int(hours) > 23 or int(minutes) > 59 or int(seconds) > 59:
+        return None
+    whole = ((int(days) * 24 + int(hours)) * 60 + int(minutes)) * 60 + int(seconds)
+    total = whole * 1_000_000_000 + int((fraction or "").ljust(9, "0"))
+    return -total if sign else total
 
 
 def typed_value(value: Any, qtype: QType | None) -> Any:
@@ -108,6 +125,8 @@ def typed_value(value: Any, qtype: QType | None) -> Any:
     if not isinstance(value, str):
         return value
     text = value.strip()
+    if qtype is QType.TIMESPAN and (span := _timespan_ns(text)) is not None:
+        return span
     if qtype in (QType.LONG, QType.INT, QType.SHORT, QType.TIMESPAN):
         return int(text) if _INTEGER.fullmatch(text) else value
     if qtype is QType.FLOAT:

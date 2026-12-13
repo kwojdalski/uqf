@@ -297,6 +297,21 @@ def test_a_new_process_past_one_runtimes_port_span_is_refused(tmp_path):
     registry.refuse_taken([new], [], tmp_path)  # locked: it keeps its offset
 
 
+@pytest.mark.parametrize("procname", ["hdb", "metrics", "localhost", "startwithall", "q"])
+def test_a_procname_that_is_another_cell_of_process_csv_is_refused(tmp_path, procname):
+    """torq.sh finds a process's row with awk '/,NAME,/': `hdb` is also hdb1's proctype,
+    and the job's own process then started with no proctype and no load (#3519)."""
+    lock = tmp_path / PROCESS_PORTS_FILE
+    lock.parent.mkdir(parents=True)
+    lock.write_text("procname,offset\ntap1,1\n")
+    new = Declaration("job_a", procname, PipelineKind.ETL, (), ("tbl",), False, "",
+                      tmp_path / "job_a.q")  # fmt: skip
+    with pytest.raises(
+        UqsError, match=f"job_a would run as {procname}, which is also a value or column"
+    ):
+        registry.refuse_taken([new], [], tmp_path)
+
+
 def test_a_job_named_like_a_reaction_is_refused(tmp_path):
     """MODSCAF-13: a reaction is `.qpipe.job.<name>` too, so a streaming job
     or worker given its name replaced its handler - refused only for kinds
