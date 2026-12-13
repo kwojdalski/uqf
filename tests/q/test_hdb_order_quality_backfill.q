@@ -147,10 +147,13 @@
     .qunit.assertEquals[first (.qpipe.job.hdb_order_quality_backfill.quality_check bad)`check;`consistent_counts;"filled more than ordered"];
     ok:([] window:enlist 0D00:01; n_orders:enlist 0; n_filled:enlist 0; n_rejected:enlist 0; fill_ratio:enlist 0n; reject_ratio:enlist 0n);
     .qunit.assertEquals[count .qpipe.job.hdb_order_quality_backfill.quality_check ok;0;"a quiet group with null ratios is fine"];
-    / the claim the check makes: a book has a row only while it has an order in the longest window (#3264 ETLSRC-18)
+    / a book whose only order is still working has rows with n_orders 0 in the 1h window: the statistic publishes them (#3519)
     idle:update window:0D01 from ok;
-    r:.qpipe.job.hdb_order_quality_backfill.quality_check idle;
-    .qunit.assertEquals[r`check;enlist `book_without_orders;"a 1h row with no order is one the live statistic never publishes"];
+    .qunit.assertEquals[count .qpipe.job.hdb_order_quality_backfill.quality_check idle;0;"a 1h row with no ended order is not refused"];
+    pend:([] time:2026.10.09D10:00:00 2026.10.09D10:10:00; order_id:1 2; book:`london`tokyo; product:2#`spot; order_status:`filled`pending);
+    rows:.qpipe.job.hdb_order_quality_backfill.series[pend;0#pend];
+    .qunit.assertTrue[any ((rows`book)=`tokyo) and (rows`window)=0D01;"the statistic publishes the pending-only book's 1h rows"];
+    .qunit.assertEquals[count .qpipe.job.hdb_order_quality_backfill.quality_check rows;0;"a window with a working order publishes, it does not fail"];
     .qunit.assertEquals[count .qpipe.job.hdb_order_quality_backfill.quality_check .qpipe.job.hdb_order_quality_backfill.expected_rows[];0;"the hand-worked hour passes"]};
 
 / ------------------------------------------------ THE WORKED EXAMPLE'S DEFINITION

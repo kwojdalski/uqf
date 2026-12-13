@@ -229,6 +229,12 @@
 
 / #2383: sym in group_cols put sym twice in the long form's select - 'dup on
 / PeachQ, a duplicate-column table on KDB-X - so per-pair exposure failed.
+.qt.qf.port.desk_positions.test_ccy_exposure_refuses_a_group_column_that_is_not_a_dimension_empty_book_or_not:{[t]
+    msg:"desk_ccy_exposure: desk is not a dimension of this book - it is keyed on sym, book";
+    full:.qf.port.apply_desk_fills[.qf.port.empty_desk_book`sym`book;([] sym:`EURUSD`GBPUSD; book:`b1`b2; side:1 -1; size:1e6 2e6; price:1.1 1.27)];
+    .qunit.assertThrows[.qf.port.desk_ccy_exposure[full;];`desk;msg;"a typo of book, on a filled book"];
+    .qunit.assertThrows[.qf.port.desk_ccy_exposure[.qf.port.empty_desk_book`sym`book;];`desk;msg;"and on an empty one: no made-up column"]};
+
 .qt.qf.port.desk_positions.test_ccy_exposure_can_be_reported_per_sym:{[t]
     bk:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book];([] sym:`EURUSD`EURGBP; book:`a`a; side:1 -1; size:1e6 4e5; price:1.085 0.85)];
     e:.qf.port.desk_ccy_exposure[bk;`sym];
@@ -282,3 +288,10 @@
     tape:([] sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; trade_price:1.0 2.0);
     .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym]];tape;
         "apply_desk_fills: the fills carry trade_price but not price*";"the other spelling named (#3201 QUANT2-18)"]};
+
+
+.qt.qf.port.desk_positions.test_a_whole_number_size_in_a_new_pair_nets_to_the_books_float_column:{[t]
+    b1:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.085)];
+    b2:.qf.port.apply_desk_fills[b1;([] sym:enlist `GBPUSD; side:enlist 1; size:enlist 400000; price:enlist 1.27)];
+    .qunit.assertEquals[(exec t from meta b2) where (cols b2) in `base_qty`quote_qty;"ff";"base_qty and quote_qty stay float (#3519)"];
+    .qunit.assertEquals[(0!b2)`base_qty;1000000 400000f;"the long size is netted as float"]};

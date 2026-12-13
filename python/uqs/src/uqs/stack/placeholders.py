@@ -21,6 +21,12 @@ from uqs.paths import UqsError
 _VARIABLE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 
 
+class PortOutOfRange(UqsError):
+    """A base port pushes a process's port outside 1..65535: the operator's mistake,
+    not a lookup that failed, so a caller that treats a failed look as advisory
+    must let this one through (#3508)."""
+
+
 def envsubst(value: str, env: Mapping[str, str]) -> str:
     """`echo value | envsubst`: each variable its value, an unset one empty,
     and every other `$` - `$$`, `${A:-x}` - left as written."""
@@ -44,7 +50,7 @@ def resolve_process_config(row: dict[str, str], env: dict[str, str]) -> dict[str
     env = {**os.environ, **env}
     port = portexpr.evaluate(row.get("port"), env)
     if port is not None and not portexpr.in_range(port):
-        raise UqsError(
+        raise PortOutOfRange(
             f"{row.get('procname', '?')} would listen on port {port} "
             f"({row['port']} with KDBBASEPORT={env.get('KDBBASEPORT', '?')}) - "
             f"every port must be 1..{portexpr.MAX_PORT}: choose a lower --base-port"

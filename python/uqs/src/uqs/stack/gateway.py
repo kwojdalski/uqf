@@ -24,6 +24,21 @@ DEFAULT_PROC = "gateway1"
 #: Where the gateway sends an expression by default: today's rows and history.
 DEFAULT_SERVERS = "rdb hdb"
 
+#: How the answers of several server types are joined (#3508). TorQ's default,
+#: `raze`, upserts keyed tables (an RDB's per-sym count was overwritten by the
+#: HDB's), turns two atoms into a list (`count trades` -> `107 0`), and leaves two
+#: tables whose columns differ (the HDB's carry `date`) a list of dictionaries.
+#: Tables are joined by `uj`, which keeps every column; anything else of one answer
+#: per server - a dictionary, a keyed table, an atom - is a per-server aggregate
+#: that no join can combine for every query, so it is refused rather than
+#: half-answered; lists concatenate as before.
+JOIN = (
+    "{[r] if[1<count r; if[any (0>type each r)|99h=type each r;"
+    " '\"an atom, dictionary or keyed table from each of several servers cannot be joined"
+    ' - ask one server (--servers rdb, or `uqs query rdb1 ...`) or make it a plain table"]];'
+    " $[(0<count r) and all 98h=type each r; (uj/) r; raze r]}"
+)
+
 _PROCTYPE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 #: Already a gateway call, or a system command for the gateway itself: sent
@@ -143,12 +158,15 @@ def expression(
         raise UqsError(f"--servers takes process types, e.g. 'rdb hdb' - not {servers!r}")
     query = f'"{stack_render.quoted(expr)}"'
     targets = "".join("`" + t for t in types)
+    # One server type has nothing to join but its own servers' lists: raze, TorQ's own.
+    join = f"{JOIN} x" if len(types) > 1 else "raze x"
     if carry:
-        return f".gw.syncexecj[{query};{targets};{{{qjson.CARRY_INFINITIES} raze x}}]"
+        return f".gw.syncexecj[{query};{targets};{{{qjson.CARRY_INFINITIES} {join}}}]"
     if render is None:
+        if len(types) > 1:
+            return f".gw.syncexecj[{query};{targets};{JOIN}]"
         return f".gw.syncexec[{query};{targets}]"
-    # raze is .gw.syncexec's own join, so the data is what it would have been.
-    return f".gw.syncexecj[{query};{targets};{stack_render.printer('raze x', render)}]"
+    return f".gw.syncexecj[{query};{targets};{stack_render.printer(join, render)}]"
 
 
 #: What ends the session. `\\` is q's own; the words are for everyone else.

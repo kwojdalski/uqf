@@ -123,13 +123,22 @@ def summarise(health: list[ProcessHealth]) -> dict[str, int]:
     those being down is the configured behaviour rather than a fault - tap1
     in this repo is exactly that case, and counting it as a failure would
     make the headline number permanently wrong.
+
+    A port answering as another process is not the declared process running
+    (the squatter of the module's README section), so it is not counted
+    ``up``; it counts ``down`` and, when startwithall, ``down_unexpected``,
+    and also ``identity_mismatches``. up + down + undetermined = declared.
     """
+
+    def running(h: ProcessHealth) -> bool:
+        return h.up and not h.identity_mismatch
+
     return {
         "declared": len(health),
-        "up": sum(1 for h in health if h.up),
-        "down": sum(1 for h in health if not h.up and not h.port_unresolved),
+        "up": sum(1 for h in health if running(h)),
+        "down": sum(1 for h in health if not running(h) and not h.port_unresolved),
         "down_unexpected": sum(
-            1 for h in health if not h.up and not h.port_unresolved and h.start_with_all
+            1 for h in health if not running(h) and not h.port_unresolved and h.start_with_all
         ),
         "undetermined": sum(1 for h in health if h.port_unresolved),
         "identity_mismatches": sum(1 for h in health if h.identity_mismatch),

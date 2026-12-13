@@ -411,10 +411,11 @@ if[not `serve in key .Q.opt .z.x; system "l src/init.q"; system "l src/etl/init.
     .qdev.bench.stop_hdb hdb;
     -1 .Q.s res 0;
     -1 .Q.s res 1;
+    / config is a symbol here (run_stages), a string in the first table: string names either (#3519)
     bad2:exec config from res 1 where not same;
-    if[count bad2; -1 "HDB rows DIFFER from the unbatched run: ",", " sv bad2; exit 1];
+    if[count bad2; -1 "HDB rows DIFFER from the unbatched run: ",", " sv string bad2; exit 1];
     bad3:exec config from res 1 where not state=`completed;
-    if[count bad3; -1 "run did not complete: ",", " sv bad3; exit 1];
+    if[count bad3; -1 "run did not complete: ",", " sv string bad3; exit 1];
     -1 "every end-to-end run completed and left the unbatched run's rows in the HDB";
     exit 0}
 

@@ -560,3 +560,11 @@
 .qt.qf.exec.allocation.test_allocate_names_a_tape_that_spells_price_the_other_way:{[t]
     tape:([] time:2026.01.01D09 2026.01.01D10; sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; price:1.0 2.0);
     .qunit.assertThrows[.qf.exec.allocate[;`fifo];tape;"allocate: the fills carry price but not trade_price*";"the other spelling named (#3201 QUANT2-18)"]};
+
+
+.qt.qf.exec.allocation.test_an_opening_lot_with_a_float_side_seeds_a_long_sided_book:{[t]
+    at:([] time:2026.01.01D09:00 2026.01.01D10:00; sym:2#`EURUSD; side:-1 -1; size:1e6 5e5; trade_price:1.1 1.2);
+    op:([] sym:enlist `EURUSD; qty:enlist 1e6; price:enlist 1.0; side:enlist 1f);
+    r:.qf.exec.run[at;`method`opening!(`fifo;op)];
+    .qunit.assertEquals[(r[`matches]`open_side;first r[`residual]`qty);(enlist 1;5e5);"the carried long lot is closed by the first sell, the rest opens short (#3519)"];
+    .qunit.assertEquals[type r[`residual]`side;7h;"and the queue keeps the trades' side type"]};

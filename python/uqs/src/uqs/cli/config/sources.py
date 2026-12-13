@@ -49,7 +49,7 @@ def sources_show(ctx: typer.Context) -> None:
             "uses UQF_SOURCE_CRED_<SOURCE> or its fixture"
         )
         return
-    console.print(f"reading {path}")
+    console.print(f"reading {path}", markup=False)
     if not rows:
         console.print(
             "no source has a row - every source uses UQF_SOURCE_CRED_<SOURCE> or its fixture"

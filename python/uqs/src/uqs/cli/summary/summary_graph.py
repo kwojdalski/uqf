@@ -8,6 +8,7 @@ limit; this is the one part of it with no dependence on the rest.
 from __future__ import annotations
 
 from uqs.model import dependencies
+from uqs.model.registry import PIPELINES
 
 #: How many table names go on one line of a graph cell before it wraps.
 #:
@@ -52,10 +53,14 @@ def attach_graph_columns(rows: list[dict[str, str]]) -> None:
     it gets the same dash as a uqf process that genuinely has none, because
     this table is not the place to explain the difference.
     """
-    inputs = dependencies.inputs_by_process()
-    outputs = dependencies.outputs_by_process()
-    depends = dependencies.depends_on_by_process()
-    for procname, (reads, writes, needs) in dependencies.worker_edges().items():
+    # The pipelines of the rows' runtime only: a producer the runtime does not declare is
+    # not something to start there (#3519).
+    shown = {row["Process"] for row in rows}
+    members = [p for p in PIPELINES if p.procname in shown]
+    inputs = dependencies.inputs_by_process(members)
+    outputs = dependencies.outputs_by_process(members)
+    depends = dependencies.depends_on_by_process(members)
+    for procname, (reads, writes, needs) in dependencies.worker_edges(members).items():
         inputs[procname], outputs[procname], depends[procname] = reads, writes, needs
     for row in rows:
         name = row["Process"]

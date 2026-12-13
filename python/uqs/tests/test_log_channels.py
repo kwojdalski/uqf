@@ -351,6 +351,26 @@ def test_crash_text_alone_in_its_file_sorts_after_older_records(paths):
     assert all(r["time"] for r in recent)
 
 
+def test_crash_text_is_stamped_on_the_local_clock_the_records_use(paths, monkeypatch):
+    """#3508: every process logs local time (-localtime 1), but the crash's stamp was
+    the file's mtime in GMT - the zone's offset in the past, and sorted before the
+    record it followed."""
+    from datetime import datetime, timedelta
+
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    time.tzset()
+    try:
+        hour_ago = datetime.now() - timedelta(hours=1)
+        stamp = hour_ago.strftime("%Y.%m.%dD%H:%M:%S.000000000")
+        paths.torq_log("rdb1", "out").write_text(f"{stamp}|host|etl|rdb1|INFO|lifecycle|hello\n")
+        paths.torq_log("rdb1", "err").write_text("'wsfull\n")
+        recent = logs.get_recent_logs(paths, "rdb1", 20)
+        assert _messages(recent) == ["hello", "'wsfull"]
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
 def test_crash_text_before_the_first_record_takes_that_records_time(paths):
     err = paths.torq_log("hdb1", "err")
     err.write_text("'banner\n" + _line(59, "hdb1", "ERROR", "storage", "later") + "\n")

@@ -158,3 +158,10 @@
     q:([] time:t0+0D00:00:01*til 2; sym:2#`EURUSD; bid_prices:(enlist 1.1;()); bid_sizes:(enlist 1e6;()); ask_prices:2#enlist enlist 1.2; ask_sizes:2#enlist enlist 1e6);
     .qunit.assertEquals[.qf.mkt.cross_ref_price_at[q;`EURUSD;t0;1];1.15;"a quote with its bid in force prices"];
     .qunit.assertEquals[.qf.mkt.cross_ref_price_at[q;`EURUSD;t0+0D00:00:01;1];0n;"the withdrawn bid is null, not a type error"]};
+
+
+.qt.qf.mkt.book.test_a_sweep_that_float_residue_leaves_one_ulp_short_touches_no_next_level:{[t]
+    r:.qf.mkt.sweep_price[1.1 1.2 1.3;0.7 0.1 0.4;0.8];
+    .qunit.assertEquals[(r`worst_price;r`levels_used;r`fully_filled);(1.2;0 1;1b);"0.7+0.1 fills 0.8 at level 1 (#3519)"];
+    r2:.qf.mkt.sweep_price[1.1 1.2 1.3;0.7 0.1 0.4;0.9];
+    .qunit.assertEquals[r2`levels_used;0 1 2;"a real slice of the next level still counts"]};

@@ -19,6 +19,7 @@ import subprocess
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 from uqs import remedy
 from uqs.interpreter import q_interpreter
@@ -61,6 +62,7 @@ def run(
     procname: str,
     base_port: int,
     launch: Callable[[], subprocess.CompletedProcess[str]],
+    reload: Callable[[], list[dict[str, Any]]] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Launch `procname` under the hold on `hdb_dir`, and keep it until it has gone.
 
@@ -72,7 +74,12 @@ def run(
 
     torq.sh's exit says only that it launched `procname`: a replay that died while
     loading (a bad schema file, an unreadable log, a q error) reported success. So
-    once it has gone, its out_ log must say FINISHED, or this refuses (STACKB3-9)."""
+    once it has gone, its out_ log must say FINISHED, or this refuses (STACKB3-9).
+
+    `reload` asks the stack's own HDB readers to reload, and runs while the hold is
+    still taken: the replay rewrites partitions under a reader that has them mapped,
+    and one left alone answers `count i` from its old map and `select` from the new
+    files (#3508). A reader that did not reload is reported, not hidden."""
     mark = log_mark(paths, procname)
     with held(paths, hdb_dir):
         if procname in alive.running(paths, base_port):
@@ -88,8 +95,26 @@ def run(
             raise
         if done.returncode == 0:
             wait_until_gone(paths, procname, base_port)
-            confirm_finished(paths, procname, mark)
+            confirm_finished(paths, procname, mark, hdb_dir)
+            if reload is not None:
+                report_readers(reload(), base_port)
     return done
+
+
+def report_readers(rows: list[dict[str, Any]], base_port: int | None = None) -> None:
+    """Say which HDB readers were reloaded after a replay, and warn for each one that
+    could not be: it keeps serving what it mapped before the replay wrote."""
+    for row in rows:
+        if row["outcome"] == "reloaded":
+            log.info("{} reloaded: it serves the replayed partitions", row["process"])
+        elif row["outcome"] in ("failed", "not asked"):
+            log.warning(
+                "{} was not reloaded ({}): it may answer from the partitions it mapped "
+                "before the replay - {} reloads it",
+                row["process"],
+                row["detail"],
+                remedy.command(f"restart {row['process']}", base_port),
+            )
 
 
 def log_mark(paths: UqsPaths, procname: str) -> tuple[Path | None, int]:
@@ -102,10 +127,18 @@ def log_mark(paths: UqsPaths, procname: str) -> tuple[Path | None, int]:
         return None, 0
 
 
-def confirm_finished(paths: UqsPaths, procname: str, mark: tuple[Path | None, int]) -> None:
+def confirm_finished(
+    paths: UqsPaths, procname: str, mark: tuple[Path | None, int], hdb_dir: Path | None = None
+) -> None:
     """Refuse unless `procname`'s out_ log, since `mark`, says FINISHED. TorQ opens
     a new dated log on each start and repoints the alias, so a new file is read
-    whole and the same one from where it ended."""
+    whole and the same one from where it ended.
+
+    The refusal names the step a run that died after emptying a table needs first
+    (M07, #3508): TorQ empties the tables it replays by deleting their directories in
+    the partitions it touches, and a later replay of that day dies in `cleanhdb` on the
+    missing one - with a message that names no cause - until `data check --apply` has
+    written the table back."""
     alias = paths.torq_log(procname, "out")
     before, size = mark
     said = ""
@@ -120,10 +153,14 @@ def confirm_finished(paths: UqsPaths, procname: str, mark: tuple[Path | None, in
         return
     tail = [line for line in said.splitlines() if line.strip()][-5:]
     last = ("; last lines: " + " | ".join(tail)) if tail else ""
+    check = "data check --apply" + (
+        f" --hdb {hdb_dir}" if hdb_dir is not None and hdb_dir != paths.hdb_dir else ""
+    )
     raise UqsError(
         f"{procname} exited without finishing the replay: {alias} never said "
         f"{FINISHED!r}{last}. Partitions it touched may be emptied or partly written - "
-        f"see `uqs logs {procname}`, fix the cause and run the replay again"
+        f"see `uqs logs {procname}`, fix the cause, write back the tables it removed with "
+        f"{remedy.command(check)}, and run the replay again"
     )
 
 

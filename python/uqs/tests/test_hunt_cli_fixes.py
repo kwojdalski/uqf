@@ -57,13 +57,29 @@ def test_an_interrupt_of_the_wrapper_waits_for_the_child_to_finish(tmp_path):
         tmp_path,
         f"""
         import time, pathlib
+        pathlib.Path({str(marker)!r} + ".up").write_text("up")
         time.sleep(1.0)
         pathlib.Path({str(marker)!r}).write_text("DONE")
         raise SystemExit(3)
         """,
     )
-    threading.Timer(0.4, lambda: os.kill(os.getpid(), signal.SIGINT)).start()
-    assert child.run(argv).returncode == 3, "the child's own code, not 130"
+    # the wrapper runs in a process of its own: a SIGINT to the test's own process reached
+    # pytest's worker, where another test's thread could reap the child first (code 0)
+    wrapper = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import sys; from uqs.cron import child; sys.exit(child.run(sys.argv[1:]).returncode)",
+            *argv,
+        ]
+    )
+    up = Path(str(marker) + ".up")
+    deadline = time.monotonic() + 30
+    while not up.exists() and time.monotonic() < deadline and wrapper.poll() is None:
+        time.sleep(0.05)
+    assert up.exists(), "the child never started"
+    wrapper.send_signal(signal.SIGINT)
+    assert wrapper.wait(timeout=30) == 3, "the child's own code, not 130"
     assert marker.read_text() == "DONE", "its cleanup was not cut off"
 
 

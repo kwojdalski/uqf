@@ -88,6 +88,14 @@
     .qt.qetl.uptime.session[`posbook;0;24];
     .qunit.assertEquals[count .qt.qetl.uptime.gaps[`crypto_markout;0;24];1;"posbook being up says nothing about markout"]};
 
+/ #3506: a job just restarted has not beaten yet (last_seen = started_at): it is running, and up from its start.
+.qt.qetl.uptime.test_a_running_session_that_has_not_beaten_yet_is_up_from_its_start:{[t]
+    .qetl.uptime.init_table[];
+    now:.z.p;
+    `etl_stream_uptime insert (first 1?0Ng;`fresh_job;`proc1;.z.h;.z.i;now-0D00:00:40;now-0D00:00:40);
+    g:.qetl.uptime.gaps[`fresh_job;now-0D01:00;now];
+    .qunit.assertEquals[(exec range_from from g;exec range_to from g);(enlist now-0D01:00;enlist now-0D00:00:40);"the one gap ends where it started: not a gap to now"]};
+
 .qt.qetl.uptime.test_a_session_that_never_beat_covers_nothing:{[t]
     / started and died before its first beat: started_at = last_seen
     .qt.qetl.uptime.session[`crypto_markout;5;5];

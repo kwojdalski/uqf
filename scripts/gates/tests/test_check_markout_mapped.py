@@ -306,3 +306,20 @@ def test_a_sidecar_markout_file_off_both_paths_is_refused(tmp_path, monkeypatch)
         f"{rel}: a sidecar markout file not in PATH or BOOK_PATH - add it to BOOK_PATH in "
         "scripts/gates/policy/markout_mapped.py so its crypto_book reads are judged"
     ]
+
+
+@pytest.mark.parametrize("read", ["value `market_data", "get `market_data", "value market_data"])
+def test_market_data_held_through_value_or_get_fails(tmp_path, read):
+    out = _problems(tmp_path, f".x.f:{{[d;s] t:{read}; select from t where date=d, sym in s}}\n")
+    assert len(out) == 1 and "held in a variable" in out[0], out
+
+
+_LISTING = "d:select date from {}  where date within r; "
+_MULTI = ".x.f:{{[r] {}select bid,ask from market_data where date in r}}"
+
+
+@pytest.mark.parametrize("listed", ["trades", "market_data"])
+def test_an_earlier_date_listing_does_not_clear_a_later_multi_date_select(tmp_path, listed):
+    line = _MULTI.format(_LISTING.format(listed))
+    out = _problems(tmp_path, line + "\n")
+    assert len(out) == 1 and "market_data selected with `where date" in out[0], out

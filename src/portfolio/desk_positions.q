@@ -123,12 +123,13 @@
     n_size:sum 0>batch`size;
     if[n_size;
         '"apply_desk_fills: ",string[n_size]," fill(s) have a negative size - size is unsigned, side carries the direction"];
+    / floats, so a whole-number size nets to the book's float column, not a long a new pair would append (#3519).
     / gross: how much base was netted into each key, the scale float rounding
     / grows with - the book's own base_qty stands for what it netted before.
     netted:?[batch; (); {x!x} dims;
         `base_qty`quote_qty`fill_count`gross!(
-            (sum;(*;`side;`size));
-            (sum;(*;(neg;`side);(*;`size;`price)));
+            (sum;(*;`side;($;"f";`size)));
+            (sum;(*;(neg;`side);(*;($;"f";`size);($;"f";`price))));
             (count;`i);
             (sum;($;"f";`size)))];
     / Re-aggregate the union rather than plus-joining onto the book: pj
@@ -191,11 +192,15 @@
 / @param book a book from apply_desk_fills
 / @param group_cols the dimensions to report within, e.g. `book, or () for the whole desk
 / @return a table of group_cols plus ccy and amount
-/ @throws error when a book that holds rows is not keyed on sym - without the
+/ @throws error when a group column is not one of the book's dimensions, or when a book that holds rows is not keyed on sym - without the
 /   pair there is no currency to report (#3266)
 / @eg exec amount from .qf.port.desk_ccy_exposure[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.085)];()] -> 1000000 -1085000f
 .qf.port.desk_ccy_exposure:{[book;group_cols]
     g:(),group_cols;
+    unknown:g where not g in .qf.port.dimensions book;
+    if[count unknown;
+        '"desk_ccy_exposure: ",(", " sv string unknown)," is not a dimension of this book - it is keyed on ",
+         ", " sv string .qf.port.dimensions book];
     rows:0!book;
     / Empty, but the SAME shape as a non-empty result: keyed on the group
     / columns (typed as the book has them) plus ccy, with amount - it used to

@@ -251,12 +251,20 @@ def torq_re(torq: Path = TORQ) -> re.Pattern[str]:
 
 #: The one file under src/etl/ allowed to speak HTTP, and what speaking it looks like.
 HTTP_OWNER = "src/etl/core/webhook.q"
-HTTP_RE = re.compile(r"\.Q\.(?:hp|hg|hmb|hap)\b|`:https?://")
+#: `.Q[`hg]` is `.Q.hg` by index (W05).
+HTTP_RE = re.compile(r"\.Q\.(?:hp|hg|hmb|hap)\b|\.Q\s*\[\s*`(?:hp|hg|hmb|hap)\b|`:https?://")
 #: The same reach held in a string, so read with strings kept (GATES3-9): q's string form
 #: of an HTTP handle (`hopen `$":http://..."`) and a shell-out to curl or wget.
 #: `system["curl ..."]` is the same call as `system "curl ..."`, and a path to the
 #: binary is the same shell-out (D11).
-HTTP_STRING_RE = re.compile(r"\"\s*:https?://|\bsystem\s*\[?\s*\"\s*(?:\S*/)?(?:curl|wget)\b")
+#: curl or wget as a command word inside any string, so a command line held in a name or
+#: built up (`cmd:"curl -sS ",u`, as webhook.q itself does) or run behind `timeout`/`env` is
+#: read too, not only a literal given straight to `system` (W05). The word must be followed by
+#: a flag, a URL or the end of the string, so a message that merely names the tool is not one.
+HTTP_STRING_RE = re.compile(
+    r"\"\s*:https?://|\bsystem\s*\[?\s*\"\s*(?:\S*/)?(?:curl|wget)\b"
+    r"|\"[^\"]*?(?<![\w.-])(?:\S*/)?(?:curl|wget)(?=\s+-|\s+\S*https?:|\s*\")"
+)
 
 #: A namespace a declaration owns, read from its first name, e.g.
 #: `.qpipe.job.demo_deals_backfill.quality_check:{...}` owns

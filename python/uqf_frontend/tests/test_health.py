@@ -70,6 +70,19 @@ def test_a_stale_process_squatting_a_port_is_flagged():
     assert health.summarise(got)["identity_mismatches"] == 1
 
 
+def test_a_squatter_is_not_the_declared_process_running_in_the_summary():
+    """hdb1 died and something answering as WRONG1 holds its port: the tiles must
+    not say every process is up and none unexpectedly down (#3519)."""
+    fleet = FakeFleet()
+    fleet.probes["localhost:6052"] = ident(1, 6052, "rdb1")
+    fleet.probes["localhost:6053"] = ident(2, 6053, "WRONG1")
+    got = health.check(fleet, [declared("rdb1", 6052), declared("hdb1", 6053)])
+    s = health.summarise(got)
+    assert (s["up"], s["down"], s["down_unexpected"]) == (1, 1, 1)
+    assert s["identity_mismatches"] == 1
+    assert s["up"] + s["down"] + s["undetermined"] == s["declared"]
+
+
 def test_a_process_without_dot_proc_is_not_flagged_as_a_mismatch():
     """A plain q process reports `unknown, which is absence of information
     rather than evidence of the wrong process.
