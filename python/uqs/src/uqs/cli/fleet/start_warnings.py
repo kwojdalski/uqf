@@ -11,11 +11,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from uqs import remedy
 from uqs.cli.common.shared import _paths, console, log
 from uqs.cli.fleet import start_follow
 from uqs.model import dependencies, profiles
 from uqs.paths import UqsError
-from uqs.stack import alive, deployment, listing
+from uqs.stack import alive, deployment, listing, plant_consumers
 from uqs.stack import procs as procs_model
 
 
@@ -170,3 +171,31 @@ def trace_unreached(names: list[str], port: int | None) -> None:
         "without a restart",
         highlight=False,
     )
+
+
+def stranded_subscribers(
+    verb: str, names: str, port: int | None, up_before: set[str] | None
+) -> None:
+    """Name the running subscribers a tickerplant's start or restart left on its
+    previous incarnation, and the command that gives each a new subscription
+    (#3516). Advisory: a set it cannot work out is none."""
+    try:
+        plants = plant_consumers.plants_of(procs_model.effective_process_rows(_paths()))
+        left = plant_consumers.to_restart(
+            start_follow.procnames_started_by(names, port),
+            plants,
+            running(port),
+            up_before,
+            verb,
+        )
+    except Exception as exc:  # noqa: BLE001 - advisory: never block a start
+        log.debug("could not tell what a plant restart strands: {}", exc)
+        return
+    for plant, consumers in left.items():
+        console.print(
+            f"[yellow]{plant} was restarted, and {' '.join(consumers)} subscribed to its "
+            f"previous run: they stay up, receive nothing and miss every row from now on "
+            f"- the HDB too.[/] Restart them: "
+            f"{remedy.command(f'restart {chr(32).join(consumers)}', port)}",
+            highlight=False,
+        )

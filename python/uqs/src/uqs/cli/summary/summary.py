@@ -39,7 +39,12 @@ from uqs.cli.common.vocabulary import (
 )
 from uqs.cli.summary.summary_actions import process_actions
 from uqs.cli.summary.summary_columns import presets_help, resolve_columns, resolve_sort_column
-from uqs.cli.summary.summary_notes import heartbeat_note, silent_notes, unheard_notes
+from uqs.cli.summary.summary_notes import (
+    heartbeat_note,
+    silent_notes,
+    stranded_notes,
+    unheard_notes,
+)
 from uqs.cli.summary.summary_table import exported, gather, record, render
 from uqs.interpreter import interpreter_status
 from uqs.model import dependencies, profiles
@@ -319,6 +324,9 @@ def summary(
         )
         for reason in (r for reasons in starved.values() for r in reasons):
             console.print(f"  [yellow]·[/] {reason}")
+
+    for line in stranded_notes(paths, rows, port):
+        console.print(f"\n{line}")
 
     if heartbeats is None:
         # The cause is read off the evidence, not assumed: monitor1 not started on
