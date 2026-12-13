@@ -158,7 +158,7 @@ if[all `job`tp in key .Q.opt .z.x;
 / rolls its log by the host's LOCAL date (.z.D), so the log begins at that
 / date's local midnight. Null for no day.
 / @private
-.qproc.standalone.roll_of:{[day] $[null day; 0Np; .qetl.job.stream.rolling.day_start (`timestamp$day)+0D12]}
+.qproc.standalone.roll_of:{[day] .qetl.job.stream.rolling.local_day_start day}
 
 / The transport for a plant IN this process: .qetl.tick directly.
 / .

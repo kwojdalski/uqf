@@ -61,7 +61,7 @@ describe[`order_quality]:
 describe[`order_outcomes]:
     "The normalized order-outcome contract from order_outcomes1: one row per status event an order source reported, whatever the source's own table, columns and status codes. source + request_id is the identity of one request attempt (a request_id is unique only within its source); outcome is filled, rejected or cancelled (the request ended), unresolved (a non-terminal update) or unmapped (a code the adapter does not know). source_time is the source's own stamp, time the plant's. book, product and venue are null where the source gives none - a venue is never inferred. This is what order_quality1 reads";
 describe[`executions]:
-    "Every fill table the stack carries, spelled one way by the executions normalizer: the FX trades and cryptorust's crypto_trades. source_time is the source's own stamp, time the plant's on the normalized row; clock says whose clock source_time is (venue or receipt) and no other value is published. This is what posbook1 reads";
+    "Every fill table the stack carries, spelled one way by the executions normalizer: the FX trades, cryptorust's crypto_trades and every filled order of the desk's orders (those rows carry book and product). source_time is the source's own stamp, time the plant's on the normalized row; clock says whose clock source_time is (venue or receipt) and no other value is published. This is what posbook1 reads";
 describe[`fx_limit_breach]:
     "fxpositions1's alerts: one row per limit newly crossed, throttled so a standing breach does not republish on every tick. utilisation is the observed value over the cap";
 describe[`fx_position]:

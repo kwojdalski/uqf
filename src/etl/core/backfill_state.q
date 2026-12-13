@@ -356,6 +356,11 @@
         $[.qetl.job.bounded.state.foreign_pid_space[o]; " in another pid space (",o[`pid_space],")"; ""],
         $[`started in key o; ", started ",o`started; ""],$[`op in key o; $[count o`op; " (",o[`op],")"; ""]; ""]}
 
+/ What a refused wait says of the holder (#3506): running only for a live pid in this host and pid space.
+/ @private
+.qetl.job.bounded.state.holder_word:{[path] o:.qetl.job.bounded.state.read_owner[path]; $[()~o; "its holder is not recorded";
+    .qetl.job.bounded.state.owned_by[o;o`pid] and .qetl.job.bounded.state.pid_alive o`pid; "its holder is still running"; "its holder cannot be shown to be gone from here"]}
+
 / Take an exclusive single-instance lock, or refuse to start
 / .
 / .
@@ -497,7 +502,7 @@
             if[.z.p>w 1; .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;path;w);::];
                 .qetl.job.bounded.state.refuse[.qetl.job.bounded.state.lock_kind[path],": could not take the lock within ",string[wait],
                  $[stale; " - its holder is gone but it could not be broken (remove ",path,".break if left behind)";
-                     " - its holder is still running: ",path],"; held by ",.qetl.job.bounded.state.owner_desc[path]]];
+                     " - ",.qetl.job.bounded.state.holder_word[path],": ",path],"; held by ",.qetl.job.bounded.state.owner_desc[path]]];
             w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;path;w);w];
             system"sleep ",.qetl.job.bounded.state.shell_word string nap;
             nap:top&2*nap]];

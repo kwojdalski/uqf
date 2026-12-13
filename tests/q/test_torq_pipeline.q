@@ -238,6 +238,21 @@
     `.qetl.log.ch.err set saved;
     .qunit.assertEquals[(n;.qt.qtorq.pipeline.errs_seen);(`registered`opened`reloaded!2 2 1;enlist "hdb reload failed");"one reloaded, one logged as failed"]};
 
+/ #3506: discovery connects a process to the types in .servers.CONNECTIONS and no others. A backfill's was empty, so it
+/ registered for nothing, reload_hdb saw no HDB registered and the run reported its rows queryable.
+.qt.qtorq.pipeline.test_a_backfill_asks_discovery_for_the_hdbs_and_keeps_what_it_asked_for:{[t]
+    had:@[{key x};`.servers;{[e] `symbol$()}];
+    was:$[`CONNECTIONS in had; (1b;.servers.CONNECTIONS); (0b;::)];
+    `.servers.CONNECTIONS set `symbol$();
+    empty:.qtorq.connect_hdbs[];
+    `.servers.CONNECTIONS set `tickerplant;
+    both:.qtorq.connect_hdbs[];
+    again:.qtorq.connect_hdbs[];
+    $[first was; `.servers.CONNECTIONS set last was; ![`.servers;();0b;enlist `CONNECTIONS]];
+    .qunit.assertEquals[empty;enlist `hdb;"a process that asked for nothing now asks for the HDBs"];
+    .qunit.assertEquals[both;`tickerplant`hdb;"and what it had asked for stays"];
+    .qunit.assertEquals[again;both;"asking twice adds nothing"]};
+
 / reload_hdb itself, not only reload_handles: the tests above never reached
 / its own lookup, and that lookup is what failed - `where proctype=hdb_type`
 / inside an exec does not find .qtorq.hdb_type from a .qtorq function, so
