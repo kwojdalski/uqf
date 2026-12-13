@@ -127,10 +127,16 @@ def wait(
 def require_ok(
     paths: UqsPaths, procname: str, mode: str, before: Marks, *, base_port: int | None = None
 ) -> None:
-    """Refuse, with the worker's own reason, a rehearsal whose process ended failed. A process
-    that never said how it ended is not refused: the start succeeded and the log is the record."""
+    """Refuse, with the worker's own reason, a rehearsal whose process ended failed - and one
+    that never said how it ended, since a check that cannot see the outcome must not pass it."""
     found = wait(paths, procname, before, base_port=base_port)
-    if found is None or found[0] == 0:
+    if found is None:
+        raise UqsError(
+            f"--mode {mode} started, but the worker did not report how it ended within "
+            f"{WAIT_SECONDS:g}s (still running, or gone without an `exiting` line) - "
+            f"{remedy.command(f'logs {procname}')}"
+        )
+    if found[0] == 0:
         return
     code, why = found
     raise UqsError(
