@@ -40,3 +40,14 @@ pubmap,:(value[uqf_names] except key pubmap)#(value uqf_names)!pubmap key uqf_na
 outmap,:(value[uqf_names] except key outmap)#(value uqf_names)!outmap key uqf_names
 
 \d .
+
+/ A subscriber resubscribes to a tickerplant that restarts. TorQ's own default
+/ file turns this off, so after `uqs restart stp1` the RDB and WDB kept every
+/ .sub.SUBSCRIPTIONS row inactive for good while the plant took rows again:
+/ nothing reached the RDB or, at the next end of day, the HDB. On, .servers
+/ reopens the handle on its RETRY tick and .sub.autoreconnect subscribes the
+/ inactive rows again.
+\d .sub
+AUTORECONNECT:1b
+
+\d .

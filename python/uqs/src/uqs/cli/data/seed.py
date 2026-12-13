@@ -8,7 +8,7 @@ from typing import Annotated
 
 import typer
 
-from uqs import timerange
+from uqs import remedy, timerange
 from uqs.cli.common import completion, safety
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.json_out import emit, json_opt
@@ -162,5 +162,5 @@ def seed(
         return
     console.print(
         f"[dim]a running {target.runtime} HDB sees new partitions once reloaded - "
-        "`uqs restart hdb1`[/]"
+        f"{remedy.command('restart hdb1')}[/]"
     )

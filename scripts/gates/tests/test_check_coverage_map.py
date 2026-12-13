@@ -170,5 +170,20 @@ def test_a_definition_under_a_context_or_by_set_counts(tmp_path):
     assert gate.problems(root) == []
 
 
+def test_a_block_commented_definition_and_a_lambda_local_define_nothing(tmp_path):
+    """D07: q loads neither a function inside a block comment nor the local of a lambda."""
+    root = _tree(tmp_path, [".qx.a"], [".qx.a"])
+    (root / "src").mkdir()
+    (root / "src" / "x.q").write_text(
+        ".x.keep:{x}\n/\n.x.old:{x+1}\n\\\n\\d .x\nh:{[a]\n  helper:a;\n  helper}\n\\d .\n"
+    )
+    _map_private(root, ".x.keep", ".x.old", ".x.helper", ".x.h")
+    assert gate.problems(root) == [
+        f"tests/q/coverage_map.txt:{n}: {fn} is defined by no q file under src, scripts - "
+        "it was renamed or removed; remove its line"
+        for n, fn in ((4, ".x.old"), (5, ".x.helper"))
+    ]
+
+
 def test_the_real_tree_is_clean():
     assert gate.problems(REPO) == []

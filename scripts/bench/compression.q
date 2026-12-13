@@ -43,14 +43,19 @@
 
 opts:.Q.opt .z.x;
 here:{[] f:string .z.f; d:$["/" in f; (last where f="/")#f; "."]; $["/"=first d; d; (first system "pwd"),"/",d]}[];
-system "l ",here,"/compression_lib.q";
+/ q's \l takes no path with a space, so the library is loaded from its own directory (D12)
+cwd0:first system "pwd";
+system "cd ",here;
+system "l compression_lib.q";
+system "cd ",cwd0;
 
 / ------------------------------------------------------------ CHILD
 / One timed query: -child -root R -table T -params P -shape S. Prints result|ms|rows.
 
 if[`child in key opts;
     r:@[{[o]
-        system "l ",first o`root;
+        system "cd ",first o`root;
+        system "l .";
         sel:.qdev.cbench.hdb_selector[`$first o`table;.Q.pf;first .Q.pv];
         p:get hsym `$first o`params;
         s:`$first o`shape;

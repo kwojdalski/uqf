@@ -54,7 +54,10 @@ def persistence(att: Attachment, obs: Observation, facts: Facts) -> list[Finding
         if read.text is None:
             return _unavailable(f"{read.path} does not exist on {att.stack.host}")
         if not read.writable:
-            return _unavailable(f"{read.path} is not writable by {by}'s user")
+            return _unavailable(
+                f"{read.path} is not writable by {by}'s user, or the directory holding it is not "
+                "(a change writes a backup and a copy beside it)"
+            )
         return _judge(
             att, tp, facts, read.path, read.text, f"{by} will append a marked block to it"
         )
