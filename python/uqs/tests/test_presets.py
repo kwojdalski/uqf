@@ -222,6 +222,18 @@ def test_a_cron_entry_runs_the_saved_run_as_it_is_saved_then(places):
     )
 
 
+@pytest.mark.parametrize("before", ["--debug", "--runtime fx"])
+def test_a_cron_entry_with_a_global_option_before_the_preset_runs_that_preset(places, before):
+    """The preset name is the one the command parsed, not the third word (#3519)."""
+    from uqs.cli.cron.cron import resolved
+
+    store.save("machine", {"catchup": store.run("catchup", " ".join(BACKFILL), "uqf")})
+    e = entries.entry("daily", "10 6 * * 1-5", f"{before} preset run catchup --date 2026-10-19")
+    runs_as, parsed = resolved(e)
+    assert parsed.path == ("job", "backfill")
+    assert runs_as.args == [*BACKFILL, "--date", "2026-10-19"]
+
+
 def test_cron_refuses_a_saved_run_that_is_not_schedulable(places, monkeypatch, log_text):
     monkeypatch.setattr("uqs.cron.entries.directory", lambda: places["machine"].parent / "cron")
     store.save("machine", {"jobs": store.run("jobs", "job list")})
