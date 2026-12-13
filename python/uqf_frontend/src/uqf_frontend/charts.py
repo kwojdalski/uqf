@@ -488,20 +488,28 @@ _STATE_RANK = {
     "completed": 2,
     "idle": 1,
 }
-_STATE_COLOUR = [
-    (0.0, "#eef1f5"),  # 0: no run covers the day
-    (0.2, "#eef1f5"),
-    (0.2, "#c8d1dc"),  # 1: idle - ran, nothing to do
-    (0.4, "#c8d1dc"),
-    (0.4, "#2f9e6e"),  # 2: completed
-    (0.6, "#2f9e6e"),
-    (0.6, "#3b7dd8"),  # 3: running
-    (0.8, "#3b7dd8"),
-    (0.8, "#e0a020"),  # 4: abandoned
-    (0.9, "#e0a020"),
-    (0.9, "#d1453b"),  # 5: failed
-    (1.0, "#d1453b"),
-]
+#: A day that a `completed` or `idle` run covered only part of: the run's own
+#: claim of data does not hold for the rest of the day (#3317, #3519).
+_PARTIAL = 6
+#: A cell's colour by its number: 0 no run covers the day, 1 idle (ran, nothing
+#: to do), 2 completed, 3 running, 4 abandoned, 5 failed, 6 partly covered.
+_CELL_COLOURS = ["#eef1f5", "#c8d1dc", "#2f9e6e", "#3b7dd8", "#e0a020", "#d1453b", "#b7dcc9"]
+
+
+def _state_colours() -> list[tuple[float, str]]:
+    """Plotly's colorscale for zmax = _PARTIAL: each number owns the band
+    around it, so a cell never sits on the edge between two colours."""
+    top = len(_CELL_COLOURS)
+    scale: list[tuple[float, str]] = []
+    for k, colour in enumerate(_CELL_COLOURS):
+        scale += [
+            (max(0.0, (k - 0.5) / (top - 1)), colour),
+            (min(1.0, (k + 0.5) / (top - 1)), colour),
+        ]
+    return scale
+
+
+_STATE_COLOUR = _state_colours()
 
 
 def _covered_days(range_from: str, range_to: str) -> tuple[dt.date, dt.date] | None:
@@ -517,6 +525,14 @@ def _covered_days(range_from: str, range_to: str) -> tuple[dt.date, dt.date] | N
     if end.time() == dt.time() and end > start:
         last -= dt.timedelta(days=1)
     return start.date(), last
+
+
+def _wholly_covers(range_from: str, range_to: str, day: dt.date) -> bool:
+    """Whether `[range_from, range_to)` holds the whole of `day` (UTC)."""
+    start = dt.datetime.fromisoformat(range_from[:19])
+    end = dt.datetime.fromisoformat(range_to[:19])
+    midnight = dt.datetime.combine(day, dt.time())
+    return start <= midnight and end >= midnight + dt.timedelta(days=1)
 
 
 def _covered_nothing(s: status.WorkerStatus) -> bool:
@@ -572,6 +588,7 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
         pl.col("state").replace_strict(_STATE_RANK, default=0, return_dtype=pl.Int64).alias("rank")
     ).sort(["updated_at", "rank"], descending=[True, True])
     taken = {w: [False] * len(days) for w in workers}
+    partial = {w: [False] * len(days) for w in workers}
     for row in newest.iter_rows(named=True):
         if row["worker"] not in grid:
             continue
@@ -580,13 +597,27 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
             continue
         first, last = span
         for k, day in enumerate(days):
-            if first <= day <= last and not taken[row["worker"]][k]:
-                grid[row["worker"]][k] = row["rank"]
-                taken[row["worker"]][k] = True
+            if not first <= day <= last or taken[row["worker"]][k]:
+                continue
+            # A run that claims its data present (completed, idle) over part of
+            # a day does not make the day covered: the mid-day end of a clipped
+            # run was a green cell for hours with no data (#3519). A failed or
+            # running run is shown over any day it touched, as a signal.
+            if row["rank"] <= _STATE_RANK["completed"] and not _wholly_covers(
+                row["range_from"], row["range_to"], day
+            ):
+                partial[row["worker"]][k] = True
+                continue
+            grid[row["worker"]][k] = row["rank"]
+            taken[row["worker"]][k] = True
+    for w in workers:
+        for k, cut_day in enumerate(partial[w]):
+            if cut_day and not taken[w][k]:
+                grid[w][k] = _PARTIAL
     names = {
         r: " / ".join(k for k, v in _STATE_RANK.items() if v == r and k != "starting")
         for r in set(_STATE_RANK.values())
-    } | {0: "not covered"}
+    } | {0: "not covered", _PARTIAL: "partly covered"}
     z = [grid[w] for w in workers]
     fig = go.Figure(
         go.Heatmap(
@@ -596,7 +627,7 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
             text=[[names[v] for v in r] for r in z],
             hovertemplate="%{y} · %{x}: %{text}<extra></extra>",
             zmin=0,
-            zmax=5,
+            zmax=_PARTIAL,
             colorscale=_STATE_COLOUR,
             showscale=False,
             xgap=2,
