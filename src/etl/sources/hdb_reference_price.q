@@ -35,6 +35,37 @@
 / The prices are stamped in UTC, as the sources' own stamps are; a definition's own zone only decides which rule an instant falls under.
 .qpipe.source.hdb_reference_price.tz:`UTC
 
+/ The definitions the target already holds prices of in a window: from the HDB process over IPC, or from its files given the
+/ HDB's directory. A table never written holds none.
+/ @param h a handle to the HDB, or its directory
+/ @param range_from inclusive lower bound, on source_time
+/ @param range_to exclusive upper bound
+/ @return a symbol list
+/ @eg .qpipe.source.hdb_reference_price.held_definitions[{`symbol$()};2026.09.18D00:00:00;2026.09.19D00:00:00]  ->  `symbol$()
+.qpipe.source.hdb_reference_price.held_definitions:{[h;range_from;range_to]
+    if[-11h=type h;
+        :@[.qetl.source.local[h;{[read;a;b] distinct (read[`table`columns`time!(`reference_price;enlist `definition;`source_time);a;b])`definition};range_from;range_to];
+            ::;{[e] `symbol$()}]];
+    .qetl.source.ipc[h;{[a;b]
+        if[not `reference_price in tables[]; :`symbol$()];
+        $[`date in cols reference_price;
+          exec distinct definition from reference_price where date within (-1 1)+`date$(a;b), source_time>=a, source_time<b;
+          exec distinct definition from reference_price where source_time>=a, source_time<b]};range_from;range_to]}
+
+/ Refuse a window whose target holds prices of a definition this process has not loaded: the worker's `replace clears the whole
+/ window, so it would delete those prices and the window would be claimed covered (#3519). `ready refuses a process that loaded none;
+/ this refuses one that loaded only some, naming the rest.
+/ @param h a handle to the HDB, or its directory
+/ @param range_from inclusive lower bound
+/ @param range_to exclusive upper bound
+/ @return the generic null when every definition held is loaded
+/ @throws error naming the definitions held and not loaded
+.qpipe.source.hdb_reference_price.require_defs_loaded:{[h;range_from;range_to]
+    missing:.qpipe.source.hdb_reference_price.held_definitions[h;range_from;range_to] except key .qetl.refprice.defs;
+    if[count missing;
+        '"hdb_reference_price: the target holds prices of ",(", " sv string missing)," in the window, which no definition loaded in this process computes (.qetl.refprice.define) - a replace would delete them: load ",$[1=count missing;"that definition";"those definitions"],", then run again"];
+    }
+
 / The prices of every defined reference for a window, computed where the partitions are mapped: on the HDB process over
 / IPC, or here from the HDB's files (#3488) - the same mapped readers either way (.qetl.source.hdb_call). Live: the
 / stack's HDB, shared by the sources that read it - UQF_SOURCE_CRED_HDB=localhost:<hdb1's port> or =/path/to/hdb, or
@@ -48,6 +79,7 @@
     / an empty window has no instants
     / (time is the instant the price is for, as the plant stamps it; amended in place, so no `from` names anything but a table)
     if[not range_to>range_from; e:.qetl.refprice.empty_rows[]; :.qpipe.source.hdb_reference_price.columns#@[e;`time;:;e`source_time]];
+    .qpipe.source.hdb_reference_price.require_defs_loaded[h;range_from;range_to];
     reader:.qetl.refprice.hdb h;
     got:.qetl.refprice.empty_rows[],raze {[reader;f;t;name] .qetl.refprice.rows[name;reader;f;t]}[reader;range_from;range_to] each key .qetl.refprice.defs;
     .qpipe.source.hdb_reference_price.columns#@[got;`time;:;got`source_time]}

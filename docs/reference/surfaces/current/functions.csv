@@ -3670,8 +3670,10 @@ qpipe.source.hdb_orders,tz,value,,
 qpipe.source.hdb_reference_price,columns,value,,
 qpipe.source.hdb_reference_price,complete_through,function,1,h
 qpipe.source.hdb_reference_price,fixture,function,1,
+qpipe.source.hdb_reference_price,held_definitions,function,3,h range_from range_to
 qpipe.source.hdb_reference_price,query,function,3,h range_from range_to
 qpipe.source.hdb_reference_price,ready,function,3,batch range_from range_to
+qpipe.source.hdb_reference_price,require_defs_loaded,function,3,h range_from range_to
 qpipe.source.hdb_reference_price,row_key,value,,
 qpipe.source.hdb_reference_price,source_name,value,,
 qpipe.source.hdb_reference_price,time_column,value,,
