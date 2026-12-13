@@ -134,9 +134,11 @@
 / Classify one client report: stage, kind, endpoint and what to do about it.
 / .
 / A connect failure is `bootstrap` when its node is the bootstrap connection
-/ (or its endpoint is in the bootstrap list and names no broker), and
-/ `advertised` for any other node: the broker's metadata sent the client
-/ there.
+/ or its endpoint is in the bootstrap list, whatever node names it: an address
+/ the operator configured and that answered when metadata came back is not an
+/ advertised.listeners mistake, it is a broker that has since gone (stopped,
+/ restarting, network drop), and its hint says so. Any other endpoint is
+/ `advertised`: the broker's metadata sent the client there.
 / @param code an int or long error code, a symbol error name, or null
 / @param reason the text librdkafka gave
 / @return dict stage, kind, endpoint, node, code, detail (the text), hint, subject, cause (a symbol identifying it)
@@ -156,12 +158,13 @@
     ep:p`endpoint;
     boot:(),.qetl.kafka.diag.context`bootstrap;
     listed:any ep~/:boot;
-    on_boot:(p[`node]~"bootstrap") or listed and 0=count p`node;
+    on_boot:(p[`node]~"bootstrap") or listed;
+    lost:listed and not p[`node]~"bootstrap";
     stage:$[kind=`connect; $[on_boot; `bootstrap; `advertised]; .qetl.kafka.diag.kind_stage kind];
     grp:.qetl.kafka.diag.context`group;
     hint:$[
         stage=`advertised; "the broker's metadata sends clients to ",ep,", which this host cannot reach - the broker's advertised.listeners must name an address reachable from here (or the name must resolve, and the port be forwarded, through a tunnel)";
-        stage=`bootstrap; $[kind=`sasl; "the broker refused the credentials - check the user, mechanism and the password variable's value"; kind=`all_down; "no broker answered - check UQF_KAFKA_BROKERS, the network path and the security protocol"; "the bootstrap server ",ep," cannot be reached - check UQF_KAFKA_BROKERS and the network path (or the tunnel)"];
+        stage=`bootstrap; $[(kind=`connect) and lost; "the broker at ",ep," answered when the feed connected and no longer does - is it running? (stopped, restarting or unreachable now; the feed reconnects by itself)"; kind=`sasl; "the broker refused the credentials - check the user, mechanism and the password variable's value"; kind=`all_down; "no broker answered - check UQF_KAFKA_BROKERS, the network path and the security protocol"; "the bootstrap server ",ep," cannot be reached - check UQF_KAFKA_BROKERS and the network path (or the tunnel)"];
         kind=`group_auth; "this principal may not use consumer group ",grp," - grant Read on that Group resource; topic Read does not cover it";
         kind=`topic_auth; "this principal may not read the topic - grant Read and Describe on it; permission to describe the group proves nothing about this";
         kind=`unknown_topic; "the topic does not exist, or this principal cannot see it";

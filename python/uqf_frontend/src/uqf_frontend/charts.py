@@ -51,7 +51,7 @@ import polars as pl
 from plotly.subplots import make_subplots
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
-from uqf_frontend import instants, ops, queries, status, workspaces
+from uqf_frontend import coverage_runs, instants, ops, queries, status, workspaces
 from uqf_frontend.catalog import Catalog, Table
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import FrontendError, ValidationFailed
@@ -561,7 +561,12 @@ def _coverage_read(sources: Sources, p: CoverageParams) -> Read:
         for s in statuses
         if not s.dry_run and not (s.uncovered and _covered_nothing(s))
     ]
+    # Each run, not only each worker's last: a status file is overwritten by the
+    # worker's next run (#3516). Runs a status file describes stay as it says.
+    earlier, why = coverage_runs.ledger_rows(sources.gateway, statuses)
+    rows += earlier
     notes = [f"{len(unreadable)} status file(s) unreadable"] if unreadable else []
+    notes += why
     if rehearsals:
         notes.append(f"{rehearsals} dry run(s) left out - a dry run writes nothing")
     schema = dict.fromkeys(("worker", "state", "range_from", "range_to", "updated_at"), pl.String)
@@ -579,11 +584,12 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
     cut = len(workers) > fit
     workers = sorted(workers[:fit])
     grid = {w: [0] * len(days) for w in workers}
-    # Each run leaves its own status file, so a failed run and the re-run
-    # that later succeeded are both on disk: the cell is the worker's LAST
-    # run over the day, as the chart says, not the worst of them - a failure
-    # stayed red forever after (#3344). Newest first, and the worse state
-    # first among runs updated at the same instant.
+    # A failed run and the re-run that later succeeded are both rows here (a
+    # status file holds a worker's last run only; the run ledger the rest,
+    # #3516): the cell is the worker's LAST run over the day, as the chart
+    # says, not the worst of them - a failure stayed red forever after (#3344).
+    # Newest first, and the worse state first among runs updated at the same
+    # instant.
     newest = frame.with_columns(
         pl.col("state").replace_strict(_STATE_RANK, default=0, return_dtype=pl.Int64).alias("rank")
     ).sort(["updated_at", "rank"], descending=[True, True])

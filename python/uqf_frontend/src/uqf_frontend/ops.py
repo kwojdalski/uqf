@@ -169,8 +169,9 @@ USAGE = f"""{{[lim]
 #: (`UTC_SHIFT`), as every other instant here is. The filter has to compare
 #: what is stored, so `time_ns` is not `time` in nanoseconds. A local clock that
 #: goes back at the end of daylight saving makes the rows of the repeated hour
-#: older than the watermark, which this does not repair: that needs a watermark
-#: that is not a time (see capture.py).
+#: older than the watermark, which this does not repair: capture.py asks for an
+#: hour before the watermark on a day the clock changes and leaves out the rows
+#: it already holds (#3516).
 USAGE_SINCE = f"""{{[since;lim]
   r:`time xasc select from .usage.usage where ("j"$time)>since;
   r:update time_ns:"j"$time from r;

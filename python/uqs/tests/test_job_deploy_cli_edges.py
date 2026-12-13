@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
-from datetime import date
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -287,7 +287,7 @@ def test_auditing_a_bundled_workers_dataset_is_not_refused(monkeypatch):
 def test_a_gap_today_is_not_refillable_however_q_spells_the_time(separator):
     """TWINS-6: PeachQ spells a ledger time with `D`, which sorts before `T` - so today's
     gap read as before midnight and a refill of today was offered."""
-    today = date(2026, 9, 13)
+    today = datetime(2026, 9, 13, tzinfo=UTC)  # when the plant's day began (#3516)
     hole = {"range_from": f"2026-09-13{separator}10:20:00.000000000",
             "range_to": f"2026-09-13{separator}11:00:00.000000000"}  # fmt: skip
     assert gaps_cli.refillable([hole], today) == ([], True)

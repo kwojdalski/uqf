@@ -280,7 +280,10 @@ qetl.io,native_day_fn,function,1,times
 qetl.io,odbc,dict,,
 qetl.io,on_peachq,value,,
 qetl.io,optional,value,,
+qetl.io,output_reach,function,1,cfg
 qetl.io,parent_pid,function,1,
+qetl.io,plant_day_start,function,1,day
+qetl.io,plant_today,function,1,root
 qetl.io,read_claimed,function,4,root res f args
 qetl.io,read_claimed_within,function,5,root res wait f args
 qetl.io,recover,function,4,mgr target range_from range_to
@@ -288,6 +291,7 @@ qetl.io,remote,dict,,
 qetl.io,require_eod_done,function,3,root target dates
 qetl.io,require_handed_over,function,3,root target days
 qetl.io,require_manager,function,1,mgr
+qetl.io,require_output_reach,function,2,worker decl
 qetl.io,require_strategy,function,1,strategy
 qetl.io,required,value,,
 qetl.io,resolve,function,4,strategy existing batch opts
@@ -4067,7 +4071,7 @@ qpipe.transform.order_lifecycle,log_violations,function,1,v
 qpipe.transform.order_lifecycle,okey,function,2,venue cl
 qpipe.transform.order_lifecycle,open_rows,function,1,state
 qpipe.transform.order_lifecycle,published,value,,
-qpipe.transform.order_lifecycle,replay,function,2,events first_day
+qpipe.transform.order_lifecycle,replay,function,2,events span
 qpipe.transform.order_lifecycle,terminal,value,,
 qpipe.transform.order_lifecycle,tol,value,,
 qpipe.transform.order_outcome,dimensions,value,,

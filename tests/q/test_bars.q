@@ -103,7 +103,7 @@
 / alone, so the windows of the day that ended it held open (or that filled while
 / it was down) were never published, and nothing said so.
 .qt.qetl.job.stream.bars.midnight_transport:{[]
-    `connect`publisher`subscribe`timer`earlier_days`plant_day`has_log`recovery!(
+    `connect`publisher`subscribe`timer`earlier_days`plant_day`has_log`recovery`plant_roll!(
         {[] };
         {[] {[t;x] .qt.qetl.job.stream.bars.sent,:enlist (t;x); count x}};
         {[tbls;h;replay] .qetl.tick.replay[.qetl.tick.log_path;{[tbls;h;t;r] if[t in tbls; h[t;r]]}[tbls;h]]};
@@ -111,9 +111,10 @@
         {[tbls;a;b] .qetl.tick.earlier_days[tbls;a;b]};
         {[] .qetl.tick.plant_day[]};
         {[dt] .qetl.tick.has_log dt};
-        0b)}
+        0b;
+        {[] `timestamp$.qetl.tick.plant_day[]})}
 
-.qt.qetl.job.stream.bars.test_a_job_down_across_the_roll_publishes_the_windows_of_the_day_that_ended:{[t]
+.qt.qetl.job.stream.bars.test_a_job_down_across_the_roll_withholds_the_windows_of_the_day_that_ended:{[t]
     dir:"build/test-bars-midnight";
     system"rm -rf ",dir; system"mkdir -p ",dir;
     setenv[`UQF_STATUS_DIR;dir,"/status"];
@@ -133,14 +134,37 @@
     / restarted at 00:01:10, ticking at 00:02:10
     .qt.qetl.job.stream.bars.job nm;
     `.qt.qetl.job.stream.bars.clock set d2+0D00:01:10;
-    r2:@[{.qetl.job.stream.start[x;.qt.qetl.job.stream.bars.midnight_transport[]]; ""};nm;{[e] e}];
+    lines:.qt.support.captured_log[0b] {[nm;u] @[{.qetl.job.stream.start[x;.qt.qetl.job.stream.bars.midnight_transport[]]; ""};nm;{[e] e}]}[nm];
+    r2:"";
     `.qt.qetl.job.stream.bars.clock set d2+0D00:02:10;
     (.qt.qetl.job.stream.bars.ns[nm;`on_timer])[::];
     bars:exec bar_start from .qt.qetl.job.stream.bars.published[];
     .qetl.tick.reset[];
     `.qetl.job.stream.running set .qetl.job.stream.running except nm;
     .qunit.assertEquals[(r1;r2);("";"");"both starts come up"];
-    .qunit.assertEquals[asc bars;(d1+0D23:58 0D23:59),d2+0D00:00;"the two windows of the day that ended are published, and the new day's"]};
+    .qunit.assertEquals[asc bars;enlist d2+0D00:00;"the windows of the day that ended are withheld (#3516): a published row is filed in the day it is published in; the new day's is published"];
+    w:lines where (`WARNING=first each lines) and lines[;2] like "the catch-up closed windows of a day the plant had already rolled past*";
+    .qunit.assertEquals[count w;1;"and the withholding is said once"];
+    .qunit.assertEquals[(w[0;3]`job;w[0;3]`day;w[0;3]`windows);(nm;d1;2);"naming the job, the day and the windows"];
+    .qunit.assertTrue[0<count ss[w[0;2];"no bounded twin refills it"];"and what refills them: this job has no twin"]};
+
+/ #3516 N05: the warning names the bounded twin that refills the day, and a window of the plant's current day is kept.
+.qt.qetl.job.stream.bars.test_only_windows_ended_by_the_roll_are_withheld_and_the_real_twin_is_named:{[t]
+    nm:.qt.qetl.job.stream.bars.job `bt_midnight;
+    (` sv (.qetl.job.stream.namespace nm),`pending) set .qetl.job.stream.bars.assign[0D00:01;`time;.qt.qetl.job.stream.bars.fill[2026.10.08D23:58:10;`EURUSD;1f;1.1],.qt.qetl.job.stream.bars.fill[2026.10.09D00:00:10;`EURUSD;1f;1.1]];
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[] 2026.10.09D00:00:00};
+    n:.qetl.job.stream.bars.withhold_rolled nm;
+    kept:exec bar_start from get ` sv (.qetl.job.stream.namespace nm),`pending;
+    .qunit.assertEquals[(n;kept);(1;enlist 2026.10.09D00:00);"only the window ended by the roll is withheld; the current day's stays open"];
+    / exec_bars has a twin: the warning gives its refill command
+    en:`exec_bars;
+    .qetl.job.stream.reset en;
+    (` sv (.qetl.job.stream.namespace en),`pending) set .qetl.job.stream.bars.assign[(.qetl.job.stream.bars.def en)`width;(.qetl.job.stream.bars.def en)`event_time;.qt.qetl.job.stream.bars.fill[2026.10.08D23:58:10;`EURUSD;1f;1.1]];
+    .qetl.job.stream.rolling.roll_hooks[en]:enlist {[] 2026.10.09D00:00:00};
+    (` sv (.qetl.job.stream.namespace en),`now) set {[] 2026.10.09D00:01:00};
+    lines:.qt.support.captured_log[0b] {[en;u] .qetl.job.stream.bars.withhold_rolled en}[en];
+    w:lines where `WARNING=first each lines;
+    .qunit.assertTrue[0<count ss[first w[;2];"uqs job backfill hdb_exec_bars_backfill --from 2026.10.08D23:58:00"];"the warning gives the twin's refill command"]};
 
 .qt.qetl.job.stream.bars.test_a_transport_that_cannot_replay_earlier_days_says_what_is_lost:{[t]
     dir:"build/test-bars-midnight-nolog";

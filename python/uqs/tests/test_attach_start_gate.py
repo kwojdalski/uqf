@@ -114,7 +114,13 @@ STARTS = [
 def test_an_unverified_publisher_is_refused_by_every_start_that_launches_it(att, args, status):
     if status != "planned":
         with_state(att, status)
-    with pytest.raises(UqsError, match=f"publisher of attachment ex-uat .*which is {status}"):
+    # a removed attachment is named as removed, with how to release the gate it still holds (M06)
+    said = (
+        f"which was removed \\({status}\\)"
+        if status in ("detached", "rolled_back")
+        else f"which is {status}"
+    )
+    with pytest.raises(UqsError, match=f"attachment ex-uat .*{said}"):
         start_policy.refuse_start(default_paths(), args, STACK)
 
 
@@ -198,8 +204,14 @@ def test_an_attachment_to_another_stack_does_not_close_the_gate_for_a_verified_o
         with_state(elsewhere, status)
     start_policy.refuse_start(default_paths(), args, STACK)
     assert asked == ["ex-uat"]
-    said = "whose manifest is unreadable" if status == "unreadable" else f"which is {status}"
-    with pytest.raises(UqsError, match=f"publisher of attachment ex-dev .*{said}"):
+    said = (
+        "whose manifest is unreadable"
+        if status == "unreadable"
+        else f"which was removed \\({status}\\)"
+        if status in ("detached", "rolled_back")
+        else f"which is {status}"
+    )
+    with pytest.raises(UqsError, match=f"attachment ex-dev .*{said}"):
         start_policy.refuse_start(default_paths(), args, OTHER_STACK)
 
 
@@ -209,7 +221,13 @@ def test_a_removed_attachment_holds_its_publisher_under_its_own_stack_only(att, 
     """`remove` keeps the folder. Under the stack it was on the publisher waits
     for `add`; under any other it starts as it did before it was attached."""
     with_state(att, status)
-    with pytest.raises(UqsError, match=f"publisher of attachment ex-uat .*which is {status}"):
+    # a removed attachment is named as removed, with how to release the gate it still holds (M06)
+    said = (
+        f"which was removed \\({status}\\)"
+        if status in ("detached", "rolled_back")
+        else f"which is {status}"
+    )
+    with pytest.raises(UqsError, match=f"attachment ex-uat .*{said}"):
         start_policy.refuse_start(default_paths(), args, STACK)
     start_policy.refuse_start(default_paths(), args, None)
     start_policy.refuse_start(default_paths(), args, 6100)

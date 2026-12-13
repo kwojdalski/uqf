@@ -103,7 +103,7 @@ def classify(code: int | str | None, reason: str, bootstrap: tuple[str, ...] = (
             kind = "other"
     endpoint, node = _endpoint(reason)
     if kind == "connect":
-        on_boot = node == "bootstrap" or (endpoint in bootstrap and not node)
+        on_boot = node == "bootstrap" or endpoint in bootstrap
         stage = "bootstrap" if on_boot else "advertised"
     else:
         stage = KIND_STAGE[kind]

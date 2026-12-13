@@ -226,3 +226,8 @@
     `.qpipe.transform.exec_benchmark.volumes set saved 1;
     .qunit.assertTrue[(`threw~first r) and (1_r) like "*the target holds pretrade_cost of X in the window*";"the refusal names the sym not declared"];
     .qunit.assertEquals[count ok`executions;3;"a window holding only declared syms is read"]};
+
+/ Its rows are stamped at the trade plus the horizon and settle, so the plan holds the day's last window back by that much (output_reach, #3516); the trades twin too.
+.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_both_benchmark_twins_reach_their_horizon_and_settle:{[t]
+    d:{.qetl.io.output_reach .qetl.job.bounded.def x};
+    .qunit.assertEquals[d each `hdb_exec_benchmark_fills_backfill`hdb_exec_benchmark_trades_backfill;2#.qpipe.transform.exec_benchmark.horizon[];"a benchmark is stamped at the trade plus its horizon and settle"]};

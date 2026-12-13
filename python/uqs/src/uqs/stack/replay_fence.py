@@ -28,8 +28,10 @@ FENCE_TIMEOUT_S = 60
 #: script text, so a path cannot become q. The fence is loaded by its path
 #: relative to the repository root, the q's working directory: `\l` splits at
 #: a space, so an absolute path in a checkout such as "my checkout" was not
-#: loaded at all (STACKB-17, #3063).
+#: loaded at all (STACKB-17, #3063). io_hdb_scoped.q first: the fence's day is the
+#: plant's, which a scoped root's calendar decides (#3516).
 _FENCE_Q = r"""
+\l src/etl/core/io_hdb_scoped.q
 \l src/etl/core/io_hdb_eod.q
 r:hsym `$.z.x 1;
 w:.z.x 2;

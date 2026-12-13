@@ -380,7 +380,7 @@
     dates:distinct days;
     if[`replace=strategy;
         span:{[f;t] f+til 1+t-f}[.qetl.io.days_of[root;opts`range_from];.qetl.io.days_of[root;opts[`range_to]-1]];
-        dates:distinct dates,span where (span<.z.d) and
+        dates:distinct dates,span where (span<.qetl.io.plant_today root) and
             {[root;target;d] not ()~key hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each span;
         / a visited day is written too, rows or not (#2186)
         .qetl.io.require_eod_done[root;target;dates]];
@@ -520,7 +520,7 @@
 .qetl.io.spill:{[root;target;data;opts;dates]
     d:.qetl.io.days_of[root;opts`range_to];
     part:hsym `$(string .Q.par[root;d;target]),"/";
-    if[(d in dates) or (d>=.z.d) or ()~key part; :()];
+    if[(d in dates) or (d>=.qetl.io.plant_today root) or ()~key part; :()];
     kc:(),opts`row_key;
     tc:opts`time_column;
     pc:$[(`partition_column in key opts) and not null opts`partition_column; opts`partition_column; `];

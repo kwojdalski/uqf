@@ -14,9 +14,12 @@
 / WHAT IT SHARES, AND SO CANNOT DRIFT FROM: the state machine, its violations, the end-of-day rule. tests/q/
 / test_hdb_order_lifecycle_backfill.q runs the live job and this worker over the same reports and requires the same rows.
 / .
-/ A WINDOW IS ONE ALIGNED DAY (align = width) of the plant's `time`, the clock the live job's days end on. The days are
-/ derived from the reports - the window's first day is the plant's day of its first report - because a bounded transform is not told its window; an unaligned run is refused, so the
-/ derivation holds.
+/ A WINDOW IS ONE ALIGNED UTC DAY (align = width) of the plant's `time`, the clock the live job's days end on, and the plant's
+/ DAYS END AT ITS ROLL (.qetl.io.plant_day_start: the calendar of the stack the process writes, UTC midnight with none), so a
+/ window holds the end of one plant day and the start of the next. The window is derived from the reports - the UTC day of
+/ the first one - because a bounded transform is not told its window; an unaligned run is refused, so the derivation holds.
+/ The plant days the window touches are replayed whole, from the reports of the days before it, and the rows stamped inside
+/ the window are published: the next window publishes the rest, each row once, in the partition the stack files it in.
 / .
 / WHERE IT DIFFERS FROM THE LIVE JOB, on purpose.
 / .  A window with NO report publishes nothing (a bounded worker's rule: an empty primary input runs no transform), where
@@ -35,9 +38,10 @@
 / @eg count .qpipe.job.hdb_order_lifecycle_backfill.rebuild[.qpipe.source.hdb_order_events.fixture[]`order_events;.qpipe.source.hdb_order_events.fixture[]`order_events_before]  ->  5
 .qpipe.job.hdb_order_lifecycle_backfill.rebuild:{[window;before]
     if[0=count window; :.qetl.plant.shape `order_lifecycle];
-    day:`date$min window`time;
-    ctx:select from before where time<`timestamp$day;
-    .qpipe.transform.order_lifecycle.replay[ctx,window;day]}
+    / the window is one aligned UTC day: its instants cut what is published, and the plant's days are cut on its roll
+    ws:`timestamp$`date$min window`time;
+    ctx:select from before where time<ws;
+    .qpipe.transform.order_lifecycle.replay[ctx,window;(ws;ws+1D)]}
 
 / A row has an order that ended or is open, and an ended order's quantities are consistent: a filled order ended with a
 / fill, and an order has a done_time exactly when it ended. More filled than ordered is a row's fault only when its
