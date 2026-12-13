@@ -173,8 +173,8 @@
     t:([] topic:rows`topic; partition:rows`partition; offset:rows`offset; broker_time:bt);
     t:update back:offset<prev maxs offset by topic,partition from t;
     t:update run:sums back by topic,partition from t;
-    g:0!select newest:max broker_time, top_bt:first broker_time where offset=max offset by topic,partition,run from t;
-    g:update prev_top:prev top_bt by topic,partition from g;
+    g:0!select newest:max broker_time by topic,partition,run from t;
+    g:update prev_top:prev newest by topic,partition from g;
     g:update older:(not null prev_top) and (newest>-0Wp) and newest<=prev_top from g;
     g:update restart:(run>0) and not older from g;
     (`topic`partition`run xkey g)[([] topic:t`topic; partition:t`partition; run:t`run)]`restart}
@@ -210,7 +210,7 @@
     last_restart:select lr:max run by topic,partition from t where flag;
     t:t lj last_restart;
     t:select from t where run>=lr;
-    `topic`partition xkey 0!select offset:max offset, broker_time:first broker_time where offset=max offset by topic,partition from t}
+    `topic`partition xkey 0!select offset:max offset, broker_time:.qetl.kafka.newest max broker_time by topic,partition from t}
 
 / Private: advance, then set each partition that restarted inside the rows to the top of its last restart run (the one case a mark moves down).
 / @param marks the marks table
@@ -222,7 +222,12 @@
     tops:.qetl.kafka.restart_tops[rows];
     $[count tops; m upsert tops; m]}
 
-/ The marks raised to the highest offset in rows (with that record's broker_time); never lowered.
+/ The marks raised to the highest offset in rows, with the NEWEST broker_time the partition has seen; never lowered.
+/ .
+/ The newest, not the top record's: Kafka's default timestamp is the producer's CreateTime, which does not rise with
+/ the offset when two producers write one partition, so a redelivery of an earlier record can be NEWER than the
+/ top record's and was read as a restarted partition - published twice, the mark moved back (#3506). Nothing in the
+/ same generation is newer than the newest time seen; a restart's records are written after all of it.
 / .
 / A batch that arrives out of order must not pull a mark BACKWARDS, which would
 / re-admit every record between the two.
@@ -234,12 +239,17 @@
     if[0=count rows; :marks];
     bt:$[`broker_time in cols rows; rows`broker_time; (count rows)#0Np];
     t:([] topic:rows`topic; partition:rows`partition; offset:rows`offset; broker_time:bt);
-    m:0!select offset:max offset, broker_time:first broker_time where offset=max offset by topic,partition from t;
+    m:0!select offset:max offset, broker_time:.qetl.kafka.newest max broker_time by topic,partition from t;
     before:marks select topic,partition from m;
     po:before`offset;
     pb:before`broker_time;
     keep:po>m`offset;
-    marks upsert `topic`partition xkey update offset:?[keep;po;offset], broker_time:?[keep;pb;broker_time] from m}
+    marks upsert `topic`partition xkey update offset:?[keep;po;offset], broker_time:?[keep;pb;pb|broker_time] from m}
+
+/ Private: a time from `max` over timestamps with nulls out: max of nothing but nulls is -0Wp, which is not null and
+/ would read as a time before everything.
+/ @private
+.qetl.kafka.newest:{[x] ?[x=-0Wp;0Np;x]}
 
 / Rows whose (topic;partition;offset) is not in a set of coordinates.
 / .
@@ -558,6 +568,7 @@
     b:st`backlog;
     if[0=count b; :st];
     before:st`marks;
+    held_st:st;
     st:.qetl.kafka.reset_restarted[st;b];
     / the old generation's redelivered tail of a restarted partition is not new (#3262)
     stale:.qetl.kafka.redelivered[before;.qetl.kafka.restarted[before;b];b];
@@ -565,7 +576,9 @@
     r:.qetl.kafka.try[{[tr;f] if[count f; tr[`publish][`kafka_message;f]]; count f};(tr;fresh)];
     if[not first r;
         .qetl.log.ch.err[`ipc;"publish failed - nothing will be committed";`rows`error!(count fresh;last r)];
-        :.qetl.kafka.bump[st;`publish_errors;1]];
+        / the state as it was BEFORE the restarted partitions' marks were forgotten: the retry judges the same backlog
+        / against the same marks, so the old generation's redelivered tail is still told from the new records (#3506)
+        :.qetl.kafka.bump[held_st;`publish_errors;1]];
     st[`marks]:.qetl.kafka.advance_runs[st`marks;fresh];
     st:.qetl.kafka.plan_commit[st;b];
     st[`backlog]:0#b;

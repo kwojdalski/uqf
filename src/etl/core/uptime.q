@@ -134,7 +134,8 @@
 / for its last few seconds (#3404). Running means it is its process's latest
 / session (a failure ends one and begins the next in the same process), it beat
 / within two periods, and its pid is alive on this host; any other session ends
-/ at its last beat.
+/ at its last beat. A session that has not beaten yet is running when its process is: it is up
+/ from its start, not unknown until its first beat (#3506).
 / @param job the streaming job's name
 / @param range_from start of the range
 / @param range_to end of the range, exclusive
@@ -144,12 +145,13 @@
     j:job;
     now:.z.p;
     all_s:.qetl.uptime.sessions[];
-    s:select started_at, last_seen, host, pid from all_s where job=j, last_seen>started_at;
+    s:select started_at, last_seen, host, pid from all_s where job=j, last_seen>=started_at;
     latest:{[a;h;p] exec max started_at from a where host=h, pid=p}[all_s]'[s`host;s`pid];
     live:(s[`last_seen]>=now-(2*.qetl.uptime.period)) and ({lower[string x]~lower string .z.h} each s`host) and (s`started_at)=latest;
     w:where live;
     live[w]:.qetl.job.bounded.state.pid_alive each s[`pid] w;
-    up:([] range_from:s`started_at; range_to:@[s`last_seen;where live;|;now]);
+    / a session that has not beaten yet has no length of its own: it counts only while it is running (#3506)
+    up:select from ([] range_from:s`started_at; range_to:@[s`last_seen;where live;|;now]) where range_to>range_from;
     .qetl.coverage.gaps[range_from;range_to;up]}
 
 / The bounded workers that can refill `job`'s gaps: those whose dataset is a

@@ -609,6 +609,7 @@ qetl.job.stream,jobs,dict,,
 qetl.job.stream,last_day_ran,function,1,job
 qetl.job.stream,last_end_seen,function,1,job
 qetl.job.stream,mark_day_ran,function,2,job day
+qetl.job.stream,mark_first_start,function,2,job today
 qetl.job.stream,missed_end_of_day,function,2,job today
 qetl.job.stream,namespace,function,1,job
 qetl.job.stream,next_position,function,1,job
@@ -641,6 +642,7 @@ qetl.job.stream,reset,function,1,job
 qetl.job.stream,restores,function,1,job
 qetl.job.stream,rolling,dict,,
 qetl.job.stream,running,value,,
+qetl.job.stream,serial,dict,,
 qetl.job.stream,snapshot,function,1,job
 qetl.job.stream,start,function,2,job tr
 qetl.job.stream,subscriptions,function,1,job
@@ -730,6 +732,16 @@ qetl.job.stream.rolling,roll_hooks,dict,,
 qetl.job.stream.rolling,series,function,3,name rows as_ofs
 qetl.job.stream.rolling,shell_columns,dict,,
 qetl.job.stream.rolling,span,function,1,name
+qetl.job.stream.serial,busy,value,,
+qetl.job.stream.serial,defer,function,3,job f args
+qetl.job.stream.serial,draining,value,,
+qetl.job.stream.serial,failures,value,,
+qetl.job.stream.serial,pass,value,,
+qetl.job.stream.serial,queue,value,,
+qetl.job.stream.serial,run,function,3,job f args
+qetl.job.stream.serial,within,function,3,job f args
+qetl.job.stream.serial,wrap,function,2,job h
+qetl.job.stream.serial,wrap_tick,function,2,job f
 qetl.kafka,above_marks,function,2,marks rows
 qetl.kafka,advance,function,2,marks rows
 qetl.kafka,backlog_cap,value,,
@@ -1699,6 +1711,7 @@ qetl.webhook,auth_header,function,1,cred
 qetl.webhook,check,function,1,raw
 qetl.webhook,curl_config,function,5,url auth body out ms
 qetl.webhook,default_timeout_ms,value,,
+qetl.webhook,endpoint_response,function,1,raw
 qetl.webhook,exchange,function,2,target body
 qetl.webhook,outcome,function,5,code raw err host ms
 qetl.webhook,post,function,2,target body
@@ -2471,6 +2484,7 @@ qpipe.job.dropcopy_file_feed,pos,value,,
 qpipe.job.dropcopy_file_feed,position_file,value,,
 qpipe.job.dropcopy_file_feed,position_path,function,1,
 qpipe.job.dropcopy_file_feed,publish,projection,2,t x
+qpipe.job.dropcopy_file_feed,retry_at,value,,
 qpipe.job.dropcopy_file_feed,saved_position,function,3,f path size
 qpipe.job.dropcopy_file_feed,size,function,1,path
 qpipe.job.dropcopy_file_feed,split,function,2,held fresh

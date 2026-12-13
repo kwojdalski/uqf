@@ -9,6 +9,16 @@
 
 .qt.qetl.webhook.raw:{[code;reason;body] "HTTP/1.1 ",string[code]," ",reason,"\r\nContent-Length: ",string[count body],"\r\n\r\n",body}
 
+/ #3506: through an https proxy curl -i prints the proxy's CONNECT answer first; the status is the endpoint's.
+.qt.qetl.webhook.test_a_proxys_connect_answer_is_not_the_endpoints:{[t]
+    tunnel:"HTTP/1.1 200 Connection established\r\n\r\n";
+    down:tunnel,"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 12\r\n\r\nwebhook down";
+    .qunit.assertEquals[.qetl.webhook.status_of down;500j;"the endpoint's 500, not the tunnel's 200"];
+    .qunit.assertThrows[.qetl.webhook.check;down;"webhook: answered 500";"a 500 behind a proxy is not a delivery"];
+    ok:tunnel,"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 201 Created\r\n\r\nsent";
+    .qunit.assertEquals[.qetl.webhook.check ok;"sent";"an interim answer too is skipped, and the body is the endpoint's"];
+    .qunit.assertEquals[.qetl.webhook.status_of tunnel;200j;"a tunnel with nothing after it is read as it was"]};
+
 .qt.qetl.webhook.test_the_status_is_read_from_the_status_line:{[t]
     .qunit.assertEquals[.qetl.webhook.status_of .qt.qetl.webhook.raw[500;"Internal Server Error";"webhook down"];500j;"a 500"];
     .qunit.assertEquals[.qetl.webhook.status_of .qt.qetl.webhook.raw[204;"No Content";""];204j;"a 204 with no body"];
