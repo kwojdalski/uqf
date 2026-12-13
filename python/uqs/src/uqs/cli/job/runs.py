@@ -17,7 +17,7 @@ import typer
 from rich.markup import escape
 from rich.table import Table
 
-from uqs import timerange
+from uqs import remedy, timerange
 from uqs.cli.common import completion
 from uqs.cli.common.concepts import attach_opt
 from uqs.cli.common.json_out import emit, json_opt, utc_times
@@ -314,7 +314,10 @@ def _print_next_steps(
             "(attached run; `uqs job attachment status`)"
         )
     elif logs:
-        console.print(f"\n[bold]logs[/]   uqs logs {escape(str(run['process']))} --level ERROR")
+        console.print(
+            f"\n[bold]logs[/]   "
+            f"{escape(remedy.command(f'logs {run["process"]} --level ERROR').strip('`'))}"
+        )
         for path in logs:
             note = "" if path.is_file() else "  [dim](not found)[/]"
             console.print(f"         {escape(str(path))}{note}", soft_wrap=True)

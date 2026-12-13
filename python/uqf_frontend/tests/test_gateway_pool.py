@@ -187,6 +187,21 @@ def test_an_unreachable_gateway_is_still_transient(monkeypatch):
     assert raised.value.transient is True
 
 
+def test_a_connection_reset_is_the_licence_cap_not_a_wrong_address(monkeypatch):
+    """A process at its connection cap resets a new handle. The address and
+    login were right, so the remedy is not to change them (Y06)."""
+
+    class Capped(_Refused):
+        def connect(self) -> None:
+            raise kola.KolaIOError("Connection reset by peer (os error 54)")
+
+    monkeypatch.setattr(kola, "Q", Capped)
+    with pytest.raises(GatewayUnavailable, match="licence connection cap") as raised:
+        KolaGateway(Settings(user="admin", passwd="admin")).call("1+1")
+    assert "UQF_FRONTEND_STACK_ROOT" not in str(raised.value)
+    assert raised.value.transient is True
+
+
 def test_a_fleet_probe_names_the_inspection_login_and_the_process(monkeypatch):
     """A fleet probe built its connection without inspection mode: a refused
     inspection login named UQF_FRONTEND_GATEWAY_USER, and every process was

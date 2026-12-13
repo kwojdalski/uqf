@@ -65,9 +65,12 @@ DEFAULT_SYMBOLS = ("AAPL", "MSFT")
 
 
 def pid_path(paths: UqsPaths) -> Path:
-    """The handler's pid file, beside the other external publishers': it is
-    one torq.sh knows nothing about and so cannot stop."""
-    return paths.orchestrator_dir / "databento_feed.pid"
+    """The handler's pid file, under the runtime's data beside the other
+    external publishers': it is one torq.sh knows nothing about and so cannot
+    stop. Per runtime: a file in the checkout was every runtime's, so one
+    runtime's start was refused while another's ran, and its stop killed the
+    other's feed (W03, #3204)."""
+    return paths.torqdata / "databento_feed.pid"
 
 
 def _process(paths: UqsPaths) -> DetachedProcess:

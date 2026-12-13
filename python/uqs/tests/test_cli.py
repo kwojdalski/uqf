@@ -553,7 +553,9 @@ def test_restart_json_restarts_everything_it_names(monkeypatch):
 
 def test_start_json_carries_the_warnings_a_start_prints(monkeypatch):
     monkeypatch.setattr(
-        start_warnings, "unfed_inputs", lambda procs, port: shared.console.print("warning x")
+        start_warnings,
+        "unfed_inputs",
+        lambda procs, port, profile=None: shared.console.print("warning x"),
     )
     result, doc, _ = _start_json(monkeypatch, ["rdb1"])
     assert result.exit_code == 0, result.output
@@ -703,6 +705,16 @@ def test_summary_distinguishes_unreachable_monitoring_from_a_healthy_fleet(monke
     assert "could not be reached" in result.stdout
 
 
+def _heartbeat_fails(monkeypatch, why: str | None) -> None:
+    """heartbeat_states returning None and saying why, as the real one does."""
+
+    def states(paths, base_port=None, timeout=0, failure=None):
+        if failure is not None and why:
+            failure.append(why)
+
+    monkeypatch.setattr(listing, "heartbeat_states", states)
+
+
 def test_an_unreachable_but_running_monitor_is_not_called_stopped(monkeypatch):
     """The message used to assert "monitor1 is not running", which is one
     cause and not the common one. A monitor at its connection cap is running
@@ -711,12 +723,46 @@ def test_an_unreachable_but_running_monitor_is_not_called_stopped(monkeypatch):
     with nothing wrong with it."""
     _patch(monkeypatch, runtime, "summary", result=Completed(stdout="raw"))
     _patch(monkeypatch, listing, "configured_ports", result={})
-    _patch(monkeypatch, listing, "heartbeat_states", result=None)
+    _heartbeat_fails(monkeypatch, "reset")
     _patch(monkeypatch, listing, "summary_rows", result=[_row(Process="monitor1", Status="up")])
     result = runner.invoke(cli.app, ["status"])
     assert "connection cap" in result.stdout
     assert "is not running" not in result.stdout
     assert "uqs start monitor1" not in result.stdout, "it is already running"
+
+
+@pytest.mark.parametrize(
+    ("why", "said"),
+    [
+        ("timeout", "did not answer within the --timeout budget"),
+        ("access", "refused the status login"),
+    ],
+)
+def test_a_monitor_that_did_not_reset_is_not_blamed_on_the_connection_cap(monkeypatch, why, said):
+    """Y03: a monitor that is busy or still loading holds no handle at any cap."""
+    _patch(monkeypatch, runtime, "summary", result=Completed(stdout="raw"))
+    _patch(monkeypatch, listing, "configured_ports", result={})
+    _heartbeat_fails(monkeypatch, why)
+    _patch(monkeypatch, listing, "summary_rows", result=[_row(Process="monitor1", Status="up")])
+    flat = " ".join(runner.invoke(cli.app, ["status"]).stdout.split())
+    assert said in flat
+    # the licence's cap, not the interpreter line's "no connection cap" under PeachQ
+    assert "licence connection cap" not in flat
+    assert "reset the connection" not in flat
+
+
+def test_a_monitor_this_runtime_does_not_start_is_not_called_dead(monkeypatch):
+    """Y01: torq and PeachQ ship monitor1 startwithall=0; it did not die or get stopped."""
+    from uqs.cli.summary import summary_notes
+
+    _patch(monkeypatch, runtime, "summary", result=Completed(stdout="raw"))
+    _patch(monkeypatch, listing, "configured_ports", result={})
+    _heartbeat_fails(monkeypatch, None)
+    monkeypatch.setattr(summary_notes, "monitor_started", lambda paths: False)
+    _patch(monkeypatch, listing, "summary_rows", result=[_row(Process="monitor1", Status="down")])
+    flat = " ".join(runner.invoke(cli.app, ["status"]).stdout.split())
+    assert "not started on this runtime (startwithall=0)" in flat
+    assert "died or was stopped" not in flat and "uqs start monitor1" not in flat
 
 
 def test_a_genuinely_stopped_monitor_still_says_to_start_it(monkeypatch):
