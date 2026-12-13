@@ -551,7 +551,7 @@ def test_the_start_path_refuses_a_publisher_that_is_not_verified(att, state, mon
     saved(att, state, None)
     with pytest.raises(UqsError, match="which is planned: it may start once"):
         attach_state.refuse_unverified_start(paths, "pb_ledger1", 6000)
-    for status in ("applying", "applied", "partial", "detaching", "detached", "rolled_back"):
+    for status in ("applying", "applied", "partial", "detaching"):
         saved(att, state, status)
         with pytest.raises(UqsError, match=f"which is {status}"):
             attach_state.refuse_unverified_start(paths, "pb_ledger1", 6000)
@@ -560,6 +560,21 @@ def test_the_start_path_refuses_a_publisher_that_is_not_verified(att, state, mon
     monkeypatch.setattr(attach_state, "live_check", asked.append)  # test_attach_live_check.py
     attach_state.refuse_unverified_start(paths, "pb_ledger1", 6000)
     assert asked == ["pb-uat"]
+
+
+@pytest.mark.parametrize("status", ["detached", "rolled_back"])
+def test_a_removed_attachment_holding_the_gate_is_named_with_how_to_release_it(
+    att, state, monkeypatch, status
+):
+    """M06: the gate is kept on purpose; the refusal says whose it is and how to lift it."""
+    monkeypatch.setenv(config.ATTACH_DIR_ENV, str(state))
+    saved(att, state, status)
+    with pytest.raises(UqsError) as caught:
+        attach_state.refuse_unverified_start(default_paths(), "pb_ledger1", 6000)
+    text = str(caught.value)
+    assert f"attachment pb-uat (stack 6000), which was removed ({status})" in text
+    assert "`uqs job attachment add pb-uat`" in text
+    assert f"move its folder {attach_state.directory('pb-uat')} out of {state}" in text
 
 
 def test_the_publisher_is_never_started_under_the_runtimes_default_port(att, state, monkeypatch):

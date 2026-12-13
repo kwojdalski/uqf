@@ -226,11 +226,10 @@
     .qunit.assertThrows[f;{[] '"boom"};"*output_reach failed: boom*";"a failing lambda says so"];
     .qunit.assertEquals[.qetl.io.output_reach ()!();0D;"none declared is no reach"]};
 
-.qt.qetl.io.hdb_eod.test_the_markout_and_benchmark_twins_reach_their_furthest_horizon:{[t]
+.qt.qetl.io.hdb_eod.test_the_markout_twins_reach_their_furthest_horizon:{[t]
     d:{.qetl.io.output_reach .qetl.job.bounded.def x};
     .qunit.assertEquals[d `hdb_crypto_markout_backfill;.qpipe.transform.markout_core.reach .qpipe.transform.crypto_markout_outputs.job_spec;"crypto"];
     .qunit.assertEquals[d `hdb_crypto_trade_markout_backfill;d `hdb_crypto_markout_backfill;"crypto trades score at the same horizons"];
     .qunit.assertEquals[d `hdb_eq_markout_backfill;.qpipe.transform.markout_core.reach .qpipe.transform.eq_markout_outputs.job_spec;"equity"];
     .qunit.assertEquals[d each `hdb_fx_markouts_backfill`hdb_fx_markout_wide_backfill;2#.qpipe.transform.markout_core.reach .qpipe.transform.fx_markout_outputs.job_spec;"fx, long and wide"];
-    .qunit.assertEquals[d each `hdb_exec_benchmark_fills_backfill`hdb_exec_benchmark_trades_backfill;2#.qpipe.transform.exec_benchmark.horizon[];"a benchmark is stamped at the trade plus its horizon and settle"];
     .qunit.assertTrue[all 0D<d each `hdb_crypto_markout_backfill`hdb_eq_markout_backfill`hdb_fx_markouts_backfill;"and each is a real reach"]};

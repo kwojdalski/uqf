@@ -320,6 +320,32 @@
     r:@[{[f] f[]};first h name;{[e] 0Np}];
     $[$[-12h=type r; not null r; 0b]; $[1D>abs r-utc; r; utc]; utc]}
 
+/ After a restart's replay: the windows the catch-up closed of a day the plant has already rolled past are NOT published
+/ (#3516, N05). The plant stamps a published row's `time` itself, so they would be filed in the day the restart published
+/ them in, not the day they belong to: `date=D` would miss the end of D, and the twin's replace of D would leave a second
+/ copy in D+1. The streaming job never writes the HDB, so they are withheld, marked closed, and the warning names the twin
+/ that refills the day. Windows of the plant's current day are untouched. A plant that cannot say its roll withholds nothing.
+/ @param name the job
+/ @return how many rows were withheld
+/ @private
+.qetl.job.stream.bars.withhold_rolled:{[name]
+    d:.qetl.job.stream.bars.def[name];
+    ns:.qetl.job.stream.namespace name;
+    roll:.qetl.job.stream.rolling.plant_roll[name;(get ` sv ns,`now)[]];
+    if[null roll; :0];
+    pq:` sv ns,`pending;
+    mask:(((get pq)`bar_start)+d`width)<=roll;
+    if[not any mask; :0];
+    gone:(get pq) where mask;
+    (` sv ns,`closed) insert distinct (d[`by],`bar_start)#gone;
+    .qetl.job.stream.evict[pq;mask];
+    twins:.qetl.uptime.twins name;
+    from_ts:min gone`bar_start; to_ts:max (gone`bar_start)+d`width;
+    refill:$[count twins; "refill it with: uqs job backfill ",string[first twins]," --from ",string[from_ts]," --to ",string to_ts; "no bounded twin refills it"];
+    .qetl.log.ch.warn[`eod;"the catch-up closed windows of a day the plant had already rolled past - withheld, because a published row is filed in the day it is published in; ",refill;
+        `job`day`windows`rows`from_ts`to_ts!(name;`date$from_ts;count distinct gone`bar_start;count gone;from_ts;to_ts)];
+    count gone}
+
 / Private: after windows closed, move the day marker on for a day end of day had left windows of open, once none is.
 / @private
 .qetl.job.stream.bars.settle_day:{[name;ns]

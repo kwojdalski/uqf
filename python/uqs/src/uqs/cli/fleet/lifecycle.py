@@ -194,8 +194,10 @@ def _launch(
         start_json.launch(verb, names, port, run, checks, grace, untraced, _running)
     if not follow:
         _launch_checks(verb, names, port, profile)
+        up_before = _running_or_none(port)
         _launch_and_confirm(verb, launch, names, port, grace, kwargs)
         start_warnings.trace_unreached(untraced, port)
+        start_warnings.stranded_subscribers(verb, names, port, up_before)
         return
     try:
         wanted = start_follow.procnames_started_by(names, port)
@@ -215,6 +217,15 @@ def _launch(
         start_follow.in_foreground(lambda **kw: launch(_paths(), names, **kwargs, **kw))()
 
     start_follow.follow(wanted, already, before, port, level, stop=stop_on_exit)
+
+
+def _running_or_none(port: int | None) -> set[str] | None:
+    """What is up now, or None when that cannot be told (not knowing only widens a warning)."""
+    try:
+        return _running(port)
+    except Exception as exc:  # noqa: BLE001 - advisory: never block a start
+        log.debug("could not tell what was running before the start: {}", exc)
+        return None
 
 
 def _launch_and_confirm(

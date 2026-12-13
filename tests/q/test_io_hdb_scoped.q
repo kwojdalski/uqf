@@ -476,3 +476,34 @@ system "l scripts/jobs/attached_lib.q";
     .qetl.io.finish[m];
     .qunit.assertEquals[`time`account`bal#.qt.qetl.hdb_scoped.part[root;2026.01.02;`balances];`time`account`bal#before;"the 2nd keeps both accounts: the rewrite of a partition may add the sym attribute, so the data columns are compared"];
     .qunit.assertEquals[.qt.qetl.hdb_scoped.part[root;2026.01.01;`balances]`bal;-3!enlist 101f;"the window holds the replacement"]};
+
+/ --- the plant's today, and where its days begin (#3516 N06, H02) -----------
+
+/ A calendar whose plant date is NOT the UTC date at this moment, whatever the hour: a stack that rolls 12 hours off UTC
+/ midnight is on the next date for half the day and on the previous one for the other half.
+.qt.qetl.hdb_scoped.off_now:{[]
+    ns:`long$12*0D01:00;
+    $[12>`hh$.z.p; "off=",string[ns],",adj=0"; "off=",string[neg ns],",adj=0"]}
+
+.qt.qetl.hdb_scoped.test_a_scoped_root_is_judged_by_the_plants_date_not_the_utc_one:{[t]
+    root:`$":",first system"mktemp -d";
+    saved:.qetl.io.scoped_roots;
+    .qetl.io.hdb_scoped[root;`time;`max_date`deadline`destination!(2099.01.01;2099.01.01D00:00:00.000000000;`dest_test)];
+    .qetl.io.use_calendar .qt.qetl.hdb_scoped.off_now[];
+    plant:.qetl.io.plant_today root;
+    utc:.qetl.io.plant_today `:/no/such/hdb;
+    before:@[.qetl.io.require_handed_over[root;`t];plant-1;{[e] e}];
+    refused:@[.qetl.io.require_handed_over[root;`t];plant;{[e] e}];
+    .qetl.io.use_calendar "";
+    .qetl.io.scoped_roots:saved;
+    .qunit.assertEquals[utc;.z.d;"a root that is not scoped is on the UTC date"];
+    .qunit.assertTrue[plant<>.z.d;"the calendar puts the plant on another date than UTC"];
+    .qunit.assertEquals[before;1b;"the day before the plant's today is the HDB's"];
+    .qunit.assertTrue[0<count ss[refused;"today and later belong to the tickerplant"];"the plant's own date is not, whatever UTC says"];
+    .qunit.assertTrue[0<count ss[refused;"Backfill a range ending on or before ",string plant-1];"and the way out names the plant's last day"]};
+
+.qt.qetl.hdb_scoped.test_a_plant_day_begins_at_the_roll_the_calendar_names:{[t]
+    ny:@[{.qetl.io.use_calendar x; (1b;.qetl.io.plant_day_start y;.qetl.io.plant_day_start 2026.07.16)}[.qt.qetl.hdb_scoped.ny17];2026.11.06;{[e] (0b;e;e)}];
+    .qetl.io.use_calendar "";
+    .qunit.assertEquals[ny;(1b;2026.11.05D22:00:00.000000000;2026.07.15D21:00:00.000000000);"17:00 New York is 22:00 UTC in winter and 21:00 in summer, the evening before the date"];
+    .qunit.assertEquals[.qetl.io.plant_day_start 2026.11.06;2026.11.06D00:00:00.000000000;"with no calendar a day begins at UTC midnight"]};

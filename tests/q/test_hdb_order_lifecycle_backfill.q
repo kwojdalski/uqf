@@ -135,7 +135,7 @@
 
 .qt.qpipe.job.hdb_order_lifecycle_backfill.test_a_replay_without_the_plants_stamp_is_refused:{[t]
     ev:delete time from .qpipe.source.hdb_order_events.fixture[]`order_events;
-    .qunit.assertThrows[.qpipe.transform.order_lifecycle.replay[;2026.10.09];ev;"order_lifecycle.replay: the events carry no `time`*";"the days are cut on it"]};
+    .qunit.assertThrows[.qpipe.transform.order_lifecycle.replay[;2026.10.09D00:00 2026.10.10D00:00];ev;"order_lifecycle.replay: the events carry no `time`*";"the days are cut on it"]};
 
 / --- the worker, on its fixture ------------------------------------------
 
@@ -194,3 +194,34 @@
     .qunit.assertEquals[r`order_events;fx`order_events;"the day's reports, the day after and the day before excluded"];
     .qunit.assertEquals[r`order_events_before;fx`order_events_before;"the reach's worth before it, and not what is older"];
     .qunit.assertTrue[.qetl.source.validate[`hdb_order_events;r];"both satisfy the source's contract"]};
+
+/ --- a plant that rolls off UTC midnight (#3516 H02) -----------------------
+
+/ A stack rolling at 21:00 UTC (17:00 New York in winter): the calendar text the launcher passes, the rolltimeoffset -3h.
+.qt.qpipe.job.hdb_order_lifecycle_backfill.roll21:"off=-10800000000000,adj=0"
+
+/ Order `cl` (venue order `vid`) created at t0 and ended by a fill at t1, as the plant stamped the reports.
+.qt.qpipe.job.hdb_order_lifecycle_backfill.order_over:{[vid;cl;t0;t1]
+    b:`t0`venue`sym`order_id`parent_id`side`qty`px!(t0;`xsim;`BTC;vid;"P1";1j;1f;62000f);
+    n:.qpipe.source.hdb_order_events.order[b] enlist (0;cl;"";cl,"1";`new;`new;0n;0n;0f;"");
+    f:.qpipe.source.hdb_order_events.order[@[b;`t0;:;t1]] enlist (0;cl;"";cl,"2";`fill;`filled;1f;62000f;1f;"");
+    n,f}
+
+/ CG is created at 22:00 UTC on the 9th and filled at 10:00 on the 10th - inside ONE plant day, the one that began at the 9th's
+/ 21:00 roll; CH is created at 10:00 on the 9th and filled at 22:00 - across the roll. Cut at UTC midnight the twin put an
+/ open row on CG, which was never open at an end of day, and none on CH, which was (H02).
+.qt.qpipe.job.hdb_order_lifecycle_backfill.test_a_plant_that_rolls_at_2100_utc_gets_the_live_jobs_rows_not_a_utc_midnights:{[t]
+    g:.qt.qpipe.job.hdb_order_lifecycle_backfill.order_over["VG";"CG";2026.10.09D22:00:00;2026.10.10D10:00:00];
+    h:.qt.qpipe.job.hdb_order_lifecycle_backfill.order_over["VH";"CH";2026.10.09D10:00:00;2026.10.09D22:00:00];
+    ev:update offset:i from `time xasc g,h;
+    w9:select from ev where time<2026.10.10D00:00, time>=2026.10.09D00:00;
+    w10:select from ev where time>=2026.10.10D00:00;
+    got:{[ev;w9;w10]
+        .qetl.io.use_calendar .qt.qpipe.job.hdb_order_lifecycle_backfill.roll21;
+        r:@[{(1b;.qpipe.job.hdb_order_lifecycle_backfill.rebuild[x 0;x 1],.qpipe.job.hdb_order_lifecycle_backfill.rebuild[x 2;x 0])};(w9;select from ev where time<2026.10.09D00:00;w10);{(0b;x)}];
+        .qetl.io.use_calendar "";
+        if[not first r; 'last r];
+        `time xasc last r}[ev;w9;w10];
+    .qunit.assertEquals[exec (cl_ord_id;final_status) from got;(("CH";"CH";"CG");`open`filled`filled);"CH is open at the roll and filled after it; CG was never open"];
+    .qunit.assertEquals[exec time from got where final_status=`open;enlist 2026.10.09D21:00:00.000000000;"an open row is stamped the plant's roll, the first nanosecond of its day"];
+    .qunit.assertTrue[all (exec time from got) within (2026.10.09D21:00:00.000000000;2026.10.10D21:00:00.000000000-1);"every row is inside the plant day that began at the roll"]};

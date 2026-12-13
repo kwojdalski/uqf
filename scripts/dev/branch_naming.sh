@@ -13,20 +13,13 @@ fi
 # Try to get GitHub username from various sources
 github_username=""
 
-# Method 1: the git remote URL. Local and free, and the login for a personal repository
-# or fork (the usual remote here); the OWNER of a clone of someone else's repository or of
-# an organization's is not the login, and that clone has to be named by Method 2 (`gh auth
-# login` and a remote the owner of which is not you). An ssh:// URL's port (`github.com:22/
-# owner/repo`) is not the owner (D02).
-# This runs FIRST because the API call below costs ~0.57s of
-# network per commit, which measured as more than every test in
-# this repository combined.
-remote_url=$(git config --get remote.origin.url 2>/dev/null || echo "")
-if [[ "$remote_url" =~ github\.com(:[0-9]+/|[:/])([^/:]+)/ ]]; then
-  github_username="${BASH_REMATCH[2]}"
-fi
+# Method 1: `git config uqf.login`. Local and free: set it once per clone, or globally
+# (`git config --global uqf.login <login>`). The remote URL is NOT consulted: its first
+# path part is the repository's OWNER (an organization, or the upstream owner of a direct
+# clone), and an ssh:// URL's port can sit before it, neither of which is the user (D02).
+github_username=$(git config --get uqf.login 2>/dev/null || echo "")
 
-# Method 2: ask GitHub, for a remote this cannot parse.
+# Method 2: ask GitHub. Costs ~0.57s of network per commit, which is why Method 1 exists.
 if [[ -z "$github_username" ]] && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
   github_username=$(gh api user --jq '.login' 2>/dev/null)
 fi
@@ -41,7 +34,7 @@ fi
 
 if [[ -z "$github_username" ]]; then
   echo "❌ Could not determine GitHub username"
-  echo "Try: gh auth login, or ensure remote origin points to GitHub"
+  echo "Try: git config uqf.login <your GitHub login>, or gh auth login"
   exit 1
 fi
 
