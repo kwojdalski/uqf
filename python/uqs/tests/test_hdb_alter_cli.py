@@ -20,6 +20,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 from attach_backfill_support import HdbStack, save_attachment
@@ -110,6 +111,18 @@ def test_a_dry_run_writes_nothing_and_creates_no_journal(world):
         assert "dry run: nothing was changed" in result.output
     assert digest(hdb) == before, "every file's bytes are unchanged"
     assert not (hdb.parent / "hdb.uqf-alter").exists(), "and no journal was created"
+
+
+def test_check_json_prints_one_document_for_a_refused_table(world, monkeypatch):
+    """C04: _one printed the table's document, then the summary printed a second."""
+    hdb = world.build()
+    line = ["data", "check", "--hdb", str(hdb), "--table", "nosuch", "--json"]
+    monkeypatch.setattr("sys.argv", ["uqs", *line])  # json_requested reads it
+    result = run_uqs(*line)
+    assert result.exit_code == 1, result.output
+    report = doc(result)  # json.loads fails with "Extra data" on a second document
+    assert report["ok"] is False
+    assert "no partition holds nosuch" in report["error"]
 
 
 def test_check_goes_on_past_a_refused_table_to_the_next(world):
@@ -330,3 +343,25 @@ def test_attach_refuses_while_a_backfill_owns_the_attachment(world, attached):
     assert result.exit_code == 1
     assert any("attached backfill running" in e for e in world.errors), world.errors
     assert digest(attached.hdb) == before
+
+
+def test_an_undo_plan_shows_the_current_shape_and_what_it_becomes(monkeypatch):
+    """C10: the journal's source and target were printed as shape and becomes whichever
+    way the run went, so an undo's plan said the opposite of its steps."""
+    from types import SimpleNamespace
+
+    from uqs.cli.data import hdb_scope
+
+    said: list[str] = []
+    monkeypatch.setattr(hdb_scope.console, "print", lambda text, *a, **k: said.append(str(text)))
+    handle: Any = SimpleNamespace(hdb="/h", source="--hdb", warnings=[])
+    renamed = {
+        "source": {"cols": ["time", "bid"], "types": "pf"},
+        "target": {"cols": ["time", "bidpx"], "types": "pf"},
+        "table": "quote",
+    }
+    hdb_scope.show_plan(handle, {**renamed, "mode": "apply"})
+    assert "shape      time:p, bid:f" in said and "becomes    time:p, bidpx:f" in said
+    said.clear()
+    hdb_scope.show_plan(handle, {**renamed, "mode": "undo"})
+    assert "shape      time:p, bidpx:f" in said and "becomes    time:p, bid:f" in said

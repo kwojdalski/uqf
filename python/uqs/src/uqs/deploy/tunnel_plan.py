@@ -114,11 +114,13 @@ def plan(
     offset: int = LOCAL_OFFSET,
     release: str | None = None,
     inspection_only: bool = False,
+    runtime: str | None = None,
 ) -> TunnelPlan:
     """The plan for `selected` (every process of a forwarded proctype when none
     is named) among `declared`. Pure: refuses with a TunnelPlanError. On an
     inspection-only target, where `uqs query --tunnel` is refused, each
-    mapping's query_command is the read that still runs, `uqs schema --tunnel`."""
+    mapping's query_command is the read that still runs, `uqs schema --tunnel`.
+    Made under a `--runtime`, it carries it: the ports are that runtime's (J02)."""
     local = dict(local or {})
     by_name = {d.process: d for d in declared}
     forwardable = sorted(d.process for d in declared if d.proctype in FORWARDED_PROCTYPES)
@@ -178,7 +180,16 @@ def plan(
                 local_port=port,
                 production_endpoint=f"{host}:{d.port}",
                 local_endpoint=f"{tunnel.LOOPBACK}:{port}",
-                query_command=shlex.join(["uqs", reader, "--tunnel", target, name]),
+                query_command=shlex.join(
+                    [
+                        "uqs",
+                        *(["--runtime", runtime] if runtime else []),
+                        reader,
+                        "--tunnel",
+                        target,
+                        name,
+                    ]
+                ),
             )
         )
     _refuse_shared(mappings)
@@ -240,7 +251,7 @@ def for_target(
     except UqsError as exc:
         raise TunnelPlanError("discovery", str(exc)) from None
     return plan(r.name, r.host, r.connect_timeout, discover(r, runtime, runner),
-                selected, local, offset, release, is_inspection(r, root))  # fmt: skip
+                selected, local, offset, release, is_inspection(r, root), runtime)  # fmt: skip
 
 
 def is_inspection(r: control.Remote, root: Path) -> bool:

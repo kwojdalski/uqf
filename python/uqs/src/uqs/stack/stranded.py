@@ -24,6 +24,7 @@ import re
 from datetime import date, timedelta
 from itertools import groupby
 
+from uqs import remedy
 from uqs.model import load_plan_q
 from uqs.model.declarations import read_declarations
 from uqs.paths import SOURCE_DIR, UqsError, UqsPaths
@@ -135,8 +136,10 @@ def refills(rows: list[dict]) -> list[dict]:
                     "range_to": end.isoformat(),
                     "date_skew": skew,
                     "source_version": version,
-                    "command": f"uqs job backfill {worker} --from {start} --to {end}"
-                    f" --date-skew {skew}{flag}",
+                    "command": remedy.command(
+                        f"job backfill {worker} --from {start} --to {end}"
+                        f" --date-skew {skew}{flag}"
+                    ).strip("`"),
                 })  # fmt: skip
                 run = []
             if day is not None:

@@ -35,7 +35,7 @@ from uqs.stack import render as stack_render
 from uqs.stack.compression import write_compression_config
 from uqs.stack.dqe import write_dqe_config
 from uqs.stack.env import build_env, interpreter_env, with_interpreter
-from uqs.stack.hdb_fill import fill_hdb_partitions
+from uqs.stack.hdb_fill import fill_hdb_partitions, reload_readers
 from uqs.stack.hdb_types import declared_schema
 from uqs.stack.housekeeping import write_housekeeping_config
 from uqs.stack.launcher import torq_launcher
@@ -95,7 +95,10 @@ def bootstrap(
     # schema for a table no partition holds has to come from somewhere, and
     # .Q.chk - which copies it from a partition that HAS the table - cannot
     # help in exactly the case that matters.
-    fill_hdb_partitions(paths)
+    wrote: list[str] = []
+    fill_hdb_partitions(paths, wrote=wrote)
+    if wrote:
+        reload_readers(paths, base_port)
     return write_setenv(paths, base_port)
 
 

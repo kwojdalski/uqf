@@ -7,7 +7,7 @@ import asyncio
 import pytest
 from rich.console import Console
 from rich.table import Table
-from textual.widgets import DataTable
+from textual.widgets import DataTable, Input
 
 from uqs.cli.common import table_browser
 from uqs.paths import UqsError
@@ -143,3 +143,63 @@ def test_without_every_nothing_re_reads_on_its_own():
 
     asyncio.run(run())
     assert reads == []
+
+
+def named(*names: str) -> Table:
+    table = Table()
+    for col in ("Process", "Status"):
+        table.add_column(col)
+    for name in names:
+        table.add_row(name, "up")
+    return table
+
+
+def test_a_refresh_keeps_the_highlighted_row_not_its_position():
+    order = [["rdb1", "wdb1", "hdb1"]]
+    stopped: list[str] = []
+    action = table_browser.RowAction(
+        "x", "Stop", lambda row: stopped.append(row["Process"]) or "ok"
+    )
+    headers, rows = table_browser.table_cells(named(*order[0]))
+    app = table_browser.browser(
+        "t", headers, rows, actions=[action], refresh=lambda: named(*order[0]), every=0.1
+    )
+
+    async def run() -> None:
+        async with app.run_test() as pilot:
+            await pilot.press("down")
+            await pilot.pause()
+            order[0] = ["feed1", "rdb1", "wdb1", "hdb1"]
+            for _ in range(40):
+                await pilot.pause(0.05)
+                if len(app.query_one(DataTable).rows) == 4:
+                    break
+            await pilot.pause(0.1)
+            await pilot.press("x")
+            await pilot.pause(0.3)
+            await pilot.press("escape")
+
+    asyncio.run(run())
+    assert stopped == ["wdb1"]
+
+
+def test_refresh_key_works_while_the_filter_box_holds_focus():
+    reads: list[int] = []
+
+    def refresh() -> Table:
+        reads.append(1)
+        return sample()
+
+    headers, rows = table_browser.table_cells(sample())
+    app = table_browser.browser("t", headers, rows, refresh=refresh)
+
+    async def run() -> str:
+        async with app.run_test() as pilot:
+            await pilot.press("ctrl+r")
+            await pilot.pause(0.3)
+            value = app.query_one(Input).value
+            await pilot.press("escape")
+            return value
+
+    assert asyncio.run(run()) == ""
+    assert reads == [1]

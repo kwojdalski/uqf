@@ -246,10 +246,15 @@ def show_plan(handle: Handle, doc: dict[str, Any]) -> None:
         console.print(f"lacking    {len(lacking)} partition(s): {', '.join(lacking)}")
     if doc.get("partitions_without_d"):
         console.print(f"[yellow]no .d     {', '.join(doc['partitions_without_d'])} - left alone[/]")
-    if doc.get("source"):
-        console.print(f"shape      {_shape(doc.get('source'))}")
-    if doc.get("target") and doc.get("target") != doc.get("source"):
-        console.print(f"becomes    {_shape(doc.get('target'))}")
+    # the journal's source is the shape BEFORE the run it records: for its undo, what the
+    # HDB holds now is the run's target and what it becomes is the run's source (C10)
+    now, then = doc.get("source"), doc.get("target")
+    if doc.get("mode") == "undo":
+        now, then = then, now
+    if now:
+        console.print(f"shape      {_shape(now)}")
+    if then and then != now:
+        console.print(f"becomes    {_shape(then)}")
     for step in doc.get("steps") or []:
         console.print(f"  {step['partition']}: {', '.join(step['actions'])}")
     if doc.get("partitions_already_done"):
@@ -349,14 +354,19 @@ def finish(
     else:
         console.print(f"[green]applied[/] in {len(result.get('partitions_touched') or [])} "
                       "partition(s); final check clean")  # fmt: skip
-        for r in result.get("readers", []):
-            style = {"reloaded": "green", "failed": "red"}.get(r["outcome"], "dim")
-            console.print(
-                f"  reload {escape(str(r['process']))}: [{style}]{escape(str(r['outcome']))}[/] "
-                f"{escape(str(r['detail']))}"
-            )
+        print_readers(result.get("readers", []))
     if not ok:
         raise typer.Exit(code=1)
+
+
+def print_readers(rows: list[dict[str, Any]]) -> None:
+    """One line per HDB process asked to reload what was written."""
+    for r in rows:
+        style = {"reloaded": "green", "failed": "red"}.get(r["outcome"], "dim")
+        console.print(
+            f"  reload {escape(str(r['process']))}: [{style}]{escape(str(r['outcome']))}[/] "
+            f"{escape(str(r['detail']))}"
+        )
 
 
 def run_scoped(

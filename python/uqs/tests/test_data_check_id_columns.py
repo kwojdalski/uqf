@@ -176,3 +176,15 @@ def test_a_second_apply_changes_nothing(runtime, monkeypatch):
         if p.is_file()
     )
     assert after == before
+
+
+def test_apply_asks_the_running_hdb_to_reload_what_it_wrote(runtime, monkeypatch):
+    """X03: the whole-runtime --apply wrote tables under a running hdb1 and never told it."""
+    asked: list[int] = []
+    row = {"process": "hdb1", "ok": True, "outcome": "reloaded", "detail": "reloaded"}
+    monkeypatch.setattr(
+        hdb_check.hdb_alter, "reload_own_readers", lambda paths, port=None: asked.append(1) or [row]
+    )
+    code, doc = _uqs(monkeypatch, "data", "check", "--apply", "--additive", "--yes", "--json")
+    assert asked == [1], "the readers were not asked to reload"
+    assert doc["readers"] == [row]
