@@ -61,9 +61,9 @@
         .qpipe.transform.eq_markout_outputs.sample_rows[]))];
 
 .qetl.job.bounded.define[`hdb_eq_markout_backfill;
-    `source`outputs`width`transform`check`facts`procname`note`target_key`window_column`on_conflict`pin`twin_of!
+    `source`outputs`width`transform`check`facts`procname`note`target_key`window_column`on_conflict`pin`output_reach`twin_of!
     (`hdb_eq_markouts;enlist `eq_markout;0D01;`hdb_eq_markout_long;
      .qpipe.job.hdb_eq_markout_backfill.quality_check;.qpipe.job.hdb_eq_markout_backfill.facts;
      `hdb_eq_markout_backfill1;
      "bounded: marks out the HDB's equity executions against its market_data, into eq_markout, with the calculation eq_markout1 applies live";
-     `venue`sym`fill_id`horizon`kind`step;`source_time;`replace;.qpipe.transform.eq_markout_outputs.pin;`eq_markout)];
+     `venue`sym`fill_id`horizon`kind`step;`source_time;`replace;.qpipe.transform.eq_markout_outputs.pin;{[] .qpipe.transform.markout_core.reach .qpipe.transform.eq_markout_outputs.job_spec};`eq_markout)];

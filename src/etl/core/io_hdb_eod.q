@@ -155,6 +155,53 @@
         $[day<=f mid; hi:mid; lo:mid]];
     hi}
 
+/ How far past its window a worker's output rows can lie, or 0Nn for none (#3516).
+/ A row is filed under the date of its `time`, and a bar's time is its END, a
+/ markout's its source time plus the furthest horizon: so the rows of the day's
+/ last window can be dated the next day, which a backfill may not write until
+/ that day is history. Declared, a row's time lies below range_to + output_reach
+/ and the plan stops short of any window whose rows would reach a day the HDB
+/ cannot take yet (.qetl.io.clip_to_eod); undeclared, a row's time lies within
+/ the window, as before.
+/ .
+/ A timespan, or a niladic lambda returning one that is read when the plan is
+/ cut (as a source's read_margin is): a markout's furthest horizon is its spec's,
+/ and a declaration must not freeze it at load.
+/ @param worker the worker's name
+/ @param decl its declaration
+/ @return the declaration as stored: a function giving the reach, or (::) for none
+/ @throws error when it is neither a timespan of zero or more nor a niladic function
+/ @eg .qetl.io.output_reach enlist[`output_reach]!enlist .qetl.io.require_output_reach[`w;enlist[`output_reach]!enlist 0D00:01]  ->  0D00:01:00.000000000
+.qetl.io.require_output_reach:{[worker;decl]
+    if[not `output_reach in key decl; :(::)];
+    r:decl`output_reach;
+    if[(::)~r; :(::)];
+    if[-16h=type r; if[null r; :(::)]];
+    if[.qetl.declared.callable r;
+        params:$[.qetl.declared.lambda r; (value r) 1; ()];
+        if[not (0=count params) or (1=count params) and null first params;
+            '"define: ",string[worker],"'s output_reach must take no arguments"];
+        :r];
+    / Type first, alone: q evaluates both sides of `and`.
+    if[not -16h=type r; '"define: ",string[worker],"'s output_reach must be a timespan, e.g. 0D00:01, or a niladic function returning one - how far past its window a row's time can run"];
+    if[r<0D00:00; '"define: ",string[worker],"'s output_reach must not be negative"];
+    / stored as a function: a column that held only timespans would become a typed list, and the first lambda would then fail to join it
+    {[r;u] r}[r]}
+
+/ A worker's output reach as of now: its declared timespan, or what its niladic function returns.
+/ @param cfg the worker's configuration dictionary
+/ @return a timespan of zero or more, 0D for none
+/ @throws error when the function fails or does not return a finite timespan of zero or more
+/ @eg .qetl.io.output_reach enlist[`output_reach]!enlist {[] 0D00:05}  ->  0D00:05:00.000000000
+.qetl.io.output_reach:{[cfg]
+    r:$[`output_reach in key cfg; cfg`output_reach; ::];
+    if[(::)~r; :0D];
+    if[.qetl.declared.callable r; r:@[r;::;{[e] '"output_reach: the worker's output_reach failed: ",e}]];
+    if[not -16h=type r; '"output_reach: the worker's output_reach must return a finite timespan of zero or more, not type ",string type r];
+    if[not (r>=0D) and r<0Wn;
+        '"output_reach: the worker's output_reach must return a finite timespan of zero or more, not type ",string type r];
+    r}
+
 / The UTC instant the plant's day `day` begins, in the calendar in force: the stack's own where one is adopted (a roll at
 / 17:00 New York starts a day at 21:00 or 22:00 UTC), UTC midnight with none. Every place that cuts a day on the plant's
 / time asks this, never `timestamp$day, which is the roll of a plant that rolls at UTC midnight and no other.
@@ -174,14 +221,21 @@
 / D's UTC midnight would leave the plan holding rows of D that the write then
 / refuses, failing the whole window. A partition boundary lies within a day of
 / its UTC midnight, so the search spans the two days around it.
+/ .
+/ A worker's declared output_reach (how far past its window its rows' time can run,
+/ #3516) moves the clip back by that much, so the last window before a waiting day
+/ ends where its rows still land before it.
 / @param worker the worker's name, for the log
 / @param cfg the worker's configuration dictionary
 / @param range_from the inclusive start
 / @param range_to the exclusive end
-/ @return range_to, or the first instant of the first waiting day when that is earlier
+/ @return range_to, or the first instant of the first waiting day less the reach when that is earlier
 / @eg .qetl.io.clip_to_eod[`w;()!();2026.09.10D00:00;2026.09.11D00:00]  ->  2026.09.11D00:00:00.000000000
 .qetl.io.clip_to_eod:{[worker;cfg;range_from;range_to]
-    w:.qetl.io.eod_waiting_for[cfg;range_from;range_to];
+    / A worker whose rows' time runs past its window (output_reach, #3516) is clipped by where its rows land,
+    / not where its window ends: the plan stops short by the reach, then the window is whole.
+    reach:.qetl.io.output_reach cfg;
+    w:.qetl.io.eod_waiting_for[cfg;range_from;range_to+reach];
     if[0=count w; :range_to];
     m:.qetl.io.for_cfg cfg;
     f:$[`days_of in key m; m`days_of; {`date$x}];
@@ -191,5 +245,5 @@
     $[(f .z.p)>first w; .qetl.log.ch.warn[`eod;msg;fs]; .qetl.log.ch.info[`eod;msg;fs]];
     day:first w;
     lo:range_from|`timestamp$day-1;
-    hi:range_to&`timestamp$day+1;
-    .qetl.io.first_instant_of[f;lo;hi;day]}
+    hi:(range_to+reach)&`timestamp$day+1;
+    range_to&(.qetl.io.first_instant_of[f;lo;hi;day])-reach}

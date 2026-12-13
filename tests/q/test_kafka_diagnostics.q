@@ -45,7 +45,10 @@
     d2:.qetl.kafka.diag.classify[-195i;"localhost:9092: Connection refused"];
     .qunit.assertEquals[d2`stage;`bootstrap;"an endpoint in the bootstrap list that names no broker is bootstrap too"];
     d3:.qetl.kafka.diag.classify[-195i;"localhost:9092/0: Connect to ipv4#127.0.0.1:9092 failed: Connection refused"];
-    .qunit.assertEquals[d3`stage;`advertised;"a broker id means the metadata sent the client there, even at a bootstrap address"]};
+    .qunit.assertEquals[d3`stage;`bootstrap;"a broker id at an address in the bootstrap list is the broker that answered going away, not an advertised.listeners mistake (#3516)"];
+    .qunit.assertTrue[(d3[`hint] like "*is it running*") and not d3[`hint] like "*advertised.listeners*";"and the hint asks whether the broker is running"];
+    d4:.qetl.kafka.diag.classify[-195i;"other-host:9092/0: Connect to ipv4#127.0.0.1:9092 failed: Connection refused"];
+    .qunit.assertEquals[d4`stage;`advertised;"an address outside the bootstrap list is still the metadata's"]};
 
 .qt.qetl.kafka.diag.test_the_group_coordinator_thread_is_an_advertised_endpoint:{[t]
     d:.qetl.kafka.diag.classify[-195i;"GroupCoordinator: broker-1.invalid:9093: Failed to resolve 'broker-1.invalid:9093': No address associated with hostname"];
