@@ -95,6 +95,33 @@ def parse_writer(text: str) -> tuple[str, int]:
     return found["host"], int(found["port"])
 
 
+_SSH_WRITER = re.compile(r"(?:(?P<user>[^@/:\s]+)@)?(?P<host>[^@/:\s]+)(?::(?P<port>\d+))?")
+
+
+def split_writer(text: str) -> tuple[str, str | None]:
+    """--writer as typed -> (HOST:PORT, ssh destination or None). `ssh://[USER@]HOST:PORT` is
+    HOST:PORT reached through an ssh forward to [USER@]HOST (#3544): the user is how to get
+    there, not which writer it is, so coverage and run records name HOST:PORT either way."""
+    if "://" not in text:
+        return text, None
+    scheme, _, rest = text.strip().partition("://")
+    if scheme != "ssh":
+        raise UqsError(
+            f"--writer {text!r}: scheme {scheme}:// is not supported - use HOST:PORT, "
+            "or ssh://[USER@]HOST:PORT"
+        )
+    if "/" in rest:
+        raise UqsError(
+            f"--writer {text!r}: an ssh:// writer takes no path - ssh://[USER@]HOST:PORT"
+        )
+    found = _SSH_WRITER.fullmatch(rest)
+    if not found or found["port"] is None:
+        raise UqsError(f"--writer {text!r}: an ssh:// writer needs a port - ssh://[USER@]HOST:PORT")
+    host, port = parse_writer(f"{found['host']}:{found['port']}")
+    user = f"{found['user']}@" if found["user"] else ""
+    return f"{host}:{port}", f"{user}{host}"
+
+
 def remote_plan(
     paths: UqsPaths,
     attachment: str,
@@ -184,13 +211,16 @@ def launch_remote(
     reason: str | None = None,
     attach_root: Path | None = None,
     ipc: Ipc | None = None,
+    connect: str | None = None,
 ) -> tuple[Launched, dict[str, Any]]:
     """Start the extractor: the runner with -writer, after the remote plan. With
     `force` the runner gets -force and writes through the process at `writer`
     directly (forced_destination): no receiver, contract or verification - but
     still completed history only: `-max_date` is asked of the writer (backfill_forced).
     A forced run is recorded with its `reason` in backfill_audit's log before the runner is
-    started, and refused - nothing started - when it cannot be (#2928)."""
+    started, and refused - nothing started - when it cannot be (#2928).
+    `connect` is the HOST:PORT the runner dials when that is not `writer` (an ssh forward's
+    local end, #3544); everything recorded - coverage, notes, audit - still names `writer`."""
     if force and not (reason or "").strip():
         raise UqsError(
             f"--override {backfill_forced.ANY_WRITER} needs a --reason: it is recorded before "
@@ -212,7 +242,7 @@ def launch_remote(
         forced_bound: list[str] = []
         last = None
         if force:
-            host, wport = parse_writer(writer)
+            host, wport = parse_writer(connect or writer)
             last, calendar = backfill_forced.completed_bounds(
                 host, wport, ipc or service.ipc_for(att)
             )
@@ -228,6 +258,7 @@ def launch_remote(
             ),
             "-destid", dest.identity, "-attachment", dest.attachment, "-owner", str(owner),
             "-writer", writer, "-writer_user", att.stack.user,
+            *(["-writer_connect", connect] if connect else []),
             *(["-force", "-force_hdb", att.storage.hdb_dir or "_own_"] if force else []),
             *forced_bound,
         ]  # fmt: skip

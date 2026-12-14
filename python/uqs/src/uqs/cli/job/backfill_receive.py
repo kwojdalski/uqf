@@ -10,7 +10,10 @@ uqs.attach.backfill_remote and uqs.attach.backfill_receiver.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -28,6 +31,7 @@ from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, dry_run_note
 from uqs.cli.common.shared import JOB_OPERATIONS_PANEL, _die, _paths, console, job_app
 from uqs.cli.fleet.stop_options import KillOpt
+from uqs.cli.job import backfill_ssh
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack.run_modes import READ_ONLY_MODES
 
@@ -50,16 +54,19 @@ def extract(
     trace: bool,
     force: bool = False,
     force_reason: str | None = None,
+    forward: Callable[[Path, str, str], AbstractContextManager[int]] = backfill_ssh.forward,
 ) -> None:
     """`uqs job backfill --attachment ATTACHMENT --writer HOST:PORT`: plan or start the extractor.
-    With `force`, HOST:PORT is any q process (a wdb), written to with nothing checked."""
-    from uqs.cli.job.backfill_attached import (
-        _outcome_text,
-        _report,
-        exit_code,
-        logs_command,
-        outcome,
-    )
+    With `force`, HOST:PORT is any q process (a wdb), written to with nothing checked.
+    With `writer_ssh` (split off an ssh:// --writer) the runner dials a local ssh forward,
+    open for the run, while
+    everything recorded still names `writer`."""
+    from uqs.cli.job.backfill_attached import _report
+
+    try:  # ssh://[USER@]HOST:PORT: the identity HOST:PORT, and how to reach it
+        writer, writer_ssh = backfill_ssh.split(writer, wait=wait, mode=mode)
+    except UqsError as exc:
+        _die(UqsUsageError(str(exc)))
 
     if fixture:
         _die(
@@ -96,13 +103,31 @@ def extract(
             )
             _report(plan, as_json, text)
             raise typer.Exit(code=0)
-        run_, plan = backfill_remote.launch_remote(
-            paths, attachment, worker, version, bound_from, bound_to,
-            writer=writer, mode=mode, on_conflict=on_conflict, verbose=verbose, trace=trace,
-            force=force, reason=force_reason,
-        )  # fmt: skip
+        forwarded = forward(paths.repo_root, writer_ssh, writer) if writer_ssh else nullcontext()
+        with forwarded as local:  # the forward spans the wait: closed on every way out
+            run_, plan = backfill_remote.launch_remote(
+                paths, attachment, worker, version, bound_from, bound_to,
+                writer=writer, mode=mode, on_conflict=on_conflict, verbose=verbose,
+                trace=trace, force=force, reason=force_reason,
+                connect=None if local is None else f"127.0.0.1:{local}",
+            )  # fmt: skip
+            _report_run(
+                run_, plan, attachment, worker, writer, mode, wait or bool(writer_ssh), as_json
+            )
     except UqsError as exc:
         _die(exc)
+
+
+def _report_run(run_, plan, attachment, worker, writer, mode, wait, as_json) -> None:
+    """Report the started run, or wait for its outcome and exit with it."""
+    from uqs.cli.job.backfill_attached import (
+        _outcome_text,
+        _report,
+        exit_code,
+        logs_command,
+        outcome,
+    )
+
     info = {"mode": mode, "job": worker, "writer": writer, "plan": plan, **run_.as_dict()}
     if not wait:
         _report(

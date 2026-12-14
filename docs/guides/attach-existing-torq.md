@@ -450,15 +450,34 @@ uqs job backfill piggybank_ledger_backfill --attachment pb-uat --writer uat-host
     --from 2026-10-01 --to 2026-10-02 --source-version historical-v1 --wait
 ```
 
+- When `uat-host` allows ssh and not the receiver's port, write the writer as
+  `ssh://[USER@]HOST:PORT` and add `--wait`. uqs holds an `ssh -N -L` forward to
+  127.0.0.1:7090 on HOST for the run, with the options of `uqs query --tunnel`
+  (ssh's own port and settings come from `~/.ssh/config`, so HOST may be an
+  alias), and closes it on every way out; a dropped forward fails the current
+  window uncovered. Coverage and run records name `uat-host:7090`, as
+  `--writer uat-host:7090` would, so the two share coverage. `--no-lock` is
+  refused as with `--writer`:
+
+  ```bash
+  uqs job backfill piggybank_ledger_backfill --attachment pb-uat \
+      --writer ssh://deploy@uat-host:7090 \
+      --from 2026-10-01 --to 2026-10-02 --source-version historical-v1 --wait
+  ```
+
 - Export and approve the contract again when the worker's output changes, or
   when the attachment is pointed at another HDB. Do not write one by hand.
+
 - A batch resent after a lost acknowledgement is answered `duplicate`, and
   nothing is appended.
+
 - Under `append` or `fail`, a batch the receiver was writing when it stopped is
   refused as in doubt. Check the target, then `.qetl.io.remote.forget` it.
+
 - While a receiver runs, `uqs job attachment remove` on the stack's machine
   refuses. `uqs job receiver stop --attachment NAME` stops it. An extractor then
   fails its next window without covering it, and the next run sends it again.
+
 - Reactions of the backfilled dataset (`rebuild_positions`, for example) are
   refused and recorded as owed. They belong on the stack's side.
 

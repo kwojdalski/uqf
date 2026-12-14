@@ -323,3 +323,17 @@ def test_the_on_server_query_is_still_refused(stand_in, monkeypatch):
     ):
         target_cli.forward("prod", True, ["query", "--port", "47811", "changed:1b"],
                            interactive=False)  # fmt: skip
+
+
+def test_a_backfill_through_an_ssh_writer_to_an_inspection_target_is_refused_before_ssh(
+    stand_in, tmp_path
+):
+    from uqs.cli.job import backfill_ssh
+
+    with pytest.raises(
+        inspection.InspectionRefused,
+        match=r"in inspection mode .*: `uqs job backfill --writer ssh://...` is refused",
+    ):
+        backfill_ssh.forward(tmp_path, "deploy@prod", "prod:7090")
+    assert stand_in.read_text() == "", "ssh was opened to an inspection-only target"
+    backfill_ssh.forward(tmp_path, "deploy@uat", "uat:7090")  # another server is not refused
