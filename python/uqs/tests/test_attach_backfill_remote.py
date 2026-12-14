@@ -9,16 +9,19 @@ does, under an attachment directory of its own, as it would be on another machin
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import signal
 import socket
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+import typer
 from attach_backfill_support import (
     UQF_ROOT,
     Receivers,
@@ -49,6 +52,7 @@ from uqs.attach import (
 )
 from uqs.attach.config import AttachmentError
 from uqs.attach.schema import parse_definition
+from uqs.cli.job import backfill_receive
 from uqs.interpreter import PEACHQ, q_impl
 from uqs.paths import UqsError, paths_for_root
 
@@ -195,6 +199,62 @@ def test_a_receiver_whose_reader_cannot_serve_a_written_date_withholds_readiness
     fixed, code, result = go()
     assert code == 0 and result["outcome"] == "queryable", fixed.log.read_text()
     assert (first.state_dir / "etl_ready").is_file()
+
+
+def test_a_tunnelled_run_is_recorded_under_the_writer_not_the_forward(
+    world,  # noqa: F811
+    approved,  # noqa: F811
+    receivers,  # noqa: F811
+):
+    """--writer-ssh (#3544): the runner dials the forward's local end; the writer note, the
+    plan and the run's identity name --writer, as an untunnelled run to it would."""
+    port = free_port()
+    _serving(receivers.start(world.paths, "pb-uat", approved, port=port, ipc=world.stack))
+    theirs = world.tmp / "extractor-attachments"
+    shutil.copytree(world.attach_dir, theirs, ignore=shutil.ignore_patterns("backfills"))
+    world.monkeypatch.setenv(config.ATTACH_DIR_ENV, str(theirs))
+    named = f"stack.example.test:{port}"
+    run_, plan = backfill_remote.launch_remote(
+        world.paths, "pb-uat", WORKER, "v1", FROM, TO,
+        writer=named, mode="run", on_conflict="replace", connect=f"127.0.0.1:{port}",
+    )  # fmt: skip
+    code, result = backfill_run.follow(run_, timeout=180)
+    assert code == 0 and result["state"] == "completed", run_.log.read_text()
+    assert plan["writer"] == named
+    note = json.loads((run_.state_dir / backfill_remote.WRITERS).read_text().splitlines()[-1])
+    assert note["writer"] == named and "127.0.0.1" not in json.dumps(note)
+    assert (run_.state_dir / "etl_coverage").is_file()
+    assert str(port) not in run_.destination.identity
+
+
+def test_extract_closes_the_forward_when_the_run_cannot_start(world, monkeypatch):  # noqa: F811
+    """The forward opens before the run and closes on a refusal, as on every way out."""
+    events: list[str] = []
+
+    @contextmanager
+    def forward(dest, writer):
+        events.append(f"open {dest} {writer}")
+        try:
+            yield 4242
+        finally:
+            events.append("close")
+
+    def refuse(*_a, **kw):
+        events.append(f"launch {kw['connect']}")
+        raise UqsError("no runner")
+
+    monkeypatch.setattr(backfill_remote, "launch_remote", refuse)
+    with pytest.raises(typer.Exit):
+        backfill_receive.extract(
+            "pb-uat", WORKER, "v1", FROM, TO, writer="stack.example.test:7000", mode="run",
+            port=None, fixture=False, on_conflict=None, as_json=False, wait=True,
+            verbose=False, trace=False, writer_ssh="me@stack.example.test", forward=forward,
+        )  # fmt: skip
+    assert events == [
+        "open me@stack.example.test stack.example.test:7000",
+        "launch 127.0.0.1:4242",
+        "close",
+    ]
 
 
 def test_an_extractor_with_no_receiver_fails_and_covers_nothing(world):  # noqa: F811

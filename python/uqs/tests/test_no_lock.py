@@ -215,6 +215,24 @@ def test_no_lock_is_refused_with_writer(world, monkeypatch):  # noqa: F811
     assert any("--no-lock is not supported with --writer" in m for m in world.errors), world.errors
 
 
+def test_writer_ssh_is_refused_without_writer_or_without_wait(world, monkeypatch):  # noqa: F811
+    bare = _cli(monkeypatch, "--writer-ssh", "me@stackhost")
+    assert bare.exit_code != 0
+    assert any("--writer-ssh is for --writer" in m for m in world.errors), world.errors
+    unwaited = _cli(monkeypatch, "--writer", "stackhost:7000", "--writer-ssh", "me@stackhost")
+    assert unwaited.exit_code != 0
+    assert any("--writer-ssh needs --wait" in m for m in world.errors), world.errors
+
+
+def test_no_lock_is_refused_with_writer_ssh(world, monkeypatch):  # noqa: F811
+    result = _cli(
+        monkeypatch, "--writer", "stackhost:7000", "--writer-ssh", "me@stackhost", "--wait",
+        "--no-lock",
+    )  # fmt: skip
+    assert result.exit_code != 0
+    assert any("--no-lock is not supported with --writer" in m for m in world.errors), world.errors
+
+
 def test_a_reason_with_nothing_to_explain_is_still_refused(world, monkeypatch):  # noqa: F811
     result = _cli(monkeypatch, "--reason", WHY)
     assert result.exit_code != 0

@@ -188,7 +188,9 @@ system"l scripts/jobs/attached_lib.q";
 / @param opts the parsed command line
 / @return a function of one message
 .qdev.attached.writer_call:{[opts]
-    addr:`$":",(first opts`writer),":",(first opts`writer_user),":",getenv `UQF_ATTACH_WRITER_PASSWORD;
+    / -writer_connect: where to dial when that is not -writer (an ssh forward's local end, #3544)
+    via:first $[`writer_connect in key opts; opts`writer_connect; opts`writer];
+    addr:`$":",via,":",(first opts`writer_user),":",getenv `UQF_ATTACH_WRITER_PASSWORD;
     h:@[hopen;(addr;10000);{[e] e}];
     if[10h=type h; '"attached_backfill: cannot reach the receiver at ",(first opts`writer),": ",h];
     {[h;m] h m}[h]}

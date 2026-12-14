@@ -184,13 +184,16 @@ def launch_remote(
     reason: str | None = None,
     attach_root: Path | None = None,
     ipc: Ipc | None = None,
+    connect: str | None = None,
 ) -> tuple[Launched, dict[str, Any]]:
     """Start the extractor: the runner with -writer, after the remote plan. With
     `force` the runner gets -force and writes through the process at `writer`
     directly (forced_destination): no receiver, contract or verification - but
     still completed history only: `-max_date` is asked of the writer (backfill_forced).
     A forced run is recorded with its `reason` in backfill_audit's log before the runner is
-    started, and refused - nothing started - when it cannot be (#2928)."""
+    started, and refused - nothing started - when it cannot be (#2928).
+    `connect` is the HOST:PORT the runner dials when that is not `writer` (an ssh forward's
+    local end, #3544); everything recorded - coverage, notes, audit - still names `writer`."""
     if force and not (reason or "").strip():
         raise UqsError(
             f"--override {backfill_forced.ANY_WRITER} needs a --reason: it is recorded before "
@@ -212,7 +215,7 @@ def launch_remote(
         forced_bound: list[str] = []
         last = None
         if force:
-            host, wport = parse_writer(writer)
+            host, wport = parse_writer(connect or writer)
             last, calendar = backfill_forced.completed_bounds(
                 host, wport, ipc or service.ipc_for(att)
             )
@@ -228,6 +231,7 @@ def launch_remote(
             ),
             "-destid", dest.identity, "-attachment", dest.attachment, "-owner", str(owner),
             "-writer", writer, "-writer_user", att.stack.user,
+            *(["-writer_connect", connect] if connect else []),
             *(["-force", "-force_hdb", att.storage.hdb_dir or "_own_"] if force else []),
             *forced_bound,
         ]  # fmt: skip

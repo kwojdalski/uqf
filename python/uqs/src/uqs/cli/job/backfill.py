@@ -131,6 +131,17 @@ def backfill(
             "`uqs job receiver start` started on the stack's machine, which writes its HDB",
         ),
     ] = None,
+    writer_ssh: Annotated[
+        str | None,
+        typer.Option(
+            "--writer-ssh",
+            metavar="DEST",
+            help="With --writer: reach it through `ssh -L` to DEST (user@host or a ssh config "
+            "alias) - for a stack's machine that allows ssh and not the receiver's port. The "
+            "tunnel lives as long as the run, so --wait is required; coverage and run records "
+            "still name --writer HOST:PORT, as an untunnelled run would",
+        ),
+    ] = None,
     as_json: Annotated[
         bool,
         typer.Option(
@@ -251,6 +262,16 @@ def backfill(
         if mode is not None:
             _die(UqsUsageError(f"--dry-run is a mode of its own: not with --mode {mode}"))
         mode = "dry-run"
+    if writer_ssh is not None:
+        if writer is None:
+            _die(UqsUsageError("--writer-ssh is for --writer: it is the way to reach HOST:PORT"))
+        if not wait and mode not in run_modes.READ_ONLY_MODES:
+            _die(
+                UqsUsageError(
+                    "--writer-ssh needs --wait: the ssh tunnel lasts only as long as this command, "
+                    "and a run left behind would lose its writer"
+                )
+            )
     if force and writer is None:
         _die(
             UqsUsageError(
@@ -322,6 +343,7 @@ def backfill(
             verbose=_debug_requested(ctx),
             trace=trace,
             writer=writer,
+            writer_ssh=writer_ssh,
             force=force,
             force_reason=why,
             waived=waived,
