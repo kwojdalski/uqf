@@ -450,17 +450,18 @@ uqs job backfill piggybank_ledger_backfill --attachment pb-uat --writer uat-host
     --from 2026-10-01 --to 2026-10-02 --source-version historical-v1 --wait
 ```
 
-- When `uat-host` allows ssh and not the receiver's port, add
-  `--writer-ssh DEST` (`user@host` or an ssh config alias) and `--wait`. uqs
-  holds an `ssh -N -L` forward to 127.0.0.1:7090 on DEST for the run and closes
-  it on every way out; a dropped forward fails the current window uncovered.
-  Coverage and run records still name `--writer uat-host:7090`, as an
-  untunnelled run would. The forward is made with the options of
-  `uqs query --tunnel`, and `--no-lock` is refused as with `--writer`:
+- When `uat-host` allows ssh and not the receiver's port, write the writer as
+  `ssh://[USER@]HOST:PORT` and add `--wait`. uqs holds an `ssh -N -L` forward to
+  127.0.0.1:7090 on HOST for the run, with the options of `uqs query --tunnel`
+  (ssh's own port and settings come from `~/.ssh/config`, so HOST may be an
+  alias), and closes it on every way out; a dropped forward fails the current
+  window uncovered. Coverage and run records name `uat-host:7090`, as
+  `--writer uat-host:7090` would, so the two share coverage. `--no-lock` is
+  refused as with `--writer`:
 
   ```bash
   uqs job backfill piggybank_ledger_backfill --attachment pb-uat \
-      --writer uat-host:7090 --writer-ssh deploy@uat-host \
+      --writer ssh://deploy@uat-host:7090 \
       --from 2026-10-01 --to 2026-10-02 --source-version historical-v1 --wait
   ```
 

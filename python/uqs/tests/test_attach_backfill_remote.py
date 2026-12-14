@@ -227,6 +227,15 @@ def test_a_tunnelled_run_is_recorded_under_the_writer_not_the_forward(
     assert str(port) not in run_.destination.identity
 
 
+def test_an_ssh_writer_is_split_into_its_identity_and_its_destination():
+    assert backfill_remote.split_writer("uat-host:7090") == ("uat-host:7090", None)
+    assert backfill_remote.split_writer("ssh://deploy@uat-host:7090") == (
+        "uat-host:7090",
+        "deploy@uat-host",
+    )
+    assert backfill_remote.split_writer("ssh://alias:7090") == ("alias:7090", "alias")
+
+
 def test_extract_closes_the_forward_when_the_run_cannot_start(world, monkeypatch):  # noqa: F811
     """The forward opens before the run and closes on a refusal, as on every way out."""
     events: list[str] = []

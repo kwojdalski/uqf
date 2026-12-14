@@ -13,6 +13,7 @@ from typing import Annotated
 import typer
 
 from uqs import remedy, timerange
+from uqs.attach import backfill_remote
 from uqs.attach.backfill_forced import ANY_WRITER
 from uqs.cli.common import completion, range_options, safety
 from uqs.cli.common.choices import alternatives
@@ -128,18 +129,9 @@ def backfill(
             "--writer",
             metavar="HOST:PORT",
             help="With --attachment: extract here and send each window to the receiver "
-            "`uqs job receiver start` started on the stack's machine, which writes its HDB",
-        ),
-    ] = None,
-    writer_ssh: Annotated[
-        str | None,
-        typer.Option(
-            "--writer-ssh",
-            metavar="DEST",
-            help="With --writer: reach it through `ssh -L` to DEST (user@host or a ssh config "
-            "alias) - for a stack's machine that allows ssh and not the receiver's port. The "
-            "tunnel lives as long as the run, so --wait is required; coverage and run records "
-            "still name --writer HOST:PORT, as an untunnelled run would",
+            "`uqs job receiver start` started on the stack's machine, which writes its HDB. "
+            "ssh://[USER@]HOST:PORT reaches it through `ssh -L` to HOST (--wait required; "
+            "ssh's own port and options come from ~/.ssh/config); it is recorded as HOST:PORT",
         ),
     ] = None,
     as_json: Annotated[
@@ -262,16 +254,19 @@ def backfill(
         if mode is not None:
             _die(UqsUsageError(f"--dry-run is a mode of its own: not with --mode {mode}"))
         mode = "dry-run"
-    if writer_ssh is not None:
-        if writer is None:
-            _die(UqsUsageError("--writer-ssh is for --writer: it is the way to reach HOST:PORT"))
-        if not wait and mode not in run_modes.READ_ONLY_MODES:
-            _die(
-                UqsUsageError(
-                    "--writer-ssh needs --wait: the ssh tunnel lasts only as long as this command, "
-                    "and a run left behind would lose its writer"
-                )
+    writer_ssh = None
+    if writer is not None:  # ssh://[USER@]HOST:PORT -> the identity HOST:PORT, and how to reach it
+        try:
+            writer, writer_ssh = backfill_remote.split_writer(writer)
+        except UqsError as exc:
+            _die(UqsUsageError(str(exc)))
+    if writer_ssh is not None and not wait and mode not in run_modes.READ_ONLY_MODES:
+        _die(
+            UqsUsageError(
+                "--writer ssh://... needs --wait: the ssh tunnel lasts only as long as this "
+                "command, and a run left behind would lose its writer"
             )
+        )
     if force and writer is None:
         _die(
             UqsUsageError(

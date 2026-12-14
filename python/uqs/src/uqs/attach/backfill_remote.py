@@ -95,6 +95,33 @@ def parse_writer(text: str) -> tuple[str, int]:
     return found["host"], int(found["port"])
 
 
+_SSH_WRITER = re.compile(r"(?:(?P<user>[^@/:\s]+)@)?(?P<host>[^@/:\s]+)(?::(?P<port>\d+))?")
+
+
+def split_writer(text: str) -> tuple[str, str | None]:
+    """--writer as typed -> (HOST:PORT, ssh destination or None). `ssh://[USER@]HOST:PORT` is
+    HOST:PORT reached through an ssh forward to [USER@]HOST (#3544): the user is how to get
+    there, not which writer it is, so coverage and run records name HOST:PORT either way."""
+    if "://" not in text:
+        return text, None
+    scheme, _, rest = text.strip().partition("://")
+    if scheme != "ssh":
+        raise UqsError(
+            f"--writer {text!r}: scheme {scheme}:// is not supported - use HOST:PORT, "
+            "or ssh://[USER@]HOST:PORT"
+        )
+    if "/" in rest:
+        raise UqsError(
+            f"--writer {text!r}: an ssh:// writer takes no path - ssh://[USER@]HOST:PORT"
+        )
+    found = _SSH_WRITER.fullmatch(rest)
+    if not found or found["port"] is None:
+        raise UqsError(f"--writer {text!r}: an ssh:// writer needs a port - ssh://[USER@]HOST:PORT")
+    host, port = parse_writer(f"{found['host']}:{found['port']}")
+    user = f"{found['user']}@" if found["user"] else ""
+    return f"{host}:{port}", f"{user}{host}"
+
+
 def remote_plan(
     paths: UqsPaths,
     attachment: str,

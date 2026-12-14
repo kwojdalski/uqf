@@ -66,7 +66,8 @@ def extract(
 ) -> None:
     """`uqs job backfill --attachment ATTACHMENT --writer HOST:PORT`: plan or start the extractor.
     With `force`, HOST:PORT is any q process (a wdb), written to with nothing checked.
-    With `writer_ssh` the runner dials a local ssh forward to it, open for the whole run, while
+    With `writer_ssh` (split off an ssh:// --writer) the runner dials a local ssh forward,
+    open for the run, while
     everything recorded still names `writer`."""
     from uqs.cli.job.backfill_attached import _report
 
