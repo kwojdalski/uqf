@@ -241,7 +241,7 @@ def test_extract_closes_the_forward_when_the_run_cannot_start(world, monkeypatch
     events: list[str] = []
 
     @contextmanager
-    def forward(dest, writer):
+    def forward(_root, dest, writer):
         events.append(f"open {dest} {writer}")
         try:
             yield 4242
@@ -255,9 +255,9 @@ def test_extract_closes_the_forward_when_the_run_cannot_start(world, monkeypatch
     monkeypatch.setattr(backfill_remote, "launch_remote", refuse)
     with pytest.raises(typer.Exit):
         backfill_receive.extract(
-            "pb-uat", WORKER, "v1", FROM, TO, writer="stack.example.test:7000", mode="run",
+            "pb-uat", WORKER, "v1", FROM, TO, writer="ssh://me@stack.example.test:7000", mode="run",
             port=None, fixture=False, on_conflict=None, as_json=False, wait=True,
-            verbose=False, trace=False, writer_ssh="me@stack.example.test", forward=forward,
+            verbose=False, trace=False, forward=forward,
         )  # fmt: skip
     assert events == [
         "open me@stack.example.test stack.example.test:7000",

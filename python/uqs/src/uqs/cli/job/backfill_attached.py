@@ -54,7 +54,6 @@ def run(
     verbose: bool = False,
     trace: bool = False,
     writer: str | None = None,
-    writer_ssh: str | None = None,
     force: bool = False,
     force_reason: str | None = None,
     waived: Mapping[str, str] | None = None,
@@ -91,7 +90,7 @@ def run(
             attachment, worker, version, bound_from, bound_to,
             writer=writer, mode=mode, port=port, fixture=fixture, on_conflict=on_conflict,
             as_json=as_json, wait=wait, verbose=verbose, trace=trace, force=force,
-            force_reason=force_reason, writer_ssh=writer_ssh,
+            force_reason=force_reason,
         )  # fmt: skip
         return
     try:

@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -30,17 +31,9 @@ from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, dry_run_note
 from uqs.cli.common.shared import JOB_OPERATIONS_PANEL, _die, _paths, console, job_app
 from uqs.cli.fleet.stop_options import KillOpt
-from uqs.deploy import control, tunnel
+from uqs.cli.job import backfill_ssh
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack.run_modes import READ_ONLY_MODES
-
-
-def ssh_forward(dest: str, writer: str) -> AbstractContextManager[int]:
-    """The local port of `ssh -N -L` to the writer's port on DEST, for the block (#3544): the
-    forward query --tunnel opens (deploy/tunnel.py), to 127.0.0.1 on DEST. A test injects
-    its own through extract's `forward`."""
-    _host, port = backfill_remote.parse_writer(writer)
-    return tunnel.tunnel(control.Remote(name=dest, host=dest, dest=""), port)
 
 
 def extract(
@@ -61,8 +54,7 @@ def extract(
     trace: bool,
     force: bool = False,
     force_reason: str | None = None,
-    writer_ssh: str | None = None,
-    forward: Callable[[str, str], AbstractContextManager[int]] = ssh_forward,
+    forward: Callable[[Path, str, str], AbstractContextManager[int]] = backfill_ssh.forward,
 ) -> None:
     """`uqs job backfill --attachment ATTACHMENT --writer HOST:PORT`: plan or start the extractor.
     With `force`, HOST:PORT is any q process (a wdb), written to with nothing checked.
@@ -70,6 +62,11 @@ def extract(
     open for the run, while
     everything recorded still names `writer`."""
     from uqs.cli.job.backfill_attached import _report
+
+    try:  # ssh://[USER@]HOST:PORT: the identity HOST:PORT, and how to reach it
+        writer, writer_ssh = backfill_ssh.split(writer, wait=wait, mode=mode)
+    except UqsError as exc:
+        _die(UqsUsageError(str(exc)))
 
     if fixture:
         _die(
@@ -106,7 +103,7 @@ def extract(
             )
             _report(plan, as_json, text)
             raise typer.Exit(code=0)
-        forwarded = forward(writer_ssh, writer) if writer_ssh else nullcontext()
+        forwarded = forward(paths.repo_root, writer_ssh, writer) if writer_ssh else nullcontext()
         with forwarded as local:  # the forward spans the wait: closed on every way out
             run_, plan = backfill_remote.launch_remote(
                 paths, attachment, worker, version, bound_from, bound_to,

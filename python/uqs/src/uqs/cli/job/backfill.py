@@ -13,7 +13,6 @@ from typing import Annotated
 import typer
 
 from uqs import remedy, timerange
-from uqs.attach import backfill_remote
 from uqs.attach.backfill_forced import ANY_WRITER
 from uqs.cli.common import completion, range_options, safety
 from uqs.cli.common.choices import alternatives
@@ -129,9 +128,8 @@ def backfill(
             "--writer",
             metavar="HOST:PORT",
             help="With --attachment: extract here and send each window to the receiver "
-            "`uqs job receiver start` started on the stack's machine, which writes its HDB. "
-            "ssh://[USER@]HOST:PORT reaches it through `ssh -L` to HOST (--wait required; "
-            "ssh's own port and options come from ~/.ssh/config); it is recorded as HOST:PORT",
+            "`uqs job receiver start` started on the stack's machine, which writes its HDB; "
+            "ssh://[USER@]HOST:PORT reaches it through ssh, with --wait",
         ),
     ] = None,
     as_json: Annotated[
@@ -254,19 +252,6 @@ def backfill(
         if mode is not None:
             _die(UqsUsageError(f"--dry-run is a mode of its own: not with --mode {mode}"))
         mode = "dry-run"
-    writer_ssh = None
-    if writer is not None:  # ssh://[USER@]HOST:PORT -> the identity HOST:PORT, and how to reach it
-        try:
-            writer, writer_ssh = backfill_remote.split_writer(writer)
-        except UqsError as exc:
-            _die(UqsUsageError(str(exc)))
-    if writer_ssh is not None and not wait and mode not in run_modes.READ_ONLY_MODES:
-        _die(
-            UqsUsageError(
-                "--writer ssh://... needs --wait: the ssh tunnel lasts only as long as this "
-                "command, and a run left behind would lose its writer"
-            )
-        )
     if force and writer is None:
         _die(
             UqsUsageError(
@@ -338,7 +323,6 @@ def backfill(
             verbose=_debug_requested(ctx),
             trace=trace,
             writer=writer,
-            writer_ssh=writer_ssh,
             force=force,
             force_reason=why,
             waived=waived,
