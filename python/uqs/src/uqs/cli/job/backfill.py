@@ -129,7 +129,7 @@ def backfill(
             metavar="HOST:PORT",
             help="With --attachment: extract here and send each window to the receiver "
             "`uqs job receiver start` started on the stack's machine, which writes its HDB; "
-            "ssh://[USER@]HOST:PORT reaches it through ssh, with --wait",
+            "ssh://[USER@]HOST:PORT, through ssh; [USER@]HOST:/PATH ships a spool: --wait",
         ),
     ] = None,
     as_json: Annotated[

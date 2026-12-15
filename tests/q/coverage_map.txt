@@ -681,6 +681,10 @@ src/etl/core/io_remote_chunks.q	.qetl.io.remote.require_room	test_io_remote.q
 src/etl/core/io_remote_chunks.q	.qetl.io.remote.send_chunks	test_io_remote.q
 src/etl/core/io_remote_chunks.q	.qetl.io.remote.staged_rows	test_io_remote.q
 src/etl/core/io_remote_chunks.q	.qetl.io.remote.submit_chunk	test_io_remote.q
+src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.batches	test_io_remote_spool.q
+src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.call	test_io_remote_spool.q
+src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.replay	test_io_remote_spool.q
+src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.report	test_io_remote_spool.q
 src/etl/core/io_remote_contract.q	.qetl.io.remote.contract.columns	test_docstring_examples.q,test_io_remote_contract.q
 src/etl/core/io_remote_contract.q	.qetl.io.remote.contract.element	test_docstring_examples.q,test_io_remote_contract.q
 src/etl/core/io_remote_contract.q	.qetl.io.remote.contract.of	test_docstring_examples.q,test_io_remote_contract.q
@@ -2923,3 +2927,7 @@ src/market_data/volatility_ticks.q	.qf.mkt.vol_tick_move	test_vol_measure.q,test
 src/market_data/volatility_ticks.q	.qf.mkt.vol_tick_reversal	test_hdb_vol_measure_backfill.q,test_vol_measure.q,test_volatility.q,test_volatility_ticks.q
 src/market_data/volatility_ticks.q	.qf.mkt.vol_tick_run	test_hdb_vol_measure_backfill.q,test_vol_measure.q,test_volatility.q,test_volatility_ticks.q
 src/market_data/volatility_ticks.q	.qf.mkt.vol_trade_rate	test_hdb_vol_measure_trades_backfill.q,test_volatility.q,test_volatility_ticks.q
+src/etl/core/mapped_books.q	.qetl.mapped.dates_of	test_docstring_examples.q,test_mapped_fallback.q
+src/etl/core/mapped_books.q	.qetl.mapped.part_of	test_docstring_examples.q,test_mapped_fallback.q
+src/etl/core/mapped_books.q	.qetl.mapped.window_fallback	test_docstring_examples.q,test_mapped_fallback.q
+src/etl/core/worker_config.q	.qetl.cfg.window_fallback	test_docstring_examples.q,test_mapped_fallback.q
