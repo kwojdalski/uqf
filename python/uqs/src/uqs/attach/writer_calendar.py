@@ -258,10 +258,14 @@ def previous_roll(state: dict[str, Any], roll: datetime) -> datetime:
     holds back, never admits, a run in the hour after an end of day."""
     cal = of(state) or Calendar()
     rule = cal.days_before(roll, 1)
-    if cal.zone is None or cal.roll_model == 6:
+    if cal.zone is None:
         return rule
-    shift = abs(cal.adjustment_at(roll) - cal.adjustment_at(roll - timedelta(days=2)))
-    return max(rule, roll - timedelta(days=1) + shift)
+    # Walk the stack's own rolls, as day_of does: on the autumn double-roll day the roll before
+    # 22:00Z is 21:00Z, an hour back, not a day (UQS2-8).
+    before, at = None, roll - timedelta(days=3)
+    while (nxt := cal._getroll(at)) < roll:
+        before, at = nxt, nxt
+    return rule if before is None else before
 
 
 def earliest_day_start(state: dict[str, Any], roll: datetime) -> datetime:

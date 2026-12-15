@@ -64,7 +64,7 @@ PORTS = range(1, 65536)
 
 def parse_discovery(text: str) -> tuple[str, int]:
     host, sep, port = text.rpartition(":")
-    if not sep or not port.isdigit() or not host:
+    if not sep or not (port.isascii() and port.isdigit()) or not host:
         raise AttachmentError(f"--discovery must be HOST:PORT, not {text!r}")
     if int(port) not in PORTS:
         raise AttachmentError(f"--discovery port {port} is not a TCP port (1-65535)")

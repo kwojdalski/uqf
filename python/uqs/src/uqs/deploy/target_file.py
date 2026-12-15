@@ -288,6 +288,16 @@ def changed(before: str, after: str) -> list[dict]:
     ]
 
 
+def _holds_float_or_time(value: object) -> bool:
+    """A float, date or time - itself or inside a list or inline table: TOML
+    would write `[1.10]` back as `[1.1]` (UQS-9)."""
+    if isinstance(value, float | datetime.date | datetime.time):
+        return True
+    if isinstance(value, list):
+        return any(map(_holds_float_or_time, value))
+    return isinstance(value, dict) and any(map(_holds_float_or_time, value.values()))
+
+
 def parse_value(text: str) -> object:
     """A value given on the command line: a TOML value when it is one
     (`20`, `true`, `["a", "b"]`, `"quoted"`), else the text itself, so
@@ -299,7 +309,7 @@ def parse_value(text: str) -> object:
         value = tomllib.loads(f"v = {text}")["v"]
     except tomllib.TOMLDecodeError:
         return text
-    if isinstance(value, float | datetime.date | datetime.time):
+    if _holds_float_or_time(value):
         return text
     if isinstance(value, int) and not isinstance(value, bool):
         # only as TOML writes it back: `+5` and `-0` would come back `5` and `0` (#3251)
