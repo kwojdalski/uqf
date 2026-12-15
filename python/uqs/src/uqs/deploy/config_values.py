@@ -38,7 +38,7 @@ def absolute(name: str, value: str | None) -> str | None:
     if value is None:
         return None
     value = re.sub("/+", "/", value).rstrip("/")
-    if not DEST.fullmatch(value) or "/../" in f"{value}/":
+    if not DEST.fullmatch(value) or "/../" in f"{value}/" or posixpath.normpath(value) == "/":
         raise ValueError(
             f"{name} {value!r} must be an absolute path of letters, digits and . _ - /"
         )

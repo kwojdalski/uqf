@@ -69,7 +69,7 @@ MatchOpt = Annotated[
 def _human_bytes(size: int) -> str:
     value = float(size)
     for unit in ("B", "K", "M", "G"):
-        if value < 1024 or unit == "G":
+        if round(value, 1) < 1024 or unit == "G":
             return f"{value:.0f}{unit}" if unit == "B" else f"{value:.1f}{unit}"
         value /= 1024
     return f"{value:.1f}G"

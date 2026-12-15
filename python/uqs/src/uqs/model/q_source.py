@@ -17,6 +17,13 @@ _OPEN = "([{"
 _CLOSE = ")]}"
 
 
+def q_lines(source: str) -> list[str]:
+    """`source`'s lines as q splits them: at a line feed, a carriage return or both, and
+    NOT at a form feed or U+2028, which `str.splitlines()` also splits at (UQS2-5)."""
+    lines = re.split(r"\r\n|[\n\r]", source)
+    return lines[:-1] if lines[-1] == "" else lines
+
+
 def _strip_trailing_comment(line: str, in_string: bool) -> tuple[str, bool]:
     """`line` up to its comment, and whether a string is still open after it.
 
@@ -46,7 +53,7 @@ def code_lines(source: str) -> list[tuple[int, str]]:
     that held nothing but a comment is listed empty."""
     kept: list[tuple[int, str]] = []
     in_block = in_string = False
-    for number, line in enumerate(source.splitlines(), start=1):
+    for number, line in enumerate(q_lines(source), start=1):
         bare = line.rstrip()
         if not in_string:
             if in_block:
@@ -73,7 +80,7 @@ def strip_q_comments(source: str) -> str:
     comment as code shifted a declaration's values, and an unclosed bracket in
     one broke every uqs command at import.
     """
-    lines = source.splitlines()
+    lines = q_lines(source)
     return "\n".join(
         code for number, code in code_lines(source) if code.strip() or not lines[number - 1].strip()
     )
