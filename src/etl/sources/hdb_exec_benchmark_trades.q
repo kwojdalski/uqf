@@ -9,8 +9,9 @@
 /                           reversion after it - as the latest book of each venue at or before the instant, read where the partitions are memory-mapped
 /                           (.qetl.mapped): memory stays proportional to the prints, never to the books. A supporting input: context, never cut to the window
 / .
-/ The window is on the print's source_time, the clock it is judged on, not the plant's `time` the HDB is partitioned by, so each query reads one date
-/ either side. A print with no source_time is in no window; the live job does not keep it either (.qpipe.transform.exec_benchmark.keep).
+/ The window is on the print's source_time, the clock it is judged on, not the plant's `time` the HDB is partitioned by, so the query reads the dates the window maps to through the calendar in force, and a neighbor
+/ partition only when its own range of the filter column reaches into the window (.qetl.io.partition_span, .qetl.io.hdb_dates): a lag of
+/ either sign up to a day is found without being assumed, one beyond a day is missed, as the old blanket day missed it. A print with no source_time is in no window; the live job does not keep it either (.qpipe.transform.exec_benchmark.keep).
 / .
 / COMPLETE THROUGH the instant the books reach less the furthest horizon (and the newest print): a window ending at or before it has every book its prints
 / are judged against, which is what makes a re-derived window the live job's.
@@ -42,9 +43,10 @@
 / @param range_to exclusive upper bound
 / @return `crypto_public_trades`market_data!(the window's trades; the books they need)
 .qpipe.source.hdb_exec_benchmark_trades.query:{[h;range_from;range_to]
-    trades:.qetl.source.ipc[h;{[from_ts;to_ts]
+    trades:.qetl.source.ipc_span[h;{[from_ts;to_ts;span;prune]
+        ds:prune[`crypto_public_trades;`source_time;from_ts;to_ts;span];
         r:`source_time xasc select source_time, venue, sym, side, price, size, trade_id from `crypto_public_trades
-            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts;
+            where date in ds, source_time>=from_ts, source_time<to_ts;
         flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
       };range_from;range_to];
     / not a print the live job would not keep

@@ -41,9 +41,10 @@
 / @param to_ts exclusive upper bound
 / @return the fills by source_time
 / @private
-.qpipe.source.hdb_exec_benchmark_history.rows:{[from_ts;to_ts]
+.qpipe.source.hdb_exec_benchmark_history.rows:{[from_ts;to_ts;span;prune]
+    ds:prune[`executions;`source_time;from_ts;to_ts;span];
     r:`source_time xasc select source_time, venue, sym, side, size, price, fill_id, clock from `executions
-        where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, clock=`venue;
+        where date in ds, source_time>=from_ts, source_time<to_ts, clock=`venue;
     flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
 
 / The window's day, the days before it, the orders of all of them, the books at their placements, and this process's declarations.
@@ -53,8 +54,8 @@
 / @return `executions`history_before`fill_orders`market_data`declared!(...)
 .qpipe.source.hdb_exec_benchmark_history.query:{[h;range_from;range_to]
     back:(.qpipe.source.hdb_exec_benchmark_history.days-1)*1D;
-    day:.qetl.source.ipc[h;.qpipe.source.hdb_exec_benchmark_history.rows;range_from;range_to];
-    before:.qetl.source.ipc[h;.qpipe.source.hdb_exec_benchmark_history.rows;range_from-back;range_from];
+    day:.qetl.source.ipc_span[h;.qpipe.source.hdb_exec_benchmark_history.rows;range_from;range_to];
+    before:.qetl.source.ipc_span[h;.qpipe.source.hdb_exec_benchmark_history.rows;range_from-back;range_from];
     both:day,before;
     declared:.qpipe.transform.exec_benchmark.declared[];
     none:`executions`history_before`fill_orders`market_data`declared!(day;before;.qpipe.source.hdb_exec_benchmark_history.supporting`fill_orders;.qpipe.source.hdb_exec_benchmark_history.supporting`market_data;declared);

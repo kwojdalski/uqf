@@ -25,6 +25,7 @@ SOURCES = sorted((repo_root() / "src" / "etl" / "sources").glob("*.q"))
 TRACED = (
     ".qetl.source.ipc[",
     ".qetl.source.ipc_call[",
+    ".qetl.source.ipc_span[",
     ".qetl.source.local[",
     ".qetl.source.csv[",
     ".qetl.io.odbc.run_sql[",

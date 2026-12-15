@@ -125,6 +125,7 @@
 if[not ()~key `:lib/unparse/unparse.q; system "l lib/unparse/unparse.q"];
 \l src/etl/core/qsql_text.q
 \l src/etl/core/source_fetch.q
+\l src/etl/core/partition_span.q
 \l src/etl/core/source_hdb_read.q
 \l src/etl/core/source_csv.q
 \l src/etl/core/source_fills.q
