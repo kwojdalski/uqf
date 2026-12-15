@@ -117,6 +117,23 @@ Two registry facts that changed under you, and that a job no longer states:
   helpers by full path too; `.qt.support` and `.qt.fixture.*` are the reserved
   homes of helpers and doubles (tests/lib/discovery.q has the rules).
 
+## Markout performance
+
+Performance is the first priority for markout code: memory mapping, then speed.
+
+- Book and market data stay memory-mapped: date-only selects, the `.qetl.mapped`
+  search (or `aj` on mapped parts), depth read only at matched rids, persisted
+  pointers and locators.
+- Never build a candidate table with a `where` beyond the date, `xasc`, `raze`
+  or `update`, and never loop per target in interpreted q.
+- Never read a book through `.qetl.source.local_read` or any whole-window read.
+  Run the mapped search locally through `.qetl.source.hdb_call`, or on the HDB
+  over IPC. The opt-in `.qetl.mapped.window_fallback` (`allow_window_fallback`,
+  off by default) is a last resort and the only exception.
+- Memory scales with the probes, never with the market.
+- The `markout_mapped` gate (`check.py markout-mapped`) enforces this. A change
+  that regresses it needs a benchmark.
+
 ## The requirements that bite
 
 - **Publish before you claim.** Coverage is staged only after the publication it

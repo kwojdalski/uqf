@@ -15,6 +15,10 @@ text of the code on the markout's path:
   (`select date from market_data where date within ...`) and nothing else.
 * a select of `market_data` with no `where` at all: every partition is read. Only a
   select that lists the dates (`select date from market_data`) may leave it out.
+* a whole-window read of a book: `.qetl.source.local_read` (every row of the window, decoded into
+  the heap) or an `aj` whose right-hand table was built by `raze` across partitions. The mapped
+  search runs on HDB files too - `.qetl.source.hdb_call` locally, the HDB over IPC (#3488) - so the
+  fallback has no excuse.
 * a depth column. A markout prices from the flat top of book (`bid`, `ask`); a ladder
   (`bid_prices`, `ask_prices`, `bid_sizes`, `ask_sizes`) is a nested column the select would
   copy, and `.qf.mkt.top_sides` is what read it. The depth reader (`depth_at`, in
@@ -322,6 +326,36 @@ def _selects(rel: str, text: str, table: str) -> list[str]:
     return found
 
 
+_WINDOW_READ = re.compile(r"\blocal_read\b")
+_RAZED = re.compile(r"^\s*(\w+)\s*:\s*raze\b")
+_AJ = re.compile(r"\baj0?\s*\[[^\]]*;\s*(\w+)\s*\]")
+_REMEDY = (
+    "run the .qetl.mapped search where the partitions are mapped: through "
+    ".qetl.source.hdb_call locally, or on the HDB over IPC"
+)
+
+
+def _whole_window(rel: str, text: str) -> list[str]:
+    """A book read that puts the whole window in the heap: local_read, or `aj` over a
+    table `raze`d across partitions (#3553)."""
+    found: list[str] = []
+    lines = code(text)
+    razed = {m.group(1) for _, ln in lines if (m := _RAZED.match(ln))}
+    for n, line in lines:
+        if _WINDOW_READ.search(line):
+            found.append(
+                f"{rel}:{n}: local_read is a whole-window read: every row of the window is "
+                f"decoded into the heap - {_REMEDY}"
+            )
+        for m in _AJ.finditer(line):
+            if m.group(1) in razed:
+                found.append(
+                    f"{rel}:{n}: aj over `{m.group(1)}`, built by raze across partitions - "
+                    f"the candidates are copied into the heap: {_REMEDY}"
+                )
+    return found
+
+
 def _read(root: Path, rel: str, found: list[str]) -> str | None:
     """A listed file's text, or None with a finding when it is not there."""
     f = root / rel
@@ -363,8 +397,10 @@ def problems(
                     "top of book (bid, ask) and never reads a ladder or calls the depth reader"
                 )
         found += _selects(rel, text, "market_data")
+        found += _whole_window(rel, text)
     for rel in book_path or ():
         text = _read(root, rel, found)
         if text is not None:
             found += _selects(rel, text, "crypto_book")
+            found += _whole_window(rel, text)
     return found

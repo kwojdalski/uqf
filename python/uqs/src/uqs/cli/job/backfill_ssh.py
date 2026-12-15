@@ -7,7 +7,7 @@ from __future__ import annotations
 from contextlib import AbstractContextManager
 from pathlib import Path
 
-from uqs.attach import backfill_remote
+from uqs.attach import backfill_remote, ship_writer
 from uqs.deploy import control, inspection, tunnel
 from uqs.paths import UqsError
 from uqs.stack import run_modes
@@ -18,10 +18,22 @@ def split(writer: str, *, wait: bool, mode: str) -> tuple[str, str | None]:
     is not waited on: the tunnel lasts only as long as the command, and a run left behind would
     lose its writer. A plan or validate run opens none."""
     found, dest = backfill_remote.split_writer(writer)
+    if ship_writer.is_ship(found) and not wait and mode not in run_modes.READ_ONLY_MODES:
+        raise UqsError(
+            "--writer [USER@]HOST:/PATH needs --wait: this command ships the spool and imports "
+            "it, and a run left behind would leave it on this machine"
+        )
     if dest and not wait and mode not in run_modes.READ_ONLY_MODES:
         raise UqsError("--writer ssh://... needs --wait: the ssh tunnel lasts only as long as "
                        "this command, and a run left behind would lose its writer")  # fmt: skip
     return found, dest
+
+
+def refuse_ship(root: Path, writer: str) -> None:
+    """A shipped backfill (`--writer [USER@]HOST:/PATH`) writes the stack through ssh, so an
+    inspection-only target is refused before any ssh or run (#3548)."""
+    to = ship_writer.parse(writer)
+    inspection.refuse(root, "`uqs job backfill --writer USER@HOST:/PATH`", ssh=to.ssh, dest=to.root)
 
 
 def forward(root: Path, dest: str, writer: str) -> AbstractContextManager[int]:

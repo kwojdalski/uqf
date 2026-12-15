@@ -49,6 +49,8 @@ from uqs.attach import (
     forced_spelling,
     run_log_retention,
     service,
+    ship_state,
+    ship_writer,
 )
 from uqs.attach.backfill import (
     Destination,
@@ -102,6 +104,10 @@ def split_writer(text: str) -> tuple[str, str | None]:
     """--writer as typed -> (HOST:PORT, ssh destination or None). `ssh://[USER@]HOST:PORT` is
     HOST:PORT reached through an ssh forward to [USER@]HOST (#3544): the user is how to get
     there, not which writer it is, so coverage and run records name HOST:PORT either way."""
+    if ship_writer.is_ship(text):
+        ship_writer.parse(text)  # refused here when malformed
+        return text.strip(), None
+    ship_writer.refuse_relative(text)
     if "://" not in text:
         return text, None
     scheme, _, rest = text.strip().partition("://")
@@ -138,7 +144,8 @@ def remote_plan(
     """The extractor's plan: the destination named, the windows against this
     machine's coverage, and the refusals that need no stack. The stack-side
     admission - writers, readers, the fence - is the receiver's."""
-    parse_writer(writer)
+    if not ship_writer.is_ship(writer):
+        parse_writer(writer)
     dest = (
         forced_destination(paths, attachment, worker, writer, attach_root)
         if force
@@ -212,6 +219,7 @@ def launch_remote(
     attach_root: Path | None = None,
     ipc: Ipc | None = None,
     connect: str | None = None,
+    spool: Path | None = None,
 ) -> tuple[Launched, dict[str, Any]]:
     """Start the extractor: the runner with -writer, after the remote plan. With
     `force` the runner gets -force and writes through the process at `writer`
@@ -220,7 +228,8 @@ def launch_remote(
     A forced run is recorded with its `reason` in backfill_audit's log before the runner is
     started, and refused - nothing started - when it cannot be (#2928).
     `connect` is the HOST:PORT the runner dials when that is not `writer` (an ssh forward's
-    local end, #3544); everything recorded - coverage, notes, audit - still names `writer`."""
+    local end, #3544); everything recorded - coverage, notes, audit - still names `writer`.
+    `spool` (#3548) keeps each message there instead of sending it, in a throwaway state dir."""
     if force and not (reason or "").strip():
         raise UqsError(
             f"--override {backfill_forced.ANY_WRITER} needs a --reason: it is recorded before "
@@ -259,6 +268,7 @@ def launch_remote(
             "-destid", dest.identity, "-attachment", dest.attachment, "-owner", str(owner),
             "-writer", writer, "-writer_user", att.stack.user,
             *(["-writer_connect", connect] if connect else []),
+            *(["-spool", str(spool)] if spool else []),
             *(["-force", "-force_hdb", att.storage.hdb_dir or "_own_"] if force else []),
             *forced_bound,
         ]  # fmt: skip
@@ -269,7 +279,7 @@ def launch_remote(
         # the receiver's password goes to the child by environment, never by command line
         env = {
             **os.environ,
-            "UQF_STATUS_DIR": str(dest.state_dir),
+            "UQF_STATUS_DIR": str(ship_state.scratch(dest, spool) if spool else dest.state_dir),
             WRITER_PASSWORD_ENV: att.stack.password(),
         }
         # a forced write is on record, durably, before the runner exists to write (#2928)

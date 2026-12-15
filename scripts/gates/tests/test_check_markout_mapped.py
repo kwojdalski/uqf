@@ -323,3 +323,23 @@ def test_an_earlier_date_listing_does_not_clear_a_later_multi_date_select(tmp_pa
     line = _MULTI.format(_LISTING.format(listed))
     out = _problems(tmp_path, line + "\n")
     assert len(out) == 1 and "market_data selected with `where date" in out[0], out
+
+
+def test_a_whole_window_read_is_refused_and_names_the_mapped_search(tmp_path):
+    out = _problems(tmp_path, ".x.f:{[h] .qetl.source.local_read[h;`market_data;a;b]}\n")
+    assert len(out) == 1 and "local_read" in out[0] and ".qetl.source.hdb_call" in out[0]
+
+
+def test_aj_over_a_table_razed_across_partitions_is_refused(tmp_path):
+    text = ".x.f:{[p;ds]\n    c:raze {[d] select from t} each ds;\n    aj[`sym`time;p;c]}\n"
+    out = _problems(tmp_path, text)
+    assert len(out) == 1 and "raze across partitions" in out[0]
+
+
+def test_aj_over_a_table_not_razed_is_not_refused(tmp_path):
+    assert _problems(tmp_path, ".x.f:{[p;c] aj[`sym`time;p;c]}\n") == []
+
+
+def test_the_opt_in_fallback_helper_is_allowed(tmp_path):
+    text = ".x.f:{[a] .qetl.mapped.window_fallback a}\n"
+    assert _problems(tmp_path, text) == []
