@@ -25,7 +25,7 @@ _SCRIPT = """.tz.t:([] timezoneID:`GMT`GMT; gmtDateTime:1970.01.01D 2099.01.01D;
 / GMT only: no adjustment, so TorQ 6's local-time getroll needs no timezone.q
 .tz.lg:{[tz;z] z};.tz.gl:{[tz;z] z};
 system "l ",getenv`UQS_EODTIME_Q;
-/ a TorQ 5 stack: eodtime.q's getroll as it was before 6.0, which asks adjtime and has no .tz.lg
+/ a TorQ 5 stack: eodtime.q's getroll as it was before 6.0, which asks adjtime
 if[`5=`$getenv`UQS_FAKE_ROLL_MODEL;
   .eodtime.getroll:{[p]
     z:.eodtime.rolltimeoffset-.eodtime.adjtime[p];
@@ -82,6 +82,6 @@ def test_next_roll_is_the_live_roll_not_the_one_from_process_start(q_binary, tmp
 
 def test_the_roll_model_is_read_from_the_stacks_own_getroll(q_binary, tmp_path: Path):
     """#3551: dependency.csv says 5.2.12 on TorQ 5 and 6 alike, so the stack's getroll is asked:
-    the vendored one (TorQ 6, local time through .tz.lg) answers 6, TorQ 5's text answers 5."""
+    the vendored one (TorQ 6, which never asks adjtime) answers 6, TorQ 5's text answers 5."""
     assert _state(q_binary, tmp_path / "a", "6")["roll_model"] == "6"
     assert _state(q_binary, tmp_path / "b", "5")["roll_model"] == "5"

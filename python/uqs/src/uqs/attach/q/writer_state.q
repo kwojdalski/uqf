@@ -43,11 +43,12 @@
   string "j"$@[{.eodtime.adjtime .z.p};::;{0D}];
   string "j"$g[`.eodtime.dailyadj;0D];
   s @[{.eodtime.getday .z.p};::;{0Nd}]);
- / the roll model (#3551): TorQ 6's getroll works in the zone's local time and says so in its source
- / (.tz.lg); TorQ 5's does not. The lambda's source (last value: -3! cuts a long one) is asked rather than a version, because dependency.csv
- / reports 5.2.12 on both, and rather than a probe call because a call needs the stack's own data.
- / A getroll that cannot be read answers 5, the model a calendar without the field has.
- cal[`roll_model]:string 5+@[{0<count ss[last value .eodtime.getroll;".tz.lg"]};::;0b];
+ / the roll model (#3551): TorQ 5's getroll asks .eodtime.adjtime, TorQ 6's works in local time through
+ / .tz.lg and never does. So adjtime is swapped for one that throws, getroll is called, and adjtime is put
+ / back: a getroll that answers did not ask it (6). dependency.csv reports 5.2.12 on both, and the source text
+ / is not read because an engine's `value` of a lambda need not end in it. Anything unreadable answers 5,
+ / the model a calendar without the field has.
+ cal[`roll_model]:string 5+@[{o:.eodtime.adjtime;.eodtime.adjtime:{[p] '"probe"};r:@[.eodtime.getroll;.z.p;{[e] `probe}];.eodtime.adjtime:o;-12h=type r};::;0b];
  cal[`rolltimezone`datatimezone]:(s g[`.eodtime.rolltimezone;`];s g[`.eodtime.datatimezone;`]);
  ext:()!();
  if[pt~`wdb;

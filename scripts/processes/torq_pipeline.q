@@ -507,7 +507,8 @@ roll_boundary:{[began;adjs;offset]
 / at the PREVIOUS roll, so a 17:00 New York roll ran at 22:00 UTC on 2026-03-08
 / where the rules said 21:00. TorQ 6 computes it in the zone's local time, so the
 / offset at began is the one the roll used and the day-before candidate is not asked.
-/ The plant says which it is: a getroll that mentions .tz.lg is TorQ 6's (#3551).
+/ The plant says which it is (#3551): TorQ 5's getroll asks adjtime and TorQ 6's does not, so a getroll that
+/ answers while adjtime throws is TorQ 6's; an unreadable plant is taken as TorQ 5.
 / Only a plant that keeps no log record (none
 / opened, or a plain tickerplant) falls back to the next roll less a day, moved
 / by the zone's offset change across it (#3261).
@@ -515,7 +516,7 @@ roll_boundary:{[began;adjs;offset]
 / @return a timestamp
 / @eg .qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D;0Np;0D 0D;0D)}  / 2026.10.10D00:00:00.000000000
 plant_roll:{[h]
-    r:h"{[n] began:@[{[u] m:.stpm.metatable; $[count m; (min m`start)-.eodtime.dailyadj; 0Np]};::;0Np]; adj:{[t] exec adjustment from .tz.t asof `timezoneID`gmtDateTime!(.eodtime.rolltimezone;t)}; (n;adj each (n;n-1D);began;$[null began; 0D 0D; adj each (began;$[0<count ss[last value .eodtime.getroll;\".tz.lg\"];began;began-1D])];@[value;`.eodtime.rolltimeoffset;0D])} .eodtime.nextroll";
+    r:h"{[n] began:@[{[u] m:.stpm.metatable; $[count m; (min m`start)-.eodtime.dailyadj; 0Np]};::;0Np]; adj:{[t] exec adjustment from .tz.t asof `timezoneID`gmtDateTime!(.eodtime.rolltimezone;t)}; (n;adj each (n;n-1D);began;$[null began; 0D 0D; adj each (began;$[@[{o:.eodtime.adjtime;.eodtime.adjtime:{[p] '\"probe\"};r:@[.eodtime.getroll;.z.p;{[e] `probe}];.eodtime.adjtime:o;-12h=type r};::;0b];began;began-1D])];@[value;`.eodtime.rolltimeoffset;0D])} .eodtime.nextroll";
     $[null r 2; (r[0]-1D)+r[1;0]-r[1;1]; roll_boundary[r 2;r 3;r 4]]}
 
 / Scratch for earlier_days: one log's messages, and the span's.
