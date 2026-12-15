@@ -518,7 +518,7 @@
 / Private: the group-by dictionary of a lots/matches rollup, and the refusal that keeps it honest.
 / A group_cols without sym over a table of several syms would add different pairs (and a long to a short)
 / into one qty/price/pnl, the mistake run refuses for `by (#2530, #3538). An empty group_cols is one book,
-/ spelled as an explicit empty dictionary: `{x!x} ()` is a bare 'type on PeachQ.
+/ spelled 0b, the no-by form: `()!()` (and `{x!x} ()`) is a bare 'type on PeachQ.
 / @private
 .qf.exec.rollup_groups:{[fn;t;group_cols]
     g:(),group_cols;
@@ -526,7 +526,7 @@
         syms:distinct t`sym;
         if[1<count syms;
             '(string fn),": group_cols without sym would add ",(", " sv string syms)," into one row - add sym to group_cols"]];
-    $[count g; g!g; ()!()]}
+    $[count g; g!g; 0b]}
 
 / The book the open lots add up to: signed quantity and weighted-average
 / price per bucket.
