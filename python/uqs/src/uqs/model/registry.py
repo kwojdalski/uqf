@@ -198,7 +198,13 @@ def read_port_lock(root: Path) -> dict[str, int]:
     if not path.is_file():
         raise FileNotFoundError(f"{PROCESS_PORTS_FILE} is missing - it is committed; restore it")
     rows = (line for line in path.read_text().splitlines() if not line.startswith("#"))
-    locked = {row["procname"]: int(row["offset"]) for row in csv.DictReader(rows)}
+    entries = [(row["procname"], int(row["offset"])) for row in csv.DictReader(rows)]
+    if repeated := sorted({n for n, _ in entries if [m for m, _ in entries].count(n) > 1}):
+        raise ValueError(
+            f"{PROCESS_PORTS_FILE} lists {', '.join(repeated)} more than once - one row per "
+            "process: the later row would replace the earlier and its offset could be reused"
+        )
+    locked = dict(entries)
     if not locked:
         raise ValueError(f"{PROCESS_PORTS_FILE} holds no processes - restore it from git")
     return locked
