@@ -303,3 +303,13 @@
     r:.qf.px.forward_date[2026.09.22;2026.10.23D00:00;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions];
     e:.qf.px.forward_date[2026.09.22;2026.10.23;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions];
     .qunit.assertEquals[r`date; e`date; "the timestamp is its date"]};
+
+/ #3538 QL-5: a float month count gave a nonsense date (2000.10.16); QL-6: n:0W never returned.
+.qt.qf.px.calendar.test_add_months_takes_whole_months_only:{[t]
+    .qunit.assertEquals[.qf.px.add_months[2024.01.31;1];2024.02.29;"2024 is a leap year: Jan 31 + 1 month is Feb 29"];
+    .qunit.assertEquals[.qf.px.add_months[2024.01.31;1.0];2024.02.29;"a whole float is the same month count"];
+    .qunit.assertThrows[.qf.px.add_months[2024.01.31;];1.5;"add_months: n must be a whole number of months*";"half a month"];
+    .qunit.assertThrows[.qf.px.add_months[2024.01.31;];0n;"add_months: n must be a whole number of months*";"a null count"]};
+
+.qt.qf.px.calendar.test_add_business_days_refuses_an_unreachable_count:{[t]
+    .qunit.assertThrows[.qf.px.add_business_days[2026.09.17;;`EUR`USD;.qt.qf.px.calendar.no_holidays[];`sat`sun];0W;"add_business_days: n must not exceed 36500*";"infinity would loop forever"]};

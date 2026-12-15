@@ -111,12 +111,14 @@
 / @param w a window with time and mid
 / @param p sub (the sub-window width, 10 seconds), step, start and end
 / @return one float (vol), null with fewer than three whole sub-windows
-/ @throws error when sub is not a positive timespan
+/ @throws error when sub is not a positive timespan or not a multiple of step
 / @eg .qf.mkt.vol_volvol[([] time:2026.09.17D10:00:00+1000000000*til 7;mid:100f*exp 0 0.03 0.07 0.13 0.21 0.24 0.28);enlist[`sub]!enlist 0D00:00:02]  -> 0.02886751
 .qf.mkt.vol_volvol:{[w;p]
     q:.qf.mkt.vol_params[`volvol;w;p];
     .qf.mkt.vol_clock_params[`volvol;q;`calendar];
     .qf.util.param_span[`vol;`volvol;q;`sub];
+    / returns sit on the step grid: a sub that is not a multiple of step cuts buckets of unequal size, and a constant-vol path then reads as unsteady (#3538)
+    if[0<("j"$q`sub) mod "j"$q`step; '"vol_volvol: param sub must be a multiple of step"];
     if[.qf.mkt.vol_thin[`volvol;w]; :0n];
     tr:.qf.mkt.vol_timed_returns[w;q];
     if[0=count tr; :0n];
