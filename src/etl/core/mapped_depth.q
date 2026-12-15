@@ -56,7 +56,7 @@
     {[o;tob;n]
         expr:first exec expr from .qetl.plant.conditions where table=`market_data, name=n;
         if[count miss:.qetl.plant.condition_reads[`market_data;expr] except cols tob; '"mapped: the books lack ",(", " sv string miss),", which condition ",string[n]," reads"];
-        ptr:.qetl.mapped.pointer[.qetl.mapped.plain each tob each -1_o;.qetl.plant.condition_ok[tob;expr]];
+        ptr:.qetl.mapped.pointer[tob each -1_o;.qetl.plant.condition_ok[tob;expr]];
         @[tob;.qetl.plant.pointer_col n;:;ptr]}[o]/[tob;todo]}
 
 / The columns market_data holds a list of per row: the ladders, read through a rid and never searched.
