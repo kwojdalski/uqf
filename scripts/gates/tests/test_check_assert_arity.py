@@ -30,6 +30,12 @@ def test_a_forgotten_message_is_a_projection_named_by_file_and_line():
     ]
 
 
+def test_a_space_before_the_bracket_does_not_hide_a_short_call():
+    """#3542 SC-4."""
+    found = gate.file_problems("t.q", "    .qunit.assertEquals [count p;12];\n")
+    assert len(found) == 1 and "given 2 argument(s), takes 3" in found[0]
+
+
 def test_a_forgotten_argument_to_assert_throws_is_found():
     src = '.qunit.assertThrows[{f x};"boom*";"refused"]'
     assert len(gate.file_problems("t.q", src)) == 1

@@ -190,3 +190,9 @@
     .qunit.assertEquals[r4`rows_published;cases;"a new window runs and publishes its rows"];
     .qunit.assertTrue[(2<=count distinct t4`run_id) and not any null t4`run_id;"each run is under the framework's own identity, never null"];
     .qunit.assertTrue[(count select from t4 where time=2026.09.02D00:00:00.000000000)=cases;"the next window's rows are all there"]};
+
+.qt.qpipe.job.q_benchmark.test_two_large_float_answers_do_not_hash_alike:{[t]
+    h:.qpipe.source.q_benchmark.child.hash;
+    .qunit.assertTrue[not (h 1e13)~h 2e13;"1e6*x saturated a long for both, so they hashed alike (#3543)"];
+    .qunit.assertTrue[not (h 1e13 1f)~h 2e13 1f;"and in a list"];
+    .qunit.assertEquals[h 1.0000001e0;h 1.0000002e0;"floats equal to 1e-6 still hash alike"]};

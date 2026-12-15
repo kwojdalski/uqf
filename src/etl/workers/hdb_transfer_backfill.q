@@ -27,7 +27,10 @@
 / @eg key .qpipe.job.hdb_transfer_backfill.facts ([] sym:`EURUSD`AAPL; notional:1e6 5e3)  ->  `rows`syms`notional_USD`notional_unknown
 .qpipe.job.hdb_transfer_backfill.facts:{[batch]
     if[0=count batch; :(enlist `window)!enlist "empty window"];
-    quote:{x!{@[{(.qf.px.ccy_pair_legs x)`quote};x;{[e] `unknown}]} each x} distinct batch`sym;
+    / a 6-letter sym is a pair only when its quote is a currency the library knows: ABCDEF is not (#3542 SC-10)
+    known:(key .qf.px.pip_size_by_quote),.qf.px.pip_size_default_quotes;
+    pairq:{[known;s] q:@[{(.qf.px.ccy_pair_legs x)`quote};s;{[e] `unknown}]; $[q in known; q; `unknown]};
+    quote:(distinct batch`sym)!pairq[known] each distinct batch`sym;
     / group, not exec ... by: PeachQ's exec-by returns a keyed table, not a dictionary
     n:sum each batch[`notional] group quote batch`sym;
     (`rows`syms,`$"notional_",/:string key n)!(count batch;count distinct batch`sym),value n}

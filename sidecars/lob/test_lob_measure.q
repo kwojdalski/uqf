@@ -149,6 +149,28 @@
     delete market_data from `.;
     .qunit.assertEquals[.qpipe.source.hdb_lob_book.complete_through[{2026.09.17D10:00:25}];2026.09.17D10:00:25;"the newest book the HDB holds"]};
 
+.qt.qpipe.job.hdb_lob_measure_backfill.test_a_window_with_no_books_is_offered_the_book_in_force:{[t]
+    lo:2026.09.17D12:00:00;
+    / the fixture's prior book is at 09:59:58: move it to 2s before lo, and then to 10 minutes before it
+    f:.qpipe.source.hdb_lob_book.fixture[];
+    near:update source_time:lo-0D00:00:02, time:lo-0D00:00:02 from f`books_before;
+    old:update source_time:lo-0D00:10, time:lo-0D00:10 from f`books_before;
+    q:{[b;lo] `market_data set update date:`date$source_time from b; r:.qpipe.source.hdb_lob_book.query[{value x};lo;lo+0D01]; delete market_data from `.; r};
+    r:q[near;lo];
+    .qunit.assertEquals[r`market_data;near;"the book 2s before the start is the window's primary input, with its own source_time (#3543)"];
+    .qunit.assertEquals[r`books_before;near;"and still the history"];
+    .qunit.assertEquals[count (q[old;lo])`market_data;0;"a book older than max_age is stale and not carried"];
+    .qunit.assertEquals[count (q[0#near;lo])`market_data;0;"the first hour, with no prior book, has nothing"];
+    .qunit.assertEquals[(q[near,f`market_data;2026.09.17D10:00:00])`market_data;select from f`market_data;"a window with books of its own is unchanged"]};
+
+.qt.qpipe.job.hdb_lob_measure_backfill.test_a_carried_book_gives_the_hour_start_rows_in_its_hours_window:{[t]
+    f:.qpipe.source.hdb_lob_book.fixture[];
+    ser:.qpipe.job.hdb_lob_measure_backfill.series;
+    out:ser[f`books_before;f`books_before];
+    .qunit.assertTrue[0<count out;"a carried book yields rows"];
+    .qunit.assertEquals[min out`as_of;2026.09.17D10:00:00;"from the hour start, the first grid point (#3543)"];
+    .qunit.assertEquals[count ser[0#f`books_before;f`books_before];0;"no book and nothing before it: nothing"]};
+
 / ------------------------------------------------------------------------------------------------------------- live and twin, row for row
 
 / n one-level-to-three-level books of one sym on one source, `step` apart from `from_ts`, with the mid on the library tests' walk shifted by `lag`.

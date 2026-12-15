@@ -504,6 +504,15 @@ def diff_surfaces(a: dict[str, Any], b: dict[str, Any], a_name: str, b_name: str
         elif xa[name] != xb[name]:
             fields = [f for f in xa[name] if xa[name][f] != xb[name].get(f)]
             lines.append(f"\n## Transport differs: {name} ({', '.join(fields)})")
+    # Registration order is part of the contract (transports.csv keeps it), and the
+    # comparison above is by name: a reordering alone differed in nothing (#3542 GEN-5).
+    order_a = [n for n in (t["name"] for t in a.get("transports", [])) if n in xb]
+    order_b = [n for n in (t["name"] for t in b.get("transports", [])) if n in xa]
+    if order_a != order_b:
+        lines.append(
+            f"\n## Transport order differs: {a_name} {', '.join(order_a)} -> "
+            f"{b_name} {', '.join(order_b)}"
+        )
 
     return lines
 

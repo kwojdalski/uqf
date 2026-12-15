@@ -60,3 +60,11 @@
     f:.qpipe.job.hdb_transfer_backfill.facts b;
     .qunit.assertEquals[f`notional_unknown;exec sum notional from b where sym=`AAPL;"the equity's notional, on its own"];
     .qunit.assertEquals[f`syms;4;"every sym is counted"]};
+
+/ #3542 SC-10: any 6-letter sym was split as a pair, so ABCDEF reported notional_DEF.
+.qt.qpipe.job.hdb_transfer_backfill.test_a_six_letter_sym_that_is_no_pair_is_unknown_not_a_quote_currency:{[t]
+    b:.qpipe.job.hdb_transfer_backfill.with_notional update sym:`EURUSD`USDJPY`ABCDEF`GBPUSD from .qpipe.source.hdb_transfer.fixture[];
+    f:.qpipe.job.hdb_transfer_backfill.facts b;
+    .qunit.assertEquals[f`notional_unknown;exec sum notional from b where sym=`ABCDEF;"ABCDEF's notional, on its own"];
+    .qunit.assertFalse[`notional_DEF in key f;"DEF is no currency"];
+    .qunit.assertTrue[`notional_JPY in key f;"a real quote currency still has its own fact"]};

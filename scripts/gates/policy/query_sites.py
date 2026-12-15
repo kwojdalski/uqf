@@ -66,7 +66,8 @@ _REMOTE = re.compile(r"(?<![\w.])\.(?:gw|dataaccess)\.\w+")
 #: A call on the road, up to the bracket that opens its arguments.
 _ROAD_CALL = re.compile(r"(?<![\w.])\.qetl\.query\.\w+\[")
 #: The head of a functional query: `?[` or `![` not preceded by an operand.
-_FUNCTIONAL = re.compile(r"(?<![\w.)\]}\"`])[?!]\[")
+#: A space before the bracket is the same call (#3542 SC-6).
+_FUNCTIONAL = re.compile(r"(?<![\w.)\]}\"`])[?!][ \t]*\[")
 
 
 def code(text: str) -> list[str]:

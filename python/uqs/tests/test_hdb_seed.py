@@ -248,6 +248,22 @@ def test_seeding_an_hdb_into_itself_is_refused_however_it_is_spelled(hdbs, tmp_p
     assert _tree(own) == before
 
 
+def test_the_script_refuses_one_hdb_however_its_directory_is_spelled(tmp_path):
+    """#3542 SC-12: seed.q compared the two roots as text, so `hdb1/` was not `hdb1`."""
+    (tmp_path / "hdb1").mkdir()
+    (tmp_path / "schema.q").write_text("")
+    q = q_interpreter()
+    if q is None:
+        pytest.skip("no q interpreter (QCMD)")
+    out = subprocess.run(
+        [str(q), str(ROOT / "scripts/hdb/seed.q"), "hdb1", "hdb1/", "schema.q",
+         "none", "none", "-", "plan", "-q"],
+        capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+        check=False, cwd=tmp_path,
+    )  # fmt: skip
+    assert out.returncode == 1 and "are the same HDB" in out.stderr + out.stdout
+
+
 def test_a_partition_already_there_is_skipped_unless_overwritten(hdbs):
     src, dst, _ = hdbs
     hdb_seed.seed(dst, src)

@@ -69,8 +69,12 @@ ARITY: dict[str, int] = {
 #: The files that define the assertions, not call them.
 DEFINERS = ("tests/lib/qunit.q",)
 
+#: `.qunit.assertEquals [x;y]` with a space is the same bracket call (#3542 SC-4): it is a
+#: projection when short of arguments, which never runs and passes.
 _CALL = re.compile(
-    r"(?<![\w.])(" + "|".join(re.escape(n) for n in sorted(ARITY, key=len, reverse=True)) + r")\["
+    r"(?<![\w.])("
+    + "|".join(re.escape(n) for n in sorted(ARITY, key=len, reverse=True))
+    + r")[ \t]*\["
 )
 
 

@@ -277,7 +277,7 @@ day_dir:{[root;plant;day]
 / @param dir the day's directory, as a file symbol or a string
 / @return a date, 0Nd when the name does not end in one
 / @eg .qtorq.dir_day `:/data/tplogs/stp1_2026.10.09  / 2026.10.09
-dir_day:{[dir] "D"$-10#string dir}
+dir_day:{[dir] "D"$-10#$[10h=type dir; dir; string dir]}
 
 / The logs of one plant day that hold any of the wanted tables, in the
 / order the plant opened them. The plant lists every log it opened that

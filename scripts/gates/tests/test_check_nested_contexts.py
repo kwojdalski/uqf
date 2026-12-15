@@ -54,6 +54,14 @@ def test_the_bracketed_command_fails_too(tmp_path):
     assert len(cnc.problems(root, ("src",))) == 2
 
 
+def test_the_parenthesized_and_value_spellings_fail_too(tmp_path):
+    """#3542 SC-3: `system("d ...")` and `value"\\\\d ..."` made the same switch and passed."""
+    root = _tree(
+        tmp_path, {"src/a.q": 'system("d .a.b");\nvalue"\\\\d .a.b";\nvalue "\\\\d .c.d";\n'}
+    )
+    assert len(cnc.problems(root, ("src",))) == 3
+
+
 def test_a_q_fence_in_a_document_is_read_and_prose_is_not(tmp_path):
     doc = "Say `\\d .a.b` in prose.\n\n```q\n\\d .a.b\nf:{x}\n```\n"
     root = _tree(tmp_path, {"docs/g.md": doc})
