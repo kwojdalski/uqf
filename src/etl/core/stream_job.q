@@ -339,7 +339,7 @@
         if[not .qetl.declared.callable decl`on_timer;
             '"define: ",string[job],"'s on_timer must be a niladic function"];
         .qetl.job.stream.require_arity[job;`on_timer;decl`on_timer;1;"a niladic function (or one taking the tick)"]];
-    .qetl.job.stream.check_optional[job;decl];
+    .qetl.job.stream.check_optional[job;decl]; .qetl.job.stream.refuse_unowned_peer["define: ",string job;job;decl];
     .qetl.job.stream.check_replay[job;decl]; .qetl.twin.check_live[job;decl];
     / The TorQ plant sends end of day only to the handles that subscribed
     / (pubsub.q's allsubhandles), so a job subscribing to nothing - a feed, a
