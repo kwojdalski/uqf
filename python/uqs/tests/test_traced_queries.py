@@ -132,3 +132,26 @@ def test_a_name_assigned_from_something_else_on_the_line_is_not_a_handle():
     assert untraced_lines(POLL.format(name="fetch", body=body)) == []
     body = "n::count rows; m:f[a;b]; up:hopen 5000; .qetl.source.ipc[up;q]; n 1"
     assert untraced_lines(POLL.format(name="fetch", body=body)) == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '(hopen 5010)"select from t"',
+        'hopen[5010] "select from t"',
+        "h`f",
+        '(h)"select from t"',
+        "(h)({[c] c};cursor)",
+        '{[c;q] c q}[hopen 5000;"select from t"]',
+        'd:`c`n!(hopen 5000;1); d[`c]"select from t"',
+        'd[`c]:hopen 5000; d[`c]"select from t"',
+    ],
+)
+def test_a_handle_opened_inline_or_held_in_a_slot_is_checked(body):
+    """UQS-1 to UQS-4: an inline open, `h`f`, `(h)q`, a lambda parameter, a dict slot."""
+    assert len(untraced_lines(POLL.format(name="fetch", body=body))) == 1
+
+
+def test_a_handle_slot_used_through_the_traced_path_is_not_flagged():
+    body = "d[`c]:hopen 5000; .qetl.source.ipc[d[`c];q]; (h)"
+    assert untraced_lines(POLL.format(name="fetch", body=body)) == []

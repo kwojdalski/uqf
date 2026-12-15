@@ -272,7 +272,7 @@ def _history(paths: UqsPaths) -> Path:
 
 def _size(n: float) -> str:
     for unit in ("B", "KB", "MB", "GB"):
-        if abs(n) < 1024 or unit == "GB":
+        if round(abs(n), 1) < 1024 or unit == "GB":
             return f"{n:,.0f} {unit}" if unit == "B" else f"{n:,.1f} {unit}"
         n /= 1024
     return str(n)
