@@ -478,21 +478,22 @@
 / Close, as `failed, the in-flight rows of `worker` whose process is gone: a run of this host, not this
 / process's, whose pid no longer runs. Its process died without finishing, and the row would otherwise read
 / `running for good (#3239 COREC-5). The worker's next start calls it, from .qetl.job.bounded.record_orphan.
-/ A row of another host is left alone: its pid cannot be checked from here.
+/ A row of another host is left alone: its pid cannot be checked from here. A row of this process's pid that is not its current run is an orphan too.
 / @param worker the worker
 / @return the run ids closed
 / @eg .qetl.run.close_orphans `demo_deals_backfill
 .qetl.run.close_orphans:{[worker]
-    .qetl.run.under_lock[{[w]
+    .qetl.run.under_lock[{[w;cur]
         .qetl.run.init_runs[];
         .qetl.run.reload[];
-        r:select run_id, pid from .qetl.run.runs[] where worker=w, status=.qetl.run.in_flight, host=.z.h, pid<>.z.i;
-        ids:exec run_id from r where not .qetl.job.bounded.state.pid_alive each pid;
+        / this process's own pid is alive, but a row of it that is not its current run is a dead process's whose pid came round again (#3537 ETL-9)
+        r:select run_id, pid from .qetl.run.runs[] where worker=w, status=.qetl.run.in_flight, host=.z.h, not run_id=cur;
+        ids:exec run_id from r where (pid=.z.i) or not .qetl.job.bounded.state.pid_alive each pid;
         if[count ids;
             `etl_runs set update ended_at:.z.p, status:`failed from .qetl.run.runs[] where run_id in ids;
             .qetl.run.persist[]];
         ids};
-        enlist worker]}
+        (worker;.qetl.run.current[])]}
 
 / Abandon the current run without recording an outcome.
 / .
