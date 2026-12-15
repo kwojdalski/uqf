@@ -455,7 +455,7 @@ class CoverageParams(ChartParams):
         default="",
         title="End date",
         description="the last day shown, YYYY-MM-DD; empty for today (UTC)",
-        pattern=r"^(\d{4}-\d{2}-\d{2})?$",
+        pattern=r"^([0-9]{4}-[0-9]{2}-[0-9]{2})?$",
     )
 
     @field_validator("end")

@@ -46,9 +46,11 @@ _EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
 #: instant's own and moved it by up to a second. The date and time are
 #: separated by `T` (or a space), or by `D` as PeachQ's `.j.j` writes a q
 #: timestamp - `fromisoformat` reads that too, so without it here a status
-#: file PeachQ wrote was refused for its nine-digit fraction (#3344).
+#: file PeachQ wrote was refused for its nine-digit fraction (#3344). Any one
+#: non-digit separates them, as `fromisoformat` reads (`_` too): a fixed list
+#: let a nanosecond past it, dropped without a word (FE-6).
 _FRACTION = re.compile(
-    r"^(\d{4}-?(?:\d{2}-?\d{2}|W\d{2}(?:-?\d)?)[Tt D]\d{2}:?\d{2}:?\d{2})[.,](\d+)(.*)$"
+    r"^(\d{4}-?(?:\d{2}-?\d{2}|W\d{2}(?:-?\d)?)[^0-9]\d{2}:?\d{2}:?\d{2})[.,](\d+)(.*)$", re.ASCII
 )
 
 

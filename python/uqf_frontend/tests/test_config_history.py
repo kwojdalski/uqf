@@ -181,7 +181,7 @@ def test_history_list_show_and_diff(served, tmp_path):
     c.post(f"/services/box/config/pushes/{push}/close", json={"reported": []})
     listed = c.get("/services/box/config/pushes").json()
     assert [p["push_id"] for p in listed["pushes"]] == [push]
-    assert listed["pushes"][0]["user"] == "kw" and listed["pushes"][0]["via"] == "frontend"
+    assert listed["pushes"][0]["user"] == "claimed:kw" and listed["pushes"][0]["via"] == "frontend"
     shown = c.get(f"/services/box/config/pushes/{push}").json()
     (entry,) = shown["push"]["files"]
     assert entry["action"] == "replace" and entry["now"] == "after"

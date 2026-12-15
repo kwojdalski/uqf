@@ -24,6 +24,7 @@ from uqf_frontend.errors import (
     GatewayUnavailable,
     QueryRejected,
     QueryTimedOut,
+    ValidationFailed,
 )
 
 #: The text the vendored TorQ gateway (lib/torq/code/processes/gateway.q)
@@ -226,6 +227,12 @@ class KolaGateway:
         q = self._checkout(address)
         try:
             result = q.sync(program, *args)
+        except UnicodeEncodeError as exc:
+            # Our own encoding failed (a lone surrogate in a client's text): the
+            # input's fault, a 422 and no gateway rejection (FE-7). The handle
+            # is still dropped, as for any failure.
+            _close(q)
+            raise ValidationFailed(f"a value holds a character that cannot be sent: {exc}") from exc
         except Exception as exc:
             _close(q)
             raise _classify(exc) from exc

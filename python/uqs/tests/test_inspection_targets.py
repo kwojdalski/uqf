@@ -412,3 +412,18 @@ def test_every_cli_module_that_changes_a_server_asks_inspection_first():
                 missing.append(path.name)
     assert "target_adopt.py" in changing, "the gate no longer sees adopt.apply"
     assert not missing, f"change a server without inspection.refuse: {missing}"
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "same"),
+    [
+        ("db1.eu", "db1.eu.example.com", True),  # FE2-5: partially qualified
+        ("db1.eu.example.com", "db1.eu", True),
+        ("db1.eu", "db1.us.example.com", False),
+        ("db1.eu.example.com", "db1.us.example.com", False),
+        ("db1", "db1.eu.example.com", True),
+        ("db1", "db2.eu.example.com", False),
+    ],
+)
+def test_a_partially_qualified_host_is_the_fully_qualified_one(a, b, same):
+    assert inspection.same_server(a, "/srv/uqf", b, "/srv/uqf") is same

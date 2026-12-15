@@ -211,6 +211,14 @@ def coerce(value: Any, qtype: QType, column: str, *, as_list: bool) -> Any:
                     f"column {column!r} is a symbol; a value is at most "
                     f"{MAX_SYMBOL_CHARS} characters"
                 )
+            if "\x00" in value:
+                raise ValidationFailed(f"column {column!r} is a symbol; a value holds no NUL")
+            try:
+                value.encode()
+            except UnicodeEncodeError:  # a lone surrogate (FE-7)
+                raise ValidationFailed(
+                    f"column {column!r} is a symbol; a value holds a character that is not text"
+                ) from None
             return value
         case QType.FLOAT:
             if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -289,8 +297,8 @@ def _bounded_integer(value: Any, column: str, name: str, limit: int) -> int:
     return value
 
 
-_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_TIME = re.compile(r"^(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$")
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$", re.ASCII)
+_TIME = re.compile(r"^(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$", re.ASCII)
 
 
 def _date(value: Any, column: str) -> dt.date:

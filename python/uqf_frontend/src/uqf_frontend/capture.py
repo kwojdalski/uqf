@@ -156,32 +156,30 @@ class JsonlSink:
             fh.write(("\n" if torn else "") + text)
 
     def last_watermark(self, process: str) -> int | None:
-        """The last complete line's ``time_ns``: ``USAGE_SINCE`` returns rows
-        in time order, so the archive's last row is the newest captured. Read
-        from the end, so an archive of any size costs one chunk; a torn last
-        line - a write cut short - is skipped, and its row fetched again. An
-        active file with no complete row falls back to the newest rotated day."""
+        """The newest ``time_ns`` of the archive. USAGE_SINCE returns rows in
+        time order, but a clock that went back (daylight saving) leaves rows
+        out of order in the file, so the last line is not always the newest:
+        read from the end until a row is more than `_SKEW_NS` older than the
+        newest seen (FE-4). A torn last line - a write cut short - is skipped,
+        and its row fetched again. An active file with no complete row falls
+        back to the newest rotated day."""
+        best: int | None = None
         for path in self._chain(process):
             for line in _lines_from_end(path):
                 stamp = _time_ns(line)
-                if stamp is not None:
-                    return stamp
-        return None
+                if stamp is None:
+                    continue
+                if best is not None and stamp < best - _SKEW_NS:
+                    return best
+                best = stamp if best is None else max(best, stamp)
+        return best
 
     def rows_at(self, process: str, stamp: int) -> list[dict[str, Any]]:
-        """The archive's last complete rows whose ``time_ns`` is `stamp`.
-        Read from the end, as last_watermark reads, until a row is older -
-        across into the previous day when an instant straddles a rotation."""
-        found: list[dict[str, Any]] = []
-        for path in self._chain(process):
-            for line in _lines_from_end(path):
-                seen = _time_ns(line)
-                if seen is None:
-                    continue
-                if seen != stamp:
-                    return found
-                found.append(json.loads(line))
-        return found
+        """The archive's rows whose ``time_ns`` is `stamp`, read from the end
+        until a row is more than `_SKEW_NS` older (the archive is not in time
+        order after a clock went back, FE-4) - across into the previous day
+        when an instant straddles a rotation."""
+        return [r for r in self.rows_since(process, stamp) if r.get("time_ns") == stamp]
 
     def rows_since(self, process: str, stamp: int) -> list[dict[str, Any]]:
         """The archive's rows whose ``time_ns`` is at least `stamp`, read from
