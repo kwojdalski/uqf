@@ -43,9 +43,16 @@ def block_names(text: str) -> list[str]:
     return BEGIN_LINE.findall(text)
 
 
+def _lines(text: str) -> list[str]:
+    """`text`'s lines split at a line feed only: `str.splitlines()` also splits at a form feed,
+    U+2028 and a bare carriage return, and the rewrite would turn each into a newline (UQS2-4)."""
+    lines = text.split("\n")
+    return lines[:-1] if lines[-1] == "" else lines
+
+
 def without_block(text: str, name: str, what: str) -> str:
     """`text` with bundle `name`'s block taken out."""
-    lines = text.splitlines()
+    lines = _lines(text)
     span = _span(lines, name, what)
     if span is None:
         return text
@@ -56,7 +63,7 @@ def without_block(text: str, name: str, what: str) -> str:
 def with_block(text: str, name: str, body: list[str], what: str) -> str:
     """`text` with bundle `name`'s block set to `body`: replaced where it is,
     appended at the end the first time, removed when `body` is empty."""
-    lines = text.splitlines()
+    lines = _lines(text)
     span = _span(lines, name, what)
     block = [*_markers(name)[:1], *body, _markers(name)[1]] if body else []
     if span is not None:

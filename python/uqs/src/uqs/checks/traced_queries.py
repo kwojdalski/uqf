@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 
-from uqs.model.q_source import code_lines
+from uqs.model.q_source import code_lines, q_lines
 
 #: q's infix keywords: `h from t` is a column `h`, not a handle applied to `from`.
 _INFIX = (
@@ -47,11 +47,14 @@ def direct(names: frozenset[str] = frozenset({"h"})) -> re.Pattern[str]:
     h = "(?:" + "|".join(map(re.escape, sorted(names))) + ")"
     word = rf"(?<![\w.`]){h}(?![\w.])"
     return re.compile(
-        rf"\(\s*-\s*{h}\s*\)"
-        rf"|{word}\s*[(@\"\[]|{word}\s+\.\s|{word}\s+(?:each|peach)\b"
+        rf"\(\s*-?\s*{h}\s*\)\s*[(@\"\[]"
+        rf"|\(\s*-\s*{h}\s*\)"
+        rf"|{word}\s*[(@\"\[`]|{word}\s+\.\s|{word}\s+(?:each|peach)\b"
         rf"|{word}\s+(?!(?:{_INFIX})\b)[A-Za-z_.`(\"]|{word}(?:'|/:|\\:)"
         rf"|(?<![\w.])neg\s*\[?\s*{h}\b|(?<![\w])[.@]\[\s*{h}\s*;"
         rf"|(?<![\w.])value\s*\(\s*{h}\s*;"
+        # a handle opened and applied in one expression: `(hopen p)"q"`, `hopen[p] "q"`
+        r"|\(\s*hopen\b[^()]*\)\s*[(@\"\[]|(?<![\w.])hopen\s*\[[^\]]*\]\s*[(@\"]"
     )
 
 
@@ -70,6 +73,32 @@ _HANDLE_NAMES = re.compile(
     r"|`(\.?[A-Za-z_][\w.]*)\s+set\s+[^;\n{}]*?(?<![\w.])hopen\b"
 )
 
+#: A handle held in a lambda parameter - `{[c;q] ...}[hopen p;x]`, shortcut: one
+#: unnested lambda, naive `;` split - or in a dict slot (`d[`c]:hopen p`,
+#: `` `c`n!(hopen p;1) ``), shortcut: the slot is matched by its key name only.
+_LAMBDA_ARGS = re.compile(r"\{\[([^\]]*)\][^{}]*\}\[([^\]]*)\]")
+_SLOTS = re.compile(
+    r"\[\s*`(\w+)\s*\]\s*::?\s*\(?\s*hopen\b|`([\w`]+)!\(([^()\n]*\bhopen\b[^()\n]*)\)"
+)
+
+
+def _slot_names(text: str) -> tuple[set[str], set[str]]:
+    """(lambda parameter names, dict slot keys) that hold a handle."""
+    params = set()
+    for names, args in _LAMBDA_ARGS.findall(text):
+        for name, arg in zip(names.split(";"), args.split(";"), strict=False):
+            if "hopen" in arg:
+                params.add(name.strip())
+    keys = set()
+    for key, ks, vals in _SLOTS.findall(text):
+        if key:
+            keys.add(key)
+        for k, v in zip(ks.split("`"), vals.split(";"), strict=False):
+            if "hopen" in v:
+                keys.add(k)
+    return params - {""}, keys
+
+
 #: The marker that keeps one line direct, on purpose.
 EXEMPT = "/ untraced:"
 
@@ -86,11 +115,17 @@ def untraced_lines(text: str) -> list[tuple[int, str]]:
     if not _QUERIES.search(text):
         return []
     names = {"h"} | {a or b or c for a, b, c in _HANDLE_NAMES.findall(text)}
-    pattern = direct(frozenset(names))
-    lines = text.splitlines()
+    params, keys = _slot_names(text)
+    pattern = direct(frozenset(names | params))
+    slot = (
+        re.compile(r"[\w.]+(?:\s*\[\s*`(?:%s)\s*\]|`(?:%s)\b)\s*[(@\"]" % (("|".join(keys),) * 2))
+        if keys
+        else None
+    )
+    lines = q_lines(text)
     found = []
     for number, code in code_lines(text):
         line = lines[number - 1]
-        if EXEMPT not in line and pattern.search(code):
+        if EXEMPT not in line and (pattern.search(code) or (slot and slot.search(code))):
             found.append((number, line.strip()))
     return found

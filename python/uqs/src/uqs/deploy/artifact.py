@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import posixpath
 import re
 import tarfile
 import zlib
@@ -226,6 +227,7 @@ def checked_archive(path: Path, manifest_name: str, expected_sha256: str | None 
     except (tarfile.TarError, OSError) as exc:
         raise ReleaseError("artifact", f"{path.name} is not a readable tar.gz: {exc}") from None
     seen: dict[str, str] = {}
+    spelled: set[str] = set()  # members by their normalized name
     manifest, manifest_sha256 = None, ""
     # The whole read is inside the try: a truncated or flipped archive fails in
     # the middle of a member (EOFError, zlib.error, a tar error), long after the
@@ -242,8 +244,12 @@ def checked_archive(path: Path, manifest_name: str, expected_sha256: str | None 
                         "artifact",
                         f"member {member.name!r} is a licence file - none is ever shipped",
                     )
-                if member.name in seen or (member.name == manifest_name and manifest is not None):
+                # one spelling per member: `src/./x.q` is `src/x.q`, which extraction would
+                # overwrite (UQS2-7)
+                name = posixpath.normpath(member.name)
+                if name in spelled:
                     raise ReleaseError("artifact", f"member {member.name!r} appears twice")
+                spelled.add(name)
                 f = tar.extractfile(member)
                 assert f is not None  # a regular file always extracts
                 if member.name == manifest_name:
