@@ -26,7 +26,6 @@
 .qetl.io.odbc.window_query
 # alert_sink.post POSTs to a webhook, so needs an HTTP endpoint (#947)
 .qpipe.job.alert_sink.post
-.qpipe.source.duckdb_deals.query
 # once.exit ends the process, so a test that entered it would end the run: every --once test
 # replaces it with a recorder, and the two real-process tests in test_once.q and the dev launcher's
 # in test_torq_backfill.q run it in a child q and read the exit code (#2798)

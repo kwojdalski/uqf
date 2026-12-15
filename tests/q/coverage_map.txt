@@ -1721,6 +1721,7 @@ src/etl/sources/demo_deals.q	.qpipe.source.demo_deals.query	test_demo_deals_feed
 src/etl/sources/demo_events.q	.qpipe.source.demo_events.fixture	test_docstring_examples.q,test_event_tape.q,test_every_worker_runs.q,test_react.q
 src/etl/sources/duckdb_deals.q	.qpipe.source.duckdb_deals.adapt	test_duckdb_deals_backfill.q
 src/etl/sources/duckdb_deals.q	.qpipe.source.duckdb_deals.fixture	test_docstring_examples.q,test_duckdb_deals_backfill.q,test_every_worker_runs.q,test_verify_report.q
+src/etl/sources/duckdb_deals.q	.qpipe.source.duckdb_deals.query	test_ipc_self_contained.q
 src/etl/sources/duckdb_deals.q	.qpipe.source.duckdb_deals.sql_for	test_duckdb_deals_backfill.q
 src/etl/sources/eq_fills.q	.qpipe.source.eq_fills.fixture	test_docstring_examples.q,test_eq_fills_backfill.q,test_every_worker_runs.q,test_source_fills.q
 src/etl/sources/eq_fills.q	.qpipe.source.eq_fills.query	test_eq_fills_backfill.q

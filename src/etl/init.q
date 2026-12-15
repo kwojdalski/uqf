@@ -94,6 +94,7 @@
 \l src/etl/generated/pipeline_dag.q
 \l src/etl/core/declaration_load.q
 \l src/etl/generated/load_plan.q
+\l src/etl/generated/ipc_far_side.q
 / The declared reference variants (#2289): every .q file under src/etl/core/variants registers variants on load. Globbed like
 / the declaration directories below, so adding a variant means adding a file and nothing else - but loaded here, with the
 / core, because a spec names a variant and the transforms that check the name load before the declarations.
