@@ -245,6 +245,10 @@ CASES = [
         ("--attachment", "nosuch", "--listen-port", "7999", "--contract", "c1"),
     ),
     Case("job receiver stop", ("--attachment", "nosuch")),
+    Case(
+        "job receiver import",
+        ("--attachment", "nosuch", "--contract", "c1", "--spool", "{home}/spool"),
+    ),
     Case("job remove", ("probe_job",), _uqs("job", "new", "probe_job"), own_copy=True),
     Case("job runs upgrade", (), _status),
     Case("job runs stop", ("demo_deals_backfill", "--attachment", "nosuch")),
@@ -313,6 +317,8 @@ REFUSES: dict[str, str] = {
     "job receiver start --attachment nosuch --listen-port 7999 --contract c1":
         "no attachment 'nosuch'",
     "job receiver stop --attachment nosuch": "no attachment 'nosuch'",
+    "job receiver import --attachment nosuch --contract c1 --spool {home}/spool":
+        "no attachment 'nosuch'",
     "job runs stop demo_deals_backfill --attachment nosuch":
         "demo_deals_backfill has no running backfill into nosuch",
 }  # fmt: skip

@@ -251,6 +251,7 @@ DOMAIN_VERBS = {
     "audit": "one window across runs",
     "export": "write a record out for another machine",
     "approve": "accept a record another machine exported",
+    "import": "write what another machine shipped into the stack's HDB",
     "replay": "replay a tickerplant log into the HDB",
     "seed": "copy another runtime's HDB",
     "sample": "copy a row-limited sample of HDB tables into another HDB",

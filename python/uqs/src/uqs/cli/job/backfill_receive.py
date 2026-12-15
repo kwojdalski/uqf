@@ -20,18 +20,20 @@ import typer
 
 from uqs.attach import (
     backfill_audit,
+    backfill_forced,
     backfill_receiver,
     backfill_remote,
     backfill_run,
     config,
     service,
+    ship_writer,
 )
 from uqs.cli.common.concepts import attach_opt
-from uqs.cli.common.json_out import emit, json_opt
+from uqs.cli.common.json_out import emit, emit_line, json_opt
 from uqs.cli.common.safety import ChangesState, dry_run_note
 from uqs.cli.common.shared import JOB_OPERATIONS_PANEL, _die, _paths, console, job_app
 from uqs.cli.fleet.stop_options import KillOpt
-from uqs.cli.job import backfill_ssh
+from uqs.cli.job import backfill_shipped, backfill_ssh
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack.run_modes import READ_ONLY_MODES
 
@@ -80,6 +82,20 @@ def extract(
                 "--base-port is not taken with --writer: the receiver's address is the stack's"
             )
         )
+    if ship_writer.is_ship(writer):
+        if force:
+            _die(
+                UqsUsageError(
+                    f"--override {backfill_forced.ANY_WRITER} is refused with --writer "
+                    "[USER@]HOST:/PATH: a shipped backfill has no receiver to bypass"
+                )
+            )
+        if mode not in READ_ONLY_MODES:
+            backfill_shipped.shipped(
+                attachment, worker, version, bound_from, bound_to, writer=writer, mode=mode,
+                on_conflict=on_conflict, verbose=verbose, trace=trace, as_json=as_json,
+            )  # fmt: skip
+
     if force:
         if on_conflict not in (None, "append"):
             _die(
@@ -166,7 +182,7 @@ def _recorded(run_: backfill_run.Launched) -> str:
 receiver_app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
-    help="Receivers of another machine's backfill: start, stop.\n\nA backfill's HDB writer "
+    help="Receivers of another machine's backfill: start, stop, import.\n\nA backfill's HDB writer "
     "on the stack's machine, for an extractor on another.",
 )
 job_app.add_typer(receiver_app, name="receiver", rich_help_panel=JOB_OPERATIONS_PANEL)
@@ -224,6 +240,46 @@ def receiver_start(
     end-of-day fence begins. `uqs job receiver stop` stops it.
     """
     _start(attach, contract, port, dry_run, as_json)
+
+
+@receiver_app.command("import", cls=ChangesState)
+def receiver_import(
+    attach: AttachmentOpt,
+    contract: ContractOpt = None,
+    spool: Annotated[
+        Path | None,
+        typer.Option("--spool", help="The spool directory a shipped backfill copied here"),
+    ] = None,
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run",
+            "-n",
+            help="List the spool's batches and which the journal holds; write nothing",
+        ),
+    ] = False,
+) -> None:
+    """Import a shipped backfill's spool into the attachment's HDB, once.
+
+    Run on the STACK's machine - `uqs job backfill JOB --attachment ATTACHMENT --writer
+    USER@THIS-HOST:/PATH` runs it for you over ssh. It admits the destination as `receiver
+    start` does, then replays every spooled request through the receiver's own admission,
+    journal and fenced HDB writer, and asks the readers to reload. A batch already in the
+    journal is a duplicate, not a second append, so importing again is safe. Prints one JSON
+    line: committed, duplicate, unreloaded (committed, readers not reloaded) and refused (each
+    batch_id with its reason). Exits 1 when any batch was refused, 3 when readers have not
+    reloaded."""
+    if contract is None or spool is None:
+        _die(UqsUsageError("--contract and --spool are required to import a spool"))
+    try:
+        att = config.load(attach)
+        report = backfill_receiver.import_spool(
+            _paths(), attach, contract, spool, ipc=service.ipc_for(att), dry_run=dry_run
+        )
+    except UqsError as exc:
+        _die(exc)
+    emit_line(report)
+    raise typer.Exit(code=1 if report.get("refused") else 3 if report.get("unreloaded") else 0)
 
 
 _AttachOpt = attach_opt(

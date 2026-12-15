@@ -1,0 +1,64 @@
+"""The throwaway state directory of a shipped backfill's extractor (#3548).
+
+The extractor files coverage as it keeps each window's message in the spool - it cannot tell a
+kept message from a written one - so its state directory is a copy, seeded with the destination's
+coverage (the windows it plans from) and thrown away with the run. The real ledger moves only for
+the batches an import reports committed (scripts/jobs/attached_ship_cover.q).
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+from uqs import state
+from uqs.attach.backfill import Destination
+
+#: The coverage ledger's file in a state directory (.qetl.coverage.ledger_path).
+LEDGER = "etl_coverage"
+
+
+def scratch(dest: Destination, spool: Path) -> Path:
+    """The extractor's state directory beside `spool`: named as the destination's, which the
+    runner checks, and holding its coverage as it stands."""
+    mine = spool.parent / "state" / dest.state_dir.name
+    mine.mkdir(parents=True, exist_ok=True)
+    if (dest.state_dir / LEDGER).is_file():
+        shutil.copy2(dest.state_dir / LEDGER, mine / LEDGER)
+    return mine
+
+
+#: A spool's stages, in order: spooled (extracted, nothing sent), copied (on the stack's machine),
+#: imported (the import's report is kept), covered (coverage filed here: nothing more to do).
+STAGES = ("spooled", "copied", "imported", "covered")
+STAGE_FILE = "stage.json"
+
+
+def write(run_dir: Path, **fields: Any) -> dict[str, Any]:
+    """Record `fields` in the run's stage file, beside its spool, atomically."""
+    now = {**read(run_dir), **fields}
+    state.write_atomic(run_dir / STAGE_FILE, json.dumps(now, sort_keys=True))
+    return now
+
+
+def read(run_dir: Path) -> dict[str, Any]:
+    try:
+        return json.loads((run_dir / STAGE_FILE).read_text())
+    except OSError, ValueError:
+        return {}
+
+
+def pending(state_dir: Path, worker: str, writer: str) -> list[Path]:
+    """The earlier runs of `worker` for `writer` whose spool was kept but not yet covered, oldest
+    first: a run that died after extracting, a failed rsync, import or cover. A run still marked
+    extracting is one whose extractor ended without finishing it; its files are whole, so it is
+    shipped as it stands."""
+    found = []
+    for run_dir in sorted((state_dir / "ship").glob("*")):
+        info = read(run_dir)
+        if info.get("worker") == worker and info.get("writer") == writer:
+            if info.get("stage") != "covered" and any((run_dir / "spool").glob("*.msg")):
+                found.append(run_dir)
+    return found
