@@ -7,7 +7,7 @@
 / table is one more .qpipe.job.pagerduty.define_rule call BEFORE the job
 / declaration at the bottom (subscribe_to is read from the rules).
 / .
-/ THE DEDUP KEY is "pagerduty:<table>:<identity values joined with />", pure in
+/ THE DEDUP KEY is "pagerduty:<table>:<identity values joined with />", each value with \ and / escaped (#3543), pure in
 / the row, so a re-sent trigger lands on the incident it already opened and a
 / resolve closes that one. Nothing random or time-based goes into it.
 / .
@@ -133,7 +133,8 @@
 / @eg .qpipe.job.pagerduty.dedup_key[`connections;`venue`status!`LMAX`down]
 .qpipe.job.pagerduty.dedup_key:{[table;row]
     ident:.qpipe.job.pagerduty.rules[table;`identity];
-    `$"pagerduty:",string[table],":","/" sv .qpipe.job.pagerduty.text each row ident}
+    esc:{[v] ssr[ssr[v;"\\";"\\\\"];"/";"\\/"]};
+    `$"pagerduty:",string[table],":","/" sv esc each .qpipe.job.pagerduty.text each row ident}
 
 / An ISO-8601 UTC timestamp, to the millisecond.
 / @param t a timestamp
@@ -147,6 +148,16 @@
 / @return a dictionary of event_action and dedup_key
 / @eg .qpipe.job.pagerduty.action_event[`resolve;`$"pagerduty:connections:LMAX"]
 .qpipe.job.pagerduty.action_event:{[action;k] `event_action`dedup_key!(string action;string k)}
+
+/ Text cut to at most 1024 bytes without splitting a UTF-8 character (a half character is invalid JSON).
+/ @param s the text
+/ @return s, or its longest whole-character prefix of 1024 bytes
+/ @eg .qpipe.job.pagerduty.clip 2000#"a"
+.qpipe.job.pagerduty.clip:{[s]
+    if[1024>=count s; :s];
+    n:1024;
+    while[(n>0) and (`int$s n) within 128 191; n-:1];
+    n#s}
 
 / The event a row becomes, without the routing key. A resolve carries only what
 / PagerDuty reads of one: the action and the dedup_key.
@@ -167,7 +178,7 @@
     tm:$[(`time in key row) and not null row`time; row`time; now];
     txt:.qpipe.job.pagerduty.text;
     payload:`summary`source`severity`timestamp`component`group`class!(
-        {[s] $[1024<count s; 1024#s; s]} txt r[`summary] row; txt r[`source] row; string sev; .qpipe.job.pagerduty.iso8601 tm;
+        .qpipe.job.pagerduty.clip txt r[`summary] row; txt r[`source] row; string sev; .qpipe.job.pagerduty.iso8601 tm;
         txt r[`component] row; txt r[`group] row; txt r[`class] row);
     payload:(where 0<count each payload)#payload;
     payload[`custom_details]:r[`details]!row r`details;
@@ -189,7 +200,7 @@
 
 / A number as text, without q's type suffix.
 / @private
-.qpipe.job.pagerduty.num:{[v] s:string v; $["f"=last s; -1_s; s]}
+.qpipe.job.pagerduty.num:{[v] s:$[(type v) in -9 9h; $[1000<=abs v; $[v=`float$`long$v; string `long$v; .Q.f[2;v]]; string v]; string v]; $["f"=last s; -1_s; s]}
 
 / The body of an HTTP answer.
 / @private
@@ -294,6 +305,8 @@
 .qpipe.job.pagerduty.give_up:{[r;status;n;http;resp]
     .qpipe.job.pagerduty.settle[r;status;n;http;resp];
     fields:`job`dedup_key`action`http_status`attempts!(`pagerduty;r`dedup_key;r`action;http;n);
+    / a failed alert must not suppress the next try of the same trigger (#3543)
+    `.qpipe.job.pagerduty.last_sent set delete from .qpipe.job.pagerduty.last_sent where dedup_key=r`dedup_key, action=r`action;
     $[status=`dropped;
         .qetl.log.ch.warn[`ipc;"pagerduty event dropped - PagerDuty refused it and a retry cannot succeed";fields];
         .qetl.log.ch.err[`ipc;"pagerduty event not delivered - recorded as failed";fields]];
@@ -373,7 +386,7 @@
 / clear_after is two of fx_positions' alert_periods and a minute, and a test
 / pins the relation.
 .qpipe.job.pagerduty.define_rule[`fx_limit_breach;`identity`decide`severity`summary`source`component`group`class`details`clear_after!(
-    `sym`book`product`metric;
+    `sym`book`product`metric`severity;
     {[row] `trigger};
     {[row] $[row[`severity]=`hard; `critical; row[`severity]=`soft; `warning; `error]};
     {[row] "FX limit breach (",string[row`severity],"): ",string[row`sym]," ",string[row`book]," ",string[row`product]," ",
