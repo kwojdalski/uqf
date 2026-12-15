@@ -153,6 +153,14 @@ def test_a_missing_function_is_reported(baseline: dict) -> None:
     assert removed["name"] in text
 
 
+def test_a_transport_reordering_is_reported(baseline: dict) -> None:
+    """#3542 GEN-5: transports.csv is in registration order, and the comparison was by name."""
+    other = copy.deepcopy(baseline)
+    other["transports"].reverse()
+    assert len(other["transports"]) > 1
+    assert "Transport order differs" in "\n".join(_diff(baseline, other))
+
+
 def test_a_process_offset_change_is_reported(baseline: dict) -> None:
     """Ports are a contract: two processes on one port is a startup failure."""
     other = copy.deepcopy(baseline)

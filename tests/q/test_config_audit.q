@@ -8,16 +8,16 @@
 
 / #604: a change past the rendering's cut was invisible, because renderings
 / were compared. Values are compared now.
-test_a_change_to_a_long_dictionary_is_recorded:{[t]
+.qt.qetl.cfg.audit.test_a_change_to_a_long_dictionary_is_recorded:{[t]
     `.qt.qetl.cfg.audit.limits set `EURUSD`GBPUSD`USDJPY`AUDUSD`USDCAD`USDCHF`NZDUSD!7#1e6;
     .qetl.cfg.audit.watch[`cfgatest;`.qt.qetl.cfg.audit.limits];
     .qetl.cfg.audit.poll[`cfgatest;2026.09.19D12:00:00.0];
     .qt.qetl.cfg.audit.limits[`NZDUSD]:5e7;
     r:.qetl.cfg.audit.poll[`cfgatest;2026.09.19D12:01:00.0];
     .qunit.assertEquals[count r;1;"the NZDUSD edit is recorded"];
-    .qunit.assertTrue[(first r`new) like "*5e+07*";"and the new value shows it"]};
+    .qunit.assertTrue[(first r`new) like "*50000000*";"and the new value shows it"]};
 
-test_an_atom_then_a_list_does_not_break_the_memory:{[t]
+.qt.qetl.cfg.audit.test_an_atom_then_a_list_does_not_break_the_memory:{[t]
     / seen keeps generic values: an atom first must not type it.
     `.qt.qetl.cfg.audit.knob set 1f;
     .qetl.cfg.audit.watch[`cfgatest;`.qt.qetl.cfg.audit.knob];

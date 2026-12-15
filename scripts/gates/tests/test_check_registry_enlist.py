@@ -39,6 +39,14 @@ def test_an_enlisted_indexed_write_passes(tmp_path, no_exemptions):
     assert gate.problems(_tree(tmp_path, "define:{[n;d] registry[n]:enlist d}\n")) == []
 
 
+def test_every_write_on_a_line_is_checked_not_the_first(tmp_path, no_exemptions):
+    """#3542 SC-5: a good write ahead of a bad one on the same line hid it."""
+    found = gate.problems(_tree(tmp_path, "define:{[n;d] registry[n]:enlist d; registry[`b]:d}\n"))
+    assert len(found) == 1 and found[0].startswith("src/etl/core/kind.q:3:")
+    two = gate.problems(_tree(tmp_path, "define:{[n;d] registry[n]:d; registry[`b]:d}\n"))
+    assert len(two) == 2
+
+
 def test_a_bare_indexed_write_fails_naming_the_line(tmp_path, no_exemptions):
     found = gate.problems(_tree(tmp_path, "define:{[n;d]\n    registry[n]:d}\n"))
     assert len(found) == 1

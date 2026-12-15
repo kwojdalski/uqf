@@ -112,6 +112,26 @@
     ![`.zzoutsidetest;();0b;enlist `test_one];
     .qunit.assertEquals[got;enlist `.zzoutsidetest;"found, so layout_problems names it"]};
 
+.qt.harness.layout.test_a_typo_d_root_one_level_down_and_a_bare_root_test_are_reported:{[t]
+    / #3542 GEN-2: only a root namespace itself was looked at
+    `.zzqtt.zz.test_one set {[t] 1};
+    `test_zzbare set {[t] 1};
+    got:.qt.support.outside_suites[];
+    ![`.zzqtt.zz;();0b;enlist `test_one];
+    ![`.;();0b;enlist `test_zzbare];
+    .qunit.assertEquals[got;`.`.zzqtt.zz;"the nested namespace and the root are both named"];
+    .qunit.assertEquals[.qt.support.outside_suites[];`symbol$();"and the tree is clean again"]};
+
+.qt.harness.layout.test_a_test_in_a_reserved_subtree_is_reported_because_it_never_runs:{[t]
+    / #3542 GEN-1: .qt.support and .qt.fixture are skipped by discovery, and the layout check did not look
+    `.qt.fixture.zzgen1.test_one set {[t] 1};
+    `.qt.support.zzgen1.testTwo set {[t] 1};
+    got:asc .qt.support.reserved_tests[];
+    ![`.qt.fixture.zzgen1;();0b;enlist `test_one];
+    ![`.qt.support.zzgen1;();0b;enlist `testTwo];
+    .qunit.assertEquals[got;`.qt.fixture.zzgen1.test_one`.qt.support.zzgen1.testTwo;"both are named"];
+    .qunit.assertEquals[.qt.support.reserved_tests[];`symbol$();"the real tree holds none (tests_in is a helper, not a test)"]};
+
 .qt.harness.layout.test_a_test_file_declares_no_context_switch:{[t]
     / q 4.0 rejects a nested working context, and a leading dot is absolute,
     / so a suite defines everything from the root by full path.
@@ -233,7 +253,10 @@
     `.qt.fixture.order_probe.suite.test_b set {[t] `.qt.fixture.order_probe.seen set .qt.fixture.order_probe.seen,`b; .qunit.assertTrue[1b;"ran"]};
     setenv[`UQF_TEST_ORDER;order];
     r:.qunit.runNsTests `.qt.fixture.order_probe.suite;
-    (r`name;.qt.fixture.order_probe.seen)}
+    out:(r`name;.qt.fixture.order_probe.seen);
+    / not left behind: its tests would be reported as ones that never run (#3542 GEN-1)
+    ![`.qt.fixture;();0b;enlist `order_probe];
+    out}
 
 .qt.harness.layout.test_reverse_reverses_the_tests_inside_a_suite:{[t]
     .qunit.assertEquals[.qt.harness.layout.order_probe "";(`.qt.fixture.order_probe.suite.test_a`.qt.fixture.order_probe.suite.test_b;`a`b);"unset: alphabetical"];
@@ -301,6 +324,13 @@
 / `q tests/q/run_coverage.q -files a.q -modules src/x.q` runs a's suites and
 / judges only what src/x.q defines; tests/qrun/test_q_coverage.py hands any
 / failure of it to a run of the whole suite.
+
+.qt.harness.layout.test_a_repeated_modules_or_map_flag_keeps_every_occurrence:{[t]
+    / #3542 GEN-4: .Q.opt keeps both under one key and reading the key returned the first
+    .qunit.assertEquals[.qt.support.modules_option ("-modules";"src/a.q";"-modules";"src/b.q");("src/a.q";"src/b.q");"both"];
+    .qunit.assertThrows[.qt.support.map_option;("-map";"a.txt";"-map";"b.txt");
+        "*given twice with different paths*";"two paths cannot both be written"];
+    .qunit.assertEquals[.qt.support.map_option ("-map";"a.txt";"-map";"a.txt");"a.txt";"the same path twice is one"]};
 
 .qt.harness.layout.test_the_modules_option_is_read_from_the_command_line:{[t]
     .qunit.assertEquals[.qt.support.modules_option ("-files";"test_a.q");::;"not given"];

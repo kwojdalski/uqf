@@ -24,11 +24,13 @@ mode:`$args 0;
 if[not mode in `plan`apply; .qrph.refuse "the mode is plan or apply"];
 speed:flt[args 7;"the speed"];
 if[speed<0; .qrph.refuse "the speed cannot be negative"];
+rows:num[args 11;"the batch size"];
+if[rows<1; .qrph.refuse "the batch size must be at least 1: a batch of none never advances (#3542)"];
 lo:ts[args 5;"the start";0Np];
 if[null lo; .qrph.refuse "the start of the range is needed"];
 c:`tabs`first`last`lo`hi`thr`speed`maxrows`stopfile`stopat`every!(
     `$"," vs args 2;day[args 3;"the first partition"];day[args 4;"the last partition"];lo;
-    ts[args 6;"the end";0Wp];lo+(`long$1e9*flt[args 8;"the start offset"]);speed;num[args 11;"the batch size"];
+    ts[args 6;"the end";0Wp];lo+(`long$1e9*flt[args 8;"the start offset"]);speed;rows;
     opt args 12;ts[args 13;"the stop time";0Np];flt[args 14;"the progress interval"]);
 .qrph.open args 1;
 bad:c[`tabs] except tables[];

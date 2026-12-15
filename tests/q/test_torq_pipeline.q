@@ -489,6 +489,10 @@
 .qt.qtorq.pipeline.test_the_day_a_plant_directory_is_for_is_the_date_it_ends_in:{[t]
     .qunit.assertEquals[.qtorq.dir_day `$":/data/tplogs/stp1_2026.10.09";2026.10.09;"the plant's own naming"]};
 
+.qt.qtorq.pipeline.test_a_directory_given_as_a_string_names_one_day_not_ten_null_ones:{[t]
+    / #3542 SC-11: `string` of a string is one string per character
+    .qunit.assertEquals[.qtorq.dir_day ":/data/tplogs/stp1_2026.10.09";2026.10.09;"a string reads as the symbol does"]};
+
 .qt.qtorq.pipeline.test_plant_roll_is_a_day_before_the_plants_next_roll:{[t]
     / the plant's own boundary, whatever zone the host or this process is in (#2191)
     .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D;0Np)};2026.10.10D00:00:00;"a plant that keeps no log record: its next roll less a day"]};

@@ -115,7 +115,11 @@ def findings(lines: list[str]) -> list[tuple[str, str]]:
 #: Absolute URLs are left alone - they are not ours to verify. Same-page links
 #: were left alone too, on the belief that Quarto checked them; it does not
 #: (#1336), so a renamed heading broke every in-page link to it silently.
-ANCHOR_LINK = re.compile(r"\]\((?!https?:)([^)\s#]*)#([^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)")
+#: The destination may sit in angle brackets, `[x](<f.md#a>)`, which the path and the
+#: anchor must not carry (#3542 SC-8).
+ANCHOR_LINK = re.compile(
+    r"\]\(<?(?!https?:)([^)\s#>]*)#([^)\s>]+)>?(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)"
+)
 
 #: The same link in reference style: `[text][id]` is read at its definition line,
 #: `[id]: path.md#anchor`, with an optional title after it. Both forms went
@@ -134,6 +138,11 @@ SETEXT = re.compile(r"^(?:=+|-+)\s*$")
 #: spaces. Its closer is the same character, at least as long, and nothing after
 #: it. A `~~~` fence was not known, so a heading inside one gave an anchor (GATES-17).
 FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+#: An HTML comment, which renders nothing: a heading inside one is no anchor (#3542 SC-2).
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+#: What ends a setext heading's text going up: a list item or a quote, after which the
+#: paragraph above is a different block (indentation, unlike for the nearest line, continues it).
+_PARA_BREAK = re.compile(r"^\s{0,3}(?:[-*+>]\s|>|\d+[.)]\s)")
 FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 
 #: What a setext underline's text line may not be: a list item, a quote or a
@@ -201,7 +210,9 @@ def without_fences(text: str) -> str:
 
 def headings(text: str) -> list[str]:
     """Every heading's text, ATX or setext, in document order."""
-    lines = without_fences(FRONT_MATTER.sub("", text)).splitlines()
+    text = without_fences(FRONT_MATTER.sub("", text))
+    # blanked line for line, so what follows a comment keeps its place
+    lines = HTML_COMMENT.sub(lambda m: re.sub(r"[^\n]", "", m.group()), text).splitlines()
     out: list[str] = []
     for i, line in enumerate(lines):
         if atx := HEADING.match(line):
@@ -214,7 +225,19 @@ def headings(text: str) -> list[str]:
             and not SETEXT.match(lines[i - 1])
             and not _NOT_SETEXT_TEXT.match(lines[i - 1])
         ):
-            out.append(lines[i - 1].strip())
+            # a setext heading is the whole paragraph above its underline (#3542 SC-7)
+            para = [lines[i - 1].strip()]
+            j = i - 2
+            while (
+                j >= 0
+                and lines[j].strip()
+                and not HEADING.match(lines[j])
+                and not SETEXT.match(lines[j])
+                and not _PARA_BREAK.match(lines[j])
+            ):
+                para.insert(0, lines[j].strip())
+                j -= 1
+            out.append(" ".join(para))
     return out
 
 
@@ -253,6 +276,15 @@ def broken_anchors(docs: Path = DOCS) -> list[tuple[str, str]]:
         text = without_fences(doc.read_text(encoding="utf-8"))
         for target, anchor in (*ANCHOR_LINK.findall(text), *REFERENCE_DEFINITION.findall(text)):
             dest = (doc.parent / target).resolve() if target else doc.resolve()
+            if dest.is_dir():  # `dir/#a` is the directory's own page (#3542 SC-8)
+                dest = next(
+                    (
+                        dest / n
+                        for n in ("index.qmd", "index.md", "README.md")
+                        if (dest / n).is_file()
+                    ),
+                    dest,
+                )
             if dest.suffix not in DOC_SUFFIXES or not dest.is_file():
                 continue  # a missing FILE is Quarto's finding, not this one
             if dest not in cache:

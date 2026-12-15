@@ -129,6 +129,7 @@ def test_the_real_tree_reads_only_the_listed_torq_variables():
         # D11: f[x] and f x are one call
         'system["l thing.q"]',
         'system ["cd /tmp"]',
+        'system("cd /tmp")',  # #3542 SC-3
     ],
 )
 def test_a_relative_load_or_a_cd_is_flagged(tmp_path, line):

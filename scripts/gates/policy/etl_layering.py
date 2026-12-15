@@ -181,7 +181,7 @@ TORQ_ENV_READS = {
 #: group 2; a load whose target is built at run time (`"l ",path`) has none here
 #: and is the caller's own path, so only a literal is judged. A `cd` is judged
 #: whatever it names: it moves every other relative path in the process.
-CWD_CALL_RE = re.compile(r'system\s*\[?\s*"\s*(l|cd)\s+([^"]*)"')
+CWD_CALL_RE = re.compile(r'system\s*[\[(]?\s*"\s*(l|cd)\s+([^"]*)"')
 
 #: The same two commands written as q script lines, `\l <file>` and `\cd <dir>`:
 #: a relative `\l` reads the working directory exactly as `system "l"` does, and
