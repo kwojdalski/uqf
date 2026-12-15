@@ -30,6 +30,17 @@
 / clock. A (sym, source) is on one clock - the clock is a property of the feed that
 / writes the source - so the clock of the matched book is the clock of the series.
 / .
+/ LOGICAL VALUES, WHATEVER THE TRANSPORT (#3556). A mapped symbol column is an ENUMERATION: positions in a domain file. Through the
+/ local transport (.qetl.source.hdb_call) a column comes back as the file maps it - enumerated, and against any domain, not only
+/ `sym` - and over IPC the HDB decodes it. The contract that makes the two the same: what these functions COMPARE and what they
+/ RETURN are logical values. Nothing here compares a probe with an enumeration (that throws on one engine and mis-compares on
+/ another), and nothing decodes a column to compare it: a search reads the scalar at the index it probes and decodes THAT
+/ (`plain`), or compares two enumerations of one domain (`runs`' find of a column's own distinct values). A probe the data
+/ lacks, or a null, matches nothing, throws nothing and grows no domain - there is no `sym$probe and no ? that extends one.
+/ `part` hands back the columns as mapped (enumerated: decoding them is the copy this module refuses); every SEARCH result
+/ (runs, keys_for, asof, tob_at, the window readers) holds decoded symbols, so a result and its meta are identical locally and over IPC. For the call alone, the local transport lends this process each domain a column names
+/ (.qetl.source.lend), so `plain` decodes a second domain as it does `sym`.
+/ .
 / WHERE THINGS RUN. `tob_at` is run by the process that MAPS the partitions (the HDB, over
 / IPC, or this process when it loaded one): it returns one row per distinct book the
 / probes matched - memory proportional to the probes, whatever the market's size. It
@@ -229,9 +240,12 @@
     empty:flip (ks,`lo`hi)!({[tob;k] .qetl.mapped.plain 0#tob k}[tob] each ks),(`long$();`long$());
     if[0=count tob; :empty];
     k1:first ks;
-    all_firsts:.qetl.mapped.plain distinct tob k1;
+    / the distinct first keys stay in the column's own representation to find where each starts (an enumeration is found
+    / against the same domain, never against decoded symbols), and are decoded after: one value per distinct key
+    own:distinct tob k1;
+    all_firsts:.qetl.mapped.plain own;
     / a first key's run: from where it first appears to where the next first appears
-    starts:(tob k1)?all_firsts;
+    starts:(tob k1)?own;
     ends:(1_starts),count tob;
     keep:$[(` ~ firsts) or (::) ~ firsts; til count all_firsts; where all_firsts in firsts];
     rows:raze {[tob;rest;v;lo;hi] .qetl.mapped.split[tob;rest;enlist v;lo;hi]}[tob;1_ks]'[all_firsts keep;starts keep;ends keep];
@@ -276,7 +290,7 @@
 / The POINTER of a condition: for each row of a table sorted by its declared order, the position of the latest row of the SAME RUN
 / (the same equality keys) at or before it that passes the condition, null when none does. Two vectorised passes over the rows, no
 / loop: a running maximum of the passing positions, and a running maximum of where each run starts to cut it off.
-/ @param keycols the equality-key columns of the rows, in order, as plain vectors (a list of vectors)
+/ @param keycols the equality-key columns of the rows, in order, as stored (a list of vectors; an enumeration stays one: only each row's equality with its neighbour is read, so nothing is decoded)
 / @param ok a boolean per row: does it pass
 / @return a long per row
 / @eg .qetl.mapped.pointer[enlist `a`a`a`b`b;11010b]  ->  0 1 1 3 3
