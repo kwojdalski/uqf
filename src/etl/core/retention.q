@@ -182,6 +182,11 @@
         .[{.qetl.log.ch.warn[x;y;z]};(`storage;"retention: no partition of the root holds the table - is its name right?";
             `name`root`table!(name;root;tbl));::]];}
 
+/ Private: the instant a partition date begins in the calendar the root is filed by: the stack's own for a scoped root,
+/ UTC midnight otherwise (as plant_today decides).
+/ @private
+.qetl.retention.day_start:{[root;d] $[.qetl.io.is_scoped root; .qetl.io.plant_day_start d; `timestamp$d]}
+
 / Private: the HDB partitions older than the cutoff.
 / @private
 .qetl.retention.plan_hdb:{[name;decl;cutoff]
@@ -197,8 +202,10 @@
     dts:"D"$string each dirs;
     dts:asc dts where not null dts;
     .qetl.retention.warn_unheld[name;root;tbl;dts];
-    dts:dts where (`timestamp$dts+1)<=cutoff;
-    dts:dts where dts<.z.d;
+    / a partition's span is its day in the stack's roll calendar, not its UTC day: the claims over its rows are read over that
+    / span, so a roll off UTC midnight cannot remove a partition under a claim the plan never saw (#3537 ETL-1)
+    dts:dts where (.qetl.retention.day_start[root] each dts+1)<=cutoff;
+    dts:dts where dts<.qetl.io.plant_today root;
     / an empty table beside others is what retire leaves (#2871): nothing to prune -
     / unless every table of the date is empty, which retire now removes whole and
     / an earlier one left behind for good (#3260 COREB-9)
@@ -207,8 +214,8 @@
         $[()~key hsym `$p; 0b; (0<.qetl.retention.part_rows[root;d;tbl]) or (1=count key dd) or .qetl.io.all_empty[root;d;key dd]]}[root;tbl] each dts;
     if[0=count dts; :.qetl.retention.no_plan[]];
     raze {[name;decl;root;tbl;d]
-        f:`timestamp$d;
-        t:`timestamp$d+1;
+        f:.qetl.retention.day_start[root;d];
+        t:.qetl.retention.day_start[root;d+1];
         .qetl.retention.candidate[name;`hdb_partitions;tbl;`$string d;f;t;.qetl.retention.part_rows[root;d;tbl];
             count .qetl.retention.claims_over[decl`dataset;f;t]]}[name;decl;root;tbl] each dts}
 
