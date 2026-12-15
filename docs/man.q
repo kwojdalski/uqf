@@ -113,11 +113,12 @@ qualified:{[s]
     j:skipws[s;i]; if[not (j<n) and ":"=s j; :()];
     last_:last ids; nsend:last_[0]-1;
     (nsend#s; last_[1]#last_[0]_s)}
-/ ^\\d\s+(\.id(\.id)*)\s*$   -> the namespace, or ""
+/ ^\\d\s+(\.id(\.id)*|\.)\s*$   -> the namespace, "." for the root, or ""
 nsline:{[s]
     if[not "\\d"~2#s; :""]; i:2; n:count s;
     if[not (i<n) and s[i] in ws; :""]; i:skipws[s;i];
     st:i; if[not (i<n) and "."=s i; :""];
+    if[(enlist ".")~trim st _s; :enlist "."];
     while[(i<n) and "."=s i; k:ident[s;i+1]; if[0=k; :""]; i+:1+k];
     nm:(i-st)#st _s; j:skipws[s;i]; $[j=n; nm; ""]}
 / ^\s*/+  ... returns index after the slashes, or -1
@@ -154,7 +155,7 @@ parsefile:{[path]
     while[i<n;
         line:ls i;
         nm:nsline[line];
-        if[count nm; if[not any nss~\:nm; nss,:enlist nm]; cur:nm; i+:1];
+        if[count nm; if[not nm~enlist "."; if[not any nss~\:nm; nss,:enlist nm]]; cur:$[nm~enlist "."; ""; nm]; i+:1];
         if[not count nm;
             q:qualified[line];
             $[count q; [nsthis:q 0; name:q 1; if[not any nss~\:nsthis; nss,:enlist nsthis]];

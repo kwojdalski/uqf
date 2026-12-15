@@ -31,6 +31,25 @@
     .qunit.assertFalse[.qt.support.approx[1e-9;5f;5 5 5f];"nor one three"];
     .qunit.assertFalse[.qt.support.approx[1e-9;enlist 5f;5f];"a one-item list is not an atom"]};
 
+.qt.harness.approx.test_an_overflowing_difference_never_passes_a_tolerance:{[t]
+    / #3542 GEN-3: 0Wj-(-1) wraps to null, which passed any tolerance; 0Wj-(-0Wj) wraps to -2
+    .qunit.assertFalse[.qt.support.approx[0;0Wj;-1];"a null difference is not within 0"];
+    .qunit.assertFalse[.qt.support.approx[5;0Wj;-0Wj];"nor is a wrapped small one within 5"];
+    .qunit.assertTrue[.qt.support.approx[0;0Wj;0Wj];"equal extremes still match"];
+    .qunit.assertFalse[.qt.support.approx[-1;1f;1f+1e-12];"a negative tolerance admits nothing but equality"]};
+
+.qt.harness.approx.test_equal_nested_lists_and_tables_pass_and_unequal_ones_fail:{[t]
+    / #3542 GEN-8: these errored with type
+    .qunit.assertTrue[.qt.support.approx[1e-9;(1 2f;3 4f);(1 2f;3 4f)];"nested lists"];
+    .qunit.assertTrue[.qt.support.approx[1e-9;(1f;`a);(1f;`a)];"a mixed list"];
+    .qunit.assertTrue[.qt.support.approx[1e-9;`a`b;`a`b];"symbols"];
+    .qunit.assertTrue[.qt.support.approx[1e-9;([k:1 2] v:3 4f);([k:1 2] v:3 4f)];"a keyed table"];
+    .qunit.assertTrue[.qt.support.approx[0.01;([] a:1 2f);([] a:1.001 2f)];"a table, within tolerance"];
+    .qunit.assertFalse[.qt.support.approx[1e-9;(1 2f;3 4f);(1 2f;3 5f)];"a nested list that differs"];
+    .qunit.assertFalse[.qt.support.approx[1e-9;(1f;`a);(1f;`b)];"a mixed list that differs"];
+    .qunit.assertFalse[.qt.support.approx[1e-9;([k:1 2] v:3 4f);([k:1 2] v:3 5f)];"a keyed table that differs"];
+    .qunit.assertFalse[.qt.support.approx[1e-9;`a;1f];"a symbol is not a number"]};
+
 .qt.harness.approx.test_vectors_of_different_lengths_never_match:{[t]
     .qunit.assertFalse[.qt.support.approx[1e-9;1 2f;1 2 3f];"two values against three"]};
 
