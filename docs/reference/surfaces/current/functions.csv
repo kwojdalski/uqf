@@ -2278,6 +2278,7 @@ qf.util,count_bad,function,2,violations row_count
 qf.util,definition,function,4,tab partition_col group_cols aggregates
 qf.util,depth_quote_cols,value,,
 qf.util,fingerprint,function,1,spec
+qf.util,float_text,function,1,x
 qf.util,full,function,1,v
 qf.util,functional,function,1,
 qf.util,is_namespace,function,1,v
