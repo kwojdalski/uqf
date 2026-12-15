@@ -2094,6 +2094,22 @@
     bad:.qpipe.job.market_data.from_quote update bid:-1.1 from q;
     .qunit.assertEquals[exec row from .qpipe.job.market_data.check bad where check=`bad_level;enlist 0;"a negative price with a size is still not a price; the pulled one stays a withdrawal"]};
 
+/ #3537 ETL2-2, ETL2-3: a withdrawn side as a generic empty list, integer sizes and a level priced 0 each failed the plant
+/ contract or the level check, withholding the book with its valid side and the batch with the other venues' books.
+.qt.qetl.job.stream.test_market_data_maps_withdrawn_zero_and_integer_ladders_to_clean_books:{[t]
+    cb:([] time:3#2026.09.17D14:32:09; source_time:3#2026.09.17D10:00:01; venue:`a`b`c; sym:3#`$"BTC-USDT";
+        bid_prices:(61999 61998f;();61999 0f); bid_sizes:(1 2;();1 5); ask_prices:(enlist 62001f;62001 62002f;62001 62002f); ask_sizes:(enlist 1f;0.5 1f;0.5 1f));
+    md:.qpipe.job.market_data.from_crypto_book cb;
+    .qunit.assertEquals[(md`bid_prices;md`bid_sizes);((61999 61998f;`float$();enlist 61999f);(1 2f;`float$();enlist 1f));"floats; the empty side typed; the zero level gone"];
+    .qunit.assertEquals[count .qpipe.job.market_data.check md;0;"every book passes the check"];
+    .qunit.assertEquals[count .qetl.plant.problems[`market_data;md];0;"and the plant contract"];
+    fo:([] time:enlist 2026.09.17D14:32:09; sym:enlist `EURUSD; bid_prices:enlist (); bid_sizes:enlist (); ask_prices:enlist enlist 1.1; ask_sizes:enlist enlist 1000);
+    md:.qpipe.job.market_data.from_fx_orderbook fo;
+    .qunit.assertEquals[(md`bid_prices;md`ask_sizes);(enlist `float$();enlist enlist 1000f);"an fx depth row's withdrawn bid and integer ask size"];
+    q:([] time:enlist 2026.09.17D14:32:09; sym:`EURUSD; bid:enlist 0f; ask:enlist 1.1002; bsize:enlist 1000000; asize:enlist 1000000; src:`LP_A);
+    md:.qpipe.job.market_data.from_quote q;
+    .qunit.assertEquals[(md`bid_prices;count .qpipe.job.market_data.check md);(enlist `float$();0);"a bid priced 0 is a withdrawal, not a bad level taking the ask with it"]};
+
 / #1542: a future-dated quote is withheld as bad_time and fails nothing else
 / in its batch (it once set a stale reference; #2456 removed the reference).
 .qt.qetl.job.stream.test_market_data_check_stale_reference_ignores_future_rows:{[t]

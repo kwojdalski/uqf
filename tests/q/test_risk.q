@@ -147,3 +147,10 @@
     .qunit.assertEquals[.qf.port.var_historical[p;0.9];1f;"90% itself selects the next loss"];
     .qunit.assertEquals[.qf.port.var_historical[p;0.89999999995];1f;"below 90% retains that loss"];
     .qunit.assertEquals[.qf.port.var_historical[neg 1+til 100;0.07];7;"0.07 times 100 rounds just above seven"]};
+
+/ #3538 QL-4: a null notional returned a null VaR, which drops out of every sum and reads inside a limit.
+.qt.qf.port.risk.test_var_parametric_refuses_a_null_notional:{[t]
+    .qunit.assertThrows[.qf.port.var_parametric[;0.10;1%252;0.95];0n;"var_parametric: notional is null*";"a null notional"];
+    .qunit.assertThrows[.qf.port.var_parametric[;0.10;1%252;0.95];1000000 0n;"var_parametric: notional is null*";"a null in a vector"];
+    / hand: 1e6 * 0.10 * sqrt(1/252) * 1.6448536 = 10361.6
+    .qt.support.assertApprox[.qf.port.var_parametric[-1000000;0.10;1%252;0.95];10361.6;1e-1;"a real notional is unaffected"]};

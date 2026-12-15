@@ -712,6 +712,20 @@
     .qunit.assertEquals[(r`state;r`reactions_owed;count .qt.qetl.reaction.fired);(`idle;0;3);
         "three owed reactions re-fired and succeeded, so the rerun is idle and clean"]};
 
+/ #3537 ETL-3: a replay handed the transform's unfolded output, so a corrected key was counted twice.
+.qt.qetl.reaction.test_a_replay_hands_the_rows_the_write_kept:{[t]
+    orig:(.qetl.source.def `demo_deals)`fixture;
+    .qt.support.set_field[`.qetl.source.sources;`demo_deals;`fixture;{[]
+        fx:.qpipe.source.demo_deals.fixture[];
+        fx,(fx 0),update notional:500000f from fx 2}];
+    .qt.qetl.reaction.fresh_deals[];
+    .qt.qetl.reaction.run_deals[`rx3537;{[ds;f;t] '"downstream is broken"}];
+    `.qt.qetl.reaction.rows set 0#0;
+    r:.qt.qetl.reaction.run_deals[`rx3537;{[ds;f;t] `.qt.qetl.reaction.rows set .qt.qetl.reaction.rows,count .qetl.reaction.published[]}];
+    .qt.support.set_field[`.qetl.source.sources;`demo_deals;`fixture;orig];
+    .qunit.assertEquals[(r`state;.qt.qetl.reaction.rows;count demo_deals);(`idle;1 1 1;3);
+        "each replayed window saw the one deal the table holds, not the two the transform produced"]};
+
 / An idle run is idle only when it owes nothing: one that still cannot
 / repay is partial, or a broken handler would read green from the second
 / run on.

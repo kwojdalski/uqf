@@ -268,6 +268,19 @@
     shared:select from r1 where fill_id~\:ta 0;
     .qunit.assertEquals[asc shared`sym;asc `$("BTC-USDT";"ETH-USDT");"both of them, each under its own sym"]};
 
+.qt.qetl.segment.core_fixes.declared_with:{[model;label]
+    .qetl.segment.define[`cf_3537;`entity`features`window`model`label`input`min_fit!(`sym;enlist `size;`name`params!(`trailing;enlist[`span]!enlist 3D);model;label;`crypto_trade_markout;1)]}
+
+/ #3537 ETL2-4, ETL2-5: a tiers model took an atom for its edges (a bare 'type), a null edge and an infinite softness; a
+/ named label took a null name, and every run then withheld the batch as unlabelled.
+.qt.qetl.segment.core_fixes.test_malformed_tiers_and_names_are_refused_at_define:{[t]
+    lab:`name`params!(`named;enlist[`names]!enlist `small`large);
+    tiers:{[e;s] `name`params!(`tiers;`column`edges`softness!(`size_log;e;s))};
+    .qunit.assertThrows[.qt.qetl.segment.core_fixes.declared_with[;lab];tiers[5f;1f];"*edges must be a list of thresholds*";"an atom for edges"];
+    .qunit.assertThrows[.qt.qetl.segment.core_fixes.declared_with[;lab];tiers[1 0nf;1f];"*edges must not hold a null*";"a null edge"];
+    .qunit.assertThrows[.qt.qetl.segment.core_fixes.declared_with[;lab];tiers[enlist 1f;0w];"*softness must be positive and finite*";"an infinite softness"];
+    .qunit.assertThrows[.qt.qetl.segment.core_fixes.declared_with[tiers[enlist 1f;1f];];`name`params!(`named;enlist[`names]!enlist `small`);"*names must not hold a null*";"a null name"]};
+
 / --- CORE-7, CORE-8, CORE-9: the window -----------------------------------------------------------------------------------------------
 
 .qt.qetl.segment.core_fixes.trailing_declaration:{[]

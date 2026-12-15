@@ -208,3 +208,21 @@
     r:.qf.util.collect[spec;enlist 2026.09.01];
     .qunit.assertEquals[exec bad_crossed from r;0 0 1j;"only c is crossed; b has no ask, which null_ask counts"];
     .qunit.assertEquals[exec null_ask from r;0 1 0j;"the missing ask is counted where it belongs"]};
+
+/ #3538 QL2-1: a metatable read back from a splay holds its symbols enumerated (20h), which a fresh collect does not, so
+/ the schema compared unequal and a stored metatable could never be refreshed.
+.qt.qf.util.metatables.test_refresh_accepts_a_table_with_enumerated_symbols:{[t]
+    `.qt.qf.util.metatables.domain set `EURUSD`GBPUSD;
+    definition:.qt.qf.util.metatables.spec[enlist`sym;()!()];
+    stored:.qf.util.collect[definition;2026.09.01 2026.09.02];
+    enumerated:update sym:`.qt.qf.util.metatables.domain$sym from stored;
+    .qunit.assertEquals[type enumerated`sym;20h;"as a splayed read-back"];
+    refreshed:.qf.util.refresh[enumerated;definition;enlist 2026.09.01];
+    .qunit.assertEquals[.qt.qf.util.metatables.strip[refreshed];([]date:2026.09.02 2026.09.01 2026.09.01;sym:`EURUSD`EURUSD`GBPUSD;rows:1 2 1j);"the stored slice replaced by the same counts: EURUSD 2 and GBPUSD 1 on 09-01, EURUSD 1 on 09-02"]};
+
+/ #3538 QL2-6: a null count on a string column was a bare 'length; it counts the empty strings.
+.qt.qf.util.metatables.test_profile_counts_empty_strings_in_a_string_column:{[t]
+    .qt.qf.util.metatables.source::update note:("ok";"";"";"x") from .qt.qf.util.metatables.source;
+    metrics:.qf.util.profile[`symbol$();enlist`note;()!()];
+    result:.qf.util.collect[.qt.qf.util.metatables.spec[`symbol$();metrics];2026.09.01 2026.09.02];
+    .qunit.assertEquals[result`null_note;2 0j;"09-01 holds notes ok, empty, empty; 09-02 holds x"]};

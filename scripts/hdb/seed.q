@@ -136,7 +136,16 @@ parts:{[root]
 / SOURCE's domain file - loaded fresh each time, because .Q.en below
 / replaces the same global with the target's.
 decoded:{[root;col]
-    if[not 20h=type col; :col];
+    if[(type col) within 20 76; :decode_one[root;col]];
+    if[not (type col) in 0 77h; :col];
+    decode_one[root] each col}
+
+/ One enumerated vector or atom decoded against the source's domain file; anything else as it is.
+/ A nested column (type 77, or 0 holding enumerated lists) is decoded element by element: each holds
+/ indices into the source's sym file as a flat one does, and copied as they stand they read, in the
+/ target, as other symbols (#3539).
+decode_one:{[root;col]
+    if[not (abs type col) within 20 76; :col];
     domain:key col;
     domain set get ` sv root,domain;
     value col}
@@ -221,7 +230,9 @@ skipped:0;
 / file, appending in memory and writing it all back overwrote any appended
 / between the get and the set, leaving their partitions pointing past the end
 / of sym (#799).
-enumerate:{[root;v] $[11h=type v; (` sv root,`sym)?v; v]}
+enumerate:{[root;v]
+    if[(0h=type v) and all 11h=type each v; :enumerate[root] each v];
+    $[11h=type v; (` sv root,`sym)?v; v]}
 
 / The source's attribute put back (`p# on sym, as the wdb sorts it).
 with_attr:{[a;v] $[null a; v; a#v]}

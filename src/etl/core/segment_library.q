@@ -174,9 +174,11 @@
     `column`edges`softness!(`;`float$();1f);1;0b;0b;
     {[p]
         $[null p`column; "column must name the feature column to cut";
+          0>type p`edges; "edges must be a list of thresholds, not a single value";
           0=count p`edges; "edges must hold at least one threshold";
+          any null p`edges; "edges must not hold a null";
           not (p`edges)~asc distinct p`edges; "edges must be ascending and distinct";
-          not p[`softness]>0f; "softness must be positive";
+          not (p[`softness]>0f) and p[`softness]<0w; "softness must be positive and finite";
           ""]};
     {[p] 1+count p`edges};
     {[p] 1};
@@ -292,7 +294,7 @@
 / named: a name declared for each segment, in the order the model numbers them. For a rule-based model whose tiers have declared names.
 .qetl.segment.add_label[`named;`defaults`revision`needs_curve`needs_centroids`check`segments`fn!(
     enlist[`names]!enlist `symbol$();1;0b;0b;
-    {[p] $[0=count p`names; "names must hold a name per segment"; ""]};
+    {[p] $[0=count p`names; "names must hold a name per segment"; any null p`names; "names must not hold a null - every run would withhold the batch as unlabelled"; ""]};
     {[p] count p`names};
     {[model;p] p`names})]; / noqa: QF016 a label's fixed signature
 

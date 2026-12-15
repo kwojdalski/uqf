@@ -178,7 +178,8 @@
         '"evaluate: ",(string count unmeasured)," limited scope(s) have a null observed value - an unmeasured scope is not a within-limit one, so fix the measurement rather than read it as a quiet day"];
     breached:select from policed where cap<abs observed;
     r:update utilisation:(abs observed)%cap from breached;
-    `utilisation xdesc r}
+    / only the documented columns: an extra measured column (time) would join the breach identity and re-alert every tick (#3538)
+    `utilisation xdesc ?[r;();0b;(scope,`metric`observed`cap`severity`utilisation)!scope,`metric`observed`cap`severity`utilisation]}
 
 / Limits that matched nothing in this set of measurements.
 / .
@@ -240,8 +241,10 @@
     scope:.qf.port.scope_cols[breaches];
     ids:.qf.port.identity ?[breaches;();0b;(scope,`metric)!scope,`metric];
     quiet:{[state;now;period;id] $[id in key state; now<period+state id; 0b]}[state;now;period] each ids;
-    fresh:breaches where not quiet;
-    `state`alerts!(state,(ids where not quiet)!(count fresh)#now; fresh)}
+    / one alert per identity in a batch: a repeat would alert twice and duplicate the state key (#3538)
+    keep:(not quiet)&(ids?ids)=til count ids;
+    fresh:breaches where keep;
+    `state`alerts!(state,(ids where keep)!(count fresh)#now; fresh)}
 
 / Private: render each row of a scope table to one symbol.
 / .

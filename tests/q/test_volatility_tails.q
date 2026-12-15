@@ -115,3 +115,12 @@
     / #3340: one priced mid (the other row one-sided) read 0 bps, not null
     w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 2; mid:100 0n);
     .qunit.assertTrue[null .qf.mkt.vol_max_excursion[w;::];"null"]};
+
+/ #3538 QL2-4: a sub that is not a multiple of step cut buckets of unequal size, so a constant-vol path read as unsteady.
+.qt.qf.mkt.volatility_tails.test_volvol_refuses_a_sub_that_is_not_a_multiple_of_step:{[t]
+    / 20 returns of 0.01 a second; on a 2s grid every return is 0.02, so each whole 4s sub-window holds two and its vol is
+    / sqrt(2*0.02^2) alike: sdev 0
+    w:.qt.qf.mkt.volatility_tails.walk 20#0.01;
+    two:enlist[`step]!enlist 0D00:00:02;
+    .qt.support.assertApprox[enlist .qf.mkt.vol_volvol[w;two,enlist[`sub]!enlist 0D00:00:04];enlist 0f;1e-9;"a multiple of step: a steady path"];
+    .qunit.assertThrows[.qf.mkt.vol_volvol[w;];two,enlist[`sub]!enlist 0D00:00:03;"vol_volvol: param sub must be a multiple of step";"3s buckets of a 2s grid hold one or two returns"]};

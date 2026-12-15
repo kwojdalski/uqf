@@ -363,3 +363,39 @@
     .qunit.assertEquals[((first r)`status;last r;(first r)`failed);("refused";1;"");"refused"];
     .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"the HDB changed since the compaction was planned, so it will not be finished - nothing was moved: "] and .qt.qproc.hdbsym.says[(first r)`refused;"sym: live_changed"];"naming the file"];
     .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"and nothing moved"]};
+
+/ A duplicate symbol in the domain merges two positions; a `p# column whose rows for them are apart no longer keeps it.
+/ The apply stopped on it with the backup already made; the plan now refuses it (#3539).
+.qt.qproc.hdbsym.test_a_plan_refuses_a_column_whose_attribute_the_merged_duplicates_would_break:{[t]
+    root:.qt.qproc.hdbsym.scratch[],"/hdb";
+    r:hsym `$root;
+    (` sv r,`sym) set `AAA`BBB`AAA;
+    .Q.dd[r;2026.01.01,`t`] set ([] s:`sym!0 0 1 1 2 2i; px:til[6]*1f);
+    @[.Q.dd[r;2026.01.01,`t];`s;`p#];
+    before:.qt.qproc.hdbsym.snapshot root;
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact";
+    .qunit.assertEquals[((first r)`status;last r);("refused";1);"the plan is refused"];
+    .qunit.assertTrue[((first r)`refused) like "*attribute*";"naming the attribute: ",(first r)`refused];
+    .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"nothing changed, and no backup was made"]};
+
+/ A link column (`ref!0 1 0, a foreign key) names a table, not a domain file: it is no sym-domain column, so the check
+/ passes and a compaction is not refused for a "missing domain file" (#3539). Both a link to a table splayed at the
+/ root and one to a table held in the partitions.
+.qt.qproc.hdbsym.link_hdb:{[at_root]
+    root:.qt.qproc.hdbsym.scratch[],"/hdb";
+    r:hsym `$root;
+    `sym set `AAA`BBB;
+    (` sv r,`sym) set sym;
+    ref:.Q.en[r;([] k:`AAA`BBB; v:1 2f)];
+    $[at_root; (` sv r,`ref`) set ref; (` sv r,`2026.01.01`ref`) set ref];
+    lnk:`ref!0 1 0i;
+    (` sv r,`2026.01.01`t`) set .Q.en[r;([] s:`AAA`BBB`AAA; px:1 2 3f)];
+    (` sv r,`2026.01.01`t`lnk) set lnk;
+    (` sv r,`2026.01.01`t`.d) set `s`px`lnk;
+    root}
+
+.qt.qproc.hdbsym.test_a_link_column_is_not_taken_for_a_symbol_domain:{[t]
+    {[at_root]
+        r:.qt.qproc.hdbsym.run "-hdb ",.qt.qproc.hdbsym.link_hdb at_root;
+        .qunit.assertEquals[(last r;(first r)`problems);(0;());"a clean check, link table at the root: ",string at_root];
+        .qunit.assertEquals[`$(first r)[`domains][;`domain];enlist `sym;"only the symbol file is a domain"]} each 01b};

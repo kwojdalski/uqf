@@ -204,7 +204,9 @@
     held:([] id:1 2 3 4; t:h 20 12 11 1; v:4#0);
     batch:([] id:1 2 3 4 5; t:h 5#10; v:5#1);
     o:`row_key`time_column`range_to!(`id;`t;h 12);
-    .qunit.assertEquals[exec id from .qetl.io.without_superseded[held;batch;o,enlist[`keep_later]!enlist 1b];3 4 5;"later, and exactly at the exclusive end, stay; inside, before and new are written"];
+    done:([] range_from:enlist h 12; range_to:enlist h 24);
+    .qunit.assertEquals[exec id from .qetl.io.without_superseded[held;batch;o,enlist[`keep_later]!enlist done];3 4 5;"later, and exactly at the exclusive end, stay; inside, before and new are written"];
+    .qunit.assertEquals[exec id from .qetl.io.without_superseded[held;batch;o,enlist[`keep_later]!enlist 0#done];1 2 3 4 5;"a later row no window of this version holds is a stale one: the restated row replaces it (#3537 ETL-2)"];
     .qunit.assertEquals[.qetl.io.without_superseded[held;batch;o];batch;"a forward run drops nothing"]};
 
 .qt.qetl.window_order.test_the_memory_manager_keeps_the_later_row_too:{[t]

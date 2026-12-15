@@ -90,8 +90,11 @@
         .qetl.log.ch.err[`coverage;"could not re-run a window's stages to re-fire its reactions - ",f`message;
             (enlist[`worker]!enlist worker),(`range_from`range_to!(w`range_from;w`range_to)),f`fields];
         :0];
+    / the rows the write kept, as the first announcement carried them (#2879), not the transform's unfolded output: a corrected
+    / key would count twice (#3537 ETL-3)
+    kept:.qetl.io.kept[.qetl.job.bounded.runtime.write_strategy[worker;w];s`batch;cfg`target_key];
     @[{[a] .qetl.reaction.notify_published_for . a};
-      (cfg`dataset;cfg`partition;(.qetl.job.bounded.spec worker)`source_version;w`range_from;w`range_to;s`batch;.qetl.io.for_cfg cfg);
+      (cfg`dataset;cfg`partition;(.qetl.job.bounded.spec worker)`source_version;w`range_from;w`range_to;kept;.qetl.io.for_cfg cfg);
       {[e] (::)}];
     1}
 
