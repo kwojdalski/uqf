@@ -64,6 +64,32 @@
     if[()~.qetl.mapped.store; :.qetl.query.local[`storage;{[sel;d] ?[`market_data;enlist (=;`date;d);0b;sel]};(sel;d)]];
     .qetl.query.local[`storage;.qetl.mapped.store`part;(sel;d)]}
 
+/ Private: an HDB's files (.qetl.mapped.store) map market_data only.
+/ @private
+.qetl.mapped.require_market:{[t] if[not t=`market_data; '"mapped: the HDB's files are mapped for market_data only, not ",string t]}
+
+/ The dates in [lo;hi] holding a table, ascending: `dates` for any table (#3553).
+/ @param t the table's name
+/ @param lo the first date
+/ @param hi the last date, inclusive
+/ @return a date list
+/ @eg {`demo_t set ([] date:2026.01.01 2026.01.03; sym:`a`b); r:.qetl.mapped.dates_of[`demo_t;2026.01.01;2026.01.02]; delete demo_t from `.; r}[]  ->  `s#enlist 2026.01.01
+.qetl.mapped.dates_of:{[t;lo;hi]
+    if[()~.qetl.mapped.store; :asc exec distinct date from .qetl.query.local[`storage;{[t;lo;hi] ?[t;enlist (within;`date;(lo;hi));0b;enlist[`date]!enlist `date]};(t;lo;hi)]];
+    .qetl.mapped.require_market[t];
+    .qetl.mapped.store[`dates][lo;hi]}
+
+/ One date's partition of any table, as `part` gives market_data's: a date-only select, every column mapped.
+/ @param t the table's name
+/ @param sel a dictionary: name -> column
+/ @param d the date
+/ @return a table, its columns memory-mapped
+/ @eg {`demo_t set ([] date:2026.01.01 2026.01.03; sym:`a`b; bid:1 2f); r:.qetl.mapped.part_of[`demo_t;`s`b!`sym`bid;2026.01.03]; delete demo_t from `.; r}[]  ->  ([] s:enlist `b; b:enlist 2f)
+.qetl.mapped.part_of:{[t;sel;d]
+    if[()~.qetl.mapped.store; :.qetl.query.local[`storage;{[t;sel;d] ?[t;enlist (=;`date;d);0b;sel]};(t;sel;d)]];
+    .qetl.mapped.require_market[t];
+    .qetl.query.local[`storage;.qetl.mapped.store`part;(sel;d)]}
+
 / market_data's columns: the global table's, or the newest partition's under the HDB's directory.
 / @return a symbol list
 / @eg {`market_data set ([] date:enlist 2026.01.01; sym:enlist `a); r:.qetl.mapped.market_columns[]; delete market_data from `.; r}[]  ->  `date`sym
@@ -246,6 +272,35 @@
 / @eg .qetl.mapped.keys_for[`sym`source`source_time;.qetl.mapped.arrange[`sym`source`source_time;([] sym:`a`a`b; source:`x`y`x; source_time:3#2026.09.17D10:00:00)];enlist `a]`source  ->  `x`y
 .qetl.mapped.keys_for:{[order;tob;firsts]
     (-1_.qetl.mapped.order_of order)#.qetl.mapped.runs[order;tob;distinct firsts]}
+
+/ THE LAST-RESORT FALLBACK (#3553). The mapped search runs on HDB files too (.qetl.source.hdb_call, #3488) and on the HDB over IPC,
+/ so a book lookup never needs the whole window in the heap. A deployment that still wants it - to compare, or on an HDB whose
+/ partitions are not arranged - opts in, and this is the ONLY place a markout or book lookup may do a whole-window read and an
+/ `aj` on it (scripts/gates/policy/markout_mapped.py refuses a direct local_read there). The opt-in is the declared option
+/ `allow_window_fallback` (env UQF_ALLOW_WINDOW_FALLBACK, default off) and the cap `window_fallback_max_rows`
+/ (UQF_WINDOW_FALLBACK_MAX_ROWS, optional: no cap when unset): .qetl.cfg.window_fallback reads both, a source may pass its own.
+
+/ The latest row at or before each probe, by reading the whole window and `aj` - opt-in only.
+/ .
+/ Refuses without the opt-in, naming the mapped route. Counts the window's rows from the mapped partitions BEFORE reading any
+/ (one mapped column's count per date) and refuses past the cap when one is set. When it runs it logs a WARNING naming the dataset, the dates
+/ and the candidate rows.
+/ @param arg a dictionary: table, order (the table's declared sort), probes (its keys and as-of column), lo and hi (the dates the
+/   window spans), read (a function of (lo;hi) returning the window's rows - the caller's whole-window read), allow (bool) and max_rows
+/ @return the probes with the latest row's other columns, as aj gives them
+/ @throws error naming the mapped route when not opted in, or the counts when the window is over the cap
+/ @eg @[{.qetl.mapped.window_fallback`allow`max_rows!(0b;10)};::;{[e] e like "window_fallback: refused*"}]  ->  1b
+.qetl.mapped.window_fallback:{[arg]
+    if[not 1b~arg`allow; '"window_fallback: refused - run the .qetl.mapped search where the partitions are mapped (through .qetl.source.hdb_call locally, or on the HDB over IPC); set allow_window_fallback to opt in to a whole-window read as a last resort"];
+    t:arg`table;
+    o:.qetl.mapped.order_of arg`order;
+    ds:.qetl.mapped.dates_of[t;arg`lo;arg`hi];
+    k:first o;
+    n:sum {[t;k;d] count (.qetl.mapped.part_of[t;enlist[k]!enlist k;d]) k}[t;k] each ds;
+    if[n>arg`max_rows; '"window_fallback: refused - the window of ",string[t]," holds ",string[n]," rows over ",string[count ds]," dates, past window_fallback_max_rows ",string[arg`max_rows]," - use the mapped search"];
+    .qetl.log.line[`WARNING;`source;"window_fallback: reading the whole window of ",string[t]," into the heap";`dataset`dates`rows!(t;count ds;n)];
+    cand:.qetl.mapped.arrange[o;(arg`read)[arg`lo;arg`hi]];
+    aj[o;arg`probes;cand]}
 
 / The first index in [lo;hi) whose element of an ascending column is after a value, for every probe at once: the bisections run
 / in lockstep, one gather per round.

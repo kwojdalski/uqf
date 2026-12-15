@@ -338,3 +338,8 @@ def test_aj_over_a_table_razed_across_partitions_is_refused(tmp_path):
 
 def test_aj_over_a_table_not_razed_is_not_refused(tmp_path):
     assert _problems(tmp_path, ".x.f:{[p;c] aj[`sym`time;p;c]}\n") == []
+
+
+def test_the_opt_in_fallback_helper_is_allowed(tmp_path):
+    text = ".x.f:{[a] .qetl.mapped.window_fallback a}\n"
+    assert _problems(tmp_path, text) == []

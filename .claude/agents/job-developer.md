@@ -77,7 +77,8 @@ Performance is the first priority for markout code: memory mapping, then speed.
   or `update`, and never loop per target in interpreted q.
 - Never read a book through `.qetl.source.local_read` or any whole-window read.
   Run the mapped search locally through `.qetl.source.hdb_call`, or on the HDB
-  over IPC.
+  over IPC. The opt-in `.qetl.mapped.window_fallback` (`allow_window_fallback`,
+  off by default) is a last resort and the only exception.
 - Memory scales with the probes, never with the market.
 - The `markout_mapped` gate (`check.py markout-mapped`) enforces this. A change
   that regresses it needs a benchmark.

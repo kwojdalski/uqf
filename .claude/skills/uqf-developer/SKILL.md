@@ -139,9 +139,9 @@ Specialist agents (hand work to them where they are the specialist):
   matched rids, persisted pointers and locators); no candidate table by
   `where`-beyond-date, `xasc`, `raze` or `update`; no interpreted per-target
   loop; never `local_read` or a whole-window read of a book (use the mapped
-  search through `.qetl.source.hdb_call`, or on the HDB over IPC); memory scales
-  with probes. `check.py markout-mapped` enforces it; a regression needs a
-  benchmark.
+  search through `.qetl.source.hdb_call`, or on the HDB over IPC; the opt-in
+  `.qetl.mapped.window_fallback` is a last resort); memory scales with probes.
+  `check.py markout-mapped` enforces it; a regression needs a benchmark.
 - **W11** The repository is public: no bank-internal table names, hosts, schemas
   or logic, in code, tests, comments or commit messages - use generic analogues
   (`demo_deals`). Credentials never go in a file in the tree.

@@ -234,6 +234,12 @@
       any v ~/: .qetl.cfg.falsy;  0b;
       .qetl.cfg.note["setting ",string[k]," is not a boolean: ",v;0b]]}
 
+/ The whole-window fallback's options (.qetl.mapped.window_fallback, #3553): opt-in only; max_rows is optional (0W: no cap).
+/ @return a dictionary allow, max_rows
+/ @eg .qetl.cfg.window_fallback[]`allow  ->  0b
+.qetl.cfg.window_fallback:{[]
+    `allow`max_rows!(.qetl.cfg.get_flag `allow_window_fallback; .qetl.cfg.get_long[`window_fallback_max_rows;0Wj])}
+
 / ------------------------------------------------------------- VALIDATION
 
 / Reset the accumulated errors, before a fresh resolution.
