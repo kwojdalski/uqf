@@ -13,6 +13,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from uqs import state
 from uqs.attach.backfill import Destination
 
 #: The coverage ledger's file in a state directory (.qetl.coverage.ledger_path).
@@ -38,9 +39,7 @@ STAGE_FILE = "stage.json"
 def write(run_dir: Path, **fields: Any) -> dict[str, Any]:
     """Record `fields` in the run's stage file, beside its spool, atomically."""
     now = {**read(run_dir), **fields}
-    tmp = run_dir / f"{STAGE_FILE}.tmp"
-    tmp.write_text(json.dumps(now, sort_keys=True))
-    tmp.replace(run_dir / STAGE_FILE)
+    state.write_atomic(run_dir / STAGE_FILE, json.dumps(now, sort_keys=True))
     return now
 
 
