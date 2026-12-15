@@ -182,29 +182,36 @@ def _file_problems(
     out: list[str] = []
     for no, line in enumerate(q_source.code_lines(path.read_text()), 1):
         for form, pattern in writes.items():
-            m = pattern.search(line)
-            if not m:
-                continue
-            rhs = m.group("rhs").lstrip()
-            if form in _ONE_VALUE:
-                if not rhs.startswith("enlist"):
-                    out.append(
-                        f"{rel}:{no}: {name} gets a bare value from an {form} write - store "
-                        f"it enlisted ({name}[k]:enlist v), or a dictionary value "
-                        "collapses the registry into a table (#1030, #1061)"
-                    )
-            elif form == "joined":
-                if not re.match(r"enlist\s+enlist\b", rhs):
-                    out.append(
-                        f"{rel}:{no}: {name},enlist[k]!... (or (enlist k)!...) needs "
-                        "`enlist enlist v` - "
-                        "one enlist is the list of values, the second keeps each "
-                        "value from joining a table (#1028, #1030)"
-                    )
-            elif not _DICT_OF_ENTRIES.search(rhs):
-                out.append(
-                    f"{rel}:{no}: {name} gets entries from an {form} write whose values are "
-                    "not `enlist enlist v` - write enlist[k]!enlist enlist v, or "
-                    "a dictionary value collapses the registry (#1061)"
-                )
+            # Every write on the line, not the first (#3542 SC-5): each match's rhs runs to the
+            # line's end, so the next search resumes where that value starts.
+            pos = 0
+            while m := pattern.search(line, pos):
+                pos = m.start("rhs")
+                out.extend(_write_problem(rel, no, name, form, m.group("rhs").lstrip()))
+    return out
+
+
+def _write_problem(rel: str, no: int, name: str, form: str, rhs: str) -> list[str]:
+    out: list[str] = []
+    if form in _ONE_VALUE:
+        if not rhs.startswith("enlist"):
+            out.append(
+                f"{rel}:{no}: {name} gets a bare value from an {form} write - store "
+                f"it enlisted ({name}[k]:enlist v), or a dictionary value "
+                "collapses the registry into a table (#1030, #1061)"
+            )
+    elif form == "joined":
+        if not re.match(r"enlist\s+enlist\b", rhs):
+            out.append(
+                f"{rel}:{no}: {name},enlist[k]!... (or (enlist k)!...) needs "
+                "`enlist enlist v` - "
+                "one enlist is the list of values, the second keeps each "
+                "value from joining a table (#1028, #1030)"
+            )
+    elif not _DICT_OF_ENTRIES.search(rhs):
+        out.append(
+            f"{rel}:{no}: {name} gets entries from an {form} write whose values are "
+            "not `enlist enlist v` - write enlist[k]!enlist enlist v, or "
+            "a dictionary value collapses the registry (#1061)"
+        )
     return out

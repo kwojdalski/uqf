@@ -49,6 +49,12 @@ def test_a_functional_select_off_the_road_is_refused_with_its_line(tmp_path):
     assert len(found) == 1 and found[0].startswith(f"{FILE}:2:")
 
 
+def test_a_space_before_the_bracket_is_still_a_query_site(tmp_path):
+    """#3542 SC-6."""
+    found = _problems(tmp_path, "read:{[t] ? [t;();0b;`x`y!`x`y]}\ndrop:{[t] ![t;();0b;`x]}\n")
+    assert len(found) == 2
+
+
 def test_the_vector_conditional_is_not_a_query(tmp_path):
     assert _problems(tmp_path, "pick:{[c;a;b] ?[c;a;b]}\nnest:{[c;a;b] ?[c;?[c;a;b];b]}\n") == []
 

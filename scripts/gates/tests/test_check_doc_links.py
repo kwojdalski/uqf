@@ -100,6 +100,29 @@ def test_an_explicit_id_replaces_the_text_slug(tmp_path):
     assert links.broken_anchors(docs) == [("page.md", "#run-the-stack")]
 
 
+def test_a_heading_inside_an_html_comment_gives_no_anchor(tmp_path):
+    """#3542 SC-2."""
+    page = "<!--\n## Hidden\n-->\n## Shown\n\n[a](#hidden) [b](#shown)\n"
+    assert links.broken_anchors(_docs(tmp_path, {"page.md": page})) == [("page.md", "#hidden")]
+
+
+def test_a_multi_line_setext_heading_is_slugged_from_all_its_lines(tmp_path):
+    """#3542 SC-7: the slug was made from the last line alone."""
+    page = "Part one\nand part two\n======\n\n[a](#part-one-and-part-two) [b](#and-part-two)\n"
+    assert links.broken_anchors(_docs(tmp_path, {"page.md": page})) == [
+        ("page.md", "#and-part-two")
+    ]
+
+
+def test_a_directory_link_and_an_angle_bracket_link_are_checked(tmp_path):
+    """#3542 SC-8: `[x](dir/#a)` and `[x](<f.md#a>)` were never anchor-checked."""
+    (tmp_path / "dir").mkdir()
+    (tmp_path / "dir" / "index.md").write_text("## Real\n")
+    page = "[a](dir/#real) [b](dir/#nope) [c](<f.md#real>) [d](<f.md#nope>)\n"
+    docs = _docs(tmp_path, {"page.md": page, "f.md": "## Real\n"})
+    assert links.broken_anchors(docs) == [("page.md", "dir/#nope"), ("page.md", "f.md#nope")]
+
+
 def test_a_setext_heading_is_a_heading(tmp_path):
     """The comment claimed setext headings; only ATX ones were read (#3187, GATES-10)."""
     text = (
