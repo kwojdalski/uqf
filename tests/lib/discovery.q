@@ -133,15 +133,35 @@
 // @throws as suites_under does
 .qt.support.suites:{[] .qt.support.suites_under `.qt}
 
-// Suites declared outside .qt: a root-level namespace holding test* functions.
-// There are none to run - a suite lives under .qt - so this exists to refuse one.
-// @return root namespace symbols, alphabetical
+// Suites declared outside .qt: a namespace anywhere beneath a root one, or the
+// root itself, holding test* functions. There are none to run - a suite lives
+// under .qt - so this exists to refuse one. It walks the whole tree (#3542
+// GEN-2): `.qtt.zz.test_x`, a typo one level down, and a bare root `test_x`
+// both ran nothing and left the layout clean.
+// @return namespace symbols (`. for the root), alphabetical
 .qt.support.outside_suites:{[]
     top:asc (key `) except `qt`q`Q`h`j`o`z`qunit;
-    ns:` sv/: `,'top;
-    ns where {[ns]
-        d:@[value;ns;{[e] (::)}];
-        .qt.support.is_namespace[d] and 0<count .qt.support.tests_in ns} each ns}
+    nss:raze .qt.support.outside_suites_walk each ` sv/: `,'top;
+    / test_x or testX only: production code names a helper `test` (.qetl.mapped.test) and the harness `tests_in`
+    root:$[any (system "f") like "test[_A-Z]*"; enlist `.; `symbol$()];
+    root,nss where {[ns] any (system "f ",string ns) like "test[_A-Z]*"} each nss}
+
+// A namespace and every namespace beneath it, siblings alphabetical.
+// @param ns a namespace symbol
+// @return namespace symbols, ns first; none when ns is no namespace
+.qt.support.outside_suites_walk:{[ns]
+    if[not .qt.support.is_namespace @[value;ns;{[e] (::)}]; :`symbol$()];
+    ns,raze .qt.support.outside_suites_walk each .qt.support.children ns}
+
+// The tests held in the reserved subtrees, as full names (#3542 GEN-1). Neither
+// .qt.support nor .qt.fixture is ever run, so a test* function there never ran,
+// and the layout check did not look: declared_tests drops the paths and the
+// walk skips the namespaces.
+// @return symbols
+.qt.support.reserved_tests:{[]
+    nss:raze .qt.support.outside_suites_walk each .qt.support.reserved;
+    / test_x or testX, not the helper tests_in the harness itself defines
+    `symbol$raze {[ns] fl:system "f ",string ns; ` sv/: ns,/:fl where fl like "test[_A-Z]*"} each nss}
 
 // Reorder suites for the runner: UQF_TEST_ORDER=reverse or shuffle runs the
 // same suites in another order, so a test that quietly depends on running
@@ -280,6 +300,7 @@
     live:raze {[ns] ` sv/: ns,/:.qt.support.tests_in[ns]} each suites;
     problems,:raze {[f;ln] $[count d:.qt.support.dropped_lines ln; enlist f,": ",string[count d]," line(s) after a lone \\ that ends the script are never loaded (first: line ",string[first d],") - close a block comment with a line holding only \\ after one holding only /"; ()]}'[files;lines];
     problems,:("a suite outside .qt: ",/:string each .qt.support.outside_suites[]);
+    problems,:("a test that never runs, in .qt.support or .qt.fixture: ",/:string each asc .qt.support.reserved_tests[]);
     problems,:("declared but not discovered as a test: ",/:string each asc declared except live);
     problems,:("discovered but not declared in a suite file: ",/:string each asc live except declared);
     problems,:("qunitConfig is ignored for a suite not at the root: ",/:string each .qt.support.config_ignored suites);

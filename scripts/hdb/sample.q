@@ -57,13 +57,17 @@ stage:$[(args 7)~(),"-"; `; hsym `$args 7];
 
 fail:{[msg] -2 "hdb_sample: ",msg; exit 1};
 
+/ A directory without symlinks, `.` or a trailing `/`: `hdb1` and `hdb1/` are one HDB (#3542 SC-12).
+/ "(" first, so q's system does not read a leading `cd` as its own \cd. A directory that is not there is itself.
+canon:{[d] t:1_string d; $[()~key d; t; first system "(cd '",ssr[t;"'";"'\\''"],"' && pwd -P)"]};
+
 if[any null days; fail["a day is not YYYY.MM.DD: ",args 3]];
 if[(null limit) or limit<1; fail["the limit must be a whole number of rows, at least 1"]];
 if[not conflict in `refuse`ignore`replace; fail["on-conflict must be refuse, ignore or replace"]];
 if[not mode in `plan`stage; fail["the mode must be plan or stage"]];
 if[(mode=`stage) and null stage; fail["stage needs a stage directory"]];
 if[()~key src; fail["no source HDB at ",1_string src]];
-if[src~dst; fail["the source and the destination are the same HDB"]];
+if[(canon src)~canon dst; fail["the source and the destination are the same HDB"]];
 if[not ()~key ` sv src,`par.txt; fail["the source is a segmented HDB (par.txt): not sampled yet"]];
 if[not ()~key ` sv dst,`par.txt; fail["the destination is a segmented HDB (par.txt): not sampled yet"]];
 

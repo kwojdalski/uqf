@@ -75,6 +75,18 @@ def _q() -> Path:
     return q
 
 
+def test_the_script_refuses_one_hdb_however_its_directory_is_spelled(tmp_path):
+    """#3542 SC-12: sample.q compared the two roots as text, so `hdb1/` was not `hdb1`."""
+    (tmp_path / "hdb1").mkdir()
+    args = ["hdb1", "hdb1/", "quote", "2026.01.01", "10", "refuse", "plan", "-"]
+    out = subprocess.run(
+        [str(_q()), str(ROOT / "scripts/hdb/sample.q"), *args, "-q"],
+        capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+        check=False, cwd=tmp_path,
+    )  # fmt: skip
+    assert out.returncode == 1 and "are the same HDB" in out.stderr + out.stdout
+
+
 def _run(q: Path, script: str, tmp: Path) -> str:
     f = tmp / "script.q"
     f.write_text(script)

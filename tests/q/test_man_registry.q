@@ -220,6 +220,17 @@
     hdel hsym `$f;
     (first r 2;h)}
 
+.qt.man.registry.test_a_definition_after_a_return_to_the_root_is_not_published_under_the_namespace_before:{[t]
+    / #3542 GEN-7: `\d .` was not read as a switch, so a later root definition kept the previous namespace
+    f:"build/mantest_root_probe.q";
+    system"mkdir -p build";
+    (hsym `$f) 0: ("\\d .mantestroot";"/ Public: the API.";"/ @return 1";"api:{[] 1}";"\\d .";
+        "/ Public: a root function.";"/ @return 2";"rootfn:{[] 2}");
+    r:.man.parsefile f;
+    hdel hsym `$f;
+    .qunit.assertEquals[(r 2)@\:`fullname;enlist ".mantestroot.api";"only the namespaced one is published"];
+    .qunit.assertEquals[r 1;enlist ".mantestroot";"and the root is not listed as a namespace"]};
+
 .qt.man.registry.test_a_continuation_line_belongs_to_the_tag_above_it:{[t]
     d:first .qt.man.registry.continuation_probe[];
     .qunit.assertEquals[d`params;enlist (enlist "x";"the first argument, continued");"a @param continues"];

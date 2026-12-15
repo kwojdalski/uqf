@@ -15,14 +15,23 @@
 // and three values were "approximately" one. An atom matches only an atom, a
 // list only a list of the same length, a dictionary only one with the same keys.
 .qt.support.approx:{[tol;a;b]
+    if[a~b; :1b];
     if[not (0>type a)=0>type b; :0b];
     if[not (count a)=count b; :0b];
-    if[(99h=type a) or 99h=type b; if[not (key a)~key b; :0b]];
+    / Containers recurse (#3542 GEN-8): a nested list, table or keyed table is compared by its parts.
+    if[99h=type a; $[99h=type b; :$[(key a)~key b; .qt.support.approx[tol;value a;value b]; 0b]; :0b]];
+    if[98h=type a; $[98h=type b; :$[(cols a)~cols b; all .qt.support.approx[tol]'[value flip a;value flip b]; 0b]; :0b]];
+    if[(99h=type b) or 98h=type b; :0b];
+    if[(0h=type a) or 0h=type b; :all .qt.support.approx[tol]'[a;b]];
+    numeric:{any (abs type x)=1 4 5 6 7 8 9 12 13 14 15 16 17 18 19};
+    if[not numeric[a] and numeric b; :0b];
     missing_a:null a;
     missing_b:null b;
     matched_nulls:missing_a & missing_b;
-    numeric:(not missing_a) & not missing_b;
-    all matched_nulls | numeric & (tol>=abs a-b)};
+    both:(not missing_a) & not missing_b;
+    / The difference in float, never a-b: integers wrap (0Wj-(-1) is null, 0Wj-(-0Wj) is -2) and passed any tolerance (#3542 GEN-3).
+    / shortcut: float cannot tell two longs above 2e15 apart; tol 0 on them is decided by a=b alone.
+    all matched_nulls | both & (a=b) | (tol>0) & tol>=abs (`float$a)-`float$b};
 
 // assertThat wrapper for approximate numeric equality.
 .qt.support.assertApprox:{[actual;expected;tol;msg] .qunit.assertThat[actual;.qt.support.approx[tol];expected;msg]};
@@ -209,10 +218,18 @@
 // @param args strings, as .z.x
 // @return the option's value as one string, or :: when it was not given
 .qt.support.files_option:{[args]
+    v:.qt.support.option_values[args;`files];
+    $[v~(::); (::); "," sv {$[10h=type x; x; "," sv x]} each v]}
+
+// Every occurrence of a command-line option, each as one string (#3542 GEN-4):
+// .Q.opt keeps a repeated flag under one key, and `o`key` read the first value alone.
+// @param args strings, as .z.x
+// @param k the option's name, a symbol
+// @return the values .Q.opt holds, one per occurrence (a string, or strings for several words), or :: when it was not given
+.qt.support.option_values:{[args;k]
     o:.Q.opt args;
-    if[not `files in key o; :(::)];
-    v:(value o) where (key o)=`files;
-    "," sv {$[10h=type x; x; "," sv x]} each v}
+    if[not k in key o; :(::)];
+    (value o) where (key o)=k}
 
 // The suite files a selection names, in suite order.
 // @param files symbols, every suite file (`test_a.q`test_b.q...)
@@ -263,10 +280,9 @@
 // @return the paths, as strings, or :: when it was not given
 // @throws error when it is given and names nothing
 .qt.support.modules_option:{[args]
-    o:.Q.opt args;
-    if[not `modules in key o; :(::)];
-    v:o`modules;
-    m:{x where 0<count each x} trim each "," vs $[10h=type v; v; "," sv v];
+    v:.qt.support.option_values[args;`modules];
+    if[v~(::); :(::)];
+    m:{x where 0<count each x} trim each "," vs "," sv {$[10h=type x; x; "," sv x]} each v;
     if[0=count m; '"support.modules_option: -modules names no file - give .q paths, comma-separated"];
     m}
 
@@ -319,10 +335,11 @@
 // @return the path as a string, or :: when it was not given
 // @throws error when it is given without a path
 .qt.support.map_option:{[args]
-    o:.Q.opt args;
-    if[not `map in key o; :(::)];
-    v:o`map;
-    v:trim $[10h=type v; v; " " sv v];
+    occ:.qt.support.option_values[args;`map];
+    if[occ~(::); :(::)];
+    occ:trim each {$[10h=type x; x; " " sv x]} each occ;
+    v:first occ;
+    if[1<count distinct occ; '"support.map_option: -map is given twice with different paths"];
     if[0=count v; '"support.map_option: -map names no file - give the path to write"];
     v}
 

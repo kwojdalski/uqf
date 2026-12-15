@@ -333,6 +333,16 @@ def test_the_lock_keeps_every_row_it_had():
     assert rows == ["procname,offset", "a1,24", "retired1,30", "b1,31"]
 
 
+def test_a_procname_listed_twice_in_the_lock_is_refused_naming_it(tmp_path):
+    """#3542 GEN-6: a dict built from the rows kept the last and dropped the other,
+    so the maximum could fall and its offset be handed out again."""
+    lock = tmp_path / registry.PROCESS_PORTS_FILE
+    lock.parent.mkdir(parents=True)
+    lock.write_text("procname,offset\na1,24\nb1,40\nb1,25\n")
+    with pytest.raises(ValueError, match="lists b1 more than once"):
+        registry.read_port_lock(tmp_path)
+
+
 def test_the_committed_lock_covers_every_process():
     """What `derive.py operational-docs --check` enforces in CI, held here too:
     a process the lock lacks has an offset that moves as others are added."""

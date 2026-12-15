@@ -83,6 +83,15 @@ def test_path_literals_reads_strings_symbols_and_command_strings():
     }
 
 
+def test_a_bare_file_name_is_read_beside_the_script_that_names_it():
+    """#3542 SC-1: fill.q builds `script_dir,"clock_rules.csv"`, a name with no directory."""
+    text = 'f:hsym `$script_dir,"clock_rules.csv"\n'
+    assert ti.path_literals(text, {"scripts"}) == set()
+    assert ti.path_literals(text, {"scripts"}, "scripts/hdb") == {"scripts/hdb/clock_rules.csv"}
+    reached = ti.q_readers(["scripts/hdb/clock_rules.csv"])["scripts/hdb/clock_rules.csv"]
+    assert "scripts/hdb/fill.q" in reached
+
+
 def test_covers_a_file_a_directory_and_a_computed_prefix():
     known = {"src/a.q", "src", "tests/q/test_a.q", "tests/q"}
     assert ti.covers("src", "src/a.q", known)

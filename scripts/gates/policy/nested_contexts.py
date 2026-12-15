@@ -58,7 +58,8 @@ SCOPE = (
 )
 
 _NESTED = re.compile(r"^\\d\s+\.[A-Za-z_]\w*\.\S")
-_COMMAND = re.compile(r'system\s*\[?\s*"d\s+\.[A-Za-z_]\w*\.\S')
+# `system"d .a.b"`, `system("d .a.b")` and `value"\\d .a.b"` all switch (#3542 SC-3).
+_COMMAND = re.compile(r'(?:system|value)\s*[\[(]?\s*"(?:d|\\\\d)\s+\.[A-Za-z_]\w*\.\S')
 _FENCE_OPEN = re.compile(r"^\s*```+\s*q\s*$")
 _FENCE_CLOSE = re.compile(r"^\s*```+\s*$")
 
