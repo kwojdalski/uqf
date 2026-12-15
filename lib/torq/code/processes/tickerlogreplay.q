@@ -12,7 +12,7 @@ lastmessage:@[value;`lastmessage;0W]                                    // the l
 messagechunks:@[value;`messagechunks;0W]                                // the number of messages to replay at once
 schemafile:@[value;`schemafile;`]                                       // the schema file to load data in to
 tablelist:@[value;`tablelist;enlist `all]                               // the tables to replay into (to allow subsets of tp logs to be replayed).  `all means all
-hdbdir:@[value;`hdbdir;`]                                               // the hdb directory to write to
+hdbdir:@[value;`hdbdir;`]                                               // the hdb directory to write to	
 tplogfile:@[value;`tplogfile;`]                                         // the tp log file to replay.  Only this or tplogdir should be used (not both)
 tplogdir:@[value;`tplogdir;`]                                           // the tp log directory to read the log files from.  Only this or tplogfile should be used (not both)
 partitiontype:@[value;`partitiontype;`date]                             // the partitioning of the database.  Can be date, month or year (int would have to be handled bespokely)
@@ -32,25 +32,25 @@ mergenumrows:@[value;`mergenumrows;10000000];                           // defau
 mergenumtab:@[value;`mergenumtab;`quote`trade!10000 50000];             // specify number of rows per table for merge process
 mergenumbytes:@[value;`mergenumbytes;500000000];                        // default number of bytes for merge process
 mergemethod:@[value;`mergemethod;`part];                                // the partbyattr writedown mode can merge data from temporary storage to the hdb in three ways:
-                                                                        // 1. part                      -       the entire partition is merged to the hdb
-                                                                        // 2. col                       -       each column in the temporary partitions are merged individually
-                                                                        // 3. hybrid                    -       partitions merged by column or entire partittion based on byte limit
+                                                                        // 1. part                      -       the entire partition is merged to the hdb 
+                                                                        // 2. col                       -       each column in the temporary partitions are merged individually 
+                                                                        // 3. hybrid                    -       partitions merged by column or entire partittion based on byte limit       
 
 / - settings for the common save code (see code/common/save.q)
 .save.savedownmanipulation:@[value;`savedownmanipulation;()!()]         // a dict of table!function used to manipuate tables at EOD save
 .save.postreplay:@[value;`postreplay;{{[d;p] }}]                        // post replay function, invoked after all the tables have been written down for a given log file
 
 // set up the usage information
-.proc.extrausage:"Log Replay:\n
+.proc.extrausage:"Log Replay:\n 
  This process is used to replay tickerplant log files.
  There are multiple options which can be set either in the config files or via the standard command line switches e.g. -.replay.firstmessage 20
  \n
  It can be used to replay full files and partial files, either in chunks or all at once.  Specific tables can be selected.
- It can either overwrite existing tables, or append to them. It can create empty tables to start with.
- Different tables can be sorted and started differently. Tables can be manipulated when saved.
+ It can either overwrite existing tables, or append to them. It can create empty tables to start with. 
+ Different tables can be sorted and started differently. Tables can be manipulated when saved.  
  A postreplay hook allows extra actions to be taken once the tables are saved down.
- \n
- [-.replay.schemafile x]\t\t\tThe schema file to load.  Must not be null
+ \n 
+ [-.replay.schemafile x]\t\t\tThe schema file to load.  Must not be null 
  [-.replay.hdbdir x]\t\t\t\tThe hdb directory to write data to.  Must not be null
  [-.replay.tplogfile x]\t\t\t\tThe tickerplant log file to replay. Either this or tplogdir must be set
  [-.replay.tplogdir x]\t\t\t\tA directory containing tickerplant log files to replay.  All the files in the directory will be replayed.
@@ -67,7 +67,7 @@ mergemethod:@[value;`mergemethod;`part];                                // the p
  [-.replay.partandmerge [0|1]\t\t\tDo a replay where the data is partitioned to a specified temp directory and then merged on disk. Default is 0
  [-.replay.compression x]\t\t\tSet the compression settings for .z.zd. Default is empty list (no compression)
  [-.replay.tempdir x]\t\t\tThe directory to save data to before moving it to the hdb. Default is the same as the hdb
- [-.replay.autoreplay [0|1]\t\tStarts replay of logs at end of script or defers start of log replay. Helpful if loading via a wrapper
+ [-.replay.autoreplay [0|1]\t\tStarts replay of logs at end of script or defers start of log replay. Helpful if loading via a wrapper 
  [-.replay.clean  [0|1]\t\t Defines if the replay should zap any existing folder at the start of replay
  \n
  There are some other functions/variables which can be modified to change the behaviour of the replay, but shouldn't be done from the config file
@@ -77,7 +77,7 @@ mergemethod:@[value;`mergemethod;`part];                                // the p
  upd[tablename;data]\t\tthe function used to replay data into the tables.  Default is insert
  postreplay[d;p]\t\t\tFunction invoked when each logfile is completely replayed.  Default is set to nothing
  \n
- The behaviour upon encountering errors can be modified using the standard flags. With no flags set, the process will exit when it hits an error.
+ The behaviour upon encountering errors can be modified using the standard flags. With no flags set, the process will exit when it hits an error. 
  To trap an error and carry on, use the -trap flag
  To stop at error and not exit, use the -stop flag
  "
@@ -93,15 +93,15 @@ if[not partitiontype in `date`month`year; .err.ex[`replayinit;"partitiontype mus
 if[messagechunks=0;.err.ex[`replayinit;"messagechunks value cannot be 0";2]];
 if[segmentedmode and ((0<>firstmessage) or 0W<>lastmessage);.err.ex[`replayinit;"firstmessage must be 0 and lastmessage must be 0W while in segmented mode"];1]
 
-trackonly:messagechunks < 0
+trackonly:messagechunks < 0 
 if[trackonly;.lg.o[`replayinit;"messagechunks value is negative - log replay progress will be tracked"]];
 messagechunks:abs messagechunks;
 
 if[partandmerge and hdbdir = tempdir;.err.ex[`replayinit;"if using partandmerge replay, tempdir must be set to a different directory than the hdb";1]];
 if[partandmerge and sortafterreplay;(sortafterreplay:0b; .lg.o[`replayinit;"Setting sortafterreplay to 0b"])];
 
-// load the schema
-\d .
+// load the schema 
+\d . 
 .lg.o[`replayinit;"loading schema file ",string .replay.schemafile]
 @[system;"l ",string .replay.schemafile;{.err.ex[`replayinit;"failed to load replay file ",(string x)," - ",y;2]}[.replay.schemafile]]
 \d .replay
@@ -146,7 +146,7 @@ applysortandattr:{[pathlist]
 	// convert pathlist dictionary into a keys and values then transpose before passing into .sort.sorttab
 	.sort.sorttab each flip (key;value) @\: distinct each pathlist
 	};
-
+ 
 // Given a list of table names, return the list in order according to the table counts
 // this is used at save down time as it should minimise memory usage to save the smaller tables first, and then garbage collect
 tabsincountorder:{x iasc count each value each x}
@@ -160,8 +160,8 @@ checkcount:{[h;p;counter;td]
   $[.replay.trackonly;
     [.replay.totalcount +: .replay.currentcount;
      .lg.o[`replay;"replayed a chunk of ",(string .replay.messagechunks)," messages.  Total message count so far is ",string .replay.totalcount]];
-    [.lg.o[`replay;"number of messages to replay at once (",(string .replay.messagechunks),") has been exceeded.  Saving down"];
-     savetab[td;h;p] each tabsincountorder[.replay.tablestoreplay];
+    [.lg.o[`replay;"number of messages to replay at once (",(string .replay.messagechunks),") has been exceeded.  Saving down"]; 
+     savetab[td;h;p] each tabsincountorder[.replay.tablestoreplay]; 
      .lg.o[`replay;"save complete- replaying next chunk of data"]]];
   .replay.currentcount:0]}
 
@@ -192,7 +192,7 @@ replaylog:{[logfile]
  // If not running in segmented mode, reset replay date and clean HDB directory on each loop
  .replay.zipped:$[logfile like "*.gz";1b;0b];
  if[not .replay.segmentedmode;
-   // Pull out date from TP log file name - *YYYY.MM.DD (+ .gz if zipped)
+   // Pull out date from TP log file name - *YYYY.MM.DD (+ .gz if zipped) 
    .replay.replaydate:"D"$$[.replay.zipped;-3_-13#;-10#] string logfile;
    if[.replay.clean;.replay.cleanhdb .replay.replaydate]
   ];
@@ -201,7 +201,7 @@ replaylog:{[logfile]
  .lg.o[`replay;"replaying data from logfile ",(string logfile)," from message ",(string firstmessage)," to ",(string lastmessage),". Message indices are from 0 and inclusive - so both the first and last message will be replayed"];
  // when we do the replay, need to move the indexing, otherwise we won't replay the last message correctly
   .replay.replayinner[lastmessage+lastmessage<0W;logfile];
-
+  
  .lg.o[`replay;"replayed data into tables with the following counts: ","; " sv {" = " sv string x}@'flip(key .replay.tablecounts;value .replay.tablecounts)];
  if[count .replay.errorcounts;
   .lg.e[`replay;"errors were hit when replaying the following tables: ","; " sv {" = " sv string x}@'flip(key .replay.errorcounts;value .replay.errorcounts)]];
@@ -211,10 +211,10 @@ replaylog:{[logfile]
    .dotz.set[`.z.zd;compression];
    .lg.o[`compression;".z.zd has been set to (",(";" sv string .z.zd),")"]];
 
- $[basicmode;
+ $[basicmode; 
   [.lg.o[`replay;"basicmode set to true, saving down tables with .Q.hdpf"];
    .Q.hdpf[`::;hdbdir;partitiontype$.replay.replaydate;`sym]];
-  // if not in basic mode, then we need to finish off the replay
+  // if not in basic mode, then we need to finish off the replay  
   finishreplay[hdbdir;.replay.replaydate;tempdir]];
   if[gc;.gc.run[]];
  }
@@ -230,7 +230,17 @@ cleanhdb:{[dt]
 replayinner:{[msgnum;logfile]
   if[not .replay.zipped;-11!(msgnum;logfile);:()];
   if[not .z.o like "l*";.lg.e[`replaylog;m:"Zipped log files can only be directly replayed on Linux systems"];'m];
-  if[.z.K<4.0;.lg.e[`replaylog;m:"Zipped log files can only be directly replayed on kdb+ 4.0 or higher"];'m];
+  // an engine which cannot replay from a named pipe (kdb+ before 4.0, or any engine without that feature): unzip to a
+  // temporary file and replay that
+  if[not .proc.supports`pipereplay;
+    .lg.o[`replay;"Replaying logfile ",(f:1_string logfile)," from a temporary unzipped copy"];
+    tmp:"/tmp/logunzip",string .z.i;
+    // "&& true": q adds its own redirect to the end of a system command, which would otherwise take gunzip's output
+    r:@[{system "gunzip -cd ",x," > ",y," && true";-11!(z;hsym `$y);`ok}[f;tmp];msgnum;{x}];
+    system "rm -f ",tmp;
+    .replay.zipped:0b;
+    if[not `ok~r;.lg.e[`replaylog;m:"Failed to replay the unzipped copy of ",f," : ",r];'m];
+    :()];
 
   .lg.o[`replay;"Replaying logfile ",(f:1_string logfile)," over named pipe"];
   -11!(msgnum;hsym `$fifo:.replay.readintofifo f);
@@ -247,7 +257,7 @@ readintofifo:{[filename]
  };
 
 // upd functions down here
-realupd:{[f;t;x]
+realupd:{[f;t;x] 
 	// increment the tablecounts
         tablecounts[t]+::count first x;
 	// run the supplied function in the error trap
@@ -260,7 +270,7 @@ if[(not tablelist~enlist `all) and not segmentedmode; realupd:{[f;t;x] if[t in .
 // amend to do chunked saves
 if[messagechunks < 0W; realupd:{[f;t;x] f[t;x]; checkcount[hdbdir;replaydate;1;tempdir]}[realupd]]
 
-initialupd:{[t;x]
+initialupd:{[t;x] 
 	 // spin through the first X messages
 	 $[msgcount < (firstmessage - 1);
 	msgcount+::1;
@@ -274,7 +284,7 @@ mergemaxrows:{[tabname] mergenumrows^mergenumtab[tabname]};
 // post replay function for merge replay, invoked after all the tables have been written down for a given log file
 postreplaymerge:{[td;p;h]
  .os.md[.os.pth[string .Q.par[td;p;`]]]; // ensures directory exists before removed
- mergelimits:(tabsincountorder[.replay.tablestoreplay],())!$[.merge.mergebybytelimit;(count tabsincountorder[.replay.tablestoreplay])#mergenumbytes;({[x] mergenumrows^mergemaxrows[x]}tabsincountorder[.replay.tablestoreplay])],();
+ mergelimits:(tabsincountorder[.replay.tablestoreplay],())!$[.merge.mergebybytelimit;(count tabsincountorder[.replay.tablestoreplay])#mergenumbytes;({[x] mergenumrows^mergemaxrows[x]}tabsincountorder[.replay.tablestoreplay])],();	
  // merge the tables from each partition in the tempdir together
  merge[td;p;;mergelimits;h] each tabsincountorder[.replay.tablestoreplay];
  .os.deldir .os.pth[string .Q.par[td;p;`]]; // delete the contents of tempdir after merge completion
@@ -299,21 +309,21 @@ upserttopartition:{[h;dir;tablename;tabdata;pt;expttype;expt]
   };
 
 savetablesbypart:{[dir;pt;tablename;h]
- arows: count value tablename;
- .lg.o[`rowcheck;"the ",(string tablename)," table consists of ", (string arows), " rows"];
- // get additional partition(s) defined by parted attribute in sort.csv
+ arows: count value tablename;	
+ .lg.o[`rowcheck;"the ",(string tablename)," table consists of ", (string arows), " rows"];		
+ // get additional partition(s) defined by parted attribute in sort.csv		
  extrapartitiontype:.merge.getextrapartitiontype[tablename];
-
+	
  // check each partition type actually is a column in the selected table
- .merge.checkpartitiontype[tablename;extrapartitiontype];
+ .merge.checkpartitiontype[tablename;extrapartitiontype];		
  // enumerate data to be upserted
  enumdata:update (`. `sym)?sym from .Q.en[h;value tablename];
  // get list of distinct combiniations for partition directories
  extrapartitions:(`. `sym)?.merge.getextrapartitions[tablename;extrapartitiontype];
 
- .lg.o[`save;"enumerated ",(string tablename)," table"];
- // upsert data to specific partition directory
- upserttopartition[h;dir;tablename;enumdata;pt;extrapartitiontype] each extrapartitions;
+ .lg.o[`save;"enumerated ",(string tablename)," table"];		
+ // upsert data to specific partition directory 
+ upserttopartition[h;dir;tablename;enumdata;pt;extrapartitiontype] each extrapartitions;				
  // empty the table
  .lg.o[`delete;"deleting ",(string tablename)," data from in-memory table"];
  @[`.;tablename;0#];
@@ -326,20 +336,20 @@ merge:{[dir;pt;tablename;mergelimits;h]
  // get int partitions
  intpars:asc key ` sv dir,`$string pt; // list of enumerated partitions 0 1 2 3...
  k:key each intdir:.Q.par[hsym dir;pt] each intpars; // list of table names
- if[0=count raze k inter\: tablename; :()];
+ if[0=count raze k inter\: tablename; :()]; 
  // get list of partition directories containing specified table
  partdirs:` sv' (intdir,'parts) where not ()~/:parts:k inter\: tablename; // get each of the directories that hold the table
  // permanent storage destination, where data being merged too
  dest:.Q.par[h;pt;tablename];
  // exit function if no subdirectories are found
  if[0=count partdirs; :()];
- // if no table data set empty table. If data to merge, merge with correct merge function
+ // if no table data set empty table. If data to merge, merge with correct merge function   
  $[0 = count partdirs inter exec ptdir from .merge.partsizes;
    [.lg.w[`merge;"no records for ", string[tablename]];
     (` sv dest,`) set @[.Q.en[h;value tablename];.merge.getextrapartitiontype[tablename];`p#];
    ];
    [$[mergemethod~`part;
-      [dest:` sv .Q.par[h;pt;tablename],`; // provides path to where to move data to
+      [dest:` sv .Q.par[h;pt;tablename],`; // provides path to where to move data to	
        /-get chunks to partitions to merge in batch
        partchunks:.merge.getpartchunks[partdirs;mergelimits[tablename]];
        .merge.mergebypart[tablename;dest]'[partchunks];
@@ -354,11 +364,11 @@ merge:{[dir;pt;tablename;mergelimits;h]
        ]
      ]
    ];
- .lg.o[`merge;"deleting ", string[tablename], " from temp storage"];
+ .lg.o[`merge;"deleting ", string[tablename], " from temp storage"]; 
  .os.deldir each .os.pth each string partdirs;
  // set the attributes
  .lg.o[`merge;"setting attributes"];
- @[dest;;`p#] each .merge.getextrapartitiontype[tablename];
+ @[dest;;`p#] each .merge.getextrapartitiontype[tablename]; 
  .lg.o[`merge;"merge complete"];
  // run a garbage collection (if enabled)
  if[gc;.gc.run[]];
@@ -415,7 +425,7 @@ initandrun:{
   .replay.pathlist:()!();
   .replay.replaylog each .replay.logstoreplay;
   if[sortafterreplay;applysortandattr[.replay.pathlist]];
-  if[partandmerge;postreplaymerge[tempdir;.replay.replaydate;hdbdir]];
+  if[partandmerge;postreplaymerge[tempdir;.replay.replaydate;hdbdir]];  
   .lg.o[`replay;"replay complete"];
   if[.replay.exitwhencomplete;exit 0];
  };
@@ -425,3 +435,4 @@ initandrun:{
 // Load the sort csv and kick off replay if auto-running
 .sort.getsortcsv[.replay.sortcsv]
 if[.replay.autoreplay;.replay.initandrun[]];
+

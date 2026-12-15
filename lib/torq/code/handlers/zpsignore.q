@@ -4,7 +4,7 @@
 
 \d .zpsignore
 
-enabled:@[value;`enabled;1b]					// whether its enabled
+enabled:@[value;`enabled;1b]					// whether its enabled 
 ignorelist:@[value;`ignorelist;(`upd;"upd";`.u.upd;".u.upd")]	// list of functions to ignore
 
 if[enabled;

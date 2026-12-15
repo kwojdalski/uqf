@@ -45,7 +45,7 @@ if[enabled;
     .dotz.set[`.z.po;{.clients.po[x y;y]}value .dotz.getcommand[`.z.po]];
     .dotz.set[`.z.wo;{.clients.wo[x y;y]}value .dotz.getcommand[`.z.wo]];
     .dotz.set[`.z.wc;{.clients.pc[x y;y]}value .dotz.getcommand[`.z.wc]];
-
+    
     if[not opencloseonly;
         .dotz.set[`.z.pg;{.clients.hit[@[x;y;.clients.hite]]}value .dotz.getcommand[`.z.pg]];
         .dotz.set[`.z.ps;{.clients.hit[@[x;y;.clients.hite]]}value .dotz.getcommand[`.z.ps]];

@@ -75,7 +75,7 @@ mergebypart:{[tablename;dest;partchunks]
      ];
    .lg.o[`merge;"upserting ",(string count chunks)," rows to ",string dest];
    /-merge columns to permanent storage
-   .[upsert;(dest;chunks);
+   .[upsert;(dest;chunks);                     
      {[e;d;p].lg.e[`merge;"failed to merge to ", string[d], " from segments ", (", " sv string p), " Error is - ",string[e]]}[;dest;partchunks]];
    };
 
@@ -96,7 +96,7 @@ mergebycol:{[tableinfo;dest;segment]
 
 /-hybrid method of the two functions above, calls the mergebycol function for partitions over a rowcount/bytesize limit (kept track in .merge.partsizes) and mergebypart for remaining functions
 mergehybrid:{[tableinfo;dest;partdirs;mergelimit]
-  /-exec partition directories for this table from the tracking table partsizes, where the number of bytes is over the limit
+  /-exec partition directories for this table from the tracking table partsizes, where the number of bytes is over the limit  
    overlimit:$[.merge.mergebybytelimit;
               exec ptdir from .merge.partsizes where ptdir in partdirs,bytes > mergelimit;
               exec ptdir from .merge.partsizes where ptdir in partdirs,rowcount > mergelimit
@@ -118,4 +118,4 @@ mergehybrid:{[tableinfo;dest;partdirs;mergelimit]
       (` sv dest,`.d) set cols tableinfo[1];
       ];
     ];
-  };
+  };     

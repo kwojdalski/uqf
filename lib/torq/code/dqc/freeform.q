@@ -9,4 +9,4 @@ freeform:{[query]
     c:not `error=a;
     :(c;query,$[c;" passed";" failed"])];
   (1b;query," passed")
-  }
+  } 

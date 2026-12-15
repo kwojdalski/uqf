@@ -5,3 +5,4 @@ readdqeconfig:{[file;types]
   /- read in csv, trap error
   c:.[0:;((types;enlist",");file);{.lg.e["failed to load dqe configuration file: ",x]}]
  }
+

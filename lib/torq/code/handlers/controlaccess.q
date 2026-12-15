@@ -105,7 +105,7 @@ cmdtokens:{
 			]
 		}x
 	}
-
+	
 usertokens:{$[superuser x;0#`;$[poweruser x;POWERUSERTOKENS;$[defaultuser x;USERTOKENS;'`access]]],BESPOKETOKENS[x]}
 validpt:{all(cmdtokens x)in y}
 validcmd:{[u;cmd] $[superuser u;1b;validpt[cmdpt cmd;usertokens u]]}

@@ -2,7 +2,7 @@
 
 // based on logusage.q from code.kx
 // http://code.kx.com/wsvn/code/contrib/simon/dotz/
-// Modifications :
+// Modifications : 
 // usage table is stored in memory
 // Data is written to file as ASCII text
 // Added a new LEVEL - LEVEL 0 = nothing; 1=errors only; 2 = + open and queries; 3 = log queries before execution also
@@ -40,7 +40,7 @@ write:{
 	@[neg 1;format x;()];
 	if[logtodisk;@[neg logh;format x;()]]];
     if[logtomemory; `.usage.usage upsert x];
-    ext[x]}
+    ext[x]} 
 
 // extension function to extend the logging e.g. publish the log message
 ext:{[x]}
@@ -56,26 +56,26 @@ flushusage:{[flushtime] delete from `.usage.usage where time<.proc.cp[] - flusht
 
 createlog:{[logdir;logname;timestamp;suppressalias]
 	basename:"usage_",(string logname),"_",(string timestamp),".log";
-	// Close the current log handle if there is one
+	// Close the current log handle if there is one 
 	if[logh; @[hclose;logh;()]];
 	// Open the file
 	.lg.o[`usage;"creating usage log file ",lf:logdir,"/",basename];
 	logh::hopen hsym`$lf;
 	// Create an alias
 	if[not suppressalias;
-		.proc.createalias[logdir;basename;"usage_",(string logname),".log"]];
+		.proc.createalias[logdir;basename;"usage_",(string logname),".log"]]; 
 	}
 
-// read in a log file
-readlog:{[file]
-	// Remove leading backtick from symbol columns, convert a and w columns back to integers
-	update zcmd:`$1 _' string zcmd, procname:`$1 _' string procname, proctype:`$1 _' string proctype, u:`$1 _' string u,
-		a:"I"$-1 _' a, w:"I"$-1 _' w from
+// read in a log file 
+readlog:{[file] 
+	// Remove leading backtick from symbol columns, convert a and w columns back to integers 
+	update zcmd:`$1 _' string zcmd, procname:`$1 _' string procname, proctype:`$1 _' string proctype, u:`$1 _' string u, 
+		a:"I"$-1 _' a, w:"I"$-1 _' w from  
 	// Read in file
 	@[{update "J"$'" " vs' mem from flip (cols .usage.usage)!("PJJSSSC*S***JS";"|")0:x};hsym`$file;{'"failed to read log file : ",x}]}
 
 // roll the logs
-// inmemorypersist = the number
+// inmemorypersist = the number 
 rolllog:{[logdir;logname;timestamp;suppressalias;persisttime]
 	if[logtodisk; createlog[logdir;logname;timestamp;suppressalias]];
 	flushusage[persisttime]}
@@ -93,10 +93,10 @@ logBefore:{[id;zcmd;arg;startp] / log non-time info before execution
 
 logAfter:{[id;zcmd;endp;result;arg;startp] / fill in time info after execution
     if[LEVEL>1;write(endp;id;`long$.001*endp-startp;zcmd;.proc.proctype;.proc.procname;"c";.z.a;.z.u;.z.w;.dotz.txtC[zcmd;arg];meminfo[];-22!result;"")];result}
-
+	
 logError:{[id;zcmd;endp;arg;startp;error] / fill in error info
     if[LEVEL>0;write(endp;id;`long$.001*endp-startp;zcmd;.proc.proctype;.proc.procname;"e";.z.a;.z.u;.z.w;.dotz.txtC[zcmd;arg];meminfo[];0Nj;error)];'error}
-
+	
 p0:{[x;y;z;a]logDirect[nextid[];`pw;.proc.cp[];y[z;a];(z;"***");.proc.cp[]]}
 p1:{logDirect[nextid[];x;.proc.cp[];y z;z;.proc.cp[]]}
 p2:{id:nextid[];logBefore[id;x;z;.proc.cp[]];logAfter[id;x;.proc.cp[];@[y;z;logError[id;x;.proc.cp[];z;start;]];z;start:.proc.cp[]]}

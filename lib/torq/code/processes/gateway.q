@@ -7,7 +7,7 @@
 // Queries are routed across heterogenous servers as they become available. Each query can query multiple servers, and the different
 // parts of the query will be executed as the required back end server becomes available.
 // When all the backend results are available, they will be joined together and returned to the client
-// Generally speaking, each back end server will only have one query queued at once.  When it returns its result, it will be given
+// Generally speaking, each back end server will only have one query queued at once.  When it returns its result, it will be given 
 // the next query.
 // Queries which fail on the back end are not automatically re-run.  It is up to the client to re-submit it if required.
 
@@ -20,16 +20,16 @@
 // .gw.asyncexecjpt[query;servertypes(list of symbols);joinfunction(lambda);postbackfunction(symbol);timeout(timespan)]
 // allows the client to specify how the results are joined, posted back and timed out.
 // The join function should be a monadic lambda - the parameter is the list of results
-// The postback function is the function which will be called back in the client.  It should be a diadic function as both
+// The postback function is the function which will be called back in the client.  It should be a diadic function as both 
 // the query that was run, and the result are posted back.  The postback can be the name of a function or a lambda.  The client
-// can also post up functions with > 2 parameters, as long as the extra parameters are also sent e.g.
+// can also post up functions with > 2 parameters, as long as the extra parameters are also sent e.g. 
 // ({[a;b;query;result] ... };`a;`b) is valid
 // To not use a postback function, send up the empty list ()
 // i.e. the same as a deferred sync call
 // The timeout value is used to return an error to the client if the query has been waiting / running too long
 // asyncexec is equivalent to asyncexecjpt with joinfunction=raze, postbackfunction=`, timeout=0Wn
 
-// The synchronous calls are
+// The synchronous calls are 
 // .gw.syncexec[query;servertypes(list of symbols)]
 // which will parallelise the queries across the backend servers, but block at the front end (so only 1 client query can be processed at a time)
 // the results will be razed and returned to the client
@@ -41,7 +41,7 @@
 // using the formatresponse function.
 // each error will be prefixed with the errorprefix (currently "error: ")
 // Errors for sync requests should be remain flagged as errors using '.(the current definition of formatresponse).
-// Errors will be returned when
+// Errors will be returned when 
 //     a) the query times out
 //     b) a back end server returns an error
 //     c) the join function fails
@@ -57,7 +57,7 @@
 
 // The servers which are available is decided using .gw.availableservers[] function.  This returns a dictionary of handle!servertype
 // Currently this will return all registered and active handles.  If you wish to modify the routing, change this function.  Examples
-// might be to change it so only servers in the same datacentre or country are used, unless there are none available (i.e. only
+// might be to change it so only servers in the same datacentre or country are used, unless there are none available (i.e. only 
 // route queries over a WAN if there isn't any other option).  To work out where a server is, it needs to report the information
 // in the .proc.getattributes[] call.  The data will automatically be populated in the .gw.servers table.
 // When synchronous calls are used, errors are returned to the client rather than strings.
@@ -70,7 +70,7 @@
 // client info is in .gw.clients
 // query info is in .gw.queryqueue
 
-// To create a simple homogenous gateway (i.e. all backend servers are the same) you create projections of
+// To create a simple homogenous gateway (i.e. all backend servers are the same) you create projections of 
 // addserver and asyncexec, with the (servertypes) parameter projected to a single server of (for example) `standardserver
 
 \d .gw
@@ -79,9 +79,9 @@
 // status - 1b=success, 0b=error. sync - 1b=sync, 0b=async
 formatresponse:@[value;`.gw.formatresponse;{{[status;sync;result]$[not[status]and sync;'result;result]}}];
 synccallsallowed:@[value;`.gw.synccallsallowed; 0b]              // whether synchronous calls are allowed
-querykeeptime:@[value;`.gw.querykeeptime; 0D00:30]               // the time to keep queries in the
+querykeeptime:@[value;`.gw.querykeeptime; 0D00:30]               // the time to keep queries in the 
 errorprefix:@[value;`.gw.errorprefix; "error: "]                 // the prefix for clients to look for in error strings
-permissioned:@[value;`.gw.permissioned; 0b]                      // should the gateway permission queries before the permissions script does
+permissioned:@[value;`.gw.permissioned; 0b]                      // should the gateway permission queries before the permissions script does 
 clearinactivetime:@[value;`.gw.clearinactivetime; 0D01:00]       // the time to store data on inactive handles
 
 readonly:@[value;`.readonly.enabled;0b]
@@ -106,13 +106,13 @@ clients:([]time:`timestamp$(); clienth:`g#`int$(); user:`symbol$(); ip:`int$(); 
 
 // structure to store query results from back end servers
 // structure is queryid!(clienthandle;(servertype or serverIDs)!(serverID;results;resultbool))
-results:(enlist 0Nj)!enlist(0Ni;(enlist `)!enlist(0Ni;(::);0b))
+results:(enlist 0Nj)!enlist(0Ni;(enlist `)!enlist(0Ni;(::);0b))  
 
 // server handles - whether the server is currently running a query
 servers:([serverid:`u#`int$()]handle:`int$(); servertype:`symbol$(); inuse:`boolean$();active:`boolean$();querycount:`int$();lastquery:`timestamp$();usage:`timespan$();attributes:();disconnecttime:`timestamp$())
 addserverattr:{[handle;servertype;attributes] `.gw.servers upsert (nextserverid[];handle;servertype;0b;1b;0i;0Np;0D;attributes;0Np)}
 addserver:addserverattr[;;()!()]
-setserverstate:{[serverh;usestate]
+setserverstate:{[serverh;usestate] 
  $[usestate;
    update inuse:usestate,lastquery:.proc.cp[],querycount+1i from `.gw.servers where handle in serverh;
    update inuse:usestate,usage:usage+.proc.cp[] - lastquery from `.gw.servers where handle in serverh]}
@@ -145,10 +145,10 @@ canberun:{
   ];
   availIDs:exec serverid from availServers;
  queue:$[eod;select from queryqueue where 1=count each distinct each{@[(exec serverid!servertype from .gw.servers)@;x;x]}servertype;queryqueue];
- select from
+ select from 
   (update available:{$[11h=type z; z inter x; z where 0<count each z inter\: y]}[avail;availIDs] each required from
-   (update required:(where each null each .gw.results[;1;;0])[queryid] from
-     (update required:servertype from
+   (update required:(where each null each .gw.results[;1;;0])[queryid] from 
+     (update required:servertype from 
       select from 0!queue where null returntime)
     where queryid in key .gw.results))
  where 0<count each raze each available}
@@ -161,17 +161,17 @@ removeclienthandle:{
  update submittime:2000.01.01D0^submittime,returntime:2000.01.01D0^returntime from `.gw.queryqueue where clienth=x;
  deleteresult exec queryid from .gw.queryqueue where clienth=x;}
 addclientdetails:{`.gw.clients insert (.proc.cp[];x;.z.u;.z.a;.z.h)}
-removequeries:{[age]
+removequeries:{[age] 
  .gw.queryqueue:update `u#queryid,`g#clienth from delete from (update `#clienth from queryqueue) where not null returntime, .proc.cp[] > returntime+age}
 
 // scheduling function to get the next query to execute. Need to ensure we avoid starvation
-// possibilities :
+// possibilities : 
 //  fifo
-//  low utilisation (handles which have used it least),
-//  low utilisation last x minutes
+//  low utilisation (handles which have used it least), 
+//  low utilisation last x minutes 
 //  handle longest wait (the handle which has been waiting the longest without any query being serviced)
 //  low query count (handle with least queries run)
-//  low query count last x minutes
+//  low query count last x minutes 
 fifo:{1 sublist select from canberun[] where time=min time}
 getnextqueryid:fifo
 getnextquery:{
@@ -184,7 +184,7 @@ getnextquery:{
 // delete the temp results
 // update the status, set the return time
 // reset the serverhandle
-finishquery:{[qid;err;serverh]
+finishquery:{[qid;err;serverh] 
  deleteresult[qid];
  update error:err,returntime:.proc.cp[] from `.gw.queryqueue where queryid in qid;
  setserverstate[serverh;0b];
@@ -252,10 +252,10 @@ sendclientreply:{[queryid;result;status]
 serverexecute:{[queryid;query]
  res:@[{(0b;value x)};query;{(1b;"failed to run query on server ",(string .z.h),":",(string system"p"),": ",x)}];
  // send back the result, in an error trap
- @[neg .z.w; $[res 0; (`.gw.addservererror;queryid;res 1); (`.gw.addserverresult;queryid;res 1)];
+ @[neg .z.w; $[res 0; (`.gw.addservererror;queryid;res 1); (`.gw.addserverresult;queryid;res 1)]; 
   // if we fail to send the result back it might be something IPC related, e.g. limit error, so try just sending back an error message
   {@[neg .z.w;(`.gw.addservererror;x;"failed to return query from server ",(string .z.h),":",(string system"p"),": ",y);()]}[queryid]];}
-// send a query to a server
+// send a query to a server 
 sendquerytoserver:{[queryid;query;serverh]
  (neg serverh,:())@\:(serverexecute;queryid;query);
  setserverstate[serverh;1b];}
@@ -271,24 +271,24 @@ removeserverhandle:{[serverh]
  qids:where {[res;id] any not res[1;where id=res[1;;0];2]}[;serverid] each results;
  // propagate an error back to each client
  sendclientreply[;.gw.errorprefix,"backend ",string[servertype]," server handling query closed the connection";0b] each qids;
- finishquery[qids;1b;serverh];
+ finishquery[qids;1b;serverh]; 
 
  // 2) queries partially run + waiting for this server
  activeServerIDs:exec serverid from .gw.servers where active, handle<>serverh;
  activeServerTypes:distinct exec servertype from .gw.servers where active, handle<>serverh;
 
- qids2:where {[res;id;aIDs;aTypes]
-  s:where not res[1;;2];
-  $[11h=type s; not all s in aTypes; not all any each s in\: aIDs]
+ qids2:where {[res;id;aIDs;aTypes] 
+  s:where not res[1;;2]; 
+  $[11h=type s; not all s in aTypes; not all any each s in\: aIDs] 
   }[;serverid;activeServerIDs;activeServerTypes] each results _ 0Ni;
  sendclientreply[;.gw.errorprefix,"backend ",string[servertype]," server for running query closed the connection";0b] each qids2;
- finishquery[qids2;1b;serverh];
+ finishquery[qids2;1b;serverh]; 
 
  // 3) queries not yet run + waiting for this server
- qids3:exec queryid from .gw.queryqueue where null submittime, not `boolean${$[11h=type z; all z in x; all any each z in\: y]}[activeServerTypes;activeServerIDs] each servertype;
+ qids3:exec queryid from .gw.queryqueue where null submittime, not `boolean${$[11h=type z; all z in x; all any each z in\: y]}[activeServerTypes;activeServerIDs] each servertype; 
  // propagate an error back to each client
  sendclientreply[;.gw.errorprefix,"backend ",string[servertype]," server for queued query closed the connection";0b] each qids3;
- finishquery[qids3;1b;serverh];
+ finishquery[qids3;1b;serverh]; 
 
  // mark the server as inactive
  update handle:0Ni, active:0b, disconnecttime:.proc.cp[] from `.gw.servers where handle=serverh;
@@ -386,7 +386,7 @@ asyncexecjpts:{[query;servertype;joinfunction;postback;timeout;sync]
   ];
  query:({[u;q]$[`.pm.execas ~ key `.pm.execas;value (`.pm.execas; q; u);`.pm.valp ~ key `.pm.valp; .pm.valp q; value q]}; .z.u; query);
  /- if sync calls are allowed disable async calls to avoid query conflicts
- $[.gw.synccallsallowed and .z.K<3.6;
+ $[.gw.synccallsallowed and not .proc.capabilities`deferred;
    errstr:.gw.errorprefix,"only synchronous calls are allowed";
    [errstr:"";
    if[99h<>type servertype;
@@ -453,7 +453,7 @@ syncexecjpre36:{[query;servertype;joinfunction]
  // check if there are any errors in the returned results
  :$[all res[;0];
   // no errors - join the results
-  [s:@[{(1b;x y)}joinfunction;res[;2];{(0b;"failed to apply supplied join function to results: ",x)}];
+  [s:@[{(1b;$[10h=type x;value(x;y);x y])}joinfunction;res[;2];{(0b;"failed to apply supplied join function to results: ",x)}];
    .gw.formatresponse[s 0;1b;s 1]];
   [failed:where not res[;0];
    .gw.formatresponse[0b;1b;"queries failed on server(s) ",(", " sv string exec servertype from servers where handle in handles failed),".  Error(s) were ","; " sv res[failed][;2]]]
@@ -461,24 +461,24 @@ syncexecjpre36:{[query;servertype;joinfunction]
  };
 
 syncexecjt:{[query;servertype;joinfunction;timeout]
- // can only be used on 3.6 +
+ // can only be used on 3.6 + 
  // defer response
  e:@[{-30!x;1b};(::);0b];
  if[not e;
      .lg.o[`syncexecjt;"failed to defer; query passed to syncexecjpre36"];
      :syncexecjpre36[query;servertype;joinfunction];
-  ];
+  ];   
  // if deferring was succesful use async call back function, flag it as sync
  // doesn't make sense to allow specification of a callback for sync requests
  .[asyncexecjpts;(query;servertype;joinfunction;();timeout;1b);{-30!(x;1b;y)}[.z.w;]];
- };
+ }; 
 
-$[.z.K < 3.6;
+$[not .proc.capabilities`deferred;
   [syncexecj:syncexecjpre36;
    syncexec:syncexecjpre36[;;raze]];
   [syncexecj:syncexecjt[;;;0Wn];
-   syncexec:syncexecjt[;;raze;0Wn]]];
-
+   syncexec:syncexecjt[;;raze;0Wn]]]; 
+ 
 // run a query
 runquery:{[]
  // check if there is something to run
@@ -492,12 +492,12 @@ runquery:{[]
      // update the results dictionary and send off the queries
      // get the handles to run on
      avail:availableserverstable[1b];
-     IDs:$[11h=type torun`available;
-     (exec first serverid by servertype from avail)[torun`available];
+     IDs:$[11h=type torun`available; 
+     (exec first serverid by servertype from avail)[torun`available]; 
      first each (exec serverid from avail) inter/: torun`available];
      handles:avail[([]serverid:IDs);`handle];
      // update the results dictionary
-     addservertoquery[torun`queryid;torun`available;IDs];
+     addservertoquery[torun`queryid;torun`available;IDs]; 
      // send off the queries
      sendquerytoserver[torun`queryid;torun`query;handles];
     ];
@@ -547,7 +547,7 @@ while[.servers.DISCOVERYREGISTER and 0 = count .servers.getservers[`proctype;`di
  .gw.addserversfromconnectiontable[.servers.CONNECTIONS];
  // See if any queries can now be run
  runnextquery[]}
-
+ 
 addserversfromconnectiontable[.servers.CONNECTIONS]
 
 // Join active .gw.servers to .servers.SERVERS table
@@ -592,7 +592,7 @@ if[@[value;`.timer.enabled;0b];
  .timer.repeat[.proc.cp[];0Wp;0D00:00:05;(`.gw.checktimeout;`);"Timeout queries which have been waiting too long"];
  .timer.repeat[.proc.cp[];0Wp;0D00:05;(`.gw.removeinactive;.gw.clearinactivetime);"Remove data for inactive handles"]];
 
-// add in some api details
+// add in some api details 
 .api.add[`.gw.asyncexecjpt;1b;"Execute a function asynchronously.  The result is posted back to the client either directly down the socket (in which case the client must block and wait for the result - deferred synchronous) or wrapped in the postback function";"[(string | mixed list): the query to execute; symbol(list): the list of servers to query against; lambda: the function used to join the resulting data; symbol or lambda: postback;timespan: query timeout]";"The result of the query either directly or through the postback function"]
 .api.add[`.gw.asyncexec;1b;"Execute a function asynchronously.  The result is posted back to the client directly down the socket. The client must block and wait for the result - deferred synchronous.  Equivalent to .gw.asyncexecjpt with join function of raze, no postback and no timeout";"[(string | mixed list): the query to execute; symbol(list): the list of servers to query against]";"The result of the query"]
 .api.add[`.gw.syncexecj;1b;"Execute a function synchronously, join the results with the specified join function";"[(string | mixed list): the query to execute; symbol(list): the list of servers to query against; lambda: the function used to join the resulting data]";"The result of the query"];
@@ -654,3 +654,5 @@ neg[h](`.gw.asyncexec;"`$last .z.x";`tables`servertype!(enlist`data;`rdb`hdb));h
 neg[h](`.gw.asyncexecjpt;(`.q.system;"sleep 10");enlist[`servertype]!enlist`rdb`hdb;raze;();0D00:00:03);h[]
 h(`.gw.syncexec;"`$last .z.x";enlist[`tables]!enlist enlist`logmsgXXX)
 h(`.gw.syncexec;"`$last .z.x";`tables`servertype!(enlist`data;`rdb`hdb))
+
+

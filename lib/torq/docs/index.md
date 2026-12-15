@@ -9,3 +9,4 @@ We've highlighted some key TorQ features on our blog posts page.
 For email support contact <torqsupport@dataintellect.com>
 
 <center><img src="graphics/TorQ-Structure.png" width="600"></center>
+

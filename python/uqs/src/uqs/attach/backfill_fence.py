@@ -72,7 +72,8 @@ def fence(
                 f"datatz_adj {state.get('datatz_adj')!r}, rolltimezone "
                 f"{state.get('rolltimezone')!r}, datatimezone {state.get('datatimezone')!r}): "
                 "which partition it files a row in, and whether it stamps `time` in UTC as a "
-                "backfill does, cannot be established",
+                "backfill does, cannot be established"
+                + (f" - {why}" if (why := writer_calendar.probe_refusal(state)) else ""),
                 datatz_adj=state.get("datatz_adj"),
                 rolltimezone=state.get("rolltimezone"),
             )

@@ -9,7 +9,7 @@ runnow:@[value;`.hk.runnow;0b]
 inputcsv:string inputcsv
 
 /- set up the usage information
-.hk.extrausage: "Housekeeping:\n
+.hk.extrausage: "Housekeeping:\n 
 	This process is used to remove and zip files older than certain date.
 	The process is designed to be extended through user defined functions added to this script.
 	Calling hkrun[] will run the service immediately.
@@ -17,21 +17,21 @@ inputcsv:string inputcsv
 	The process runs from a csv, the location of which can be set in the config file.
 	Housekeeping reads in from a file that has headers;
 	\n
-	[function]\t\t\t\trm for remove zip for gzip
+	[function]\t\t\t\trm for remove zip for gzip 
 	[path]\t\t\t\t\tdirectory to files
 	[match]\t\t\t\tstring to match
 	[exclude]\t\t\t\tstring to exclude from matched selection
 	[age]\t\t\t\t\tage of files (days) you wish to match
 	\n
 	There are some config options which can be set via the standard command line switches e.g. -runnow
-	\n
+	\n 
 
-	[-hkusage]\t\t\t\tShow usage information
+	[-hkusage]\t\t\t\tShow usage information 
 	[-.hk.inputcsv x]\t\t\tThe directory of the housekeeping CSV folder. If null, config/housekeeping.csv is used
 	[-.hk.runtimes]\t\t\tThe time you wish to schedule housekeeping. Defaults to 12:00
 	[-.hk.runnow]\t\t\t\tRun the housekeeping process and exit
 	\n
-	The behaviour upon encountering errors can be modified using the standard flags. With no flags set, the process will exit when it hits an error.
+	The behaviour upon encountering errors can be modified using the standard flags. With no flags set, the process will exit when it hits an error. 
 	To trap an error and carry on, use the -trap flag
 	To stop at error and not exit, use the -stop flag
 	"
@@ -46,7 +46,7 @@ csvloader:{[CSV]
 	check:all `function`path`match`exclude`age`agemin`checkfordirectory in cols housekeepingcsv;
 	//-if check shows incorrect columns, report error
 	$[check~0b; [{.lg.e[`housekeeping;"The file ",x," has incorrect layout"];'`$"incorrect housekeeping csv layout"}[CSV]];
-		//-if correctly columned csv has nulls, report error and skip lines
+		//-if correctly columned csv has nulls, report error and skip lines 
 		[if[(any nullcheck:any null (housekeepingcsv.function;housekeepingcsv.age))>0; .lg.o[`housekeeping;"Null values found in file, skipping line(s)  ", ("," sv (string where nullcheck))]];
 		housekeepingcsv2:(housekeepingcsv[where not nullcheck]);
 			wrapper each housekeepingcsv2]]}
@@ -60,10 +60,10 @@ wrapper:{[DICT]
 
 
 //compress by calling .cmp.compress function defined using -19!
-kdbzip:{[FILE]
+kdbzip:{[FILE]   
 	 @[{.lg.o[`housekeeping;"compressing ",x]; .cmp.compress[filehandles;2;17;4;hcount filehandles:hsym `$x]};
-	     FILE;
-	 {.lg.e[`housekeeping;"Failed to compress ",x," : ", y]}[FILE]]
+	     FILE; 
+	 {.lg.e[`housekeeping;"Failed to compress ",x," : ", y]}[FILE]] 
 	  }
 
 
@@ -108,7 +108,7 @@ find:{[path;match;age;agemin]
         ];
 	//renames the path to a windows readable format
 	PATH:ssr[path;"/";"\\"];
-	//error and info for find function
+	//error and info for find function 
 	err:{.lg.e[`housekeeping;"Find function failed: ", x]; ()};
         //searches for files and refines return to usable format
 	$[0=agemin;
@@ -155,3 +155,5 @@ $[runnow=1b;[hkrun[];exit 0];]
 $[(count runtimes)=0;
 	.lg.e[`housekeeping;"No runtimes provided in config file"];
 	[{[runtime].timer.rep[$[.proc.cp[]>.proc.cd[]+runtime;1D+`timestamp$.proc.cd[]+runtime;`timestamp$.proc.cd[]+runtime];0Wp;1D;(`hkrun`);0h;"run housekeeping";0b]} each runtimes;.lg.o[`housekeeping;"Housekeeping scheduled for: ", (" " sv string raze runtimes)]]]
+
+

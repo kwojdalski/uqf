@@ -20,7 +20,7 @@ fi
 
 if [ -z "$QCMD" ]; then                                                                             # set default value if not already defined
   QCMD="q"
-fi
+fi 
 
 if [ -f $SETENV ]; then                                                                             # check script exists
   . $SETENV                                                                                         # load the environment
@@ -46,7 +46,7 @@ getfield() {
 
 parameter() {
   fieldval=$(getfield "$1" "$2")
-  if [[ ("" == "$fieldval") || ("0" == "$fieldval" && "localtime" == "$2") ]]; then                 # check for empty string or 0 for localtime
+  if [[ ("" == "$fieldval") || ("0" == "$fieldval" && "localtime" == "$2") ]]; then                 # check for empty string or 0 for localtime 
     echo ""
   else
     echo " -""$2" "$fieldval"
@@ -60,8 +60,8 @@ findproc() {
 
 startline() {
   procno=$(awk '/,'$1',/{print NR}' "$CSVPATH")                                                     # get line number for file
-  proctype=$(getfield "$procno" "proctype")                                                         # get proctype for process
-  params="U localtime g T w load"                                                                   # list of params to read from config
+  proctype=$(getfield "$procno" "proctype")                                                         # get proctype for process 
+  params="U localtime g T w load"                                                                   # list of params to read from config 
   sline="${TORQHOME}/torq.q -stackid ${KDBBASEPORT} -proctype $proctype -procname $1"               # base part of startup line
   for p in $params; do                                                                              # iterate over params
     a=$(parameter "$procno" "$p");                                                                  # get param
@@ -78,7 +78,7 @@ startline() {
 start() {
   procno=$(awk '/,'$1',/{print NR}' "$CSVPATH")
   host=$(getfield "$procno" "host")
-  if [[ $host == "localhost" || $host == `hostname -i`  ||
+  if [[ $host == "localhost" || $host == `hostname -i`  ||  
         ${hostips[@]}  =~ $host || ${hostnames[@]} =~ $host ]]; then
     if [[ -z $(findproc "$1") ]]; then                                                              # check process not running
       sline=$(startline "$1")                                                                       # line to run each process
@@ -86,7 +86,7 @@ start() {
       eval "nohup $sline </dev/null >${KDBLOG}/torq${1}.txt 2>&1 &"                                 # run in background and redirect output to log file
     else
       echo "$(date '+%H:%M:%S') | $1 already running"
-    fi
+    fi 
   else
     echo "$(date '+%H:%M:%S') | $1 configured with host that does not match current hostname"
   fi
@@ -101,7 +101,7 @@ startqcon() {
  }
 
 print() {
-  sline=$(startline "$1")                                                                           # line to run each process
+  sline=$(startline "$1")                                                                           # line to run each process 
   echo "Start line for $1:"
   echo "nohup $sline </dev/null >${KDBLOG}/torq${1}.txt 2>&1 &"                                     # echo not evaluate to print
  }
@@ -111,7 +111,7 @@ debug() {
   host=$(getfield "$procno" "host")
   if [[ $host == "localhost" || $host == `hostname -i`  ||
         ${hostips[@]}  =~ $host || ${hostnames[@]} =~ $host ]]; then
-    if [[ -z $(findproc "$1") ]]; then
+    if [[ -z $(findproc "$1") ]]; then                             
       sline=$(startline "$1")                                                                       # get start line for process
       printf "$(date '+%H:%M:%S') | Executing...\n$sline -debug\n\n"
       eval "$RLWRAP $sline -debug"                                                                  # append flag to start in debug mode
@@ -144,7 +144,7 @@ top() {
     echo "ERROR: Cannot run top because process is not running";
   else
     $QCMD ${KDBCODE}/profiler/top.q $pid;
-  fi
+  fi      
  }
 
 stop() {
@@ -160,16 +160,18 @@ stop() {
     if [[ ! $port =~ ^[0-9]+$ ]]; then
       port=$(($(eval echo \$$port)))
     fi
-    eval "$cmd `lsof -i :$port -sTCP:LISTEN | awk '{if(NR>1)print $2}'`"
+    # lsof only lists the sockets of processes it is allowed to inspect: where it finds none, use the process's own arguments
+    pid=`lsof -i :$port -sTCP:LISTEN | awk '{if(NR>1)print $2}'`
+    eval "$cmd ${pid:-$(findproc "$1")}"
   fi
  }
 
 getall() {
   procs=$(awk -F, '{if(NR>1) print $4}' "$CSVPATH")                                                 # get all processes from csv
   start=""
-  for a in $procs; do
+  for a in $procs; do 
     procno=$(awk '/,'$a',/{print NR}' "$CSVPATH")                                                   # get line number for file
-    f=$(getfield "$procno" startwithall)
+    f=$(getfield "$procno" startwithall) 
     if [[ "1" == "$f" ]]; then                                                                      # checks csv column startwithall equals 1
       start="$start $a"
     fi
@@ -186,7 +188,7 @@ checkinput() {
      :
     elif [[ $(echo "$PROCS" | grep -w "$i") ]]; then                                                # check input process is valid
       avail+="$i "                                                                                  # get only valid processes
-    else
+    else 
       echo "$(date '+%H:%M:%S') | $i failed - unavailable processname"
     fi
   done
@@ -194,7 +196,7 @@ checkinput() {
  }
 
 getprocs() {
-  if [[ "$2" == "all" ]]; then
+  if [[ "$2" == "all" ]]; then 
     PROCS=$(getall)                                                                                 # get all processes
   else
     shift                                                                                           # ignore first argument
@@ -207,7 +209,7 @@ flag() {
   for i in ${BASH_ARGV[*]}; do
     count=$((count+1))
     if [[ $i == "-$1" ]]; then                                                                      # find flag argument in command line
-      N=$((count-2))                                                                                # find index of flag arugment
+      N=$((count-2))                                                                                # find index of flag arugment 
     fi
   done
  }
@@ -227,10 +229,10 @@ flagcsv() {
  }
 
 getextras() {
-  if [[ $(echo ${BASH_ARGV[*]} | grep -e extras) ]]; then
+  if [[ $(echo ${BASH_ARGV[*]} | grep -e extras) ]]; then                                            
     eval flagextras "extras";                                                                       # get arguments following flag
-    length=$(($#-N-2));                                                                             # number of arguments minus extras
-    array=${*:1:$length};                                                                           # arguments without extras
+    length=$(($#-N-2));                                                                             # number of arguments minus extras 
+    array=${*:1:$length};                                                                           # arguments without extras 
   else
     array=$*;
   fi
@@ -239,8 +241,8 @@ getextras() {
 getcsv() {
   if [[ $(echo ${BASH_ARGV[*]} | grep -e csv) ]]; then
     eval flagcsv "csv";                                                                             # get csv file following flag
-    length=$(($#-2));                                                                               # number of arguments minus csv
-    array=${*:1:$length};                                                                           # arguments without csv
+    length=$(($#-2));                                                                               # number of arguments minus csv 
+    array=${*:1:$length};                                                                           # arguments without csv 
     getprocs $array;
   else
     CSVPATH=${TORQPROCESSES};                                                                       # set csv file to default
@@ -267,9 +269,9 @@ checkextrascsv() {
 
 allcsv() {
   if [[ $(echo ${BASH_ARGV[*]} | grep -e csv) ]]; then
-    eval flagcsv "csv";                                                                             # get all procs from csv without starting
+    eval flagcsv "csv";                                                                             # get all procs from csv without starting 
   else
-    CSVPATH=${TORQPROCESSES};
+    CSVPATH=${TORQPROCESSES};                                                                            
   fi
  }
 
@@ -284,7 +286,7 @@ runtop() {
   checkextrascsv "$*";
   if [[ $(echo $PROCS | wc -w) -gt 1 ]] || [[ $(echo $input|wc -w) -ne 1 ]]; then
     echo "ERROR: Cannot run top command for more than one process at a time"
-  else
+  else                                                                              
     for p in $PROCS; do
       top "$p";
     done
@@ -300,7 +302,7 @@ stopprocs() {
   fi
   checkextrascsv $@;                                                                                # checks if extra flags/csv included
   for p in $PROCS; do
-    stop "$p";                                                                                      # kill each process in variable
+    stop "$p";                                                                                      # kill each process in variable 
   done
  }
 
@@ -345,7 +347,7 @@ runqcon() {
   else
     PROCS=()
   fi
-
+  
   if [[ $# -gt 3 ]]; then
     echo "ERROR: Cannot qcon more than one process at a time"
   elif [[ $# -lt 3 ]] || [[ $(echo $PROCS | wc -w) -ne 1 ]]; then
@@ -380,7 +382,7 @@ case $1 in
     startprocs "$*";
     ;;
   print)
-    runprint "$*";
+    runprint "$*";  
     ;;
   stop)
     stopprocs "$@";

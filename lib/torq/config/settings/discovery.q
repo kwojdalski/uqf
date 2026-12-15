@@ -5,7 +5,7 @@
 CONNECTIONS:`ALL		// list of connections to make at start up
 DISCOVERYREGISTER:0b		// whether to register with the discovery service
 CONNECTIONSFROMDISCOVERY:0b	// whether to get connection details from the discovery service (as opposed to the static file)
-TRACKNONTORQPROCESS:1b 		// whether to track and register non torQ processes throught discovery.
+TRACKNONTORQPROCESS:1b 		// whether to track and register non torQ processes throught discovery. 
 DISCOVERYRETRY:0D		// how often to retry the connection to the discovery service.  If 0, no connection is made
 HOPENTIMEOUT:200 		// new connection time out value in milliseconds
 RETRY:0D00			// length of time to retry dead connections.  If 0, no reconnection attempts

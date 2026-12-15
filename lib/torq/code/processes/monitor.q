@@ -3,8 +3,8 @@
 //configurable parameters for check monitoring
 .monitor.configcsv:@[value;`.monitor.configcsv;first .proc.getconfigfile["monitorconfig.csv"]];                      //name of config csv to load in
 .monitor.configstored:@[value;`.monitor.configstored;`];                                                             //name of stored table for save and reload
-.monitor.runcheckinterval:@[value;`.monitor.runcheckinterval;0D00:00:05];                                            //interval to run checks
-.monitor.checkinginterval:@[value;`.monitor.checkinginterval;0D00:00:05];                                            //interval to make sure checks are not lagging
+.monitor.runcheckinterval:@[value;`.monitor.runcheckinterval;0D00:00:05];                                            //interval to run checks  
+.monitor.checkinginterval:@[value;`.monitor.checkinginterval;0D00:00:05];                                            //interval to make sure checks are not lagging                                                                                         
 .monitor.cleartrackinterval:@[value;`.monitor.cleartrackinterval;0D01:00:00];                                       //interval to check tracks are under certain age in checktracker
 .monitor.agecheck:@[value;`.monitor.agecheck;0D12:00:00];                                                           //if check over agecheck, delete from tracker
 .monitor.lagtime:@[value;`.monitor.lagtime;0D00:01:00];                                                              //if check has been running over this time, set to neg
@@ -12,11 +12,11 @@
 // set up the upd function to handle heartbeats
 upd:{[t;x]
  $[t=`heartbeat;
-	 [ // publish single heartbeat row to web pages
+	 [ // publish single heartbeat row to web pages 
 	  .html.pub[`heartbeat;$[min (`warning`error in cols exec from x);x;[.hb.storeheartbeat[x];hb_x::x;select from .hb.hb where procname in x`procname]]]];
    t=`logmsg;
-	  [
-     insert[`logmsg;x];
+	  [ 
+     insert[`logmsg;x]; 
 	   // publish single logmsg row to web page
 	   .html.pub[`logmsg;x];
      // publish all lmchart data - DEV - could publish single cols and update svg internally
@@ -31,7 +31,7 @@ subscribe:{[handle]
  @[handle;(`.ps.subscribe;`heartbeat;`);{.lg.e[`monitor;"failed to subscribe to heartbeat on handle ",(string x),": ",y]}[handle]];
  @[handle;(`.ps.subscribe;`logmsg;`);{.lg.e[`monitor;"failed to subscribe to logmsg on handle ",(string x),": ",y]}[handle]];
  }
-
+ 
 // if a handle is closed, remove it from the list
 .dotz.set[`.z.pc;{if[y;subscribedhandles::subscribedhandles except y]; x@y}@[value;.dotz.getcommand[`.z.pc];{{[x]}}]]
 
@@ -39,17 +39,17 @@ subscribe:{[handle]
 .servers.startup[]
 subscribe each (exec w from .servers.SERVERS) except subscribedhandles;
 
-// As new processes become available, try to connect
+// As new processes become available, try to connect 
 .servers.addprocscustom:{[connectiontab;procs]
  .lg.o[`monitor;"received process update from discovery service for process of type "," " sv string procs,:()];
  .servers.retry[];
  subscribe each (exec w from .servers.SERVERS) except subscribedhandles;
  }
-.servers.connectcustom:{[connectiontab]
+.servers.connectcustom:{[connectiontab] 
  .lg.o[`monitor;"created outgoing connections"];
  subscribe each (exec w from connectiontab) except subscribedhandles;
  }
-
+ 
 // GUI
 /- Table data functions - Return unkeyed sorted tables
 hbdata:{0!`error`warning xdesc .hb.hb}

@@ -124,7 +124,8 @@ maptoint:{[val]
         /- if using an integer column, clamp value between 0 and max int (null maps to 0)
         0| 2147483647& `long$ val;
         /- if using a symbol column, enumerate against the hdb sym file
-        `long$ (` sv hdbsettings[`hdbdir],`sym)?`TORQNULLSYMBOL^val]
+        /- (enumerated as a list, and the first item taken back for a single value: enumeration never sees an atom)
+        $[0>type val;first;::] `long$ (` sv hdbsettings[`hdbdir],`sym)?(),`TORQNULLSYMBOL^val]
     };
 
 mapfctoint:{[val]
@@ -287,8 +288,8 @@ setcompression:{[compression] if[3=count compression;
 resetcompression:{setcompression 16 0 0 }
 
 //check if the hdb directory contains current partition
-//if yes check if patition is empty and if it is not see if any of the tables exist in both the
-//temporary partition and the hdb partition. If there is a clash abort operation otherwise copy
+//if yes check if patition is empty and if it is not see if any of the tables exist in both the 
+//temporary partition and the hdb partition. If there is a clash abort operation otherwise copy 
 //each table to the hdb partition
 movetohdb:{[dw;hw;pt]
   $[not(`$string pt)in key hsym`$-10 _ hw;
@@ -397,10 +398,8 @@ endofdaymerge:{[dir;pt;tablist;mergelimits;hdbsettings;mergemethod;writedownmode
   $[tempfix2 and ((system "s")<0);
     [.lg.o[`merge;"merging on worker"];
      {(neg x)(`.wdb.reloadsymfile;y);(neg x)(::)}[;.Q.dd[hdbsettings `hdbdir;`sym]] each .z.pd[];
-     /-upsert .merge.partsize data to sort workers, only needed for part and hybrid method
-     if[(mergemode~`hybrid)or(mergemode~`part);
-       {(neg x)(upsert;`.merge.partsizes;y);(neg x)(::)}[;.merge.partsizes] each .z.pd[];
-       ];
+     /-upsert .merge.partsize data to sort workers, whatever the merge method: merge only merges the partitions listed there
+     {(neg x)(upsert;`.merge.partsizes;y);(neg x)(::)}[;.merge.partsizes] each .z.pd[];
      merge[dir;pt;;mergelimits;hdbsettings;mergemethod;writedownmode] peach flip (key tablist;value tablist);
      /-clear out in memory table, .merge.partsizes, and call sort worker processes to do the same
      .lg.o[`eod;"Delete from partsizes"];
@@ -439,7 +438,7 @@ endofdaysortandmerge:{[dir;pt;tablist;mergelimits;hdbsettings;mergemethod;writed
    /- .z.pd function in finspace will cause an error. Add in this check to skip over the use of .z.pd. This should be temporary and will be removed when issue resolved by AWS.
    tempfix1:$[.finspace.enabled;0b;count[.z.pd[]]];
    tnds:raze{y,/:.Q.dd[x;]each key[x],\:y}[.Q.dd[dir;pt]]each key tablist;
-   tnds:tnds where tnds[;1] in exec ptdir from .merge.partsizes;
+   tnds:tnds where tnds[;1] in exec ptdir from .merge.partsizes; 
    $[tempfix1&0>system"s";
     [.lg.o[`sortandmerge;"sorting on worker sort", string .z.p];
      {(neg x)(`.wdb.reloadsymfile;y);(neg x)(::)}[;.Q.dd[hdbsettings `hdbdir;`sym]] each .z.pd[];
@@ -447,7 +446,7 @@ endofdaysortandmerge:{[dir;pt;tablist;mergelimits;hdbsettings;mergemethod;writed
     [.lg.o[`sort;"sorting on main sort"];
      reloadsymfile[.Q.dd[hdbsettings `hdbdir;`sym]];
     {[x] .sort.sorttab[x];if[gc;.gc.run[]]} each tnds]];
-   .lg.o[`sort;"finished sorting data"];
+   .lg.o[`sort;"finished sorting data"]; 
    endofdaymerge[dir;pt;tablist;mergelimits;hdbsettings;mergemethod;writedownmode];
  };
 
@@ -488,7 +487,7 @@ reloadproc:{[h;d;ptype]
         ];
         }
 
-/-function to discover rdbs/hdbs and attempt to reconnect
+/-function to discover rdbs/hdbs and attempt to reconnect	
 getprocs:{[x;y]
     a:exec (w!x) from .servers.getservers[`proctype;x;()!();1b;0b];
     /-exit if no valid handle
@@ -498,7 +497,7 @@ getprocs:{[x;y]
     reloadproc[;y;value a] each key a;
     }
 
-/-function to send messages to gateway
+/-function to send messages to gateway	
 informgateway:{[message]
     .lg.o[`informgateway;"sending message to gateway(s)"];
     $[count gateways:.servers.getservers[`proctype;gatewaytypes;()!();1b;0b];
@@ -513,10 +512,8 @@ informgateway:{[message]
 informsortandreload:{[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod]
         .lg.o[`informsortandreload;"attempting to contact sort process to initiate data ",$[writedownmode~`default;"sort";"merge"]];
     $[count sortprocs:.servers.getservers[`proctype;sorttypes;()!();1b;0b];
-        [if[(mergemode~`hybrid)or(mergemode~`part);
-            // for part and hybrid method sort procs need access to partsizes table data - upsert data tp sort procs
-            {(neg x)(upsert;`.merge.partsizes;y);(neg x)(::)}[;.merge.partsizes] each exec w from sortprocs;
-           ];
+        // sort procs need the partsizes table data whatever the merge method: merge only merges the partitions listed there
+        [{(neg x)(upsert;`.merge.partsizes;y);(neg x)(::)}[;.merge.partsizes] each exec w from sortprocs;
          {.[{neg[y]@x;neg[y][]};(x;y);{.lg.e[`informsortandreload;"unable to run command on sort and reload process"];'x}]}[(`.wdb.endofdaysort;dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod);] each exec w from sortprocs;
         ];
         [.lg.e[`informsortandreload;"can't connect to the sortandreload - no sortandreload process detected"];
@@ -524,7 +521,7 @@ informsortandreload:{[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;merge
          endofdaysort[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod]]];
     };
 
-/-function to set the timer for the save to disk function
+/-function to set the timer for the save to disk function	
 starttimer:{[]
     $[@[value;`.timer.enabled;0b];
         [.lg.o[`init;"adding the wdb save to disk function to the timer"];
@@ -667,7 +664,7 @@ endofday: .wdb.endofday;
     .wdb.endofday[.wdb.getpartition[];()!()];
     }
 
-/- set the replay upd
+/- set the replay upd 
 .lg.o[`init;"setting the log replay upd function"];
 upd:.wdb.replayupd;
 / - clear any wdb data in the current partition

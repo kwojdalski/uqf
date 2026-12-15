@@ -16,7 +16,7 @@ numrows:100000                                                                  
 numtab:`quote`trade!10000 50000                                                             // specify number of rows per table
 replaynumrows:numrows                                                                       // 0W                       for replaying all messages at once then flushing
 replaynumtab:numtab                                                                         // enlist[`]!enlist 0W      for replaying all messages at once then flushing
-mode:`save                                                                                  // the wdb process can operate in three modes
+mode:`save                                                                                  // the wdb process can operate in three modes	
                                                                                             // 1. saveandsort:     the process will subscribe for data,
                                                                                             //                     periodically write data to disk and at EOD it will flush
                                                                                             //                     remaining data to disk before sorting it and informing
@@ -38,13 +38,13 @@ writedownmode:`default                                                          
                                                                                             //                       at EOD the data will be merged from each partition before being moved to hdb
 
 mergemode:`part                                                                             // the partbyattr writedown mode can merge data from temporary storage to the hdb in three ways:
-                                                                                            // 1. part                      -       the entire partition is merged to the hdb
-                                                                                            // 2. col                       -       each column in the temporary partitions are merged individually
-                                                                                            // 3. hybrid                    -       partitions merged by column or entire partittion based on byte limit
-
+                                                                                            // 1. part                      -       the entire partition is merged to the hdb 
+                                                                                            // 2. col                       -       each column in the temporary partitions are merged individually 
+                                                                                            // 3. hybrid                    -       partitions merged by column or entire partittion based on byte limit  
+												
 mergenumrows:100000                                                                         // default number of rows for merge process
 mergenumtab:`quote`trade!10000 50000                                                        // specify number of rows per table
-mergenumbytes:500000000                                                                     // default partition bytesize for merge limit in merge process (only used when .merge.mergebybytelimit=1b)
+mergenumbytes:500000000                                                                     // default partition bytesize for merge limit in merge process (only used when .merge.mergebybytelimit=1b) 
 
 tpconnsleepintv:10                                                                          // number of seconds between attempts to connect to the tp
 upd:insert                                                                                  // value of the upd function
@@ -69,3 +69,4 @@ CONNECTIONS:`hdb`tickerplant`rdb`gateway`sort                                   
 
 \d .proc
 loadprocesscode:1b                                                                          // Whether to load the process specific code defined at ${KDBCODE}/{process type}
+

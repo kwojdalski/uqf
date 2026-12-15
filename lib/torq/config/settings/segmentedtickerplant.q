@@ -1,7 +1,7 @@
 // Segmented TP config
 
 \d .stplg
-
+  
 multilog:`tabperiod;            // [tabperiod|none|periodic|tabular|custom]
 multilogperiod:0D01;            // Length of period for STP periodic logging modes
 errmode:1b;                     // Enable error mode for STP
@@ -37,4 +37,4 @@ enabled:0b                      // disable the timer
 enabled:0b                      // disable heartbeating
 
 \d .zpsignore
-enabled:0b                      // disable zpsignore - zps should be empty
+enabled:0b                      // disable zpsignore - zps should be empty 

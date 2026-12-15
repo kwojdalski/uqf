@@ -53,7 +53,7 @@ fix1table:{[tabledir;goodpartition;goodpartitioncols]
 fn1col:{[tabledir;col;fn]
  if[col in allcols tabledir;
   oldattr:-2!oldvalue:get p:tabledir,col;
-  newattr:-2!newvalue:fn oldvalue;
+  newattr:-2!newvalue:fn oldvalue;		
   if[$[not oldattr~newattr;1b;not oldvalue~newvalue];
    stdout"resaving column ",(string col)," (type ",(string type newvalue),") in `",string tabledir;
    oldvalue:0;.[(`)sv p;();:;newvalue]]]}

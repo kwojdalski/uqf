@@ -43,7 +43,7 @@ checktimecolumn:{[dict]
 // function to fill in default columns to reduce the amount of information a user has to
 // fill in
 filldefaulttimecolumn:{[dict]
-    if[not `timecolumn in key dict;
+    if[not `timecolumn in key dict;    
         :@[dict;`timecolumn;:;.checkinputs.getdefaulttime dict]];
     :dict;
   };
