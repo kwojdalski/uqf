@@ -450,7 +450,8 @@ if[op~`check;
 enumerated_empty:{[t]
     sc:where 11h=type each flip t;
     $[0=count sc; t;
-      not ()~key sym_file; @[t;sc;{[c] `sym$c}];
+      / the declared attribute (`g#) is kept, as fill.q's .Q.en keeps it: `sym$ alone drops it (#3539)
+      not ()~key sym_file; @[t;sc;{[c] a:attr c; $[null a; `sym$c; a#`sym$c]}];
       .Q.en[hdb;t]]}
 
 / The journal path a new run writes: -journal when given (the front end passes
