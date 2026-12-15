@@ -314,6 +314,15 @@ def _cov_args(gw):
     return [args for program, args in gw.calls if program == queries.COVERAGE][-1]
 
 
+def test_coverage_refuses_a_nul_in_a_symbol_parameter(client_for):
+    """FE-1: a 422, not a q 'badmsg' answered as a transient 503."""
+    gw = _cov([], covered=[])
+    for key in ("dataset", "slice", "source_version"):
+        params = {"dataset": "trades", "slice": "", "source_version": "v1", key: "a\x00b"}
+        assert client_for(gw).get("/coverage", params=params).status_code == 422, key
+    assert gw.calls == []
+
+
 def test_coverage_reports_what_q_composed(client_for):
     """The routed rows go to .qetl.coverage.compose on the gateway, and what
     it answers is what /coverage reports - no second merge in Python."""

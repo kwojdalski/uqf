@@ -332,3 +332,11 @@ def test_week_dates_keep_nanoseconds(day):
 def test_subsecond_only_offset_is_not_utc(offset):
     with pytest.raises(instants.InstantRefused, match="offset with seconds"):
         instants.nanoseconds("2026-01-01T00:00:00" + offset)
+
+
+def test_a_nanosecond_after_any_separator_is_kept_not_dropped():
+    """FE-6: `_` was no listed separator, so `.000000123` fell to fromisoformat,
+    which floored it to the microsecond without a word."""
+    assert instants.nanoseconds("2026-01-01_00:00:00.000000123Z") == (
+        instants.nanoseconds("2026-01-01T00:00:00Z") + 123
+    )

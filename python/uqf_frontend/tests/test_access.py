@@ -132,12 +132,28 @@ def test_without_a_configured_header_no_header_is_an_identity(tmp_path):
 
 def test_the_proxy_groups_header_adds_groups(tmp_path):
     c = _client(_settings(tmp_path, trusted_groups_header=GROUPS))
-    me = c.get(
-        "/me/capabilities", headers={HEADER: "dave", GROUPS: "operators, bad group,org:team"}
-    ).json()
+    me = c.get("/me/capabilities", headers={HEADER: "dave", GROUPS: "operators"}).json()
     assert me["user"] == "dave"
-    assert me["groups"] == ["operators", "org:team"]
+    assert me["groups"] == ["operators"]
     assert {"feature": "control", "action": "write"} in me["capabilities"]
+
+
+@pytest.mark.parametrize(
+    "value", ["admins,operators", "admins, operators", "operators,admins", ","]
+)
+def test_a_comma_joined_groups_header_grants_nothing(tmp_path, value):
+    """FE2-3: a proxy that appended to a client's `admins` cannot be told from
+    one listing two groups, so a list is believed whole by no one."""
+    c = _client(_settings(tmp_path, trusted_groups_header=GROUPS))
+    me = c.get("/me/capabilities", headers={HEADER: "dave", GROUPS: value}).json()
+    assert (me["user"], me["groups"], me["capabilities"]) == ("dave", [], [])
+
+
+@pytest.mark.parametrize("entry", ["192.168.1.10/24", "10.0.0.1/8", "2001:db8::5/64"])
+def test_a_proxy_range_with_host_bits_is_refused(entry):
+    """FE2-7: `192.168.1.10/24` would trust the whole /24."""
+    with pytest.raises(ValueError, match="without host bits"):
+        identity.parse_proxies([entry])
 
 
 def test_a_groups_header_from_another_address_is_ignored(tmp_path):
@@ -760,3 +776,18 @@ def test_admins(text, identity_header, groups_header, expected):
         )
         == expected
     )
+
+
+def _chain(n: int) -> str:
+    return "\n".join(
+        [f"p, g{n}, control, write", "g, u, g1"] + [f"g, g{i}, g{i + 1}" for i in range(1, n)]
+    )
+
+
+def test_a_group_chain_casbin_would_not_follow_is_refused_at_parse():
+    """FE2-4: ten links deep granted nothing, and said nothing."""
+    deepest = access.parse(_chain(access.MAX_NESTING))
+    e = access.enforcer(deepest)
+    assert access._allowed(e, [identity.user_subject("u")], "control", "write")
+    with pytest.raises(ValueError, match="nested 10 deep"):
+        access.parse(_chain(access.MAX_NESTING + 1))

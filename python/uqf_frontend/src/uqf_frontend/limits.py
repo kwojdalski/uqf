@@ -71,6 +71,10 @@ def limit_field(default: int, cap: int | None, description: str) -> Any:
 #: every tier. That accepted limit is stated in the README.
 MAX_SYMBOL_CHARS = 256
 
+#: A symbol holds no NUL: q cuts the connection (`badmsg`) on one, which the
+#: API would then answer 503 transient instead of the 422 it is (FE-1).
+NO_NUL = r"^[^\x00]*$"
+
 #: The most values one `in` filter may list (#3344), for the same reason:
 #: each is a symbol, or a value, q decodes.
 MAX_IN_VALUES = 1000
