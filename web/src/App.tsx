@@ -150,7 +150,7 @@ export function timespan(nanoseconds: number | string, decimals: number) {
     typeof nanoseconds === "string"
       ? nanoseconds
       : String(Math.trunc(nanoseconds));
-  const sign = digits.startsWith("-") && /[1-9]/.test(digits) ? "-" : "";
+  const negative = digits.startsWith("-");
   const ns = BigInt(digits.replace(/^-/, ""));
   const second = 1_000_000_000n;
   const seconds = ns / second;
@@ -158,8 +158,7 @@ export function timespan(nanoseconds: number | string, decimals: number) {
   const fraction = String(ns % second)
     .padStart(9, "0")
     .slice(0, decimals);
-  return (
-    sign +
+  const body =
     String(seconds / 86400n) +
     "D" +
     two((seconds / 3600n) % 24n) +
@@ -167,8 +166,10 @@ export function timespan(nanoseconds: number | string, decimals: number) {
     two((seconds / 60n) % 60n) +
     ":" +
     two(seconds % 60n) +
-    (decimals > 0 ? "." + fraction : "")
-  );
+    (decimals > 0 ? "." + fraction : "");
+  // A sign only when what is shown is not zero: -5 ns at three decimals is
+  // 0D00:00:00.000, not -0D00:00:00.000.
+  return (negative && /[1-9]/.test(body) ? "-" : "") + body;
 }
 /** Column name -> q type for one queried table, from the catalog: what tells
  *  a timespan's nanoseconds from a long, and an infinity from a symbol. */

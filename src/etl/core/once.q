@@ -96,7 +96,8 @@
 .qetl.once.timeout_from_flags:{[opts]
     if[not `once_timeout in key opts; :.qetl.once.default_timeout];
     raw:" " sv opts`once_timeout;
-    secs:$[1=count opts`once_timeout; "F"$raw; 0n];
+    / "F"$ also reads 0x10 as 16: only a decimal is a number of seconds (#3537 ETL-13)
+    secs:$[(1=count opts`once_timeout) and all raw in "0123456789.eE+-"; "F"$raw; 0n];
     if[null secs; '"once: -once_timeout must be a number of seconds, got \"",raw,"\""];
     / checked after the cast too: a wait under half a nanosecond rounds to none
     t:$[secs>0f; `timespan$`long$secs*1e9; 0D];

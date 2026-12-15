@@ -44,9 +44,21 @@
     u:distinct syms;
     (u!.qf.px.is_ccy_pair each u) syms}
 
+/ One venue's ladder, as the plant contract takes it: each side's prices and sizes float vectors, and a level priced exactly
+/ 0 - how a feed says a level is gone - dropped. A withdrawn side arrives as a generic empty list and a size as an integer, which
+/ the contract refuses and so withheld the whole batch, every other venue's good book with it (#3537 ETL2-2, ETL2-3). A price
+/ ladder and a size ladder of different lengths are left as they are, for the check to name. A negative or infinite price stays.
+/ @param p the price ladders, one list per row
+/ @param s the size ladders
+/ @return a dict of `p and `s, the cleaned ladders
+/ @private
+.qpipe.job.market_data.levels:{[p;s]
+    r:{[p;s] p:`float$p; s:`float$s; k:where not p=0f; $[(count p)=count s; (p k;s k); (p;s)]}'[p;s];
+    `p`s!$[count r; (r[;0];r[;1]); (();())]}
+
 / Direct top-of-book quotes, with the feed's own source identifier.
 / The shared quote table also carries equities; only canonical FX pairs pass.
-/ A side the quote has pulled - a null price, or a size that is null or not
+/ A side the quote has pulled - a null or zero price, or a size that is null or not
 / positive - is an empty ladder, the market_data withdrawal, not a one-level
 / ladder the publish check would withhold as `bad_level with the row's live
 / side (#2418). A level that claims a price and is not one (negative or
@@ -60,8 +72,8 @@
     ladder:{[on;v] $[on; enlist v; `float$()]};
     bsz:`float$fx`bsize;
     asz:`float$fx`asize;
-    bid_on:(not null fx`bid) & 0<bsz;
-    ask_on:(not null fx`ask) & 0<asz;
+    bid_on:(not null fx`bid) & (0<>fx`bid) & 0<bsz;
+    ask_on:(not null fx`ask) & (0<>fx`ask) & 0<asz;
     .qetl.plant.with_flat ([] sym:fx`sym; source:fx`src; market:count[fx]#`fx; source_time:fx`time;
         bid_prices:ladder'[bid_on;fx`bid]; bid_sizes:ladder'[bid_on;bsz];
         ask_prices:ladder'[ask_on;fx`ask]; ask_sizes:ladder'[ask_on;asz]; clock:count[fx]#`receipt)}
@@ -74,8 +86,10 @@
 / @eg count .qpipe.job.market_data.from_fx_orderbook[.qpipe.job.market_data.fx_orderbook] -> 0
 .qpipe.job.market_data.from_fx_orderbook:{[batch]
     fx:batch where .qpipe.job.market_data.fx_syms batch`sym;
-    .qetl.plant.with_flat select sym, source:`UQFDEPTH, market:`fx, source_time:time,
-        bid_prices, bid_sizes, ask_prices, ask_sizes, clock:`receipt from fx}
+    b:.qpipe.job.market_data.levels[fx`bid_prices;fx`bid_sizes];
+    a:.qpipe.job.market_data.levels[fx`ask_prices;fx`ask_sizes];
+    .qetl.plant.with_flat ([] sym:fx`sym; source:count[fx]#`UQFDEPTH; market:count[fx]#`fx; source_time:fx`time;
+        bid_prices:b`p; bid_sizes:b`s; ask_prices:a`p; ask_sizes:a`s; clock:count[fx]#`receipt)}
 
 / A crypto venue's ladder, already level-0-first, with the venue as source.
 / .
@@ -96,8 +110,10 @@
 / @return complete market_data snapshots, one per venue and sym
 / @eg count .qpipe.job.market_data.from_crypto_book[.qpipe.job.market_data.crypto_book] -> 0
 .qpipe.job.market_data.from_crypto_book:{[batch]
-    .qetl.plant.with_flat select sym, source:venue, market:`crypto, source_time:time^source_time,
-        bid_prices, bid_sizes, ask_prices, ask_sizes, clock:(`venue`receipt) "j"$null source_time from batch}
+    b:.qpipe.job.market_data.levels[batch`bid_prices;batch`bid_sizes];
+    a:.qpipe.job.market_data.levels[batch`ask_prices;batch`ask_sizes];
+    .qetl.plant.with_flat ([] sym:batch`sym; source:batch`venue; market:count[batch]#`crypto; source_time:(batch`time)^batch`source_time;
+        bid_prices:b`p; bid_sizes:b`s; ask_prices:a`p; ask_sizes:a`s; clock:(`venue`receipt) "j"$null batch`source_time)}
 
 / The rows market_data is about to publish, held to the .qf.mkt check (#944)
 / for a crossed book (bid through the ask; a locked one, bid at the ask,

@@ -333,9 +333,14 @@
 / @return the number of whole messages in the log
 / @private
 .qetl.tick.repair:{[path]
+    / a header (8 bytes) cut short holds no message: -11! answers a count for 1-7 bytes and 'type for none, so the file would be
+    / appended to and replay nothing - or the open would throw. Start the log again (#3537 ETL-7)
+    if[8>size:hcount path;
+        if[size; .qetl.log.ch.warn[`storage;"restarted a log whose header a crash left torn";`path`dropped_bytes!(path;size)]];
+        path set ();
+        :0];
     r:-11!(-2;path);
     if[-7h=type r; :r];
-    size:hcount path;
     path 1: read1 (path;0;last r);
     .qetl.log.ch.warn[`storage;"cut a torn tail off the log - a crash left a partly written message";
         `path`messages`kept_bytes`dropped_bytes!(path;first r;last r;size-last r)];

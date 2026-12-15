@@ -266,3 +266,25 @@ def test_no_program_is_a_bare_niladic_lambda(name):
         f"{name} is a niladic lambda; send it as an expression instead, or q will "
         f"return the function rather than calling it"
     )
+
+
+def test_a_timestamp_shift_leaves_the_null_and_the_infinities_alone(tmp_path):
+    """FE-8: off UTC, 0Wp wrapped to a 1707 date or a finite 2292 one."""
+    import shutil
+    import subprocess
+
+    q = shutil.which("q")
+    if q is None:
+        pytest.skip("no q on PATH")
+    shifted = ops._in_utc("t").replace(ops.UTC_SHIFT, "-0D05:00:00")
+    script = tmp_path / "shift.q"
+    script.write_text(
+        "t:([] p:(2026.01.01D00:00:00;0Wp;-0Wp;0Np))\n"
+        f"r:{shifted}\n"
+        'if[not (r`p)~(2025.12.31D19:00:00;0Wp;-0Wp;0Np);-1 "wrong: ",.Q.s1 r`p;exit 1]\n'
+        "exit 0\n"
+    )
+    done = subprocess.run(
+        [q, str(script)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stdout + done.stderr

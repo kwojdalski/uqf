@@ -270,10 +270,12 @@ def latest(root: Path, server: str | None = None) -> dict | None:
 
 def _last_at(entries: list[dict], ssh: object, dest: object) -> dict | None:
     """The newest installation among `entries` (newest last) at (ssh, dest),
-    by inspection.same_release - one identity for a server, however spelled."""
+    by inspection.same_release - one identity for a server, however spelled
+    short of a bare name for a qualified one: a release deployed to `db1.eu` is
+    not the one at `db1` (FE2-2)."""
     for e in reversed(entries):
         if e.get("status") in INSTALLED and inspection.same_release(
-            e.get("ssh"), e.get("dest"), ssh, dest
+            e.get("ssh"), e.get("dest"), ssh, dest, exact_host=True
         ):
             return e
     return None

@@ -145,12 +145,25 @@ is_segment:{[segs;p] (norm 1_string p) in {[s] norm 1_string s} each segs}
 norm:{[s] $["/"=last s; -1_s; s]}
 
 / The domain a column's value names, ` when it is not enumerated: an enumeration's own, or a nested column's first
-/ enumerated row's.
+/ enumerated row's. A link (a foreign key, `ref!1 2 3) is enumerated against a TABLE, not a symbol file: its
+/ positions are rows, a compaction never changes them, so it is not a sym-domain column (#3539).
 dom_of:{[v]
     d1:{[x] $[(type x) within 20 76h; key x; `]};
-    $[(type v) within 20 76h; key v;
+    k:$[(type v) within 20 76h; key v;
       (type v) in 0 77h; [k:$[count v; d1 first v; `]; if[null[k] and 1<count v; ds:d1 each v; k:first ds where not null ds]; k];
-      `]}
+      `];
+    $[is_link k; `; k]}
+
+/ Does this name a table rather than a domain file: a splayed or flat table at the root, or - when the root holds
+/ no such entry - a table of some partition (not looked for in a par.txt segment)? A missing domain file stays missing (a problem) unless a table is there.
+is_link:{[k]
+    if[null k; :0b];
+    f:` sv root,k;
+    e:key f;
+    if[11h=type e; :not ()~key ` sv f,`.d];
+    / a file's third byte is its type: a symbol list is 0x0b, a flat table 0x62 (a keyed one 0x63) - read, not got
+    if[not ()~e; :@[{[f] (first read1 (f;2;1)) in 0x6263};f;{[x] 0b}]];
+    0<count where {[k;n] (is_part n) and not ()~key ` sv root,n,k}[k] each visible root}
 
 / The columns of one table, as rows (date; table; column; file; domain; nested; flat), each read as its file maps it.
 / A column that cannot be read is a problem, never "not enumerated".
@@ -334,7 +347,24 @@ domain_report:{[cols_;dom]
     r[`oldvals]:vals;
     r[`newvals]:newvals;
     r[`map]:@[n#-1;keep;:;newvals?vals keep];
+    if[0<r`duplicates; attr_blockers[r`map;cs]];
     r}
+
+/ A column whose attribute the new positions would not keep: merging the duplicates of a domain can put one symbol's
+/ rows apart (`p#), out of order (`s#) or twice (`u#), and -apply would stop at the first such column, with the
+/ backup already made (#3539). Refused when planned, as a blocker: the HDB itself is whole. A nested column is
+/ written without an attribute.
+/ @param m the old position -> new position map
+/ @param cs the domain's columns, as scan_hdb gives them
+attr_blockers:{[m;cs]
+    cs:select from cs where not nested,not flat;
+    {[m;c]
+        a:attr get c`file;
+        if[null a; :()];
+        v:`int$m "j"$get c`file;
+        r:.[{[a;v] a#v; 1b};(a;v);{[e] 0b}];
+        if[not r; addb "column ",string[c`column]," of ",string[c`table]," on ",string[c`date]," has the `",string[a],
+            "# attribute, which merging the duplicate symbols of ",string[c`domain]," would break: a compaction would stop on it"]}[m] each cs;}
 
 / The whole read: (columns; per-domain reports; problems; blockers). Nothing in it depends on a journal.
 analyze:{[]
