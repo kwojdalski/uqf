@@ -221,8 +221,13 @@ Under messier delivery they can differ, and each case leaves a trace:
   delivery's; the refill, which sees every delivery, scores the last.
 - **A book that arrives out of order within one source**, after the execution
   was already scored, is not seen live; the refill's as-of uses it. The live job
-  counts such books per job in `.qetl.job.stream.horizons.reordered` and logs a
-  warning for each batch that holds one.
+  counts such books per job in `.qetl.job.stream.horizons.reordered`, logs a
+  warning for each batch that holds one, and marks the scored events the book
+  could have priced (those with an `event_time` within the job's `lookback`
+  after it, or a horizon before it) in the job's `completed` ledger.
+  `.qetl.job.stream.horizons.rescore <job>` lists them (`id`, `event_time`,
+  `behind`): the window of those events is what the refill rescores. The marks
+  need the job's `identity` and last as long as the identity is remembered.
 - **An execution given up on at `expire_after`** is still scored live on the
   books held, so a horizon its books never covered is `unavailable`, as the
   refill publishes it; the event and the reason are in `expired`.

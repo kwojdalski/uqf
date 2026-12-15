@@ -286,7 +286,7 @@
     / rather than joined tables and general columns, which PeachQ types
     / differently from KDB-X.
     / id is `u# where the interpreter allows it (#3102): a membership test is then a lookup
-    (` sv ns,`completed) set ([] id:.qetl.job.stream.horizons.unique `guid$(); at:`timestamp$());
+    (` sv ns,`completed) set ([] id:.qetl.job.stream.horizons.unique `guid$(); at:`timestamp$(); event_time:`timestamp$(); behind:`timestamp$());
     (` sv ns,`expired) set update expired_at:`timestamp$(), reason:`symbol$() from ev0;
     (` sv ns,`publish) set .qetl.job.stream.unwired name;
     / .z.p, not .proc.cp[]: .u.upd stamps every row with the plant's .z.p, so
@@ -499,9 +499,11 @@
     if[retry and (s=`failed) and all st=`failed; 'last r];
     / only ids not yet held, so the ledger's `u# on id survives (an insert of a duplicate drops it)
     if[`identity in key d;
-        ids:distinct .qetl.job.stream.horizons.ids_of[d;events where st=`published];
-        new:ids where not ids in (get ` sv ns,`completed)`id;
-        (` sv ns,`completed) insert ([] id:new; at:(count new)#now)];
+        pub:events where st=`published;
+        ids:.qetl.job.stream.horizons.ids_of[d;pub];
+        / the first delivery of each id not yet held, with its event_time for a reordered book to be matched against (LIVE-3)
+        fi:(ids?distinct ids) where not (distinct ids) in (get ` sv ns,`completed)`id;
+        (` sv ns,`completed) insert ([] id:ids fi; at:(count fi)#now; event_time:(pub d`event_time) fi; behind:(count fi)#0Np)];
     st}
 
 / Private: the reason an event's publish outcome gives it in `expired` - "" for one that was published.

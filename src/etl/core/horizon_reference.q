@@ -167,9 +167,43 @@
         behind:behind or at<((key gh)!max each (held rt) value gh) rb#x]];
     if[0=n:`long$sum behind; :0];
     .qetl.job.stream.horizons.reordered[name]:n+0^.qetl.job.stream.horizons.reordered name;
-    .qetl.log.ch.warn[`transform;"reference rows arrived behind a newer row of their own source - an event already scored did not see them; the bounded twin's as-of does";
-        (enlist[`transform]!enlist name),enlist[`rows]!enlist n];
+    f:.qetl.job.stream.horizons.mark_rescore[name;d;at where behind];
+    .qetl.log.ch.warn[`transform;"reference rows arrived behind a newer row of their own source - an event already scored did not see them; the bounded twin's as-of does, so the scored events they could reach are marked for rescore";
+        (enlist[`transform]!enlist name),`rows`rescore!(n;f)];
     n}
+
+/ Mark the scored events a reordered book could have priced (LIVE-3). Live rows are published once and cannot be
+/ withdrawn, so an event scored without a book the twin's as-of uses is marked in the job's `completed` ledger (`behind`
+/ is the earliest such book's time) and `rescore` lists it: the window of those events is what a rebuild through the HDB
+/ twin resolves. Conservative: a book at time tb can price a probe from event_time less the horizon (a probe is never
+/ later than that) to event_time plus the job's lookback (older, it is past every freshness limit), so every scored event in
+/ that band is marked, whichever series the book belongs to. Needs `identity`: without it there is no ledger of scored events, and nothing is marked.
+/ @param name the job
+/ @param d the job's declaration
+/ @param tb the stamps of the reference rows that arrived behind
+/ @return how many scored events were newly marked
+/ @eg .qetl.job.stream.horizons.mark_rescore[`eg;`horizon`lookback!(0D00:00:10;0D00:00:05);0#0Np]  ->  0
+.qetl.job.stream.horizons.mark_rescore:{[name;d;tb]
+    cq:` sv (.qetl.job.stream.namespace name),`completed;
+    c:@[get;cq;{[e] ()}];
+    if[98h<>type c; :0];
+    if[0=count c; :0];
+    ts:asc tb; et:c`event_time;
+    / the book times within [event_time - lookback; event_time + horizon]: the first of them, if any
+    k:1+ts bin (et-d`lookback)-1;
+    hit:((1+ts bin et+d`horizon)>k) and null c`behind;
+    if[not any hit; :0];
+    i:where hit;
+    cq set @[c;`behind;:;@[c`behind;i;:;ts k i]];
+    count i}
+
+/ The scored events a reordered reference book could have priced, still waiting for the twin to rescore them (LIVE-3).
+/ @param name the job
+/ @return table id, event_time, behind (the earliest reordered book's time); empty for a job without identity
+/ @eg .qetl.job.stream.horizons.rescore `no_such_job  ->  ()
+.qetl.job.stream.horizons.rescore:{[name]
+    c:@[get;` sv (.qetl.job.stream.namespace name),`completed;{[e] ()}];
+    $[98h=type c; select id, event_time, behind from c where not null behind; ()]}
 
 / The earliest instant any of a job's pending events can still ask about, before its lookback: the oldest
 / pending event time, or, with nothing pending, one horizon before now; moved back by the job's lateness, since

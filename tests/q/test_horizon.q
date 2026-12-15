@@ -1036,3 +1036,28 @@
     .qunit.assertTrue[any {[l] l[2] like "reference rows arrived behind*"} each lines;"and the batch is logged"];
     .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`history];5;"every row is still kept: the twin's as-of would use them"];
     `.qetl.job.stream.horizons.reordered set (enlist nm) _ .qetl.job.stream.horizons.reordered}
+
+/ LIVE-3 (#3569): a book that lands behind its own source's newer one after an event was scored marks that event for
+/ rescore, and the twin's as-of (the transform over the books now held) differs from the live row: it is that window a
+/ rebuild resolves. An event the book cannot reach is left alone.
+.qt.qetl.job.stream.horizons.test_a_reordered_book_marks_the_scored_events_it_could_reach_for_rescore:{[t]
+    nm:.qt.qetl.job.stream.horizons.msjob[`hz_rescore;`retain_by`identity`lookback!(`sym`source;`sym`time;0D00:00:10)];
+    ob:.qt.qetl.job.stream.horizons.ns[nm;`on_batch];
+    t0:.qt.qetl.job.stream.horizons.t0;
+    / e1 at t0, priced from the 1.0 book; e2 a day later, from its own
+    ob[`hz_refs;([] time:(t0-0D00:00:02),(t0+0D01)-0D00:00:02; sym:2#`a; source:2#`s1; mid:1 1f)];
+    ob[`hz_events;.qt.qetl.job.stream.horizons.ev[`a;t0],.qt.qetl.job.stream.horizons.ev[`a;t0+0D01]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) t0+0D01+0D00:00:05;
+    live:exec ref from raze {x 1} each .qt.qetl.job.stream.horizons.sent;
+    .qunit.assertEquals[live;1 1f;"both events were scored on the books they had"];
+    .qunit.assertEquals[count .qetl.job.stream.horizons.rescore nm;0;"nothing arrived out of order: nothing is marked"];
+    / stamped t0-1s, behind the day-later book its own source already delivered
+    late:([] time:enlist t0-0D00:00:01; sym:enlist `a; source:enlist `s1; mid:enlist 3f);
+    ob[`hz_refs;late];
+    r:.qetl.job.stream.horizons.rescore nm;
+    .qunit.assertEquals[(r`event_time;r`behind);(enlist t0;enlist t0-0D00:00:01);"e1 is marked with the book that could have priced it; the day-later event is not"];
+    twin:exec ref from .qt.qetl.job.stream.horizons.mprice[.qt.qetl.job.stream.horizons.ev[`a;t0];.qt.qetl.job.stream.horizons.ns[nm;`history]];
+    .qunit.assertEquals[twin;enlist 3f;"the twin's as-of uses that book, so the live 1.0 is the row to rescore"];
+    ob[`hz_refs;late];
+    .qunit.assertEquals[count .qetl.job.stream.horizons.rescore nm;1;"a second arrival marks nothing twice"];
+    `.qetl.job.stream.horizons.reordered set (enlist nm) _ .qetl.job.stream.horizons.reordered}
