@@ -388,16 +388,40 @@
     parts:{[root;t;lo;hi]
         ps:.qetl.source.local_parts[root;lo;hi];
         ps where {[t;p] not ()~key hsym `$(string ` sv p[`dir],t),"/.d"}[t] each ps}[root;t];
-    part:{[parts;t;sel;d]
+    part:{[root;parts;t;sel;d]
         ps:parts[d;d];
         if[0=count ps; :flip (key sel)!(count sel)#enlist ()];
         if[1<count ps; '"local: ",string[t]," on ",string[d]," is in ",string[count ps]," segments - read it through an HDB process"];
         base:string ` sv (first ps)[`dir],t;
         cs:get hsym `$base,"/.d";
         if[count miss:(value sel) except cs; 'string first miss];
-        flip (key sel)!{[base;c] get hsym `$base,"/",string c}[base] each value sel}[parts;t];
+        got:{[base;c] get hsym `$base,"/",string c}[base] each value sel;
+        / each enumeration the columns carry resolves against its own domain for the call (#3556)
+        .qetl.source.lend[root] each distinct key each got where (type each got) within 20 76h;
+        flip (key sel)!got}[root;parts;t];
     columns:{[parts;t] ps:parts[0Nd;0Wd]; $[count ps; get hsym `$(string ` sv (last ps)[`dir],t),"/.d"; `symbol$()]}[parts;t];
     `dates`part`columns!({[parts;lo;hi] asc distinct (parts[lo;hi])`date}[parts];part;columns)}
+
+/ Private: the domains lent for the call in progress: name -> (was one set before; its value), put back by at_root.
+/ @private
+.qetl.source.lent:()!()
+
+/ Private: lend the domain `dom` of an enumerated column to this process for the call in progress: a mapped column resolves
+/ its symbols against the variable of its domain's name, and only `sym` is set from the HDB's root, so a column enumerated
+/ against another domain decoded to its positions (#3556). The domain file is read once while its size stays (local_domain);
+/ a domain already lent, or `sym` (at_root's), is left alone. at_root puts every lent name back.
+/ @param root the HDB directory, as a file symbol
+/ @param dom the domain's name
+/ @return () when lent or already held
+/ @throws error when the domain's file does not exist under root
+/ @private
+.qetl.source.lend:{[root;dom]
+    if[(dom=`sym) or dom in key .qetl.source.lent; :()];
+    f:` sv root,dom;
+    if[()~key f; '"local: an enumerated column names the domain `",string[dom],", but ",(1_string f)," does not exist"];
+    .qetl.source.lent[dom]:$[dom in key `.; (1b;get dom); (0b;::)];
+    dom set .qetl.source.local_domain f;
+    ()}
 
 / Private: f . args with the mapped readers on root's files and root's sym file as `sym`, both put back however f ends. Both
 / are set through a computed name: written as `sym set or `.qetl.mapped.store set, the dependency graph takes this file for a
@@ -411,7 +435,11 @@
     f_sym:` sv root,dom;
     dom set $[()~key f_sym; `symbol$(); get f_sym];
     store set .qetl.source.local_store root;
+    outer:.qetl.source.lent;
+    .qetl.source.lent:()!();
     r:.[{[f;args] (1b;f . args)};(f;args);{[e] (0b;e)}];
+    {[d;e] $[first e; d set last e; ![`.;();0b;enlist d]]}'[key .qetl.source.lent;value .qetl.source.lent];  / not a query: removes the domains this call lent
+    .qetl.source.lent:outer;
     store set was;
     $[first had; dom set last had; ![`.;();0b;enlist dom]];  / not a query: removes the sym this call set
     if[not first r; 'last r];
