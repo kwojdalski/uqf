@@ -25,7 +25,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from uqs.attach import backfill_remote, backfill_run, receiver_contract, ship_writer
+from uqs.attach import (
+    backfill_owner,
+    backfill_remote,
+    backfill_run,
+    receiver_contract,
+    ship_state,
+    ship_writer,
+)
 from uqs.attach.backfill import state_dir_of
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
@@ -72,14 +79,21 @@ def run_import(
 ) -> dict[str, Any]:
     """`uqs job receiver import` on the stack's machine: the one JSON line it prints. It exits
     non-zero for a refused batch yet still prints, so the line - not the exit - is what is read."""
+    # the project's own uqs when it has one: a non-interactive ssh often has none on PATH
     command = (
-        f"cd {_quote(to.root)} && uqs job receiver import --contract {_quote(contract)} "
+        f"cd {_quote(to.root)} && if [ -x .venv/bin/uqs ]; then U=.venv/bin/uqs; else U=uqs; fi; "
+        f'"$U" job receiver import --contract {_quote(contract)} '
         f"--attachment {_quote(attachment)} --spool {_quote(remote_spool)}"
     )
     done = runner(["ssh", *SSH, to.ssh, command], capture_output=True, text=True, check=False)
     for line in reversed((done.stdout or "").splitlines()):
         if line.startswith("{"):
             return json.loads(line)
+    if done.returncode == 127:
+        raise UqsError(
+            f"uqs was not found on {to.ssh}: tried {to.root}/.venv/bin/uqs and `uqs` on the "
+            "login PATH - install the project there, or put uqs on that PATH"
+        )
     raise UqsError(
         f"the import on {to.ssh} printed no report (exit {done.returncode}): "
         f"{(done.stderr or done.stdout or '').strip()}"
@@ -129,9 +143,17 @@ def ship(
     to = ship_writer.parse(writer)
     guard()  # the layer above refuses an inspection-only target before anything reaches it
     contract = receiver_contract.export(paths, worker).identity
-    run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     state_dir = state_dir_of(paths, attachment)
-    spool = state_dir / "ship" / run_id / "spool"
+    backfill_owner.refuse_while_active(attachment, None, then="ship again")
+    # what an earlier run left - extracted but not yet covered - goes first, to the same remote path
+    # so rsync resumes; what it covers is then not planned again
+    resumed = [
+        deliver(paths, to, attachment, run_dir, contract, 0, runner)
+        for run_dir in ship_state.pending(state_dir, worker, writer)
+    ]
+    run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    run_dir = state_dir / "ship" / run_id
+    spool = run_dir / "spool"
     spool.mkdir(parents=True)
     try:
         launched, plan = backfill_remote.launch_remote(
@@ -139,18 +161,55 @@ def ship(
             on_conflict=on_conflict, verbose=verbose, trace=trace, spool=spool,
         )  # fmt: skip
     except BaseException:  # refused before it started: nothing to keep
-        shutil.rmtree(spool.parent, ignore_errors=True)
+        shutil.rmtree(run_dir, ignore_errors=True)
         raise
     code, result = backfill_run.follow(launched)
     report: dict[str, Any] = {"mode": mode, "job": worker, "writer": writer, "plan": plan,
-                              "spool": str(spool), "extract": result}  # fmt: skip
+                              "spool": str(spool), "extract": result,
+                              "resumed": [r for r, _ in resumed]}  # fmt: skip
     if not any(spool.glob("*.msg")):  # a dry run, or nothing to fetch
-        return {**report, "shipped": False}, code
-    remote_spool = f"{to.root}/{REMOTE_SPOOLS}/{attachment}/{run_id}"
-    copy(to, spool, remote_spool, runner)
-    imported = run_import(to, contract, attachment, remote_spool, runner)
+        shutil.rmtree(run_dir, ignore_errors=True)
+        return {**report, "shipped": False}, code or max([c for _, c in resumed], default=0)
+    ship_state.write(
+        run_dir, worker=worker, writer=writer, stage="spooled",
+        remote_spool=f"{to.root}/{REMOTE_SPOOLS}/{attachment}/{run_id}",
+    )  # fmt: skip
+    delivered, delivery = deliver(paths, to, attachment, run_dir, contract, code, runner)
+    report |= {"shipped": True, **delivered}
+    codes = [code, *(c for _, c in resumed), delivery]
+    return report, next((c for c in codes if c), 0)
+
+
+def deliver(
+    paths: UqsPaths,
+    to: ship_writer.Ship,
+    attachment: str,
+    run_dir: Path,
+    contract: str,
+    extract_code: int,
+    runner: Runner,
+) -> tuple[dict[str, Any], int]:
+    """Take one spool as far as it has to go - copy, import, cover - from the stage it reached, and
+    note each stage as it is done. When it is covered and nothing was refused, delete it here and
+    there; a spool holding a refused batch is kept, and its path is in the report."""
+    info = ship_state.read(run_dir)
+    spool, remote_spool = run_dir / "spool", info["remote_spool"]
+    state_dir = run_dir.parent.parent
+    if info["stage"] == "spooled":
+        copy(to, spool, remote_spool, runner)
+        info = ship_state.write(run_dir, stage="copied")
+    if info["stage"] == "copied":
+        imported = run_import(to, contract, attachment, remote_spool, runner)
+        info = ship_state.write(run_dir, stage="imported", report=imported)
+    imported = info["report"]
     filed = cover(paths, state_dir, spool, imported)
-    report |= {"shipped": True, "remote_spool": remote_spool, "import": imported, "covered": filed}
-    if code:
-        return report, code
-    return report, 1 if imported.get("refused") else 3 if imported.get("unreloaded") else 0
+    ship_state.write(run_dir, stage="covered")
+    out: dict[str, Any] = {"import": imported, "covered": filed, "extract_code": extract_code}
+    if imported.get("refused"):
+        out |= {"kept": True, "spool": str(spool), "remote_spool": remote_spool}
+    else:
+        runner(["ssh", *SSH, to.ssh, f"rm -rf {_quote(remote_spool)}"],
+               capture_output=True, text=True, check=False)  # fmt: skip
+        shutil.rmtree(run_dir, ignore_errors=True)
+        out["kept"] = False
+    return out, 1 if imported.get("refused") else 3 if imported.get("unreloaded") else 0

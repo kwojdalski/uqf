@@ -552,6 +552,10 @@ OPTIONS = {
         "a saved attachment, by name", r"^the (saved(, verified)? )?attachment whose\b"
     ),
     "--base-port": Meaning("the stack's base port", r"base port"),
+    "--contract": Meaning(
+        "a receiver contract approved for the attachment, by identity",
+        r"identity of the receiver contract",
+    ),
     "--break-lock": Meaning("retired: --override break-lock", None),
     "--bundle": Meaning("a sidecar bundle folder", r"bundle folder|sidecar bundle"),
     "--cast": Meaning("cast a column's type", r"cast"),

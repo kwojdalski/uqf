@@ -74,3 +74,9 @@
     .qt.qetl.io.remote.spool.write[d;.qt.qetl.io.remote.spool.batch 2];
     rep:.qetl.io.remote.spool.report[.qetl.io.remote.spool.replay[d;`w];`failed];
     .qunit.assertEquals[rep`unreloaded;rep`committed;"readers that did not reload leave them unqueryable"]};
+
+.qt.qetl.io.remote.spool.test_batches_lists_each_spooled_batch_once:{[t]
+    d:.qt.qetl.io.remote.spool.reset[];
+    .qt.qetl.io.remote.spool.write[d;.qt.qetl.io.remote.spool.batch .qetl.io.remote.chunk_rows+5];
+    .qunit.assertEquals[count .qetl.io.remote.spool.files d;2;"two chunk files"];
+    .qunit.assertEquals[count .qetl.io.remote.spool.batches d;1;"one batch"]};

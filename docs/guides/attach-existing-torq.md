@@ -479,9 +479,15 @@ uqs job backfill piggybank_ledger_backfill --attachment pb-uat --writer uat-host
   moves only for the committed IDs. A batch already in the journal is a
   `duplicate`, so importing again is safe. The exit is 1 when a batch was
   refused and 3 when readers have not reloaded. `--override any-writer` is
-  refused: there is no receiver to bypass. The contract is approved on HOST as
-  above; no receiver needs to be running, and one that is blocks the import. An
-  inspection-only target is refused before any ssh:
+  refused: there is no receiver to bypass. A covered spool is deleted on both
+  machines; one holding a refused batch is kept, and the report names its path.
+  A run that stops part way (a dropped rsync, a failed import) leaves its spool,
+  and the next run ships it first, to the same remote path, before planning what
+  is left. `uqs job receiver import --dry-run` lists the spool's batches and
+  those the journal holds. HOST needs `.venv/bin/uqs` under the root, or `uqs`
+  on its login PATH. The contract is approved on HOST as above; no receiver
+  needs to be running, and one that is blocks the import. An inspection-only
+  target is refused before any ssh:
 
   ```bash
   uqs job backfill piggybank_ledger_backfill --attachment pb-uat \

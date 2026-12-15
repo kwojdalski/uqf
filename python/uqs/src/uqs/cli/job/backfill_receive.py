@@ -10,7 +10,6 @@ uqs.attach.backfill_remote and uqs.attach.backfill_receiver.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from datetime import datetime
@@ -25,17 +24,16 @@ from uqs.attach import (
     backfill_receiver,
     backfill_remote,
     backfill_run,
-    backfill_ship,
     config,
     service,
     ship_writer,
 )
 from uqs.cli.common.concepts import attach_opt
-from uqs.cli.common.json_out import emit, json_opt
+from uqs.cli.common.json_out import emit, emit_line, json_opt
 from uqs.cli.common.safety import ChangesState, dry_run_note
 from uqs.cli.common.shared import JOB_OPERATIONS_PANEL, _die, _paths, console, job_app
 from uqs.cli.fleet.stop_options import KillOpt
-from uqs.cli.job import backfill_ssh
+from uqs.cli.job import backfill_shipped, backfill_ssh
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack.run_modes import READ_ONLY_MODES
 
@@ -93,7 +91,7 @@ def extract(
                 )
             )
         if mode not in READ_ONLY_MODES:
-            _shipped(
+            backfill_shipped.shipped(
                 attachment, worker, version, bound_from, bound_to, writer=writer, mode=mode,
                 on_conflict=on_conflict, verbose=verbose, trace=trace, as_json=as_json,
             )  # fmt: skip
@@ -134,31 +132,6 @@ def extract(
             )
     except UqsError as exc:
         _die(exc)
-
-
-def _shipped(attachment, worker, version, bound_from, bound_to, *, as_json, **how) -> None:
-    """`uqs job backfill --writer [USER@]HOST:/PATH`: extract into a spool, ship it, import it
-    there, and exit with the outcome (uqs.attach.backfill_ship)."""
-    from uqs.cli.job.backfill_attached import _report
-
-    paths = _paths()
-    try:
-        report, code = backfill_ship.ship(
-            paths, attachment, worker, version, bound_from, bound_to,
-            guard=lambda: backfill_ssh.refuse_ship(paths.repo_root, how["writer"]), **how,
-        )  # fmt: skip
-    except UqsError as exc:
-        _die(exc)
-    got = report.get("import", {})
-    text = f"{worker} -> {how['writer']}: " + (
-        f"{len(got.get('committed', []))} batch(es) committed, "
-        f"{len(got.get('refused', []))} refused, "
-        f"{len(got.get('unreloaded', []))} not yet queryable"
-        if report["shipped"]
-        else "nothing was shipped"
-    )
-    _report(report, as_json, text)
-    raise typer.Exit(code=code)
 
 
 def _report_run(run_, plan, attachment, worker, writer, mode, wait, as_json) -> None:
@@ -209,7 +182,7 @@ def _recorded(run_: backfill_run.Launched) -> str:
 receiver_app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
-    help="Receivers of another machine's backfill: start, stop.\n\nA backfill's HDB writer "
+    help="Receivers of another machine's backfill: start, stop, import.\n\nA backfill's HDB writer "
     "on the stack's machine, for an extractor on another.",
 )
 job_app.add_typer(receiver_app, name="receiver", rich_help_panel=JOB_OPERATIONS_PANEL)
@@ -277,6 +250,14 @@ def receiver_import(
         Path | None,
         typer.Option("--spool", help="The spool directory a shipped backfill copied here"),
     ] = None,
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run",
+            "-n",
+            help="List the spool's batches and which the journal holds; write nothing",
+        ),
+    ] = False,
 ) -> None:
     """Import a shipped backfill's spool into the attachment's HDB, once.
 
@@ -293,11 +274,11 @@ def receiver_import(
     try:
         att = config.load(attach)
         report = backfill_receiver.import_spool(
-            _paths(), attach, contract, spool, ipc=service.ipc_for(att)
+            _paths(), attach, contract, spool, ipc=service.ipc_for(att), dry_run=dry_run
         )
     except UqsError as exc:
         _die(exc)
-    print(json.dumps(report, sort_keys=True))
+    emit_line(report)
     raise typer.Exit(code=1 if report.get("refused") else 3 if report.get("unreloaded") else 0)
 
 

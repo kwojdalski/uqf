@@ -167,12 +167,14 @@ def import_spool(
     *,
     ipc: Ipc,
     attach_root: Path | None = None,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     """Replay a shipped spool (#3548) through the receiver's own admission, journal and fenced HDB
     writer, once, and say what became of each batch: committed, duplicate, unreloaded, refused.
     The destination is admitted as `receive` admits it; the import holds the attachment as a
     receiver does, so it cannot overlap one or a backfill. A batch already in the journal is a
-    duplicate, never a second append: importing the same spool again is safe."""
+    duplicate, never a second append: importing the same spool again is safe. With `dry_run`
+    nothing is replayed: the report lists the spool's batches and those the journal holds."""
     if not spool.is_dir():
         raise UqsError(f"--spool {spool} is not a directory")
     a = _admitted(paths, attachment, contract_id, ipc, attach_root)
@@ -188,7 +190,8 @@ def import_spool(
         try:
             with log.open("wb") as out:
                 proc = subprocess.Popen(
-                    [str(a.q), str(paths.repo_root / RECEIVER), *a.flags, "-spool", str(spool)],
+                    [str(a.q), str(paths.repo_root / RECEIVER), *a.flags, "-spool", str(spool),
+                     *(["-dry_run"] if dry_run else [])],
                     cwd=paths.repo_root, env=env, stdin=subprocess.DEVNULL,
                     stdout=out, stderr=subprocess.STDOUT,
                 )  # fmt: skip

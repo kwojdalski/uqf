@@ -366,6 +366,7 @@ qetl.io.remote.contract,require,function,1,c
 qetl.io.remote.contract,require_opts,function,2,k o
 qetl.io.remote.contract,schema,function,1,k
 qetl.io.remote.contract,versions,value,,
+qetl.io.remote.spool,batches,function,1,dir
 qetl.io.remote.spool,call,function,2,dir m
 qetl.io.remote.spool,carrying,value,,
 qetl.io.remote.spool,replay,function,2,dir user

@@ -109,6 +109,11 @@ if[`max_staged_rows in key o;
 / One line, IMPORT {json}, names the committed, duplicate, unreloaded and refused batch ids; the exit is 1 when
 / any batch was refused, 3 when committed ones are not yet queryable, else 0.
 if[`spool in key o;
+    if[`dry_run in key o;
+        ids:.qetl.io.remote.spool.batches first o`spool;
+        held:ids inter exec batch_id from .qetl.io.remote.journal where state=`committed;
+        -1 "IMPORT ",.j.j `dry_run`batches`held!(1b;string ids;string held);
+        exit 0];
     t:.qetl.io.remote.spool.replay[first o`spool;first `$"," vs first o`writers];
     f:.[.qetl.io.remote.finish;(`$first o`attachment;contract`dataset);{[e] `finished`reload`error!(0;`failed;e)}];
     rep:.qetl.io.remote.spool.report[t;f`reload];

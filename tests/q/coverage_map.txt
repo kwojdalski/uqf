@@ -681,6 +681,7 @@ src/etl/core/io_remote_chunks.q	.qetl.io.remote.require_room	test_io_remote.q
 src/etl/core/io_remote_chunks.q	.qetl.io.remote.send_chunks	test_io_remote.q
 src/etl/core/io_remote_chunks.q	.qetl.io.remote.staged_rows	test_io_remote.q
 src/etl/core/io_remote_chunks.q	.qetl.io.remote.submit_chunk	test_io_remote.q
+src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.batches	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.call	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.replay	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.report	test_io_remote_spool.q

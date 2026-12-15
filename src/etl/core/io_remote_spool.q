@@ -49,6 +49,12 @@
     if[f~`.qetl.io.remote.flush; :`finished`pending`reload`error!(0;0;`reloaded;"")];
     0}
 
+/ The batch ids a spool holds, each once, in the order they were spooled.
+/ @param dir the spool directory, as a string
+/ @return a symbol list
+.qetl.io.remote.spool.batches:{[dir]
+    distinct {((-9!get hsym `$x,"/",string y) 1)`batch_id}[dir] each .qetl.io.remote.spool.files dir}
+
 / Private: take one spooled message as `user`, noting what became of its batch in `acc`.
 / @private
 .qetl.io.remote.spool.step:{[dir;user;acc;f]

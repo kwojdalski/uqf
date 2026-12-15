@@ -33,6 +33,9 @@ mine:reqs where reqs[;`batch_id] in ids;
 if[count missing:ids except distinct mine[;`batch_id];
     -1 "attached_ship_cover: the spool holds no batch ",", " sv string missing; exit 2];
 
+/ the ledger as earlier runs left it: is_covered reads memory, which a new process starts without
+.qetl.coverage.attach[];
+
 / File one committed batch's window; `filed or `seen when it was covered already.
 cover:{[reqs;id]
     r:reqs where reqs[;`batch_id]=id;

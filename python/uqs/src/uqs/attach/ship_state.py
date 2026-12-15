@@ -8,8 +8,10 @@ the batches an import reports committed (scripts/jobs/attached_ship_cover.q).
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
+from typing import Any
 
 from uqs.attach.backfill import Destination
 
@@ -25,3 +27,39 @@ def scratch(dest: Destination, spool: Path) -> Path:
     if (dest.state_dir / LEDGER).is_file():
         shutil.copy2(dest.state_dir / LEDGER, mine / LEDGER)
     return mine
+
+
+#: A spool's stages, in order: spooled (extracted, nothing sent), copied (on the stack's machine),
+#: imported (the import's report is kept), covered (coverage filed here: nothing more to do).
+STAGES = ("spooled", "copied", "imported", "covered")
+STAGE_FILE = "stage.json"
+
+
+def write(run_dir: Path, **fields: Any) -> dict[str, Any]:
+    """Record `fields` in the run's stage file, beside its spool, atomically."""
+    now = {**read(run_dir), **fields}
+    tmp = run_dir / f"{STAGE_FILE}.tmp"
+    tmp.write_text(json.dumps(now, sort_keys=True))
+    tmp.replace(run_dir / STAGE_FILE)
+    return now
+
+
+def read(run_dir: Path) -> dict[str, Any]:
+    try:
+        return json.loads((run_dir / STAGE_FILE).read_text())
+    except OSError, ValueError:
+        return {}
+
+
+def pending(state_dir: Path, worker: str, writer: str) -> list[Path]:
+    """The earlier runs of `worker` for `writer` whose spool was kept but not yet covered, oldest
+    first: a run that died after extracting, a failed rsync, import or cover. A run still marked
+    extracting is one whose extractor ended without finishing it; its files are whole, so it is
+    shipped as it stands."""
+    found = []
+    for run_dir in sorted((state_dir / "ship").glob("*")):
+        info = read(run_dir)
+        if info.get("worker") == worker and info.get("writer") == writer:
+            if info.get("stage") != "covered" and any((run_dir / "spool").glob("*.msg")):
+                found.append(run_dir)
+    return found
