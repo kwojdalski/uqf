@@ -7,10 +7,8 @@
 / what survived was its column names (#605).
 / .
 / In foundation so the library (dqchecks) and the ETL (the workers' quality
-/ checks) share one. src/etl/core/log.q keeps its own copy (value1, quoted)
-/ because processes load it without the library - torq_tap.q and every
-/ worked example - and tests/q/test_render.q holds the two to the same
-/ output.
+/ checks) share one. src/etl/core/log.q renders its fields through it, so a
+/ process that loads log.q without the library (torq_tap.q) loads this file first.
 
 \d .
 

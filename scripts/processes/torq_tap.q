@@ -20,8 +20,10 @@
 
 / Logging goes through .qetl.log like every other process's. tap1 runs no job,
 / so it does not load uqf's tree - only log.q, which has no load-time
-/ dependencies (TorQ's .lg is looked up per call).
+/ dependencies (TorQ's .lg is looked up per call), and render.q, which renders
+/ its fields and has none either.
 if[0=count getenv`UQF_ROOT; '"torq_tap: UQF_ROOT is not set"];
+system"l ",getenv[`UQF_ROOT],"/src/foundation/render.q";
 system"l ",getenv[`UQF_ROOT],"/src/etl/core/log.q";
 
 / -verbose and -trace, the same flags every uqf process script takes.
