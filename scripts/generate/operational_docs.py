@@ -59,6 +59,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "python" / "uqs" / "src"))
 
 from uqs.model import (  # noqa: E402
+    ipc_far_side,  # noqa: E402
     load_plan,  # noqa: E402
     load_plan_q,  # noqa: E402
     profiles,
@@ -85,6 +86,7 @@ from uqs.stack import procs  # noqa: E402
 OUT = REPO / "docs" / "reference" / "processes.md"
 DAG_OUT = REPO / "src" / "etl" / "generated" / "pipeline_dag.q"
 PLAN_OUT = REPO / load_plan.PLAN_FILE
+FAR_SIDE_OUT = REPO / ipc_far_side.OUT
 PORTS_OUT = REPO / PROCESS_PORTS_FILE
 #: The guide whose profile table is a block this script owns (#822).
 GUIDE = REPO / "docs" / "guides" / "runtimes-and-profiles.md"
@@ -355,7 +357,7 @@ def render_guide() -> str:
 def outputs() -> tuple[tuple[Path, str], ...]:
     """Every file this derives, rendered in full: (path, content).
 
-    Five outputs, one gate. All derive from PIPELINES, so checking only
+    Six outputs, one gate. All derive from PIPELINES, so checking only
     one would let another drift - the q bridge is the one a running process
     depends on, and the port lock is what keeps a new process from moving
     every port after it: a process the lock lacks fails --check here until
@@ -366,6 +368,7 @@ def outputs() -> tuple[tuple[Path, str], ...]:
         (OUT, render()),
         (DAG_OUT, render_dag()),
         (PLAN_OUT, load_plan_q.render(load_plan.load_plan(REPO))),
+        (FAR_SIDE_OUT, ipc_far_side.render(REPO)),
         (PORTS_OUT, ports),
         (GUIDE, render_guide()),
     )

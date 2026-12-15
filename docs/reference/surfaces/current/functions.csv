@@ -1484,6 +1484,7 @@ qetl.source,default_transport,value,,
 qetl.source,define,function,2,source decl
 qetl.source,defined,function,1,
 qetl.source,expand_path_vars,function,2,who txt
+qetl.source,far_side,value,,
 qetl.source,fetch_window,function,4,source h range_from range_to
 qetl.source,fetch_window_via,function,5,source h range_from range_to read
 qetl.source,fills,dict,,
@@ -1539,6 +1540,7 @@ qetl.source,resolve_setting,function,1,source
 qetl.source,row_key,function,1,source
 qetl.source,secret_keys,value,,
 qetl.source,secret_placeholder,value,,
+qetl.source,self_contained,dict,,
 qetl.source,settings,dict,,
 qetl.source,settings_cols,value,,
 qetl.source,settings_path_vars,value,,
@@ -1555,6 +1557,7 @@ qetl.source,transport_functions,value,,
 qetl.source,transport_of,function,1,source
 qetl.source,transport_preflight,dict,,
 qetl.source,transports,function,1,
+qetl.source,tree_roots,value,,
 qetl.source,unbom,function,1,lines
 qetl.source,utc_to_local,function,2,tz ts
 qetl.source,validate,function,2,source tbl

@@ -137,7 +137,8 @@ def problems(root: Path) -> list[str]:
             )
     for p in sorted((root / "src").rglob("*.q")):
         rel = str(p.relative_to(root))
-        if rel == DEPTH_READER:
+        # a generated list of names (ipc_far_side.q) calls nothing
+        if rel == DEPTH_READER or rel.startswith("src/etl/generated/"):
             continue
         if _DEPTH_AT.search(code(p.read_text(encoding="utf-8"))):
             found.append(
