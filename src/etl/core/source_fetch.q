@@ -128,12 +128,59 @@
 / @eg .qetl.source.mapped_call[{value x};{[a] a+1};enlist 1]  ->  2
 .qetl.source.mapped_call:{[h;f;args] .qetl.source.hdb_call[h;`market_data;f;args]}
 
+/ The namespaces of this tree: a lambda naming a global under one of them runs only where the tree is loaded.
+.qetl.source.tree_roots:`qetl`qpipe`qf`qdev`qtorq`uqf`qproc`qcat
+
+/ Every symbol a value holds, at any depth: a lambda's globals, and the names a qSQL select keeps in its constants as a parse
+/ tree - a `where` clause's globals are there, not among the lambda's globals (`value` index 3). A nested lambda is read through tree_globals.
+/ @private
+.qetl.source.names_in:{[k]
+    $[.qetl.declared.lambda k; .qetl.source.tree_globals k;
+      -11h=type k; enlist k;
+      11h=type k; k;
+      99h=type k; .qetl.source.names_in (key k;value k);
+      0h=type k; raze .qetl.source.names_in each k;
+      `symbol$()]}
+
+/ The globals of this tree a lambda names, nested lambdas included. `value f` lists a lambda's globals and constants (everything
+/ after its bytecode, in both KDB-X and PeachQ, whose layouts differ past index 4); a projection's first element is the lambda it fixes.
+/ shortcut: a symbol literal spelled like a global of this tree is read as a reference - refuse, then pass it as data another way.
+/ @param f any value; only a lambda or a projection of one is read
+/ @return the symbols naming a global under this tree's namespaces
+/ @private
+.qetl.source.tree_globals:{[f]
+    if[104h=type f; f:first value f];
+    if[not .qetl.declared.lambda f; :`symbol$()];
+    / PeachQ keeps a lambda's own `.z.s` among its constants: skip itself
+    own:1_value f;
+    sy:distinct raze .qetl.source.names_in each own where not f~/:own;
+    root:{p:"." vs string x; $[(3>count p) or not ""~first p; `; `$p 1]} each sy;
+    sy where root in .qetl.source.tree_roots}
+
+/ Refuse a lambda that names a global of this tree the receiving process does not load (.qetl.source.far_side, generated from
+/ the overlay the process loads). Checked once per distinct lambda text: a verdict of "fine" is remembered.
+/ @param f the function about to be sent, or an argument that may be one
+/ @return 1b
+/ @throws error naming each global the far side lacks
+/ @private
+.qetl.source.require_self_contained:{[f]
+    if[not type[f] in 100 104h; :1b];
+    t:`$string f;
+    if[t in key .qetl.source.self_contained; :1b];
+    bad:.qetl.source.tree_globals[f] except .qetl.source.far_side;
+    if[count bad;
+        '"IPC query names ",(", " sv string bad),", which the receiving process does not load - pass it as an argument"];
+    .qetl.source.self_contained[t]:1b;
+    1b}
+.qetl.source.self_contained:(`$())!`boolean$()
+
 / Private: send `f` with `args` over `h` as a logged query (.qetl.query.run):
 / at TRACE with `shown` beside the call - before it is sent, and with the rows
 / and milliseconds, or the error, when it comes back; with the queries switch
 / alone, one line when it is done. With both off it is just sent.
 / @private
 .qetl.source.traced_ipc:{[h;f;args;shown]
+    if[-6h=type h; .qetl.source.require_self_contained each enlist[f],args];
     .qetl.query.run[`channel`transport`target`f`args`shown!(`source;`ipc;.qetl.query.target_of h;f;args;shown);
         {[h;msg;unused_u] h msg}[h;enlist[f],args]]}
 

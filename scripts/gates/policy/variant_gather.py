@@ -57,6 +57,7 @@ NO_MARKET = (
 DECLARATIONS = ("src/etl/core/variants",)
 
 DEPTH_READER = "src/etl/core/mapped_depth.q"
+NAME_LIST = "src/etl/generated/ipc_far_side.q"
 
 #: The `.qetl.mapped.*` names variant code may call: the slice helpers, each of which reads
 #: only what it is handed or the plant's declaration of market_data (its sort, its conditions,
@@ -137,7 +138,8 @@ def problems(root: Path) -> list[str]:
             )
     for p in sorted((root / "src").rglob("*.q")):
         rel = str(p.relative_to(root))
-        if rel == DEPTH_READER:
+        # ipc_far_side.q is a list of names, not code; any other generated file is still read
+        if rel in (DEPTH_READER, NAME_LIST):
             continue
         if _DEPTH_AT.search(code(p.read_text(encoding="utf-8"))):
             found.append(

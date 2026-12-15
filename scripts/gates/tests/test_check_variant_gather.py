@@ -132,3 +132,13 @@ def test_a_slice_helper_passes(tmp_path):
     root = _tree(tmp_path)
     (root / "src/etl/core/variants/fine.q").write_text("o:.qetl.mapped.market_order[];\n")
     assert vg.problems(root) == []
+
+
+def test_the_name_list_is_exempt_but_another_generated_file_is_read(tmp_path):
+    root = _tree(tmp_path)
+    gen = root / "src/etl/generated"
+    gen.mkdir(parents=True, exist_ok=True)
+    (gen / "ipc_far_side.q").write_text(".x:`.qetl.mapped.depth_at\n")
+    assert vg.problems(root) == []
+    (gen / "other.q").write_text(".x:.qetl.mapped.depth_at[1]\n")
+    assert any("other.q: calls .qetl.mapped.depth_at" in p for p in vg.problems(root))
