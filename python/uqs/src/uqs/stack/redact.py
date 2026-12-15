@@ -41,7 +41,7 @@ SECRET_KEYS = (
 _SECRETISH = re.compile(
     r"(?i)(?<![A-Za-z0-9_])([A-Za-z0-9_]*?(?:"
     + "|".join(sorted(SECRET_KEYS, key=len, reverse=True))
-    + r"))([\"']?)\s*[=:]\s*"
+    + r"))([\"']?)\s*(?:=>|:=|[=:])\s*"
     r"(?:\{(?:[^}\n]|\}\})*\}?|\"(?:[^\"\\\n]|\\.)*\"?|'[^'\n]*'?|\S+)"
 )
 
@@ -53,9 +53,16 @@ _SECRETISH = re.compile(
 _HPUP = re.compile(
     r"((?<![\w.\-/])(?!\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?[+-]\d\d:\d\d)"
     r"(?![\w.\-]+\.(?:q|k|py|sh|ts|tsx):\d+:\d+:)"
-    r"[\w.\-]+:\d+:[^:\s\"'@/]+):[^\s,;\"'\])]+"
+    r"[\w.\-]+:\d+:[^:\s\"'@/]+):(?:[^\s,;\"'\])]|,(?![\w.\-]+:\d+:))+"
 )
-_URL = re.compile(r"(//[^:/\s@]+):[^@\s]+@")
+#: The userinfo ends at the LAST @ before the path, so a password may hold one (UQS-6).
+_URL = re.compile(r"(//[^:/\s@]+):[^/\s]+@")
+#: A command-line flag whose NEXT word is the secret: `--password hunter2` (UQS-8).
+_FLAG = re.compile(
+    r"(?i)(?<![\w-])(--[\w-]*?(?:"
+    + "|".join(w.replace("_", "[-_]") for w in sorted(SECRET_KEYS, key=len, reverse=True))
+    + r"))[ \t]+(?!-)(?:\"(?:[^\"\\\n]|\\.)*\"?|'[^'\n]*'?|\S+)"
+)
 
 
 def is_secret_key(key: str) -> bool:
@@ -71,4 +78,5 @@ def redact(text: str, *secrets: str, mask: str = "<redacted>") -> str:
     for secret in sorted((s for s in secrets if s), key=len, reverse=True):
         text = text.replace(secret, mask)
     text = _URL.sub(rf"\1:{mask}@", _HPUP.sub(rf"\1:{mask}", text))
+    text = _FLAG.sub(lambda m: f"{m.group(1)} {mask}", text)
     return _SECRETISH.sub(lambda m: f"{m.group(1)}{m.group(2)}={mask}", text)

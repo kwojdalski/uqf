@@ -328,7 +328,7 @@ def for_disk(cfg: Config, facts: dict[str, str], artifact_bytes: int) -> list[di
 def _size(n: float) -> str:
     """`n` bytes, in the largest binary unit it is at least one of."""
     for unit in ("B", "KiB", "MiB"):
-        if n < 1024:
+        if round(n, 1) < 1024:  # 1023.96 KiB is 1.0 MiB, not "1024.0 KiB" (UQS-13)
             return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
         n /= 1024
     return f"{n:.1f} GiB"

@@ -73,6 +73,8 @@ def parse_kdb_timestamp(text: str) -> datetime | None:
     if not d:
         return None
     whole, _, frac = clock.partition(".")
+    if frac and not (frac.isascii() and frac.isdigit()):  # `+5` or `²` is no fraction
+        return None
     try:
         base = datetime.strptime(f"{date} {whole}", "%Y.%m.%d %H:%M:%S")
     except ValueError:

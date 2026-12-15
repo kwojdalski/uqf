@@ -159,11 +159,18 @@ fi
 if [ -d "$data" ]; then echo "data=present"; else echo "data=absent"; fi
 # Free space where the release lands and where its processes write (#2743),
 # from the nearest directory that exists: kB available, then the mount point,
-# as POSIX df prints them. The caller judges them against the artifact.
+# as POSIX df prints them; a space in the filesystem name or mount point does
+# not shift the columns (UQS2-1). The caller judges them against the artifact.
 disk() {
   p=$2
   until [ -e "$p" ]; do p=$(dirname "$p"); done
-  line=$(df -Pk "$p" 2>/dev/null | awk 'NR == 2 { print $4, $6 }')
+  line=$(df -Pk "$p" 2>/dev/null | awk 'NR == 2 {
+    for (i = 2; i <= NF - 3; i++)
+      if ($i ~ /^[0-9]+$/ && $(i+1) ~ /^[0-9]+$/ && $(i+2) ~ /^[0-9]+$/ && $(i+3) ~ /^[0-9]+%$/) {
+        m = $(i+4); for (j = i + 5; j <= NF; j++) m = m " " $j
+        print $(i+2), m; exit
+      }
+  }')
   [ -n "$line" ] || fail "df -Pk cannot read the filesystem holding $p"
   echo "disk_$1=$line"
 }
