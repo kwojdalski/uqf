@@ -277,8 +277,14 @@ def scan(text: str) -> tuple[list[str], list[str]]:
     return code, strings
 
 
-def path_literals(text: str, tops: set[str]) -> set[str]:
-    """The repository paths a q file names in a string or a `:path symbol."""
+#: A bare file name, "clock_rules.csv": a file read beside the script that names it.
+_BARE_FILE = re.compile(r"^[\w-]+\.[A-Za-z]{1,5}$")
+
+
+def path_literals(text: str, tops: set[str], here: str = "") -> set[str]:
+    """The repository paths a q file names in a string or a `:path symbol. A bare
+    file name is read beside the script that names it (`script_dir,"x.csv"`, #3542
+    SC-1), so given `here`, the directory of that script, it also names `here/x.csv`."""
     code, strings = scan(text)
     found = set(strings)
     for line in code:
@@ -286,6 +292,8 @@ def path_literals(text: str, tops: set[str]) -> set[str]:
     out: set[str] = set()
     for lit in found:
         lit = lit.strip()
+        if here and _BARE_FILE.match(lit):
+            out.add(f"{here}/{lit}")
         if lit.startswith(":"):
             lit = lit[1:]
         if lit.startswith("./"):
@@ -324,7 +332,7 @@ def q_readers(paths: Iterable[str], root: Path = REPO) -> dict[str, list[str]]:
     known = set(files) | dirs
     tops = {f.split("/", 1)[0] for f in files}
     lits = {
-        f: path_literals((root / f).read_text(errors="replace"), tops)
+        f: path_literals((root / f).read_text(errors="replace"), tops, str(Path(f).parent))
         for f in files
         if f.endswith(".q") and not f.startswith("lib/")
     }
@@ -518,7 +526,7 @@ def _build(root: Path, qlinter: str) -> Tree:
     runner = runner_files(files, texts)
 
     # children: .q files outside the process that a loaded file names by path
-    lits = {f: path_literals(texts[f], tops) for f in qfiles}
+    lits = {f: path_literals(texts[f], tops, str(Path(f).parent)) for f in qfiles}
     children: set[str] = set()
     frontier = set(runner)
     while frontier:
@@ -578,7 +586,7 @@ def _build(root: Path, qlinter: str) -> Tree:
         if kind(n) == "harness":
             qt_refs[n] = {r for r in qt_refs[n] if not r.startswith((".qt.support", ".qt.fixture"))}
 
-    node_lits = {n: path_literals(node_text[n], tops) for n in nodes}
+    node_lits = {n: path_literals(node_text[n], tops, str(Path(nodes[n]).parent)) for n in nodes}
     deps: dict[str, set[str]] = {n: set() for n in nodes}
     dynamic: dict[str, list[dict]] = {}
     for n, entry in g.items():

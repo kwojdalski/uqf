@@ -64,6 +64,10 @@ overwrite:(args 6)~(),"1";
 
 fail:{[msg] -2 "hdb_seed: ",msg; exit 1};
 
+/ A directory without symlinks, `.` or a trailing `/`: `hdb1` and `hdb1/` are one HDB (#3542 SC-12).
+/ "(" first, so q's system does not read a leading `cd` as its own \cd. A directory that is not there is itself.
+canon:{[d] t:1_string d; $[()~key d; t; first system "(cd '",ssr[t;"'";"'\\''"],"' && pwd -P)"]};
+
 / Load a q file. `\l` refuses a path holding a space ('nyi on KDB-X), even a
 / relative one, so q changes into the file's directory, loads it by name and
 / changes back (OPSSCR-3); only a file whose own name holds a space is refused.
@@ -83,7 +87,7 @@ load_file:{[f]
 if[()~key src_root; fail "no source HDB at ",string src_root];
 if[()~key dst_root; fail "no target HDB at ",string dst_root];
 if[()~key schema_file; fail "no target schema at ",string schema_file];
-if[src_root~dst_root; fail "the source and the target are the same HDB"];
+if[(canon src_root)~canon dst_root; fail "the source and the target are the same HDB"];
 if[not ()~key ` sv src_root,`par.txt; fail "the source is a segmented HDB (par.txt): not seeded yet - nothing was written"];
 if[not ()~key ` sv dst_root,`par.txt; fail "the target is a segmented HDB (par.txt): not seeded yet - nothing was written"];
 

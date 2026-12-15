@@ -556,6 +556,19 @@ def test_this_tree_s_own_stack_on_another_base_port_is_refused(tmp_path, monkeyp
     engine.refuse_own_stack(paths, req_for(elsewhere, None, port=7001))
 
 
+@pytest.mark.parametrize("rows", ["0"])  # "-3" is read by q as an option, and refused there
+def test_the_engine_refuses_a_batch_size_below_one_itself(q, rows):
+    """#3542 SC-9: the Python side refuses it, but the script is run by hand too, and at
+    a batch size of 0 the replay looped for ever."""
+    args = ["plan", "/nonexistent", "t", "none", "none", "2026.01.01D00:00:00", "none", "0", "0",
+            "localhost", "1", rows, "none", "none", "1", "none", "none"]  # fmt: skip
+    out = subprocess.run(
+        [str(q[1]), "scripts/hdb/replay_hdb_main.q", *args, "-q"], capture_output=True,
+        text=True, timeout=60, stdin=subprocess.DEVNULL, check=False, cwd=ROOT,
+    )  # fmt: skip
+    assert out.returncode == 1 and "the batch size must be at least 1" in out.stderr + out.stdout
+
+
 def test_the_hdb_lacking_a_table_is_refused_by_name(q, hdb, target, tmp_path):
     with pytest.raises(UqsError, match="the HDB has no table demo_gone"):
         engine.plan(_paths(tmp_path), req_for(hdb, target, tables=(BOOK, "demo_gone")))
