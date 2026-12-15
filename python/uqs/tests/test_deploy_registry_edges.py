@@ -239,6 +239,18 @@ def test_a_push_to_a_server_spelled_another_way_is_its_targets_last_deployment(r
     assert history.defaults(root) == {1}, "one server, one default"
 
 
+def test_a_bare_host_target_is_not_last_deployed_to_a_release_at_another_fqdn(root):
+    """FE2-2: `db1` showed a release that went only to `db1.other.example`."""
+    _declare(root, '[targets.db1]\nssh = "db1"\ndest = "/srv/uqf"\n')
+    history.history_path(root).write_text(
+        json.dumps(
+            {"deployments": [_entry(target="x", ssh="deploy@db1.other.example", dest="/srv/uqf")]}
+        )
+    )
+    (row,) = history.target_rows(root)
+    assert row["last_deployed"] is None
+
+
 def test_a_push_to_a_new_dest_registers_a_target_of_its_own(root):
     """DEPLOY-7: a target with no dest matched every dest on its host."""
     _declare(root, '[targets.box]\nssh = "deploy@prod"\n')

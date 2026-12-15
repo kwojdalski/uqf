@@ -54,6 +54,15 @@ def identity_source(request: Request) -> str:
     return "claimed" if request.headers.get(authz.IDENTITY_HEADER) else "anonymous"
 
 
+def history_user(request: Request) -> str | None:
+    """`audit_user` as a config push's history records it, where no
+    `identity_source` rides beside it: a claim is written `claimed:<name>`, so
+    a reader of the history never takes an unverified x-uqf-user for a
+    verified one (FE2-1)."""
+    who = activity.clean_user(audit_user(request))
+    return f"claimed:{who}" if who and identity_source(request) == "claimed" else who
+
+
 def _refuse(
     request: Request,
     reason: str,

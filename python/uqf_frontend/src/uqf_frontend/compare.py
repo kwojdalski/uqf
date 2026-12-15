@@ -87,12 +87,13 @@ def _value_text(column: str, value: Any) -> str:
 
 #: A whole number and a decimal as the Compare view's text spells them -
 #: digits, not whatever float() reads (`nan`, `inf`, `0x1F` is not one).
-_INTEGER = re.compile(r"-?\d+")
-_DECIMAL = re.compile(r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
-_BOOLEANS = {"true": True, "false": False}
+_INTEGER = re.compile(r"-?\d+", re.ASCII)
+_DECIMAL = re.compile(r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", re.ASCII)
+# q reads a boolean from true/false and from 1/0 (FE-10)
+_BOOLEANS = {"true": True, "false": False, "1": True, "0": False}
 #: A q timespan literal as the Desk shows and filters by one (web/src/api/query.ts
 #: qTimespan): 0D00:00:01, up to nine fractional digits.
-_TIMESPAN = re.compile(r"(-)?(\d+)D(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?")
+_TIMESPAN = re.compile(r"(-)?(\d+)D(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?", re.ASCII)
 
 
 def _timespan_ns(text: str) -> int | None:

@@ -231,3 +231,23 @@ def test_a_timestamp_filter_does_not_load_the_orchestrator():
         [sys.executable, "-c", probe], capture_output=True, text=True, check=True
     ).stdout.strip()
     assert out == "[]"
+
+
+def test_a_symbol_with_a_nul_is_refused():
+    """FE-1: q cuts the connection on one, which surfaced as a 503."""
+    for as_list, value in ((False, "a\x00b"), (True, ["ok", "a\x00b"])):
+        with pytest.raises(ValidationFailed, match="holds no NUL"):
+            coerce(value, QType.SYMBOL, "sym", as_list=as_list)
+
+
+def test_a_date_or_time_with_non_ascii_digits_is_refused():
+    """FE-9: Python's \\d reads Arabic-Indic digits; q does not."""
+    with pytest.raises(ValidationFailed, match="YYYY-MM-DD"):
+        coerce("٢٠٢٦-01-01", QType.DATE, "d", as_list=False)
+    with pytest.raises(ValidationFailed, match="HH:MM:SS"):
+        coerce("١٢:00:00", QType.TIME, "t", as_list=False)
+
+
+def test_a_symbol_with_a_lone_surrogate_is_refused():
+    with pytest.raises(ValidationFailed, match="not text"):
+        coerce("a\ud800b", QType.SYMBOL, "sym", as_list=False)

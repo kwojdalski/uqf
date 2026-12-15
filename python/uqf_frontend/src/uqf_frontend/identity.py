@@ -20,7 +20,9 @@ ignored too (anonymous): a proxy that appended to a header a client sent,
 rather than replacing it, must not let the client's value through.
 
 The groups header (UQF_FRONTEND_TRUSTED_GROUPS_HEADER, optional) is believed
-under the same conditions and only alongside a believed user.
+under the same conditions and only alongside a believed user, and carries ONE
+group: a comma-joined list could hold a client's own entry the proxy appended
+to, so it grants nothing.
 
 `x-uqf-user` (authz.IDENTITY_HEADER) is not an identity and never reaches the
 policy: it is still recorded in the activity history as a CLAIM, for a caller
@@ -65,9 +67,6 @@ _USER = re.compile(r"^[A-Za-z0-9_.@-]{1,64}$")
 #: A group name: a user name's characters, plus the `:` and `/` an identity
 #: provider's team names carry (`org:team`, `org/team`).
 _GROUP = re.compile(r"^[A-Za-z0-9_.@:/-]{1,128}$")
-
-#: Most groups taken from one request's groups header.
-MAX_GROUPS = 32
 
 #: Headers that must never be named as the identity or groups header: a
 #: credential, a cookie or the Host would make the frontend read a secret, or
@@ -129,17 +128,20 @@ ANONYMOUS_IDENTITY = Identity()
 def parse_proxies(raw: Iterable[str]) -> tuple[ProxyNetwork, ...]:
     """The trusted proxy addresses, as networks. A bare address is a /32 or
     /128. A malformed entry is an error, never skipped: a typo must not
-    quietly leave a proxy untrusted - or the wrong one trusted."""
+    quietly leave a proxy untrusted - or the wrong one trusted. A range with
+    host bits set (`192.168.1.10/24`) is refused too: it would trust the whole
+    /24 where the operator named one host."""
     networks: list[ProxyNetwork] = []
     for entry in raw:
         text = entry.strip()
         if not text:
             continue
         try:
-            networks.append(_unmapped(ipaddress.ip_network(text, strict=False)))
+            networks.append(_unmapped(ipaddress.ip_network(text)))
         except ValueError:
             raise ValueError(
-                f"UQF_FRONTEND_TRUSTED_PROXIES must list IP addresses or CIDR ranges, got {text!r}"
+                "UQF_FRONTEND_TRUSTED_PROXIES must list IP addresses or CIDR ranges "
+                f"without host bits, got {text!r}"
             ) from None
     return tuple(networks)
 
@@ -212,11 +214,10 @@ def resolve(
         return ANONYMOUS_IDENTITY
     groups: list[str] = []
     if groups_header:
-        raw = _single(headers, groups_header) or ""
-        for group in raw.split(","):
-            group = group.strip()
-            if is_name(group) and group not in groups:
-                groups.append(group)
-            if len(groups) == MAX_GROUPS:
-                break
+        group = _single(headers, groups_header) or ""
+        # One group per header: a proxy that appended to a client's list
+        # (`admins,real`) is indistinguishable from a proxy's own list, so a
+        # comma-joined value grants nothing (FE2-3).
+        if is_name(group):
+            groups.append(group)
     return Identity(user=user, groups=tuple(groups), authenticated=True)
