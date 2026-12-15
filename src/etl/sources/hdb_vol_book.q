@@ -13,7 +13,8 @@
 /                  - a supporting input: context, never cut to the window
 / .
 / The window is on source_time, not the plant's `time` the HDB is partitioned and sorted by. A book is stamped at the plant after its source
-/ stamped it, so one just before midnight can sit in the next date's partition: the query reads a date either side.
+/ stamped it, so one just before midnight can sit in the next date's partition: the query reads only the dates the window can be filed under
+/ (the calendar in force and the source's `skew`, default .qetl.io.venue_skew: .qetl.io.partition_span).
 / .
 / COMPLETE THROUGH the newest book the HDB holds, capped by its newest partition's date (.qetl.mapped.held_cap, #3342): the end of day save
 / lands a day's books together, and a window beyond the last one saved would be derived over books that have not arrived and recorded as
@@ -47,6 +48,9 @@
 / @eg .qpipe.source.hdb_vol_book.reach[]  ->  0D01
 .qpipe.source.hdb_vol_book.reach:{[] last .qpipe.transform.vol_measure.windows}
 
+/ Venue time against the plant's `time` the HDB is partitioned by: see .qetl.io.venue_skew for the default and what a row beyond it costs.
+.qpipe.source.hdb_vol_book.skew:.qetl.io.venue_skew
+
 / The books of [from_ts; to_ts), from the HDB; the enumerated symbols are decoded there, so the rows arrive as plain symbols however the handle
 / carries an enumeration.
 / What runs on the HDB: `query` sends it through .qetl.source.ipc.
@@ -54,9 +58,9 @@
 / @param to_ts exclusive upper bound
 / @return the books, by source_time
 / @private
-.qpipe.source.hdb_vol_book.rows:{[from_ts;to_ts]
+.qpipe.source.hdb_vol_book.rows:{[from_ts;to_ts;span]
     r:`source_time xasc select source_time, sym, source, bid_prices, bid_sizes, ask_prices, ask_sizes, time from `market_data
-        where date within (-1 1)+`date$(from_ts;to_ts-1), source_time>=from_ts, source_time<to_ts;
+        where date within span, source_time>=from_ts, source_time<to_ts;
     flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
 
 / The window's books, and the longest window's worth before it. The tables are date-partitioned, so the partition is constrained first.
@@ -66,7 +70,7 @@
 / @param range_to exclusive upper bound
 / @return `market_data`books_before!(the window's books; the books before it)
 .qpipe.source.hdb_vol_book.query:{[h;range_from;range_to]
-    r:.qetl.source.ipc[h;.qpipe.source.hdb_vol_book.rows;range_from-.qpipe.source.hdb_vol_book.reach[];range_to];
+    r:.qetl.source.ipc_span[h;.qpipe.source.hdb_vol_book.rows;range_from-.qpipe.source.hdb_vol_book.reach[];range_to;.qpipe.source.hdb_vol_book.skew];
     before:r[`source_time]<range_from;
     `market_data`books_before!(r where not before;r where before)}
 

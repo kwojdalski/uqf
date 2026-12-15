@@ -282,6 +282,7 @@ qetl.io,on_peachq,value,,
 qetl.io,optional,value,,
 qetl.io,output_reach,function,1,cfg
 qetl.io,parent_pid,function,1,
+qetl.io,partition_span,function,3,lo hi skew
 qetl.io,plant_day_start,function,1,day
 qetl.io,plant_today,function,1,root
 qetl.io,read_claimed,function,4,root res f args
@@ -309,6 +310,7 @@ qetl.io,touched,table,,
 qetl.io,touched_since,function,1,n
 qetl.io,use_calendar,function,1,text
 qetl.io,use_no_lock,function,1,opts
+qetl.io,venue_skew,value,,
 qetl.io,watch_eod,function,2,root wdb_dir
 qetl.io,without_superseded,function,3,existing batch opts
 qetl.io,write,function,3,mgr target batch
@@ -1406,6 +1408,7 @@ qetl.segment.tools,named,function,1,cid
 qetl.segment.tools,rdb_program,value,,
 qetl.segment.tools,require_limit,function,1,n
 qetl.segment.tools,require_window,function,2,range_from range_to
+qetl.segment.tools,skew,value,,
 qetl.segment.tools,stats,function,5,name range_from range_to limit gw
 qetl.segment.tools,stored,function,1,id
 qetl.segment.tools,summed,function,3,name c limit
@@ -1486,6 +1489,7 @@ qetl.source,inline_secret,function,2,tr setting
 qetl.source,input_names,function,1,source
 qetl.source,ipc,function,4,h f range_from range_to
 qetl.source,ipc_call,function,3,h f args
+qetl.source,ipc_span,function,5,h f range_from range_to skew
 qetl.source,is_path,function,1,cred
 qetl.source,is_secret_key,function,1,k
 qetl.source,live_contracts,function,1,source
@@ -3481,6 +3485,7 @@ qpipe.source.hdb_crypto_book,columns,value,,
 qpipe.source.hdb_crypto_book,fixture,function,1,
 qpipe.source.hdb_crypto_book,query,function,3,h range_from range_to
 qpipe.source.hdb_crypto_book,row_key,value,,
+qpipe.source.hdb_crypto_book,skew,value,,
 qpipe.source.hdb_crypto_book,source_name,value,,
 qpipe.source.hdb_crypto_book,time_column,value,,
 qpipe.source.hdb_crypto_book,types,value,,
@@ -3564,6 +3569,7 @@ qpipe.source.hdb_exec_benchmark_fills,raw_parent_orders,function,1,
 qpipe.source.hdb_exec_benchmark_fills,ready,function,3,batch range_from range_to
 qpipe.source.hdb_exec_benchmark_fills,require_syms_declared,function,3,h range_from range_to
 qpipe.source.hdb_exec_benchmark_fills,row_key,value,,
+qpipe.source.hdb_exec_benchmark_fills,skew,value,,
 qpipe.source.hdb_exec_benchmark_fills,source_name,value,,
 qpipe.source.hdb_exec_benchmark_fills,supporting,dict,,
 qpipe.source.hdb_exec_benchmark_fills,time_column,value,,
@@ -3576,6 +3582,7 @@ qpipe.source.hdb_exec_benchmark_history,fixture,function,1,
 qpipe.source.hdb_exec_benchmark_history,query,function,3,h range_from range_to
 qpipe.source.hdb_exec_benchmark_history,ready,function,3,batch range_from range_to
 qpipe.source.hdb_exec_benchmark_history,row_key,value,,
+qpipe.source.hdb_exec_benchmark_history,skew,value,,
 qpipe.source.hdb_exec_benchmark_history,source_name,value,,
 qpipe.source.hdb_exec_benchmark_history,supporting,dict,,
 qpipe.source.hdb_exec_benchmark_history,time_column,value,,
@@ -3589,6 +3596,7 @@ qpipe.source.hdb_exec_benchmark_trades,raw_market_data,function,1,
 qpipe.source.hdb_exec_benchmark_trades,raw_trades,function,1,
 qpipe.source.hdb_exec_benchmark_trades,ready,function,3,batch range_from range_to
 qpipe.source.hdb_exec_benchmark_trades,row_key,value,,
+qpipe.source.hdb_exec_benchmark_trades,skew,value,,
 qpipe.source.hdb_exec_benchmark_trades,source_name,value,,
 qpipe.source.hdb_exec_benchmark_trades,supporting,dict,,
 qpipe.source.hdb_exec_benchmark_trades,time_column,value,,
@@ -3598,6 +3606,7 @@ qpipe.source.hdb_executions,columns,value,,
 qpipe.source.hdb_executions,fixture,function,1,
 qpipe.source.hdb_executions,query,function,3,h range_from range_to
 qpipe.source.hdb_executions,row_key,value,,
+qpipe.source.hdb_executions,skew,value,,
 qpipe.source.hdb_executions,source_name,value,,
 qpipe.source.hdb_executions,time_column,value,,
 qpipe.source.hdb_executions,types,value,,
@@ -3624,6 +3633,7 @@ qpipe.source.hdb_flow_segment_stats,fixture,function,1,
 qpipe.source.hdb_flow_segment_stats,query,function,3,h range_from range_to
 qpipe.source.hdb_flow_segment_stats,reader,value,,
 qpipe.source.hdb_flow_segment_stats,row_key,value,,
+qpipe.source.hdb_flow_segment_stats,skew,value,,
 qpipe.source.hdb_flow_segment_stats,source_name,value,,
 qpipe.source.hdb_flow_segment_stats,time_column,value,,
 qpipe.source.hdb_flow_segment_stats,types,value,,
@@ -3698,6 +3708,7 @@ qpipe.source.hdb_reference_price,query,function,3,h range_from range_to
 qpipe.source.hdb_reference_price,ready,function,3,batch range_from range_to
 qpipe.source.hdb_reference_price,require_defs_loaded,function,3,h range_from range_to
 qpipe.source.hdb_reference_price,row_key,value,,
+qpipe.source.hdb_reference_price,skew,value,,
 qpipe.source.hdb_reference_price,source_name,value,,
 qpipe.source.hdb_reference_price,time_column,value,,
 qpipe.source.hdb_reference_price,types,value,,
@@ -3719,6 +3730,7 @@ qpipe.source.hdb_vol_book,fixture,function,1,
 qpipe.source.hdb_vol_book,query,function,3,h range_from range_to
 qpipe.source.hdb_vol_book,reach,function,1,
 qpipe.source.hdb_vol_book,row_key,value,,
+qpipe.source.hdb_vol_book,skew,value,,
 qpipe.source.hdb_vol_book,source_name,value,,
 qpipe.source.hdb_vol_book,supporting,dict,,
 qpipe.source.hdb_vol_book,time_column,value,,
@@ -3730,6 +3742,7 @@ qpipe.source.hdb_vol_history,days,value,,
 qpipe.source.hdb_vol_history,fixture,function,1,
 qpipe.source.hdb_vol_history,query,function,3,h range_from range_to
 qpipe.source.hdb_vol_history,row_key,value,,
+qpipe.source.hdb_vol_history,skew,value,,
 qpipe.source.hdb_vol_history,source_name,value,,
 qpipe.source.hdb_vol_history,supporting,dict,,
 qpipe.source.hdb_vol_history,time_column,value,,
@@ -3741,6 +3754,7 @@ qpipe.source.hdb_vol_trades,fixture,function,1,
 qpipe.source.hdb_vol_trades,query,function,3,h range_from range_to
 qpipe.source.hdb_vol_trades,reach,function,1,
 qpipe.source.hdb_vol_trades,row_key,value,,
+qpipe.source.hdb_vol_trades,skew,value,,
 qpipe.source.hdb_vol_trades,source_name,value,,
 qpipe.source.hdb_vol_trades,supporting,dict,,
 qpipe.source.hdb_vol_trades,time_column,value,,

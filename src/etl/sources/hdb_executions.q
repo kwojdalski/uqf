@@ -9,7 +9,8 @@
 / The window is on source_time, the clock the live bars are cut on, not the
 / plant's `time` the HDB is partitioned and sorted by. A fill is stamped at the
 / plant after the source stamped it, so a fill just before midnight can sit in
-/ the next date's partition: the query reads one date either side.
+/ the next date's partition: the query reads only the dates the window can be filed under, the
+/ calendar in force and the source's `skew` (default .qetl.io.venue_skew) deciding which (.qetl.io.partition_span).
 / .
 / Live: export UQF_SOURCE_CRED_HDB_EXECUTIONS=localhost:<hdb1's port> in the
 / shell `uqs job backfill` runs from. Without it, the fixture below is used.
@@ -30,18 +31,21 @@
 / .u.upd stamps `time` in UTC, and the source's own stamps are UTC.
 .qpipe.source.hdb_executions.tz:`UTC
 
+/ Venue time against the plant's `time` the HDB is partitioned by: see .qetl.io.venue_skew for the default and what a row beyond it costs.
+.qpipe.source.hdb_executions.skew:.qetl.io.venue_skew
+
 / The window's fills, from the HDB. Parameterised, half-open on source_time;
-/ the table is date-partitioned, so the partition is constrained first, one
-/ date either side for the reason in the header.
+/ the table is date-partitioned, so the partition is constrained first, only the
+/ dates the window can be filed under, for the reason in the header.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return the fills, by source_time
 .qpipe.source.hdb_executions.query:{[h;range_from;range_to]
-    .qetl.source.ipc[h;{[from_ts;to_ts]
+    .qetl.source.ipc_span[h;{[from_ts;to_ts;span]
         `source_time xasc select source_time, sym, venue, fill_id, size, price from `executions
-            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts
-      };range_from;range_to]}
+            where date within span, source_time>=from_ts, source_time<to_ts
+      };range_from;range_to;.qpipe.source.hdb_executions.skew]}
 
 / The fixture's fills, which are the bars example of exec_bars.q: EURUSD in
 / two minutes (one fill exactly on the boundary) and one USDJPY fill.

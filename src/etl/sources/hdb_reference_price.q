@@ -12,8 +12,8 @@
 / chunk are held while it is reduced - `cap` rows at a time, whatever the market's size.
 / .
 / The window is on the instant the price is FOR (`source_time`, which the row's `time` is set to here): a price is a row of the
-/ instant, not of the moment it was stamped at the plant. Each query reads one date either side of a window's dates, because the HDB is
-/ partitioned on the plant's receipt time, which can fall on the other side of midnight from a venue's stamp.
+/ instant, not of the moment it was stamped at the plant. Each query reads only the dates the window can be filed under (.qetl.io.partition_span, with the source's `skew`,
+/ default .qetl.io.venue_skew), because the HDB is partitioned on the plant's receipt time, which can fall on the other side of a roll from a venue's stamp.
 / .
 / Live: export UQF_SOURCE_CRED_HDB_REFERENCE_PRICE=localhost:<hdb1's port> in the shell `uqs job backfill` runs from. Without it, the
 / fixture below is used. The definitions are the ones loaded in this process (.qetl.refprice.define).
@@ -47,11 +47,11 @@
         / the read runs inside the trap: an HDB with no reference_price partition yet holds no definition
         :.[{[h;a;b] .qetl.source.local[h;{[read;a;b] distinct (read[`table`columns`time!(`reference_price;enlist `definition;`source_time);a;b])`definition};a;b]};
             (h;range_from;range_to);{[e] $[e like "*no partition of reference_price*"; `symbol$(); 'e]}]];
-    .qetl.source.ipc[h;{[a;b]
+    .qetl.source.ipc_span[h;{[a;b;span]
         if[not `reference_price in tables[]; :`symbol$()];
         $[`date in cols reference_price;
-          exec distinct definition from reference_price where date within (-1 1)+`date$(a;b), source_time>=a, source_time<b;
-          exec distinct definition from reference_price where source_time>=a, source_time<b]};range_from;range_to]}
+          exec distinct definition from reference_price where date within span, source_time>=a, source_time<b;
+          exec distinct definition from reference_price where source_time>=a, source_time<b]};range_from;range_to;.qpipe.source.hdb_reference_price.skew]}
 
 / Refuse a window whose target holds prices of a definition this process has not loaded: the worker's `replace clears the whole
 / window, so it would delete those prices and the window would be claimed covered (#3519). `ready refuses a process that loaded none;
@@ -66,6 +66,9 @@
     if[count missing;
         '"hdb_reference_price: the target holds prices of ",(", " sv string missing)," in the window, which no definition loaded in this process computes (.qetl.refprice.define) - a replace would delete them: load ",$[1=count missing;"that definition";"those definitions"],", then run again"];
     }
+
+/ Venue time against the plant's `time` the HDB is partitioned by: see .qetl.io.venue_skew for the default and what a row beyond it costs.
+.qpipe.source.hdb_reference_price.skew:.qetl.io.venue_skew
 
 / The prices of every defined reference for a window, computed where the partitions are mapped: on the HDB process over
 / IPC, or here from the HDB's files (#3488) - the same mapped readers either way (.qetl.source.hdb_call). Live: the

@@ -349,11 +349,11 @@
 / @return fill_id, parent_id, placed_time, liquidity
 / @private
 .qpipe.transform.exec_benchmark.read_fill_orders:{[h;range_from;range_to;ids]
-    r:.qetl.source.ipc_call[h;{[from_ts;to_ts;ids]
+    r:.qetl.source.ipc_call[h;{[ids;span]
         if[not `fill_orders in tables[]; :0#([] fill_id:(); parent_id:(); placed_time:`timestamp$(); liquidity:`symbol$())];
-        r:select fill_id, parent_id, placed_time, liquidity from `fill_orders where date within (-1 1)+`date$(from_ts;to_ts), fill_id in ids;
+        r:select fill_id, parent_id, placed_time, liquidity from `fill_orders where date within span, fill_id in ids;
         flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
-      };(range_from;range_to;ids)];
+      };(ids;.qetl.io.partition_span[range_from;range_to;.qetl.io.venue_skew])];
     r}
 
 / The parent orders of some ids, where the HDB holds the table: empty when it does not.

@@ -9,8 +9,8 @@
 /                           reversion after it - as the latest book of each venue at or before the instant, read where the partitions are memory-mapped
 /                           (.qetl.mapped): memory stays proportional to the prints, never to the books. A supporting input: context, never cut to the window
 / .
-/ The window is on the print's source_time, the clock it is judged on, not the plant's `time` the HDB is partitioned by, so each query reads one date
-/ either side. A print with no source_time is in no window; the live job does not keep it either (.qpipe.transform.exec_benchmark.keep).
+/ The window is on the print's source_time, the clock it is judged on, not the plant's `time` the HDB is partitioned by, so each query reads only the dates the
+/ window can be filed under (the calendar in force and the source's `skew`, default .qetl.io.venue_skew: .qetl.io.partition_span). A print with no source_time is in no window; the live job does not keep it either (.qpipe.transform.exec_benchmark.keep).
 / .
 / COMPLETE THROUGH the instant the books reach less the furthest horizon (and the newest print): a window ending at or before it has every book its prints
 / are judged against, which is what makes a re-derived window the live job's.
@@ -36,17 +36,20 @@
 / .u.upd stamps `time` in UTC, and the sources' own stamps are UTC.
 .qpipe.source.hdb_exec_benchmark_trades.tz:`UTC
 
+/ Venue time against the plant's `time` the HDB is partitioned by: see .qetl.io.venue_skew for the default and what a row beyond it costs.
+.qpipe.source.hdb_exec_benchmark_trades.skew:.qetl.io.venue_skew
+
 / The window's public trades, and the books they are judged against, both from the HDB.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return `crypto_public_trades`market_data!(the window's trades; the books they need)
 .qpipe.source.hdb_exec_benchmark_trades.query:{[h;range_from;range_to]
-    trades:.qetl.source.ipc[h;{[from_ts;to_ts]
+    trades:.qetl.source.ipc_span[h;{[from_ts;to_ts;span]
         r:`source_time xasc select source_time, venue, sym, side, price, size, trade_id from `crypto_public_trades
-            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts;
+            where date within span, source_time>=from_ts, source_time<to_ts;
         flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
-      };range_from;range_to];
+      };range_from;range_to;.qpipe.source.hdb_exec_benchmark_trades.skew];
     / not a print the live job would not keep
     trades:trades where .qpipe.transform.exec_benchmark.keep trades;
     if[0=count trades; :`crypto_public_trades`market_data!(trades;0#.qpipe.source.hdb_exec_benchmark_trades.supporting`market_data)];

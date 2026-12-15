@@ -34,10 +34,10 @@
 / @param range_to exclusive upper bound
 / @return the ended orders' stamps, by time
 .qpipe.source.hdb_ended_orders.query:{[h;range_from;range_to]
-    .qetl.source.ipc[h;{[from_ts;to_ts]
+    .qetl.source.ipc_span[h;{[from_ts;to_ts;span]
         `time xasc select time, venue, cl_ord_id, final_status, created_time, ack_time, first_fill_time from `order_lifecycle
-            where date within (-1 1)+`date$(from_ts;to_ts), time>=from_ts, time<to_ts, not final_status=`open
-      };range_from;range_to]}
+            where date within span, time>=from_ts, time<to_ts, not final_status=`open
+      };range_from;range_to;0D]}
 
 / The fixture's orders, the worked example of order_latency_orders.q without its open row (the source does not return one):
 / a filled order, one canceled unfilled, one rejected before an ack, and one acknowledged before it was created.

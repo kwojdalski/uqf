@@ -51,17 +51,17 @@
 .qpipe.source.hdb_orders.reach:{[] last .qpipe.transform.order_quality.windows}
 
 / The window's orders, and the longest window's worth before it. The tables are
-/ date-partitioned, so the partition is constrained first, one date either side.
+/ date-partitioned, so the partition is constrained first, to the dates the window can be filed under (skew 0D: `time` is the partition column).
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return `orders`orders_before!(the window's orders; the orders before it)
 .qpipe.source.hdb_orders.query:{[h;range_from;range_to]
-    f:{[from_ts;to_ts]
+    f:{[from_ts;to_ts;span]
         `time xasc select time, order_id, book, product, order_status from `orders
-            where date within (-1 1)+`date$(from_ts;to_ts), time>=from_ts, time<to_ts};
-    `orders`orders_before!(.qetl.source.ipc[h;f;range_from;range_to];
-        .qetl.source.ipc[h;f;range_from-.qpipe.source.hdb_orders.reach[];range_from])}
+            where date within span, time>=from_ts, time<to_ts};
+    `orders`orders_before!(.qetl.source.ipc_span[h;f;range_from;range_to;0D];
+        .qetl.source.ipc_span[h;f;range_from-.qpipe.source.hdb_orders.reach[];range_from;0D])}
 
 / The fixture's orders on 2026.10.09: ten orders between 09:20 and 10:40, one id
 / delivered twice, a cancel, a reject and a status the adapter does not know.
