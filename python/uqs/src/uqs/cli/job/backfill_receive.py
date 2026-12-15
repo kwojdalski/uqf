@@ -10,6 +10,7 @@ uqs.attach.backfill_remote and uqs.attach.backfill_receiver.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from datetime import datetime
@@ -20,11 +21,14 @@ import typer
 
 from uqs.attach import (
     backfill_audit,
+    backfill_forced,
     backfill_receiver,
     backfill_remote,
     backfill_run,
+    backfill_ship,
     config,
     service,
+    ship_writer,
 )
 from uqs.cli.common.concepts import attach_opt
 from uqs.cli.common.json_out import emit, json_opt
@@ -80,6 +84,20 @@ def extract(
                 "--base-port is not taken with --writer: the receiver's address is the stack's"
             )
         )
+    if ship_writer.is_ship(writer):
+        if force:
+            _die(
+                UqsUsageError(
+                    f"--override {backfill_forced.ANY_WRITER} is refused with --writer "
+                    "[USER@]HOST:/PATH: a shipped backfill has no receiver to bypass"
+                )
+            )
+        if mode not in READ_ONLY_MODES:
+            _shipped(
+                attachment, worker, version, bound_from, bound_to, writer=writer, mode=mode,
+                on_conflict=on_conflict, verbose=verbose, trace=trace, as_json=as_json,
+            )  # fmt: skip
+
     if force:
         if on_conflict not in (None, "append"):
             _die(
@@ -116,6 +134,31 @@ def extract(
             )
     except UqsError as exc:
         _die(exc)
+
+
+def _shipped(attachment, worker, version, bound_from, bound_to, *, as_json, **how) -> None:
+    """`uqs job backfill --writer [USER@]HOST:/PATH`: extract into a spool, ship it, import it
+    there, and exit with the outcome (uqs.attach.backfill_ship)."""
+    from uqs.cli.job.backfill_attached import _report
+
+    paths = _paths()
+    try:
+        report, code = backfill_ship.ship(
+            paths, attachment, worker, version, bound_from, bound_to,
+            guard=lambda: backfill_ssh.refuse_ship(paths.repo_root, how["writer"]), **how,
+        )  # fmt: skip
+    except UqsError as exc:
+        _die(exc)
+    got = report.get("import", {})
+    text = f"{worker} -> {how['writer']}: " + (
+        f"{len(got.get('committed', []))} batch(es) committed, "
+        f"{len(got.get('refused', []))} refused, "
+        f"{len(got.get('unreloaded', []))} not yet queryable"
+        if report["shipped"]
+        else "nothing was shipped"
+    )
+    _report(report, as_json, text)
+    raise typer.Exit(code=code)
 
 
 def _report_run(run_, plan, attachment, worker, writer, mode, wait, as_json) -> None:
@@ -224,6 +267,38 @@ def receiver_start(
     end-of-day fence begins. `uqs job receiver stop` stops it.
     """
     _start(attach, contract, port, dry_run, as_json)
+
+
+@receiver_app.command("import", cls=ChangesState)
+def receiver_import(
+    attach: AttachmentOpt,
+    contract: ContractOpt = None,
+    spool: Annotated[
+        Path | None,
+        typer.Option("--spool", help="The spool directory a shipped backfill copied here"),
+    ] = None,
+) -> None:
+    """Import a shipped backfill's spool into the attachment's HDB, once.
+
+    Run on the STACK's machine - `uqs job backfill JOB --attachment ATTACHMENT --writer
+    USER@THIS-HOST:/PATH` runs it for you over ssh. It admits the destination as `receiver
+    start` does, then replays every spooled request through the receiver's own admission,
+    journal and fenced HDB writer, and asks the readers to reload. A batch already in the
+    journal is a duplicate, not a second append, so importing again is safe. Prints one JSON
+    line: committed, duplicate, unreloaded (committed, readers not reloaded) and refused (each
+    batch_id with its reason). Exits 1 when any batch was refused, 3 when readers have not
+    reloaded."""
+    if contract is None or spool is None:
+        _die(UqsUsageError("--contract and --spool are required to import a spool"))
+    try:
+        att = config.load(attach)
+        report = backfill_receiver.import_spool(
+            _paths(), attach, contract, spool, ipc=service.ipc_for(att)
+        )
+    except UqsError as exc:
+        _die(exc)
+    print(json.dumps(report, sort_keys=True))
+    raise typer.Exit(code=1 if report.get("refused") else 3 if report.get("unreloaded") else 0)
 
 
 _AttachOpt = attach_opt(

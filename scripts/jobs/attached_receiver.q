@@ -36,6 +36,8 @@
 // (.qetl.io.remote.permitted); .z.ps refuses everything. Authentication is q's own: start it with
 // -u or -U, as uqs does, so a connection carries a user to check.
 //
+// With -spool DIR (and no -p) it is the one-shot import of a shipped backfill instead - see IMPORT MODE below.
+//
 // It stops itself at the deadline: past the end-of-day fence the writer refuses every batch anyway.
 
 if[not all `contract`attachment in key opts:.Q.opt .z.x;
@@ -74,7 +76,6 @@ if[not all `contract`attachment in key opts:.Q.opt .z.x;
 o:opts;
 if[count missing:.qdev.receiver.required except key o;
     -1 "attached_receiver: missing ",", " sv "-",/:string missing; exit 2];
-if[not system"p"; -1 "attached_receiver: start it with -p PORT - the extractor connects to it"; exit 2];
 contract:@[.qetl.io.remote.contract.read;hsym `$first o`contract;{[e] -1 "attached_receiver: ",e; exit 2}];
 root:hsym `$first o`hdb;
 col:contract`time_column;
@@ -101,6 +102,19 @@ if[`max_staged_rows in key o;
 .qetl.io.remote.open hsym `$first o`journal;
 .qetl.io.remote.serve[`$first o`attachment;contract`dataset;`mgr`target`schema`max_rows`users`contract!(
     mgr,enlist[`on_ready]!enlist .qdev.receiver.on_ready;contract`dataset;schema;max_rows;`$"," vs first o`writers;contract)];
+
+/ IMPORT MODE (#3548): with -spool DIR this is not served at all. The spool an extractor shipped here
+/ (src/etl/core/io_remote_spool.q) is replayed through the grant just made - the same admission, journal and
+/ writer a connection reaches - as the first of -writers; the grant is then finished, which asks the readers.
+/ One line, IMPORT {json}, names the committed, duplicate, unreloaded and refused batch ids; the exit is 1 when
+/ any batch was refused, 3 when committed ones are not yet queryable, else 0.
+if[`spool in key o;
+    t:.qetl.io.remote.spool.replay[first o`spool;first `$"," vs first o`writers];
+    f:.[.qetl.io.remote.finish;(`$first o`attachment;contract`dataset);{[e] `finished`reload`error!(0;`failed;e)}];
+    rep:.qetl.io.remote.spool.report[t;f`reload];
+    -1 "IMPORT ",.j.j rep;
+    exit $[count rep`refused; 1; count rep`unreloaded; 3; 0]];
+if[not system"p"; -1 "attached_receiver: start it with -p PORT - the extractor connects to it"; exit 2];
 
 .z.pg:{[m]
     if[not .qetl.io.remote.permitted m; '"attached_receiver: not an entry point"];

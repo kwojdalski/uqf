@@ -465,6 +465,30 @@ uqs job backfill piggybank_ledger_backfill --attachment pb-uat --writer uat-host
       --from 2026-10-01 --to 2026-10-02 --source-version historical-v1 --wait
   ```
 
+- Over a link that may drop, or with no receiver running, ship the batches
+  instead: `--writer [USER@]HOST:/ABS/PATH`, where PATH is the uqf root on HOST
+  (the `:/` is what tells it from `HOST:PORT`; a relative path is refused). Add
+  `--wait`. The extractor writes each window's request to a local spool, nothing
+  else. uqs then copies the spool with `rsync -a --partial` over
+  `ssh -o BatchMode=yes` (run it again and it resumes) and runs
+  `uqs job receiver import --contract ID --attachment NAME --spool DIR` on HOST
+  over ssh. That replays the spool through the receiver's own admission, journal
+  and fenced HDB writer, asks the readers to reload, and prints one JSON line:
+  `committed`, `duplicate`, `unreloaded` (committed, readers not reloaded) and
+  `refused` (each batch ID with its reason). Coverage on the extracting machine
+  moves only for the committed IDs. A batch already in the journal is a
+  `duplicate`, so importing again is safe. The exit is 1 when a batch was
+  refused and 3 when readers have not reloaded. `--override any-writer` is
+  refused: there is no receiver to bypass. The contract is approved on HOST as
+  above; no receiver needs to be running, and one that is blocks the import. An
+  inspection-only target is refused before any ssh:
+
+  ```bash
+  uqs job backfill piggybank_ledger_backfill --attachment pb-uat \
+      --writer deploy@uat-host:/opt/uqf \
+      --from 2026-10-01 --to 2026-10-02 --source-version historical-v1 --wait
+  ```
+
 - Export and approve the contract again when the worker's output changes, or
   when the attachment is pointed at another HDB. Do not write one by hand.
 

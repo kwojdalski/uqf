@@ -9,11 +9,12 @@ uqs.attach.backfill_remote.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from uqs.attach import backfill_owner, config, receiver_contract, run_log_retention
 from uqs.attach.backfill import Destination, require_verified
@@ -38,6 +39,8 @@ RECEIVER = Path("scripts") / "jobs" / "attached_receiver.q"
 #: The receiver's batch journal and access file, in the destination's state directory.
 JOURNAL = "remote_journal"
 ACCESS = "receiver.access"
+#: The one line an import prints (scripts/jobs/attached_receiver.q), then its JSON.
+IMPORT_LINE = "IMPORT "
 
 
 def _access_file(dest: Destination, user: str, password: str) -> Path:
@@ -51,28 +54,31 @@ def _access_file(dest: Destination, user: str, password: str) -> Path:
     return path
 
 
-def receive(
-    paths: UqsPaths,
-    attachment: str,
-    contract_id: str,
-    *,
-    port: int,
-    ipc: Ipc,
-    attach_root: Path | None = None,
-    dry_run: bool = False,
-) -> dict[str, Any]:
-    """Start the receiver for the contract `contract_id` approved for `attachment`,
-    after admitting its destination against the live stack; what it serves, until
-    when, and where it logs. Reads no worker: the contract and its binding are all
-    it knows of the batches. With `dry_run`, every check runs and nothing starts:
-    the pid and the log are None."""
+class _Admitted(NamedTuple):
+    """What a receiver - serving or importing - starts from: the contract and its approval, the
+    destination admitted against the live stack, and the flags attached_receiver.q takes."""
+
+    att: Any
+    contract: Any
+    binding: dict[str, Any]
+    dest: Destination
+    co: dict[str, Any]
+    readers: str
+    users: list[str]
+    flags: list[str]
+    q: Path
+
+
+def _admitted(
+    paths: UqsPaths, attachment: str, contract_id: str, ipc: Ipc, attach_root: Path | None
+) -> _Admitted:
+    """Admit the destination of the contract `contract_id` approved for `attachment` against the
+    live stack, and build the flags both modes of scripts/jobs/attached_receiver.q share."""
     q = q_interpreter(os.environ)
     if q is None:
         raise UqsError(
             "no q interpreter - set $QCMD, or put q on PATH; the receiver is a q process"
         )
-    if not 0 < port < 65536:
-        raise UqsError(f"--listen-port {port} is not a port")
     contract, binding, dest, record = receiver_contract.approved(
         paths, attachment, contract_id, attach_root
     )
@@ -91,25 +97,47 @@ def receive(
     co = assess(att, dest, admission.observation, admission.writers, ipc, []).as_dict()
     readers = ",".join(f"{r.procname}@{r.host}:{r.port}" for r in admission.reload_targets)
     gateways = ",".join(f"{g.procname}@{g.host}:{g.port}" for g in admission.gateways)
+    flags = [
+        "-contract", str(record), "-attachment", dest.attachment, "-destid", dest.identity,
+        "-hdb", str(dest.hdb_dir),
+        "-max_date", q_date(datetime.fromisoformat(co["last_writable_date"]).date()),
+        "-deadline", runs.to_q_timestamp(datetime.fromisoformat(co["writes_stop_at"])),
+        "-readers", readers or "_none_", "-gateways", gateways or "_none_",
+        "-user", att.stack.user,
+        *(["-calendar", co["calendar"]] if co.get("calendar") else []),
+        "-journal", str(dest.state_dir / JOURNAL), "-writers", ",".join(users),
+        "-max_rows", str(int(binding.get("max_rows", receiver_contract.DEFAULT_MAX_ROWS))),
+    ]  # fmt: skip
+    return _Admitted(att, contract, binding, dest, co, readers, users, flags, q)
+
+
+def receive(
+    paths: UqsPaths,
+    attachment: str,
+    contract_id: str,
+    *,
+    port: int,
+    ipc: Ipc,
+    attach_root: Path | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Start the receiver for the contract `contract_id` approved for `attachment`,
+    after admitting its destination against the live stack; what it serves, until
+    when, and where it logs. Reads no worker: the contract and its binding are all
+    it knows of the batches. With `dry_run`, every check runs and nothing starts:
+    the pid and the log are None."""
+    if not 0 < port < 65536:
+        raise UqsError(f"--listen-port {port} is not a port")
+    a = _admitted(paths, attachment, contract_id, ipc, attach_root)
+    att, contract, binding, dest, co = a.att, a.contract, a.binding, a.dest, a.co
     receiver = f"{contract.dataset}.receiver"
     with config.locked(attachment, attach_root):
         require_verified(attachment, attach_root)
         backfill_owner.refuse_while_active(attachment, attach_root, then="start the receiver again")
         if dry_run:
-            return _served(None, port, dest, contract, binding, co, readers, None)
+            return _served(None, port, dest, contract, binding, co, a.readers, None)
         access = _access_file(dest, att.stack.user, att.stack.password())
-        flags = [
-            "-p", str(port), "-U", str(access),
-            "-contract", str(record), "-attachment", dest.attachment, "-destid", dest.identity,
-            "-hdb", str(dest.hdb_dir),
-            "-max_date", q_date(datetime.fromisoformat(co["last_writable_date"]).date()),
-            "-deadline", runs.to_q_timestamp(datetime.fromisoformat(co["writes_stop_at"])),
-            "-readers", readers or "_none_", "-gateways", gateways or "_none_",
-            "-user", att.stack.user,
-            *(["-calendar", co["calendar"]] if co.get("calendar") else []),
-            "-journal", str(dest.state_dir / JOURNAL), "-writers", ",".join(users),
-            "-max_rows", str(int(binding.get("max_rows", receiver_contract.DEFAULT_MAX_ROWS))),
-        ]  # fmt: skip
+        flags = ["-p", str(port), "-U", str(access), *a.flags]
         logs = dest.state_dir / LOGS
         logs.mkdir(parents=True, exist_ok=True)
         run_log_retention.prune(logs, receiver)  # GROWTH3-5
@@ -118,7 +146,7 @@ def receive(
         try:
             with log.open("wb") as out:
                 proc = subprocess.Popen(
-                    [str(q), str(paths.repo_root / RECEIVER), *flags],
+                    [str(a.q), str(paths.repo_root / RECEIVER), *flags],
                     cwd=paths.repo_root, env=env, stdin=subprocess.DEVNULL,
                     stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
                 )  # fmt: skip
@@ -128,7 +156,55 @@ def receive(
         # committing that no owner record names (#3343, as launch does since #3253)
         with abandoned_unless_claimed(proc):
             backfill_owner.claim(attachment, receiver, proc.pid, dest.identity, attach_root)
-    return _served(proc.pid, port, dest, contract, binding, co, readers, str(log))
+    return _served(proc.pid, port, dest, contract, binding, co, a.readers, str(log))
+
+
+def import_spool(
+    paths: UqsPaths,
+    attachment: str,
+    contract_id: str,
+    spool: Path,
+    *,
+    ipc: Ipc,
+    attach_root: Path | None = None,
+) -> dict[str, Any]:
+    """Replay a shipped spool (#3548) through the receiver's own admission, journal and fenced HDB
+    writer, once, and say what became of each batch: committed, duplicate, unreloaded, refused.
+    The destination is admitted as `receive` admits it; the import holds the attachment as a
+    receiver does, so it cannot overlap one or a backfill. A batch already in the journal is a
+    duplicate, never a second append: importing the same spool again is safe."""
+    if not spool.is_dir():
+        raise UqsError(f"--spool {spool} is not a directory")
+    a = _admitted(paths, attachment, contract_id, ipc, attach_root)
+    name = f"{a.contract.dataset}.receiver"
+    logs = a.dest.state_dir / LOGS
+    logs.mkdir(parents=True, exist_ok=True)
+    run_log_retention.prune(logs, name)
+    log = logs / f"{name}-import-{datetime.now(UTC).strftime(LOG_STAMP)}.log"
+    env = {**os.environ, REACH_PASSWORD_ENV: a.att.stack.password()}
+    with config.locked(attachment, attach_root):
+        require_verified(attachment, attach_root)
+        backfill_owner.refuse_while_active(attachment, attach_root, then="import again")
+        try:
+            with log.open("wb") as out:
+                proc = subprocess.Popen(
+                    [str(a.q), str(paths.repo_root / RECEIVER), *a.flags, "-spool", str(spool)],
+                    cwd=paths.repo_root, env=env, stdin=subprocess.DEVNULL,
+                    stdout=out, stderr=subprocess.STDOUT,
+                )  # fmt: skip
+        except OSError as exc:
+            raise UqsError(f"could not start the import: {exc}. See {log}") from None
+        with abandoned_unless_claimed(proc):
+            backfill_owner.claim(attachment, name, proc.pid, a.dest.identity, attach_root)
+    try:
+        proc.wait()
+    finally:
+        with config.locked(attachment, attach_root):
+            backfill_owner.release(attachment, name, attach_root, pid=proc.pid)
+    lines = [ln for ln in log.read_text().splitlines() if ln.startswith(IMPORT_LINE)]
+    if not lines:
+        raise UqsError(f"the import reported nothing (exit {proc.returncode}); see {log}")
+    return {**json.loads(lines[-1][len(IMPORT_LINE) :]), "log": str(log)}
 
 
 def _served(pid, port, dest, contract, binding, co, readers, log) -> dict[str, Any]:
