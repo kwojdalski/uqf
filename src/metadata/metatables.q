@@ -131,7 +131,10 @@
     if[not all (.qf.util.fingerprint[spec])=current`meta_definition;
         '"metatables: stored rows were collected under a different definition; rebuild"];
     replacement:.qf.util.collect[spec;partitions];
-    if[not (0#current)~0#replacement;
+    / a table read back from a splay or partition holds its symbols enumerated (20-76h), a fresh collect plain (11h): the
+    / same schema, so types are compared with enumerations as symbols (#3538)
+    plain:{[t] {$[x within 20 76h; 11h; x]} each type each flip 0#t};
+    if[not ((cols current)~cols replacement) and (plain current)~plain replacement;
         '"metatables: stored schema differs; rebuild after definition changes"];
     retained:?[current;enlist(not;(in;spec`partition_col;enlist partitions));0b;()];
     retained,replacement};
@@ -216,6 +219,13 @@
         '"metatables: quality rules must return one boolean per source row"];
     `long$sum violations};
 
+/ Private: count the nulls of a column: q's null for a vector, the empty strings for a column of strings
+/ (`null` of a string is a boolean per character, so its sum was a list and the aggregate a bare 'length, #3538).
+/ @param values one group's values of a column
+/ @return long null count
+/ @private
+.qf.util.null_count:{[values] `long$sum $[0h=type values; 0=count each values; null values]}
+
 / Build profiling aggregates usable by definition and the TorQ DQE adapter.
 / A rule sees q's nulls, which compare below every number: bid>ask is true for a
 / quote with a bid and no ask, so a crossed rule guards the null ask (#3201).
@@ -246,7 +256,7 @@
     idx:0;
     while[idx<count null_cols;
         col:null_cols idx;
-        metrics,:(enlist `$"null_",string col)!enlist($;enlist`long;(sum;(null;col)));
+        metrics,:(enlist `$"null_",string col)!enlist(.qf.util.null_count;col);
         idx+:1];
     idx:0;
     while[idx<count rules;

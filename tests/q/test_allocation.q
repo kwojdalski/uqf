@@ -568,3 +568,19 @@
     r:.qf.exec.run[at;`method`opening!(`fifo;op)];
     .qunit.assertEquals[(r[`matches]`open_side;first r[`residual]`qty);(enlist 1;5e5);"the carried long lot is closed by the first sell, the rest opens short (#3519)"];
     .qunit.assertEquals[type r[`residual]`side;7h;"and the queue keeps the trades' side type"]};
+
+/ #3538 QL-3: a group_cols without sym added different pairs and a long to a short into one qty/avg_price/pnl.
+.qt.qf.exec.allocation.test_a_rollup_without_sym_over_several_syms_is_refused:{[t]
+    tr:([] time:2026.01.01D09:00:00+0D01*til 4; sym:`EURUSD`EURUSD`GBPUSD`GBPUSD; side:1 -1 -1 1; size:4#1e6; trade_price:1.10 1.20 1.30 1.25);
+    / hand: EURUSD long closed at +0.10*1e6 = 100000; GBPUSD short closed at +0.05*1e6 = 50000
+    led:.qf.exec.allocate[tr;`fifo];
+    s:`sym xasc 0!.qf.exec.summary[led;`sym];
+    .qunit.assertEquals[s`pnl;100000 50000f;"per sym, each pair's own P&L"];
+    .qunit.assertThrows[.qf.exec.summary[led;];enlist `side;"summary: group_cols without sym would add*";"the 150000 total of two pairs is not a P&L"];
+    lots:.qf.exec.residual[tr 0 2;`fifo];
+    / hand: EURUSD long 1e6 at 1.10; GBPUSD short 1e6 at 1.30 - netting them reads 0
+    .qunit.assertEquals[(exec qty from 0!.qf.exec.position[lots;`sym]);1000000 -1000000f;"signed qty per sym (1e6 long, 1e6 short)"];
+    .qunit.assertThrows[.qf.exec.position[lots;];`side;"position: group_cols without sym would add*";"a 0 net qty of two pairs"];
+    .qunit.assertThrows[.qf.exec.position[lots;];();"position: group_cols without sym would add*";"an empty group_cols is one book, and this one holds two pairs"];
+    one:.qf.exec.position[lots where lots[`sym]=`EURUSD;()];
+    .qunit.assertEquals[first one`qty;1000000f;"one pair under an empty group_cols is one book"]};
