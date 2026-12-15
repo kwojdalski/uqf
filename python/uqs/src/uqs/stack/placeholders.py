@@ -53,6 +53,7 @@ def resolve_process_config(row: dict[str, str], env: dict[str, str]) -> dict[str
         raise PortOutOfRange(
             f"{row.get('procname', '?')} would listen on port {port} "
             f"({row['port']} with KDBBASEPORT={env.get('KDBBASEPORT', '?')}) - "
-            f"every port must be 1..{portexpr.MAX_PORT}: choose a lower --base-port"
+            f"every port must be 1..{portexpr.MAX_PORT}: choose a "
+            f"{'lower' if port > portexpr.MAX_PORT else 'higher'} --base-port"
         )
     return {field: _resolve_value(value, env) for field, value in row.items()}
