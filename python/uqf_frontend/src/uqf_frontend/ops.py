@@ -43,10 +43,13 @@ UTC_SHIFT = '`timespan$900000000000j*floor .5+("j"$.z.p-@[{.proc.cp[]};::;.z.p])
 def _in_utc(table: str) -> str:
     """The q expression *table* with every timestamp column shifted to UTC
     (`UTC_SHIFT`): for the views of a table a process stamped with
-    `.proc.cp[]`, whose columns are local time under `-localtime 1` (V03)."""
+    `.proc.cp[]`, whose columns are local time under `-localtime 1` (V03). The
+    null and the infinities stay as they are: shifted, 0Wp wrapped to a 1707
+    date or a finite 2292 one (FE-8)."""
     return (
         "{[o;x] "
-        'x:{[o;x;c] @[x;c;+;o]}[o]/[x;exec c from meta x where t="p"]; x}'
+        "x:{[o;x;c] @[x;c;{[v;o] ?[v in 0Np,0Wp,-0Wp;v;v+o]};o]}[o]/"
+        '[x;exec c from meta x where t="p"]; x}'
         f"[{UTC_SHIFT}; {table}]"
     )
 

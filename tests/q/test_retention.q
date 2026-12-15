@@ -188,6 +188,22 @@
         "and the unclaimed day before it was not removed either - the refusal precedes every removal"];
     .qunit.assertEquals[count .qetl.retention.history[];0;"nothing recorded"]};
 
+.qt.qetl.retention.test_a_partitions_span_is_its_roll_day_not_its_utc_day:{[t]
+    root:.qt.qetl.retention.hdb[];
+    .qt.qetl.retention.declare[`rt_roll;root];
+    saved:(.qetl.io.scoped_roots;.qetl.io.calendar;.qetl.io.native_day_fn);
+    `.qetl.io.scoped_roots set enlist `$string root;
+    `.qetl.io.calendar set "off=x,adj=y";
+    `.qetl.io.native_day_fn set {[times] `date$times+0D02:00};
+    / 01.02D22:30 UTC is partition 01.03 on a roll at 22:00 UTC: its UTC day is 01.02, which the plan did not look at
+    .qetl.coverage.stage_completion[`rtdeals_ds;`;.qt.qetl.retention.v;2026.01.02D22:30;2026.01.02D23:00;1];
+    p:@[.qetl.retention.plan[`rt_roll;];.qt.qetl.retention.as_at;{[e] e}];
+    `.qetl.io.scoped_roots set saved 0;
+    `.qetl.io.calendar set saved 1;
+    `.qetl.io.native_day_fn set saved 2;
+    .qunit.assertEquals[(p where p[`item]=`2026.01.03)`claims;enlist 1;"the claim over partition 01.03's rows is seen"];
+    .qunit.assertEquals[(p where p[`item]=`2026.01.03)`range_from;enlist 2026.01.02D22:00;"over the roll day's span"]};
+
 .qt.qetl.retention.test_a_dry_run_reports_the_claims_instead_of_refusing:{[t]
     root:.qt.qetl.retention.hdb[];
     .qt.qetl.retention.declare[`rt_claim_dry;root];

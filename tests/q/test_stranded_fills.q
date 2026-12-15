@@ -77,6 +77,14 @@
     delete executions from `.;
     .qunit.assertEquals[(count plain;count wide);0 1;"a plain backfill at skew 1 cannot reach Monday's partition; skew 3 does"]};
 
+/ #3537 ETL2-1: the twin ordered a window by stamp before keeping a key's last row, so a correction delivered later
+/ but stamped earlier lost to the original, where the live job keeps the last delivery.
+.qt.qetl.stranded_fills.test_a_correction_stamped_earlier_but_delivered_later_wins:{[t]
+    executions::([] date:2#2026.09.11; source_time:2026.09.11D10:00 2026.09.11D09:00; venue:`a`a; sym:`EURUSD`EURUSD; side:`B`B; size:1 2f; price:1 1f; fill_id:7 7; clock:`x`x);
+    r:.qpipe.source.hdb_fx_markouts.deals_remote[1] . 2026.09.11D00:00 2026.09.12D00:00;
+    delete executions from `.;
+    .qunit.assertEquals[r`size;enlist 2f;"one row per fill, the one delivered last"]};
+
 / B20: a run widened with -date_skew records it, so the re-run line reads as many days; a run that widened nothing records nothing.
 .qt.qetl.stranded_fills.test_a_widened_run_records_its_date_skew_for_the_rerun_line:{[t]
     .qunit.assertEquals[.qetl.source.skew_facts[];()!();"nothing widened, nothing recorded"];

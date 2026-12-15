@@ -9,7 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from uqf_frontend.instants import AwareInstant
-from uqf_frontend.limits import MAX_SYMBOL_CHARS, limit_field
+from uqf_frontend.limits import MAX_SYMBOL_CHARS, NO_NUL, limit_field
 from uqf_frontend.models.base import STRICT_REQUEST, refuse_partition
 
 #: Where a query reads: today's session, completed partitions, or both. One
@@ -50,12 +50,13 @@ class CoverageRequirement(BaseModel):
     model_config = STRICT_REQUEST
 
     # Each reaches q as a symbol, interned for good: bounded (#3344).
-    dataset: str = Field(min_length=1, max_length=MAX_SYMBOL_CHARS)
+    dataset: str = Field(min_length=1, max_length=MAX_SYMBOL_CHARS, pattern=NO_NUL)
     slice: str = Field(
         max_length=MAX_SYMBOL_CHARS,
+        pattern=NO_NUL,
         description='the coverage slice to check; "" for a dataset with no slice dimension',
     )
-    source_version: str = Field(min_length=1, max_length=MAX_SYMBOL_CHARS)
+    source_version: str = Field(min_length=1, max_length=MAX_SYMBOL_CHARS, pattern=NO_NUL)
     range_from: AwareInstant = Field(description="ISO-8601 with an explicit offset")
     range_to: AwareInstant = Field(description="ISO-8601 with an explicit offset, exclusive")
 

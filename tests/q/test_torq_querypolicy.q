@@ -483,8 +483,11 @@
     .qunit.assertEquals[loaded;`loaded;"the site's .pm users are left as they are"]};
 
 
-/ #3519: a long past 2^53 is not rounded by the cast to float that an infinity in its column asks for.
-.qt.qtorq.querypolicy.test_a_long_id_past_2_53_stays_exact_beside_an_infinity:{[t]
-    r:.uqf.browse_infinite ([] order_id:9007199254740993 9007199254740995 0W; px:1.1 1.2 1.3);
-    .qunit.assertEquals[(r`order_id) 0 1;9007199254740993 9007199254740995;"finite ids travel as longs"];
-    .qunit.assertEquals[(r`order_id) 2;0w;"the infinity as inf"]};
+/ FE-5: a long past 2^53 beside an infinity cannot be cast to float (it rounds) or sent as a
+/ mixed list (kola cannot decode one as a table column): the read is refused, naming why.
+.qt.qtorq.querypolicy.test_a_long_id_past_2_53_beside_an_infinity_is_refused:{[t]
+    .qunit.assertThrows[.uqf.browse_infinite;([] order_id:9007199254740993 9007199254740995 0W; px:1.1 1.2 1.3);"*past 2^53*";"a column kola cannot carry is refused"];
+    r:.uqf.browse_infinite ([] order_id:9007199254740993 9007199254740995 5; px:1.1 1.2 1.3);
+    .qunit.assertEquals[r`order_id;9007199254740993 9007199254740995 5;"no infinity: untouched"];
+    r:.uqf.browse_infinite ([] order_id:7 0W; px:1.1 1.2);
+    .qunit.assertEquals[r`order_id;7 0w;"a small long beside an infinity is still cast"]};

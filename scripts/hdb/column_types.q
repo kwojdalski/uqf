@@ -73,7 +73,10 @@ check_table:{[part;t]
     dfile:` sv dir,`.d;
     if[()~key dfile; :()];
     want:{abs type x} each flip value t;
-    present:(get dfile) inter key want;
+    / a column the .d names and no file backs is not read: `uqs data check` reports it as a column_file_mismatch
+    / (stack/hdb_layout.py), and reading it here ended the whole check (#3539)
+    c:(get dfile) inter key want;
+    present:c where {[dir;c] not ()~key ` sv dir,c}[dir] each c;
     found:{[dir;c] type get ` sv dir,c}[dir] each present;
     bad:present where not stores'[found;want present];
     {[part;t;c;f;w] "|" sv ("type_change";part;string t;string c;letter f;letter w)}[part;t]'[

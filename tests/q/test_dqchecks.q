@@ -238,11 +238,24 @@
     .qunit.assertEquals[r`status;enlist `stale;"the one row needing attention"];
     .qunit.assertEquals[r;.qf.mkt.summarize_checks enlist (`mine;0!k);"as its unkeyed table"]};
 
-.qt.qf.mkt.dqchecks.test_one_untimed_row_does_not_make_a_sym_quoting_after_the_cutoff_stale:{[t]
-    / #3265: a sym quoting only after the cutoff is absent; one untimed row beside those quotes made it stale. Only a sym whose every
-    / row is untimed is stale for want of a time.
+.qt.qf.mkt.dqchecks.test_a_sym_quoting_only_after_the_cutoff_is_stale:{[t]
+    / #3538 QL-1 (supersedes #3265's "stays absent"): a replay at a past as_of must not read all clear. Nothing of GBPUSD is at or
+    / before the cutoff, so it is stale with null last_ts and age - with or without an untimed row beside its later quote.
     mk:{[t;s] ([] time:t; sym:s; bid_prices:(count t)#enlist enlist 1.1; bid_sizes:(count t)#enlist enlist 1f; ask_prices:(count t)#enlist enlist 1.2; ask_sizes:(count t)#enlist enlist 1f)};
     cutoff:2026.09.17D10:00:00;
     q:mk[2026.09.17D09:59:59 2026.09.17D10:00:30;`EURUSD`GBPUSD];
-    .qunit.assertEquals[exec sym from .qf.mkt.check_stale_quotes[q,mk[enlist 0Np;enlist `GBPUSD];cutoff;0D00:00:05];enlist `EURUSD;"GBPUSD stays absent"];
-    .qunit.assertEquals[exec sym from .qf.mkt.check_stale_quotes[q,mk[enlist 0Np;enlist `USDJPY];cutoff;0D00:00:05] where status=`stale;enlist `USDJPY;"an all-untimed sym is stale"]};
+    r:.qf.mkt.check_stale_quotes[q;cutoff;0D00:00:05];
+    .qunit.assertEquals[exec sym!status from `sym xasc r;`EURUSD`GBPUSD!`ok`stale;"GBPUSD quotes only after as_of: stale, not absent"];
+    .qunit.assertTrue[null first exec last_ts from r where sym=`GBPUSD;"null last_ts"];
+    r2:.qf.mkt.check_stale_quotes[q,mk[enlist 0Np;enlist `GBPUSD];cutoff;0D00:00:05];
+    .qunit.assertEquals[exec sym!status from `sym xasc r2;`EURUSD`GBPUSD!`ok`stale;"an untimed row beside it changes nothing"];
+    .qunit.assertEquals[exec sym from .qf.mkt.check_stale_quotes[q,mk[enlist 0Np;enlist `USDJPY];cutoff;0D00:00:05] where status=`stale;`GBPUSD`USDJPY;"an all-untimed sym is stale"]};
+
+/ #3538 QL2-7: a keyed quotes table passed the column check, then failed with a bare 'length.
+.qt.qf.mkt.dqchecks.test_a_keyed_quotes_table_is_checked_as_its_unkeyed_table:{[t]
+    t0:2026.01.01D00:00:00.000000000;
+    q:.qt.qf.mkt.dqchecks.mk_quotes_row[t0;`EURUSD;1.1005;1.1000];
+    unkeyed:enlist q;
+    keyed:`sym xkey unkeyed;
+    .qunit.assertEquals[.qf.mkt.check_market_data_quality[keyed;5];.qf.mkt.check_market_data_quality[unkeyed;5];"the same report"];
+    .qunit.assertEquals[first exec status from .qf.mkt.check_market_data_quality[keyed;5];`crossed;"a bid above the ask is crossed"]};

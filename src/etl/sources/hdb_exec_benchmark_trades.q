@@ -45,7 +45,8 @@
 .qpipe.source.hdb_exec_benchmark_trades.query:{[h;range_from;range_to]
     trades:.qetl.source.ipc_span[h;{[from_ts;to_ts;span;prune]
         ds:prune[`crypto_public_trades;`source_time;from_ts;to_ts;span];
-        r:`source_time xasc select source_time, venue, sym, side, price, size, trade_id from `crypto_public_trades
+        / the last delivery of a key wins, THEN the stamp orders them: sorting first made the latest-stamped win (#3537 ETL2-1)
+        r:`source_time xasc (`source_time`venue`sym`side`price`size`trade_id)#0!select last source_time, last side, last price, last size by venue, sym, trade_id from `crypto_public_trades
             where date in ds, source_time>=from_ts, source_time<to_ts;
         flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
       };range_from;range_to];

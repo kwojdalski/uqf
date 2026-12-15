@@ -180,6 +180,17 @@
     .qunit.assertEquals[.qetl.job.continuous.load_cursor `spt_quote;.qt.qetl.job.stream.poll.d[3];
         "the cursor still moves past the whole page"]};
 
+/ #3537 ETL-11: only one withholding table was subtracted, so two reported the page's rows as published.
+.qt.qetl.job.stream.poll.test_a_tick_subtracts_what_every_table_withheld:{[t]
+    .qetl.job.stream.define[`spt_compound;`procname`subscribe_to`outputs`period`poll`check`on_fail!(
+        `spt_compound1;`symbol$();`spt_out`spt_out2;0D00:00:01;
+        `fetch`normalize`next_cursor!(.qt.qetl.job.stream.poll.after;{[page] `spt_out`spt_out2!(select ts, v from page;select ts, v from page)};{[page] last page`ts});
+        {[x] ([] row:`long$(); detail:())};`drop)];
+    / each table withholds one of its three rows, as a `drop check does
+    (` sv .qetl.job.stream.namespace[`spt_compound],`publish) set {[t;x] .qetl.job.stream.withhold[`spt_compound;t;x;"check: a row";();1]; ::};
+    r:.qetl.job.stream.tick `spt_compound;
+    .qunit.assertEquals[r`rows;4;"six rows in two tables, one withheld from each"]};
+
 .qt.qetl.job.stream.poll.test_the_generated_timer_ticks:{[t]
     (.qetl.job.stream.def[`spt_feed]`on_timer)[];
     .qunit.assertEquals[.qetl.job.continuous.load_cursor `spt_feed;.qt.qetl.job.stream.poll.d[3];"on_timer is the tick"]};

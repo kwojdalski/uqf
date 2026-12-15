@@ -206,6 +206,17 @@ def test_an_empty_curve_over_a_given_window_says_old_fills_are_not_reached():
     assert unbounded["notes"] == ["no markout rows in this window"], "no window given"
 
 
+def test_a_curve_over_a_given_window_says_it_may_be_the_recent_part_alone():
+    """FRONT2-4 (#3239): a window straddling the policy's span drew only its recent
+    part and looked whole; the note is on every curve over a given window."""
+    gw = TableGateway({"fx_markout": markout_fixture()})
+    windowed = client(gw).post(
+        "/charts/markout_curve", json={"range_from": "2020-01-01T00:00:00+00:00"}
+    )
+    assert any("recent part alone" in n for n in windowed.json()["notes"])
+    assert client(gw).post("/charts/markout_curve", json={}).json()["notes"] == []
+
+
 def test_a_bad_timestamp_is_refused_by_the_catalogs_coercion():
     gw = TableGateway({"fx_markout": markout_fixture()})
     r = client(gw).post("/charts/markout_curve", json={"range_from": "2026-11-03 10:00"})
@@ -893,3 +904,40 @@ def test_ledger_nanoseconds_reach_the_coverage_chart():
     rows, notes = charts.coverage_runs.ledger_rows(FakeGateway({queries.WORKER_RUNS: frame}), [])
     assert not notes
     assert rows[0]["range_to"] == "2026-01-02T00:00:00.000000001Z"
+
+
+def _ledger(statuses: list[str], **extra) -> pl.DataFrame:
+    start = 1767225600000000000
+    n = len(statuses)
+    return pl.DataFrame(
+        {
+            "worker": ["fx"] * n,
+            "run_id": [f"r{i}" for i in range(n)],
+            "status": statuses,
+            "range_from": [start] * n,
+            "range_to": [start + 86400 * 10**9] * n,
+            "started_at": [start] * n,
+            "ended_at": [start] * n,
+            **extra,
+        }
+    ).with_columns(pl.col(pl.Int64).cast(pl.Datetime("ns", "UTC")))
+
+
+def test_ledger_runs_ending_partial_idle_or_stopped_are_drawn():
+    """FE-3: only completed, failed and running were; the rest vanished."""
+    frame = _ledger(["partial", "idle", "stopped", "weird"])
+    rows, _ = charts.coverage_runs.ledger_rows(FakeGateway({queries.WORKER_RUNS: frame}), [])
+    assert [r["state"] for r in rows] == ["failed", "idle", "stopped"]
+
+
+def test_a_dry_run_status_file_does_not_hide_the_real_run_of_its_range(tmp_path):
+    """FE-2: the dry run is not drawn, so the ledger's real run must be."""
+    frame = _ledger(["completed"])
+    start, end = "2026-01-01T00:00:00.000000000", "2026-01-02T00:00:00.000000000"
+    for mode in ("dry_run", "run"):
+        write_status_file(tmp_path, "fx1", worker="fx", mode=mode, range_from=start, range_to=end)
+        statuses, _ = status.read_dir(tmp_path)
+        rows, _ = charts.coverage_runs.ledger_rows(
+            FakeGateway({queries.WORKER_RUNS: frame}), statuses
+        )
+        assert len(rows) == (1 if mode == "dry_run" else 0), mode

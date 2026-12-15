@@ -98,7 +98,8 @@
     .qpipe.source.hdb_exec_benchmark_fills.require_syms_declared[h;range_from;range_to];
     exe:.qetl.source.ipc_span[h;{[from_ts;to_ts;span;prune]
         ds:prune[`executions;`source_time;from_ts;to_ts;span];
-        r:`source_time xasc select source_time, venue, sym, side, size, price, fill_id, clock from `executions
+        / the last delivery of a key wins, THEN the stamp orders them: sorting first made the latest-stamped win (#3537 ETL2-1)
+        r:`source_time xasc (`source_time`venue`sym`side`size`price`fill_id`clock)#0!select last source_time, last side, last size, last price, last clock by venue, sym, fill_id from `executions
             where date in ds, source_time>=from_ts, source_time<to_ts;
         flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
       };range_from;range_to];

@@ -334,6 +334,20 @@
     .qunit.assertEquals[.qetl.tick.msg_count;2;"msg_count is the count too"];
     .qunit.assertEquals[hcount first pg;last pg;"the torn bytes are cut off"]};
 
+.qt.qetl.tick.test_a_log_with_a_torn_header_is_started_again:{[t]
+    {[k]
+        .qt.qetl.tick.fresh_log[];
+        .qetl.tick.publish[`tt_trade;([] sym:enlist `EURUSD; px:enlist 1.085)];
+        p:.qetl.tick.log_path;
+        full:read1 p;
+        .qetl.tick.reset[];
+        p 1: k#full;
+        n:.qetl.tick.open_log[.qt.qetl.tick.log_dir[];`tt;2026.01.01];
+        .qetl.tick.schema[`tt_trade;([] time:`timestamp$(); sym:`symbol$(); px:`float$())];
+        .qetl.tick.publish[`tt_trade;([] sym:enlist `AUDUSD; px:enlist 0.66)];
+        .qunit.assertEquals[(n;-11!(-2;p));(0;1);"a header of ",string[k]," bytes holds no message: the log starts again and the next one replays"]} each 0 4 7;
+    }
+
 .qt.qetl.tick.test_messages_published_after_a_torn_log_is_reopened_replay:{[t]
     pg:.qt.qetl.tick.torn_log[];
     .qetl.tick.open_log[.qt.qetl.tick.log_dir[];`tt;2026.01.01];

@@ -232,3 +232,17 @@
     m:enlist[`trades]!enlist tape;
     .qt.support.assertApprox[.qf.exec.bench_bucket_vwap[judged;m;enlist[`bucket]!enlist 0.1];"f"$1+til 10;1e-12;"one print per bucket"];
     .qt.support.assertApprox[.qf.exec.bench_bucket_vwap[judged;m;enlist[`bucket]!enlist 0.2];1.5 1.5 3.5 3.5 5.5 5.5 7.5 7.5 9.5 9.5;1e-12;"two prints per bucket of 0.2"]};
+
+/ #3538 QL-8: a price or mid of 0 or below was returned as the benchmark.
+.qt.qf.exec.benchmarks_market.test_a_non_positive_price_or_mid_is_no_benchmark:{[t]
+    / tape 1.1 at second 0, 0 at second 1, -1.1 at second 2: a trade at second 3 reads past both to 1.1, as a null print is skipped
+    tape:.qt.qf.exec.benchmarks.rows[0 1 2;1.1 0 -1.1;3#1e6;3#1];
+    judged:.qt.qf.exec.benchmarks.rows[enlist 3;enlist 1.2;enlist 1e6;enlist 1];
+    .qunit.assertEquals[.qf.exec.bench_prev_trade[judged;enlist[`trades]!enlist tape;::];enlist 1.1;"a zero or negative print is not a trade price"];
+    / books: mid 1.1 at second 0, 0 at second 1, -1 at second 2: the book in force is the broken one - null, not 0 or -1
+    book:.qt.qf.exec.benchmarks.book[0 1 2;1.1 0 -1];
+    two:.qt.qf.exec.benchmarks.rows[1 2;2#1.2;2#1e6;2#1];
+    r:.qf.exec.bench_mid_at_trade[two;enlist[`book]!enlist book;::];
+    .qunit.assertTrue[all null r;"a zero or negative mid is null"];
+    ok:.qf.exec.bench_mid_at_trade[.qt.qf.exec.benchmarks.rows[enlist 0;enlist 1.2;enlist 1e6;enlist 1];enlist[`book]!enlist book;::];
+    .qunit.assertEquals[ok;enlist 1.1;"a positive mid still stands"]};

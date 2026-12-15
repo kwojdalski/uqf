@@ -519,9 +519,9 @@
     `etl_runs set .qetl.run.runs[],rows;
     .qetl.run.persist[];
     closed:.qetl.run.close_orphans `w;
-    .qunit.assertEquals[closed;enlist first rows`run_id;"only the dead pid's run of this host and this worker"];
+    .qunit.assertEquals[closed;rows[`run_id] 0 2;"the dead pid's run, and one of this very pid that is not this process's current run (#3537 ETL-9)"];
     st:exec status from .qetl.run.runs[] where run_id in rows`run_id;
-    .qunit.assertEquals[st;`failed`running`running`running`running;"closed as failed; the live, this process's, another host's and another worker's stay"];
+    .qunit.assertEquals[st;`failed`running`failed`running`running;"closed as failed; the live, another host's and another worker's stay"];
     .qunit.assertTrue[not null exec first ended_at from .qetl.run.runs[] where run_id=first rows`run_id;"with an end"];
     .qunit.assertEquals[.qetl.run.close_orphans `w;0#0Ng;"and a second call closes nothing more"]};
 
