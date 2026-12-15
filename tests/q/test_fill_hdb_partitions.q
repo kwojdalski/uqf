@@ -272,6 +272,20 @@
     .qunit.assertTrue[any c like "type_change|",root,"/2026.01.01|book|qty|list|f";
         "stored as a list, declared f"]};
 
+/ A .d naming a column no file backs is the layout check's column_file_mismatch; the type check must pass it by, and
+/ still report the other columns, not die before DONE (#3539).
+.qt.qproc.fillhdb.test_a_column_the_d_names_without_a_file_does_not_end_the_type_check:{[t]
+    root:.qt.qproc.fillhdb.scratch[];
+    t0:2026.01.01D00:00:00.000000000;
+    .qt.qproc.fillhdb.put[root;2026.01.01;`book;([] time:2#t0; sym:`EUR`USD; qty:7 8j)];
+    (` sv .qt.qproc.fillhdb.dir[root;2026.01.01;`book],`.d) set `time`sym`qty`ghost;
+    (hsym `$root,".database.q") 0: enlist "book:([] time:`timestamp$(); sym:`symbol$(); qty:`float$(); ghost:`float$())\n";
+    (hsym `$root,".partitions") 0: enlist root,"/2026.01.01";
+    c:system "env ",.qt.support.q_interpreter[]," scripts/hdb/column_types.q ",root,
+        ".partitions ",root,".database.q -q < /dev/null 2>&1";
+    .qunit.assertTrue["DONE" in c;"the check finished: ",", " sv c];
+    .qunit.assertTrue[any c like "type_change|",root,"/2026.01.01|book|qty|j|f";"and reports the column it can read"]};
+
 .qt.qproc.fillhdb.test_a_filled_symbol_column_is_enumerated_against_the_hdb_sym_file:{[t]
     root:.qt.qproc.fillhdb.build[];
     before:read1 hsym `$root,"/sym";

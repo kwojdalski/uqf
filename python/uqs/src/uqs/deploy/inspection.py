@@ -142,10 +142,11 @@ def _same_host(a: str, b: str) -> bool:
         return True
     if _is_ip(a) or _is_ip(b):
         return False
-    # a bare name is the first label of a qualified one: prod ~ prod.example.com
-    if "." in a and "." in b:
-        return False
-    return a.split(".", 1)[0] == b.split(".", 1)[0]
+    # a shorter name is the leading labels of a longer one: prod ~
+    # prod.example.com, db1.eu ~ db1.eu.example.com (but not db1.us.example.com)
+    la, lb = a.split("."), b.split(".")
+    n = min(len(la), len(lb))
+    return la[:n] == lb[:n]
 
 
 def _dest_of(dest: object) -> str | None:
@@ -169,12 +170,21 @@ def same_server(host_a: object, dest_a: object, host_b: object, dest_b: object) 
     return da is None or db is None or da == db
 
 
-def same_release(host_a: object, dest_a: object, host_b: object, dest_b: object) -> bool:
+def same_release(
+    host_a: object, dest_a: object, host_b: object, dest_b: object, *, exact_host: bool = False
+) -> bool:
     """Whether two (ssh, dest) pairs are KNOWN to name one release: as
     same_server, but a missing dest matches nothing. same_server's reading
     fails closed, which suits a refusal; recording which target a push went
-    to, or which deployment a target last had, needs the dest (#3251)."""
+    to, or which deployment a target last had, needs the dest (#3251).
+
+    `exact_host` also wants the one machine spelled the same (login, port and
+    case aside): `prod` is not `prod.other.example`, though a refusal must
+    treat them as one. A claim that a release is deployed somewhere is not a
+    refusal (FE2-2)."""
     da, db = _dest_of(dest_a), _dest_of(dest_b)
+    if exact_host and _host_of(host_a) != _host_of(host_b):
+        return False
     return da is not None and da == db and same_server(host_a, da, host_b, db)
 
 

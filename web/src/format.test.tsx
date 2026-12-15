@@ -116,6 +116,17 @@ it("shows a timespan past 2^53 nanoseconds, which arrives as its digits, as a ti
   expect(screen.getByText("-200D00:00:00.000")).toBeInTheDocument();
 });
 
+it("shows a negative timespan that rounds to zero without a sign", () => {
+  render(
+    <Table
+      rows={[{ a: -5 }, { a: "-999999" }]}
+      decimals={{ a: 3 }}
+      types={{ a: "timespan" }}
+    />,
+  );
+  expect(screen.getAllByText("0D00:00:00.000")).toHaveLength(2);
+});
+
 it("cuts a timespan's fraction to three decimals by default", () => {
   render(
     <Table

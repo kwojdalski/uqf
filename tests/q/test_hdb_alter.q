@@ -137,6 +137,15 @@
         "every partition holds it"];
     .qunit.assertEquals[read1 hsym `$root,"/sym";sym_before;"and the shared sym file gained nothing"]};
 
+/ The empty table a fill writes keeps the `g# the declaration gives a symbol column, as fill.q's does (#3539).
+.qt.qproc.hdbalter.test_fill_from_a_declaration_keeps_a_declared_attribute_on_a_symbol_column:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    decl:.qt.qproc.hdbalter.scratch[],"/decl.q";
+    (hsym `$decl) 0: enlist "nt:([] time:`timestamp$(); sym:`g#`symbol$(); note:())";
+    r:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -fill -schema ",decl," -apply"];
+    .qunit.assertEquals[r 1;0;"applied"];
+    .qunit.assertEquals[attr get hsym `$root,"/2026.01.01/nt/sym";`g;"the attribute is on disk"]};
+
 .qt.qproc.hdbalter.test_fill_refuses_a_declaration_the_partitions_disagree_with:{[t]
     root:.qt.qproc.hdbalter.build[];
     decl:.qt.qproc.hdbalter.scratch[],"/decl.q";

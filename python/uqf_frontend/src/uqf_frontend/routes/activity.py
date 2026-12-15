@@ -114,9 +114,13 @@ def install(
         filters: dict[str, Any], level: str | None, limit: int
     ) -> activity_log.Query:
         """The one reading of the filters, for the view and the export alike."""
+        since, until = _instant("since", filters["since"]), _instant("until", filters["until"])
+        if since is not None and until is not None and since >= until:
+            # [since, until) holds nothing: an empty 200 read as "no activity" (FE2-6)
+            raise ValidationFailed(f"since must be before until, got {since} and {until}")
         return activity_log.Query(
-            since=_instant("since", filters["since"]),
-            until=_instant("until", filters["until"]),
+            since=since,
+            until=until,
             session_id=filters["session_id"] or None,
             request_id=filters["request_id"] or None,
             action=filters["action"] or None,

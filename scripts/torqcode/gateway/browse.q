@@ -96,15 +96,16 @@ browse_window:{[fc;fo;fv;span;now]
 / browser as a missing value; 0w and -0w survive it, as inf (#1330). Only a
 / column that holds one is converted. A long column with a finite value past
 / 2^53 (an order id, #1324) is not cast whole: floats would round those ids, which
-/ the browser's parseJson keeps exact (WEB-4). It goes as a general list, each
-/ finite value a long and each infinity a float (#3519).
+/ the browser's parseJson keeps exact (WEB-4). Nor can it go as a mixed list of
+/ longs and floats (#3519): kola cannot decode a general list as a table column
+/ ("Not supported nested list"), so the read is refused with the reason instead.
 browse_infinity:{[x]
     if[not (k:abs type x) in 5 6 7h; :x];
     w:("hij"!(0Wh;0Wi;0W)) .Q.t k;
     if[not any w=abs x; :x];
     inf:(x=w) or x=neg w;
     if[(7=k) and any (not inf) and 9007199254740992<abs x;
-        :{[v;s;i] $[i;s*0w;v]}'[x;(x>0)-(x<0);inf]];
+        '"column holds an infinity and a value past 2^53: neither a float (rounds the value) nor a long (loses the infinity) column can carry both to the browser"];
     f:"f"$x;
     f[where x=w]:0w;
     f[where x=neg w]:-0w;
