@@ -81,15 +81,18 @@ def test_the_follow_path_renders_through_the_same_function(monkeypatch):
 
 
 def test_what_q_writes_decodes_back_to_the_original():
-    """Round trip against the real writer, .qetl.log.quoted, on every byte."""
+    """Round trip against the real writer, .qf.util.quoted, on every byte.
+
+    .qf.util.quoted is what a log field is rendered with.
+    """
     q = q_interpreter()
     if q is None:
         pytest.skip("no q interpreter")
     script = (
         f"\\l {repo_root() / 'src' / 'etl' / 'core' / 'log.q'}\n"
-        '-1 .qetl.log.quoted "{[a;b]\\n  select from t where s=\\"x|y\\", '
+        '-1 .qf.util.quoted "{[a;b]\\n  select from t where s=\\"x|y\\", '
         'p like \\"a\\\\\\\\nb\\"\\n}";\n'
-        "-1 .qetl.log.quoted `char$til 256;\nexit 0\n"
+        "-1 .qf.util.quoted `char$til 256;\nexit 0\n"
     )
     out = subprocess.run(
         [str(q), "-q"],
@@ -112,3 +115,22 @@ def test_utf8_survives_q_s_per_byte_octal_escapes():
     """q escapes each byte above 126 on its own; decoding them one by one gave
     mojibake (café -> cafÃ©)."""
     assert decode_q_string('"caf\\303\\251 \\342\\200\\224 ok"', 0) == ("café — ok", 29)
+
+
+def test_what_q_writes_for_a_float_reads_back_as_the_same_float():
+    """.qetl.log.value1 spells a float from the fewest of 15, 16 or 17 digits that read back."""
+    q = q_interpreter()
+    if q is None:
+        pytest.skip("no q interpreter")
+    script = (
+        f"\\l {repo_root() / 'src' / 'etl' / 'core' / 'log.q'}\n"
+        "-1 each .qetl.log.value1 each "
+        "(0.1+0.2;1.2631;1e-5;1.23456789012345678;-1e20;12345678901234567f);\n"
+        "exit 0\n"
+    )
+    out = subprocess.run(
+        [str(q), "-q"], input=script, capture_output=True, text=True, timeout=60, check=False
+    ).stdout.split()
+    want = [0.1 + 0.2, 1.2631, 1e-5, 1.23456789012345678, -1e20, 12345678901234567.0]
+    assert out[0] == "0.30000000000000004"
+    assert [float(t.removesuffix("f")) for t in out] == want

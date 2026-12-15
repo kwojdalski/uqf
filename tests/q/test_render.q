@@ -44,3 +44,37 @@
     p:system"P";
     .qf.util.full 1.5;
     .qunit.assertEquals[system"P";p;"rendering leaves \\P as it found it"]};
+
+/ #3565 QUANT-12: the text of a float reads no session setting, so it is the same under any \P, and reads back as the
+/ same float: 0.1+0.2 needs 17 digits, where 15 would read back as 0.3, a different double.
+.qt.qf.util.render.floats:{[] (0.1+0.2;1.23456789012345678;1.2631;-0.1;1e-5;1e20;0n;0w;1.5 0.1+0.2;(1.5;0.1+0.2);`a`b!(0.1+0.2;1f))}
+
+.qt.qf.util.render.test_floats_render_the_same_under_any_precision:{[t]
+    vals:.qt.qf.util.render.floats[],enlist ([] x:0.1+0.2 1.5);
+    p:system"P";
+    seven:{system"P 7"; .qf.util.full x} each vals;
+    zero:{system"P 0"; .qf.util.full x} each vals;
+    system"P ",string p;
+    .qunit.assertEquals[seven;zero;"\\P 7 and \\P 0 give the same text"];
+    same:{(0x0 vs x)~0x0 vs y};
+    .qunit.assertEquals[.qf.util.full 0.1+0.2;"0.30000000000000004";"the digits the float needs"];
+    .qunit.assertTrue[same[value .qf.util.full 1.23456789012345678;1.23456789012345678];"and it reads back as the very same float"];
+    .qunit.assertTrue[same[value 1_ .qf.util.full enlist 0.1+0.2;0.1+0.2];"in a list too"]};
+
+/ A child q with secondary threads (-s 2), which refuses \P and \c, renders the same values in a peach, through both
+/ .qf.util.full and the log layer's field renderer; the text must equal this thread's, byte for byte.
+.qt.qf.util.render.test_a_secondary_thread_renders_floats_as_the_main_one_does:{[t]
+    dir:first system "mktemp -d";
+    f:dir,"/child.q";
+    (hsym `$f) 0: (
+        "\\l src/foundation/render.q";
+        "\\l src/etl/core/log.q";
+        "vals:",.qf.util.full .qt.qf.util.render.floats[];
+        "r:{(.qf.util.full x;.qetl.log.value1 x)} peach vals;";
+        "-1 each raze r;";
+        "exit 0");
+    out:system "(",(first .z.X)," ",f," -s 2 -q </dev/null 2>&1)";
+    system "rm -rf ",dir;
+    vals:.qt.qf.util.render.floats[];
+    want:raze {(.qf.util.full x;.qetl.log.value1 x)} each vals;
+    .qunit.assertEquals[out;want;"a peach thread's text is the main thread's, for the library and for the log layer"]};

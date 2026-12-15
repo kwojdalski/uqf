@@ -216,12 +216,6 @@
     .qunit.assertEquals[(count r;r like "*..");(count["statement="]+502;0b);
         "all 500 characters, quoted, and no trailing .."]};
 
-.qt.qetl.log.test_a_string_is_quoted_exactly_as_q_writes_it:{[t]
-    / every byte, short enough that -3! is not cut either
-    strs:{"a",x,"b"} each `char$til 256;
-    .qunit.assertEquals[.qetl.log.quoted each strs;-3!'strs;
-        "quotes, backslashes, newlines and every control or high byte escaped as -3! does"]};
-
 .qt.qetl.log.test_a_long_list_field_gets_the_widest_console:{[t]
     .qunit.assertTrue[1000<count .qetl.log.value1 til 1000;"a 3,889-character list is not cut at 80"]};
 
@@ -348,12 +342,6 @@
     .qunit.assertEquals[.qetl.log.levels;`TRACE`DEBUG`INFO`WARNING`ERROR;"the five full names, and nothing else"]};
 
 
-/ log.q keeps its own copy of the renderer (processes load it without the
-/ library); it must not drift from .qf.util's.
-.qt.qetl.log.test_the_log_renderer_matches_the_librarys:{[t]
-    / `samples`, not `vs`: vs is a q builtin.
-    samples:(300#"a";til 500;`a`b!1 2;"tab\there";([] x:til 50);1.23456789 1.23456781;enlist "a";til 3000;([] x:til 900));
-    .qunit.assertEquals[.qetl.log.value1 each samples;.qf.util.full each samples;"value1 and .qf.util.full agree"]};
 
 
 / --- channels and process identity (#2274) -----------------------------

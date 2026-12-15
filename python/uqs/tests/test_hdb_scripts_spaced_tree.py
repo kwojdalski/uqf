@@ -22,7 +22,13 @@ ROOT = Path(__file__).resolve().parents[3]
 def spaced(tmp_path: Path) -> Path:
     """A copy of what the HDB scripts load, under a directory with a space."""
     tree = tmp_path / "tree with space"
-    for part in ("scripts/hdb", "src/etl", "lib/kx-dbmaint", "lib/torq/code/common"):
+    for part in (
+        "scripts/hdb",
+        "src/etl",
+        "src/foundation",
+        "lib/kx-dbmaint",
+        "lib/torq/code/common",
+    ):
         shutil.copytree(ROOT / part, tree / part)
     return tree
 

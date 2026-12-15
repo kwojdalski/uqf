@@ -559,8 +559,11 @@ horizon lies beyond what `market_data` holds: the reference's `complete_through`
 or the HDB's latest `market_data` time. An HDB twin's `complete_through` also
 stops at its primary input's newest row (the market's executions, or the public
 trades), so a day whose books landed before its fills is not planned early
-(#3147). The books' reach is the market's newest book, not each leg's: a pair
-whose recorder lags the rest is still scored `unavailable` and covered.
+(#3147). The books' reach is the market's newest book, not each leg's, so the
+gate also judges each leg: a leg with no book within `max_age` of the last
+instant an execution needs it is unmet while that instant is within
+`recent_grace` (4 hours) of now, and the next run plans the window again
+(decision 10).
 
 An HDB twin reads, for each probe, the latest top of book at or before the
 instant; its probes are the execution's own instant (rates), one nanosecond
@@ -582,29 +585,46 @@ published
    `rate_timing` and `report_ccy` are fields of the snapshot, with the horizons,
    `max_age`, the declared rates and the revisions the three never identified.
    The core is 22 columns and `config_id` is its last.
+
 2. **The link is a compact column, not the run ledger.** The ledgers identify a
    window's producer, but a live row has no run, and a partial backfill replaces
    rows inside a window the ledger describes as one. Only a row-level reference
    stays true of each row.
+
 3. **Core columns are a subsequence, not a prefix.** Domain columns may sit
    between them, so adding core columns to `fx_markout` does not reorder it in
    the HDB.
+
 4. **`kind` and `step` are required in every long dataset but are not core
    columns**, because a wide row has neither.
+
 5. **`rates` is keyed by quote currency**, because one crypto dataset can hold
    USDT, USDC and BTC-quoted pairs. `report_ccy` is required, with no default.
+
 6. **`no_rate` nulls only `report_amount`**; `quote_amount` needs no rate.
+
 7. **The contract version is `contract_version`, a `long` starting at 1, now 3
    (#3470, #3476, #3477)**, kept apart from FX's `version`.
+
 8. **A crossed crypto reference is flagged, not refused (CORE-12, #3476).**
    `crossed_ref` is 1b when the combined best bid exceeds the best ask at t0 or
    at the horizon; the row stays priced and its status is unchanged.
+
 9. **t0 reads strictly before the fill (CORE-17, #3477)**, for every domain, as
    of `source_time` less one nanosecond. Horizons are unchanged. A reference
    policy's rule is still selected at the fill's own instant; money rates
    (`rate_timing`) are read at the fill's instant as before. `max_age` is
    measured from the shifted instant, so the freshness window at t0 reaches one
    nanosecond further back than the fill's.
+
+10. **A lagging leg is pending, not `unavailable` (HDB-2, #3570).** A lagging
+    recorder and a pair that stopped quoting look the same in the books, and a
+    per-market minimum would let one quiet pair hold back the market. So
+    `markout_core.unmet` holds a leg with no current book only while its window
+    is recent (`markout_routes.recent_grace`); past the grace it is a legitimate
+    `unavailable` row. No status or formula changes, so `contract_version` stays
+    3. Pinned by
+    `test_a_lagging_leg_holds_a_recent_window_until_its_books_land`.
 
 Both moved `contract_version` from 2 to 3, so every row's `config_id` changed
 (FX and equity too); stored history is re-scored by a re-backfill, and an

@@ -702,12 +702,14 @@ qetl.job.stream.horizons,earliest_need,function,3,d left now
 qetl.job.stream.horizons,expired_keep,value,,
 qetl.job.stream.horizons,installed,value,,
 qetl.job.stream.horizons,is_shared,function,1,d
+qetl.job.stream.horizons,mark_rescore,function,3,name d tb
 qetl.job.stream.horizons,note_reordered,function,3,name d x
 qetl.job.stream.horizons,optional_keys,value,,
 qetl.job.stream.horizons,ready_rules,value,,
 qetl.job.stream.horizons,registry,dict,,
 qetl.job.stream.horizons,reordered,dict,,
 qetl.job.stream.horizons,required_keys,value,,
+qetl.job.stream.horizons,rescore,function,1,name
 qetl.job.stream.horizons,shared,dict,,
 qetl.job.stream.horizons.shared,add,function,2,name x
 qetl.job.stream.horizons.shared,join,function,3,ref job schema
@@ -2282,6 +2284,7 @@ qf.util,count_bad,function,2,violations row_count
 qf.util,definition,function,4,tab partition_col group_cols aggregates
 qf.util,depth_quote_cols,value,,
 qf.util,fingerprint,function,1,spec
+qf.util,float_text,function,1,x
 qf.util,full,function,1,v
 qf.util,functional,function,1,
 qf.util,is_namespace,function,1,v
@@ -4061,7 +4064,9 @@ qpipe.transform.markout_layouts,unnest,function,1,nst
 qpipe.transform.markout_layouts,wide,function,2,spec lng
 qpipe.transform.markout_routes,chain_sides,function,1,books
 qpipe.transform.markout_routes,crossed,function,2,bid ask
+qpipe.transform.markout_routes,lagging,function,4,domain spec exe md
 qpipe.transform.markout_routes,probe_offsets,function,1,spec
+qpipe.transform.markout_routes,recent_grace,value,,
 qpipe.transform.markout_routes,t0_lag,value,,
 qpipe.transform.markout_variants,calc,function,5,domain spec exe md names
 qpipe.transform.markout_variants,ids,function,3,domain spec names

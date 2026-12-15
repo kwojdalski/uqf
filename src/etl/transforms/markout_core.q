@@ -385,7 +385,7 @@
 / would keep them for good; so each rate book the window needs must exist - on
 / every clock its executions are on, when rate_same_clock, since a book on
 / another clock sets no rate (open question 11: the gate asks for the book, not
-/ that it reaches the horizon).
+/ that it reaches the horizon). A leg with no current book is held while its window is recent (#3570).
 / @param domain the domain dictionary
 / @param spec the spec
 / @param exe the window's executions
@@ -402,15 +402,15 @@
     r:.qpipe.transform.markout_routes.resolution_rows[domain;spec;exe];
     inst:`symbol$distinct raze r`legs;
     if[not any md[`sym] in inst; :enlist "market_data holds no book for any of the ",string[count inst]," instrument leg(s) the window's ",string[count exe]," execution(s) are priced from"];
-    cp:.qpipe.transform.markout_core.conversion_pairs[domain;spec;exe];
-    if[0=count cp; :()];
+    cp:.qpipe.transform.markout_core.conversion_pairs[domain;spec;exe]; lag:.qpipe.transform.markout_routes.lagging[domain;spec;exe;md];
+    if[0=count cp; :lag];
     / the clocks each pair must be held on: those of the executions that need its rate, or any clock
     needs:.qpipe.transform.markout_routes.needed_quotes r;
     clk:{[exe;needs;q] $[.qpipe.transform.markout_core.rate_same_clock; distinct (exe`clock) where q in/: needs; enlist `]}[exe;needs] each cp`quote_ccy;
     gone:raze {[md;g;cs]
         held:{[md;g;c] any (md[`source]=g`source) and (md[`sym]=g`sym) and $[null c; count[md]#1b; md[`clock]=c]}[md;g] each cs;
         {[g;c] "market_data holds no book of ",string[g`source]," for conversion pair ",string[g`sym]," (the rate of ",string[g`quote_ccy],")",$[null c; ""; " on the ",string[c]," clock"]}[g] each cs where not held}[md]'[cp;clk];
-    gone}
+    lag,gone}
 
 / ------------------------------------------------------------- SCORING
 

@@ -7,42 +7,120 @@
 / what survived was its column names (#605).
 / .
 / In foundation so the library (dqchecks) and the ETL (the workers' quality
-/ checks) share one. src/etl/core/log.q keeps its own copy (value1, quoted)
-/ because processes load it without the library - torq_tap.q and every
-/ worked example - and tests/q/test_render.q holds the two to the same
-/ output.
+/ checks) share one. src/etl/core/log.q renders its fields through it, and
+/ loads this file itself when the library is not there (torq_tap.q, the replay script).
 
 \d .
 
 / A value as q text, IN FULL: a string escaped with no length limit, anything
-/ else with the console widened to its 2000-column maximum and floats shown to
-/ 15 significant digits (\P 15) for the one call, both put back even if
-/ rendering throws. At the default \P 7, 1.23456789 and 1.23456781 both read
-/ 1.234568 (#2623). 15, not \P 0's 17: 15 is the most digits every decimal
-/ written with that many reads back as, so 1.2631 stays 1.2631, where 17 spell
-/ the binary noise - 1.2630999999999999. What is longer than even 2000 columns
-/ is rendered in pieces that each fit (uncut), so nothing ends in ".." (#3196).
-/ IN A SECONDARY THREAD (peach) q refuses both settings, so the text is still
-/ whole (the pieces are cut at the thread's width) but floats come out at the
-/ thread's \P - 7 digits on KDB-X, where 1.23456789 reads 1.234568. The value is
-/ rendered, not refused, because dqchecks and the run facts call this from
-/ wherever they run; a pure formatter that reads no session setting is the
-/ open design call (#3154 QUANT-12).
+/ else with the console widened to its 2000-column maximum for the one call,
+/ put back even if rendering throws. What is longer than even 2000 columns is
+/ rendered in pieces that each fit (uncut), so nothing ends in ".." (#3196).
+/ .
+/ FLOATS ARE SPELT HERE, NOT BY THE SESSION (#3565). At q's default \P 7,
+/ 1.23456789 and 1.23456781 both read 1.234568 (#2623), and a secondary thread
+/ (peach) refuses \P, so setting it per call left the text at 7 digits there.
+/ A float is now written by float_text from its own digits, so the text is the
+/ same in every thread whatever \P is, and reads back as the same float: the
+/ fewest of 15, 16 or 17 significant digits that do. 15 first, so 1.2631 stays
+/ 1.2631 where \P 17 spells 1.2630999999999999. A value holding no float is
+/ left to .Q.s1.
 / @param v any value
 / @return its q literal, as .Q.s1 spells it
 / @eg count .qf.util.full 300#"a"  ->  302
 .qf.util.full:{[v]
     if[10h=type v; :.qf.util.quoted[v]];
     c:@[system;"c";{[e] ()}];
-    p:@[system;"P";{[e] ()}];
-    if[(2<>count c) and 1<>count p; :.Q.s1 v];
-    if[2=count c; @[system;"c ",string[c 0]," 2000";::]];
-    if[1=count p; @[system;"P 15";::]];
-    w:$[2=count c; last @[system;"c";{[e] 0 0}]; 0];
-    r:$[w>0; @[.qf.util.uncut[w];v;{[e] "'",e}]; @[.Q.s1;v;{[e] "'",e}]];
-    if[2=count c; @[system;"c "," " sv string c;::]];
-    if[1=count p; @[system;"P ",string first p;::]];
+    if[2<>count c; :@[.qf.util.exact[0];v;{[e] "'",e}]];
+    @[system;"c ",string[c 0]," 2000";::];
+    w:last @[system;"c";{[e] 0 0}];
+    r:@[.qf.util.exact[w];v;{[e] "'",e}];
+    @[system;"c "," " sv string c;::];
     r}
+
+/ Private: does a value hold a float anywhere a rendering would show one.
+/ @param v any value
+/ @return a boolean
+/ @private
+.qf.util.floaty:{[v]
+    ty:type v;
+    $[ty=-9h; 1b; ty=9h; 1b; ty=0h; any .qf.util.floaty each v;
+      ty=99h; (.qf.util.floaty key v) or .qf.util.floaty value v;
+      ty=98h; .qf.util.floaty flip v; 0b]}
+
+/ Private: `v` as q text under a console `w` columns wide (0 for none), its floats
+/ spelt by float_text and the rest by .Q.s1 (uncut, when there is a console).
+/ @param w the console width, or 0
+/ @param v any value
+/ @return its q text, whole
+/ @private
+.qf.util.exact:{[w;v]
+    ty:type v;
+    if[not .qf.util.floaty v; :$[w>0; .qf.util.uncut[w;v]; .Q.s1 v]];
+    if[ty=-9h; :.qf.util.float_atom v];
+    if[ty=9h; :.qf.util.float_list v];
+    if[ty=0h; :$[1=count v; "enlist ",.qf.util.exact[w;first v]; "(",(";" sv .qf.util.exact[w] each v),")"]];
+    if[ty=99h; :"(",.qf.util.exact[w;key v],")!(",.qf.util.exact[w;value v],")"];
+    "flip ",.qf.util.exact[w;flip v]}
+
+/ Private: a float atom as q spells it, with the f of an integral one.
+/ @private
+.qf.util.float_atom:{[x]
+    t:.qf.util.float_text x;
+    $[all t in "-0123456789"; t,"f"; t]}
+
+/ Private: a float vector as q spells it: a one-item list with its comma, the f only when every item is integral.
+/ @private
+.qf.util.float_list:{[v]
+    ts:.qf.util.float_text each v;
+    $[1=count v; ",",.qf.util.float_atom first v;
+      0=count v; "`float$()";
+      (" " sv ts),$[all all each ts in\:"-0123456789"; "f"; ""]]}
+
+/ Private: a float as text that reads back as the same float, from the fewest of 15, 16 and 17 significant digits that do,
+/ laid out as C's %g does at 15 (positional from 1e-4 up to 1e15, else d.ddde+XX). Pure q: no \P, so a secondary thread
+/ spells it as the main one does.
+/ @param x a float
+/ @return text, with no f suffix
+/ @eg .qf.util.float_text 1.2631  ->  "1.2631"
+.qf.util.float_text:{[x]
+    if[null x; :"0n"];
+    if[x=0w; :"0w"];
+    if[x=-0w; :"-0w"];
+    if[x=0f; :"0"];
+    a:abs x;
+    e:`long$floor 10 xlog a;
+    nk:.qf.util.digits[a;e];
+    / a denormal is out of the digits' reach (its scaled text does not parse): q's own 7-digit text is the most there is
+    if[0=count nk; :string x];
+    d:string nk 0;
+    ex:(nk 1)+(count d)-1;
+    d:{$[(1<count x) and "0"=last x; .z.s -1_x; x]} d;
+    sg:$[x<0; "-"; ""];
+    sg,$[(ex<-4) or ex>=15;
+        (1#d),$[1<count d; ".",1_d; ""],"e",$[ex<0;"-";"+"],{$[2>count x; "0",x; x]} string abs ex;
+      ex>=0; $[(count d)<=ex+1; d,(ex+1-count d)#"0"; ((ex+1)#d),".",(ex+1)_d];
+      "0.",((((neg ex)-1)#"0"),d)]}
+
+/ Private: the first of 15, 16, 17 significant digits that read back as a, as (digits as a long; power of ten they scale by), () for none.
+/ a is scaled in two steps so neither overflows, and the digits tried around the scaled value, since the scaling is off by
+/ a unit or so in the last place.
+/ @private
+.qf.util.digits:{[a;e]
+    attempt:{[a;e;p]
+        k:e-(p-1);
+        h:(neg k) div 2;
+        n0:`long$(a*10 xexp h)*10 xexp ((neg k)-h);
+        ds:$[p=17; 0,raze {(x;neg x)} each 1+til 40; p=16; 0 1 -1 2 -2; 0 1 -1];
+        ns:n0+ds;
+        / =, ~, < and > on floats all tolerate a last-place difference (0.1+0.2 = 0.3), so equality is the bytes
+        c:"F"$(string each ns),\:"e",string k;
+        ok:where {[a;c] (0x0 vs c)~0x0 vs a}[a] each c;
+        $[count ok; enlist (ns first ok;k); ()]};
+    r:();
+    p:15;
+    while[(0=count r) and p<=17; r:attempt[a;e;p]; p+:1];
+    $[count r; first r; ()]}
 
 / Private: `v` as .Q.s1 spells it under a console `w` columns wide, without
 / its cut. .Q.s1 stops a longer rendering at w-1 characters ending "..", so

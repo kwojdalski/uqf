@@ -61,6 +61,17 @@
 / in any process that loads this file before torq.q - and q's late binding
 / of names is precisely what makes the call-time check cheap.
 
+/ Fields are rendered by .qf.util.full (src/foundation/render.q). A process that loads this file without the
+/ library (the replay and housekeeping scripts, torq_tap, a loader that changes into this directory first) gets that one
+/ file here, found from UQF_ROOT, the working directory or this file's own directory, so a logged batch never meets an
+/ undefined renderer.
+if[not @[{get x; 1b}; `.qf.util.full; {[e] 0b}];
+    r:getenv`UQF_ROOT;
+    cand:(r,"/src/foundation/render.q";"src/foundation/render.q";"../../foundation/render.q");
+    found:cand where not ()~/:key each hsym each `$cand;
+    if[0=count found; '"log.q: no src/foundation/render.q to render fields with - load src/init.q first, or set UQF_ROOT"];
+    system"l ",first found];
+
 \d .
 
 / Level names, in severity order - the full words, and the only five a log
@@ -173,89 +184,16 @@
     if[0=count fields; :""];
     " " sv {[k;v] string[k],"=",.qetl.log.value1[v]}'[key fields;value fields]}
 
-/ Private: one field's value as q text, IN FULL.
-/ .
-/ Not bare .Q.s1: on KDB-X it stops at the console width (\c, 80 columns by
-/ default) and ends the text with "..", so a traced SQL statement or query
-/ lambda was logged cut off at 79 characters - the one place the whole
-/ query was meant to be visible. A string is escaped here, with no limit;
-/ anything else is rendered with the console widened to its 2000-column
-/ maximum and floats at 15 significant digits (\P 15, #2623; .qf.util.full
-/ says why 15) for the one call, both put back even if rendering throws.
-/ What is longer than even 2000 columns is rendered in pieces (uncut), so
-/ "IN FULL" holds for every value, not just the ones that fit.
+/ Private: one field's value as q text, IN FULL: .qf.util.full (src/foundation/render.q, which a process that loads
+/ this file without the library loads first), after one guard of its own. .Q.s1 writes a symbol raw, so one holding a
+/ space, = or a newline would forge k=v fields or a second line (#3389): such symbols are written as `$ of their escaped text.
 / @param v any value
-/ @return its q literal, as .Q.s1 spells it
+/ @return its q literal
 / @private
 .qetl.log.value1:{[v]
-    if[10h=type v; :.qetl.log.quoted[v]];
-    / .Q.s1 writes a symbol raw, so one holding a space, = or a newline forged k=v fields or a
-    / second line (#3389): such symbols are written as `$ of their escaped text
     if[$[11h=abs type v; any (s in " =\"`") or 33>`int$s:raze string v; 0b];
-        :"`$",$[-11h=type v; .qetl.log.quoted string v; "(",$[1=count v; "enlist "; ""],(";" sv {[q] $[","=first q; "(enlist ",(1_q),")"; q]} each .qetl.log.quoted each string v),")"]];
-    c:@[system;"c";{[e] ()}];
-    p:@[system;"P";{[e] ()}];
-    if[(2<>count c) and 1<>count p; :.Q.s1 v];
-    if[2=count c; @[system;"c ",string[c 0]," 2000";::]];
-    if[1=count p; @[system;"P 15";::]];
-    w:$[2=count c; last @[system;"c";{[e] 0 0}]; 0];
-    r:$[w>0; @[.qetl.log.uncut[w];v;{[e] "'",e}]; @[.Q.s1;v;{[e] "'",e}]];
-    if[2=count c; @[system;"c "," " sv string c;::]];
-    if[1=count p; @[system;"P ",string first p;::]];
-    r}
-
-/ Private: `v` as .Q.s1 spells it under a console `w` columns wide, without
-/ its cut. .Q.s1 stops a longer rendering at w-1 characters ending "..", so
-/ such a value is rendered in parts that each fit and joined as q joins
-/ them: a simple list as its halves, (a),(b); a general list item by item;
-/ a dictionary as its key and value; a table as its column dictionary; a
-/ one-item list as its item enlisted; a string escaped, a symbol, and a lambda
-/ as its own text, none with any limit (#3196, #3262).
-/ @param w the console width .Q.s1 renders at
-/ @param v any value
-/ @return its q text, whole
-/ @private
-.qetl.log.uncut:{[w;v]
-    r:.Q.s1 v;
-    if[not (".."~-2#r) and (w-1)<=count r; :r];
-    ty:type v;
-    if[ty=10h; :.qetl.log.quoted v];
-    if[ty=100h; :string v];
-    / a long symbol, and a one-item list (a one-row table's columns, a one-key
-    / dictionary's value) as its item enlisted, were still cut (#3262)
-    if[ty=-11h; :"`",string v];
-    if[(ty within 0 76h) and 1=count v; :.qetl.log.part[w;v]];
-    if[(ty within 1 76h) and 1<count v;
-        h:(count v) div 2;
-        :"(",.qetl.log.part[w;h#v],"),(",.qetl.log.part[w;h _ v],")"];
-    if[(0h=ty) and 1<count v; :"(",(";" sv .qetl.log.part[w] each v),")"];
-    if[99h=ty; :"(",.qetl.log.part[w;key v],")!(",.qetl.log.part[w;value v],")"];
-    if[98h=ty; :"flip ",.qetl.log.uncut[w;flip v]];
-    r}
-
-/ Private: a part of a value being rendered whole: a one-item list as "enlist" and
-/ its item, since .Q.s1's ",x" does not read back inside a larger text (#3262).
-/ @private
-.qetl.log.part:{[w;v] $[(type[v] within 0 76h) and 1=count v; "enlist ",.qetl.log.uncut[w;first v]; .qetl.log.uncut[w;v]]}
-
-/ Private: a string as a q string literal - quoted, with \ " newline,
-/ carriage return and tab escaped as q writes them, and every other byte
-/ outside printable ASCII as a three-digit octal escape - exactly as -3!
-/ spells it, without its console-width cut.
-/ @param s a string
-/ @return the literal, e.g. "\"a\\nb\""
-/ @private
-.qetl.log.quoted:{[s]
-    esc:{[ch] i:`int$ch;
-        $[ch in "\\\""; "\\",ch;
-          ch="\n"; "\\n";
-          ch="\r"; "\\r";
-          ch="\t"; "\\t";
-          (i<32) or i>126; "\\",raze string 8 8 8 vs i;
-          enlist ch]};
-    / -3! keeps a one-character string's leading "," - without it the
-    / literal reads as a char atom (#2626).
-    $[1=count s; ",";""],"\"",(raze esc each s),"\""}
+        :"`$",$[-11h=type v; .qf.util.quoted string v; "(",$[1=count v; "enlist "; ""],(";" sv {[q] $[","=first q; "(enlist ",(1_q),")"; q]} each .qf.util.quoted each string v),")"]];
+    .qf.util.full v}
 
 / Private: is TorQ's logging loaded?
 / .
