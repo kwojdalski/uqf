@@ -30,18 +30,16 @@
 / @eg .qpipe.source.hdb_vol_trades.reach[]  ->  0D01
 .qpipe.source.hdb_vol_trades.reach:{[] last .qpipe.transform.vol_measure.windows}
 
-/ Venue time against the plant's `time` the HDB is partitioned by: see .qetl.io.venue_skew for the default and what a row beyond it costs.
-.qpipe.source.hdb_vol_trades.skew:.qetl.io.venue_skew
-
 / The trades of [from_ts; to_ts), from the HDB, enumerated symbols decoded there.
 / What runs on the HDB: `query` sends it through .qetl.source.ipc, once for the window and once for the look-back before it.
 / @param from_ts inclusive lower bound
 / @param to_ts exclusive upper bound
 / @return the trades, by source_time
 / @private
-.qpipe.source.hdb_vol_trades.rows:{[from_ts;to_ts;span]
+.qpipe.source.hdb_vol_trades.rows:{[from_ts;to_ts;span;prune]
+    ds:prune[`crypto_public_trades;`source_time;from_ts;to_ts;span];
     r:`source_time xasc select source_time, venue, sym, side, price, size, trade_id, time from `crypto_public_trades
-        where date within span, source_time>=from_ts, source_time<to_ts;
+        where date in ds, source_time>=from_ts, source_time<to_ts;
     flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
 
 / The window's trades, and the longest window's worth before it.
@@ -50,8 +48,8 @@
 / @param range_to exclusive upper bound
 / @return `crypto_public_trades`trades_before!(the window's trades; the trades before it)
 .qpipe.source.hdb_vol_trades.query:{[h;range_from;range_to]
-    `crypto_public_trades`trades_before!(.qetl.source.ipc_span[h;.qpipe.source.hdb_vol_trades.rows;range_from;range_to;.qpipe.source.hdb_vol_trades.skew];
-        .qetl.source.ipc_span[h;.qpipe.source.hdb_vol_trades.rows;range_from-.qpipe.source.hdb_vol_trades.reach[];range_from;.qpipe.source.hdb_vol_trades.skew])}
+    `crypto_public_trades`trades_before!(.qetl.source.ipc_span[h;.qpipe.source.hdb_vol_trades.rows;range_from;range_to];
+        .qetl.source.ipc_span[h;.qpipe.source.hdb_vol_trades.rows;range_from-.qpipe.source.hdb_vol_trades.reach[];range_from])}
 
 / The instant through which the HDB holds the trades: its newest trade's source stamp, capped by its newest partition's date, -0Wp when it holds none.
 / @param h an open handle to the HDB

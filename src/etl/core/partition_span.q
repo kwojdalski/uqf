@@ -1,53 +1,72 @@
-/ partition_span.q - which date partitions a window can be read from (.qetl.io.partition_span, #3550).
+/ partition_span.q - which date partitions an HDB read touches (.qetl.io.partition_span, .qetl.io.hdb_dates, #3550).
 / .
-/ A reader of an HDB used to send a blanket day either side of the window's UTC dates. This resolves them instead: the window
-/ through the stack's calendar (io_hdb_scoped.q's scoped_day_of), widened by the skew the reader states. A file of its own, with the
-/ ipc_span that sends the dates, so no core file depends on the HDB writer for them: only the sources and segment_tools.q call it.
+/ A reader of an HDB used to send a blanket day either side of the window's UTC dates, so a window of a few hours scanned three
+/ partitions, two of them for nothing, and mapped instants to dates by UTC midnight whatever roll the stack files by. Now:
+/ .
+/   1. the caller maps the window through the stack's calendar (partition_span): the first and last date a row IN the window can
+/      sit under if the filter column is the one the HDB is partitioned by;
+/   2. the HDB, which runs none of this tree's code, keeps those dates, drops no interior one, and keeps the one partition either side
+/      only if its own min and max of the filter column overlap the window (hdb_dates, a self-contained lambda sent as an argument).
+/ .
+/ No lag is assumed or configured: a venue stamp that the plant filed under the next date (a positive lag) or the previous one (a
+/ negative lag) is found because that neighbor's filter column reaches into the window. The query that follows is the old one over
+/ fewer dates, so it returns the rows it did: only a partition with no matching row is dropped. What it still cannot see is a lag
+/ beyond one day (a row filed two partitions from where its filter column puts it): the old blanket day missed that too.
+/ .
+/ A file of its own, so no core file depends on the HDB writer for the calendar: only the sources and segment_tools.q call it.
 
 \d .
 
-/ How far a venue's own timestamp (`source_time`) can sit from the plant's `time`, the column an HDB is partitioned by: the
-/ default every source filtering on venue time shares, each overridable by a source's own `skew` constant. An update is stamped by
-/ the venue, then by the plant a moment later, so the plant files it under the roll's day AFTER the venue's stamp when it
-/ crosses one. Transit and clock offset are seconds in a live feed; an hour is a margin of about three orders of magnitude, and
-/ costs one neighbor partition only for a window within an hour of a roll, where the old blanket day cost two on every window.
-/ WHAT THIS CAN LOSE: a row whose venue time is further than the skew from the plant's time is filed outside the span and is
-/ never read - the one way a skewed read drops data, and silently. A source fed by replays or a delayed gateway sets a larger
-/ skew; a row exactly at the skew is read (partition_span's bounds are inclusive of it).
-.qetl.io.venue_skew:0D01:00:00.000000000
-
-/ The date partitions a window can be read from: the first and last date a row whose filter time is in [lo;hi) can be filed
-/ under, as the pair `date within` takes. Instants go through the stack's calendar (scoped_day_of: its shifted roll and DST,
-/ or UTC midnight when none is adopted), never `date$, because a stack rolling at 17:00 files 17:30 under the next day.
-/ day_of is monotone, so the two ends are enough; a bound within skew of a roll adds that neighbor only. The caller computes
-/ it, because the HDB process runs none of this tree's code: the pair travels as an argument. A window with lo>=hi answers a
-/ pair no date is within - it reads nothing, never everything. Not covered: an HDB whose calendar is not the stack's in force
-/ (every reader of this tree reads the stack's own).
+/ The first and last date a row whose filter time is in [lo;hi) can be filed under when the filter column is the partition column.
+/ Instants go through the stack's calendar (scoped_day_of: its shifted roll and DST, or UTC midnight when none is adopted), never
+/ `date$, since a stack rolling at 17:00 files 17:30 under the next day. The exclusive end is hi-1: a window ending on a roll does not
+/ reach the next date. day_of is monotone, so the two ends are enough. An empty or inverted window answers a pair no date is
+/ within, so it reads nothing, never everything. Not covered: an HDB whose calendar is not the stack's in force (every reader
+/ of this tree reads the stack's own); the result is still right then while the roll is within a day, hdb_dates reading the neighbors.
 / @param lo inclusive lower bound of the filter column, a finite timestamp
 / @param hi exclusive upper bound, a finite timestamp
-/ @param skew how far the filter column can sit from the partition column: 0D when it is that column
 / @return (first date; last date), or (0Wd;-0Wd) for an empty window
-/ @throws error when a bound is not a finite timestamp or the skew is not a non-negative timespan
-/ @eg .qetl.io.partition_span[2026.01.02D10:00;2026.01.02D11:00;0D]  ->  2026.01.02 2026.01.02
-.qetl.io.partition_span:{[lo;hi;skew]
+/ @throws error when a bound is not a finite timestamp
+/ @eg .qetl.io.partition_span[2026.01.02D10:00;2026.01.02D11:00]  ->  2026.01.02 2026.01.02
+.qetl.io.partition_span:{[lo;hi]
     if[not (-12h=type lo) and -12h=type hi; '"partition_span: the bounds are timestamps"];
     if[any (null lo,hi) or (lo,hi) in -0W 0Wp; '"partition_span: a window needs two finite bounds - an unbounded read is refused"];
-    if[not (-16h=type skew) and (not null skew) and skew>=0D; '"partition_span: the skew is a non-negative timespan, 0D for none"];
     if[hi<=lo; :(0Wd;-0Wd)];
-    .qetl.io.scoped_day_of (lo-skew;(hi-1)+skew)}
+    .qetl.io.scoped_day_of (lo;hi-1)}
 
+/ The dates of `tbl` to read for a window: partition_span's, and the one date either side of them only when its partition holds
+/ a `col` value in [lo;hi). SELF-CONTAINED on purpose - it names no global of this tree, because it is sent to the HDB as an argument
+/ (.qetl.source.ipc_span) and runs there, where only plain q exists. min and max ignore nulls, so a null filter value is never
+/ the reason a neighbor is kept (the predicate never matched it either); a table absent from a neighbor partition keeps nothing of it.
+/ @param tbl the table, a symbol
+/ @param col the filter column, a symbol
+/ @param lo inclusive lower bound
+/ @param hi exclusive upper bound
+/ @param span partition_span[lo;hi]
+/ @return the dates to read, ascending
+/ @eg .qetl.io.hdb_dates[`nosuchtable;`time;2026.01.02D10:00;2026.01.02D11:00;2026.01.02 2026.01.02]  ->  ,2026.01.02
+.qetl.io.hdb_dates:{[tbl;col;lo;hi;span]
+    if[span[0]>span 1; :`date$()];
+    cand:(span[0]-1)+til 3+span[1]-span 0;
+    edge:cand in (first cand;last cand);
+    reach:{[tbl;col;lo;hi;d]
+        r:.[{[tbl;col;d] ?[tbl;enlist (=;`date;d);0b;`a`b!((min;col);(max;col))]};(tbl;col;d);{[e] ()}];  / not a query: it runs on the HDB inside the logged query this prunes (ipc_span), as a part of it
+        $[0=count r; 0b; [lo_d:first r`a; hi_d:first r`b; (not null lo_d) and (hi_d>=lo) and lo_d<hi]]}[tbl;col;lo;hi];
+    ok:not edge;
+    ok[where edge]:reach each cand where edge;
+    cand where ok}
 
-/ .qetl.source.ipc for a read of a date-partitioned table: `f` also takes the date span the window can be filed under
-/ (.qetl.io.partition_span), computed HERE because the far side runs none of this tree's code, and logged beside the bounds.
+/ .qetl.source.ipc for a read of a date-partitioned table: `f` also takes the date span the window maps to and hdb_dates to prune the
+/ neighbors with, both computed or carried HERE because the far side runs none of this tree's code. The bounds and the span are
+/ logged as the window.
 / @param h the handle to the source process
-/ @param f the function the source process runs, taking (from_ts;to_ts;span), span being (first date;last date)
+/ @param f the function the source process runs, taking (from_ts;to_ts;span;prune), then calling prune[table;column;from_ts;to_ts;span]
 / @param range_from the inclusive lower bound
 / @param range_to the exclusive upper bound
-/ @param skew how far f's filter column sits from the partition column (0D for the partition column itself)
 / @return what `f` returns on the far side
-/ @eg .qetl.source.ipc_span[{value x};{[a;b;s] s};2026.01.02D10:00;2026.01.02D11:00;0D]  ->  2026.01.02 2026.01.02
-.qetl.source.ipc_span:{[h;f;range_from;range_to;skew]
-    span:.qetl.io.partition_span[range_from;range_to;skew];
-    .qetl.source.traced_ipc[h;f;(range_from;range_to;span);`range_from`range_to`span!(range_from;range_to;span)]}
+/ @eg .qetl.source.ipc_span[{value x};{[a;b;s;p] s};2026.01.02D10:00;2026.01.02D11:00]  ->  2026.01.02 2026.01.02
+.qetl.source.ipc_span:{[h;f;range_from;range_to]
+    span:.qetl.io.partition_span[range_from;range_to];
+    .qetl.source.traced_ipc[h;f;(range_from;range_to;span;.qetl.io.hdb_dates);`range_from`range_to`span!(range_from;range_to;span)]}
 
 \d .

@@ -5,7 +5,7 @@
 / would have published. Only the columns a cell is computed from are read.
 / .
 / The window is on source_time, the clock the cells are cut on, not the plant's `time` the HDB is partitioned by. A flow_segment row is
-/ written a day the trade's curve may end on, never before its trade, so the source's `skew` is a day, not the shared venue_skew.
+/ written a day the trade's curve may end on, never before its trade: a positive lag of up to a day, which the neighbor partition's own range of source_time finds.
 / .
 / Live: export UQF_SOURCE_CRED_HDB_FLOW_SEGMENT_STATS=localhost:<hdb1's port> in the shell `uqs job backfill` runs from. Without it, the
 / fixture below is used.
@@ -27,10 +27,6 @@
 / .u.upd stamps `time` in UTC, and the source's own stamps are UTC.
 .qpipe.source.hdb_flow_segment_stats.tz:`UTC
 
-/ A row's `time` is its trade's source_time plus the curve's length, up to a day later: a day of skew keeps the old blanket's reach.
-/ A row further out than the skew is never read (see .qetl.io.venue_skew).
-.qpipe.source.hdb_flow_segment_stats.skew:1D
-
 / The window's flow_segment rows, from the HDB. Parameterised, half-open on source_time; the partitions the window can be filed under first. The
 / partitions' enumerated symbols are decoded on the HDB, so the rows arrive as plain symbols however the handle carries an enumeration.
 / @param h an open handle to the HDB
@@ -38,12 +34,13 @@
 / @param range_to exclusive upper bound
 / @return the rows, by source_time
 .qpipe.source.hdb_flow_segment_stats.query:{[h;range_from;range_to]
-    .qetl.source.ipc_span[h;{[from_ts;to_ts;span]
+    .qetl.source.ipc_span[h;{[from_ts;to_ts;span;prune]
+        ds:prune[`flow_segment;`source_time;from_ts;to_ts;span];
         r:`source_time xasc select source_time, venue, sym, segment, label, confidence, n_trades, notional, curve_end, curve_peak,
             curve_retain, model_id, config_id from `flow_segment
-            where date within span, source_time>=from_ts, source_time<to_ts;
+            where date in ds, source_time>=from_ts, source_time<to_ts;
         flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
-      };range_from;range_to;.qpipe.source.hdb_flow_segment_stats.skew]}
+      };range_from;range_to]}
 
 / Four trades of model m: three in the 10:00 interval (two of segment 0 on venue a, one of segment 1 on venue b) and one exactly at
 / 10:05, which opens the next. The live job's example, its prefix row left out - flow_segment holds only whole curves.

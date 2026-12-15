@@ -17,48 +17,34 @@ system "l scripts/jobs/attached_lib.q";
     if[not first r; 'last r];
     last r}
 
-/ --- the helper -----------------------------------------------------------------------------------------------------
+/ --- the span a window maps to ----------------------------------------------------------------------------------------
 
-.qt.qetl.io.partition_span.test_a_window_inside_one_day_reads_one_partition:{[t]
-    .qunit.assertEquals[.qetl.io.partition_span[2026.01.02D10:00;2026.01.02D11:00;0D];2026.01.02 2026.01.02;"no skew"];
-    .qunit.assertEquals[.qetl.io.partition_span[2026.01.02D10:00;2026.01.02D11:00;.qetl.io.venue_skew];2026.01.02 2026.01.02;"more than the skew from either roll"]};
+.qt.qetl.io.partition_span.test_a_window_inside_one_day_maps_to_one_date:{[t]
+    .qunit.assertEquals[.qetl.io.partition_span[2026.01.02D10:00;2026.01.02D11:00];2026.01.02 2026.01.02;"one date"]};
 
-.qt.qetl.io.partition_span.test_an_exclusive_end_on_a_roll_does_not_pull_in_the_next_partition:{[t]
-    .qunit.assertEquals[.qetl.io.partition_span[2026.01.02D10:00;2026.01.03D00:00;0D];2026.01.02 2026.01.02;"the roll itself is not in [lo;hi)"];
-    .qunit.assertEquals[.qetl.io.partition_span[2026.01.02D10:00;2026.01.03D00:00:00.000000001;0D];2026.01.02 2026.01.03;"one nanosecond later it is"]};
-
-.qt.qetl.io.partition_span.test_a_bound_within_the_skew_of_a_roll_adds_that_neighbor_once:{[t]
-    s:0D00:30;
-    below:.qetl.io.partition_span[2026.01.02D00:20;2026.01.02D12:00;s];
-    above:.qetl.io.partition_span[2026.01.02D12:00;2026.01.02D23:40;s];
-    across:.qetl.io.partition_span[2026.01.02D00:20;2026.01.02D23:40;s];
-    .qunit.assertEquals[below;2026.01.01 2026.01.02;"a lower bound crossing adds the previous partition, and only it"];
-    .qunit.assertEquals[above;2026.01.02 2026.01.03;"an upper bound crossing adds the next, and only it"];
-    .qunit.assertEquals[across;2026.01.01 2026.01.03;"both on one window"];
-    .qunit.assertEquals[1+(last each (below;above;across))-first each (below;above;across);2 2 3;"each neighbor exactly once: the span is 2, 2 and 3 partitions"];
-    / the skew is inclusive: a bound exactly skew from the roll reaches it, one nanosecond further than that does not
-    .qunit.assertEquals[.qetl.io.partition_span[2026.01.02D00:30;2026.01.02D12:00;s];2026.01.02 2026.01.02;"lo-skew is the roll itself: the day, not the one before"];
-    .qunit.assertEquals[.qetl.io.partition_span[2026.01.02D00:29:59.999999999;2026.01.02D12:00;s];2026.01.01 2026.01.02;"a nanosecond closer reaches the previous day"]};
+.qt.qetl.io.partition_span.test_an_exclusive_end_on_a_roll_does_not_reach_the_next_date:{[t]
+    .qunit.assertEquals[.qetl.io.partition_span[2026.01.02D10:00;2026.01.03D00:00];2026.01.02 2026.01.02;"the roll itself is not in [lo;hi)"];
+    .qunit.assertEquals[.qetl.io.partition_span[2026.01.02D10:00;2026.01.03D00:00:00.000000001];2026.01.02 2026.01.03;"one nanosecond later it is"]};
 
 .qt.qetl.io.partition_span.test_a_shifted_roll_files_an_instant_by_the_calendar_not_utc:{[t]
-    f:{[] (.qetl.io.partition_span[2026.03.10D22:30;2026.03.10D22:31;0D];
-        .qetl.io.partition_span[2026.03.10D21:58;2026.03.10D21:59;0D];
-        .qetl.io.partition_span[2026.03.10D21:59;2026.03.10D22:00;0D];
-        .qetl.io.partition_span[2026.03.10D21:59;2026.03.10D22:01;0D])};
+    f:{[] (.qetl.io.partition_span[2026.03.10D22:30;2026.03.10D22:31];
+        .qetl.io.partition_span[2026.03.10D21:58;2026.03.10D21:59];
+        .qetl.io.partition_span[2026.03.10D21:59;2026.03.10D22:00];
+        .qetl.io.partition_span[2026.03.10D21:59;2026.03.10D22:01])};
     r:.qt.qetl.io.partition_span.under[.qt.qetl.io.partition_span.roll22;f;::];
     .qunit.assertEquals[r 0;2026.03.11 2026.03.11;"22:30 UTC on the 10th is the 11th"];
     .qunit.assertEquals[r 1;2026.03.10 2026.03.10;"21:59 is still the 10th"];
     .qunit.assertEquals[r 2;2026.03.10 2026.03.10;"a window ending exactly at the roll stays before it"];
     .qunit.assertEquals[r 3;2026.03.10 2026.03.11;"and one that crosses it takes both"];
-    .qunit.assertEquals[.qetl.io.partition_span[2026.03.10D22:30;2026.03.10D22:31;0D];2026.03.10 2026.03.10;"UTC again once the calendar is put back"]};
+    .qunit.assertEquals[.qetl.io.partition_span[2026.03.10D22:30;2026.03.10D22:31];2026.03.10 2026.03.10;"UTC again once the calendar is put back"]};
 
 .qt.qetl.io.partition_span.test_a_roll_that_moves_with_daylight_saving_is_followed:{[t]
-    f:{[] (.qetl.io.partition_span[2026.07.15D20:30;2026.07.15D21:30;0D];
-        .qetl.io.partition_span[2026.01.15D21:30;2026.01.15D22:30;0D];
-        .qetl.io.partition_span[2026.07.15D21:00;2026.07.15D21:01;0D];
-        .qetl.io.partition_span[2026.01.15D21:00;2026.01.15D21:01;0D];
-        .qetl.io.partition_span[2026.03.08D21:30;2026.03.08D22:30;0D];
-        .qetl.io.partition_span[2026.11.01D20:30;2026.11.01D22:30;0D])};
+    f:{[] (.qetl.io.partition_span[2026.07.15D20:30;2026.07.15D21:30];
+        .qetl.io.partition_span[2026.01.15D21:30;2026.01.15D22:30];
+        .qetl.io.partition_span[2026.07.15D21:00;2026.07.15D21:01];
+        .qetl.io.partition_span[2026.01.15D21:00;2026.01.15D21:01];
+        .qetl.io.partition_span[2026.03.08D21:30;2026.03.08D22:30];
+        .qetl.io.partition_span[2026.11.01D20:30;2026.11.01D22:30])};
     r:.qt.qetl.io.partition_span.under[.qt.qetl.io.partition_span.ny17;f;::];
     .qunit.assertEquals[r 0;2026.07.15 2026.07.16;"July rolls at 21:00 UTC (EDT)"];
     .qunit.assertEquals[r 1;2026.01.15 2026.01.16;"January rolls at 22:00 UTC (EST)"];
@@ -69,80 +55,145 @@ system "l scripts/jobs/attached_lib.q";
 
 .qt.qetl.io.partition_span.test_an_empty_or_inverted_window_reads_no_partition_not_all:{[t]
     sample:2026.01.01+til 30;
-    skews:(0D;.qetl.io.venue_skew;1D);
     wins:((2026.01.02D10:00;2026.01.02D10:00);(2026.01.02D11:00;2026.01.02D10:00);(2026.01.05D00:00;2026.01.02D00:00));
-    spans:{[wins;skews;i] .qetl.io.partition_span[wins[i div 3] 0;wins[i div 3] 1;skews i mod 3]}[wins;skews] each til 9;
-    .qunit.assertEquals[distinct spans;enlist (0Wd;-0Wd);"the same pair for every empty window and skew"];
-    .qunit.assertFalse[any sample within first spans;"no date is within it"]};
+    spans:{[wins;i] .qetl.io.partition_span[wins[i] 0;wins[i] 1]}[wins] each til 3;
+    .qunit.assertEquals[distinct spans;enlist (0Wd;-0Wd);"the same pair for every empty window"];
+    .qunit.assertFalse[any sample within first spans;"no date is within it"];
+    .qt.qetl.io.partition_span.set_table[`pspan_t;([] date:2026.01.02 2026.01.03; time:2026.01.02D10:00 2026.01.03D10:00)];
+    .qunit.assertEquals[count .qetl.io.hdb_dates[`pspan_t;`time;2026.01.02D10:00;2026.01.02D10:00;first spans];0;"hdb_dates keeps no date of an empty window"];
+    .qt.qetl.io.partition_span.drop_table[`pspan_t]};
 
 .qt.qetl.io.partition_span.test_an_empty_window_reads_no_rows_from_a_source:{[t]
-    tbl:update date:`date$source_time from .qpipe.source.hdb_executions.fixture[];
-    `executions set tbl;
+    `executions set update date:`date$source_time from .qpipe.source.hdb_executions.fixture[];
     h:{[msg] value msg};
     r:@[{.qpipe.source.hdb_executions.query[x;2026.10.09D10:00;2026.10.09D10:00]};h;{[e] e}];
     ![`.;();0b;enlist `executions];
     .qunit.assertEquals[count r;0;"a zero-width window reads nothing, and not every partition"]};
 
-.qt.qetl.io.partition_span.test_null_infinite_and_ill_typed_arguments_are_refused:{[t]
+.qt.qetl.io.partition_span.test_null_infinite_and_ill_typed_bounds_are_refused:{[t]
     lo:2026.01.02D10:00;
     m:"partition_span: a window needs two finite bounds - an unbounded read is refused";
-    {[m;f;a] .qunit.assertThrows[f;a;m;"refused with the message, not widened"]}[m;{.qetl.io.partition_span[x 0;x 1;x 2]}] each ((0Np;lo;0D);(lo;0Np;0D);(-0Wp;lo;0D);(lo;0Wp;0D));
-    .qunit.assertThrows[{.qetl.io.partition_span[x 0;x 1;x 2]};(2026.01.02;lo;0D);"partition_span: the bounds are timestamps";"a date is not a bound"];
-    .qunit.assertThrows[{.qetl.io.partition_span[x 0;x 1;x 2]};(lo;lo+0D01;-0D01);"partition_span: the skew is a non-negative timespan, 0D for none";"a negative skew"];
-    .qunit.assertThrows[{.qetl.io.partition_span[x 0;x 1;x 2]};(lo;lo+0D01;0Nn);"partition_span: the skew is a non-negative timespan, 0D for none";"a null skew"]};
+    {[m;a] .qunit.assertThrows[{.qetl.io.partition_span[x 0;x 1]};a;m;"refused with the message, not widened"]}[m] each ((0Np;lo);(lo;0Np);(-0Wp;lo);(lo;0Wp));
+    .qunit.assertThrows[{.qetl.io.partition_span[x 0;x 1]};(2026.01.02;lo);"partition_span: the bounds are timestamps";"a date is not a bound"]};
 
 .qt.qetl.io.partition_span.test_a_multi_day_window_is_contiguous_and_missing_partitions_are_harmless:{[t]
-    s:.qetl.io.partition_span[2026.01.02D10:00;2026.01.07D10:00;0D];
+    s:.qetl.io.partition_span[2026.01.02D10:00;2026.01.07D10:00];
     .qunit.assertEquals[s;2026.01.02 2026.01.07;"first to last day"];
     / a weekend and a holiday absent from the HDB: the dates it holds within the span are those it has
     held:2026.01.01 2026.01.02 2026.01.05 2026.01.06 2026.01.07 2026.01.08;
     .qunit.assertEquals[held where held within s;2026.01.02 2026.01.05 2026.01.06 2026.01.07;"no error, no row from a partition that is not there"]};
 
 .qt.qetl.io.partition_span.test_a_widened_reader_resolves_partitions_from_its_widened_bounds:{[t]
-    / hdb_vol_book reads [range_from - reach; range_to), and hdb_order_events a look-back window: the span follows what is sent
+    / hdb_vol_book reads [range_from - reach; range_to): the span follows what is sent
     anchor:2026.01.05D00:10;
     reach:.qpipe.source.hdb_vol_book.reach[];
-    .qunit.assertEquals[first .qetl.io.partition_span[anchor-reach;anchor+0D01;0D];`date$anchor-reach;"the look-back's first day is the first partition"];
-    .qunit.assertTrue[(first .qetl.io.partition_span[anchor-reach;anchor+0D01;0D])<first .qetl.io.partition_span[anchor;anchor+0D01;0D];"earlier than the unwidened window's"]};
+    .qunit.assertEquals[first .qetl.io.partition_span[anchor-reach;anchor+0D01];`date$anchor-reach;"the look-back's first day is the first date"];
+    .qunit.assertTrue[(first .qetl.io.partition_span[anchor-reach;anchor+0D01])<first .qetl.io.partition_span[anchor;anchor+0D01];"earlier than the unwidened window's"]};
 
-.qt.qetl.io.partition_span.test_the_default_venue_skew_is_an_hour:{[t]
-    .qunit.assertEquals[.qetl.io.venue_skew;0D01:00:00.000000000;"the one shared default"];
-    .qunit.assertEquals[(.qpipe.source.hdb_executions.skew;.qpipe.source.hdb_flow_segment_stats.skew);(.qetl.io.venue_skew;1D);"a source states its own, overriding where its rows are later"]};
+/ --- the neighbors: kept only when their own range reaches into the window ----------------------------------------------
+
+/ A table held in the root for a test of hdb_dates (a partitioned select's `date` column, in memory).
+.qt.qetl.io.partition_span.set_table:{[name;t] name set t}
+.qt.qetl.io.partition_span.drop_table:{[name] ![`.;();0b;enlist name]}
+
+/ A table of three dates, each holding one `time`: the middle date's is the window's; the others' are `before` and `after`.
+.qt.qetl.io.partition_span.three:{[before;after] ([] date:2026.01.01 2026.01.02 2026.01.03; time:(before;2026.01.02D12:00;after))}
+
+.qt.qetl.io.partition_span.dates_of:{[t;lo;hi]
+    .qt.qetl.io.partition_span.set_table[`pspan_t;t];
+    r:.qetl.io.hdb_dates[`pspan_t;`time;lo;hi;.qetl.io.partition_span[lo;hi]];
+    .qt.qetl.io.partition_span.drop_table[`pspan_t];
+    r}
+
+.qt.qetl.io.partition_span.test_a_window_inside_one_day_reads_one_partition_when_the_neighbors_are_outside:{[t]
+    d:.qt.qetl.io.partition_span.dates_of[.qt.qetl.io.partition_span.three[2026.01.01D23:59:59;2026.01.03D00:00:01];2026.01.02D10:00;2026.01.02D13:00];
+    .qunit.assertEquals[d;enlist 2026.01.02;"neither neighbor reaches into the window: one date, where the blanket day read three"]};
+
+.qt.qetl.io.partition_span.test_a_lower_bound_crossing_adds_the_previous_partition_once:{[t]
+    / the previous date holds a row the venue stamped inside the window (the plant filed it a day early: a negative lag)
+    d:.qt.qetl.io.partition_span.dates_of[.qt.qetl.io.partition_span.three[2026.01.02D10:30;2026.01.03D00:00:01];2026.01.02D10:00;2026.01.02D13:00];
+    .qunit.assertEquals[d;2026.01.01 2026.01.02;"the previous partition, exactly once"]};
+
+.qt.qetl.io.partition_span.test_an_upper_bound_crossing_adds_the_next_partition_once:{[t]
+    / the next date holds a row the venue stamped inside the window (the plant filed it later: a positive lag)
+    d:.qt.qetl.io.partition_span.dates_of[.qt.qetl.io.partition_span.three[2026.01.01D23:59:59;2026.01.02D12:30];2026.01.02D10:00;2026.01.02D13:00];
+    .qunit.assertEquals[d;2026.01.02 2026.01.03;"the next partition, exactly once"];
+    both:.qt.qetl.io.partition_span.dates_of[.qt.qetl.io.partition_span.three[2026.01.02D10:30;2026.01.02D12:30];2026.01.02D10:00;2026.01.02D13:00];
+    .qunit.assertEquals[both;2026.01.01 2026.01.02 2026.01.03;"and both together, each once"]};
+
+.qt.qetl.io.partition_span.test_a_row_just_inside_the_window_keeps_a_neighbor_and_just_outside_drops_it:{[t]
+    lo:2026.01.02D10:00;
+    hi:2026.01.02D13:00;
+    f:{[lo;hi;before;after] count .qt.qetl.io.partition_span.dates_of[.qt.qetl.io.partition_span.three[before;after];lo;hi]};
+    .qunit.assertEquals[f[lo;hi;lo;2026.01.03D00:00];2;"a previous-day row exactly at lo is in the window: its date and the interior"];
+    .qunit.assertEquals[f[lo;hi;lo-1;2026.01.03D00:00];1;"a nanosecond before lo it is not: the interior alone"];
+    .qunit.assertEquals[f[lo;hi;2026.01.01D00:00;hi-1];2;"a next-day row at hi-1 is in the window: read"];
+    .qunit.assertEquals[f[lo;hi;2026.01.01D00:00;hi];1;"and at hi, the exclusive end, it is not"]};
+
+.qt.qetl.io.partition_span.test_nulls_and_a_table_absent_from_a_partition_keep_no_neighbor:{[t]
+    t1:([] date:2026.01.01 2026.01.01 2026.01.02 2026.01.03; time:(0Np;0Np;2026.01.02D12:00;0Np));
+    .qunit.assertEquals[.qt.qetl.io.partition_span.dates_of[t1;2026.01.02D10:00;2026.01.02D13:00];enlist 2026.01.02;"a neighbor of null filter values holds no matching row"];
+    / the neighbors hold no row at all: the table is absent there
+    t2:([] date:enlist 2026.01.02; time:enlist 2026.01.02D12:00);
+    .qunit.assertEquals[.qt.qetl.io.partition_span.dates_of[t2;2026.01.02D10:00;2026.01.02D13:00];enlist 2026.01.02;"no row in a neighbor, no neighbor"];
+    / and a table the HDB does not hold: the interior is kept for the query to answer as it would
+    .qunit.assertEquals[.qetl.io.hdb_dates[`nosuchtable;`time;2026.01.02D10:00;2026.01.02D13:00;2026.01.02 2026.01.02];enlist 2026.01.02;"trapped, not thrown"]};
+
+.qt.qetl.io.partition_span.test_the_interior_of_a_multi_day_window_is_always_kept:{[t]
+    t1:([] date:2026.01.01+til 6; time:2026.01.01D00:00:00+0D01*til 6);
+    .qt.qetl.io.partition_span.set_table[`pspan_t;t1];
+    r:.qetl.io.hdb_dates[`pspan_t;`time;2026.01.02D10:00;2026.01.05D10:00;.qetl.io.partition_span[2026.01.02D10:00;2026.01.05D10:00]];
+    .qt.qetl.io.partition_span.drop_table[`pspan_t];
+    .qunit.assertEquals[r;2026.01.02 2026.01.03 2026.01.04 2026.01.05;"every date the span names, though midnight rows are before lo; neighbors out"]};
+
+.qt.qetl.io.partition_span.test_a_lag_beyond_one_day_is_not_found:{[t]
+    / the limit the blanket day shared: a row two partitions from where its filter time puts it
+    t1:([] date:2026.01.04; time:enlist 2026.01.02D11:00);
+    .qunit.assertEquals[.qt.qetl.io.partition_span.dates_of[t1;2026.01.02D10:00;2026.01.02D13:00];enlist 2026.01.02;"not in the span or a neighbor: not read"]};
 
 .qt.qetl.io.partition_span.test_a_trace_still_shows_the_window_and_the_span:{[t]
     orig:.qetl.query.run;
     `.qetl.query.run set {[spec;f] `.qt.qetl.io.partition_span.spec set spec; 0};
-    .qetl.source.ipc_span[{[m] 0};{[a;b;s] 0};2026.01.02D10:00;2026.01.02D11:00;0D];
+    .qetl.source.ipc_span[{[m] 0};{[a;b;s;p] 0};2026.01.02D10:00;2026.01.02D11:00];
     `.qetl.query.run set orig;
     sh:.qt.qetl.io.partition_span.spec`shown;
     .qunit.assertEquals[sh;`range_from`range_to`span!(2026.01.02D10:00;2026.01.02D11:00;2026.01.02 2026.01.02);"range_from and range_to are logged, and so is the span"];
-    .qunit.assertEquals[.qt.qetl.io.partition_span.spec`args;(2026.01.02D10:00;2026.01.02D11:00;2026.01.02 2026.01.02);"and the HDB is sent the dates as an argument"]};
+    .qunit.assertEquals[3#.qt.qetl.io.partition_span.spec`args;(2026.01.02D10:00;2026.01.02D11:00;2026.01.02 2026.01.02);"the HDB is sent the dates as an argument"];
+    .qunit.assertTrue[100h=type last .qt.qetl.io.partition_span.spec`args;"and the pruning lambda, which names nothing of this tree's"]};
 
-/ --- a row just inside the skew is read; one beyond it is the one way data is lost ---------------------------------------
+.qt.qetl.io.partition_span.test_a_logged_query_renders_with_the_pruning_lambda_among_its_arguments:{[t]
+    .qetl.log.queries 1b;
+    r:@[{(1b;.qt.support.captured_log[0b;x])};{.qetl.source.ipc_span[{value x};{[a;b;s;p] ([] x:s)};2026.01.02D10:00;2026.01.02D11:00]};{[e] (0b;e)}];
+    .qetl.log.queries 0b;
+    .qunit.assertTrue[first r;"the line is logged, not thrown over a lambda argument"];
+    .qunit.assertEquals[count last r;1;"one line"]};
 
-.qt.qetl.io.partition_span.test_a_row_just_inside_the_skew_is_read_and_one_beyond_it_is_not:{[t]
-    / the venue stamped the row the instant before the window's end; the plant stamped it `skew` later, a day on
-    lo:2026.01.02D20:00;
-    hi:2026.01.02D23:30;
-    s:.qpipe.source.hdb_executions.skew;
-    st:hi-1;
+.qt.qetl.io.partition_span.test_the_pruning_lambda_names_no_global_of_this_tree:{[t]
+    / it is sent to an HDB that runs plain q: nothing of .qetl may appear in its text, nor in the lambda it builds inside
+    txt:string .qetl.io.hdb_dates;
+    .qunit.assertFalse[any txt like "*.qetl*";"a self-contained lambda"]};
+
+/ --- every row just inside the window is read, whatever the lag -----------------------------------------------------------
+
+.qt.qetl.io.partition_span.test_rows_filed_a_day_either_side_of_their_filter_time_are_read:{[t]
+    lo:2026.01.02D00:10;
+    hi:2026.01.02D23:50;
     row:{[st;d;id] `date`source_time`sym`venue`fill_id`size`price!(d;st;`EURUSD;`a;id;1f;1f)};
-    / f1 is filed exactly skew after its venue stamp (the next partition); f2 a partition further out
-    tbl:(row[st;`date$st+s;`f1];row[st;2026.01.04;`f2]);
+    / f1: stamped late in the window, filed a day on (positive lag a day); f2: stamped early, filed the day before (negative lag);
+    / f3: stamped in the window and filed with it; f4: stamped outside the window, filed inside it (not a match)
+    tbl:(row[hi-1;2026.01.03;`f1];row[lo;2026.01.01;`f2];row[2026.01.02D12:00;2026.01.02;`f3];row[2026.01.03D12:00;2026.01.02;`f4]);
     `executions set tbl;
     r:.qpipe.source.hdb_executions.query[{[m] value m};lo;hi];
     ![`.;();0b;enlist `executions];
-    .qunit.assertEquals[.qetl.io.partition_span[lo;hi;s];2026.01.02 2026.01.03;"the span reaches the partition the plant filed it under"];
-    .qunit.assertEquals[r`fill_id;enlist `f1;"the row filed exactly skew after its venue stamp is read"];
-    .qunit.assertTrue[not 2026.01.04 within .qetl.io.partition_span[lo;hi;s];"a row filed beyond the skew is outside the span, never read: the one way a skewed read drops data"]};
+    .qunit.assertEquals[asc r`fill_id;`f1`f2`f3;"the rows are the window's, from the dates either side that hold them"]};
 
 / --- every sending source: the rows the blanket day returned ------------------------------------------------------------
 
-/ The blanket buffer these sources sent before: a day either side of the UTC dates.
-.qt.qetl.io.partition_span.blanket:{[lo;hi;skew] (-1 1)+`date$(lo;hi-1)}
+/ The blanket buffer these sources sent before: every date from a day before the window's UTC dates to a day after (hdb_dates' stand-in).
+.qt.qetl.io.partition_span.blanket:{[tbl;col;lo;hi;span] d:(-1 1)+`date$(lo;hi-1); d[0]+til 1+d[1]-d 0}
 
 / Shift every timestamp of a source's fixture so its median row is `lead` after `roll`, and file each row under the date the calendar
-/ in force gives its plant time: `time where the table has one, else source_time, half a minute later on every second row (the venue stamps first).
+/ in force gives its plant time: `time where the table has one, else source_time with a lag of -30s, 0 and +30s in turn (the plant stamps before, with and after the venue).
 .qt.qetl.io.partition_span.hdb_table:{[name;roll;lead]
     fx:(.qetl.source.def name)[`fixture][];
     / a source with a supporting input answers a dictionary of tables: its primary one is the table it reads
@@ -152,7 +203,7 @@ system "l scripts/jobs/attached_lib.q";
     d:(roll+lead)-mid;
     shift:{[d;t;c] ![t;();0b;enlist[c]!enlist (+;c;d)]}[d];
     fx:shift/[fx;cols[fx] where 12h=type each value flip fx];
-    fx:$[`time in cols fx; fx; update time:source_time+0D00:00:30*(til count fx) mod 2 from fx];
+    fx:$[`time in cols fx; fx; update time:source_time+0D00:00:30*-1 0 1 (til count fx) mod 3 from fx];
     update date:.qetl.io.scoped_day_of time from fx}
 
 / The source, and the table its query reads on the HDB.
@@ -175,10 +226,10 @@ system "l scripts/jobs/attached_lib.q";
     wins:((lo;hi);(lo;roll);(roll;hi));
     q:(.qetl.source.def name)`query;
     now:@[.qt.qetl.io.partition_span.read_all[q;];wins;{`threw,enlist x}];
-    saved:.qetl.io.partition_span;
-    `.qetl.io.partition_span set .qt.qetl.io.partition_span.blanket;
+    saved:.qetl.io.hdb_dates;
+    `.qetl.io.hdb_dates set .qt.qetl.io.partition_span.blanket;
     then:@[.qt.qetl.io.partition_span.read_all[q;];wins;{`threw,enlist x}];
-    `.qetl.io.partition_span set saved;
+    `.qetl.io.hdb_dates set saved;
     ![`.;();0b;enlist tn];
     `name`same`rows`dates!(name;now~then;.qt.qetl.io.partition_span.rows_of each now;count distinct tbl`date)}
 
@@ -209,10 +260,10 @@ system "l scripts/jobs/attached_lib.q";
     bars:{[lo;hi] r:.qpipe.source.hdb_executions.query[{[m] value m};lo;hi];
         .qetl.transform.apply[`hdb_exec_bars;enlist[`executions]!enlist r]};
     now:bars[lo;hi];
-    saved:.qetl.io.partition_span;
-    `.qetl.io.partition_span set .qt.qetl.io.partition_span.blanket;
+    saved:.qetl.io.hdb_dates;
+    `.qetl.io.hdb_dates set .qt.qetl.io.partition_span.blanket;
     then:@[bars[lo;];hi;{`threw,enlist x}];
-    `.qetl.io.partition_span set saved;
+    `.qetl.io.hdb_dates set saved;
     ![`.;();0b;enlist `executions];
     .qunit.assertTrue[0<count now;"there are bars"];
     .qunit.assertEquals[now;then;"the same bars, column for column"]};
@@ -245,7 +296,7 @@ system "l scripts/jobs/attached_lib.q";
     wins:raze {[s] s+0D00:00 0D00:30 0D17:00 0D21:00 0D21:30 0D22:00 0D23:30}'[starts];
     res:{[cal;root;held;lo]
         hi:lo+0D01;
-        got:.qt.qetl.io.partition_span.under[cal;{[w] .qetl.io.partition_span[w 0;w 1;0D]};(lo;hi)];
+        got:.qt.qetl.io.partition_span.under[cal;{[w] .qetl.io.partition_span[w 0;w 1]};(lo;hi)];
         rows:.qt.qetl.io.partition_span.disk_dates[root;lo;hi];
         (held where held within got;rows)}[cal;root;held] each wins;
     res}
@@ -265,8 +316,8 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertTrue[any 1<count each spring[;0];"windows over a roll take two partitions"]};
 
 .qt.qetl.io.partition_span.test_the_local_and_ipc_paths_read_the_same_rows_from_a_written_hdb:{[t]
-    / the local transport reads the files (a day of skew either side, its own declared buffer); the IPC path reads the dates the helper
-    / names: over the window that crosses the shifted roll, the same rows
+    / the local transport reads the files (a day either side, its own declared buffer); the IPC path reads the dates the helper
+    / maps and prunes: over the window that crosses the shifted roll, the same rows
     root:.qt.qetl.io.partition_span.disk[.qt.qetl.io.partition_span.roll22;2026.03.05D00:00;3];
     lo:2026.03.06D21:30;
     hi:2026.03.06D22:30;
@@ -274,8 +325,8 @@ system "l scripts/jobs/attached_lib.q";
     ts:2026.03.05D00:00+0D00:10*til 3*144;
     mem:.qt.qetl.io.partition_span.under[.qt.qetl.io.partition_span.roll22;{[ts] update date:.qetl.io.scoped_day_of time from ([] time:ts)};ts];
     `iodeals set mem;
-    f:{[from_ts;to_ts;span] `time xasc select time from iodeals where date within span, time>=from_ts, time<to_ts};
-    ipc:.qt.qetl.io.partition_span.under[.qt.qetl.io.partition_span.roll22;{[w] .qetl.source.ipc_span[{[m] value m};w 0;w 1;w 2;0D]};(f;lo;hi)];
+    f:{[from_ts;to_ts;span;prune] ds:prune[`iodeals;`time;from_ts;to_ts;span]; `time xasc select time from iodeals where date in ds, time>=from_ts, time<to_ts};
+    ipc:.qt.qetl.io.partition_span.under[.qt.qetl.io.partition_span.roll22;{[w] .qetl.source.ipc_span[{[m] value m};w 0;w 1;w 2]};(f;lo;hi)];
     ![`.;();0b;enlist `iodeals];
     .qunit.assertEquals[count local;6;"six ten-minute rows in the hour"];
     .qunit.assertEquals[ipc`time;local`time;"the same rows whichever transport serves them"]};

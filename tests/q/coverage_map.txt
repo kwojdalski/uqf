@@ -917,6 +917,7 @@ src/etl/core/once.q	.qetl.once.requested	test_docstring_examples.q
 src/etl/core/once.q	.qetl.once.timeout_from_flags	test_docstring_examples.q,test_once.q
 src/etl/core/once.q	.qetl.once.unowned	test_once.q
 src/etl/core/once.q	.qetl.once.write	test_once.q
+src/etl/core/partition_span.q	.qetl.io.hdb_dates	test_partition_span.q
 src/etl/core/partition_span.q	.qetl.io.partition_span	test_partition_span.q
 src/etl/core/partition_span.q	.qetl.source.ipc_span	test_partition_span.q
 src/etl/core/qsql_text.q	.qetl.qsql.available	test_docstring_examples.q,test_local_source.q,test_qsql_text.q,test_query_log.q,test_source_contract.q,test_stream_poll.q
