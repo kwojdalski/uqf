@@ -61,6 +61,11 @@
 / in any process that loads this file before torq.q - and q's late binding
 / of names is precisely what makes the call-time check cheap.
 
+/ Fields are rendered by .qf.util.full (src/foundation/render.q). A process that loads this file without the
+/ library (the replay and housekeeping scripts, torq_tap) gets that one file here, from UQF_ROOT or the working
+/ directory like every other load, so a logged batch never meets an undefined renderer.
+if[not `full in key `.qf.util; system"l ",$[count r:getenv`UQF_ROOT; r,"/"; ""],"src/foundation/render.q"];
+
 \d .
 
 / Level names, in severity order - the full words, and the only five a log

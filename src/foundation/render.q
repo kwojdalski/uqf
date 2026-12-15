@@ -7,8 +7,8 @@
 / what survived was its column names (#605).
 / .
 / In foundation so the library (dqchecks) and the ETL (the workers' quality
-/ checks) share one. src/etl/core/log.q renders its fields through it, so a
-/ process that loads log.q without the library (torq_tap.q) loads this file first.
+/ checks) share one. src/etl/core/log.q renders its fields through it, and
+/ loads this file itself when the library is not there (torq_tap.q, the replay script).
 
 \d .
 
