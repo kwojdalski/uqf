@@ -39,10 +39,23 @@ def _records(result: Any) -> list[dict[str, Any]]:
     return list(result)
 
 
+#: The ledger statuses the chart draws, as the state each is drawn as. q's
+#: `partial` is a run that ended with work left, which the status files call
+#: `failed`; a `running` one no status file says is going was interrupted.
+_DRAWN = {
+    "completed": "completed",
+    "idle": "idle",
+    "failed": "failed",
+    "partial": "failed",
+    "stopped": "stopped",
+    "running": "abandoned",
+}
+
+
 def _clean(run: dict[str, Any]) -> bool:
     """Whether a run's state may be drawn over its range: a `completed` run that
     did not complete every window it planned covered only some of it."""
-    if run["status"] != "completed":
+    if run["status"] not in ("completed", "idle"):
         return True
     planned, done, failed = (
         run.get(k) for k in ("windows_planned", "windows_completed", "windows_failed")
@@ -63,19 +76,19 @@ def ledger_rows(
             f"the run ledger could not be read ({exc}): only each worker's last run is drawn"
         ]
     known = {str(s.run_id).lower() for s in statuses if s.run_id}
-    held = {(s.worker, s.range_from, s.range_to) for s in statuses}
+    # A dry run's file is not drawn (it wrote nothing), so it must not hide the
+    # real run of the same range either (FE-2).
+    held = {(s.worker, s.range_from, s.range_to) for s in statuses if not s.dry_run}
     rows = []
     for run in runs:
         start, end = _instant(run["range_from"]), _instant(run["range_to"])
         if str(run["run_id"]).lower() in known or (str(run["worker"]), start, end) in held:
             continue
-        if not (start and end) or run["status"] not in ("completed", "failed", "running"):
+        if not (start and end) or run["status"] not in _DRAWN:
             continue
         if not _clean(run):
             continue
-        # A run still `running` that no status file says is going was interrupted
-        # (src/etl/core/run.q): the worker is on another run, or gone.
-        state = "abandoned" if run["status"] == "running" else run["status"]
+        state = _DRAWN[run["status"]]
         rows.append(
             {
                 "worker": str(run["worker"]),

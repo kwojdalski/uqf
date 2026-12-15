@@ -215,3 +215,16 @@ def test_a_fleet_probe_names_the_inspection_login_and_the_process(monkeypatch):
     assert "UQF_FRONTEND_INSPECTION_USER / _PASSWORD" in result.error
     assert "UQF_FRONTEND_GATEWAY_USER" not in result.error
     assert result.error.startswith("process at 127.0.0.1:1"), result.error
+
+
+def test_a_lone_surrogate_is_the_clients_input_error_not_a_gateway_rejection():
+    """FE-7: kola failing to encode our own argument was reported as q
+    rejecting the query (400)."""
+    from uqf_frontend.errors import ValidationFailed
+
+    gw, made = gateway()
+    gw.call("1")
+    made.made[0].fail_next = UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed")
+    with pytest.raises(ValidationFailed, match="cannot be sent"):
+        gw.call("1")
+    assert gw.call("1") == 1
