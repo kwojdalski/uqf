@@ -164,3 +164,8 @@
 .qt.qf.mkt.lob.test_an_additive_sweep_ignores_float_residue_on_the_next_level:{[t]
     r:.qf.mkt.lob_sweep[.qf.mkt.lob_ladder[`ask;enlist 1.1 1.2 1.3;enlist 0.7 0.1 0.4;`additive];0.8];
     .qunit.assertEquals[(first r`worst;first r`levels);(1.2;2);"two levels fill 0.8 (#3519)"]};
+
+/ #3538 QL2-3: agg last skipped the dur>0 filter and returned a book that was not in force.
+.qt.qf.mkt.lob.test_agg_last_is_null_when_the_last_book_has_no_duration:{[t]
+    .qunit.assertEquals[.qf.mkt.lob_agg[`last;2 4 5f;3 3 2f];5f;"a book in force: its value"];
+    .qunit.assertTrue[null .qf.mkt.lob_agg[`last;2 4 5f;3 3 0f];"a book past max_age has no duration: null, not 5"]};

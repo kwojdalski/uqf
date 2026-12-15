@@ -29,7 +29,7 @@
     tape:.qf.exec.bench_input[m;`trades];
     if[0=count tape; :.qf.exec.bench_finish[`prev_trade;t;.qf.exec.bench_null t]];
     key_cols:$[q`same_venue; `sym`venue; enlist `sym];
-    found:.qf.exec.bench_asof[t;tape where not null tape`price;key_cols;(t`time)-1;enlist `price;q`max_age];
+    found:.qf.exec.bench_asof[t;tape where (tape`price)>0f;key_cols;(t`time)-1;enlist `price;q`max_age];
     .qf.exec.bench_finish[`prev_trade;t;found`price]};
 
 / The mid at the trade: the mid of the latest book of the instrument at or before the trade (less lag), no older than
@@ -44,7 +44,9 @@
     q:.qf.exec.bench_params[`mid_at_trade;t;m;p];
     .qf.exec.bench_book_params[`mid_at_trade;q];
     found:.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;(t`time)-q`lag;enlist `mid;q`max_age];
-    .qf.exec.bench_finish[`mid_at_trade;t;found`mid]};
+    / a zero or negative mid is no mid: null, not the benchmark (#3538)
+    mid:found`mid;
+    .qf.exec.bench_finish[`mid_at_trade;t;?[mid>0f;mid;0n]]};
 
 / The session VWAP: the size-weighted average price of every public trade of the instrument in the session the trade
 / sits in (.qf.exec.vwap over the prints with a price and a positive size, the rule of every VWAP here). A session is the calendar day,

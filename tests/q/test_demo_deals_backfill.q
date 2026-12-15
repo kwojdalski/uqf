@@ -74,6 +74,21 @@
     .qunit.assertEquals[(r1`windows_completed;before);(3;000b);"the killed run published three days and finished none"];
     .qunit.assertEquals[(r2`state;.qt.qpipe.job.demo_deals_backfill.finished[root]);(`idle;111b);"the re-run had no windows to do, and finished all three"]};
 
+/ #3537 ETL-4: recovery looked only at [range_from;range_to), so a partition past the window that a worker with an
+/ output_reach had written stayed unsorted.
+.qt.qpipe.job.demo_deals_backfill.test_recovery_reaches_as_far_as_the_workers_output_reach:{[t]
+    root:`$":",first system"mktemp -d";
+    saved:(.qetl.io.default;.qetl.job.bounded.worker_cfg `demo_deals_backfill);
+    .qt.qpipe.job.demo_deals_backfill.killed_run[root];
+    .qetl.io.default:.qetl.io.hdb[root;`deal_time];
+    .qetl.job.bounded.worker_cfg[`demo_deals_backfill]:@[saved 1;`output_reach;:;1D];
+    .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;2]];
+    @[.qpipe.job.demo_deals_backfill.run;::;{x}];
+    .qpipe.job.demo_deals_backfill.cleanup[];
+    .qetl.io.default:saved 0;
+    .qetl.job.bounded.worker_cfg[`demo_deals_backfill]:saved 1;
+    .qunit.assertEquals[.qt.qpipe.job.demo_deals_backfill.finished[root];110b;"the window's day and the day its rows reach into are finished, the one beyond is not"]};
+
 .qt.qpipe.job.demo_deals_backfill.test_a_dry_rerun_repairs_nothing:{[t]
     root:`$":",first system"mktemp -d";
     saved:.qetl.io.default;

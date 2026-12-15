@@ -96,6 +96,14 @@
     g:.qetl.uptime.gaps[`fresh_job;now-0D01:00;now];
     .qunit.assertEquals[(exec range_from from g;exec range_to from g);(enlist now-0D01:00;enlist now-0D00:00:40);"the one gap ends where it started: not a gap to now"]};
 
+.qt.qetl.uptime.test_a_job_is_up_while_another_job_of_its_process_started_later:{[t]
+    .qetl.uptime.init_table[];
+    now:.z.p;
+    `etl_stream_uptime insert (first 1?0Ng;`job_a;`proc1;.z.h;.z.i;now-0D00:30;now-0D00:00:10);
+    `etl_stream_uptime insert (first 1?0Ng;`job_b;`proc1;.z.h;.z.i;now-0D00:20;now-0D00:00:10);
+    g:.qetl.uptime.gaps[`job_a;now-0D00:30;now];
+    .qunit.assertEquals[count g;0;"job_a's last beat is recent and its process alive: up to now, though job_b started later (#3537 ETL-12)"]};
+
 .qt.qetl.uptime.test_a_session_that_never_beat_covers_nothing:{[t]
     / started and died before its first beat: started_at = last_seen
     .qt.qetl.uptime.session[`crypto_markout;5;5];

@@ -278,3 +278,20 @@
     r1:.qf.port.throttle[.qf.port.no_alerts[];1#br;2026.01.01D09:00;0D00:05];
     r2:.qf.port.throttle[r1`state;1_br;2026.01.01D09:01;0D00:05];
     .qunit.assertEquals[count r2`alerts;1;"desk B's first breach alerts although desk A's has just alerted"]};
+
+/ #3538 QL-2: an extra measured column (time) joined the breach identity, so the same breach alerted on every tick.
+.qt.qf.port.limits.test_an_extra_measured_column_does_not_defeat_the_throttle:{[t]
+    lim:([] sym:enlist `EURUSD; metric:enlist `base_qty; cap:enlist 1e6);
+    m:{([] time:enlist x; sym:enlist `EURUSD; metric:enlist `base_qty; observed:enlist 2e6)};
+    b1:.qf.port.evaluate[m 2026.01.01D09:00:00;lim];
+    .qunit.assertEquals[cols b1;`sym`metric`observed`cap`severity`utilisation;"evaluate returns its documented columns only"];
+    r1:.qf.port.throttle[.qf.port.no_alerts[];b1;2026.01.01D09:00:00;0D00:05];
+    r2:.qf.port.throttle[r1`state;.qf.port.evaluate[m 2026.01.01D09:00:01;lim];2026.01.01D09:00:01;0D00:05];
+    .qunit.assertEquals[(count r1`alerts;count r2`alerts;count r2`state);1 0 1;"one alert, the next tick quiet, state does not grow"]};
+
+/ #3538 QL-7: two breaches with one identity in a batch both alerted and duplicated the state key.
+.qt.qf.port.limits.test_one_identity_twice_in_a_batch_alerts_once:{[t]
+    br:([] sym:2#`EURUSD; metric:2#`base_qty; observed:2e6 3e6; cap:2#1e6);
+    r:.qf.port.throttle[.qf.port.no_alerts[];br;2026.01.01D09:00:00;0D00:05];
+    .qunit.assertEquals[(count r`alerts;count key r`state);1 1;"one alert, one state key"];
+    .qunit.assertEquals[first exec observed from r`alerts;2e6;"the first row"]};

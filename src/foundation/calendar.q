@@ -157,13 +157,15 @@
 / @return the date `n` business days after `d`
 / @throws error on a null date, an n that is null, negative or not a whole
 /   number, or naming the currencies when no business day lies within ten
-/   years (#2447)
+/   years (#2447), or an n over 36500
 / @eg .qf.px.add_business_days[2026.09.18;2;`EUR`USD;`EUR`USD!(();());`sat`sun]  -> 2026.09.22
 .qf.px.add_business_days:{[d;n;ccys;calendars;weekend]
     d:.qf.px.require_date[`add_business_days;d];
     if[not $[(type n) within -9 -5h; (not null n) and n=floor n; 0b];
         '"add_business_days: n must be a whole number of days, got ",.Q.s1 n];
     if[n<0; '"add_business_days: n must not be negative"];
+    / one step per day: 0W passed the checks above and never returned (#3538)
+    if[n>36500; '"add_business_days: n must not exceed 36500 business days (about a century), got ",string n];
     good:.qf.px.is_business_day[;ccys;calendars;weekend];
     left:n;
     at:d;
@@ -177,8 +179,12 @@
 / @param d a date
 / @param n months to add (negative subtracts)
 / @return the date `n` months on
+/ @throws error when n is not a whole number (a float month count gave a nonsense date, #3538)
 / @eg .qf.px.add_months[2028.01.31;1]  -> 2028.02.29
 .qf.px.add_months:{[d;n]
+    if[not (abs type n) in 5 6 7 8 9h; '"add_months: n must be a whole number of months, got ",.Q.s1 n];
+    if[not all (not null n) and n=floor n; '"add_months: n must be a whole number of months, got ",.Q.s1 n];
+    n:"j"$n;
     target:(`month$d)+n;
     month_start:`date$target;
     month_days:(`date$target+1)-month_start;

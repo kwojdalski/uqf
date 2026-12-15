@@ -58,6 +58,8 @@
 / @eg .qf.mkt.check_market_data_quality[quotes;5]
 .qf.mkt.check_market_data_quality:{[quotes;max_spread_bps]
     .qf.util.require_depth_quotes[`check_market_data_quality;quotes];
+    / a keyed table passed the column check, then `quotes`time` read the key column: bare 'length (#3538)
+    quotes:0!quotes;
     / null sorts below every spread, so a null threshold called every quoted row wide (#2625)
     if[any null max_spread_bps; '"check_market_data_quality: max_spread_bps is null - every quoted row would read `wide"];
     / ONE extraction of the top for every status (#1200): a side whose level 0
@@ -111,7 +113,7 @@
 / @param max_age a gap at or below this is `ok; above it is `stale
 / @return a table sym/last_ts/age/status (`ok` or `stale`), sorted
 /   status-ascending (`stale` sorts before `ok`). A sym with rows but no
-/   timed quote at or before as_of (all times null) is `stale`, with null
+/   timed quote at or before as_of (all null or all after it) is `stale`, with null
 /   last_ts and age (#1277)
 / @throws error if quotes is missing a required column, max_age is null, or as_of is null
 / @eg .qf.mkt.check_stale_quotes[quotes;.z.p;0D00:00:05]
@@ -136,12 +138,10 @@
     / -0Wp and an age that overflows negative, reading `ok (#1277). So null
     / rows are excluded here, and a sym whose rows are ALL untimed is added
     / back with a null last_ts, which is `stale: no timed quote at or before
-    / the cutoff. (Syms with only quotes after the cutoff stay absent.)
+    / the cutoff.
     latest:select last_ts:max time by sym from quotes where not null time, time<=cutoff;
-    / a sym is untimed only when EVERY row of it is: one untimed row beside a sym's quotes after the cutoff
-    / made that sym stale where it belongs absent (#3265)
-    untimed:exec sym from (select all_null:all null time by sym from quotes) where all_null;
-    untimed:untimed except exec sym from latest;
+    / every other sym has no timed quote at or before the cutoff - all untimed, or all after it - so it is stale (#3538)
+    untimed:(distinct quotes`sym) except exec sym from latest;
     result:([] sym:(exec sym from latest),untimed; last_ts:(exec last_ts from latest),(count untimed)#0Np);
     result:update age:cutoff-last_ts from result;
     / a null age (no timed quote) is stale; null>max_age is false, so say so.

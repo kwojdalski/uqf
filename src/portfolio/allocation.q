@@ -515,6 +515,19 @@
 
 / ------------------------------------------------------------- POSITIONS
 
+/ Private: the group-by dictionary of a lots/matches rollup, and the refusal that keeps it honest.
+/ A group_cols without sym over a table of several syms would add different pairs (and a long to a short)
+/ into one qty/price/pnl, the mistake run refuses for `by (#2530, #3538). An empty group_cols is one book,
+/ spelled 0b, the no-by form: `()!()` (and `{x!x} ()`) is a bare 'type on PeachQ.
+/ @private
+.qf.exec.rollup_groups:{[fn;t;group_cols]
+    g:(),group_cols;
+    if[(not `sym in g) & `sym in cols t;
+        syms:distinct t`sym;
+        if[1<count syms;
+            '(string fn),": group_cols without sym would add ",(", " sv string syms)," into one row - add sym to group_cols"]];
+    $[count g; g!g; 0b]}
+
 / The book the open lots add up to: signed quantity and weighted-average
 / price per bucket.
 / .
@@ -529,9 +542,10 @@
 / @param lots a residual table from residual
 / @param group_cols the columns to group by - normally the same `by the lots were matched under
 / @return a table of group_cols plus qty (signed), avg_price and the number of open lots
+/ @throws error when group_cols lacks sym and the lots span several syms
 / @eg exec first qty from .qf.exec.position[.qf.exec.residual[([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; trade_price:enlist 1.0);`fifo];`sym] -> 1000000f
 .qf.exec.position:{[lots;group_cols]
-    ?[lots; (); {x!x} (),group_cols;
+    ?[lots; (); .qf.exec.rollup_groups[`position;lots;group_cols];
         `qty`avg_price`lots!((sum;(*;`side;`qty));
             (%;(sum;(*;`qty;`price));(sum;`qty)); (count;`i))]}
 
@@ -577,9 +591,10 @@
 / @param matches a ledger from allocate
 / @param group_cols the columns to group by
 / @return a table of group_cols plus pnl, qty and the number of matches
+/ @throws error when group_cols lacks sym and the matches span several syms
 / @eg exec first pnl from .qf.exec.summary[.qf.exec.allocate[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#1000000f; trade_price:1.0 2.0);`fifo];enlist `sym] -> 1000000f
 .qf.exec.summary:{[matches;group_cols]
-    ?[matches; (); {x!x} (),group_cols;
+    ?[matches; (); .qf.exec.rollup_groups[`summary;matches;group_cols];
         `pnl`qty`matches!((sum;`pnl);(sum;`qty);(count;`i))]}
 
 / Mark the open lots that no close has explained yet.

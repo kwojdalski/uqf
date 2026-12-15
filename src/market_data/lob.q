@@ -391,8 +391,9 @@
 
 / Reduce values per book to one number. twa weighs each book by its time in
 / force; mean, min, max and p95 (nearest rank) weigh every book in force equally;
-/ last is the value of the last book, the one in force at end. A null value and
-/ a book of no duration are left out of all but last.
+/ last is the value of the last book, the one in force at end, null when that
+/ book has no duration (stale). A null value and a book of no duration are left
+/ out of all but last.
 / @param agg twa, last, mean, min, max or p95
 / @param x the values, one per book, in time order, ending with the book in force at end
 / @param dur each book's time in force (lob_durations)
@@ -403,7 +404,8 @@
     if[not (-11h=type agg) and agg in .qf.mkt.lob_aggs; '"lob_agg: agg must be one of ",", " sv string .qf.mkt.lob_aggs];
     if[not (count x)=count dur; '"lob_agg: x and dur must hold one value per book"];
     x:"f"$x;
-    if[agg=`last; :$[count x; last x; 0n]];
+    / the last book must itself have been in force (dur>0): one older than max_age at window end is stale (#3538)
+    if[agg=`last; :$[(count x) and last dur>0f; last x; 0n]];
     keep:(not null x) and dur>0f;
     v:x where keep;
     d:dur where keep;
@@ -669,7 +671,8 @@
 .qf.mkt.lob_vwap:{[w;book_side;size] exec price from .qf.mkt.lob_sweep[(.qf.mkt.lob_sides w) book_side;size]};
 
 / The books whose arrival is a transition inside the window: in (start, end],
-/ with a book before them to compare against.
+/ with a book before them to compare against - and, for the first, an opening
+/ book no older than max_age at start.
 / @param w the window
 / @param q merged params with start and end
 / @return the row indices
@@ -677,6 +680,11 @@
 .qf.mkt.lob_transitions:{[w;q]
     t:w`time;
     i:where (t>q`start) and t<=q`end;
-    i where i>0};
+    i:i where i>0;
+    / the first transition compares with the opening book, which must be fresh at start: a day-old book describes nothing (#3538)
+    before:t i-1;
+    opening:before<=q`start;
+    stale:(q[`start]-before)>q`max_age;
+    i where not (opening and stale)};
 
 \d .
