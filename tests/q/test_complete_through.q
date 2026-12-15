@@ -206,6 +206,15 @@
     .qunit.assertEquals["P"$f`clipped_to;2026.08.31D00:00;
         "and the file says where the source stops, before the range - idle is not 'all covered' here"]};
 
+.qt.qetl.source.complete_through.test_a_source_with_nothing_complete_records_range_from_not_a_null_clip:{[t]
+    .qt.qetl.source.complete_through.bound:-0Wp;
+    .qt.qetl.source.complete_through.init_live[];
+    .qpipe.job.ct_backfill.run[];
+    f:.qt.qetl.source.complete_through.status_file[];
+    .qunit.assertEquals[f`state;"idle";"nothing was planned"];
+    / -0Wp written as JSON null read as "not clipped": an empty run reported success (#3543)
+    .qunit.assertEquals["P"$f`clipped_to;2026.09.01D00:00;"the clip is where the range starts, an instant"]};
+
 .qt.qetl.source.complete_through.test_an_unclipped_run_records_no_clip:{[t]
     .qt.qetl.source.complete_through.init_live[];
     .qpipe.job.ct_backfill.run[];

@@ -76,7 +76,7 @@
     e:.qt.qpipe.job.pagerduty.sent 0;
     .qunit.assertEquals[e`routing_key;.qt.qpipe.job.pagerduty.key;"the routing key travels in the body"];
     .qunit.assertEquals[e`event_action;"trigger";"a trigger"];
-    .qunit.assertEquals[e`dedup_key;"pagerduty:fx_limit_breach:EURUSD/london/spot/base_qty";"the key is the rule and the identity"];
+    .qunit.assertEquals[e`dedup_key;"pagerduty:fx_limit_breach:EURUSD/london/spot/base_qty/hard";"the key is the rule and the identity"];
     p:e`payload;
     .qunit.assertEquals[p`severity;"critical";"hard maps to critical"];
     .qunit.assertEquals[p`timestamp;"2026-10-09T09:00:00.000Z";"ISO-8601 from the plant's time"];
@@ -95,7 +95,8 @@
     a:.qpipe.job.pagerduty.dedup_key[`fx_limit_breach;first .qt.qpipe.job.pagerduty.breach[enlist `EURUSD;`hard;.qt.qpipe.job.pagerduty.t0]];
     b:.qpipe.job.pagerduty.dedup_key[`fx_limit_breach;first .qt.qpipe.job.pagerduty.breach[enlist `EURUSD;`soft;.qt.qpipe.job.pagerduty.t0+0D01]];
     c:.qpipe.job.pagerduty.dedup_key[`fx_limit_breach;first .qt.qpipe.job.pagerduty.breach[enlist `GBPUSD;`hard;.qt.qpipe.job.pagerduty.t0]];
-    .qunit.assertEquals[a;b;"time, severity and observed value are not part of the identity"];
+    .qunit.assertTrue[not a=b;"a soft and a hard breach on one scope are two incidents, or their reminders flip one incident's severity (#3543)"];
+    .qunit.assertEquals[a;.qpipe.job.pagerduty.dedup_key[`fx_limit_breach;first .qt.qpipe.job.pagerduty.breach[enlist `EURUSD;`hard;.qt.qpipe.job.pagerduty.t0+0D01]];"time is not part of the identity"];
     .qunit.assertTrue[not a=c;"another pair is another incident"];
     .qunit.assertEquals[.qpipe.job.pagerduty.dedup_key[`connections;first .qt.qpipe.job.pagerduty.link[`down;.qt.qpipe.job.pagerduty.t0]];`$"pagerduty:connections:LMAX";"a link is its venue"]};
 
@@ -132,7 +133,7 @@
     .qunit.assertEquals[.qpipe.job.pagerduty.sweep r+0D00:11;1;"clear_after of silence resolves it"];
     .qpipe.job.pagerduty.flush r+0D00:11;
     last_call:.qt.qpipe.job.pagerduty.sent -1+count .qt.qpipe.job.pagerduty.calls;
-    .qunit.assertEquals[(last_call`event_action;last_call`dedup_key);("resolve";"pagerduty:fx_limit_breach:EURUSD/london/spot/base_qty");"a resolve for the breach's own key"];
+    .qunit.assertEquals[(last_call`event_action;last_call`dedup_key);("resolve";"pagerduty:fx_limit_breach:EURUSD/london/spot/base_qty/hard");"a resolve for the breach's own key"];
     .qunit.assertEquals[.qpipe.job.pagerduty.sweep r+0D01;0;"and it is resolved once"]};
 
 .qt.qpipe.job.pagerduty.test_the_clear_window_covers_the_publishers_reminder_period:{[t]
@@ -262,7 +263,7 @@
     row:first .qt.qpipe.job.pagerduty.rows[];
     .qunit.assertEquals[row`status;`dry_run;"recorded as a dry run"];
     e:.j.k row`event;
-    .qunit.assertEquals[(e`event_action;e`dedup_key);("trigger";"pagerduty:fx_limit_breach:EURUSD/london/spot/base_qty");"with the event it would send"];
+    .qunit.assertEquals[(e`event_action;e`dedup_key);("trigger";"pagerduty:fx_limit_breach:EURUSD/london/spot/base_qty/hard");"with the event it would send"];
     .qunit.assertEquals[(e`payload)`severity;"critical";"payload included"];
     .qunit.assertTrue[not `routing_key in key e;"and never a routing key"]};
 
@@ -296,3 +297,25 @@
     .qpipe.job.pagerduty.on_batch[`fx_limit_breach;.qt.qpipe.job.pagerduty.breach[enlist `EURUSD;`hard;.z.p]];
     .qpipe.job.pagerduty.on_timer[];
     setenv[`UQF_PAGERDUTY_DRY_RUN;""];}
+
+.qt.qpipe.job.pagerduty.test_a_slash_in_an_identity_value_cannot_collide_with_the_separator:{[t]
+    f:{[sym;book] .qpipe.job.pagerduty.dedup_key[`fx_limit_breach;(first .qt.qpipe.job.pagerduty.breach[enlist `X;`hard;.qt.qpipe.job.pagerduty.t0]),`sym`book!(sym;book)]};
+    .qunit.assertTrue[not (f[`$"EUR/USD";`london])=f[`EUR;`$"USD/london"];"EUR/USD+london is not EUR+USD/london (#3543)"]};
+
+.qt.qpipe.job.pagerduty.test_a_large_number_keeps_its_digits:{[t]
+    .qunit.assertEquals[.qpipe.job.pagerduty.num 123456789.12;"123456789.12";"not 1.234568e+08 (#3543)"];
+    .qunit.assertEquals[.qpipe.job.pagerduty.num 2000000f;"2000000";"a whole float"]};
+
+.qt.qpipe.job.pagerduty.test_a_long_summary_is_never_cut_inside_a_character:{[t]
+    s:1023#"a",(`char$195 169);  / 1023 bytes, then a 2-byte character that would straddle the 1024 limit
+    c:.qpipe.job.pagerduty.clip s;
+    .qunit.assertEquals[count c;1023;"the straddling character is dropped whole (#3543)"];
+    .qunit.assertEquals[count .qpipe.job.pagerduty.clip 2000#"a";1024;"plain text is cut at 1024"]};
+
+.qt.qpipe.job.pagerduty.test_a_dropped_alert_does_not_suppress_the_next_try:{[t]
+    .qt.qpipe.job.pagerduty.ready[];
+    t0:.qt.qpipe.job.pagerduty.t0;
+    .qt.qpipe.job.pagerduty.script:enlist "HTTP/1.1 400 Bad Request\r\n\r\n{}";
+    .qpipe.job.pagerduty.on_batch[`connections;.qt.qpipe.job.pagerduty.link[`down;t0]];
+    .qunit.assertEquals[count .qpipe.job.pagerduty.pending;0;"the 400 was dropped"];
+    .qunit.assertEquals[.qpipe.job.pagerduty.ingest[`connections;.qt.qpipe.job.pagerduty.link[`down;t0+0D00:01];t0+0D00:01];1;"and the same trigger a minute later is queued, not collapsed (#3543)"]};

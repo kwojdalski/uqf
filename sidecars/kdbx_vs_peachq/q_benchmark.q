@@ -99,7 +99,8 @@
     $[98h=t; (cols x;.qpipe.source.q_benchmark.child.canon each value flip x);
       99h=t; (.qpipe.source.q_benchmark.child.canon key x;.qpipe.source.q_benchmark.child.canon value x);
       0h=t; .qpipe.source.q_benchmark.child.canon each x;
-      (abs t) in 8 9h; "j"$1e6*x;
+      / 1e6*x saturates a long above about 9.2e12: those keep their float, so two large answers do not hash alike (#3543)
+      (abs t) in 8 9h; {[v] i:(null v) or 9e12>abs v; (i;"j"$1e6*?[i;v;0f];?[i;0f;v])} x;
       (abs t) within 20 76h; `$string x;
       (t>0) and t<20; `#x;
       t>99h; string x;

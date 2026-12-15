@@ -82,7 +82,18 @@
 .qpipe.source.hdb_lob_book.query:{[h;range_from;range_to]
     r:.qetl.source.ipc_span[h;.qpipe.source.hdb_lob_book.rows;range_from-.qpipe.source.hdb_lob_book.reach[];range_to];
     before:r[`source_time]<range_from;
-    `market_data`books_before!(r where not before;r where before)}
+    win:r where not before;
+    `market_data`books_before!($[count win; win; .qpipe.source.hdb_lob_book.in_force[r where before;range_from]];r where before)}
+
+/ The book in force when a window with no book of its own opens: for each (sym; source), its newest book before range_from, if it is no older than
+/ the staleness limit (.qpipe.transform.lob_measure.max_age). Offered as the window's primary input, with its own source_time, so the transform runs
+/ and publishes the hour-start rows; a window with books is not given any (#3543). It is the history the query already read, so nothing more is read.
+/ @param before the books before the window, by source_time
+/ @param range_from the window's start
+/ @return the books in force at range_from, by source_time
+.qpipe.source.hdb_lob_book.in_force:{[before;range_from]
+    fresh:select from before where source_time>=range_from-.qpipe.transform.lob_measure.max_age;
+    `source_time xasc select from fresh where source_time=(max;source_time) fby ([] sym;source)}
 
 / The instant through which the HDB holds the books: its newest book's source stamp, capped by its newest partition's date (#3342), -0Wp when it holds none.
 / @param h an open handle to the HDB
