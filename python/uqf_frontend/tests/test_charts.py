@@ -206,6 +206,17 @@ def test_an_empty_curve_over_a_given_window_says_old_fills_are_not_reached():
     assert unbounded["notes"] == ["no markout rows in this window"], "no window given"
 
 
+def test_a_curve_over_a_given_window_says_it_may_be_the_recent_part_alone():
+    """FRONT2-4 (#3239): a window straddling the policy's span drew only its recent
+    part and looked whole; the note is on every curve over a given window."""
+    gw = TableGateway({"fx_markout": markout_fixture()})
+    windowed = client(gw).post(
+        "/charts/markout_curve", json={"range_from": "2020-01-01T00:00:00+00:00"}
+    )
+    assert any("recent part alone" in n for n in windowed.json()["notes"])
+    assert client(gw).post("/charts/markout_curve", json={}).json()["notes"] == []
+
+
 def test_a_bad_timestamp_is_refused_by_the_catalogs_coercion():
     gw = TableGateway({"fx_markout": markout_fixture()})
     r = client(gw).post("/charts/markout_curve", json={"range_from": "2026-11-03 10:00"})

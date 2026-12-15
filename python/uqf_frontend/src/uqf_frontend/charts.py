@@ -381,13 +381,14 @@ def _markout_read(sources: Sources, p: MarkoutParams) -> Read:
     return Read({"markout": frame}, truncated=cut is not None, notes=[cut] if cut else [])
 
 
-#: Said beside an empty curve over a window the caller gave (FRONT2-4): the gateway
+#: Said beside a curve over a window the caller gave, empty or not (FRONT2-4): the gateway
 #: windows every read on `time` - a markout row's fill + horizon - by the query
 #: policy's span, and a horizon may be negative, so no `time` bound can be derived
 #: from `source_time` here. Fills older than that span cannot be charted yet.
 _OLD_FILLS = [
     "markout reads are windowed on time (fill + horizon) by the query policy's span: "
-    "fills older than that span are not reached by this chart"
+    "fills older than that span are not reached by this chart, so a window reaching past it "
+    "is drawn from its recent part alone"
 ]
 
 
@@ -440,6 +441,8 @@ def _markout_build(read: Read, p: MarkoutParams, cap: int) -> Built:
         points += curve.height
         shown += 1
     notes = [f"{dropped} venue(s) left out to stay under {cap} points"] if dropped else []
+    # a window past the policy span draws its recent part alone and looks whole (FRONT2-4)
+    notes += _OLD_FILLS if p.range_from else []
     return Built(fig, points, truncated=bool(dropped), notes=notes)
 
 
