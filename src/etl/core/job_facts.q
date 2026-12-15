@@ -176,10 +176,10 @@
     outs:o where (o:(),decl`outputs) in .qetl.plant.names[];
     if[0=count outs; :()];
     {[who;job;outs;r]
-        {[who;job;outs;reg;j]
+        {[who;outs;reg;j]
             if[(j in .qetl.job.stream.defined[]) and not `owns in key first reg j;
                 if[count t:outs inter (),.qetl.job.stream.def[j]`outputs;
-                    'who," publishes onto ",string[first t],", which ",string[j]," also publishes onto and reads back as its own output - declare owns on ",string[j]," first, so it does not take this job's rows for its own"]]}[who;job;outs;get r] each (key get r) except job}[who;job;outs] each .qetl.job.stream.owning_registries;
+                    'who," publishes onto ",string[first t],", which ",string[j]," also publishes onto and reads back as its own output - declare owns on ",string[j]," first, so it does not take this job's rows for its own"]]}[who;outs;get r] each (key get r) except job}[who;job;outs] each .qetl.job.stream.owning_registries;
     }
 
 / The rows of a batch on a job's output table that are its own: those matching
