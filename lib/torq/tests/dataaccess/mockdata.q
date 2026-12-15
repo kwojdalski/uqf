@@ -8,7 +8,7 @@ params:([proctype:`hdb`rdb]
  );
 
 generatehdb:{[x]
-  .lg.o[`mockdata;"generating mock hdb"];
+  .lg.o[`mockdata;"generating mock hdb"];  
   x:updatehdbdir x;
   setondisk[x].'exec .getrange[partitiontype]'[til n]from x;
   loadhdb x`hdbdir;

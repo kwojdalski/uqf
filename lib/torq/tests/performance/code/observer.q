@@ -18,7 +18,7 @@
   if[batch in `defaultbatch`memorybatch`immediate;neg[.observer.stphandle] @/: ((set;`.eodtime.dailyadj;0D00:00:00);(`setup;batch);(::))];
   if[`vanillabatch~batch;.observer.tphandle(system;.observer.tpreset)];
   if[`tickbatch~batch;.observer.kxhandle(system;.observer.tickreset)];
-
+  
   // Tell the feed to start publishing and add to the list of completed scenarios
   neg[.observer.feedhandle] @/: ((`.feed.run;::);(::));
   .observer.completed,:enlist batch,mode;
@@ -70,7 +70,7 @@
 
   // Get high-level stats per second with bulk multiplier
   seconds:$[`bulk=last scenario;.observer.bulkrows;1]*select count i by time.second from midtab;   // 1_???
-
+  
   // Conglomerate transit time stats into a keyed table and grab message per second data from table and return
   stats1:`stats xcols update stats:`med`avg`max`drift,batching:first scenario,mode:last scenario from cl !/: vals,enlist drift;
   stats2:select maxmps:max x,medmps:med x,avgmps:avg x,batching:first scenario,mode:last scenario from seconds;
@@ -87,7 +87,7 @@
   .observer.stphandle:.servers.gethandlebytype[`segmentedtickerplant;`any];
   .observer.tphandle:.servers.gethandlebytype[`tickerplant;`any];
   .observer.kxhandle:.servers.gethandlebytype[`tick;`any];
-
+  
   // If auto-run is on, begin tests
   if[.observer.autorun;.observer.startrun[]];
  };

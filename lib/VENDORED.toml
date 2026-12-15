@@ -26,14 +26,13 @@
 
 [tree.torq]
 upstream = "https://github.com/DataIntellectTech/TorQ"
-commit = "a6cee6cef5f7e495c984d26193f3c3fb59ed60c0"
+commit = "d9c2ec104f9285df9259daa7fc2011c8b56f5e30"
 license = "MIT"
 license_file = "LICENSE-torq"
 renames = { "LICENSE" = "LICENSE-torq" }
-upstream_tree = "626685d3d74d201bdb3fca8967e906b1bce19f50"
-files = 810
-digest = "sha256:52098ecc111ec59427b57cf4b7c0b46668dba4cc1155c67b6a9e04f1fbb17ada"
-drift_digest = "sha256:c0a479a31d0f9082b5da7255d5fda3c97585550d094c8b91b6f7a311cfac0310"
+upstream_tree = "089e69124ffd55f365d570a3c0f9804476f9b145"
+files = 847
+digest = "sha256:396c4b8d9bb948c2267fd0aa07acbab2b4b416bf623f0e63d8e86cda36a477ae"
 
 [tree.torq-finance-starter-pack]
 upstream = "https://github.com/DataIntellectTech/TorQ-Finance-Starter-Pack"

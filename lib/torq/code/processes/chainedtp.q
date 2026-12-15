@@ -1,4 +1,4 @@
-/ Chained tickerplant
+/ Chained tickerplant 
 
 /- subscribers use this to determine what type of process they are talking to
 tptype:`chained;
@@ -6,7 +6,7 @@ tptype:`chained;
 /- functions used by subscribers
 tablelist:{.stpps.t}
 
-/- subscribers who want to replay need this info
+/- subscribers who want to replay need this info 
 subdetails:{[tabs;instruments]
   r:.ctp.sub[tabs;instruments];
   /- reshape dict, make sure logfilelist is an empty list if no log file
@@ -18,9 +18,9 @@ subdetails:{[tabs;instruments]
 /- user defined variables
 tickerplantname:@[value;`tickerplantname;`tickerplant1];        /- list of tickerplant names to try and make a connection to
 pubinterval:@[value;`pubinterval;0D00:00:00];                   /- publish batch updates at this interval
-tpconnsleep:@[value;`tpconnsleep;10];                           /- number of seconds between attempts to connect to the source tickerplant
+tpconnsleep:@[value;`tpconnsleep;10];                           /- number of seconds between attempts to connect to the source tickerplant   
 createlogfile:@[value;`createlogfile;0b];                       /- create a log file
-logdir:@[value;`logdir;`:tplogs];                     		/- hdb directory containing tp logs
+logdir:@[value;`logdir;`:tplogs];                     		/- hdb directory containing tp logs 
 subscribeto:@[value;`subscribeto;`];                            /- list of tables to subscribe for
 subscribesyms:@[value;`subscribesyms;`];                        /- list of syms to subscription to
 replay:@[value;`replay;0b];                                     /- replay the tickerplant log file
@@ -30,7 +30,7 @@ tpcheckcycles:@[value;`tpcheckcycles;0W];                       /- specify the n
 
 tph:0N;								/- setting tickerplant handle to null
 .u.icounts:.u.jcounts:(`symbol$())!0#0,();    /- initialise icounts & jcounts dict
-.u.i:.u.j:0;
+.u.i:.u.j:0;			
 /- clears log
 clearlog:{[lgfile]
   if[not type key lgfile;:()];
@@ -58,7 +58,7 @@ openlog:{[lgfile]
   /- restore upd
   @[`.;`upd;:;updold];
 
-  /- check if log file is corrupt
+  /- check if log file is corrupt 
   if[0<=type .u.i;
     .lg.e[`openlog;"log file : ",(string lgfile)," is corrupt. Please remove and restart."]];
 
@@ -76,7 +76,7 @@ subscribe:{[]
       refreshtp @[tph;".u.d";.z.D];
       .lg.o[`subscribe;"subscribing to ", string subproc`procname];
       r:.sub.subscribe[subscribeto;subscribesyms;schema;replay;subproc];
-      if[`d in key r;.u.d::r[`d]];
+      if[`d in key r;.u.d::r[`d]]; 
       if[(`icounts in key r) & (not createlogfile); /- dict r contains icounts & not using own logfile
 	subtabs:$[subscribeto~`;key r`icounts;subscribeto],();
 	.u.jcounts::.u.icounts::$[0=count r`icounts;()!();subtabs!enlist [r`icounts]subtabs];
@@ -180,9 +180,9 @@ sub:{[subtabs;subsyms]
 /- publishes all tables then clears them, pass on .u.end to subscribers
 end:{[d]
   .lg.o[`end;"end of day invoked"];
-  /- publish and clear all the tables
+  /- publish and clear all the tables 
   .ctp.publishalltables[];
-  /- roll over the log you need a new log for next days data
+  /- roll over the log you need a new log for next days data 
   .ctp.refreshtp[d+1];
   /- push endofday messages to subscribers
   (neg union[@[value;(`.stpps.allsubhandles;`);()]; @[{union/[(value x)[;;0]]};`.u.w;()]])@\:(`.u.end;d)
@@ -194,13 +194,13 @@ end:{[d]
 if[not `upd in key `.; upd:.ctp.upd];
 
 /- pubsub must be initialised sooner to enable tickerplant replay publishing to work
-.ps.initialise[];
+.ps.initialise[];                                                                   
 
-/- check if tickerplant is available and if not exit with error
+/- check if tickerplant is available and if not exit with error 
 .servers.startupdepnamecycles[.ctp.tickerplantname;.ctp.tpconnsleep;.ctp.tpcheckcycles];
 
 /- subscribe to tickerplant
-.ctp.subscribe[];
+.ctp.subscribe[]; 
 
 /- add subscribed table schemas to .ctp.tableschemas, used in cleartables
 .ctp.tableschemas:{x!(0#)@'value@'x} (),$[any null .ctp.subscribeto;tables[`.];.ctp.subscribeto];

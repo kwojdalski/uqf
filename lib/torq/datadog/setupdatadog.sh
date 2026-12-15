@@ -21,12 +21,12 @@ if [[ ! -f $processfile ]];then
       fi
     done
     echo "All processes to be monitored added to process.yaml file from $input"
-  else
+  else 
 #If the datadog column is not present all processes are added
     cut -d "," -f4 "$input" | sed '1d' | while read line; do
       printf -- "- name: `echo "$line" | tr a-z A-Z`\n  search_string: ['$line']\n  exact_match: False\n" >> $processfile
     done
-    echo "All processes added to process.yaml from $input"
+    echo "All processes added to process.yaml from $input"  
   fi
 else
   echo "$processfile already exists, no changes were made to avoid duplication."
@@ -48,3 +48,4 @@ process_config:
  enabled: \"true\"" >> $datadogfile
   echo "Datadog.yaml file is now enabled to send data through port $DOGSTATSD_PORT"
 fi
+

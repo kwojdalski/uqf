@@ -15,12 +15,10 @@
 / adjustment, less rolltimeoffset. src/ may not read TorQ, so the launchers (and the tests) load this:
 / it fills the hooks .qetl.io.use_calendar calls. The functions are TorQ's, loaded from the vendored
 / tree over its own timezone table (lib/torq/config/tzinfo, what .tz.t holds in a TorQ process) for
-/ the roll zone the stack's writer_state named - with one change. TorQ's adjtime asks the table at
-/ .z.p, not at the instant it is given: right for a live stack, which files each row as it arrives,
-/ so the adjustment at the row and at the clock are one. A backfill files rows of other days, and
-/ the adjustment of THEIR instant is the one the live stack used for them; asking at .z.p applied
-/ today's DST offset to every date and misfiled the hour after the roll half the year (#3249). So
-/ adjtime is replaced with the same lookup at each instant. With no zone named (an older
+/ the roll zone the stack's writer_state named. Since TorQ 6.0 getday and getroll ask the table
+/ (through .tz.lg and .tz.gl, from timezone.q) at the instant they are given, not at .z.p, which is
+/ what a backfill needs: it files rows of other days under the adjustment of THEIR instant (#3249).
+/ With no zone named (an older
 / writer_state), the one adjustment reported is all there is, and it applies everywhere. A row is
 / then filed by the roll the STP made before it (.qdev.calendar.day), not by getday at the row: the
 / two differ for an hour on the days the roll zone's clock changes (#3373).
@@ -30,7 +28,7 @@
 .qdev.calendar.zone_rows:{[zone]
     f:"lib/torq/config/tzinfo";
     if[()~key hsym `$f; '"calendar: ",f," not found - run from the repository root"];
-    rows:select timezoneID, gmtDateTime, adjustment from (get hsym `$f) where timezoneID=zone;
+    rows:select timezoneID, gmtDateTime, adjustment, localDateTime from (get hsym `$f) where timezoneID=zone;
     if[0=count rows; '"calendar: roll zone ",string[zone]," is not in ",f];
     `gmtDateTime xasc rows}
 
@@ -44,27 +42,24 @@
     f:"lib/torq/code/common/eodtime.q";
     if[()~key hsym `$f; '"calendar: ",f," not found - run from the repository root"];
     roll:$[null zone;
-        ([] timezoneID:enlist `uqf_roll; gmtDateTime:enlist 1970.01.01D00:00:00.000000000; adjustment:enlist `timespan$adj_ns);
+        ([] timezoneID:enlist `uqf_roll; gmtDateTime:enlist 1970.01.01D00:00:00.000000000; adjustment:enlist `timespan$adj_ns; localDateTime:enlist 1970.01.01D00:00:00.000000000+`timespan$adj_ns);
         update timezoneID:`uqf_roll from .qdev.calendar.zone_rows zone];
-    `.tz.t set roll,([] timezoneID:enlist `uqf_data; gmtDateTime:enlist 1970.01.01D00:00:00.000000000; adjustment:enlist 0D);
+    / timezone.q (.tz.lg, .tz.gl) reads its table through TorQ's .proc.getconfigfile: point that at tzinfo for the load
+    if[not `lg in key `.tz;
+        g:@[value;`.proc.getconfigfile;::];
+        `.proc.getconfigfile set {[x] enlist `:lib/torq/config/tzinfo};
+        system "l lib/torq/code/common/timezone.q";
+        $[g~(::); ![`.proc;();0b;enlist `getconfigfile]; `.proc.getconfigfile set g]];
+    `.tz.t set roll,([] timezoneID:enlist `uqf_data; gmtDateTime:enlist 1970.01.01D00:00:00.000000000; adjustment:enlist 0D; localDateTime:enlist 1970.01.01D00:00:00.000000000);
     `.eodtime.rolltimeoffset set `timespan$offset_ns;
     `.eodtime.rolltimezone set `uqf_roll;
     `.eodtime.datatimezone set `uqf_data;
     system "l ",f;
-    `.eodtime.adjtime set .qdev.calendar.adjustment_at;
     (::)}
-
-/ The roll zone's adjustment at each instant: TorQ's adjtime, asked at the instant rather than at .z.p.
-/ @param p a timestamp or a list of them (UTC)
-/ @return the adjustment, one per instant
-.qdev.calendar.adjustment_at:{[p]
-    r:exec adjustment from aj[`timezoneID`gmtDateTime;([] timezoneID:count[p,()]#.eodtime.rolltimezone; gmtDateTime:p,());.tz.t];
-    $[0>type p; first r; r]}
 
 / The rolls a TorQ STP makes from a week before `a` until the first after `b`, each computed
 / as the STP computes it: .eodtime.getroll at the roll before, so with the roll zone's
-/ adjustment in force at THAT roll (eodtime.q's adjtime reads .z.p, and the STP asks it at
-/ the instant it rolls). A seed a week back has settled onto the stack's own rolls well
+/ adjustment in force at THAT roll (the STP asks it at the instant it rolls). A seed a week back has settled onto the stack's own rolls well
 / before `a`, so the answer does not depend on how far back the batch reaches.
 / @param a the earliest instant to cover (UTC)
 / @param b the latest instant to cover (UTC)

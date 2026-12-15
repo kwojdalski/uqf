@@ -29,22 +29,22 @@ reducesubs:{[tabs;utabs;instrs;proc]
   // if asking for all tables, subscribe to the full list available from the publisher
   subtabs:$[tabs~`;utabs;tabs],();
   .lg.o[`subscribe;"attempting to subscribe to ",(","sv string subtabs)," on handle ",string proc`w];
-
+ 
   // if the process has already been subscribed to
   if[not instrs~`; instrs,:()];
   s:select from SUBSCRIPTIONS where ([]procname;proctype;w)~\:proc, table in subtabs,instruments~\:instrs, active;
   if[count s;
     .lg.o[`subscribe;"already subscribed to specified instruments from  ",(","sv string s`table)," on handle ",string proc`w];
     subtabs:subtabs except s`table];
-
+ 
   // if the requested tables aren't available, ignore them and log a message
   if[count errtabs:subtabs except utabs;
     .lg.o[`subscribe;"tables ",("," sv string errtabs)," are not available to be subscribed to, they will be ignored"];
     subtabs:subtabs inter utabs;];
-
+ 
   // return a dict of the reduced subscriptions
   :`subtabs`errtabs`instrs!(subtabs;errtabs;instrs)
- }
+ } 
 
 createtables:{
   // x is a list of pairs (tablename; schema)
@@ -56,7 +56,7 @@ createtables:{
 replay:{[tabs;realsubs;schemalist;logfilelist]
   // realsubs is a dict of `subtabs`errtabs`instrs
   // schemalist is a list of (tablename;schema)
-  // logfilelist is a list of (log count; logfile)
+  // logfilelist is a list of (log count; logfile) 
   .lg.o[`subscribe;"replaying the log file(s)"];
   // store the orig version of upd
   origupd:@[value;`..upd;{{[x;y]}}];
@@ -88,12 +88,12 @@ subscribe:{[tabs;instrs;setschema;replaylog;proc]
       [.servers.connectcustom:{x@y;.sub.autoreconnect[y]}[.servers.connectcustom]; .sub.reconnectinit:1b];
       .lg.o[`subscribe;"autoreconnect was set to true but server functionality is disabled - unable to use autoreconnect"]];
    ];
-
+ 
   // work out from the remote connection what type of tickerplant we are subscribing to
   // default to `standard
   tptype:@[proc`w;({@[value;`tptype;`standard]};`);`];
   if[null tptype; .lg.e[`subscribe;e:"could not determine tickerplant type"]; 'e];
-
+ 
   // depending on the type of tickerplant being subscribed to, change the functions for requesting
   // the tables and subscriptions
   $[tptype=`standard;
@@ -103,7 +103,7 @@ subscribe:{[tabs;instrs;setschema;replaylog;proc]
     [tablesfunc:`tablelist;
       subfunc:`subdetails];
     [.lg.e[`subscribe;e:"unrecognised tickerplant type: ",string tptype]; 'e]];
-
+ 
   // pull out the full list of tables to subscribe to
   utabs:@[proc`w;(tablesfunc;`);()];
   // reduce down the subscription list

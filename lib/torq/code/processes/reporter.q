@@ -31,14 +31,14 @@ nextqueryid:{queryid+:1;queryid};
 
 /- puts process information into a dictionary [nm: name of report;qu: function to be evaluated;qid: query id]
 wrappercols: `queryid`time`name`procname`proctype`result;
-wrapper:{[name;query;qid]
+wrapper:{[name;query;qid] 
 	`queryid`time`name`procname`proctype`result!(qid;.proc.cp[];name;@[value;".proc.procname";`nontorq];@[value;".proc.proctype";`nontorq];@[value;query;{"error: ",x}])};
 
 csvloader:{[CSV]
 
 	/- rethrows error if file doesn't exist, checks to see if correct columns exist in file
 	t:@[{write[`long$0;"Opening ",x;0b];("s**s*Ssuuun*";enlist "|") 0: hsym `$x};CSV;{.lg.e[`csvloader;e:"failed to open ",x," : ",y];'e}[CSV]];
-
+	
  	/- Replace Nested list string with actual nested list
 	t:update daysofweek:value each daysofweek, query:raze each query, proctype:raze each `$" " vs' string proctype from t;
 	/ check if the reporter.csv file matches the global table reports
@@ -55,15 +55,15 @@ csvloader:{[CSV]
 		'"joinfunction cannot be null if gateway is not null";
 	/ - else all validation checks pass and upsert CSV data into the reports table
 	[`..reports upsert t;write[`long$0;"Loaded  ",CSV;0b]]];
-	};
-
+	};	
+	
 /- checks if current day has any reports to be scheduled
 datecheck:{
   flushtimer[];
   @[runreport';activereports[];{write[`long$0;x;1b]}];};
 
 /- returns next nearest period timestamp, if period is 00:00:00 it will return start time and only runs once.
-nextperiod:{[start;end;period;curr]
+nextperiod:{[start;end;period;curr] 
 	`timestamp$ .proc.cd[] + $[0i=`int$period;
 				start;
 				first d where (d:s + sums 0,(`int$((`time$end)-s:`time$start)%p)#p:`time$period) >= `time$curr]}
@@ -97,7 +97,7 @@ updatestage:{[qid;Stage;timestamp]
   ()]}
 
 /- establish connection with processes on schedule and send query [tab(dictionary): single row of reports]
-/- returns successful result to postback function
+/- returns successful result to postback function 
 runreport:{[tab]
 	if[not count tab;:()];
 	/ - run some validation on the input and signal an error if it doesn't passed
@@ -106,7 +106,7 @@ runreport:{[tab]
 	/- define list of function and paramters for the timer to call
 	fp:(`send;tab`name;tab`query;tab`proctype;tab`procname;tab`timeoutinterval;tab`gateway);
 	/ - cast the start and end times as timestamps
-	endts: `timestamp $ .proc.cd[]+tab[`end];
+	endts: `timestamp $ .proc.cd[]+tab[`end]; 
 	startts: `timestamp $ .proc.cd[]+tab[`start];
 	/ - if the end time stamp is less than the current time, then the report cannot be scheduled for today
 	if[endts < .proc.cp[]; write[`long$0;"Cannot schedule report.  Report end time (",string[endts],") has already passed";0b]; :()];
@@ -126,8 +126,8 @@ runreport:{[tab]
 	`..timerids upsert 1!select id,periodend from .timer.timer where fp~/:funcparam;
     };
 
-/- sends async postback query to a process
-send:{[Name;query;proct;procn;timeout;gateway]
+/- sends async postback query to a process 
+send:{[Name;query;proct;procn;timeout;gateway] 
 	/ - increment the query id
 	qid:nextqueryid[];
 	.[sendinner;(Name;query;proct;procn;timeout;qid;gateway);{[qid;err] write[qid;"Error calling the sendinner function : ",err;1b]}[qid]]
@@ -135,27 +135,27 @@ send:{[Name;query;proct;procn;timeout;gateway]
 sendinner:{[Name;query;proct;procn;timeout;qid;gateway]
   	/- if gateway is not null, then gateway is the gateway type, and procn is the gateway name. proct is the list of process types to query on the gateway
 	/- if gateway is null, proct is the type of the process to query, procn is the name of the process (optional)
-
+	
 	typetoquery:(first proct)^gateway;
-
+	
 	/ - set the query status as running (R)
-        `..querystatus upsert (qid;Name;.proc.cp[];typetoquery;timeout;0Np;0Np;0b;`R);
+        `..querystatus upsert (qid;Name;.proc.cp[];typetoquery;timeout;0Np;0Np;0b;`R);	
 
  	/ - the process does not have a registered server connection, then signal an error
 	if[not count select from .servers.SERVERS where proctype in typetoquery,{$[null x;(count y)#1b;x=y]}[procn;procname];
 		finishquery[0b;qid];
 		.lg.e[`sendinner;e:"process with proctype=",(string typetoquery)," and procname=",(string procn)," does not exist and is not in .servers.SERVERS"];'e];
-
+   	
 	/- get the handle to run against, depending on whether a name is specified
  	hd:first $[not null procn;
 			.servers.getservers[`procname;procn;()!();1b;1b]`w;
-			.servers.gethandlebytype[typetoquery;`any]];
+			.servers.gethandlebytype[typetoquery;`any]];	
 
 	/ - check if server is available
 	/ if[ not count select from .servers.SERVERS where w in hd,(proctype in (proct;`gateway)[gw]) or procname in procn;
 	if[null hd; .lg.e[`sendinner;e:"Attempted to run report ",string[Name]," but process not available: ",string typetoquery^procn];'e];
-
-	/ - submit the query to the server
+	
+	/ - submit the query to the server  
 	$[not null gateway;
 		[joinfunction:value first exec joinfunction from `..reports where name=Name;
 		 write[qid;"Running report: ",string[Name]," against proctypes: ",(" " sv string[proct])," on a gateway: ",string[typetoquery^procn]," on handle: ",string hd;0b];
@@ -165,9 +165,9 @@ sendinner:{[Name;query;proct;procn;timeout;qid;gateway]
 		 .[.async.postback;(hd;wrappedquery;`postback);{'x}]]
 	];
 	/ - update the query submittime for the query id
-	update submittime:.proc.cp[] from `..querystatus where queryid in qid;
+	update submittime:.proc.cp[] from `..querystatus where queryid in qid; 
 	};
-
+	
 /- postback used for async queries [result: dictionary result of query on process]
 postback:{[result]  @[postbackinner;result;{[qid;err] write[qid;err;1b]}[result`queryid]]};
 postbackinner:{[result]
@@ -199,10 +199,10 @@ postbackinner:{[result]
 
 /- GATEWAY FUNCTIONALITY
 /- wrapper function used for sending asynchronous queries to the gateway
-gwwrapper:{[name;query;qid;procs;join;postback]
+gwwrapper:{[name;query;qid;procs;join;postback] 
   .gw.asyncexecjpt[query; procs; join; (postback;`queryid`time`name`procname`proctype!(qid;.proc.cp[];name;.proc.procname;.proc.proctype)); 0Wn]}
 
-/- when the result from the gateway is recieved it is formatted before being
+/- when the result from the gateway is recieved it is formatted before being 
 /- passed onto the postback function as is normal with the non gateway queries
 gwpostback:{[queryinfo; query; result] postback queryinfo,(enlist `result)!enlist result}
 
@@ -223,14 +223,14 @@ write:{[qid;msg;err]
 writecustom:@[value;`writecustom;{{[qid;msg;err]}}]
 
 /- flushing function to clear querylogs, only allow 1 day of logs
-flushquerylogs:{[flushtime]
+flushquerylogs:{[flushtime] 
   cutofftime:.proc.cp[]-flushtime;
   flushing: string fcnt:count select from `..querylogs where time <= cutofftime;
   remaining: string count[value `..querylogs] - fcnt;
   write[`long$0;"Flushing ",flushing," records. ",remaining," remaining.";0b];
   delete from `..querylogs where time <= cutofftime;}
 
-/- flushing any stale timers from the .timer.timer table
+/- flushing any stale timers from the .timer.timer table 
 flushtimer:{
   currenttime:.proc.cp[];
   flushing:exec id from `..timerids where periodend<currenttime;
@@ -253,14 +253,14 @@ emailalert:{[period; recipients; data]
     result:data`result;
     if[not count result; write[data`queryid;"emailalert: nothing to email";0b]; :()];
     if[period > .proc.cp[] - lasttime; write[data`queryid;"emailalert: data available to email but previous email was too soon";0b]; :()];
-
+    
     upsert[`emailstats](data`procname; data`name; .proc.cp[]);
     subject:"Process [",(string data`procname),"] has triggered an alert [",(string data`name),"]";
     write[data`queryid;"emailalert: sending warning email";0b];
     res:.email.senddefault[`to`subject`body!(`$recipients;subject;enlist result`messages)];
     $[0<res;
 	write[data`queryid; "emailalert: sent email alert for alert: ",string data`name;0b];
-	write[data`queryid; "emailalert: failed to send email alert: ",string data`name;1b]];
+	write[data`queryid; "emailalert: failed to send email alert: ",string data`name;1b]]; 
    }
 
 emailreport:{[temppath;recipients;filename;filetype;data]
@@ -268,8 +268,8 @@ emailreport:{[temppath;recipients;filename;filetype;data]
 
     subject:"Report '",(string data`name),"' has been generated by TorQ [",(string .proc.cd[]),"]";
     body:"A report has been generated by TorQ. Please see the attached file for the results.";
-
-    write[data`queryid;"emailreport: sending email with attached report";0b];
+ 
+    write[data`queryid;"emailreport: sending email with attached report";0b];	
     if[1>res:.email.senddefault[`to`subject`body`attachment!(`$recipients;subject;enlist body;filepath)];
 	write[data`queryid;"emailreport: failed to send email";1b]];
     write[data`queryid;"emailreport: cleaning up temporary report file: ",string filepath;0b];
@@ -294,7 +294,7 @@ writetofile:{[path;filename;filetype;data;suffix]
 writetofiletype:{[path;filename;filetype;data] writetofile[path;filename;filetype;data;dtsuffix[]]}
 
 /- save as splayed table [path: string;file: string;data: dictionary]
-writetosplayed:{[path;file;data]
+writetosplayed:{[path;file;data] 
 	tab:stringnestedlists[data`result];
 	.[{[h;t;d] h:hsym `$h; (` sv .Q.par[h;`;`$t],`) upsert .Q.en[h;0!d]};
 		(path;file;tab);
@@ -306,7 +306,7 @@ publishresult:{[result]
   tablename:`reporterprocessresults;
   data:([] queryid:enlist result`queryid;time:.proc.cp[];sym:result`name;result:enlist result);
   .[.ps.publish;(tablename;data);{'"Failed to publish: ", x}]}
-
+  
 /- INITIALISE REPORTER
 /- run csvloader using filepath inputcsv
 @[csvloader;inputcsv;{write[`long$0;x;1b];exit 0}];
@@ -318,5 +318,7 @@ publishresult:{[result]
 
 write[`long$0;"Reporter Process Initialised";0b];
 datecheck[];
-/- Initialise server connections
+/- Initialise server connections 
 .servers.startup[];
+
+

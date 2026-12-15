@@ -3,7 +3,7 @@
 inputcsv:@[value;`.fa.inputcsv;.proc.getconfigfile["filealerter.csv"]]		// The name of the input csv to drive what gets done
 polltime:@[value;`.fa.polltime;0D00:00:10]							// The period to poll the file system
 alreadyprocessed:@[value;`.fa.alreadyprocessed;.proc.getconfigfile["filealerterprocessed"]]	// The location of the table on disk to store the information about files which have already been processed
-skipallonstart:@[value;`.fa.skipallonstart;0b]							// Whether to skip all actions when the file alerter process starts up (so only "new" files after the processes starts will be processed)
+skipallonstart:@[value;`.fa.skipallonstart;0b]							// Whether to skip all actions when the file alerter process starts up (so only "new" files after the processes starts will be processed) 
 moveonfail:@[value;`.fa.moveonfail;0b]								// If the processing of a file fails (by any action) then whether to move it or not regardless
 tickerplanttype:@[value;`.fa.tickerplanttype;`segmentedtickerplant]				// Type of tickerplant to connect to
 os:$[like[string .z.o;"w*"];`win;`lin]
@@ -13,7 +13,7 @@ inputcsv:string inputcsv
 alreadyprocessed:string alreadyprocessed
 
 //-function to load the config csv file
-csvloader:{[CSV]
+csvloader:{[CSV]  
 	fullcsv:@[{.lg.o[`alerter;"opening ",x];("**SB*"; enlist ",") 0: hsym `$x};CSV;{.lg.e[`alerter;"failed to open",x," : ", y];'y}[CSV]];
 	check:all `path`match`function`newonly`movetodirectory in cols fullcsv;
 	$[check=0b;
@@ -24,12 +24,12 @@ csvloader:{[CSV]
 	if[0<count nullrows; .lg.o[`alerter;"null rows were found in the csv file: they will be ignored"]];
 	filealertercsv::fullcsv except nullrows;
 	if[os=`win;
-		.lg.o[`alerter;"modifying file-paths to a Windows-friendly format"];
+		.lg.o[`alerter;"modifying file-paths to a Windows-friendly format"]; 
 		update path:ssr'[path;"/";"\\"],movetodirectory:ssr'[movetodirectory;"/";"\\"] from `filealertercsv];
 	}
 
 //-function to load the alreadyprocessed table or initialise a processed table if skipallonstart is enabled
-loadprocessed:{[BIN]
+loadprocessed:{[BIN] 
 	.lg.o[`alerter;"loading alreadyprocessed table from ",alreadyprocessed];
 	splaytables[BIN];
 	if[skipallonstart;.lg.o[`alerter;"variable skipallonstart set to true"];skipall[]]}
@@ -46,7 +46,7 @@ processpcaps:{[path;file;pcaptab]
 	.lg.o[`alerter;"processing pcap file"];
 	.lg.o[`alerter;"decoding pcap file"];
 	table: .pcap.buildtable[hsym `$(path,"/",file)];
-
+	
 	.lg.o[`alerter;"checking connection to tickerplant"];
 	sendtotickerplant[tickerplanttype;pcaptab;table[cols table]]
 	}
@@ -57,21 +57,21 @@ sendtotickerplant:{[tptype;t;x]
  	.lg.o[`alerter;"connection found, sending ",string[t]," to tickerplant"];
 	.servers.gethandlebytype[tptype;`any](`.u.upd;t;x)
 	}
-
-//-finds all matches to files in the csv and adds them to the already processed table
+	
+//-finds all matches to files in the csv and adds them to the already processed table	
 skipall:{matches:raze find'[filealertercsv.path;filealertercsv.match];
 	.lg.o[`alerter;"found ",(string count matches)," files, but ignoring them"]; complete removeprocessed[matches]}
 
 
 
-//-runs the function on the file
-action:{[function;file]
+//-runs the function on the file	
+action:{[function;file]	
 	$[`nothere~@[value;function;`nothere];
 		{.lg.e[`alerter;"function ", (string x)," has not been defined"]}'[function];
 		.[{.lg.o[`alerter;"running function ",(string x)," on ",y];((value x)[getpath[y];getfile[y]]);:1b};
 			(function;file);
 			{.lg.e[`alerter;"failed to execute ", (string x)," on ",y,": ", z]; ();:0b}[function;file]]]}
-
+					
 
 //-adds the processed file, along with md5 hash and file size to the already processed table and saves it to disk
 complete:{[TAB]
@@ -104,7 +104,7 @@ getfile:{[filestring] $[os=`lin;last "/" vs filestring;last "\\" vs filestring]}
 getpath:{[filestring] (neg count getfile[filestring]) _filestring}
 //-Create table of filename,md5hash,filesize (only compute md5hash if usemd5 is True)
 chktable:{[files] table:([]filename:files;md5hash:$[usemd5;gethash'[files];(count files)#enlist ""];filesize:getsize'[files])}
-
+	
 
 //-The main function that brings everything together
 processfiles:{[DICT]
@@ -122,7 +122,7 @@ processfiles:{[DICT]
 
 
 
-//-function to move files in a table, first col is files second col is destination
+//-function to move files in a table, first col is files second col is destination	
 moveall:{[TAB]
 	/-don't attempt to move any file that are not there, e.g. if the file was already moved during process
 	tomove:delete from TAB where 0=count each key each hsym `$TAB[`filename];
@@ -135,7 +135,7 @@ moveall:{[TAB]
 	if[0<count errors;{.lg.e[`alerter;"file ",x," has two differnt move-to directories in the csv:it will not be moved"]} each errors];
 	tomove:delete from tomove where filename in errors;
 	movefile each tomove;}
-
+		
 movefile:{[DICT]
 	.lg.o[`alerter;"moving ",DICT[`filename]," to ",DICT[`moveto]];
 	@[system;
@@ -173,10 +173,10 @@ splaytables:{[BIN]
 		.lg.o[`alerter;"removing original flatfile: ", string FILE_PATH];
 		hdel FILE_PATH;																	//delete original file
 		.lg.o[`alerter;"creating new splayed table: ", string .Q.dd[FILE_PATH;`]];
-
+			
 		//if md5hash is symbol set it to string else just splay
 		.[set;(.Q.dd[FILE_PATH;`];$[11h ~ type exec md5hash from get FILE_PATH_BK; update string md5hash from (get FILE_PATH_BK); get FILE_PATH_BK]);{.lg.e[`alerter;"failed to write",x]}];	//cast md5 to string and splay table
-		];
+		];					
 		//else splayed table found
 		[.lg.o[`alerter;"splayed table found: ",string FILE_PATH];]
 		];

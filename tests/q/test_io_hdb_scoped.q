@@ -404,15 +404,15 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertEquals[got;(1b;2026.07.16 2026.07.15 2026.01.16 2026.01.15);
         "17:30 local is after the roll in July (EDT) and in January (EST) alike; 16:30 is before it"]};
 
-/ #3373 TIME3-2: TorQ's STP computes each roll at the roll before, with the offset in force then, and
-/ advances its date by one per roll. The New York stack rolled at 22:00Z on 2026-03-08 (EST's 17:00),
-/ so 21:30Z went in 03-08 where getday at the instant says 03-09; on 2026-11-01 it rolled at 21:00Z
-/ and again at 22:00Z, and the hour between is the next date's.
+/ #3373 TIME3-2, revised for TorQ 6.0: the STP computes each roll in the roll zone's local time with the
+/ offset in force at the roll itself, so the 17:00 New York stack rolls at 21:00Z on 2026-03-08 (EDT) and
+/ at 22:00Z on 2026-11-01 (EST) - one roll a day, no hour filed a day ahead of getday (TorQ 5 rolled at
+/ 22:00Z on the first and twice on the second).
 .qt.qetl.hdb_scoped.test_a_dst_day_is_filed_by_the_roll_the_stack_made_not_by_getday:{[t]
     ts:2026.03.08D20:59:00 2026.03.08D21:30:00 2026.03.08D22:30:00 2026.03.09D20:30:00 2026.11.01D20:30:00 2026.11.01D21:30:00 2026.11.01D22:30:00 2026.11.02D21:30:00;
     got:@[{.qetl.io.use_calendar x; (1b;.qetl.io.scoped_day_of y;.qetl.io.scoped_day_of first y)}[.qt.qetl.hdb_scoped.ny17];`timestamp$ts;{[e] (0b;e;e)}];
     .qetl.io.use_calendar "";
-    .qunit.assertEquals[got 1;2026.03.08 2026.03.08 2026.03.09 2026.03.09 2026.11.01 2026.11.02 2026.11.02 2026.11.02;
+    .qunit.assertEquals[got 1;2026.03.08 2026.03.09 2026.03.09 2026.03.09 2026.11.01 2026.11.01 2026.11.02 2026.11.02;
         "each row goes in the partition the STP's own rolls put it in"];
     .qunit.assertEquals[got 2;2026.03.08;"one instant is filed as the list files it"]};
 

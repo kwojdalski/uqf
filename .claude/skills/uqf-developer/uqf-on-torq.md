@@ -9,7 +9,7 @@ differs from or layers over it.
 
 ## 1. The rule
 
-`lib/torq` (TorQ 5.2.12, DataIntellectTech @a6cee6ce) and
+`lib/torq` (TorQ 6.0.0, DataIntellectTech @d9c2ec10) and
 `lib/torq-finance-starter-pack` (@50fcd5ad) are **never edited**. Every tree
 under `lib/` is recorded in `lib/VENDORED.toml` with blob listings in
 `lib/.vendored/<tree>.tsv`; `check.py vendored` fails a byte that differs, and
