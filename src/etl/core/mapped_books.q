@@ -37,7 +37,7 @@
 / another), and nothing decodes a column to compare it: a search reads the scalar at the index it probes and decodes THAT
 / (`plain`), or compares two enumerations of one domain (`runs`' find of a column's own distinct values). A probe the data
 / lacks, or a null, matches nothing, throws nothing and grows no domain - there is no `sym$probe and no ? that extends one.
-/ `part` hands back the columns as mapped (enumerated: decoding them is the copy this module refuses); every SEARCH result
+/ `part` and `part_of` (the same read for any table, #3553) hand back the columns as mapped (enumerated: decoding them is the copy this module refuses); every SEARCH result
 / (runs, keys_for, asof, tob_at, the window readers) holds decoded symbols, so a result and its meta are identical locally and over IPC. For the call alone, the local transport lends this process each domain a column names
 / (.qetl.source.lend), so `plain` decodes a second domain as it does `sym`.
 / .
