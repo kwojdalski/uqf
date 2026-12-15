@@ -6,6 +6,7 @@
 / A nested symbol column holds indices into its HDB's sym file, as a flat one does: seeded as they stand
 / they read, in a target whose sym file is ordered otherwise, as other symbols, with exit 0 (#3539).
 .qt.qproc.hdbseed.test_a_nested_symbol_column_is_re_enumerated_against_the_target:{[t]
+    if[.qetl.io.on_peachq; :.qunit.assertTrue[1b;"PeachQ cannot write a nested symbol column"]];
     base:.qt.qproc.hdbstaged.scratch[];
     sr:hsym `$src:base,"/src";
     dr:hsym `$dst:base,"/dst";
