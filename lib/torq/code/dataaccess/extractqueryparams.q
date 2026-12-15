@@ -29,7 +29,7 @@ extracttablename:{[inputparams;queryparams]@[queryparams;`tablename;:;inputparam
 extractpartitionfilter:{[inputparams;queryparams]
   //If an RDB return the partitionfilters as empty
   if[`rdb~inputparams[`metainfo;`proctype];:@[queryparams;`partitionfilter;:;()]];
-  //Get the  partition range function
+  //Get the  partition range function 
   getpartrangef:.checkinputs.gettableproperty[inputparams;`getpartitionrange];
   // Get the time column
   timecol:inputparams`timecolumn;
@@ -59,7 +59,7 @@ extracttimefilter:{[inputparams;queryparams]
 
 extractinstrumentfilter:{[inputparams;queryparams]
   if[not`instruments in key inputparams;:queryparams];
-  instrumentcolumn:.checkinputs.gettableproperty[inputparams;`instrumentcolumn];
+  instrumentcolumn:.checkinputs.gettableproperty[inputparams;`instrumentcolumn]; 
   instruments:enlist inputparams`instruments;
   filterfunc:$[1=count first instruments;=;in];
   instrumentfilter:enlist(filterfunc;instrumentcolumn;instruments);
@@ -92,7 +92,7 @@ extracttimebar:{[inputparams;queryparams]
   if[not`timebar in key inputparams;:queryparams];
   // Get the timebar params as a dictionary
   timebar:`size`bucket`timecol!inputparams`timebar;
-  // Convert the timebucket to it's corresponding integer value
+  // Convert the timebucket to it's corresponding integer value 
   timebucket:exec size * .schema.timebarmap bucket from timebar;
   // Return as a kdb+ native function
   :@[queryparams;`timebar;:;timebar[1#`timecol]!enlist(xbarfunc;timebucket;timebar[`timecol])];
@@ -148,8 +148,8 @@ extractfreeformcolumn:{[inputparams;queryparams]
  };
 
 extractoptimisationkey:{[inputparams;queryparams]
- A:((1#`optimisation)!1#1b)^inputparams;
- :@[queryparams;`optimisation;:;A`optimisation];
+ // optimisation defaults to 1b (set directly rather than by filling one dictionary into another with ^)
+ :@[queryparams;`optimisation;:;$[`optimisation in key inputparams;inputparams`optimisation;1b]];
  };
 
 jointableproperties:{[inputparams;queryparams]queryparams,enlist[`tableproperties]#inputparams};

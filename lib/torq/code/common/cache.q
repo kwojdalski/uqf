@@ -8,7 +8,7 @@ maxsize:@[value;`.cache.maxsize;100]
 // the maximum size of any individual result set in MB
 maxindividual:@[value;`.cache.maxindividual;50]
 
-// make sure the maxindividual isn't bigger than maxsize
+// make sure the maxindividual isn't bigger than maxsize 
 maxindividual:maxsize&maxindividual
 
 MB:2 xexp 20
@@ -44,7 +44,7 @@ add:{[function;id;status]
 		trackperf[id;status;now]];
 		// Otherwise just log it as an addfail - the result set is too big
 		trackperf[id;`fail;.proc.cp[]]];
-	// Return the result
+	// Return the result	
 	res}
 
 // Drop some ids from the cache
@@ -53,12 +53,12 @@ drop:{[ids]
 	delete from `.cache.cache where id in ids;
 	.cache.results : ids _ .cache.results;
 	}
-
+	
 // evict some items from the cache - need to clear enough space for the new item
 // evict the least recently accessed items which make up the total size
 // feel free to write a more intelligent cache eviction policy !
 evict:{[reqsize;currenttime]
-	r:select from
+	r:select from 
 		(update totalsize:sums size from `lastaccess xasc select lastaccess,id,size from cache)
 	where prev[totalsize]<reqsize;
 	drop[r`id];
@@ -91,8 +91,8 @@ getperf:{update function:.cache.funcs[id] from .cache.perf}
 
 \
 
-// examples
-\d .
+// examples	
+\d . 
 f:{system"sleep 2";20+x}
 g:{til x}
 // first time should be slow

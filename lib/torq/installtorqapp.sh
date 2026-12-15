@@ -57,7 +57,7 @@ echo "torq = $torq"
 echo "releasedir = $releasedir"
 echo "env = $env"
 echo "installfile = $installfile"
-echo "data = $data "
+echo "data = $data " 
 echo ""
 echo "============================================================="
 echo "CHECKING VARIABLES AND CREATING RELEASE DIRECTORIES"
@@ -102,10 +102,10 @@ if [ ! -d "$releasedir" ]
 then
    echo "$releasedir directory doesn't exists"
    echo "making the releasedir"
-   mkdir $releasedir
+   mkdir $releasedir		
 fi
 
-#Making necessary structure for the deploy folder.
+#Making necessary structure for the deploy folder. 
 if [ ! -d "$releasedir/bin" ]
 then
    echo "$releasedir/bin directory doesn't exists"
@@ -145,14 +145,14 @@ then
         echo "Creating a latest softlink for TorQ"
 	ln -sfn $torq $releasedir/TorQ/latest
 	ln -sfn $torq $releasedir/TorQ/$version_number
-
+	
         cp $releasedir/TorQ/latest/torq.sh $releasedir/bin/.
         echo ""
 else
         echo "$torq is a tar file"
         version_number=`echo $torq | sed 's:.*-::' | sed 's:.tar.gz*.::'`
         torq_unzip_dir=$releasedir/TorQ/$version_number/
-	torq_dir_name=`echo ${torq%???????} | sed 's:.*/::'`
+	torq_dir_name=`echo ${torq%???????} | sed 's:.*/::'`	
         if [ ! -d "$torq_unzip_dir" ]
         then
            echo "unzip directory:"
@@ -167,7 +167,7 @@ else
 	echo ""
 	echo $releasedir/TorQ/$version_number/$torq_dir_name
 	echo $releasedir/TorQ/latest
-	echo ""
+	echo "" 
         tar -xf $torq -C $torq_unzip_dir
         ln -sfn $releasedir/TorQ/$version_number/$torq_dir_name $releasedir/TorQ/latest
         cp $releasedir/TorQ/latest/torq.sh $releasedir/bin/.
@@ -190,7 +190,7 @@ unzip_dir=$releasedir/TorQApp/$app_version/
 if [ ! -d "$unzip_dir" ]
 then
    echo "unzip directory:"
-   echo $unzip_dir
+   echo $unzip_dir 
    echo "directory doesn't exists"
    echo "making the TorQApp directory with the latest version"
    mkdir $unzip_dir
@@ -219,7 +219,7 @@ then
    data="$releasedir/data"
    echo "$data"
 else
-   echo "this softlink has executed"
+   echo "this softlink has executed" 
    ln -sfn $data $releasedir/data
 fi
 
@@ -270,7 +270,7 @@ echo "============================================================="
 
 
 if [ -f "$env" ]
-then
+then 
    echo $releasedir/TorQApp/latest/
    echo $releasedir/bin/
    echo "Env file exists appying the appropriate replacements"

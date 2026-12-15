@@ -38,9 +38,10 @@
 / @param to_ts exclusive upper bound
 / @return source_time, sym, source, bid, ask by source_time
 / @private
-.qpipe.source.hdb_vol_history.rows:{[from_ts;to_ts]
+.qpipe.source.hdb_vol_history.rows:{[from_ts;to_ts;span;prune]
+    ds:prune[`market_data;`source_time;from_ts;to_ts;span];
     r:select source_time, sym, source, bid, ask from `market_data
-        where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, not null bid, not null ask;
+        where date in ds, source_time>=from_ts, source_time<to_ts, not null bid, not null ask;
     r:`source_time xasc r;
     r:select from (update moved:differ 0.5*(bid+ask) by sym, source from r) where moved;
     flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip `source_time`sym`source`bid`ask#r}
@@ -53,7 +54,7 @@
 .qpipe.source.hdb_vol_history.query:{[h;range_from;range_to]
     back:(.qpipe.source.hdb_vol_history.days-1)*1D;
     / one read, split: two reads would each start their own series, and each one's first book would read as a move
-    r:.qetl.source.ipc[h;.qpipe.source.hdb_vol_history.rows;range_from-back;range_to];
+    r:.qetl.source.ipc_span[h;.qpipe.source.hdb_vol_history.rows;range_from-back;range_to];
     w:r[`source_time]>=range_from;
     `market_data`history_before!(r where w;r where not w)}
 

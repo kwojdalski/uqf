@@ -6,7 +6,7 @@ source $KDBTESTS/flagparse.sh
 # Path to query order test directory
 testpath=${KDBTESTS}/dataaccess/queryorder
 
-.${TORQHOME}/torq.sh start all
+.${TORQHOME}/torq.sh start all 
 
 # Start test proc
 /usr/bin/rlwrap q ${TORQHOME}/torq.q \

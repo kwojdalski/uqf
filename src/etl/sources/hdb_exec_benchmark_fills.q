@@ -15,7 +15,9 @@
 / limit_price) are read WHEN THE HDB HOLDS THEM, and an HDB that does not gives empty tables here - the window then is judged at fill level on what a fill is,
 / and no benchmark of a placement or a parent has a value, never a guess. The fixture below carries a few, so the levels are exercised.
 / .
-/ The window is on the fill's source_time, the clock it is judged on, not the plant's `time` the HDB is partitioned by, so each query reads one date either side.
+/ The window is on the fill's source_time, the clock it is judged on, not the plant's `time` the HDB is partitioned by, so the query reads the dates the window maps to through the calendar in force, and a neighbor
+/ partition only when its own range of the filter column reaches into the window (.qetl.io.partition_span, .qetl.io.hdb_dates): a lag of
+/ either sign up to a day is found without being assumed, one beyond a day is missed, as the old blanket day missed it.
 / .
 / Live: export UQF_SOURCE_CRED_HDB_EXEC_BENCHMARK_FILLS=localhost:<hdb1's port> in the shell `uqs job backfill` runs from. Without it, the fixture below is used.
 
@@ -66,10 +68,11 @@
 / @return a symbol list
 / @eg .qpipe.source.hdb_exec_benchmark_fills.held_pretrade_syms[{`symbol$()};2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  `symbol$()
 .qpipe.source.hdb_exec_benchmark_fills.held_pretrade_syms:{[h;range_from;range_to]
-    .qetl.source.ipc[h;{[a;b]
+    .qetl.source.ipc_span[h;{[a;b;span;prune]
         if[not `exec_benchmark in tables[]; :`symbol$()];
+        ds:prune[`exec_benchmark;`trade_time;a;b;span];
         $[`date in cols exec_benchmark;
-          exec distinct sym from exec_benchmark where date within (-1 1)+`date$(a;b), feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b;
+          exec distinct sym from exec_benchmark where date in ds, feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b;
           exec distinct sym from exec_benchmark where feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b]};range_from;range_to]}
 
 / Refuse a window whose target holds pretrade_cost values of a sym this process does not declare a sigma and a volume for: pretrade_cost
@@ -93,9 +96,10 @@
 / @return `executions`market_data`fill_orders`parent_orders!(...)
 .qpipe.source.hdb_exec_benchmark_fills.query:{[h;range_from;range_to]
     .qpipe.source.hdb_exec_benchmark_fills.require_syms_declared[h;range_from;range_to];
-    exe:.qetl.source.ipc[h;{[from_ts;to_ts]
+    exe:.qetl.source.ipc_span[h;{[from_ts;to_ts;span;prune]
+        ds:prune[`executions;`source_time;from_ts;to_ts;span];
         r:`source_time xasc select source_time, venue, sym, side, size, price, fill_id, clock from `executions
-            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts;
+            where date in ds, source_time>=from_ts, source_time<to_ts;
         flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
       };range_from;range_to];
     / not a fill the live job would not keep

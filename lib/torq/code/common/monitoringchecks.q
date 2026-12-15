@@ -6,7 +6,7 @@ formatdict:{"<table>",(raze {"<tr><td><b>",(string x),"</b></td><td> | ",(string
 
 tablecount:{[tablelist; period; currenttime; timecol; required]
     .checks.errs::();
-
+    
     counts:{[period;currenttime;timecol;x] count where period > currenttime - (0!value x)timecol}[period;currenttime;timecol] each tablelist,:();
 
     if [any c:counts < required;

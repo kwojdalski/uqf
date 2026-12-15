@@ -45,10 +45,11 @@
 / @return the records, by time
 .qpipe.source.hdb_dropcopy_message.query:{[h;range_from;range_to]
     owned:.qpipe.source.hdb_dropcopy_message.topics[];
-    .qetl.source.ipc_call[h;{[from_ts;to_ts;owned]
+    .qetl.source.ipc_call[h;{[from_ts;to_ts;owned;span;prune]
+        ds:prune[`kafka_message;`time;from_ts;to_ts;span];
         `time xasc select time, topic, partition, offset, broker_time, payload from `kafka_message
-            where date within (-1 1)+`date$(from_ts;to_ts), time>=from_ts, time<to_ts, topic in owned
-      };(range_from;range_to;owned)]}
+            where date in ds, time>=from_ts, time<to_ts, topic in owned
+      };(range_from;range_to;owned;.qetl.io.partition_span[range_from;range_to];.qetl.io.hdb_dates)]}
 
 / The fixture's records on 2026.10.09: a new order and its fill (the fill delivered twice), a rejected
 / order, a record that is not a FIX message, and a record of a topic the decoder does not own.

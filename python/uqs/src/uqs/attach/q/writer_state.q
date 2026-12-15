@@ -43,6 +43,13 @@
   string "j"$@[{.eodtime.adjtime .z.p};::;{0D}];
   string "j"$g[`.eodtime.dailyadj;0D];
   s @[{.eodtime.getday .z.p};::;{0Nd}]);
+ / the roll model (#3551), asked by CALLING getroll and nothing else (an attached stack is someone else's:
+ / nothing is assigned here). TorQ 5's getroll asks the zone's offset now, TorQ 6's the one at the roll, so
+ / they answer differently just before a clock change. The instants are the last four such changes in the
+ / zone's own table, a second before each; uqs works out which model gives these answers (writer_calendar).
+ / No clock change in the zone (UTC): nothing to tell them apart, and none is sent.
+ pr:@[{tz:.eodtime.rolltimezone; g:1_exec gmtDateTime from .tz.t where timezoneID=tz,adjustment<>prev adjustment; at:(neg[4&count g where g<.z.p]#g where g<.z.p)-0D00:00:01; (at;.eodtime.getroll each at)};::;{(`timestamp$();`timestamp$())}];
+ cal[`roll_probe_at`roll_probe_got]:(string pr 0;string pr 1);
  cal[`rolltimezone`datatimezone]:(s g[`.eodtime.rolltimezone;`];s g[`.eodtime.datatimezone;`]);
  ext:()!();
  if[pt~`wdb;

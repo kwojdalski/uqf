@@ -15,6 +15,7 @@ read by its one adjustment, as before.
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
@@ -22,6 +23,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from uqs.attach import writer_clock
+from uqs.paths import UqsError
 
 _NS = 1_000
 #: zone names that are UTC by another spelling: a stack rolling at midnight there needs no calendar
@@ -62,6 +64,11 @@ class Calendar:
     data_adj_ns: int = 0
     roll_zone: str = ""
     data_zone: str = ""
+    #: how the stack's eodtime rolls: 5 (the offset in force at the roll before; the DST-day hour
+    #: and the autumn double roll) or 6 (in the zone's local time, one roll a day). A stack that
+    #: reports none is 5. A stack upgraded 5 -> 6 keeps its earlier DST-day partitions as 5 filed
+    #: them: the model is the stack's today (a known limit, #3551).
+    roll_model: int = 5
 
     @property
     def zone(self) -> ZoneInfo | None:
@@ -85,7 +92,8 @@ class Calendar:
         if self.is_utc:
             return ""
         zone = f",zone={self.roll_zone}" if self.zone is not None else ""
-        return f"off={self.roll_offset_ns},adj={self.roll_adj_ns}{zone}"
+        model = ",roll=6" if self.roll_model == 6 else ""
+        return f"off={self.roll_offset_ns},adj={self.roll_adj_ns}{zone}{model}"
 
     @property
     def describe(self) -> str:
@@ -111,10 +119,20 @@ class Calendar:
             utc + self.adjustment_at(when) - timedelta(microseconds=self.roll_offset_ns // _NS)
         ).date()
 
-    def _getroll(self, when: datetime) -> datetime:
-        """TorQ's getroll: the first roll after `when`, at the adjustment in force at `when`."""
+    def _getroll(self, when: datetime, clock: datetime | None = None) -> datetime:
+        """TorQ's getroll: the first roll after `when`. Model 5 uses the adjustment in force at
+        `when` (at `clock` when given: a live TorQ 5's getroll reads `.z.p`); model 6 the one at
+        the roll itself (the zone's local time)."""
+        zone = self.zone
+        if self.roll_model == 6 and zone is not None:
+            tod = timedelta(microseconds=self.roll_offset_ns // _NS) % timedelta(days=1)
+            local = when.astimezone(zone).replace(tzinfo=None)
+            roll = datetime.combine(local.date(), time.min) + tod
+            if roll <= local:
+                roll += timedelta(days=1)
+            return roll.replace(tzinfo=zone).astimezone(UTC)
         off = timedelta(microseconds=self.roll_offset_ns // _NS)
-        z = (off - self.adjustment_at(when)) % timedelta(days=1)
+        z = (off - self.adjustment_at(clock or when)) % timedelta(days=1)
         utc = when.astimezone(UTC)
         midnight = utc.replace(hour=0, minute=0, second=0, microsecond=0)
         return midnight + z + (timedelta(days=1) if z <= utc - midnight else timedelta(0))
@@ -125,9 +143,10 @@ class Calendar:
         TorQ computes each roll at the roll before (eodtime.q's adjtime reads `.z.p`), so on
         a day the roll zone's clock changes it rolls an hour off the zone's rule; the period
         a roll opens is filed under getday AT that roll, and the extra period of an autumn
-        double roll under the next date (#3373 TIME3-2). The q runner's
-        `.qdev.calendar.day` (scripts/jobs/attached_lib.q) walks the same rolls."""
-        if self.zone is None:
+        double roll under the next date (#3373 TIME3-2). A model 6 stack rolls in local time
+        and files by getday of the instant. The q runner's `.qdev.calendar.day`
+        (scripts/jobs/attached_lib.q) walks the same rolls."""
+        if self.zone is None or self.roll_model == 6:
             return self._getday(when)
         before, roll = None, self._getroll(when - timedelta(days=7))
         while (nxt := self._getroll(roll)) <= when:
@@ -167,7 +186,58 @@ def of(state: dict[str, Any]) -> Calendar | None:
             ZoneInfo(data)
     except TypeError, ValueError, ZoneInfoNotFoundError:
         return None
-    return cal
+    model, _why = _probed_model(state, cal)
+    return None if model is None else dataclasses.replace(cal, roll_model=model)
+
+
+def _probed_model(state: dict[str, Any], cal: Calendar) -> tuple[int | None, str]:
+    """The roll model a writer's own getroll answers fit (#3551), and why none when it fits neither.
+
+    `writer_state` only CALLS getroll, at the instants just before the roll zone's last clock
+    changes, and reports the answers (`roll_probe_at`, `roll_probe_got`): an attached stack is
+    someone else's, and nothing is assigned on it. TorQ 5's getroll reads the zone's offset NOW
+    (`adjtime` reads `.z.p`), TorQ 6's the offset at the roll: the two differ just before a change.
+    A writer that sent none (UTC, a zone without changes, an older `writer_state`) has nothing to
+    tell them apart and both models agree everywhere, so it is recorded as 5, the default."""
+    ats, got = state.get("roll_probe_at") or [], state.get("roll_probe_got") or []
+    if not ats or cal.zone is None:
+        return 5, ""
+    try:
+        if len(ats) != len(got):
+            raise ValueError("a different number of answers than probe instants")
+        probes = [writer_clock.moment(str(t)) for t in ats]
+        answers = [writer_clock.moment(str(t)) for t in got]
+        now = writer_clock.moment(str(state.get("now") or ""))
+        if now is None or None in probes or None in answers:
+            raise ValueError("a missing clock reading")
+        times = [t for t in probes if t is not None]
+        clock: datetime = now
+    except (ValueError, UqsError) as exc:
+        return None, f"its roll-model probe cannot be read ({exc})"
+    six = dataclasses.replace(cal, roll_model=6)
+    if answers == [cal._getroll(t, clock) for t in times]:
+        return 5, ""
+    if answers == [six._getroll(t) for t in times]:
+        return 6, ""
+    return None, (
+        f"its getroll at {', '.join(map(str, ats))} answered {', '.join(map(str, got))}, which is "
+        "neither TorQ 5's nor TorQ 6's roll: which partition it files a row in cannot be told"
+    )
+
+
+def probe_refusal(state: dict[str, Any]) -> str:
+    """Why the writer's roll model cannot be told ('' when it can, or the calendar is unreadable
+    for another reason): what a refusal names, with the instants."""
+    try:
+        keys = ("rolltimeoffset", "rolltz_adj", "datatz_adj")
+        a, b, c = (int(state.get(k) or 0) for k in keys)
+        cal = Calendar(
+            a, b, c, str(state.get("rolltimezone") or ""), str(state.get("datatimezone") or "")
+        )
+        _ = cal.zone
+    except TypeError, ValueError, ZoneInfoNotFoundError:
+        return ""
+    return _probed_model(state, cal)[1]
 
 
 def native_day(state: dict[str, Any]) -> date | None:
@@ -188,7 +258,7 @@ def previous_roll(state: dict[str, Any], roll: datetime) -> datetime:
     holds back, never admits, a run in the hour after an end of day."""
     cal = of(state) or Calendar()
     rule = cal.days_before(roll, 1)
-    if cal.zone is None:
+    if cal.zone is None or cal.roll_model == 6:
         return rule
     shift = abs(cal.adjustment_at(roll) - cal.adjustment_at(roll - timedelta(days=2)))
     return max(rule, roll - timedelta(days=1) + shift)
@@ -203,7 +273,7 @@ def earliest_day_start(state: dict[str, Any], roll: datetime) -> datetime:
     of a whole day. The earliest is returned."""
     cal = of(state) or Calendar()
     rule = cal.days_before(roll, 1)
-    if cal.zone is None:
+    if cal.zone is None or cal.roll_model == 6:
         return rule
     shift = abs(cal.adjustment_at(roll) - cal.adjustment_at(roll - timedelta(days=2)))
     return min(rule, roll - timedelta(days=1) - shift)
@@ -278,7 +348,12 @@ def of_runner_text(text: str) -> Calendar:
     if not text:
         return Calendar()
     fields = dict(part.split("=", 1) for part in text.split(","))
-    return Calendar(int(fields["off"]), int(fields["adj"]), roll_zone=fields.get("zone", ""))
+    return Calendar(
+        int(fields["off"]),
+        int(fields["adj"]),
+        roll_zone=fields.get("zone", ""),
+        roll_model=int(fields.get("roll", 5)),
+    )
 
 
 def rolls_from(text: str, roll: datetime, count: int) -> list[datetime]:

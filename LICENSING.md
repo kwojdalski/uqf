@@ -64,7 +64,7 @@ are listed, not accepted, in `lib/.vendored/<tree>.drift.tsv`.
   PeachQ has no `2:`.
 - `lib/torq/`, vendored from
   [DataIntellectTech/TorQ](https://github.com/DataIntellectTech/TorQ) at commit
-  `a6cee6c`, distributed under the MIT License (full text at
+  `d9c2ec1` (TorQ 6.0.0), distributed under the MIT License (full text at
   `lib/torq/LICENSE-torq`) - permissive and fine to combine with this
   repository's MIT code. TorQ is a full kdb+ production framework (process
   management, tickerplant/RDB/HDB/gateway, EOD lifecycle, monitoring) - this

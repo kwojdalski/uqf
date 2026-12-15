@@ -264,6 +264,8 @@ forced:remote and `force in key o;
 .qdev.attached.shape:.qdev.attached.shape_of (.qetl.transform.def[decl`transform])`output;
 $[remote;
     [bounds:enlist[`destination]!enlist `$first o`destid;
+     / the sources are read here, so their window is mapped by the stack's calendar here too (.qetl.io.partition_span); the receiver files the rows
+     if[`calendar in key o; .qetl.io.use_calendar first o`calendar];
      / -spool DIR (#3548): ship - each message is kept in DIR, none is sent, and this run's coverage is a throwaway's
      call:$[`spool in key o; .qetl.io.remote.spool.call first o`spool; @[.qdev.attached.writer_call;o;{[e] -1 e; exit 2}]];
      / the receiver tells the readers: none are asked from here

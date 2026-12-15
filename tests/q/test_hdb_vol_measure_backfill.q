@@ -218,7 +218,7 @@
     .qunit.assertEquals[cols q`market_data;.qpipe.source.hdb_vol_book.columns;"the declared columns, without the partition's date"];
     .qunit.assertEquals[q`market_data;select from f`market_data where source_time<hi;"the window's books, half-open: the one at its end is not in it"];
     .qunit.assertEquals[q`books_before;f`books_before;"the hour before the window: the 09:59 book"];
-    .qunit.assertEquals[.qpipe.source.hdb_vol_book.rows[hi+0D00:00:01;hi+0D00:59];0#f`market_data;"the book an hour on is in neither"]};
+    .qunit.assertEquals[.qpipe.source.hdb_vol_book.rows[hi+0D00:00:01;hi+0D00:59;.qetl.io.partition_span[hi+0D00:00:01;hi+0D00:59];.qetl.io.hdb_dates];0#f`market_data;"the book an hour on is in neither"]};
 
 / #3102: the look-back and the window are one read, and the date padding stops at the day of the window's last
 / nanosecond. A book stamped just before midnight but filed (by receipt) on the next day is still found, either side
@@ -242,8 +242,8 @@
     .qunit.assertEquals[q[`books_before]`source_time;enlist 2026.09.17D23:59:59.900000000;"before the window: the hour's book filed on the 18th"];
     / the same rows the two reads of the window and the look-back returned
     lo:2026.09.18D00:00:00; hi:2026.09.19D00:00:00;
-    .qunit.assertEquals[q`market_data;.qpipe.source.hdb_vol_book.rows[lo;hi];"the window is what its own read returns"];
-    .qunit.assertEquals[q`books_before;.qpipe.source.hdb_vol_book.rows[lo-.qpipe.source.hdb_vol_book.reach[];lo];"and the look-back is what its own read returns"];
+    .qunit.assertEquals[q`market_data;.qpipe.source.hdb_vol_book.rows[lo;hi;.qetl.io.partition_span[lo;hi];.qetl.io.hdb_dates];"the window is what its own read returns"];
+    .qunit.assertEquals[q`books_before;.qpipe.source.hdb_vol_book.rows[lo-.qpipe.source.hdb_vol_book.reach[];lo;.qetl.io.partition_span[lo-.qpipe.source.hdb_vol_book.reach[];lo];.qetl.io.hdb_dates];"and the look-back is what its own read returns"];
     delete market_data from `.};
 
 / The twin's example is the cut written out by hand; the worker's series must be that, on the source's own fixture.

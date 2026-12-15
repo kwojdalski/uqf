@@ -27,3 +27,4 @@ tickerplanttypes:rdbtypes:hdbtypes:gatewaytypes:sorttypes:sortworkertypes:()    
 \d .servers
 CONNECTIONS:()                          // sortworker doesn't need to connect to other processes
 STARTUP:1b                                      // create connections
+

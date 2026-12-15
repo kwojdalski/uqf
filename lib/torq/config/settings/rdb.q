@@ -16,7 +16,7 @@ upd:insert                                  //value of upd
 hdbdir:`:hdb                                //the location of the hdb directory
 replaylog:1b                                //replay the tickerplant log file
 schema:1b                                   //retrieve the schema from the tickerplant
-tpconnsleepintv:10                          //number of seconds between attempts to connect to the tp
+tpconnsleepintv:10                          //number of seconds between attempts to connect to the tp                                                                 
 gc:1b                                       //if true .Q.gc will be called after each writedown - tradeoff: latency vs memory usage
 
 sortcsv:hsym first .proc.getconfigfile["sort.csv"]	//location of csv file
@@ -24,7 +24,7 @@ reloadenabled:0b    //if true, the RDB will not save when .u.end is called but
                     //will clear it's data using reload function (called by the WDB)
 parvaluesrc:`log    //where to source the rdb partition value, can be log (from tp log file name),
                     //tab (from the the first value in the time column of the table that is subscribed for)
-                    //anything else will return a null date which is will be filled by pardefault
+                    //anything else will return a null date which is will be filled by pardefault                                             
 pardefault:.z.D     //if the src defined in parvaluesrc returns null, use this default date instead
 tpcheckcycles:0W    //specify the number of times the process will check for an available tickerplant
 subfiltered:0b      //allows subscription filters to be loaded and applied in the rdb

@@ -5,7 +5,7 @@
 / would have published. Only the columns a cell is computed from are read.
 / .
 / The window is on source_time, the clock the cells are cut on, not the plant's `time` the HDB is partitioned by. A flow_segment row is
-/ written a day the trade's curve may end on, never before its trade, so the query reads one date either side.
+/ written a day the trade's curve may end on, never before its trade: a positive lag of up to a day, which the neighbor partition's own range of source_time finds.
 / .
 / Live: export UQF_SOURCE_CRED_HDB_FLOW_SEGMENT_STATS=localhost:<hdb1's port> in the shell `uqs job backfill` runs from. Without it, the
 / fixture below is used.
@@ -27,17 +27,18 @@
 / .u.upd stamps `time` in UTC, and the source's own stamps are UTC.
 .qpipe.source.hdb_flow_segment_stats.tz:`UTC
 
-/ The window's flow_segment rows, from the HDB. Parameterised, half-open on source_time; the partitions a day either side first. The
+/ The window's flow_segment rows, from the HDB. Parameterised, half-open on source_time; the partitions the window can be filed under first. The
 / partitions' enumerated symbols are decoded on the HDB, so the rows arrive as plain symbols however the handle carries an enumeration.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return the rows, by source_time
 .qpipe.source.hdb_flow_segment_stats.query:{[h;range_from;range_to]
-    .qetl.source.ipc[h;{[from_ts;to_ts]
+    .qetl.source.ipc_span[h;{[from_ts;to_ts;span;prune]
+        ds:prune[`flow_segment;`source_time;from_ts;to_ts;span];
         r:`source_time xasc select source_time, venue, sym, segment, label, confidence, n_trades, notional, curve_end, curve_peak,
             curve_retain, model_id, config_id from `flow_segment
-            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts;
+            where date in ds, source_time>=from_ts, source_time<to_ts;
         flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
       };range_from;range_to]}
 

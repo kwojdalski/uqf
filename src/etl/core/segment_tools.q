@@ -113,10 +113,10 @@
         '"segment: a breakdown lists 1 to ",string[.qetl.segment.tools.max_limit]," venues and syms - the limit is a long in that range"];
     n}
 
-/ The program the HDB runs for a window's cells: bar_start in [a, b), from the date partitions a day either side (a cell's `time` is its
+/ The program the HDB runs for a window's cells: bar_start in [a, b), from the date partitions the window can be filed under, which the caller computes and sends as `span`, with .qetl.io.hdb_dates to drop the neighbors that hold none (a cell's `time` is its
 / interval's end, so the day's last cell is in the next date's partition), its enumerations decoded where they are read; nothing when the
 / HDB has no such table. Sent as text with its arguments, so a TorQ tier's `value` applies it (.qetl.compare.on_tier).
-.qetl.segment.tools.hdb_program:"{[a;b] $[`flow_segment_stats in tables[]; flip {$[(abs type x) within 20 76h; value x; x]} each flip select from flow_segment_stats where date within (-1 1)+`date$(a;b), bar_start>=a, bar_start<b; ()]}"
+.qetl.segment.tools.hdb_program:"{[a;b;span;prune] $[`flow_segment_stats in tables[]; [ds:prune[`flow_segment_stats;`bar_start;a;b;span]; flip {$[(abs type x) within 20 76h; value x; x]} each flip select from flow_segment_stats where date in ds, bar_start>=a, bar_start<b]; ()]}"
 
 / The program the HDB runs for its newest date partition, null when it has none. Its one argument is unused: a program sent with none
 / would be `value`d as a list of one string, not applied.
@@ -135,8 +135,8 @@
 / @eg count .qetl.segment.tools.window_rows[`.qetl.plant.flow_segment_stats;2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  0
 .qetl.segment.tools.window_rows:{[tbl;range_from;range_to]
     inside:((>=;`bar_start;range_from);(<;`bar_start;range_to));
-    days:((`date$range_from)-1),1+`date$range_to;
-    where_:$[1b~.Q.qp value tbl; enlist[(within;`date;days)],inside; inside];
+    days:.qetl.io.hdb_dates[tbl;`bar_start;range_from;range_to;.qetl.io.partition_span[range_from;range_to]];
+    where_:$[1b~.Q.qp value tbl; enlist[(in;`date;days)],inside; inside];
     t:.qetl.query.local[`storage;{[tbl;where_] ?[tbl;where_;0b;()]};(tbl;where_)];
     (cols[t] except `date)#flip .qetl.mapped.plain each flip t}
 
@@ -156,7 +156,7 @@
     ask:{[gw;tier;prog;args] .[.qetl.compare.on_tier;(gw;tier;"flow_segment_stats cells on ",string tier;prog;args);{[e] (`failed;e)}]};
     failed:{[r] (0h=type r) and `failed~first r};
     through:ask[gw;`hdb;.qetl.segment.tools.through_program;enlist 0b];
-    h:ask[gw;`hdb;.qetl.segment.tools.hdb_program;(range_from;range_to)];
+    h:ask[gw;`hdb;.qetl.segment.tools.hdb_program;(range_from;range_to;.qetl.io.partition_span[range_from;range_to];.qetl.io.hdb_dates)];
     if[failed[through] or failed h; :local["reading the HDB through the gateway failed: ",last $[failed through; through; h];range_from;range_to]];
     r:ask[gw;`rdb;.qetl.segment.tools.rdb_program;(range_from;range_to;first (),through)];
     whyr:$[failed r; "reading the RDB through the gateway failed: ",last r; not 98h=type r; "the RDB holds no flow_segment_stats table"; ""];

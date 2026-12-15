@@ -12,8 +12,10 @@
 / chunk are held while it is reduced - `cap` rows at a time, whatever the market's size.
 / .
 / The window is on the instant the price is FOR (`source_time`, which the row's `time` is set to here): a price is a row of the
-/ instant, not of the moment it was stamped at the plant. Each query reads one date either side of a window's dates, because the HDB is
-/ partitioned on the plant's receipt time, which can fall on the other side of midnight from a venue's stamp.
+/ instant, not of the moment it was stamped at the plant. Because the HDB is partitioned on the plant's receipt time, which can fall on the other side of a roll from a venue's stamp,
+/ the query reads the dates the window maps to through the calendar in force, and a neighbor
+/ partition only when its own range of the filter column reaches into the window (.qetl.io.partition_span, .qetl.io.hdb_dates): a lag of
+/ either sign up to a day is found without being assumed, one beyond a day is missed, as the old blanket day missed it.
 / .
 / Live: export UQF_SOURCE_CRED_HDB_REFERENCE_PRICE=localhost:<hdb1's port> in the shell `uqs job backfill` runs from. Without it, the
 / fixture below is used. The definitions are the ones loaded in this process (.qetl.refprice.define).
@@ -47,10 +49,11 @@
         / the read runs inside the trap: an HDB with no reference_price partition yet holds no definition
         :.[{[h;a;b] .qetl.source.local[h;{[read;a;b] distinct (read[`table`columns`time!(`reference_price;enlist `definition;`source_time);a;b])`definition};a;b]};
             (h;range_from;range_to);{[e] $[e like "*no partition of reference_price*"; `symbol$(); 'e]}]];
-    .qetl.source.ipc[h;{[a;b]
+    .qetl.source.ipc_span[h;{[a;b;span;prune]
         if[not `reference_price in tables[]; :`symbol$()];
+        ds:prune[`reference_price;`source_time;a;b;span];
         $[`date in cols reference_price;
-          exec distinct definition from reference_price where date within (-1 1)+`date$(a;b), source_time>=a, source_time<b;
+          exec distinct definition from reference_price where date in ds, source_time>=a, source_time<b;
           exec distinct definition from reference_price where source_time>=a, source_time<b]};range_from;range_to]}
 
 / Refuse a window whose target holds prices of a definition this process has not loaded: the worker's `replace clears the whole

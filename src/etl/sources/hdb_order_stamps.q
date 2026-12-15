@@ -7,7 +7,7 @@
 / .
 / The window is on the plant's `time`, the clock the live bars are cut on and the one the HDB is partitioned by,
 / so the twin's bars equal the live job's. A stack that rolls away from UTC midnight files a report under a neighboring
-/ date (#2193), so the query reads one date either side and cuts the window exactly on `time` (#3519).
+/ date (#2193), so the query maps the window through that calendar (.qetl.io.partition_span) and cuts the window exactly on `time` (#3519).
 / .
 / Live: export UQF_SOURCE_CRED_HDB_ORDER_STAMPS=localhost:<hdb1's port> in the shell `uqs job backfill` runs from.
 / Without it, the fixture below is used.
@@ -36,9 +36,10 @@
 / @param range_to exclusive upper bound
 / @return the reports' stamps, by time
 .qpipe.source.hdb_order_stamps.query:{[h;range_from;range_to]
-    .qetl.source.ipc[h;{[from_ts;to_ts]
+    .qetl.source.ipc_span[h;{[from_ts;to_ts;span;prune]
+        ds:prune[`order_events;`time;from_ts;to_ts;span];
         `time xasc select time, receipt_time, source_time, sending_time, venue, topic, partition, offset, exec_id from `order_events
-            where date within (-1 1)+`date$(from_ts;to_ts), time>=from_ts, time<to_ts
+            where date in ds, time>=from_ts, time<to_ts
       };range_from;range_to]}
 
 / The fixture's reports, the worked example of order_latency_events.q: three reports of xsim in the 10:00 hour, one

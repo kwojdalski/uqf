@@ -46,3 +46,4 @@ setmeta:{[dir;mt]
   t:(hsym`$string[dir],"/stpmeta");
   .[{x set y};(t;mt);{.lg.e[`setmeta;"Failed to set metatable with error: ",x]}];
  };
+

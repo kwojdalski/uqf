@@ -159,7 +159,14 @@
     / a stack rolling at 17:00 New York files 21:30 UTC under the NEXT date (#3519)
     fx:.qpipe.source.hdb_order_stamps.fixture[];
     tbl:update date:2026.10.10, time:2026.10.09D21:30, receipt_time:2026.10.09D21:30 from 1#fx;
+    / the calendar in force is that roll (a stand-in for TorQ's getday: 21:00 UTC and after is the next date), so the span
+    / is computed from it and not from the UTC date
+    saved:(.qetl.io.calendar;.qetl.io.native_day_fn);
+    `.qetl.io.calendar set "off=x,adj=y";
+    `.qetl.io.native_day_fn set {[times] `date$times+0D03:00};
     r:.qt.qpipe.job.hdb_order_latency_events_backfill.with_table[`order_events;tbl;{.qpipe.source.hdb_order_stamps.query[{[msg] value msg};2026.10.09D21:00;2026.10.09D22:00]}];
-    .qunit.assertEquals[count r;1;"the report in the window is read though its partition is the next day's"];
     r2:.qt.qpipe.job.hdb_order_latency_events_backfill.with_table[`order_events;tbl;{.qpipe.source.hdb_order_stamps.query[{[msg] value msg};2026.10.09D20:00;2026.10.09D21:00]}];
+    `.qetl.io.calendar set saved 0;
+    `.qetl.io.native_day_fn set saved 1;
+    .qunit.assertEquals[count r;1;"the report in the window is read though its partition is the next day's"];
     .qunit.assertEquals[count r2;0;"and a window it is not in still excludes it"]};

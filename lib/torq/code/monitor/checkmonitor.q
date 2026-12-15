@@ -7,10 +7,10 @@ checkstatus:(
   [checkid:`int$()]              // id of the check
   family:`symbol$();             // the family of checks
   metric:`symbol$();             // specific check
-  process:`symbol$();            // process it was run on
+  process:`symbol$();            // process it was run on 
   lastrun:`timestamp$();         // last time it was run
   nextrun:`timestamp$();         // next time it will be run
-  status:`short$();              // status
+  status:`short$();              // status 
   executiontime:`timespan$();    // time the execution took
   totaltime:`timespan$();        // total time- including the network transfer time+queue time on target
   timerstatus:`short$();         // whether the check run in the correct amount of time
@@ -69,7 +69,7 @@ readmonitoringconfig:{[file]
 
 readstoredconfig:{[file]
   // read in the stored config file. Return true or false status
-  // check for existence
+  // check for existence 
   if[any null file;
     .lg.o[`readconfig;"supplied stored config file location is null: not attempting to read stored config"];
     :0b
@@ -87,7 +87,7 @@ saveconfig:{[file;config]
   // write the in-memory config to disk
   if[null file;:()];
   .lg.o[`saveconfig;"saving stored config to ",string file:hsym file];
-  .[set;(file;config);{'"failed to write config file to ",(string x),": ",y}file]
+  .[set;(file;config);{'"failed to write config file to ",(string x),": ",y}file] 
  }
 
 addcheck:{[checkdict]
@@ -98,7 +98,7 @@ addcheck:{[checkdict]
     '"not all required dictionary keys supplied; missing ",.Q.s1 req except key checkdict];
   if[not 11h=type checkdict`family`metric`process;
     '"keys family, metric, process must have type symbol"];
-  if[not all 10h=type each checkdict`query`resultchecker;
+  if[not all 10h=type each checkdict`query`resultchecker;         
     '"keys query, resultchecker must have type char array (string)"];
   if[not all 16h=type checkdict`period`runtime;
     '"keys period, runtime must have type timespan"];
@@ -117,15 +117,15 @@ addconfig:{
   if[not `checkid in cols x; x:update checkid:nextcheckid+til count x from x];
   // add active if not already present
   if[not `active in cols x; x:update active:1b from x];
-
+ 
   // select only the columns we need, and key it
   x:`checkid xkey (cols checkconfig)#0!x;
-
+ 
   // insert to checkconfig
   `checkconfig upsert x;
 
   // and insert to checkstatus
-  `checkstatus upsert select checkid,family,metric,process,lastrun:0Np,nextrun:.z.p,status:0Nh,executiontime:0Nn,totaltime:0Nn,timerstatus:0Nh,running:0Nh,result:(count process)#() from x;
+  `checkstatus upsert select checkid,family,metric,process,lastrun:0Np,nextrun:.z.p,status:0Nh,executiontime:0Nn,totaltime:0Nn,timerstatus:0Nh,running:0Nh,result:(count process)#() from x;  
  }
 
 copyconfig:{[checkid;newproc]
@@ -155,11 +155,11 @@ runcheck:{
   // send over the id, return a dict of `id`status`res
   .async.postback[h;({start:.z.p; (`runid`executiontime!(y;.z.p-start)),`status`result!@[{(1h;value x)};x;{(0h;x)}]};(x`query;x`params);runid);`checkresulthandler];
 
-  // add a record to track
+  // add a record to track 
   `checktracker insert (runid;.z.p;0Np;0Nn;x`checkid;0Nh;());
-  // update the status to be running
+  // update the status to be running 
   `checkstatus upsert ((enlist`checkid)!enlist x`checkid),update running:1h from checkstatus x`checkid;
- }
+ } 
 
 //check that process has not been running over next allotted runtime
 //if so, set status and timerstatus to neg
@@ -172,16 +172,16 @@ checkresulthandler:{
   toinsert:((enlist`runid)#x),(checktracker x`runid),((enlist`receivetime)!enlist .z.p),`executiontime`status`result#x;
 
   // store the record
-  `checktracker upsert toinsert;
+  `checktracker upsert toinsert; 
 
-  // get the configuration for this alert
+  // get the configuration for this alert 
   conf:checkconfig toinsert`checkid;
-
+ 
   // need to run the resultchecker against the actual result
   // but only if the actual query has been successful
-   if[x`status;
+   if[x`status; 
      // pull out the resultchecker function and run it
-     // this should only get triggered in dev cycle-
+     // this should only get triggered in dev cycle- 
      // protect against devs inserting incorrect resultchecker definitions
      r:@[value;(conf`resultchecker;conf`params;toinsert);{`status`result!(0b;"failed to run result checker for runid ",(string x`runid)," and checkid ",(string x`checkid),": ",y)}[toinsert]];
      // have to make sure we have dictionary result
@@ -189,17 +189,17 @@ checkresulthandler:{
     // check here if it has failed or passed
     // override the status and error message as appropriate
     toinsert[`status]&:r`status;
-    toinsert[`result]:r`result;
+    toinsert[`result]:r`result; 
   ];
-
+ 
  // if the query has failed, add in the error
   if[not x`status; toinsert[`result]:"request failed on remote server: ",x`result];
-
+ 
   // insert the record into checkstatus
   `checkstatus upsert ((enlist `checkid)!enlist toinsert`checkid),
-  (checkstatus toinsert[`checkid]),
+  (checkstatus toinsert[`checkid]), 
   `lastrun`nextrun`status`executiontime`totaltime`timerstatus`running`result!(toinsert`sendtime;.z.p+conf`period;toinsert`status;toinsert`executiontime;toinsert[`receivetime]-toinsert[`sendtime];`short$conf[`runtime]>toinsert`executiontime;0h;toinsert`result)
- }
+ } 
 
 // run each check that needs to be run
 runnow:{
@@ -213,10 +213,10 @@ timecheck:{[n]
   select medtime,loadstatus:n>medtime from select medtime:`timespan$med (totaltime-executiontime) from checkstatus
  }
 
-// SUPPORT API
+// SUPPORT API 
 //Update config based on checkid
 updateconfig:{[checkid;paramkey;newval]
-  // update a config value
+  // update a config value 
   if[not checkid in exec checkid from checkconfig;
     '"supplied checkid doesn't exist in checkconfig table"
   ];
@@ -229,12 +229,12 @@ updateconfig:{[checkid;paramkey;newval]
     '"supplied value type ",(string type newval)," doesn't match current type ",string type current paramkey
   ];
   // crack on
-  .[`checkconfig;(checkid;`params;paramkey);:;newval];
+  .[`checkconfig;(checkid;`params;paramkey);:;newval]; 
  }
 
 forceconfig:{[checkid;newconfig]
   // force config over the top of current
-  // don't check for existence of parameters,parameter types etc.
+  // don't check for existence of parameters,parameter types etc. 
   if[not checkid in exec checkid from checkconfig;
     '"supplied checkid doesn't exist in checkconfig table"
  ];
@@ -267,9 +267,9 @@ statusbyfam:{[f]
 cleartracker:{[time]
   delete from `checktracker where (.z.p-sendtime)> time
  }
-
+ 
 // RESULT HANDLERS
-// some example result handler functions here
+// some example result handler functions here 
 // these should always return `status`result!(status; message)
 // they should take two params- p (dictionary parameters) and r (resultrow)
 
@@ -304,3 +304,4 @@ resulttrue:{[p;r]
   if[(r`result)=p`result;:`status`result!(1h;"")];
   `status`result!(0h;"The variable ",(string p`varname),"is returning ",(string r`result)," but should be returning ",string p`result)
  }
+

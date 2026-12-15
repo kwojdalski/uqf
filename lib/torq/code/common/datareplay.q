@@ -20,7 +20,7 @@ tablestodatastream:{[params]
   params[`tabs]:(),params[`tabs];
 
   ds:raze {tabletodatastream x,(enlist `tn)!enlist y}[params] each params[`tabs];
-
+  
   $[params[`timer];
     `time xasc ds,gettimers[params,enlist[`timerinterval]! enlist $[null k:params[`timerinterval];0D00:00:10.00;k]];
     `time xasc ds]
@@ -34,7 +34,7 @@ getbuckets:{[s;e;p](s+p*til(ceiling 1+e%p)-(ceiling s%p))};
 tabledatatodatastream:{[params]
   // Sort table by time column.
   params[`t]:params[`tc] xasc delete date from params[`t];
-
+  
   // Get all times from table
   t_times:params[`t][params[`tc]];
 
@@ -42,20 +42,20 @@ tabledatatodatastream:{[params]
     [ // If there is an interval, bucket messages into this interval
       // Make buckets of ten second intervals
       times:getbuckets[params[`sts];params[`ets];params[`replayinterval]];
-
+       
       // Put start time in front of t_times
       t_times:params[`sts],t_times;
 
       // Get places to cut
       cuts:distinct t_times bin times;
       cuts:cuts where cuts>-1;
-
+      
       // Fill first cut
       if[0<>first cuts;cuts:0,cuts];
-
+     
       // Cut table by time interval
       msgs:cuts cut params[`t];
-
+ 
       // Get times that match data
       time:{first x[y]}[;params[`tc]] each msgs;
 
@@ -65,10 +65,10 @@ tabledatatodatastream:{[params]
     // If there is no interval, cut by distinct time.
     ([]
       time:distinct t_times;
-      msg:{(`upd;x;y)}[params[`tn]] each
+      msg:{(`upd;x;y)}[params[`tn]] each 
           (where differ t_times) cut params[`t]
     )
-  ]
+  ] 
   };
 
 tabletodatastream:{[params]

@@ -130,12 +130,12 @@ showcomp:{[hdbpath;csvpath;maxage]
 compressfromtable:{[table]
     statstab::([] file:`$(); algo:`int$(); compressedLength:`long$();uncompressedLength:`long$());
     / Check if process is single threaded - if multi then compress in parallel then clean up after
-    // Add metrics on any files due to be compressed to be used afterwards for comparison
+    // Add metrics on any files due to be compressed to be used afterwards for comparison 
     table:update compressionvaluepre:{(-21!x)`compressedLength}'[fullpath] from table;
     $[0= system"s";
         singlethreadcompress[table];
         $[0<system "s";multithreadcompress[table];{[x;y] compressfromtable select from x where table=y}[table;] peach distinct table`table]];
-    / Update the stats tab table after the compression
+    / Update the stats tab table after the compression 
     {statstabupdate[x`fullpath;x`calgo;x`currentsize;x`compressionvaluepre]} each table}
 
 statstabupdate:{[file;algo;sizeuncomp;compressionvaluepre]
@@ -147,7 +147,7 @@ singlethreadcompress:{[table]
         {compress[x `fullpath;x `calgo;x `cblocksize;x `clevel; x `currentsize];
          cleancompressed[x `fullpath;x `calgo]} each table;
         }
-
+ 
 multithreadcompress:{[table]
         .lg.o[`compression; "Multithreaded process, compress applied in parallel "];
         {compress[x `fullpath;x `calgo;x `cblocksize;x `clevel; x `currentsize]} peach table;
@@ -191,7 +191,7 @@ compress:{[filetoCompress;algo;blocksize;level;sizeuncomp]
 cleancompressed:{[filetoCompress;algo]
     compressedFile: hsym `$(string filetoCompress),"_kdbtempzip";
     cmp:$[algo=0;"de";""];
-    // Verify compressed file exists
+    // Verify compressed file exists 
     if[()~ key compressedFile;
         .lg.o[`compression; "No compressed file present for the following file - ",string[filetoCompress]];
         :();
@@ -202,7 +202,7 @@ cleancompressed:{[filetoCompress;algo]
          hdel compressedFile;
          :();
      ];
-     // Given above two checks satisfied run the delete of old and rename compressed to original name
+     // Given above two checks satisfied run the delete of old and rename compressed to original name 
     .lg.o[`compression;"File ",cmp,"compressed ",string[filetoCompress]," successfully; matches orginal. Deleting original."];
     system "r ", (last ":" vs string compressedFile)," ", last ":" vs string filetoCompress;
     / move the hash files too.
@@ -216,5 +216,5 @@ hashfilecheck:{[compressedFile;filetoCompress;sf]
     $[3.6<=.z.K;
         if[77 = type sf; system "r ", (last ":" vs string compressedFile),"# ", (last ":" vs string filetoCompress),"#";
             .[{system "r ", (last ":" vs string x),"## ", (last ":" vs string y),"##"};(compressedFile;filetoCompress);.lg.o[`compression;"File does not have enumeration domain"]]];
-        / if running below 3.6, nested list types will be 77h+t and will not have double hash file
+        / if running below 3.6, nested list types will be 77h+t and will not have double hash file    
         if[78 <= type sf; system "r ", (last ":" vs string compressedFile),"# ", (last ":" vs string filetoCompress),"#"]]}

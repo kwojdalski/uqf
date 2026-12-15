@@ -88,7 +88,7 @@
     r:.qt.qpipe.job.hdb_flow_segment_stats_backfill.with_hdb {
         .qpipe.source.hdb_flow_segment_stats.query[.qt.qpipe.job.hdb_flow_segment_stats_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};
     .qunit.assertEquals[count .qt.qpipe.job.hdb_flow_segment_stats_backfill.sent;1;"one query"];
-    .qunit.assertEquals[.qt.qpipe.job.hdb_flow_segment_stats_backfill.sent 0;(2026.09.17D10:00:00;2026.09.17D11:00:00);"over the window itself"];
+    .qunit.assertEquals[3#.qt.qpipe.job.hdb_flow_segment_stats_backfill.sent 0;(2026.09.17D10:00:00;2026.09.17D11:00:00;2026.09.17 2026.09.17);"over the window itself, and the date it maps to: the neighbors are pruned on the HDB"];
     .qunit.assertEquals[r`notional;2 3 4f;"from is in, to is out - and the row written the next day is read"];
     .qunit.assertEquals[cols r;.qpipe.source.hdb_flow_segment_stats.columns;"the source's columns, no date"];
     .qunit.assertEquals[type each r`venue`label;11 11h;"the enumerations arrive as plain symbols"];

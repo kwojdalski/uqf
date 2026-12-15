@@ -3,7 +3,7 @@
 .dataaccess.stats:([querynumber:()]user:();starttime:();endtime:();handle:();request:();success:();error:());
 
 
-\d .requests
+\d .requests        
 
 initlogger:{[inputparams]
   // Get the request number

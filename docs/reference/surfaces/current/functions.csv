@@ -228,7 +228,7 @@ qetl.hb,stale,function,1,max_age
 qetl.io,acknowledged,function,2,state result
 qetl.io,adopt_hold,function,2,root holder
 qetl.io,calendar,value,,
-qetl.io,calendar_adopter,function,3,offset_ns adj_ns zone
+qetl.io,calendar_adopter,function,4,offset_ns adj_ns zone model
 qetl.io,calendar_bound,function,1,opts
 qetl.io,claim_check,function,1,res
 qetl.io,claim_give,function,1,e
@@ -264,6 +264,7 @@ qetl.io,for_cfg,function,1,cfg
 qetl.io,handed_over,function,2,root dates
 qetl.io,hdb,function,2,root partition_column
 qetl.io,hdb_claims,function,1,root
+qetl.io,hdb_dates,function,5,tbl col lo hi span
 qetl.io,hdb_lock,function,1,root
 qetl.io,hdb_lock_wait,value,,
 qetl.io,hdb_scoped,function,3,root partition_column bounds
@@ -283,6 +284,7 @@ qetl.io,on_peachq,value,,
 qetl.io,optional,value,,
 qetl.io,output_reach,function,1,cfg
 qetl.io,parent_pid,function,1,
+qetl.io,partition_span,function,2,lo hi
 qetl.io,plant_day_start,function,1,day
 qetl.io,plant_today,function,1,root
 qetl.io,read_claimed,function,4,root res f args
@@ -1497,6 +1499,7 @@ qetl.source,inline_secret,function,2,tr setting
 qetl.source,input_names,function,1,source
 qetl.source,ipc,function,4,h f range_from range_to
 qetl.source,ipc_call,function,3,h f args
+qetl.source,ipc_span,function,4,h f range_from range_to
 qetl.source,is_path,function,1,cred
 qetl.source,is_secret_key,function,1,k
 qetl.source,live_contracts,function,1,source

@@ -16,3 +16,4 @@ maxbucketcount:bucketcount[max;]
 /- Given a table name as a symbol (tn), return the minimum number of messages received throughout the day based on hourly counts
 /- Works on partitioned tables in an hdb
 minbucketcount:bucketcount[min;]
+

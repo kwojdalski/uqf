@@ -7,13 +7,13 @@
 enabled:    @[value;`enabled;.z.o~`l64]                            / whether authentication is enabled
 lib:        `$getenv[`KDBLIB],"/",string[.z.o],"/kdbldap";         / ldap library location
 debug:      @[value;`debug;0i]                                     / debug level for ldap library: 0i = none, 1i=normal, 2i=verbose
-servers:    @[value;`servers; enlist `$"ldap://localhost:0"];      / symbol-list of <schema>://<host>:<port>
+servers:    @[value;`servers; enlist `$"ldap://localhost:0"];      / symbol-list of <schema>://<host>:<port> 
 blocktime:  @[value;`blocktime; 0D00:30:00];                       / time before blocked user can attempt authentication
 checklimit: @[value;`checklimit;3];                                / number of attempts before user is temporarily blocked
 checktime:  @[value;`checktime;0D00:05];                           / period for user to reauthenticate without rechecking LDAP server
 buildDNsuf: @[value;`buildDNsuf;""];                               / suffix used for building bind DN
 buildDN:    @[value;`buildDN;{{"uid=",string[x],",",buildDNsuf}}]; / function to build bind DN
-version:    @[value;`version;3];                                   / ldap version number
+version:    @[value;`version;3];                                   / ldap version number 
 
 out:{if[debug;:.lg.o[`ldap] x]};
 err:{if[debug;:.lg.e[`ldap] x]};
@@ -62,7 +62,7 @@ bind:{[sess;customDict]
 login:{[user;pass]                                              / validate login attempt
   incache:.ldap.cache user;                                     / get user from inputs
   dict:`dn`cred!(.ldap.buildDN user;pass);
-
+  
   if[incache`blocked;
     if[null blocktime;                                          / if null blocktime then user is blocked
       .ldap.out"authentication attempts for user ",dict[`bind_dn]," are blocked";
@@ -80,13 +80,13 @@ login:{[user;pass]                                              / validate login
     enlist[`ReturnCode]!enlist 0i;
     .[.ldap.bind;(.ldap.sessionID;dict);enlist[`ReturnCode]!enlist -2i]                 / attempt authentication
   ];
-
+ 
   `.ldap.cache upsert (user;np;`$.ldap.server;.ldap.port;.z.p; $[0=authorised[`ReturnCode];0;1+0^incache`attempts] ;authorised[`ReturnCode]~0i;0b);  / upsert details of current attempt
 
   $[authorised[`ReturnCode]~0i;                                                 / display authentication status message
     .ldap.out"successfully authenticated user ",;
     .ldap.err"failed to authenticate user ",.ldap.err2string[authorised[`ReturnCode]],] dict[`dn];
-
+ 
   if[.ldap.checklimit<=.ldap.cache[user]`attempts;              / if attempt limit reached then block user
     .[`.ldap.cache;(user;`blocked);:;1b];
     .ldap.out"limit reached, user ",dict[`dn]," has been locked out"];
@@ -98,7 +98,8 @@ login:{[user;pass]                                              / validate login
 if[enabled;
   libfile:hsym ` sv lib,`so;                                    / file containing ldap library
   if[()~key libfile;                                            / check ldap library file exists
-    .lg.e[`ldap;"cannot find library file: ",1_string libfile]];
+    .lg.e[`ldap;"cannot find library file: ",1_string libfile]]; 
   initialise hsym .ldap.lib;                                          / initialise ldap library
   .dotz.set[`.z.pw;{all(.ldap.login;x).\:(y;z)}@[value;.dotz.getcommand[`.z.pw];{{[x;y]1b}}]];  / redefine .z.pw
  ];
+

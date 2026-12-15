@@ -67,9 +67,10 @@
 / @param range_to exclusive upper bound
 / @return the upstream's rows in the window, in its own shape
 .qpipe.source.upstream_trades.query:{[h;range_from;range_to]
-    .qetl.source.ipc[h;{[from_ts;to_ts]
+    .qetl.source.ipc_span[h;{[from_ts;to_ts;span;prune]
+        ds:prune[`trade;`time;from_ts;to_ts;span];
         select time, sym, ex, price, size, side from `trade
-            where date within (-1 1)+`date$(from_ts;to_ts), time>=from_ts, time<to_ts
+            where date in ds, time>=from_ts, time<to_ts
       };range_from;range_to]}
 
 / ------------------------------------------------------------ THE FIXTURE
