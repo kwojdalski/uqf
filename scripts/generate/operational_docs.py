@@ -59,7 +59,6 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "python" / "uqs" / "src"))
 
 from uqs.model import (  # noqa: E402
-    ipc_far_side,  # noqa: E402
     load_plan,  # noqa: E402
     load_plan_q,  # noqa: E402
     profiles,
@@ -81,7 +80,7 @@ from uqs.model.registry import (  # noqa: E402
 from uqs.paths import PROCESS_PORTS_FILE, TABLES_FILE, default_paths  # noqa: E402
 from uqs.portexpr import resolve  # noqa: E402
 from uqs.runtimes import RUNTIMES  # noqa: E402
-from uqs.stack import procs  # noqa: E402
+from uqs.stack import ipc_far_side, procs  # noqa: E402
 
 OUT = REPO / "docs" / "reference" / "processes.md"
 DAG_OUT = REPO / "src" / "etl" / "generated" / "pipeline_dag.q"
