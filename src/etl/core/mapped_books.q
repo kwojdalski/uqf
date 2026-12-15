@@ -297,7 +297,8 @@
     ds:.qetl.mapped.dates_of[t;arg`lo;arg`hi];
     k:first o;
     n:sum {[t;k;d] count (.qetl.mapped.part_of[t;enlist[k]!enlist k;d]) k}[t;k] each ds;
-    if[n>arg`max_rows; '"window_fallback: refused - the window of ",string[t]," holds ",string[n]," rows over ",string[count ds]," dates, past window_fallback_max_rows ",string[arg`max_rows]," - use the mapped search"];
+    cap:$[`max_rows in key arg; arg`max_rows; 0W];
+    if[(not null cap) and n>cap; '"window_fallback: refused - the window of ",string[t]," holds ",string[n]," rows over ",string[count ds]," dates, past window_fallback_max_rows ",string[cap]," - use the mapped search"];
     .qetl.log.line[`WARNING;`source;"window_fallback: reading the whole window of ",string[t]," into the heap";`dataset`dates`rows!(t;count ds;n)];
     cand:.qetl.mapped.arrange[o;(arg`read)[arg`lo;arg`hi]];
     aj[o;arg`probes;cand]}

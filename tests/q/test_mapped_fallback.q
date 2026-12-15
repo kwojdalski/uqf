@@ -54,3 +54,32 @@
     .qunit.assertTrue[m like "*holds 600 rows over 1 dates*";"with the counts"];
     .qunit.assertEquals[.qt.qetl.mapped.fallback.reads;0;"nothing was read"];
     `.qt.qetl.mapped.fallback.books set 0#.qt.qetl.mapped.fallback.books}
+
+.qt.qetl.mapped.fallback.test_a_null_or_absent_cap_means_no_cap:{[t]
+    p:.qt.qetl.mapped.fallback.setup[];
+    a:.qt.qetl.mapped.fallback.arg[p;1b;0N];
+    .qunit.assertEquals[count .qetl.mapped.window_fallback a;count p;"a null cap reads the window"];
+    `.qt.qetl.mapped.fallback.reads set 0;
+    .qunit.assertEquals[count .qetl.mapped.window_fallback `max_rows _ a;count p;"an absent cap reads it too"];
+    `.qt.qetl.mapped.fallback.books set 0#.qt.qetl.mapped.fallback.books}
+
+.qt.qetl.mapped.fallback.test_the_options_read_the_environment:{[t]
+    setenv[`UQF_ALLOW_WINDOW_FALLBACK;"true"];
+    setenv[`UQF_WINDOW_FALLBACK_MAX_ROWS;"1234"];
+    got:.qetl.cfg.window_fallback[];
+    setenv[`UQF_ALLOW_WINDOW_FALLBACK;""];
+    setenv[`UQF_WINDOW_FALLBACK_MAX_ROWS;""];
+    .qunit.assertEquals[got;`allow`max_rows!(1b;1234);"the opt-in and the cap come from the environment"]}
+
+.qt.qetl.mapped.fallback.test_the_stores_route_maps_market_data_only_and_delegates_to_it:{[t]
+    st:`dates`part`columns!({[lo;hi] enlist 2026.09.17};{[sel;d] ([] bid:enlist 1f)};{`bid});
+    `.qetl.mapped.store set st;
+    r:@[{(1b;(.qetl.mapped.dates_of[`market_data;2026.09.17;2026.09.17];.qetl.mapped.part_of[`market_data;enlist[`bid]!enlist `bid;2026.09.17]))};::;{(0b;x)}];
+    m:@[{.qetl.mapped.part_of[`other;enlist[`bid]!enlist `bid;2026.09.17]};::;{x}];
+    m2:@[{.qetl.mapped.dates_of[`other;2026.09.17;2026.09.17]};::;{x}];
+    `.qetl.mapped.store set ();
+    .qunit.assertTrue[first r;"market_data is read through the store"];
+    .qunit.assertEquals[(last r) 0;enlist 2026.09.17;"its dates"];
+    .qunit.assertEquals[(last r) 1;([] bid:enlist 1f);"and its partition"];
+    .qunit.assertEquals[m;"mapped: the HDB's files are mapped for market_data only, not other";"another table is refused by part_of"];
+    .qunit.assertEquals[m2;"mapped: the HDB's files are mapped for market_data only, not other";"and by dates_of"]}
