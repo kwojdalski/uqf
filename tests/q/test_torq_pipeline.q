@@ -679,3 +679,33 @@
     .qunit.assertTrue[any locked like "LOCKS_LIFTED 0";"locked without the flag: ",-3!locked];
     .qunit.assertTrue[any lifted like "LOCKS_LIFTED 1";"-no_lock lifts them: ",-3!lifted];
     .qunit.assertTrue[any lifted like "LOCK_REASON for the backfill";"with its hex reason decoded"]};
+
+/ --- the plant's roll model (#3551): asked by calling getroll, never by assigning ---
+
+/ New York's table rows around 2026's clock changes, as .tz.t holds them.
+.qt.qtorq.pipeline.ny_rows:{[]
+    t:([] gmtDateTime:2025.11.02D06:00:00 2026.03.08D07:00:00 2026.11.01D06:00:00; adjustment:-0D05 -0D04 -0D05);
+    update localDateTime:gmtDateTime+adjustment from t}
+.qt.qtorq.pipeline.ny_at:{[] 2026.03.08D06:59:59 2026.11.01D05:59:59}
+.qt.qtorq.pipeline.ny_now:2026.12.15D10:00:00
+
+.qt.qtorq.pipeline.test_the_roll_model_is_the_one_whose_answers_the_plant_gave:{[t]
+    r:.qt.qtorq.pipeline.ny_rows[]; at:.qt.qtorq.pipeline.ny_at[]; now:.qt.qtorq.pipeline.ny_now;
+    five:.qtorq.roll5[-0D07;r;now] each at;
+    six:.qtorq.roll6[-0D07;r] each at;
+    .qunit.assertTrue[not five~six;"the two models answer differently just before a clock change"];
+    .qunit.assertEquals[.qtorq.roll_model[-0D07;r;now;at;five];5;"TorQ 5's answers"];
+    .qunit.assertEquals[.qtorq.roll_model[-0D07;r;now;at;six];6;"TorQ 6's answers"];
+    .qunit.assertEquals[.qtorq.roll_model[-0D07;r;now;`timestamp$();`timestamp$()];5;"no clock change to probe: the models agree, the default"]};
+
+.qt.qtorq.pipeline.test_a_plant_whose_getroll_fits_neither_model_is_refused:{[t]
+    r:.qt.qtorq.pipeline.ny_rows[]; at:.qt.qtorq.pipeline.ny_at[];
+    .qunit.assertThrows[{[r;at;x] .qtorq.roll_model[-0D07;r;.qt.qtorq.pipeline.ny_now;at;at+0D03]}[r;at];::;"*neither TorQ 5's nor TorQ 6's*";"refused, naming the instants"]};
+
+.qt.qtorq.pipeline.test_plant_roll_follows_the_model_the_plants_answers_fit:{[t]
+    r:.qt.qtorq.pipeline.ny_rows[]; at:.qt.qtorq.pipeline.ny_at[]; now:.qt.qtorq.pipeline.ny_now;
+    ask:{[began;probe;q] (2026.03.09D21:00:00;-0D04 -0D04;began;-0D04 -0D05;-0D07;probe)};
+    p6:(at;.qtorq.roll6[-0D07;r] each at;now;r);
+    p5:(at;.qtorq.roll5[-0D07;r;now] each at;now;r);
+    .qunit.assertEquals[.qtorq.plant_roll ask[2026.03.08D21:00:00.300;p6];2026.03.08D21:00:00;"TorQ 6: the roll ran at 21:00 UTC, the rules' roll"];
+    .qunit.assertEquals[.qtorq.plant_roll ask[2026.03.08D22:00:00.300;p5];2026.03.08D22:00:00;"TorQ 5: the roll ran at 22:00 UTC"]};

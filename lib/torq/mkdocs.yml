@@ -9,16 +9,16 @@ nav:
     - Handlers: handlers.md
     - Connection Management: conn.md
     - Processes: Processes.md
-    - Analytics Library: analyticslib.md
+    - Analytics Library: analyticslib.md 
     - Data Access Library: dataaccess.md
-    - Monitoring: monit.md
+    - Monitoring: monit.md 
     - Visualisation: visualisation.md
     - Testing: unittesting.md
     - Claude Skill: claude-skill.md
     - TorQ Blog Posts: blog.md
 
 
-theme:
+theme: 
   favicon: graphics/favicon.ico
   name: material
   logo: graphics/DataIntellect-header-logo.jpg
@@ -31,7 +31,7 @@ theme:
       primary: black
       accent: grey
       toggle:
-        icon: material/weather-night
+        icon: material/weather-night 
         name: Switch to dark mode
     # Palette toggle for dark mode
     - scheme: slate
@@ -58,3 +58,4 @@ plugins:
   - search
 
 copyright: Copyright &copy 2020 Data Intellect Limited.  Kx &reg and kdb+ are registered trademarks of Kx Systems Inc.
+

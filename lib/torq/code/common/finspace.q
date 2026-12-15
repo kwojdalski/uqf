@@ -28,15 +28,15 @@ checkstatus:{[apicall;status;frequency;timeout]
   res:value apicall;
   st:.z.t;
   l:0;
-  while[(timeout>ti:.z.t-st) & not any res[`status] like/: status;
+  while[(timeout>ti:.z.t-st) & not any res[`status] like/: status; 
      if[frequency<=ti-l;
             l:ti;
-            res:value apicall;
+            res:value apicall; 
             .lg.o[`checkstatus;"Status: ", res[`status], " waited: ", string(ti)];
      ];
    ];
    .lg.o[`checkstatus;"Status: ",res[`status]];
-   :res;
+   :res; 
  };
 
 // Creates a Finspace changeset during the RDB end of day process
@@ -49,20 +49,20 @@ createchangeset:{[db]
 
 // Notifies the HDB clusters to repoint to the new changeset once it has finished creating
 notifyhdb:{[cluster;changeset]
-
+      
       .lg.o[`notifyhdb;"Checking status of changeset ",changeset[`id]];
-
+      
       // Ensuring that the changeset has successfully created before doing the HDB reload
       current:.finspace.checkstatus[(`.aws.get_changeset;.finspace.database;changeset[`id]);("COMPLETED";"FAILED");00:01;0wu];
       .lg.o[`notifyhdb;("changeset ",changeset[`id]," ready, bringing up new hdb cluster")];
       // TODO - Also need to figure out the ideal logic if a changeset fails to create. Possibly recreate and re-run notifyhd
    }
 
-// function to close connection to TP and remove unwanted data in WDB and RDB's
+// function to close connection to TP and remove unwanted data in WDB and RDB's 
 eopdatacleanup:{[dict]
-    // close off each subsription by handle to the tickerplant
+    // close off each subsription by handle to the tickerplant  
     hclose each distinct exec w from .sub.SUBSCRIPTIONS;
-    // function to parse icounts dict and remove all data after a given index for RDB and WDB's
+    // function to parse icounts dict and remove all data after a given index for RDB and WDB's 
     {[t;ind]delete from t where i >= ind}'[key dict;first each value dict];
  }
 //set rdbready to true after signal received from the old rdb, that new processes are running and ready to take over at start of new period

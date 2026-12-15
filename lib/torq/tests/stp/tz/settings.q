@@ -12,15 +12,16 @@ testtrade:((5#`GOOG),5?`4;10?100.0;10?100i;10#0b;10?.Q.A;10?.Q.A;10#`buy);
 eodinit:{
   // Default offset
   off:0D00;
-
+  
   // If adding a synthetic TZ, set roll time to 2 seconds from now +- any rolloffsets
   if[x in `custom`customoffsetplus`customoffsetminus;
     dt:"p"$0;doff:"n"$0;
     adj:("p"$1+.z.d) - .z.p + 00:00:02 + off:(`custom`customoffsetplus`customoffsetminus!(0D00;0D02;-0D02))[x];
-    `.tz.t upsert (x;dt;adj;doff;adj;dt);
+    // timezoneID, gmtDateTime, adjustment, localDateTime (the table lost gmtOffset and dstOffset in #603)
+    `.tz.t upsert (x;dt;adj;dt);
     .stplg.nextendUTC:"p"$0
     ];
-
+  
   // Re-init eodtime
   .eodtime.datatimezone:x;
   .eodtime.rolltimezone:x;

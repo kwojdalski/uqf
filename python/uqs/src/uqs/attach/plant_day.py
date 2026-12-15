@@ -39,6 +39,7 @@ def day_start_of(state: dict[str, Any]) -> datetime:
             f"{who} reports a roll calendar that cannot be read (rolltimeoffset "
             f"{state.get('rolltimeoffset')!r}, roll zone {state.get('rolltimezone')!r}): "
             "where the plant's day begins cannot be told"
+            + (f" - {why}" if (why := writer_calendar.probe_refusal(state)) else "")
         )
     try:
         roll = writer_clock.moment(str(state.get("next_roll") or ""))

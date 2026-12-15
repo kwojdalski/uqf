@@ -15,7 +15,7 @@ checkargs:{[args;k;t]
     }
 
 
-/ - Forward fill function
+/ - Forward fill function 
 ffill:{[args]
 	 / - Checks type of each column and fills accordingly
     forwardfill:{
@@ -25,12 +25,12 @@ ffill:{[args]
     };
 		/ - If the input is just a table
 	if[.Q.qt args;
-		/ - update fills col1,fills col2,fills col3... from table
+		/ - update fills col1,fills col2,fills col3... from table                            
         :(![args;();0b;cols[args]!(`forwardfill),/:cols args])];
 		/ - Check which columns are being filled
 	if[`~args[`keycols];args[`keycols]:cols args`table];
-		/ - Call checkargs function
-	checkargs[args;(`table`by`keycols);(" sS")];
+		/ - Call checkargs function  
+	checkargs[args;(`table`by`keycols);(" sS")];	
     $[`~args`by;
 	    / - Functional update to forward fill
 		/ - Equivalent to:
@@ -70,11 +70,11 @@ pivot:{[args]
 		c:a i;
 		c[k]:first'[a[j]@'where'[b j]];
 		c}[I[;0];I J;J:where 1<>count'[I:value G]]/:\:[(args`table) (args`var);value F]
-
+	
 	};
 
 /- intervals function
-
+	
 intervals:{[args]
     / Call general checkargs function
     checkargs[args;`start`end`interval`round;("MmuUjJhHNnVvDdPpB")];
@@ -91,7 +91,7 @@ intervals:{[args]
        x:(neg type args[`start])$(`long$args[`interval])*`long$(args[`start] + args[`interval]*til 1+ `long$(args[`end]-args[`start])%args[`interval])%args[`interval];
     / this is the same as the above but we don't divide by interval and convert to long again so rounding doesn't take place
        x:args[`start] + args[`interval]*til 1+`long$(args[`end]-args[`start])%args[`interval]];
-    $[args[`end] < last x;x:-1 _x;x]
+    $[args[`end] < last x;x:-1 _x;x] 
     };
 
 /rack function
@@ -125,3 +125,4 @@ rack:{[args]
 
 
 \d .
+

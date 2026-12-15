@@ -1,7 +1,6 @@
 
 \d .pm
 
-if[@[1b; `.access.enabled;0b]; ('"controlaccess.q already active";exit 1) ]
 enabled:@[value;`enabled;0b]            // whether permissions are enabled
 maxsize:@[value;`maxsize;200000000]     // the maximum size of any returned result set
 readonly:@[value;`.readonly.enabled;0b]
@@ -67,8 +66,8 @@ createvirtualtable:{[n;t;w]if[not n in key virtualtable;virtualtable,:(n;t;w)]}
 removevirtualtable:{[n]if[n in key virtualtable;virtualtable::.[virtualtable;();_;n]]}
 addpublic:{[u;h]publictrack::publictrack upsert (u;h)}
 removepublic:{[u]publictrack::.[publictrack;();_;u]}
-cloneuser:{[u;unew;p] adduser[unew;ul[0] ;ul[1]; value (string (ul:raze exec authtype,hashtype from user where id=u)[1]), " string `", p];
- addtogroup[unew;` sv value(1!usergroup)[u]];
+cloneuser:{[u;unew;p] adduser[unew;ul[0] ;ul[1]; value (string (ul:raze exec authtype,hashtype from user where id=u)[1]), " string `", p]; 
+ addtogroup[unew;` sv value(1!usergroup)[u]]; 
  assignrole[unew;` sv value(1!userrole)[u]]}
 
 / permissions check functions
@@ -163,7 +162,7 @@ lamq:{[u;e;b;pr]
   $[b; :exe e; :1b]}
 
 exe:{v:$[(104<>a)&100<a:abs type first x;val;valp]x;
-  if[maxsize<-22!v; 'err[`size][]]; v}
+  if[maxsize<-22!v; 'err[`size][]]; v} 
 
 qexe:{v:val x; if[maxsize<-22!v; 'err[`size][]]; v}
 
@@ -220,14 +219,14 @@ auth.ldap:{[u;p]
   $[@[value;`.ldap.enabled;0b];
    .ldap.login[u;p];
    0b]}
-
-/ entry point - replace .z.pw
+ 
+/ entry point - replace .z.pw 
 login:{[u;p]
   if[(not u in key user) or (`public=(1!usergroup)[u][`groupname]);
-    if["B"$(.Q.opt .z.x)[`public][0;0];
-      if[""~p;
-        adduser[u;`local;`md5;(md5 p)];
-        assignrole[u;`publicuser];
+    if["B"$(.Q.opt .z.x)[`public][0;0]; 
+      if[""~p; 
+        adduser[u;`local;`md5;(md5 p)]; 
+        assignrole[u;`publicuser]; 
         addtogroup[u;`public];
         addpublic[u;.z.w];
         :1b;
@@ -238,8 +237,8 @@ login:{[u;p]
   auth[ud`authtype][u;p]}
 
 / drop public users on logout
-droppublic:{[w]
-  if[any "B"$(.Q.opt .z.x)[`public][0;0];
+droppublic:{[w] 
+  if[any "B"$(.Q.opt .z.x)[`public][0;0]; 
     if[0<count publictrack?w;
       u:(value publictrack?w)[0];
       removeuser[u];
@@ -256,7 +255,7 @@ init:{
   .dotz.set[`.z.pi;{$[x in (1#"\n";"");.Q.s value x;.Q.s $[.z.w=0;value;req]@x]}];
   .dotz.set[`.z.pp;{'"pm: HTTP POST requests not permitted"}];
   // from V3.5 2019.11.23, .h.val is used in .z.ph to evaluate request; below that disallow .z.ph
-  $[(.z.K>=3.5)&.z.k>=2019.11.13;.h.val:req;.dotz.set[`.z.ph;{'"pm: HTTP GET requests not permitted"}]];
+  $[.proc.capabilities`hval;.h.val:req;.dotz.set[`.z.ph;{'"pm: HTTP GET requests not permitted"}]];
   .dotz.set[`.z.ws;{'"pm: websocket access not permitted"}];
   .dotz.set[`.z.pw;login];
   .dotz.set[`.z.pc;{droppublic[y];@[x;y]}value .dotz.getcommand[`.z.pc]];

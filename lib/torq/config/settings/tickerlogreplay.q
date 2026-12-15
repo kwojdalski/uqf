@@ -31,9 +31,9 @@ sortcsv:hsym first .proc.getconfigfile["sort.csv"]               //location of  
 compression:()                          //specify the compress level, empty list if no required
 partandmerge:0b                         //setting to do a replay where the data is partitioned and then merged on disk
 mergemethod:`part                       //can merge data from temporary storage to the hdb in three ways:
-                                        // 1. part                      -       the entire partition is merged to the hdb
-                                        // 2. col                       -       each column in the temporary partitions are merged individually
-                                        // 3. hybrid                    -       partitions merged by column or entire partittion based on byte limit
+                                        // 1. part                      -       the entire partition is merged to the hdb 
+                                        // 2. col                       -       each column in the temporary partitions are merged individually 
+                                        // 3. hybrid                    -       partitions merged by column or entire partittion based on byte limit 
 tempdir:`:tempmergedir                  //location to save data for partandmerge replay
 mergenumrows:10000000;                  //default number of rows for merge process
 mergenumtab:`quote`trade!10000 50000;   //specify number of rows per table for merge process

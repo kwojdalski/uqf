@@ -117,12 +117,12 @@ cleanup:{if[count w0:exec w from`.servers.SERVERS where not .dotz.livehn w;
         update endp:.proc.cp[],lastp:.proc.cp[],w:0Ni from`.servers.SERVERS where w in w0];
     if[AUTOCLEAN;delete from`.servers.SERVERS where not .dotz.liveh w,(.proc.cp[]^endp)<.proc.cp[]-.servers.RETAIN];}
 
-/ add a new server for current session
+/ add a new server for current session 
 addnthawc:{[name;proctype;hpup;attributes;W;checkhandle]
     if[checkhandle and not isalive:.dotz.liveh W;'"invalid handle"];
     cleanup[];
     $[not hpup in (exec hpup from .servers.SERVERS) inter (exec hpup from .servers.nontorqprocesstab);
-        `.servers.SERVERS insert(name;proctype;lower hpup;W;0i;$[isalive;.proc.cp[];0Np];.proc.cp[];0Np;attributes);
+        `.servers.SERVERS insert(name;proctype;lower hpup;W;0i;$[isalive;.proc.cp[];0Np];.proc.cp[];0Np;attributes); 
         .lg.o[`conn;"Removed double entries: name->", string[name],", proctype->",string[proctype],", hpup->\"",string[hpup],"\""]];
     W
     }
@@ -138,7 +138,11 @@ getdetails:{(.z.f;.z.h;system"p";@[value;`.proc.procname;`];@[value;`.proc.proct
 / add session behind a handle
 addhw:{[hpuP;W]
     // Get the information around a process
-    info:`f`h`port`procname`proctype`attributes!(@[W;({$[`getdetails in key`.servers;.servers.getdetails[];(.z.f;.z.h;system"p";`;`;$[`getattributes in key`.proc;.proc.getattributes[];()!()])]};`);(`;`;0Ni;`;`;()!())]);
+    info:@[W;(`.servers.getdetails;`);()];
+    // A process started without TorQ's handlers (every tickerlogreplay process, by default) has no .servers.getdetails,
+    // so ask it for each detail by name: torq.q sets .proc.procname, .proc.proctype and .proc.getattributes either way
+    if[6<>count info;info:(@[W;;`]each`.z.f`.z.h),@[W;(`.q.system;"p");0Ni],(@[W;;`]each`.proc.procname`.proc.proctype),enlist{$[99h=type x;x;()!()]}@[W;(`.proc.getattributes;`);()!()]];
+    info:`f`h`port`procname`proctype`attributes!info;
     if[0Ni~info`port;'"remote call failed on handle ",string W];
     if[null name:info`procname;name:`$last("/"vs string info`f)except enlist""];
     if[0=count name;name:`default];
@@ -172,10 +176,10 @@ autodiscovery:{if[DISCOVERYRETRY>0; .servers.retrydiscovery[]]}
 
 // Attempt to make a connection for specified row ids
 retryrows:{[rows]
-    //function a checks if the handle passed is empty and also invokes checknontorqattr function
-    //which checks if .proc.getattributes is defined on the nontorqprocess and executes it
+    //function a checks if the handle passed is empty and also invokes checknontorqattr function 
+    //which checks if .proc.getattributes is defined on the nontorqprocess and executes it 
     //only if it is defined
-    a:{$[not null x;@[x;({.proc.getattributes[]};::);()!()];()!()]};
+    a:{$[not null x;@[x;(`.proc.getattributes;::);()!()];()!()]};
 
     // opencon, amends global tables, cannot be used inside of a select statement
     handles:.servers.opencon each exec .servers.getconnectionstring'[proctype;procname;hpup] from .servers.SERVERS where i in rows;
@@ -237,7 +241,7 @@ addprocs:{[connectiontab;procs;connect]
     // we've dropped some items - maybe there are updated attributes
     if[not count[res]=count connectiontab;
         if[`attributes in cols connectiontab;
-            .servers.SERVERS:.servers.SERVERS lj 3!select procname,proctype,hpup,attributes from connectiontab where not ([]procname;proctype;hpup) in select procname,proctype,hpup from .servers.SERVERS]]
+            .servers.SERVERS:.servers.SERVERS lj 3!select procname,proctype,hpup,attributes from connectiontab where not ([]procname;proctype;hpup) in select procname,proctype,hpup from .servers.SERVERS]] 
     // if we have a match where the hpup is the same, but different name/type, then remove the old details
     removerows exec i from `.servers.SERVERS where hpup in exec hpup from res;
     register[res;;connect] each $[procs~`ALL;exec distinct proctype from res;procs,()];
@@ -261,9 +265,8 @@ refreshattributes:{
 domainsocketsenabled:{[]
         // unix domain sockets only works on unix and not windows
         notwin:not .z.o like "w*";
-    // v3.4 brought in the first version of unix domain sockets ipc
-        iskdbv:3.4<=.z.K;
-        :notwin and iskdbv;
+    // and only where the engine has them: on kdb+, v3.4 brought in the first version of unix domain sockets ipc
+        :notwin and .proc.capabilities`unixsockets;
     }
 
 // format hpup from procs table, take into account ipc type

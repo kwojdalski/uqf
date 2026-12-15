@@ -2,15 +2,15 @@
 
 // send a query down a handle, flush the handle, return a status as to whether it is succesfully sent (0b or 1b)
 // the query is wrapped so it gets send back to the originating process
-// the result will be returned as either
-// if w is true, the result will be wrapped in the status i.e.
+// the result will be returned as either 
+// if w is true, the result will be wrapped in the status i.e. 
 // (1b;result) or (0b;"error: error string")
 // otherwise it will just return the result
 // there are several error traps here as we need to trap
 // 1. that the query is successfully sent and flushed
 // 2. that the query is executed successfully on the server side
 // 3. that the result is successfully sent back down the handle (i.e. the client hasn't closed while the server is still running the query)
-send:{[w;h;q]
+send:{[w;h;q] 
  // build the query to send
  tosend:$[w; ({[q] @[neg .z.w;@[{[q] (1b;value q)};q;{(0b;"error: server fail:",x)}];()]};q);
              ({[q] @[neg .z.w;@[{[q] value q};q;{"error: server fail:",x}];()]};q)];
@@ -31,7 +31,7 @@ deferred:{[handles;query]
 
 // Wrap the supplied query in a postback function
 // Don't block the handle when waiting
-// Success vector is returned
+// Success vector is returned 
 postback:{[handles;query;postback] send[0b;;({[q;p] (p;@[value;q;{"error: server fail:",x}])};query;postback)] each handles:neg abs handles,()}
 
 \

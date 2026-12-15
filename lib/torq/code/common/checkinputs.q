@@ -80,11 +80,11 @@ checktimeorder:{[dict]
 checksyminput:{[dict;parameter]
     :checktype[-11 11h;dict;parameter];};
 
-// check parameter is of type
+// check parameter is of type 
 checksublist:{[dict;parameter]
     :checktype[-5 -6 -7h;dict;parameter];};
 
-// check aggregations are of type dictionary, that the dictionary has symbol keys, that
+// check aggregations are of type dictionary, that the dictionary has symbol keys, that 
 // the dictionary has symbol values
 checkaggregations:{[dict;parameter]
     dict:checktype[99h;dict;parameter];
@@ -112,7 +112,7 @@ checktimebar:{[dict;parameter]
     :dict;
   };
 
-// check that filters parameter is of type dictionary, has symbol keys, the values are
+// check that filters parameter is of type dictionary, has symbol keys, the values are 
 // in (where function;value(s)) pairs and (not)within filtering functions have two values
 // associated with it.
 checkfilters:{[dict;parameter]
@@ -179,10 +179,10 @@ checkordering:{[dict;parameter]
     if[in[`columns;key dict];
         if[not enlist[`]~columns:(),dict`columns;
             if[any not l:last'[input]in columns;
-                badorder:","sv string last'[input]where not l;
+                badorder:","sv string last'[input]where not l; 
                 '`$.checkinputs.formatstring[.schema.errors[`badorder;`errormessage];`$badorder]]]];
     :dict;};
-
+    
 // check that the instrumentcol parameter is of type symbol
 checkinstrumentcolumn:{[dict;parameter]:checktype[-11h;dict;parameter];};
 
@@ -219,8 +219,9 @@ checkjoin:{[dict;parameter]:checktype[107h;dict;parameter];};
 
 checkpostback:{[dict;parameter]
     if[()~dict parameter;:dict];
-    if[not `sync in key dict;'`$.schema.errors[`asyncpostback;`errormessage]];
-    if[not dict`sync;'`$.schema.errors[`asyncpostback;`errormessage]];
+    // a postback is only for async requests: in the gateway, .gw.call says whether the caller's request is sync
+    // (no request can carry a sync key: it is not a valid parameter)
+    if[@[{.gw.call x};.z.w;0b];'`$.schema.errors[`checkpostback;`errormessage]];
     :checkpostprocessing[dict;parameter]};
 
 checktimeout:{[dict;parameter]

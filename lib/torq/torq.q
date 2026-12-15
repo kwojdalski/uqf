@@ -10,21 +10,21 @@ initialised:0b
 initlist:()
 initexecuted:()
 addinitlist:{[x].proc.initlist,:enlist x};
-
+  
 generalusage:@[value;`generalusage;"General:
- This script should form the basis of a production kdb+ environment.
- It can be sourced from other files if required, or used as a launch script before loading other files/directories
+ This script should form the basis of a production kdb+ environment. 
+ It can be sourced from other files if required, or used as a launch script before loading other files/directories 
  using either -load or -loaddir flags
- Currently each process has to know two things about itself - it's name and type.  These can be
+ Currently each process has to know two things about itself - it's name and type.  These can be 
   - read from a file (the default behaviour)
   - supplied on the command line
   - set previously if sourced from other files (set .proc.proctype and .proc.procname)
- By default these are read from $KDBCONFIG/process.csv with schema
+ By default these are read from $KDBCONFIG/process.csv with schema 
  host,port,proctype,procname
  The process uses it's own host (either hostname or ip address) as a lookup to work out it's type and name.
  It will also check for hosts of 'localhost' if it can't find anything else, but this is a convenience and not for
  production environments.
- The name and type of the process are used to determine various things :
+ The name and type of the process are used to determine various things : 
   - the name of the log files to write to
   - which config to load
   - which code to load
@@ -37,7 +37,7 @@ envusage:@[value;`envusage;"Required environment variables:
  KDBCONFIG:\t\t\twhere the process configuration lives
  KDBLOG:\t\t\twhere log files are written to
  KDBHTML:\t\t\tcontains html files
- KDBLIB:\t\t\tcontains supporting library files"]
+ KDBLIB:\t\t\tcontains supporting library files"] 
 
 envoptusage:@[value;`envoptusage;"Optional environment variables:
  KDBAPPCONFIG:\t\t\twhere the app specific configuation can be found"]
@@ -60,12 +60,12 @@ stdoptionusage:@[value;`stdoptionusage;"Standard options:
  [-usage]:\t\t\tprint usage info
  [-test]:\t\t\tset to run unit tests
  [-jsonlogs]:\t\t\toutput logs in json format"]
-
-// extra info - used to extend the usage info
+ 
+// extra info - used to extend the usage info 
 extrausage:@[value;`extrausage;""]
 
-configusage:@[value;`configusage;"Config management:
- More options are available in the configuration scripts.
+configusage:@[value;`configusage;"Config management: 
+ More options are available in the configuration scripts.  
  All default TorQ configuration is stored in $KDBCONFIG (in the settings directory). The config is stored in q scripts.
  Unless the -noconfig flag is set, the process will attempt to read the default config module from this directory.
  Within the module, default.q will be read, followed by {proctype}.q, then {procname}.q.
@@ -73,21 +73,21 @@ configusage:@[value;`configusage;"Config management:
  Values in {procname}.q will override those in {proctype}.q which will override default.q.
  The idea is to allow processes to live in different process groups, and have the configuration shared between them.
  So for example by default all processes log all messages to disk.  You can create a process type called \"tickerplant\"
- and switch off logging for all tickerplants by setting .usage.logtodisk:0b in $KDBCONFIG/tickerplant.q.
- However, perhaps for one specific tickerplant in the group you want to switch logging on either temporarily or permanently.
- You can do this in $KDBCONFIG/tickerplantname.q
+ and switch off logging for all tickerplants by setting .usage.logtodisk:0b in $KDBCONFIG/tickerplant.q.  
+ However, perhaps for one specific tickerplant in the group you want to switch logging on either temporarily or permanently.  
+ You can do this in $KDBCONFIG/tickerplantname.q 
  Application specific configuration may be stored in a user defined directory and read after the TorQ default module.
  If the environment variable $KDBAPPCONFIG is set, then TorQ will attempt to load app specific config from $KDBAPPCONFIG (in the settings subdirectory).
  Within the app specific module, config is read in the same order as the default module (default.q, then {proctype}.q, then {procname}.q).
  The app specific config will not be read if the $KDBAPPCONFIG is not set or does not match the user defined directory. No app specific config will be read if the -noconfig flag is set.
  default.q, {proctype}.q and {procname}.q do not have to be present or fully populated."]
 
-helpusage:@[value;`helpusage;"Help:
+helpusage:@[value;`helpusage;"Help: 
  if help.q from code.kx is loaded, use help` for more information.
- if api.q is loaded, you should be able to access api information from the commandline.  Use
+ if api.q is loaded, you should be able to access api information from the commandline.  Use 
 	.api.f[symbol or string pattern] e.g. .api.f[`proc] to find a function/variable
 	.api.p[symbol or string pattern] e.g. .api.p[`timer] to find a publically marked function/variable
-	.api.u[symbol or string pattern] e.g. .api.u[`] to find a publically marked, user defined function (i.e. don't show .q functions)"]
+	.api.u[symbol or string pattern] e.g. .api.u[`] to find a publically marked, user defined function (i.e. don't show .q functions)"] 
 
 // If the usage value has been overridden, use that.  Else concat the req environment, with the stdoptions, with the extra usage info
 getusage:{@[value;`.proc.usage;generalusage,"\n\n",envusage,"\n\n",envoptusage,"\n\n",stdoptionusage,"\n\n",extrausage,"\n\n",configusage,"\n\n",helpusage,"\n\n"]}
@@ -102,9 +102,9 @@ envvars:distinct `KDBCODE`KDBCONFIG`KDBLOG`KDBHTML`KDBLIB,envvars
 
 // set the torq environment variables if not already set
 qhome:{q:getenv[`QHOME]; if[q~""; q:$[.z.o like "w*"; "c:/q"; getenv[`HOME],"/q"]]; q}
-settorqenv:{[envvar; default]
- if[""~getenv[envvar];
-  .lg.o[`init;(string envvar)," is not defined. Defining it to ",val:qhome[],"/",default];
+settorqenv:{[envvar; default] 
+ if[""~getenv[envvar]; 
+  .lg.o[`init;(string envvar)," is not defined. Defining it to ",val:qhome[],"/",default];	
   setenv[envvar; val]];}
 
 // make sure the path separators are the right way around if running on windows
@@ -143,6 +143,9 @@ checkdependency:{[path]
         dict:exec version by app from a;
         /- update table to contain string dependencies
         t:update vs[";";]each string dependency from (select from a where dependency<>`);
+        /- a "kdb x.y" requirement can only be judged on kdb+: on another engine .z.K is that engine's own version
+        /- number, and what the engine can do is in .proc.capabilities
+        if[not .proc.engine=`kdb;t:update {x where not x like "kdb *"}each dependency from t];
         /-check each dependency within t
         {[t;dict] runchk[dict;t;]'[t[`dependency]]}[;dict]'[t]]}
 
@@ -196,12 +199,12 @@ if["false"~lower first params`jsonlogs;params _:`jsonlogs];
 
 // Set the logging table at the top level
 // This is to allow it to be published
-@[`.;`logmsg;:;([]time:`timestamp$(); sym:`symbol$(); proctype:`symbol$(); host:`symbol$(); loglevel:`symbol$(); id:`symbol$(); message:())];
+@[`.;`logmsg;:;([]time:`timestamp$(); sym:`symbol$(); proctype:`symbol$(); host:`symbol$(); loglevel:`symbol$(); id:`symbol$(); message:())]; 
 
 // Logging functions live in here
 
 // Format a log message
-format:$[`jsonlogs in key .proc.params;
+format:$[`jsonlogs in key .proc.params;   
 		{[loglevel;proctype;proc;id;message] .j.j (`time`host`proctype`proc`loglevel`id`message)!(.proc.cp[];.z.h;proctype;proc;loglevel;id;message)};
 		{[loglevel;proctype;proc;id;message] "|"sv string[(.proc.cp[];.z.h;proctype;proc;loglevel;id)],enlist(),message}
         ];
@@ -223,10 +226,10 @@ l:{[loglevel;proctype;proc;id;message;dict]
 	if[0 < redir:`int$(0w 1 `onelog in key .proc.params)&0^outmap[loglevel];
 		neg[redir] .lg.format[loglevel;proctype;proc;id;message]];
 	ext[loglevel;proctype;proc;id;message;dict];
-	publish[loglevel;proctype;proc;id;message];
+	publish[loglevel;proctype;proc;id;message];	
 	}
 
-// Log an error.
+// Log an error.  
 // If the process is fully initialised, throw the error
 // If trap mode is set to false, exit
 err:{[loglevel;proctype;proc;id;message;dict]
@@ -253,7 +256,7 @@ banner:{
  full:width#"#";
  // print the banner
  -1 full;
- -1 blank;
+ -1 blank; 
  -1 format"TorQ v",.proc.getversion[];
  -1 format"Data Intellect";
  -1 format"We turn big data problems into smart data solutions";
@@ -261,25 +264,23 @@ banner:{
  -1 format"For questions, comments, requests or bug reports please contact us";
  -1 format"w :     www.dataintellect.com";
  -1 format"e : torqsupport@dataintellect.com";
- -1 blank;
- -1 format"Running on ","kdb+ ",(string .z.K)," ",string .z.k;
+ -1 blank; 
+ -1 format"Running on ",.proc.enginename," ",.proc.engineversion;
  if[count customtext:.proc.getapplication[];-1 format each customtext;-1 blank]; // prints custom text from file
  -1 full;}
-
-banner[]
 
 // Error functions to check the process is in the correct state when being started
 \d .err
 
 // Throw an error and exit
-ex:{[id;message;code] .lg.e[id;message]; exit code}
+ex:{[id;message;code] .lg.e[id;message]; exit code} 
 
 // Throw an error based on usage
 usage:{ex[`usage;.proc.getusage[];1]}
 
 // Throw an error if all the required parameters aren't passed in
-param:{[paramdict;reqparams]
-	if[count missing:(reqparams,:()) except key paramdict;
+param:{[paramdict;reqparams] 
+	if[count missing:(reqparams,:()) except key paramdict; 
 		.lg.e[`init;"missing required command line parameter(s) "," " sv string missing];
 		usage[]]}
 
@@ -290,8 +291,8 @@ env:{[reqenv]
 		usage[]]}
 
 // Check if a variable is null
-exitifnull:{[variable]
-	if[null value variable;
+exitifnull:{[variable] 
+	if[null value variable; 
 		.lg.e[`init;"Variable ",(string variable)," is null but must be set"];
 		usage[]]}
 
@@ -317,7 +318,7 @@ resolveandcheckenvvar:{[s]
 	ev:getenv[`$1 _ -1 _ s];
 	if[""~ev;.lg.w[`resolveandcheckenvvar;"warning, could not resolve environment variable: ",s]];
 	ev}
-
+		
 // Process initialisation
 \d .proc
 
@@ -349,6 +350,11 @@ if[`envfile in key params;
  	];
 settorqenv'[`KDBCODE`KDBCONFIG`KDBLOG`KDBLIB`KDBHTML;("code";"config";"logs";"lib";"html")];
 
+// the q engine and what it can do: .proc.engine, .proc.enginename, .proc.capabilities (loaded once KDBCODE is set, and
+// before the banner, the dependency check and the code that use them)
+system"l ",getenv[`KDBCODE],"/common/engine.q"
+.lg.banner[]
+
 // Check the environment is set up correctly
 .err.env[envvars]
 
@@ -361,7 +367,7 @@ if[any req in key `.proc;
 	$[all req in key `.proc;
 		$[any null `.proc req;
 			.lg.o[`init;"some of the required process parameters supplied in the  wrapper script are set to null.  All must be set. Resetting all to null"];
-			reqset:1b];
+			reqset:1b]; 
 	  .lg.o[`init;"some but not all required process parameters have been set from the wrapper script - resetting all to null"]]];
 
 if[not reqset; @[`.proc;req;:;`]];
@@ -371,7 +377,7 @@ $[count[req] = count req inter key params;
 	 reqset:1b];
   0<count req inter key params;
 	.lg.o[`init;"ignoring partial subset of required process parameters found on the command line - reading from file"];
-  ()];
+  ()];		 
 
 // If parentproctype has been supplied then set it
 parentproctype:();
@@ -383,7 +389,7 @@ checkdependency[getconfig["dependency.csv";1]]
 
 // If any of the required parameters are null, try to read them from a file
 // The file can come from the command line, or from the environment path
-file:$[`procfile in key params;
+file:$[`procfile in key params; 
 	first `$params `procfile;
  	first getconfigfile["process.csv"]];
 
@@ -395,7 +401,7 @@ readprocs:{[file]
 		// Gets the value of the input expression and returns it as an integer
 		// list if the expression can be evaluated, else return null
 		errcheckport:{@[{"I"$string value x};x;0N]};
-
+		
 		// begin updating process file table
 		t:update port:errcheckport each .rmvr.removeenvvar each port from x;
 		t:update host:"S"$.rmvr.removeenvvar each host from t;
@@ -432,7 +438,7 @@ readprocfile:{[file]
                 .err.ex[`readprocfile;"Current host does not match host specified in ",string[file],". Parameters are host: ", string[output`host], ", port: ", string[output`port], ", proctype: ", string[output`proctype], ", procname: ",string output`procname;1]];
 	// exit if no port passed via command line or specified in config
 	if[null[output`port]&0i=system"p";
-		.err.ex[`readprocfile;"No port number passed via -p flag or no port number found in ",string[file],". Parameters are host: ", string[output`host], ", proctype: ", string[output`proctype], ", procname: ",string output`procname;1]];
+		.err.ex[`readprocfile;"No port number passed via -p flag or no port number found in ",string[file],". Parameters are host: ", string[output`host], ", proctype: ", string[output`proctype], ", procname: ",string output`procname;1]]; 
 	// .finspace.enabled flag here is a temporarily bug fix for Finspace DEV clusters - port is set later so is empty when we reach this point. AWS investigating
 	if[not[.finspace.enabled]&not[output[`port] = system"p"]& 0i = system"p";
 		@[system;"p ",string[output[`port]];.err.ex[`readprocfile;"failed to set port to ",string[output[`port]]]];
@@ -447,7 +453,7 @@ readprocfile:{[file]
 
 // Check if all the required variables have now been set properly
 $[any null `.proc req;
-	.err.ex[`init;"not all required variables have been set - missing ",(" " sv string req where null `.proc req);2];
+	.err.ex[`init;"not all required variables have been set - missing ",(" " sv string req where null `.proc req);2];	
 	.lg.o[`init;"read in process parameters of ","; " sv "=" sv' string flip(req;`.proc req)]]
 
 // reset the logging functions to now use the name of the process
@@ -459,14 +465,14 @@ $[any null `.proc req;
 // if alias is not null, a softlink will be created back to the actual file
 // handle can either be 1 or 2
 fileredirect:{[logdir;filename;alias;handle]
-	if[not (h:string handle) in (enlist "1";enlist "2");
+	if[not (h:string handle) in (enlist "1";enlist "2"); 
 		'"handle must be 1 or 2"];
 	.lg.o[`logging;"re-directing ",h," to",f:" ",logdir,"/",filename];
 	@[system;s;{.lg.e[`logging;"failed to redirect ",x," : ",y]}[s:h,f]];
 	if[not null `$alias; createalias[logdir;filename;alias]]}
 
-createalias:{[logdir;filename;alias]
-	$[.z.o like "w*";
+createalias:{[logdir;filename;alias] 
+	$[.z.o like "w*"; 
 		[if[not()~key hsym`$a:ssr[logdir,"/",alias;"/";"\\"];
  		 	.lg.o[`logging;"removing existing alias using command ",s:"del ",a];
 			@[system;s;{.lg.e[`init;"failed to remove alias ",x," : ",y]}[s]]];
@@ -492,12 +498,15 @@ createlog:{[logdir;logname;timestamp;suppressalias]
 // function to produce the timestamp value for the log file
 logtimestamp:@[value;`logtimestamp;{[x] {[]`$ssr[;;"_"]/[string .z.z;".:T"]}}]
 
-rolllogauto:{[]
+rolllogauto:{[] 
 	.lg.o[`logging;"creating standard out and standard err logs"];
 	createlog[getenv`KDBLOG;procname;logtimestamp[];`suppressalias in key params]}
 
-// Create log files as long as they haven't been switched off
+// Create log files as long as they haven't been switched off 
 if[not any `debug`noredirect in key params; rolllogauto[]];
+
+// the engine and what it can do, in the log (after the redirect above, so it goes in the out log)
+.proc.logengine[]
 
 // utilities to load individual files / paths, and also a complete directory
 // this should then be enough to bootstrap
@@ -547,20 +556,20 @@ getattributes:{()!()}
 overrideconfig:{[params]
 	// work out which are the potential variables to override
 	ov:key[params] where key[params] like ".*";
-	// can only can do those which are already set
+	// can only can do those which are already set 
 	ov:ov where @[{value x;1b};;0b] each ov;
 	if[count ov;
 		.lg.o[`init;"attempting to override variables ",("," sv string ov)," from the command line"];
 		{if[not (abs t:type value y) within (1;-1+count .Q.t);
 			.lg.e[`init;"Cannot override ",(string y)," as it is not a basic type"];
 			:()];
-		 // parse out the values
+		 // parse out the values 
 		 vals:(upper .Q.t abs t)$'x[y];
 		 if[t<0;vals:first vals];
 		 // check for nulls
 		 if[any null each vals; .lg.e[`init;"Cannot override ",(string y)," with command line parameters as null values have been supplied"]];
 		 .lg.o[`init;"Setting ",(string y)," to ",-3!vals];
-		 set[y;vals]}[params] each ov]}
+		 set[y;vals]}[params] each ov]}	
 
 override:{overrideconfig[.proc.params]}
 
@@ -614,7 +623,7 @@ getnamespace:{$[.finspace.enabled;`.awscust.z;`.z]}
 
 getcommand:{[zcommand]` sv .dotz.getnamespace[],`$last"."vs string zcommand}
 
-\d .
+\d . 
 // Load configuration
 // TorQ loads configuration modules in the order: TorQ Default, Service Specific and then Application Specific
 // Each module loads configuration in the order: default configuration, then process type specific, then process specific
@@ -623,12 +632,12 @@ if[not `noconfig in key .proc.params;
 	.proc.loadaddconfig[`KDBCONFIG;`.proc.config];
     // check if KDBSERVCONFIG is set and load Service Layer specific configuration module
 	.proc.loadaddconfig[`KDBSERVCONFIG;`.proc.servconfig];
-	// check if KDBAPPCONFIG is set and load Appliation specific configuration module
+	// check if KDBAPPCONFIG is set and load Appliation specific configuration module 
 	.proc.loadaddconfig[`KDBAPPCONFIG;`.proc.appconfig];
 	// Override config from the command line
 	.proc.override[]]
 
-// Load library code
+// Load library code 
 .proc.loadcommoncode:@[value;`.proc.loadcommoncode;1b];
 .proc.loadprocesscode:@[value;`.proc.loadprocesscode;1b];
 .proc.loadnamecode:@[value;`.proc.loadnamecode;0b];
@@ -659,7 +668,7 @@ if[.proc.logroll and not any `debug`noredirect in key .proc.params;
 		[.lg.o[`init;"adding timer function to roll std out/err logs on a daily schedule starting at ",string `timestamp$(.proc.cd[]+1)+00:00];
 		 .timer.rep[`timestamp$.proc.cd[]+00:00;0Wp;1D;(`.proc.rolllogauto;`);0h;"roll standard out/standard error logs";1b]];
 		.lg.e[`init;".proc.logroll is set to true, but timer functionality is not loaded - cannot roll logs"]]];
-
+	
 // Load the file specified on the command line
 if[`load in key .proc.params; .proc.reloadf each .proc.params`load]
 

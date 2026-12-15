@@ -1,6 +1,6 @@
 /TorQ rdb process - based on r.q from kdb+tick
 /http://code.kx.com/wsvn/code/kx/kdb+tick/
-/-changes added
+/-changes added 
 /-Can specify the hdb directory rather than relying on the tickerplant
 
 /-default parameters
@@ -17,7 +17,7 @@ schema:@[value;`schema;1b];                                 //retrieve the schem
 subscribeto:@[value;`subscribeto;`];                        //a list of tables to subscribe to, default (`) means all tables
 ignorelist:@[value;`ignorelist;`heartbeat`logmsg];          //list of tables to ignore when saving to disk
 subscribesyms:@[value;`subscribesyms;`];                    //a list of syms to subscribe for, (`) means all syms
-tpconnsleepintv:@[value;`tpconnsleepintv;10];               //number of seconds between attempts to connect to the tp
+tpconnsleepintv:@[value;`tpconnsleepintv;10];               //number of seconds between attempts to connect to the tp											
 
 onlyclearsaved:@[value;`onlyclearsaved;0b];                 //if true, eod writedown will only clear tables which have been successfully saved to disk
 savetables:@[value;`savetables;1b];                         //if true tables will be saved at end of day, if false tables wil not be saved, only wiped
@@ -25,14 +25,14 @@ gc:@[value;`gc;1b];                                         //if true .Q.gc will
 hdbdir:@[value;`hdbdir;`:hdb];                              //the location of the hdb directory
 sortcsv:@[value;`sortcsv;`:config/sort.csv]                 //location of csv file
 
-reloadenabled:@[value;`reloadenabled;0b];                   //if true, the RDB will not save when .u.end is called but
+reloadenabled:@[value;`reloadenabled;0b];                   //if true, the RDB will not save when .u.end is called but 
                                                             //will clear it's data using reload function (called by the WDB)
-parvaluesrc:@[value;`parvaluesrc;`log];                     //where to source the rdb partition value, can be log (from tp log file name),
-                                                            //tab (from the the first value in the time column of the table that is subscribed for)
-                                                            //anything else will return a null date which is will be filled by pardefault
+parvaluesrc:@[value;`parvaluesrc;`log];                     //where to source the rdb partition value, can be log (from tp log file name), 
+                                                            //tab (from the the first value in the time column of the table that is subscribed for) 
+                                                            //anything else will return a null date which is will be filled by pardefault								
 subfiltered:@[value;`subfiltered;0b];                       //allows subscription filters to be loaded and applied in the rdb
-
-pardefault:@[value;`pardefault;.z.D];                       //if the src defined in parvaluesrc returns null, use this default date instead
+	
+pardefault:@[value;`pardefault;.z.D];                       //if the src defined in parvaluesrc returns null, use this default date instead 
 tpcheckcycles:@[value;`tpcheckcycles;0W];                   //specify the number of times the process will check for an available tickerplant
 
 / - if the timer is not enabled, then exit with error
@@ -49,7 +49,7 @@ cleartable:{[t].lg.o[`writedown;"clearing table ",string t]; @[`.;t;0#]}
 savetable:{[d;p;t]
 	/-flag to indicate if save was successful - must be set to true first incase .rdb.savetables is set to false
 	c:1b;
-	/-save the tables
+	/-save the tables 
 	if[savetables;
 		@[.sort.sorttab;t;{[t;e] .lg.e[`savetable;"Failed to sort ",string[t]," due to the follwoing error: ",e]}[t]];
 		.lg.o[`savetable;"attempting to save ",(string count value t)," rows of table ",(string t)," to ",string d];
@@ -66,8 +66,8 @@ savetable:{[d;p;t]
 	if[gc;.gc.run[]]
 	}
 
-/-historical write down process
-writedown:{[directory;partition]
+/-historical write down process 
+writedown:{[directory;partition] 
 	/-get all tables in to namespace except the ones you want to ignore
 	t:t iasc count each value each t:tables[`.] except ignorelist;
 	savetable[directory;partition] each t;
@@ -78,7 +78,7 @@ hdbmessage:{[d] (`reload;d)}
 
 /-function to reload an hdb
 notifyhdb:{[h;d]
-	/-if you can connect to the hdb - call the reload function
+	/-if you can connect to the hdb - call the reload function 
 	@[h;hdbmessage[d];{.lg.e[`notifyhdb;"failed to send reload message to hdb on handle: ",x]}];
 	};
 
@@ -124,7 +124,7 @@ endofday:{[date;processdata]
         ];
   	if[.finspace.enabled;.os.hdeldir[getenv[`KDBSCRATCH];0b]]
 	};
-
+	
 reload:{[date]
 	.lg.o[`reload;"reload command has been called remotely"];
 	/-get all attributes from all tables before they are wiped
@@ -144,13 +144,13 @@ reload:{[date]
 	restoretimeout[];
 	.lg.o[`reload;"Finished reloading RDB"];
 	};
-
+	
 /-drop date from rdbpartition
-rmdtfromgetpar:{[date]
+rmdtfromgetpar:{[date] 
 	rdbpartition:: rdbpartition except date;
 	.lg.o[`rdbpartition;"rdbpartition contains - ","," sv string rdbpartition];
 	}
-
+	
 dropfirstnrows:{[t]
 	/-drop the first n rows from a table
 	n: 0^ eodtabcount[t];
@@ -182,9 +182,9 @@ setpartition:{[]
 		[largesttab: first subtables idesc count each value each subtables;
 		.lg.o[`setpartition;"setting rdbpartition from largest table (",string[largesttab],")."];.[$;(`date;first largesttab[`time]);0Nd]];
 		0Nd];  /-else just return null
-	rdbpartition:: enlist pardefault ^ part;
+	rdbpartition:: enlist pardefault ^ part;	
 	.lg.o[`setpartition;"rdbpartition contains - ","," sv string rdbpartition];}
-
+	
 loadsubfilters:{[]
 	.sub.filterparams:@[{1!("S**";enlist",")0: x};.rdb.subcsv;{.lg.e[`loadsubfilters;"Failed to load .rdb.subcsv with error: ",x]}];
 	.rdb.subscribeto:raze value flip key .sub.filterparams;
@@ -197,14 +197,16 @@ applyfilters:{[t;f]
 
 /-api function to call to return the partitions in the rdb
 getpartition:{[] rdbpartition}
-
+	
 /-function to check that the tickerplant is connected and subscription has been setup
 notpconnected:{[]
 	0 = count select from .sub.SUBSCRIPTIONS where proctype in .rdb.tickerplanttypes, active}
 
 /-resets timeout to 0 before EOD writedown
 timeoutreset:{.rdb.timeout:system"T";system"T 0"};
-restoretimeout:{system["T ", string .rdb.timeout]};
+/-(only where timeoutreset has run: an end of day which the timer above did not prepare, such as one forced on the
+/-tickerplant, leaves the timeout as it is, and without the check the end of day stopped here on an undefined variable)
+restoretimeout:{if[`timeout in key `.rdb;system["T ", string .rdb.timeout]]};
 \d .
 
 /- make sure that the process will make a connection to each of the gateways and hdb types
@@ -235,7 +237,7 @@ $[.rdb.connectonstart;
 
 /-change timeout to zero before eod flush
 /-GMT offset rounded to nearest 15 mins and added to roll time
-.timer.repeat[.eodtime.nextroll-00:01+{00:01*15*"j"$(`minute$x)%15}(.proc.cp[]-.z.p);0W;1D;
+.timer.repeat[(.eodtime.nextroll-00:01)+{00:01*15*"j"$(`minute$x)%15}(.proc.cp[]-.z.p);0W;1D;
   (`.rdb.timeoutreset;`);"Set rdb timeout to 0 for EOD writedown"];
 
 /-send a signal to the old rdb and wdb (excluding the most recently started process) that the new rdb is ready for the next period.

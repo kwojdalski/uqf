@@ -12,7 +12,8 @@ ticks:@[value;`.grafana.ticks;1000];
 del:@[value;`.grafana.del;"."];
 
 // json types of kdb datatypes
-types:.Q.t!`array`boolean,(3#`null),(5#`number),11#`string;
+// one type for each character of .Q.t (the same map as before where .Q.t has its usual 21 characters)
+types:.Q.t!(count .Q.t)#`array`boolean,(3#`null),(5#`number),11#`string;
 // milliseconds between 1970 and 2000
 epoch:946684800000;
 
@@ -52,7 +53,7 @@ search:{[rqt]
   symtabs:tabs where sym in'cols each tabs;
   timetabs:tabs where timecol in'cols each tabs;
   rsp:string tabs;
-
+  
   if[count timetabs;
     rsp,:s1:prefix["t";string timetabs];
     rsp,:s2:prefix["g";string timetabs];
@@ -83,7 +84,7 @@ tbfunc:{[rqt]
   rqt: raze rqt[`targets]`target;
   symname:0b;
   // if f.t.func, drop first 4 chars
-  rqt:0!value $[isfunc[rqt] & istab 2_rqt; 4_rqt;
+  rqt:0!value $[isfunc[rqt] & istab 2_rqt; 4_rqt; 
                 isfunc rqt; 2_rqt;
                 istab rqt; [rqt: `$del vs rqt; if[2<count rqt; symname: rqt 2]; rqt 1];
                 rqt];
@@ -96,7 +97,7 @@ tbfunc:{[rqt]
  };
 
 // process a timeseries request and return in Json format, takes in query and information dictionary
-tsfunc:{[x]
+tsfunc:{[x]	
   targ: raze x[`targets]`target;
   / split arguments
   numargs:count args:$[isfunc targ;(0;1+targ?del)cut targ:2_targ;`$del vs targ];
@@ -120,7 +121,7 @@ tsfunc:{[x]
     (2=numargs)and`g~tyargs;graphnosym[coln;rqt];
     (2=numargs)and`t~tyargs;tablenosym[coln;rqt];
     (4=numargs)and`o~tyargs;othersym[args;rqt];
-    (3=numargs)and`o~tyargs;othernosym[args 2;rqt];
+    (3=numargs)and`o~tyargs;othernosym[args 2;rqt]; 
     (2=numargs)and`o~tyargs;othernosym[coln except timecol;rqt];
     `$"Wrong input"]
  };

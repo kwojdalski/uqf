@@ -16,20 +16,20 @@ header img { float:right; }
 /* Table */
 table tbody { cursor:pointer; }
 .error-row > td {
-	background:rgba(255, 61, 40, 0.87) !important;
+	background:rgba(255, 61, 40, 0.87) !important; 
 	border-bottom:1px solid #8F4141;
 	font-weight:bold;
 }
 tr.error-row:hover> td {
-	background:rgba(231, 76, 60,1.0) !important;
+	background:rgba(231, 76, 60,1.0) !important; 
 }
 .warning-row > td {
-	background:rgb(243, 156, 18) !important;
+	background:rgb(243, 156, 18) !important; 
 	border-bottom:1px solid #BD5D27;
 	font-weight:bold;
 }
  tr.warning-row:hover> td {
-	background:rgb(255, 181, 65) !important;
+	background:rgb(255, 181, 65) !important; 
 }
 .logmsg-error {
   color:#FF3D28;
@@ -64,23 +64,23 @@ tr.error-row:hover> td {
 	padding-left:5px;
 	border-radius:5px;
 }
-/*
+/* 
 Responsive styling - Makes sure page looks suitable on phone, tablet and browser
-Used to style for iPhone and iPad - Resize your browser window to see it happen
+Used to style for iPhone and iPad - Resize your browser window to see it happen 
 Extra small devices (phones, less than 768px)
-No media query since this is the default in Bootstrap
+No media query since this is the default in Bootstrap 
 */
 
 /* Small devices (tablets, up to 768px) */
-@media (min-width: 300px) {
+@media (min-width: 300px) { 
 	.table thead>tr>th, .table tbody>tr>th, .table tfoot>tr>th, .table thead>tr>td, .table tbody>tr>td, .table tfoot>tr>td {	padding:1px;	}
 	#heartbeat-table tr th:nth-child(1),#heartbeat-table tr td:nth-child(1),#heartbeat-table tr th:nth-child(4),#heartbeat-table tr td:nth-child(4) {  display:none; visibility:hidden; }
 }
-@media (min-width:768px) {
+@media (min-width:768px) { 
 	#heartbeat-table tr th:nth-child(1),#heartbeat-table tr td:nth-child(1),#heartbeat-table tr th:nth-child(4),#heartbeat-table tr td:nth-child(4)	{  display:table-cell; visibility:visible; }
 }
 /* Medium devices (desktops, 768px and up) */
-@media (min-width:768px) {
+@media (min-width:768px) { 
 	.table thead>tr>th, .table tbody>tr>th, .table tfoot>tr>th, .table thead>tr>td, .table tbody>tr>td, .table tfoot>tr>td {	padding:8px; }
 }
 

@@ -36,3 +36,4 @@ add[`statusbyfam;1b;"Return checkstatus table ordered by status then timerstatus
 
 //cleartracker
 add[`cleartracker;1b;"Delete rows older than certain amount of time from checktracker";"[timespan:maximum age of check to be kept]";"checktracker table with removed rows"]
+

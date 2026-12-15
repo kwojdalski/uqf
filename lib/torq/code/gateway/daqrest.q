@@ -6,11 +6,11 @@
 qrest:{
     // Set the response type
     .gw.formatresponse:{[status;sync;result] $[sync and not status; 'result; `status`result!(status;result)]};
-    // Run the function
+    // Run the function 
     :getdata jsontodict x};
 // Converts json payload to .dataaaccess input dictionary
 jsontodict:{
-    // convert the input to a dictionary
+    // convert the input to a dictionary 
     dict:.j.k x;
     k:key dict;
     // Change the Type of `tabname`instruments`grouping to chars

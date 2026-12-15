@@ -8,7 +8,7 @@ killhandle:{@[x:neg x;"exit 0";()]; @[x;[];()]}
 $[`killnames in key .proc.params;
 	[names:"S"$'.proc.params[`killnames];
 	 .lg.o[`kill;"killing processes with names ",-3!names];
-	 s:.servers.getservers[`procname;"S"$'.proc.params[`killnames];()!();1b;0b]];
+	 s:.servers.getservers[`procname;"S"$'.proc.params[`killnames];()!();1b;0b]];	
 	 s:.servers.getservers[`proctype;.servers.CONNECTIONS;()!();1b;0b]];
 
 // exit if no connections

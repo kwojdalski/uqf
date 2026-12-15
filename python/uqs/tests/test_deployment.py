@@ -174,6 +174,8 @@ _HARNESS = r"""
 .dotz.getcommand:{[x] `.h.zpc};.h.zpc:{[x]};.dotz.set:{[x;y]};.z.pc:{[x]};
 .dotz.liveh:.dotz.liveh0:.dotz.livehn:{(not null x)&x in key .z.W};
 .servers.enabled:0b;
+/ torq.q loads engine.q as soon as KDBCODE is set (TorQ 6): trackservers.q reads .proc.capabilities
+system"l ",getenv[`TORQHOME],"/code/common/engine.q";
 system"l ",getenv[`TORQHOME],"/code/handlers/trackservers.q";
 if[count getenv`WITH_HANDLER; system"l ",getenv`WITH_HANDLER];
 / a process's own hook, set after the handlers as gateway.q and monitor.q do
