@@ -135,7 +135,7 @@
 / tree - a `where` clause's globals are there, not among the lambda's globals (`value` index 3). A nested lambda is read through tree_globals.
 / @private
 .qetl.source.names_in:{[k]
-    $[100h=type k; .qetl.source.tree_globals k;
+    $[.qetl.declared.lambda k; .qetl.source.tree_globals k;
       -11h=type k; enlist k;
       11h=type k; k;
       99h=type k; .qetl.source.names_in (key k;value k);
@@ -150,7 +150,7 @@
 / @private
 .qetl.source.tree_globals:{[f]
     if[104h=type f; f:first value f];
-    if[not 100h=type f; :`symbol$()];
+    if[not .qetl.declared.lambda f; :`symbol$()];
     / PeachQ keeps a lambda's own `.z.s` among its constants: skip itself
     own:1_value f;
     sy:distinct raze .qetl.source.names_in each own where not f~/:own;
