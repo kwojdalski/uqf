@@ -65,7 +65,7 @@
 / library (the replay and housekeeping scripts, torq_tap, a loader that changes into this directory first) gets that one
 / file here, found from UQF_ROOT, the working directory or this file's own directory, so a logged batch never meets an
 / undefined renderer.
-if[not `full in key `.qf.util;
+if[not @[{get x; 1b}; `.qf.util.full; {[e] 0b}];
     r:getenv`UQF_ROOT;
     cand:(r,"/src/foundation/render.q";"src/foundation/render.q";"../../foundation/render.q");
     found:cand where not ()~/:key each hsym each `$cand;
