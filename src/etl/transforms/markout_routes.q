@@ -228,4 +228,30 @@
     `ref0`ref1`any0`any1`bk0`bk1`crossed0`crossed1!(r0`ref0;(r1`same)`mid;r0`any0;(r1`any)`mid;r0`bk0;r1`books;
         r0`crossed0;.qpipe.transform.markout_routes.crossed[(r1`same)`bid;(r1`same)`ask])}
 
+/ How long after the last instant a leg is needed at a window is still recent enough for a stale leg to be a recorder
+/ that has not caught up rather than a pair that stopped quoting (#3570). Past it, a leg with no current book is a
+/ legitimate `unavailable row, as it always was.
+.qpipe.transform.markout_routes.recent_grace:0D04:00:00
+
+/ The instrument and conversion legs a RECENT window may be waiting on (#3570): a leg with no book within max_age of
+/ the last instant an execution needs it, while that instant is within recent_grace of now. A lagging recorder looks
+/ the same as a quiet pair from the books alone, so a stale leg is held only while the window is recent: the next run
+/ finds the books landed, or, once the grace is past, scores the leg `unavailable and covers it. Judged per leg, not
+/ against the market's newest book, so one quiet pair holds back only its own window and only for the grace.
+/ @param domain the domain dictionary
+/ @param spec the spec
+/ @param exe the window's scoreable executions
+/ @param md the window's market_data (the matched books), at least sym and source_time
+/ @return a list of strings, one per lagging leg; () when every leg is current or the window is old
+/ @eg .qpipe.transform.markout_routes.lagging[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;0#.qpipe.transform.markout_core.executions_in;0#.qpipe.transform.markout_core.market_data_in]  ->  ()
+.qpipe.transform.markout_routes.lagging:{[domain;spec;exe;md]
+    spec:.qpipe.transform.markout_core.validate[domain;spec];
+    ma:spec`max_age;
+    if[(ma=0Wn) or (0=count exe) or not `source_time in cols md; :()];
+    per:ungroup ([] sym:.qpipe.transform.markout_core.legs_of[domain;spec;exe]; due:(exe`source_time)+.qpipe.transform.markout_core.reach spec);
+    need:exec max due by sym from per;
+    have:exec max source_time by sym from md;
+    stale:where (.z.p<(need[key need])+.qpipe.transform.markout_routes.recent_grace) and not (have key need)>=(need[key need])-ma;
+    {[s] "market_data holds no book of ",string[s]," within the max_age of the last instant a recent execution needs it - its recorder may lag, so the window is held for the next run"} each (key need) stale}
+
 \d .

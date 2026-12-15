@@ -662,6 +662,24 @@
     .qunit.assertEquals[un inst,bk[t-0D00:00:01;`USDTUSD;`a;`receipt;1f;1f];enlist "market_data holds no book of a for conversion pair USDTUSD (the rate of USDT) on the venue clock";"the clock is named"];
     .qunit.assertEquals[un inst,bk[t-0D00:00:01;`USDTUSD;`a;`venue;1f;1f];();"on the execution's clock it is held"]};
 
+/ #3570 HDB-2: a leg whose recorder lags is pending while its window is recent, then scored once its books land
+.qt.qpipe.transform.markout_core.test_a_lagging_leg_holds_a_recent_window_until_its_books_land:{[tc]
+    bk:.qt.qpipe.transform.markout_core.bk;
+    d:.qt.qpipe.transform.markout_core.usdt_domain[]; sp:.qt.qpipe.transform.markout_core.usdt_spec[];
+    t0:.z.p-0D00:30:00;
+    e:update source_time:t0 from .qt.qpipe.transform.markout_core.usdt_fill[];
+    rate:bk[t0+0D00:00:10;`USDTUSD;`a;`venue;1f;1f];
+    / the market has moved on (the rate book is current) but BTC-USDT's recorder stopped 20 minutes before the fill
+    lag:rate,bk[t0-0D00:20:00;`$"BTC-USDT";`a;`venue;99f;101f];
+    u:.qpipe.transform.markout_core.unmet[d;sp;e;lag];
+    .qunit.assertEquals[count u;1;"the lagging leg is one unmet requirement, not an unavailable row"];
+    .qunit.assertTrue[0<count ss[first u;"BTC-USDT"];"and it names the leg"];
+    / its books land: the next run is ready
+    .qunit.assertEquals[.qpipe.transform.markout_core.unmet[d;sp;e;rate,bk[t0+0D00:00:10;`$"BTC-USDT";`a;`venue;99f;101f]];();"the books landed, the window is ready"];
+    / the same stale leg in an old window is a legitimate unavailable row, as before
+    old:update source_time:2026.09.17D10:00:00 from e;
+    .qunit.assertEquals[.qpipe.transform.markout_core.unmet[d;sp;old;rate,bk[2026.09.17D09:40:00;`$"BTC-USDT";`a;`venue;99f;101f]];();"past the grace a quiet pair is not held"]};
+
 .qt.qpipe.transform.markout_core.test_resolve_at_keys_each_pair_by_the_pair_not_a_joined_string:{[tc]
     d:`resolve`resolve_at`convert`keys!(
         {[spec;syms] ([] sym:syms; ok:(count syms)#1b; quote_ccy:(count syms)#`USD; legs:enlist each syms; invert:(count syms)#enlist enlist 0b)};
