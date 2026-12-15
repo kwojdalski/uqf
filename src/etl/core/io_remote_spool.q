@@ -83,7 +83,7 @@
 / @param reload what finishing the receiver's grant said of the readers: `reloaded, `failed or `none
 / @return dict committed (every batch the destination now holds), duplicate (those it held already),
 /   unreloaded (committed ones its readers do not show), refused (each batch_id and error)
-/ @eg .qetl.io.remote.spool.report[([] batch_id:enlist `a; status:enlist `duplicate; rows:enlist 1; error:enlist "");`reloaded]`duplicate  ->  enlist "a"
+/ @eg count .qetl.io.remote.spool.report[([] batch_id:enlist `a; status:enlist `duplicate; rows:enlist 1; error:enlist "");`reloaded]`duplicate  ->  1
 .qetl.io.remote.spool.report:{[t;reload]
     ok:exec string batch_id from t where status in `committed`duplicate;
     r:select batch_id:string batch_id, error from t where status=`refused;
