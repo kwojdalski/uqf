@@ -115,6 +115,7 @@
     .qunit.assertEquals[.qetl.once.timeout_from_flags .Q.opt ("-once_timeout";"90");0D00:01:30.000000000;"in seconds"];
     .qunit.assertThrows[.qetl.once.timeout_from_flags;.Q.opt ("-once_timeout";"0.0");"once: -once_timeout must be positive, got 0.0";"zero waits for nothing"];
     .qunit.assertThrows[.qetl.once.timeout_from_flags;.Q.opt ("-once_timeout";"soon");"once: -once_timeout must be a number of seconds, got \"soon\"";"a word is not a wait"];
+    .qunit.assertThrows[.qetl.once.timeout_from_flags;.Q.opt ("-once_timeout";"0x10");"once: -once_timeout must be a number of seconds, got \"0x10\"";"a hex literal is not read as 16 (#3537 ETL-13)"];
     .qunit.assertThrows[.qetl.once.timeout_from_flags;.Q.opt ("-once_timeout";"999999");"once: -once_timeout 999999 is past the longest wait, 3600 seconds";"and it has a ceiling"]};
 
 / #3259: a wait under half a nanosecond rounded to none and was accepted, and words after the

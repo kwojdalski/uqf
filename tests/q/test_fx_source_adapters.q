@@ -201,7 +201,9 @@
     .qunit.assertThrows[.qt.qpipe.transform.fx_source_adapters.from_levels;.qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`bid;0;(-1.1;1e6)];
         "*with a price that is not positive and finite*";"a negative price"];
     .qunit.assertThrows[.qt.qpipe.transform.fx_source_adapters.from_levels;.qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`bid;0;(1.1;-5f)];
-        "*with a negative quantity*";"a negative size"]};
+        "*with a negative quantity*";"a negative size"];
+    .qunit.assertThrows[.qt.qpipe.transform.fx_source_adapters.from_levels;.qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`bid;0;(1.1;0w)];
+        "*with an infinite quantity*";"an infinite size is no liquidity to quote (#3537 ETL-10)"]};
 
 .qt.qpipe.transform.fx_source_adapters.test_a_null_price_null_quantity_marker_empties_the_side_it_is_not_a_negative_size:{[tc]
     / q sorts a null below zero (0n<0f is 1b), so the null-size marker must not reach the negative-quantity check

@@ -164,6 +164,24 @@
             'who,"'s owns overlaps ",string[j],"'s, which also publishes onto ",string[t]," - a row could match both; make them differ in a column both name"]}[who;t;decl`owns] each js;
     }
 
+/ Private: refuse a job of ANY kind that publishes onto a plant table an owning job (bars, rolling) already publishes onto
+/ without declaring `owns`: that job read this one's rows as its own and dropped its open windows (#3537 ETL-8). The owning
+/// kinds are held to this by refuse_shared_output when they are the later; this is the check for a job declared after them.
+/ @param who the error prefix
+/ @param job the job's name
+/ @param decl its declaration
+/ @return nothing - it throws naming the table, the owning job and the fix
+/ @private
+.qetl.job.stream.refuse_unowned_peer:{[who;job;decl]
+    outs:o where (o:(),decl`outputs) in .qetl.plant.names[];
+    if[0=count outs; :()];
+    {[who;job;outs;r]
+        {[who;outs;reg;j]
+            if[(j in .qetl.job.stream.defined[]) and not `owns in key first reg j;
+                if[count t:outs inter (),.qetl.job.stream.def[j]`outputs;
+                    'who," publishes onto ",string[first t],", which ",string[j]," also publishes onto and reads back as its own output - declare owns on ",string[j]," first, so it does not take this job's rows for its own"]]}[who;outs;get r] each (key get r) except job}[who;job;outs] each .qetl.job.stream.owning_registries;
+    }
+
 / The rows of a batch on a job's output table that are its own: those matching
 / every column -> value its kind declaration names in `owns` (#3153), or every
 / row when it declares none. A batch lacking an owns column holds none of them.

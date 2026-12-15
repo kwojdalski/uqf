@@ -56,3 +56,12 @@
     / from 10:00:04: changes at 6 and 8 only, one whole lifetime of 2 per side
     .qt.qf.mkt.lob_features_flow.near[v[`additive;`start`stat!(2026.09.17D10:00:04;`mean)];2f;"the mean of 2 2"];
     .qunit.assertThrows[v[`additive];enlist[`stat]!enlist `max;"lob_top_lifetime_s: param stat must be one of median, mean";"an unknown stat"]};
+
+/ #3538 QL2-5: the first transition was measured against an opening book of any age. With B0 a day old (5s max_age) only
+/ B2 (10:00:06) and B3 (10:00:08) are transitions, and each changes the touch: 2 changes over the 10s window = 0.2/s,
+/ not the 3/10 = 0.3 that counted B1 against the stale B0.
+.qt.qf.mkt.lob_features_flow.test_a_stale_opening_book_is_no_transition_origin:{[t]
+    w:.qf.demo.lob_window`additive;
+    stale:update time:2026.09.16D10:00:00.000000000 from w where i=0;
+    .qt.qf.mkt.lob_features_flow.near[.qf.mkt.lob_measure[`top_change_rate;stale;.qf.demo.lob_span];0.2;"two transitions in 10s"];
+    .qt.qf.mkt.lob_features_flow.near[.qf.mkt.lob_measure[`top_change_rate;w;.qf.demo.lob_span];0.3;"fresh opening book: three"]};

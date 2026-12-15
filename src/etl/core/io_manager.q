@@ -267,19 +267,24 @@
 / .
 / An upsert keeps the row written last. Going forward that is the later row, so a correction wins; going back
 / it is the EARLIER one, which would put the corrected value back. So there, a stored row whose time column is
-/ at or after the window's end stays, and the batch's row of that key is dropped. A stored row inside the
-/ window or before it is replaced as ever.
+/ at or after the window's end stays, and the batch's row of that key is dropped - provided a window this
+/ source_version already did holds it. A later-stamped row from an older version is stale, and the restated
+/ row replaces it (#3537 ETL-2). A stored row inside the window or before it is replaced as ever.
 / @param existing the rows the target holds
 / @param batch the rows being written
-/ @param opts as resolve takes them; keep_later present asks for this, judged by time_column and range_to
+/ @param opts as resolve takes them; keep_later, present, asks for this: the intervals (range_from, range_to) the source_version has done; judged by time_column and range_to
 / @return the rows still to write - the batch itself when keep_later is not asked for
-/ @eg .qetl.io.without_superseded[([] id:1 2; t:2026.01.01D20:00 2026.01.01D09:00);([] id:1 2; t:2#2026.01.01D10:00);`row_key`time_column`range_to`keep_later!(`id;`t;2026.01.01D12:00;1b)]  ->  ([] id:enlist 2; t:enlist 2026.01.01D10:00)
+/ @eg .qetl.io.without_superseded[([] id:1 2; t:2026.01.01D20:00 2026.01.01D09:00);([] id:1 2; t:2#2026.01.01D10:00);`row_key`time_column`range_to`keep_later!(`id;`t;2026.01.01D12:00;([] range_from:enlist 2026.01.01D12:00; range_to:enlist 2026.01.02D00:00))]  ->  ([] id:enlist 2; t:enlist 2026.01.01D10:00)
 .qetl.io.without_superseded:{[existing;batch;opts]
     if[not `keep_later in key opts; :batch];
     kc:(),opts`row_key; tc:opts`time_column;
     / a column missing from either side is resolve's to refuse, by name
     if[not all ((kc,tc) in cols existing),kc in cols batch; :batch];
-    later:(kc#existing) where (`timestamp$existing tc)>=opts`range_to;
+    ts:`timestamp$existing tc;
+    iv:opts`keep_later;
+    i:(iv`range_from) bin ts;
+    done:(i>=0) and ts<(iv`range_to) i;
+    later:(kc#existing) where (ts>=opts`range_to) and done;
     batch where not (kc#batch) in later}
 
 / Private: one cell of a general column is null: an atom null, or an empty list.

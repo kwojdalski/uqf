@@ -161,7 +161,7 @@
 / withdrawn one and is dropped, never the best level. A price listed twice on a side is one level,
 / the last row's quantity (a redelivery, #3199). A level with a price that is not positive
 / and finite (a null price with a null or zero quantity is the emptied-side marker),
-/ a price with no quantity, a negative quantity or an unknown side is refused.
+/ a price with no quantity, a negative or infinite quantity or an unknown side is refused.
 / @param batch a book_levels batch, whole snapshots
 / @return canonical market_data, market `fx
 / @throws error naming a level that cannot be represented
@@ -174,6 +174,7 @@
     .qpipe.transform.fx_source_adapters.refuse["book_levels";"with a side other than bid or ask";kept`side;not kept[`side] in `bid`ask];
     .qpipe.transform.fx_source_adapters.refuse["book_levels";"with a negative quantity";kept`qty;(not null kept`qty) & kept[`qty]<0f];
     marker:null[kept`px] & (null[kept`qty] | 0f>=kept`qty);
+    .qpipe.transform.fx_source_adapters.refuse["book_levels";"with an infinite quantity";kept`qty;kept[`qty]=0w];
     .qpipe.transform.fx_source_adapters.refuse["book_levels";"with a price but no quantity";kept`px;(not null kept`px) & null kept`qty];
     .qpipe.transform.fx_source_adapters.refuse["book_levels";"with a price that is not positive and finite";kept`px;(not marker) & not .qpipe.transform.fx_source_adapters.positive[kept`px]];
     / a zero-quantity level is a withdrawn one (book_levels): priced or not, it is no liquidity and no top of book

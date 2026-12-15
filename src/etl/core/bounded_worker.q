@@ -860,9 +860,9 @@
     cfg:.qetl.job.bounded.def worker;
     s:.qetl.job.bounded.spec worker;
     / The range ends where the source can vouch for its data (#1187), rounded down to an `align` worker's
-    / bar edge so a bar is never built from part of its fills (#1477, as #1303 refuses at the edges). Where it was cut is kept: a run left nothing by the cut is not "covered" (#2929).
+    / bar edge so a bar is never built from part of its fills (#1477, as #1303 refuses at the edges). Where it was cut is kept: a run left nothing by the cut is not "covered" (#2929). -0Wp (nothing complete) is kept as range_from: JSON null reads as "not clipped" (#3543).
     to:{[g;t] $[(not null g) and t>-0Wp; g xbar t; t]}[cfg`align] .qetl.source.clip_to_complete[worker;cfg`source;.qetl.job.bounded.read_state[worker;`handle];.qetl.job.bounded.read_state[worker;`live];.qetl.io.clip_to_eod[worker;cfg;s`range_from;s`range_to]];
-    .qetl.job.bounded.write_state[worker;`clipped_to;$[to<s`range_to;to;0Np]]; if[to<=s`range_from; :.qetl.job.bounded.empty_windows[]];
+    .qetl.job.bounded.write_state[worker;`clipped_to;$[to<s`range_to;$[to=-0Wp;s`range_from;to];0Np]]; if[to<=s`range_from; :.qetl.job.bounded.empty_windows[]];
     / ONE as_of for the whole plan, captured once: a ledger superseded midway
     / would report a range both covered and uncovered in one pass.
     as_of:.z.p;
@@ -998,13 +998,13 @@
 / that as-of joins read wrongly. Coverage now calls the window done, so a
 / re-run plans nothing for it and finishes nothing, forever. Read off the
 / files (the killed run's to-do list died with it), for the dataset AND its
-/ reactions' outputs, which the same manager finishes (#2494). Not on a dry run.
+/ reactions' outputs, which the same manager finishes (#2494), over the window plus its output_reach (#3537). Not on a dry run.
 / @return how many partitions were queued
 / @private
 .qetl.job.bounded.recover_unfinished:{[worker]
     if[not .qetl.job.bounded.runtime.allows`finish_store; :0];
     s:.qetl.job.bounded.spec worker; ds:(.qetl.job.bounded.def worker)`dataset;
-    n:sum {[w;s;t] .qetl.io.recover[.qetl.io.for_cfg .qetl.job.bounded.def w;t;s`range_from;s`range_to]}[worker;s] each distinct ds,.qetl.reaction.written_by ds;
+    n:sum {[w;s;t] cfg:.qetl.job.bounded.def w; .qetl.io.recover[.qetl.io.for_cfg cfg;t;s`range_from;s[`range_to]+.qetl.io.output_reach cfg]}[worker;s] each distinct ds,.qetl.reaction.written_by ds;
     if[n>0;
         .qetl.log.ch.warn[`storage;"found partitions an earlier run wrote and never finished - finishing them with this run";
             (enlist[`worker]!enlist worker),enlist[`partitions]!enlist n]];

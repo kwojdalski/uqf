@@ -215,7 +215,7 @@
     out:.qetl.job.stream.delivery.settle[job;doubt;out];
     n:sum .qetl.job.stream.row_count'[key out;value out];
     .qetl.job.stream.delivery.mark[name;current;proposed;n];
-    n0:.qetl.job.stream.withheld_n;
+    n0:.qetl.job.stream.withheld_n; r0:.qetl.job.stream.withheld_rows;
     .qetl.job.stream.delivery.send[job;out];
     / A page the publish check holds returns :: and no error, as the carry
     / snapshot found (#1307): saving now would skip rows never published. Under
@@ -235,7 +235,7 @@
     ops[`save][name;proposed];
     .qetl.job.stream.delivery.unmark name;
     / the rows sent: a `drop check's rows are not (#3337)
-    if[1=.qetl.job.stream.withheld_n-n0; n-:.qetl.job.stream.withheld_last`withheld];
+    n-:.qetl.job.stream.withheld_rows-r0;
     `state`rows`cursor!(`published;n;proposed)}
 
 / Private: what is wrong with `rows` for plant table `t` - the plant's own

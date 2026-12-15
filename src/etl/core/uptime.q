@@ -146,7 +146,8 @@
     now:.z.p;
     all_s:.qetl.uptime.sessions[];
     s:select started_at, last_seen, host, pid from all_s where job=j, last_seen>=started_at;
-    latest:{[a;h;p] exec max started_at from a where host=h, pid=p}[all_s]'[s`host;s`pid];
+    / this job's sessions only: another job of the same process started later is not a restart of this one (#3537 ETL-12)
+    latest:{[a;h;p] exec max started_at from a where host=h, pid=p}[select from all_s where job=j]'[s`host;s`pid];
     live:(s[`last_seen]>=now-(2*.qetl.uptime.period)) and ({lower[string x]~lower string .z.h} each s`host) and (s`started_at)=latest;
     w:where live;
     live[w]:.qetl.job.bounded.state.pid_alive each s[`pid] w;

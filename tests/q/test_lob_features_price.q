@@ -122,3 +122,10 @@
     .qt.qf.mkt.lob_features_price.near[.qf.mkt.vol_quoted_spread[.qf.mkt.vol_book[x;`t];::];s;"vol_quoted_spread agrees"];
     / the sweep's spread: 1m at the touch on each side is the touch spread, the crossed book's null too
     .qt.qf.mkt.lob_features_price.near[.qf.mkt.lob_sweep_spread_bps[w;span,`size`agg!(1e6;`min)];s;"sweep min"]};
+
+/ #3538 QL2-2: the opening book was taken whatever its age; a day-old book with a 5s max_age gave -4.0008 bps.
+.qt.qf.mkt.lob_features_price.test_mid_return_bps__refuses_a_stale_opening_book:{[t]
+    w:.qf.demo.lob_window`additive;
+    stale:update time:2026.09.16D10:00:00.000000000 from w where i=0;
+    .qunit.assertTrue[null .qf.mkt.lob_measure[`mid_return_bps;stale;.qf.demo.lob_span];"a book from the previous day is no start mid"];
+    .qt.qf.mkt.lob_features_price.near[.qf.mkt.lob_measure[`mid_return_bps;w;.qf.demo.lob_span];1e4*log 0.9996;"a fresh opening book still gives 1e4 ln(99.96/100)"]};

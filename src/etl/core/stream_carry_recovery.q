@@ -37,6 +37,9 @@
 / `snapshot` reads this to tell a withheld snapshot from a published one.
 .qetl.job.stream.withheld_n:0
 
+/ How many rows those batches held back in all, so a caller reports the rows sent whatever number of tables withheld (#3537 ETL-11).
+.qetl.job.stream.withheld_rows:0
+
 / The batch the publish seam withheld last: its job, table, rows, how many of them were withheld and the
 / reason. A caller that saw withheld_n move reads it to tell a whole batch withheld from a part a `drop check
 / withheld, and a plant contract refusal (the rows themselves) from a check's (#3149). `named` is 1b when a `drop

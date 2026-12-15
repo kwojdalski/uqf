@@ -13,8 +13,9 @@
 / unaligned run is refused.
 / .
 / WHERE IT DIFFERS FROM THE LIVE JOB, on purpose.
-/ .  A window with NO book in it publishes nothing (a bounded worker's rule: an empty primary input runs no transform), where the live job keeps
-/    publishing for a key that was active in the previous hour.
+/ .  A window with NO book in it is offered the book in force when it opens, if it is within max_age of the start (hdb_lob_book.in_force), so the
+/    hour-start rows are published as the live job does; with no such book it publishes nothing (a bounded worker's rule: an empty primary input
+/    runs no transform), where the live job keeps publishing for a key that was active in the previous hour.
 / .  No window length is withheld for want of coverage - the source reads the whole history, which a live job restarted at midnight does not have.
 /    Lateness and the receipt cut ARE shared: the source reads each book's plant `time`, and the rolling kind's series drops a book received later than
 /    the lateness after its stamp and leaves a book out of the grid points before its receipt, as the live job does.
@@ -30,8 +31,11 @@
 / @param before the books before the window (context; any at or after its start are ignored)
 / @return rows in lob_measure's columns, `time` the grid point
 .qpipe.job.hdb_lob_measure_backfill.series:{[books;before]
-    ws:.qpipe.transform.lob_measure.window_start[books`source_time];
-    rows:(select from before where source_time<ws),books;
+    / books all in `before` are the book in force at the window's start, offered for a window with none of its own (hdb_lob_book.in_force): its hour
+    / is the one that starts within max_age of it
+    carried:(0<count books) and all (flip books`sym`source`source_time) in flip before`sym`source`source_time;
+    ws:.qpipe.transform.lob_measure.window_start[$[carried; .qpipe.transform.lob_measure.max_age+books`source_time; books`source_time]];
+    rows:(select from before where source_time<ws),$[carried; 0#books; books];
     out:.qetl.job.stream.rolling.series[`lob_measure;rows;.qpipe.transform.lob_measure.grid[ws]];
     (cols .qetl.plant.shape `lob_measure) xcols update time:as_of from out}
 
