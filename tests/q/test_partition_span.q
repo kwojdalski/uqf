@@ -64,10 +64,11 @@ system "l scripts/jobs/attached_lib.q";
     .qt.qetl.io.partition_span.drop_table[`pspan_t]};
 
 .qt.qetl.io.partition_span.test_an_empty_window_reads_no_rows_from_a_source:{[t]
+    had:.qt.qetl.io.partition_span.stash `executions;
     `executions set update date:`date$source_time from .qpipe.source.hdb_executions.fixture[];
     h:{[msg] value msg};
     r:@[{.qpipe.source.hdb_executions.query[x;2026.10.09D10:00;2026.10.09D10:00]};h;{[e] e}];
-    ![`.;();0b;enlist `executions];
+    .qt.qetl.io.partition_span.restore[`executions;had];
     .qunit.assertEquals[count r;0;"a zero-width window reads nothing, and not every partition"]};
 
 .qt.qetl.io.partition_span.test_null_infinite_and_ill_typed_bounds_are_refused:{[t]
@@ -94,6 +95,10 @@ system "l scripts/jobs/attached_lib.q";
 
 / A table held in the root for a test of hdb_dates (a partitioned select's `date` column, in memory).
 .qt.qetl.io.partition_span.set_table:{[name;t] name set t}
+
+/ A global a test sets, put back as it was (or removed) so no other suite sees it.
+.qt.qetl.io.partition_span.stash:{[name] $[name in key `.; (1b;get name); (0b;::)]}
+.qt.qetl.io.partition_span.restore:{[name;had] $[first had; name set last had; ![`.;();0b;enlist name]]}
 .qt.qetl.io.partition_span.drop_table:{[name] ![`.;();0b;enlist name]}
 
 / A table of three dates, each holding one `time`: the middle date's is the window's; the others' are `before` and `after`.
@@ -182,9 +187,10 @@ system "l scripts/jobs/attached_lib.q";
     / f1: stamped late in the window, filed a day on (positive lag a day); f2: stamped early, filed the day before (negative lag);
     / f3: stamped in the window and filed with it; f4: stamped outside the window, filed inside it (not a match)
     tbl:(row[hi-1;2026.01.03;`f1];row[lo;2026.01.01;`f2];row[2026.01.02D12:00;2026.01.02;`f3];row[2026.01.03D12:00;2026.01.02;`f4]);
+    had:.qt.qetl.io.partition_span.stash `executions;
     `executions set tbl;
     r:.qpipe.source.hdb_executions.query[{[m] value m};lo;hi];
-    ![`.;();0b;enlist `executions];
+    .qt.qetl.io.partition_span.restore[`executions;had];
     .qunit.assertEquals[asc r`fill_id;`f1`f2`f3;"the rows are the window's, from the dates either side that hold them"]};
 
 / --- every sending source: the rows the blanket day returned ------------------------------------------------------------
@@ -219,6 +225,7 @@ system "l scripts/jobs/attached_lib.q";
 .qt.qetl.io.partition_span.compare:{[name;roll]
     tn:.qt.qetl.io.partition_span.cases name;
     tbl:.qt.qetl.io.partition_span.hdb_table[name;roll;0D00:00:00];
+    had:.qt.qetl.io.partition_span.stash tn;
     tn set tbl;
     tc:(.qetl.source.def name)`time_column;
     lo:(min tbl tc)-0D00:01;
@@ -230,7 +237,7 @@ system "l scripts/jobs/attached_lib.q";
     `.qetl.io.hdb_dates set .qt.qetl.io.partition_span.blanket;
     then:@[.qt.qetl.io.partition_span.read_all[q;];wins;{`threw,enlist x}];
     `.qetl.io.hdb_dates set saved;
-    ![`.;();0b;enlist tn];
+    .qt.qetl.io.partition_span.restore[tn;had];
     `name`same`rows`dates!(name;now~then;.qt.qetl.io.partition_span.rows_of each now;count distinct tbl`date)}
 
 .qt.qetl.io.partition_span.check_all:{[roll]
@@ -254,6 +261,7 @@ system "l scripts/jobs/attached_lib.q";
     / downstream of the source: the bars the hdb_exec_bars transform cuts from what each read returns
     roll:2026.10.10D00:00;
     tbl:.qt.qetl.io.partition_span.hdb_table[`hdb_executions;roll;0D00:00:15];
+    had:.qt.qetl.io.partition_span.stash `executions;
     `executions set tbl;
     lo:(min tbl`source_time)-0D00:01;
     hi:1+max tbl`source_time;
@@ -264,7 +272,7 @@ system "l scripts/jobs/attached_lib.q";
     `.qetl.io.hdb_dates set .qt.qetl.io.partition_span.blanket;
     then:@[bars[lo;];hi;{`threw,enlist x}];
     `.qetl.io.hdb_dates set saved;
-    ![`.;();0b;enlist `executions];
+    .qt.qetl.io.partition_span.restore[`executions;had];
     .qunit.assertTrue[0<count now;"there are bars"];
     .qunit.assertEquals[now;then;"the same bars, column for column"]};
 
@@ -279,6 +287,7 @@ system "l scripts/jobs/attached_lib.q";
     b:([] time:ts; sym:(count ts)#`EURUSD; notional:(count ts)#1f);
     .[{[m;b] m[`write][`iodeals;b]};(m;b);{[e] .qetl.io.use_calendar ""; 'e}];
     .qetl.io.use_calendar "";
+    `.qetl.io.touched set 0#.qetl.io.touched;
     root}
 
 / The dates of a table's partitions that hold a row with time in [lo;hi), read from the files.
