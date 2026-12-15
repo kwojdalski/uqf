@@ -2920,3 +2920,7 @@ src/market_data/volatility_ticks.q	.qf.mkt.vol_tick_move	test_vol_measure.q,test
 src/market_data/volatility_ticks.q	.qf.mkt.vol_tick_reversal	test_hdb_vol_measure_backfill.q,test_vol_measure.q,test_volatility.q,test_volatility_ticks.q
 src/market_data/volatility_ticks.q	.qf.mkt.vol_tick_run	test_hdb_vol_measure_backfill.q,test_vol_measure.q,test_volatility.q,test_volatility_ticks.q
 src/market_data/volatility_ticks.q	.qf.mkt.vol_trade_rate	test_hdb_vol_measure_trades_backfill.q,test_volatility.q,test_volatility_ticks.q
+src/etl/core/mapped_books.q	.qetl.mapped.dates_of	test_docstring_examples.q,test_mapped_fallback.q
+src/etl/core/mapped_books.q	.qetl.mapped.part_of	test_docstring_examples.q,test_mapped_fallback.q
+src/etl/core/mapped_books.q	.qetl.mapped.window_fallback	test_docstring_examples.q,test_mapped_fallback.q
+src/etl/core/worker_config.q	.qetl.cfg.window_fallback	test_docstring_examples.q,test_mapped_fallback.q
