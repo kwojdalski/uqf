@@ -15,9 +15,16 @@
 / adjustment, less rolltimeoffset. src/ may not read TorQ, so the launchers (and the tests) load this:
 / it fills the hooks .qetl.io.use_calendar calls. The functions are TorQ's, loaded from the vendored
 / tree over its own timezone table (lib/torq/config/tzinfo, what .tz.t holds in a TorQ process) for
-/ the roll zone the stack's writer_state named. Since TorQ 6.0 getday and getroll ask the table
-/ (through .tz.lg and .tz.gl, from timezone.q) at the instant they are given, not at .z.p, which is
-/ what a backfill needs: it files rows of other days under the adjustment of THEIR instant (#3249).
+/ the roll zone the stack's writer_state named, in the roll model the stack has (#3551). Two
+/ models exist and the stack's, not the vendored tree's, decides which one files a row:
+/   roll=6 (TorQ 6): getday and getroll work in the zone's local time (.tz.lg and .tz.gl, from
+/     timezone.q), at the instant they are given: what the vendored eodtime.q does.
+/   roll=5 (TorQ 5, and any calendar text without a roll field): the roll's time of day is the
+/     offset in force at the instant asked about, and the STP asks it at the roll before. The
+/     vendored eodtime.q no longer has that code, so it is restored here (getroll5, getday5),
+/     with the adjustment looked up at each instant, not at .z.p (#3249).
+/ A stack upgraded from 5 to 6 keeps its earlier DST-day partitions as TorQ 5 filed them; the model
+/ is the stack's today, so a backfill of those days is filed as TorQ 6 would (a known limit).
 / With no zone named (an older
 / writer_state), the one adjustment reported is all there is, and it applies everywhere. A row is
 / then filed by the roll the STP made before it (.qdev.calendar.day), not by getday at the row: the
@@ -37,8 +44,9 @@
 / @param offset_ns the stack's rolltimeoffset, nanoseconds
 / @param adj_ns the roll zone's adjustment the writer reported, nanoseconds: used only when zone is `
 / @param zone the roll zone's name, as TorQ's tzinfo spells it (`America/New_York), or `
+/ @param model 5 or 6, the stack's roll model
 / @throws error when eodtime.q or tzinfo cannot be found (run from the repository root), or the zone is not in tzinfo
-.qdev.calendar.adopt:{[offset_ns;adj_ns;zone]
+.qdev.calendar.adopt:{[offset_ns;adj_ns;zone;model]
     f:"lib/torq/code/common/eodtime.q";
     if[()~key hsym `$f; '"calendar: ",f," not found - run from the repository root"];
     roll:$[null zone;
@@ -55,11 +63,37 @@
     `.eodtime.rolltimezone set `uqf_roll;
     `.eodtime.datatimezone set `uqf_data;
     system "l ",f;
+    if[5=model;
+        `.eodtime.adjtime set .qdev.calendar.adjustment_at;
+        `.eodtime.getroll set .qdev.calendar.getroll5;
+        `.eodtime.getday set .qdev.calendar.getday5];
     (::)}
+
+/ TorQ 5's roll zone adjustment, looked up at the instant given (its adjtime read .z.p).
+/ @param p a timestamp or a list of them (UTC)
+/ @return the adjustment, one per instant
+.qdev.calendar.adjustment_at:{[p]
+    r:exec adjustment from aj[`timezoneID`gmtDateTime;([] timezoneID:count[p,()]#.eodtime.rolltimezone; gmtDateTime:p,());.tz.t];
+    $[0>type p; first r; r]}
+
+/ TorQ 5's eodtime.q getroll (the roll after p, at the offset in force at p), as it was before 6.0.
+/ @param p a timestamp (UTC)
+/ @return the roll
+.qdev.calendar.getroll5:{[p]
+    z:.eodtime.rolltimeoffset-.eodtime.adjtime[p];
+    z:`timespan$(mod) . "j"$z, 1D;
+    ("d"$p) + $[z <= p;z+1D;z]}
+
+/ TorQ 5's eodtime.q getday, as it was before 6.0.
+/ @param p a timestamp (UTC)
+/ @return the date in the roll zone
+.qdev.calendar.getday5:{[p]
+    p+:.eodtime.adjtime[p];
+    "d"$p-.eodtime.rolltimeoffset}
 
 / The rolls a TorQ STP makes from a week before `a` until the first after `b`, each computed
 / as the STP computes it: .eodtime.getroll at the roll before, so with the roll zone's
-/ adjustment in force at THAT roll (the STP asks it at the instant it rolls). A seed a week back has settled onto the stack's own rolls well
+/ adjustment in force at THAT roll (under roll=5 the STP asks it at the instant it rolls; under roll=6 the offset at the roll itself). A seed a week back has settled onto the stack's own rolls well
 / before `a`, so the answer does not depend on how far back the batch reaches.
 / @param a the earliest instant to cover (UTC)
 / @param b the latest instant to cover (UTC)
@@ -97,7 +131,7 @@
     d:lab r bin t;
     $[0>type times; first d; d]}
 
-.qetl.io.calendar_adopter:{[offset_ns;adj_ns;zone] .qdev.calendar.adopt[offset_ns;adj_ns;zone]}
+.qetl.io.calendar_adopter:{[offset_ns;adj_ns;zone;model] .qdev.calendar.adopt[offset_ns;adj_ns;zone;model]}
 .qetl.io.native_day_fn:{[times] .qdev.calendar.day times}
 
 / ------------------------------------------------------------ OWNER RECORD

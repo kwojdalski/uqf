@@ -7,6 +7,7 @@ over a reported state: nothing is reached or started."""
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -47,6 +48,48 @@ def test_the_plan_names_the_partitions_the_stack_filed_a_dst_span_in():
     assert NEW_YORK_17.days_of(_at("2026-03-08T20:00"), _at("2026-03-08T22:00")) == [
         date(2026, 3, 8)
     ]
+
+
+NEW_YORK_17_ROLL6 = dataclasses.replace(NEW_YORK_17, roll_model=6)
+
+
+@pytest.mark.parametrize(
+    ("when", "day"),
+    [
+        ("2026-03-08T20:59", date(2026, 3, 8)),
+        # TorQ 6 rolls at 17:00 EDT = 21:00Z: 21:30Z is already the next date
+        ("2026-03-08T21:30", date(2026, 3, 9)),
+        ("2026-03-08T22:30", date(2026, 3, 9)),
+        ("2026-11-01T20:30", date(2026, 11, 1)),
+        # one roll a day: 21:30Z is 16:30 EST, before the 22:00Z roll
+        ("2026-11-01T21:30", date(2026, 11, 1)),
+        ("2026-11-01T22:30", date(2026, 11, 2)),
+    ],
+)
+def test_a_torq_6_stack_rolls_in_the_zones_local_time(when, day):
+    assert NEW_YORK_17_ROLL6.day_of(_at(when)) == day
+
+
+def test_the_roll_model_travels_in_the_runner_text_and_no_field_means_torq_5():
+    assert NEW_YORK_17_ROLL6.runner_text.endswith(",zone=America/New_York,roll=6")
+    assert writer_calendar.of_runner_text(NEW_YORK_17_ROLL6.runner_text) == NEW_YORK_17_ROLL6
+    assert "roll=" not in NEW_YORK_17.runner_text
+    assert writer_calendar.of_runner_text(NEW_YORK_17.runner_text).roll_model == 5
+
+
+def test_the_reported_roll_model_is_read_and_a_missing_one_is_torq_5():
+    state = {**AHEAD, "roll_model": "6"}
+    six, five = writer_calendar.of(state), writer_calendar.of(AHEAD)
+    assert six is not None and six.roll_model == 6
+    assert five is not None and five.roll_model == 5
+    assert writer_calendar.of({**AHEAD, "roll_model": "7"}) is None
+
+
+def test_torq_6_rolls_are_one_local_day_apart_across_the_clock_change():
+    first = NEW_YORK_17_ROLL6._getroll(_at("2026-03-07T23:00"))
+    assert first == _at("2026-03-08T21:00")
+    assert NEW_YORK_17_ROLL6._getroll(first) == _at("2026-03-09T21:00")
+    assert NEW_YORK_17._getroll(_at("2026-03-07T23:00")) == _at("2026-03-08T22:00")
 
 
 AHEAD = {

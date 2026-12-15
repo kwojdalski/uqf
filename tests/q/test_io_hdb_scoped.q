@@ -404,17 +404,39 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertEquals[got;(1b;2026.07.16 2026.07.15 2026.01.16 2026.01.15);
         "17:30 local is after the roll in July (EDT) and in January (EST) alike; 16:30 is before it"]};
 
-/ #3373 TIME3-2, revised for TorQ 6.0: the STP computes each roll in the roll zone's local time with the
-/ offset in force at the roll itself, so the 17:00 New York stack rolls at 21:00Z on 2026-03-08 (EDT) and
-/ at 22:00Z on 2026-11-01 (EST) - one roll a day, no hour filed a day ahead of getday (TorQ 5 rolled at
-/ 22:00Z on the first and twice on the second).
-.qt.qetl.hdb_scoped.test_a_dst_day_is_filed_by_the_roll_the_stack_made_not_by_getday:{[t]
+/ #3373 TIME3-2: a TorQ 5 STP computes each roll at the roll before, with the offset in force then, and
+/ advances its date by one per roll. The New York stack rolled at 22:00Z on 2026-03-08 (EST's 17:00),
+/ so 21:30Z went in 03-08 where getday at the instant says 03-09; on 2026-11-01 it rolled at 21:00Z
+/ and again at 22:00Z, and the hour between is the next date's. No roll= field means TorQ 5.
+.qt.qetl.hdb_scoped.dst_days:{[text]
     ts:2026.03.08D20:59:00 2026.03.08D21:30:00 2026.03.08D22:30:00 2026.03.09D20:30:00 2026.11.01D20:30:00 2026.11.01D21:30:00 2026.11.01D22:30:00 2026.11.02D21:30:00;
-    got:@[{.qetl.io.use_calendar x; (1b;.qetl.io.scoped_day_of y;.qetl.io.scoped_day_of first y)}[.qt.qetl.hdb_scoped.ny17];`timestamp$ts;{[e] (0b;e;e)}];
+    got:@[{.qetl.io.use_calendar x; (1b;.qetl.io.scoped_day_of y;.qetl.io.scoped_day_of first y)}[text];`timestamp$ts;{[e] (0b;e;e)}];
     .qetl.io.use_calendar "";
-    .qunit.assertEquals[got 1;2026.03.08 2026.03.09 2026.03.09 2026.03.09 2026.11.01 2026.11.01 2026.11.02 2026.11.02;
+    got}
+
+.qt.qetl.hdb_scoped.test_a_dst_day_is_filed_by_the_roll_the_stack_made_not_by_getday:{[t]
+    got:.qt.qetl.hdb_scoped.dst_days .qt.qetl.hdb_scoped.ny17;
+    .qunit.assertEquals[got 1;2026.03.08 2026.03.08 2026.03.09 2026.03.09 2026.11.01 2026.11.02 2026.11.02 2026.11.02;
         "each row goes in the partition the STP's own rolls put it in"];
     .qunit.assertEquals[got 2;2026.03.08;"one instant is filed as the list files it"]};
+
+/ #3551: a TorQ 6 STP rolls in the zone's local time: 21:00Z on 2026-03-08 (EDT), one roll a day on 11-01.
+.qt.qetl.hdb_scoped.test_a_torq_6_stack_is_filed_by_its_local_time_rolls:{[t]
+    got:.qt.qetl.hdb_scoped.dst_days .qt.qetl.hdb_scoped.ny17,",roll=6";
+    .qunit.assertEquals[got 1;2026.03.08 2026.03.09 2026.03.09 2026.03.09 2026.11.01 2026.11.01 2026.11.02 2026.11.02;
+        "each row goes where a stack rolling in local time puts it"];
+    .qunit.assertEquals[got 2;2026.03.08;"one instant is filed as the list files it"]};
+
+.qt.qetl.hdb_scoped.test_an_explicit_roll_5_is_a_calendar_without_the_field:{[t]
+    a:.qt.qetl.hdb_scoped.dst_days .qt.qetl.hdb_scoped.ny17,",roll=5";
+    b:.qt.qetl.hdb_scoped.dst_days .qt.qetl.hdb_scoped.ny17;
+    .qunit.assertEquals[a;b;"roll=5 is what a calendar with no roll field means"]};
+
+.qt.qetl.hdb_scoped.test_a_roll_model_other_than_5_or_6_is_refused:{[t]
+    f:{[x] r:@[.qetl.io.use_calendar;x;{[e] .qetl.io.use_calendar ""; 'e}]; .qetl.io.use_calendar ""; r};
+    .qunit.assertThrows[f;.qt.qetl.hdb_scoped.ny17,",roll=7";"*only roll=5 and roll=6 exist*";"an unknown model is refused by name"];
+    .qunit.assertThrows[f;.qt.qetl.hdb_scoped.ny17,",roll=6,roll=5";"calendar: expected*";"a field twice is refused"];
+    .qunit.assertThrows[f;.qt.qetl.hdb_scoped.ny17,",model=6";"calendar: expected*";"an unknown field is refused"]};
 
 .qt.qetl.hdb_scoped.test_a_zone_daylight_saving_moves_is_a_calendar_even_at_zero_today:{[t]
     r:.qetl.io.use_calendar "off=0,adj=0,zone=Europe/London";

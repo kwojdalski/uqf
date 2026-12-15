@@ -44,8 +44,8 @@
 .qetl.io.is_scoped:{[root] (`$string root) in .qetl.io.scoped_roots}
 
 / The native stack's calendar this process partitions by, as "off=<rolltimeoffset ns>,adj=<roll-zone adjustment ns>"
-/ with ",zone=<rolltimezone>" when the stack rolls in a named zone (it travels as a command-line value, which
-/ cannot begin with the minus of a negative offset), or "" for UTC midnight (#2193). A TorQ stack names a row's
+/ with ",zone=<rolltimezone>" when the stack rolls in a named zone, and ",roll=6" for a stack whose eodtime rolls in local time (TorQ 6; without it the stack is TorQ 5, which rolls at the offset in force at the roll before: the two file the hour after a DST-day roll under different dates). It travels as a command-line value, which
+/ cannot begin with the minus of a negative offset, or "" for UTC midnight (#2193). A TorQ stack names a row's
 / partition .eodtime.getday of its UTC instant: shifted by rolltimeoffset and rolltimezone, so a stack that rolls
 / at 17:00 files 17:30 under the NEXT day. Partitioning by the UTC date writes those rows into a finished native
 / partition. The zone matters because its adjustment is not one number: the live stack filed July under July's
@@ -63,7 +63,8 @@
 / @param offset_ns the stack's rolltimeoffset, nanoseconds
 / @param adj_ns the roll zone's adjustment the writer reported, nanoseconds
 / @param zone the roll zone's name (a symbol), ` when none was named
-.qetl.io.calendar_adopter:{[offset_ns;adj_ns;zone]
+/ @param model 5 or 6: how the stack's eodtime rolls (TorQ 5 at the offset in force at the roll before, TorQ 6 in the zone's local time)
+.qetl.io.calendar_adopter:{[offset_ns;adj_ns;zone;model]
     '"calendar: no native calendar is loaded - load scripts/jobs/attached_lib.q"}
 
 / The hook's partner: the stack's getday over a list of UTC instants.
@@ -76,20 +77,26 @@
 
 / Adopt a native stack's calendar. What reads it is the stack's own .eodtime.getday (TorQ's eodtime.q,
 / through .qetl.io.calendar_adopter), not a copy of it.
-/ @param text "off=<rolltimeoffset ns>,adj=<roll-zone adjustment ns>[,zone=<rolltimezone>]", or "" for UTC midnight
+/ @param text "off=<rolltimeoffset ns>,adj=<roll-zone adjustment ns>[,zone=<rolltimezone>][,roll=5|6]", or "" for UTC midnight; no roll= is TorQ 5
 / @return the calendar now in force
 / @throws error when the text is malformed, or no calendar loader is present
 / @eg .qetl.io.use_calendar ""  ->  ""
 .qetl.io.use_calendar:{[text]
+    refuse:{[t] '"calendar: expected \"off=<rolltimeoffset ns>,adj=<roll zone adjustment ns>[,zone=<rolltimezone>][,roll=5|6]\", got ",t};
     parts:$[0=count text; (); ","vs text];
+    rest:2_parts;
+    tags:{[p] (1+first p?"=")#p} each rest;
     shaped:$[0=count parts; 1b;
-        (count[parts] in 2 3) and ("off="~4#parts 0) and ("adj="~4#parts 1) and (2=count parts) or "zone="~5#last parts];
-    if[not shaped; '"calendar: expected \"off=<rolltimeoffset ns>,adj=<roll zone adjustment ns>[,zone=<rolltimezone>]\", got ",text];
+        (count[parts] in 2 3 4) and ("off="~4#parts 0) and ("adj="~4#parts 1) and (all tags in ("zone=";"roll=")) and count[tags]=count distinct tags];
+    if[not shaped; refuse text];
     v:"J"$4_/:$[count parts; 2#parts; ()];
     if[any null v; '"calendar: ",text," is not two integers (nanoseconds)"];
-    zone:$[3=count parts; `$5_last parts; `];
+    zone:$[count zi:where tags~\:"zone="; `$5_rest first zi; `];
+    / no roll= field is a TorQ 5 stack: a calendar written before there were two models
+    model:$[count ri:where tags~\:"roll="; "J"$5_rest first ri; 5];
+    if[not model in 5 6; '"calendar: ",text," names roll model ",(5_rest first ri)," - only roll=5 and roll=6 exist"];
     if[(0=count parts) or (all 0=v) and .qetl.io.utc_zone zone; :.qetl.io.calendar:""];
-    .qetl.io.calendar_adopter[v 0;v 1;zone];
+    .qetl.io.calendar_adopter[v 0;v 1;zone;model];
     / named, not the assignment's value: KDB-X answers :: for a global assigned last in a lambda
     .qetl.io.calendar:text;
     .qetl.io.calendar}

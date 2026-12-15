@@ -62,6 +62,11 @@ class Calendar:
     data_adj_ns: int = 0
     roll_zone: str = ""
     data_zone: str = ""
+    #: how the stack's eodtime rolls: 5 (the offset in force at the roll before; the DST-day hour
+    #: and the autumn double roll) or 6 (in the zone's local time, one roll a day). A stack that
+    #: reports none is 5. A stack upgraded 5 -> 6 keeps its earlier DST-day partitions as 5 filed
+    #: them: the model is the stack's today (a known limit, #3551).
+    roll_model: int = 5
 
     @property
     def zone(self) -> ZoneInfo | None:
@@ -85,7 +90,8 @@ class Calendar:
         if self.is_utc:
             return ""
         zone = f",zone={self.roll_zone}" if self.zone is not None else ""
-        return f"off={self.roll_offset_ns},adj={self.roll_adj_ns}{zone}"
+        model = ",roll=6" if self.roll_model == 6 else ""
+        return f"off={self.roll_offset_ns},adj={self.roll_adj_ns}{zone}{model}"
 
     @property
     def describe(self) -> str:
@@ -112,7 +118,16 @@ class Calendar:
         ).date()
 
     def _getroll(self, when: datetime) -> datetime:
-        """TorQ's getroll: the first roll after `when`, at the adjustment in force at `when`."""
+        """TorQ's getroll: the first roll after `when`. Model 5 uses the adjustment in force at
+        `when`; model 6 the one at the roll itself (the zone's local time)."""
+        zone = self.zone
+        if self.roll_model == 6 and zone is not None:
+            tod = timedelta(microseconds=self.roll_offset_ns // _NS) % timedelta(days=1)
+            local = when.astimezone(zone).replace(tzinfo=None)
+            roll = datetime.combine(local.date(), time.min) + tod
+            if roll <= local:
+                roll += timedelta(days=1)
+            return roll.replace(tzinfo=zone).astimezone(UTC)
         off = timedelta(microseconds=self.roll_offset_ns // _NS)
         z = (off - self.adjustment_at(when)) % timedelta(days=1)
         utc = when.astimezone(UTC)
@@ -125,9 +140,10 @@ class Calendar:
         TorQ computes each roll at the roll before (eodtime.q's adjtime reads `.z.p`), so on
         a day the roll zone's clock changes it rolls an hour off the zone's rule; the period
         a roll opens is filed under getday AT that roll, and the extra period of an autumn
-        double roll under the next date (#3373 TIME3-2). The q runner's
-        `.qdev.calendar.day` (scripts/jobs/attached_lib.q) walks the same rolls."""
-        if self.zone is None:
+        double roll under the next date (#3373 TIME3-2). A model 6 stack rolls in local time
+        and files by getday of the instant. The q runner's `.qdev.calendar.day`
+        (scripts/jobs/attached_lib.q) walks the same rolls."""
+        if self.zone is None or self.roll_model == 6:
             return self._getday(when)
         before, roll = None, self._getroll(when - timedelta(days=7))
         while (nxt := self._getroll(roll)) <= when:
@@ -161,7 +177,10 @@ def of(state: dict[str, Any]) -> Calendar | None:
     try:
         a, b, c = (int(state.get(k) or 0) for k in keys)
         roll, data = (str(state.get(k) or "") for k in zones)
-        cal = Calendar(a, b, c, roll, data)
+        model = int(state.get("roll_model") or 5)
+        if model not in (5, 6):
+            return None
+        cal = Calendar(a, b, c, roll, data, model)
         _ = cal.zone
         if not is_utc_zone(data):
             ZoneInfo(data)
@@ -188,7 +207,7 @@ def previous_roll(state: dict[str, Any], roll: datetime) -> datetime:
     holds back, never admits, a run in the hour after an end of day."""
     cal = of(state) or Calendar()
     rule = cal.days_before(roll, 1)
-    if cal.zone is None:
+    if cal.zone is None or cal.roll_model == 6:
         return rule
     shift = abs(cal.adjustment_at(roll) - cal.adjustment_at(roll - timedelta(days=2)))
     return max(rule, roll - timedelta(days=1) + shift)
@@ -203,7 +222,7 @@ def earliest_day_start(state: dict[str, Any], roll: datetime) -> datetime:
     of a whole day. The earliest is returned."""
     cal = of(state) or Calendar()
     rule = cal.days_before(roll, 1)
-    if cal.zone is None:
+    if cal.zone is None or cal.roll_model == 6:
         return rule
     shift = abs(cal.adjustment_at(roll) - cal.adjustment_at(roll - timedelta(days=2)))
     return min(rule, roll - timedelta(days=1) - shift)
@@ -278,7 +297,12 @@ def of_runner_text(text: str) -> Calendar:
     if not text:
         return Calendar()
     fields = dict(part.split("=", 1) for part in text.split(","))
-    return Calendar(int(fields["off"]), int(fields["adj"]), roll_zone=fields.get("zone", ""))
+    return Calendar(
+        int(fields["off"]),
+        int(fields["adj"]),
+        roll_zone=fields.get("zone", ""),
+        roll_model=int(fields.get("roll", 5)),
+    )
 
 
 def rolls_from(text: str, roll: datetime, count: int) -> list[datetime]:
