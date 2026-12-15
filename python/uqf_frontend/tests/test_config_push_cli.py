@@ -185,7 +185,7 @@ def test_a_folder_push_is_recorded_as_a_browser_push(served, tmp_path, monkeypat
     assert {r["session_id"] for r in every} == {doc["session_id"]}
 
     manifest = api.manifest(push_id)
-    assert manifest["via"] == "frontend" and manifest["user"] == "kw"
+    assert manifest["via"] == "frontend" and manifest["user"] == "claimed:kw"
     assert manifest["config_dir"] == "shared/config/jobs" and manifest["reported"] == []
 
 

@@ -236,6 +236,31 @@ def _check_membership(m: Membership, where: str) -> None:
         raise ValueError(f"{where}: {m.member!r} cannot be a member of itself")
 
 
+#: The deepest chain of memberships (user -> group -> group ...) Casbin follows:
+#: its role hierarchy stops at 10 links, and a longer chain grants nothing -
+#: silently (FE2-4). Held to by `validate`, so the policy is refused instead.
+MAX_NESTING = 9
+
+
+def _nesting(memberships: Iterable[Membership]) -> int:
+    """The most memberships on one path upward from any member. A cycle counts
+    each link once."""
+    up: dict[str, list[str]] = {}
+    for m in memberships:
+        up.setdefault(m.member, []).append(m.group)
+    depth: dict[str, int] = {}
+
+    def of(name: str, path: frozenset[str]) -> int:
+        if name in depth:
+            return depth[name]
+        best = max((1 + of(g, path | {name}) for g in up.get(name, ()) if g not in path), default=0)
+        if not path:  # a cached depth is only exact from the path's start
+            depth[name] = best
+        return best
+
+    return max((of(name, frozenset()) for name in up), default=0)
+
+
 def validate(policy: AccessPolicy) -> AccessPolicy:
     """*policy* with each rule checked, duplicates removed and rules sorted -
     or ValueError naming the first bad rule."""
@@ -243,6 +268,11 @@ def validate(policy: AccessPolicy) -> AccessPolicy:
         _check_grant(grant, f"grant {i + 1}")
     for i, member in enumerate(policy.memberships):
         _check_membership(member, f"membership {i + 1}")
+    if (deepest := _nesting(policy.memberships)) > MAX_NESTING:
+        raise ValueError(
+            f"groups are nested {deepest} deep; at most {MAX_NESTING} is followed, and a "
+            "longer chain would grant nothing"
+        )
     return AccessPolicy(
         grants=tuple(sorted(set(policy.grants))),
         memberships=tuple(sorted(set(policy.memberships))),

@@ -860,3 +860,15 @@ def test_a_timespan_literal_past_what_q_reads_is_refused_naming_the_column(regis
     )
     assert r.status_code == 422, r.text
     assert "column 'skew' is a timespan" in r.text
+
+
+def test_typed_value_reads_one_and_zero_as_a_boolean_and_only_ascii_digits_as_a_number():
+    """FE-10 and FE-9."""
+    from uqf_frontend.catalog import QType
+    from uqf_frontend.compare import typed_value
+
+    assert typed_value("1", QType.BOOLEAN) is True
+    assert typed_value("0", QType.BOOLEAN) is False
+    assert typed_value("١٢", QType.LONG) == "١٢"
+    assert typed_value("١.٢", QType.FLOAT) == "١.٢"
+    assert typed_value("١D00:00:00", QType.TIMESPAN) == "١D00:00:00"

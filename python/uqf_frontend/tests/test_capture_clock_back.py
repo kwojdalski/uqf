@@ -107,3 +107,17 @@ def test_two_hour_rollback_keeps_early_rows():
     log.append(usage(at(1, 5), 2))
     assert cap.capture_once().total == 1
     assert cap.capture_once().total == 0
+
+
+def test_a_capture_restarted_after_a_clock_back_day_does_not_append_rows_twice(tmp_path):
+    """FE-4: the archive's last line is the repeated hour's, older than the
+    newest row; resuming from it re-fetched and re-appended what was held."""
+    sink = JsonlSink(tmp_path)
+    log = [usage(at(1, 59, 59), 1)]
+    UsageCapture(FakeFleet({"rdb1": q(log)}), sink, clock_changed=lambda: True).capture_once()
+    log += [usage(at(1, 10), 2), usage(at(1, 50), 3)]
+    UsageCapture(FakeFleet({"rdb1": q(log)}), sink, clock_changed=lambda: True).capture_once()
+    assert sink.last_watermark("rdb1") == at(1, 59, 59)
+    later = UsageCapture(FakeFleet({"rdb1": q(log)}), sink, clock_changed=lambda: False)
+    assert later.capture_once().captured == {"rdb1": 0}
+    assert sorted(r["id"] for r in sink.rows_since("rdb1", at(0))) == [1, 2, 3]

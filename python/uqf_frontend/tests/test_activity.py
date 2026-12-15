@@ -585,6 +585,16 @@ def test_a_time_filter_needs_a_timezone(tmp_path):
     assert c.get("/activity", params={"since": "2026-11-01T00:00:00"}).status_code == 422
 
 
+@pytest.mark.parametrize("path", ["/activity", "/activity/export"])
+@pytest.mark.parametrize("since", ["2026-11-03T00:00:00Z", "2026-11-04T00:00:00Z"])
+def test_an_inverted_or_empty_window_is_refused(tmp_path, path, since):
+    """FE2-6: [since, until) holds nothing, and answered an empty 200."""
+    c = _client(_settings(tmp_path))
+    r = c.get(path, params={"since": since, "until": "2026-11-03T00:00:00Z"})
+    assert r.status_code == 422
+    assert "since must be before until" in r.text
+
+
 def test_a_repeated_event_id_is_stored_once(tmp_path):
     """A browser that retries a batch after a lost response."""
     c = _client(_settings(tmp_path))

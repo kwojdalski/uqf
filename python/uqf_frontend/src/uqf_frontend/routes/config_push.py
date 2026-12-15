@@ -22,7 +22,7 @@ from uqf_frontend.models.config_push import (
     ConfigRestoreRequest,
     ConfigRestoreResponse,
 )
-from uqf_frontend.routes.common import audit_user
+from uqf_frontend.routes.common import audit_user, history_user
 
 #: The FileOutcome words ActivityOutcome has no word for, as the audit
 #: records them: a file the browser never sent, or refused itself.
@@ -109,7 +109,7 @@ def install(
         answer = remote_files.open_push(
             remote, target, config_dir=req.config_dir, file_count=req.file_count,
             total_bytes=req.total_bytes,
-            user=activity.clean_user(audit_user(request)),
+            user=history_user(request),
             via="frontend", max_kept=live().config_history_max_kept,
             retention_days=live().config_history_retention_days,
             timeout=settings.lifecycle_timeout, runner=request.app.state.remote_runner,
@@ -226,7 +226,7 @@ def install(
         try:
             answer = remote_files.restore(
                 remote, target, push_id, dry_run=False,
-                user=activity.clean_user(audit_user(request)),
+                user=history_user(request),
                 via="frontend", max_kept=live().config_history_max_kept,
                 retention_days=live().config_history_retention_days,
                 timeout=settings.lifecycle_timeout,

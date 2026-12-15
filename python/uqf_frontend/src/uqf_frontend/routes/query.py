@@ -14,7 +14,7 @@ from uqf_frontend.config import Settings
 from uqf_frontend.errors import CoverageIncomplete
 from uqf_frontend.gateway import TIERS, Gateway
 from uqf_frontend.instants import AwareInstant
-from uqf_frontend.limits import MAX_SYMBOL_CHARS
+from uqf_frontend.limits import MAX_SYMBOL_CHARS, NO_NUL
 from uqf_frontend.models.base import PARTITION_IS_SLICE
 from uqf_frontend.models.query import (
     CoverageRequirement,
@@ -171,16 +171,19 @@ def install(app: FastAPI, *, settings: Settings) -> None:
         # an empty dataset or release was read, and answered as "nothing
         # covered" rather than refused. Bounded, as each reaches q as a
         # symbol q never frees (#3344).
-        dataset: Annotated[str, Query(min_length=1, max_length=MAX_SYMBOL_CHARS)],
+        dataset: Annotated[str, Query(min_length=1, max_length=MAX_SYMBOL_CHARS, pattern=NO_NUL)],
         slice_: Annotated[
             str,
             Query(
                 alias="slice",
                 max_length=MAX_SYMBOL_CHARS,
+                pattern=NO_NUL,
                 description='the coverage slice to read; "" for a dataset with no slice dimension',
             ),
         ],
-        source_version: Annotated[str, Query(min_length=1, max_length=MAX_SYMBOL_CHARS)],
+        source_version: Annotated[
+            str, Query(min_length=1, max_length=MAX_SYMBOL_CHARS, pattern=NO_NUL)
+        ],
         range_from: AwareInstant | None = None,
         range_to: AwareInstant | None = None,
     ) -> CoverageResponse:
