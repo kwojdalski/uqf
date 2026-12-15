@@ -492,6 +492,48 @@ roll_boundary:{[began;adjs;offset]
     c:max {[b;z] ("d"$b-z)+z}[began] each tods;
     $[(began-c)<=roll_settle; c; began]}
 
+/ The roll after `p` that TorQ 5's getroll gives: the roll's time of day is rolltimeoffset less the
+/ roll zone's offset now (its adjtime reads .z.p), the day is p's.
+/ @param off the plant's rolltimeoffset
+/ @param rows the zone's table rows: gmtDateTime, adjustment, localDateTime
+/ @param now the plant's clock
+/ @param p an instant (UTC)
+/ @return a timestamp
+roll5:{[off;rows;now;p]
+    tod:`timespan$(mod) . `long$(off-last exec adjustment from rows where gmtDateTime<=now),1D;
+    r:(`date$p)+tod;
+    $[r<=p;r+1D;r]}
+
+/ The roll after `p` that TorQ 6's getroll gives: the roll's time of day in the zone's local time, converted
+/ back with the offset in force at the roll itself.
+/ @param off the plant's rolltimeoffset
+/ @param rows the zone's table rows: gmtDateTime, adjustment, localDateTime
+/ @param p an instant (UTC)
+/ @return a timestamp
+roll6:{[off;rows;p]
+    tod:`timespan$(mod) . `long$off,1D;
+    localp:p+last exec adjustment from rows where gmtDateTime<=p;
+    r:(`date$localp)+tod;
+    r:$[r<=localp;r+1D;r];
+    r-last exec adjustment from rows where localDateTime<=r}
+
+/ Which roll model a plant has (#3551), from what its own getroll answered at instants around the zone's
+/ clock changes. Nothing is asked of the plant but those calls. Both models answering alike (no clock
+/ change to tell them apart, or a zone without one) leaves the model immaterial: TorQ 5, the default.
+/ @param off the plant's rolltimeoffset
+/ @param rows the zone's table rows: gmtDateTime, adjustment, localDateTime
+/ @param now the plant's clock
+/ @param at the instants probed
+/ @param got the plant's getroll at each
+/ @return 5 or 6
+/ @throws error naming the instants when the answers fit neither model
+roll_model:{[off;rows;now;at;got]
+    if[0=count at; :5];
+    if[(count[got]<>count at) or 0=count rows; '"roll model: the plant did not answer getroll at ",string[count at]," probe instants"];
+    $[all got=roll5[off;rows;now] each at; 5;
+      all got=roll6[off;rows] each at; 6;
+      '"roll model: the plant's getroll at ",(", " sv string at)," answered ",(", " sv string got),", which is neither TorQ 5's nor TorQ 6's roll"]}
+
 / The UTC instant the plant's current log began (#2191): the plant's own roll
 / boundary, asked of it, never the job's zone or UTC midnight - the segmented
 / STP rolls at .eodtime.rolltimezone (GMT by default), whatever the host's zone
@@ -507,8 +549,10 @@ roll_boundary:{[began;adjs;offset]
 / at the PREVIOUS roll, so a 17:00 New York roll ran at 22:00 UTC on 2026-03-08
 / where the rules said 21:00. TorQ 6 computes it in the zone's local time, so the
 / offset at began is the one the roll used and the day-before candidate is not asked.
-/ The plant says which it is (#3551): TorQ 5's getroll asks adjtime and TorQ 6's does not, so a getroll that
-/ answers while adjtime throws is TorQ 6's; an unreadable plant is taken as TorQ 5.
+/ The plant says which it is (#3551), by being CALLED, never written to: it answers getroll at the
+/ instants just before its zone's last clock changes, and roll_model picks the model that gives
+/ those answers (TorQ 5 asks the offset in force now, TorQ 6 the one at the roll). A plant that
+/ answers neither is refused; one with no clock change to probe is taken as TorQ 5.
 / Only a plant that keeps no log record (none
 / opened, or a plain tickerplant) falls back to the next roll less a day, moved
 / by the zone's offset change across it (#3261).
@@ -516,7 +560,9 @@ roll_boundary:{[began;adjs;offset]
 / @return a timestamp
 / @eg .qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D;0Np;0D 0D;0D)}  / 2026.10.10D00:00:00.000000000
 plant_roll:{[h]
-    r:h"{[n] began:@[{[u] m:.stpm.metatable; $[count m; (min m`start)-.eodtime.dailyadj; 0Np]};::;0Np]; adj:{[t] exec adjustment from .tz.t asof `timezoneID`gmtDateTime!(.eodtime.rolltimezone;t)}; (n;adj each (n;n-1D);began;$[null began; 0D 0D; adj each (began;$[@[{o:.eodtime.adjtime;.eodtime.adjtime:{[p] '\"probe\"};r:@[.eodtime.getroll;.z.p;{[e] `probe}];.eodtime.adjtime:o;-12h=type r};::;0b];began;began-1D])];@[value;`.eodtime.rolltimeoffset;0D])} .eodtime.nextroll";
+    r:h"{[n] began:@[{[u] m:.stpm.metatable; $[count m; (min m`start)-.eodtime.dailyadj; 0Np]};::;0Np]; adj:{[t] exec adjustment from .tz.t asof `timezoneID`gmtDateTime!(.eodtime.rolltimezone;t)}; pr:@[{tz:.eodtime.rolltimezone; g:1_exec gmtDateTime from .tz.t where timezoneID=tz,adjustment<>prev adjustment; at:(neg[4&count g where g<.z.p]#g where g<.z.p)-0D00:00:01; (at;.eodtime.getroll each at;.z.p;select gmtDateTime,adjustment,localDateTime from .tz.t where timezoneID=tz)};::;{(`timestamp$();`timestamp$();.z.p;())}]; (n;adj each (n;n-1D);began;$[null began; 0D 0D; adj each (began;began-1D)];@[value;`.eodtime.rolltimeoffset;0D];pr)} .eodtime.nextroll";
+    / only the candidates of the day before began are TorQ 5's; a TorQ 6 roll used the offset at began
+    if[$[5<count r; 6=roll_model[r 4;r[5;3];r[5;2];r[5;0];r[5;1]]; 0b]; r[3]:2#r[3;0]];
     $[null r 2; (r[0]-1D)+r[1;0]-r[1;1]; roll_boundary[r 2;r 3;r 4]]}
 
 / Scratch for earlier_days: one log's messages, and the span's.
