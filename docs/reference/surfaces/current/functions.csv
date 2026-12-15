@@ -26,6 +26,7 @@ qetl.cfg,set_override,function,2,k v
 qetl.cfg,setting_name,function,1,k
 qetl.cfg,sources,value,,
 qetl.cfg,truthy,value,,
+qetl.cfg,window_fallback,function,1,
 qetl.cfg.audit,config_change,table,,
 qetl.cfg.audit,forget,function,1,
 qetl.cfg.audit,max_render,value,,
@@ -351,6 +352,7 @@ qetl.io.remote,recover,function,4,attachment dataset range_from range_to
 qetl.io.remote,reloads,table,,
 qetl.io.remote,request_keys,value,,
 qetl.io.remote,serve,function,3,attachment dataset g
+qetl.io.remote,spool,dict,,
 qetl.io.remote,stage_ttl,value,,
 qetl.io.remote,staged,dict,,
 qetl.io.remote,status,function,1,
@@ -365,6 +367,12 @@ qetl.io.remote.contract,require,function,1,c
 qetl.io.remote.contract,require_opts,function,2,k o
 qetl.io.remote.contract,schema,function,1,k
 qetl.io.remote.contract,versions,value,,
+qetl.io.remote.spool,batches,function,1,dir
+qetl.io.remote.spool,call,function,2,dir m
+qetl.io.remote.spool,carrying,value,,
+qetl.io.remote.spool,replay,function,2,dir user
+qetl.io.remote.spool,report,function,2,t reload
+qetl.io.remote.spool,suffix,value,,
 qetl.job,bounded,dict,,
 qetl.job,claim_procname,function,4,who name decl self
 qetl.job,continuous,dict,,
@@ -878,6 +886,7 @@ qetl.mapped,columns,value,,
 qetl.mapped,computable,function,1,tob
 qetl.mapped,condition_reads,function,1,columns
 qetl.mapped,dates,function,2,lo hi
+qetl.mapped,dates_of,function,3,t lo hi
 qetl.mapped,depth_at,function,1,arg
 qetl.mapped,depth_reads,value,,
 qetl.mapped,full_check_rows,value,,
@@ -895,6 +904,7 @@ qetl.mapped,newest_stamp,function,2,tbl col
 qetl.mapped,newest_stamp_where,function,3,tbl col conditions
 qetl.mapped,order_of,function,1,x
 qetl.mapped,part,function,2,sel d
+qetl.mapped,part_of,function,3,t sel d
 qetl.mapped,plain,function,1,x
 qetl.mapped,pointer,function,2,keycols ok
 qetl.mapped,pointers,dict,,
@@ -913,6 +923,7 @@ qetl.mapped,stored,dict,,
 qetl.mapped,tob_at,function,1,arg
 qetl.mapped,win,dict,,
 qetl.mapped,window_books,function,1,arg
+qetl.mapped,window_fallback,function,1,arg
 qetl.mapped,with_pointers,function,3,order tob names
 qetl.mapped.pointers,compute,function,2,dir tbl
 qetl.mapped.pointers,reason,function,2,dir tbl

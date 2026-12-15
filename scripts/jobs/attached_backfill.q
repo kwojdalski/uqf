@@ -33,6 +33,11 @@
 //                readers; this process extracts, files coverage here and writes no HDB
 //   -writer_user the user the receiver is reached as; its password is $UQF_ATTACH_WRITER_PASSWORD
 //
+// With -spool DIR as well (#3548), -writer only names the destination (`[USER@]HOST:/PATH`): no receiver is
+// dialed, each message goes to a file of DIR (src/etl/core/io_remote_spool.q), and `uqs job backfill` ships
+// DIR to the stack's machine for `uqs job receiver import`. $UQF_STATUS_DIR is then a throwaway copy, so no
+// coverage moves here until the import says which batches it committed (scripts/jobs/attached_ship_cover.q).
+//
 // With -force as well (`uqs job backfill --writer HOST:PORT --any-writer`), -writer is ANY q process of the
 // stack - its wdb - running none of uqf's code: each date's rows are sent as a lambda that process
 // evaluates, appending them into its own HDB (`.wdb.hdbdir`, or -force_hdb when it is not _own_).
@@ -259,7 +264,8 @@ forced:remote and `force in key o;
 .qdev.attached.shape:.qdev.attached.shape_of (.qetl.transform.def[decl`transform])`output;
 $[remote;
     [bounds:enlist[`destination]!enlist `$first o`destid;
-     call:@[.qdev.attached.writer_call;o;{[e] -1 e; exit 2}];
+     / -spool DIR (#3548): ship - each message is kept in DIR, none is sent, and this run's coverage is a throwaway's
+     call:$[`spool in key o; .qetl.io.remote.spool.call first o`spool; @[.qdev.attached.writer_call;o;{[e] -1 e; exit 2}]];
      / the receiver tells the readers: none are asked from here
      .qdev.attached.readers_named:.qdev.attached.readers enlist[`readers]!enlist enlist "_none_";
      $[forced;
