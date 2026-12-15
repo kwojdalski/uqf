@@ -87,7 +87,8 @@
     skew:rr`date_skew;
     ven:.qetl.venue.venues_of `equity;
     deals:.qetl.source.ipc[h;{[ven;skew;from_ts;to_ts]
-        `source_time xasc select source_time, venue, sym, side, size, price, fill_id, clock from `executions
+        / the last delivery of a key wins, THEN the stamp orders them: sorting first made the latest-stamped win (#3537 ETL2-1)
+        `source_time xasc (`source_time`venue`sym`side`size`price`fill_id`clock)#0!select last source_time, last side, last size, last price, last clock by venue, sym, fill_id from `executions
             where date within (neg[skew],skew)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, venue in ven
       }[ven;skew];range_from;range_to];
     if[0=count deals; :`executions`market_data!(deals;0#.qpipe.source.hdb_eq_markouts.supporting`market_data)];

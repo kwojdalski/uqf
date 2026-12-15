@@ -682,6 +682,16 @@
     .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_share;];d,enlist[`owns]!enlist (enlist `venue)!enlist "x";
         "define: bars job bt_share's owns gives venue a value of another type than its output column";"a char for a symbol column"]};
 
+/ #3537 ETL-8: the owns check ran only in a bars/rolling define, so a job of another kind declared later onto the table
+/ was accepted, and the bars job then took its rows for its own and dropped its open windows.
+.qt.qetl.job.stream.bars.test_a_job_declared_later_onto_a_bars_jobs_unowned_table_is_refused:{[t]
+    `.qetl.plant.bt_lone set ([] time:`timestamp$()),'(.qetl.transform.def `exec_bars)`output;
+    .qetl.job.stream.at_bars[`bt_lone;@[.qt.qetl.job.stream.bars.decl[];`procname`outputs;:;(`btlone1;enlist `bt_lone)]];
+    .qunit.assertThrows[{.qetl.job.stream.define[`bt_late;`procname`subscribe_to`outputs`on_batch!(`btlate1;enlist `bt_fills;enlist `bt_lone;{[t;x] x})]};::;
+        "define: bt_late publishes onto bt_lone, which bt_lone also publishes onto and reads back*";"refused, naming both"];
+    ![`.qetl.plant;();0b;enlist `bt_lone];
+    .qunit.assertFalse[`bt_late in .qetl.job.stream.defined[];"and not registered"]};
+
 / --- #3337 -------------------------------------------------------------------
 
 / #3337: one window whose rows made the transform throw held every window of every key, and the buffer, for ever.
