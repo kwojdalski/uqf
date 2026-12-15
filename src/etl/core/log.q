@@ -62,9 +62,15 @@
 / of names is precisely what makes the call-time check cheap.
 
 / Fields are rendered by .qf.util.full (src/foundation/render.q). A process that loads this file without the
-/ library (the replay and housekeeping scripts, torq_tap) gets that one file here, from UQF_ROOT or the working
-/ directory like every other load, so a logged batch never meets an undefined renderer.
-if[not `full in key `.qf.util; system"l ",$[count r:getenv`UQF_ROOT; r,"/"; ""],"src/foundation/render.q"];
+/ library (the replay and housekeeping scripts, torq_tap, a loader that changes into this directory first) gets that one
+/ file here, found from UQF_ROOT, the working directory or this file's own directory, so a logged batch never meets an
+/ undefined renderer.
+if[not `full in key `.qf.util;
+    r:getenv`UQF_ROOT;
+    cand:(r,"/src/foundation/render.q";"src/foundation/render.q";"../../foundation/render.q");
+    found:cand where not ()~/:key each hsym each `$cand;
+    if[0=count found; '"log.q: no src/foundation/render.q to render fields with - load src/init.q first, or set UQF_ROOT"];
+    system"l ",first found];
 
 \d .
 
