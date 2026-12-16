@@ -15,9 +15,11 @@
 / How many records the tail holds before its owner folds it into the base.
 .qetl.alog.max_tail:256
 
-/ Private: shell-quote one word.
+/ Private: shell-quote one word, as .qetl.job.bounded.state.shell_word does - a local copy, because calling that
+/ one makes this file join the core dependency cycle (core_cycles.py).
 / @private
-.qetl.alog.word:{[s] "'",(ssr[s;"'";"'\\''"]),"'"}
+.qetl.alog.shell_word:{[s] "'",(ssr[s;"'";"'\\''"]),"'"}
+
 
 / Read a tail: the records it holds, and whether bytes follow the last whole one.
 / @param path the tail file, as a string
@@ -46,7 +48,7 @@
     if[s`torn;
         tmp:path,".tmp";
         (hsym `$tmp) 1: (s`valid)#read1 hsym `$path;
-        system "mv -f ",(.qetl.alog.word tmp)," ",.qetl.alog.word path];
+        system "mv -f ",(.qetl.alog.shell_word tmp)," ",.qetl.alog.shell_word path];
     body:-8!t;
     h:hopen hsym `$path;
     h (0x0 vs `int$count body),body;
