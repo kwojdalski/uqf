@@ -21,7 +21,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from uqs import cli
+from uqs import cli, state
 from uqs.cli.common import shared
 from uqs.cli.common.shared import EXIT_REFUSED, EXIT_USAGE
 from uqs.cli.job import backfill as backfill_cli
@@ -683,7 +683,7 @@ def test_a_rehearsal_holds_the_lock_only_when_its_file_is_there(monkeypatch, loc
         lock.touch()
     monkeypatch.setattr(once, "refuse_if_running", lambda *a, **k: None)
     with once.starting(cast(Any, object()), "demo_deals_feed1", None, lock=False):
-        held = str(lock) in getattr(generated._held, "locks", set())
+        held = str(lock) in getattr(state._held, "locks", set())
     assert (held, lock.exists()) == (lock_exists, lock_exists)
 
 
@@ -696,7 +696,7 @@ def test_job_run_starts_inside_the_running_check(monkeypatch):
     inner = runtime.run_torq_sh
 
     def run_torq_sh(paths, args, **kw):
-        held.append(str(generated.lock_path(paths)) in getattr(generated._held, "locks", set()))
+        held.append(str(generated.lock_path(paths)) in getattr(state._held, "locks", set()))
         return inner(paths, args, **kw)
 
     monkeypatch.setattr(runtime, "run_torq_sh", run_torq_sh)

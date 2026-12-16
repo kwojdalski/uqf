@@ -704,9 +704,9 @@ figure `POST /charts/{name}` returns. An entry is four things:
 - **read** - the vetted query, through a path this API already trusts and
   nothing else. A table goes through `/query`'s own path: the catalog checks the
   table and every filter column, `queries.build_filters` coerces every value,
-  the policy is asked about the table, and `.uqf.browse` reads it as the data
-  login. The fleet's query log goes through `ops.USAGE`, and backfill status
-  through `status.read_dir`. No parameter is rendered into q text.
+  and `.uqf.browse` reads it as the data login. The fleet's query log goes
+  through `ops.USAGE`, and backfill status through `status.read_dir`. No
+  parameter is rendered into q text.
 - **max_points** - the most points the figure may carry, enforced on the server.
   A long series is reduced by LTTB (largest triangle three buckets), which keeps
   peaks, troughs and gaps. Anything that cannot be reduced, such as a venue's
@@ -764,20 +764,20 @@ outcome - `endpoint_unavailable`, `missing_table`, `differs`, `not_comparable`,
 `incomplete_coverage` or `equal_in_sample` - and the label q wrote for it, which
 for a sample cut at the row limit says it is not proof the tables are equal.
 Every table must be one this stack's catalog lists - an unknown table is the 422
-`/query` answers - and is put to the table policy like `/query`'s; each side is
-read to at most `UQF_FRONTEND_MAX_ROWS` rows, whatever `limit` asks (#2524), and
-`limited_by` says which bound set the `limit` answered. Each filter is first
-held to `/query`'s own validators on every table it applies to, so a value
-`/query` refuses is refused here too. A value sent as text - as the Compare view
-sends every value - is first typed by its column, so `"100"` on a long column is
-100 and `"true"` on a boolean is true (#3344). A timestamp then reaches q as the
-UTC instant `/query` read, a timespan as its whole nanoseconds and a guid in its
-canonical dashed form. uqs logs in as the API's service login - the inspection
-login while inspection mode uses one - not the `browser` data login, whose role
-may call only `.uqf.browse` while a comparison reads through `.gw.syncexec`; so
-the catalog and the row cap are what bound it. The route is the `compare`
-feature's read, and needs `desk:read` too: the diff carries row data - each
-row's key, and both sides of every column that differs (#3344).
+`/query` answers; each side is read to at most `UQF_FRONTEND_MAX_ROWS` rows,
+whatever `limit` asks (#2524), and `limited_by` says which bound set the `limit`
+answered. Each filter is first held to `/query`'s own validators on every table
+it applies to, so a value `/query` refuses is refused here too. A value sent as
+text - as the Compare view sends every value - is first typed by its column, so
+`"100"` on a long column is 100 and `"true"` on a boolean is true (#3344). A
+timestamp then reaches q as the UTC instant `/query` read, a timespan as its
+whole nanoseconds and a guid in its canonical dashed form. uqs logs in as the
+API's service login - the inspection login while inspection mode uses one - not
+the `browser` data login, whose role may call only `.uqf.browse` while a
+comparison reads through `.gw.syncexec`; so the catalog and the row cap are what
+bound it. The route is the `compare` feature's read, and needs `desk:read` too:
+the diff carries row data - each row's key, and both sides of every column that
+differs (#3344).
 
 ## Backfill status
 
@@ -1002,11 +1002,6 @@ groups and granted features. The browser shows only the views the caller may
 read and disables what they may not change, through one context
 (`web/src/capabilities.tsx`). That is presentation: the server refuses whatever
 the policy does not grant, whether or not the button was on screen.
-
-The table/path policy is the older seam, still there for a rule that keys on a
-table rather than a feature: `create_app(policy=deny_tables({"position"}))` is a
-403 on that table from `/query` and `/coverage` alike, before any data is read,
-and `/catalog` leaves the table out.
 
 ### The Settings view: changing the policy and runtime settings
 

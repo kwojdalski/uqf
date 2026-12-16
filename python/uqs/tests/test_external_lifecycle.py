@@ -485,12 +485,13 @@ def test_an_interrupt_over_a_stale_pid_file_still_stops_the_process(proc, monkey
 def test_stop_waits_for_a_start_in_progress(proc):
     """#3253: stop took no lock, so one that read a pid file a start then replaced
     deleted the new process's record. It now holds the start's lock."""
-    from uqs.stack.generated import file_lock
+    from uqs import state
 
     held, release = threading.Event(), threading.Event()
 
     def starting():
-        with file_lock(proc.pid_path.with_name(f".{proc.pid_path.name}.lock"), None, "busy"):
+        lock = proc.pid_path.with_name(f".{proc.pid_path.name}.lock")
+        with state.locked(lock, None, lock=lock, busy="busy"):
             held.set()
             release.wait(5)
 

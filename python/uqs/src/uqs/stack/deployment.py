@@ -28,9 +28,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
+from uqs import state
 from uqs.model import dependencies, profiles
 from uqs.paths import UqsPaths
-from uqs.stack import generated, start_policy
+from uqs.stack import start_policy
 from uqs.stack.procs import effective_process_rows
 
 
@@ -71,7 +72,7 @@ def left_unfed(paths: UqsPaths) -> frozenset[tuple[str, str]]:
 def _write(paths: UqsPaths, procnames: Iterable[str]) -> None:
     paths.generated_deployment.parent.mkdir(parents=True, exist_ok=True)
     names = list(dict.fromkeys(procnames))
-    generated.write_text(paths.generated_deployment, "".join(f"{name}\n" for name in names))
+    state.write_atomic(paths.generated_deployment, "".join(f"{name}\n" for name in names))
 
 
 def select(paths: UqsPaths, procnames: Iterable[str]) -> None:

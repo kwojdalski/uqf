@@ -55,13 +55,14 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from uqs import state
 from uqs.logger import get_logger
 from uqs.model import schemas
 from uqs.model.dependencies import external_producers, outputs_by_process
 from uqs.model.runtime_members import _bundle_split, pipeline_procnames, plant_tables
 from uqs.paths import UqsError, UqsPaths, repo_root
 from uqs.runtimes import Runtime
-from uqs.stack import deployment, generated
+from uqs.stack import deployment
 
 log = get_logger()
 
@@ -330,5 +331,5 @@ def write_reporter_config(
     )  # fmt: skip
     writer.writeheader()
     writer.writerows(c.row() for c in kept)
-    generated.write_text(paths.generated_reporter_config, f.getvalue())
+    state.write_atomic(paths.generated_reporter_config, f.getvalue())
     return kept

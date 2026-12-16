@@ -36,11 +36,11 @@ import csv
 import re
 from pathlib import Path
 
+from uqs import state
 from uqs.generated import q_facts
 from uqs.model import plant_metadata, schemas
 from uqs.model.runtime_members import plant_tables
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import generated
 
 _DAY = re.compile(r"\d{4}\.\d{2}\.\d{2}")
 
@@ -185,10 +185,10 @@ def table_properties_lines(paths: UqsPaths) -> list[str]:
 
 def write(paths: UqsPaths) -> None:
     """Both files, into the runtime's data directory."""
-    generated.write_text(
+    state.write_atomic(
         paths.generated_gateway_access, "\n".join(gateway_access_lines(paths)) + "\n"
     )
     subscribers = paths.torqdata / "subscriber_accesslist.txt"
-    generated.write_text(subscribers, "\n".join(subscriber_access_lines(paths)) + "\n")
+    state.write_atomic(subscribers, "\n".join(subscriber_access_lines(paths)) + "\n")
     if lines := table_properties_lines(paths):
-        generated.write_text(paths.torqdata / TABLE_PROPERTIES.name, "\n".join(lines) + "\n")
+        state.write_atomic(paths.torqdata / TABLE_PROPERTIES.name, "\n".join(lines) + "\n")

@@ -24,9 +24,9 @@ from __future__ import annotations
 import csv
 import io
 
+from uqs import state
 from uqs.model.runtime_members import plant_tables
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import generated
 
 #: The vendored file's columns, in its order.
 DQE_CONFIG_FIELDS = ("query", "params", "proc", "querytype", "starttime")
@@ -92,4 +92,4 @@ def write_dqe_config(paths: UqsPaths) -> None:
     writer = csv.DictWriter(f, fieldnames=DQE_CONFIG_FIELDS, lineterminator="\n")
     writer.writeheader()
     writer.writerows(dqe_config_rows(paths))
-    generated.write_text(paths.generated_dqe_config, f.getvalue())
+    state.write_atomic(paths.generated_dqe_config, f.getvalue())

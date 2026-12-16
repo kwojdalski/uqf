@@ -12,7 +12,7 @@ things went wrong with that while anything else was reading:
 - nothing stopped two lifecycle commands - two browser tabs, or the browser
   and a terminal - from interleaving their bootstraps and torq.sh runs.
 
-So each file is replaced whole (``write_text``: a temporary file in the same
+So each file is replaced whole (``state.write_atomic``: a temporary file in the same
 directory, then one rename), and a lifecycle command holds the stack's lock
 (``lifecycle_lock``) from its bootstrap to the end of its torq.sh. The lock is
 an ``flock`` on a file beside $TORQDATA, so `uqs` and the frontend serialise
@@ -27,16 +27,12 @@ a lock on that at once, and two commands held "the" lock together.
 from __future__ import annotations
 
 import csv
-import fcntl
 import io
-import os
-import tempfile
-import threading
-import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from uqs import state
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack.carriable import check_carriable
 from uqs.stack.site_fields import process_csv_fields
@@ -45,36 +41,10 @@ from uqs.stack.site_fields import process_csv_fields
 #: `.<data dir name>.lifecycle.lock`, outside the tree `uqs clean` removes.
 LOCK_NAME = ".lifecycle.lock"
 
-#: Lock files this thread already holds: a caller that took the lock around a
-#: whole action (the frontend's lifecycle route) runs run_torq_sh, which takes
-#: it again. flock would refuse the second open file of the same process.
-_held = threading.local()
-
 
 class StackBusy(UqsError):
     """Another command holds a lock this one needs: the stack's lifecycle
-    lock, or a file_lock of its own."""
-
-
-def write_text(path: Path, text: str) -> None:
-    """Replace *path* with *text* in one rename: a reader sees the old file or
-    the new one, never a prefix. Keeps the file's permissions.
-
-    A symlink is written through, not over (#3244): the rename lands beside
-    the file it points at, so a process_overrides.csv a deploy shares between
-    checkouts stays shared instead of becoming this checkout's own copy."""
-    path = path.resolve() if path.is_symlink() else path
-    path.parent.mkdir(parents=True, exist_ok=True)
-    mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", newline="") as handle:
-            handle.write(text)
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    lock, or a state.locked of its own."""
 
 
 def lock_path(paths: UqsPaths) -> Path:
@@ -97,45 +67,8 @@ def lifecycle_lock(paths: UqsPaths, wait: float | None = None) -> Iterator[None]
         f"another start, stop or restart is running on this stack (it holds "
         f"{lock}) - wait for it to finish, then try again"
     )
-    with file_lock(lock, wait, busy):
+    with state.locked(lock, wait, lock=lock, busy=busy, refuse=StackBusy, reentrant=True):
         yield
-
-
-@contextmanager
-def file_lock(
-    lock: Path,
-    wait: float | None,
-    busy: str,
-    on_wait: Callable[[], None] | None = None,
-) -> Iterator[None]:
-    """Hold an ``flock`` on *lock*, the file made if missing: lifecycle_lock's
-    for a stack, and the same for any other file a command must not share.
-
-    *wait* as lifecycle_lock's; past it, StackBusy says *busy*. *on_wait* is
-    called once if another holder makes this one wait, so a command that
-    queues can say why it is not moving. Re-entrant within a thread, and
-    released by the kernel if the holder dies.
-    """
-    key = str(lock)
-    held: set[str] = getattr(_held, "locks", set())
-    if key in held:
-        yield
-        return
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    with lock.open("a") as handle:
-        if wait is None:
-            if on_wait is not None and not _taken(handle):
-                on_wait()
-            fcntl.flock(handle, fcntl.LOCK_EX)
-        else:
-            _within(handle, time.monotonic() + wait, busy)
-        held.add(key)
-        _held.locks = held
-        try:
-            yield
-        finally:
-            held.discard(key)
-            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 #: The lock every writer of a tree's job files, plant tables and bundle ledger
@@ -150,27 +83,9 @@ def tree_lock(root: Path, on_wait: Callable[[], None] | None = None) -> Iterator
     rather than refusing. Re-entrant, so an install holding it may call another
     step that takes it too."""
     lock = root / TREE_LOCK
-    with file_lock(
-        lock, None, f"another `uqs job` is writing this tree (it holds {lock})", on_wait
-    ):
+    busy = f"another `uqs job` is writing this tree (it holds {lock})"
+    with state.locked(lock, None, lock=lock, busy=busy, on_wait=on_wait, reentrant=True):
         yield
-
-
-def _taken(handle) -> bool:
-    """Whether the lock on *handle* was free and is now held."""
-    try:
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return False
-    return True
-
-
-def _within(handle, deadline: float, busy: str) -> None:
-    """Take the lock on *handle* by *deadline*, else refuse with StackBusy."""
-    while not _taken(handle):
-        if time.monotonic() >= deadline:
-            raise StackBusy(busy) from None
-        time.sleep(0.05)
 
 
 def write_process_csv(paths: UqsPaths, rows: list[dict[str, str]]) -> None:
@@ -200,4 +115,4 @@ def write_process_csv(paths: UqsPaths, rows: list[dict[str, str]]) -> None:
     writer.writerows(rows)
     # Replaced whole: the Processes view and a second command's torq.sh read
     # it while this rewrites it, and a prefix of it is a short fleet (#2028).
-    write_text(paths.generated_procs, f.getvalue())
+    state.write_atomic(paths.generated_procs, f.getvalue())

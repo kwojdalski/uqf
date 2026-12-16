@@ -77,8 +77,6 @@ class Sources:
     catalog: Catalog
     fleet: Fleet
     settings: Settings
-    #: The app's policy for one table (app.run_policy), asked before a read.
-    authorize: Callable[[str], None]
     #: The workspace read: `local`, or a target (workspaces.Scope.target).
     target: str = "local"
 
@@ -186,11 +184,10 @@ def _browse(
     filters: list[tuple[str, str, Any]],
     tier: Tier,
 ) -> tuple[pl.DataFrame, str | None]:
-    """One table read through /query's own path: the catalog, the policy,
+    """One table read through /query's own path: the catalog,
     `build_filters`, `.uqf.browse`. Returns the rows and, when a cap cut
     them, the note saying which cap and where - else None."""
     tbl = sources.catalog.table(table)
-    sources.authorize(tbl.name)
     _require(tbl, needs)
     columns, operators, values = queries.build_filters(tbl, filters)
     cap = sources.settings.max_rows

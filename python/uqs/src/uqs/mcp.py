@@ -114,7 +114,18 @@ SET_BY_THE_TOOL = frozenset({"json", "yes", "help"})
 
 #: Commands that change a server without asking: previews unless confirm=true,
 #: as the commands that ask are.
-PREVIEW_FIRST = frozenset({"deploy push", "deploy rollback"})
+PREVIEW_FIRST = frozenset({"deploy push", "deploy rollback", "runtime prepare"})
+
+#: Options a tool never offers, by command: `host` sends the q password (read
+#: from any environment variable `password_env` names) to any host, from a tool
+#: a client runs without asking, so prompt-injected text could post a secret
+#: off the machine (#3612); `tunnel` runs any q on a deployed target with no
+#: preview. The CLI keeps them: a human at a terminal chose them.
+WITHHELD: dict[str, frozenset[str]] = {
+    "schema": frozenset({"host", "tunnel"}),
+    "query": frozenset({"host", "tunnel"}),
+    "data replay": frozenset({"host"}),
+}
 
 #: Arguments a tool requires though its command does not, and why.
 REQUIRED: dict[str, frozenset[str]] = {
@@ -192,7 +203,7 @@ def parameters(path: str, command: Any) -> dict[str, Any]:
     one that writes a file (WRITES_A_FILE), and on a confirming tool not
     --dry-run or --apply. Two that share a spelling - `runtime diff`'s
     two RUNTIMEs - are told apart by their own names (runtime_a, runtime_b)."""
-    withheld = terminal_only(path) | SET_BY_THE_TOOL
+    withheld = terminal_only(path) | SET_BY_THE_TOOL | WITHHELD.get(path, frozenset())
     if read_only(command):
         withheld |= WRITES_A_FILE
     taken = [

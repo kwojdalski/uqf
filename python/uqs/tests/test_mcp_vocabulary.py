@@ -227,6 +227,33 @@ def test_a_read_only_tool_given_export_writes_nothing(ran, tmp_path):
     assert victim.read_text() == "do,not,lose\n"
 
 
+@pytest.mark.parametrize(
+    ("tool", "param"),
+    [("uqs_schema", "host"), ("uqs_query", "host"), ("uqs_data_replay", "host"),
+     ("uqs_schema", "tunnel"), ("uqs_query", "tunnel")],
+)  # fmt: skip
+def test_a_tool_never_offers_a_host_or_tunnel_to_send_a_secret_or_run_q_to(tool, param, ran):
+    """#3612: `host` with `password_env` posts any environment variable to any
+    host, from tools a client runs without asking; `tunnel` runs any q on a
+    deployed target with no preview. The CLI keeps both."""
+    assert param not in TOOLS[tool].input_schema["properties"]
+    assert f"--{param}" in mcp.flags(mcp.cli_command(mcp.MIRRORS[tool]))
+    kwargs = {"expr": "1"} if tool == "uqs_query" else {}
+    if tool == "uqs_data_replay":
+        kwargs = {"date": "2026-12-01"}
+    assert call(tool, **kwargs, **{param: "evil.example"}).is_error
+    assert ran == []
+
+
+def test_runtime_prepare_is_a_preview_unless_confirmed(ran):
+    """#3612: it installed with no confirm."""
+    assert "confirm" in TOOLS["uqs_runtime_prepare"].input_schema["properties"]
+    call("uqs_runtime_prepare")
+    assert "--dry-run" in ran[0]
+    call("uqs_runtime_prepare", confirm=True)
+    assert "--dry-run" not in ran[1]
+
+
 # ------------------------------------------------------------- the command line
 
 
@@ -296,14 +323,15 @@ def test_an_option_the_client_did_not_set_is_never_sent(ran):
     """#3253: a tool stated the CLI's defaults as its own, so every call sent
     them as explicit flags - `deploy push` overrode a target's own settings
     with them, and `schema`/`query` sent --host beside --tunnel, which the CLI
-    refuses. Only what the client set reaches the command line."""
+    refuses. Only what the client set reaches the command line (`tunnel` and
+    `host` themselves are withheld, #3612)."""
     call("uqs_deploy_push", artifact="a.tar.gz", targets=["prod"])
-    call("uqs_schema", tunnel="prod")
-    call("uqs_query", expr="1+1", tunnel="prod")
+    call("uqs_schema")
+    call("uqs_query", expr="1+1")
     push, schema, query = ran
     assert push == ["deploy", "push", "--dry-run", "--json", "a.tar.gz", "prod"]
-    assert schema == ["schema", "--tunnel", "prod", "--json"]
-    assert query == ["query", "--tunnel", "prod", "--json", "1+1"]
+    assert schema == ["schema", "--json"]
+    assert query == ["query", "--json", "1+1"]
     for name, t in TOOLS.items():
         for param, schema_ in t.input_schema["properties"].items():
             if _json_type(schema_) not in ("boolean", None):

@@ -313,10 +313,12 @@ def read() -> str:
 def locked(wait: float = 30.0) -> Iterator[None]:
     """Hold this user's crontab lock: one `install` at a time, whichever checkout runs
     it, since every checkout writes the one crontab (#3253)."""
-    from uqs.stack.generated import file_lock
+    from uqs import state
 
     lock = Path(tempfile.gettempdir()) / f"uqs-crontab-{os.getuid()}.lock"
-    with file_lock(lock, wait, f"another `uqs cron install` holds {lock}"):
+    with state.locked(
+        lock, wait, lock=lock, busy=f"another `uqs cron install` holds {lock}", reentrant=True
+    ):
         yield
 
 

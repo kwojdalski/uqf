@@ -34,7 +34,6 @@ from uqf_frontend import (
     workspaces,
     write_guard,
 )
-from uqf_frontend.authz import Policy, allow_all
 from uqf_frontend.capture import CaptureScheduler, JsonlSink, UsageCapture
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import (
@@ -60,7 +59,6 @@ from uqf_frontend.routes.common import (
     audit_user,
     identity_source,
     require_feature,
-    run_policy,
 )
 
 
@@ -80,16 +78,12 @@ def guard(request: Request) -> None:
     later cannot forget it, and runs before the handler reads anything. The
     one way out is `authz.unguarded` on the endpoint itself.
 
-    Three layers, each of which must allow: inspection mode, which refuses
+    Two layers, each of which must allow: inspection mode, which refuses
     every route mapped to a `write` action while it is on for the frontend or
     for the target the request acts on (inspection.py, #2032); the route's
     feature and action under the access policy (access.ROUTE_PERMISSIONS - a
-    route with no mapping is refused, #2045); then the table/path policy
-    (authz.Policy). A
-    route whose table is only known from its input - /query's body,
-    /coverage's dataset - calls `run_policy` again with that table once it
-    has it. Every refusal is 403 and audited. The write token and Host check
-    (write_guard.py) ran before either, and still do.
+    route with no mapping is refused, #2045). Every refusal is 403 and audited.
+    The write token and Host check (write_guard.py) ran before either, and still do.
     """
     route = request.scope.get("route")
     if authz.unguarded_reason(getattr(route, "endpoint", None)) is not None:
@@ -113,7 +107,6 @@ def guard(request: Request) -> None:
             # audited with permission `inspection`, error InspectionMode
             _refuse(request, refused, "inspection", InspectionMode)
     require_feature(request, feature, action)
-    run_policy(request)
 
 
 def workspace_route(request: Request) -> None:
@@ -208,18 +201,11 @@ def create_app(
     gateway: Gateway | None = None,
     settings: Settings | None = None,
     fleet: Fleet | None = None,
-    policy: Policy | None = None,
     remote_runner: remote_files.Runner | None = None,
     workspace_opener: workspaces.Opener | None = None,
 ) -> FastAPI:
     """Build the app. Every dependency is injectable so tests need no q
-    process and no environment.
-
-    *policy* is the authorisation seam. It defaults to
-    ``allow_all``, which is the correct policy for a single-host demo with
-    one shared credential - see authz.py on why this is a seam rather than an
-    auth system.
-    """
+    process and no environment."""
     settings = settings or Settings.from_env()
     # Runtime settings changed in the Settings view (#2046), over the
     # environment's - and refusing to start on a file that does not parse.
@@ -228,7 +214,6 @@ def create_app(
     write_guard.require_configured(settings)
     gateway = gateway or KolaGateway(settings)
     fleet = fleet or KolaFleet(settings)
-    policy = policy or allow_all
     # The access policy (access.py): refuses to start on a policy file that
     # is named but missing or does not parse.
     policies = access.PolicyStore(settings.policy_file)
@@ -299,7 +284,6 @@ def create_app(
     tables = catalog.Catalog(gateway)
     app.state.catalog = tables
     app.state.fleet = fleet
-    app.state.policy = policy
     app.state.access = policies
     app.state.runtime = runtime
 

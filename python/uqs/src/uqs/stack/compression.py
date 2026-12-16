@@ -19,8 +19,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from uqs import state
 from uqs.paths import UqsPaths
-from uqs.stack import generated
 
 #: Where the derived file is committed, under scripts/.
 COMPRESSION_CONFIG = Path("torqconfig") / "compressionconfig.csv"
@@ -75,5 +75,5 @@ def write_compression_config(paths: UqsPaths) -> bool:
     source = paths.scripts_dir / COMPRESSION_CONFIG
     if not source.is_file():
         return False
-    generated.write_text(target(paths), source.read_text())
+    state.write_atomic(target(paths), source.read_text())
     return True
