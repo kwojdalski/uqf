@@ -25,8 +25,8 @@
 / Seconds between flushes, as a timespan.
 .qetl.metrics.period:0D00:00:30
 
-/ This process's run: a restart is a new one.
-.qetl.metrics.run_id:first 1?0Ng
+/ This process's run: its start time in nanoseconds, as the streaming feeds stamp theirs, so a restart is a new one.
+.qetl.metrics.run_id:`long$.z.p
 
 / One row per (job; name): the total so far and what the last flush sent (null: never sent a gauge).
 .qetl.metrics.state:([job:`symbol$(); name:`symbol$()] total:`float$(); sent:`float$())

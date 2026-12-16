@@ -686,4 +686,4 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / What each job counted, one row per (process, job, name) that moved in a flush (#3597, src/etl/core/metrics.q). `delta` is a counter's
 / increase since its last flush (null for a gauge) and `current` its running total or the gauge's reading; `run_id` is the process's run,
 / so a restart's totals are never added to the last run's. Rows are published by the process itself on TorQ's timer, `time` is the plant's.
-.qetl.plant.job_metrics:([]time:`timestamp$(); sym:`g#`symbol$(); job:`symbol$(); run_id:`guid$(); name:`symbol$(); delta:`float$(); current:`float$())
+.qetl.plant.job_metrics:([]time:`timestamp$(); sym:`g#`symbol$(); job:`symbol$(); run_id:`long$(); name:`symbol$(); delta:`float$(); current:`float$())
