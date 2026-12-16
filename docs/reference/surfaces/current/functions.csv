@@ -2585,6 +2585,7 @@ qpipe.job.eq_fills_backfill,range_to,value,,
 qpipe.job.eq_fills_backfill,run,function,1,
 qpipe.job.eq_fills_backfill,source_version,value,,
 qpipe.job.eq_fills_backfill,spec,function,1,
+qpipe.job.eq_markout,closes,function,1,pending
 qpipe.job.eq_markout,completed,table,,
 qpipe.job.eq_markout,expired,table,,
 qpipe.job.eq_markout,history,table,,
@@ -3876,6 +3877,7 @@ qpipe.transform.dropcopy_fix_map,map,function,1,m
 qpipe.transform.dropcopy_fix_map,message,table,,
 qpipe.transform.eq_domain,available,function,2,spec fr
 qpipe.transform.eq_domain,benchmarks,value,,
+qpipe.transform.eq_domain,cap,function,2,spec fr
 qpipe.transform.eq_domain,complete,function,1,spec
 qpipe.transform.eq_domain,convert,function,3,spec quote_ccys report_ccy
 qpipe.transform.eq_domain,defaults,dict,,
@@ -3892,6 +3894,8 @@ qpipe.transform.eq_markout_outputs,calendar_floor,value,,
 qpipe.transform.eq_markout_outputs,calendar_from,value,,
 qpipe.transform.eq_markout_outputs,calendar_horizon,value,,
 qpipe.transform.eq_markout_outputs,calendar_to,value,,
+qpipe.transform.eq_markout_outputs,cap,function,2,spec fr
+qpipe.transform.eq_markout_outputs,closes,function,1,pending
 qpipe.transform.eq_markout_outputs,config_id,value,,
 qpipe.transform.eq_markout_outputs,executions_in,table,,
 qpipe.transform.eq_markout_outputs,expire_after,function,1,

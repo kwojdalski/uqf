@@ -2945,3 +2945,7 @@ src/etl/core/append_log.q	.qetl.alog.new_rows	test_append_log.q,test_docstring_e
 src/etl/core/append_log.q	.qetl.alog.scan	test_append_log.q,test_docstring_examples.q
 src/etl/core/run.q	.qetl.run.meta_tail_path	test_append_log.q,test_docstring_examples.q
 src/etl/core/run.q	.qetl.run.persist_meta	test_append_log.q,test_retention.q,test_docstring_examples.q
+src/etl/streaming/eq_markout.q	.qpipe.job.eq_markout.closes	test_eq_markout.q,test_docstring_examples.q
+src/etl/transforms/eq_domain.q	.qpipe.transform.eq_domain.cap	test_eq_domain.q,test_eq_markout.q,test_hdb_eq_markout_backfill.q,test_docstring_examples.q
+src/etl/transforms/eq_markout_outputs.q	.qpipe.transform.eq_markout_outputs.cap	test_eq_markout.q,test_hdb_eq_markout_backfill.q,test_docstring_examples.q
+src/etl/transforms/eq_markout_outputs.q	.qpipe.transform.eq_markout_outputs.closes	test_eq_markout.q,test_docstring_examples.q

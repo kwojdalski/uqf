@@ -29,6 +29,10 @@
 / @private
 .qetl.job.stream.horizons.alts_of:{[d;pending] $[`any_of in key d; (d`any_of) pending; (count pending)#enlist ()]}
 
+/ Private: each pending event's close (closes), 0Wp where the job declares none: the latest instant its horizons are read at.
+/ @private
+.qetl.job.stream.horizons.closes_of:{[d;pending] $[`closes in key d; (d`closes) pending; (count pending)#0Wp]}
+
 / Private: the reference rows a transform is handed for the ready events: with declared legs, only the rows of the
 / keys those events wait on (the same keys readiness checked), so a tick pays for its ready fills' syms and not for
 / every sym's buffer (#3102). A job with no legs gets the buffer whole: it has no declared key set to cut by.
@@ -61,22 +65,26 @@
 / Each reason is a fixed text and the keys - never a timestamp - so the
 / expired ledger it is stored in as a symbol interns no symbol per event (#3149).
 / @private
-.qetl.job.stream.horizons.not_ready:{[d;r;et;legs;now]
+.qetl.job.stream.horizons.not_ready:{[d;r;et;legs;caps;now]
     lo:r`lo; hi:r`hi; ser:r`ser;
-    {[d;lo;hi;ser;now;t;ks]
+    {[d;lo;hi;ser;now;t;ks;cap]
         ks:(),ks;
         absent:ks where not ks in key lo;
         if[count absent; :"no reference for ",", " sv string absent];
-        grace:now>=t+d[`horizon]+d`lateness;
+        / a horizon past its session's close is read at the close (#3573): the grace, the horizon and the reach are the close's
+        capped:cap<t+d`horizon;
+        h:$[capped; cap; t+d`horizon];
+        grace:now>=h+d`lateness;
         early:$[grace; `symbol$(); ks where lo[ks]>t-d`lookback];
         if[count early; :"no ",string[d`reference_time]," at or before the lookback for ",", " sv string early];
         / a book stamped exactly at the horizon may not be the last one stamped then: until the grace it does not cover it
-        h:t+d`horizon;
-        short:ks where $[grace; hi[ks]<h; hi[ks]<=h];
+        / a closed session is covered whatever books arrived: no book is stamped at the close, and none can follow it
+        closed:capped and grace;
+        short:$[closed; `symbol$(); ks where $[grace; hi[ks]<h; hi[ks]<=h]];
         if[count short; :"reference has not reached the horizon for ",", " sv string short];
         behind:$[grace; `symbol$(); ks where {[h;s] any s<=h}[h] each ser ks];
         if[count behind; :"a source has not reached the horizon for ",", " sv string behind];
-        ""}[d;lo;hi;ser;now]'[et;legs]}
+        ""}[d;lo;hi;ser;now]'[et;legs;caps]}
 
 / Private: why each pending event is not ready under the job's rule - "" when
 / it is. `wall` reads the plant clock, `reference` the reference's coverage,
@@ -85,7 +93,8 @@
 / @private
 .qetl.job.stream.horizons.why_not_ready:{[d;hist;pending;now]
     et:pending d`event_time;
-    wall:{$[x;"";"horizon has not elapsed"]} each et<=now-d`horizon;
+    / a horizon past the session's close is due at the close (#3573)
+    wall:{$[x;"";"horizon has not elapsed"]} each ((et+d`horizon)&.qetl.job.stream.horizons.closes_of[d;pending])<=now;
     if[`wall=d`ready_on; :wall];
     if[`reference=d`ready_on; :.qetl.job.stream.horizons.cover[d;hist;pending;now]];
     / `both: the coverage is asked only of the events the wall lets through - the rest are already explained, and under a
@@ -100,13 +109,14 @@
     r:.qetl.job.stream.horizons.reach[d;hist];
     et:pending d`event_time;
     legs:.qetl.job.stream.horizons.legs_of[d;pending];
-    why:.qetl.job.stream.horizons.not_ready[d;r;et;legs;now];
+    caps:.qetl.job.stream.horizons.closes_of[d;pending];
+    why:.qetl.job.stream.horizons.not_ready[d;r;et;legs;caps;now];
     if[not `any_of in key d; :why];
     / an event whose legs are covered and that names alternatives is ready when ANY one alternative is covered too
     alts:.qetl.job.stream.horizons.alts_of[d;pending];
     go:where (0=count each why) and 0<count each alts;
     if[0=count go; :why];
-    @[why;go;:;{[f;d;r;now;t;l;a] rs:f[d;r;(count a)#t;l,/:a;now]; $[any 0=count each rs; ""; first rs]}[.qetl.job.stream.horizons.not_ready;d;r;now]'[et go;legs go;alts go]]}
+    @[why;go;:;{[f;d;r;now;t;l;a;c] rs:f[d;r;(count a)#t;l,/:a;(count a)#c;now]; $[any 0=count each rs; ""; first rs]}[.qetl.job.stream.horizons.not_ready;d;r;now]'[et go;legs go;alts go;caps go]]}
 
 / Private: the as-of-safe reference rows to keep, given the earliest instant
 / any pending event can still ask about (see the header).

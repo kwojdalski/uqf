@@ -53,6 +53,7 @@
 /   validate   optional  {[spec]} -> spec, throwing on a domain key it refuses.
 /   available  optional  {[spec;frame]} -> a boolean per (execution, horizon):
 /                        0b marks the pair unpriced for a domain reason.
+/   cap        optional  {[spec;frame]} -> per frame row the latest instant a horizon is read at (0Wp: none), as an equity session's close (#3573)
 /   attribute  optional  {[spec;frame;legs;books]} -> table ri, kind, step, move
 /                        and optionally status: extra component rows (FX's legs
 /                        and residual). Any other column it returns is a domain
@@ -102,9 +103,7 @@
 /          names (#1999)
 /   6      the report_amount line of `finish`
 /   7      the rates spec key (core_keys)
-/   8      required_keys
-/   9      rate_max_age
-/   10     rate_same_clock
+/   8 9 10 required_keys, rate_max_age, rate_same_clock
 /   11     legs_of (the conversion leg joins the readiness legs)
 /   12     mismatch_status
 /   13     decided: a null size is the row status no_size (finish); zero, negative and
@@ -279,7 +278,7 @@
 / @eg .qpipe.transform.markout_core.validate[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec]`report_ccy  ->  `USD
 .qpipe.transform.markout_core.validate:{[domain;spec]
     if[not 99h=type spec; '"markout_core: spec must be a dictionary"]; if[not (99h=type domain) and `keys in key domain; '"markout_core: a domain must carry keys"];
-    ms:`resolve`convert`resolve_at`validate`available`attribute!2 3 3 1 2 4; / the arity the core calls each method with
+    ms:`resolve`convert`resolve_at`validate`available`attribute`cap!2 3 3 1 2 4 2; / the arity the core calls each method with
     .qetl.declared.require_methods["markout_core: a domain";domain;k!ms k:(key ms) where (key ms) in `resolve`convert,key domain];
     miss:.qpipe.transform.markout_core.required_keys except key spec;
     if[count miss; '"markout_core: spec is missing ",", " sv string miss];
@@ -557,7 +556,8 @@
     fr:([] ri:til n*m; time:t0+0D|max hs; source_time:t0; clock:rows`clock; venue:rows`venue; fill_id:rows`fill_id; sym:rows`sym;
         side:rows`side; size:rows`size; horizon:hz; price:rows`price; quote_ccy:r`quote_ccy;
         legs:r`legs; invs:r`invert; t0:t0; t1:t0+hz);
-    $[`routes in cols r; fr,'([] routes:r`routes; route_invert:r`route_invert; route_unit:r`route_unit); fr]}
+    fr:$[`routes in cols r; fr,'([] routes:r`routes; route_invert:r`route_invert; route_unit:r`route_unit); fr];
+    $[`cap in key domain; update t1:t1&domain[`cap][spec;fr] from fr; fr]}
 
 / Private: why a row's reference is missing - `ok when present, the mismatch
 / status when only another clock has a book, `unavailable otherwise.
