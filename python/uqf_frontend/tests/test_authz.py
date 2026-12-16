@@ -200,8 +200,6 @@ def test_samples_cover_exactly_the_guarded_routes():
 
 
 @pytest.mark.parametrize(("method", "path"), sorted(SAMPLES))
-@pytest.mark.parametrize("path", sorted(UNGUARDED))
-@pytest.mark.parametrize(("method", "path"), sorted(SAMPLES))
 def test_an_access_policy_granting_nothing_refuses_every_guarded_route(tmp_path, method, path):
     """The same sweep under the access policy (#2045): with no grant for
     anonymous, every guarded route is 403 and reads no data."""
