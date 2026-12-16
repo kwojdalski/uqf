@@ -2375,8 +2375,8 @@ src/metadata/metatables.q	.qf.util.count_bad	test_docstring_examples.q,test_meta
 src/metadata/metatables.q	.qf.util.definition	test_docstring_examples.q,test_metatables.q
 src/metadata/metatables.q	.qf.util.fingerprint	test_docstring_examples.q,test_metatables.q
 src/metadata/metatables.q	.qf.util.profile	test_metatables.q
-src/metadata/metatables.q	.qf.util.reconcile	test_metatables.q
-src/metadata/metatables.q	.qf.util.reconcile_date	test_metatables.q
+src/etl/core/materialisation_versions.q	.qetl.coverage.reconcile	test_metatables.q
+src/etl/core/materialisation_versions.q	.qetl.coverage.reconcile_date	test_metatables.q
 src/metadata/metatables.q	.qf.util.refresh	test_metatables.q
 src/metadata/metatables.q	.qf.util.require_name	test_docstring_examples.q,test_metatables.q
 src/metadata/metatables.q	.qf.util.require_request	test_docstring_examples.q,test_metatables.q

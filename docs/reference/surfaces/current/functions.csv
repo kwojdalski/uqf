@@ -124,6 +124,7 @@ qetl.coverage,persist,function,1,
 qetl.coverage,read_disk,function,1,
 qetl.coverage,ready_claims,function,4,ds part version as_of
 qetl.coverage,ready_path,function,1,
+qetl.coverage,reconcile,function,5,metatable dates ds part version
 qetl.coverage,release_dates,function,2,ks at
 qetl.coverage,release_ready,function,1,at
 qetl.coverage,reload,function,1,
@@ -2299,7 +2300,6 @@ qf.util,param_whole,function,5,family name q k least
 qf.util,prefix,value,,
 qf.util,profile,function,3,time_cols null_cols rules
 qf.util,quoted,function,1,s
-qf.util,reconcile,function,5,metatable dates ds part version
 qf.util,refresh,function,3,current spec partitions
 qf.util,renamed_opts,dict,,
 qf.util,require_cols,function,4,fn_name table_name tbl req
