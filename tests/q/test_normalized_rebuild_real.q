@@ -16,7 +16,7 @@
 / market_data rows of one sym on the day, n of them.
 .qt.qetl.normalizer_rebuild_real.book:{[sym;n]
     t:.qt.qetl.normalizer_rebuild_real.day+0D10:00:00;
-    ([] time:t+`timespan$1000000000*til n; sym:n#sym; source:n#`a; market:n#`fx; source_time:t+`timespan$1000000000*til n;
+    ([] time:t+`timespan$1000000000*til n; sym:n#sym; venue:n#`a; market:n#`fx; source_time:t+`timespan$1000000000*til n;
         bid_prices:n#enlist 1.1 1.0f; bid_sizes:n#enlist 1e6 2e6; ask_prices:n#enlist 1.2 1.3f; ask_sizes:n#enlist 1e6 2e6;
         clock:n#`venue; bid:n#1.1; ask:n#1.2; rid:n#0N; two_sided_rid:n#0N)}
 
