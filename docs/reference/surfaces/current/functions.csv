@@ -1959,6 +1959,7 @@ qf.mkt,large_trade_threshold,function,2,tape q
 qf.mkt,large_trade_volume_share,function,2,tape q
 qf.mkt,leg_book_as_of,function,3,quotes sym as_of
 qf.mkt,leg_inverts,function,2,leg cross_sym
+qf.mkt,level0,function,1,lists
 qf.mkt,level_ok,function,2,price size
 qf.mkt,lob_agg,function,3,agg x dur
 qf.mkt,lob_aggs,value,,
@@ -2152,6 +2153,7 @@ qf.mkt,vol_yang_zhang,function,2,w p
 qf.mkt,volume_buckets,function,2,tape bucket_volume
 qf.mkt,vpin,function,3,tape bucket_volume n_buckets
 qf.mkt,vwmp_skew,function,5,bid_prices bid_sizes ask_prices ask_sizes n_levels
+qf.mkt,wide_from_book_levels,function,3,tbl level_cols n
 qf.port,apply_desk_fills,function,2,book batch
 qf.port,apply_fill,function,5,pos sym size price side
 qf.port,apply_fills,function,2,pos trades

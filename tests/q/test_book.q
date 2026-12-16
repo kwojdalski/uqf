@@ -187,3 +187,24 @@
     p:.qf.mkt.sweep_price[enlist 1f;enlist 1f;1e18];
     .qunit.assertEquals[p`worst_price;1f;"a small real fill has a marginal price even on a huge order"];
     .qunit.assertEquals[p`levels_used;enlist 0;"the real fill names its level"]};
+
+.qt.qf.mkt.book.test_wide_from_book_levels_is_the_inverse_of_book_from_wide_levels:{[t]
+    / #3138
+    lists:([] sym:`A`B; bid_prices:(1.1 1.0;2.2 2.1); bid_sizes:(5 6f;7 8f));
+    w:.qf.mkt.wide_from_book_levels[lists;`bid_prices`bid_sizes;0N];
+    .qunit.assertEquals[cols w;`sym`bid_prices_0`bid_prices_1`bid_sizes_0`bid_sizes_1;"one float column per level, level 0 first"];
+    back:.qf.mkt.book_from_wide_levels[w;.qf.mkt.derive_level_groups[cols w;(("bid_prices_";`bid_prices);("bid_sizes_";`bid_sizes))];`$()];
+    .qunit.assertEquals[`sym`bid_prices`bid_sizes#back;lists;"folding the wide columns gives the original lists"]};
+
+.qt.qf.mkt.book.test_wide_from_book_levels_pads_cuts_and_types_an_empty_table:{[t]
+    tbl:([] sym:`A`B`C; bid_prices:(1.1 1.0;enlist 2.2;`float$()));
+    .qunit.assertEquals[(.qf.mkt.wide_from_book_levels[tbl;`bid_prices;0N])`bid_prices_1;1f,2#0n;"a shorter book is padded with nulls; n defaults to the deepest"];
+    r:.qf.mkt.wide_from_book_levels[tbl;`bid_prices;1];
+    .qunit.assertEquals[cols r;`sym`bid_prices_0;"a deeper book is cut at n"];
+    e:.qf.mkt.wide_from_book_levels[0#tbl;`bid_prices;2];
+    .qunit.assertEquals[(exec c!t from meta e)`bid_prices_0`bid_prices_1;"ff";"an empty table still has typed float columns"];
+    .qunit.assertThrows[.qf.mkt.wide_from_book_levels[tbl;;1];`nope;"wide_from_book_levels: tbl is missing required column(s) nope";"a missing column is named"]};
+
+.qt.qf.mkt.book.test_level0_is_the_first_item_as_a_float_null_for_an_empty_list:{[t]
+    .qunit.assertEquals[.qf.mkt.level0 (1.10 1.09;`float$();();enlist 1.08;3 4i);1.1,0n,0n,1.08,3f;"first of each, a float, null when empty"];
+    .qunit.assertEquals[.qf.mkt.level0 ();`float$();"no rows, no floats"]};

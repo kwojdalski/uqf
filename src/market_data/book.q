@@ -183,6 +183,36 @@
     folded:.qf.mkt.fold_level_columns[tbl;level_groups];
     .qf.mkt.symbolize_columns[folded;sym_cols]};
 
+/ Unfold list-valued level columns into one float column per level: the
+/ inverse of fold_level_columns / book_from_wide_levels. Column c of n levels
+/ becomes c_0 ... c_<n-1>, level 0 first, a book shallower than n padded with
+/ nulls and a deeper one cut at n. Columns not named pass through.
+/ @param tbl the table, one list per row in each of level_cols
+/ @param level_cols the list columns to unfold (a symbol or symbols)
+/ @param n levels to keep, or null for the deepest book in tbl (0 on an empty one)
+/ @return tbl without level_cols, followed by the float level columns, typed on an empty tbl too
+/ @throws error when a column of level_cols is not in tbl
+/ @eg cols .qf.mkt.wide_from_book_levels[([] sym:enlist `EURUSD; bid_prices:enlist 1.10 1.09);`bid_prices;2]  -> `sym`bid_prices_0`bid_prices_1
+/ @eg (.qf.mkt.wide_from_book_levels[([] bid_prices:(1.10 1.09;enlist 1.08));`bid_prices;0N])`bid_prices_1  -> 1.09 0n
+.qf.mkt.wide_from_book_levels:{[tbl;level_cols;n]
+    level_cols:(),level_cols;
+    .qf.util.require_cols[`wide_from_book_levels;`tbl;tbl;level_cols];
+    if[null n; n:max 0,count each raze tbl level_cols];
+    one:{[tbl;n;c]
+        padded:{[n;r] n#(`float$r),n#0n}[n;] each tbl c;
+        names:`$(string[c],"_"),/:string til n;
+        names!$[count tbl; flip padded; n#enlist `float$()]};
+    wide:(,/) one[tbl;n;] each level_cols;
+    keep:(cols tbl) except level_cols;
+    $[count keep; (keep#tbl),'flip wide; flip wide]};
+
+/ The best (level 0) item of each row's level list, as a float; null for an
+/ empty list. The cheap read of the top of book: no widening.
+/ @param lists a list of level lists, e.g. a table's bid_prices column
+/ @return a float per row
+/ @eg .qf.mkt.level0[(1.10 1.09;`float$();enlist 1.08)]  -> 1.1 0n 1.08
+.qf.mkt.level0:{[lists] `float$$[count lists;{$[count x;first x;0n]} each lists;()]};
+
 / ------------------------------------------------------- SHARED BOOK MATHS
 / .
 / Arithmetic on a book's price and size levels that both synthetic cross

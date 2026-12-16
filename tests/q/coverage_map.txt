@@ -2283,12 +2283,14 @@ src/market_data/book.q	.qf.mkt.derive_level_groups	test_book.q,test_docstring_ex
 src/market_data/book.q	.qf.mkt.fold_level_columns	test_book.q,test_job_output_contracts.q,test_stream_job.q,test_transform.q
 src/market_data/book.q	.qf.mkt.invert_book_depth	test_attribution.q,test_cross_arbitrage.q,test_docstring_examples.q,test_forwards.q,test_fx_markout_calc.q,test_job_output_contracts.q,test_positions.q
 src/market_data/book.q	.qf.mkt.is_string_column	test_book.q
+src/market_data/book.q	.qf.mkt.level0	test_book.q,test_docstring_examples.q
 src/market_data/book.q	.qf.mkt.level_ok	test_attribution.q,test_book.q,test_book_liquidity.q,test_book_liquidity_1m.q,test_cross_arbitrage.q,test_docstring_examples.q,test_dqchecks.q,test_every_worker_runs.q,test_execution.q,test_forwards.q,test_fx_markout_calc.q,test_fx_source_adapters.q,test_job_output_contracts.q,test_last_value.q,test_microstructure.q,test_normalizer.q,test_posbook_restart.q,test_positions.q,test_replay_equivalence.q,test_stream_job.q,test_superbook.q,test_transform.q,test_twins.q
 src/market_data/book.q	.qf.mkt.sorted_source_cols_for_prefix	test_book.q,test_docstring_examples.q
 src/market_data/book.q	.qf.mkt.starts_with	test_book.q,test_docstring_examples.q
 src/market_data/book.q	.qf.mkt.sweep_price	test_attribution.q,test_book_liquidity.q,test_book_liquidity_1m.q,test_cross_arbitrage.q,test_docstring_examples.q,test_every_worker_runs.q,test_execution.q,test_forwards.q,test_fx_markout_calc.q,test_job_output_contracts.q,test_microstructure.q,test_positions.q,test_replay_equivalence.q,test_stream_job.q,test_transform.q,test_twins.q
 src/market_data/book.q	.qf.mkt.symbolize_columns	test_book.q,test_job_output_contracts.q,test_stream_job.q,test_transform.q
 src/market_data/book.q	.qf.mkt.top_sides	test_book.q,test_docstring_examples.q,test_dqchecks.q,test_forwards.q,test_fx_markout_calc.q,test_fx_source_adapters.q,test_job_output_contracts.q,test_last_value.q,test_normalizer.q,test_posbook_restart.q,test_replay_equivalence.q,test_stream_job.q,test_superbook.q,test_transform.q
+src/market_data/book.q	.qf.mkt.wide_from_book_levels	test_book.q,test_docstring_examples.q
 src/market_data/dqchecks.q	.qf.mkt.check_market_data_quality	test_dqchecks.q,test_fx_source_adapters.q,test_job_output_contracts.q,test_normalizer.q,test_stream_job.q,test_superbook.q
 src/market_data/dqchecks.q	.qf.mkt.check_stale_quotes	test_dqchecks.q
 src/market_data/dqchecks.q	.qf.mkt.summarize_checks	test_dqchecks.q
