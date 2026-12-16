@@ -227,8 +227,8 @@
     t:2026.09.17D10:00:00.000000000;
     lad:([] bid_prices:enlist 1.1 1.09; bid_sizes:enlist 1000 2000f; ask_prices:enlist 1.2 1.21; ask_sizes:enlist 3000 4000f);
     `trades`crypto_trades`orders`quote`fx_orderbook`crypto_book!(
-        ([] time:enlist t; sym:enlist `EURUSD; side:enlist 1; trade_price:enlist 1.085; size:enlist 1e6; pip_factor:enlist 10000; fill_id:enlist "f1");
-        ([] time:enlist t+0D04; source_time:enlist t; sym:enlist `$"BTC-USDT"; venue:enlist `binance_spot; side:enlist -1; trade_price:enlist 62000f; size:enlist 0.25; fee:enlist 15.5; fee_currency:enlist `USDT; exchange_fill_id:enlist "x1");
+        ([] time:enlist t; sym:enlist `EURUSD; side:enlist 1; price:enlist 1.085; size:enlist 1e6; pip_factor:enlist 10000; fill_id:enlist "f1");
+        ([] time:enlist t+0D04; source_time:enlist t; sym:enlist `$"BTC-USDT"; venue:enlist `binance_spot; side:enlist -1; price:enlist 62000f; size:enlist 0.25; fee:enlist 15.5; fee_ccy:enlist `USDT; exchange_fill_id:enlist "x1");
         ([] time:enlist t; order_id:enlist 1; sym:enlist `EURUSD; book:enlist `london; product:enlist `spot; side:enlist 1; size:enlist 1e6; price:enlist 1.085; order_status:enlist `filled);
         ([] time:enlist t; sym:enlist `EURUSD; bid:enlist 1.1; ask:enlist 1.2; bsize:enlist 1000; asize:enlist 2000; src:enlist `LP_A);
         ([] time:enlist t; sym:enlist `EURUSD),'lad;

@@ -95,6 +95,7 @@ website:
           - guides/logs.md
           - guides/connecting.md
           - guides/hdb.md
+          - guides/upgrading.md
           - guides/when-it-breaks.md
           - guides/upgrading.md
           - guides/new-pipeline.md

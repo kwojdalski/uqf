@@ -145,6 +145,16 @@
 
 / A side rebuild_positions cannot net is refused before the write (#3199).
 .qt.qpipe.job.duckdb_deals_backfill.test_the_check_refuses_a_side_other_than_buy_or_sell:{[t]
-    b:update side:`buy`SELL`buy`sell`buy from .qpipe.source.duckdb_deals.fixture[];
+    b:update side:1 2 1 -1 1 from .qpipe.source.duckdb_deals.fixture[];
     r:.qpipe.job.duckdb_deals_backfill.quality_check b;
-    .qunit.assertEquals[exec check from r;enlist `unknown_side;"the one SELL row"]};
+    .qunit.assertEquals[exec check from r;enlist `unknown_side;"the one side of 2"]};
+
+/ #3088: the driver's buy/sell strings become the library's +1/-1 at ingest; a spelling of
+/ the source's own is refused by name, never read as a sell.
+.qt.qpipe.job.duckdb_deals_backfill.test_adapt_maps_side_to_a_long:{[t]
+    r:.qpipe.source.duckdb_deals.adapt .qt.qpipe.job.duckdb_deals_backfill.driver_rows[];
+    .qunit.assertEquals[r`side;1 -1j;"buy is 1 and sell is -1"]};
+
+.qt.qpipe.job.duckdb_deals_backfill.test_adapt_refuses_a_side_that_is_neither_buy_nor_sell:{[t]
+    .qunit.assertThrows[.qpipe.source.duckdb_deals.adapt;update side:("buy";"hold") from .qt.qpipe.job.duckdb_deals_backfill.driver_rows[];
+        "duckdb_deals: side must be buy or sell, not hold";"a side of the source's own is not read as a sell"]};

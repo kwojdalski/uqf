@@ -262,7 +262,7 @@
 / The columns a trades table must carry. side is +1 buy / -1 sell and size
 / is unsigned, the same convention .qf.port.apply_fills consumes - so the one
 / table feeds both the book and its attribution.
-.qf.exec.required_cols:`time`sym`side`size`trade_price
+.qf.exec.required_cols:`time`sym`side`size`price
 
 / Private: check the input and give every trade an identity.
 / .
@@ -272,15 +272,15 @@
 / @private
 .qf.exec.prepared:{[trades;bys]
     if[not 98h=type trades; '"allocate: trades must be a table"];
-    .qf.util.require_price_spelling[`allocate;trades;`trade_price];
+    .qf.util.require_price_spelling[`allocate;trades;`price];
     .qf.util.require_cols[`allocate;`trades;trades;distinct .qf.exec.required_cols,bys];
     / The same check prepared_opening makes of a lot (#588), here before any
     / universe filter so the refusal does not depend on it. lot_match_step
     / reads any side unequal to the queue's as "the other side", so a side of
     / 2 or null would close long lots as a sell and book P&L (#2381).
     .qf.util.require_sides[`allocate;trades`side];
-    n_null:sum (null trades`size) or null trades`trade_price;
-    if[n_null; '"allocate: ",string[n_null]," trade(s) have a null size or trade_price"];
+    n_null:sum (null trades`size) or null trades`price;
+    if[n_null; '"allocate: ",string[n_null]," trade(s) have a null size or price"];
     / size is unsigned and side carries the direction: a negative size
     / matched nothing and opened nothing, so the trade vanished (#2533).
     n_size:sum 0>trades`size;
@@ -359,7 +359,7 @@
         take:min(qty; lot`qty);
         out,:enlist `open_id`open_time`open_side`close_id`close_time`qty`open_price`close_price!
             (lot`trade_id; lot`time; lot`side; row`trade_id; row`time; take;
-             lot`price; "f"$row`trade_price);
+             lot`price; "f"$row`price);
         qty-:take;
         / Float residue is not a position: a sliver left on either side of
         / the match is flat, so it opens no lot and leaves none behind (#1278) -
@@ -371,7 +371,7 @@
         ];
     if[0<qty;
         lots:(m`open)[lots;
-            `trade_id`time`qty`price`side!(row`trade_id; row`time; qty; "f"$row`trade_price; side)]];
+            `trade_id`time`qty`price`side!(row`trade_id; row`time; qty; "f"$row`price; side)]];
     `lots`matches!(lots;out)}
 
 / Private: widen a result table with the bucket's own key columns.
@@ -439,14 +439,14 @@
 / The one entry point that does the work; allocate and residual are views
 / of it, and exist because a caller almost always wants one or the other
 / rather than both.
-/ @param trades a table with time, sym, side (+1/-1), size (unsigned), trade_price, and optionally trade_id
+/ @param trades a table with time, sym, side (+1/-1), size (unsigned), price, and optionally trade_id
 / @param opts an options dict (see default_opts), or a bare method name
 / @return a dict with `matches (the ledger, plus a pnl column) and `residual (unmatched open lots)
 / @throws error on a missing column, an unknown option, an unregistered method,
-/   a trade side that is not 1 or -1, a null size or trade_price (#2381), a
+/   a trade side that is not 1 or -1, a null size or price (#2381), a
 /   negative size (#2533), a null as_of, or an opening lot whose trade_id or
 /   time is typed unlike the trades' (#3266)
-/ @eg count .qf.exec.run[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#1000000f; trade_price:1.0 2.0);`fifo]`matches -> 1
+/ @eg count .qf.exec.run[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#1000000f; price:1.0 2.0);`fifo]`matches -> 1
 .qf.exec.run:{[trades;opts]
     o:.qf.exec.normalized_opts[opts];
     m:.qf.exec.def[o`method];
@@ -501,7 +501,7 @@
 / @param trades see run
 / @param opts see run
 / @return a table of bucket columns, open_id/open_time/open_side, close_id/close_time, qty, open_price, close_price, pnl
-/ @eg exec first pnl from .qf.exec.allocate[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#1000000f; trade_price:1.0 2.0);`fifo] -> 1000000f
+/ @eg exec first pnl from .qf.exec.allocate[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#1000000f; price:1.0 2.0);`fifo] -> 1000000f
 .qf.exec.allocate:{[trades;opts] .qf.exec.run[trades;opts]`matches}
 
 / The lots left open once every trade has been applied - the position the
@@ -510,7 +510,7 @@
 / @param trades see run
 / @param opts see run
 / @return a table of bucket columns, trade_id, time, qty, price, side
-/ @eg exec first qty from .qf.exec.residual[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:3000000 1000000f; trade_price:1.0 2.0);`fifo] -> 2000000f
+/ @eg exec first qty from .qf.exec.residual[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:3000000 1000000f; price:1.0 2.0);`fifo] -> 2000000f
 .qf.exec.residual:{[trades;opts] .qf.exec.run[trades;opts]`residual}
 
 / ------------------------------------------------------------- POSITIONS
@@ -543,7 +543,7 @@
 / @param group_cols the columns to group by - normally the same `by the lots were matched under
 / @return a table of group_cols plus qty (signed), avg_price and the number of open lots
 / @throws error when group_cols lacks sym and the lots span several syms
-/ @eg exec first qty from .qf.exec.position[.qf.exec.residual[([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; trade_price:enlist 1.0);`fifo];`sym] -> 1000000f
+/ @eg exec first qty from .qf.exec.position[.qf.exec.residual[([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.0);`fifo];`sym] -> 1000000f
 .qf.exec.position:{[lots;group_cols]
     ?[lots; (); .qf.exec.rollup_groups[`position;lots;group_cols];
         `qty`avg_price`lots!((sum;(*;`side;`qty));
@@ -558,7 +558,7 @@
 / @param opts see run - its `as_of is overwritten by as_of
 / @param as_of the instant to stop at, inclusive
 / @return a book, as position returns one
-/ @eg exec first qty from .qf.exec.position_at[([] time:2026.01.01D09:00:00 2026.01.01D11:00:00; sym:2#`EURUSD; side:1 -1; size:2#1000000f; trade_price:1.0 2.0);`fifo;2026.01.01D10:00:00] -> 1000000f
+/ @eg exec first qty from .qf.exec.position_at[([] time:2026.01.01D09:00:00 2026.01.01D11:00:00; sym:2#`EURUSD; side:1 -1; size:2#1000000f; price:1.0 2.0);`fifo;2026.01.01D10:00:00] -> 1000000f
 .qf.exec.position_at:{[trades;opts;as_of]
     o:.qf.exec.normalized_opts[opts];
     .qf.exec.position[.qf.exec.residual[trades;@[o;`as_of;:;as_of]]; o`by]}
@@ -577,7 +577,7 @@
 / twice, which is why there is no total column here.
 / @param matches a ledger from allocate
 / @return a table keyed on nothing, one row per trade that opened or closed something
-/ @eg count .qf.exec.by_trade .qf.exec.allocate[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#1000000f; trade_price:1.0 2.0);`fifo] -> 2
+/ @eg count .qf.exec.by_trade .qf.exec.allocate[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#1000000f; price:1.0 2.0);`fifo] -> 2
 .qf.exec.by_trade:{[matches]
     closing:select closing_pnl:sum pnl, closed_qty:sum qty by trade_id:close_id from matches;
     opening:select opening_pnl:sum pnl, opened_qty:sum qty by trade_id:open_id from matches;
@@ -592,7 +592,7 @@
 / @param group_cols the columns to group by
 / @return a table of group_cols plus pnl, qty and the number of matches
 / @throws error when group_cols lacks sym and the matches span several syms
-/ @eg exec first pnl from .qf.exec.summary[.qf.exec.allocate[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#1000000f; trade_price:1.0 2.0);`fifo];enlist `sym] -> 1000000f
+/ @eg exec first pnl from .qf.exec.summary[.qf.exec.allocate[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#1000000f; price:1.0 2.0);`fifo];enlist `sym] -> 1000000f
 .qf.exec.summary:{[matches;group_cols]
     ?[matches; (); .qf.exec.rollup_groups[`summary;matches;group_cols];
         `pnl`qty`matches!((sum;`pnl);(sum;`qty);(count;`i))]}
@@ -605,7 +605,7 @@
 / @param lots a residual table from residual
 / @param marks a dictionary of sym -> current price
 / @return lots plus mark_price and unrealized_pnl
-/ @eg exec first unrealized_pnl from .qf.exec.unrealized[.qf.exec.residual[([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; trade_price:enlist 1.0);`fifo]; enlist[`EURUSD]!enlist 2.0] -> 1000000f
+/ @eg exec first unrealized_pnl from .qf.exec.unrealized[.qf.exec.residual[([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.0);`fifo]; enlist[`EURUSD]!enlist 2.0] -> 1000000f
 .qf.exec.unrealized:{[lots;marks]
     r:update mark_price:marks sym from lots;
     update unrealized_pnl:.qf.port.pnl[qty;price;mark_price;side] from r}

@@ -20,7 +20,7 @@ _TABLES = {
             "time": QType.TIMESTAMP,
             "sym": QType.SYMBOL,
             "side": QType.LONG,
-            "trade_price": QType.FLOAT,
+            "price": QType.FLOAT,
             "size": QType.FLOAT,
         },
         description="Client fills",
@@ -65,13 +65,13 @@ def test_symbol_rejects_a_number():
 
 
 def test_float_accepts_an_int_and_widens():
-    got = coerce(1, QType.FLOAT, "trade_price", as_list=False)
+    got = coerce(1, QType.FLOAT, "price", as_list=False)
     assert got == 1.0 and isinstance(got, float)
 
 
 def test_float_rejects_a_bool_despite_bool_being_an_int():
     with pytest.raises(ValidationFailed, match="expected a number"):
-        coerce(True, QType.FLOAT, "trade_price", as_list=False)
+        coerce(True, QType.FLOAT, "price", as_list=False)
 
 
 def test_long_rejects_a_float():
@@ -167,8 +167,8 @@ def test_in_operator_coerces_every_element():
 
 def test_filters_split_into_three_parallel_lists():
     tbl = table("trades")
-    cols, ops, vals = build_filters(tbl, [("sym", "eq", "EURUSD"), ("trade_price", "gt", 1.0)])
-    assert cols == ["sym", "trade_price"]
+    cols, ops, vals = build_filters(tbl, [("sym", "eq", "EURUSD"), ("price", "gt", 1.0)])
+    assert cols == ["sym", "price"]
     assert ops == ["eq", "gt"]
     assert vals == ["EURUSD", 1.0]
 

@@ -74,18 +74,18 @@ horizons:0D00:00:00.001*-500 -300 0 100 300;
 mid_idx:n_ticks div 2;
 trade_time:audusd_ts mid_idx;
 .qetl.log.ch.dbg[`lifecycle;"running: .qf.mkt.cross_book_at[quotes;`AUDPLN;trade_time;enlist 1;enlist `mid]";enlist[`example]!enlist `cross_markout];
-trade_price:first .qf.mkt.cross_book_at[quotes;`AUDPLN;trade_time;enlist 1;enlist `mid]`mid;
-.qetl.log.ch.info[`lifecycle;"trade_time/trade_price - a synthetic AUDPLN buy at ",.Q.s1[trade_time],": ",.Q.s1[trade_price];enlist[`example]!enlist `cross_markout];
+price:first .qf.mkt.cross_book_at[quotes;`AUDPLN;trade_time;enlist 1;enlist `mid]`mid;
+.qetl.log.ch.info[`lifecycle;"trade_time/price - a synthetic AUDPLN buy at ",.Q.s1[trade_time],": ",.Q.s1[price];enlist[`example]!enlist `cross_markout];
 
-.qetl.log.ch.dbg[`lifecycle;"running: .qf.exec.cross_markout_at_horizons[quotes;`AUDPLN;trade_time;1;trade_price;10000;horizons;1]";enlist[`example]!enlist `cross_markout];
-horizons_r:.qf.exec.cross_markout_at_horizons[quotes;`AUDPLN;trade_time;1;trade_price;10000;horizons;1];
+.qetl.log.ch.dbg[`lifecycle;"running: .qf.exec.cross_markout_at_horizons[quotes;`AUDPLN;trade_time;1;price;10000;horizons;1]";enlist[`example]!enlist `cross_markout];
+horizons_r:.qf.exec.cross_markout_at_horizons[quotes;`AUDPLN;trade_time;1;price;10000;horizons;1];
 .qetl.log.ch.info[`lifecycle;"horizons_r - markout at each horizon (negative = before the trade):";enlist[`example]!enlist `cross_markout];
 show horizons_r;
 if[not (first horizons_r[`time] where horizons_r[`horizon]=0D00:00:00)~trade_time;
     .qetl.log.ch.err[`lifecycle;"the 0ms horizon should land exactly on trade_time";enlist[`example]!enlist `cross_markout];
     exit 1];
 if[0.0<>first horizons_r[`markout_pips] where horizons_r[`horizon]=0D00:00:00;
-    .qetl.log.ch.err[`lifecycle;"the 0ms horizon's markout should be exactly zero by construction (trade_price was set to the mid at that instant)";enlist[`example]!enlist `cross_markout];
+    .qetl.log.ch.err[`lifecycle;"the 0ms horizon's markout should be exactly zero by construction (price was set to the mid at that instant)";enlist[`example]!enlist `cross_markout];
     exit 1];
 
 / ==== cross_markout_decomp: exact per-leg attribution ====

@@ -38,7 +38,7 @@ SCHEMA = [
         "crypto_markout": "time:p source_time:p sym:s venue:s horizon:n kind:s markout_bps:f",
         "market_data": "time:p sym:s venue:s bid_prices:F ask_prices:F bid:f ask:f",
         "executions": "time:p sym:s venue:s side:j price:f",
-        "trades": "time:p sym:s side:j trade_price:f",
+        "trades": "time:p sym:s side:j price:f",
     }.items()
     for column, kind in (pair.split(":") for pair in columns.split())
 ]
@@ -563,8 +563,7 @@ def test_mid_and_spread_are_drawn_with_fills_by_side():
 
 
 def test_a_long_book_is_reduced_to_the_point_limit_and_says_so():
-    gw = TableGateway({"market_data": book_fixture(4000), "trades": fills_fixture().rename(
-        {"price": "trade_price"}).drop("venue")})  # fmt: skip
+    gw = TableGateway({"market_data": book_fixture(4000), "trades": fills_fixture().drop("venue")})
     body = (
         client(gw)
         .post("/charts/mid_spread_fills", json={"sym": "EURUSD", "fills": "trades"})

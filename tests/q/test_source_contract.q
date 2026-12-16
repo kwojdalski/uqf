@@ -714,7 +714,7 @@
     / not just that the helper works.
     / The handle is a global, not an argument: `logged {[h] ...}[h]` would
     / run the fetch BEFORE logged installs its recorder.
-    `.qt.qetl.source.h set {`.qt.qetl.source.sent set x; 0#.qpipe.source.demo_deals.fixture[]};
+    `.qt.qetl.source.h set {`.qt.qetl.source.sent set x; update side:`symbol$() from 0#.qpipe.source.demo_deals.fixture[]};
     lines:.qt.qetl.source.logged {.qetl.source.fetch_window[`demo_deals;.qt.qetl.source.h;.qt.qetl.source.d[1];.qt.qetl.source.d[2]]};
     .qunit.assertEquals[`source`source;2#lines[;1] where `TRACE=lines[;0];"the live query is traced, sent and returned"];
     .qunit.assertEquals[(type first .qt.qetl.source.sent;1_.qt.qetl.source.sent);(100h;(.qt.qetl.source.d[1];.qt.qetl.source.d[2]));

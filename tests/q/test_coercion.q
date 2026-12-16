@@ -296,3 +296,11 @@
     .qunit.assertEquals[null .qetl.coerce.to_timespan each ("106752D";"200000D";"106751D23:59:59";"99999999999999999999D01:00");4#1b;
         "past 106751 days, past 0W, or too long to read: no span"];
     .qunit.assertEquals[.qetl.coerce.to_timespan each ("106751D";"106751D23:00");106751D 106751D23:00;"the longest spans still read"]};
+
+/ #3088: a side is the long +1/-1 everywhere, so a source's buy/sell is mapped once, at ingest, and
+/ anything else is refused by name - a side defaulted to a buy flips a position without an error.
+.qt.qetl.coerce.test_a_side_is_the_librarys_long_and_anything_else_is_refused_by_name:{[t]
+    .qunit.assertEquals[.qetl.coerce.to_side[`demo;`buy`SELL`sell];1 -1 -1j;"case is folded"];
+    .qunit.assertEquals[.qetl.coerce.to_side[`demo;("buy";"sell")];1 -1j;"a column ODBC hands back as strings"];
+    .qunit.assertEquals[.qetl.coerce.to_side[`demo;`symbol$()];`long$();"an empty column is an empty long column"];
+    .qunit.assertThrows[.qetl.coerce.to_side[`demo];`buy`hold`;"demo: side must be buy or sell, not hold, ";"a spelling of the source's own, and a null"]};

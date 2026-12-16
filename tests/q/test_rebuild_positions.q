@@ -366,17 +366,17 @@
         "on_writing puts it in the job graph as what writes deal_positions"]};
 
 
-.qt.qpipe.job.rebuild_positions.test_a_deal_side_converts_once_at_the_edge:{[t]
-    d:([] sym:`EURUSD`EURUSD; side:`buy`sell; notional:1e6 2e6; rate:1.08 1.09);
+.qt.qpipe.job.rebuild_positions.test_a_deals_side_is_already_the_librarys_long:{[t]
+    d:([] sym:`EURUSD`EURUSD; side:1 -1; notional:1e6 2e6; rate:1.08 1.09);
     .qunit.assertEquals[.qpipe.job.rebuild_positions.as_fills d;
-        ([] sym:`EURUSD`EURUSD; side:1 -1; size:1e6 2e6; trade_price:1.08 1.09);
-        "buy is +1 and sell -1, the library's convention; notional is the size"]};
+        ([] sym:`EURUSD`EURUSD; side:1 -1; size:1e6 2e6; price:1.08 1.09);
+        "side is +1/-1 as stored (#3088); notional is the size, the rate the price"]};
 
-.qt.qpipe.job.rebuild_positions.test_a_side_that_is_neither_buy_nor_sell_is_refused:{[t]
+.qt.qpipe.job.rebuild_positions.test_a_side_that_is_neither_1_nor_minus_1_is_refused_by_the_netting:{[t]
     / The netting this replaced counted anything but `buy as a sell.
-    .qunit.assertThrows[.qpipe.job.rebuild_positions.as_fills;
-        ([] sym:enlist `EURUSD; side:enlist `SELL; notional:enlist 1e6; rate:enlist 1.08);
-        "*deal side must be buy or sell, not SELL*";"a misspelt side does not flip a position"]};
+    .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book`sym];
+        .qpipe.job.rebuild_positions.as_fills ([] sym:enlist `EURUSD; side:enlist 2; notional:enlist 1e6; rate:enlist 1.08);
+        "apply_desk_fills: *";"a stored side of 2 does not double a position"]};
 
 / #3166 ARCH-7: a refusal to queue the reactions to a published window was swallowed whole. It is logged by name, and
 / the window, whose rows are written, still completes.

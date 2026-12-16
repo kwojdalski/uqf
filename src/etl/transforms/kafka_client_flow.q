@@ -39,7 +39,9 @@
         not m[`side] in `buy`sell; null m`sym; null m`trade_id);
     hit:where any each bad;
     if[count hit; '"; " sv {[w;b;o] w,": offsets ",", " sv string o where b}[;;m`offset]'[why hit;bad hit]];
-    select message_index:`long$i, sym, side, qty, price, client, trade_id from m}
+    / buy/sell on the wire becomes the library's +1/-1 here, at ingest (#3088); the refusal above kept anything else out
+    sg:`buy`sell!1 -1;
+    select message_index:`long$i, sym, side:sg side, qty, price, client, trade_id from m}
 
 .qetl.transform.define[`kafka_client_flow;`inputs`output`fn`examples!(
     enlist[`message]!enlist .qpipe.transform.kafka_client_flow.message;
@@ -48,7 +50,7 @@
     enlist `inputs`expected!(
         enlist[`message]!enlist ([] topic:2#`uqf.client.flow; partition:0 1j; offset:7 7j; broker_time:2#2026.10.20D09:00:00.000000000;
             sym:`EURUSD`GBPUSD; side:`buy`sell; qty:1000000 2000000f; price:1.1 1.27; client:`ACME`BETA; trade_id:100 101j);
-        ([] message_index:0 1j; sym:`EURUSD`GBPUSD; side:`buy`sell; qty:1000000 2000000f; price:1.1 1.27;
+        ([] message_index:0 1j; sym:`EURUSD`GBPUSD; side:1 -1; qty:1000000 2000000f; price:1.1 1.27;
             client:`ACME`BETA; trade_id:100 101j)))];
 
 \d .

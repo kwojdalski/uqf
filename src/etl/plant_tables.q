@@ -235,7 +235,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / Simulated fills from cryptorust's OMS. Distinct from crypto_trades below,
 / which carries real fills: conflating simulated and real execution in one
 / table is how a P&L number stops meaning anything.
-.qetl.plant.crypto_sim_fills:([]time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); realized_delta_pnl:`float$())
+.qetl.plant.crypto_sim_fills:([]time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); price:`float$(); size:`float$(); realized_delta_pnl:`float$())
 
 / Real fills, via cryptorust's get_recent_real_fills. Normalised to the
 / trades shape below - side as a long, not the raw "buy"/"sell" string - so
@@ -251,7 +251,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / receipt time written into a venue-time column is exactly the lie the clock
 / rule (#1923) refuses. The executions mapping reads a null source_time as
 / "no venue stamp" and falls back to `time` on the `receipt clock.
-.qetl.plant.crypto_trades:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); fee:`float$(); fee_currency:`symbol$(); exchange_fill_id:())
+.qetl.plant.crypto_trades:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); side:`long$(); price:`float$(); size:`float$(); fee:`float$(); fee_ccy:`symbol$(); exchange_fill_id:())
 .qetl.plant.nested[`crypto_trades;(enlist `exchange_fill_id)!enlist "C"];
 
 / Every public trade a venue printed, with its aggressor (#3013): the MARKET's flow, published by
@@ -272,7 +272,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 .qetl.plant.sorting[`crypto_public_trades;`sym`venue`source_time!`p``];
 
 / The trades shape src/execution/execution.q's markout family consumes
-/ (sym/time/side/trade_price/pip_factor), so posbook1 reads
+/ (sym/time/side/price/pip_factor), so posbook1 reads
 / rows off this table with zero reshaping.
 / UNIQUE IDS ARE STRINGS (#3010): fill_id, exchange_fill_id and request_id are nested
 / char columns, never symbols. A symbol column is enumerated against the HDB's sym file
@@ -286,7 +286,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / fill_id (#1080) is the fill's identity: unique per fill, so a keyed consumer
 / never collapses two fills that share a time, sym and price. Null in a
 / partition written before the column existed (uqs data check --apply adds it).
-.qetl.plant.trades:([]time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); pip_factor:`long$(); fill_id:())
+.qetl.plant.trades:([]time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); price:`float$(); size:`float$(); pip_factor:`long$(); fill_id:())
 .qetl.plant.nested[`trades;(enlist `fill_id)!enlist "C"];
 
 / posbook1's output: weighted-average-cost positions, republished onto the
@@ -415,13 +415,13 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 
 / duckdb_deals_backfill1's target: one mock FX deal read from DuckDB over ODBC.
 / deal_time is when it was dealt; time, as on every plant table, is the plant's.
-.qetl.plant.duckdb_deals:([]time:`timestamp$(); deal_time:`timestamp$(); deal_id:`long$(); sym:`g#`symbol$(); side:`symbol$(); notional:`float$(); rate:`float$())
+.qetl.plant.duckdb_deals:([]time:`timestamp$(); deal_time:`timestamp$(); deal_id:`long$(); sym:`g#`symbol$(); side:`long$(); notional:`float$(); rate:`float$())
 
 / One client FX trade, decoded by kafka_flow1 from a Kafka record on the `uqf.client.flow`
 / topic (#1481). `topic`, `partition` and `offset` are the record's coordinates: they travel
 / with the row so a restart can tell which records it already handled, and so any row
 / can be traced to the exact record it came from. `broker_time` is the broker's clock.
-.qetl.plant.client_flow:([]time:`timestamp$(); broker_time:`timestamp$(); sym:`g#`symbol$(); side:`symbol$(); qty:`float$(); price:`float$(); client:`symbol$(); trade_id:`long$(); topic:`symbol$(); partition:`long$(); offset:`long$())
+.qetl.plant.client_flow:([]time:`timestamp$(); broker_time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); qty:`float$(); price:`float$(); client:`symbol$(); trade_id:`long$(); topic:`symbol$(); partition:`long$(); offset:`long$())
 
 / rebuild_positions' output (a reaction on demo_deals): the net notional per
 / pair for each published window, written through demo_deals_backfill's own
@@ -432,7 +432,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / hdb_transfer_backfill1's target: one row per trade copied from another kdb+ HDB
 / (source hdb_transfer), as the source holds it plus its notional, price*size in the
 / pair's quote currency.
-.qetl.plant.trades_copy:([]time:`timestamp$(); trade_id:`long$(); sym:`g#`symbol$(); price:`float$(); size:`long$(); side:`symbol$(); notional:`float$())
+.qetl.plant.trades_copy:([]time:`timestamp$(); trade_id:`long$(); sym:`g#`symbol$(); price:`float$(); size:`long$(); side:`long$(); notional:`float$())
 
 / crypto_markout1's output (#1936): the crypto markout dataset of the markout contract
 / (docs/architecture/markout-contract.md), one row per execution, horizon and component, in
@@ -519,7 +519,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / demo_deals_feed1's output: one dealt trade from the demo_deals source - its id, the
 / time it was dealt, the pair, the side, the notional and the rate - the same rows
 / demo_deals_backfill windows into this dataset, which `uqs job check demo_deals` compares.
-.qetl.plant.demo_deals:([]time:`timestamp$(); deal_id:`long$(); deal_time:`timestamp$(); sym:`g#`symbol$(); side:`symbol$(); notional:`float$(); rate:`float$())
+.qetl.plant.demo_deals:([]time:`timestamp$(); deal_id:`long$(); deal_time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); notional:`float$(); rate:`float$())
 / Each deal is one fact and the dataset never revises one, so the feed and the
 / backfill are equivalent when they return the same deals, each the same number of times.
 .qetl.plant.equivalence[`demo_deals;`events];

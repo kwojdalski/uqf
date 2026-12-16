@@ -177,10 +177,10 @@ uqs connector status crypto-fills
 uqs connector stop crypto-fills
 ```
 
-Rows land in `crypto_sim_fills` (`time`/`sym`/`side`/`trade_price`/`size`/
+Rows land in `crypto_sim_fills` (`time`/`sym`/`side`/`price`/`size`/
 `realized_delta_pnl` - see its definition in `src/etl/plant_tables.q`) and
-`crypto_trades` (`time`/`source_time`/`sym`/`venue`/`side`/`trade_price`/`size`/
-`fee`/`fee_currency`/`exchange_fill_id` - defined in `src/etl/plant_tables.q`).
+`crypto_trades` (`time`/`source_time`/`sym`/`venue`/`side`/`price`/`size`/
+`fee`/`fee_ccy`/`exchange_fill_id` - defined in `src/etl/plant_tables.q`).
 `time` is the tickerplant's receipt stamp; `source_time` is the venue's own time
 for the fill, which the recorder sends right after it (the exchange's trade
 time, `Fill.timestamp_ms`; cryptorust#1062). It is null for a row recorded

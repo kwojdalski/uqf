@@ -133,13 +133,13 @@
 
 .qt.qetl.job.bounded.conflict.test_a_fill_run_patches_only_the_gaps_its_policy_names:{[t]
     `demo_deals set update notional:0n from .qpipe.source.demo_deals.fixture[] where deal_id in 1 2;
-    `demo_deals set update side:` from demo_deals where deal_id=3;
+    `demo_deals set update side:0Nj from demo_deals where deal_id=3;
     .qt.qetl.job.bounded.conflict.unset[];
     / the source's fixture is complete, and this run re-fetches the windows under a new release
     .qt.qetl.job.bounded.conflict.run ("-on_conflict";"fill";"-fill_columns";"notional";"-version";"v2");
     after:`deal_id xasc select from demo_deals where deal_id in 1 2 3;
     .qunit.assertFalse[any null after`notional;"deals 1 and 2 lacked a notional: patched"];
-    .qunit.assertEquals[(select from after where deal_id=3)`side;enlist `;"deal 3's gap is in side, which the run does not name: kept as stored"]};
+    .qunit.assertEquals[(select from after where deal_id=3)`side;enlist 0Nj;"deal 3's gap is in side, which the run does not name: kept as stored"]};
 
 / --- the run's facts ------------------------------------------------------------
 

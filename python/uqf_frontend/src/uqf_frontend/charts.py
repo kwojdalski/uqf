@@ -704,8 +704,6 @@ class MidSpreadParams(ChartParams):
     tier: Tier = Field(default="rdb", title="Tier")
 
 
-#: Each fills table's price column.
-_FILL_PRICE = {"executions": "price", "trades": "trade_price"}
 #: The book a mid and spread are read from: its flat top, `bid` and `ask`.
 _BOOK = "market_data"
 
@@ -720,9 +718,7 @@ def _mid_spread_read(sources: Sources, p: MidSpreadParams) -> Read:
     # refuses - a zero size or a non-positive price - which a ladder still
     # holds, and which drew a mid nobody quoted (FRONTPY-16).
     book, book_cut = _browse(sources, _BOOK, ["time", "venue", "bid", "ask"], window + on, p.tier)
-    fills, fills_cut = _browse(
-        sources, p.fills, ["time", "side", _FILL_PRICE[p.fills]], window, p.tier
-    )
+    fills, fills_cut = _browse(sources, p.fills, ["time", "side", "price"], window, p.tier)
     notes = [cut for cut in (book_cut, fills_cut) if cut]
     return Read({"book": book, "fills": fills}, truncated=bool(notes), notes=notes)
 
@@ -791,7 +787,6 @@ def _mid_spread_build(read: Read, p: MidSpreadParams, cap: int) -> Built:
     fills = read.frames["fills"]
     if not fills.is_empty():
         fills = fills.sort("time")
-        price = _FILL_PRICE[p.fills]
         for label, sign, symbol, colour in (
             ("buy", 1, "triangle-up", "#2f9e6e"),
             ("sell", -1, "triangle-down", "#d1453b"),
@@ -799,7 +794,7 @@ def _mid_spread_build(read: Read, p: MidSpreadParams, cap: int) -> Built:
             side = fills.filter(pl.col("side") == sign)
             if side.is_empty():
                 continue
-            ys = [_finite(v) for v in side[price].to_list()]
+            ys = [_finite(v) for v in side["price"].to_list()]
             kept, cut = reduce(_nanos(side, "time"), ys, share // 2)
             downsampled |= cut
             points += len(kept)

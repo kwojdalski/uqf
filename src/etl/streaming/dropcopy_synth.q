@@ -162,7 +162,7 @@
 / @return crypto_trades' columns, less the plant's `time`; one row per fill, its exchange_fill_id the report's ExecID
 / @eg count .qpipe.job.dropcopy_synth.fills .qpipe.job.dropcopy_synth.parent[`xsim;`BTC;2026.10.01D10:00:00;62000f;62001f;0]  ->  4
 .qpipe.job.dropcopy_synth.fills:{[ev]
-    select source_time, sym, venue, side, trade_price:last_px, size:last_qty, fee, fee_currency:fee_ccy, exchange_fill_id:exec_id
+    select source_time, sym, venue, side, price:last_px, size:last_qty, fee, fee_ccy, exchange_fill_id:exec_id
         from ev where exec_type in `partial_fill`fill`trade}
 
 / The kafka_message rows for reports: the topic, a running offset, the SendingTime as the broker's, the message.

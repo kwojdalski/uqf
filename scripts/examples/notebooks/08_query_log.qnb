@@ -270,7 +270,7 @@
    "kind": "code",
    "source": [
     "setenv[`UQF_SOURCE_CRED_DEMO_DEALS;\"db.internal.example:5010:alice:s3cr3tpw\"];",
-    "demo_deals:.qpipe.source.demo_deals.fixture[];",
+    "demo_deals:update side:(`sell`buy) \"j\"$side>0 from .qpipe.source.demo_deals.fixture[];",
     "fetched:logged {.qetl.source.fetch_window[`demo_deals;{[msg] value msg};2026.09.11D00:00:00;2026.09.14D00:00:00]};",
     "setenv[`UQF_SOURCE_CRED_DEMO_DEALS;\"\"];",
     "everything_logged:raze fetched@\\:`line;",

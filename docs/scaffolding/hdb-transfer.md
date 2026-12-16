@@ -43,7 +43,7 @@ q scripts/examples/hdb_transfer_example.q -keep    # keep both databases to look
  other three pairs - notional is in each pair's quote currency, so it is never
  summed across them)
   ok    every source trade arrived: 480
-  ok    each row exactly as the source holds it
+  ok    each row as the source holds it, its side as +1/-1
   ok    notional = price * size on every row
   ok    one partition per day in the destination
 ```
@@ -55,7 +55,7 @@ With `-keep`, the destination is an ordinary HDB: `q <its path>` loads it, and
 
 ```bash
 uqs job new hdb_transfer --kind backfill --transport local --outputs trades_copy \
-    --schema 'trade_id:long,sym:symbol,price:float,size:long,side:symbol,notional:float'
+    --schema 'trade_id:long,sym:symbol,price:float,size:long,side:long,notional:float'
 ```
 
 That wrote the skeleton: a source, a worker, the `trades_copy` table in

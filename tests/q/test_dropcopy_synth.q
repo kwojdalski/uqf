@@ -57,7 +57,7 @@
     .qunit.assertEquals[(exec c!t from meta f) typed;(exec c!t from meta shape) typed;"and its types (the id is a string, declared nested in the plant)"];
     done:select from ev where exec_type in `partial_fill`fill;
     .qunit.assertEquals[f`exchange_fill_id;done`exec_id;"the fill id is the ExecID"];
-    .qunit.assertEquals[(f`trade_price;f`size;f`side;f`fee_currency);(done`last_px;done`last_qty;done`side;done`fee_ccy);"price, size, side and fee currency are the report's"];
+    .qunit.assertEquals[(f`price;f`size;f`side;f`fee_ccy);(done`last_px;done`last_qty;done`side;done`fee_ccy);"price, size, side and fee currency are the report's"];
     .qunit.assertEquals[count distinct f`exchange_fill_id;count f;"no fill id is used twice"]};
 
 .qt.qpipe.job.dropcopy_synth.test_a_parent_opens_every_nth_update_of_a_venue_and_sym:{[t]

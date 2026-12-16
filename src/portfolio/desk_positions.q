@@ -52,7 +52,7 @@
 / that spells it `BUY/`SELL converts once, at the edge that reads it.
 / fxpositions1 feeds this module `executions`, the one fill tape posbook
 / reads too (#885).
-.qf.port.required_cols:`sym`side`size`trade_price
+.qf.port.required_cols:`sym`side`size`price
 
 / An empty book keyed on the given dimensions.
 / .
@@ -92,16 +92,16 @@
 / path-dependent. Netting is not: sums commute, so a batch has one answer
 / however it is ordered, and that is worth exploiting.
 / @param book the book to add to, keyed on its own dimensions
-/ @param batch the fills: a table with sym, side, size, trade_price and every
+/ @param batch the fills: a table with sym, side, size, price and every
 /   dimension (`batch`, because `fills` is a q builtin)
 / @return the updated book
 / @throws error naming any missing column, or counting fills with a null side, size or price, a side that is not 1 or -1, or a negative size;
 /   or when the book is not keyed on sym - it would add one pair's currency to another's (#3266)
-/ @eg exec base_qty from .qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:`EURUSD`EURUSD; side:1 -1; size:1000000 400000f; trade_price:1.085 1.086)] -> enlist 600000f
+/ @eg exec base_qty from .qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:`EURUSD`EURUSD; side:1 -1; size:1000000 400000f; price:1.085 1.086)] -> enlist 600000f
 .qf.port.apply_desk_fills:{[book;batch]
     dims:.qf.port.dimensions[book];
     if[not 98h=type batch; '"apply_desk_fills: fills must be a table"];
-    .qf.util.require_price_spelling[`apply_desk_fills;batch;`trade_price];
+    .qf.util.require_price_spelling[`apply_desk_fills;batch;`price];
     .qf.util.require_cols[`apply_desk_fills;`fills;batch;distinct .qf.port.required_cols,dims];
     / base_qty is in each pair's base currency: a book that does not keep the
     / pairs apart netted a EURUSD buy and a GBPUSD buy into one figure in no
@@ -113,7 +113,7 @@
     / sum skips a null, so a null price would net into base_qty and not
     / quote_qty (a null size into neither, yet still count) - a book missing
     / its cash leg, and a break_even that looks fine (#1309). Refused.
-    n_bad:sum (null batch`side) or (null batch`size) or null batch`trade_price;
+    n_bad:sum (null batch`side) or (null batch`size) or null batch`price;
     if[n_bad;
         '"apply_desk_fills: ",string[n_bad]," fill(s) have a null side, size or price - a fill that cannot be netted must not be netted on one side only"];
     / A side of 2 doubled both legs and a side of 0 netted nothing yet still
@@ -129,7 +129,7 @@
     netted:?[batch; (); {x!x} dims;
         `base_qty`quote_qty`fill_count`gross!(
             (sum;(*;`side;($;"f";`size)));
-            (sum;(*;(neg;`side);(*;($;"f";`size);($;"f";`trade_price))));
+            (sum;(*;(neg;`side);(*;($;"f";`size);($;"f";`price))));
             (count;`i);
             (sum;($;"f";`size)))];
     / Re-aggregate the union rather than plus-joining onto the book: pj
@@ -163,7 +163,7 @@
 / published a break-even of -7.2e17 for a closed position (#811).
 / @param book a book from apply_desk_fills
 / @return the book with a break_even column added
-/ @eg exec break_even from .qf.port.break_even .qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; trade_price:enlist 1.085)] -> enlist 1.085
+/ @eg exec break_even from .qf.port.break_even .qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.085)] -> enlist 1.085
 .qf.port.break_even:{[book]
     / A local, not the global by name: inside qSQL KDB-X resolves a bare
     / global at the ROOT, where no flat_tolerance exists. The constant is
@@ -194,7 +194,7 @@
 / @return a table of group_cols plus ccy and amount
 / @throws error when a group column is not one of the book's dimensions, or when a book that holds rows is not keyed on sym - without the
 /   pair there is no currency to report (#3266)
-/ @eg exec amount from .qf.port.desk_ccy_exposure[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; trade_price:enlist 1.085)];()] -> 1000000 -1085000f
+/ @eg exec amount from .qf.port.desk_ccy_exposure[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.085)];()] -> 1000000 -1085000f
 .qf.port.desk_ccy_exposure:{[book;group_cols]
     g:(),group_cols;
     unknown:g where not g in .qf.port.dimensions book;

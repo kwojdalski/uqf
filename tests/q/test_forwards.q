@@ -580,7 +580,7 @@
     quotes:.qt.qf.px.forwards.mk_ts_quotes_table[::];
     trade_time:2026.01.01D00:00:00.000000000+0D00:00:00.500;
     r:.qf.exec.cross_markout_at_horizons[quotes;`AUDPLN;trade_time;1;2.5600;10000;enlist 0D00:00:00;1];
-    .qunit.assertEquals[cols r;`time`sym`trade_time`horizon`trade_price`ref_price`markout_pips;"markout_at_horizons' columns, time and sym leading"];
+    .qunit.assertEquals[cols r;`time`sym`trade_time`horizon`price`ref_price`markout_pips;"markout_at_horizons' columns, time and sym leading"];
     .qunit.assertEquals[first r`sym;`AUDPLN;"sym is the (normalized) traded pair"]};
 
 .qt.qf.px.forwards.test_cross_markout_at_horizons_refuses_horizons_that_are_not_timespans:{[t]
@@ -596,7 +596,7 @@
     trade_time:2026.01.01D00:00:00.500;
     r:.qf.exec.cross_impact_at_horizons[quotes;`AUDPLN;`AUDUSD;trade_time;1;10000;0D00:00:00 0D00:00:00.5;1];
     baseline:.qf.mkt.cross_ref_price_at[quotes;`AUDUSD;trade_time;1];
-    .qunit.assertEquals[r`trade_price;2#baseline;"trade_price is the impact pair's own price at trade_time"];
+    .qunit.assertEquals[r`price;2#baseline;"price is the impact pair's own price at trade_time"];
     .qunit.assertEquals[r`trade_time;2#trade_time;"and trade_time is the traded pair's trade"]};
 
 .qt.qf.px.forwards.test_cross_markout_at_horizons_nulls_out_of_range_horizon_instead_of_erroring:{[t]

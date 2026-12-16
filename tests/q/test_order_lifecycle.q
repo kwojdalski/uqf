@@ -96,7 +96,7 @@
     .qunit.assertEquals[asc ids;asc trades`exchange_fill_id;"every fill id on a row is a crypto_trades fill, and every fill is on a row"];
     one:{[trades;r]
         mine:select from trades where exchange_fill_id in "," vs r`fill_ids;
-        (count mine;sum mine`size;$[count mine;(mine`size) wavg mine`trade_price;0n])}[trades] each rows;
+        (count mine;sum mine`size;$[count mine;(mine`size) wavg mine`price;0n])}[trades] each rows;
     .qunit.assertEquals[one[;0];rows`n_fills;"the fills of each row are its fill count"];
     .qunit.assertTrue[.qt.support.approx[1e-12;one[;1];rows`filled_qty];"their sizes sum to its filled quantity"];
     .qunit.assertTrue[.qt.support.approx[1e-9;one[;2];?[rows[`n_fills]>0;rows`avg_px;0n]];"and their price to its average"]};

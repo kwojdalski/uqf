@@ -19,7 +19,8 @@
 /               milliseconds as a float, which the contract refuses as a
 /               window column. So the SQL selects epoch_ns(deal_time), a
 /               BIGINT, and `adapt` turns it back into a timestamp exactly.
-/   sym, side   arrive as strings; cast to symbols in `adapt`.
+/   sym, side   arrive as strings; `adapt` casts sym to a symbol and side to the
+/               library's long (buy 1, sell -1), refusing any other spelling.
 / .
 / The window bounds are compared as make_timestamp_ns(<epoch ns>), not by
 / applying epoch_ns() to the column: a function on the column stops DuckDB
@@ -40,8 +41,8 @@
 
 / The columns this adapter READS, in the order the target table holds them.
 .qpipe.source.duckdb_deals.columns:`deal_time`deal_id`sym`side`notional`rate
-/ p=timestamp, j=long, s=symbol, s=symbol, f=float, f=float
-.qpipe.source.duckdb_deals.types:"pjssff"
+/ p=timestamp, j=long, s=symbol, j=long (side), f=float, f=float
+.qpipe.source.duckdb_deals.types:"pjsjff"
 
 / The table in the DuckDB file, and the table its rows land in here.
 .qpipe.source.duckdb_deals.table_name:`deals
@@ -81,7 +82,7 @@
 / @eg .qpipe.source.duckdb_deals.adapt[([] deal_time:enlist 1789117200000000000; deal_id:enlist 1; sym:enlist "EURUSD"; side:enlist "buy"; notional:enlist 1e6; rate:enlist 1.0842)]
 .qpipe.source.duckdb_deals.adapt:{[raw]
     t:update deal_time:1970.01.01D00:00+deal_time from raw;
-    t:@[t;`sym`side;{`$x}];
+    t:update sym:`$sym, side:.qetl.coerce.to_side[`duckdb_deals;side] from t;
     .qpipe.source.duckdb_deals.columns xcols t}
 
 / One window of deals from DuckDB.
@@ -97,7 +98,7 @@
     ([] deal_time:2026.09.11D09:00:00.000000000+(1D*til 5);
         deal_id:1 2 3 4 5j;
         sym:`EURUSD`GBPUSD`EURUSD`USDJPY`EURUSD;
-        side:`buy`sell`buy`sell`buy;
+        side:1 -1 1 -1 1;
         notional:1000000 2500000 750000 3000000 1250000f;
         rate:1.0842 1.2631 1.0847 149.82 1.0851)}
 

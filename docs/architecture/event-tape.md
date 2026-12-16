@@ -43,13 +43,8 @@ event_tape:([] time:`timestamp$();  sym:`symbol$();   action:`symbol$();
 
 A deliberate **superset of `trades`** (`time`,`sym`,`side`,`size`,
 `pip_factor`), so a tape filtered to the `` `trade `` action is trade-shaped and
-the existing markout family keeps working on it. Two divergences, both
-deliberate:
+the existing markout family keeps working on it. One divergence, deliberate:
 
-- **`price`, not `trade_price`.** An add or a cancel has a price and is not a
-  trade; calling the column `trade_price` on an add event would be a name that
-  lies. A caller feeding `markout_at_horizons` renames on the way in --- one
-  `xcol`, at the boundary, where the meaning actually changes.
 - **`action` is a symbol**, `` `add`cancel`trade ``, not the catalogue's
   shorthand `{A,C,T}`. A single character is an **atom** in q, so a `"A"` column
   is a char vector whose elements do not compare against a one-element string ---

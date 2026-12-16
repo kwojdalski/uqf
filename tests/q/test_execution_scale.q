@@ -37,10 +37,10 @@
     ask:mid+half_spread;
     side_raw:n?2;
     side:1-(2*side_raw);
-    trade_price:?[side=1;ask;bid];
+    price:?[side=1;ask;bid];
     markout_horizon_pips:(n?30.0)-15.0;
     ref_price:mid+(markout_horizon_pips%pip_factor);
-    ([] sym;time:tod;bid;ask;size;side;trade_price;pip_factor;ref_price)};
+    ([] sym;time:tod;bid;ask;size;side;price;pip_factor;ref_price)};
 
 // Generate the 1mm-row table once for the whole namespace (qUnit's
 // beforeNamespace* hook) rather than once per test function - three
@@ -64,7 +64,7 @@
     n:1000000;
     start_time:.z.p;
     .qt.qf.exec.execution_scale.trades::.qt.qf.exec.execution_scale.gen_synthetic_trades[n];
-    .qt.qf.exec.execution_scale.trades::update markout_pips:.qf.exec.markout[side;trade_price;ref_price;pip_factor] from .qt.qf.exec.execution_scale.trades;
+    .qt.qf.exec.execution_scale.trades::update markout_pips:.qf.exec.markout[side;price;ref_price;pip_factor] from .qt.qf.exec.execution_scale.trades;
     .qt.qf.exec.execution_scale.generation_elapsed::.z.p-start_time};
 
 .qt.qf.exec.execution_scale.test_row_count_and_coverage:{[t]
@@ -91,7 +91,7 @@
     // holds small scalar actual/expected values - see the
     // kdb-q-conventions skill on why a huge vector embedded in a qUnit
     // result row is worth avoiding here.
-    direct_call:.qf.exec.markout[.qt.qf.exec.execution_scale.trades`side;.qt.qf.exec.execution_scale.trades`trade_price;.qt.qf.exec.execution_scale.trades`ref_price;.qt.qf.exec.execution_scale.trades`pip_factor];
+    direct_call:.qf.exec.markout[.qt.qf.exec.execution_scale.trades`side;.qt.qf.exec.execution_scale.trades`price;.qt.qf.exec.execution_scale.trades`ref_price;.qt.qf.exec.execution_scale.trades`pip_factor];
     max_diff:max abs (.qt.qf.exec.execution_scale.trades`markout_pips)-direct_call;
     .qt.support.assertApprox[max_diff;0f;1e-9;"in-table markout matches a direct vectorized call on the same columns (max abs diff)"]};
 

@@ -18,7 +18,7 @@
     .qunit.assertEquals[cols r;.qf.exec.parent_rollup_cols;"the declared columns, in order"];
     .qunit.assertEquals[(r`n_orders;r`n_filled;r`n_canceled;r`n_rejected;r`n_expired;r`n_open;r`n_fills);(enlist 4;enlist 2;enlist 1;enlist 1;enlist 0;enlist 0;enlist 4);"how the four children ended"];
     .qunit.assertTrue[.qt.support.approx[1e-12;first r`filled_qty;sum trades`size];"what they filled is what crypto_trades holds"];
-    .qunit.assertTrue[.qt.support.approx[1e-9;first r`vwap;(trades`size) wavg trades`trade_price];"at the volume-weighted price of those fills"];
+    .qunit.assertTrue[.qt.support.approx[1e-9;first r`vwap;(trades`size) wavg trades`price];"at the volume-weighted price of those fills"];
     .qunit.assertTrue[.qt.support.approx[1e-12;first r`order_qty;0.4];"out of the 0.4 the parent asked for, the rejected child's slice included"]};
 
 .qt.qf.exec.parent_rollup.test_each_parent_is_its_own_row:{[t]

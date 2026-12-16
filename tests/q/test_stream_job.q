@@ -967,7 +967,7 @@
     .qt.qetl.job.stream.reset[];
     r:.qpipe.job.crypto_mock.fill_rows[`binance_spot;`$"BTC-USDT";1;62000f;0.25;"binance_spot-1"];
     .qunit.assertEquals[type each r;.qt.qetl.job.stream.recorder_types;
-        "source_time, sym, venue, side, trade_price, size, fee, fee_currency, exchange_fill_id - the recorder's types in the recorder's order"];
+        "source_time, sym, venue, side, price, size, fee, fee_ccy, exchange_fill_id - the recorder's types in the recorder's order"];
     .qunit.assertEquals[distinct count each r;enlist 1;"every column is a one-element vector, never an atom"];
     .qunit.assertEquals[count r;count 1_cols .qpipe.job.executions.crypto_trades;
         "and there are exactly as many as crypto_trades has columns after time"]};
@@ -1048,11 +1048,11 @@
 
 .qt.qetl.job.stream.crypto_fill:{[s;side;price;size]
     ([] time:enlist .qt.qetl.job.stream.d 0; source_time:enlist .qt.qetl.job.stream.d 0; sym:enlist s; venue:enlist `binance_spot; side:enlist side;
-        trade_price:enlist price; size:enlist size; fee:enlist 0f;
-        fee_currency:enlist `USDT; exchange_fill_id:enlist "binance_spot-1")}
+        price:enlist price; size:enlist size; fee:enlist 0f;
+        fee_ccy:enlist `USDT; exchange_fill_id:enlist "binance_spot-1")}
 
 .qt.qetl.job.stream.fx_fill:{[s;side;price;size]
-    ([] time:enlist .qt.qetl.job.stream.d 0; sym:enlist s; side:enlist side; trade_price:enlist price;
+    ([] time:enlist .qt.qetl.job.stream.d 0; sym:enlist s; side:enlist side; price:enlist price;
         size:enlist size; pip_factor:enlist 10000; fill_id:enlist "fx1")}
 
 / source_time deliberately EARLIER than time: the venue stamped it before
@@ -1121,7 +1121,7 @@
         norm:$[tbl=`crypto_book;`market_data;`executions];
         .qt.qetl.job.stream.to_posbook[norm;.qetl.job.stream.normalizer.normalize[norm;tbl;`time xcols as_table[
             $[tbl=`crypto_book;`source_time`venue`sym`bid_prices`bid_sizes`ask_prices`ask_sizes;
-              `source_time`sym`venue`side`trade_price`size`fee`fee_currency`exchange_fill_id];r]]];
+              `source_time`sym`venue`side`price`size`fee`fee_ccy`exchange_fill_id];r]]];
         1}[as_table]];
     do[20;.qpipe.job.crypto_mock.on_timer[]];
     .qunit.assertTrue[0<count .qpipe.job.posbook.book;
@@ -1438,7 +1438,7 @@
 .qt.qetl.job.stream.test_positions_ignore_a_table_they_did_not_subscribe_to:{[t]
     .qt.qetl.job.stream.reset[];
     .qpipe.job.fx_positions.on_batch[`trades;([] time:enlist .qt.qetl.job.stream.d 0; sym:enlist `EURUSD;
-        side:enlist 1; trade_price:enlist 1.085; size:enlist 1e6; pip_factor:enlist 10000; fill_id:enlist "f1")];
+        side:enlist 1; price:enlist 1.085; size:enlist 1e6; pip_factor:enlist 10000; fill_id:enlist "f1")];
     .qunit.assertEmpty[.qpipe.job.fx_positions.positions;"a batch on another table moves nothing"]};
 
 .qt.qetl.job.stream.test_desk_exposure_and_pnl_net_the_same_fills:{[t]

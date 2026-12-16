@@ -414,6 +414,21 @@
     if[0=count trimmed; :` ];
     `$trimmed}
 
+/ A source's side text as the library's long: buy is 1, sell is -1 (#3088). Case is folded;
+/ anything else - a null, a typo, a vocabulary of the source's own - is refused by name rather
+/ than defaulted, because a side defaulted to a buy flips a position without an error.
+/ @param who the caller, for the message
+/ @param col the sides as symbols or as strings (a column ODBC hands back)
+/ @return the sides as longs, 1 or -1
+/ @throws error naming who and every spelling that is neither buy nor sell
+/ @eg .qetl.coerce.to_side[`demo;`buy`SELL`buy]  ->  1 -1 1
+/ @eg .qetl.coerce.to_side[`demo;("buy";"sell")]  ->  1 -1
+.qetl.coerce.to_side:{[who;col]
+    s:lower $[11h=type col; col; `$col];
+    if[count bad:distinct s where not s in `buy`sell;
+        '(string who),": side must be buy or sell, not ",", " sv string bad];
+    (`buy`sell!1 -1) s}
+
 / A numeric id as the text of its digits, for an id column that is a string (#3010): the
 / digits, or the empty string - the null id - for a null. A fill id or request id never
 / repeats, so it is a string and not a symbol. Always a char VECTOR, so a column of them

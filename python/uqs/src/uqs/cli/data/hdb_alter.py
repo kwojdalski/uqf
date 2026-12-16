@@ -75,6 +75,14 @@ def hdb_alter(
             "to or from symbol; one per run",
         ),
     ] = None,
+    value_map: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--map",
+            help="COL:FROM=TO,FROM=TO - replace a symbol column's values by longs through a "
+            "one-to-one map, e.g. side:buy=1,sell=-1; one per run",
+        ),
+    ] = None,
     undo: Annotated[
         str | None,
         typer.Option("--undo", help="A run's journal (as the plan names it): reverse that run"),
@@ -87,7 +95,7 @@ def hdb_alter(
 ) -> None:
     """Change one table in every partition that holds it, and only those.
 
-    One operation per run: --reorder, --rename, --attr, --cast, or --undo of
+    One operation per run: --reorder, --rename, --attr, --cast, --map, or --undo of
     an earlier run. Name the HDB with --attachment ATTACHMENT (run on the stack's host),
     --hdb DIR, or `uqs --target TARGET data alter ...` for a release's own;
     with none, this runtime's. Shows the plan and writes nothing unless
@@ -107,12 +115,13 @@ def hdb_alter(
             "rename": _rename(_one("--rename", rename)),
             "attr": _one("--attr", attr),
             "cast": _one("--cast", cast),
+            "map": _one("--map", value_map),
             "undo": undo,
         }
         chosen = {k: v for k, v in given.items() if v is not None}
         if len(chosen) != 1:
             raise UqsUsageError(
-                "give one operation: --reorder, --rename, --attr, --cast or --undo"
+                "give one operation: --reorder, --rename, --attr, --cast, --map or --undo"
                 + (f" (not {len(chosen)})" if chosen else "")
             )
         (op, value), *_ = chosen.items()
