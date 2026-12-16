@@ -61,13 +61,19 @@
 / @eg .qetl.alog.clear["/tmp/alog_eg"]
 .qetl.alog.clear:{[path] if[not ()~key f:hsym `$path; hdel f]; path}
 
-/ The rows of `t` that `state` does not already hold, whole-row match.
+/ The rows of `t` that `state` does not already hold, whole-row match (a timestamp column narrows the candidates first).
 / @param state a table
 / @param t rows of the same columns
 / @return the rows of t not in state
 / @eg .qetl.alog.new_rows[([] a:1 2);([] a:2 3)]  ->  ([] a:enlist 3)
 .qetl.alog.new_rows:{[state;t]
-    held:flip value flip state;
-    t where not (flip value flip t) in held}
+    / only a row sharing a timestamp with the state can be in it, so the whole-row match, slow on a general list, runs on those alone
+    tc:first (cols t) where 12h=type each t cols t;
+    if[null tc; :t where not (flip value flip t) in flip value flip state];
+    cand:where (t tc) in state tc;
+    if[0=count cand; :t];
+    near:state where (state tc) in t tc;
+    hit:(flip value flip t cand) in flip value flip near;
+    t where not (til count t) in cand where hit}
 
 \d .
