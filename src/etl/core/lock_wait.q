@@ -1,6 +1,6 @@
 / lock_wait.q - what a process waiting for a lock says while it waits (#3076).
 / .
-/ take_lock_at (backfill_state.q) waits for a lock another live process holds: an HDB root's write lock
+/ take_lock_file (backfill_state.q) waits for a lock another live process holds: an HDB root's write lock
 / (.qetl.io.hdb_lock, up to .qetl.io.hdb_lock_wait) or a ledger's mutex. It used to wait in silence, so a
 / backfill behind a long compression sat for ten minutes saying nothing and then failed. Here is what it
 / says instead:
@@ -15,7 +15,7 @@
 / nothing at all.
 / .
 / A SEPARATE FILE, CALLED TRAPPED. backfill_state.q is loaded on its own by processes that never wait on an
-/ HDB root (snapshots, run listings); take_lock_at calls lock_wait only when this file is loaded, as it calls
+/ HDB root (snapshots, run listings); take_lock_file calls lock_wait only when this file is loaded, as it calls
 / the log. Every process that waits for an HDB root's lock loads it: src/etl/init.q, scripts/hdb/lock.q,
 / fill.q, the offline compression and the stack's fence (uqs_hdb_fence.q). hdb/alter.q does not: it waits
 / for nothing, so it has no wait to report.
@@ -59,7 +59,7 @@ if[not @[{get x; 1b}; `.qetl.run.proc_name; {[e] 0b}];
     n:.qetl.run.proc_name[];
     $[(-11h=type n) and not null n; string n; string .z.f]}
 
-/ One step of take_lock_at's wait: report it when it is due, and return the wait's state.
+/ One step of take_lock_file's wait: report it when it is due, and return the wait's state.
 / .
 / `waiting` is passed on every pass of the wait; it reports `waiting` the first time the wait has lasted
 / lock_report_after, then `still_waiting` every lock_heartbeat. `took` and `timed_out` are reported only

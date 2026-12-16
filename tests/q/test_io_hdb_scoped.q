@@ -99,14 +99,14 @@ system "l scripts/jobs/attached_lib.q";
 .qt.qetl.hdb_scoped.test_a_write_that_gets_the_lock_after_the_deadline_is_refused:{[t]
     root:.qt.qetl.hdb_scoped.native[];
     before:.qt.qetl.hdb_scoped.fingerprint[root];
-    take:.qetl.job.bounded.state.take_lock_at;
-    `.qetl.job.bounded.state.take_lock_at set {[take;path;wait;pid] system"sleep 0.3"; take[path;wait;pid]}[take];
+    take:.qetl.job.bounded.state.take_lock_file;
+    `.qetl.job.bounded.state.take_lock_file set {[take;path;wait;pid] system"sleep 0.3"; take[path;wait;pid]}[take];
     try:{[root;f]
         m:.qetl.io.hdb_scoped[root;`time;`max_date`deadline`destination!(2026.01.31;.z.p+0D00:00:00.100;`dest_test)];
         @[f;m;{x}]}[root];
     r:try each ({[m] .qetl.io.write[m;`iodeals;.qt.qetl.hdb_scoped.batch[]]};
         {[m] .qetl.io.write_keyed[m;`iodeals;.qt.qetl.hdb_scoped.batch[];.qt.qetl.hdb_scoped.opts`upsert]});
-    `.qetl.job.bounded.state.take_lock_at set take;
+    `.qetl.job.bounded.state.take_lock_file set take;
     .qunit.assertEquals[{$[10h=type x; x like "hdb_scoped: iodeals - the end-of-day fence began at *"; 0b]} each r;11b;
         "both refused under the lock: the fence had begun by the time they held it"];
     .qunit.assertEquals[.qt.qetl.hdb_scoped.fingerprint[root];before;"and nothing was written"]};

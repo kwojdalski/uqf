@@ -93,7 +93,7 @@ def _exchange(left: Path, right: Path) -> None:
 
 #: The prefix scripts/hdb/lock.q gives every line it writes to stderr.
 LOCK_SAID = "hdb_lock: "
-#: The phrases of take_lock_at's wait reports (.qetl.job.bounded.state.lock_wait_text) passed on as
+#: The phrases of take_lock_file's wait reports (lock_wait_text) passed on as
 #: they come; a refusal is not among them, and is reported once, by _write_lock's error.
 LOCK_WAIT_PHRASES = ("waiting for a lock", "took the lock after waiting", "gave up waiting")
 

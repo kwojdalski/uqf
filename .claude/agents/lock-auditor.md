@@ -69,7 +69,7 @@ do not judge anything else.
 - **q:**
   - `src/etl/core/io_hdb_claims.q`: the coordinator and its protocol header.
     **This is the authority.**
-  - `src/etl/core/backfill_state.q`: worker state locks (`take_lock_at`, stale
+  - `src/etl/core/backfill_state.q`: worker state locks (`take_lock_file`, stale
     breaking, the owner record).
   - `src/etl/core/lock_wait.q`: wait reporting.
   - `src/etl/core/io_hdb.q`, `io_hdb_scoped.q`, `io_hdb_eod.q`,
