@@ -117,14 +117,14 @@ _SELECTED = r"""
 \l src/etl/init.q
 pub:();
 .qetl.job.stream.wire[`kafka_flow;{[t;x] `pub set pub,enlist (t;x); count x}];
-p:"{\"sym\":\"EURUSD\",\"side\":\"buy\",\"qty\":1000000,\"price\":1.1,\"client\":\"ACME\",\"trade_id\":100}";
+p:"{\"sym\":\"EURUSD\",\"side\":\"buy\",\"qty\":1000000,\"price\":1.1,\"client\":\"ACME\",\"deal_id\":100}";
 b:([] time:2#2026.10.20D09:00:00; topic:`uqf.client.flow`unknown.topic; partition:2#0j; offset:2#5j;
     msg_key:2#enlist ""; broker_time:2#2026.10.20D09:00:00; payload:(p;"{}"));
 .qpipe.job.kafka_flow.on_batch[`kafka_message;b];
 -1 "TOPICS:",", " sv string .qetl.kafka.topic.defined[];
 -1 "PUBLISHED:",", " sv string first each pub;
 -1 "REASONS:",", " sv string (pub[0;1])`reason;
--1 "TRADES:",", " sv string (pub[1;1])`trade_id;
+-1 "TRADES:",", " sv string (pub[1;1])`deal_id;
 exit 0
 """
 

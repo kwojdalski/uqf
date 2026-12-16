@@ -254,7 +254,7 @@
     shapes:shape each curves;
     head:n#t;
     src:head`source_time;
-    r:([] source_time:src; venue:head`venue; fill_id:head`fill_id; sym:head`sym; entity:n#first spec`entity; period:`timestamp$`date$src;
+    r:([] source_time:src; venue:head`venue; fill_id:head`fill_id; sym:head`sym; entity:n#first spec`entity; bar_start:`timestamp$`date$src;
         fit_to:n#model`fit_to; segment:a`segment; label:a`label; distance:a`distance; margin:a`margin; confidence:a`confidence;
         n_trades:n#1j; notional:head`notional; size_log:opt`size_log; aggressor:opt`aggressor;
         curve_end:shapes@\:`end; curve_peak:shapes@\:`peak; curve_retain:shapes@\:`retain; horizons:got; complete:got=count grid;

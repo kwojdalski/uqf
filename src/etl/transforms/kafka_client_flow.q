@@ -3,7 +3,7 @@
 / .
 / The payload is one JSON object per record:
 / .
-/   {"sym":"EURUSD","side":"buy","qty":1000000,"price":1.1,"client":"ACME","trade_id":100}
+/   {"sym":"EURUSD","side":"buy","qty":1000000,"price":1.1,"client":"ACME","deal_id":100}
 / .
 / This is the generic worked example of a topic's mapping. It reads the
 / record's four coordinates and the six fields above and emits the row with the
@@ -13,7 +13,7 @@
 / .
 / A trade that cannot be a trade is REFUSED, by name, rather than published: a
 / quantity or price that is not positive and finite, a side other than buy or
-/ sell, or a null sym or trade_id (#2575). The row goes to kafka_dead_letter with
+/ sell, or a null sym or deal_id (#2575). The row goes to kafka_dead_letter with
 / reason `mapping` and this message, and its neighbours in the batch publish
 / normally (kafka_ingest.q maps a refused batch row by row).
 / .
@@ -25,21 +25,21 @@
 
 / The record as the decoder hands it over: coordinates, then payload fields.
 .qpipe.transform.kafka_client_flow.message:([] topic:`symbol$(); partition:`long$(); offset:`long$(); broker_time:`timestamp$();
-    sym:`symbol$(); side:`symbol$(); qty:`float$(); price:`float$(); client:`symbol$(); trade_id:`long$())
+    sym:`symbol$(); side:`symbol$(); qty:`float$(); price:`float$(); client:`symbol$(); deal_id:`long$())
 
 / The mapping: refuse a record that cannot be a trade, else reorder into client_flow's columns.
 / @param m the decoded records
 / @return message_index (which record each row came from), then client_flow's payload columns (the provenance is appended by the framework)
-/ @throws error naming each reason and its offending offsets: a quantity or price that is not positive and finite (a null is not positive), a side other than buy or sell, a null sym or trade_id
+/ @throws error naming each reason and its offending offsets: a quantity or price that is not positive and finite (a null is not positive), a side other than buy or sell, a null sym or deal_id
 / @eg cols .qpipe.transform.kafka_client_flow.map .qpipe.transform.kafka_client_flow.message
 .qpipe.transform.kafka_client_flow.map:{[m]
     why:("quantity must be positive and finite";"price must be positive and finite";
-        "side must be buy or sell";"sym must not be null";"trade_id must not be null");
+        "side must be buy or sell";"sym must not be null";"deal_id must not be null");
     bad:((m[`qty]<=0f) or m[`qty]=0w; (m[`price]<=0f) or m[`price]=0w;
-        not m[`side] in `buy`sell; null m`sym; null m`trade_id);
+        not m[`side] in `buy`sell; null m`sym; null m`deal_id);
     hit:where any each bad;
     if[count hit; '"; " sv {[w;b;o] w,": offsets ",", " sv string o where b}[;;m`offset]'[why hit;bad hit]];
-    select message_index:`long$i, sym, side, qty, price, client, trade_id from m}
+    select message_index:`long$i, sym, side, qty, price, client, deal_id from m}
 
 .qetl.transform.define[`kafka_client_flow;`inputs`output`fn`examples!(
     enlist[`message]!enlist .qpipe.transform.kafka_client_flow.message;
@@ -47,8 +47,8 @@
     .qpipe.transform.kafka_client_flow.map;
     enlist `inputs`expected!(
         enlist[`message]!enlist ([] topic:2#`uqf.client.flow; partition:0 1j; offset:7 7j; broker_time:2#2026.10.20D09:00:00.000000000;
-            sym:`EURUSD`GBPUSD; side:`buy`sell; qty:1000000 2000000f; price:1.1 1.27; client:`ACME`BETA; trade_id:100 101j);
+            sym:`EURUSD`GBPUSD; side:`buy`sell; qty:1000000 2000000f; price:1.1 1.27; client:`ACME`BETA; deal_id:100 101j);
         ([] message_index:0 1j; sym:`EURUSD`GBPUSD; side:`buy`sell; qty:1000000 2000000f; price:1.1 1.27;
-            client:`ACME`BETA; trade_id:100 101j)))];
+            client:`ACME`BETA; deal_id:100 101j)))];
 
 \d .

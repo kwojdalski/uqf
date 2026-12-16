@@ -251,8 +251,8 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / receipt time written into a venue-time column is exactly the lie the clock
 / rule (#1923) refuses. The executions mapping reads a null source_time as
 / "no venue stamp" and falls back to `time` on the `receipt clock.
-.qetl.plant.crypto_trades:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); fee:`float$(); fee_currency:`symbol$(); exchange_fill_id:())
-.qetl.plant.nested[`crypto_trades;(enlist `exchange_fill_id)!enlist "C"];
+.qetl.plant.crypto_trades:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); fee:`float$(); fee_currency:`symbol$(); fill_id:())
+.qetl.plant.nested[`crypto_trades;(enlist `fill_id)!enlist "C"];
 
 / Every public trade a venue printed, with its aggressor (#3013): the MARKET's flow, published by
 / cryptorust's kdb-market-data-recorder when its `trades_table` names this table. Never our own
@@ -274,7 +274,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / The trades shape src/execution/execution.q's markout family consumes
 / (sym/time/side/trade_price/pip_factor), so posbook1 reads
 / rows off this table with zero reshaping.
-/ UNIQUE IDS ARE STRINGS (#3010): fill_id, exchange_fill_id and request_id are nested
+/ UNIQUE IDS ARE STRINGS (#3010): fill_id and request_id are nested
 / char columns, never symbols. A symbol column is enumerated against the HDB's sym file
 / and interned in every process's memory, forever; an id that never repeats grows both
 / with every row. They are strings and not guids because no source's ids are UUIDs: the
@@ -421,13 +421,13 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / topic (#1481). `topic`, `partition` and `offset` are the record's coordinates: they travel
 / with the row so a restart can tell which records it already handled, and so any row
 / can be traced to the exact record it came from. `broker_time` is the broker's clock.
-.qetl.plant.client_flow:([]time:`timestamp$(); broker_time:`timestamp$(); sym:`g#`symbol$(); side:`symbol$(); qty:`float$(); price:`float$(); client:`symbol$(); trade_id:`long$(); topic:`symbol$(); partition:`long$(); offset:`long$())
+.qetl.plant.client_flow:([]time:`timestamp$(); broker_time:`timestamp$(); sym:`g#`symbol$(); side:`symbol$(); qty:`float$(); price:`float$(); client:`symbol$(); deal_id:`long$(); topic:`symbol$(); partition:`long$(); offset:`long$())
 
 / rebuild_positions' output (a reaction on demo_deals): the net notional per
 / pair for each published window, written through demo_deals_backfill's own
 / IO manager - so into the HDB under `uqs job backfill`. `time` is the window's
 / start, which is what the HDB writer partitions by.
-.qetl.plant.deal_positions:([]time:`timestamp$(); sym:`g#`symbol$(); window:`timestamp$(); net_notional:`float$(); deals:`long$())
+.qetl.plant.deal_positions:([]time:`timestamp$(); sym:`g#`symbol$(); bar_start:`timestamp$(); net_notional:`float$(); deals:`long$())
 
 / hdb_transfer_backfill1's target: one row per trade copied from another kdb+ HDB
 / (source hdb_transfer), as the source holds it plus its notional, price*size in the
@@ -532,12 +532,12 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / n_trades is the trades inside the window that count toward it and notional their size. size_log and aggressor are the entity's
 / features of those names, and curve_end, curve_peak and curve_retain its markout curve's end, furthest move and the share of that
 / move still there at the last horizon, in bps over the volatility estimate; each is null when the segmentation lacks the feature.
-/ period is the start of the window assigned and fit_to the end of the window the model was fitted on, which is never after it - no
+/ bar_start is the start of the window assigned and fit_to the end of the window the model was fitted on, which is never after it - no
 / row is assigned by a model that saw its own window. source_time is the entity's (its last trade's) and `time` the earliest its
 / markouts could all be known: source_time plus the furthest horizon. model_id names the fitted model's write-once snapshot (its
 / centroids and standardisation, flow_model_...), and config_id the segmentation's (flow_segmentation_...): a changed feature, window,
 / model or label is a different id. src/etl/core/segment_*.q. fill_id is the trade's id, a string (#3010).
-.qetl.plant.flow_segment:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); period:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); model_id:`symbol$(); config_id:`symbol$())
+.qetl.plant.flow_segment:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); bar_start:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); model_id:`symbol$(); config_id:`symbol$())
 .qetl.plant.nested[`flow_segment;(enlist `fill_id)!enlist "C"];
 
 / reference_price1's output, and hdb_reference_price_backfill's (#3009): a reference price of one instrument at one instant, from market data
@@ -552,9 +552,9 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / first priced horizon), when a later horizon or a newer model changes it, and once more when its curve is complete. horizons is how many of the
 / model's horizons the assignment used and complete says whether that is all of them; distance, margin and confidence are over the coordinates
 / those horizons give, so a prefix's are not comparable to a complete curve's. A complete row is the row flow_segment holds for the same trade,
-/ model and configuration. period is the day of source_time and fit_to the end of the window the model was fitted on. The latest row per
+/ model and configuration. bar_start is the day of source_time and fit_to the end of the window the model was fitted on. The latest row per
 / (venue; sym; fill_id) is the trade's segment now. Unkeyed. model_id and config_id repeat (src/etl/core/segment_live.q).
-.qetl.plant.flow_segment_live:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); period:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); horizons:`long$(); complete:`boolean$(); model_id:`symbol$(); config_id:`symbol$())
+.qetl.plant.flow_segment_live:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); bar_start:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); horizons:`long$(); complete:`boolean$(); model_id:`symbol$(); config_id:`symbol$())
 .qetl.plant.nested[`flow_segment_live;(enlist `fill_id)!enlist "C"];
 
 / flow_segment_live1's second output (#3056): how far its live assignment has moved from the model's fit, one row per (model; interval) of the plant's clock.
@@ -641,7 +641,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / stays open across days therefore has an open row each day and one terminal row at the end; read the latest.
 / `created_time` is the first report (pending_new or new, or the reject), `ack_time` the report `new`. `filled_qty` is
 / the sum of the fills' last_qty, `avg_px` their quantity-weighted price, `fill_ids` their ExecIDs joined by commas (a comma or percent inside one as %2C or %25, #3429) -
-/ the values of crypto_trades.exchange_fill_id. `reject_reason` is the reject's text. `violations` counts the illegal
+/ the values of crypto_trades.fill_id. `reject_reason` is the reject's text. `violations` counts the illegal
 / transitions the order showed before it ended (a fill that disagrees with cum_qty, cum_qty going down); they are logged
 / as they happen, and one after the end is logged but cannot change a row already published.
 / Published by order_lifecycle1; its HDB twin is hdb_order_lifecycle_backfill1.

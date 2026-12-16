@@ -943,7 +943,7 @@
 
 / The exact column order and types cryptorust's kdb_fills_recorder.rs sends
 / in build_real_upd_message: timestamp (the venue's fill time, source_time),
-/ symbol, symbol, long, float, float, float, symbol, string (exchange_fill_id, #3010). The mock's whole reason to exist is to be this, row for
+/ symbol, symbol, long, float, float, float, symbol, string (fill_id, #3010). The mock's whole reason to exist is to be this, row for
 / row, so this is the assertion that matters most in the section.
 .qt.qetl.job.stream.recorder_types:12 11 11 7 9 9 9 11 0h
 
@@ -967,7 +967,7 @@
     .qt.qetl.job.stream.reset[];
     r:.qpipe.job.crypto_mock.fill_rows[`binance_spot;`$"BTC-USDT";1;62000f;0.25;"binance_spot-1"];
     .qunit.assertEquals[type each r;.qt.qetl.job.stream.recorder_types;
-        "source_time, sym, venue, side, trade_price, size, fee, fee_currency, exchange_fill_id - the recorder's types in the recorder's order"];
+        "source_time, sym, venue, side, trade_price, size, fee, fee_currency, fill_id - the recorder's types in the recorder's order"];
     .qunit.assertEquals[distinct count each r;enlist 1;"every column is a one-element vector, never an atom"];
     .qunit.assertEquals[count r;count 1_cols .qpipe.job.executions.crypto_trades;
         "and there are exactly as many as crypto_trades has columns after time"]};
@@ -1049,7 +1049,7 @@
 .qt.qetl.job.stream.crypto_fill:{[s;side;price;size]
     ([] time:enlist .qt.qetl.job.stream.d 0; source_time:enlist .qt.qetl.job.stream.d 0; sym:enlist s; venue:enlist `binance_spot; side:enlist side;
         trade_price:enlist price; size:enlist size; fee:enlist 0f;
-        fee_currency:enlist `USDT; exchange_fill_id:enlist "binance_spot-1")}
+        fee_currency:enlist `USDT; fill_id:enlist "binance_spot-1")}
 
 .qt.qetl.job.stream.fx_fill:{[s;side;price;size]
     ([] time:enlist .qt.qetl.job.stream.d 0; sym:enlist s; side:enlist side; trade_price:enlist price;
@@ -1121,7 +1121,7 @@
         norm:$[tbl=`crypto_book;`market_data;`executions];
         .qt.qetl.job.stream.to_posbook[norm;.qetl.job.stream.normalizer.normalize[norm;tbl;`time xcols as_table[
             $[tbl=`crypto_book;`source_time`venue`sym`bid_prices`bid_sizes`ask_prices`ask_sizes;
-              `source_time`sym`venue`side`trade_price`size`fee`fee_currency`exchange_fill_id];r]]];
+              `source_time`sym`venue`side`trade_price`size`fee`fee_currency`fill_id];r]]];
         1}[as_table]];
     do[20;.qpipe.job.crypto_mock.on_timer[]];
     .qunit.assertTrue[0<count .qpipe.job.posbook.book;

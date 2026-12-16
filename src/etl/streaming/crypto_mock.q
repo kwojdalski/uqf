@@ -13,7 +13,7 @@
 / row - see build_real_upd_message in cryptorust's
 / src/bin/kdb_fills_recorder.rs: one message per fill, every column a
 / ONE-ELEMENT typed vector, side as a signed long, fee in the quote
-/ currency, a unique exchange_fill_id, the venue's fill time as source_time
+/ currency, a unique fill_id, the venue's fill time as source_time
 / right after the `time` the plant stamps (and the mock never sends).
 / The fill model is that repository's QuoteFillSimulator
 / (src/components/fill/fill_simulator.rs): the maker's bid and ask each fill
@@ -234,7 +234,7 @@
 / @param price the fill price
 / @param size the filled size, base units
 / @param id the exchange fill id
-/ @return the rows: source_time, sym, venue, side, trade_price, size, fee, fee_currency, exchange_fill_id
+/ @return the rows: source_time, sym, venue, side, trade_price, size, fee, fee_currency, fill_id
 / @eg count .qpipe.job.crypto_mock.fill_rows[`binance_spot;`$"BTC-USDT";1;62000f;0.25;"x"] -> 9
 .qpipe.job.crypto_mock.fill_rows:{[venue;s;side;price;size;id]
     bps:.qpipe.job.crypto_mock.maker_fee_bps .qpipe.job.crypto_mock.venues?venue;

@@ -1402,7 +1402,7 @@ qetl.segment,prepare_with,function,5,name rows as_of known_by tape0
 qetl.segment,required,value,,
 qetl.segment,round_nested,function,1,x
 qetl.segment,round_sig,function,1,x
-qetl.segment,rows,function,5,name f prep a period
+qetl.segment,rows,function,5,name f prep a bar_start
 qetl.segment,run,function,5,name fit_rows apply_rows range_from range_to
 qetl.segment,run_with,function,6,name fit_rows apply_rows range_from range_to tape
 qetl.segment,segmentations,dict,,

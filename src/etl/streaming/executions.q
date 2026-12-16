@@ -8,7 +8,7 @@
 / Three tables carry the same fact in three shapes. `trades` is the FX fill -
 / time, sym, side, trade_price, size, pip_factor - `crypto_trades` is
 / cryptorust's - the same five plus venue, fee, fee_currency and
-/ exchange_fill_id - and `orders` is the desk's order flow, whose FILLED rows
+/ fill_id - and `orders` is the desk's order flow, whose FILLED rows
 / are fills with a book and a product. A position book does not care which
 / market a fill came from, and until this file existed it had to: posbook
 / subscribed to one and crypto_posbook to the other, running one transform
@@ -102,7 +102,7 @@
 .qpipe.job.executions.from_crypto_trades:{[batch]
     / fill and index rather than ?[b;x;y], which gives () on an empty batch on PeachQ
     select source_time:time^source_time, sym, venue, side, size, price:trade_price,
-        fee, fee_ccy:fee_currency, fill_id:exchange_fill_id, book:`, product:`,
+        fee, fee_ccy:fee_currency, fill_id, book:`, product:`,
         clock:(`venue`receipt) "j"$null source_time from batch}
 
 / A filled order as a canonical execution, booked to its book and product.
@@ -161,7 +161,7 @@
             source_time:2026.09.17D10:00:01.500 0Np;
             sym:2#`$"BTC-USDT"; venue:2#`binance_spot; side:-1 1;
             trade_price:62000 62001f; size:0.25 0.5; fee:15.5 31f;
-            fee_currency:2#`USDT; exchange_fill_id:("binance_spot-1";"binance_spot-2"));
+            fee_currency:2#`USDT; fill_id:("binance_spot-1";"binance_spot-2"));
         ([] source_time:2026.09.17D10:00:01.500 2026.09.17D10:00:03; sym:2#`$"BTC-USDT";
             venue:2#`binance_spot; side:-1 1; size:0.25 0.5;
             price:62000 62001f; fee:15.5 31f; fee_ccy:2#`USDT;

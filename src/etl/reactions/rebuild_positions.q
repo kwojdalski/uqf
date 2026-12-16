@@ -3,7 +3,7 @@
 / .
 / The first reaction the tree runs rather than only tests (#529): each time
 / demo_deals_backfill publishes a window, the rows of THAT window are summed
-/ into `deal_positions`, one row per (sym; window), written where the deals
+/ into `deal_positions`, one row per (sym; bar_start), written where the deals
 / were - the HDB under `uqs job backfill`. Nothing polls, and nothing recomputes
 / a window that did not change.
 / .
@@ -19,7 +19,7 @@
 \d .
 
 / Net notional by pair for [range_from;range_to): a buy adds, a sell takes
-/ away. One row per (sym; window), with `time` the window's start - the
+/ away. One row per (sym; bar_start), with `time` the window's start - the
 / column the HDB writer partitions by.
 / .
 / READ AS PUBLISHED and WRITTEN WHERE THE WORKER WROTE (#541). The deals come
@@ -29,7 +29,7 @@
 / own IO manager - because this runs inside the backfill process, which
 / exits when its range is done: a table kept here would go with it.
 / .
-/ REPLACED per window, keyed by (sym; window): re-publishing a window - a
+/ REPLACED per window, keyed by (sym; bar_start): re-publishing a window - a
 / restatement or a re-run - leaves that window's positions as the latest
 / release computed them, one row per pair, as the worker's own upsert does
 / for demo_deals. A pair with no deals in the corrected window loses its row.
@@ -45,8 +45,8 @@
     / One call covers one window, so the book is keyed on sym alone (the
     / library's dimensions are symbols) and the window is added after.
     book:0!.qf.port.apply_desk_fills[.qf.port.empty_desk_book`sym;.qpipe.job.rebuild_positions.as_fills[deals]];
-    net:select sym, window:range_from, net_notional:base_qty, deals:fill_count from book;
-    .qetl.reaction.write[`deal_positions;`sym`window;`time`sym`window`net_notional`deals#update time:window from net]}
+    net:select sym, bar_start:range_from, net_notional:base_qty, deals:fill_count from book;
+    .qetl.reaction.write[`deal_positions;`sym`bar_start;`time`sym`bar_start`net_notional`deals#update time:bar_start from net]}
 
 / The deal source's side, as the library's +1 / -1.
 .qpipe.job.rebuild_positions.side_sign:`buy`sell!1 -1

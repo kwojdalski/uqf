@@ -15,10 +15,10 @@
     s:.qetl.plant.schema `executions;
     .qunit.assertEquals[(type s;count s;first cols s);(98h;0;`time);"an empty table, time leading"]};
 
-/ What kafka_flow's hand-written buffer got wrong: trade_id is a long.
+/ What kafka_flow's hand-written buffer got wrong: deal_id is a long.
 .qt.qetl.plant.test_a_schema_carries_the_plants_types:{[t]
-    .qunit.assertEquals[exec t from meta .qetl.plant.schema `client_flow where c=`trade_id;enlist "j";
-        "trade_id is a long on the plant, whatever a job might have typed"]};
+    .qunit.assertEquals[exec t from meta .qetl.plant.schema `client_flow where c=`deal_id;enlist "j";
+        "deal_id is a long on the plant, whatever a job might have typed"]};
 
 .qt.qetl.plant.test_the_vendored_quote_comes_from_database_q:{[t]
     .qunit.assertEquals[6#cols .qetl.plant.schema `quote;`time`sym`bid`ask`bsize`asize;"the starter pack's quote"]};

@@ -49,12 +49,12 @@
     .qpipe.job.demo_deals_backfill.cleanup[];
     r}
 
-.qt.qpipe.job.rebuild_positions.positions:{[] $[`deal_positions in tables `.; `sym`window xasc value `deal_positions; ()]}
+.qt.qpipe.job.rebuild_positions.positions:{[] $[`deal_positions in tables `.; `sym`bar_start xasc value `deal_positions; ()]}
 
 / The fixture: EURUSD buy 1m, GBPUSD sell 2.5m, EURUSD buy 0.75m, USDJPY
 / sell 3m, EURUSD buy 1.25m - one a day. `time` is the window's start.
-.qt.qpipe.job.rebuild_positions.expected:`sym`window xasc ([] time:.qt.qpipe.job.rebuild_positions.d til 5; sym:`EURUSD`GBPUSD`EURUSD`USDJPY`EURUSD;
-    window:.qt.qpipe.job.rebuild_positions.d til 5; net_notional:1000000 -2500000 750000 -3000000 1250000f; deals:5#1j)
+.qt.qpipe.job.rebuild_positions.expected:`sym`bar_start xasc ([] time:.qt.qpipe.job.rebuild_positions.d til 5; sym:`EURUSD`GBPUSD`EURUSD`USDJPY`EURUSD;
+    bar_start:.qt.qpipe.job.rebuild_positions.d til 5; net_notional:1000000 -2500000 750000 -3000000 1250000f; deals:5#1j)
 
 .qt.qpipe.job.rebuild_positions.test_publishing_demo_deals_builds_deal_positions:{[t]
     r:.qt.qpipe.job.rebuild_positions.run_worker `rp1;

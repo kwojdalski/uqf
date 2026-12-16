@@ -201,7 +201,7 @@
     .qunit.assertTrue[0<count reg;"there are mappings"];
     .qunit.assertTrue[all got=\:`message_index;"one-to-one and expanding alike"];
     pub:.qetl.plant.published `client_flow;
-    .qunit.assertEquals[cols pub;`broker_time`sym`side`qty`price`client`trade_id`topic`partition`offset;"and the published table does not carry it"]};
+    .qunit.assertEquals[cols pub;`broker_time`sym`side`qty`price`client`deal_id`topic`partition`offset;"and the published table does not carry it"]};
 
 / --- one-to-many ---------------------------------------------------------------
 
