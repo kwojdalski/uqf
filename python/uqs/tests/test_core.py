@@ -2398,7 +2398,7 @@ def test_generated_schema_covers_every_published_table(fake_paths: UqsPaths):
 
 def test_declared_dataflow_edges_match_the_q_scripts():
     """Every pipeline's `subscribe_to`/`outputs` declaration agrees with the
-    `.sub.subscribe` / `.qtorq.subscribe_etl` / `.u.upd` calls in its own
+    `.sub.subscribe` / `.u.upd` calls in its own
     script.
 
     `verify_pipeline_edges` existed and passed - when someone ran it by hand.
@@ -2487,14 +2487,9 @@ def test_the_edge_verifier_detects_a_drifted_declaration(tmp_path):
         job_file.write_text(head + ".qetl.job.stream.define[" + drifted_tail)
     else:
         original = (scripts / target.script).read_text()
-        for prefix in (
-            ".sub.subscribe[`",
-            f".qtorq.subscribe_etl[`{target.procname[:-1]};`",
-        ):
-            call = f"{prefix}{first}"
-            if call in original:
-                break
-        else:
+        prefix = ".sub.subscribe[`"
+        call = f"{prefix}{first}"
+        if call not in original:
             raise AssertionError(f"no readable subscribe call for {first!r} in {target.script}")
         (scripts / target.script).write_text(
             original.replace(call, f"{prefix}not_a_declared_table", 1)
