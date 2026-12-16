@@ -28,7 +28,10 @@
 / @private
 .qetl.metrics.check_spec:{[nm;spec]
     who:"metrics: ",string nm;
-    if[not (99h=type spec) and all `kind`unit`about in key spec; 'who," needs a dict of kind, unit and about"];
+    if[not 99h=type spec; 'who," needs a dict of kind, unit and about"];
+    / inline, not .qetl.declared.refuse_unknown: declared.q loads after this file (src/etl/init.q)
+    if[count u:(key spec) except `kind`unit`about; 'who," declares ",(", " sv string u),", which a metric does not take - the keys are kind, unit, about"];
+    if[not all `kind`unit`about in key spec; 'who," needs a dict of kind, unit and about"];
     if[not spec[`kind] in `counter`gauge; 'who,"'s kind must be `counter or `gauge"];
     if[not -11h=type spec`unit; 'who,"'s unit must be a symbol"];
     if[not (10h=type spec`about) and 0<count spec`about; 'who,"'s about must be a non-empty string"];

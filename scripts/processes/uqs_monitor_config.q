@@ -7,8 +7,4 @@
 / and a passed-deadline check per job process (python/uqs/src/uqs/stack/monitor_checks.py),
 / written into TORQDATA by bootstrap on every start.
 
-\d .monitor
-
-configcsv:hsym `$getenv[`TORQDATA],"/monitorconfig.csv";
-
-\d .
+.monitor.configcsv:hsym `$getenv[`TORQDATA],"/monitorconfig.csv";
