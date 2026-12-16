@@ -16,8 +16,8 @@ import csv
 import io
 from collections.abc import Iterable
 
+from uqs import state
 from uqs.paths import UqsPaths
-from uqs.stack import generated
 
 FIELDS = ("family", "metric", "process", "query", "resultchecker", "params", "period", "runtime")
 
@@ -65,5 +65,5 @@ def write_monitor_config(paths: UqsPaths, procnames: Iterable[str]) -> int:
     )  # fmt: skip
     writer.writeheader()
     writer.writerows([*held, *added])
-    generated.write_text(paths.generated_monitor_config, f.getvalue())
+    state.write_atomic(paths.generated_monitor_config, f.getvalue())
     return len(added)
