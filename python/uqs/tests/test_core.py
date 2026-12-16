@@ -2891,6 +2891,8 @@ def test_gateway1_loads_the_desk_catalog_after_its_own_script():
     # The frontend's /coverage calls .qetl.coverage.compose and gaps on the
     # gateway; without this they are undefined names there.
     assert "${UQF_ROOT}/src/etl/core/intervals.q" in loaded[1:]
+    # `uqs job progress` runs .qetl.metrics.progress here, over job_metrics rows (#3603).
+    assert "${UQF_ROOT}/src/etl/core/metrics_progress.q" in loaded[1:]
 
 
 def test_hdb1_loads_the_metatables_after_its_database():

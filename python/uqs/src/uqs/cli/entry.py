@@ -43,6 +43,7 @@ from uqs.cli.job import job_run  # noqa: F401
 from uqs.cli.fleet import cleanup  # noqa: F401
 from uqs.cli.job import runs  # noqa: F401
 from uqs.cli.job import progress  # noqa: F401
+from uqs.cli.job import state as job_state_cmd  # noqa: F401
 from uqs.cli.job import runs_stop  # noqa: F401
 from uqs.cli.connector import receiver_contract  # noqa: F401
 from uqs.cli.job import gaps  # noqa: F401
@@ -75,6 +76,7 @@ from uqs.cli.job import remove  # noqa: F401
 from uqs.cli.job import install  # noqa: F401
 from uqs.cli.connector import attach  # noqa: F401
 from uqs.cli.connector import attachment_show  # noqa: F401
+from uqs.cli.connector import attachment_state  # noqa: F401
 from uqs.cli.connector import external  # noqa: F401
 from uqs.cli.connector import connector_logs  # noqa: F401
 from uqs.cli.connector import odbc  # noqa: F401

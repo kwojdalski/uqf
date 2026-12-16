@@ -16,10 +16,10 @@ from uqs.cli.common.shared import JOB_OPERATIONS_PANEL, job_app
 attachment_app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
-    help="Jobs attached to a running TorQ stack: add, remove, show, list, status, contract."
+    help="Jobs attached to a running TorQ stack: add, remove, show, list, status, state, contract."
     "\n\nAn attachment is a job put on a TorQ stack already running - add, remove, show, "
-    "list, the status of the backfills into them, and the receiver contracts approved for "
-    "one (contract).",
+    "list, the status of the backfills into them, the state of its job (state), and the "
+    "receiver contracts approved for one (contract).",
 )
 
 job_app.add_typer(attachment_app, name="attachment", rich_help_panel=JOB_OPERATIONS_PANEL)

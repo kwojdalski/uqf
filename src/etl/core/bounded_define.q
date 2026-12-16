@@ -166,7 +166,7 @@
 /   require_window_column), partition_column (the output column holding the partition, #1476), spare_by (a rebuild worker's replace of a whole date spares the rows of every partition another worker fills, by this output column - #3566; used by the rebuild workers only) and
 /   source_version (the default release a run records coverage under; none
 /   by default, so a run must name one), revision (the output logic's, #1097), align (bar width; an unaligned run is refused, #1303), output_reach (a timespan, or a niladic lambda read when the plan is cut: how far past its window a row's time can run, so the plan stops short of a day the rows would land in, #3516) and
-/   batching (compute batching inside a window, off unless declared - bounded_batching.q, #1921) pin (a niladic function recording the configuration snapshot its rows name - bounded_pin.q), and `twin_of with `twin_calculation (the streaming job it repairs, held to its output, contract and calculation whenever both load - twin.q, #2103), and q (the q interpreters it runs on, e.g. "kdbx>=4.1 peachq" - declared.q, #2747), and reads (the tables it reads from the HDB, a symbol list: a runtime that holds all of them has this worker, #3032), and settings (process settings for its runs, a dict of symbol key to value - .qetl.settings; `--set` outranks them, #3480), and fill_columns with fill_when (the gaps an on_conflict `fill patches - bounded_conflict.q, #3486), and max_duration (a timespan: the run ends at the first window boundary past it, none by default - bounded_stop.q, #3601) with on_max_duration (`fail, the default, or `complete: clipped_to says where it stopped)
+/   metrics (a dict of series name to kind, unit and about: the worker's own counters, #3603), and batching (compute batching inside a window, off unless declared - bounded_batching.q, #1921) pin (a niladic function recording the configuration snapshot its rows name - bounded_pin.q), and `twin_of with `twin_calculation (the streaming job it repairs, held to its output, contract and calculation whenever both load - twin.q, #2103), and q (the q interpreters it runs on, e.g. "kdbx>=4.1 peachq" - declared.q, #2747), and reads (the tables it reads from the HDB, a symbol list: a runtime that holds all of them has this worker, #3032), and settings (process settings for its runs, a dict of symbol key to value - .qetl.settings; `--set` outranks them, #3480), and fill_columns with fill_when (the gaps an on_conflict `fill patches - bounded_conflict.q, #3486), and max_duration (a timespan: the run ends at the first window boundary past it, none by default - bounded_stop.q, #3601) with on_max_duration (`fail, the default, or `complete: clipped_to says where it stopped)
 / @throws error naming every missing or malformed field at once
 .qetl.job.bounded.define:{[worker;decl]
     .qetl.declared.require_form["";worker;decl];
@@ -176,7 +176,8 @@
     / `dataset` is retired, and require_outputs says so with a migration message of
     / its own: it is left out of the unknown-key check so that message is the one raised.
     .qetl.declared.refuse_unknown["define: ",string worker;"a worker";`dataset _ decl;
-        `outputs,(cols value .qetl.job.bounded.worker_cfg) except `dataset];
+        `outputs`metrics,(cols value .qetl.job.bounded.worker_cfg) except `dataset];
+    if[`metrics in key decl; .qetl.metrics.check_job[worker;decl`metrics]];
     decl:.qetl.twin.require_declared[worker;.qetl.job.bounded.require_outputs[worker;decl]];
     missing:.qetl.job.bounded.required_cfg where not .qetl.job.bounded.required_cfg in key decl;
     if[count missing;
@@ -274,6 +275,8 @@
          / did, immediately before the wreckage.
          "[",string[part],"], already claimed by ",(", " sv string clash),
          " - two workers on one dataset and partition produce coverage rows nothing can tell apart"];
+    / A worker's own counters (#3603): registered, not stored - the registry is where they are read.
+    if[`metrics in key decl; .qetl.metrics.define_job[worker;decl`metrics]; decl:`metrics _ decl];
     / Normalise to the full key set before storing - see optional_cfg.
     stored:.qetl.job.bounded.normalized decl; .qetl.declared.refuse_redeclared["define: ",string worker;"worker";.qetl.job.bounded.worker_cfg;worker;stored];
     `.qetl.job.bounded.worker_cfg upsert (worker,stored cols value .qetl.job.bounded.worker_cfg);

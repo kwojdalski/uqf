@@ -40,6 +40,7 @@ from uqs.stack.hdb_fill import fill_hdb_partitions, reload_readers
 from uqs.stack.hdb_types import declared_schema
 from uqs.stack.housekeeping import write_housekeeping_config
 from uqs.stack.launcher import torq_launcher
+from uqs.stack.monitor_checks import write_monitor_config
 from uqs.stack.no_lock import NoLock
 from uqs.stack.prerequisites import check_prerequisites
 from uqs.stack.procs import effective_process_rows
@@ -77,6 +78,7 @@ def bootstrap(
         # validated against this deployment, not the site's reporter.csv (stack/reporter.py).
         write_dqe_config(paths)
         write_reporter_config(paths, (r["procname"] for r in rows), selected)
+        write_monitor_config(paths, [r["procname"] for r in rows])
         # And housekeeping1's rules, which keep tickerplant logs replayable
         # rather than the site's, which tar them (stack/housekeeping.py, #2155).
         write_housekeeping_config(paths)

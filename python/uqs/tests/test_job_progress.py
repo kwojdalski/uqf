@@ -1,66 +1,141 @@
-"""`uqs job progress`: folding job_metrics rows (#3602)."""
+"""`uqs job progress`, `job state` and `job attachment state`: one progress definition (#3603).
+
+The arithmetic is q's (`.qetl.metrics.progress`, tests/q/test_metrics.q); these tests hold
+what Python adds: the gateway expression, the refusals, and that the three commands show the
+same records.
+"""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import json
 
 import pytest
 from typer.testing import CliRunner
 
+from uqs.cli.common import shared
 from uqs.paths import UqsError
-from uqs.stack import job_progress
+from uqs.stack import job_progress, job_state
 
-NOW = datetime(2026, 9, 10, 12, 0, 0, tzinfo=UTC)
-BEAT = NOW.timestamp() - job_progress.Q_EPOCH_SECONDS - 90  # a worker last seen 90s ago
-
-
-def row(t, name, delta, current, item="", run=1, job="demo_deals_backfill"):
-    return {
-        "time": t,
-        "job": job,
-        "run_id": run,
-        "name": name,
-        "item": item,
-        "delta": delta,
-        "current": current,
-    }
-
-
-ROWS = [
-    row("2026-09-10T11:50:00", "windows_planned", None, 5.0),
-    row("2026-09-10T11:51:00", "windows_completed", 1.0, 1.0),
-    row("2026-09-10T11:52:00", "windows_completed", 1.0, 2.0),
-    row("2026-09-10T11:52:00", "markout_excluded", 3.0, 3.0, item="no_route"),
-    row("2026-09-10T11:52:00", "last_beat", None, BEAT),
-    row("2026-09-10T10:00:00", "windows_completed", 4.0, 4.0, run=0),
-]
-
-
-def test_fold_reads_the_latest_run_and_sums_deltas_for_the_rate():
-    (rec,) = job_progress.fold(ROWS, 3600.0, NOW)
-    assert rec["run_id"] == 1
-    assert rec["counters"] == {"windows_completed": 2.0}
-    assert rec["windows_left"] == 3.0
-    assert rec["items"] == {"markout_excluded": {"no_route": 3.0}}
-    assert rec["rates_per_second"]["windows_completed"] == pytest.approx(6.0 / 3600)
-    assert rec["last_beat_age_seconds"] == pytest.approx(90.0)
+RECORD = {
+    "job": "demo_deals_backfill",
+    "run_id": 1,
+    "kind": "bounded",
+    "state": "running",
+    "pct_complete": 0.5,
+    "eta_seconds": 12.0,
+    "rows_per_second": 3.0,
+    "refused_per_second": None,
+    "lag_seconds": None,
+    "last_beat_age_seconds": 4.0,
+    "deadline": None,
+    "past_deadline": False,
+    "top_items": "",
+}
+SNAPSHOT = {
+    "process": "demo_deals_backfill1",
+    "at": "2026-09-10T12:00:00.000000000",
+    "jobs": [RECORD, {**RECORD, "job": "other_job", "kind": "streaming", "pct_complete": None}],
+    "counters": [
+        {"job": "demo_deals_backfill", "name": "windows_planned", "item": "", "total": 4.0},
+        {"job": "other_job", "name": "rows_out", "item": "", "total": 9.0},
+    ],
+}
 
 
-def test_query_names_the_job_and_refuses_anything_that_is_not_one():
-    assert job_progress.query("j_1", 3661).endswith("time>.z.p-0D01:01:01,job=`j_1")
+def test_query_runs_the_one_progress_definition_on_the_gateway():
+    q = job_progress.query("j_1", 3661)
+    assert q.startswith('.gw.syncexecj["select time,job,run_id,name,item,current from job_metrics')
+    assert "time>.z.p-0D01:01:01,job=`j_1" in q
+    assert q.endswith("{[r] .qetl.metrics.progress raze r}]")
+
+
+def test_query_refuses_anything_that_is_not_a_job_name():
     with pytest.raises(UqsError, match="not a job name"):
         job_progress.query('j; system "x"', 60)
 
 
-def test_the_command_prints_and_returns_json(monkeypatch):
+def test_of_job_narrows_to_the_job_and_its_counters():
+    doc = job_state.of_job(SNAPSHOT, "other_job")
+    assert [j["job"] for j in doc["jobs"]] == ["other_job"]
+    assert [c["name"] for c in doc["counters"]] == ["rows_out"]
+
+
+def test_of_job_refuses_a_job_the_process_has_not_counted():
+    with pytest.raises(UqsError, match="counted nothing for nope yet .*demo_deals_backfill"):
+        job_state.of_job(SNAPSHOT, "nope")
+
+
+def test_of_job_says_what_a_process_without_the_core_answered():
+    with pytest.raises(UqsError, match="does not load .qetl.metrics"):
+        job_state.of_job({"error": "this process does not load .qetl.metrics", "jobs": []}, None)
+
+
+def test_parse_refuses_what_is_not_a_snapshot():
+    with pytest.raises(UqsError, match="did not answer with a job snapshot"):
+        job_state.parse("not json")
+    with pytest.raises(UqsError, match="not with a job snapshot"):
+        job_state.parse("[1]")
+    assert job_state.parse(json.dumps(SNAPSHOT))["process"] == "demo_deals_backfill1"
+
+
+def _run(args):
     from uqs.cli import entry
-    from uqs.cli.job import progress
+
+    return CliRunner().invoke(entry.app, args)
+
+
+def test_progress_state_and_attachment_state_agree_on_the_same_record(monkeypatch):
+    """Rows the gateway computed, the live process's snapshot and an attachment's answer
+    all go through one renderer and one document shape, so the record is the same."""
+    from uqs.cli.connector import attachment_state
+    from uqs.cli.job import progress, state
 
     monkeypatch.setattr(progress, "_proc_port", lambda *_: 1)
-    monkeypatch.setattr(progress.runtime, "query", lambda *a, **k: ROWS)
     monkeypatch.setattr(progress, "q_password", lambda _: "x")
-    out = CliRunner().invoke(entry.app, ["job", "progress", "--json"])
-    assert out.exit_code == 0, out.output
-    assert '"windows_left": 3.0' in out.stdout
-    text = CliRunner().invoke(entry.app, ["job", "progress"])
-    assert text.exit_code == 0 and "windows left: 3" in text.output
+    monkeypatch.setattr(state, "_proc_port", lambda *_: 1)
+    monkeypatch.setattr(state, "q_password", lambda _: "x")
+    monkeypatch.setattr(state.job_state, "procname", lambda job: "demo_deals_backfill1")
+    # one `runtime`, asked two ways: the gateway's progress expression, the process's snapshot
+    monkeypatch.setattr(
+        state.runtime,
+        "query",
+        lambda expr, *a, **k: json.dumps(SNAPSHOT) if expr == job_state.SNAPSHOT else [RECORD],
+    )
+
+    class Ipc:
+        def call(self, endpoint, op, request):
+            assert (op, endpoint.local, endpoint.procname) == ("job_state", True, "pub1")
+            return {**SNAPSHOT, "jobs": [RECORD], "counters": SNAPSHOT["counters"][:1]}
+
+    att = type("Att", (), {"publisher": type("P", (), {"procname": "pub1"})()})()
+    monkeypatch.setattr(attachment_state.config, "load", lambda name: att)
+    monkeypatch.setattr(
+        attachment_state.planning, "publisher_port", lambda a, root: type("Pp", (), {"port": 5})()
+    )
+    monkeypatch.setattr(attachment_state.service, "ipc_for", lambda a: Ipc())
+
+    a = _run(["job", "progress", "--json"])
+    b = _run(["job", "state", "demo_deals_backfill", "--json"])
+    c = _run(["job", "attachment", "state", "mine", "--json"])
+    for out in (a, b, c):
+        assert out.exit_code == 0, out.output
+    assert json.loads(a.stdout)["jobs"] == json.loads(b.stdout)["jobs"] == [RECORD]
+    assert json.loads(c.stdout)["jobs"] == [RECORD]
+    assert json.loads(c.stdout)["attachment"] == "mine"
+    text = _run(["job", "state", "demo_deals_backfill"])
+    assert text.exit_code == 0 and "running" in text.output and "0.5" in text.output
+
+
+def test_state_of_a_job_the_process_has_not_counted_is_refused(monkeypatch):
+    from uqs.cli.job import state
+
+    monkeypatch.setattr(state, "_proc_port", lambda *_: 1)
+    monkeypatch.setattr(state, "q_password", lambda _: "x")
+    monkeypatch.setattr(state.job_state, "procname", lambda job: "p1")
+    monkeypatch.setattr(state.runtime, "query", lambda *a, **k: json.dumps(SNAPSHOT))
+    errors = []
+    monkeypatch.setattr(
+        shared, "log", type("L", (), {"error": lambda self, m, *a: errors.append(m.format(*a))})()
+    )
+    out = _run(["job", "state", "nope"])
+    assert out.exit_code != 0 and "counted nothing for nope" in errors[0]
