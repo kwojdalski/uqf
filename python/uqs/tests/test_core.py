@@ -322,7 +322,9 @@ def test_clean_is_refused_while_an_attached_backfill_runs(fake_paths, monkeypatc
     state = runs.status_dir(fake_paths) / "attached" / "demo_att-0123456789ab"
     state.mkdir(parents=True)
     owner = {"destination": "0123456789ab", "worker": "demo_backfill", "pid": 4242}
-    monkeypatch.setattr(backfill_status, "_owners", lambda attachment: [owner])
+    monkeypatch.setattr(
+        backfill_status, "active", lambda attachment: [{**owner, "unreadable": False}]
+    )
     with pytest.raises(UqsError, match=r"an attached backfill is running \(demo_att-0123456789ab"):
         stack_clean.clean(fake_paths)
     assert state.is_dir()

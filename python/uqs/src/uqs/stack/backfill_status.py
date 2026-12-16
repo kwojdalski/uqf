@@ -79,16 +79,6 @@ def active(attachment: str, root: Path | None = None) -> list[dict[str, Any]]:
     return found
 
 
-def _owners(attachment: str, identity: str) -> list[dict[str, Any]]:
-    """The live owner records of `attachment`'s runs into `identity`, and those too
-    unreadable to say which destination they run into: a run that may be going."""
-    try:
-        records = active(attachment)
-    except UqsError:  # a name that is not an attachment's has no records
-        return []
-    return [o for o in records if o["unreadable"] or str(o.get("destination")) == identity]
-
-
 def _latest_logs(state: Path) -> dict[str, Path]:
     """Each worker's newest log in `state`, by the `<worker>-<stamp>.log` it is named:
     one destination can hold runs of several workers, and each has its own outcome.
@@ -106,7 +96,12 @@ def _rows_of(state: Path) -> list[dict[str, Any]]:
     failure (STACKA-17); one row with no outcome when nothing has logged there."""
     attachment, _, identity = state.name.rpartition("-")
     latest = _latest_logs(state)
-    owners = _owners(attachment, identity)
+    try:
+        records = active(attachment)
+    except UqsError:  # a name that is not an attachment's has no records
+        records = []
+    # an unreadable record cannot say which destination it runs into: a run that may be going
+    owners = [o for o in records if o["unreadable"] or str(o.get("destination")) == identity]
     workers = sorted(set(latest) | {str(o.get("worker", "")) for o in owners}) or [""]
     return [
         _row(
