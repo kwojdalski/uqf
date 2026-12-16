@@ -36,7 +36,7 @@
 
 .qt.qetl.job.bounded.state.lock_wait.test_a_wait_that_times_out_reports_as_it_waits_and_when_it_gives_up:{[t]
     path:.qt.qetl.job.bounded.state.lock_wait.plant[`wait_report;.z.i;string .z.h];
-    r:.qt.qetl.job.bounded.state.lock_wait.reporting[path;{.qetl.job.bounded.state.take_lock_at[x;0D00:00:00.3;.z.i]}];
+    r:.qt.qetl.job.bounded.state.lock_wait.reporting[path;{.qetl.job.bounded.state.take_lock_file[x;0D00:00:00.3;.z.i]}];
     .qunit.assertTrue[not first r;"a live holder is not broken, so the take times out"];
     .qunit.assertTrue[(last r) like "ledger lock: could not take the lock*";"with the timeout's own message"];
     ev:.qt.qetl.job.bounded.state.lock_wait.said@\:`event;
@@ -53,7 +53,7 @@
     path:.qt.qetl.job.bounded.state.lock_wait.plant[`wait_took;.z.i;string .z.h];
     / The holder lets go the moment the waiter first reports, as a writer finishing its window would.
     let_go:{[path;text;f] .qt.qetl.job.bounded.state.lock_wait.said,:enlist f; if[`waiting=f`event; .qetl.job.bounded.state.rm_lock path]}[path];
-    r:.qt.qetl.job.bounded.state.lock_wait.reporting[path;{[let_go;p] .qetl.job.bounded.state.lock_say:let_go; .qetl.job.bounded.state.take_lock_at[p;0D00:00:05;.z.i]}[let_go]];
+    r:.qt.qetl.job.bounded.state.lock_wait.reporting[path;{[let_go;p] .qetl.job.bounded.state.lock_say:let_go; .qetl.job.bounded.state.take_lock_file[p;0D00:00:05;.z.i]}[let_go]];
     .qunit.assertTrue[first r;"the take succeeds once the holder lets go"];
     .qunit.assertEquals[.qt.qetl.job.bounded.state.lock_wait.said@\:`event;`waiting`took;"it said it was waiting, then that it took the lock"];
     .qunit.assertEquals[(last .qt.qetl.job.bounded.state.lock_wait.said)`holder;"this process";"the lock is now this process's"];
@@ -62,7 +62,7 @@
 .qt.qetl.job.bounded.state.lock_wait.test_an_uncontended_take_says_nothing:{[t]
     path:.qt.qetl.job.bounded.state.lock_wait.path[`wait_quiet];
     .qetl.job.bounded.state.rm_lock path;
-    r:.qt.qetl.job.bounded.state.lock_wait.reporting[path;{.qetl.job.bounded.state.take_lock_at[x;0D00:00:01;.z.i]}];
+    r:.qt.qetl.job.bounded.state.lock_wait.reporting[path;{.qetl.job.bounded.state.take_lock_file[x;0D00:00:01;.z.i]}];
     .qunit.assertTrue[first r;"the lock is free, so it is taken"];
     .qunit.assertEquals[count .qt.qetl.job.bounded.state.lock_wait.said;0;"and nothing is reported: only a wait is"];
     .qetl.job.bounded.state.rm_lock path};
@@ -72,7 +72,7 @@
     .qetl.job.bounded.state.op:"uqs data compress";
     path:.qt.qetl.job.bounded.state.lock_wait.path[`lock_op];
     .qetl.job.bounded.state.rm_lock path;
-    .qetl.job.bounded.state.take_lock_at[path;0D;.z.i];
+    .qetl.job.bounded.state.take_lock_file[path;0D;.z.i];
     .qetl.job.bounded.state.op:saved;
     .qunit.assertEquals[(.qetl.job.bounded.state.read_owner path)`op;"uqs data compress";"the owner record names the operation"];
     .qunit.assertTrue[(.qetl.job.bounded.state.owner_desc path) like "*(uqs data compress)";"and a waiter's description of the holder says it"];
@@ -100,3 +100,9 @@
     f:`event`path`holder`waited`remaining!(`waiting;"/x.write.lock";"pid 1";0D00:00:01;0D00:09:59);
     .qunit.assertEquals[.qetl.job.bounded.state.lock_say["waiting for a lock another process holds";f];::;
         "it logs, and a missing or failing log is trapped, so a report can never end a wait in an error"]};
+
+/ #3088 ETL-10: _at is a position in time, so the lock functions that take a path say _file.
+.qt.qetl.job.bounded.state.lock_wait.test_the_path_lock_functions_say_file_not_at:{[t]
+    names:key `.qetl.job.bounded.state;
+    .qunit.assertTrue[all `take_lock_file`release_lock_file in names;"take_lock_file and release_lock_file are defined"];
+    .qunit.assertTrue[not any `take_lock_at`release_lock_at in names;"the _at spellings are gone"]};

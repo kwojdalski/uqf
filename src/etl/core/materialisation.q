@@ -789,7 +789,7 @@
     w:as_of&0Np^w;
     select range_from, range_to from .qetl.coverage.claims_recorded[ds;part;version;as_of] where recorded_at<=w}
 
-/ Private: the current claims with their recorded_at and touched - what claims reads, before it drops them. Named for what it adds, not "_at": that suffix is an as-of instant (valid_at) or a path (take_lock_at), and this takes an as_of like claims does.
+/ Private: the current claims with their recorded_at and touched - what claims reads, before it drops them. Named for what it adds, not "_at": that suffix is an as-of instant (valid_at) or a path (take_lock_file), and this takes an as_of like claims does.
 / @private
 .qetl.coverage.claims_recorded:{[ds;part;version;as_of]
     t:.qetl.coverage.read_disk[];

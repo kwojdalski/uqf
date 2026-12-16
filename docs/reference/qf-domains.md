@@ -109,6 +109,25 @@ namespace). Two error-message prefixes changed with their namespaces:
 `qasof.lookup: ...` is now `asof.lookup: ...` and `qopt: t must be >= 0` is now
 `options: t must be >= 0`.
 
+## The three book shapes behind a `quotes` parameter
+
+A parameter named `quotes` takes one of three shapes. The function's
+`@param quotes` line says which, and a shape check up front
+(`require_depth_quotes`, `require_cols`) refuses the wrong one by name rather
+than returning nulls (#3088 QF5).
+
+  | Shape                 | Columns                                                                                                                                                                    | Taken by                                     |
+  | ---                   | ---                                                                                                                                                                        | ---                                          |
+  | depth quotes          | `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes` (vector columns) | the microstructure, cross, attribution and data-quality functions; `.qf.util.require_depth_quotes` |                                              |
+  | mid quotes            | `sym`time`mid`                                                                                                                                                             | `markout_at_horizons` and its `_within` form |
+  | top of book per venue | `time`sym`venue`bid`ask`bsize`asize` (scalar columns, the plant's `quote` table)                                                                                           | `venue_quality`                              |
+
+`book.q` reshapes a wide or mis-typed table into the depth shape. The
+top-of-book `bsize`/`asize` are the plant's persisted column names; the depth
+shape's `bid_sizes`/ `ask_sizes` are vectors. They are different quantities (one
+level, or a ladder), so the two spellings stay. Unifying the three shapes into
+one is a design change and is not made here.
+
 ## PeachQ
 
 kdb+ 4.0 cannot switch into a nested context (nor could PeachQ before v0.89),

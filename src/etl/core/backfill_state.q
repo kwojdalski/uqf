@@ -405,7 +405,7 @@
 .qetl.job.bounded.state.release_lock:{[worker]
     if[.qetl.job.bounded.state.locks_lifted; :.qetl.job.bounded.state.lock_path worker];
     path:.qetl.job.bounded.state.lock_path[worker];
-    @[.qetl.job.bounded.state.release_lock_at[path;];.z.i;{0b}];
+    @[.qetl.job.bounded.state.release_lock_file[path;];.z.i;{0b}];
     .[{.qetl.log.ch.dbg[`lifecycle;y;(enlist[`worker]!enlist x),z]};(worker;"lock released";enlist[`path]!enlist path);::];
     path}
 
@@ -480,8 +480,8 @@
 /   this one takes it for
 / @return path
 / @throws error when the lock cannot be taken within wait
-/ @eg .qetl.job.bounded.state.release_lock_at[;.z.i] .qetl.job.bounded.state.take_lock_at["/tmp/uqf_eg_take.lock";0D00:00:01;.z.i]  ->  1b
-.qetl.job.bounded.state.take_lock_at:{[path;wait;pid]
+/ @eg .qetl.job.bounded.state.release_lock_file[;.z.i] .qetl.job.bounded.state.take_lock_file["/tmp/uqf_eg_take.lock";0D00:00:01;.z.i]  ->  1b
+.qetl.job.bounded.state.take_lock_file:{[path;wait;pid]
     w:(.z.p;.z.p+wait;0Np); / started, deadline, last report: a wait is reported by lock_wait.q, when loaded (#3076)
     / Each pass forks (try_take's rename, lock_is_stale's two ps, the sleep), so the
     / sleep doubles from 10ms to a twentieth of the wait, at most 250ms: a backfill
@@ -510,18 +510,18 @@
     / the holder went in with the lock (try_take), so a dead one's is broken, never waited on (#2679)
     path}
 
-/ Give up a lock take_lock_at took for pid - and only that one. A lock
+/ Give up a lock take_lock_file took for pid - and only that one. A lock
 / already gone is not an error (a holder that died was broken, and is not
 / this caller); a lock held by anyone else is, and is left in place.
 / @param path the lock directory
 / @param pid the holder it was taken for
 / @return 1b when this call removed it, 0b when it was already gone
 / @throws error when the lock is held by another process or host
-/ @eg .qetl.job.bounded.state.release_lock_at["/tmp/uqf_eg_nonexistent.lock";.z.i]  ->  0b
-.qetl.job.bounded.state.release_lock_at:{[path;pid]
+/ @eg .qetl.job.bounded.state.release_lock_file["/tmp/uqf_eg_nonexistent.lock";.z.i]  ->  0b
+.qetl.job.bounded.state.release_lock_file:{[path;pid]
     if[()~key hsym `$path; :0b];
     if[not .qetl.job.bounded.state.owned_by[.qetl.job.bounded.state.read_owner path;pid];
-        .qetl.job.bounded.state.refuse["release_lock_at: left in place - held by ",(.qetl.job.bounded.state.owner_desc[path]),
+        .qetl.job.bounded.state.refuse["release_lock_file: left in place - held by ",(.qetl.job.bounded.state.owner_desc[path]),
          ", not pid ",string["j"$pid]," on ",string[.z.h],", at ",path]];
     .qetl.job.bounded.state.rm_lock[path];
     1b}
@@ -539,11 +539,11 @@
 / @throws error when the lock cannot be taken within wait
 / @eg .qetl.job.bounded.state.with_lock_within["/tmp/uqf_eg.lock";0D00:00:01;{[n] n};enlist 1]  ->  1
 .qetl.job.bounded.state.with_lock_within:{[path;wait;f;args]
-    .qetl.job.bounded.state.take_lock_at[path;wait;.z.i];
+    .qetl.job.bounded.state.take_lock_file[path;wait;.z.i];
     r:@[{[fa] (1b; (fa 0) . fa 1)};(f;args);{[e] (0b;e)}];
     / only this call's own lock: one broken as stale and taken by another meanwhile is theirs (#3106). f's own
     / error comes first; a lock lost under a body that finished is an error of its own
-    g:@[{(1b;.qetl.job.bounded.state.release_lock_at[x;.z.i])};path;{(0b;x)}];
+    g:@[{(1b;.qetl.job.bounded.state.release_lock_file[x;.z.i])};path;{(0b;x)}];
     if[not first r; 'last r];
     if[not first g; 'last g];
     last r}

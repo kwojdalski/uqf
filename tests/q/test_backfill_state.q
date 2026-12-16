@@ -301,27 +301,27 @@
 .qt.qetl.job.bounded.state.held_for:{[nm] p:.qetl.job.bounded.state.file_lock_path nm; system"rm -rf ",p; p}
 
 .qt.qetl.job.bounded.state.test_a_lock_taken_for_a_live_process_blocks_a_writer:{[t]
-    p:.qetl.job.bounded.state.take_lock_at[.qt.qetl.job.bounded.state.held_for[`for_live];0D;1];
+    p:.qetl.job.bounded.state.take_lock_file[.qt.qetl.job.bounded.state.held_for[`for_live];0D;1];
     .qunit.assertEquals["j"$(.qetl.job.bounded.state.read_owner p)`pid;1;"the owner is the process it was taken for"];
     .qunit.assertThrows[.qetl.job.bounded.state.with_lock_within[;0D00:00:00.05;{x};enlist 1];p;
         "*held by pid 1 on*";"its holder is alive, so a writer waits and gives up"];
-    .qunit.assertEquals[.qetl.job.bounded.state.release_lock_at[p;1];1b;"and its holder releases it"]};
+    .qunit.assertEquals[.qetl.job.bounded.state.release_lock_file[p;1];1b;"and its holder releases it"]};
 
 .qt.qetl.job.bounded.state.test_a_lock_taken_for_a_process_that_died_is_broken:{[t]
-    p:.qetl.job.bounded.state.take_lock_at[.qt.qetl.job.bounded.state.held_for[`for_dead];0D;.qt.qetl.job.bounded.state.dead_pid];
+    p:.qetl.job.bounded.state.take_lock_file[.qt.qetl.job.bounded.state.held_for[`for_dead];0D;.qt.qetl.job.bounded.state.dead_pid];
     .qunit.assertEquals[.qetl.job.bounded.state.with_lock_within[p;0D00:00:01;{x+1};enlist 41];42;
         "a migration killed while holding the root's lock does not wedge the next writer"];
     .qunit.assertTrue[()~key hsym `$p;"and the writer released it"]};
 
-.qt.qetl.job.bounded.state.test_release_lock_at_leaves_another_holders_lock:{[t]
-    p:.qetl.job.bounded.state.take_lock_at[.qt.qetl.job.bounded.state.held_for[`for_other];0D;1];
-    .qunit.assertThrows[.qetl.job.bounded.state.release_lock_at[;.z.i];p;
-        "release_lock_at: left in place - held by*";"releasing for the wrong pid is refused"];
+.qt.qetl.job.bounded.state.test_release_lock_file_leaves_another_holders_lock:{[t]
+    p:.qetl.job.bounded.state.take_lock_file[.qt.qetl.job.bounded.state.held_for[`for_other];0D;1];
+    .qunit.assertThrows[.qetl.job.bounded.state.release_lock_file[;.z.i];p;
+        "release_lock_file: left in place - held by*";"releasing for the wrong pid is refused"];
     .qunit.assertTrue[not ()~key hsym `$p;"and the holder's lock is left in place"];
-    .qetl.job.bounded.state.release_lock_at[p;1]};
+    .qetl.job.bounded.state.release_lock_file[p;1]};
 
 .qt.qetl.job.bounded.state.test_releasing_a_lock_already_gone_is_not_an_error:{[t]
-    .qunit.assertEquals[.qetl.job.bounded.state.release_lock_at[.qt.qetl.job.bounded.state.held_for[`for_gone];.z.i];0b;"nothing to release"]};
+    .qunit.assertEquals[.qetl.job.bounded.state.release_lock_file[.qt.qetl.job.bounded.state.held_for[`for_gone];.z.i];0b;"nothing to release"]};
 
 .qt.qetl.job.bounded.state.test_a_dead_holder_named_in_another_case_of_this_host_is_broken:{[t]
     / .z.h is lower-case on macOS, gethostname() need not be (#726): a
@@ -351,12 +351,12 @@
     .qetl.job.bounded.state.rm_lock path;
     / the body outlives its lock: broken as stale, and taken by a live other
     other:"J"$first system"ps -o ppid= -p ",string .z.i;
-    f:{[path;other;x] .qetl.job.bounded.state.rm_lock path; .qetl.job.bounded.state.take_lock_at[path;0D;other]; `done}[path;other];
-    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_within[path;0D00:00:01;f;];enlist 0;"release_lock_at: left in place - held by*";"a lock lost under a finished body is an error of its own"];
+    f:{[path;other;x] .qetl.job.bounded.state.rm_lock path; .qetl.job.bounded.state.take_lock_file[path;0D;other]; `done}[path;other];
+    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_within[path;0D00:00:01;f;];enlist 0;"release_lock_file: left in place - held by*";"a lock lost under a finished body is an error of its own"];
     .qunit.assertTrue[not ()~key hsym `$path;"and the other process's lock is left in place"];
     .qetl.job.bounded.state.rm_lock path;
     / the body's own error comes first
-    g:{[path;other;x] .qetl.job.bounded.state.rm_lock path; .qetl.job.bounded.state.take_lock_at[path;0D;other]; '"body failed"}[path;other];
+    g:{[path;other;x] .qetl.job.bounded.state.rm_lock path; .qetl.job.bounded.state.take_lock_file[path;0D;other]; '"body failed"}[path;other];
     .qunit.assertThrows[.qetl.job.bounded.state.with_lock_within[path;0D00:00:01;g;];enlist 0;"body failed";"the body's error is the one thrown"];
     .qunit.assertTrue[not ()~key hsym `$path;"and still the other's lock stays"];
     .qetl.job.bounded.state.rm_lock path;
@@ -695,10 +695,10 @@
     .qunit.assertFalse[alive;"a zombie has exited: it runs nothing and holds nothing"];
     .qunit.assertTrue[taken;"so the lock it left is broken and retaken"]};
 
-.qt.qetl.job.bounded.state.test_release_lock_at_leaves_a_lock_of_this_pid_in_another_pid_space:{[t]
+.qt.qetl.job.bounded.state.test_release_lock_file_leaves_a_lock_of_this_pid_in_another_pid_space:{[t]
     / another container on this hostname whose worker has this process's pid number
     path:.qt.qetl.job.bounded.state.plant_spaced[`lock_twin;.z.i;"boot-b/pid:[2]"];
-    .qunit.assertThrows[.qt.qetl.job.bounded.state.in_space["boot-a/pid:[1]";.qetl.job.bounded.state.release_lock_at[;.z.i]];path;
+    .qunit.assertThrows[.qt.qetl.job.bounded.state.in_space["boot-a/pid:[1]";.qetl.job.bounded.state.release_lock_file[;.z.i]];path;
         "*in another pid space (boot-b*";"its lock is not this process's to remove"];
     .qunit.assertTrue[not ()~key hsym `$path;"and it is left in place"];
     .qetl.job.bounded.state.rm_lock path};
@@ -719,7 +719,7 @@
 .qt.qetl.job.bounded.state.test_a_lock_that_cannot_be_made_is_an_error_not_a_holder:{[t]
     d:"build/test-status/readonly";
     system"rm -rf ",d; system"mkdir -p ",d; system"chmod 555 ",d;
-    take:@[.qetl.job.bounded.state.take_lock_at[;0D00:00:01;.z.i];d,"/ro.lock";{[e] e}];
+    take:@[.qetl.job.bounded.state.take_lock_file[;0D00:00:01;.z.i];d,"/ro.lock";{[e] e}];
     held:@[{setenv[`UQF_STATUS_DIR;x]; r:.qetl.job.bounded.state.clear_checkpoint_locked[`ro_worker;0b]; setenv[`UQF_STATUS_DIR;"build/test-status"]; r};
         d;{[e] setenv[`UQF_STATUS_DIR;"build/test-status"]; e}];
     system"chmod 755 ",d; system"rm -rf ",d;
@@ -749,7 +749,7 @@
 / lock or one a process on another host holds included - and, for the first, contradicted its own hint.
 .qt.qetl.job.bounded.state.test_a_timed_out_wait_says_of_the_holder_only_what_is_known:{[t]
     wait:{[w;plant] p:.qetl.job.bounded.state.lock_path w; .qetl.job.bounded.state.rm_lock p; plant[w];
-        e:@[.qetl.job.bounded.state.take_lock_at[;0D00:00:00.05;.z.i];p;{[e] e}];
+        e:@[.qetl.job.bounded.state.take_lock_file[;0D00:00:00.05;.z.i];p;{[e] e}];
         .qetl.job.bounded.state.rm_lock p; e};
     ownerless:wait[`lock_wait_none;{[w] system"mkdir -p ",.qetl.job.bounded.state.lock_path w}];
     foreign:wait[`lock_wait_far;{[w] .qt.qetl.job.bounded.state.plant_lock[w;999999;"some-other-host"]}];
@@ -790,7 +790,7 @@
 .qt.qetl.job.bounded.state.test_a_failed_owner_write_is_an_error_not_a_holder:{[t]
     real:.qetl.job.bounded.state.write_owner_as;
     `.qetl.job.bounded.state.write_owner_as set {[p;i] '"/x/owner. OS reports: No space left on device"};
-    take:@[.qetl.job.bounded.state.take_lock_at[;0D00:00:01;.z.i];.qetl.job.bounded.state.file_lock_path[`ledger_full];{[e] e}];
+    take:@[.qetl.job.bounded.state.take_lock_file[;0D00:00:01;.z.i];.qetl.job.bounded.state.file_lock_path[`ledger_full];{[e] e}];
     `.qetl.job.bounded.state.write_owner_as set real;
     .qunit.assertTrue[take like "lock: cannot write a lock's owner record - is the disk full?*";
         "refused at once, by name, not waited on as a live holder"];
