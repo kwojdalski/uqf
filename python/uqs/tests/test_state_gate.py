@@ -58,16 +58,6 @@ ALLOWED: dict[str, str] = {
         "flock on the stack's schema file or sort.csv itself, not beside it: a "
         "sibling lock would drop a new file into the stack's directory (#2909)"
     ),
-    "stack/generated.py:<module>": "imports fcntl for file_lock (below)",
-    "stack/generated.py:write_text": (
-        "the generated-file writer every stack/* config goes through; generated.py "
-        "is changed by open PR #3298 - follow-up: delegate to state.write_atomic"
-    ),
-    "stack/generated.py:file_lock": (
-        "the lifecycle lock and TREE_LOCK, raising StackBusy (the frontend's 409); "
-        "open PR #3298 - follow-up: delegate to state.locked(reentrant=True)"
-    ),
-    "stack/generated.py:_taken": "file_lock's non-blocking try (above)",
     "stack/odbc_home.py:_write_config": (
         "etc/ and env.sh of a version being staged in a fresh folder, shared only "
         "once the folder is renamed into place (install)"
@@ -146,8 +136,7 @@ def _refused(node: ast.AST, owned: bool) -> str:
         return f"Path.{attr}"
     if not owned:
         return ""
-    # generated.write_text is the stack's own atomic writer (ALLOWED below)
-    helper = isinstance(owner, ast.Name) and owner.id in ("state", "generated")
+    helper = isinstance(owner, ast.Name) and owner.id == "state"
     if attr in ("write_text", "write_bytes") and not helper:
         return attr
     if isinstance(owner, ast.Name) and (owner.id, attr) == ("os", "open"):

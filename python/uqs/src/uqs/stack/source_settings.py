@@ -28,10 +28,11 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs import state
 from uqs.generated import q_facts
 from uqs.model.qnames import credential_var
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import generated, redact
+from uqs.stack import redact
 from uqs.stack.env import build_env
 
 #: The file, in each config layer.
@@ -271,8 +272,8 @@ def add_stub(
         return _stub(paths, app, source, transport, transports, dry_run)
     # Read and written under one lock, the file replaced whole (#3244): two
     # stubs at once each wrote back what it read, and one row was lost.
-    busy = f"another command is adding a source to {app}"
-    with generated.file_lock(app.parent / f".{SETTINGS_FILE}.lock", None, busy):
+    lock = app.parent / f".{SETTINGS_FILE}.lock"
+    with state.locked(lock, None, lock=lock, reentrant=True):
         return _stub(paths, app, source, transport, transports, dry_run)
 
 
@@ -295,7 +296,7 @@ def _stub(
     text = current.read_text(encoding="utf-8") if current else ",".join(COLUMNS) + "\n"
     if not text.endswith("\n"):
         text += "\n"
-    generated.write_text(app, f"{text}{source},{transport},{STUB},\n")
+    state.write_atomic(app, f"{text}{source},{transport},{STUB},\n")
     return f"added a {STUB} row for {source} to {app}{copied}"
 
 

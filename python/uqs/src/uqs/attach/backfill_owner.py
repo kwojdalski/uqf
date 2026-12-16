@@ -33,8 +33,8 @@ from typing import Any
 from uqs import state
 from uqs.attach import config
 from uqs.attach.config import AttachmentError
-from uqs.liveness import local_pid_space, process_gone
-from uqs.stack.backfill_status import OWNER_SUBDIR
+from uqs.liveness import local_pid_space
+from uqs.stack.backfill_status import OWNER_SUBDIR, active
 
 SUBDIR = OWNER_SUBDIR
 
@@ -81,22 +81,6 @@ def release(
     path.unlink(missing_ok=True)
 
 
-def _unreadable(record: dict[str, Any]) -> bool:
-    """`record` names no process and host this can judge: a truncated or hand-edited file,
-    or a pid of 0 or below, which names no process (#2983)."""
-    try:
-        return int(record["pid"]) <= 0 or not isinstance(record["host"], str)
-    except KeyError, TypeError, ValueError:
-        return True
-
-
-def _live(record: dict[str, Any]) -> bool:
-    if _unreadable(record):
-        return True  # a record this cannot read is not one it can prove dead
-    pid, host = int(record["pid"]), str(record["host"])
-    return not process_gone(host, pid, record.get("started"), record.get("pid_space"))
-
-
 def run_pid(record: dict[str, Any]) -> int:
     """The pid `record`'s run has, to signal - or AttachmentError when it names none a
     signal can go to: missing, not a number, 0 or negative (#2983)."""
@@ -111,26 +95,6 @@ def run_pid(record: dict[str, Any]) -> int:
             "gone, remove the record."
         )
     return pid
-
-
-def active(attachment: str, root: Path | None = None) -> list[dict[str, Any]]:
-    """The records naming a run that may still be going, each with its file."""
-    folder = config.directory(attachment, root) / SUBDIR
-    found: list[dict[str, Any]] = []
-    for path in sorted(folder.glob("*.owner.json")) if folder.is_dir() else []:
-        try:
-            record = json.loads(path.read_text())
-        except OSError, ValueError:
-            record = {}
-        if not isinstance(record, dict):
-            record = {}  # JSON null or a list: unreadable, so not provably dead
-        if _live(record):
-            # the worker is in the file's name, whatever the record holds (#3405 ATTACH3-7)
-            worker = path.name.removesuffix(".owner.json")
-            found.append(
-                {**record, "worker": worker, "file": str(path), "unreadable": _unreadable(record)}
-            )
-    return found
 
 
 def refuse_while_active(attachment: str, root: Path | None = None, *, then: str = "detach") -> None:

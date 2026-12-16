@@ -12,7 +12,7 @@ from uqf_frontend.catalog import QType
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import WriteTokenRequired
 from uqf_frontend.models.compare import CompareRequest, CompareResponse
-from uqf_frontend.routes.common import require_feature, require_target_access, run_policy
+from uqf_frontend.routes.common import require_feature, require_target_access
 
 
 def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], None]) -> None:
@@ -66,7 +66,6 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
         with request.app.state.workspaces.lease(side) as scope:
             for table in req.tables:
                 tbl = scope.catalog.table(table)
-                run_policy(request, table=tbl.name)
                 queries.build_filters(
                     tbl,
                     [

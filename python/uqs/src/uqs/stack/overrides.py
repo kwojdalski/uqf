@@ -8,9 +8,8 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-from uqs import portexpr
+from uqs import portexpr, state
 from uqs.paths import PACKAGE_DIR, UqsError, UqsPaths
-from uqs.stack import generated
 from uqs.stack.bundle_blocks import BundleError
 from uqs.stack.hosts import same_host
 
@@ -50,8 +49,8 @@ def locked(directory: Path) -> Iterator[None]:
     of one writing over the other's change (#3173). Beside the host file's
     real path (#3244): checkouts sharing it through a symlink share the lock."""
     directory = (directory / HOST_FILE.name).resolve().parent
-    busy = f"another command is changing the process overrides in {directory}"
-    with generated.file_lock(directory / ".process_overrides.lock", None, busy):
+    lock = directory / ".process_overrides.lock"
+    with state.locked(lock, None, lock=lock, reentrant=True):
         yield
 
 
@@ -173,7 +172,7 @@ def _write_rows(path: Path, rows: dict[tuple[str, str], str]) -> None:
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(["procname", "field", "value"])
     writer.writerows([proc, fld, value] for (proc, fld), value in rows.items())
-    generated.write_text(path, out.getvalue())
+    state.write_atomic(path, out.getvalue())
 
 
 def merge_bundle(

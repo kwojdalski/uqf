@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from uqs import state
 from uqs.paths import UqsPaths
 from uqs.stack import generated, runtime
 from uqs.stack.site_fields import process_csv_fields
@@ -80,10 +81,8 @@ def test_setenv_sh_is_replaced_whole(tmp_path, monkeypatch):
     paths = _paths(tmp_path)
     paths.torqdata.mkdir(parents=True)
     replaced: list[Path] = []
-    real = generated.os.replace
-    monkeypatch.setattr(
-        generated.os, "replace", lambda a, b: replaced.append(Path(b)) or real(a, b)
-    )
+    real = state.os.replace
+    monkeypatch.setattr(state.os, "replace", lambda a, b: replaced.append(Path(b)) or real(a, b))
     runtime.write_setenv(paths, 7000)
     assert replaced == [paths.generated_setenv]
     assert "export KDBBASEPORT=7000" in paths.generated_setenv.read_text()
