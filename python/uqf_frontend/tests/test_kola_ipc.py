@@ -476,15 +476,20 @@ def test_a_query_that_outruns_the_frontends_timeout_is_a_timeout_not_an_outage(q
         gw.call('{[x] system"sleep 3"; x}', 1)
 
 
-def test_a_fleet_call_leaves_no_connection_open(start_q):
-    """A per-call client parked its handle in an idle pool and was dropped in
-    a reference cycle: the socket stayed open until a full GC, and a process
-    holds only 16 on the community licence (O01)."""
+def test_a_fleet_call_leaves_at_most_one_pooled_connection_and_close_ends_it(start_q):
+    """O01: a per-call client dropped in a reference cycle kept its socket open
+    until a full GC, and a process holds only 16. The fleet's handles are pooled
+    now (#3587), one per process at most, and closed explicitly: reused calls do
+    not grow the count, and closing the fleet gives every handle back."""
     import gc
 
     def handles(port: int) -> int:
         # the counting client's own handle is in the count, the same each time
-        return KolaGateway(Settings(port=port)).call("{count key .z.W}", 0)
+        counter = KolaGateway(Settings(port=port))
+        try:
+            return counter.call("{count key .z.W}", 0)
+        finally:
+            counter.close()
 
     with start_q("-q") as port:
         gc.collect()
@@ -495,6 +500,8 @@ def test_a_fleet_call_leaves_no_connection_open(start_q):
             for _ in range(3):
                 assert fleet.one("rdb1", "{x}", 1).ok
             assert fleet.probe("localhost", port, "{x}", 1).ok
+            assert handles(port) == before + 1  # the one idle handle, reused by every call
+            fleet.close()
             assert handles(port) == before
         finally:
             gc.enable()
