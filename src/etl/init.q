@@ -145,6 +145,7 @@ if[not ()~key `:lib/unparse/unparse.q; system "l lib/unparse/unparse.q"];
 \l src/etl/core/bounded_run_ledger.q
 \l src/etl/core/bounded_pin.q
 \l src/etl/core/bounded_stop.q
+\l src/etl/core/bounded_metrics.q
 \l src/etl/core/bounded_outputs.q
 \l src/etl/core/twin.q
 \l src/etl/core/bounded_batching.q

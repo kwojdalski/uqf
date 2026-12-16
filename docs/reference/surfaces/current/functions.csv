@@ -424,6 +424,7 @@ qetl.job.bounded,init,function,2,worker run_spec
 qetl.job.bounded,init_body,function,2,worker run_spec
 qetl.job.bounded,initial_state,dict,,
 qetl.job.bounded,max_read_span_from_flags,function,1,opts
+qetl.job.bounded,metrics,dict,,
 qetl.job.bounded,namespace,function,1,worker
 qetl.job.bounded,no_failures,function,1,
 qetl.job.bounded,on_conflict,function,1,worker
@@ -499,6 +500,10 @@ qetl.job.bounded.deadline,start,function,1,worker
 qetl.job.bounded.deadline,use,function,2,who opts
 qetl.job.bounded.deadline,why,function,3,limit progress planned
 qetl.job.bounded.empty,why,function,3,worker p mode
+qetl.job.bounded.metrics,after,function,3,worker p ok
+qetl.job.bounded.metrics,counters,value,,
+qetl.job.bounded.metrics,publish,function,3,worker p final
+qetl.job.bounded.metrics,seen,dict,,
 qetl.job.bounded.once,conclude,function,2,ctx result
 qetl.job.bounded.once,limit,function,2,worker windows
 qetl.job.bounded.once,no_work_reason,function,1,worker
@@ -975,10 +980,13 @@ qetl.mapped.win,pairs,function,5,o parts syms venues clock
 qetl.mapped.win,reduce,function,5,method tau rows t0 t1
 qetl.mapped.win,rows_read,value,,
 qetl.mapped.win,windows,function,1,arg
+qetl.metrics,count_items,function,2,nm items
 qetl.metrics,declared,dict,,
 qetl.metrics,flush,function,1,
 qetl.metrics,gauge,function,3,jb nm v
+qetl.metrics,gauge_item,function,4,jb nm it v
 qetl.metrics,inc,function,3,jb nm n
+qetl.metrics,inc_item,function,4,jb nm it n
 qetl.metrics,period,value,,
 qetl.metrics,run_id,value,,
 qetl.metrics,sink,value,,

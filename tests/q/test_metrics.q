@@ -49,7 +49,7 @@
     .qetl.metrics.inc[`jb;`reordered_rows;2]; .qetl.metrics.inc[`ja;`withheld_batches;1];
     .qetl.metrics.flush[];
     r:first .qt.qetl.metrics.got;
-    .qunit.assertEquals[cols r;`sym`job`run_id`name`delta`current;"the plant's columns after time, which the plant stamps"];
+    .qunit.assertEquals[cols r;`sym`job`run_id`name`item`delta`current;"the plant's columns after time, which the plant stamps"];
     .qunit.assertEquals[cols .qetl.plant.job_metrics;`time,cols r;"and job_metrics is exactly that"];
     .qunit.assertEquals[(`ja`jb~asc r`job;distinct r`run_id);(1b;enlist .qetl.metrics.run_id);"a row per job, all of this run"]};
 
@@ -82,3 +82,20 @@
     .qetl.job.stream.withhold[`mj;`tbl;([] a:1 2 3);"plant contract refused: x";();3];
     .qunit.assertEquals[((.qetl.metrics.total`withheld_batches)-w0;(.qetl.metrics.total`withheld_rows)-r0;(.qetl.metrics.total`withheld_contract)-c0);1 3 1;
         "one batch, three rows, counted as a contract refusal"]};
+
+.qt.qetl.metrics.test_an_item_splits_a_counter_and_the_plain_counter_is_the_null_item:{[t]
+    `.qetl.metrics.sink set .qt.qetl.metrics.sink;
+    .qetl.metrics.inc_item[`j;`markout_excluded;`no_route;2]; .qetl.metrics.inc_item[`j;`markout_excluded;`bad_side;1]; .qetl.metrics.inc_item[`j;`markout_excluded;`no_route;3];
+    .qetl.metrics.inc[`j;`withheld_rows;4];
+    .qetl.metrics.flush[];
+    r:raze .qt.qetl.metrics.got;
+    .qunit.assertEquals[exec item!delta from r where name=`markout_excluded;`no_route`bad_side!5 1f;"deltas per item"];
+    .qunit.assertEquals[exec item from r where name=`withheld_rows;enlist `;"a plain counter has the null item"];
+    .qunit.assertThrows[{.qetl.metrics.inc_item[`j;`depth;`a;1]};();"*is a gauge, not a counter";"an item does not change the kind"]};
+
+.qt.qetl.metrics.test_a_gauge_keeps_a_value_per_item:{[t]
+    `.qetl.metrics.sink set .qt.qetl.metrics.sink;
+    .qetl.metrics.gauge_item[`j;`depth;`a;1]; .qetl.metrics.gauge_item[`j;`depth;`b;2];
+    .qetl.metrics.flush[];
+    r:raze .qt.qetl.metrics.got;
+    .qunit.assertEquals[exec item!current from r;`a`b!1 2f;"one series each"]};

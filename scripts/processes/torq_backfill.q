@@ -262,6 +262,19 @@
     .qetl.log.ch.info[`coverage;"coverage the hdb has not loaded yet - this run reloads it";(enlist[`worker]!enlist worker),`dataset`source_version!(cfg`dataset;v)];
     1b}
 
+/ The tickerplant handle the run's progress goes out on (#3602), or 0Ni.
+.qproc.backfill.h:0Ni
+
+/ Publish this run's progress to job_metrics when a tickerplant is reachable through .servers; otherwise the sink
+/ stays unset and the status file is the whole record. A bounded run is short, so this asks once at the start.
+/ @return 1b when the sink is wired
+.qproc.backfill.metrics_on:{[]
+    h:@[{.servers.gethandlebytype[x;`any]};.qtorq.tp_type;{0Ni}];
+    if[not $[-6h=type h; not null h; 0b]; :0b];
+    `.qproc.backfill.h set h;
+    .qetl.metrics.sink:{[rows] .qtorq.publish_reconnecting[`.qproc.backfill.h;`job_metrics;rows]};
+    1b}
+
 / Run the worker named on the command line, and report what it did.
 / .
 / Errors are caught and logged rather than thrown, so the process exits with
@@ -403,7 +416,10 @@
 .qtorq.connect_hdbs[];
 .qetl.log.ch.dbg[`ipc;"registering with discovery";()!()];
 {[t0]
+  / the tickerplant too, so a run's progress can be published (#3602); one that is not running is simply not reached
+  `.servers.CONNECTIONS set distinct (@[value;`.servers.CONNECTIONS;`symbol$()]),.qtorq.tp_type;
   .servers.startup[];
+  .qproc.backfill.metrics_on[];
   .qetl.log.ch.dbg[`ipc;"registered with discovery";
       `ms`servers!(.qtorq.elapsed_ms t0;count .servers.SERVERS)];
  }[.z.p];

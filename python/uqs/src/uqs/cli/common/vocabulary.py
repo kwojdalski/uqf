@@ -136,6 +136,7 @@ TERMS = (
         retired=("--deadline",),
     ),  # fmt: skip
     Term("a time range up to now", "--last", "duration", "seconds", retired=("--window",)),
+    Term("how far back a reading looks", "--since", "duration", "seconds"),
     Term("whether a source with no credential may run on its fixture", "--fixture", "flag"),
     Term(
         "what a write does with a row already there",
@@ -247,6 +248,7 @@ DOMAIN_VERBS = {
     "run": "run one unit of a job, then exit with its outcome",
     "preview": "fetch a feed's rows without publishing them",
     "gaps": "a job's missing ranges",
+    "progress": "what a job has counted lately, from the plant",
     "stranded": "fills a markout source's date_skew leaves unread",
     "audit": "one window across runs",
     "export": "write a record out for another machine",
