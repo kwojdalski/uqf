@@ -2965,3 +2965,4 @@ src/etl/workers/hdb_market_data_rebuild_backfill.q	.qpipe.job.hdb_market_data_re
 src/etl/workers/hdb_market_data_rebuild_backfill.q	.qpipe.job.hdb_market_data_rebuild_backfill.spec	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/sources/hdb_market_data_sources.q	.qpipe.source.hdb_market_data_sources.fixture	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/sources/hdb_market_data_sources.q	.qpipe.source.hdb_market_data_sources.query	test_normalized_rebuild.q,test_docstring_examples.q
+src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.partition_dates	test_normalized_rebuild.q

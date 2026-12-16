@@ -47,7 +47,14 @@
     r:.qetl.job.stream.normalizer.survivors[name;src;batch;h _ idx];
     (raze (l 0;r 0);raze (l 1;r 1))}
 
-/ Does the HDB hold a partition of `table` for `day`? A directory test on a local HDB; over IPC, rows (an empty partition cannot be told from a missing one there).
+/ The date partitions an HDB process holds: its own `date` list, which a partitioned HDB defines. A name of its own so a test can stand in for the process.
+/ @param h a handle to the HDB process
+/ @return the dates
+/ @eg .qetl.job.stream.normalizer.partition_dates
+.qetl.job.stream.normalizer.partition_dates:{[h] .qetl.source.ipc_call[h;{[x] date};enlist 0b]}
+
+/ Does the HDB hold a partition for `day`? A directory test of the table on a local HDB; over IPC, whether the date is among the partitions the HDB
+/ lists - so a source with no rows that day is not mistaken for a missing one.
 / @param h the HDB: its root as a file symbol, or a handle
 / @param table the source table
 / @param day the date
@@ -55,7 +62,7 @@
 / @eg .qetl.job.stream.normalizer.holds[`:/no/such/hdb;`trades;2026.01.02]  ->  0b
 .qetl.job.stream.normalizer.holds:{[h;table;day]
     if[-11h=type h; :any {[t;d] not ()~key ` sv d,t}[table] each exec dir from .qetl.source.local_parts[h;day;day]];
-    0<count .qetl.job.stream.normalizer.read[h;`table`columns`time!(table;enlist `sym;`time);`timestamp$day;`timestamp$day+1]}
+    day in .qetl.job.stream.normalizer.partition_dates h}
 
 / One date of a normalizer's canonical table, rebuilt from its source tables in the HDB.
 / @param name the normalizer

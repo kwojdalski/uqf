@@ -18,9 +18,16 @@
         ([] time:t+0D00:03:00.5 0D00:03:30.5 0D00:04:00.5; order_id:7 8 9j; sym:`EURUSD`EURUSD`GBPUSD; book:`b1`b1`b2; product:3#`spot; side:1 1 -1j;
             size:3e6 1e6 4e6; price:1.09 1.1 1.31; order_status:`filled`cancelled`filled))}
 
+.qt.qetl.normalizer_rebuild.beforeNamespace_isolate:{[]
+    setenv[`UQF_STATUS_DIR;"build/test-status-normalized-rebuild"];
+    system"mkdir -p build/test-status-normalized-rebuild";
+    }
+
 .qt.qetl.normalizer_rebuild.reads:()
 .qt.qetl.normalizer_rebuild.hidden:`symbol$()
 .qt.qetl.normalizer_rebuild.saved:()
+.qt.qetl.normalizer_rebuild.saved_dates:()
+.qt.qetl.normalizer_rebuild.dates:enlist 2026.10.09
 
 / A read over the tables above: the window on time, the syms asked for, the columns named. Each call is recorded.
 .qt.qetl.normalizer_rebuild.read:{[h;spec;a;b]
@@ -36,9 +43,15 @@
     `.qt.qetl.normalizer_rebuild.hidden set `symbol$();
     `.qt.qetl.normalizer_rebuild.saved set .qetl.job.stream.normalizer.read;
     `.qetl.job.stream.normalizer.read set .qt.qetl.normalizer_rebuild.read;
+    `.qt.qetl.normalizer_rebuild.saved_dates set .qetl.job.stream.normalizer.partition_dates;
+    `.qt.qetl.normalizer_rebuild.dates set enlist 2026.10.09;
+    `.qetl.job.stream.normalizer.partition_dates set {[h] .qt.qetl.normalizer_rebuild.dates};
     }
 
-.qt.qetl.normalizer_rebuild.tearDown_stub:{[] `.qetl.job.stream.normalizer.read set .qt.qetl.normalizer_rebuild.saved;}
+.qt.qetl.normalizer_rebuild.tearDown_stub:{[]
+    `.qetl.job.stream.normalizer.read set .qt.qetl.normalizer_rebuild.saved;
+    `.qetl.job.stream.normalizer.partition_dates set .qt.qetl.normalizer_rebuild.saved_dates;
+    }
 
 .qt.qetl.normalizer_rebuild.rebuilt:{[] .qetl.job.stream.normalizer.rebuild_date[`executions;0i;2026.10.09D00:00:00.000000000;2026.10.10D00:00:00.000000000]}
 
@@ -70,16 +83,19 @@
     .qt.qetl.normalizer_rebuild.rebuilt[];
     rd:.qt.qetl.normalizer_rebuild.reads;
     srcs:`trades`crypto_trades`orders;
-    .qunit.assertEquals[`long$ {[rd;s] sum s=rd[;0]}[rd] each srcs;4 3 4;"the presence of the table (a read only over IPC), the sym listing, and a read per sym, per source"];
+    .qunit.assertEquals[`long$ {[rd;s] sum s=rd[;0]}[rd] each srcs;3 2 3;"the sym listing and a read per sym, per source: the presence of the date is not a read of the table"];
     chunks:raze {[rd;s] rd[;2] where (s=rd[;0]) and 0<count each rd[;2]}[rd] each srcs;
     .qunit.assertEquals[asc chunks;asc (enlist each `EURUSD`GBPUSD`BTCUSD`EURUSD`GBPUSD);"each chunk names one sym"];
     .qunit.assertEquals[distinct count each chunks;enlist 1;"never two together"]};
 
-/ a declared source with no partition for the date refuses by name, rather than being replaced by its absence
-.qt.qetl.normalizer_rebuild.test_a_source_with_no_rows_for_the_date_is_refused_by_name:{[t]
+/ over IPC the HDB's own date list decides: a source with no rows that day passes, a date the HDB does not hold refuses
+.qt.qetl.normalizer_rebuild.test_over_ipc_an_empty_source_day_passes_and_a_missing_date_is_refused:{[t]
     `.qt.qetl.normalizer_rebuild.hidden set enlist `orders;
+    r:.qt.qetl.normalizer_rebuild.rebuilt[];
+    .qunit.assertEquals[count r;4;"orders holds no rows that day: a legitimately empty source, its fills are simply absent"];
+    `.qt.qetl.normalizer_rebuild.dates set enlist 2026.10.08;
     f:{.qetl.job.stream.normalizer.rebuild_date[`executions;0i;2026.10.09D00:00:00.000000000;2026.10.10D00:00:00.000000000]};
-    .qunit.assertThrows[f;::;"*source table orders of normalizer executions has no partition for 2026.10.09*";"names the table, the normalizer and the date"]};
+    .qunit.assertThrows[f;::;"*has no partition for 2026.10.09 in the HDB*";"a date the HDB lists no partition for is refused, naming the table and the date"]};
 
 .qt.qetl.normalizer_rebuild.test_a_window_that_is_not_one_date_is_refused:{[t]
     f:{.qetl.job.stream.normalizer.rebuild_date[`executions;0i;2026.10.09D00:00:00.000000000;2026.10.09D12:00:00.000000000]};
