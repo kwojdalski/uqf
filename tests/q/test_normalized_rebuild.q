@@ -30,6 +30,7 @@
 .qt.qetl.normalizer_rebuild.saved_io:()
 .qt.qetl.normalizer_rebuild.root:hsym `$"build/test-normalized-rebuild/hdb"
 .qt.qetl.normalizer_rebuild.fail_sym:`
+.qt.qetl.normalizer_rebuild.calls:()
 .qt.qetl.normalizer_rebuild.dates:enlist 2026.10.09
 
 / A read over the tables above: the window on time, the syms asked for, the columns named. Each call is recorded.
@@ -55,7 +56,9 @@
     system"mkdir -p build/test-normalized-rebuild/hdb";
     `.qt.qetl.normalizer_rebuild.saved_io set .qetl.io.default;
     `.qetl.io.default set .qetl.io.hdb[.qt.qetl.normalizer_rebuild.root;`time];
-    `.qetl.job.stream.normalizer.opened set (`symbol$())!();
+    `.qetl.io.streams set (`symbol$())!();
+    `.qetl.io.streamed set 0#.qetl.io.streamed;
+    `.qt.qetl.normalizer_rebuild.calls set ();
     .qetl.io.holding:`symbol$();
     }
 
@@ -75,7 +78,7 @@
 
 / The publish: commit what the fetch streamed, through the worker's own io manager.
 .qt.qetl.normalizer_rebuild.publish:{[name;marker]
-    ((.qetl.job.stream.normalizer.rebuild_io name)`write_keyed)[name;marker;`range_from`range_to`on_conflict!(.qt.qetl.normalizer_rebuild.from;.qt.qetl.normalizer_rebuild.to;`replace)]}
+    (.qetl.io.default`write_keyed)[name;marker;`range_from`range_to`on_conflict!(.qt.qetl.normalizer_rebuild.from;.qt.qetl.normalizer_rebuild.to;`replace)]}
 
 / The date as the HDB holds it, plain.
 .qt.qetl.normalizer_rebuild.read_date:{[name]
@@ -157,7 +160,7 @@
     `.qt.qetl.normalizer_rebuild.fail_sym set `GBPUSD;
     .qunit.assertThrows[.qt.qetl.normalizer_rebuild.fetch[;`hdb_executions_rebuild_backfill];`executions;"*read failed*";"the read of the third sym fails"];
     .qunit.assertEquals[.qt.qetl.normalizer_rebuild.read_date`executions;before;"the live date is as it was"];
-    .qunit.assertEquals[count .qetl.job.stream.normalizer.opened;0;"no stream is left open"];
+        .qunit.assertEquals[count .qetl.io.streams;0;"no stream is left open"];
     .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims .qt.qetl.normalizer_rebuild.root;0;"nor a claim"];
     .qunit.assertEquals[()~key hsym `$.qetl.io.staged[.qt.qetl.normalizer_rebuild.root;`new;.qt.qetl.normalizer_rebuild.day;`executions];1b;"nor staging"]};
 
@@ -170,6 +173,22 @@
     .qt.qetl.normalizer_rebuild.publish[`executions;m];
     .qetl.io.claim_give .qetl.io.claim_take[r;enlist `$"executions/*";0D;other];
     .qunit.assertTrue[1b;"after the commit the table is free"]};
+
+/ the deployment's reload hook is told once after a commit, through the writer's own finish, and nothing finished after an abort
+.qt.qetl.normalizer_rebuild.test_the_reload_hook_is_told_once_after_a_commit_and_not_after_an_abort:{[t]
+    `.qetl.io.default set .qetl.io.default,enlist[`on_ready]!enlist {[s] `.qt.qetl.normalizer_rebuild.calls set .qt.qetl.normalizer_rebuild.calls,enlist s; 1b};
+    .qt.qetl.normalizer_rebuild.publish[`executions;.qt.qetl.normalizer_rebuild.fetch[`executions;`hdb_executions_rebuild_backfill]];
+    .qunit.assertEquals[count .qt.qetl.normalizer_rebuild.calls;0;"a commit alone tells nobody: the run's finish does, as for any write"];
+    .qetl.io.finish .qetl.io.default;
+    .qunit.assertEquals[count .qt.qetl.normalizer_rebuild.calls;1;"the hook is called once"];
+    .qunit.assertEquals[(first .qt.qetl.normalizer_rebuild.calls)`finished`final;(1;1b);"told one date is finished, at the run's end"];
+    .qunit.assertTrue[(.qetl.io.due[`dirty`last!(0b;0Np);first .qt.qetl.normalizer_rebuild.calls;.z.p;0D])`act;"so the deployment reloads"];
+    `.qt.qetl.normalizer_rebuild.calls set ();
+    .qt.qetl.normalizer_rebuild.fetch[`executions;`hdb_executions_rebuild_backfill];
+    .qetl.io.finish .qetl.io.default;
+    .qunit.assertEquals[(first .qt.qetl.normalizer_rebuild.calls)`finished;0;"a stream never committed finishes nothing: the run's finish aborts it"];
+    .qunit.assertFalse[(.qetl.io.due[`dirty`last!(0b;0Np);first .qt.qetl.normalizer_rebuild.calls;.z.p;0D])`act;"so the deployment does not reload"];
+    .qunit.assertEquals[count .qetl.io.streams;0;"and no stream, claim or staging is left"]};
 
 / without the option a worker still gets the writer's refusal of a whole-date replace that would delete another partition's rows
 .qt.qetl.normalizer_rebuild.test_a_worker_without_spare_by_still_gets_the_refusal:{[t]
@@ -187,7 +206,7 @@
     .qunit.assertEquals[count .qt.qetl.normalizer_rebuild.read_date`executions;4;"orders holds no rows that day: a legitimately empty source, its fills are simply absent"];
     `.qt.qetl.normalizer_rebuild.dates set enlist 2026.10.08;
     .qunit.assertThrows[.qt.qetl.normalizer_rebuild.fetch[;`hdb_executions_rebuild_backfill];`executions;"*has no partition for 2026.10.09 in the HDB*";"a date the HDB lists no partition for is refused, naming the table and the date"];
-    .qunit.assertEquals[count .qetl.job.stream.normalizer.opened;0;"before a stream is opened"]};
+        .qunit.assertEquals[count .qetl.io.streams;0;"before a stream is opened"]};
 
 .qt.qetl.normalizer_rebuild.test_a_window_that_is_not_one_date_is_refused:{[t]
     f:{.qetl.job.stream.normalizer.rebuild_stream[`executions;`hdb_executions_rebuild_backfill;0i;2026.10.09D00:00:00.000000000;2026.10.09D12:00:00.000000000]};

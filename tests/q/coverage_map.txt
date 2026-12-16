@@ -2972,8 +2972,6 @@ src/etl/core/io_hdb_stream.q	.qetl.io.stream_commit	test_io_hdb_stream.q,test_no
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_open	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_spared	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_spared_syms	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
-src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.abort_stream	test_normalized_rebuild.q,test_docstring_examples.q
-src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.rebuild_io	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.rebuild_stream	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/workers/hdb_executions_rebuild_backfill.q	.qpipe.job.hdb_executions_rebuild_backfill.checkpoint	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/workers/hdb_executions_rebuild_backfill.q	.qpipe.job.hdb_executions_rebuild_backfill.cleanup	test_normalized_rebuild.q,test_docstring_examples.q
@@ -2986,3 +2984,7 @@ src/etl/workers/hdb_executions_rebuild_backfill.q	.qpipe.job.hdb_executions_rebu
 src/etl/workers/hdb_executions_rebuild_backfill.q	.qpipe.job.hdb_executions_rebuild_backfill.spec	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/sources/hdb_executions_sources.q	.qpipe.source.hdb_executions_sources.fixture	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/sources/hdb_executions_sources.q	.qpipe.source.hdb_executions_sources.query	test_normalized_rebuild.q,test_docstring_examples.q
+
+src/etl/core/io_hdb_stream.q	.qetl.io.stream_for	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
+src/etl/core/io_hdb_stream.q	.qetl.io.stream_settle	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
+src/etl/core/io_hdb_stream.q	.qetl.io.stream_drop	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q

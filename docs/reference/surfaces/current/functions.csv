@@ -316,9 +316,13 @@ qetl.io,stream_abort,function,1,id
 qetl.io,stream_append,function,2,id rows
 qetl.io,stream_commit,function,1,id
 qetl.io,stream_count,value,,
+qetl.io,stream_drop,function,1,root
+qetl.io,stream_for,function,3,root target day
 qetl.io,stream_open,function,3,root target day
+qetl.io,stream_settle,function,2,root upto
 qetl.io,stream_spared,function,4,id col spare sym
 qetl.io,stream_spared_syms,function,3,id col spare
+qetl.io,streamed,table,,
 qetl.io,streams,dict,,
 qetl.io,sym_locked,function,3,root f args
 qetl.io,sym_locked_within,function,4,root wait f args
@@ -732,16 +736,13 @@ qetl.job.stream.horizons.shared,members,table,,
 qetl.job.stream.horizons.shared,names,function,1,ref
 qetl.job.stream.horizons.shared,refresh,function,2,ref from
 qetl.job.stream.horizons.shared,trim,function,2,name now
-qetl.job.stream.normalizer,abort_stream,function,1,k
 qetl.job.stream.normalizer,def,function,1,name
 qetl.job.stream.normalizer,define,function,2,name decl
 qetl.job.stream.normalizer,defined,function,1,
 qetl.job.stream.normalizer,holds,function,3,h table day
 qetl.job.stream.normalizer,normalize,function,3,name src batch
-qetl.job.stream.normalizer,opened,dict,,
 qetl.job.stream.normalizer,partition_dates,function,1,h
 qetl.job.stream.normalizer,read,function,4,h spec range_from range_to
-qetl.job.stream.normalizer,rebuild_io,function,1,name
 qetl.job.stream.normalizer,rebuild_stream,function,5,name worker h range_from range_to
 qetl.job.stream.normalizer,refuse_replay,function,2,who decl
 qetl.job.stream.normalizer,registry,dict,,

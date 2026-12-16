@@ -7,7 +7,7 @@
 / .
 / HOW A DATE IS WRITTEN. The fetch streams the date a sym at a time into the HDB writer's staging area, holding the table's write claim (io_hdb_stream.q);
 / the publish phase commits it with the writer's atomic swap, inside the framework's coverage, version and run facts. At most one sym's rows are in
-/ memory; a reader sees the old date or the new. The io manager is this worker's own (.qetl.job.stream.normalizer.rebuild_io).
+/ memory; a reader sees the old date or the new. The process's own HDB writer does it, so its reload hook (on_ready) is told through flush and finish as for any write.
 / .
 / WHAT IT SPARES. `executions` is also filled by other workers, each as a partition of its own on `venue` (eq_fills_backfill's XNAS): the declared
 / spare_by column names it, and the rows of every partition another worker declares for the dataset, or has a coverage for, are carried over
@@ -33,7 +33,7 @@
     enlist `inputs`expected!(enlist[`executions]!enlist .qpipe.source.hdb_executions_sources.fixture[]; .qpipe.source.hdb_executions_sources.fixture[]))];
 
 .qetl.job.bounded.define[`hdb_executions_rebuild_backfill;
-    `source`outputs`width`transform`procname`note`target_key`window_column`align`twin_of`on_conflict`spare_by`io!
+    `source`outputs`width`transform`procname`note`target_key`window_column`align`twin_of`on_conflict`spare_by!
     (`hdb_executions_sources;enlist `executions;1D;`hdb_executions_rebuild;`hdb_executions_rebuild_backfill1;
      "bounded: rebuilds a date of executions from trades, crypto_trades and orders through the executions normalizer's own mappings, a sym at a time, replacing the date and sparing other workers' venue partitions";
-     .qpipe.source.hdb_executions_sources.row_key;`time;1D;`executions;`replace;`venue;.qetl.job.stream.normalizer.rebuild_io `executions)];
+     .qpipe.source.hdb_executions_sources.row_key;`time;1D;`executions;`replace;`venue)];

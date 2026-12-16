@@ -373,6 +373,8 @@
 / @private
 .qetl.io.write_hdb_keyed:{[root;partition_column;target;batch;opts]
     strategy:.qetl.io.require_strategy opts`on_conflict;
+    / a date its rebuild streamed (io_hdb_stream.q) is committed whole, whatever the batch (a marker) - before restore_retired, which sweeps staging
+    if[`range_from in key opts; if[not null sid:.qetl.io.stream_for[root;target;.qetl.io.days_of[root;opts`range_from]]; :.qetl.io.stream_commit sid]];
     .qetl.io.restore_retired[root;target];
     if[`append=strategy; :.qetl.io.write_hdb[root;partition_column;target;batch]];
     / Shaped even when empty: a `replace of a day the source has emptied
@@ -753,7 +755,8 @@
 / Private: every partition this root was written to.
 / @private
 .qetl.io.finish_hdb:{[root;ignored]
-    .qetl.io.finish_parts[root;distinct select dt, tbl from .qetl.io.touched where hdb_root=root]}
+    .qetl.io.stream_drop root;
+    .qetl.io.stream_settle[root;0Wd]+.qetl.io.finish_parts[root;distinct select dt, tbl from .qetl.io.touched where hdb_root=root]}
 
 / Private: the partitions of this root dated wholly before `upto` - every one
 / written, when it is 0Wp: a newest-first run's (window_order.q) - and how many
@@ -761,7 +764,7 @@
 / @private
 .qetl.io.flush_hdb:{[root;upto]
     before:$[0Wp=upto; 0Wd; .qetl.io.days_of[root;upto]];
-    n:.qetl.io.finish_parts[root;distinct select dt, tbl from .qetl.io.touched where hdb_root=root, dt<before];
+    n:.qetl.io.stream_settle[root;before]+.qetl.io.finish_parts[root;distinct select dt, tbl from .qetl.io.touched where hdb_root=root, dt<before];
     `finished`pending!(n;count distinct select dt, tbl from .qetl.io.touched where hdb_root=root)}
 
 \d .

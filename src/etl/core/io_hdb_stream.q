@@ -23,6 +23,38 @@
 .qetl.io.streams:(`symbol$())!()
 .qetl.io.stream_count:0
 
+/ The dates committed by a stream and not yet reported finished to the deployment: what flush and finish count, so its on_ready (the HDB reload) is told.
+.qetl.io.streamed:([] hdb_root:`symbol$(); dt:`date$(); tbl:`symbol$())
+
+/ The open stream of one date of a table, or ` when none.
+/ @param root the HDB root
+/ @param target the table
+/ @param day the date
+/ @return the stream's id, or `
+/ @eg .qetl.io.stream_for[`:/tmp/uqf_eg_stream;`market_data;2026.01.02]  ->  `
+.qetl.io.stream_for:{[root;target;day]
+    ids:key .qetl.io.streams;
+    ids:ids where {[r;t;d;i] s:first .qetl.io.streams i; (r~s`root) and (t=s`target) and d=s`day}[root;target;day] each ids;
+    $[count ids; first ids; `]}
+
+/ The streams committed since the last report, counted and forgotten: those wholly before `upto` (0Wd for all).
+/ @param root the HDB root
+/ @param upto a date
+/ @return how many
+/ @eg .qetl.io.stream_settle[`:/tmp/uqf_eg_stream;0Wd]  ->  0
+.qetl.io.stream_settle:{[root;upto]
+    n:count select from .qetl.io.streamed where hdb_root=root, dt<upto;
+    `.qetl.io.streamed set delete from .qetl.io.streamed where hdb_root=root, dt<upto;
+    n}
+
+/ Abort every stream still open on a root - what a run that failed between fetch and publish left.
+/ @param root the HDB root
+/ @return 1b
+/ @eg .qetl.io.stream_drop `:/tmp/uqf_eg_stream  ->  1b
+.qetl.io.stream_drop:{[root]
+    .qetl.io.stream_abort each key[.qetl.io.streams] where {[r;i] r~(first .qetl.io.streams i)`root}[root] each key .qetl.io.streams;
+    1b}
+
 / Open a stream for one date of a table.
 / @param root the HDB root, a file symbol
 / @param target the table
@@ -35,6 +67,8 @@
     if[not (first key rule)=`sym; '"stream: ",string[target]," is not sorted by sym first, so it cannot be written a sym at a time"];
     if[any not null 1_value rule; '"stream: ",string[target],"'s declared sort puts an attribute beyond sym's p# on a column: it needs a whole-partition sort"];
     .qetl.io.restore_retired[root;target];
+    / a stream of this date that was never committed (its publish failed) is replaced
+    if[not null o:.qetl.io.stream_for[root;target;day]; .qetl.io.stream_abort o];
     e:$[.qetl.io.locks_lifted[]; ""; .qetl.io.claim_take[root;enlist `$string[target],"/*";.qetl.io.lock_wait[];.z.i]];
     p:.qetl.io.staged[root;`new;day;target];
     r:.[{[p] .qetl.io.sh["rm -rf";p]; .qetl.io.sh["mkdir -p";p]; 1b};enlist p;{[e] e}];
@@ -85,7 +119,8 @@
         .qetl.io.assign_row_ids[hsym `$(s`path),"/";s`target];
         .qetl.io.step`streamed;
         .qetl.io.swap[s`root;s`day;s`target];
-        `.qetl.io.touched upsert (s`root;s`day;s`target);
+        / finished, not touched: finish would sort it again. It is counted as finished for the deployment's reload (stream_settle).
+        `.qetl.io.streamed upsert (s`root;s`day;s`target);
         s`rows};enlist s;{[e] e}];
     if[10h=type r; .qetl.io.stream_abort id; 'r];
     .qetl.io.stream_close id;

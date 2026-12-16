@@ -24,7 +24,7 @@
 .qpipe.source.hdb_market_data_sources.tz:`UTC
 
 / A date of market_data, rebuilt from quote, fx_orderbook and crypto_book a sym at a time into a stream of the process's HDB writer, which the
-/ worker's publish phase commits (.qetl.job.stream.normalizer.rebuild_io). What it returns is the date's marker row, not the date.
+/ worker's publish phase commits (the writer's write_keyed). What it returns is the date's marker row, not the date.
 / @param h the HDB: a handle, or its root
 / @param range_from the date's midnight
 / @param range_to the next midnight

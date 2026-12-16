@@ -75,13 +75,6 @@
 
 / ------------------------------------------------------------------ STREAMED
 
-/ The streams a fetch has opened and its publish has not committed: (normalizer; date) -> the stream's functions, id and rows.
-.qetl.job.stream.normalizer.opened:(`symbol$())!()
-
-/ Private: the key of one date of one normalizer's open stream.
-/ @private
-.qetl.job.stream.normalizer.open_key:{[name;day] `$string[name],"/",string day}
-
 / Private: a source's declared inputs, read per sym: (the table; its mapping's columns).
 / @private
 .qetl.job.stream.normalizer.sources_of:{[name]
@@ -109,7 +102,7 @@
     1b}
 
 / One date of a normalizer's canonical table, written into a stream of the process's io manager a sym at a time. Nothing is committed here: the
-/ stream holds the table's claim until the publish phase commits it (rebuild_io) or the run aborts it, so the framework's coverage, version and
+/ stream holds the table's claim until the publish phase commits it (the writer's write_keyed) or the run's finish aborts it, so the framework's coverage, version and
 / run facts wrap the commit.
 / @param name the normalizer
 / @param worker the rebuild worker, whose declared spare_by column names the rows of other workers to spare
@@ -117,8 +110,8 @@
 / @param range_from the date's midnight
 / @param range_to the next midnight
 / @return a one-row table the publish phase takes as the date's marker
-/ @throws error as rebuild_date, and when the io manager cannot stream; a stream already opened is aborted first
-/ @eg .qetl.job.stream.normalizer.open_key[`executions;2026.10.09]  ->  `$"executions/2026.10.09"
+/ @throws error when the window is not one date, a source has no partition for it, or the io manager cannot stream
+/ @eg count .qetl.job.stream.normalizer.sources_of `executions  ->  3
 .qetl.job.stream.normalizer.rebuild_stream:{[name;worker;h;range_from;range_to]
     .qetl.job.stream.normalizer.require_rebuildable name;
     day:`date$range_from;
@@ -129,49 +122,16 @@
     srcs:.qetl.job.stream.normalizer.sources_of name;
     {[name;h;day;sc] if[not .qetl.job.stream.normalizer.holds[h;sc 0;day];
         '"rebuild: source table ",string[sc 0]," of normalizer ",string[name]," has no partition for ",string[day]," in the HDB - refusing to replace the date without it"]}[name;h;day] each srcs;
-    k:.qetl.job.stream.normalizer.open_key[name;day];
-    if[k in key .qetl.job.stream.normalizer.opened; .qetl.job.stream.normalizer.abort_stream k];
     cfg:.qetl.job.bounded.def worker;
     pc:cfg`spare_by;
     spare:$[null pc; `symbol$(); .qetl.job.bounded.runtime.other_partitions worker];
     st:mgr`stream;
     id:(st`open)[name;day];
-    .qetl.job.stream.normalizer.opened[k]:enlist `st`id`rows!(st;id;0);
     c:`name`h`from_ts`to_ts`srcs`st`id`pc`spare!(name;h;range_from;range_to;srcs;st;id;pc;spare);
     r:.[.qetl.job.stream.normalizer.stream_syms;enlist c;{[e] e}];
-    if[10h=type r; .qetl.job.stream.normalizer.abort_stream k; 'r];
+    if[10h=type r; (st`abort) id; 'r];
     shape:.qetl.plant.shape name;
     m:flip (cols shape)!{$[0h=type x; enlist (); enlist first x]} each value flip shape;
     update time:enlist range_from from m}
-
-/ Abort an open stream of a rebuild: remove its staging, give its claim up.
-/ @param k the stream's key (open_key)
-/ @return 1b
-/ @eg .qetl.job.stream.normalizer.abort_stream `$"executions/2026.10.09"  ->  1b
-.qetl.job.stream.normalizer.abort_stream:{[k]
-    if[k in key .qetl.job.stream.normalizer.opened;
-        o:first .qetl.job.stream.normalizer.opened k;
-        @[(o[`st]`abort);o`id;{[e] (::)}];
-        .qetl.job.stream.normalizer.opened:(enlist k) _ .qetl.job.stream.normalizer.opened];
-    1b}
-
-/ The io manager of a rebuild worker: its publish phase commits the date its fetch streamed. With no stream open for the window - a fixture run, a
-/ memory writer - the batch goes to the process's own manager as any worker's does.
-/ @param name the normalizer
-/ @return an io manager dictionary
-/ @eg `write in key .qetl.job.stream.normalizer.rebuild_io `executions  ->  1b
-.qetl.job.stream.normalizer.rebuild_io:{[name]
-    `write`write_keyed`days_of`finish!(
-        {[name;target;batch] .qetl.io.write[.qetl.io.default;target;batch]}[name];
-        {[name;target;batch;opts]
-            k:.qetl.job.stream.normalizer.open_key[name;`date$opts`range_from];
-            if[not k in key .qetl.job.stream.normalizer.opened;
-                :$[`write_keyed in key .qetl.io.default; (.qetl.io.default`write_keyed)[target;batch;opts]; .qetl.io.write[.qetl.io.default;target;batch]]];
-            o:first .qetl.job.stream.normalizer.opened k;
-            n:(o[`st]`commit) o`id;
-            .qetl.job.stream.normalizer.opened:(enlist k) _ .qetl.job.stream.normalizer.opened;
-            n}[name];
-        {[x] $[`days_of in key .qetl.io.default; (.qetl.io.default`days_of) x; `date$x]};
-        {[] .qetl.job.stream.normalizer.abort_stream each key .qetl.job.stream.normalizer.opened; (::)})}
 
 \d .
