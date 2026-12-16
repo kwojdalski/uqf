@@ -318,6 +318,17 @@ def detach(
             "nothing: the publisher is not stopped and no file is written",
         ),
     ] = False,
+    forget_consumer: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--forget-consumer",
+            metavar="PROCESS",
+            help="Name a consumer process removed from the stack for good: this attachment "
+            "stops being listed as its user without the process being asked, so its users "
+            "ledger is not edited. Repeatable; never all consumers. Refused for a process the "
+            "stack's discovery still lists or this attachment does not use",
+        ),
+    ] = None,
     yes: YesOpt = False,
     as_json: JsonOpt = False,
     kill: KillOpt = False,
@@ -347,7 +358,11 @@ def detach(
                 yes=yes,
             )
         result = detaching.detach(
-            att, service.ipc_for(att), publishing.UqsPublisher(_paths(), kill=kill), dry_run=dry_run
+            att,
+            service.ipc_for(att),
+            publishing.UqsPublisher(_paths(), kill=kill),
+            dry_run=dry_run,
+            forget=frozenset(forget_consumer or ()),
         )
     except UqsError as exc:
         out.fail(exc)

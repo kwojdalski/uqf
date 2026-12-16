@@ -6,8 +6,8 @@
 / them and the claims the dataset exists to make:
 / .
 /   live output equals backfill output   one transform serves both, and the same rows come out
-/   a horizon across the close           is `unavailable, with no figure, however many books
-/                                        the next session has already published
+/   a horizon across the close           is read at the close, on the last book at or before it,
+/                                        however many books the next session has already published
 /   the shared executions table          the FX fills of the same tape never enter the queue
 / Every expected number is the hand-worked one from src/etl/transforms/eq_markout_outputs.q.
 
@@ -184,37 +184,42 @@
     b:.qpipe.source.hdb_eq_markouts.raw_market_data[];
     update time:source_time+0D00:00:00.1 from select source_time, sym, source, market, bid, ask, clock from b where sym=`META}
 
-.qt.qpipe.job.eq_markout.test_a_horizon_across_the_close_is_unavailable_whatever_the_next_books_say:{[tc]
-    / the 21:00:20 book (after the close) is published and would price +30s and +1min; the calendar rules them out
+.qt.qpipe.job.eq_markout.test_a_horizon_across_the_close_is_read_at_the_close_whatever_the_next_books_say:{[tc]
+    / the 21:00:20 book (after the close) is published: it must not price +30s and +1min, which are read at the 21:00:00 close (#3573)
     .qt.qpipe.job.eq_markout.feed[`market_data;.qt.qpipe.job.eq_markout.close_after[.qt.qpipe.job.eq_markout.close_books[];2026.02.25D21:01:30]];
     .qt.qpipe.job.eq_markout.feed[`executions;.qt.qpipe.job.eq_markout.close_fill[]];
     .qt.qpipe.job.eq_markout.tick[2026.02.25D21:02:00];
     p:.qt.qpipe.job.eq_markout.published[];
     t:select from p where kind=`total;
     .qunit.assertEquals[t`horizon;0D00:00:05 0D00:00:30 0D00:01:00;"three horizons"];
-    .qunit.assertEquals[t`status;`ok`unavailable`unavailable;"+5s is 20:59:55, inside the session; +30s and +1min are after the close"];
-    .qunit.assertEquals[null t`move;011b;"and the pairs that cross the close have no move"];
-    .qunit.assertEquals[null t`markout_bps;011b;"and so no bps - no overnight gap is scored as execution quality"];
-    .qunit.assertEquals[first t`move;0.75;"the +5s sell: -(642.50 - 643.25), the 20:59:54 mid against the fill"];
-    .qunit.assertEquals[first t`markout_bps;10000*0.75%643.25;"in bps of the price"];
+    .qunit.assertEquals[t`status;`ok`ok`ok;"+5s is 20:59:55, inside the session; +30s and +1min are after the close and read at it"];
+    .qunit.assertEquals[t`move;3#0.75;"all on the 20:59:54 mid: -(642.50 - 643.25) - the 21:00:20 book prices none of them"];
+    .qunit.assertEquals[t`markout_bps;3#10000*0.75%643.25;"in bps of the price"];
     e:select from p where kind=`execution, horizon=0D00:00:05;
     .qunit.assertEquals[first e`move;0.25;"and the execution component: -(643.00 - 643.25), the 20:59:49 mid at the fill"]};
 
-.qt.qpipe.job.eq_markout.test_a_fill_expiring_at_the_feed_stop_publishes_what_the_twin_publishes:{[tc]
-    / the feed stops at the close: no book reaches +30s, so the fill waits and then expires. Expiry publishes the
-    / horizons the held books answer, the rows the backfill's shared transform gives for the same inputs (#3102)
+/ #3573: the fill is ready once the close has passed (and the lateness after it), without a book at or after the close, and
+/ is not expired: the rows are the twin's.
+.qt.qpipe.job.eq_markout.test_a_fill_near_the_close_is_ready_at_the_close_and_equals_the_twin:{[tc]
     b:select from .qt.qpipe.job.eq_markout.close_books[] where source_time<2026.02.25D21:00:00;
     f:.qt.qpipe.job.eq_markout.close_fill[];
     .qt.qpipe.job.eq_markout.feed[`market_data;b];
     .qt.qpipe.job.eq_markout.feed[`executions;f];
-    .qt.qpipe.job.eq_markout.tick[2026.02.25D21:02:00];
-    .qunit.assertEquals[(count .qt.qpipe.job.eq_markout.sent;count .qpipe.job.eq_markout.pending);0 1;"waiting while the reference is late"];
-    .qt.qpipe.job.eq_markout.tick[2026.02.25D21:06:00];
+    .qt.qpipe.job.eq_markout.tick[2026.02.25D21:00:20];
+    .qunit.assertEquals[(count .qt.qpipe.job.eq_markout.sent;count .qpipe.job.eq_markout.pending);0 1;"before the close's grace (close + 30s lateness) it waits"];
+    .qt.qpipe.job.eq_markout.tick[2026.02.25D21:00:31];
     twin:.qetl.transform.apply[`eq_markout_score;`executions`market_data!((cols .qpipe.job.eq_markout.pending)#f;(cols .qpipe.job.eq_markout.history)#b)];
-    .qunit.assertEquals[.qt.qpipe.job.eq_markout.published[];twin;"expiry publishes the twin's rows"];
-    .qunit.assertEquals[exec status from twin where kind=`total;`ok`unavailable`unavailable;"+5s answered, the later two marked unavailable"];
-    .qunit.assertEquals[(count .qpipe.job.eq_markout.pending;count .qpipe.job.eq_markout.expired);0 1;"and the expiry is still recorded"];
-    .qunit.assertTrue[(string first .qpipe.job.eq_markout.expired`reason) like "reference has not reached*";"with the coverage reason"]};
+    .qunit.assertEquals[.qt.qpipe.job.eq_markout.published[];twin;"the live rows are the twin's"];
+    .qunit.assertEquals[exec status from twin where kind=`total;`ok`ok`ok;"all three horizons answered, on the last book at or before the close"];
+    .qunit.assertEquals[(count .qpipe.job.eq_markout.pending;count .qpipe.job.eq_markout.expired);0 0;"ready by the close, not expired"]};
+
+/ expire_after still applies to a fill no rule makes ready: one whose symbol has no book at all.
+.qt.qpipe.job.eq_markout.test_a_fill_with_no_book_at_all_still_expires:{[tc]
+    .qt.qpipe.job.eq_markout.feed[`executions;.qt.qpipe.job.eq_markout.close_fill[]];
+    .qt.qpipe.job.eq_markout.tick[2026.02.25D21:02:00];
+    .qunit.assertEquals[(count .qt.qpipe.job.eq_markout.sent;count .qpipe.job.eq_markout.pending);0 1;"waiting: the close has passed but no book of META exists"];
+    .qt.qpipe.job.eq_markout.tick[2026.02.25D21:06:00];
+    .qunit.assertEquals[(count .qpipe.job.eq_markout.pending;count .qpipe.job.eq_markout.expired);0 1;"given up on at expire_after"]};
 
 / --- the calendar reaches any date (#2183) ---------------------------------------------
 / The declared table ends 2028.12.31; the rule that built it is applied on demand beyond it.
@@ -275,7 +280,7 @@
     .qunit.assertEquals[exec open_time from .qt.qpipe.job.eq_markout.day 2026.11.27;enlist 2026.11.27D14:30:00.000000000;"the open is the regular one"];
     f:.qt.qpipe.job.eq_markout.shifted_status;
     / the issue's fill: 12:59:30 ET = 17:59:30 UTC. +5s is in session, +30s lands on the close, +1min is after it
-    .qunit.assertEquals[f 2026.11.27D17:59:30;`ok`unavailable`unavailable;"a horizon across the early close is unavailable"];
+    .qunit.assertEquals[f 2026.11.27D17:59:30;`ok`ok`ok;"a horizon across the early close is read at it"];
     / after hours: 14:00 ET is after the 13:00 close, so the fill itself is outside every session
     .qunit.assertEquals[f 2026.11.27D19:00:00;3#`unavailable;"an after-hours fill is not in session"];
     / the ordinary Friday a week earlier closes at 16:00 ET
@@ -360,4 +365,4 @@
     .qunit.assertTrue[0<count live;"the live job scored"];
     .qunit.assertEquals[live;twin;"identical rows: the same calculation, the same inputs"];
     .qunit.assertEquals[asc exec distinct fill_id from live;("e1";"e2";"e3");"the EURUSD fill is excluded by both"];
-    .qunit.assertTrue[any (live`status)=`unavailable;"and the rows across the close are among the ones that agree"]};
+    .qunit.assertTrue[any (live`status)<>`ok;"and the rows that are not priced are among the ones that agree"]};

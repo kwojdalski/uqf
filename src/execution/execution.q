@@ -142,7 +142,7 @@
 / @param trade_time the trade's own timestamp
 / @param side 1 for a buy, -1 for a sell
 / @param trade_price the execution price
-/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
+/ @param pip_factor the pair's pips per unit of price (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1); null is the pair's own .qf.px.pip_factor, a given one must be positive and finite
 / @param horizons a timespan, or list of timespans, offset from
 /   trade_time - negative looks backward, 0D00:00:00 is at the trade itself,
 /   positive looks forward
@@ -178,7 +178,7 @@
         '"cross_markout_at_horizons: no chain of available pairs in quotes connects ",string[legs`base]," and ",string legs`quote];
     target_time:trade_time+horizons;
     ref_price:.qf.mkt.cross_ref_prices_on_path[`cross_markout_at_horizons;quotes;cross_sym;path;target_time;ref_size;.qf.mkt.reference_max_age];
-    markout_pips:.qf.exec.markout[side;trade_price;ref_price;pip_factor];
+    markout_pips:.qf.exec.markout[side;trade_price;ref_price;.qf.exec.pair_pip_factor[`cross_markout_at_horizons;cross_sym;pip_factor]];
     n:count horizons;
     flip .qf.exec.markout_cols!(target_time;n#cross_sym;n#trade_time;horizons;n#trade_price;ref_price;markout_pips)};
 
@@ -199,7 +199,7 @@
 / @param sym the pair, any format ccy.q's normalize_ccy_pair accepts
 / @param t0 the earlier reference time
 / @param t1 the later reference time
-/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
+/ @param pip_factor the pair's pips per unit of price (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1); null is the pair's own .qf.px.pip_factor, a given one must be positive and finite
 / @param ref_size the size to sweep in the cross pair's base currency;
 /   also used for the standalone leg mids reported in price_t0/price_t1
 / @return a table, one row per leg in chain order: `leg`invert`price_t0`price_t1`contribution_pips
@@ -223,7 +223,7 @@
         '"cross_markout_decomp: no chain of available pairs in quotes connects ",string[legs`base]," and ",string legs`quote];
     inverts:$[1=count path; enlist .qf.mkt.leg_inverts[path 0;cross_sym]; (.qf.mkt.ccy_orient_chain path)`inverts];
     d:.qf.exec.decomp_legs[quotes;cross_sym;path;t0;t1;ref_size];
-    ([] leg:path; invert:inverts; price_t0:d`price_t0; price_t1:d`price_t1; contribution_pips:pip_factor*d`contribution)};
+    ([] leg:path; invert:inverts; price_t0:d`price_t0; price_t1:d`price_t1; contribution_pips:(.qf.exec.pair_pip_factor[`cross_markout_decomp;cross_sym;pip_factor])*d`contribution)};
 
 / Market-impact check: did a trade in traded_sym coincide with a price
 / move in a DIFFERENT, related pair (impact_sym) around the same time?

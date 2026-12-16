@@ -213,6 +213,7 @@ BOUNDED_DATASET_TIME_COLUMNS: dict[str, str] = {
     "fx_markout": "time",
     "fx_markout_wide": "time",
     "imported_trades": "time",
+    "market_data": "time",
     "order_events": "time",
     "order_latency": "time",
     "order_lifecycle": "time",
@@ -242,6 +243,7 @@ BOUNDED_DATASET_INSTRUMENT_COLUMNS: dict[str, str] = {
     "fx_markout": "sym",
     "fx_markout_wide": "sym",
     "imported_trades": "sym",
+    "market_data": "sym",
     "order_events": "sym",
     "order_latency": "",
     "order_lifecycle": "sym",
@@ -268,10 +270,12 @@ SOURCE_TRANSPORTS: dict[str, str] = {
     "hdb_exec_benchmark_history": "ipc",
     "hdb_exec_benchmark_trades": "ipc",
     "hdb_executions": "ipc",
+    "hdb_executions_sources": "ipc",
     "hdb_flow_segment": "ipc",
     "hdb_flow_segment_stats": "ipc",
     "hdb_fx_markouts": "ipc",
     "hdb_market_data": "ipc",
+    "hdb_market_data_sources": "ipc",
     "hdb_order_events": "ipc",
     "hdb_order_stamps": "ipc",
     "hdb_orders": "ipc",
@@ -284,7 +288,12 @@ SOURCE_TRANSPORTS: dict[str, str] = {
 }
 
 #: source -> the shared credential it takes when it has none of its own (#3488)
-SOURCE_SHARED_CREDENTIALS: dict[str, str] = {"hdb_market_data": "hdb", "hdb_reference_price": "hdb"}
+SOURCE_SHARED_CREDENTIALS: dict[str, str] = {
+    "hdb_executions_sources": "hdb",
+    "hdb_market_data": "hdb",
+    "hdb_market_data_sources": "hdb",
+    "hdb_reference_price": "hdb",
+}
 
 #: the worker-config layers, most significant first - .qetl.cfg.sources
 CFG_SOURCES: tuple[str, ...] = (

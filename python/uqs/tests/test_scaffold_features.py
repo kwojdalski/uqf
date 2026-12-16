@@ -873,10 +873,11 @@ def test_a_twin_reuses_an_existing_source_without_columns_it_never_passed():
     """#1582: a twin's columns come from its job's table, not from --schema.
     When its source and table both exist already, nothing is shaped by them,
     so they are not a reason to refuse the plan. A derive: hdb_executions'
-    fixture is not executions' shape, so a passthrough is refused (#2501)."""
+    fixture is not executions' shape, so a passthrough is refused (#2501). In a
+    partition of its own: the rebuild worker fills executions in no partition (#3566)."""
     plan = create_backfill.backfill_plan(
         UQF_ROOT, "exec_refill", None, None,
-        width=None, source="hdb_executions", procname=None, transport=None, partition=None,
+        width=None, source="hdb_executions", procname=None, transport=None, partition="USDJPY",
         check=False, transform="derive", start_with_all=False, twin_of="executions",
         definitions=_plant(),
     )  # fmt: skip

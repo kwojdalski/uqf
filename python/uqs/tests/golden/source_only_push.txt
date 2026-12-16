@@ -249,6 +249,23 @@ else date +%s > /opt/uqf/deploy.lock/heartbeat; fi
 
 
 =====
+[profile]
+set -euo pipefail
+[ "$(cat /opt/uqf/deploy.lock/owner 2>/dev/null || true)" = <owner> ] || { echo "uqs-lock-lost: $(head -n 1 /opt/uqf/deploy.lock/owner 2>/dev/null || echo none)"; exit 75; }
+cd /opt/uqf/releases/20261007T000000Z-0123456789ab
+source ./deploy.env
+.venv/bin/uqs profile show essential --json
+
+=====
+[lock]
+set -euo pipefail
+
+if [ "$(cat /opt/uqf/deploy.lock/owner 2>/dev/null || true)" != <owner> ]; then
+  echo "uqs-lock-lost: $(head -n 1 /opt/uqf/deploy.lock/owner 2>/dev/null || echo none)"
+else date +%s > /opt/uqf/deploy.lock/heartbeat; fi
+
+
+=====
 [hdb]
 set -euo pipefail
 cd /opt/uqf/releases/20261007T000000Z-0123456789ab

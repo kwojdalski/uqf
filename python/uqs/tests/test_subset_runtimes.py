@@ -77,6 +77,9 @@ def test_crypto_has_only_the_crypto_chain():
         "hdb_crypto_markout_backfill1",
         "hdb_crypto_trade_markout_backfill1",
         "hdb_flow_segment_backfill1",
+        # the twins of its two normalizers (#3566): a date of executions and of market_data
+        "hdb_executions_rebuild_backfill1",
+        "hdb_market_data_rebuild_backfill1",
         # the live half of flow segmentation: on demand, fed by what a worker reads (#3045)
         "flow_segment_live1",
         # what rolls the live half up, and its bounded twin (E09)

@@ -106,12 +106,15 @@
 / @param book_side `bid or `ask - the side of the final cross being priced
 / @param book dict `bid_prices`bid_sizes`ask_prices`ask_sizes for this leg
 / @param invert 1b if this leg's convention needs flipping
-/ @return (prices;sizes) to pass to sweep_price
+/ @return (prices;sizes), plus the per-level kinds when book carries them - to pass to sweep_levels
 / @private
 .qf.mkt.oriented_levels:{[book_side;book;invert]
-    $[book_side=`ask;
+    lvl:$[book_side=`ask;
         $[invert; .qf.mkt.invert_book_depth[book`bid_prices;book`bid_sizes]; (book`ask_prices;book`ask_sizes)];
-        $[invert; .qf.mkt.invert_book_depth[book`ask_prices;book`ask_sizes]; (book`bid_prices;book`bid_sizes)]]};
+        $[invert; .qf.mkt.invert_book_depth[book`ask_prices;book`ask_sizes]; (book`bid_prices;book`bid_sizes)]];
+    / a book that carries its levels' kinds (a superbook row) keeps them with the levels
+    kind_col:$[(book_side=`ask)<>invert; `ask_kinds; `bid_kinds];
+    $[kind_col in key book; lvl,enlist book kind_col; lvl]};
 
 / Private: sweep one side of a 2-leg cross at one size, converting the
 / notional hop-by-hop - leg 2 is swept at the amount of the shared/bridge
@@ -126,11 +129,11 @@
 / @private
 .qf.mkt.cross_sweep_side:{[book1;book2;book_side;size;invert1;invert2]
     lvl1:.qf.mkt.oriented_levels[book_side;book1;invert1];
-    sweep1:.qf.mkt.sweep_price[lvl1 0;lvl1 1;size];
+    sweep1:.qf.mkt.sweep_levels[book_side;lvl1;size];
     bridge_notional:sweep1[`filled_size]*sweep1[`avg_price];
     lvl2:.qf.mkt.oriented_levels[book_side;book2;invert2];
     empty_sweep:`avg_price`worst_price`filled_size`fully_filled!(0n;0n;0f;0b);
-    sweep2:$[bridge_notional>0; .qf.mkt.sweep_price[lvl2 0;lvl2 1;bridge_notional]; empty_sweep];
+    sweep2:$[bridge_notional>0; .qf.mkt.sweep_levels[book_side;lvl2;bridge_notional]; empty_sweep];
     price:sweep1[`avg_price]*sweep2[`avg_price];
     fully_filled:sweep1[`fully_filled] and sweep2[`fully_filled];
     `price`filled_size`fully_filled!(price;sweep1[`filled_size];fully_filled)};
@@ -258,7 +261,7 @@
 .qf.mkt.cross_sweep_chain:{[books;book_side;size;inverts]
     n:count books;
     lvl0:.qf.mkt.oriented_levels[book_side;books 0;inverts 0];
-    sweep0:.qf.mkt.sweep_price[lvl0 0;lvl0 1;size];
+    sweep0:.qf.mkt.sweep_levels[book_side;lvl0;size];
     empty_sweep:`avg_price`worst_price`filled_size`fully_filled`levels_used!(0n;0n;0f;0b;`long$());
     acc:sweep0;
     legs:enlist `notional`levels_used!("f"$size;sweep0`levels_used);
@@ -269,7 +272,7 @@
     while[i<n;
         bridge_notional:acc[`filled_size]*acc[`avg_price];
         lvl:.qf.mkt.oriented_levels[book_side;books i;inverts i];
-        sweep_i:$[bridge_notional>0; .qf.mkt.sweep_price[lvl 0;lvl 1;bridge_notional]; empty_sweep];
+        sweep_i:$[bridge_notional>0; .qf.mkt.sweep_levels[book_side;lvl;bridge_notional]; empty_sweep];
         legs,:enlist `notional`levels_used!(0f|bridge_notional;sweep_i`levels_used);
         price*:sweep_i[`avg_price];
         fully_filled:fully_filled and sweep_i[`fully_filled];
@@ -486,8 +489,8 @@
 .qf.mkt.single_leg_at_one_size:{[cross_sym;leg_book;invert;size]
     bid_lvl:.qf.mkt.oriented_levels[`bid;leg_book;invert];
     ask_lvl:.qf.mkt.oriented_levels[`ask;leg_book;invert];
-    bid_r:.qf.mkt.sweep_price[bid_lvl 0;bid_lvl 1;size];
-    ask_r:.qf.mkt.sweep_price[ask_lvl 0;ask_lvl 1;size];
+    bid_r:.qf.mkt.sweep_levels[`bid;bid_lvl;size];
+    ask_r:.qf.mkt.sweep_levels[`ask;ask_lvl;size];
     mid_price:0.5*(bid_r[`avg_price]+ask_r[`avg_price]);
     `size`sym`bid`bid_filled_size`bid_fully_filled`ask`ask_filled_size`ask_fully_filled`mid!
       (size;cross_sym;bid_r`avg_price;bid_r`filled_size;bid_r`fully_filled;ask_r`avg_price;ask_r`filled_size;ask_r`fully_filled;mid_price)};

@@ -5,6 +5,7 @@
 \l src/init.q
 \l src/etl/core/backfill_state.q
 \l src/etl/core/status.q
+\l src/etl/core/append_log.q
 \l src/etl/core/run.q
 \l scripts/torqcode/gateway/runs.q
 

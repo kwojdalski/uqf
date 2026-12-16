@@ -267,6 +267,8 @@
     .qetl.status.require_transition[.qetl.status.previous_state[instance_id];state];
     dir:.qetl.status.status_dir[];
     .qetl.job.bounded.state.ensure_dir dir;
+    / Kept on purpose (#3568): run.q holds the run ledger and loads after this file, so loading it here would
+    / only pull the ledger into every status-only loader; no run is the honest answer there.
     run:@[{.qetl.run.current[]};::;{0Ng}];
     / one value per .qetl.status.fields, in its order
     values_:(worker;instance_id;state;spec`source_version;

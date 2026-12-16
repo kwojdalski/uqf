@@ -168,6 +168,12 @@
 
 \d .
 
+/ Publish the job counters (.qetl.metrics, #3597) on the tickerplant handle the job connects, every
+/ .qetl.metrics.period. The handle is read at flush time, so this may run before the job connects.
+.qproc.stream.metrics_on:{[]
+    .qetl.metrics.sink:{[rows] .qtorq.publish_reconnecting[`.qproc.stream.h;`job_metrics;rows]};
+    .qtorq.safe_timer[`job_metrics;.qetl.metrics.period;`.qetl.metrics.flush;"Publish the job counters that moved"];}
+
 / The HDB a restarted job reads the previous day's books from (#2460).
 .qetl.job.stream.hdb_handle:{[] .qtorq.hdb_handle[]}
 
@@ -177,6 +183,7 @@
 {[job]
     .qetl.job.stream.delivery.wire[job;.qproc.stream.delivery_hooks[]];
     / -once (#2798): one unit of the job and exit, by the framework's runner for its kind.
+    if[not .qetl.once.requested .Q.opt .z.x; .qproc.stream.metrics_on[]];
     $[.qetl.once.requested .Q.opt .z.x;
         .qproc.stream.run_once[job;.qproc.stream.transport[job]];
         .qetl.job.stream.start[job;.qproc.stream.transport[job]]]} .qproc.stream.which_job[];

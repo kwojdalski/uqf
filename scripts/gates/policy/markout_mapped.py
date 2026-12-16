@@ -78,6 +78,7 @@ PATH = (
     "src/etl/transforms/markout_layouts.q",
     "src/etl/transforms/markout_rates.q",
     "src/etl/transforms/markout_routes.q",
+    "src/etl/transforms/markout_measures.q",
     "src/etl/transforms/config_markout.q",
     "src/etl/transforms/markout_variants.q",
     "src/etl/transforms/fx_markout.q",

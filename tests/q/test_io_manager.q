@@ -708,7 +708,7 @@
 
 / #2870: a keyed write returns the rows it WROTE - write_keyed's own @return -
 / not the rows it was handed. The count is rows_published, which the ledger
-/ records and .qf.util.reconcile compares with the rows on disk.
+/ records and .qetl.coverage.reconcile compares with the rows on disk.
 .qt.qetl.io.test_a_keyed_write_returns_the_rows_it_wrote_not_the_batch:{[t]
     twice:([] deal_time:2026.01.02D12:00:00.000000000 2026.01.02D12:00:00.000000000 2026.01.02D13:00:00.000000000; sym:`AUDUSD`AUDUSD`NZDUSD; notional:5 6 7e6);
     root:.qt.qetl.io.hdb_dir[];

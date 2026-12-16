@@ -369,7 +369,7 @@
 .qt.qpipe.job.rebuild_positions.test_a_deal_side_converts_once_at_the_edge:{[t]
     d:([] sym:`EURUSD`EURUSD; side:`buy`sell; notional:1e6 2e6; rate:1.08 1.09);
     .qunit.assertEquals[.qpipe.job.rebuild_positions.as_fills d;
-        ([] sym:`EURUSD`EURUSD; side:1 -1; size:1e6 2e6; price:1.08 1.09);
+        ([] sym:`EURUSD`EURUSD; side:1 -1; size:1e6 2e6; trade_price:1.08 1.09);
         "buy is +1 and sell -1, the library's convention; notional is the size"]};
 
 .qt.qpipe.job.rebuild_positions.test_a_side_that_is_neither_buy_nor_sell_is_refused:{[t]

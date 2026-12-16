@@ -45,7 +45,8 @@ def test_a_shared_row_says_which_sources_take_it(tmp_path, monkeypatch):
     result = runner.invoke(cli.app, ["config", "sources"], env={"COLUMNS": "200"})
     said = " ".join(re.sub("[│╭╮╰╯─┃━┏┓┗┛┡┩└┘┌┐├┤┼]", " ", result.output).split())
     assert result.exit_code == 0, result.output
-    assert "hdb (shared by hdb_market_data" in said
+    assert "hdb (shared by" in said
+    assert "hdb_market_data" in said.split("hdb (shared by", 1)[1]
 
 
 def test_a_shared_name_is_stubbed_with_the_transport_its_sources_declare(tmp_path):

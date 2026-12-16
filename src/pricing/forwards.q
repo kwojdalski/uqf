@@ -324,8 +324,8 @@
 / @param market dict near_fwd, far_fwd (mark outrights for the two dates)
 /   and near_df, far_df (quote-currency discount factors to them)
 / @param valuation_date the date the swap is valued on - a timestamp counts as its date
-/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair
-/   (10000 for EURUSD, 100 for USDJPY, 1000 for EURCZK, 1 for USDIDR)
+/ @param pip_factor the pair's pips per unit of price (10000 for EURUSD, 100 for USDJPY,
+/   1000 for EURCZK, 1 for USDIDR); null is the swap's own pair's .qf.px.pip_factor
 / @param opts (::) for the defaults, or a dict with bump_pips (default 1); an
 /   unknown key is refused
 / @return dict near_pv, far_pv, pv (quote currency), market_points,
@@ -336,6 +336,8 @@
 / @eg (.qf.px.swap_value[.qf.px.mock_swap;.qf.px.mock_swap_market;2026.09.18;10000;::])`pv  -> -1976.08
 .qf.px.swap_value:{[swap;market;valuation_date;pip_factor;opts]
     .qf.px.require_swap swap;
+    if[null pip_factor; pip_factor:`float$.qf.px.pip_factor swap`pair];
+    if[not (pip_factor>0) and pip_factor<0w; '"swap_value: pip_factor must be positive and finite - leave it null for the pair's own .qf.px.pip_factor"];
     need:`near_fwd`far_fwd`near_df`far_df;
     if[not 99h=type market; '"swap_value: market must be a dictionary of ",", " sv string need];
     if[count missing:need where not need in key market;

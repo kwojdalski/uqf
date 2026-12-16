@@ -392,6 +392,17 @@
     w:.uqf.browse_window[enlist `time;enlist `in;enlist enlist each asked;1D;2026.11.04D00:00];
     .qunit.assertEquals[w;asc asked;"the earliest instant to the latest, not the policy's latest span"]};
 
+/ #3588: a timestamp typed to the millisecond reaches q as `within` its two inclusive bounds (queries._cut_stamp):
+/ it bounds the window the same way, and `notwithin` is `not within`.
+.qt.qtorq.querypolicy.test_browse_reads_a_cut_timestamp_as_a_within_interval:{[t]
+    lo:2026.10.02D10:00:00.123000000;
+    hi:2026.10.02D10:00:00.123999999;
+    v:(enlist lo;enlist hi);
+    .qunit.assertEquals[.uqf.browse_window[enlist `time;enlist `within;enlist v;1D;2026.11.04D00:00];(lo;hi);"the window is the interval"];
+    .qunit.assertEquals[.uqf.browse_pair[`within;v];(within;lo,hi);"within the two bounds"];
+    .qunit.assertEquals[.uqf.browse_pair[`notwithin;v];(not;within;lo,hi);"not within them"];
+    .qunit.assertEquals[.uqf.browse_window[enlist `time;enlist `notwithin;enlist v;1D;2026.11.04D00:00];(2026.11.03D00:00;2026.11.04D00:00);"its complement bounds nothing"]};
+
 / E05: a `date` filter - the one filter a table only the HDB holds has - chose no
 / window, so an older date read "the latest span ending now" and found nothing.
 .qt.qtorq.querypolicy.test_browse_takes_its_window_from_a_date_condition:{[t]

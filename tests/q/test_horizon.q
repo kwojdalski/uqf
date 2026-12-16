@@ -713,7 +713,42 @@
 .qt.qetl.job.stream.horizons.why:{[rows;now]
     d:.qt.qetl.job.stream.horizons.rd[];
     h:([] sym:count[rows]#`a; source:rows[;0]; time:.qt.qetl.job.stream.horizons.t0+(`timespan$1e9*rows[;1]));
-    first .qetl.job.stream.horizons.not_ready[d;.qetl.job.stream.horizons.reach[d;h];enlist .qt.qetl.job.stream.horizons.t0;enlist enlist `a;.qt.qetl.job.stream.horizons.t0+(`timespan$1e9*now)]}
+    first .qetl.job.stream.horizons.not_ready[d;.qetl.job.stream.horizons.reach[d;h];enlist .qt.qetl.job.stream.horizons.t0;enlist enlist `a;enlist 0Wp;.qt.qetl.job.stream.horizons.t0+(`timespan$1e9*now)]}
+
+/ #3572: an event with alternatives is ready once its legs and ANY ONE alternative are covered
+.qt.qetl.job.stream.horizons.test_an_event_is_ready_on_any_one_alternative:{[t]
+    t0:.qt.qetl.job.stream.horizons.t0;
+    d:.qt.qetl.job.stream.horizons.rd[],`event_time`ready_on`legs`any_of!(`time;`reference;{[p] (count p)#enlist enlist `m};{[p] (count p)#enlist (enlist `a;enlist `b)});
+    p:([] time:enlist t0; sym:enlist `m);
+    rows:{[t0;ks;secs] ([] sym:ks; source:(count ks)#`s; time:t0+`timespan$1e9*secs)};
+    / m anchors and reaches the horizon; a reaches it, b stops short
+    h:rows[t0;`m`m`a`a`b`b;-3 11 -3 11 -3 3];
+    now:t0+0D00:00:12;
+    .qunit.assertEquals[.qetl.job.stream.horizons.cover[d;h;p;now];enlist "";"a reaches the horizon: any one alternative readies it"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.cover[(`any_of _ d),enlist[`legs]!enlist {[p] (count p)#enlist `m`a`b};h;p;now];enlist "reference has not reached the horizon for b";"as legs, b would be required every time"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.cover[d;rows[t0;`m`m`b`b;-3 11 -3 3];p;now];enlist "no reference for a";"no alternative covered: the first reason is given"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.cover[d;rows[t0;`a`a`b`b;-3 11 -3 3];p;now];enlist "no reference for m";"a leg is required whichever alternative answers"];
+    ks:.qetl.job.stream.horizons.reference_for[d;h;p];
+    .qunit.assertEquals[distinct ks`sym;`m`a`b;"the reference handed on holds every alternative's rows"]};
+
+/ #3572: any_of is a function, and only alongside legs
+.qt.qetl.job.stream.horizons.test_any_of_needs_legs_and_a_function:{[t]
+    .qt.qetl.job.stream.horizons.define_src_transform[];
+    d:@[.qt.qetl.job.stream.horizons.decl_for[`hz_any];`transform`lateness;:;(`horizontest_src;0D)];
+    .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_any;];d,`event_time`ready_on`any_of!(`source_time;`reference;{[p] p});"*alternatives to its legs - declare legs too*";"any_of without legs"]};
+
+/ #3573: an event whose horizons are capped at its close is ready once the close and the lateness have passed, with no book at or after the close
+.qt.qetl.job.stream.horizons.test_an_event_is_ready_at_its_close_without_a_book_after_it:{[t]
+    t0:.qt.qetl.job.stream.horizons.t0;
+    cap:t0+0D00:00:04;
+    d:.qt.qetl.job.stream.horizons.rd[],`event_time`ready_on`legs`closes!(`time;`reference;{[p] (count p)#enlist enlist `a};{[p] (count p)#enlist .qt.qetl.job.stream.horizons.t0+0D00:00:04});
+    p:([] time:enlist t0; sym:enlist `a);
+    h:([] sym:`a`a; source:`s`s; time:t0+`timespan$1e9*-3 3);
+    .qunit.assertEquals[.qetl.job.stream.horizons.cover[d;h;p;t0+0D00:00:20];enlist "reference has not reached the horizon for a";"before the close's grace (close + 30s lateness) it waits"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.cover[d;h;p;t0+0D00:00:35];enlist "";"after it the closed session covers it, though no book reached the close"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.cover[(`closes _ d);h;p;t0+0D00:00:35];enlist "reference has not reached the horizon for a";"without a close the same books never cover the horizon"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.why_not_ready[d;h;p;cap];enlist "reference has not reached the horizon for a";"the wall is due at the close, not at the horizon: at the close it is the reference that is asked"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.why_not_ready[d,enlist[`ready_on]!enlist `both;h;p;cap-0D00:00:01];enlist "horizon has not elapsed";"and before the close it is the wall"]};
 
 .qt.qetl.job.stream.horizons.test_readiness_needs_every_source_to_reach_the_horizon:{[t]
     / a at T+11 has passed the horizon; b's last book, T+8, is inside max_age of it and has not
@@ -753,9 +788,9 @@
     .qunit.assertEquals[kept`source;`a`b`a;"b's last book, past max_age but inside horizon + lateness + max_age, stays; c, long silent, goes"];
     / a has since passed the horizon; b, held only because it is live, has not
     reach:.qetl.job.stream.horizons.reach[d;kept,([] sym:enlist `a; source:enlist `a; time:enlist t0+0D00:00:11)];
-    .qunit.assertEquals[first .qetl.job.stream.horizons.not_ready[d;reach;enlist t0;enlist enlist `a;t0+0D00:00:12];
+    .qunit.assertEquals[first .qetl.job.stream.horizons.not_ready[d;reach;enlist t0;enlist enlist `a;enlist 0Wp;t0+0D00:00:12];
         "a source has not reached the horizon for a";"so the event waits for b, which may have a book in flight"];
-    .qunit.assertEquals[first .qetl.job.stream.horizons.not_ready[d;reach;enlist t0;enlist enlist `a;t0+0D00:00:40];
+    .qunit.assertEquals[first .qetl.job.stream.horizons.not_ready[d;reach;enlist t0;enlist enlist `a;enlist 0Wp;t0+0D00:00:40];
         "";"and only until horizon + lateness"];
     / a source silent past its window is dropped, so #1410's "for ever" does not return
     later:.qetl.job.stream.horizons.retain[d;hist;(t0+0D00:02:00-d`lateness)-d`lookback];
@@ -1031,11 +1066,11 @@
     ob:.qt.qetl.job.stream.horizons.ns[nm;`on_batch];
     t0:.qt.qetl.job.stream.horizons.t0;
     ob[`hz_refs;([] time:t0+0D00:00:05 0D00:00:06; sym:`a`a; source:`s1`s2; mid:1 2f)];
+    r0:.qetl.metrics.total`reordered_rows;
     lines:.qt.support.captured_log[0b;{[ob;t0;u] ob[`hz_refs;([] time:t0+0D00:00:03 0D00:00:07 0D00:00:06; sym:`a`a`a; source:`s1`s2`s2; mid:3 4 5f)]}[ob;t0]];
-    .qunit.assertEquals[.qetl.job.stream.horizons.reordered nm;2;"s1's 3s book behind its 5s one, and s2's 6s behind the 7s just before it"];
+    .qunit.assertEquals[(.qetl.metrics.total`reordered_rows)-r0;2;"s1's 3s book behind its 5s one, and s2's 6s behind the 7s just before it"];
     .qunit.assertTrue[any {[l] l[2] like "reference rows arrived behind*"} each lines;"and the batch is logged"];
-    .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`history];5;"every row is still kept: the twin's as-of would use them"];
-    `.qetl.job.stream.horizons.reordered set (enlist nm) _ .qetl.job.stream.horizons.reordered}
+    .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`history];5;"every row is still kept: the twin's as-of would use them"]};
 
 / LIVE-3 (#3569): a book that lands behind its own source's newer one after an event was scored marks that event for
 / rescore, and the twin's as-of (the transform over the books now held) differs from the live row: it is that window a
@@ -1059,5 +1094,4 @@
     twin:exec ref from .qt.qetl.job.stream.horizons.mprice[.qt.qetl.job.stream.horizons.ev[`a;t0];.qt.qetl.job.stream.horizons.ns[nm;`history]];
     .qunit.assertEquals[twin;enlist 3f;"the twin's as-of uses that book, so the live 1.0 is the row to rescore"];
     ob[`hz_refs;late];
-    .qunit.assertEquals[count .qetl.job.stream.horizons.rescore nm;1;"a second arrival marks nothing twice"];
-    `.qetl.job.stream.horizons.reordered set (enlist nm) _ .qetl.job.stream.horizons.reordered}
+    .qunit.assertEquals[count .qetl.job.stream.horizons.rescore nm;1;"a second arrival marks nothing twice"]};

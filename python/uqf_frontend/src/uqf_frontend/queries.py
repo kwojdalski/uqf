@@ -403,7 +403,47 @@ def _utc(value: Any, column: str, said: str | None = None) -> pl.Series:
     low, high = _STAMP_LIMITS
     if not low < total < high:
         raise ValidationFailed(f"{said}{value!r} is past what q can hold")
+    return _stamp(total)
+
+
+def _stamp(total: int) -> pl.Series:
+    """Nanoseconds since 1970 as the one-item timestamp vector kola sends."""
     return pl.Series([total], dtype=pl.Int64).cast(pl.Datetime("ns", "UTC"))
+
+
+def _cut_stamp(
+    operator: str, value: str, column: str
+) -> tuple[str, pl.Series | list[pl.Series]] | None:
+    """A timestamp typed to fewer than nine fractional digits names the interval
+    at that precision, not its first nanosecond (#3588): a cell shown to the
+    millisecond, typed back, matches its row. THE one place the rule is written;
+    the browser sends the text as typed. With t the typed instant and `unit` one
+    of its last digit (a second when none is typed):
+
+      eq  [t, t+unit)       sent as `within` its inclusive bounds
+      ne  its complement    `notwithin`
+      lt  below t           unchanged       ge  from t        unchanged
+      le  below t+unit      as `lt` t+unit  gt  from t+unit   as `ge` t+unit
+
+    so the four order operators agree with `eq` on every row. A nine-digit value,
+    a non-text one and an `in` list keep today's exact comparison. Returns the
+    operator and value to send, or None to send them as they are.
+    """
+    if not isinstance(value, str) or operator not in ("eq", "ne", "le", "gt"):
+        return None
+    digits = instants.fraction_digits(value)
+    if digits >= 9:
+        return None
+    total = instants.nanoseconds(value)
+    unit = 10 ** (9 - digits)
+    if not total + unit < _STAMP_LIMITS[1]:
+        raise ValidationFailed(
+            f"column {column!r} is a timestamp; {value!r} is past what q can hold"
+        )
+    if operator in ("eq", "ne"):
+        bounds = [_stamp(total), _stamp(total + unit - 1)]
+        return ("within" if operator == "eq" else "notwithin"), bounds
+    return ("lt" if operator == "le" else "ge"), _stamp(total + unit)
 
 
 def build_filters(
@@ -441,9 +481,10 @@ def build_filters(
             )
 
         columns.append(column)
+        coerced = coerce(value, tbl.columns[column], column, as_list=operator in LIST_OPERATORS)
+        if tbl.columns[column] is QType.TIMESTAMP and (cut := _cut_stamp(operator, value, column)):
+            operator, coerced = cut
         operators.append(operator)
-        values.append(
-            coerce(value, tbl.columns[column], column, as_list=operator in LIST_OPERATORS)
-        )
+        values.append(coerced)
 
     return columns, operators, values

@@ -380,6 +380,27 @@ A timestamp **must** carry an explicit timezone offset. Everything is stored UTC
 and kola rejects a naive datetime anyway --- so a browser's local time is
 refused at the boundary with a reason rather than being silently wrong.
 
+**A timestamp typed to fewer than nine fractional digits names an interval at
+that precision**, so a cell shown to the millisecond, typed back into a filter,
+matches its own row (#3588). With `t` the instant typed and `unit` one of its
+last digit (a second when it has no fraction):
+
+  | op   | matches                                              |
+  | ---- | ---------------------------------------------------- |
+  | `eq` | `[t, t + unit)`: `12:00:00.123` reaches `.123999999` |
+  | `ne` | everything outside that interval                     |
+  | `lt` | before `t`                                           |
+  | `ge` | `t` and after                                        |
+  | `le` | before `t + unit`: the interval and everything below |
+  | `gt` | `t + unit` and after: everything above the interval  |
+
+The four order operators agree with `eq` on every row, so `gt` never leaves a
+gap at the interval's end. A nine-digit value keeps the exact match, and so does
+an `in` list. The rule is written once, in `queries._cut_stamp`, and reaches q
+as `within` / `notwithin` its two inclusive bounds; the browser sends the text
+as typed. `/compare` canonicalizes a filter to the nanosecond and keeps the
+exact match.
+
 ## Workspaces: which stack a request reads
 
 A browser tab picks a workspace - `local`, this API's own stack, or a target the
@@ -707,10 +728,11 @@ gateway function with its own policy.
   | `mid_spread_fills`  | `market_data`'s flat `bid` and `ask`, and `executions` or `trades` | mid and spread per `source`, with buys and sells overlaid |
   | `ops_latency`       | `.usage.usage` on every process, as `/ops/usage` does              | completed query durations per process, as box plots       |
 
-`markout_curve` windows on the fills' own `source_time`, but the gateway still
-bounds every read on `time` (fill + horizon) by the query policy's span. Fills
-older than that span are not reached. An empty curve over a window you gave says
-so in its notes.
+`markout_curve` selects fills on their own `source_time`, and tells the gateway
+where to look with bounds on `time` (fill + horizon): from `range_from`, and to
+`range_to` plus one hour, so a window of fills older than the query policy's
+span is read where it is (#3589). A window with an end and no start still reads
+only the policy's span back from that end, and its notes say so.
 
 ## Comparing endpoints
 

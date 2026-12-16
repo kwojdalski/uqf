@@ -32,30 +32,27 @@
     if[()~key hsym `$p; :0Nd];
     first (.qetl.job.bounded.state.durable_get p)`last_end_of_day}
 
-/ How many batches the publish seam has withheld (a check or the plant's
-/ contract): `withhold` returns :: like a publisher that sent nothing, so
-/ `snapshot` reads this to tell a withheld snapshot from a published one.
-.qetl.job.stream.withheld_n:0
-
-/ How many rows those batches held back in all, so a caller reports the rows sent whatever number of tables withheld (#3537 ETL-11).
-.qetl.job.stream.withheld_rows:0
+/ How many batches the publish seam has withheld (a check or the plant's contract) is the counter
+/ withheld_batches in .qetl.metrics, and how many rows they held back withheld_rows (#3537 ETL-11, #3597): `withhold`
+/ returns :: like a publisher that sent nothing, so `snapshot` reads the first to tell a withheld snapshot from a
+/ published one, and a caller reports the rows sent by subtracting the second.
 
 / The batch the publish seam withheld last: its job, table, rows, how many of them were withheld and the
-/ reason. A caller that saw withheld_n move reads it to tell a whole batch withheld from a part a `drop check
+/ reason. A caller that saw withheld_batches move reads it to tell a whole batch withheld from a part a `drop check
 / withheld, and a plant contract refusal (the rows themselves) from a check's (#3149). `named` is 1b when a `drop
 / check named every row it withheld - the job's declared loss even when it named them all (#3388).
 .qetl.job.stream.withheld_last:`job`table`rows`withheld`reason`named!(`;`;0;0;"";0b)
 
-/ Did the publishes since withheld_n stood at `w0` withhold a batch whole, for a reason a later tick can clear - a
+/ Did the publishes since withheld_batches stood at `w0` withhold a batch whole, for a reason a later tick can clear - a
 / check (or a table outside outputs), not the plant contract, whose rows are wrong however often they are sent? A
 / publish seam withholds by returning, so a job that closes or advances on publishing reads this to keep what was
 / held for the next tick (#3261). A `drop check that named every row by itself withheld them as the declared loss,
 / not whole: the outcome must not hang on whether a good row closed in the same tick (#3388).
-/ @param w0 .qetl.job.stream.withheld_n before the publish
+/ @param w0 .qetl.metrics.total[`withheld_batches] before the publish
 / @return a boolean
-/ @eg .qetl.job.stream.withheld_whole .qetl.job.stream.withheld_n  ->  0b
+/ @eg .qetl.job.stream.withheld_whole .qetl.metrics.total[`withheld_batches]  ->  0b
 .qetl.job.stream.withheld_whole:{[w0]
-    if[w0=.qetl.job.stream.withheld_n; :0b];
+    if[w0=.qetl.metrics.total[`withheld_batches]; :0b];
     w:.qetl.job.stream.withheld_last;
     $[w[`withheld]<w`rows; 0b; w`named; 0b; not w[`reason] like "plant contract*"]}
 

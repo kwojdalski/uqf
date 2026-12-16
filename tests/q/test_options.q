@@ -357,3 +357,37 @@
     premium:.qf.px.gk_call[1e-12;1e-12;0;0;0.3;1];
     sigma:.qf.px.implied_vol[premium;1e-12;1e-12;0;0;1;1b];
     .qt.support.assertApprox[sigma;0.3;1e-10;"small spot units still price a unique volatility"]};
+
+.qt.qf.px.options.test_delivered_greeks_are_the_slopes_of_the_delivered_premium:{[t]
+    / #3564: central differences of gk_price_delivered, delivery a lag after expiry
+    s:1.10; k:1.12; rd:0.045; rf:0.02; sg:0.10; te:0.75; td:0.7556; h:1e-4;
+    p:{[s;k;rd;rf;sg;te;td;c] .qf.px.gk_price_delivered[s;k;rd;rf;sg;te;td;c]};
+    delta:(p[s+h;k;rd;rf;sg;te;td;1b]-p[s-h;k;rd;rf;sg;te;td;1b])%2*h;
+    .qt.support.assertApprox[.qf.px.gk_delta_delivered[s;k;rd;rf;sg;te;td;1b];delta;1e-4;"call delta"];
+    pdelta:(p[s+h;k;rd;rf;sg;te;td;0b]-p[s-h;k;rd;rf;sg;te;td;0b])%2*h;
+    .qt.support.assertApprox[.qf.px.gk_delta_delivered[s;k;rd;rf;sg;te;td;0b];pdelta;1e-4;"put delta"];
+    gamma:(.qf.px.gk_delta_delivered[s+h;k;rd;rf;sg;te;td;1b]-.qf.px.gk_delta_delivered[s-h;k;rd;rf;sg;te;td;1b])%2*h;
+    .qt.support.assertApprox[.qf.px.gk_gamma_delivered[s;k;rd;rf;sg;te;td];gamma;1e-4;"gamma is delta's slope in spot"];
+    hv:1e-4;
+    vega:(p[s;k;rd;rf;sg+hv;te;td;1b]-p[s;k;rd;rf;sg-hv;te;td;1b])%2*hv;
+    .qt.support.assertApprox[.qf.px.gk_vega_delivered[s;k;rd;rf;sg;te;td];vega;1e-4;"vega"];
+    vanna:(.qf.px.gk_vega_delivered[s+h;k;rd;rf;sg;te;td]-.qf.px.gk_vega_delivered[s-h;k;rd;rf;sg;te;td])%2*h;
+    .qt.support.assertApprox[.qf.px.gk_vanna_delivered[s;k;rd;rf;sg;te;td];vanna;1e-4;"vanna is vega's slope in spot"];
+    volga:(.qf.px.gk_vega_delivered[s;k;rd;rf;sg+hv;te;td]-.qf.px.gk_vega_delivered[s;k;rd;rf;sg-hv;te;td])%2*hv;
+    .qt.support.assertApprox[.qf.px.gk_volga_delivered[s;k;rd;rf;sg;te;td];volga;1e-4;"volga is vega's slope in vol"]};
+
+.qt.qf.px.options.test_delivery_at_expiry_gives_the_plain_greeks_and_delivery_before_it_is_refused:{[t]
+    a:(1.10;1.12;0.045;0.02;0.10;0.75);
+    .qt.support.assertApprox[.qf.px.gk_delta_delivered . a,0.75,1b;.qf.px.gk_delta . a,1b;1e-12;"delta"];
+    .qt.support.assertApprox[.qf.px.gk_gamma_delivered . a,0.75;.qf.px.gk_gamma . a;1e-12;"gamma is delta's slope in spot"];
+    .qt.support.assertApprox[.qf.px.gk_vega_delivered . a,0.75;.qf.px.gk_vega . a;1e-12;"vega"];
+    .qt.support.assertApprox[.qf.px.gk_vanna_delivered . a,0.75;.qf.px.gk_vanna . a;1e-12;"vanna"];
+    .qt.support.assertApprox[.qf.px.gk_volga_delivered . a,0.75;.qf.px.gk_volga . a;1e-12;"volga"];
+    .qunit.assertThrows[.qf.px.gk_vega_delivered[1.10;1.12;0.045;0.02;0.10;0.75;];0.5;"options: t_delivery must not be before t";"delivery before expiry"];
+    .qunit.assertThrows[.qf.px.implied_vol_delivered[0.03;1.10;1.12;0.045;0.02;0.75;;1b];0.5;"options: t_delivery must not be before t";"implied vol too"]};
+
+.qt.qf.px.options.test_implied_vol_delivered_round_trips_the_delivered_premium:{[t]
+    f:{[c;sg] .qf.px.implied_vol_delivered[.qf.px.gk_price_delivered[1.10;1.12;0.045;0.02;sg;0.75;0.7556;c];1.10;1.12;0.045;0.02;0.75;0.7556;c]};
+    .qt.support.assertApprox[f[1b;0.12];0.12;1e-8;"an out-of-the-money call"];
+    .qt.support.assertApprox[f[0b;0.12];0.12;1e-8;"an in-the-money put"];
+    .qt.support.assertApprox[.qf.px.implied_vol_delivered[.qf.px.gk_price[1.10;1.12;0.045;0.02;0.12;0.75;1b];1.10;1.12;0.045;0.02;0.75;0.75;1b];0.12;1e-8;"delivery at expiry is implied_vol"]};

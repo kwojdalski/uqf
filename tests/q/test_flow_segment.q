@@ -161,6 +161,14 @@
     / a fit asks for it too, by the same refusal
     .qunit.assertThrows[.qetl.segment.fit[`public_trade_curve;p;2026.09.10D00:00:00];2026.09.17D00:00:00;"segment: model kmeans needs lib/ml*";"fit asks for lib/ml"]};
 
+.qt.qetl.segment.test_the_toolkit_is_looked_for_under_uqf_root:{[t]
+    saved:getenv`UQF_ROOT;
+    setenv[`UQF_ROOT;"/some/home"];
+    .qetl.segment.ml.root:"lib/ml";
+    m:.qetl.segment.ml.missing[];
+    setenv[`UQF_ROOT;saved];
+    .qunit.assertTrue[all m like "/some/home/lib/ml/*";"a relative root is read under UQF_ROOT, not the working directory (#3563)"]};
+
 .qt.qetl.segment.test_the_toolkit_is_found_once_it_is_where_the_root_says:{[t]
     .qetl.segment.ml.root:"lib/ml";
     .qunit.assertEquals[.qetl.segment.ml.missing[];();"nothing missing from a checkout"];

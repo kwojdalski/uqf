@@ -25,13 +25,21 @@
 / @private
 .qetl.job.stream.horizons.legs_of:{[d;pending] $[`legs in key d; (d`legs) pending; enlist each pending first d`by]}
 
+/ Private: each pending event's alternatives (any_of): a list of key lists, none where the job declares none.
+/ @private
+.qetl.job.stream.horizons.alts_of:{[d;pending] $[`any_of in key d; (d`any_of) pending; (count pending)#enlist ()]}
+
+/ Private: each pending event's close (closes), 0Wp where the job declares none: the latest instant its horizons are read at.
+/ @private
+.qetl.job.stream.horizons.closes_of:{[d;pending] $[`closes in key d; (d`closes) pending; (count pending)#0Wp]}
+
 / Private: the reference rows a transform is handed for the ready events: with declared legs, only the rows of the
 / keys those events wait on (the same keys readiness checked), so a tick pays for its ready fills' syms and not for
 / every sym's buffer (#3102). A job with no legs gets the buffer whole: it has no declared key set to cut by.
 / @private
 .qetl.job.stream.horizons.reference_for:{[d;hist;ready]
     if[not `legs in key d; :hist];
-    ks:distinct raze .qetl.job.stream.horizons.legs_of[d;ready];
+    ks:distinct raze (raze .qetl.job.stream.horizons.legs_of[d;ready]),raze raze .qetl.job.stream.horizons.alts_of[d;ready];
     hist where (hist first d`by) in ks}
 
 / Private: why each event is not ready under `reference - "" when it is.
@@ -57,22 +65,26 @@
 / Each reason is a fixed text and the keys - never a timestamp - so the
 / expired ledger it is stored in as a symbol interns no symbol per event (#3149).
 / @private
-.qetl.job.stream.horizons.not_ready:{[d;r;et;legs;now]
+.qetl.job.stream.horizons.not_ready:{[d;r;et;legs;caps;now]
     lo:r`lo; hi:r`hi; ser:r`ser;
-    {[d;lo;hi;ser;now;t;ks]
+    {[d;lo;hi;ser;now;t;ks;cap]
         ks:(),ks;
         absent:ks where not ks in key lo;
         if[count absent; :"no reference for ",", " sv string absent];
-        grace:now>=t+d[`horizon]+d`lateness;
+        / a horizon past its session's close is read at the close (#3573): the grace, the horizon and the reach are the close's
+        capped:cap<t+d`horizon;
+        h:$[capped; cap; t+d`horizon];
+        grace:now>=h+d`lateness;
         early:$[grace; `symbol$(); ks where lo[ks]>t-d`lookback];
         if[count early; :"no ",string[d`reference_time]," at or before the lookback for ",", " sv string early];
         / a book stamped exactly at the horizon may not be the last one stamped then: until the grace it does not cover it
-        h:t+d`horizon;
-        short:ks where $[grace; hi[ks]<h; hi[ks]<=h];
+        / a closed session is covered whatever books arrived: no book is stamped at the close, and none can follow it
+        closed:capped and grace;
+        short:$[closed; `symbol$(); ks where $[grace; hi[ks]<h; hi[ks]<=h]];
         if[count short; :"reference has not reached the horizon for ",", " sv string short];
         behind:$[grace; `symbol$(); ks where {[h;s] any s<=h}[h] each ser ks];
         if[count behind; :"a source has not reached the horizon for ",", " sv string behind];
-        ""}[d;lo;hi;ser;now]'[et;legs]}
+        ""}[d;lo;hi;ser;now]'[et;legs;caps]}
 
 / Private: why each pending event is not ready under the job's rule - "" when
 / it is. `wall` reads the plant clock, `reference` the reference's coverage,
@@ -81,7 +93,8 @@
 / @private
 .qetl.job.stream.horizons.why_not_ready:{[d;hist;pending;now]
     et:pending d`event_time;
-    wall:{$[x;"";"horizon has not elapsed"]} each et<=now-d`horizon;
+    / a horizon past the session's close is due at the close (#3573)
+    wall:{$[x;"";"horizon has not elapsed"]} each ((et+d`horizon)&.qetl.job.stream.horizons.closes_of[d;pending])<=now;
     if[`wall=d`ready_on; :wall];
     if[`reference=d`ready_on; :.qetl.job.stream.horizons.cover[d;hist;pending;now]];
     / `both: the coverage is asked only of the events the wall lets through - the rest are already explained, and under a
@@ -93,7 +106,17 @@
 / Private: why each of the events is not covered by the reference - "" when it is (not_ready over the history's reach).
 / @private
 .qetl.job.stream.horizons.cover:{[d;hist;pending;now]
-    .qetl.job.stream.horizons.not_ready[d;.qetl.job.stream.horizons.reach[d;hist];pending d`event_time;.qetl.job.stream.horizons.legs_of[d;pending];now]}
+    r:.qetl.job.stream.horizons.reach[d;hist];
+    et:pending d`event_time;
+    legs:.qetl.job.stream.horizons.legs_of[d;pending];
+    caps:.qetl.job.stream.horizons.closes_of[d;pending];
+    why:.qetl.job.stream.horizons.not_ready[d;r;et;legs;caps;now];
+    if[not `any_of in key d; :why];
+    / an event whose legs are covered and that names alternatives is ready when ANY one alternative is covered too
+    alts:.qetl.job.stream.horizons.alts_of[d;pending];
+    go:where (0=count each why) and 0<count each alts;
+    if[0=count go; :why];
+    @[why;go;:;{[f;d;r;now;t;l;a;c] rs:f[d;r;(count a)#t;l,/:a;(count a)#c;now]; $[any 0=count each rs; ""; first rs]}[.qetl.job.stream.horizons.not_ready;d;r;now]'[et go;legs go;alts go;caps go]]}
 
 / Private: the as-of-safe reference rows to keep, given the earliest instant
 / any pending event can still ask about (see the header).
@@ -138,9 +161,6 @@
     if[0=count fresh; :`long$()];
     fresh last each value group (d`retain_by)#hist fresh}
 
-/ Per job, how many reference rows arrived behind a newer row of their own series (LIVE-3).
-.qetl.job.stream.horizons.reordered:(`symbol$())!`long$()
-
 / Count, and log, the reference rows of a batch that arrived out of order within their series (a source's rows
 / for one key, retain_by): stamped before a row of the same series already held or earlier in the batch. LIVE-3:
 / readiness reads how far each series has advanced, so an event already scored never saw such a row, where the
@@ -166,7 +186,7 @@
         gh:group rb#held;
         behind:behind or at<((key gh)!max each (held rt) value gh) rb#x]];
     if[0=n:`long$sum behind; :0];
-    .qetl.job.stream.horizons.reordered[name]:n+0^.qetl.job.stream.horizons.reordered name;
+    .qetl.metrics.inc[name;`reordered_rows;n];
     f:.qetl.job.stream.horizons.mark_rescore[name;d;at where behind];
     .qetl.log.ch.warn[`transform;"reference rows arrived behind a newer row of their own source - an event already scored did not see them; the bounded twin's as-of does, so the scored events they could reach are marked for rescore";
         (enlist[`transform]!enlist name),`rows`rescore!(n;f)];

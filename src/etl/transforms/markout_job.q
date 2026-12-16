@@ -24,8 +24,9 @@
 
 / The keys a markout job MAY state, replacing what the shared declaration says: the identity of an event. A job over
 / events that are not fills (a public trade is (venue; sym; trade_id), #3013) states it; every other job leaves it to the shared
-/ (venue; sym; fill_id) - with sym, as the core's last-delivery rule has it: a venue may number per symbol (#3149).
-.qpipe.transform.markout_job.optional:enlist `identity
+/ (venue; sym; fill_id) - with sym, as the core's last-delivery rule has it: a venue may number per symbol (#3149). any_of is the
+/ alternatives to the legs, for a job whose reference may come from any one of several books (a crypto quote group, #3572).
+.qpipe.transform.markout_job.optional:`identity`any_of`closes
 
 / The keys of the declaration a markout job produces, in the order the jobs always declared them.
 .qpipe.transform.markout_job.keys:`procname`events`reference`transform`outputs`horizon`period`event_time`reference_time`ready_on`legs`lookback`max_age`by`retain_by`identity`remember`lateness`expire_after`keep`note`ephemeral`on_start`check`on_fail`shared_reference
@@ -36,7 +37,7 @@
 .qpipe.transform.markout_job.shared:{[]
     `period`event_time`reference_time`ready_on`by`retain_by`identity`check`on_fail`shared_reference!(
         0D00:00:01;`source_time;`source_time;`both;`sym;`sym`source;`venue`sym`fill_id;
-        .qpipe.transform.config_markout.check_pinned;`hold;1b)}
+        .qpipe.transform.config_markout.check_published;`hold;1b)}
 
 / The horizon declaration of a markout job: what the job states, named, plus what every markout job shares.
 / The job passes (key; value) PAIRS, not a key list and a value list, so a value sits beside the name it is
@@ -59,6 +60,6 @@
     extra:ks except own,.qpipe.transform.markout_job.optional;
     if[count extra; 'who," states ",(", " sv string extra)," - not a key a markout job owns; the shared ones are in markout_job.shared"];
     full:(.qpipe.transform.markout_job.shared[]),ks!last each pairs;
-    .qpipe.transform.markout_job.keys#full}
+    (.qpipe.transform.markout_job.keys,`any_of`closes inter ks)#full}
 
 \d .

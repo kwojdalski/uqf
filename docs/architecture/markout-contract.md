@@ -61,7 +61,7 @@ memory-mapped partition. A (`sym`, `source`) is on one clock.
 offset) over the flat keys by `aj`, TRANSFORM of one book, COMBINE across
 venues. The spec's `reference` key names it (default `best_top`: every venue,
 the latest book within `max_age`, level 0, the best bid and ask). `best_top` is
-what `contract_version` 3 means, so it adds nothing to `config_id`; any other
+what `contract_version` 4 means, so it adds nothing to `config_id`; any other
 variant is recorded in full in the configuration snapshot.
 
 ## Datasets
@@ -187,33 +187,37 @@ order. A long dataset also carries `kind` and `step`. Domain columns may sit
 between core columns, so `fx_markout` gained the core columns without reordering
 what it had. `tests/q/test_markout_schema.q` checks exactly this.
 
-  | #   | Column          | Type        | Meaning                                                                                                         |
-  | -:  | ---             | ---         | ---                                                                                                             |
-  |   1 | `time`          | `timestamp` | the plant's stamp; a backfill writes `source_time + max(0, furthest horizon)`                                   |
-  |   2 | `source_time`   | `timestamp` | the execution's time, on its clock                                                                              |
-  |   3 | `clock`         | `symbol`    | `venue` or `receipt`; the execution's, and so every reference's                                                 |
-  |   4 | `venue`         | `symbol`    | identity, with `fill_id`                                                                                        |
-  |   5 | `fill_id`       | `string`    | identity; a string, not a symbol, as a unique id never repeats (#3010)                                          |
-  |   6 | `sym`           | `symbol`    | the instrument, as `executions` spells it (`` `g# `` on the plant)                                              |
-  |   7 | `side`          | `long`      | `1` buy, `-1` sell                                                                                              |
-  |   8 | `size`          | `float`     | base units                                                                                                      |
-  |   9 | `horizon`       | `timespan`  | signed; zero and negative allowed                                                                               |
-  |  10 | `price`         | `float`     | the fill price, in quote units                                                                                  |
-  |  11 | `quote_ccy`     | `symbol`    | the currency `price` is in, from the resolver                                                                   |
-  |  12 | `ref_t0`        | `float`     | the reference at the execution                                                                                  |
-  |  13 | `ref_t1`        | `float`     | the reference at the horizon                                                                                    |
-  |  14 | `move`          | `float`     | this row's signed move in price units; positive means the market moved in the fill's favour                     |
-  |  15 | `quote_amount`  | `float`     | `size * move`, in `quote_ccy`                                                                                   |
-  |  16 | `rate`          | `float`     | units of the snapshot's `report_ccy` per unit of `quote_ccy`                                                    |
-  |  17 | `rate_source`   | `symbol`    | the `market_data` source the rate was read from, or `fixed`                                                     |
-  |  18 | `rate_sym`      | `symbol`    | the `market_data` pair read; null for a fixed rate                                                              |
-  |  19 | `rate_time`     | `timestamp` | the `source_time` of the book the rate came from; null for a fixed rate                                         |
-  |  20 | `report_amount` | `float`     | `quote_amount * rate`; null when `status` is `no_rate` or the row is unpriced                                   |
-  |  21 | `status`        | `symbol`    | see [Status vocabulary](#status-vocabulary)                                                                     |
-  |  22 | `config_id`     | `symbol`    | the configuration snapshot the row was produced under (see [Configuration snapshots](#configuration-snapshots)) |
+  | #   | Column           | Type        | Meaning                                                                                                                                                                                                               |
+  | -:  | ---              | ---         | ---                                                                                                                                                                                                                   |
+  |   1 | `time`           | `timestamp` | the plant's stamp; a backfill writes `source_time + max(0, furthest horizon)`                                                                                                                                         |
+  |   2 | `source_time`    | `timestamp` | the execution's time, on its clock                                                                                                                                                                                    |
+  |   3 | `clock`          | `symbol`    | `venue` or `receipt`; the execution's, and so every reference's                                                                                                                                                       |
+  |   4 | `venue`          | `symbol`    | identity, with `fill_id`                                                                                                                                                                                              |
+  |   5 | `fill_id`        | `string`    | identity; a string, not a symbol, as a unique id never repeats (#3010)                                                                                                                                                |
+  |   6 | `sym`            | `symbol`    | the instrument, as `executions` spells it (`` `g# `` on the plant)                                                                                                                                                    |
+  |   7 | `side`           | `long`      | `1` buy, `-1` sell                                                                                                                                                                                                    |
+  |   8 | `size`           | `float`     | base units                                                                                                                                                                                                            |
+  |   9 | `horizon`        | `timespan`  | signed; zero and negative allowed                                                                                                                                                                                     |
+  |  10 | `price`          | `float`     | the fill price, in quote units                                                                                                                                                                                        |
+  |  11 | `quote_ccy`      | `symbol`    | the currency `price` is in, from the resolver                                                                                                                                                                         |
+  |  12 | `ref_t0`         | `float`     | the reference at the execution                                                                                                                                                                                        |
+  |  13 | `ref_t1`         | `float`     | the reference at the horizon                                                                                                                                                                                          |
+  |  14 | `move`           | `float`     | this row's signed move in price units; positive means the market moved in the fill's favour                                                                                                                           |
+  |  15 | `quote_amount`   | `float`     | `size * move`, in `quote_ccy`                                                                                                                                                                                         |
+  |  16 | `rate`           | `float`     | units of the snapshot's `report_ccy` per unit of `quote_ccy`                                                                                                                                                          |
+  |  17 | `rate_source`    | `symbol`    | the `market_data` source the rate was read from, or `fixed`                                                                                                                                                           |
+  |  18 | `rate_sym`       | `symbol`    | the `market_data` pair read; null for a fixed rate                                                                                                                                                                    |
+  |  19 | `rate_time`      | `timestamp` | the `source_time` of the book the rate came from; null for a fixed rate                                                                                                                                               |
+  |  20 | `report_amount`  | `float`     | `quote_amount * rate`; null when `status` is `no_rate` or the row is unpriced                                                                                                                                         |
+  |  21 | `markout_mid`    | `float`     | the mid-to-mid move, `side * (ref_t1 - ref_t0)`, in price units: the markout without the spread paid to cross; null unless both references are priced                                                                 |
+  |  22 | `markout_spread` | `float`     | the `total` move in units of the half-spread at the fill, `side * (ref_t1 - price) / half_spread`; null when the half-spread at the fill (half the reference's best ask less best bid at t0) is null, zero or crossed |
+  |  23 | `markout_vol`    | `float`     | the `total` move over the volatility to the horizon, `(move / price) / (sigma * sqrt(seconds))`; null unless the spec sets `vol_lookback`                                                                             |
+  |  24 | `measure_status` | `symbol`    | `ok`, or why a measure of columns 21 to 23 is null, the first that applies: the row's own `unavailable` or `clock_mismatch`, `no_spread`, `thin_vol`                                                                  |
+  |  25 | `status`         | `symbol`    | see [Status vocabulary](#status-vocabulary)                                                                                                                                                                           |
+  |  26 | `config_id`      | `symbol`    | the configuration snapshot the row was produced under (see [Configuration snapshots](#configuration-snapshots))                                                                                                       |
 
-In a long dataset, columns 2 to 13, 16 to 19 and 22 are per
-`(execution, horizon)` and repeat on every component row; 14, 15, 20 and 21
+In a long dataset, columns 2 to 13, 16 to 19, 21 to 24 and 26 are per
+`(execution, horizon)` and repeat on every component row; 14, 15, 20 and 25
 belong to the row's own component. In a wide dataset there is one row per
 `(execution, horizon)`, so `move`, the amounts and `status` are the `total`
 component's, and every other component is a prefixed domain column
@@ -393,8 +397,10 @@ references](#reading-references) and [Readiness](#readiness)).
 
 - **attribution:** extra component rows, FX's `leg` and `residual`;
 - **availability:** marks an `(execution, horizon)` unpriced for a domain
-  reason, such as an equity horizon that crosses the session close
-  (`unavailable`).
+  reason, such as an equity fill outside every session or across a halt
+  (`unavailable`);
+- **cap:** the latest instant a horizon is read at, per row (0Wp for none): an
+  equity horizon past the session close is scored on the book as of the close.
 
 ## Status vocabulary
 
@@ -478,18 +484,19 @@ runs. A failed check throws with the first problem named. A key that neither
 declares is refused (`markout_core.refuse_undeclared`), so a misspelled
 `rate_timing` fails at load instead of being ignored.
 
-  | Key            | Owner  | Type and rule                                                                                                                                                                                                                                                                                           | Default                                                                      |
-  | ---            | ---    | ---                                                                                                                                                                                                                                                                                                     | ---                                                                          |
-  | `horizons`     | core   | a non-empty list of timespans, none null, all distinct; signed                                                                                                                                                                                                                                          | none: a job declares it                                                      |
-  | `max_age`      | core   | a positive timespan; `0Wn` means however old                                                                                                                                                                                                                                                            | `.qf.mkt.reference_max_age`, 5s                                              |
-  | `report_ccy`   | core   | a non-null symbol                                                                                                                                                                                                                                                                                       | none                                                                         |
-  | `rates`        | core   | a dictionary from quote currency to rate source. A rate source is either `` `source`sym `` (two non-null symbols) or `` `fixed `` (a positive, finite float). `report_ccy` itself takes no entry (its rate is 1; an entry is refused). Each `sym` must be accepted by the resolver's conversion         | empty                                                                        |
-  | `rate_timing`  | core   | `` `execution `` or `` `horizon ``                                                                                                                                                                                                                                                                      | none                                                                         |
-  | `convention`   | FX     | a `.qf.mkt` attribution convention with `version`, `currencies`, `direct` and `exceptions`                                                                                                                                                                                                              | `.qf.mkt.attribution_convention`                                             |
-  | `cross_quote`  | crypto | optional: a dictionary from venue to that venue's stable quote currency, which prices a BASE-QUOTE fill whose quote is not the stable as BASE-Q over QUOTE-Q (#3052). Needs `cross_listed`                                                                                                              | not stated: single pair                                                      |
-  | `cross_listed` | crypto | optional: a dictionary from venue to the `market_data` syms it lists, which says which way each leg is quoted and whether it exists; a missing leg is `no_route`. One entry per `cross_quote` venue                                                                                                     | not stated                                                                   |
-  | `quote_group`  | crypto | optional: a list of at least two equivalent quote currencies, referenced as one instrument; each must be the report currency or have an entry in `rates`, never assumed to be worth 1                                                                                                                   | not stated: single pair                                                      |
-  | `tolerance`    | FX     | a non-negative float, in pips                                                                                                                                                                                                                                                                           | `1e-6`                                                                       |
+  | Key            | Owner  | Type and rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Default                                                                      |
+  | ---            | ---    | ---                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | ---                                                                          |
+  | `horizons`     | core   | a non-empty list of timespans, none null, all distinct; signed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | none: a job declares it                                                      |
+  | `max_age`      | core   | a positive timespan; `0Wn` means however old                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `.qf.mkt.reference_max_age`, 5s                                              |
+  | `report_ccy`   | core   | a non-null symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | none                                                                         |
+  | `rates`        | core   | a dictionary from quote currency to rate source. A rate source is either `` `source`sym `` (two non-null symbols) or `` `fixed `` (a positive, finite float). `report_ccy` itself takes no entry (its rate is 1; an entry is refused). Each `sym` must be accepted by the resolver's conversion                                                                                                                                                                                                                                               | empty                                                                        |
+  | `rate_timing`  | core   | `` `execution `` or `` `horizon ``                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | none                                                                         |
+  | `vol_lookback` | core   | optional: a timespan of at least two seconds, a whole number of seconds. Sets `markout_vol`: the mid is priced on a one-second grid over it, ending one nanosecond before the fill, and sigma is the sample standard deviation of the grid's log returns per square root of a second. Without it nothing extra is read, `markout_vol` is null and the key is not in the snapshot, so a spec that never sets it keeps its `config_id`; a thin lookback (fewer than half its returns priced, or a mid that never moved) is null with `thin_vol` | none                                                                         |
+  | `convention`   | FX     | a `.qf.mkt` attribution convention with `version`, `currencies`, `direct` and `exceptions`                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `.qf.mkt.attribution_convention`                                             |
+  | `cross_quote`  | crypto | optional: a dictionary from venue to that venue's stable quote currency, which prices a BASE-QUOTE fill whose quote is not the stable as BASE-Q over QUOTE-Q (#3052). Needs `cross_listed`                                                                                                                                                                                                                                                                                                                                                    | not stated: single pair                                                      |
+  | `cross_listed` | crypto | optional: a dictionary from venue to the `market_data` syms it lists, which says which way each leg is quoted and whether it exists; a missing leg is `no_route`. One entry per `cross_quote` venue                                                                                                                                                                                                                                                                                                                                           | not stated                                                                   |
+  | `quote_group`  | crypto | optional: a list of at least two equivalent quote currencies, referenced as one instrument; each must be the report currency or have an entry in `rates`, never assumed to be worth 1                                                                                                                                                                                                                                                                                                                                                         | not stated: single pair                                                      |
+  | `tolerance`    | FX     | a non-negative float, in pips                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `1e-6`                                                                       |
 
 A domain may declare some of its keys optional. The configuration snapshot
 records only the optional keys a spec states, so a spec written before a key
@@ -584,7 +591,7 @@ published
 1. **The configuration moves out of the rows (#1999).** `contract_version`,
    `rate_timing` and `report_ccy` are fields of the snapshot, with the horizons,
    `max_age`, the declared rates and the revisions the three never identified.
-   The core is 22 columns and `config_id` is its last.
+   The core is 26 columns and `config_id` is its last.
 
 2. **The link is a compact column, not the run ledger.** The ledgers identify a
    window's producer, but a live row has no run, and a partial backfill replaces
@@ -603,8 +610,8 @@ published
 
 6. **`no_rate` nulls only `report_amount`**; `quote_amount` needs no rate.
 
-7. **The contract version is `contract_version`, a `long` starting at 1, now 3
-   (#3470, #3476, #3477)**, kept apart from FX's `version`.
+7. **The contract version is `contract_version`, a `long` starting at 1, now 4
+   (#3470, #3476, #3477, #3135, #3136, #3137)**, kept apart from FX's `version`.
 
 8. **A crossed crypto reference is flagged, not refused (CORE-12, #3476).**
    `crossed_ref` is 1b when the combined best bid exceeds the best ask at t0 or
@@ -626,9 +633,24 @@ published
     3. Pinned by
     `test_a_lagging_leg_holds_a_recent_window_until_its_books_land`.
 
-Both moved `contract_version` from 2 to 3, so every row's `config_id` changed
-(FX and equity too); stored history is re-scored by a re-backfill, and an
-existing HDB partition gets the `crossed_ref` column through
+11. **Three measures join the core (#3135, #3136, #3137).** `markout_mid`,
+    `markout_spread` and `markout_vol`, with `measure_status`, are per
+    `(execution, horizon)` and read nothing the core did not: the mid at the
+    fill is `ref_t0` (the book strictly before the fill, decision 9) and the
+    half-spread is half of the sides that reference was made of, so FX, crypto
+    and equity get them alike. Only `markout_vol` reads more, and only when the
+    spec sets `vol_lookback`: a bounded twin's probes
+    (`markout_routes.probe_offsets`) and a live job's lookback then reach that
+    far back, on the same mapped read as the horizons. The status is its own
+    column and not `status`: a locked book is ordinary, and a markout that is
+    priced must not stop being `ok` because its spread is zero. A public trade
+    with no aggressor has all three null. The columns moved `contract_version`
+    from 3 to 4. An existing HDB partition gets them through
+    `uqs data check --apply`; stored history is re-scored by a re-backfill.
+
+The first two moved `contract_version` from 2 to 3, so every row's `config_id`
+changed (FX and equity too); stored history is re-scored by a re-backfill, and
+an existing HDB partition gets the `crossed_ref` column through
 `uqs data check --apply`.
 
 ## Open decisions

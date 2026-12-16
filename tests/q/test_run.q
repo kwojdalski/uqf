@@ -38,6 +38,7 @@
     / two unfinished[] tests count rows they never created.
     @[{system"rm -f ",x};.qetl.run.table_path `etl_runs;{[e] (::)}];
     @[{system"rm -f ",x};.qetl.run.table_path `etl_run_meta;{[e] (::)}];
+    @[{system"rm -f ",x};.qetl.run.meta_tail_path[];{[e] (::)}];
     .qetl.run.init_runs[];
     .qetl.run.init_meta[];
     // Clears the FILE as well as the table. Since the ledger is persisted,

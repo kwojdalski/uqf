@@ -232,8 +232,23 @@
     .qetl.run.init_runs[];
     .qetl.run.init_meta[];
     .qetl.job.bounded.state.durable_set[.qetl.run.table_path[`etl_runs];.qetl.run.runs[]];
-    .qetl.job.bounded.state.durable_set[.qetl.run.table_path[`etl_run_meta];.qetl.run.meta_table[]];
     (.qetl.run.table_path[`etl_runs]; .qetl.run.table_path[`etl_run_meta])}
+
+/ The metadata's tail: the facts recorded since the metadata file was last written, one record per `record`
+/ (.qetl.alog, #3567). etl_run_meta only ever gained rows, so it is appended, not rewritten with every run change.
+/ @return the tail's path
+/ @eg .qetl.run.meta_tail_path[]
+.qetl.run.meta_tail_path:{[] .qetl.run.table_path[`etl_run_meta],".tail"}
+
+/ Write the whole metadata table to its file and clear its tail. Call only under the lock: the fold of the tail, and the
+/ rewrite after a deletion (retention).
+/ @return the metadata file's path
+/ @eg .qetl.run.persist_meta[]
+.qetl.run.persist_meta:{[]
+    .qetl.run.init_meta[];
+    .qetl.job.bounded.state.durable_set[.qetl.run.table_path[`etl_run_meta];.qetl.run.meta_table[]];
+    .qetl.alog.clear .qetl.run.meta_tail_path[];
+    .qetl.run.table_path[`etl_run_meta]}
 
 / Replace both in-memory tables with what is on disk, if anything is.
 / .
@@ -254,6 +269,12 @@
         if[not (asc cols value `etl_run_meta)~asc cols .qetl.run.empty_meta[];
             '"reload: etl_run_meta has columns ",(" " sv string cols value `etl_run_meta)," - expected ",(" " sv string cols .qetl.run.empty_meta[])];
         .qetl.job.bounded.state.require_types[`etl_run_meta;value `etl_run_meta;.qetl.run.empty_meta[]]];
+    s:.qetl.alog.scan .qetl.run.meta_tail_path[];
+    if[s`torn; .qetl.log.ch.warn[`coverage;"the run metadata's tail ends in a partial record, dropped";enlist[`path]!enlist `$.qetl.run.meta_tail_path[]]];
+    if[count s`records;
+        .qetl.run.init_meta[];
+        / a record already in the file is a fold that stopped before it cleared the tail: read once
+        `etl_run_meta insert .qetl.alog.new_rows[.qetl.run.meta_table[];raze s`records]];
     `etl_runs`etl_run_meta}
 
 / Private: read-modify-write under the run ledger's own mutex.
@@ -552,8 +573,11 @@
     n:count ks;
     .qetl.run.under_lock[{[rows]
         .qetl.run.reload[];
+        t:flip `run_id`dataset`range_from`range_to`label`text`recorded_at!rows;
+        .qetl.run.persist[];
+        .qetl.alog.append[.qetl.run.meta_tail_path[];t];
         `etl_run_meta insert rows;
-        .qetl.run.persist[]};
+        if[.qetl.alog.max_tail<=count (.qetl.alog.scan .qetl.run.meta_tail_path[])`records; .qetl.run.persist_meta[]]};
         enlist (n#id;n#dataset;n#range_from;n#range_to;
                 ks;.qetl.run.as_text each value facts;n#.z.p)];
     n}

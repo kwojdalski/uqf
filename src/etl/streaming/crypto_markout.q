@@ -65,6 +65,12 @@
 / @eg .qpipe.job.crypto_markout.legs[([] sym:enlist `$"BTC-USDT")]  ->  enlist enlist `$"BTC-USDT"
 .qpipe.job.crypto_markout.legs:{[pending] .qpipe.transform.crypto_markout_outputs.legs pending}
 
+/ Each pending fill's alternatives: any one of a quote group's members readies it (none without a quote_group).
+/ @param pending the pending executions
+/ @return a list of symbol-list lists
+/ @eg .qpipe.job.crypto_markout.any_of[([] sym:enlist `$"BTC-USDT")]  ->  enlist ()
+.qpipe.job.crypto_markout.any_of:{[pending] .qpipe.transform.crypto_markout_outputs.any_of pending}
+
 \d .
 
 .qetl.job.stream.at_horizons[`crypto_markout;.qpipe.transform.markout_job.decl[`crypto_markout;(
@@ -75,6 +81,7 @@
     (`outputs;enlist `crypto_markout);
     (`horizon;.qpipe.transform.crypto_markout_outputs.wait[]);
     (`legs;.qpipe.job.crypto_markout.legs);
+    (`any_of;.qpipe.job.crypto_markout.any_of);
     (`lookback;.qpipe.transform.crypto_markout_outputs.lookback[]);
     (`max_age;(.qpipe.transform.crypto_markout_outputs.job_spec)`max_age);
     (`remember;.qpipe.transform.crypto_markout_outputs.remember);

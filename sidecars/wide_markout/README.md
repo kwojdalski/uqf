@@ -49,8 +49,8 @@ For each aligned hour:
 
 1. **Widen** the hour's books, and the books just around it, to one column per
    level. The number of levels is the deepest book's; a shallower book's missing
-   levels are null. `.qpipe.transform.wide_markout.widen` does this for any
-   table with the four list columns.
+   levels are null. `.qf.mkt.wide_from_book_levels` does this for any table with
+   the four list columns.
 2. **Place synthetic fills**: one per `(sym, venue)` per minute, alternating buy
    and sell along the hour's grid. The side depends only on the minute, so a
    fill keeps its side (and its `fill_id` its markout) whichever other pairs the

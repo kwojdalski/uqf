@@ -86,3 +86,16 @@
     k:$[`fill=strategy; k; k except `fill_when`fill_columns];
     if[0=count k; :()!()];
     k!{$[x=`fill_columns; `$"," sv string .qetl.job.bounded.conflict.words .qetl.cfg.raw x; `$lower .qetl.cfg.raw x]} each k}
+
+/ Private: the column a rebuild worker's whole-date replace spares other workers' partitions by (#3566), or ` - the writer's refusal then
+/ stands for it, as for every worker. It needs on_conflict `replace and an output column to name the partition by, and is not a partition itself.
+/ @private
+.qetl.job.bounded.runtime.require_spare_by:{[worker;decl]
+    c:$[`spare_by in key decl; decl`spare_by; `];
+    if[not -11h=type c; '"define: ",string[worker],"'s spare_by must be a symbol naming an output column"];
+    if[null c; :`];
+    if[not $[`on_conflict in key decl; `replace=decl`on_conflict; 0b]; '"define: ",string[worker],"'s spare_by is a replace scope: declare on_conflict `replace"];
+    if[not null $[`partition in key decl; decl`partition; `]; '"define: ",string[worker],"'s spare_by is for a worker that replaces a whole date, not one that is a partition"];
+    out:cols (.qetl.transform.require["define: ",string worker;decl`transform])`output;
+    if[not c in out; '"define: ",string[worker],"'s spare_by ",string[c]," is not among transform ",string[decl`transform],"'s output columns (",(", " sv string out),")"];
+    c}

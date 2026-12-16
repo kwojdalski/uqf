@@ -247,7 +247,7 @@
 
 / The columns FX adds to the core's, in the order the stored long dataset lists them
 / (the core's columns keep their relative order, the contract's Q1).
-.qpipe.transform.fx_domain.long_cols:`time`source_time`clock`venue`fill_id`sym`side`size`horizon`kind`step`leg`invert`price`price_t0`price_t1`quote_ccy`ref_t0`ref_t1`move`pips`pip_factor`pip_value`quote_amount`rate`rate_source`rate_sym`rate_time`report_amount`status`config_id`version
+.qpipe.transform.fx_domain.long_cols:`time`source_time`clock`venue`fill_id`sym`side`size`horizon`kind`step`leg`invert`price`price_t0`price_t1`quote_ccy`ref_t0`ref_t1`move`pips`pip_factor`pip_value`quote_amount`rate`rate_source`rate_sym`rate_time`report_amount`markout_mid`markout_spread`markout_vol`measure_status`status`config_id`version
 
 / The core's rows with FX's measures: pips (pip_factor * move), pip_factor, the pip
 / value in quote currency, the convention's version, and the reference prices a

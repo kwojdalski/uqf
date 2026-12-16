@@ -34,12 +34,13 @@
 / unknown side, a level with a negative price) is REFUSED, by name and count: a
 / vendor changing a code is a break to see, not rows to lose.
 / .
-/ THE BOOK-LEVELS ADAPTER IS NOT WIRED (#3218 JOBS2-9): no job runs
-/ market_data_from_book_levels. Its levels are full-amount quotes, so wiring it
-/ needs each feed declared `full_amount in .qetl.venue.ladder_sources, or every
-/ market_data reader that sweeps depth adds alternative prices up as one ladder;
-/ book_liquidity and cross_arbitrage honor the declaration, superbook's merged
-/ ladder does not carry it.
+/ THE BOOK-LEVELS ADAPTER NEEDS EACH FEED DECLARED full_amount (#3581). Its
+/ levels are full-amount quotes, so market_data readers that sweep depth must
+/ not add them up as one ladder: superbook marks a level of a source declared
+/ `full_amount in .qetl.venue.ladder_sources as `full and sweeps never mix
+/ it with additive levels. A feed with no declaration, or one declared
+/ additive, is refused by name - there is no default. No job runs the adapter
+/ yet: no feed table in the tree carries real book levels to run it over.
 / .
 / Time stays the source's. deal_time and ts become source_time; the plant's
 / receipt `time` is not an input. So the clock is `venue: both adapters stamp
@@ -164,13 +165,17 @@
 / a price with no quantity, a negative or infinite quantity or an unknown side is refused.
 / @param batch a book_levels batch, whole snapshots
 / @return canonical market_data, market `fx
-/ @throws error naming a level that cannot be represented
+/ @throws error naming a level that cannot be represented, or a feed not declared full_amount
 / @eg count .qpipe.transform.fx_source_adapters.from_book_levels[.qpipe.transform.fx_source_adapters.book_levels]  ->  0
 .qpipe.transform.fx_source_adapters.from_book_levels:{[batch]
     pair:.qpipe.transform.fx_source_adapters.pairs_of[batch`instrument];
     wanted:.qpipe.transform.fx_source_adapters.book_category;
     spot:.qpipe.transform.fx_source_adapters.spot_codes;
     kept:select from (update pair:pair from batch) where category=wanted, settle in spot, not null pair;
+    feeds:distinct kept`feed;
+    declared:.qetl.venue.ladder_sources feeds;
+    if[count bad:feeds where not `full_amount=declared;
+        '"book_levels: feed ",(", " sv string bad)," is not declared full_amount in .qetl.venue.ladder_sources - its levels are quotes for the whole size and must not be summed as depth"];
     .qpipe.transform.fx_source_adapters.refuse["book_levels";"with a side other than bid or ask";kept`side;not kept[`side] in `bid`ask];
     .qpipe.transform.fx_source_adapters.refuse["book_levels";"with a negative quantity";kept`qty;(not null kept`qty) & kept[`qty]<0f];
     marker:null[kept`px] & (null[kept`qty] | 0f>=kept`qty);

@@ -77,7 +77,7 @@
 / .
 / NO EVENT IS LOST WITHOUT A REASON, AND NONE HOLDS THE OTHERS BACK (#3149). A
 / publish seam withholds a batch by RETURNING, not throwing (a check, or the
-/ plant's contract), so publish_scored reads .qetl.job.stream.withheld_n to see
+/ plant's contract), so publish_scored reads .qetl.metrics.total[`withheld_batches] to see
 / it: a batch a check holds stays queued and is retried every tick, until
 / expire_after records it as withheld; rows the plant contract refuses cannot
 / pass on a later tick, so that event is expired at once. An event that makes
@@ -115,7 +115,7 @@
 / it; the rest (#952) are each OFF unless declared, so a declaration that
 / names none of them behaves exactly as before.
 .qetl.job.stream.horizons.optional_keys:`procname`max_age`by`keep`ephemeral,.qetl.job.stream.passthrough_keys,
-    `event_time`reference_time`lookback`ready_on`legs`identity`remember`expire_after`retain_by`shared_reference
+    `event_time`reference_time`lookback`ready_on`legs`any_of`closes`identity`remember`expire_after`retain_by`shared_reference
 
 / What define installs in .qpipe.job.<name>. They are the shell's, documented
 / here and in define, as a bounded worker's inherited methods are
@@ -176,6 +176,10 @@
     if[`legs in key d; .qetl.declared.require_callable[who;`legs;d`legs;"a function of the pending events"]];
     if[(`legs in key d) and not .qetl.job.stream.horizons.reads_reference[d`ready_on];
         'who," declares legs, which only ready_on `reference reads (or `both)"];
+    if[`any_of in key d; .qetl.declared.require_callable[who;`any_of;d`any_of;"a function of the pending events"]];
+    if[`closes in key d; .qetl.declared.require_callable[who;`closes;d`closes;"a function of the pending events"]];
+    if[(`any_of in key d) and not `legs in key d;
+        'who," declares any_of, which is alternatives to its legs - declare legs too (empty for none)"];
     if[.qetl.job.stream.horizons.reads_reference[d`ready_on];
         if[1<>count key_cols; 'who,"'s ready_on `",string[d`ready_on]," needs a one-column by - the key its legs name"];
         if[(not `legs in key d) and not (first key_cols) in ev_cols;
@@ -238,6 +242,13 @@
 /   retain_by (reference columns naming one as-of series, default `by`; must
 /   include it), legs (a function of the pending events giving each one's
 /   reference keys, for ready_on `reference or `both; default its own `by` value),
+/   closes (a function of the pending events giving each one's latest instant a horizon is read at, 0Wp for none - its
+/   session's close, #3573: an event is ready by the close's grace, not the horizon's, and the reference needs no book
+/   past the close; default none),
+/   any_of (a function of the pending events giving each one's ALTERNATIVES: a list of key lists, and the event is ready
+/   once its legs AND every key of any ONE alternative are covered - a quote group, any member of which prices it; needs
+/   legs, which then holds what is needed whichever member answers; default none, and an event past expire_after is
+/   scored on what is held as ever),
 /   identity (event columns naming one event: a redelivery replaces the
 /   pending one, and one already scored is dropped), remember (how long a
 /   scored identity is remembered, default 0D01) and expire_after (how long
@@ -456,14 +467,14 @@
 / Private: publish one score and say what became of it. `published: sent - or only the rows a `drop check named were
 / withheld, the job's declared loss. `refused: the plant contract withheld it whole - the rows themselves are wrong, so
 / sending them again cannot help. `held: a check (or a table outside outputs) withheld it whole - it may pass on a later
-/ tick. The seam withholds by returning, not throwing, so withheld_n is what tells (#3149). A publisher that throws is
+/ tick. The seam withholds by returning, not throwing, so the withheld_batches count is what tells (#3149). A publisher that throws is
 / not caught: the events stay queued for the next tick.
 / @private
 .qetl.job.stream.horizons.send:{[d;ns;out]
     if[0=count out; :`published];
-    w0:.qetl.job.stream.withheld_n;
+    w0:.qetl.metrics.total[`withheld_batches];
     (get ` sv ns,`publish)[first d`outputs;out];
-    if[w0=.qetl.job.stream.withheld_n; :`published];
+    if[w0=.qetl.metrics.total[`withheld_batches]; :`published];
     w:.qetl.job.stream.withheld_last;
     $[(w[`withheld]<w`rows) or w`named; `published; w[`reason] like "plant contract*"; `refused; `held]}
 

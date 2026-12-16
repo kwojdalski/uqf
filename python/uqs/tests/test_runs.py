@@ -50,6 +50,7 @@ _WRITE = """
 \\l src/etl/core/intervals.q
 \\l src/etl/core/materialisation.q
 \\l src/etl/core/process_name.q
+\\l src/etl/core/append_log.q
 \\l src/etl/core/run.q
 \\l src/etl/core/status.q
 .qetl.run.attach[];
@@ -172,6 +173,7 @@ _OLD_LEDGER = """
 \\l src/etl/core/intervals.q
 \\l src/etl/core/materialisation.q
 \\l src/etl/core/process_name.q
+\\l src/etl/core/append_log.q
 \\l src/etl/core/run.q
 \\l src/etl/core/status.q
 (hsym `$.qetl.run.table_path `etl_runs) set ([] run_id:enlist 0Ng; worker:enlist `old_worker;
@@ -254,6 +256,7 @@ _LOAD_RUN = "".join(
         "etl/core/intervals.q",
         "etl/core/materialisation.q",
         "etl/core/process_name.q",
+        "etl/core/append_log.q",
         "etl/core/run.q",
         "etl/core/status.q",
     )
@@ -453,6 +456,7 @@ _WRITE_DAYS = """
 \\l src/etl/core/intervals.q
 \\l src/etl/core/materialisation.q
 \\l src/etl/core/process_name.q
+\\l src/etl/core/append_log.q
 \\l src/etl/core/run.q
 \\l src/etl/core/status.q
 .qetl.run.attach[];

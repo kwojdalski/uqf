@@ -232,7 +232,8 @@
             move:4e-4 -1e-4 5e-4 0f,8.5e-4 -1e-4 9.5e-4 0f; pips:4 -1 5 0f,8.5 -1 9.5 0f;
             pip_factor:(8#.qf.px.pip_factor `EURUSD); pip_value:8#100f; quote_amount:400 -100 500 0f,850 -100 950 0f;
             rate:8#1f; rate_source:8#`fixed; rate_sym:8#`; rate_time:8#0Np;
-            report_amount:400 -100 500 0f,850 -100 950 0f; status:8#`ok`ok`ok`reconciled; config_id:8#.qpipe.transform.fx_markout.config_id; version:8#`proposed_v1));
+            report_amount:400 -100 500 0f,850 -100 950 0f;
+            markout_mid:(4#5e-4),4#9.5e-4; markout_spread:(4#4f),4#8.5; markout_vol:8#0n; measure_status:8#`ok; status:8#`ok`ok`ok`reconciled; config_id:8#.qpipe.transform.fx_markout.config_id; version:8#`proposed_v1));
      `inputs`expected!(
         `executions`market_data!(
             ([] source_time:enlist 2026.09.17D10:00:00; venue:enlist `a; sym:enlist `USDPLN; side:enlist -1;
@@ -249,5 +250,5 @@
             move:10#-1.51 -0.01 -1 -0.5 0f; pips:10#-15100 -100 -10000 -5000 0f;
             pip_factor:(10#.qf.px.pip_factor `USDPLN); pip_value:10#100f; quote_amount:10#-1510000 -10000 -1000000 -500000 0f;
             rate:10#0n; rate_source:10#`; rate_sym:10#`; rate_time:10#0Np;
-            report_amount:10#0n; status:10#`no_rate; config_id:10#.qpipe.transform.fx_markout.config_id; version:10#`proposed_v1)))
+            report_amount:10#0n; markout_mid:10#-1.5; markout_spread:10#0n; markout_vol:10#0n; measure_status:10#`no_spread; status:10#`no_rate; config_id:10#.qpipe.transform.fx_markout.config_id; version:10#`proposed_v1)))
     )];

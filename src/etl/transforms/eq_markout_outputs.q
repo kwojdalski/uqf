@@ -27,8 +27,8 @@
 / THE SPEC, each choice and why:
 /   horizons      5s, 30s and 1min: an equity touch moves in hundreds of milliseconds
 /                 and a markout is read where the fill's footprint has gone; a horizon
-/                 past the close is unavailable (the sessions below), so the grid is
-/                 not stretched toward minutes
+/                 past the close is read at the close (eq_domain's cap, #3573), so the grid
+/                 is not stretched toward minutes
 /   report_ccy    USD; the instruments are USD quoted (eq_domain's default), so no rate
 /                 is read and none is declared
 /   rate_timing   execution: a fill is valued at the rate it was struck at
@@ -181,18 +181,35 @@
     fl:.qpipe.transform.eq_markout_outputs.calendar_floor;
     if[(not null lo_t) and lo_d<fl;
         '"eq_markout_outputs: a fill at ",string[lo_t]," is before the session calendar floor ",string[fl],": scoring it would mark it unavailable for want of a calendar"];
+    .qpipe.transform.eq_domain.available[@[spec;`sessions;:;.qpipe.transform.eq_markout_outputs.sessions_over[spec;lo_t;hi_t]];fr]}
+
+/ Private: the declared sessions with the calendar extended over [lo_t; hi_t] as `available` describes, cut to those that
+/ overlap it: only they can make a row available, so a rule scans those, not every day since the calendar floor (#3102).
+/ @private
+.qpipe.transform.eq_markout_outputs.sessions_over:{[spec;lo_t;hi_t]
+    lo_d:`date$lo_t;
+    hi_d:`date$hi_t;
     last_d:.qpipe.transform.eq_markout_outputs.calendar_to;
     ext:$[(null hi_t) or hi_d<=last_d; 0#spec`sessions; .qpipe.transform.eq_markout_outputs.regular_sessions[last_d+1;hi_d]];
     first_d:.qpipe.transform.eq_markout_outputs.calendar_from;
     pre:$[(null lo_t) or lo_d>=first_d; 0#spec`sessions; .qpipe.transform.eq_markout_outputs.regular_sessions[lo_d;first_d-1]];
-    / only the sessions that overlap the frame can make a row available, so the rule scans those, not every day since the calendar floor (#3102)
     ses:(spec`sessions),pre,ext;
-    ses:ses where ((ses`open_time)<=hi_t) & (ses`close_time)>lo_t;
-    .qpipe.transform.eq_domain.available[@[spec;`sessions;:;ses];fr]}
+    ses where ((ses`open_time)<=hi_t) & (ses`close_time)>lo_t}
+
+/ The cap hook of the equity domain as the core takes it: eq_domain's cap over the same extended calendar `available` reads,
+/ so a fill beyond the declared table has its session's close (#3573). The one function the twin's frame and the live
+/ job's `closes` call.
+/ @param spec the validated spec, at least sessions
+/ @param fr a table with sym and t0
+/ @return a timestamp per row: its session's close, 0Wp for a fill outside every session
+/ @eg .qpipe.transform.eq_markout_outputs.cap[.qpipe.transform.markout_core.validate[.qpipe.transform.eq_domain.domain;.qpipe.transform.eq_markout_outputs.job_spec];([] sym:enlist `AAPL; t0:enlist 2035.03.12D13:30:01)]  ->  enlist 2035.03.12D20:00:00
+.qpipe.transform.eq_markout_outputs.cap:{[spec;fr]
+    if[0=count fr; :`timestamp$()];
+    .qpipe.transform.eq_domain.cap[@[spec;`sessions;:;.qpipe.transform.eq_markout_outputs.sessions_over[spec;(min fr`t0)-.qpipe.transform.markout_routes.t0_lag;max fr`t0]];fr]}
 
 / The equity domain as markout_core.calc takes it for scoring: eq_domain.domain with the
 / calendar-extending availability rule above. Everything else about it is the domain's own.
-.qpipe.transform.eq_markout_outputs.scoring_domain:@[.qpipe.transform.eq_domain.domain;`available;:;.qpipe.transform.eq_markout_outputs.available]
+.qpipe.transform.eq_markout_outputs.scoring_domain:@[.qpipe.transform.eq_domain.domain;`available`cap;:;(.qpipe.transform.eq_markout_outputs.available;.qpipe.transform.eq_markout_outputs.cap)]
 
 / The reference variant the spec names: variant #1's rule (the latest top of book no older than max_age, the best bid
 / and ask across venues, their mid) over the equity venues' books alone, so the venue list is recorded in full in the
@@ -292,6 +309,15 @@
 .qpipe.transform.eq_markout_outputs.legs:{[pending]
     .qpipe.transform.markout_core.legs_of[.qpipe.transform.eq_domain.domain;.qpipe.transform.eq_markout_outputs.job_spec;pending]}
 
+/ Each pending fill's close: the latest instant its horizons are read at (eq_domain's cap, the function the twin's frame
+/ applies too), so a fill near the close is ready once the close has passed (#3573). 0Wp for a fill outside every session.
+/ @param pending the pending executions
+/ @return a timestamp per fill
+/ @eg .qpipe.transform.eq_markout_outputs.closes[([] source_time:enlist 2035.03.12D13:30:01; sym:enlist `AAPL)]  ->  enlist 2035.03.12D20:00:00
+.qpipe.transform.eq_markout_outputs.closes:{[pending]
+    spec:.qpipe.transform.markout_core.validate[.qpipe.transform.eq_domain.domain;.qpipe.transform.eq_markout_outputs.job_spec];
+    .qpipe.transform.eq_markout_outputs.cap[spec;select sym, t0:source_time from pending]}
+
 / The equity measure on the core's rows: markout_bps, the move as a share of the fill price.
 / @param rows the core's result rows
 / @return the rows with markout_bps appended
@@ -350,6 +376,7 @@
         price:n#271.5; quote_ccy:n#`USD; ref_t0:n#271.375; ref_t1:271.625 271.625 271.875 271.875 272.125 272.125;
         move:mv; quote_amount:100*mv; rate:n#1f; rate_source:n#`fixed;
         rate_sym:n#`; rate_time:n#0Np; report_amount:100*mv;
+        markout_mid:0.25 0.25 0.5 0.5 0.75 0.75; markout_spread:1 1 3 3 5 5f; markout_vol:n#0n; measure_status:n#`ok;
         status:n#`ok; config_id:n#.qpipe.transform.eq_markout_outputs.config_id;
         markout_bps:10000*mv%271.5)}
 

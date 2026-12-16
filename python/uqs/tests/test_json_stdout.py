@@ -91,6 +91,7 @@ CASES: dict[str, tuple[list[str], str]] = {
     "job list": (["job", "list"], "["),
     "process list": (["process", "list"], '"process"'),
     "profile list": (["profile", "list"], "["),
+    "profile show": (["profile", "show", "essential"], "{"),
     "config field list": (["config", "field", "list"], "["),
     "config env": (["config", "env"], "KDBBASEPORT"),
     "config housekeeping show": (["config", "housekeeping", "show"], "hdbcompress"),

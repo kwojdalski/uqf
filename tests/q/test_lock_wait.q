@@ -83,8 +83,18 @@
     .qetl.job.bounded.state.op:"";
     got:.qetl.job.bounded.state.holder_op[];
     .qetl.job.bounded.state.op:saved;
-    n:@[{.qetl.run.proc_name[]};::;`];
+    n:.qetl.run.proc_name[];
     .qunit.assertEquals[got;$[(-11h=type n) and not null n; string n; string .z.f];"the TorQ name, else the script"]};
+
+/ A child q that loads lock_wait.q alone, as scripts/hdb/lock.q does without the rest of the ETL: the holder still
+/ names its process through process_name.q, which lock_wait.q loads (#3568).
+.qt.qetl.job.bounded.state.lock_wait.test_a_loader_without_run_q_still_names_the_holder:{[t]
+    dir:first system "mktemp -d";
+    f:dir,"/child.q";
+    (hsym `$f) 0: ("\\l src/etl/core/lock_wait.q";"-1 .qetl.job.bounded.state.holder_op[];";"exit 0");
+    out:system "(",(first .z.X)," ",f," -q </dev/null 2>&1)";
+    system "rm -rf ",dir;
+    .qunit.assertEquals[out;enlist f;"no TorQ name outside TorQ, so the script, and no error"]};
 
 .qt.qetl.job.bounded.state.lock_wait.test_the_default_report_goes_to_the_log_and_never_stops_the_wait:{[t]
     f:`event`path`holder`waited`remaining!(`waiting;"/x.write.lock";"pid 1";0D00:00:01;0D00:09:59);

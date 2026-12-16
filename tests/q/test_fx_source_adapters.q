@@ -319,3 +319,11 @@
     b:raze (lv[`bid;0;(1.0999;1e6)];lv[`bid;0;(1.0999;1e6)];lv[`ask;0;(1.1001;1e6)]);
     r:first .qt.qpipe.transform.fx_source_adapters.from_levels[b];
     .qunit.assertEquals[(r`bid_prices;r`bid_sizes);(enlist 1.0999;enlist 1e6);"one level, its quantity once"]};
+
+/ #3581: the adapter's levels are full-amount quotes, so a feed must be declared full_amount - no default.
+.qt.qpipe.transform.fx_source_adapters.test_a_feed_not_declared_full_amount_is_refused_by_name:{[t]
+    t0:2026.09.17D10:00:00;
+    b:{[t0;f] ([] ts:2#t0; instrument:2#`$"EUR/USD"; feed:2#f; category:2#`FULL_AMOUNT; settle:2#`SP; side:`bid`ask; lvl:0 0; px:1.0999 1.1001; qty:1e6 1e6)}[t0;];
+    .qunit.assertEquals[count .qpipe.transform.fx_source_adapters.from_book_levels b `LPA;1;"a feed declared full_amount ingests"];
+    .qunit.assertThrows[.qpipe.transform.fx_source_adapters.from_book_levels;b `UNDECLARED;"book_levels: feed UNDECLARED is not declared full_amount*";"a feed nobody declared"];
+    .qunit.assertThrows[.qpipe.transform.fx_source_adapters.from_book_levels;b `UQFDEPTH;"book_levels: feed UQFDEPTH is not declared full_amount*";"a feed declared additive"]};

@@ -12,8 +12,9 @@
 /   +5s   19:59:55 is inside the session. mid 50.75 (50.50/51.00): total move
 /         -(50.75-50.50) = -0.25, worth -25 USD; the execution's own move at
 /         the mid 50.00 (49.75/50.25) is -(50.00-50.50) = +0.50, worth +50 USD.
-/   +30s  20:00:20 is after the close: the pair is unavailable, both rows, with a
-/         null move, although the after-hours mid 50.50 is within max_age.
+/   +30s  20:00:20 is after the close: it is read AT the close (#3573), on the last
+/         book at or before 20:00:00 - the 19:59:54 mid 50.75, 6s old, so within a 10s
+/         max_age - and never on the after-hours mid 50.50.
 
 .qt.qpipe.transform.eq_domain.t:2026.09.17D19:59:50.000000000
 
@@ -41,14 +42,15 @@
 
 .qt.qpipe.transform.eq_domain.at:{[r;knd;hz;col] first (r col) where ((r`kind)=knd) and (r`horizon)=hz}
 
-.qt.qpipe.transform.eq_domain.test_a_horizon_crossing_the_close_is_unavailable_and_one_before_it_is_priced:{[t]
-    r:.qt.qpipe.transform.eq_domain.score[.qt.qpipe.transform.eq_domain.spec[()!()];.qt.qpipe.transform.eq_domain.fill[.qt.qpipe.transform.eq_domain.t;`ACME;`e1];.qt.qpipe.transform.eq_domain.books[]];
+.qt.qpipe.transform.eq_domain.test_a_horizon_crossing_the_close_is_read_at_the_close:{[t]
+    / max_age 10s: the 19:59:54 book is 6s old at the close
+    r:.qt.qpipe.transform.eq_domain.score[.qt.qpipe.transform.eq_domain.spec[enlist[`max_age]!enlist 0D00:00:10];.qt.qpipe.transform.eq_domain.fill[.qt.qpipe.transform.eq_domain.t;`ACME;`e1];.qt.qpipe.transform.eq_domain.books[]];
     at:.qt.qpipe.transform.eq_domain.at[r];
     .qunit.assertEquals[(at[`total;0D00:00:05;`status];at[`execution;0D00:00:05;`status]);`ok`ok;"+5s is inside the session"];
     .qunit.assertEquals[(at[`total;0D00:00:05;`move];at[`execution;0D00:00:05;`move]);-0.25 0.5;"total -(50.75-50.50), execution -(50.00-50.50)"];
     .qunit.assertEquals[(at[`total;0D00:00:05;`report_amount];at[`execution;0D00:00:05;`report_amount]);-25 50f;"times 100 shares at rate 1"];
-    .qunit.assertEquals[(at[`total;0D00:00:30;`status];at[`execution;0D00:00:30;`status]);`unavailable`unavailable;"+30s crosses the 20:00:00 close: both rows"];
-    .qunit.assertTrue[all null (r where (r`horizon)=0D00:00:30)`move;"with no move, although a book 1s old exists"]};
+    .qunit.assertEquals[(at[`total;0D00:00:30;`status];at[`execution;0D00:00:30;`status]);`ok`ok;"+30s crosses the 20:00:00 close: read at the close, both rows"];
+    .qunit.assertEquals[at[`total;0D00:00:30;`move];at[`total;0D00:00:05;`move];"on the same last book as +5s: the after-hours 50.50 book is never read"]};
 
 .qt.qpipe.transform.eq_domain.test_without_the_calendar_the_after_hours_book_would_have_scored_it:{[t]
     / the same call through a domain with no availability rule: the after-hours mid 50.50 is within max_age
@@ -56,11 +58,22 @@
     r:.qpipe.transform.markout_core.score[bare;.qt.qpipe.transform.eq_domain.spec[()!()];.qt.qpipe.transform.eq_domain.fill[.qt.qpipe.transform.eq_domain.t;`ACME;`e1];.qt.qpipe.transform.eq_domain.books[]];
     .qunit.assertEquals[.qt.qpipe.transform.eq_domain.at[r;`total;0D00:00:30;`move];0f;"-(50.50-50.50): scored, and wrongly - the calendar is what refuses it"]};
 
-.qt.qpipe.transform.eq_domain.test_a_horizon_landing_exactly_on_the_close_is_unavailable:{[t]
-    / the session is half-open: 19:59:55 + 5s = 20:00:00 is the close, not in it
+.qt.qpipe.transform.eq_domain.test_a_horizon_landing_exactly_on_the_close_is_read_on_the_book_as_of_it:{[t]
+    / 19:59:55 + 5s = 20:00:00, the close: the last book at or before it, a 19:59:57 mid 51.00 (50.75/51.25), prices it
     e:.qt.qpipe.transform.eq_domain.fill[2026.09.17D19:59:55.000000000;`ACME;`e2];
-    r:.qt.qpipe.transform.eq_domain.score[.qt.qpipe.transform.eq_domain.spec[enlist[`horizons]!enlist enlist 0D00:00:05];e;.qt.qpipe.transform.eq_domain.books[]];
-    .qunit.assertEquals[distinct r`status;enlist `unavailable;"t1 = close_time is outside [open; close)"]};
+    m:.qt.qpipe.transform.eq_domain.books[],.qt.qpipe.transform.eq_domain.bk[2026.09.17D19:59:57.000000000;`ACME;50.75;51.25];
+    r:.qt.qpipe.transform.eq_domain.score[.qt.qpipe.transform.eq_domain.spec[enlist[`horizons]!enlist enlist 0D00:00:05];e;m];
+    .qunit.assertEquals[.qt.qpipe.transform.eq_domain.at[r;`total;0D00:00:05;`status];`ok;"t1 = close_time is scored"];
+    .qunit.assertEquals[.qt.qpipe.transform.eq_domain.at[r;`total;0D00:00:05;`move];-0.5;"sell at 50.50: -(51.00-50.50)"]};
+
+/ #3573: the cap is the close of the session holding the fill, 0Wp where none does - and a calendar that is open all day caps nothing a horizon reaches
+.qt.qpipe.transform.eq_domain.test_the_cap_is_the_close_of_the_fills_session:{[t]
+    sp:enlist[`sessions]!enlist .qt.qpipe.transform.eq_domain.session[];
+    fr:([] sym:`A`A`A; t0:2026.09.17D19:59:55 2026.09.17D13:29:59 2026.09.18D10:00:00);
+    .qunit.assertEquals[.qpipe.transform.eq_domain.cap[sp;fr];2026.09.17D20:00:00.000000000,2#0Wp;"inside: its close; before the open and on another day: none"];
+    wide:enlist[`sessions]!enlist ([] sym:enlist `; open_time:enlist 2026.09.01D00:00:00.000000000; close_time:enlist 2026.10.01D00:00:00.000000000);
+    r:.qt.qpipe.transform.eq_domain.score[.qt.qpipe.transform.eq_domain.spec[wide];.qt.qpipe.transform.eq_domain.fill[.qt.qpipe.transform.eq_domain.t;`ACME;`e1];.qt.qpipe.transform.eq_domain.books[]];
+    .qunit.assertEquals[.qt.qpipe.transform.eq_domain.at[r;`total;0D00:00:30;`move];0f;"a 24h calendar: +30s reads the 20:00:19 book as before: -(50.50-50.50)"]};
 
 .qt.qpipe.transform.eq_domain.test_a_horizon_before_a_halt_is_priced_and_one_across_it_is_not:{[t]
     / ACME halted 15:00:10 to 15:00:20; a sell at 15:00:00 with books at 14:59:59 (50.00) and 15:00:04 (50.75)
@@ -184,4 +197,4 @@
     fr:([] sym:5#`A;
         t0:2026.09.17D13:29:59 2026.09.17D19:59:55 2026.09.17D19:59:50 2026.09.17D15:00:00 2026.09.17D15:00:00;
         t1:2026.09.17D13:30:04 2026.09.17D20:00:00 2026.09.17D19:59:55 2026.09.17D15:00:05 2026.09.17D15:00:30);
-    .qunit.assertEquals[.qpipe.transform.eq_domain.available[sp;fr];00110b;"before the open, on the close, inside, before a halt, across a halt"]};
+    .qunit.assertEquals[.qpipe.transform.eq_domain.available[sp;fr];01110b;"before the open, on the close (a capped horizon), inside, before a halt, across a halt"]};

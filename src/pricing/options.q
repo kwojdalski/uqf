@@ -5,8 +5,11 @@
 / e.g. 0.10 = 10%), t = year fraction to expiry. Setting rf=0 reduces the
 / model to plain Black-Scholes. One t serves the volatility AND the forward and
 / discounting, so delivery is taken to be at expiry; gk_price_delivered prices
-/ an option delivered a spot lag after expiry (#3154 QUANT-13). Its greeks and
-/ implied vol are not written yet.
+/ an option delivered a spot lag after expiry (#3154 QUANT-13), and
+/ gk_delta/gamma/vega/vanna/volga_delivered and implied_vol_delivered are its
+/ greeks and implied vol (#3564). Theta and rho are not given in the delivered
+/ form: with two clocks (expiry and delivery) what they differentiate is a
+/ decision nobody has made.
 / .
 / Requires stats.q (ncdf/npdf) and rates.q (df_cont) to be loaded first.
 
@@ -140,12 +143,110 @@
 / @eg .qf.px.gk_price_delivered[1.10;1.12;0.045;0.02;0.10;0.75;0.75;1b]  -> 0.03781082
 / @eg .qf.px.gk_price_delivered[1.10;1.12;0.045;0.02;0.10;0.75;0.7556;1b]  -> 0.03788031
 .qf.px.gk_price_delivered:{[s;k;rd;rf;sigma;t;t_delivery;is_call]
+    f:.qf.px.delivery_forward[s;rd;rf;t;t_delivery];
+    (f`dfd)*.qf.px.gk_price[f`fwd;k;0f;0f;sigma;t;is_call]};
+
+/ Private: the delivery forward and the two delivery discount factors every
+/ delivered form prices on: F = S*DFf(t_delivery)/DFd(t_delivery). The one
+/ place t_delivery is checked.
+/ @param s spot rate
+/ @param rd domestic (quote currency) decimal annual rate
+/ @param rf foreign (base currency) decimal annual rate
+/ @param t year fraction to expiry
+/ @param t_delivery year fraction to delivery, at or after expiry
+/ @return dict fwd, dfd (domestic), dff (foreign)
+/ @throws options: t_delivery must not be before t - when delivery is before
+/   expiry (a null t_delivery is not: it prices null)
+/ @private
+.qf.px.delivery_forward:{[s;rd;rf;t;t_delivery]
     .qf.util.require_year_fraction[`options;t_delivery];
     / a null delivery is a missing date and prices null, as every null input does; null sorts below every t
     if[any (t_delivery<t) and not null t_delivery; '"options: t_delivery must not be before t"];
     dfd:.qf.px.df_cont[rd;t_delivery];
-    fwd:s*.qf.px.df_cont[rf;t_delivery]%dfd;
-    dfd*.qf.px.gk_price[fwd;k;0f;0f;sigma;t;is_call]};
+    dff:.qf.px.df_cont[rf;t_delivery];
+    `fwd`dfd`dff!(s*dff%dfd;dfd;dff)}
+
+/ Delta of the delivered premium: dP/dS = DFf(t_delivery)*N(d1) for a call, on
+/ the delivery forward. gk_delta with t_delivery=t.
+/ @param s spot rate
+/ @param k strike
+/ @param rd domestic (quote currency) decimal annual rate
+/ @param rf foreign (base currency) decimal annual rate
+/ @param sigma volatility, decimal (0.10 = 10%)
+/ @param t year fraction to expiry
+/ @param t_delivery year fraction to delivery, at or after expiry
+/ @param is_call 1b for a call, 0b for a put
+/ @return the delta
+/ @throws options: t_delivery must not be before t
+/ @eg .qf.px.gk_delta_delivered[1.10;1.12;0.045;0.02;0.10;0.75;0.75;1b]  -> 0.512884
+.qf.px.gk_delta_delivered:{[s;k;rd;rf;sigma;t;t_delivery;is_call]
+    f:.qf.px.delivery_forward[s;rd;rf;t;t_delivery];
+    (f`dff)*.qf.px.gk_delta[f`fwd;k;0f;0f;sigma;t;is_call]};
+
+/ Gamma of the delivered premium: DFf(t_delivery)^2/DFd(t_delivery) times the
+/ forward's Black gamma. gk_gamma with t_delivery=t.
+/ @param s spot rate
+/ @param k strike
+/ @param rd domestic (quote currency) decimal annual rate
+/ @param rf foreign (base currency) decimal annual rate
+/ @param sigma volatility, decimal (0.10 = 10%)
+/ @param t year fraction to expiry
+/ @param t_delivery year fraction to delivery, at or after expiry
+/ @return gamma
+/ @throws options: t_delivery must not be before t
+/ @eg .qf.px.gk_gamma_delivered[1.10;1.12;0.045;0.02;0.10;0.75;0.75]  -> 4.11994
+.qf.px.gk_gamma_delivered:{[s;k;rd;rf;sigma;t;t_delivery]
+    f:.qf.px.delivery_forward[s;rd;rf;t;t_delivery];
+    scale:(f[`dff]*f`dff)%f`dfd;
+    scale*.qf.px.gk_gamma[f`fwd;k;0f;0f;sigma;t]};
+
+/ Vega of the delivered premium: DFd(t_delivery) times the forward's Black
+/ vega. gk_vega with t_delivery=t.
+/ @param s spot rate
+/ @param k strike
+/ @param rd domestic (quote currency) decimal annual rate
+/ @param rf foreign (base currency) decimal annual rate
+/ @param sigma volatility, decimal (0.10 = 10%)
+/ @param t year fraction to expiry
+/ @param t_delivery year fraction to delivery, at or after expiry
+/ @return vega
+/ @throws options: t_delivery must not be before t
+/ @eg .qf.px.gk_vega_delivered[1.10;1.12;0.045;0.02;0.10;0.75;0.75]  -> 0.3738845
+.qf.px.gk_vega_delivered:{[s;k;rd;rf;sigma;t;t_delivery]
+    f:.qf.px.delivery_forward[s;rd;rf;t;t_delivery];
+    (f`dfd)*.qf.px.gk_vega[f`fwd;k;0f;0f;sigma;t]};
+
+/ Vanna of the delivered premium: DFf(t_delivery) times the forward's Black
+/ vanna. gk_vanna with t_delivery=t.
+/ @param s spot rate
+/ @param k strike
+/ @param rd domestic (quote currency) decimal annual rate
+/ @param rf foreign (base currency) decimal annual rate
+/ @param sigma volatility, decimal (0.10 = 10%)
+/ @param t year fraction to expiry
+/ @param t_delivery year fraction to delivery, at or after expiry
+/ @return vanna
+/ @throws options: t_delivery must not be before t
+/ @eg .qf.px.gk_vanna_delivered[1.10;1.12;0.045;0.02;0.10;0.75;0.75]  -> 0.1367967
+.qf.px.gk_vanna_delivered:{[s;k;rd;rf;sigma;t;t_delivery]
+    f:.qf.px.delivery_forward[s;rd;rf;t;t_delivery];
+    (f`dff)*.qf.px.gk_vanna[f`fwd;k;0f;0f;sigma;t]};
+
+/ Volga of the delivered premium: DFd(t_delivery) times the forward's Black
+/ volga. gk_volga with t_delivery=t.
+/ @param s spot rate
+/ @param k strike
+/ @param rd domestic (quote currency) decimal annual rate
+/ @param rf foreign (base currency) decimal annual rate
+/ @param sigma volatility, decimal (0.10 = 10%)
+/ @param t year fraction to expiry
+/ @param t_delivery year fraction to delivery, at or after expiry
+/ @return volga
+/ @throws options: t_delivery must not be before t
+/ @eg .qf.px.gk_volga_delivered[1.10;1.12;0.045;0.02;0.10;0.75;0.75]  -> -0.006743588
+.qf.px.gk_volga_delivered:{[s;k;rd;rf;sigma;t;t_delivery]
+    f:.qf.px.delivery_forward[s;rd;rf;t;t_delivery];
+    (f`dfd)*.qf.px.gk_volga[f`fwd;k;0f;0f;sigma;t]};
 
 / Call delta: sensitivity of the premium to a change in spot.
 / @param s spot rate
@@ -519,5 +620,25 @@
         sigma:.qf.px.IMPLIED_VOL_SIGMA_FLOOR|sigma-(diff%vega_val);
         i+:1];
     .qf.px.bisect_vol[price;s;k;rd;rf;t;is_call]};
+
+
+/ Implied volatility of a delivered premium: the premium divided by
+/ DFd(t_delivery) is a zero-rate Black price on the delivery forward, so
+/ implied_vol solves it there, with its in-the-money handling, settings and
+/ bisection fallback. implied_vol with t_delivery=t.
+/ @param price observed option premium, paid at spot
+/ @param s spot rate
+/ @param k strike
+/ @param rd domestic (quote currency) decimal annual rate
+/ @param rf foreign (base currency) decimal annual rate
+/ @param t year fraction to expiry
+/ @param t_delivery year fraction to delivery, at or after expiry
+/ @param is_call 1b for a call, 0b for a put
+/ @return sigma such that gk_price_delivered[...;sigma;...] ~ price - null where none does
+/ @throws options: t_delivery must not be before t; implied_vol's refusals
+/ @eg .qf.px.implied_vol_delivered[.qf.px.gk_price_delivered[1.10;1.12;0.045;0.02;0.12;0.75;0.7556;1b];1.10;1.12;0.045;0.02;0.75;0.7556;1b]  -> 0.12
+.qf.px.implied_vol_delivered:{[price;s;k;rd;rf;t;t_delivery;is_call]
+    f:.qf.px.delivery_forward[s;rd;rf;t;t_delivery];
+    .qf.px.implied_vol[price%f`dfd;f`fwd;k;0f;0f;t;is_call]}
 
 \d .

@@ -68,6 +68,18 @@ def test_a_closure_takes_in_sources_transforms_and_reactions(plan):
     assert "src/etl/reactions/rebuild_positions.q" in plan.for_job("demo_deals_backfill")
 
 
+def test_a_normalizers_input_names_its_transforms_as_references():
+    # a normalizer's input maps each table to a transform, which another file
+    # may define: the job's closure must load that file.
+    text = (
+        ".qetl.job.stream.normalize[`md;`procname`output`input!(\n"
+        "    `md1;`market_data;`quote`levels!`md_from_quote`md_from_levels)];\n"
+    )
+    assert {"transform:md_from_quote", "transform:md_from_levels"} <= load_plan.facts(
+        "src/etl/streaming/md.q", text
+    ).refers
+
+
 ON_WORKER = {
     "src/etl/reactions/chain_events.q": (
         ".qetl.reaction.on_worker[`demo_deals;`demo_events_backfill;"

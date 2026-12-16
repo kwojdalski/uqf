@@ -65,14 +65,14 @@
 / @param batch executions rows
 / @return the new desk book, unkeyed
 .qpipe.job.fx_positions.net_fills:{[book;batch]
-    rows:select sym, book, product, side, size, price from batch;
+    rows:select sym, book, product, side, size, trade_price:price from batch;
     / A fill with a null size or price, a side that is not 1 or -1, or a
     / negative size cannot be netted (apply_desk_fills refuses it, #1309,
     / #2533, #2622); one bad row must not crash the stream job or take the
     / batch with it, so it is dropped and said out loud. Nor can a price or
     / size that is zero, negative or infinite (.qf.mkt.level_ok, #3263): one
     / infinite price carried an infinite quote_qty into the book for good.
-    bad:(not (rows`side) in -1 1) or not .qf.mkt.level_ok["f"$rows`price;"f"$rows`size];
+    bad:(not (rows`side) in -1 1) or not .qf.mkt.level_ok["f"$rows`trade_price;"f"$rows`size];
     if[any bad;
         .qetl.log.ch.warn[`transform;"dropped fills with a price or size that is not positive and finite, or a side that is not 1 or -1 - they cannot be netted";
             (enlist[`job]!enlist `fx_positions),enlist[`fills]!enlist `long$sum bad]];

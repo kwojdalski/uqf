@@ -299,7 +299,7 @@
     if[not any mask; :0];
     ready:(get pq) where mask;
     out:.qetl.job.stream.bars.aggregate[name;d;ns;ready];
-    w0:.qetl.job.stream.withheld_n;
+    w0:.qetl.metrics.total[`withheld_batches];
     if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
     / the seam withholds by returning: a check that held the bars whole (on_fail `hold) leaves their windows open for
     / the next tick, as horizon does - evicted and marked closed, they could never be published (#3261)

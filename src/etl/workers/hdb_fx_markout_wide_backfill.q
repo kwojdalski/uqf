@@ -19,7 +19,7 @@
     unrec:sum batch[`status]=`unreconciled;
     bad:`infinite_pips`unreconciled_residual!(inf;unrec);
     names:where 0<bad;
-    pinned:.qpipe.transform.config_markout.check_pinned[batch];
+    pinned:.qpipe.transform.config_markout.check_published[batch];
     $[0=count names;
       pinned;
       pinned,([] check:names; status:(count names)#`fail;

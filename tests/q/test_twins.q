@@ -49,10 +49,27 @@
 .qt.qpipe.twins.other_producers:`executions`reference_price!((`eq_fills_backfill;"fills from a csv drop, mapped by its source; the normalizer maps the plant's own fill tables");(`hdb_reference_price_backfill;"a real twin, but of no transform: both run the one core (.qetl.refprice.rows) over a reader, and tests/q/test_refprice.q holds the memory reader, the HDB reader and the live steps to the same rows"))
 
 / The stream jobs with a twin to compare: those with a worker that recomputes their rows.
+/ A normalizer's rebuild worker (#3566) refills a date of its table by applying the normalizer's OWN input transforms, source by source (.qetl.job.stream.normalizer.normalize),
+/ so there is no second computation of the rows to run the stream's examples through: the normalizer has no single transform. Its equivalence is a live
+/ comparison of the rebuilt rows with normalize's. Normalizer -> the file that holds it.
+.qt.qpipe.twins.rebuilds:`executions`market_data!("tests/q/test_normalized_rebuild.q: a rebuilt date equals normalize's rows, each with its source row's time";"tests/q/test_normalized_rebuild.q: the market_data worker's rebuilt date is the sources' rows through the normalizer's mappings")
+
+/ The stream jobs with a worker that refills them and no single transform of their own to compare (a normalizer, or reference_price's core).
+.qt.qpipe.twins.normalizers_with_twins:{[]
+    js:key .qetl.job.stream.jobs;
+    js:js where 0<count each .qetl.uptime.twins each js;
+    js where {null (.qetl.job.stream.def x)`transform} each js}
+
 .qt.qpipe.twins.with_twins:{[]
     js:key .qetl.job.stream.jobs;
     js:js where 0<count each .qetl.uptime.twins each js;
-    js where not js in key .qt.qpipe.twins.other_producers}
+    js where not (js in key .qt.qpipe.twins.other_producers) or js in .qt.qpipe.twins.normalizers_with_twins[]}
+
+/ A normalizer's rebuild is held to normalize's rows in a file that says so, and it exists.
+.qt.qpipe.twins.test_every_normalizer_with_a_twin_names_where_its_rebuild_is_held:{[t]
+    n:.qt.qpipe.twins.normalizers_with_twins[] inter .qetl.job.stream.normalizer.defined[];
+    .qunit.assertEquals[n except key .qt.qpipe.twins.rebuilds;`symbol$();"a normalizer with a rebuild worker lists the file that holds its equivalence"];
+    .qunit.assertTrue[all {not ()~key hsym `$first ":" vs x} each .qt.qpipe.twins.rebuilds;"and the file is there"]};
 
 .qt.qpipe.twins.test_an_other_producer_is_a_worker_of_a_normalizer:{[t]
     o:.qt.qpipe.twins.other_producers;

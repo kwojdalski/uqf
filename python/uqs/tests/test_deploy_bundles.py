@@ -88,7 +88,7 @@ class FakeRemote:
         for marker, result in self.rules.items():
             if marker in script:
                 return result
-        return _done()
+        return capture.profile_answer(script) or _done()
 
     def put(self, local: Path, remote_path: str, timeout: int, stage: str) -> None:
         pass

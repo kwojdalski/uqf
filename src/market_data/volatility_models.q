@@ -39,6 +39,14 @@
 .qf.mkt.vol_ml_root:"lib/ml"
 .qf.mkt.vol_ml_files:("ml/ml.q";"ml/util/utilities.q";"ml/optimize/utils.q";"ml/optimize/optimize.q")
 
+/ A lib/ml root made independent of the working directory (#3563): under UQF_ROOT, the declared home every uqf process is
+/ started with, when that is set and the root is relative; as given otherwise. The shipped-files lists keep the relative
+/ names, which are the release's own.
+/ @param root the root as declared, e.g. "lib/ml"
+/ @return the root to load from
+/ @eg .qf.mkt.ml_at "/abs/lib/ml"  -> "/abs/lib/ml"
+.qf.mkt.ml_at:{[root] $[(0<count h:getenv`UQF_ROOT) and not "/"=first root; h,"/",root; root]}
+
 / Where the optimiser was loaded from, so a changed root is looked at again.
 .qf.mkt.vol_ml_loaded_from:""
 
@@ -48,7 +56,7 @@
 / @throws error naming who and the missing files, or when loading fails
 / @eg .qf.mkt.vol_ml_require`vol_garch_fit  -> 1b
 .qf.mkt.vol_ml_require:{[who]
-    root:.qf.mkt.vol_ml_root;
+    root:.qf.mkt.ml_at .qf.mkt.vol_ml_root;
     if[(.qf.mkt.vol_ml_loaded_from~root) and `BFGS in key `.ml.optimize; :1b];
     paths:(root,"/"),/:.qf.mkt.vol_ml_files;
     miss:paths where {()~key hsym `$x} each paths;

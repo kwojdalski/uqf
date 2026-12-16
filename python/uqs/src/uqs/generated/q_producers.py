@@ -59,6 +59,7 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
     "executions": (
         "eq_fills_backfill",
         "executions",
+        "hdb_executions_rebuild_backfill",
     ),
     "flow_segment": ("hdb_flow_segment_backfill",),
     "flow_segment_drift": ("flow_segment_live",),
@@ -90,7 +91,10 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
         "kafka_feed",
     ),
     "last_value": ("last_value",),
-    "market_data": ("market_data",),
+    "market_data": (
+        "hdb_market_data_rebuild_backfill",
+        "market_data",
+    ),
     "mkt_orderbook": ("vectorize",),
     "order_events": (
         "dropcopy_decoder",

@@ -617,7 +617,7 @@ if[0=count partitions; -1 ""; -1 "already rectangular - nothing to do"; exit 0];
 / that already holds the root (`-holder <its pid>`, last on the line) is adopted instead (.qetl.io.adopt_hold), so a q
 / child works under its uqs parent's hold; this process then gives back nothing. Given up on every exit, a refusal too.
 / io_hdb_staging.q too: what a killed write left in the staging area is put back before anything is decided to be missing.
-lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"lock_wait.q";"io_hdb.q";"io_hdb_staging.q";"io_hdb_claims.q");
+lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"process_name.q";"lock_wait.q";"io_hdb.q";"io_hdb_staging.q";"io_hdb_claims.q");
 
 / Take, or adopt, the root's exclusive hold for the rest of this run, and put back every table a killed write left in the staging
 / area (.qetl.io.restore_every_retired, #2866): the only copy of a partition a writer killed between its swap's two renames left

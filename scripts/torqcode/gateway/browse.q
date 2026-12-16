@@ -21,8 +21,11 @@
 \d .uqf
 
 / The browser's operators, as getdata's filters spell them. "Not equal" is
-/ `not in`: TorQ allows `not` only before in, within and like.
-browse_ops:`eq`ne`lt`le`gt`ge`in!((=);(not;in);(<);(<=);(>);(>=);(in))
+/ `not in`: TorQ allows `not` only before in, within and like. `within` and
+/ `notwithin` are the frontend's own spelling of a timestamp typed to fewer than
+/ nine fractional digits (queries._cut_stamp, #3588): its value is the two
+/ inclusive bounds of the interval the digits name, sent as `in` lists are.
+browse_ops:`eq`ne`lt`le`gt`ge`in`within`notwithin!((=);(not;in);(<);(<=);(>);(>=);(in);(within);(not;within))
 
 / Private: a browser value as the q type its column holds. A guid arrives as
 / a char vector - kola cannot encode a Python uuid, and a str would arrive as
@@ -47,7 +50,7 @@ browse_value:{[v]
 browse_pair:{[o;v]
     op:browse_ops o;
     v:browse_value[v];
-    $[`ne=o; (op 0;op 1;enlist v); `in=o; (op;(),v); (op;v)]}
+    $[`ne=o; (op 0;op 1;enlist v); `in=o; (op;(),v); `notwithin=o; (op 0;op 1;v); (op;v)]}
 
 / PROVIDER SEMANTICS (#2055). getdata's own time bounds are the provider's, and
 / they are CLOSED at both ends (it selects `time within (starttime;endtime)`).
@@ -82,13 +85,13 @@ browse_pair:{[o;v]
 / @eg .uqf.browse_window[`time`sym;`ge`eq;(2026.01.01D10:00;`EURUSD);1D;2026.01.02D00:00]
 browse_window:{[fc;fo;fv;span;now]
     t:where fc in `time`date;
-    lo:t where fo[t] in `ge`gt`eq`in;
-    hi:t where fo[t] in `le`lt`eq`in;
+    lo:t where fo[t] in `ge`gt`eq`in`within;
+    hi:t where fo[t] in `le`lt`eq`in`within;
     at:{[fv;i] `timestamp$raze (),/:browse_value each fv i}[fv];
     / a `date bound covers the whole day: its start is midnight, and every end
     / but an exclusive `lt is the next midnight; `gt starts after the day
-    e:$[count hi; min raze {[at;fo;fc;i] b:$[`in=fo i; max at i; min at i]; b+$[(`date=fc i) and not `lt=fo i; 1D; 0D]}[at;fo;fc] each hi; now];
-    s:$[count lo; max raze {[at;fo;fc;i] b:$[`in=fo i; min at i; max at i]; b+$[(`date=fc i) and `gt=fo i; 1D; 0D]}[at;fo;fc] each lo; e-span];
+    e:$[count hi; min raze {[at;fo;fc;i] b:$[fo[i] in `in`within; max at i; min at i]; b+$[(`date=fc i) and not `lt=fo i; 1D; 0D]}[at;fo;fc] each hi; now];
+    s:$[count lo; max raze {[at;fo;fc;i] b:$[fo[i] in `in`within; min at i; max at i]; b+$[(`date=fc i) and `gt=fo i; 1D; 0D]}[at;fo;fc] each lo; e-span];
     (s;e)}
 
 / Private: an integral column with an infinity in it, as floats. kola turns

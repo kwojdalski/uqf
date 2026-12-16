@@ -39,6 +39,7 @@ from uqs.cli.config.runtime_diff import runtime_app
 from uqs.cli.connector.attachment import attachment_app
 from uqs.cli.target.target import target_app
 from uqs.deploy import targets
+from uqs.model import profiles
 from uqs.paths import UqsError
 from uqs.stack import housekeeping, listing, start_lines
 from uqs.stack.env import build_env
@@ -193,12 +194,39 @@ process_app.command("list", cls=safety.ReadOnly)(
 profile_app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
-    help="Profiles: the named start sets `--profile` takes - list.",
+    help="Profiles: the named start sets `--profile` takes - list, show.",
 )
 app.add_typer(profile_app, name="profile")
 profile_app.command("list", cls=safety.ReadOnly)(
     _noun_list("profiles", "List every start profile: what it starts, and its connection cost.")
 )
+
+
+@profile_app.command("show", cls=safety.ReadOnly)
+def profile_show(
+    profile: Annotated[
+        str,
+        typer.Argument(
+            metavar="PROFILE", help="Profile name, or several joined by commas (`all,crypto`)"
+        ),
+    ],
+    as_json: JsonOpt = False,
+) -> None:
+    """Show every process `uqs start --profile PROFILE` starts, as this uqs resolves it.
+
+    Read by `uqs deploy push` from the release's own uqs, so what a push records as its
+    members is the release's answer and not the workstation's.
+    """
+    try:
+        procs = profiles.resolve(n for n in profile.split(",") if n)
+    except UqsError as exc:
+        _die(exc)
+    if as_json:
+        emit({"profile": profile, "processes": list(procs)})
+        return
+    console.print("\n".join(procs), markup=False)
+
+
 field_app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
