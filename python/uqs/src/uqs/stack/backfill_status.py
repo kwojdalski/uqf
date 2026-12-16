@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from uqs.liveness import process_gone
-from uqs.paths import UqsPaths
+from uqs.paths import UqsError, UqsPaths
 from uqs.stack import attach_state, runs
 
 #: Where, under the status directory, attached runs keep their state.
@@ -41,22 +41,41 @@ def result_line(log: Path) -> dict[str, Any]:
         return {}
 
 
-def _owners(attachment: str) -> list[dict[str, Any]]:
-    """The live owner records of `attachment`'s backfills."""
+def _unreadable(record: dict[str, Any]) -> bool:
+    """`record` names no process and host this can judge: a truncated or hand-edited file,
+    or a pid of 0 or below, which names no process (#2983)."""
     try:
-        folder = attach_state.directory(attachment) / OWNER_SUBDIR
-    except Exception:  # noqa: BLE001 - a name that is not an attachment's has no records
-        return []
-    found = []
+        return int(record["pid"]) <= 0 or not isinstance(record["host"], str)
+    except KeyError, TypeError, ValueError:
+        return True
+
+
+def _live(record: dict[str, Any]) -> bool:
+    if _unreadable(record):
+        return True  # a record this cannot read is not one it can prove dead
+    pid, host = int(record["pid"]), str(record["host"])
+    return not process_gone(host, pid, record.get("started"), record.get("pid_space"))
+
+
+def active(attachment: str, root: Path | None = None) -> list[dict[str, Any]]:
+    """The records naming a run that may still be going, each with its file: the one
+    reading the guard (uqs.attach.backfill_owner, which re-exports it) and this status
+    share, so status never says a run died that the guard still refuses to re-run (#3612)."""
+    folder = attach_state.directory(attachment, root) / OWNER_SUBDIR
+    found: list[dict[str, Any]] = []
     for path in sorted(folder.glob("*.owner.json")) if folder.is_dir() else []:
         try:
             record = json.loads(path.read_text())
-            pid, host = int(record["pid"]), str(record["host"])
-            alive = not process_gone(host, pid, record.get("started"), record.get("pid_space"))
-        except OSError, ValueError, KeyError, TypeError:
-            continue
-        if alive:
-            found.append(record)
+        except OSError, ValueError:
+            record = {}
+        if not isinstance(record, dict):
+            record = {}  # JSON null or a list: unreadable, so not provably dead
+        if _live(record):
+            # the worker is in the file's name, whatever the record holds (#3405 ATTACH3-7)
+            worker = path.name.removesuffix(".owner.json")
+            found.append(
+                {**record, "worker": worker, "file": str(path), "unreadable": _unreadable(record)}
+            )
     return found
 
 
@@ -77,7 +96,12 @@ def _rows_of(state: Path) -> list[dict[str, Any]]:
     failure (STACKA-17); one row with no outcome when nothing has logged there."""
     attachment, _, identity = state.name.rpartition("-")
     latest = _latest_logs(state)
-    owners = [o for o in _owners(attachment) if str(o.get("destination")) == identity]
+    try:
+        records = active(attachment)
+    except UqsError:  # a name that is not an attachment's has no records
+        records = []
+    # an unreadable record cannot say which destination it runs into: a run that may be going
+    owners = [o for o in records if o["unreadable"] or str(o.get("destination")) == identity]
     workers = sorted(set(latest) | {str(o.get("worker", "")) for o in owners}) or [""]
     return [
         _row(
@@ -106,7 +130,11 @@ def _row(
         "detail": "",
     }
     if owners:
-        row["detail"] = f"pid {owners[0].get('pid')} since {owners[0].get('started')}"
+        row["detail"] = (
+            f"owner record {owners[0]['file']} is unreadable: if the run is gone, remove it"
+            if owners[0]["unreadable"]
+            else f"pid {owners[0].get('pid')} since {owners[0].get('started')}"
+        )
     elif result.get("outcome") == "written_not_queryable":
         row["detail"] = (
             "written and covered, NOT queryable - re-run the same command: nothing is "

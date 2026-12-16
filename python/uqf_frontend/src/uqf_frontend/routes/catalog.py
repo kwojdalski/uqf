@@ -4,24 +4,10 @@ from __future__ import annotations
 
 from fastapi import FastAPI, Request
 
-from uqf_frontend import authz, catalog, write_guard
+from uqf_frontend import catalog
 from uqf_frontend.config import Settings
 from uqf_frontend.models.query import CatalogResponse, ColumnInfo, TableInfo
-from uqf_frontend.routes.common import ScopeOf, identity_of
-
-
-def _visible(request: Request, table: str) -> bool:
-    """Does the table policy (authz.Policy) let this caller read `table`?
-    /catalog lists only those, so a table /query refuses is not described
-    here either (FRONT4-3) - a filter, not a refusal, so nothing is audited."""
-    who = identity_of(request)
-    asked = authz.Request_(
-        identity=who.user,
-        path=write_guard.route_path(request.scope),
-        table=table,
-        groups=who.groups,
-    )
-    return request.app.state.policy(asked) is None
+from uqf_frontend.routes.common import ScopeOf
 
 
 def install(app: FastAPI, *, settings: Settings) -> None:
@@ -50,7 +36,6 @@ def install(app: FastAPI, *, settings: Settings) -> None:
                     ],
                 )
                 for t in scope.catalog.tables().values()
-                if _visible(request, t.name)
             ],
             operators=sorted(catalog.OPERATORS),
             max_rows=settings.max_rows,

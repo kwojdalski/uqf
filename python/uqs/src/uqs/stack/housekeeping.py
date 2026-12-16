@@ -61,8 +61,8 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
+from uqs import state
 from uqs.paths import UqsPaths
-from uqs.stack import generated
 
 #: housekeeping.q's columns, in its order (csvloader in
 #: lib/torq/code/processes/housekeeping.q, read as "S***IBB").
@@ -198,8 +198,8 @@ def render_housekeeping_schedule() -> str:
 
 def write_housekeeping_config(paths: UqsPaths) -> None:
     """Write the generated copies housekeeping1 reads (see the module docstring)."""
-    generated.write_text(config_path(paths), render_housekeeping_csv())
-    generated.write_text(schedule_path(paths), render_housekeeping_schedule())
+    state.write_atomic(config_path(paths), render_housekeeping_csv())
+    state.write_atomic(schedule_path(paths), render_housekeeping_schedule())
 
 
 def effective_schedule(

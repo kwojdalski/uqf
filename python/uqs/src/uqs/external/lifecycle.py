@@ -50,7 +50,6 @@ from uqs.liveness import process_state
 from uqs.logger import get_logger
 from uqs.paths import UqsError
 from uqs.process_stop import stop_pids
-from uqs.stack.generated import file_lock
 
 log = get_logger()
 
@@ -313,7 +312,7 @@ class DetachedProcess:
         file is held from that check to the pid's record, so two starts at
         once cannot both pass it (#3176).
         """
-        with file_lock(self._lock, None, f"another start of {self.label} holds {self._lock}"):
+        with state.locked(self._lock, None, lock=self._lock, reentrant=True):
             return self._start(cmd, cwd, env, new_session, settle_seconds)
 
     @property
@@ -390,7 +389,7 @@ class DetachedProcess:
         Under the start's lock (#3253): a stop that read a pid file a start then
         replaced would otherwise delete the new process's record.
         """
-        with file_lock(self._lock, None, f"a start of {self.label} holds {self._lock}"):
+        with state.locked(self._lock, None, lock=self._lock, reentrant=True):
             return self._stop(missing_ok=missing_ok, kill=kill)
 
     def _stop(self, *, missing_ok: bool, kill: bool) -> int | None:

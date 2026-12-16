@@ -299,10 +299,11 @@ def test_a_remote_launch_on_a_busy_attachment_is_told_to_run_again(world, monkey
     """#2932: not detach's wording, and not `uqs job backfill ... --wait`, the command refused."""
     save_attachment("pb-uat", world.hdb)
     from uqs.attach import backfill_owner
+    from uqs.stack import backfill_status
 
     backfill_owner.claim("pb-uat", "other_worker", os.getpid(), "abc")
     # alive: the Popen double below would answer liveness's own `ps`
-    monkeypatch.setattr(backfill_owner, "process_gone", lambda *a: False)
+    monkeypatch.setattr(backfill_status, "process_gone", lambda *a: False)
     with pytest.raises(UqsError, match=r"`uqs job runs stop other_worker --attachment pb-uat` "
                        r"stops it\), then run this backfill again\."):  # fmt: skip
         _launch(world, monkeypatch, force=True)

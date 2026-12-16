@@ -60,8 +60,8 @@
 /   7. A real .sub.subscribe subscriber needs .servers.startup[]'s
 /      access-listed handle to the tickerplant, which means borrowing an
 /      already-credentialed proctype ("metrics") in process.csv.
-/      -> .qtorq.subscribe_etl does the whole startup/depcycles/subscribe
-/         dance and hands back the publish handle.
+/      -> .qtorq.connect_etl does the startup/depcycles dance and hands back the
+/         publish handle; .qtorq.subscribe_tables subscribes.
 /   8. .u.upd onto a table the tickerplant does NOT define discards the rows
 /      and reports nothing - no throw at the publisher, no line in the
 /      plant's log, no row downstream. It is the quietest failure in this
@@ -96,7 +96,7 @@
 / called - not at definition time, and regardless of whether the body ever
 / references the parameter (confirmed live on KDB-X while writing this file:
 / {[a;b;c;desc] 1+1}[1;2;3;4] fails, {[a;b;c;s] 1+1}[1;2;3;4] does not).
-/ That is why safe_timer takes `timer_desc` and subscribe_etl takes
+/ That is why safe_timer takes `timer_desc` and subscribe_tables takes
 / `sub_tables`. Both bugs were latent - they would have surfaced only on the
 / first live call inside TorQ.
 
@@ -211,21 +211,8 @@ record_received:{[t;x]
     .qetl.log.ch.dbg[`ipc;"batch received";`table`rows`total!(t;n;before+n)];
     n}
 
-/ Bring this process up as a tickerplant subscriber and hand back a publish
-/ handle (invariant 7). Replaces the ~25-line tickerplanttypes/requiredprocs/
-/ subscribe/init/.servers.CONNECTIONS/.servers.startup/gethandlebytype block
-/ each ETL previously carried its own copy of.
-/ @param nm the pipeline's name, for log lines
-/ @param sub_tables the table(s) to subscribe to, e.g. `trades`quote
-/ @return the publish handle to the tickerplant (assign it to root-level `h`)
-/ @throws error if no tickerplant can be found to subscribe to
-subscribe_etl:{[nm;sub_tables]
-    h:connect_etl nm;
-    subscribe_tables[nm;sub_tables;0b];
-    h}
-
-/ The first half of subscribe_etl: register with discovery, wait for the
-/ tickerplant, and hand back the publish handle - without subscribing.
+/ Bring this process up as a tickerplant client: register with discovery, wait for the
+/ tickerplant, and hand back the publish handle (invariant 7) - without subscribing.
 / .
 / Split out so a streaming job's publish can be wired BEFORE it subscribes
 / (.qetl.job.stream.start): a subscription that replays the log delivers
@@ -1124,7 +1111,7 @@ connect_hdbs:{[]
 / .
 / The same message the RDB sends at end-of-day - (`reload;date), which
 / TorQ's hdbstandard.q answers by re-mapping the database - found through
-/ discovery the same way subscribe_etl finds the tickerplant. An HDB that
+/ discovery the same way connect_etl finds the tickerplant. An HDB that
 / is not running is not an error: it maps the partitions when it starts. One
 / that fails to reload is logged and does not fail the backfill, whose rows
 / are already on disk and its coverage recorded.

@@ -22,6 +22,7 @@ from typing import Annotated
 
 import typer
 
+from uqs import state
 from uqs.cli.common import completion, safety, shared
 from uqs.cli.common.json_out import Verbatim, emit, json_opt
 from uqs.cli.common.safety import ConfirmsOnServer
@@ -237,7 +238,7 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
             # read it half-written or rewrite it mid-fill (RACES-15). The fill runs to its
             # end, and a failure refuses rather than warns (STACK3-5).
             with generated.lifecycle_lock(paths, wait=0):
-                generated.write_text(paths.generated_schema, schema)
+                state.write_atomic(paths.generated_schema, schema)
                 hdb_fill.fill_hdb_partitions(paths, migrate=not additive, strict=True)
             layout = hdb_layout.inspect(paths, hdb_root)
         except UqsError as exc:

@@ -74,4 +74,33 @@
                 .qetl.alog.clear tp]};
         enlist cols[.qetl.reaction.empty_outcomes[]]!row]}
 
+/ The outcomes older than a cutoff whose coverage claim is gone: no CURRENT claim of the same dataset, partition,
+/ source_version and window. `pending` only reads an outcome against a current claim, so these answer nothing and
+/ retention (#3614) may prune them. A failure under a current claim stays, however old; so does an ok.
+/ @param cutoff outcomes recorded before this are candidates
+/ @return the rows of the outcomes ledger, tail included
+/ @eg .qetl.reaction.unclaimed 2026.01.01D00:00:00.000000000
+.qetl.reaction.unclaimed:{[cutoff]
+    .qetl.coverage.attach[];
+    k:`dataset`partition`source_version`range_from`range_to;
+    cur:k#select from .qetl.coverage.ledger[] where superseded_at=.qetl.coverage.still_current;
+    o:.qetl.reaction.outcomes[];
+    o where (o[`at]<cutoff) and not (k#o) in cur}
+
+/ Remove the outcomes `unclaimed` names: the ledger is read with its tail applied, written back whole and the tail
+/ cleared - the fold persist_outcome does, under the same mutex, so no append is lost between the read and the clear.
+/ @param cutoff as for unclaimed
+/ @return how many outcomes were removed
+/ @eg .qetl.reaction.prune_outcomes 2026.01.01D00:00:00.000000000
+.qetl.reaction.prune_outcomes:{[cutoff]
+    .qetl.job.bounded.state.with_file_lock[`etl_reactions;
+        {[cutoff]
+            o:.qetl.reaction.outcomes[];
+            gone:.qetl.reaction.unclaimed cutoff;
+            keep:o except gone;
+            .qetl.job.bounded.state.durable_set[.qetl.reaction.outcomes_path[];keep];
+            .qetl.alog.clear .qetl.reaction.outcomes_tail_path[];
+            count[o]-count keep};
+        enlist cutoff]}
+
 \d .

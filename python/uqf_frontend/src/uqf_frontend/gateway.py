@@ -152,6 +152,14 @@ class KolaGateway:
     #: concurrent request - but only this many wait between requests.
     MAX_IDLE = 4
 
+    #: Handles open at once, per gateway and its data client together (#3613):
+    #: KDB-X refuses connections past 16, so an unbounded burst of route threads
+    #: would lock out operators and TorQ reconnects.
+    MAX_OPEN = 4
+
+    #: Seconds a request waits for a handle before it is answered 503.
+    OPEN_WAIT = 5.0
+
     def __init__(
         self,
         settings: Settings,
@@ -162,8 +170,11 @@ class KolaGateway:
         noun: str = "gateway",
         pool: HandlePool | None = None,
         pool_key: Hashable | None = None,
+        budget: threading.BoundedSemaphore | None = None,
     ) -> None:
         self._settings = settings
+        #: Held from checkout to checkin; shared with the data client.
+        self._budget = budget or threading.BoundedSemaphore(self.MAX_OPEN)
         #: A pool lent by the caller, with the key this client's handles go under
         #: (address and login identity), or the client's own, keyed by address.
         self._own_pool = pool is None
@@ -223,12 +234,23 @@ class KolaGateway:
                     connect,
                     login=(s.data_user, s.data_passwd),
                     login_variable="UQF_FRONTEND_DATA_USER",
+                    budget=self._budget,
                 )
             data = self._data
         read = data._exec(queries.BROWSE, (table, columns, operators, values, limit, tiers))
         return Browsed(rows=read["rows"], cap=int(read["cap"]))
 
     def _exec(self, program: str, args: tuple[Any, ...]) -> Any:
+        if not self._budget.acquire(timeout=self.OPEN_WAIT):
+            raise GatewayUnavailable(
+                f"the {self._noun} connection budget ({self.MAX_OPEN}) is in use; try again shortly"
+            )
+        try:
+            return self._exec_held(program, args)
+        finally:
+            self._budget.release()
+
+    def _exec_held(self, program: str, args: tuple[Any, ...]) -> Any:
         address = self.address()
         q = self._checkout(address)
         try:

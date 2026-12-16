@@ -70,7 +70,7 @@ in `scripts/` → the running stack. No q file under `src/` knows TorQ exists;
 **uqf.** Every streaming job runs the same `scripts/processes/torq_stream.q`. It
 picks its declaration by procname and wires:
 
-- subscriptions (`.qtorq.subscribe_etl`)
+- subscriptions (`.qtorq.connect_etl`, `.qtorq.subscribe_tables`)
 - the publish seam (`.qtorq.publish`)
 - timers and log levels
 
@@ -241,16 +241,16 @@ overlays, and the pack runs as it ships.
 
 ## Tickerplant and subscriptions {.smaller .scrollable}
 
-  |                     | TorQ                                                         | uqf                                                                                                          |
-  | ---                 | ---                                                          | ---                                                                                                          |
-  | plant               | `stp1` (segmented tickerplant), `sctp1` (chained)            | the same processes, unmodified rows apart from the schema file and, for sctp1, its access list               |
-  | publishing          | a feed calls `.u.upd` on a handle it opened                  | a job calls `publish` in its own namespace; `torq_stream.q` wires it to `.qtorq.publish` (`torq_pipeline.q`) |
-  | publish rules       | `time` stamped by the plant; no keyed tables; vector columns | `.qtorq.publish` drops a `time` the job sent, unkeys, and enlists a dict of atoms into a one-row table       |
-  | subscribing         | `.sub.subscribe` after `.servers.startup[]`                  | `.qtorq.subscribe_etl` / `connect_etl`: the credentialed handle, the subscription, a counting root `upd`     |
-  | the process script  | one per process                                              | **one runner** for every job, found by procname (`-job` overrides); `tap1` keeps its own (`torq_tap.q`)      |
-  | refusing quietly    | `.u.upd` onto an undefined table neither lands nor complains | `assert_publishable` refuses to start a job whose output table the plant lacks                               |
-  | outside subscribers | subscribers connect to a plant                               | `sctp1` with `subscriber_users.csv`: they subscribe as themselves, never on stp1 or a data tier              |
-  | without TorQ        | n/a                                                          | `run_stream.q` wires the same job to `.qetl.tick`, a ~200-line tickerplant, on stock kdb+                    |
+  |                     | TorQ                                                         | uqf                                                                                                             |
+  | ---                 | ---                                                          | ---                                                                                                             |
+  | plant               | `stp1` (segmented tickerplant), `sctp1` (chained)            | the same processes, unmodified rows apart from the schema file and, for sctp1, its access list                  |
+  | publishing          | a feed calls `.u.upd` on a handle it opened                  | a job calls `publish` in its own namespace; `torq_stream.q` wires it to `.qtorq.publish` (`torq_pipeline.q`)    |
+  | publish rules       | `time` stamped by the plant; no keyed tables; vector columns | `.qtorq.publish` drops a `time` the job sent, unkeys, and enlists a dict of atoms into a one-row table          |
+  | subscribing         | `.sub.subscribe` after `.servers.startup[]`                  | `.qtorq.connect_etl` / `subscribe_tables`: the credentialed handle, the subscription, a counting root `upd`     |
+  | the process script  | one per process                                              | **one runner** for every job, found by procname (`-job` overrides); `tap1` keeps its own (`torq_tap.q`)         |
+  | refusing quietly    | `.u.upd` onto an undefined table neither lands nor complains | `assert_publishable` refuses to start a job whose output table the plant lacks                                  |
+  | outside subscribers | subscribers connect to a plant                               | `sctp1` with `subscriber_users.csv`: they subscribe as themselves, never on stp1 or a data tier                 |
+  | without TorQ        | n/a                                                          | `run_stream.q` wires the same job to `.qetl.tick`, a ~200-line tickerplant, on stock kdb+                       |
 
 ## The job model {.smaller .scrollable}
 

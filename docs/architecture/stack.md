@@ -90,7 +90,7 @@ processes need a credential:
   tickerplant with `.servers.gethandlebytype[`segmentedtickerplant;`any]`, a
   self-managed handle.
 - **Subscribing** (`cross1`, `vectorize1`, `posbook1`) needs a
-  `.servers`-managed, access-listed handle: `.qtorq.subscribe_etl` runs
+  `.servers`-managed, access-listed handle: `.qtorq.connect_etl` runs
   `.servers.startup[]` against `accesslist.txt`. They borrow the
   already-credentialed `metrics` proctype rather than adding a password file to
   the vendored tree (`model/pipeline.py`'s `_ETL_ACCESS_LIST`).

@@ -23,6 +23,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs import state
 from uqs.model import registry
 from uqs.model.connectors import feed_names
 from uqs.model.declarations import read_file
@@ -188,7 +189,7 @@ def _prepare(runtime: str, members: list[Member], root: Path) -> dict[str, dict]
             entry["runtimes"] = [r for r in entry["runtimes"] if r != runtime]
             changed = True
     if changed:
-        generated.write_text(
+        state.write_atomic(
             root / bundles.LEDGER, json.dumps(ledger, indent=2, sort_keys=True) + "\n"
         )
     return entries

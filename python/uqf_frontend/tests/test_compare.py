@@ -708,7 +708,9 @@ FIXTURE = r"""
 \l src/init.q
 \l src/etl/init.q
 deals:.qpipe.source.demo_deals.fixture[];
-demo_deals:(cols .qetl.plant.schema `demo_deals)#update time:deal_time+0D00:00:01 from deals;
+/ packed into one day: a window may not be longer
+demo_deals:(cols .qetl.plant.schema `demo_deals)#
+    update time:2026.09.11D00:00:01+0D01*til count i from deals;
 if[`changed~`$getenv`FIXTURE_SHAPE; update rate:1.2 from `demo_deals where deal_id=3];
 .gw.syncexec:{[qry;procs] value qry};
 .uqf.browse:{[tn;fc;fo;fv;lim;procs]
@@ -755,7 +757,9 @@ def test_the_view_reads_q_s_own_document_from_fixture_targets(registry, tmp_path
 
     monkeypatch.setattr(uqs_diff, "reach", reached)
     try:
-        r = _client().post("/compare", json=BODY | {"filters": []})
+        r = _client().post(
+            "/compare", json=BODY | {"filters": [], "range_to": "2026-09-12T00:00:00Z"}
+        )
     finally:
         for p in procs:
             p.kill()

@@ -322,7 +322,9 @@ def test_clean_is_refused_while_an_attached_backfill_runs(fake_paths, monkeypatc
     state = runs.status_dir(fake_paths) / "attached" / "demo_att-0123456789ab"
     state.mkdir(parents=True)
     owner = {"destination": "0123456789ab", "worker": "demo_backfill", "pid": 4242}
-    monkeypatch.setattr(backfill_status, "_owners", lambda attachment: [owner])
+    monkeypatch.setattr(
+        backfill_status, "active", lambda attachment: [{**owner, "unreadable": False}]
+    )
     with pytest.raises(UqsError, match=r"an attached backfill is running \(demo_att-0123456789ab"):
         stack_clean.clean(fake_paths)
     assert state.is_dir()
@@ -2398,7 +2400,7 @@ def test_generated_schema_covers_every_published_table(fake_paths: UqsPaths):
 
 def test_declared_dataflow_edges_match_the_q_scripts():
     """Every pipeline's `subscribe_to`/`outputs` declaration agrees with the
-    `.sub.subscribe` / `.qtorq.subscribe_etl` / `.u.upd` calls in its own
+    `.sub.subscribe` / `.u.upd` calls in its own
     script.
 
     `verify_pipeline_edges` existed and passed - when someone ran it by hand.
@@ -2487,14 +2489,9 @@ def test_the_edge_verifier_detects_a_drifted_declaration(tmp_path):
         job_file.write_text(head + ".qetl.job.stream.define[" + drifted_tail)
     else:
         original = (scripts / target.script).read_text()
-        for prefix in (
-            ".sub.subscribe[`",
-            f".qtorq.subscribe_etl[`{target.procname[:-1]};`",
-        ):
-            call = f"{prefix}{first}"
-            if call in original:
-                break
-        else:
+        prefix = ".sub.subscribe[`"
+        call = f"{prefix}{first}"
+        if call not in original:
             raise AssertionError(f"no readable subscribe call for {first!r} in {target.script}")
         (scripts / target.script).write_text(
             original.replace(call, f"{prefix}not_a_declared_table", 1)
@@ -2894,6 +2891,8 @@ def test_gateway1_loads_the_desk_catalog_after_its_own_script():
     # The frontend's /coverage calls .qetl.coverage.compose and gaps on the
     # gateway; without this they are undefined names there.
     assert "${UQF_ROOT}/src/etl/core/intervals.q" in loaded[1:]
+    # `uqs job progress` runs .qetl.metrics.progress here, over job_metrics rows (#3603).
+    assert "${UQF_ROOT}/src/etl/core/metrics_progress.q" in loaded[1:]
 
 
 def test_hdb1_loads_the_metatables_after_its_database():

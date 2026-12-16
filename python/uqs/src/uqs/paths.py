@@ -181,6 +181,10 @@ class UqsPaths:
         return self.torqdata / "reporter.csv"
 
     @property
+    def generated_monitor_config(self) -> Path:
+        return self.torqdata / "monitorconfig.csv"
+
+    @property
     def generated_setenv(self) -> Path:
         return self.torqdata / "setenv.sh"
 

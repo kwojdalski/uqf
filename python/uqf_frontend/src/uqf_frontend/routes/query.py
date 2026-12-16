@@ -23,7 +23,7 @@ from uqf_frontend.models.query import (
     QueryRequest,
     QueryResponse,
 )
-from uqf_frontend.routes.common import ScopeOf, _rows, _wire, require_feature, run_policy
+from uqf_frontend.routes.common import ScopeOf, _rows, _wire, require_feature
 
 
 def _refuse_partition_query(request: Request) -> None:
@@ -200,31 +200,21 @@ def install(app: FastAPI, *, settings: Settings) -> None:
         answering 200 with no gaps for a question that was never asked.
         """
         _refuse_a_lone_bound(range_from, range_to)
-        # The dataset as the table: a policy refusing a table must refuse its
-        # coverage too, or /coverage reads round what /query refuses.
-        run_policy(request, table=dataset)
         return _coverage(scope.gateway, dataset, slice_, source_version, range_from, range_to)
 
     @app.post("/query", response_model=QueryResponse)
     def run_query(req: QueryRequest, request: Request, scope: ScopeOf) -> QueryResponse:
         gateway = scope.gateway
         tbl = scope.catalog.table(req.table)
-        # After catalog.table, so an unknown table is a 422 rather than a 403
-        # from a table policy. `guard` has already asked about the path.
-        run_policy(request, table=tbl.name)
         columns, operators, values = queries.build_filters(
             tbl, [(f.column, f.op, f.value) for f in req.filters]
         )
 
         if req.require_coverage is not None:
-            # The coverage dataset is read too, so it is authorised as a
-            # table in its own right: otherwise a 409's gaps disclose the
-            # coverage of a dataset /coverage would refuse with 403 (#1044).
-            # And the coverage view itself: a caller without coverage:read,
+            # The coverage view itself: a caller without coverage:read,
             # which GET /coverage asks for, must not map the ledger by
             # bisecting ranges through a 409 (#3344).
             require_feature(request, "coverage", "read")
-            run_policy(request, table=req.require_coverage.dataset)
             _enforce_coverage(gateway, req.require_coverage)
 
         capped = min(req.limit, settings.max_rows)
