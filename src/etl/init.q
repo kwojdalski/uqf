@@ -51,6 +51,7 @@
 \l src/etl/core/bounded_contract.q
 \l src/etl/core/log.q
 \l src/etl/core/metrics.q
+\l src/etl/core/metrics_progress.q
 \l src/etl/core/append_log.q
 \l src/etl/core/query_log.q
 \l src/etl/core/coercion.q
@@ -159,6 +160,7 @@ if[not ()~key `:lib/unparse/unparse.q; system "l lib/unparse/unparse.q"];
 \l src/etl/core/uptime.q
 \l src/etl/core/retention.q
 \l src/etl/core/stream_serial.q
+\l src/etl/core/stream_rows.q
 \l src/etl/core/stream_job.q
 \l src/etl/core/stream_buffer.q
 \l src/etl/core/stream_carry.q

@@ -2,14 +2,14 @@
 
 / A fresh state, one gauge declared for the test, and the sink forgotten.
 .qt.qetl.metrics.setUp_fresh:{[]
-    .qt.qetl.metrics.saved:(.qetl.metrics.declared;.qetl.metrics.state);
-    `.qetl.metrics.declared set .qetl.metrics.declared,enlist[`depth]!enlist `gauge;
+    .qt.qetl.metrics.saved:(.qetl.metrics.registry;.qetl.metrics.state);
+    .qetl.metrics.define[`depth;`kind`unit`about!(`gauge;`items;"a test gauge")];
     delete from `.qetl.metrics.state;
     `.qetl.metrics.sink set (::);
     .qt.qetl.metrics.got:();}
 
 .qt.qetl.metrics.tearDown_fresh:{[]
-    `.qetl.metrics.declared set first .qt.qetl.metrics.saved;
+    `.qetl.metrics.registry set first .qt.qetl.metrics.saved;
     `.qetl.metrics.state set last .qt.qetl.metrics.saved;
     `.qetl.metrics.sink set (::);}
 
@@ -99,3 +99,82 @@
     .qetl.metrics.flush[];
     r:raze .qt.qetl.metrics.got;
     .qunit.assertEquals[exec item!current from r;`a`b!1 2f;"one series each"]};
+
+.qt.qetl.metrics.test_define_refuses_a_malformed_or_conflicting_series:{[t]
+    .qunit.assertThrows[{.qetl.metrics.define[`m;`kind`unit!(`counter;`rows)]};();"metrics: m needs a dict of kind, unit and about";"a missing about"];
+    .qunit.assertThrows[{.qetl.metrics.define[`m;`kind`unit`about!(`total;`rows;"x")]};();"*kind must be `counter or `gauge";"a bad kind"];
+    .qunit.assertThrows[{.qetl.metrics.define[`m;`kind`unit`about!(`counter;`rows;"")]};();"*about must be a non-empty string";"an empty about"];
+    .qunit.assertThrows[{.qetl.metrics.define[`withheld_rows;`kind`unit`about!(`gauge;`rows;"an example")]};();"*already declared as a counter, not a gauge";"the other kind"]};
+
+.qt.qetl.metrics.test_a_jobs_own_series_is_its_own_and_core_stays_shared:{[t]
+    .qetl.metrics.define_job[`ja;enlist[`ja_seen]!enlist `kind`unit`about!(`counter;`rows;"seen by ja")];
+    .qunit.assertEquals[.qetl.metrics.inc[`ja;`ja_seen;2];2f;"ja counts its own"];
+    .qunit.assertEquals[.qetl.metrics.inc[`ja;`rows_in;1];1f;"and a core one"];
+    .qunit.assertThrows[{.qetl.metrics.inc[`jb;`ja_seen;1]};();"metrics: `ja_seen is not declared - declared: *";"another job cannot count it"];
+    .qunit.assertThrows[{.qetl.metrics.define_job[`ja;5]};();"*metrics must be a dict of series name*";"not a dict"]};
+
+.qt.qetl.metrics.test_snapshot_answers_with_the_jobs_progress:{[t]
+    .qetl.metrics.inc[`ja;`rows_out;4]; .qetl.metrics.gauge[`ja;`last_beat;(`long$.z.p)%1000000000];
+    s:.qetl.metrics.snapshot[];
+    .qunit.assertEquals[(key s);`process`at`counters`jobs;"its shape"];
+    .qunit.assertEquals[exec job from s`jobs;enlist `ja;"one job"];
+    .qunit.assertEquals[exec kind from s`jobs;enlist `streaming;"a streaming job"];
+    .qunit.assertTrue[null first exec pct_complete from s`jobs;"no percent for a stream"];
+    .qunit.assertEquals[count s`counters;2;"both series"]};
+
+.qt.qetl.metrics.test_stream_counts_in_and_out_and_never_throws:{[t]
+    .qetl.metrics.stream[`ja;`in;5;2.5]; .qetl.metrics.stream[`ja;`out;3;0n];
+    g:{[n] exec first total from .qetl.metrics.state where job=`ja,name=n};
+    .qunit.assertEquals[(g`rows_in;g`batches;g`lag_seconds;g`rows_out);5 1 2.5 3f;"counted"];
+    .qunit.assertEquals[.qetl.metrics.stream[`ja;`out;`bad;0n];1b;"a bad count is swallowed"]};
+
+/ progress rows for one job: name -> current.
+.qt.qetl.metrics.rows:{[run;nic] flip `job`run_id`name`item`current`time!(`ja;run;key nic;`;value nic;.z.p)}
+
+.qt.qetl.metrics.test_a_bounded_jobs_percent_is_completed_plus_failed_over_planned:{[t]
+    now:(`long$.z.p)%1000000000;
+    r:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D00:00:10;`windows_planned`windows_completed`windows_failed`rows_published`last_beat!(4;1;1;100;now)];
+    .qunit.assertEquals[(first r`kind;first r`state;first r`pct_complete);(`bounded;`running;0.5);"half done"];
+    .qunit.assertTrue[first[r`eta_seconds]>0;"an eta"];
+    .qunit.assertTrue[first[r`rows_per_second]>0;"a rate"];
+    d:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D00:00:10;`windows_planned`windows_completed`windows_failed`last_beat!(2;2;0;now)];
+    .qunit.assertEquals[(first d`state;first d`pct_complete;first d`eta_seconds);(`done;1f;0f);"all done"];
+    f:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D00:00:10;`windows_planned`windows_completed`windows_failed`last_beat!(2;1;1;now)];
+    .qunit.assertEquals[first f`state;`failed;"done with a failure"]};
+
+.qt.qetl.metrics.test_a_stale_beat_is_stalled_and_a_passed_deadline_is_flagged:{[t]
+    now:(`long$.z.p)%1000000000;
+    r:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D01;`windows_planned`windows_completed`last_beat`deadline!(4;1;now-3600;now-60)];
+    .qunit.assertEquals[(first r`state;first r`past_deadline);(`stalled;1b);"stale and late"];
+    .qunit.assertTrue[first[r`last_beat_age_seconds]>=3600f;"age"];
+    ok:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D01;`windows_planned`windows_completed`last_beat`deadline!(4;1;now;now+3600)];
+    .qunit.assertEquals[(first ok`state;first ok`past_deadline);(`running;0b);"fresh and in time"]};
+
+.qt.qetl.metrics.test_progress_uses_the_latest_run_and_lists_top_items:{[t]
+    old:.qt.qetl.metrics.rows[1;enlist[`rows_out]!enlist 99];
+    run:`long$.z.p-0D00:00:10;
+    new:.qt.qetl.metrics.rows[run;enlist[`rows_out]!enlist 10],([] job:2#`ja;run_id:2#run;name:2#`rows_refused;item:`bad`worse;current:3 7f;time:2#.z.p);
+    r:.qetl.metrics.progress old,new;
+    .qunit.assertEquals[count r;1;"one row per job"];
+    .qunit.assertEquals[first r`top_items;"rows_refused/worse=7; rows_refused/bad=3";"top items, largest first"];
+    .qunit.assertTrue[first[r`rows_per_second]<20f;"the old run's 99 is not counted"]};
+
+.qt.qetl.metrics.test_the_monitor_checks_fail_on_a_stale_beat_and_a_passed_deadline:{[t]
+    now:(`long$.z.p)%1000000000;
+    .qunit.assertEquals[(.qetl.metrics.beat_ok[];.qetl.metrics.deadline_ok[]);11b;"a process with no job is healthy"];
+    .qetl.metrics.gauge[`ja;`last_beat;now]; .qetl.metrics.gauge[`ja;`deadline;now+3600];
+    .qunit.assertEquals[(.qetl.metrics.beat_ok[];.qetl.metrics.deadline_ok[]);11b;"fresh and in time"];
+    .qetl.metrics.gauge[`ja;`last_beat;now-3600];
+    .qunit.assertEquals[(.qetl.metrics.beat_ok[];.qetl.metrics.deadline_ok[]);01b;"a stale beat"];
+    .qetl.metrics.gauge[`ja;`last_beat;now]; .qetl.metrics.gauge[`ja;`deadline;now-60];
+    .qunit.assertEquals[(.qetl.metrics.beat_ok[];.qetl.metrics.deadline_ok[]);10b;"a passed deadline"]};
+
+.qt.qetl.metrics.test_check_job_refuses_without_registering:{[t]
+    .qunit.assertThrows[{.qetl.metrics.check_job[`jz;enlist[`zz]!enlist `kind`unit`about!(`counter;`rows;"")]};();"*zz's about must be a non-empty string";"a bad spec"];
+    .qunit.assertEquals[.qetl.metrics.kind_of[`jz;`zz];`;"and nothing registered"];
+    .qunit.assertEquals[.qetl.metrics.check_job[`jz;()!()];`symbol$();"nothing to check"]};
+
+.qt.qetl.metrics.test_lag_of_reads_the_newest_time_and_is_null_without_one:{[t]
+    .qunit.assertTrue[(.qetl.job.stream.lag_of ([] time:enlist .z.p-0D00:00:05))>=5f;"seconds behind"];
+    .qunit.assertEquals[.qetl.job.stream.lag_of ([] v:1 2);0n;"no time column"];
+    .qunit.assertEquals[.qetl.job.stream.lag_of 1 2;0n;"not a table"]};

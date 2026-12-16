@@ -29,34 +29,43 @@ from uqs.paths import UqsError
 from uqs.stack import gateway as stack_gateway
 from uqs.stack import job_progress, runtime
 
-ProgressJson = json_opt(
-    '{"since_seconds", "jobs": [{job, run_id, counters: {name: total}, gauges: {name: value}, '
-    "rates_per_second: {name: n}, items: {name: {item: total}}, windows_left, last_beat, "
-    "last_beat_age_seconds}]}"
+JOB_FIELDS = (
+    "{job, run_id, kind: bounded|streaming, state: running|stalled|done|failed, "
+    "pct_complete (bounded only), eta_seconds, rows_per_second, refused_per_second (streaming), "
+    "lag_seconds, last_beat_age_seconds, deadline, past_deadline, top_items}"
 )
+ProgressJson = json_opt('{"since_seconds", "jobs": [' + JOB_FIELDS + "]}")
 
 
-def _render(jobs: list[dict]) -> None:
+def _cell(value: object) -> str:
+    if value is None or value == "":
+        return "-"
+    return f"{value:.3g}" if isinstance(value, float) else str(value)
+
+
+def show_jobs(jobs: list[dict]) -> None:
+    """The one rendering of progress records, for `job progress`, `job state` and
+    `job attachment state`: a table row per job, and its top items below."""
+    table = Table(show_header=True, header_style="bold")
+    columns = (
+        "job",
+        "kind",
+        "state",
+        "pct_complete",
+        "eta_seconds",
+        "rows_per_second",
+        "lag_seconds",
+        "last_beat_age_seconds",
+        "past_deadline",
+    )
+    for col in columns:
+        table.add_column(col)
     for j in jobs:
-        console.print(f"[bold]{j['job']}[/] (run {j['run_id']})", highlight=False)
-        table = Table(show_header=True, header_style="bold")
-        for col in ("name", "total", "per second"):
-            table.add_column(col)
-        for name, total in j["counters"].items():
-            rate = j["rates_per_second"].get(name)
-            table.add_row(name, f"{total:g}", "" if rate is None else f"{rate:.3g}")
-        console.print(table)
-        for name, items in j["items"].items():
-            console.print(
-                f"  {name}: " + ", ".join(f"{i}={v:g}" for i, v in items.items()), markup=False
-            )
-        if "windows_left" in j:
-            console.print(f"  windows left: {j['windows_left']:g}", markup=False)
-        if "last_beat" in j:
-            console.print(
-                f"  last beat: {j['last_beat']} ({j['last_beat_age_seconds']:.0f}s ago)",
-                markup=False,
-            )
+        table.add_row(*(_cell(j.get(c)) for c in columns))
+    console.print(table)
+    for j in jobs:
+        if j.get("top_items"):
+            console.print(f"  {j['job']}: {j['top_items']}", markup=False)
 
 
 @job_app.command("progress", rich_help_panel=JOB_OPERATIONS_PANEL, cls=ReadOnly)
@@ -81,25 +90,26 @@ def progress(
     ] = None,
     as_json: ProgressJson = False,
 ) -> None:
-    """Show what jobs counted in the plant lately: totals, rate, windows left, last beat.
+    """Show where jobs are, from what they counted in the plant lately.
 
-    Reads `job_metrics` through the gateway, so it needs the stack up. A job's last beat
-    that is older than its period is a worker that stopped.
+    Reads `job_metrics` through the gateway, which runs the same progress definition
+    `uqs job state` asks a live process: state, percent complete and ETA for a bounded
+    worker, lag and rates for a streaming job, last-beat age and deadline. A stalled
+    state is a job whose last beat is older than ten minutes.
     e.g. `uqs job progress demo_deals_backfill --since 30m`
     """
     try:
-        q = job_progress.query(job, since)
+        expr = job_progress.query(job, since)
         port = _proc_port(stack_gateway.DEFAULT_PROC, base_port)
-        expr = stack_gateway.expression(q, "rdb", None, carry=True)
         rows = runtime.query(expr, port, user=DEFAULT_USER, passwd=q_password(None))
     except UqsError as exc:
         _die(exc)
     except Exception as exc:  # kola raises its own exception types on connect/query failure
         _die(UqsError(f"query failed: {exc}"))
-    jobs = job_progress.fold(plain(rows), since)
+    jobs = plain(rows)
     if as_json:
         emit({"since_seconds": since, "jobs": jobs})
     elif jobs:
-        _render(jobs)
+        show_jobs(jobs)
     else:
         console.print("no job counted anything in that time", markup=False)

@@ -5,8 +5,8 @@
 / them as (job; name) series and, on TorQ's timer, publishes the ones that moved as rows
 / of the plant table job_metrics (src/etl/plant_tables.q).
 / .
-/ NAMES ARE DECLARED UP FRONT, in .qetl.metrics.declared: a mistyped name is refused,
-/ naming the declared ones, instead of starting a series nobody reads.
+/ NAMES ARE DECLARED UP FRONT, in .qetl.metrics.registry (core series, and a job's own from its `metrics` key): a mistyped
+/ name is refused, naming the declared ones, instead of starting a series nobody reads.
 / .
 / A COUNTER publishes the DELTA since its last flush and its running total; a GAUGE publishes
 / its current value and a null delta. A restart starts every total at zero and takes a new
@@ -19,8 +19,86 @@
 
 \d .
 
-/ The metric names, each a counter or a gauge. Add a name here before counting it.
-.qetl.metrics.declared:`withheld_batches`withheld_rows`withheld_check`withheld_contract`withheld_undeclared`reordered_rows`markout_excluded`windows_completed`windows_failed`rows_fetched`rows_published`windows_planned`reactions_owed`cursor_lag_seconds`last_beat!`counter`counter`counter`counter`counter`counter`counter`counter`counter`counter`counter`gauge`gauge`gauge`gauge
+/ The registry of series: one row per (job; name), null job for a CORE series every job may count, a job's own name for one
+/ its declaration added (its `metrics` key). `kind` is `counter or `gauge, `unit what one is of (rows, windows, seconds), `about
+/ what it means. Add a series with define (core) or define_for (a job's) before counting it.
+.qetl.metrics.registry:([job:`symbol$(); name:`symbol$()] kind:`symbol$(); unit:`symbol$(); about:())
+
+/ Private: refuse a series spec that is not a dict of kind (`counter or `gauge), unit (a symbol) and about (a non-empty string).
+/ @private
+.qetl.metrics.check_spec:{[nm;spec]
+    who:"metrics: ",string nm;
+    if[not (99h=type spec) and all `kind`unit`about in key spec; 'who," needs a dict of kind, unit and about"];
+    if[not spec[`kind] in `counter`gauge; 'who,"'s kind must be `counter or `gauge"];
+    if[not -11h=type spec`unit; 'who,"'s unit must be a symbol"];
+    if[not (10h=type spec`about) and 0<count spec`about; 'who,"'s about must be a non-empty string"];
+    nm}
+
+/ Refuse a job's `metrics` declaration that define_job would refuse, registering nothing: how a define checks it early.
+/ @param jb the job
+/ @param decl a dict of series name to its spec
+/ @return the names
+/ @throws metrics: ... when decl is not a dict or a spec is malformed
+/ @eg .qetl.metrics.check_job[`eg_job;()!()]  ->  `symbol$()
+.qetl.metrics.check_job:{[jb;decl]
+    if[not 99h=type decl; '"metrics: ",string[jb],"'s metrics must be a dict of series name to kind, unit and about"];
+    .qetl.metrics.check_spec'[key decl;value decl]; `symbol$key decl}
+
+/ Register a series for a job, or for every job when the job is null.
+/ @param jb the job whose own series this is, or ` for a core one
+/ @param nm the series' name
+/ @param spec a dict of kind (`counter or `gauge), unit (a symbol) and about (a non-empty string)
+/ @return the name
+/ @throws metrics: ... when spec lacks a key, has a bad kind, unit or about, or the name is already held as the other kind
+/ @eg .qetl.metrics.define_for[`eg_job;`eg_seen;`kind`unit`about!(`counter;`rows;"rows the example saw")]  ->  `eg_seen
+.qetl.metrics.define_for:{[jb;nm;spec]
+    .qetl.metrics.check_spec[nm;spec];
+    held:exec kind from .qetl.metrics.registry where (name=nm)&(job=jb)|null job;
+    if[any held<>spec`kind; '"metrics: ",string[nm]," is already declared as a ",string[first held],", not a ",string spec`kind];
+    `.qetl.metrics.registry upsert (jb;nm;spec`kind;spec`unit;spec`about);
+    nm}
+
+/ Register a core series: one every job may count.
+/ @param nm the series' name
+/ @param spec a dict of kind, unit and about, as define_for takes
+/ @return the name
+/ @throws metrics: ... as define_for
+/ @eg .qetl.metrics.define[`eg_core;`kind`unit`about!(`gauge;`rows;"an example")]  ->  `eg_core
+.qetl.metrics.define:{[nm;spec] .qetl.metrics.define_for[`;nm;spec]}
+
+/ Register the series a job's declaration names under its `metrics` key.
+/ @param jb the job
+/ @param decl a dict of series name to its spec (kind, unit, about); empty for none
+/ @return the names registered
+/ @throws metrics: ... as define_for, or when decl is not a dict
+/ @eg .qetl.metrics.define_job[`eg_job;()!()]  ->  `symbol$()
+.qetl.metrics.define_job:{[jb;decl]
+    .qetl.metrics.check_job[jb;decl];
+    .qetl.metrics.define_for[jb]'[key decl;value decl]; `symbol$key decl}
+
+/ the core names, in registration order
+.qetl.metrics.core:{.qetl.metrics.define[x 0;`kind`unit`about!x 1 2 3]} each (
+    (`withheld_batches;`counter;`batches;"batches a publish check or the plant contract withheld, whole or in part");
+    (`withheld_rows;`counter;`rows;"rows those batches held");
+    (`withheld_check;`counter;`batches;"batches withheld by the job's own publish check");
+    (`withheld_contract;`counter;`batches;"batches withheld by the plant's contract for the table");
+    (`withheld_undeclared;`counter;`batches;"batches for a table the job does not declare in outputs");
+    (`reordered_rows;`counter;`rows;"rows whose book arrived behind a later one of the same sym");
+    (`markout_excluded;`counter;`fills;"fills left out of a markout, by reason (item)");
+    (`rows_in;`counter;`rows;"rows handed to the job's batch handler");
+    (`rows_out;`counter;`rows;"rows the job published");
+    (`rows_refused;`counter;`rows;"rows the job withheld, by reason (item)");
+    (`batches;`counter;`batches;"batches handed to the job's batch handler");
+    (`lag_seconds;`gauge;`seconds;"how far behind the clock the latest batch's newest row was");
+    (`last_beat;`gauge;`seconds;"when the job last showed life, in seconds since 2000.01.01");
+    (`deadline;`gauge;`seconds;"when the run's max_duration passes, in seconds since 2000.01.01");
+    (`windows_planned;`gauge;`windows;"windows the run planned");
+    (`windows_completed;`counter;`windows;"windows the run completed");
+    (`windows_failed;`counter;`windows;"windows the run gave up on");
+    (`rows_fetched;`counter;`rows;"rows the run fetched from its source");
+    (`rows_published;`counter;`rows;"rows the run published");
+    (`cursor_lag_seconds;`gauge;`seconds;"how far behind the clock the run's cursor is");
+    (`reactions_owed;`gauge;`reactions;"reactions the run owes after publishing"))
 
 / Seconds between flushes, as a timespan.
 .qetl.metrics.period:0D00:00:30
@@ -36,17 +114,27 @@
 / Where a flush sends its rows: a function of one table, or :: for nowhere.
 .qetl.metrics.sink:(::)
 
-/ Private: refuse a name that was not declared, or declared as the other kind.
+/ The kind of a job's series, its own first and then a core one; null for none.
+/ @param jb the job
+/ @param nm the series' name
+/ @return `counter, `gauge or the null symbol
+/ @eg .qetl.metrics.kind_of[`eg_job;`rows_in]  ->  `counter
+.qetl.metrics.kind_of:{[jb;nm]
+    k:exec kind from .qetl.metrics.registry where (name=nm)&(job=jb)|null job;
+    $[count k; first k; `]}
+
+/ Private: refuse a name that was not declared for the job (its own or core), or declared as the other kind.
 / @private
-.qetl.metrics.require:{[nm;kind]
-    if[not nm in key .qetl.metrics.declared; '"metrics: `",string[nm]," is not declared - declared: ",", " sv string key .qetl.metrics.declared];
-    if[not kind=.qetl.metrics.declared nm; '"metrics: `",string[nm]," is a ",string[.qetl.metrics.declared nm],", not a ",string kind]}
+.qetl.metrics.require:{[jb;nm;kind]
+    k:.qetl.metrics.kind_of[jb;nm];
+    if[null k; '"metrics: `",string[nm]," is not declared - declared: ",", " sv string exec name from .qetl.metrics.registry where (job=jb)|null job];
+    if[not kind=k; '"metrics: `",string[nm]," is a ",string[k],", not a ",string kind]}
 
 / Private: set a series' total, keeping what it last sent.
 / @private
 .qetl.metrics.put:{[jb;nm;it;v]
     p:exec sent from .qetl.metrics.state where job=jb,name=nm,item=it;
-    `.qetl.metrics.state upsert (jb;nm;it;v;first p,$[`counter=.qetl.metrics.declared nm; 0f; 0Nf]);
+    `.qetl.metrics.state upsert (jb;nm;it;v;first p,$[`counter=.qetl.metrics.kind_of[jb;nm]; 0f; 0Nf]);
     v}
 
 / Add n to a counter, under an item.
@@ -58,7 +146,7 @@
 / @throws metrics: ... is not declared / is a gauge / n is negative
 / @eg .qetl.metrics.inc_item[`eg_job;`markout_excluded;`no_quote;0]  ->  0f
 .qetl.metrics.inc_item:{[jb;nm;it;n]
-    .qetl.metrics.require[nm;`counter];
+    .qetl.metrics.require[jb;nm;`counter];
     if[n<0; '"metrics: a counter only goes up, got ",string n];
     .qetl.metrics.put[jb;nm;it;n+exec sum total from .qetl.metrics.state where job=jb,name=nm,item=it]}
 
@@ -78,9 +166,9 @@
 / @param v its value now
 / @return the value
 / @throws metrics: ... is not declared / is a counter
-/ @eg .qetl.metrics.declared`withheld_rows  ->  `counter
+/ @eg .qetl.metrics.kind_of[`eg_job;`withheld_rows]  ->  `counter
 .qetl.metrics.gauge_item:{[jb;nm;it;v]
-    .qetl.metrics.require[nm;`gauge];
+    .qetl.metrics.require[jb;nm;`gauge];
     .qetl.metrics.put[jb;nm;it;`float$v]}
 
 / Set a gauge.
@@ -89,7 +177,7 @@
 / @param v its value now
 / @return the value
 / @throws metrics: ... is not declared / is a counter
-/ @eg .qetl.metrics.declared`withheld_rows  ->  `counter
+/ @eg .qetl.metrics.kind_of[`eg_job;`withheld_rows]  ->  `counter
 .qetl.metrics.gauge:{[jb;nm;v] .qetl.metrics.gauge_item[jb;nm;`;v]}
 
 / Count each non-null symbol of a list as an item of a counter, for the job the log context names (its worker or job, else
@@ -111,7 +199,7 @@
 / @return the total, a long
 / @eg .qetl.metrics.total`reordered_rows  ->  0
 .qetl.metrics.total:{[nm]
-    .qetl.metrics.require[nm;`counter];
+    .qetl.metrics.require[`;nm;`counter];
     `long$exec sum total from .qetl.metrics.state where name=nm}
 
 / Publish the series that moved since the last flush, through .qetl.metrics.sink.
@@ -122,8 +210,47 @@
     if[0=count moved; :0];
     if[(::)~.qetl.metrics.sink; update sent:total from `.qetl.metrics.state; :0];
     n:count moved;
-    delta:?[`counter=.qetl.metrics.declared moved`name; (moved`total)-moved`sent; n#0Nf];
+    delta:?[`counter=.qetl.metrics.kind_of'[moved`job;moved`name]; (moved`total)-moved`sent; n#0Nf];
     out:flip `sym`job`run_id`name`item`delta`current!(n#.qetl.run.proc_name[];moved`job;n#.qetl.metrics.run_id;moved`name;moved`item;delta;moved`total);
     .qetl.metrics.sink out;
     update sent:total from `.qetl.metrics.state where total<>sent;
     count out}
+
+/ This process's counters, and where every job in it stands.
+/ @return a dict of process (its name), at (the time), counters (each series: job, name, item, total) and jobs (.qetl.metrics.progress over them)
+/ @eg count .qetl.metrics.snapshot[]  ->  4
+.qetl.metrics.snapshot:{[]
+    t:0!.qetl.metrics.state;
+    rows:select job,run_id:.qetl.metrics.run_id,name,item,current:total,time:.z.p from t;
+    `process`at`counters`jobs!(.qetl.run.proc_name[];.z.p;select job,name,item,total from t;.qetl.metrics.progress rows)}
+
+/ Show a job's life: set its last_beat to now, in seconds since 2000.01.01 (a float holds them exactly).
+/ @param jb the job
+/ @return the beat
+/ @eg .qetl.metrics.beat[`eg_job]>0f  ->  1b
+.qetl.metrics.beat:{[jb] .qetl.metrics.gauge[jb;`last_beat;(`long$.z.p)%1000000000]}
+
+/ Count what the framework sees of a streaming job, never throwing: a batch handed to its handler (`rows_in`, `batches`, the
+/ lag of its newest row) or rows it published (`rows_out`). A metric must not fail the batch it describes.
+/ @param jb the job
+/ @param what `in or `out
+/ @param n rows
+/ @param lag seconds the newest row is behind the clock, null when unknown
+/ @return 1b
+/ @eg .qetl.metrics.stream[`eg_job;`out;0;0n]  ->  1b
+.qetl.metrics.stream:{[jb;what;n;lag]
+    .[{[jb;what;n;lag]
+        $[what=`in; [.qetl.metrics.inc[jb;`rows_in;n]; .qetl.metrics.inc[jb;`batches;1]; if[not null lag; .qetl.metrics.gauge[jb;`lag_seconds;lag]]];
+          .qetl.metrics.inc[jb;`rows_out;n]];
+        .qetl.metrics.beat jb};(jb;what;n;lag);{[e] 0b}];
+    1b}
+
+/ TorQ monitor checks (scripts/torqconfig rows, stack/monitor_checks.py): each is run on a job's process and answers 1b while healthy,
+/ the form TorQ's `truefalse` result checker reads. A process holding no job answers 1b.
+/ @return 0b when a job in this process has stopped beating (its last_beat is older than .qetl.metrics.stale_after)
+/ @eg .qetl.metrics.beat_ok[]  ->  1b
+.qetl.metrics.beat_ok:{[] not any `stalled=(.qetl.metrics.snapshot[]`jobs)`state}
+
+/ @return 0b when a job in this process is past its deadline and not finished
+/ @eg .qetl.metrics.deadline_ok[]  ->  1b
+.qetl.metrics.deadline_ok:{[] not any (.qetl.metrics.snapshot[]`jobs)`past_deadline}

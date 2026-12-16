@@ -113,6 +113,7 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "${UQF_ROOT}/src/etl/core/backfill_state.q",
             "${UQF_ROOT}/src/etl/core/intervals.q",
             "${UQF_ROOT}/src/etl/core/materialisation.q",
+            "${UQF_ROOT}/src/etl/core/metrics_progress.q",  # `uqs job progress` (#3603)
             "${UQF_SCRIPTS}/processes/uqs_catalog.q",
         ),
     ),
@@ -131,6 +132,10 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("${UQF_ROOT}/src/metadata/metatables.q", "${UQF_SCRIPTS}/processes/torq_metatables.q"),
     ),
     "reporter1": (("${UQF_SCRIPTS}/processes/uqs_reporter_config.q",), ()),
+    "monitor1": (
+        ("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",),
+        (),
+    ),  # stack/monitor_checks.py, #3609
     **{p: ((), ROW_IDS_LOAD + FENCE_LOAD) for p in ("wdb1", "sort1")},
     **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),

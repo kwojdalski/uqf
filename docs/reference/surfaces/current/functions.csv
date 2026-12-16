@@ -656,6 +656,7 @@ qetl.job.stream,horizons,dict,,
 qetl.job.stream,initial,dict,,
 qetl.job.stream,job_root,value,,
 qetl.job.stream,jobs,dict,,
+qetl.job.stream,lag_of,function,1,x
 qetl.job.stream,last_day_ran,function,1,job
 qetl.job.stream,last_end_seen,function,1,job
 qetl.job.stream,mark_day_ran,function,2,job day
@@ -980,17 +981,31 @@ qetl.mapped.win,pairs,function,5,o parts syms venues clock
 qetl.mapped.win,reduce,function,5,method tau rows t0 t1
 qetl.mapped.win,rows_read,value,,
 qetl.mapped.win,windows,function,1,arg
+qetl.metrics,beat,function,1,jb
+qetl.metrics,beat_ok,function,1,
+qetl.metrics,check_job,function,2,jb decl
+qetl.metrics,core,value,,
 qetl.metrics,count_items,function,2,nm items
-qetl.metrics,declared,dict,,
+qetl.metrics,deadline_ok,function,1,
+qetl.metrics,define,function,2,nm spec
+qetl.metrics,define_for,function,3,jb nm spec
+qetl.metrics,define_job,function,2,jb decl
 qetl.metrics,flush,function,1,
 qetl.metrics,gauge,function,3,jb nm v
 qetl.metrics,gauge_item,function,4,jb nm it v
 qetl.metrics,inc,function,3,jb nm n
 qetl.metrics,inc_item,function,4,jb nm it n
+qetl.metrics,kind_of,function,2,jb nm
 qetl.metrics,period,value,,
+qetl.metrics,progress,function,1,rows
+qetl.metrics,progress_empty,table,,
+qetl.metrics,registry,dict,,
 qetl.metrics,run_id,value,,
 qetl.metrics,sink,value,,
+qetl.metrics,snapshot,function,1,
+qetl.metrics,stale_after,value,,
 qetl.metrics,state,dict,,
+qetl.metrics,stream,function,4,jb what n lag
 qetl.metrics,total,function,1,nm
 qetl.once,codes,dict,,
 qetl.once,conclude,function,6,ctx outcome reason units rows detail

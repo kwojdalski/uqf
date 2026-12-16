@@ -106,6 +106,7 @@ def test_job_help_keeps_authoring_apart_from_operations():
         "gaps",
         "stranded",
         "progress",
+        "state",
         "runs",
         "receiver",
         "checkpoint",

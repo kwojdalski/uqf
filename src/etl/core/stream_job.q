@@ -78,7 +78,7 @@
 / read - the job missed the stack, never rolled at end of day, declared no
 / shared transform. `ns` is in neither: define derives it. This is the one list;
 / a key a reader starts to read is added here, and nowhere else.
-.qetl.job.stream.optional_declarations:`procname`on_batch`on_timer`period`poll`transform`on_endofday`replay`restore_from`carry`on_replayed`state`ephemeral,.qetl.job.stream.passthrough_keys
+.qetl.job.stream.optional_declarations:`procname`metrics`on_batch`on_timer`period`poll`transform`on_endofday`replay`restore_from`carry`on_replayed`state`ephemeral,.qetl.job.stream.passthrough_keys
 
 / The passthrough options a declaration carries, to forward to `define`.
 / @param decl a kind instance's declaration dict
@@ -348,6 +348,7 @@
     if[(`on_endofday in key decl) and 0=count distinct (),(decl`subscribe_to),$[`restore_from in key decl; decl`restore_from; `symbol$()],$[`carry in key decl; enlist decl[`carry]`table; `symbol$()];
         '"define: ",string[job]," declares on_endofday but subscribes to nothing - the TorQ plant sends end of day only to its subscribers, so the hook would never be called there; do the work on the job's timer instead"];
     decl:.qetl.job.stream.with_defaults decl;  / after the checks above, which tell declared from absent (#2657)
+    if[`metrics in key decl; .qetl.metrics.define_job[job;decl`metrics]];
     .qetl.job.stream.jobs[job]:enlist decl;
     / a handler that publishes through a job declaring no outputs meets this, not an undefined name (#2953)
     if[(not count decl`outputs) and not `publish in key decl`ns; (` sv decl[`ns],`publish) set .qetl.job.stream.no_outputs job];
@@ -433,7 +434,7 @@
     / A declared check sits in the seam itself, so every route a row takes out
     / of the job - batch handler, timer, poll, on_replayed - passes through it.
     / The plant's contract sits under the check, at the transport (#1074).
-    p:.qetl.job.stream.contracted[job;(),d`outputs;.qetl.plant.names[];publisher];
+    p:.qetl.job.stream.contracted[job;(),d`outputs;.qetl.plant.names[];.qetl.job.stream.counted[job;publisher]];
     (` sv (d`ns),`publish) set $[`check in key d; .qetl.job.stream.checked[job;d`check;d`on_fail;p]; p];
     .[{.qetl.log.ch.dbg[`config;y;(enlist[`job]!enlist x),z]};(job;"publish seam wired";enlist[`outputs]!enlist d`outputs);::];
     job}
@@ -479,29 +480,6 @@
     @[{[t;c;x] r:.qetl.job.stream.as_rows[c;x];
             .qetl.plant.problems[t] (cols[r] except `time)#r}[t;c];x;{[e] enlist "could not be checked: ",e}]}
 
-/ A batch in any shape a publisher takes, as a table (#1164): a table as it is,
-/ a list of column vectors flipped under the names in `c`, a dict as ONE row
-/ when any value is an atom or every value a string (a string id #3189, a
-/ ladder), else flipped to N rows. The one reading of "the rows of this batch":
-/ the contract and .qtorq.publish both use it (#3341); throws when ragged.
-/ @param c the table's column names, for a list of column vectors
-/ @param x a table, keyed table, dict or list of column vectors
-/ @return an unkeyed table
-/ @eg count .qetl.job.stream.as_rows[`sym`px;`sym`px!(`X;1 2f)]  ->  1
-/ @eg count .qetl.job.stream.as_rows[`sym`px;`sym`px!(`X`Y;1 2f)]  ->  2
-.qetl.job.stream.as_rows:{[c;x]
-    if[99h=type x; if[not .Q.qt x;
-        vt:type each value x;
-        :$[(any vt<0) or all vt=10h; enlist x; flip x]]];
-    0!$[.Q.qt x; x; flip c!x]}
-
-/ Private: how many rows a batch holds, whatever its shape (#1164). A batch
-/ that cannot be made a table (ragged) counts as 1: it is withheld whole.
-/ @private
-.qetl.job.stream.row_count:{[t;x]
-    c:$[t in .qetl.plant.names[]; cols .qetl.plant.published t; `$"c",/:string til count x];
-    @[{[c;x] count .qetl.job.stream.as_rows[c;x]}[c];x;{[e] 1}]}
-
 / Private: a publisher that runs the job's declared check first (#944).
 / .
 / The check gets the rows about to be published and returns a table of
@@ -545,24 +523,6 @@
     if[named and not outside; .qetl.job.stream.withheld_last[`named]:1b];
     $[tbl and n>count rows; publisher[t;clean]; ::]}
 
-/ Private: can this batch be cut by row - a table, keyed or not, a dict of
-/ atoms (one row) or of equal-length vectors, or a list of equal-length column
-/ vectors? A ragged one cannot (#3153).
-/ @private
-.qetl.job.stream.has_rows:{[x]
-    $[.Q.qt x; 1b;
-      99h=type x; $[all 0>type each value x; 1b; 1=count distinct count each value x];
-      0h=type x; $[count x; 1=count distinct count each x; 0b];
-      0b]}
-
-/ Private: the rows `w` of a batch, in the batch's own shape (#3153).
-/ @private
-.qetl.job.stream.keep_rows:{[x;w]
-    $[98h=type x; x w;
-      .Q.qt x; (keys x) xkey (0!x) w;
-      99h=type x; $[all 0>type each value x; x; flip (flip x) w];
-      x@\:w]}
-
 / Private: log and count a batch the check withheld, in whole or part.
 / @private
 .qetl.job.stream.withhold:{[job;t;x;msg;f;n]
@@ -571,6 +531,7 @@
     / a table outside the job's outputs ran neither gate: it is named for what it is (#3261)
     .[{.qetl.log.ch.err[`transform;y;(enlist[`job]!enlist x),z]};(job;$[msg like "check *"; "publish check withheld rows"; msg like "plant contract*"; "plant contract withheld rows"; "undeclared table withheld rows"];
         `table`rows`withheld`failures`reason!(t;.qetl.job.stream.row_count[t;x];n;$[.Q.qt f;300 sublist .Q.s1 5 sublist f;""];300 sublist msg));::];
+    .qetl.metrics.inc_item[job;`rows_refused;$[msg like "check *"; `check; msg like "plant contract*"; `contract; `undeclared];n];
     .qetl.metrics.inc[job;`withheld_batches;1]; .qetl.metrics.inc[job;`withheld_rows;n]; .qetl.metrics.inc[job;$[msg like "check *"; `withheld_check; msg like "plant contract*"; `withheld_contract; `withheld_undeclared];1];
     .qetl.job.stream.withheld_last::`job`table`rows`withheld`reason`named!(job;t;.qetl.job.stream.row_count[t;x];n;msg;0b);
     ::}
@@ -661,6 +622,7 @@
 / that looks healthy (#832).
 / @private
 .qetl.job.stream.guarded:{[job;f;t;x]
+    .qetl.metrics.stream[job;`in;.qetl.job.stream.row_count[t;x];.qetl.job.stream.lag_of x];
     r:.[f;(t;x);{[job;t;e]
         .[.qetl.stream_health.record;(job;0b;e);::];
         .[{.qetl.log.ch.err[`lifecycle;y;(enlist[`job]!enlist x),z]};(job;"on_batch failed";`table`error!(t;e));::];
@@ -745,7 +707,7 @@
     / only a subscriber: the beat is what writes the health file, and a feed
     / that subscribes to nothing had none (#2896).
     .[{[tr;job] .qetl.uptime.begin job;
-        tr[`timer][`$(string job),"_uptime";.qetl.uptime.period;{[job;tr;unused] .qetl.job.stream.watch_subscription[job;tr]; @[.qetl.uptime.beat;::;{[e] .qetl.log.ch.warn[`lifecycle;"could not record a beat";enlist[`error]!enlist e];}]}[job;tr]]};
+        tr[`timer][`$(string job),"_uptime";.qetl.uptime.period;{[job;tr;unused] .qetl.job.stream.watch_subscription[job;tr]; .qetl.metrics.beat job; @[.qetl.uptime.beat;::;{[e] .qetl.log.ch.warn[`lifecycle;"could not record a beat";enlist[`error]!enlist e];}]}[job;tr]]};
       (tr;job);
       {[job;e] .qetl.log.ch.warn[`lifecycle;"could not open an uptime session - its gaps will read as down";(enlist[`job]!enlist job),enlist[`error]!enlist e];}[job]];
     if[`period in key d; tr[`timer][job;d`period;.qetl.job.stream.serial.wrap_tick[job;.qetl.job.stream.timed[job;d`on_timer]]]];

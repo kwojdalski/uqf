@@ -1,0 +1,69 @@
+/ metrics_progress.q - where a job is, how far done and how fast: ONE definition (.qetl.metrics.progress, #3603).
+/ .
+/ progress reads job_metrics-shaped rows (job, run_id, name, item, current, time) and answers one row per job from the
+/ job's LATEST run. The same function runs in the process (.qetl.metrics.snapshot, over its own counters) and over the
+/ rows a plant holds (the gateway runs it for `uqs job progress`), so the two cannot disagree about "how far done".
+/ .
+/ A BOUNDED job (it has a windows_planned gauge) gets pct_complete = (completed + failed) / planned and an ETA from the
+/ windows' rate; a STREAMING job has no end, so it gets no percent and no ETA - only its lag, throughput and refusal
+/ rate. Rates are over the run: its counter divided by the seconds from run_id (the run's start) to the newest row.
+/ A last_beat or deadline gauge is in seconds since 2000.01.01, as q's clock counts them.
+/ .
+/ Loaded alone on gateway1, so it reads no other file of the ETL tree.
+
+\d .
+
+/ Seconds without a beat after which a job that is not done is `stalled.
+.qetl.metrics.stale_after:600f
+
+/ The rows progress answers, none of them.
+.qetl.metrics.progress_empty:([] job:`symbol$(); run_id:`long$(); kind:`symbol$(); state:`symbol$(); pct_complete:`float$(); eta_seconds:`float$(); rows_per_second:`float$(); refused_per_second:`float$(); lag_seconds:`float$(); last_beat_age_seconds:`float$(); deadline:`timestamp$(); past_deadline:`boolean$(); top_items:())
+
+/ Private: the three largest items, as "name/item=total" joined by "; ".
+/ @private
+.qetl.metrics.top_items:{[last_of]
+    items:`current xdesc select from (0!last_of) where not null item;
+    n:3&count items;
+    "; " sv {string[x],"/",string[y],"=",string z}'[n#items`name;n#items`item;n#items`current]}
+
+/ Private: one job's progress from its rows.
+/ @private
+.qetl.metrics.progress_job:{[jb;r]
+    run:max r`run_id;
+    r:`time xasc select from r where run_id=run;
+    last_of:select current:last current,time:last time by name,item from r;
+    w:exec name!current from last_of where null item;
+    g:{[w;n] $[n in key w; w n; 0Nf]};
+    elapsed:(`float$(max r`time)-`timestamp$run)%1e9;
+    per:{[n;e] $[(e>0) and not null n; n%e; 0Nf]};
+    planned:g[w;`windows_planned];
+    bounded:not null planned;
+    done:(0f^g[w;`windows_completed])+0f^g[w;`windows_failed];
+    now:(`float$.z.p)%1e9;
+    beat:g[w;`last_beat];
+    age:$[null beat; 0Nf; 0f|now-beat];
+    dl:g[w;`deadline];
+    finished:bounded and done>=planned;
+    state:$[finished; $[0f<0f^g[w;`windows_failed]; `failed; `done]; (not null age) and age>.qetl.metrics.stale_after; `stalled; `running];
+    pct:$[bounded; $[planned>0; done%planned; 1f]; 0Nf];
+    eta:$[bounded and not finished and (done>0) and elapsed>0; (planned-done)*elapsed%done; finished; 0f; 0Nf];
+    top:.qetl.metrics.top_items last_of;
+    `job`run_id`kind`state`pct_complete`eta_seconds`rows_per_second`refused_per_second`lag_seconds`last_beat_age_seconds`deadline`past_deadline`top_items!(
+        jb;run;$[bounded;`bounded;`streaming];state;pct;eta;
+        per[g[w;$[bounded;`rows_published;`rows_out]];elapsed];
+        $[bounded; 0Nf; per[g[w;`rows_refused];elapsed]];
+        g[w;$[bounded;`cursor_lag_seconds;`lag_seconds]];
+        age;
+        $[null dl; 0Np; `timestamp$`long$dl*1e9];
+        (not null dl) and (not finished) and now>dl;
+        top)}
+
+/ Where each job is, from its latest run's rows.
+/ @param rows a table of job, run_id, name, item, current and time - job_metrics rows, or .qetl.metrics.state's
+/ @return one row per job: kind (`bounded or `streaming), state (`running, `stalled, `done or `failed), pct_complete and eta_seconds (null for a streaming job), rows_per_second, refused_per_second, lag_seconds, last_beat_age_seconds, deadline, past_deadline and top_items
+/ @eg count .qetl.metrics.progress .qetl.metrics.progress_empty  ->  0
+.qetl.metrics.progress:{[rows]
+    if[0=count rows; :.qetl.metrics.progress_empty];
+    (uj/) {[rows;jb] enlist .qetl.metrics.progress_job[jb;select from rows where job=jb]}[rows] each distinct rows`job}
+
+\d .

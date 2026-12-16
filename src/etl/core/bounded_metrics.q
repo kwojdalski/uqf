@@ -30,6 +30,7 @@
         .qetl.job.bounded.metrics.seen[worker]:now;
         .qetl.metrics.gauge[worker;`windows_planned;0^p`windows_planned];
         .qetl.metrics.gauge[worker;`reactions_owed;0^p`reactions_owed];
+        if[(`deadline in key p) and not null d:p`deadline; .qetl.metrics.gauge[worker;`deadline;(`long$d)%1000000000]];
         if[not null c:p`cursor; .qetl.metrics.gauge[worker;`cursor_lag_seconds;(.z.p-c)%1000000000]];
         / seconds since 2000.01.01: a float holds them exactly, the nanoseconds it would not
         .qetl.metrics.gauge[worker;`last_beat;(`long$.z.p)%1000000000];

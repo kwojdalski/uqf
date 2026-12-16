@@ -87,3 +87,15 @@
     b1:(`long$.z.p)%1000000000;
     beat:exec last current from raze[.qt.qetl.job.bounded.metrics.got] where name=`last_beat;
     .qunit.assertTrue[(beat>=b0) and beat<=b1;"the last beat is the run's own, stamped by it - nothing after the run moves it, so it only ages"]};
+
+.qt.qetl.job.bounded.metrics.seen_progress:()
+
+.qt.qetl.job.bounded.metrics.test_progress_at_each_window_is_completed_plus_failed_over_planned:{[t]
+    `.qetl.metrics.sink set {[rows] `.qt.qetl.job.bounded.metrics.seen_progress set .qt.qetl.job.bounded.metrics.seen_progress,enlist first (.qetl.metrics.snapshot[])`jobs;};
+    `.qt.qetl.job.bounded.metrics.seen_progress set ();
+    .qt.qetl.job.bounded.metrics.run[];
+    p:(uj/) enlist each .qt.qetl.job.bounded.metrics.seen_progress;
+    .qunit.assertEquals[distinct p`pct_complete;(1f%3;2f%3;1f);"a third, two thirds, all - at each window"];
+    .qunit.assertEquals[distinct p`kind;enlist `bounded;"a bounded job"];
+    .qunit.assertEquals[last p`state;`done;"done at the end"];
+    .qunit.assertTrue[(first p`eta_seconds)>=0f;"an eta while running"]};
