@@ -973,6 +973,7 @@ qetl.plant,adopt_vendored,function,1,path
 qetl.plant,arbitrage,table,,
 qetl.plant,attach_block_lines,function,1,lines
 qetl.plant,bases,value,,
+qetl.plant,book_levels,table,,
 qetl.plant,book_liquidity_1m,table,,
 qetl.plant,ccy_exposure,table,,
 qetl.plant,client_flow,table,,
@@ -1966,6 +1967,7 @@ qf.mkt,large_trade_threshold,function,2,tape q
 qf.mkt,large_trade_volume_share,function,2,tape q
 qf.mkt,leg_book_as_of,function,3,quotes sym as_of
 qf.mkt,leg_inverts,function,2,leg cross_sym
+qf.mkt,level0,function,1,lists
 qf.mkt,level_ok,function,2,price size
 qf.mkt,lob_agg,function,3,agg x dur
 qf.mkt,lob_aggs,value,,
@@ -2063,6 +2065,7 @@ qf.mkt,stream_update,function,3,state batch opts
 qf.mkt,stream_version,value,,
 qf.mkt,summarize_checks,function,1,named_checks
 qf.mkt,sweep_price,function,3,prices sizes target_size
+qf.mkt,sweep_price_kinds,function,5,book_side prices sizes kinds target_size
 qf.mkt,sweep_residue,value,,
 qf.mkt,symbolize_columns,function,2,tbl sym_cols
 qf.mkt,tape_actions,value,,
@@ -2159,6 +2162,7 @@ qf.mkt,vol_yang_zhang,function,2,w p
 qf.mkt,volume_buckets,function,2,tape bucket_volume
 qf.mkt,vpin,function,3,tape bucket_volume n_buckets
 qf.mkt,vwmp_skew,function,5,bid_prices bid_sizes ask_prices ask_sizes n_levels
+qf.mkt,wide_from_book_levels,function,3,tbl level_cols n
 qf.port,apply_desk_fills,function,2,book batch
 qf.port,apply_fill,function,5,pos sym size price side
 qf.port,apply_fills,function,2,pos trades
@@ -2236,8 +2240,10 @@ qf.px,fwd_simple_dcf,function,5,spot rd rf td tf
 qf.px,gk_call,function,6,s k rd rf sigma t
 qf.px,gk_delta,function,7,s k rd rf sigma t is_call
 qf.px,gk_delta_call,function,6,s k rd rf sigma t
+qf.px,gk_delta_delivered,function,8,s k rd rf sigma t t_delivery is_call
 qf.px,gk_delta_put,function,6,s k rd rf sigma t
 qf.px,gk_gamma,function,6,s k rd rf sigma t
+qf.px,gk_gamma_delivered,function,7,s k rd rf sigma t t_delivery
 qf.px,gk_price,function,7,s k rd rf sigma t is_call
 qf.px,gk_price_delivered,function,8,s k rd rf sigma t t_delivery is_call
 qf.px,gk_put,function,6,s k rd rf sigma t
@@ -2248,8 +2254,11 @@ qf.px,gk_theta,function,7,s k rd rf sigma t is_call
 qf.px,gk_theta_call,function,6,s k rd rf sigma t
 qf.px,gk_theta_put,function,6,s k rd rf sigma t
 qf.px,gk_vanna,function,6,s k rd rf sigma t
+qf.px,gk_vanna_delivered,function,7,s k rd rf sigma t t_delivery
 qf.px,gk_vega,function,6,s k rd rf sigma t
+qf.px,gk_vega_delivered,function,7,s k rd rf sigma t t_delivery
 qf.px,gk_volga,function,6,s k rd rf sigma t
+qf.px,gk_volga_delivered,function,7,s k rd rf sigma t t_delivery
 qf.px,growth_cont,function,2,r t
 qf.px,growth_simple,function,2,r t
 qf.px,implied_domestic_rate,function,4,spot fwd rf t
@@ -2257,6 +2266,7 @@ qf.px,implied_domestic_rate_dcf,function,5,spot fwd rf td tf
 qf.px,implied_foreign_rate,function,4,spot fwd rd t
 qf.px,implied_foreign_rate_dcf,function,5,spot fwd rd td tf
 qf.px,implied_vol,function,7,price s k rd rf t is_call
+qf.px,implied_vol_delivered,function,8,price s k rd rf t t_delivery is_call
 qf.px,inverse_pair,function,1,pair
 qf.px,invert_rate,function,1,rate
 qf.px,is_business_day,function,4,d ccys calendars weekend
@@ -2361,7 +2371,6 @@ qpipe.job.cross,reprice_crosses,function,2,quotes as_of
 qpipe.job.cross,take,function,1,x
 qpipe.job.cross,unpriced,value,,
 qpipe.job.cross_arbitrage,active,value,,
-qpipe.job.cross_arbitrage,additive_levels,function,1,rows
 qpipe.job.cross_arbitrage,books,dict,,
 qpipe.job.cross_arbitrage,cross_arbitrage,table,,
 qpipe.job.cross_arbitrage,direct_side,function,3,row side size
@@ -2376,7 +2385,6 @@ qpipe.job.cross_arbitrage,publish,projection,2,t x
 qpipe.job.cross_arbitrage,quotable,function,1,state
 qpipe.job.cross_arbitrage,refused,value,,
 qpipe.job.cross_arbitrage,route_for,function,2,avail sym
-qpipe.job.cross_arbitrage,set_aside,value,,
 qpipe.job.crypto_book_1s,book_rows,table,,
 qpipe.job.crypto_book_1s,close_ready,projection,1,now
 qpipe.job.crypto_book_1s,closed,table,,
@@ -3399,6 +3407,7 @@ qpipe.job.reference_price,on_batch,function,2,t x
 qpipe.job.reference_price,on_timer,function,1,
 qpipe.job.reference_price,publish,projection,2,t x
 qpipe.job.superbook,books,dict,,
+qpipe.job.superbook,full_sources,function,1,
 qpipe.job.superbook,fx_only,function,1,x
 qpipe.job.superbook,levels,function,2,prices sizes
 qpipe.job.superbook,max_age,value,,

@@ -90,10 +90,10 @@
 
 / The ladder kind of each named market_data source. UQFFX (the synthetic top-of-book
 / quote), UQFDEPTH (the synthetic depth feed) and XNAS (the equity exchange book)
-/ are additive. A site adds its own
+/ are additive; LPA and LPB, fx_source_adapters' worked book-levels feeds, are full_amount. A site adds its own
 / sources here: an LP ladder from fx_source_adapters' book levels (only its
 / FULL_AMOUNT levels reach market_data) is `full_amount.
-.qetl.venue.ladder_sources:`UQFFX`UQFDEPTH`XNAS!`additive`additive`additive
+.qetl.venue.ladder_sources:`UQFFX`UQFDEPTH`XNAS`LPA`LPB!`additive`additive`additive`full_amount`full_amount
 
 / The ladder kind of every source of a market, for a market whose sources are all
 / one kind: the open crypto market, whose venues are exchanges.

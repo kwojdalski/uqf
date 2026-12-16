@@ -1252,3 +1252,30 @@
     .qunit.assertEquals[type mixed`bid_size;9h;"the size column is a float column"];
     reals:.qf.px.convert_quotes[([] sym:1#`EURUSD; bid:1#1.25e; ask:1#2e);flip_to;::];
     .qt.support.assertApprox[reals`bid;enlist 0.5;1e-6;"real prices invert: 1 % ask"]};
+
+.qt.qf.px.forwards.test_swap_value_null_pip_factor_is_the_swaps_own_pair:{[t]
+    / #3562: null derives .qf.px.pip_factor swap`pair; a given factor still wins
+    a:.qf.px.swap_value[.qf.px.mock_swap;.qf.px.mock_swap_market;2026.09.18;0N;::];
+    b:.qf.px.swap_value[.qf.px.mock_swap;.qf.px.mock_swap_market;2026.09.18;10000;::];
+    .qunit.assertEquals[a;b;"EURUSD is 10000 pips per unit"];
+    c:.qf.px.swap_value[.qf.px.mock_swap;.qf.px.mock_swap_market;2026.09.18;1;::];
+    .qt.support.assertApprox[c`market_points;(b`market_points)%10000;1e-9;"a given factor is kept, for a custom unit"];
+    .qunit.assertThrows[.qf.px.swap_value[.qf.px.mock_swap;.qf.px.mock_swap_market;2026.09.18;;::];0;
+        "swap_value: pip_factor must be positive and finite*";"zero is refused, not read as 0 points"]};
+
+.qt.qf.px.forwards.test_cross_markouts_null_pip_factor_is_the_pairs_own:{[t]
+    quotes:`sym`time xasc ([] time:2#2026.01.01D10:00:00.000000000+0D00:00:01*0 1; sym:2#`EURUSD;
+        bid_prices:enlist each 1.1000 1.1010; bid_sizes:2#enlist enlist 1e6;
+        ask_prices:enlist each 1.1002 1.1012; ask_sizes:2#enlist enlist 1e6);
+    t0:2026.01.01D10:00:00.000000000;
+    h:enlist 0D00:00:01;
+    given:.qf.exec.cross_markout_at_horizons[quotes;`EURUSD;t0;1;1.1001;10000;h;1];
+    derived:.qf.exec.cross_markout_at_horizons[quotes;`EURUSD;t0;1;1.1001;0n;h;1];
+    .qt.support.assertApprox[derived`markout_pips;given`markout_pips;1e-9;"null is EURUSD's 10000"];
+    .qt.support.assertApprox[(.qf.exec.cross_markout_at_horizons[quotes;`EURUSD;t0;1;1.1001;1;h;1])`markout_pips;(given`markout_pips)%10000;1e-9;"a given factor is kept"];
+    .qunit.assertEquals[(.qf.exec.cross_markout_decomp[quotes;`EURUSD;t0;t0+0D00:00:01;0n;1])`contribution_pips;
+        (.qf.exec.cross_markout_decomp[quotes;`EURUSD;t0;t0+0D00:00:01;10000;1])`contribution_pips;"decomp derives it too"];
+    .qunit.assertEquals[(.qf.exec.cross_markout_attribution[quotes;`EURUSD;1;t0;t0+0D00:00:01;0n;1])`pips;
+        (.qf.exec.cross_markout_attribution[quotes;`EURUSD;1;t0;t0+0D00:00:01;10000;1])`pips;"attribution derives it too"];
+    .qunit.assertThrows[.qf.exec.cross_markout_at_horizons[quotes;`EURUSD;t0;1;1.1001;;h;1];0;
+        "cross_markout_at_horizons: pip_factor must be positive and finite*";"zero is refused"]};

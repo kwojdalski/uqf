@@ -183,6 +183,36 @@
     folded:.qf.mkt.fold_level_columns[tbl;level_groups];
     .qf.mkt.symbolize_columns[folded;sym_cols]};
 
+/ Unfold list-valued level columns into one float column per level: the
+/ inverse of fold_level_columns / book_from_wide_levels. Column c of n levels
+/ becomes c_0 ... c_<n-1>, level 0 first, a book shallower than n padded with
+/ nulls and a deeper one cut at n. Columns not named pass through.
+/ @param tbl the table, one list per row in each of level_cols
+/ @param level_cols the list columns to unfold (a symbol or symbols)
+/ @param n levels to keep, or null for the deepest book in tbl (0 on an empty one)
+/ @return tbl without level_cols, followed by the float level columns, typed on an empty tbl too
+/ @throws error when a column of level_cols is not in tbl
+/ @eg cols .qf.mkt.wide_from_book_levels[([] sym:enlist `EURUSD; bid_prices:enlist 1.10 1.09);`bid_prices;2]  -> `sym`bid_prices_0`bid_prices_1
+/ @eg (.qf.mkt.wide_from_book_levels[([] bid_prices:(1.10 1.09;enlist 1.08));`bid_prices;0N])`bid_prices_1  -> 1.09 0n
+.qf.mkt.wide_from_book_levels:{[tbl;level_cols;n]
+    level_cols:(),level_cols;
+    .qf.util.require_cols[`wide_from_book_levels;`tbl;tbl;level_cols];
+    if[null n; n:max 0,count each raze tbl level_cols];
+    one:{[tbl;n;c]
+        padded:{[n;r] n#(`float$r),n#0n}[n;] each tbl c;
+        names:`$(string[c],"_"),/:string til n;
+        names!$[count tbl; flip padded; n#enlist `float$()]};
+    wide:(,/) one[tbl;n;] each level_cols;
+    keep:(cols tbl) except level_cols;
+    $[count keep; (keep#tbl),'flip wide; flip wide]};
+
+/ The best (level 0) item of each row's level list, as a float; null for an
+/ empty list. The cheap read of the top of book: no widening.
+/ @param lists a list of level lists, e.g. a table's bid_prices column
+/ @return a float per row
+/ @eg .qf.mkt.level0[(1.10 1.09;`float$();enlist 1.08)]  -> 1.1 0n 1.08
+.qf.mkt.level0:{[lists] `float$$[count lists;{$[count x;first x;0n]} each lists;()]};
+
 / ------------------------------------------------------- SHARED BOOK MATHS
 / .
 / Arithmetic on a book's price and size levels that both synthetic cross
@@ -257,6 +287,48 @@
     fully_filled:filled_size>=target_size;
     levels_used:usable_idx touched_idx;
     `avg_price`worst_price`filled_size`fully_filled`levels_used!(avg_price;worst_price;filled_size;fully_filled;levels_used)};
+
+/ sweep_price for a ladder whose levels are of two kinds (#3580): `additive
+/ levels, whose sizes add up (a venue's depth), and `full levels, each a
+/ quote for its whole size, alternatives to one another. The kinds NEVER mix
+/ in one fill. The executable price for target_size is the better of the
+/ sweep over the additive levels alone, if they hold it, and the best single
+/ full level whose size is at least target_size. If neither holds it the
+/ result is the additive sweep's shortfall, as sweep_price gives it.
+/ @param book_side `bid or `ask - which side the ladder is swept for: a lower price is better on an ask, a higher one on a bid
+/ @param prices level prices, best first
+/ @param sizes level sizes, aligned
+/ @param kinds `additive or `full per level, aligned
+/ @param target_size the size to sweep
+/ @return sweep_price's dict; levels_used indexes the ORIGINAL ladder
+/ @throws error if book_side is not `bid or `ask, kinds is not aligned or holds a kind other than `additive`full, or sweep_price's own
+/ @eg .qf.mkt.sweep_price_kinds[`ask;1.1000 1.1001;1e6 5e6;`additive`full;3e6]`avg_price  -> 1.1001
+/ @eg .qf.mkt.sweep_price_kinds[`ask;1.1000 1.1001;1e6 5e6;`additive`additive;3e6]`avg_price  -> 1.100067
+.qf.mkt.sweep_price_kinds:{[book_side;prices;sizes;kinds;target_size]
+    if[not $[-11h=type book_side; book_side in `bid`ask; 0b]; '"sweep_price_kinds: book_side must be `bid or `ask, got ",.Q.s1 book_side];
+    kinds:(),kinds;
+    if[(count kinds)<>count prices; '"sweep_price_kinds: kinds must be one per level"];
+    if[count bad:distinct kinds except `additive`full; '"sweep_price_kinds: a level kind is additive or full, not ",", " sv string bad];
+    if[0=count prices; :.qf.mkt.sweep_price[prices;sizes;target_size]];
+    add:where kinds=`additive;
+    r:.qf.mkt.sweep_price[prices add;sizes add;target_size];
+    r[`levels_used]:add r`levels_used;
+    fits:where (kinds=`full) and (.qf.mkt.level_ok[prices;sizes]) and sizes>=target_size;
+    if[0=count fits; :r];
+    best:first fits;
+    px:prices best;
+    wins:$[not r`fully_filled; 1b; $[book_side=`ask; px<r`avg_price; px>r`avg_price]];
+    $[wins; `avg_price`worst_price`filled_size`fully_filled`levels_used!(px;px;`float$target_size;1b;enlist best); r]};
+
+/ Private: sweep a leg's oriented levels as oriented_levels returns them: a
+/ third item is the per-level kinds, and sweeps by sweep_price_kinds.
+/ @param book_side `bid or `ask
+/ @param lvl (prices;sizes) or (prices;sizes;kinds)
+/ @param target_size the size to sweep
+/ @return sweep_price's dict
+/ @private
+.qf.mkt.sweep_levels:{[book_side;lvl;target_size]
+    $[3=count lvl; .qf.mkt.sweep_price_kinds[book_side;lvl 0;lvl 1;lvl 2;target_size]; .qf.mkt.sweep_price[lvl 0;lvl 1;target_size]]};
 
 / Whether a book level is a price someone could deal at: its price and its
 / size both positive and finite. The ONE rule for it (#1021) - top_sides

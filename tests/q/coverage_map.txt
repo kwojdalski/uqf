@@ -1807,7 +1807,6 @@ src/etl/streaming/cross.q	.qpipe.job.cross.on_batch	test_stream_job.q
 src/etl/streaming/cross.q	.qpipe.job.cross.reprice	test_stream_job.q
 src/etl/streaming/cross.q	.qpipe.job.cross.reprice_crosses	test_stream_job.q,test_transform.q
 src/etl/streaming/cross.q	.qpipe.job.cross.take	test_stream_job.q,test_stream_job_inputs.q
-src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.additive_levels	test_cross_arbitrage.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.chain_times	test_cross_arbitrage.q,test_job_output_contracts.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.cleared	test_cross_arbitrage.q,test_job_output_contracts.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.direct_side	test_cross_arbitrage.q,test_docstring_examples.q,test_job_output_contracts.q
@@ -1925,6 +1924,7 @@ src/etl/streaming/reference_price.q	.qpipe.job.reference_price.now	test_stream_j
 src/etl/streaming/reference_price.q	.qpipe.job.reference_price.on_batch	test_job_output_contracts.q,test_reference_price.q
 src/etl/streaming/reference_price.q	.qpipe.job.reference_price.on_timer	test_job_output_contracts.q,test_reference_price.q,test_stream_job.q
 src/etl/streaming/reference_price.q	.qpipe.job.reference_price.state_of	test_job_output_contracts.q,test_reference_price.q
+src/etl/streaming/superbook.q	.qpipe.job.superbook.full_sources	test_cross_arbitrage.q,test_docstring_examples.q
 src/etl/streaming/superbook.q	.qpipe.job.superbook.fx_only	test_docstring_examples.q,test_job_output_contracts.q,test_stream_job.q,test_superbook.q
 src/etl/streaming/superbook.q	.qpipe.job.superbook.levels	test_book.q,test_docstring_examples.q,test_job_output_contracts.q,test_stream_job.q,test_superbook.q
 src/etl/streaming/superbook.q	.qpipe.job.superbook.on_batch	test_job_output_contracts.q,test_stream_job.q,test_superbook.q
@@ -2287,12 +2287,15 @@ src/market_data/book.q	.qf.mkt.derive_level_groups	test_book.q,test_docstring_ex
 src/market_data/book.q	.qf.mkt.fold_level_columns	test_book.q,test_job_output_contracts.q,test_stream_job.q,test_transform.q
 src/market_data/book.q	.qf.mkt.invert_book_depth	test_attribution.q,test_cross_arbitrage.q,test_docstring_examples.q,test_forwards.q,test_fx_markout_calc.q,test_job_output_contracts.q,test_positions.q
 src/market_data/book.q	.qf.mkt.is_string_column	test_book.q
+src/market_data/book.q	.qf.mkt.level0	test_book.q,test_docstring_examples.q
 src/market_data/book.q	.qf.mkt.level_ok	test_attribution.q,test_book.q,test_book_liquidity.q,test_book_liquidity_1m.q,test_cross_arbitrage.q,test_docstring_examples.q,test_dqchecks.q,test_every_worker_runs.q,test_execution.q,test_forwards.q,test_fx_markout_calc.q,test_fx_source_adapters.q,test_job_output_contracts.q,test_last_value.q,test_microstructure.q,test_normalizer.q,test_posbook_restart.q,test_positions.q,test_replay_equivalence.q,test_stream_job.q,test_superbook.q,test_transform.q,test_twins.q
 src/market_data/book.q	.qf.mkt.sorted_source_cols_for_prefix	test_book.q,test_docstring_examples.q
 src/market_data/book.q	.qf.mkt.starts_with	test_book.q,test_docstring_examples.q
 src/market_data/book.q	.qf.mkt.sweep_price	test_attribution.q,test_book_liquidity.q,test_book_liquidity_1m.q,test_cross_arbitrage.q,test_docstring_examples.q,test_every_worker_runs.q,test_execution.q,test_forwards.q,test_fx_markout_calc.q,test_job_output_contracts.q,test_microstructure.q,test_positions.q,test_replay_equivalence.q,test_stream_job.q,test_transform.q,test_twins.q
+src/market_data/book.q	.qf.mkt.sweep_price_kinds	test_book.q,test_docstring_examples.q
 src/market_data/book.q	.qf.mkt.symbolize_columns	test_book.q,test_job_output_contracts.q,test_stream_job.q,test_transform.q
 src/market_data/book.q	.qf.mkt.top_sides	test_book.q,test_docstring_examples.q,test_dqchecks.q,test_forwards.q,test_fx_markout_calc.q,test_fx_source_adapters.q,test_job_output_contracts.q,test_last_value.q,test_normalizer.q,test_posbook_restart.q,test_replay_equivalence.q,test_stream_job.q,test_superbook.q,test_transform.q
+src/market_data/book.q	.qf.mkt.wide_from_book_levels	test_book.q,test_docstring_examples.q
 src/market_data/dqchecks.q	.qf.mkt.check_market_data_quality	test_dqchecks.q,test_fx_source_adapters.q,test_job_output_contracts.q,test_normalizer.q,test_stream_job.q,test_superbook.q
 src/market_data/dqchecks.q	.qf.mkt.check_stale_quotes	test_dqchecks.q
 src/market_data/dqchecks.q	.qf.mkt.summarize_checks	test_dqchecks.q
@@ -2514,8 +2517,10 @@ src/pricing/options.q	.qf.px.d2	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_call	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_delta	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_delta_call	test_docstring_examples.q,test_options.q
+src/pricing/options.q	.qf.px.gk_delta_delivered	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_delta_put	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_gamma	test_docstring_examples.q,test_options.q
+src/pricing/options.q	.qf.px.gk_gamma_delivered	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_price	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_price_delivered	test_options.q
 src/pricing/options.q	.qf.px.gk_put	test_docstring_examples.q,test_options.q
@@ -2526,9 +2531,13 @@ src/pricing/options.q	.qf.px.gk_theta	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_theta_call	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_theta_put	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_vanna	test_docstring_examples.q,test_options.q
+src/pricing/options.q	.qf.px.gk_vanna_delivered	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_vega	test_docstring_examples.q,test_options.q
+src/pricing/options.q	.qf.px.gk_vega_delivered	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_volga	test_docstring_examples.q,test_options.q
+src/pricing/options.q	.qf.px.gk_volga_delivered	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.implied_vol	test_docstring_examples.q,test_options.q
+src/pricing/options.q	.qf.px.implied_vol_delivered	test_docstring_examples.q,test_options.q
 src/etl/core/venue_market.q	.qetl.venue.ladder_declared	test_book_liquidity_1m.q,test_venue_market.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.line_end	test_dropcopy_file_feed.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.position_path	test_dropcopy_file_feed.q

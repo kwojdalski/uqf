@@ -236,6 +236,7 @@
     .qetl.tick.schema[`fx_orderbook;.qpipe.job.market_data.fx_orderbook];
     / market_data reads crypto_book too since #703 - every input needs a schema
     .qetl.tick.schema[`crypto_book;.qpipe.job.market_data.crypto_book];
+    .qetl.tick.schema[`book_levels;.qetl.plant.shape `book_levels];
     {[job]
         output:get ` sv `.qpipe.job,job,job;
         .qetl.tick.schema[job;([] time:`timestamp$()),'output];

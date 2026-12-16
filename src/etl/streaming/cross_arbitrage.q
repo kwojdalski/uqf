@@ -23,13 +23,12 @@
 / INACTIVE. `active` claims an edge at the row's size; the row still carries
 / the edge and fully_filled says why it is not active (#3218 JOBS2-3).
 / .
-/ FULL-AMOUNT LIQUIDITY IS LEFT OUT. superbook merges every source into one
-/ ladder and the sweeps here add its levels up, which is wrong for a source
-/ whose levels are each a full-amount quote (.qetl.venue.ladder_sources): a
-/ 1mm level and a 5mm level are two prices for one trade, not 6mm. Until
-/ superbook carries each level's kind and a sweep can mix them, the levels of
-/ a source declared `full_amount` are dropped from the books this job holds,
-/ and each such source is warned about once (#3218 JOBS2-7).
+/ FULL-AMOUNT LIQUIDITY IS NEVER ADDED UP. superbook merges every source into
+/ one ladder and marks each level additive or full (a source declared
+/ full_amount in .qetl.venue.ladder_sources quotes each level for its whole
+/ size). A sweep never mixes the two in one fill: it takes the better of the
+/ additive levels' blended price, if they hold the size, and the best single
+/ full level that does (.qf.mkt.sweep_price_kinds, #3580).
 / .
 / STALENESS IS PART OF THE ANSWER. A synthetic price mixes legs quoted at
 / different moments, and superbook's own expiry does not stop a two-second
@@ -76,36 +75,14 @@
 / The pairs the last evaluation could not evaluate, so each is warned about once, not every tick.
 .qpipe.job.cross_arbitrage.refused:`symbol$()
 
-/ The full-amount sources whose levels have been left out, so each is warned about once.
-.qpipe.job.cross_arbitrage.set_aside:`symbol$()
-
-/ The superbook rows with every level of a full-amount source taken out of both
-/ sides: such a source's levels are alternative prices for one size, and the
-/ sweeps would add them up. A source whose kind is not declared is kept, as before.
-/ @param rows superbook rows
-/ @return the rows, each side without its full-amount levels
-/ @eg count .qpipe.job.cross_arbitrage.additive_levels 0#.qpipe.job.superbook.superbook  ->  0
-.qpipe.job.cross_arbitrage.additive_levels:{[rows]
-    if[0=count rows; :rows];
-    srcs:distinct raze rows[`bid_sources],rows`ask_sources;
-    srcs:srcs where .qetl.venue.ladder_declared[(count srcs)#`fx;srcs];
-    full:srcs where `full_amount=.qetl.venue.ladder_of[(count srcs)#`fx;srcs];
-    if[0=count full; :rows];
-    if[count fresh:full except .qpipe.job.cross_arbitrage.set_aside;
-        .qetl.log.ch.warn[`transform;"full-amount levels left out of cross_arbitrage - their sizes are not additive";`job`sources!(`cross_arbitrage;fresh)];
-        .qpipe.job.cross_arbitrage.set_aside:distinct .qpipe.job.cross_arbitrage.set_aside,fresh];
-    kb:{[full;s] where not s in full}[full] each rows`bid_sources;
-    ka:{[full;s] where not s in full}[full] each rows`ask_sources;
-    update bid_prices:bid_prices@'kb, bid_sizes:bid_sizes@'kb, bid_sources:bid_sources@'kb, bid_times:bid_times@'kb,
-        ask_prices:ask_prices@'ka, ask_sizes:ask_sizes@'ka, ask_sources:ask_sources@'ka, ask_times:ask_times@'ka from rows}
-
 / The four vectors forwards.q's sweep functions want, out of a superbook row.
 / @param row one superbook snapshot
 / @return dict `bid_prices`bid_sizes`ask_prices`ask_sizes
 / @eg .qpipe.job.cross_arbitrage.leg_book[`bid_prices`bid_sizes`ask_prices`ask_sizes`sym!(enlist 1.1;enlist 1e6;enlist 1.2;enlist 1e6;`EURUSD)] -> `bid_prices`bid_sizes`ask_prices`ask_sizes!(enlist 1.1;enlist 1e6;enlist 1.2;enlist 1e6)
 .qpipe.job.cross_arbitrage.leg_book:{[row]
-    `bid_prices`bid_sizes`ask_prices`ask_sizes!
-        (row`bid_prices;row`bid_sizes;row`ask_prices;row`ask_sizes)}
+    book:`bid_prices`bid_sizes`ask_prices`ask_sizes!(row`bid_prices;row`bid_sizes;row`ask_prices;row`ask_sizes);
+    / the levels' kinds travel with them, so every sweep of this book keeps additive and full apart
+    $[`bid_kinds in key row; book,`bid_kinds`ask_kinds!(row`bid_kinds;row`ask_kinds); book]}
 
 / Pairs currently quotable on both sides. A one-sided book cannot price a
 / leg, and letting it into the graph would produce a route that then throws
@@ -184,10 +161,21 @@
     rt:{[books;inverts;size;side] .qpipe.job.cross_arbitrage.chain_times[books;inverts;side;size]}[books;inverts;size] each (),route_sides;
     d:state sym;
     dt:{[d;size;side]
-        swept:.qf.mkt.sweep_price[$[side=`bid; d`bid_prices; d`ask_prices];$[side=`bid; d`bid_sizes; d`ask_sizes];size];
+        swept:.qpipe.job.cross_arbitrage.sweep_side[d;side;size];
         .qpipe.job.cross_arbitrage.used_time[$[side=`bid; d`bid_times; d`ask_times];swept`levels_used]}[d;size] each (),direct_sides;
     ts:(min each flip rt),min dt;
     `as_of`skew!(min ts;(max ts)-min ts)}
+
+/ Private: sweep one side of a pair's own book, by kind when the row carries kinds.
+/ @param row the pair's superbook snapshot
+/ @param side `bid or `ask
+/ @param size the notional
+/ @return sweep_price's dict
+/ @private
+.qpipe.job.cross_arbitrage.sweep_side:{[row;side;size]
+    lvl:$[side=`bid; (row`bid_prices;row`bid_sizes); (row`ask_prices;row`ask_sizes)];
+    kinds:$[side=`bid; `bid_kinds; `ask_kinds];
+    .qf.mkt.sweep_levels[side;$[kinds in key row; lvl,enlist row kinds; lvl];size]}
 
 / Sweep one side of the direct book at the notional.
 / @param row the pair's own superbook snapshot
@@ -199,9 +187,7 @@
 .qpipe.job.cross_arbitrage.direct_side:{[row;side;size]
     if[not $[-11h=type side; side in `bid`ask; 0b];
         '"direct_side: side must be `bid or `ask, got ",.Q.s1 side];
-    prices:$[side=`bid; row`bid_prices; row`ask_prices];
-    sizes:$[side=`bid; row`bid_sizes; row`ask_sizes];
-    swept:.qf.mkt.sweep_price[prices;sizes;size];
+    swept:.qpipe.job.cross_arbitrage.sweep_side[row;side;size];
     `price`fully_filled!(swept`avg_price;swept`fully_filled)}
 
 / Private: an inactive row with no route - a pair with nothing to compare.
@@ -305,7 +291,7 @@
     / `failing` in uqs status's Batches column, #832). Guarded on presence because the same job
     / runs under run_stream.q, where the plant has not stamped a `time`.
     rows:$[`time in cols x; ![x;();0b;enlist `time]; x];  / not a query: drops a column from a batch in hand
-    `.qpipe.job.cross_arbitrage.books upsert `sym xkey .qpipe.job.cross_arbitrage.additive_levels rows;
+    `.qpipe.job.cross_arbitrage.books upsert `sym xkey rows;
     now:.z.p;
     rows:.qpipe.job.cross_arbitrage.evaluate[.qpipe.job.cross_arbitrage.books;.qpipe.job.cross_arbitrage.notional;now];
     / an active pair that can no longer be evaluated is reported cleared,
@@ -330,5 +316,5 @@
     `cross_arbitrage`config_change;
     .qpipe.job.cross_arbitrage.on_batch;
     "the direct book against a synthetic route through other pairs (EURJPY against EURUSD x USDJPY), where arbitrage1 compares two sources on the SAME pair. Reads superbook like arbitrage1, so it is the second consumer of the marketdata1 chain rather than a fifth link - see there. startwithall:0 for that chain's reason (#285), and note that the chain plus this one is four more plant connections than the default start holds: start `--profile arbitrage`, which is that set, rather than adding them to a running default";
-    `books`active`refused`set_aside;
+    `books`active`refused;
     "each source's next book replaces the one held, so a restart is current again within one feed cycle; until then that pair's opportunities are not reported, and one active before the restart that cannot be evaluated after it is not reported cleared")];

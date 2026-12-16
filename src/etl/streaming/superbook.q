@@ -1,7 +1,7 @@
 / superbook.q - latest direct liquidity across sources (.qpipe.job.superbook).
 / .
 / Keeps one full snapshot per (sym, source), never a concatenated history.
-/ Publishes one sorted ladder per pair with aligned source and time vectors.
+/ Publishes one sorted ladder per pair with aligned source, time and kind vectors.
 / Source timestamps are also watermarks: expiry does not erase them and let
 / a delayed older snapshot resurrect withdrawn liquidity.
 
@@ -71,6 +71,11 @@
         i+:1];
     state}
 
+/ The sources .qetl.venue.ladder_sources declares full_amount.
+/ @return a symbol list
+/ @eg .qpipe.job.superbook.full_sources[]  ->  `LPA`LPB
+.qpipe.job.superbook.full_sources:{[] key[.qetl.venue.ladder_sources] where `full_amount=value .qetl.venue.ladder_sources}
+
 / Flatten one side without merging liquidity belonging to different sources.
 / .
 / side is a BOOK side, `bid or `ask, as everywhere else in the library. It
@@ -78,7 +83,7 @@
 / executes against the ASK - and anything but 1 silently meant asks (#415).
 / @param rows current source snapshots for one pair
 / @param side `bid or `ask
-/ @return price, size, source and source_time sorted best-first
+/ @return price, size, source, source_time and kind (`additive or `full) sorted best-first
 / @throws error if side isn't `bid or `ask
 / @eg count .qpipe.job.superbook.side_levels[.qetl.plant.published `market_data;`bid] -> 0
 .qpipe.job.superbook.side_levels:{[rows;side]
@@ -90,6 +95,8 @@
     ladder:([] price:`float$raze rows price_col; size:`float$raze rows size_col;
         source:`symbol$raze n#'rows`source;
         source_time:`timestamp$raze n#'rows`source_time);
+    / a source declared full_amount quotes each level for its whole size; one nobody declared adds up, as it always did
+    ladder:update kind:?[source in .qpipe.job.superbook.full_sources[];`full;`additive] from ladder;
     $[side=`bid; `price xdesc ladder; `price xasc ladder]}
 
 / Aggregate fresh source snapshots. Known pairs with no liquidity get empty
@@ -114,7 +121,7 @@
         bids:.qpipe.job.superbook.side_levels[current;`bid];
         asks:.qpipe.job.superbook.side_levels[current;`ask];
         result:result upsert (pair;as_of;bids`price;bids`size;bids`source;bids`source_time;
-            asks`price;asks`size;asks`source;asks`source_time);
+            asks`price;asks`size;asks`source;asks`source_time;bids`kind;asks`kind);
         i+:1];
     result}
 

@@ -15,9 +15,12 @@
 
 / ------------------------------------------------------------------------------------------------------------------------- the widening
 
+/ The library's widening at the deepest book's depth, as top_of_wide reads it.
+.qt.qpipe.job.wide_markout_backfill.widen:{[b] .qf.mkt.wide_from_book_levels[b;.qpipe.transform.wide_markout.level_columns;.qpipe.transform.wide_markout.depth b]}
+
 .qt.qpipe.job.wide_markout_backfill.test_widening_gives_one_float_column_per_level_padded_with_nulls:{[t]
     b:([] sym:`X`X; bid_prices:(100 99.9 99.8;enlist 100.1); bid_sizes:(1 2 3f;enlist 4f); ask_prices:(100.2 100.3;100.4 100.5 100.6); ask_sizes:(5 6f;7 8 9f));
-    w:.qpipe.transform.wide_markout.widen b;
+    w:.qt.qpipe.job.wide_markout_backfill.widen b;
     lv:`$raze {[c] string[c],/:"_",/:string til 3} each .qpipe.transform.wide_markout.level_columns;
     .qunit.assertEquals[cols w;`sym,lv;"three levels for every list column: the deepest book's"];
     .qunit.assertEquals[w`bid_prices_0;100 100.1;"level 0 of each book"];
@@ -27,12 +30,12 @@
 
 .qt.qpipe.job.wide_markout_backfill.test_the_wide_levels_round_trip_to_the_nested_lists:{[t]
     b:.qpipe.transform.wide_markout.books[2026.09.22D10:00:00;0D00:00:01;50;`X;`V;0];
-    w:.qpipe.transform.wide_markout.widen b;
+    w:.qt.qpipe.job.wide_markout_backfill.widen b;
     back:{[w;c] flip w `$string[c],/:"_",/:string til 2}[w] each .qpipe.transform.wide_markout.level_columns;
     .qunit.assertEquals[back;b .qpipe.transform.wide_markout.level_columns;"each book's levels, read back across the columns"]};
 
 .qt.qpipe.job.wide_markout_backfill.test_an_empty_batch_widens_to_one_level_of_typed_columns:{[t]
-    w:.qpipe.transform.wide_markout.widen 0#.qpipe.transform.wide_markout.books[2026.09.22D10:00:00;0D00:00:01;1;`X;`V;0];
+    w:.qt.qpipe.job.wide_markout_backfill.widen 0#.qpipe.transform.wide_markout.books[2026.09.22D10:00:00;0D00:00:01;1;`X;`V;0];
     .qunit.assertEquals[count w;0;"no rows"];
     .qunit.assertEquals[type w`ask_prices_0;9h;"a float column, not an untyped list"]};
 

@@ -56,7 +56,7 @@
 / is neither is refused - the inline netting this replaced counted it as a
 / sell, silently flipping a position.
 / @param deals demo_deals rows
-/ @return sym, side (+1/-1), size (the notional) and price (the rate)
+/ @return sym, side (+1/-1), size (the notional) and trade_price (the rate)
 / @throws error naming any side that is neither buy nor sell
 / @eg exec side from .qpipe.job.rebuild_positions.as_fills ([] sym:`EURUSD`EURUSD; side:`buy`sell; notional:1e6 2e6; rate:1.08 1.09) -> 1 -1
 .qpipe.job.rebuild_positions.as_fills:{[deals]
@@ -65,7 +65,7 @@
     / A local, not the global by name: inside qSQL KDB-X resolves a bare
     / global at the ROOT, where no side_sign exists.
     sg:.qpipe.job.rebuild_positions.side_sign;
-    select sym, side:sg side, size:notional, price:rate from deals}
+    select sym, side:sg side, size:notional, trade_price:rate from deals}
 
 \d .
 

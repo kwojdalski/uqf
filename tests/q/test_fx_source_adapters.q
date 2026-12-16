@@ -25,11 +25,11 @@
 
 / one book-level row
 .qt.qpipe.transform.fx_source_adapters.lvl:{[tm;inst;feed;cat;stl;sd;n;pq]
-    ([] ts:enlist tm; instrument:enlist inst; feed:enlist feed; category:enlist cat; settle:enlist stl;
+    ([] time:enlist tm; ts:enlist tm; instrument:enlist inst; feed:enlist feed; category:enlist cat; settle:enlist stl;
         side:enlist sd; lvl:enlist n; px:enlist pq 0; qty:enlist pq 1)}
 
 .qt.qpipe.transform.fx_source_adapters.from_tape:{[b] .qetl.transform.apply[`executions_from_deal_tape;enlist[`deal_tape]!enlist b]}
-.qt.qpipe.transform.fx_source_adapters.from_levels:{[b] .qetl.transform.apply[`market_data_from_book_levels;enlist[`book_levels]!enlist b]}
+.qt.qpipe.transform.fx_source_adapters.from_levels:{[b] .qetl.transform.apply[`market_data_from_book_levels;enlist[`book_levels]!enlist $[`time in cols b; b; update time:ts from b]]}
 
 .qt.qpipe.transform.fx_source_adapters.eurusd:`$"EUR/USD"
 
@@ -319,3 +319,21 @@
     b:raze (lv[`bid;0;(1.0999;1e6)];lv[`bid;0;(1.0999;1e6)];lv[`ask;0;(1.1001;1e6)]);
     r:first .qt.qpipe.transform.fx_source_adapters.from_levels[b];
     .qunit.assertEquals[(r`bid_prices;r`bid_sizes);(enlist 1.0999;enlist 1e6);"one level, its quantity once"]};
+
+/ #3581: the adapter's levels are full-amount quotes, so a feed must be declared full_amount - no default.
+.qt.qpipe.transform.fx_source_adapters.test_a_feed_not_declared_full_amount_is_refused_by_name:{[t]
+    t0:2026.09.17D10:00:00;
+    b:{[t0;f] ([] ts:2#t0; instrument:2#`$"EUR/USD"; feed:2#f; category:2#`FULL_AMOUNT; settle:2#`SP; side:`bid`ask; lvl:0 0; px:1.0999 1.1001; qty:1e6 1e6)}[t0;];
+    .qunit.assertEquals[count .qpipe.transform.fx_source_adapters.from_book_levels b `LPA;1;"a feed declared full_amount ingests"];
+    .qunit.assertThrows[.qpipe.transform.fx_source_adapters.from_book_levels;b `UNDECLARED;"book_levels: feed UNDECLARED is not declared full_amount*";"a feed nobody declared"];
+    .qunit.assertThrows[.qpipe.transform.fx_source_adapters.from_book_levels;b `UQFDEPTH;"book_levels: feed UQFDEPTH is not declared full_amount*";"a feed declared additive"]};
+
+/ #3581: a book_levels batch reaches market_data through the normalizer the way quote and fx_orderbook do.
+.qt.qpipe.transform.fx_source_adapters.test_the_market_data_normalizer_takes_book_levels_and_refuses_an_undeclared_feed:{[tc]
+    tm:.qt.qpipe.transform.fx_source_adapters.t;
+    lv:.qt.qpipe.transform.fx_source_adapters.lvl;
+    mk:{[lv;tm;feed] raze (lv[tm;`$"EUR/USD";feed;`FULL_AMOUNT;`SP;`bid;0;(1.0999;1e6)];lv[tm;`$"EUR/USD";feed;`FULL_AMOUNT;`SP;`ask;0;(1.1001;1e6)])}[lv;tm;];
+    .qunit.assertEquals[((.qetl.job.stream.normalizer.registry`market_data) 0)[`input]`book_levels;`market_data_from_book_levels;"the line in the normalizer's input dictionary"];
+    r:.qetl.job.stream.normalizer.normalize[`market_data;`book_levels;mk `LPA];
+    .qunit.assertEquals[(r`sym;r`source;r`market;r`bid_prices;r`ask_prices);(enlist `EURUSD;enlist `LPA;enlist `fx;enlist enlist 1.0999;enlist enlist 1.1001);"the adapter's snapshot, through the shell"];
+    .qunit.assertThrows[.qetl.job.stream.normalizer.normalize[`market_data;`book_levels;];mk `NOTDECLARED;"book_levels: feed NOTDECLARED is not declared full_amount*";"an undeclared feed is refused there"]};

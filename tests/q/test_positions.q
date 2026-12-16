@@ -267,7 +267,7 @@
     pos_trades:update trade_price:price, time:times from deals;
     agree:{[pos_trades;deals;n]
         p:.qf.port.ccy_exposure .qf.port.apply_fills[.qf.port.empty_book[];n#pos_trades];
-        d:.qf.port.desk_ccy_exposure[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];n#deals];()];
+        d:.qf.port.desk_ccy_exposure[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];n#pos_trades];()];
         pe:exec ccy!amount from p;
         de:exec ccy!amount from d;
         .qunit.assertEquals[asc key pe;asc key de;"the same currencies after ",string[n]," fill(s)"];
@@ -408,11 +408,11 @@
     .qunit.assertEquals[b`repeat;01b;"across batches too: the GBPUSD fill is new, the EURUSD redelivery is not"]};
 
 .qt.qf.port.positions.test_apply_fills_names_a_tape_that_spells_price_the_other_way:{[t]
-    / desk_positions reads price, positions and allocation trade_price (#3201 QUANT2-18):
+    / every fill table reads trade_price (#3584):
     / a tape with only price was refused as a fill with a null price
     tape:([] time:2026.01.01D09 2026.01.01D10; sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; price:1.0 2.0);
     .qunit.assertThrows[.qf.port.apply_fills[.qf.port.empty_book[]];tape;
-        "apply_fills: the fills carry price but not trade_price - positions and allocation read trade_price, desk_positions reads price*";
+        "apply_fills: the fills carry price but not trade_price - every fill table reads trade_price*";
         "the spelling is named"]};
 
 .qt.qf.port.positions.test_reconcile_trades_does_not_match_a_reference_with_a_null_quantity_or_price:{[t]

@@ -38,6 +38,18 @@
         '(string fn_name),": pip_factor must be positive and finite - leave it null for the pair's own .qf.px.pip_factor"];
     pf}
 
+/ Private: one pair's pip factor for a cross markout. A null one is the pair's
+/ own .qf.px.pip_factor, as in markout_at_horizons; a given one (crypto, a
+/ custom unit) must be positive and finite (#3562, #3582).
+/ @param fn_name the caller, for the message
+/ @param sym the pair, any format normalize_ccy_pair accepts
+/ @param pip_factor a number, or null for the pair's own
+/ @return the factor, as a float atom
+/ @throws error naming fn_name for a given factor that is not positive and finite
+/ @private
+.qf.exec.pair_pip_factor:{[fn_name;sym;pip_factor]
+    first .qf.exec.trade_pip_factors[fn_name;([] sym:enlist .qf.px.normalize_ccy_pair sym; pip_factor:enlist `float$pip_factor)]}
+
 / Private: the waterfall behind cross_markout_decomp (execution.q) and
 / cross_markout_attribution - revalue the legs of path one at a time, in
 / order, from their t0 books to their t1 books, and return each step's change
@@ -76,7 +88,7 @@
 / @param side 1 for a buy, -1 for a sell
 / @param t0 the earlier reference time
 / @param t1 the later reference time
-/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
+/ @param pip_factor the pair's pips per unit of price (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1); null is the pair's own .qf.px.pip_factor, a given one must be positive and finite
 / @param ref_size the size swept for every price
 / @return table `time`sym`kind`step`leg`invert`price_t0`price_t1`pips`status`version.
 /   time is t1. kind `leg rows follow the route: pips is that leg's signed
@@ -119,6 +131,7 @@
         `price_t0`price_t1`contribution!(leg_price[quotes;ref_size;t0;;]'[quote_legs;leg_books];leg_price[quotes;ref_size;t1;;]'[quote_legs;leg_books];n#0n)];
     ref_0:.qf.mkt.cross_ref_price_at[quotes;cross_sym;t0;ref_size];
     ref_1:.qf.mkt.cross_ref_price_at[quotes;cross_sym;t1;ref_size];
+    pip_factor:.qf.exec.pair_pip_factor[`cross_markout_attribution;sym;pip_factor];
     total:.qf.exec.markout[side;ref_0;ref_1;pip_factor];
     / no total means no allocation to reconcile: legs go null/unavailable too, so a
     / review sums only trades that have a total (#1249)
@@ -145,7 +158,7 @@
 / @param side 1 for a buy, -1 for a sell
 / @param t0 the earlier reference time
 / @param t1 the later reference time
-/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
+/ @param pip_factor the pair's pips per unit of price (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1); null is the pair's own .qf.px.pip_factor, a given one must be positive and finite
 / @param ref_size the size swept for every price
 / @return table, see cross_markout_attribution_with
 / @throws error as cross_markout_attribution_with does
