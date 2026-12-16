@@ -998,7 +998,6 @@ qetl.plant,adopt_vendored,function,1,path
 qetl.plant,arbitrage,table,,
 qetl.plant,attach_block_lines,function,1,lines
 qetl.plant,bases,value,,
-qetl.plant,book_levels,table,,
 qetl.plant,book_liquidity_1m,table,,
 qetl.plant,ccy_exposure,table,,
 qetl.plant,client_flow,table,,

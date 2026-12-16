@@ -38,8 +38,6 @@ describe[`book_liquidity_1m]:
     "What each FX liquidity provider's book could fill, per requested size, averaged over one minute of book snapshots: built by book_liquidity_1m1 from market_data and rebuildable from the HDB by hdb_book_liquidity_1m_backfill, cut on the book's source_time. bid_price/ask_price are the mean sweep price over the snapshots that priced the side (bid_obs/ask_obs of the snapshots), bid_qty/ask_qty the mean quantity actually available (an empty side counts as zero), bid_full_ratio/ask_full_ratio the share of snapshots that filled req_size completely. The mean is over snapshots, each weighing the same - not weighted by how long a book stood. settlement and category are the liquidity_book eligibility dimensions, unspecified while market_data is the source";
 describe[`config_change]:
     "Runtime configuration changes, one row per watched variable per change. old is empty on a variable's first observation, which records what the process started with. Values are rendered rather than typed, because one column holds every config type. WHO made a change is not here - join TorQ's usage log at the same timestamp";
-describe[`book_levels]:
-    "An LP's order book as a feed of levels, one row per level (side bid or ask, lvl 0 the best), tagged with a liquidity category and a settle code. marketdata1 reads it through market_data_from_book_levels: only FULL_AMOUNT spot levels of a feed declared full_amount in .qetl.venue.ladder_sources become market_data snapshots, one per pair, feed and ts. time is the plant's receipt time, ts the feed's own";
 describe[`cross_arbitrage]:
     "Synthetic-versus-direct cross-currency opportunities: one pair priced against a route through others (EURJPY against EURUSD x USDJPY). route carries the legs, skew how far apart they were quoted, fully_filled whether the notional can be worked through every leg. Like arbitrage, select the latest row per pair before filtering active";
 describe[`crypto_book]:
@@ -171,8 +169,6 @@ unbounded[`kafka_dead_letter]:
     "NOT YET ASSESSED (#1481): empty on a healthy topic and one row per undecodable record otherwise, so its volume is the producer's, not ours. Read with no time range until a querypolicy.csv row has a measured basis";
 unbounded[`imported_trades]:
     "NOT YET ASSESSED (#1363): found by the catalog gate once it counted worker datasets; a backfilled sample, not a feed - its policy row is due with a measured basis";
-unbounded[`book_levels]:
-    "NOT YET ASSESSED (#3581): one row per level per snapshot of an LP feed, newly wired; its volume is the feed's. Read with no time range until a querypolicy.csv row has a measured basis";
 / One reason for many tables: its length is the list's own, never a typed count (#1840).
 unbounded,:{x!(count x)#enlist y}[`arbitrage`cross_arbitrage`crypto_book`crypto_sim_fills`crypto_trades`demo_deals`event_tape`executions`fx_position`market_data`orders`position`fx_orderbook`superbook`trades`wide_orderbook`client_flow`trades_copy;
     "NOT YET ASSESSED (#889): browsable before this list existed; read with no time range or byte limit, only max_rows, until a querypolicy.csv row with a measured basis replaces this"];
