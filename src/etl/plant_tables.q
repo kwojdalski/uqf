@@ -209,6 +209,11 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / is scripts/torqconfig/sort.csv.
 .qetl.plant.sorting[`crypto_book;`sym`venue`time!`p``];
 
+/ An LP's order book as a feed of levels, one row per level: what market_data_from_book_levels reads
+/ (src/etl/transforms/fx_source_adapters.q takes its input schema from this table).
+/ category and settle say which levels are full-amount spot liquidity; feed must be declared full_amount in .qetl.venue.ladder_sources.
+.qetl.plant.book_levels:([]time:`timestamp$(); ts:`timestamp$(); instrument:`symbol$(); feed:`symbol$(); category:`symbol$(); settle:`symbol$(); side:`symbol$(); lvl:`long$(); px:`float$(); qty:`float$())
+
 / crypto_book_1s1's output (#1222): the LAST book state per (venue, sym) per
 / second, bucketed on the venue's source_time, not the plant's `time`. One row
 / per window [bar_start, bar_start+1s) that saw an update; a second with none has

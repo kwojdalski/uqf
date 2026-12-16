@@ -39,8 +39,8 @@
 / not add them up as one ladder: superbook marks a level of a source declared
 / `full_amount in .qetl.venue.ladder_sources as `full and sweeps never mix
 / it with additive levels. A feed with no declaration, or one declared
-/ additive, is refused by name - there is no default. No job runs the adapter
-/ yet: no feed table in the tree carries real book levels to run it over.
+/ additive, is refused by name - there is no default. The adapter is wired: the
+/ plant's book_levels table is a market_data normalizer input (#3581).
 / .
 / Time stays the source's. deal_time and ts become source_time; the plant's
 / receipt `time` is not an input. So the clock is `venue: both adapters stamp
@@ -59,12 +59,11 @@
     venue_code:`symbol$(); exec_type:`symbol$(); side:`symbol$(); price:`float$();
     last_qty:`float$(); cum_qty:`float$())
 
-/ The order book as a feed of levels. side is `bid or `ask, lvl 0 the best, a
+/ The order book as a feed of levels, the plant's book_levels table (plant_tables.q). side is `bid or `ask, lvl 0 the best, a
 / null price (with a null or zero quantity) marks a side the feed has emptied. category
 / `FULL_AMOUNT is liquidity for the whole quoted size; settle `SP and `T2 are
 / spot.
-.qpipe.transform.fx_source_adapters.book_levels:([] ts:`timestamp$(); instrument:`symbol$(); feed:`symbol$(); category:`symbol$();
-    settle:`symbol$(); side:`symbol$(); lvl:`long$(); px:`float$(); qty:`float$())
+.qpipe.transform.fx_source_adapters.book_levels:.qetl.plant.shape `book_levels
 
 / The deal tape's sides, and the one category and the settlement codes the book keeps.
 .qpipe.transform.fx_source_adapters.tape_sides:`B`S
@@ -226,7 +225,7 @@
     .qpipe.transform.fx_source_adapters.market_data;
     .qpipe.transform.fx_source_adapters.from_book_levels;
     enlist `inputs`expected!(
-        (enlist `book_levels)!enlist ([] ts:9#2026.09.17D10:00:00;
+        (enlist `book_levels)!enlist ([] time:9#2026.09.17D10:00:01; ts:9#2026.09.17D10:00:00;
             instrument:(8#`$"EUR/USD"),`AAPL; feed:`LPA`LPA`LPA`LPA`LPA`LPA`LPB`LPB`LPA;
             category:`FULL_AMOUNT`FULL_AMOUNT`FULL_AMOUNT`FULL_AMOUNT`PARTIAL`FULL_AMOUNT`FULL_AMOUNT`FULL_AMOUNT`FULL_AMOUNT;
             settle:`SP`SP`SP`SP`SP`1W`T2`T2`SP;
