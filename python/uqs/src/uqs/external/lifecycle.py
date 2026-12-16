@@ -312,13 +312,7 @@ class DetachedProcess:
         file is held from that check to the pid's record, so two starts at
         once cannot both pass it (#3176).
         """
-        with state.locked(
-            self._lock,
-            None,
-            lock=self._lock,
-            busy=f"another start of {self.label} holds {self._lock}",
-            reentrant=True,
-        ):
+        with state.locked(self._lock, None, lock=self._lock, reentrant=True):
             return self._start(cmd, cwd, env, new_session, settle_seconds)
 
     @property
@@ -395,13 +389,7 @@ class DetachedProcess:
         Under the start's lock (#3253): a stop that read a pid file a start then
         replaced would otherwise delete the new process's record.
         """
-        with state.locked(
-            self._lock,
-            None,
-            lock=self._lock,
-            busy=f"a start of {self.label} holds {self._lock}",
-            reentrant=True,
-        ):
+        with state.locked(self._lock, None, lock=self._lock, reentrant=True):
             return self._stop(missing_ok=missing_ok, kill=kill)
 
     def _stop(self, *, missing_ok: bool, kill: bool) -> int | None:

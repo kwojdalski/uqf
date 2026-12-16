@@ -49,9 +49,8 @@ def locked(directory: Path) -> Iterator[None]:
     of one writing over the other's change (#3173). Beside the host file's
     real path (#3244): checkouts sharing it through a symlink share the lock."""
     directory = (directory / HOST_FILE.name).resolve().parent
-    busy = f"another command is changing the process overrides in {directory}"
     lock = directory / ".process_overrides.lock"
-    with state.locked(lock, None, lock=lock, busy=busy, reentrant=True):
+    with state.locked(lock, None, lock=lock, reentrant=True):
         yield
 
 

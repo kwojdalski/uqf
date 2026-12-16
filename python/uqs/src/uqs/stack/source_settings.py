@@ -272,9 +272,8 @@ def add_stub(
         return _stub(paths, app, source, transport, transports, dry_run)
     # Read and written under one lock, the file replaced whole (#3244): two
     # stubs at once each wrote back what it read, and one row was lost.
-    busy = f"another command is adding a source to {app}"
     lock = app.parent / f".{SETTINGS_FILE}.lock"
-    with state.locked(lock, None, lock=lock, busy=busy, reentrant=True):
+    with state.locked(lock, None, lock=lock, reentrant=True):
         return _stub(paths, app, source, transport, transports, dry_run)
 
 
