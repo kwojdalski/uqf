@@ -79,10 +79,9 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #: Not the generated database.q: only stp1 is given `-schemafile`. Each entry appends to the
 #: vendored `load` column (a space-separated list TorQ loads in order), never replaces it.
 #:
-#: gateway1 also loads the coverage ledger's reader and its arithmetic (status.q,
-#: backfill_state.q, intervals.q, materialisation.q): the ledger is a file no RDB or HDB
-#: holds, so /coverage reads, composes and gaps it here (.qetl.coverage.claims, #1081),
-#: not in a second implementation in Python.
+#: gateway1 also loads the coverage ledger's reader and arithmetic (status.q, backfill_state.q,
+#: intervals.q, materialisation.q): no RDB or HDB holds that file, so /coverage reads and gaps it
+#: here (.qetl.coverage.claims, #1081). metrics_progress.q is `uqs job progress`'s (#3603).
 #:
 #: hdb1 and dqe1 - the metatables (docs/guides/metatables.md). DQE sends
 #: `.dqe.uqf_metatable` to hdb1 by value and it runs there, so `.qf.util` must be
@@ -113,7 +112,7 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "${UQF_ROOT}/src/etl/core/backfill_state.q",
             "${UQF_ROOT}/src/etl/core/intervals.q",
             "${UQF_ROOT}/src/etl/core/materialisation.q",
-            "${UQF_ROOT}/src/etl/core/metrics_progress.q",  # `uqs job progress` (#3603)
+            "${UQF_ROOT}/src/etl/core/metrics_progress.q",
             "${UQF_SCRIPTS}/processes/uqs_catalog.q",
         ),
     ),
@@ -132,10 +131,7 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("${UQF_ROOT}/src/metadata/metatables.q", "${UQF_SCRIPTS}/processes/torq_metatables.q"),
     ),
     "reporter1": (("${UQF_SCRIPTS}/processes/uqs_reporter_config.q",), ()),
-    "monitor1": (
-        ("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",),
-        (),
-    ),  # stack/monitor_checks.py, #3609
+    "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
     **{p: ((), ROW_IDS_LOAD + FENCE_LOAD) for p in ("wdb1", "sort1")},
     **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),

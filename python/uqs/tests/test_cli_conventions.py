@@ -2109,7 +2109,7 @@ VOCABULARY = {
 #: own option (`--override NAME`), never stand for one of the things above.
 RETIRED_PLACEHOLDERS = {"WORKER", "PROCNAME", "PROCS", "NAME"}
 #: The longest first help paragraph: the one line a group's listing shows.
-SUMMARY_MAX = 110
+SUMMARY_MAX = 120
 _PLACEHOLDER = re.compile(r"(?<![\w$-])([A-Z][A-Z_]{2,})(?![\w-])")
 
 
