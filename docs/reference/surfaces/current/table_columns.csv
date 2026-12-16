@@ -494,7 +494,7 @@
 "job_metrics","run_id","g"
 "job_metrics","name","s"
 "job_metrics","delta","f"
-"job_metrics","value","f"
+"job_metrics","current","f"
 "kafka_dead_letter","time","p"
 "kafka_dead_letter","topic","s"
 "kafka_dead_letter","partition","j"

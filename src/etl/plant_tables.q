@@ -684,7 +684,6 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 {[t] .qetl.plant.sorting[t;(enlist `time)!enlist `]} each `config_change`kafka_message`kafka_dead_letter`order_quality`ccy_exposure`order_routing`connections`economic_calendar`order_outcomes`flow_segment_drift`order_latency;
 
 / What each job counted, one row per (process, job, name) that moved in a flush (#3597, src/etl/core/metrics.q). `delta` is a counter's
-/ increase since its last flush (null for a gauge) and `value` its running total or the gauge's value; `run_id` is the process's run, so
-/ a restart's totals are never added to the last run's. Rows are published by the process itself on TorQ's timer, `time` is the plant's.
-/ `value` is a q keyword, so it cannot be named in a table literal: the table is built from a dictionary.
-.qetl.plant.job_metrics:flip `time`sym`job`run_id`name`delta`value!(`timestamp$();`g#`symbol$();`symbol$();`guid$();`symbol$();`float$();`float$())
+/ increase since its last flush (null for a gauge) and `current` its running total or the gauge's reading; `run_id` is the process's run,
+/ so a restart's totals are never added to the last run's. Rows are published by the process itself on TorQ's timer, `time` is the plant's.
+.qetl.plant.job_metrics:([]time:`timestamp$(); sym:`g#`symbol$(); job:`symbol$(); run_id:`guid$(); name:`symbol$(); delta:`float$(); current:`float$())

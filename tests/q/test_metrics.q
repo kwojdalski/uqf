@@ -30,7 +30,7 @@
     .qetl.metrics.flush[];
     .qunit.assertEquals[.qetl.metrics.flush[];0;"nothing moved since: no row"];
     r:raze .qt.qetl.metrics.got;
-    .qunit.assertEquals[(r`delta;r`value);(7 5f;7 12f);"deltas 7 then 5, which sum to the total 12"];
+    .qunit.assertEquals[(r`delta;r`current);(7 5f;7 12f);"deltas 7 then 5, which sum to the total 12"];
     .qunit.assertEquals[.qetl.metrics.total`withheld_rows;12;"a flush leaves the total, which a seam reads"]};
 
 .qt.qetl.metrics.test_a_gauge_sends_its_value_and_only_when_it_changed:{[t]
@@ -42,14 +42,14 @@
     .qetl.metrics.gauge[`j;`depth;9];
     .qetl.metrics.flush[];
     r:raze .qt.qetl.metrics.got;
-    .qunit.assertEquals[(r`value;all null r`delta);(0 9f;1b);"a first zero is sent, then the current value, never a delta"]};
+    .qunit.assertEquals[(r`current;all null r`delta);(0 9f;1b);"a first zero is sent, then the current value, never a delta"]};
 
 .qt.qetl.metrics.test_a_flush_publishes_the_plants_columns_per_job_and_run:{[t]
     `.qetl.metrics.sink set .qt.qetl.metrics.sink;
     .qetl.metrics.inc[`jb;`reordered_rows;2]; .qetl.metrics.inc[`ja;`withheld_batches;1];
     .qetl.metrics.flush[];
     r:first .qt.qetl.metrics.got;
-    .qunit.assertEquals[cols r;`sym`job`run_id`name`delta`value;"the plant's columns after time, which the plant stamps"];
+    .qunit.assertEquals[cols r;`sym`job`run_id`name`delta`current;"the plant's columns after time, which the plant stamps"];
     .qunit.assertEquals[cols .qetl.plant.job_metrics;`time,cols r;"and job_metrics is exactly that"];
     .qunit.assertEquals[(`ja`jb~asc r`job;distinct r`run_id);(1b;enlist .qetl.metrics.run_id);"a row per job, all of this run"]};
 

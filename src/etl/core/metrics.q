@@ -88,7 +88,7 @@
     if[(::)~.qetl.metrics.sink; update sent:total from `.qetl.metrics.state; :0];
     n:count moved;
     delta:?[`counter=.qetl.metrics.declared moved`name; (moved`total)-moved`sent; n#0Nf];
-    out:flip `sym`job`run_id`name`delta`value!(n#.qetl.run.proc_name[];moved`job;n#.qetl.metrics.run_id;moved`name;delta;moved`total);
+    out:flip `sym`job`run_id`name`delta`current!(n#.qetl.run.proc_name[];moved`job;n#.qetl.metrics.run_id;moved`name;delta;moved`total);
     .qetl.metrics.sink out;
     update sent:total from `.qetl.metrics.state where total<>sent;
     count out}
