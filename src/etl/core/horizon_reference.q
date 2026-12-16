@@ -25,13 +25,17 @@
 / @private
 .qetl.job.stream.horizons.legs_of:{[d;pending] $[`legs in key d; (d`legs) pending; enlist each pending first d`by]}
 
+/ Private: each pending event's alternatives (any_of): a list of key lists, none where the job declares none.
+/ @private
+.qetl.job.stream.horizons.alts_of:{[d;pending] $[`any_of in key d; (d`any_of) pending; (count pending)#enlist ()]}
+
 / Private: the reference rows a transform is handed for the ready events: with declared legs, only the rows of the
 / keys those events wait on (the same keys readiness checked), so a tick pays for its ready fills' syms and not for
 / every sym's buffer (#3102). A job with no legs gets the buffer whole: it has no declared key set to cut by.
 / @private
 .qetl.job.stream.horizons.reference_for:{[d;hist;ready]
     if[not `legs in key d; :hist];
-    ks:distinct raze .qetl.job.stream.horizons.legs_of[d;ready];
+    ks:distinct raze (raze .qetl.job.stream.horizons.legs_of[d;ready]),raze raze .qetl.job.stream.horizons.alts_of[d;ready];
     hist where (hist first d`by) in ks}
 
 / Private: why each event is not ready under `reference - "" when it is.
@@ -93,7 +97,16 @@
 / Private: why each of the events is not covered by the reference - "" when it is (not_ready over the history's reach).
 / @private
 .qetl.job.stream.horizons.cover:{[d;hist;pending;now]
-    .qetl.job.stream.horizons.not_ready[d;.qetl.job.stream.horizons.reach[d;hist];pending d`event_time;.qetl.job.stream.horizons.legs_of[d;pending];now]}
+    r:.qetl.job.stream.horizons.reach[d;hist];
+    et:pending d`event_time;
+    legs:.qetl.job.stream.horizons.legs_of[d;pending];
+    why:.qetl.job.stream.horizons.not_ready[d;r;et;legs;now];
+    if[not `any_of in key d; :why];
+    / an event whose legs are covered and that names alternatives is ready when ANY one alternative is covered too
+    alts:.qetl.job.stream.horizons.alts_of[d;pending];
+    go:where (0=count each why) and 0<count each alts;
+    if[0=count go; :why];
+    @[why;go;:;{[f;d;r;now;t;l;a] rs:f[d;r;(count a)#t;l,/:a;now]; $[any 0=count each rs; ""; first rs]}[.qetl.job.stream.horizons.not_ready;d;r;now]'[et go;legs go;alts go]]}
 
 / Private: the as-of-safe reference rows to keep, given the earliest instant
 / any pending event can still ask about (see the header).

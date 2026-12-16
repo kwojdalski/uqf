@@ -129,7 +129,17 @@
 / @return a list of symbol lists
 / @eg .qpipe.transform.crypto_markout_outputs.legs[([] sym:enlist `$"BTC-USDT")]  ->  enlist enlist `$"BTC-USDT"
 .qpipe.transform.crypto_markout_outputs.legs:{[pending]
-    .qpipe.transform.markout_core.legs_of[.qpipe.transform.crypto_markout.domain;.qpipe.transform.crypto_markout_outputs.job_spec;pending]}
+    lg:.qpipe.transform.markout_core.legs_of[.qpipe.transform.crypto_markout.domain;.qpipe.transform.crypto_markout_outputs.job_spec;pending];
+    / the keys any_of offers as alternatives are not all required
+    {x except raze y}'[lg;.qpipe.transform.crypto_markout_outputs.any_of pending]}
+
+/ Each pending fill's alternatives: with a quote_group in the spec, one list per group member (its pair and the rate legs of its
+/ quote), of which any ONE makes the fill ready (#3572); none otherwise.
+/ @param pending the pending executions
+/ @return per fill, a list of symbol lists
+/ @eg .qpipe.transform.crypto_markout_outputs.any_of[([] sym:enlist `$"BTC-USDT")]  ->  enlist ()
+.qpipe.transform.crypto_markout_outputs.any_of:{[pending]
+    .qpipe.transform.markout_routes.alternatives_of[.qpipe.transform.crypto_markout.domain;.qpipe.transform.crypto_markout_outputs.job_spec;pending]}
 
 / The plant table's rows for some fills and the books around them: the core's rows and
 / the crypto measures, with the core's own `time`. Fills of another market's venue are not scored.

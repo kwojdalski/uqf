@@ -2382,6 +2382,7 @@ qpipe.job.crypto_book_1s,on_timer,projection,1,tick
 qpipe.job.crypto_book_1s,open_roll,value,,
 qpipe.job.crypto_book_1s,pending,table,,
 qpipe.job.crypto_book_1s,publish,projection,2,t x
+qpipe.job.crypto_markout,any_of,function,1,pending
 qpipe.job.crypto_markout,completed,table,,
 qpipe.job.crypto_markout,expired,table,,
 qpipe.job.crypto_markout,history,table,,
@@ -3836,6 +3837,7 @@ qpipe.transform.crypto_markout,revision,value,,
 qpipe.transform.crypto_markout,score,function,3,spec exe md
 qpipe.transform.crypto_markout,split_sym,function,1,syms
 qpipe.transform.crypto_markout,validate,function,1,spec
+qpipe.transform.crypto_markout_outputs,any_of,function,1,pending
 qpipe.transform.crypto_markout_outputs,config_id,value,,
 qpipe.transform.crypto_markout_outputs,executions_in,table,,
 qpipe.transform.crypto_markout_outputs,expire_after,function,1,
@@ -4062,6 +4064,7 @@ qpipe.transform.markout_layouts,nested,function,2,spec lng
 qpipe.transform.markout_layouts,require_spec,function,1,spec
 qpipe.transform.markout_layouts,unnest,function,1,nst
 qpipe.transform.markout_layouts,wide,function,2,spec lng
+qpipe.transform.markout_routes,alternatives_of,function,3,domain spec pending
 qpipe.transform.markout_routes,chain_sides,function,1,books
 qpipe.transform.markout_routes,crossed,function,2,bid ask
 qpipe.transform.markout_routes,lagging,function,4,domain spec exe md

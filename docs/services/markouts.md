@@ -145,11 +145,13 @@ single-pair behaviour above, and the shipped spec's `config_id` is unchanged.
   them gone quiet at the horizon, or a member that quotes while its conversion
   rate is missing, leaves the row `unavailable` rather than moving the reference
   ([markout contract](../architecture/markout-contract.md#resolver-contract),
-  #3144). Live, readiness waits for the book of EVERY member: a member that
-  never quotes holds the fill until `expire_after`, when it is scored on the
-  books held - the rows the twin gives - and recorded in `expired`. Waiting on
-  any one member needs `legs` to name alternatives, which the horizon kind
-  cannot declare yet (#3170).
+  #3144). Live, readiness waits for ANY ONE member: the job declares each
+  member's pair (with the rate legs of its quote) as an alternative (`any_of`,
+  #3572), so a member that never quotes does not hold the fill. The price is
+  that the fill is scored on the books held once the first member has answered:
+  a slower member's book still in flight is not in the row, where the bounded
+  twin, which sees every book, would use it. A fill no member answers is held
+  until `expire_after`, then scored on what is held and recorded in `expired`.
 
 Both are exercised by `tests/q/test_crypto_markout_routes.q` and section 9 of
 the notebook `scripts/examples/notebooks/04_markouts.qnb`. The keys are set in

@@ -285,6 +285,17 @@
     .qunit.assertEquals[first .qpipe.transform.crypto_trade_markout_outputs.legs pt;`$("ETH-USDT";"BTC-USDT");"crypto_trade_markout waits on the same two"];
     .qunit.assertEquals[.qpipe.transform.crypto_markout_outputs.keep ([] sym:`$("ETH-USDT";"BTC-USDT";"EURUSD"); source:3#`binance_spot);110b;"the legs' books are kept"]};
 
+/ #3572: with a quote_group a fill is ready on ANY member's book: the members are alternatives, not legs.
+.qt.qpipe.transform.crypto_markout.routes.datasets.test_a_quote_group_offers_its_members_as_alternatives:{[t]
+    sp:.qpipe.transform.crypto_markout_outputs.job_spec;
+    `.qpipe.transform.crypto_markout_outputs.job_spec set sp,(enlist `quote_group)!enlist `USDT`USD;
+    p:([] sym:enlist `$"BTC-USDT"; venue:enlist `a);
+    .qunit.assertEquals[first .qpipe.transform.crypto_markout_outputs.any_of p;(enlist `$"BTC-USDT";enlist `$"BTC-USD");"one list per member, the fill's own quote first"];
+    .qunit.assertEquals[first .qpipe.transform.crypto_markout_outputs.legs p;`symbol$();"nothing is required whichever member answers"];
+    `.qpipe.transform.crypto_markout_outputs.job_spec set sp;
+    .qunit.assertEquals[first .qpipe.transform.crypto_markout_outputs.any_of p;();"without a group there are no alternatives"];
+    .qunit.assertEquals[first .qpipe.transform.crypto_markout_outputs.legs p;enlist `$"BTC-USDT";"and the one pair is a leg"]};
+
 / CORE-12 (#3476): the best bid and the best ask are taken across the routes independently, so the synthetic book
 / may cross; its mid is still the reference and the row stays `ok, but crossed_ref says so.
 / USDT 59990/60010; BTC-USD 58900/58950 at USDT-USD 0.98 is 60102.04/60153.06 in USDT: best bid 60102.04 above best

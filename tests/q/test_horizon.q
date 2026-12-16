@@ -715,6 +715,28 @@
     h:([] sym:count[rows]#`a; source:rows[;0]; time:.qt.qetl.job.stream.horizons.t0+(`timespan$1e9*rows[;1]));
     first .qetl.job.stream.horizons.not_ready[d;.qetl.job.stream.horizons.reach[d;h];enlist .qt.qetl.job.stream.horizons.t0;enlist enlist `a;.qt.qetl.job.stream.horizons.t0+(`timespan$1e9*now)]}
 
+/ #3572: an event with alternatives is ready once its legs and ANY ONE alternative are covered
+.qt.qetl.job.stream.horizons.test_an_event_is_ready_on_any_one_alternative:{[t]
+    t0:.qt.qetl.job.stream.horizons.t0;
+    d:.qt.qetl.job.stream.horizons.rd[],`event_time`ready_on`legs`any_of!(`time;`reference;{[p] (count p)#enlist enlist `m};{[p] (count p)#enlist (enlist `a;enlist `b)});
+    p:([] time:enlist t0; sym:enlist `m);
+    rows:{[t0;ks;secs] ([] sym:ks; source:(count ks)#`s; time:t0+`timespan$1e9*secs)};
+    / m anchors and reaches the horizon; a reaches it, b stops short
+    h:rows[t0;`m`m`a`a`b`b;-3 11 -3 11 -3 3];
+    now:t0+0D00:00:12;
+    .qunit.assertEquals[.qetl.job.stream.horizons.cover[d;h;p;now];enlist "";"a reaches the horizon: any one alternative readies it"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.cover[(`any_of _ d),enlist[`legs]!enlist {[p] (count p)#enlist `m`a`b};h;p;now];enlist "reference has not reached the horizon for b";"as legs, b would be required every time"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.cover[d;rows[t0;`m`m`b`b;-3 11 -3 3];p;now];enlist "no reference for a";"no alternative covered: the first reason is given"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.cover[d;rows[t0;`a`a`b`b;-3 11 -3 3];p;now];enlist "no reference for m";"a leg is required whichever alternative answers"];
+    ks:.qetl.job.stream.horizons.reference_for[d;h;p];
+    .qunit.assertEquals[distinct ks`sym;`m`a`b;"the reference handed on holds every alternative's rows"]};
+
+/ #3572: any_of is a function, and only alongside legs
+.qt.qetl.job.stream.horizons.test_any_of_needs_legs_and_a_function:{[t]
+    .qt.qetl.job.stream.horizons.define_src_transform[];
+    d:@[.qt.qetl.job.stream.horizons.decl_for[`hz_any];`transform`lateness;:;(`horizontest_src;0D)];
+    .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_any;];d,`event_time`ready_on`any_of!(`source_time;`reference;{[p] p});"*alternatives to its legs - declare legs too*";"any_of without legs"]};
+
 .qt.qetl.job.stream.horizons.test_readiness_needs_every_source_to_reach_the_horizon:{[t]
     / a at T+11 has passed the horizon; b's last book, T+8, is inside max_age of it and has not
     rows:((`a;-3);(`b;-3);(`a;11);(`b;8));
