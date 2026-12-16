@@ -66,7 +66,13 @@ qlint_graph = _load_qlint_graph()
 #: the same code, one more file.
 #: 54 since the writer's streamed date became a file of its own (io_hdb_stream.q,
 #: #3566): it calls the claims and the staging as io_hdb.q does.
-LARGEST = 54
+#: 53 since the files that only REPLACED a name another defines (io_manager.q's default,
+#: source_fetch.q's fetch_window, in verify_behaviour_bounded.q) call a function that does it,
+#: and react.q and materialisation.q ask for one name, not a whole namespace: io_manager.q,
+#: io_hdb_window.q and both verify_behaviour files left the cycle (#3576); the split of
+#: bounded_worker.q (#3575) added bounded_define.q, bounded_window.q and bounded_run_ledger.q,
+#: the same code.
+LARGEST = 53
 
 #: The cycles of today other than the largest, each a set of files apart from
 #: every other cycle. A cycle may shrink or split; it may not take in a file of
@@ -91,11 +97,14 @@ IN_CYCLE: frozenset[str] = frozenset(
         "bounded_batch_read.q",
         "bounded_batching.q",
         "bounded_connect.q",
+        "bounded_define.q",
         "bounded_flags.q",
         "bounded_once.q",
         "bounded_pin.q",
         "bounded_ready.q",
+        "bounded_run_ledger.q",
         "bounded_stop.q",
+        "bounded_window.q",
         "bounded_worker.q",
         "compression.q",
         "config_audit.q",
@@ -111,8 +120,6 @@ IN_CYCLE: frozenset[str] = frozenset(
         "io_hdb_scoped.q",
         "io_hdb_staging.q",
         "io_hdb_stream.q",
-        "io_hdb_window.q",
-        "io_manager.q",
         "io_remote.q",
         "io_remote_chunks.q",
         "io_remote_contract.q",
@@ -154,8 +161,6 @@ IN_CYCLE: frozenset[str] = frozenset(
         "twin.q",
         "uptime.q",
         "variant_run.q",
-        "verify_behaviour.q",
-        "verify_behaviour_bounded.q",
         "verify_schema.q",
         "worker_runtime.q",
     }
