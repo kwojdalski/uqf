@@ -32,11 +32,11 @@ from uqs.paths import UqsError, UqsUsageError, default_paths
 from uqs.stack import data_diff
 
 runner = PlainRunner()
-WINDOW = ("--from", "2026-09-11", "--to", "2026-09-16")
+WINDOW = ("--from", "2026-09-11", "--to", "2026-09-12")
 
 
 def window():
-    return timerange.resolve("2026-09-11", "2026-09-16")
+    return timerange.resolve("2026-09-11", "2026-09-12")
 
 
 # --------------------------------------------------------------------- the call
@@ -61,7 +61,7 @@ def test_the_script_calls_the_one_q_function_with_both_sides_and_the_window():
     assert "\\l src/etl/init.q" in text
     assert '.qetl.compare.run[`name`address`error!("local";"localhost:5000";"");' in text
     assert "(),`demo_deals;" in text
-    assert "2026.09.11D00:00:00.000000000;2026.09.16D00:00:00.000000000;" in text
+    assert "2026.09.11D00:00:00.000000000;2026.09.12D00:00:00.000000000;" in text
     assert 'enlist "sym=EURUSD";100j;`$"v1";`;first read0 hsym `$"login")' in text
 
 
@@ -431,10 +431,12 @@ FIXTURE = r"""
 \l src/init.q
 \l src/etl/init.q
 deals:.qpipe.source.demo_deals.fixture[];
-demo_deals:(cols .qetl.plant.schema `demo_deals)#update time:deal_time+0D00:00:01 from deals;
+/ packed into one day: a window may not be longer
+demo_deals:(cols .qetl.plant.schema `demo_deals)#
+    update time:2026.09.11D00:00:01+0D01*til count i from deals;
 if[`changed~`$getenv`FIXTURE_SHAPE; update rate:1.2 from `demo_deals where deal_id=3];
 if[`bare~`$getenv`FIXTURE_SHAPE; delete demo_deals from `.];
-upto:$[`part~`$getenv`FIXTURE_SHAPE; 2026.09.13D; 2026.09.16D];
+upto:$[`part~`$getenv`FIXTURE_SHAPE; 2026.09.11D12:00; 2026.09.12D];
 claims:([] range_from:enlist 2026.09.11D; range_to:enlist upto);
 .gw.syncexec:{[qry;procs] value qry};
 .uqf.browse:{[tn;fc;fo;fv;lim;procs]
@@ -562,7 +564,7 @@ def test_the_command_end_to_end_on_fixture_targets(fixture_targets, monkeypatch)
     assert r.exit_code == 1, r.output
     doc = json.loads(r.stdout)
     assert (doc["outcome"], doc["left"], doc["right"]) == ("differs", "local", "prod")
-    assert doc["range_to"] == "2026-09-16T00:00:00.000000000+00:00"
+    assert doc["range_to"] == "2026-09-12T00:00:00.000000000+00:00"
 
 
 def test_partition_is_refused_naming_slice(monkeypatch):
