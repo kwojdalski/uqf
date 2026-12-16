@@ -87,6 +87,7 @@ def backfill(
     fill_columns: range_options.FillColumnsOpt = None,
     window_order: range_options.WindowOrderOpt = None,
     max_read_span: range_options.MaxReadSpanOpt = None,
+    max_duration: range_options.MaxDurationOpt = None,
     date_skew: range_options.DateSkewOpt = None,
     settings: range_options.SetOpt = None,
     mode: Annotated[
@@ -275,7 +276,13 @@ def backfill(
     refused = launch_options.refusal(follow=follow, level=level, stop_on_exit=stop_on_exit)
     refused = refused or launch_options.once_refusal(once=once, once_timeout=None, follow=follow)
     opts = launch_options.stack_run_options(
-        window_order, max_read_span, date_skew, settings, day, fill=(fill_when, fill_columns)
+        window_order,
+        max_read_span,
+        date_skew,
+        settings,
+        day,
+        fill=(fill_when, fill_columns),
+        max_duration=max_duration,
     )
     refused = refused or launch_options.stack_run_refusal(opts, attach)
     if refused is not None:

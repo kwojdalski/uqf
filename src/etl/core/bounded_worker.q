@@ -173,12 +173,13 @@
 
 / Private: the progress fields the status file carries, zero before the run has made any.
 / @param worker the worker's name
-/ @return dict of cursor, rows_published, rows_fetched, windows_completed, reactions_owed and clipped_to (#3317)
+/ @return dict of cursor, rows_published, rows_fetched, windows_completed, reactions_owed, clipped_to (#3317) and deadline (#3601)
 / @private
 .qetl.job.bounded.progress_now:{[worker]
     d:`cursor`rows_published`rows_fetched`windows_completed`reactions_owed!(0Np;0;0;0;0);
     p:@[.qetl.job.bounded.read_state[worker;];`progress;{[e] ()!()}];
-    c:@[.qetl.job.bounded.read_state[worker;];`clipped_to;{[e] 0Np}]; $[99h=type p; d,(key[d] inter key p)#p; d],enlist[`clipped_to]!enlist $[-12h=type c; c; 0Np]}
+    c:@[.qetl.job.bounded.read_state[worker;];`clipped_to;{[e] 0Np}]; t:@[.qetl.job.bounded.read_state[worker;];`deadline;{[e] 0Np}];
+    $[99h=type p; d,(key[d] inter key p)#p; d],`clipped_to`deadline!($[-12h=type c; c; 0Np];$[-12h=type t; t; 0Np])}
 
 / ------------------------------------------------------------ RUN PHASE
 / .
@@ -623,6 +624,7 @@
     / the run's ledger row too, so every window this run materialises is
     / attributable to it, and an execution that dies mid-flight leaves a row
     / reading `running rather than no trace - see .qetl.run's header.
+    .qetl.job.bounded.deadline.start worker; / the run's clock, before `running is written so the status file carries its deadline (bounded_stop.q)
     .qetl.job.bounded.advance_phase[worker;`running;""]; .qetl.job.bounded.pin_config worker; / pinned before anything is planned or fetched (bounded_pin.q)
     recovered:.qetl.job.bounded.recover_unfinished worker;
     replayed:.qetl.job.bounded.replay_reactions worker;
@@ -650,7 +652,7 @@
         ended:.qetl.job.bounded.advance_phase[worker;$[count owed; `partial; `idle];$[count owed; .qetl.job.bounded.owed_error owed; .qetl.job.bounded.days.idle_note worker]];
         :`state`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!
             (ended;0;0;0;0;cursor;count owed)];
-    stopped:.qetl.job.bounded.run_windows[worker;windows]; / stops BETWEEN windows when asked (bounded_stop.q)
+    halt:.qetl.job.bounded.run_windows[worker;windows]; stopped:halt~`stopped; late:halt~`max_duration; / stops BETWEEN windows when asked, or past max_duration (bounded_stop.q)
     / The io manager's end-of-run step, after the LAST window and whatever
     / its outcome: a window that failed wrote nothing, but the ones that
     / succeeded may have left a store that is not finished data until this
@@ -667,7 +669,7 @@
     .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`reactions_owed;:;count owed]];
     p:.qetl.job.bounded.read_state[worker;`progress];
     result:`state`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!
-        ($[stopped;`stopped;$[(p[`windows_failed]>0) or 0<count owed;`partial;`completed]];
+        ($[stopped;`stopped;late and `fail~(.qetl.job.bounded.def worker)`on_max_duration;`failed;$[(p[`windows_failed]>0) or 0<count owed;`partial;`completed]];
          p`windows_completed;p`windows_failed;p`rows_published;p`rows_fetched;p`cursor;count owed);
     / one summary line per run at INFO - the aggregate a fleet view wants,
     / without the per-window noise that stays at DEBUG.
@@ -676,7 +678,7 @@
     / per-window beat inside do_window is the one that catches a worker
     / stuck mid-window, which is the case a status file cannot show - it
     / says `running` and keeps saying it.
-    why:$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; ()];
+    why:$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; late; enlist .qetl.job.bounded.deadline.why[.qetl.job.bounded.deadline.limit worker;p;count windows]; ()];
     if[p[`windows_failed]>0;
         why,:enlist string[p`windows_failed]," of ",string[count windows]," window(s) failed - they stay uncovered, so a re-run retries them"];
     why,:.qetl.job.bounded.days.why[worker;windows;p],.qetl.job.bounded.empty.why[worker;p;.qetl.job.bounded.runtime.mode[]],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];

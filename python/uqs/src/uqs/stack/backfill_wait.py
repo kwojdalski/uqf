@@ -153,6 +153,11 @@ def wait_for_outcome(
             if again is not None and (outcome := _outcome(again, live)) is not None:
                 return outcome
             return "abandoned", 1, "its process is gone and it never recorded an outcome"
+        if status is not None and (late := past_deadline(status, now())):
+            # still `running after its max_duration: stuck inside a window, where q never
+            # looks at it. Reported, not killed: a kill mid-window can leave a lock half
+            # taken (#3601)
+            return "past_deadline", 1, late
         sleep(poll_seconds)
 
 
@@ -288,8 +293,27 @@ def uncovered_tail(status: dict, live_day: date | None = None) -> str:
         return ""
     return (
         f"its plan stopped at {clipped}, short of range_to {status['range_to']}: the source "
-        "is not complete after it, so the rest of the range is not covered - re-run once "
-        "the source has caught up"
+        "is not complete after it, or the run reached its max_duration, so the rest of the "
+        "range is not covered - re-run it"
+    )
+
+
+def past_deadline(status: dict, at: datetime) -> str:
+    """Why a run that has not ended is late, or "" when it is not: its `deadline` (the run's
+    start plus its max_duration, "" for none or in a file written before q recorded it) has
+    passed at `at`. q checks the limit only between windows, so a run still going after it is
+    stuck inside one. The same rule as uqf_airflow_provider.translate's."""
+    deadline = str(status.get("deadline") or "")
+    try:
+        late = bool(deadline) and _ns_stamp(deadline) < at.astimezone(UTC)
+    except ValueError:
+        return ""
+    if not late:
+        return ""
+    return (
+        f"still {status.get('state')} past its deadline {deadline} (its max_duration): stuck "
+        "inside a window, which q checks only between windows. Nothing stops it automatically "
+        f"- see `uqs logs {status.get('instance_id')}`"
     )
 
 

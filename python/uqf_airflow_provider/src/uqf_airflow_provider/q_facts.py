@@ -44,6 +44,7 @@ STATUS_FIELDS: tuple[str, ...] = (
     "run_id",
     "mode",
     "clipped_to",
+    "deadline",
 )
 
 #: the states a worker's process exits 0 for - .qetl.job.bounded.exit_code

@@ -515,26 +515,29 @@ function BackfillView() {
                 ...worker,
                 outcome: worker.abandoned
                   ? "Abandoned · process gone, no outcome recorded"
-                  : worker.run_mode === "dry_run" &&
-                      (worker.state === "idle" || worker.state === "completed")
-                    ? "Dry run · rehearsed, nothing written"
-                    : (worker.state === "idle" ||
-                          worker.state === "completed") &&
-                        !!worker.clipped_to &&
-                        Date.parse(worker.clipped_to) <
-                          Date.parse(worker.range_to)
-                      ? `Incomplete · source not complete after ${worker.clipped_to}, the rest of the range is not covered`
-                      : worker.state === "idle"
-                        ? "Success · no work"
-                        : worker.state === "completed"
-                          ? "Success · work completed"
-                          : worker.state === "failed"
-                            ? worker.reactions_owed > 0
-                              ? `Failure · ${worker.reactions_owed} reaction(s) owed, a derived dataset is stale`
-                              : "Failure"
-                            : worker.state === "stopped"
-                              ? "Stopped · on request, a re-run does the rest"
-                              : "In progress",
+                  : worker.past_deadline
+                    ? `Past deadline · still ${worker.state} after ${worker.deadline}, stuck inside a window`
+                    : worker.run_mode === "dry_run" &&
+                        (worker.state === "idle" ||
+                          worker.state === "completed")
+                      ? "Dry run · rehearsed, nothing written"
+                      : (worker.state === "idle" ||
+                            worker.state === "completed") &&
+                          !!worker.clipped_to &&
+                          Date.parse(worker.clipped_to) <
+                            Date.parse(worker.range_to)
+                        ? `Incomplete · stopped at ${worker.clipped_to} (source not complete, or max_duration reached), the rest of the range is not covered`
+                        : worker.state === "idle"
+                          ? "Success · no work"
+                          : worker.state === "completed"
+                            ? "Success · work completed"
+                            : worker.state === "failed"
+                              ? worker.reactions_owed > 0
+                                ? `Failure · ${worker.reactions_owed} reaction(s) owed, a derived dataset is stale`
+                                : "Failure"
+                              : worker.state === "stopped"
+                                ? "Stopped · on request, a re-run does the rest"
+                                : "In progress",
               }))}
               empty="No worker status files found."
             />

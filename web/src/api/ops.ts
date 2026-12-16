@@ -29,6 +29,10 @@ export interface Worker {
   run_mode: string;
   /** where the plan cut the range short because the source is not complete after it (#3317) */
   clipped_to: string | null;
+  /** when the run's max_duration passes, null for a run with no limit (#3601) */
+  deadline: string | null;
+  /** not terminal and past its deadline: stuck inside a window, where q never checks its limit (#3601) */
+  past_deadline: boolean;
   abandoned: boolean;
   warnings: string[];
 }
