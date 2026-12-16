@@ -867,7 +867,6 @@ what it does:
   | `.qetl.dag.adopt_workers[]`   | every bounded worker, reading `<source>@<table>` and writing the worker's one declared output                                                                                                               |
   | `.qetl.dag.adopt_streams[]`   | every streaming job and normalizer, by job name, read from `.qetl.job.stream`: inputs are `subscribe_to`, outputs are `outputs`                                                                             |
   | `.qetl.dag.adopt_pipelines[]` | processes that run no declared job (`tap1`), from `src/etl/generated/pipeline_dag.q`, generated from `NON_JOB_PIPELINES`                                                                                    |
-  | `.qetl.dag.adopt_feeders[]`   | every continuous feeder                                                                                                                                                                                     |
   | `.qetl.dag.adopt_reactions[]` | every `.qetl.reaction` reaction, with the edges its call declares                                                                                                                                           |
 
 `.qetl.dag.adopt_all[]` runs all five, reactions last.

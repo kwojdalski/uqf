@@ -205,6 +205,9 @@
     if[not $[-16h=type d`remember; 0D<d`remember; 0b]; 'who,"'s remember must be a positive timespan"];
     if[(`shared_reference in key d) and not -1h=type d`shared_reference;
         'who,"'s shared_reference must be a boolean: 1b to keep one reference buffer with the other jobs of the process that read the same table"];
+    / one reference-ready event that never gets its books would pin the reference history for ever (#3614)
+    if[.qetl.job.stream.horizons.reads_reference[d`ready_on] and not `expire_after in key d;
+        'who," reads the reference to be ready (ready_on ",string[d`ready_on],") and declares no expire_after - an event whose books never arrive would keep the reference history for ever"];
     if[`expire_after in key d;
         if[not $[-16h=type d`expire_after; d[`expire_after]>d`horizon; 0b];
             'who,"'s expire_after must be a timespan longer than the horizon - an event cannot be late before it is due"];

@@ -405,7 +405,7 @@
 
 .qt.qetl.retention.test_the_retention_record_cannot_be_declared_for_pruning:{[t]
     .qunit.assertThrows[{.qetl.retention.define[`rt_self;`kind`table`horizon!(`ledger_rows;`etl_retention;1D)]};::;
-        "retention: rt_self: table must be one of etl_coverage, etl_runs*";
+        "retention: rt_self: table must be one of etl_coverage, etl_runs, etl_reactions*";
         "the record is never pruned"]};
 
 .qt.qetl.retention.test_run_ledger_retention_removes_ended_runs_only:{[t]
@@ -421,6 +421,27 @@
         "a recent run and one still running stay"];
     delete from `etl_runs where worker=`rtw;
     .qetl.run.persist[]};
+
+/ #3614: etl_reactions had no retention. An outcome is read only against a current claim, so one whose window has none
+/ answers nothing; the ledger is an append log (.qetl.alog), and the prune folds its tail.
+.qt.qetl.retention.test_reaction_retention_removes_old_outcomes_of_windows_with_no_current_claim:{[t]
+    .qetl.reaction.reset_outcomes[];
+    .qetl.retention.define[`rt_react;`kind`table`horizon!(`ledger_rows;`etl_reactions;30D)];
+    .qt.qetl.retention.claim["2026.01.01";"2026.01.02"];
+    .qt.qetl.retention.claim["2026.01.02";"2026.01.03"];
+    .qetl.coverage.supersede[`rtdeals_ds;`;.qt.qetl.retention.v;`timestamp$2026.01.02;`timestamp$2026.01.03];
+    old:2026.01.05D00:00:00.000000000;
+    row:{[f;t;nm;oc;at] (`rtdeals_ds;`;.qt.qetl.retention.v;nm;f;t;oc;at;`)};
+    d:{`timestamp$"D"$x};
+    .qetl.reaction.persist_outcome row[d"2026.01.01";d"2026.01.02";`kept_current;`failed;old];
+    .qetl.reaction.persist_outcome row[d"2026.01.02";d"2026.01.03";`gone_withdrawn;`ok;old];
+    .qetl.reaction.persist_outcome row[d"2026.01.07";d"2026.01.08";`gone_never_claimed;`failed;old];
+    .qetl.reaction.persist_outcome row[d"2026.01.07";d"2026.01.08";`kept_recent;`ok;2026.02.20D00:00:00.000000000];
+    p:.qetl.retention.run[`rt_react;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b];
+    .qunit.assertEquals[p`rows;enlist 2;"the withdrawn window's and the never-claimed window's outcomes, both past the horizon"];
+    .qunit.assertEquals[asc exec name from .qetl.reaction.outcomes[];`kept_current`kept_recent;"a current claim's outcome and a recent one stay"];
+    .qunit.assertEquals[key hsym `$.qetl.reaction.outcomes_tail_path[];();"the tail was folded into the ledger file"];
+    .qetl.reaction.reset_outcomes[]};
 
 / #3150: etl_run_meta had no retention, and pruning etl_runs left the pruned
 / runs' facts behind, so the table every window rewrites only ever grew.

@@ -48,7 +48,7 @@ directly does.
    `torq.sh` doesn't start there. → `.qtorq.load_uqf` changes directory and
    always restores it.
 7. **A real `.sub.subscribe` needs an access-listed handle from
-   `.servers.startup[]`.** → `.qtorq.subscribe_etl` borrows the credentialed
+   `.servers.startup[]`.** → `.qtorq.connect_etl` borrows the credentialed
    `metrics` proctype.
 8. **`.u.upd` onto a table the plant doesn't define discards the rows,** with
    nothing reported anywhere. → `.qtorq.assert_publishable` refuses to start the

@@ -15,8 +15,6 @@
 /   .qetl.job.bounded.worker_cfg     bounded workers. Input is the source's remote `table_name`,
 /                   reachable from the worker's `source`; output is the
 /                   worker's own dataset (its one declared `outputs`), the table it writes (#769).
-/   .qetl.job.continuous.feeds    continuous feeders. Output is the dataset they feed;
-/                   their input is external by definition (a live feed).
 /   .qetl.job.stream.jobs   streaming jobs, normalizers among them. Input is
 /                   `subscribe_to`, output is `outputs`; a job that is
 /                   also in .qetl.job.stream.normalizer.registry is drawn as
@@ -355,16 +353,6 @@
       } each ws;
     ws}
 
-/ Register every continuous feeder from .qetl.job.continuous.feeds.
-/ .
-/ A feeder's input is external by definition - it tails a live feed, which
-/ is why there is no coverage ledger on that path - so it declares
-/ no inputs and appears as a root.
-.qetl.dag.adopt_feeders:{[]
-    fs:key .qetl.job.continuous.feeds;
-    {[f] .qetl.dag.register[f;`kind`inputs`outputs!(`continuous; `$(); .qetl.job.continuous.feeds f)]} each fs;
-    fs}
-
 / Register every streaming job, from .qetl.job.stream's own registry.
 / .
 / Named by JOB, as a bounded worker is, not by the process that runs it: one
@@ -471,8 +459,8 @@
 / the graph's own layering readable.
 .qetl.dag.adopt_all:{[]
     .qetl.dag.reset[];
-    r:`workers`feeders`streams`pipelines`reactions!
-        (.qetl.dag.adopt_workers[]; .qetl.dag.adopt_feeders[]; .qetl.dag.adopt_streams[]; .qetl.dag.adopt_pipelines[]; .qetl.dag.adopt_reactions[]);
+    r:`workers`streams`pipelines`reactions!
+        (.qetl.dag.adopt_workers[]; .qetl.dag.adopt_streams[]; .qetl.dag.adopt_pipelines[]; .qetl.dag.adopt_reactions[]);
     .qetl.dag.resolve_local_inputs[];
     r}
 
@@ -524,7 +512,7 @@
 / Refuse a cyclic graph, leaving the registry as it was found.
 / .
 / The load-time check (#1090): src/etl/init.q calls this after the declarations
-/ are in, so a cycle among workers, feeders, streams and reactions stops the
+/ are in, so a cycle among workers, streams and reactions stops the
 / process that loaded it rather than waiting for someone to ask for an order.
 / It builds the graph from the registries (adopt_all) and orders it, then puts
 / `jobs` back - a check that left the graph populated would change what every

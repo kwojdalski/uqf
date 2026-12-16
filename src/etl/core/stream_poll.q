@@ -154,7 +154,7 @@
         '"normalize: ",string[job]," returned ",(", " sv string bad),", which it does not declare in outputs"];
     out}
 
-/ Private: the timestamp cursor's advance rule, .qetl.job.continuous.advance's.
+/ Private: the timestamp cursor's rule: strictly forward.
 / @private
 .qetl.job.stream.default_advances:{[current;proposed] (not null proposed) and (null current) or proposed>current}
 

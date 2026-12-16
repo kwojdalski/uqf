@@ -148,7 +148,6 @@ qetl.coverage,with_lock,function,2,f args
 qetl.coverage,withdraw_other_versions,function,5,ds part version from_ts to_ts
 qetl.coverage,withdraw_versions,function,5,ds part keep from_ts to_ts
 qetl.dag,adopt_all,function,1,
-qetl.dag,adopt_feeders,function,1,
 qetl.dag,adopt_pipelines,function,1,
 qetl.dag,adopt_reactions,function,1,
 qetl.dag,adopt_streams,function,1,
@@ -603,21 +602,12 @@ qetl.job.bounded.stop,path,function,2,worker pid
 qetl.job.bounded.stop,requested,function,1,worker
 qetl.job.bounded.stop,suffix,value,,
 qetl.job.bounded.stop,why,function,2,progress planned
-qetl.job.continuous,advance,function,3,worker current next_cursor
 qetl.job.continuous,clear_cursor,function,1,worker
 qetl.job.continuous,cursor_path,function,1,worker
 qetl.job.continuous,cursor_value_path,function,1,worker
-qetl.job.continuous,dataset_freshness,function,1,dataset
-qetl.job.continuous,dataset_is_fresh,function,2,dataset tolerance
-qetl.job.continuous,feeders_of,function,1,dataset
-qetl.job.continuous,feeds,dict,,
-qetl.job.continuous,freshness,function,1,worker
-qetl.job.continuous,is_fresh,function,2,worker tolerance
 qetl.job.continuous,lexically_after,function,3,ks current proposed
 qetl.job.continuous,load_cursor,function,1,worker
 qetl.job.continuous,load_cursor_value,function,1,worker
-qetl.job.continuous,poll_once,function,4,worker fetch_page publish_page next_cursor
-qetl.job.continuous,register_feeder,function,2,worker dataset
 qetl.job.continuous,save_cursor,function,2,worker cursor
 qetl.job.continuous,save_cursor_value,function,2,worker cursor
 qetl.job.stream,as_rows,function,2,c x
@@ -1150,6 +1140,7 @@ qetl.reaction,outcomes,function,1,
 qetl.reaction,outcomes_path,function,1,
 qetl.reaction,outcomes_tail_path,function,1,
 qetl.reaction,pending,function,5,ds part version from_ts to_ts
+qetl.reaction,prune_outcomes,function,1,cutoff
 qetl.reaction,published,function,1,
 qetl.reaction,queue,table,,
 qetl.reaction,reactions,dict,,
@@ -1158,6 +1149,7 @@ qetl.reaction,reset_outcomes,function,1,
 qetl.reaction,revise,function,3,dataset nm rev
 qetl.reaction,rows_now,value,,
 qetl.reaction,run_one,function,3,item nm h
+qetl.reaction,unclaimed,function,1,cutoff
 qetl.reaction,window_now,value,,
 qetl.reaction,write,function,3,target row_key rows
 qetl.reference,add_books,function,3,name date tb
