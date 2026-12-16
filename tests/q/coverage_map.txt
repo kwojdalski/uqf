@@ -2510,8 +2510,10 @@ src/pricing/options.q	.qf.px.d2	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_call	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_delta	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_delta_call	test_docstring_examples.q,test_options.q
+src/pricing/options.q	.qf.px.gk_delta_delivered	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_delta_put	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_gamma	test_docstring_examples.q,test_options.q
+src/pricing/options.q	.qf.px.gk_gamma_delivered	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_price	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_price_delivered	test_options.q
 src/pricing/options.q	.qf.px.gk_put	test_docstring_examples.q,test_options.q
@@ -2522,9 +2524,13 @@ src/pricing/options.q	.qf.px.gk_theta	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_theta_call	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_theta_put	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_vanna	test_docstring_examples.q,test_options.q
+src/pricing/options.q	.qf.px.gk_vanna_delivered	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_vega	test_docstring_examples.q,test_options.q
+src/pricing/options.q	.qf.px.gk_vega_delivered	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_volga	test_docstring_examples.q,test_options.q
+src/pricing/options.q	.qf.px.gk_volga_delivered	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.implied_vol	test_docstring_examples.q,test_options.q
+src/pricing/options.q	.qf.px.implied_vol_delivered	test_docstring_examples.q,test_options.q
 src/etl/core/venue_market.q	.qetl.venue.ladder_declared	test_book_liquidity_1m.q,test_venue_market.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.line_end	test_dropcopy_file_feed.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.position_path	test_dropcopy_file_feed.q

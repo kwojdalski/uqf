@@ -2229,8 +2229,10 @@ qf.px,fwd_simple_dcf,function,5,spot rd rf td tf
 qf.px,gk_call,function,6,s k rd rf sigma t
 qf.px,gk_delta,function,7,s k rd rf sigma t is_call
 qf.px,gk_delta_call,function,6,s k rd rf sigma t
+qf.px,gk_delta_delivered,function,8,s k rd rf sigma t t_delivery is_call
 qf.px,gk_delta_put,function,6,s k rd rf sigma t
 qf.px,gk_gamma,function,6,s k rd rf sigma t
+qf.px,gk_gamma_delivered,function,7,s k rd rf sigma t t_delivery
 qf.px,gk_price,function,7,s k rd rf sigma t is_call
 qf.px,gk_price_delivered,function,8,s k rd rf sigma t t_delivery is_call
 qf.px,gk_put,function,6,s k rd rf sigma t
@@ -2241,8 +2243,11 @@ qf.px,gk_theta,function,7,s k rd rf sigma t is_call
 qf.px,gk_theta_call,function,6,s k rd rf sigma t
 qf.px,gk_theta_put,function,6,s k rd rf sigma t
 qf.px,gk_vanna,function,6,s k rd rf sigma t
+qf.px,gk_vanna_delivered,function,7,s k rd rf sigma t t_delivery
 qf.px,gk_vega,function,6,s k rd rf sigma t
+qf.px,gk_vega_delivered,function,7,s k rd rf sigma t t_delivery
 qf.px,gk_volga,function,6,s k rd rf sigma t
+qf.px,gk_volga_delivered,function,7,s k rd rf sigma t t_delivery
 qf.px,growth_cont,function,2,r t
 qf.px,growth_simple,function,2,r t
 qf.px,implied_domestic_rate,function,4,spot fwd rf t
@@ -2250,6 +2255,7 @@ qf.px,implied_domestic_rate_dcf,function,5,spot fwd rf td tf
 qf.px,implied_foreign_rate,function,4,spot fwd rd t
 qf.px,implied_foreign_rate_dcf,function,5,spot fwd rd td tf
 qf.px,implied_vol,function,7,price s k rd rf t is_call
+qf.px,implied_vol_delivered,function,8,price s k rd rf t t_delivery is_call
 qf.px,inverse_pair,function,1,pair
 qf.px,invert_rate,function,1,rate
 qf.px,is_business_day,function,4,d ccys calendars weekend
