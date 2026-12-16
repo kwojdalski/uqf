@@ -112,6 +112,19 @@
     .qunit.assertEquals[(.qpipe.transform.config_markout.check_pinned nameless)`detail;enlist "snapshot: a result row names no configuration (null config_id)";"a row naming none cannot be explained"];
     .qunit.assertEquals[count .qpipe.transform.config_markout.check_pinned 0#rows;0;"an empty batch has nothing to explain"]};
 
+.qt.qpipe.transform.config_markout.test_strict_mode_fails_a_batch_with_a_markout_that_found_no_reference:{[t]
+    rows:([] fill_id:("f1";"f2";"f3";"f4"); horizon:4#0D00:00:10; kind:4#`total; status:`ok`unavailable`clock_mismatch`no_rate);
+    setenv[`UQF_MARKOUT_REQUIRE_REFERENCE;""];
+    off:.qpipe.transform.config_markout.check_reference rows;
+    setenv[`UQF_MARKOUT_REQUIRE_REFERENCE;enlist "1"];
+    f:.qpipe.transform.config_markout.check_reference rows;
+    g:.qpipe.transform.config_markout.check_reference select from rows where status in `ok`no_rate;
+    setenv[`UQF_MARKOUT_REQUIRE_REFERENCE;""];
+    .qunit.assertEquals[count off;0;"off by default: no failures"];
+    .qunit.assertEquals[f`detail;enlist "strict mode: 2 markout(s) found no reference (clock_mismatch 1, unavailable 1); first: f2 at 0D00:00:10.000000000 (unavailable), f3 at 0D00:00:10.000000000 (clock_mismatch)";"names the count by status and the first fills"];
+    .qunit.assertEquals[(f`check;f`status);(enlist `reference_found;enlist `fail);"a failed check"];
+    .qunit.assertEquals[count g;0;"ok and no_rate rows (a known move) pass strict mode"]};
+
 .qt.qpipe.transform.config_markout.test_a_snapshot_pinned_before_a_failed_publication_survives_with_no_results:{[t]
     / the interruption point between "pinned" and "published": the pin is on disk, no row exists
     id:first .qpipe.transform.fx_markout_outputs.pin[];

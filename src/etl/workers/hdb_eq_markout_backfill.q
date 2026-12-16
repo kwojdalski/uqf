@@ -32,7 +32,7 @@
 .qpipe.job.hdb_eq_markout_backfill.quality_check:{[batch]
     if[0=count batch; :.qetl.job.bounded.no_failures[]];
     inf:sum batch[`markout_bps] in -0w 0w;
-    pinned:.qpipe.transform.config_markout.check_pinned[batch];
+    pinned:.qpipe.transform.config_markout.check_published[batch];
     $[0=inf;
       pinned;
       pinned,([] check:enlist `infinite_bps; status:enlist `fail; detail:enlist string[inf]," row(s) with infinite bps")]}

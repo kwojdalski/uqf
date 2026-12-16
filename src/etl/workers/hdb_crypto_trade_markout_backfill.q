@@ -27,7 +27,7 @@
     off:sum 1e-9<abs (tot`markout_net_bps)-(tot[`markout_bps]-tot`fee_bps);
     bad:`infinite_bps`net_is_not_gross_less_fee!(inf;off);
     names:where 0<bad;
-    pinned:.qpipe.transform.config_markout.check_pinned[batch];
+    pinned:.qpipe.transform.config_markout.check_published[batch];
     $[0=count names;
       pinned;
       pinned,([] check:names; status:(count names)#`fail;

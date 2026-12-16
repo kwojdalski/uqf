@@ -36,7 +36,7 @@
 .qpipe.transform.markout_job.shared:{[]
     `period`event_time`reference_time`ready_on`by`retain_by`identity`check`on_fail`shared_reference!(
         0D00:00:01;`source_time;`source_time;`both;`sym;`sym`source;`venue`sym`fill_id;
-        .qpipe.transform.config_markout.check_pinned;`hold;1b)}
+        .qpipe.transform.config_markout.check_published;`hold;1b)}
 
 / The horizon declaration of a markout job: what the job states, named, plus what every markout job shares.
 / The job passes (key; value) PAIRS, not a key list and a value list, so a value sits beside the name it is
