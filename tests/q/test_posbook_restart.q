@@ -29,7 +29,7 @@
 
 / A market_data batch of one FX book, as the plant delivers it.
 .qt.qpipe.job.posbook.book:{[st;bid;ask]
-    ([] time:enlist st; sym:enlist `EURUSD; market:enlist `fx; source:enlist `lp; source_time:enlist st;
+    ([] time:enlist st; sym:enlist `EURUSD; market:enlist `fx; venue:enlist `lp; source_time:enlist st;
         bid_prices:enlist enlist bid; bid_sizes:enlist enlist 1e6; ask_prices:enlist enlist ask; ask_sizes:enlist enlist 1e6;
         clock:enlist `receipt; bid:enlist bid; ask:enlist ask)}
 
@@ -50,7 +50,7 @@
 
 / Day D's last book as the HDB holds it: EURUSD 1.1000/1.1002 at 23:59:00, so mid 1.1001.
 .qt.qpipe.job.posbook.hdb_rows:{[]
-    ([] sym:`EURUSD`EURUSD`BTCUSD; source:`lp`lp`bn; market:`fx`fx`crypto;
+    ([] sym:`EURUSD`EURUSD`BTCUSD; venue:`lp`lp`bn; market:`fx`fx`crypto;
         source_time:2026.10.09D23:30:00 2026.10.09D23:59:00 2026.10.09D23:59:30;
         bid:1.0990 1.1000 61000f; ask:1.0992 1.1002 61002f; clock:3#`receipt)}
 
@@ -107,11 +107,11 @@
 / --- the HDB side: .qetl.mapped.last_tops ---------------------------------
 
 .qt.qpipe.job.posbook.test_last_tops_is_the_latest_book_of_each_sym_and_source_before_the_instant:{[t]
-    rows:([] sym:`EURUSD`EURUSD`EURUSD`EURUSD`GBPUSD; source:`lp`lp`lp`ox`lp; market:5#`fx;
+    rows:([] sym:`EURUSD`EURUSD`EURUSD`EURUSD`GBPUSD; venue:`lp`lp`lp`ox`lp; market:5#`fx;
         source_time:2026.10.08D10:00:00 2026.10.09D12:00:00 2026.10.10D00:00:05 2026.10.09D13:00:00 2026.10.07D09:00:00;
         bid:1 2 3 4 5f; ask:2 3 4 5 6f; clock:5#`receipt);
     got:.qt.qpipe.job.posbook.last_tops[rows;2026.10.10D00:00:00;7D];
-    .qunit.assertEquals[exec bid from `sym`source xasc got;2 4 5f;"EURUSD ox 4, EURUSD lp 2 (the 00:00:05 book is after the instant), GBPUSD lp 5"]};
+    .qunit.assertEquals[exec bid from `sym`venue xasc got;2 4 5f;"EURUSD ox 4, EURUSD lp 2 (the 00:00:05 book is after the instant), GBPUSD lp 5"]};
 
 .qt.qpipe.job.posbook.last_tops:{[rows;before;lookback]
     `market_data set .qt.support.stand_in_market_data rows;

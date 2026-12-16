@@ -89,7 +89,7 @@
     f:.qpipe.source.hdb_fx_markouts.fixture[];
     / x1 has no EURUSD book young enough at any horizon; rc is on the receipt clock, against venue books
     e:(f`executions),([] source_time:enlist 2026.09.17D10:00:30; venue:enlist `a; sym:enlist `EURUSD; side:enlist 1; size:enlist 1e6; price:enlist 1.1; fill_id:enlist "rc"; clock:enlist `receipt);
-    md:(select from f`market_data where sym<>`EURUSD),([] source_time:enlist 2026.09.17D10:00:29; sym:enlist `EURUSD; source:enlist `a; bid:enlist 1.1; ask:enlist 1.1002; clock:enlist `venue);
+    md:(select from f`market_data where sym<>`EURUSD),([] source_time:enlist 2026.09.17D10:00:29; sym:enlist `EURUSD; venue:enlist `a; bid:enlist 1.1; ask:enlist 1.1002; clock:enlist `venue);
     r:.qt.qpipe.job.hdb_fx_markouts_backfill.scored[`executions`market_data!(e;md)];
     got:.qpipe.job.hdb_fx_markouts_backfill.facts r;
     .qunit.assertEquals[got`executions;3;"x1, y1 and rc are scored"];
@@ -229,7 +229,7 @@
         `executions set ([] date:enlist 2026.09.17; source_time:enlist 2026.09.17D10:00:01; venue:enlist `a; sym:enlist `EURUSD;
             side:enlist 1; size:enlist 1e6; price:enlist 1.1; fill_id:enlist "e1"; clock:enlist `venue);
         `market_data set .qt.support.stand_in_market_data ([] source_time:2026.09.17D09:59:58 2026.09.17D11:30:00;
-            sym:2#`EURUSD; source:2#`a; bid:1.1 1.2; ask:1.1002 1.2002; clock:2#`venue);
+            sym:2#`EURUSD; venue:2#`a; bid:1.1 1.2; ask:1.1002 1.2002; clock:2#`venue);
         .qpipe.source.hdb_fx_markouts.query[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};
     `.qt.qpipe.job.hdb_fx_markouts_backfill.early set f;
     r:.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.early[]};
@@ -241,7 +241,7 @@
     f:{
         `executions set ([] date:enlist 2026.09.17; source_time:enlist 2026.09.17D10:00:03; venue:enlist `a; sym:enlist `EURUSD;
             side:enlist 1; size:enlist 1e6; price:enlist 1.1; fill_id:enlist "e1"; clock:enlist `venue);
-        `market_data set .qt.support.stand_in_market_data ([] source_time:enlist 2026.09.01D10:00; sym:enlist `EURUSD; source:enlist `a;
+        `market_data set .qt.support.stand_in_market_data ([] source_time:enlist 2026.09.01D10:00; sym:enlist `EURUSD; venue:enlist `a;
             bid:enlist 1.1; ask:enlist 1.1002; clock:enlist `venue);
         .qpipe.source.hdb_fx_markouts.query[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};
     `.qt.qpipe.job.hdb_fx_markouts_backfill.stale set f;
@@ -343,7 +343,7 @@
 / #3147 HDB-1: the books of the next day have landed and its fills have not
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_complete_through_stops_at_the_newest_execution:{[t]
     f:{`market_data set .qt.support.stand_in_market_data (update market:`fx from .qpipe.source.hdb_fx_markouts.raw_market_data[]),
-            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `EURUSD; source:enlist `a; market:enlist `fx;
+            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `EURUSD; venue:enlist `a; market:enlist `fx;
                 bid:enlist 1.1; ask:enlist 1.1002; clock:enlist `venue);
         .qpipe.source.hdb_fx_markouts.complete_through[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb]};
     `.qt.qpipe.job.hdb_fx_markouts_backfill.fills_late set f;
@@ -353,7 +353,7 @@
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_complete_through_reads_only_the_fx_books:{[t]
     / the FX feed stopped at 10:00:25 while the crypto recorder kept landing until 14:00 (#2416)
     f:{`market_data set .qt.support.stand_in_market_data ([] source_time:2026.09.17D10:00:25 2026.09.17D14:00:00;
-            sym:(`EURUSD;`$"BTC-USDT"); source:`a`binance; market:`fx`crypto; bid:1.1 62000f; ask:1.1002 62010f; clock:2#`venue);
+            sym:(`EURUSD;`$"BTC-USDT"); venue:`a`binance; market:`fx`crypto; bid:1.1 62000f; ask:1.1002 62010f; clock:2#`venue);
         .qpipe.source.hdb_fx_markouts.complete_through[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb]};
     `.qt.qpipe.job.hdb_fx_markouts_backfill.mixed set f;
     r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.mixed[]}};

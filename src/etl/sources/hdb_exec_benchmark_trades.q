@@ -32,7 +32,7 @@
 .qpipe.source.hdb_exec_benchmark_trades.row_key:`venue`sym`trade_id
 
 / The supporting input: the books, read by the transform as `market_data`.
-.qpipe.source.hdb_exec_benchmark_trades.supporting:enlist[`market_data]!enlist .qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock]
+.qpipe.source.hdb_exec_benchmark_trades.supporting:enlist[`market_data]!enlist .qetl.plant.columns[`market_data;`source_time`sym`venue`bid`ask`clock]
 
 / .u.upd stamps `time` in UTC, and the sources' own stamps are UTC.
 .qpipe.source.hdb_exec_benchmark_trades.tz:`UTC
@@ -94,7 +94,7 @@
     t:(2026.09.17D10:00:00 2026.09.17D10:00:00 2026.09.17D10:00:06 2026.09.17D10:00:15 2026.09.17D10:00:15 2026.09.17D10:00:19 2026.09.17D10:00:21 2026.09.17D10:00:30 2026.09.17D10:00:30 2026.09.17D10:00:31 2026.09.17D10:00:40 2026.09.17D10:00:40 2026.09.17D10:01:05 2026.09.17D10:01:30);
     off:0D00:00:00.001*`long$src=`V2;
     ([] source_time:t+off; sym:14#`X;
-        source:src;
+        venue:src;
         bid:99.99 99.98 100.0 100.05 100.04 100.06 100.07 100.06 100.05 100.05 100.08 100.07 100.1 100.12;
         ask:100.01 100.02 100.02 100.07 100.06 100.08 100.09 100.08 100.07 100.07 100.1 100.09 100.12 100.14;
         clock:14#`venue)}

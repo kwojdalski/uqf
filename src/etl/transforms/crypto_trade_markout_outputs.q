@@ -59,7 +59,7 @@
 / are told apart by `trade_id`.
 / @param x a batch of crypto_public_trades or of market_data
 / @return a boolean per row
-/ @eg .qpipe.transform.crypto_trade_markout_outputs.keep[([] sym:enlist `$"BTC-USDT"; source:enlist `a)]  ->  ,1b
+/ @eg .qpipe.transform.crypto_trade_markout_outputs.keep[([] sym:enlist `$"BTC-USDT"; venue:enlist `a)]  ->  ,1b
 .qpipe.transform.crypto_trade_markout_outputs.keep:{[x]
     if[`trade_id in cols x;
         :(not null x`source_time) and .qpipe.transform.crypto_markout_outputs.keep .qpipe.transform.crypto_trade_markout_outputs.as_executions x];

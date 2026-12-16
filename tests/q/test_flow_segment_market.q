@@ -41,7 +41,7 @@
 
 / One book: a bid and an ask at several levels, sizes alongside.
 .qt.qetl.segment.market.book:{[sym;src;at;bp;bs;ap;sz]
-    ([] sym:enlist sym; source:enlist src; source_time:enlist at; bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist sz)}
+    ([] sym:enlist sym; venue:enlist src; source_time:enlist at; bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist sz)}
 
 / The hand book: bid 100 99 98 97 96 sized 5 4 3 2 1, ask 101 102 103 104 105 sized 1 1 1 1 1.
 .qt.qetl.segment.market.hand:{[sym;src;at]
@@ -128,7 +128,7 @@
     ap:{[m] m+0.1*1+til 5}each mid;
     bs:{[k] 1+5?10f}each til n;
     sz:{[k] 1+5?10f}each til n;
-    .qt.qetl.segment.market.tape distinct ([] sym:syms; source:srcs; source_time:at; bid_prices:bp; bid_sizes:bs; ask_prices:ap; ask_sizes:sz)}
+    .qt.qetl.segment.market.tape distinct ([] sym:syms; venue:srcs; source_time:at; bid_prices:bp; bid_sizes:bs; ask_prices:ap; ask_sizes:sz)}
 
 .qt.qetl.segment.market.random_trades:{[n]
     t0:.qt.qetl.segment.market.t0;
@@ -140,7 +140,7 @@
     reach:0D00:00:30;
     a:.qetl.segment.market.attach[tr;tape;reach];
     brute:{[tape;reach;r]
-        w:select source_time from tape where sym=r`sym, source=r`venue, source_time<=r`source_time;
+        w:select source_time from tape where sym=r`sym, venue=r`venue, source_time<=r`source_time;
         t0:r[`source_time]-reach;
         inside:select from w where source_time>=t0;
         before:select from w where source_time<t0;
@@ -153,7 +153,7 @@
         newest:$[0<count b; last b`source_time; 0Np];
         age:$[null newest; 0Nn; (r`source_time)-newest];
         before_trade:all (rows`source_time)<=r`source_time;
-        keyed:all ((rows`sym)=r`sym) and (rows`source)=r`venue;
+        keyed:all ((rows`sym)=r`sym) and (rows`venue)=r`venue;
         same and (age~r`book_age) and before_trade and keyed}[a;tape;brute] each til count a;
     .qunit.assertEquals[ok;(count a)#1b;"every trade's window is the brute force's books, its book_age the distance to the latest, none after the trade"];
     .qunit.assertTrue[any not null a`book_age;"and trades had books: the comparison is not between empties"]};
@@ -246,7 +246,7 @@
     .qunit.assertTrue[0=sum null raze flip (p`entities) market;"and none is null"];
     / the venue b's books taken away: its trades are incomplete, counted and not entities
     nb:count distinct (select venue, fill_id from rows where venue=`b)`fill_id;
-    thin:.qetl.segment.prepare_with[`public_trade_market_state;rows;2026.09.17D00:00:00;0Wp;select from tape where source<>`b];
+    thin:.qetl.segment.prepare_with[`public_trade_market_state;rows;2026.09.17D00:00:00;0Wp;select from tape where venue<>`b];
     .qunit.assertEquals[(thin`incomplete;thin`kept;count thin`entities);(nb;120;120-nb);"the trades of the venue with no books are set aside, and counted"]};
 
 .qt.qetl.segment.market.test_a_run_on_the_market_fits_and_assigns_with_the_books_of_both_windows:{[t]
@@ -278,11 +278,11 @@
     rows:raze (bk[`A;`x]'[t0+0D00:01*til 10]),enlist bk[`A;`y;t0-0D01];
     now:t0+0D00:09;
     kept:.qetl.segment.market.keep[rows;now;0D00:03;100];
-    ax:exec source_time from kept where sym=`A, source=`x;
+    ax:exec source_time from kept where sym=`A, venue=`x;
     .qunit.assertEquals[ax;t0+0D00:01*5 6 7 8 9;"three minutes back from 10:09: from 10:06 on, and the book in force before it (10:05)"];
-    .qunit.assertEquals[exec source_time from kept where sym=`A, source=`y;enlist t0-0D01;"a quiet run's last book is kept however old it is: it is the book in force"];
+    .qunit.assertEquals[exec source_time from kept where sym=`A, venue=`y;enlist t0-0D01;"a quiet run's last book is kept however old it is: it is the book in force"];
     capped:.qetl.segment.market.keep[rows;now;0D00:03;2];
-    .qunit.assertEquals[exec source_time from capped where sym=`A, source=`x;t0+0D00:01*8 9;"never more than the cap of a run, the newest"];
+    .qunit.assertEquals[exec source_time from capped where sym=`A, venue=`x;t0+0D00:01*8 9;"never more than the cap of a run, the newest"];
     .qunit.assertEquals[.qetl.mapped.arranged[`market_data] kept;"";"and arranged, so a window is found in it"];
     .qunit.assertEquals[count .qetl.segment.market.keep[.qetl.segment.market.empty_tape[];now;0D00:03;2];0;"an empty buffer stays empty"]};
 
@@ -328,9 +328,9 @@
     bk:{[sym;src;at] .qt.qetl.segment.market.book[sym;src;at;enlist 100f;enlist 1f;enlist 101f;enlist 1f]};
     rows:raze (bk[`A;`x]'[t0+0D00:01*til 10]),(bk[`A;`y]'[t0+0D00:01*til 2]);
     r:.qetl.segment.market.trim[rows;t0+0D00:09;0D00:03;4];
-    .qunit.assertEquals[exec source_time from r[`kept] where sym=`A, source=`x;t0+0D00:01*6 7 8 9;"the four newest of the run that was over the cap"];
+    .qunit.assertEquals[exec source_time from r[`kept] where sym=`A, venue=`x;t0+0D00:01*6 7 8 9;"the four newest of the run that was over the cap"];
     .qunit.assertEquals[r`kept;.qetl.segment.market.keep[rows;t0+0D00:09;0D00:03;4];"keep is the books of trim"];
-    .qunit.assertEquals[(r`lost)`source`lost;(`x`y;(t0+0D00:05;t0));"each run that lost books is named with the newest it lost: x to the cap, y to age (the book before the cutoff stays as the base)"];
+    .qunit.assertEquals[(r`lost)`venue`lost;(`x`y;(t0+0D00:05;t0));"each run that lost books is named with the newest it lost: x to the cap, y to age (the book before the cutoff stays as the base)"];
     quiet:.qetl.segment.market.trim[raze bk[`A;`z]'[t0+0D00:01*til 2];t0+0D00:09;0D01;4];
     .qunit.assertEquals[count quiet`lost;0;"a run that lost nothing is not named"];
     .qunit.assertEquals[count (.qetl.segment.market.trim[.qetl.segment.market.empty_tape[];t0;0D00:03;4])`lost;0;"an empty buffer lost nothing"];
@@ -359,9 +359,9 @@
     .qunit.assertEquals[.qetl.segment.market.whole[`public_trade_curve;trade[t0;at];held`kept;held`lost];enlist 1b;"a segmentation that reads no market has no window to lose"]};
 
 .qt.qetl.segment.market.test_market_data_rows_become_a_tape_cut_to_the_levels_a_tape_keeps:{[t]
-    x:update bid:100f, ask:101f from ([] sym:enlist `A; source:enlist `x; source_time:enlist .qt.qetl.segment.market.t0; market:enlist `crypto; clock:enlist `venue;
+    x:update bid:100f, ask:101f from ([] sym:enlist `A; venue:enlist `x; source_time:enlist .qt.qetl.segment.market.t0; market:enlist `crypto; clock:enlist `venue;
         bid_prices:enlist 100 99 98 97 96 95 94f; bid_sizes:enlist 7#1f; ask_prices:enlist 101 102 103 104 105 106 107f; ask_sizes:enlist 7#2f);
     r:.qetl.segment.market.rows_of x;
-    .qunit.assertEquals[cols r;`sym`source`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes;"the declared columns and the ladders, nothing else"];
+    .qunit.assertEquals[cols r;`sym`venue`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes;"the declared columns and the ladders, nothing else"];
     .qunit.assertEquals[(first r`bid_prices;first r`ask_sizes);(100 99 98 97 96f;5#2f);"cut to five levels"];
     .qunit.assertThrows[{.qetl.segment.market.rows_of x};delete bid_sizes from x;"segment: the books lack bid_sizes";"a book without a ladder is refused by name"]};

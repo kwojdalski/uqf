@@ -41,9 +41,9 @@
 
 .qt.qpipe.job.order_outcomes.test_a_request_id_is_scoped_by_its_source:{[t]
     r:.qt.qpipe.job.order_outcomes.adapt[.qt.qpipe.job.order_outcomes.orders_rows[enlist .qt.qpipe.job.order_outcomes.t0;enlist 7;enlist `london;enlist `spot;enlist `filled]];
-    .qunit.assertEquals[(first r`source;first r`request_id);(`orders;enlist "7");"the pair is the identity"];
+    .qunit.assertEquals[(first r`oms;first r`request_id);(`orders;enlist "7");"the pair is the identity"];
     / ("a:b";"c") and ("a";"b:c") cannot meet: the parts are columns, not a joined string
-    .qunit.assertEquals[type first r`source;-11h;"the scope is a column of its own, not part of a joined string"]};
+    .qunit.assertEquals[type first r`oms;-11h;"the scope is a column of its own, not part of a joined string"]};
 
 .qt.qpipe.job.order_outcomes.test_venue_is_null_because_orders_carries_none:{[t]
     r:.qt.qpipe.job.order_outcomes.adapt[.qt.qpipe.job.order_outcomes.orders_rows[.qt.qpipe.job.order_outcomes.t0+(0D00:00:01*til 2);1 2;`london`newyork;`spot`fwd;`filled`rejected]];
@@ -86,7 +86,7 @@
 .qt.qpipe.job.order_outcomes.from_alt:{[b]
     if[0=count b; :.qpipe.job.order_outcomes.order_outcomes];
     out:.qpipe.transform.order_outcome.translate[.qt.qpipe.job.order_outcomes.alt_status;b`ord_state];
-    select source_time:msg_time, source:`alt_oms, request_id:string cl_ord_id, source_status:ord_state,
+    select source_time:msg_time, oms:`alt_oms, request_id:string cl_ord_id, source_status:ord_state,
         outcome:?[null cl_ord_id;`unmapped;out], book:desk, product:instr_class, venue:lp from b}
 
 .qt.qpipe.job.order_outcomes.alt_example:([] msg_time:2026.10.09D10:00:00 2026.10.09D10:00:01 2026.10.09D10:00:02 2026.10.09D10:00:03;
@@ -101,7 +101,7 @@
             .qt.qpipe.job.order_outcomes.from_alt;
             enlist `inputs`expected!(
                 (enlist `alt_events)!enlist .qt.qpipe.job.order_outcomes.alt_example;
-                ([] source_time:.qt.qpipe.job.order_outcomes.alt_example`msg_time; source:4#`alt_oms; request_id:("a1";"a1";"a1";"a2");
+                ([] source_time:.qt.qpipe.job.order_outcomes.alt_example`msg_time; oms:4#`alt_oms; request_id:("a1";"a1";"a1";"a2");
                     source_status:`N`P`F`Z; outcome:`unresolved`unresolved`filled`unmapped;
                     book:4#`london; product:4#`spot; venue:`lp1`lp1`lp1`lp2)))]]}
 
@@ -133,7 +133,7 @@
 / The quality transform's output over a source's outcomes at as_of.
 .qt.qpipe.job.order_outcomes.metrics:{[outs]
     r:update time:source_time from outs;
-    .qetl.job.stream.rolling.compute[`order_quality;(`source_time`source`request_id`outcome`book)#r;.qt.qpipe.job.order_outcomes.as_of;0Np]}
+    .qetl.job.stream.rolling.compute[`order_quality;(`source_time`oms`request_id`outcome`book)#r;.qt.qpipe.job.order_outcomes.as_of;0Np]}
 
 .qt.qpipe.job.order_outcomes.test_the_second_source_is_a_valid_mapping_with_a_verified_example:{[t]
     .qt.qpipe.job.order_outcomes.ensure_alt[];

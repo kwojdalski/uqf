@@ -59,7 +59,7 @@ describe[`exec_bar]:
 describe[`order_quality]:
     "Rolling order outcomes per book from order_quality1: over the last 1m, 5m and 1h ending at as_of, the orders in the window, how many ended filled and rejected, and the fill and reject ratios. Windows are (as_of-window, as_of] on the order's time, published every five seconds. A book quiet in a short window shows 0 orders and null ratios (no order says nothing about a rate); a book with no order in the last hour has no row";
 describe[`order_outcomes]:
-    "The normalized order-outcome contract from order_outcomes1: one row per status event an order source reported, whatever the source's own table, columns and status codes. source + request_id is the identity of one request attempt (a request_id is unique only within its source); outcome is filled, rejected or cancelled (the request ended), unresolved (a non-terminal update) or unmapped (a code the adapter does not know). source_time is the source's own stamp, time the plant's. book, product and venue are null where the source gives none - a venue is never inferred. This is what order_quality1 reads";
+    "The normalized order-outcome contract from order_outcomes1: one row per status event an order source reported, whatever the source's own table, columns and status codes. oms + request_id is the identity of one request attempt (a request_id is unique only within its oms); outcome is filled, rejected or cancelled (the request ended), unresolved (a non-terminal update) or unmapped (a code the adapter does not know). source_time is the source's own stamp, time the plant's. book, product and venue are null where the source gives none - a venue is never inferred. This is what order_quality1 reads";
 describe[`executions]:
     "Every fill table the stack carries, spelled one way by the executions normalizer: the FX trades, cryptorust's crypto_trades and every filled order of the desk's orders (those rows carry book and product). source_time is the source's own stamp, time the plant's on the normalized row; clock says whose clock source_time is (venue or receipt) and no other value is published. This is what posbook1 reads";
 describe[`job_metrics]:
@@ -69,7 +69,7 @@ describe[`fx_limit_breach]:
 describe[`fx_position]:
     "fxpositions1's snapshot: net exposure per (sym, book, product), republished whole on every timer tick rather than only what moved. base_qty and quote_qty are both carried because an FX position is two currencies and reporting one hides a cross; break_even is the rate at which closing out leaves the desk flat";
 describe[`market_data]:
-    "Full book snapshots per sym and source, normalized from quote and fx_orderbook (FX) and crypto_book (one source per venue). source_time is the source's own time where it has one, else the original receipt time, and clock says which (venue or receipt; no other value is published); zero size or empty sides withdraw liquidity. posbook1 marks positions to the level-0 mid";
+    "Full book snapshots per sym and source, normalized from quote and fx_orderbook (FX) and crypto_book (one book per venue). source_time is the source's own time where it has one, else the original receipt time, and clock says which (venue or receipt; no other value is published); zero size or empty sides withdraw liquidity. posbook1 marks positions to the level-0 mid";
 describe[`mkt_orderbook]:
     "vectorize1's output: wide_orderbook folded into the vector-column shape every pricing and execution function in src/ expects, one row per (time, sym)";
 describe[`orders]:
@@ -216,7 +216,7 @@ surface:{[]
 .qcat.describe[`eq_markout]:
     "Markout of an equity fill, one row per fill, horizon and component (kind: total, or execution for the move from the fill to the reference at the fill): the markout in bps (markout_bps, 10000 times the signed move over the price) against the mid of the venue's book. Built on the markout contract's core columns, so the clock, the conversion to report_ccy and the status are on every row; status unavailable with a null move means no book covered the horizon or the pair crossed the session close or a halt (never an overnight gap), clock_mismatch that the fill was not on the books' clock - never a zero";
 .qcat.describe[`last_value]:
-    "One change to a pair's current price: the newest level-0 bid, ask and mid across sources, FX and crypto, with the source that quoted it and its own source_time. Appended only when a newer book replaces the held one, so read the latest row per sym (select by sym) for the one shared current price";
+    "One change to a pair's current price: the newest level-0 bid, ask and mid across sources, FX and crypto, with the venue that quoted it and its own source_time. Appended only when a newer book replaces the held one, so read the latest row per sym (select by sym) for the one shared current price";
 .qcat.describe[`fx_markout]:
     "One component of one execution at one horizon, from the normalized FX markout calculation: the markout against the reference mid, the execution residual, each cross leg's allocation, or the reconciling residual (kind), in pips and in money (the quote currency, and the reporting currency where a rate is declared), with the prices behind it and whose clock they are on - a row per (venue, sym, fill_id, horizon, kind, step)";
 .qcat.describe[`fx_markout_wide]:
@@ -250,7 +250,7 @@ surface:{[]
 .qcat.unbounded[`exec_benchmark_fit]:
     "a row per sym per day: the syms with a declared sigma and volume, not the fills";
 .qcat.describe[`vol_measure]:
-    "The volatility measures of the books and the public trades, one row per sym, venue, window and measure: val is the registry's measure (.qf.mkt.vol_measures) over the last 30 seconds, 5 minutes or hour ending at as_of, in the unit the registry declares and never annualised. venue is the book source or the trade venue, or all for a measure across a sym's venues or across the syms; model_id names the snapshot of the fitted parameters a model measure ran under, null otherwise; feed says which table the row was derived from (book or trade). A measure a window cannot support has no row.";
+    "The volatility measures of the books and the public trades, one row per sym, venue, window and measure: val is the registry's measure (.qf.mkt.vol_measures) over the last 30 seconds, 5 minutes or hour ending at as_of, in the unit the registry declares and never annualised. venue is the book venue or the trade venue, or all for a measure across a sym's venues or across the syms; model_id names the snapshot of the fitted parameters a model measure ran under, null otherwise; feed says which table the row was derived from (book or trade). A measure a window cannot support has no row.";
 .qcat.unbounded[`vol_measure]:
     "a row per sym, venue, window and measure every 30 seconds while a volatility job runs: tens of measures times three windows times the keys - millions of rows a day for a busy book, and nothing when no job is running";
 .qcat.describe[`vol_fit]:

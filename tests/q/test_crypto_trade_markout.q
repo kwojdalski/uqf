@@ -42,7 +42,7 @@
 / horizon (the reference covers an instant only once a book at or after it has arrived, #2455).
 .qt.qpipe.job.crypto_trade_markout.books:{[]
     b:update time:source_time+0D00:00:00.1, market:`crypto from .qpipe.transform.crypto_markout_outputs.sample_books[];
-    last_of:select by sym, source from b;
+    last_of:select by sym, venue from b;
     b,update time:(.qt.qpipe.job.crypto_trade_markout.t+0D00:00:11)+0D00:00:00.1, source_time:.qt.qpipe.job.crypto_trade_markout.t+0D00:00:11 from 0!last_of}
 
 .qt.qpipe.job.crypto_trade_markout.feed:{[tb;x] .qpipe.job.crypto_trade_markout.on_batch[tb;x]}
@@ -124,7 +124,7 @@
     x:(tr[t0;t0;`a;btc;1;62000f;"a1"]),(tr[t0;t0;`a;`EURUSD;1;1.1;"a2"]),(tr[0Np;t0;`a;btc;1;62000f;"a3"]),
         (tr[t0;t0;`a;btc;0;62000f;"a4"]),(tr[t0;t0;`XNAS;`$"BF-B";1;45f;"a5"]);
     .qunit.assertEquals[k x;10010b;"a crypto pair on a venue clock, whatever its aggressor; not FX, not one without a venue time, not another market's"];
-    .qunit.assertEquals[k ([] sym:`$("BTC-USDT";"EURUSD"); source:`a`a);10b;"and the books of BASE-QUOTE pairs"]};
+    .qunit.assertEquals[k ([] sym:`$("BTC-USDT";"EURUSD"); venue:`a`a);10b;"and the books of BASE-QUOTE pairs"]};
 
 / --- the job ------------------------------------------------------------------------------
 
@@ -174,7 +174,7 @@
     f:.qpipe.source.hdb_crypto_trade_markouts.fixture[];
     books:update time:source_time+0D00:00:00.1 from f`market_data;
     / the reference covers an instant only once a later row has arrived: one closing book per (pair, source)
-    last_of:select by sym, source from books;
+    last_of:select by sym, venue from books;
     all_books:books,update time:2026.09.17D11:00:00.1, source_time:2026.09.17D11:00:00 from 0!last_of;
     .qt.qpipe.job.crypto_trade_markout.feed[`market_data;all_books];
     .qt.qpipe.job.crypto_trade_markout.feed[`crypto_public_trades;update time:source_time+0D00:00:00.2 from f`crypto_public_trades];

@@ -318,14 +318,14 @@
     t0:2026.01.01D00:00:00.000000000;
     / one partition per row kind: the plant's own FX feeds, a crypto venue, a source the
     / rules do not name, and a book with no market recorded at all
-    .qt.qproc.fillhdb.put[root;2026.01.01;`market_data;([] time:4#t0; sym:`EURUSD`EURUSD`BTCUSD`EURUSD; source:`UQFFX`UQFDEPTH`binance_spot`LP_X; market:`fx`fx`crypto`fx)];
-    schema:"market_data:([] time:`timestamp$(); sym:`symbol$(); source:`symbol$(); market:`symbol$(); clock:`symbol$())\n";
+    .qt.qproc.fillhdb.put[root;2026.01.01;`market_data;([] time:4#t0; sym:`EURUSD`EURUSD`BTCUSD`EURUSD; venue:`UQFFX`UQFDEPTH`binance_spot`LP_X; market:`fx`fx`crypto`fx)];
+    schema:"market_data:([] time:`timestamp$(); sym:`symbol$(); venue:`symbol$(); market:`symbol$(); clock:`symbol$())\n";
     r:.qt.qproc.fillhdb.run[root;schema];
     .qunit.assertEquals[r 1;0;"clean"];
     .qunit.assertEquals[.qt.qproc.fillhdb.clock_of_rows[root;2026.01.01;`market_data];`receipt`receipt`venue`unknown;
         "the plant's FX feeds are receipt, any crypto source is venue, and a source no rule names is unknown - never null"];
     .qunit.assertEquals[type get ` sv .qt.qproc.fillhdb.dir[root;2026.01.01;`market_data],`clock;20h;"an enumerated symbol column"];
-    .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`market_data];`time`sym`source`market`clock;"clock is appended to .d"];
+    .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`market_data];`time`sym`venue`market`clock;"clock is appended to .d"];
     .qunit.assertTrue[any (r 0) like "*market_data: clock from the rules*";"and the run says how many rows it attributed"]};
 
 .qt.qproc.fillhdb.test_an_executions_clock_is_derived_from_venue:{[t]
@@ -345,7 +345,7 @@
     t0:2026.01.01D00:00:00.000000000;
     / predates `market` AND `source`: nothing to attribute the clock from
     .qt.qproc.fillhdb.put[root;2026.01.01;`market_data;([] time:2#t0; sym:`EURUSD`GBPUSD)];
-    schema:"market_data:([] time:`timestamp$(); sym:`symbol$(); source:`symbol$(); market:`symbol$(); clock:`symbol$())\n";
+    schema:"market_data:([] time:`timestamp$(); sym:`symbol$(); venue:`symbol$(); market:`symbol$(); clock:`symbol$())\n";
     .qunit.assertEquals[(.qt.qproc.fillhdb.run[root;schema]) 1;0;"clean"];
     .qunit.assertEquals[.qt.qproc.fillhdb.clock_of_rows[root;2026.01.01;`market_data];`unknown`unknown;"no key columns: every row unknown"];
     after1:.qt.qproc.fillhdb.snapshot[root];
@@ -690,7 +690,7 @@
 
 / market_data as the plant declares it now: the flat top and the row number after clock.
 .qt.qproc.fillhdb.md_schema:
-    "market_data:([] time:`timestamp$(); sym:`g#`symbol$(); source:`symbol$(); market:`symbol$(); source_time:`timestamp$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:(); clock:`symbol$(); bid:`float$(); ask:`float$(); rid:`long$(); two_sided_rid:`long$())\n"
+    "market_data:([] time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); market:`symbol$(); source_time:`timestamp$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:(); clock:`symbol$(); bid:`float$(); ask:`float$(); rid:`long$(); two_sided_rid:`long$())\n"
 
 / An HDB as it was before the flat top: market_data in arrival order with no bid, ask or rid. Three sources
 / across two syms, in time order, so within a sym the sources interleave - not the declared order. One book has
@@ -700,7 +700,7 @@
     t0:2026.01.01D10:00:00.000000000;
     n:9;
     rows:([] time:t0+(1000000000*til n); sym:`EURUSD`GBPUSD`EURUSD`EURUSD`GBPUSD`EURUSD`GBPUSD`EURUSD`GBPUSD;
-        source:`b`a`a`b`b`a`a`b`a; market:n#`fx; source_time:t0+(1000000000*(n-til n));
+        venue:`b`a`a`b`b`a`a`b`a; market:n#`fx; source_time:t0+(1000000000*(n-til n));
         bid_prices:(1.1 1.09;1.25 1.24;1.2;`float$();1.3;1.4 1.39;1.5;1.6;1.7);
         bid_sizes:(1e6 2e6;1e6 2e6;1e6;`float$();1e6;1e6 2e6;1e6;1e6;1e6);
         ask_prices:(1.2 1.21;1.26;1.3;1.4;1.31;1.5;1.6;1.7;1.8);
@@ -726,12 +726,12 @@
     m:.qt.qproc.fillhdb.run_migrating[root;.qt.qproc.fillhdb.md_schema;root,".status"];
     .qunit.assertEquals[m 1;0;"the migration runs clean"];
     c:.qt.qproc.fillhdb.md_cols[root;2026.01.01];
-    .qunit.assertEquals[key[c] except `time`sym`source`market`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes`clock;`bid`ask`rid`two_sided_rid;"the flat top, the row number and the pointer of the two-sided condition are added, after clock"];
+    .qunit.assertEquals[key[c] except `time`sym`venue`market`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes`clock;`bid`ask`rid`two_sided_rid;"the flat top, the row number and the pointer of the two-sided condition are added, after clock"];
     .qunit.assertEquals[last key c;`two_sided_rid;"and the pointer is last"];
     n:count c`sym;
     .qunit.assertEquals[n;9;"no row lost"];
-    o:`sym`source`source_time xasc flip `sym`source`source_time!c`sym`source`source_time;
-    .qunit.assertEquals[flip `sym`source`source_time!c`sym`source`source_time;o;"sorted by sym, source, source_time"];
+    o:`sym`venue`source_time xasc flip `sym`venue`source_time!c`sym`venue`source_time;
+    .qunit.assertEquals[flip `sym`venue`source_time!c`sym`venue`source_time;o;"sorted by sym, venue, source_time"];
     .qunit.assertEquals[c`rid;til n;"each row numbered by its position in that order"];
     dir:.qt.qproc.fillhdb.dir[root;2026.01.01;`market_data];
     .qunit.assertEquals[attr get ` sv dir,`sym;`p;"with p# on sym"];
@@ -741,9 +741,9 @@
     asks:{$[x[2]; x 0; 0n]}each flip (first each c`ask_prices;first each c`ask_sizes;ok'[c`ask_prices;c`ask_sizes]);
     .qunit.assertEquals[c`bid;"f"$bids;"bid is the first bid level where it is a price, null where the side is withdrawn"];
     .qunit.assertEquals[c`ask;"f"$asks;"ask likewise, and a zero-size level is no price"];
-    / the pointer: the latest row of the row's (sym; source) run at or before it with both sides, null where none
+    / the pointer: the latest row of the row's (sym; venue) run at or before it with both sides, null where none
     pass:(not null c`bid) & not null c`ask;
-    want:{[c;pass;i] w:where pass & ((c`sym)=c[`sym] i) & ((c`source)=c[`source] i) & (til count c`sym)<=i; $[count w; last w; 0N]}[c;pass] each til n;
+    want:{[c;pass;i] w:where pass & ((c`sym)=c[`sym] i) & ((c`venue)=c[`venue] i) & (til count c`sym)<=i; $[count w; last w; 0N]}[c;pass] each til n;
     .qunit.assertEquals[c`two_sided_rid;want;"each row points at the latest passing row of its run, null where none has passed yet"];
     .qunit.assertTrue[(any null want) and any not null want;"the fixture has runs that start failing and recover"];
     .qunit.assertTrue[any null c`bid;"the fixture holds a withdrawn bid"];

@@ -602,13 +602,13 @@ needs the rejects, the cancels and the requests still open.
   | ---                        | ---                                                                                                       |
   | `time`                     | the plant's receipt of the normalized row; never an event time                                            |
   | `source_time`              | when the source says the event happened; the rolling job's event time                                     |
-  | `source`                   | the feed: the scope of `request_id`                                                                       |
-  | `request_id`               | the source's id of one request attempt, unique within `source`; a retry is a new request with a new id    |
+  | `oms`                      | the feed: the scope of `request_id`                                                                       |
+  | `request_id`               | the source's id of one request attempt, unique within `oms`; a retry is a new request with a new id       |
   | `source_status`            | the source's own code, verbatim                                                                           |
   | `outcome`                  | `filled`, `rejected`, `cancelled` (the request ended), `unresolved` (a non-terminal update), `unmapped`   |
   | `book`, `product`, `venue` | grouping dimensions, null where the source gives none; a venue is never inferred                          |
 
-Identity is the pair (`source`; `request_id`), two columns rather than a joined
+Identity is the pair (`oms`; `request_id`), two columns rather than a joined
 string, so ids of two sources cannot collide.
 
 **Counting policy.** One counted observation is one REQUEST, once, at its latest

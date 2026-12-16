@@ -122,7 +122,7 @@
 / PARAMETERISED COMBINES: name -> a dictionary of `reads`, `defaults`, `check` and `fn`. A plain combine above is {[tid;px;n]} and
 / knows nothing but the prices; one that weights venues needs to know WHICH venue each book is, and one that reads traded volume
 / needs the instant and the sym too. So it declares them, as a transform declares its columns (`needs`): `reads` is a subset of
-/ `source` (the book's venue), `sym` and `at` (the instant the book was matched to, offset already applied), and `fold` hands the
+/ `venue` (the book's venue), `sym` and `at` (the instant the book was matched to, offset already applied), and `fold` hands the
 / combine px with exactly those columns beside bid, ask and w. `defaults` is the combine's parameter dictionary, completed by a
 / variant's `params` beside its transform's (a key may belong to one only); `check` is {[who;params]} and refuses a parameter set
 / in words; `fn` is {[tid;px;n;params]} and returns what a plain combine does. The names are the DECLARED order's own: the market
@@ -132,15 +132,15 @@
 
 / Register a parameterised combine.
 / @param name the combine's name
-/ @param reads what its px carries beyond bid, ask and w: a subset of `source`sym`at
+/ @param reads what its px carries beyond bid, ask and w: a subset of `venue`sym`at
 / @param defaults the parameter dictionary (symbol keys); a variant may override a key, never add one
 / @param check {[who;params]} that throws a refusal naming who when the completed parameters are not acceptable
 / @param fn {[tid;px;n;params]} returning a table bid, ask, mid of n rows
 / @return name
-/ @throws error when reads names anything but source, sym and at, or the defaults are not a symbol-keyed dictionary
+/ @throws error when reads names anything but venue, sym and at, or the defaults are not a symbol-keyed dictionary
 / @eg .qetl.reference.add_combine[`eg_best;`symbol$();(`symbol$())!();{[who;params] ::};{[tid;px;n;params] .qetl.reference.combines[`best][tid;px;n]}]  ->  `eg_best
 .qetl.reference.add_combine:{[name;reads;defaults;check;fn]
-    if[count bad:(),reads except `source`sym`at; '"reference: combine ",string[name]," reads ",(", " sv string bad),", which a combine is never given - it may read source, sym and at"];
+    if[count bad:(),reads except `venue`sym`at; '"reference: combine ",string[name]," reads ",(", " sv string bad),", which a combine is never given - it may read venue, sym and at"];
     if[not (99h=type defaults) and 11h=abs type key defaults; '"reference: a combine's defaults must be a dictionary of symbol to value"];
     spec:`reads`defaults`check`fn!((),reads;defaults;check;fn);
     / a plain or ladder combine of the name is replaced too: it is held in combines, not in combine_specs
@@ -249,15 +249,15 @@
 / The books a variant matches: for each target (sym; time), every source the sym has contributes the latest book at
 / or before the time shifted by the variant's offset, if it is no staler than the variant allows. The SELECT of a
 / variant, and all of it that touches the table: one as-of search against its columns, no sort and no copy. The table
-/ must be arranged (mapped_books.q), and a (sym; source) is on one clock.
+/ must be arranged (mapped_books.q), and a (sym; venue) is on one clock.
 / @param def a variant's definition
-/ @param tob the top-of-book table: sym, source, source_time, bid, ask, clock (and rid); arranged
+/ @param tob the top-of-book table: sym, venue, source_time, bid, ask, clock (and rid); arranged
 / @param max_age the spec's reference age limit, used where the variant's stale is `spec
 / @param syms the sym of each target, null where there is none
 / @param times the instant of each target
 / @param clocks the clock of each target
-/ @return table tid, sym, source, source_time, tclock, quoted, bid, ask, clock (and rid) - one row per matched book, tid the index of its target - or () when nothing could be asked
-/ @eg count .qetl.reference.chosen[.qetl.reference.def `best_top;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]  ->  0
+/ @return table tid, sym, venue, source_time, tclock, quoted, bid, ask, clock (and rid) - one row per matched book, tid the index of its target - or () when nothing could be asked
+/ @eg count .qetl.reference.chosen[.qetl.reference.def `best_top;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]  ->  0
 .qetl.reference.chosen:{[def;tob;max_age;syms;times;clocks]
     if[(::)~.qetl.reference.memo; :.qetl.reference.chosen_run[def;tob;max_age;syms;times;clocks]];
     / inside `shared`: variants whose SELECT is the same (best_top and median_top differ only in the combine) share one search
@@ -316,7 +316,7 @@
         reads:(first .qetl.reference.combine_specs def`combine)`reads;
         o:.qetl.mapped.market_order[];
         / the books carry the declared order's names: the second column is the venue, the last the instant
-        given:`source`sym`at!(o 1;o 0;last o);
+        given:`venue`sym`at!(o 1;o 0;last o);
         rows:rows,'flip reads!j given reads;
         fn:(first .qetl.reference.combine_specs def`combine)`fn;
         comb:fn[;;;def`params]];
@@ -331,13 +331,13 @@
 / that reads depth needs the table to carry the ladders and a `rid` that is the row's own index (the slice
 / .qetl.variant builds), and is run over the whole table, which is in memory by construction.
 / @param variant a registered variant's name
-/ @param tob the top-of-book table: sym, source, source_time, bid, ask, clock; arranged
+/ @param tob the top-of-book table: sym, venue, source_time, bid, ask, clock; arranged
 / @param max_age the spec's reference age limit, used where the variant's stale is `spec
 / @param syms the sym of each target, null where there is none
 / @param times the instant of each target
 / @param clocks the clock of each target
 / @return `same`any!(table bid, ask, mid; table bid, ask, mid), one row per target
-/ @eg .qetl.reference.at[`best_top;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]`same  ->  ([] bid:enlist 0n; ask:enlist 0n; mid:enlist 0n)
+/ @eg .qetl.reference.at[`best_top;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]`same  ->  ([] bid:enlist 0n; ask:enlist 0n; mid:enlist 0n)
 .qetl.reference.at:{[variant;tob;max_age;syms;times;clocks]
     .qetl.reference.priced[variant;.qetl.reference.def variant;tob;max_age;syms;times;clocks]}
 
@@ -345,14 +345,14 @@
 / road a reference policy's rule (reference_policy.q, #2996) is priced by too, so a rule is never a second pricing path.
 / @param label the name a refusal names (the variant, or a policy's rule)
 / @param def a definition as `complete` returns it
-/ @param tob the top-of-book table: sym, source, source_time, bid, ask, clock; arranged
+/ @param tob the top-of-book table: sym, venue, source_time, bid, ask, clock; arranged
 / @param max_age the spec's reference age limit, used where the definition's stale is `spec
 / @param syms the sym of each target, null where there is none
 / @param times the instant of each target
 / @param clocks the clock of each target
 / @return `same`any!(table bid, ask, mid; table bid, ask, mid), one row per target
 / @throws error when the transform reads depth and tob is not a slice
-/ @eg (.qetl.reference.priced[`eg;.qetl.reference.def `best_top;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]`same)`mid  ->  enlist 0n
+/ @eg (.qetl.reference.priced[`eg;.qetl.reference.def `best_top;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]`same)`mid  ->  enlist 0n
 .qetl.reference.priced:{[label;def;tob;max_age;syms;times;clocks]
     n:count syms;
     none:([] bid:n#0n; ask:n#0n; mid:n#0n);
@@ -364,23 +364,23 @@
     px:$[deep; (t[`fn][books;def`params]) j`rid; t[`fn][j;def`params]];
     .qetl.reference.folded[def;j;px;n]}
 
-/ One source's book at each instant, for a conversion rate: no combine, the source is named. The latest book
-/ of (sym; source) at or before the time, no older than max_age, with both sides a price.
+/ One venue's book at each instant, for a conversion rate: no combine, the venue is named. The latest book
+/ of (sym; venue) at or before the time, no older than max_age, with both sides a price.
 / @param tob the top-of-book table, arranged
 / @param max_age the oldest the book may be
-/ @param src the source
+/ @param venue the venue
 / @param sy the sym
 / @param times the instants
 / @param clocks the clock of each instant, or () to accept a book on any clock
 / @return table quoted, bid, ask, live: the book's own time, its sides, and whether it counts
-/ @eg count .qetl.reference.book_at[0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;`a;`EURUSD;enlist 2026.09.17D10:00:00;()]  ->  1
-.qetl.reference.book_at:{[tob;max_age;src;sy;times;clocks]
+/ @eg count .qetl.reference.book_at[0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;`a;`EURUSD;enlist 2026.09.17D10:00:00;()]  ->  1
+.qetl.reference.book_at:{[tob;max_age;venue;sy;times;clocks]
     k:count times;
     if[0=count tob; :([] quoted:k#0Np; bid:k#0n; ask:k#0n; live:k#0b)];
     o:.qetl.mapped.market_order[];
     .qetl.mapped.require_arranged[`reference;o;tob];
     ks:-1_o;
-    j:.qetl.mapped.asof[o;tob;flip (ks,last o)!(k#sy;k#src;times)];
+    j:.qetl.mapped.asof[o;tob;flip (ks,last o)!(k#sy;k#venue;times)];
     ok:(not null j`quoted) & (max_age>=times-j`quoted) & (not null j`bid) & not null j`ask;
     if[count clocks; ok:ok & (j`clock)=clocks];
     ([] quoted:j`quoted; bid:j`bid; ask:j`ask; live:ok)}

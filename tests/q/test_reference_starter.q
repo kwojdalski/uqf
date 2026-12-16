@@ -9,7 +9,7 @@
 / Adding a variant takes a declaration and a test like these: the last test here does exactly that, with nothing else changed.
 
 .qt.qetl.reference.starter.books:{[]
-    .qetl.variant.slice ([] sym:2#`EURUSD; source:`a`b; source_time:2#2026.09.17D10:00:00; bid:1.0 1.2; ask:2.0 2.2; clock:2#`venue;
+    .qetl.variant.slice ([] sym:2#`EURUSD; venue:`a`b; source_time:2#2026.09.17D10:00:00; bid:1.0 1.2; ask:2.0 2.2; clock:2#`venue;
         bid_prices:(1.0 0.9;1.2 1.1); bid_sizes:(100 200f;300 100f); ask_prices:(2.0 2.1;2.2 2.3); ask_sizes:(100 100f;100 100f))}
 
 / One variant's price at 10:00:01, on the target's own clock: a dictionary bid, ask, mid.
@@ -67,7 +67,7 @@
 
 .qt.qetl.reference.starter.test_asking_for_more_levels_than_the_book_has_does_not_wrap_around:{[t]
     / one level each side; n 3 must price the one level it has, not repeat it into three (3#1 2 is 1 2 1)
-    one:.qetl.variant.slice ([] sym:enlist `EURUSD; source:enlist `a; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1.0; ask:enlist 2.0; clock:enlist `venue;
+    one:.qetl.variant.slice ([] sym:enlist `EURUSD; venue:enlist `a; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1.0; ask:enlist 2.0; clock:enlist `venue;
         bid_prices:enlist enlist 1.0; bid_sizes:enlist enlist 100f; ask_prices:enlist enlist 2.0; ask_sizes:enlist enlist 300f);
     r:(.qetl.reference.at[`depth3_wmean;one;0Wn;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue])`same;
     .qunit.assertEquals[(first r`bid;first r`ask);(1.0;2.0);"the levels there are, each at its own price"]};
@@ -81,7 +81,7 @@
     .qunit.assertEquals[((.qetl.reference.describe `micro_median)`params);(`symbol$())!();"a transform without parameters records none"]};
 
 .qt.qetl.reference.starter.test_a_depth_variant_refuses_books_that_are_not_a_slice:{[t]
-    flat:.qetl.mapped.arrange[`market_data] ([] sym:enlist `EURUSD; source:enlist `a; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1.0; ask:enlist 2.0; clock:enlist `venue);
+    flat:.qetl.mapped.arrange[`market_data] ([] sym:enlist `EURUSD; venue:enlist `a; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1.0; ask:enlist 2.0; clock:enlist `venue);
     r:@[{.qetl.reference.at[`micro_median;x;0Wn;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue]};flat;{[e] e}];
     .qunit.assertTrue[r like "reference: micro_median reads bid, ask, bid_sizes, ask_sizes, so the books must carry*";"naming the variant and what is missing"]};
 
@@ -97,7 +97,7 @@
 
 .qt.qetl.reference.starter.median_at:{[bids;asks]
     n:count bids;
-    r:(.qetl.reference.at[`median_top;.qetl.mapped.arrange[`market_data] ([] sym:n#`EURUSD; source:`$'(n#"abcdefgh"); source_time:n#2026.09.17D10:00:00; bid:bids; ask:asks; clock:n#`venue);0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue])`same;
+    r:(.qetl.reference.at[`median_top;.qetl.mapped.arrange[`market_data] ([] sym:n#`EURUSD; venue:`$'(n#"abcdefgh"); source_time:n#2026.09.17D10:00:00; bid:bids; ask:asks; clock:n#`venue);0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue])`same;
     `bid`ask`mid!first each r`bid`ask`mid}
 
 .qt.qetl.reference.starter.test_the_median_counts_only_live_values_odd_even_and_all_null:{[t]
@@ -121,7 +121,7 @@
 
 .qt.qetl.reference.starter.test_micro_median_skips_a_venue_with_no_sizes:{[t]
     t0:2026.09.17D10:00:00;
-    buf:([] sym:3#`EURUSD; source:`a`b`c; source_time:3#t0; bid:1.0 1.2 1.1; ask:2.0 2.2 2.1; clock:3#`venue;
+    buf:([] sym:3#`EURUSD; venue:`a`b`c; source_time:3#t0; bid:1.0 1.2 1.1; ask:2.0 2.2 2.1; clock:3#`venue;
         bid_prices:(enlist 1.0;enlist 1.2;`float$()); bid_sizes:(enlist 100f;enlist 100f;`float$());
         ask_prices:(enlist 2.0;enlist 2.2;`float$()); ask_sizes:(enlist 100f;enlist 300f;`float$()));
     r:((.qetl.variant.live[enlist `micro_median;buf;0D00:00:05;enlist `EURUSD;enlist t0+0D00:00:01;enlist `venue])`micro_median)`same;

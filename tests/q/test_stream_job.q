@@ -524,7 +524,7 @@
     t0:.qt.qetl.job.stream.d[0];
     sym:`$"BTC-USDT";
     / a venue-clock book a second before the fill (t0 reads strictly before it) and a closing one past the furthest horizon, so the reference covers both
-    .qpipe.job.crypto_markout.on_batch[`market_data;([] time:2#t0; source_time:(t0-0D00:00:01),t0+0D00:00:11; sym:2#sym; source:2#`a; market:2#`crypto;
+    .qpipe.job.crypto_markout.on_batch[`market_data;([] time:2#t0; source_time:(t0-0D00:00:01),t0+0D00:00:11; sym:2#sym; venue:2#`a; market:2#`crypto;
         bid_prices:2#enlist enlist 62000f; bid_sizes:2#enlist enlist 1f; ask_prices:2#enlist enlist 62010f; ask_sizes:2#enlist enlist 1f; clock:2#`venue; bid:2#62000f; ask:2#62010f; rid:2#0N)];
     .qpipe.job.crypto_markout.on_batch[`executions;([] time:enlist t0; source_time:enlist t0; sym:enlist sym; venue:enlist `a; side:enlist 1;
         size:enlist 0.5; price:enlist 62000f; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist "f1"; book:enlist `; product:enlist `; clock:enlist `venue)]}
@@ -661,7 +661,7 @@
 
 / A one-level book whose touch IS `mid` on both sides, so its level-0 mid is
 / exactly `mid` rather than a float sum's nearest neighbour.
-.qt.qetl.job.stream.a_book:{[s;mid] ([] time:enlist .qt.qetl.job.stream.d 0; sym:enlist s; source:enlist `UQFFX; market:enlist `fx; source_time:enlist .qt.qetl.job.stream.d 0;
+.qt.qetl.job.stream.a_book:{[s;mid] ([] time:enlist .qt.qetl.job.stream.d 0; sym:enlist s; venue:enlist `UQFFX; market:enlist `fx; source_time:enlist .qt.qetl.job.stream.d 0;
     bid_prices:enlist enlist mid; bid_sizes:enlist enlist 1e6;
     ask_prices:enlist enlist mid; ask_sizes:enlist enlist 1e6)}
 
@@ -1992,7 +1992,7 @@
 
 .qt.qetl.job.stream.test_market_data_check_names_crossed_rows:{[t]
     t0:2026.09.19D10:00:00.000000000;
-    book:{[s;ts;b;a] ([] sym:enlist s; source:enlist `LP_A; market:enlist `fx; source_time:enlist ts;
+    book:{[s;ts;b;a] ([] sym:enlist s; venue:enlist `LP_A; market:enlist `fx; source_time:enlist ts;
         bid_prices:enlist enlist b; bid_sizes:enlist enlist 1e6; ask_prices:enlist enlist a; ask_sizes:enlist enlist 1e6; clock:enlist `receipt)};
     rows:raze (book[`EURUSD;t0;1.1;1.2];book[`GBPUSD;t0;1.3;1.2];book[`USDJPY;t0-0D00:10;150.0;150.1]);
     f:.qpipe.job.market_data.check rows;
@@ -2017,7 +2017,7 @@
         .qetl.job.stream.wire[`market_data;{[t;x] .qt.qetl.job.stream.md_pubs,:enlist x; count x}];
         h:.qetl.job.stream.handler `market_data;
         {[h;x] h[`crypto_book;x]}[h] each msgs;
-        r:raze {x`source} each .qt.qetl.job.stream.md_pubs;
+        r:raze {x`venue} each .qt.qetl.job.stream.md_pubs;
         .qetl.job.stream.reset `market_data;
         r};
     keep:.qpipe.job.market_data.publish;
@@ -2032,7 +2032,7 @@
 / future, are failures there and withheld under on_fail `drop.
 .qt.qetl.job.stream.test_market_data_check_names_bad_levels_and_future_stamps:{[t]
     now:.z.p;
-    book:{[b;bs;ts] ([] sym:enlist `EURUSD; source:enlist `LP_A; market:enlist `fx; source_time:enlist ts;
+    book:{[b;bs;ts] ([] sym:enlist `EURUSD; venue:enlist `LP_A; market:enlist `fx; source_time:enlist ts;
         bid_prices:enlist b; bid_sizes:enlist bs; ask_prices:enlist enlist 1.12; ask_sizes:enlist enlist 1e6; clock:enlist `receipt)};
     rows:raze (book[enlist 1.10;enlist 1e6;now];book[enlist 0w;enlist 1e6;now];book[enlist 1.10;enlist 0f;now];
         book[`float$();`float$();now];book[enlist 1.10;enlist 1e6;now+0D00:01]);
@@ -2048,13 +2048,13 @@
 / null source - is withheld here, or superbook throws and drops the batch.
 .qt.qetl.job.stream.test_market_data_check_withholds_uneven_ladders_and_null_sources:{[t]
     now:.z.p;
-    book:{[s;v;b;bs;ts] ([] sym:enlist s; source:enlist v; market:enlist `fx; source_time:enlist ts;
+    book:{[s;v;b;bs;ts] ([] sym:enlist s; venue:enlist v; market:enlist `fx; source_time:enlist ts;
         bid_prices:enlist b; bid_sizes:enlist bs; ask_prices:enlist enlist 1.12; ask_sizes:enlist enlist 1e6; clock:enlist `receipt)};
     rows:raze (book[`GBPUSD;`LP_A;1.25 1.24;1e6 2e6;now];book[`EURUSD;`LP_A;1.1 1.09;enlist 1e6;now];
         book[`EURUSD;`;enlist 1.1;enlist 1e6;now]);
     f:select from .qpipe.job.market_data.check rows where check=`malformed_book;
     .qunit.assertEquals[f`row;1 2;"uneven ladders and a null source are withheld; the good book is not"];
-    .qunit.assertEquals[f`detail;("a price ladder and its size ladder differ in length";"the source is null");"each says why"]};
+    .qunit.assertEquals[f`detail;("a price ladder and its size ladder differ in length";"the venue is null");"each says why"]};
 
 / #2883: a crypto book with no venue stamp is published on the receipt clock
 / at the plant's time, as a crypto fill is; a book with a null sym or
@@ -2071,7 +2071,7 @@
 
 .qt.qetl.job.stream.test_market_data_check_withholds_a_book_with_no_sym_or_time:{[t]
     now:.z.p;
-    book:{[s;ts] ([] sym:enlist s; source:enlist `binance_spot; market:enlist `crypto; source_time:enlist ts;
+    book:{[s;ts] ([] sym:enlist s; venue:enlist `binance_spot; market:enlist `crypto; source_time:enlist ts;
         bid_prices:enlist enlist 100f; bid_sizes:enlist enlist 1f; ask_prices:enlist enlist 101f; ask_sizes:enlist enlist 1f; clock:enlist `venue)};
     rows:raze (book[`$"BTC-USDT";now];book[`;now];book[`$"BTC-USDT";0Np]);
     f:select from .qpipe.job.market_data.check rows where check=`malformed_book;
@@ -2114,7 +2114,7 @@
 / in its batch (it once set a stale reference; #2456 removed the reference).
 .qt.qetl.job.stream.test_market_data_check_stale_reference_ignores_future_rows:{[t]
     now:.z.p;
-    book:{[s;v;ts] ([] sym:enlist s; source:enlist v; market:enlist `fx; source_time:enlist ts;
+    book:{[s;v;ts] ([] sym:enlist s; venue:enlist v; market:enlist `fx; source_time:enlist ts;
         bid_prices:enlist enlist 1.1; bid_sizes:enlist enlist 1e6; ask_prices:enlist enlist 1.2; ask_sizes:enlist enlist 1e6; clock:enlist `receipt)};
     rows:raze (book[`EURUSD;`LP_A;now];book[`GBPUSD;`LP_A;now];book[`USDJPY;`LP_A;now];
         book[`EURUSD;`LP_B;now+0D00:10]);
@@ -2136,7 +2136,7 @@
     `.qpipe.job.superbook.max_clock_lead set 0D00:00:01;
     `.qpipe.job.superbook.books set 0#.qpipe.job.superbook.books;
     .qetl.job.stream.wire[`superbook;{[t;x]}];
-    row:([] sym:enlist `EURUSD; source:enlist `LP_A; market:enlist `fx; source_time:enlist .z.p+0D00:00:00.600;
+    row:([] sym:enlist `EURUSD; venue:enlist `LP_A; market:enlist `fx; source_time:enlist .z.p+0D00:00:00.600;
         bid_prices:enlist enlist 1.10; bid_sizes:enlist enlist 1e6; ask_prices:enlist enlist 1.12; ask_sizes:enlist enlist 1e6; clock:enlist `receipt);
     r:@[{.qpipe.job.superbook.on_batch[`market_data;x]; count .qpipe.job.superbook.books};row;{x}];
     refused:count .qpipe.job.market_data.check row;

@@ -291,7 +291,7 @@ def test_a_copied_table_keeps_its_whole_shape_through_two_cycles(tmp_path, q_bin
         assert shape(once[f"c1_{table}"]) == want, table
         assert shape(twice[f"c2_{table}"]) == want, table
     # What the sources hold, so the comparison above is not of two empties.
-    assert sources["market_data"].sorting == (("sym", "p"), ("source", ""), ("source_time", ""))
+    assert sources["market_data"].sorting == (("sym", "p"), ("venue", ""), ("source_time", ""))
     assert sources["trades"].sorting == (("sym", "p"),)
     assert sources["kafka_message"].nested == {"msg_key": "C", "payload": "C"}
     assert sources["config_change"].nested == {"old": " ", "new": " "}

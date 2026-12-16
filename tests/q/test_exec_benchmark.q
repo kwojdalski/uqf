@@ -9,12 +9,12 @@
 .qt.qpipe.transform.exec_benchmark.books:{[]
     n:121;
     mid:100f+0.01*n#0 1 2 1 0 -1 0 1 3 2;
-    ([] source_time:.qt.qpipe.transform.exec_benchmark.t0+1000000000*til n; sym:n#`X; source:n#`V1; bid:mid-0.005; ask:mid+0.005; clock:n#`venue)}
+    ([] source_time:.qt.qpipe.transform.exec_benchmark.t0+1000000000*til n; sym:n#`X; venue:n#`V1; bid:mid-0.005; ask:mid+0.005; clock:n#`venue)}
 
 / The library's vocabulary for the same books.
 .qt.qpipe.transform.exec_benchmark.book:{[]
     b:.qt.qpipe.transform.exec_benchmark.books[];
-    select time:source_time, sym, venue:source, mid:0.5*(bid+ask), bid, ask, bid_size:0n, ask_size:0n from b}
+    select time:source_time, sym, venue:venue, mid:0.5*(bid+ask), bid, ask, bid_size:0n, ask_size:0n from b}
 
 / Three prints: a buy, a sell, and one whose aggressor the venue did not report.
 .qt.qpipe.transform.exec_benchmark.prints:{[]
@@ -128,7 +128,7 @@
 / trade against different books. They are put in venue order.
 .qt.qpipe.transform.exec_benchmark.test_books_of_one_instant_are_read_in_venue_order_whatever_their_arrival:{[t]
     t0:.qt.qpipe.transform.exec_benchmark.t0;
-    b:([] source_time:2#t0; sym:2#`X; source:`V2`V1; bid:100 101f; ask:100.01 101.01; clock:2#`venue);
+    b:([] source_time:2#t0; sym:2#`X; venue:`V2`V1; bid:100 101f; ask:100.01 101.01; clock:2#`venue);
     .qunit.assertEquals[.qpipe.transform.exec_benchmark.book_of b;.qpipe.transform.exec_benchmark.book_of reverse b;"the same books whichever arrived first"];
     .qunit.assertEquals[exec venue from .qpipe.transform.exec_benchmark.book_of b;`V1`V2;"in venue order"];
     p:([] source_time:enlist t0+1000000000; venue:enlist `V1; sym:enlist `X; side:enlist 1; price:enlist 101.02; size:enlist 1f; trade_id:enlist "p1");

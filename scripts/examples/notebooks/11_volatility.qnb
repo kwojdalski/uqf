@@ -122,7 +122,7 @@
   {
    "kind": "code",
    "source": [
-    "books:([] source_time:t0+1000000000*til n; sym:n#`X; source:n#`LP_A; bid_prices:enlist each mid-0.05; bid_sizes:enlist each n#1e6;",
+    "books:([] source_time:t0+1000000000*til n; sym:n#`X; venue:n#`LP_A; bid_prices:enlist each mid-0.05; bid_sizes:enlist each n#1e6;",
     "    ask_prices:enlist each mid+0.05; ask_sizes:enlist each n#2e6);",
     "rows:update window:0D00:05, as_of:t0+0D00:05, inside:1b from books;",
     "published:.qpipe.transform.vol_measure.book_stats rows;",
@@ -138,7 +138,7 @@
    "source": [
     "## The job adds no arithmetic",
     "",
-    "`vol_measure1` is a rolling job over `market_data`: every 30 seconds it publishes, per source, every book, bar and cross measure over the last 30 seconds, 5 minutes and hour. Its statistic is `.qpipe.transform.vol_measure.book_stats`, which cuts the rolling kind's rows to the same window this notebook built, hands bars to the measures that read bars, and calls `.qf.mkt.vol_measure`. A twin, `hdb_vol_measure_backfill`, re-derives any hour from the HDB with the same function; `tests/q/test_hdb_vol_measure_backfill.q` holds the two to the same rows.",
+    "`vol_measure1` is a rolling job over `market_data`: every 30 seconds it publishes, per venue, every book, bar and cross measure over the last 30 seconds, 5 minutes and hour. Its statistic is `.qpipe.transform.vol_measure.book_stats`, which cuts the rolling kind's rows to the same window this notebook built, hands bars to the measures that read bars, and calls `.qf.mkt.vol_measure`. A twin, `hdb_vol_measure_backfill`, re-derives any hour from the HDB with the same function; `tests/q/test_hdb_vol_measure_backfill.q` holds the two to the same rows.",
     "",
     "Here the 120 books go through the job's statistic as one 5-minute window ending at 10:05:00, and each published value is compared with the dispatcher's on the same window."
    ]

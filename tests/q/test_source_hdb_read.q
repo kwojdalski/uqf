@@ -26,7 +26,7 @@
     keep:@[get;`sym;{[e] `symbol$()}];
     `sym set `symbol$();
     {[root;b;dt]
-        p:`sym`source`source_time xasc select from b where dt=`date$time;
+        p:`sym`venue`source_time xasc select from b where dt=`date$time;
         p:`time xcols p;
         .Q.dd[root;dt,`market_data`] set .Q.en[root;p];
         @[.Q.dd[root;dt,`market_data];`sym;`p#]}[root;b] each asc distinct `date$b`time;
@@ -177,7 +177,7 @@
     .qunit.assertEquals[(live;h);(1b;hsym `$.qt.qetl.source.hdb_read.dir[]);"live, its handle the HDB's directory: no process opened"];
     .qunit.assertEquals[r`state;`completed;"completed"];
     want:.qpipe.job.hdb_book_liquidity_1m_backfill.minutes .qpipe.source.hdb_market_data.fixture[];
-    .qunit.assertEquals[`sym`source`req_size`bar_start xasc value `book_liquidity_1m;`sym`source`req_size`bar_start xasc want;
+    .qunit.assertEquals[`sym`venue`req_size`bar_start xasc value `book_liquidity_1m;`sym`venue`req_size`bar_start xasc want;
         "the minutes the live calculation gives the same books"]};
 
 / --- the mapped readers from the files: hdb_reference_price ---------------------------------------------------
@@ -186,7 +186,7 @@
 .qt.qetl.source.hdb_read.at:{[sec] 2026.09.19D10:00:00+"n"$1000000000*sec}
 .qt.qetl.source.hdb_read.refmarket:{[]
     n:6;
-    ([] sym:n#`BTC; source:`x`y`x`y`x`y; source_time:.qt.qetl.source.hdb_read.at 1 2 4 6 7 9; market:n#`crypto;
+    ([] sym:n#`BTC; venue:`x`y`x`y`x`y; source_time:.qt.qetl.source.hdb_read.at 1 2 4 6 7 9; market:n#`crypto;
         bid:100 101 102 99 100 98f; ask:102 103 104 101 102 100f; clock:n#`venue)}
 
 / The stand-in market_data written as the HDB's partitions: sorted by its order, p# on sym, enumerated against the HDB's own sym.
@@ -256,7 +256,7 @@
     r:.qpipe.job.hdb_book_liquidity_1m_backfill.run[];
     .qpipe.job.hdb_book_liquidity_1m_backfill.cleanup[];
     setenv[`UQF_SOURCE_CRED_HDB;""];
-    (r`state;`sym`source`req_size`bar_start xasc value `book_liquidity_1m)}
+    (r`state;`sym`venue`req_size`bar_start xasc value `book_liquidity_1m)}
 
 .qt.qetl.source.hdb_read.test_a_backfill_from_the_files_holds_no_read_claim_while_it_writes:{[t]
     root:.qt.qetl.source.hdb_read.root;

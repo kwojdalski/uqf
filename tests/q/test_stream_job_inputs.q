@@ -98,7 +98,7 @@
 / last_value then threw on the whole batch, its good books included.
 .qt.qetl.job.stream.inputs.test_market_data_withholds_a_market_with_no_pricing_rule:{[t]
     t0:.qt.qetl.job.stream.inputs.t0;
-    md:.qetl.plant.with_flat ([] sym:`EURUSD`US10Y; source:`LP_A`BROKER; market:`fx`rates; source_time:2#t0;
+    md:.qetl.plant.with_flat ([] sym:`EURUSD`US10Y; venue:`LP_A`BROKER; market:`fx`rates; source_time:2#t0;
         bid_prices:(enlist 1.1;enlist 98.5); bid_sizes:2#enlist enlist 1e6; ask_prices:(enlist 1.1002;enlist 98.6); ask_sizes:2#enlist enlist 1e6; clock:2#`receipt);
     f:.qpipe.job.market_data.check md;
     .qunit.assertEquals[exec check from f;enlist `unpriced_market;"one failure"];

@@ -247,7 +247,7 @@
 .qpipe.transform.eq_markout_outputs.executions_in:.qetl.plant.columns[`executions;`source_time`venue`sym`side`size`price`fill_id`clock]
 
 / The market_data columns scoring reads: the books, one row per snapshot, and the clock each is stamped on.
-.qpipe.transform.eq_markout_outputs.market_data_in:.qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock]
+.qpipe.transform.eq_markout_outputs.market_data_in:.qetl.plant.columns[`market_data;`source_time`sym`venue`bid`ask`clock]
 
 / The live output: the plant table, without `time`.
 .qpipe.transform.eq_markout_outputs.out:.qetl.plant.published `eq_markout
@@ -291,7 +291,7 @@
 / fill stamped outside the session calendar (calendar_floor to calendar_horizon), which scoring refuses.
 / @param x a batch of executions or of market_data
 / @return a boolean per row
-/ @eg .qpipe.transform.eq_markout_outputs.keep[([] sym:`AAPL`AAPL; source:`XNAS`a)]  ->  10b
+/ @eg .qpipe.transform.eq_markout_outputs.keep[([] sym:`AAPL`AAPL; venue:`XNAS`a)]  ->  10b
 .qpipe.transform.eq_markout_outputs.keep:{[x]
     dom:.qpipe.transform.eq_domain.domain;
     spec:.qpipe.transform.markout_core.validate[dom;.qpipe.transform.eq_markout_outputs.job_spec];
@@ -299,7 +299,7 @@
     / venue stamp lost on the way, among them - so it is never queued (#3149)
     if[`fill_id in cols x; :(null .qpipe.transform.markout_core.why[dom;spec;x]) and .qetl.venue.in_market[`equity;x`venue] and
         (`date$x`source_time) within (.qpipe.transform.eq_markout_outputs.calendar_floor;.qpipe.transform.eq_markout_outputs.calendar_horizon)];
-    .qetl.venue.in_market[`equity;x`source]}
+    .qetl.venue.in_market[`equity;x`venue]}
 
 / Each pending fill's legs: the reference keys readiness waits on - its symbol, and the
 / conversion pair when the spec reads a rate from a book (it does not).
@@ -361,7 +361,7 @@
 / @private
 .qpipe.transform.eq_markout_outputs.sample_books:{[]
     ([] source_time:2026.02.25D14:59:59 2026.02.25D15:00:03 2026.02.25D15:00:20 2026.02.25D15:00:50;
-        sym:4#`AAPL; source:4#`XNAS;
+        sym:4#`AAPL; venue:4#`XNAS;
         bid:271.25 271.5 271.75 272f;
         ask:271.5 271.75 272 272.25f;
         clock:4#`venue)}

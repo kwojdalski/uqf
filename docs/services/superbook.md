@@ -39,19 +39,19 @@ default. Ports are in the generated [process table](../reference/processes.md).
 
 ## Source contract
 
-`market_data` carries one **complete snapshot** per `(sym, source)`:
+`market_data` carries one **complete snapshot** per `(sym, venue)`:
 
   | Column                     | Meaning                                                    |
   | ---                        | ---                                                        |
   | `time`                     | Tickerplant receipt time of this normalized row            |
   | `sym`                      | Canonical BASEQUOTE pair, for example `EURUSD`             |
-  | `source`                   | Independent liquidity source, stable across reconnects     |
+  | `venue`                    | Independent liquidity venue, stable across reconnects      |
   | `source_time`              | Original quote timestamp in UTC                            |
   | `bid_prices`, `ask_prices` | Direct prices in quote currency per base unit              |
   | `bid_sizes`, `ask_sizes`   | Available **base-currency** quantities aligned with prices |
   | `clock`                    | Whose clock `source_time` is: `venue` or `receipt`         |
 
-`quote.src` becomes `source`; scalar prices and sizes become one-level vectors.
+`quote.src` becomes `venue`; scalar prices and sizes become one-level vectors.
 The existing single-publisher `fx_orderbook` demo feed is mapped to `UQFDEPTH`.
 These two feeds have no exchange event timestamp, so the adapter preserves their
 original plant receipt time as `source_time`, and say so with `clock = receipt`

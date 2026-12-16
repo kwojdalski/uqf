@@ -13,7 +13,7 @@
 / .
 / WHICH COLUMNS OF A TRADE PLAY WHICH PART is declared once, in `roles`, the way .qetl.mapped.roles declares it for the books: the
 / instrument, the venue and the as-of time of a trade, matched by POSITION to the declared sort's equality keys and as-of column. Nothing
-/ here names `source` or `sym` of the market.
+/ here names `venue` or `sym` of the market.
 / .
 / WHAT `attach` ADDS to the trade table, so a feature is a plain function of the trade table it already reads:
 /   book_age       how long before the trade the book in force (the newest strictly before it) was stamped; null when the trade's (instrument; venue) had none
@@ -58,7 +58,7 @@
 
 / market_data's declared sort: what a tape is arranged by, under whose names it comes. Needs the plant loaded.
 / @return the sort columns in order: the equality keys, then the as-of column
-/ @eg .qetl.segment.market.order[]  ->  `sym`source`source_time
+/ @eg .qetl.segment.market.order[]  ->  `sym`venue`source_time
 .qetl.segment.market.order:{[] .qetl.mapped.order_of `market_data}
 
 / A tape with no book, typed.

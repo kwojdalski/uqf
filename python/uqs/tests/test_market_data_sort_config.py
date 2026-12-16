@@ -1,6 +1,6 @@
 """How market_data is laid out at end of day, from the one declaration (#2288).
 
-src/etl/plant_tables.q declares market_data sorted by sym, source, source_time with p# on sym
+src/etl/plant_tables.q declares market_data sorted by sym, venue, source_time with p# on sym
 (`sorting`) and its row-number column (`rid`, `row_ids`). Three things act on that, and this
 holds them to it:
 
@@ -46,7 +46,7 @@ def test_market_data_declares_its_sort_rule():
     declared = {n: t.sorting for n, t in plant_metadata.load().own().items() if t.sorting}
     assert [list(t) for t in declared["market_data"]] == [
         ["sym", "p"],
-        ["source", ""],
+        ["venue", ""],
         ["source_time", ""],
     ]
 
@@ -109,18 +109,18 @@ dir:` sv db,`2026.01.01`market_data`;
 / arrival order, no attribute, the row number as the writer left it: null
 n:12;
 t0:2026.01.01D10:00:00;
-t:([] time:t0+1000000000*til n; sym:n#`b`a`c; source:n#`y`x;
+t:([] time:t0+1000000000*til n; sym:n#`b`a`c; venue:n#`y`x;
     source_time:t0+1000000000*n-til n; bid:n#1 0n 2; ask:n#0n 3 4 5f; rid:n#0N; two_sided_rid:n#0N);
 dir set .Q.en[db;t];
 .sort.sorttab (`market_data;enlist dir);
 r:get dir;
-s:select sym, source, source_time from r;
--1 "SORTED|",string s~`sym`source`source_time xasc s;
+s:select sym, venue, source_time from r;
+-1 "SORTED|",string s~`sym`venue`source_time xasc s;
 -1 "ATTR|",string attr r`sym;
 -1 "RID|",string (r`rid)~til n;
-/ a row's pointer: the latest row of its (sym; source) run at or before it with both sides (#3000)
+/ a row's pointer: the latest row of its (sym; venue) run at or before it with both sides (#3000)
 ok:(not null r`bid) & not null r`ask;
-near:{[r;i] ((r`sym)=r[`sym] i) & ((r`source)=r[`source] i) & (til count r)<=i};
+near:{[r;i] ((r`sym)=r[`sym] i) & ((r`venue)=r[`venue] i) & (til count r)<=i};
 want:{[r;ok;near;i] w:where ok & near[r;i]; $[count w; last w; 0N]}[r;ok;near] each til n;
 -1 "PTR|",string[(r`two_sided_rid)~want],"|",string[any null want],"|",string any not null want;
 / a table with no row-number column is sorted as before and nothing else is written
@@ -185,8 +185,8 @@ def hdb(q_binary, kdbx, tmp_path) -> Path:
 r:hsym `$getenv`HDB;
 n:2000;
 day:{[n;declared]
-    t:([] sym:n?`aa`bb`cc; source:n?`x`y`z; time:n?0D23:59; px:n#1.5);
-    t:$[declared; `sym`source`time xasc t; `sym`time xasc t];
+    t:([] sym:n?`aa`bb`cc; venue:n?`x`y`z; time:n?0D23:59; px:n#1.5);
+    t:$[declared; `sym`venue`time xasc t; `sym`time xasc t];
     $[declared; update `p#sym from t; t]}[n];
 put:{[r;d;t] (` sv r,(`$string d),`market_data`) set .Q.en[r] t};
 put[r;2026.01.01;day 1b];

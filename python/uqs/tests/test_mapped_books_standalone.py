@@ -27,10 +27,10 @@ syms:`EURUSD`GBPUSD;
 day:{[root;d]
     n:12;
     t:2026.01.02D00:00:00+1000000000*asc n?3600;
-    r:([] time:t; sym:n#syms; source:n#`a`b; market:n#`fx; source_time:t; clock:n#`venue;
+    r:([] time:t; sym:n#syms; venue:n#`a`b; market:n#`fx; source_time:t; clock:n#`venue;
         bid:1+0.001*til n; ask:2+0.001*til n);
     r:update bid_prices:{x,x-0.001}each bid, ask_prices:{x,x+0.001}each ask from r;
-    r:`sym`source`source_time xasc r;
+    r:`sym`venue`source_time xasc r;
     r:update rid:til count i from r;
     market_data::r;
     .Q.dpfts[root;d;`sym;`market_data;`sym]};
@@ -42,7 +42,7 @@ system "l ",getenv`MAPPED_DEPTH;
 system "l ",getenv`MAPPED_WINDOWS;
 p:([] sym:`EURUSD`GBPUSD; time:2#2026.01.02D00:30:00);
 / the HDB never loads the plant: the caller hands it market_data's declared sort
-o:`sym`source`source_time;
+o:`sym`venue`source_time;
 b:.qetl.mapped.tob_at`order`probes`read_from`skew`venues!(o;p;2026.01.01D00:00:00;1;`all);
 -1 "BOOKS|",string count b;
 -1 "ARRANGED|",$[0=count .qetl.mapped.arranged[o;b];"yes";"no"];

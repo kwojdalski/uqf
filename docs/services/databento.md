@@ -59,7 +59,7 @@ logged to `databento_feed.log`, never published with a null `sym`.
 
 **Equity books also reach `market_data`.** `databento1` maps each folded book
 onto the canonical `market_data` table as it publishes `eq_orderbook`: `market`
-is `equity`, `clock` is `venue`, `source` is `XNAS` (the dataset, declared as
+is `equity`, `clock` is `venue`, `venue` is `XNAS` (the dataset, declared as
 `.qpipe.job.eq_orderbook.market_source`) and `source_time` is the book's
 `ts_event`, never its receipt `time`. It lives in the bundle because the table
 it reads exists only with the bundle, so the core `marketdata1` cannot subscribe

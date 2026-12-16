@@ -20,7 +20,7 @@
 /      a multiple of 5 minutes (the rolling kind has one period per job, so the slower cadence is decided here, by the instant alone, and a twin
 /      reading the same instant decides the same);
 /   2. asks .qetl.venue.ladder_of what kind of ladder each book is, which REFUSES a source nobody declared rather than take it for additive;
-/   3. cuts each (sym; source) window with .qf.mkt.lob_book: the opening book (the newest at or before the window's start, which the rolling
+/   3. cuts each (sym; venue) window with .qf.mkt.lob_book: the opening book (the newest at or before the window's start, which the rolling
 /      kind's look-back offers) and every book up to the instant;
 /   4. expands the specs (below), computes each state feature's value per book ONCE over the longest due window (.qf.mkt.lob_series) and reduces
 /      it under every window's own start (.qf.mkt.lob_reduce); a flow or window feature is one .qf.mkt.lob_measure call on the window's own cut;
@@ -41,13 +41,13 @@
 .qpipe.source.hdb_lob_book.source_name:`hdb_lob_book
 
 / The ladders are float vectors per row: a general column, whose meta type is " ". `market` is what .qetl.venue.ladder_of reads with the source.
-.qpipe.source.hdb_lob_book.columns:`source_time`sym`source`market`bid_prices`bid_sizes`ask_prices`ask_sizes`time
+.qpipe.source.hdb_lob_book.columns:`source_time`sym`venue`market`bid_prices`bid_sizes`ask_prices`ask_sizes`time
 .qpipe.source.hdb_lob_book.types:"psss    p"
 
 .qpipe.source.hdb_lob_book.time_column:`source_time
 
-/ Two books of one (sym, source) can share a source_time, so this is not unique to a row; the worker writes by its own target_key.
-.qpipe.source.hdb_lob_book.row_key:`sym`source`source_time
+/ Two books of one (sym, venue) can share a source_time, so this is not unique to a row; the worker writes by its own target_key.
+.qpipe.source.hdb_lob_book.row_key:`sym`venue`source_time
 
 / The supporting input: the books before the window, read by the transform as `books_before`.
 .qpipe.source.hdb_lob_book.supporting:enlist[`books_before]!enlist .qetl.plant.columns[`market_data;.qpipe.source.hdb_lob_book.columns]
@@ -69,7 +69,7 @@
 / @private
 .qpipe.source.hdb_lob_book.rows:{[from_ts;to_ts;span;prune]
     ds:prune[`market_data;`source_time;from_ts;to_ts;span];
-    r:`source_time xasc select source_time, sym, source, market, bid_prices, bid_sizes, ask_prices, ask_sizes, time from `market_data
+    r:`source_time xasc select source_time, sym, venue, market, bid_prices, bid_sizes, ask_prices, ask_sizes, time from `market_data
         where date in ds, source_time>=from_ts, source_time<to_ts;
     flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
 
@@ -85,7 +85,7 @@
     win:r where not before;
     `market_data`books_before!($[count win; win; .qpipe.source.hdb_lob_book.in_force[r where before;range_from]];r where before)}
 
-/ The book in force when a window with no book of its own opens: for each (sym; source), its newest book before range_from, if it is no older than
+/ The book in force when a window with no book of its own opens: for each (sym; venue), its newest book before range_from, if it is no older than
 / the staleness limit (.qpipe.transform.lob_measure.max_age). Offered as the window's primary input, with its own source_time, so the transform runs
 / and publishes the hour-start rows; a window with books is not given any (#3543). It is the history the query already read, so nothing more is read.
 / @param before the books before the window, by source_time
@@ -93,7 +93,7 @@
 / @return the books in force at range_from, by source_time
 .qpipe.source.hdb_lob_book.in_force:{[before;range_from]
     fresh:select from before where source_time>=range_from-.qpipe.transform.lob_measure.max_age;
-    `source_time xasc select from fresh where source_time=(max;source_time) fby ([] sym;source)}
+    `source_time xasc select from fresh where source_time=(max;source_time) fby ([] sym;venue)}
 
 / The instant through which the HDB holds the books: its newest book's source stamp, capped by its newest partition's date (#3342), -0Wp when it holds none.
 / @param h an open handle to the HDB
@@ -246,7 +246,7 @@
     k:count c;
     ([] window:{x`window} each c; measure:k#m; variant:k#g 1; agg:aggs ai; val:one'[c;aggs ai]; cover:{x`cover} each c; n_books:{x`n_books} each c; si:(g 4) ai)}
 
-/ The features of one (sym; source) at one instant: every due window length, every spec, a row for each value that has one.
+/ The features of one (sym; venue) at one instant: every due window length, every spec, a row for each value that has one.
 / @param kr the key's books, ordered by source_time, with their ladder kind
 / @param as_of the instant the windows end at
 / @param wins the due window lengths
@@ -262,9 +262,9 @@
     t:raze .qpipe.transform.lob_measure.group_rows[w;cuts] each plan;
     t:`window`si xasc select from t where not null val;
     n:count t;
-    ([] sym:n#k`sym; venue:n#k`source; window:t`window; as_of:n#as_of; measure:t`measure; variant:t`variant; agg:t`agg; val:t`val; cover:t`cover; n_books:t`n_books)}
+    ([] sym:n#k`sym; venue:n#k`venue; window:t`window; as_of:n#as_of; measure:t`measure; variant:t`variant; agg:t`agg; val:t`val; cover:t`cover; n_books:t`n_books)}
 
-/ The features of the book feed for every window length the rolling kind offers rows to, as of one instant, for every (sym; source) with a book
+/ The features of the book feed for every window length the rolling kind offers rows to, as of one instant, for every (sym; venue) with a book
 / in the longest due window or standing at its opening.
 / @param rows market_data rows with window, as_of and inside (the rolling kind's transform input)
 / @return one row per (sym; venue; window; measure; variant; agg) that has a value: rows of lob_measure, less time
@@ -276,8 +276,8 @@
     wins:.qpipe.transform.lob_measure.due[as_of;distinct rows`window];
     if[0=count wins; :.qpipe.transform.lob_measure.empty[]];
     r:select from rows where window=last wins;
-    r:update ladder:.qetl.venue.ladder_of[market;source] from `source_time xasc r;
-    g:0!select ix:i by sym, source from r;
+    r:update ladder:.qetl.venue.ladder_of[market;venue] from `source_time xasc r;
+    g:0!select ix:i by sym, venue from r;
     plan:.qpipe.transform.lob_measure.groups[];
     raze {[r;as_of;wins;plan;k] .qpipe.transform.lob_measure.key_rows[r k`ix;as_of;wins;plan;k]}[r;as_of;wins;plan] each g}
 
@@ -287,15 +287,15 @@
 / @param step the time between books
 / @param n how many books
 / @param sym the sym
-/ @param source the market_data source
-/ @return market_data rows: source_time, sym, source, market and the four ladders
+/ @param venue the market_data venue
+/ @return market_data rows: source_time, sym, venue, market and the four ladders
 / @eg count .qpipe.transform.lob_measure.books[2026.09.17D10:00:00;0D00:00:05;24;`X;`UQFDEPTH]  ->  24
-.qpipe.transform.lob_measure.books:{[t0;step;n;sym;source]
+.qpipe.transform.lob_measure.books:{[t0;step;n;sym;venue]
     i:til n;
     mid:100f+(0.25f*(0 1 2 1 0 -1 0 1 3 2f) i mod 10);
     half:0.01f*(1+i mod 3);
     steps:0.01f*0 1 2f;
-    ([] source_time:t0+(step*i); sym:n#sym; source:n#source; market:n#`fx;
+    ([] source_time:t0+(step*i); sym:n#sym; venue:n#venue; market:n#`fx;
         bid_prices:{[m;h;s] m-(h+s)}[;;steps]'[mid;half];
         bid_sizes:{[k] 1e6*(1 2 3f+k)}each i mod 4;
         ask_prices:{[m;h;s] m+(h+s)}[;;steps]'[mid;half];
@@ -328,7 +328,7 @@
 .qpipe.transform.lob_measure.example_expected:{[rows]
     as_of:first rows`as_of;
     wins:.qpipe.transform.lob_measure.due[as_of;distinct rows`window];
-    books:update ladder:.qetl.venue.ladder_of[market;source] from `source_time xasc select from rows where window=first wins;
+    books:update ladder:.qetl.venue.ladder_of[market;venue] from `source_time xasc select from rows where window=first wins;
     sp:.qpipe.transform.lob_measure.specs;
     out:{[books;as_of;sp;n]
         w:.qf.mkt.lob_book[books;`source_time;as_of-n;as_of];

@@ -10,14 +10,14 @@
 
 / The books of one sym on four venues at 10:09:59, each mid a round number, bid and ask half a unit either side.
 .qt.qetl.reference.combines.books:{[]
-    s:([] sym:4#`EURUSD; source:`binance_spot`okx_spot`bybit_spot`kraken_spot; source_time:4#.qt.qetl.reference.combines.t0-0D00:00:01;
+    s:([] sym:4#`EURUSD; venue:`binance_spot`okx_spot`bybit_spot`kraken_spot; source_time:4#.qt.qetl.reference.combines.t0-0D00:00:01;
         bid:99.5 101.5 109.5 89.5; ask:100.5 102.5 110.5 90.5; clock:4#`venue;
         bid_prices:4#enlist enlist 0n; ask_prices:4#enlist enlist 0n; bid_sizes:(enlist 1f;enlist 1f;enlist 1f;enlist 5000f); ask_sizes:(enlist 1f;enlist 1f;enlist 1f;enlist 5000f));
     .qetl.variant.slice s}
 
 / The same four books under the names a, b, c, d - alphabetical, so a slice keeps the order: mids 100, 102, 110, 90 and c showing 5000 each side.
 .qt.qetl.reference.combines.abcd:{[]
-    .qetl.variant.slice ([] sym:4#`EURUSD; source:`a`b`c`d; source_time:4#.qt.qetl.reference.combines.t0-0D00:00:01;
+    .qetl.variant.slice ([] sym:4#`EURUSD; venue:`a`b`c`d; source_time:4#.qt.qetl.reference.combines.t0-0D00:00:01;
         bid:99.5 101.5 109.5 89.5; ask:100.5 102.5 110.5 90.5; clock:4#`venue;
         bid_prices:4#enlist enlist 0n; ask_prices:4#enlist enlist 0n; bid_sizes:(enlist 1f;enlist 1f;enlist 5000f;enlist 1f); ask_sizes:(enlist 1f;enlist 1f;enlist 5000f;enlist 1f))}
 
@@ -64,7 +64,7 @@
     / binance withdraws its ask: it has no mid; okx 0.2 + other 0.1 = 0.3 is live, so with min_weight 0.3
     / mid (0.2 x 102 + 0.05 x 110 + 0.05 x 90) / 0.3 = 30.4 / 0.3; ask (0.2 x 102.5 + 0.05 x 110.5 + 0.05 x 90.5) / 0.3 = 30.55 / 0.3
     / and its bid still counts in full: 99.9
-    one:update ask:0n from b where source=`binance_spot;
+    one:update ask:0n from b where venue=`binance_spot;
     r:.qt.qetl.reference.combines.price[one;`top;`venue_wmean;`weights`min_weight!(.qt.qetl.reference.combines.weights[];0.3)];
     .qunit.assertTrue[.qt.qetl.reference.combines.near[r`mid;30.4%0.3];"mid renormalised over the 0.3 that is live"];
     .qunit.assertTrue[.qt.qetl.reference.combines.near[r`ask;30.55%0.3];"ask renormalised"];
@@ -76,7 +76,7 @@
 
 .qt.qetl.reference.combines.test_binance_down_never_becomes_an_okx_price:{[t]
     b:.qt.qetl.reference.combines.books[];
-    gone:select from b where source<>`binance_spot;
+    gone:select from b where venue<>`binance_spot;
     r:.qt.qetl.reference.combines.price[.qetl.variant.slice gone;`top;`venue_wmean;`weights`min_weight!(.qt.qetl.reference.combines.weights[];0.7)];
     .qunit.assertTrue[null r`mid;"live declared weight 0.3 < 0.7: null, not okx's 102"];
     / and a venue the weights do not name, with `other` live, still prices when the floor allows
@@ -86,7 +86,7 @@
 .qt.qetl.reference.combines.test_other_counts_only_when_an_unnamed_venue_is_live:{[t]
     / only binance and okx quote: the 0.1 for `other` has no one to go to, so live weight is 0.9
     / (0.7 x 100 + 0.2 x 102) / 0.9 = 90.4 / 0.9
-    two:select from .qt.qetl.reference.combines.books[] where source in `binance_spot`okx_spot;
+    two:select from .qt.qetl.reference.combines.books[] where venue in `binance_spot`okx_spot;
     r:.qt.qetl.reference.combines.price[.qetl.variant.slice two;`top;`venue_wmean;`weights`min_weight!(.qt.qetl.reference.combines.weights[];0.7)];
     .qunit.assertTrue[.qt.qetl.reference.combines.near[r`mid;90.4%0.9];"90.4 / 0.9"]};
 
@@ -181,7 +181,7 @@
 .qt.qetl.reference.combines.grid:{[sy;vns;mids;t0]
     n:(count sy)*count vns;
     m:raze (count sy)#enlist mids vns;
-    .qetl.variant.slice ([] sym:raze (count vns)#/:sy; source:raze (count sy)#enlist vns; source_time:n#t0-0D00:40:00;
+    .qetl.variant.slice ([] sym:raze (count vns)#/:sy; venue:raze (count sy)#enlist vns; source_time:n#t0-0D00:40:00;
         bid:m-0.5; ask:m+0.5; clock:n#`venue;
         bid_prices:n#enlist enlist 0n; ask_prices:n#enlist enlist 0n; bid_sizes:n#enlist enlist 1f; ask_sizes:n#enlist enlist 1f)}
 
@@ -224,7 +224,7 @@
     base:.qetl.reference.def `t_base;
     ruled:`venues`stale`offset`transform`combine`params`match!(base`venues;base`stale;base`offset;base`transform;base`combine;(base`params),enlist[`min_weight]!enlist 0.3;base`match);
     d:.qetl.reference.complete[`rule;ruled];
-    one:update ask:0n from .qt.qetl.reference.combines.books[] where source=`binance_spot;
+    one:update ask:0n from .qt.qetl.reference.combines.books[] where venue=`binance_spot;
     r:(.qetl.reference.priced[`rule;d;one;0Wn;enlist `EURUSD;enlist .qt.qetl.reference.combines.t0;enlist `venue]`same)`mid;
     .qetl.reference.variants:(enlist `t_base) _ .qetl.reference.variants;
     .qunit.assertTrue[.qt.qetl.reference.combines.near[first r;30.4%0.3];"a rule's min_weight 0.3 overrides the variant's 0.7, on the same road"];
@@ -256,7 +256,7 @@
 .qt.qetl.reference.combines.midnight_price:{[m;params]
     nm:`t_midnight;
     .qetl.reference.register[nm;`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`top;`anti_spoof;params)];
-    b:.qetl.variant.slice ([] sym:4#`EURUSD; source:`a`b`c`d; source_time:4#(m`t1)-0D00:00:01; bid:99.5 101.5 109.5 89.5; ask:100.5 102.5 110.5 90.5; clock:4#`venue;
+    b:.qetl.variant.slice ([] sym:4#`EURUSD; venue:`a`b`c`d; source_time:4#(m`t1)-0D00:00:01; bid:99.5 101.5 109.5 89.5; ask:100.5 102.5 110.5 90.5; clock:4#`venue;
         bid_prices:4#enlist enlist 0n; ask_prices:4#enlist enlist 0n; bid_sizes:4#enlist enlist 1f; ask_sizes:4#enlist enlist 1f);
     r:(.qetl.reference.at[nm;b;0Wn;enlist `EURUSD;enlist m`t1;enlist `venue]`same)`mid;
     .qetl.reference.variants:(enlist nm) _ .qetl.reference.variants;

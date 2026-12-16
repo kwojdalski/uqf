@@ -65,7 +65,7 @@ def fill_hdb_partitions(
     status directory, a ``config_id`` column names each row's, and the three
     columns are dropped. (#2288) market_data's older partitions get the flat
     level-0 top (``bid``, ``ask``) derived from their ladders, are rewritten sorted
-    by sym, source, source_time with p# on sym, and get their row numbers
+    by sym, venue, source_time with p# on sym, and get their row numbers
     (``rid``) - what a markout's as-of join against the mapped partition needs.
     ``uqs data check --apply`` passes it after asking; the bootstrap does not, and
     leaves an existing partition as it was.

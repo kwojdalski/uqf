@@ -12,9 +12,9 @@
 .qt.qetl.reference.books:{[n;seed]
     system "S ",string seed;
     syms:`EURUSD`GBPUSD`USDJPY;
-    md:([] sym:n?syms; source:n?`a`b`c`d; source_time:2026.09.17D10:00:00+n?600000000000;
+    md:([] sym:n?syms; venue:n?`a`b`c`d; source_time:2026.09.17D10:00:00+n?600000000000;
         bid:{?[x<0.1;0n;1+x]} n?1f; ask:{?[x<0.1;0n;2+x]} n?1f);
-    md:update clock:?[source in `a`b;`venue;`receipt] from md;
+    md:update clock:?[venue in `a`b;`venue;`receipt] from md;
     md,select from md where i<n div 10}
 
 .qt.qetl.reference.targets:{[m;seed]
@@ -24,7 +24,7 @@
 / What .qf.mkt.best_across_venues says on the books of one clock (or all of them with `).
 .qt.qetl.reference.legacy:{[md;tg;max_age;clk]
     t:$[null clk; md; select from md where clock=clk];
-    tob:select time:source_time, sym, venue:source, bid, ask from t;
+    tob:select time:source_time, sym, venue:venue, bid, ask from t;
     .qf.mkt.best_across_venues[tob;select sym, time from tg;max_age]}
 
 / Take test variants (and combines) back out of the registries.
@@ -39,7 +39,7 @@
 .qt.qetl.reference.test_variant_one_is_best_across_venues_on_the_targets_own_clock_and_on_any:{[t]
     md:.qt.qetl.reference.books[3000;11];
     tg:.qt.qetl.reference.targets[2000;12];
-    tob:.qetl.mapped.arrange[`market_data] select sym, source, source_time, bid, ask, clock from md;
+    tob:.qetl.mapped.arrange[`market_data] select sym, venue, source_time, bid, ask, clock from md;
     {[md;tg;tob;ma]
         r:.qetl.reference.at[`best_top;tob;ma;tg`sym;tg`time;tg`clock];
         lv:.qt.qetl.reference.legacy[md;tg;ma;`venue];
@@ -52,14 +52,14 @@
     .qunit.assertTrue[all null ((r`same) where (tg`sym)=`NOBOOK)`mid;"a sym with no book is unpriced, not an error"]};
 
 .qt.qetl.reference.test_a_target_with_no_sym_or_no_books_is_null_and_an_empty_table_prices_nothing:{[t]
-    tob:.qetl.mapped.arrange[`market_data] select sym, source, source_time, bid, ask, clock from .qt.qetl.reference.books[100;13];
+    tob:.qetl.mapped.arrange[`market_data] select sym, venue, source_time, bid, ask, clock from .qt.qetl.reference.books[100;13];
     r:.qetl.reference.at[`best_top;tob;0Wn;``EURUSD;2#2026.09.17D10:05:00;2#`venue];
     .qunit.assertTrue[null first (r`same)`mid;"a null sym is no target"];
     e:.qetl.reference.at[`best_top;0#tob;0Wn;enlist `EURUSD;enlist 2026.09.17D10:05:00;enlist `venue];
     .qunit.assertEquals[(e`same)`mid;enlist 0n;"an empty table prices nothing"]};
 
 .qt.qetl.reference.test_a_rate_book_is_one_sources_latest_within_max_age_with_both_sides:{[t]
-    md:([] sym:4#`USDJPY; source:`a`a`a`b; source_time:2026.09.17D10:00:00 2026.09.17D10:00:03 2026.09.17D10:00:04 2026.09.17D10:00:05;
+    md:([] sym:4#`USDJPY; venue:`a`a`a`b; source_time:2026.09.17D10:00:00 2026.09.17D10:00:03 2026.09.17D10:00:04 2026.09.17D10:00:05;
         bid:150 151 0n 99f; ask:150.5 151.5 152 99.5; clock:4#`venue);
     tob:.qetl.mapped.arrange[`market_data] md;
     r:.qetl.reference.book_at[tob;0D00:00:05;`a;`USDJPY;2026.09.17D10:00:04 2026.09.17D10:00:03 2026.09.17D10:00:20;`venue`venue`venue];
@@ -87,7 +87,7 @@
     .qunit.assertTrue[@[{.qetl.reference.def x};`nope;{[e] e}] like "*nope is not a registered variant*";"an unregistered variant is refused by name"]};
 
 .qt.qetl.reference.test_the_select_narrows_by_venue_staleness_and_offset:{[t]
-    md:([] sym:4#`EURUSD; source:`a`a`b`b; source_time:2026.09.17D10:00:00 2026.09.17D10:00:08 2026.09.17D10:00:01 2026.09.17D10:00:07;
+    md:([] sym:4#`EURUSD; venue:`a`a`b`b; source_time:2026.09.17D10:00:00 2026.09.17D10:00:08 2026.09.17D10:00:01 2026.09.17D10:00:07;
         bid:1.0 1.2 1.1 1.3; ask:2.0 2.2 2.1 2.3; clock:4#`venue);
     tob:.qetl.mapped.arrange[`market_data] md;
     at:{[tob;v;ma;tm] first ((.qetl.reference.at[v;tob;ma;enlist `EURUSD;enlist tm;enlist `venue])`same)`bid};
@@ -104,7 +104,7 @@
     .qunit.assertEquals[r 3;1.1;"an offset of 6s prices 10:00:03: b's 10:00:01 (1.1) is the best bid, a's 10:00:00 is 1.0"]};
 
 .qt.qetl.reference.test_a_combine_and_a_transform_plug_in_by_name:{[t]
-    md:([] sym:2#`EURUSD; source:`a`b; source_time:2#2026.09.17D10:00:00; bid:1.0 1.2; ask:2.0 2.2; clock:2#`venue);
+    md:([] sym:2#`EURUSD; venue:`a`b; source_time:2#2026.09.17D10:00:00; bid:1.0 1.2; ask:2.0 2.2; clock:2#`venue);
     tob:.qetl.mapped.arrange[`market_data] md;
     / the WORST bid across venues instead of the best: a different COMBINE, the same SELECT and TRANSFORM
     `.qetl.reference.combines set .qetl.reference.combines,enlist[`worst]!enlist {[tid;px;n]
@@ -143,7 +143,7 @@
     dom:.qpipe.transform.markout_core.fixture_domain;
     sp:.qpipe.transform.markout_core.fixture_spec;
     tm:2026.09.17D10:00:00;
-    md:.qetl.mapped.arrange[`market_data] ([] source_time:(tm-0D00:00:01;tm-0D00:00:01;tm+0D00:00:09;tm+0D00:00:09); sym:4#`$"BTC-USDT"; source:`a`b`a`b;
+    md:.qetl.mapped.arrange[`market_data] ([] source_time:(tm-0D00:00:01;tm-0D00:00:01;tm+0D00:00:09;tm+0D00:00:09); sym:4#`$"BTC-USDT"; venue:`a`b`a`b;
         bid:61990 61995 62010 62015f; ask:62010 62005 62030 62025f; clock:4#`venue);
     e:([] source_time:enlist tm; venue:enlist `x; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 0.5; price:enlist 61998f; fill_id:enlist "c1"; clock:enlist `venue);
     .qetl.reference.register[`only_a;.qt.qetl.reference.def_of[enlist[`venues]!enlist enlist `a]];
@@ -158,19 +158,19 @@
 
 / #3102: with every book on its target's own clock `any` is `same` and the combine runs once; with a book on another clock it does not
 .qt.qetl.reference.test_any_equals_same_exactly_when_every_book_is_on_its_targets_clock:{[t]
-    tob:.qetl.mapped.arrange[`market_data] ([] sym:3#`EURUSD; source:`a`b`c; source_time:3#2026.09.17D10:00:00; bid:1.0 1.2 1.1; ask:2.0 2.2 2.1; clock:`venue`venue`receipt);
+    tob:.qetl.mapped.arrange[`market_data] ([] sym:3#`EURUSD; venue:`a`b`c; source_time:3#2026.09.17D10:00:00; bid:1.0 1.2 1.1; ask:2.0 2.2 2.1; clock:`venue`venue`receipt);
     one:.qetl.reference.at[`best_top;tob;0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue];
     .qunit.assertEquals[(one`same)`mid;enlist 1.6;"on the venue clock: books a and b, best bid 1.2, best ask 2.0"];
     .qunit.assertEquals[(one`any)`mid;enlist 1.6;"the receipt-clock book c (bid 1.1 ask 2.1) does not improve either side"];
-    only:.qetl.reference.at[`best_top;.qetl.mapped.arrange[`market_data] ([] sym:2#`EURUSD; source:`a`b; source_time:2#2026.09.17D10:00:00; bid:1.0 1.2; ask:2.0 2.2; clock:2#`venue);0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue];
+    only:.qetl.reference.at[`best_top;.qetl.mapped.arrange[`market_data] ([] sym:2#`EURUSD; venue:`a`b; source_time:2#2026.09.17D10:00:00; bid:1.0 1.2; ask:2.0 2.2; clock:2#`venue);0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue];
     .qunit.assertEquals[only`same;only`any;"no book on another clock: any is same"];
-    tob2:.qetl.mapped.arrange[`market_data] ([] sym:2#`EURUSD; source:`a`c; source_time:2#2026.09.17D10:00:00; bid:1.0 1.5; ask:2.0 1.6; clock:`venue`receipt);
+    tob2:.qetl.mapped.arrange[`market_data] ([] sym:2#`EURUSD; venue:`a`c; source_time:2#2026.09.17D10:00:00; bid:1.0 1.5; ask:2.0 1.6; clock:`venue`receipt);
     two:.qetl.reference.at[`best_top;tob2;0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue];
     .qunit.assertEquals[((two`same)`mid;(two`any)`mid);(enlist 1.5;enlist 1.55);"a better book on the other clock moves any only"]};
 
 / #3102: variants with the same SELECT search once inside `shared`, and the memo never outlives the scope
 .qt.qetl.reference.test_shared_runs_one_search_per_distinct_select_and_closes_its_memo:{[t]
-    tob:.qetl.mapped.arrange[`market_data] ([] sym:3#`EURUSD; source:`a`b`c; source_time:3#2026.09.17D10:00:00; bid:1.0 1.2 1.1; ask:2.0 2.2 2.1; clock:3#`venue);
+    tob:.qetl.mapped.arrange[`market_data] ([] sym:3#`EURUSD; venue:`a`b`c; source_time:3#2026.09.17D10:00:00; bid:1.0 1.2 1.1; ask:2.0 2.2 2.1; clock:3#`venue);
     args:(tob;0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue);
     plain:.qetl.reference.chosen[.qetl.reference.def `best_top;;;;;] . args;
     r:.qetl.reference.shared[{[plain;a;u]

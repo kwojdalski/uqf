@@ -183,7 +183,7 @@
     if[`all~v; :`all];
     if[-11h=type v; v:enlist v];
     if[not (11h=type v) and 0<count v; .qetl.refprice.refuse[name;string[rid]," ",string[field]," must be `all or a non-empty list of sources"]];
-    if[any null v; .qetl.refprice.refuse[name;string[rid]," ",string[field]," must not hold a null source"]];
+    if[any null v; .qetl.refprice.refuse[name;string[rid]," ",string[field]," must not hold a null venue"]];
     if[`all in v; .qetl.refprice.refuse[name;string[rid]," ",string[field]," names `all inside a list: write the atom `all to mean every one"]];
     asc distinct v}
 
@@ -348,7 +348,7 @@
 / carries sym, source, source_time, bid, ask and clock, and every column a variant of the definition declares.
 / @param buffer the arranged books
 / @return a dictionary of three functions: events (syms; venues; clock; from; to), windows (spec; syms; times) and variants (names; max_age; syms; times; clock) - a clock the null symbol for books on any clock, and a window spec carrying its own
-/ @eg key .qetl.refprice.memory .qetl.mapped.arrange[`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]  ->  `events`windows`variants
+/ @eg key .qetl.refprice.memory .qetl.mapped.arrange[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]  ->  `events`windows`variants
 .qetl.refprice.memory:{[buffer]
     o:.qetl.mapped.market_order[];
     ev:{[o;buffer;syms;venues;clock;f;t] .qetl.mapped.win.events`order`parts`syms`venues`clock`from`to!(o;enlist buffer;syms;venues;clock;f;t)}[o;buffer];
@@ -402,7 +402,7 @@
 / variants (fallbacks included) declare they read or match on.
 / @param name a defined reference price
 / @return a symbol list
-/ @eg .qetl.refprice.columns .qetl.refprice.demo[]  ->  `sym`source`source_time`bid`ask`clock
+/ @eg .qetl.refprice.columns .qetl.refprice.demo[]  ->  `sym`venue`source_time`bid`ask`clock
 .qetl.refprice.columns:{[name]
     d:.qetl.refprice.def name;
     names:distinct (value d`variants),value d`fallbacks;
@@ -453,7 +453,7 @@
 / @param r the rule, one of the definition's `rules`
 / @param times the instants, all under this rule
 / @return table bid, ask, mid, one row per instant
-/ @eg count .qetl.refprice.price[.qetl.refprice.def .qetl.refprice.demo[];.qetl.refprice.memory .qetl.mapped.arrange[`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())];first (.qetl.refprice.def .qetl.refprice.demo[])`rules;enlist 2026.09.17D10:00:00]  ->  1
+/ @eg count .qetl.refprice.price[.qetl.refprice.def .qetl.refprice.demo[];.qetl.refprice.memory .qetl.mapped.arrange[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())];first (.qetl.refprice.def .qetl.refprice.demo[])`rules;enlist 2026.09.17D10:00:00]  ->  1
 .qetl.refprice.price:{[d;reader;r;times]
     n:count times;
     syms:n#d`sym;
@@ -503,7 +503,7 @@
 / @param to_t exclusive
 / @return ascending instants
 / @throws error when to_t is not after from_t
-/ @eg count .qetl.refprice.instants[.qetl.refprice.def .qetl.refprice.demo[];.qetl.refprice.memory .qetl.mapped.arrange[`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())];first (.qetl.refprice.def .qetl.refprice.demo[])`rules;2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  0
+/ @eg count .qetl.refprice.instants[.qetl.refprice.def .qetl.refprice.demo[];.qetl.refprice.memory .qetl.mapped.arrange[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())];first (.qetl.refprice.def .qetl.refprice.demo[])`rules;2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  0
 .qetl.refprice.instants:{[d;reader;r;from_t;to_t]
     if[not to_t>from_t; '"refprice: a range is half-open [from;to) and must not be empty or reversed"];
     tz:d`tz;
@@ -531,7 +531,7 @@
 / @param from_t inclusive
 / @param to_t exclusive
 / @return as rows
-/ @eg count .qetl.refprice.rows_of[.qetl.refprice.def .qetl.refprice.demo[];.qetl.refprice.memory .qetl.mapped.arrange[`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())];first (.qetl.refprice.def .qetl.refprice.demo[])`rules;2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  0
+/ @eg count .qetl.refprice.rows_of[.qetl.refprice.def .qetl.refprice.demo[];.qetl.refprice.memory .qetl.mapped.arrange[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())];first (.qetl.refprice.def .qetl.refprice.demo[])`rules;2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  0
 .qetl.refprice.rows_of:{[d;reader;r;from_t;to_t]
     ts:.qetl.refprice.instants[d;reader;r;from_t;to_t];
     n:count ts;
@@ -546,7 +546,7 @@
 / @param to_t exclusive
 / @return table source_time, sym, definition, bid, ask, mid, rule, config_id
 / @throws error when the range is empty or reversed, or the definition is not defined
-/ @eg count .qetl.refprice.rows[.qetl.refprice.demo[];.qetl.refprice.memory .qetl.mapped.arrange[`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())];2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  0
+/ @eg count .qetl.refprice.rows[.qetl.refprice.demo[];.qetl.refprice.memory .qetl.mapped.arrange[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())];2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  0
 .qetl.refprice.rows:{[name;reader;from_t;to_t]
     d:.qetl.refprice.def name;
     out:raze {[d;reader;f;t;i] .qetl.refprice.rows_of[d;reader;(d`rules) i;f;t]}[d;reader;from_t;to_t] each til count d`rules;
@@ -572,7 +572,7 @@
 / @param start the instant output begins at (everything before it is a backfill's)
 / @param shape a table of the books the buffer holds, with every column the definition's variants declare
 / @return a dictionary: name, buffer, done (rule_id -> instant)
-/ @eg (.qetl.refprice.live.start[.qetl.refprice.demo[];2026.09.17D00:00:00;.qetl.mapped.arrange[`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]])`name  ->  `refprice_demo
+/ @eg (.qetl.refprice.live.start[.qetl.refprice.demo[];2026.09.17D00:00:00;.qetl.mapped.arrange[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]])`name  ->  `refprice_demo
 .qetl.refprice.live.start:{[name;start;shape]
     d:.qetl.refprice.def name;
     `name`buffer`done!(name;shape;((d`rules)`rule_id)!(count d`rules)#start)}
@@ -582,7 +582,7 @@
 / @param books market_data rows, with the buffer's columns
 / @return the state
 / @throws error when the books lack a column the buffer holds
-/ @eg count (.qetl.refprice.live.add[.qetl.refprice.live.start[.qetl.refprice.demo[];2026.09.17D00:00:00;.qetl.mapped.arrange[`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]];0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())])`buffer  ->  0
+/ @eg count (.qetl.refprice.live.add[.qetl.refprice.live.start[.qetl.refprice.demo[];2026.09.17D00:00:00;.qetl.mapped.arrange[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]];0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())])`buffer  ->  0
 .qetl.refprice.live.add:{[st;books]
     b:st`buffer;
     if[count miss:(cols b) except cols books; '"refprice: the books lack ",(", " sv string miss)," the buffer holds"];
@@ -596,7 +596,7 @@
 / @param st the state
 / @param upto the instant through which the books are complete (exclusive)
 / @return a dictionary: state, rows (as rows)
-/ @eg count ((.qetl.refprice.live.step[.qetl.refprice.live.start[.qetl.refprice.demo[];2026.09.17D00:00:00;.qetl.mapped.arrange[`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]];2026.09.17D00:00:10])`rows)  ->  0
+/ @eg count ((.qetl.refprice.live.step[.qetl.refprice.live.start[.qetl.refprice.demo[];2026.09.17D00:00:00;.qetl.mapped.arrange[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]];2026.09.17D00:00:10])`rows)  ->  0
 .qetl.refprice.live.step:{[st;upto]
     d:.qetl.refprice.def st`name;
     reader:.qetl.refprice.memory st`buffer;

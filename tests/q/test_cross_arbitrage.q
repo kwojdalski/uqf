@@ -237,9 +237,9 @@
 .qt.qpipe.job.cross_arbitrage.test_superbook_marks_a_declared_full_amount_source_full:{[t]
     saved:.qetl.venue.ladder_sources;
     `.qetl.venue.ladder_sources set saved,`LP`FA!`additive`full_amount;
-    r:.qpipe.job.superbook.side_levels[([] source:`LP`FA; source_time:2#.qt.qpipe.job.cross_arbitrage.t0; bid_prices:(enlist 1.1;enlist 1.2); bid_sizes:(enlist 1e6;enlist 1e6));`bid];
+    r:.qpipe.job.superbook.side_levels[([] venue:`LP`FA; source_time:2#.qt.qpipe.job.cross_arbitrage.t0; bid_prices:(enlist 1.1;enlist 1.2); bid_sizes:(enlist 1e6;enlist 1e6));`bid];
     `.qetl.venue.ladder_sources set saved;
-    .qunit.assertEquals[exec source!kind from r;`FA`LP!`full`additive;"by the source's declaration"]};
+    .qunit.assertEquals[exec venue!kind from r;`FA`LP!`full`additive;"by the source's declaration"]};
 
 / --- the graph as a whole -------------------------------------------------
 

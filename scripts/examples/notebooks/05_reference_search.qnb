@@ -64,7 +64,7 @@
   {
    "kind": "markdown",
    "source": [
-    "So a `market_data` book is found inside its `(sym; source)` run by `source_time`, and a `crypto_book` row inside its `(sym; venue)` run by `time`. A table that declares no sort has no order, and is refused by name:"
+    "So a `market_data` book is found inside its `(sym; venue)` run by `source_time`, and a `crypto_book` row inside its `(sym; venue)` run by `time`. A table that declares no sort has no order, and is refused by name:"
    ]
   },
   {
@@ -84,7 +84,7 @@
   {
    "kind": "code",
    "source": [
-    "book_rows:([] sym:`EURUSD`GBPUSD`EURUSD`EURUSD`EURUSD`EURUSD`GBPUSD; source:`a`a`b`a`b`a`a;",
+    "book_rows:([] sym:`EURUSD`GBPUSD`EURUSD`EURUSD`EURUSD`EURUSD`GBPUSD; venue:`a`a`b`a`b`a`a;",
     "    source_time:2026.09.17D10:00:00 2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02 2026.09.17D10:00:03 2026.09.17D10:00:04 2026.09.17D10:00:05;",
     "    bid:1.1000 0n 1.0999 1.1001 1.1002 0n 1.2702; ask:1.1002 1.2703 1.1003 0n 1.1005 1.1004 1.2705; clock:7#`venue);",
     "refusal[.qetl.mapped.require_arranged[`notebook;`market_data];book_rows]"
@@ -107,7 +107,7 @@
   {
    "kind": "markdown",
    "source": [
-    "Each `(sym; source)` is now one contiguous **run** of rows. `.qetl.mapped.runs` finds them. The first key's runs come from the `p#` attribute, and each later key's by binary search inside them, a few elements at a time:"
+    "Each `(sym; venue)` is now one contiguous **run** of rows. `.qetl.mapped.runs` finds them. The first key's runs come from the `p#` attribute, and each later key's by binary search inside them, a few elements at a time:"
    ]
   },
   {
@@ -129,7 +129,7 @@
    "kind": "code",
    "source": [
     "/ @grid",
-    "probes:([] sym:`EURUSD`EURUSD`GBPUSD`EURUSD; source:`a`b`a`a;",
+    "probes:([] sym:`EURUSD`EURUSD`GBPUSD`EURUSD; venue:`a`b`a`a;",
     "    source_time:2026.09.17D10:00:04.5 2026.09.17D10:00:04.5 2026.09.17D10:00:03 2026.09.17D09:59:59);",
     "found:.qetl.mapped.asof[`market_data;book;probes];",
     "found"
@@ -146,18 +146,18 @@
   {
    "kind": "code",
    "source": [
-    "by_aj:aj[`sym`source`source_time;probes;select sym, source, source_time, quoted:source_time, bid, ask from book];",
+    "by_aj:aj[`sym`venue`source_time;probes;select sym, venue, source_time, quoted:source_time, bid, ask from book];",
     "(found`quoted`bid`ask)~by_aj`quoted`bid`ask"
    ]
   },
   {
    "kind": "markdown",
    "source": [
-    "So why not just call `aj`? Because of what `aj` does to a **mapped** partition. Keyed on three columns against a table parted by `sym`, it groups each `sym`'s rows by `source` by copying that sym's columns into the heap for the call. `docs/architecture/markout-memory.md` records the measurement: at 100 million rows a day, the heap's high-water mark went from 64MB to 192MB around one `aj` of 200 probes, and the copy grows with the market. A two-key `aj` (`sym`, time) copies nothing, but it cannot tell one source from another. The search does the same join without either problem. (At the size this notebook can build in a few seconds, a sym's columns are too small for the copy to show, so it is not measured here.)",
+    "So why not just call `aj`? Because of what `aj` does to a **mapped** partition. Keyed on three columns against a table parted by `sym`, it groups each `sym`'s rows by `venue` by copying that sym's columns into the heap for the call. `docs/architecture/markout-memory.md` records the measurement: at 100 million rows a day, the heap's high-water mark went from 64MB to 192MB around one `aj` of 200 probes, and the copy grows with the market. A two-key `aj` (`sym`, time) copies nothing, but it cannot tell one source from another. The search does the same join without either problem. (At the size this notebook can build in a few seconds, a sym's columns are too small for the copy to show, so it is not measured here.)",
     "",
     "## Another declared order, the same code",
     "",
-    "Nothing in the search names `sym`, `source` or `source_time`. Here is a table in `crypto_book`'s declared order, `(sym; venue)` runs searched by `time`, with the same flat columns the search returns:"
+    "Nothing in the search names `sym`, `venue` or `source_time`. Here is a table in `crypto_book`'s declared order, `(sym; venue)` runs searched by `time`, with the same flat columns the search returns:"
    ]
   },
   {
@@ -201,7 +201,7 @@
    "source": [
     "/ @grid",
     "pointed:.qetl.mapped.with_pointers[`market_data;book;enlist `two_sided];",
-    "select row:i, sym, source, source_time, bid, ask, two_sided_rid from pointed"
+    "select row:i, sym, venue, source_time, bid, ask, two_sided_rid from pointed"
    ]
   },
   {
@@ -221,7 +221,7 @@
     "two_sided:enlist[`two_sided]!enlist 1b;",
     "within_10s:.qetl.mapped.asof_where[`market_data;pointed;update oldest:source_time-0D00:00:10 from probes;`symbol$();two_sided];",
     "within_3s:.qetl.mapped.asof_where[`market_data;pointed;update oldest:source_time-0D00:00:03 from probes;`symbol$();two_sided];",
-    "([] sym:probes`sym; source:probes`source; at:probes`source_time; latest:found`quoted; two_sided_10s:within_10s`quoted; two_sided_3s:within_3s`quoted)"
+    "([] sym:probes`sym; venue:probes`venue; at:probes`source_time; latest:found`quoted; two_sided_10s:within_10s`quoted; two_sided_3s:within_3s`quoted)"
    ]
   },
   {
@@ -235,7 +235,7 @@
   {
    "kind": "code",
    "source": [
-    "scan_window:{[t;p] {[t;q] w:select from t where sym=q`sym, source=q`source, source_time<=q`source_time, source_time>=q`oldest, not null bid, not null ask;",
+    "scan_window:{[t;p] {[t;q] w:select from t where sym=q`sym, venue=q`venue, source_time<=q`source_time, source_time>=q`oldest, not null bid, not null ask;",
     "    $[count w; last w`source_time; 0Np]}[t] each p};",
     "`ten_seconds`three_seconds!((within_10s`quoted)~scan_window[book;update oldest:source_time-0D00:00:10 from probes];(within_3s`quoted)~scan_window[book;update oldest:source_time-0D00:00:03 from probes])"
    ]
@@ -369,10 +369,10 @@
     "    t:(`timestamp$d)+n?86400000000000;",
     "    px:1+n?1f;",
     "    quoted_bid:0<n?4;",
-    "    rows:([] time:t; sym:n?pairs; source:n?`a`b`c`d; market:n#`fx; source_time:t;",
+    "    rows:([] time:t; sym:n?pairs; venue:n?`a`b`c`d; market:n#`fx; source_time:t;",
     "        bid_prices:?[quoted_bid;enlist each px;n#enlist `float$()]; bid_sizes:?[quoted_bid;n#enlist enlist 1e6;n#enlist `float$()];",
     "        ask_prices:enlist each px+0.0002; ask_sizes:n#enlist enlist 1e6; clock:n#`venue);",
-    "    `sym`source`source_time xasc .qetl.plant.with_flat rows};",
+    "    `sym`venue`source_time xasc .qetl.plant.with_flat rows};",
     "write_day:{[root;d;n]",
     "    part:` sv root,(`$string d),`market_data`;",
     "    part set .Q.en[root;day_books[d;n]];",
@@ -419,10 +419,10 @@
   {
    "kind": "code",
    "source": [
-    "d_books:select sym, source, source_time, bid, ask from market_data where date=day, not null bid, not null ask;",
-    "expanded:ungroup update source:count[i]#enlist `a`b`c`d from select sym, source_time:time from gather_probes;",
-    "by_scan:select from aj[`sym`source`source_time;expanded;update quoted:source_time from d_books] where not null quoted, quoted>=source_time-0D00:01:00;",
-    "(`sym`source`source_time xasc distinct select sym, source, source_time:quoted from by_scan)~`sym`source`source_time xasc distinct select sym, source, source_time from slice"
+    "d_books:select sym, venue, source_time, bid, ask from market_data where date=day, not null bid, not null ask;",
+    "expanded:ungroup update venue:count[i]#enlist `a`b`c`d from select sym, source_time:time from gather_probes;",
+    "by_scan:select from aj[`sym`venue`source_time;expanded;update quoted:source_time from d_books] where not null quoted, quoted>=source_time-0D00:01:00;",
+    "(`sym`venue`source_time xasc distinct select sym, venue, source_time:quoted from by_scan)~`sym`venue`source_time xasc distinct select sym, venue, source_time from slice"
    ]
   },
   {
@@ -441,11 +441,11 @@
     "date_only:beyond:();",
     ".Q.gc[];",
     "h0:heap[];",
-    "date_only:select sym, source, source_time, bid, ask, clock from market_data where date=day;",
+    "date_only:select sym, venue, source_time, bid, ask, clock from market_data where date=day;",
     "mapped_added:heap[]-h0;",
     ".Q.gc[];",
     "h1:heap[];",
-    "beyond:select sym, source, source_time, bid, ask, clock from market_data where date=day, sym in `EURUSD`GBPUSD;",
+    "beyond:select sym, venue, source_time, bid, ask, clock from market_data where date=day, sym in `EURUSD`GBPUSD;",
     "copied_added:heap[]-h1;",
     "`date_only_rows`date_only_heap_added`beyond_rows`beyond_heap_added!(count date_only;mapped_added;count beyond;copied_added)"
    ]
@@ -461,9 +461,9 @@
   {
    "kind": "code",
    "source": [
-    "day_probes:([] sym:200?pairs; source:200?`a`b`c`d; source_time:(`timestamp$day)+43200000000000+200?3600000000000);",
+    "day_probes:([] sym:200?pairs; venue:200?`a`b`c`d; source_time:(`timestamp$day)+43200000000000+200?3600000000000);",
     "on_disk:.qetl.mapped.asof[`market_data;date_only;day_probes];",
-    "on_disk_aj:aj[`sym`source`source_time;day_probes;select sym, source, source_time, quoted:source_time, bid, ask from date_only];",
+    "on_disk_aj:aj[`sym`venue`source_time;day_probes;select sym, venue, source_time, quoted:source_time, bid, ask from date_only];",
     "`still_mapped`same_as_aj!(`p~attr date_only`sym;(on_disk`quoted`bid`ask)~on_disk_aj`quoted`bid`ask)"
    ]
   },
@@ -481,10 +481,10 @@
     "no_bid:avg null date_only`bid;",
     "claims:(",
     "    (\"market_data and crypto_book both declare a sort\";all `crypto_book`market_data in exec table from .qetl.plant.sort_rules);",
-    "    (\"market_data's equality keys are sym, source and its as-of column source_time\";(`sym`source`source_time~.qetl.mapped.order_of `market_data) and `sym`venue`time~.qetl.mapped.order_of `crypto_book);",
+    "    (\"market_data's equality keys are sym, venue and its as-of column source_time\";(`sym`venue`source_time~.qetl.mapped.order_of `market_data) and `sym`venue`time~.qetl.mapped.order_of `crypto_book);",
     "    (\"a table with no declared sort is refused by name\";(refusal[.qetl.mapped.order_of;`superbook]) like \"mapped: superbook declares no sort order*\");",
     "    (\"an unsorted table is refused, never sorted\";(refusal[.qetl.mapped.require_arranged[`notebook;`market_data];book_rows]) like \"notebook: input is not arranged*the core never sorts or copies it\");",
-    "    (\"arrange sorts by the declared order and puts p# on sym\";(`p~attr book`sym) and (book`sym`source`source_time)~(`sym`source`source_time xasc book_rows)`sym`source`source_time);",
+    "    (\"arrange sorts by the declared order and puts p# on sym\";(`p~attr book`sym) and (book`sym`venue`source_time)~(`sym`venue`source_time xasc book_rows)`sym`venue`source_time);",
     "    (\"the small market has three runs\";(3=count .qetl.mapped.runs[`market_data;book;`]) and (0 3 5~exec lo from .qetl.mapped.runs[`market_data;book;`]));",
     "    (\"the search finds 10:00:04, 10:00:03, 10:00:00 and nothing\";(found`quoted)~2026.09.17D10:00:04 2026.09.17D10:00:03 2026.09.17D10:00:00 0Np);",
     "    (\"the 10:00:04 book has no bid\";null found[`bid] 0);",
@@ -499,7 +499,7 @@
     "    (\"a condition without its bound is refused, naming oldest\";(refusal[{.qetl.mapped.asof_where[`market_data;pointed;probes;`symbol$();two_sided]};::]) like \"mapped: a match on two_sided needs the probes' oldest*\");",
     "    (\"best_top: ask 1.1004 from venue a, mid 1.1003\";(1e-12>abs 1.1004-price[`best_top]`ask) and (1e-12>abs 1.1002-price[`best_top]`bid) and 1e-12>abs 1.1003-price[`best_top]`mid);",
     "    (\"nb_two_sided: ask 1.1002, mid 1.1002\";(1e-12>abs 1.1002-price[`nb_two_sided]`ask) and 1e-12>abs 1.1002-price[`nb_two_sided]`mid);",
-    "    (\"an undeclared condition in a match is refused by name\";(tried`undeclared_condition) like \"reference: nb_wide: match on wide, which is neither a declared condition (two_sided) nor an equality key (sym, source)*\");",
+    "    (\"an undeclared condition in a match is refused by name\";(tried`undeclared_condition) like \"reference: nb_wide: match on wide, which is neither a declared condition (two_sided) nor an equality key (sym, venue)*\");",
     "    (\"a stored column that is no key and no condition is refused\";(tried`stored_column) like \"reference: nb_bid: match on bid, which is neither a declared condition*\");",
     "    (\"a condition must be 1b\";(tried`condition_not_1b) like \"reference: nb_not: match on condition two_sided must be 1b*\");",
     "    (\"none of the refused variants was registered\";not any `nb_wide`nb_bid`nb_not in key .qetl.reference.variants);",
@@ -511,8 +511,8 @@
     "    (\"the HDB: 202,000 rows in two partitions, rid the position, pointers holding\";(2=count written) and (202000=count market_data) and ((til 200000)~rid_of last written) and \"\"~.qetl.mapped.pointers.reason[last written;`market_data]);",
     "    (\"the gather read one row per distinct book, and the counter says so\";(0<count slice) and (gathered[`reads]=count slice) and (gathered[`reads]=.qetl.mapped.depth_reads-reads_before) and (count slice)=count distinct select date, rid from slice);",
     "    (\"every gathered book is two-sided\";all (not null slice`bid) & not null slice`ask);",
-    "    (\"the slice holds the flat top, rid, date and exactly the columns asked\";(asc cols slice)~asc `sym`source`source_time`bid`ask`clock`rid`date,extra);",
-    "    (\"the gathered books are the scan's\";(`sym`source`source_time xasc distinct select sym, source, source_time:quoted from by_scan)~`sym`source`source_time xasc distinct select sym, source, source_time from slice);",
+    "    (\"the slice holds the flat top, rid, date and exactly the columns asked\";(asc cols slice)~asc `sym`venue`source_time`bid`ask`clock`rid`date,extra);",
+    "    (\"the gathered books are the scan's\";(`sym`venue`source_time xasc distinct select sym, venue, source_time:quoted from by_scan)~`sym`venue`source_time xasc distinct select sym, venue, source_time from slice);",
     "    (\"a date-only select added under 64KB to the heap\";mapped_added<65536);",
     "    (\"a where beyond the date copied: over 1MB added, for fewer rows\";(copied_added>1000000) and (count beyond)<count date_only);",
     "    (\"the date-only selection is still parted, and the search on it is aj's answer\";(`p~attr date_only`sym) and (on_disk`quoted`bid`ask)~on_disk_aj`quoted`bid`ask));",

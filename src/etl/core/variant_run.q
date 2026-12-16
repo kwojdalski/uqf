@@ -81,7 +81,7 @@
 / p# on sym, and `rid` renumbered to the row's own index. date and the partition's rid stay behind.
 / @param books a gathered slice, or a live buffer: sym, source, source_time, bid, ask, clock (and ladders)
 / @return the books arranged, rid being 0, 1, 2, ..., and a pointer column for each declared condition the books carry the columns of
-/ @eg (.qetl.variant.slice ([] sym:`b`a; source:`x`x; source_time:2#2026.09.17D10:00:00; bid:1 2f; ask:2 3f; clock:2#`venue))`rid  ->  0 1
+/ @eg (.qetl.variant.slice ([] sym:`b`a; venue:`x`x; source_time:2#2026.09.17D10:00:00; bid:1 2f; ask:2 3f; clock:2#`venue))`rid  ->  0 1
 .qetl.variant.slice:{[books]
     keep:(cols books) except `rid`date;
     o:.qetl.mapped.market_order[];
@@ -143,7 +143,7 @@
 / @param clocks the clock of each target
 / @return a dictionary variant -> `same`any!(table bid, ask, mid; table bid, ask, mid), one row per target, as .qetl.reference.at
 / @throws error naming a column a variant reads or matches on that the books lack, or when a variant reads depth and tob is not a slice
-/ @eg ((.qetl.variant.evaluate[enlist `best_top;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue])`best_top)[`same]`mid  ->  enlist 0n
+/ @eg ((.qetl.variant.evaluate[enlist `best_top;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue])`best_top)[`same]`mid  ->  enlist 0n
 .qetl.variant.evaluate:{[names;tob;max_age;syms;times;clocks]
     names:distinct (),names;
     n:count syms;
@@ -182,7 +182,7 @@
 / @param clocks the clock of each target
 / @return as evaluate
 / @throws error naming the columns the buffer lacks and the variants that read them
-/ @eg count .qetl.variant.live[enlist `best_top;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]  ->  1
+/ @eg count .qetl.variant.live[enlist `best_top;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]  ->  1
 .qetl.variant.live:{[names;buffer;max_age;syms;times;clocks]
     .qetl.variant.live_with[.qetl.variant.slice;names;buffer;max_age;syms;times;clocks]}
 
@@ -191,7 +191,7 @@
 / @param slicer a function buffer -> the arranged, numbered slice
 / @return as live
 / @throws error as live does
-/ @eg count .qetl.variant.live_with[.qetl.variant.slice;enlist `best_top;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]  ->  1
+/ @eg count .qetl.variant.live_with[.qetl.variant.slice;enlist `best_top;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]  ->  1
 .qetl.variant.live_with:{[slicer;names;buffer;max_age;syms;times;clocks]
     names:distinct (),names;
     defs:.qetl.reference.def each names;
@@ -209,7 +209,7 @@
 / @param slice the books, with ladders where the variant's transform reads depth
 / @return the books with bid, ask and w replaced by the variant's transform's answer for each, ladders dropped
 / @throws error when the transform reads depth and the books are not a slice
-/ @eg (.qetl.variant.flat[`best_top;.qetl.variant.slice ([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f; clock:enlist `venue)])`w  ->  enlist 1f
+/ @eg (.qetl.variant.flat[`best_top;.qetl.variant.slice ([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f; clock:enlist `venue)])`w  ->  enlist 1f
 .qetl.variant.flat:{[name;slice]
     d:.qetl.reference.def name;
     t:.qetl.reference.transform d`transform;

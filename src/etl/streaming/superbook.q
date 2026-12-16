@@ -1,6 +1,6 @@
 / superbook.q - latest direct liquidity across sources (.qpipe.job.superbook).
 / .
-/ Keeps one full snapshot per (sym, source), never a concatenated history.
+/ Keeps one full snapshot per (sym, venue), never a concatenated history.
 / Publishes one sorted ladder per pair with aligned source, time and kind vectors.
 / Source timestamps are also watermarks: expiry does not erase them and let
 / a delayed older snapshot resurrect withdrawn liquidity.
@@ -12,7 +12,7 @@
 / every declaration, a peer job does not (#731).
 / Only the columns it merges: the ladders and who quoted them. The flat top (bid, ask) and the row number (rid)
 / market_data also carries (#2288) are not its business, and a batch need not bring them.
-.qpipe.job.superbook.books:`sym`source xkey .qetl.plant.columns[`market_data;`sym`source`market`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes`clock]
+.qpipe.job.superbook.books:`sym`venue xkey .qetl.plant.columns[`market_data;`sym`venue`market`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes`clock]
 .qpipe.job.superbook.superbook:.qetl.plant.published `superbook
 / The demo feeds tick every 500ms. Override for the actual feed SLA.
 .qpipe.job.superbook.max_age:0D00:00:05
@@ -56,8 +56,8 @@
     problems:.qetl.transform.problems[wanted#.qetl.plant.published `market_data;rows;1b];
     if[count problems; '"superbook: ","; " sv problems];
     if[any null rows`source_time; '"superbook: source_time must not be null"];
-    if[(any null rows`source) or not all `fx=rows`market;
-        '"superbook: FX rows (market `fx) with a non-null source are required"];
+    if[(any null rows`venue) or not all `fx=rows`market;
+        '"superbook: FX rows (market `fx) with a non-null venue are required"];
     i:0;
     while[i<count rows;
         row:rows i;
@@ -65,7 +65,7 @@
         ask_levels:.qpipe.job.superbook.levels[row`ask_prices;row`ask_sizes];
         row[`bid_prices`bid_sizes]:(bid_levels`price;bid_levels`size);
         row[`ask_prices`ask_sizes]:(ask_levels`price;ask_levels`size);
-        previous:state `sym`source#row;
+        previous:state `sym`venue#row;
         newer:(null previous`source_time) or (row`source_time)>=previous`source_time;
         if[newer and (row`source_time)<=as_of; state:state upsert row];
         i+:1];
@@ -93,10 +93,10 @@
     size_col:$[side=`bid;`bid_sizes;`ask_sizes];
     n:count each rows price_col;
     ladder:([] price:`float$raze rows price_col; size:`float$raze rows size_col;
-        source:`symbol$raze n#'rows`source;
+        venue:`symbol$raze n#'rows`venue;
         source_time:`timestamp$raze n#'rows`source_time);
     / a source declared full_amount quotes each level for its whole size; one nobody declared adds up, as it always did
-    ladder:update kind:?[source in .qpipe.job.superbook.full_sources[];`full;`additive] from ladder;
+    ladder:update kind:?[venue in .qpipe.job.superbook.full_sources[];`full;`additive] from ladder;
     $[side=`bid; `price xdesc ladder; `price xasc ladder]}
 
 / Aggregate fresh source snapshots. Known pairs with no liquidity get empty
@@ -106,7 +106,7 @@
 / @param age maximum quote age, inclusive at the boundary
 / @param lead how far a source_time may be after as_of and still count
 / @return unkeyed superbook snapshots, one row per known pair
-/ @eg count .qpipe.job.superbook.snapshot[`sym`source xkey .qetl.plant.published `market_data;2026.09.19D10:00:00.000000000;0D00:00:05;0D00:00:00.250] -> 0
+/ @eg count .qpipe.job.superbook.snapshot[`sym`venue xkey .qetl.plant.published `market_data;2026.09.19D10:00:00.000000000;0D00:00:05;0D00:00:00.250] -> 0
 .qpipe.job.superbook.snapshot:{[state;as_of;age;lead]
     all_books:0!state;
     cutoff:as_of-age;
@@ -120,8 +120,8 @@
         current:select from fresh where sym=pair;
         bids:.qpipe.job.superbook.side_levels[current;`bid];
         asks:.qpipe.job.superbook.side_levels[current;`ask];
-        result:result upsert (pair;as_of;bids`price;bids`size;bids`source;bids`source_time;
-            asks`price;asks`size;asks`source;asks`source_time;bids`kind;asks`kind);
+        result:result upsert (pair;as_of;bids`price;bids`size;bids`venue;bids`source_time;
+            asks`price;asks`size;asks`venue;asks`source_time;bids`kind;asks`kind);
         i+:1];
     result}
 
@@ -165,7 +165,7 @@
     ahead:select from x where source_time>latest;
     if[count ahead;
         .qetl.log.ch.warn[`transform;"rows dated past the allowed clock lead refused";
-            (enlist[`job]!enlist `superbook),`sources`rows`max_clock_lead!(distinct ahead`source;count ahead;lead)]];
+            (enlist[`job]!enlist `superbook),`sources`rows`max_clock_lead!(distinct ahead`venue;count ahead;lead)]];
     `.qpipe.job.superbook.books set .qpipe.job.superbook.replace_books[.qpipe.job.superbook.books;x;latest];
     .qpipe.job.superbook.refresh[now];
     }

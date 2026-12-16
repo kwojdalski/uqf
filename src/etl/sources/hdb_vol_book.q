@@ -2,7 +2,7 @@
 / .
 / hdb_vol_measure_backfill re-derives vol_measure from these rows with the live job's own statistic
 / (.qpipe.transform.vol_measure.book_stats, through the rolling kind's cut), so a past window - before vol_measure1 ran, or while it was down -
-/ has the rows the live job would have published. Only the columns a book window is made of are read: the venue stamp, sym, source, the
+/ has the rows the live job would have published. Only the columns a book window is made of are read: the venue stamp, sym, venue, the
 / four ladders and the plant's `time`, the receipt the rolling kind cuts a grid point on (a book received after a point is not in it) and drops a
 / late book by.
 / .
@@ -30,13 +30,13 @@
 .qpipe.source.hdb_vol_book.source_name:`hdb_vol_book
 
 / The ladders are float vectors per row: a general column, whose meta type is " ".
-.qpipe.source.hdb_vol_book.columns:`source_time`sym`source`bid_prices`bid_sizes`ask_prices`ask_sizes`time
+.qpipe.source.hdb_vol_book.columns:`source_time`sym`venue`bid_prices`bid_sizes`ask_prices`ask_sizes`time
 .qpipe.source.hdb_vol_book.types:"pss    p"
 
 .qpipe.source.hdb_vol_book.time_column:`source_time
 
-/ Two books of one (sym, source) can share a source_time, so this is not unique to a row; the worker writes by its own target_key.
-.qpipe.source.hdb_vol_book.row_key:`sym`source`source_time
+/ Two books of one (sym, venue) can share a source_time, so this is not unique to a row; the worker writes by its own target_key.
+.qpipe.source.hdb_vol_book.row_key:`sym`venue`source_time
 
 / The supporting input: the books before the window, read by the transform as `books_before`.
 .qpipe.source.hdb_vol_book.supporting:enlist[`books_before]!enlist .qetl.plant.columns[`market_data;.qpipe.source.hdb_vol_book.columns]
@@ -58,7 +58,7 @@
 / @private
 .qpipe.source.hdb_vol_book.rows:{[from_ts;to_ts;span;prune]
     ds:prune[`market_data;`source_time;from_ts;to_ts;span];
-    r:`source_time xasc select source_time, sym, source, bid_prices, bid_sizes, ask_prices, ask_sizes, time from `market_data
+    r:`source_time xasc select source_time, sym, venue, bid_prices, bid_sizes, ask_prices, ask_sizes, time from `market_data
         where date in ds, source_time>=from_ts, source_time<to_ts;
     flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
 
@@ -86,10 +86,10 @@
 / @eg count .qpipe.source.hdb_vol_book.fixture[]`market_data  ->  40
 .qpipe.source.hdb_vol_book.fixture:{[]
     mid:100f+(0.25f*40#0 1 2 1 0 -1 0 1 3 2);
-    b:([] source_time:2026.09.17D10:00:00.000000000+(1000000000*til 40); sym:40#`X; source:40#`LP_A;
+    b:([] source_time:2026.09.17D10:00:00.000000000+(1000000000*til 40); sym:40#`X; venue:40#`LP_A;
         bid_prices:enlist each mid-0.05; bid_sizes:enlist each 40#1e6; ask_prices:enlist each mid+0.05; ask_sizes:enlist each 40#2e6);
     b:update time:source_time from b;
-    before:([] source_time:enlist 2026.09.17D09:59:00; sym:enlist `X; source:enlist `LP_A;
+    before:([] source_time:enlist 2026.09.17D09:59:00; sym:enlist `X; venue:enlist `LP_A;
         bid_prices:enlist enlist 99.95; bid_sizes:enlist enlist 1e6; ask_prices:enlist enlist 100.05; ask_sizes:enlist enlist 2e6; time:enlist 2026.09.17D09:59:00);
     `market_data`books_before!(b;before)}
 

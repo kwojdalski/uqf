@@ -48,7 +48,7 @@
 .qpipe.source.hdb_crypto_markouts.row_key:`venue`sym`fill_id
 
 / The supporting input: the books, read by the transform as `market_data`.
-.qpipe.source.hdb_crypto_markouts.supporting:enlist[`market_data]!enlist .qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock]
+.qpipe.source.hdb_crypto_markouts.supporting:enlist[`market_data]!enlist .qetl.plant.columns[`market_data;`source_time`sym`venue`bid`ask`clock]
 
 / .u.upd stamps `time` in UTC, and the sources' own stamps are UTC.
 .qpipe.source.hdb_crypto_markouts.tz:`UTC
@@ -158,7 +158,7 @@
 .qpipe.source.hdb_crypto_markouts.raw_market_data:{[]
     ([] source_time:2026.09.17D09:59:59 2026.09.17D09:59:59 2026.09.17D10:00:09 2026.09.17D10:00:19 2026.09.17D10:00:19 2026.09.17D10:00:20 2026.09.17D10:00:21 2026.09.17D10:00:21 2026.09.17D10:00:28 2026.09.17D10:00:28 2026.09.17D10:00:30;
         sym:`$("BTC-USDT";"BTC-USDT";"BTC-USDT";"ETH-USDT";"ETH-USDT";"BTC-USDT";"ETH-USDT";"ETH-USDT";"ETH-USDT";"ETH-USDT";"BTC-USDT");
-        source:`a`b`a`a`b`a`a`b`a`b`a;
+        venue:`a`b`a`a`b`a`a`b`a`b`a;
         bid:62000 62004 62010 2999 2998 62005 2997 2996 2990 2989 62005f;
         ask:62010 62008 62020 3001 3002 62015 2999 3000 2992 2993 62015f;
         clock:11#`venue)}

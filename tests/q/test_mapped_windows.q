@@ -16,19 +16,19 @@
 
 / ---------------------------------------------------------------- books and the brute force
 
-.qt.qetl.mapped.win.order:`sym`source`source_time
+.qt.qetl.mapped.win.order:`sym`venue`source_time
 
 / n books of sym `a on venues x y z across ten minutes from 10:00, a tenth with no bid and a tenth with no ask; arranged.
 .qt.qetl.mapped.win.books:{[seed;n]
     system "S ",string seed;
     t:2026.09.17D10:00:00+"n"$1000000*asc n?600000;
     px:100+"f"$n?10;
-    rows:([] sym:n#`a; source:n?`x`y`z; source_time:t; bid:?[0=n?10;0n;px]; ask:?[0=n?10;0n;px+1+"f"$n?3]; clock:n#`venue);
+    rows:([] sym:n#`a; venue:n?`x`y`z; source_time:t; bid:?[0=n?10;0n;px]; ask:?[0=n?10;0n;px+1+"f"$n?3]; clock:n#`venue);
     .qetl.mapped.arrange[.qt.qetl.mapped.win.order;rows]}
 
 / The book of a venue in force at t: bid, ask and the book's own time, null when there is none.
 .qt.qetl.mapped.win.in_force:{[b;v;t]
-    r:select from b where source=v, source_time<=t;
+    r:select from b where venue=v, source_time<=t;
     $[count r; (last r`bid;last r`ask;last r`source_time); (0n;0n;0Np)]}
 
 / One series of a window by the plain definition: starts and ends of the segments, the series' value in each (null carries no weight).
@@ -53,7 +53,7 @@
     t0:t-w;
     at0:.qt.qetl.mapped.win.in_force[b;v;t0];
     anchor:$[(not null at0 2) and (t0-at0 2)<=stale; enlist t0; `timestamp$()];
-    inner:exec source_time from b where source=v, source_time>t0, source_time<=t;
+    inner:exec source_time from b where venue=v, source_time>t0, source_time<=t;
     starts:distinct anchor,inner;
     ends:(1_starts),t;
     sides:.qt.qetl.mapped.win.in_force[b;v;] each starts;
@@ -71,7 +71,7 @@
         t:times k;
         j:0;
         while[j<3;
-            r:select from b where source=`x`y`z j;
+            r:select from b where venue=`x`y`z j;
             if[0<count select from r where source_time<=t;
                 n+:count select from r where source_time>t-w, source_time<=t;
                 n+:0<count select from r where source_time<=t-w];
@@ -88,7 +88,7 @@
         while[j<3;
             v:`x`y`z j;
             want:.qt.qetl.mapped.win.brute[b;v;times k;w;stale;method;tau];
-            row:select from got where tid=k, source=v;
+            row:select from got where tid=k, venue=v;
             has:not all null want;
             if[has<>count row; wrong+:1];
             if[has & count row;
@@ -121,7 +121,7 @@
 
 .qt.qetl.mapped.win.test_a_window_worked_by_hand:{[t]
     / venue x: bid 1 from 10:00:00, 3 from 10:00:02, 7 from 10:00:03 (ask 1 more each)
-    b:.qetl.mapped.arrange[.qt.qetl.mapped.win.order;([] sym:3#`a; source:3#`x; source_time:2026.09.17D10:00:00+0D00:00:01*0 2 3; bid:1 3 7f; ask:2 4 8f; clock:3#`venue)];
+    b:.qetl.mapped.arrange[.qt.qetl.mapped.win.order;([] sym:3#`a; venue:3#`x; source_time:2026.09.17D10:00:00+0D00:00:01*0 2 3; bid:1 3 7f; ask:2 4 8f; clock:3#`venue)];
     one:{[b;m;tau] first .qetl.mapped.win.windows .qt.qetl.mapped.win.arg[enlist b;enlist 2026.09.17D10:00:04;m;0D00:00:04;0D00:00:10;tau;10]}[b];
     tw:one[`twap_mid;0f];
     md:one[`median_mid;0f];
@@ -135,7 +135,7 @@
 
 / A run's null-time row sorts first and is no book: it must not start a window that has no book in force at its start (#3197).
 .qt.qetl.mapped.win.test_a_null_time_row_is_no_book_in_a_window:{[t]
-    rows:([] sym:3#`a; source:3#`x; source_time:0N,2026.09.17D10:00:00+0D00:00:05*0 1; bid:100 1 1f; ask:102 2 2f; clock:3#`venue);
+    rows:([] sym:3#`a; venue:3#`x; source_time:0N,2026.09.17D10:00:00+0D00:00:05*0 1; bid:100 1 1f; ask:102 2 2f; clock:3#`venue);
     one:{[rows;m] first .qetl.mapped.win.windows .qt.qetl.mapped.win.arg[enlist .qetl.mapped.arrange[.qt.qetl.mapped.win.order;rows];enlist 2026.09.17D10:00:10;m;0D00:00:20;0D00:01;0f;1000]};
     tw:one[rows;`twap_mid];
     .qunit.assertEquals[tw`bid`ask`mid;1 2 1.5;"twap: the null-time row carries no weight from the window's start"];
@@ -188,8 +188,8 @@
     held:.qt.qetl.mapped.win.held[b;tm;0D00:00:05];
     .qunit.assertEquals[cost;held;"the rows indexed are exactly the rows in the windows (and each window's anchor)"];
     / a market ten times the size: the same venue's runs, with a long history before and after the windows - far outside them
-    extra:([] sym:50000#`a; source:50000#`x; source_time:(2026.09.16D00:00:00+"n"$1000000*asc 50000?20000000); bid:50000#99f; ask:50000#100f; clock:50000#`venue);
-    after:([] sym:50000#`a; source:50000#`x; source_time:(2026.09.17D12:00:00+"n"$1000000*asc 50000?20000000); bid:50000#99f; ask:50000#100f; clock:50000#`venue);
+    extra:([] sym:50000#`a; venue:50000#`x; source_time:(2026.09.16D00:00:00+"n"$1000000*asc 50000?20000000); bid:50000#99f; ask:50000#100f; clock:50000#`venue);
+    after:([] sym:50000#`a; venue:50000#`x; source_time:(2026.09.17D12:00:00+"n"$1000000*asc 50000?20000000); bid:50000#99f; ask:50000#100f; clock:50000#`venue);
     bigger:.qetl.mapped.arrange[.qt.qetl.mapped.win.order;b,extra,after];
     before:.qetl.mapped.win.rows_read;
     r2:.qetl.mapped.win.windows arg enlist bigger;
@@ -200,24 +200,24 @@
 / ---------------------------------------------------------------- staleness
 
 .qt.qetl.mapped.win.test_a_venue_with_no_recent_book_has_no_price_and_an_old_book_is_not_in_force:{[t]
-    b:.qetl.mapped.arrange[.qt.qetl.mapped.win.order;([] sym:4#`a; source:`x`x`y`y; source_time:2026.09.17D10:00:00+0D00:00:01*0 50 0 58; bid:1 2 10 20f; ask:2 3 11 21f; clock:4#`venue)];
+    b:.qetl.mapped.arrange[.qt.qetl.mapped.win.order;([] sym:4#`a; venue:`x`x`y`y; source_time:2026.09.17D10:00:00+0D00:00:01*0 50 0 58; bid:1 2 10 20f; ask:2 3 11 21f; clock:4#`venue)];
     r:.qetl.mapped.win.windows .qt.qetl.mapped.win.arg[enlist b;enlist 2026.09.17D10:01:00;`twap_mid;0D00:00:20;0D00:00:05;0f;100];
-    .qunit.assertEquals[exec source from r;enlist `y;"at 10:01:00 venue x's latest book is 10s old, past a 5s stale: no price from x"];
+    .qunit.assertEquals[exec venue from r;enlist `y;"at 10:01:00 venue x's latest book is 10s old, past a 5s stale: no price from x"];
     / y's book at 10:00:00 is 60s old at the window's start (10:00:40): not in force, so the window starts at its first book, 10:00:58
     .qunit.assertEquals[first exec bid from r;20f;"and y's old book is not in force at the window's start: its price is the 20 that has been"];
     r2:.qetl.mapped.win.windows .qt.qetl.mapped.win.arg[enlist b;enlist 2026.09.17D10:01:00;`twap_mid;0D00:00:20;0D00:01:00;0f;100];
     / with a stale of a minute the book of 10:00:00 is 40s old at the start of the window: in force until y's 10:00:58 book
-    .qt.support.assertApprox[(exec bid from r2 where source=`y)0;((18f*10)+2*20)%20;1e-12;"a longer stale puts the old book in force at the start"]};
+    .qt.support.assertApprox[(exec bid from r2 where venue=`y)0;((18f*10)+2*20)%20;1e-12;"a longer stale puts the old book in force at the start"]};
 
 / ---------------------------------------------------------------- the changes
 
 .qt.qetl.mapped.win.test_the_changes_in_a_range_are_half_open:{[t]
-    b:.qetl.mapped.arrange[.qt.qetl.mapped.win.order;([] sym:5#`a; source:`x`x`x`y`y; source_time:2026.09.17D10:00:00+0D00:00:01*0 1 2 1 5; bid:5#1f; ask:5#2f; clock:5#`venue)];
+    b:.qetl.mapped.arrange[.qt.qetl.mapped.win.order;([] sym:5#`a; venue:`x`x`x`y`y; source_time:2026.09.17D10:00:00+0D00:00:01*0 1 2 1 5; bid:5#1f; ask:5#2f; clock:5#`venue)];
     arg:`order`parts`syms`venues`from`to!(.qt.qetl.mapped.win.order;enlist b;enlist `a;`all;2026.09.17D10:00:01;2026.09.17D10:00:02);
     e:.qetl.mapped.win.events arg;
     .qunit.assertEquals[asc exec source_time from e;2#2026.09.17D10:00:01;"[10:00:01, 10:00:02): both venues' book at 10:00:01, neither the one at :02 nor the one at :00"];
     only:.qetl.mapped.win.events @[arg;`venues;:;enlist `y];
-    .qunit.assertEquals[exec source from only;enlist `y;"a venue list restricts the changes"];
+    .qunit.assertEquals[exec venue from only;enlist `y;"a venue list restricts the changes"];
     .qunit.assertThrows[.qetl.mapped.win.events;@[arg;`to;:;2026.09.17D10:00:01];"*end after its start*";"an empty range is refused, not an empty result"]};
 
 .qt.qetl.mapped.win.test_a_window_method_needs_a_window_and_a_known_name:{[t]
@@ -228,7 +228,7 @@
 .qt.qetl.mapped.win.test_a_book_replaced_at_its_own_instant_is_no_book_of_the_median:{[t]
     / mid 100 from 10:00:00, then 500 and 101 both stamped 10:00:05: the 500 was in force at no moment, so the median is of 100 and 101
     t0:2026.09.17D10:00:00.000000000;
-    b:.qetl.mapped.arrange[.qt.qetl.mapped.win.order;([] sym:3#`a; source:3#`v; source_time:t0+0D00:00:01*0 5 5; bid:99 499 100f; ask:101 501 102f; clock:3#`venue)];
+    b:.qetl.mapped.arrange[.qt.qetl.mapped.win.order;([] sym:3#`a; venue:3#`v; source_time:t0+0D00:00:01*0 5 5; bid:99 499 100f; ask:101 501 102f; clock:3#`venue)];
     one:{[b;m] first .qetl.mapped.win.windows .qt.qetl.mapped.win.arg[enlist b;enlist 2026.09.17D10:00:08;m;0D00:00:08;0D00:00:20;5e9;1000]}[b];
     .qunit.assertEquals[(one`median_mid)`mid;100.5;"the median of the two books that were in force"];
     .qt.support.assertApprox[enlist (one`twap_mid)`mid;enlist 100.375;1e-9;"the twap already ignores the replaced book"]};

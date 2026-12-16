@@ -187,7 +187,7 @@
     if[not (-9h=type x) and (x>0f) and x<=1f; '"reference: ",string[who],"'s ",string[what]," must be above 0 and at most 1, not ",string x];
     x}
 
-.qetl.reference.add_combine[`venue_wmean;enlist `source;`weights`min_weight!(enlist[`other]!enlist 1f;1f);
+.qetl.reference.add_combine[`venue_wmean;enlist `venue;`weights`min_weight!(enlist[`other]!enlist 1f;1f);
     {[who;params]
         .qetl.reference.require_weights[who;params`weights];
         .qetl.reference.require_share[who;`min_weight;params`min_weight]};
@@ -197,11 +197,11 @@
         enough:{[m;den] den>=m-1e-9}[params`min_weight];
         / a named venue weighs what is declared; `other` is split equally among the live venues that are not named
         weights:{[named;other;live;tid;px]
-            isn:(px`source) in key named;
+            isn:(px`venue) in key named;
             unnamed:live & not isn;
             k:exec sum unnamed by tid from ([] tid:tid; unnamed:unnamed);
             kind:k tid;
-            live*?[isn; 0f^named px`source; other%1|kind]}[named;other];
+            live*?[isn; 0f^named px`venue; other%1|kind]}[named;other];
         .qetl.reference.venue_prices[px;tid;n;weights;enough]}];
 
 / The decayed volume one partition of the trades holds in each row's window: size x exp(-(at - trade time) / half_life) over the trades in
@@ -243,7 +243,7 @@
 / @param name the trades table's name
 / @return the table's declared sort
 / @throws error when the sort is not an equality key pair then the market's as-of column
-/ @eg .qetl.reference.require_trades_clock[`eg;`market_data]  ->  `sym`source`source_time
+/ @eg .qetl.reference.require_trades_clock[`eg;`market_data]  ->  `sym`venue`source_time
 .qetl.reference.require_trades_clock:{[who;name] .qetl.reference.require_clock[who;name;"trades"]}
 
 / A table read by two bisections per (sym, venue) must be sorted on the clock of the instants priced: what require_trades_clock holds the trades
@@ -253,7 +253,7 @@
 / @param noun what the table holds, for the message: "trades" or "books"
 / @return the table's declared sort
 / @throws error when the sort is not an equality key pair then the market's as-of column
-/ @eg .qetl.reference.require_clock[`eg;`market_data;"books"]  ->  `sym`source`source_time
+/ @eg .qetl.reference.require_clock[`eg;`market_data;"books"]  ->  `sym`venue`source_time
 .qetl.reference.require_clock:{[who;name;noun]
     o:.qetl.mapped.order_of name;
     clock:last .qetl.mapped.market_order[];
@@ -397,13 +397,13 @@
 / below min_volume makes the price null. A window with a date the trades were not registered for is not priced, and the run says why in .qetl.reference.unpriced.
 / @param who the variant, for the message
 / @param tid the instant each book belongs to
-/ @param px the books: bid, ask, source, sym, at
+/ @param px the books: bid, ask, venue, sym, at
 / @param n the number of instants
 / @param params the completed parameters
 / @return table bid, ask, mid: one row per instant
-/ @eg {.qetl.reference.add_trades[`eg_trades;2026.09.17;([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); size:`float$())]; `.qetl.plant.sort_rules upsert ([] table:3#`eg_trades; column:`sym`venue`source_time; att:`p``); count .qetl.reference.volume_priced[`eg;enlist 0;([] bid:enlist 1f; ask:enlist 2f; source:enlist `x; sym:enlist `a; at:enlist 2026.09.17D10:00:00);1;`trades`window`half_life`min_volume`cap!(`eg_trades;0D00:05;0D00:01;0f;1f)]}[]  ->  1
+/ @eg {.qetl.reference.add_trades[`eg_trades;2026.09.17;([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); size:`float$())]; `.qetl.plant.sort_rules upsert ([] table:3#`eg_trades; column:`sym`venue`source_time; att:`p``); count .qetl.reference.volume_priced[`eg;enlist 0;([] bid:enlist 1f; ask:enlist 2f; venue:enlist `x; sym:enlist `a; at:enlist 2026.09.17D10:00:00);1;`trades`window`half_life`min_volume`cap!(`eg_trades;0D00:05;0D00:01;0f;1f)]}[]  ->  1
 .qetl.reference.volume_priced:{[who;tid;px;n;params]
-    vol:.qetl.reference.traded_volume[who;params`trades;params`window;params`half_life;px`sym;px`source;px`at];
+    vol:.qetl.reference.traded_volume[who;params`trades;params`window;params`half_life;px`sym;px`venue;px`at];
     cap:params`cap;
     min_volume:params`min_volume;
     / a venue weighs the volume that traded there, never the size it shows; capped, the excess goes to the others
@@ -421,7 +421,7 @@
     r:update bid:?[i in bad;0n;bid], ask:?[i in bad;0n;ask], mid:?[i in bad;0n;mid] from r;
     r}
 
-.qetl.reference.add_combine[`anti_spoof;`source`sym`at;
+.qetl.reference.add_combine[`anti_spoof;`venue`sym`at;
     `trades`window`half_life`min_volume`cap!(`crypto_public_trades;0D00:05:00;0D00:01:00;0f;1f);
     .qetl.reference.check_volume_params;
     {[tid;px;n;params] .qetl.reference.volume_priced[`anti_spoof;tid;px;n;params]}];

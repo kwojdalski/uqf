@@ -28,13 +28,13 @@
 
 / The outcomes the statistic reads, with the columns the kind adds to them. Named
 / recent_outcomes, not order_outcomes: an input named after a plant table must be that table.
-.qpipe.job.order_quality.outcome_rows:update window:`timespan$(), as_of:`timestamp$(), inside:`boolean$() from .qetl.plant.columns[`order_outcomes;`source_time`source`request_id`outcome`book]
+.qpipe.job.order_quality.outcome_rows:update window:`timespan$(), as_of:`timestamp$(), inside:`boolean$() from .qetl.plant.columns[`order_outcomes;`source_time`oms`request_id`outcome`book]
 
 / The example's outcomes: london's five requests and newyork's one, with the ways a
 / real feed reports them - r3 delivered twice, r4 pending at 10:04:40 and cancelled
 / at 10:04:45 - none of which makes a request twice or an open one counted.
 .qpipe.job.order_quality.example_events:([] source_time:2026.10.09D10:01:00 2026.10.09D10:04:00 2026.10.09D10:04:30 2026.10.09D10:04:30 2026.10.09D10:04:40 2026.10.09D10:04:45 2026.10.09D10:05:00 2026.10.09D10:01:30;
-    source:8#`feed_a;
+    oms:8#`feed_a;
     request_id:("r1";"r2";"r3";"r3";"r4";"r4";"r5";"r6");
     outcome:`rejected`filled`filled`filled`unresolved`cancelled`filled`rejected;
     book:`london`london`london`london`london`london`london`newyork)

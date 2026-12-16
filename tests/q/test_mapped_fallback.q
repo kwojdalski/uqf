@@ -8,19 +8,19 @@
 / The window's rows - the caller's whole-window read, counted so a test can see whether it ran.
 .qt.qetl.mapped.fallback.read:{[lo;hi]
     `.qt.qetl.mapped.fallback.reads set .qt.qetl.mapped.fallback.reads+1;
-    select sym, source, source_time, qt:source_time, bid, ask from .qt.qetl.mapped.fallback.books where date within (lo;hi)}
+    select sym, venue, source_time, qt:source_time, bid, ask from .qt.qetl.mapped.fallback.books where date within (lo;hi)}
 
 .qt.qetl.mapped.fallback.setup:{[]
     system "S 31";
     n:600;
     t:2026.09.17D10:00:00+400000000*(neg n)?n;
-    b:([] date:`date$t; sym:n?`a`b; source:n?`x`y`z; source_time:t; bid:1+n?1f; ask:2+n?1f);
+    b:([] date:`date$t; sym:n?`a`b; venue:n?`x`y`z; source_time:t; bid:1+n?1f; ask:2+n?1f);
     `.qt.qetl.mapped.fallback.books set b;
     `.qt.qetl.mapped.fallback.reads set 0;
-    ([] sym:80?`a`b; source:80?`x`y`z; source_time:2026.09.17D10:00:00+80?240000000000)}
+    ([] sym:80?`a`b; venue:80?`x`y`z; source_time:2026.09.17D10:00:00+80?240000000000)}
 
 .qt.qetl.mapped.fallback.arg:{[probes;allow;cap]
-    `table`order`probes`lo`hi`read`allow`max_rows!(`.qt.qetl.mapped.fallback.books;`sym`source`source_time;probes;2026.09.17;2026.09.17;.qt.qetl.mapped.fallback.read;allow;cap)}
+    `table`order`probes`lo`hi`read`allow`max_rows!(`.qt.qetl.mapped.fallback.books;`sym`venue`source_time;probes;2026.09.17;2026.09.17;.qt.qetl.mapped.fallback.read;allow;cap)}
 
 .qt.qetl.mapped.fallback.test_the_options_default_to_off_and_no_cap:{[t]
     .qunit.assertEquals[.qetl.cfg.window_fallback[];`allow`max_rows!(0b;0W);"opt-in only, and no cap unless one is set"]}
@@ -34,7 +34,7 @@
 
 .qt.qetl.mapped.fallback.test_with_the_opt_in_it_gives_what_the_mapped_search_gives_and_logs_a_warning:{[t]
     p:.qt.qetl.mapped.fallback.setup[];
-    mapped:.qetl.mapped.asof[`sym`source`source_time;.qetl.mapped.arrange[`sym`source`source_time;select sym, source, source_time, bid, ask, clock:`venue from .qt.qetl.mapped.fallback.books];p];
+    mapped:.qetl.mapped.asof[`sym`venue`source_time;.qetl.mapped.arrange[`sym`venue`source_time;select sym, venue, source_time, bid, ask, clock:`venue from .qt.qetl.mapped.fallback.books];p];
     `.qt.qetl.mapped.fallback.real set .qetl.log.emit;
     real:.qt.qetl.mapped.fallback.real;
     `.qt.qetl.mapped.fallback.logged set ();

@@ -31,7 +31,7 @@
     (cols .qpipe.transform.markout_core.market_data_in)#.qpipe.job.eq_orderbook.to_market_data (cols .qpipe.job.eq_orderbook.book_in)#folded}
 
 .qt.qpipe.source.eq_fills.close_book:{[tm;bid;ask]
-    ([] source_time:enlist tm; sym:enlist `AAPL; source:enlist `XNAS; bid:enlist bid; ask:enlist ask; clock:enlist `venue)}
+    ([] source_time:enlist tm; sym:enlist `AAPL; venue:enlist `XNAS; bid:enlist bid; ask:enlist ask; clock:enlist `venue)}
 
 .qt.qpipe.source.eq_fills.score:{[horizons;books]
     spec:`horizons`report_ccy`rate_timing`max_age`sessions!(horizons;`USD;`execution;0D00:00:02;.qt.qpipe.source.eq_fills.session[]);

@@ -168,7 +168,7 @@
     ([] sym:enlist `; open_time:enlist 2026.02.25D14:30:00.000000000; close_time:enlist 2026.02.25D21:00:00.000000000)}
 
 .qt.qpipe.job.eq_fills_backfill.close_book:{[tm;bid;ask]
-    ([] source_time:enlist tm; sym:enlist `AAPL; source:enlist `XNAS; bid:enlist bid; ask:enlist ask; clock:enlist `venue)}
+    ([] source_time:enlist tm; sym:enlist `AAPL; venue:enlist `XNAS; bid:enlist bid; ask:enlist ask; clock:enlist `venue)}
 
 / The three AAPL books around the close.
 .qt.qpipe.job.eq_fills_backfill.books:{[]

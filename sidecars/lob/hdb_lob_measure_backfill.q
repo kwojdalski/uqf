@@ -33,7 +33,7 @@
 .qpipe.job.hdb_lob_measure_backfill.series:{[books;before]
     / books all in `before` are the book in force at the window's start, offered for a window with none of its own (hdb_lob_book.in_force): its hour
     / is the one that starts within max_age of it
-    carried:(0<count books) and all (flip books`sym`source`source_time) in flip before`sym`source`source_time;
+    carried:(0<count books) and all (flip books`sym`venue`source_time) in flip before`sym`venue`source_time;
     ws:.qpipe.transform.lob_measure.window_start[$[carried; .qpipe.transform.lob_measure.max_age+books`source_time; books`source_time]];
     rows:(select from before where source_time<ws),$[carried; 0#books; books];
     out:.qetl.job.stream.rolling.series[`lob_measure;rows;.qpipe.transform.lob_measure.grid[ws]];

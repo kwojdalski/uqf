@@ -58,7 +58,7 @@
 .qpipe.job.hdb_exec_benchmark_fills_backfill.example_expected:{[]
     f:.qpipe.source.hdb_exec_benchmark_fills.fixture[];
     b:f`market_data;
-    book:select time:source_time, sym, venue:source, mid:0.5*(bid+ask), bid, ask, bid_size:0n, ask_size:0n from b;
+    book:select time:source_time, sym, venue:venue, mid:0.5*(bid+ask), bid, ask, bid_size:0n, ask_size:0n from b;
     p:f`parent_orders;
     parents:select parent_id:`$parent_id, side, decision_time, start_time, end_time, total_qty, limit_price from p;
     e:3#f`executions;

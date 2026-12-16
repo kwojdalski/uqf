@@ -201,7 +201,7 @@
     .qunit.assertEquals[(.qf.mkt.grade_tops[([] time:q`time; sym:q`sym);t`bid;t`ask;5f])`status;`crossed`ok`one_sided`one_sided`one_sided;"crossed first, one-sided for every absent or non-price side"]};
 
 .qt.qf.mkt.dqchecks.test_the_market_data_publish_check_agrees_with_and_without_flat_columns:{[t]
-    md:.qetl.plant.with_flat ([] sym:`EURUSD`EURUSD`EURUSD`EURUSD`EURUSD; source:5#`a; market:5#`fx; source_time:5#.z.p; clock:5#`venue;
+    md:.qetl.plant.with_flat ([] sym:`EURUSD`EURUSD`EURUSD`EURUSD`EURUSD; venue:5#`a; market:5#`fx; source_time:5#.z.p; clock:5#`venue;
         bid_prices:(1.2 1.1;1.1 1.0;`float$();1.1 0n;0.0 1.0); bid_sizes:(1e6 1e6;1e6 1e6;`float$();1e6 1e6;1e6 1e6);
         ask_prices:(1.1 1.2;1.1001 1.2;1.2 1.3;1.2 1.3;1.2 1.3); ask_sizes:(1e6 1e6;1e6 1e6;1e6 1e6;1e6 1e6;1e6 1e6));
     with:.qpipe.job.market_data.check md;

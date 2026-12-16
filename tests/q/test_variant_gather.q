@@ -11,7 +11,7 @@
     system "S ",string seed;
     t:2026.09.15D00:00:00.000000000+n?259200000000000;
     px:1+n?1f;
-    rows:([] sym:n?`EURUSD`GBPUSD`USDJPY; source:n?`a`b`c; source_time:t; market:n#`fx; clock:n#`venue;
+    rows:([] sym:n?`EURUSD`GBPUSD`USDJPY; venue:n?`a`b`c; source_time:t; market:n#`fx; clock:n#`venue;
         bid:px; ask:px+0.0002;
         bid_prices:{x-(0.0001*til 3)}each px; bid_sizes:n#enlist 1e5 2e5 3e5; ask_prices:{x+0.0002+(0.0001*til 3)}each px; ask_sizes:n#enlist 1e5 2e5 3e5);
     .qt.support.stand_in_market_data rows}
@@ -30,7 +30,7 @@
 
 .qt.qetl.mapped.gather.arg:{[groups]
     p:([] sym:12#`EURUSD`GBPUSD`USDJPY; time:2026.09.16D00:00:00+(12*0D01:00:00*til 12));
-    `order`probes`read_from`skew`groups`cols!(`sym`source`source_time;p;2026.09.14D00:00:00;1;groups;`bid_prices`bid_sizes`ask_prices`ask_sizes)}
+    `order`probes`read_from`skew`groups`cols!(`sym`venue`source_time;p;2026.09.14D00:00:00;1;groups;`bid_prices`bid_sizes`ask_prices`ask_sizes)}
 
 .qt.qetl.mapped.gather.test_the_gather_reads_the_ladders_of_the_distinct_books_across_every_select_and_nothing_else:{[t]
     md:.qt.qetl.mapped.gather.market[3000;31];
@@ -40,7 +40,7 @@
         before:.qetl.mapped.depth_reads;
         g:.qetl.mapped.gather a;
         / what each SELECT matches on its own
-        one:{[a;gr] p:update time:time-gr 1 from a`probes; .qetl.mapped.tob_at`order`probes`read_from`skew`venues!(`sym`source`source_time;p;(a`read_from)-gr 1;a`skew;gr 0)}[a] each a`groups;
+        one:{[a;gr] p:update time:time-gr 1 from a`probes; .qetl.mapped.tob_at`order`probes`read_from`skew`venues!(`sym`venue`source_time;p;(a`read_from)-gr 1;a`skew;gr 0)}[a] each a`groups;
         `slice`reads`counted`each_alone`union!(g`slice;g`reads;.qetl.mapped.depth_reads-before;sum count each one;count select distinct date, rid from raze one)};enlist arg];
     .qunit.assertEquals[r`reads;r`union;"the ladder rows read are the distinct books the SELECTs matched"];
     .qunit.assertEquals[r`counted;r`reads;"and the process's own counter agrees"];
@@ -62,7 +62,7 @@
 .qt.qetl.mapped.gather.test_the_counter_would_see_a_read_beyond_the_deduped_rids:{[t]
     md:.qt.qetl.mapped.gather.market[3000;33];
     r:.qt.qetl.mapped.gather.with_market[md;{[a]
-        b:.qetl.mapped.tob_at`order`probes`read_from`skew`venues!(`sym`source`source_time;a`probes;a`read_from;a`skew;`all);
+        b:.qetl.mapped.tob_at`order`probes`read_from`skew`venues!(`sym`venue`source_time;a`probes;a`read_from;a`skew;`all);
         before:.qetl.mapped.depth_reads;
         .qetl.mapped.depth_at`books`cols!(b,b;`bid_prices);
         `books`read!(count b;.qetl.mapped.depth_reads-before)};enlist .qt.qetl.mapped.gather.arg (.qt.qetl.mapped.gather.groups[enlist `all;enlist 0D])];

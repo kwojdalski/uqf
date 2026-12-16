@@ -96,6 +96,7 @@ website:
           - guides/connecting.md
           - guides/hdb.md
           - guides/when-it-breaks.md
+          - guides/upgrading.md
           - guides/new-pipeline.md
           - guides/config-audit.md
           - guides/metatables.md

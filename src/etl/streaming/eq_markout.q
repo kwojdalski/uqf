@@ -52,7 +52,7 @@
 / twin shares; the job declares it as its own `keep`. Fully qualified, as every global a job reads is.
 / @param x a batch of executions or of market_data
 / @return a boolean per row
-/ @eg .qpipe.job.eq_markout.keep[([] sym:`AAPL`AAPL; source:`XNAS`a)]  ->  10b
+/ @eg .qpipe.job.eq_markout.keep[([] sym:`AAPL`AAPL; venue:`XNAS`a)]  ->  10b
 .qpipe.job.eq_markout.keep:{[x] .qpipe.transform.eq_markout_outputs.keep x}
 
 / Each pending fill's close: the latest instant its horizons are read at, which readiness waits for (#3573).

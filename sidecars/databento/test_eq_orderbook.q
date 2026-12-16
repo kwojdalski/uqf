@@ -106,7 +106,7 @@
     .qunit.assertEquals[.qetl.plant.problems[`market_data;md];();"to the plant's market_data contract"];
     .qunit.assertEquals[distinct md`market;enlist `equity;"market is equity"];
     .qunit.assertEquals[distinct md`clock;enlist `venue;"the clock is the venue's"];
-    .qunit.assertEquals[distinct md`source;enlist `XNAS;"source is the dataset"]};
+    .qunit.assertEquals[distinct md`venue;enlist `XNAS;"source is the dataset"]};
 
 .qt.qpipe.job.eq_orderbook.test_market_data_source_time_is_the_venue_stamp_not_receipt:{[t]
     .qt.qpipe.job.eq_orderbook.drive_ready[];

@@ -9,11 +9,11 @@
 / A table of snapshots from (venue; ago; bid prices; bid sizes; ask prices; ask sizes) rows, `ago` before t0.
 .qt.qetl.reference.persistent.snaps:{[specs]
     n:count specs;
-    ([] sym:n#`EURUSD; source:specs[;0]; source_time:.qt.qetl.reference.persistent.t0-specs[;1]; bid_prices:specs[;2]; bid_sizes:specs[;3]; ask_prices:specs[;4]; ask_sizes:specs[;5])}
+    ([] sym:n#`EURUSD; venue:specs[;0]; source_time:.qt.qetl.reference.persistent.t0-specs[;1]; bid_prices:specs[;2]; bid_sizes:specs[;3]; ask_prices:specs[;4]; ask_sizes:specs[;5])}
 
 / Declare the stand-ins' sorts and register the snapshots (and the trades) as today's partitions.
 .qt.qetl.reference.persistent.load:{[snaps;trades]
-    `.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`source`source_time; att:`p``);
+    `.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`venue`source_time; att:`p``);
     `.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`source_time; att:`p``);
     .qetl.reference.add_books[`demo_books;2026.09.17;.qetl.mapped.arrange[`demo_books;snaps]];
     .qetl.reference.add_trades[`demo_trades;2026.09.17;.qetl.mapped.arrange[`demo_trades;trades]];
@@ -34,7 +34,7 @@
 / The books the variant is matched to at `at`: one flat top per venue, a second before it.
 .qt.qetl.reference.persistent.matched:{[venues;at]
     n:count venues;
-    .qetl.variant.slice ([] sym:n#`EURUSD; source:venues; source_time:n#at-0D00:00:01; bid:n#99f; ask:n#101f; clock:n#`venue;
+    .qetl.variant.slice ([] sym:n#`EURUSD; venue:venues; source_time:n#at-0D00:00:01; bid:n#99f; ask:n#101f; clock:n#`venue;
         bid_prices:n#enlist enlist 0n; ask_prices:n#enlist enlist 0n; bid_sizes:n#enlist enlist 1f; ask_sizes:n#enlist enlist 1f)}
 
 / The parameters a test names beside the stand-in tables.
@@ -194,7 +194,7 @@
     .qetl.reference.add_trades[`demo_trades;2026.09.17;.qetl.mapped.arrange[`demo_trades;tr]];
     .qetl.reference.add_trades[`demo_trades;2026.09.18;.qetl.mapped.arrange[`demo_trades;0#tr]];
     mids:`a`b`c`d!101 102 103.5 99f;
-    books:.qetl.variant.slice ([] sym:4#`EURUSD; source:vns; source_time:4#t0-0D00:40:00; bid:(mids vns)-0.5; ask:(mids vns)+0.5; clock:4#`venue;
+    books:.qetl.variant.slice ([] sym:4#`EURUSD; venue:vns; source_time:4#t0-0D00:40:00; bid:(mids vns)-0.5; ask:(mids vns)+0.5; clock:4#`venue;
         bid_prices:4#enlist enlist 0n; ask_prices:4#enlist enlist 0n; bid_sizes:4#enlist enlist 1f; ask_sizes:4#enlist enlist 1f);
     at:(t0-0D00:25:00)+(`long$til 20)*60000000000j;
     .qetl.reference.register[`t_v1;`venues`stale`offset`transform`combine`params!(`all;0Wn;0D;`top;`anti_spoof;`trades`window`half_life`cap!(`demo_trades;0D00:07;0D00:02;0.6))];
@@ -236,7 +236,7 @@
 
 .qt.qetl.reference.persistent.brute_venue:{[par;snaps;sy;ve;at]
     t0:at-par`persist_window;
-    mine:`t xasc select t:source_time, bp:bid_prices, bs:bid_sizes, ap:ask_prices, as_:ask_sizes from snaps where sym=sy, source=ve, source_time<=at;
+    mine:`t xasc select t:source_time, bp:bid_prices, bs:bid_sizes, ap:ask_prices, as_:ask_sizes from snaps where sym=sy, venue=ve, source_time<=at;
     if[0=count mine; :0n 0n];
     / the latest at or before t0 stays, those before it go
     inside:select from mine where t>t0;
@@ -280,7 +280,7 @@
     mk:{[pool;i] k:2+i mod 4; `bp`bs!(`float$(neg k)?pool;`float$(k?0 1 2 5 20))};
     bidl:mk[pool] each til ns;
     askl:mk[pool+10] each til ns;
-    snaps:([] sym:ns?sy; source:ns?vns; source_time:(.qt.qetl.reference.persistent.t0-0D00:40:00)+ns?0D00:40:00; bid_prices:bidl`bp; bid_sizes:bidl`bs; ask_prices:askl`bp; ask_sizes:askl`bs);
+    snaps:([] sym:ns?sy; venue:ns?vns; source_time:(.qt.qetl.reference.persistent.t0-0D00:40:00)+ns?0D00:40:00; bid_prices:bidl`bp; bid_sizes:bidl`bs; ask_prices:askl`bp; ask_sizes:askl`bs);
     nt:1200;
     trs:([] sym:nt?sy; venue:nt?vns; source_time:(.qt.qetl.reference.persistent.t0-0D00:40:00)+nt?0D00:40:00; size:1+nt?50f; price:nt#1f);
     `snaps`trs!(snaps;trs)}
@@ -291,7 +291,7 @@
     nm:`t_brute_p;
     .qetl.reference.register[nm;`venues`stale`offset`transform`combine`params!(`all;0Wn;0D;`top;`anti_spoof_persistent;par)];
     n:(count vns)*count sy;
-    books:.qetl.variant.slice ([] sym:raze (count vns)#/:sy; source:raze (count sy)#enlist vns; source_time:n#.qt.qetl.reference.persistent.t0-1D;
+    books:.qetl.variant.slice ([] sym:raze (count vns)#/:sy; venue:raze (count sy)#enlist vns; source_time:n#.qt.qetl.reference.persistent.t0-1D;
         bid:n#99f; ask:n#101f; clock:n#`venue; bid_prices:n#enlist enlist 0n; ask_prices:n#enlist enlist 0n; bid_sizes:n#enlist enlist 1f; ask_sizes:n#enlist enlist 1f);
     got:(.qetl.reference.at[nm;books;0Wn;sm;at;k#`venue])`same;
     .qetl.reference.variants:(enlist nm) _ .qetl.reference.variants;
@@ -327,13 +327,13 @@
     / and none of b's the combine does not price (only a is asked)
     ns:300;
     tm:(.qt.qetl.reference.persistent.t0-0D00:30:00)+(`long$til ns)*6000000000j;
-    sn:([] sym:(2*ns)#`EURUSD; source:raze (ns#`a;ns#`b); source_time:tm,tm; bid_prices:(2*ns)#enlist 100 99f; bid_sizes:(2*ns)#enlist 10 10f; ask_prices:(2*ns)#enlist enlist 101f; ask_sizes:(2*ns)#enlist enlist 10f);
+    sn:([] sym:(2*ns)#`EURUSD; venue:raze (ns#`a;ns#`b); source_time:tm,tm; bid_prices:(2*ns)#enlist 100 99f; bid_sizes:(2*ns)#enlist 10 10f; ask_prices:(2*ns)#enlist enlist 101f; ask_sizes:(2*ns)#enlist enlist 10f);
     .qt.qetl.reference.persistent.load[sn;.qt.qetl.reference.persistent.trades enlist `a];
     before:.qetl.reference.persist.rows_read;
     r:.qt.qetl.reference.persistent.price[enlist `a;()!();.qt.qetl.reference.persistent.t0-0D00:00:01];
     read:.qetl.reference.persist.rows_read-before;
     / the window is [t-5m, t] with t 1s before t0: the 6s grid gives 50 snapshots strictly after t-5m (10:04:59 -> 10:05:00 .. 10:09:54 is 50) and one in force at its start
-    expected:count select from sn where source=`a, source_time<=.qt.qetl.reference.persistent.t0-0D00:00:01, source_time>.qt.qetl.reference.persistent.t0-0D00:05:01;
+    expected:count select from sn where venue=`a, source_time<=.qt.qetl.reference.persistent.t0-0D00:00:01, source_time>.qt.qetl.reference.persistent.t0-0D00:05:01;
     / the variant prices the books on the target's own clock (`same`) and on any (`any`); every book here is on the target's clock, so
     / `any` is `same` and the combine, with its read, runs once (#3102)
     .qunit.assertEquals[read;expected+1;"the one evaluation indexes the window's snapshots plus the one in force at its start, of the one venue asked: ",string read];
@@ -342,8 +342,8 @@
 
 .qt.qetl.reference.persistent.midnight:{[]
     / a rests 100 from 23:55 through the night; 90 appears at 00:05. At 00:10 with tau 10 minutes, 100 has rested 15 minutes, 90 5.
-    y:([] sym:enlist `EURUSD; source:enlist `a; source_time:enlist 2026.09.17D23:55:00; bid_prices:enlist enlist 100f; bid_sizes:enlist enlist 10f; ask_prices:enlist enlist 101f; ask_sizes:enlist enlist 10f);
-    d:([] sym:enlist `EURUSD; source:enlist `a; source_time:enlist 2026.09.18D00:05:00; bid_prices:enlist 100 90f; bid_sizes:enlist 10 10f; ask_prices:enlist enlist 101f; ask_sizes:enlist enlist 10f);
+    y:([] sym:enlist `EURUSD; venue:enlist `a; source_time:enlist 2026.09.17D23:55:00; bid_prices:enlist enlist 100f; bid_sizes:enlist enlist 10f; ask_prices:enlist enlist 101f; ask_sizes:enlist enlist 10f);
+    d:([] sym:enlist `EURUSD; venue:enlist `a; source_time:enlist 2026.09.18D00:05:00; bid_prices:enlist 100 90f; bid_sizes:enlist 10 10f; ask_prices:enlist enlist 101f; ask_sizes:enlist enlist 10f);
     `yesterday`today!(y;d)}
 
 .qt.qetl.reference.persistent.midnight_price:{[params]
@@ -356,7 +356,7 @@
 
 .qt.qetl.reference.persistent.test_a_window_across_midnight_needs_both_days_and_says_why_when_it_has_one:{[t]
     m:.qt.qetl.reference.persistent.midnight[];
-    `.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`source`source_time; att:`p``);
+    `.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`venue`source_time; att:`p``);
     `.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`source_time; att:`p``);
     tr:([] sym:enlist `EURUSD; venue:enlist `a; source_time:enlist 2026.09.18D00:09:00; size:enlist 5f; price:enlist 1f);
     .qetl.reference.add_trades[`demo_trades;2026.09.18;.qetl.mapped.arrange[`demo_trades;tr]];
@@ -402,8 +402,8 @@
     f[enlist[`nothing]!enlist 1f;"*has no parameter nothing*";"a parameter the combine does not have"]}
 
 .qt.qetl.reference.persistent.test_books_on_another_clock_are_refused_by_name_and_the_markets_own_passes:{[t]
-    `.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`source`time; att:`p``);
-    .qt.qetl.reference.persistent.refuses[enlist[`books]!enlist `demo_books;"*prices on the clock source_time and reads the books on the same clock, but demo_books is sorted by sym, source, time - declare it sorted (sym, venue, source_time)*";"books sorted on the receipt time"];
+    `.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`venue`time; att:`p``);
+    .qt.qetl.reference.persistent.refuses[enlist[`books]!enlist `demo_books;"*prices on the clock source_time and reads the books on the same clock, but demo_books is sorted by sym, venue, time - declare it sorted (sym, venue, source_time)*";"books sorted on the receipt time"];
     delete from `.qetl.plant.sort_rules where table=`demo_books;
     / the defaults: the market's own table, declared on the clock
     .qetl.reference.register[`t_market_p;`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`top;`anti_spoof_persistent;()!())];
@@ -413,5 +413,5 @@
 .qt.qetl.reference.persistent.test_unregistered_books_and_a_snapshot_table_without_ladders_are_named:{[t]
     .qt.qetl.reference.persistent.load[.qt.qetl.reference.persistent.snaps enlist (`a;0D00:04:00;enlist 100f;enlist 10f;enlist 101f;enlist 10f);.qt.qetl.reference.persistent.trades enlist `a];
     .qunit.assertThrows[{.qt.qetl.reference.persistent.price[enlist `a;enlist[`books]!enlist `absent_books;x]};.qt.qetl.reference.persistent.t0;"*reads the books table absent_books, but no partition of it is registered*";"books that are not loaded"];
-    .qunit.assertThrows[{.qetl.reference.add_books[`demo_flat;2026.09.17;x]};([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:00);"*the books of demo_flat need the ladders bid_prices, bid_sizes, ask_prices, ask_sizes, and the partition of 2026.09.17 lacks bid_prices, bid_sizes, ask_prices, ask_sizes*";"a partition without ladders"];
+    .qunit.assertThrows[{.qetl.reference.add_books[`demo_flat;2026.09.17;x]};([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:00);"*the books of demo_flat need the ladders bid_prices, bid_sizes, ask_prices, ask_sizes, and the partition of 2026.09.17 lacks bid_prices, bid_sizes, ask_prices, ask_sizes*";"a partition without ladders"];
     .qt.qetl.reference.persistent.forget[]}

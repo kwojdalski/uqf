@@ -13,7 +13,7 @@
 / Two venues' books on 2026.09.19 (a Saturday).
 .qt.qpipe.job.hdb_reference_price_backfill.market:{[]
     n:6;
-    ([] sym:n#`BTC; source:`x`y`x`y`x`y; source_time:.qt.qpipe.job.hdb_reference_price_backfill.at 1 2 4 6 7 9; market:n#`crypto;
+    ([] sym:n#`BTC; venue:`x`y`x`y`x`y; source_time:.qt.qpipe.job.hdb_reference_price_backfill.at 1 2 4 6 7 9; market:n#`crypto;
         bid:100 101 102 99 100 98f; ask:102 103 104 101 102 100f; clock:n#`venue)}
 
 / Run f . args with `market_data` standing in for the mapped table, and put the root back.
@@ -66,7 +66,7 @@
     f:.qt.qpipe.job.hdb_reference_price_backfill.at 0;
     to:.qt.qpipe.job.hdb_reference_price_backfill.at 12;
     got:.qt.qpipe.job.hdb_reference_price_backfill.with_market[md;{[f;to] .qpipe.source.hdb_reference_price.query[{value x};f;to]};(f;to)];
-    buffer:.qetl.mapped.arrange[`sym`source`source_time;.qt.qpipe.job.hdb_reference_price_backfill.market[]];
+    buffer:.qetl.mapped.arrange[`sym`venue`source_time;.qt.qpipe.job.hdb_reference_price_backfill.market[]];
     want:.qetl.refprice.rows[`bf_ref;.qetl.refprice.memory buffer;f;to];
     .qunit.assertEquals[cols got;`time`source_time`sym`definition`bid`ask`mid`rule`config_id;"the source's columns"];
     .qunit.assertEquals[got`time;got`source_time;"time is the instant the price is for"];

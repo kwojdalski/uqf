@@ -159,7 +159,7 @@
 / @param clock a clock the books must be on (`venue, `receipt), or the null symbol for books on any clock
 / @return table of the order's equality keys, distinct
 / @throws error when a clock is asked for and a part has no clock column
-/ @eg count .qetl.mapped.win.pairs[`sym`source`source_time;enlist .qetl.mapped.arrange[`sym`source`source_time;([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f)];enlist `a;`all;`]  ->  1
+/ @eg count .qetl.mapped.win.pairs[`sym`venue`source_time;enlist .qetl.mapped.arrange[`sym`venue`source_time;([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f)];enlist `a;`all;`]  ->  1
 .qetl.mapped.win.pairs:{[o;parts;syms;venues;clock]
     ks:-1_o;
     one:{[o;ks;syms;clock;part]
@@ -179,7 +179,7 @@
 / @param arg a dictionary: order (the declared sort), parts (arranged tables), syms (an instrument per instant), times (the instants), method, window, tau (ewma, nanoseconds), stale (a timespan), venues (`all or sources), cap (rows read at a time), and optionally clock (only books on it count; any clock without it)
 / @return table tid (the instant's index), the order's venue column, bid, ask, mid - only (instant; venue) pairs whose latest book is no older than stale, and with a price
 / @throws error for a window method not in .qetl.mapped.win.methods, or a window that is not positive
-/ @eg count .qetl.mapped.win.windows`order`parts`syms`times`method`window`tau`stale`venues`cap!(`sym`source`source_time;enlist .qetl.mapped.arrange[`sym`source`source_time;([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f)];enlist `a;enlist 2026.09.17D10:00:05;`twap_mid;0D00:00:10;0f;0D00:00:10;`all;1000)  ->  1
+/ @eg count .qetl.mapped.win.windows`order`parts`syms`times`method`window`tau`stale`venues`cap!(`sym`venue`source_time;enlist .qetl.mapped.arrange[`sym`venue`source_time;([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f)];enlist `a;enlist 2026.09.17D10:00:05;`twap_mid;0D00:00:10;0f;0D00:00:10;`all;1000)  ->  1
 .qetl.mapped.win.windows:{[arg]
     o:.qetl.mapped.order_of arg`order;
     ks:-1_o;
@@ -210,16 +210,16 @@
     ids:distinct chunk;
     res:raze {[chunk;one;c] ix:where chunk=c; ([] ix:ix),'one ix}[chunk;one] each ids;
     res:`ix xasc res;
-    out:([] tid:f`tid; source:f`s; bid:res`bid; ask:res`ask; mid:res`mid; quoted:quoted; t1:f`t1);
+    out:([] tid:f`tid; venue:f`s; bid:res`bid; ask:res`ask; mid:res`mid; quoted:quoted; t1:f`t1);
     out:select from out where not null quoted, stale>=t1-quoted, not (null bid) & (null ask) & null mid;
-    flip (`tid,(ks 1),`bid`ask`mid)!(out`tid;out`source;out`bid;out`ask;out`mid)}
+    flip (`tid,(ks 1),`bid`ask`mid)!(out`tid;out`venue;out`bid;out`ask;out`mid)}
 
 / The books' own times in [from, to) of each (sym; venue) run - every change of a book - in each part, read by two bisections
 / per run and indexed.
 / @param arg a dictionary: order, parts, syms, venues (`all or sources), from (inclusive), to (exclusive), and optionally clock (only books on it count)
 / @return table sym, venue, source_time (under the order's column names): one row per book
 / @throws error when to is not after from
-/ @eg count .qetl.mapped.win.events`order`parts`syms`venues`from`to!(`sym`source`source_time;enlist .qetl.mapped.arrange[`sym`source`source_time;([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f)];enlist `a;`all;2026.09.17D00:00:00;2026.09.18D00:00:00)  ->  1
+/ @eg count .qetl.mapped.win.events`order`parts`syms`venues`from`to!(`sym`venue`source_time;enlist .qetl.mapped.arrange[`sym`venue`source_time;([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f)];enlist `a;`all;2026.09.17D00:00:00;2026.09.18D00:00:00)  ->  1
 .qetl.mapped.win.events:{[arg]
     o:.qetl.mapped.order_of arg`order;
     ks:-1_o;
@@ -257,7 +257,7 @@
 / instant's, a skew either side. Run where the market is mapped (the HDB).
 / @param arg as windows, without parts, and with skew: how many days either side of a time's date its books may be stored
 / @return as windows
-/ @eg count .qetl.mapped.win.market`order`syms`times`method`window`tau`stale`venues`cap`skew!(`sym`source`source_time;0#`;0#0Np;`twap_mid;0D00:00:01;0f;0D00:00:10;`all;1000;1)  ->  0
+/ @eg count .qetl.mapped.win.market`order`syms`times`method`window`tau`stale`venues`cap`skew!(`sym`venue`source_time;0#`;0#0Np;`twap_mid;0D00:00:01;0f;0D00:00:10;`all;1000;1)  ->  0
 .qetl.mapped.win.market:{[arg]
     o:.qetl.mapped.order_of arg`order;
     if[0=count arg`times; :flip (`tid,(o 1),`bid`ask`mid)!(`long$();`symbol$();`float$();`float$();`float$())];
@@ -272,7 +272,7 @@
 / range can touch, a skew either side. Run where the market is mapped (the HDB).
 / @param arg as events, without parts, and with skew
 / @return as events
-/ @eg count .qetl.mapped.win.market_events`order`syms`venues`from`to`skew!(`sym`source`source_time;0#`;`all;2026.09.17D00:00:00;2026.09.18D00:00:00;1)  ->  0
+/ @eg count .qetl.mapped.win.market_events`order`syms`venues`from`to`skew!(`sym`venue`source_time;0#`;`all;2026.09.17D00:00:00;2026.09.18D00:00:00;1)  ->  0
 .qetl.mapped.win.market_events:{[arg]
     o:.qetl.mapped.order_of arg`order;
     empty:flip ((-1_o),last o)!(`symbol$();`symbol$();`timestamp$());

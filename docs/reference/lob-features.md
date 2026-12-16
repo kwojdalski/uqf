@@ -55,7 +55,7 @@ entry wins. To add an LP ladder:
 
 `.qetl.venue.ladder_of` refuses a source neither declares, so the sidecar
 publishes nothing for it rather than price it as additive:
-`venue: no ladder kind declared for source LP_A - declare it additive or full_amount in .qetl.venue.ladder_sources`.
+`venue: no ladder kind declared for venue LP_A - declare it additive or full_amount in .qetl.venue.ladder_sources`.
 
 ## Time weighting
 
@@ -172,7 +172,7 @@ aligned hours.
 
 ### The `lob_measure` table
 
-One row per `sym`, `venue` (the `market_data` source), `window`, `as_of`,
+One row per `sym`, `venue` (the `market_data` venue), `window`, `as_of`,
 `measure`, `variant` and `agg`, the backfill's key. `val` is the feature,
 `cover` the window's cover and `n_books` the books in force. A value with no
 support has no row, never a null.

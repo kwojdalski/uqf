@@ -155,12 +155,12 @@
     q:.qpipe.source.hdb_vol_history.query[{value x};lo;hi];
     .qunit.assertEquals[key q;`market_data`history_before;"the window and the days before it"];
     w:q`market_data;
-    .qunit.assertEquals[cols w;`source_time`sym`source`bid`ask;"the declared columns"];
+    .qunit.assertEquals[cols w;`source_time`sym`venue`bid`ask;"the declared columns"];
     .qunit.assertTrue[all (w[`source_time]>=lo) and w[`source_time]<hi;"half-open"];
     .qunit.assertFalse[any null w`bid;"no quote with a null side"];
     .qunit.assertFalse[(first repeat`source_time) in w`source_time;"a repeat of the last quote is not a move"];
     / a move of the MID, read over the look-back and the window as one series (#3264 ETLSRC-15, ETLSRC-20)
-    want:select from (select source_time, sym, source, bid, ask from (select from h where source_time<hi) where differ 0.5*(bid+ask)) where source_time>=lo;
+    want:select from (select source_time, sym, venue, bid, ask from (select from h where source_time<hi) where differ 0.5*(bid+ask)) where source_time>=lo;
     .qunit.assertEquals[w;want;"every move of the window"];
     .qunit.assertTrue[all (q`history_before)[`source_time]<lo;"the history ends where the window starts"];
     .qunit.assertTrue[0<count q`history_before;"and holds the day before"]};
@@ -176,7 +176,7 @@
 .qt.qpipe.job.hdb_vol_fit_backfill.test_the_history_source_counts_moves_of_the_mid_across_the_lookback_boundary:{[t]
     lo:2026.09.17D00:00:00;
     ts:lo+0D00:00:01*-1 0 1 2 3;
-    md:([] source_time:ts; sym:5#`X; source:5#`LP_A; bid:99.5 99.5 100 100.25 100.5; ask:100.5 100.5 101 100.75 101.5);
+    md:([] source_time:ts; sym:5#`X; venue:5#`LP_A; bid:99.5 99.5 100 100.25 100.5; ask:100.5 100.5 101 100.75 101.5);
     `market_data set update date:`date$source_time from md;
     q:.qpipe.source.hdb_vol_history.query[{value x};lo;lo+0D01];
     .qunit.assertEquals[(q`history_before)`source_time;enlist lo-0D00:00:01;"the look-back's one book"];

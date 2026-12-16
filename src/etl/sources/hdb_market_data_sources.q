@@ -20,7 +20,7 @@
 .qpipe.source.hdb_market_data_sources.time_column:`time
 
 / As for executions: every flat column; the ladders are nested and not part of it.
-.qpipe.source.hdb_market_data_sources.row_key:`time`sym`source`market`source_time`clock`bid`ask
+.qpipe.source.hdb_market_data_sources.row_key:`time`sym`venue`market`source_time`clock`bid`ask
 .qpipe.source.hdb_market_data_sources.tz:`UTC
 
 / A date of market_data, rebuilt from quote, fx_orderbook and crypto_book a sym at a time into a stream of the process's HDB writer, which the
@@ -36,7 +36,7 @@
 / @return market_data
 / @eg count .qpipe.source.hdb_market_data_sources.fixture[]  ->  2
 .qpipe.source.hdb_market_data_sources.fixture:{[]
-    ([] time:2026.10.09D10:00:10.100000000 2026.10.09D10:00:20.100000000; sym:`EURUSD`BTCUSD; source:`UQFDEPTH`binance; market:`fx`crypto;
+    ([] time:2026.10.09D10:00:10.100000000 2026.10.09D10:00:20.100000000; sym:`EURUSD`BTCUSD; venue:`UQFDEPTH`binance; market:`fx`crypto;
         source_time:2026.10.09D10:00:10 2026.10.09D10:00:20; bid_prices:(1.1000 1.0999;enlist 61999f); bid_sizes:(2e6 4e6;enlist 1f);
         ask_prices:(1.1001 1.1003;enlist 62001f); ask_sizes:(2e6 4e6;enlist 1f); clock:`venue`venue; bid:1.1 61999f; ask:1.1001 62001f;
         rid:2#0N; two_sided_rid:2#0N)}

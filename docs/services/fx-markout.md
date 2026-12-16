@@ -25,7 +25,7 @@ contract](../architecture/markout-contract.md)) with FX's between them.
   | Input         | Columns the calculation reads                                                                                               | Clock         |
   | ---           | ---                                                                                                                         | ---           |
   | `executions`  | `source_time`, `venue`, `sym`, `side` (+1 buy, -1 sell), `size`, `price`, `fill_id`, `clock`                                | `source_time` |
-  | `market_data` | `source_time`, `sym`, `source`, `bid`, `ask`, `clock` (the flat top of a snapshot per row, arranged: see [Memory](#memory)) | `source_time` |
+  | `market_data` | `source_time`, `sym`, `venue`, `bid`, `ask`, `clock` (the flat top of a snapshot per row, arranged: see [Memory](#memory))  | `source_time` |
 
 The plant's receipt `time` is **not** an input, so it cannot leak into the
 clock. An execution is identified by `(venue; sym; fill_id)`.
@@ -176,7 +176,7 @@ deduplication and expiry are the horizon kind's. Neither is in a start profile
   | `ready_on`                     | `both`                                   | the horizon has elapsed on the plant clock **and** the books have covered it                                      |
   | `legs`                         | the route of each execution              | readiness waits on exactly the legs scoring prices                                                                |
   | `horizon`, `lookback`          | 10s, 1s                                  | the furthest horizon; the -1s horizon reaches one second back                                                     |
-  | `by`, `retain_by`              | `sym`, `sym` + `source`                  | readiness waits on a leg; eviction keeps each source's last book of a leg                                         |
+  | `by`, `retain_by`              | `sym`, `sym` + `venue`                   | readiness waits on a leg; eviction keeps each source's last book of a leg                                         |
   | `identity`, `remember`         | `venue` + `sym` + `fill_id`, 1 hour      | a redelivery before scoring replaces the pending execution; one scored within an hour is dropped                  |
   | `lateness`                     | 30s                                      | how late an execution may arrive and still find its books; bounds the history; a later one is expired on arrival  |
   | `expire_after`                 | 5m10s                                    | an execution whose books never cover it is given up on, with the reason, in `.qpipe.job.<name>.expired`           |
