@@ -1018,6 +1018,7 @@ qetl.plant,adopt_vendored,function,1,path
 qetl.plant,arbitrage,table,,
 qetl.plant,attach_block_lines,function,1,lines
 qetl.plant,bases,value,,
+qetl.plant,book_levels,table,,
 qetl.plant,book_liquidity_1m,table,,
 qetl.plant,ccy_exposure,table,,
 qetl.plant,client_flow,table,,
@@ -2393,6 +2394,14 @@ qpipe.job.arbitrage,evaluate,function,1,batch
 qpipe.job.arbitrage,on_batch,function,2,t x
 qpipe.job.arbitrage,opportunity,function,1,book
 qpipe.job.arbitrage,publish,projection,2,t x
+qpipe.job.book_levels_mock,feed_pips,value,,
+qpipe.job.book_levels_mock,feeds,value,,
+qpipe.job.book_levels_mock,instrument,function,1,pair
+qpipe.job.book_levels_mock,level_rows,function,2,mids ts
+qpipe.job.book_levels_mock,n_levels,value,,
+qpipe.job.book_levels_mock,on_timer,function,1,
+qpipe.job.book_levels_mock,period,value,,
+qpipe.job.book_levels_mock,publish,projection,2,t x
 qpipe.job.book_liquidity_1m,book_rows,table,,
 qpipe.job.book_liquidity_1m,close_ready,projection,1,now
 qpipe.job.book_liquidity_1m,closed,table,,
