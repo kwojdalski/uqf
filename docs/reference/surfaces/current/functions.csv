@@ -252,6 +252,7 @@ qetl.io,days_of,function,2,root times
 qetl.io,default,dict,,
 qetl.io,default_strategy,value,,
 qetl.io,defers_ready,function,1,mgr
+qetl.io,desym,function,1,t
 qetl.io,discard,dict,,
 qetl.io,due,function,4,state status now interval
 qetl.io,eod_waiting,function,2,root dates
@@ -311,6 +312,14 @@ qetl.io,scoped_native,function,1,root
 qetl.io,scoped_require_partitions,function,5,root native target destination days
 qetl.io,scoped_roots,value,,
 qetl.io,strategies,value,,
+qetl.io,stream_abort,function,1,id
+qetl.io,stream_append,function,2,id rows
+qetl.io,stream_commit,function,1,id
+qetl.io,stream_count,value,,
+qetl.io,stream_open,function,3,root target day
+qetl.io,stream_spared,function,4,id col spare sym
+qetl.io,stream_spared_syms,function,3,id col spare
+qetl.io,streams,dict,,
 qetl.io,sym_locked,function,3,root f args
 qetl.io,sym_locked_within,function,4,root wait f args
 qetl.io,touched,table,,
@@ -723,14 +732,17 @@ qetl.job.stream.horizons.shared,members,table,,
 qetl.job.stream.horizons.shared,names,function,1,ref
 qetl.job.stream.horizons.shared,refresh,function,2,ref from
 qetl.job.stream.horizons.shared,trim,function,2,name now
+qetl.job.stream.normalizer,abort_stream,function,1,k
 qetl.job.stream.normalizer,def,function,1,name
 qetl.job.stream.normalizer,define,function,2,name decl
 qetl.job.stream.normalizer,defined,function,1,
 qetl.job.stream.normalizer,holds,function,3,h table day
 qetl.job.stream.normalizer,normalize,function,3,name src batch
+qetl.job.stream.normalizer,opened,dict,,
 qetl.job.stream.normalizer,partition_dates,function,1,h
 qetl.job.stream.normalizer,read,function,4,h spec range_from range_to
-qetl.job.stream.normalizer,rebuild_date,function,4,name h range_from range_to
+qetl.job.stream.normalizer,rebuild_io,function,1,name
+qetl.job.stream.normalizer,rebuild_stream,function,5,name worker h range_from range_to
 qetl.job.stream.normalizer,refuse_replay,function,2,who decl
 qetl.job.stream.normalizer,registry,dict,,
 qetl.job.stream.normalizer,replay_keys,value,,
@@ -2964,6 +2976,25 @@ qpipe.job.hdb_exec_benchmark_trades_backfill,series,function,2,trades books
 qpipe.job.hdb_exec_benchmark_trades_backfill,source_version,value,,
 qpipe.job.hdb_exec_benchmark_trades_backfill,spec,function,1,
 qpipe.job.hdb_exec_benchmark_trades_backfill,width,value,,
+qpipe.job.hdb_executions_rebuild_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_executions_rebuild_backfill,cleanup,function,1,
+qpipe.job.hdb_executions_rebuild_backfill,clipped_to,value,,
+qpipe.job.hdb_executions_rebuild_backfill,fetch,function,2,range_from range_to
+qpipe.job.hdb_executions_rebuild_backfill,handle,value,,
+qpipe.job.hdb_executions_rebuild_backfill,init,function,1,run_spec
+qpipe.job.hdb_executions_rebuild_backfill,last_batch,value,,
+qpipe.job.hdb_executions_rebuild_backfill,last_window,dict,,
+qpipe.job.hdb_executions_rebuild_backfill,live,value,,
+qpipe.job.hdb_executions_rebuild_backfill,phase,value,,
+qpipe.job.hdb_executions_rebuild_backfill,plan,function,1,
+qpipe.job.hdb_executions_rebuild_backfill,progress,dict,,
+qpipe.job.hdb_executions_rebuild_backfill,publish,function,1,batch
+qpipe.job.hdb_executions_rebuild_backfill,range_from,value,,
+qpipe.job.hdb_executions_rebuild_backfill,range_to,value,,
+qpipe.job.hdb_executions_rebuild_backfill,run,function,1,
+qpipe.job.hdb_executions_rebuild_backfill,same,function,1,x
+qpipe.job.hdb_executions_rebuild_backfill,source_version,value,,
+qpipe.job.hdb_executions_rebuild_backfill,spec,function,1,
 qpipe.job.hdb_flow_segment_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_flow_segment_backfill,cleanup,function,1,
 qpipe.job.hdb_flow_segment_backfill,clipped_to,value,,
@@ -3658,6 +3689,14 @@ qpipe.source.hdb_executions,source_name,value,,
 qpipe.source.hdb_executions,time_column,value,,
 qpipe.source.hdb_executions,types,value,,
 qpipe.source.hdb_executions,tz,value,,
+qpipe.source.hdb_executions_sources,columns,value,,
+qpipe.source.hdb_executions_sources,fixture,function,1,
+qpipe.source.hdb_executions_sources,query,function,3,h range_from range_to
+qpipe.source.hdb_executions_sources,row_key,value,,
+qpipe.source.hdb_executions_sources,source_name,value,,
+qpipe.source.hdb_executions_sources,time_column,value,,
+qpipe.source.hdb_executions_sources,types,value,,
+qpipe.source.hdb_executions_sources,tz,value,,
 qpipe.source.hdb_flow_segment,books,function,2,h trades
 qpipe.source.hdb_flow_segment,columns,value,,
 qpipe.source.hdb_flow_segment,complete_through,function,1,h

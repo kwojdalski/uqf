@@ -6,6 +6,10 @@
 / the window on `time`, so what a source no longer holds does not stay. A date is committed once, by the HDB writer, so a reader never sees half
 / a date. They run per date range like any bounded backfill, and nothing starts them.
 / .
+/ HOW A DATE IS WRITTEN. The fetch streams the date a sym at a time into the HDB writer's staging area, holding the table's write claim
+/ (io_hdb_stream.q); the publish phase commits it with the writer's atomic swap, inside the framework's coverage, version and run facts. At most
+/ one sym's rows are in memory; a reader sees the old date or the new. The io manager is this worker's own (.qetl.job.stream.normalizer.rebuild_io).
+/ .
 / A rebuilt row keeps its source row's own `time`, the plant stamp, as the live row has it. A row the live normalizer published twice
 / for one source row is one row here; rows equal in every column of the source's row_key collapse to one, as an upsert's would.
 
@@ -25,11 +29,7 @@
     enlist `inputs`expected!(enlist[`market_data]!enlist .qpipe.source.hdb_market_data_sources.fixture[]; .qpipe.source.hdb_market_data_sources.fixture[]))];
 
 .qetl.job.bounded.define[`hdb_market_data_rebuild_backfill;
-    `source`outputs`width`transform`procname`note`target_key`window_column`align`twin_of`on_conflict!
+    `source`outputs`width`transform`procname`note`target_key`window_column`align`twin_of`on_conflict`io!
     (`hdb_market_data_sources;enlist `market_data;1D;`hdb_market_data_rebuild;`hdb_market_data_rebuild_backfill1;
      "bounded: rebuilds a date of market_data from quote, fx_orderbook and crypto_book through the market_data normalizer's own mappings, replacing the date";
-     .qpipe.source.hdb_market_data_sources.row_key;`time;1D;`market_data;`replace)];
-
-/ There is no executions twin yet: `executions` is also filled, as a venue's partition, by eq_fills_backfill, so a whole-date replace of it would delete
-/ those fills and the writer refuses it (on_conflict replace needs a partition_column that tells the worker's rows from theirs). The generic
-/ rebuild (.qetl.job.stream.normalizer.rebuild_date) already serves executions; what is missing is that scoping rule.
+     .qpipe.source.hdb_market_data_sources.row_key;`time;1D;`market_data;`replace;.qetl.job.stream.normalizer.rebuild_io `market_data)];

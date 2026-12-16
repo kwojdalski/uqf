@@ -59,6 +59,7 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
     "executions": (
         "eq_fills_backfill",
         "executions",
+        "hdb_executions_rebuild_backfill",
     ),
     "flow_segment": ("hdb_flow_segment_backfill",),
     "flow_segment_drift": ("flow_segment_live",),

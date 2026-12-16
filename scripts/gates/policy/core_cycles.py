@@ -64,7 +64,9 @@ qlint_graph = _load_qlint_graph()
 #: ARCH-2): log.q, and the files that reach the cycle only through it, left it.
 #: 53 since the reactions ledger became a file of its own (react_outcomes.q, #3567):
 #: the same code, one more file.
-LARGEST = 53
+#: 54 since the writer's streamed date became a file of its own (io_hdb_stream.q,
+#: #3566): it calls the claims and the staging as io_hdb.q does.
+LARGEST = 54
 
 #: The cycles of today other than the largest, each a set of files apart from
 #: every other cycle. A cycle may shrink or split; it may not take in a file of
@@ -108,6 +110,7 @@ IN_CYCLE: frozenset[str] = frozenset(
         "io_hdb_eod.q",
         "io_hdb_scoped.q",
         "io_hdb_staging.q",
+        "io_hdb_stream.q",
         "io_hdb_window.q",
         "io_manager.q",
         "io_remote.q",

@@ -167,7 +167,7 @@
     / the arguments, not projections of `locked`: a fully-applied projection
     / is a CALL, and would run the write before the lock is taken.
     / finish takes a second, ignored argument so it stays a function of one.
-    `write`write_keyed`flush`finish`recover`eod_waiting`days_of`holds!(
+    `write`write_keyed`flush`finish`recover`eod_waiting`days_of`holds`stream!(
         {[r;p;t;b] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb;(r;p;t;b)]}[root;partition_column];
         {[r;p;t;b;o] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb_keyed;(r;p;t;b;o)]}[root;partition_column];
         {[r;u] .qetl.io.locked[r;.qetl.io.flush_hdb;(r;u)]}[root];
@@ -178,7 +178,9 @@
         / the root's own partition calendar, so a plan's range maps to the dates written (#2193)
         .qetl.io.days_of[root];
         / whether a batch's partitions are still there - a remote receiver asks (#2845)
-        .qetl.io.holds_hdb[root;partition_column])}
+        .qetl.io.holds_hdb[root;partition_column];
+        / a date written a sym at a time and swapped in once (io_hdb_stream.q, #3566)
+        `open`append`commit`abort`spared`spared_syms!(.qetl.io.stream_open[root;;];.qetl.io.stream_append;.qetl.io.stream_commit;.qetl.io.stream_abort;.qetl.io.stream_spared;.qetl.io.stream_spared_syms))}
 
 / Private: is `target` present on each date `batch`'s rows fall on? What a
 / remote receiver asks before it answers a re-sent batch `duplicate (#2845): a
@@ -585,6 +587,11 @@
 / @private
 .qetl.io.sort_and_attribute:{[part;rule]
     if[count rule; (key rule) xasc part];
+    .qetl.io.attribute_columns[part;rule]}
+
+/ Private: put each attribute of a rule on its column file - what a partition already in order needs (a streamed one).
+/ @private
+.qetl.io.attribute_columns:{[part;rule]
     {[part;col;a] if[not null a; @[part;col;#[a;]]]}[part]'[key rule;value rule];
     }
 

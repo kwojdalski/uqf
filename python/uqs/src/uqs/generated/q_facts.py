@@ -270,6 +270,7 @@ SOURCE_TRANSPORTS: dict[str, str] = {
     "hdb_exec_benchmark_history": "ipc",
     "hdb_exec_benchmark_trades": "ipc",
     "hdb_executions": "ipc",
+    "hdb_executions_sources": "ipc",
     "hdb_flow_segment": "ipc",
     "hdb_flow_segment_stats": "ipc",
     "hdb_fx_markouts": "ipc",
@@ -288,6 +289,7 @@ SOURCE_TRANSPORTS: dict[str, str] = {
 
 #: source -> the shared credential it takes when it has none of its own (#3488)
 SOURCE_SHARED_CREDENTIALS: dict[str, str] = {
+    "hdb_executions_sources": "hdb",
     "hdb_market_data": "hdb",
     "hdb_market_data_sources": "hdb",
     "hdb_reference_price": "hdb",
