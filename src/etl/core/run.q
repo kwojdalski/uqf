@@ -274,7 +274,7 @@
     if[count s`records;
         .qetl.run.init_meta[];
         / a record already in the file is a fold that stopped before it cleared the tail: read once
-        {[r] `etl_run_meta insert .qetl.alog.new_rows[.qetl.run.meta_table[];r]} each s`records];
+        `etl_run_meta insert .qetl.alog.new_rows[.qetl.run.meta_table[];raze s`records]];
     `etl_runs`etl_run_meta}
 
 / Private: read-modify-write under the run ledger's own mutex.
