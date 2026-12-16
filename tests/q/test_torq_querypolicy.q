@@ -311,6 +311,13 @@
     .qunit.assertThrows[.checkinputs.resolvepolicy[.qt.qtorq.querypolicy.shipped,2!u;.qt.qtorq.querypolicy.caps;`config_change;];enlist`analyst;
         "querypolicy: config_change has no query policy for your role*";"another role still has none"]};
 
+.qt.qtorq.querypolicy.test_the_synthetic_unbounded_policy_reads_one_day:{[t]
+    u:.qt.qtorq.querypolicy.with_global[`.qcat.unbounded;.qt.qtorq.querypolicy.unbounded;{[x] .checkinputs.unboundedpolicies .qt.qtorq.querypolicy.shipped}];
+    .qunit.assertEquals[exec maxrange from u;enlist 1D;"a day, not the ceiling"];
+    .qt.qtorq.querypolicy.browse_with[first u;{[] .uqf.browse[`config_change;`symbol$();`symbol$();();10;enlist `rdb]}];
+    a:.qt.qtorq.querypolicy.asked;
+    .qunit.assertEquals[a[`endtime]-a`starttime;1D;"the built request reads one day"]};
+
 .qt.qtorq.querypolicy.test_a_table_with_a_policy_holds_the_browser_to_it:{[t]
     p:.qt.qtorq.querypolicy.with_global[`.qcat.unbounded;.qt.qtorq.querypolicy.unbounded;{[x]
         ps:.qt.qtorq.querypolicy.shipped,.checkinputs.unboundedpolicies .qt.qtorq.querypolicy.shipped;

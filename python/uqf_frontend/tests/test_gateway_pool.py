@@ -228,3 +228,42 @@ def test_a_lone_surrogate_is_the_clients_input_error_not_a_gateway_rejection():
     with pytest.raises(ValidationFailed, match="cannot be sent"):
         gw.call("1")
     assert gw.call("1") == 1
+
+
+def test_open_handles_never_exceed_the_budget_and_the_extra_call_is_503():
+    live = peak = 0
+    lock = threading.Lock()
+    release = threading.Event()
+
+    class Slow(FakeConnection):
+        def sync(self, program: str, *args: Any) -> Any:
+            nonlocal live, peak
+            with lock:
+                live += 1
+                peak = max(peak, live)
+            release.wait(5)
+            with lock:
+                live -= 1
+            return 0
+
+    gw = KolaGateway(Settings(), connect=lambda: Slow(0))
+    gw.OPEN_WAIT = 0.2
+    outcomes: list[Any] = []
+
+    def call() -> None:
+        try:
+            outcomes.append(gw.call("1"))
+        except GatewayUnavailable as exc:
+            outcomes.append(exc)
+
+    threads = [threading.Thread(target=call) for _ in range(40)]
+    for t in threads:
+        t.start()
+    threading.Event().wait(0.6)  # the 36 over budget have timed out
+    release.set()
+    for t in threads:
+        t.join()
+    refused = [o for o in outcomes if isinstance(o, GatewayUnavailable)]
+    assert peak == KolaGateway.MAX_OPEN
+    assert len(refused) == 40 - KolaGateway.MAX_OPEN
+    assert "connection budget" in str(refused[0])
