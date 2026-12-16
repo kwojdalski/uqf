@@ -1031,11 +1031,11 @@
     ob:.qt.qetl.job.stream.horizons.ns[nm;`on_batch];
     t0:.qt.qetl.job.stream.horizons.t0;
     ob[`hz_refs;([] time:t0+0D00:00:05 0D00:00:06; sym:`a`a; source:`s1`s2; mid:1 2f)];
+    r0:.qetl.metrics.total`reordered_rows;
     lines:.qt.support.captured_log[0b;{[ob;t0;u] ob[`hz_refs;([] time:t0+0D00:00:03 0D00:00:07 0D00:00:06; sym:`a`a`a; source:`s1`s2`s2; mid:3 4 5f)]}[ob;t0]];
-    .qunit.assertEquals[.qetl.job.stream.horizons.reordered nm;2;"s1's 3s book behind its 5s one, and s2's 6s behind the 7s just before it"];
+    .qunit.assertEquals[(.qetl.metrics.total`reordered_rows)-r0;2;"s1's 3s book behind its 5s one, and s2's 6s behind the 7s just before it"];
     .qunit.assertTrue[any {[l] l[2] like "reference rows arrived behind*"} each lines;"and the batch is logged"];
-    .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`history];5;"every row is still kept: the twin's as-of would use them"];
-    `.qetl.job.stream.horizons.reordered set (enlist nm) _ .qetl.job.stream.horizons.reordered}
+    .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`history];5;"every row is still kept: the twin's as-of would use them"]};
 
 / LIVE-3 (#3569): a book that lands behind its own source's newer one after an event was scored marks that event for
 / rescore, and the twin's as-of (the transform over the books now held) differs from the live row: it is that window a
@@ -1059,5 +1059,4 @@
     twin:exec ref from .qt.qetl.job.stream.horizons.mprice[.qt.qetl.job.stream.horizons.ev[`a;t0];.qt.qetl.job.stream.horizons.ns[nm;`history]];
     .qunit.assertEquals[twin;enlist 3f;"the twin's as-of uses that book, so the live 1.0 is the row to rescore"];
     ob[`hz_refs;late];
-    .qunit.assertEquals[count .qetl.job.stream.horizons.rescore nm;1;"a second arrival marks nothing twice"];
-    `.qetl.job.stream.horizons.reordered set (enlist nm) _ .qetl.job.stream.horizons.reordered}
+    .qunit.assertEquals[count .qetl.job.stream.horizons.rescore nm;1;"a second arrival marks nothing twice"]};

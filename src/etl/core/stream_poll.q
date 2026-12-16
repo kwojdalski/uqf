@@ -215,7 +215,7 @@
     out:.qetl.job.stream.delivery.settle[job;doubt;out];
     n:sum .qetl.job.stream.row_count'[key out;value out];
     .qetl.job.stream.delivery.mark[name;current;proposed;n];
-    n0:.qetl.job.stream.withheld_n; r0:.qetl.job.stream.withheld_rows;
+    n0:.qetl.metrics.total[`withheld_batches]; r0:.qetl.metrics.total[`withheld_rows];
     .qetl.job.stream.delivery.send[job;out];
     / A page the publish check holds returns :: and no error, as the carry
     / snapshot found (#1307): saving now would skip rows never published. Under
@@ -223,19 +223,19 @@
     / `drop withholds by row is the job's declared loss (#2312). A page `drop
     / withholds whole - a check that threw or named no row - is held as under
     / `hold, as bars, rolling and horizon hold it (#3337).
-    if[(n0<>.qetl.job.stream.withheld_n) and (`hold~d`on_fail) or .qetl.job.stream.withheld_whole n0;
+    if[(n0<>.qetl.metrics.total[`withheld_batches]) and (`hold~d`on_fail) or .qetl.job.stream.withheld_whole n0;
         / A page held WHOLE - every table withheld - reached the plant nowhere, so this
         / tick's marker would make the next tick count it possibly duplicated (#3197):
         / the marker goes back to what it was before this tick (none, or the earlier
         / page's doubt). A page only partly held keeps it: some of it did land.
-        if[(count out)=.qetl.job.stream.withheld_n-n0;
+        if[(count out)=.qetl.metrics.total[`withheld_batches]-n0;
             $[doubt~(::); .qetl.job.stream.delivery.unmark name; .qetl.job.stream.delivery.mark[name;doubt`from;doubt`to;doubt`rows]]];
         '"tick: ",string[job],"'s page was held by its publish check - the cursor stays at ",(-3!current),
          " and the page is fetched again"];
     ops[`save][name;proposed];
     .qetl.job.stream.delivery.unmark name;
     / the rows sent: a `drop check's rows are not (#3337)
-    n-:.qetl.job.stream.withheld_rows-r0;
+    n-:.qetl.metrics.total[`withheld_rows]-r0;
     `state`rows`cursor!(`published;n;proposed)}
 
 / Private: what is wrong with `rows` for plant table `t` - the plant's own

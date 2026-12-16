@@ -32,6 +32,7 @@ proctype,tablename,primarytimecolumn,attributecolumn,instrumentcolumn,rolltimeof
 ,fx_orderbook,time,sym,sym,,,,
 ,fx_position,time,sym,sym,,,,
 ,fx_position_open,time,sym,sym,,,,
+,job_metrics,time,sym,sym,,,,
 ,kafka_dead_letter,time,,,,,,
 ,kafka_message,time,,,,,,
 ,last_value,time,sym,sym,,,,

@@ -50,6 +50,7 @@
 \l src/etl/core/lock_wait.q
 \l src/etl/core/bounded_contract.q
 \l src/etl/core/log.q
+\l src/etl/core/metrics.q
 \l src/etl/core/query_log.q
 \l src/etl/core/coercion.q
 \l src/etl/core/declared.q

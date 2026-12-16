@@ -77,7 +77,7 @@
 / .
 / NO EVENT IS LOST WITHOUT A REASON, AND NONE HOLDS THE OTHERS BACK (#3149). A
 / publish seam withholds a batch by RETURNING, not throwing (a check, or the
-/ plant's contract), so publish_scored reads .qetl.job.stream.withheld_n to see
+/ plant's contract), so publish_scored reads .qetl.metrics.total[`withheld_batches] to see
 / it: a batch a check holds stays queued and is retried every tick, until
 / expire_after records it as withheld; rows the plant contract refuses cannot
 / pass on a later tick, so that event is expired at once. An event that makes
@@ -456,14 +456,14 @@
 / Private: publish one score and say what became of it. `published: sent - or only the rows a `drop check named were
 / withheld, the job's declared loss. `refused: the plant contract withheld it whole - the rows themselves are wrong, so
 / sending them again cannot help. `held: a check (or a table outside outputs) withheld it whole - it may pass on a later
-/ tick. The seam withholds by returning, not throwing, so withheld_n is what tells (#3149). A publisher that throws is
+/ tick. The seam withholds by returning, not throwing, so the withheld_batches count is what tells (#3149). A publisher that throws is
 / not caught: the events stay queued for the next tick.
 / @private
 .qetl.job.stream.horizons.send:{[d;ns;out]
     if[0=count out; :`published];
-    w0:.qetl.job.stream.withheld_n;
+    w0:.qetl.metrics.total[`withheld_batches];
     (get ` sv ns,`publish)[first d`outputs;out];
-    if[w0=.qetl.job.stream.withheld_n; :`published];
+    if[w0=.qetl.metrics.total[`withheld_batches]; :`published];
     w:.qetl.job.stream.withheld_last;
     $[(w[`withheld]<w`rows) or w`named; `published; w[`reason] like "plant contract*"; `refused; `held]}
 

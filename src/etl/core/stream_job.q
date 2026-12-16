@@ -571,7 +571,7 @@
     / a table outside the job's outputs ran neither gate: it is named for what it is (#3261)
     .[{.qetl.log.ch.err[`transform;y;(enlist[`job]!enlist x),z]};(job;$[msg like "check *"; "publish check withheld rows"; msg like "plant contract*"; "plant contract withheld rows"; "undeclared table withheld rows"];
         `table`rows`withheld`failures`reason!(t;.qetl.job.stream.row_count[t;x];n;$[.Q.qt f;300 sublist .Q.s1 5 sublist f;""];300 sublist msg));::];
-    .qetl.job.stream.withheld_n::.qetl.job.stream.withheld_n+1; .qetl.job.stream.withheld_rows::.qetl.job.stream.withheld_rows+n;
+    .qetl.metrics.inc[job;`withheld_batches;1]; .qetl.metrics.inc[job;`withheld_rows;n]; .qetl.metrics.inc[job;$[msg like "check *"; `withheld_check; msg like "plant contract*"; `withheld_contract; `withheld_undeclared];1];
     .qetl.job.stream.withheld_last::`job`table`rows`withheld`reason`named!(job;t;.qetl.job.stream.row_count[t;x];n;msg;0b);
     ::}
 

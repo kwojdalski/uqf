@@ -138,9 +138,6 @@
     if[0=count fresh; :`long$()];
     fresh last each value group (d`retain_by)#hist fresh}
 
-/ Per job, how many reference rows arrived behind a newer row of their own series (LIVE-3).
-.qetl.job.stream.horizons.reordered:(`symbol$())!`long$()
-
 / Count, and log, the reference rows of a batch that arrived out of order within their series (a source's rows
 / for one key, retain_by): stamped before a row of the same series already held or earlier in the batch. LIVE-3:
 / readiness reads how far each series has advanced, so an event already scored never saw such a row, where the
@@ -166,7 +163,7 @@
         gh:group rb#held;
         behind:behind or at<((key gh)!max each (held rt) value gh) rb#x]];
     if[0=n:`long$sum behind; :0];
-    .qetl.job.stream.horizons.reordered[name]:n+0^.qetl.job.stream.horizons.reordered name;
+    .qetl.metrics.inc[name;`reordered_rows;n];
     f:.qetl.job.stream.horizons.mark_rescore[name;d;at where behind];
     .qetl.log.ch.warn[`transform;"reference rows arrived behind a newer row of their own source - an event already scored did not see them; the bounded twin's as-of does, so the scored events they could reach are marked for rescore";
         (enlist[`transform]!enlist name),`rows`rescore!(n;f)];

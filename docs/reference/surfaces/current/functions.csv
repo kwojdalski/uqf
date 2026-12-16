@@ -670,8 +670,6 @@ qetl.job.stream,watch_subscription,function,2,job tr
 qetl.job.stream,wire,function,2,job publisher
 qetl.job.stream,with_defaults,function,1,decl
 qetl.job.stream,withheld_last,dict,,
-qetl.job.stream,withheld_n,value,,
-qetl.job.stream,withheld_rows,value,,
 qetl.job.stream,withheld_whole,function,1,w0
 qetl.job.stream.bars,assign,function,3,width tc x
 qetl.job.stream.bars,close_ready,function,2,name now
@@ -707,7 +705,6 @@ qetl.job.stream.horizons,note_reordered,function,3,name d x
 qetl.job.stream.horizons,optional_keys,value,,
 qetl.job.stream.horizons,ready_rules,value,,
 qetl.job.stream.horizons,registry,dict,,
-qetl.job.stream.horizons,reordered,dict,,
 qetl.job.stream.horizons,required_keys,value,,
 qetl.job.stream.horizons,rescore,function,1,name
 qetl.job.stream.horizons,shared,dict,,
@@ -941,6 +938,15 @@ qetl.mapped.win,pairs,function,5,o parts syms venues clock
 qetl.mapped.win,reduce,function,5,method tau rows t0 t1
 qetl.mapped.win,rows_read,value,,
 qetl.mapped.win,windows,function,1,arg
+qetl.metrics,declared,dict,,
+qetl.metrics,flush,function,1,
+qetl.metrics,gauge,function,3,jb nm v
+qetl.metrics,inc,function,3,jb nm n
+qetl.metrics,period,value,,
+qetl.metrics,run_id,value,,
+qetl.metrics,sink,value,,
+qetl.metrics,state,dict,,
+qetl.metrics,total,function,1,nm
 qetl.once,codes,dict,,
 qetl.once,conclude,function,6,ctx outcome reason units rows detail
 qetl.once,context,function,3,instance job kind
@@ -1011,6 +1017,7 @@ qetl.plant,fx_position,table,,
 qetl.plant,fx_position_open,table,,
 qetl.plant,instrument_exceptions,dict,,
 qetl.plant,instrument_in,function,2,t c
+qetl.plant,job_metrics,table,,
 qetl.plant,kafka_dead_letter,table,,
 qetl.plant,kafka_message,table,,
 qetl.plant,last_value,table,,
