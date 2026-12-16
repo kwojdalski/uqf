@@ -224,7 +224,7 @@
         ts:.qt.qetl.half_open.events[u];
         / the feed has seen a and all three events at b, so its cursor is b
         seen:select from .qt.qetl.half_open.upstream[u] where ts<=ts 1;
-        .qetl.job.continuous.advance[w;.qetl.job.continuous.load_cursor w;last seen`ts];
+        .qetl.job.continuous.save_cursor[w;last seen`ts];
         / a restart: nothing in memory, the cursor read back from disk
         cursor:.qetl.job.continuous.load_cursor w;
         following:.qt.qetl.half_open.after[u;cursor];
@@ -234,15 +234,6 @@
         .qetl.job.continuous.clear_cursor w;
         } each .qt.qetl.half_open.ticks;
     }
-
-.qt.qetl.half_open.test_a_cursor_that_would_stand_still_is_refused:{[t]
-    w:`ho_tail;
-    .qetl.job.continuous.clear_cursor w;
-    b:.qt.qetl.half_open.b;
-    .qetl.job.continuous.advance[w;0Np;b];
-    .qunit.assertThrows[{.qetl.job.continuous.advance[`ho_tail;x;x]};b;
-        "advance: refusing to move ho_tail's cursor*";"re-reading the same boundary is refused"];
-    .qetl.job.continuous.clear_cursor w};
 
 / --- a preview window is [from;to) ------------------------------------------------
 

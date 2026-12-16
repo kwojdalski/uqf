@@ -271,8 +271,7 @@
 / The order no longer decides what gets filled: coverage plans every gap (#1648), where
 / plan[] once took this cursor as a lower bound and a window done out of order hid those
 / behind it for good. The check stays because such a cursor still means a window was done
-/ out of the order the plan gave - a bug worth refusing loudly. .qetl.job.continuous.advance
-/ holds the continuous cursor to the same rule.
+/ out of the order the plan gave - a bug worth refusing loudly.
 / @throws error when the cursor would stand still or move against the run's order
 / @private
 .qetl.job.bounded.advanced_to:{[worker;current;next_cursor]

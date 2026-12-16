@@ -23,8 +23,7 @@
 / to here", NOT "everything up to here is published and complete". Those are
 / different claims, and conflating them is how a dataset gets declared
 / complete because a tailer happened to get far enough. So this file has NO
-/ path to .qetl.coverage.stage_completion, and `advance` refuses a cursor that would
-/ go backwards - the one way a tailer can silently re-publish.
+/ path to .qetl.coverage.stage_completion.
 / .
 / WHAT A CURSOR MEANS (#2055). Two kinds of cursor live in this tree and they
 / are not interchangeable:
@@ -43,9 +42,9 @@
 / Neither is ever "last event plus one tick": that spelling makes the bound depend
 / on the column's precision.
 / .
-/ Freshness is reported instead, which is the honest statement a consumer of
-/ continuous output can actually use. That it is not a cross-worker contract
-/ is #62's open question, and `freshness` says so at the point of use.
+/ Whether continuous workers need a cross-worker freshness contract is #62's open
+/ question; the per-worker and per-dataset freshness API that stood in for one
+/ had no caller and was removed (#3614).
 
 \d .
 
@@ -174,163 +173,5 @@
     i:first where not a~'b;
     if[null i; :0b];
     $[(0>type a i) and 0>type b i; b[i]>a[i]; 0=first iasc (a i;b i)]}
-
-/ ---------------------------------------------------------------- ADVANCE
-
-/ Advance a cursor, refusing to move it backwards.
-/ .
-/ A cursor going backwards is the one way a tailer silently re-publishes: it
-/ re-reads a page it has already handled, and because continuous output has
-/ no coverage ledger, nothing anywhere records that it happened twice. A
-/ bounded worker is protected from the same mistake by its coverage
-/ precheck; a continuous worker has only this.
-/ .
-/ Equal is also refused. A page that does not move the cursor means the poll
-/ found nothing new, and calling advance for it would write the file on every
-/ idle tick - turning a quiet source into constant disk churn, and making
-/ `saved_at` useless as a signal of when progress last actually happened.
-/ @throws error when the new cursor is not strictly ahead
-.qetl.job.continuous.advance:{[worker;current;next_cursor]
-    .qetl.job.continuous.require_advance[worker;current;next_cursor];
-    .qetl.job.continuous.save_cursor[worker;next_cursor];
-    next_cursor}
-
-/ Private: advance's refusals, without the save - so a caller can make them
-/ before an irreversible publish rather than after it (#2315).
-/ @throws error when the new cursor is null or not strictly ahead
-/ @private
-.qetl.job.continuous.require_advance:{[worker;current;next_cursor]
-    if[null next_cursor;
-        '"advance: refusing a null cursor for ",string[worker]," - a cursor that cannot be compared cannot be trusted to move forward"];
-    if[(not null current) and not next_cursor>current;
-        '"advance: refusing to move ",string[worker],"'s cursor from ",
-         string[current]," to ",string[next_cursor],
-         " - a continuous cursor that does not move strictly forward re-publishes pages, and continuous output has no coverage ledger to notice"];
-    next_cursor}
-
-/ ------------------------------------------------------------- FRESHNESS
-
-/ How current is this worker's output?
-/ .
-/ This is the honest statement a consumer of continuous output can make, and
-/ it is deliberately NOT a completeness claim. "I have seen up to
-/ 09:41" says nothing about whether everything before 09:41 is published -
-/ only that the tailer has passed it.
-/ .
-/ Issue #62 asks whether continuous workers need a framework-level public
-/ freshness contract. They do not have one: this is per-worker, there is no
-/ cross-worker aggregate, and nothing consuming continuous output has a
-/ sanctioned way to ask "is this fresh enough". Reporting the gap in the
-/ return value beats leaving a caller to assume there is a guarantee.
-/ @return dict of cursor, lag (now minus cursor) and a stated caveat
-.qetl.job.continuous.freshness:{[worker]
-    c:.qetl.job.continuous.load_cursor[worker];
-    `worker`cursor`lag`is_completeness_claim!
-        (worker;c;$[null c; 0Nn; .z.p-c];0b)}
-
-/ ----------------------------------------------------- DATASET FRESHNESS
-
-/ worker -> the dataset it feeds (decided on #62).
-/ .
-/ The one dict #62 needed. It is the only registry continuous workers
-/ have, and it is deliberately NOT a contract: registering says which
-/ dataset a tailer feeds, nothing about how it must behave. #62's
-/ "no enforced lifecycle for continuous workers" stands.
-.qetl.job.continuous.feeds:(`symbol$())!`symbol$()
-
-/ Declare which dataset a continuous worker feeds.
-/ @eg .qetl.job.continuous.register_feeder[`fx_feed_2;`quotes]
-.qetl.job.continuous.register_feeder:{[worker;dataset]
-    .qetl.job.continuous.feeds[worker]:dataset;
-    worker}
-
-.qetl.job.continuous.feeders_of:{[dataset] key[.qetl.job.continuous.feeds] where value[.qetl.job.continuous.feeds]=dataset}
-
-/ How current is a DATASET, across every worker that feeds it?
-/ .
-/ A dataset is only as fresh as its SLOWEST feeder. Three tailers with
-/ cursors at 09:41, 09:41 and 09:12 mean the dataset is current to 09:12,
-/ not 09:41 - anything after 09:12 may be missing the third feed's rows.
-/ So the cursor reported is the MINIMUM over feeders and the lag the
-/ MAXIMUM, and the laggard is NAMED, because "the dataset is 29 minutes
-/ behind" is a symptom and "fx_feed_2 is 29 minutes behind" is a diagnosis.
-/ .
-/ A feeder with no cursor at all makes the dataset not-fresh, for the same
-/ reason a single never-run worker is not fresh: a missing feed is the
-/ worst possible lag, not a feed to ignore. Its cursor is reported as null
-/ and it is the laggard.
-/ .
-/ Still not a completeness claim, and the payload says so. This aggregates
-/ "seen up to here" across feeders; it does not say everything before that
-/ point is published. That distinction is the continuous-worker pattern's, and it survives
-/ aggregation unchanged.
-/ @return dict of dataset, cursor (min), lag (max), laggard, feeders, and
-/   is_completeness_claim (always 0b)
-/ @throws error when no worker is registered as feeding the dataset - a
-/   dataset with no declared feeder cannot have a freshness, and reporting
-/   one would be the silent kind of wrong
-.qetl.job.continuous.dataset_freshness:{[dataset]
-    ws:.qetl.job.continuous.feeders_of[dataset];
-    if[0=count ws;
-        '"dataset_freshness: no worker is registered as feeding ",string[dataset],
-         " - call register_feeder first, because a freshness for an unfed dataset would be invented"];
-    fs:.qetl.job.continuous.freshness each ws;
-    cursors:fs[;`cursor];
-    / null sorts first under min? No - `min` ignores nulls. A null cursor
-    / must WIN (it is the worst lag), so pick the laggard explicitly.
-    laggard:$[any null cursors; first ws where null cursors; ws cursors?min cursors];
-    c:$[any null cursors; 0Np; min cursors];
-    `dataset`cursor`lag`laggard`feeders`is_completeness_claim!
-        (dataset;c;$[null c; 0Nn; .z.p-c];laggard;ws;0b)}
-
-/ Is a dataset within `tolerance` of now, across all its feeders?
-.qetl.job.continuous.dataset_is_fresh:{[dataset;tolerance]
-    f:.qetl.job.continuous.dataset_freshness[dataset];
-    $[null f`cursor; 0b; (f`lag)<=tolerance]}
-
-/ Is this worker's output within `tolerance` of now?
-/ .
-/ A missing cursor is NOT fresh, and that matters: a worker that has never
-/ run has no cursor, and defaulting the answer to true would report a
-/ never-started tailer as up to date.
-.qetl.job.continuous.is_fresh:{[worker;tolerance]
-    f:.qetl.job.continuous.freshness[worker];
-    $[null f`cursor; 0b; (f`lag)<=tolerance]}
-
-/ ------------------------------------------------------------------ POLL
-
-/ One poll iteration: fetch a page, publish it, advance.
-/ .
-/ Returns a dict rather than looping, so the LOOP belongs to the worker's own
-/ timer and this function stays testable without one. That follows the
-/ pure/impure split: the page's transformation and the cursor arithmetic are
-/ deterministic and unit-testable, while the timer that calls this lives in
-/ the shell.
-/ .
-/ An empty page is a SUCCESS with state `idle, not a failure and not an
-/ error. A tailer on a quiet source is working correctly, and an orchestrator
-/ that cannot tell "nothing new" from "broken" alerts all night on a healthy
-/ process.
-/ @param worker the worker's name
-/ @param fetch_page a unary function taking the current cursor and returning
-/   a table - the page after that cursor
-/ @param publish_page a unary function taking the page and returning a row
-/   count
-/ @param next_cursor a unary function taking the page and returning the
-/   cursor that acknowledges it
-/ @return dict of state (`idle or `published), rows and cursor
-.qetl.job.continuous.poll_once:{[worker;fetch_page;publish_page;next_cursor]
-    current:.qetl.job.continuous.load_cursor[worker];
-    page:fetch_page current;
-    if[0=count page;
-        :`state`rows`cursor!(`idle;0;current)];
-    / The next cursor is checked BEFORE the publish, as stream.tick does: a
-    / cursor that does not move was refused only after the send, so every
-    / retry of the page sent it again (#2315). Then publish, THEN advance -
-    / see save_cursor on why this order.
-    nc:.qetl.job.continuous.require_advance[worker;current;next_cursor page];
-    rows:publish_page page;
-    c:.qetl.job.continuous.advance[worker;current;nc];
-    `state`rows`cursor!(`published;rows;c)}
 
 \d .

@@ -782,6 +782,31 @@
     r:.qt.qetl.reaction.replay_under[`rx2399b;{[bad;x] w:`demo_deals_backfill; .qetl.job.bounded.worker_cfg[w]:@[.qetl.job.bounded.worker_cfg w;`check;:;bad];}[bad]];
     .qunit.assertEquals[r;(`partial;3;0);"no reaction ran over rows the quality check refuses, and all three are still owed"]};
 
+/ #3614: pending scanned every outcome for every covered window - quadratic. Seeded ledgers of n and 4n windows, all
+/ settled but the last: the answers are exact, and 4x the windows costs well under the 16x a quadratic scan would.
+.qt.qetl.reaction.seed_settled:{[n]
+    .qetl.reaction.reset_outcomes[];
+    .qt.support.reset_coverage_ledger[];
+    .qetl.coverage.init_ledger[];
+    f:2026.01.01D00:00:00.000000000+1D*til n;
+    `etl_coverage insert (n#`demo_deals;n#`;n#`v1;f;f+1D;n#1j;n#2026.01.01D00:00:00.000000000;n#.qetl.coverage.still_current;n#first 1?0Ng;n#enlist `date$());
+    m:n-1;
+    .qetl.job.bounded.state.durable_set[.qetl.reaction.outcomes_path[];
+        ([] dataset:m#`demo_deals; partition:m#`; source_version:m#`v1; name:m#`rq; range_from:m#f; range_to:m#f+1D;
+            outcome:m#`ok; at:m#2026.01.02D00:00:00.000000000; revision:m#`)];
+    f}
+
+.qt.qetl.reaction.test_pending_answers_by_key_not_by_scanning_every_outcome:{[t]
+    .qetl.reaction.on[`demo_deals;`rq;{[ds;f;t] }];
+    run:{[n] f:.qt.qetl.reaction.seed_settled n;
+        t0:.z.p; r:.qetl.reaction.pending[`demo_deals;`;`v1;first f;1D+last f]; t1:.z.p;
+        (r;`long$(t1-t0)%1000000)};
+    a:run 4000; b:run 16000;
+    .qunit.assertEquals[(a 0)`range_from;enlist 2026.01.01D00:00:00.000000000+1D*3999;"only the unsettled window is owed (4000)"];
+    .qunit.assertEquals[(b 0)`range_from;enlist 2026.01.01D00:00:00.000000000+1D*15999;"only the unsettled window is owed (16000)"];
+    .qunit.assertTrue[(b 1)<8*5|a 1;"4x the windows took ",string[b 1]," ms against ",string[a 1]," ms: linear, not 16x"];
+    .qetl.reaction.reset_outcomes[]};
+
 / #3159 ETLCORE-2: the reactions ledger grew a row per outcome for good. An `ok replaces its window's earlier rows -
 / which `pending` can no longer see past - and nothing else: another window, partition or reaction keeps its rows, and
 / a failure after the last `ok stays.

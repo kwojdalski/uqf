@@ -31,10 +31,9 @@ from uqs.paths import repo_root as find_repo_root
 #
 # The dataflow edges declared above are what the generated diagrams draw.
 # A declaration nobody checks is just a second place for the truth to rot,
-# so these three patterns read the edges back out of the q scripts:
+# so these patterns read the edges back out of the q scripts:
 #
 #   .sub.subscribe[`trades`quote;...]        direct subscribe
-#   .qtorq.subscribe_etl[`crypto_markout;`trades`quote]  subscribe via the library
 #   h (`.u.upd;`position;...)                publish directly
 #   .qtorq.publish[h;`position;...]          publish via the library
 #
@@ -42,9 +41,6 @@ from uqs.paths import repo_root as find_repo_root
 # (`trades`quote), which is why one regex yields the whole list and it is
 # split afterwards.
 _SUB_DIRECT_RE = re.compile(r"^\s*\.sub\.subscribe\[\s*((?:`[a-zA-Z_][a-zA-Z0-9_]*)+)\s*;", re.M)
-_SUB_QPIPE_RE = re.compile(
-    r"\.qtorq\.subscribe_etl\[\s*`[a-zA-Z0-9_]*\s*;\s*((?:`[a-zA-Z_][a-zA-Z0-9_]*)+)\s*\]"
-)
 _PUB_RE = re.compile(
     r"(?:h\s*\(\s*`\.u\.upd|\.qtorq\.publish\[\s*h)\s*;\s*`([a-zA-Z_][a-zA-Z0-9_]*)\s*;"
 )
@@ -227,8 +223,6 @@ def verify_pipeline_edges(scripts_dir: Path, pipelines: Sequence[Any]) -> list[s
         if not pipeline.subscribes_dynamic:
             found: list[str] = []
             for match in _SUB_DIRECT_RE.finditer(source):
-                found.extend(symbols(match.group(1)))
-            for match in _SUB_QPIPE_RE.finditer(source):
                 found.extend(symbols(match.group(1)))
             if tuple(found) != tuple(pipeline.subscribe_to):
                 problems.append(

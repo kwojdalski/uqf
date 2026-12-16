@@ -455,11 +455,14 @@
         where dataset=ds, partition=part, source_version=version,
               recorded_at<=now, now<superseded_at, range_from<to_ts, range_to>from_ts;
     if[0=count covered; :none];
-    done:select name, range_from, range_to, at, revision from .qetl.reaction.outcomes[]
+    / the latest ok per (reaction, revision, window): outcomes newest first, each pair found by key. A scan of every
+    / outcome per pair was quadratic; so is a group-by on PeachQ.
+    k:`name`revision`range_from`range_to;
+    done:`at xdesc select name, revision, range_from, range_to, at from .qetl.reaction.outcomes[]
         where dataset=ds, partition=part, source_version=version, outcome=`ok;
     pairs:raze {[covered;nm;rev] update name:nm, revision:rev from covered}[covered]'[rs`name;rs`revision];
-    ok:{[done;p] any (done[`name]=p`name) and (done[`revision]=p`revision) and (done[`range_from]=p`range_from) and
-        (done[`range_to]=p`range_to) and done[`at]>=p`recorded_at}[done] each pairs;
+    / find answers the first, newest, outcome of a pair; none is past the end, a null at, before every recorded_at
+    ok:done[`at][(k#done)?k#pairs]>=pairs`recorded_at;
     `name`range_from`range_to#pairs where not ok}
 
 / ------------------------------------------------------------- NOTIFY

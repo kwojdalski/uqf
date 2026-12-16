@@ -63,6 +63,54 @@
           .qproc.backfill.use_on_conflict enlist[`on_conflict]!enlist enlist "replace")}];
     .qunit.assertEquals[r;(`plan;`replace);"with a clean environment the flags are what runs"]}
 
+/ --- the HDB manager's on_ready (#3614) ----------------------------------
+/ A reload that threw (a timeout behind the EOD fence) was swallowed one level up with the debt already cleared by
+/ .qetl.io.due, so the run reported hdb_unreloaded:0b over rows no HDB had reloaded.
+
+.qt.qproc.backfill.load_on_hdb_ready:{[]
+    ls:read0 `:scripts/processes/torq_backfill.q;
+    from_i:first where ls like ".qproc.backfill.reload_interval:{*";
+    to_i:first where ls like "    d`act}*";
+    f:hsym `$(first system "mktemp -d"),"/on_hdb_ready.q";
+    f 0: ls from_i + til 1+to_i-from_i;
+    system "l ",1_string f}
+
+/ Run g with a reload that fails its first `failures` calls (0W: always) and a release_ready that counts; the reload
+/ interval is 0 so every mid-run call may act. Returns g's result with the call counts.
+.qt.qproc.backfill.with_reload:{[failures;g]
+    .qt.qproc.backfill.load_on_hdb_ready[];
+    ns:`.qtorq.reload_hdb_held`.qetl.coverage.release_ready`.qproc.backfill.hdb_root;
+    saved:ns!{@[get;x;(::)]} each ns;
+    old:getenv `UQF_HDB_RELOAD_SECONDS;
+    setenv[`UQF_HDB_RELOAD_SECONDS;enlist "0"];
+    `.qt.qproc.backfill.calls set 0;
+    `.qt.qproc.backfill.released set 0;
+    `.qt.qproc.backfill.failures set failures;
+    `.qproc.backfill.reload_state set `dirty`last!(0b;0Np);
+    `.qproc.backfill.hdb_root set {[] `:/tmp/uqf_on_hdb_ready};
+    `.qtorq.reload_hdb_held set {[root] `.qt.qproc.backfill.calls set 1+.qt.qproc.backfill.calls;
+        if[.qt.qproc.backfill.calls<=.qt.qproc.backfill.failures; 'timeout]; `registered`opened`reloaded!1 1 1};
+    `.qetl.coverage.release_ready set {[asked] `.qt.qproc.backfill.released set 1+.qt.qproc.backfill.released};
+    r:@[g;::;{[e] (`err;e)}];
+    setenv[`UQF_HDB_RELOAD_SECONDS;old];
+    {x set y}'[key saved;value saved];
+    r}
+
+.qt.qproc.backfill.test_a_reload_that_throws_keeps_the_debt_and_the_next_flush_retries:{[t]
+    r:.qt.qproc.backfill.with_reload[1;{
+        a:.qproc.backfill.on_hdb_ready `finished`pending`final!(1;0;0b);
+        d1:.qproc.backfill.reload_state`dirty;
+        b:.qproc.backfill.on_hdb_ready `finished`pending`final!(0;0;0b);
+        (a;d1;b;.qproc.backfill.reload_state`dirty;.qt.qproc.backfill.calls;.qt.qproc.backfill.released)}];
+    .qunit.assertEquals[r;(1b;1b;1b;0b;2;1);"the first reload threw and the debt stayed; the next flush asked again, it went, and the claim was released once"]};
+
+.qt.qproc.backfill.test_a_reload_that_never_succeeds_is_reported_unreloaded:{[t]
+    r:.qt.qproc.backfill.with_reload[0W;{
+        .qproc.backfill.on_hdb_ready `finished`pending`final!(1;0;0b);
+        .qproc.backfill.on_hdb_ready `finished`pending`final!(0;0;1b);
+        (.qproc.backfill.reload_state`dirty;.qt.qproc.backfill.calls;.qt.qproc.backfill.released)}];
+    .qunit.assertEquals[r;(1b;2;0);"hdb_unreloaded stays 1b, each call asked, and nothing was released"]};
+
 / --- scripts/jobs/run_backfill.q (#1319) ---------------------------------
 / The dev launcher promises torq_backfill.q's flags unchanged, and read
 / neither -mode nor -on_conflict: -mode plan wrote rows into the -hdb root.

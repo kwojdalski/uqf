@@ -212,7 +212,7 @@
 / run's final call that still falls short says so - its rows are on disk
 / and covered, but a running HDB is serving the map from before them.
 / The reload holds the root exclusively (.qtorq.reload_hdb_held, #3106); this runs after flush and
-/ finish have given their own hold up, never inside one. A wait that fails is logged by .qetl.io.ready
+/ finish have given their own hold up, never inside one. A reload or wait that fails is logged
 / and leaves the reload owed.
 / @param status `finished`pending`final from .qetl.io.flush or .qetl.io.finish
 / @return 1b when it asked the HDB to reload
@@ -222,7 +222,8 @@
     if[d`act;
         / taken BEFORE the reload is asked: what it maps is what was on disk then
         asked:.z.p;
-        r:.qtorq.reload_hdb_held .qproc.backfill.hdb_root[];
+        / a reload that threw (timed out behind the EOD fence) is a reload nobody acknowledged: the debt stays
+        r:@[.qtorq.reload_hdb_held;.qproc.backfill.hdb_root[];{[e] .qetl.log.ch.err[`storage;"hdb reload failed - still owed";enlist[`error]!enlist e]; `registered`opened`reloaded!1 0 0}];
         s:.qetl.io.acknowledged[s;r];
         / every running HDB has it, with nothing open: queryable now (#1094)
         if[not s`dirty; .qetl.coverage.release_ready asked];

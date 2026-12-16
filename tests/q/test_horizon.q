@@ -60,7 +60,8 @@
 / A horizon job named nm, its publish wired to a recorder.
 .qt.qetl.job.stream.horizons.job:{[nm;extra]
     .qt.qetl.job.stream.horizons.define_transform[];
-    .qetl.job.stream.at_horizons[nm;.qt.qetl.job.stream.horizons.decl_for[nm],extra];
+    / a reference-ready job must declare expire_after (#3614); ten days, unless a test says otherwise
+    .qetl.job.stream.at_horizons[nm;.qt.qetl.job.stream.horizons.decl_for[nm],(enlist[`expire_after]!enlist 10D),extra];
     `.qt.qetl.job.stream.horizons.sent set ();
     .qetl.job.stream.wire[nm;{[t;x] .qt.qetl.job.stream.horizons.sent,:enlist (t;x); count x}];
     nm}
@@ -276,7 +277,7 @@
     .qt.qetl.job.stream.horizons.define_src_transform[];
     d:@[.qt.qetl.job.stream.horizons.decl_for[nm];`transform;:;`horizontest_src];
     / a source-stamp job must declare its lateness (#2116); an hour unless a test says otherwise
-    .qetl.job.stream.at_horizons[nm;d,(enlist[`lateness]!enlist 0D01),extra];
+    .qetl.job.stream.at_horizons[nm;d,(`lateness`expire_after!(0D01;10D)),extra];
     `.qt.qetl.job.stream.horizons.sent set ();
     .qetl.job.stream.wire[nm;{[t;x] .qt.qetl.job.stream.horizons.sent,:enlist (t;x); count x}];
     nm}
@@ -982,6 +983,15 @@
     d:.qt.qetl.job.stream.horizons.decl_for[`hz_grace],`ready_on`lateness`expire_after!(`reference;0D00:00:30;0D00:00:15);
     .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_grace;];d;"*expire_after must be longer than horizon + lateness*";"expiring inside the grace"];
     .qunit.assertEquals[.qetl.job.stream.at_horizons[`hz_grace;@[d;`expire_after;:;0D00:00:32]];`hz_grace;"past horizon + lateness it is accepted"]};
+
+/ #3614: one reference-ready event that never gets its books would pin the reference history for ever
+.qt.qetl.job.stream.horizons.test_a_reference_ready_job_without_expire_after_is_refused:{[t]
+    .qt.qetl.job.stream.horizons.define_transform[];
+    d:.qt.qetl.job.stream.horizons.decl_for[`hz_noexp];
+    .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_noexp;];d,enlist[`ready_on]!enlist `reference;"define: horizon job hz_noexp reads the reference to be ready (ready_on reference) and declares no expire_after*";"reference without expire_after"];
+    .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_noexp;];d,enlist[`ready_on]!enlist `both;"define: horizon job hz_noexp reads the reference to be ready (ready_on both) and declares no expire_after*";"both without expire_after"];
+    ok:d,`ready_on`lateness`expire_after!(`reference;0D00:00:30;0D00:00:32);
+    .qunit.assertEquals[.qetl.job.stream.at_horizons[`hz_noexp;ok];`hz_noexp;"with expire_after it is accepted"]};
 
 / A check the test switches: it fails the whole batch while flagged.
 .qt.qetl.job.stream.horizons.flagged:1b
