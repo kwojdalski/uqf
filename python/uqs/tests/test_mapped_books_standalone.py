@@ -77,6 +77,8 @@ def test_the_two_files_stand_alone_on_a_partitioned_database(q_binary, kdbx, tmp
         [q, str(script), "-q"],
         env={
             **env,
+            # log.q finds src/foundation/render.q from UQF_ROOT when nothing loaded the library
+            "UQF_ROOT": str(ROOT),
             "HDB": str(db),
             "QUERY_ROAD": ",".join(
                 str(ROOT / "src/etl/core" / f) for f in ("log.q", "qsql_text.q", "query_log.q")
