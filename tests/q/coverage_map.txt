@@ -3101,7 +3101,7 @@ src/etl/transforms/eq_domain.q	.qpipe.transform.eq_domain.cap	test_eq_domain.q,t
 src/etl/transforms/eq_markout_outputs.q	.qpipe.transform.eq_markout_outputs.cap	test_eq_markout.q,test_hdb_eq_markout_backfill.q,test_docstring_examples.q
 src/etl/transforms/eq_markout_outputs.q	.qpipe.transform.eq_markout_outputs.closes	test_eq_markout.q,test_docstring_examples.q
 src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.holds	test_normalized_rebuild.q,test_docstring_examples.q
-src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.read	test_normalized_rebuild.q,test_docstring_examples.q
+src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.read	test_normalized_rebuild.q,test_normalized_rebuild_real.q,test_docstring_examples.q
 src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.require_rebuildable	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.rows_with_time	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/workers/hdb_market_data_rebuild_backfill.q	.qpipe.job.hdb_market_data_rebuild_backfill.checkpoint	test_normalized_rebuild.q,test_docstring_examples.q
@@ -3115,7 +3115,7 @@ src/etl/workers/hdb_market_data_rebuild_backfill.q	.qpipe.job.hdb_market_data_re
 src/etl/workers/hdb_market_data_rebuild_backfill.q	.qpipe.job.hdb_market_data_rebuild_backfill.spec	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/sources/hdb_market_data_sources.q	.qpipe.source.hdb_market_data_sources.fixture	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/sources/hdb_market_data_sources.q	.qpipe.source.hdb_market_data_sources.query	test_normalized_rebuild.q,test_docstring_examples.q
-src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.partition_dates	test_normalized_rebuild.q
+src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.partition_dates	test_normalized_rebuild_real.q
 src/etl/core/io_hdb_stream.q	.qetl.io.desym	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_abort	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_append	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
@@ -3138,3 +3138,5 @@ src/etl/sources/hdb_executions_sources.q	.qpipe.source.hdb_executions_sources.qu
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_for	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_settle	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_drop	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
+src/etl/workers/hdb_executions_rebuild_backfill.q	.qpipe.job.hdb_executions_rebuild_backfill.normalizer	test_normalized_rebuild_real.q
+src/etl/workers/hdb_market_data_rebuild_backfill.q	.qpipe.job.hdb_market_data_rebuild_backfill.normalizer	test_normalized_rebuild_real.q

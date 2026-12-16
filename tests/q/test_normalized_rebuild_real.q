@@ -1,0 +1,57 @@
+// test_normalized_rebuild_real.q - the real reads of a rebuild (src/etl/core/normalizer_rebuild.q, #3566): the HDB read over a local HDB's files, the
+// partition list of an HDB process over a real handle, and the workers' naming of the normalizer they rebuild.
+// test_normalized_rebuild.q stubs the first two to count them and to run the rest in memory; here nothing is stubbed.
+
+.qt.qetl.normalizer_rebuild_real.dir:"build/test-normalized-rebuild-real"
+.qt.qetl.normalizer_rebuild_real.root:hsym `$"build/test-normalized-rebuild-real/hdb"
+.qt.qetl.normalizer_rebuild_real.day:2026.10.09
+
+.qt.qetl.normalizer_rebuild_real.beforeNamespace_scratch:{[]
+    setenv[`UQF_STATUS_DIR;"build/test-normalized-rebuild-real/status"];
+    system"rm -rf ",.qt.qetl.normalizer_rebuild_real.dir;
+    system"mkdir -p ",.qt.qetl.normalizer_rebuild_real.dir,"/hdb ",.qt.qetl.normalizer_rebuild_real.dir,"/status";
+    .qetl.io.holding:`symbol$();
+    }
+
+/ market_data rows of one sym on the day, n of them.
+.qt.qetl.normalizer_rebuild_real.book:{[sym;n]
+    t:.qt.qetl.normalizer_rebuild_real.day+0D10:00:00;
+    ([] time:t+`timespan$1000000000*til n; sym:n#sym; source:n#`a; market:n#`fx; source_time:t+`timespan$1000000000*til n;
+        bid_prices:n#enlist 1.1 1.0f; bid_sizes:n#enlist 1e6 2e6; ask_prices:n#enlist 1.2 1.3f; ask_sizes:n#enlist 1e6 2e6;
+        clock:n#`venue; bid:n#1.1; ask:n#1.2; rid:n#0N; two_sided_rid:n#0N)}
+
+/ the real read, over a local HDB's files: a window, a sym, the columns named - nothing else
+.qt.qetl.normalizer_rebuild_real.test_read_serves_a_window_from_a_local_hdbs_files:{[t]
+    r:.qt.qetl.normalizer_rebuild_real.root; d:.qt.qetl.normalizer_rebuild_real.day;
+    id:.qetl.io.stream_open[r;`market_data;d];
+    {[id;s;n] .qetl.io.stream_append[id;.qt.qetl.normalizer_rebuild_real.book[s;n]]}[id]'[`AAA`BBB;3 2];
+    .qetl.io.stream_commit id;
+    from_ts:`timestamp$d; to_ts:`timestamp$d+1;
+    all_rows:.qetl.job.stream.normalizer.read[r;`table`columns`time!(`market_data;`time`sym;`time);from_ts;to_ts];
+    .qunit.assertEquals[(cols all_rows;count all_rows);(`time`sym;5);"the columns named, every row of the window"];
+    one:.qetl.job.stream.normalizer.read[r;`table`columns`time`syms!(`market_data;`time`sym;`time;enlist `BBB);from_ts;to_ts];
+    .qunit.assertEquals[(count one;distinct one`sym);(2;enlist `BBB);"one sym's rows"];
+    none:.qetl.job.stream.normalizer.read[r;`table`columns`time!(`market_data;`time`sym;`time);from_ts+1D;to_ts+1D];
+    .qunit.assertEquals[count none;0;"a window of no partition is empty"]};
+
+/ the HDB's own date list, from a real process over a real handle
+.qt.qetl.normalizer_rebuild_real.test_partition_dates_asks_a_real_hdb_process_for_its_date_list:{[t]
+    f:.qt.qetl.normalizer_rebuild_real.dir,"/hdb_process.q";
+    (hsym `$f) 0: enlist "date:2026.10.09 2026.10.10";
+    port:.qt.support.free_port[];
+    pid:.qt.support.spawn_q[f;port;"";.qt.qetl.normalizer_rebuild_real.dir,"/hdb_process.out"];
+    ok:.qt.support.wait_listening[port;100];
+    .qunit.assertTrue[ok;"the child q is listening"];
+    h:hopen `$":localhost:",string port;
+    got:.qetl.job.stream.normalizer.partition_dates h;
+    hclose h;
+    .qt.support.stop_pid pid;
+    .qunit.assertEquals[got;2026.10.09 2026.10.10;"the process's own date list"];
+    .qunit.assertTrue[2026.10.09 in got;"so holds is true for a date it lists"]};
+
+/ a rebuild worker names the normalizer it rebuilds, which is its dataset
+.qt.qetl.normalizer_rebuild_real.test_each_rebuild_worker_names_the_normalizer_it_rebuilds:{[t]
+    .qunit.assertTrue[.qpipe.job.hdb_executions_rebuild_backfill.normalizer[];"executions is a normalizer a rebuild can honour"];
+    .qunit.assertTrue[.qpipe.job.hdb_market_data_rebuild_backfill.normalizer[];"so is market_data"];
+    .qunit.assertEquals[(.qetl.job.bounded.def `hdb_executions_rebuild_backfill)`dataset;`executions;"the dataset the first names"];
+    .qunit.assertEquals[(.qetl.job.bounded.def `hdb_market_data_rebuild_backfill)`dataset;`market_data;"and the second"]};
