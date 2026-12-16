@@ -10,7 +10,7 @@
 .qt.qf.port.desk_positions.mk_fills:{[]
     ([] sym:`EURUSD`EURUSD`EURGBP`USDJPY; book:`london`london`london`newyork;
         product:`spot`spot`spot`fwd; side:1 -1 -1 1;
-        size:1000000 400000 500000 2000000f; price:1.0850 1.0860 0.8600 149.50)}
+        size:1000000 400000 500000 2000000f; trade_price:1.0850 1.0860 0.8600 149.50)}
 
 / ---------------------------------------------------------------- SHAPES
 
@@ -50,7 +50,7 @@
 .qt.qf.port.desk_positions.test_a_batch_is_added_to_the_book_not_substituted_for_it:{[t]
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book`product];.qt.qf.port.desk_positions.mk_fills[]];
     b:.qf.port.apply_desk_fills[b;([] sym:enlist `EURUSD; book:enlist `london; product:enlist `spot;
-        side:enlist 1; size:enlist 400000f; price:enlist 1.0870)];
+        side:enlist 1; size:enlist 400000f; trade_price:enlist 1.0870)];
     .qt.support.assertApprox[b[`EURUSD`london`spot]`base_qty;1000000f;1e-9;
         "600k plus another 400k bought is 1mm, not 400k"];
     .qunit.assertEquals[b[`EURUSD`london`spot]`fill_count;3;"and three fills, not one"]};
@@ -61,7 +61,7 @@
     / vanish - and a first fill in a new product is entirely ordinary.
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book`product];.qt.qf.port.desk_positions.mk_fills[]];
     b:.qf.port.apply_desk_fills[b;([] sym:enlist `AUDUSD; book:enlist `tokyo; product:enlist `ndf;
-        side:enlist 1; size:enlist 750000f; price:enlist 0.6550)];
+        side:enlist 1; size:enlist 750000f; trade_price:enlist 0.6550)];
     .qunit.assertEquals[count b;4;"the new combination is a row of its own"];
     .qt.support.assertApprox[b[`AUDUSD`tokyo`ndf]`base_qty;750000f;1e-9;"carrying its own fill"]};
 
@@ -93,14 +93,14 @@
     / about the quantity even though only .qf.port knows the average cost.
     trades:([] time:2026.01.01D09:00:00 2026.01.01D09:00:01; sym:2#`EURUSD;
         side:1 -1; size:1000000 400000f; trade_price:1.0850 1.0860);
-    netted:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];update price:trade_price from trades];
+    netted:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];trades];
     tracked:.qf.port.apply_fills[.qf.port.empty_book[];trades];
     .qt.support.assertApprox[netted[`EURUSD]`base_qty;(tracked`EURUSD)`qty;1e-9;
         "the netted base quantity is the position book's qty"]};
 
 .qt.qf.port.desk_positions.test_a_missing_column_is_named:{[t]
     .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book];];
-        ([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1f; price:enlist 1f);
+        ([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1f; trade_price:enlist 1f);
         "*missing required column(s) book*"; "the dimensions have to arrive with the fill"];
     .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];];
         ([] sym:enlist `EURUSD; side:enlist 1);
@@ -113,7 +113,7 @@
 
 .qt.qf.port.desk_positions.test_break_even_is_the_price_paid_when_nothing_has_been_sold:{[t]
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];
-        ([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.0850)];
+        ([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; trade_price:enlist 1.0850)];
     .qt.support.assertApprox[(.qf.port.break_even[b])[`EURUSD]`break_even;1.0850;1e-9;
         "a book that has only bought breaks even at what it paid"]};
 
@@ -121,7 +121,7 @@
     / Bought 1mm at 1.0850 and sold 400k at 1.0860: the 400 taken means
     / the 600k still open costs less than 1.0850 to break even on.
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];
-        ([] sym:2#`EURUSD; side:1 -1; size:1000000 400000f; price:1.0850 1.0860)];
+        ([] sym:2#`EURUSD; side:1 -1; size:1000000 400000f; trade_price:1.0850 1.0860)];
     be:(.qf.port.break_even[b])[`EURUSD]`break_even;
     .qt.support.assertApprox[be;650600%600000;1e-12;"650,600 USD out over 600k EUR held"];
     .qunit.assertTrue[be<1.0850;
@@ -129,7 +129,7 @@
 
 .qt.qf.port.desk_positions.test_a_flat_position_has_no_break_even_rate:{[t]
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];
-        ([] sym:2#`EURUSD; side:1 -1; size:2#1000000f; price:1.0850 1.0860)];
+        ([] sym:2#`EURUSD; side:1 -1; size:2#1000000f; trade_price:1.0850 1.0860)];
     .qunit.assertTrue[null (.qf.port.break_even[b])[`EURUSD]`break_even;
         "nothing is held, so there is no rate to break even at - a null, not a zero that reads as a price"]};
 
@@ -139,7 +139,7 @@
     / apply_desk_fills now snaps that residue to 0f (#3266), so break_even's
     / own tolerance is tested on a book that still carries it.
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];
-        ([] sym:3#`BTCUSD; side:1 1 -1; size:0.1 0.2 0.3; price:60000 60100 60200f)];
+        ([] sym:3#`BTCUSD; side:1 1 -1; size:0.1 0.2 0.3; trade_price:60000 60100 60200f)];
     .qunit.assertEquals[(b`BTCUSD)`base_qty;0f;"the netting leaves no residue"];
     residue:`sym xkey ([] sym:enlist `BTCUSD; base_qty:enlist (0.1+0.2)-0.3; quote_qty:enlist -10f; fill_count:enlist 3);
     .qunit.assertTrue[0f<>(residue`BTCUSD)`base_qty;"the residue this test is about is really there"];
@@ -148,7 +148,7 @@
 .qt.qf.port.desk_positions.test_a_small_real_position_still_has_a_break_even_rate:{[t]
     / The tolerance is below any tradeable size, so a genuine millionth is held.
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];
-        ([] sym:enlist `BTCUSD; side:enlist 1; size:enlist 1e-6; price:enlist 60000f)];
+        ([] sym:enlist `BTCUSD; side:enlist 1; size:enlist 1e-6; trade_price:enlist 60000f)];
     .qt.support.assertApprox[(.qf.port.break_even[b])[`BTCUSD]`break_even;60000f;1e-6;"1e-6 BTC bought at 60000 breaks even at 60000"]};
 
 / ------------------------------------------------------ CURRENCY NETTING
@@ -158,7 +158,7 @@
     / it is 500k of EUR. Only a per-currency netting says so, and this is
     / the number a risk desk actually runs on.
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];
-        ([] sym:`EURUSD`EURGBP; side:1 -1; size:1000000 500000f; price:1.0850 0.8600)];
+        ([] sym:`EURUSD`EURGBP; side:1 -1; size:1000000 500000f; trade_price:1.0850 0.8600)];
     e:.qf.port.desk_ccy_exposure[b;()];
     amounts:(exec ccy from e)!exec amount from e;
     .qt.support.assertApprox[amounts`EUR;500000f;1e-9;"+1mm from EURUSD and -500k from EURGBP is 500k EUR"];
@@ -167,7 +167,7 @@
 
 .qt.qf.port.desk_positions.test_currency_exposure_can_be_reported_within_a_dimension:{[t]
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book];
-        ([] sym:2#`EURUSD; book:`london`newyork; side:1 -1; size:2#1000000f; price:1.0850 1.0860)];
+        ([] sym:2#`EURUSD; book:`london`newyork; side:1 -1; size:2#1000000f; trade_price:1.0850 1.0860)];
     e:.qf.port.desk_ccy_exposure[b;enlist `book];
     .qunit.assertEquals[count e;4;"two books, two currencies each, reported apart"];
     .qt.support.assertApprox[first exec amount from e where book=`london, ccy=`EUR;1000000f;1e-9;
@@ -191,7 +191,7 @@
 
 .qt.qf.port.desk_positions.test_apply_fills_refuses_a_fill_it_cannot_net_on_both_sides:{[t]
     b:.qf.port.empty_desk_book[`sym];
-    f:([] sym:2#`EURUSD; side:1 1; size:1000000 400000f; price:1.085 0n);
+    f:([] sym:2#`EURUSD; side:1 1; size:1000000 400000f; trade_price:1.085 0n);
     .qunit.assertThrows[.qf.port.apply_desk_fills[b];f;"*1 fill(s) have a null side, size or price*";
         "a null price would net into base_qty but not quote_qty, and publish break_even 0.775 (#1309)"];
     .qunit.assertThrows[.qf.port.apply_desk_fills[b];update size:0n from f;"*null side, size or price*";
@@ -201,13 +201,13 @@
 
 / #2622: a side of 2 doubled both legs and a side of 0 still counted a fill.
 .qt.qf.port.desk_positions.test_apply_fills_refuses_a_side_outside_plus_minus_one:{[t]
-    f:([] sym:2#`EURUSD; side:2 0; size:1000000 1000000f; price:1.1 1.1);
+    f:([] sym:2#`EURUSD; side:2 0; size:1000000 1000000f; trade_price:1.1 1.1);
     .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym]];f;"apply_desk_fills: side must be 1 or -1, got 2 other";
         "sides 2 and 0 are refused, not netted as 2e6 and a fill of nothing"]};
 
 / #2533: a negative size netted as the opposite side.
 .qt.qf.port.desk_positions.test_apply_fills_refuses_a_negative_size:{[t]
-    f:([] sym:2#`EURUSD; side:1 1; size:1000000 -1000000f; price:1.085 1.086);
+    f:([] sym:2#`EURUSD; side:1 1; size:1000000 -1000000f; trade_price:1.085 1.086);
     .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym]];f;"apply_desk_fills: 1 fill(s) have a negative size*";
         "a buy of -1e6 is refused, not booked as base -1e6"]};
 
@@ -231,12 +231,12 @@
 / PeachQ, a duplicate-column table on KDB-X - so per-pair exposure failed.
 .qt.qf.port.desk_positions.test_ccy_exposure_refuses_a_group_column_that_is_not_a_dimension_empty_book_or_not:{[t]
     msg:"desk_ccy_exposure: desk is not a dimension of this book - it is keyed on sym, book";
-    full:.qf.port.apply_desk_fills[.qf.port.empty_desk_book`sym`book;([] sym:`EURUSD`GBPUSD; book:`b1`b2; side:1 -1; size:1e6 2e6; price:1.1 1.27)];
+    full:.qf.port.apply_desk_fills[.qf.port.empty_desk_book`sym`book;([] sym:`EURUSD`GBPUSD; book:`b1`b2; side:1 -1; size:1e6 2e6; trade_price:1.1 1.27)];
     .qunit.assertThrows[.qf.port.desk_ccy_exposure[full;];`desk;msg;"a typo of book, on a filled book"];
     .qunit.assertThrows[.qf.port.desk_ccy_exposure[.qf.port.empty_desk_book`sym`book;];`desk;msg;"and on an empty one: no made-up column"]};
 
 .qt.qf.port.desk_positions.test_ccy_exposure_can_be_reported_per_sym:{[t]
-    bk:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book];([] sym:`EURUSD`EURGBP; book:`a`a; side:1 -1; size:1e6 4e5; price:1.085 0.85)];
+    bk:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book];([] sym:`EURUSD`EURGBP; book:`a`a; side:1 -1; size:1e6 4e5; trade_price:1.085 0.85)];
     e:.qf.port.desk_ccy_exposure[bk;`sym];
     .qunit.assertEquals[keys e;`sym`ccy;"keyed on sym and ccy"];
     .qunit.assertEquals[exec amount from 0!e where sym=`EURUSD;1e6 -1085000f;"EURUSD's two legs"];
@@ -259,7 +259,7 @@
 / #3266 (#811): netting desk-size fractional fills left -6e-8 of base, over the
 / absolute floor, and break_even divided the cash by it: -8.4e13.
 .qt.qf.port.desk_positions.test_a_book_closed_at_desk_size_is_flat:{[t]
-    f:([] sym:3#`EURUSD; side:1 1 -1; size:100000000.1 200000000.2 300000000.3; price:1.1 1.2 1.15);
+    f:([] sym:3#`EURUSD; side:1 1 -1; size:100000000.1 200000000.2 300000000.3; trade_price:1.1 1.2 1.15);
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];f];
     .qunit.assertEquals[exec base_qty from b;enlist 0f;"the residue of the netting is snapped flat"];
     .qunit.assertTrue[all null exec break_even from .qf.port.break_even b;"a flat book has no break-even rate"];
@@ -267,7 +267,7 @@
 
 / #3266: a book keyed without sym added a EURUSD buy's EUR to a GBPUSD buy's GBP.
 .qt.qf.port.desk_positions.test_a_book_not_keyed_on_sym_is_refused:{[t]
-    f:([] book:`b1`b1; sym:`EURUSD`GBPUSD; side:1 1; size:1e6 1e6; price:1.10 1.30);
+    f:([] book:`b1`b1; sym:`EURUSD`GBPUSD; side:1 1; size:1e6 1e6; trade_price:1.10 1.30);
     .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book enlist `book;];f;
         "apply_desk_fills: the book is keyed on book without sym*";"a book that cannot keep pairs apart takes no fills"];
     r:.qf.port.rollup[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book];f];enlist `book];
@@ -277,7 +277,7 @@
 / Two books that net flat at sym level roll up flat, not to float residue
 / that break_even divides cash by (#3388 QUANT3-8).
 .qt.qf.port.desk_positions.test_rollup_snaps_a_group_that_nets_flat:{[t]
-    fl:([] sym:3#`EURUSD; book:`A`A`B; side:1 1 -1; size:100000000.1 200000000.2 300000000.3; price:1.085 1.086 1.087);
+    fl:([] sym:3#`EURUSD; book:`A`A`B; side:1 1 -1; size:100000000.1 200000000.2 300000000.3; trade_price:1.085 1.086 1.087);
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book];fl];
     r:.qf.port.rollup[b;enlist `sym];
     .qunit.assertEquals[exec base_qty from r; enlist 0f; "the netted group is flat"];
@@ -285,13 +285,13 @@
     .qunit.assertEquals[cols r; `sym`base_qty`quote_qty`fill_count; "no helper column leaks"]};
 
 .qt.qf.port.desk_positions.test_apply_desk_fills_names_a_tape_that_spells_price_the_other_way:{[t]
-    tape:([] sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; trade_price:1.0 2.0);
+    tape:([] sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; price:1.0 2.0);
     .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym]];tape;
-        "apply_desk_fills: the fills carry trade_price but not price*";"the other spelling named (#3201 QUANT2-18)"]};
+        "apply_desk_fills: the fills carry price but not trade_price*";"the other spelling named (#3201 QUANT2-18)"]};
 
 
 .qt.qf.port.desk_positions.test_a_whole_number_size_in_a_new_pair_nets_to_the_books_float_column:{[t]
-    b1:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.085)];
-    b2:.qf.port.apply_desk_fills[b1;([] sym:enlist `GBPUSD; side:enlist 1; size:enlist 400000; price:enlist 1.27)];
+    b1:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; trade_price:enlist 1.085)];
+    b2:.qf.port.apply_desk_fills[b1;([] sym:enlist `GBPUSD; side:enlist 1; size:enlist 400000; trade_price:enlist 1.27)];
     .qunit.assertEquals[(exec t from meta b2) where (cols b2) in `base_qty`quote_qty;"ff";"base_qty and quote_qty stay float (#3519)"];
     .qunit.assertEquals[(0!b2)`base_qty;1000000 400000f;"the long size is netted as float"]};
