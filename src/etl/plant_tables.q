@@ -113,9 +113,10 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
     flat:$[n; .qf.mkt.top_sides rows; ([] bid:`float$(); ask:`float$())];
     rows,'flat,'flip (`rid,pc)!(1+count pc)#enlist n#0N}
 
-/ Complete per-pair snapshots; level provenance stays aligned with prices and sizes.
-.qetl.plant.superbook:([]time:`timestamp$(); sym:`g#`symbol$(); as_of:`timestamp$(); bid_prices:(); bid_sizes:(); bid_sources:(); bid_times:(); ask_prices:(); ask_sizes:(); ask_sources:(); ask_times:())
-.qetl.plant.nested[`superbook;`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times!"FFSPFFSP"];
+/ Complete per-pair snapshots; level provenance stays aligned with prices and sizes. bid_kinds and ask_kinds say per level whether its size
+/ adds to the others (`additive) or is a quote for its whole size, an alternative to them (`full): .qf.mkt.sweep_price_kinds.
+.qetl.plant.superbook:([]time:`timestamp$(); sym:`g#`symbol$(); as_of:`timestamp$(); bid_prices:(); bid_sizes:(); bid_sources:(); bid_times:(); ask_prices:(); ask_sizes:(); ask_sources:(); ask_times:(); bid_kinds:(); ask_kinds:())
+.qetl.plant.nested[`superbook;`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times`bid_kinds`ask_kinds!"FFSPFFSPSS"];
 
 / Status snapshots, including active=0b to clear an earlier gross opportunity.
 .qetl.plant.arbitrage:([]time:`timestamp$(); sym:`g#`symbol$(); as_of:`timestamp$(); active:`boolean$(); buy_source:`symbol$(); sell_source:`symbol$(); ask:`float$(); bid:`float$(); size:`float$(); gross_edge:`float$(); gross_profit:`float$())

@@ -2057,6 +2057,7 @@ qf.mkt,stream_update,function,3,state batch opts
 qf.mkt,stream_version,value,,
 qf.mkt,summarize_checks,function,1,named_checks
 qf.mkt,sweep_price,function,3,prices sizes target_size
+qf.mkt,sweep_price_kinds,function,5,book_side prices sizes kinds target_size
 qf.mkt,sweep_residue,value,,
 qf.mkt,symbolize_columns,function,2,tbl sym_cols
 qf.mkt,tape_actions,value,,
@@ -2362,7 +2363,6 @@ qpipe.job.cross,reprice_crosses,function,2,quotes as_of
 qpipe.job.cross,take,function,1,x
 qpipe.job.cross,unpriced,value,,
 qpipe.job.cross_arbitrage,active,value,,
-qpipe.job.cross_arbitrage,additive_levels,function,1,rows
 qpipe.job.cross_arbitrage,books,dict,,
 qpipe.job.cross_arbitrage,cross_arbitrage,table,,
 qpipe.job.cross_arbitrage,direct_side,function,3,row side size
@@ -2377,7 +2377,6 @@ qpipe.job.cross_arbitrage,publish,projection,2,t x
 qpipe.job.cross_arbitrage,quotable,function,1,state
 qpipe.job.cross_arbitrage,refused,value,,
 qpipe.job.cross_arbitrage,route_for,function,2,avail sym
-qpipe.job.cross_arbitrage,set_aside,value,,
 qpipe.job.crypto_book_1s,book_rows,table,,
 qpipe.job.crypto_book_1s,close_ready,projection,1,now
 qpipe.job.crypto_book_1s,closed,table,,
@@ -3400,6 +3399,7 @@ qpipe.job.reference_price,on_batch,function,2,t x
 qpipe.job.reference_price,on_timer,function,1,
 qpipe.job.reference_price,publish,projection,2,t x
 qpipe.job.superbook,books,dict,,
+qpipe.job.superbook,full_sources,function,1,
 qpipe.job.superbook,fx_only,function,1,x
 qpipe.job.superbook,levels,function,2,prices sizes
 qpipe.job.superbook,max_age,value,,

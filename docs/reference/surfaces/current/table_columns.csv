@@ -705,6 +705,8 @@
 "superbook","ask_sizes"," "
 "superbook","ask_sources"," "
 "superbook","ask_times"," "
+"superbook","bid_kinds"," "
+"superbook","ask_kinds"," "
 "trades","time","p"
 "trades","sym","s"
 "trades","side","j"

@@ -21,11 +21,14 @@
 / One superbook row with a single level a side, deep enough not to be the
 / binding constraint unless a test means it to be.
 .qt.qpipe.job.cross_arbitrage.row:{[sym;bid;ask;size;t]
-    `sym`as_of`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times!
+    `sym`as_of`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times`bid_kinds`ask_kinds!
         (sym;t;enlist bid;enlist size;enlist `LP;enlist t;
-         enlist ask;enlist size;enlist `LP;enlist t)}
+         enlist ask;enlist size;enlist `LP;enlist t;enlist `additive;enlist `additive)}
 
 .qt.qpipe.job.cross_arbitrage.t0:2026.09.19D12:00:00.000000000
+
+/ A hand-built superbook row given the per-level kinds a real one carries: every level additive.
+.qt.qpipe.job.cross_arbitrage.kinded:{[r] r,`bid_kinds`ask_kinds!((count r`bid_prices)#`additive;(count r`ask_prices)#`additive)}
 
 / The EURJPY row out of a status table.
 / .
@@ -162,7 +165,7 @@
 / the sweep consumed a four-second-old level (max_skew is two seconds).
 .qt.qpipe.job.cross_arbitrage.test_a_sweep_past_a_fresh_top_into_an_old_level_carries_that_age:{[t]
     old:.qt.qpipe.job.cross_arbitrage.t0-0D00:00:04;
-    deep:`sym`as_of`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times!
+    deep:.qt.qpipe.job.cross_arbitrage.kinded `sym`as_of`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times!
         (`USDJPY;.qt.qpipe.job.cross_arbitrage.t0;150.00 149.99;1e6 1e11;`LP_A`LP_B;(.qt.qpipe.job.cross_arbitrage.t0;old);150.02 150.03;1e6 1e11;`LP_A`LP_B;(.qt.qpipe.job.cross_arbitrage.t0;old));
     state:(.qt.qpipe.job.cross_arbitrage.one[.qt.qpipe.job.cross_arbitrage.row[`EURUSD;.qt.qpipe.job.cross_arbitrage.eurusd 0;.qt.qpipe.job.cross_arbitrage.eurusd 1;1e9;.qt.qpipe.job.cross_arbitrage.t0]]) upsert .qt.qpipe.job.cross_arbitrage.one deep;
     state:state upsert .qt.qpipe.job.cross_arbitrage.one .qt.qpipe.job.cross_arbitrage.row[`EURJPY;164.80;164.90;1e9;.qt.qpipe.job.cross_arbitrage.t0];
@@ -174,7 +177,7 @@
 / The converse: a sweep the fresh top level covers never touches the old one.
 .qt.qpipe.job.cross_arbitrage.test_a_sweep_the_fresh_top_covers_ignores_older_levels_behind_it:{[t]
     old:.qt.qpipe.job.cross_arbitrage.t0-0D00:00:04;
-    deep:`sym`as_of`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times!
+    deep:.qt.qpipe.job.cross_arbitrage.kinded `sym`as_of`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times!
         (`USDJPY;.qt.qpipe.job.cross_arbitrage.t0;150.00 149.99;1e9 1e11;`LP_A`LP_B;(.qt.qpipe.job.cross_arbitrage.t0;old);150.02 150.03;1e9 1e11;`LP_A`LP_B;(.qt.qpipe.job.cross_arbitrage.t0;old));
     state:(.qt.qpipe.job.cross_arbitrage.one[.qt.qpipe.job.cross_arbitrage.row[`EURUSD;.qt.qpipe.job.cross_arbitrage.eurusd 0;.qt.qpipe.job.cross_arbitrage.eurusd 1;1e9;.qt.qpipe.job.cross_arbitrage.t0]]) upsert .qt.qpipe.job.cross_arbitrage.one deep;
     state:state upsert .qt.qpipe.job.cross_arbitrage.one .qt.qpipe.job.cross_arbitrage.row[`EURJPY;164.80;164.90;1e9;.qt.qpipe.job.cross_arbitrage.t0];
@@ -188,7 +191,7 @@
 / must not be read.
 .qt.qpipe.job.cross_arbitrage.test_leg_times_ignore_a_level_the_sweep_skips:{[t]
     stale:.qt.qpipe.job.cross_arbitrage.t0-0D03:00:00;
-    mixed:`sym`as_of`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times!
+    mixed:.qt.qpipe.job.cross_arbitrage.kinded `sym`as_of`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times!
         (`EURUSD;.qt.qpipe.job.cross_arbitrage.t0;1.1000 1.0999 1.0998;1e6 0 1e6;`A`B`C;(.qt.qpipe.job.cross_arbitrage.t0;stale;.qt.qpipe.job.cross_arbitrage.t0);1.1002 1.1003 1.1004;1e6 0 1e6;`A`B`C;(.qt.qpipe.job.cross_arbitrage.t0;stale;.qt.qpipe.job.cross_arbitrage.t0));
     state:(.qt.qpipe.job.cross_arbitrage.one[mixed]) upsert .qt.qpipe.job.cross_arbitrage.one .qt.qpipe.job.cross_arbitrage.row[`USDJPY;.qt.qpipe.job.cross_arbitrage.usdjpy 0;.qt.qpipe.job.cross_arbitrage.usdjpy 1;1e11;.qt.qpipe.job.cross_arbitrage.t0];
     state:state upsert .qt.qpipe.job.cross_arbitrage.one .qt.qpipe.job.cross_arbitrage.row[`EURJPY;164.80;164.90;1e11;.qt.qpipe.job.cross_arbitrage.t0];
@@ -220,22 +223,23 @@
     .qunit.assertTrue[0<r`gross_edge;"the edge is still there to see"];
     .qunit.assertTrue[null r`gross_profit;"and no profit is claimed for a notional it cannot carry (#3199)"]};
 
-.qt.qpipe.job.cross_arbitrage.test_a_full_amount_sources_levels_are_left_out_of_the_sweeps:{[t]
-    / FA quotes full amounts: its 1mm and 5mm levels are two prices for one trade, which a sweep
-    / would add to 6mm (#3218 JOBS2-7). LP is additive; a source with no declared kind is kept as before.
+.qt.qpipe.job.cross_arbitrage.test_a_full_amount_level_is_swept_alone_never_added_to_the_others:{[t]
+    / #3580: FA's 1mm and 5mm are alternatives; LP's levels add up. A 4mm buy takes the better of
+    / LP's blend (2mm at 1.1002 is short of 4mm: not held) and FA's single 5mm level.
+    row:`sym`bid_prices`bid_sizes`bid_kinds`ask_prices`ask_sizes`ask_kinds!
+        (`EURUSD;1.1001 1.1000 1.0999;1e6 5e6 2e6;`full`full`additive;1.1002 1.1003;5e6 1e6;`additive`full);
+    r:.qpipe.job.cross_arbitrage.direct_side[row;`bid;4e6];
+    .qunit.assertEquals[r`price;1.1f;"the 5mm full level (1.1000) holds 4mm; the additive 2mm does not, and 1.1001 is too small"];
+    .qunit.assertEquals[r`fully_filled;1b;"filled by one level"];
+    a:.qpipe.job.cross_arbitrage.direct_side[row;`ask;5e6];
+    .qunit.assertEquals[a`price;1.1002;"5mm is held by the additive ask level alone"]};
+
+.qt.qpipe.job.cross_arbitrage.test_superbook_marks_a_declared_full_amount_source_full:{[t]
     saved:.qetl.venue.ladder_sources;
     `.qetl.venue.ladder_sources set saved,`LP`FA!`additive`full_amount;
-    `.qpipe.job.cross_arbitrage.set_aside set `symbol$();
-    t0:.qt.qpipe.job.cross_arbitrage.t0;
-    row:`sym`as_of`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times!
-        (`EURUSD;t0;1.1001 1.1000 1.0999;1e6 5e6 2e6;`FA`FA`LP;3#t0;1.1002 1.1003;5e6 1e6;`LP`FA;2#t0);
-    r:first .qpipe.job.cross_arbitrage.additive_levels enlist row;
+    r:.qpipe.job.superbook.side_levels[([] source:`LP`FA; source_time:2#.qt.qpipe.job.cross_arbitrage.t0; bid_prices:(enlist 1.1;enlist 1.2); bid_sizes:(enlist 1e6;enlist 1e6));`bid];
     `.qetl.venue.ladder_sources set saved;
-    .qunit.assertEquals[r`bid_prices;enlist 1.0999;"only LP's bid is left"];
-    .qunit.assertEquals[r`bid_sizes;enlist 2e6;"with its size"];
-    .qunit.assertEquals[r`ask_sources;enlist `LP;"and only LP's ask"];
-    .qunit.assertEquals[.qpipe.job.cross_arbitrage.set_aside;enlist `FA;"FA is warned about once, by name"];
-    .qunit.assertEquals[.qpipe.job.cross_arbitrage.additive_levels enlist row;enlist row;"no full-amount source declared: the book is as it was"]};
+    .qunit.assertEquals[exec source!kind from r;`FA`LP!`full`additive;"by the source's declaration"]};
 
 / --- the graph as a whole -------------------------------------------------
 
@@ -248,7 +252,7 @@
         "no route means no row, not a null row per tick"]};
 
 .qt.qpipe.job.cross_arbitrage.test_a_one_sided_book_is_not_offered_as_a_leg:{[t]
-    broken:.qt.qpipe.job.cross_arbitrage.one[`sym`as_of`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times!
+    broken:.qt.qpipe.job.cross_arbitrage.one[.qt.qpipe.job.cross_arbitrage.kinded `sym`as_of`bid_prices`bid_sizes`bid_sources`bid_times`ask_prices`ask_sizes`ask_sources`ask_times!
         (`USDJPY;.qt.qpipe.job.cross_arbitrage.t0;enlist 150.0;enlist 1e9;enlist `LP;enlist .qt.qpipe.job.cross_arbitrage.t0;
          `float$();`float$();`symbol$();`timestamp$())];
     state:(.qt.qpipe.job.cross_arbitrage.with_direct[164.80;164.90]) upsert broken;
@@ -301,6 +305,7 @@
     oneway[`bid_prices`bid_sizes`ask_prices`ask_sizes]:4#enlist `float$();
     oneway[`bid_sources`ask_sources]:2#enlist `symbol$();
     oneway[`bid_times`ask_times]:2#enlist `timestamp$();
+    oneway[`bid_kinds`ask_kinds]:2#enlist `symbol$();
     .qpipe.job.cross_arbitrage.on_batch[`superbook;enlist oneway];
     last_value:select by sym from .qt.qpipe.job.cross_arbitrage.sent;
     .qunit.assertEquals[exec sym from last_value where active;`symbol$();

@@ -208,3 +208,36 @@
 .qt.qf.mkt.book.test_level0_is_the_first_item_as_a_float_null_for_an_empty_list:{[t]
     .qunit.assertEquals[.qf.mkt.level0 (1.10 1.09;`float$();();enlist 1.08;3 4i);1.1,0n,0n,1.08,3f;"first of each, a float, null when empty"];
     .qunit.assertEquals[.qf.mkt.level0 ();`float$();"no rows, no floats"]};
+
+.qt.qf.mkt.book.test_sweep_price_kinds_never_mixes_additive_and_full_levels:{[t]
+    / #3580. An ask ladder: lower is better.
+    px:1.1000 1.1001 1.1002;
+    / additive only: exactly sweep_price
+    a:.qf.mkt.sweep_price_kinds[`ask;px;1e6 1e6 1e6;3#`additive;2e6];
+    .qunit.assertEquals[a;.qf.mkt.sweep_price[px;1e6 1e6 1e6;2e6];"additive only is unchanged"];
+    / full only: the best single level that holds the size
+    f:.qf.mkt.sweep_price_kinds[`ask;px;1e6 3e6 5e6;3#`full;2e6];
+    .qunit.assertEquals[(f`avg_price;f`levels_used);(1.1001;enlist 1);"the best full level of at least the size, not a blend"];
+    / mixed, full wins: the additive blend is dearer than a single full level
+    w:.qf.mkt.sweep_price_kinds[`ask;1.1000 1.1010 1.1001;1e6 1e6 5e6;`additive`additive`full;2e6];
+    .qunit.assertEquals[(w`avg_price;w`levels_used);(1.1001;enlist 2);"full wins"];
+    / mixed, additive wins
+    d:.qf.mkt.sweep_price_kinds[`ask;1.1000 1.1001 1.1010;1e6 1e6 5e6;`additive`additive`full;2e6];
+    .qt.support.assertApprox[d`avg_price;1.10005;1e-12;"additive wins"];
+    .qunit.assertEquals[d`levels_used;0 1;"on the original ladder's indices"];
+    / neither holds it
+    n:.qf.mkt.sweep_price_kinds[`ask;px;1e6 1e6 1e6;`additive`full`full;5e6];
+    .qunit.assertEquals[n`fully_filled;0b;"no price at the size: the additive shortfall, as sweep_price gives it"];
+    / a bid takes the higher price
+    b:.qf.mkt.sweep_price_kinds[`bid;1.1002 1.1001 1.1000;1e6 1e6 5e6;`additive`additive`full;3e6];
+    .qunit.assertEquals[b`avg_price;1.1000;"only the full level holds 3mm"];
+    .qunit.assertThrows[.qf.mkt.sweep_price_kinds[`ask;px;1e6 1e6 1e6;;1e6];`additive`full;"sweep_price_kinds: kinds must be one per level";"misaligned kinds"]};
+
+.qt.qf.mkt.book.test_oriented_levels_carry_the_kinds_of_the_side_they_read:{[t]
+    bk:`bid_prices`bid_sizes`ask_prices`ask_sizes`bid_kinds`ask_kinds!(enlist 1.1;enlist 1e6;enlist 1.2;enlist 2e6;enlist `additive;enlist `full);
+    .qunit.assertEquals[(.qf.mkt.oriented_levels[`ask;bk;0b]) 2;enlist `full;"an ask read straight keeps ask_kinds"];
+    .qunit.assertEquals[(.qf.mkt.oriented_levels[`ask;bk;1b]) 2;enlist `additive;"an inverted ask reads the bids, so bid_kinds"];
+    .qunit.assertEquals[count .qf.mkt.oriented_levels[`bid;(4#key bk)#bk;0b];2;"a book with no kinds is (prices;sizes) as before"];
+    f:`bid_prices`bid_sizes`ask_prices`ask_sizes`bid_kinds`ask_kinds!(1.1 1.0;1e6 9e6;1.2 1.3;1e6 9e6;`additive`full;`additive`full);
+    r:.qf.mkt.single_leg_at_one_size[`EURUSD;f;0b;5e6];
+    .qunit.assertEquals[(r`bid;r`ask);(1.0;1.3);"5mm is held only by the single full level each side, never blended with the additive 1mm"]};
