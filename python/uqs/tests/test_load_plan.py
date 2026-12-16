@@ -68,6 +68,12 @@ def test_a_closure_takes_in_sources_transforms_and_reactions(plan):
     assert "src/etl/reactions/rebuild_positions.q" in plan.for_job("demo_deals_backfill")
 
 
+def test_a_normalizer_loads_the_transforms_its_input_names_from_other_files(plan):
+    # market_data's input maps book_levels to market_data_from_book_levels,
+    # which fx_source_adapters.q defines, not market_data.q (#3581).
+    assert "src/etl/transforms/fx_source_adapters.q" in plan.for_proc("marketdata1")
+
+
 ON_WORKER = {
     "src/etl/reactions/chain_events.q": (
         ".qetl.reaction.on_worker[`demo_deals;`demo_events_backfill;"

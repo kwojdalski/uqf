@@ -126,7 +126,7 @@
 .qetl.load.jobs[`hdb_flow_segment_stats_backfill]:("src/etl/sources/hdb_flow_segment.q";"src/etl/sources/hdb_flow_segment_stats.q";"src/etl/transforms/segment_cells.q";"src/etl/workers/hdb_flow_segment_backfill.q";"src/etl/workers/hdb_flow_segment_stats_backfill.q")
 .qetl.load.jobs[`hdb_fx_markout_wide_backfill]:("src/etl/sources/hdb_fx_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_layouts.q";"src/etl/transforms/markout_measures.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q";"src/etl/workers/hdb_fx_markout_wide_backfill.q")
 .qetl.load.jobs[`hdb_fx_markouts_backfill]:("src/etl/sources/hdb_fx_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_layouts.q";"src/etl/transforms/markout_measures.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q";"src/etl/workers/hdb_fx_markouts_backfill.q")
-.qetl.load.jobs[`hdb_market_data_rebuild_backfill]:("src/etl/sources/hdb_market_data_sources.q";"src/etl/workers/hdb_market_data_rebuild_backfill.q";"src/etl/streaming/market_data.q")
+.qetl.load.jobs[`hdb_market_data_rebuild_backfill]:("src/etl/sources/hdb_market_data_sources.q";"src/etl/transforms/fx_source_adapters.q";"src/etl/workers/hdb_market_data_rebuild_backfill.q";"src/etl/streaming/market_data.q")
 .qetl.load.jobs[`hdb_order_events_backfill]:("src/etl/sources/hdb_dropcopy_message.q";"src/etl/workers/hdb_order_events_backfill.q";"src/etl/streaming/dropcopy_decoder.q")
 .qetl.load.jobs[`hdb_order_latency_events_backfill]:("src/etl/sources/hdb_order_stamps.q";"src/etl/transforms/order_latency.q";"src/etl/workers/hdb_order_latency_events_backfill.q")
 .qetl.load.jobs[`hdb_order_latency_orders_backfill]:("src/etl/sources/hdb_ended_orders.q";"src/etl/transforms/order_latency.q";"src/etl/workers/hdb_order_latency_orders_backfill.q")
@@ -140,7 +140,7 @@
 .qetl.load.jobs[`kafka_feed]:enlist "src/etl/streaming/kafka_feed.q"
 .qetl.load.jobs[`kafka_flow]:("src/etl/transforms/kafka_client_flow.q";"src/etl/streaming/kafka_flow.q")
 .qetl.load.jobs[`last_value]:enlist "src/etl/streaming/last_value.q"
-.qetl.load.jobs[`market_data]:enlist "src/etl/streaming/market_data.q"
+.qetl.load.jobs[`market_data]:("src/etl/transforms/fx_source_adapters.q";"src/etl/streaming/market_data.q")
 .qetl.load.jobs[`order_latency_events]:("src/etl/transforms/order_latency.q";"src/etl/streaming/order_latency_events.q")
 .qetl.load.jobs[`order_latency_orders]:("src/etl/transforms/order_latency.q";"src/etl/streaming/order_latency_orders.q")
 .qetl.load.jobs[`order_lifecycle]:("src/etl/sources/hdb_order_events.q";"src/etl/transforms/order_lifecycle.q";"src/etl/workers/hdb_order_lifecycle_backfill.q";"src/etl/streaming/order_lifecycle.q")
@@ -200,7 +200,7 @@
 .qetl.load.procs[`hdb_flow_segment_stats_backfill1]:("src/etl/sources/hdb_flow_segment.q";"src/etl/sources/hdb_flow_segment_stats.q";"src/etl/transforms/segment_cells.q";"src/etl/workers/hdb_flow_segment_backfill.q";"src/etl/workers/hdb_flow_segment_stats_backfill.q")
 .qetl.load.procs[`hdb_fx_markout_wide_backfill1]:("src/etl/sources/hdb_fx_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_layouts.q";"src/etl/transforms/markout_measures.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q";"src/etl/workers/hdb_fx_markout_wide_backfill.q")
 .qetl.load.procs[`hdb_fx_markouts_backfill1]:("src/etl/sources/hdb_fx_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_layouts.q";"src/etl/transforms/markout_measures.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q";"src/etl/workers/hdb_fx_markouts_backfill.q")
-.qetl.load.procs[`hdb_market_data_rebuild_backfill1]:("src/etl/sources/hdb_market_data_sources.q";"src/etl/workers/hdb_market_data_rebuild_backfill.q";"src/etl/streaming/market_data.q")
+.qetl.load.procs[`hdb_market_data_rebuild_backfill1]:("src/etl/sources/hdb_market_data_sources.q";"src/etl/transforms/fx_source_adapters.q";"src/etl/workers/hdb_market_data_rebuild_backfill.q";"src/etl/streaming/market_data.q")
 .qetl.load.procs[`hdb_order_events_backfill1]:("src/etl/sources/hdb_dropcopy_message.q";"src/etl/workers/hdb_order_events_backfill.q";"src/etl/streaming/dropcopy_decoder.q")
 .qetl.load.procs[`hdb_order_latency_events_backfill1]:("src/etl/sources/hdb_order_stamps.q";"src/etl/transforms/order_latency.q";"src/etl/workers/hdb_order_latency_events_backfill.q")
 .qetl.load.procs[`hdb_order_latency_orders_backfill1]:("src/etl/sources/hdb_ended_orders.q";"src/etl/transforms/order_latency.q";"src/etl/workers/hdb_order_latency_orders_backfill.q")
@@ -214,7 +214,7 @@
 .qetl.load.procs[`kafka_feed1]:enlist "src/etl/streaming/kafka_feed.q"
 .qetl.load.procs[`kafka_flow1]:("src/etl/transforms/kafka_client_flow.q";"src/etl/streaming/kafka_flow.q")
 .qetl.load.procs[`last_value1]:enlist "src/etl/streaming/last_value.q"
-.qetl.load.procs[`marketdata1]:enlist "src/etl/streaming/market_data.q"
+.qetl.load.procs[`marketdata1]:("src/etl/transforms/fx_source_adapters.q";"src/etl/streaming/market_data.q")
 .qetl.load.procs[`order_latency_events1]:("src/etl/transforms/order_latency.q";"src/etl/streaming/order_latency_events.q")
 .qetl.load.procs[`order_latency_orders1]:("src/etl/transforms/order_latency.q";"src/etl/streaming/order_latency_orders.q")
 .qetl.load.procs[`order_lifecycle1]:("src/etl/sources/hdb_order_events.q";"src/etl/transforms/order_lifecycle.q";"src/etl/workers/hdb_order_lifecycle_backfill.q";"src/etl/streaming/order_lifecycle.q")
@@ -248,7 +248,7 @@
 .qetl.load.sources[`hdb_flow_segment_stats]:enlist "src/etl/sources/hdb_flow_segment_stats.q"
 .qetl.load.sources[`hdb_fx_markouts]:("src/etl/sources/hdb_fx_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_layouts.q";"src/etl/transforms/markout_measures.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q")
 .qetl.load.sources[`hdb_market_data]:enlist "src/etl/sources/hdb_market_data.q"
-.qetl.load.sources[`hdb_market_data_sources]:("src/etl/sources/hdb_market_data_sources.q";"src/etl/streaming/market_data.q")
+.qetl.load.sources[`hdb_market_data_sources]:("src/etl/sources/hdb_market_data_sources.q";"src/etl/transforms/fx_source_adapters.q";"src/etl/streaming/market_data.q")
 .qetl.load.sources[`hdb_order_events]:enlist "src/etl/sources/hdb_order_events.q"
 .qetl.load.sources[`hdb_order_stamps]:enlist "src/etl/sources/hdb_order_stamps.q"
 .qetl.load.sources[`hdb_orders]:("src/etl/sources/hdb_orders.q";"src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q")

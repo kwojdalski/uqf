@@ -37,6 +37,7 @@ _LOADS = (
     "src/etl/core/intervals.q",
     "src/etl/core/materialisation.q",
     "src/etl/core/process_name.q",
+    "src/etl/core/append_log.q",
     "src/etl/core/run.q",
     "src/etl/core/status.q",
 )

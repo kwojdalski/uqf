@@ -26,6 +26,8 @@ avoid. A reference is any of
       register transform `<name>` while `.qpipe.transform.<name>.*` lives in another
       file, and one key for both hid that file (#2177);
   - `.qetl.transform.apply[`X` (and its variants), or a declared `transform`;
+  - a normalizer's declared `input` dictionary's values, the transform for
+    each table it reads - one may be defined in another file (#3581);
     `.qetl.transform.define` and `.qetl.transform.passthrough` register one;
   - `.qetl.job.stream.normalizer.normalize[`X` or
     `.qetl.job.stream.rolling.series[`X` (and their variants): the live job
@@ -184,6 +186,9 @@ def facts(rel: str, text: str) -> FileFacts:
         defines.add(f"job:{name}")
         for key, kind in (("source", "source"), ("transform", "transform")):
             refers |= {f"{kind}:{s}" for s in symbols(fields.get(key, ""))}
+        # a normalizer's `input` maps each table to the transform that reads it
+        if "!" in (given := fields.get("input", "")):
+            refers |= {f"transform:{s}" for s in symbols(given.split("!", 1)[1])}
         writes |= set(declared_outputs(fields, name))
         if fn.lstrip(".") == BOUNDED_DEFINE:
             fills |= set(declared_outputs(fields, name))

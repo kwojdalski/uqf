@@ -13,6 +13,7 @@ system"l src/etl/core/backfill_state.q";
 system"l src/etl/core/intervals.q";
 system"l src/etl/core/materialisation.q";
 system"l src/etl/core/process_name.q";
+system"l src/etl/core/append_log.q";
 system"l src/etl/core/run.q";
 system"l src/etl/core/status.q";
 
