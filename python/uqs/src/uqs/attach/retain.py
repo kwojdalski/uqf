@@ -49,6 +49,7 @@ def retain(
     m: Manifest,
     result: DetachResult,
     obs: Observation,
+    forget: frozenset[str] = frozenset(),
 ) -> DetachResult:
     """After publication: keep every registration, row, log and block - except the
     `+uses` block, which only says this attachment still depends on a table - and
@@ -75,13 +76,19 @@ def retain(
                     unleft.append(f"the +uses block for {op.table} could not be removed: {exc}")
                 continue
             try:
-                leave(ipc, procs, m, op, listed(obs))
+                forgot = leave(ipc, procs, m, op, listed(obs), forget)
             except AttachmentError as exc:
                 unleft.append(str(exc))  # still a user: left DONE, for a retry
                 continue
-            m.finish(op, REVERTED, note="no longer a user of the table")
+            m.finish(op, REVERTED, note=FORGOTTEN if forgot else "no longer a user of the table")
             result.steps.append(
-                Step("ledger_leave", op.process, op.table, "left", "left the users")
+                Step(
+                    "ledger_leave",
+                    op.process,
+                    op.table,
+                    "forgotten" if forgot else "left",
+                    FORGOTTEN if forgot else "left the users",
+                )
             )
     if unleft:
         # Recorded as left, the table's creator would see a user the ledger still
@@ -147,16 +154,35 @@ def listed(obs: Observation | None) -> frozenset[str] | None:
     return None if obs is None else frozenset(p.procname for p in obs.procs())
 
 
+FORGOTTEN = "consumer removed from the stack for good: its ledger was not edited"
+
+
 def leave(
-    ipc: Ipc, procs: dict[str, Proc], m: Manifest, op: Op, known: frozenset[str] | None = None
-) -> None:
+    ipc: Ipc,
+    procs: dict[str, Proc],
+    m: Manifest,
+    op: Op,
+    known: frozenset[str] | None = None,
+    forget: frozenset[str] = frozenset(),
+) -> bool:
     """Take this attachment out of `op.table`'s users ledger on `op.process`.
     Raises AttachmentError when the process is not up: its ledger still lists
     the attachment, so the leave is not done (AD2-1, #3177). A process the
     stack's discovery (`known`, when given) no longer lists at all is named apart
     from one that is down: it may have been removed for good, which uqs cannot
-    tell from a stop, so it is never forgotten on its own (#3239)."""
+    tell from a stop, so it is never forgotten on its own (#3239). Only by name: a
+    process in `forget` that discovery does not list is forgotten (True returned, its
+    ledger untouched, as it is gone); one that discovery still lists is refused.
+    Nothing else is ever forgotten."""
     proc = procs.get(op.process)
+    if op.process in forget:
+        if known is None or op.process in known:
+            raise AttachmentError(
+                f"{op.process} is still in the stack's discovery, so it was not removed for "
+                "good: start it and detach without --forget-consumer, or remove it from the "
+                "stack first"
+            )
+        return True
     if (proc is None or not proc.up) and known is not None and op.process not in known:
         raise AttachmentError(
             f"{op.process} is not in the stack's discovery, so this attachment cannot leave "
@@ -171,3 +197,4 @@ def leave(
             "Start it, then detach again"
         )
     ipc.call(proc.endpoint, "ledger_leave", {"table": op.table, "attachment": m.attachment})
+    return False

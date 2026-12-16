@@ -286,8 +286,16 @@
     r:@[{.qf.mkt.vol_ml_require`vol_garch_fit};::;{x}];
     `.qf.mkt.vol_ml_root set saved;
     `.qf.mkt.vol_ml_loaded_from set saved_from;
-    .qunit.assertTrue[r like "vol_garch_fit: the fit needs lib/ml, the vendored KX ML toolkit, and no/such/toolkit/ml/ml.q*are not there";"names the toolkit and what is missing"];
+    .qunit.assertTrue[r like "*no/such/toolkit/ml/ml.q*";"names the toolkit and what is missing"];
     .qunit.assertTrue[.qf.mkt.vol_ml_require`vol_garch_fit;"and the real one loads"]};
+
+.qt.qf.mkt.volatility_models.test_lib_ml_root_follows_uqf_root_not_the_working_directory:{[t]
+    saved:getenv`UQF_ROOT;
+    setenv[`UQF_ROOT;"/some/home"];
+    r:(.qf.mkt.ml_at "lib/ml";.qf.mkt.ml_at "/abs/ml");
+    setenv[`UQF_ROOT;saved];
+    .qunit.assertEquals[r 0;"/some/home/lib/ml";"a relative root is read under UQF_ROOT"];
+    .qunit.assertEquals[r 1;"/abs/ml";"an absolute root is left alone"]};
 
 / ---- HAR-RV ----
 

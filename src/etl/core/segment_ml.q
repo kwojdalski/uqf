@@ -33,7 +33,7 @@
 / @return the missing paths, as strings; empty when the toolkit is complete
 / @eg .qetl.segment.ml.missing[]
 .qetl.segment.ml.missing:{[]
-    paths:(.qetl.segment.ml.root,"/"),/:.qetl.segment.ml.files;
+    paths:(.qf.mkt.ml_at[.qetl.segment.ml.root],"/"),/:.qetl.segment.ml.files;
     paths where {[p] ()~key hsym `$p} each paths}
 
 / Bring in the toolkit's clustering, once, or refuse naming what is missing.
@@ -42,7 +42,7 @@
 / @throws error naming who and the missing files when lib/ml is absent or incomplete, or when it fails to load
 / @eg .qetl.segment.ml.require `kmeans
 .qetl.segment.ml.require:{[who]
-    root:.qetl.segment.ml.root;
+    root:.qf.mkt.ml_at .qetl.segment.ml.root;
     if[(.qetl.segment.ml.loaded_from~root) and `fit in key `.ml.clust.kmeans; :1b];
     if[count miss:.qetl.segment.ml.missing[];
         '"segment: model ",string[who]," needs lib/ml, the vendored KX ML toolkit, and ",(", " sv miss)," ",$[1=count miss;"is";"are"]," not there - a checkout has lib/ml, and a release ships the files clustering needs"];

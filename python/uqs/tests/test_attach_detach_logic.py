@@ -908,6 +908,27 @@ def test_a_consumer_gone_from_discovery_is_named_apart_from_a_down_one(world):
     assert Manifest.load("pb-b", state).state != "detached"
 
 
+def test_forget_consumer_detaches_past_a_consumer_removed_for_good_and_only_by_name(world):
+    """#3579: a consumer gone from discovery blocks detach for good. Naming it forgets
+    it; a name discovery still lists, or one the attachment does not use, is refused."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b", runtime_only=True)
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    fake.publish(TABLE, 3)
+    with pytest.raises(AttachmentError, match="rdb1 is still in the stack's discovery"):
+        detach_(b, fake, state, forget=frozenset({"rdb1"}))
+    with pytest.raises(AttachmentError, match="no_such_proc.*nothing to forget"):
+        detach_(b, fake, state, forget=frozenset({"no_such_proc"}))
+    del fake.procs[fake.named("rdb1")["port"]]
+    fake.refresh_discovery()
+    with pytest.raises(AttachmentError, match="rdb1 is not in the stack's discovery"):
+        detach_(b, fake, state)
+    assert detach_(b, fake, state, forget=frozenset({"rdb1"})).outcome == "detached"
+    notes = {o.note for o in Manifest.load("pb-b", state).operations if o.process == "rdb1"}
+    assert "consumer removed from the stack for good: its ledger was not edited" in notes
+
+
 def test_a_step_of_unknown_outcome_after_publication_refuses_the_detach(world):
     """ATTACH-14: after publication a consumer step whose outcome apply never
     learned was skipped, and the attachment marked detached while the down

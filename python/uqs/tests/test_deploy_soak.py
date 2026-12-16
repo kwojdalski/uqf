@@ -14,7 +14,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 
-from uqs.deploy import stages
+from uqs.deploy import soak
 
 FEED, ETL, WORKER = "fxfeed1", "cross1", "deals_backfill1"
 SINCE = 1_800_000_000  # 2027-01-15, the soak's start on the server's clock
@@ -50,7 +50,7 @@ def _record(
 def _soak(tmp_path, *processes: str) -> dict:
     env = {**os.environ, "UQS_DATA_ROOT": str(tmp_path), "UQS_RUNTIME": "uqf"}
     r = subprocess.run(
-        [sys.executable, "-c", stages.SOAK_PY, str(SINCE), ",".join(processes)],
+        [sys.executable, "-c", soak.SOAK_PY, str(SINCE), ",".join(processes)],
         capture_output=True, text=True, env=env, check=True,
     )  # fmt: skip
     return json.loads(r.stdout.strip().splitlines()[-1])

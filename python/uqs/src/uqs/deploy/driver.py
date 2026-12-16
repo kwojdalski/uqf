@@ -37,7 +37,7 @@ from uqs.deploy.plan import no_keep, plan
 from uqs.deploy.prune import prune_after
 from uqs.deploy.remote import Transport
 from uqs.deploy.report import Report
-from uqs.deploy.selection import Selection, select_jobs, started_by
+from uqs.deploy.selection import Selection, select_jobs
 from uqs.deploy.stages import Deployment
 from uqs.logger import get_logger
 from uqs.paths import repo_root
@@ -186,6 +186,8 @@ def _run(
         log.info("preparing the release environment")
         dep.prepare(release, pkg)
         dep.beat()
+        report.profile_processes = dep.resolve_profile(release)
+        dep.beat()
         log.info("checking the shared HDB against the release's schema")
         report.hdb = hdb.check(dep, release)
         filled = report.hdb.get("hdb") == "filled"
@@ -207,7 +209,6 @@ def _run(
             record = converted_override.write(dep, release, facts)
             report.exceptions.append(overrides.converted(record))
             start_env[ATTEMPT_VAR] = record["attempt"]
-        report.profile_processes = started_by(cfg.profile, [])
         # Before anything is stopped or started: a push killed outright from
         # here on leaves a release whose report says `running`, which prune
         # will not remove and status reports as a push in progress (#1664).
@@ -353,7 +354,7 @@ def _rolling_back(dep, release, started, stopped_previous, previous, prev, notes
     if started and release:
         try:
             dep.uqs(release, "rollback", "stopping the new processes", "stop",
-                    *started_by(dep.cfg.profile, dep.selection.processes))  # fmt: skip
+                    *dict.fromkeys([*dep.members, *dep.selection.processes]))  # fmt: skip
             notes.append("stopped the new release's processes")
         except LockLost:
             raise

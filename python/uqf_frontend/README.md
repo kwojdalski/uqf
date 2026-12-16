@@ -380,6 +380,27 @@ A timestamp **must** carry an explicit timezone offset. Everything is stored UTC
 and kola rejects a naive datetime anyway --- so a browser's local time is
 refused at the boundary with a reason rather than being silently wrong.
 
+**A timestamp typed to fewer than nine fractional digits names an interval at
+that precision**, so a cell shown to the millisecond, typed back into a filter,
+matches its own row (#3588). With `t` the instant typed and `unit` one of its
+last digit (a second when it has no fraction):
+
+  | op   | matches                                              |
+  | ---- | ---------------------------------------------------- |
+  | `eq` | `[t, t + unit)`: `12:00:00.123` reaches `.123999999` |
+  | `ne` | everything outside that interval                     |
+  | `lt` | before `t`                                           |
+  | `ge` | `t` and after                                        |
+  | `le` | before `t + unit`: the interval and everything below |
+  | `gt` | `t + unit` and after: everything above the interval  |
+
+The four order operators agree with `eq` on every row, so `gt` never leaves a
+gap at the interval's end. A nine-digit value keeps the exact match, and so does
+an `in` list. The rule is written once, in `queries._cut_stamp`, and reaches q
+as `within` / `notwithin` its two inclusive bounds; the browser sends the text
+as typed. `/compare` canonicalizes a filter to the nanosecond and keeps the
+exact match.
+
 ## Workspaces: which stack a request reads
 
 A browser tab picks a workspace - `local`, this API's own stack, or a target the

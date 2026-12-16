@@ -13,12 +13,14 @@ names the tenth as unreachable.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
 from uqf_frontend.config import Settings
+from uqf_frontend.pool import HandlePool
 from uqf_frontend.stack import Process
 
 #: At most this many processes are asked at once.
@@ -83,6 +85,13 @@ class KolaFleet:
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
+        #: Idle handles, one per (host, port, login) at most, never more than a
+        #: fan-out opens at once (#3587): under the 16-handle cap of a process.
+        self._pool = HandlePool(per_key=1, total=MAX_CONCURRENT)
+
+    def close(self) -> None:
+        """Close the idle handles - for a shutdown."""
+        self._pool.close()
 
     @property
     def _by_name(self) -> dict[str, Process]:
@@ -107,8 +116,14 @@ class KolaFleet:
             timeout=self._settings.timeout,
             max_rows=self._settings.max_rows,
         )
+        user, password = self._settings.service_login
+        # The credential's identity, not the password itself, keys the pool: a
+        # handle is never reused across logins.
+        login_id = (user, hashlib.sha256(password.encode()).hexdigest())
         return KolaGateway(
             at,
+            pool=self._pool,
+            pool_key=(host, port, login_id),
             login=self._settings.service_login,
             login_variable=service_login_variable(self._settings),
             noun="process",
@@ -125,10 +140,6 @@ class KolaFleet:
             # Deliberately broad: any failure reaching one process is reported
             # against that process so the fan-out continues.
             return ProcessResult(process=process, ok=False, error=str(exc))
-        finally:
-            # a throwaway client leaves no handle behind: the licence caps a
-            # process at 16, and a pooled one lived until the next GC (O01)
-            client.close()
 
     def per_process(self, program: str, *args: Any) -> list[ProcessResult]:
         return concurrently(lambda name: self.one(name, program, *args), self.processes)
@@ -140,8 +151,6 @@ class KolaFleet:
             return ProcessResult(process=label, ok=True, value=client.call(program, *args))
         except Exception as exc:
             return ProcessResult(process=label, ok=False, error=str(exc))
-        finally:
-            client.close()
 
 
 class FakeFleet:

@@ -270,6 +270,8 @@ def create_app(
             # The gateway's pooled connections, held between requests now.
             if isinstance(gateway, KolaGateway):
                 gateway.close()
+            if isinstance(fleet, KolaFleet):
+                fleet.close()
             app.state.workspaces.close()
             history.close()
 

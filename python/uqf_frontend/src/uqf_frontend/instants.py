@@ -116,6 +116,12 @@ def nanoseconds(text: str) -> int:
     return ((parsed - _EPOCH) // dt.timedelta(seconds=1)) * 10**9 + fraction
 
 
+def fraction_digits(text: str) -> int:
+    """How many digits of fractional second `text` was typed with (0 for none)."""
+    match = _FRACTION.match(text) if isinstance(text, str) else None
+    return len(match.group(2)) if match else 0
+
+
 def text(ns: int) -> str:
     """Nanoseconds since 1970 as this API's own instant text: UTC, nine digits, `Z`."""
     seconds, fraction = divmod(ns, 10**9)

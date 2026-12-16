@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import socket
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
@@ -26,6 +26,7 @@ from uqf_frontend.errors import (
     QueryTimedOut,
     ValidationFailed,
 )
+from uqf_frontend.pool import HandlePool, close_handle
 
 #: The text the vendored TorQ gateway (lib/torq/code/processes/gateway.q)
 #: sends a client when an EOD reload refuses or fails its query - surfaced as
@@ -159,8 +160,15 @@ class KolaGateway:
         login: tuple[str, str] | None = None,
         login_variable: str | None = None,
         noun: str = "gateway",
+        pool: HandlePool | None = None,
+        pool_key: Hashable | None = None,
     ) -> None:
         self._settings = settings
+        #: A pool lent by the caller, with the key this client's handles go under
+        #: (address and login identity), or the client's own, keyed by address.
+        self._own_pool = pool is None
+        self._pool = HandlePool(self.MAX_IDLE, self.MAX_IDLE) if pool is None else pool
+        self._pool_key = pool_key
         self._login = login or settings.service_login
         #: The variable that sets the login this client connects as, for the
         #: hint a refused connection gives: the one actually used (#3185).
@@ -174,8 +182,6 @@ class KolaGateway:
         # reference cycle, which kept every per-call client's socket open
         # until a generation-2 collection (O01).
         self._connect = connect
-        self._idle: list[Any] = []
-        self._pool_address: tuple[str, int] | None = None
         self._lock = threading.Lock()
         self._data: KolaGateway | None = None
 
@@ -246,38 +252,27 @@ class KolaGateway:
 
     def _checkout(self, address: tuple[str, int] | None = None) -> Any:
         address = address or self.address()
-        with self._lock:
-            # A handle opened to where the gateway USED to be is not reused:
-            # after a restart on another base port it would answer as
-            # whatever now holds the old port, or not at all.
-            if address != self._pool_address:
-                stale, self._idle, self._pool_address = self._idle, [], address
-            else:
-                stale = []
-            if self._idle:
-                return self._idle.pop()
-        for q in stale:
-            _close(q)
-        # Outside the lock: a slow connect must not stall requests that have
-        # an idle handle waiting.
-        return (self._connect or self._kola_connect)()
+        # Keyed by address: a handle opened to where the gateway USED to be is
+        # never reused (after a restart on another base port it would answer as
+        # whatever now holds the old port), and the pool's TTL closes it.
+        q = self._pool.take(self._key(address))
+        # Outside the pool's lock: a slow connect must not stall requests that
+        # have an idle handle waiting.
+        return q if q is not None else (self._connect or self._kola_connect)()
 
     def _checkin(self, q: Any, address: tuple[str, int] | None = None) -> None:
-        with self._lock:
-            # Opened before the gateway moved: not pooled with the new ones.
-            current = address is None or address == self._pool_address
-            if current and len(self._idle) < self.MAX_IDLE:
-                self._idle.append(q)
-                return
-        _close(q)
+        self._pool.give(self._key(address or self.address()), q)
+
+    def _key(self, address: tuple[str, int]) -> Hashable:
+        return self._pool_key if self._pool_key is not None else address
 
     def close(self) -> None:
-        """Disconnect every idle handle - for a shutdown."""
+        """Disconnect every idle handle - for a shutdown. A pool lent by the
+        caller (the fleet's) is the caller's to close."""
+        if self._own_pool:
+            self._pool.close()
         with self._lock:
-            idle, self._idle = self._idle, []
             data, self._data = self._data, None
-        for q in idle:
-            _close(q)
         if data is not None:
             data.close()
 
@@ -347,11 +342,7 @@ _DEMO_LOGINS = {
 }
 
 
-def _close(q: Any) -> None:
-    try:
-        q.disconnect()
-    except Exception:  # pragma: no cover - disconnect failure is not actionable
-        pass
+_close = close_handle
 
 
 def _classify(exc: Exception) -> Exception:

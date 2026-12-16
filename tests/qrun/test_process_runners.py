@@ -31,6 +31,7 @@ RUNNERS = {
     "q-two-instances": "tests/q/run_two_instances.q",
     "q-remote-writer": "tests/q/run_remote_writer.q",
     "q-metatables-hdb": "tests/q/run_metatables_hdb.q",
+    "q-tick-torq-parity": "tests/q/run_tick_torq_parity.q",  # tick.q against TorQ's .u (#3574)
 }
 
 
