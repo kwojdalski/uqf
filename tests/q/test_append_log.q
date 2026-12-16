@@ -30,6 +30,12 @@
     s:.qetl.alog.scan .qt.qetl.alog.p;
     .qunit.assertEquals[(s`records;s`torn);((.qt.qetl.alog.row 1;.qt.qetl.alog.row 2);0b);"the torn bytes were cut off before the append"]};
 
+.qt.qetl.alog.test_new_rows_with_a_timestamp_matches_whole_rows_among_those_sharing_it:{[t]
+    st:([] a:1 2 3; b:`x`y`z; at:2026.01.01D00:00 2026.01.01D00:01 2026.01.01D00:01);
+    t1:([] a:2 9 4; b:`y`y`w; at:2026.01.01D00:01 2026.01.01D00:01 2026.01.01D00:05);
+    .qunit.assertEquals[.qetl.alog.new_rows[st;t1];1_t1;"the row equal in every column is held, the same time with another value is not, a time the state lacks is not"];
+    .qunit.assertEquals[.qetl.alog.new_rows[0#st;t1];t1;"an empty state holds nothing"]};
+
 .qt.qetl.alog.test_new_rows_leaves_what_the_state_holds:{[t]
     .qunit.assertEquals[.qetl.alog.new_rows[([] a:1 2;b:`x`y);([] a:2 3;b:`y`z)];([] a:enlist 3;b:enlist `z);"only the row the state lacks"]};
 
