@@ -263,7 +263,7 @@
 / The columns a mapping returns for an output table: the payload's, in the table's order - the declared output of a topic's mapping transform.
 / @param out the plant table
 / @return an empty table: message_index first, then the payload columns
-/ @eg cols .qetl.kafka.topic.payload_schema[`client_flow]  ->  `message_index`sym`side`qty`price`client`trade_id
+/ @eg cols .qetl.kafka.topic.payload_schema[`client_flow]  ->  `message_index`sym`side`qty`price`client`deal_id
 .qetl.kafka.topic.payload_schema:{[out]
     pub:.qetl.plant.published out;
     pay:(cols[pub] except .qetl.kafka.coordinates,.qetl.kafka.row_index,.qetl.kafka.receipt)#pub;

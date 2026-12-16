@@ -227,8 +227,8 @@ logged and sent to `kafka_dead_letter`. On demand, in no profile.
 **`dropcopy_synth1` · a synthetic crypto drop copy** --- parent orders sliced
 into children, priced off `crypto_book`, each filled, part-filled and canceled,
 replaced or rejected, written as FIX messages onto `kafka_message`. Its fills
-carry the ids `crypto_trades.exchange_fill_id` would hold. A fixture and demo
-source; on demand, in no profile. [Guide](../guides/drop-copy.md)
+carry the ids `crypto_trades.fill_id` would hold. A fixture and demo source; on
+demand, in no profile. [Guide](../guides/drop-copy.md)
 
 **`order_lifecycle1` · one row per child order** --- reads `order_events` and
 publishes `order_lifecycle` when an order ends, and once more at end of day for

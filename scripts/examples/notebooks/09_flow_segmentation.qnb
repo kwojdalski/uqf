@@ -236,7 +236,7 @@
   {
    "kind": "markdown",
    "source": [
-    "Every row carries `fit_to`, the end of the window its model was fitted on, and `period`, the start of the window it was assigned in. Both are stamped from the window, so they say which window was asked for, not what the model saw. What it saw is its fit's own trades: all {{q: count (run`fit_prep)`entities}} of them, the {{q: model`n_fit}} it was fitted on, had their whole curve before the window opened.",
+    "Every row carries `fit_to`, the end of the window its model was fitted on, and `bar_start`, the start of the window it was assigned in. Both are stamped from the window, so they say which window was asked for, not what the model saw. What it saw is its fit's own trades: all {{q: count (run`fit_prep)`entities}} of them, the {{q: model`n_fit}} it was fitted on, had their whole curve before the window opened.",
     "",
     "## A rule instead of a fit",
     "",

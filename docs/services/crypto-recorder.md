@@ -157,10 +157,10 @@ processes. It polls two independent methods each tick, into two separate tables:
   Traced precisely in that binary's own doc header.
 - **`get_recent_real_fills` -> `crypto_trades`** - real, confirmed exchange
   fills (cryptorust's `services::trading::execution::Fill`, with
-  `venue`/`symbol`/`exchange_fill_id`/`fee`), fed from `Oms:: subscribe_fills()`
-  on the cryptorust side. This method didn't exist until it was added
-  specifically to close this gap - see `connectors/ipc/ipc.rs`'s real-fill
-  listener task and `connectors/ipc/cycle.rs`'s handler on the cryptorust side.
+  `venue`/`symbol`/`fill_id`/`fee`), fed from `Oms:: subscribe_fills()` on the
+  cryptorust side. This method didn't exist until it was added specifically to
+  close this gap - see `connectors/ipc/ipc.rs`'s real-fill listener task and
+  `connectors/ipc/cycle.rs`'s handler on the cryptorust side.
 
 Both are empty/unavailable whenever the polled service has no OMS attached or no
 fills have happened yet - not an error, just nothing to publish that tick.
@@ -180,12 +180,12 @@ uqs connector stop crypto-fills
 Rows land in `crypto_sim_fills` (`time`/`sym`/`side`/`price`/`size`/
 `realized_delta_pnl` - see its definition in `src/etl/plant_tables.q`) and
 `crypto_trades` (`time`/`source_time`/`sym`/`venue`/`side`/`price`/`size`/
-`fee`/`fee_ccy`/`exchange_fill_id` - defined in `src/etl/plant_tables.q`).
-`time` is the tickerplant's receipt stamp; `source_time` is the venue's own time
-for the fill, which the recorder sends right after it (the exchange's trade
-time, `Fill.timestamp_ms`; cryptorust#1062). It is null for a row recorded
-before the column existed or by a recorder that predates it, and the markout
-path then scores the fill on the plant's receipt clock instead (see [Execution
+`fee`/`fee_ccy`/`fill_id` - defined in `src/etl/plant_tables.q`). `time` is the
+tickerplant's receipt stamp; `source_time` is the venue's own time for the fill,
+which the recorder sends right after it (the exchange's trade time,
+`Fill.timestamp_ms`; cryptorust#1062). It is null for a row recorded before the
+column existed or by a recorder that predates it, and the markout path then
+scores the fill on the plant's receipt clock instead (see [Execution
 quality](markouts.md#crypto_markout1)). The recorder and the plant must be
 upgraded together: the tickerplant takes rows by position, so an older recorder
 publishing one column short is refused rather than misaligned:
@@ -195,10 +195,10 @@ uqs query "select from crypto_sim_fills" --port <rdb1's port>
 uqs query "select from crypto_trades" --port <rdb1's port>
 ```
 
-`exchange_fill_id` is a **string** column (#3010), not a symbol: a fill id never
-repeats, so as a symbol it would append an entry to the HDB's sym file per fill
-and grow every process for ever. The recorder must send it as a char vector per
-row (kdb+ type 10 inside a general list), not as a symbol atom: a row that
-carries a symbol there is refused by the plant's insert. Partitions written
-before keep their symbol column until `uqs data check --apply` rewrites it as
-strings (the sym file's entries stay).
+`fill_id` is a **string** column (#3010), not a symbol: a fill id never repeats,
+so as a symbol it would append an entry to the HDB's sym file per fill and grow
+every process for ever. The recorder must send it as a char vector per row (kdb+
+type 10 inside a general list), not as a symbol atom: a row that carries a
+symbol there is refused by the plant's insert. Partitions written before keep
+their symbol column until `uqs data check --apply` rewrites it as strings (the
+sym file's entries stay).

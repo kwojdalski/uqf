@@ -14,7 +14,7 @@
     `trades`crypto_trades`orders!(
         ([] time:t+0D00:00:00.5 0D00:05:00.5; sym:`EURUSD`GBPUSD; side:1 -1j; price:1.085 1.3; size:1e6 2e6; pip_factor:2#10000j; fill_id:("f1";"f2"));
         ([] time:t+0D00:01:00.5 0D00:02:00.5; source_time:(t+0D00:01:00;0Np); sym:`BTCUSD`BTCUSD; venue:2#`binance; side:1 -1j; price:61999 62001f;
-            size:0.5 2f; fee:1.5 0.1; fee_ccy:2#`USD; exchange_fill_id:("x1";"x2"));
+            size:0.5 2f; fee:1.5 0.1; fee_ccy:2#`USD; fill_id:("x1";"x2"));
         ([] time:t+0D00:03:00.5 0D00:03:30.5 0D00:04:00.5; order_id:7 8 9j; sym:`EURUSD`EURUSD`GBPUSD; book:`b1`b1`b2; product:3#`spot; side:1 1 -1j;
             size:3e6 1e6 4e6; price:1.09 1.1 1.31; order_status:`filled`cancelled`filled))}
 

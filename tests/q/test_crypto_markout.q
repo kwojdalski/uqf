@@ -193,7 +193,7 @@
     / source_time is the receipt clock (the plant's time), and the venue-clock books cannot price it.
     two:([] time:2#.qt.qpipe.job.crypto_markout.t+0D00:00:00.2; source_time:(.qt.qpipe.job.crypto_markout.t;0Np);
         sym:2#.qt.qpipe.job.crypto_markout.btc; venue:2#`a; side:2#1; price:2#62000f; size:2#0.25; fee:2#15.5; fee_ccy:2#`USDT;
-        exchange_fill_id:("v1";"r1"));
+        fill_id:("v1";"r1"));
     n:.qetl.job.stream.normalizer.normalize[`executions;`crypto_trades;two];
     .qunit.assertEquals[n`clock;`venue`receipt;"the normalizer's rule"];
     .qt.qpipe.job.crypto_markout.feed[`market_data;.qt.qpipe.job.crypto_markout.covered[]];

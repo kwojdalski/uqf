@@ -3,7 +3,7 @@
 A symbol column on disk is enumerated against the HDB's sym file: every new value appends
 an entry that is never removed, and every process that loads the HDB loads the whole file.
 In memory interned symbols are never freed either. Symbols pay off for values that repeat;
-an id that is unique per row (`fill_id`, `exchange_fill_id`, `request_id`) never does, so
+an id that is unique per row (`fill_id`, `request_id`) never does, so
 the sym file and every long-running process grew with every row. They are strings now.
 
 The rule, over the table declarations in src/etl/plant_tables.q (the plant's own tables):

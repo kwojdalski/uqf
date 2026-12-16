@@ -110,7 +110,7 @@ wide_orderbook: "wide_orderbook\ntime · sym · bids0..10 · asks0..10" { class:
 trades: "trades\ntime · sym · side · price\nsize · pip_factor · fill_id" { class: table; tooltip: "Synthetic FX fills, one row per fill"; link: "../services/README.html" }
 executions: "executions\nsource_time · sym · venue · side · size · price\nfee · fee_ccy · fill_id · book · product · clock" { class: table; tooltip: "Every fill from every source in one shape; the canonical fills tape"; link: "../reference/pipeline-declarations.html" }
 crypto_book: "crypto_book\ntime · source_time · venue · sym · bid/ask_prices · bid/ask_sizes" { class: table; tooltip: "Crypto venue order books as cryptorust's recorder publishes them"; link: "../services/crypto-recorder.html" }
-crypto_trades: "crypto_trades\ntime · sym · venue · side · price · size\nfee · fee_ccy · exchange_fill_id" { class: table; tooltip: "Crypto fills in the shape the cryptorust fills recorder publishes"; link: "../services/crypto-recorder.html" }
+crypto_trades: "crypto_trades\ntime · sym · venue · side · price · size\nfee · fee_ccy · fill_id" { class: table; tooltip: "Crypto fills in the shape the cryptorust fills recorder publishes"; link: "../services/crypto-recorder.html" }
 
 mkt_orderbook: "mkt_orderbook\ntime · sym · bid/ask_prices" { class: table; tooltip: "The wide book's levels collapsed into price vectors" }
 position: "position\nqty · avg_price · realized_pnl\nmark_price · unrealized_pnl · total_pnl" { class: table; tooltip: "Position and P&L per instrument, marked at the mid as of each fill's time" }

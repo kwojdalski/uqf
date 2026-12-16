@@ -79,7 +79,7 @@
         (.qpipe.source.hdb_flow_segment.segmentation;inputs`fit_markouts;window);{[e] `}];
     informed_end:10%1.4826;
     spike_peak:6%1.4826;
-    flip `time`source_time`venue`fill_id`sym`entity`period`fit_to`segment`label`distance`margin`confidence`n_trades`notional`size_log`aggressor`curve_end`curve_peak`curve_retain`model_id`config_id!(
+    flip `time`source_time`venue`fill_id`sym`entity`bar_start`fit_to`segment`label`distance`margin`confidence`n_trades`notional`size_log`aggressor`curve_end`curve_peak`curve_retain`model_id`config_id!(
         2026.09.17D00:02:00 2026.09.17D00:12:00 2026.09.17D00:22:00 2026.09.17D00:32:00 2026.09.17D00:42:00 2026.09.17D00:52:00;
         2026.09.17D00:00:00 2026.09.17D00:10:00 2026.09.17D00:20:00 2026.09.17D00:30:00 2026.09.17D00:40:00 2026.09.17D00:50:00;
         6#`a;("ins_0";"spk_1";"noi_2";"ins_3";"spk_4";"noi_5");6#`$"BTC-USDT";6#`trade;6#window;6#window;
