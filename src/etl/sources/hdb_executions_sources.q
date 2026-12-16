@@ -25,7 +25,7 @@
 / @param range_to the next midnight
 / @return a one-row marker for the date
 / @throws error when the window is not one date, a source table has no partition for it, or the process cannot stream
-.qpipe.source.hdb_executions_sources.query:{[h;range_from;range_to] .qetl.job.stream.normalizer.rebuild_stream[`executions;`hdb_executions_rebuild_backfill;h;range_from;range_to]}
+.qpipe.source.hdb_executions_sources.query:{[h;range_from;range_to] .qetl.job.stream.normalizer.rebuild_stream[.qpipe.source.hdb_executions_sources.source_name;h;range_from;range_to]}
 
 / Two fills, the shape the normalizer gives (one FX and one crypto), on 2026.10.09.
 / @return executions

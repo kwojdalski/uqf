@@ -74,7 +74,7 @@
 
 / The fetch: stream the date and return its marker.
 .qt.qetl.normalizer_rebuild.fetch:{[name;worker]
-    .qetl.job.stream.normalizer.rebuild_stream[name;worker;0i;.qt.qetl.normalizer_rebuild.from;.qt.qetl.normalizer_rebuild.to]}
+    .qetl.job.stream.normalizer.rebuild_stream[$[name=`executions;`hdb_executions_sources;`hdb_market_data_sources];0i;.qt.qetl.normalizer_rebuild.from;.qt.qetl.normalizer_rebuild.to]}
 
 / The publish: commit what the fetch streamed, through the worker's own io manager.
 .qt.qetl.normalizer_rebuild.publish:{[name;marker]
@@ -209,7 +209,7 @@
         .qunit.assertEquals[count .qetl.io.streams;0;"before a stream is opened"]};
 
 .qt.qetl.normalizer_rebuild.test_a_window_that_is_not_one_date_is_refused:{[t]
-    f:{.qetl.job.stream.normalizer.rebuild_stream[`executions;`hdb_executions_rebuild_backfill;0i;2026.10.09D00:00:00.000000000;2026.10.09D12:00:00.000000000]};
+    f:{.qetl.job.stream.normalizer.rebuild_stream[`hdb_executions_sources;0i;2026.10.09D00:00:00.000000000;2026.10.09D12:00:00.000000000]};
     .qunit.assertThrows[f;::;"*window is one date*";"half a date is not replaced"]};
 
 / a process whose io manager cannot stream refuses, by name

@@ -30,7 +30,7 @@
 / @param range_to the next midnight
 / @return a one-row marker for the date
 / @throws error when the window is not one date, or a source table has no partition for it
-.qpipe.source.hdb_market_data_sources.query:{[h;range_from;range_to] .qetl.job.stream.normalizer.rebuild_stream[`market_data;`hdb_market_data_rebuild_backfill;h;range_from;range_to]}
+.qpipe.source.hdb_market_data_sources.query:{[h;range_from;range_to] .qetl.job.stream.normalizer.rebuild_stream[.qpipe.source.hdb_market_data_sources.source_name;h;range_from;range_to]}
 
 / Two books on 2026.10.09: an FX book and a crypto one.
 / @return market_data

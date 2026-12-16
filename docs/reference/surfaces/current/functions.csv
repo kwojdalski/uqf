@@ -741,7 +741,7 @@ qetl.job.stream.normalizer,holds,function,3,h table day
 qetl.job.stream.normalizer,normalize,function,3,name src batch
 qetl.job.stream.normalizer,partition_dates,function,1,h
 qetl.job.stream.normalizer,read,function,4,h spec range_from range_to
-qetl.job.stream.normalizer,rebuild_stream,function,5,name worker h range_from range_to
+qetl.job.stream.normalizer,rebuild_stream,function,4,src h range_from range_to
 qetl.job.stream.normalizer,refuse_replay,function,2,who decl
 qetl.job.stream.normalizer,registry,dict,,
 qetl.job.stream.normalizer,replay_keys,value,,

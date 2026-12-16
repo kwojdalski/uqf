@@ -96,7 +96,7 @@
 / Private: every sym the date's sources (and the spared rows) hold, ascending, and the chunks appended: one per sym.
 / @private
 .qetl.job.stream.normalizer.stream_syms:{[c]
-    syms:asc distinct raze {[c;sc] (.qetl.job.stream.normalizer.read[c`h;`table`columns`time!(sc 0;enlist `sym;`time);c`from_ts;c`to_ts])`sym}[c] each c`srcs;
+    syms:c`syms;
     if[count c`spare; syms:asc distinct syms,((c`st)`spared_syms)[c`id;c`pc;c`spare]];
     {[c;s] ((c`st)`append)[c`id;.qetl.job.stream.normalizer.sym_chunk[c;s]]}[c] each syms;
     1b}
@@ -104,15 +104,19 @@
 / One date of a normalizer's canonical table, written into a stream of the process's io manager a sym at a time. Nothing is committed here: the
 / stream holds the table's claim until the publish phase commits it (the writer's write_keyed) or the run's finish aborts it, so the framework's coverage, version and
 / run facts wrap the commit.
-/ @param name the normalizer
-/ @param worker the rebuild worker, whose declared spare_by column names the rows of other workers to spare
+/ The normalizer and the worker come from the source: the worker that reads it names the dataset (the normalizer's output) and its spare_by.
+/ @param src the rebuild source's name, whose worker is the rebuild worker
 / @param h the HDB the sources are read from
 / @param range_from the date's midnight
 / @param range_to the next midnight
 / @return a one-row table the publish phase takes as the date's marker
 / @throws error when the window is not one date, a source has no partition for it, or the io manager cannot stream
-/ @eg count .qetl.job.stream.normalizer.sources_of `executions  ->  3
-.qetl.job.stream.normalizer.rebuild_stream:{[name;worker;h;range_from;range_to]
+/ @eg .[.qetl.job.stream.normalizer.rebuild_stream;(`nosuchsource;0i;2026.10.09D00:00;2026.10.10D00:00);{x}]  ->  "rebuild: no worker reads source nosuchsource"
+.qetl.job.stream.normalizer.rebuild_stream:{[src;h;range_from;range_to]
+    worker:exec first name from .qetl.job.bounded.worker_cfg where source=src;
+    if[null worker; '"rebuild: no worker reads source ",string src];
+    cfg:.qetl.job.bounded.def worker;
+    name:cfg`dataset;
     .qetl.job.stream.normalizer.require_rebuildable name;
     day:`date$range_from;
     if[not (range_from=`timestamp$day) and range_to=`timestamp$day+1;
@@ -122,12 +126,12 @@
     srcs:.qetl.job.stream.normalizer.sources_of name;
     {[name;h;day;sc] if[not .qetl.job.stream.normalizer.holds[h;sc 0;day];
         '"rebuild: source table ",string[sc 0]," of normalizer ",string[name]," has no partition for ",string[day]," in the HDB - refusing to replace the date without it"]}[name;h;day] each srcs;
-    cfg:.qetl.job.bounded.def worker;
+    syms:asc distinct raze {[h;a;b;sc] (.qetl.job.stream.normalizer.read[h;`table`columns`time!(sc 0;enlist `sym;`time);a;b])`sym}[h;range_from;range_to] each srcs;
     pc:cfg`spare_by;
     spare:$[null pc; `symbol$(); .qetl.job.bounded.runtime.other_partitions worker];
     st:mgr`stream;
     id:(st`open)[name;day];
-    c:`name`h`from_ts`to_ts`srcs`st`id`pc`spare!(name;h;range_from;range_to;srcs;st;id;pc;spare);
+    c:`name`h`from_ts`to_ts`srcs`st`id`pc`spare`syms!(name;h;range_from;range_to;srcs;st;id;pc;spare;syms);
     r:.[.qetl.job.stream.normalizer.stream_syms;enlist c;{[e] e}];
     if[10h=type r; (st`abort) id; 'r];
     shape:.qetl.plant.shape name;

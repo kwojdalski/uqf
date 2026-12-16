@@ -33,3 +33,8 @@
     (`hdb_market_data_sources;enlist `market_data;1D;`hdb_market_data_rebuild;`hdb_market_data_rebuild_backfill1;
      "bounded: rebuilds a date of market_data from quote, fx_orderbook and crypto_book through the market_data normalizer's own mappings, replacing the date";
      .qpipe.source.hdb_market_data_sources.row_key;`time;1D;`market_data;`replace)];
+
+/ The normalizer this worker rebuilds, held to what a rebuild can honour (no replay key). Naming it here, in the worker, is what makes the load plan load the
+/ normalizer with the worker; the source reaches it by this worker's dataset.
+/ @private
+.qpipe.job.hdb_market_data_rebuild_backfill.normalizer:{[] .qetl.job.stream.normalizer.require_rebuildable[`market_data]}

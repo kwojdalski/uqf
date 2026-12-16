@@ -44,6 +44,9 @@ TRACED_READERS = (
     ".qetl.source.hdb_read[",
     ".qetl.source.hdb_call[",
     ".qetl.source.mapped_call[",
+    # a rebuild reads a sym at a time: rebuild_stream goes through `read`, which is hdb_read
+    ".qetl.job.stream.normalizer.rebuild_stream[",
+    ".qetl.job.stream.normalizer.read[",
 )
 
 

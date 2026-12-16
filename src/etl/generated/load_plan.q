@@ -243,12 +243,12 @@
 .qetl.load.sources[`hdb_exec_benchmark_history]:("src/etl/sources/hdb_exec_benchmark_history.q";"src/etl/transforms/exec_benchmark.q")
 .qetl.load.sources[`hdb_exec_benchmark_trades]:("src/etl/sources/hdb_exec_benchmark_trades.q";"src/etl/transforms/exec_benchmark.q")
 .qetl.load.sources[`hdb_executions]:enlist "src/etl/sources/hdb_executions.q"
-.qetl.load.sources[`hdb_executions_sources]:("src/etl/sources/hdb_executions_sources.q";"src/etl/streaming/executions.q")
+.qetl.load.sources[`hdb_executions_sources]:enlist "src/etl/sources/hdb_executions_sources.q"
 .qetl.load.sources[`hdb_flow_segment]:enlist "src/etl/sources/hdb_flow_segment.q"
 .qetl.load.sources[`hdb_flow_segment_stats]:enlist "src/etl/sources/hdb_flow_segment_stats.q"
 .qetl.load.sources[`hdb_fx_markouts]:("src/etl/sources/hdb_fx_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_layouts.q";"src/etl/transforms/markout_measures.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q")
 .qetl.load.sources[`hdb_market_data]:enlist "src/etl/sources/hdb_market_data.q"
-.qetl.load.sources[`hdb_market_data_sources]:("src/etl/sources/hdb_market_data_sources.q";"src/etl/streaming/market_data.q")
+.qetl.load.sources[`hdb_market_data_sources]:enlist "src/etl/sources/hdb_market_data_sources.q"
 .qetl.load.sources[`hdb_order_events]:enlist "src/etl/sources/hdb_order_events.q"
 .qetl.load.sources[`hdb_order_stamps]:enlist "src/etl/sources/hdb_order_stamps.q"
 .qetl.load.sources[`hdb_orders]:("src/etl/sources/hdb_orders.q";"src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q")

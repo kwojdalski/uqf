@@ -37,3 +37,8 @@
     (`hdb_executions_sources;enlist `executions;1D;`hdb_executions_rebuild;`hdb_executions_rebuild_backfill1;
      "bounded: rebuilds a date of executions from trades, crypto_trades and orders through the executions normalizer's own mappings, a sym at a time, replacing the date and sparing other workers' venue partitions";
      .qpipe.source.hdb_executions_sources.row_key;`time;1D;`executions;`replace;`venue)];
+
+/ The normalizer this worker rebuilds, held to what a rebuild can honour (no replay key). Naming it here, in the worker, is what makes the load plan load the
+/ normalizer with the worker; the source reaches it by this worker's dataset.
+/ @private
+.qpipe.job.hdb_executions_rebuild_backfill.normalizer:{[] .qetl.job.stream.normalizer.require_rebuildable[`executions]}
