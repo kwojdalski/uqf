@@ -257,6 +257,46 @@ def test_max_read_span_is_refused_with_an_attachment(log_text):
     assert "--max-read-span is for a backfill run in this stack" in log_text() + result.output
 
 
+def test_max_duration_reaches_the_process_as_a_q_timespan_flag():
+    """#3601: --max-duration is the process's -max_duration, and only when given."""
+    flags = backfill.backfill_flags(
+        "demo_deals_backfill", "v1", FROM, TO, max_duration="0D01:00:00"
+    )
+    assert flags[flags.index("-max_duration") + 1] == "0D01:00:00"
+    assert "-max_duration" not in backfill.backfill_flags("demo_deals_backfill", "v1", FROM, TO)
+
+
+def test_the_cli_turns_max_duration_into_the_q_timespan_the_worker_reads(monkeypatch):
+    seen = {}
+
+    def fake(*args, **kwargs):
+        seen.update(kwargs)
+        return type("Completed", (), {"returncode": 0})()
+
+    monkeypatch.setattr(backfill, "start", fake)
+    argv = ["job", "backfill", "demo_deals_backfill", "--source-version", "v2"]
+    argv += ["--from", "2026-09-13", "--to", "2026-09-15", "--max-duration", "90m"]
+    result = runner.invoke(cli.app, argv)
+    assert result.exit_code == 0, result.output
+    assert seen["max_duration"] == "0D01:30:00"
+
+
+def test_max_duration_is_refused_with_an_attachment(log_text):
+    argv = ["job", "backfill", "demo_deals_backfill", "--attachment", "x", "--source-version", "v1"]
+    argv += ["--from", "2026-09-13", "--to", "2026-09-15", "--max-duration", "1h"]
+    result = runner.invoke(cli.app, argv)
+    assert result.exit_code != 0
+    assert "--max-duration is for a backfill run in this stack" in log_text() + result.output
+
+
+@pytest.mark.parametrize("value", ["0", "soon", "-5m"])
+def test_a_max_duration_that_is_no_positive_duration_is_refused(value):
+    argv = ["job", "backfill", "demo_deals_backfill", "--source-version", "v1"]
+    argv += ["--from", "2026-09-13", "--to", "2026-09-15", "--max-duration", value]
+    result = runner.invoke(cli.app, argv)
+    assert result.exit_code != 0
+
+
 def test_window_order_reaches_the_process_spelled_as_q_spells_it(monkeypatch):
     """#3456: --window-order newest-first is the process's -window_order newest_first."""
     seen = {}

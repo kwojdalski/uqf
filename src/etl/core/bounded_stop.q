@@ -1,4 +1,4 @@
-/ bounded_stop.q - a clean stop for a bounded run: a stop file, checked between windows (.qetl.job.bounded.stop, #2679, #2677).
+/ bounded_stop.q - a clean stop for a bounded run: a stop file, checked between windows (.qetl.job.bounded.stop, #2679, #2677), and an optional time limit checked at the same boundary (.qetl.job.bounded.deadline, #3601).
 / .
 / A run cannot be stopped by a signal. KDB-X acts on SIGTERM only at q's idle loop, which a window
 / loop never reaches; before that it fails whatever system call is in flight with 'os, and SIGINT
@@ -78,7 +78,10 @@
 / anything. The windows not reached are not planned again, not covered and not checkpointed.
 / @param worker the worker's name
 / @param windows the planned windows, each a row with range_from and range_to
-/ @return 1b when the run stopped on request before the last window, 0b when it ran them all
+/ A run past its max_duration is looked for here too, at the same boundary (bounded_stop.q, #3601).
+/ @param worker the worker's name
+/ @param windows the planned windows, each a row with range_from and range_to
+/ @return `stopped when the run stopped on request, `max_duration when it went past its limit before the last window, else `
 / @private
 .qetl.job.bounded.run_windows:{[worker;windows]
     i:0;
@@ -86,11 +89,16 @@
         if[.qetl.job.bounded.stop.requested[worker];
             .qetl.log.ch.info[`lifecycle;"stop requested - not starting the next window";
                 (enlist[`worker]!enlist worker),`stop_file`windows_done`windows_left!(`$.qetl.job.bounded.stop.path[worker;.z.i];i;count[windows]-i)];
-            :1b];
+            :`stopped];
+        if[.qetl.job.bounded.deadline.passed worker;
+            .qetl.log.ch.warn[`lifecycle;"max_duration passed - not starting the next window";
+                (enlist[`worker]!enlist worker),`windows_done`windows_left!(i;count[windows]-i)];
+            if[`complete~(.qetl.job.bounded.def worker)`on_max_duration; .qetl.job.bounded.deadline.clip[worker;windows;i]];
+            :`max_duration];
         .qetl.job.bounded.do_window[worker] windows i;
         i+:1;
-        if[.qetl.job.bounded.days.halt[worker;.qetl.job.bounded.read_state[worker;`progress]]; :0b]]; / named days: a failure stops the run (bounded_days.q)
-    0b}
+        if[.qetl.job.bounded.days.halt[worker;.qetl.job.bounded.read_state[worker;`progress]]; :`]]; / named days: a failure stops the run (bounded_days.q)
+    `}
 
 \d .
 
@@ -107,3 +115,136 @@
     .qetl.status.write_status[worker;id;`failed;.qetl.job.bounded.spec worker;.qetl.job.bounded.progress_now worker;
         "the previous run never recorded an outcome - it was killed or crashed"];
     if[.qetl.job.bounded.runtime.allows`record_run; .qetl.run.close_orphans worker];}
+
+/ ---------------------------------------------------------------- A RUN THAT PASSES ITS max_duration (#3601)
+/ .
+/ Beside the stop request, because it is read at the same place: the boundary between two windows.
+/ .
+/ A run has no time limit of its own, so one that overruns, or a window that hangs, is noticed only when someone looks. A
+/ worker may declare `max_duration` (a timespan; none by default) and `on_max_duration`, and `uqs job backfill
+/ --max-duration` overrides the first for one run (UQF_MAX_DURATION_MS in config, in milliseconds).
+/ .
+/ WHERE IT IS CHECKED. At the boundary between two windows, beside the stop file (run_windows, above): a window
+/ is never cut part way, so the ledger holds only finished windows, whichever way the run then ends. There is no
+/ in-process timer: q is single threaded, so a timer would not fire while a window runs.
+/ .
+/ WHAT HAPPENS WHEN IT IS PASSED, by `on_max_duration`:
+/ .
+/   fail      (the default) the run ends `failed, the error naming the limit, the windows done and where coverage stands.
+/   complete  for a time-boxed job: the run ends `completed with clipped_to set to where it stopped, so [clipped_to; range_to)
+/             reads as not covered (#3317) and the next run plans the rest. Refused for a newest_first run, whose
+/             unfinished windows lie BELOW what it did, a shape clipped_to cannot say.
+/ .
+/ There is no `stopped outcome for it: `stopped means an operator asked, and an orchestrator does not flag it.
+/ .
+/ A WINDOW THAT HANGS never reaches a boundary. The status file's `deadline` (the run's start plus the limit) lets what
+/ polls it say "past deadline" for a run still `running after it; nothing kills the process, because a kill mid-window can
+/ leave a lock half taken.
+
+\d .
+
+/ The kinds of end for a run past its limit.
+.qetl.job.bounded.deadline.outcomes:`fail`complete
+
+/ The instant now, a function so a test can step it.
+/ @return the current UTC timestamp
+/ @eg .qetl.job.bounded.deadline.now[] > 2020.01.01D00:00:00.000000000  ->  1b
+.qetl.job.bounded.deadline.now:{[] .z.p}
+
+/ A limit as the text gives it: a positive q timespan in its own spelling.
+/ @param who what a refusal names, e.g. "backfill: -max_duration"
+/ @param text the limit, e.g. "0D00:15"
+/ @return the limit
+/ @throws error when the text is not a timespan, or not positive
+/ @eg .qetl.job.bounded.deadline.parse["backfill: -max_duration";"0D01:00"]  ->  0D01:00:00.000000000
+.qetl.job.bounded.deadline.parse:{[who;text]
+    t:.qetl.coerce.to_timespan text;
+    if[(null t) or t<=0D;
+        'who," must be a positive q timespan such as 0D00:15 or 0D01:00, got ",$[count text; text; "nothing"]];
+    t}
+
+/ A declaration's max_duration and on_max_duration, checked and defaulted for storage.
+/ @param who what a refusal names, e.g. "define: demo"
+/ @param decl the declaration
+/ @return decl with max_duration (a positive timespan, 0Nn for no limit) and on_max_duration (`fail or `complete)
+/ @throws error when max_duration is not a positive timespan, or on_max_duration is not `fail or `complete
+/ @eg .qetl.job.bounded.deadline.declared["define: demo";`on_max_duration`max_duration!(`complete;0D00:15)]`max_duration  ->  0D00:15:00.000000000
+.qetl.job.bounded.deadline.declared:{[who;decl]
+    m:$[`max_duration in key decl; decl`max_duration; 0Nn];
+    if[not -16h=type m; 'who,"'s max_duration must be a timespan, e.g. 0D00:15"];
+    if[(not null m) and m<=0D; 'who,"'s max_duration must be positive"];
+    o:$[`on_max_duration in key decl; decl`on_max_duration; `fail];
+    if[not (-11h=type o) and o in .qetl.job.bounded.deadline.outcomes;
+        'who,"'s on_max_duration must be one of ",", " sv string .qetl.job.bounded.deadline.outcomes];
+    decl,`max_duration`on_max_duration!(m;o)}
+
+/ The limit one run of a worker is under: -max_duration (UQF_MAX_DURATION_MS in config, in milliseconds) when given, else the declaration's.
+/ @param worker the worker's name
+/ @return a positive timespan, 0Nn for no limit
+/ @throws error when the config value is not a positive timespan
+/ @eg .qetl.job.bounded.deadline.limit `demo_deals_backfill  ->  0Nn
+.qetl.job.bounded.deadline.limit:{[worker]
+    v:.qetl.cfg.raw `max_duration_ms;
+    if[0=count v; :(.qetl.job.bounded.def worker)`max_duration];
+    ms:$[all v in .Q.n; "J"$v; 0N];
+    if[(null ms) or ms<=0; '"max_duration_ms (UQF_MAX_DURATION_MS) must be a positive whole number of milliseconds, got ",v];
+    `timespan$1000000*ms}
+
+/ Apply -max_duration, when given, as this run's limit: the max_duration config override .qetl.job.bounded.deadline.limit
+/ reads ahead of the declaration. Checked here, so a bad value fails before anything is opened.
+/ @param who the launcher's name, for a refusal
+/ @param opts the parsed command line, as .Q.opt returns it
+/ @return the limit in force, 0Nn for none
+/ @throws error for a value that is no positive timespan, none or several words, or one an environment variable outranks
+/ @eg .qetl.job.bounded.deadline.use["backfill";()!()]  ->  0Nn
+.qetl.job.bounded.deadline.use:{[who;opts]
+    if[not `max_duration in key opts; :0Nn];
+    v:.qetl.job.bounded.one_word[who;opts;`max_duration];
+    t:.qetl.job.bounded.deadline.parse[who,": -max_duration";v];
+    if[0=ms:`long$t%1000000; 'who,": -max_duration must be at least one millisecond, got ",v];
+    .qetl.job.bounded.runtime.flag_vs_env[who;`max_duration_ms;string ms];
+    .qetl.cfg.set_override[`max_duration_ms;string ms];
+    t}
+
+/ Begin a run's clock: the instant its limit passes, kept in the worker's `deadline` for the status file.
+/ @param worker the worker's name
+/ @return the deadline, 0Np when the run has no limit
+/ @throws error for a `complete run that goes newest first, whose clipped_to could not say what it left
+.qetl.job.bounded.deadline.start:{[worker]
+    m:.qetl.job.bounded.deadline.limit worker;
+    d:$[null m; 0Np; .qetl.job.bounded.deadline.now[]+m];
+    if[(not null d) and (`complete~(.qetl.job.bounded.def worker)`on_max_duration) and .qetl.window_order.is_newest_first[];
+        '"max_duration: ",string[worker]," completes on max_duration but runs newest first - the windows it leaves lie below the ones it did, which clipped_to cannot say; use on_max_duration fail or oldest_first"];
+    .qetl.job.bounded.write_state[worker;`deadline;d];
+    d}
+
+/ Has the run's limit passed? Asked before each window.
+/ @param worker the worker's name
+/ @return 1b when a deadline is set and now is at or past it; the clock is not read for a run with none
+/ @eg .qetl.job.bounded.deadline.passed `demo_deals_backfill  ->  0b
+.qetl.job.bounded.deadline.passed:{[worker]
+    d:.qetl.job.bounded.read_state[worker;`deadline];
+    $[null d; 0b; .qetl.job.bounded.deadline.now[]>=d]}
+
+/ Why a run ended at its limit, for the status file's error field and the run's log.
+/ @param limit the run's limit
+/ @param progress the run's progress counters (windows_completed, windows_failed, cursor)
+/ @param planned how many windows the run planned
+/ @return a sentence
+/ @eg .qetl.job.bounded.deadline.why[0D00:15;`windows_completed`windows_failed`cursor!(2;0;2026.12.03D00:00:00.000000000);5]  ->  "max_duration 0D00:15:00.000000000 exceeded after 2 of 5 windows; covered through 2026.12.03D00:00:00.000000000"
+.qetl.job.bounded.deadline.why:{[limit;progress;planned]
+    done:progress[`windows_completed]+progress`windows_failed;
+    "max_duration ",string[limit]," exceeded after ",string[done]," of ",string[planned]," windows; covered through ",
+        $[null c:progress`cursor; "nothing"; string c]}
+
+/ Record where a `complete run stopped: the start of the first window it did not begin, as clipped_to.
+/ @param worker the worker's name
+/ @param windows the planned windows, in the order the run did them
+/ @param done how many of them the run began
+/ @return the instant, which is clipped_to now
+.qetl.job.bounded.deadline.clip:{[worker;windows;done]
+    c:(windows done)`range_from;
+    .qetl.job.bounded.write_state[worker;`clipped_to;c];
+    c}
+
+\d .

@@ -122,6 +122,7 @@ def backfill_flags(
     fill_columns: list[str] | None = None,
     window_order: str | None = None,
     max_read_span: str | None = None,
+    max_duration: str | None = None,
     date_skew: int | None = None,
     settings: list[str] | None = None,
     dates: tuple[date, ...] = (),
@@ -140,7 +141,8 @@ def backfill_flags(
     only - q refuses them under another strategy, and a column fill does not compare. `mode`
     adds `-mode`, spelled as q spells it (dry-run becomes dry_run); left out, the process runs
     for real.
-    `max_read_span` adds `-max_read_span`, a q timespan: q refuses the run, before
+    `max_duration` adds `-max_duration`, a q timespan: the run ends at the first window boundary
+    past it (#3601). `max_read_span` adds `-max_read_span`, a q timespan: q refuses the run, before
     any window, when one would read more than it. `fixture` adds `-fixture`: a
     source with no credential may write its fixture, which is refused otherwise
     (#1082). `no_lock` adds `-no_lock`, and its reason as `-lock_reason`
@@ -166,6 +168,7 @@ def backfill_flags(
     _refuse_outranked("--mode", "UQF_MODE", mode)
     _refuse_outranked("--window-order", "UQF_WINDOW_ORDER", window_order)
     _refuse_outranked("--on-conflict", "UQF_ON_CONFLICT", on_conflict)
+    _refuse_outranked("--max-duration", "UQF_MAX_DURATION_MS", max_duration)
     if fill_when is not None and fill_when not in FILL_WHENS:
         raise UqsError(f"--fill-when {fill_when!r} is not one of {', '.join(FILL_WHENS)}")
     _refuse_outranked("--fill-when", "UQF_FILL_WHEN", fill_when)
@@ -206,6 +209,8 @@ def backfill_flags(
         flags += ["-window_order", window_order.replace("-", "_")]
     if max_read_span is not None:
         flags += ["-max_read_span", max_read_span]
+    if max_duration is not None:
+        flags += ["-max_duration", max_duration]
     if date_skew is not None:
         if date_skew < 0:
             raise UqsError(f"--date-skew {date_skew} is not a whole number of days, 0 or more")
@@ -271,6 +276,7 @@ def start(
     fill_columns: list[str] | None = None,
     window_order: str | None = None,
     max_read_span: str | None = None,
+    max_duration: str | None = None,
     date_skew: int | None = None,
     settings: list[str] | None = None,
     dates: tuple[date, ...] = (),
@@ -307,6 +313,7 @@ def start(
         fill_columns=fill_columns,
         window_order=window_order,
         max_read_span=max_read_span,
+        max_duration=max_duration,
         date_skew=date_skew,
         settings=settings,
         dates=dates,

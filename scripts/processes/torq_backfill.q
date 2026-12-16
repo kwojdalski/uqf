@@ -61,6 +61,10 @@
 /             window's width plus its source's read_margin (the reference lookback before
 /             it and the horizon reach after it). A run with a window over it is refused
 /             before any window, never clipped. `uqs job backfill --max-read-span` passes it.
+/   -max_duration  optional: a q timespan (0D00:15, 0D01:00) - how long this run may take, over the worker's declared
+/             max_duration. Looked at between windows, never inside one: past it the run ends `failed, or `completed
+/             with clipped_to set when the worker declares on_max_duration complete (src/etl/core/bounded_stop.q, #3601).
+/             `uqs job backfill --max-duration` passes it.
 /   -date_skew  optional: whole days - the days either side of a window the worker's source reads, over the
 /             source's declared date_skew, to reach a fill the plant received later than that (#3471).
 /             Widening only: under the declaration is refused. `uqs job backfill --date-skew` passes it.
@@ -285,6 +289,7 @@
     if[not null oc; .qetl.log.ch.info[`config;"on_conflict for this run";(enlist[`worker]!enlist worker),enlist[`on_conflict]!enlist oc]];
     if[count fp:.qetl.job.bounded.use_fill["torq_backfill";worker;.Q.opt .z.x]; .qetl.log.ch.info[`config;"fill policy for this run";(enlist[`worker]!enlist worker),fp]];
     .qetl.log.ch.info[`config;"window order";(enlist[`worker]!enlist worker),enlist[`window_order]!enlist .qetl.job.bounded.use_window_order["torq_backfill";.Q.opt .z.x]];
+    if[not null ml:.qetl.job.bounded.deadline.use["torq_backfill";.Q.opt .z.x]; .qetl.log.ch.info[`config;"max_duration for this run";(enlist[`worker]!enlist worker),enlist[`max_duration]!enlist ml]];
     if[0<ds:.qetl.job.bounded.use_date_skew["torq_backfill";worker;.Q.opt .z.x]; .qetl.log.ch.info[`config;"date_skew widened for this run";(enlist[`worker]!enlist worker),enlist[`date_skew]!enlist ds]];
     if[count st:.qetl.settings.start["torq_backfill";decl`settings;.Q.opt .z.x]; .qetl.log.ch.info[`config;"settings for this run";(enlist[`worker]!enlist worker),(`$"set_",/:string key st)!value st]];
     if[count dy:.qetl.job.bounded.days.use[worker;.Q.opt .z.x]; .qetl.log.ch.info[`config;"only these days, none between";(enlist[`worker]!enlist worker),enlist[`days]!enlist .qetl.job.bounded.days.words dy]];

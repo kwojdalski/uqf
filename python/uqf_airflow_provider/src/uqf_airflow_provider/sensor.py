@@ -28,7 +28,7 @@ from uqf_airflow_provider.status_reader import (
     status_file_path,
 )
 from uqf_airflow_provider.status_reader import utc_instant as _utc
-from uqf_airflow_provider.translate import PokeOutcome, failure_reason, translate
+from uqf_airflow_provider.translate import PokeOutcome, failure_reason, past_deadline, translate
 
 
 def _untagged(version: str) -> str:
@@ -152,6 +152,9 @@ def poke(
         again = read_status_file(path)
         if again.terminal and is_expected_run(again, expect):
             return translate(again), again
+        return PokeOutcome.FAILURE, status
+    if past_deadline(status):
+        # still `running after its max_duration: stuck in a window, where q never looks (#3601)
         return PokeOutcome.FAILURE, status
     return translate(status), status
 

@@ -24,6 +24,7 @@ itself, generated into ``uqs.generated.q_facts`` (#1362, #1795).
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -64,7 +65,7 @@ TERMINAL_STATES = STATUS_TERMINAL_STATES
 FIELDS = STATUS_FIELDS
 
 #: Fields a file written before q recorded them lacks, read as "none" (#3317).
-OPTIONAL_FIELDS = ("clipped_to",)
+OPTIONAL_FIELDS = ("clipped_to", "deadline")
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,9 @@ class WorkerStatus:
     #: Where the run's plan cut the range short because the source is not
     #: complete after it; None when it did not (#3317). See `uncovered`.
     clipped_to: str | None = None
+    #: When the run's max_duration passes; None for a run with no limit (#3601). A
+    #: file still `running after it is stuck inside a window: see `past_deadline`.
+    deadline: str | None = None
     #: Not terminal, and its process is provably gone: it will never record
     #: an outcome. Set by `read_dir`, which can check; see `_process_gone`.
     abandoned: bool = False
@@ -130,6 +134,17 @@ class WorkerStatus:
             self.state in ("idle", "completed")
             and self.clipped_to is not None
             and instants.nanoseconds(self.clipped_to) < instants.nanoseconds(self.range_to)
+        )
+
+    @property
+    def past_deadline(self) -> bool:
+        """Not terminal and past the `deadline` q wrote (#3601): q looks at its
+        max_duration between windows, so a run hung inside one never ends itself.
+        `uqs job backfill --wait` and the Airflow sensor report it too."""
+        return (
+            not self.terminal
+            and self.deadline is not None
+            and instants.nanoseconds(self.deadline) < time.time_ns()
         )
 
     @property
@@ -251,6 +266,7 @@ def _parse(text: str) -> WorkerStatus:
         mode=str(raw["mode"] or ""),
         # absent from a file written before q recorded it: no clip (#3317)
         clipped_to=_instant_or_none(raw.get("clipped_to")),
+        deadline=_instant_or_none(raw.get("deadline")),
         warnings=warnings,
     )
 

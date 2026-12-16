@@ -447,6 +447,14 @@
 / wires. Tests, and anything that loads the tree in plain q, keep memory.
 .qetl.io.default:.qetl.io.memory
 
+/ Make `manager` the one a worker that names none writes through, returning the one it replaces.
+/ The one writer of `default` outside a deployment's own wiring: the sandbox runs of
+/ verify_behaviour_bounded.q go through here, so that file does not assign a name this one defines.
+/ @param manager an io manager dict (.qetl.io.memory, .qetl.io.discard or an HDB writer)
+/ @return the manager that was the default before
+/ @eg .qetl.io.use_default[.qetl.io.default]  ->  .qetl.io.default
+.qetl.io.use_default:{[manager] was:.qetl.io.default; `.qetl.io.default set manager; was}
+
 / The manager a worker's declaration asks for, else `default`.
 / .
 / Defaulting rather than requiring keeps every existing worker working

@@ -61,6 +61,7 @@ def write_status_file(directory: Path, instance: str, **overrides) -> Path:
         "run_id": "",
         "mode": "run",
         "clipped_to": "",
+        "deadline": "",
     }
     payload.update(overrides)
     directory.mkdir(parents=True, exist_ok=True)
@@ -315,6 +316,20 @@ def test_a_success_clipped_short_of_its_range_is_uncovered_not_a_success(tmp_pat
     assert [i for i in "abcd" if not by_id[i].ok] == ["a", "b"]
     counts = status.summarise(statuses)
     assert (counts["uncovered"], counts["completed"], counts["idle"]) == (2, 2, 0)
+
+
+def test_a_run_not_ended_past_its_deadline_is_flagged_and_a_finished_one_is_not(tmp_path):
+    """q checks max_duration between windows: a run stuck inside one is `running after
+    its deadline, which is all this view can say of it (#3601)."""
+    write_status_file(tmp_path, "late", state="running", deadline="2020-01-01T00:00:00.000000000")
+    write_status_file(tmp_path, "soon", state="running", deadline="2999-01-01T00:00:00.000000000")
+    write_status_file(tmp_path, "none", state="running")
+    write_status_file(tmp_path, "done", state="completed", deadline="2020-01-01T00:00:00.000000000")
+    statuses, unreadable = status.read_dir(tmp_path)
+    assert unreadable == []
+    by_id = {s.instance_id: s for s in statuses}
+    assert by_id["late"].deadline == "2020-01-01T00:00:00.000000000Z"
+    assert [i for i in ("late", "soon", "none", "done") if by_id[i].past_deadline] == ["late"]
 
 
 def _stack_root(base: Path) -> Path:

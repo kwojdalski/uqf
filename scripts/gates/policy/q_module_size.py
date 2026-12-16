@@ -48,14 +48,7 @@ LIMIT = 800
 
 #: path (from the repo root) -> the q modules allowed past LIMIT, each with
 #: its cap, why it is one piece, and the issue or PR that recorded it.
-EXEMPT: dict[str, Exemption] = {
-    "src/etl/core/bounded_worker.q": Exemption(
-        1502,
-        "the bounded-worker lifecycle (define, plan, run, retry, cleanup) in one namespace; "
-        "the next split after source_contract.q, not yet done",
-        "#970",
-    ),
-}
+EXEMPT: dict[str, Exemption] = {}
 
 #: Directories whose files are written by a generator, not edited.
 GENERATED = ("src/etl/generated/",)

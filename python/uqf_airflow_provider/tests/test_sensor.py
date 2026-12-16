@@ -109,6 +109,7 @@ def write_status(
         "run_id": "",
         "mode": "run",
         "clipped_to": "",
+        "deadline": "",
     }
     payload.update(spec)
     path.write_text(json.dumps(payload))
@@ -294,7 +295,8 @@ def test_a_success_whose_plan_was_clipped_short_of_range_to_fails(tmp_path, stat
     assert status is not None
     reason = failure_reason(status)
     assert f"stopped at {clipped_to}" in reason
-    assert "re-run the task once the source has caught up" in reason
+    assert "re-run the task" in reason
+    assert "max_duration" in reason  # a time-boxed run clips too (#3601)
 
 
 @pytest.mark.parametrize("clipped_to", ["", None])
@@ -314,6 +316,45 @@ def test_a_file_written_before_q_recorded_the_clip_is_judged_by_its_state(tmp_pa
 def test_a_clipped_to_that_is_no_instant_is_malformed(tmp_path):
     write_status(tmp_path, state="completed", clipped_to="soon")
     with pytest.raises(MalformedStatusFile, match="clipped_to"):
+        poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT)
+
+
+def test_a_run_still_running_past_its_deadline_fails_naming_it(tmp_path):
+    """q checks max_duration between windows, so a run hung inside one is `running
+    for good: its process is alive here, the file keeps saying so, and only the
+    deadline tells it is late (#3601). Reported, as the process gone is."""
+    write_status(
+        tmp_path,
+        state="running",
+        updated_at=written_now(),
+        deadline="2020-01-01T00:00:00.000000000",
+    )
+    outcome, status = poke(tmp_path, WORKER, INSTANCE, EXPECT)
+    assert outcome is PokeOutcome.FAILURE
+    assert status is not None
+    assert "past its deadline 2020-01-01T00:00:00.000000000" in failure_reason(status)
+
+
+def test_a_run_before_its_deadline_or_with_none_keeps_waiting(tmp_path):
+    write_status(
+        tmp_path,
+        state="running",
+        updated_at=written_now(),
+        deadline="2999-01-01T00:00:00.000000000",
+    )
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.PENDING
+    write_status(tmp_path, state="running", updated_at=written_now(), deadline="")
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.PENDING
+
+
+def test_a_finished_run_is_not_late_whatever_its_deadline(tmp_path):
+    write_status(tmp_path, state="completed", deadline="2020-01-01T00:00:00.000000000")
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.SUCCESS
+
+
+def test_a_deadline_that_is_no_instant_is_malformed(tmp_path):
+    write_status(tmp_path, state="running", deadline="soon")
+    with pytest.raises(MalformedStatusFile, match="deadline"):
         poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT)
 
 

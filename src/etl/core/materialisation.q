@@ -748,7 +748,7 @@
     out:([] dataset:`symbol$(); partition:`symbol$(); source_version:`symbol$(); date:`date$());
     if[0=count ks; :out];
     / by the stack's roll calendar, as the writer files rows (#2549), not UTC midnight; a loader without io_hdb_scoped has none
-    day:$[`scoped_day_of in key `.qetl.io; .qetl.io.scoped_day_of; {[t] `date$t}];
+    day:$[not ()~key `.qetl.io.scoped_day_of; .qetl.io.scoped_day_of; {[t] `date$t}];
     per:{[at;day;k]
         w:(.qetl.coverage.ready_table[])[k]`ready_at;
         c:.qetl.coverage.claims_recorded[k`dataset;k`partition;k`source_version;at];

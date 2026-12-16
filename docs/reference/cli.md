@@ -255,6 +255,7 @@ One concept has one name, one type and one unit on every command.
   | a span of time written into q                  | `job new --period/--horizon/--width` | a DURATION, or a q timespan as written              |
   | a source with no credential on its fixture     | `--fixture/--live`                   | a flag pair; the default is the command's           |
   | what a write does with a row already there     | `--on-conflict POLICY`               | upsert, replace, ignore, fill, append, fail         |
+  | how long one bounded run may take              | `job backfill --max-duration`        | a DURATION, or a q timespan as written              |
   | a private ODBC setup                           | `--odbc-home DIR`                    | a path                                              |
   | q's home and executable                        | `--q-home DIR`, `--q-cmd PATH`       | as `--torq-home`                                    |
   | the kdb+ version                               | `--q-version`                        | `4.0`, `>=4.1`                                      |

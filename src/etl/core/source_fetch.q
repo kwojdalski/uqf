@@ -247,6 +247,13 @@
 .qetl.source.fetch_window:{[source;h;range_from;range_to]
     .qetl.source.fetch_window_via[source;h;range_from;range_to;(.qetl.source.def source)`query]}
 
+/ Make `read` the function fetch_window is, returning the one it replaces: how a throwaway process
+/ injects a fault into a source read (verify_behaviour_bounded.q), without that file assigning a name this one defines.
+/ @param read a lambda taking source, handle, range_from and range_to
+/ @return the function that was fetch_window before
+/ @eg .qetl.source.replace_fetch_window[.qetl.source.fetch_window]  ->  .qetl.source.fetch_window
+.qetl.source.replace_fetch_window:{[read] was:.qetl.source.fetch_window; `.qetl.source.fetch_window set read; was}
+
 / fetch_window with the live read named: a source that reads a window in two steps
 / (batch_read, #1921) fetches its first step through the same bounds, validation and
 / logging as the one-step query. The fixture path is the same as fetch_window's.

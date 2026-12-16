@@ -10,6 +10,7 @@ this module.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from enum import Enum, auto
 
 from uqf_airflow_provider.q_facts import STATUS_SUCCESS_STATES
@@ -51,6 +52,20 @@ def uncovered_tail(status: WorkerStatus) -> bool:
     )
 
 
+def past_deadline(status: WorkerStatus, now: datetime | None = None) -> bool:
+    """Is a run that has not ended past the `deadline` q wrote (#3601)?
+
+    q looks at its max_duration between windows, so a run stuck INSIDE one never
+    reaches the check: the file keeps saying `running`, and this is what says it is
+    late. A file with no deadline, or a terminal one, is never past it.
+    """
+    return (
+        not status.terminal
+        and bool(status.deadline)
+        and utc_instant(status.deadline) < (now or datetime.now(UTC))
+    )
+
+
 def translate(status: WorkerStatus) -> PokeOutcome:
     """The whole mapping. `starting`/`running` are not terminal, so the
     sensor must keep polling; `idle`/`completed` succeed - unless the plan was
@@ -86,6 +101,13 @@ def failure_reason(status: WorkerStatus) -> str:
     message says that, and where its log is, rather than inventing an error.
     """
     who = f"{status.worker}/{status.instance_id}"
+    if past_deadline(status):
+        return (
+            f"{who} reported state={status.state} past its deadline {status.deadline} (its "
+            f"max_duration): its process (pid {status.pid} on {status.host}) is gone, or stuck "
+            "inside a window, which q checks only between windows. Nothing stops it "
+            f"automatically; see `uqs logs {status.instance_id}`"
+        )
     if not status.terminal:
         return (
             f"{who} reported state={status.state}, but its process (pid {status.pid} on "
@@ -96,8 +118,8 @@ def failure_reason(status: WorkerStatus) -> str:
         return (
             f"{who} reported state={status.state}, but its plan stopped at "
             f"{status.clipped_to}, short of range_to {status.range_to}: the source is not "
-            "complete after it, so the rest of the range is not covered - re-run the task "
-            "once the source has caught up"
+            "complete after it, or the run reached its max_duration, so the rest of the range "
+            "is not covered - re-run the task"
         )
     detail = status.error or "no error string was recorded"
     return f"{who} reported state={status.state}: {detail}"

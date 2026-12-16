@@ -257,7 +257,7 @@
 / @return the datasets, empty when .qetl.job.bounded is not loaded
 / @eg `demo_deals in .qetl.reaction.fillable[]  ->  1b
 .qetl.reaction.fillable:{[]
-    if[not `worker_cfg in key `.qetl.job.bounded; :`$()];
+    if[()~key `.qetl.job.bounded.worker_cfg; :`$()];
     exec distinct dataset from .qetl.job.bounded.worker_cfg}
 
 / Private: refuse a dataset no bounded worker fills. Here, beneath all three
@@ -727,7 +727,7 @@
 / @private
 .qetl.reaction.write_scope:{[target;rows]
     ds:.qetl.reaction.from_now`dataset; part:.qetl.reaction.from_now`partition;
-    wc:$[`worker_cfg in key `.qetl.job.bounded; 0!.qetl.job.bounded.worker_cfg; ([] dataset:`symbol$(); partition:`symbol$(); partition_column:`symbol$())];
+    wc:$[not ()~key `.qetl.job.bounded.worker_cfg; 0!.qetl.job.bounded.worker_cfg; ([] dataset:`symbol$(); partition:`symbol$(); partition_column:`symbol$())];
     if[null part;
         others:distinct ((exec partition from wc where dataset=ds),.qetl.coverage.partitions_of ds) except `;
         if[count others;
