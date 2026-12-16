@@ -236,14 +236,38 @@ class Deployment(Server):
             raise DeployError("kafka", f"the kfk load check printed no {kafka.LOAD_MARKER}")
         return out.strip().splitlines()[-1]
 
+    #: the profile's members as the release's own uqs resolved them (#3578)
+    members: list[str] | None = None
+
+    def resolve_profile(self, release: str) -> list[str]:
+        """The members of the deployment's profile, from the release's own uqs, so
+        what the push records and starts is the release's answer, not this machine's."""
+        out = self.uqs(
+            release, "profile", "resolving the profile's members",
+            "profile", "show", self.cfg.profile, "--json",
+        )  # fmt: skip
+        try:
+            self.members = [str(p) for p in json.loads(out)["processes"]]
+        except ValueError, KeyError, TypeError:
+            raise DeployError(
+                "profile",
+                f"the release's `uqs profile show` printed no process list: {out[:200]!r}",
+            ) from None
+        return self.members
+
     def smoke(self, release: str) -> None:
+        args = (
+            smoke_args(self.cfg.profile, self.selection)
+            if self.members is None
+            else ["-procs", *dict.fromkeys([*self.members, *self.selection.processes])]
+        )
         out = self.run(
             "smoke",
             "the offline smoke test",
             *self.in_release(
                 release,
                 f'timeout {self.cfg.smoke_timeout} "$QCMD" scripts/deploy/smoke.q -q '
-                + " ".join(q(a) for a in smoke_args(self.cfg.profile, self.selection)),
+                + " ".join(q(a) for a in args),
             ),
             timeout=self.cfg.smoke_timeout + 30,
         )

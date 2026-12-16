@@ -29,6 +29,7 @@ from uqs.deploy.config import Config, DeployError, make_config, redact
 from uqs.deploy.preflight import PREFLIGHT
 from uqs.deploy.remote import Remote, q
 from uqs.deploy.report import render
+from uqs.deploy.selection import started_by
 from uqs.deploy.stages import Deployment
 from uqs.interpreter import q_interpreter
 
@@ -282,11 +283,17 @@ def test_a_dry_run_changes_nothing_and_shows_the_plan(tmp_path):
     assert "offline install of 2 wheels" in shown and "linux/x86_64, Python 3.14" in shown
 
 
+def _members(*procs):
+    return _done(json.dumps({"processes": list(procs)}) + "\n")
+
+
 # --- the full run ---------------------------------------------------------------
 
 _HEALTHY = {
     "uv python find": _done(SERVER + "data=present\n"),
     "deploy/smoke.q": _done("DEPLOY_SMOKE_OK\n"),
+    # the release's own uqs resolves the profile (#3578)
+    "uqs profile show": _members(*started_by("essential", [])),
     # a server with no HDB yet: nothing for the release's `uqs data check` to judge (#870)
     "uqs data check": _done('{"hdb": "/data/hdb", "present": false}\n'),
     "--ports-free": _done(json.dumps({"busy": {}}) + "\n" + verify.OK_MARKER + "\n"),
@@ -342,13 +349,35 @@ def test_failed_verification_stops_the_new_processes_and_never_activates(tmp_pat
 def test_a_failed_profile_release_stops_every_process_it_started(tmp_path):
     """Never `stop all`: torq.sh reads that as the startwithall=1 rows only,
     and arbitrage1, crossarb1 and superbook1 are not among them (#1040)."""
-    rules = {"uqs deploy verify --profile": _verified(False, "no answer from crossarb1")}
+    rules = {
+        "uqs deploy verify --profile": _verified(False, "no answer from crossarb1"),
+        "uqs profile show": _members("rdb1", "arbitrage1", "crossarb1", "superbook1"),
+    }
     code, remote, report = _run(tmp_path, rules, args=["--profile", "arbitrage"])
     assert code == 1 and "stopped the new release's processes" in report["rollback"]
     (stop,) = [s for st, s in remote.scripts if st == "rollback" and "uqs stop" in s]
     named = stop.split("uqs stop", 1)[1].split()
     assert {"arbitrage1", "crossarb1", "superbook1", "rdb1"} <= set(named)
     assert "all" not in named
+
+
+def test_the_profile_is_resolved_by_the_releases_own_uqs_not_the_workstations(tmp_path):
+    """#3578: members the release names are what the push records and smoke-tests."""
+    rules = {
+        "uqs deploy verify --profile": _verified(False, "x"),
+        "uqs profile show": _members("only_the_release_knows1"),
+    }
+    code, remote, report = _run(tmp_path, rules, args=["--profile", "arbitrage"])
+    assert report["profile_processes"] == ["only_the_release_knows1"]
+    assert remote.ran("uqs profile show arbitrage --json")
+    assert any("smoke.q" in sc and "only_the_release_knows1" in sc for _, sc in remote.scripts)
+
+
+def test_a_release_whose_uqs_cannot_resolve_the_profile_fails_the_profile_stage(tmp_path):
+    rules = {"uqs profile show": _done("not json\n")}
+    code, remote, report = _run(tmp_path, rules)
+    assert code == 1 and report["stage"] == "profile"
+    assert not remote.ran("deploy/smoke.q") and not remote.ran("uqs start")
 
 
 def test_a_push_records_the_profile_members_it_started_and_a_later_stop_reads_them(
@@ -360,7 +389,10 @@ def test_a_push_records_the_profile_members_it_started_and_a_later_stop_reads_th
     from uqs.deploy import report as deploy_report
     from uqs.deploy import selection
 
-    rules = {"uqs deploy verify --profile": _verified(False, "no answer from crossarb1")}
+    rules = {
+        "uqs deploy verify --profile": _verified(False, "no answer from crossarb1"),
+        "uqs profile show": _members("arbitrage1", "crossarb1"),
+    }
     code, _, report = _run(tmp_path, rules, args=["--profile", "arbitrage"])
     assert code == 1 and {"arbitrage1", "crossarb1"} <= set(report["profile_processes"])
     recorded = {"profile": "arbitrage", "profile_processes": ["arbitrage1", "rdb1"]}
