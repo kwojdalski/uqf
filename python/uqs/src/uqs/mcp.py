@@ -83,9 +83,8 @@ TERMINAL_ONLY: dict[str, frozenset[str]] = {
     # re-reads only that browser (#3088 item 33)
     "*": frozenset({"follow", "stop_on_exit", "interactive", "every"}),
     # filters only the --follow stream, which the CLI refuses it without (#3088 item 33)
-    **dict.fromkeys(
-        ("start", "restart", "job backfill", "job attachment add"), frozenset({"level"})
-    ),
+    **dict.fromkeys(("start", "restart", "job backfill"), frozenset({"level"})),
+    "job attachment add": frozenset({"level", "host", "password_env"}),
     # multitail is a terminal UI, and --subscribe streams until Ctrl-C
     "logs": frozenset({"multitail", "stream", "pane_columns", "show_command", "subscribe"}),
     # --json prints a result as data; `host` posts the q password (any variable

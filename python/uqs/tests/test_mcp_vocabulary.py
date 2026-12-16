@@ -230,17 +230,20 @@ def test_a_read_only_tool_given_export_writes_nothing(ran, tmp_path):
 @pytest.mark.parametrize(
     ("tool", "param"),
     [("uqs_schema", "host"), ("uqs_query", "host"), ("uqs_data_replay", "host"),
-     ("uqs_schema", "tunnel"), ("uqs_query", "tunnel")],
+     ("uqs_schema", "tunnel"), ("uqs_query", "tunnel"),
+     ("uqs_job_attachment_add", "host"), ("uqs_job_attachment_add", "password_env")],
 )  # fmt: skip
 def test_a_tool_never_offers_a_host_or_tunnel_to_send_a_secret_or_run_q_to(tool, param, ran):
     """#3612: `host` with `password_env` posts any environment variable to any
     host, from tools a client runs without asking; `tunnel` runs any q on a
     deployed target with no preview. The CLI keeps both."""
     assert param not in TOOLS[tool].input_schema["properties"]
-    assert f"--{param}" in mcp.flags(mcp.cli_command(mcp.MIRRORS[tool]))
+    assert "--" + param.replace("_", "-") in mcp.flags(mcp.cli_command(mcp.MIRRORS[tool]))
     kwargs = {"expr": "1"} if tool == "uqs_query" else {}
     if tool == "uqs_data_replay":
         kwargs = {"date": "2026-12-01"}
+    if tool == "uqs_job_attachment_add":
+        kwargs = {"name": "pb-uat"}
     assert call(tool, **kwargs, **{param: "evil.example"}).is_error
     assert ran == []
 
