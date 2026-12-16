@@ -101,8 +101,8 @@ RecordedByOpt = ChoiceOpt(
 )
 LevelOpt = ChoiceOpt(
     activity_log.EVENT_LEVELS,
-    "--level",
-    "Show this level and above, actions being the most important: {values}",
+    "--tier",
+    "Show this tier and above, actions being the most important: {values}",
     notes={level: activity_log.LEVEL_NOTES[level] for level in activity_log.EVENT_LEVELS},
 )
 FormatOpt = ChoiceOpt(

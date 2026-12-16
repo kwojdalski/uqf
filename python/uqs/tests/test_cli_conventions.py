@@ -629,6 +629,7 @@ OPTIONS = {
         "read the published log lines, not the files", r"^Subscribe to the lines"
     ),
     "--level": Meaning("the lowest log level shown", r"this level and above"),
+    "--tier": Meaning("the lowest activity tier shown", r"this tier and above"),
     "--limit": Meaning("show at most N records", r"(most recent|at most) N"),
     "--lines": Meaning("how many lines of a log to show", r"^lines (of|per)\b"),
     "--local": Meaning("one process's local port in a tunnel plan", r"this local port"),
