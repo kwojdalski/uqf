@@ -16,7 +16,7 @@
 / one the worker never touches means an upstream change to an unused column
 / breaks the run.
 .qpipe.source.hdb_transfer.columns:`time`trade_id`sym`price`size`side
-.qpipe.source.hdb_transfer.types:"pjsfjs"
+.qpipe.source.hdb_transfer.types:"pjsfjj"  / side is long: buy 1, sell -1 (#3088)
 
 
 / The column the window is taken on.
@@ -47,7 +47,8 @@
 / Half-open [range_from;range_to) - a DIFFERENT rule: >= on the lower
 / bound and < on the upper, so a boundary row is published exactly once.
 .qpipe.source.hdb_transfer.query:{[h;range_from;range_to]
-    .qetl.source.local[h;{[read;from_ts;to_ts]
+    / The source HDB spells a side buy/sell; it becomes the library's +1/-1 here, at ingest (#3088).
+    @[;`side;.qetl.coerce.to_side[`hdb_transfer]] .qetl.source.local[h;{[read;from_ts;to_ts]
         / the declared columns, without the partition's date
         (`time`trade_id`sym`price`size`side)#read[`table`columns`time!(`trades;`time`trade_id`sym`price`size`side;`time);from_ts;to_ts]};
         range_from;range_to]}
@@ -71,11 +72,15 @@
         sym:`EURUSD`USDJPY`EURUSD`GBPUSD;
         price:1.0842 151.20 1.0851 1.2655;
         size:1000000 500000 250000 750000;
-        side:`buy`sell`sell`buy)}
+        side:1 -1 -1 1)}
+
+/ The physical table, as the live check reads it: the source HDB spells a side buy/sell,
+/ which `query` maps to the declared long (#3088).
+.qpipe.source.hdb_transfer.raw:enlist[`trades]!enlist ([] time:`timestamp$(); trade_id:`long$(); sym:`symbol$(); price:`float$(); size:`long$(); side:`symbol$())
 
 / Register on load, so the declaration and the implementation cannot drift.
 .qetl.source.define[.qpipe.source.hdb_transfer.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`transport`credential_example`complete_through!
-    (.qpipe.source.hdb_transfer.source_name;`trades;.qpipe.source.hdb_transfer.time_column;.qpipe.source.hdb_transfer.row_key;.qpipe.source.hdb_transfer.columns;.qpipe.source.hdb_transfer.types;.qpipe.source.hdb_transfer.query;.qpipe.source.hdb_transfer.fixture;.qpipe.source.hdb_transfer.tz;.qpipe.source.hdb_transfer.transport;.qpipe.source.hdb_transfer.credential_example;.qpipe.source.hdb_transfer.complete_through)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`transport`credential_example`complete_through`raw!
+    (.qpipe.source.hdb_transfer.source_name;`trades;.qpipe.source.hdb_transfer.time_column;.qpipe.source.hdb_transfer.row_key;.qpipe.source.hdb_transfer.columns;.qpipe.source.hdb_transfer.types;.qpipe.source.hdb_transfer.query;.qpipe.source.hdb_transfer.fixture;.qpipe.source.hdb_transfer.tz;.qpipe.source.hdb_transfer.transport;.qpipe.source.hdb_transfer.credential_example;.qpipe.source.hdb_transfer.complete_through;.qpipe.source.hdb_transfer.raw)];
 
 \d .

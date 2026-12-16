@@ -28,6 +28,11 @@
     .qunit.assertEquals[(r`trade_id;r`sym);(1 2;`EURUSD`USDJPY);
         "the first day only - midnight belongs to the next window - and plain symbols, not enumerations"]};
 
+/ #3088: the source HDB spells a side buy/sell; trades_copy holds the library's +1/-1.
+.qt.qpipe.job.hdb_transfer_backfill.test_the_query_maps_the_sources_side_to_a_long:{[t]
+    r:.qpipe.source.hdb_transfer.query[.qt.qpipe.job.hdb_transfer_backfill.root;2026.01.05D00:00;2026.01.07D00:00];
+    .qunit.assertEquals[r`side;1 -1 1 -1j;"buy is 1 and sell is -1, in the source's own row order"]};
+
 .qt.qpipe.job.hdb_transfer_backfill.test_the_query_returns_the_declared_columns:{[t]
     r:.qpipe.source.hdb_transfer.query[.qt.qpipe.job.hdb_transfer_backfill.root;2026.01.05D00:00;2026.01.07D00:00];
     .qunit.assertEquals[(cols r;count r);(.qpipe.source.hdb_transfer.columns;4);"the source contract's shape, every row"]};

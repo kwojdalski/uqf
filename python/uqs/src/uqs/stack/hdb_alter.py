@@ -45,7 +45,7 @@ LOCK_FILES = (
 )
 
 #: The operations that change a table; one per run.
-CHANGES = ("reorder", "rename", "attr", "cast")
+CHANGES = ("reorder", "rename", "attr", "cast", "map")
 #: Every operation the script takes: the consistency check alone, the fill
 #: behind `data check --table`, the changes, and the undo of one.
 OPERATIONS = ("check", "fill", *CHANGES, "undo")

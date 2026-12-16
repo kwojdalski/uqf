@@ -15,6 +15,11 @@
 /   -reorder c1,c2,...     every existing column, in a new order (.d only)
 /   -rename old:new        a column file renamed, and .d (old=new is read too)
 /   -attr col:p|s|g|u|none the column's attribute (its header)
+/   -map col:FROM=TO,... a symbol column's values replaced by longs through the
+/                          given one-to-one map, e.g. side:buy=1,sell=-1 (#3088).
+/                          Written and kept like a -cast; a value the map does
+/                          not name refuses the run, before any write. Its undo
+/                          writes the symbols back, against the HDB's own sym file
 /   -cast col:TYPE         the column's data, written to col.uqf-new beside it
 /                          and renamed over it; the original is hard-linked to
 /                          col.uqf-orig until a clean final check, then deleted.
@@ -159,12 +164,12 @@ hdb_text:first system "(cd ",shell_word[hdb_text]," && pwd -P)";
 hdb:hsym `$hdb_text;
 note[`hdb;hdb_text];
 
-operations:`fill`reorder`rename`attr`cast`undo;
+operations:`fill`reorder`rename`attr`cast`map`undo;
 chosen:operations inter key opts;
 if[1<count chosen; refuse "one operation per run, not ",", " sv "-",/:string chosen];
 op:$[count chosen; first chosen; `check];
 arg:$[op in `check`fill; ""; opt_text op];
-if[(op in `reorder`rename`attr`cast`undo) and 0=count arg; refuse "a ",string[op]," needs a value"];
+if[(op in `reorder`rename`attr`cast`map`undo) and 0=count arg; refuse "a ",string[op]," needs a value"];
 
 / dbmaint.q, found from this script's own path, as hdb/fill.q finds
 / it: scripts/gates/ is two levels below the tree holding lib/ in a checkout, a
@@ -364,6 +369,26 @@ if[op~`cast;
               refuse "cannot cast to ",p[1],": ",$[(p[1]~enlist "s") or (`$p 1)~`symbol;
                   "symbol changes the enumeration"; "not a type"],"; give one of ",", " sv string key cast_types]];
 
+/ -map: the column and its FROM=TO pairs, parsed once, each refused by name.
+map_from:`symbol$();
+map_to:`long$();
+if[op~`map;
+    p:pair[arg;"map"]; target_col:p 0;
+    ps:"=" vs/: "," vs p 1;
+    if[not all 2=count each ps; refuse "a map takes COLUMN:FROM=TO,FROM=TO, not ",arg];
+    map_from:`$ps[;0];
+    map_to:"J"$ps[;1];
+    if[any null map_from; refuse "a map names no empty FROM, in ",arg];
+    if[any null map_to; refuse "every TO of a map is a long, not ",", " sv (ps[;1]) where null map_to];
+    / one-to-one, or its undo could not tell which symbol a long was
+    if[(count distinct map_from)<count map_from; refuse "a map names a FROM twice: ",arg];
+    if[(count distinct map_to)<count map_to; refuse "a map must be one-to-one - two FROMs become one TO, which no undo could separate: ",arg]];
+
+/ The values a -map column holds in one partition, as symbols.
+/ @param f the column's file
+/ @return the symbols, read through the HDB's sym file
+map_symbols:{[f] sym `long$get f}
+
 / ---------------------------------------------------------- where the table is
 
 dirs:table_dirs tbl;
@@ -433,6 +458,7 @@ target_of:{[s]
     $[op~`reorder; `cols`types!(reorder_to;tys c?reorder_to);
       op~`rename; `cols`types!(@[c;where c=target_col;:;new_value];tys);
       op~`cast; `cols`types!(c;@[tys;where c=target_col;:;cast_to]);
+      op~`map; `cols`types!(c;@[tys;where c=target_col;:;"j"]);
       s]}
 
 / --------------------------------------------------------------------- check
@@ -588,7 +614,7 @@ state_of:{[tgt;d]
       op~`rename;
         $[s~source_shape; `source; s~tgt; `target;
           (0<count suffixes[d;new_value]) and (0<count suffixes[d;target_col]) or target_col in s`cols; `partial; `other];
-      op~`cast;
+      op in `cast`map;
         $[s~tgt; `target;
           not s~source_shape; `other;
           any present each in_dir[d;] each `$string[target_col],/:(".uqf-orig";".uqf-new"); `partial;
@@ -605,7 +631,7 @@ note[`target;shape_json target_shape];
 / ------------------------------------------------------------ the operation's plan
 
 if[not undoing;
-    if[op in `rename`attr`cast;
+    if[op in `rename`attr`cast`map;
         if[not target_col in source_shape`cols; refuse "no column ",string[target_col]," in ",string tbl]];
     if[op~`reorder;
         if[not (asc reorder_to)~asc source_shape`cols;
@@ -614,7 +640,11 @@ if[not undoing;
     if[op~`cast;
         was:source_shape[`types] source_shape[`cols]?target_col;
         if[was in "s*"; refuse "cannot cast ",string[target_col],", a ",$[was="s"; "symbol column: that changes the enumeration"; "nested column"]];
-        if[was=cast_to; refuse string[target_col]," is already of type ",cast_to]]];
+        if[was=cast_to; refuse string[target_col]," is already of type ",cast_to]];
+    if[op~`map;
+        was:source_shape[`types] source_shape[`cols]?target_col;
+        if[not was="s"; refuse "a map works on a symbol column, and ",string[target_col]," is of type ",was];
+        if[any not null col_attr[;target_col] each holding; refuse "clear ",string[target_col],"'s attribute first: a map does not keep one"]]];
 
 states:state_of[target_shape] each holding;
 / For -undo the journal names the partitions the run touched; the rest are not its.
@@ -642,6 +672,7 @@ step_of:{[st]
                     ("rename ",c," -> ",string new_value;"write .d")];
       op~`attr; enlist "set ",c,"'s attribute to ",$[null new_value; "none"; string new_value];
       op~`cast; ("write ",c,".uqf-new as ",cast_to;"link ",c," -> ",c,".uqf-orig";"rename ",c,".uqf-new -> ",c);
+      op~`map; ("write ",c,".uqf-new as long";"link ",c," -> ",c,".uqf-orig";"rename ",c,".uqf-new -> ",c);
       ()]}
 
 / The undo of one partition, as text: what -undo would do there.
@@ -653,6 +684,8 @@ undo_step_of:{[d;st]
       op~`attr; enlist "set ",c,"'s attribute back";
       op~`cast; $[present in_dir[d;`$c,".uqf-orig"]; enlist "rename ",c,".uqf-orig -> ",c;
                   enlist "cast ",c," back to ",source_shape[`types] source_shape[`cols]?target_col];
+      op~`map; $[present in_dir[d;`$c,".uqf-orig"]; enlist "rename ",c,".uqf-orig -> ",c;
+                 enlist "map ",c," back to its symbols"];
       ()]}
 
 todo:$[undoing; holding where mine and not states=`source; holding where not states=`target];
@@ -693,6 +726,20 @@ if[(op~`cast) and not undoing;
     note[`lossy;partition_of each lossy];
     if[count lossy;
         say "WARNING:    the cast loses information in ",(", " sv partition_of each lossy),": once the run completes, -undo can only cast back"]];
+
+/ A -map's values are read before any write: one the map does not name (a
+/ typo, a vocabulary of the source's own) refuses the run, by name, rather than
+/ becoming a null long. An undo checks the other direction, the same way.
+if[op~`map;
+    names:$[undoing; map_to; map_from];
+    seen:{[d] $[undoing; distinct get in_dir[d;target_col]; distinct map_symbols in_dir[d;target_col]]} each todo;
+    unnamed:{[names;v] distinct v except names}[names] each seen;
+    if[count hit:where 0<count each unnamed;
+        refuse string[target_col]," holds ",("; " sv {[p;v] (", " sv string v)," in ",p}'[partition_of each todo hit;unnamed hit]),", which the map does not name"]];
+if[(op~`map) and not undoing;
+    files:in_dir[;target_col] each todo;
+    note[`bytes_rewritten;sum hcount each files];
+    say "rewrites:   ",string[sum hcount each files]," bytes"];
 
 / An attribute is applied in memory first: one the data does not satisfy
 / (s# on unsorted values, u# on duplicates) is refused here, not part way.
@@ -771,6 +818,9 @@ replace_col:{[d;c;v;keep]
         system "ln ",shell_path[f]," ",shell_path orig];
     move[fresh;f];}
 
+/ One partition's -map, forwards: the symbols read, the longs written, the original kept.
+map_forward:{[d] replace_col[d;target_col;(map_from!map_to) map_symbols in_dir[d;target_col];1b]}
+
 / One partition, forwards.
 forward:{[d]
     c:target_col;
@@ -787,7 +837,18 @@ forward:{[d]
         w:cast_to$v;
         if[not null a; w:a#w];
         replace_col[d;c;w;1b]];
+    if[op~`map; map_forward[d]];
     tick[];}
+
+/ One partition's -map, backwards: the kept original moved back, or - once it is gone - the
+/ symbols written again from the longs, against the HDB's own sym file (every one is in it).
+map_backward:{[d]
+    c:target_col;
+    orig:in_dir[d;`$string[c],".uqf-orig"];
+    stale:in_dir[d;`$string[c],".uqf-new"];
+    if[present stale; hdel stale];
+    $[present orig; move[orig;in_dir[d;c]];
+      replace_col[d;c;`sym$(map_to!map_from) get in_dir[d;c];0b]]}
 
 / One partition, backwards, from its journal entry.
 backward:{[d]
@@ -809,6 +870,7 @@ backward:{[d]
            w:back$get in_dir[d;c];
            if[not null a; w:a#w];
            replace_col[d;c;w;0b]]]];
+    if[op~`map; map_backward[d]];
     tick[];}
 
 .[{[ds] $[undoing; backward each ds; forward each ds]};enlist todo;
@@ -831,7 +893,7 @@ problems:{[]
             want:$[undoing; `$e[`attrs] (`$e`d)?target_col; new_value];
             $[want~col_attr[d;target_col]; "";
               partition_of[d],": ",string[target_col],"'s attribute is `",string col_attr[d;target_col]]} each hold];
-    if[op~`cast;
+    if[op in `cast`map;
         bad:bad,{[d] $[present in_dir[d;`$string[target_col],".uqf-new"]; partition_of[d],": a stray ",string[target_col],".uqf-new"; ""]} each hold];
     bad where 0<count each bad}
 
@@ -843,7 +905,7 @@ if[count found;
     fail "final check:\n  ","\n  " sv found];
 
 / A clean forward -cast drops the originals it kept: the run is complete.
-if[(op~`cast) and not undoing;
+if[(op in `cast`map) and not undoing;
     / and those the interrupted run changed before it stopped
     origs:{[d] in_dir[d;`$string[target_col],".uqf-orig"]} each todo,skipped_done;
     hdel each origs where present each origs];

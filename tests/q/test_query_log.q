@@ -74,7 +74,7 @@
 
 / A stand-in for demo_deals' far side: the fixture's rows in the window the
 / query was sent, (lambda;from_ts;to_ts) - so a live fetch really returns rows.
-.qt.qetl.query.deals_handle:{[msg] select from .qpipe.source.demo_deals.fixture[] where deal_time>=msg 1, deal_time<msg 2}
+.qt.qetl.query.deals_handle:{[msg] select deal_id, deal_time, sym, side:(`sell`buy) "j"$side>0, notional, rate from .qpipe.source.demo_deals.fixture[] where deal_time>=msg 1, deal_time<msg 2}
 
 .qt.qetl.query.test_no_credential_reaches_a_line:{[t]
     canary:"alice:s3cr3tpw";

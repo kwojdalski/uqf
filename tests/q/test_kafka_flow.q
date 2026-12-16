@@ -108,7 +108,7 @@
     .qt.qpipe.job.kafka_flow.drive_ready[];
     .qt.qpipe.job.kafka_flow.push[enlist 0j;enlist 5j];
     r:first .qt.qpipe.job.kafka_flow.all_rows[];
-    .qunit.assertEquals[(r`sym;r`side;r`qty;r`client;r`trade_id);(`EURUSD;`buy;1000000f;`ACME;105j);"decoded from the JSON"];
+    .qunit.assertEquals[(r`sym;r`side;r`qty;r`client;r`trade_id);(`EURUSD;1j;1000000f;`ACME;105j);"decoded from the JSON, buy as +1"];
     .qunit.assertEquals[r`price;1.105;"the price the producer wrote"]};
 
 / --- the redelivery, which is the whole point ------------------------------
@@ -460,6 +460,7 @@
         (`uqf.client.flow;0j;7j;2026.10.20D09:00:00.000000000;`EURUSD;`buy;1e6;1.1;`ACME;100j);
     map:.qpipe.transform.kafka_client_flow.map;
     .qunit.assertEquals[count map ok;1;"a well-formed trade maps"];
+    .qunit.assertEquals[(map update side:`sell from ok)`side;enlist -1;"buy/sell on the wire is +1/-1 in client_flow (#3088)"];
     .qunit.assertThrows[map;update side:`hold from ok;"side must be buy or sell: offsets 7";"a hold is not a trade"];
     .qunit.assertThrows[map;update side:` from ok;"side must be buy or sell: offsets 7";"nor a null side"];
     .qunit.assertThrows[map;update sym:` from ok;"sym must not be null: offsets 7";"a trade names its instrument"];

@@ -246,7 +246,7 @@
           .qt.qpipe.transform.fx_source_adapters.deal[9002;2;.qt.qpipe.transform.fx_source_adapters.t+0D00:00:02;.qt.qpipe.transform.fx_source_adapters.eurusd;`status;`S;1.1002;(0n;5e5)])}
 
 .qt.qpipe.transform.fx_source_adapters.eq_exec_b:{[]
-    ([] time:.qt.qpipe.transform.fx_source_adapters.t,.qt.qpipe.transform.fx_source_adapters.t+0D00:00:02; sym:`EURUSD`EURUSD; side:1 -1; trade_price:1.1001 1.1002; size:1e6 5e5;
+    ([] time:.qt.qpipe.transform.fx_source_adapters.t,.qt.qpipe.transform.fx_source_adapters.t+0D00:00:02; sym:`EURUSD`EURUSD; side:1 -1; price:1.1001 1.1002; size:1e6 5e5;
         pip_factor:10000 10000; fill_id:("9001";"9002"))}
 
 / (instant seconds after t; source; bid; ask)

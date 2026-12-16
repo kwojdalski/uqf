@@ -38,8 +38,8 @@
 / not every field, and declaring columns the worker does not read would make
 / an upstream change to an unused column break the run.
 .qpipe.source.demo_deals.columns:`deal_id`deal_time`sym`side`notional`rate
-/ j=long, p=timestamp, s=symbol, s=symbol, f=float, f=float
-.qpipe.source.demo_deals.types:"jpssff"
+/ j=long, p=timestamp, s=symbol, j=long (side: buy 1, sell -1), f=float, f=float
+.qpipe.source.demo_deals.types:"jpsjff"
 
 / The local table this lands in.
 
@@ -88,7 +88,8 @@
 / double-publishes every boundary row, which then appears as a duplicate
 / nobody can explain.
 .qpipe.source.demo_deals.query:{[h;range_from;range_to]
-    .qetl.source.ipc[h;{[from_ts;to_ts]
+    / The remote side spells a side buy/sell; it becomes the library's +1/-1 here, at ingest (#3088).
+    @[;`side;.qetl.coerce.to_side[`demo_deals]] .qetl.source.ipc[h;{[from_ts;to_ts]
         select deal_id, deal_time, sym, side, notional, rate
             from `demo_deals
             where deal_time>=from_ts, deal_time<to_ts
@@ -106,14 +107,18 @@
     ([] deal_id:1 2 3 4 5j;
         deal_time:2026.09.11D09:00:00.000000000+(1D*til 5);
         sym:`EURUSD`GBPUSD`EURUSD`USDJPY`EURUSD;
-        side:`buy`sell`buy`sell`buy;
+        side:1 -1 1 -1 1;
         notional:1000000 2500000 750000 3000000 1250000f;
         rate:1.0842 1.2631 1.0847 149.82 1.0851)}
+
+/ The physical table, as the live check reads it: the remote side spells a side buy/sell,
+/ which `query` maps to the declared long (#3088).
+.qpipe.source.demo_deals.raw:enlist[`demo_deals]!enlist ([] deal_id:`long$(); deal_time:`timestamp$(); sym:`symbol$(); side:`symbol$(); notional:`float$(); rate:`float$())
 
 / Register on load, so the declaration and the implementation cannot drift:
 / there is no way to have one without the other.
 .qetl.source.define[.qpipe.source.demo_deals.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz!
-    (.qpipe.source.demo_deals.source_name;`demo_deals;.qpipe.source.demo_deals.time_column;.qpipe.source.demo_deals.row_key;.qpipe.source.demo_deals.columns;.qpipe.source.demo_deals.types;.qpipe.source.demo_deals.query;.qpipe.source.demo_deals.fixture;.qpipe.source.demo_deals.tz)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`raw!
+    (.qpipe.source.demo_deals.source_name;`demo_deals;.qpipe.source.demo_deals.time_column;.qpipe.source.demo_deals.row_key;.qpipe.source.demo_deals.columns;.qpipe.source.demo_deals.types;.qpipe.source.demo_deals.query;.qpipe.source.demo_deals.fixture;.qpipe.source.demo_deals.tz;.qpipe.source.demo_deals.raw)];
 
 \d .

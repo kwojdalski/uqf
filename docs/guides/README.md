@@ -28,6 +28,7 @@ understood and a [reference](../reference/) page to be consulted.
   | [`reference-prices.md`](reference-prices.md)             | defining a reference price from market data: rule tables, windows, `every`, fallbacks, the live job and its backfill                                             |
   | [`drop-copy.md`](drop-copy.md)                           | recording a venue's FIX drop copy into `order_events`, and reading the child-order lifecycle built from it                                                       |
   | [`real-time-subscribers.md`](real-time-subscribers.md)   | following a table live from outside: subscribing on sctp1, snapshotting through the gateway                                                                      |
+  | [`upgrading.md`](upgrading.md)                           | what to run on an existing HDB when a release renames or retypes a stored column                                                                                 |
 
 Choosing the *shape* of a new job, rather than walking one end to end, is
 [`scaffolding/`](../scaffolding/). What one running service does is

@@ -234,7 +234,7 @@
 / @param price the fill price
 / @param size the filled size, base units
 / @param id the exchange fill id
-/ @return the rows: source_time, sym, venue, side, trade_price, size, fee, fee_currency, exchange_fill_id
+/ @return the rows: source_time, sym, venue, side, price, size, fee, fee_ccy, exchange_fill_id
 / @eg count .qpipe.job.crypto_mock.fill_rows[`binance_spot;`$"BTC-USDT";1;62000f;0.25;"x"] -> 9
 .qpipe.job.crypto_mock.fill_rows:{[venue;s;side;price;size;id]
     bps:.qpipe.job.crypto_mock.maker_fee_bps .qpipe.job.crypto_mock.venues?venue;

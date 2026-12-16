@@ -58,7 +58,7 @@ def test_a_query_with_a_non_finite_float_filter_is_422(text):
 
     gateway = FakeGateway({queries.BROWSE: []})
     client = TestClient(create_app(gateway=gateway, settings=Settings(max_rows=5000)))
-    body = '{"table": "trades", "filters": [{"column": "trade_price", "op": "eq", "value": %s}]}'
+    body = '{"table": "trades", "filters": [{"column": "price", "op": "eq", "value": %s}]}'
     r = client.post("/query", content=body % text, headers={"content-type": "application/json"})
     assert r.status_code == 422, r.text
     assert "finite" in r.text

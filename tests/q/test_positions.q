@@ -9,7 +9,7 @@
 / bind it as `trades`, so the documented calls run against the same rows the
 / reconciliation test proves balance.
 .qt.qf.port.positions.mk_trades:{[]
-    ([] sym:`EURUSD`GBPUSD; size:1000000 500000f; trade_price:1.1000 1.2500; side:1 -1;
+    ([] sym:`EURUSD`GBPUSD; size:1000000 500000f; price:1.1000 1.2500; side:1 -1;
         time:2026.01.01D09:00:00.000000000+0D 0D00:00:00.001)}
 
 .qt.qf.port.positions.test_empty_book_is_empty:{[t] .qunit.assertEmpty[.qf.port.empty_book[];"empty_book starts with no rows"]};
@@ -79,7 +79,7 @@
 / dropped the same trade - the two engines disagreed.
 .qt.qf.port.positions.test_apply_fill_refuses_a_negative_size:{[t]
     .qunit.assertThrows[.qf.port.apply_fill[.qf.port.empty_book[];`EURUSD;;1.1;1];-1000000;"apply_fill: size must not be negative*";"a buy of -1e6 does not open a short"];
-    tr:([] time:2026.01.01D09:00 2026.01.01D10:00; sym:`EURUSD`EURUSD; size:-1e6 -1e6; trade_price:1.0 1.2; side:1 -1);
+    tr:([] time:2026.01.01D09:00 2026.01.01D10:00; sym:`EURUSD`EURUSD; size:-1e6 -1e6; price:1.0 1.2; side:1 -1);
     .qunit.assertThrows[.qf.port.apply_fills[.qf.port.empty_book[];];tr;"apply_fill: size must not be negative*";"nor do apply_fills book -200000"]};
 
 .qt.qf.port.positions.test_apply_fill_tracks_multiple_syms_independently:{[t]
@@ -120,7 +120,7 @@
         time:2026.01.01D09:00:00.200 2026.01.01D09:00:00.000 2026.01.01D09:00:00.100;
         sym:`EURUSD`EURUSD`EURUSD;
         side:-1 1 1;
-        trade_price:1.1050 1.1000 1.1020;
+        price:1.1050 1.1000 1.1020;
         size:400000 1000000 200000f;
         pip_factor:10000 10000 10000);
     b:.qf.port.apply_fills[.qf.port.empty_book[];trades];
@@ -135,7 +135,7 @@
     .qt.support.assertApprox[row`realized_pnl;exp_row`realized_pnl;1e-6;"apply_fills' final realized_pnl matches the hand-folded sequence"]};
 
 .qt.qf.port.positions.test_apply_fills_on_an_empty_trades_table_is_a_noop:{[t]
-    trades:0#([] sym:`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); time:`timestamp$());
+    trades:0#([] sym:`symbol$(); side:`long$(); price:`float$(); size:`float$(); time:`timestamp$());
     b:.qf.port.apply_fills[.qf.port.empty_book[];trades];
     .qunit.assertEmpty[b;"no trades -> book stays empty"]};
 
@@ -146,7 +146,7 @@
     .qunit.assertEquals[exec status from r;`match`match;"reference book built from the same trades matches exactly, no breaks"]};
 
 .qt.qf.port.positions.test_reconcile_trades_flags_a_qty_break:{[t]
-    trades:([] sym:enlist `EURUSD; size:enlist 1000000f; trade_price:enlist 1.1000; side:enlist 1; time:enlist 2026.01.01D09:00:00.000000000);
+    trades:([] sym:enlist `EURUSD; size:enlist 1000000f; price:enlist 1.1000; side:enlist 1; time:enlist 2026.01.01D09:00:00.000000000);
     / broker shows 900000, not the 1,000,000 trades imply - a missed fill or booking error
     reference:.qf.port.apply_fill[.qf.port.empty_book[];`EURUSD;900000;1.1000;1];
     r:.qf.port.reconcile_trades[reference;trades;0f;1e-9];
@@ -156,13 +156,13 @@
     .qunit.assertEquals[row`status;`break;"a qty break marks the row `break"]};
 
 .qt.qf.port.positions.test_reconcile_trades_qty_tol_absorbs_small_diffs:{[t]
-    trades:([] sym:enlist `EURUSD; size:enlist 1000000f; trade_price:enlist 1.1000; side:enlist 1; time:enlist 2026.01.01D09:00:00.000000000);
+    trades:([] sym:enlist `EURUSD; size:enlist 1000000f; price:enlist 1.1000; side:enlist 1; time:enlist 2026.01.01D09:00:00.000000000);
     reference:.qf.port.apply_fill[.qf.port.empty_book[];`EURUSD;999999.5;1.1000;1];
     r:.qf.port.reconcile_trades[reference;trades;1;1e-9];
     .qunit.assertEquals[first exec status from r;`match;"a 0.5-unit qty diff is within qty_tol=1 -> not a break"]};
 
 .qt.qf.port.positions.test_reconcile_trades_flags_an_avg_price_break_when_both_sides_open:{[t]
-    trades:([] sym:enlist `EURUSD; size:enlist 1000000f; trade_price:enlist 1.1000; side:enlist 1; time:enlist 2026.01.01D09:00:00.000000000);
+    trades:([] sym:enlist `EURUSD; size:enlist 1000000f; price:enlist 1.1000; side:enlist 1; time:enlist 2026.01.01D09:00:00.000000000);
     / same qty, but the broker's avg_price disagrees with what these trades imply
     reference:.qf.port.apply_fill[.qf.port.empty_book[];`EURUSD;1000000;1.1010;1];
     r:.qf.port.reconcile_trades[reference;trades;0f;1e-6];
@@ -175,7 +175,7 @@
 / 1.10 vs 1.30 break on two 5000-unit longs read `match under qty_tol 10000.
 .qt.qf.port.positions.test_reconcile_trades_compares_avg_price_below_qty_tol:{[t]
     ref:`sym xkey ([] sym:enlist `EURUSD; qty:enlist 5000f; avg_price:enlist 1.30; realized_pnl:enlist 0f);
-    tr:([] time:enlist 2026.01.01D09:00; sym:enlist `EURUSD; size:enlist 5000f; trade_price:enlist 1.10; side:enlist 1);
+    tr:([] time:enlist 2026.01.01D09:00; sym:enlist `EURUSD; size:enlist 5000f; price:enlist 1.10; side:enlist 1);
     .qunit.assertEquals[exec first status from .qf.port.reconcile_trades[ref;tr;10000f;1e-6];`break;
         "a small open position is still open: its avg_price break is a break"]};
 
@@ -187,7 +187,7 @@
     trades:([]
         sym:`EURUSD`EURUSD;
         size:1000000 1000000f;
-        trade_price:1.1000 1.1050;
+        price:1.1000 1.1050;
         side:1 -1;
         time:2026.01.01D09:00:00.000000000+0D 0D00:00:00.001);
     reference:.qf.port.apply_fill[.qf.port.empty_book[];`EURUSD;1000000;1.1000;1];
@@ -200,7 +200,7 @@
     / GBPUSD only exists in trades (reference never booked it) - and
     / AUDUSD only exists in reference (no trades at all, e.g. a manual
     / adjustment) - both must still show up as rows, not get silently dropped.
-    trades:([] sym:enlist `GBPUSD; size:enlist 500000f; trade_price:enlist 1.2500; side:enlist 1; time:enlist 2026.01.01D09:00:00.000000000);
+    trades:([] sym:enlist `GBPUSD; size:enlist 500000f; price:enlist 1.2500; side:enlist 1; time:enlist 2026.01.01D09:00:00.000000000);
     reference:.qf.port.apply_fill[.qf.port.empty_book[];`AUDUSD;200000;0.6500;1];
     r:.qf.port.reconcile_trades[reference;trades;0f;1e-9];
     syms:exec sym from r;
@@ -264,7 +264,7 @@
     deals:([] sym:`EURUSD`USDJPY`EURUSD`USDJPY`EURUSD; side:1 -1 -1 1 -1;
         size:1000000 2000000 500000 2000000 500000f; price:1.10 150.0 1.11 149.5 1.12);
     times:2026.10.07D10:00:00+(0D00:00:01*til count deals);
-    pos_trades:update trade_price:price, time:times from deals;
+    pos_trades:update price:price, time:times from deals;
     agree:{[pos_trades;deals;n]
         p:.qf.port.ccy_exposure .qf.port.apply_fills[.qf.port.empty_book[];n#pos_trades];
         d:.qf.port.desk_ccy_exposure[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];n#pos_trades];()];
@@ -335,7 +335,7 @@
 .qt.qf.port.positions.mk_residue_trades:{[sizes;sides]
     n:count sizes;
     ([] time:2026.10.13D10:00:00.000000000+(0D00:01*til n); sym:n#`BTCUSD; side:sides;
-        size:sizes; trade_price:60000f+(1000f*til n))}
+        size:sizes; price:60000f+(1000f*til n))}
 
 .qt.qf.port.positions.test_fractional_close_leaves_a_flat_book_when_selling_in_pieces:{[t]
     b:.qf.port.apply_fills[.qf.port.empty_book[];.qt.qf.port.positions.mk_residue_trades[0.3 0.1 0.2;1 -1 -1]];
@@ -383,7 +383,7 @@
 / absolute floor, so the book stayed open.
 .qt.qf.port.positions.test_a_position_closed_at_desk_size_is_flat:{[t]
     f:([] time:2026.01.01D09:00:00 2026.01.01D09:01:00 2026.01.01D09:02:00; sym:3#`EURUSD; side:1 1 -1;
-        size:100000000.1 200000000.2 300000000.3; trade_price:1.1 1.2 1.15);
+        size:100000000.1 200000000.2 300000000.3; price:1.1 1.2 1.15);
     pos:.qf.port.apply_fills[.qf.port.empty_book[];f];
     .qunit.assertEquals[pos[`EURUSD;`qty];0f;"closed is flat, not -6e-8"]};
 
@@ -408,15 +408,15 @@
     .qunit.assertEquals[b`repeat;01b;"across batches too: the GBPUSD fill is new, the EURUSD redelivery is not"]};
 
 .qt.qf.port.positions.test_apply_fills_names_a_tape_that_spells_price_the_other_way:{[t]
-    / every fill table reads trade_price (#3584):
-    / a tape with only price was refused as a fill with a null price
-    tape:([] time:2026.01.01D09 2026.01.01D10; sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; price:1.0 2.0);
+    / every fill table reads price (#3088):
+    / a tape with only the old trade_price was refused as a fill with a null price
+    tape:([] time:2026.01.01D09 2026.01.01D10; sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; trade_price:1.0 2.0);
     .qunit.assertThrows[.qf.port.apply_fills[.qf.port.empty_book[]];tape;
-        "apply_fills: the fills carry price but not trade_price - every fill table reads trade_price*";
+        "apply_fills: the fills carry trade_price but not price - a fill's price is spelled price*";
         "the spelling is named"]};
 
 .qt.qf.port.positions.test_reconcile_trades_does_not_match_a_reference_with_a_null_quantity_or_price:{[t]
-    trades:([] time:1#.z.p; sym:`EURUSD; size:1e6; trade_price:1.1; side:1);
+    trades:([] time:1#.z.p; sym:`EURUSD; size:1e6; price:1.1; side:1);
     null_qty:.qf.port.reconcile_trades[([sym:1#`EURUSD] qty:1#0n; avg_price:1#1.1);trades;1f;1e-5];
     .qunit.assertEquals[null_qty`status;enlist `break;"a null reference quantity is a break"];
     .qunit.assertEquals[null_qty`qty_break;enlist 1b;"in the quantity"];
@@ -431,7 +431,7 @@
     .qunit.assertEquals[.qf.port.apply_fill[.qf.port.empty_book[];`USDJPY;1000000;150;1];reference;"long size and price"];
     .qunit.assertEquals[.qf.port.apply_fill[.qf.port.empty_book[];`USDJPY;1000000i;150i;1];reference;"int size and price"];
     .qunit.assertEquals[.qf.port.apply_fill[.qf.port.empty_book[];`USDJPY;1000000e;150e;1];reference;"real size and price"];
-    tape:([] time:2#.z.p; sym:2#`USDJPY; size:1000000 500000; trade_price:150 151; side:1 -1);
+    tape:([] time:2#.z.p; sym:2#`USDJPY; size:1000000 500000; price:150 151; side:1 -1);
     book:.qf.port.apply_fills[.qf.port.empty_book[];tape];
     .qunit.assertEquals[(book `USDJPY)`qty;500000f;"a fills table with long prices folds"]};
 

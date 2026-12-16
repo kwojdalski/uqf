@@ -928,7 +928,7 @@ send_batch:{[h;t;x]
 /   vectors for many), or a list of column vectors in the table's own order
 / @return the number of rows published
 / @eg .qtorq.publish[h;`crypto_markout;out]
-/ @eg .qtorq.publish[h;`trades;`sym`side`trade_price`size`pip_factor!(`EURUSD;1;1.085;1e6;10000)]
+/ @eg .qtorq.publish[h;`trades;`sym`side`price`size`pip_factor!(`EURUSD;1;1.085;1e6;10000)]
 / @eg .qtorq.publish[h;`trades;(enlist `EURUSD;enlist 1;enlist 1.085;enlist 1e6;enlist 10000)]
 publish:{[h;t;x]
     if[is_columns x;

@@ -350,6 +350,7 @@ src/etl/core/coercion.q	.qetl.coerce.signs_placed	test_coercion.q,test_docstring
 src/etl/core/coercion.q	.qetl.coerce.to_date_as_midnight	test_coercion.q,test_docstring_examples.q
 src/etl/core/coercion.q	.qetl.coerce.to_float	test_coercion.q,test_docstring_examples.q,test_eq_fills_backfill.q,test_source_fills.q
 src/etl/core/coercion.q	.qetl.coerce.to_long	test_coercion.q,test_kafka_ingest.q
+src/etl/core/coercion.q	.qetl.coerce.to_side	test_coercion.q,test_docstring_examples.q,test_duckdb_deals_backfill.q,test_hdb_transfer_backfill.q,test_kafka_flow.q
 src/etl/core/coercion.q	.qetl.coerce.to_symbol	test_coercion.q,test_docstring_examples.q
 src/etl/core/coercion.q	.qetl.coerce.to_symbol_cased	test_coercion.q,test_docstring_examples.q,test_job_output_contracts.q,test_kafka_flow.q,test_kafka_ingest.q
 src/etl/core/coercion.q	.qetl.coerce.to_timespan	test_coercion.q,test_demo_deals_backfill.q,test_docstring_examples.q

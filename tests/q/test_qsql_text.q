@@ -253,7 +253,7 @@
     canary:"alice:s3cr3tpw";
     setenv[`UQF_SOURCE_CRED_DEMO_DEALS;"db.internal.example:5010:",canary];
     / The far side: the fixture's rows in the window it was sent, so the fetch succeeds.
-    `.qt.qetl.qsql.h set {[msg] select from .qpipe.source.demo_deals.fixture[] where deal_time>=msg 1, deal_time<msg 2};
+    `.qt.qetl.qsql.h set {[msg] select deal_id, deal_time, sym, side:(`sell`buy) "j"$side>0, notional, rate from .qpipe.source.demo_deals.fixture[] where deal_time>=msg 1, deal_time<msg 2};
     lines:@[.qt.qetl.qsql.logged;{
         `.qt.qetl.qsql.cred set .qetl.source.require_credentials `demo_deals;
         `.qt.qetl.qsql.r set .qetl.source.fetch_window[`demo_deals;.qt.qetl.qsql.h;2026.09.11D00:00;2026.09.12D00:00]};

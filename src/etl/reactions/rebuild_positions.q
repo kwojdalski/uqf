@@ -48,24 +48,13 @@
     net:select sym, window:range_from, net_notional:base_qty, deals:fill_count from book;
     .qetl.reaction.write[`deal_positions;`sym`window;`time`sym`window`net_notional`deals#update time:window from net]}
 
-/ The deal source's side, as the library's +1 / -1.
-.qpipe.job.rebuild_positions.side_sign:`buy`sell!1 -1
-
-/ demo_deals rows as the fills .qf.port.apply_desk_fills takes: the source spells
-/ side `buy/`sell, converted ONCE here, at the edge, to +1/-1. A side that
-/ is neither is refused - the inline netting this replaced counted it as a
-/ sell, silently flipping a position.
+/ demo_deals rows as the fills .qf.port.apply_desk_fills takes: side is already
+/ +1/-1 (the deal source maps buy/sell at ingest, and a side that is neither is
+/ refused there), so only the notional and the rate are named as the library does.
 / @param deals demo_deals rows
-/ @return sym, side (+1/-1), size (the notional) and trade_price (the rate)
-/ @throws error naming any side that is neither buy nor sell
-/ @eg exec side from .qpipe.job.rebuild_positions.as_fills ([] sym:`EURUSD`EURUSD; side:`buy`sell; notional:1e6 2e6; rate:1.08 1.09) -> 1 -1
-.qpipe.job.rebuild_positions.as_fills:{[deals]
-    if[count bad:distinct (deals`side) except key .qpipe.job.rebuild_positions.side_sign;
-        '"rebuild_positions: deal side must be buy or sell, not ",", " sv string bad];
-    / A local, not the global by name: inside qSQL KDB-X resolves a bare
-    / global at the ROOT, where no side_sign exists.
-    sg:.qpipe.job.rebuild_positions.side_sign;
-    select sym, side:sg side, size:notional, trade_price:rate from deals}
+/ @return sym, side (+1/-1), size (the notional) and price (the rate)
+/ @eg exec side from .qpipe.job.rebuild_positions.as_fills ([] sym:`EURUSD`EURUSD; side:1 -1; notional:1e6 2e6; rate:1.08 1.09) -> 1 -1
+.qpipe.job.rebuild_positions.as_fills:{[deals] select sym, side, size:notional, price:rate from deals}
 
 \d .
 

@@ -48,7 +48,7 @@ Scan for the following, in order of severity:
 - A cross-book chain leg (`cross_book_chain_at_sizes`, `cross_decomp`,
   `cross_markout_decomp`) applied in the wrong order, or the wrong leg's
   `pip_factor`/orientation used
-- `side` (`1` buy / `-1` sell) passed where `sign of ref_price - trade_price` or
+- `side` (`1` buy / `-1` sell) passed where `sign of ref_price - price` or
   similar was intended, or vice versa
 - Swapped positional arguments to a function call --- especially easy to miss in
   q's bracket-call syntax `f[a;b;c]` since there's no keyword-argument safety

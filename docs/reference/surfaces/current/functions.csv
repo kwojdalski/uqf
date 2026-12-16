@@ -54,6 +54,7 @@ qetl.coerce,signs_placed,function,1,s
 qetl.coerce,to_date_as_midnight,function,1,str
 qetl.coerce,to_float,function,1,str
 qetl.coerce,to_long,function,1,str
+qetl.coerce,to_side,function,2,who col
 qetl.coerce,to_symbol,function,1,str
 qetl.coerce,to_symbol_cased,function,1,str
 qetl.coerce,to_timespan,function,1,str
@@ -1904,7 +1905,7 @@ qf.exec,bench_zones,value,,
 qf.exec,by_cols,function,1,d
 qf.exec,by_trade,function,1,matches
 qf.exec,cross_impact_at_horizons,function,8,quotes traded_sym impact_sym trade_time side pip_factor horizons ref_size
-qf.exec,cross_markout_at_horizons,function,8,quotes sym trade_time side trade_price pip_factor horizons ref_size
+qf.exec,cross_markout_at_horizons,function,8,quotes sym trade_time side price pip_factor horizons ref_size
 qf.exec,cross_markout_attribution,function,7,quotes sym side t0 t1 pip_factor ref_size
 qf.exec,cross_markout_attribution_with,function,8,conv quotes sym side t0 t1 pip_factor ref_size
 qf.exec,cross_markout_decomp,function,6,quotes sym t0 t1 pip_factor ref_size
@@ -1914,14 +1915,14 @@ qf.exec,def,function,1,name
 qf.exec,default_opts,dict,,
 qf.exec,define,function,2,name decl
 qf.exec,defined,function,1,
-qf.exec,eff_spread,function,4,side trade_price mid_at_trade pip_factor
+qf.exec,eff_spread,function,4,side price mid_at_trade pip_factor
 qf.exec,fill_order_time_cols,value,,
 qf.exec,fill_probability_by,function,5,orders horizons group_cols as_of opts
 qf.exec,fill_probability_cols,value,,
 qf.exec,fill_probability_defaults,dict,,
 qf.exec,fill_ratio,function,2,num_fills num_quotes
 qf.exec,hit_ratio_by,function,6,requests range_from range_to bucket_size group_cols mode
-qf.exec,markout,function,4,side trade_price ref_price pip_factor
+qf.exec,markout,function,4,side price ref_price pip_factor
 qf.exec,markout_at_horizons,function,3,quotes trades horizons
 qf.exec,markout_at_horizons_within,function,4,quotes trades horizons max_age
 qf.exec,markout_cols,value,,
@@ -3515,7 +3516,6 @@ qpipe.job.posbook,seed_lookback,value,,
 qpipe.job.posbook,seed_mids,function,1,before
 qpipe.job.rebuild_positions,as_fills,function,1,deals
 qpipe.job.rebuild_positions,handler,function,3,dataset range_from range_to
-qpipe.job.rebuild_positions,side_sign,dict,,
 qpipe.job.reference_price,lateness,value,,
 qpipe.job.reference_price,live,dict,,
 qpipe.job.reference_price,market_data,table,,
@@ -3598,6 +3598,7 @@ qpipe.job.wide_orderbook_feed,tick_rows,function,1,mids
 qpipe.source.demo_deals,columns,value,,
 qpipe.source.demo_deals,fixture,function,1,
 qpipe.source.demo_deals,query,function,3,h range_from range_to
+qpipe.source.demo_deals,raw,dict,,
 qpipe.source.demo_deals,row_key,value,,
 qpipe.source.demo_deals,source_name,value,,
 qpipe.source.demo_deals,time_column,value,,
@@ -3878,6 +3879,7 @@ qpipe.source.hdb_transfer,complete_through,function,1,h
 qpipe.source.hdb_transfer,credential_example,value,,
 qpipe.source.hdb_transfer,fixture,function,1,
 qpipe.source.hdb_transfer,query,function,3,h range_from range_to
+qpipe.source.hdb_transfer,raw,dict,,
 qpipe.source.hdb_transfer,row_key,value,,
 qpipe.source.hdb_transfer,source_name,value,,
 qpipe.source.hdb_transfer,time_column,value,,

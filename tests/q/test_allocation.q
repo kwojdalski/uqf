@@ -9,12 +9,12 @@
 / a matching engine's disagreements should be whole lots, not rounding.
 .qt.qf.exec.allocation.mk_two_lots:{[]
     ([] time:2026.01.01D09:00:00 2026.01.01D10:00:00 2026.01.01D11:00:00;
-        sym:3#`EURUSD; side:1 1 -1; size:3#1000000f; trade_price:1.0 2.0 4.0)}
+        sym:3#`EURUSD; side:1 1 -1; size:3#1000000f; price:1.0 2.0 4.0)}
 
 / The same book, flattened: a second sell takes out the remaining lot, so
 / every method has to end up with the same total realised P&L.
 .qt.qf.exec.allocation.mk_flat:{[] .qt.qf.exec.allocation.mk_two_lots[],([] time:enlist 2026.01.01D12:00:00;
-    sym:enlist `EURUSD; side:enlist -1; size:enlist 1000000f; trade_price:enlist 8.0)}
+    sym:enlist `EURUSD; side:enlist -1; size:enlist 1000000f; price:enlist 8.0)}
 
 / ------------------------------------------------------------ THE ORACLE
 
@@ -84,7 +84,7 @@
 
 .qt.qf.exec.allocation.test_a_partial_close_consumes_part_of_a_lot:{[t]
     trades:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:2#`EURUSD;
-        side:1 -1; size:1000000 400000f; trade_price:1.0 2.0);
+        side:1 -1; size:1000000 400000f; price:1.0 2.0);
     r:.qf.exec.run[trades;`fifo];
     .qunit.assertEquals[exec qty from r`matches; enlist 400000f; "only the closed slice is matched"];
     .qunit.assertEquals[exec qty from r`residual; enlist 600000f; "the rest of the lot stays open"];
@@ -93,11 +93,11 @@
 
 .qt.qf.exec.allocation.test_one_close_can_consume_several_lots:{[t]
     trades:.qt.qf.exec.allocation.mk_two_lots[],([] time:enlist 2026.01.01D12:00:00; sym:enlist `EURUSD;
-        side:enlist -1; size:enlist 500000f; trade_price:enlist 8.0);
+        side:enlist -1; size:enlist 500000f; price:enlist 8.0);
     r:.qf.exec.allocate[trades;`fifo];
     .qunit.assertEquals[count r; 2; "the two sells produced two match rows"];
     trades:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00 2026.01.01D11:00:00;
-        sym:3#`EURUSD; side:1 1 -1; size:1000000 1000000 2000000f; trade_price:1.0 2.0 4.0);
+        sym:3#`EURUSD; side:1 1 -1; size:1000000 1000000 2000000f; price:1.0 2.0 4.0);
     r:.qf.exec.allocate[trades;`fifo];
     .qunit.assertEquals[count r; 2; "one sell big enough for both lots produced one row per lot"];
     .qunit.assertEquals[exec open_id from r; 0 1; "in fifo order"];
@@ -107,7 +107,7 @@
     / The .qf.port convention: a reversing trade closes the old side and opens
     / the new one at the one execution price it actually happened at.
     trades:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:2#`EURUSD;
-        side:1 -1; size:1000000 3000000f; trade_price:1.0 2.0);
+        side:1 -1; size:1000000 3000000f; price:1.0 2.0);
     r:.qf.exec.run[trades;`fifo];
     .qunit.assertEquals[exec qty from r`matches; enlist 1000000f; "the whole long was closed"];
     left:r`residual;
@@ -117,7 +117,7 @@
 
 .qt.qf.exec.allocation.test_a_short_book_realises_on_the_way_down:{[t]
     trades:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:2#`EURUSD;
-        side:-1 1; size:2#1000000f; trade_price:4.0 1.0);
+        side:-1 1; size:2#1000000f; price:4.0 1.0);
     r:.qf.exec.allocate[trades;`fifo];
     .qunit.assertEquals[exec open_side from r; enlist -1; "the opening trade was the sell"];
     .qunit.assertEquals[exec pnl from r; enlist 3000000f;
@@ -126,7 +126,7 @@
 .qt.qf.exec.allocation.test_trades_are_matched_in_time_order_not_row_order:{[t]
     / Deliberately out of order, the way a booking system hands them over.
     trades:([] time:2026.01.01D11:00:00 2026.01.01D09:00:00 2026.01.01D10:00:00;
-        sym:3#`EURUSD; side:-1 1 1; size:3#1000000f; trade_price:4.0 1.0 2.0);
+        sym:3#`EURUSD; side:-1 1 1; size:3#1000000f; price:4.0 1.0 2.0);
     r:.qf.exec.allocate[trades;`fifo];
     .qunit.assertEquals[exec open_price from r; enlist 1.0;
         "fifo matched the earliest buy by time, which is row 1 of the input"];
@@ -143,7 +143,7 @@
 
 .qt.qf.exec.allocation.test_symbols_are_matched_separately:{[t]
     trades:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00 2026.01.01D11:00:00;
-        sym:`EURUSD`GBPUSD`EURUSD; side:1 1 -1; size:3#1000000f; trade_price:1.0 2.0 4.0);
+        sym:`EURUSD`GBPUSD`EURUSD; side:1 1 -1; size:3#1000000f; price:1.0 2.0 4.0);
     r:.qf.exec.allocate[trades;`fifo];
     .qunit.assertEquals[count r; 1; "the GBPUSD buy cannot be closed by a EURUSD sell"];
     .qunit.assertEquals[exec sym from r; enlist `EURUSD; "the one match is the EURUSD pair"]};
@@ -154,7 +154,7 @@
     / single most expensive mistake an attribution run can make.
     trades:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00 2026.01.01D11:00:00;
         sym:3#`EURUSD; strategy:`carry`momentum`carry; side:1 1 -1;
-        size:3#1000000f; trade_price:1.0 2.0 4.0);
+        size:3#1000000f; price:1.0 2.0 4.0);
     pooled:.qf.exec.allocate[trades;`fifo];
     split:.qf.exec.allocate[trades;`method`by!(`fifo;`sym`strategy)];
     .qunit.assertEquals[exec open_price from pooled; enlist 1.0;
@@ -171,7 +171,7 @@
     / Dropping the first buy from the universe means the sell has a
     / different lot to hit. This is the filter that rewrites history.
     trades:.qt.qf.exec.allocation.mk_two_lots[];
-    r:.qf.exec.allocate[trades;`method`universe!(`fifo;.qf.exec.by_cols[enlist[`trade_price]!enlist 2.0 4.0])];
+    r:.qf.exec.allocate[trades;`method`universe!(`fifo;.qf.exec.by_cols[enlist[`price]!enlist 2.0 4.0])];
     .qunit.assertEquals[exec open_price from r; enlist 2.0;
         "with the 1.0 buy excluded, fifo's oldest lot is the 2.0 one"];
     .qunit.assertEquals[exec pnl from r; enlist 2000000f; "so the attributed P&L changes too"]};
@@ -180,7 +180,7 @@
     / The same slice, reached the other way round: match everything, then
     / look at part of it. The numbers are the ones the full book produced.
     trades:.qt.qf.exec.allocation.mk_two_lots[],([] time:enlist 2026.01.01D12:00:00; sym:enlist `GBPUSD;
-        side:enlist 1; size:enlist 1000000f; trade_price:enlist 1.0);
+        side:enlist 1; size:enlist 1000000f; price:enlist 1.0);
     full:.qf.exec.allocate[trades;`fifo];
     sliced:.qf.exec.allocate[trades;`method`where!(`fifo;.qf.exec.by_cols[enlist[`sym]!enlist `EURUSD])];
     .qunit.assertEquals[sliced; select from full where sym=`EURUSD;
@@ -200,11 +200,11 @@
 / into them. The pair is the whole reason opening exists.
 .qt.qf.exec.allocation.mk_yesterday:{[]
     ([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:2#`EURUSD;
-        side:1 1; size:2#1000000f; trade_price:1.0 2.0)}
+        side:1 1; size:2#1000000f; price:1.0 2.0)}
 
 .qt.qf.exec.allocation.mk_today:{[]
     ([] time:enlist 2026.01.02D09:00:00; sym:enlist `EURUSD;
-        side:enlist -1; size:enlist 1500000f; trade_price:enlist 4.0)}
+        side:enlist -1; size:enlist 1500000f; price:enlist 4.0)}
 
 .qt.qf.exec.allocation.test_without_an_opening_position_a_close_wrongly_opens_a_short:{[t]
     / Not a bug being asserted - the baseline the opening option exists to
@@ -230,7 +230,7 @@
     / reach it first and lifo must reach it last.
     carried:.qf.exec.residual[.qt.qf.exec.allocation.mk_yesterday[];`fifo];
     today:([] time:2026.01.02D09:00:00 2026.01.02D10:00:00; sym:2#`EURUSD;
-        side:1 -1; size:2#1000000f; trade_price:3.0 4.0);
+        side:1 -1; size:2#1000000f; price:3.0 4.0);
     opts:`method`opening!(`fifo;carried);
     .qunit.assertEquals[first exec open_price from .qf.exec.allocate[today;opts];1.0;
         "fifo took yesterday's oldest lot, not today's buy"];
@@ -266,8 +266,8 @@
 .qt.qf.exec.allocation.test_weighted_merges_carried_in_lots_as_if_they_had_traded:{[t]
     / #938: several opening lots went into the queue unmerged, so weighted
     / closed the oldest at its own price - FIFO under another name.
-    d1:([] time:2026.01.01D10:00 2026.01.01D11:00; sym:`EURUSD`EURUSD; side:1 1; size:1e6 1e6; trade_price:1.10 1.20);
-    d2:([] time:2026.01.02D10:00 2026.01.02D11:00; sym:`EURUSD`EURUSD; side:-1 1; size:1e6 1e6; trade_price:1.15 1.30);
+    d1:([] time:2026.01.01D10:00 2026.01.01D11:00; sym:`EURUSD`EURUSD; side:1 1; size:1e6 1e6; price:1.10 1.20);
+    d2:([] time:2026.01.02D10:00 2026.01.02D11:00; sym:`EURUSD`EURUSD; side:-1 1; size:1e6 1e6; price:1.15 1.30);
     opts:`method`opening!(`weighted;.qf.exec.residual[d1;`fifo]);
     r:.qf.exec.run[d2;opts];
     .qunit.assertEquals[exec sum pnl from r`matches; exec sum pnl from .qf.exec.allocate[d1,d2;`weighted];
@@ -318,7 +318,7 @@
     / later as_of.
     trades:.qt.qf.exec.allocation.mk_two_lots[];
     r:.qf.exec.residual[trades;`method`universe`as_of!(`fifo;
-        .qf.exec.by_cols[enlist[`trade_price]!enlist 2.0 4.0]; 2026.01.01D10:30:00)];
+        .qf.exec.by_cols[enlist[`price]!enlist 2.0 4.0]; 2026.01.01D10:30:00)];
     .qunit.assertEquals[exec price from r; enlist 2.0;
         "the 1.0 buy was filtered out, and only the 2.0 buy was open at 10:30"]};
 
@@ -343,7 +343,7 @@
 
 .qt.qf.exec.allocation.test_position_reports_a_short_as_a_negative_quantity:{[t]
     trades:([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD;
-        side:enlist -1; size:enlist 1000000f; trade_price:enlist 1.0);
+        side:enlist -1; size:enlist 1000000f; price:enlist 1.0);
     .qunit.assertEquals[first exec qty from .qf.exec.position[.qf.exec.residual[trades;`fifo];`sym]; -1000000f;
         "a short book is a negative position, as .qf.port spells it too"]};
 
@@ -369,7 +369,7 @@
 
 .qt.qf.exec.allocation.test_summary_groups_the_ledger:{[t]
     trades:.qt.qf.exec.allocation.mk_two_lots[],([] time:enlist 2026.01.01D12:00:00; sym:enlist `EURUSD;
-        side:enlist -1; size:enlist 1000000f; trade_price:enlist 8.0);
+        side:enlist -1; size:enlist 1000000f; price:enlist 8.0);
     r:.qf.exec.summary[.qf.exec.allocate[trades;`fifo];`sym];
     .qunit.assertEquals[count r; 1; "one symbol, one row"];
     .qunit.assertEquals[first exec matches from r; 2; "counting the matches, not the trades"];
@@ -451,7 +451,7 @@
 
 .qt.qf.exec.allocation.mk_by_empty_trades:{[]
     ([] time:2026.01.01D09:00:00 2026.01.01D10:00:00 2026.01.01D11:00:00;
-        sym:3#`EURUSD; side:1 1 -1; size:3#1000000f; trade_price:1.10 1.12 1.15)}
+        sym:3#`EURUSD; side:1 1 -1; size:3#1000000f; price:1.10 1.12 1.15)}
 
 .qt.qf.exec.allocation.test_an_empty_by_is_one_book_not_one_bucket_per_trade:{[t]
     o:`method`by!(`fifo;`symbol$());
@@ -464,7 +464,7 @@
 .qt.qf.exec.allocation.test_an_empty_by_with_an_opening_table_does_not_mismatch:{[t]
     op:([] qty:enlist 1000000f; price:enlist 1.10; side:enlist 1);
     tr:([] time:2026.01.01D09:00:00 2026.01.01D11:00:00; sym:2#`EURUSD;
-        side:1 -1; size:2#1000000f; trade_price:1.12 1.15);
+        side:1 -1; size:2#1000000f; price:1.12 1.15);
     r:.qf.exec.run[tr;`method`by`opening!(`fifo;`symbol$();op)];
     .qunit.assertEquals[first exec pnl from r`matches; 50000f; "the carried-in lot closes first"];
     .qunit.assertEquals[first exec price from r`residual; 1.12; "the day's buy is left"]};
@@ -472,7 +472,7 @@
 / #2532: a carried-in lot with a null or negative qty, or a null price, was
 / matched as if it were a position.
 .qt.qf.exec.allocation.test_an_opening_lot_needs_a_positive_qty_and_a_price:{[t]
-    tr:([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist -1; size:enlist 1000000f; trade_price:enlist 1.2);
+    tr:([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist -1; size:enlist 1000000f; price:enlist 1.2);
     op:([] sym:enlist `EURUSD; qty:enlist 1000000f; price:enlist 1.1; side:enlist 1);
     f:{[tr;op] .qf.exec.run[tr;`method`opening!(`fifo;op)]}[tr];
     .qunit.assertThrows[f;update qty:0n from op;"allocate: every opening lot needs a positive qty*";"a null qty does not close every sell forever"];
@@ -483,7 +483,7 @@
 / #2530: a `by without sym put every sym in one queue, so a USDJPY sell
 / closed a EURUSD buy at 150 and booked 1.489e8.
 .qt.qf.exec.allocation.test_a_by_without_sym_refuses_more_than_one_sym:{[t]
-    tr:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`USDJPY; side:1 -1; size:2#1000000f; trade_price:1.10 150.0);
+    tr:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`USDJPY; side:1 -1; size:2#1000000f; price:1.10 150.0);
     .qunit.assertThrows[.qf.exec.allocate[tr;];`method`by!(`fifo;`symbol$());"allocate: a `by without sym would match EURUSD, USDJPY*";"an empty by does not cross pairs"];
     .qunit.assertThrows[.qf.exec.allocate[update strategy:`a from tr;];`method`by!(`fifo;enlist `strategy);"allocate: a `by without sym*";"nor does a by of strategy alone"];
     op:([] sym:enlist `USDJPY; qty:enlist 1000000f; price:enlist 150.0; side:enlist 1);
@@ -493,7 +493,7 @@
 
 .qt.qf.exec.allocation.test_a_fractionally_closed_lot_leaves_no_residual:{[t]
     tr:{([] time:2026.10.13D10:00:00.000000000+(0D00:01*til count x); sym:(count x)#`BTCUSD;
-        side:y; size:x; trade_price:60000f+(1000f*til count x))};
+        side:y; size:x; price:60000f+(1000f*til count x))};
     short_close:.qf.exec.residual[tr[0.3 0.1 0.2;1 -1 -1];`fifo];
     .qunit.assertEquals[count short_close; 0; "buy 0.3, sell 0.1 and 0.2 opens no 2.8e-17 short lot"];
     long_close:.qf.exec.residual[tr[0.1 0.2 0.3;1 1 -1];`fifo];
@@ -502,32 +502,32 @@
 / #2381: an opening lot's side was checked but a trade's was not, so a side
 / of 2 or null closed a long lot as if it were a sell and booked P&L.
 .qt.qf.exec.allocation.test_a_trade_side_outside_plus_minus_one_is_refused:{[t]
-    tr:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 2; size:1000000 400000f; trade_price:1.10 1.15);
+    tr:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 2; size:1000000 400000f; price:1.10 1.15);
     .qunit.assertThrows[.qf.exec.allocate[;`fifo];tr;"allocate: side must be 1 or -1, got 1 other";"side 2 is refused, not booked as a sell"];
     .qunit.assertThrows[.qf.exec.allocate[;`fifo];update side:1 0N from tr;"allocate: side must be 1 or -1, got 1 other";"a null side is refused"];
     .qunit.assertThrows[.qf.exec.allocate[;`fifo];update side:0N 1 from tr;"allocate: side must be 1 or -1, got 1 other";"nor opens a lot with no side"]};
 
 .qt.qf.exec.allocation.test_a_trade_with_a_null_size_or_price_is_refused:{[t]
-    tr:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:1000000 400000f; trade_price:1.10 1.15);
+    tr:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:1000000 400000f; price:1.10 1.15);
     .qunit.assertThrows[.qf.exec.allocate[;`fifo];update size:1e6 0n from tr;"allocate: 1 trade(s) have a null size*";"a null size is not silently dropped"];
-    .qunit.assertThrows[.qf.exec.allocate[;`fifo];update trade_price:1.1 0n from tr;"allocate: 1 trade(s) have a null size*";"a null price books no null P&L"]};
+    .qunit.assertThrows[.qf.exec.allocate[;`fifo];update price:1.1 0n from tr;"allocate: 1 trade(s) have a null size*";"a null price books no null P&L"]};
 
 / #2533: a negative size closed nothing and opened nothing, so both trades
 / vanished from ledger and residual.
 .qt.qf.exec.allocation.test_a_trade_with_a_negative_size_is_refused:{[t]
-    tr:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#-1000000f; trade_price:1.0 1.2);
+    tr:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#-1000000f; price:1.0 1.2);
     .qunit.assertThrows[.qf.exec.run[;`fifo];tr;"allocate: 2 trade(s) have a negative size*";"a negative size is refused, not dropped"]};
 
 / #3266 (#811): matching desk-size fractional lots left a 3e-8 sliver open.
 .qt.qf.exec.allocation.test_a_book_closed_at_desk_size_leaves_no_lot:{[t]
     tr:([] time:2026.01.01D09:00:00 2026.01.01D09:01:00 2026.01.01D09:02:00; sym:3#`EURUSD; side:1 1 -1;
-        size:100000000.1 200000000.2 300000000.3; trade_price:1.1 1.2 1.15);
+        size:100000000.1 200000000.2 300000000.3; price:1.1 1.2 1.15);
     .qunit.assertEquals[count .qf.exec.residual[tr;`fifo];0;"no residue lot"]};
 
 / #3266: opening lots with a symbol trade_id beside the trades' row-index ids
 / were a bare 'type from the queue's upsert.
 .qt.qf.exec.allocation.test_an_opening_lot_typed_unlike_the_trades_is_refused_by_name:{[t]
-    tr:([] time:enlist 2026.01.02D10:00:00; sym:enlist `EURUSD; side:enlist -1; size:enlist 1000000f; trade_price:enlist 1.2);
+    tr:([] time:enlist 2026.01.02D10:00:00; sym:enlist `EURUSD; side:enlist -1; size:enlist 1000000f; price:enlist 1.2);
     op:([] sym:enlist `EURUSD; qty:enlist 1000000f; price:enlist 1.1; side:enlist 1; trade_id:enlist `y1; time:enlist 2026.01.01D10:00:00);
     .qunit.assertThrows[.qf.exec.run[tr;];`method`opening!(`fifo;op);
         "allocate: opening's trade_id is type 11h but the trades' is 7h*";"the column and both types are named"];
@@ -536,7 +536,7 @@
 / #3266: a null as_of compared below every time, so every trade was dropped
 / and the book looked flat.
 .qt.qf.exec.allocation.test_a_null_as_of_is_refused:{[t]
-    tr:([] time:2026.01.01D09:00:00 2026.01.01D11:00:00; sym:2#`EURUSD; side:1 1; size:2#1000000f; trade_price:1.0 2.0);
+    tr:([] time:2026.01.01D09:00:00 2026.01.01D11:00:00; sym:2#`EURUSD; side:1 1; size:2#1000000f; price:1.0 2.0);
     .qunit.assertThrows[.qf.exec.position_at[tr;`fifo;];0Np;"allocate: as_of is null*";"position_at"];
     .qunit.assertThrows[.qf.exec.allocate[tr;];`method`as_of!(`fifo;0Np);"allocate: as_of is null*";"allocate"]};
 
@@ -558,12 +558,12 @@
         "a misspelt column is named, not silently matched"]};
 
 .qt.qf.exec.allocation.test_allocate_names_a_tape_that_spells_price_the_other_way:{[t]
-    tape:([] time:2026.01.01D09 2026.01.01D10; sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; price:1.0 2.0);
-    .qunit.assertThrows[.qf.exec.allocate[;`fifo];tape;"allocate: the fills carry price but not trade_price*";"the other spelling named (#3201 QUANT2-18)"]};
+    tape:([] time:2026.01.01D09 2026.01.01D10; sym:`EURUSD`EURUSD; side:1 -1; size:2#1e6; trade_price:1.0 2.0);
+    .qunit.assertThrows[.qf.exec.allocate[;`fifo];tape;"allocate: the fills carry trade_price but not price*";"the other spelling named (#3201 QUANT2-18)"]};
 
 
 .qt.qf.exec.allocation.test_an_opening_lot_with_a_float_side_seeds_a_long_sided_book:{[t]
-    at:([] time:2026.01.01D09:00 2026.01.01D10:00; sym:2#`EURUSD; side:-1 -1; size:1e6 5e5; trade_price:1.1 1.2);
+    at:([] time:2026.01.01D09:00 2026.01.01D10:00; sym:2#`EURUSD; side:-1 -1; size:1e6 5e5; price:1.1 1.2);
     op:([] sym:enlist `EURUSD; qty:enlist 1e6; price:enlist 1.0; side:enlist 1f);
     r:.qf.exec.run[at;`method`opening!(`fifo;op)];
     .qunit.assertEquals[(r[`matches]`open_side;first r[`residual]`qty);(enlist 1;5e5);"the carried long lot is closed by the first sell, the rest opens short (#3519)"];
@@ -571,7 +571,7 @@
 
 / #3538 QL-3: a group_cols without sym added different pairs and a long to a short into one qty/avg_price/pnl.
 .qt.qf.exec.allocation.test_a_rollup_without_sym_over_several_syms_is_refused:{[t]
-    tr:([] time:2026.01.01D09:00:00+0D01*til 4; sym:`EURUSD`EURUSD`GBPUSD`GBPUSD; side:1 -1 -1 1; size:4#1e6; trade_price:1.10 1.20 1.30 1.25);
+    tr:([] time:2026.01.01D09:00:00+0D01*til 4; sym:`EURUSD`EURUSD`GBPUSD`GBPUSD; side:1 -1 -1 1; size:4#1e6; price:1.10 1.20 1.30 1.25);
     / hand: EURUSD long closed at +0.10*1e6 = 100000; GBPUSD short closed at +0.05*1e6 = 50000
     led:.qf.exec.allocate[tr;`fifo];
     s:`sym xasc 0!.qf.exec.summary[led;`sym];

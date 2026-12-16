@@ -102,8 +102,9 @@ number, not an error. These are the conventions they converge on:
   position's or a lot's signed net quantity (a column of the book), and
   `notional` is the base-currency amount a P&L or a VaR is scaled by.
 - **Time quantities are timespans** - a horizon is `0D00:00:01`, not `1000`.
-- **A fill's price column is `trade_price`.** `price` is a level or a lot's
-  price, not a fill's.
+- **A fill's price column is `price`**, in every fill table and every fill
+  function (`apply_fills`, `apply_desk_fills`, `allocate`,
+  `markout_at_horizons`).
 - **Spellings are `-ize`**: `realized_pnl`, `unrealized_pnl`, `normalize`.
 
 ### Where the code still differs
@@ -115,7 +116,7 @@ risks a silent sign error in modules no running job exercises (below).
   | ---            | ---                                                                                                                                                                                                                   | ---                                                                                                                                                                                                                                                                                                                                                                                           |
   | `side` first   | `.qf.exec.markout`, `eff_spread`, `slippage` (`execution.q`)                                                                                                                                                          | `.qf.port.pnl` (`risk.q`) and `.qf.port.apply_fill` (`positions.q`) take it last                                                                                                                                                                                                                                                                                                              |
   | `side` is ±1   | `execution.q`, `risk.q`, `positions.q`, `allocation.q`, `desk_positions.q`                                                                                                                                            | Applied: every `` `bid ``/`` `ask `` parameter is `book_side` (`oriented_levels`, `cross_sweep_side`, `cross_sweep_chain`, `cross_price_ok_at_size`, `cross_size_at_price`, `book_convexity`, `side_transition`, `queue_depletion_rate`); `tests/q/test_param_names.q` holds the line                                                                                                         |
-  | `trade_price`  | `.qf.port.apply_fills`, `.qf.exec.markout_at_horizons`, `.qf.exec.allocate`'s trades (`.qf.exec.required_cols`); its opening lots carry `price` (`.qf.exec.required_lot_cols`), a lot's price                         | `.qf.port.apply_desk_fills` reads `trade_price` too (`.qf.port.required_cols`); the `executions` tape spells it `price`, so `fx_positions` and `rebuild_positions` rename it once; `.qf.util.require_price_spelling` names a table in the other spelling                                                                                                                                      |
+  | `price`        | `.qf.port.apply_fills`, `.qf.port.apply_desk_fills`, `.qf.exec.markout_at_horizons`, `.qf.exec.allocate`'s trades; `.qf.util.require_price_spelling` names a table still carrying `trade_price`                       | none                                                                                                                                                                                                                                                                                                                                                                                          |
 
 The two horizon markouts are pinned to each other. Both take `horizons` as
 timespans and refuse anything else, and `.qf.exec.cross_markout_at_horizons` and

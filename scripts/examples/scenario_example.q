@@ -78,7 +78,7 @@ mk_book_row:{[spot]
     product:3#`spot; side:1 1 1; size:1000000 500000 300000f;
     price:1.0850 0.6550 4.2500; order_status:`filled`filled`filled);
 `trades insert ([] time:fill_times; sym:pairs; side:1 1 1;
-    trade_price:1.0850 0.6550 4.2500; size:1000000 500000 300000f;
+    price:1.0850 0.6550 4.2500; size:1000000 500000 300000f;
     pip_factor:10000 10000 10000);
 .qetl.log.ch.info[`lifecycle;"orders/trades - ",.Q.s1[count trades]," fills, one per pair in ",.Q.s1[pairs];enlist[`example]!enlist `seed];
 
@@ -90,7 +90,7 @@ mk_book_row:{[spot]
 mo_quotes:([] sym:5#`EURUSD;
     time:t0+0D 0D00:00:00.100 0D00:00:00.300 0D00:00:00.500 0D00:00:01;
     mid:1.0850 1.08505 1.08508 1.08512 1.08515);
-trades_for_markout:`sym`time`side`trade_price`pip_factor#select from trades where sym=`EURUSD;
+trades_for_markout:`sym`time`side`price`pip_factor#select from trades where sym=`EURUSD;
 .qetl.log.ch.dbg[`lifecycle;"running: .qf.exec.markout_at_horizons[mo_quotes;trades;100ms 500ms]";enlist[`example]!enlist `seed];
 markouts:.qf.exec.markout_at_horizons[mo_quotes;trades_for_markout;0D00:00:00.100 0D00:00:00.500];
 .qetl.log.ch.info[`lifecycle;"markouts - ",.Q.s1[count markouts]," horizon(s) for the EURUSD fill";enlist[`example]!enlist `seed];

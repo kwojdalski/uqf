@@ -109,15 +109,15 @@
 / @param pos a position book (see empty_book) to fold trades into - not
 /   mutated, the updated book is returned
 / @param trades a table with at least sym (symbol), size (fill qty, base
-/   currency units, unsigned), trade_price (the fill price), side (1 buy /
+/   currency units, unsigned), price (the fill price), side (1 buy /
 /   -1 sell), and time (sorted into time order before folding - the table
 /   need not already be sorted)
 / @return pos with every trade in trades applied, oldest first
-/ @throws error naming apply_fills when trades carries price but not trade_price
+/ @throws error naming apply_fills when trades carries trade_price but not price
 / @eg .qf.port.apply_fills[.qf.port.empty_book[];trades]
 .qf.port.apply_fills:{[pos;trades]
-    .qf.util.require_price_spelling[`apply_fills;trades;`trade_price];
-    {[pos;row] .qf.port.apply_fill[pos;row`sym;row`size;row`trade_price;row`side]}/[pos;`time xasc trades]};
+    .qf.util.require_price_spelling[`apply_fills;trades;`price];
+    {[pos;row] .qf.port.apply_fill[pos;row`sym;row`size;row`price;row`side]}/[pos;`time xasc trades]};
 
 / A fill's identity: (venue; sym; fill_id). A venue numbers its fills and
 / trades per symbol (#3149, #3312), so two symbols' fills may share an id and
@@ -190,7 +190,7 @@
 / every time a position closes out on one side before the other.
 / @param reference_book a position book (see empty_book) from a source
 /   other than trades - e.g. a broker statement reshaped into this shape
-/ @param trades a table with at least sym/size/trade_price/side/time -
+/ @param trades a table with at least sym/size/price/side/time -
 /   the exact shape apply_fills expects
 / @param qty_tol qty difference at or below this (in absolute base
 /   currency units) doesn't count as a break - use 0 for an exact match

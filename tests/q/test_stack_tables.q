@@ -104,7 +104,7 @@
 .qt.qetl.plant.tables.test_trades_matches_the_shape_the_markout_family_expects:{[t]
     / src/execution/execution.q's markout_at_horizons input shape.
     .qunit.assertEquals[cols .qt.qetl.plant.tables.tbl `trades;
-        `time`sym`side`trade_price`size`pip_factor`fill_id;
+        `time`sym`side`price`size`pip_factor`fill_id;
         "trades carries the columns markout_at_horizons reads"]};
 
 .qt.qetl.plant.tables.test_wide_book_levels_are_contiguous_from_zero:{[t]

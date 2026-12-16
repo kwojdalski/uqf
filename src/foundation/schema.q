@@ -45,21 +45,22 @@
     if[count missing;
         '(string fn_name),": ",(string table_name)," is missing required column(s) ",", " sv string missing];
     }
-/ Refuse a fill table that spells its price the other way. The library spells a fill's price trade_price (#3584); the plant
-/ `executions` tape spells it price, so an edge that feeds it renames once. A table carrying only the other
-/ one is named as such, rather than refused as a null price or a generic
-/ missing column; a table with the wanted column passes whatever else it has.
+/ Refuse a fill table that still spells its price the old way. A fill's price is
+/ `price`, as in the plant `executions` tape; `trade_price` was the old spelling
+/ of `trades` and the crypto fills (#3088). A table carrying only the old one is
+/ named as such, rather than refused as a null price or a generic missing
+/ column; a table with `price` passes whatever else it has.
 / @param fn_name the caller, for the message
 / @param tbl the fill table
-/ @param want the column the caller reads, `trade_price
+/ @param want the column the caller reads, `price
 / @return tbl
 / @throws error naming fn_name, the spelling tbl has and the one it needs
-/ @eg cols .qf.util.require_price_spelling[`apply_fills;([] trade_price:enlist 1.1);`trade_price]  -> enlist `trade_price
+/ @eg cols .qf.util.require_price_spelling[`apply_fills;([] price:enlist 1.1);`price]  -> enlist `price
 .qf.util.require_price_spelling:{[fn_name;tbl;want]
-    other:first `price`trade_price except want;
+    other:`trade_price;
     if[(not want in cols tbl) and other in cols tbl;
         '(string fn_name),": the fills carry ",(string other)," but not ",(string want),
-            " - every fill table reads trade_price; rename the column where the table is built"];
+            " - a fill's price is spelled price; rename the column where the table is built"];
     tbl}
 
 / Option keys that were renamed, old -> new: an unknown key found here is

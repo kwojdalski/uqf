@@ -350,7 +350,7 @@
 / @param mapped the mapping's result, message_index first
 / @return the rows of the output table, in its published column order
 / @throws error when the mapping returns no message_index or a non-long one, a one-to-one mapping returns another number of rows than records or a message_index that is not each record once, an expanding one's message_index is not a non-decreasing run of positions in src, or the result is not the output table's shape
-/ @eg count .qetl.kafka.propagate[`mapping`output`expand!(`kafka_client_flow;`client_flow;0b);([] topic:enlist `t; partition:enlist 0j; offset:enlist 5j; broker_time:enlist 2026.10.20D09:00:00.000000000);([] message_index:enlist 0j; sym:enlist `EURUSD; side:enlist `buy; qty:enlist 1f; price:enlist 1f; client:enlist `A; trade_id:enlist 1j)]  ->  1
+/ @eg count .qetl.kafka.propagate[`mapping`output`expand!(`kafka_client_flow;`client_flow;0b);([] topic:enlist `t; partition:enlist 0j; offset:enlist 5j; broker_time:enlist 2026.10.20D09:00:00.000000000);([] message_index:enlist 0j; sym:enlist `EURUSD; side:enlist 1; qty:enlist 1f; price:enlist 1f; client:enlist `A; trade_id:enlist 1j)]  ->  1
 .qetl.kafka.propagate:{[d;src;mapped]
     who:"mapping ",string[d`mapping],": ";
     n:count src;

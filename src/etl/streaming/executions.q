@@ -6,8 +6,8 @@
 / in every process that holds the table, the RDB and the HDB included.
 / .
 / Three tables carry the same fact in three shapes. `trades` is the FX fill -
-/ time, sym, side, trade_price, size, pip_factor - `crypto_trades` is
-/ cryptorust's - the same five plus venue, fee, fee_currency and
+/ time, sym, side, price, size, pip_factor - `crypto_trades` is
+/ cryptorust's - the same five plus venue, fee, fee_ccy and
 / exchange_fill_id - and `orders` is the desk's order flow, whose FILLED rows
 / are fills with a book and a product. A position book does not care which
 / market a fill came from, and until this file existed it had to: posbook
@@ -80,7 +80,7 @@
 / @param batch a trades batch
 / @return canonical executions
 .qpipe.job.executions.from_trades:{[batch]
-    select source_time:time, sym, venue:.qpipe.job.executions.fx_venue, side, size, price:trade_price,
+    select source_time:time, sym, venue:.qpipe.job.executions.fx_venue, side, size, price,
         fee:0f, fee_ccy:`, fill_id, book:`, product:`, clock:`receipt from batch}
 
 / A crypto fill as a canonical execution: a rename, because the recorder's shape
@@ -101,8 +101,8 @@
 / @eg count .qpipe.job.executions.from_crypto_trades[0#.qpipe.job.executions.crypto_trades]  ->  0
 .qpipe.job.executions.from_crypto_trades:{[batch]
     / fill and index rather than ?[b;x;y], which gives () on an empty batch on PeachQ
-    select source_time:time^source_time, sym, venue, side, size, price:trade_price,
-        fee, fee_ccy:fee_currency, fill_id:exchange_fill_id, book:`, product:`,
+    select source_time:time^source_time, sym, venue, side, size, price,
+        fee, fee_ccy, fill_id:exchange_fill_id, book:`, product:`,
         clock:(`venue`receipt) "j"$null source_time from batch}
 
 / A filled order as a canonical execution, booked to its book and product.
@@ -146,7 +146,7 @@
     .qpipe.job.executions.from_trades;
     enlist `inputs`expected!(
         (enlist `trades)!enlist ([] time:2026.09.17D10:00:00 2026.09.17D10:00:01;
-            sym:`EURUSD`USDJPY; side:1 -1; trade_price:1.085 149.5; size:1e6 5e5;
+            sym:`EURUSD`USDJPY; side:1 -1; price:1.085 149.5; size:1e6 5e5;
             pip_factor:.qf.px.pip_factor `EURUSD`USDJPY; fill_id:("fx1";"fx2"));
         ([] source_time:2026.09.17D10:00:00 2026.09.17D10:00:01; sym:`EURUSD`USDJPY;
             venue:`fx`fx; side:1 -1; size:1e6 5e5; price:1.085 149.5; fee:0 0f;
@@ -160,8 +160,8 @@
         (enlist `crypto_trades)!enlist ([] time:2026.09.17D10:00:02 2026.09.17D10:00:03;
             source_time:2026.09.17D10:00:01.500 0Np;
             sym:2#`$"BTC-USDT"; venue:2#`binance_spot; side:-1 1;
-            trade_price:62000 62001f; size:0.25 0.5; fee:15.5 31f;
-            fee_currency:2#`USDT; exchange_fill_id:("binance_spot-1";"binance_spot-2"));
+            price:62000 62001f; size:0.25 0.5; fee:15.5 31f;
+            fee_ccy:2#`USDT; exchange_fill_id:("binance_spot-1";"binance_spot-2"));
         ([] source_time:2026.09.17D10:00:01.500 2026.09.17D10:00:03; sym:2#`$"BTC-USDT";
             venue:2#`binance_spot; side:-1 1; size:0.25 0.5;
             price:62000 62001f; fee:15.5 31f; fee_ccy:2#`USDT;
