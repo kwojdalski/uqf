@@ -49,7 +49,7 @@
     steps:0 1 2 3 0;
     `columns`execution`horizon`shared`own`base`components`present`per_execution!(
         cols .qpipe.transform.fx_markout.result;`venue`sym`fill_id;`horizon;
-        `time`source_time`clock`side`size`price`quote_ccy`ref_t0`ref_t1`pip_factor`pip_value`rate`rate_source`rate_sym`rate_time`config_id`version;
+        `time`source_time`clock`side`size`price`quote_ccy`ref_t0`ref_t1`pip_factor`pip_value`rate`rate_source`rate_sym`rate_time`markout_mid`markout_spread`markout_vol`measure_status`config_id`version;
         `leg`invert`price_t0`price_t1`move`pips`quote_amount`report_amount`status;`total;
         ([] kind:comps; step:steps);`status;
         `time`source_time`clock`side`size`price`quote_ccy`pip_factor`pip_value`config_id`version)}
@@ -178,7 +178,7 @@
         quote_ccy:5#`PLN; ref_t0:5#4.0; ref_t1:5#5.5;
         move:-1.51 -0.01 -1 -0.5 0f; pips:-15100 -100 -10000 -5000 0f; pip_factor:(5#.qf.px.pip_factor `USDPLN); pip_value:5#100f;
         quote_amount:-1510000 -10000 -1000000 -500000 0f; rate:5#0n; rate_source:5#`; rate_sym:5#`;
-        rate_time:5#0Np; report_amount:5#0n; status:5#`no_rate; config_id:5#.qpipe.transform.fx_markout_outputs.config_id; version:5#`proposed_v1)}
+        rate_time:5#0Np; report_amount:5#0n; markout_mid:5#-1.5; markout_spread:5#0n; markout_vol:5#0n; measure_status:5#`no_spread; status:5#`no_rate; config_id:5#.qpipe.transform.fx_markout_outputs.config_id; version:5#`proposed_v1)}
 
 / A EURUSD buy at 1.1001, as the executions normalizer publishes it.
 / @private
@@ -210,6 +210,7 @@
         quote_amount:-100 -100 0 0f,-100 -100 0 0f,400 -100 500 0f,850 -100 950 0f;
         rate:16#1f; rate_source:16#`fixed; rate_sym:16#`; rate_time:16#0Np;
         report_amount:-100 -100 0 0f,-100 -100 0 0f,400 -100 500 0f,850 -100 950 0f;
+        markout_mid:(8#0f),(4#5e-4),4#9.5e-4; markout_spread:(8#-1f),(4#4f),4#8.5; markout_vol:16#0n; measure_status:16#`ok;
         status:16#`ok`ok`ok`reconciled; config_id:16#.qpipe.transform.fx_markout_outputs.config_id; version:16#`proposed_v1)}
 
 / Its wide rows under the job grid.
@@ -223,7 +224,7 @@
         leg2:4#`; leg2_invert:4#0b; leg2_pips:4#0n;
         leg3:4#`; leg3_invert:4#0b; leg3_pips:4#0n;
         quote_amount:-100 -100 400 850f; rate:4#1f; rate_source:4#`fixed; rate_sym:4#`; rate_time:4#0Np;
-        report_amount:-100 -100 400 850f; status:4#`ok; config_id:4#.qpipe.transform.fx_markout_outputs.config_id; version:4#`proposed_v1)}
+        report_amount:-100 -100 400 850f; markout_mid:0 0 5e-4 9.5e-4; markout_spread:-1 -1 4 8.5; markout_vol:4#0n; measure_status:4#`ok; status:4#`ok; config_id:4#.qpipe.transform.fx_markout_outputs.config_id; version:4#`proposed_v1)}
 
 \d .
 
@@ -257,7 +258,7 @@
             leg2:enlist `EURPLN; leg2_invert:enlist 0b; leg2_pips:enlist -5000f;
             leg3:enlist `; leg3_invert:enlist 0b; leg3_pips:enlist 0n;
             quote_amount:enlist -1510000f; rate:enlist 0n; rate_source:enlist `; rate_sym:enlist `;
-            rate_time:enlist 0Np; report_amount:enlist 0n; status:enlist `no_rate;
+            rate_time:enlist 0Np; report_amount:enlist 0n; markout_mid:enlist -1.5; markout_spread:enlist 0n; markout_vol:enlist 0n; measure_status:enlist `no_spread; status:enlist `no_rate;
             config_id:enlist .qpipe.transform.fx_markout_outputs.config_id; version:enlist `proposed_v1)))];
 
 / A EURUSD buy at 1.1001 against two sources, the job grid. At the execution a's

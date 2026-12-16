@@ -179,6 +179,7 @@
         price:n#62000f; quote_ccy:n#`USDT; ref_t0:n#62006f; ref_t1:62006 62006 62015 62015f;
         move:6 6 15 6f; quote_amount:1.5 1.5 3.75 1.5; rate:n#1f; rate_source:n#`fixed;
         rate_sym:n#`; rate_time:n#0Np; report_amount:1.5 1.5 3.75 1.5;
+        markout_mid:0 0 9 9f; markout_spread:3 3 7.5 7.5; markout_vol:n#0n; measure_status:n#`ok;
         status:n#`ok; config_id:n#.qpipe.transform.crypto_markout_outputs.config_id; crossed_ref:n#0b;
         markout_bps:10000*6 6 15 6f%62000; fee_quote:n#15.5; fee_bps:n#10f;
         markout_net_bps:(-10+(10000*6%62000);0n;-10+(10000*15%62000);0n))}

@@ -97,9 +97,7 @@
 / answer is a change to that name and nowhere else:
 / .
 /   1 2 3  core_cols and long_key_cols (the column list is `result`)
-/   5      contract_version (config_markout.q), which a result no longer repeats on
-/          its rows: it is a field of the configuration snapshot the row's config_id
-/          names (#1999)
+/   5      contract_version (config_markout.q): a field of the snapshot the row's config_id names (#1999)
 /   6      the report_amount line of `finish`
 /   7      the rates spec key (core_keys)
 /   8      required_keys
@@ -107,8 +105,7 @@
 /   10     rate_same_clock
 /   11     legs_of (the conversion leg joins the readiness legs)
 /   12     mismatch_status
-/   13     decided: a null size is the row status no_size (finish); zero, negative and
-/          infinite sizes are bad_size, and nothing else is configurable
+/   13     decided: a null size is the row status no_size (finish); zero, negative and infinite sizes are bad_size
 /   14     refuse_undeclared
 /   15     the domain argument of calc and declare
 / .
@@ -139,7 +136,7 @@
 / The contract's core columns, in the contract's order (open question 1: a
 / subsequence, with domain columns between them). kind and step are
 / long_key_cols: required in every long dataset, not core (open question 3).
-.qpipe.transform.markout_core.core_cols:`time`source_time`clock`venue`fill_id`sym`side`size`horizon`price`quote_ccy`ref_t0`ref_t1`move`quote_amount`rate`rate_source`rate_sym`rate_time`report_amount`status`config_id
+.qpipe.transform.markout_core.core_cols:`time`source_time`clock`venue`fill_id`sym`side`size`horizon`price`quote_ccy`ref_t0`ref_t1`move`quote_amount`rate`rate_source`rate_sym`rate_time`report_amount`markout_mid`markout_spread`markout_vol`measure_status`status`config_id
 
 / The long layout's two extra columns, placed after horizon.
 .qpipe.transform.markout_core.long_key_cols:`kind`step
@@ -148,7 +145,7 @@
 .qpipe.transform.markout_core.result:([] time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`symbol$(); side:`long$(); size:`float$();
     horizon:`timespan$(); kind:`symbol$(); step:`long$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); quote_amount:`float$();
     rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$();
-    status:`symbol$(); config_id:`symbol$())
+    markout_mid:`float$(); markout_spread:`float$(); markout_vol:`float$(); measure_status:`symbol$(); status:`symbol$(); config_id:`symbol$())
 
 / The status a row takes when its only reference is on another clock (open
 / question 12). Set it to `unavailable to count the mismatch in the run's facts
@@ -174,7 +171,7 @@
 / ------------------------------------------------------------------- SPEC
 
 / The keys the core owns, and the ones a spec must carry (open questions 7, 8).
-.qpipe.transform.markout_core.core_keys:`horizons`max_age`report_ccy`rates`rate_timing`reference
+.qpipe.transform.markout_core.core_keys:`horizons`max_age`report_ccy`rates`rate_timing`reference`vol_lookback
 .qpipe.transform.markout_core.required_keys:`horizons`report_ccy`rate_timing
 
 / What a spec leaves out: max_age is the shared .qf.mkt.reference_max_age (#1410),
@@ -255,11 +252,11 @@
 .qpipe.transform.markout_core.wait:{[spec;settle] settle|max .qpipe.transform.markout_core.horizons_of spec}
 
 / How far BEFORE an execution the reference is read: the most negative horizon, or the nanosecond t0's book is read
-/ before the fill (#3477), whichever is more.
+/ before the fill (#3477), or the volatility lookback and that nanosecond when the spec sets vol_lookback, whichever is more.
 / @param spec the spec
 / @return a timespan of at least the t0 lag
 / @eg .qpipe.transform.markout_core.lookback[enlist[`horizons]!enlist -0D00:00:30 0D00:00:01]  ->  0D00:00:30
-.qpipe.transform.markout_core.lookback:{[spec] .qpipe.transform.markout_routes.t0_lag|neg min .qpipe.transform.markout_core.horizons_of spec}
+.qpipe.transform.markout_core.lookback:{[spec] lag:.qpipe.transform.markout_routes.t0_lag; (lag|neg min .qpipe.transform.markout_core.horizons_of spec)|$[`vol_lookback in key spec; lag+spec`vol_lookback; 0D]}
 
 / How far AFTER an execution the reference is read: the furthest horizon, or none.
 / @param spec the spec
@@ -289,7 +286,7 @@
     spec:.qpipe.transform.markout_core.spec_defaults,spec;
     / the domain completes its own keys first: its conversion reads them (an FX convention) when the rates are checked below
     if[`validate in key domain; spec:domain[`validate] spec];
-    .qpipe.transform.markout_core.require_horizons[spec`horizons];
+    .qpipe.transform.markout_core.require_horizons[spec`horizons]; if[`vol_lookback in key spec; .qpipe.transform.markout_measures.require_vol_lookback spec`vol_lookback];
     if[not (-16h=type spec`max_age) and spec[`max_age]>0D; '"markout_core: max_age must be a positive timespan, 0Wn for as of however old"];
     if[not (-11h=type spec`report_ccy) and not null spec`report_ccy; '"markout_core: report_ccy must be a non-null symbol"];
     if[not (-11h=type spec`rate_timing) and spec[`rate_timing] in `execution`horizon; '"markout_core: rate_timing must be `execution or `horizon"];
@@ -583,7 +580,7 @@
     ([] time:f`time; source_time:f`source_time; clock:f`clock; venue:f`venue; fill_id:f`fill_id; sym:f`sym; side:f`side; size:f`size;
         horizon:f`horizon; kind:c`kind; step:c`step; price:f`price; quote_ccy:f`quote_ccy; ref_t0:f`ref_t0; ref_t1:f`ref_t1;
         move:c`move; quote_amount:qa; rate:r`rate; rate_source:r`rate_source;
-        rate_sym:r`rate_sym; rate_time:r`rate_time; report_amount:ra;
+        rate_sym:r`rate_sym; rate_time:r`rate_time; report_amount:ra; markout_mid:f`markout_mid; markout_spread:f`markout_spread; markout_vol:f`markout_vol; measure_status:f`measure_status;
         status:st; config_id:(count c)#cid)}
 
 / Score executions against market_data at every horizon of the spec.
@@ -653,6 +650,8 @@
         arows:([] ri:a`ri; ord:(count a)#2; kind:a`kind; step:"j"$a`step; move:?[ca=`ok;"f"$a`move;0n]; cause:ca; dstatus:ds);
         c:c uj $[count xc; arows,'xc#a; arows]];
     c:`ri`ord xasc c;
+    fr:flip (flip fr),.qpipe.transform.markout_measures.measures[fr;ref0;ref1;rf`bid0;rf`ask0;k0;k1;
+        $[`vol_lookback in key spec; .qpipe.transform.markout_measures.vol_sigma[domain;spec;tob;fr;count exe;ma;vr]; (::)]];
     out:.qpipe.transform.markout_core.finish[.qpipe.transform.config_markout.id[domain;spec];fr;rt;c];
     out:(cols .qpipe.transform.markout_core.result)#out;
     out:$[count xc; out,'xc#c; out];
@@ -759,17 +758,17 @@
         ([] time:2#d[`t]+0D00:00:10; source_time:2#d`t; clock:2#d`clock; venue:2#d`venue; fill_id:2#enlist string d`id; sym:2#d`sym; side:2#d`side; size:2#d`size;
             horizon:2#0D00:00:10; kind:`total`execution; step:2#0; price:2#d`price; quote_ccy:2#d`qccy; ref_t0:2#d`r0; ref_t1:2#d`r1;
             move:d`moves; quote_amount:(d`size)*d`moves; rate:2#d`rate; rate_source:2#d`rsrc; rate_sym:2#d`rsym; rate_time:2#d`rtime;
-            report_amount:(d`rate)*(d`size)*d`moves; status:2#`ok; config_id:2#.qpipe.transform.config_markout.id[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.validate[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec]])};
+            report_amount:(d`rate)*(d`size)*d`moves; markout_mid:2#d`mid; markout_spread:2#d`spr; markout_vol:2#0n; measure_status:2#d`mst; status:2#`ok; config_id:2#.qpipe.transform.config_markout.id[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.validate[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec]])};
     / USDJPY buy of 1,000,000 at 150.00; the reference is 150.00 at the execution and 150.05 at +10s
     / (the book of +9s is within max_age): total move 0.05 JPY, 50,000 JPY, at 1/150.00 USD per JPY.
     / The move is written as 150.05-150 because 0.05 is not what that subtraction yields in a float.
-    fx_x:row`t`clock`venue`id`sym`side`size`price`qccy`r0`r1`moves`rate`rsrc`rsym`rtime!(t;`venue;`a;`fx1;`USDJPY;1;1e6;150f;`JPY;150f;150.05;(150.05-150f),0f;1f%150f;`a;`USDJPY;t-0D00:00:01);
+    fx_x:row`t`clock`venue`id`sym`side`size`price`qccy`r0`r1`moves`rate`rsrc`rsym`rtime`mid`spr`mst!(t;`venue;`a;`fx1;`USDJPY;1;1e6;150f;`JPY;150f;150.05;(150.05-150f),0f;1f%150f;`a;`USDJPY;t-0D00:00:01;150.05-150f;0n;`no_spread);
     / BTC-USDT buy of 0.5 at 61998: best bid 61995 and best ask 62005 across a and b give 62000 at the
     / execution; 62015 and 62025 give 62020 at +10s. Moves 22 and 2 USDT; USDT is declared 1 USD.
-    cr_x:row`t`clock`venue`id`sym`side`size`price`qccy`r0`r1`moves`rate`rsrc`rsym`rtime!(t;`venue;`x;`cr1;`$"BTC-USDT";1;0.5;61998f;`USDT;62000f;62020f;22 2f;1f;`fixed;`;0Np);
+    cr_x:row`t`clock`venue`id`sym`side`size`price`qccy`r0`r1`moves`rate`rsrc`rsym`rtime`mid`spr`mst!(t;`venue;`x;`cr1;`$"BTC-USDT";1;0.5;61998f;`USDT;62000f;62020f;22 2f;1f;`fixed;`;0Np;20f;4.4;`ok);
     / ACME sell of 100 at 50.5 on the receipt clock: mid 50.00 at the execution and 50.75 at +10s. Moves
     / -(50.75-50.5) = -0.25 and -(50-50.5) = 0.5; USD is the reporting currency, so the rate is 1.
-    eq_x:row`t`clock`venue`id`sym`side`size`price`qccy`r0`r1`moves`rate`rsrc`rsym`rtime!(t;`receipt;`n;`eq1;`ACME;-1;100f;50.5;`USD;50f;50.75;-0.25 0.5;1f;`fixed;`;0Np);
+    eq_x:row`t`clock`venue`id`sym`side`size`price`qccy`r0`r1`moves`rate`rsrc`rsym`rtime`mid`spr`mst!(t;`receipt;`n;`eq1;`ACME;-1;100f;50.5;`USD;50f;50.75;-0.25 0.5;1f;`fixed;`;0Np;-0.75;-1f;`ok);
     (`inputs`expected!(.qpipe.transform.markout_core.input_names!(fx_e;fx_m);fx_x);
      `inputs`expected!(.qpipe.transform.markout_core.input_names!(cr_e;cr_m);cr_x);
      `inputs`expected!(.qpipe.transform.markout_core.input_names!(eq_e;eq_m);eq_x))}

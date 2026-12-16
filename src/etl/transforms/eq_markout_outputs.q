@@ -350,6 +350,7 @@
         price:n#271.5; quote_ccy:n#`USD; ref_t0:n#271.375; ref_t1:271.625 271.625 271.875 271.875 272.125 272.125;
         move:mv; quote_amount:100*mv; rate:n#1f; rate_source:n#`fixed;
         rate_sym:n#`; rate_time:n#0Np; report_amount:100*mv;
+        markout_mid:0.25 0.25 0.5 0.5 0.75 0.75; markout_spread:1 1 3 3 5 5f; markout_vol:n#0n; measure_status:n#`ok;
         status:n#`ok; config_id:n#.qpipe.transform.eq_markout_outputs.config_id;
         markout_bps:10000*mv%271.5)}
 

@@ -112,11 +112,11 @@
 / rates read): t0's reference one nanosecond before it (#3477), then every horizon. What a twin's source hands
 / .qetl.mapped.probes as its horizons, so it reads the book the core reads and no other - live and backfill price one set.
 / @param spec dict with a `horizons` key
-/ @return a timespan list: the t0 lag, negated, then the horizons
+/ @return a timespan list: the t0 lag, negated, then the horizons, then the volatility grid's offsets when the spec sets vol_lookback
 / @throws error when the spec has no horizons or the grid is refused by require_horizons
 / @eg .qpipe.transform.markout_routes.probe_offsets[enlist[`horizons]!enlist enlist 0D00:00:10]  ->  -0D00:00:00.000000001 0D00:00:10
 .qpipe.transform.markout_routes.probe_offsets:{[spec]
-    (neg .qpipe.transform.markout_routes.t0_lag),.qpipe.transform.markout_core.horizons_of spec}
+    (neg .qpipe.transform.markout_routes.t0_lag),(.qpipe.transform.markout_core.horizons_of spec),.qpipe.transform.markout_measures.vol_offsets spec}
 
 / Private: the domain's flag column, appended after the core's and the attribute's columns when the domain names one
 / (flag_crossed): a boolean per row, the value of its (execution, horizon) frame row. A domain without it is unchanged.
@@ -130,7 +130,7 @@
 / Private: the t0 references of a frame, priced ONCE PER EXECUTION and expanded to every horizon row. t0 is the same
 / for all of an execution's horizons (the frame is execution-major, m rows each), so the variant SELECT, the route rates
 / and the leg orientation run over n rows, not n*m (#3102).
-/ @return dict i (the first row of each execution), ex (each frame row's execution), ref0, any0, bk0 at frame length
+/ @return dict i (the first row of each execution), ex (each frame row's execution), ref0, any0, bk0, crossed0, bid0 and ask0 (the sides of the reference at t0) at frame length
 / @private
 .qpipe.transform.markout_routes.t0_refs:{[domain;spec;tob;fr;lg;n;ma;vr]
     m:(count fr) div n;
@@ -144,8 +144,8 @@
     r:$[`routes in cols f0;
         .qpipe.transform.markout_routes.route_refs[domain;spec;tob;f0;pr;tb;::];
         .qpipe.transform.markout_routes.single_t0[f0;(lg`legs)@\:i;(lg`invs)@\:i;pr;tb]];
-    out:`i`ex`ref0`any0`bk0`crossed0!(i;ex;((r`same)`mid) ex;((r`any)`mid) ex;.qpipe.transform.markout_routes.expand[ex;r`books];
-        (.qpipe.transform.markout_routes.crossed[(r`same)`bid;(r`same)`ask]) ex);
+    out:`i`ex`ref0`any0`bk0`crossed0`bid0`ask0!(i;ex;((r`same)`mid) ex;((r`any)`mid) ex;.qpipe.transform.markout_routes.expand[ex;r`books];
+        (.qpipe.transform.markout_routes.crossed[(r`same)`bid;(r`same)`ask]) ex;((r`same)`bid) ex;((r`same)`ask) ex);
     / a routed frame also carries which routes set each t0 reference, so the horizon is priced over the same ones
     $[`used in key r; out,enlist[`used0]!enlist .qpipe.transform.markout_routes.expand[ex;r`used]; out]}
 
@@ -162,8 +162,8 @@
 .qpipe.transform.markout_routes.single_refs:{[fr;lg;pr1;r0]
     b1:.qpipe.transform.markout_core.leg_books[pr1;lg;fr`t1;fr`clock];
     s1:.qpipe.transform.markout_routes.chain_sides[b1`same];
-    `ref0`ref1`any0`any1`bk0`bk1`crossed0`crossed1!(r0`ref0;.qpipe.transform.markout_core.chain_mid[b1`same];
-        r0`any0;.qpipe.transform.markout_core.chain_mid[b1`any];r0`bk0;b1`same;r0`crossed0;.qpipe.transform.markout_routes.crossed[s1`bid;s1`ask])}
+    `ref0`ref1`any0`any1`bk0`bk1`crossed0`crossed1`bid0`ask0!(r0`ref0;.qpipe.transform.markout_core.chain_mid[b1`same];
+        r0`any0;.qpipe.transform.markout_core.chain_mid[b1`any];r0`bk0;b1`same;r0`crossed0;.qpipe.transform.markout_routes.crossed[s1`bid;s1`ask];r0`bid0;r0`ask0)}
 
 / Private: one route's two sides at an instant, `same` and `any`, in the instrument's own quote currency: the chain of
 / the route's legs, times the conversion of the route's unit to that quote currency (rate of the unit over rate of the
@@ -225,8 +225,8 @@
 / @private
 .qpipe.transform.markout_routes.routed_refs:{[domain;spec;tob;fr;pr1;r0]
     r1:.qpipe.transform.markout_routes.route_refs[domain;spec;tob;fr;pr1;fr`t1;r0`used0];
-    `ref0`ref1`any0`any1`bk0`bk1`crossed0`crossed1!(r0`ref0;(r1`same)`mid;r0`any0;(r1`any)`mid;r0`bk0;r1`books;
-        r0`crossed0;.qpipe.transform.markout_routes.crossed[(r1`same)`bid;(r1`same)`ask])}
+    `ref0`ref1`any0`any1`bk0`bk1`crossed0`crossed1`bid0`ask0!(r0`ref0;(r1`same)`mid;r0`any0;(r1`any)`mid;r0`bk0;r1`books;
+        r0`crossed0;.qpipe.transform.markout_routes.crossed[(r1`same)`bid;(r1`same)`ask];r0`bid0;r0`ask0)}
 
 / How long after the last instant a leg is needed at a window is still recent enough for a stale leg to be a recorder
 / that has not caught up rather than a pair that stopped quoting (#3570). Past it, a leg with no current book is a

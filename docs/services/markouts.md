@@ -32,6 +32,14 @@ from the fill to the reference at the fill).
   row is still priced and its status unchanged: a caveat, not a disposition. The
   fill's reference is the book strictly before it, never one stamped at the
   fill's own nanosecond.
+- **Three measures without the spread (#3135, #3136, #3137).** `markout_mid` is
+  the move from the mid at the fill to the horizon's mid, `markout_spread` the
+  `total` move in half-spreads at the fill (-1 is exactly the half-spread paid),
+  and `markout_vol` the move over the volatility of the mid before the fill -
+  null unless the job's spec sets `vol_lookback`. `measure_status` says why one
+  is null: `no_spread` for a zero or crossed spread, `thin_vol` for a lookback
+  with too few priced returns. See the
+  [contract](../architecture/markout-contract.md#core-columns).
 - **Basis points, and the fee.**
   `markout_bps = side x 10000 x (ref - price) / price`, positive when the market
   moved in your favour. `fee_quote` is the fill's fee in the quote currency (a

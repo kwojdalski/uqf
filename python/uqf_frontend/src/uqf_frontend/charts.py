@@ -375,20 +375,38 @@ def _markout_read(sources: Sources, p: MarkoutParams) -> Read:
         ["venue", "horizon", "kind", measure],
         # the fills' own time: a markout row is stamped `time` = fill + horizon, so a window on
         # it shifts each curve point by its horizon and cuts the furthest horizons off (#3102)
-        filters + _time_filters(p.range_from, p.range_to, "source_time"),
+        filters + _time_filters(p.range_from, p.range_to, "source_time") + _markout_time_bounds(p),
         p.tier,
     )
     return Read({"markout": frame}, truncated=cut is not None, notes=[cut] if cut else [])
 
 
-#: Said beside a curve over a window the caller gave, empty or not (FRONT2-4): the gateway
-#: windows every read on `time` - a markout row's fill + horizon - by the query
-#: policy's span, and a horizon may be negative, so no `time` bound can be derived
-#: from `source_time` here. Fills older than that span cannot be charted yet.
+#: How long after its fill a markout row can be stamped: a row's `time` is the fill plus the
+#: job's furthest horizon, and every shipped grid ends within a minute. The bound the chart puts
+#: on `time` for a window of fills (#3589).
+_MARKOUT_REACH = dt.timedelta(hours=1)
+
+
+def _markout_time_bounds(p: MarkoutParams) -> list[tuple[str, str, Any]]:
+    """Bounds on `time` for a window of fills, so the gateway reads that window and not the
+    latest span of the policy (#3589). `time` is the fill plus the furthest horizon, never
+    before the fill, so `time >= range_from` loses nothing; the end is `range_to` plus
+    _MARKOUT_REACH. The rows are still selected by `source_time`: these only say where the
+    gateway looks."""
+    out: list[tuple[str, str, Any]] = []
+    if p.range_from:
+        out.append(("time", "ge", p.range_from))
+    if p.range_to:
+        end = dt.datetime.fromisoformat(p.range_to) + _MARKOUT_REACH
+        out.append(("time", "lt", end.isoformat()))
+    return out
+
+
+#: Said beside a curve over a window with an end and no start: the gateway then reads the
+#: policy's span back from that end, so fills before it are not reached.
 _OLD_FILLS = [
-    "markout reads are windowed on time (fill + horizon) by the query policy's span: "
-    "fills older than that span are not reached by this chart, so a window reaching past it "
-    "is drawn from its recent part alone"
+    "no start was given, so the gateway reads the policy's span back from the end: "
+    "fills older than that are not reached by this chart"
 ]
 
 
@@ -402,7 +420,10 @@ def _markout_build(read: Read, p: MarkoutParams, cap: int) -> Built:
         yaxis={"title": {"text": f"mean markout ({unit})"}},
     )
     if frame.is_empty():
-        notes = ["no markout rows in this window", *(_OLD_FILLS if p.range_from else [])]
+        notes = [
+            "no markout rows in this window",
+            *(_OLD_FILLS if p.range_to and not p.range_from else []),
+        ]
         return Built(fig, 0, notes=notes)
     horizon = pl.col("horizon")
     if isinstance(frame.schema["horizon"], pl.Duration):
@@ -441,8 +462,7 @@ def _markout_build(read: Read, p: MarkoutParams, cap: int) -> Built:
         points += curve.height
         shown += 1
     notes = [f"{dropped} venue(s) left out to stay under {cap} points"] if dropped else []
-    # a window past the policy span draws its recent part alone and looks whole (FRONT2-4)
-    notes += _OLD_FILLS if p.range_from else []
+    notes += _OLD_FILLS if p.range_to and not p.range_from else []
     return Built(fig, points, truncated=bool(dropped), notes=notes)
 
 

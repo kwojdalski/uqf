@@ -231,7 +231,7 @@
 / markout_303f79d7f4a4572d is the id of the job spec under contract_version 3 (#3476, #3477; was markout_72054757aedb06ab under version 2, markout_12a851c81274afdd under
 / version 1, the id it had on master before #3052). The id moves with the contract, not with an optional key.
 .qt.qpipe.transform.crypto_markout.routes.test_the_shipped_specs_config_id_has_not_moved:{[t]
-    .qunit.assertEquals[.qpipe.transform.crypto_markout_outputs.config_id;`markout_303f79d7f4a4572d;"the id the job spec had before the optional keys"];
+    .qunit.assertEquals[.qpipe.transform.crypto_markout_outputs.config_id;`markout_f2eda6ca38ac2f06;"the id the job spec has under contract 4: no optional key, no vol_lookback, none recorded"];
     c:.qpipe.transform.config_markout.content[.qpipe.transform.crypto_markout.domain;.qpipe.transform.crypto_markout_outputs.job_spec];
     .qunit.assertEquals[c`domain_spec;(`symbol$())!();"no optional key stated, none recorded"];
     s:.qpipe.transform.crypto_markout_outputs.job_spec,(enlist `quote_group)!enlist `USDT`USD;

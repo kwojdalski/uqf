@@ -44,7 +44,7 @@
 / The contract version (open question 5 of the markout contract: a long starting at 1,
 / apart from FX's own `version`). A change to anything the contract fixes bumps it.
 / A row does not carry it: the snapshot its config_id names does.
-.qpipe.transform.config_markout.contract_version:3
+.qpipe.transform.config_markout.contract_version:4
 
 / The revision of the core's calculation: bumped by a change to how the core scores
 / that the contract's columns do not show - a formula, a status rule, the order of
@@ -81,6 +81,8 @@
     / scored against another reference can never share a config_id with one scored against the default.
     / A reference policy (#2996) is recorded in full the same way: its canonical rules and the definition each prices
     / with, so a row's rule at t0 and t1 is re-derived from the snapshot (reference_rules) rather than stored on it.
+    / vol_lookback changes what a row holds (markout_vol), so a spec that sets it is another configuration; one that does not keeps its id
+    base:$[`vol_lookback in key spec; base,enlist[`vol_lookback]!enlist spec`vol_lookback; base];
     ref:$[`reference in key spec; spec`reference; .qetl.reference.default];
     $[ref~.qetl.reference.default; base;
       .qetl.reference.policy.is ref; base,enlist[`reference]!enlist .qetl.reference.policy.describe ref;
