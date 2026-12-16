@@ -142,8 +142,12 @@ def detach(
     host: Host | None = None,
     state_dir: Path | None = None,
     dry_run: bool = False,
+    forget: frozenset[str] = frozenset(),
 ) -> DetachResult:
     """Stop the publisher and reverse what is safe to reverse.
+
+    `forget` names consumers removed from the stack for good: their users ledger is not left
+    (they are gone), and only when discovery no longer lists them (retain.leave).
 
     `dry_run` runs each process's own removal checks and changes nothing, not even the publisher.
     """
@@ -159,6 +163,12 @@ def detach(
         m = Manifest.load(att.name, state_dir)
         if m.state in ("rolled_back", "detached"):
             return DetachResult("already", retained=[f"{att.name} is already {m.state}"])
+        unused = forget - {o.process for o in m.operations if o.ownership == SHARED}
+        if unused:
+            raise AttachmentError(
+                f"--forget-consumer {', '.join(sorted(unused))}: {att.name} is not a user of a "
+                "table on that process, so there is nothing to forget"
+            )
         result = DetachResult("refused", dry_run=dry_run)
         if not dry_run:
             result.publisher_stopped = stop_publisher(att, publisher)
@@ -171,7 +181,7 @@ def detach(
             # Checked here, removed only once the detach is known to go ahead (#2911).
             if not _unregister(m, result, previous, dry_run, check=True):
                 return result
-            return _reverse(att, ipc, m, result, host, previous, dry_run, state_dir)
+            return _reverse(att, ipc, m, result, host, previous, dry_run, state_dir, forget)
         except IpcError as exc:
             raise AttachmentError(interrupted(att, m, str(exc), dry_run)) from None
         except AttachmentError as exc:
@@ -213,6 +223,7 @@ def _reverse(
     previous: str,
     dry_run: bool,
     state_dir: Path | None = None,
+    forget: frozenset[str] = frozenset(),
 ) -> DetachResult:
     result.interrupted = True
     obs, structural = observe(att, ipc)
@@ -239,7 +250,7 @@ def _reverse(
         if not (dry_run or _unregister(m, result, previous, dry_run)):
             result.interrupted = False
             return result
-        return retain.retain(att, ipc, procs, m, result, obs)
+        return retain.retain(att, ipc, procs, m, result, obs, forget)
     ours = plant_ours(obs, m)
     result.blockers = (
         unknown
@@ -260,7 +271,7 @@ def _reverse(
         return result
     result.interrupted = False  # _rollback reports its own failures, and sets its own state
     backups = config.directory(att.name, state_dir) / "backups"
-    return _rollback(att, ipc, procs, m, result, ours, obs, backups)
+    return _rollback(att, ipc, procs, m, result, ours, obs, backups, forget)
 
 
 def _refuse(
@@ -287,6 +298,7 @@ def _rollback(
     ours: set[str],
     obs: Observation | None = None,
     backups: Path | None = None,
+    forget: frozenset[str] = frozenset(),
 ) -> DetachResult:
     m.set_state("detaching", "pre-publication rollback")
     try:
@@ -298,9 +310,17 @@ def _rollback(
             elif op.op in BLOCKS and op.ownership in (CREATED, SHARED):
                 result.steps.append(retain.unblock(att, m, op, ipc, procs))
             elif op.ownership == SHARED:
-                retain.leave(ipc, procs, m, op, retain.listed(obs))
-                m.finish(op, REVERTED, note="no longer a user of the table")
-                result.steps.append(Step("ledger_leave", op.process, op.table, "left", ""))
+                forgot = retain.leave(ipc, procs, m, op, retain.listed(obs), forget)
+                m.finish(
+                    op,
+                    REVERTED,
+                    note=retain.FORGOTTEN if forgot else "no longer a user of the table",
+                )
+                result.steps.append(
+                    Step(
+                        "ledger_leave", op.process, op.table, "forgotten" if forgot else "left", ""
+                    )
+                )
             elif op.ownership == CREATED:
                 if op.process not in procs:
                     raise AttachmentError(f"{op.process} cannot be reached to remove {op.table}")
