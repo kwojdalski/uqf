@@ -361,7 +361,8 @@
 / (tests/q/read_checkpoint.q and friends) pull in materialisation.q alone. Without
 / the wrapper, staging a completion in one of those would fail on a missing
 / namespace rather than record a run-less materialisation, which is the
-/ honest outcome there.
+/ honest outcome there. Kept on purpose (#3568): run.q holds the run ledger and
+/ reads this file's, so a loader that wants the guard gone loads run.q, not this.
 / .
 / @[f;::;e] rather than .[f;();e]: applying a niladic through the dot form
 / passes no argument list q can match, and the error handler swallows the

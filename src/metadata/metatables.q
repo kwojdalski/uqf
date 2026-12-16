@@ -139,66 +139,6 @@
     retained:?[current;enlist(not;(in;spec`partition_col;enlist partitions));0b;()];
     retained,replacement};
 
-/ Private: reconcile one date against the current coverage claims.
-/ A window counts towards a date only when it lies wholly inside that day; one
-/ that crosses midnight cannot be split, so its rows cannot be attributed.
-/ @private
-.qf.util.reconcile_date:{[claims;observed;day]
-    start:`timestamp$day;
-    end:`timestamp$day+1;
-    inside:`range_from xasc select from claims where range_from>=start, range_to<=end;
-    crossing:select from claims where range_from<end, range_to>start,
-        not (range_from>=start) and range_to<=end;
-    overlapping:any (1_inside`range_from)<-1_maxs inside`range_to;
-    published:`long$sum inside`rows_published;
-    seen:0^observed day;
-    status:$[(count crossing) or overlapping;`ambiguous;
-        0=count inside;`unrecorded;
-        seen=published;`match;
-        `mismatch];
-    `date`observed`published`windows`fully_covered`status!
-        (day;seen;published;count inside;
-         0=count .qetl.coverage.gaps[start;end;select range_from,range_to from claims];
-         status)};
-
-/ Compare observed row counts with the rows the ETL coverage ledger says it published.
-/ Read-only: neither the metatable nor the ledger is changed. Only current
-/ claims count; superseded ones are ignored. Meaningful only when bounded
-/ workers are the dataset's sole writer: rows that arrive another way (a live
-/ feed, a manual load) show up as a mismatch, which is the point.
-/ Status per date:
-/   match       observed rows equal the rows the date's windows published
-/   mismatch    they differ - rows lost, duplicated, or written outside the ledger
-/   unrecorded  no window claims this date; there is nothing to compare against
-/   ambiguous   a window crosses midnight, or two current windows overlap, so the
-/               published total for the date cannot be stated
-/ fully_covered says whether the claims cover the whole day; a mismatch on a
-/ partly covered day may only mean the rest of the day came from elsewhere.
-/ @param metatable unkeyed collect result with date and rows columns, already
-/   restricted to the slice that the coverage partition describes
-/ @param dates explicit nonempty date vector; a date with no rows in the
-/   metatable counts as zero observed rows, as a grouped empty slice does
-/ @param ds coverage dataset name
-/ @param part coverage partition, or ` for an unpartitioned dataset
-/ @param version source release the claims were recorded under
-/ @return table of date, observed, published, windows, fully_covered, status
-/ @throws malformed metatable or dates, or the coverage ledger is not loaded
-/ @eg .qf.util.reconcile[stored;2026.09.01 2026.09.02;`trade;`;`v1]
-.qf.util.reconcile:{[metatable;dates;ds;part;version]
-    if[not 98h=type metatable;'"metatables: metatable must be an unkeyed table"];
-    if[not all `date`rows in cols metatable;
-        '"metatables: reconcile needs a date-partitioned metatable with a rows count"];
-    if[not 7h=type metatable`rows;'"metatables: rows must be a long count"];
-    if[not 14h=type dates;'"metatables: reconcile dates must be a date vector"];
-    if[0=count dates;'"metatables: explicit nonempty dates required"];
-    if[any null dates;'"metatables: null dates are not allowed"];
-    if[not `history in key `.qetl.coverage;
-        '"metatables: reconcile needs src/etl/core/materialisation.q loaded"];
-    claims:select range_from,range_to,rows_published from .qetl.coverage.history[ds;part;version]
-        where superseded_at=.qetl.coverage.still_current;
-    observed:exec sum rows by date from metatable;
-    .qf.util.reconcile_date[claims;observed;]each distinct dates};
-
 / Private: temporal bounds preserve typed nulls for empty/all-null slices.
 / @private
 .qf.util.time_bound:{[direction;values]

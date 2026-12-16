@@ -22,6 +22,16 @@
 / .
 / What a lock's holder records beside its pid is here too (op, holder_op): the operation a waiter is told it
 / waits for.
+/ .
+/ The holder's name is read through process_name.q, loaded here when absent (log.q does the same): it has no
+/ dependencies, so a loader that never loads run.q still names itself and nothing guards the read (#3568).
+
+if[not @[{get x; 1b}; `.qetl.run.proc_name; {[e] 0b}];
+    {[]
+        c:(getenv[`UQF_ROOT],"/src/etl/core/process_name.q";"src/etl/core/process_name.q";"process_name.q");
+        f:c where not ()~/:key each hsym each `$c;
+        if[0=count f; '"lock_wait.q: no src/etl/core/process_name.q to name the process with - load src/init.q first, or set UQF_ROOT"];
+        system"l ",first f}[]];
 
 \d .
 
@@ -46,7 +56,7 @@
 / @eg .qetl.job.bounded.state.holder_op[]
 .qetl.job.bounded.state.holder_op:{[]
     if[count .qetl.job.bounded.state.op; :.qetl.job.bounded.state.op];
-    n:@[{.qetl.run.proc_name[]};::;`];
+    n:.qetl.run.proc_name[];
     $[(-11h=type n) and not null n; string n; string .z.f]}
 
 / One step of take_lock_at's wait: report it when it is due, and return the wait's state.

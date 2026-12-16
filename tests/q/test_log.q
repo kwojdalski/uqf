@@ -399,14 +399,17 @@
     ![`.lg;();0b;`l`outmap`pubmap];
     .qunit.assertEquals[got;(`etl;`attached_backfill;`lifecycle);"outside TorQ the runner's own name, set once"]};
 
+/ A child q that loads log.q alone, as housekeeping and the replay scripts do: process_name.q comes with it, so the
+/ process is named without run.q and nothing is trapped (#2808, #3568).
 .qt.qetl.log.test_a_process_without_run_q_falls_back_to_the_runner_name:{[t]
-    keep:(.qetl.run.proc_name;.qetl.log.standalone_name);
-    ![`.qetl.run;();0b;enlist `proc_name];
-    .qetl.log.set_process`housekeeping_like;
-    got:@[.qetl.log.process;::;{[e] `$"threw: ",e}];
-    `.qetl.run.proc_name set keep 0; .qetl.log.set_process keep 1;
-    .qunit.assertEquals[got;`housekeeping_like;
-        "housekeeping loads log.q without run.q: an undefined proc_name falls back, never throws (#2808)"]};
+    dir:first system "mktemp -d";
+    f:dir,"/child.q";
+    (hsym `$f) 0: ("\\l src/etl/core/log.q";".qetl.log.set_process`housekeeping_like;";
+        "-1 string .qetl.log.process[];";"-1 raze string key `.qetl.run;";"exit 0");
+    out:system "(",(first .z.X)," ",f," -q </dev/null 2>&1)";
+    system "rm -rf ",dir;
+    .qunit.assertEquals[out;("housekeeping_like";"proc_name");
+        "log.q alone names the process through process_name.q, no run.q and no throw"]};
 
 .qt.qetl.log.test_a_worker_name_is_never_the_process:{[t]
     .qt.qetl.log.torq_stub[];

@@ -95,7 +95,7 @@ if[not ()~key ` sv dst_root,`par.txt; fail "the target is a segmented HDB (par.t
 / is found from any working directory.
 script_dir:{[f] $[0=count i:where "/"=f; ""; (1+last i)#f]} string .z.f;
 / io_hdb_staging.q too: each table is staged beside the target and swapped in.
-lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"lock_wait.q";"io_hdb.q";"io_hdb_staging.q";"io_hdb_claims.q");
+lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"process_name.q";"lock_wait.q";"io_hdb.q";"io_hdb_staging.q";"io_hdb_claims.q");
 if[count gone:lock_modules where ()~/:key each lock_modules; fail "no ",(1_string first gone)," - the write lock and the staging need it"];
 {load_file 1_string x} each lock_modules;
 holder:.Q.opt[.z.x]`holder;

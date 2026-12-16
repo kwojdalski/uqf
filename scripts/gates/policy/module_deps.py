@@ -232,13 +232,7 @@ ETL_NAMESPACES = (".qetl", ".qpipe", ".qtorq")
 
 #: Library references into the ETL kept on purpose: (file, namespace prefix) ->
 #: why. Any other is refused, and an entry nothing makes any more is reported.
-LIBRARY_ETL_REFS = {
-    ("src/metadata/metatables.q", ".qetl.coverage"): (
-        "reconcile compares a metatable with the coverage ledger's claims, and refuses "
-        "by name when materialisation.q is not loaded; moving reconcile into src/etl or "
-        "taking the claims as an argument is the open design call (#3201 QUANT2-13)"
-    ),
-}
+LIBRARY_ETL_REFS: dict[tuple[str, str], str] = {}
 
 _ETL_REF = re.compile(r"(?<![\w.])(\.(?:qetl|qpipe|qtorq)(?:\.[A-Za-z_]\w*)?)")
 

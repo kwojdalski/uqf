@@ -87,7 +87,7 @@
 
 .qt.qf.util.metatables.reconciled:{[dates]
     observed:.qf.util.collect[.qt.qf.util.metatables.spec[enlist`sym;()!()];dates];
-    `date xkey .qf.util.reconcile[observed;dates;`trade;`;`v1]};
+    `date xkey .qetl.coverage.reconcile[observed;dates;`trade;`;`v1]};
 
 .qt.qf.util.metatables.test_reconcile_matches_mismatches_and_unrecorded_dates:{[t]
     current:.qetl.coverage.still_current;
@@ -125,10 +125,10 @@
 .qt.qf.util.metatables.test_reconcile_rejects_malformed_requests:{[t]
     .qt.qf.util.metatables.ledger ();
     observed:.qf.util.collect[.qt.qf.util.metatables.spec[`symbol$();()!()];enlist 2026.09.01];
-    .qunit.assertThrows[.qf.util.reconcile[observed;;`trade;`;`v1];`date$();"*nonempty dates*";"no implicit dates"];
-    .qunit.assertThrows[.qf.util.reconcile[observed;;`trade;`;`v1];enlist 0Nd;"*null dates*";"null date"];
-    .qunit.assertThrows[.qf.util.reconcile[observed;;`trade;`;`v1];enlist 1j;"*date vector*";"wrong type"];
-    .qunit.assertThrows[.qf.util.reconcile[;enlist 2026.09.01;`trade;`;`v1];delete rows from observed;"*rows count*";"rows column required"]};
+    .qunit.assertThrows[.qetl.coverage.reconcile[observed;;`trade;`;`v1];`date$();"*nonempty dates*";"no implicit dates"];
+    .qunit.assertThrows[.qetl.coverage.reconcile[observed;;`trade;`;`v1];enlist 0Nd;"*null dates*";"null date"];
+    .qunit.assertThrows[.qetl.coverage.reconcile[observed;;`trade;`;`v1];enlist 1j;"*date vector*";"wrong type"];
+    .qunit.assertThrows[.qetl.coverage.reconcile[;enlist 2026.09.01;`trade;`;`v1];delete rows from observed;"*rows count*";"rows column required"]};
 
 .qt.qf.util.metatables.test_failed_refresh_leaves_prior_table_unchanged:{[t]
     definition:.qt.qf.util.metatables.spec[`symbol$();()!()];

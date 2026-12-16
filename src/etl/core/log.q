@@ -72,6 +72,15 @@ if[not @[{get x; 1b}; `.qf.util.full; {[e] 0b}];
     if[0=count found; '"log.q: no src/foundation/render.q to render fields with - load src/init.q first, or set UQF_ROOT"];
     system"l ",first found];
 
+/ The process name, likewise: .qetl.run.proc_name has no dependencies (process_name.q), so a loader without run.q gets
+/ it here and .qetl.log.process reads it unguarded (#3568).
+if[not @[{get x; 1b}; `.qetl.run.proc_name; {[e] 0b}];
+    {[]
+        c:(getenv[`UQF_ROOT],"/src/etl/core/process_name.q";"src/etl/core/process_name.q";"process_name.q");
+        f:c where not ()~/:key each hsym each `$c;
+        if[0=count f; '"log.q: no src/etl/core/process_name.q to name the process with - load src/init.q first, or set UQF_ROOT"];
+        system"l ",first f}[]];
+
 \d .
 
 / Level names, in severity order - the full words, and the only five a log
@@ -221,12 +230,11 @@ if[not @[{get x; 1b}; `.qf.util.full; {[e] 0b}];
 
 / The process a record is attributed to: TorQ's procname when there is one
 / (.qetl.run.proc_name, the one read of it in src/), else the runner's name.
-/ The name is read inside the trapped lambda: as @'s own argument it would be
-/ evaluated before the trap, and throw in a process without run.q (#2808).
+/ A process that loads this file alone gets .qetl.run.proc_name from process_name.q above (#2808, #3568).
 / @return a symbol
 / @eg .qetl.log.process[]
 .qetl.log.process:{[]
-    n:@[{.qetl.run.proc_name[]};::;{[e] `}];
+    n:.qetl.run.proc_name[];
     if[not null n; :n];
     if[not null .qetl.log.standalone_name; :.qetl.log.standalone_name];
     f:string @[value;`.z.f;`];
