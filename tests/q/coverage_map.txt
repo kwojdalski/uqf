@@ -924,7 +924,7 @@ src/etl/core/metrics.q	.qetl.metrics.inc	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.inc_item	test_bounded_metrics.q,test_markout_core.q,test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.total	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.beat	test_metrics.q
-src/etl/core/metrics.q	.qetl.metrics.pulse	test_metrics.q
+src/etl/core/metrics.q	.qetl.metrics.touch	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.beat_ok	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.check_job	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.deadline_ok	test_metrics.q

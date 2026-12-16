@@ -1001,7 +1001,6 @@ qetl.metrics,kind_of,function,2,jb nm
 qetl.metrics,period,value,,
 qetl.metrics,progress,function,1,rows
 qetl.metrics,progress_empty,table,,
-qetl.metrics,pulse,function,1,jb
 qetl.metrics,registry,dict,,
 qetl.metrics,run_id,value,,
 qetl.metrics,sink,value,,
@@ -1010,6 +1009,7 @@ qetl.metrics,stale_after,value,,
 qetl.metrics,state,dict,,
 qetl.metrics,stream,function,4,jb what n lag
 qetl.metrics,total,function,1,nm
+qetl.metrics,touch,function,1,jb
 qetl.once,codes,dict,,
 qetl.once,conclude,function,6,ctx outcome reason units rows detail
 qetl.once,context,function,3,instance job kind
