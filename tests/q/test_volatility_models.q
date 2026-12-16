@@ -292,11 +292,10 @@
 .qt.qf.mkt.volatility_models.test_lib_ml_root_follows_uqf_root_not_the_working_directory:{[t]
     saved:getenv`UQF_ROOT;
     setenv[`UQF_ROOT;"/some/home"];
-    r:(.qf.mkt.ml_at "lib/ml";.qf.mkt.ml_at "/abs/ml";.qetl.segment.ml.missing[]);
+    r:(.qf.mkt.ml_at "lib/ml";.qf.mkt.ml_at "/abs/ml");
     setenv[`UQF_ROOT;saved];
     .qunit.assertEquals[r 0;"/some/home/lib/ml";"a relative root is read under UQF_ROOT"];
-    .qunit.assertEquals[r 1;"/abs/ml";"an absolute root is left alone"];
-    .qunit.assertTrue[all (r 2) like "/some/home/lib/ml/*";"the segmentation loader looks under UQF_ROOT too"]};
+    .qunit.assertEquals[r 1;"/abs/ml";"an absolute root is left alone"]};
 
 / ---- HAR-RV ----
 

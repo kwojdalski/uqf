@@ -29,7 +29,6 @@ from uqs.deploy.config import Config, DeployError, make_config, redact
 from uqs.deploy.preflight import PREFLIGHT
 from uqs.deploy.remote import Remote, q
 from uqs.deploy.report import render
-from uqs.deploy.selection import started_by
 from uqs.deploy.stages import Deployment
 from uqs.interpreter import q_interpreter
 
@@ -85,7 +84,7 @@ class FakeRemote:
         for marker, result in self.rules.items():
             if marker in script:
                 return result
-        return _done()
+        return capture.profile_answer(script) or _done()
 
     def put(self, local: Path, remote_path: str, timeout: int, stage: str) -> None:
         self.puts.append(remote_path)
@@ -292,8 +291,6 @@ def _members(*procs):
 _HEALTHY = {
     "uv python find": _done(SERVER + "data=present\n"),
     "deploy/smoke.q": _done("DEPLOY_SMOKE_OK\n"),
-    # the release's own uqs resolves the profile (#3578)
-    "uqs profile show": _members(*started_by("essential", [])),
     # a server with no HDB yet: nothing for the release's `uqs data check` to judge (#870)
     "uqs data check": _done('{"hdb": "/data/hdb", "present": false}\n'),
     "--ports-free": _done(json.dumps({"busy": {}}) + "\n" + verify.OK_MARKER + "\n"),
@@ -1285,10 +1282,10 @@ def _verdicts(**jobs: str) -> subprocess.CompletedProcess:
 
 
 def _soaked(tmp_path, monkeypatch, verdicts):
-    from uqs.deploy import stages
+    from uqs.deploy import soak
 
     slept: list[float] = []
-    monkeypatch.setattr(stages.time, "sleep", slept.append)
+    monkeypatch.setattr(soak.time, "sleep", slept.append)
     rules = {
         "uqs deploy verify --profile": _verified(True),
         "date +%s": _done("1800000000\n"),
@@ -1320,9 +1317,9 @@ def test_a_job_failing_or_silent_after_the_soak_rolls_back_before_activation(
 
 
 def test_without_soak_there_is_no_wait(tmp_path, monkeypatch):
-    from uqs.deploy import stages
+    from uqs.deploy import soak
 
-    monkeypatch.setattr(stages.time, "sleep", lambda s: pytest.fail("slept"))
+    monkeypatch.setattr(soak.time, "sleep", lambda s: pytest.fail("slept"))
     _, remote, report = _run(tmp_path, {"uqs deploy verify --profile": _verified(True)})
     assert report["soak"] is None and not any(st == "soak" for st, _ in remote.scripts)
 
