@@ -43,6 +43,7 @@ exit 0
 #: wait reports, the lock's path and the claims it waits out, all under src/, which a release ships.
 LOCK_MODULES = (
     "src/etl/core/backfill_state.q",
+    "src/etl/core/process_name.q",
     "src/etl/core/lock_wait.q",
     "src/etl/core/io_hdb.q",
     "src/etl/core/io_hdb_staging.q",
