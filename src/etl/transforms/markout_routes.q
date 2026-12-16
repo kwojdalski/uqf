@@ -69,6 +69,22 @@
     own:enlist each r`quote_ccy;
     $[`route_unit in cols r; {x except `} each distinct each own,'r`route_unit; own]}
 
+/ The books a fill can be priced from ALTERNATIVELY, for a live job's readiness (#3572): where the domain resolves several
+/ routes for it (a crypto quote group), one list per route - its legs and the conversion legs of its unit - and the fill is
+/ ready once any one list is covered. A fill with a single route, or none usable, has no alternatives: its legs are all required.
+/ @param domain the domain dictionary
+/ @param spec the spec
+/ @param pending the executions
+/ @return per execution, a list of symbol lists (empty when it has no alternatives)
+/ @eg .qpipe.transform.markout_routes.alternatives_of[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] sym:enlist `USDJPY)]  ->  enlist ()
+.qpipe.transform.markout_routes.alternatives_of:{[domain;spec;pending]
+    spec:.qpipe.transform.markout_core.validate[domain;spec];
+    r:.qpipe.transform.markout_routes.resolution_rows[domain;spec;pending];
+    if[not `routes in cols r; :(count r)#enlist ()];
+    rt:spec`rates;
+    conv:{[rt;rep;u] $[null u; `symbol$(); 1_ .qpipe.transform.markout_core.market_rate[rt;rep;u]]}[rt;spec`report_ccy];
+    {[conv;usable;routes;units] $[usable and 1<count routes; {[conv;l;u] distinct l,conv u}[conv]'[routes;units]; ()]}[conv]'[r`usable;r`routes;r`route_unit]}
+
 / The two sides of a chain of oriented legs, before the mid: the product of the bids and the product of the asks
 / (cbid and cask where a leg has them, as chain_mid). chain_mid is half their sum.
 / @param books a list of tables bid, ask and optionally cbid, cask, one per leg

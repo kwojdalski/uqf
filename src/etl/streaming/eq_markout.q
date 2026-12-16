@@ -55,6 +55,12 @@
 / @eg .qpipe.job.eq_markout.keep[([] sym:`AAPL`AAPL; source:`XNAS`a)]  ->  10b
 .qpipe.job.eq_markout.keep:{[x] .qpipe.transform.eq_markout_outputs.keep x}
 
+/ Each pending fill's close: the latest instant its horizons are read at, which readiness waits for (#3573).
+/ @param pending the pending executions
+/ @return a timestamp per fill
+/ @eg .qpipe.job.eq_markout.closes[([] source_time:enlist 2035.03.12D13:30:01; sym:enlist `AAPL)]  ->  enlist 2035.03.12D20:00:00
+.qpipe.job.eq_markout.closes:{[pending] .qpipe.transform.eq_markout_outputs.closes pending}
+
 / Each pending fill's legs: the reference keys readiness waits on.
 / @param pending the pending executions
 / @return a list of symbol lists
@@ -71,6 +77,7 @@
     (`outputs;enlist `eq_markout);
     (`horizon;.qpipe.transform.eq_markout_outputs.wait[]);
     (`legs;.qpipe.job.eq_markout.legs);
+    (`closes;.qpipe.job.eq_markout.closes);
     (`lookback;.qpipe.transform.eq_markout_outputs.lookback[]);
     (`max_age;(.qpipe.transform.eq_markout_outputs.job_spec)`max_age);
     (`remember;.qpipe.transform.eq_markout_outputs.remember);

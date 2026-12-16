@@ -153,11 +153,176 @@ single-pair behaviour above, and the shipped spec's `config_id` is unchanged.
   them gone quiet at the horizon, or a member that quotes while its conversion
   rate is missing, leaves the row `unavailable` rather than moving the reference
   ([markout contract](../architecture/markout-contract.md#resolver-contract),
-  #3144). Live, readiness waits for the book of EVERY member: a member that
-  never quotes holds the fill until `expire_after`, when it is scored on the
-  books held - the rows the twin gives - and recorded in `expired`. Waiting on
-  any one member needs `legs` to name alternatives, which the horizon kind
-  cannot declare yet (#3170).
+  #3144). Live, readiness waits for ANY ONE member: the job declares each
+  member's pair (with the rate legs of its quote) as an alternative (`any_of`,
+  #3572), so a member that never quotes does not hold the fill. The price is
+  that the fill is scored on the books held once the first member has answered:
+  a slower member's book still in flight is not in the row, where the bounded
+  twin, which sees every book, would use it. A fill no member answers is held
+  until `expire_after`, then scored on what is held and recorded in `expired`.
+
+Both are exercised by `tests/q/test_crypto_markout_routes.q` and section 9 of
+the notebook `scripts/examples/notebooks/04_markouts.qnb`. The keys are set in
+`.qpipe.transform.crypto_markout_outputs.job_spec`, the one spec both datasets
+and their twins read: one edit, and a new configuration snapshot.
+
+## `eq_markout1`
+
+`eq_markout1` (`src/etl/streaming/eq_markout.q`) is the same job over the equity
+domain (`src/etl/transforms/eq_domain.q`, #1981). It scores the fills of the
+equity venues among the canonical `executions` (`XNAS`, named once in
+`.qetl.venue`, `src/etl/core/venue_market.q`, which says which market every
+venue is, #2650) against the equity venues' books in `market_data`, and
+publishes `eq_markout` in the contract's long layout: a row per fill, horizon
+(5s, 30s and 1min) and component (`total`, and `execution`). The FX and crypto
+fills of the same table are not kept: the equity domain prices any symbol, so
+the venue is what tells a fill's dataset.
+
+- **The reference is the mid of the venue's book.** At `source_time + horizon`
+  the latest top of book counts unless it is more than a minute old (`max_age`).
+  A minute, not the five seconds FX and crypto use: an equity touch can sit
+  unchanged for far longer than a currency pair's, and a limit tighter than the
+  quiet periods would turn them into holes.
+- **Basis points.** `markout_bps = 10000 x move / price`, positive when the
+  market moved in your favour. The fill's commission is not netted: no rule for
+  turning a per-share or per-order fee into a share of notional is declared yet.
+- **A horizon past the close is read at the close (#3573).** The spec's sessions
+  are the US regular session (09:30 to 16:00 New York, as UTC instants, daylight
+  time included; 13:00 on the day after Thanksgiving, Christmas Eve and 3 July)
+  for every NYSE trading day of 2026 to 2028, and by the same rule outside it. A
+  horizon that falls after its session's close, or on it, is scored on the last
+  book at or before the close (the `max_age` limit applies as at any instant),
+  never on the next open's book: the move to that is an overnight gap, not
+  execution quality. This is the equity domain's `cap` hook, one function
+  (`.qpipe.transform.eq_markout_outputs.cap`) that the bounded twin's frame and
+  the live job's readiness (`closes`) both call, so they agree. It is a change
+  of value: before it, the rows across the close were `unavailable` with a null
+  move. A fill outside every session, or across a halt, is still `unavailable`.
+  Worked in `tests/q/test_hdb_eq_markout_backfill.q`: a META sell ten seconds
+  before the close is priced at 5s, 30s and 1min, the last two on the 20:59:54
+  book. Only a domain with a session calendar caps: FX and crypto are 24h and
+  nothing changes for them. Live, a capped fill is ready once the close and the
+  lateness have passed, on the books held, without waiting for a book at or
+  after the close (none is stamped there); `expire_after` still gives up on a
+  fill no rule makes ready, such as one whose symbol has no book. The twin's
+  window readiness (`complete_through`) is unchanged: the last window of a
+  session waits until books after it exist, a delay, not a different value. The
+  calendar skips NYSE holidays, has no extended hours and is data in the spec,
+  so a site with another declares its own.
+- **Both clocks are the venue's.** cryptorust's fills recorder sends the venue's
+  own time for each fill (`crypto_trades.source_time`, from the exchange's trade
+  time). The `executions` normalizer keeps it, on the `venue` clock, where there
+  is one, and falls back to the plant's receipt `time` on the `receipt` clock
+  where there is not (a row recorded before the column, or by a recorder that
+  predates it). The core scores a fill only against books on its own clock, so a
+  receipt-clock fill is a `clock_mismatch` row naming why, with no bps, instead
+  of a figure that mixes two clocks.
+- **USDT is declared worth 1 USD.** Amounts are reported in USD (the
+  configuration snapshot's `report_ccy`, #1999), through a fixed rate the spec
+  declares and every row marks (`rate_source` is `fixed`). A site with a
+  USDT-USD book declares it in the spec instead.
+
+A fill with no live book at a horizon keeps its row, with a null `ref_t1` and
+`markout_bps` and the status `unavailable`.
+
+The bounded twin, `hdb_crypto_markout_backfill1`, scores the HDB's `executions`
+and `market_data` with the same transform and writes the same table under the
+key `(venue, sym, fill_id, horizon, kind, step)`, replacing what the live job
+wrote for the window: the fills it never saw. For a fill delivered once, on time
+and with its books in order, the live row and the refilled row are the same row;
+[Where live and a refill differ](fx-markout.md#where-live-and-a-refill-differ)
+lists the rest, which every horizon job shares.
+
+It does not start with the stack. `uqs start --profile crypto` starts it with
+`cryptomock1`, `executions1` and `marketdata1`; next to cryptorust's real
+recorders, start it on its own.
+
+## `crypto_trade_markout1`
+
+`crypto_trade_markout1` (`src/etl/streaming/crypto_trade_markout.q`) is
+`crypto_markout1` over the market's own flow instead of our fills. It subscribes
+to `crypto_public_trades` - every trade a venue printed, with its aggressor -
+and `market_data`, and scores each trade at the crypto spec's horizons (1s and
+10s) against the best mid across venues, publishing the long layout onto
+`crypto_trade_markout`. The spec, core and domain are `crypto_markout1`'s;
+`src/etl/transforms/crypto_trade_markout_outputs.q` only reshapes a trade into
+the execution the core takes.
+
+What differs from a fill:
+
+- **The side is the aggressor.** `side` is +1 when a buy lifted the offer and -1
+  when a sell hit the bid, so a positive `markout_bps` means the market moved
+  the way the aggressor leaned - the figure flow segmentation reads.
+- **No fee.** `fee_quote` and `fee_bps` are 0, so `markout_net_bps` equals
+  `markout_bps` on the `total` row.
+- **A trade with no reported aggressor is not signed.** The venue says `unknown`
+  as `side` 0, and the trade is never given a direction. Its rows exist - one
+  per horizon and component, like any trade's - but carry `side` 0, status
+  `unknown_side` and a null move, amount and bps. A row with no reference to
+  price keeps its own status (`unavailable`, `clock_mismatch`), so an unsigned
+  trade never reads as priced when it was not. The references (`ref_t0`,
+  `ref_t1`) stay, because the mid at the trade is true whatever the aggressor
+  was. A trade delivered more than once is scored as its last delivery, signed
+  or not: one key, one set of rows.
+- **Only trades with a venue time are scored.** The books are on the venue's
+  clock, and a trade without a `source_time` could only be a `clock_mismatch`
+  row; it stays in `crypto_public_trades` and out of this dataset.
+- **The id is a string.** `fill_id` is the trade's own id, and (`venue`,
+  `fill_id`, `horizon`, `kind`, `step`) is the key.
+
+Nothing here reaches `executions` or `crypto_markout`: mixing everyone's trades
+into our fills would make every figure about our execution a figure about the
+market.
+
+`hdb_crypto_trade_markout_backfill1` is the bounded twin: it scores a window of
+the HDB's `crypto_public_trades` and `market_data` with the same transform and
+writes the same table, replacing what the live job wrote, so the trades
+`crypto_trade_markout1` never saw are marked out too. Under clean delivery the
+live and the refilled row for one trade are identical
+(`tests/q/test_crypto_trade_markout.q`); a trade is `(venue; sym; trade_id)`,
+since a venue numbers its public trades per symbol.
+
+### Crossing and grouping quotes (both crypto datasets)
+
+`crypto_markout` and `crypto_trade_markout` price a pair against its own books
+unless the crypto spec says otherwise (#3052). Two optional keys, shared by both
+datasets because they share the spec and the domain
+(`src/etl/transforms/crypto_markout.q`); a spec without them is exactly the
+single-pair behaviour above, and the shipped spec's `config_id` is unchanged.
+
+- **A synthetic cross per venue.** `cross_quote` maps a venue to its stable
+  quote (`binance_spot`: `USDT`, `coinbase_spot`: `USD`) and `cross_listed` to
+  the symbols that venue lists. A BASE-QUOTE fill whose quote is not the venue's
+  stable is priced from BASE-Q and QUOTE-Q on the venue's own Q: ETH-BTC on
+  `binance_spot` is ETH-USDT chained with BTC-USDT inverted, ETH-USD over
+  BTC-USD on `coinbase_spot`. A leg the venue lists the other way round
+  (`USDT-ETH` for ETH-USDT) is inverted; a leg it lists neither way is
+  `no_route`, never a fallback to a different pair. The resolver is called per
+  (symbol, venue) because the route depends on where the fill was dealt, and it
+  reads the spec's listing, never which books exist. The legs' books are the
+  market's, best across venues, as any pair's are; the venue chooses only which
+  quote they are in.
+- **One reference across stable quotes.** `quote_group` (`USDT`, `USD`, `USDC`)
+  makes a fill quoted in any of them reference every BASE-Q book of the group as
+  one instrument. Each is converted through the report currency first, by the
+  spec's own `rates`: a live `QUOTE-REPORT` book (`USDT` from source `x`'s
+  `USDT-USD`, say) read at the reference's own instant, or a declared fixed rate
+  (`USDC` worth 0.99 USD, say). A group quote that is neither the report
+  currency nor in `rates` is refused when the spec is validated: the equivalence
+  is never assumed to be 1. The best bid and ask are then taken across the
+  group, and the reference stays in the fill's own quote currency, so `move` and
+  the money are what they were. A member with no book does not set the price,
+  but the horizon is priced over the members that priced the execution: one of
+  them gone quiet at the horizon, or a member that quotes while its conversion
+  rate is missing, leaves the row `unavailable` rather than moving the reference
+  ([markout contract](../architecture/markout-contract.md#resolver-contract),
+  #3144). Live, readiness waits for ANY ONE member: the job declares each
+  member's pair (with the rate legs of its quote) as an alternative (`any_of`,
+  #3572), so a member that never quotes does not hold the fill. The price is
+  that the fill is scored on the books held once the first member has answered:
+  a slower member's book still in flight is not in the row, where the bounded
+  twin, which sees every book, would use it. A fill no member answers is held
+  until `expire_after`, then scored on what is held and recorded in `expired`.
 
 Both are exercised by `tests/q/test_crypto_markout_routes.q` and section 9 of
 the notebook `scripts/examples/notebooks/04_markouts.qnb`. The keys are set in

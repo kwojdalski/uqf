@@ -29,16 +29,17 @@
 /              the instant of the close is NOT in the session.
 /   halts      table sym, halt_from, halt_to, half-open and null-sym as above.
 / .
-/ A (execution, horizon) pair is `unavailable` - through the core's optional
-/ `available` hook, so both its rows carry a null move and that status, whatever
-/ books exist - unless BOTH instants lie in one session:
+/ A horizon that falls after its session's close is CAPPED AT THE CLOSE (#3573): the core's optional
+/ `cap` hook moves its instant back to the close, so it is scored on the last book at or before the
+/ close, never on the next open's book - the move to that is an overnight gap, not execution
+/ quality. The live job's readiness reads the same function (`cap`), so the fill is ready once the
+/ close has passed, and the live row is the twin's. Through the core's optional `available` hook a
+/ (execution, horizon) pair is `unavailable` - both its rows carry a null move and that status,
+/ whatever books exist - unless BOTH instants (the horizon's after the cap) lie in one session:
 / .
-/   open_time <= t0  and  t1 < close_time        for some session of the instrument
+/   open_time <= t0  and  t1 <= close_time       for some session of the instrument
 / .
-/ A horizon that crosses the close, or lands exactly on it, is unavailable: the
-/ book after the close is the next session's opening, and the move to it is an
-/ overnight gap, not execution quality. A fill outside every session is
-/ unavailable for the same reason. A pair is also unavailable when a halt
+/ A fill outside every session is unavailable. A pair is also unavailable when a halt
 / overlaps the closed span [t0; t1] (halt_from <= t1 and halt_to > t0): a book
 / read across a halt is the last quote before it or the reopening one, and
 / neither is where the market was.
@@ -146,7 +147,7 @@
 / @eg count .qpipe.transform.eq_domain.rows_for[([] sym:`A``B; n:1 2 3);`A]  ->  2
 .qpipe.transform.eq_domain.rows_for:{[tbl;s] tbl where (null tbl`sym) | (tbl`sym)=s}
 
-/ Do both instants lie in one session of the instrument: open_time <= lo and hi < close_time,
+/ Do both instants lie in one session of the instrument: open_time <= lo and hi <= close_time (the horizon was capped at the close),
 / where lo and hi are the earlier and the later of t0 and t1 (a negative horizon has t1 < t0).
 / @param sessions the sessions table
 / @param s the instrument
@@ -159,7 +160,7 @@
     lo:t0&t1;
     hi:t0|t1;
     started:(r`open_time)<=lo;
-    unended:(r`close_time)>hi;
+    unended:(r`close_time)>=hi;
     any started & unended}
 
 / Does a halt overlap the closed span [lo; hi], lo and hi the earlier and the later of t0 and
@@ -191,13 +192,37 @@
     ins:$[0=count o; (count lo)#0b;
         / disjoint: each session closes by the next one's open (it read (1_ c)<=-1_ o, which a real calendar never
         / meets, so every call took the pairwise path, #3263)
-        all (-1_ c)<=1_ o; [ix:o bin lo; (ix>=0) & hi<c 0|ix];
-        any (o<=\:lo) & c>\:hi];
+        all (-1_ c)<=1_ o; [ix:o bin lo; (ix>=0) & hi<=c 0|ix];
+        any (o<=\:lo) & c>=\:hi];
     h:.qpipe.transform.eq_domain.rows_for[spec`halts;s];
     hf:h`halt_from;
     ht:h`halt_to;
     hlt:{[hf;ht;lo;hi;acc;i] acc | ((hf i)<=hi) & (ht i)>lo}[hf;ht;lo;hi]/[(count lo)#0b;til count hf];
     ins & not hlt}
+
+/ The cap hook of the domain dictionary, and the live job's readiness: the latest instant a horizon of each fill is read
+/ at - the close of the session its reference instant (t0 less the core's lag) lies in, 0Wp where none does (the fill is
+/ then unavailable whatever the cap). ONE function for the twin's frame and the live job's `closes`, so they agree.
+/ @param spec the validated spec, at least sessions
+/ @param fr a table with sym and t0
+/ @return a timestamp per row
+/ @eg .qpipe.transform.eq_domain.cap[enlist[`sessions]!enlist ([] sym:enlist `; open_time:enlist 2026.09.17D13:30:00; close_time:enlist 2026.09.17D20:00:00);([] sym:`A`A; t0:2026.09.17D19:59:50 2026.09.18D10:00:00)]  ->  2026.09.17D20:00:00 0Wp
+.qpipe.transform.eq_domain.cap:{[spec;fr]
+    lo:(fr`t0)-.qpipe.transform.markout_routes.t0_lag;
+    f:{[spec;lo;res;s;ix]
+        r:.qpipe.transform.eq_domain.rows_for[spec`sessions;s];
+        r:r iasc r`open_time;
+        o:r`open_time;
+        c:r`close_time;
+        l:lo ix;
+        j:o bin l;
+        / disjoint sessions (a real calendar): the one bin; overlapping ones, which a hand-written calendar may have: the earliest close of those holding the instant
+        v:$[0=count o; (count l)#0Wp;
+            all (-1_ c)<=1_ o; ?[(j>=0) & l<c 0|j; c 0|j; 0Wp];
+            {[o;c;t] $[any m:(o<=t) & c>t; min c where m; 0Wp]}[o;c] each l];
+        @[res;ix;:;v]}[spec;lo];
+    g:group fr`sym;
+    f/[(count fr)#0Wp;key g;value g]}
 
 / The availability hook of the domain dictionary: a boolean per (execution,
 / horizon) pair of the core's frame, 0b where the calendar rules the pair out.
@@ -221,14 +246,15 @@
 / the session and halt availability rule, the conversion pair. Recorded by the
 / configuration snapshot (#1999); the calendar itself is a spec key and is recorded
 / with the spec.
-.qpipe.transform.eq_domain.revision:`eq_r1
+.qpipe.transform.eq_domain.revision:`eq_r2
 
-.qpipe.transform.eq_domain.domain:`resolve`convert`keys`validate`available`name`revision`datasets!(
+.qpipe.transform.eq_domain.domain:`resolve`convert`keys`validate`available`cap`name`revision`datasets!(
     .qpipe.transform.eq_domain.resolve;
     .qpipe.transform.eq_domain.convert;
     `quote_ccy`quote_ccys`benchmark`sessions`halts;
     .qpipe.transform.eq_domain.complete;
     .qpipe.transform.eq_domain.available;
+    .qpipe.transform.eq_domain.cap;
     `eq;
     .qpipe.transform.eq_domain.revision;
     enlist `eq_markout)

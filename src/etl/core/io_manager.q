@@ -40,7 +40,8 @@
 / appended windows are not finished data until something runs over all of
 / them - the HDB writer below sorts and applies attributes there. A manager
 / without one needs nothing at the end, which is every in-memory one.
-.qetl.io.optional:`write_keyed`finish`flush`recover`on_ready`eod_waiting`days_of`holds
+/ `stream` is a dictionary of functions that write one date a sym at a time and swap it in once (io_hdb_stream.q): the HDB writer's, for a rebuild.
+.qetl.io.optional:`write_keyed`finish`flush`recover`on_ready`eod_waiting`days_of`holds`stream
 
 / `write_keyed` takes (target;batch;opts) and honours opts`on_conflict - what to
 / do when an incoming row's row_key is already in the target. See CONFLICTS.
@@ -106,6 +107,9 @@
         '"require_manager: an io manager's days_of must be a function taking timestamps"];
     if[(`holds in key mgr) and not .qetl.declared.callable mgr`holds;
         '"require_manager: an io manager's holds must be a function taking (target;batch)"];
+    if[`stream in key mgr;
+        if[not $[99h=type mgr`stream; all `open`append`commit`abort`spared`spared_syms in key mgr`stream; 0b];
+            '"require_manager: an io manager's stream must be a dictionary of open, append, commit, abort, spared and spared_syms (io_hdb_stream.q)"]];
     unknown:(key mgr) except .qetl.io.required,.qetl.io.optional;
     if[count unknown;
         '"require_manager: unknown key(s) ",(", " sv string unknown)," - an io manager carries ",", " sv string .qetl.io.required,.qetl.io.optional];

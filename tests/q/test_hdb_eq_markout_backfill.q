@@ -72,19 +72,19 @@
     .qunit.assertEquals[exec report_amount from t1 where fill_id~\:"e1";12.5 37.5 62.5;"times 100 shares, in USD"];
     .qunit.assertEquals[exec move from r where fill_id~\:"e1",kind=`execution;3#-0.125;"the fill itself paid 0.125 over the mid"];
     / e3: a sell at 643.25 ten seconds before the close, mid 643.00 at the fill and 642.50 at 20:59:55.
-    .qunit.assertEquals[exec status from t1 where fill_id~\:"e3";`ok`unavailable`unavailable;"+5s is inside the session, +30s and +1min are after the close"];
-    .qunit.assertEquals[exec move from t1 where fill_id~\:"e3";0.75,2#0n;"the sell gained 0.75 by 20:59:55, and has no figure across the close"];
+    .qunit.assertEquals[exec status from t1 where fill_id~\:"e3";3#`ok;"+5s is inside the session, +30s and +1min are after the close and read at it (#3573)"];
+    .qunit.assertEquals[exec move from t1 where fill_id~\:"e3";3#0.75;"the sell gained 0.75 by 20:59:55, and by the close the 20:59:54 mid is still the last book"];
     .qunit.assertEquals[exec move from r where fill_id~\:"e3",kind=`execution,horizon=0D00:00:05;enlist 0.25;"and 0.25 against the mid at the fill"];
-    .qunit.assertTrue[all null exec report_amount from t1 where fill_id~\:"e3",status=`unavailable;"nothing worth is reported for the pair across the close"]};
+    .qunit.assertEquals[exec report_amount from t1 where fill_id~\:"e3";3#7.5;"worth 10 shares x 0.75 on each horizon, the capped ones included"]};
 
-.qt.qpipe.job.hdb_eq_markout_backfill.test_a_horizon_that_lands_exactly_on_the_close_is_unavailable:{[t]
-    / a sell at 20:59:55 with a 5s horizon lands on 21:00:00, the instant the session ends
+.qt.qpipe.job.hdb_eq_markout_backfill.test_a_horizon_that_lands_exactly_on_the_close_is_read_on_the_book_as_of_it:{[t]
+    / a sell at 20:59:55 with a 5s horizon lands on 21:00:00, the instant the session ends; the other two horizons are capped to it
     f:.qpipe.source.hdb_eq_markouts.fixture[];
     e:update source_time:2026.02.25D20:59:55, fill_id:(count i)#enlist "edge" from select from f[`executions] where fill_id~\:"e3";
     r:.qt.qpipe.job.hdb_eq_markout_backfill.scored[`executions`market_data!(e;f`market_data)];
     t1:select from r where kind=`total;
-    .qunit.assertEquals[exec status from t1;`unavailable`unavailable`unavailable;"[open, close): the close instant is not in the session"];
-    .qunit.assertTrue[all null exec move from t1;"and none has a figure"]};
+    .qunit.assertEquals[exec status from t1;3#`ok;"the close instant is read on the last book at or before it"];
+    .qunit.assertEquals[count distinct exec move from t1;1;"and +5s, +30s and +1min are one reading: the same book at the same instant"]};
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_a_fill_on_the_receipt_clock_is_refused_not_scored_against_venue_books:{[t]
     r:.qt.qpipe.job.hdb_eq_markout_backfill.scored[.qpipe.source.hdb_eq_markouts.fixture[]];
@@ -115,8 +115,8 @@
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_the_facts_count_executions_horizons_the_unpriced_and_the_wrong_clock:{[t]
     r:.qt.qpipe.job.hdb_eq_markout_backfill.scored[.qpipe.source.hdb_eq_markouts.fixture[]];
-    .qunit.assertEquals[.qpipe.job.hdb_eq_markout_backfill.facts r;`executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(3;3;1;1;enlist .qpipe.transform.eq_markout_outputs.config_id;`ok`clock_mismatch`unavailable!8 6 4);
-        "three executions at three horizons; one execution, e3, is unpriced across the close and one, e2, is on the wrong clock - each counted once, not per horizon (#3147); one configuration"];
+    .qunit.assertEquals[.qpipe.job.hdb_eq_markout_backfill.facts r;`executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(3;3;0;1;enlist .qpipe.transform.eq_markout_outputs.config_id;`ok`clock_mismatch!12 6);
+        "three executions at three horizons; e3, across the close, is read at it and priced; e2 is on the wrong clock - each counted once, not per horizon (#3147); one configuration"];
     .qunit.assertEquals[.qpipe.job.hdb_eq_markout_backfill.facts 0#r;(enlist `span)!enlist "empty window";"and an empty window says so"]};
 
 / --- a run ----------------------------------------------------------------------------------
@@ -239,8 +239,8 @@
     r2:.qt.qpipe.job.hdb_eq_markout_backfill.run_with[.qpipe.source.hdb_eq_markouts.fixture];
     .qunit.assertEquals[(r2`state;r2`windows_completed;count get `eq_markout);(`completed;2;18);
         "the books landed: only those two windows replan, at the same version, and are scored"];
-    .qunit.assertEquals[count select from get `eq_markout where status=`unavailable,kind=`total;2;
-        "scored for real: only e3's two totals across the close are unavailable"]};
+    .qunit.assertEquals[count select from get `eq_markout where status=`unavailable,kind=`total;0;
+        "scored for real: e3's horizons across the close are read at it, so none is unavailable"]};
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_a_window_with_no_executions_is_still_covered:{[t]
     none:{`executions`market_data!(0#((.qpipe.source.hdb_eq_markouts.fixture[])`executions);0#.qpipe.source.hdb_eq_markouts.supporting`market_data)};

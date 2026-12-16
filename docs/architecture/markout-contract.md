@@ -397,8 +397,10 @@ references](#reading-references) and [Readiness](#readiness)).
 
 - **attribution:** extra component rows, FX's `leg` and `residual`;
 - **availability:** marks an `(execution, horizon)` unpriced for a domain
-  reason, such as an equity horizon that crosses the session close
-  (`unavailable`).
+  reason, such as an equity fill outside every session or across a halt
+  (`unavailable`);
+- **cap:** the latest instant a horizon is read at, per row (0Wp for none): an
+  equity horizon past the session close is scored on the book as of the close.
 
 ## Status vocabulary
 

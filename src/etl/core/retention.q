@@ -377,6 +377,7 @@
             .qetl.run.init_meta[];
             `etl_run_meta set delete from .qetl.run.meta_table[] where run_id in gone;
             .qetl.run.persist[];
+            .qetl.run.persist_meta[];
             before-count .qetl.run.runs[]};enlist cutoff]];
     .qetl.retention.record[id;update rows:n from p;0]}
 

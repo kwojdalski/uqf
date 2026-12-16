@@ -676,7 +676,7 @@
 / @private
 .qetl.job.bounded.runtime.replace_unscoped:{[worker]
     cfg:.qetl.job.bounded.def worker;
-    if[not null cfg`partition_column; :0b];
+    if[(not null cfg`partition_column) or not null cfg`spare_by; :0b];  / spare_by: a rebuild's commit carries the other partitions' rows over (#3566)
     if[not cfg[`partition]=.qetl.job.bounded.unpartitioned; :1b];
     0<count .qetl.job.bounded.runtime.other_partitions worker}
 
