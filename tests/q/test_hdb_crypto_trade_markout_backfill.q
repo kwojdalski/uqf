@@ -181,7 +181,7 @@
 / #3147 HDB-1: the books of the next day have landed and its public trades have not
 .qt.qpipe.job.hdb_crypto_trade_markout_backfill.test_complete_through_stops_at_the_newest_trade:{[t]
     f:{`market_data set .qt.support.stand_in_market_data (update market:`crypto from .qpipe.source.hdb_crypto_trade_markouts.raw_market_data[]),
-            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `$"BTC-USDT"; source:enlist `a; market:enlist `crypto;
+            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `$"BTC-USDT"; venue:enlist `a; market:enlist `crypto;
                 bid:enlist 62000f; ask:enlist 62010f; clock:enlist `venue);
         .qpipe.source.hdb_crypto_trade_markouts.complete_through[.qt.qpipe.job.hdb_crypto_trade_markout_backfill.hdb]};
     `.qt.qpipe.job.hdb_crypto_trade_markout_backfill.trades_late set f;

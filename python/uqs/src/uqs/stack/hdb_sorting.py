@@ -3,7 +3,7 @@
 `uqs data check` reports what is missing from the partitions q finds
 (stack/hdb_layout.py) and which columns are stored as another type
 (stack/hdb_types.py). A table that declares a sort rule - market_data is stored
-sorted by sym, source, source_time with p# on sym, so a markout's as-of join
+sorted by sym, venue, source_time with p# on sym, so a markout's as-of join
 binary-searches the memory-mapped columns instead of copying them - has a third
 way to be wrong: its rows are in another order, or lack the attribute, or its
 row numbers (`rid`) do not hold each row's position. Only q can read the

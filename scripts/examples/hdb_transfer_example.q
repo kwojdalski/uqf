@@ -105,7 +105,8 @@ copied:raze {.qetl.source.local_read[.qhdbtx.dst;`trades_copy;`timestamp$x;`time
 / summed per quote currency, never across them (#1339).
 show select trades:count i, notional:sum notional by date:`date$time, quote:`$-3#'string sym from copied;
 .qhdbtx.check[(count copied)=count source;"every source trade arrived: ",string count copied];
-.qhdbtx.check[(`trade_id xasc delete notional from copied)~`trade_id xasc source;"each row exactly as the source holds it"];
+/ side is the one column the copy changes: the source spells buy/sell, the destination holds +1/-1 (#3088)
+.qhdbtx.check[(`trade_id xasc delete notional from copied)~`trade_id xasc update side:.qetl.coerce.to_side[`example;side] from source;"each row as the source holds it, its side as +1/-1"];
 .qhdbtx.check[all 1e-9>abs (copied`notional)-((copied`price)*copied`size);"notional = price * size on every row"];
 .qhdbtx.check[3=count .qetl.source.local_dates[.qhdbtx.dst;-0Wd;0Wd];"one partition per day in the destination"];
 

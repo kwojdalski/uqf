@@ -49,12 +49,12 @@
     .qpipe.job.demo_deals_backfill.cleanup[];
     r}
 
-.qt.qpipe.job.rebuild_positions.positions:{[] $[`deal_positions in tables `.; `sym`window xasc value `deal_positions; ()]}
+.qt.qpipe.job.rebuild_positions.positions:{[] $[`deal_positions in tables `.; `sym`bar_start xasc value `deal_positions; ()]}
 
 / The fixture: EURUSD buy 1m, GBPUSD sell 2.5m, EURUSD buy 0.75m, USDJPY
 / sell 3m, EURUSD buy 1.25m - one a day. `time` is the window's start.
-.qt.qpipe.job.rebuild_positions.expected:`sym`window xasc ([] time:.qt.qpipe.job.rebuild_positions.d til 5; sym:`EURUSD`GBPUSD`EURUSD`USDJPY`EURUSD;
-    window:.qt.qpipe.job.rebuild_positions.d til 5; net_notional:1000000 -2500000 750000 -3000000 1250000f; deals:5#1j)
+.qt.qpipe.job.rebuild_positions.expected:`sym`bar_start xasc ([] time:.qt.qpipe.job.rebuild_positions.d til 5; sym:`EURUSD`GBPUSD`EURUSD`USDJPY`EURUSD;
+    bar_start:.qt.qpipe.job.rebuild_positions.d til 5; net_notional:1000000 -2500000 750000 -3000000 1250000f; deals:5#1j)
 
 .qt.qpipe.job.rebuild_positions.test_publishing_demo_deals_builds_deal_positions:{[t]
     r:.qt.qpipe.job.rebuild_positions.run_worker `rp1;
@@ -366,17 +366,17 @@
         "on_writing puts it in the job graph as what writes deal_positions"]};
 
 
-.qt.qpipe.job.rebuild_positions.test_a_deal_side_converts_once_at_the_edge:{[t]
-    d:([] sym:`EURUSD`EURUSD; side:`buy`sell; notional:1e6 2e6; rate:1.08 1.09);
+.qt.qpipe.job.rebuild_positions.test_a_deals_side_is_already_the_librarys_long:{[t]
+    d:([] sym:`EURUSD`EURUSD; side:1 -1; notional:1e6 2e6; rate:1.08 1.09);
     .qunit.assertEquals[.qpipe.job.rebuild_positions.as_fills d;
-        ([] sym:`EURUSD`EURUSD; side:1 -1; size:1e6 2e6; trade_price:1.08 1.09);
-        "buy is +1 and sell -1, the library's convention; notional is the size"]};
+        ([] sym:`EURUSD`EURUSD; side:1 -1; size:1e6 2e6; price:1.08 1.09);
+        "side is +1/-1 as stored (#3088); notional is the size, the rate the price"]};
 
-.qt.qpipe.job.rebuild_positions.test_a_side_that_is_neither_buy_nor_sell_is_refused:{[t]
+.qt.qpipe.job.rebuild_positions.test_a_side_that_is_neither_1_nor_minus_1_is_refused_by_the_netting:{[t]
     / The netting this replaced counted anything but `buy as a sell.
-    .qunit.assertThrows[.qpipe.job.rebuild_positions.as_fills;
-        ([] sym:enlist `EURUSD; side:enlist `SELL; notional:enlist 1e6; rate:enlist 1.08);
-        "*deal side must be buy or sell, not SELL*";"a misspelt side does not flip a position"]};
+    .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book`sym];
+        .qpipe.job.rebuild_positions.as_fills ([] sym:enlist `EURUSD; side:enlist 2; notional:enlist 1e6; rate:enlist 1.08);
+        "apply_desk_fills: *";"a stored side of 2 does not double a position"]};
 
 / #3166 ARCH-7: a refusal to queue the reactions to a published window was swallowed whole. It is logged by name, and
 / the window, whose rows are written, still completes.

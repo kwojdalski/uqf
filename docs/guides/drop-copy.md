@@ -33,11 +33,11 @@ uqs start dropcopy_decoder1 dropcopy_synth1 order_lifecycle1
 Every `every`-th book update opens a parent order, sliced into four children
 that take five courses between them: filled, part-filled then canceled, replaced
 then filled, rejected, canceled with nothing filled. Each report is a FIX
-message, and the fills' ExecIDs are what `crypto_trades.exchange_fill_id` would
-hold, so the two reconcile. Every id of a run starts with its session (`S`, the
-instant of the run's first parent in milliseconds, and a dot), so a restarted
-process, which numbers its parents from 0 again, never reissues an id of the run
-before it.
+message, and the fills' ExecIDs are what `crypto_trades.fill_id` would hold, so
+the two reconcile. Every id of a run starts with its session (`S`, the instant
+of the run's first parent in milliseconds, and a dot), so a restarted process,
+which numbers its parents from 0 again, never reissues an id of the run before
+it.
 
 ## Reading it
 

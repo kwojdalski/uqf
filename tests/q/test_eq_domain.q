@@ -26,7 +26,7 @@
     base,changes}
 
 .qt.qpipe.transform.eq_domain.bk:{[tm;sym;bid;ask]
-    ([] source_time:enlist tm; sym:enlist sym; source:enlist `XNAS; bid:enlist bid; ask:enlist ask; clock:enlist `venue)}
+    ([] source_time:enlist tm; sym:enlist sym; venue:enlist `XNAS; bid:enlist bid; ask:enlist ask; clock:enlist `venue)}
 
 .qt.qpipe.transform.eq_domain.fill:{[tm;sym;id]
     ([] source_time:enlist tm; venue:enlist `n; sym:enlist sym; side:enlist -1; size:enlist 100f; price:enlist 50.5; fill_id:enlist string id; clock:enlist `venue)}

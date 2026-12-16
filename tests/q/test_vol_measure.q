@@ -39,9 +39,9 @@
 .qt.qpipe.job.vol_measure.window_of:{[rows] .qf.mkt.vol_book[rows;`source_time]}
 
 / Books of one sym on one source: n one-level books `step` apart from 10:00:00, the mid walking the library tests' steps from `base`.
-.qt.qpipe.job.vol_measure.books:{[sym;source;base;n;step]
+.qt.qpipe.job.vol_measure.books:{[sym;venue;base;n;step]
     mid:base+0.25f*n#0 1 2 1 0 -1 0 1 3 2;
-    ([] source_time:2026.09.17D10:00:00.000000000+step*til n; sym:n#sym; source:n#source;
+    ([] source_time:2026.09.17D10:00:00.000000000+step*til n; sym:n#sym; venue:n#venue;
         bid_prices:enlist each mid-0.05; bid_sizes:enlist each n#1e6; ask_prices:enlist each mid+0.05; ask_sizes:enlist each n#2e6)}
 
 / Rows through the live job and what it published at as_of: the rows are received as they are stamped, the job's clock is as_of. The job is reset

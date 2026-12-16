@@ -8,6 +8,7 @@ these in q fails the commit until this file is regenerated.
 #: table -> the jobs that write it, reactions included - .qetl.dag.producers (#1862)
 DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
     "arbitrage": ("arbitrage",),
+    "book_levels": ("book_levels_mock",),
     "book_liquidity_1m": (
         "book_liquidity_1m",
         "hdb_book_liquidity_1m_backfill",

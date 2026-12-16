@@ -132,7 +132,7 @@ def test_catalog_publishes_the_decimal_places_each_column_is_shown_with(client):
     """
     tables = {t["name"]: t for t in client.get("/catalog").json()["tables"]}
     trades = {c["name"]: c for c in tables["trades"]["columns"]}
-    assert trades["trade_price"]["decimals"] == 5
+    assert trades["price"]["decimals"] == 5
     assert trades["time"]["decimals"] == 3
     # A symbol and a vector get nothing rather than zero: there is no
     # decimal point to place in either.
@@ -143,7 +143,7 @@ def test_catalog_publishes_the_decimal_places_each_column_is_shown_with(client):
 
 def test_query_returns_rows_from_the_gateway(gw):
     gw._responses[__import__("uqf_frontend.queries", fromlist=["BROWSE"]).BROWSE] = [
-        {"sym": "EURUSD", "trade_price": 1.085}
+        {"sym": "EURUSD", "price": 1.085}
     ]
     c = TestClient(create_app(gateway=gw))
     body = c.post("/query", json={"table": "trades", "filters": [], "limit": 10}).json()

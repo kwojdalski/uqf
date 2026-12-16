@@ -58,13 +58,13 @@
         l:.qt.qetl.mapped.enum.local d;
         r:(l`runs_all) 1;
         m:(l`runs_all) 2;
-        .qunit.assertEquals[exec t from m where c in `sym`source;"ss";"sym and source are symbols, not enumerations or positions on ",d];
-        .qunit.assertEquals[r`source;`VEN1`VEN2`VEN1`VEN2`VEN1`VEN2;"source, decoded against venue"];
+        .qunit.assertEquals[exec t from m where c in `sym`venue;"ss";"sym and source are symbols, not enumerations or positions on ",d];
+        .qunit.assertEquals[r`venue;`VEN1`VEN2`VEN1`VEN2`VEN1`VEN2;"source, decoded against venue"];
         b:(l`tob_at) 1;
-        .qunit.assertEquals[asc distinct b`source;`VEN1`VEN2;"the books carry the venues that were written"];
-        .qunit.assertEquals[(type b`source;type b`sym);11 11h;"both are plain symbol columns"];
+        .qunit.assertEquals[asc distinct b`venue;`VEN1`VEN2;"the books carry the venues that were written"];
+        .qunit.assertEquals[(type b`venue;type b`sym);11 11h;"both are plain symbol columns"];
         v:(l`tob_at_venues) 1;
-        .qunit.assertEquals[asc distinct v`source;enlist `VEN2;"a venue filter names the second domain's symbols; the absent one adds nothing"]} each .qt.qetl.mapped.enum.dirs`sym`instr}
+        .qunit.assertEquals[asc distinct v`venue;enlist `VEN2;"a venue filter names the second domain's symbols; the absent one adds nothing"]} each .qt.qetl.mapped.enum.dirs`sym`instr}
 
 .qt.qetl.mapped.enum.test_a_probe_the_domain_lacks_matches_nothing_and_leaves_the_domain_files_alone:{[t]
     {[d]

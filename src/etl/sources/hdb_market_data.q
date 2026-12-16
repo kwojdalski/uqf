@@ -31,15 +31,15 @@
 .qpipe.source.hdb_market_data.source_name:`hdb_market_data
 
 / The ladders are float vectors per row: a general column, whose meta type is " ".
-.qpipe.source.hdb_market_data.columns:`source_time`sym`source`market`bid_prices`bid_sizes`ask_prices`ask_sizes
+.qpipe.source.hdb_market_data.columns:`source_time`sym`venue`market`bid_prices`bid_sizes`ask_prices`ask_sizes
 .qpipe.source.hdb_market_data.types:"psss    "
 
 .qpipe.source.hdb_market_data.time_column:`source_time
 
-/ Two books of one (sym, source) can share a source_time, so this is not unique to
+/ Two books of one (sym, venue) can share a source_time, so this is not unique to
 / a row; the worker writes by its own target_key and the calculation resolves
 / such ties by content.
-.qpipe.source.hdb_market_data.row_key:`sym`source`source_time
+.qpipe.source.hdb_market_data.row_key:`sym`venue`source_time
 
 / .u.upd stamps `time` in UTC, and the sources' own stamps are UTC.
 .qpipe.source.hdb_market_data.tz:`UTC
@@ -64,7 +64,7 @@
 / @eg count .qpipe.source.hdb_market_data.fixture[]  ->  6
 .qpipe.source.hdb_market_data.fixture:{[]
     ([] source_time:2026.10.09D10:00:10 2026.10.09D10:00:20 2026.10.09D10:00:40 2026.10.09D10:00:50 2026.10.09D10:01:00 2026.10.09D11:00:30;
-        sym:`EURUSD`BTCUSD`EURUSD`EURUSD`EURUSD`EURUSD; source:`UQFDEPTH`binance`UQFDEPTH`LP_B`UQFDEPTH`UQFDEPTH;
+        sym:`EURUSD`BTCUSD`EURUSD`EURUSD`EURUSD`EURUSD; venue:`UQFDEPTH`binance`UQFDEPTH`LP_B`UQFDEPTH`UQFDEPTH;
         market:`fx`crypto`fx`fx`fx`fx;
         bid_prices:(1.1000 1.0999;enlist 61999f;1.1002 1.1001;1.1 1.09;enlist 1.2;enlist 1.3);
         bid_sizes:(2e6 4e6;enlist 1f;1e6 6e6;enlist 1e6;enlist 1e6;enlist 1e6);

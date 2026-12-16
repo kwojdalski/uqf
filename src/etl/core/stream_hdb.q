@@ -21,17 +21,17 @@
 / @eg .qetl.job.stream.hdb_handle[]  ->  0Ni
 .qetl.job.stream.hdb_handle:{[] 0Ni}
 
-/ The latest top of book of every (sym; source) strictly before an instant, from
+/ The latest top of book of every (sym; venue) strictly before an instant, from
 / the HDB, read where it is mapped (.qetl.mapped.last_tops): memory proportional
-/ to the number of (sym; source) pairs, never to the market. No HDB reachable is
+/ to the number of (sym; venue) pairs, never to the market. No HDB reachable is
 / logged, with the reason, and answers none: the job then restarts knowing only
 / today's log, which is what it did before it read the HDB.
 / @param before the exclusive instant, usually when the plant's log began
 / @param lookback how far before it a book may be and still count
-/ @return table sym, source, market, source_time, bid, ask, clock
+/ @return table sym, venue, market, source_time, bid, ask, clock
 / @eg count .qetl.job.stream.hdb_tops[2026.10.10D00:00:00;7D]  ->  0
 .qetl.job.stream.hdb_tops:{[before;lookback]
-    none:0#([] sym:`symbol$(); source:`symbol$(); market:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());
+    none:0#([] sym:`symbol$(); venue:`symbol$(); market:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());
     r:@[{h:.qetl.job.stream.hdb_handle[];
          $[$[-6h=type h; not null h; .qetl.declared.callable h];
             (1b;.qetl.source.ipc_call[h;{[a] .qetl.mapped.last_tops a};enlist x]);

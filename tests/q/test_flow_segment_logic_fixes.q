@@ -38,12 +38,12 @@
 
 / One book on (X; a), five levels a side unless the ladders given are shorter.
 .qt.qetl.segment.logic.book:{[at;bp;bs;ap;sz]
-    ([] sym:enlist `X; source:enlist `a; source_time:enlist at; bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist sz)}
+    ([] sym:enlist `X; venue:enlist `a; source_time:enlist at; bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist sz)}
 
 / A tape from books at the given instants, the mid at each given, a one-lot book either side.
 .qt.qetl.segment.logic.mid_tape:{[ts;mid]
     n:count ts;
-    .qetl.mapped.arrange[.qetl.segment.market.order[];([] sym:n#`X; source:n#`a; source_time:ts; bid_prices:enlist each mid-0.01; bid_sizes:n#enlist enlist 1f; ask_prices:enlist each mid+0.01; ask_sizes:n#enlist enlist 1f)]}
+    .qetl.mapped.arrange[.qetl.segment.market.order[];([] sym:n#`X; venue:n#`a; source_time:ts; bid_prices:enlist each mid-0.01; bid_sizes:n#enlist enlist 1f; ask_prices:enlist each mid+0.01; ask_sizes:n#enlist enlist 1f)]}
 
 / A trade on (X; a) at an instant.
 .qt.qetl.segment.logic.trade:{[at] ([] sym:enlist `X; venue:enlist `a; source_time:enlist at; price:enlist 100f)}

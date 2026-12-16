@@ -210,7 +210,7 @@ The fit window's other end is held too: a fit trade before the `fit_span` before
 the window is **refused** (`segment: the fit window starts at ...`), so the
 `fit_from` a model records is the window it was fitted on.
 
-Every row carries `period` (the window's start) and `fit_to` (the end of the
+Every row carries `bar_start` (the window's start) and `fit_to` (the end of the
 window its model was fitted on), never after it. The model is the same whatever
 the assigned window holds, which a test proves by assigning different days and
 absurd moves.
@@ -284,7 +284,7 @@ window by `source_time`); a second segmentation is a second table.
 `flow_segment` rows: the entity key (`venue`, `sym`, `fill_id` - a venue's trade
 id is not unique across its syms), `segment`, `label`, `distance`, `margin`,
 `confidence`, `n_trades`, `notional`, the entity's `size_log` and `aggressor`,
-its curve's `curve_end`, `curve_peak` and `curve_retain`, `period`, `fit_to`,
+its curve's `curve_end`, `curve_peak` and `curve_retain`, `bar_start`, `fit_to`,
 and the ids of the model (`model_id`) and configuration (`config_id`). `time` is
 the earliest its markouts could all be known: the trade plus its furthest
 horizon.
@@ -340,10 +340,10 @@ segment is first known; when a later horizon or a newer model gives it another
 segment; and once more when its curve is complete. For `crypto_trade_markout`,
 whose horizons arrive together, that is the first row too. A row is
 `flow_segment`'s columns plus `horizons` and `complete`, with `time` the plant's
-and `period` the day of the trade. The latest row per `(venue, sym, fill_id)` is
-the trade's segment now, and a complete row **is** the row `flow_segment` holds
-for the same trade, model and configuration (`tests/q/test_flow_segment_live.q`
-holds the two together).
+and `bar_start` the day of the trade. The latest row per `(venue, sym, fill_id)`
+is the trade's segment now, and a complete row **is** the row `flow_segment`
+holds for the same trade, model and configuration
+(`tests/q/test_flow_segment_live.q` holds the two together).
 
 **The model refreshes without a restart.** The job reads the snapshot store for
 the newest `flow_model` of the segmentation's configuration at start, on its

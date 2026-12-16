@@ -46,7 +46,7 @@
 .qpipe.source.hdb_fx_markouts.row_key:`venue`sym`fill_id
 
 / The supporting input: the books, read by the transform as `market_data`.
-.qpipe.source.hdb_fx_markouts.supporting:enlist[`market_data]!enlist .qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock]
+.qpipe.source.hdb_fx_markouts.supporting:enlist[`market_data]!enlist .qetl.plant.columns[`market_data;`source_time`sym`venue`bid`ask`clock]
 
 / .u.upd stamps `time` in UTC, and the sources' own stamps are UTC.
 .qpipe.source.hdb_fx_markouts.tz:`UTC
@@ -232,7 +232,7 @@
 .qpipe.source.hdb_fx_markouts.raw_market_data:{[]
     ([] source_time:2026.09.17D09:59:59 2026.09.17D10:00:00.5 2026.09.17D10:00:05 2026.09.17D10:00:00.5 2026.09.17D10:00:08 2026.09.17D09:59:59 2026.09.17D10:00:25,2026.09.17D10:00:18 2026.09.17D10:00:18 2026.09.17D10:00:18 2026.09.17D10:00:25 2026.09.17D10:00:25;
         sym:`EURUSD`EURUSD`EURUSD`EURUSD`EURUSD`EURPLN`EURPLN`EURUSD`EURUSD`EURPLN`EURUSD`EURUSD;
-        source:`a`a`a`b`b`a`a`a`b`a`a`b;
+        venue:`a`a`a`b`b`a`a`a`b`a`a`b;
         bid:1.0999 1.1004 1.1009 1.1003 1.1008 4.9999 5.0999 1.1009 1.1008 4.9999 1.1009 1.1008f;
         ask:1.1001 1.1006 1.1011 1.1007 1.1010 5.0001 5.1001 1.1011 1.1010 5.0001 1.1011 1.1010f; clock:12#`venue)}
 

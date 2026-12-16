@@ -293,8 +293,8 @@
 .qt.qetl.segment.test_every_row_was_assigned_by_a_model_fitted_before_its_window:{[t]
     r:.qetl.segment.demo[];
     rows:r`rows;
-    .qunit.assertTrue[all rows[`fit_to]<=rows`period;"fit_to is never after the period"];
-    .qunit.assertTrue[all rows[`source_time]>=rows`period;"and no trade is before the window it is assigned in"];
+    .qunit.assertTrue[all rows[`fit_to]<=rows`bar_start;"fit_to is never after the bar_start"];
+    .qunit.assertTrue[all rows[`source_time]>=rows`bar_start;"and no trade is before the window it is assigned in"];
     .qunit.assertEquals[(r`model)`fit_to;first rows`fit_to;"the row names the window its model was fitted on"];
     .qunit.assertTrue[all rows[`time]>rows`source_time;"a row is known when its furthest horizon has passed, not before"];
     .qunit.assertEquals[(rows`time)-rows`source_time;(count rows)#last .qf.demo.flow_horizons;"exactly the furthest horizon after the trade"]};

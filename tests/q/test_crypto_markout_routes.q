@@ -10,7 +10,7 @@
 
 / One book: sym, source, bid and ask at an offset from the fill, on the venue clock.
 .qt.qpipe.transform.crypto_markout.routes.bk:{[off;sym;src;bid;ask]
-    ([] source_time:enlist .qt.qpipe.transform.crypto_markout.routes.t0+off; sym:enlist sym; source:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist `venue)}
+    ([] source_time:enlist .qt.qpipe.transform.crypto_markout.routes.t0+off; sym:enlist sym; venue:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist `venue)}
 
 / Books a second before the fill (t0 reads strictly before it, #3477) and nine seconds after (the 10s horizon reads the second set), from (sym; source; bid at t0; ask at t0; bid at t1; ask at t1) rows.
 .qt.qpipe.transform.crypto_markout.routes.books:{[rows]
@@ -283,7 +283,7 @@
     .qunit.assertEquals[first .qpipe.transform.crypto_markout_outputs.legs p;`$("ETH-USDT";"BTC-USDT");"crypto_markout waits on the two legs, not ETH-BTC"];
     pt:([] source_time:enlist .qt.qpipe.transform.crypto_markout.routes.t0; venue:enlist `binance_spot; sym:enlist `$"ETH-BTC"; side:enlist 1; price:enlist 0.049; size:enlist 2f; trade_id:enlist "t1");
     .qunit.assertEquals[first .qpipe.transform.crypto_trade_markout_outputs.legs pt;`$("ETH-USDT";"BTC-USDT");"crypto_trade_markout waits on the same two"];
-    .qunit.assertEquals[.qpipe.transform.crypto_markout_outputs.keep ([] sym:`$("ETH-USDT";"BTC-USDT";"EURUSD"); source:3#`binance_spot);110b;"the legs' books are kept"]};
+    .qunit.assertEquals[.qpipe.transform.crypto_markout_outputs.keep ([] sym:`$("ETH-USDT";"BTC-USDT";"EURUSD"); venue:3#`binance_spot);110b;"the legs' books are kept"]};
 
 / #3572: with a quote_group a fill is ready on ANY member's book: the members are alternatives, not legs.
 .qt.qpipe.transform.crypto_markout.routes.datasets.test_a_quote_group_offers_its_members_as_alternatives:{[t]

@@ -121,14 +121,16 @@ def test_an_external_source_is_context_not_a_fault():
     """crypto_book has a declared producer AND an external one.
 
     cryptomock1 is off by default precisely so it does not interleave with
-    cryptorust's recorder, which is the normal source. Reporting marketdata1
+    cryptorust's recorder, which is the normal source; booklevelsmock1 likewise
+    for book_levels and a site's LP gateway (#3581). Reporting marketdata1
     as broken on every healthy stack would be a warning that is usually wrong.
     """
     running = {"fxfeed1", "fxorderbookfeed1", "marketdata1"}
-    (warning,) = dependencies.unfed_inputs("marketdata1", running=running)
-    assert "crypto_book" in warning
-    assert "cryptorust" in warning
-    assert "unless" in warning
+    warnings = dependencies.unfed_inputs("marketdata1", running=running)
+    assert [w.split("`")[1] for w in warnings] == ["crypto_book", "book_levels"]
+    assert "cryptorust" in warnings[0]
+    assert "LP book gateway" in warnings[1]
+    assert all("unless" in w for w in warnings)
 
 
 def test_only_running_processes_are_reported_as_starved():

@@ -226,7 +226,7 @@
 / @private
 .qpipe.transform.vol_measure.book_of:{[rows] .qf.mkt.vol_book[`source_time xasc rows;`source_time]}
 
-/ The measures of one window length over the book feed: every (sym; source) on its own, then a sym's venues together, then the syms
+/ The measures of one window length over the book feed: every (sym; venue) on its own, then a sym's venues together, then the syms
 / together.
 / @param rows the inside rows of this window length
 / @param win the window length
@@ -240,12 +240,12 @@
     own:own where null .qpipe.transform.vol_measure.field[`fit;own];
     fitted:names where not null .qpipe.transform.vol_measure.field[`fit;names];
     bw:.qpipe.transform.vol_measure.bar_width win;
-    ks:0!select n:count i by sym, source from rows;
+    ks:0!select n:count i by sym, venue from rows;
     per_key:{[rows;win;as_of;fits;names;bw;k]
-        r:select from rows where sym=k`sym, source=k`source;
+        r:select from rows where sym=k`sym, venue=k`venue;
         w:.qpipe.transform.vol_measure.book_of r;
-        v:.qpipe.transform.vol_measure.values[names;w;.qf.mkt.vol_bars[w;bw];k`sym;k`source;fits];
-        .qpipe.transform.vol_measure.rows[k`sym;k`source;win;as_of;`book;names;v 0;v 1]}[rows;win;as_of;fits;own,fitted;bw] each ks;
+        v:.qpipe.transform.vol_measure.values[names;w;.qf.mkt.vol_bars[w;bw];k`sym;k`venue;fits];
+        .qpipe.transform.vol_measure.rows[k`sym;k`venue;win;as_of;`book;names;v 0;v 1]}[rows;win;as_of;fits;own,fitted;bw] each ks;
     own_rows:$[count per_key; raze per_key; .qpipe.transform.vol_measure.empty[]];
     own_rows,.qpipe.transform.vol_measure.cross_rows[rows;win;as_of;names]}
 
@@ -276,7 +276,7 @@
     over_venues:cross_names where cross_names in `venue_dispersion`venue_crossing;
     venues:{[rows;win;as_of;names;s]
         r:`source_time xasc select from rows where sym=s;
-        w:update venue:r`source from .qpipe.transform.vol_measure.book_of r;
+        w:update venue:r`venue from .qpipe.transform.vol_measure.book_of r;
         .qpipe.transform.vol_measure.across[s;win;as_of;names;w]}[rows;win;as_of;over_venues] each distinct rows`sym;
     out:$[count venues; raze venues; .qpipe.transform.vol_measure.empty[]];
     out,.qpipe.transform.vol_measure.sym_rows[rows;win;as_of;cross_names]}
@@ -292,11 +292,11 @@
 .qpipe.transform.vol_measure.sym_rows:{[rows;win;as_of;cross_names]
     all_:.qpipe.transform.vol_measure.all;
     ref:.qpipe.transform.vol_measure.reference;
-    c:0!select n:count i by sym, source from rows;
-    c:0!select source:first source by sym from `sym xasc `n xdesc `source xasc c;
+    c:0!select n:count i by sym, venue from rows;
+    c:0!select venue:first venue by sym from `sym xasc `n xdesc `venue xasc c;
     if[2>count c; :.qpipe.transform.vol_measure.empty[]];
-    pick:(c`sym)!c`source;
-    keep:`source_time xasc rows where (rows`source)=pick rows`sym;
+    pick:(c`sym)!c`venue;
+    keep:`source_time xasc rows where (rows`venue)=pick rows`sym;
     w:update venue:keep`sym from .qpipe.transform.vol_measure.book_of keep;
     out:.qpipe.transform.vol_measure.across[all_;win;as_of;cross_names where cross_names=`basket_vol;w];
     if[(null ref) or not `beta_residual in cross_names; :out];

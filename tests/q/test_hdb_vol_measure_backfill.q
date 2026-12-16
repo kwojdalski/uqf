@@ -21,9 +21,9 @@
 
 / n two-level books a step apart from 10:00:00 of one sym on one source: the mid on the library tests' walk from `base`, shifted by `lag` steps
 / so the series differ, the depth uneven so the depth measures have something to measure.
-.qt.qpipe.job.hdb_vol_measure_backfill.books:{[sym;source;base;lag;n;step]
+.qt.qpipe.job.hdb_vol_measure_backfill.books:{[sym;venue;base;lag;n;step]
     mid:base+0.25f*n#(lag rotate 0 1 2 1 0 -1 0 1 3 2 4 3 3 2 0 -2);
-    update time:source_time+.qt.qpipe.job.hdb_vol_measure_backfill.lag from ([] source_time:2026.09.17D10:00:00.000000000+step*til n; sym:n#sym; source:n#source;
+    update time:source_time+.qt.qpipe.job.hdb_vol_measure_backfill.lag from ([] source_time:2026.09.17D10:00:00.000000000+step*til n; sym:n#sym; venue:n#venue;
         bid_prices:{[m;i] m-0.05 0.1+0.01*i mod 3}'[mid;til n]; bid_sizes:{[i] 1e6*1 2f+i mod 4}each til n;
         ask_prices:{[m;i] m+0.05 0.1+0.01*i mod 2}'[mid;til n]; ask_sizes:{[i] 2e6*1 3f+i mod 3}each til n)}
 

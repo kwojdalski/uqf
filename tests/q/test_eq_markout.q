@@ -42,7 +42,7 @@
 
 / A book snapshot as the plant carries it.
 .qt.qpipe.job.eq_markout.bk:{[st;sym;src;bid;ask;clk]
-    ([] time:enlist st+0D00:00:00.1; sym:enlist sym; source:enlist src; market:enlist `equity; source_time:enlist st;
+    ([] time:enlist st+0D00:00:00.1; sym:enlist sym; venue:enlist src; market:enlist `equity; source_time:enlist st;
         bid_prices:enlist enlist bid; bid_sizes:enlist enlist 100f; ask_prices:enlist enlist ask; ask_sizes:enlist enlist 100f; clock:enlist clk; bid:enlist bid; ask:enlist ask)}
 
 / The worked fill of eq_markout_outputs.q, as the plant carries it.
@@ -55,7 +55,7 @@
 .qt.qpipe.job.eq_markout.books:{[] update time:source_time+0D00:00:00.1, market:`equity from .qpipe.transform.eq_markout_outputs.sample_books[]}
 
 .qt.qpipe.job.eq_markout.close_after:{[b;t]
-    last_of:select by sym, source from b;
+    last_of:select by sym, venue from b;
     b,update time:t+0D00:00:00.1, source_time:t from 0!last_of}
 
 .qt.qpipe.job.eq_markout.covered:{[] .qt.qpipe.job.eq_markout.close_after[.qt.qpipe.job.eq_markout.books[];.qt.qpipe.job.eq_markout.t+0D00:01:10]}
@@ -81,7 +81,7 @@
     d:.qetl.job.stream.horizons.def `eq_markout;
     .qunit.assertEquals[(d`events;d`reference;first d`outputs);(`executions;`market_data;`eq_markout);"the two canonical tables in, the dataset out"];
     .qunit.assertEquals[(d`event_time;d`reference_time;d`ready_on);(`source_time;`source_time;`both);"source_time on both clocks, wall and reference readiness"];
-    .qunit.assertEquals[(d`identity;d`retain_by;d`by);(`venue`sym`fill_id;`sym`source;enlist `sym);"identity, per-source retention, readiness keyed by symbol"];
+    .qunit.assertEquals[(d`identity;d`retain_by;d`by);(`venue`sym`fill_id;`sym`venue;enlist `sym);"identity, per-source retention, readiness keyed by symbol"];
     .qunit.assertEquals[(d`horizon;d`lookback;d`max_age);(0D00:01:00;0D00:00:00.000000001;0D00:01:00);"the furthest horizon, a nanosecond of reach back (t0 reads strictly before the fill), a minute of staleness"];
     .qunit.assertEquals[d`procname;`eq_markout1;"the process is named for the job"];
     .qunit.assertTrue[d[`expire_after]>d`horizon;"and a fill is given up on afterwards"]};
@@ -100,7 +100,7 @@
 
 .qt.qpipe.job.eq_markout.test_the_job_keeps_only_the_equity_venues_fills_and_books:{[tc]
     k:.qpipe.job.eq_markout.keep;
-    .qunit.assertEquals[k ([] sym:`AAPL`AAPL`EURUSD; source:`XNAS`a`a);100b;"books of an equity venue"];
+    .qunit.assertEquals[k ([] sym:`AAPL`AAPL`EURUSD; venue:`XNAS`a`a);100b;"books of an equity venue"];
     e:.qt.qpipe.job.eq_markout.ex[.qt.qpipe.job.eq_markout.t;.qt.qpipe.job.eq_markout.t;`XNAS;`AAPL;1;271.5;`a1;`venue],
         .qt.qpipe.job.eq_markout.ex[.qt.qpipe.job.eq_markout.t;.qt.qpipe.job.eq_markout.t;`a;`EURUSD;1;1.1;`a2;`receipt],
         .qt.qpipe.job.eq_markout.ex[.qt.qpipe.job.eq_markout.t;.qt.qpipe.job.eq_markout.t;`XNAS;`AAPL;1;271.5;`a3;`],
@@ -182,7 +182,7 @@
 
 .qt.qpipe.job.eq_markout.close_books:{[]
     b:.qpipe.source.hdb_eq_markouts.raw_market_data[];
-    update time:source_time+0D00:00:00.1 from select source_time, sym, source, market, bid, ask, clock from b where sym=`META}
+    update time:source_time+0D00:00:00.1 from select source_time, sym, venue, market, bid, ask, clock from b where sym=`META}
 
 .qt.qpipe.job.eq_markout.test_a_horizon_across_the_close_is_read_at_the_close_whatever_the_next_books_say:{[tc]
     / the 21:00:20 book (after the close) is published: it must not price +30s and +1min, which are read at the 21:00:00 close (#3573)
@@ -336,7 +336,7 @@
     .qunit.assertEquals[f 2025.03.07D13:45:00;3#`unavailable;"2025-03-07 is standard time: 13:45 UTC is before the 14:30 open"];
     .qunit.assertEquals[f 2025.03.10D13:45:00;3#`ok;"2025-03-10 is daylight time: opens 13:30 UTC"];
     e:([] source_time:enlist 2025.06.16D15:00:00; venue:enlist `XNAS; sym:enlist `AAPL; side:enlist 1; size:enlist 100f; price:enlist 271.5; fill_id:enlist "e1"; clock:enlist `venue);
-    m:([] source_time:2025.06.16D14:59:59 2025.06.16D15:00:03 2025.06.16D15:00:20 2025.06.16D15:00:50; sym:4#`AAPL; source:4#`XNAS; bid:271.25 271.5 271.75 272f; ask:271.5 271.75 272 272.25f; clock:4#`venue);
+    m:([] source_time:2025.06.16D14:59:59 2025.06.16D15:00:03 2025.06.16D15:00:20 2025.06.16D15:00:50; sym:4#`AAPL; venue:4#`XNAS; bid:271.25 271.5 271.75 272f; ask:271.5 271.75 272 272.25f; clock:4#`venue);
     r:.qpipe.transform.eq_markout_outputs.live[e;m];
     .qunit.assertEquals[distinct r`status;enlist `ok;"every row of the 2025 fill is scored"];
     .qunit.assertEquals[exec move from r where kind=`total, horizon=0D00:00:05;enlist 0.125;"+5s: 271.625 against the 271.5 fill"]};

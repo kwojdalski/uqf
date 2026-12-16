@@ -15,7 +15,7 @@
 
 / One book: a row of the top-of-book slice, ladders given best first.
 .qt.qetl.consolidated.book:{[sy;src;t;bp;bs;ap;as_]
-    ([] sym:enlist sy; source:enlist src; source_time:enlist t; market:.qetl.venue.market_of enlist src; clock:enlist `venue; bid:enlist first bp,0n; ask:enlist first ap,0n;
+    ([] sym:enlist sy; venue:enlist src; source_time:enlist t; market:.qetl.venue.market_of enlist src; clock:enlist `venue; bid:enlist first bp,0n; ask:enlist first ap,0n;
         bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist as_)}
 
 .qt.qetl.consolidated.slice:{[books] .qetl.variant.slice raze books}

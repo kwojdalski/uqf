@@ -2,7 +2,7 @@
 
 .qt.qpipe.job.superbook.d:{[n] 2026.09.19D10:00:00.000000000+(n*0D00:00:01)}
 .qt.qpipe.job.superbook.empty:{[] 0#.qpipe.job.superbook.books}
-.qt.qpipe.job.superbook.fixtures:{[] ([] sym:`EURUSD`EURUSD; source:`LP_A`LP_B; market:`fx`fx; source_time:.qt.qpipe.job.superbook.d[0 0];
+.qt.qpipe.job.superbook.fixtures:{[] ([] sym:`EURUSD`EURUSD; venue:`LP_A`LP_B; market:`fx`fx; source_time:.qt.qpipe.job.superbook.d[0 0];
     bid_prices:(1.101 1.098;1.099 1.097); bid_sizes:(100 200f;500 600f);
     ask_prices:(1.103 1.104;1.100 1.102); ask_sizes:(200 300f;60 70f); clock:`receipt`receipt)}
 .qt.qpipe.job.superbook.state:{[] .qpipe.job.superbook.replace_books[.qt.qpipe.job.superbook.empty[];.qt.qpipe.job.superbook.fixtures[];.qt.qpipe.job.superbook.d[0]]}
@@ -153,10 +153,10 @@
         "*numeric vectors*";"text prices are not silently cast"]};
 
 .qt.qpipe.job.superbook.test_missing_identity_and_timestamp_are_refused:{[t]
-    .qunit.assertThrows[{.qpipe.job.superbook.replace_books[.qt.qpipe.job.superbook.empty[];x;.qt.qpipe.job.superbook.d[0]]};delete source from .qt.qpipe.job.superbook.fixtures[];
-        "*missing required column(s) source*";"source identity is mandatory"];
-    .qunit.assertThrows[{.qpipe.job.superbook.replace_books[.qt.qpipe.job.superbook.empty[];x;.qt.qpipe.job.superbook.d[0]]};update source:` from .qt.qpipe.job.superbook.fixtures[];
-        "*non-null source*";"blank sources cannot be pooled"];
+    .qunit.assertThrows[{.qpipe.job.superbook.replace_books[.qt.qpipe.job.superbook.empty[];x;.qt.qpipe.job.superbook.d[0]]};delete venue from .qt.qpipe.job.superbook.fixtures[];
+        "*missing required column(s) venue*";"source identity is mandatory"];
+    .qunit.assertThrows[{.qpipe.job.superbook.replace_books[.qt.qpipe.job.superbook.empty[];x;.qt.qpipe.job.superbook.d[0]]};update venue:` from .qt.qpipe.job.superbook.fixtures[];
+        "*non-null venue*";"blank sources cannot be pooled"];
     .qunit.assertThrows[{.qpipe.job.superbook.replace_books[.qt.qpipe.job.superbook.empty[];x;.qt.qpipe.job.superbook.d[0]]};update source_time:0Np from .qt.qpipe.job.superbook.fixtures[];
         "*source_time must not be null*";"age must be knowable"]};
 
@@ -164,7 +164,7 @@
     rows:([] time:.qt.qpipe.job.superbook.d[0 1 2];sym:`EURUSD`EURUSD`AAPL;bid:1.101 1.099 100f;
         ask:1.103 1.100 101f;bsize:100 500 10;asize:200 60 10;src:`LP_A`LP_B`EQUITY);
     r:.qetl.job.stream.normalizer.normalize[`market_data;`quote;rows];
-    .qunit.assertEquals[r`source;`LP_A`LP_B;"do not collapse separate LPs into generic fx"];
+    .qunit.assertEquals[r`venue;`LP_A`LP_B;"do not collapse separate LPs into generic fx"];
     .qunit.assertEquals[r`source_time;.qt.qpipe.job.superbook.d[0 1];"do not refresh quote age on normalization"];
     .qunit.assertEquals[r`ask_sizes;(enlist 200f;enlist 60f);"base quantities retain their meaning"]};
 
@@ -188,7 +188,7 @@
     .qunit.assertEquals[.qt.qpipe.job.superbook.published`tbl;`market_data`superbook`arbitrage;"all three declared handlers form a publish chain"];
     out:first last .qt.qpipe.job.superbook.published`rows;
     .qunit.assertEquals[out`active;enlist 1b;"the live path publishes the opportunity"];
-    `.qpipe.job.superbook.books set `sym`source xkey update source_time:.z.p-0D00:00:10 from 0!.qpipe.job.superbook.books;
+    `.qpipe.job.superbook.books set `sym`venue xkey update source_time:.z.p-0D00:00:10 from 0!.qpipe.job.superbook.books;
     .qpipe.job.superbook.on_timer[];
     out:first last .qt.qpipe.job.superbook.published`rows;
     .qunit.assertEquals[out`active;enlist 0b;"timer clears stale opportunity without any new feed message"];
@@ -212,7 +212,7 @@
     `.qpipe.job.superbook.books set .qt.qpipe.job.superbook.empty[];
     `.qt.qpipe.job.superbook.published set 0#.qt.qpipe.job.superbook.published;
     .qetl.job.stream.wire[`superbook;.qt.qpipe.job.superbook.record];
-    crypto:update sym:`$"BTC-USDT", source:`binance_spot, market:`crypto, source_time:.z.p from .qt.qpipe.job.superbook.fixtures[];
+    crypto:update sym:`$"BTC-USDT", venue:`binance_spot, market:`crypto, source_time:.z.p from .qt.qpipe.job.superbook.fixtures[];
     .qpipe.job.superbook.on_batch[`market_data;crypto,update source_time:.z.p from .qt.qpipe.job.superbook.fixtures[]];
     .qunit.assertEquals[exec distinct sym from 0!.qpipe.job.superbook.books;enlist `EURUSD;
         "only the currency pair's books are kept"];
@@ -236,6 +236,7 @@
     .qetl.tick.schema[`fx_orderbook;.qpipe.job.market_data.fx_orderbook];
     / market_data reads crypto_book too since #703 - every input needs a schema
     .qetl.tick.schema[`crypto_book;.qpipe.job.market_data.crypto_book];
+    .qetl.tick.schema[`book_levels;.qetl.plant.shape `book_levels];
     {[job]
         output:get ` sv `.qpipe.job,job,job;
         .qetl.tick.schema[job;([] time:`timestamp$()),'output];
@@ -266,7 +267,7 @@
     `.qpipe.job.superbook.books set .qt.qpipe.job.superbook.empty[];
     `.qt.qpipe.job.superbook.published set 0#.qt.qpipe.job.superbook.published;
     .qetl.job.stream.wire[`superbook;.qt.qpipe.job.superbook.record];
-    kraken:update sym:`XBTEUR, source:`kraken, market:`crypto, source_time:.z.p from .qt.qpipe.job.superbook.fixtures[];
+    kraken:update sym:`XBTEUR, venue:`kraken, market:`crypto, source_time:.z.p from .qt.qpipe.job.superbook.fixtures[];
     .qunit.assertTrue[all .qf.px.is_ccy_pair each kraken`sym;"XBTEUR does look like a currency pair"];
     .qpipe.job.superbook.on_batch[`market_data;kraken,update source_time:.z.p from .qt.qpipe.job.superbook.fixtures[]];
     .qunit.assertEquals[exec distinct sym from 0!.qpipe.job.superbook.books;enlist `EURUSD;

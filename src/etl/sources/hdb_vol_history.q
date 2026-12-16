@@ -17,12 +17,12 @@
 .qpipe.source.hdb_vol_history.source_name:`hdb_vol_history
 
 / The flat columns of market_data a mid is made of.
-.qpipe.source.hdb_vol_history.columns:`source_time`sym`source`bid`ask
+.qpipe.source.hdb_vol_history.columns:`source_time`sym`venue`bid`ask
 .qpipe.source.hdb_vol_history.types:"pssff"
 
 .qpipe.source.hdb_vol_history.time_column:`source_time
 
-.qpipe.source.hdb_vol_history.row_key:`sym`source`source_time
+.qpipe.source.hdb_vol_history.row_key:`sym`venue`source_time
 
 / How many days a fit's history spans, the window's day included.
 .qpipe.source.hdb_vol_history.days:3
@@ -40,11 +40,11 @@
 / @private
 .qpipe.source.hdb_vol_history.rows:{[from_ts;to_ts;span;prune]
     ds:prune[`market_data;`source_time;from_ts;to_ts;span];
-    r:select source_time, sym, source, bid, ask from `market_data
+    r:select source_time, sym, venue, bid, ask from `market_data
         where date in ds, source_time>=from_ts, source_time<to_ts, not null bid, not null ask;
     r:`source_time xasc r;
-    r:select from (update moved:differ 0.5*(bid+ask) by sym, source from r) where moved;
-    flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip `source_time`sym`source`bid`ask#r}
+    r:select from (update moved:differ 0.5*(bid+ask) by sym, venue from r) where moved;
+    flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip `source_time`sym`venue`bid`ask#r}
 
 / The window's day, and the days before it.
 / @param h an open handle to the HDB
@@ -73,7 +73,7 @@
     day:{[start]
         n:3000;
         mid:100f*exp sums 0.0004*(sin 1.7*til n)*(1f+(0.5*cos 0.31*til n));
-        ([] source_time:start+(1000000000*til n); sym:n#`X; source:n#`LP_A; bid:mid-0.01; ask:mid+0.01)};
+        ([] source_time:start+(1000000000*til n); sym:n#`X; venue:n#`LP_A; bid:mid-0.01; ask:mid+0.01)};
     `market_data`history_before!(day 2026.09.17D00:00:00;day 2026.09.16D23:10:00)}
 
 .qetl.source.define[.qpipe.source.hdb_vol_history.source_name;

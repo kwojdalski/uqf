@@ -16,20 +16,20 @@
 / ref_price may be a single price or a vector of prices at several
 / horizons (t+1s, t+10s, t+60s, ...) - the function vectorises naturally.
 / @param side 1 for a buy, -1 for a sell
-/ @param trade_price the execution price
+/ @param price the execution price
 / @param ref_price the reference/mid price at the markout horizon (atom or vector)
 / @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
 / @return the markout, in pips
 / @throws error naming markout when a side is not 1 or -1
 / @eg .qf.exec.markout[1;1.1000;1.1010;10000]  -> 10f
-.qf.exec.markout:{[side;trade_price;ref_price;pip_factor] .qf.util.require_sides[`markout;side]; side*pip_factor*(ref_price-trade_price)};
+.qf.exec.markout:{[side;price;ref_price;pip_factor] .qf.util.require_sides[`markout;side]; side*pip_factor*(ref_price-price)};
 
 / The columns every markout-at-horizons result has, in order: `time` is the
 / instant the reference price was read (trade_time + horizon), then the pair.
 / One fixed shape (#626), so direct and synthetic markouts join with uj and
 / no library-wide setting can reorder or rename them; a caller that needs
 / another name renames at its own boundary.
-.qf.exec.markout_cols:`time`sym`trade_time`horizon`trade_price`ref_price`markout_pips
+.qf.exec.markout_cols:`time`sym`trade_time`horizon`price`ref_price`markout_pips
 
 / Markout at one or more time horizons after each trade, looking up the
 / reference mid itself via an as-of join against a quote table - the
@@ -44,22 +44,22 @@
 / a mid that is not positive, is no reference and gives nulls too (#3145).
 / @param quotes table with columns `sym`time`mid - need not be
 /   pre-sorted, this sorts its own copy before joining
-/ @param trades table with columns `sym`time`side`trade_price, and pip_factor:
+/ @param trades table with columns `sym`time`side`price, and pip_factor:
 /   a null or absent one is the pair's .qf.px.pip_factor (#3145 REF-14), a given
 /   one is used as given, so a crypto or custom unit keeps its own
 / @param horizons a timespan, or list of timespans, to look ahead from
 /   each trade's time, e.g. 0D00:00:01 0D00:00:10 0D00:01:00 for 1s/10s/1m
 / @return a table with one row per (trade, horizon), in markout_cols:
-/   `time`sym`trade_time`horizon`trade_price`ref_price`markout_pips, `time
+/   `time`sym`trade_time`horizon`price`ref_price`markout_pips, `time
 /   being trade_time+horizon. cross_markout_at_horizons and
 /   cross_impact_at_horizons below return the same columns, so direct and
 /   synthetic markouts join with uj. Rows are trade-major in the input order of
-/   trades. Any other column of trades (anything beyond `sym`time`side`trade_price`pip_factor,
+/   trades. Any other column of trades (anything beyond `sym`time`side`price`pip_factor,
 /   e.g. a fill_id or book) is carried through AFTER those columns, repeated per
 /   horizon, so a consumer reads it from the row instead of pairing by position.
 /   A keyed trades table (fills keyed on fill_id) is unkeyed first, its key
 /   carried through the same way (#2433)
-/ @throws error naming every column missing from trades (`sym`time`side`trade_price)
+/ @throws error naming every column missing from trades (`sym`time`side`price)
 /   or quotes (`sym`time`mid) - checked explicitly up front so a malformed/mistyped
 /   table fails loudly here rather than surfacing as a bare `domain error deep inside aj;
 /   or if horizons is not a timespan or list of timespans (a bare long would be read
@@ -71,7 +71,7 @@
 
 / markout_at_horizons with the staleness limit as an argument.
 / @param quotes table with columns `sym`time`mid, in any order
-/ @param trades table with columns `sym`time`side`trade_price, and pip_factor (null
+/ @param trades table with columns `sym`time`side`price, and pip_factor (null
 /   or absent: the pair's .qf.px.pip_factor)
 / @param horizons a timespan, or list of timespans
 / @param max_age the oldest a quote may be at the target time, a timespan; 0Wn for no limit
@@ -81,7 +81,7 @@
 .qf.exec.markout_at_horizons_within:{[quotes;trades;horizons;max_age]
     .qf.exec.require_horizons[`markout_at_horizons;horizons];
     .qf.mkt.require_max_age[`markout_at_horizons;max_age];
-    .qf.util.require_cols[`markout_at_horizons;`trades;trades;`sym`time`side`trade_price];
+    .qf.util.require_cols[`markout_at_horizons;`trades;trades;`sym`time`side`price];
     .qf.util.require_cols[`markout_at_horizons;`quotes;quotes;`sym`time`mid];
     / require_cols reads a keyed table's key columns too, but indexing one by
     / row number looks the numbers up as keys: a bare 'length (#2433)
@@ -105,9 +105,9 @@
     joined:.qf.mkt.lookup[quotes;lookup_tbl;`keys`ref_time`event_time`attach`tolerance!(enlist `sym;`time;`time;enlist[`mid]!enlist `mid;max_age)];
     ref_price:joined`mid;
     ref_price:@[ref_price;where not (`ok=joined`status) and ref_price>0;:;first 0#ref_price];
-    markout_pips:.qf.exec.markout[exp_trades`side;exp_trades`trade_price;ref_price;pip_factors trade_idx];
-    base:flip .qf.exec.markout_cols!(target_time;exp_trades`sym;exp_trades`time;exp_horizons;exp_trades`trade_price;ref_price;markout_pips);
-    extra_cols:(cols trades) except `sym`time`side`trade_price`pip_factor,.qf.exec.markout_cols;
+    markout_pips:.qf.exec.markout[exp_trades`side;exp_trades`price;ref_price;pip_factors trade_idx];
+    base:flip .qf.exec.markout_cols!(target_time;exp_trades`sym;exp_trades`time;exp_horizons;exp_trades`price;ref_price;markout_pips);
+    extra_cols:(cols trades) except `sym`time`side`price`pip_factor,.qf.exec.markout_cols;
     $[count extra_cols; base,'extra_cols#exp_trades; base]};
 
 / ------------------------------------------------ CROSS-PAIR MARKOUTS (#626)
@@ -141,7 +141,7 @@
 / @param sym the pair traded, any format ccy.q's normalize_ccy_pair accepts
 / @param trade_time the trade's own timestamp
 / @param side 1 for a buy, -1 for a sell
-/ @param trade_price the execution price
+/ @param price the execution price
 / @param pip_factor the pair's pips per unit of price (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1); null is the pair's own .qf.px.pip_factor, a given one must be positive and finite
 / @param horizons a timespan, or list of timespans, offset from
 /   trade_time - negative looks backward, 0D00:00:00 is at the trade itself,
@@ -151,7 +151,7 @@
 /   quoted mid, so this is priced the same way any other cross_book_at
 /   call is, not looked up directly
 / @return a table, one row per horizon, in markout_at_horizons' shape:
-/   `time`sym`trade_time`horizon`trade_price`ref_price`markout_pips  -
+/   `time`sym`trade_time`horizon`price`ref_price`markout_pips  -
 /   ref_price/markout_pips are null, rather than throwing, for a horizon at
 /   which cross_ref_price_at has no reference (a leg with no quote yet or a stale one, #3145)
 / @throws error if horizons is not a timespan or list of timespans (a bare
@@ -165,7 +165,7 @@
 /   unbridgeable sym is a structural problem, not "no quote yet")
 / @eg .qf.exec.cross_markout_at_horizons[quotes;`AUDPLN;trade_time;1;2.5650;10000;0D00:00:00.001*-500 -300 0 100 300;1]
 / @eg .qf.exec.cross_markout_at_horizons[quotes;`AUDPLN;trade_time;1;2.5650;10000;neg 0D00:00:00.5;1]  -> a single backward-looking horizon, 500ms before the trade
-.qf.exec.cross_markout_at_horizons:{[quotes;sym;trade_time;side;trade_price;pip_factor;horizons;ref_size]
+.qf.exec.cross_markout_at_horizons:{[quotes;sym;trade_time;side;price;pip_factor;horizons;ref_size]
     .qf.exec.require_horizons[`cross_markout_at_horizons;horizons];
     .qf.util.require_depth_quotes[`cross_markout_at_horizons;quotes];
     if[not quotes~`sym`time xasc quotes;
@@ -178,9 +178,9 @@
         '"cross_markout_at_horizons: no chain of available pairs in quotes connects ",string[legs`base]," and ",string legs`quote];
     target_time:trade_time+horizons;
     ref_price:.qf.mkt.cross_ref_prices_on_path[`cross_markout_at_horizons;quotes;cross_sym;path;target_time;ref_size;.qf.mkt.reference_max_age];
-    markout_pips:.qf.exec.markout[side;trade_price;ref_price;.qf.exec.pair_pip_factor[`cross_markout_at_horizons;cross_sym;pip_factor]];
+    markout_pips:.qf.exec.markout[side;price;ref_price;.qf.exec.pair_pip_factor[`cross_markout_at_horizons;cross_sym;pip_factor]];
     n:count horizons;
-    flip .qf.exec.markout_cols!(target_time;n#cross_sym;n#trade_time;horizons;n#trade_price;ref_price;markout_pips)};
+    flip .qf.exec.markout_cols!(target_time;n#cross_sym;n#trade_time;horizons;n#price;ref_price;markout_pips)};
 
 / Decompose a synthetic cross pair's price move between two times into
 / exact per-leg contributions, by revaluing one leg at a time - in the
@@ -235,7 +235,7 @@
 / the same way, i.e. EUR strengthened against USD too). The sign follows the
 / currency the pairs share, not impact_sym's quoting (#3145): EURUSD and
 / USDEUR report EUR strengthening alike. There's no real trade in impact_sym, so
-/ its "trade_price" is its own reference price at trade_time
+/ its "price" is its own reference price at trade_time
 / (cross_ref_price_at), not a supplied execution price - this is a thin
 / wrapper around cross_markout_at_horizons using that as the baseline.
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes, sorted `sym`time xasc
@@ -250,7 +250,7 @@
 / @param ref_size the (typically negligible) size to sweep for
 /   impact_sym's reference price at trade_time and at each horizon
 / @return a table, one row per horizon, in markout_at_horizons' shape:
-/   markout_cols (sym here is impact_sym, not traded_sym, and trade_price
+/   markout_cols (sym here is impact_sym, not traded_sym, and price
 /   is impact_sym's baseline at trade_time) - impact_sym's own price drift, signed by traded_sym's side.
 /   When impact_sym has no quote for some leg at trade_time the baseline is
 /   null, and EVERY markout_pips is null with it - no error: the baseline
@@ -285,13 +285,13 @@
 / Effective spread paid/received relative to the prevailing mid at the
 / moment of execution, in pips. Positive = cost to the side that traded.
 / @param side 1 for a buy, -1 for a sell
-/ @param trade_price the execution price
+/ @param price the execution price
 / @param mid_at_trade the mid price at the moment of execution
 / @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair (EURUSD 10000, USDJPY 100, EURCZK 1000, USDIDR 1)
 / @return the effective spread, in pips
 / @throws error naming eff_spread when a side is not 1 or -1
 / @eg .qf.exec.eff_spread[1;1.1002;1.1000;10000]  -> 4f
-.qf.exec.eff_spread:{[side;trade_price;mid_at_trade;pip_factor] .qf.util.require_sides[`eff_spread;side]; 2*side*pip_factor*(trade_price-mid_at_trade)};
+.qf.exec.eff_spread:{[side;price;mid_at_trade;pip_factor] .qf.util.require_sides[`eff_spread;side]; 2*side*pip_factor*(price-mid_at_trade)};
 
 / Slippage between a decision/arrival price and the actual execution
 / price, in pips. Positive = cost to the side that traded.
@@ -704,7 +704,7 @@
 / @param quotes table, one row per quote update: `time`sym`venue`bid`ask`bsize`asize
 / @param requests table, one row per request: `time`sym`venue`size`hit`reject
 /   - hit and reject are booleans, as hit_ratio_by and reject_ratio_by take
-/ @param trades table, one row per fill: `time`sym`venue`side`trade_price`pip_factor
+/ @param trades table, one row per fill: `time`sym`venue`side`price`pip_factor
 /   - the shape markout_at_horizons takes, plus venue
 / @param bucket_size a positive timespan to bucket time by, e.g. 0D01:00:00
 / @param as_of the timestamp the scorecard is made at; nothing later is used
@@ -728,7 +728,7 @@
     if[not .Q.qt trades; '"venue_quality: trades must be a table"];
     .qf.util.require_cols[`venue_quality;`quotes;0!quotes;`time`sym`venue`bid`ask`bsize`asize];
     .qf.util.require_cols[`venue_quality;`requests;0!requests;`time`sym`venue`size`hit`reject];
-    .qf.util.require_cols[`venue_quality;`trades;0!trades;`time`sym`venue`side`trade_price`pip_factor];
+    .qf.util.require_cols[`venue_quality;`trades;0!trades;`time`sym`venue`side`price`pip_factor];
     if[not -16h=type bucket_size; '"venue_quality: bucket_size must be a timespan, e.g. 0D01:00:00"];
     if[not bucket_size>0D00:00:00; '"venue_quality: bucket_size must be positive"];
     };

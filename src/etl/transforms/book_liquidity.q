@@ -15,10 +15,10 @@
 / .
 / THE CONTRACT. `liquidity_book` is the market_data contract plus two
 / eligibility dimensions, `settlement` and `category`. market_data itself is
-/ not extended: it replaces a book per (sym, source) and posbook marks to the
+/ not extended: it replaces a book per (sym, venue) and posbook marks to the
 / level-0 mid across sources, so a second population under one source would
 / either overwrite the first or be mixed into one mid. Here the dimensions are
-/ part of a book's identity - (sym, source, settlement, category) - and of every
+/ part of a book's identity - (sym, venue, settlement, category) - and of every
 / output key, so populations are never merged. See the design notes in
 / docs/reference/book-liquidity.md for each semantic below.
 / .
@@ -38,7 +38,7 @@
 /                quantity, not full - and the book is still a snapshot.
 /   invalid      null, non-positive or infinite price or size are skipped by
 /                .qf.mkt.level_ok (inside .qf.mkt.lob_ladder).
-/   duplicates   rows with one (sym, source, settlement, category, source_time)
+/   duplicates   rows with one (sym, venue, settlement, category, source_time)
 /                are one observation; distinct requested sizes are used once.
 /   average      the minute is the mean over snapshots, each weighing the same -
 /                NOT weighted by how long a book stood.
@@ -48,19 +48,19 @@
 / The normalized book the pure steps read. `source` is the independent
 / liquidity provider (two adapters carrying one liquidity use one value), never
 / a physical table label. Ladders are best-first float vectors per row.
-.qpipe.transform.book_liquidity.book_shape:([] source_time:`timestamp$(); sym:`symbol$(); source:`symbol$(); settlement:`symbol$(); category:`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())
+.qpipe.transform.book_liquidity.book_shape:([] source_time:`timestamp$(); sym:`symbol$(); venue:`symbol$(); settlement:`symbol$(); category:`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())
 
 / The sizes to price, in the books' quantity units.
 .qpipe.transform.book_liquidity.request_shape:([] req_size:`float$())
 
 / One row per book per requested size: what a sweep of req_size gets on each side.
-.qpipe.transform.book_liquidity.snapshot_shape:([] source_time:`timestamp$(); sym:`symbol$(); source:`symbol$(); settlement:`symbol$(); category:`symbol$(); req_size:`float$(); bid_price:`float$(); bid_qty:`float$(); bid_full:`boolean$(); ask_price:`float$(); ask_qty:`float$(); ask_full:`boolean$())
+.qpipe.transform.book_liquidity.snapshot_shape:([] source_time:`timestamp$(); sym:`symbol$(); venue:`symbol$(); settlement:`symbol$(); category:`symbol$(); req_size:`float$(); bid_price:`float$(); bid_qty:`float$(); bid_full:`boolean$(); ask_price:`float$(); ask_qty:`float$(); ask_full:`boolean$())
 
 / Snapshots with the window the kind (or the backfill) cut for them.
 .qpipe.transform.book_liquidity.windowed_shape:update bar_start:`timestamp$() from .qpipe.transform.book_liquidity.snapshot_shape
 
 / One row per book identity, requested size and window.
-.qpipe.transform.book_liquidity.minute_shape:([] sym:`symbol$(); source:`symbol$(); settlement:`symbol$(); category:`symbol$(); req_size:`float$(); bar_start:`timestamp$(); snapshots:`long$(); bid_obs:`long$(); ask_obs:`long$(); bid_price:`float$(); ask_price:`float$(); bid_qty:`float$(); ask_qty:`float$(); bid_full_ratio:`float$(); ask_full_ratio:`float$())
+.qpipe.transform.book_liquidity.minute_shape:([] sym:`symbol$(); venue:`symbol$(); settlement:`symbol$(); category:`symbol$(); req_size:`float$(); bar_start:`timestamp$(); snapshots:`long$(); bid_obs:`long$(); ask_obs:`long$(); bid_price:`float$(); ask_price:`float$(); bid_qty:`float$(); ask_qty:`float$(); bid_full_ratio:`float$(); ask_full_ratio:`float$())
 
 / The snapshot width of the minute aggregation. The live job declares it and
 / the twin cuts by it; a backfill window should start on a multiple of it.
@@ -99,7 +99,7 @@
     declared:where cat=.qpipe.transform.book_liquidity.unspecified;
     if[count declared;
         / only an eligible market's book reaches here, but which one is not carried: the source's own declaration decides
-        kinds[declared]:.qetl.venue.ladder_of[(count declared)#`;books[`source] declared]];
+        kinds[declared]:.qetl.venue.ladder_of[(count declared)#`;books[`venue] declared]];
     kinds}
 
 / Private: (price; quantity; full) of one side of every book at each requested
@@ -119,13 +119,13 @@
     ask:.qpipe.transform.book_liquidity.side_sweep[`ask;books`ask_prices;books`ask_sizes;kinds;sizes];
     n:count books;
     raze {[books;n;bid;ask;j;t]
-        ([] source_time:books`source_time; sym:books`sym; source:books`source;
+        ([] source_time:books`source_time; sym:books`sym; venue:books`venue;
             settlement:books`settlement; category:books`category;
             req_size:n#t;
             bid_price:bid[j;0]; bid_qty:bid[j;1]; bid_full:bid[j;2];
             ask_price:ask[j;0]; ask_qty:ask[j;1]; ask_full:ask[j;2])}[books;n;bid;ask]'[til count sizes;sizes]}
 
-/ One book per identity and instant: of rows sharing (sym, source, settlement,
+/ One book per identity and instant: of rows sharing (sym, venue, settlement,
 / category, source_time) the one with the greatest content wins, so the result
 / does not depend on delivery order and a redelivered book counts once.
 / @param books rows of book_shape
@@ -133,7 +133,7 @@
 / @eg count .qpipe.transform.book_liquidity.one_observation 2#1#.qpipe.transform.book_liquidity.example_books[]  ->  1
 .qpipe.transform.book_liquidity.one_observation:{[books]
     if[0=count books; :books];
-    identity:`source_time`sym`source`settlement`category;
+    identity:`source_time`sym`venue`settlement`category;
     / only a redelivered identity needs its content compared: sorting the four
     / nested ladder columns of the whole batch for that costs far more than the rest
     rows:value group identity#books;
@@ -142,7 +142,7 @@
     if[not any shared; :(cols .qpipe.transform.book_liquidity.book_shape) xcols identity xasc once];
     sorted:`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes xasc books where shared;
     b:0!select bid_prices:last bid_prices, bid_sizes:last bid_sizes, ask_prices:last ask_prices,
-        ask_sizes:last ask_sizes by source_time, sym, source, settlement, category from sorted;
+        ask_sizes:last ask_sizes by source_time, sym, venue, settlement, category from sorted;
     (cols .qpipe.transform.book_liquidity.book_shape) xcols identity xasc once,b}
 
 / What a sweep of each requested size gets on each side of each book.
@@ -162,7 +162,7 @@
     b:.qpipe.transform.book_liquidity.one_observation[books];
     if[(0=count b) or 0=count sizes; :.qpipe.transform.book_liquidity.snapshot_shape];
     out:.qpipe.transform.book_liquidity.snapshot_columns[b;sizes];
-    `source_time`sym`source`settlement`category`req_size xasc out}
+    `source_time`sym`venue`settlement`category`req_size xasc out}
 
 / One row per book identity, requested size and window: the averages over the
 / window's snapshots.
@@ -186,15 +186,15 @@
     b:0!select snapshots:count i, bid_obs:"j"$sum not null bid_price, ask_obs:"j"$sum not null ask_price,
         bid_price:avg bid_price, ask_price:avg ask_price, bid_qty:avg bid_qty, ask_qty:avg ask_qty,
         bid_full_ratio:avg bid_full, ask_full_ratio:avg ask_full
-        by sym, source, settlement, category, req_size, bar_start from x;
-    `bar_start`sym`source`settlement`category`req_size xasc (cols .qpipe.transform.book_liquidity.minute_shape) xcols b}
+        by sym, venue, settlement, category, req_size, bar_start from x;
+    `bar_start`sym`venue`settlement`category`req_size xasc (cols .qpipe.transform.book_liquidity.minute_shape) xcols b}
 
 / Two providers' spot, standard-category books of EURUSD at one instant, for the
 / examples above.
 / @return rows of book_shape
 / @eg count .qpipe.transform.book_liquidity.example_books[]  ->  2
 .qpipe.transform.book_liquidity.example_books:{[]
-    ([] source_time:2#2026.10.09D10:00:00; sym:2#`EURUSD; source:`LP_A`LP_B;
+    ([] source_time:2#2026.10.09D10:00:00; sym:2#`EURUSD; venue:`LP_A`LP_B;
         settlement:2#`spot; category:2#`standard;
         bid_prices:(1.0999 1.0998;1.0997 1.0996); bid_sizes:(1e6 2e6;3e6 4e6);
         ask_prices:(1.1001 1.1002;1.1003 1.1004); ask_sizes:(1e6 2e6;3e6 4e6))}
@@ -244,7 +244,7 @@
 .qpipe.transform.book_liquidity.level_shape:([] source_time:`timestamp$(); sym:`symbol$(); provider:`symbol$(); table_label:`symbol$(); settlement:`symbol$(); category:`symbol$(); side:`symbol$(); price:`float$(); qty:`float$())
 
 / The market_data shape the first adapter reads.
-.qpipe.transform.book_liquidity.market_data_shape:([] source_time:`timestamp$(); sym:`symbol$(); source:`symbol$(); market:`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())
+.qpipe.transform.book_liquidity.market_data_shape:([] source_time:`timestamp$(); sym:`symbol$(); venue:`symbol$(); market:`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())
 
 / Private: whether a ladder side is a pair of equal-length lists.
 / @private
@@ -255,7 +255,7 @@
 / Only FX books (eligible_markets) pass. The event time is market_data's
 / source_time - the source's own stamp, never the plant's receipt time - and the
 / provider is `source`. settlement and category are `unspecified`: market_data
-/ holds one population per (sym, source). Rows with a null time, sym or source,
+/ holds one population per (sym, venue). Rows with a null time, sym or source,
 / or a ladder side that is not an aligned pair of lists, are dropped. So is a
 / book whose source has no declared ladder kind (.qetl.venue.ladder_declared),
 / logged with the sources it names: the snapshot refuses such a book, and one
@@ -265,16 +265,16 @@
 / @eg count .qpipe.transform.book_liquidity.from_market_data 0#.qpipe.transform.book_liquidity.market_data_shape  ->  0
 .qpipe.transform.book_liquidity.from_market_data:{[x]
     if[0=count x; :0#.qpipe.transform.book_liquidity.book_shape];
-    well_formed:not (null x`source_time) or (null x`sym) or null x`source;
+    well_formed:not (null x`source_time) or (null x`sym) or null x`venue;
     bids:.qpipe.transform.book_liquidity.aligned'[x`bid_prices;x`bid_sizes];
     asks:.qpipe.transform.book_liquidity.aligned'[x`ask_prices;x`ask_sizes];
     keep:(x[`market] in .qpipe.transform.book_liquidity.eligible_markets) and well_formed and bids and asks;
-    declared:.qetl.venue.ladder_declared[x`market;x`source];
+    declared:.qetl.venue.ladder_declared[x`market;x`venue];
     unknown:keep and not declared;
     if[any unknown;
-        .qetl.log.ch.warn[`transform;"book dropped - its source declares no ladder kind in .qetl.venue.ladder_sources";`sources`rows!(distinct x[`source] where unknown;"j"$sum unknown)]];
+        .qetl.log.ch.warn[`transform;"book dropped - its source declares no ladder kind in .qetl.venue.ladder_sources";`sources`rows!(distinct x[`venue] where unknown;"j"$sum unknown)]];
     t:x where keep and declared;
-    (cols .qpipe.transform.book_liquidity.book_shape) xcols ([] source_time:t`source_time; sym:t`sym; source:t`source;
+    (cols .qpipe.transform.book_liquidity.book_shape) xcols ([] source_time:t`source_time; sym:t`sym; venue:t`venue;
         settlement:(count t)#.qpipe.transform.book_liquidity.unspecified; category:(count t)#.qpipe.transform.book_liquidity.unspecified;
         bid_prices:t`bid_prices; bid_sizes:t`bid_sizes; ask_prices:t`ask_prices; ask_sizes:t`ask_sizes)}
 
@@ -304,15 +304,15 @@
     if[0=count t; :0#.qpipe.transform.book_liquidity.book_shape];
     t:update level:.qf.mkt.level_ok[price;qty] from t;
     / one row per level price within a book side, the last delivered winning
-    t:0!select level:last level, qty:last qty by source_time, sym, source:provider, settlement, category, side, price from t;
+    t:0!select level:last level, qty:last qty by source_time, sym, venue:provider, settlement, category, side, price from t;
     / a local: a qSQL expression resolves a global against the session's namespace, not this one
     scale:.qpipe.transform.book_liquidity.qty_scale;
     t:`price xasc update qty:qty*scale from t;
     t:update bids:level and side=`bid, asks:level and side=`ask from t;
     b:0!select bid_prices:(reverse price where bids), bid_sizes:(reverse qty where bids),
         ask_prices:(price where asks), ask_sizes:(qty where asks)
-        by source_time, sym, source, settlement, category from t;
-    `source_time`sym`source`settlement`category xasc (cols .qpipe.transform.book_liquidity.book_shape) xcols b}
+        by source_time, sym, venue, settlement, category from t;
+    `source_time`sym`venue`settlement`category xasc (cols .qpipe.transform.book_liquidity.book_shape) xcols b}
 
 \d .
 
@@ -326,12 +326,12 @@
     / at their blended price, not full. The ask side likewise.
     enlist `inputs`expected!(
         `books`requests!(
-            ([] source_time:enlist 2026.10.09D10:00:00; sym:enlist `EURUSD; source:enlist `LP_A;
+            ([] source_time:enlist 2026.10.09D10:00:00; sym:enlist `EURUSD; venue:enlist `LP_A;
                 settlement:enlist `spot; category:enlist `standard;
                 bid_prices:enlist 1.1000 1.0999; bid_sizes:enlist 1e6 2e6;
                 ask_prices:enlist 1.1001 1.1002; ask_sizes:enlist 1e6 2e6);
             ([] req_size:1e6 4e6));
-        ([] source_time:2#2026.10.09D10:00:00; sym:2#`EURUSD; source:2#`LP_A;
+        ([] source_time:2#2026.10.09D10:00:00; sym:2#`EURUSD; venue:2#`LP_A;
             settlement:2#`spot; category:2#`standard; req_size:1e6 4e6;
             bid_price:(1.1000;(1.1000+(2*1.0999))%3); bid_qty:1e6 3e6; bid_full:10b;
             ask_price:(1.1001;(1.1001+(2*1.1002))%3); ask_qty:1e6 3e6; ask_full:10b)))];
@@ -347,11 +347,11 @@
     / is 2 of 3. The ask side priced all three at 1.1010 1.1020 1.1030.
     enlist `inputs`expected!(
         enlist[`snapshots]!enlist ([] source_time:2026.10.09D10:00:10 2026.10.09D10:00:20 2026.10.09D10:00:50 2026.10.09D10:01:00;
-            sym:4#`EURUSD; source:4#`LP_A; settlement:4#`spot; category:4#`standard; req_size:4#1e6;
+            sym:4#`EURUSD; venue:4#`LP_A; settlement:4#`spot; category:4#`standard; req_size:4#1e6;
             bid_price:(1.1000;0n;1.0990;1.2000); bid_qty:1e6 0 1e6 1e6; bid_full:1011b;
             ask_price:1.1010 1.1020 1.1030 1.2010; ask_qty:4#1e6; ask_full:4#1b;
             bar_start:(3#2026.10.09D10:00:00),2026.10.09D10:01:00);
-        ([] sym:2#`EURUSD; source:2#`LP_A; settlement:2#`spot; category:2#`standard; req_size:2#1e6;
+        ([] sym:2#`EURUSD; venue:2#`LP_A; settlement:2#`spot; category:2#`standard; req_size:2#1e6;
             bar_start:2026.10.09D10:00:00 2026.10.09D10:01:00; snapshots:3 1; bid_obs:2 1; ask_obs:3 1;
             bid_price:1.0995 1.2000; ask_price:1.1020 1.2010;
             bid_qty:(2e6%3;1e6); ask_qty:1e6 1e6;
@@ -367,10 +367,10 @@
     / base-currency sizes; a book whose bid ladder is ragged is malformed and dropped.
     enlist `inputs`expected!(
         enlist[`market_data]!enlist ([] source_time:3#2026.10.09D10:00:00; sym:`EURUSD`BTCUSD`EURUSD;
-            source:`UQFDEPTH`binance`LP_B; market:`fx`crypto`fx;
+            venue:`UQFDEPTH`binance`LP_B; market:`fx`crypto`fx;
             bid_prices:(1.0999 1.0998;enlist 61999f;1.0997 1.0996); bid_sizes:(1e6 2e6;enlist 1f;enlist 3e6);
             ask_prices:(1.1001 1.1002;enlist 62001f;1.1003 1.1004); ask_sizes:(1e6 2e6;enlist 1f;3e6 4e6));
-        ([] source_time:enlist 2026.10.09D10:00:00; sym:enlist `EURUSD; source:enlist `UQFDEPTH;
+        ([] source_time:enlist 2026.10.09D10:00:00; sym:enlist `EURUSD; venue:enlist `UQFDEPTH;
             settlement:enlist `unspecified; category:enlist `unspecified;
             bid_prices:enlist 1.0999 1.0998; bid_sizes:enlist 1e6 2e6;
             ask_prices:enlist 1.1001 1.1002; ask_sizes:enlist 1e6 2e6)))];
@@ -389,7 +389,7 @@
             category:6#`FULL_AMOUNT;
             side:`ask`bid`bid`ask`bid`bid; price:1.1002 1.0998 1.0999 1.1001 1.0990 1.0997;
             qty:2 2 1 1 5 0f);
-        ([] source_time:2#2026.10.09D10:00:00; sym:2#`EURUSD; source:2#`LP_A;
+        ([] source_time:2#2026.10.09D10:00:00; sym:2#`EURUSD; venue:2#`LP_A;
             settlement:`FWD`SPOT; category:2#`FULL_AMOUNT;
             bid_prices:(enlist 1.0990;1.0999 1.0998); bid_sizes:(enlist 5e6;1e6 2e6);
             ask_prices:(`float$();1.1001 1.1002); ask_sizes:(`float$();1e6 2e6))))];
@@ -424,7 +424,7 @@
 / every size, the minute averages them. bar_start on the input is not read: the
 / window is cut here from the snapshot's source_time, by the same function the
 / bars kind uses, so a live and a backfilled book land in one window.
-/ @param x market_data rows: source_time, sym, source, market and the four ladders (any bar_start is ignored)
+/ @param x market_data rows: source_time, sym, venue, market and the four ladders (any bar_start is ignored)
 / @return rows of .qpipe.transform.book_liquidity.minute_shape
 / @eg count .qpipe.transform.book_liquidity_1m.bars 0#.qpipe.transform.book_liquidity.market_data_shape  ->  0
 .qpipe.transform.book_liquidity_1m.bars:{[x]

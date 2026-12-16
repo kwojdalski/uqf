@@ -505,10 +505,10 @@
 / @param f a fit result: model_id and model
 / @param prep the prepared window that was assigned
 / @param a the assignment: segment, label, distance, margin, confidence
-/ @param period the start of the window assigned
+/ @param bar_start the start of the window assigned
 / @return the rows, in the columns of the flow_segment plant table
 / @eg {count .qetl.segment.rows[`public_trade_curve;`model_id`model!(x`model_id;x`model);x`prep;.qetl.segment.assign[x`model;x`prep];2026.09.17D00:00:00]} .qetl.segment.demo[]  ->  180
-.qetl.segment.rows:{[name;f;prep;a;period]
+.qetl.segment.rows:{[name;f;prep;a;bar_start]
     d:.qetl.segment.def name;
     spec:d`spec;
     ents:prep`entities;
@@ -524,7 +524,7 @@
     end:$[count cm; {x`end} each s; n#0n];
     retain:$[count cm; {x`retain} each s; n#0n];
     t:([] time:(ents`source_time)+last grid; source_time:ents`source_time; venue:key_or_null`venue; fill_id:key_or_null`fill_id; sym:key_or_null`sym;
-        entity:n#first spec`entity; period:n#period; fit_to:n#model`fit_to; segment:a`segment; label:a`label; distance:a`distance; margin:a`margin;
+        entity:n#first spec`entity; bar_start:n#bar_start; fit_to:n#model`fit_to; segment:a`segment; label:a`label; distance:a`distance; margin:a`margin;
         confidence:a`confidence; n_trades:ents`n_trades; notional:ents`notional; size_log:optional`size_log; aggressor:optional`aggressor;
         curve_end:end; curve_peak:peak; curve_retain:retain; model_id:n#f`model_id; config_id:n#d`config_id);
     (cols .qetl.plant.shape `flow_segment)#t}

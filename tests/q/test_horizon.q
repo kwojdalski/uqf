@@ -633,7 +633,7 @@
         "*ready_on `both needs a one-column by*";"the key its legs name"]};
 
 / a reference quoted by two sources
-.qt.qetl.job.stream.horizons.mrefs:([] time:`timestamp$(); sym:`symbol$(); source:`symbol$(); mid:`float$())
+.qt.qetl.job.stream.horizons.mrefs:([] time:`timestamp$(); sym:`symbol$(); venue:`symbol$(); mid:`float$())
 
 .qt.qetl.job.stream.horizons.mprice:{[e;r]
     q:select sym, time:time+0D00:00:01, event_time:time, px from e;
@@ -648,7 +648,7 @@
         .qt.qetl.job.stream.horizons.mprice;
         enlist `inputs`expected!(
             `events`refs!(([] time:enlist .qt.qetl.job.stream.horizons.t0; sym:enlist `a; px:enlist 1f);
-                ([] time:enlist .qt.qetl.job.stream.horizons.t0+0D00:00:00.5; sym:enlist `a; source:enlist `s1; mid:enlist 1.5));
+                ([] time:enlist .qt.qetl.job.stream.horizons.t0+0D00:00:00.5; sym:enlist `a; venue:enlist `s1; mid:enlist 1.5));
             ([] sym:enlist `a; event_time:enlist .qt.qetl.job.stream.horizons.t0; px:enlist 1f; ref:enlist 1.5)))];
     }
 
@@ -661,10 +661,10 @@
     nm}
 
 / source s1 last quoted a at T-8s, s2 at T-7s, then both older rows
-.qt.qetl.job.stream.horizons.ms_refs:{[] ([] time:.qt.qetl.job.stream.horizons.t0+-0D00:00:10 -0D00:00:09 -0D00:00:08 -0D00:00:07; sym:4#`a; source:`s1`s2`s1`s2; mid:1 2 3 4f)}
+.qt.qetl.job.stream.horizons.ms_refs:{[] ([] time:.qt.qetl.job.stream.horizons.t0+-0D00:00:10 -0D00:00:09 -0D00:00:08 -0D00:00:07; sym:4#`a; venue:`s1`s2`s1`s2; mid:1 2 3 4f)}
 
 .qt.qetl.job.stream.horizons.test_retain_by_keeps_the_latest_pre_cutoff_row_of_every_source:{[t]
-    nm:.qt.qetl.job.stream.horizons.msjob[`hz_t1;enlist[`retain_by]!enlist `sym`source];
+    nm:.qt.qetl.job.stream.horizons.msjob[`hz_t1;enlist[`retain_by]!enlist `sym`venue];
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.ms_refs[]];
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.ev[`a;.qt.qetl.job.stream.horizons.t0]];
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:00.5;
@@ -682,7 +682,7 @@
     d:@[.qt.qetl.job.stream.horizons.decl_for[`hz_t3];`transform;:;`horizontest_ms];
     .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_t3;];d,enlist[`retain_by]!enlist `sym`feed;
         "*retain_by names feed, which the reference input does not carry*";"a reference column"];
-    .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_t3;];d,enlist[`retain_by]!enlist enlist `source;
+    .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_t3;];d,enlist[`retain_by]!enlist enlist `venue;
         "*retain_by must include by (sym)*";"it extends by, it does not replace it"];
     .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_t3;];d,enlist[`retain_by]!enlist 5;
         "*retain_by must be reference column names, symbols*";"symbols"]};
@@ -709,11 +709,11 @@
 / --- readiness per series, and the grace that bounds it (#1523, #1524) -----------------------------
 
 / The declaration fields readiness reads: horizon 10s, lookback 2s, max_age 5s, lateness 30s.
-.qt.qetl.job.stream.horizons.rd:{[] `by`retain_by`reference_time`horizon`lookback`max_age`lateness!(enlist `sym;`sym`source;`time;0D00:00:10;0D00:00:02;0D00:00:05;0D00:00:30)}
+.qt.qetl.job.stream.horizons.rd:{[] `by`retain_by`reference_time`horizon`lookback`max_age`lateness!(enlist `sym;`sym`venue;`time;0D00:00:10;0D00:00:02;0D00:00:05;0D00:00:30)}
 
 .qt.qetl.job.stream.horizons.why:{[rows;now]
     d:.qt.qetl.job.stream.horizons.rd[];
-    h:([] sym:count[rows]#`a; source:rows[;0]; time:.qt.qetl.job.stream.horizons.t0+(`timespan$1e9*rows[;1]));
+    h:([] sym:count[rows]#`a; venue:rows[;0]; time:.qt.qetl.job.stream.horizons.t0+(`timespan$1e9*rows[;1]));
     first .qetl.job.stream.horizons.not_ready[d;.qetl.job.stream.horizons.reach[d;h];enlist .qt.qetl.job.stream.horizons.t0;enlist enlist `a;enlist 0Wp;.qt.qetl.job.stream.horizons.t0+(`timespan$1e9*now)]}
 
 / #3572: an event with alternatives is ready once its legs and ANY ONE alternative are covered
@@ -721,7 +721,7 @@
     t0:.qt.qetl.job.stream.horizons.t0;
     d:.qt.qetl.job.stream.horizons.rd[],`event_time`ready_on`legs`any_of!(`time;`reference;{[p] (count p)#enlist enlist `m};{[p] (count p)#enlist (enlist `a;enlist `b)});
     p:([] time:enlist t0; sym:enlist `m);
-    rows:{[t0;ks;secs] ([] sym:ks; source:(count ks)#`s; time:t0+`timespan$1e9*secs)};
+    rows:{[t0;ks;secs] ([] sym:ks; venue:(count ks)#`s; time:t0+`timespan$1e9*secs)};
     / m anchors and reaches the horizon; a reaches it, b stops short
     h:rows[t0;`m`m`a`a`b`b;-3 11 -3 11 -3 3];
     now:t0+0D00:00:12;
@@ -744,7 +744,7 @@
     cap:t0+0D00:00:04;
     d:.qt.qetl.job.stream.horizons.rd[],`event_time`ready_on`legs`closes!(`time;`reference;{[p] (count p)#enlist enlist `a};{[p] (count p)#enlist .qt.qetl.job.stream.horizons.t0+0D00:00:04});
     p:([] time:enlist t0; sym:enlist `a);
-    h:([] sym:`a`a; source:`s`s; time:t0+`timespan$1e9*-3 3);
+    h:([] sym:`a`a; venue:`s`s; time:t0+`timespan$1e9*-3 3);
     .qunit.assertEquals[.qetl.job.stream.horizons.cover[d;h;p;t0+0D00:00:20];enlist "reference has not reached the horizon for a";"before the close's grace (close + 30s lateness) it waits"];
     .qunit.assertEquals[.qetl.job.stream.horizons.cover[d;h;p;t0+0D00:00:35];enlist "";"after it the closed session covers it, though no book reached the close"];
     .qunit.assertEquals[.qetl.job.stream.horizons.cover[(`closes _ d);h;p;t0+0D00:00:35];enlist "reference has not reached the horizon for a";"without a close the same books never cover the horizon"];
@@ -783,12 +783,12 @@
     t0:.qt.qetl.job.stream.horizons.t0;
     d:.qt.qetl.job.stream.horizons.rd[],enlist[`ready_on]!enlist `both;
     rows:((`a;-40);(`b;-42);(`c;-100);(`a;-1));
-    hist:([] sym:`a`a`a`a; source:rows[;0]; time:t0+(`timespan$1e9*rows[;1]));
+    hist:([] sym:`a`a`a`a; venue:rows[;0]; time:t0+(`timespan$1e9*rows[;1]));
     / the oldest pending event is t0: its need is lateness back, and the lookback before that
     kept:.qetl.job.stream.horizons.retain[d;hist;(t0-d`lateness)-d`lookback];
-    .qunit.assertEquals[kept`source;`a`b`a;"b's last book, past max_age but inside horizon + lateness + max_age, stays; c, long silent, goes"];
+    .qunit.assertEquals[kept`venue;`a`b`a;"b's last book, past max_age but inside horizon + lateness + max_age, stays; c, long silent, goes"];
     / a has since passed the horizon; b, held only because it is live, has not
-    reach:.qetl.job.stream.horizons.reach[d;kept,([] sym:enlist `a; source:enlist `a; time:enlist t0+0D00:00:11)];
+    reach:.qetl.job.stream.horizons.reach[d;kept,([] sym:enlist `a; venue:enlist `a; time:enlist t0+0D00:00:11)];
     .qunit.assertEquals[first .qetl.job.stream.horizons.not_ready[d;reach;enlist t0;enlist enlist `a;enlist 0Wp;t0+0D00:00:12];
         "a source has not reached the horizon for a";"so the event waits for b, which may have a book in flight"];
     .qunit.assertEquals[first .qetl.job.stream.horizons.not_ready[d;reach;enlist t0;enlist enlist `a;enlist 0Wp;t0+0D00:00:40];
@@ -1072,12 +1072,12 @@
 / LIVE-3: a book stamped before one its source already delivered is not seen by an event already scored; the live
 / job cannot wait for a reordering nobody bounds, so it counts and logs it. Rows of ANOTHER source, or in order, are not.
 .qt.qetl.job.stream.horizons.test_a_reference_row_behind_its_own_source_is_counted_and_logged:{[t]
-    nm:.qt.qetl.job.stream.horizons.msjob[`hz_reorder;enlist[`retain_by]!enlist `sym`source];
+    nm:.qt.qetl.job.stream.horizons.msjob[`hz_reorder;enlist[`retain_by]!enlist `sym`venue];
     ob:.qt.qetl.job.stream.horizons.ns[nm;`on_batch];
     t0:.qt.qetl.job.stream.horizons.t0;
-    ob[`hz_refs;([] time:t0+0D00:00:05 0D00:00:06; sym:`a`a; source:`s1`s2; mid:1 2f)];
+    ob[`hz_refs;([] time:t0+0D00:00:05 0D00:00:06; sym:`a`a; venue:`s1`s2; mid:1 2f)];
     r0:.qetl.metrics.total`reordered_rows;
-    lines:.qt.support.captured_log[0b;{[ob;t0;u] ob[`hz_refs;([] time:t0+0D00:00:03 0D00:00:07 0D00:00:06; sym:`a`a`a; source:`s1`s2`s2; mid:3 4 5f)]}[ob;t0]];
+    lines:.qt.support.captured_log[0b;{[ob;t0;u] ob[`hz_refs;([] time:t0+0D00:00:03 0D00:00:07 0D00:00:06; sym:`a`a`a; venue:`s1`s2`s2; mid:3 4 5f)]}[ob;t0]];
     .qunit.assertEquals[(.qetl.metrics.total`reordered_rows)-r0;2;"s1's 3s book behind its 5s one, and s2's 6s behind the 7s just before it"];
     .qunit.assertTrue[any {[l] l[2] like "reference rows arrived behind*"} each lines;"and the batch is logged"];
     .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`history];5;"every row is still kept: the twin's as-of would use them"]};
@@ -1086,18 +1086,18 @@
 / rescore, and the twin's as-of (the transform over the books now held) differs from the live row: it is that window a
 / rebuild resolves. An event the book cannot reach is left alone.
 .qt.qetl.job.stream.horizons.test_a_reordered_book_marks_the_scored_events_it_could_reach_for_rescore:{[t]
-    nm:.qt.qetl.job.stream.horizons.msjob[`hz_rescore;`retain_by`identity`lookback!(`sym`source;`sym`time;0D00:00:10)];
+    nm:.qt.qetl.job.stream.horizons.msjob[`hz_rescore;`retain_by`identity`lookback!(`sym`venue;`sym`time;0D00:00:10)];
     ob:.qt.qetl.job.stream.horizons.ns[nm;`on_batch];
     t0:.qt.qetl.job.stream.horizons.t0;
     / e1 at t0, priced from the 1.0 book; e2 a day later, from its own
-    ob[`hz_refs;([] time:(t0-0D00:00:02),(t0+0D01)-0D00:00:02; sym:2#`a; source:2#`s1; mid:1 1f)];
+    ob[`hz_refs;([] time:(t0-0D00:00:02),(t0+0D01)-0D00:00:02; sym:2#`a; venue:2#`s1; mid:1 1f)];
     ob[`hz_events;.qt.qetl.job.stream.horizons.ev[`a;t0],.qt.qetl.job.stream.horizons.ev[`a;t0+0D01]];
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) t0+0D01+0D00:00:05;
     live:exec ref from raze {x 1} each .qt.qetl.job.stream.horizons.sent;
     .qunit.assertEquals[live;1 1f;"both events were scored on the books they had"];
     .qunit.assertEquals[count .qetl.job.stream.horizons.rescore nm;0;"nothing arrived out of order: nothing is marked"];
     / stamped t0-1s, behind the day-later book its own source already delivered
-    late:([] time:enlist t0-0D00:00:01; sym:enlist `a; source:enlist `s1; mid:enlist 3f);
+    late:([] time:enlist t0-0D00:00:01; sym:enlist `a; venue:enlist `s1; mid:enlist 3f);
     ob[`hz_refs;late];
     r:.qetl.job.stream.horizons.rescore nm;
     .qunit.assertEquals[(r`event_time;r`behind);(enlist t0;enlist t0-0D00:00:01);"e1 is marked with the book that could have priced it; the day-later event is not"];

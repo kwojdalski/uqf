@@ -1,6 +1,6 @@
 / lob_measure.q - the live order-book features (.qpipe.job.lob_measure, #3125).
 / .
-/ One rolling job: lob_measure1 subscribes to `market_data` and publishes, per (sym; source), the features of the registry's default set
+/ One rolling job: lob_measure1 subscribes to `market_data` and publishes, per (sym; venue), the features of the registry's default set
 / (.qpipe.transform.lob_measure.specs: about 45 (measure; variant; agg) triples of .qf.mkt.lob_measures) over the last 30 seconds and 5 minutes
 / every 30 seconds, and over the last hour every 5 minutes, into `lob_measure`: a long table, one row per (sym; venue; window; as_of; measure;
 / variant; agg), so a feature added to the set is a row and not a column.

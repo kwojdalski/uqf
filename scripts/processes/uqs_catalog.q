@@ -38,6 +38,8 @@ describe[`book_liquidity_1m]:
     "What each FX liquidity provider's book could fill, per requested size, averaged over one minute of book snapshots: built by book_liquidity_1m1 from market_data and rebuildable from the HDB by hdb_book_liquidity_1m_backfill, cut on the book's source_time. bid_price/ask_price are the mean sweep price over the snapshots that priced the side (bid_obs/ask_obs of the snapshots), bid_qty/ask_qty the mean quantity actually available (an empty side counts as zero), bid_full_ratio/ask_full_ratio the share of snapshots that filled req_size completely. The mean is over snapshots, each weighing the same - not weighted by how long a book stood. settlement and category are the liquidity_book eligibility dimensions, unspecified while market_data is the source";
 describe[`config_change]:
     "Runtime configuration changes, one row per watched variable per change. old is empty on a variable's first observation, which records what the process started with. Values are rendered rather than typed, because one column holds every config type. WHO made a change is not here - join TorQ's usage log at the same timestamp";
+describe[`book_levels]:
+    "An LP's order book as a feed of levels, one row per level (side bid or ask, lvl 0 the best), tagged with a liquidity category and a settle code. marketdata1 reads it through market_data_from_book_levels: only FULL_AMOUNT spot levels of a feed declared full_amount in .qetl.venue.ladder_sources become market_data snapshots, one per pair, feed and ts. time is the plant's receipt time, ts the feed's own";
 describe[`cross_arbitrage]:
     "Synthetic-versus-direct cross-currency opportunities: one pair priced against a route through others (EURJPY against EURUSD x USDJPY). route carries the legs, skew how far apart they were quoted, fully_filled whether the notional can be worked through every leg. Like arbitrage, select the latest row per pair before filtering active";
 describe[`crypto_book]:
@@ -59,7 +61,7 @@ describe[`exec_bar]:
 describe[`order_quality]:
     "Rolling order outcomes per book from order_quality1: over the last 1m, 5m and 1h ending at as_of, the orders in the window, how many ended filled and rejected, and the fill and reject ratios. Windows are (as_of-window, as_of] on the order's time, published every five seconds. A book quiet in a short window shows 0 orders and null ratios (no order says nothing about a rate); a book with no order in the last hour has no row";
 describe[`order_outcomes]:
-    "The normalized order-outcome contract from order_outcomes1: one row per status event an order source reported, whatever the source's own table, columns and status codes. source + request_id is the identity of one request attempt (a request_id is unique only within its source); outcome is filled, rejected or cancelled (the request ended), unresolved (a non-terminal update) or unmapped (a code the adapter does not know). source_time is the source's own stamp, time the plant's. book, product and venue are null where the source gives none - a venue is never inferred. This is what order_quality1 reads";
+    "The normalized order-outcome contract from order_outcomes1: one row per status event an order source reported, whatever the source's own table, columns and status codes. oms + request_id is the identity of one request attempt (a request_id is unique only within its oms); outcome is filled, rejected or cancelled (the request ended), unresolved (a non-terminal update) or unmapped (a code the adapter does not know). source_time is the source's own stamp, time the plant's. book, product and venue are null where the source gives none - a venue is never inferred. This is what order_quality1 reads";
 describe[`executions]:
     "Every fill table the stack carries, spelled one way by the executions normalizer: the FX trades, cryptorust's crypto_trades and every filled order of the desk's orders (those rows carry book and product). source_time is the source's own stamp, time the plant's on the normalized row; clock says whose clock source_time is (venue or receipt) and no other value is published. This is what posbook1 reads";
 describe[`job_metrics]:
@@ -69,7 +71,7 @@ describe[`fx_limit_breach]:
 describe[`fx_position]:
     "fxpositions1's snapshot: net exposure per (sym, book, product), republished whole on every timer tick rather than only what moved. base_qty and quote_qty are both carried because an FX position is two currencies and reporting one hides a cross; break_even is the rate at which closing out leaves the desk flat";
 describe[`market_data]:
-    "Full book snapshots per sym and source, normalized from quote and fx_orderbook (FX) and crypto_book (one source per venue). source_time is the source's own time where it has one, else the original receipt time, and clock says which (venue or receipt; no other value is published); zero size or empty sides withdraw liquidity. posbook1 marks positions to the level-0 mid";
+    "Full book snapshots per sym and source, normalized from quote and fx_orderbook (FX) and crypto_book (one book per venue). source_time is the source's own time where it has one, else the original receipt time, and clock says which (venue or receipt; no other value is published); zero size or empty sides withdraw liquidity. posbook1 marks positions to the level-0 mid";
 describe[`mkt_orderbook]:
     "vectorize1's output: wide_orderbook folded into the vector-column shape every pricing and execution function in src/ expects, one row per (time, sym)";
 describe[`orders]:
@@ -169,6 +171,8 @@ unbounded[`kafka_dead_letter]:
     "NOT YET ASSESSED (#1481): empty on a healthy topic and one row per undecodable record otherwise, so its volume is the producer's, not ours. Read with no time range until a querypolicy.csv row has a measured basis";
 unbounded[`imported_trades]:
     "NOT YET ASSESSED (#1363): found by the catalog gate once it counted worker datasets; a backfilled sample, not a feed - its policy row is due with a measured basis";
+unbounded[`book_levels]:
+    "NOT YET ASSESSED (#3581): one row per level per snapshot of an LP feed, newly wired; its volume is the feed's. Read with no time range until a querypolicy.csv row has a measured basis";
 / One reason for many tables: its length is the list's own, never a typed count (#1840).
 unbounded,:{x!(count x)#enlist y}[`arbitrage`cross_arbitrage`crypto_book`crypto_sim_fills`crypto_trades`demo_deals`event_tape`executions`fx_position`market_data`orders`position`fx_orderbook`superbook`trades`wide_orderbook`client_flow`trades_copy;
     "NOT YET ASSESSED (#889): browsable before this list existed; read with no time range or byte limit, only max_rows, until a querypolicy.csv row with a measured basis replaces this"];
@@ -200,7 +204,7 @@ surface:{[]
 .qcat.describe[`duckdb_deals]:
     "one mock FX deal - pair, side, notional and rate - backfilled from a DuckDB file over ODBC";
 .qcat.describe[`deal_positions]:
-    "Net FX notional per pair for one published window of demo_deals - buys add, sells take away - built by the rebuild_positions reaction as each window is backfilled, and written where the deals were. Keyed by (sym; window): a re-published window replaces its rows, so a pair holds one row per window";
+    "Net FX notional per pair for one published window of demo_deals - buys add, sells take away - built by the rebuild_positions reaction as each window is backfilled, and written where the deals were. Keyed by (sym; bar_start): a re-published window replaces its rows, so a pair holds one row per window";
 .qcat.describe[`client_flow]:
     "One client FX trade consumed off a Kafka topic, deduplicated by kafka_flow1 on the (topic;partition;offset) the record carries - so a broker redelivery does not show the desk the same trade twice. Carries those coordinates, so any row can be traced back to the exact Kafka record";
 .qcat.describe[`kafka_dead_letter]:
@@ -216,7 +220,7 @@ surface:{[]
 .qcat.describe[`eq_markout]:
     "Markout of an equity fill, one row per fill, horizon and component (kind: total, or execution for the move from the fill to the reference at the fill): the markout in bps (markout_bps, 10000 times the signed move over the price) against the mid of the venue's book. Built on the markout contract's core columns, so the clock, the conversion to report_ccy and the status are on every row; status unavailable with a null move means no book covered the horizon or the pair crossed the session close or a halt (never an overnight gap), clock_mismatch that the fill was not on the books' clock - never a zero";
 .qcat.describe[`last_value]:
-    "One change to a pair's current price: the newest level-0 bid, ask and mid across sources, FX and crypto, with the source that quoted it and its own source_time. Appended only when a newer book replaces the held one, so read the latest row per sym (select by sym) for the one shared current price";
+    "One change to a pair's current price: the newest level-0 bid, ask and mid across sources, FX and crypto, with the venue that quoted it and its own source_time. Appended only when a newer book replaces the held one, so read the latest row per sym (select by sym) for the one shared current price";
 .qcat.describe[`fx_markout]:
     "One component of one execution at one horizon, from the normalized FX markout calculation: the markout against the reference mid, the execution residual, each cross leg's allocation, or the reconciling residual (kind), in pips and in money (the quote currency, and the reporting currency where a rate is declared), with the prices behind it and whose clock they are on - a row per (venue, sym, fill_id, horizon, kind, step)";
 .qcat.describe[`fx_markout_wide]:
@@ -250,7 +254,7 @@ surface:{[]
 .qcat.unbounded[`exec_benchmark_fit]:
     "a row per sym per day: the syms with a declared sigma and volume, not the fills";
 .qcat.describe[`vol_measure]:
-    "The volatility measures of the books and the public trades, one row per sym, venue, window and measure: val is the registry's measure (.qf.mkt.vol_measures) over the last 30 seconds, 5 minutes or hour ending at as_of, in the unit the registry declares and never annualised. venue is the book source or the trade venue, or all for a measure across a sym's venues or across the syms; model_id names the snapshot of the fitted parameters a model measure ran under, null otherwise; feed says which table the row was derived from (book or trade). A measure a window cannot support has no row.";
+    "The volatility measures of the books and the public trades, one row per sym, venue, window and measure: val is the registry's measure (.qf.mkt.vol_measures) over the last 30 seconds, 5 minutes or hour ending at as_of, in the unit the registry declares and never annualised. venue is the book venue or the trade venue, or all for a measure across a sym's venues or across the syms; model_id names the snapshot of the fitted parameters a model measure ran under, null otherwise; feed says which table the row was derived from (book or trade). A measure a window cannot support has no row.";
 .qcat.unbounded[`vol_measure]:
     "a row per sym, venue, window and measure every 30 seconds while a volatility job runs: tens of measures times three windows times the keys - millions of rows a day for a busy book, and nothing when no job is running";
 .qcat.describe[`vol_fit]:
@@ -258,11 +262,11 @@ surface:{[]
 .qcat.unbounded[`vol_fit]:
     "a row per sym, venue and fitted model per day: a few models times the keys, not the books";
 .qcat.describe[`order_events]:
-    "One FIX ExecutionReport of an order's drop copy - an acknowledgement, a fill, a cancel, a replace or a reject - as the venue reported it, decoded by dropcopy_decoder1 through the venue's declared tag map. exec_type and ord_status are words (new, partial_fill, fill, canceled, replaced, rejected, expired, pending_new, pending_cancel, trade), side is +1/-1, parent_id links a child order to its parent, exec_id of a fill is the id crypto_trades.exchange_fill_id holds. A tag the message did not carry is null, never a default. topic, partition and offset name the record it came from: the offsets of a topic run without a gap, so a jump is a lost message";
+    "One FIX ExecutionReport of an order's drop copy - an acknowledgement, a fill, a cancel, a replace or a reject - as the venue reported it, decoded by dropcopy_decoder1 through the venue's declared tag map. exec_type and ord_status are words (new, partial_fill, fill, canceled, replaced, rejected, expired, pending_new, pending_cancel, trade), side is +1/-1, parent_id links a child order to its parent, exec_id of a fill is the id crypto_trades.fill_id holds. A tag the message did not carry is null, never a default. topic, partition and offset name the record it came from: the offsets of a topic run without a gap, so a jump is a lost message";
 .qcat.unbounded[`order_events]:
     "a row per execution report: the reports of the crypto child orders of a day, tens of thousands at the busiest, narrow rows, and the table is partitioned by date";
 .qcat.describe[`order_lifecycle]:
-    "One child order from creation to its end, built from order_events: when it was created, acknowledged, first and last filled and finished, how much it filled at what average price, how many fills and replaces it had, how it ended (final_status: filled, canceled, rejected, expired) and why a reject, and the ExecIDs of its fills (comma-joined, the values of crypto_trades.exchange_fill_id). An order is one row under its first ClOrdID however often it was replaced. An order still working at the end of a day also has a row with final_status open and no done_time, so an order that spans days has an open row each day and one terminal row: read the latest per (venue, cl_ord_id). violations counts the illegal transitions the order showed, never repaired";
+    "One child order from creation to its end, built from order_events: when it was created, acknowledged, first and last filled and finished, how much it filled at what average price, how many fills and replaces it had, how it ended (final_status: filled, canceled, rejected, expired) and why a reject, and the ExecIDs of its fills (comma-joined, the values of crypto_trades.fill_id). An order is one row under its first ClOrdID however often it was replaced. An order still working at the end of a day also has a row with final_status open and no done_time, so an order that spans days has an open row each day and one terminal row: read the latest per (venue, cl_ord_id). violations counts the illegal transitions the order showed, never repaired";
 .qcat.unbounded[`order_lifecycle]:
     "a row per child order that ended, plus one per order still working at each day's end: thousands a day, narrow rows, partitioned by date";
 .qcat.describe[`order_latency]:

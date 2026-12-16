@@ -54,6 +54,7 @@ qetl.coerce,signs_placed,function,1,s
 qetl.coerce,to_date_as_midnight,function,1,str
 qetl.coerce,to_float,function,1,str
 qetl.coerce,to_long,function,1,str
+qetl.coerce,to_side,function,2,who col
 qetl.coerce,to_symbol,function,1,str
 qetl.coerce,to_symbol_cased,function,1,str
 qetl.coerce,to_timespan,function,1,str
@@ -1026,6 +1027,7 @@ qetl.plant,adopt_vendored,function,1,path
 qetl.plant,arbitrage,table,,
 qetl.plant,attach_block_lines,function,1,lines
 qetl.plant,bases,value,,
+qetl.plant,book_levels,table,,
 qetl.plant,book_liquidity_1m,table,,
 qetl.plant,ccy_exposure,table,,
 qetl.plant,client_flow,table,,
@@ -1177,7 +1179,7 @@ qetl.reference,add_trades,function,3,name date tb
 qetl.reference,add_transform,function,4,name needs defaults fn
 qetl.reference,at,function,6,variant tob max_age syms times clocks
 qetl.reference,blend,function,4,tid v w n
-qetl.reference,book_at,function,6,tob max_age src sy times clocks
+qetl.reference,book_at,function,6,tob max_age venue sy times clocks
 qetl.reference,books_partitions,function,2,who name
 qetl.reference,capped,function,3,tid w cap
 qetl.reference,check_persistent,function,2,who params
@@ -1412,7 +1414,7 @@ qetl.segment,prepare_with,function,5,name rows as_of known_by tape0
 qetl.segment,required,value,,
 qetl.segment,round_nested,function,1,x
 qetl.segment,round_sig,function,1,x
-qetl.segment,rows,function,5,name f prep a period
+qetl.segment,rows,function,5,name f prep a bar_start
 qetl.segment,run,function,5,name fit_rows apply_rows range_from range_to
 qetl.segment,run_with,function,6,name fit_rows apply_rows range_from range_to tape
 qetl.segment,segmentations,dict,,
@@ -1753,10 +1755,10 @@ qetl.variant,run,function,6,h targets read_from skew names max_age
 qetl.variant,slice,function,1,books
 qetl.venue,closed,dict,,
 qetl.venue,in_market,function,2,market venues
-qetl.venue,ladder_declared,function,2,markets sources
+qetl.venue,ladder_declared,function,2,markets venues
 qetl.venue,ladder_kinds,value,,
 qetl.venue,ladder_markets,dict,,
-qetl.venue,ladder_of,function,2,markets sources
+qetl.venue,ladder_of,function,2,markets venues
 qetl.venue,ladder_sources,dict,,
 qetl.venue,market_of,function,1,venues
 qetl.venue,markets,value,,
@@ -1914,7 +1916,7 @@ qf.exec,bench_zones,value,,
 qf.exec,by_cols,function,1,d
 qf.exec,by_trade,function,1,matches
 qf.exec,cross_impact_at_horizons,function,8,quotes traded_sym impact_sym trade_time side pip_factor horizons ref_size
-qf.exec,cross_markout_at_horizons,function,8,quotes sym trade_time side trade_price pip_factor horizons ref_size
+qf.exec,cross_markout_at_horizons,function,8,quotes sym trade_time side price pip_factor horizons ref_size
 qf.exec,cross_markout_attribution,function,7,quotes sym side t0 t1 pip_factor ref_size
 qf.exec,cross_markout_attribution_with,function,8,conv quotes sym side t0 t1 pip_factor ref_size
 qf.exec,cross_markout_decomp,function,6,quotes sym t0 t1 pip_factor ref_size
@@ -1924,14 +1926,14 @@ qf.exec,def,function,1,name
 qf.exec,default_opts,dict,,
 qf.exec,define,function,2,name decl
 qf.exec,defined,function,1,
-qf.exec,eff_spread,function,4,side trade_price mid_at_trade pip_factor
+qf.exec,eff_spread,function,4,side price mid_at_trade pip_factor
 qf.exec,fill_order_time_cols,value,,
 qf.exec,fill_probability_by,function,5,orders horizons group_cols as_of opts
 qf.exec,fill_probability_cols,value,,
 qf.exec,fill_probability_defaults,dict,,
 qf.exec,fill_ratio,function,2,num_fills num_quotes
 qf.exec,hit_ratio_by,function,6,requests range_from range_to bucket_size group_cols mode
-qf.exec,markout,function,4,side trade_price ref_price pip_factor
+qf.exec,markout,function,4,side price ref_price pip_factor
 qf.exec,markout_at_horizons,function,3,quotes trades horizons
 qf.exec,markout_at_horizons_within,function,4,quotes trades horizons max_age
 qf.exec,markout_cols,value,,
@@ -2403,6 +2405,14 @@ qpipe.job.arbitrage,evaluate,function,1,batch
 qpipe.job.arbitrage,on_batch,function,2,t x
 qpipe.job.arbitrage,opportunity,function,1,book
 qpipe.job.arbitrage,publish,projection,2,t x
+qpipe.job.book_levels_mock,feed_pips,value,,
+qpipe.job.book_levels_mock,feeds,value,,
+qpipe.job.book_levels_mock,instrument,function,1,pair
+qpipe.job.book_levels_mock,level_rows,function,2,mids ts
+qpipe.job.book_levels_mock,n_levels,value,,
+qpipe.job.book_levels_mock,on_timer,function,1,
+qpipe.job.book_levels_mock,period,value,,
+qpipe.job.book_levels_mock,publish,projection,2,t x
 qpipe.job.book_liquidity_1m,book_rows,table,,
 qpipe.job.book_liquidity_1m,close_ready,projection,1,now
 qpipe.job.book_liquidity_1m,closed,table,,
@@ -3525,7 +3535,6 @@ qpipe.job.posbook,seed_lookback,value,,
 qpipe.job.posbook,seed_mids,function,1,before
 qpipe.job.rebuild_positions,as_fills,function,1,deals
 qpipe.job.rebuild_positions,handler,function,3,dataset range_from range_to
-qpipe.job.rebuild_positions,side_sign,dict,,
 qpipe.job.reference_price,lateness,value,,
 qpipe.job.reference_price,live,dict,,
 qpipe.job.reference_price,market_data,table,,
@@ -3608,6 +3617,7 @@ qpipe.job.wide_orderbook_feed,tick_rows,function,1,mids
 qpipe.source.demo_deals,columns,value,,
 qpipe.source.demo_deals,fixture,function,1,
 qpipe.source.demo_deals,query,function,3,h range_from range_to
+qpipe.source.demo_deals,raw,dict,,
 qpipe.source.demo_deals,row_key,value,,
 qpipe.source.demo_deals,source_name,value,,
 qpipe.source.demo_deals,time_column,value,,
@@ -3888,6 +3898,7 @@ qpipe.source.hdb_transfer,complete_through,function,1,h
 qpipe.source.hdb_transfer,credential_example,value,,
 qpipe.source.hdb_transfer,fixture,function,1,
 qpipe.source.hdb_transfer,query,function,3,h range_from range_to
+qpipe.source.hdb_transfer,raw,dict,,
 qpipe.source.hdb_transfer,row_key,value,,
 qpipe.source.hdb_transfer,source_name,value,,
 qpipe.source.hdb_transfer,time_column,value,,

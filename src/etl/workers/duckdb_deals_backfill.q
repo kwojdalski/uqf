@@ -26,7 +26,7 @@
     bad_notional:select from batch where not notional>0;
     bad_id:select from batch where null deal_id;
     / the side vocabulary rebuild_positions nets: anything else would fail the reaction after the write (#3199)
-    bad_side:select from batch where not side in `buy`sell;
+    bad_side:select from batch where not side in 1 -1;
     raze {[nm;t]
         if[0=count t; :.qetl.job.bounded.no_failures[]];
         ([] check:count[t]#nm; status:count[t]#`breach; detail:.qf.util.full each t)

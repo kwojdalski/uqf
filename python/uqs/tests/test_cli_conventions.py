@@ -718,7 +718,9 @@ OPTIONS = {
 #: A connector's start options, shared by `connector start` and `connector
 #: restart` - one function's parameters, so one meaning by construction.
 OPTIONS |= {
-    name: Meaning(f"a connector's own start option ({name})", r"\((databento|kafka|crypto)")
+    name: Meaning(
+        f"a connector's own start option ({name})", r"\((databento|kafka|crypto|book-levels)"
+    )
     for name in (
         "--api-key", "--brokers", "--databento-dataset", "--group", "--interval-ms",
         "--oms-socket-path", "--poll-interval-ms", "--symbol", "--symbols", "--book-depth",

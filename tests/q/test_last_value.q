@@ -12,7 +12,7 @@
 .qt.qpipe.job.last_value.book:{[rows]
     ladder:{[p] $[null p; `float$(); enlist p]};
     sizes:{[p] $[null p; `float$(); enlist 1e6]};
-    ([] time:.qt.qpipe.job.last_value.d[0]; sym:rows[;0]; source:rows[;1]; market:count[rows]#`fx; source_time:rows[;2];
+    ([] time:.qt.qpipe.job.last_value.d[0]; sym:rows[;0]; venue:rows[;1]; market:count[rows]#`fx; source_time:rows[;2];
         bid_prices:ladder each rows[;3]; bid_sizes:sizes each rows[;3];
         ask_prices:ladder each rows[;4]; ask_sizes:sizes each rows[;4])}
 
@@ -30,14 +30,14 @@
     .qt.qpipe.job.last_value.reset[];
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.book[enlist (`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[0];1.10;1.12)]];
     r:first .qt.qpipe.job.last_value.latest[];
-    .qunit.assertEquals[r`sym`source`source_time`bid`ask;(`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[0];1.10;1.12);"the book's own identity and level 0"];
+    .qunit.assertEquals[r`sym`venue`source_time`bid`ask;(`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[0];1.10;1.12);"the book's own identity and level 0"];
     .qt.support.assertApprox[r`mid;1.11;1e-12;"halfway between bid and ask"]};
 
 .qt.qpipe.job.last_value.test_the_newest_book_wins_and_is_published:{[t]
     .qt.qpipe.job.last_value.reset[];
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.book[enlist (`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[0];1.10;1.12)]];
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.book[enlist (`EURUSD;`LP_B;.qt.qpipe.job.last_value.d[1];1.20;1.22)]];
-    .qunit.assertEquals[(first .qt.qpipe.job.last_value.latest[])`source`bid;(`LP_B;1.20);"the later source_time replaced the earlier, from whichever source"];
+    .qunit.assertEquals[(first .qt.qpipe.job.last_value.latest[])`venue`bid;(`LP_B;1.20);"the later source_time replaced the earlier, from whichever source"];
     .qunit.assertEquals[count .qt.qpipe.job.last_value.latest[];1;"one row per sym, not a history"];
     .qunit.assertEquals[count .qt.qetl.job.stream.published;2;"each change was published"]};
 
@@ -45,20 +45,20 @@
     .qt.qpipe.job.last_value.reset[];
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.book[enlist (`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[5];1.20;1.22)]];
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.book[enlist (`EURUSD;`LP_B;.qt.qpipe.job.last_value.d[2];1.00;1.02)]];
-    .qunit.assertEquals[(first .qt.qpipe.job.last_value.latest[])`source`source_time`bid;(`LP_A;.qt.qpipe.job.last_value.d[5];1.20);"the delayed book is dropped"];
+    .qunit.assertEquals[(first .qt.qpipe.job.last_value.latest[])`venue`source_time`bid;(`LP_A;.qt.qpipe.job.last_value.d[5];1.20);"the delayed book is dropped"];
     .qunit.assertEquals[count .qt.qetl.job.stream.published;1;"and nothing was published for it"]};
 
 .qt.qpipe.job.last_value.test_within_one_batch_the_newest_source_time_wins_not_the_last_row:{[t]
     .qt.qpipe.job.last_value.reset[];
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.book[((`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[3];1.30;1.32);(`EURUSD;`LP_B;.qt.qpipe.job.last_value.d[1];1.00;1.02))]];
-    .qunit.assertEquals[(first .qt.qpipe.job.last_value.latest[])`source;`LP_A;"a batch in the wrong order is still resolved by time"];
+    .qunit.assertEquals[(first .qt.qpipe.job.last_value.latest[])`venue;`LP_A;"a batch in the wrong order is still resolved by time"];
     .qunit.assertEquals[count first exec rows from .qt.qetl.job.stream.published;1;"and publishes one row for the sym"]};
 
 .qt.qpipe.job.last_value.test_an_equal_source_time_follows_arrival_order:{[t]
     .qt.qpipe.job.last_value.reset[];
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.book[((`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[1];1.10;1.12);(`EURUSD;`LP_B;.qt.qpipe.job.last_value.d[1];1.20;1.22))]];
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.book[enlist (`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[1];1.30;1.32)]];
-    .qunit.assertEquals[(first .qt.qpipe.job.last_value.latest[])`source`bid;(`LP_A;1.30);"the last to arrive of equal times"]};
+    .qunit.assertEquals[(first .qt.qpipe.job.last_value.latest[])`venue`bid;(`LP_A;1.30);"the last to arrive of equal times"]};
 
 .qt.qpipe.job.last_value.test_syms_are_independent:{[t]
     .qt.qpipe.job.last_value.reset[];
@@ -94,7 +94,7 @@
     .qetl.job.stream.start[`last_value;.qt.qetl.job.stream.fake_transport[`last_value;replayed]];
     .qunit.assertEquals[count .qt.qetl.job.stream.published;0;"what the replay recomputed was published before the restart"];
     r:`sym xasc .qt.qpipe.job.last_value.latest[];
-    .qunit.assertEquals[(r`sym;r`source;r`bid);(`EURUSD`GBPUSD;`LP_B`LP_A;1.20 1.30);"the same state the live run held"];
+    .qunit.assertEquals[(r`sym;r`venue;r`bid);(`EURUSD`GBPUSD;`LP_B`LP_A;1.20 1.30);"the same state the live run held"];
     .qt.qetl.job.stream.live[`market_data;.qt.qpipe.job.last_value.book[enlist (`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[1];0.5;0.6)]];
     .qunit.assertEquals[count .qt.qetl.job.stream.published;0;"a stale live book after the rebuild is still older than the rebuilt one"];
     .qt.qetl.job.stream.live[`market_data;.qt.qpipe.job.last_value.book[enlist (`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[4];1.40;1.42)]];
@@ -106,7 +106,7 @@
 / sequence, with a withdrawn side and a non-positive level, through all of
 / them and holds them to it.
 .qt.qpipe.job.last_value.agreement_rows:{[]
-    ([] time:7#.qt.qpipe.job.last_value.d[0]; sym:7#`EURUSD; source:`a`b`c`d`e`f`g;
+    ([] time:7#.qt.qpipe.job.last_value.d[0]; sym:7#`EURUSD; venue:`a`b`c`d`e`f`g;
         market:7#`fx; source_time:7#.qt.qpipe.job.last_value.d[0];
         bid_prices:(enlist 1.10;`float$();enlist 1.10;enlist 0f;enlist 1.10;enlist 0w;enlist 1.10);
         bid_sizes:7#enlist enlist 1e6;
@@ -124,7 +124,7 @@
     .qunit.assertEquals[(mk`bid;mk`ask);(ref`bid;ref`ask);"the flat top every mapping stores, which the markout core scores from"];
     own:.qf.mkt.own_book_mids rows;
     both:where (not null ref`bid) & not null ref`ask;
-    .qunit.assertEquals[own`source;(rows`source) both;"a book's own mid needs both sides"]};
+    .qunit.assertEquals[own`venue;(rows`venue) both;"a book's own mid needs both sides"]};
 
 .qt.qpipe.job.last_value.test_a_market_with_no_price_rule_is_refused_by_name:{[t]
     rows:update market:`rates from .qt.qpipe.job.last_value.agreement_rows[];
@@ -136,7 +136,7 @@
 .qt.qpipe.job.last_value.test_an_equity_book_is_priced_on_its_own_book_by_both_jobs:{[t]
     .qt.qpipe.job.last_value.reset[];
     .qetl.job.stream.reset `posbook;
-    md:.qetl.plant.with_flat ([] sym:`EURUSD`AAPL; source:`LP_A`XNAS; market:`fx`equity;
+    md:.qetl.plant.with_flat ([] sym:`EURUSD`AAPL; venue:`LP_A`XNAS; market:`fx`equity;
         source_time:2#.qt.qpipe.job.last_value.d[0];
         bid_prices:(enlist 1.1;enlist 271.5); bid_sizes:(enlist 1e6;enlist 100f);
         ask_prices:(enlist 1.1002;enlist 271.6); ask_sizes:(enlist 1e6;enlist 100f); clock:`receipt`venue);
@@ -145,7 +145,7 @@
         "posbook holds the FX mid and the equity book's own mid"];
     r:.qpipe.job.last_value.apply[.qpipe.job.last_value.state;.qpipe.job.last_value.tob;md];
     c:`sym xasc r`changed;
-    .qunit.assertEquals[c`sym`source;(`AAPL`EURUSD;`XNAS`LP_A);"last_value publishes both books"];
+    .qunit.assertEquals[c`sym`venue;(`AAPL`EURUSD;`XNAS`LP_A);"last_value publishes both books"];
     .qt.support.assertApprox[c`mid;271.55 1.1001;1e-9;"each on its own mid"]};
 
 / #998: posbook marks and last_value publishes by the same rule, so they
@@ -183,9 +183,9 @@
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.cbook[enlist (s;`okx;.qt.qpipe.job.last_value.d[1];101.;103.)]];
     r:first .qt.qpipe.job.last_value.latest[];
     .qunit.assertEquals[r`bid`ask`mid;101 102 101.5;"best bid okx, best ask binance"];
-    .qunit.assertEquals[(r`source;r`source_time);(`venues;.qt.qpipe.job.last_value.d[1]);"a reference, as of the newest venue"];
-    want:.qf.mkt.best_mid_across_venues[select time:source_time, sym, venue:source, bid, ask from
-        ([] sym:2#s; source:`binance`okx; source_time:.qt.qpipe.job.last_value.d[0 1]; bid:100 101.; ask:102 103.);
+    .qunit.assertEquals[(r`venue;r`source_time);(`venues;.qt.qpipe.job.last_value.d[1]);"a reference, as of the newest venue"];
+    want:.qf.mkt.best_mid_across_venues[select time:source_time, sym, venue:venue, bid, ask from
+        ([] sym:2#s; venue:`binance`okx; source_time:.qt.qpipe.job.last_value.d[0 1]; bid:100 101.; ask:102 103.);
         ([] sym:enlist s; time:enlist .qt.qpipe.job.last_value.d 1);.qf.mkt.reference_max_age];
     .qunit.assertEquals[r`mid;first want;"the shared reference, the one crypto_markout prices from"]};
 
@@ -220,7 +220,7 @@
     .qt.qpipe.job.last_value.reset[];
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.book[enlist (`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[0];1.10;1.14)]];
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.book[enlist (`EURUSD;`LP_B;.qt.qpipe.job.last_value.d[1];1.11;1.15)]];
-    .qunit.assertEquals[(first .qt.qpipe.job.last_value.latest[])`bid`ask`source;(1.11;1.15;`LP_B);"FX unchanged by #990"]};
+    .qunit.assertEquals[(first .qt.qpipe.job.last_value.latest[])`bid`ask`venue;(1.11;1.15;`LP_B);"FX unchanged by #990"]};
 
 / What test_job_output_contracts.q drives last_value with, so the table it
 / publishes is held to its plant table by name, order and type.

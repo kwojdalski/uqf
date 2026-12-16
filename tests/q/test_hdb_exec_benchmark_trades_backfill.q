@@ -22,7 +22,7 @@
     half:0.005*n#1 2 1 3f;
     / a venue's books are off the others' by a few milliseconds: two books of a sym stamped the same instant have no order
     shift:5000000*(`V1`V2)?venue;
-    ([] source_time:2026.09.17D10:00:00.000000000+shift+2000000000*til n; sym:n#sym; source:n#venue; bid:mid-half; ask:mid+half; clock:n#`venue)}
+    ([] source_time:2026.09.17D10:00:00.000000000+shift+2000000000*til n; sym:n#sym; venue:n#venue; bid:mid-half; ask:mid+half; clock:n#`venue)}
 
 .qt.qpipe.job.hdb_exec_benchmark_trades_backfill.scenario:{[]
     b:`source_time xasc raze (.qt.qpipe.job.hdb_exec_benchmark_trades_backfill.books_of .) each ((`X;`V1;100f;0);(`X;`V2;100.01;3);(`Y;`V1;50f;5));
@@ -169,7 +169,7 @@
 / and its previous one (two seconds before) is two-sided.
 .qt.qpipe.job.hdb_exec_benchmark_trades_backfill.withdrawn:{[]
     b:.qt.qpipe.job.hdb_exec_benchmark_trades_backfill.scenario[];
-    ix:exec i from b where sym=`X, source=`V2;
+    ix:exec i from b where sym=`X, venue=`V2;
     update bid:0n from b where i in ix where 1=(til count ix) mod 2}
 
 .qt.qpipe.job.hdb_exec_benchmark_trades_backfill.test_a_venue_with_a_withdrawn_side_is_read_through_its_last_two_sided_book:{[t]

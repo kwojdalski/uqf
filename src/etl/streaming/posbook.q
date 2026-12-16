@@ -59,7 +59,7 @@
 / quoted yet today is in no log it reads. A running job holds it (the FX mark
 / has no age limit); a restarted one would mark the fill at its own price. So
 / once the replay is done, seed_mids reads the latest top of book of every
-/ (sym; source) from before the plant's log began from the HDB, on the
+/ (sym; venue) from before the plant's log began from the HDB, on the
 / mapped partitions (.qetl.mapped.last_tops: the as-of join runs where the
 / market is mapped, never a copy of it), and adds each sym's latest mid to the
 / history at its own time. It is older than every book of today, so it marks
@@ -83,11 +83,11 @@
 .qpipe.job.posbook.position_book:([] sym:`symbol$(); qty:`float$(); avg_price:`float$(); realized_pnl:`float$())
 / The fills the transform reads: an `executions` row renamed - when it
 / happened (source_time, not the plant's stamp) as time, its price as
-/ trade_price. ONE reshaping, used both for the transform's declared input
+/ price. ONE reshaping, used both for the transform's declared input
 / and for every live batch, so the declaration is the plant's own table run
 / through the same select: a column the plant renames fails here, at load,
 / rather than in a trapped error on every batch (#817).
-.qpipe.job.posbook.as_trades:{[x] select time:source_time, sym, side, trade_price:price, size from x}
+.qpipe.job.posbook.as_trades:{[x] select time:source_time, sym, side, price, size from x}
 / The transform's trades also carry mark_mid: the mid prevailing at the
 / fill's own time, null when there is none (the handler computes it).
 .qpipe.job.posbook.position_trades:update mark_mid:`float$() from .qpipe.job.posbook.as_trades[.qetl.plant.shape `executions]
@@ -107,8 +107,8 @@
 / that is null, which is this job's long-standing fallback.
 / .
 / The declared input is exactly what this reads: time, sym, side,
-/ trade_price, size, mark_mid - the normalized `executions` table, renamed on the way
-/ in by on_batch (source_time to time, price to trade_price). It used to
+/ price, size, mark_mid - the normalized `executions` table, renamed on the way
+/ in by on_batch (source_time to time). It used to
 / carry pip_factor too, which nothing here touched - and a transform that
 / demands a column it does not read cannot serve a fill table that lacks
 / it. A crypto fill has no pip (its price is in quote units), and crypto
@@ -122,9 +122,9 @@
     if[0=count batch; :.qpipe.job.posbook.position];
     step:{[acc;trade]
         s:trade`sym;
-        b:.qf.port.apply_fill[acc 0;s;trade`size;trade`trade_price;trade`side];
+        b:.qf.port.apply_fill[acc 0;s;trade`size;trade`price;trade`side];
         row:b s;
-        mark:$[null trade`mark_mid; trade`trade_price; trade`mark_mid];
+        mark:$[null trade`mark_mid; trade`price; trade`mark_mid];
         unrealized:.qf.port.unrealized_pnl[b;s;mark];
         (b;acc[1],enlist `sym`qty`avg_price`realized_pnl`mark_price`unrealized_pnl`total_pnl!
             (s;row`qty;row`avg_price;row`realized_pnl;mark;unrealized;unrealized+row`realized_pnl))};
@@ -352,7 +352,7 @@
             ([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02;
                 sym:`EURUSD`EURUSD`USDJPY;
                 side:1 -1 -1;
-                trade_price:1.1 1.105 150;
+                price:1.1 1.105 150;
                 size:1e6 4e5 1e6;
                 mark_mid:1.104 1.104 0n));
         ([] sym:`EURUSD`EURUSD`USDJPY;
@@ -368,7 +368,7 @@
     `inputs`expected!(
         `book`batch!(
             ([] sym:enlist `USDJPY; qty:enlist -1e6; avg_price:enlist 150f; realized_pnl:enlist 0f);
-            ([] time:enlist 2026.09.17D10:00:05; sym:enlist `USDJPY; side:enlist 1; trade_price:enlist 149f; size:enlist 1e6; mark_mid:enlist 148.5));
+            ([] time:enlist 2026.09.17D10:00:05; sym:enlist `USDJPY; side:enlist 1; price:enlist 149f; size:enlist 1e6; mark_mid:enlist 148.5));
         ([] sym:enlist `USDJPY; qty:enlist 0f; avg_price:enlist 0f; realized_pnl:enlist 1e6; mark_price:enlist 148.5; unrealized_pnl:enlist 0f; total_pnl:enlist 1e6))
     ))];
 

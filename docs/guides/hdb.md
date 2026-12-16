@@ -185,9 +185,12 @@ table:
   | `--rename old:new`            | the column's files renamed, and `.d`                       |
   | `--attr col:p\|s\|g\|u\|none` | the column's attribute (its header)                        |
   | `--cast col:TYPE`             | the column, written beside it and renamed over it          |
+  | `--map col:FROM=TO,...`       | a symbol column's values as longs, written like a cast     |
 
-A cast to or from symbol is refused. The partitions holding the table must agree
-on its columns, order and types before `data alter` writes anything.
+A cast to or from symbol is refused; `--map` is how a symbol column becomes a
+long (`--map side:buy=1,sell=-1`): the map must be one-to-one and name every
+value the column holds, or nothing is written. The partitions holding the table
+must agree on its columns, order and types before `data alter` writes anything.
 
 Dry run first. Both commands print the plan and write nothing until `--apply`,
 which shows the same plan and asks once. `--yes` skips the question.

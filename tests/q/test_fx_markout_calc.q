@@ -18,13 +18,13 @@
 
 / one source's book for one pair at one instant: a single level each side
 .qt.qpipe.transform.fx_markout.bk:{[tm;sym;src;bid;ask]
-    ([] source_time:enlist tm; sym:enlist sym; source:enlist src;
+    ([] source_time:enlist tm; sym:enlist sym; venue:enlist src;
         bid_prices:enlist enlist bid; bid_sizes:enlist enlist 1e6;
         ask_prices:enlist enlist ask; ask_sizes:enlist enlist 1e6; clock:enlist `venue)}
 
 / a book whose bid side is withdrawn (an empty ladder)
 .qt.qpipe.transform.fx_markout.bk_no_bid:{[tm;sym;src;ask]
-    ([] source_time:enlist tm; sym:enlist sym; source:enlist src;
+    ([] source_time:enlist tm; sym:enlist sym; venue:enlist src;
         bid_prices:enlist `float$(); bid_sizes:enlist `float$();
         ask_prices:enlist enlist ask; ask_sizes:enlist enlist 1e6; clock:enlist `venue)}
 
@@ -53,7 +53,7 @@
 
 .qt.qpipe.transform.fx_markout.test_the_calculator_reads_the_two_canonical_contracts_and_no_plant_receipt_time:{[tc]
     .qunit.assertEquals[cols .qpipe.transform.fx_markout.executions_in;`source_time`venue`sym`side`size`price`fill_id`clock;"executions, on source_time, and whose clock it is"];
-    .qunit.assertEquals[cols .qpipe.transform.fx_markout.market_data_in;`source_time`sym`source`bid`ask`clock;"market_data's top of book, on source_time, and whose clock it is"];
+    .qunit.assertEquals[cols .qpipe.transform.fx_markout.market_data_in;`source_time`sym`venue`bid`ask`clock;"market_data's top of book, on source_time, and whose clock it is"];
     both:(cols .qpipe.transform.fx_markout.executions_in),cols .qpipe.transform.fx_markout.market_data_in;
     .qunit.assertFalse[`time in both;
         "the plant's receipt time is not an input"]};
@@ -251,7 +251,7 @@
 
 .qt.qpipe.transform.fx_markout.test_a_zero_size_level_is_not_a_quote:{[tc]
     sp:.qt.qpipe.transform.fx_markout.spec_of[`horizons`tolerance!(enlist .qt.qpipe.transform.fx_markout.one_s;1e-6)];
-    m:([] source_time:enlist .qt.qpipe.transform.fx_markout.t-0D00:00:01; sym:enlist `EURUSD; source:enlist `a;
+    m:([] source_time:enlist .qt.qpipe.transform.fx_markout.t-0D00:00:01; sym:enlist `EURUSD; venue:enlist `a;
         bid_prices:enlist enlist 1.1000; bid_sizes:enlist enlist 0f; ask_prices:enlist enlist 1.1002; ask_sizes:enlist enlist 1e6; clock:enlist `venue);
     r:.qt.qpipe.transform.fx_markout.calc[sp;.qt.qpipe.transform.fx_markout.fill[.qt.qpipe.transform.fx_markout.t;`EURUSD;1;1.1;`x];m];
     / the column, not its first item: `first` of no rows is 0n too (#3270)
@@ -259,7 +259,7 @@
 
 .qt.qpipe.transform.fx_markout.test_only_level_zero_sets_the_reference:{[tc]
     sp:.qt.qpipe.transform.fx_markout.spec_of[`horizons`tolerance!(enlist .qt.qpipe.transform.fx_markout.one_s;1e-6)];
-    m:([] source_time:enlist .qt.qpipe.transform.fx_markout.t-0D00:00:01; sym:enlist `EURUSD; source:enlist `a;
+    m:([] source_time:enlist .qt.qpipe.transform.fx_markout.t-0D00:00:01; sym:enlist `EURUSD; venue:enlist `a;
         bid_prices:enlist 1.1000 1.0900; bid_sizes:enlist 1e3 1e9; ask_prices:enlist 1.1002 1.1100; ask_sizes:enlist 1e3 1e9; clock:enlist `venue);
     r:.qt.qpipe.transform.fx_markout.calc[sp;.qt.qpipe.transform.fx_markout.fill[.qt.qpipe.transform.fx_markout.t;`EURUSD;1;1.1;`x];m];
     .qunit.assertTrue[.qt.qpipe.transform.fx_markout.near[exec price_t1 from r where kind=`execution;enlist 1.1001];"the deeper, larger levels do not move it"]};

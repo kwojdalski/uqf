@@ -241,8 +241,8 @@ no processes/IPC/tables).
 
 - **Everything is `lower_snake_case`** - function names (e.g. `gk_call`,
   `cross_book_at_sizes`, `markout_at_horizons`), parameters, and local variables
-  (e.g. `pip_factor`, `trade_price`, `target_size`) alike, not camelCase. New
-  code should follow it too. Two deliberate exceptions:
+  (e.g. `pip_factor`, `price`, `target_size`) alike, not camelCase. New code
+  should follow it too. Two deliberate exceptions:
   - `D1`/`D2` in `options.q` are `d1v`/`d2v`, not `d1`/`d2` - several functions
     do `d1v:d1[...]` (call the public `d1` function to set a local); if that
     local were also named `d1`, q's scoping rules make any name assigned

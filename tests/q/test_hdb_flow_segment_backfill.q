@@ -187,7 +187,7 @@
     q:.qpipe.source.hdb_flow_segment.fixture[];
     .qunit.assertTrue[.qetl.source.validate[`hdb_flow_segment;q];"the fixture, with its books, satisfies the declared contract"];
     book:q`market_book;
-    .qunit.assertEquals[cols book;`sym`source`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes;"the books, under market_data's declared names"];
+    .qunit.assertEquals[cols book;`sym`venue`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes;"the books, under market_data's declared names"];
     .qunit.assertTrue[0<count book;"and there are some"];
     w:q`window;
     .qunit.assertEquals[.qpipe.source.hdb_flow_segment.ready[q;first w`range_from;first w`range_to];();"the window can be assigned: its trades have books, so the fit window has its entities"];

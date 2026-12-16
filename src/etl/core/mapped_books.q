@@ -19,15 +19,15 @@
 / columns it is sorted by, in order, the first with p#. Nothing here names those columns. The rule read from the
 / declaration: every sort column but the last is an EQUALITY KEY - the first parted, so a (key; key; ...) is one contiguous
 / run of rows, found by galloping - and the LAST sort column is the AS-OF column, ascending inside each run, which the
-/ search bisects. market_data is sorted by sym, source, source_time with p# on sym, so its runs are (sym; source) and its
+/ search bisects. market_data is sorted by sym, venue, source_time with p# on sym, so its runs are (sym; venue) and its
 / as-of column is source_time; a table declared with another order (sym, venue, time) is searched by the same code. The
 / functions below take the order as their first argument: a table name (read from the declaration where it is loaded) or the
 / order itself (what a process that maps the partitions but never loaded the plant - the HDB - is handed). This module never
 / sorts or copies a partition: the storage layer's job is to write it in that order, and `require_arranged` refuses a
 / table that is not.
 / .
-/ THE TOP-OF-BOOK TABLE (the markout core's input): sym, source, source_time, bid, ask,
-/ clock. A (sym, source) is on one clock - the clock is a property of the feed that
+/ THE TOP-OF-BOOK TABLE (the markout core's input): sym, venue, source_time, bid, ask,
+/ clock. A (sym, venue) is on one clock - the clock is a property of the feed that
 / writes the source - so the clock of the matched book is the clock of the series.
 / .
 / LOGICAL VALUES, WHATEVER THE TRANSPORT (#3556). A mapped symbol column is an ENUMERATION: positions in a domain file. Through the
@@ -107,14 +107,14 @@
 .qetl.mapped.market_columns:{[] $[()~.qetl.mapped.store; cols `market_data; .qetl.mapped.store[`columns][]]}
 
 / The columns of a top-of-book table, and of its input contract.
-.qetl.mapped.columns:`sym`source`source_time`bid`ask`clock
+.qetl.mapped.columns:`sym`venue`source_time`bid`ask`clock
 
 / The order a table is arranged in, from its declared sort. An atom names a table, read from `.qetl.plant.sorting` (the process
 / must have loaded the plant); a list is the order itself, which a process without the plant (the HDB) is handed.
 / @param x a table name, or the sort columns in order
 / @return the sort columns in order: at least two - an equality key and the as-of column - and no repeats
 / @throws error when a table declares no sort, or the order is not two or more distinct columns
-/ @eg .qetl.mapped.order_of `sym`source`source_time  ->  `sym`source`source_time
+/ @eg .qetl.mapped.order_of `sym`venue`source_time  ->  `sym`venue`source_time
 .qetl.mapped.order_of:{[x]
     o:$[-11h=type x;
         $[`sort_rules in key `.qetl.plant; exec column from .qetl.plant.sort_rules where table=x; `symbol$()];
@@ -160,7 +160,7 @@
 / @param order the table's declared sort (a table name, or the columns)
 / @param tob the table (it needs the order's columns)
 / @return "" when arranged, else the reason
-/ @eg .qetl.mapped.arranged[`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$())]  ->  ""
+/ @eg .qetl.mapped.arranged[`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$())]  ->  ""
 .qetl.mapped.arranged:{[order;tob]
     / inside `checking` a table already found arranged is not read again (the same object: the match is a pointer test)
     if[(not (::)~.qetl.mapped.checked) and any {[o;t;e] (o;t)~e}[order;tob] each .qetl.mapped.checked; :""];
@@ -200,7 +200,7 @@
 / @param tob the table
 / @return tob, unchanged
 / @throws error naming the caller and what is wrong
-/ @eg .qetl.mapped.require_arranged[`eg;`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$())]  ->  0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$())
+/ @eg .qetl.mapped.require_arranged[`eg;`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$())]  ->  0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$())
 .qetl.mapped.require_arranged:{[who;order;tob]
     why:.qetl.mapped.arranged[order;tob];
     if[count why; '(string who),": input is not arranged for an as-of join (",why,") - sort it by ",(", " sv string .qetl.mapped.order_of order)," and put p# on ",string[first .qetl.mapped.order_of order]," where it is written; the core never sorts or copies it"];
@@ -211,7 +211,7 @@
 / @param order the table's declared sort (a table name, or the columns)
 / @param tob a table
 / @return the same rows, sorted by the order, with p# on its first column
-/ @eg attr (.qetl.mapped.arrange[`sym`source`source_time;([] sym:`b`a; source:`x`x; source_time:2#2026.09.17D10:00:00)])`sym  ->  `p
+/ @eg attr (.qetl.mapped.arrange[`sym`venue`source_time;([] sym:`b`a; venue:`x`x; source_time:2#2026.09.17D10:00:00)])`sym  ->  `p
 .qetl.mapped.arrange:{[order;tob]
     o:.qetl.mapped.order_of order;
     if[0=count tob; :@[tob;first o;`p#]];
@@ -259,7 +259,7 @@
 / @param tob a table, arranged
 / @param firsts the values of the FIRST key to look for, or ` for every one
 / @return table of the equality keys, lo, hi: the rows [lo;hi) of each run
-/ @eg .qetl.mapped.runs[`sym`source`source_time;.qetl.mapped.arrange[`sym`source`source_time;([] sym:`a`a`b; source:`x`y`x; source_time:3#2026.09.17D10:00:00)];`]`hi  ->  1 2 3
+/ @eg .qetl.mapped.runs[`sym`venue`source_time;.qetl.mapped.arrange[`sym`venue`source_time;([] sym:`a`a`b; venue:`x`y`x; source_time:3#2026.09.17D10:00:00)];`]`hi  ->  1 2 3
 .qetl.mapped.runs:{[order;tob;firsts]
     o:.qetl.mapped.order_of order;
     ks:-1_o;
@@ -283,7 +283,7 @@
 / @param tob a table, arranged
 / @param firsts the values of the first key to look for
 / @return table of the equality keys: one row per run
-/ @eg .qetl.mapped.keys_for[`sym`source`source_time;.qetl.mapped.arrange[`sym`source`source_time;([] sym:`a`a`b; source:`x`y`x; source_time:3#2026.09.17D10:00:00)];enlist `a]`source  ->  `x`y
+/ @eg .qetl.mapped.keys_for[`sym`venue`source_time;.qetl.mapped.arrange[`sym`venue`source_time;([] sym:`a`a`b; venue:`x`y`x; source_time:3#2026.09.17D10:00:00)];enlist `a]`venue  ->  `x`y
 .qetl.mapped.keys_for:{[order;tob;firsts]
     (-1_.qetl.mapped.order_of order)#.qetl.mapped.runs[order;tob;distinct firsts]}
 
@@ -377,7 +377,7 @@
 / @param match column -> value, or an empty dictionary
 / @return the match, with its columns sorted
 / @throws error naming the column or condition: undeclared, not an equality key, an operand of the wrong type, or a second condition
-/ @eg .qetl.mapped.require_match[`eg;`sym`source`source_time;`sym`source`source_time!11 11 12h;enlist `two_sided;enlist[`two_sided]!enlist 1b]  ->  enlist[`two_sided]!enlist 1b
+/ @eg .qetl.mapped.require_match[`eg;`sym`venue`source_time;`sym`venue`source_time!11 11 12h;enlist `two_sided;enlist[`two_sided]!enlist 1b]  ->  enlist[`two_sided]!enlist 1b
 .qetl.mapped.require_match:{[who;order;types;conditions;match]
     if[0=count match; :(`symbol$())!()];
     o:.qetl.mapped.order_of order;
@@ -398,7 +398,7 @@
 / latest that also meets it.
 / .
 / THE ORDER is the table's declared sort (.qetl.plant.sorting): the equality keys are every column but the last, and the last is
-/ the as-of column. For market_data the runs are (sym; source) and the as-of column is source_time; the probes carry the same
+/ the as-of column. For market_data the runs are (sym; venue) and the as-of column is source_time; the probes carry the same
 / column names. The matched row's own as-of value comes back as `quoted`, as aj's does not (aj returns the probe's).
 / .
 / WHY NOT aj. aj is this join, and keyed on three columns against a table sorted and parted as ours it returns the same
@@ -422,7 +422,7 @@
 / @param match column -> value, or an empty dictionary
 / @return the probes with quoted, bid, ask, clock (rid, w, and extra) of the latest row at or before each that meets the match; null where none
 / @throws error naming a column the table lacks (a condition's pointer included), or a probe set without oldest
-/ @eg .qetl.mapped.asof_where[`sym`source`source_time;.qetl.mapped.arrange[`sym`source`source_time;([] sym:2#`a; source:2#`x; source_time:2026.09.17D10:00:00 2026.09.17D10:00:03; bid:1 0n; ask:2 3f; clock:2#`venue; ok_rid:0 0)];([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:05; oldest:enlist 2026.09.17D10:00:00);`symbol$();enlist[`ok]!enlist 1b]`bid  ->  enlist 1f
+/ @eg .qetl.mapped.asof_where[`sym`venue`source_time;.qetl.mapped.arrange[`sym`venue`source_time;([] sym:2#`a; venue:2#`x; source_time:2026.09.17D10:00:00 2026.09.17D10:00:03; bid:1 0n; ask:2 3f; clock:2#`venue; ok_rid:0 0)];([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:05; oldest:enlist 2026.09.17D10:00:00);`symbol$();enlist[`ok]!enlist 1b]`bid  ->  enlist 1f
 .qetl.mapped.asof_where:{[order;tob;probes;extra;match]
     .qetl.mapped.asof_in[order;tob;probes;extra;match;::]}
 
@@ -482,13 +482,13 @@
 / @param tob a table (arranged); rid and w, when it has them, come back too
 / @param probes table of the order's equality keys and its as-of column
 / @return the probes with quoted, bid, ask, clock (and rid) of the latest row at or before each; null where none
-/ @eg .qetl.mapped.asof[`sym`source`source_time;.qetl.mapped.arrange[`sym`source`source_time;([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f; clock:enlist `venue)];([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:05)]`bid  ->  enlist 1f
+/ @eg .qetl.mapped.asof[`sym`venue`source_time;.qetl.mapped.arrange[`sym`venue`source_time;([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f; clock:enlist `venue)];([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:05)]`bid  ->  enlist 1f
 .qetl.mapped.asof:{[order;tob;probes]
     .qetl.mapped.asof_where[order;tob;probes;`symbol$();(`symbol$())!()]}
 
 / What tob_at, last_tops and newest call the three columns of a market's order while they work: the instrument, the venue and the
 / as-of column. Their declared names (the order the caller passes) are what the books come back under.
-.qetl.mapped.roles:`sym`source`source_time
+.qetl.mapped.roles:`sym`venue`source_time
 
 / Private: the books a read returns, under the declared order's own column names (the first three columns are the roles').
 / @private
@@ -515,9 +515,9 @@
 /   match      optional: an equality key's value, or a declared condition -> 1b (asof_where); with it,
 /   limit      how far back a book may be from its probe: the staleness bound a condition's pointer is held to
 / @param arg the dictionary above
-/ @return a top-of-book table: sym, source, source_time, bid, ask, clock, rid, date - arranged; named as the order names its columns
+/ @return a top-of-book table: sym, venue, source_time, bid, ask, clock, rid, date - arranged; named as the order names its columns
 / @throws error when the partitions lack the flat columns (run `uqs data check --apply`), or the order is not three columns
-/ @eg count .qetl.mapped.tob_at[`order`probes`read_from`skew`venues!(`sym`source`source_time;0#([] sym:`symbol$(); time:`timestamp$());2026.09.17D00:00:00;1;`all)]  ->  0
+/ @eg count .qetl.mapped.tob_at[`order`probes`read_from`skew`venues!(`sym`venue`source_time;0#([] sym:`symbol$(); time:`timestamp$());2026.09.17D00:00:00;1;`all)]  ->  0
 .qetl.mapped.tob_at:{[arg]
     / logged as ONE query when .qetl.log.queries is on: what was asked, and (the line's rows) how many books it matched
     .qetl.query.run[`channel`transport`target`describe!(`storage;`local;`local;.qetl.mapped.asof_describe arg);{[arg;u] .qetl.mapped.tob_search arg}[arg]]}
@@ -526,7 +526,7 @@
 / Matched is the log line's own rows. Built only when a line will be written.
 / @param arg tob_at's argument
 / @return the form and the text, as a query's describe
-/ @eg first .qetl.mapped.asof_describe `order`probes!(`sym`source`source_time;([] sym:enlist `a; time:enlist 2026.09.17D10:00:00))  ->  `asof
+/ @eg first .qetl.mapped.asof_describe `order`probes!(`sym`venue`source_time;([] sym:enlist `a; time:enlist 2026.09.17D10:00:00))  ->  `asof
 .qetl.mapped.asof_describe:{[arg]
     o:.qetl.mapped.order_of arg`order;
     m:$[`match in key arg; key arg`match; `symbol$()];
@@ -560,9 +560,9 @@
         {[x;cs;e] $[(`$e) in cs; '"mapped: the partition of ",string[x]," lacks the column ",e,", which the search reads - run `uqs data check --apply`";
             '"mapped: reading the partition of ",string[x]," failed: ",e]}[x;distinct value sel]]}[sel];
     pairs:distinct raze {[part;co;syms;d] .qetl.mapped.keys_for[co;part d;syms]}[part;co;distinct p`sym] each have;
-    if[not `all~arg`venues; pairs:select from pairs where source in arg`venues];
-    sp:exec source by sym from pairs;
-    f:update pid:i from ungroup update source:sp sym from update source_time:time from p;
+    if[not `all~arg`venues; pairs:select from pairs where venue in arg`venues];
+    sp:exec venue by sym from pairs;
+    f:update pid:i from ungroup update venue:sp sym from update source_time:time from p;
     if[0=count f; :.qetl.mapped.declared[o;.qetl.mapped.arrange[co;empty]]];
     / with a condition the search is bounded by the staleness: no row older than limit may be taken in place of a newer one that fails it
     if[count cmatch; f:update oldest:?[(source_time-arg`limit)>source_time; -0Wp; source_time-arg`limit] from f];
@@ -580,29 +580,29 @@
             m:one[d;rows];
             got,:select last quoted, last bid, last ask, last clock, last rid, last date by pid from m;
             left:left except exec pid from m]];
-    books:select distinct sym, source, source_time:quoted, bid, ask, clock, rid, date from (f lj got) where not null quoted, quoted>=arg`read_from;
+    books:select distinct sym, venue, source_time:quoted, bid, ask, clock, rid, date from (f lj got) where not null quoted, quoted>=arg`read_from;
     .qetl.mapped.declared[o;.qetl.mapped.arrange[co;books]]}
 
-/ The latest top of book of every (sym; source) strictly before an instant, with its market: what a job that
+/ The latest top of book of every (sym; venue) strictly before an instant, with its market: what a job that
 / restarts needs to know of the market as it stood at the close of the previous day, without reading the market.
 / .
 / Run in the process that maps market_data, like tob_at. The partitions are walked newest first from the one
-/ holding `before`, each by a DATE-ONLY select (every column stays memory-mapped), the (sym; source) runs found by
-/ galloping and priced by `asof` at the instant: a few elements per run, never a scan of a day. A (sym; source)
+/ holding `before`, each by a DATE-ONLY select (every column stays memory-mapped), the (sym; venue) runs found by
+/ galloping and priced by `asof` at the instant: a few elements per run, never a scan of a day. A (sym; venue)
 / already found in a newer partition is not looked for in an older one, so the walk back over a weekend or a
 / holiday reads only what is still missing, down to `read_from`.
 / .
 / The latest BOOK is returned, whether or not both its sides are quoted: the caller decides what a one-sided
 / book is worth (a mid needs both).
 / @param arg a dictionary: order (market_data's declared sort, three columns), before (the exclusive instant), read_from (the oldest source_time a book may have)
-/ @return table sym, source, market, source_time, bid, ask, clock: one row per (sym; source) that has a book in range - under the order's own names for the first, second and last
-/ @eg count .qetl.mapped.last_tops[`order`before`read_from!(`sym`source`source_time;2026.09.17D00:00:00;2026.09.10D00:00:00)]
+/ @return table sym, venue, market, source_time, bid, ask, clock: one row per (sym; venue) that has a book in range - under the order's own names for the first, second and last
+/ @eg count .qetl.mapped.last_tops[`order`before`read_from!(`sym`venue`source_time;2026.09.17D00:00:00;2026.09.10D00:00:00)]
 .qetl.mapped.last_tops:{[arg]
     o:.qetl.mapped.order_of arg`order;
     if[3<>count o; '"mapped: last_tops reads books by an instrument, a venue and an as-of column, so the order must be three columns, not ",string count o];
     co:.qetl.mapped.roles;
     before:arg`before;
-    empty:0#([] sym:`symbol$(); source:`symbol$(); market:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());
+    empty:0#([] sym:`symbol$(); venue:`symbol$(); market:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());
     sel:(co,`market`bid`ask`clock)!(o,`market`bid`ask`clock);
     / `market_data, quoted: as in tob_at, a bare name is not the global under the coverage tool
     have:desc .qetl.mapped.dates[`date$arg`read_from;`date$before];
@@ -614,16 +614,16 @@
         r:.qetl.mapped.runs[co;part;`];
         if[count r;
             r:update market:`symbol$.qetl.mapped.plain (part`market) lo from r;
-            / only the (sym; source) pairs a newer partition has not answered
-            r:r where not ((r`sym),'(r`source)) in (got`sym),'(got`source);
+            / only the (sym; venue) pairs a newer partition has not answered
+            r:r where not ((r`sym),'(r`venue)) in (got`sym),'(got`venue);
             if[count r;
-                j:.qetl.mapped.asof[co;part;select sym, source, source_time:before-1 from r];
-                j:select sym, source, source_time:quoted, bid, ask, clock from j where not null quoted, quoted>=arg`read_from;
-                got,:select sym, source, market, source_time, bid, ask, clock from (j lj `sym`source xkey select sym, source, market from r)]]];
+                j:.qetl.mapped.asof[co;part;select sym, venue, source_time:before-1 from r];
+                j:select sym, venue, source_time:quoted, bid, ask, clock from j where not null quoted, quoted>=arg`read_from;
+                got,:select sym, venue, market, source_time, bid, ask, clock from (j lj `sym`venue xkey select sym, venue, market from r)]]];
     (o 0;o 1;`market;o 2;`bid;`ask;`clock) xcol got}
 
 / The newest source_time among the books of one market in the newest partition of the global `market_data` that holds
-/ any, read from the END of each (sym; source) run - the run is ascending, so its last row is its newest - and the
+/ any, read from the END of each (sym; venue) run - the run is ascending, so its last row is its newest - and the
 / market from the run's first. No where clause, no scan of a column: a few elements per run.
 / .
 / Partitions are walked newest first and the walk stops at the first holding the market: the newest day can hold only
@@ -636,7 +636,7 @@
 / the RDB. The answer is no later than `.qetl.mapped.held_cap` of the newest partition holding any book.
 / @param arg a dictionary: order (market_data's declared sort, three columns), market (a symbol, or ` for every market)
 / @return the newest source_time, capped by the newest partition's held_cap; -0Wp when no partition holds the market
-/ @eg .qetl.mapped.newest[`order`market!(`sym`source`source_time;`crypto)]
+/ @eg .qetl.mapped.newest[`order`market!(`sym`venue`source_time;`crypto)]
 .qetl.mapped.newest:{[arg]
     o:.qetl.mapped.order_of arg`order;
     if[3<>count o; '"mapped: newest reads books by an instrument, a venue and an as-of column, so the order must be three columns, not ",string count o];
@@ -744,7 +744,7 @@
     spec}
 
 / The books a window's probes are priced against, read where the market is mapped (the HDB, over `h`) by tob_at, and
-/ returned as the top-of-book table the core takes: sym, source, source_time, bid, ask and clock, arranged. rid
+/ returned as the top-of-book table the core takes: sym, venue, source_time, bid, ask and clock, arranged. rid
 / and date, which tob_at also returns, stay behind: a markout reads no depth.
 / @param h the handle to the process that maps market_data
 / @param probes table sym, time (probes)

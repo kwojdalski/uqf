@@ -15,14 +15,14 @@
 .qt.qetl.variant.columns.market:{[n;seed]
     system "S ",string seed;
     t:2026.09.17D10:00:00+400000000*(neg n)?n;
-    rows:([] sym:n?`EURUSD`GBPUSD; source:n?`a`b`c; source_time:t; time:t; market:n?`fx`crypto; clock:n#`venue;
+    rows:([] sym:n?`EURUSD`GBPUSD; venue:n?`a`b`c; source_time:t; time:t; market:n?`fx`crypto; clock:n#`venue;
         bid:{?[x<0.1;0n;1+x]} n?1f; ask:{?[x<0.1;0n;2+x]} n?1f);
     md:.qt.support.stand_in_market_data rows;
     / one date, so a row's position is its rid: the pointer the writer would have stored for the condition two_sided
-    update two_sided_rid:.qetl.mapped.pointer[(sym;source);(not null bid) & not null ask] from md}
+    update two_sided_rid:.qetl.mapped.pointer[(sym;venue);(not null bid) & not null ask] from md}
 
 / The books as the core takes them: the flat top, arranged - and the extra columns a variant declares.
-.qt.qetl.variant.columns.books:{[md] .qetl.mapped.arrange[`market_data] select sym, source, source_time, bid, ask, clock, market, time from md}
+.qt.qetl.variant.columns.books:{[md] .qetl.mapped.arrange[`market_data] select sym, venue, source_time, bid, ask, clock, market, time from md}
 
 / Run f . args with `market_data` standing in for the mapped table, and put the root back.
 .qt.qetl.variant.columns.with_market:{[md;f;args]
@@ -49,9 +49,9 @@
     keep:ok tob;
     one:{[tob;keep;stale;g]
         per:{[tob;keep;stale;g;s]
-            m:keep & ((tob`sym)=g`sym) & ((tob`source)=s) & ((tob`source_time)<=g`time) & (tob`source_time)>=g[`time]-stale;
+            m:keep & ((tob`sym)=g`sym) & ((tob`venue)=s) & ((tob`source_time)<=g`time) & (tob`source_time)>=g[`time]-stale;
             r:select from tob where m;
-            $[count r; last r; ()]}[tob;keep;stale;g] each distinct tob`source;
+            $[count r; last r; ()]}[tob;keep;stale;g] each distinct tob`venue;
         per:per where 0<count each per;
         bids:{x where not null x} per@\:`bid;
         asks:{x where not null x} per@\:`ask;
@@ -84,13 +84,13 @@
     d:`venues`stale`offset`transform`combine!(`all;`spec;0D;`top;`best);
     reg:{[d;m] .qetl.reference.register[`eg_bad_match;d,enlist[`match]!enlist m]}[d];
     undeclared:"reference: eg_bad_match: match on ";
-    .qunit.assertThrows[reg;enlist[`bid]!enlist 1.5;undeclared,"bid, which is neither a declared condition (two_sided) nor an equality key (sym, source) - declare it with .qetl.plant.condition so the writer stores its pointer";"a stored column that is no key and no declared condition"];
+    .qunit.assertThrows[reg;enlist[`bid]!enlist 1.5;undeclared,"bid, which is neither a declared condition (two_sided) nor an equality key (sym, venue) - declare it with .qetl.plant.condition so the writer stores its pointer";"a stored column that is no key and no declared condition"];
     .qunit.assertThrows[reg;enlist[`clock]!enlist `venue;undeclared,"clock, which is neither a declared condition*";"another flat column: its condition must be declared"];
     .qunit.assertThrows[reg;enlist[`nope]!enlist 1b;undeclared,"nope, which is neither a declared condition*";"a name nothing declares"];
     .qunit.assertThrows[reg;enlist[`bid_prices]!enlist 1b;undeclared,"bid_prices, which is neither a declared condition*";"a ladder"];
     .qunit.assertThrows[reg;enlist[`source_time]!enlist 2026.09.17D10:00:00;undeclared,"source_time, which is neither a declared condition*";"the as-of column is not matched"];
     .qunit.assertThrows[reg;enlist[`two_sided]!enlist 0b;"reference: eg_bad_match: match on condition two_sided must be 1b: the latest book that passes it";"a condition must hold"];
-    .qunit.assertThrows[reg;enlist[`source]!enlist 5;"reference: eg_bad_match: match on source must hold a value of the key's own type";"an equality key's operand has its type"];
+    .qunit.assertThrows[reg;enlist[`venue]!enlist 5;"reference: eg_bad_match: match on venue must hold a value of the key's own type";"an equality key's operand has its type"];
     .qunit.assertThrows[reg;3;"reference: eg_bad_match: match must be a dictionary of column to condition";"a match is a dictionary"];
     .qunit.assertFalse[`eg_bad_match in key .qetl.reference.variants;"and nothing was registered"]}
 
@@ -100,7 +100,7 @@
     d:`venues`stale`offset`transform`combine!(`all;`spec;0D;`top;`best);
     .qetl.reference.register[`eg_cfg_plain;d];
     .qetl.reference.register[`eg_cfg_match;d,enlist[`match]!enlist enlist[`two_sided]!enlist 1b];
-    .qetl.reference.register[`eg_cfg_other;d,enlist[`match]!enlist enlist[`source]!enlist `a`b];
+    .qetl.reference.register[`eg_cfg_other;d,enlist[`match]!enlist enlist[`venue]!enlist `a`b];
     ps:.qetl.reference.describe`eg_cfg_plain;
     ms:.qetl.reference.describe`eg_cfg_match;
     os:.qetl.reference.describe`eg_cfg_other;
@@ -162,7 +162,7 @@
     inmem:.qetl.variant.evaluate[names;.qetl.variant.slice tob;0D00:00:06;tg`sym;tg`time;tg`clock];
     gathered:.qetl.variant.evaluate[names;sl;0D00:00:06;tg`sym;tg`time;tg`clock];
     .qt.qetl.variant.columns.forget[names;`eg_fx_bid];
-    .qunit.assertEquals[asc cols sl;asc `sym`source`source_time`bid`ask`clock`rid`market`two_sided_rid;"the flat top, exactly the declared column (not time, not a ladder) and the slice's own pointer for the condition"];
+    .qunit.assertEquals[asc cols sl;asc `sym`venue`source_time`bid`ask`clock`rid`market`two_sided_rid;"the flat top, exactly the declared column (not time, not a ladder) and the slice's own pointer for the condition"];
     .qunit.assertEquals[r`reads;count sl;"read for the matched books and no others"];
     .qunit.assertTrue[(count sl)<count tob;"the slice is the matched books, not the market: ",string[count sl]," of ",string count tob];
     .qunit.assertEquals[gathered`eg_fx;inmem`eg_fx;"the variant with a match and a declared column prices the same through the gather as over every book"];
@@ -205,8 +205,8 @@
     .qetl.reference.add_transform[`eg_mkt2;`bid`ask`market;(`symbol$())!();{[rows;params] ([] bid:?[(rows`market)=`fx; rows`bid; 0n]; ask:rows`ask)}];
     d:`venues`stale`offset`transform`combine!(`all;`spec;0D;`eg_mkt2;`best);
     .qetl.reference.register[`eg_live_a;d];
-    .qetl.reference.register[`eg_live_b;`venues`stale`offset`transform`combine`match!(`all;`spec;0D;`top;`best;enlist[`source]!enlist `a`b`c)];
-    full:select sym, source, source_time, bid, ask, clock, market from md;
+    .qetl.reference.register[`eg_live_b;`venues`stale`offset`transform`combine`match!(`all;`spec;0D;`top;`best;enlist[`venue]!enlist `a`b`c)];
+    full:select sym, venue, source_time, bid, ask, clock, market from md;
     live:.qetl.variant.live[`eg_live_a`eg_live_b;full;0D00:00:06;tg`sym;tg`time;tg`clock];
     gathered:.qetl.variant.evaluate[`eg_live_a`eg_live_b;.qetl.variant.slice full;0D00:00:06;tg`sym;tg`time;tg`clock];
     .qt.qetl.variant.columns.forget[`eg_live_a`eg_live_b;`eg_mkt2];
@@ -218,8 +218,8 @@
     .qetl.reference.add_transform[`eg_mkt3;`bid`ask`market;(`symbol$())!();{[rows;params] ([] bid:rows`bid; ask:rows`ask)}];
     d:`venues`stale`offset`transform`combine!(`all;`spec;0D;`eg_mkt3;`best);
     .qetl.reference.register[`eg_lv_a;d];
-    .qetl.reference.register[`eg_lv_b;`venues`stale`offset`transform`combine`match!(`all;`spec;0D;`top;`best;enlist[`source]!enlist `a`b`c)];
-    thin:select sym, source, source_time, bid, clock from md;
+    .qetl.reference.register[`eg_lv_b;`venues`stale`offset`transform`combine`match!(`all;`spec;0D;`top;`best;enlist[`venue]!enlist `a`b`c)];
+    thin:select sym, venue, source_time, bid, clock from md;
     f:{[a] .qetl.variant.live[`eg_lv_a`eg_lv_b;a 0;0D00:00:06;a[1]`sym;a[1]`time;a[1]`clock]};
     .qunit.assertThrows[f;(thin;tg);"variant: the live buffer lacks ask, market, read by eg_lv_a, eg_lv_b - a live job's buffer must carry every column its variants declare";"the missing columns, and who reads them"];
     .qt.qetl.variant.columns.forget[`eg_lv_a`eg_lv_b;`eg_mkt3]}

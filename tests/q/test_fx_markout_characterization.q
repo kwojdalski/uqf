@@ -37,7 +37,7 @@
 
 / one source's book for one pair at one instant: a single level each side
 .qt.qpipe.transform.fx_markout.characterization.bk:{[tm;sym;src;bid;ask]
-    ([] source_time:enlist tm; sym:enlist sym; source:enlist src;
+    ([] source_time:enlist tm; sym:enlist sym; venue:enlist src;
         bid:enlist bid; ask:enlist ask; clock:enlist `venue)}
 
 / equal where both are null, within a tolerance elsewhere
@@ -86,7 +86,7 @@
 .qt.qpipe.transform.fx_markout.characterization.drive_live:{[]
     f:.qpipe.source.hdb_fx_markouts.fixture[];
     md:f`market_data;
-    last_of:0!select by sym, source from md;
+    last_of:0!select by sym, venue from md;
     closing:update source_time:2026.09.17D11:00:00 from last_of;
     f[`market_data]:md,closing;
     books:update time:source_time+0D00:00:00.1, market:`fx from f`market_data;

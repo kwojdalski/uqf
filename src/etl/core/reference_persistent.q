@@ -118,7 +118,7 @@
 / @param at the instant of each probe
 / @param window how far back from the instant the window starts
 / @return table from_ix, rows: the first row and how many, 0 where the run has no row at or before the instant
-/ @eg .qetl.reference.persist.plan[`sym`source`source_time;.qetl.mapped.arrange[`sym`source`source_time;([] sym:2#`a; source:2#`x; source_time:2026.09.17D10:00:00 2026.09.17D10:00:05)];enlist `a;enlist `x;enlist 2026.09.17D10:00:06;0D00:00:03]`rows  ->  enlist 2
+/ @eg .qetl.reference.persist.plan[`sym`venue`source_time;.qetl.mapped.arrange[`sym`venue`source_time;([] sym:2#`a; venue:2#`x; source_time:2026.09.17D10:00:00 2026.09.17D10:00:05)];enlist `a;enlist `x;enlist 2026.09.17D10:00:06;0D00:00:03]`rows  ->  enlist 2
 / @private
 .qetl.reference.persist.plan:{[o;tb;sy;venue;at;window]
     k:count at;
@@ -144,7 +144,7 @@
 / @param pl the partition's plan for ALL probes
 / @param ix the probes to read
 / @return table u (the probe), t, bp, bs, ap, as_: a row per snapshot
-/ @eg count .qetl.reference.persist.take[`sym`source`source_time;.qetl.mapped.arrange[`sym`source`source_time;([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid_prices:enlist enlist 1f; bid_sizes:enlist enlist 1f; ask_prices:enlist enlist 2f; ask_sizes:enlist enlist 1f)];([] from_ix:enlist 0; rows:enlist 1);enlist 0]  ->  1
+/ @eg count .qetl.reference.persist.take[`sym`venue`source_time;.qetl.mapped.arrange[`sym`venue`source_time;([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid_prices:enlist enlist 1f; bid_sizes:enlist enlist 1f; ask_prices:enlist enlist 2f; ask_sizes:enlist enlist 1f)];([] from_ix:enlist 0; rows:enlist 1);enlist 0]  ->  1
 / @private
 .qetl.reference.persist.take:{[o;tb;pl;ix]
     c:(pl`rows) ix;
@@ -193,7 +193,7 @@
 / @param pat the instant of each probe
 / @param w how far back from the instant the window starts
 / @return a dictionary date -> table from_ix, rows, one row per probe
-/ @eg .qetl.reference.persist.plans[`sym`source`source_time;(`date$())!();`symbol$();`symbol$();`timestamp$();0D00:05]  ->  (`date$())!()
+/ @eg .qetl.reference.persist.plans[`sym`venue`source_time;(`date$())!();`symbol$();`symbol$();`timestamp$();0D00:05]  ->  (`date$())!()
 / @private
 .qetl.reference.persist.plans:{[o;parts;psy;pve;pat;w]
     (key parts)!{[o;parts;psy;pve;pat;w;d]
@@ -249,7 +249,7 @@
 / @param tb the partition: the declared sort's columns and bid_prices, bid_sizes, ask_prices, ask_sizes
 / @return name
 / @throws error naming the columns tb lacks
-/ @eg .qetl.reference.add_books[`eg_books;2026.09.17;([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())]  ->  `eg_books
+/ @eg .qetl.reference.add_books[`eg_books;2026.09.17;([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())]  ->  `eg_books
 .qetl.reference.add_books:{[name;date;tb]
     if[not (-14h=type date) and 98h=type tb; '"reference: add_books takes a date and the partition's table"];
     need:.qetl.reference.persist.ladders;
@@ -267,7 +267,7 @@
 / @param name the table's name
 / @return the dictionary
 / @throws error when none is registered
-/ @eg {.qetl.reference.add_books[`eg_books;2026.09.17;([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())]; count .qetl.reference.books_partitions[`eg;`eg_books]}[]  ->  1
+/ @eg {.qetl.reference.add_books[`eg_books;2026.09.17;([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())]; count .qetl.reference.books_partitions[`eg;`eg_books]}[]  ->  1
 .qetl.reference.books_partitions:{[who;name]
     if[not name in key .qetl.reference.tables; '"reference: ",string[who]," reads the books table ",string[name],", but no partition of it is registered - .qetl.reference.add_books[name;date;table], one per date a window can touch or its rows be received on"];
     first .qetl.reference.tables name}
@@ -292,13 +292,13 @@
 
 / The price of each instant: each live venue's mid from its persistent ladders, the venues weighted as anti_spoof weights them.
 / @param tid the instant each book belongs to
-/ @param px the books: bid, ask, source, sym, at
+/ @param px the books: bid, ask, venue, sym, at
 / @param n the number of instants
 / @param params the completed parameters
 / @return table bid, ask, mid: one row per instant
-/ @eg {.qetl.reference.add_trades[`eg_trades;2026.09.17;([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); size:`float$())]; .qetl.reference.add_books[`eg_books;2026.09.17;([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())]; `.qetl.plant.sort_rules upsert ([] table:3#`eg_trades; column:`sym`venue`source_time; att:`p``); `.qetl.plant.sort_rules upsert ([] table:3#`eg_books; column:`sym`source`source_time; att:`p``); count .qetl.reference.persistent_priced[enlist 0;([] bid:enlist 1f; ask:enlist 2f; source:enlist `x; sym:enlist `a; at:enlist 2026.09.17D10:00:00);1;(.qetl.reference.combine_defaults `anti_spoof_persistent),`trades`books!`eg_trades`eg_books]}[]  ->  1
+/ @eg {.qetl.reference.add_trades[`eg_trades;2026.09.17;([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); size:`float$())]; .qetl.reference.add_books[`eg_books;2026.09.17;([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())]; `.qetl.plant.sort_rules upsert ([] table:3#`eg_trades; column:`sym`venue`source_time; att:`p``); `.qetl.plant.sort_rules upsert ([] table:3#`eg_books; column:`sym`venue`source_time; att:`p``); count .qetl.reference.persistent_priced[enlist 0;([] bid:enlist 1f; ask:enlist 2f; venue:enlist `x; sym:enlist `a; at:enlist 2026.09.17D10:00:00);1;(.qetl.reference.combine_defaults `anti_spoof_persistent),`trades`books!`eg_trades`eg_books]}[]  ->  1
 .qetl.reference.persistent_priced:{[tid;px;n;params]
-    pr:.qetl.reference.persist.prices[`anti_spoof_persistent;params`books;params;px`sym;px`source;px`at];
+    pr:.qetl.reference.persist.prices[`anti_spoof_persistent;params`books;params;px`sym;px`venue;px`at];
     seen:update bid:pr`bid, ask:pr`ask from px;
     r:.qetl.reference.volume_priced[`anti_spoof_persistent;tid;seen;n;params];
     / a window with a date the snapshots were not registered for is not priced, and says so beside the trades' reasons
@@ -308,7 +308,7 @@
     bad:tid where unheld;
     update bid:?[i in bad;0n;bid], ask:?[i in bad;0n;ask], mid:?[i in bad;0n;mid] from r}
 
-.qetl.reference.add_combine[`anti_spoof_persistent;`source`sym`at;
+.qetl.reference.add_combine[`anti_spoof_persistent;`venue`sym`at;
     `trades`window`half_life`min_volume`cap`books`tau`persist_window`level_quantile`level_cap!(`crypto_public_trades;0D00:05:00;0D00:01:00;0f;1f;`market_data;0D00:00:30;0D00:05:00;0.9;0n);
     .qetl.reference.check_persistent;
     .qetl.reference.persistent_priced];

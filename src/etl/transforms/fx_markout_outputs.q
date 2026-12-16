@@ -190,7 +190,7 @@
 / @private
 .qpipe.transform.fx_markout_outputs.sample_books:{[]
     ([] source_time:2026.09.17D09:59:59 2026.09.17D10:00:00.5 2026.09.17D10:00:05 2026.09.17D10:00:00.5 2026.09.17D10:00:08;
-        sym:5#`EURUSD; source:`a`a`a`b`b;
+        sym:5#`EURUSD; venue:`a`a`a`b`b;
         bid:1.0999 1.1004 1.1009 1.1003 1.1008f;
         ask:1.1001 1.1006 1.1011 1.1007 1.1010f; clock:5#`venue)}
 

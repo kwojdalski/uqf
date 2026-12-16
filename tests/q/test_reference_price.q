@@ -13,7 +13,7 @@
 .qt.qpipe.job.reference_price.books:{[rows]
     n:count rows;
     t:.qt.qpipe.job.reference_price.at each rows[;1];
-    ([] time:t; sym:n#`BTC; source:rows[;0]; market:n#`crypto; source_time:t;
+    ([] time:t; sym:n#`BTC; venue:rows[;0]; market:n#`crypto; source_time:t;
         bid_prices:enlist each rows[;2]; bid_sizes:n#enlist 1f; ask_prices:enlist each rows[;3]; ask_sizes:n#enlist 1f;
         clock:n#`venue; bid:rows[;2]; ask:rows[;3]; rid:til n; two_sided_rid:til n)}
 

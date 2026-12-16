@@ -188,8 +188,8 @@
     .qunit.assertEquals[`executions`market_data in .qetl.job.stream.normalizer.defined[];11b;"executions and market_data are defined"];
     .qunit.assertEquals[.qetl.job.stream.def[`executions]`subscribe_to;`trades`crypto_trades`orders;
         "executions reads every fill table: FX trades, crypto fills and the desk's orders (#885)"];
-    .qunit.assertEquals[.qetl.job.stream.def[`market_data]`subscribe_to;`quote`fx_orderbook`crypto_book;
-        "market_data reads every book: the two FX ones and crypto"];
+    .qunit.assertEquals[.qetl.job.stream.def[`market_data]`subscribe_to;`quote`fx_orderbook`crypto_book`book_levels;
+        "market_data reads every book: the two FX ones, crypto and an LP's levels"];
     .qunit.assertEquals[.qetl.dag.kinds;`bounded`continuous`stream`reaction`normalizer;
         "and normalizer is a kind the job graph knows"]};
 
@@ -208,7 +208,7 @@
     m:.qpipe.job.market_data.from_crypto_book row;
     .qunit.assertEquals[first m`source_time;2026.09.17D10:00:01.000000000;
         "the venue's stamp, not the plant's 14:32:09"];
-    .qunit.assertEquals[first m`source;`binance_spot;"the venue is the source"];
+    .qunit.assertEquals[first m`venue;`binance_spot;"the crypto book's venue is the market_data venue"];
     / As the plant delivers it, `time` stamped in front.
     b:first .qf.mkt.venue_tops update time:2026.09.17D14:32:09.000000000 from m;
     .qunit.assertEquals[b`venue`bid`ask;(`binance_spot;61999f;62001f);
@@ -227,8 +227,8 @@
     t:2026.09.17D10:00:00.000000000;
     lad:([] bid_prices:enlist 1.1 1.09; bid_sizes:enlist 1000 2000f; ask_prices:enlist 1.2 1.21; ask_sizes:enlist 3000 4000f);
     `trades`crypto_trades`orders`quote`fx_orderbook`crypto_book!(
-        ([] time:enlist t; sym:enlist `EURUSD; side:enlist 1; trade_price:enlist 1.085; size:enlist 1e6; pip_factor:enlist 10000; fill_id:enlist "f1");
-        ([] time:enlist t+0D04; source_time:enlist t; sym:enlist `$"BTC-USDT"; venue:enlist `binance_spot; side:enlist -1; trade_price:enlist 62000f; size:enlist 0.25; fee:enlist 15.5; fee_currency:enlist `USDT; exchange_fill_id:enlist "x1");
+        ([] time:enlist t; sym:enlist `EURUSD; side:enlist 1; price:enlist 1.085; size:enlist 1e6; pip_factor:enlist 10000; fill_id:enlist "f1");
+        ([] time:enlist t+0D04; source_time:enlist t; sym:enlist `$"BTC-USDT"; venue:enlist `binance_spot; side:enlist -1; price:enlist 62000f; size:enlist 0.25; fee:enlist 15.5; fee_ccy:enlist `USDT; fill_id:enlist "x1");
         ([] time:enlist t; order_id:enlist 1; sym:enlist `EURUSD; book:enlist `london; product:enlist `spot; side:enlist 1; size:enlist 1e6; price:enlist 1.085; order_status:enlist `filled);
         ([] time:enlist t; sym:enlist `EURUSD; bid:enlist 1.1; ask:enlist 1.2; bsize:enlist 1000; asize:enlist 2000; src:enlist `LP_A);
         ([] time:enlist t; sym:enlist `EURUSD),'lad;
@@ -249,7 +249,7 @@
     / venue clock; one with a null source_time (an old partition replayed, an
     / older recorder, a venue that gave no time) is the plant's `time` on the receipt clock.
     b:.qt.qetl.job.stream.normalizer.clock_batches[]`crypto_trades;
-    two:b,update source_time:0Np, exchange_fill_id:(count i)#enlist "x2" from b;
+    two:b,update source_time:0Np, fill_id:(count i)#enlist "x2" from b;
     r:.qetl.job.stream.normalizer.normalize[`executions;`crypto_trades;two];
     .qunit.assertEquals[r`clock;`venue`receipt;"the stamped row is venue, the null one receipt"];
     .qunit.assertEquals[r`source_time;(first b`source_time),first b`time;"venue time where there is one, else the plant's time"]};

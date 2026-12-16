@@ -65,7 +65,7 @@ def test_the_path_names_the_core_the_sources_the_workers_and_the_live_jobs():
 
 def test_a_date_only_select_passes(tmp_path):
     q = (
-        "a:select sym, source, source_time, bid, ask from market_data where date=d;\n"
+        "a:select sym, venue, source_time, bid, ask from market_data where date=d;\n"
         "b:select date from `market_data where date within (lo;hi);\n"
         "c:exec max date from select distinct date from market_data;\n"
         "d:select sym from market_data where date=max date;\n"
@@ -76,7 +76,7 @@ def test_a_date_only_select_passes(tmp_path):
 def test_the_old_book_query_fails_on_its_where_clause_and_its_ladders(tmp_path):
     # the shape every markout source used before: a sym filter and a time range, depth included
     q = (
-        "cand:`source_time xasc select source_time, sym, source, bid_prices, bid_sizes,\n"
+        "cand:`source_time xasc select source_time, sym, venue, bid_prices, bid_sizes,\n"
         "        ask_prices, ask_sizes, clock\n"
         "    from `market_data where date within (neg[skew],skew)+`date$(read_from;from_ts),\n"
         "        source_time>=read_from, sym in syms;\n"
@@ -87,7 +87,7 @@ def test_the_old_book_query_fails_on_its_where_clause_and_its_ladders(tmp_path):
 
 
 def test_each_non_date_constraint_fails_even_after_a_date_one(tmp_path):
-    for clause in ("sym in syms", "source in ven", "market=`crypto", "source_time>=t"):
+    for clause in ("sym in syms", "venue in ven", "market=`crypto", "source_time>=t"):
         out = _problems(tmp_path, f"x:select sym from market_data where date=d, {clause};\n")
         assert len(out) == 1 and clause in out[0], (clause, out)
 

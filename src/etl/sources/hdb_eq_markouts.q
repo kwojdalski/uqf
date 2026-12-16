@@ -47,7 +47,7 @@
 .qpipe.source.hdb_eq_markouts.row_key:`venue`sym`fill_id
 
 / The supporting input: the books, read by the transform as `market_data`.
-.qpipe.source.hdb_eq_markouts.supporting:enlist[`market_data]!enlist .qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock]
+.qpipe.source.hdb_eq_markouts.supporting:enlist[`market_data]!enlist .qetl.plant.columns[`market_data;`source_time`sym`venue`bid`ask`clock]
 
 / .u.upd stamps `time` in UTC, and the sources' own stamps are UTC.
 .qpipe.source.hdb_eq_markouts.tz:`UTC
@@ -150,7 +150,7 @@
 .qpipe.source.hdb_eq_markouts.raw_market_data:{[]
     ([] source_time:2026.02.25D14:59:59 2026.02.25D15:00:03 2026.02.25D15:00:20 2026.02.25D15:00:50 2026.02.25D20:59:49 2026.02.25D20:59:54 2026.02.25D21:00:20 2026.02.25D14:59:59;
         sym:`AAPL`AAPL`AAPL`AAPL`META`META`META`EURUSD;
-        source:(7#`XNAS),`a;
+        venue:(7#`XNAS),`a;
         market:(7#`equity),`fx;
         bid:271.25 271.5 271.75 272 642.75 642.25 640.75 1.09f;
         ask:271.5 271.75 272 272.25 643.25 642.75 641.25 1.11f;
@@ -162,7 +162,7 @@
 .qpipe.source.hdb_eq_markouts.fixture:{[]
     ven:.qetl.venue.venues_of `equity;
     e:select source_time, venue, sym, side, size, price, fill_id, clock from .qpipe.source.hdb_eq_markouts.raw_executions[] where venue in ven;
-    b:select source_time, sym, source, bid, ask, clock from .qpipe.source.hdb_eq_markouts.raw_market_data[] where source in ven;
+    b:select source_time, sym, venue, bid, ask, clock from .qpipe.source.hdb_eq_markouts.raw_market_data[] where venue in ven;
     `executions`market_data!(e;b)}
 
 / How much more than its window a read of this source reaches: the reference lookback before the window

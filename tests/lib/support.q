@@ -94,7 +94,7 @@
 // @return the arranged top of book
 .qt.support.flat_books:{[rows]
     flat:$[`bid in cols rows; rows; .qetl.plant.with_flat rows];
-    .qetl.mapped.arrange[`market_data] select source_time, sym, source, bid, ask, clock from flat}
+    .qetl.mapped.arrange[`market_data] select source_time, sym, venue, bid, ask, clock from flat}
 
 // market_data rows as an HDB holds them (#2288), for a stand-in that runs queries in this process:
 // sorted by sym, source, source_time, a `date` column in place of the partition, and `rid`, each row's
@@ -104,12 +104,12 @@
 // @param rows market_data rows with source_time, sym, source, bid, ask and clock
 // @return the rows in the order and with the columns a partition has
 .qt.support.stand_in_market_data:{[rows]
-    t:`sym`source`source_time xasc update date:`date$source_time from rows;
+    t:`sym`venue`source_time xasc update date:`date$source_time from rows;
     t:update rid:til count i by date from t;
     if[not all `bid`ask in cols t; :t];
     / no rows (every book left out): the partition's shape still, not the empty list a raze of no dates gives
     if[0=count t; :.qetl.mapped.with_pointers[`market_data;t;enlist `two_sided]];
-    `sym`source`source_time xasc raze {[t;d] .qetl.mapped.with_pointers[`market_data;select from t where date=d;enlist `two_sided]}[t] each distinct t`date}
+    `sym`venue`source_time xasc raze {[t;d] .qetl.mapped.with_pointers[`market_data;select from t where date=d;enlist `two_sided]}[t] each distinct t`date}
 
 // A genuinely empty etl_coverage ledger, whatever shape it currently has.
 //

@@ -114,7 +114,7 @@
     (k#'px; k#'sz)}
 
 / A folded equity book as a market_data snapshot: one row per book event,
-/ replacing the (sym, source) book, ladders level-0-first.
+/ replacing the (sym, venue) book, ladders level-0-first.
 / .
 / Sizes become floats, market_data's type for every asset class (a share
 / count is whole, but the table is one shape). An empty ladder passes
@@ -127,7 +127,7 @@
     n:count batch;
     b:.qpipe.job.eq_orderbook.defined_levels[batch`bid_prices;batch`bid_sizes];
     a:.qpipe.job.eq_orderbook.defined_levels[batch`ask_prices;batch`ask_sizes];
-    .qetl.plant.with_flat ([] sym:batch`sym; source:n#.qpipe.job.eq_orderbook.market_source; market:n#`equity; source_time:batch`ts_event;
+    .qetl.plant.with_flat ([] sym:batch`sym; venue:n#.qpipe.job.eq_orderbook.market_source; market:n#`equity; source_time:batch`ts_event;
         bid_prices:b 0; bid_sizes:b 1; ask_prices:a 0; ask_sizes:a 1; clock:n#`venue)}
 
 / The quality gate for the market_data rows this job publishes, and only for
@@ -190,7 +190,7 @@
         (enlist `batch)!enlist ([] sym:`AAPL`AAPL; ts_event:2026.09.17D13:30:00.000123456 2026.09.17D13:30:01.000000000;
             bid_prices:(189.5 189.49;enlist 189.5); bid_sizes:(300 500;enlist 200);
             ask_prices:(189.52 189.53;`float$()); ask_sizes:(100 400;`long$()));
-        ([] sym:`AAPL`AAPL; source:`XNAS`XNAS; market:`equity`equity;
+        ([] sym:`AAPL`AAPL; venue:`XNAS`XNAS; market:`equity`equity;
             source_time:2026.09.17D13:30:00.000123456 2026.09.17D13:30:01.000000000;
             bid_prices:(189.5 189.49;enlist 189.5); bid_sizes:(300 500f;enlist 200f);
             ask_prices:(189.52 189.53;`float$()); ask_sizes:(100 400f;`float$()); clock:`venue`venue;

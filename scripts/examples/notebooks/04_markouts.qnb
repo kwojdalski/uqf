@@ -50,7 +50,7 @@
     "pair:`$\"BTC-USDT\";",
     "/ one venue's book: level 0 at mid -/+ half, then two more levels a dollar further out, each holding more",
     "book:{[src;tm;mid;half;bsz;asz]",
-    "    `source_time`sym`source`bid`ask`clock`bid_prices`bid_sizes`ask_prices`ask_sizes!(tm;pair;src;mid-half;mid+half;`venue;",
+    "    `source_time`sym`venue`bid`ask`clock`bid_prices`bid_sizes`ask_prices`ask_sizes!(tm;pair;src;mid-half;mid+half;`venue;",
     "        mid-half+0 1 2f;bsz*1 2 3f;mid+half+0 1 2f;asz*1 2 3f)};",
     "drift:{[tm] 62000f+2f*(tm-t0)%0D00:00:01};",
     "venue_books:{[src;times;shift;half;bsz;asz] book[src;;;half;bsz;asz] .' flip (times;shift+drift times)};",
@@ -60,7 +60,7 @@
     "    venue_books[`ex_c;t0+0D00:00:02*-2+til 4;-6f;8f;1f;1f])];",
     "/ the markout core reads only the flat top of book: no ladders",
     "tob:.qetl.mapped.columns#market;",
-    "select books:count i, first_book:min source_time, last_book:max source_time by source from tob"
+    "select books:count i, first_book:min source_time, last_book:max source_time by venue from tob"
    ]
   },
   {
@@ -69,14 +69,14 @@
     "/ @chart line",
     "/ @title Each venue's mid (USDT), by time",
     "stamps:asc distinct tob`source_time;",
-    "mid_of:{[v] (exec source_time!0.5*(bid+ask) from tob where source=v) stamps};",
+    "mid_of:{[v] (exec source_time!0.5*(bid+ask) from tob where venue=v) stamps};",
     "([] time:stamps),'flip `ex_a`ex_b`ex_c!mid_of each `ex_a`ex_b`ex_c"
    ]
   },
   {
    "kind": "markdown",
    "source": [
-    "Two shapes of the same {{q: count tob}} books. `market` carries the ladders; `tob`, the **top of book**, is what the markout core takes: `sym`, `source`, `source_time`, the level-0 `bid` and `ask` stored flat, and the `clock` the time is stamped on. Both are **arranged** - sorted by `sym`, `source`, `source_time`, with the `p#` attribute on `sym` - which is the order the HDB stores `market_data` in. The core checks that order and never sorts: on a real day the table is a memory-mapped partition, and a sort would copy it into memory.",
+    "Two shapes of the same {{q: count tob}} books. `market` carries the ladders; `tob`, the **top of book**, is what the markout core takes: `sym`, `venue`, `source_time`, the level-0 `bid` and `ask` stored flat, and the `clock` the time is stamped on. Both are **arranged** - sorted by `sym`, `venue`, `source_time`, with the `p#` attribute on `sym` - which is the order the HDB stores `market_data` in. The core checks that order and never sorts: on a real day the table is a memory-mapped partition, and a sort would copy it into memory.",
     "",
     "Five fills. `f1` buys and `f2` sells while all three venues quote. `f3` buys before the first book. `f4` is stamped on the `receipt` clock (when the plant received it) rather than the venue's. `f5` is a symbol that is not `BASE-QUOTE`."
    ]
@@ -180,8 +180,8 @@
    "kind": "code",
    "source": [
     "/ @grid",
-    "venues:exec source from .qetl.mapped.keys_for[.qetl.mapped.market_order[];tob;enlist pair];",
-    "probes_by_venue:ungroup update source:(count probes)#enlist venues from select sym, source_time:time from probes;",
+    "venues:exec venue from .qetl.mapped.keys_for[.qetl.mapped.market_order[];tob;enlist pair];",
+    "probes_by_venue:ungroup update venue:(count probes)#enlist venues from select sym, source_time:time from probes;",
     "probes_by_venue"
    ]
   },
@@ -207,14 +207,14 @@
   {
    "kind": "markdown",
    "source": [
-    "Look at the probe at {{q: f1_horizon}}, `f1`'s ten-second horizon. `ex_a` answers with a book a second old and `ex_b` with one from that instant, but `ex_c`'s answer is its last book, from {{q: last exec source_time from tob where source=`ex_c}} - {{q: (exec first `long$age from matched where source=`ex_c, source_time=f1_horizon) div 1000000000}} seconds old, past the five-second `max_age`. The as-of search returns it; the reference in the next section will refuse to use it. A venue that went quiet must not set the price."
+    "Look at the probe at {{q: f1_horizon}}, `f1`'s ten-second horizon. `ex_a` answers with a book a second old and `ex_b` with one from that instant, but `ex_c`'s answer is its last book, from {{q: last exec source_time from tob where venue=`ex_c}} - {{q: (exec first `long$age from matched where venue=`ex_c, source_time=f1_horizon) div 1000000000}} seconds old, past the five-second `max_age`. The as-of search returns it; the reference in the next section will refuse to use it. A venue that went quiet must not set the price."
    ]
   },
   {
    "kind": "code",
    "source": [
     "/ @grid",
-    "select source, quoted, bid, ask, age, counts:age<=spec`max_age from matched where source_time=f1_horizon"
+    "select venue, quoted, bid, ask, age, counts:age<=spec`max_age from matched where source_time=f1_horizon"
    ]
   },
   {
@@ -227,7 +227,7 @@
    "kind": "code",
    "source": [
     "/ @grid",
-    ".qetl.mapped.asof[.qetl.mapped.market_order[];tob;([] sym:3#pair; source:venues; source_time:3#t0-0D00:00:10)]"
+    ".qetl.mapped.asof[.qetl.mapped.market_order[];tob;([] sym:3#pair; venue:venues; source_time:3#t0-0D00:00:10)]"
    ]
   },
   {
@@ -276,7 +276,7 @@
    "source": [
     "/ @grid",
     "chosen:.qetl.reference.chosen[.qetl.reference.def `best_top;tob;spec`max_age;enlist pair;enlist f1_horizon;enlist `venue];",
-    "select source, quoted, bid, ask from chosen"
+    "select venue, quoted, bid, ask from chosen"
    ]
   },
   {
@@ -708,8 +708,8 @@
    "kind": "code",
    "source": [
     "x_t:2026.09.15D12:10:00.000000000;",
-    "x_bk:{[off;sym;src;bid;ask] ([] source_time:enlist x_t+off; sym:enlist sym; source:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist `venue)};",
-    "/ each row is (sym; source; bid and ask at the fill; bid and ask nine seconds later)",
+    "x_bk:{[off;sym;src;bid;ask] ([] source_time:enlist x_t+off; sym:enlist sym; venue:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist `venue)};",
+    "/ each row is (sym; venue; bid and ask at the fill; bid and ask nine seconds later)",
     "x_market:{[rows] raze {[r] (x_bk[0D;r 0;r 1;r 2;r 3]),x_bk[0D00:00:09;r 0;r 1;r 4;r 5]} each rows};",
     "x_fill:{[venue;sym;size;price] ([] source_time:enlist x_t; venue:enlist venue; sym:enlist `$sym; side:enlist 1; size:enlist size; price:enlist price; fill_id:enlist \"x1\"; clock:enlist `venue; fee:enlist 0f; fee_ccy:enlist `)};",
     "x_cross_spec:spec,`cross_quote`cross_listed!((enlist `binance_spot)!enlist `USDT;(enlist `binance_spot)!enlist `$(\"ETH-USDT\";\"BTC-USDT\"));",
@@ -792,14 +792,14 @@
     "at_1:0D00:00:01;",
     "f3_rows:select from scored where fill_id like \"f3\";",
     "claims:(",
-    "    (\"the market holds 28 books from three venues, and ex_c's last is 11:59:57\";(28=count tob) and (venues~`ex_a`ex_b`ex_c) and (t0+0D00:00:02)=last exec source_time from tob where source=`ex_c);",
+    "    (\"the market holds 28 books from three venues, and ex_c's last is 11:59:57\";(28=count tob) and (venues~`ex_a`ex_b`ex_c) and (t0+0D00:00:02)=last exec source_time from tob where venue=`ex_c);",
     "    (\"by hand, the buy made +10 and the sell -10\";(10f=hand[1;62000f;62010f]) and -10f=hand[-1;62000f;62010f]);",
     "    (\"f5 has no legs and is unscoreable as no_route\";(0=count (.qpipe.transform.markout_core.legs_of[dom;spec;tape]) 4) and ((enlist \"f5\")~exec fill_id from .qpipe.transform.markout_core.unscoreable[dom;spec;tape]) and `no_route~first .qpipe.transform.markout_core.unscoreable[dom;spec;tape]`reason);",
     "    (\"two fills give 6 probes and 18 questions over three venues\";(6=count probes) and 18=count probes_by_venue);",
-    "    (\"at f1's horizon ex_c's book is 9s old and the others within max_age\";(0D00:00:09=exec first age from matched where source=`ex_c, source_time=f1_horizon) and (0D00:00:01 0D~exec age from matched where source in `ex_a`ex_b, source_time=f1_horizon));",
-    "    (\"no venue has a book at or before f3\";all null exec quoted from .qetl.mapped.asof[.qetl.mapped.market_order[];tob;([] sym:3#pair; source:venues; source_time:3#t0-0D00:00:10)]);",
+    "    (\"at f1's horizon ex_c's book is 9s old and the others within max_age\";(0D00:00:09=exec first age from matched where venue=`ex_c, source_time=f1_horizon) and (0D00:00:01 0D~exec age from matched where venue in `ex_a`ex_b, source_time=f1_horizon));",
+    "    (\"no venue has a book at or before f3\";all null exec quoted from .qetl.mapped.asof[.qetl.mapped.market_order[];tob;([] sym:3#pair; venue:venues; source_time:3#t0-0D00:00:10)]);",
     "    (\"an unsorted table is refused, not sorted\";refused_order like \"*not arranged for an as-of join*\");",
-    "    (\"best_top selects ex_a and ex_b only, and prices 62022 / 62025, mid 62023.5\";(`ex_a`ex_b~exec source from chosen) and (62022 62025 62023.5~value first best));",
+    "    (\"best_top selects ex_a and ex_b only, and prices 62022 / 62025, mid 62023.5\";(`ex_a`ex_b~exec venue from chosen) and (62022 62025 62023.5~value first best));",
     "    (\"median_top prices 62022.5 and micro_median 62023.4\";(62022.5=first median_ref`mid) and 1e-6>abs 62023.4-first micro_ref`mid);",
     "    (\"micro_median refuses the flat top of book, naming the columns it lacks\";(refused_depth like \"reference: micro_median reads*\") and refused_depth like \"*bid_sizes*\");",
     "    (\"four variants at two instants give eight prices\";(8=count many) and four~distinct many`variant);",

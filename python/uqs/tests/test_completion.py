@@ -106,6 +106,7 @@ def test_fixed_choices_complete():
     assert complete("uqs logs --level W") == ["WARNING"]
     assert complete("uqs logs --multitail --stream ") == ["out", "err", "both"]
     assert complete("uqs connector start ") == [
+        "book-levels",
         "crypto",
         "crypto-fills",
         "kafka",

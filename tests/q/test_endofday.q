@@ -755,7 +755,7 @@
     m:.qetl.plant.shape `market_data;
     n:1+.qetl.job.stream.carry_cap `posbook;
     books:flip (cols m)!{[n;x] $[0h=type x; n#enlist `float$(); n#first x]}[n] each value flip m;
-    books:update time:.qt.qetl.job.stream.endofday.t1, sym:`EURUSD, source:`LP, market:`fx, source_time:.qt.qetl.job.stream.endofday.t1, clock:`receipt from books;
+    books:update time:.qt.qetl.job.stream.endofday.t1, sym:`EURUSD, venue:`LP, market:`fx, source_time:.qt.qetl.job.stream.endofday.t1, clock:`receipt from books;
     snap:([] time:enlist .qt.qetl.job.stream.endofday.t1+0D00:00:01; sym:enlist `GBPUSD; qty:enlist 5e5; avg_price:enlist 1.3; realized_pnl:enlist 0f; carried_to:enlist .qt.qetl.job.stream.endofday.t1-1D);
     `.qpipe.job.posbook.book set 1!.qpipe.job.posbook.position_book;
     e:.qt.qetl.job.stream.endofday.errors[.qt.support.captured_log[0b] {[f;books;snap;unused]

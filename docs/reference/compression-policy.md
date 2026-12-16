@@ -247,7 +247,7 @@ found:
   incompressible here (gzip 1.65 and 4.92 on the two days measured), so the
   dense day takes 65% more bytes.
 - **Not for `market_data`**: its on-disk as-of (`.qetl.mapped.asof`) searches
-  `source_time` inside `(sym; source)` runs, not `time`. **Not for `trade` and
+  `source_time` inside `(sym; venue)` runs, not `time`. **Not for `trade` and
   `crypto_book`**: they are not the right-hand side of an on-disk `aj` here, and
   `trade`'s `time` compresses 2.46x, so leaving it uncompressed costs 68% more
   bytes.

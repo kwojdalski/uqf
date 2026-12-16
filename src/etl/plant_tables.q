@@ -70,7 +70,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 .qetl.plant.fx_orderbook:([]time:`timestamp$(); sym:`g#`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())
 .qetl.plant.nested[`fx_orderbook;`bid_prices`bid_sizes`ask_prices`ask_sizes!"FFFF"];
 
-/ Every venue's book, FX and crypto, with its source and original timestamp
+/ Every venue's book, FX and crypto, with its venue and original timestamp
 / kept across normalization. posbook1 marks to its level-0 mids; superbook1
 / merges the FX ones.
 / .
@@ -84,21 +84,21 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / guess. The column is LAST, so a partition filled afterwards has the same
 / column order as one written from this declaration, and a positional reader
 / of the older columns does not move.
-.qetl.plant.market_data:([]time:`timestamp$(); sym:`g#`symbol$(); source:`symbol$(); market:`symbol$(); source_time:`timestamp$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:(); clock:`symbol$(); bid:`float$(); ask:`float$(); rid:`long$(); two_sided_rid:`long$())
+.qetl.plant.market_data:([]time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); market:`symbol$(); source_time:`timestamp$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:(); clock:`symbol$(); bid:`float$(); ask:`float$(); rid:`long$(); two_sided_rid:`long$())
 .qetl.plant.nested[`market_data;`bid_prices`bid_sizes`ask_prices`ask_sizes!"FFFF"];
 
 / bid, ask and rid (#2288), after clock by the same convention: the book's level-0 top FLAT (null for a side the
-/ source withdrew or a level that is no price by .qf.mkt.level_ok - .qf.mkt.top_sides' rule, applied at write time)
+/ venue withdrew or a level that is no price by .qf.mkt.level_ok - .qf.mkt.top_sides' rule, applied at write time)
 / and the row's position in its partition as sorted (null until the sort that finishes the partition numbers it). A
 / markout joins against the memory-mapped partition and a ladder is a nested column a select would copy, so it reads
-/ these and never a ladder (docs/architecture/markout-memory.md). Sorted by sym, source, source_time with p# on sym: uqf's finish reads that from here, TorQ's from scripts/torqconfig/sort.csv.
-.qetl.plant.sorting[`market_data;`sym`source`source_time!`p``];
+/ these and never a ladder (docs/architecture/markout-memory.md). Sorted by sym, venue, source_time with p# on sym: uqf's finish reads that from here, TorQ's from scripts/torqconfig/sort.csv.
+.qetl.plant.sorting[`market_data;`sym`venue`source_time!`p``];
 / table -> the column holding a row's position once its partition is in final order: assigned by uqf's finish
 / (io_hdb.q), by TorQ's end-of-day sort (scripts/processes/uqs_row_ids.q) and by `uqs data check --apply`.
 .qetl.plant.row_ids:enlist[`market_data]!enlist `rid
 
 / two_sided_rid (#3000), after rid: the POINTER of the condition `two_sided` - a book both sides of which quote. Each row holds the
-/ rid of the latest row of its (sym; source) run at or before it that passes, null if none; written with the rid by the same three
+/ rid of the latest row of its (sym; venue) run at or before it that passes, null if none; written with the rid by the same three
 / writers (io_hdb.q, uqs_row_ids.q, `uqs data check --apply`). A reference variant whose SELECT asks for a two-sided book reads it
 / at the book the search found and then at that rid: two indexed reads, never a scan of the window.
 .qetl.plant.condition[`market_data;`two_sided;"(not null bid) & not null ask"];
@@ -209,6 +209,12 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / is scripts/torqconfig/sort.csv.
 .qetl.plant.sorting[`crypto_book;`sym`venue`time!`p``];
 
+/ An LP's order book as a feed of levels, one row per level: what market_data_from_book_levels reads
+/ (src/etl/transforms/fx_source_adapters.q takes its input schema from this table).
+/ category and settle say which levels are full-amount spot liquidity; venue must be declared full_amount in .qetl.venue.ladder_sources.
+.qetl.plant.book_levels:([]time:`timestamp$(); ts:`timestamp$(); instrument:`symbol$(); venue:`symbol$(); category:`symbol$(); settle:`symbol$(); side:`symbol$(); lvl:`long$(); px:`float$(); qty:`float$())
+.qetl.plant.sorting[`book_levels;(enlist `time)!enlist `];
+
 / crypto_book_1s1's output (#1222): the LAST book state per (venue, sym) per
 / second, bucketed on the venue's source_time, not the plant's `time`. One row
 / per window [bar_start, bar_start+1s) that saw an update; a second with none has
@@ -220,7 +226,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 
 / book_liquidity_1m1's output (#1397): what each provider's FX book could fill
 / at each requested size, averaged over the book snapshots of one minute. One
-/ row per (sym, source, settlement, category, req_size) per window
+/ row per (sym, venue, settlement, category, req_size) per window
 / [bar_start, bar_start+1m), cut on the book's source_time; a minute with no
 / snapshot has no row. The averages are over SNAPSHOTS, each weighing the same,
 / not over time. bid_price/ask_price average only the snapshots that priced the
@@ -228,14 +234,14 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / the full ratios are the share of all snapshots that filled req_size completely
 / - the semantics are in docs/reference/book-liquidity.md. settlement and
 / category are the eligibility dimensions of the liquidity_book contract:
-/ `unspecified` while market_data, which cannot say, is the source. `time` is
+/ `unspecified` while market_data, which cannot say, is the venue. `time` is
 / the plant's, on publication; the backfill twin writes the window's end.
-.qetl.plant.book_liquidity_1m:([]time:`timestamp$(); sym:`g#`symbol$(); source:`symbol$(); settlement:`symbol$(); category:`symbol$(); req_size:`float$(); bar_start:`timestamp$(); snapshots:`long$(); bid_obs:`long$(); ask_obs:`long$(); bid_price:`float$(); ask_price:`float$(); bid_qty:`float$(); ask_qty:`float$(); bid_full_ratio:`float$(); ask_full_ratio:`float$())
+.qetl.plant.book_liquidity_1m:([]time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); settlement:`symbol$(); category:`symbol$(); req_size:`float$(); bar_start:`timestamp$(); snapshots:`long$(); bid_obs:`long$(); ask_obs:`long$(); bid_price:`float$(); ask_price:`float$(); bid_qty:`float$(); ask_qty:`float$(); bid_full_ratio:`float$(); ask_full_ratio:`float$())
 
 / Simulated fills from cryptorust's OMS. Distinct from crypto_trades below,
 / which carries real fills: conflating simulated and real execution in one
 / table is how a P&L number stops meaning anything.
-.qetl.plant.crypto_sim_fills:([]time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); realized_delta_pnl:`float$())
+.qetl.plant.crypto_sim_fills:([]time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); price:`float$(); size:`float$(); realized_delta_pnl:`float$())
 
 / Real fills, via cryptorust's get_recent_real_fills. Normalised to the
 / trades shape below - side as a long, not the raw "buy"/"sell" string - so
@@ -251,8 +257,8 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / receipt time written into a venue-time column is exactly the lie the clock
 / rule (#1923) refuses. The executions mapping reads a null source_time as
 / "no venue stamp" and falls back to `time` on the `receipt clock.
-.qetl.plant.crypto_trades:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); fee:`float$(); fee_currency:`symbol$(); exchange_fill_id:())
-.qetl.plant.nested[`crypto_trades;(enlist `exchange_fill_id)!enlist "C"];
+.qetl.plant.crypto_trades:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); side:`long$(); price:`float$(); size:`float$(); fee:`float$(); fee_ccy:`symbol$(); fill_id:())
+.qetl.plant.nested[`crypto_trades;(enlist `fill_id)!enlist "C"];
 
 / Every public trade a venue printed, with its aggressor (#3013): the MARKET's flow, published by
 / cryptorust's kdb-market-data-recorder when its `trades_table` names this table. Never our own
@@ -272,9 +278,9 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 .qetl.plant.sorting[`crypto_public_trades;`sym`venue`source_time!`p``];
 
 / The trades shape src/execution/execution.q's markout family consumes
-/ (sym/time/side/trade_price/pip_factor), so posbook1 reads
+/ (sym/time/side/price/pip_factor), so posbook1 reads
 / rows off this table with zero reshaping.
-/ UNIQUE IDS ARE STRINGS (#3010): fill_id, exchange_fill_id and request_id are nested
+/ UNIQUE IDS ARE STRINGS (#3010): fill_id and request_id are nested
 / char columns, never symbols. A symbol column is enumerated against the HDB's sym file
 / and interned in every process's memory, forever; an id that never repeats grows both
 / with every row. They are strings and not guids because no source's ids are UUIDs: the
@@ -286,7 +292,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / fill_id (#1080) is the fill's identity: unique per fill, so a keyed consumer
 / never collapses two fills that share a time, sym and price. Null in a
 / partition written before the column existed (uqs data check --apply adds it).
-.qetl.plant.trades:([]time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); pip_factor:`long$(); fill_id:())
+.qetl.plant.trades:([]time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); price:`float$(); size:`float$(); pip_factor:`long$(); fill_id:())
 .qetl.plant.nested[`trades;(enlist `fill_id)!enlist "C"];
 
 / posbook1's output: weighted-average-cost positions, republished onto the
@@ -415,24 +421,24 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 
 / duckdb_deals_backfill1's target: one mock FX deal read from DuckDB over ODBC.
 / deal_time is when it was dealt; time, as on every plant table, is the plant's.
-.qetl.plant.duckdb_deals:([]time:`timestamp$(); deal_time:`timestamp$(); deal_id:`long$(); sym:`g#`symbol$(); side:`symbol$(); notional:`float$(); rate:`float$())
+.qetl.plant.duckdb_deals:([]time:`timestamp$(); deal_time:`timestamp$(); deal_id:`long$(); sym:`g#`symbol$(); side:`long$(); notional:`float$(); rate:`float$())
 
 / One client FX trade, decoded by kafka_flow1 from a Kafka record on the `uqf.client.flow`
 / topic (#1481). `topic`, `partition` and `offset` are the record's coordinates: they travel
 / with the row so a restart can tell which records it already handled, and so any row
 / can be traced to the exact record it came from. `broker_time` is the broker's clock.
-.qetl.plant.client_flow:([]time:`timestamp$(); broker_time:`timestamp$(); sym:`g#`symbol$(); side:`symbol$(); qty:`float$(); price:`float$(); client:`symbol$(); trade_id:`long$(); topic:`symbol$(); partition:`long$(); offset:`long$())
+.qetl.plant.client_flow:([]time:`timestamp$(); broker_time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); qty:`float$(); price:`float$(); client:`symbol$(); deal_id:`long$(); topic:`symbol$(); partition:`long$(); offset:`long$())
 
 / rebuild_positions' output (a reaction on demo_deals): the net notional per
 / pair for each published window, written through demo_deals_backfill's own
 / IO manager - so into the HDB under `uqs job backfill`. `time` is the window's
 / start, which is what the HDB writer partitions by.
-.qetl.plant.deal_positions:([]time:`timestamp$(); sym:`g#`symbol$(); window:`timestamp$(); net_notional:`float$(); deals:`long$())
+.qetl.plant.deal_positions:([]time:`timestamp$(); sym:`g#`symbol$(); bar_start:`timestamp$(); net_notional:`float$(); deals:`long$())
 
 / hdb_transfer_backfill1's target: one row per trade copied from another kdb+ HDB
 / (source hdb_transfer), as the source holds it plus its notional, price*size in the
 / pair's quote currency.
-.qetl.plant.trades_copy:([]time:`timestamp$(); trade_id:`long$(); sym:`g#`symbol$(); price:`float$(); size:`long$(); side:`symbol$(); notional:`float$())
+.qetl.plant.trades_copy:([]time:`timestamp$(); trade_id:`long$(); sym:`g#`symbol$(); price:`float$(); size:`long$(); side:`long$(); notional:`float$())
 
 / crypto_markout1's output (#1936): the crypto markout dataset of the markout contract
 / (docs/architecture/markout-contract.md), one row per execution, horizon and component, in
@@ -478,8 +484,8 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 
 / last_value1's output: one row per change to a sym's latest top of book - the current
 / price of a sym is its last row (`select by sym from last_value`). A crypto sym's row is
-/ the best bid and ask across live venues, with source `venues.
-.qetl.plant.last_value:([]time:`timestamp$(); sym:`g#`symbol$(); market:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); mid:`float$())
+/ the best bid and ask across live venues, with venue `venues.
+.qetl.plant.last_value:([]time:`timestamp$(); sym:`g#`symbol$(); market:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); mid:`float$())
 
 / fxmarkout1's output (#1395): the normalized FX markout calculation, one row per execution,
 / horizon and component. kind is `total (the markout against the reference mid), `execution (the
@@ -504,22 +510,22 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 .qetl.plant.nested[`fx_markout_wide;(enlist `fill_id)!enlist "C"];
 / order_outcomes1's output: the normalized order-outcome contract (#1396), the one
 / shape order_quality1 reads whatever OMS an order came from. One row per STATUS
-/ EVENT a source reported, not per order: `source_time` is the source's own stamp
+/ EVENT an oms reported, not per order: `source_time` is the source's own stamp
 / (`time` is the plant's receipt of the normalized row and is never an event
-/ time), `source` + `request_id` is the identity of one request attempt - a
-/ request_id is unique only within its source, so the pair is the key - and
+/ time), `oms` + `request_id` is the identity of one request attempt - a
+/ request_id is unique only within its oms, so the pair is the key - and
 / `outcome` is `filled, `rejected or `cancelled (terminal: the request ended),
 / `unresolved (a non-terminal update: new, partial fill, amended) or `unmapped (a
 / status code the adapter does not know, or a row without an id). `source_status`
 / is the source's own code, verbatim. book, product and venue are the grouping
 / dimensions and are null where the source gives none: venue is never inferred.
-.qetl.plant.order_outcomes:([]time:`timestamp$(); source_time:`timestamp$(); source:`symbol$(); request_id:(); source_status:`symbol$(); outcome:`symbol$(); book:`symbol$(); product:`symbol$(); venue:`symbol$())
+.qetl.plant.order_outcomes:([]time:`timestamp$(); source_time:`timestamp$(); oms:`symbol$(); request_id:(); source_status:`symbol$(); outcome:`symbol$(); book:`symbol$(); product:`symbol$(); venue:`symbol$())
 .qetl.plant.nested[`order_outcomes;(enlist `request_id)!enlist "C"];
 
 / demo_deals_feed1's output: one dealt trade from the demo_deals source - its id, the
 / time it was dealt, the pair, the side, the notional and the rate - the same rows
 / demo_deals_backfill windows into this dataset, which `uqs job check demo_deals` compares.
-.qetl.plant.demo_deals:([]time:`timestamp$(); deal_id:`long$(); deal_time:`timestamp$(); sym:`g#`symbol$(); side:`symbol$(); notional:`float$(); rate:`float$())
+.qetl.plant.demo_deals:([]time:`timestamp$(); deal_id:`long$(); deal_time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); notional:`float$(); rate:`float$())
 / Each deal is one fact and the dataset never revises one, so the feed and the
 / backfill are equivalent when they return the same deals, each the same number of times.
 .qetl.plant.equivalence[`demo_deals;`events];
@@ -532,12 +538,12 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / n_trades is the trades inside the window that count toward it and notional their size. size_log and aggressor are the entity's
 / features of those names, and curve_end, curve_peak and curve_retain its markout curve's end, furthest move and the share of that
 / move still there at the last horizon, in bps over the volatility estimate; each is null when the segmentation lacks the feature.
-/ period is the start of the window assigned and fit_to the end of the window the model was fitted on, which is never after it - no
+/ bar_start is the start of the window assigned and fit_to the end of the window the model was fitted on, which is never after it - no
 / row is assigned by a model that saw its own window. source_time is the entity's (its last trade's) and `time` the earliest its
 / markouts could all be known: source_time plus the furthest horizon. model_id names the fitted model's write-once snapshot (its
 / centroids and standardisation, flow_model_...), and config_id the segmentation's (flow_segmentation_...): a changed feature, window,
 / model or label is a different id. src/etl/core/segment_*.q. fill_id is the trade's id, a string (#3010).
-.qetl.plant.flow_segment:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); period:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); model_id:`symbol$(); config_id:`symbol$())
+.qetl.plant.flow_segment:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); bar_start:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); model_id:`symbol$(); config_id:`symbol$())
 .qetl.plant.nested[`flow_segment;(enlist `fill_id)!enlist "C"];
 
 / reference_price1's output, and hdb_reference_price_backfill's (#3009): a reference price of one instrument at one instant, from market data
@@ -552,9 +558,9 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / first priced horizon), when a later horizon or a newer model changes it, and once more when its curve is complete. horizons is how many of the
 / model's horizons the assignment used and complete says whether that is all of them; distance, margin and confidence are over the coordinates
 / those horizons give, so a prefix's are not comparable to a complete curve's. A complete row is the row flow_segment holds for the same trade,
-/ model and configuration. period is the day of source_time and fit_to the end of the window the model was fitted on. The latest row per
+/ model and configuration. bar_start is the day of source_time and fit_to the end of the window the model was fitted on. The latest row per
 / (venue; sym; fill_id) is the trade's segment now. Unkeyed. model_id and config_id repeat (src/etl/core/segment_live.q).
-.qetl.plant.flow_segment_live:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); period:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); horizons:`long$(); complete:`boolean$(); model_id:`symbol$(); config_id:`symbol$())
+.qetl.plant.flow_segment_live:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); bar_start:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); horizons:`long$(); complete:`boolean$(); model_id:`symbol$(); config_id:`symbol$())
 .qetl.plant.nested[`flow_segment_live;(enlist `fill_id)!enlist "C"];
 
 / flow_segment_live1's second output (#3056): how far its live assignment has moved from the model's fit, one row per (model; interval) of the plant's clock.
@@ -641,7 +647,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / stays open across days therefore has an open row each day and one terminal row at the end; read the latest.
 / `created_time` is the first report (pending_new or new, or the reject), `ack_time` the report `new`. `filled_qty` is
 / the sum of the fills' last_qty, `avg_px` their quantity-weighted price, `fill_ids` their ExecIDs joined by commas (a comma or percent inside one as %2C or %25, #3429) -
-/ the values of crypto_trades.exchange_fill_id. `reject_reason` is the reject's text. `violations` counts the illegal
+/ the values of crypto_trades.fill_id. `reject_reason` is the reject's text. `violations` counts the illegal
 / transitions the order showed before it ended (a fill that disagrees with cum_qty, cum_qty going down); they are logged
 / as they happen, and one after the end is logged but cannot change a row already published.
 / Published by order_lifecycle1; its HDB twin is hdb_order_lifecycle_backfill1.

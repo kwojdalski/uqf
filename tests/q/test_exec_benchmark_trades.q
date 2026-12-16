@@ -26,7 +26,7 @@
 / The example's books as the plant carries them, and a closing book per venue after the furthest horizon (the reference covers an instant only once a book at or after it has arrived).
 .qt.qpipe.job.exec_benchmark_trades.books:{[]
     b:update time:source_time+0D00:00:00.1 from .qpipe.transform.exec_benchmark.example_books[];
-    last_of:select by sym, source from b;
+    last_of:select by sym, venue from b;
     b,update time:(.qt.qpipe.job.exec_benchmark_trades.t+0D00:02:00), source_time:.qt.qpipe.job.exec_benchmark_trades.t+0D00:01:30 from 0!last_of}
 
 .qt.qpipe.job.exec_benchmark_trades.printed:{[] update time:source_time+0D00:00:00.2 from .qpipe.transform.exec_benchmark.example_trades[]}

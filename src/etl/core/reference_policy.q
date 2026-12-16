@@ -297,7 +297,7 @@
 / @param clocks the clock of each target
 / @return `same`any!(table bid, ask, mid; table bid, ask, mid), one row per target, as .qetl.reference.at
 / @throws error when the policy is not registered, a rule_id is not one of its rules or there is not one per target
-/ @eg (.qetl.reference.policy.at[.qetl.reference.policy.register[`eg_policy;.qetl.reference.policy.example];enlist `all_day;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]`same)`mid  ->  enlist 0n
+/ @eg (.qetl.reference.policy.at[.qetl.reference.policy.register[`eg_policy;.qetl.reference.policy.example];enlist `all_day;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]`same)`mid  ->  enlist 0n
 .qetl.reference.policy.at:{[name;rule_ids;tob;max_age;syms;times;clocks]
     p:.qetl.reference.policy.def name;
     n:count syms;

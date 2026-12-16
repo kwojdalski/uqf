@@ -15,9 +15,9 @@
 .qt.qetl.mapped.match.market:{[n;seed]
     system "S ",string seed;
     t:2026.09.17D10:00:00+400000000*(neg n)?n;
-    rows:([] sym:n?`EURUSD`GBPUSD; source:n?`a`b`c; source_time:t; market:n?`fx`crypto; clock:n?`venue`receipt;
+    rows:([] sym:n?`EURUSD`GBPUSD; venue:n?`a`b`c; source_time:t; market:n?`fx`crypto; clock:n?`venue`receipt;
         bid:{?[x<0.1;0n;1+x]} n?1f; ask:{?[x<0.1;0n;2+x]} n?1f);
-    .qetl.mapped.arrange[`sym`source`source_time] rows}
+    .qetl.mapped.arrange[`sym`venue`source_time] rows}
 
 / The pointer of each row by a scan: the latest position of the same keys at or before it that passes, null if none.
 .qt.qetl.mapped.match.scan_pointer:{[keycols;ok]
@@ -76,9 +76,9 @@
     root:hsym `$dir;
     n:600;
     system "S 72";
-    rows:([] time:2026.09.17D10:00:00+til n; sym:n?`EURUSD`GBPUSD; source:n?`a`b`c; market:n#`fx; source_time:2026.09.17D10:00:00+400000000*(neg n)?n;
+    rows:([] time:2026.09.17D10:00:00+til n; sym:n?`EURUSD`GBPUSD; venue:n?`a`b`c; market:n#`fx; source_time:2026.09.17D10:00:00+400000000*(neg n)?n;
         bid:{?[x<0.2;0n;1+x]} n?1f; ask:{?[x<0.2;0n;2+x]} n?1f; clock:n#`venue; rid:n#0N; two_sided_rid:n#0N);
-    rows:`sym`source`source_time xasc rows;
+    rows:`sym`venue`source_time xasc rows;
     part:hsym `$dir,"/2026.09.17/market_data/";
     part set .Q.en[root;rows];
     .qetl.io.assign_row_ids[part;`market_data];
@@ -86,7 +86,7 @@
     rid:on_disk[part;`rid];
     ptr:on_disk[part;`two_sided_rid];
     ok:(not null rows`bid) & not null rows`ask;
-    kc:(rows`sym;rows`source);
+    kc:(rows`sym;rows`venue);
     .qunit.assertEquals[rid;til n;"the row numbers are written"];
     .qunit.assertEquals[ptr;.qt.qetl.mapped.match.scan_pointer[kc;ok];"and each row's pointer, equal to a scan"];
     .qunit.assertTrue[(any null ptr) and any not null ptr;"the fixture has runs with no passing row yet, and runs with one"];
@@ -100,9 +100,9 @@
 
 .qt.qetl.mapped.match.test_a_condition_gives_the_latest_passing_row_inside_the_window_and_null_where_none:{[t]
     tob:.qetl.mapped.with_pointers[`market_data;.qt.qetl.mapped.match.market[1500;41];enlist `two_sided];
-    order:`sym`source`source_time;
+    order:`sym`venue`source_time;
     p:.qt.qetl.mapped.match.probes[tob;order;300;0D00:00:20;42];
-    plain:.qetl.mapped.asof[order;tob;`sym`source`source_time#p];
+    plain:.qetl.mapped.asof[order;tob;`sym`venue`source_time#p];
     got:.qetl.mapped.asof_where[order;tob;p;`symbol$();enlist[`two_sided]!enlist 1b];
     keep:(not null tob`bid) & not null tob`ask;
     .qunit.assertEquals[got`quoted;.qt.qetl.mapped.match.brute[tob;order;p;keep];"the latest two-sided book inside the window"];
@@ -124,7 +124,7 @@
 / #3102: a caller that already holds the runs hands them on; the answer is the one asof_where finds for itself
 .qt.qetl.mapped.match.test_runs_handed_on_give_the_answer_asof_where_finds_for_itself:{[t]
     tob:.qetl.mapped.with_pointers[`market_data;.qt.qetl.mapped.match.market[1500;46];enlist `two_sided];
-    order:`sym`source`source_time;
+    order:`sym`venue`source_time;
     p:.qt.qetl.mapped.match.probes[tob;order;300;0D00:00:20;47];
     own:.qetl.mapped.asof_where[order;tob;p;`symbol$();enlist[`two_sided]!enlist 1b];
     every:.qetl.mapped.runs[order;tob;`];
@@ -133,27 +133,27 @@
 
 .qt.qetl.mapped.match.test_an_equality_key_in_the_match_picks_the_runs_searched:{[t]
     tob:.qetl.mapped.with_pointers[`market_data;.qt.qetl.mapped.match.market[1500;45];enlist `two_sided];
-    order:`sym`source`source_time;
+    order:`sym`venue`source_time;
     p:.qt.qetl.mapped.match.probes[tob;order;300;0D00:00:30;46];
-    k:.qetl.mapped.asof_where[order;tob;p;`symbol$();enlist[`source]!enlist `a`b];
-    want:.qt.qetl.mapped.match.brute[tob;order;p;(tob`source) in `a`b];
+    k:.qetl.mapped.asof_where[order;tob;p;`symbol$();enlist[`venue]!enlist `a`b];
+    want:.qt.qetl.mapped.match.brute[tob;order;p;(tob`venue) in `a`b];
     .qunit.assertEquals[k`quoted;want;"a key condition keeps the runs it names"];
-    .qunit.assertTrue[all (null k`quoted) | not (k`source)=`c;"no book of source c"];
-    both:.qetl.mapped.asof_where[order;tob;p;`symbol$();`source`two_sided!(`a;1b)];
-    keep:(not null tob`bid) & (not null tob`ask) & (tob`source)=`a;
+    .qunit.assertTrue[all (null k`quoted) | not (k`venue)=`c;"no book of source c"];
+    both:.qetl.mapped.asof_where[order;tob;p;`symbol$();`venue`two_sided!(`a;1b)];
+    keep:(not null tob`bid) & (not null tob`ask) & (tob`venue)=`a;
     .qunit.assertEquals[both`quoted;.qt.qetl.mapped.match.brute[tob;order;p;keep];"a key and a condition together"]}
 
 .qt.qetl.mapped.match.test_extra_columns_come_back_for_the_matched_rows_and_a_missing_one_is_refused_by_name:{[t]
     tob:.qetl.mapped.with_pointers[`market_data;.qt.qetl.mapped.match.market[600;47];enlist `two_sided];
-    order:`sym`source`source_time;
+    order:`sym`venue`source_time;
     p:.qt.qetl.mapped.match.probes[tob;order;100;0D00:00:30;48];
     got:.qetl.mapped.asof_where[order;tob;p;enlist `market;(`symbol$())!()];
     at:where not null got`quoted;
-    ref:(`sym`source`source_time xkey select sym, source, source_time, market from tob) ([] sym:got`sym; source:got`source; source_time:got`quoted);
+    ref:(`sym`venue`source_time xkey select sym, venue, source_time, market from tob) ([] sym:got`sym; venue:got`venue; source_time:got`quoted);
     .qunit.assertEquals[(got`market) at;(ref`market) at;"the declared column of the matched row"];
     .qunit.assertThrows[{[a] .qetl.mapped.asof_where[a 0;a 1;a 2;enlist `nope;(`symbol$())!()]};(order;tob;p);"mapped: the table lacks nope";"a column the table lacks is named"];
     .qunit.assertThrows[{[a] .qetl.mapped.asof_where[a 0;delete two_sided_rid from a 1;a 2;`symbol$();enlist[`two_sided]!enlist 1b]};(order;tob;p);"mapped: the table lacks two_sided_rid";"a table without the condition's pointer column is refused, naming it"];
-    .qunit.assertThrows[{[a] .qetl.mapped.asof_where[a 0;a 1;`sym`source`source_time#a 2;`symbol$();enlist[`two_sided]!enlist 1b]};(order;tob;p);"mapped: a match on two_sided needs the probes' oldest*";"a condition needs the window it is searched in"]}
+    .qunit.assertThrows[{[a] .qetl.mapped.asof_where[a 0;a 1;`sym`venue`source_time#a 2;`symbol$();enlist[`two_sided]!enlist 1b]};(order;tob;p);"mapped: a match on two_sided needs the probes' oldest*";"a condition needs the window it is searched in"]}
 
 / --- nothing is hard-wired to market_data's order ---------------------------------------------------------
 
@@ -170,7 +170,7 @@
     order:`region`sym`venue`ts;
     tob:.qt.qetl.mapped.match.desk[2000;49];
     .qunit.assertEquals[.qetl.mapped.arranged[order;tob];"";"arranged by the order it is handed"];
-    .qunit.assertEquals[.qetl.mapped.arranged[`sym`source`source_time;tob];"lacks source, source_time";"and not by market_data's"];
+    .qunit.assertEquals[.qetl.mapped.arranged[`sym`venue`source_time;tob];"lacks source_time";"and not by market_data's"];
     r:.qetl.mapped.runs[order;tob;`];
     .qunit.assertEquals[cols r;`region`sym`venue`lo`hi;"one column per equality key"];
     .qunit.assertEquals[sum (r`hi)-r`lo;count tob;"the runs hold every row once"];
@@ -196,20 +196,20 @@
 
 .qt.qetl.mapped.match.test_the_order_is_read_from_the_declared_sort_and_a_table_without_one_is_refused:{[t]
     .qunit.assertEquals[.qetl.mapped.market_order[];exec column from .qetl.plant.sort_rules where table=`market_data;"market_data's order is its declared sort"];
-    .qunit.assertEquals[.qetl.mapped.market_order[];`sym`source`source_time;"unchanged from before it was read from the declaration"];
+    .qunit.assertEquals[.qetl.mapped.market_order[];`sym`venue`source_time;"unchanged from before it was read from the declaration"];
     .qunit.assertThrows[{.qetl.mapped.order_of `no_such_table_declared};::;"mapped: no_such_table_declared declares no sort order*";"a table with no declared sort has no order"];
     .qunit.assertThrows[{.qetl.mapped.order_of enlist `sym};::;"mapped: an order is two or more distinct columns*";"an order needs an equality key and an as-of column"]}
 
 / --- a match is refused by name unless it names an equality key or a declared condition -------------------
 
 .qt.qetl.mapped.match.test_a_match_on_anything_else_is_refused_by_name:{[t]
-    types:`sym`source`source_time`bid`ask`clock!11 11 12 9 9 11h;
-    f:{[a] .qetl.mapped.require_match[`eg;`sym`source`source_time;a 0;enlist `two_sided;a 1]};
+    types:`sym`venue`source_time`bid`ask`clock!11 11 12 9 9 11h;
+    f:{[a] .qetl.mapped.require_match[`eg;`sym`venue`source_time;a 0;enlist `two_sided;a 1]};
     .qunit.assertEquals[f (types;enlist[`two_sided]!enlist 1b);enlist[`two_sided]!enlist 1b;"a declared condition is accepted"];
-    .qunit.assertEquals[f (types;enlist[`source]!enlist `a`b);enlist[`source]!enlist `a`b;"so is an equality key, one value or a list"];
-    .qunit.assertThrows[f;(types;enlist[`bid]!enlist 1.5);"eg: match on bid, which is neither a declared condition (two_sided) nor an equality key (sym, source) - declare it with .qetl.plant.condition*";"a stored column that is no key and no declared condition"];
+    .qunit.assertEquals[f (types;enlist[`venue]!enlist `a`b);enlist[`venue]!enlist `a`b;"so is an equality key, one value or a list"];
+    .qunit.assertThrows[f;(types;enlist[`bid]!enlist 1.5);"eg: match on bid, which is neither a declared condition (two_sided) nor an equality key (sym, venue) - declare it with .qetl.plant.condition*";"a stored column that is no key and no declared condition"];
     .qunit.assertThrows[f;(types;enlist[`nope]!enlist 1b);"eg: match on nope, which is neither a declared condition*";"a name nothing declares"];
     .qunit.assertThrows[f;(types;enlist[`source_time]!enlist 2026.09.17D10:00:00);"eg: match on source_time, which is neither a declared condition*";"the as-of column is not a key to match"];
     .qunit.assertThrows[f;(types;enlist[`two_sided]!enlist 0b);"eg: match on condition two_sided must be 1b: the latest book that passes it";"a condition must hold"];
-    .qunit.assertThrows[f;(types;enlist[`source]!enlist 5);"eg: match on source must hold a value of the key's own type";"an operand of the wrong type"];
-    .qunit.assertThrows[{[a] .qetl.mapped.require_match[`eg;`sym`source`source_time;a;`two_sided`other;`two_sided`other!11b]};types;"eg: match names the conditions two_sided, other - one condition per match*";"two conditions cannot be answered by one pointer"]}
+    .qunit.assertThrows[f;(types;enlist[`venue]!enlist 5);"eg: match on venue must hold a value of the key's own type";"an operand of the wrong type"];
+    .qunit.assertThrows[{[a] .qetl.mapped.require_match[`eg;`sym`venue`source_time;a;`two_sided`other;`two_sided`other!11b]};types;"eg: match names the conditions two_sided, other - one condition per match*";"two conditions cannot be answered by one pointer"]}

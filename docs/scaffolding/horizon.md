@@ -45,7 +45,7 @@ reference](../reference/pipeline-declarations.md):
   through the horizon. `both` also requires the horizon to have elapsed on the
   plant clock.
 - **`retain_by`:** for a reference quoted by several sources, name the source as
-  well (`sym`source\`), so eviction keeps each source's latest older book.
+  well (`sym`venue\`), so eviction keeps each source's latest older book.
 - **`lookback`:** a window that reaches back before the event, for a markout at
   -60s.
 - **`identity`:** a redelivered event replaces the pending one, and one already

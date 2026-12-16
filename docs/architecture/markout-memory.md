@@ -12,9 +12,9 @@ and the numbers that show it holds.
   a time range, a source) materialises a copy of every column it names. On a
   20-million-row partition the date-only select added about 600 bytes to the
   heap and mapped 960MB; the same select with `sym in` added 50MB.
-- An as-of join keyed on `sym`, `source`, `source_time` against such a selection
+- An as-of join keyed on `sym`, `venue`, `source_time` against such a selection
   touches only the pages it needs, but only when done the right way. `aj` with
-  three keys groups the right table by `(sym; source)` inside each parted `sym`
+  three keys groups the right table by `(sym; venue)` inside each parted `sym`
   by copying that sym's columns into the heap for the call (at 100 million rows
   a day the high-water mark went from 64MB to 192MB around one `aj` of 200
   probes). A two-key `aj` does not copy but cannot tell sources apart.
@@ -38,10 +38,10 @@ and the numbers that show it holds.
   Nothing on a markout's path calls it (a gate refuses it).
 - **Pointer columns (#3000).** `two_sided_rid`, after `rid`: see [Match and
   conditions](#match-and-conditions).
-- **Sorted, and the sort is the declaration.** By `sym`, `source`,
-  `source_time`, with `p#` on `sym`. uqf's own finish (`.qetl.io.finish_parts`)
-  writes it from the plant's declared sort rule; TorQ's end-of-day sort writes
-  it from `scripts/torqconfig/sort.csv` (KDBSERVCONFIG puts that file ahead of
+- **Sorted, and the sort is the declaration.** By `sym`, `venue`, `source_time`,
+  with `p#` on `sym`. uqf's own finish (`.qetl.io.finish_parts`) writes it from
+  the plant's declared sort rule; TorQ's end-of-day sort writes it from
+  `scripts/torqconfig/sort.csv` (KDBSERVCONFIG puts that file ahead of
   `lib/torq`'s, which is never edited), after which
   `scripts/processes/uqs_row_ids.q` numbers the rows.
   `uqs data compress --report` reads the same `sort.csv` and names any partition
@@ -53,7 +53,7 @@ and the numbers that show it holds.
   column.** `tests/q/test_mapped_match.q` runs tables declared
   `region, sym, venue, ts` and `sym, time` through the same code and holds them
   to a scan.
-- A `(sym; source)` is on one clock: the clock belongs to the feed that writes
+- A `(sym; venue)` is on one clock: the clock belongs to the feed that writes
   the source.
 
 ## One date at a time
@@ -71,7 +71,7 @@ proportional to the probes. The three bounded sources (`hdb_fx_markouts`,
 
 ## The core's input
 
-`markout_core.calc` takes a top-of-book table - `sym`, `source`, `source_time`,
+`markout_core.calc` takes a top-of-book table - `sym`, `venue`, `source_time`,
 `bid`, `ask`, `clock` - sorted and attributed as above. It **checks** that
 (`.qetl.mapped.require_arranged`: the attribute, and the order in full for a
 small table, by sampled neighbours for a mapped one) and refuses it otherwise;
@@ -256,7 +256,7 @@ match on stored flat columns). The stored definition carries the transform's
 **Venue-weighted and anti-spoof combines (#3017, #3041).** A plain combine is
 `{[tid;px;n]}` and sees only prices. These are *parameterised*, registered with
 `.qetl.reference.add_combine`: they declare what they read beyond bid, ask and
-`w` (`source`, `sym`, `at`) and carry their own parameters, completed by a
+`w` (`venue`, `sym`, `at`) and carry their own parameters, completed by a
 variant's `params` and checked at registration. A plain combine is untouched.
 Their parameters and rules are in the qDoc of `reference_library.q` and
 `reference_persistent.q`; what they have in common:
@@ -353,7 +353,7 @@ merges on random books with ties, thin sides and crossed touches.
 
 A live horizon job buffers its reference as the transform declares it. The
 transform's market input is the flat top, so the buffer holds `source_time`,
-`sym`, `source`, `bid`, `ask`, `clock` and no depth, bounded by what the pending
+`sym`, `venue`, `bid`, `ask`, `clock` and no depth, bounded by what the pending
 executions can still need. Jobs that declare `shared_reference` and read the
 same table in one process keep **one** buffer: the first to see a batch appends
 the rows any of them keeps, and a trim keeps the union of what each member's

@@ -118,9 +118,9 @@
 / The market_data columns the core reads (#2288): each source's TOP OF BOOK, one row per snapshot, flat - the
 / level-0 bid and ask as floats - and the clock each is stamped on. No ladder: the core scores against the best
 / bid and ask only, and a ladder is a nested column a select would copy into the heap. The table must arrive
-/ ARRANGED for an as-of join - sorted by sym, source, source_time with p# on sym - which the storage layer
+/ ARRANGED for an as-of join - sorted by sym, venue, source_time with p# on sym - which the storage layer
 / guarantees and the core checks (.qetl.mapped.require_arranged); it never sorts or copies it.
-.qpipe.transform.markout_core.market_data_in:([] source_time:`timestamp$(); sym:`symbol$(); source:`symbol$(); bid:`float$(); ask:`float$(); clock:`symbol$())
+.qpipe.transform.markout_core.market_data_in:([] source_time:`timestamp$(); sym:`symbol$(); venue:`symbol$(); bid:`float$(); ask:`float$(); clock:`symbol$())
 
 / The names a declared markout transform reads its two inputs under. They are not
 / `executions` and `market_data` yet: an input with a plant table's name is held
@@ -177,7 +177,7 @@
 / and no rates means every quote currency but the reporting one is `no_rate.
 .qpipe.transform.markout_core.spec_defaults:`max_age`rates`reference!(.qf.mkt.reference_max_age;(`symbol$())!();.qetl.reference.default)
 
-/ A rate source: one declared in the spec's rates, as `source`sym (read from market_data) or a float (fixed).
+/ A rate source: one declared in the spec's rates, as `venue`sym (read from market_data) or a float (fixed).
 / @param entry a value of the spec's rates
 / @return `market, `fixed or ` for neither
 / @eg .qpipe.transform.markout_core.rate_kind[`a`USDJPY]  ->  `market
@@ -307,7 +307,7 @@
     if[spec[`report_ccy] in key rt; '"markout_core: rates must not hold the reporting currency ",string[spec`report_ccy],": its rate is 1 - check report_ccy"];
     kinds:.qpipe.transform.markout_core.rate_kind each value rt;
     bad:where null kinds;
-    if[count bad; '"markout_core: rates[",string[(key rt) first bad],"] must be `source`sym or a positive, finite float"];
+    if[count bad; '"markout_core: rates[",string[(key rt) first bad],"] must be `venue`sym or a positive, finite float"];
     mk:where kinds=`market;
     {[domain;spec;q;sym]
         c:domain[`convert][spec;enlist q;spec`report_ccy];
@@ -327,7 +327,7 @@
     if[not (r`sym)~syms; '"markout_core: resolve must return one row per instrument, in order"];
     update usable:ok and (not null quote_ccy) and 0<count each legs from r}
 
-/ Private: the market_data a quote currency's rate is read from - `source`sym -
+/ Private: the market_data a quote currency's rate is read from - `venue`sym -
 / or an empty list: none when it is the reporting currency, undeclared, or fixed.
 / @private
 .qpipe.transform.markout_core.market_rate:{[rt;rep;q]
@@ -342,15 +342,15 @@
 / @param domain the domain dictionary
 / @param spec the spec
 / @param pending executions, at least sym
-/ @return table quote_ccy, source, sym: one row per rate book the executions need
-/ @eg .qpipe.transform.markout_core.conversion_pairs[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] sym:enlist `USDJPY)]  ->  ([] quote_ccy:enlist `JPY; source:enlist `a; sym:enlist `USDJPY)
+/ @return table quote_ccy, venue, sym: one row per rate book the executions need
+/ @eg .qpipe.transform.markout_core.conversion_pairs[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] sym:enlist `USDJPY)]  ->  ([] quote_ccy:enlist `JPY; venue:enlist `a; sym:enlist `USDJPY)
 .qpipe.transform.markout_core.conversion_pairs:{[domain;spec;pending]
     spec:.qpipe.transform.markout_core.validate[domain;spec];
     r:.qpipe.transform.markout_routes.resolution_rows[domain;spec;pending];
     qs:distinct raze (.qpipe.transform.markout_routes.needed_quotes r) where r`usable;
     m:.qpipe.transform.markout_core.market_rate[spec`rates;spec`report_ccy;] each qs;
     has:2=count each m;
-    ([] quote_ccy:qs where has; source:`symbol$(m[;0]) where has; sym:`symbol$(m[;1]) where has)}
+    ([] quote_ccy:qs where has; venue:`symbol$(m[;0]) where has; sym:`symbol$(m[;1]) where has)}
 
 / The legs readiness waits on, per execution: the resolver's legs, plus the
 / conversion leg when the rate is read from market_data (open question 11). The
@@ -385,7 +385,7 @@
 / @param domain the domain dictionary
 / @param spec the spec
 / @param exe the window's executions
-/ @param md the window's market_data, at least sym and source
+/ @param md the window's market_data, at least sym and venue
 / @return a list of strings, one per unmet requirement
 / @eg .qpipe.transform.markout_core.unmet[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;0#.qpipe.transform.markout_core.executions_in;0#.qpipe.transform.markout_core.market_data_in]  ->  ()
 .qpipe.transform.markout_core.unmet:{[domain;spec;exe;md]
@@ -404,8 +404,8 @@
     needs:.qpipe.transform.markout_routes.needed_quotes r;
     clk:{[exe;needs;q] $[.qpipe.transform.markout_core.rate_same_clock; distinct (exe`clock) where q in/: needs; enlist `]}[exe;needs] each cp`quote_ccy;
     gone:raze {[md;g;cs]
-        held:{[md;g;c] any (md[`source]=g`source) and (md[`sym]=g`sym) and $[null c; count[md]#1b; md[`clock]=c]}[md;g] each cs;
-        {[g;c] "market_data holds no book of ",string[g`source]," for conversion pair ",string[g`sym]," (the rate of ",string[g`quote_ccy],")",$[null c; ""; " on the ",string[c]," clock"]}[g] each cs where not held}[md]'[cp;clk];
+        held:{[md;g;c] any (md[`venue]=g`venue) and (md[`sym]=g`sym) and $[null c; count[md]#1b; md[`clock]=c]}[md;g] each cs;
+        {[g;c] "market_data holds no book of ",string[g`venue]," for conversion pair ",string[g`sym]," (the rate of ",string[g`quote_ccy],")",$[null c; ""; " on the ",string[c]," clock"]}[g] each cs where not held}[md]'[cp;clk];
     lag,gone}
 
 / ------------------------------------------------------------- SCORING
@@ -590,7 +590,7 @@
 / @param domain the domain dictionary (resolve, convert, keys and optionally validate, available, attribute)
 / @param spec dict horizons, report_ccy, rate_timing and optionally max_age, rates and the domain's keys
 / @param exe executions: source_time, venue, sym, side, size, price, fill_id, clock
-/ @param md the top of book (market_data_in): source_time, sym, source, bid, ask and clock, ARRANGED - sorted by sym, source, source_time with p# on sym; read as it is, never sorted or copied
+/ @param md the top of book (market_data_in): source_time, sym, venue, bid, ask and clock, ARRANGED - sorted by sym, venue, source_time with p# on sym; read as it is, never sorted or copied
 / @return the core's result, in execution order then horizon order then component order
 / @throws error when the spec or the domain is malformed, an input lacks a column or md is not arranged
 / @eg count .qpipe.transform.markout_core.calc[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;0#.qpipe.transform.markout_core.executions_in;0#.qpipe.transform.markout_core.market_data_in]  ->  0
@@ -663,8 +663,8 @@
 / (rows in arrival order) or a hand-built example. A table that is arranged - what a twin's source reads from the
 / mapped HDB - is returned untouched, so nothing a partition holds is ever copied here.
 / @param md a top-of-book table
-/ @return md itself when arranged, else its rows sorted by sym, source, source_time with p# on sym
-/ @eg attr .qpipe.transform.markout_core.arranged[([] source_time:2#2026.09.17D10:00:00.000000000; sym:`GBPUSD`EURUSD; source:2#`a; bid:2#1f; ask:2#2f; clock:2#`venue)]`sym  ->  `p
+/ @return md itself when arranged, else its rows sorted by sym, venue, source_time with p# on sym
+/ @eg attr .qpipe.transform.markout_core.arranged[([] source_time:2#2026.09.17D10:00:00.000000000; sym:`GBPUSD`EURUSD; venue:2#`a; bid:2#1f; ask:2#2f; clock:2#`venue)]`sym  ->  `p
 .qpipe.transform.markout_core.arranged:{[md]
     $[count .qetl.mapped.arranged[.qetl.mapped.market_order[];md]; .qetl.mapped.arrange[.qetl.mapped.market_order[];md]; md]}
 
@@ -746,7 +746,7 @@
 / @eg count .qpipe.transform.markout_core.fixture_examples[]  ->  3
 .qpipe.transform.markout_core.fixture_examples:{[]
     t:2026.09.17D10:00:00;
-    bk:{[tm;sym;src;clk;bid;ask] ([] source_time:enlist tm; sym:enlist sym; source:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist clk)};
+    bk:{[tm;sym;venue;clk;bid;ask] ([] source_time:enlist tm; sym:enlist sym; venue:enlist venue; bid:enlist bid; ask:enlist ask; clock:enlist clk)};
     fx_e:([] source_time:enlist t; venue:enlist `a; sym:enlist `USDJPY; side:enlist 1; size:enlist 1e6; price:enlist 150f; fill_id:enlist "fx1"; clock:enlist `venue);
     fx_m:(bk[t-0D00:00:01;`USDJPY;`a;`venue;150f;150f]),(bk[t+0D00:00:09;`USDJPY;`a;`venue;150.05;150.05]);
     cr_e:([] source_time:enlist t; venue:enlist `x; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 0.5; price:enlist 61998f; fill_id:enlist "cr1"; clock:enlist `venue);

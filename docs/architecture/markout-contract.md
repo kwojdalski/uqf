@@ -51,11 +51,11 @@ spec each copy it when their file loads, so a changed policy reaches them on
 restart. Until then those jobs keep pricing under the old age while the
 benchmarks price under the new one (#3516).
 
-**The market input is the flat top of book** (#2288): `sym`, `source`,
-`source_time`, `bid`, `ask`, `clock`, sorted by `sym`, `source`, `source_time`
+**The market input is the flat top of book** (#2288): `sym`, `venue`,
+`source_time`, `bid`, `ask`, `clock`, sorted by `sym`, `venue`, `source_time`
 with `p#` on `sym`. The core checks that order and reads the table as it is - it
 never sorts or copies it - so a twin can hand it a book read from a
-memory-mapped partition. A (`sym`, `source`) is on one clock.
+memory-mapped partition. A (`sym`, `venue`) is on one clock.
 
 **The reference is a declared variant** (#2288): SELECT (venue set, staleness,
 offset) over the flat keys by `aj`, TRANSFORM of one book, COMBINE across
@@ -489,7 +489,7 @@ declares is refused (`markout_core.refuse_undeclared`), so a misspelled
   | `horizons`     | core   | a non-empty list of timespans, none null, all distinct; signed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | none: a job declares it                                                      |
   | `max_age`      | core   | a positive timespan; `0Wn` means however old                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `.qf.mkt.reference_max_age`, 5s                                              |
   | `report_ccy`   | core   | a non-null symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | none                                                                         |
-  | `rates`        | core   | a dictionary from quote currency to rate source. A rate source is either `` `source`sym `` (two non-null symbols) or `` `fixed `` (a positive, finite float). `report_ccy` itself takes no entry (its rate is 1; an entry is refused). Each `sym` must be accepted by the resolver's conversion                                                                                                                                                                                                                                               | empty                                                                        |
+  | `rates`        | core   | a dictionary from quote currency to rate source. A rate source is either `` `venue`sym `` (two non-null symbols) or `` `fixed `` (a positive, finite float). `report_ccy` itself takes no entry (its rate is 1; an entry is refused). Each `sym` must be accepted by the resolver's conversion                                                                                                                                                                                                                                                | empty                                                                        |
   | `rate_timing`  | core   | `` `execution `` or `` `horizon ``                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | none                                                                         |
   | `vol_lookback` | core   | optional: a timespan of at least two seconds, a whole number of seconds. Sets `markout_vol`: the mid is priced on a one-second grid over it, ending one nanosecond before the fill, and sigma is the sample standard deviation of the grid's log returns per square root of a second. Without it nothing extra is read, `markout_vol` is null and the key is not in the snapshot, so a spec that never sets it keeps its `config_id`; a thin lookback (fewer than half its returns priced, or a mid that never moved) is null with `thin_vol` | none                                                                         |
   | `convention`   | FX     | a `.qf.mkt` attribution convention with `version`, `currencies`, `direct` and `exceptions`                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `.qf.mkt.attribution_convention`                                             |
@@ -537,8 +537,8 @@ markout, declared as the source's `reference_read`
   can set no reference at any instant the window needs, so no separate "last
   book before the window" query is needed. When `max_age` is `0Wn` it reaches
   back by a cap the source declares (`lookback_cap`, 7 days), and within that
-  cap the last book per `(sym, source)` before the window is the as-of anchor.
-  It reaches forward to the window's end plus the furthest non-negative horizon.
+  cap the last book per `(sym, venue)` before the window is the as-of anchor. It
+  reaches forward to the window's end plus the furthest non-negative horizon.
 - **Clock.** The source reads both clocks. The core decides what each execution
   may see, so a source never needs to know the clock rule.
 

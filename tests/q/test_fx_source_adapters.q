@@ -25,11 +25,11 @@
 
 / one book-level row
 .qt.qpipe.transform.fx_source_adapters.lvl:{[tm;inst;feed;cat;stl;sd;n;pq]
-    ([] ts:enlist tm; instrument:enlist inst; feed:enlist feed; category:enlist cat; settle:enlist stl;
+    ([] time:enlist tm; ts:enlist tm; instrument:enlist inst; venue:enlist feed; category:enlist cat; settle:enlist stl;
         side:enlist sd; lvl:enlist n; px:enlist pq 0; qty:enlist pq 1)}
 
 .qt.qpipe.transform.fx_source_adapters.from_tape:{[b] .qetl.transform.apply[`executions_from_deal_tape;enlist[`deal_tape]!enlist b]}
-.qt.qpipe.transform.fx_source_adapters.from_levels:{[b] .qetl.transform.apply[`market_data_from_book_levels;enlist[`book_levels]!enlist b]}
+.qt.qpipe.transform.fx_source_adapters.from_levels:{[b] .qetl.transform.apply[`market_data_from_book_levels;enlist[`book_levels]!enlist $[`time in cols b; b; update time:ts from b]]}
 
 .qt.qpipe.transform.fx_source_adapters.eurusd:`$"EUR/USD"
 
@@ -127,10 +127,10 @@
     t0:2026.09.17D10:00:00;
     b:([] ts:t0+0D00:00:00 0D00:00:01 0D00:00:00 0D00:00:01 0D00:00:00 0D00:00:00 0D00:00:01;
         instrument:(`$"EUR/USD";`$"EUR/USD";`$"EUR/USD";`$"EUR/USD";`$"USD/JPY";`$"EUR/USD";`$"EUR/USD");
-        feed:`LPA`LPA`LPA`LPA`LPA`LPB`LPA; category:7#`FULL_AMOUNT; settle:7#`SP;
+        venue:`LPA`LPA`LPA`LPA`LPA`LPB`LPA; category:7#`FULL_AMOUNT; settle:7#`SP;
         side:`bid`ask`bid`ask`bid`ask`ask; lvl:7#0;
         px:1.0998 1.1003 1.0999 1.1002 150.0 1.1005 1.1001; qty:2e6 1e6 1e6 2e6 5e5 3e6 4e6);
-    r:`source_time`sym`source xasc .qpipe.transform.fx_source_adapters.from_book_levels b;
+    r:`source_time`sym`venue xasc .qpipe.transform.fx_source_adapters.from_book_levels b;
     .qunit.assertEquals[r`sym;`EURUSD`EURUSD`USDJPY`EURUSD;"one snapshot per (pair, feed, time)"];
     .qunit.assertEquals[r`bid_prices;(1.0999 1.0998;`float$();enlist 150.0;`float$());"bids by falling price; a side with no level is empty"];
     .qunit.assertEquals[r`ask_prices;(`float$();enlist 1.1005;`float$();1.1001 1.1002 1.1003);"asks by rising price"];
@@ -138,7 +138,7 @@
 
 .qt.qpipe.transform.fx_source_adapters.test_a_level_redelivered_with_no_quantity_is_withdrawn:{[tc]
     t0:2026.09.17D10:00:00;
-    b:([] ts:7#t0; instrument:7#`$"EUR/USD"; feed:7#`LPA; category:7#`FULL_AMOUNT; settle:7#`SP;
+    b:([] ts:7#t0; instrument:7#`$"EUR/USD"; venue:7#`LPA; category:7#`FULL_AMOUNT; settle:7#`SP;
         side:`bid`bid`ask`bid`ask`bid`ask; lvl:7#0;
         px:1.0999 1.0998 1.1001 1.0999 1.1002 1.0997 1.1002; qty:1e6 2e6 1e6 0.0 3e6 1e6 0.0);
     r:.qpipe.transform.fx_source_adapters.from_book_levels b;
@@ -159,7 +159,7 @@
             .qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`bid;0;(1.0999;1e6)];.qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`ask;0;(1.1001;1e6)]);
     r:first .qt.qpipe.transform.fx_source_adapters.from_levels[b];
     .qunit.assertEquals[(r`bid_prices;r`bid_sizes;r`ask_prices;r`ask_sizes);(1.0999 1.0998;1e6 2e6;1.1001 1.1002;1e6 2e6);"bids falling, asks rising, sizes with their prices"];
-    .qunit.assertEquals[(r`source;r`market;r`source_time);(`LPA;`fx;.qt.qpipe.transform.fx_source_adapters.t);"the feed is the source; the time is the feed's own"]};
+    .qunit.assertEquals[(r`venue;r`market;r`source_time);(`LPA;`fx;.qt.qpipe.transform.fx_source_adapters.t);"the feed is the source; the time is the feed's own"]};
 
 .qt.qpipe.transform.fx_source_adapters.test_an_emptied_side_is_an_empty_ladder_not_a_price:{[tc]
     b:raze (.qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`bid;0;(0n;0f)];.qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`ask;0;(1.1005;1e6)]);
@@ -175,7 +175,7 @@
     b:raze (.qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`bid;0;(1.0999;1e6)];.qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPB;`FULL_AMOUNT;`SP;`bid;0;(1.0998;1e6)];
             .qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t+0D00:00:01;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`bid;0;(1.1000;1e6)]);
     r:.qt.qpipe.transform.fx_source_adapters.from_levels[b];
-    .qunit.assertEquals[(r`source;r`source_time);(`LPA`LPA`LPB;.qt.qpipe.transform.fx_source_adapters.t,(.qt.qpipe.transform.fx_source_adapters.t+0D00:00:01),.qt.qpipe.transform.fx_source_adapters.t);"one snapshot per (pair, feed, time)"]};
+    .qunit.assertEquals[(r`venue;r`source_time);(`LPA`LPA`LPB;.qt.qpipe.transform.fx_source_adapters.t,(.qt.qpipe.transform.fx_source_adapters.t+0D00:00:01),.qt.qpipe.transform.fx_source_adapters.t);"one snapshot per (pair, feed, time)"]};
 
 / --- empty and malformed inputs -----------------------------------------------------
 
@@ -246,7 +246,7 @@
           .qt.qpipe.transform.fx_source_adapters.deal[9002;2;.qt.qpipe.transform.fx_source_adapters.t+0D00:00:02;.qt.qpipe.transform.fx_source_adapters.eurusd;`status;`S;1.1002;(0n;5e5)])}
 
 .qt.qpipe.transform.fx_source_adapters.eq_exec_b:{[]
-    ([] time:.qt.qpipe.transform.fx_source_adapters.t,.qt.qpipe.transform.fx_source_adapters.t+0D00:00:02; sym:`EURUSD`EURUSD; side:1 -1; trade_price:1.1001 1.1002; size:1e6 5e5;
+    ([] time:.qt.qpipe.transform.fx_source_adapters.t,.qt.qpipe.transform.fx_source_adapters.t+0D00:00:02; sym:`EURUSD`EURUSD; side:1 -1; price:1.1001 1.1002; size:1e6 5e5;
         pip_factor:10000 10000; fill_id:("9001";"9002"))}
 
 / (instant seconds after t; source; bid; ask)
@@ -269,7 +269,7 @@
 
 / the scoring columns, in a canonical order
 .qt.qpipe.transform.fx_source_adapters.scored_cols:{[e] `source_time`venue`sym`side`size`price`fill_id`clock#e}
-.qt.qpipe.transform.fx_source_adapters.by_key:{[m] `sym`source`source_time xasc m}
+.qt.qpipe.transform.fx_source_adapters.by_key:{[m] `sym`venue`source_time xasc m}
 
 .qt.qpipe.transform.fx_source_adapters.test_two_sources_normalize_to_equivalent_executions:{[tc]
     a:.qt.qpipe.transform.fx_source_adapters.norm_a[];
@@ -307,8 +307,8 @@
     a:.qetl.job.stream.normalizer.normalize[`fxa_md;`book_levels;raze (.qt.qpipe.transform.fx_source_adapters.lvl[tm;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`bid;0;(0n;0f)];.qt.qpipe.transform.fx_source_adapters.lvl[tm;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`ask;0;(1.1012;1e6)])];
     b:.qetl.job.stream.normalizer.normalize[`fxa_md;`quote;([] time:enlist tm; sym:`EURUSD; bid:enlist 0n; ask:enlist 1.1012; bsize:enlist 0; asize:enlist 1000000; src:`LPA)];
     / the flat top the mapping writes (.qetl.plant.with_flat): what the markout core reads
-    ta:select time:source_time, sym, venue:source, bid, ask from a;
-    tb:select time:source_time, sym, venue:source, bid, ask from b;
+    ta:select time:source_time, sym, venue:venue, bid, ask from a;
+    tb:select time:source_time, sym, venue:venue, bid, ask from b;
     .qunit.assertEquals[ta;tb;"no bid, an ask of 1.1012, from both"];
     .qunit.assertTrue[null first ta`bid;"and the missing bid is null, not a price"]};
 
@@ -323,7 +323,17 @@
 / #3581: the adapter's levels are full-amount quotes, so a feed must be declared full_amount - no default.
 .qt.qpipe.transform.fx_source_adapters.test_a_feed_not_declared_full_amount_is_refused_by_name:{[t]
     t0:2026.09.17D10:00:00;
-    b:{[t0;f] ([] ts:2#t0; instrument:2#`$"EUR/USD"; feed:2#f; category:2#`FULL_AMOUNT; settle:2#`SP; side:`bid`ask; lvl:0 0; px:1.0999 1.1001; qty:1e6 1e6)}[t0;];
+    b:{[t0;f] ([] ts:2#t0; instrument:2#`$"EUR/USD"; venue:2#f; category:2#`FULL_AMOUNT; settle:2#`SP; side:`bid`ask; lvl:0 0; px:1.0999 1.1001; qty:1e6 1e6)}[t0;];
     .qunit.assertEquals[count .qpipe.transform.fx_source_adapters.from_book_levels b `LPA;1;"a feed declared full_amount ingests"];
-    .qunit.assertThrows[.qpipe.transform.fx_source_adapters.from_book_levels;b `UNDECLARED;"book_levels: feed UNDECLARED is not declared full_amount*";"a feed nobody declared"];
-    .qunit.assertThrows[.qpipe.transform.fx_source_adapters.from_book_levels;b `UQFDEPTH;"book_levels: feed UQFDEPTH is not declared full_amount*";"a feed declared additive"]};
+    .qunit.assertThrows[.qpipe.transform.fx_source_adapters.from_book_levels;b `UNDECLARED;"book_levels: venue UNDECLARED is not declared full_amount*";"a feed nobody declared"];
+    .qunit.assertThrows[.qpipe.transform.fx_source_adapters.from_book_levels;b `UQFDEPTH;"book_levels: venue UQFDEPTH is not declared full_amount*";"a feed declared additive"]};
+
+/ #3581: a book_levels batch reaches market_data through the normalizer the way quote and fx_orderbook do.
+.qt.qpipe.transform.fx_source_adapters.test_the_market_data_normalizer_takes_book_levels_and_refuses_an_undeclared_feed:{[tc]
+    tm:.qt.qpipe.transform.fx_source_adapters.t;
+    lv:.qt.qpipe.transform.fx_source_adapters.lvl;
+    mk:{[lv;tm;feed] raze (lv[tm;`$"EUR/USD";feed;`FULL_AMOUNT;`SP;`bid;0;(1.0999;1e6)];lv[tm;`$"EUR/USD";feed;`FULL_AMOUNT;`SP;`ask;0;(1.1001;1e6)])}[lv;tm;];
+    .qunit.assertEquals[((.qetl.job.stream.normalizer.registry`market_data) 0)[`input]`book_levels;`market_data_from_book_levels;"the line in the normalizer's input dictionary"];
+    r:.qetl.job.stream.normalizer.normalize[`market_data;`book_levels;mk `LPA];
+    .qunit.assertEquals[(r`sym;r`venue;r`market;r`bid_prices;r`ask_prices);(enlist `EURUSD;enlist `LPA;enlist `fx;enlist enlist 1.0999;enlist enlist 1.1001);"the adapter's snapshot, through the shell"];
+    .qunit.assertThrows[.qetl.job.stream.normalizer.normalize[`market_data;`book_levels;];mk `NOTDECLARED;"book_levels: venue NOTDECLARED is not declared full_amount*";"an undeclared feed is refused there"]};

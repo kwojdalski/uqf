@@ -36,7 +36,7 @@
     t:2026.09.17D10:00:00;
     e:([] source_time:3#t; venue:`XNAS`fx`binance_spot; sym:3#b; side:3#1; size:3#1f; price:3#62000f; fee:3#0f; fee_ccy:3#`USDT; fill_id:(enlist "x";enlist "y";enlist "z"); clock:3#`venue);
     .qunit.assertEquals[k e;001b;"only the crypto exchange's fill"];
-    .qunit.assertEquals[k ([] sym:3#b; source:`XNAS`fx`binance_spot);001b;"and only its book"]};
+    .qunit.assertEquals[k ([] sym:3#b; venue:`XNAS`fx`binance_spot);001b;"and only its book"]};
 
 .qt.qetl.venue.test_no_crypto_declaration_names_the_equity_dataset:{[tc]
     files:`$system "ls src/etl/transforms/crypto_*.q src/etl/sources/hdb_crypto_*.q src/etl/workers/hdb_crypto_*.q src/etl/streaming/crypto_*.q";
@@ -64,10 +64,10 @@
 
 .qt.qetl.venue.test_an_undeclared_source_is_refused_by_name_never_taken_for_additive:{[tc]
     .qunit.assertThrows[.qetl.venue.ladder_of[`fx`fx`fx;];`LP_X`UQFFX`LP_Y;
-        "venue: no ladder kind declared for source LP_X, LP_Y - declare it additive or full_amount in .qetl.venue.ladder_sources";"an FX source no one declared"];
+        "venue: no ladder kind declared for venue LP_X, LP_Y - declare it additive or full_amount in .qetl.venue.ladder_sources";"an FX source no one declared"];
     .qunit.assertThrows[.qetl.venue.ladder_of[``;];`binance_spot`UQFFX;
-        "venue: no ladder kind declared for source binance_spot*";"a market the caller does not know leaves only the source's own declaration"];
-    .qunit.assertThrows[.qetl.venue.ladder_of[enlist `fx;];`UQFFX`UQFDEPTH;"venue: ladder_of needs one market per source, got 1 and 2";"one market per source"]};
+        "venue: no ladder kind declared for venue binance_spot*";"a market the caller does not know leaves only the source's own declaration"];
+    .qunit.assertThrows[.qetl.venue.ladder_of[enlist `fx;];`UQFFX`UQFDEPTH;"venue: ladder_of needs one market per venue, got 1 and 2";"one market per venue"]};
 
 / Whether a book's ladder kind is declared, without refusing (#3199): what a streaming
 / reader uses to set one undeclared book aside.

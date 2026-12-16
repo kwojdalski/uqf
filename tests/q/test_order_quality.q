@@ -218,7 +218,7 @@
 
 / Outcome rows: one per (second offset before as_of; outcome) for a request of a source.
 .qt.qpipe.job.order_quality.out:{[src;rid;sec;oc;bk]
-    ([] source_time:enlist .qt.qpipe.job.order_quality.as_of-(0D00:00:01*sec); source:enlist src; request_id:enlist rid; outcome:enlist oc; book:enlist bk)}
+    ([] source_time:enlist .qt.qpipe.job.order_quality.as_of-(0D00:00:01*sec); oms:enlist src; request_id:enlist rid; outcome:enlist oc; book:enlist bk)}
 
 / The statistic of rows as of an instant, and one group's row for a window.
 .qt.qpipe.job.order_quality.stat:{[rows;at] .qetl.job.stream.rolling.compute[`order_quality;rows;at;0Np]}
@@ -287,7 +287,7 @@
 
 .qt.qpipe.job.order_quality.test_an_empty_input_publishes_nothing_and_an_empty_window_a_null_ratio:{[t]
     .qunit.assertEquals[count .qt.qpipe.job.order_quality.stat[0#.qt.qpipe.job.order_quality.out[`a;`r1;20;`filled;`london];.qt.qpipe.job.order_quality.as_of];0;"no outcomes, no rows"];
-    e:.qpipe.transform.order_quality.stats 0#.qetl.plant.columns[`order_outcomes;`source_time`source`request_id`outcome`book];
+    e:.qpipe.transform.order_quality.stats 0#.qetl.plant.columns[`order_outcomes;`source_time`oms`request_id`outcome`book];
     .qunit.assertEquals[count e;0;"the transform itself, on an empty table"];
     st:.qt.qpipe.job.order_quality.stat[.qt.qpipe.job.order_quality.out[`a;`r1;200;`filled;`london];.qt.qpipe.job.order_quality.as_of];
     r:first select from st where window=0D00:01;
@@ -299,7 +299,7 @@
 / Six counted requests across book, product and venue, one without a venue.
 .qt.qpipe.job.order_quality.grouped:{[]
     n:6;
-    ([] source_time:.qt.qpipe.job.order_quality.as_of-(0D00:00:01*(10+til n)); source:n#`a; request_id:("r1";"r2";"r3";"r4";"r5";"r6");
+    ([] source_time:.qt.qpipe.job.order_quality.as_of-(0D00:00:01*(10+til n)); oms:n#`a; request_id:("r1";"r2";"r3";"r4";"r5";"r6");
         outcome:`filled`rejected`filled`filled`cancelled`rejected;
         book:`london`london`newyork`newyork`london`newyork; product:`spot`fwd`spot`spot`fwd`fwd;
         venue:`lp1`lp1`lp2``lp2`lp1; window:n#0D00:01; as_of:n#.qt.qpipe.job.order_quality.as_of; inside:n#1b)}

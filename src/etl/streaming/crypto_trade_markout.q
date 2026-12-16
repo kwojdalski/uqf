@@ -30,7 +30,7 @@
 / bounded twin shares; the job declares it as its own `keep`.
 / @param x a batch of crypto_public_trades or of market_data
 / @return a boolean per row
-/ @eg .qpipe.job.crypto_trade_markout.keep[([] sym:enlist `$"BTC-USDT"; source:enlist `a)]  ->  ,1b
+/ @eg .qpipe.job.crypto_trade_markout.keep[([] sym:enlist `$"BTC-USDT"; venue:enlist `a)]  ->  ,1b
 .qpipe.job.crypto_trade_markout.keep:{[x] .qpipe.transform.crypto_trade_markout_outputs.keep x}
 
 / Each pending trade's legs: the reference keys readiness waits on.

@@ -70,7 +70,7 @@
 
 / One client trade as a producer writes it; the price varies with the offset
 / only so two rows are distinguishable.
-.qt.qpipe.job.kafka_flow.payload:{[off] "{\"sym\":\"EURUSD\",\"side\":\"buy\",\"qty\":1000000,\"price\":",string[1.1+(0.001*off)],",\"client\":\"ACME\",\"trade_id\":",string[100+off],"}"}
+.qt.qpipe.job.kafka_flow.payload:{[off] "{\"sym\":\"EURUSD\",\"side\":\"buy\",\"qty\":1000000,\"price\":",string[1.1+(0.001*off)],",\"client\":\"ACME\",\"deal_id\":",string[100+off],"}"}
 
 / A batch as it arrives FROM THE PLANT: `time` prepended, because .u.upd
 / stamped it on the way in. The job has to drop it, and a fixture without it
@@ -108,7 +108,7 @@
     .qt.qpipe.job.kafka_flow.drive_ready[];
     .qt.qpipe.job.kafka_flow.push[enlist 0j;enlist 5j];
     r:first .qt.qpipe.job.kafka_flow.all_rows[];
-    .qunit.assertEquals[(r`sym;r`side;r`qty;r`client;r`trade_id);(`EURUSD;`buy;1000000f;`ACME;105j);"decoded from the JSON"];
+    .qunit.assertEquals[(r`sym;r`side;r`qty;r`client;r`deal_id);(`EURUSD;1j;1000000f;`ACME;105j);"decoded from the JSON, buy as +1"];
     .qunit.assertEquals[r`price;1.105;"the price the producer wrote"]};
 
 / --- the redelivery, which is the whole point ------------------------------
@@ -177,7 +177,7 @@
     .qt.qpipe.job.kafka_flow.drive_ready[];
     .qetl.job.stream.start[`kafka_flow;.qt.qpipe.job.kafka_flow.replay_transport[.qt.qpipe.job.kafka_flow.offset_restart_log[]]];
     r:.qt.qpipe.job.kafka_flow.all_rows[];
-    .qunit.assertEquals[(r`offset;r`trade_id);(enlist 1j;enlist 106j);"only the restarted offset 1 is owed: its coordinates match a record handled before, its broker_time does not"];
+    .qunit.assertEquals[(r`offset;r`deal_id);(enlist 1j;enlist 106j);"only the restarted offset 1 is owed: its coordinates match a record handled before, its broker_time does not"];
     .qunit.assertEquals[.qt.qpipe.job.kafka_flow.mark[.qt.qpipe.job.kafka_flow.topic;0j];1j;"and the mark is the top of the last run, not the old run's 2"];
     n:count .qt.qpipe.job.kafka_flow.published;
     .qt.qpipe.job.kafka_flow.push[(enlist 0j);enlist 2j];
@@ -190,7 +190,7 @@
     raw:update broker_time:broker_time+0D01:00:00 from raw where i>=3;
     .qetl.job.stream.start[`kafka_flow;.qt.qpipe.job.kafka_flow.replay_transport[enlist (`kafka_message;raw)]];
     r:.qt.qpipe.job.kafka_flow.all_rows[];
-    .qunit.assertEquals[r`trade_id;100 101 102 105 106j;"both runs decode, none dropped for sharing an offset"];
+    .qunit.assertEquals[r`deal_id;100 101 102 105 106j;"both runs decode, none dropped for sharing an offset"];
     .qunit.assertEquals[.qt.qpipe.job.kafka_flow.mark[.qt.qpipe.job.kafka_flow.topic;0j];1j;"the mark is the top of the last run"];
     n:count .qt.qpipe.job.kafka_flow.published;
     .qt.qpipe.job.kafka_flow.push_later[2#0j;0 1j];
@@ -205,7 +205,7 @@
     .qpipe.job.kafka_flow.on_batch[`kafka_message;raw];
     r:.qt.qpipe.job.kafka_flow.all_rows[];
     .qunit.assertEquals[count r;7;"three, then the old tail 3 4 and the restarted 0 1: none lost"];
-    .qunit.assertEquals[r`trade_id;100 101 102 103 104 105 106j;"the restarted record at reused offset 0 is decoded"];
+    .qunit.assertEquals[r`deal_id;100 101 102 103 104 105 106j;"the restarted record at reused offset 0 is decoded"];
     .qunit.assertEquals[.qt.qpipe.job.kafka_flow.mark[.qt.qpipe.job.kafka_flow.topic;0j];1j;"the mark is the top of the restarted run, not the old tail's 4"];
     n:count .qt.qpipe.job.kafka_flow.published;
     .qt.qpipe.job.kafka_flow.push_later[2#0j;0 1j];
@@ -222,7 +222,7 @@
     raw:update broker_time:bt from raw;
     .qpipe.job.kafka_flow.on_batch[`kafka_message;raw];
     r:.qt.qpipe.job.kafka_flow.all_rows[];
-    .qunit.assertEquals[r`trade_id;100 101 102 103 104 105 106 107 108j;"the old tail 2 3 is not decoded twice; the restarted 0 1 2 are"];
+    .qunit.assertEquals[r`deal_id;100 101 102 103 104 105 106 107 108j;"the old tail 2 3 is not decoded twice; the restarted 0 1 2 are"];
     .qunit.assertEquals[.qt.qpipe.job.kafka_flow.mark[.qt.qpipe.job.kafka_flow.topic;0j];2j;"the mark is the restarted run's top"]};
 
 .qt.qpipe.job.kafka_flow.test_a_batch_straddling_the_mark_publishes_only_the_new_part:{[t]
@@ -454,16 +454,17 @@
     .qunit.assertEquals[.qetl.kafka.decoder.unpublished `kafka_flow;enlist `orphan.topic;"and one that is not is named"]};
 
 / #2575: only qty<=0 and price<=0 were refused; a side of hold or null, a null
-/ sym, a null trade_id and an infinite qty were published as trades.
+/ sym, a null deal_id and an infinite qty were published as trades.
 .qt.qpipe.job.kafka_flow.test_the_client_flow_mapping_refuses_what_cannot_be_a_trade:{[t]
-    ok:enlist `topic`partition`offset`broker_time`sym`side`qty`price`client`trade_id!
+    ok:enlist `topic`partition`offset`broker_time`sym`side`qty`price`client`deal_id!
         (`uqf.client.flow;0j;7j;2026.10.20D09:00:00.000000000;`EURUSD;`buy;1e6;1.1;`ACME;100j);
     map:.qpipe.transform.kafka_client_flow.map;
     .qunit.assertEquals[count map ok;1;"a well-formed trade maps"];
+    .qunit.assertEquals[(map update side:`sell from ok)`side;enlist -1;"buy/sell on the wire is +1/-1 in client_flow (#3088)"];
     .qunit.assertThrows[map;update side:`hold from ok;"side must be buy or sell: offsets 7";"a hold is not a trade"];
     .qunit.assertThrows[map;update side:` from ok;"side must be buy or sell: offsets 7";"nor a null side"];
     .qunit.assertThrows[map;update sym:` from ok;"sym must not be null: offsets 7";"a trade names its instrument"];
-    .qunit.assertThrows[map;update trade_id:0Nj from ok;"trade_id must not be null: offsets 7";"and its id"];
+    .qunit.assertThrows[map;update deal_id:0Nj from ok;"deal_id must not be null: offsets 7";"and its id"];
     .qunit.assertThrows[map;update qty:0w from ok;"quantity must be positive and finite: offsets 7";"an infinite quantity is not one"];
     .qunit.assertThrows[map;update price:0w from ok;"price must be positive and finite: offsets 7";"nor an infinite price"];
     .qunit.assertThrows[map;update qty:0f, side:`hold from ok;"quantity must be positive and finite: offsets 7; side must be buy or sell: offsets 7";"every reason is named"]};

@@ -1,6 +1,6 @@
 / market_data.q - every venue's book in one shape (.qpipe.job.market_data).
 / .
-/ A row replaces the whole book for (sym, source); empty ladders withdraw it.
+/ A row replaces the whole book for (sym, venue); empty ladders withdraw it.
 / source identifies independent liquidity, not a transport connection. Two
 / adapters carrying the same liquidity must use the same source identifier.
 / The quote and fx_orderbook feeds carry no exchange event timestamp, so
@@ -74,7 +74,7 @@
     asz:`float$fx`asize;
     bid_on:(not null fx`bid) & (0<>fx`bid) & 0<bsz;
     ask_on:(not null fx`ask) & (0<>fx`ask) & 0<asz;
-    .qetl.plant.with_flat ([] sym:fx`sym; source:fx`src; market:count[fx]#`fx; source_time:fx`time;
+    .qetl.plant.with_flat ([] sym:fx`sym; venue:fx`src; market:count[fx]#`fx; source_time:fx`time;
         bid_prices:ladder'[bid_on;fx`bid]; bid_sizes:ladder'[bid_on;bsz];
         ask_prices:ladder'[ask_on;fx`ask]; ask_sizes:ladder'[ask_on;asz]; clock:count[fx]#`receipt)}
 
@@ -88,7 +88,7 @@
     fx:batch where .qpipe.job.market_data.fx_syms batch`sym;
     b:.qpipe.job.market_data.levels[fx`bid_prices;fx`bid_sizes];
     a:.qpipe.job.market_data.levels[fx`ask_prices;fx`ask_sizes];
-    .qetl.plant.with_flat ([] sym:fx`sym; source:count[fx]#`UQFDEPTH; market:count[fx]#`fx; source_time:fx`time;
+    .qetl.plant.with_flat ([] sym:fx`sym; venue:count[fx]#`UQFDEPTH; market:count[fx]#`fx; source_time:fx`time;
         bid_prices:b`p; bid_sizes:b`s; ask_prices:a`p; ask_sizes:a`s; clock:count[fx]#`receipt)}
 
 / A crypto venue's ladder, already level-0-first, with the venue as source.
@@ -112,7 +112,7 @@
 .qpipe.job.market_data.from_crypto_book:{[batch]
     b:.qpipe.job.market_data.levels[batch`bid_prices;batch`bid_sizes];
     a:.qpipe.job.market_data.levels[batch`ask_prices;batch`ask_sizes];
-    .qetl.plant.with_flat ([] sym:batch`sym; source:batch`venue; market:count[batch]#`crypto; source_time:(batch`time)^batch`source_time;
+    .qetl.plant.with_flat ([] sym:batch`sym; venue:batch`venue; market:count[batch]#`crypto; source_time:(batch`time)^batch`source_time;
         bid_prices:b`p; bid_sizes:b`s; ask_prices:a`p; ask_sizes:a`s; clock:(`venue`receipt) "j"$null batch`source_time)}
 
 / The rows market_data is about to publish, held to the .qf.mkt check (#944)
@@ -137,7 +137,7 @@
 / which other venues' books the plant delivered with it; a series' own history
 / would be forgotten by a restart instead. How old a book may be is each
 / consumer's decision, already made by its max_age (.qf.mkt.reference_max_age).
-/ @param rows market_data rows (sym, source, source_time, the four ladders, clock)
+/ @param rows market_data rows (sym, venue, source_time, the four ladders, clock)
 / @return failures: check, status, detail, and `row`, the index in rows
 / @throws error when any row's clock is null or neither `venue nor `receipt (#1925): a mapping that did not stamp it is a bug, and the whole batch is withheld
 / @eg count .qpipe.job.market_data.check[0#.qpipe.job.market_data.market_data] -> 0
@@ -166,10 +166,10 @@
     timed:([] check:count[ahead]#`bad_time; status:count[ahead]#`future;
         detail:count[ahead]#enlist "source_time is further ahead of this host than .qpipe.job.market_data.max_clock_lead"; row:ahead);
     uneven:((count each rows`bid_prices)<>count each rows`bid_sizes) or (count each rows`ask_prices)<>count each rows`ask_sizes;
-    blank:{[rows;c] null rows c}[rows] each `source`sym`source_time;
+    blank:{[rows;c] null rows c}[rows] each `venue`sym`source_time;
     bad:where uneven or any blank;
     why:{[u;b] $[u; "a price ladder and its size ladder differ in length";
-        "the ",(", " sv string `source`sym`source_time where b)," is null"]};
+        "the ",(", " sv string `venue`sym`source_time where b)," is null"]};
     shape:([] check:count[bad]#`malformed_book; status:count[bad]#`malformed;
         detail:why'[uneven bad;flip blank[;bad]]; row:bad);
     / A market with no pricing rule (.qf.mkt.price_rules) is one every consumer that prices from
@@ -190,7 +190,7 @@
         (enlist `quote)!enlist ([] time:enlist 2026.09.19D10:00:00.000000000;
             sym:enlist `EURUSD; bid:enlist 1.1; ask:enlist 1.2;
             bsize:enlist 1000; asize:enlist 2000; src:enlist `LP_A);
-        ([] sym:enlist `EURUSD; source:enlist `LP_A; market:enlist `fx;
+        ([] sym:enlist `EURUSD; venue:enlist `LP_A; market:enlist `fx;
             source_time:enlist 2026.09.19D10:00:00.000000000;
             bid_prices:enlist enlist 1.1; bid_sizes:enlist enlist 1000f;
             ask_prices:enlist enlist 1.2; ask_sizes:enlist enlist 2000f; clock:enlist `receipt;
@@ -204,7 +204,7 @@
         (enlist `fx_orderbook)!enlist ([] time:enlist 2026.09.19D10:00:00.000000000;
             sym:enlist `EURUSD; bid_prices:enlist 1.1 1.09; bid_sizes:enlist 1000 2000f;
             ask_prices:enlist 1.2 1.21; ask_sizes:enlist 3000 4000f);
-        ([] sym:enlist `EURUSD; source:enlist `UQFDEPTH; market:enlist `fx;
+        ([] sym:enlist `EURUSD; venue:enlist `UQFDEPTH; market:enlist `fx;
             source_time:enlist 2026.09.19D10:00:00.000000000;
             bid_prices:enlist 1.1 1.09; bid_sizes:enlist 1000 2000f;
             ask_prices:enlist 1.2 1.21; ask_sizes:enlist 3000 4000f; clock:enlist `receipt;
@@ -220,7 +220,7 @@
             venue:enlist `binance_spot; sym:enlist `$"BTC-USDT";
             bid_prices:enlist 61999 61998f; bid_sizes:enlist 0.5 1f;
             ask_prices:enlist 62001 62002f; ask_sizes:enlist 0.5 1f);
-        ([] sym:enlist `$"BTC-USDT"; source:enlist `binance_spot; market:enlist `crypto;
+        ([] sym:enlist `$"BTC-USDT"; venue:enlist `binance_spot; market:enlist `crypto;
             source_time:enlist 2026.09.17D10:00:01.000000000;
             bid_prices:enlist 61999 61998f; bid_sizes:enlist 0.5 1f;
             ask_prices:enlist 62001 62002f; ask_sizes:enlist 0.5 1f; clock:enlist `venue;
@@ -231,12 +231,12 @@
 / book must not withhold the other venues' good ones - posbook1 marks
 / positions to these mids, and a gap in them is worse than a missing bad row.
 / The bad row is withheld, logged and counted (`uqs status` shows the job
-/ failing), and the next snapshot for that (sym, source) replaces the book.
+/ failing), and the next snapshot for that (sym, venue) replaces the book.
 .qetl.job.stream.normalize[`market_data;`procname`output`input`start_with_all`note`check`on_fail!(
     `marketdata1;
     .qpipe.job.market_data.market_data;
-    `quote`fx_orderbook`crypto_book!`market_data_from_quote`market_data_from_fx_orderbook`market_data_from_crypto_book;
+    `quote`fx_orderbook`crypto_book`book_levels!`market_data_from_quote`market_data_from_fx_orderbook`market_data_from_crypto_book`market_data_from_book_levels;
     1b;
-    "every venue's book in one shape, with source identity and the source's own time: FX from quote and fx_orderbook, crypto from crypto_book. posbook1 marks positions to its level-0 mids, so it starts with the stack; superbook1 merges the FX books by pair for the arbitrage chain, which stays on demand (`uqs start --profile arbitrage`, #285)";
+    "every venue's book in one shape, with venue identity and the venue's own time: FX from quote and fx_orderbook, crypto from crypto_book. posbook1 marks positions to its level-0 mids, so it starts with the stack; superbook1 merges the FX books by pair for the arbitrage chain, which stays on demand (`uqs start --profile arbitrage`, #285)";
     .qpipe.job.market_data.check;
     `drop)];

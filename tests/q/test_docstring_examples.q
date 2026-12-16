@@ -191,7 +191,7 @@
 / none of which a test process has.
 .qt.man.examples.needs_live:([] expr:(
         ".qtorq.publish[h;`crypto_markout;out]";
-        ".qtorq.publish[h;`trades;`sym`side`trade_price`size`pip_factor!(`EURUSD;1;1.085;1e6;10000)]";
+        ".qtorq.publish[h;`trades;`sym`side`price`size`pip_factor!(`EURUSD;1;1.085;1e6;10000)]";
         ".qtorq.publish[h;`trades;(enlist `EURUSD;enlist 1;enlist 1.085;enlist 1e6;enlist 10000)]";
         ".qtorq.safe_timer[`crypto_markout;0D00:00:01.000;`.qproc.stream.tick;\"Run the markout streaming job\"]";
         ".qtorq.reload_hdb[]";
@@ -214,14 +214,14 @@
         ".qetl.verify.check_retries[`demo_deals_backfill;2026.09.11D00:00:00.000000000;2026.09.12D00:00:00.000000000]`status";
         ".qetl.verify.check_conflict[`demo_deals_backfill;.qpipe.source.demo_deals.fixture[];2026.09.11D00:00:00.000000000;2026.09.16D00:00:00.000000000]`status";
         ".qetl.verify.check_coverage[`demo_deals_backfill;2026.09.11D00:00:00.000000000;2026.09.14D00:00:00.000000000;3]`status";
-        ".qetl.mapped.newest[`order`market!(`sym`source`source_time;`crypto)]";
+        ".qetl.mapped.newest[`order`market!(`sym`venue`source_time;`crypto)]";
         ".qetl.mapped.newest_stamp[`executions;`source_time]";
         ".odbc.bind[]";
         ".odbc.open \"DRIVER=DuckDB;Database=:memory:\"";
         ".odbc.close h";
         ".odbc.eval[h; \"select 1 as a\"]";
         ".odbc.tables h";
-        "count .qetl.mapped.last_tops[`order`before`read_from!(`sym`source`source_time;2026.09.17D00:00:00;2026.09.10D00:00:00)]");
+        "count .qetl.mapped.last_tops[`order`before`read_from!(`sym`venue`source_time;2026.09.17D00:00:00;2026.09.10D00:00:00)]");
     reason:(
         "sends .u.upd over a tickerplant handle";
         "sends .u.upd over a tickerplant handle";

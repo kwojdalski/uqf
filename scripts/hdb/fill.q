@@ -49,7 +49,7 @@
 / `market_data`, which is attributed from the rows' own columns by the rules
 / in scripts/hdb/clock_rules.csv: whose clock a stored source_time is
 / depends on which feed wrote the row, and the feed is recoverable from
-/ (market, source) for a book and from venue for a fill. Anything the rules
+/ (market, venue) for a book and from venue for a fill. Anything the rules
 / do not name is `unknown - never a guess, and never null, because null is
 / what a mapping that forgot to stamp looks like. The core refuses both. The
 / rule file is read only when such a column is actually missing, so a copy of
@@ -92,13 +92,13 @@
 /              own rule (top_sides: a price someone could deal at, else null), a chunk of rows
 /              at a time so the ladders stay mapped. Held back without `migrate`, like config_id:
 /              a null there would read as a withdrawn book, and the bootstrap runs on every command
-/   the order  rows sorted by sym, source, source_time with p# on sym (the plant's declared
+/   the order  rows sorted by sym, venue, source_time with p# on sym (the plant's declared
 /              `sorting`). A rewrite, so it is done in staging and swapped in whole under the HDB
 /              write lock (hdb/sort_lib.q) - stop the stack first, as for any migration
 /   rid        each row's position in that order, assigned with the sort (an older partition that
 /              is already in order only gets the column)
 /   <name>_rid the pointer column of each condition market_data declares (two_sided_rid, #3000): the position of the
-/              latest row of the row's (sym; source) run at or before it that passes. Written with the rid by the same
+/              latest row of the row's (sym; venue) run at or before it that passes. Written with the rid by the same
 /              rewrite (.qetl.mapped.pointers), so a partition older than the column is refused by the search until this runs
 / .
 / `uqs data check` (dry) lists the partitions that lack the columns or are not in order
@@ -449,7 +449,7 @@ clock_of:{[rules;m;nm]
 / @return a symbol vector, one clock per row
 derived_clock:{[root;table_name;dir]
     n:count get ` sv dir,first disk_cols dir;
-    key_cols:$[table_name=`market_data; `market`source; enlist `venue];
+    key_cols:$[table_name=`market_data; `market`venue; enlist `venue];
     if[not all key_cols in disk_cols dir; :n#`unknown];
     `sym set get ` sv root,`sym;
     cols_read:{[dir;c] value get ` sv dir,c}[dir] each key_cols;

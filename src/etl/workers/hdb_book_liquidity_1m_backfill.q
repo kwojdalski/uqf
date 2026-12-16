@@ -54,13 +54,13 @@
 
 / The same rows as the live transform's example, from books with no bar_start.
 .qetl.transform.define[`hdb_book_liquidity_1m;`inputs`output`fn`examples!(
-    enlist[`books]!enlist .qetl.plant.columns[`market_data;`source_time`sym`source`market`bid_prices`bid_sizes`ask_prices`ask_sizes];
+    enlist[`books]!enlist .qetl.plant.columns[`market_data;`source_time`sym`venue`market`bid_prices`bid_sizes`ask_prices`ask_sizes];
     .qetl.plant.shape `book_liquidity_1m;
     .qpipe.job.hdb_book_liquidity_1m_backfill.minutes;
     enlist `inputs`expected!(
         enlist[`books]!enlist 5#.qpipe.source.hdb_market_data.fixture[];
         ([] time:(3#2026.10.09D10:01:00),3#2026.10.09D10:02:00;
-            sym:6#`EURUSD; source:6#`UQFDEPTH; settlement:6#`unspecified; category:6#`unspecified;
+            sym:6#`EURUSD; venue:6#`UQFDEPTH; settlement:6#`unspecified; category:6#`unspecified;
             req_size:1e6 5e6 10e6 1e6 5e6 10e6;
             bar_start:(3#2026.10.09D10:00:00),3#2026.10.09D10:01:00;
             snapshots:2 2 2 1 1 1; bid_obs:2 2 2 1 1 1; ask_obs:2 2 2 1 1 1;
@@ -75,4 +75,4 @@
      .qpipe.job.hdb_book_liquidity_1m_backfill.quality_check;
      `hdb_book_liquidity_1m_backfill1;
      "bounded: rebuilds the one-minute book liquidity from the HDB's market_data with the calculation book_liquidity_1m1 applies live";
-     `sym`source`settlement`category`req_size`bar_start;`bar_start;.qpipe.transform.book_liquidity_1m.width;.qpipe.transform.book_liquidity_1m.width;`book_liquidity_1m;`replace)];
+     `sym`venue`settlement`category`req_size`bar_start;`bar_start;.qpipe.transform.book_liquidity_1m.width;.qpipe.transform.book_liquidity_1m.width;`book_liquidity_1m;`replace)];

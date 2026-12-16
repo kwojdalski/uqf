@@ -199,10 +199,10 @@
 / @param px the transform's table, one row per book of j, carrying the ladders
 / @param n the number of targets
 / @return `same`any!(table bid, ask, mid; table bid, ask, mid)
-/ @eg count (.qetl.reference.ladder_fold[`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`ladders;`consolidated_micro;(`symbol$())!());0#([] tid:`long$(); source:`symbol$(); clock:`symbol$(); tclock:`symbol$());([] market:`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:());0]`same)  ->  0
+/ @eg count (.qetl.reference.ladder_fold[`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`ladders;`consolidated_micro;(`symbol$())!());0#([] tid:`long$(); venue:`symbol$(); clock:`symbol$(); tclock:`symbol$());([] market:`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:());0]`same)  ->  0
 .qetl.reference.ladder_fold:{[def;j;px;n]
     lc:first .qetl.reference.ladder_combines def`combine;
-    rows:([] tid:j`tid; source:j`source; clock:j`clock; target:j`tclock),'(`market`bid_prices`bid_sizes`ask_prices`ask_sizes)#px;
+    rows:([] tid:j`tid; venue:j`venue; clock:j`clock; target:j`tclock),'(`market`bid_prices`bid_sizes`ask_prices`ask_sizes)#px;
     same:select from rows where clock=target;
     run:{[lc;p;n;r] `bid`ask`mid#lc[`fn][r`tid;r;n;p]}[lc;def`params;n];
     `same`any!(run same;run rows)}
@@ -219,7 +219,7 @@
 / @param clocks the clock of each target
 / @return a symbol per target: ok, no_books, mixed_market, crossed, one_sided or insufficient_depth
 / @throws error when the variant's combine does not read ladders
-/ @eg {r:.qetl.reference.reasons[.qetl.reference.register[`eg_consolidated;`venues`stale`offset`transform`combine!(`all;`spec;0D;`ladders;`consolidated_micro)];0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;`symbol$();`timestamp$();`symbol$()]; `.qetl.reference.variants set `eg_consolidated _ .qetl.reference.variants; r}[]  ->  `symbol$()
+/ @eg {r:.qetl.reference.reasons[.qetl.reference.register[`eg_consolidated;`venues`stale`offset`transform`combine!(`all;`spec;0D;`ladders;`consolidated_micro)];0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;`symbol$();`timestamp$();`symbol$()]; `.qetl.reference.variants set `eg_consolidated _ .qetl.reference.variants; r}[]  ->  `symbol$()
 .qetl.reference.reasons:{[name;tob;max_age;syms;times;clocks]
     def:.qetl.reference.def name;
     if[not (def`combine) in key .qetl.reference.ladder_combines; '"reference: ",string[name],"'s combine does not read ladders, so it has no reasons"];
@@ -228,7 +228,7 @@
     if[() ~ j; :n#`no_books];
     t:.qetl.reference.transform def`transform;
     px:(t[`fn][.qetl.reference.require_slice[name;def`needs;tob];def`params]) j`rid;
-    rows:([] tid:j`tid; source:j`source; clock:j`clock; target:j`tclock),'(`market`bid_prices`bid_sizes`ask_prices`ask_sizes)#px;
+    rows:([] tid:j`tid; venue:j`venue; clock:j`clock; target:j`tclock),'(`market`bid_prices`bid_sizes`ask_prices`ask_sizes)#px;
     same:select from rows where clock=target;
     kind:$[`consolidated_micro~def`combine; `micro; `vwap];
     (.qetl.reference.consolidated.price[kind;same`tid;same;n;def`params])`reason}
@@ -260,7 +260,7 @@
 / @param clocks the clock of each target
 / @param lim the most instants per piece
 / @return as .qetl.variant.evaluate
-/ @eg count .qetl.reference.split_evaluate[enlist `best_top;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;3#`EURUSD;3#2026.09.17D10:00:00;3#`venue;2]  ->  1
+/ @eg count .qetl.reference.split_evaluate[enlist `best_top;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;3#`EURUSD;3#2026.09.17D10:00:00;3#`venue;2]  ->  1
 .qetl.reference.split_evaluate:{[names;tob;max_age;syms;times;clocks;lim]
     names:distinct (),names;
     starts:lim*til ceiling (count syms)%lim;

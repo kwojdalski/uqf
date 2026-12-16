@@ -9,7 +9,7 @@
 / .
 / Scaffolded with:
 /   uqs job new hdb_transfer --kind backfill --transport local --outputs trades_copy \
-/       --columns 'trade_id:long,sym:symbol,price:float,size:long,side:symbol,notional:float'
+/       --columns 'trade_id:long,sym:symbol,price:float,size:long,side:long,notional:float'
 
 \d .
 
@@ -47,9 +47,9 @@
     .qpipe.job.hdb_transfer_backfill.with_notional;
     enlist `inputs`expected!(
         enlist[`batch]!enlist ([] time:enlist 2026.01.05D09:00; trade_id:enlist 1; sym:enlist `EURUSD;
-            price:enlist 1.25; size:enlist 1000000; side:enlist `buy);
+            price:enlist 1.25; size:enlist 1000000; side:enlist 1);
         ([] time:enlist 2026.01.05D09:00; trade_id:enlist 1; sym:enlist `EURUSD;
-            price:enlist 1.25; size:enlist 1000000; side:enlist `buy; notional:enlist 1250000f)))];
+            price:enlist 1.25; size:enlist 1000000; side:enlist 1; notional:enlist 1250000f)))];
 
 / `procname` is the process that runs this worker - the process registry is
 / read from this declaration, so there is no entry to add anywhere else.

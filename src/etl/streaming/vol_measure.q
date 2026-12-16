@@ -1,6 +1,6 @@
 / vol_measure.q - the live volatility measures over the books (.qpipe.job.vol_measure, #3064); the trade job is vol_measure_trades.q.
 / .
-/ Two rolling jobs, one table. vol_measure1 subscribes to `market_data` and publishes, per (sym; source), over the last 30 seconds, 5 minutes
+/ Two rolling jobs, one table. vol_measure1 subscribes to `market_data` and publishes, per (sym; venue), over the last 30 seconds, 5 minutes
 / and hour, every book, bar and cross measure of the registry (.qf.mkt.vol_measures) every 30 seconds; vol_measure_trades1 does the same for
 / the trade measures from `crypto_public_trades`. Both publish `vol_measure`: a long table, one row per (sym; venue; window; as_of; measure),
 / so a measure added to the registry is a row and not a column.
@@ -32,7 +32,7 @@
 \d .
 
 / The books the book feed reads, with the columns the kind adds. `source` is the market_data source (the venue).
-.qpipe.job.vol_measure.book_rows:update window:`timespan$(), as_of:`timestamp$(), inside:`boolean$() from .qetl.plant.columns[`market_data;`source_time`sym`source`bid_prices`bid_sizes`ask_prices`ask_sizes]
+.qpipe.job.vol_measure.book_rows:update window:`timespan$(), as_of:`timestamp$(), inside:`boolean$() from .qetl.plant.columns[`market_data;`source_time`sym`venue`bid_prices`bid_sizes`ask_prices`ask_sizes]
 
 / The example's book: 40 one-level books a second apart on sym X from one source, the mid walking the 0.25 steps the library's tests use,
 / the 5 minute window ending 10:00:40.
@@ -42,7 +42,7 @@
     steps:0 1 2 1 0 -1 0 1 3 2;
     mid:100f+(0.25f*40#steps);
     t:2026.09.17D10:00:00.000000000+(1000000000*til 40);
-    update window:0D00:05, as_of:2026.09.17D10:00:40, inside:1b from ([] source_time:t; sym:40#`X; source:40#`LP_A;
+    update window:0D00:05, as_of:2026.09.17D10:00:40, inside:1b from ([] source_time:t; sym:40#`X; venue:40#`LP_A;
         bid_prices:enlist each mid-0.05; bid_sizes:enlist each 40#1e6; ask_prices:enlist each mid+0.05; ask_sizes:enlist each 40#2e6)}
 
 / The example's expected rows: each measure of the book feed on the window .qf.mkt.vol_book makes of the example's books, called through the

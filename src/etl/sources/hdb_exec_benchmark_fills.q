@@ -37,7 +37,7 @@
 / The shapes of the optional tables, and the supporting inputs: the books, and the two optional tables, read by the transform under these names.
 .qpipe.source.hdb_exec_benchmark_fills.no_fill_orders:([] fill_id:(); parent_id:(); placed_time:`timestamp$(); liquidity:`symbol$())
 .qpipe.source.hdb_exec_benchmark_fills.no_parent_orders:([] parent_id:(); sym:`symbol$(); side:`long$(); decision_time:`timestamp$(); start_time:`timestamp$(); end_time:`timestamp$(); total_qty:`float$(); limit_price:`float$())
-.qpipe.source.hdb_exec_benchmark_fills.supporting:`market_data`fill_orders`parent_orders!(.qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock];.qpipe.source.hdb_exec_benchmark_fills.no_fill_orders;.qpipe.source.hdb_exec_benchmark_fills.no_parent_orders)
+.qpipe.source.hdb_exec_benchmark_fills.supporting:`market_data`fill_orders`parent_orders!(.qetl.plant.columns[`market_data;`source_time`sym`venue`bid`ask`clock];.qpipe.source.hdb_exec_benchmark_fills.no_fill_orders;.qpipe.source.hdb_exec_benchmark_fills.no_parent_orders)
 
 / .u.upd stamps `time` in UTC, and the sources' own stamps are UTC.
 .qpipe.source.hdb_exec_benchmark_fills.tz:`UTC
@@ -166,7 +166,7 @@
     src:n#`V1`V2;
     / the second venue's books a millisecond after the first's: two books of a sym stamped the same instant have no order, and "the latest book" would be either
     off:0D00:00:00.001*`long$src=`V2;
-    ([] source_time:t+off; sym:n#`X; source:src; bid:mid-0.01; ask:mid+0.01; clock:n#`venue)}
+    ([] source_time:t+off; sym:n#`X; venue:src; bid:mid-0.01; ask:mid+0.01; clock:n#`venue)}
 
 / What query returns for the fixture's day.
 / @return `executions`market_data`fill_orders`parent_orders!(...)

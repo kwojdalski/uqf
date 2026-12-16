@@ -29,7 +29,7 @@
 
 / A market_data row: one level each side.
 .qt.qpipe.replay_equivalence.book:{[st;s;bid;ask]
-    ([] time:enlist st; sym:enlist s; market:enlist `fx; source:enlist `lp; source_time:enlist st;
+    ([] time:enlist st; sym:enlist s; market:enlist `fx; venue:enlist `lp; source_time:enlist st;
         bid_prices:enlist enlist bid; bid_sizes:enlist enlist 1e6;
         ask_prices:enlist enlist ask; ask_sizes:enlist enlist 1e6)}
 
@@ -73,7 +73,7 @@
 
 / A market_data row of a provider's two-level FX book, received at rcv, for the book's stamp src.
 .qt.qpipe.replay_equivalence.lbook:{[src;rcv;p;bid]
-    ([] time:enlist rcv; sym:enlist `EURUSD; market:enlist `fx; source:enlist p; source_time:enlist src;
+    ([] time:enlist rcv; sym:enlist `EURUSD; market:enlist `fx; venue:enlist p; source_time:enlist src;
         bid_prices:enlist bid-0 0.0001; bid_sizes:enlist 1e6 2e6; ask_prices:enlist bid+0.0002 0.0003; ask_sizes:enlist 1e6 2e6)}
 
 / book_liquidity_1m: two books of a minute out of order, the minute closing, a late book
@@ -123,11 +123,11 @@
 / quiet - a restart must publish the same rolling series, the quiet book's
 / identity rows and its disappearance included (#1224) - and an outcome the plant
 / stamped inside the lateness but the job handled after it (#2459).
-.qt.qpipe.replay_equivalence.order:{[tm;bk;status] ([] time:enlist tm; source_time:enlist tm; source:enlist `orders; request_id:enlist `$string tm;
+.qt.qpipe.replay_equivalence.order:{[tm;bk;status] ([] time:enlist tm; source_time:enlist tm; oms:enlist `orders; request_id:enlist `$string tm;
     source_status:enlist status; outcome:enlist status; book:enlist bk; product:enlist `spot; venue:enlist `)}
 
 / A status event of a named request: the lifecycle and redelivery rows of the script.
-.qt.qpipe.replay_equivalence.update_of:{[tm;rid;bk;status] ([] time:enlist tm; source_time:enlist tm; source:enlist `orders; request_id:enlist rid;
+.qt.qpipe.replay_equivalence.update_of:{[tm;rid;bk;status] ([] time:enlist tm; source_time:enlist tm; oms:enlist `orders; request_id:enlist rid;
     source_status:enlist status; outcome:enlist status; book:enlist bk; product:enlist `spot; venue:enlist `)}
 
 .qt.qpipe.replay_equivalence.order_quality_script:{[]

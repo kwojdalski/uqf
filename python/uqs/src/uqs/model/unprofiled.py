@@ -57,6 +57,10 @@ UNPROFILED: dict[str, str] = {
         "cannot all take, so none holds it - `uqs start book_liquidity_1m1` alongside "
         "a market_data feed"
     ),
+    "booklevelsmock1": (
+        "on demand: a synthetic LP book feed, INSTEAD of a site's gateway that publishes "
+        "book_levels, never beside it - `uqs start booklevelsmock1` with marketdata1"
+    ),
     "tap1": (
         "a diagnostic subscriber chosen at runtime: which table it taps is an "
         "argument, so there is no standing set it belongs to"

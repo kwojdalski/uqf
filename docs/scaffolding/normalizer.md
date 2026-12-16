@@ -63,7 +63,7 @@ all_fills:([] sym:`symbol$(); venue:`symbol$(); size:`float$())
 / Narrow it to the columns from_trades uses: a column it never touches still
 / breaks it when upstream changes that column.
 trades:([] time:`timestamp$(); sym:`symbol$(); side:`long$();
-           trade_price:`float$(); size:`float$(); pip_factor:`long$())
+           price:`float$(); size:`float$(); pip_factor:`long$())
 
 from_trades:{[batch]
     '"all_fills.from_trades: not implemented";

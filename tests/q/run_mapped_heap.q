@@ -5,9 +5,9 @@
 /   q tests/q/run_mapped_heap.q measure <dir> <rows per day> <executions>
 / .
 / build writes a partitioned HDB: market_data for two dates (the day before the executions' and their own), each
-/ <rows per day> rows sorted by sym, source, source_time with p# on sym, the flat top, rid and clock - and NO depth
+/ <rows per day> rows sorted by sym, venue, source_time with p# on sym, the flat top, rid and clock - and NO depth
 / columns at all, so any markout that selected a ladder would fail rather than merely be slow - and an executions
-/ table of <executions> fills on the second date. Written a (sym, source) group at a time by appending to the column
+/ table of <executions> fills on the second date. Written a (sym, venue) group at a time by appending to the column
 / files, so building ten terabytes' worth of rows needs only one group's memory.
 / .
 / Three more modes put the same questions about a book's DEPTH and give the measurement something to fail on:
@@ -47,8 +47,8 @@
 /   measure_trades_copy <dir> <rows> <probes>  the control: half the syms selected with a where beyond the date, the copy the combine must never make
 / .
 / And one for the snapshots the anti_spoof_persistent combine reads (#3041):
-/   build_books <dir> <rows per day>   a partitioned demo_books (sym, source, source_time and three-level ladders) sorted by sym, source, source_time with p# on sym,
-/                                    (sym, source) runs of 1000 snapshots each: a bigger table is MORE RUNS at the same density, so a window holds the same snapshots
+/   build_books <dir> <rows per day>   a partitioned demo_books (sym, venue, source_time and three-level ladders) sorted by sym, venue, source_time with p# on sym,
+/                                    (sym, venue) runs of 1000 snapshots each: a bigger table is MORE RUNS at the same density, so a window holds the same snapshots
 /   measure_persist <dir> <rows> <probes>  the venue bid and ask of <probes> (sym, venue, instant) over a 5 minute window, read from the mapped partition; prints
 /                                    RESULT|rows|probes|heap added|bytes allocated (\ts)|milliseconds|probes that priced|snapshot rows indexed
 /                                    "heap added" is after a gc and can miss a copy that was freed again, so the bytes ALLOCATED by the read are reported too
@@ -73,22 +73,22 @@ pairs:`EURUSD`GBPUSD`AUDUSD`NZDUSD`USDCAD`USDCHF`USDJPY`USDSEK`USDNOK`USDDKK;
 venues:`a`b`c`d;
 domain:`#asc distinct pairs,venues,`fx`venue`receipt`LPX;
 
-/ One day of market_data written to its partition, a (sym; source) run at a time.
+/ One day of market_data written to its partition, a (sym; venue) run at a time.
 build_day:{[root;d;n]
     dir:` sv root,(`$string d),`market_data;
     system "mkdir -p ",1_string dir;
     groups:pairs cross venues;
     per:n div count groups;
-    names:`time`sym`source`market`source_time`clock`bid`ask`rid`two_sided_rid;
+    names:`time`sym`venue`market`source_time`clock`bid`ask`rid`two_sided_rid;
     {[dir;d;per;done;g]
         sy:g 0; so:g 1;
         t:(`timestamp$d)+asc per?86400000000000;
         px:1+per?1f;
         / a quarter of the books have no bid: the condition two_sided fails there, and the pointer of such a row is the latest
-        / row of its (sym; source) run - which this chunk is - at or before it that passes (null before the first)
+        / row of its (sym; venue) run - which this chunk is - at or before it that passes (null before the first)
         ok:0<per?4;
         ptr:maxs ?[ok;til per;-1];
-        chunk:`time`sym`source`market`source_time`clock`bid`ask`rid`two_sided_rid!(t;per#`sym$sy;per#`sym$so;per#`sym$`fx;t;per#`sym$`venue;?[ok;px;0n];px+0.0002;done+til per;?[ptr>=0;done+ptr;0N]);
+        chunk:`time`sym`venue`market`source_time`clock`bid`ask`rid`two_sided_rid!(t;per#`sym$sy;per#`sym$so;per#`sym$`fx;t;per#`sym$`venue;?[ok;px;0n];px+0.0002;done+til per;?[ptr>=0;done+ptr;0N]);
         {[dir;c;v] f:` sv dir,c; $[()~key f; f set v; f upsert v]}[dir]'[key chunk;value chunk];
         done+per}[dir;d;per]/[0;groups];
     (` sv dir,`.d) set names;
@@ -130,10 +130,10 @@ build_deep:{[root;n]
     `sym set domain;
     t:(`timestamp$day)+asc n?86400000000000;
     px:1+n?1f;
-    rows:([] time:t; sym:n?pairs; source:n?venues; market:n#`fx; source_time:t; bid_prices:enlist each px; bid_sizes:n#enlist 1e6 2e6 3e6;
+    rows:([] time:t; sym:n?pairs; venue:n?venues; market:n#`fx; source_time:t; bid_prices:enlist each px; bid_sizes:n#enlist 1e6 2e6 3e6;
         ask_prices:enlist each px+0.0002; ask_sizes:n#enlist 1e6 2e6 3e6; clock:n#`venue);
     rows:update bid_prices:{x,x-0.0001 0.0002}each px, ask_prices:{x,x+0.0001 0.0002}each px+0.0002 from rows;
-    rows:`sym`source`source_time xasc rows;
+    rows:`sym`venue`source_time xasc rows;
     rows:update bid:first each bid_prices, ask:first each ask_prices, rid:til count i from rows;
     / every book is two-sided here: each row points at itself
     rows:update two_sided_rid:rid from rows;
@@ -194,7 +194,7 @@ if[mode=`build_trades;
     -1 "BUILT|",string rows;
     exit 0];
 
-/ The books of #3041: 1000 snapshots per (sym, source) run, three levels a side, the touch moving among four price points so levels rest and vanish.
+/ The books of #3041: 1000 snapshots per (sym, venue) run, three levels a side, the touch moving among four price points so levels rest and vanish.
 build_books:{[root;n]
     nruns:1|n div 1000;
     syms:trade_syms nruns;
@@ -205,11 +205,11 @@ build_books:{[root;n]
     `sym set domain_b;
     dir:` sv root,(`$string day),`demo_books;
     system "mkdir -p ",1_string dir;
-    names:`sym`source`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes;
+    names:`sym`venue`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes;
     one:{[dir;done;g]
         t:(`timestamp$day)+asc 1000?86400000000000;
         base:100f+1000?4;
-        chunk:`sym`source`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes!(1000#`sym$g 0;1000#`sym$g 1;t;base-\:0 1 2f;1000 3#1+9?20f;(base+1f)+\:0 1 2f;1000 3#1+9?20f);
+        chunk:`sym`venue`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes!(1000#`sym$g 0;1000#`sym$g 1;t;base-\:0 1 2f;1000 3#1+9?20f;(base+1f)+\:0 1 2f;1000 3#1+9?20f);
         chunk:flip chunk;
         d:` sv dir,`;
         $[()~key ` sv dir,`.d; d set chunk; d upsert chunk];
@@ -241,7 +241,7 @@ p0:peak[];
 / The heap `depth_at` adds reading some matched books' ladders through their rid.
 if[mode=`measure_depth;
     probes:([] sym:execs?pairs; time:(`timestamp$day)+43200000000000+execs?3600000000000);
-    books:.qetl.mapped.tob_at`order`probes`read_from`skew`venues!(`sym`source`source_time;probes;(`timestamp$day)-1D;1;`all);
+    books:.qetl.mapped.tob_at`order`probes`read_from`skew`venues!(`sym`venue`source_time;probes;(`timestamp$day)-1D;1;`all);
     .Q.gc[];
     u0:used[];
     deep:.qetl.mapped.depth_at`books`cols!(books;`bid_prices`ask_prices);
@@ -300,14 +300,14 @@ if[mode=`measure_trades_copy;
 
 / The heap, and the bytes ALLOCATED, a persistence read of some (sym, venue, instant) windows adds: two bisections per probe and the window's rows' ladders indexed.
 if[mode=`measure_persist;
-    `.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`source`source_time; att:`p``);
+    `.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`venue`source_time; att:`p``);
     ps:execs;
     syms:trade_syms 1|rows div 1000;
     sy:ps?(25 sublist syms);
     ve:ps?trade_venues;
     at:(`timestamp$day)+3600000000000+ps?72000000000000;
-    .qetl.reference.add_books[`demo_books;day;select sym, source, source_time, bid_prices, bid_sizes, ask_prices, ask_sizes from demo_books where date=day];
-    .qetl.reference.add_books[`demo_books;day+1;0#select sym, source, source_time, bid_prices, bid_sizes, ask_prices, ask_sizes from demo_books where date=day];
+    .qetl.reference.add_books[`demo_books;day;select sym, venue, source_time, bid_prices, bid_sizes, ask_prices, ask_sizes from demo_books where date=day];
+    .qetl.reference.add_books[`demo_books;day+1;0#select sym, venue, source_time, bid_prices, bid_sizes, ask_prices, ask_sizes from demo_books where date=day];
     par:`persist_window`tau`level_quantile`level_cap!(0D00:05;0D00:00:30;0.9;0n);
     / one probe first: what a first call allocates once (the code paths, the sym lookups) is not what a probe costs
     .qetl.reference.persist.prices[`measure;`demo_books;par;1#sy;1#ve;1#at];
@@ -325,14 +325,14 @@ if[mode=`measure_books_copy;
     sy:(1|(count pool) div 2) sublist pool;
     .Q.gc[];
     u0:used[];
-    ta:system "ts got:select sym, source, source_time, bid_prices, bid_sizes, ask_prices, ask_sizes from demo_books where date=day, sym in sy";
+    ta:system "ts got:select sym, venue, source_time, bid_prices, bid_sizes, ask_prices, ask_sizes from demo_books where date=day, sym in sy";
     .Q.gc[];
     -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;ta 1;ta 0;count got));
     exit 0];
 
 / The heap the OLD way adds: the day's books for the syms selected with a where beyond the date, every column named.
 if[mode=`measure_copy;
-    got:select source_time, sym, source, bid, ask, clock from market_data where date=day, sym in pairs, source_time>=(`timestamp$day)+43200000000000;
+    got:select source_time, sym, venue, bid, ask, clock from market_data where date=day, sym in pairs, source_time>=(`timestamp$day)+43200000000000;
     .Q.gc[];
     -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;0;0;count got));
     exit 0];

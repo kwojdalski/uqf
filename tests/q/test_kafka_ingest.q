@@ -38,7 +38,7 @@
 .qt.qetl.kafka.none:{[] .qt.qetl.kafka.msgs[`t;`long$();`long$();()]}
 
 / One client trade as the producer writes it.
-.qt.qetl.kafka.trade:{[px] "{\"sym\":\"EURUSD\",\"side\":\"buy\",\"qty\":1000000,\"price\":",string[px],",\"client\":\"ACME\",\"trade_id\":100}"}
+.qt.qetl.kafka.trade:{[px] "{\"sym\":\"EURUSD\",\"side\":\"buy\",\"qty\":1000000,\"price\":",string[px],",\"client\":\"ACME\",\"deal_id\":100}"}
 
 .qt.qetl.kafka.transport:`poll`publish`commit`assigned!(
     {[n] b:.qt.qetl.kafka.inbox;
