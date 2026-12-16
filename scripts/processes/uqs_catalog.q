@@ -62,6 +62,8 @@ describe[`order_outcomes]:
     "The normalized order-outcome contract from order_outcomes1: one row per status event an order source reported, whatever the source's own table, columns and status codes. source + request_id is the identity of one request attempt (a request_id is unique only within its source); outcome is filled, rejected or cancelled (the request ended), unresolved (a non-terminal update) or unmapped (a code the adapter does not know). source_time is the source's own stamp, time the plant's. book, product and venue are null where the source gives none - a venue is never inferred. This is what order_quality1 reads";
 describe[`executions]:
     "Every fill table the stack carries, spelled one way by the executions normalizer: the FX trades, cryptorust's crypto_trades and every filled order of the desk's orders (those rows carry book and product). source_time is the source's own stamp, time the plant's on the normalized row; clock says whose clock source_time is (venue or receipt) and no other value is published. This is what posbook1 reads";
+describe[`job_metrics]:
+    "What each ETL job counted: one row per (process, job, counter) that moved since the last flush, published by the process on TorQ's timer (.qetl.metrics, #3597). delta is a counter's increase since its last flush (null for a gauge) and current its running total or the gauge's reading; run_id is the process's run, so sum delta within a run_id, never across a restart's totals. sym is the process";
 describe[`fx_limit_breach]:
     "fxpositions1's alerts: one row per limit newly crossed, throttled so a standing breach does not republish on every tick. utilisation is the observed value over the cap";
 describe[`fx_position]:
@@ -145,6 +147,8 @@ unbounded[`order_outcomes]:
     "one row per status event the order sources report - about one a second from the demo orders feed, a few a request from a real OMS: bounded by order flow, not ticks; its policy row is due once a desk reads it through the gateway";
 unbounded[`order_quality]:
     "one row per book per window length every five seconds - 52 thousand a day for a book that has traded in the last hour: bounded by books and time, not by ticks; its policy row is due once a desk reads it through the gateway";
+unbounded[`job_metrics]:
+    "NOT YET ASSESSED (#3597): at most one row per job and counter per flush interval (30s) per process, so small; read with no time range until a querypolicy.csv row has a measured basis";
 unbounded[`fx_limit_breach]:
     "one row per limit newly crossed, throttled so a standing breach does not repeat";
 unbounded[`etl_coverage]:
