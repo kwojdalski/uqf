@@ -188,8 +188,8 @@
     .qunit.assertEquals[`executions`market_data in .qetl.job.stream.normalizer.defined[];11b;"executions and market_data are defined"];
     .qunit.assertEquals[.qetl.job.stream.def[`executions]`subscribe_to;`trades`crypto_trades`orders;
         "executions reads every fill table: FX trades, crypto fills and the desk's orders (#885)"];
-    .qunit.assertEquals[.qetl.job.stream.def[`market_data]`subscribe_to;`quote`fx_orderbook`crypto_book;
-        "market_data reads every book: the two FX ones and crypto"];
+    .qunit.assertEquals[.qetl.job.stream.def[`market_data]`subscribe_to;`quote`fx_orderbook`crypto_book`book_levels;
+        "market_data reads every book: the two FX ones, crypto and an LP's levels"];
     .qunit.assertEquals[.qetl.dag.kinds;`bounded`continuous`stream`reaction`normalizer;
         "and normalizer is a kind the job graph knows"]};
 

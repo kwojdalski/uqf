@@ -5,10 +5,11 @@ Diagrams for the running state of the uqf stack (see
 Reflects what `uqs process list` shows today: the vendored 23-process stack plus
 uqf's own additions (`fxfeed1`, `fxorderbookfeed1`, `widefeed1`, `cross1`,
 `vectorize1`, `tap1`, `fxtradesfeed1`, `posbook1`, `kafka_feed1`, `kafka_flow1`,
-`cryptomock1`, `executions1`, `fxordersfeed1`, `fxpositions1`, `marketdata1`,
-`superbook1`, `arbitrage1`, `crossarb1`, `crypto_markout1`, `alert_sink1`,
-`last_value1`, `exec_bars1`, `crypto_book_1s1`, `order_quality1`, `fxmarkout1`,
-`fxmarkoutwide1`, `order_outcomes1`, `book_liquidity_1m1`, `demo_deals_feed1`,
+`cryptomock1`, `booklevelsmock1`, `executions1`, `fxordersfeed1`,
+`fxpositions1`, `marketdata1`, `superbook1`, `arbitrage1`, `crossarb1`,
+`crypto_markout1`, `alert_sink1`, `last_value1`, `exec_bars1`,
+`crypto_book_1s1`, `order_quality1`, `fxmarkout1`, `fxmarkoutwide1`,
+`order_outcomes1`, `book_liquidity_1m1`, `demo_deals_feed1`,
 `crypto_trade_markout1`, `reference_price1`, `flow_segment_live1`,
 `flow_segment_stats1`, `vol_measure1`, `vol_measure_trades1`,
 `exec_benchmark_trades1`, `exec_benchmark_fills1`, `dropcopy_decoder1`,
@@ -216,20 +217,20 @@ naming every client.
 Declaring a job and running it are separate decisions. These stay declared, keep
 their schema row and place in the DAG, and are one command away:
 
-  | process                                   | why it is not in the default start                                                                                                                                                           |
-  | ---                                       | ---                                                                                                                                                                                          |
-  | `cross1`                                  | a leaf: it subscribes to `fx_orderbook` and publishes no table, so nothing stalls while it is stopped                                                                                        |
-  | `widefeed1`, `vectorize1`                 | a closed pair - the only producer of `wide_orderbook` and its only consumer - so they start and stop together                                                                                |
-  | `kafka_feed1`                             | consumes a Kafka topic with the native `kfk` library, so it needs `UQF_KFK_HOME` and a broker; on demand, and one per consumer group alongside the Python consumer                           |
-  | `kafka_flow1`                             | subscribes to `kafka_message`, which only a Kafka consumer (`uqs connector start kafka`) publishes, so on a default start it consumes nothing                                                |
-  | `dropcopy_decoder1`                       | subscribes to `kafka_message`, which `kafka_feed1`, `dropcopy_file_feed1` or `dropcopy_synth1` publish its `uqf.dropcopy.*` topics onto, so on a default start it decodes nothing            |
-  | `dropcopy_synth1`, `dropcopy_file_feed1`  | a synthetic drop copy off `crypto_book` (a fixture and demo), and a tail of the log `UQF_DROPCOPY_FILE` names; the second refuses to start without it                                        |
-  | `order_lifecycle1`                        | subscribes to `order_events`, which only `dropcopy_decoder1` publishes, so it builds nothing until a drop-copy producer and the decoder run ([guide](../guides/drop-copy.md))                |
-  | `order_latency_{events,orders}1`          | read `order_events` and `order_lifecycle`: nothing to measure until the decoder runs ([guide](../guides/drop-copy.md))                                                                       |
-  | `feed1`                                   | the starter pack's random demo feed; `fxfeed1` already publishes `quote` from the FX curve, and running both interleaved two producers into one table                                        |
-  | `superbook1`, `arbitrage1`                | the direct-arbitrage chain off `market_data`: `superbook` is read only by `arbitrage1` and `crossarb1`, and their outputs by nothing, so the chain moves together                            |
-  | `crossarb1`                               | the synthetic-versus-direct detector, a second consumer of that chain, so it runs with it                                                                                                    |
-  | `cryptomock1`, `tap1`, the four backfills | on-demand for their own reasons - see the notes in [`processes.md`](../reference/processes.md)                                                                                               |
+  | process                                                      | why it is not in the default start                                                                                                                                                           |
+  | ---                                                          | ---                                                                                                                                                                                          |
+  | `cross1`                                                     | a leaf: it subscribes to `fx_orderbook` and publishes no table, so nothing stalls while it is stopped                                                                                        |
+  | `widefeed1`, `vectorize1`                                    | a closed pair - the only producer of `wide_orderbook` and its only consumer - so they start and stop together                                                                                |
+  | `kafka_feed1`                                                | consumes a Kafka topic with the native `kfk` library, so it needs `UQF_KFK_HOME` and a broker; on demand, and one per consumer group alongside the Python consumer                           |
+  | `kafka_flow1`                                                | subscribes to `kafka_message`, which only a Kafka consumer (`uqs connector start kafka`) publishes, so on a default start it consumes nothing                                                |
+  | `dropcopy_decoder1`                                          | subscribes to `kafka_message`, which `kafka_feed1`, `dropcopy_file_feed1` or `dropcopy_synth1` publish its `uqf.dropcopy.*` topics onto, so on a default start it decodes nothing            |
+  | `dropcopy_synth1`, `dropcopy_file_feed1`                     | a synthetic drop copy off `crypto_book` (a fixture and demo), and a tail of the log `UQF_DROPCOPY_FILE` names; the second refuses to start without it                                        |
+  | `order_lifecycle1`                                           | subscribes to `order_events`, which only `dropcopy_decoder1` publishes, so it builds nothing until a drop-copy producer and the decoder run ([guide](../guides/drop-copy.md))                |
+  | `order_latency_{events,orders}1`                             | read `order_events` and `order_lifecycle`: nothing to measure until the decoder runs ([guide](../guides/drop-copy.md))                                                                       |
+  | `feed1`                                                      | the starter pack's random demo feed; `fxfeed1` already publishes `quote` from the FX curve, and running both interleaved two producers into one table                                        |
+  | `superbook1`, `arbitrage1`                                   | the direct-arbitrage chain off `market_data`: `superbook` is read only by `arbitrage1` and `crossarb1`, and their outputs by nothing, so the chain moves together                            |
+  | `crossarb1`                                                  | the synthetic-versus-direct detector, a second consumer of that chain, so it runs with it                                                                                                    |
+  | `cryptomock1`, `booklevelsmock1`, `tap1`, the four backfills | on-demand for their own reasons - see the notes in [`processes.md`](../reference/processes.md)                                                                                               |
 
 To run them, start a profile - a named set that pulls in what it reads:
 [`guides/runtimes-and-profiles.md`](../guides/runtimes-and-profiles.md#profiles)

@@ -1819,6 +1819,9 @@ src/etl/streaming/alert_sink.q	.qpipe.job.alert_sink.url	test_alert_sink.q
 src/etl/streaming/arbitrage.q	.qpipe.job.arbitrage.evaluate	test_docstring_examples.q,test_job_output_contracts.q,test_superbook.q
 src/etl/streaming/arbitrage.q	.qpipe.job.arbitrage.on_batch	test_job_output_contracts.q,test_superbook.q
 src/etl/streaming/arbitrage.q	.qpipe.job.arbitrage.opportunity	test_docstring_examples.q,test_job_output_contracts.q,test_superbook.q
+src/etl/streaming/book_levels_mock.q	.qpipe.job.book_levels_mock.instrument	test_book_levels_mock.q,test_docstring_examples.q
+src/etl/streaming/book_levels_mock.q	.qpipe.job.book_levels_mock.level_rows	test_book_levels_mock.q,test_docstring_examples.q
+src/etl/streaming/book_levels_mock.q	.qpipe.job.book_levels_mock.on_timer	test_job_output_contracts.q,test_stream_job.q
 src/etl/streaming/cross.q	.qpipe.job.cross.now	test_stream_job.q
 src/etl/streaming/cross.q	.qpipe.job.cross.on_batch	test_stream_job.q
 src/etl/streaming/cross.q	.qpipe.job.cross.reprice	test_stream_job.q

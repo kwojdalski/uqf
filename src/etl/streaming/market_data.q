@@ -235,7 +235,7 @@
 .qetl.job.stream.normalize[`market_data;`procname`output`input`start_with_all`note`check`on_fail!(
     `marketdata1;
     .qpipe.job.market_data.market_data;
-    `quote`fx_orderbook`crypto_book!`market_data_from_quote`market_data_from_fx_orderbook`market_data_from_crypto_book;
+    `quote`fx_orderbook`crypto_book`book_levels!`market_data_from_quote`market_data_from_fx_orderbook`market_data_from_crypto_book`market_data_from_book_levels;
     1b;
     "every venue's book in one shape, with venue identity and the venue's own time: FX from quote and fx_orderbook, crypto from crypto_book. posbook1 marks positions to its level-0 mids, so it starts with the stack; superbook1 merges the FX books by pair for the arbitrage chain, which stays on demand (`uqs start --profile arbitrage`, #285)";
     .qpipe.job.market_data.check;

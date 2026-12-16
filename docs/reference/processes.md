@@ -9,7 +9,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 [docs/guides/uqs.md](../guides/uqs.md); for the topology diagrams see
 [architecture/stack.md](../architecture/stack.md).
 
-**23 vendored processes** plus **74 uqf processes** — 97 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
+**23 vendored processes** plus **75 uqf processes** — 98 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
 
 ## uqf's own processes
 
@@ -30,7 +30,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `fxordersfeed1` | 6088 | feed | `processes/torq_stream.q` | `orders` | — | `orders` |
 | `fxpositions1` | 6089 | etl | `processes/torq_stream.q` | — | `executions` | `fx_position`, `fx_limit_breach`, `fx_position_open`, `config_change` |
 | `upstream_backfill1` | 6091 | backfill | `processes/torq_backfill.q` | — | — | — |
-| `marketdata1` | 6092 | normalizer | `processes/torq_stream.q` | `market_data` | `quote`, `fx_orderbook`, `crypto_book` | `market_data` |
+| `marketdata1` | 6092 | normalizer | `processes/torq_stream.q` | `market_data` | `quote`, `fx_orderbook`, `crypto_book`, `book_levels` | `market_data` |
 | `superbook1` | 6093 | etl | `processes/torq_stream.q` | `superbook` | `market_data` | `superbook`, `config_change` |
 | `arbitrage1` | 6094 | etl | `processes/torq_stream.q` | `arbitrage` | `superbook` | `arbitrage` |
 | `crossarb1` | 6095 | etl | `processes/torq_stream.q` | `cross_arbitrage` | `superbook` | `cross_arbitrage`, `config_change` |
@@ -89,6 +89,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `order_latency_orders1` | 6152 | etl | `processes/torq_stream.q` | — | `order_lifecycle` | `order_latency` |
 | `hdb_market_data_rebuild_backfill1` | 6154 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `hdb_executions_rebuild_backfill1` | 6155 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `booklevelsmock1` | 6156 | feed | `processes/torq_stream.q` | `book_levels` | — | `book_levels` |
 
 ### Why a row deviates from the defaults
 
@@ -164,12 +165,14 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`order_latency_orders1`** — per venue per hour: how long an order that ended took from its creation to its acknowledgement and from its acknowledgement to its first fill, as nearest-rank percentiles and a fixed-edge histogram, with the orders missing a stamp or running backwards counted; the window is the receipt time of the ended row. Not started with the stack: it needs order_lifecycle1 beside it
 - **`hdb_market_data_rebuild_backfill1`** — bounded: rebuilds a date of market_data from quote, fx_orderbook and crypto_book through the market_data normalizer's own mappings, replacing the date
 - **`hdb_executions_rebuild_backfill1`** — bounded: rebuilds a date of executions from trades, crypto_trades and orders through the executions normalizer's own mappings, a sym at a time, replacing the date and sparing other workers' venue partitions
+- **`booklevelsmock1`** — stands in for a liquidity provider's level-per-row book feed (LPA and LPB, declared full_amount). startwithall:0: start it INSTEAD of a real book_levels connector, never as well as - an invented ladder must not interleave with a real one
 
 ## Tables these processes publish
 
 | table | defined by | published by |
 |---|---|---|
 | `arbitrage` | `plant_tables.q` | `arbitrage1` |
+| `book_levels` | `plant_tables.q` | `booklevelsmock1` |
 | `book_liquidity_1m` | `plant_tables.q` | `book_liquidity_1m1` |
 | `client_flow` | `plant_tables.q` | `kafka_flow1` |
 | `config_change` | `plant_tables.q` | `crossarb1`, `fxpositions1`, `superbook1` |

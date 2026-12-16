@@ -117,9 +117,10 @@ jobs: "uqf streaming jobs — one declaration each under src/etl/streaming/" {
   fxtradesfeed1: "fxtradesfeed1 :6079\nsynthetic fills\npublishes only" { class: feed; tooltip: "Synthetic FX fills; publishes trades and subscribes to nothing"; link: "../services/README.html" }
   fxordersfeed1: "fxordersfeed1 :6088\nsynthetic order flow,\nmost of it never fills" { class: feed; tooltip: "Synthetic order flow; publishes orders, most of which never fill"; link: "../services/README.html" }
 
+  booklevelsmock1: "booklevelsmock1 :6156\nstands in for an LP gateway\npublishes only, on demand" { class: feed; tooltip: "Publishes invented LP book levels; start it instead of a real gateway"; link: "../reference/pipeline-declarations.html" }
   cryptomock1: "cryptomock1 :6085\nstands in for cryptorust\npublishes only, on demand" { class: feed; tooltip: "Publishes invented crypto books, fills and public trades; start it instead of the real recorders"; link: "../services/crypto-recorder.html" }
   executions1: "executions1 :6086\nnormalizer: fills as one\nsubscribes + publishes" { class: job; tooltip: "Subscribes to trades, crypto_trades and orders; publishes every fill as one executions table"; link: "../reference/pipeline-declarations.html" }
-  marketdata1: "marketdata1 :6092\nnormalizer: one book shape\nFX and crypto books" { class: job; tooltip: "Subscribes to quote, fx_orderbook and crypto_book; publishes one market_data book shape"; link: "../reference/pipeline-declarations.html" }
+  marketdata1: "marketdata1 :6092\nnormalizer: one book shape\nFX and crypto books" { class: job; tooltip: "Subscribes to quote, fx_orderbook, crypto_book and book_levels; publishes one market_data book shape"; link: "../reference/pipeline-declarations.html" }
 
   cross1: "cross1 :6075\nquotes → cross rates\noutput stays private" { class: job; tooltip: "Subscribes to fx_orderbook and computes cross rates, held in its own memory" }
   vectorize1: "vectorize1 :6077\nwide → level vectors\nsubscribes + publishes" { class: job; tooltip: "Subscribes to wide_orderbook; republishes the levels as vectors on mkt_orderbook" }

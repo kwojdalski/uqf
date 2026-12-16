@@ -94,6 +94,7 @@ fxfeed1: "fxfeed1" { class: producer; tooltip: "Synthetic FX top-of-book feed; p
 fxorderbookfeed1: "fxorderbookfeed1" { class: producer; tooltip: "Synthetic depth-aware FX feed; publishes fx_orderbook"; link: "../services/synthetic-feeds.html" }
 widefeed1: "widefeed1" { class: producer; tooltip: "Synthetic feed of a wide book, one column per level; publishes wide_orderbook"; link: "../services/README.html" }
 fxtradesfeed1: "fxtradesfeed1" { class: producer; tooltip: "Synthetic FX fills; publishes trades"; link: "../services/README.html" }
+booklevelsmock1: "booklevelsmock1\nstands in for an LP's\nlevel-per-row book feed" { class: producer; tooltip: "Invents LPA and LPB books, a level a row, in place of a site's LP gateway"; link: "../reference/pipeline-declarations.html" }
 cryptomock1: "cryptomock1\nstands in for cryptorust's\ntwo recorders" { class: producer; tooltip: "Invents crypto books, fills and public trades in place of cryptorust's two recorders"; link: "../services/crypto-recorder.html" }
 fxordersfeed1: "fxordersfeed1\nsynthetic order flow" { class: producer; tooltip: "Synthetic order flow, most of which never fills; publishes orders"; link: "../services/README.html" }
 databento_py: "databento_feed.py\nexternal Python handler" { class: producer; tooltip: "External Python handler that publishes Databento market-by-price books"; link: "../services/databento.html" }
@@ -109,6 +110,7 @@ fx_orderbook: "fx_orderbook\ntime · sym · bid/ask_prices · bid/ask_sizes" { c
 wide_orderbook: "wide_orderbook\ntime · sym · bids0..10 · asks0..10" { class: table; tooltip: "Book with one price column per level and side, levels 0 to 10" }
 trades: "trades\ntime · sym · side · price\nsize · pip_factor · fill_id" { class: table; tooltip: "Synthetic FX fills, one row per fill"; link: "../services/README.html" }
 executions: "executions\nsource_time · sym · venue · side · size · price\nfee · fee_ccy · fill_id · book · product · clock" { class: table; tooltip: "Every fill from every source in one shape; the canonical fills tape"; link: "../reference/pipeline-declarations.html" }
+book_levels: "book_levels\ntime · ts · instrument · venue · category · settle · side · lvl · px · qty" { class: table; tooltip: "An LP's order book, one row per level, as a site gateway publishes it"; link: "../reference/pipeline-declarations.html" }
 crypto_book: "crypto_book\ntime · source_time · venue · sym · bid/ask_prices · bid/ask_sizes" { class: table; tooltip: "Crypto venue order books as cryptorust's recorder publishes them"; link: "../services/crypto-recorder.html" }
 crypto_trades: "crypto_trades\ntime · sym · venue · side · price · size\nfee · fee_ccy · fill_id" { class: table; tooltip: "Crypto fills in the shape the cryptorust fills recorder publishes"; link: "../services/crypto-recorder.html" }
 
@@ -153,7 +155,7 @@ vectorize1: "vectorize1\n.qf.mkt.book_from_wide_levels" { class: job; tooltip: "
 posbook1: "posbook1\n.qf.port.apply_fill + .qf.port.pnl" { class: job; tooltip: "Applies each fill and marks it at the mid from market_data; publishes position" }
 executions1: "executions1\nnormalizer: every fill\ntable as one" { class: job; tooltip: "Normalizer: turns trades, crypto_trades and filled orders into one executions shape"; link: "../reference/pipeline-declarations.html" }
 fxpositions1: "fxpositions1\n.qf.port desk book + limits\nnets executions, on a timer" { class: job; tooltip: "Nets executions into FX exposure on a timer and publishes limit breaches"; link: "../services/fx-positions.html" }
-marketdata1: "marketdata1\nnormalizer" { class: job; tooltip: "Normalizer: turns quote, fx_orderbook and crypto_book into one market_data shape"; link: "../reference/pipeline-declarations.html" }
+marketdata1: "marketdata1\nnormalizer" { class: job; tooltip: "Normalizer: turns quote, fx_orderbook and crypto_book and book_levels into one market_data shape"; link: "../reference/pipeline-declarations.html" }
 superbook1: "superbook1\n.qpipe.job.superbook merge\nacross sources" { class: job; tooltip: "Merges the latest FX book of each source by pair; stale liquidity expires on a timer"; link: "../services/superbook.html" }
 databento1: "databento1\nthe same .qetl.transform fold\nthe backfill declares" { class: job; tooltip: "Sidecar job that folds Databento books into eq_orderbook with the backfill's transform"; link: "../services/databento.html" }
 arbitrage1: "arbitrage1\ncrossed levels in the merged book" { class: job; tooltip: "Publishes crossed levels found in the merged superbook"; link: "../services/superbook.html" }
@@ -184,6 +186,7 @@ fxfeed1 -> quote
 fxorderbookfeed1 -> fx_orderbook
 widefeed1 -> wide_orderbook
 fxtradesfeed1 -> trades
+booklevelsmock1 -> book_levels
 cryptomock1 -> crypto_book
 cryptomock1 -> crypto_trades: "one message per fill,\nthe recorder's wire shape"
 cryptomock1 -> crypto_public_trades: "some public trades too"
@@ -219,6 +222,7 @@ fxpositions1 -> config_change: "a limit change" { style.stroke-dash: 4 }
 quote -> marketdata1: "one shape in"
 fx_orderbook -> marketdata1: "another"
 crypto_book -> marketdata1: "and crypto"
+book_levels -> marketdata1: "and an LP's levels"
 marketdata1 -> market_data: "one shape out"
 
 market_data -> superbook1: "subscribe, FX only"

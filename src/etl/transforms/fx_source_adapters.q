@@ -39,8 +39,8 @@
 / not add them up as one ladder: superbook marks a level of a source declared
 / `full_amount in .qetl.venue.ladder_sources as `full and sweeps never mix
 / it with additive levels. A feed with no declaration, or one declared
-/ additive, is refused by name - there is no default. No job runs the adapter
-/ yet: no feed table in the tree carries real book levels to run it over.
+/ additive, is refused by name - there is no default. The adapter is wired: the
+/ plant's book_levels table is a market_data normalizer input (#3581).
 / .
 / Time stays the source's. deal_time and ts become source_time; the plant's
 / receipt `time` is not an input. So the clock is `venue: both adapters stamp
@@ -59,12 +59,11 @@
     venue_code:`symbol$(); exec_type:`symbol$(); side:`symbol$(); price:`float$();
     last_qty:`float$(); cum_qty:`float$())
 
-/ The order book as a feed of levels. side is `bid or `ask, lvl 0 the best, a
+/ The order book as a feed of levels, the plant's book_levels table (plant_tables.q). side is `bid or `ask, lvl 0 the best, a
 / null price (with a null or zero quantity) marks a side the feed has emptied. category
 / `FULL_AMOUNT is liquidity for the whole quoted size; settle `SP and `T2 are
 / spot.
-.qpipe.transform.fx_source_adapters.book_levels:([] ts:`timestamp$(); instrument:`symbol$(); feed:`symbol$(); category:`symbol$();
-    settle:`symbol$(); side:`symbol$(); lvl:`long$(); px:`float$(); qty:`float$())
+.qpipe.transform.fx_source_adapters.book_levels:.qetl.plant.shape `book_levels
 
 / The deal tape's sides, and the one category and the settlement codes the book keeps.
 .qpipe.transform.fx_source_adapters.tape_sides:`B`S
@@ -141,7 +140,7 @@
 / summed or listed twice - book_liquidity's levels adapter's rule (#3199).
 / @private
 .qpipe.transform.fx_source_adapters.ladders:{[levels;snaps;want]
-    rows:select sym:pair, venue:feed, source_time:ts, px, qty from levels where side=want;
+    rows:select sym:pair, venue, source_time:ts, px, qty from levels where side=want;
     rows:0!select last qty by sym, venue, source_time, px from rows;
     / a level whose last row is a withdrawal (zero quantity) is no level: the redelivery decides, then the zeros go
     rows:select from rows where not qty=0f;
@@ -172,10 +171,10 @@
     wanted:.qpipe.transform.fx_source_adapters.book_category;
     spot:.qpipe.transform.fx_source_adapters.spot_codes;
     kept:select from (update pair:pair from batch) where category=wanted, settle in spot, not null pair;
-    feeds:distinct kept`feed;
+    feeds:distinct kept`venue;
     declared:.qetl.venue.ladder_sources feeds;
     if[count bad:feeds where not `full_amount=declared;
-        '"book_levels: feed ",(", " sv string bad)," is not declared full_amount in .qetl.venue.ladder_sources - its levels are quotes for the whole size and must not be summed as depth"];
+        '"book_levels: venue ",(", " sv string bad)," is not declared full_amount in .qetl.venue.ladder_sources - its levels are quotes for the whole size and must not be summed as depth"];
     .qpipe.transform.fx_source_adapters.refuse["book_levels";"with a side other than bid or ask";kept`side;not kept[`side] in `bid`ask];
     .qpipe.transform.fx_source_adapters.refuse["book_levels";"with a negative quantity";kept`qty;(not null kept`qty) & kept[`qty]<0f];
     marker:null[kept`px] & (null[kept`qty] | 0f>=kept`qty);
@@ -185,7 +184,7 @@
     / a zero-quantity level is a withdrawn one (book_levels): priced or not, it is no liquidity and no top of book
     levels:select from kept where not marker;
     if[0=count kept; :0#.qpipe.transform.fx_source_adapters.market_data];
-    snaps:0!select by sym:pair, venue:feed, source_time:ts from kept;
+    snaps:0!select by sym:pair, venue, source_time:ts from kept;
     n:count snaps;
     bids:.qpipe.transform.fx_source_adapters.ladders[levels;snaps;`bid];
     asks:.qpipe.transform.fx_source_adapters.ladders[levels;snaps;`ask];
@@ -226,8 +225,8 @@
     .qpipe.transform.fx_source_adapters.market_data;
     .qpipe.transform.fx_source_adapters.from_book_levels;
     enlist `inputs`expected!(
-        (enlist `book_levels)!enlist ([] ts:9#2026.09.17D10:00:00;
-            instrument:(8#`$"EUR/USD"),`AAPL; feed:`LPA`LPA`LPA`LPA`LPA`LPA`LPB`LPB`LPA;
+        (enlist `book_levels)!enlist ([] time:9#2026.09.17D10:00:01; ts:9#2026.09.17D10:00:00;
+            instrument:(8#`$"EUR/USD"),`AAPL; venue:`LPA`LPA`LPA`LPA`LPA`LPA`LPB`LPB`LPA;
             category:`FULL_AMOUNT`FULL_AMOUNT`FULL_AMOUNT`FULL_AMOUNT`PARTIAL`FULL_AMOUNT`FULL_AMOUNT`FULL_AMOUNT`FULL_AMOUNT;
             settle:`SP`SP`SP`SP`SP`1W`T2`T2`SP;
             side:`bid`ask`bid`ask`bid`ask`bid`ask`bid; lvl:1 1 0 0 0 0 0 0 0;

@@ -148,10 +148,14 @@ NEEDS_LARGER_LICENCE: dict[str, str] = {
 #: subscriber's, not the table's: any other process reading `trades` in crypto
 #: would never receive a row, so it pulls the table's producer in (MODSCAF3-17).
 _NO_FX = "the FX source of a normalizer the crypto chain reads; crypto has no FX feed"
+_NO_LP = "an LP's book levels, from a site's gateway or booklevelsmock1; crypto has no LP feed"
 PROFILE_UNFED_INPUTS: dict[str, dict[str, dict[str, str]]] = {
     "crypto": {
         "executions1": dict.fromkeys(("trades", "orders"), _NO_FX),
-        "marketdata1": dict.fromkeys(("quote", "fx_orderbook"), _NO_FX),
+        "marketdata1": {
+            **dict.fromkeys(("quote", "fx_orderbook"), _NO_FX),
+            "book_levels": _NO_LP,
+        },
     },
 }
 
