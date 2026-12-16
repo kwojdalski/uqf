@@ -70,6 +70,21 @@ MaxReadSpanOpt = Annotated[
     ),
 ]
 
+#: How long one bounded run may take (#3601): q looks between windows, never inside one, and
+#: past the limit the run ends failed, or completed with clipped_to set when the worker
+#: declares on_max_duration complete (src/etl/core/bounded_stop.q).
+MaxDurationOpt = Annotated[
+    str | None,
+    q_timespan(
+        "--max-duration",
+        help="For this run: end it at the first window boundary past this DURATION, over the "
+        "worker's declared max_duration. The run ends failed - or completed with clipped_to set, "
+        "for a worker that declares on_max_duration complete - and a re-run plans what is left. "
+        "A window already running is never cut; the status file's deadline says when a run that "
+        "hangs is late",
+    ),
+]
+
 #: How many days either side of a window a markout run reads, over its source's declared
 #: date_skew (#3471): the way to reach a fill the plant received later than that.
 DateSkewOpt = Annotated[

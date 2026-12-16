@@ -226,6 +226,17 @@
     .qunit.assertEquals[u`fill_id;(enlist "u";enlist "n";enlist "z");"named by identity"];
     .qunit.assertEquals[count .qpipe.transform.markout_core.score[dom;sp;e;0#.qpipe.transform.markout_core.market_data_in];0;"and produce no rows"]};
 
+.qt.qpipe.transform.markout_core.test_each_exclusion_reason_is_counted_as_an_item_of_the_job:{[tc]
+    dom:.qt.qpipe.transform.markout_core.domain[];
+    sp:.qpipe.transform.markout_core.validate[dom;.qt.qpipe.transform.markout_core.sp[()!()]];
+    e:raze (.qt.qpipe.transform.markout_core.fill[`ACME;1;1f;50f;`u;`unknown];.qt.qpipe.transform.markout_core.fill[`ACME;1;1f;50f;`n;`];.qt.qpipe.transform.markout_core.fill[`ACME;1;1f;50f;`z;`venue]);
+    saved:.qetl.metrics.state;
+    delete from `.qetl.metrics.state;
+    .qetl.log.with_context[enlist[`worker]!enlist `eg_markout;.qpipe.transform.markout_core.score;(dom;sp;e;0#.qpipe.transform.markout_core.market_data_in)];
+    got:select job,item,total from .qetl.metrics.state where name=`markout_excluded;
+    `.qetl.metrics.state set saved;
+    .qunit.assertEquals[got;([] job:enlist `eg_markout; item:enlist `no_clock; total:enlist 2f);"two fills with no clock, under the job's name, item = reason"]};
+
 / --- statuses and money -----------------------------------------------------------
 
 .qt.qpipe.transform.markout_core.test_a_quote_currency_without_a_rate_is_no_rate_but_keeps_the_price_measures:{[tc]

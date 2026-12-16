@@ -19,7 +19,7 @@ import os
 import re
 import socket
 import subprocess
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -191,6 +191,57 @@ def test_a_success_clipped_short_of_range_to_exits_non_zero(
     )
     assert (state_, code) == (state, want)
     assert ("the rest of the range is not covered" in error) is bool(want)
+
+
+def _running_file(tmp_path, monkeypatch, deadline):
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    name = f"{q_facts.STATUS_FILE_PREFIX}w1{q_facts.STATUS_FILE_SUFFIX}"
+    (tmp_path / name).write_text(
+        json.dumps(
+            {
+                "state": "running",
+                "instance_id": "w1",
+                "source_version": "v1",
+                "range_from": "2026-09-13T00:00:00.000000000",
+                "range_to": "2026-09-15T00:00:00.000000000",
+                "updated_at": "2026-10-04T12:00:05.000000000",
+                "pid": 0,
+                "host": "elsewhere.example",
+                "error": "",
+                "deadline": deadline,
+            }
+        )
+    )
+
+
+def test_a_run_still_running_past_its_deadline_is_reported_not_waited_for(tmp_path, monkeypatch):
+    """q looks at max_duration between windows, so a run stuck inside one never ends
+    itself: its file says `running for good. The wait reports it, non-zero, and kills
+    nothing (#3601)."""
+    _running_file(tmp_path, monkeypatch, "2026-10-04T12:30:00.000000000")
+    state, code, error = backfill_wait.wait_for_outcome(
+        default_paths(), "w1", "v1", FROM, TO, LAUNCH, sleep=lambda _: None,
+        now=lambda: LAUNCH + timedelta(hours=2),
+    )  # fmt: skip
+    assert (state, code) == ("past_deadline", 1)
+    assert "past its deadline 2026-10-04T12:30:00.000000000" in error
+
+
+@pytest.mark.parametrize("deadline", ["2026-10-04T14:00:00.000000000", ""])
+def test_a_run_before_its_deadline_or_with_none_is_waited_for(tmp_path, monkeypatch, deadline):
+    _running_file(tmp_path, monkeypatch, deadline)
+
+    class Waited(Exception):
+        pass
+
+    def sleep(_):
+        raise Waited
+
+    with pytest.raises(Waited):
+        backfill_wait.wait_for_outcome(
+            default_paths(), "w1", "v1", FROM, TO, LAUNCH, sleep=sleep,
+            now=lambda: LAUNCH + timedelta(minutes=5),
+        )  # fmt: skip
 
 
 def test_a_file_on_this_host_whose_process_is_gone_is_abandoned(tmp_path, monkeypatch):

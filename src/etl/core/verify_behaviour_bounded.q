@@ -51,12 +51,12 @@
 .qetl.verify.retry_trials:{[w;f;t]
     clean:.qetl.job.bounded.fetch[w;f;t];
     `.qetl.verify.faults set 0;
-    `.qetl.source.fetch_window set {[src;h;a;b]
+    .qetl.source.replace_fetch_window {[src;h;a;b]
         `.qetl.verify.faults set 1+.qetl.verify.faults;
         if[.qetl.verify.faults=1; '"connection refused (injected)"];
         .qetl.verify.real_fetch[src;h;a;b]};
     flaky:.qetl.job.bounded.fetch[w;f;t];
-    `.qetl.source.fetch_window set {[src;h;a;b] '"schema mismatch (injected)"};
+    .qetl.source.replace_fetch_window {[src;h;a;b] '"schema mismatch (injected)"};
     broken:.qetl.job.bounded.fetch[w;f;t];
     (clean;flaky;broken;1b)}
 
@@ -75,7 +75,7 @@
     if[count why; :`status`reason`evidence!(`UNVERIFIED;why;"")];
     `.qetl.verify.real_fetch set .qetl.source.fetch_window;
     r:.[.qetl.verify.retry_trials;(worker;range_from;range_to);{[e] (`failed;e)}];
-    `.qetl.source.fetch_window set .qetl.verify.real_fetch;
+    .qetl.source.replace_fetch_window .qetl.verify.real_fetch;
     if[(0h=type r) and `failed~first r; :.qetl.verify.did_not_complete last r];
     c:r 0; f:r 1; b:r 2;
     ev:"transient: ",string[f`state]," after ",string[f`attempts]," attempt(s); data error: ",string[b`state]," (",string[b`kind],") after ",string[b`attempts];
@@ -138,16 +138,15 @@
 .qetl.verify.coverage_trials:{[worker;range_from;range_to]
     ns:(.qetl.job.bounded.def worker)`ns;
     spec:`source_version`range_from`range_to!(`verify;range_from;range_to);
-    saved:.qetl.io.default;
     fx:getenv`UQF_FIXTURE_WRITES;
     / the sandbox is the one place a fixture's rows may be written; a string,
     / not the char atom "1", which KDB-X's setenv refuses with 'type (#1891)
     setenv[`UQF_FIXTURE_WRITES;enlist"1"];
-    `.qetl.io.default set .qetl.io.memory;
+    saved:.qetl.io.use_default .qetl.io.memory;
     pass:{[ns;spec] (get ` sv ns,`init) spec; r:(get ` sv ns,`run)[]; (get ` sv ns,`cleanup)[]; r};
     r1:.[pass;(ns;spec);{[e] (`failed;e)}];
     r2:.[pass;(ns;spec);{[e] (`failed;e)}];
-    `.qetl.io.default set saved;
+    .qetl.io.use_default saved;
     setenv[`UQF_FIXTURE_WRITES;fx];
     (r1;r2;count select from .qetl.coverage.ledger[] where superseded_at=.qetl.coverage.still_current;1b)}
 

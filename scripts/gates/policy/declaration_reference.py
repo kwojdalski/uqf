@@ -57,7 +57,7 @@ CORE = Path("src/etl/core")
 BLOCKS: dict[str, tuple[str, tuple[str, ...], frozenset[str]]] = {
     "## Source": ("source_*.q", ("required_declarations", "optional_declarations"), frozenset()),
     "## Transform": ("transform.q", ("required_keys",), frozenset()),
-    "## Bounded worker": ("bounded_worker.q", ("required_cfg", "optional_cfg"), frozenset()),
+    "## Bounded worker": ("bounded_define.q", ("required_cfg", "optional_cfg"), frozenset()),
     # `ns` is in the list because register stamps it before checking; a job
     # never writes it, and the page says so in prose.
     "## Streaming job": (

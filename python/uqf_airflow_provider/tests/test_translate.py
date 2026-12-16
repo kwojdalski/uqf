@@ -6,12 +6,13 @@ Airflow-owned concept (retry count, queue position, timeout, concurrency).
 from __future__ import annotations
 
 import dataclasses
+from datetime import UTC, datetime
 
 import pytest
 
 from uqf_airflow_provider.q_facts import STATUS_FIELDS, STATUS_STATES
 from uqf_airflow_provider.status_reader import WorkerStatus
-from uqf_airflow_provider.translate import PokeOutcome, failure_reason, translate
+from uqf_airflow_provider.translate import PokeOutcome, failure_reason, past_deadline, translate
 
 AIRFLOW_OWNED_FIELDS = {"retries", "try_number", "timeout", "concurrency", "queue"}
 
@@ -87,7 +88,11 @@ def test_the_outcome_is_the_state_alone(state):
     consulted the host or pid would be inventing a fact the state does not
     carry (#3194)."""
     base = make_status(state, error="boom")
-    others = {f.name for f in dataclasses.fields(WorkerStatus)} - {"state", "clipped_to"}
+    others = {f.name for f in dataclasses.fields(WorkerStatus)} - {
+        "state",
+        "clipped_to",
+        "deadline",
+    }  # the deadline is the sensor's, `past_deadline`
     assert others == set(_OTHER_VALUES), "a new WorkerStatus field needs a second value here"
     for name, value in _OTHER_VALUES.items():
         changed = dataclasses.replace(base, **{name: value})
@@ -124,3 +129,16 @@ def test_worker_status_dataclass_exposes_no_airflow_owned_field():
     assert field_names.isdisjoint(AIRFLOW_OWNED_FIELDS)
     # and positively: every field is a key q writes (`.qetl.status.fields`)
     assert field_names <= set(STATUS_FIELDS), field_names - set(STATUS_FIELDS)
+
+
+def test_past_deadline_is_a_run_that_has_not_ended_after_its_deadline():
+    """`translate` leaves the deadline to the sensor, which reports a run still going after it
+    (#3601); a finished run, one with no deadline, or one before it, is never late."""
+    now = datetime(2026, 9, 15, 12, 0, tzinfo=UTC)
+    late = "2026-09-15T11:00:00.000000000"
+    soon = "2026-09-15T13:00:00.000000000"
+    running = make_status("running")
+    assert past_deadline(dataclasses.replace(running, deadline=late), now)
+    assert not past_deadline(dataclasses.replace(running, deadline=soon), now)
+    assert not past_deadline(dataclasses.replace(running, deadline=""), now)
+    assert not past_deadline(dataclasses.replace(make_status("completed"), deadline=late), now)

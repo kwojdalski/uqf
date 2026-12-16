@@ -135,7 +135,7 @@
     .qt.qetl.io.claims.clear[];
     r:.qt.qetl.io.claims.root;
     p:.qetl.io.hdb_sym_lock r;
-    .qetl.job.bounded.state.take_lock_at[p;0D;.qt.qetl.io.claims.other[]];
+    .qetl.job.bounded.state.take_lock_file[p;0D;.qt.qetl.io.claims.other[]];
     got:@[.qetl.io.exclusive_take[r;;.z.i];0D00:00:00.2;{x}];
     .qunit.assertTrue[got like "hdb sym mutex: could not take*";"a WDB mid-savedown holds an exclusive take off, the refusal naming the sym mutex"];
     .qunit.assertTrue[0<count got ss "within 0D00:00:00.200000000 (shared with the root lock and the claims) - held by pid ";"and the whole wait, not what was left of it"];
@@ -169,8 +169,8 @@
     .qunit.assertEquals[(k .qetl.io.hdb_lock r;k .qetl.io.hdb_sym_lock r;k "/tmp/etl_coverage.lock");("hdb root lock";"hdb sym mutex";"ledger lock");"the coordinator's paths and any other"];
     / each taken by a live holder, then asked for with no wait
     ledger:(first system"pwd"),"/build/test-claims/kind_probe.lock";
-    {.qetl.job.bounded.state.take_lock_at[x;0D;y]}[;other] each (.qetl.io.hdb_lock r;.qetl.io.hdb_sym_lock r;ledger);
-    refused:{@[{.qetl.job.bounded.state.take_lock_at[x;0D;.z.i]; ""};x;{x}]} each (.qetl.io.hdb_lock r;.qetl.io.hdb_sym_lock r;ledger);
+    {.qetl.job.bounded.state.take_lock_file[x;0D;y]}[;other] each (.qetl.io.hdb_lock r;.qetl.io.hdb_sym_lock r;ledger);
+    refused:{@[{.qetl.job.bounded.state.take_lock_file[x;0D;.z.i]; ""};x;{x}]} each (.qetl.io.hdb_lock r;.qetl.io.hdb_sym_lock r;ledger);
     .qetl.job.bounded.state.rm_lock each (.qetl.io.hdb_lock r;.qetl.io.hdb_sym_lock r;ledger);
     .qunit.assertEquals[{x like y} ' [refused;("hdb root lock: could not take the lock within*";"hdb sym mutex: could not take the lock within*";"ledger lock: could not take the lock within*")];111b;"the root lock, the sym mutex and a ledger's mutex each say which they are"];
     / and a claim's own refusal, a third thing
@@ -186,12 +186,12 @@
     r:.qt.qetl.io.claims.root;
     g:.qetl.io.hdb_lock r;
     / a take slow enough to be broken as stale: another live process has the root lock now
-    .qetl.job.bounded.state.take_lock_at[g;0D;.qt.qetl.io.claims.other[]];
+    .qetl.job.bounded.state.take_lock_file[g;0D;.qt.qetl.io.claims.other[]];
     .qetl.io.gate_give[g;.z.i];
     .qunit.assertTrue[not ()~key hsym `$g;"another process's root lock is left in place"];
     .qetl.job.bounded.state.rm_lock g;
     .qunit.assertEquals[.qetl.io.gate_give[g;.z.i];0b;"a gate already gone is not an error"];
-    .qetl.job.bounded.state.take_lock_at[g;0D;.z.i];
+    .qetl.job.bounded.state.take_lock_file[g;0D;.z.i];
     .qunit.assertEquals[.qetl.io.gate_give[g;.z.i];1b;"its own is removed"];
     .qunit.assertTrue[()~key hsym `$g;"leaving nothing"]};
 
@@ -227,7 +227,7 @@
     r:.qt.qetl.io.claims.root;
     / another writer is mid-enumeration: its sym mutex, held by a live pid
     p:.qetl.io.hdb_sym_lock r;
-    .qetl.job.bounded.state.take_lock_at[p;0D;.qt.qetl.io.claims.other[]];
+    .qetl.job.bounded.state.take_lock_file[p;0D;.qt.qetl.io.claims.other[]];
     saved:.qetl.io.hdb_lock_wait;
     .qetl.io.hdb_lock_wait:0D00:00:00.2;
     m:.qetl.io.hdb[r;`deal_time];
@@ -246,7 +246,7 @@
     r:.qt.qetl.io.claims.root;
     g:.qetl.io.hdb_lock r;
     got:.qetl.io.claimed[r;`$"ptrades/*";{[r;g]
-        .qetl.job.bounded.state.take_lock_at[g;0D;.qt.qetl.io.claims.other[]];
+        .qetl.job.bounded.state.take_lock_file[g;0D;.qt.qetl.io.claims.other[]];
         .qetl.io.sym_locked[r;{x};enlist `done]}[r];enlist g];
     .qunit.assertEquals[got;`done;"the enumeration is not held off by the root lock"];
     .qetl.job.bounded.state.rm_lock g};

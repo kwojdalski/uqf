@@ -77,6 +77,16 @@ recorded `clipped_to` is judged by its state alone. `uqs job backfill --wait`
 exits 1 on the same file, and the frontend's backfill view counts it as
 `uncovered`.
 
+## A run past its deadline fails
+
+A worker may declare a `max_duration`; q checks it between windows, and the
+status file carries the run's `deadline` (its start plus the limit, `""` for
+none). A run still `running` after its deadline is stuck inside a window, where
+q never looks: the sensor **fails** the task, saying so, and kills nothing. A
+run that reaches the limit between windows ends `failed`, or `completed` with
+`clipped_to` set (`on_max_duration complete`), which fails as above.
+`uqs job backfill --wait` exits 1 on both.
+
 ## What this package refuses to do
 
 It reads only q's side of [the authority

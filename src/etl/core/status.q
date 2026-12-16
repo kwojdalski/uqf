@@ -187,9 +187,12 @@
 / after it (.qetl.job.bounded.plan), "" when it did not. A run that ends `idle or
 / `completed with it set left [clipped_to;range_to) uncovered, so a reader waiting
 / for the range must not take that outcome for the range's (#3317).
+/ deadline: when the run's max_duration passes - its start plus the limit - "" when it has none
+/ (bounded_stop.q, #3601). A reader that finds the state still `running after it reports the run past its
+/ deadline: the run is stuck inside a window, where the limit is never looked at. Nothing kills it.
 .qetl.status.fields:`worker`instance_id`state`source_version`range_from`range_to,
     `cursor`rows_published`rows_fetched`windows_completed`reactions_owed`error`updated_at,
-    `pid`host`pid_space`run_id`mode`clipped_to
+    `pid`host`pid_space`run_id`mode`clipped_to`deadline
 
 / The path of an instance's status file.
 / @param instance_id the process instance, e.g. `crypto_markout1
@@ -237,7 +240,7 @@
 /   says nothing about another)
 / @param progress dict with `cursor`rows_published`windows_completed, and
 /   optionally `reactions_owed - 0 when absent, as on a failure path that
-/   never got as far as counting them - and `clipped_to, 0Np when absent
+/   never got as far as counting them - and `clipped_to and `deadline, 0Np when absent
 / @param err an error string, or "" when there is none
 / @return the path written
 / @throws error if state is unknown, if the range is empty or reversed, if
@@ -277,7 +280,7 @@
              $[`reactions_owed in key progress; progress`reactions_owed; 0];
              err;.z.p;.z.i;string .z.h;.qetl.job.bounded.state.pid_space;$[null run; ""; string run];
              @[{string .qetl.job.bounded.runtime.mode[]};::;{[e] ""}];
-             $[`clipped_to in key progress; progress`clipped_to; 0Np]);
+             $[`clipped_to in key progress; progress`clipped_to; 0Np];$[`deadline in key progress; progress`deadline; 0Np]);
     target:.qetl.status.file_path[instance_id];
     tmp:target,".tmp";
     (hsym `$tmp) 0: enlist .j.j .qetl.status.fields!values_;

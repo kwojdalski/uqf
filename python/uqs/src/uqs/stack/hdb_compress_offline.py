@@ -333,7 +333,7 @@ def totals(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def live_holders(root: Path) -> list[str]:
     """Who holds the root's write lock or a claim on it, provably alive: what
     `--quiesced` refuses to be told over. A holder that is gone leaves its lock
-    or claim behind, and the coordinator breaks it (`take_lock_at`), so a
+    or claim behind, and the coordinator breaks it (`take_lock_file`), so a
     killed run does not block its own recovery. An entry with no readable owner
     is a holder being made, and counts."""
     found = []

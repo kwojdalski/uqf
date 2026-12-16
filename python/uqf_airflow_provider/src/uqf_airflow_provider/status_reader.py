@@ -62,10 +62,10 @@ FIELDS = (
 )
 
 #: Keys q writes that this reader takes when present and reads as "" when not:
-#: a file written before q recorded them (#2986, #3194, #3317) says nothing about
+#: a file written before q recorded them (#2986, #3194, #3317, #3601) says nothing about
 #: its pid space, mode or clip, which `liveness` and the sensor read as "unknown"
 #: - a file with no `clipped_to` is judged by its state alone, as before.
-OPTIONAL_FIELDS = ("pid_space", "mode", "clipped_to")
+OPTIONAL_FIELDS = ("pid_space", "mode", "clipped_to", "deadline")
 
 #: A run in one of these states will not change again -
 #: `.qetl.status.terminal_states`.
@@ -110,6 +110,9 @@ class WorkerStatus:
     #: complete after it, "" when it did not: an `idle`/`completed` run with it
     #: set left [clipped_to, range_to) uncovered (#3317).
     clipped_to: str = ""
+    #: When the run's max_duration passes, "" for a run with no limit: a file still
+    #: `running after it is a run stuck inside a window (#3601).
+    deadline: str = ""
 
     @property
     def terminal(self) -> bool:
@@ -194,6 +197,14 @@ def read_status_file(path: Path) -> WorkerStatus:
             raise MalformedStatusFile(
                 f"{path}: clipped_to must be an ISO-8601 instant or empty, got {clipped_to!r}"
             ) from exc
+    deadline = _text_or_none(raw.get("deadline")) or ""
+    if deadline:
+        try:
+            utc_instant(deadline)
+        except ValueError as exc:
+            raise MalformedStatusFile(
+                f"{path}: deadline must be an ISO-8601 instant or empty, got {deadline!r}"
+            ) from exc
     return WorkerStatus(
         worker=str(raw["worker"]),
         instance_id=str(raw["instance_id"]),
@@ -209,6 +220,7 @@ def read_status_file(path: Path) -> WorkerStatus:
         pid_space=_text_or_none(raw.get("pid_space")) or "",
         mode=_text_or_none(raw.get("mode")) or "",
         clipped_to=clipped_to,
+        deadline=deadline,
     )
 
 

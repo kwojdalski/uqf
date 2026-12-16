@@ -139,9 +139,13 @@ if[not ()~key `:lib/unparse/unparse.q; system "l lib/unparse/unparse.q"];
 \l src/etl/core/bounded_connect.q
 \l src/etl/core/bounded_ready.q
 \l src/etl/core/job_facts.q
+\l src/etl/core/bounded_define.q
 \l src/etl/core/bounded_worker.q
+\l src/etl/core/bounded_window.q
+\l src/etl/core/bounded_run_ledger.q
 \l src/etl/core/bounded_pin.q
 \l src/etl/core/bounded_stop.q
+\l src/etl/core/bounded_metrics.q
 \l src/etl/core/bounded_outputs.q
 \l src/etl/core/twin.q
 \l src/etl/core/bounded_batching.q

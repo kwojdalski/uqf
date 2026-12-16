@@ -121,6 +121,15 @@ class WorkerStatusOut(BaseModel):
         description="where the plan cut the range short because the source is not complete "
         "after it - an idle or completed run with it before range_to left the rest uncovered",
     )
+    deadline: AwareInstant | None = Field(
+        default=None,
+        description="when the run's max_duration passes; empty for a run with no limit",
+    )
+    past_deadline: bool = Field(
+        default=False,
+        description="not terminal and past its deadline - stuck inside a window, where q "
+        "looks at its limit only between windows; nothing stops it automatically",
+    )
     abandoned: bool = Field(
         description="not terminal, and its process is gone - it will never record an outcome"
     )

@@ -17,7 +17,7 @@
 / which on macOS is not .z.h's case), and Python never broke a dead q writer's.
 / Here the lock is q's in every respect - the path is .qetl.io.hdb_lock's, the
 / owner record write_owner's, the wait and the breaking of a dead holder
-/ take_lock_at's.
+/ take_lock_file's.
 / .
 / THE HOLDER IS THE CALLER, NOT THIS q. This process exits as soon as it has
 / the lock, and a lock owned by a dead pid is stale by definition - the next
@@ -31,7 +31,7 @@
 / something is still writing, and the operator is told so. uqs data compress
 / holds the root this way for its reload alone (compress_plan.py) and waits
 / `writer`, as a backfill's writes do; its partitions are claimed by the
-/ compression itself (.qetl.io.claimed). While it waits, take_lock_at's reports go to stderr, one line each,
+/ compression itself (.qetl.io.claimed). While it waits, take_lock_file's reports go to stderr, one line each,
 / prefixed "hdb_lock: ". A dead holder's lock is broken and taken. A refusal names
 / the lock it could not take: "hdb root lock", "hdb claim" (a live claim is in the
 / way) or "hdb sym mutex".

@@ -51,6 +51,7 @@ def write_status_file(directory: Path, instance: str, **overrides) -> Path:
         "run_id": "",
         "mode": "run",
         "clipped_to": "",
+        "deadline": "",
     }
     payload.update(overrides)
     directory.mkdir(parents=True, exist_ok=True)
@@ -184,12 +185,14 @@ def test_pid_space_mode_and_clip_are_read_and_optional(tmp_path):
         pid_space="boot-a/pid:[1]",
         mode="dry_run",
         clipped_to="2026-09-13T12:00:00.000000000",
+        deadline="2026-09-13T13:00:00.000000000",
     )
     status = read_status_file(status_file_path(tmp_path, "new1"))
-    assert (status.pid_space, status.mode, status.clipped_to) == (
+    assert (status.pid_space, status.mode, status.clipped_to, status.deadline) == (
         "boot-a/pid:[1]",
         "dry_run",
         "2026-09-13T12:00:00.000000000",
+        "2026-09-13T13:00:00.000000000",
     )
     path = write_status_file(tmp_path, "old1")
     raw = json.loads(path.read_text())
@@ -197,7 +200,7 @@ def test_pid_space_mode_and_clip_are_read_and_optional(tmp_path):
         del raw[key]
     path.write_text(json.dumps(raw))
     status = read_status_file(path)
-    assert (status.pid_space, status.mode, status.clipped_to) == ("", "", "")
+    assert (status.pid_space, status.mode, status.clipped_to, status.deadline) == ("", "", "", "")
 
 
 def test_every_optional_field_is_one_q_writes():

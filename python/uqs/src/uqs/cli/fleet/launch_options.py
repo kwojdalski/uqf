@@ -177,11 +177,17 @@ def stack_run_options(
     days: list[str] | None = None,
     *,
     fill: tuple[str | None, list[str] | None] = (None, None),
+    max_duration: str | None = None,
 ) -> dict:
     """The per-run options given to a backfill in this stack, by `stack.backfill`'s keyword:
     one dict that `stack_run_refusal` judges and the launch is then handed whole. `fill` is
     `--fill-when` and `--fill-columns` (#3486), the columns split on commas."""
-    given = {"window_order": window_order, "max_read_span": max_read_span, "date_skew": date_skew}
+    given = {
+        "window_order": window_order,
+        "max_read_span": max_read_span,
+        "date_skew": date_skew,
+        "max_duration": max_duration,
+    }
     columns = [c.strip() for v in fill[1] or () for c in v.split(",") if c.strip()]
     return (
         {k: v for k, v in given.items() if v is not None}
@@ -205,6 +211,11 @@ def stack_run_refusal(opts: dict, attachment: str | None) -> UqsUsageError | Non
         return UqsUsageError(
             "--max-read-span is for a backfill run in this stack: --attachment's runner does "
             "not read it, so the cap would not apply"
+        )
+    if "max_duration" in opts:
+        return UqsUsageError(
+            "--max-duration is for a backfill run in this stack: --attachment's runner does not "
+            "read it, so the limit would not apply"
         )
     if opts.get("window_order") == "newest-first":
         return UqsUsageError(

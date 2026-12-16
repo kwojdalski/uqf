@@ -53,7 +53,7 @@ def write_status_file(directory, instance: str, **fields) -> None:
         "reactions_owed": 0, "error": "",
         "updated_at": "2026-11-03T18:00:00.000000000",
         "pid": os.getpid(), "host": socket.gethostname().lower(), "pid_space": "",
-        "run_id": "", "mode": "run", "clipped_to": "",
+        "run_id": "", "mode": "run", "clipped_to": "", "deadline": "",
         **fields,
     }  # fmt: skip
     assert set(payload) == set(status.FIELDS)

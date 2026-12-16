@@ -330,6 +330,7 @@ qetl.io,sym_locked_within,function,4,root wait f args
 qetl.io,touched,table,,
 qetl.io,touched_since,function,1,n
 qetl.io,use_calendar,function,1,text
+qetl.io,use_default,function,1,manager
 qetl.io,use_no_lock,function,1,opts
 qetl.io,watch_eod,function,2,root wdb_dir
 qetl.io,without_superseded,function,3,existing batch opts
@@ -409,6 +410,7 @@ qetl.job.bounded,conflict,dict,,
 qetl.job.bounded,connect_error,function,2,source e
 qetl.job.bounded,dataset_columns,function,1,d
 qetl.job.bounded,days,dict,,
+qetl.job.bounded,deadline,dict,,
 qetl.job.bounded,def,function,1,worker
 qetl.job.bounded,default_version,function,1,worker
 qetl.job.bounded,define,function,2,worker decl
@@ -422,6 +424,7 @@ qetl.job.bounded,init,function,2,worker run_spec
 qetl.job.bounded,init_body,function,2,worker run_spec
 qetl.job.bounded,initial_state,dict,,
 qetl.job.bounded,max_read_span_from_flags,function,1,opts
+qetl.job.bounded,metrics,dict,,
 qetl.job.bounded,namespace,function,1,worker
 qetl.job.bounded,no_failures,function,1,
 qetl.job.bounded,on_conflict,function,1,worker
@@ -486,7 +489,21 @@ qetl.job.bounded.days,seen,dict,,
 qetl.job.bounded.days,use,function,2,worker opts
 qetl.job.bounded.days,why,function,3,worker windows progress
 qetl.job.bounded.days,with_range,function,1,opts
+qetl.job.bounded.deadline,clip,function,3,worker windows done
+qetl.job.bounded.deadline,declared,function,2,who decl
+qetl.job.bounded.deadline,limit,function,1,worker
+qetl.job.bounded.deadline,now,function,1,
+qetl.job.bounded.deadline,outcomes,value,,
+qetl.job.bounded.deadline,parse,function,2,who text
+qetl.job.bounded.deadline,passed,function,1,worker
+qetl.job.bounded.deadline,start,function,1,worker
+qetl.job.bounded.deadline,use,function,2,who opts
+qetl.job.bounded.deadline,why,function,3,limit progress planned
 qetl.job.bounded.empty,why,function,3,worker p mode
+qetl.job.bounded.metrics,after,function,3,worker p ok
+qetl.job.bounded.metrics,counters,value,,
+qetl.job.bounded.metrics,publish,function,3,worker p final
+qetl.job.bounded.metrics,seen,dict,,
 qetl.job.bounded.once,conclude,function,2,ctx result
 qetl.job.bounded.once,limit,function,2,worker windows
 qetl.job.bounded.once,no_work_reason,function,1,worker
@@ -571,11 +588,11 @@ qetl.job.bounded.state,read_owner,function,1,path
 qetl.job.bounded.state,register,function,2,worker ns
 qetl.job.bounded.state,registered,function,1,
 qetl.job.bounded.state,release_lock,function,1,worker
-qetl.job.bounded.state,release_lock_at,function,2,path pid
+qetl.job.bounded.state,release_lock_file,function,2,path pid
 qetl.job.bounded.state,require_types,function,3,name got want
 qetl.job.bounded.state,save_checkpoint,function,3,worker spec cursor
 qetl.job.bounded.state,shell_word,function,1,path
-qetl.job.bounded.state,take_lock_at,function,3,path wait pid
+qetl.job.bounded.state,take_lock_file,function,3,path wait pid
 qetl.job.bounded.state,with_file_lock,function,3,name f args
 qetl.job.bounded.state,with_lock_within,function,4,path wait f args
 qetl.job.bounded.state,write_owner,function,1,path
@@ -963,10 +980,13 @@ qetl.mapped.win,pairs,function,5,o parts syms venues clock
 qetl.mapped.win,reduce,function,5,method tau rows t0 t1
 qetl.mapped.win,rows_read,value,,
 qetl.mapped.win,windows,function,1,arg
+qetl.metrics,count_items,function,2,nm items
 qetl.metrics,declared,dict,,
 qetl.metrics,flush,function,1,
 qetl.metrics,gauge,function,3,jb nm v
+qetl.metrics,gauge_item,function,4,jb nm it v
 qetl.metrics,inc,function,3,jb nm n
+qetl.metrics,inc_item,function,4,jb nm it n
 qetl.metrics,period,value,,
 qetl.metrics,run_id,value,,
 qetl.metrics,sink,value,,
@@ -1570,6 +1590,7 @@ qetl.source,reference_read,function,1,source
 qetl.source,refuse_fixture,function,2,who source
 qetl.source,refuse_fixture_writes,function,2,who source
 qetl.source,register_transport,function,2,name decl
+qetl.source,replace_fetch_window,function,1,read
 qetl.source,require_credentials,function,1,source
 qetl.source,require_form,function,2,source cred
 qetl.source,require_zone_table,function,1,tz
@@ -2491,6 +2512,7 @@ qpipe.job.crypto_trade_markout,score_ready,projection,1,now
 qpipe.job.demo_deals_backfill,checkpoint,function,1,cursor
 qpipe.job.demo_deals_backfill,cleanup,function,1,
 qpipe.job.demo_deals_backfill,clipped_to,value,,
+qpipe.job.demo_deals_backfill,deadline,value,,
 qpipe.job.demo_deals_backfill,fetch,function,2,range_from range_to
 qpipe.job.demo_deals_backfill,handle,value,,
 qpipe.job.demo_deals_backfill,init,function,1,run_spec
@@ -2517,6 +2539,7 @@ qpipe.job.demo_deals_feed,start_cursor,function,1,instant
 qpipe.job.demo_events_backfill,checkpoint,function,1,cursor
 qpipe.job.demo_events_backfill,cleanup,function,1,
 qpipe.job.demo_events_backfill,clipped_to,value,,
+qpipe.job.demo_events_backfill,deadline,value,,
 qpipe.job.demo_events_backfill,facts,function,1,batch
 qpipe.job.demo_events_backfill,fetch,function,2,range_from range_to
 qpipe.job.demo_events_backfill,handle,value,,
@@ -2582,6 +2605,7 @@ qpipe.job.dropcopy_synth,topic,value,,
 qpipe.job.duckdb_deals_backfill,checkpoint,function,1,cursor
 qpipe.job.duckdb_deals_backfill,cleanup,function,1,
 qpipe.job.duckdb_deals_backfill,clipped_to,value,,
+qpipe.job.duckdb_deals_backfill,deadline,value,,
 qpipe.job.duckdb_deals_backfill,facts,function,1,batch
 qpipe.job.duckdb_deals_backfill,fetch,function,2,range_from range_to
 qpipe.job.duckdb_deals_backfill,handle,value,,
@@ -2602,6 +2626,7 @@ qpipe.job.duckdb_deals_backfill,spec,function,1,
 qpipe.job.eq_fills_backfill,checkpoint,function,1,cursor
 qpipe.job.eq_fills_backfill,cleanup,function,1,
 qpipe.job.eq_fills_backfill,clipped_to,value,,
+qpipe.job.eq_fills_backfill,deadline,value,,
 qpipe.job.eq_fills_backfill,facts,function,1,batch
 qpipe.job.eq_fills_backfill,fetch,function,2,range_from range_to
 qpipe.job.eq_fills_backfill,handle,value,,
@@ -2806,6 +2831,7 @@ qpipe.job.fx_trades_feed,spot,value,,
 qpipe.job.hdb_book_liquidity_1m_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_book_liquidity_1m_backfill,cleanup,function,1,
 qpipe.job.hdb_book_liquidity_1m_backfill,clipped_to,value,,
+qpipe.job.hdb_book_liquidity_1m_backfill,deadline,value,,
 qpipe.job.hdb_book_liquidity_1m_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_book_liquidity_1m_backfill,handle,value,,
 qpipe.job.hdb_book_liquidity_1m_backfill,init,function,1,run_spec
@@ -2826,6 +2852,7 @@ qpipe.job.hdb_book_liquidity_1m_backfill,spec,function,1,
 qpipe.job.hdb_crypto_book_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_crypto_book_backfill,cleanup,function,1,
 qpipe.job.hdb_crypto_book_backfill,clipped_to,value,,
+qpipe.job.hdb_crypto_book_backfill,deadline,value,,
 qpipe.job.hdb_crypto_book_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_crypto_book_backfill,handle,value,,
 qpipe.job.hdb_crypto_book_backfill,init,function,1,run_spec
@@ -2846,6 +2873,7 @@ qpipe.job.hdb_crypto_book_backfill,spec,function,1,
 qpipe.job.hdb_crypto_markout_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_crypto_markout_backfill,cleanup,function,1,
 qpipe.job.hdb_crypto_markout_backfill,clipped_to,value,,
+qpipe.job.hdb_crypto_markout_backfill,deadline,value,,
 qpipe.job.hdb_crypto_markout_backfill,facts,function,1,batch
 qpipe.job.hdb_crypto_markout_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_crypto_markout_backfill,handle,value,,
@@ -2866,6 +2894,7 @@ qpipe.job.hdb_crypto_markout_backfill,spec,function,1,
 qpipe.job.hdb_crypto_trade_markout_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_crypto_trade_markout_backfill,cleanup,function,1,
 qpipe.job.hdb_crypto_trade_markout_backfill,clipped_to,value,,
+qpipe.job.hdb_crypto_trade_markout_backfill,deadline,value,,
 qpipe.job.hdb_crypto_trade_markout_backfill,facts,function,1,batch
 qpipe.job.hdb_crypto_trade_markout_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_crypto_trade_markout_backfill,handle,value,,
@@ -2886,6 +2915,7 @@ qpipe.job.hdb_crypto_trade_markout_backfill,spec,function,1,
 qpipe.job.hdb_eq_markout_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_eq_markout_backfill,cleanup,function,1,
 qpipe.job.hdb_eq_markout_backfill,clipped_to,value,,
+qpipe.job.hdb_eq_markout_backfill,deadline,value,,
 qpipe.job.hdb_eq_markout_backfill,facts,function,1,batch
 qpipe.job.hdb_eq_markout_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_eq_markout_backfill,handle,value,,
@@ -2907,6 +2937,7 @@ qpipe.job.hdb_exec_bars_backfill,bars,function,1,fill_rows
 qpipe.job.hdb_exec_bars_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_exec_bars_backfill,cleanup,function,1,
 qpipe.job.hdb_exec_bars_backfill,clipped_to,value,,
+qpipe.job.hdb_exec_bars_backfill,deadline,value,,
 qpipe.job.hdb_exec_bars_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_exec_bars_backfill,handle,value,,
 qpipe.job.hdb_exec_bars_backfill,init,function,1,run_spec
@@ -2926,6 +2957,7 @@ qpipe.job.hdb_exec_bars_backfill,spec,function,1,
 qpipe.job.hdb_exec_benchmark_fills_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_exec_benchmark_fills_backfill,cleanup,function,1,
 qpipe.job.hdb_exec_benchmark_fills_backfill,clipped_to,value,,
+qpipe.job.hdb_exec_benchmark_fills_backfill,deadline,value,,
 qpipe.job.hdb_exec_benchmark_fills_backfill,facts,function,1,batch
 qpipe.job.hdb_exec_benchmark_fills_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_exec_benchmark_fills_backfill,handle,value,,
@@ -2949,6 +2981,7 @@ qpipe.job.hdb_exec_benchmark_fit_backfill,check,function,1,batch
 qpipe.job.hdb_exec_benchmark_fit_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_exec_benchmark_fit_backfill,cleanup,function,1,
 qpipe.job.hdb_exec_benchmark_fit_backfill,clipped_to,value,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,deadline,value,,
 qpipe.job.hdb_exec_benchmark_fit_backfill,facts,function,1,batch
 qpipe.job.hdb_exec_benchmark_fit_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_exec_benchmark_fit_backfill,fits,function,5,executions history_before fill_orders market_data declared
@@ -2973,6 +3006,7 @@ qpipe.job.hdb_exec_benchmark_fit_backfill,width,value,,
 qpipe.job.hdb_exec_benchmark_trades_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_exec_benchmark_trades_backfill,cleanup,function,1,
 qpipe.job.hdb_exec_benchmark_trades_backfill,clipped_to,value,,
+qpipe.job.hdb_exec_benchmark_trades_backfill,deadline,value,,
 qpipe.job.hdb_exec_benchmark_trades_backfill,facts,function,1,batch
 qpipe.job.hdb_exec_benchmark_trades_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_exec_benchmark_trades_backfill,handle,value,,
@@ -2995,6 +3029,7 @@ qpipe.job.hdb_exec_benchmark_trades_backfill,width,value,,
 qpipe.job.hdb_executions_rebuild_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_executions_rebuild_backfill,cleanup,function,1,
 qpipe.job.hdb_executions_rebuild_backfill,clipped_to,value,,
+qpipe.job.hdb_executions_rebuild_backfill,deadline,value,,
 qpipe.job.hdb_executions_rebuild_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_executions_rebuild_backfill,handle,value,,
 qpipe.job.hdb_executions_rebuild_backfill,init,function,1,run_spec
@@ -3014,6 +3049,7 @@ qpipe.job.hdb_executions_rebuild_backfill,spec,function,1,
 qpipe.job.hdb_flow_segment_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_flow_segment_backfill,cleanup,function,1,
 qpipe.job.hdb_flow_segment_backfill,clipped_to,value,,
+qpipe.job.hdb_flow_segment_backfill,deadline,value,,
 qpipe.job.hdb_flow_segment_backfill,example_inputs,function,1,
 qpipe.job.hdb_flow_segment_backfill,example_rows,function,1,
 qpipe.job.hdb_flow_segment_backfill,example_window,table,,
@@ -3039,6 +3075,7 @@ qpipe.job.hdb_flow_segment_backfill,spec,function,1,
 qpipe.job.hdb_flow_segment_stats_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_flow_segment_stats_backfill,cleanup,function,1,
 qpipe.job.hdb_flow_segment_stats_backfill,clipped_to,value,,
+qpipe.job.hdb_flow_segment_stats_backfill,deadline,value,,
 qpipe.job.hdb_flow_segment_stats_backfill,facts,function,1,batch
 qpipe.job.hdb_flow_segment_stats_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_flow_segment_stats_backfill,handle,value,,
@@ -3058,6 +3095,7 @@ qpipe.job.hdb_flow_segment_stats_backfill,spec,function,1,
 qpipe.job.hdb_fx_markout_wide_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_fx_markout_wide_backfill,cleanup,function,1,
 qpipe.job.hdb_fx_markout_wide_backfill,clipped_to,value,,
+qpipe.job.hdb_fx_markout_wide_backfill,deadline,value,,
 qpipe.job.hdb_fx_markout_wide_backfill,facts,function,1,batch
 qpipe.job.hdb_fx_markout_wide_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_fx_markout_wide_backfill,handle,value,,
@@ -3078,6 +3116,7 @@ qpipe.job.hdb_fx_markout_wide_backfill,spec,function,1,
 qpipe.job.hdb_fx_markouts_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_fx_markouts_backfill,cleanup,function,1,
 qpipe.job.hdb_fx_markouts_backfill,clipped_to,value,,
+qpipe.job.hdb_fx_markouts_backfill,deadline,value,,
 qpipe.job.hdb_fx_markouts_backfill,facts,function,1,batch
 qpipe.job.hdb_fx_markouts_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_fx_markouts_backfill,handle,value,,
@@ -3098,6 +3137,7 @@ qpipe.job.hdb_fx_markouts_backfill,spec,function,1,
 qpipe.job.hdb_market_data_rebuild_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_market_data_rebuild_backfill,cleanup,function,1,
 qpipe.job.hdb_market_data_rebuild_backfill,clipped_to,value,,
+qpipe.job.hdb_market_data_rebuild_backfill,deadline,value,,
 qpipe.job.hdb_market_data_rebuild_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_market_data_rebuild_backfill,handle,value,,
 qpipe.job.hdb_market_data_rebuild_backfill,init,function,1,run_spec
@@ -3117,6 +3157,7 @@ qpipe.job.hdb_market_data_rebuild_backfill,spec,function,1,
 qpipe.job.hdb_order_events_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_order_events_backfill,cleanup,function,1,
 qpipe.job.hdb_order_events_backfill,clipped_to,value,,
+qpipe.job.hdb_order_events_backfill,deadline,value,,
 qpipe.job.hdb_order_events_backfill,facts,function,1,batch
 qpipe.job.hdb_order_events_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_order_events_backfill,handle,value,,
@@ -3138,6 +3179,7 @@ qpipe.job.hdb_order_latency_events_backfill,bars,function,1,reports
 qpipe.job.hdb_order_latency_events_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_order_latency_events_backfill,cleanup,function,1,
 qpipe.job.hdb_order_latency_events_backfill,clipped_to,value,,
+qpipe.job.hdb_order_latency_events_backfill,deadline,value,,
 qpipe.job.hdb_order_latency_events_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_order_latency_events_backfill,handle,value,,
 qpipe.job.hdb_order_latency_events_backfill,init,function,1,run_spec
@@ -3157,6 +3199,7 @@ qpipe.job.hdb_order_latency_orders_backfill,bars,function,1,ended
 qpipe.job.hdb_order_latency_orders_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_order_latency_orders_backfill,cleanup,function,1,
 qpipe.job.hdb_order_latency_orders_backfill,clipped_to,value,,
+qpipe.job.hdb_order_latency_orders_backfill,deadline,value,,
 qpipe.job.hdb_order_latency_orders_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_order_latency_orders_backfill,handle,value,,
 qpipe.job.hdb_order_latency_orders_backfill,init,function,1,run_spec
@@ -3175,6 +3218,7 @@ qpipe.job.hdb_order_latency_orders_backfill,spec,function,1,
 qpipe.job.hdb_order_lifecycle_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_order_lifecycle_backfill,cleanup,function,1,
 qpipe.job.hdb_order_lifecycle_backfill,clipped_to,value,,
+qpipe.job.hdb_order_lifecycle_backfill,deadline,value,,
 qpipe.job.hdb_order_lifecycle_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_order_lifecycle_backfill,handle,value,,
 qpipe.job.hdb_order_lifecycle_backfill,init,function,1,run_spec
@@ -3195,6 +3239,7 @@ qpipe.job.hdb_order_lifecycle_backfill,spec,function,1,
 qpipe.job.hdb_order_quality_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_order_quality_backfill,cleanup,function,1,
 qpipe.job.hdb_order_quality_backfill,clipped_to,value,,
+qpipe.job.hdb_order_quality_backfill,deadline,value,,
 qpipe.job.hdb_order_quality_backfill,example_at,function,2,ws a
 qpipe.job.hdb_order_quality_backfill,example_before,table,,
 qpipe.job.hdb_order_quality_backfill,example_orders,table,,
@@ -3225,6 +3270,7 @@ qpipe.job.hdb_order_quality_backfill,window_start,function,1,rows
 qpipe.job.hdb_reference_price_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_reference_price_backfill,cleanup,function,1,
 qpipe.job.hdb_reference_price_backfill,clipped_to,value,,
+qpipe.job.hdb_reference_price_backfill,deadline,value,,
 qpipe.job.hdb_reference_price_backfill,facts,function,1,batch
 qpipe.job.hdb_reference_price_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_reference_price_backfill,handle,value,,
@@ -3245,6 +3291,7 @@ qpipe.job.hdb_reference_price_backfill,spec,function,1,
 qpipe.job.hdb_transfer_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_transfer_backfill,cleanup,function,1,
 qpipe.job.hdb_transfer_backfill,clipped_to,value,,
+qpipe.job.hdb_transfer_backfill,deadline,value,,
 qpipe.job.hdb_transfer_backfill,facts,function,1,batch
 qpipe.job.hdb_transfer_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_transfer_backfill,handle,value,,
@@ -3266,6 +3313,7 @@ qpipe.job.hdb_vol_fit_backfill,check,function,1,batch
 qpipe.job.hdb_vol_fit_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_vol_fit_backfill,cleanup,function,1,
 qpipe.job.hdb_vol_fit_backfill,clipped_to,value,,
+qpipe.job.hdb_vol_fit_backfill,deadline,value,,
 qpipe.job.hdb_vol_fit_backfill,facts,function,1,batch
 qpipe.job.hdb_vol_fit_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_vol_fit_backfill,fits,function,2,market_data history_before
@@ -3295,6 +3343,7 @@ qpipe.job.hdb_vol_fit_backfill,width,value,,
 qpipe.job.hdb_vol_measure_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_vol_measure_backfill,cleanup,function,1,
 qpipe.job.hdb_vol_measure_backfill,clipped_to,value,,
+qpipe.job.hdb_vol_measure_backfill,deadline,value,,
 qpipe.job.hdb_vol_measure_backfill,facts,function,1,batch
 qpipe.job.hdb_vol_measure_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_vol_measure_backfill,handle,value,,
@@ -3317,6 +3366,7 @@ qpipe.job.hdb_vol_measure_backfill,width,value,,
 qpipe.job.hdb_vol_measure_trades_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_vol_measure_trades_backfill,cleanup,function,1,
 qpipe.job.hdb_vol_measure_trades_backfill,clipped_to,value,,
+qpipe.job.hdb_vol_measure_trades_backfill,deadline,value,,
 qpipe.job.hdb_vol_measure_trades_backfill,facts,function,1,batch
 qpipe.job.hdb_vol_measure_trades_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_vol_measure_trades_backfill,handle,value,,
@@ -3490,6 +3540,7 @@ qpipe.job.superbook,superbook,table,,
 qpipe.job.upstream_trades_backfill,checkpoint,function,1,cursor
 qpipe.job.upstream_trades_backfill,cleanup,function,1,
 qpipe.job.upstream_trades_backfill,clipped_to,value,,
+qpipe.job.upstream_trades_backfill,deadline,value,,
 qpipe.job.upstream_trades_backfill,facts,function,1,batch
 qpipe.job.upstream_trades_backfill,fetch,function,2,range_from range_to
 qpipe.job.upstream_trades_backfill,handle,value,,

@@ -50,7 +50,7 @@
 / THE PROTOCOL. Every decision is made holding the root lock, which is the one mutex, so a claim is all or
 / nothing and no ordering between resources is needed:
 / .
-/   claim       take the root lock (waiting, with take_lock_at's reports, while an exclusive holder has
+/   claim       take the root lock (waiting, with take_lock_file's reports, while an exclusive holder has
 /               it); remove dead claims; if no live claim of another holder overlaps, record this one and
 /               give the root lock back. Otherwise give it back, and try again until the wait runs out,
 /               reporting the wait as lock_wait.q does.
@@ -209,7 +209,7 @@
 / lock is a take-and-give of an instant, but a holder slow enough to be judged dead has it broken and taken by
 / another, and a plain removal would take that one's. Already gone, or someone else's, is left alone.
 / @private
-.qetl.io.gate_give:{[gate;pid] @[.qetl.job.bounded.state.release_lock_at[gate;];pid;{0b}]}
+.qetl.io.gate_give:{[gate;pid] @[.qetl.job.bounded.state.release_lock_file[gate;];pid;{0b}]}
 
 / Claim resources of a root for a holder, to write, waiting up to `wait` while another holds an overlapping
 / claim or the root lock: claim_take_as for a `write.
@@ -258,7 +258,7 @@
 .qetl.io.claim_attempts:{[root;res;mode;pid;gate;reg;w]
     marker:"";
     while[1b;
-        took:.[{[gate;w] .qetl.job.bounded.state.take_lock_at[gate;0D|(w 1)-.z.p;.z.i]; 1b};(gate;w);{[e] e}];
+        took:.[{[gate;w] .qetl.job.bounded.state.take_lock_file[gate;0D|(w 1)-.z.p;.z.i]; 1b};(gate;w);{[e] e}];
         if[not 1b~took; :(0b;took;marker)];
         / decided holding the gate: no claim begins between this check and the record below
         if[count why:.qetl.io.compaction_refusal root; .qetl.io.gate_give[gate;.z.i]; :(0b;why;marker)];
@@ -379,7 +379,7 @@
 .qetl.io.exclusive_take:{[root;wait;pid]
     gate:.qetl.io.hdb_lock root;
     w:(.z.p;.z.p+wait;0Np);
-    .qetl.job.bounded.state.take_lock_at[gate;wait;pid];
+    .qetl.job.bounded.state.take_lock_file[gate;wait;pid];
     if[count why:.qetl.io.compaction_refusal root; .qetl.io.gate_give[gate;pid]; 'why];
     while[count in_way:@[.qetl.io.claim_blockers[root;`$"*";`write;];pid;{[g;p;e] .qetl.io.gate_give[g;p]; 'e}[gate;pid]];
         if[.z.p>w 1;
@@ -391,7 +391,7 @@
         system"sleep 0.05"];
     .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;gate;w);::];
     / the sym mutex shares the one deadline: it gets what is left of `wait`, and a refusal says the whole of it
-    @[.qetl.job.bounded.state.take_lock_at[.qetl.io.hdb_sym_lock root;;pid];0D|(w 1)-.z.p;
+    @[.qetl.job.bounded.state.take_lock_file[.qetl.io.hdb_sym_lock root;;pid];0D|(w 1)-.z.p;
         {[g;p;sym;wait;e]
             .qetl.io.gate_give[g;p];
             if[e like "hdb sym mutex: could not take the lock*";
@@ -407,8 +407,8 @@
 / @return 1b when the root lock was removed by this call
 / @eg .qetl.io.exclusive_give[`:/tmp/uqf_eg_claims/nothing_held;.z.i]  ->  0b
 .qetl.io.exclusive_give:{[root;pid]
-    .qetl.job.bounded.state.release_lock_at[.qetl.io.hdb_sym_lock root;pid];
-    .qetl.job.bounded.state.release_lock_at[.qetl.io.hdb_lock root;pid]}
+    .qetl.job.bounded.state.release_lock_file[.qetl.io.hdb_sym_lock root;pid];
+    .qetl.job.bounded.state.release_lock_file[.qetl.io.hdb_lock root;pid]}
 
 / Run f . args holding the root exclusively, waiting up to `wait` - at once when this process already does.
 / @param root the HDB root
