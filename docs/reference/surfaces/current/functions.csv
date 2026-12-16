@@ -9,6 +9,11 @@ qdata,parseEnv,function,1,file
 qdata,parseEnvLine,function,1,line
 qdata,parseEnvValue,function,1,v
 qdata,pqModule,function,1,
+qetl.alog,append,function,2,path t
+qetl.alog,clear,function,1,path
+qetl.alog,max_tail,value,,
+qetl.alog,new_rows,function,2,state t
+qetl.alog,scan,function,1,path
 qetl.cfg,audit,dict,,
 qetl.cfg,env_layer,value,,
 qetl.cfg,env_prefix,value,,
@@ -1096,6 +1101,7 @@ qetl.reaction,on_worker,function,3,dataset worker spec_fn
 qetl.reaction,on_writing,function,4,dataset nm outputs handler
 qetl.reaction,outcomes,function,1,
 qetl.reaction,outcomes_path,function,1,
+qetl.reaction,outcomes_tail_path,function,1,
 qetl.reaction,pending,function,5,ds part version from_ts to_ts
 qetl.reaction,published,function,1,
 qetl.reaction,queue,table,,
@@ -1260,12 +1266,14 @@ qetl.run,init_runs,function,1,
 qetl.run,is_running,function,1,
 qetl.run,meta_schema,value,,
 qetl.run,meta_table,function,1,
+qetl.run,meta_tail_path,function,1,
 qetl.run,migrate,function,1,
 qetl.run,migration_plan,function,1,
 qetl.run,mint,function,1,
 qetl.run,not_ended,value,,
 qetl.run,of_run,function,1,id
 qetl.run,persist,function,1,
+qetl.run,persist_meta,function,1,
 qetl.run,previous_schema,value,,
 qetl.run,proc_name,function,1,
 qetl.run,record,function,4,dataset range_from range_to facts

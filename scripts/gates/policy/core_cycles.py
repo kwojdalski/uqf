@@ -62,7 +62,9 @@ qlint_graph = _load_qlint_graph()
 #: 76 since worker_dependencies.q lost its guards (#3432) and left the cycle.
 #: 52 since log.q names the process through process_name.q, not run.q (#3166
 #: ARCH-2): log.q, and the files that reach the cycle only through it, left it.
-LARGEST = 52
+#: 53 since the reactions ledger became a file of its own (react_outcomes.q, #3567):
+#: the same code, one more file.
+LARGEST = 53
 
 #: The cycles of today other than the largest, each a set of files apart from
 #: every other cycle. A cycle may shrink or split; it may not take in a file of
@@ -121,6 +123,7 @@ IN_CYCLE: frozenset[str] = frozenset(
         "normalizer.q",
         "once.q",
         "react.q",
+        "react_outcomes.q",
         "react_replay.q",
         "reference_consolidated.q",
         "reference_library.q",

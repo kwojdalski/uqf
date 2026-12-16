@@ -50,6 +50,7 @@
 \l src/etl/core/lock_wait.q
 \l src/etl/core/bounded_contract.q
 \l src/etl/core/log.q
+\l src/etl/core/append_log.q
 \l src/etl/core/query_log.q
 \l src/etl/core/coercion.q
 \l src/etl/core/declared.q
@@ -90,6 +91,7 @@
 \l src/etl/core/heartbeat.q
 \l src/etl/core/dag.q
 \l src/etl/core/react.q
+\l src/etl/core/react_outcomes.q
 \l src/etl/core/react_replay.q
 \l src/etl/generated/pipeline_dag.q
 \l src/etl/core/declaration_load.q

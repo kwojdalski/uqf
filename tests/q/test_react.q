@@ -594,6 +594,7 @@
     .qetl.run.release[];
     ![`.;();0b;`etl_runs`etl_run_meta];
     {@[{system"rm -f ",x};.qetl.run.table_path x;{[e] (::)}]} each `etl_runs`etl_run_meta;
+    @[{system"rm -f ",x};.qetl.run.meta_tail_path[];{[e] (::)}];
     .qetl.run.init_runs[]; .qetl.run.init_meta[]; ()}
 
 / A publishes event_tape over two hours; B (demo_deals_backfill) reacts to each
