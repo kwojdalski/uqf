@@ -44,7 +44,7 @@
 / The contract version (open question 5 of the markout contract: a long starting at 1,
 / apart from FX's own `version`). A change to anything the contract fixes bumps it.
 / A row does not carry it: the snapshot its config_id names does.
-.qpipe.transform.config_markout.contract_version:3
+.qpipe.transform.config_markout.contract_version:4
 
 / The revision of the core's calculation: bumped by a change to how the core scores
 / that the contract's columns do not show - a formula, a status rule, the order of
@@ -81,6 +81,8 @@
     / scored against another reference can never share a config_id with one scored against the default.
     / A reference policy (#2996) is recorded in full the same way: its canonical rules and the definition each prices
     / with, so a row's rule at t0 and t1 is re-derived from the snapshot (reference_rules) rather than stored on it.
+    / vol_lookback changes what a row holds (markout_vol), so a spec that sets it is another configuration; one that does not keeps its id
+    base:$[`vol_lookback in key spec; base,enlist[`vol_lookback]!enlist spec`vol_lookback; base];
     ref:$[`reference in key spec; spec`reference; .qetl.reference.default];
     $[ref~.qetl.reference.default; base;
       .qetl.reference.policy.is ref; base,enlist[`reference]!enlist .qetl.reference.policy.describe ref;
@@ -138,6 +140,48 @@
     if[.qetl.job.bounded.runtime.is_dry_run[]; :.qetl.job.bounded.no_failures[]];
     r:@[{(1b;.qetl.snapshot.require_pinned x)};batch`config_id;{[e] (0b;e)}];
     $[first r; .qetl.job.bounded.no_failures[]; ([] check:enlist `config_unpinned; status:enlist `fail; detail:enlist last r)]}
+
+/ The statuses that mean a markout found no reference, for strict mode (#3139). `no_rate` is not one: its move is known, only its
+/ conversion is missing.
+.qpipe.transform.config_markout.missing_statuses:`unavailable`clock_mismatch
+
+/ Whether strict mode is on for this run: UQF_MARKOUT_REQUIRE_REFERENCE set to 1, true, yes or on, in the process that runs the job.
+/ A run's choice, not the configuration's, so it is not in the snapshot and no config_id changes with it.
+/ @return a boolean
+/ @eg .qpipe.transform.config_markout.require_reference[] in 01b  ->  1b
+.qpipe.transform.config_markout.require_reference:{[] (`$lower getenv `UQF_MARKOUT_REQUIRE_REFERENCE) in `1`true`yes`on}
+
+/ What strict mode says about a batch: how many markouts found no reference, by status, and the first three by fill and horizon.
+/ @param batch a markout dataset's rows, with fill_id, horizon and status, and kind in a long layout
+/ @return a string, empty when every markout found its reference
+/ @eg .qpipe.transform.config_markout.describe_missing[([] fill_id:enlist "f1"; horizon:enlist 0D00:00:10; status:enlist `unavailable)]  ->  "1 markout(s) found no reference (unavailable 1); first: f1 at 0D00:00:10.000000000 (unavailable)"
+.qpipe.transform.config_markout.describe_missing:{[batch]
+    .qf.util.require_cols[`config_markout;`rows;batch;`fill_id`horizon`status];
+    if[`kind in cols batch; batch:select from batch where kind=`total];
+    m:select from batch where status in .qpipe.transform.config_markout.missing_statuses;
+    if[0=count m; :""];
+    by_status:exec count i by status from m;
+    s:", " sv {[k;v] string[k]," ",string v}'[key by_status;value by_status];
+    f:3 sublist m;
+    first_few:", " sv {[i;h;s] i," at ",string[h]," (",string[s],")"}'[f`fill_id;f`horizon;f`status];
+    string[count m]," markout(s) found no reference (",s,"); first: ",first_few}
+
+/ Strict mode's check: with UQF_MARKOUT_REQUIRE_REFERENCE on, any markout whose status is in missing_statuses fails the batch, so a
+/ bounded window publishes nothing and records no coverage, and a live job (on_fail `hold) keeps its fills pending. Off, no failures.
+/ @param batch the rows about to be published
+/ @return an empty failure table, or one row: check, status, detail
+/ @eg count .qpipe.transform.config_markout.check_reference[0#.qpipe.transform.markout_core.result]  ->  0
+.qpipe.transform.config_markout.check_reference:{[batch]
+    if[(0=count batch) or not .qpipe.transform.config_markout.require_reference[]; :.qetl.job.bounded.no_failures[]];
+    d:.qpipe.transform.config_markout.describe_missing batch;
+    $[count d; ([] check:enlist `reference_found; status:enlist `fail; detail:enlist "strict mode: ",d); .qetl.job.bounded.no_failures[]]}
+
+/ The publish guard every markout job runs: the pinned-snapshot check, then strict mode's.
+/ @param batch the rows about to be published
+/ @return no failures, or one row per failed check: check, status, detail
+/ @eg count .qpipe.transform.config_markout.check_published[0#.qpipe.transform.markout_core.result]  ->  0
+.qpipe.transform.config_markout.check_published:{[batch]
+    .qpipe.transform.config_markout.check_pinned[batch],.qpipe.transform.config_markout.check_reference[batch]}
 
 / The snapshot for rows written before snapshots existed (#1999): all that was ever recorded
 / about them is the three fields they repeated, so those are its parameters and everything

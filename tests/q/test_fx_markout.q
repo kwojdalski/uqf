@@ -188,8 +188,11 @@
     .qt.qpipe.job.fx_markout.feed[`fx_markout;`executions;.qt.qpipe.job.fx_markout.buy[]];
     .qt.qpipe.job.fx_markout.tick[`fx_markout;.qt.qpipe.job.fx_markout.t+0D00:00:10];
     r:.qt.qpipe.job.fx_markout.published[`fx_markout];
-    .qunit.assertEquals[r;.qpipe.transform.fx_markout_outputs.sample_long[];
-        "-1s, 0, +1s and +10s: markout -1, -1, 4, 8.5; the execution residual -1; the leg 0, 0, 5, 9.5"]};
+    e:.qpipe.transform.fx_markout_outputs.sample_long[];
+    / a spread in half-spreads divides by a difference of two prices near 1.1, so it is hand-worked to 1e-9, not to the last bit
+    fc:exec c from meta e where t="f";
+    .qunit.assertEquals[(fc _ flip r);(fc _ flip e);"-1s, 0, +1s and +10s, every column but the floats"];
+    .qunit.assertTrue[all .qt.qpipe.job.fx_markout.near'[r fc;e fc];"-1s, 0, +1s and +10s: markout -1, -1, 4, 8.5; the execution residual -1; the leg 0, 0, 5, 9.5; spread in half-spreads -1, -1, 4, 8.5"]};
 
 .qt.qpipe.job.fx_markout.test_a_negative_horizon_keeps_the_book_before_the_execution_across_a_tick:{[tc]
     / the -1s horizon reads the book at T-1s: the T-3s one. A tick before the execution is

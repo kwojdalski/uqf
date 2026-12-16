@@ -189,32 +189,44 @@ def test_a_markout_window_is_on_the_fills_own_time_not_the_rows(dataset):
     window = [
         (c, o) for c, o in zip(columns, operators, strict=True) if c in ("time", "source_time")
     ]
-    assert window == [("source_time", "ge"), ("source_time", "lt")]
+    assert window == [
+        ("source_time", "ge"),
+        ("source_time", "lt"),
+        ("time", "ge"),
+        ("time", "lt"),
+    ]
+    values = {
+        k: str(v.to_list()[0] if hasattr(v, "to_list") else v)
+        for k, v in zip(zip(columns, operators, strict=True), browsed[0][3], strict=True)
+    }
+    assert values[("time", "ge")] == values[("source_time", "ge")], (
+        "time >= source_time loses nothing"
+    )
+    assert values[("time", "lt")].startswith("2026-11-03 12:00:00"), "range_to plus the reach"
 
 
-def test_an_empty_curve_over_a_given_window_says_old_fills_are_not_reached():
-    """FRONT2-4 (#3239): the gateway windows reads on `time` by the policy's span,
-    so a window of fills older than that drew nothing and said only "no rows"."""
-    gw = TableGateway({"fx_markout": markout_fixture().head(0)})  # as the policy's window reads
+def test_a_window_of_old_fills_is_read_by_its_own_time_bounds_not_the_policys_span():
+    """#3589: the gateway windows a read on `time`; a window of fills older than the
+    policy's span now carries `time` bounds, so it is read where the fills are."""
+    gw = TableGateway({"fx_markout": markout_fixture().head(0)})
     body = {"range_from": "2020-01-01T00:00:00+00:00", "range_to": "2020-01-02T00:00:00+00:00"}
     r = client(gw).post("/charts/markout_curve", json=body)
     assert r.status_code == 200, r.text
-    notes = r.json()["notes"]
-    assert notes[0] == "no markout rows in this window"
-    assert "fills older than that span are not reached" in notes[1]
-    unbounded = client(gw).post("/charts/markout_curve", json={}).json()
-    assert unbounded["notes"] == ["no markout rows in this window"], "no window given"
+    assert r.json()["notes"] == ["no markout rows in this window"]
+    _, columns, operators, _, _ = [a for p, a, _ in gw.routed if p == queries.BROWSE][0]
+    assert ("time", "ge") in zip(columns, operators, strict=True)
 
 
-def test_a_curve_over_a_given_window_says_it_may_be_the_recent_part_alone():
-    """FRONT2-4 (#3239): a window straddling the policy's span drew only its recent
-    part and looked whole; the note is on every curve over a given window."""
+def test_a_window_with_an_end_and_no_start_still_says_old_fills_are_not_reached():
+    """With no start the gateway reads the policy's span back from the end (#3589)."""
     gw = TableGateway({"fx_markout": markout_fixture()})
-    windowed = client(gw).post(
-        "/charts/markout_curve", json={"range_from": "2020-01-01T00:00:00+00:00"}
+    r = client(gw).post("/charts/markout_curve", json={"range_to": "2026-11-03T11:00:00+00:00"})
+    assert any("fills older than that are not reached" in n for n in r.json()["notes"])
+    both = client(gw).post(
+        "/charts/markout_curve",
+        json={"range_from": "2026-11-03T10:00:00+00:00", "range_to": "2026-11-03T11:00:00+00:00"},
     )
-    assert any("recent part alone" in n for n in windowed.json()["notes"])
-    assert client(gw).post("/charts/markout_curve", json={}).json()["notes"] == []
+    assert both.json()["notes"] == []
 
 
 def test_a_bad_timestamp_is_refused_by_the_catalogs_coercion():

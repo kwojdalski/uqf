@@ -19,7 +19,7 @@
 
 / The core columns, in order: a table of name and q type char (as meta reports it).
 / @return table: c (symbol), t (char)
-/ @eg count .qt.qetl.plant.markout.core[]  ->  22
+/ @eg count .qt.qetl.plant.markout.core[]  ->  26
 .qt.qetl.plant.markout.core:{[]
     m:exec c!t from meta .qpipe.transform.markout_core.result;
     c:.qpipe.transform.markout_core.core_cols;
@@ -65,9 +65,9 @@
     extra:([] c:`domain_a`kind`step;t:"fsj");
     .qt.qetl.plant.markout.build[(2#c),(1#extra),(2_c),1_extra]}
 
-.qt.qetl.plant.markout.test_the_core_is_22_distinct_columns_time_first:{[t]
+.qt.qetl.plant.markout.test_the_core_is_26_distinct_columns_time_first:{[t]
     c:.qt.qetl.plant.markout.core[];
-    .qunit.assertEquals[(count c;count distinct c`c;first c`c);(22;22;`time);"the contract's table"]};
+    .qunit.assertEquals[(count c;count distinct c`c;first c`c);(26;26;`time);"the contract's table"]};
 
 .qt.qetl.plant.markout.test_a_conforming_dataset_has_no_problems:{[t]
     s:.qt.qetl.plant.markout.conforming[];

@@ -82,7 +82,8 @@
 / @private
 .qpipe.transform.crypto_trade_markout_outputs.unsigned:{[r]
     if[0=count r; :r];
-    update side:0, move:0n, quote_amount:0n, report_amount:0n, markout_bps:0n, markout_net_bps:0n,
+    update side:0, move:0n, quote_amount:0n, report_amount:0n, markout_bps:0n, markout_net_bps:0n, markout_mid:0n, markout_spread:0n, markout_vol:0n,
+        measure_status:?[measure_status=`ok;.qpipe.transform.crypto_trade_markout_outputs.unknown_status;measure_status],
         status:?[status=`ok;.qpipe.transform.crypto_trade_markout_outputs.unknown_status;status] from r}
 
 / The plant table's rows for some public trades and the books around them: the core's rows and the crypto
@@ -135,9 +136,9 @@
         sym:n#`$"BTC-USDT"; horizon:h; kind:k; step:n#0; price:n#62000f; quote_ccy:n#`USDT; ref_t0:n#62006f;
         ref_t1:62006 62006 62015 62015f; rate:n#1f; rate_source:n#`fixed; rate_sym:n#`; rate_time:n#0Np;
         config_id:n#.qpipe.transform.crypto_markout_outputs.config_id; crossed_ref:n#0b; fee_quote:n#0f; fee_bps:n#0f);
-    t1:update fill_id:n#enlist "t1", side:n#1, size:n#0.25, move:mv, quote_amount:0.25*mv, report_amount:0.25*mv, status:n#`ok,
+    t1:update fill_id:n#enlist "t1", side:n#1, size:n#0.25, move:mv, quote_amount:0.25*mv, report_amount:0.25*mv, status:n#`ok, markout_mid:0 0 9 9f, markout_spread:3 3 7.5 7.5, markout_vol:n#0n, measure_status:n#`ok,
         markout_bps:10000*mv%62000, markout_net_bps:(10000*6%62000;0n;10000*15%62000;0n) from base;
-    t2:update fill_id:n#enlist "t2", side:n#0, size:n#0.1, move:n#0n, quote_amount:n#0n, report_amount:n#0n, status:n#`unknown_side,
+    t2:update fill_id:n#enlist "t2", side:n#0, size:n#0.1, move:n#0n, quote_amount:n#0n, report_amount:n#0n, status:n#`unknown_side, markout_mid:n#0n, markout_spread:n#0n, markout_vol:n#0n, measure_status:n#`unknown_side,
         markout_bps:n#0n, markout_net_bps:n#0n from base;
     (cols .qetl.plant.shape `crypto_trade_markout)#t1,t2}
 

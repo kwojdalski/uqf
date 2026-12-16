@@ -3818,20 +3818,25 @@ qpipe.transform.book_liquidity_1m,lateness,value,,
 qpipe.transform.book_liquidity_1m,sizes,value,,
 qpipe.transform.book_liquidity_1m,width,value,,
 qpipe.transform.config_markout,check_pinned,function,1,batch
+qpipe.transform.config_markout,check_published,function,1,batch
+qpipe.transform.config_markout,check_reference,function,1,batch
 qpipe.transform.config_markout,code_revision,value,,
 qpipe.transform.config_markout,content,function,2,domain spec
 qpipe.transform.config_markout,contract_version,value,,
 qpipe.transform.config_markout,default_name,value,,
 qpipe.transform.config_markout,default_revision,value,,
+qpipe.transform.config_markout,describe_missing,function,1,batch
 qpipe.transform.config_markout,enrich,function,1,rows
 qpipe.transform.config_markout,executions_with,function,2,batch wanted
 qpipe.transform.config_markout,id,function,2,domain spec
 qpipe.transform.config_markout,kind,value,,
 qpipe.transform.config_markout,legacy_content,function,4,dataset cv rt rc
 qpipe.transform.config_markout,legacy_pin,function,4,dataset cv rt rc
+qpipe.transform.config_markout,missing_statuses,value,,
 qpipe.transform.config_markout,params,function,1,rows
 qpipe.transform.config_markout,pin,function,3,domain spec reason
 qpipe.transform.config_markout,reference_rules,function,1,rows
+qpipe.transform.config_markout,require_reference,function,1,
 qpipe.transform.config_markout,require_version,function,2,rows version
 qpipe.transform.config_markout,status_counts,function,1,batch
 qpipe.transform.config_markout,table_revision,function,2,inst conv
@@ -4079,6 +4084,10 @@ qpipe.transform.markout_layouts,nested,function,2,spec lng
 qpipe.transform.markout_layouts,require_spec,function,1,spec
 qpipe.transform.markout_layouts,unnest,function,1,nst
 qpipe.transform.markout_layouts,wide,function,2,spec lng
+qpipe.transform.markout_measures,require_vol_lookback,function,1,vl
+qpipe.transform.markout_measures,vol_min_returns,function,1,intervals
+qpipe.transform.markout_measures,vol_offsets,function,1,spec
+qpipe.transform.markout_measures,vol_step,value,,
 qpipe.transform.markout_routes,chain_sides,function,1,books
 qpipe.transform.markout_routes,crossed,function,2,bid ask
 qpipe.transform.markout_routes,lagging,function,4,domain spec exe md

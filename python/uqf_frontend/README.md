@@ -728,10 +728,11 @@ gateway function with its own policy.
   | `mid_spread_fills`  | `market_data`'s flat `bid` and `ask`, and `executions` or `trades` | mid and spread per `source`, with buys and sells overlaid |
   | `ops_latency`       | `.usage.usage` on every process, as `/ops/usage` does              | completed query durations per process, as box plots       |
 
-`markout_curve` windows on the fills' own `source_time`, but the gateway still
-bounds every read on `time` (fill + horizon) by the query policy's span. Fills
-older than that span are not reached. An empty curve over a window you gave says
-so in its notes.
+`markout_curve` selects fills on their own `source_time`, and tells the gateway
+where to look with bounds on `time` (fill + horizon): from `range_from`, and to
+`range_to` plus one hour, so a window of fills older than the query policy's
+span is read where it is (#3589). A window with an end and no start still reads
+only the policy's span back from that end, and its notes say so.
 
 ## Comparing endpoints
 

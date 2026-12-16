@@ -381,7 +381,7 @@
 .qt.qpipe.transform.markout_core.test_the_result_carries_the_contracts_core_columns_in_the_contracts_order:{[tc]
     c:cols .qpipe.transform.markout_core.result;
     core:.qpipe.transform.markout_core.core_cols;
-    .qunit.assertEquals[count core;22;"the contract lists 22 core columns"];
+    .qunit.assertEquals[count core;26;"the contract lists 26 core columns"];
     .qunit.assertTrue[not any `report_ccy`rate_timing`contract_version in c;"the configuration's three fields are the snapshot's, not the row's (#1999)"];
     .qunit.assertEquals[c except .qpipe.transform.markout_core.long_key_cols;core;"the core columns in the contract's order, and only kind and step besides"];
     .qunit.assertEquals[c?.qpipe.transform.markout_core.long_key_cols;(1+c?`horizon),2+c?`horizon;"kind and step sit right after horizon"];
@@ -790,3 +790,94 @@
     .qunit.assertEquals[exec first status from r2 where kind=`execution;`unavailable;"and the execution component says so"];
     one:.qt.qpipe.transform.markout_core.calc[.qt.qpipe.transform.markout_core.sp[enlist[`horizons]!enlist enlist 0D];.qt.qpipe.transform.markout_core.fill[`USDJPY;1;1e6;150f;`f1;`venue];m];
     .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[enlist .qt.qpipe.transform.markout_core.at[one;`total;0D;`ref_t1];enlist 150.2];"a zero horizon still reads the book at the fill's instant"]};
+
+/ --- the measures: markout_mid, markout_spread, markout_vol (#3135, #3136, #3137) ------------------------------------
+
+/ ACME buy of 10 at 101 against a 98/102 book (mid 100, half-spread 2) a second before it and a 104/106 book (mid 105) at +10s.
+/ Total move 105-101 = 4, execution move 100-101 = -1.
+.qt.qpipe.transform.markout_core.test_markout_mid_is_the_total_less_the_execution_and_spread_is_in_half_spreads:{[tc]
+    t:.qt.qpipe.transform.markout_core.t;
+    m:.qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`ACME;`q;`receipt;98f;102f],.qt.qpipe.transform.markout_core.bk[t+0D00:00:09;`ACME;`q;`receipt;104f;106f];
+    r:.qt.qpipe.transform.markout_core.calc[.qt.qpipe.transform.markout_core.sp[()!()];.qt.qpipe.transform.markout_core.fill[`ACME;1;10f;101f;`m1;`receipt];m];
+    at:.qt.qpipe.transform.markout_core.at[r;;.qt.qpipe.transform.markout_core.ten_s;];
+    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[enlist at[`total;`markout_mid];enlist 5f];"105 less the mid at the fill, 100: the move without the spread paid"];
+    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[enlist at[`total;`move]-at[`total;`markout_mid];enlist at[`execution;`move]];"markout less mid-to-mid markout is the execution move: -(price-mid) = -1"];
+    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[enlist at[`total;`markout_spread];enlist 2f];"a move of 4 over a half-spread of 2"];
+    .qunit.assertEquals[(r`markout_mid)~r`markout_mid;1b;"present on every row"];
+    .qunit.assertTrue[all null r`markout_vol;"no vol_lookback: the column is null"];
+    .qunit.assertEquals[distinct r`measure_status;enlist `ok;"and nothing is wrong with it"]};
+
+/ A buy at the ask against a book that does not change: the markout is exactly minus the half-spread.
+.qt.qpipe.transform.markout_core.test_an_unchanged_book_gives_exactly_minus_one_half_spread:{[tc]
+    t:.qt.qpipe.transform.markout_core.t;
+    m:.qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`ACME;`q;`receipt;98f;102f];
+    r:.qt.qpipe.transform.markout_core.calc[.qt.qpipe.transform.markout_core.sp[enlist[`horizons]!enlist enlist 0D00:00:01];.qt.qpipe.transform.markout_core.fill[`ACME;1;10f;102f;`m2;`receipt];m];
+    .qunit.assertEquals[first r`markout_spread;-1f;"lost exactly the half-spread"];
+    .qunit.assertEquals[first r`markout_mid;0f;"and the mid did not move"]};
+
+.qt.qpipe.transform.markout_core.test_a_zero_or_crossed_half_spread_is_null_with_a_status_never_a_division:{[tc]
+    t:.qt.qpipe.transform.markout_core.t;
+    run:{[t;bid;ask]
+        m:.qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`ACME;`q;`receipt;bid;ask],.qt.qpipe.transform.markout_core.bk[t+0D00:00:09;`ACME;`q;`receipt;104f;106f];
+        .qt.qpipe.transform.markout_core.calc[.qt.qpipe.transform.markout_core.sp[()!()];.qt.qpipe.transform.markout_core.fill[`ACME;1;10f;101f;`m3;`receipt];m]};
+    locked:run[t;100f;100f];
+    crossed:run[t;102f;98f];
+    .qunit.assertTrue[all null locked`markout_spread;"a locked book has no half-spread to measure in"];
+    .qunit.assertEquals[distinct locked`measure_status;enlist `no_spread;"and says why"];
+    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[enlist first locked`markout_mid;enlist 5f];"the mid-to-mid markout is still there"];
+    .qunit.assertTrue[all null crossed`markout_spread;"a crossed book too"];
+    .qunit.assertEquals[distinct crossed`measure_status;enlist `no_spread;"with the same status"];
+    none:.qt.qpipe.transform.markout_core.calc[.qt.qpipe.transform.markout_core.sp[()!()];.qt.qpipe.transform.markout_core.fill[`ACME;1;10f;101f;`m4;`receipt];0#.qt.qpipe.transform.markout_core.bk[t;`ACME;`q;`receipt;1f;2f]];
+    .qunit.assertTrue[all null none`markout_mid;"no book at all: no measure"];
+    .qunit.assertEquals[distinct none`measure_status;enlist `unavailable;"named as the markout is"]};
+
+/ Books at the grid t-1ns-k seconds, k=0..4, mids 100 101 100 101 100, half-spread 1. The log returns of the grid are
+/ a, -a, a, -a with a = log(100/101): their sum is 0 and their squares 4a^2, so sigma = |a|*sqrt(4/3) = 0.011489652393204873
+/ per square root of a second. A 4s horizon with a book of mid 102 moves a buy at 100 by 2: (2/100)/(sigma*sqrt 4) = 0.8703483497824641.
+.qt.qpipe.transform.markout_core.vol_books:{[]
+    t:.qt.qpipe.transform.markout_core.t;
+    g:{[t;k] t-0D00:00:00.000000001+k*0D00:00:01}[t] each til 5;
+    mids:100 101 100 101 100f;
+    raze {[g;mid] .qt.qpipe.transform.markout_core.bk[g;`ACME;`q;`receipt;mid-1;mid+1]}'[g;mids]}
+
+.qt.qpipe.transform.markout_core.test_markout_vol_scales_by_the_sigma_of_the_grid_before_the_fill:{[tc]
+    t:.qt.qpipe.transform.markout_core.t;
+    sp:.qt.qpipe.transform.markout_core.sp[`horizons`vol_lookback!(enlist 0D00:00:04;0D00:00:04)];
+    fill:.qt.qpipe.transform.markout_core.fill[`ACME;1;10f;100f;`v1;`receipt];
+    h:.qt.qpipe.transform.markout_core.bk[t+0D00:00:04;`ACME;`q;`receipt;101f;103f];
+    r:.qt.qpipe.transform.markout_core.calc[sp;fill;.qt.qpipe.transform.markout_core.vol_books[],h];
+    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[enlist first r`markout_vol;enlist 0.8703483497824641];"(2/100)/(0.011489652393204873*2), worked by hand"];
+    .qunit.assertEquals[distinct r`measure_status;enlist `ok;"a priced sigma is ok"];
+    / look-ahead: books at the fill's own instant and after it, but before the horizon's, with a wild mid, change nothing
+    wild:.qt.qpipe.transform.markout_core.bk[t;`ACME;`q;`receipt;999f;1001f],.qt.qpipe.transform.markout_core.bk[t+0D00:00:01;`ACME;`q;`receipt;1f;3f],.qt.qpipe.transform.markout_core.bk[t+0D00:00:02;`ACME;`q;`receipt;9f;11f];
+    r2:.qt.qpipe.transform.markout_core.calc[sp;fill;.qt.qpipe.transform.markout_core.vol_books[],wild,h];
+    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[r2`markout_vol;r`markout_vol];"no book at or after the fill is in the lookback"];
+    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[r2`ref_t0;r`ref_t0];"nor in t0"]};
+
+.qt.qpipe.transform.markout_core.test_a_thin_lookback_is_null_with_thin_vol:{[tc]
+    t:.qt.qpipe.transform.markout_core.t;
+    sp:.qt.qpipe.transform.markout_core.sp[`horizons`vol_lookback!(enlist 0D00:00:04;0D00:00:04)];
+    fill:.qt.qpipe.transform.markout_core.fill[`ACME;1;10f;100f;`v2;`receipt];
+    h:.qt.qpipe.transform.markout_core.bk[t+0D00:00:04;`ACME;`q;`receipt;101f;103f];
+    thin:.qt.qpipe.transform.markout_core.calc[sp;fill;(2#.qt.qpipe.transform.markout_core.vol_books[]),h];
+    .qunit.assertTrue[all null thin`markout_vol;"one return of four is no sigma"];
+    .qunit.assertEquals[distinct thin`measure_status;enlist `thin_vol;"named"];
+    .qunit.assertTrue[not any null thin`markout_mid;"the other measures stand"];
+    flat:raze {[g] .qt.qpipe.transform.markout_core.bk[g;`ACME;`q;`receipt;99f;101f]} each .qt.qpipe.transform.markout_core.t-0D00:00:00.000000001+0D00:00:01*til 5;
+    constant:.qt.qpipe.transform.markout_core.calc[sp;fill;flat,h];
+    .qunit.assertEquals[distinct constant`measure_status;enlist `thin_vol;"a mid that never moved carries no volatility to scale by"]};
+
+.qt.qpipe.transform.markout_core.test_vol_lookback_is_read_only_when_set_and_changes_only_its_own_id:{[tc]
+    d:.qt.qpipe.transform.markout_core.domain[];
+    sp:.qt.qpipe.transform.markout_core.sp[()!()];
+    with_vol:sp,enlist[`vol_lookback]!enlist 0D00:00:04;
+    off:enlist[`horizons]!enlist enlist 0D00:00:10;
+    .qunit.assertEquals[.qpipe.transform.markout_routes.probe_offsets off;(neg .qpipe.transform.markout_routes.t0_lag),0D00:00:10;"unset: the probes are the horizons and t0, nothing more"];
+    .qunit.assertEquals[count .qpipe.transform.markout_routes.probe_offsets off,enlist[`vol_lookback]!enlist 0D00:00:04;7;"set: the grid's five instants join them"];
+    .qunit.assertEquals[.qpipe.transform.markout_core.lookback off;.qpipe.transform.markout_routes.t0_lag;"unset: the lookback is t0's nanosecond"];
+    .qunit.assertEquals[.qpipe.transform.markout_core.lookback off,enlist[`vol_lookback]!enlist 0D00:00:04;0D00:00:04.000000001;"set: the span and the nanosecond"];
+    .qunit.assertTrue[not `vol_lookback in key .qpipe.transform.config_markout.content[d;sp];"unset: not in the snapshot, so existing ids stand"];
+    .qunit.assertTrue[`vol_lookback in key .qpipe.transform.config_markout.content[d;with_vol];"set: recorded"];
+    .qunit.assertTrue[not (.qpipe.transform.config_markout.id[d;.qpipe.transform.markout_core.validate[d;sp]])~.qpipe.transform.config_markout.id[d;.qpipe.transform.markout_core.validate[d;with_vol]];"another configuration"];
+    .qunit.assertThrows[.qpipe.transform.markout_core.validate[d;];sp,enlist[`vol_lookback]!enlist 0D00:00:00.500;"*vol_lookback must be a timespan of at least two*";"shorter than two steps"];
+    .qunit.assertThrows[.qpipe.transform.markout_core.validate[d;];sp,enlist[`vol_lookback]!enlist 0D00:00:02.500;"*vol_lookback must be a whole number*";"not a whole number of steps"]};
