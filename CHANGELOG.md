@@ -2,6 +2,47 @@
 
 Daily stable snapshots of this repository. Newest first.
 
+## stable/2026-12-16
+
+### Overview
+
+A week of features and hardening, landed as four merge trains (#3610, #3611,
+#3615, #3616) on top of six bug-hunt fix rounds. Jobs now report state: counters
+in a `job_metrics` plant table, live progress and a common metrics registry.
+Stored columns take one spelling each, with HDB migrations. The mapped
+`market_data` readers and the markouts get faster and stricter.
+
+### Changes by area
+
+- **Job state (`src/etl/core/metrics*.q`)** - counters published as deltas into
+  `job_metrics` (#3597), one `.qetl.metrics.define` registry (#3603-#3609),
+  percent-complete progress (#3602, #3586, #3571) and an optional `max_duration`
+  that fails or completes a job with a reason (#3601).
+- **Column renames (#3088)** - `source` becomes `venue` (the OMS becomes `oms`),
+  `side` is a long, `trade_price` becomes `price`, and `fee_ccy`, `bar_start`,
+  `fill_id` and `deal_id` take one spelling each. `uqs data alter` gains
+  `--map`; `docs/guides/upgrading.md` gives the commands, tested end to end.
+- **ETL** - a streamed, staged rebuild worker (#3566); an append log for
+  reactions and run metadata (#3567); `any_of` readiness; equity horizons capped
+  at the close (#3573); the bounded worker split (#3575).
+- **Market data and markouts** - a mapped locator and readers (#3553, #3488,
+  #3556); strict mode, mid-to-mid and normalized markouts (#3139); a
+  `book_levels` mock feed (#3581).
+- **Quant API (`src/pricing/`, `src/portfolio/`)** - one fill price spelling,
+  pair-derived pip factor, delivered-forward GK Greeks, book level helpers
+  (#3584).
+- **uqs and frontend (`python/`)** - MCP safety and gateway load fixes from the
+  ponytail audit (#3612-#3614), pooled IPC handles, cut-timestamp filters,
+  TorQ's monitor pointed at generated per-job checks (#3609).
+- **Vendored (`lib/torq`)** - TorQ 6 (#3551); PeachQ v0.94 (#3531); qlinter 0.43
+  (#3545).
+- **Gates** - the core cycle cap held at 53 (#3576); architecture ratchets
+  (#3583).
+
+### Files changed
+
+1359 files changed, 39451 insertions(+), 8867 deletions(-)
+
 ## stable/2026-12-09
 
 ### Overview
