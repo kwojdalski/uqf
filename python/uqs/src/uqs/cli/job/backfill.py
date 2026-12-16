@@ -275,15 +275,8 @@ def backfill(
         )
     refused = launch_options.refusal(follow=follow, level=level, stop_on_exit=stop_on_exit)
     refused = refused or launch_options.once_refusal(once=once, once_timeout=None, follow=follow)
-    opts = launch_options.stack_run_options(
-        window_order,
-        max_read_span,
-        date_skew,
-        settings,
-        day,
-        fill=(fill_when, fill_columns),
-        max_duration=max_duration,
-    )
+    opts = launch_options.stack_run_options(window_order, max_read_span, date_skew, settings, day,
+                                            fill=(fill_when, fill_columns), max_duration=max_duration)  # fmt: skip  # noqa: E501
     refused = refused or launch_options.stack_run_refusal(opts, attach)
     if refused is not None:
         _die(refused)
