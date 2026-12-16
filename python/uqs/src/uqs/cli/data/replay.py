@@ -95,6 +95,7 @@ def replay(
         str | None,
         typer.Option(
             "--schema-file",
+            metavar="FILE",
             callback=refuse_empty_text,
             help="Load this schema file, instead of the plant's -schemafile",
         ),

@@ -106,17 +106,17 @@ def test_list_reads_the_file_newest_first_as_json(history):
 @pytest.mark.parametrize(
     ("argv", "kinds"),
     [
-        (["--level", "actions"], {"submit", "confirm", "request"}),
-        (["--level", "interactions"], {"interact", "submit", "confirm", "request"}),
+        (["--tier", "actions"], {"submit", "confirm", "request"}),
+        (["--tier", "interactions"], {"interact", "submit", "confirm", "request"}),
         (["--recorded-by", "server"], {"request"}),
         (["--request", RID], {"submit", "confirm", "request"}),
         # the 8 characters the table shows (#3396 CLIB3-4)
         (["--request", RID[:8]], {"submit", "confirm", "request"}),
-        (["--session", SESSION[:8], "--level", "actions"], {"submit", "confirm"}),
+        (["--session", SESSION[:8], "--tier", "actions"], {"submit", "confirm"}),
         (["--action", "ui"], {"interact"}),
         (["--subject", "nav.Control"], {"interact"}),
         (["--outcome", "refused"], {"request"}),
-        (["--session", SESSION, "--level", "actions"], {"submit", "confirm"}),
+        (["--session", SESSION, "--tier", "actions"], {"submit", "confirm"}),
         (["--from", "2026-11-03T10:00:01Z", "--to", "2026-11-03T10:00:03Z"], {"submit", "confirm"}),
     ],
 )
@@ -131,7 +131,7 @@ def test_list_takes_the_views_filters(history, argv, kinds):
     ("argv", "params"),
     [
         ([], {}),
-        (["--level", "interactions"], {"level": "interactions"}),
+        (["--tier", "interactions"], {"level": "interactions"}),
         (["--recorded-by", "browser"], {"source": "browser"}),
         (["--request", RID], {"request_id": RID}),
     ],
@@ -243,7 +243,7 @@ def test_the_file_defaults_to_the_variable_then_the_stack(monkeypatch, tmp_path)
 
 
 def test_level_and_format_offer_the_one_tuple_each():
-    """The values --level and --format take and complete are activity_log's."""
+    """The values --tier and --format take and complete are activity_log's."""
     import typer.main
 
     group = typer.main.get_command(app).commands["activity"]  # ty: ignore[unresolved-attribute]
