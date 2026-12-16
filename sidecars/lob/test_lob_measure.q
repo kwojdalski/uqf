@@ -52,7 +52,7 @@
     t:2026.09.17D09:59:58+(0D00:00:05*til 7);
     odd:(til 7) mod 2;
     h:0.01f*(1+odd);
-    ([] source_time:t; sym:7#`X; source:7#`UQFDEPTH; market:7#`fx;
+    ([] source_time:t; sym:7#`X; venue:7#`UQFDEPTH; market:7#`fx;
         bid_prices:enlist each 100f-h; bid_sizes:7#enlist enlist 1e6; ask_prices:enlist each 100f+h; ask_sizes:7#enlist enlist 1e6)}
 
 .qt.qpipe.job.lob_measure.hand:{[]
@@ -85,13 +85,13 @@
     .qunit.assertFalse[any null r`val;"a value with no support has no row, never a null"]};
 
 .qt.qpipe.job.lob_measure.test_an_undeclared_source_is_refused_by_name:{[t]
-    b:update source:`LP_NOBODY_DECLARED from .qt.qpipe.job.lob_measure.hand_books[];
-    .qunit.assertThrows[.qpipe.transform.lob_measure.book_stats;.qpipe.transform.lob_measure.offered[b;2026.09.17D10:00:30];"*no ladder kind declared for source LP_NOBODY_DECLARED*";"not taken for an additive ladder"]};
+    b:update venue:`LP_NOBODY_DECLARED from .qt.qpipe.job.lob_measure.hand_books[];
+    .qunit.assertThrows[.qpipe.transform.lob_measure.book_stats;.qpipe.transform.lob_measure.offered[b;2026.09.17D10:00:30];"*no ladder kind declared for venue LP_NOBODY_DECLARED*";"not taken for an additive ladder"]};
 
 .qt.qpipe.job.lob_measure.test_a_full_amount_source_is_priced_by_its_own_rule:{[t]
     saved:.qetl.venue.ladder_sources;
     `.qetl.venue.ladder_sources set saved,enlist[`LP_FULL]!enlist `full_amount;
-    b:update source:`LP_FULL from .qt.qpipe.job.lob_measure.hand_books[];
+    b:update venue:`LP_FULL from .qt.qpipe.job.lob_measure.hand_books[];
     a:.qpipe.transform.lob_measure.book_stats .qpipe.transform.lob_measure.offered[b;2026.09.17D10:00:30];
     c:.qpipe.transform.lob_measure.book_stats .qpipe.transform.lob_measure.offered[.qt.qpipe.job.lob_measure.hand_books[];2026.09.17D10:00:30];
     `.qetl.venue.ladder_sources set saved;
@@ -174,10 +174,10 @@
 / ------------------------------------------------------------------------------------------------------------- live and twin, row for row
 
 / n one-level-to-three-level books of one sym on one source, `step` apart from `from_ts`, with the mid on the library tests' walk shifted by `lag`.
-.qt.qpipe.job.lob_measure.books:{[sym;source;mkt;from_ts;step;n;lag]
+.qt.qpipe.job.lob_measure.books:{[sym;venue;mkt;from_ts;step;n;lag]
     mid:100f+(0.25f*(lag rotate 0 1 2 1 0 -1 0 1 3 2 4 3 3 2 0 -2) (til n) mod 16);
     k:til n;
-    ([] source_time:from_ts+(step*k); sym:n#sym; source:n#source; market:n#mkt;
+    ([] source_time:from_ts+(step*k); sym:n#sym; venue:n#venue; market:n#mkt;
         bid_prices:{[m;i] m-(0.05 0.1 0.2+(0.01*i mod 3))}'[mid;k]; bid_sizes:{[i] 1e6*(1 2 3f+i mod 4)}each k;
         ask_prices:{[m;i] m+(0.05 0.1 0.2+(0.01*i mod 2))}'[mid;k]; ask_sizes:{[i] 2e6*(1 3 2f+i mod 3)}each k;
         time:from_ts+(step*k)+.qt.qpipe.job.lob_measure.lag)}
@@ -308,7 +308,7 @@
     mid:100f+(0.5f*sin 0.001f*i);
     half:0.01f*(1+i mod 3);
     lv:0.01f*til levels;
-    ([] source_time:from_ts+(step*i); sym:n#`X; source:n#`UQFDEPTH; market:n#`fx;
+    ([] source_time:from_ts+(step*i); sym:n#`X; venue:n#`UQFDEPTH; market:n#`fx;
         bid_prices:{[m;h;lv] m-(h+lv)}[;;lv]'[mid;half];
         bid_sizes:{[lv;k] 1e6*(1f+(k+til count lv) mod 5)}[lv] each i;
         ask_prices:{[m;h;lv] m+(h+lv)}[;;lv]'[mid;half];

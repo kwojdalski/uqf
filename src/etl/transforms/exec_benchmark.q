@@ -76,7 +76,7 @@
 / The table's columns a job reads of each input, and the optional inputs' shapes.
 .qpipe.transform.exec_benchmark.trades_in:.qetl.plant.columns[`crypto_public_trades;`source_time`venue`sym`side`price`size`trade_id]
 .qpipe.transform.exec_benchmark.fills_in:.qetl.plant.columns[`executions;`source_time`venue`sym`side`size`price`fill_id`clock]
-.qpipe.transform.exec_benchmark.books_in:.qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock]
+.qpipe.transform.exec_benchmark.books_in:.qetl.plant.columns[`market_data;`source_time`sym`venue`bid`ask`clock]
 .qpipe.transform.exec_benchmark.fill_orders_in:([] fill_id:(); parent_id:(); placed_time:`timestamp$(); liquidity:`symbol$())
 .qpipe.transform.exec_benchmark.parent_orders_in:([] parent_id:(); sym:`symbol$(); side:`long$(); decision_time:`timestamp$(); start_time:`timestamp$(); end_time:`timestamp$(); total_qty:`float$(); limit_price:`float$())
 
@@ -108,15 +108,15 @@
 / flat top of book carries none), so a benchmark that weights by them has no value and is not in the set. Books of one source_time are put in
 / venue order, not left in arrival order: the as-of reads the last of them, and the live job and its HDB twin, fed the same books in a different
 / order, judged a trade against different books (#3263).
-/ @param books market_data rows: source_time, sym, source, bid, ask, clock
+/ @param books market_data rows: source_time, sym, venue, bid, ask, clock
 / @return time, sym, venue, mid, bid, ask, bid_size, ask_size
 / @eg count .qpipe.transform.exec_benchmark.book_of 0#.qpipe.transform.exec_benchmark.books_in  ->  0
 .qpipe.transform.exec_benchmark.book_of:{[books]
     r:select from books where clock=.qpipe.transform.exec_benchmark.clock, bid>0f, ask>0f, not null source_time;
-    r:`source_time`source xasc r;
+    r:`source_time`venue xasc r;
     n:count r;
     both:(r`bid)+r`ask;
-    ([] time:r`source_time; sym:r`sym; venue:r`source; mid:0.5*both; bid:r`bid; ask:r`ask; bid_size:n#0n; ask_size:n#0n)}
+    ([] time:r`source_time; sym:r`sym; venue:r`venue; mid:0.5*both; bid:r`bid; ask:r`ask; bid_size:n#0n; ask_size:n#0n)}
 
 / The public prints a job judges, in the library's vocabulary: those with a venue stamp, an aggressor and a usable price and size
 / (.qf.mkt.level_ok). A print whose aggressor the venue did not report is not judged - a cost has no sign without one - nor one at a price
@@ -334,7 +334,7 @@
 / @param horizons the instants after each trade to read at (timespans; none for a fit)
 / @param extra further probes, a table sym, time (a parent's instants); empty for none
 / @param read_from the oldest book that may be read
-/ @return the books, as market_data holds them: source_time, sym, source, bid, ask, clock
+/ @return the books, as market_data holds them: source_time, sym, venue, bid, ask, clock
 / @eg count .qpipe.transform.exec_benchmark.books_at[{value x};`symbol$();`timestamp$();`timespan$();0#([] sym:`symbol$(); time:`timestamp$());2026.09.17D00:00:00]  ->  0
 .qpipe.transform.exec_benchmark.books_at:{[h;syms;times;horizons;extra;read_from]
     probes:.qetl.mapped.probes[enlist each syms;times;horizons];
@@ -407,7 +407,7 @@
 / @private
 .qpipe.transform.exec_benchmark.example_books:{[]
     ([] source_time:2026.09.17D10:00:00 2026.09.17D10:00:00 2026.09.17D10:00:06 2026.09.17D10:00:15 2026.09.17D10:01:05;
-        sym:5#`X; source:`V1`V2`V1`V1`V1; bid:99.99 99.98 100.0 100.05 100.1; ask:100.01 100.02 100.02 100.07 100.12; clock:5#`venue)}
+        sym:5#`X; venue:`V1`V2`V1`V1`V1; bid:99.99 99.98 100.0 100.05 100.1; ask:100.01 100.02 100.02 100.07 100.12; clock:5#`venue)}
 
 / The example's books in the library's vocabulary, written out here and not assembled by the transform.
 / @return time, sym, venue, mid, bid, ask, bid_size, ask_size

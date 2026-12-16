@@ -201,7 +201,7 @@ def _one(handle, schema, declared, name, day, apply, yes, as_json) -> bool:
 MIGRATING = ("Write every missing declared table and column, fold the markout "
              "configuration columns (contract_version, rate_timing, report_ccy) into "
              "configuration snapshots, dropping them, and REWRITE each partition of a table "
-             "with a declared sort order (market_data: sym, source, source_time, p# on sym) "
+             "with a declared sort order (market_data: sym, venue, source_time, p# on sym) "
              "that is not in it, numbering its rows (rid) - stop the stack first")  # fmt: skip
 ADDITIVE = ("Write every missing declared table (empty) and column (its type's null); "
             "no partition is folded or rewritten")  # fmt: skip

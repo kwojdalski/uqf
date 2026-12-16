@@ -170,7 +170,7 @@ table a row came from.
 
   | Process                            | Kind          | Reads                               | Publishes                    | Notes                                                  |
   | ---                                | ---           | ---                                 | ---                          | ---                                                    |
-  | `vol_measure1`                     | rolling       | `market_data`                       | `vol_measure`                | every book, bars and cross measure, per sym and source |
+  | `vol_measure1`                     | rolling       | `market_data`                       | `vol_measure`                | every book, bars and cross measure, per sym and venue  |
   | `vol_measure_trades1`              | rolling       | `crypto_public_trades`              | `vol_measure`                | the trade measures, per sym and venue                  |
   | `hdb_vol_measure_backfill1`        | bounded, twin | the HDB's `market_data`             | `vol_measure`                | an aligned hour, `replace`, the `book` partition       |
   | `hdb_vol_measure_trades_backfill1` | bounded, twin | the HDB's `crypto_public_trades`    | `vol_measure`                | an aligned hour, the `trade` partition                 |

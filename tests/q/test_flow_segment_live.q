@@ -328,7 +328,7 @@
     .qunit.assertEquals[count select from (.qt.qpipe.job.flow_segment_live.published[]) where venue=`z;0;"before their books the three are not assigned"];
     zb:.qf.demo.flow_market[select from nobook[.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00]] where venue=`z;.qetl.segment.market.reach `public_trade_market_state;8];
     / books of another venue touch no trade of z
-    other:update source:`a from 1#zb;
+    other:update venue:`a from 1#zb;
     .qpipe.job.flow_segment_live.on_batch[`market_data;update market:`crypto, clock:`venue, bid:first each bid_prices, ask:first each ask_prices from other];
     .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;3;"a batch of books for other runs leaves them waiting"];
     .qpipe.job.flow_segment_live.on_batch[`market_data;update market:`crypto, clock:`venue, bid:first each bid_prices, ask:first each ask_prices from zb];
@@ -436,7 +436,7 @@
     `.qpipe.job.flow_segment_live.book_keep set 1D;
     t0:2026.09.17D11:00:00;
     n:200;
-    rows:([] sym:n#`A; source:n#`x; source_time:t0+0D00:00:01*til n; market:n#`crypto; clock:n#`venue;
+    rows:([] sym:n#`A; venue:n#`x; source_time:t0+0D00:00:01*til n; market:n#`crypto; clock:n#`venue;
         bid_prices:n#enlist 100 99 98 97 96 95 94f; bid_sizes:n#enlist 7#1f; ask_prices:n#enlist 101 102 103 104 105 106 107f; ask_sizes:n#enlist 7#1f; bid:n#100f; ask:n#101f);
     .qpipe.job.flow_segment_live.on_batch[`market_data;rows];
     b:.qpipe.job.flow_segment_live.books;

@@ -22,7 +22,7 @@
 
 / One book as the contract carries it.
 .qt.qpipe.transform.book_liquidity.mk:{[st;src;stl;cat;bp;bs;ap;ak]
-    ([] source_time:enlist st; sym:enlist `EURUSD; source:enlist src; settlement:enlist stl; category:enlist cat;
+    ([] source_time:enlist st; sym:enlist `EURUSD; venue:enlist src; settlement:enlist stl; category:enlist cat;
         bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist ak)}
 
 / The reference ladder: 6m deep each side, three levels.
@@ -130,7 +130,7 @@
 
 .qt.qpipe.transform.book_liquidity.test_the_snapshot_carries_identity_and_the_book_time:{[t]
     r:first .qt.qpipe.transform.book_liquidity.snap[.qt.qpipe.transform.book_liquidity.mk[.qt.qpipe.transform.book_liquidity.t0+0D00:00:03;`LP_A;`fwd;`full_amount;.qt.qpipe.transform.book_liquidity.bidp;.qt.qpipe.transform.book_liquidity.bids;.qt.qpipe.transform.book_liquidity.askp;.qt.qpipe.transform.book_liquidity.asks];enlist 1e6];
-    .qunit.assertEquals[(r`source_time;r`sym;r`source;r`settlement;r`category;r`req_size);
+    .qunit.assertEquals[(r`source_time;r`sym;r`venue;r`settlement;r`category;r`req_size);
         (.qt.qpipe.transform.book_liquidity.t0+0D00:00:03;`EURUSD;`LP_A;`fwd;`full_amount;1e6);"time, instrument, provider, both eligibility dimensions, size"]};
 
 .qt.qpipe.transform.book_liquidity.test_a_redelivered_book_is_one_observation:{[t]
@@ -150,7 +150,7 @@
     / the same ladder under two provider identities: the transform cannot know
     / they are one liquidity - the adapter's source identifier says so - so two books
     got:.qt.qpipe.transform.book_liquidity.snap[.qt.qpipe.transform.book_liquidity.mk[.qt.qpipe.transform.book_liquidity.t0;`LP_A;`spot;`standard;.qt.qpipe.transform.book_liquidity.bidp;.qt.qpipe.transform.book_liquidity.bids;.qt.qpipe.transform.book_liquidity.askp;.qt.qpipe.transform.book_liquidity.asks],.qt.qpipe.transform.book_liquidity.mk[.qt.qpipe.transform.book_liquidity.t0;`LP_B;`spot;`standard;.qt.qpipe.transform.book_liquidity.bidp;.qt.qpipe.transform.book_liquidity.bids;.qt.qpipe.transform.book_liquidity.askp;.qt.qpipe.transform.book_liquidity.asks];enlist 1e6];
-    .qunit.assertEquals[got`source;`LP_A`LP_B;"two providers, two rows, no summed quantity"];
+    .qunit.assertEquals[got`venue;`LP_A`LP_B;"two providers, two rows, no summed quantity"];
     .qunit.assertEquals[got`bid_qty;1e6 1e6;"each its own depth"]};
 
 .qt.qpipe.transform.book_liquidity.test_settlement_and_category_populations_stay_apart:{[t]
@@ -188,7 +188,7 @@
 
 .qt.qpipe.transform.book_liquidity.test_the_same_ladder_is_additive_unless_the_book_is_full_amount:{[t]
     b:raze (.qt.qpipe.transform.book_liquidity.full_book[`FULL_AMOUNT;`LP_A];.qt.qpipe.transform.book_liquidity.full_book[`standard;`LP_B];.qt.qpipe.transform.book_liquidity.full_book[`unspecified;`LP_C]);
-    s:`source xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
+    s:`venue xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
     .qunit.assertEquals[s`bid_full;011b;"only the additive ladders sum 1m and 5m to fill 6m"];
     .qunit.assertEquals[s`bid_qty;5e6 6e6 6e6;"quantity per ladder kind"];
     .qt.support.assertApprox[s`bid_price;(1.0998;(1.0999+5*1.0998)%6;(1.0999+5*1.0998)%6);.qt.qpipe.transform.book_liquidity.tol;"blended only when additive"]};
@@ -199,17 +199,17 @@
 .qt.qpipe.transform.book_liquidity.test_a_market_data_books_ladder_is_its_sources_declared_kind:{[t]
     undeclared:.qt.qpipe.transform.book_liquidity.full_book[`unspecified;`LP_D];
     .qunit.assertThrows[.qt.qpipe.transform.book_liquidity.snap[;enlist 6e6];undeclared;
-        "venue: no ladder kind declared for source LP_D - declare it additive or full_amount in .qetl.venue.ladder_sources";"an undeclared source is refused by name"];
+        "venue: no ladder kind declared for venue LP_D - declare it additive or full_amount in .qetl.venue.ladder_sources";"an undeclared venue is refused by name"];
     b:raze (.qt.qpipe.transform.book_liquidity.full_book[`FULL_AMOUNT;`LP_A];.qt.qpipe.transform.book_liquidity.full_book[`standard;`LP_B];.qt.qpipe.transform.book_liquidity.full_book[`unspecified;`LP_C]);
     .qetl.venue.ladder_sources,:enlist[`LP_C]!enlist `full_amount;
-    s:`source xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
+    s:`venue xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
     .qunit.assertEquals[s`bid_full;010b;"a source declared full_amount is swept as one"];
     .qunit.assertEquals[s`bid_qty;5e6 6e6 5e6;"its depth is its largest level"];
     .qetl.venue.ladder_sources,:enlist[`LP_C]!enlist `additive;
-    s:`source xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
+    s:`venue xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
     .qunit.assertEquals[s`bid_full;011b;"and one declared additive sums its levels"];
     .qetl.venue.ladder_sources,:`LP_A`LP_B!`additive`full_amount;
-    s:`source xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
+    s:`venue xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
     .qunit.assertEquals[s`bid_full;011b;"a levels feed's category is its books' own word, whatever its source declares"]};
 
 .qt.qpipe.transform.book_liquidity.scalar_bid:{[bp;bz;target]
@@ -227,7 +227,7 @@
     bz:(1e6 2e6 3e6;enlist 5e5;`float$();1e6 1e6 2e6;1e6 1e6;enlist 1e6;();1e6 0 2e6);
     n:count bp;
     st:.qt.qpipe.transform.book_liquidity.t0+1000000*til n;
-    b:([] source_time:st; sym:n#`EURUSD; source:n#`LP_A; settlement:n#`spot; category:n#`standard;
+    b:([] source_time:st; sym:n#`EURUSD; venue:n#`LP_A; settlement:n#`spot; category:n#`standard;
         bid_prices:bp; bid_sizes:bz; ask_prices:reverse each bp; ask_sizes:reverse each bz);
     sizes:5e5 1e6 2.5e6 7e6;
     s:.qt.qpipe.transform.book_liquidity.snap[b;sizes];
@@ -242,7 +242,7 @@
 .qt.qpipe.transform.book_liquidity.win:{[got] .qetl.job.stream.bars.assign[.qpipe.transform.book_liquidity.width;`source_time;got]}
 
 .qt.qpipe.transform.book_liquidity.sn:{[st;src;bp;bq;bf;ap;aq;af]
-    .qt.qpipe.transform.book_liquidity.win ([] source_time:st; sym:(count st)#`EURUSD; source:(count st)#src; settlement:(count st)#`spot; category:(count st)#`standard;
+    .qt.qpipe.transform.book_liquidity.win ([] source_time:st; sym:(count st)#`EURUSD; venue:(count st)#src; settlement:(count st)#`spot; category:(count st)#`standard;
         req_size:(count st)#1e6; bid_price:bp; bid_qty:bq; bid_full:bf; ask_price:ap; ask_qty:aq; ask_full:af)}
 
 .qt.qpipe.transform.book_liquidity.minute:{[got] .qpipe.transform.book_liquidity.minute got}
@@ -304,14 +304,14 @@
 / ----------------------------------------------------------------- ADAPTERS
 
 .qt.qpipe.transform.book_liquidity.md:{[st;sym;src;mkt;bp;bs;ap;ak]
-    ([] source_time:enlist st; sym:enlist sym; source:enlist src; market:enlist mkt;
+    ([] source_time:enlist st; sym:enlist sym; venue:enlist src; market:enlist mkt;
         bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist ak)}
 
 .qt.qpipe.transform.book_liquidity.from_md:{[got] .qpipe.transform.book_liquidity.from_market_data got}
 
 .qt.qpipe.transform.book_liquidity.test_the_market_data_adapter_keeps_the_sources_time_and_provider:{[t]
     r:first .qt.qpipe.transform.book_liquidity.from_md[.qt.qpipe.transform.book_liquidity.md[.qt.qpipe.transform.book_liquidity.t0;`EURUSD;`LP_A;`fx;.qt.qpipe.transform.book_liquidity.bidp;.qt.qpipe.transform.book_liquidity.bids;.qt.qpipe.transform.book_liquidity.askp;.qt.qpipe.transform.book_liquidity.asks]];
-    .qunit.assertEquals[(r`source_time;r`sym;r`source);(.qt.qpipe.transform.book_liquidity.t0;`EURUSD;`LP_A);"the source's own time, the instrument, the provider"];
+    .qunit.assertEquals[(r`source_time;r`sym;r`venue);(.qt.qpipe.transform.book_liquidity.t0;`EURUSD;`LP_A);"the source's own time, the instrument, the provider"];
     .qunit.assertEquals[(r`bid_prices;r`bid_sizes;r`ask_prices;r`ask_sizes);(.qt.qpipe.transform.book_liquidity.bidp;.qt.qpipe.transform.book_liquidity.bids;.qt.qpipe.transform.book_liquidity.askp;.qt.qpipe.transform.book_liquidity.asks);"ladders as published, best first"];
     .qunit.assertEquals[cols .qpipe.transform.book_liquidity.book_shape;cols .qt.qpipe.transform.book_liquidity.from_md[.qt.qpipe.transform.book_liquidity.md[.qt.qpipe.transform.book_liquidity.t0;`EURUSD;`LP_A;`fx;.qt.qpipe.transform.book_liquidity.bidp;.qt.qpipe.transform.book_liquidity.bids;.qt.qpipe.transform.book_liquidity.askp;.qt.qpipe.transform.book_liquidity.asks]];"the contract's columns, in order"]};
 
@@ -349,13 +349,13 @@
     .qunit.assertEquals[r`bid_sizes;.qt.qpipe.transform.book_liquidity.bids;"each size stays with its price, scaled from millions"];
     .qunit.assertEquals[r`ask_prices;.qt.qpipe.transform.book_liquidity.askp;"asks lowest first"];
     .qunit.assertEquals[r`ask_sizes;.qt.qpipe.transform.book_liquidity.asks;"each size stays with its price"];
-    .qunit.assertEquals[(r`source_time;r`source);(.qt.qpipe.transform.book_liquidity.t0;`LP_A);"the event time and the provider"]};
+    .qunit.assertEquals[(r`source_time;r`venue);(.qt.qpipe.transform.book_liquidity.t0;`LP_A);"the event time and the provider"]};
 
 .qt.qpipe.transform.book_liquidity.test_a_table_label_is_not_the_providers_identity:{[t]
     same_provider:.qt.qpipe.transform.book_liquidity.from_lv[.qt.qpipe.transform.book_liquidity.lv[2#.qt.qpipe.transform.book_liquidity.t0;2#`LP_A;`T1`T2;2#`spot;2#`standard;`bid`ask;1.1 1.2;1 1f]];
     .qunit.assertEquals[count same_provider;1;"one provider read from two tables is one book"];
     two_providers:.qt.qpipe.transform.book_liquidity.from_lv[.qt.qpipe.transform.book_liquidity.lv[2#.qt.qpipe.transform.book_liquidity.t0;`LP_A`LP_B;2#`T1;2#`spot;2#`standard;`bid`bid;1.1 1.1;1 1f]];
-    .qunit.assertEquals[asc two_providers`source;`LP_A`LP_B;"two providers behind one table label are two books"]};
+    .qunit.assertEquals[asc two_providers`venue;`LP_A`LP_B;"two providers behind one table label are two books"]};
 
 .qt.qpipe.transform.book_liquidity.test_the_levels_adapter_keeps_settlements_and_categories_apart:{[t]
     got:.qt.qpipe.transform.book_liquidity.lv[4#.qt.qpipe.transform.book_liquidity.t0;4#`LP_A;4#`T1;`spot`fwd`spot`fwd;`full_amount`full_amount`standard`standard;4#`bid;1.1 1.1 1.1 1.1;1 2 3 4f];
@@ -379,8 +379,8 @@
     / zero-quantity and null-price levels are not levels, but the book was there
     got:.qt.qpipe.transform.book_liquidity.lv[3#.qt.qpipe.transform.book_liquidity.t0;3#`LP_A;3#`T1;3#`spot;3#`standard;`bid`bid`ask;1.1 0n 1.2;0 1 1f],
       .qt.qpipe.transform.book_liquidity.lv[enlist .qt.qpipe.transform.book_liquidity.t0;enlist `LP_B;enlist `T1;enlist `spot;enlist `standard;enlist `bid;enlist 1.1;enlist 1f];
-    r:`source xasc .qt.qpipe.transform.book_liquidity.from_lv[got];
-    .qunit.assertEquals[r`source;`LP_A`LP_B;"both books"];
+    r:`venue xasc .qt.qpipe.transform.book_liquidity.from_lv[got];
+    .qunit.assertEquals[r`venue;`LP_A`LP_B;"both books"];
     .qunit.assertEquals[r`bid_prices;(`float$();enlist 1.1);"LP_A has no bid, LP_B has one"];
     .qunit.assertEquals[r`ask_prices;(enlist 1.2;`float$());"LP_A has an ask, LP_B has none"]};
 
@@ -402,7 +402,7 @@
 .qt.qpipe.transform.book_liquidity.as_levels:{[b;label]
     nb:count first b`bid_prices;
     na:count first b`ask_prices;
-    .qt.qpipe.transform.book_liquidity.lv[(nb+na)#first b`source_time;(nb+na)#first b`source;(nb+na)#label;(nb+na)#`unspecified;(nb+na)#`unspecified;
+    .qt.qpipe.transform.book_liquidity.lv[(nb+na)#first b`source_time;(nb+na)#first b`venue;(nb+na)#label;(nb+na)#`unspecified;(nb+na)#`unspecified;
         (nb#`bid),na#`ask;(first b`bid_prices),first b`ask_prices;((first b`bid_sizes),first b`ask_sizes)%1e6]}
 
 .qt.qpipe.transform.book_liquidity.test_equivalent_books_from_two_source_schemas_give_identical_liquidity:{[t]

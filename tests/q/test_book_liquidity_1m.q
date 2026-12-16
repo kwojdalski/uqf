@@ -23,7 +23,7 @@
 / @param ap ask prices
 / @param ak ask sizes
 .qt.qpipe.job.book_liquidity_1m.upd:{[st;src;mkt;bp;bs;ap;ak]
-    ([] time:enlist st+0D00:00:00.040; sym:enlist `EURUSD; source:enlist src; market:enlist mkt;
+    ([] time:enlist st+0D00:00:00.040; sym:enlist `EURUSD; venue:enlist src; market:enlist mkt;
         source_time:enlist st; bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist ak)}
 
 / UQFDEPTH's reference book: 1m at 1.1000 then 2m at 1.0999 on the bid, 1m at 1.1001
@@ -67,7 +67,7 @@
 
 .qt.qpipe.job.book_liquidity_1m.test_the_declaration_is_the_one_minute_source_time_job:{[t]
     d:.qetl.job.stream.bars.def `book_liquidity_1m;
-    .qunit.assertEquals[(d`width;d`event_time;d`by;d`input);(0D00:01:00;`source_time;`sym`source;`books);
+    .qunit.assertEquals[(d`width;d`event_time;d`by;d`input);(0D00:01:00;`source_time;`sym`venue;`books);
         "one-minute windows on the book's own clock, per provider"];
     .qunit.assertEquals[.qetl.job.stream.def[`book_liquidity_1m]`subscribe_to;enlist `market_data;"reads market_data"];
     .qunit.assertEquals[.qetl.job.stream.def[`book_liquidity_1m]`outputs;enlist `book_liquidity_1m;"publishes book_liquidity_1m"];
@@ -77,7 +77,7 @@
     .qunit.assertEquals[.qetl.uptime.twins `book_liquidity_1m;enlist `hdb_book_liquidity_1m_backfill;"the backfill refills it"];
     w:.qetl.job.bounded.def `hdb_book_liquidity_1m_backfill;
     .qunit.assertEquals[(w`dataset;w`window_column;w`align);(`book_liquidity_1m;`bar_start;0D00:01:00);"same table, same window, same width"];
-    .qunit.assertEquals[w`target_key;`sym`source`settlement`category`req_size`bar_start;"one key"]};
+    .qunit.assertEquals[w`target_key;`sym`venue`settlement`category`req_size`bar_start;"one key"]};
 
 .qt.qpipe.job.book_liquidity_1m.test_a_known_book_publishes_its_hand_worked_minute:{[t]
     .qt.qpipe.job.book_liquidity_1m.fresh[];
@@ -130,7 +130,7 @@
     .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:20;`LP_UNDECLARED;`fx;enlist 1.1000;enlist 9e6;enlist 1.1001;enlist 9e6]];
     .qpipe.job.book_liquidity_1m.close_ready .qt.qpipe.job.book_liquidity_1m.t0+0D00:01:05;
     b:.qt.qpipe.job.book_liquidity_1m.published[];
-    .qunit.assertEquals[distinct b`source;enlist `UQFDEPTH;"the declared provider's minute is published"];
+    .qunit.assertEquals[distinct b`venue;enlist `UQFDEPTH;"the declared provider's minute is published"];
     .qunit.assertEquals[count b;3;"one row per size, none for the undeclared source"];
     .qunit.assertEquals[count get `.qpipe.job.book_liquidity_1m.pending;0;"nothing is left held"]};
 
@@ -141,7 +141,7 @@
     .qpipe.job.book_liquidity_1m.close_ready .qt.qpipe.job.book_liquidity_1m.t0+0D00:01:05;
     b:.qt.qpipe.job.book_liquidity_1m.published[];
     .qunit.assertEquals[count b;6;"two providers, three sizes"];
-    .qunit.assertEquals[asc distinct b`source;`UQFDEPTH`UQFFX;"never merged into one book"]};
+    .qunit.assertEquals[asc distinct b`venue;`UQFDEPTH`UQFFX;"never merged into one book"]};
 
 .qt.qpipe.job.book_liquidity_1m.test_a_book_exactly_on_the_minute_opens_the_next_window:{[t]
     .qt.qpipe.job.book_liquidity_1m.fresh[];
@@ -180,7 +180,7 @@
 
 / The twin's calculation on market_data rows: the columns its source reads, and no bar_start.
 .qt.qpipe.job.book_liquidity_1m.twin:{[rows]
-    r:.qetl.transform.apply[`hdb_book_liquidity_1m;enlist[`books]!enlist `source_time`sym`source`market`bid_prices`bid_sizes`ask_prices`ask_sizes#rows];
+    r:.qetl.transform.apply[`hdb_book_liquidity_1m;enlist[`books]!enlist `source_time`sym`venue`market`bid_prices`bid_sizes`ask_prices`ask_sizes#rows];
     (cols .qetl.plant.published `book_liquidity_1m) # r}
 
 .qt.qpipe.job.book_liquidity_1m.test_streaming_and_backfill_agree_on_the_same_books_and_windows:{[t]
@@ -193,15 +193,15 @@
     / the stream sees them in two arrival orders; the backfill sees them whole
     .qt.qpipe.job.book_liquidity_1m.feed[rows];
     .qpipe.job.book_liquidity_1m.close_ready .qt.qpipe.job.book_liquidity_1m.t0+0D00:09:00;
-    live:`bar_start`sym`source`req_size xasc .qt.qpipe.job.book_liquidity_1m.published[];
-    redone:`bar_start`sym`source`req_size xasc .qt.qpipe.job.book_liquidity_1m.twin[rows];
+    live:`bar_start`sym`venue`req_size xasc .qt.qpipe.job.book_liquidity_1m.published[];
+    redone:`bar_start`sym`venue`req_size xasc .qt.qpipe.job.book_liquidity_1m.twin[rows];
     .qunit.assertTrue[0<count live;"there is something to compare"];
     .qunit.assertEquals[count live;count redone;"the same rows"];
     .qunit.assertEquals[0;count .qetl.transform.differences[redone;live];"the same numbers, within the transform float tolerance"];
     .qt.qpipe.job.book_liquidity_1m.fresh[];
     .qt.qpipe.job.book_liquidity_1m.feed[reverse rows];
     .qpipe.job.book_liquidity_1m.close_ready .qt.qpipe.job.book_liquidity_1m.t0+0D00:09:00;
-    .qunit.assertEquals[0;count .qetl.transform.differences[redone;`bar_start`sym`source`req_size xasc .qt.qpipe.job.book_liquidity_1m.published[]];"and in any arrival order"]};
+    .qunit.assertEquals[0;count .qetl.transform.differences[redone;`bar_start`sym`venue`req_size xasc .qt.qpipe.job.book_liquidity_1m.published[]];"and in any arrival order"]};
 
 .qt.qpipe.job.book_liquidity_1m.test_the_transform_output_is_the_published_plant_shape:{[t]
     out:.qetl.transform.apply[`book_liquidity_1m;first[(.qetl.transform.def[`book_liquidity_1m])`examples]`inputs];

@@ -2,7 +2,7 @@
 join needs, on a disposable HDB (#2288).
 
 A markout joins against the memory-mapped market_data, which needs the flat level-0 top
-(bid, ask), each row's position (rid), and the partition sorted by sym, source,
+(bid, ask), each row's position (rid), and the partition sorted by sym, venue,
 source_time with p# on sym. History written before that has none of the three. The one
 command that already repairs partitions reports what is missing - dry, changing nothing -
 and, after it asks, derives the flat top from the stored ladders, rewrites each partition
@@ -41,7 +41,7 @@ d:delete bid, ask, rid, two_sided_rid from 0#.qetl.plant.market_data;
 rows:{[d;day;n]
     t0:`timestamp$day;
     t:flip (cols d)!{[n;v] n#first v}[n;] each d cols d;
-    t:update time:t0+1000000000*til n, sym:n#`EURUSD`GBPUSD`USDJPY, source:n#`b`a`c`a`b,
+    t:update time:t0+1000000000*til n, sym:n#`EURUSD`GBPUSD`USDJPY, venue:n#`b`a`c`a`b,
         market:n#`fx, source_time:t0+1000000000*n-til n, clock:n#`venue from t;
     px:1+0.01*til n;
     t:update bid_prices:enlist each px, bid_sizes:n#enlist enlist 1e6 from t;
@@ -59,18 +59,18 @@ READ = r"""
 system"l ",first .z.x;
 {[d]
     t:select from market_data where date=d;
-    o:flip `sym`source`source_time!(t`sym;t`source;t`source_time);
+    o:flip `sym`venue`source_time!(t`sym;t`venue;t`source_time);
     -1 "PART|",string[d],"|",string[count t],"|",string[attr t`sym],"|",
-        string[o~`sym`source`source_time xasc o],"|",string[(t`rid)~til count t];
+        string[o~`sym`venue`source_time xasc o],"|",string[(t`rid)~til count t];
     ok:{[px;sz] (0<first px)&(0w>first px)&(0<first sz)&0w>first sz};
     top:{[ok;px;sz] $[(count px)&count sz; $[ok[px;sz]; first px; 0n]; 0n]}[ok];
     bids:top'[t`bid_prices;t`bid_sizes];
     asks:top'[t`ask_prices;t`ask_sizes];
     -1 "TOP|",string[d],"|",string[(t`bid)~bids],"|",string[(t`ask)~asks],"|",
         string[any null t`bid],"|",string[any null t`ask];
-    / each row's pointer: the latest row of its (sym; source) run at or before it with both sides
+    / each row's pointer: the latest row of its (sym; venue) run at or before it with both sides
     ok:(not null t`bid) & not null t`ask;
-    near:{[t;i] ((t`sym)=t[`sym] i) & ((t`source)=t[`source] i) & (til count t)<=i};
+    near:{[t;i] ((t`sym)=t[`sym] i) & ((t`venue)=t[`venue] i) & (til count t)<=i};
     want:{[t;ok;near;i] r:where ok & near[t;i]; $[count r; last r; 0N]}[t;ok;near] each til count t;
     -1 "PTR|",string[d],"|",string[(t`two_sided_rid)~want],"|",string[any null want],
         "|",string[any not null want]} each 2026.01.01 2026.01.02;
@@ -152,7 +152,7 @@ def test_check_reports_what_is_missing_and_out_of_order_and_changes_nothing(runt
         ], doc
     parts = {(u["partition"], u["table"]): u["why"] for u in doc["unsorted"]}
     assert set(parts) == {("2026.01.01", "market_data"), ("2026.01.02", "market_data")}, doc
-    assert all(w.startswith("not sorted by sym, source, source_time") for w in parts.values())
+    assert all(w.startswith("not sorted by sym, venue, source_time") for w in parts.values())
     assert _files(runtime) == before, "a check writes nothing"
 
 

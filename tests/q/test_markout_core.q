@@ -13,7 +13,7 @@
 
 / one source's book for one sym at one instant on one clock: a single level each side
 .qt.qpipe.transform.markout_core.bk:{[tm;sym;src;clk;bid;ask]
-    ([] source_time:enlist tm; sym:enlist sym; source:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist clk)}
+    ([] source_time:enlist tm; sym:enlist sym; venue:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist clk)}
 
 / one execution
 .qt.qpipe.transform.markout_core.fill:{[sym;side;size;px;id;clk]
@@ -510,7 +510,7 @@
     t:.qt.qpipe.transform.markout_core.t;
     dom:.qpipe.transform.markout_core.table_domain[([] sym:enlist `EURUSD; quote_ccy:enlist `USD; legs:enlist enlist `EURUSD; invert:enlist enlist 0b);0#([] quote_ccy:`symbol$(); report_ccy:`symbol$(); leg:`symbol$(); invert:`boolean$())];
     spec:`horizons`report_ccy`rate_timing`max_age`reference!(enlist 0D00:00:01;`USD;`execution;0D00:00:05;`median_top);
-    md:([] source_time:3#t; sym:3#`EURUSD; source:`a`b`c; bid:1.0 0n 1.2; ask:1.1 1.15 1.3; clock:3#`venue);
+    md:([] source_time:3#t; sym:3#`EURUSD; venue:`a`b`c; bid:1.0 0n 1.2; ask:1.1 1.15 1.3; clock:3#`venue);
     exe:([] source_time:enlist t+0D00:00:00.5; venue:enlist `v; sym:enlist `EURUSD; side:enlist 1; size:enlist 1e6; price:enlist 1.10; fill_id:enlist "f1"; clock:enlist `venue);
     .qpipe.transform.markout_core.score[dom;spec;exe;md]}
 
@@ -527,7 +527,7 @@
 .qt.qpipe.transform.markout_core.test_a_direct_pairs_leg_price_and_reference_are_the_combines_mid_not_the_midpoint:{[tc]
     r:.qt.qpipe.transform.markout_core.median_run[];
     / the median of the bids and of the asks is 1.1 and 1.15, whose midpoint 1.125 is NOT the median mid 1.15
-    v:(.qetl.reference.at[`median_top;.qetl.mapped.arrange[`market_data] ([] source_time:3#.qt.qpipe.transform.markout_core.t; sym:3#`EURUSD; source:`a`b`c; bid:1.0 0n 1.2; ask:1.1 1.15 1.3; clock:3#`venue);0D00:00:05;enlist `EURUSD;enlist .qt.qpipe.transform.markout_core.t+0D00:00:00.5;enlist `venue])`same;
+    v:(.qetl.reference.at[`median_top;.qetl.mapped.arrange[`market_data] ([] source_time:3#.qt.qpipe.transform.markout_core.t; sym:3#`EURUSD; venue:`a`b`c; bid:1.0 0n 1.2; ask:1.1 1.15 1.3; clock:3#`venue);0D00:00:05;enlist `EURUSD;enlist .qt.qpipe.transform.markout_core.t+0D00:00:00.5;enlist `venue])`same;
     .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[v`bid;enlist 1.1] and .qt.qpipe.transform.markout_core.near[v`ask;enlist 1.15];"the variant's own bid and ask"];
     .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[v`mid;enlist 1.15];"its declared mid"];
     ref:first exec ref_t0 from r where kind=`total;
@@ -572,7 +572,7 @@
 .qt.qpipe.transform.markout_core.test_references_at_t0_do_not_depend_on_how_many_horizons_are_scored:{[tc]
     d:.qpipe.transform.markout_core.fixture_domain;
     ex:flip `source_time`venue`sym`side`size`price`fill_id`clock!flip ((2026.09.17D10:00:00;`a;`USDJPY;1;1e6;150f;"x1";`venue);(2026.09.17D10:00:02;`a;`USDJPY;-1;1e6;150f;"x2";`venue));
-    md:flip `source_time`sym`source`bid`ask`clock!flip ((2026.09.17D09:59:59;`USDJPY;`a;149.9;150.1;`venue);(2026.09.17D10:00:01;`USDJPY;`a;150.0;150.2;`venue);(2026.09.17D10:00:12;`USDJPY;`a;150.3;150.5;`venue));
+    md:flip `source_time`sym`venue`bid`ask`clock!flip ((2026.09.17D09:59:59;`USDJPY;`a;149.9;150.1;`venue);(2026.09.17D10:00:01;`USDJPY;`a;150.0;150.2;`venue);(2026.09.17D10:00:12;`USDJPY;`a;150.3;150.5;`venue));
     md:.qpipe.transform.markout_core.arranged md;
     sp1:.qt.qpipe.transform.markout_core.sp[enlist[`horizons]!enlist enlist 0D00:00:05];
     sp3:.qt.qpipe.transform.markout_core.sp[enlist[`horizons]!enlist 0D00:00:05 0D00:00:07 0D00:00:10];

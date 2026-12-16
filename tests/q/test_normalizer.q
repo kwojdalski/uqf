@@ -208,7 +208,7 @@
     m:.qpipe.job.market_data.from_crypto_book row;
     .qunit.assertEquals[first m`source_time;2026.09.17D10:00:01.000000000;
         "the venue's stamp, not the plant's 14:32:09"];
-    .qunit.assertEquals[first m`source;`binance_spot;"the venue is the source"];
+    .qunit.assertEquals[first m`venue;`binance_spot;"the crypto book's venue is the market_data venue"];
     / As the plant delivers it, `time` stamped in front.
     b:first .qf.mkt.venue_tops update time:2026.09.17D14:32:09.000000000 from m;
     .qunit.assertEquals[b`venue`bid`ask;(`binance_spot;61999f;62001f);

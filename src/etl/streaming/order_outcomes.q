@@ -20,7 +20,7 @@
 /   source_time    when the SOURCE says the event happened. NOT `time`, the
 /                  plant's stamp of the normalized row: a window cut on the
 /                  receipt would put a delayed order in the wrong minute.
-/   source         the feed, a symbol: the SCOPE of request_id.
+/   oms            the feed, a symbol: the SCOPE of request_id.
 /   request_id     the source's id of one request ATTEMPT. A retry after a
 /                  reject is a new request and must have a new id; an adapter
 /                  whose source reuses one id across attempts must derive an
@@ -74,7 +74,7 @@
     if[0=count batch; :.qpipe.job.order_outcomes.order_outcomes];
     rid:.qetl.coerce.id_text each batch`order_id;
     out:.qpipe.transform.order_outcome.translate[.qpipe.job.order_outcomes.orders_status;batch`order_status];
-    select source_time:time, source:.qpipe.job.order_outcomes.orders_source, request_id:rid, source_status:order_status,
+    select source_time:time, oms:.qpipe.job.order_outcomes.orders_source, request_id:rid, source_status:order_status,
         outcome:?[0=count each rid;`unmapped;out], book, product, venue:` from batch}
 
 \d .
@@ -91,7 +91,7 @@
             order_id:1 2 3 4 0N; book:`london`london`newyork`newyork`london; product:`spot`spot`fwd`fwd`spot;
             order_status:`filled`cancelled`rejected`pending`filled);
         ([] source_time:2026.10.09D10:00:00 2026.10.09D10:00:01 2026.10.09D10:00:02 2026.10.09D10:00:03 2026.10.09D10:00:04;
-            source:5#`orders; request_id:((enlist "1");(enlist "2");(enlist "3");(enlist "4");"");
+            oms:5#`orders; request_id:((enlist "1");(enlist "2");(enlist "3");(enlist "4");"");
             source_status:`filled`cancelled`rejected`pending`filled;
             outcome:`filled`cancelled`rejected`unmapped`unmapped;
             book:`london`london`newyork`newyork`london; product:`spot`spot`fwd`fwd`spot; venue:5#`)))];

@@ -54,7 +54,7 @@
     e:`source_time xasc (f`history_before),f`executions;
     t:([] time:e`source_time; sym:e`sym; venue:e`venue; price:e`price; size:e`size; side:e`side; level:`fill; placed_time:(e`source_time)-0D00:00:03);
     b:f`market_data;
-    book:`time xasc select time:source_time, sym, venue:source, mid:0.5*(bid+ask), bid, ask, bid_size:0n, ask_size:0n from b;
+    book:`time xasc select time:source_time, sym, venue:venue, mid:0.5*(bid+ask), bid, ask, bid_size:0n, ask_size:0n from b;
     (t;enlist[`book]!enlist book)}
 
 / ---------------------------------------------------------------- DECLARATION
@@ -99,7 +99,7 @@
     / a fill the day after: its pretrade_cost is the dispatcher's with the stored coefficients, tied to the snapshot by model_id
     t0:d+1D+0D10:00:20;
     exe:([] source_time:enlist t0; venue:enlist `V1; sym:enlist `X; side:enlist 1; size:enlist 1.5; price:enlist 100.04; fill_id:enlist "p1"; clock:enlist `venue);
-    books:([] source_time:(t0-0D00:00:25;t0-0D00:00:15;t0-0D00:00:05); sym:3#`X; source:3#`V1; bid:99.995 99.994 99.996; ask:100.005 100.006 100.004; clock:3#`venue);
+    books:([] source_time:(t0-0D00:00:25;t0-0D00:00:15;t0-0D00:00:05); sym:3#`X; venue:3#`V1; bid:99.995 99.994 99.996; ask:100.005 100.006 100.004; clock:3#`venue);
     orders:([] fill_id:enlist "p1"; parent_id:enlist ""; placed_time:enlist t0-0D00:00:10; liquidity:enlist `aggressive);
     rows:.qpipe.transform.exec_benchmark.fill_rows[exe;books;orders;0#.qpipe.transform.exec_benchmark.parent_orders_in];
     pre:select from rows where benchmark=`pretrade_cost;
@@ -107,7 +107,7 @@
     .qunit.assertEquals[(first pre`level;first pre`judged;first pre`unit);(`fill;`fill;`bps);"judged at fill level, in bps"];
     .qunit.assertEquals[first pre`model_id;picked;"under the fit that ended before it"];
     tr:([] time:enlist t0; sym:enlist `X; venue:enlist `V1; price:enlist 100.04; size:enlist 1.5; side:enlist 1; level:enlist `fill; placed_time:enlist t0-0D00:00:10);
-    book:([] time:books`source_time; sym:books`sym; venue:books`source; mid:0.5*(books[`bid]+books`ask); bid:books`bid; ask:books`ask; bid_size:3#0n; ask_size:3#0n);
+    book:([] time:books`source_time; sym:books`sym; venue:books`venue; mid:0.5*(books[`bid]+books`ask); bid:books`bid; ask:books`ask; bid_size:3#0n; ask_size:3#0n);
     want:.qf.exec.bench_measure[`pretrade_cost;tr;enlist[`book]!enlist book;`params`sigma`volume!((.qetl.snapshot.content_of picked)`params;0.002;1000f)];
     .qt.support.assertApprox[pre`val;want;1e-12;"the dispatcher's value with the stored coefficients"];
     / a fill before every fit ended has none: never a model fitted on the future

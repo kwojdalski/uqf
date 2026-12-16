@@ -31,7 +31,7 @@
 .qpipe.source.hdb_exec_benchmark_history.days:3
 
 / The supporting inputs: the days before the window, the orders of the fills, the books at their placement, and the declarations.
-.qpipe.source.hdb_exec_benchmark_history.supporting:`history_before`fill_orders`market_data`declared!(.qetl.plant.columns[`executions;.qpipe.source.hdb_exec_benchmark_history.columns];([] fill_id:(); parent_id:(); placed_time:`timestamp$(); liquidity:`symbol$());.qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock];([] sym:`symbol$(); sigma:`float$(); volume:`float$()))
+.qpipe.source.hdb_exec_benchmark_history.supporting:`history_before`fill_orders`market_data`declared!(.qetl.plant.columns[`executions;.qpipe.source.hdb_exec_benchmark_history.columns];([] fill_id:(); parent_id:(); placed_time:`timestamp$(); liquidity:`symbol$());.qetl.plant.columns[`market_data;`source_time`sym`venue`bid`ask`clock];([] sym:`symbol$(); sigma:`float$(); volume:`float$()))
 
 .qpipe.source.hdb_exec_benchmark_history.tz:`UTC
 
@@ -130,7 +130,7 @@
     wobble:0.5*sin 0.4*i;
     scale:1f+wobble;
     half:0.005*scale;
-    ([] source_time:t; sym:n#`X; source:n#`V1; bid:mid-half; ask:mid+half; clock:n#`venue)}
+    ([] source_time:t; sym:n#`X; venue:n#`V1; bid:mid-half; ask:mid+half; clock:n#`venue)}
 
 / What query returns for the fixture: the window's day (2026.09.17), the day before, their orders and books, and a sigma and a volume declared for X.
 / @return `executions`history_before`fill_orders`market_data`declared!(...)

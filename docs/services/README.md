@@ -107,17 +107,17 @@ into one table, so whatever reads it handles one market and one shape.
 become `executions`.
 
 **`marketdata1` · every venue's book** --- FX `quote` and `fx_orderbook`, and
-`crypto_book`, as `market_data`, each row keeping its source and the source's
-own time. `posbook1` values positions from it, and it heads the arbitrage chain,
+`crypto_book`, as `market_data`, each row keeping its venue and the venue's own
+time. `posbook1` values positions from it, and it heads the arbitrage chain,
 which takes the FX books only. Profile `fx`. [Details](superbook.md)
 
 **`order_outcomes1` · every order source as one contract** --- normalizes each
 order source's status events onto `order_outcomes`: the source's own time, an
-identity scoped by source, a normalized outcome (`filled`, `rejected`,
-`cancelled`, `unresolved` or `unmapped`) and the book, product and venue where
-the source gives them (venue is never inferred). Unlike `executions` it keeps
-the rejects and cancels. Reads `orders`, publishes `order_outcomes`, which
-`order_quality1` reads. On demand, no profile. [Counting
+identity scoped by oms, a normalized outcome (`filled`, `rejected`, `cancelled`,
+`unresolved` or `unmapped`) and the book, product and venue where the source
+gives them (venue is never inferred). Unlike `executions` it keeps the rejects
+and cancels. Reads `orders`, publishes `order_outcomes`, which `order_quality1`
+reads. On demand, no profile. [Counting
 policy](../reference/pipeline-declarations.md#order-outcome-contract-----order_outcomes)
 
 ## Analytics

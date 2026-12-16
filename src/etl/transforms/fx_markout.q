@@ -72,7 +72,7 @@
 .qpipe.transform.fx_markout.executions_in:.qetl.plant.columns[`executions;`source_time`venue`sym`side`size`price`fill_id`clock]
 
 / The market_data columns it reads: the sources' books, one row per snapshot.
-.qpipe.transform.fx_markout.market_data_in:.qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock]
+.qpipe.transform.fx_markout.market_data_in:.qetl.plant.columns[`market_data;`source_time`sym`venue`bid`ask`clock]
 
 / The calculation result: one row per (execution, horizon, component), see the header.
 .qpipe.transform.fx_markout.result:.qetl.plant.shape `fx_markout
@@ -179,7 +179,7 @@
 / differently - tests/q/test_fx_markout_calc.q holds them to each other.
 / @param spec dict horizons, convention, max_age, tolerance, report_ccy, rate_timing, rates (default_spec)
 / @param exe executions: source_time, venue, sym, side, size, price, fill_id, clock
-/ @param md the top of book: source_time, sym, source, bid, ask and clock
+/ @param md the top of book: source_time, sym, venue, bid, ask and clock
 / @return the calculation result, in execution order then horizon order then
 /   kind total, execution, leg (by step), residual
 / @throws error when the spec is malformed or an input lacks a column
@@ -221,7 +221,7 @@
             ([] source_time:enlist 2026.09.17D10:00:00; venue:enlist `a; sym:enlist `EURUSD; side:enlist 1;
                 size:enlist 1e6; price:enlist 1.1001; fill_id:enlist "x1"; clock:enlist `venue);
             ([] source_time:2026.09.17D09:59:59 2026.09.17D10:00:00.5 2026.09.17D10:00:05 2026.09.17D10:00:00.5 2026.09.17D10:00:08;
-                sym:5#`EURUSD; source:`a`a`a`b`b;
+                sym:5#`EURUSD; venue:`a`a`a`b`b;
                 bid:1.0999 1.1004 1.1009 1.1003 1.1008f;
                 ask:1.1001 1.1006 1.1011 1.1007 1.1010f; clock:5#`venue));
         ([] time:8#2026.09.17D10:00:10; source_time:8#2026.09.17D10:00:00; clock:8#`venue; venue:8#`a; fill_id:8#enlist "x1"; sym:8#`EURUSD; side:8#1; size:8#1e6;
@@ -239,7 +239,7 @@
             ([] source_time:enlist 2026.09.17D10:00:00; venue:enlist `a; sym:enlist `USDPLN; side:enlist -1;
                 size:enlist 1e6; price:enlist 3.99; fill_id:enlist "y1"; clock:enlist `venue);
             ([] source_time:2026.09.17D09:59:59 2026.09.17D09:59:59 2026.09.17D10:00:00.5 2026.09.17D10:00:00.5 2026.09.17D10:00:08 2026.09.17D10:00:08;
-                sym:`EURUSD`EURPLN`EURUSD`EURPLN`EURUSD`EURPLN; source:6#`a;
+                sym:`EURUSD`EURPLN`EURUSD`EURPLN`EURUSD`EURPLN; venue:6#`a;
                 bid:1.25 5.0 1.0 5.5 1.0 5.5f;
                 ask:1.25 5.0 1.0 5.5 1.0 5.5f; clock:6#`venue));
         ([] time:10#2026.09.17D10:00:10; source_time:10#2026.09.17D10:00:00; clock:10#`venue; venue:10#`a; fill_id:10#enlist "y1"; sym:10#`USDPLN; side:10#-1; size:10#1e6;

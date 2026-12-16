@@ -23,7 +23,7 @@
 
 .qt.qpipe.job.exec_benchmark_fills.books:{[]
     b:update time:source_time+0D00:00:00.1 from .qpipe.transform.exec_benchmark.example_books[];
-    last_of:select by sym, source from b;
+    last_of:select by sym, venue from b;
     b,update time:(.qt.qpipe.job.exec_benchmark_fills.t+0D00:02:00), source_time:.qt.qpipe.job.exec_benchmark_fills.t+0D00:01:30 from 0!last_of}
 
 / The example's two fills as the plant carries them, and a third on the receipt clock, which the live job does not keep.

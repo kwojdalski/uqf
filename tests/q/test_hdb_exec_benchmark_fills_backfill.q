@@ -25,7 +25,7 @@
     `.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.sent set ();
     .qetl.job.stream.wire[`exec_benchmark_fills;{[t;x] .qt.qpipe.job.hdb_exec_benchmark_fills_backfill.sent,:enlist x; count x}];
     books:f`market_data;
-    last_of:select by sym, source from books;
+    last_of:select by sym, venue from books;
     closing:update source_time:2026.09.17D11:00:00 from 0!last_of;
     .qpipe.job.exec_benchmark_fills.on_batch[`market_data;update time:source_time+0D00:00:00.1 from books,closing];
     .qpipe.job.exec_benchmark_fills.on_batch[`executions;update time:source_time+0D00:00:00.2 from (f`executions) where clock=`venue];
@@ -107,7 +107,7 @@
     / every value is the dispatcher's, on the fills as the library's vocabulary has them
     f:.qpipe.source.hdb_exec_benchmark_fills.fixture[];
     b:f`market_data;
-    book:select time:source_time, sym, venue:source, mid:0.5*(bid+ask), bid, ask, bid_size:0n, ask_size:0n from b;
+    book:select time:source_time, sym, venue:venue, mid:0.5*(bid+ask), bid, ask, bid_size:0n, ask_size:0n from b;
     p:f`parent_orders;
     parents:select parent_id:`$parent_id, side, decision_time, start_time, end_time, total_qty, limit_price from p;
     e:3#f`executions;
@@ -173,7 +173,7 @@
 .qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_a_placement_between_other_probes_is_probed:{[t]
     r:.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;{
         md:.qpipe.source.hdb_exec_benchmark_fills.raw_market_data[];
-        md:`source_time xasc md,([] source_time:2026.09.17D10:00:33 2026.09.17D10:00:33.001; sym:`X`X; source:`V1`V2; bid:100.99 100.99; ask:101.01 101.01; clock:`venue`venue);
+        md:`source_time xasc md,([] source_time:2026.09.17D10:00:33 2026.09.17D10:00:33.001; sym:`X`X; venue:`V1`V2; bid:100.99 100.99; ask:101.01 101.01; clock:`venue`venue);
         fo:.qpipe.source.hdb_exec_benchmark_fills.raw_fill_orders[];
         fo:update placed_time:2026.09.17D10:00:34 from fo where fill_id like "f3";
         `market_data set .qt.support.stand_in_market_data update market:`crypto from md;

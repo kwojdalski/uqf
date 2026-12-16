@@ -179,7 +179,7 @@ def test_columns_from_copies_what_each_list_column_holds_and_the_sort_rule():
     tables = _metadata()
     market_data = resolve_shape(None, "market_data", tables)
     assert isinstance(market_data, Shape)
-    assert market_data.sorting == (("sym", "p"), ("source", ""), ("source_time", ""))
+    assert market_data.sorting == (("sym", "p"), ("venue", ""), ("source_time", ""))
     kafka = resolve_shape(None, "kafka_message", tables)
     assert isinstance(kafka, Shape)
     assert dict(kafka.nested) == {"msg_key": "C", "payload": "C"}

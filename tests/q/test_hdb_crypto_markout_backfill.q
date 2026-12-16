@@ -185,7 +185,7 @@
         `executions set ([] date:enlist 2026.09.17; source_time:enlist 2026.09.17D10:00:03; venue:enlist `a; sym:enlist `$"BTC-USDT";
             side:enlist 1; size:enlist 1f; price:enlist 62000f; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist "e1"; clock:enlist `venue);
         `market_data set .qt.support.stand_in_market_data ([] source_time:2026.09.17D09:59:59 2026.09.17D11:30:00; market:2#`crypto;
-            sym:2#`$"BTC-USDT"; source:2#`a; bid:62010 63000f; ask:62012 63002f; clock:2#`venue);
+            sym:2#`$"BTC-USDT"; venue:2#`a; bid:62010 63000f; ask:62012 63002f; clock:2#`venue);
         .qpipe.source.hdb_crypto_markouts.query[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};
     `.qt.qpipe.job.hdb_crypto_markout_backfill.early set f;
     r:.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_markout_backfill.early[]};
@@ -200,7 +200,7 @@
         `executions set ([] date:enlist 2026.09.17; source_time:enlist 2026.09.17D10:00:03; venue:enlist `a; sym:enlist `$"BTC-USDT";
             side:enlist 1; size:enlist 1f; price:enlist 62000f; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist "e1"; clock:enlist `venue);
         `market_data set .qt.support.stand_in_market_data ([] source_time:2026.09.17D10:00:01 2026.09.17D10:00:03; market:2#`crypto;
-            sym:2#`$"BTC-USDT"; source:2#`a; bid:62010 62020f; ask:62012 62022f; clock:2#`venue);
+            sym:2#`$"BTC-USDT"; venue:2#`a; bid:62010 62020f; ask:62012 62022f; clock:2#`venue);
         .qpipe.source.hdb_crypto_markouts.query[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};
     `.qt.qpipe.job.hdb_crypto_markout_backfill.nano set f;
     r:.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_markout_backfill.nano[]};
@@ -215,7 +215,7 @@
         `executions set ([] date:enlist 2026.09.17; source_time:enlist 2026.09.17D10:00:03; venue:enlist `a; sym:enlist `$"BTC-USDT";
             side:enlist 1; size:enlist 1f; price:enlist 62000f; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist "e1"; clock:enlist `venue);
         `market_data set .qt.support.stand_in_market_data ([] source_time:enlist 2026.09.17D09:59:00; market:enlist `crypto;
-            sym:enlist `$"BTC-USDT"; source:enlist `a; bid:enlist 62010f; ask:enlist 62012f; clock:enlist `venue);
+            sym:enlist `$"BTC-USDT"; venue:enlist `a; bid:enlist 62010f; ask:enlist 62012f; clock:enlist `venue);
         .qpipe.source.hdb_crypto_markouts.query[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};
     `.qt.qpipe.job.hdb_crypto_markout_backfill.stale set f;
     r:.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_markout_backfill.stale[]};
@@ -284,7 +284,7 @@
 / #3147 HDB-1: the books of the next day have landed and its crypto fills have not, and an FX venue's fill of that day says nothing about them
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_complete_through_stops_at_the_newest_crypto_execution:{[t]
     f:{`market_data set .qt.support.stand_in_market_data (update market:`crypto from .qpipe.source.hdb_crypto_markouts.raw_market_data[]),
-            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `$"BTC-USDT"; source:enlist `a; market:enlist `crypto;
+            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `$"BTC-USDT"; venue:enlist `a; market:enlist `crypto;
                 bid:enlist 62000f; ask:enlist 62010f; clock:enlist `venue);
         `executions set (get `executions),update date:`date$source_time from ([] source_time:enlist 2026.09.18D10:00:00; venue:enlist `fx; sym:enlist `EURUSD;
             side:enlist 1; size:enlist 1e6; price:enlist 1.1; fee:enlist 0f; fee_ccy:enlist `USD; fill_id:enlist "fx"; clock:enlist `venue);
@@ -295,7 +295,7 @@
 
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_a_newer_fx_book_does_not_vouch_for_crypto:{[t]
     f:{`market_data set .qt.support.stand_in_market_data (update market:`crypto from .qpipe.source.hdb_crypto_markouts.raw_market_data[]),
-            ([] source_time:enlist 2026.09.17D12:00:00; market:enlist `fx; sym:enlist `EURUSD; source:enlist `a;
+            ([] source_time:enlist 2026.09.17D12:00:00; market:enlist `fx; sym:enlist `EURUSD; venue:enlist `a;
                 bid:enlist 1.1; ask:enlist 1.2; clock:enlist `receipt);
         .qpipe.source.hdb_crypto_markouts.complete_through[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb]};
     `.qt.qpipe.job.hdb_crypto_markout_backfill.fxnewer set f;

@@ -59,7 +59,7 @@
 / quoted yet today is in no log it reads. A running job holds it (the FX mark
 / has no age limit); a restarted one would mark the fill at its own price. So
 / once the replay is done, seed_mids reads the latest top of book of every
-/ (sym; source) from before the plant's log began from the HDB, on the
+/ (sym; venue) from before the plant's log began from the HDB, on the
 / mapped partitions (.qetl.mapped.last_tops: the as-of join runs where the
 / market is mapped, never a copy of it), and adds each sym's latest mid to the
 / history at its own time. It is older than every book of today, so it marks

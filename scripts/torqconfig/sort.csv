@@ -2,7 +2,7 @@ tabname,att,column,sort
 default,p,sym,1
 default,,time,1
 market_data,p,sym,1
-market_data,,source,1
+market_data,,venue,1
 market_data,,source_time,1
 config_change,,time,1
 kafka_message,,time,1

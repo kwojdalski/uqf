@@ -32,7 +32,7 @@
     gone:key[.qetl.reference.variants] where string[key .qetl.reference.variants] like "refprice.*";
     `.qetl.reference.variants set (key[.qetl.reference.variants] except gone,`consolidated_micro`refprice_test_lagged)#.qetl.reference.variants;}
 
-.qt.qetl.refprice.order:`sym`source`source_time
+.qt.qetl.refprice.order:`sym`venue`source_time
 
 / One rule row: every day, all day, every venue, variant #1 on every book change - with the overrides given.
 .qt.qetl.refprice.rule_row:{[i;ov]
@@ -58,7 +58,7 @@
     n:count rows;
     bs:$[6=count first rows; rows[;4]; n#1f];
     as_:$[6=count first rows; rows[;5]; n#1f];
-    .qetl.mapped.arrange[.qt.qetl.refprice.order;([] sym:n#`BTC; source:rows[;0]; source_time:rows[;1]; market:.qetl.venue.market_of rows[;0]; bid:rows[;2]; ask:rows[;3]; clock:n#`venue;
+    .qetl.mapped.arrange[.qt.qetl.refprice.order;([] sym:n#`BTC; venue:rows[;0]; source_time:rows[;1]; market:.qetl.venue.market_of rows[;0]; bid:rows[;2]; ask:rows[;3]; clock:n#`venue;
         bid_prices:enlist each rows[;2]; bid_sizes:enlist each bs; ask_prices:enlist each rows[;3]; ask_sizes:enlist each as_)]}
 
 .qt.qetl.refprice.at:{[d;sec] d+"n"$1000000000*sec}
@@ -185,7 +185,7 @@
     asks:();
     k:0;
     while[k<count venues;
-        r:select from b where source=venues k, source_time<=t;
+        r:select from b where venue=venues k, source_time<=t;
         if[count r; if[stale>=t-last r`source_time; bids,:last r`bid; asks,:last r`ask]];
         k+:1];
     $[count bids; (max bids;min asks;0.5*(max bids)+min asks); 3#0n]}
@@ -193,7 +193,7 @@
 / The instants of each mode over [from, to) by the plain definition. Events: the venues' book times. Grid: every multiple of the interval
 / from midnight. Throttled: the last book time in each interval of that grid.
 .qt.qetl.refprice.brute_instants:{[b;venues;mode;iv;from_t;to_t]
-    ev:asc distinct exec source_time from b where source in venues, source_time>=from_t, source_time<to_t;
+    ev:asc distinct exec source_time from b where venue in venues, source_time>=from_t, source_time<to_t;
     if[mode=`events; :ev];
     midnight:`timestamp$`date$from_t;
     if[mode=`grid; :{[m;iv;f;t] ts:m+iv*til 1+("j"$t-m) div "j"$iv; ts where (ts>=f) and ts<t}[midnight;iv;from_t;to_t]];
@@ -386,7 +386,7 @@
     t:2026.09.19D10:00:00+"n"$1000000*asc n?180000;
     / the touch is never crossed (every bid below every ask), so the consolidated price is a number at each instant
     px:100+0.1*"f"$n?3;
-    ([] sym:n#`BTC; source:n?`x`y; source_time:t; market:n#`crypto; bid:px; ask:px+1; clock:n#`venue;
+    ([] sym:n#`BTC; venue:n?`x`y; source_time:t; market:n#`crypto; bid:px; ask:px+1; clock:n#`venue;
         bid_prices:enlist each px; bid_sizes:enlist each 1+"f"$n?3; ask_prices:enlist each px+1; ask_sizes:enlist each 1+"f"$n?3)}
 
 .qt.qetl.refprice.sat_rules:{[]
@@ -489,7 +489,7 @@
     s:2026.09.17D10:00:00;
     at:.qt.qetl.refprice.at[s];
     b:.qt.qetl.refprice.books ((`x;s;100f;102f);(`y;s;200f;202f));
-    b:update clock:`receipt from b where source=`y;
+    b:update clock:`receipt from b where venue=`y;
     rule:.qt.qetl.refprice.rule[`method`window`every!(`twap_mid;0D00:00:01;0D00:00:01)];
     .qetl.refprice.define[`win_clock;`sym`rules!(`BTC;rule)];
     .qunit.assertEquals[(.qt.qetl.refprice.over[`win_clock;b;s;at 2])`mid;101 101f;"venue x alone: y's receipt-clock book is not in the window"];

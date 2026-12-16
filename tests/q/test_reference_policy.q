@@ -53,7 +53,7 @@
 
 / The four providers' EURUSD books `age` before each of `tms`, on `clk` (one clock per source, in LP order).
 .qt.qetl.reference.policy.books:{[tms;age;clks]
-    one:{[age;clks;tm] ([] sym:4#`EURUSD; source:`LP_A`LP_B`LP_C`LP_D; source_time:4#tm-age;
+    one:{[age;clks;tm] ([] sym:4#`EURUSD; venue:`LP_A`LP_B`LP_C`LP_D; source_time:4#tm-age;
         bid:1.0 1.25 1.5 1.125; ask:2.0 1.75 1.625 1.875; clock:clks)}[age;clks];
     .qetl.mapped.arrange[`market_data] raze one each tms}
 
@@ -262,7 +262,7 @@
     p:.qetl.reference.policy.register[`only_default;.qetl.reference.policy.example];
     system "S 23";
     n:3000;
-    md:([] source_time:2026.09.17D10:00:00+n?600000000000; sym:n?`EURUSD`NOBOOK; source:n?`LP_A`LP_B`LP_C`LP_D;
+    md:([] source_time:2026.09.17D10:00:00+n?600000000000; sym:n?`EURUSD`NOBOOK; venue:n?`LP_A`LP_B`LP_C`LP_D;
         bid:{?[x<0.1;0n;1+x]} n?1f; ask:{?[x<0.1;0n;2+x]} n?1f; clock:n?`venue`receipt);
     m:400;
     ex:([] source_time:2026.09.17D10:00:00+m?600000000000; venue:m?`x`y; sym:m?`EURUSD`NOBOOK; side:m?1 -1; size:m?10f; price:1.5+m?1f;

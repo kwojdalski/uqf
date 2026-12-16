@@ -141,13 +141,13 @@
 / summed or listed twice - book_liquidity's levels adapter's rule (#3199).
 / @private
 .qpipe.transform.fx_source_adapters.ladders:{[levels;snaps;want]
-    rows:select sym:pair, source:feed, source_time:ts, px, qty from levels where side=want;
-    rows:0!select last qty by sym, source, source_time, px from rows;
+    rows:select sym:pair, venue:feed, source_time:ts, px, qty from levels where side=want;
+    rows:0!select last qty by sym, venue, source_time, px from rows;
     / a level whose last row is a withdrawal (zero quantity) is no level: the redelivery decides, then the zeros go
     rows:select from rows where not qty=0f;
     rows:$[want=`bid; `px xdesc rows; `px xasc rows];
-    g:0!select px, qty by sym, source, source_time from rows;
-    at:(`sym`source`source_time#g)?`sym`source`source_time#snaps;
+    g:0!select px, qty by sym, venue, source_time from rows;
+    at:(`sym`venue`source_time#g)?`sym`venue`source_time#snaps;
     none:enlist `float$();
     `px`qty!(((g`px),none) at;((g`qty),none) at)}
 
@@ -185,11 +185,11 @@
     / a zero-quantity level is a withdrawn one (book_levels): priced or not, it is no liquidity and no top of book
     levels:select from kept where not marker;
     if[0=count kept; :0#.qpipe.transform.fx_source_adapters.market_data];
-    snaps:0!select by sym:pair, source:feed, source_time:ts from kept;
+    snaps:0!select by sym:pair, venue:feed, source_time:ts from kept;
     n:count snaps;
     bids:.qpipe.transform.fx_source_adapters.ladders[levels;snaps;`bid];
     asks:.qpipe.transform.fx_source_adapters.ladders[levels;snaps;`ask];
-    .qetl.plant.with_flat ([] sym:snaps`sym; source:snaps`source; market:n#`fx; source_time:snaps`source_time;
+    .qetl.plant.with_flat ([] sym:snaps`sym; venue:snaps`venue; market:n#`fx; source_time:snaps`source_time;
         bid_prices:bids`px; bid_sizes:bids`qty; ask_prices:asks`px; ask_sizes:asks`qty; clock:n#`venue)}
 
 \d .
@@ -233,7 +233,7 @@
             side:`bid`ask`bid`ask`bid`ask`bid`ask`bid; lvl:1 1 0 0 0 0 0 0 0;
             px:1.0998 1.1002 1.0999 1.1001 1.05 1.09 0n 1.1005 190.0;
             qty:2e6 2e6 1e6 1e6 9e6 9e6 0.0 1e6 1.0);
-        ([] sym:2#`EURUSD; source:`LPA`LPB; market:2#`fx; source_time:2#2026.09.17D10:00:00;
+        ([] sym:2#`EURUSD; venue:`LPA`LPB; market:2#`fx; source_time:2#2026.09.17D10:00:00;
             bid_prices:(1.0999 1.0998;`float$()); bid_sizes:(1e6 2e6;`float$());
             ask_prices:(1.1001 1.1002;enlist 1.1005); ask_sizes:(1e6 2e6;enlist 1e6); clock:2#`venue;
             bid:1.0999 0n; ask:1.1001 1.1005; rid:2#0N; two_sided_rid:2#0N)))];

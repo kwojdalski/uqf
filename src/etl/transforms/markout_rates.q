@@ -39,18 +39,18 @@
 / Private: one clock group's market rate patch.
 / @private
 .qpipe.transform.markout_rates.market_patch:{[spec;tob;def;clk;times;same;idx;g]
-    src:def 0;
+    venue:def 0;
     sy:def 1;
     inverted:def 2;
     ix:idx g;
     clocks:$[same; (count ix)#clk first ix; ()];
-    b:.qetl.reference.book_at[tob;.qpipe.transform.markout_core.rate_max_age[spec];src;sy;times ix;clocks];
+    b:.qetl.reference.book_at[tob;.qpipe.transform.markout_core.rate_max_age[spec];venue;sy;times ix;clocks];
     / a conversion book with a side that is not a price (0, a negative sentinel) sets no rate (#3143)
     live:(b`live) & not .qpipe.transform.markout_core.not_price[b`bid] or .qpipe.transform.markout_core.not_price[b`ask];
     ob:?[inverted;1f%b`ask;b`bid];
     oa:?[inverted;1f%b`bid;b`ask];
     mid:0.5*(ob+oa);
-    (ix where live;mid where live;(sum live)#src;(sum live)#sy;(b`quoted) where live)}
+    (ix where live;mid where live;(sum live)#venue;(sum live)#sy;(b`quoted) where live)}
 
 / Private: the conversion rate of each row at the given instants, with where it
 / came from. A quote currency equal to the reporting one has rate 1; a declared

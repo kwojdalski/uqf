@@ -165,7 +165,7 @@
     .qt.qetl.job.bounded.batch_read.serve[`symbol$()];
     summary:.qpipe.source.hdb_fx_markouts.window[.qt.qetl.job.bounded.batch_read.hdb;h`range_from;h`range_to];
     .qunit.assertEquals[summary`executions;whole`executions;"the primary rows are the query's"];
-    .qunit.assertEquals[asc distinct (summary[`market_data]`sym),'(summary[`market_data]`source);asc (`EURPLN`a;`EURUSD`a;`EURUSD`b);"a book for each (pair, source) the window's executions need"];
+    .qunit.assertEquals[asc distinct (summary[`market_data]`sym),'(summary[`market_data]`venue);asc (`EURPLN`a;`EURUSD`a;`EURUSD`b);"a book for each (pair, source) the window's executions need"];
     .qunit.assertEquals[asc cols summary`market_data;asc cols whole`market_data;"and it keeps the input's columns, so it satisfies the same contract"];
     .qunit.assertTrue[.qetl.source.validate[`hdb_fx_markouts;summary];"the summary satisfies the contract"]};
 
@@ -318,7 +318,7 @@
     .qunit.assertEquals[.qetl.job.bounded.do_window[worker;h];0b;"a later batch fails after EURUSD was cached"];
     .qunit.assertEquals[.qetl.job.bounded.batching.cache`item;enlist `EURUSD;"the failed attempt left a book"];
     .qunit.assertEquals[(count get `fx_markout;.qt.qetl.job.bounded.batch_read.claimed[]);(0;0b);"nothing published or covered"];
-    late:0!select by sym,source from `source_time xasc select from market_data where sym=`EURUSD;
+    late:0!select by sym,venue from `source_time xasc select from market_data where sym=`EURUSD;
     late:update source_time:h[`range_from]+0D00:00:00.5, bid:bid+0.01, ask:ask+0.01 from late;
     `market_data set .qt.support.stand_in_market_data market_data,late;
     `.qt.qetl.job.bounded.batch_read.fail_at set 0;
@@ -334,7 +334,7 @@
 .qt.qetl.job.bounded.batch_read.test_a_source_returning_a_book_nobody_asked_for_is_refused:{[t]
     br:.qetl.source.batch_read `hdb_fx_markouts;
     src:.qetl.source.def `hdb_fx_markouts;
-    got:enlist[`market_data]!enlist ([] source_time:2#2026.09.17D10:00:00; sym:`EURUSD`GBPUSD; source:2#`a);
+    got:enlist[`market_data]!enlist ([] source_time:2#2026.09.17D10:00:00; sym:`EURUSD`GBPUSD; venue:2#`a);
     .qunit.assertThrows[.qetl.job.bounded.batching.split_read[src;br;got;];enlist `EURUSD;
         "batch_read: read returned market_data rows for GBPUSD which were not asked for";"over-reading is a fault, not a bonus"];
     .qunit.assertThrows[.qetl.job.bounded.batching.split_read[src;br;;enlist `EURUSD];enlist[`other]!enlist 1;

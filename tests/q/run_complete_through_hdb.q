@@ -11,9 +11,9 @@ dir:first .z.x; root:hsym `$dir;
 sy:`X`Y; vn:`V1`V2;
 t0:2026.09.15D10:00:00;
 mk:{[d;n] t:(`timestamp$d)+10:00:00.000000000+0D00:00:01*til n;
-    r:([] time:t; sym:n#sy; source:n#vn; market:`crypto; source_time:t; bid:n#1f; ask:n#1.1; clock:`venue;
+    r:([] time:t; sym:n#sy; venue:n#vn; market:`crypto; source_time:t; bid:n#1f; ask:n#1.1; clock:`venue;
         bid_prices:n#enlist 1 0.9; bid_sizes:n#enlist 1 1f; ask_prices:n#enlist 1.1 1.2; ask_sizes:n#enlist 1 1f);
-    `sym`source`source_time xasc r};
+    `sym`venue`source_time xasc r};
 {[root;d;n]
     market_data::mk[d;n]; .Q.dpft[root;d;`sym;`market_data];
     executions::select time, sym, source_time, venue:`LPX, side:1, size:1f, price:1f, fill_id:"f", clock:`venue from mk[d;n];

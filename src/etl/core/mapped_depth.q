@@ -13,12 +13,12 @@
 / What market_data stores: each column and the absolute type of its values, 0 for a nested column (a per-row list, the four
 / ladders). The ONE place a reference's declared columns and match conditions are checked against; tests/q/test_variant_columns.q holds
 / it equal to the plant's own declaration (.qetl.plant.market_data, src/etl/plant_tables.q), which loads after this file.
-.qetl.mapped.stored:`time`sym`source`market`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes`clock`bid`ask`rid`two_sided_rid!12 11 11 11 12 0 0 0 0 11 9 9 7 7h
+.qetl.mapped.stored:`time`sym`venue`market`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes`clock`bid`ask`rid`two_sided_rid!12 11 11 11 12 0 0 0 0 11 9 9 7 7h
 
 / market_data's declared sort (.qetl.plant.sorting): the columns its rows are written in order of, the first with p#. The one place
 / the markout path names the table to read the order of; call it in a process that loaded the plant.
 / @return the sort columns in order: the equality keys, then the as-of column
-/ @eg .qetl.mapped.market_order[]  ->  `sym`source`source_time
+/ @eg .qetl.mapped.market_order[]  ->  `sym`venue`source_time
 .qetl.mapped.market_order:{[] .qetl.mapped.order_of `market_data}
 
 / The conditions market_data declares (.qetl.plant.condition): what a variant's match may name besides an equality key.
@@ -49,7 +49,7 @@
 / @param names the conditions wanted
 / @return the books with a `<name>_rid` column for each
 / @throws error naming a column the books lack that a condition reads
-/ @eg cols .qetl.mapped.with_pointers[`market_data;.qetl.mapped.arrange[`market_data;([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f; clock:enlist `v)];enlist `two_sided]  ->  `sym`source`source_time`bid`ask`clock`two_sided_rid
+/ @eg cols .qetl.mapped.with_pointers[`market_data;.qetl.mapped.arrange[`market_data;([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f; clock:enlist `v)];enlist `two_sided]  ->  `sym`venue`source_time`bid`ask`clock`two_sided_rid
 .qetl.mapped.with_pointers:{[order;tob;names]
     o:.qetl.mapped.order_of order;
     todo:names where not (.qetl.plant.pointer_col each names) in cols tob;
@@ -178,7 +178,7 @@
 / @param arg a dictionary: order (market_data's declared sort, three columns), probes (a table of the order's columns: instrument, venue, as-of), reach (a timespan, zero for the book at the instant), skew (days either side of a probe's date a book may be stored), levels (how many ladder levels to keep) and cap (the most rows to read)
 / @return a table of the order's columns and the four ladders, arranged by the order: the distinct books of all the windows
 / @throws error when reach is negative, or the windows hold more than cap rows
-/ @eg count .qetl.mapped.window_books`order`probes`reach`skew`levels`cap!(`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$());0D00:00:05;2;5;1000)  ->  0
+/ @eg count .qetl.mapped.window_books`order`probes`reach`skew`levels`cap!(`sym`venue`source_time;0#([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$());0D00:00:05;2;5;1000)  ->  0
 .qetl.mapped.window_books:{[arg]
     o:.qetl.mapped.order_of arg`order;
     ks:-1_o;
@@ -217,7 +217,7 @@
 / @param arg a dictionary: order (market_data's declared sort), probes (table sym, time), read_from, skew, groups (a list of SELECT groups, each (venues; offset; match; limit): `all or a symbol list, a timespan, a match dictionary or an empty one, a timespan) and cols (the columns to read beyond the flat top: ladders, market, time ...)
 / @return a dictionary: slice (the distinct books: sym, source, source_time, bid, ask, clock, rid, date, and the columns asked), reads (rows read of the extra columns)
 / @throws error when the rows read differ from the distinct books asked for
-/ @eg count (.qetl.mapped.gather`order`probes`read_from`skew`groups`cols!(`sym`source`source_time;0#([] sym:`symbol$(); time:`timestamp$());2026.09.17D00:00:00;1;enlist (`all;0D;(`symbol$())!();0Nn);`bid_prices`ask_prices))`slice  ->  0
+/ @eg count (.qetl.mapped.gather`order`probes`read_from`skew`groups`cols!(`sym`venue`source_time;0#([] sym:`symbol$(); time:`timestamp$());2026.09.17D00:00:00;1;enlist (`all;0D;(`symbol$())!();0Nn);`bid_prices`ask_prices))`slice  ->  0
 .qetl.mapped.gather:{[arg]
     one:{[arg;g]
         p:update time:time-g 1 from arg`probes;

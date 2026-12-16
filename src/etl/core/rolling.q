@@ -317,7 +317,7 @@
 /   longer than as_of-covered_from is left out. Null for no limit (a twin reading history)
 / @return the transform's output: one row per key per window length, sorted by key then window
 / @throws error when rows lack a column the transform reads
-/ @eg count .qetl.job.stream.rolling.compute[`order_quality;([] source_time:enlist 2026.10.09D10:00:30; source:enlist `a; request_id:enlist "r1"; outcome:enlist `filled; book:enlist `london);2026.10.09D10:01:00;0Np]  ->  3
+/ @eg count .qetl.job.stream.rolling.compute[`order_quality;([] source_time:enlist 2026.10.09D10:00:30; oms:enlist `a; request_id:enlist "r1"; outcome:enlist `filled; book:enlist `london);2026.10.09D10:01:00;0Np]  ->  3
 .qetl.job.stream.rolling.compute:{[name;rows;as_of;covered_from]
     d:.qetl.job.stream.rolling.def[name];
     t:.qetl.transform.require["rolling job ",string name;d`transform];
@@ -338,7 +338,7 @@
 / @param rows the input rows; a `time` column, the plant's receipt stamp, is read when the event time is another column
 / @param as_ofs the instants to evaluate at
 / @return the outputs of compute at each, stacked
-/ @eg count .qetl.job.stream.rolling.series[`order_quality;([] source_time:enlist 2026.10.09D10:00:30; source:enlist `a; request_id:enlist "r1"; outcome:enlist `filled; book:enlist `london);2026.10.09D10:01:00 2026.10.09D10:02:00]  ->  6
+/ @eg count .qetl.job.stream.rolling.series[`order_quality;([] source_time:enlist 2026.10.09D10:00:30; oms:enlist `a; request_id:enlist "r1"; outcome:enlist `filled; book:enlist `london);2026.10.09D10:01:00 2026.10.09D10:02:00]  ->  6
 .qetl.job.stream.rolling.series:{[name;rows;as_ofs]
     d:.qetl.job.stream.rolling.def name;
     t:.qetl.transform.require["rolling job ",string name;d`transform];

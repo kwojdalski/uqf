@@ -18,12 +18,12 @@
 / market_data rows of one sym: n books of a source, deliberately out of source_time order.
 .qt.qetl.io.stream.book:{[sym;src;n]
     t:.qt.qetl.io.stream.day+0D10:00:00;
-    ([] time:t+`timespan$1000000000*til n; sym:n#sym; source:n#src; market:n#`fx; source_time:t+`timespan$1000000000*reverse til n;
+    ([] time:t+`timespan$1000000000*til n; sym:n#sym; venue:n#src; market:n#`fx; source_time:t+`timespan$1000000000*reverse til n;
         bid_prices:n#enlist 1.1 1.0f; bid_sizes:n#enlist 1e6 2e6; ask_prices:n#enlist 1.2 1.3f; ask_sizes:n#enlist 1e6 2e6;
         clock:n#`venue; bid:n#1.1; ask:n#1.2; rid:n#0N; two_sided_rid:n#0N)}
 
 / A chunk as the rebuild hands it over: sorted by the rest of the declared sort (source, then source_time).
-.qt.qetl.io.stream.chunk:{[sym;n] `source`source_time xasc .qt.qetl.io.stream.book[sym;`a;n],.qt.qetl.io.stream.book[sym;`b;n]}
+.qt.qetl.io.stream.chunk:{[sym;n] `venue`source_time xasc .qt.qetl.io.stream.book[sym;`a;n],.qt.qetl.io.stream.book[sym;`b;n]}
 
 / The date as the HDB holds it, plain.
 .qt.qetl.io.stream.read:{[]
@@ -42,7 +42,7 @@
     .qunit.assertEquals[big;6;"no append held more than one sym's rows"];
     x:.qt.qetl.io.stream.read[];
     .qunit.assertEquals[x`sym;raze 6#'syms;"syms in ascending runs"];
-    .qunit.assertEquals[(select source, source_time from x where sym=`AAA);`source`source_time xasc select source, source_time from x where sym=`AAA;"a sym's rows in the rest of the declared order"];
+    .qunit.assertEquals[(select venue, source_time from x where sym=`AAA);`venue`source_time xasc select venue, source_time from x where sym=`AAA;"a sym's rows in the rest of the declared order"];
     .qunit.assertEquals[x`rid;til 18;"row numbers are the positions"];
     sy:get hsym `$(.qetl.io.part_path[r;d;`market_data]),"/sym";
     .qunit.assertEquals[attr sy;`p;"p# on sym"];
@@ -83,7 +83,7 @@
     .qetl.io.stream_append[id;.qt.qetl.io.stream.chunk[`BBB;1]];
     .qetl.io.stream_commit id;
     id2:.qetl.io.stream_open[r;`market_data;d];
-    .qunit.assertEquals[.qetl.io.stream_spared_syms[id2;`source;enlist `b];`AAA`BBB;"syms with a row of source b"];
-    .qunit.assertEquals[count .qetl.io.stream_spared[id2;`source;enlist `b;`AAA];2;"two rows of AAA's source b"];
-    .qunit.assertEquals[distinct (.qetl.io.stream_spared[id2;`source;enlist `b;`AAA])`source;enlist `b;"only the spared partition"];
+    .qunit.assertEquals[.qetl.io.stream_spared_syms[id2;`venue;enlist `b];`AAA`BBB;"syms with a row of venue b"];
+    .qunit.assertEquals[count .qetl.io.stream_spared[id2;`venue;enlist `b;`AAA];2;"two rows of AAA's source b"];
+    .qunit.assertEquals[distinct (.qetl.io.stream_spared[id2;`venue;enlist `b;`AAA])`venue;enlist `b;"only the spared partition"];
     .qetl.io.stream_abort id2};

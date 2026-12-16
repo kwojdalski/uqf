@@ -36,7 +36,7 @@ SCHEMA = [
     for table, columns in {
         "fx_markout": "time:p source_time:p sym:s venue:s horizon:n kind:s pips:f",
         "crypto_markout": "time:p source_time:p sym:s venue:s horizon:n kind:s markout_bps:f",
-        "market_data": "time:p sym:s source:s bid_prices:F ask_prices:F bid:f ask:f",
+        "market_data": "time:p sym:s venue:s bid_prices:F ask_prices:F bid:f ask:f",
         "executions": "time:p sym:s venue:s side:j price:f",
         "trades": "time:p sym:s side:j trade_price:f",
     }.items()
@@ -511,7 +511,7 @@ def book_fixture(count: int) -> pl.DataFrame:
         {
             "time": stamps("2026-11-03T10:00:00+00:00", count, 100),
             "sym": ["EURUSD"] * count,
-            "source": ["UQFDEPTH"] * count,
+            "venue": ["UQFDEPTH"] * count,
             "bid_prices": pl.Series(bids, dtype=pl.List(pl.Float64)),
             "ask_prices": pl.Series(asks, dtype=pl.List(pl.Float64)),
         }
@@ -601,13 +601,13 @@ def test_a_level_q_refuses_to_price_is_a_gap_not_a_mid():
 
 def two_venue_book(count: int) -> pl.DataFrame:
     """Two venues' books for one sym, interleaved in time as market_data
-    holds them: one row replaces the book for (sym, source) (#2077)."""
+    holds them: one row replaces the book for (sym, venue) (#2077)."""
     src = ["binance", "okx"] * (count // 2)
     return pl.DataFrame(
         {
             "time": stamps("2026-11-03T10:00:00+00:00", count, 100),
             "sym": ["BTCUSDT"] * count,
-            "source": src,
+            "venue": src,
             "bid_prices": pl.Series(
                 [[100.0] if s == "binance" else [110.0] for s in src], dtype=pl.List(pl.Float64)
             ),
@@ -655,13 +655,13 @@ def test_a_long_two_venue_book_is_reduced_per_source_inside_the_limit():
 
 
 def test_a_source_param_reads_that_source_alone():
-    gw = TableGateway({"market_data": two_venue_book(6).filter(pl.col("source") == "okx")})
+    gw = TableGateway({"market_data": two_venue_book(6).filter(pl.col("venue") == "okx")})
     body = (
-        client(gw).post("/charts/mid_spread_fills", json={"sym": "BTCUSDT", "source": "okx"}).json()
+        client(gw).post("/charts/mid_spread_fills", json={"sym": "BTCUSDT", "venue": "okx"}).json()
     )
     assert {t["name"] for t in body["figure"]["data"]} == {"mid · okx", "spread · okx"}
     reads = [a[:4] for p, a, _ in gw.routed if p == queries.BROWSE]
-    assert reads[0] == ("market_data", ["sym", "source"], ["eq", "eq"], ["BTCUSDT", "okx"])
+    assert reads[0] == ("market_data", ["sym", "venue"], ["eq", "eq"], ["BTCUSDT", "okx"])
 
 
 # ----------------------------------------------------------------- ops latency

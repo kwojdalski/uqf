@@ -428,7 +428,7 @@
   {
    "kind": "code",
    "source": [
-    "hand_tape:.qetl.mapped.arrange[.qetl.segment.market.order[];([] sym:enlist `$\"BTC-USDT\"; source:enlist `a; source_time:enlist 2026.09.17D10:00:00; bid_prices:enlist 100 99 98 97 96f; bid_sizes:enlist 5 4 3 2 1f; ask_prices:enlist 101 102 103 104 105f; ask_sizes:enlist 5#1f)];",
+    "hand_tape:.qetl.mapped.arrange[.qetl.segment.market.order[];([] sym:enlist `$\"BTC-USDT\"; venue:enlist `a; source_time:enlist 2026.09.17D10:00:00; bid_prices:enlist 100 99 98 97 96f; bid_sizes:enlist 5 4 3 2 1f; ask_prices:enlist 101 102 103 104 105f; ask_sizes:enlist 5#1f)];",
     "hand_trade:.qetl.segment.market.attach[([] sym:enlist `$\"BTC-USDT\"; venue:enlist `a; fill_id:enlist enlist \"x\"; source_time:enlist 2026.09.17D10:00:02; side:enlist 1; size:enlist 1f; price:enlist 100.8; notional:enlist 100.8);hand_tape;0D];",
     "feature_of:{[name;t;tape] fd:.qetl.segment.part_def[\"feature\";.qetl.segment.features;name]; first first value flip (fd`fn)[t;enlist[`tape]!enlist tape;fd`defaults]};",
     "hand_names:`book_imbalance`spread_bps`microprice_gap;",
@@ -466,7 +466,7 @@
   {
    "kind": "code",
    "source": [
-    "no_b:.qetl.segment.prepare_with[`public_trade_market_state;today;2026.09.18D00:00:00;0Wp;select from market_tape where source<>`b];",
+    "no_b:.qetl.segment.prepare_with[`public_trade_market_state;today;2026.09.18D00:00:00;0Wp;select from market_tape where venue<>`b];",
     "venue_b_trades:count exec distinct fill_id from today where venue=`b;",
     "`trades`incomplete`assigned!(count exec distinct fill_id from today;no_b`incomplete;count no_b`entities)"
    ]

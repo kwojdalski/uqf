@@ -35,11 +35,11 @@
     "mids:100 110 90 102f;",
     "shown:1 1 5000 1f;",
     "book:{[mids;shown;ago]",
-    "    .qetl.variant.slice ([] sym:4#`EURUSD; source:venues; source_time:4#t0-ago; bid:mids-0.5; ask:mids+0.5; clock:4#`venue;",
+    "    .qetl.variant.slice ([] sym:4#`EURUSD; venue:venues; source_time:4#t0-ago; bid:mids-0.5; ask:mids+0.5; clock:4#`venue;",
     "        bid_prices:4#enlist enlist 0n; ask_prices:4#enlist enlist 0n; bid_sizes:enlist each shown; ask_sizes:enlist each shown)};",
     "books:book[mids;shown;0D00:00:01];",
     "price:{[name;books] first (.qetl.reference.at[name;books;0Wn;enlist `EURUSD;enlist t0;enlist `venue]`same)`mid};",
-    "select source, bid, ask from books"
+    "select venue, bid, ask from books"
    ]
   },
   {
@@ -84,11 +84,11 @@
     "lax:def;",
     "lax[`params]:`weights`min_weight!(w;0.3);",
     ".qetl.reference.register[`nb_lax;lax];",
-    "one_sided:update ask:0n from books where source=`binance_spot;",
+    "one_sided:update ask:0n from books where venue=`binance_spot;",
     "priced:{[name;books] first each (.qetl.reference.at[name;books;0Wn;enlist `EURUSD;enlist t0;enlist `venue]`same)`bid`ask`mid};",
     "strict:priced[`nb_wmean;one_sided];",
     "relaxed:priced[`nb_lax;one_sided];",
-    "no_binance:priced[`nb_wmean;.qetl.variant.slice select from books where source<>`binance_spot];",
+    "no_binance:priced[`nb_wmean;.qetl.variant.slice select from books where venue<>`binance_spot];",
     "(`strict`relaxed`no_binance)!(strict;relaxed;no_binance)"
    ]
   },
@@ -224,7 +224,7 @@
     "night:`trades`window`half_life!(`demo_trades;0D00:20:00;0D00:10:00);",
     "night_def:`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`top;`anti_spoof;night);",
     ".qetl.reference.register[`nb_night;night_def];",
-    "night_books:.qetl.variant.slice ([] sym:4#`EURUSD; source:venues; source_time:4#t1-0D00:00:01; bid:mids-0.5; ask:mids+0.5; clock:4#`venue;",
+    "night_books:.qetl.variant.slice ([] sym:4#`EURUSD; venue:venues; source_time:4#t1-0D00:00:01; bid:mids-0.5; ask:mids+0.5; clock:4#`venue;",
     "    bid_prices:4#enlist enlist 0n; ask_prices:4#enlist enlist 0n; bid_sizes:enlist each shown; ask_sizes:enlist each shown);",
     "night_price:{first (.qetl.reference.at[`nb_night;night_books;0Wn;enlist `EURUSD;enlist t1;enlist `venue]`same)`mid};",
     ".qetl.reference.drop_trades `demo_trades;",
@@ -289,8 +289,8 @@
    "kind": "code",
    "source": [
     "delete from `.qetl.plant.sort_rules where table=`demo_books;",
-    "`.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`source`source_time; att:`p``);",
-    "snap:{[venue;at;bp;bs;ap;as_] ([] sym:enlist `EURUSD; source:enlist venue; source_time:enlist at; bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist as_)};",
+    "`.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`venue`source_time; att:`p``);",
+    "snap:{[venue;at;bp;bs;ap;as_] ([] sym:enlist `EURUSD; venue:enlist venue; source_time:enlist at; bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist as_)};",
     "snaps:snap[`bybit_spot;t0-0D00:04:00;enlist 109.5;enlist 10f;enlist 110.5;enlist 10f],snap[`bybit_spot;t0-0D00:00:03;110.3 109.5;2000 10f;enlist 110.5;enlist 10f],snap[`bybit_spot;t0+0D00:00:07;enlist 109.5;enlist 10f;enlist 110.5;enlist 10f],snap[`okx_spot;t0-0D00:04:00;enlist 101.5;enlist 10f;enlist 102.5;enlist 10f];",
     ".qetl.reference.drop_books `demo_books;",
     ".qetl.reference.add_books[`demo_books;2026.09.17;.qetl.mapped.arrange[`demo_books;snaps]];",
@@ -299,7 +299,7 @@
     ".qetl.reference.add_trades[`demo_trades;2026.09.17;trades[`bybit_spot`okx_spot;0D00:01:00 0D00:03:00;10 10f]];",
     ".qetl.reference.add_trades[`demo_trades;2026.09.18;0#trades[`bybit_spot;enlist 0D;enlist 0f]];",
     "/ the books the variants are matched to, with the ladders a depth-weighted transform reads: at t0, and ten seconds after it",
-    "matched:{[at;bp;bs] .qetl.variant.slice ([] sym:2#`EURUSD; source:`bybit_spot`okx_spot; source_time:2#at-0D00:00:01; bid:(first bp),101.5; ask:110.5 102.5; clock:2#`venue; bid_prices:enlist[bp],enlist enlist 101.5; bid_sizes:enlist[bs],enlist enlist 10f; ask_prices:(enlist 110.5;enlist 102.5); ask_sizes:(enlist 10f;enlist 10f))};",
+    "matched:{[at;bp;bs] .qetl.variant.slice ([] sym:2#`EURUSD; venue:`bybit_spot`okx_spot; source_time:2#at-0D00:00:01; bid:(first bp),101.5; ask:110.5 102.5; clock:2#`venue; bid_prices:enlist[bp],enlist enlist 101.5; bid_sizes:enlist[bs],enlist enlist 10f; ask_prices:(enlist 110.5;enlist 102.5); ask_sizes:(enlist 10f;enlist 10f))};",
     "with_spoof:matched[t0-0D00:00:03;110.3 109.5;2000 10f];",
     "wa:10*exp -1f;",
     "wb:10*exp -3f;",

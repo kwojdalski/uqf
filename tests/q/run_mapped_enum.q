@@ -2,7 +2,7 @@
 / enumerated against more than one domain, the mapped searches run against it, and a heap measurement over a large partition.
 / .
 / Loaded (not run) by the test, for the builder and the cases. Run as a child, from the repository root:
-/   q tests/q/run_mapped_enum.q build <dir> <rows per (sym; source)> <dates> [domain of sym]
+/   q tests/q/run_mapped_enum.q build <dir> <rows per (sym; venue)> <dates> [domain of sym]
 /   q tests/q/run_mapped_enum.q native <dir> <out file>    every case where the HDB is loaded - what an HDB process answers over IPC
 /   q tests/q/run_mapped_enum.q heap <dir>                  the heap two searches add, local and native, printed as RESULT|...
 / The HDB's sym file starts with padding symbols and its `venue` domain is in another order, so a column read against the wrong
@@ -15,8 +15,8 @@
 .qt.fixture.mapped_enum.venue:`Z9`VEN2`VEN1
 .qt.fixture.mapped_enum.instr:`ZZZ`USDJPY`GBPUSD`EURUSD`NOTUSED
 
-/ Write an HDB: market_data on <dates> consecutive dates from 2026.01.05, each with <rows> rows for every (sym; source), sorted by
-/ sym, source, source_time with p# on sym. sym is enumerated against `sym`, or against `instr` when asked; source against `venue`.
+/ Write an HDB: market_data on <dates> consecutive dates from 2026.01.05, each with <rows> rows for every (sym; venue), sorted by
+/ sym, venue, source_time with p# on sym. sym is enumerated against `sym`, or against `instr` when asked; source against `venue`.
 / This process's own `sym`, `venue` and `instr` are put back.
 .qt.fixture.mapped_enum.build:{[d;rows;dates;sd]
     root:hsym `$d;
@@ -30,13 +30,13 @@
     (` sv root,`instr) set instr;
     one:{[root;rows;sd;dt]
         g:.qt.fixture.mapped_enum.syms cross `VEN1`VEN2;
-        t:raze {[dt;rows;g] ([] sym:rows#g 0; source:rows#g 1; source_time:(`timestamp$dt)+0D10+`timespan$1000000000*til rows)}[dt;rows] each g;
+        t:raze {[dt;rows;g] ([] sym:rows#g 0; venue:rows#g 1; source_time:(`timestamp$dt)+0D10+`timespan$1000000000*til rows)}[dt;rows] each g;
         n:count t;
         t:update bid:n?1.2, ask:n?1.3, clock:`LOCAL, market:`MKT from t;
-        t:`sym`source`source_time xasc t;
+        t:`sym`venue`source_time xasc t;
         t:update rid:til n from t;
         e:.Q.en[root;select sym, source_time, bid, ask, clock, market, rid from t];
-        e:update source:`venue$t`source from e;
+        e:update venue:`venue$t`venue from e;
         if[not sd=`sym; e:update sym:sd$t`sym from e];
         tp:` sv root,(`$string dt),`market_data`;
         tp set e;
@@ -49,25 +49,25 @@
 / The searches, each a function of nothing that returns what the HDB's mapped readers give, run where the books are mapped.
 .qt.fixture.mapped_enum.cases:{
     `runs_all`runs_firsts`runs_absent`runs_null`runs_only_null`keys_for`asof`asof_absent_null`asof_match`tob_at`tob_at_absent`tob_at_null`tob_at_venues`last_tops`newest`win_market`win_events`win_events_absent`win_events_null!(
-        {.qetl.mapped.runs[`sym`source`source_time;.qetl.mapped.part[`sym`source`source_time!`sym`source`source_time;2026.01.05];`]};
-        {.qetl.mapped.runs[`sym`source`source_time;.qetl.mapped.part[`sym`source`source_time!`sym`source`source_time;2026.01.05];`GBPUSD`EURUSD]};
-        {.qetl.mapped.runs[`sym`source`source_time;.qetl.mapped.part[`sym`source`source_time!`sym`source`source_time;2026.01.05];`NOSUCH`pad1x]};
-        {.qetl.mapped.runs[`sym`source`source_time;.qetl.mapped.part[`sym`source`source_time!`sym`source`source_time;2026.01.05];(`;`EURUSD)]};
-        {.qetl.mapped.runs[`sym`source`source_time;.qetl.mapped.part[`sym`source`source_time!`sym`source`source_time;2026.01.05];enlist `]};
-        {.qetl.mapped.keys_for[`sym`source`source_time;.qetl.mapped.part[`sym`source`source_time!`sym`source`source_time;2026.01.05];`USDJPY`NOSUCH]};
-        {a:`sym`source`source_time`bid`ask`clock`rid; p:.qetl.mapped.part[a!a;2026.01.05]; .qetl.mapped.asof[`sym`source`source_time;p;([] sym:`EURUSD`GBPUSD; source:`VEN1`VEN2; source_time:2#2026.01.05D10:00:10)]};
-        {a:`sym`source`source_time`bid`ask`clock`rid; p:.qetl.mapped.part[a!a;2026.01.05]; .qetl.mapped.asof[`sym`source`source_time;p;([] sym:`NOSUCH``EURUSD; source:`VEN1`VEN1`NOVEN; source_time:3#2026.01.05D10:00:10)]};
-        {a:`sym`source`source_time`bid`ask`clock`rid; p:.qetl.mapped.part[a!a;2026.01.05]; .qetl.mapped.asof_where[`sym`source`source_time;p;([] sym:`EURUSD`GBPUSD; source:`VEN1`VEN2; source_time:2#2026.01.05D10:00:10);`symbol$();(enlist `source)!enlist `VEN2]};
-        {.qetl.mapped.tob_at `order`probes`read_from`skew`venues!(`sym`source`source_time;([] sym:`EURUSD`GBPUSD`NOSUCH; time:3#2026.01.05D10:00:10);2026.01.05D00;1;`all)};
-        {.qetl.mapped.tob_at `order`probes`read_from`skew`venues!(`sym`source`source_time;([] sym:enlist `NOSUCH; time:enlist 2026.01.05D10:00:10);2026.01.05D00;1;`all)};
-        {.qetl.mapped.tob_at `order`probes`read_from`skew`venues!(`sym`source`source_time;([] sym:`EURUSD`; time:2#2026.01.05D10:00:10);2026.01.05D00;1;`all)};
-        {.qetl.mapped.tob_at `order`probes`read_from`skew`venues!(`sym`source`source_time;([] sym:`EURUSD`GBPUSD; time:2#2026.01.05D10:00:10);2026.01.05D00;1;`VEN2`NOSUCH)};
-        {.qetl.mapped.last_tops `order`read_from`before!(`sym`source`source_time;2026.01.05D00;2026.01.06D23)};
-        {.qetl.mapped.newest `order`market!(`sym`source`source_time;`)};
-        {.qetl.mapped.win.market `order`syms`times`venues`window`stale`skew`method`tau`cap!(`sym`source`source_time;`EURUSD`NOSUCH`GBPUSD;3#2026.01.05D10:00:15;`all;0D00:00:05;0D00:01;1;`twap_mid;0D00:00:05;1000)};
-        {.qetl.mapped.win.market_events `order`syms`venues`from`to`skew!(`sym`source`source_time;`EURUSD`NOSUCH;`VEN2`NOSUCH;2026.01.05D10:00:02;2026.01.05D10:00:05;1)};
-        {.qetl.mapped.win.market_events `order`syms`venues`from`to`skew!(`sym`source`source_time;enlist `NOSUCH;`all;2026.01.05D10:00:02;2026.01.05D10:00:05;1)};
-        {.qetl.mapped.win.market_events `order`syms`venues`from`to`skew!(`sym`source`source_time;(`EURUSD;`);`all;2026.01.05D10:00:02;2026.01.05D10:00:05;1)})}
+        {.qetl.mapped.runs[`sym`venue`source_time;.qetl.mapped.part[`sym`venue`source_time!`sym`venue`source_time;2026.01.05];`]};
+        {.qetl.mapped.runs[`sym`venue`source_time;.qetl.mapped.part[`sym`venue`source_time!`sym`venue`source_time;2026.01.05];`GBPUSD`EURUSD]};
+        {.qetl.mapped.runs[`sym`venue`source_time;.qetl.mapped.part[`sym`venue`source_time!`sym`venue`source_time;2026.01.05];`NOSUCH`pad1x]};
+        {.qetl.mapped.runs[`sym`venue`source_time;.qetl.mapped.part[`sym`venue`source_time!`sym`venue`source_time;2026.01.05];(`;`EURUSD)]};
+        {.qetl.mapped.runs[`sym`venue`source_time;.qetl.mapped.part[`sym`venue`source_time!`sym`venue`source_time;2026.01.05];enlist `]};
+        {.qetl.mapped.keys_for[`sym`venue`source_time;.qetl.mapped.part[`sym`venue`source_time!`sym`venue`source_time;2026.01.05];`USDJPY`NOSUCH]};
+        {a:`sym`venue`source_time`bid`ask`clock`rid; p:.qetl.mapped.part[a!a;2026.01.05]; .qetl.mapped.asof[`sym`venue`source_time;p;([] sym:`EURUSD`GBPUSD; venue:`VEN1`VEN2; source_time:2#2026.01.05D10:00:10)]};
+        {a:`sym`venue`source_time`bid`ask`clock`rid; p:.qetl.mapped.part[a!a;2026.01.05]; .qetl.mapped.asof[`sym`venue`source_time;p;([] sym:`NOSUCH``EURUSD; venue:`VEN1`VEN1`NOVEN; source_time:3#2026.01.05D10:00:10)]};
+        {a:`sym`venue`source_time`bid`ask`clock`rid; p:.qetl.mapped.part[a!a;2026.01.05]; .qetl.mapped.asof_where[`sym`venue`source_time;p;([] sym:`EURUSD`GBPUSD; venue:`VEN1`VEN2; source_time:2#2026.01.05D10:00:10);`symbol$();(enlist `venue)!enlist `VEN2]};
+        {.qetl.mapped.tob_at `order`probes`read_from`skew`venues!(`sym`venue`source_time;([] sym:`EURUSD`GBPUSD`NOSUCH; time:3#2026.01.05D10:00:10);2026.01.05D00;1;`all)};
+        {.qetl.mapped.tob_at `order`probes`read_from`skew`venues!(`sym`venue`source_time;([] sym:enlist `NOSUCH; time:enlist 2026.01.05D10:00:10);2026.01.05D00;1;`all)};
+        {.qetl.mapped.tob_at `order`probes`read_from`skew`venues!(`sym`venue`source_time;([] sym:`EURUSD`; time:2#2026.01.05D10:00:10);2026.01.05D00;1;`all)};
+        {.qetl.mapped.tob_at `order`probes`read_from`skew`venues!(`sym`venue`source_time;([] sym:`EURUSD`GBPUSD; time:2#2026.01.05D10:00:10);2026.01.05D00;1;`VEN2`NOSUCH)};
+        {.qetl.mapped.last_tops `order`read_from`before!(`sym`venue`source_time;2026.01.05D00;2026.01.06D23)};
+        {.qetl.mapped.newest `order`market!(`sym`venue`source_time;`)};
+        {.qetl.mapped.win.market `order`syms`times`venues`window`stale`skew`method`tau`cap!(`sym`venue`source_time;`EURUSD`NOSUCH`GBPUSD;3#2026.01.05D10:00:15;`all;0D00:00:05;0D00:01;1;`twap_mid;0D00:00:05;1000)};
+        {.qetl.mapped.win.market_events `order`syms`venues`from`to`skew!(`sym`venue`source_time;`EURUSD`NOSUCH;`VEN2`NOSUCH;2026.01.05D10:00:02;2026.01.05D10:00:05;1)};
+        {.qetl.mapped.win.market_events `order`syms`venues`from`to`skew!(`sym`venue`source_time;enlist `NOSUCH;`all;2026.01.05D10:00:02;2026.01.05D10:00:05;1)};
+        {.qetl.mapped.win.market_events `order`syms`venues`from`to`skew!(`sym`venue`source_time;(`EURUSD;`);`all;2026.01.05D10:00:02;2026.01.05D10:00:05;1)})}
 
 / A call's answer: (1b; the result; its meta, for a table), or (0b; the error text; ()). Errors are data here: a case that throws
 / must differ from one that returns, and say what it threw.
@@ -85,8 +85,8 @@
 / directory) or `control: a whole column decoded, which a measurement that cannot see must be shown to see.
 .qt.fixture.mapped_enum.measure:{[how;root;k]
     pr:([] sym:k#.qt.fixture.mapped_enum.syms; time:2026.01.05D10:00:00+1000000000*til k);
-    arg:`order`probes`read_from`skew`venues!(`sym`source`source_time;pr;2026.01.05D00;1;`all);
-    f:{[arg;u] (.qetl.mapped.tob_at arg; count .qetl.mapped.runs[`sym`source`source_time;.qetl.mapped.part[`sym`source`source_time!`sym`source`source_time;2026.01.05];`])}[arg];
+    arg:`order`probes`read_from`skew`venues!(`sym`venue`source_time;pr;2026.01.05D00;1;`all);
+    f:{[arg;u] (.qetl.mapped.tob_at arg; count .qetl.mapped.runs[`sym`venue`source_time;.qetl.mapped.part[`sym`venue`source_time!`sym`venue`source_time;2026.01.05];`])}[arg];
     if[how=`control; f:{[u] (value (.qetl.mapped.part[(enlist `sym)!enlist `sym;2026.01.05])`sym; 0)}];
     plain:.qetl.mapped.plain;
     `.qetl.mapped.plain set {[plain;x] `.qt.fixture.mapped_enum.widest set (.qt.fixture.mapped_enum.widest|count x); plain x}[plain;];

@@ -147,7 +147,7 @@
     "mdbooks:.qpipe.transform.exec_benchmark.example_books[];",
     "published:.qpipe.transform.exec_benchmark.trade_rows[prints;mdbooks];",
     "jt:([] time:prints`source_time; sym:prints`sym; venue:prints`venue; price:prints`price; size:prints`size; side:prints`side; level:`market);",
-    "jbook:select time:source_time, sym, venue:source, mid:0.5*(bid+ask), bid, ask, bid_size:0n, ask_size:0n from mdbooks;",
+    "jbook:select time:source_time, sym, venue:venue, mid:0.5*(bid+ask), bid, ask, bid_size:0n, ask_size:0n from mdbooks;",
     "jm:enlist[`book]!enlist jbook;",
     "direct:{[jt;jm;n] first .qf.exec.bench_measure[n;jt;jm;::]}[jt;jm] each published`benchmark;",
     "/ the jobs read one reference table, so the benchmarks that need a second one are not in their set",

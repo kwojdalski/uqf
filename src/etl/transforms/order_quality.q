@@ -7,13 +7,13 @@
 / .qetl.job.stream.rolling.compute) and the one set of window lengths here.
 / .
 / IT READS THE ORDER-OUTCOME CONTRACT, NOT AN ORDER TABLE. Its input is the plant
-/ table `order_outcomes` (source_time, source, request_id, outcome, book, product,
+/ table `order_outcomes` (source_time, oms, request_id, outcome, book, product,
 / venue), whatever OMS the rows came from; no column, status code or table name
 / of a source appears here. A source is an adapter in src/etl/streaming/order_outcomes.q.
 / .
 / WHAT IS COUNTED. One REQUEST, once, at its latest terminal outcome - not a row
 / and not a status event. Within one (window, as_of) the statistic takes, per
-/ request identity (source; request_id), the last terminal row by source_time
+/ request identity (oms; request_id), the last terminal row by source_time
 / (ties: arrival order) and counts it if that row is inside the window. So:
 /   - a redelivered row, or a request reported again, is one request;
 /   - a lifecycle new -> partial -> partial -> filled is one request, filled at the
@@ -46,8 +46,8 @@
 / re-stamps it a few milliseconds later, and this is the slack for a stalled hop.
 .qpipe.transform.order_quality.lateness:0D00:00:05
 
-/ The identity of a request: a request_id is unique only within its source.
-.qpipe.transform.order_quality.identity:`source`request_id
+/ The identity of a request: a request_id is unique only within its oms.
+.qpipe.transform.order_quality.identity:`oms`request_id
 
 / The columns that say which (window, as_of) a row was offered to.
 .qpipe.transform.order_quality.frame:`window`as_of
@@ -70,10 +70,10 @@
 / each count and null for each ratio - .qf.exec.fill_ratio and .qf.exec.reject_ratio say
 / no requests is null, not zero.
 / @param group_cols the grouping dimensions, a non-empty subset of .qpipe.transform.order_outcome.dimensions
-/ @param x outcomes carrying source, request_id, source_time, outcome, the dimensions, window, as_of and inside
+/ @param x outcomes carrying oms, request_id, source_time, outcome, the dimensions, window, as_of and inside
 / @return one row per group per window length: the dimensions, window, as_of, n_orders, n_filled, n_rejected, fill_ratio, reject_ratio
 / @throws error naming a dimension the contract does not carry
-/ @eg .qpipe.transform.order_quality.stats_by[`venue;([] source:enlist `a; request_id:enlist "r1"; source_time:enlist 2026.10.09D10:00:30; outcome:enlist `filled; book:enlist `london; product:enlist `spot; venue:enlist `; window:enlist 0D00:01; as_of:enlist 2026.10.09D10:01:00; inside:enlist 1b)]`n_filled  ->  enlist 1
+/ @eg .qpipe.transform.order_quality.stats_by[`venue;([] oms:enlist `a; request_id:enlist "r1"; source_time:enlist 2026.10.09D10:00:30; outcome:enlist `filled; book:enlist `london; product:enlist `spot; venue:enlist `; window:enlist 0D00:01; as_of:enlist 2026.10.09D10:01:00; inside:enlist 1b)]`n_filled  ->  enlist 1
 .qpipe.transform.order_quality.stats_by:{[group_cols;x]
     group_cols:(),group_cols;
     ok:.qpipe.transform.order_outcome.dimensions;
@@ -93,9 +93,9 @@
     (cols shape) xcols g xasc b}
 
 / The published statistic: per book, over the order outcomes of every source.
-/ @param x outcomes carrying source, request_id, source_time, outcome, book, window, as_of and inside
+/ @param x outcomes carrying oms, request_id, source_time, outcome, book, window, as_of and inside
 / @return one row per book per window length, in order_quality's columns without time
-/ @eg count .qpipe.transform.order_quality.stats[([] source:enlist `a; request_id:enlist "r1"; source_time:enlist 2026.10.09D10:00:30; outcome:enlist `filled; book:enlist `london; product:enlist `spot; venue:enlist `; window:enlist 0D00:01; as_of:enlist 2026.10.09D10:01:00; inside:enlist 1b)]  ->  1
+/ @eg count .qpipe.transform.order_quality.stats[([] oms:enlist `a; request_id:enlist "r1"; source_time:enlist 2026.10.09D10:00:30; outcome:enlist `filled; book:enlist `london; product:enlist `spot; venue:enlist `; window:enlist 0D00:01; as_of:enlist 2026.10.09D10:01:00; inside:enlist 1b)]  ->  1
 .qpipe.transform.order_quality.stats:{[x] .qpipe.transform.order_quality.stats_by[enlist `book;x]}
 
 \d .

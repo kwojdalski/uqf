@@ -30,7 +30,7 @@
 
 / one source's single-level book for one sym at one instant on the venue clock
 .qt.qpipe.transform.fx_markout.conversion.bk:{[tm;sym;src;px]
-    ([] source_time:enlist tm; sym:enlist sym; source:enlist src; bid:enlist px; ask:enlist px; clock:enlist `venue)}
+    ([] source_time:enlist tm; sym:enlist sym; venue:enlist src; bid:enlist px; ask:enlist px; clock:enlist `venue)}
 
 .qt.qpipe.transform.fx_markout.conversion.fill:{[sym;px]
     ([] source_time:enlist .qt.qpipe.transform.fx_markout.conversion.t; venue:enlist `a; sym:enlist sym; side:enlist 1; size:enlist 1e6;
@@ -115,7 +115,7 @@
 
 / one source's two-sided book for one sym at one instant on the given clock
 .qt.qpipe.transform.fx_markout.conversion.bk2:{[tm;sym;src;clk;bid;ask]
-    ([] source_time:enlist tm; sym:enlist sym; source:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist clk)}
+    ([] source_time:enlist tm; sym:enlist sym; venue:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist clk)}
 
 / USDJPY 149.5/150.5 at the execution: USD per JPY is the inverted book, bid 1/150.5 and ask 1/149.5, and the rate is
 / its mid. 50,000 JPY at that rate is 333.3370 USD; the bid would give 332.2259 and 1/bid 334.4482.
@@ -168,7 +168,7 @@
     pending:([] sym:`USDJPY`EURUSD);
     cp:.qpipe.transform.markout_core.conversion_pairs[d;sp;pending];
     .qunit.assertEquals[cp`sym;enlist `USDJPY;"only JPY is read from a book; USD is the reporting currency"];
-    .qunit.assertEquals[cp`source;enlist `a;"from the declared source"];
+    .qunit.assertEquals[cp`venue;enlist `a;"from the declared source"];
     .qunit.assertEquals[cp`quote_ccy;enlist `JPY;"for the quote currency it converts"];
     lg:.qpipe.transform.markout_core.legs_of[d;sp;pending];
     .qunit.assertEquals[lg;(enlist `USDJPY;enlist `EURUSD);"the readiness legs are the route plus the pairs"];
@@ -181,7 +181,7 @@
     e:.qt.qpipe.transform.fx_markout.conversion.fill[`USDJPY;150f];
     m:.qt.qpipe.transform.fx_markout.conversion.jpy_books[];
     .qunit.assertEquals[count .qpipe.transform.markout_core.unmet[d;sp;e;m];0;"the rate book of the declared source is there"];
-    other:update source:`b from m;
+    other:update venue:`b from m;
     u:.qpipe.transform.markout_core.unmet[d;sp;e;other];
     .qunit.assertEquals[count u;1;"another source's USDJPY is not the declared rate"];
     .qunit.assertTrue[0<count ss[first u;"conversion pair USDJPY"];"and the message names the pair"];

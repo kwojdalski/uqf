@@ -79,7 +79,7 @@
     at:0!select time:max time by sym from tob where sym in syms;
     best:.qf.mkt.best_across_venues[0!tob;at;.qpipe.job.last_value.reference_max_age];
     mk:exec last market by sym from batch;
-    venues:select from ([] sym:at`sym; market:mk at`sym; source:`venues; source_time:at`time;
+    venues:select from ([] sym:at`sym; market:mk at`sym; venue:`venues; source_time:at`time;
         bid:best`bid; ask:best`ask; mid:best`mid) where not null mid;
     t:t,venues;
     crossed:t[`bid]>t`ask;

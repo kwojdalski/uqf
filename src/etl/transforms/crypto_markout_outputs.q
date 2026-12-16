@@ -41,7 +41,7 @@
 .qpipe.transform.crypto_markout_outputs.executions_in:.qetl.plant.columns[`executions;`source_time`venue`sym`side`size`price`fee`fee_ccy`fill_id`clock]
 
 / The market_data columns scoring reads: the venues' books, one row per snapshot, and the clock each is stamped on.
-.qpipe.transform.crypto_markout_outputs.market_data_in:.qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock]
+.qpipe.transform.crypto_markout_outputs.market_data_in:.qetl.plant.columns[`market_data;`source_time`sym`venue`bid`ask`clock]
 
 / The live output: the plant table, without `time`.
 .qpipe.transform.crypto_markout_outputs.out:.qetl.plant.published `crypto_markout
@@ -114,14 +114,14 @@
 / is: this file names no other dataset.
 / @param x a batch of executions or of market_data
 / @return a boolean per row
-/ @eg .qpipe.transform.crypto_markout_outputs.keep[([] sym:`$("BTC-USDT";"EURUSD";"BF-B"); source:`a`a`XNAS)]  ->  100b
+/ @eg .qpipe.transform.crypto_markout_outputs.keep[([] sym:`$("BTC-USDT";"EURUSD";"BF-B"); venue:`a`a`XNAS)]  ->  100b
 .qpipe.transform.crypto_markout_outputs.keep:{[x]
     dom:.qpipe.transform.crypto_markout.domain;
     spec:.qpipe.transform.markout_core.validate[dom;.qpipe.transform.crypto_markout_outputs.job_spec];
     if[`fill_id in cols x; :(null .qpipe.transform.markout_core.why[dom;spec;x]) and .qetl.venue.in_market[`crypto;x`venue]];
     syms:distinct x`sym;
     priced:(.qpipe.transform.crypto_markout.resolve[spec;syms]`ok) syms?x`sym;
-    (priced or x[`sym] in .qpipe.transform.crypto_markout_outputs.rate_syms[]) and .qetl.venue.in_market[`crypto;x`source]}
+    (priced or x[`sym] in .qpipe.transform.crypto_markout_outputs.rate_syms[]) and .qetl.venue.in_market[`crypto;x`venue]}
 
 / Each pending fill's legs: the reference keys readiness waits on - its pair, and the
 / conversion pair when the spec reads a rate from a book.
@@ -175,7 +175,7 @@
 / @private
 .qpipe.transform.crypto_markout_outputs.sample_books:{[]
     ([] source_time:2026.09.17D09:59:59 2026.09.17D09:59:59 2026.09.17D10:00:09;
-        sym:3#`$"BTC-USDT"; source:`a`b`a;
+        sym:3#`$"BTC-USDT"; venue:`a`b`a;
         bid:62000 62004 62010f;
         ask:62010 62008 62020f;
         clock:3#`venue)}

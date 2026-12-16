@@ -165,7 +165,7 @@
     .qunit.assertEquals[asc distinct (a`probes)`sym;`AAPL`META;"only the symbols the executions trade"];
     .qunit.assertEquals[key r;`executions`market_data;"both inputs, raw - the scoring is the transform's"];
     .qunit.assertEquals[asc exec distinct fill_id from r`executions;("e1";"e2";"e3");"the equity venue's fills only: the FX fill of the shared table is not read"];
-    .qunit.assertEquals[asc distinct (r`market_data)`source;enlist `XNAS;"and its books only"];
+    .qunit.assertEquals[asc distinct (r`market_data)`venue;enlist `XNAS;"and its books only"];
     .qunit.assertEquals[count .qt.qpipe.job.hdb_eq_markout_backfill.scored r;18;"the window's three equity executions, scored"]};
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_the_live_path_scores_exactly_as_the_fixture_does:{[t]
@@ -189,7 +189,7 @@
     `executions set ([] date:enlist 2026.02.25; source_time:enlist 2026.02.25D15:00:03; venue:enlist `XNAS; sym:enlist `AAPL;
         side:enlist 1; size:enlist 100f; price:enlist 271.5; fill_id:enlist "n1"; clock:enlist `venue);
     `market_data set .qt.support.stand_in_market_data ([] source_time:times; market:(count times)#`equity;
-        sym:(count times)#`AAPL; source:(count times)#`XNAS; bid:(count times)#271.25; ask:(count times)#271.5; clock:(count times)#`venue);
+        sym:(count times)#`AAPL; venue:(count times)#`XNAS; bid:(count times)#271.25; ask:(count times)#271.5; clock:(count times)#`venue);
     .qpipe.source.hdb_eq_markouts.query[.qt.qpipe.job.hdb_eq_markout_backfill.hdb;2026.02.25D15:00:00;2026.02.25D16:00:00]}
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_an_execution_early_in_a_window_is_priced_by_the_book_just_before_it:{[t]
@@ -263,7 +263,7 @@
 / #3147 HDB-1: the books of 02.26 have landed and its fills (eq_fills_backfill's road) have not, and an FX fill of 02.26 says nothing about them
 .qt.qpipe.job.hdb_eq_markout_backfill.test_complete_through_stops_at_the_newest_equity_execution:{[t]
     f:{`market_data set .qt.support.stand_in_market_data (.qpipe.source.hdb_eq_markouts.raw_market_data[]),
-            ([] source_time:enlist 2026.02.26D20:00:00; sym:enlist `AAPL; source:enlist `XNAS; market:enlist `equity;
+            ([] source_time:enlist 2026.02.26D20:00:00; sym:enlist `AAPL; venue:enlist `XNAS; market:enlist `equity;
                 bid:enlist 271.; ask:enlist 271.5; clock:enlist `venue);
         `executions set (get `executions),update date:`date$source_time from ([] source_time:enlist 2026.02.26D20:00:00; venue:enlist `a; sym:enlist `EURUSD;
             side:enlist 1; size:enlist 1e6; price:enlist 1.1; fill_id:enlist "fx"; fee:enlist 0f; fee_ccy:enlist `USD; clock:enlist `venue);
@@ -274,7 +274,7 @@
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_a_newer_fx_book_does_not_vouch_for_equities:{[t]
     f:{`market_data set .qt.support.stand_in_market_data (.qpipe.source.hdb_eq_markouts.raw_market_data[]),
-            ([] source_time:enlist 2026.02.25D23:00:00; market:enlist `fx; sym:enlist `EURUSD; source:enlist `a;
+            ([] source_time:enlist 2026.02.25D23:00:00; market:enlist `fx; sym:enlist `EURUSD; venue:enlist `a;
                 bid:enlist 1.1; ask:enlist 1.2; clock:enlist `receipt);
         .qpipe.source.hdb_eq_markouts.complete_through[.qt.qpipe.job.hdb_eq_markout_backfill.hdb]};
     `.qt.qpipe.job.hdb_eq_markout_backfill.fxnewer set f;

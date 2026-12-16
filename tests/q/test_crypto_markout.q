@@ -47,7 +47,7 @@
 
 / A book snapshot as the plant carries it.
 .qt.qpipe.job.crypto_markout.bk:{[st;sym;src;bid;ask;clk]
-    ([] time:enlist st+0D00:00:00.1; sym:enlist sym; source:enlist src; market:enlist `crypto; source_time:enlist st;
+    ([] time:enlist st+0D00:00:00.1; sym:enlist sym; venue:enlist src; market:enlist `crypto; source_time:enlist st;
         bid_prices:enlist enlist bid; bid_sizes:enlist enlist 1f; ask_prices:enlist enlist ask; ask_sizes:enlist enlist 1f; clock:enlist clk; bid:enlist bid; ask:enlist ask)}
 
 / The worked fill of crypto_markout_outputs.q, as the plant carries it.
@@ -60,7 +60,7 @@
 .qt.qpipe.job.crypto_markout.books:{[] update time:source_time+0D00:00:00.1, market:`crypto from .qpipe.transform.crypto_markout_outputs.sample_books[]}
 
 .qt.qpipe.job.crypto_markout.close_after:{[b;t]
-    last_of:select by sym, source from b;
+    last_of:select by sym, venue from b;
     b,update time:t+0D00:00:00.1, source_time:t from 0!last_of}
 
 .qt.qpipe.job.crypto_markout.covered:{[] .qt.qpipe.job.crypto_markout.close_after[.qt.qpipe.job.crypto_markout.books[];.qt.qpipe.job.crypto_markout.t+0D00:00:11]}
@@ -86,7 +86,7 @@
     d:.qetl.job.stream.horizons.def `crypto_markout;
     .qunit.assertEquals[(d`events;d`reference;first d`outputs);(`executions;`market_data;`crypto_markout);"the two canonical tables in, the dataset out - never crypto_trades or crypto_book"];
     .qunit.assertEquals[(d`event_time;d`reference_time;d`ready_on);(`source_time;`source_time;`both);"source_time on both clocks, wall and reference readiness"];
-    .qunit.assertEquals[(d`identity;d`retain_by;d`by);(`venue`sym`fill_id;`sym`source;enlist `sym);"identity, per-venue retention, readiness keyed by pair"];
+    .qunit.assertEquals[(d`identity;d`retain_by;d`by);(`venue`sym`fill_id;`sym`venue;enlist `sym);"identity, per-venue retention, readiness keyed by pair"];
     .qunit.assertEquals[(d`horizon;d`lookback;d`max_age);(0D00:00:10;0D00:00:00.000000001;.qf.mkt.reference_max_age);"the furthest horizon, a nanosecond of reach back (t0 reads strictly before the fill), the library's staleness limit"];
     .qunit.assertEquals[d`procname;`crypto_markout1;"the process keeps its name"];
     .qunit.assertTrue[d[`expire_after]>d`horizon;"and a fill is given up on afterwards"]};
@@ -106,7 +106,7 @@
 
 .qt.qpipe.job.crypto_markout.test_the_job_keeps_only_what_scoring_can_use:{[tc]
     k:.qpipe.job.crypto_markout.keep;
-    .qunit.assertEquals[k ([] sym:`$("BTC-USDT";"EURUSD";"ETH-USDT"); source:`a`a`a);101b;"books of BASE-QUOTE pairs"];
+    .qunit.assertEquals[k ([] sym:`$("BTC-USDT";"EURUSD";"ETH-USDT"); venue:`a`a`a);101b;"books of BASE-QUOTE pairs"];
     e:.qt.qpipe.job.crypto_markout.ex[.qt.qpipe.job.crypto_markout.t;.qt.qpipe.job.crypto_markout.t;`a;.qt.qpipe.job.crypto_markout.btc;1;62000f;`a1;`venue],
         .qt.qpipe.job.crypto_markout.ex[.qt.qpipe.job.crypto_markout.t;.qt.qpipe.job.crypto_markout.t;`a;`EURUSD;1;1.1;`a2;`receipt],
         .qt.qpipe.job.crypto_markout.ex[.qt.qpipe.job.crypto_markout.t;.qt.qpipe.job.crypto_markout.t;`a;.qt.qpipe.job.crypto_markout.btc;1;62000f;`a3;`],
@@ -118,11 +118,11 @@
 .qt.qpipe.job.crypto_markout.test_an_equity_venues_dashed_ticker_is_not_crypto:{[tc]
     k:.qpipe.job.crypto_markout.keep;
     bfb:`$"BF-B";
-    .qunit.assertEquals[k ([] sym:(bfb;bfb;.qt.qpipe.job.crypto_markout.btc); source:`XNAS`a`a);011b;"an XNAS book is equity, whatever its ticker"];
+    .qunit.assertEquals[k ([] sym:(bfb;bfb;.qt.qpipe.job.crypto_markout.btc); venue:`XNAS`a`a);011b;"an XNAS book is equity, whatever its ticker"];
     e:.qt.qpipe.job.crypto_markout.ex[.qt.qpipe.job.crypto_markout.t;.qt.qpipe.job.crypto_markout.t;`XNAS;bfb;1;45f;`x1;`venue],
         .qt.qpipe.job.crypto_markout.ex[.qt.qpipe.job.crypto_markout.t;.qt.qpipe.job.crypto_markout.t;`a;.qt.qpipe.job.crypto_markout.btc;1;62000f;`a1;`venue];
     .qunit.assertEquals[k e;01b;"and so is an XNAS fill"];
-    md:([] source_time:.qt.qpipe.job.crypto_markout.t+0D00:00:00 0D00:00:10; sym:2#bfb; source:2#`XNAS; bid:45 46f; ask:45.1 46.1; clock:2#`venue);
+    md:([] source_time:.qt.qpipe.job.crypto_markout.t+0D00:00:00 0D00:00:10; sym:2#bfb; venue:2#`XNAS; bid:45 46f; ask:45.1 46.1; clock:2#`venue);
     .qunit.assertEquals[count .qpipe.transform.crypto_markout_outputs.rows[1#e;md];0;"scoring an XNAS fill directly produces no crypto rows"]};
 
 / --- readiness: the wall AND the reference ------------------------------------------
@@ -247,7 +247,7 @@
 
 / Books for a pair on a venue, one a second from 10:00:00 for n seconds, a spread of ask less bid around the mid.
 .qt.qpipe.job.crypto_markout.grid:{[sym;src;mid;bidoff;askoff;n]
-    ([] source_time:2026.09.17D10:00:00+(1000000000*til n); sym:n#sym; source:n#src;
+    ([] source_time:2026.09.17D10:00:00+(1000000000*til n); sym:n#sym; venue:n#src;
         bid:`float$mid+bidoff; ask:`float$mid+askoff; clock:n#`venue)}
 
 / Three venues quoting two pairs: a and b live throughout, with tops that differ so the best bid and the
@@ -275,7 +275,7 @@
 / The retired job's figure: its transform restated from the same library calls - the venues' tops of book,
 / the best mid across them within max_age of fill time + horizon, side*10000*(ref-price)%price.
 .qt.qpipe.job.crypto_markout.retired_bps:{[fl;books;hs]
-    tob:([] time:books`source_time; sym:books`sym; venue:books`source; bid:books`bid; ask:books`ask);
+    tob:([] time:books`source_time; sym:books`sym; venue:books`venue; bid:books`bid; ask:books`ask);
     n:count fl;
     m:count hs;
     f:fl "j"$raze m#'til n;
@@ -304,7 +304,7 @@
     fl:.qt.qpipe.job.crypto_markout.fills[];
     hs:(.qpipe.transform.crypto_markout_outputs.job_spec)`horizons;
     with_c:.qt.qpipe.job.crypto_markout.retired_bps[fl;books;hs];
-    without_c:.qt.qpipe.job.crypto_markout.retired_bps[fl;select from books where source<>`c;hs];
+    without_c:.qt.qpipe.job.crypto_markout.retired_bps[fl;select from books where venue<>`c;hs];
     .qunit.assertTrue[any (with_c`bps)<>without_c`bps;"c's early books set the best price for the first fills"]};
 
 / A venue numbers its fills per symbol (#3312): an ETH-USDT fill numbered like the

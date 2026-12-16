@@ -24,10 +24,10 @@
     px:1+n?1f;
     bid_prices:{[p;l] p-(0.0001*til l)}'[px;levels];
     ask_prices:{[p;l] p+0.0002+(0.0001*til l)}'[px;levels];
-    md:([] sym:n?`EURUSD`GBPUSD`USDJPY; source:n?`a`b`c`d; source_time:2026.09.17D10:00:00+n?600000000000;
+    md:([] sym:n?`EURUSD`GBPUSD`USDJPY; venue:n?`a`b`c`d; source_time:2026.09.17D10:00:00+n?600000000000;
         bid_prices:bid_prices; bid_sizes:{[l] 1e5*(1+l?9)}each levels; ask_prices:ask_prices; ask_sizes:{[l] 1e5*(1+l?9)}each levels);
     md:update bid:{$[count x; first x; 0n]} each bid_prices, ask:{$[count x; first x; 0n]} each ask_prices from md;
-    md:update clock:?[source in `a`b;`venue;`receipt] from md;
+    md:update clock:?[venue in `a`b;`venue;`receipt] from md;
     md}
 
 .qt.qetl.variant.targets:{[m;seed]
@@ -76,7 +76,7 @@
     md:.qt.qetl.variant.books[3000;23];
     tg:.qt.qetl.variant.targets[1500;24];
     sl:.qetl.variant.slice md;
-    flat:.qetl.mapped.arrange[`market_data] select sym, source, source_time, bid, ask, clock from md;
+    flat:.qetl.mapped.arrange[`market_data] select sym, venue, source_time, bid, ask, clock from md;
     in_list:(.qetl.variant.evaluate[.qt.qetl.variant.declared[];sl;0D00:00:05;tg`sym;tg`time;tg`clock])`best_top;
     alone:.qetl.reference.at[`best_top;flat;0D00:00:05;tg`sym;tg`time;tg`clock];
     .qunit.assertEquals[in_list;alone;"variant #1 over the gathered slice equals variant #1 over the bare flat top"]};
@@ -130,7 +130,7 @@
     .qunit.assertEquals[live;gathered;"a buffer in arrival order and the gathered slice price every declared variant alike"]};
 
 .qt.qetl.variant.test_a_depth_variant_over_books_without_ladders_is_refused_by_name:{[t]
-    flat:.qetl.mapped.arrange[`market_data] ([] sym:enlist `EURUSD; source:enlist `a; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1.0; ask:enlist 2.0; clock:enlist `venue);
+    flat:.qetl.mapped.arrange[`market_data] ([] sym:enlist `EURUSD; venue:enlist `a; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1.0; ask:enlist 2.0; clock:enlist `venue);
     .qunit.assertThrows[.qetl.variant.evaluate[`micro_median;flat;0Wn;enlist `EURUSD;enlist 2026.09.17D10:00:01;];enlist `venue;"reference: micro_median reads bid, ask, bid_sizes, ask_sizes, so the books must carry bid_sizes, ask_sizes, rid*";"naming the variant and what the books lack"]};
 
 .qt.qetl.variant.test_the_long_layout_has_a_variant_key_and_one_row_per_variant_and_target:{[t]
@@ -167,7 +167,7 @@
     .qunit.assertFalse[`reference in key .qetl.snapshot.content_of pinned`best_top;"variant #1 adds nothing to its snapshot"];
     / the markout: one result per variant, each row carrying its variant's id
     tm:2026.09.17D10:00:00;
-    md:.qetl.variant.slice ([] sym:4#`$"BTC-USDT"; source:`a`b`a`b; source_time:(tm-0D00:00:01;tm-0D00:00:01;tm+0D00:00:09;tm+0D00:00:09);
+    md:.qetl.variant.slice ([] sym:4#`$"BTC-USDT"; venue:`a`b`a`b; source_time:(tm-0D00:00:01;tm-0D00:00:01;tm+0D00:00:09;tm+0D00:00:09);
         bid:61990 61995 62010 62015f; ask:62010 62005 62030 62025f; clock:4#`venue;
         bid_prices:(enlist 61990f;enlist 61995f;enlist 62010f;enlist 62015f); bid_sizes:(enlist 1f;enlist 1f;enlist 1f;enlist 1f);
         ask_prices:(enlist 62010f;enlist 62005f;enlist 62030f;enlist 62025f); ask_sizes:(enlist 1f;enlist 1f;enlist 1f;enlist 1f));

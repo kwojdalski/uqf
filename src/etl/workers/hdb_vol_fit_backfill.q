@@ -2,7 +2,7 @@
 / .
 / A fitted measure (garch, gjr, har, kalman, hawkes: the registry rows with a `fit`) runs only the cheap recursion on parameters that were
 / fitted before. This worker fits them: for each aligned DAY, on the trailing history the hdb_vol_history source reads (the day and the days
-/ before it, .qpipe.source.hdb_vol_history.days in all), for each (sym; source) with enough mid changes, it calls the registry's own
+/ before it, .qpipe.source.hdb_vol_history.days in all), for each (sym; venue) with enough mid changes, it calls the registry's own
 / `fit` function - .qf.mkt.vol_<model>_fit[history;(::)], by BFGS where the likelihood needs it - and stores the fitted dictionary as a
 / write-once snapshot of kind `vol_model` (.qetl.snapshot, as flow segmentation stores its models). One row per fit goes to `vol_fit`:
 / the key, the span fitted on, how many mid changes it held, and the snapshot's id.
@@ -36,7 +36,7 @@
 / persistence lives in minutes, not in the second. A measure with no step (hawkes reads event times) is fitted without one.
 .qpipe.job.hdb_vol_fit_backfill.step:0D00:00:10
 
-/ The fewest mid changes a (sym; source) needs in its history to be fitted.
+/ The fewest mid changes a (sym; venue) needs in its history to be fitted.
 .qpipe.job.hdb_vol_fit_backfill.min_changes:200
 
 / The fits made in this process, by snapshot id, SERIALISED: a dictionary of dictionaries is not one q keeps. The content is the key, the span, the
@@ -91,7 +91,7 @@
 .qpipe.job.hdb_vol_fit_backfill.content:{[sym;venue;name;history;fit_to;params]
     `sym`venue`measure`fit_from`fit_to`n_obs`params!(sym;venue;name;first history`time;fit_to;count history;params)}
 
-/ The fits of every (sym; source) of a window.
+/ The fits of every (sym; venue) of a window.
 / @param market_data the window's day
 / @param history_before the days before it
 / @return rows in vol_fit's columns
@@ -99,18 +99,18 @@
     ws:.qpipe.job.hdb_vol_fit_backfill.width xbar min market_data`source_time;
     fit_to:`timestamp$ws+.qpipe.job.hdb_vol_fit_backfill.width;
     rows:`source_time xasc (select from history_before where source_time<`timestamp$ws),select from market_data where source_time<fit_to;
-    ks:0!select n:count i by sym, source from rows where (bid>0f) or ask>0f;
+    ks:0!select n:count i by sym, venue from rows where (bid>0f) or ask>0f;
     ks:select from ks where n>=.qpipe.job.hdb_vol_fit_backfill.min_changes;
     one:{[rows;fit_to;k]
-        r:select from rows where sym=k`sym, source=k`source;
+        r:select from rows where sym=k`sym, venue=k`venue;
         h:([] time:r`source_time; mid:0.5*((r`bid)+r`ask));
         names:.qpipe.job.hdb_vol_fit_backfill.measures[];
         ps:.qpipe.job.hdb_vol_fit_backfill.fit_one[;h] each names;
         ok:0<count each ps;
-        cs:.qpipe.job.hdb_vol_fit_backfill.content[k`sym;k`source;;h;fit_to;]'[names where ok;ps where ok];
+        cs:.qpipe.job.hdb_vol_fit_backfill.content[k`sym;k`venue;;h;fit_to;]'[names where ok;ps where ok];
         ids:.qetl.snapshot.id_of[.qpipe.transform.vol_measure.model_kind;] each cs;
         `.qpipe.job.hdb_vol_fit_backfill.fitted set (.qpipe.job.hdb_vol_fit_backfill.fitted),ids!-8!/:cs;
-        ([] time:(count ids)#fit_to-.qpipe.job.hdb_vol_fit_backfill.width; sym:(count ids)#k`sym; venue:(count ids)#k`source; measure:names where ok;
+        ([] time:(count ids)#fit_to-.qpipe.job.hdb_vol_fit_backfill.width; sym:(count ids)#k`sym; venue:(count ids)#k`venue; measure:names where ok;
             fit_from:(count ids)#first h`time; fit_to:(count ids)#fit_to; n_obs:(count ids)#count h; model_id:ids)}[rows;fit_to];
     out:one each ks;
     $[count out; raze out; 0#.qetl.plant.shape `vol_fit]}
