@@ -402,8 +402,8 @@ and re-publishing a window replaces its own row.
 
 ### Reactions in the job graph
 
-`.qetl.dag.adopt_all[]` picks up reactions alongside workers, feeders and the
-streaming processes. How you [register
+`.qetl.dag.adopt_all[]` picks up reactions alongside workers and the streaming
+processes. How you [register
 one](../reference/pipeline-declarations.md#reactions-----qetlreaction) decides
 its output in the graph:
 

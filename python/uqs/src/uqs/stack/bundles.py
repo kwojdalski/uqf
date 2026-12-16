@@ -44,6 +44,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from uqs import state
 from uqs.model import q_support, registry
 from uqs.model.declarations import read_declarations, read_file
 from uqs.model.pipeline import PipelineKind
@@ -287,7 +288,7 @@ def _install(p: Plan, root: Path, runtime: str | None) -> dict:
     if runtime is not None or "runtimes" in previous:
         entry["runtimes"] = sorted({*previous.get("runtimes", []), *([runtime] if runtime else [])})
     ledger[p.bundle.name] = entry
-    generated.write_text(root / LEDGER, json.dumps(ledger, indent=2, sort_keys=True) + "\n")
+    state.write_atomic(root / LEDGER, json.dumps(ledger, indent=2, sort_keys=True) + "\n")
     bundle_shadowing.evaluate_tables(root, p.bundle.name)
     return entry
 
@@ -322,7 +323,7 @@ def _claim(ledger: dict[str, dict], p: Plan, root: Path) -> None:
         "pending": True,
     }
     claimed_ledger = {**ledger, p.bundle.name: claimed}
-    generated.write_text(root / LEDGER, json.dumps(claimed_ledger, indent=2, sort_keys=True) + "\n")
+    state.write_atomic(root / LEDGER, json.dumps(claimed_ledger, indent=2, sort_keys=True) + "\n")
 
 
 def jobs(p: Plan) -> list[dict[str, str]]:

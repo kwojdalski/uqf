@@ -14,8 +14,7 @@ from typing import Any
 import polars as pl
 from fastapi import Depends, Request
 
-from uqf_frontend import activity, authz, identity, workspaces, write_guard
-from uqf_frontend.authz import Request_
+from uqf_frontend import activity, authz, identity, workspaces
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import Forbidden
 
@@ -109,24 +108,6 @@ def require_feature(request: Request, feature: str, action: str) -> None:
     who = identity_of(request)
     if not request.app.state.access.allowed(who, feature, action):
         _refuse(request, f"{feature}:{action} is not granted to {who.user}", f"{feature}:{action}")
-
-
-def run_policy(request: Request, table: str | None = None) -> None:
-    """Run the app's table/path policy (authz.Policy) for this request, as
-    the identity identity.py vouches for - never the claimed header."""
-    who = identity_of(request)
-    asked = Request_(
-        identity=who.user,
-        path=write_guard.route_path(request.scope),
-        table=table,
-        groups=who.groups,
-    )
-    # authz.enforce is the one place a policy's answer becomes a refusal; this
-    # adds the audit row a refusal owes, then refuses with the same reason.
-    try:
-        authz.enforce(request.app.state.policy, asked)
-    except Forbidden as refused:
-        _refuse(request, str(refused), f"table:{table}" if table is not None else "path")
 
 
 def scope_of(request: Request) -> Iterator[workspaces.Scope]:

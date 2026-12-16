@@ -46,7 +46,8 @@
 /                   is refused, because enumerating its dates is not done here.
 /   ledger_rows     rows of etl_coverage (only WITHDRAWN ones: a current claim
 /                   is never a candidate, whatever its age) or etl_runs
-/                   (only runs that have ended), older than the horizon. A
+/                   (only runs that have ended) or etl_reactions (only outcomes
+/                   whose window has no current claim), older than the horizon. A
 /                   pruned run's etl_run_meta rows are removed with it.
 /   uptime_sessions sessions of etl_stream_uptime whose last_seen is older than
 /                   the horizon, except those this process still beats. After
@@ -63,7 +64,7 @@
 
 / The ledgers a ledger_rows declaration may name, and the timestamp column each
 / is aged by. etl_retention is deliberately absent: the record is never pruned.
-.qetl.retention.ledger_age:`etl_coverage`etl_runs!`superseded_at`ended_at
+.qetl.retention.ledger_age:`etl_coverage`etl_runs`etl_reactions!`superseded_at`ended_at`at
 
 / The record's columns, in order. One constant in one place, like
 / .qetl.coverage.schema.
@@ -95,8 +96,8 @@
 / @param decl a dict. Always `kind` (one of kinds) and `horizon` (a timespan
 /   greater than zero - required, there is no default). By kind: hdb_partitions
 /   takes `root` (the HDB, a file symbol), `table` and `dataset` (the name its
-/   coverage is recorded under); ledger_rows takes `table` (etl_coverage or
-/   etl_runs); uptime_sessions takes nothing more
+/   coverage is recorded under); ledger_rows takes `table` (etl_coverage,
+/   etl_runs or etl_reactions); uptime_sessions takes nothing more
 / @return the name
 / @throws error naming what is missing, unknown, or a second, different declaration under the name
 / @eg .qetl.retention.define[`old_sessions;`kind`horizon!(`uptime_sessions;30D)]
@@ -227,6 +228,8 @@
         [.qetl.coverage.attach[];
          cur:.qetl.coverage.still_current;
          old:select recorded_at from .qetl.coverage.ledger[] where superseded_at<cutoff, superseded_at<cur];
+        tbl=`etl_reactions;
+        old:select recorded_at:at from .qetl.reaction.unclaimed cutoff;
         [.qetl.run.attach[];
          old:select recorded_at:started_at from .qetl.run.runs[] where ended_at<cutoff]];
     $[0=count old; .qetl.retention.no_plan[]; .qetl.retention.candidate[name;`ledger_rows;tbl;`;min old`recorded_at;cutoff;count old;0]]}
@@ -367,6 +370,7 @@
             `etl_coverage set delete from .qetl.coverage.ledger[] where superseded_at<cutoff, superseded_at<cur;
             .qetl.coverage.persist[];
             before-count .qetl.coverage.ledger[]};enlist cutoff];
+        decl[`table]=`etl_reactions; .qetl.reaction.prune_outcomes cutoff;
         .qetl.run.under_lock[{[cutoff]
             .qetl.run.reload[];
             before:count .qetl.run.runs[];

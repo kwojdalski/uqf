@@ -123,7 +123,7 @@ class Pipeline:
     # --- dataflow edges, for scripts/generate/operational_docs.py ---
     # Declared here so a diagram can be DERIVED rather than drawn, and
     # verified: verify_pipeline_edges() below greps each pipeline's own .q
-    # script for its `.sub.subscribe`/`.qtorq.subscribe_etl`/`.u.upd` calls
+    # script for its `.sub.subscribe`/`.u.upd` calls
     # and fails if the declaration and the code disagree. A hand-drawn
     # diagram goes stale silently; this one cannot.
     # FROM_DECLARATION reads .qetl.job.stream.define / .qetl.job.stream.normalize,

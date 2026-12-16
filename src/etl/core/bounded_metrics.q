@@ -14,6 +14,20 @@
 / The counters a run's progress dict carries, one metric each of the same name.
 .qetl.job.bounded.metrics.counters:`windows_completed`windows_failed`rows_fetched`rows_published
 
+/ Per worker, when its last publish was and its longest window so far, as (timestamp; timespan): a window is the time between two
+/ publishes, the first measured from the process's start, which a backfill process shares with its run.
+.qetl.job.bounded.metrics.windows:()!()
+
+/ The seconds without a beat that read a run as stalled: 3 times its longest window so far, and at least ten minutes.
+/ @param worker the worker's name
+/ @return seconds, a float
+/ @eg .qetl.job.bounded.metrics.stale_after[`eg_worker]  ->  600f
+.qetl.job.bounded.metrics.stale_after:{[worker]
+    now:.z.p;
+    w:$[worker in key .qetl.job.bounded.metrics.windows; .qetl.job.bounded.metrics.windows worker; (`timestamp$.qetl.metrics.run_id;0D)];
+    `.qetl.job.bounded.metrics.windows set .qetl.job.bounded.metrics.windows,enlist[worker]!enlist (now;w[1]|now-w 0);
+    600f|3*(`long$last .qetl.job.bounded.metrics.windows worker)%1000000000}
+
 / Add what a worker's progress gained since the last publish to its counters, set its gauges, and flush. Never throws:
 / a plant that is down must not fail a window, and the unsent deltas go with the next flush.
 / @param worker the worker's name, which is its job in job_metrics
@@ -30,10 +44,12 @@
         .qetl.job.bounded.metrics.seen[worker]:now;
         .qetl.metrics.gauge[worker;`windows_planned;0^p`windows_planned];
         .qetl.metrics.gauge[worker;`reactions_owed;0^p`reactions_owed];
+        .qetl.metrics.gauge[worker;`stale_after;.qetl.job.bounded.metrics.stale_after worker];
+        if[(`deadline in key p) and not null d:p`deadline; .qetl.metrics.gauge[worker;`deadline;(`long$d)%1000000000]];
         if[not null c:p`cursor; .qetl.metrics.gauge[worker;`cursor_lag_seconds;(.z.p-c)%1000000000]];
         / seconds since 2000.01.01: a float holds them exactly, the nanoseconds it would not
         .qetl.metrics.gauge[worker;`last_beat;(`long$.z.p)%1000000000];
-        if[final; .qetl.job.bounded.metrics.seen:worker _ .qetl.job.bounded.metrics.seen];
+        if[final; .qetl.job.bounded.metrics.seen:worker _ .qetl.job.bounded.metrics.seen; .qetl.job.bounded.metrics.windows:worker _ .qetl.job.bounded.metrics.windows];
         .qetl.metrics.flush[]};
         (worker;p;final);
         {[e] .[{.qetl.log.ch.warn[`lifecycle;"progress not published - the status file still holds it";enlist[`error]!enlist x]};enlist e;::]; 0}];

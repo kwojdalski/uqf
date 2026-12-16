@@ -448,9 +448,11 @@
 /   source_version, tables (one verdict per table), outcome (the first of
 /   .qetl.compare.outcomes any table reached)
 / @throws error naming a filter that is not COLUMN OP VALUE, a limit that is
-/   not positive, or an empty window
+/   not positive, an empty window, or one longer than a day (the reads run as
+/   the trusted login, so no query policy bounds them: #3613)
 .qetl.compare.run:{[left;right;tabs;req]
     if[not req[`range_to]>req`range_from; '"the window must be non-empty: --from before --to"];
+    if[1D<req[`range_to]-req`range_from; '"the window is longer than 1 day: a comparison reads as the trusted login, with no query policy - narrow --from/--to"];
     if[not 0<req`limit; '"the row limit must be positive"];
     tabs:(),tabs;
     if[0=count tabs; '"name at least one table"];

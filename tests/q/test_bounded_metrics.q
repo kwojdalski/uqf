@@ -87,3 +87,33 @@
     b1:(`long$.z.p)%1000000000;
     beat:exec last current from raze[.qt.qetl.job.bounded.metrics.got] where name=`last_beat;
     .qunit.assertTrue[(beat>=b0) and beat<=b1;"the last beat is the run's own, stamped by it - nothing after the run moves it, so it only ages"]};
+
+.qt.qetl.job.bounded.metrics.seen_progress:()
+
+.qt.qetl.job.bounded.metrics.test_progress_at_each_window_is_completed_plus_failed_over_planned:{[t]
+    `.qetl.metrics.sink set {[rows] `.qt.qetl.job.bounded.metrics.seen_progress set .qt.qetl.job.bounded.metrics.seen_progress,enlist first (.qetl.metrics.snapshot[])`jobs;};
+    `.qt.qetl.job.bounded.metrics.seen_progress set ();
+    .qt.qetl.job.bounded.metrics.run[];
+    p:(uj/) enlist each .qt.qetl.job.bounded.metrics.seen_progress;
+    .qunit.assertEquals[distinct p`pct_complete;(1f%3;2f%3;1f);"a third, two thirds, all - at each window"];
+    .qunit.assertEquals[distinct p`kind;enlist `bounded;"a bounded job"];
+    .qunit.assertEquals[last p`state;`done;"done at the end"];
+    .qunit.assertTrue[(first p`eta_seconds)>=0f;"an eta while running"]};
+
+.qt.qetl.job.bounded.metrics.test_stale_after_is_three_longest_windows_never_under_ten_minutes:{[t]
+    w:.qt.qetl.job.bounded.metrics.worker;
+    `.qetl.job.bounded.metrics.windows set ()!();
+    `.qetl.job.bounded.metrics.windows set enlist[w]!enlist (.z.p-0D00:00:02;0D);
+    .qunit.assertEquals[.qetl.job.bounded.metrics.stale_after w;600f;"two-second windows: the floor"];
+    `.qetl.job.bounded.metrics.windows set enlist[w]!enlist (.z.p-0D01:00:00;0D);
+    long:.qetl.job.bounded.metrics.stale_after w;
+    .qunit.assertTrue[long>=10800f;"an hour-long window: three hours before it reads stalled"];
+    `.qetl.job.bounded.metrics.windows set enlist[w]!enlist (.z.p-0D00:00:02;0D00:30:00);
+    .qunit.assertEquals[.qetl.job.bounded.metrics.stale_after w;5400f;"the longest so far is kept"]};
+
+.qt.qetl.job.bounded.metrics.test_a_run_publishes_its_stale_after:{[t]
+    `.qetl.job.bounded.metrics.windows set ()!();
+    .qt.qetl.job.bounded.metrics.run[];
+    rows:raze .qt.qetl.job.bounded.metrics.got;
+    .qunit.assertTrue[all 600f<=exec current from rows where name=`stale_after;"published, at least the floor"];
+    .qunit.assertTrue[0<count select from rows where name=`stale_after;"every flush carries it"]};

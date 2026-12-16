@@ -13,7 +13,6 @@ from uqf_frontend.routes.common import (
     ScopeOf,
     require_feature,
     require_target_access,
-    run_policy,
 )
 
 
@@ -73,7 +72,6 @@ def install(app: FastAPI) -> None:
                 catalog=scope.catalog,
                 fleet=scope.fleet,
                 settings=scope.settings,
-                authorize=lambda table: run_policy(request, table=table),
                 target=scope.target,
             ),
             body,

@@ -8,11 +8,12 @@
 / comparison reaches it, through .qetl.compare.run, with no process.
 
 .qt.qetl.compare.from:2026.09.11D00:00:00.000000000
-.qt.qetl.compare.to:2026.09.16D00:00:00.000000000
+.qt.qetl.compare.to:2026.09.12D00:00:00.000000000
 
-/ demo_deals as the plant holds it: its fixture deals, stamped on receipt.
+/ demo_deals as the plant holds it: its fixture deals, stamped on receipt. They
+/ are packed into the first day: a comparison window may not be longer than 1D.
 .qt.qetl.compare.deals:{[]
-    d:.qpipe.source.demo_deals.fixture[];
+    d:update deal_time:.qt.qetl.compare.from+0D01*til count i from .qpipe.source.demo_deals.fixture[];
     (cols .qetl.plant.schema `demo_deals)#update time:deal_time+0D00:00:01 from d}
 
 / One claim covering the whole window, under source_version v1.
@@ -51,6 +52,12 @@
 
 / --- the five outcomes ------------------------------------------------------
 
+.qt.qetl.compare.test_a_window_longer_than_a_day_is_refused:{[t]
+    s:.qt.qetl.compare.side["local";.qt.qetl.compare.same[]];
+    year:enlist[`range_from]!enlist .qt.qetl.compare.to-365D;
+    .qunit.assertThrows[{[s;r] .qetl.compare.run[s;s;`demo_deals;r]}[s];.qt.qetl.compare.req[year];
+        "the window is longer than 1 day*";"a year of rows read as the trusted login"]};
+
 .qt.qetl.compare.test_equal_rows_are_equal_in_the_sample_and_say_every_row_was_read:{[t]
     r:.qt.qetl.compare.cmp[.qt.qetl.compare.same[];.qt.qetl.compare.same[];()!()];
     v:first r`tables;
@@ -76,8 +83,8 @@
 .qt.qetl.compare.test_a_truncated_sample_judges_only_paired_keys:{[t]
     d:.qt.qetl.compare.deals[];
     / prod's sample is cut at another place: deal 2 arrives last there
-    late:.qt.qetl.compare.target[enlist[`demo_deals]!enlist update time:time+5D from d where deal_id=2;.qt.qetl.compare.whole];
-    v:first .qt.qetl.compare.cmp[.qt.qetl.compare.same[];late;`limit`range_to!(3j;.qt.qetl.compare.to+10D)]`tables;
+    late:.qt.qetl.compare.target[enlist[`demo_deals]!enlist update time:time+0D05 from d where deal_id=2;.qt.qetl.compare.whole];
+    v:first .qt.qetl.compare.cmp[.qt.qetl.compare.same[];late;enlist[`limit]!enlist 3j]`tables;
     .qunit.assertEquals[(v`outcome;v`unpaired;count v`rows);(`equal_in_sample;2j;0);"deals 2 and 4 each in one sample only: not judged"];
     .qunit.assertTrue[v[`label] like "*(2 keys in one sample only, not judged)";"and counted in the label"]};
 
@@ -146,14 +153,14 @@
     .qunit.assertEquals[flip value flip v`schema;enlist (`venue;"absent";"symbol (s)");"named, with each side's type"]};
 
 .qt.qetl.compare.test_different_published_coverage_differs:{[t]
-    part:([] range_from:enlist .qt.qetl.compare.from; range_to:enlist 2026.09.13D00:00:00.000000000);
+    part:([] range_from:enlist .qt.qetl.compare.from; range_to:enlist 2026.09.11D12:00:00.000000000);
     other:.qt.qetl.compare.target[enlist[`demo_deals]!enlist .qt.qetl.compare.deals[];part];
     v:first .qt.qetl.compare.cmp[.qt.qetl.compare.same[];other;enlist[`source_version]!enlist `v1]`tables;
     .qunit.assertEquals[(v`outcome;v`label);(`differs;"differs - published coverage");"prod has not published from the 13th"];
-    .qunit.assertEquals[((v`coverage)`right)`gaps;([] range_from:enlist 2026.09.13D00:00:00.000000000; range_to:enlist .qt.qetl.compare.to);"its gap, named"]};
+    .qunit.assertEquals[((v`coverage)`right)`gaps;([] range_from:enlist 2026.09.11D12:00:00.000000000; range_to:enlist .qt.qetl.compare.to);"its gap, named"]};
 
 .qt.qetl.compare.test_the_same_gaps_on_both_sides_are_incomplete_coverage:{[t]
-    part:([] range_from:enlist .qt.qetl.compare.from; range_to:enlist 2026.09.13D00:00:00.000000000);
+    part:([] range_from:enlist .qt.qetl.compare.from; range_to:enlist 2026.09.11D12:00:00.000000000);
     both:.qt.qetl.compare.target[enlist[`demo_deals]!enlist .qt.qetl.compare.deals[];part];
     v:first .qt.qetl.compare.cmp[both;both;enlist[`source_version]!enlist `v1]`tables;
     .qunit.assertEquals[v`outcome;`incomplete_coverage;"neither side has published the whole window"];

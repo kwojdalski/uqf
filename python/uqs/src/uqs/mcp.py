@@ -7,26 +7,23 @@ command tree is one tool, named after it - `uqs job backfill` is
 uqs_job_backfill - whose parameters are that command's, spelled as
 cli/common/vocabulary.py's `spelling` spells them (`--base-port` is
 `base_port`, `PROC...` is `procs`) with the type the CLI gives them and its
-help as their description (a DURATION a number too, #3352). A call
-runs the command itself (uqs.mcp_server.RUN) with `--json` where it has one,
-and returns its one document. Fifteen hand-written tools had covered a sixth
-of the CLI and drifted from the rest; a command added to the CLI is a tool
-here with nothing to write, and test_mcp_vocabulary.py holds every leaf to
-"mirrored, or excluded below with its reason".
+help as their description (a DURATION a number too, #3352). A call runs the
+command itself (uqs.mcp_server.RUN) with `--json` where it has one, and returns
+its one document. A command added to the CLI is a tool here with nothing to
+write, and test_mcp_vocabulary.py holds every leaf to "mirrored, or excluded
+below with its reason".
 
 Three things a terminal gives a command that a tool call does not:
 
 - an answer to its question. A command that asks before it changes something
   (`--yes`), or that changes a server (PREVIEW_FIRST), is a preview unless
   confirm=true: without it the tool passes `--dry-run`, or leaves `--apply`
-  out; with it, `--yes` and `--apply`. One rule for every such command,
-  where only `clean` had one (#2257);
+  out; with it, `--yes` and `--apply` (#2257);
 - a stream to follow, or a screen to draw on. `--follow`, `--stop-on-exit`,
   `--interactive` and `logs --multitail` are not offered (TERMINAL_ONLY): a
-  tool returns one result, and is called again for more;
-- a session. Commands that are one (EXCLUDED) are not tools at all, and
-  `query` requires its expression (REQUIRED), its session being what it
-  opens without one.
+  tool returns one result;
+- a session. Commands that are one (EXCLUDED) are not tools at all, and `query`
+  requires its expression (REQUIRED), its session being what it opens without one.
 
 A tool is marked read-only for the client where its command declares it
 changes nothing (safety.Effect). The CLI's global `--runtime` is every
@@ -86,13 +83,15 @@ TERMINAL_ONLY: dict[str, frozenset[str]] = {
     # re-reads only that browser (#3088 item 33)
     "*": frozenset({"follow", "stop_on_exit", "interactive", "every"}),
     # filters only the --follow stream, which the CLI refuses it without (#3088 item 33)
-    **dict.fromkeys(
-        ("start", "restart", "job backfill", "job attachment add"), frozenset({"level"})
-    ),
+    **dict.fromkeys(("start", "restart", "job backfill"), frozenset({"level"})),
+    "job attachment add": frozenset({"level", "host", "password_env"}),
     # multitail is a terminal UI, and --subscribe streams until Ctrl-C
     "logs": frozenset({"multitail", "stream", "pane_columns", "show_command", "subscribe"}),
-    # how a result prints on a terminal: --json prints it as data
-    "query": frozenset({"render"}),
+    # --json prints a result as data; `host` posts the q password (any variable
+    # `password_env` names) to any host and `tunnel` runs any q on a target, unasked (#3612)
+    "query": frozenset({"render", "host", "tunnel"}),
+    "schema": frozenset({"host", "tunnel"}),
+    "data replay": frozenset({"host"}),
 }
 
 
@@ -114,7 +113,7 @@ SET_BY_THE_TOOL = frozenset({"json", "yes", "help"})
 
 #: Commands that change a server without asking: previews unless confirm=true,
 #: as the commands that ask are.
-PREVIEW_FIRST = frozenset({"deploy push", "deploy rollback"})
+PREVIEW_FIRST = frozenset({"deploy push", "deploy rollback", "runtime prepare"})
 
 #: Arguments a tool requires though its command does not, and why.
 REQUIRED: dict[str, frozenset[str]] = {

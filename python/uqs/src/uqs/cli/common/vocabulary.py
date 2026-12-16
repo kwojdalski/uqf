@@ -249,6 +249,7 @@ DOMAIN_VERBS = {
     "preview": "fetch a feed's rows without publishing them",
     "gaps": "a job's missing ranges",
     "progress": "what a job has counted lately, from the plant",
+    "state": "where a job is right now, asked of its process",
     "stranded": "fills a markout source's date_skew leaves unread",
     "audit": "one window across runs",
     "export": "write a record out for another machine",

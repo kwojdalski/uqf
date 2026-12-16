@@ -113,6 +113,19 @@ def test_a_live_owner_record_makes_the_run_running(world):
     assert row["state"] == "completed", "a dead owner is not running"
 
 
+def test_an_unreadable_owner_record_is_running_as_the_guard_counts_it(world):
+    """#3612: status said "died, re-run it" for a record the guard refuses a re-run
+    over, because the two read the owner records by different rules."""
+    leave(world, "pb-uat", "abc123", None)
+    record = backfill_owner.owner_file("pb-uat", "w")
+    record.parent.mkdir(parents=True)
+    record.write_text("{not json")
+    assert [r["worker"] for r in backfill_owner.active("pb-uat")] == ["w"]
+    (row,) = backfill_status.rows(world.paths)
+    assert row["state"] == "running", row
+    assert "unreadable" in row["detail"] and str(record) in row["detail"]
+
+
 def test_the_latest_log_of_a_destination_is_the_one_shown(world):
     state = leave(
         world, "pb-uat", "abc123", {"worker": "w", "state": "failed", "outcome": "failed"}

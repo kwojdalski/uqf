@@ -178,6 +178,8 @@ CASES: dict[str, tuple[list[str], str]] = {
         "bad",
     ),
     "job progress": (["job", "progress", "bad name"], "is not a job name"),
+    "job state": (["job", "state", "nosuch-x"], "no backfill process runs worker"),
+    "job attachment state": (["job", "attachment", "state", "nosuch"], "no attachment"),
     "job preview": (["job", "preview", "nosuch-x"], "is not a streaming job name"),
     "job check": (
         ["job", "check", "1bad", "--from", "2026-09-11", "--to", "2026-09-12"],

@@ -248,7 +248,8 @@ querypolicies:@[readquerypolicy;querypolicypath;{[e]
 / The browser's policies for the tables the catalog lets it read unbounded:
 / one row each, for browserrole only, from .qcat.unbounded and its reasons.
 / Built per request, so it follows the catalog as loaded, and empty on a
-/ gateway without one. A table that already has a policy row keeps it.
+/ gateway without one. A table that already has a policy row keeps it. Each
+/ gets a 1-day range, not the ceiling: a table that needs more has its own row.
 / @param policies what readquerypolicy returned
 / @return rows of the same table
 / @eg .checkinputs.unboundedpolicies .checkinputs.querypolicies
@@ -257,7 +258,7 @@ unboundedpolicies:{[policies]
     t:(key u) except exec tablename from policies;
     n:count t;
     `tablename`role xkey flip `tablename`role`maxrange`requiredfilters`operations`functions`maxrows`maxbytes`timeout`basis!(
-        t;n#browserrole;n#policyceiling`maxrange;n#enlist`symbol$();n#enlist policyoperations;n#enlist`symbol$();
+        t;n#browserrole;n#1D;n#enlist`symbol$();n#enlist policyoperations;n#enlist`symbol$();
         n#browsermaxrows;n#policyceiling`maxbytes;n#0D00:00:30;
         {"browsable unbounded: ",x} each u t)}
 

@@ -1900,6 +1900,24 @@
     .qunit.assertEquals[count .qt.qetl.job.stream.published;0;"nothing published, clean rows included"];
     .qunit.assertEquals[(.qetl.stream_health.of`sj_check_hold)`failed;1;"counted as failed"]};
 
+.qt.qetl.job.stream.core_total:{[jb;nm;it] exec sum total from .qetl.metrics.state where job=jb,name=nm,item=it}
+
+.qt.qetl.job.stream.test_the_framework_counts_a_streaming_jobs_rows_in_out_and_refused_with_no_job_code:{[t]
+    .qt.qetl.job.stream.check_probe[`sj_core_counts;`sjcorecounts1;`drop;.qt.qetl.job.stream.neg_check];
+    g:.qt.qetl.job.stream.core_total[`sj_core_counts];
+    .qetl.job.stream.guarded[`sj_core_counts;{[t;x] (get `.qpipe.job.sj_core_counts.publish)[`probe_out;x]};`probe_in;([] time:5#.z.p-0D00:00:02; v:1 -2 3 -4 5)];
+    .qunit.assertEquals[(g[`rows_in;`];g[`batches;`];g[`rows_out;`];g[`rows_refused;`check]);5 1 3 2f;"5 in, 3 out, 2 refused for the check"];
+    .qunit.assertTrue[g[`lag_seconds;`]>=2f;"the lag of the newest row"];
+    .qunit.assertTrue[g[`last_beat;`]>0f;"a beat"]};
+
+.qt.qetl.job.stream.test_a_jobs_metrics_key_registers_its_own_series:{[t]
+    .qetl.job.stream.define[`sj_own_metrics;`procname`subscribe_to`outputs`period`on_timer`metrics!(
+        `sjownmetrics1;`symbol$();enlist `probe_out;0D00:00:01;{[] };enlist[`sj_widgets]!enlist `kind`unit`about!(`counter;`widgets;"widgets made"))];
+    .qunit.assertEquals[.qetl.metrics.inc[`sj_own_metrics;`sj_widgets;3];3f;"the job counts its own series"];
+    .qunit.assertThrows[{.qetl.metrics.inc[`other_job;`sj_widgets;1]};();"metrics: `sj_widgets is not declared*";"another job may not"];
+    .qunit.assertThrows[{.qetl.job.stream.define[`sj_bad_metrics;x]};`procname`subscribe_to`outputs`period`on_timer`metrics!(
+        `sjbadmetrics1;`symbol$();enlist `probe_out;0D00:00:01;{[] };enlist[`m]!enlist `kind`unit!(`counter;`rows));"*needs a dict of kind, unit and about";"a malformed spec is refused at define"]};
+
 / The withheld-batch log names at most five failures, never more than there
 / are (#2378): `5#f` on one failure cycled it into five identical rows, and
 / `300#` cycled the short text it gave.

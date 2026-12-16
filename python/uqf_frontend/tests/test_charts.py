@@ -236,19 +236,6 @@ def test_a_bad_timestamp_is_refused_by_the_catalogs_coercion():
     assert "timezone" in r.json()["detail"]
 
 
-def test_a_table_the_policy_refuses_is_refused_for_its_chart():
-    def deny_markouts(req):
-        return "no markouts for you" if req.table == "fx_markout" else None
-
-    gw = TableGateway({"fx_markout": markout_fixture()})
-    c = TestClient(
-        create_app(gateway=gw, settings=Settings(), fleet=FakeFleet(), policy=deny_markouts)
-    )
-    r = c.post("/charts/markout_curve", json={})
-    assert r.status_code == 403
-    assert [p for p, _, _ in gw.routed if p == queries.BROWSE] == []
-
-
 def test_drawing_a_chart_is_a_read_not_an_audited_action():
     assert not activity.is_audited("POST", "/charts/markout_curve")
     assert not activity.is_audited("POST", "/charts/{name}")

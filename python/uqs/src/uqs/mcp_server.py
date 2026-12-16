@@ -115,8 +115,11 @@ class Ran:
 TIMEOUT_ENV = "UQS_MCP_TIMEOUT_SECONDS"
 DEFAULT_TIMEOUT = 3600.0
 
-#: Seconds a stopped child has to exit on SIGTERM before it is killed.
+#: Seconds a stopped child has to exit on SIGTERM before it is killed, and the
+#: longer one a confirmed call gets: SIGTERM runs the command's own rollback
+#: (cli/entry.py), which a `deploy push` needs far more than 5 s for (#3612).
 GRACE = 5.0
+CONFIRMED_GRACE = 120.0
 
 
 def timeout() -> float:
@@ -138,15 +141,15 @@ def child_argv(argv: list[str]) -> list[str]:
     return [sys.executable, "-m", "uqs", *argv]
 
 
-async def _stop(child: asyncio.subprocess.Process) -> None:
-    """Stop `child`: SIGTERM, then SIGKILL after GRACE. Shielded, so it runs to
+async def _stop(child: asyncio.subprocess.Process, grace: float = GRACE) -> None:
+    """Stop `child`: SIGTERM, then SIGKILL after `grace`. Shielded, so it runs to
     the end inside a call that was cancelled."""
     with anyio.CancelScope(shield=True):
         if child.returncode is not None:
             return
         child.terminate()
         try:
-            await asyncio.wait_for(child.wait(), GRACE)
+            await asyncio.wait_for(child.wait(), grace)
         except TimeoutError:
             child.kill()
             await child.wait()
@@ -164,6 +167,7 @@ async def run_child(argv: list[str]) -> Ran:
     limit = timeout()
     inherited = {k: v for k, v in os.environ.items() if k not in _FORCES_COLOUR}
     env = {**inherited, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200"}
+    grace = CONFIRMED_GRACE if {"--yes", "--apply"} & set(argv) else GRACE
     child = await asyncio.create_subprocess_exec(
         *child_argv(argv),
         stdin=subprocess.DEVNULL,
@@ -174,13 +178,13 @@ async def run_child(argv: list[str]) -> Ran:
     try:
         stdout, stderr = await asyncio.wait_for(child.communicate(), limit)
     except TimeoutError:
-        await _stop(child)
+        await _stop(child, grace)
         raise UqsError(
             f"`uqs {' '.join(argv)}` did not finish within {limit:g} s and was stopped - "
             f"${TIMEOUT_ENV} sets the limit"
         ) from None
     except BaseException:  # cancelled: no one is waiting for its answer
-        await _stop(child)
+        await _stop(child, grace)
         raise
     code = child.returncode if child.returncode is not None else -1
     return Ran(code, stdout.decode(errors="replace"), stderr.decode(errors="replace"))

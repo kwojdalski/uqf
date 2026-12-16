@@ -171,3 +171,9 @@
     m:.qetl.run.meta_table[];
     r:exec last run_id from .qetl.run.runs[] where started_at=max started_at;
     .qunit.assertEquals[exec text from m where run_id=r, label=`date_skew;enlist enlist "3";"the run says how far it read"]};
+
+.qt.qetl.job.bounded.conflict.test_define_takes_a_metrics_key_and_refuses_a_malformed_one:{[t]
+    def:{[extra] .qetl.job.bounded.define[`conflict_metrics_backfill;.qt.qetl.job.bounded.conflict.decl extra]};
+    .qunit.assertThrows[def;enlist[`metrics]!enlist enlist[`m]!enlist `kind`unit!(`counter;`rows);
+        "metrics: m needs a dict of kind, unit and about";"a key define knows, and checks the spec of"];
+    .qunit.assertFalse[`conflict_metrics_backfill in first flip key .qetl.job.bounded.worker_cfg;"a refused declaration registers nothing"]};

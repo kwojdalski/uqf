@@ -15,6 +15,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+from uqs import state
 from uqs.interpreter import q_command
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
@@ -39,6 +40,7 @@ from uqs.stack.hdb_fill import fill_hdb_partitions, reload_readers
 from uqs.stack.hdb_types import declared_schema
 from uqs.stack.housekeeping import write_housekeeping_config
 from uqs.stack.launcher import torq_launcher
+from uqs.stack.monitor_checks import write_monitor_config
 from uqs.stack.no_lock import NoLock
 from uqs.stack.prerequisites import check_prerequisites
 from uqs.stack.procs import effective_process_rows
@@ -64,18 +66,19 @@ def bootstrap(
     # every runtime keeps it. Its gateway1 keeps the vendored access list, so
     # there is none to write.
     if not paths.runtime_declaration.overlays:
-        generated.write_text(paths.generated_schema, declared_schema(paths))
+        state.write_atomic(paths.generated_schema, declared_schema(paths))
     else:
         # gateway1's and sctp1's access lists, and the data-access table list
         # the rdbs, hdbs and gateways are started with (stack/gateway_access.py).
         gateway_access.write(paths)
         # Same extend-never-edit approach as process.csv above, for stp1's
         # -schemafile (see _generated_schema_content/_composed_rows).
-        generated.write_text(paths.generated_schema, declared_schema(paths))
+        state.write_atomic(paths.generated_schema, declared_schema(paths))
         # Same again for DQE's query list (stack/dqe.py), and for reporter1's checks,
         # validated against this deployment, not the site's reporter.csv (stack/reporter.py).
         write_dqe_config(paths)
         write_reporter_config(paths, (r["procname"] for r in rows), selected)
+        write_monitor_config(paths, [r["procname"] for r in rows])
         # And housekeeping1's rules, which keep tickerplant logs replayable
         # rather than the site's, which tar them (stack/housekeeping.py, #2155).
         write_housekeeping_config(paths)
@@ -160,7 +163,7 @@ def write_setenv(
     # value shell-quoted, as deploy.env's are: torq.sh sources this file, and
     # a `$` or backtick in a path or QCMD must not be expanded or run (#2394).
     setenv_lines = [f"export {k}={shlex.quote(v)}" for k, v in env.items()]
-    generated.write_text(target, "\n".join(setenv_lines) + "\n")
+    state.write_atomic(target, "\n".join(setenv_lines) + "\n")
     env["SETENV"] = str(target)
     return env
 
