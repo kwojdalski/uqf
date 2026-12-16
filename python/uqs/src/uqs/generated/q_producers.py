@@ -90,7 +90,10 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
         "kafka_feed",
     ),
     "last_value": ("last_value",),
-    "market_data": ("market_data",),
+    "market_data": (
+        "hdb_market_data_rebuild_backfill",
+        "market_data",
+    ),
     "mkt_orderbook": ("vectorize",),
     "order_events": (
         "dropcopy_decoder",

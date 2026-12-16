@@ -115,7 +115,7 @@
 / @eg .qetl.job.stream.normalizer.refuse_replay["define: normalizer x";enlist[`output]!enlist ([] a:`long$())]
 .qetl.job.stream.normalizer.refuse_replay:{[who;decl]
     if[count bad:.qetl.job.stream.normalizer.replay_keys inter key decl;
-        'who," declares ",(", " sv string bad)," - a normalizer does not replay: its canonical table holds every row it published, so a replay would publish them again or publish nothing; what its sources sent while it was down is lost until a rebuild worker exists (STREAM-5)"];
+        'who," declares ",(", " sv string bad)," - a normalizer does not replay: its canonical table holds every row it published, so a replay would publish them again or publish nothing; what its sources sent while it was down is refilled, a date at a time, by hdb_<name>_rebuild_backfill (#3566)"];
     }
 
 / Private: one source's transform, held to the canonical output.

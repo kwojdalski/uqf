@@ -9,7 +9,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 [docs/guides/uqs.md](../guides/uqs.md); for the topology diagrams see
 [architecture/stack.md](../architecture/stack.md).
 
-**23 vendored processes** plus **72 uqf processes** — 95 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
+**23 vendored processes** plus **73 uqf processes** — 96 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
 
 ## uqf's own processes
 
@@ -87,6 +87,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `hdb_order_latency_orders_backfill1` | 6150 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `order_latency_events1` | 6151 | etl | `processes/torq_stream.q` | — | `order_events` | `order_latency` |
 | `order_latency_orders1` | 6152 | etl | `processes/torq_stream.q` | — | `order_lifecycle` | `order_latency` |
+| `hdb_market_data_rebuild_backfill1` | 6154 | backfill | `processes/torq_backfill.q` | — | — | — |
 
 ### Why a row deviates from the defaults
 
@@ -160,6 +161,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`hdb_order_latency_orders_backfill1`** — bounded: rebuilds the per-order latency bars from the HDB's order_lifecycle with the aggregation order_latency_orders1 applies live; partitioned by source, as its sibling writes other metrics of the same bars
 - **`order_latency_events1`** — per venue per hour: how long a drop-copy report took from the venue's TransactTime and SendingTime to this stack's receipt, as nearest-rank percentiles and a fixed-edge histogram, with the reports missing a stamp or running backwards counted; the window is the row's time. Not started with the stack: it needs the drop-copy decoder beside it
 - **`order_latency_orders1`** — per venue per hour: how long an order that ended took from its creation to its acknowledgement and from its acknowledgement to its first fill, as nearest-rank percentiles and a fixed-edge histogram, with the orders missing a stamp or running backwards counted; the window is the receipt time of the ended row. Not started with the stack: it needs order_lifecycle1 beside it
+- **`hdb_market_data_rebuild_backfill1`** — bounded: rebuilds a date of market_data from quote, fx_orderbook and crypto_book through the market_data normalizer's own mappings, replacing the date
 
 ## Tables these processes publish
 

@@ -726,11 +726,16 @@ qetl.job.stream.horizons.shared,trim,function,2,name now
 qetl.job.stream.normalizer,def,function,1,name
 qetl.job.stream.normalizer,define,function,2,name decl
 qetl.job.stream.normalizer,defined,function,1,
+qetl.job.stream.normalizer,holds,function,3,h table day
 qetl.job.stream.normalizer,normalize,function,3,name src batch
+qetl.job.stream.normalizer,read,function,4,h spec range_from range_to
+qetl.job.stream.normalizer,rebuild_date,function,4,name h range_from range_to
 qetl.job.stream.normalizer,refuse_replay,function,2,who decl
 qetl.job.stream.normalizer,registry,dict,,
 qetl.job.stream.normalizer,replay_keys,value,,
+qetl.job.stream.normalizer,require_rebuildable,function,1,name
 qetl.job.stream.normalizer,required_keys,value,,
+qetl.job.stream.normalizer,rows_with_time,function,3,name src batch
 qetl.job.stream.once,active,value,,
 qetl.job.stream.once,expire,function,2,job unused
 qetl.job.stream.once,rows,value,,
@@ -3042,6 +3047,25 @@ qpipe.job.hdb_fx_markouts_backfill,range_to,value,,
 qpipe.job.hdb_fx_markouts_backfill,run,function,1,
 qpipe.job.hdb_fx_markouts_backfill,source_version,value,,
 qpipe.job.hdb_fx_markouts_backfill,spec,function,1,
+qpipe.job.hdb_market_data_rebuild_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_market_data_rebuild_backfill,cleanup,function,1,
+qpipe.job.hdb_market_data_rebuild_backfill,clipped_to,value,,
+qpipe.job.hdb_market_data_rebuild_backfill,fetch,function,2,range_from range_to
+qpipe.job.hdb_market_data_rebuild_backfill,handle,value,,
+qpipe.job.hdb_market_data_rebuild_backfill,init,function,1,run_spec
+qpipe.job.hdb_market_data_rebuild_backfill,last_batch,value,,
+qpipe.job.hdb_market_data_rebuild_backfill,last_window,dict,,
+qpipe.job.hdb_market_data_rebuild_backfill,live,value,,
+qpipe.job.hdb_market_data_rebuild_backfill,phase,value,,
+qpipe.job.hdb_market_data_rebuild_backfill,plan,function,1,
+qpipe.job.hdb_market_data_rebuild_backfill,progress,dict,,
+qpipe.job.hdb_market_data_rebuild_backfill,publish,function,1,batch
+qpipe.job.hdb_market_data_rebuild_backfill,range_from,value,,
+qpipe.job.hdb_market_data_rebuild_backfill,range_to,value,,
+qpipe.job.hdb_market_data_rebuild_backfill,run,function,1,
+qpipe.job.hdb_market_data_rebuild_backfill,same,function,1,x
+qpipe.job.hdb_market_data_rebuild_backfill,source_version,value,,
+qpipe.job.hdb_market_data_rebuild_backfill,spec,function,1,
 qpipe.job.hdb_order_events_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_order_events_backfill,cleanup,function,1,
 qpipe.job.hdb_order_events_backfill,clipped_to,value,,
@@ -3693,6 +3717,14 @@ qpipe.source.hdb_market_data,source_name,value,,
 qpipe.source.hdb_market_data,time_column,value,,
 qpipe.source.hdb_market_data,types,value,,
 qpipe.source.hdb_market_data,tz,value,,
+qpipe.source.hdb_market_data_sources,columns,value,,
+qpipe.source.hdb_market_data_sources,fixture,function,1,
+qpipe.source.hdb_market_data_sources,query,function,3,h range_from range_to
+qpipe.source.hdb_market_data_sources,row_key,value,,
+qpipe.source.hdb_market_data_sources,source_name,value,,
+qpipe.source.hdb_market_data_sources,time_column,value,,
+qpipe.source.hdb_market_data_sources,types,value,,
+qpipe.source.hdb_market_data_sources,tz,value,,
 qpipe.source.hdb_order_events,columns,value,,
 qpipe.source.hdb_order_events,fixture,function,1,
 qpipe.source.hdb_order_events,query,function,3,h range_from range_to

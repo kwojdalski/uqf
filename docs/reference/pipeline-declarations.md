@@ -572,10 +572,14 @@ normalizer's file never handles a batch.
 
 A normalizer does not replay. It starts from the plant's next message, so what
 its sources published while it was down is never normalized onto the canonical
-table, and no worker rebuilds that table from its sources yet. `define` refuses
-`replay`, `restore_from`, `carry`, `on_replayed` and `state` by name: a replay
-would publish again every row the canonical table already holds, or, muted as
-replays are, publish nothing.
+table. `hdb_market_data_rebuild_backfill` refills a date of `market_data` from
+the HDB's source tables through the normalizer's own mappings, replacing the
+date (#3566); a source table with no partition for the date is refused by name.
+There is no such worker for `executions` yet: an equity fills drop fills a
+partition of it, and a whole-date replace would delete those fills. `define`
+refuses `replay`, `restore_from`, `carry`, `on_replayed` and `state` by name: a
+replay would publish again every row the canonical table already holds, or,
+muted as replays are, publish nothing.
 
 ## Order-outcome contract --- `order_outcomes`
 
