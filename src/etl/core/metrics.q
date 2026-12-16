@@ -91,6 +91,7 @@
     (`batches;`counter;`batches;"batches handed to the job's batch handler");
     (`lag_seconds;`gauge;`seconds;"how far behind the clock the latest batch's newest row was");
     (`last_beat;`gauge;`seconds;"when the job last showed life, in seconds since 2000.01.01");
+    (`stale_after;`gauge;`seconds;"seconds without a beat after which the job reads stalled: 3 flush periods for a stream, 3 longest windows (at least 10 minutes) for a run");
     (`deadline;`gauge;`seconds;"when the run's max_duration passes, in seconds since 2000.01.01");
     (`windows_planned;`gauge;`windows;"windows the run planned");
     (`windows_completed;`counter;`windows;"windows the run completed");
@@ -227,8 +228,18 @@
 / Show a job's life: set its last_beat to now, in seconds since 2000.01.01 (a float holds them exactly).
 / @param jb the job
 / @return the beat
-/ @eg .qetl.metrics.beat[`eg_job]>0f  ->  1b
-.qetl.metrics.beat:{[jb] .qetl.metrics.gauge[jb;`last_beat;(`long$.z.p)%1000000000]}
+/ @eg .qetl.metrics.pulse[`eg_job]>0f  ->  1b
+.qetl.metrics.pulse:{[jb] .qetl.metrics.gauge[jb;`last_beat;(`long$.z.p)%1000000000]}
+
+/ A job's regular beat: its life, and how long without one reads it as stalled - three times the slower of the flush period
+/ and its own beat period, which is handed in so this file reads no job module.
+/ @param jb the job
+/ @param every the job's beat period, a timespan
+/ @return the beat
+/ @eg .qetl.metrics.beat[`eg_job;0D00:01]>0f  ->  1b
+.qetl.metrics.beat:{[jb;every]
+    .qetl.metrics.gauge[jb;`stale_after;3*(`long$.qetl.metrics.period|every)%1000000000];
+    .qetl.metrics.pulse jb}
 
 / Count what the framework sees of a streaming job, never throwing: a batch handed to its handler (`rows_in`, `batches`, the
 / lag of its newest row) or rows it published (`rows_out`). A metric must not fail the batch it describes.
@@ -242,7 +253,7 @@
     .[{[jb;what;n;lag]
         $[what=`in; [.qetl.metrics.inc[jb;`rows_in;n]; .qetl.metrics.inc[jb;`batches;1]; if[not null lag; .qetl.metrics.gauge[jb;`lag_seconds;lag]]];
           .qetl.metrics.inc[jb;`rows_out;n]];
-        .qetl.metrics.beat jb};(jb;what;n;lag);{[e] 0b}];
+        .qetl.metrics.pulse jb};(jb;what;n;lag);{[e] 0b}];
     1b}
 
 / TorQ monitor checks (scripts/torqconfig rows, stack/monitor_checks.py): each is run on a job's process and answers 1b while healthy,

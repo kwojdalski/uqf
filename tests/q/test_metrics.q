@@ -175,6 +175,23 @@
     .qunit.assertEquals[.qetl.metrics.check_job[`jz;()!()];`symbol$();"nothing to check"]};
 
 .qt.qetl.metrics.test_lag_of_reads_the_newest_time_and_is_null_without_one:{[t]
-    .qunit.assertTrue[(.qetl.job.stream.lag_of ([] time:enlist .z.p-0D00:00:05))>=5f;"seconds behind"];
-    .qunit.assertEquals[.qetl.job.stream.lag_of ([] v:1 2);0n;"no time column"];
-    .qunit.assertEquals[.qetl.job.stream.lag_of 1 2;0n;"not a table"]};
+    .qunit.assertTrue[(.qetl.job.stream.lag_of[0b;([] time:enlist .z.p-0D00:00:05)])>=5f;"seconds behind"];
+    .qunit.assertEquals[.qetl.job.stream.lag_of[0b;([] v:1 2)];0n;"no time column"];
+    .qunit.assertEquals[.qetl.job.stream.lag_of[0b;1 2];0n;"not a table"];
+    .qunit.assertEquals[.qetl.job.stream.lag_of[1b;([] time:enlist .z.p-0D00:00:05)];0n;"no lag while replaying"]};
+
+.qt.qetl.metrics.test_a_jobs_own_stale_after_decides_when_it_is_stalled:{[t]
+    now:(`long$.z.p)%1000000000;
+    g:{[now;age;stale] r:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D00:10;`windows_planned`windows_completed`last_beat`stale_after!(4;1;now-age;stale)]; first r`state};
+    .qunit.assertEquals[g[now;1500;1800f];`running;"a long window, 3 times its length: NOT stalled"];
+    .qunit.assertEquals[g[now;2000;1800f];`stalled;"past 3 windows: stalled"];
+    s:{[now;age] r:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D00:10;`windows_planned`windows_completed`last_beat!(4;1;now-age)]; first r`state};
+    .qunit.assertEquals[s[now;1500];`stalled;"with no stale_after the ten-minute floor applies"];
+    .qunit.assertEquals[s[now;100];`running;"and a fresh beat is running"];
+    gs:{[now;age;stale] r:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D00:10;`rows_out`last_beat`stale_after!(5;now-age;stale)]; first r`state};
+    .qunit.assertEquals[(gs[now;60;90f];gs[now;120;90f]);`running`stalled;"a stream is stalled past its own 3 flush periods"]};
+
+.qt.qetl.metrics.test_a_streaming_beat_publishes_three_times_the_slower_period:{[t]
+    .qetl.metrics.beat[`ja;0D00:02];
+    slow:0D00:02;
+    .qunit.assertEquals[exec first total from .qetl.metrics.state where job=`ja,name=`stale_after;3*(`long$slow)%1000000000;"3 times the slower of flush and the job's own beat"]};

@@ -256,6 +256,7 @@ src/etl/core/bounded_flags.q	.qetl.job.bounded.use_fill	test_bounded_conflict.q
 src/etl/core/bounded_flags.q	.qetl.job.bounded.version_from_flags	test_demo_deals_backfill.q
 src/etl/core/bounded_metrics.q	.qetl.job.bounded.metrics.after	test_bounded_metrics.q
 src/etl/core/bounded_metrics.q	.qetl.job.bounded.metrics.publish	test_bounded_metrics.q
+src/etl/core/bounded_metrics.q	.qetl.job.bounded.metrics.stale_after	test_bounded_metrics.q
 src/etl/core/bounded_once.q	.qetl.job.bounded.once.conclude	test_once.q
 src/etl/core/bounded_once.q	.qetl.job.bounded.once.limit	test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_complete_through.q,test_demo_deals_backfill.q,test_docstring_examples.q,test_duckdb_deals_backfill.q,test_eq_fills_backfill.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout_characterization.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_io_hdb_scoped.q,test_local_source.q,test_once.q,test_react.q,test_rebuild_positions.q,test_verify_behaviour.q,test_verify_report.q
 src/etl/core/bounded_once.q	.qetl.job.bounded.once.no_work_reason	test_docstring_examples.q,test_once.q
@@ -923,6 +924,7 @@ src/etl/core/metrics.q	.qetl.metrics.inc	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.inc_item	test_bounded_metrics.q,test_markout_core.q,test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.total	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.beat	test_metrics.q
+src/etl/core/metrics.q	.qetl.metrics.pulse	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.beat_ok	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.check_job	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.deadline_ok	test_metrics.q

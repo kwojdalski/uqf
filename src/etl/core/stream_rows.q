@@ -46,12 +46,13 @@
       99h=type x; $[all 0>type each value x; x; flip (flip x) w];
       x@\:w]}
 
-/ Seconds the newest row of a batch is behind the process clock, null for a batch with no time column or while a replay runs.
+/ Seconds the newest row of a batch is behind the process clock, null for a batch with no time column or while a replay runs. The replay flag is passed in, so this file reads no other.
+/ @param replaying 1b while the job is replaying its log
 / @param x a batch
 / @return a float
-/ @eg .qetl.job.stream.lag_of 1 2  ->  0n
-.qetl.job.stream.lag_of:{[x]
-    $[.qetl.job.stream.replaying; 0n;
+/ @eg .qetl.job.stream.lag_of[0b;1 2]  ->  0n
+.qetl.job.stream.lag_of:{[replaying;x]
+    $[replaying; 0n;
       not 98h=type x; 0n;
       not `time in cols x; 0n;
       not -12h=type t:max x`time; 0n;

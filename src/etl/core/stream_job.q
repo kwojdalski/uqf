@@ -622,7 +622,7 @@
 / that looks healthy (#832).
 / @private
 .qetl.job.stream.guarded:{[job;f;t;x]
-    .qetl.metrics.stream[job;`in;.qetl.job.stream.row_count[t;x];.qetl.job.stream.lag_of x];
+    .qetl.metrics.stream[job;`in;.qetl.job.stream.row_count[t;x];.qetl.job.stream.lag_of[.qetl.job.stream.replaying;x]];
     r:.[f;(t;x);{[job;t;e]
         .[.qetl.stream_health.record;(job;0b;e);::];
         .[{.qetl.log.ch.err[`lifecycle;y;(enlist[`job]!enlist x),z]};(job;"on_batch failed";`table`error!(t;e));::];
@@ -707,7 +707,7 @@
     / only a subscriber: the beat is what writes the health file, and a feed
     / that subscribes to nothing had none (#2896).
     .[{[tr;job] .qetl.uptime.begin job;
-        tr[`timer][`$(string job),"_uptime";.qetl.uptime.period;{[job;tr;unused] .qetl.job.stream.watch_subscription[job;tr]; .qetl.metrics.beat job; @[.qetl.uptime.beat;::;{[e] .qetl.log.ch.warn[`lifecycle;"could not record a beat";enlist[`error]!enlist e];}]}[job;tr]]};
+        tr[`timer][`$(string job),"_uptime";.qetl.uptime.period;{[job;tr;unused] .qetl.job.stream.watch_subscription[job;tr]; .qetl.metrics.beat[job;.qetl.uptime.period]; @[.qetl.uptime.beat;::;{[e] .qetl.log.ch.warn[`lifecycle;"could not record a beat";enlist[`error]!enlist e];}]}[job;tr]]};
       (tr;job);
       {[job;e] .qetl.log.ch.warn[`lifecycle;"could not open an uptime session - its gaps will read as down";(enlist[`job]!enlist job),enlist[`error]!enlist e];}[job]];
     if[`period in key d; tr[`timer][job;d`period;.qetl.job.stream.serial.wrap_tick[job;.qetl.job.stream.timed[job;d`on_timer]]]];

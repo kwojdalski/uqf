@@ -13,7 +13,8 @@
 
 \d .
 
-/ Seconds without a beat after which a job that is not done is `stalled.
+/ Seconds without a beat after which a job that is not done is `stalled, when the job published no stale_after of its own: a bounded
+/ run's is 3 times its longest window so far, never under this (bounded_metrics.q); a stream's is 3 flush periods (metrics.q beat).
 .qetl.metrics.stale_after:600f
 
 / The rows progress answers, none of them.
@@ -44,7 +45,7 @@
     age:$[null beat; 0Nf; 0f|now-beat];
     dl:g[w;`deadline];
     finished:bounded and done>=planned;
-    state:$[finished; $[0f<0f^g[w;`windows_failed]; `failed; `done]; (not null age) and age>.qetl.metrics.stale_after; `stalled; `running];
+    state:$[finished; $[0f<0f^g[w;`windows_failed]; `failed; `done]; (not null age) and age>$[null s:g[w;`stale_after]; .qetl.metrics.stale_after; s]; `stalled; `running];
     pct:$[bounded; $[planned>0; done%planned; 1f]; 0Nf];
     eta:$[bounded and not finished and (done>0) and elapsed>0; (planned-done)*elapsed%done; finished; 0f; 0Nf];
     top:.qetl.metrics.top_items last_of;

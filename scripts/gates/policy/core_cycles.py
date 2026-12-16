@@ -71,8 +71,8 @@ qlint_graph = _load_qlint_graph()
 #: and react.q and materialisation.q ask for one name, not a whole namespace: io_manager.q,
 #: io_hdb_window.q and both verify_behaviour files left the cycle (#3576); the split of
 #: bounded_worker.q (#3575) added bounded_define.q, bounded_window.q and bounded_run_ledger.q,
-#: the same code. stream_rows.q (#3603) is the row helpers split out of stream_job.q.
-LARGEST = 54
+#: the same code.
+LARGEST = 53
 
 #: The cycles of today other than the largest, each a set of files apart from
 #: every other cycle. A cycle may shrink or split; it may not take in a file of
@@ -158,7 +158,6 @@ IN_CYCLE: frozenset[str] = frozenset(
         "stream_job.q",
         "stream_poll.q",
         "stream_replay_guard.q",
-        "stream_rows.q",
         "twin.q",
         "uptime.q",
         "variant_run.q",

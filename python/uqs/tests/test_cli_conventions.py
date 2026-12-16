@@ -2109,7 +2109,10 @@ VOCABULARY = {
 #: own option (`--override NAME`), never stand for one of the things above.
 RETIRED_PLACEHOLDERS = {"WORKER", "PROCNAME", "PROCS", "NAME"}
 #: The longest first help paragraph: the one line a group's listing shows.
-SUMMARY_MAX = 120
+SUMMARY_MAX = 110
+#: A group whose one line must name more commands than 110 characters hold: the names
+#: alone of `job`'s 16 commands, one slash apart, are 115 (test_every_group_help_names...).
+SUMMARY_LONGER = {"job": 116}
 _PLACEHOLDER = re.compile(r"(?<![\w$-])([A-Z][A-Z_]{2,})(?![\w-])")
 
 
@@ -2167,9 +2170,11 @@ def test_a_placeholder_in_help_is_one_of_the_commands_own():
 
 def test_every_first_help_paragraph_is_one_short_line():
     """The line a group's listing shows: `list`'s ran to 421 characters (#1883)."""
-    long = {
-        c.path: len(_summary(c.command)) for c in TREE if len(_summary(c.command)) > SUMMARY_MAX
-    }
+    long = {}
+    for c in TREE:
+        size = len(_summary(c.command))
+        if size > SUMMARY_LONGER.get(c.path, SUMMARY_MAX):
+            long[c.path] = size
     assert not long, long
 
 
