@@ -605,7 +605,8 @@
 .qpipe.transform.markout_core.prepare:{[domain;spec;exe;md]
     .qf.util.require_cols[`markout_core;`executions;exe;cols .qpipe.transform.markout_core.executions_in];
     .qf.util.require_cols[`markout_core;`market_data;md;cols .qpipe.transform.markout_core.market_data_in];
-    exe:.qpipe.transform.markout_core.scoreable[domain;spec;exe];
+    exe:.qpipe.transform.markout_core.last_delivery[exe]; w:.qpipe.transform.markout_core.why[domain;spec;exe];
+    .qetl.metrics.count_items[`markout_excluded;w]; exe:exe where null w; / each reason a fill was left out, counted (#3571)
     if[0=count exe; :enlist[`exe]!enlist exe];
     fr:.qpipe.transform.markout_core.frame[domain;spec;exe];
     lg:.qpipe.transform.markout_routes.chain_legs[fr];

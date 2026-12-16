@@ -44,7 +44,7 @@ log = get_logger()
 job_app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
-    help="Jobs: new/list/remove/install/run/backfill/preview/check/gaps/stranded/receiver/"
+    help="new/list/remove/install/run/backfill/preview/check/gaps/progress/stranded/receiver/"
     "checkpoint/runs/attachment.\n\nETL jobs: write them into the tree, and operate on them.",
 )
 #: The two help panels `uqs job --help` lists its commands under.

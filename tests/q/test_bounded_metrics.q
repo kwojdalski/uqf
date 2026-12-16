@@ -1,0 +1,89 @@
+// test_bounded_metrics.q - a bounded run publishes its progress as job_metrics rows (src/etl/core/bounded_metrics.q, #3602).
+//
+// The real lifecycle on demo_deals_backfill (three daily windows, d1..d4), the io manager replaced by memory and the metrics
+// sink by one that keeps what it is sent.
+//
+// Load src/etl/core/*.q, src/etl/sources/demo_deals.q, src/etl/workers/demo_deals_backfill.q,
+// tests/lib/qunit.q and tests/lib/support.q before this file.
+
+.qt.qetl.job.bounded.metrics.d:{[n] 2026.09.10D00:00:00.000000000+(n*1D)}
+
+.qt.qetl.job.bounded.metrics.worker:`demo_deals_backfill
+
+.qt.qetl.job.bounded.metrics.got:()
+
+.qt.qetl.job.bounded.metrics.sink:{[rows] `.qt.qetl.job.bounded.metrics.got set .qt.qetl.job.bounded.metrics.got,enlist rows;}
+
+.qt.qetl.job.bounded.metrics.saved:()
+
+.qt.qetl.job.bounded.metrics.beforeNamespace_isolate:{[]
+    setenv[`UQF_STATUS_DIR;"build/test-status"];
+    system"mkdir -p build/test-status";}
+
+.qt.qetl.job.bounded.metrics.setUp_fresh:{[]
+    .qt.support.reset_coverage_ledger[];
+    .qetl.cfg.reset[];
+    .qetl.cfg.set_layers[()!();()!();()!()];
+    setenv[`UQF_DRY_RUN;""];
+    setenv[`UQF_SOURCE_CRED_DEMO_DEALS;""];
+    .qetl.job.bounded.state.release_lock `demo_deals_backfill;
+    .qetl.job.bounded.state.clear_checkpoint `demo_deals_backfill;
+    `demo_deals set 0#.qpipe.source.demo_deals.fixture[];
+    .qetl.run.release[];
+    `.qt.qetl.job.bounded.metrics.saved set (.qetl.io.default;.qetl.metrics.state;.qetl.metrics.sink;.qetl.job.bounded.metrics.seen);
+    .qetl.io.default:`write`write_keyed!(.qetl.io.write_memory;.qetl.io.write_memory_keyed);
+    delete from `.qetl.metrics.state;
+    `.qetl.job.bounded.metrics.seen set ()!();
+    `.qt.qetl.job.bounded.metrics.got set ();
+    `.qetl.metrics.sink set .qt.qetl.job.bounded.metrics.sink;}
+
+.qt.qetl.job.bounded.metrics.tearDown_release:{[]
+    `.qetl.io.default set .qt.qetl.job.bounded.metrics.saved 0;
+    `.qetl.metrics.state set .qt.qetl.job.bounded.metrics.saved 1;
+    `.qetl.metrics.sink set .qt.qetl.job.bounded.metrics.saved 2;
+    `.qetl.job.bounded.metrics.seen set .qt.qetl.job.bounded.metrics.saved 3;
+    .qpipe.job.demo_deals_backfill.cleanup[];}
+
+.qt.qetl.job.bounded.metrics.run:{[]
+    d:.qt.qetl.job.bounded.metrics.d;
+    .qpipe.job.demo_deals_backfill.init `source_version`range_from`range_to!(`v1;d 1;d 4);
+    .qpipe.job.demo_deals_backfill.run[]}
+
+.qt.qetl.job.bounded.metrics.test_deltas_sum_to_the_status_files_counters_and_gauges_are_set:{[t]
+    r:.qt.qetl.job.bounded.metrics.run[];
+    rows:raze .qt.qetl.job.bounded.metrics.got;
+    tot:exec sum delta by name from rows where name in `windows_completed`windows_failed`rows_fetched`rows_published;
+    .qunit.assertEquals[tot`windows_completed;`float$r`windows_completed;"completed windows"];
+    .qunit.assertEquals[tot`rows_published;`float$r`rows_published;"rows published"];
+    .qunit.assertEquals[tot`rows_fetched;`float$r`rows_fetched;"rows fetched"];
+    .qunit.assertEquals[3;count select from rows where name=`windows_completed;"one row per window, not one at the end"];
+    .qunit.assertEquals[last exec current from rows where name=`windows_planned;3f;"the plan"];
+    .qunit.assertEquals[last exec current from rows where name=`reactions_owed;0f;"nothing owed"];
+    .qunit.assertTrue[(last exec current from rows where name=`last_beat)>0f;"a last beat"];
+    .qunit.assertTrue[all .qt.qetl.job.bounded.metrics.worker=exec distinct job from rows;"every row is the worker's"]};
+
+.qt.qetl.job.bounded.metrics.test_a_second_run_counts_from_zero_again:{[t]
+    .qt.qetl.job.bounded.metrics.run[];
+    `.qt.qetl.job.bounded.metrics.got set ();
+    `.qetl.metrics.state set 0#.qetl.metrics.state;
+    .qt.support.reset_coverage_ledger[];
+    r:.qt.qetl.job.bounded.metrics.run[];
+    rows:raze .qt.qetl.job.bounded.metrics.got;
+    .qunit.assertEquals[(exec sum delta from rows where name=`windows_completed);`float$r`windows_completed;"the second run's deltas are its own"]};
+
+.qt.qetl.job.bounded.metrics.test_no_sink_publishes_nothing_and_the_run_is_unaffected:{[t]
+    `.qetl.metrics.sink set (::);
+    r:.qt.qetl.job.bounded.metrics.run[];
+    .qunit.assertEquals[(r`state;count .qt.qetl.job.bounded.metrics.got);(`completed;0);"the status file is the contract"]};
+
+.qt.qetl.job.bounded.metrics.test_a_sink_that_throws_does_not_fail_the_run:{[t]
+    `.qetl.metrics.sink set {[rows] '"plant down"};
+    r:.qt.qetl.job.bounded.metrics.run[];
+    .qunit.assertEquals[r`state;`completed;"a down plant never fails a window"]};
+
+.qt.qetl.job.bounded.metrics.test_a_worker_that_stops_beating_keeps_an_old_last_beat:{[t]
+    b0:(`long$.z.p)%1000000000;
+    .qt.qetl.job.bounded.metrics.run[];
+    b1:(`long$.z.p)%1000000000;
+    beat:exec last current from raze[.qt.qetl.job.bounded.metrics.got] where name=`last_beat;
+    .qunit.assertTrue[(beat>=b0) and beat<=b1;"the last beat is the run's own, stamped by it - nothing after the run moves it, so it only ages"]};

@@ -986,7 +986,7 @@
 .qetl.job.bounded.run:{[worker]
     r:@[{[w] (1b; .qetl.job.bounded.run_body w)};worker;{[e] (0b;e)}];
     if[not first r; .qetl.job.bounded.fail_run[worker;last r]];
-    .qetl.job.bounded.cleanup worker;
+    .qetl.job.bounded.metrics.publish[worker;@[.qetl.job.bounded.read_state[worker;];`progress;{[e] ()!()}];1b]; .qetl.job.bounded.cleanup worker; / the run-end flush (#3602), then the release
     if[not first r; 'last r];
     last r}
 
@@ -1258,7 +1258,7 @@
     run:.qetl.run.current[];
     ctx:(`worker`range_from`range_to!(worker;w`range_from;w`range_to)),
         $[null run; ()!(); enlist[`run]!enlist run];
-    .qetl.log.with_context[ctx;.qetl.job.bounded.window_body;(worker;w)]}
+    .qetl.job.bounded.metrics.after[worker;@[.qetl.job.bounded.read_state[worker;];`progress;{[e] ()!()}];.qetl.log.with_context[ctx;.qetl.job.bounded.window_body;(worker;w)]]}
 
 / Private: one window, fetch to publish - do_window's body, inside its log
 / context.

@@ -65,7 +65,7 @@ describe[`order_outcomes]:
 describe[`executions]:
     "Every fill table the stack carries, spelled one way by the executions normalizer: the FX trades, cryptorust's crypto_trades and every filled order of the desk's orders (those rows carry book and product). source_time is the source's own stamp, time the plant's on the normalized row; clock says whose clock source_time is (venue or receipt) and no other value is published. This is what posbook1 reads";
 describe[`job_metrics]:
-    "What each ETL job counted: one row per (process, job, counter) that moved since the last flush, published by the process on TorQ's timer (.qetl.metrics, #3597). delta is a counter's increase since its last flush (null for a gauge) and current its running total or the gauge's reading; run_id is the process's run, so sum delta within a run_id, never across a restart's totals. sym is the process";
+    "What each ETL job counted: one row per (process, job, counter) that moved since the last flush, published by the process on TorQ's timer (.qetl.metrics, #3597). delta is a counter's increase since its last flush (null for a gauge) and current its running total or the gauge's reading; run_id is the process's run, so sum delta within a run_id, never across a restart's totals. item splits a series by reason, venue or sym (null: the job's whole; a breakdown row is never added to it). Bounded workers publish their progress here too (windows_completed, rows_published, last_beat, ...). sym is the process";
 describe[`fx_limit_breach]:
     "fxpositions1's alerts: one row per limit newly crossed, throttled so a standing breach does not republish on every tick. utilisation is the observed value over the cap";
 describe[`fx_position]:

@@ -177,6 +177,7 @@ CASES: dict[str, tuple[list[str], str]] = {
         ["job", "stranded", "--from", "bad", "--to", "2024-01-02"],
         "bad",
     ),
+    "job progress": (["job", "progress", "bad name"], "is not a job name"),
     "job preview": (["job", "preview", "nosuch-x"], "is not a streaming job name"),
     "job check": (
         ["job", "check", "1bad", "--from", "2026-09-11", "--to", "2026-09-12"],
