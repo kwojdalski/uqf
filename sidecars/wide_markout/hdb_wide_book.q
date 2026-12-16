@@ -16,7 +16,7 @@
 / THE TRANSFORMS, one per input layout: wide_markout (.qpipe.transform.wide_markout.markouts) and nested_markout (nested_markouts):
 /   1. reads each book's level-0 bid and ask. wide_markout first widens the books - each list column becomes one float column per level,
 /      bid_prices_0 .. bid_prices_<n-1> and the same for bid_sizes, ask_prices and ask_sizes, with n the deepest book in the batch and a
-/      shallower book's missing levels null (widen) - and reads bid_prices_0 and ask_prices_0; nested_markout reads the first item of each
+/      shallower book's missing levels null (.qf.mkt.wide_from_book_levels) - and reads bid_prices_0 and ask_prices_0; nested_markout reads the first item of each
 /      list as stored. Nothing after this step differs, so the two give the same rows;
 /   2. places a SYNTHETIC fill for every (sym, venue) at every grid point of the window (every fill_every from its start), priced from the
 /      book in force there, which must be at most max_age old, two-sided and not crossed at level 0; a grid point without one is published
@@ -64,25 +64,6 @@
 / @return a long
 / @eg .qpipe.transform.wide_markout.depth[([] bid_prices:(1 2f;enlist 1f); ask_prices:(enlist 3f;3 4 5f))]  ->  3
 .qpipe.transform.wide_markout.depth:{[books] n:count each (books`bid_prices),books`ask_prices; $[count n; 1|max n; 1]}
-
-/ One list column split into n float columns, <column>_0 .. <column>_<n-1>, in its place at the end of the table. A list shorter than n is
-/ padded with nulls, a longer one cut at n.
-/ @param n the number of levels
-/ @param books the table
-/ @param c the list column
-/ @return the table without c and with its n level columns
-/ @eg cols .qpipe.transform.wide_markout.widen_column[2;([] t:1 2; b:(1 2f;enlist 3f));`b]  ->  `t`b_0`b_1
-.qpipe.transform.wide_markout.widen_column:{[n;books;c]
-    lv:{[n;v] n#(`float$v),n#0n}[n] each books c;
-    nm:`$string[c],/:"_",/:string til n;
-    ![books;();0b;enlist c],'flip nm!{[lv;j] `float$lv@\:j}[lv] each til n}
-
-/ The books with every list column widened to the same number of levels: the deepest book's.
-/ @param books rows with bid_prices, bid_sizes, ask_prices and ask_sizes as list columns
-/ @return the books with bid_prices_0 .. ask_sizes_<n-1> in their place
-/ @eg cols .qpipe.transform.wide_markout.widen[([] sym:enlist `X; bid_prices:enlist 1 2f; bid_sizes:enlist 3 4f; ask_prices:enlist enlist 5f; ask_sizes:enlist enlist 6f)]  ->  `sym`bid_prices_0`bid_prices_1`bid_sizes_0`bid_sizes_1`ask_prices_0`ask_prices_1`ask_sizes_0`ask_sizes_1
-.qpipe.transform.wide_markout.widen:{[books]
-    .qpipe.transform.wide_markout.widen_column[.qpipe.transform.wide_markout.depth books]/[books;.qpipe.transform.wide_markout.level_columns]}
 
 / The start of the window some stamps fall in: the aligned hour of the first. A bounded transform is not told its window, so it is derived.
 / @param stamps timestamps
@@ -152,20 +133,14 @@
 / @return sym, venue, time, bid and ask
 / @eg exec ask from .qpipe.transform.wide_markout.top_of_wide[([] sym:`X`X; venue:`V`V; time:2026.09.22D10 2026.09.22D10:00:01; bid_prices:(1 0.9;enlist 1f); bid_sizes:(1 1f;enlist 1f); ask_prices:(1.1 1.2;0#0f); ask_sizes:(1 1f;0#0f))]  ->  1.1 0n
 .qpipe.transform.wide_markout.top_of_wide:{[books]
-    select sym, venue, time, bid:bid_prices_0, ask:ask_prices_0 from .qpipe.transform.wide_markout.widen books}
-
-/ The first item of each level list, as a float: null for an empty list.
-/ @param lists a list of level lists
-/ @return a float per list
-/ @eg .qpipe.transform.wide_markout.level0 (1.5 1.4;0#0f;enlist 2f)  ->  1.5 0n 2
-.qpipe.transform.wide_markout.level0:{[lists] {[v] $[count v; `float$first v; 0n]} each lists}
+    select sym, venue, time, bid:bid_prices_0, ask:ask_prices_0 from .qf.mkt.wide_from_book_levels[books;.qpipe.transform.wide_markout.level_columns;.qpipe.transform.wide_markout.depth books]}
 
 / The level-0 quotes of books read in their nested layout, as stored: no widening.
 / @param books crypto_book rows, sorted by sym, venue and time
 / @return sym, venue, time, bid and ask
 / @eg exec ask from .qpipe.transform.wide_markout.top_of_nested[([] sym:`X`X; venue:`V`V; time:2026.09.22D10 2026.09.22D10:00:01; bid_prices:(1 0.9;enlist 1f); bid_sizes:(1 1f;enlist 1f); ask_prices:(1.1 1.2;0#0f); ask_sizes:(1 1f;0#0f))]  ->  1.1 0n
 .qpipe.transform.wide_markout.top_of_nested:{[books]
-    select sym, venue, time, bid:.qpipe.transform.wide_markout.level0 bid_prices, ask:.qpipe.transform.wide_markout.level0 ask_prices from books}
+    select sym, venue, time, bid:.qf.mkt.level0 bid_prices, ask:.qf.mkt.level0 ask_prices from books}
 
 / The markouts of one window from the level-0 quotes `top` reads off its books and their context: the window's fills placed, and each
 / marked at every horizon.
