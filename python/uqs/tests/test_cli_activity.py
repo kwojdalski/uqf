@@ -113,6 +113,7 @@ def test_list_reads_the_file_newest_first_as_json(history):
         # the 8 characters the table shows (#3396 CLIB3-4)
         (["--request", RID[:8]], {"submit", "confirm", "request"}),
         (["--session", SESSION[:8], "--tier", "actions"], {"submit", "confirm"}),
+        (["--session", ""], set()),  # W23: an empty id names no session
         (["--action", "ui"], {"interact"}),
         (["--subject", "nav.Control"], {"interact"}),
         (["--outcome", "refused"], {"request"}),

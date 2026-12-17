@@ -86,6 +86,30 @@ def strip_q_comments(source: str) -> str:
     )
 
 
+def mask_strings(source: str) -> str:
+    """`source` with every string literal's characters (quotes too) blanked to spaces, same
+    length: a pattern searched in it never matches inside a q string, and a match's offsets
+    still index `source`."""
+    out: list[str] = []
+    in_string = False
+    escaped = False
+    for c in source:
+        if in_string:
+            out.append(c if c == "\n" else " ")
+            if escaped:
+                escaped = False
+            elif c == "\\":
+                escaped = True
+            elif c == '"':
+                in_string = False
+        elif c == '"':
+            in_string = True
+            out.append(" ")
+        else:
+            out.append(c)
+    return "".join(out)
+
+
 def split_top_level(text: str, sep: str = ";") -> list[str]:
     """`text` split on `sep` where it is outside every string and bracket."""
     parts: list[str] = []

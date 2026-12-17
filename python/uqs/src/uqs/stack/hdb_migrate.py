@@ -45,7 +45,7 @@ LOCK_MODULES = (
     "src/etl/core/io_hdb.q",
     "src/etl/core/io_hdb_claims.q",
 )
-_NAME = re.compile(r"^[a-z_][a-z_0-9]*$")
+_NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 
 
 def _name(value: str) -> str:
@@ -137,6 +137,7 @@ def _run_lock_script(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        errors="replace",  # q may print bytes that are not UTF-8
         cwd=code,
         env=env,
         stdin=subprocess.DEVNULL,
@@ -225,6 +226,7 @@ def _run_stage(
                 ],
                 capture_output=True,
                 text=True,
+                errors="replace",  # q may print bytes that are not UTF-8
                 check=False,
                 cwd=paths.repo_root,
                 env=env,

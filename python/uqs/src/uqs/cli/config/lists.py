@@ -218,7 +218,7 @@ def profile_show(
     members is the release's answer and not the workstation's.
     """
     try:
-        procs = profiles.resolve(n for n in profile.split(",") if n)
+        procs = profiles.resolve(n.strip() for n in profile.split(",") if n.strip())
     except UqsError as exc:
         _die(exc)
     if as_json:

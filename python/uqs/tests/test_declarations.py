@@ -434,3 +434,16 @@ def test_a_worker_may_declare_a_default_source_version():
         "`source`outputs`width`transform`source_version!(`s;enlist `d;1D;`x;`v1)];"
     )
     assert d.source_version == "v1"
+
+
+def test_a_call_inside_a_q_string_is_not_a_declaration_or_a_reaction():
+    """V1, V3: log text or a note naming `.qpipe.job.feed[`x;...` registered phantoms (or
+    refused the whole tree read for a non-literal one)."""
+    from uqs.model.declarations import declaration_calls, reaction_calls
+
+    source = (
+        '.qetl.log.info["see .qetl.job.stream.define[`ghost;notaliteral]"];\n'
+        '.qetl.log.info["and .qetl.reaction.on[`trades;`phantom]"];\n'
+    )
+    assert declaration_calls(source) == []
+    assert reaction_calls(source) == []

@@ -18,7 +18,7 @@ from rich.markup import escape
 
 from uqs import remedy
 from uqs.model import profiles
-from uqs.paths import UqsPaths
+from uqs.paths import UqsError, UqsPaths
 from uqs.stack import deployment, monitor_gaps, plant_consumers
 from uqs.stack import procs as stack_procs
 from uqs.stack.listing import MONITOR_PROCNAME
@@ -106,13 +106,17 @@ def heartbeat_note(
                 f"Run {remedy.command('start monitor1', port)}"
             )
     elif failure == "reset":
-        limit = profiles.licence_limit()
-        cause = (
-            f"It is up but reset the connection, which is what a process at its connection "
-            f"cap ({limit} on this licence) does - it cannot accept another handle"
-            if limit is not None
-            else "It is up but reset the connection, and PeachQ has no connection cap"
-        )
+        try:
+            limit = profiles.licence_limit()
+        except UqsError as exc:  # the table is printed already: say it, do not abort
+            cause = f"It is up but reset the connection; the cap is unreadable: {exc}"
+        else:
+            cause = (
+                f"It is up but reset the connection, which is what a process at its connection "
+                f"cap ({limit} on this licence) does - it cannot accept another handle"
+                if limit is not None
+                else "It is up but reset the connection, and PeachQ has no connection cap"
+            )
         cause += (
             " - check `err_monitor1.log`, which will still be recording the heartbeats it collected"
         )

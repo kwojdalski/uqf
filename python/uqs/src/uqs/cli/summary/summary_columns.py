@@ -11,7 +11,7 @@ from __future__ import annotations
 from uqs.cli.common.choices import alternatives
 from uqs.cli.common.json_out import snake
 from uqs.cli.common.shared import _die
-from uqs.paths import UqsError, UqsUsageError
+from uqs.paths import UqsUsageError
 from uqs.stack.listing import (
     SUMMARY_ALL_COLUMNS,
     SUMMARY_BATCH_COLUMNS,
@@ -70,10 +70,10 @@ def resolve_columns(requested: str | None) -> list[str]:
             unknown.append(column)
         elif match not in resolved:
             resolved.append(match)
-    if unknown:
+    if unknown or not wanted:
         _die(
-            UqsError(
-                f"unknown summary column(s): {', '.join(unknown)}. "
+            UqsUsageError(
+                f"unknown summary column(s): {', '.join(unknown) or repr(requested)}. "
                 f"Available: {', '.join(sorted(SUMMARY_ALL_COLUMNS))}, "
                 f"or {' / '.join(f'`{p}`' for p in SUMMARY_PRESETS)}"
             )

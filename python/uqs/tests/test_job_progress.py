@@ -139,3 +139,8 @@ def test_state_of_a_job_the_process_has_not_counted_is_refused(monkeypatch):
     )
     out = _run(["job", "state", "nope"])
     assert out.exit_code != 0 and "counted nothing for nope" in errors[0]
+
+
+def test_query_spells_a_week_as_days_not_168_hours():
+    assert "time>.z.p-7D00:00:00" in job_progress.query(None, 7 * 86400)  # U2
+    assert "time>.z.p-0D00:30:00" in job_progress.query(None, 1800)

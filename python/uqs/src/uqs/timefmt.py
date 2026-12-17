@@ -100,7 +100,10 @@ def timestamp(value: Any, naive: Literal["local", "utc"] = "local") -> str | Non
     except ValueError:
         return text
     if zone is None:
-        zone = _offset(_naive(wall, naive))
+        try:
+            zone = _offset(_naive(wall, naive))
+        except ValueError, OverflowError:  # a year at the edge of datetime's range
+            return text
     elif zone == "Z":
         zone = "+00:00"
     else:

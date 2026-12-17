@@ -37,10 +37,13 @@ def _editor() -> list[str]:
     return shlex.split(os.environ.get("VISUAL") or os.environ.get("EDITOR") or "vi")
 
 
-def _strip_note(text: str) -> str:
+def _strip_note(text: str, note: str) -> str:
+    """`text` without the `note` this command put on top - and only those lines: an
+    operator's own `# uqs: ...` comment below them is the file's."""
     lines = text.splitlines(keepends=True)
-    while lines and lines[0].startswith(_EDIT_NOTE):
-        lines.pop(0)
+    for _ in range(note.count("\n")):
+        if lines and lines[0].startswith(_EDIT_NOTE):
+            lines.pop(0)
     return "".join(lines)
 
 
@@ -92,7 +95,7 @@ def edit(
                 _die(UqsError(f"could not run the editor ({exc}) - set $VISUAL or $EDITOR"))
             if done.returncode:
                 _die(UqsError(f"the editor exited {done.returncode} - {path} is unchanged"))
-            text = _strip_note(copy.read_text())
+            text = _strip_note(copy.read_text(), note)
             if text == original:
                 console.print(f"no change: {path} is as it was", markup=False)
                 if dry_run:

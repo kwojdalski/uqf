@@ -239,11 +239,11 @@ def remove(name: PresetArg, shared: SharedOpt = False, dry_run: safety.DryRunOpt
     """Remove a preset from this machine's presets, or with --shared from the repository's."""
     layer = "shared" if shared else "machine"
     try:
-        if name not in store.load_layer(layer):
+        if name not in store.names(layer):
             other = "machine" if shared else "shared"
             hint = (
                 f" - it is in the {other} presets ({'without' if shared else 'with'} --shared)"
-                if name in store.load_layer(other)
+                if name in store.names(other)
                 else " (`uqs preset list` names them)"
             )
             raise UqsError(f"{name} is not in the {layer} presets{hint}")
@@ -252,10 +252,8 @@ def remove(name: PresetArg, shared: SharedOpt = False, dry_run: safety.DryRunOpt
             console.print(safety.dry_run_note())
             return
         with store.locked(layer):
-            current = store.load_layer(layer)
-            current.pop(name, None)
-            store.save(layer, current)
-            if layer == "machine" or name not in store.load_layer("machine"):
+            store.drop(layer, name)
+            if layer == "machine" or name not in store.names("machine"):
                 # the outcomes are keyed by name: a preset saved later under it has not run
                 store.outcomes_path(name).unlink(missing_ok=True)
     except UqsError as exc:

@@ -143,6 +143,8 @@ def drop_from_profiles(text: str, proc: str) -> str:
         elif block == "UNPROFILED" and line.startswith(f"    {quoted}: ("):
             skipping = not line.rstrip().endswith("),")
             continue
+        elif block == "UNPROFILED" and line.startswith(f'    {quoted}: "'):
+            continue  # the live one-line form: `"name": "why",`
         elif block == "PROFILES" and re.match(r'^\s+"\w+": \(\s*$', line):
             members = True
             opened = len(out)

@@ -137,6 +137,7 @@ def revision(folder: Path) -> dict[str, object] | None:
             ["git", "-C", str(folder), "status", "--porcelain", "--", "."],
             capture_output=True,
             text=True,
+            errors="replace",  # q may print bytes that are not UTF-8
         )
     except OSError:
         return None

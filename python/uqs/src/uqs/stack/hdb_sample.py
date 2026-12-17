@@ -135,6 +135,7 @@ def _run(
             [str(q), str(paths.scripts_dir / SAMPLE_SCRIPT), *argv],
             capture_output=True,
             text=True,
+            errors="replace",  # q may print bytes that are not UTF-8
             check=False,
             cwd=paths.repo_root,
             env=env,

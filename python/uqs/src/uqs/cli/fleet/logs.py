@@ -10,7 +10,7 @@ where it was.
 from __future__ import annotations
 
 import shlex
-from typing import Annotated
+from typing import Annotated, Literal
 
 import typer
 from typer._click.exceptions import UsageError
@@ -37,15 +37,16 @@ LogsJson = json_opt(
 _LINE_KEYS = ("time", "host", "procname", "proctype", "loglevel", "id", "message")
 
 
-def lines_document(rows: list[dict]) -> dict:
+def lines_document(rows: list[dict], naive: Literal["local", "utc"] = "local") -> dict:
     """`logs --json`'s document for log records - uqs-mcp's `uqs_logs` returns it too.
-    A time is q's local .z.P, given this machine's offset."""
+    A time is q's local .z.P, given this machine's offset - or, from an attached run's
+    `.qetl.log`, its UTC .z.p (`naive`)."""
     lines = records([{("channel" if k == "id" else k): r.get(k) for k in _LINE_KEYS} for r in rows])
-    return {"lines": [line | {"time": timestamp(line["time"])} for line in lines]}
+    return {"lines": [line | {"time": timestamp(line["time"], naive)} for line in lines]}
 
 
-def _json_lines(rows: list[dict]) -> None:
-    emit(lines_document(rows))
+def _json_lines(rows: list[dict], naive: Literal["local", "utc"] = "local") -> None:
+    emit(lines_document(rows, naive))
 
 
 _LevelOpt = ChoiceOpt(
@@ -228,7 +229,7 @@ def logs(
             if as_json:
                 _json_lines(attached_logs.recent(
                     _paths(), attach, worker=worker, run=run, lines=lines, min_level=level
-                ))  # fmt: skip
+                ), "utc")  # fmt: skip
                 return
             attached_logs.show(
                 _paths(), attach, worker=worker, run=run,

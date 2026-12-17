@@ -194,7 +194,9 @@ def stack_run_options(
         | ({"fill_when": fill[0]} if fill[0] is not None else {})
         | ({"fill_columns": columns} if fill[1] is not None else {})
         | ({"settings": settings} if settings else {})
-        | ({"dates": days} if days and len(days) > 1 else {})  # the days given, as typed (#3481)
+        | (
+            {"dates": days} if days and len(set(days)) > 1 else {}
+        )  # the days given, as typed (#3481)
     )
 
 

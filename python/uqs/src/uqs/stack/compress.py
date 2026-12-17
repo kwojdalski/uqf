@@ -355,15 +355,15 @@ def by_table(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
     decompressed or already compressed in any of them, and the bytes."""
     groups: dict[tuple[str, str], dict[str, Any]] = {}
     for p in parts:
+        # an "act" partition with nothing to change is not listed, so neither its
+        # columns nor its bytes count: the row's sizes are its partitions' (STACKA-10)
+        if p["status"] == "act" and not changes(p):
+            continue
         g = groups.setdefault(
             (p["table"], p["status"]),
             {"table": p["table"], "status": p["status"], "partitions": [], "compress": set(),
              "decompress": set(), "compressed": set(), "bytes_now": 0, "bytes_after": 0},
         )  # fmt: skip
-        # an "act" partition with nothing to change is not listed, so neither its
-        # columns nor its bytes count: the row's sizes are its partitions' (STACKA-10)
-        if p["status"] == "act" and not changes(p):
-            continue
         g["partitions"].append(p["partition"])
         for k in ("compress", "decompress", "compressed"):
             g[k] |= set(p[k])
