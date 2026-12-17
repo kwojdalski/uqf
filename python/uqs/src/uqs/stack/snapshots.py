@@ -32,7 +32,7 @@ _LOADS = (
 _STORE = "the snapshot store"
 
 #: What a snapshot id looks like, and the only thing that reaches a q expression.
-_ID = re.compile(r"^[a-z][a-z0-9_]*$")
+_ID = re.compile(r"[a-z][a-z0-9_]*")
 
 
 def listing(paths: UqsPaths, dataset: str | None = None) -> list[dict]:
@@ -59,7 +59,7 @@ def show(paths: UqsPaths, snapshot_id: str) -> tuple[dict, list[dict]]:
     under it, and UqsError with q's own message when the stored digest does not match
     the stored content.
     """
-    if not _ID.match(snapshot_id):
+    if not _ID.fullmatch(snapshot_id):
         raise UqsUsageError(
             f"{snapshot_id!r} is not a snapshot id - they look like markout_5cefbe2bdcc61b7f; "
             "see `uqs data snapshot list`"

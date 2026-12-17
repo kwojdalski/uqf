@@ -174,3 +174,12 @@ def test_target_list_with_no_targets_still_writes_its_export(tmp_path, monkeypat
     result = run("target", "list", "--export", str(out))
     assert result.exit_code == 0, result.output
     assert out.exists()
+
+
+def test_a_resume_command_keeps_the_speed_and_progress_interval_exactly():
+    """V15: `:g` rounded --speed to six digits, and --progress-every was dropped."""
+    line = replay_hdb.resume_command(
+        _request(speed=1.2345678, progress_every=0.5), "2026.11.17D06:00:00"
+    )
+    assert "--speed 1.2345678 " in line and "--progress-every 0.5" in line
+    assert "--progress-every" not in replay_hdb.resume_command(_request(), "2026.11.17D06:00:00")

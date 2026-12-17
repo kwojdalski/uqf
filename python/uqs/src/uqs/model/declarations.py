@@ -36,7 +36,13 @@ from uqs.model import q_support
 from uqs.model.declaration_files import declaration_paths
 from uqs.model.kinds import DECLARATION_VERBS
 from uqs.model.pipeline import PipelineKind
-from uqs.model.q_source import call_body, split_top_level, string_literal, strip_q_comments
+from uqs.model.q_source import (
+    call_body,
+    mask_strings,
+    split_top_level,
+    string_literal,
+    strip_q_comments,
+)
 from uqs.paths import STREAM_DIR, WORKER_DIR, UqsError
 
 #: The calls a job or worker declares itself with (model/kinds.py), and the start of one.
@@ -317,7 +323,7 @@ def declaration_calls(source: str) -> list[tuple[str, str, dict[str, str]]]:
     model, such as a worker's `partition`."""
     source = strip_q_comments(source)
     found = []
-    for match in _CALL_RE.finditer(source):
+    for match in _CALL_RE.finditer(mask_strings(source)):
         body = call_body(source, source.index("[", match.start()))
         parts = split_top_level(body)
         fields = literal_fields(parts[1]) if len(parts) > 1 else {}
@@ -363,7 +369,7 @@ def reaction_calls(source: str) -> list[Reaction]:
     """Every reaction q `source` registers, in order."""
     source = strip_q_comments(source)
     found = []
-    for match in _REACTION_RE.finditer(source):
+    for match in _REACTION_RE.finditer(mask_strings(source)):
         parts = split_top_level(call_body(source, match.end() - 1))
         if len(parts) < 3:
             continue

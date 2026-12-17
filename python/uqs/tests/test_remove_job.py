@@ -1334,3 +1334,12 @@ def test_a_removal_that_fails_part_way_leaves_the_tree_as_it_was(tree, monkeypat
     assert _snapshot(tree) == before
     plan_removal(tree, "zz_rx").apply(tree)
     assert "zz_out" not in (tree / CATALOG_FILE).read_text()
+
+
+def test_removing_a_process_drops_its_one_line_exemption():
+    """V2: `"eq_markout1": "why",` is the live form of an UNPROFILED entry."""
+    from uqs.scaffold.remove_edits import drop_from_profiles
+
+    after = drop_from_profiles(UNPROFILED_FILE.read_text(), "eq_markout1")
+    assert '"eq_markout1"' not in after
+    assert '"kafka_flow1"' in after
