@@ -60,7 +60,7 @@ def copy(
         raise UqsError(f"ssh to {to.ssh} failed: {(made.stderr or '').strip()}")
     sent = runner(
         ["rsync", "-a", "--partial", "--exclude", "*.tmp", "-e", f"ssh {' '.join(SSH)}",
-         f"{spool}/", f"{to.ssh}:{remote_spool}/"],
+         f"{spool}/", f"{to.ssh}:{_quote(remote_spool)}/"],
         capture_output=True, text=True, check=False,
     )  # fmt: skip
     if sent.returncode != 0:
