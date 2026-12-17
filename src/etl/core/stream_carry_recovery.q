@@ -20,6 +20,14 @@
 / @eg .qetl.job.stream.carry_marker_path `fx_positions
 .qetl.job.stream.carry_marker_path:{[job] (.qetl.job.bounded.state.lock_dir[]),"/carry_",string job}
 
+/ How many days of earlier log a job replays at every start (declared `memory`, 0 when none): what it dedups against
+/ outlives the day it was seen on, and a replay of today's log alone forgets it (a fill redelivered after midnight, a
+/ Kafka offset published before it).
+/ @param job the job's name
+/ @return days, a long
+/ @eg .qetl.job.stream.memory_days `fx_positions  ->  1
+.qetl.job.stream.memory_days:{[job] $[job in key .qetl.job.stream.jobs; $[`memory in key d:.qetl.job.stream.def job; d`memory; 0]; 0]}
+
 / The last end of day a carrying job recorded, 0Nd when none (a first start).
 / A marker that is there but unreadable, .bak and all, is not a first start:
 / it throws, rather than answer the 0Nd that would skip catch-up quietly (#2310).
@@ -48,11 +56,12 @@
 / publish seam withholds by returning, so a job that closes or advances on publishing reads this to keep what was
 / held for the next tick (#3261). A `drop check that named every row by itself withheld them as the declared loss,
 / not whole: the outcome must not hang on whether a good row closed in the same tick (#3388).
-/ @param w0 .qetl.metrics.total[`withheld_batches] before the publish
+/ @param job the job that published
+/ @param w0 .qetl.metrics.total_of[job;`withheld_batches] before the publish
 / @return a boolean
-/ @eg .qetl.job.stream.withheld_whole .qetl.metrics.total[`withheld_batches]  ->  0b
-.qetl.job.stream.withheld_whole:{[w0]
-    if[w0=.qetl.metrics.total[`withheld_batches]; :0b];
+/ @eg .qetl.job.stream.withheld_whole[`eg_job;.qetl.metrics.total_of[`eg_job;`withheld_batches]]  ->  0b
+.qetl.job.stream.withheld_whole:{[job;w0]
+    if[w0=.qetl.metrics.total_of[job;`withheld_batches]; :0b];
     w:.qetl.job.stream.withheld_last;
     $[w[`withheld]<w`rows; 0b; w`named; 0b; not w[`reason] like "plant contract*"]}
 
@@ -185,16 +194,18 @@
     if[null last_eod; :0];
     / a plant that cannot say its day: no guess, which once replayed today twice (#3153)
     if[null today; .qetl.job.stream.caught_up[job]:0b; :.qetl.job.stream.no_plant_day[job;"so the state it carried may lack them"]];
-    if[last_eod>=today-1; :0];
+    / a job's `memory` days of log are replayed even when no end of day was missed, to rebuild what it dedups against
+    from_day:(last_eod+1)&today-.qetl.job.stream.memory_days job;
+    if[from_day>=today; :0];
     if[not `earlier_days in key tr; :0];
     / only what the carried state folds, and its snapshot: a missed day's other
     / tables (a book's market data) would be read into memory for nothing (#3153)
     tbls:distinct .qetl.job.stream.carry_inputs[job;tbls],(.qetl.job.stream.def[job]`carry)`table;
     / a log that cannot be read loses its day, and says so: never caught up (#3153)
-    r:.qetl.job.stream.read_earlier[job;tr;tbls;last_eod+1;today-1;"none is replayed, and the state it carried lacks them"];
+    r:.qetl.job.stream.read_earlier[job;tr;tbls;from_day;today-1;"none is replayed, and the state it carried lacks them"];
     if[not first r; .qetl.job.stream.caught_up[job]:0b; :0];
     msgs:last r;
-    if[`has_log in key tr;
+    if[(`has_log in key tr) and last_eod+1<today;
         days:(last_eod+1)+til today-1+last_eod;
         missing:days where not tr[`has_log] each days;
         .qetl.job.stream.caught_up[job]:0=count missing;
@@ -327,14 +338,15 @@
     last_day:last r;
     if[null last_day; :0];
     if[null today; :.qetl.job.stream.no_plant_day[job;"so windows of an earlier day may never be published"]];
-    if[last_day>=today; :0];
+    from_day:last_day&today-.qetl.job.stream.memory_days job;
+    if[from_day>=today; :0];
     if[not `earlier_days in key tr;
-        .qetl.log.ch.err[`eod;"down across an end of day, and this transport cannot replay earlier days - what the job held open of those days is never published";
-            (enlist[`job]!enlist job),`last_day_ran`today!(last_day;today)];
+        if[last_day<today; .qetl.log.ch.err[`eod;"down across an end of day, and this transport cannot replay earlier days - what the job held open of those days is never published";
+            (enlist[`job]!enlist job),`last_day_ran`today!(last_day;today)]];
         :0];
-    days:last_day+til today-last_day;
+    days:from_day+til today-from_day;
     if[`has_log in key tr;
-        if[count missing:days where not tr[`has_log] each days;
+        if[count missing:days where (days>=last_day) and not tr[`has_log] each days;
             .qetl.log.ch.err[`eod;"no log for some of the days it was down across - what it held open of them is never published";
                 (enlist[`job]!enlist job),`last_day_ran`through`missing!(last_day;today-1;missing)]]];
     plan:.qetl.job.stream.catch_up_plan[job;tbls;today;days];

@@ -657,8 +657,58 @@
 .qt.qetl.job.stream.endofday.test_a_plant_a_day_behind_the_job_replays_nothing_and_reports_nothing:{[t]
     / the job's clock would call the marker two days stale; the plant, a day back, has seen it through yesterday
     r:.qt.qetl.job.stream.endofday.plant_on[.z.D-2;.z.D-1];
-    .qunit.assertEquals[r 1;();"no earlier day is the plant's to replay"];
+    / the day it is on is not a missed one, but fx_positions' memory (1 day) still replays the plant's yesterday
+    .qunit.assertEquals[r 1;(.z.D-2;.z.D-2);"no missed day is the plant's to replay: only the memory day"];
     .qunit.assertEquals[count r 0;0;"and nothing is judged missed"]};
+
+/ X1: a fill delivered again after midnight is dropped after a restart too, though its first delivery was
+/ in yesterday's log: the job replays `memory` days of earlier log, so what it dedups against survives.
+.qt.qetl.job.stream.endofday.test_a_fill_redelivered_after_midnight_is_dropped_after_a_restart:{[t]
+    f:{[tm] update time:tm, source_time:tm, fill_id:enlist `F1 from .qt.qetl.job.stream.endofday.fill[`EURUSD;1;1e6;1.1;`london;`spot]};
+    f1:f 2026.09.18D23:59:59;
+    f2:f 2026.09.19D00:00:01;
+    .qt.qetl.job.stream.endofday.record[`fx_positions];
+    h:.qetl.job.stream.handler `fx_positions;
+    h[`executions;f1];
+    .qetl.job.stream.snapshot `fx_positions;
+    snap:update time:2026.09.19D00:00:00 from .qt.qetl.job.stream.endofday.sent_on[`fx_position_open];
+    .qetl.job.stream.reset `fx_positions;
+    p:.qetl.job.stream.carry_marker_path `fx_positions;
+    system "mkdir -p ",.qetl.job.bounded.state.lock_dir[];
+    .qetl.job.bounded.state.durable_set[p;([] last_end_of_day:enlist 2026.09.18)];
+    tr:`plant_day`earlier_days!({[unused] 2026.09.19};{[m;tbls;a;b] m}[enlist (`executions;f1)]);
+    .qetl.job.stream.replaying:1b;
+    .qetl.job.stream.catch_up[`fx_positions;tr;`executions`fx_position_open;h];
+    h[`fx_position_open;snap];
+    h[`executions;f2];
+    .qetl.job.stream.replaying:0b;
+    .qetl.job.stream.replayed `fx_positions;
+    system "rm -f ",p,"*";
+    .qunit.assertEquals[exec base_qty from .qpipe.job.fx_positions.positions;enlist 1e6;"the redelivered fill is not netted twice"]};
+
+/ X2: the same for posbook, whose book would double rather than hold.
+.qt.qetl.job.stream.endofday.test_posbook_drops_a_fill_redelivered_after_midnight_after_a_restart:{[t]
+    f:{[tm] update time:tm, source_time:tm, fill_id:enlist `F1 from .qt.qetl.job.stream.endofday.fill[`EURUSD;1;1e6;1.1;`london;`spot]};
+    f1:f 2026.09.18D23:59:59;
+    f2:f 2026.09.19D00:00:01;
+    .qt.qetl.job.stream.endofday.record[`posbook];
+    h:.qetl.job.stream.handler `posbook;
+    h[`executions;f1];
+    .qetl.job.stream.snapshot `posbook;
+    snap:update time:2026.09.19D00:00:00 from .qt.qetl.job.stream.endofday.sent_on[`position_open];
+    .qetl.job.stream.reset `posbook;
+    p:.qetl.job.stream.carry_marker_path `posbook;
+    system "mkdir -p ",.qetl.job.bounded.state.lock_dir[];
+    .qetl.job.bounded.state.durable_set[p;([] last_end_of_day:enlist 2026.09.18)];
+    tr:`plant_day`earlier_days!({[unused] 2026.09.19};{[m;tbls;a;b] m}[enlist (`executions;f1)]);
+    .qetl.job.stream.replaying:1b;
+    .qetl.job.stream.catch_up[`posbook;tr;`executions`position_open;h];
+    h[`position_open;snap];
+    h[`executions;f2];
+    .qetl.job.stream.replaying:0b;
+    .qetl.job.stream.replayed `posbook;
+    system "rm -f ",p,"*";
+    .qunit.assertEquals[exec qty from .qpipe.job.posbook.book;enlist 1e6;"the redelivered fill is not netted twice"]};
 
 / --- the recovery contract (#1220) -----------------------------------------
 

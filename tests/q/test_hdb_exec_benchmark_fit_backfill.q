@@ -173,6 +173,16 @@
     {[nm;k] $[first k; nm set last k; ![`.;();0b;enlist nm]]}'[names;had];
     r}
 
+/ E7: a fill delivered twice is one fill: the HDB holds both rows of the repeat, the history holds the first.
+.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_redelivered_fill_is_one_fill_in_the_history:{[t]
+    d:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;
+    r:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.with_hdb {
+        x:.qpipe.source.hdb_exec_benchmark_history.fixture[];
+        dup:update source_time:source_time+0D00:00:01, date:`date$source_time+0D00:00:01 from 3#x`executions;
+        `executions set (get `executions),dup;
+        .qpipe.source.hdb_exec_benchmark_history.query[.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.hdb;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day+1D]};
+    .qunit.assertEquals[(count r`executions;count r`history_before);(300;300);"three redelivered fills are not counted again"]};
+
 .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_the_query_reads_the_day_the_days_before_it_their_orders_and_the_books_at_their_placements:{[t]
     d:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;
     r:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.with_hdb {.qpipe.source.hdb_exec_benchmark_history.query[.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.hdb;(.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day);.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day+1D]};

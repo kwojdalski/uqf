@@ -294,7 +294,7 @@
     context:.qetl.segment.market.frame_blank[seg;.qpipe.job.flow_segment_live.sample[grid;mine`id]];
     rows:.qetl.segment.live_assign_with[seg;found;((r`t),r`unready),context;n;tape];
     / a newer model alone is not news: only a segment that differs under it (the header), else a refit would republish every trade in flight
-    news:(null mine`seg) or (rows[`segment]<>mine`seg) or (rows[`complete] and rows[`horizons]>mine`seg_horizons);
+    news:(null mine`seg) or (rows[`segment]<>mine`seg) or rows`complete; / a complete row is always news: it finishes the trade, and a refit on a shorter grid completes one with fewer horizons than its prefix had
     out:`source_time xasc rows where news;
     if[count out; .qpipe.job.flow_segment_live.publish[`flow_segment_live;out]];
     .qpipe.job.flow_segment_live.note_drift[out;now];

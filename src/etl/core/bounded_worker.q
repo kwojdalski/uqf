@@ -466,7 +466,7 @@
     / the gaps all lie after it and the plan starts there. A gap behind it is
     / planned too, because a gap is a fact about the data and a cursor is a
     / note about a previous run.
-    todo:.qetl.job.bounded.days.remaining[worker;.qetl.job.bounded.runtime.remaining[cfg`dataset;cfg`partition;s`source_version;as_of];s`range_from;to]; / the named days only, when the run was given days (bounded_days.q)
+    todo:.qetl.job.bounded.days.remaining[worker;.qetl.job.bounded.runtime.remaining[cfg`dataset;cfg`partition;s`source_version;as_of];.qetl.io.plant_day_start;s`range_from;to]; / the named days only, when the run was given days (bounded_days.q)
     if[0=count todo; :.qetl.job.bounded.empty_windows[]];
     / one set of windows per uncovered sub-range, then flattened - a gap in
     / the middle must not be bridged by a window spanning it.

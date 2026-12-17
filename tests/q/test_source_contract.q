@@ -470,6 +470,12 @@
      .qunit.assertThrows[.qetl.source.read_settings;f;"*holds a secret inline*";x," written inline is refused"]} each ("client_secret";"PRIV_KEY_FILE_PWD";"Auth_AccessToken");
     .qunit.assertEquals[.qetl.source.inline_secret[`odbc;"DRIVER=x;client_secret={secret}"];0b;"its {secret} placeholder is not"]};
 
+/ X13/X14: a URL password holding "@" is masked whole; a key-file path is not a secret.
+.qt.qetl.source.test_a_url_password_with_an_at_sign_is_masked_whole_and_a_key_path_is_not_a_secret:{[t]
+    c:"https://user:s3cr@t@example.com/feed.csv";
+    .qunit.assertEquals[.qetl.source.redact["fetch failed: ",c;c];"fetch failed: https://user:<redacted>@example.com/feed.csv";"the whole password, not its head"];
+    .qunit.assertEquals[.qetl.source.inline_secret[`odbc;"DRIVER=x;PWD={secret};SSLKEY=/etc/ssl/client-key.pem"];0b;"a key path is configuration"]};
+
 .qt.qetl.source.test_a_refusal_names_the_rows_own_line_past_blank_lines:{[t]
     / The bad row is line 5 of the file, after two blank lines. Numbered from
     / the lines kept, it was reported as line 3 - a blank line (#803).

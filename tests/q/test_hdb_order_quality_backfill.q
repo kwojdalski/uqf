@@ -142,6 +142,17 @@
     r:.qt.qpipe.job.hdb_order_quality_backfill.twin[.qt.qpipe.job.hdb_order_quality_backfill.t0+0D05;.qt.qpipe.job.hdb_order_quality_backfill.t0+0D06];
     .qunit.assertEquals[count r 1;0;"no orders in the window, no run of the transform"]};
 
+/ E2: an hour with no orders runs no transform, so a replace must not delete what the live job published for it either.
+.qt.qpipe.job.hdb_order_quality_backfill.test_a_quiet_hour_leaves_the_live_rows_it_cannot_replace:{[t]
+    .qetl.cfg.set_layers[()!();()!();()!()];    / the worker's own on_conflict, not the suite's
+    q:.qt.qpipe.job.hdb_order_quality_backfill.t0+0D05;
+    live:update as_of:q+0D00:10, time:q+0D00:10 from 1#0!get `order_quality;
+    if[0=count live; live:update as_of:q+0D00:10, time:q+0D00:10 from ((cols get `order_quality)!(cols get `order_quality)#.qetl.plant.shape `order_quality)];
+    `order_quality insert live;
+    n:count select from (get `order_quality) where as_of within (q;q+0D01);
+    .qt.qpipe.job.hdb_order_quality_backfill.twin[q;q+0D01];
+    .qunit.assertEquals[count select from (get `order_quality) where as_of within (q;q+0D01);n;"the live rows of a quiet hour are still there"]};
+
 .qt.qpipe.job.hdb_order_quality_backfill.test_the_quality_check_refuses_counts_the_statistic_cannot_make:{[t]
     bad:([] window:enlist 0D00:01; n_orders:enlist 1; n_filled:enlist 2; n_rejected:enlist 0; fill_ratio:enlist 2f; reject_ratio:enlist 0f);
     .qunit.assertEquals[first (.qpipe.job.hdb_order_quality_backfill.quality_check bad)`check;`consistent_counts;"filled more than ordered"];

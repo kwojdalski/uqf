@@ -443,8 +443,8 @@ entities, trades and notional, its shares of the interval's notional and
 entities, and the mean confidence and curve end, peak and retain (with
 `retain_entities`, the entities that have a retain, which `uqs segment show`
 weights it by). Only a complete row counts, so a trade is counted once however
-many prefixes were published. An interval closes a minute after it ends; a later
-row is dropped and logged, as for any bars job.
+many prefixes were published. An interval closes three minutes after it ends; a
+later row is dropped and logged, as for any bars job.
 
 `hdb_flow_segment_stats_backfill` is its bounded twin: it re-derives a past
 window's cells from `flow_segment` in the HDB with the same computation,

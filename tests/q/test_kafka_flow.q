@@ -225,6 +225,16 @@
     .qunit.assertEquals[r`deal_id;100 101 102 103 104 105 106 107 108j;"the old tail 2 3 is not decoded twice; the restarted 0 1 2 are"];
     .qunit.assertEquals[.qt.qpipe.job.kafka_flow.mark[.qt.qpipe.job.kafka_flow.topic;0j];2j;"the mark is the restarted run's top"]};
 
+/ E5: the same old tail, redelivered by a LATER batch than the restart's.
+.qt.qpipe.job.kafka_flow.test_the_old_tail_in_a_later_batch_than_the_restart_is_not_decoded:{[t]
+    .qt.qpipe.job.kafka_flow.drive_ready[];
+    first6:.qt.qpipe.job.kafka_flow.batch[6#0j;til 6];
+    .qpipe.job.kafka_flow.on_batch[`kafka_message;first6];
+    .qt.qpipe.job.kafka_flow.push_later[3#0j;til 3];
+    tail:update broker_time:first6[`broker_time] 4 5 from .qt.qpipe.job.kafka_flow.batch[2#0j;4 5];
+    .qpipe.job.kafka_flow.on_batch[`kafka_message;tail];
+    .qunit.assertEquals[count .qt.qpipe.job.kafka_flow.all_rows[];9;"six old, three restarted: the late old tail 4 5 is not decoded again"]};
+
 .qt.qpipe.job.kafka_flow.test_a_batch_straddling_the_mark_publishes_only_the_new_part:{[t]
     .qt.qpipe.job.kafka_flow.drive_ready[];
     .qt.qpipe.job.kafka_flow.push[0 0 0j;0 1 2j];
@@ -377,6 +387,31 @@
     .qetl.job.stream.start[`kafka_flow;.qt.qpipe.job.kafka_flow.replay_transport[.qt.qpipe.job.kafka_flow.restart_log[]]];
     n:count .qt.qpipe.job.kafka_flow.published;
     .qt.qpipe.job.kafka_flow.push[5#0j;til 5];
+    .qunit.assertEquals[count .qt.qpipe.job.kafka_flow.published;n;"the broker resends 0-4 after the restart: nothing is published"]};
+
+/ X7: the marks are rebuilt from the log, and a restart replays today's alone: offsets handled before midnight
+/ were forgotten and a redelivery of them was published again. The job's `memory` replays yesterday's log too.
+.qt.qpipe.job.kafka_flow.test_a_redelivery_of_a_record_handled_yesterday_is_dropped_after_a_restart:{[t]
+    .qt.qpipe.job.kafka_flow.drive_ready[];
+    raw:.qt.qpipe.job.kafka_flow.batch[5#0j;til 5];
+    out:.qetl.kafka.process .qetl.kafka.envelope_columns#raw;
+    yesterday:((`kafka_message;raw);(`client_flow;out[`out]`client_flow));
+    today:2026.09.26;
+    tr:`connect`publisher`subscribe`timer`earlier_days`plant_day`has_log!(
+        {[] };
+        {[] .qt.qpipe.job.kafka_flow.recorder};
+        {[tbls;h;replay] };
+        {[n;p;f] };
+        {[y;tbls;a;b] y}[yesterday];
+        {[d;unused] d}[today];
+        {[dt] 1b});
+    setenv[`UQF_STATUS_DIR;"build/test-status"];
+    system "mkdir -p ",.qetl.job.bounded.state.lock_dir[];
+    .qetl.job.bounded.state.durable_set[.qetl.job.stream.day_marker_path `kafka_flow;([] day:enlist today)];
+    .qetl.job.stream.start[`kafka_flow;tr];
+    n:count .qt.qpipe.job.kafka_flow.published;
+    .qt.qpipe.job.kafka_flow.push[5#0j;til 5];
+    system "rm -f ",.qetl.job.stream.day_marker_path[`kafka_flow],"*";
     .qunit.assertEquals[count .qt.qpipe.job.kafka_flow.published;n;"the broker resends 0-4 after the restart: nothing is published"]};
 
 .qt.qpipe.job.kafka_flow.test_during_a_replay_raw_rows_are_held_not_published:{[t]
