@@ -2433,6 +2433,7 @@ qpipe.job.cross,cross_quotes,table,,
 qpipe.job.cross,crosses,table,,
 qpipe.job.cross,fx_orderbook_in,table,,
 qpipe.job.cross,latest,table,,
+qpipe.job.cross,max_age,value,,
 qpipe.job.cross,max_crosses,value,,
 qpipe.job.cross,now,function,1,
 qpipe.job.cross,on_batch,function,2,t x
