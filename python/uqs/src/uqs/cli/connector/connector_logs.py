@@ -65,7 +65,9 @@ def line_record(text: str) -> dict[str, Any]:
     time but no level word a null `level`."""
     text = text.rstrip("\n")
     torq = stack_logs.parse_log_line(text)
-    if torq is not None:
+    if (
+        torq is not None and torq["loglevel"] in stack_logs.LEVEL_CHOICES
+    ):  # else a loguru `|` in its message
         return {"time": timestamp(torq["time"]), "level": torq["loglevel"],
                 "message": torq["message"]}  # fmt: skip
     m = _LINE.fullmatch(text)

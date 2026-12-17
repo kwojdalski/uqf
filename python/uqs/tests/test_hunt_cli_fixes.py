@@ -461,3 +461,10 @@ def test_a_backfill_of_separate_days_names_the_days_in_its_document(monkeypatch)
     assert doc["dates"] == ["2026-12-01", "2026-12-03"]
     one, _ = _backfill_json(monkeypatch, "--date", "2026-12-01")
     assert "dates" not in one
+
+
+def test_w18_a_preset_with_a_name_the_rules_refuse_can_still_be_removed(places):
+    store.path("machine").parent.mkdir(parents=True, exist_ok=True)
+    store.path("machine").write_text('["Bad Name"]\nrun = "job list"\n')
+    assert _uqs("preset", "remove", "Bad Name").exit_code == 0
+    assert store.names("machine") == []

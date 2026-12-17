@@ -69,6 +69,7 @@ def _ask_fence(
                 cwd=repo_root(),
                 capture_output=True,
                 text=True,
+                errors="replace",  # q may print bytes that are not UTF-8
                 stdin=subprocess.DEVNULL,
                 timeout=FENCE_TIMEOUT_S,
                 env=None if env is None else dict(env),

@@ -148,6 +148,27 @@ def load_layer(
     return out
 
 
+def names(layer: str, machine_root: Path | None = None, repo: Path | None = None) -> list[str]:
+    """A layer file's preset names as written, unchecked: a name `check_name` refuses is
+    listed, so `remove` can still take it out (W18)."""
+    try:
+        return list(tomllib.loads(path(layer, machine_root, repo).read_text()))
+    except FileNotFoundError:
+        return []
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise UqsError(f"{path(layer, machine_root, repo)} cannot be read: {exc}") from None
+
+
+def drop(layer: str, name: str, machine_root: Path | None = None, repo: Path | None = None) -> None:
+    """Take `name`'s table out of a layer file, whatever else in it is wrong; comments stay."""
+    import tomlkit
+
+    file = path(layer, machine_root, repo)
+    doc = tomlkit.parse(file.read_text())
+    del doc[name]
+    state.write_atomic(file, tomlkit.dumps(doc))
+
+
 def load(machine_root: Path | None = None, repo: Path | None = None) -> dict[str, Run]:
     """Every run by name: the shared layer's, each overridden whole by a machine run of its name."""
     return {

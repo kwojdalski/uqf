@@ -28,7 +28,7 @@ from uqs.cli.summary import summary_table
 from uqs.deploy import control, history, verify
 from uqs.interpreter import q_interpreter
 from uqs.model.process_graph import Node
-from uqs.stack import attached_logs, runtime, stream_preview
+from uqs.stack import attached_logs, runtime, stream_preview, table_export
 from uqs.stack import gateway as stack_gateway
 from uqs.stack import logs as stack_logs
 from uqs.stack import procs as stack_procs
@@ -349,3 +349,99 @@ def test_large_longs_with_infinities_remain_exact_in_json_and_csv(tmp_path):
     values = [9007199254740993, -9007199254740993, "inf", "-inf", None, 0]
     assert [r["n"] for r in rows] == values
     assert _csv_values(frame)["n"].to_list() == [None if v is None else str(v) for v in values]
+
+
+@pytest.fixture
+def q_session():
+    """A real q on a free port, and a function that asks it for `expr` through kola's socket
+    decoder - the road `uqs query` takes (an atom or a dictionary cannot be read from a file)."""
+    import socket
+    import time
+
+    import kola
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    proc = subprocess.Popen(
+        [str(q_interpreter()), "-p", f"127.0.0.1:{port}", "-q"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )  # fmt: skip
+    conn = None
+    try:
+        for _ in range(50):
+            try:
+                conn = kola.Q("127.0.0.1", port, user="", passwd="", timeout=5)
+                conn.connect()
+                break
+            except Exception:  # noqa: BLE001 - not listening yet
+                time.sleep(0.1)
+        assert conn is not None, "q did not start"
+        yield lambda expr: conn.sync(qjson.carried(expr))
+    finally:
+        if conn is not None:
+            conn.disconnect()
+        proc.kill()
+        proc.wait()
+
+
+def _json_result(ask, expr: str):
+    """`expr` as `uqs query --json` would print its result (through qjson.carried)."""
+    return json_out.plain({"result": json_out.Verbatim(ask(expr))})["result"]
+
+
+@needs_q
+@pytest.mark.parametrize(
+    ("expr", "want"),
+    [
+        ("0N", None),
+        ("0Ni", None),
+        ("0Nh", None),
+        ("0Nd", None),
+        ("0Nt", None),  # S6 S17
+        ("0Np", None),
+        ("0Nn", None),
+        ("0Wp", "inf"),
+        ("-0Wp", "-inf"),
+        ("0Wn", "inf"),
+        ("0Wd", "inf"),
+        ("0Wt", "inf"),  # S5 S13
+        ("1999.12.31D23:59:59.123456789", "1999-12-31T23:59:59.123456789+00:00"),  # S14
+        ("0D00:00:00.123456789", 123456789),
+        ("2020.01m", "2020.01"),  # S11: kola cannot decode a month
+        ("5", 5),
+        ("2026.01.01", "2026-01-01"),
+    ],
+)
+def test_s5_s6_s11_s13_s14_s17_a_q_atom_keeps_its_null_infinity_and_nanoseconds(
+    q_session, expr, want
+):
+    assert _json_result(q_session, expr) == want
+
+
+@needs_q
+def test_s5_a_dictionary_of_atoms_keeps_its_infinities(q_session):
+    assert _json_result(q_session, "`a`b!(0Wp;-0Wn)") == {"a": "inf", "b": "-inf"}
+
+
+@needs_q
+def test_s2_s3_s4_s11_guid_date_infinity_and_month_columns_decode(q_session):
+    rows = _json_result(
+        q_session,
+        '([] g:"G"$("5ae7962d-3b5f-4a4f-98b1-d2a0c6c5a1ee";"00000000-0000-0000-0000-000000000000");'
+        " d:0Wd,-0Wd; m:2020.01 2020.02m)",
+    )
+    assert [r["g"] for r in rows] == [
+        "5ae7962d-3b5f-4a4f-98b1-d2a0c6c5a1ee",
+        "00000000-0000-0000-0000-000000000000",
+    ]
+    assert [r["d"] for r in rows] == ["inf", "-inf"]
+    assert [r["m"] for r in rows] == ["2020.01", "2020.02"]
+
+
+@needs_q
+def test_s3_a_guid_column_exports_to_csv(q_session, tmp_path):
+    frame = q_session('([] g:"G"$enlist "5ae7962d-3b5f-4a4f-98b1-d2a0c6c5a1ee"; a:1)')
+    out = tmp_path / "o.csv"
+    table_export.export_table(frame, out)
+    assert "5ae7962d-3b5f-4a4f-98b1-d2a0c6c5a1ee" in out.read_text()

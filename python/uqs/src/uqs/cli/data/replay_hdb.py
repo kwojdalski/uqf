@@ -261,7 +261,9 @@ def resume_command(req: engine.Request, resume_from: str, password_env: str | No
     for t in req.tables:
         parts += ["--table", t]
     parts += ["--from", resume_from, "--to", req.end.astimezone(UTC).isoformat()]
-    parts += ["--speed", f"{req.speed:g}", "--max-message-rows", str(req.max_rows)]
+    parts += ["--speed", repr(req.speed), "--max-message-rows", str(req.max_rows)]
+    if req.progress_every != PROGRESS:
+        parts += ["--progress-every", repr(req.progress_every)]
     parts += ["--host", req.host, "--port", str(req.port)]
     if req.user != DEFAULT_USER:
         parts += ["--user", req.user]

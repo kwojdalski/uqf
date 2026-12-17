@@ -126,6 +126,7 @@ def run_local(paths: UqsPaths, req: Request, *, apply: bool) -> dict[str, Any]:
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            errors="replace",  # q may print bytes that are not UTF-8
             check=False,
             cwd=paths.repo_root,
             env=env,

@@ -149,3 +149,17 @@ def test_last_zero_on_a_command_names_the_value_as_written():
     assert result.exit_code == 2
     assert "'0m': the range must be longer than zero" in result.output
     assert "0.0" not in result.output
+
+
+def test_a_loguru_line_with_pipes_in_its_message_is_not_read_as_a_torq_line():
+    rec = line_record("2026-01-02 03:04:05.123 | INFO | m:f:1 | a | b | c | d")  # U5
+    assert rec["level"] == "INFO" and rec["time"] is not None
+    assert rec["message"].endswith("a | b | c | d")
+
+
+def test_tail_lines_splits_on_newline_only(tmp_path):
+    from uqs.stack import follow
+
+    f = tmp_path / "x.log"
+    f.write_bytes(b"one\ntwo\x0cstill two\nthree\n")  # U4: a form feed is not a line end
+    assert follow.tail_lines(f, 2) == ["two\x0cstill two", "three"]
