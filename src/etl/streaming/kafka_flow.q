@@ -126,7 +126,7 @@
 / The client trade topic, owned by this job; its mapping is the shared transform.
 .qetl.kafka.topic.define[`uqf.client.flow;`mapping`output`job!(`kafka_client_flow;`client_flow;`kafka_flow)];
 
-.qetl.job.stream.define[`kafka_flow;`procname`subscribe_to`outputs`on_batch`replay`restore_from`on_replayed`note`state!(
+.qetl.job.stream.define[`kafka_flow;`procname`subscribe_to`outputs`on_batch`replay`restore_from`on_replayed`memory`note`state!(
     `kafka_flow1;
     enlist `kafka_message;
     `client_flow`kafka_dead_letter;
@@ -134,6 +134,7 @@
     1b;
     `client_flow`kafka_dead_letter;
     .qpipe.job.kafka_flow.on_replayed;
+    1;
     "decodes the Kafka records on kafka_message into each declared topic's plant table (client_flow for the client trade topic), deduplicated on (topic;partition;offset), and sends what it cannot decode to kafka_dead_letter - including every topic no decoder job has claimed. The records are published by a consumer - the q feed kafka_feed1, or the legacy Python one - so kafka_message has no producer in a default start. That is why it does not start with the stack: it would hold one of the sixteen licensed plant connections to consume nothing. Start it with the consumer";
     `marks`held`done)];
 

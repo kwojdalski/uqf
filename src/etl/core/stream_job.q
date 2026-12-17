@@ -78,7 +78,7 @@
 / read - the job missed the stack, never rolled at end of day, declared no
 / shared transform. `ns` is in neither: define derives it. This is the one list;
 / a key a reader starts to read is added here, and nowhere else.
-.qetl.job.stream.optional_declarations:`procname`metrics`on_batch`on_timer`period`poll`transform`on_endofday`replay`restore_from`carry`on_replayed`state`ephemeral,.qetl.job.stream.passthrough_keys
+.qetl.job.stream.optional_declarations:`procname`metrics`on_batch`on_timer`period`poll`transform`on_endofday`replay`restore_from`carry`memory`on_replayed`state`ephemeral,.qetl.job.stream.passthrough_keys
 
 / The passthrough options a declaration carries, to forward to `define`.
 / @param decl a kind instance's declaration dict
@@ -204,6 +204,9 @@
         if[not `on_batch in key decl;
             '"define: ",string[job]," declares restore_from but no on_batch to read it with"]];
     if[`carry in key decl; .qetl.job.stream.check_carry[job;decl;replays]];
+    if[`memory in key decl;
+        if[not (-7h=type decl`memory) and 0<decl`memory; '"define: ",string[job],"'s memory must be a positive long, the days of earlier log a start replays"];
+        if[not (`carry in key decl) or `restore_from in key decl; '"define: ",string[job]," declares memory without a carry or restore_from - nothing replays the days"]];
     if[`on_replayed in key decl;
         if[not .qetl.declared.callable decl`on_replayed;
             '"define: ",string[job],"'s on_replayed must be a niladic function"];
