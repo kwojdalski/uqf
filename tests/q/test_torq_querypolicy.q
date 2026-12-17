@@ -165,6 +165,27 @@
         "querypolicy: crypto_markout allows the aggregations avg, count - not max";"max is not on the list"];
     .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[p;@[d;`aggregations;:;enlist[`avg]!enlist`markout_bps]];`passed;"avg is"]};
 
+.qt.qtorq.querypolicy.test_a_filter_value_that_is_an_expression_is_refused_before_it_runs:{[t]
+    `.qt.qtorq.querypolicy.ran set 0b;
+    run:{`.qt.qtorq.querypolicy.ran set 1b; `EURUSD};
+    msg:"querypolicy: mkt_orderbook's filter on sym holds an expression, not a value*";
+    eq:.qt.qtorq.querypolicy.book,enlist[`filters]!enlist enlist[`sym]!enlist enlist (=;(run;0));
+    .qunit.assertThrows[.checkinputs.checkrequest[.qt.qtorq.querypolicy.policy`mkt_orderbook;`sym;];eq;msg;"(=;(lambda;arg)) narrows nothing"];
+    ne:@[eq;`filters;:;enlist[`sym]!enlist enlist (not;in;enlist (run;0))];
+    .qunit.assertThrows[.checkinputs.checkrequest[.qt.qtorq.querypolicy.policy`mkt_orderbook;`sym;];ne;msg;"nor inside a not form"];
+    .qunit.assertFalse[.qt.qtorq.querypolicy.ran;"refused before anything ran"];
+    ok:@[eq;`filters;:;`sym`px!((=;`EURUSD);(within;1.08 1.09))];
+    .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[.qt.qtorq.querypolicy.policy`mkt_orderbook;ok];`passed;"atoms and typed lists are values"]};
+
+.qt.qtorq.querypolicy.test_grouping_without_aggregations_is_a_raw_read:{[t]
+    p:@[.qt.qtorq.querypolicy.policy`crypto_markout;`operations;:;enlist`aggregate];
+    d:`tablename`starttime`endtime`grouping!(`crypto_markout;2026.01.01D00:00;2026.01.01D01:00;`time);
+    .qunit.assertThrows[.checkinputs.checkrequest[p;`sym;];d;
+        "querypolicy: crypto_markout allows aggregate and this request is raw*";"select cols by time returns every row"]};
+
+.qt.qtorq.querypolicy.test_browse_refuses_a_value_that_is_not_data:{[t]
+    .qunit.assertThrows[.uqf.browse_value;({1};0);"browse: a filter value is an atom or a list of one type*";"a lambda and its argument"]};
+
 .qt.qtorq.querypolicy.test_a_parameter_the_policy_cannot_see_into_is_refused:{[t]
     .qunit.assertThrows[.checkinputs.checkprohibited;.qt.qtorq.querypolicy.book,enlist[`postprocessing]!enlist{x};
         "querypolicy: postprocessing not allowed for your role - a postprocessing lambda runs arbitrary q*";"a lambda"];
