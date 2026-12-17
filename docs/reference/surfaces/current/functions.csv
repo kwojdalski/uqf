@@ -483,12 +483,12 @@ qetl.job.bounded.days,given,function,1,worker
 qetl.job.bounded.days,halt,function,2,worker progress
 qetl.job.bounded.days,idle_note,function,1,worker
 qetl.job.bounded.days,parse,function,1,opts
-qetl.job.bounded.days,remaining,function,4,worker gaps_of from_ts to_ts
+qetl.job.bounded.days,remaining,function,5,worker gaps_of start_of from_ts to_ts
 qetl.job.bounded.days,run_facts,function,1,worker
 qetl.job.bounded.days,seen,dict,,
 qetl.job.bounded.days,use,function,2,worker opts
 qetl.job.bounded.days,why,function,3,worker windows progress
-qetl.job.bounded.days,with_range,function,1,opts
+qetl.job.bounded.days,with_range,function,2,opts start_of
 qetl.job.bounded.deadline,clip,function,3,worker windows done
 qetl.job.bounded.deadline,declared,function,2,who decl
 qetl.job.bounded.deadline,limit,function,1,worker
@@ -654,6 +654,7 @@ qetl.job.stream,last_day_ran,function,1,job
 qetl.job.stream,last_end_seen,function,1,job
 qetl.job.stream,mark_day_ran,function,2,job day
 qetl.job.stream,mark_first_start,function,2,job today
+qetl.job.stream,memory_days,function,1,job
 qetl.job.stream,missed_end_of_day,function,2,job today
 qetl.job.stream,namespace,function,1,job
 qetl.job.stream,next_position,function,1,job
@@ -700,7 +701,7 @@ qetl.job.stream,watch_subscription,function,2,job tr
 qetl.job.stream,wire,function,2,job publisher
 qetl.job.stream,with_defaults,function,1,decl
 qetl.job.stream,withheld_last,dict,,
-qetl.job.stream,withheld_whole,function,1,w0
+qetl.job.stream,withheld_whole,function,2,job w0
 qetl.job.stream.bars,assign,function,3,width tc x
 qetl.job.stream.bars,close_ready,function,2,name now
 qetl.job.stream.bars,def,function,1,name
@@ -1000,6 +1001,7 @@ qetl.metrics,stale_after,value,,
 qetl.metrics,state,dict,,
 qetl.metrics,stream,function,4,jb what n lag
 qetl.metrics,total,function,1,nm
+qetl.metrics,total_of,function,2,jb nm
 qetl.metrics,touch,function,1,jb
 qetl.once,codes,dict,,
 qetl.once,conclude,function,6,ctx outcome reason units rows detail
@@ -1591,6 +1593,7 @@ qetl.source,mapped_call,function,3,h f args
 qetl.source,mock_meta,function,1,tbl
 qetl.source,mock_seed,function,1,cred
 qetl.source,optional_declarations,dict,,
+qetl.source,path_keys,value,,
 qetl.source,preflight,function,1,source
 qetl.source,primary,function,2,source fetched
 qetl.source,read_margin,function,1,source
@@ -2430,6 +2433,7 @@ qpipe.job.cross,cross_quotes,table,,
 qpipe.job.cross,crosses,table,,
 qpipe.job.cross,fx_orderbook_in,table,,
 qpipe.job.cross,latest,table,,
+qpipe.job.cross,max_age,value,,
 qpipe.job.cross,max_crosses,value,,
 qpipe.job.cross,now,function,1,
 qpipe.job.cross,on_batch,function,2,t x

@@ -3,6 +3,8 @@
 / The real lifecycle on demo_deals_backfill, one daily window a day. Days 1, 3 and 5 are named; days 2
 / and 4 lie between them and are never named, so a run that planned them would show in coverage.
 
+system "l scripts/jobs/attached_lib.q";
+
 .qt.qetl.job.bounded.days.d:{[n] 2026.09.10D00:00:00.000000000+(n*1D)}
 
 / the release a v1 run on demo_deals' fixture records under
@@ -60,6 +62,16 @@
 .qt.qetl.job.bounded.days.test_the_range_is_what_the_days_span:{[t]
     s:.qetl.job.bounded.spec_from_flags .qt.qetl.job.bounded.days.opts .qt.qetl.job.bounded.days.three;
     .qunit.assertEquals[(s[`spec]`range_from;s[`spec]`range_to);.qt.qetl.job.bounded.days.d 1 6;"first midnight to the end of the last day"]};
+
+/ X6: on a stack whose day D begins at D-1 17:00 UTC, -dates names the plant's day, not a UTC midnight.
+.qt.qetl.job.bounded.days.test_dates_on_a_calendar_stack_name_the_plants_days:{[t]
+    c:"off=-25200000000000,adj=0";
+    o:.qetl.job.bounded.spec_from_flags .Q.opt ("-worker";"demo_deals_backfill";"-version";"v1";"-dates";"2026.11.04";"-calendar";c);
+    s:.qetl.io.plant_day_start 2026.11.04;
+    e:.qetl.io.plant_day_start 2026.11.05;
+    .qetl.io.use_calendar "";
+    .qunit.assertEquals[(2026.11.03D17:00:00.000000000;2026.11.04D17:00:00.000000000);(s;e);"the stack's day is 17:00 to 17:00"];
+    .qunit.assertEquals[(o[`spec]`range_from;o[`spec]`range_to);(s;e);"the plan spans the plant's day, not UTC midnights"]};
 
 .qt.qetl.job.bounded.days.test_dates_refuse_a_range_a_non_date_and_nothing:{[t]
     .qunit.assertThrows[{.qetl.job.bounded.days.parse .Q.opt ("-dates";"2026.09.11";"-from";"2026.09.10")};::;"backfill: -dates names the days to run - it cannot be given with -from or -to";"a mix with -from"];

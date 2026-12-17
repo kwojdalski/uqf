@@ -66,8 +66,10 @@
 / @param cents the curve centroid of each segment: a float per horizon of the grid
 / @param labels the segments' names
 / @param fit_to the end of the window it was fitted on
-.qt.qpipe.job.flow_segment_live.model:{[cents;labels;fit_to]
-    grid:.qt.qpipe.job.flow_segment_live.grid;
+.qt.qpipe.job.flow_segment_live.model:{[cents;labels;fit_to] .qt.qpipe.job.flow_segment_live.model_on[.qt.qpipe.job.flow_segment_live.grid;cents;labels;fit_to]}
+
+/ The same on a given grid (its first horizons are the test's own).
+.qt.qpipe.job.flow_segment_live.model_on:{[grid;cents;labels;fit_to]
     cols_:(.qetl.segment.curve_column each grid),`size_log`aggressor;
     d:count cols_;
     cs:cents,\:(.qt.qpipe.job.flow_segment_live.size_log;1f);
@@ -506,6 +508,20 @@
     .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.refresh_every;
     p:.qt.qpipe.job.flow_segment_live.published[];
     .qunit.assertEquals[(1_p`model_id;1_p`segment);(enlist id3;enlist 0);"a trade whose segment differs is published once, naming the model that changed it"]};
+
+/ X9: a refit on a SHORTER grid completes a trade already published as a prefix of the longer one: its complete row is published
+/ before the trade leaves the job, not skipped because it carries fewer horizons than the prefix did.
+.qt.qpipe.job.flow_segment_live.test_a_shorter_grid_publishes_the_complete_row_of_a_trade_in_flight:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["x";t0;0 1 2;2 2 2f];
+    .qunit.assertEquals[last (.qt.qpipe.job.flow_segment_live.published[])`complete;0b;"three of four horizons: a prefix"];
+    short:.qt.qpipe.job.flow_segment_live.model_on[2#.qt.qpipe.job.flow_segment_live.grid;(0 0f;3 8f);`a`b;2026.09.18D00:00:00];
+    .qt.qpipe.job.flow_segment_live.store short;
+    .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.refresh_every;
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[last p`complete;1b;"the complete row under the shorter grid is published"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;0;"and the trade has left the job"]};
 
 .qt.qpipe.job.flow_segment_live.test_the_newest_model_is_the_latest_fit_not_the_last_stored:{[t]
     mk:{[fit_to] .qt.qpipe.job.flow_segment_live.model[.qt.qpipe.job.flow_segment_live.centroids;`a`b;fit_to]};

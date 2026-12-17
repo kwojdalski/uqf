@@ -197,6 +197,16 @@
     {[jb;nm;r;n] .qetl.metrics.inc_item[jb;nm;r;n]}[jb;nm]'[key c;value c];
     sum 0,value c}
 
+/ One job's total of a counter since the process started: what a job's own publish moved, not what another job's did
+/ while the publish ran (a local plant delivers a downstream job's batches inside it).
+/ @param jb the job
+/ @param nm a declared counter
+/ @return the total, a long
+/ @eg .qetl.metrics.total_of[`eg_job;`withheld_batches]  ->  0
+.qetl.metrics.total_of:{[jb;nm]
+    .qetl.metrics.require[`;nm;`counter];
+    `long$exec sum total from .qetl.metrics.state where job=jb,name=nm}
+
 / A counter's total over every job since the process started (a flush never lowers it). The
 / publish seams read it to see that a batch was withheld during a call.
 / @param nm a declared counter

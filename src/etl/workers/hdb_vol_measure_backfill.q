@@ -79,7 +79,8 @@
 
 \d .
 
-/ The worker: window = one aligned hour; the key replaces what the live job published for the feed.
+/ The worker: window = one aligned hour; the key upserts over what the live job published for the feed. Not `replace: a quiet hour runs no
+/ transform, and a replace clears the window even for an empty result.
 .qetl.transform.define[`hdb_vol_measure;`inputs`output`fn`examples!(
     `market_data`books_before!(2#enlist .qetl.plant.columns[`market_data;.qpipe.source.hdb_vol_book.columns]);
     .qetl.plant.shape `vol_measure;
@@ -94,4 +95,4 @@
      .qpipe.job.hdb_vol_measure_backfill.quality_check;.qpipe.job.hdb_vol_measure_backfill.facts;
      `hdb_vol_measure_backfill1;
      "bounded: re-derives the volatility measures of the books from the HDB's market_data with the statistic vol_measure1 applies live";
-     `sym`venue`window`as_of`measure;`as_of;.qpipe.job.hdb_vol_measure_backfill.width;`replace;`vol_measure;`book;`feed)];
+     `sym`venue`window`as_of`measure;`as_of;.qpipe.job.hdb_vol_measure_backfill.width;`upsert;`vol_measure;`book;`feed)];

@@ -14,3 +14,4 @@ kafka://svc:hunter2@broker:9092/t	connect failed: kafka://svc:hunter2@broker:909
 	required_keys: dataset, table		required_keys: dataset, table
 	partition keys: 3, tokens: 12		partition keys: 3, tokens: 12
 	driver said: keyword=SELECT		keyword=SELECT
+https://user:s3cr@t@example.com/feed.csv	fetch failed: https://user:s3cr@t@example.com/feed.csv	s3cr@t	example.com
