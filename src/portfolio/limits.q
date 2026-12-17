@@ -176,6 +176,9 @@
     unmeasured:select from policed where null observed;
     if[count unmeasured;
         '"evaluate: ",(string count unmeasured)," limited scope(s) have a null observed value - an unmeasured scope is not a within-limit one, so fix the measurement rather than read it as a quiet day"];
+    / measured finer than the limit (one row per sym against a desk cap) would be compared row by row and fail open
+    if[count[policed]>count distinct ?[policed;();0b;(scope,`metric)!scope,`metric];
+        '"evaluate: several measured rows share one limited scope and metric - roll the book up to the level the limits are written at (.qf.port.rollup) rather than compare each row to the cap"];
     breached:select from policed where cap<abs observed;
     r:update utilisation:(abs observed)%cap from breached;
     / only the documented columns: an extra measured column (time) would join the breach identity and re-alert every tick (#3538)

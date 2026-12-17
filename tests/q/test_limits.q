@@ -295,3 +295,9 @@
     r:.qf.port.throttle[.qf.port.no_alerts[];br;2026.01.01D09:00:00;0D00:05];
     .qunit.assertEquals[(count r`alerts;count key r`state);1 1;"one alert, one state key"];
     .qunit.assertEquals[first exec observed from r`alerts;2e6;"the first row"]};
+
+/ Q1: a limit written coarser than the measurement was applied to each finer row, so a desk over its cap in total passed.
+.qt.qf.port.limits.test_a_limit_coarser_than_the_measurement_is_refused:{[t]
+    m:([] desk:`A`A; sym:`EURUSD`USDJPY; metric:`delta`delta; observed:60 60f);
+    l:([] desk:enlist `A; metric:enlist `delta; cap:enlist 100f);
+    .qunit.assertThrows[.qf.port.evaluate[;l];m;"*roll the book up*";"measured rows finer than the limit are refused, not compared one by one"]};
