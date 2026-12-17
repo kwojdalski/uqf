@@ -318,6 +318,16 @@ def test_a_success_clipped_short_of_its_range_is_uncovered_not_a_success(tmp_pat
     assert (counts["uncovered"], counts["completed"], counts["idle"]) == (2, 2, 0)
 
 
+def test_a_file_written_before_pid_space_and_mode_was_recorded_is_read(tmp_path):
+    """F5: pid_space and mode are optional as clipped_to is: the file is not unreadable."""
+    path = write_status_file(tmp_path, "a", state="completed")
+    raw = json.loads(path.read_text())
+    del raw["pid_space"], raw["mode"]
+    path.write_text(json.dumps(raw))
+    statuses, unreadable = status.read_dir(tmp_path)
+    assert unreadable == [] and statuses[0].pid_space == "" and statuses[0].mode == ""
+
+
 def test_a_run_not_ended_past_its_deadline_is_flagged_and_a_finished_one_is_not(tmp_path):
     """q checks max_duration between windows: a run stuck inside one is `running after
     its deadline, which is all this view can say of it (#3601)."""

@@ -65,7 +65,7 @@ TERMINAL_STATES = STATUS_TERMINAL_STATES
 FIELDS = STATUS_FIELDS
 
 #: Fields a file written before q recorded them lacks, read as "none" (#3317).
-OPTIONAL_FIELDS = ("clipped_to", "deadline")
+OPTIONAL_FIELDS = ("clipped_to", "deadline", "pid_space", "mode")
 
 
 @dataclass(frozen=True)
@@ -262,8 +262,8 @@ def _parse(text: str) -> WorkerStatus:
         pid=int(raw["pid"]),
         host=str(raw["host"]),
         run_id=_or_none(raw["run_id"]),
-        pid_space=str(raw["pid_space"] or ""),
-        mode=str(raw["mode"] or ""),
+        pid_space=str(raw.get("pid_space") or ""),
+        mode=str(raw.get("mode") or ""),
         # absent from a file written before q recorded it: no clip (#3317)
         clipped_to=_instant_or_none(raw.get("clipped_to")),
         deadline=_instant_or_none(raw.get("deadline")),

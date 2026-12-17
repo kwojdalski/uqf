@@ -939,3 +939,20 @@ def test_a_dry_run_status_file_does_not_hide_the_real_run_of_its_range(tmp_path)
             FakeGateway({queries.WORKER_RUNS: frame}), statuses
         )
         assert len(rows) == (1 if mode == "dry_run" else 0), mode
+
+
+def test_a_markout_window_ending_in_the_last_hour_of_datetime_is_not_a_500():
+    """F1: range_to plus the one-hour reach overflowed datetime."""
+    body = {"range_to": "9999-12-31T23:30:00+00:00"}
+    r = client(TableGateway({"fx_markout": markout_fixture()})).post(
+        "/charts/markout_curve", json=body
+    )
+    assert r.status_code == 422 and "past what q can hold" in r.text, r.text  # said, not a 500
+
+
+@pytest.mark.parametrize("n", [1, 2, 3])
+def test_reduce_to_a_few_points_keeps_the_last_one(n):
+    """F6: with gaps the union of gap and chosen points was cut from the end, losing the last."""
+    ys: list[float | None] = [1.0, None, 2.0, None, 3.0, None, 4.0]
+    kept, cut = charts.reduce(list(range(7)), ys, n)
+    assert cut and len(kept) <= n and kept[-1] == (6 if n > 1 else kept[0])
