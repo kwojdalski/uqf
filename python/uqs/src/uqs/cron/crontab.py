@@ -85,9 +85,11 @@ def in_words(e: Entry) -> str:
     if "/" in dow:  # a step's digits are a count, not days (#3181)
         days.append(f"weekdays {dow}")
     elif dow != "*":
+        dow = re.sub(r"\b(\d)-\1\b", r"\1", dow)  # 0-0 is one day, not `Sun-Sun`
         days.append(re.sub(r"\d", lambda d: _DAYS[int(d.group()) % 7], dow))
     if dom != "*":
-        days.append(f"day {dom}")
+        # cron runs a line naming both a day of month and of week on either, not both
+        days = [" or ".join([*days, f"day {dom}"])]
     if mon != "*":
         days.append(f"month {mon}")
     return ", ".join([f"{int(h):02d}:{int(m):02d}", *(days or ["every day"]), e.tz])

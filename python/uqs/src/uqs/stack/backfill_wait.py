@@ -245,7 +245,7 @@ def _fully_run(row: dict, range_from: datetime, range_to: datetime) -> bool:
         and not int(row.get("windows_failed") or 0)
         and planned == done > 0
         and width > timedelta(0)
-        and planned * width == span
+        and (planned - 1) * width < span <= planned * width  # the last window may be short
     )
 
 

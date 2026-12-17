@@ -3262,3 +3262,11 @@ def test_a_usage_refusal_exits_two(monkeypatch, log_text, argv, message):
     result = runner.invoke(cli.app, argv)
     assert result.exit_code == 2, result.output
     assert message in log_text()
+
+
+@pytest.mark.parametrize("flag", ["--symbol", "--oms-socket-path"])
+def test_crypto_fills_start_refuses_a_blank_symbol_or_socket(monkeypatch, log_text, flag):
+    _patch(monkeypatch, crypto, "start_crypto_fills_recorder", result=1)
+    result = runner.invoke(cli.app, ["connector", "start", "crypto-fills", flag, " "])  # U9
+    assert result.exit_code != 0
+    assert "is blank" in log_text()

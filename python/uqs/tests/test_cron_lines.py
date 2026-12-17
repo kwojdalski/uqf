@@ -290,3 +290,9 @@ def test_outcome_at_or_across_tail_boundary(tmp_path, monkeypatch, extra):
     outcome = runs.last_outcome("test", tmp_path)
     assert outcome is not None
     assert outcome["exit_code"] == 3
+
+
+def test_in_words_reads_a_day_of_month_and_of_week_as_either_and_one_day_as_one():
+    both = crontab.in_words(entries.entry("syn", "10 6 1 * 1-5", "job x"))
+    assert "Mon-Fri or day 1" in both  # U13: cron fires on either
+    assert "Sun-Sun" not in crontab.in_words(entries.entry("syn", "10 6 * * 0-0", "job x"))

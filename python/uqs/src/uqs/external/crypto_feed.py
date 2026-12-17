@@ -41,6 +41,13 @@ def _at_least_one(what: str) -> Any:
     return check
 
 
+def _not_blank(value: Any, origin: str) -> None:
+    """A `validate` refusing a blank value: every fill would carry no symbol, or the recorder
+    would poll a socket named nothing."""
+    if not str(value).strip():
+        raise UqsError(f"{origin} is blank - give it a value")
+
+
 def _a_table_name(value: Any, origin: str) -> None:
     """A `validate` refusing a blank table name: it would reach the recorder's config
     as a table of no name, which cryptorust refuses at its own startup instead."""
@@ -151,11 +158,13 @@ FEEDS = (
                 "oms_socket_path",
                 "Unix socket of an already-running cryptorust OMS",
                 default=DEFAULT_OMS_SOCKET_PATH,
+                validate=_not_blank,
             ),
             FeedOption(
                 "symbol",
                 "Symbol to tag rows with (the OMS's fills carry none)",
                 default=CRYPTO_FILLS_RECORDER_DEFAULT_SYMBOL,
+                validate=_not_blank,
             ),
             FeedOption(
                 "poll_interval_ms",

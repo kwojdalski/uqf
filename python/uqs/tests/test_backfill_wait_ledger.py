@@ -115,3 +115,9 @@ def test_an_unreadable_ledger_leaves_the_files_rules_in_force(tmp_path, monkeypa
         sleep=lambda _s: None, now=lambda: LAUNCH + timedelta(minutes=10), is_up=lambda: False,
     )  # fmt: skip
     assert got[:2] == ("abandoned", 1)
+
+
+def test_a_range_not_a_whole_number_of_widths_is_fully_run_when_the_last_window_is_short():
+    to = FROM + timedelta(days=2, hours=12)  # U3: three windows of 1D, the last half-width
+    assert backfill_wait._fully_run(_row(windows_planned=3, windows_completed=3), FROM, to)
+    assert not backfill_wait._fully_run(_row(windows_planned=2, windows_completed=2), FROM, to)
