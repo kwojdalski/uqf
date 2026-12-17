@@ -363,6 +363,7 @@ def test_an_aliased_read_and_a_click_envvar_are_reads_and_an_assignment_is_not(t
         f"a = {e}.get({q}UQF_SYNTH_GET{q})\n"
         f"b = environ[{q}UQF_SYNTH_SUB{q}]\n"
         f"{e}[{q}UQF_SYNTH_SET{q}] = a\n"
+        f"os.{e}iron[{q}UQF_SYNTH_OSSET{q}] = a\n"
         f"c = {e}[{q}UQF_SYNTH_CMP{q}] == a\n"
         f"opt = click.option('--x', {e}var={q}UQF_SYNTH_CLICK{q})\n"
     )
