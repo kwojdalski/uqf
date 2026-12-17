@@ -82,6 +82,7 @@ def _q(q_binary, cwd: Path, *argv: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+@pytest.mark.needs_kx_os
 def test_a_release_carries_the_repair_dbmaint_and_the_licence_that_must_travel(tmp_path):
     tree = _release_tree(tmp_path)
     for rel in (
@@ -98,6 +99,7 @@ def test_a_release_carries_the_repair_dbmaint_and_the_licence_that_must_travel(t
     ).read_bytes()
 
 
+@pytest.mark.needs_kx_os
 def test_the_repair_runs_from_a_release_with_nothing_else_of_the_checkout(tmp_path, q_binary):
     tree = _release_tree(tmp_path)
     (tmp_path / "build.q").write_text(BUILD)
@@ -120,6 +122,7 @@ def test_the_repair_runs_from_a_release_with_nothing_else_of_the_checkout(tmp_pa
     assert d.is_file() and (hdb_root / "2026.01.01" / "book" / "venue").is_file()
 
 
+@pytest.mark.needs_kx_os
 def test_a_column_of_another_type_is_reported_and_the_deployment_refuses_it(tmp_path, q_binary):
     """The repair never converts; `data check` reports it; prepare refuses it,
     with or without --fix-hdb."""

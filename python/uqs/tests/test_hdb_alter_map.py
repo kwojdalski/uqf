@@ -65,6 +65,7 @@ def read_side(q: str, env: dict, hdb: Path, day: str) -> str:
     return (out.stdout + out.stderr).strip()
 
 
+@pytest.mark.needs_kx_os
 def test_a_symbol_column_becomes_longs_and_the_undo_gives_the_symbols_back(build):
     make, q, env = build
     hdb = make()
@@ -83,6 +84,7 @@ def test_a_symbol_column_becomes_longs_and_the_undo_gives_the_symbols_back(build
         assert read_side(q, env, hdb, day) == "20 `buy`sell`buy", day
 
 
+@pytest.mark.needs_kx_os
 def test_a_value_the_map_does_not_name_refuses_the_run_before_any_write(build):
     make, q, env = build
     hdb = make(bad=True)
@@ -93,6 +95,7 @@ def test_a_value_the_map_does_not_name_refuses_the_run_before_any_write(build):
     assert read_side(q, env, hdb, "2026.01.01") == "20 `buy`sell`buy", "no partition was written"
 
 
+@pytest.mark.needs_kx_os
 def test_a_map_that_is_not_one_to_one_is_refused(build):
     make, _, _ = build
     hdb = make()
@@ -101,6 +104,7 @@ def test_a_map_that_is_not_one_to_one_is_refused(build):
     assert "one-to-one" in refused.output
 
 
+@pytest.mark.needs_kx_os
 def test_a_map_works_on_a_symbol_column_only(build):
     make, _, _ = build
     hdb = make()

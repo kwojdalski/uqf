@@ -3,40 +3,31 @@
 / .
 / Run as:  q scripts/hdb/fill.q <hdb root> <generated database.q>
 / .
-/ A THIN, SCHEMA-DRIVEN WRAPPER AROUND KX's dbmaint.q (#1423). This script
+/ A THIN, SCHEMA-DRIVEN WRAPPER AROUND KX's dbmaint (#1423, #3600). This script
 / decides WHAT is missing, from database.q; dbmaint does the writing.
-/ lib/kx-dbmaint/dbmaint.q is KX's own partitioned-database maintenance
-/ utility, vendored byte-for-byte at a pinned commit (lib/kx-dbmaint/NOTICE.md)
-/ and loaded below. Used from it:
+/ lib/kx-dbmaint/dbmaint.q is KX's own database maintenance module, vendored
+/ byte-for-byte at a pinned release (lib/kx-dbmaint/NOTICE.md) and loaded below
+/ with `use`; it needs kx.os, and without it this script refuses, saying what to
+/ install. Used from it:
 / .
-/   allpaths  every partition's directory for a table, following par.txt in a
-/             segmented database (the hand-rolled walk this replaces did not)
-/   add1col   one column into one table directory, repeated to that
-/             partition's own row count and appended to `.d` - and a no-op
-/             for a column the directory already has
+/   addCol    a column into a table in every partition: the column file is
+/             written, then `.d`, the latest partition last, so a run that stops
+/             part way leaves a loadable database. Used for the declared null of
+/             a column every partition of a table lacks.
 / .
 / WHAT IS NOT dbmaint's, AND WHY. Everything that decides rather than writes:
 / .
-/   - Which objects are missing. dbmaint knows no schema; its fixtable needs a
-/     "good" partition to copy the column list from, and so cannot repair a
-/     table that no partition holds - which is exactly the bootstrap case
-/     (#348: the vendored sample holds `quote` and `trade`, and no partition
-/     anywhere holds a uqf table yet). The declaration is the authority here,
-/     the same file the tickerplant loads.
-/   - `addtable` is NEVER called. It writes an empty table into every
-/     partition without asking whether one is already there, so one call over
-/     a database that was merely partly short would overwrite the partitions
-/     that were not. Nor is add1table, the single-directory step under it:
-/     it writes with the amend `@[dir;`;:;table]`, which PeachQ v0.92 still
-/     refuses ('io), and the bootstrap of a PeachQ stack depends on
-/     writing the missing tables of the sample partitions. A directory this
-/     script has just found to hold no table is written with `set`, the form
-/     wdb.q's `inittable` uses, enumerated against the HDB's sym file.
-/   - `addcol` is not called either. It walks every partition and refuses a
-/     column name that is a q keyword; a declared name is the schema's own, and
-/     refusing it half way through a database would leave the partitions
-/     repaired unevenly. The per-directory add1col is the same write without
-/     the interactive name check, driven from what each partition lacks.
+/   - Which objects are missing. dbmaint knows no schema; it adds to a table
+/     that exists, so it cannot repair a table that no partition holds - which
+/     is exactly the bootstrap case (#348: the vendored sample holds `quote` and
+/     `trade`, and no partition anywhere holds a uqf table yet). The declaration
+/     is the authority here, the same file the tickerplant loads. A directory
+/     this script has just found to hold no table is written with `set`, the
+/     form wdb.q's `inittable` uses, enumerated against the HDB's sym file.
+/   - A column only some partitions lack, or whose default is not one null
+/     (a derived value, a string, a nested column): dbmaint's addCol goes to
+/     every partition with one value, so those are written here, per directory,
+/     column file first and `.d` after.
 /   - The declared default. A column the partition lacks is written as the
 /     declared type's null; a symbol default is enumerated here, with .Q.en,
 /     against the HDB's sym file.
@@ -136,11 +127,6 @@
 / A whole database takes no lock. And no reload: a running
 / HDB process must be told to \l . by whoever runs this.
 / .
-/ PEACHQ. dbmaint.q loads there, and the four primitives above call nothing
-/ but file reads and writes. Its `.os` helpers (cpy, del, ren) shell out to
-/ cp/rm/mv through `system`; they back copycol, deletecol and renamecol, which
-/ nothing here calls.
-
 / A refusal: said on stderr, and exit 1. A script q loads that signals does not
 / end the process - q prints the error and waits on stdin, which is closed, and
 / exits 0 - so the caller (hdb_fill.fill_hdb_partitions, which reads the exit
@@ -170,15 +156,20 @@ migrate:(2<count .z.x) and "migrate"~.z.x 2;
 if[()~key hdb_root; die "no HDB at ",string hdb_root];
 if[()~key schema_file; die "no schema at ",string schema_file];
 
-/ dbmaint.q, found from this script's own path: scripts/gates/ is two levels
-/ below the tree that holds lib/, in a checkout and in a release alike. .z.f
-/ is the script as it was named on the command line, so a bare name resolves
-/ against the directory q was started in. Never the working directory's lib/:
-/ a script run from one tree must load the dbmaint that tree ships.
+/ The dbmaint module, loaded by name from lib/kx-dbmaint, found from this script's own path:
+/ scripts/hdb/ is two levels below the tree that holds lib/, in a checkout and in a release
+/ alike. .z.f is the script as it was named on the command line, so a bare name resolves
+/ against the directory q was started in. Never the working directory's lib/: a script run
+/ from one tree must load the dbmaint that tree ships. `use` on a path is not portable, so
+/ the directory is put on the module search path. Its log goes to stderr.
 script_dir:{[f] $[0=count i:where "/"=f; ""; (1+last i)#f]} string .z.f;
-dbmaint_file:hsym `$script_dir,"../../lib/kx-dbmaint/dbmaint.q";
-if[()~key dbmaint_file; die "no dbmaint.q at ",string[dbmaint_file]," - lib/kx-dbmaint ships with every release"];
-load_file 1_string dbmaint_file;
+dbmaint_dir:script_dir,"../../lib/kx-dbmaint";
+if[()~key hsym `$dbmaint_dir,"/dbmaint.q"; die "no dbmaint.q at ",dbmaint_dir," - lib/kx-dbmaint ships with every release"];
+if[not @[{use`kx.os; 1b};::;{0b}];
+    die "dbmaint needs the kx.os module: install KDB-X 5 or later with kx.os, or run under PeachQ"];
+.Q.m.SP,:enlist dbmaint_dir;
+dbmaint:use`dbmaint;
+dbmaint.setLogger `info`warn`error!({[x]};{[x] -2 x;};{[x] -2 x;});
 
 / The sort migration's functions and what it reads of src/etl (the plant's sort rules and row-number
 / columns, the HDB writer's staging and swap). Only a migration needs them.
@@ -210,13 +201,11 @@ date_shaped:{[name] name like "[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]"}
 / @return the partition's directory name, a string
 partition_name:{[dir] first -2#"/" vs string dir}
 
-/ Every date-partitioned directory dbmaint's allpaths names for a table, in
-/ partition order. A table directory need not exist yet: allpaths builds the
-/ path a partition WOULD hold it at, which is what lets a table absent from
-/ every partition be written without a reference partition.
-/ A segment par.txt names relatively is read against the root, as q reads it:
-/ allpaths alone hsyms it against the working directory, so from anywhere else
-/ it found no partition and the fill said "already rectangular" (OPSSCR3-2).
+/ Every date-partitioned directory for a table, in partition order, following par.txt in a
+/ segmented database. A table directory need not exist yet: this builds the path a partition
+/ WOULD hold it at, which is what lets a table absent from every partition be written without
+/ a reference partition. A segment par.txt names relatively is read against the root, as q
+/ reads it (OPSSCR3-2).
 / @param root the HDB root
 / @param table_name the table name
 / @return table directories, oldest partition first
@@ -224,11 +213,10 @@ table_dirs:{[root;table_name]
     pt:` sv root,`par.txt;
     segs:$[()~key pt; enlist root;
         {[root;s] hsym `$$["/"=first s; s; (1_string root),"/",s]}[root] each l where 0<count each l:trim read0 pt];
-    dirs:raze allpaths[;table_name] each segs;
-    dirs:dirs where date_shaped each partition_name each dirs;
+    dirs:raze {[t;seg] ` sv/:seg,/:(k where date_shaped each string k:key seg),\:t}[table_name] each segs;
     dirs iasc partition_name each dirs}
 
-/ The declared default for one column: the empty typed list, which add1col
+/ The declared default for one column: the empty typed list, which add_col
 / repeats to the partition's own row count, so it is the declared type's null
 / for every row. A symbol column must point into root/sym or the database
 / cannot be mapped, so it is enumerated here. A string id (#3010, id_text_cols)
@@ -484,21 +472,48 @@ has_col_file:{[dir;col] any not ()~/:key each (` sv dir,col;`$(string ` sv dir,c
 
 / The declared columns `.d` does not name but whose file is there: a write that stopped between a
 / column and its `.d` (alter.q's `partial`). The rule `uqs data check` reads by (hdb_shape.table_shape):
-/ such a file is no column to q, and no gap to fill - add1col would write declared nulls over it (#3339).
+/ such a file is no column to q, and no gap to fill - a write would put declared nulls over it (#3339).
 / @param table_name the table name
 / @param dir a table directory that holds a `.d`
 / @return those columns, in declared order
 unlisted_cols:{[table_name;dir] c:missing_cols[table_name;dir]; c where has_col_file[dir] each c}
 
-/ dbmaint's add1col, refused where the column's file is already there: add1col goes by `.d` alone, and
-/ writes its default over a file `.d` does not name - the real column, nulled (#3339).
+/ A column into one table directory: its file first, then `.d` (a stop between them leaves a file
+/ `.d` does not name, which q ignores), refused where the column's file is already there - the real
+/ column would be nulled (#3339).
 / @param dir a table directory
 / @param col the column to add
-/ @param v its default
+/ @param v its default, repeated to the directory's row count
 add_col:{[dir;col;v]
     if[has_col_file[dir;col];
         '"refusing to add ",string[col]," to ",(1_string dir),": its file is there though .d does not name it"];
-    add1col[dir;col;v]}
+    c:disk_cols dir;
+    (` sv dir,col) set (count get ` sv dir,first c)#v;
+    (` sv dir,`.d) set c,col;}
+
+/ The declared columns a table directory lacks and this run should add: those .d does not name and no
+/ file holds, bar the ones the migration alone derives from stored columns.
+/ @param table_name the table name
+/ @param dir a table directory that holds a `.d`
+/ @return the columns, in declared order
+absent_of:{[table_name;dir]
+    absent:missing_cols[table_name;dir] except unlisted_cols[table_name;dir];
+    $[migrate; absent; absent except held_cols table_name]}
+
+/ The declared nulls dbmaint adds to a table in every partition at once: the columns every
+/ partition of the table lacks, whose default is one simple null (no derived value, string
+/ or nested column), when every date partition holds the table. A refusal by dbmaint, which
+/ checks before it writes - a stray directory it takes for a partition - leaves the columns
+/ to repair_dir.
+/ @param root the HDB root
+/ @param table_name the table
+/ @return the columns added
+bulk_add:{[root;table_name]
+    ds:table_dirs[root;table_name];
+    if[(0=count ds) or any ()~/:key each ` sv/:ds,\:`.d; :`$()];
+    c:(inter/) absent_of[table_name] each ds;
+    c:c where {[t;c] (not derived_column[t;c]) and (type 0#(value t) c) within 1 19h}[table_name] each c;
+    c where {[r;t;c] .[{[r;t;c] dbmaint.addCol[r;t;c;first 0#(value t) c]; 1b};(r;t;c);{[e] 0b}]}[root;table_name] each c}
 
 / The id columns that became strings (#3010): a declared general-list column of one of these
 / names that a partition still holds as symbols is converted.
@@ -554,10 +569,9 @@ repair_dir:{[root;table_name;dir]
         if[not ()~key dir; :`skipped];
         (` sv dir,`) set .Q.en[root;0#value table_name];
         :`table];
-    / a file .d does not name is left alone, never written over: problems_in names it (#3339)
-    absent:missing_cols[table_name;dir] except unlisted_cols[table_name;dir];
-    / an existing partition gets the columns derived from its stored ones only when the migration is asked for
-    if[not migrate; absent:absent except held_cols table_name];
+    / a file .d does not name is left alone, never written over: problems_in names it (#3339); an
+    / existing partition gets the columns derived from its stored ones only when the migration is asked for
+    absent:absent_of[table_name;dir];
     {[root;table_name;dir;col]
         v:$[not derived_column[table_name;col]; declared_default[root;table_name;col];
             col=`config_id; derived_config[root;table_name;dir];
@@ -565,7 +579,7 @@ repair_dir:{[root;table_name;dir]
             (table_name=`market_data) and col in `bid`ask`rid; derived_flat[root;dir;col];
             (table_name=`market_data) and col in pointer_cols[table_name]; (count get ` sv dir,first disk_cols dir)#0N;
             (.Q.en[root] flip enlist[`v]!enlist derived_clock[root;table_name;dir])`v];
-        add_col[dir;col;v]}[root;table_name;dir] each absent;
+        add_col[dir;col;v]}[root;table_name;dir] each absent except bulked table_name;
     if[migrate and table_name in markout_tables; drop_legacy[table_name;dir]];
     if[migrate; if[count retype_ids[root;table_name;dir]; `retyped set retyped+1]];
     / the declared order of a table that has one, and its row numbers (#2288): a rewrite, in staging
@@ -573,7 +587,7 @@ repair_dir:{[root;table_name;dir]
         dt:"D"$partition_name dir;
         if[sort_partition[root;dt;table_name;sorted_tables table_name];
             -1 "  ",partition_name[dir],"/",string[table_name],": rewritten in ",(", " sv string key sorted_tables table_name)," order, rows numbered"]];
-    absent}
+    absent,bulked table_name}
 
 / What is still wrong, read back from disk rather than taken from what the
 / repair says it did: every declared table must hold a .d that names every
@@ -644,6 +658,8 @@ if[need_write;
     @[take_root;::;{[e] die "the HDB write lock is held - ",e,"\nhdb_fill: stop the writers, or run it again once they have ended"}]];
 
 retyped:0
+/ the columns dbmaint adds to a whole table first, which the pass over its directories then reports as it does its own
+bulked:declared!bulk_add[hdb_root] each declared;
 outcomes:.[{[tb;dr] repair_dir[hdb_root]'[tb;dr]};(tabs;dirs);{[e] die "repair stopped: ",e}];
 / Cast to boolean and long: `each` over an empty general list returns an
 / empty general list, and `sum` of that is () rather than 0, which would make

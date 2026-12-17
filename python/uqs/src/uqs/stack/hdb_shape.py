@@ -137,7 +137,7 @@ def listed_columns(table_dir: Path) -> list[str] | None:
     `.d` is a q symbol list written by `set`: the bytes ff 01, type 11, an
     attribute byte, four bytes q leaves 0 on disk, then each name ending in a
     NUL. Reading it is what makes a column file `.d` does not name visible: q
-    and dbmaint's add1col go by `.d`, so such a file is no column to them.
+    and fill.q's column add go by `.d`, so such a file is no column to it.
     """
     try:
         data = (table_dir / ".d").read_bytes()
@@ -162,7 +162,7 @@ def table_shape(
 
     A column is held when `.d` names it AND its file is there: q reads a
     table by its `.d`, and a name there without a file fails the query, while
-    a file `.d` does not name is invisible to q - and to dbmaint's add1col,
+    a file `.d` does not name is invisible to q - and to fill.q's column add,
     which would write declared nulls over it. Each disagreement is its own
     finding. With no readable `.d`, the files alone say (column_names).
     """

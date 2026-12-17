@@ -90,6 +90,7 @@ def test_the_query_fails_before_the_repair(drifted_hdb, q_binary, repo_root):
     assert "book/venue" in (result.stderr + result.stdout)
 
 
+@pytest.mark.needs_kx_os
 def test_the_repair_makes_the_query_run(drifted_hdb, q_binary, repo_root):
     hdb, schema = drifted_hdb
     filler = repo_root / "scripts" / "hdb" / "fill.q"
@@ -113,6 +114,7 @@ def test_the_repair_makes_the_query_run(drifted_hdb, q_binary, repo_root):
     assert "bids_old=()" in out
 
 
+@pytest.mark.needs_kx_os
 def test_the_repair_is_idempotent(drifted_hdb, q_binary, repo_root):
     """Every uqs command bootstraps, so this runs constantly. A second
     run must find nothing rather than appending a column a second time."""
@@ -142,6 +144,7 @@ exit 0
 """
 
 
+@pytest.mark.needs_kx_os
 def test_a_column_file_its_d_does_not_name_is_never_written_over(
     tmp_path: Path, q_binary, repo_root
 ):
@@ -175,6 +178,7 @@ def test_a_column_file_its_d_does_not_name_is_never_written_over(
     assert "d=,`time" in out, out
 
 
+@pytest.mark.needs_kx_os
 def test_an_empty_hdb_is_a_no_op(tmp_path: Path, q_binary, repo_root):
     """A fresh install's HDB exists and holds no partition. That is already
     whole: exit 0, say so, write nothing. It used to signal 'type in the

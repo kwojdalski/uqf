@@ -458,6 +458,11 @@
 // itself, returns before it ends and ignores the redirections (#3171).
 .qt.support.q_interpreter:{[] $[""~getenv `QCMD; "q"; getenv `QCMD]}
 
+// A suite's skip_reason (tests/lib/discovery.q) when this engine has no kx.os, the module
+// dbmaint (lib/kx-dbmaint) needs: PeachQ has it, KDB-X 5 only when installed with it.
+// @return "" when kx.os loads, else why the suite is skipped
+.qt.support.no_kx_os:{[] $[@[{use`kx.os; 1b};::;{0b}]; ""; "kx.os is not installed, so dbmaint cannot load: run under PeachQ, or KDB-X 5 or later with kx.os"]}
+
 // A twin pair's shared case table, tests/lib/<name> (#3305): a rule written in both
 // q and Python is held to one table that each side's test reads, and tests/lib/twins.tsv
 // lists the pairs. Tab-separated with a header; every field is text, with \t, \n and \r

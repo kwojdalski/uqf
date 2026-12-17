@@ -3,7 +3,7 @@
 / with a plan first, a journal before the first write, an undo, and a final
 / check (#1755).
 / .
-/ Run as (KDB-X only):
+/ Run as (KDB-X with kx.os, or PeachQ):
 /   q scripts/hdb/alter.q -hdb DIR -table T [OPERATION] [-apply] [-json]
 /   q scripts/hdb/alter.q -hdb DIR -undo JOURNAL [-apply] [-json]
 / .
@@ -17,12 +17,11 @@
 /   -attr col:p|s|g|u|none the column's attribute (its header)
 /   -map col:FROM=TO,... a symbol column's values replaced by longs through the
 /                          given one-to-one map, e.g. side:buy=1,sell=-1 (#3088).
-/                          Written and kept like a -cast; a value the map does
+/                          Written like a -cast; a value the map does
 /                          not name refuses the run, before any write. Its undo
 /                          writes the symbols back, against the HDB's own sym file
-/   -cast col:TYPE         the column's data, written to col.uqf-new beside it
-/                          and renamed over it; the original is hard-linked to
-/                          col.uqf-orig until a clean final check, then deleted.
+/   -cast col:TYPE         the column's data cast, written by dbmaint to its
+/                          staging area and moved over the column.
 /                          A compressed column is written compressed as it was,
 /                          and its attribute is kept: the plan refuses a cast
 /                          whose values no longer satisfy it (u# on values the
@@ -33,14 +32,18 @@
 / same plan is carried out. The script never asks: a person runs `uqs data
 / alter` / `check`, which show the plan and ask before -apply.
 / .
-/ WHY NOT dbmaint's OWN reordercols, renamecol, castcol, setattrcol. They walk
-/ every partition dbmaint's allpaths names and fail on the first that lacks
-/ the table, so a table a backfill wrote into a few dates cannot be changed at
-/ all, and a run that fails half way leaves the partitions changed unevenly -
-/ and a database whose partitions disagree fails every cross-date query.
-/ dbmaint (lib/kx-dbmaint, vendored, never edited) is loaded for allpaths,
-/ which follows par.txt in a segmented database, and validcolname. Everything
-/ that decides, and each write, is here, per partition that holds the table.
+/ DBMAINT DOES THE WRITING. The module (lib/kx-dbmaint, vendored, never edited) is
+/ loaded with `use` and writes each change in its crash-safe order: reorderCols
+/ and renameCol for -reorder and -rename, setAttr and rmAttr for -attr, fnCol
+/ for -cast and -map, and `plan` for the preflight. It needs kx.os, which a
+/ KDB-X without it lacks: the script then refuses, saying what to install.
+/ What stays here is what dbmaint has no notion of: the consistency check, the
+/ journal and its undo, the HDB write lock, the -map value mapping, and the
+/ partition-by-partition walk - a table a backfill wrote into a few dates is
+/ changed in just those, one partition at a time, so a run that stops part way
+/ resumes. dbmaint's reorderCols and renameCol take every partition of a
+/ root and fail on one that lacks the table, so each is handed a root holding
+/ one symlink, to the partition it is changing.
 / .
 / CONSISTENCY FIRST. Every partition holding the table must agree on its
 / columns, their order and their types (attributes aside), or the run is
@@ -76,7 +79,10 @@
 / .
 / NOT HERE: deleting columns or tables (bar a -fill's undo), re-enumerating symbols (a -cast to or
 / from symbol is refused), the end-of-day and backfill checks, and reloading
-/ readers - the uqs front end does the last two.
+/ readers - the uqs front end does the last two. A -rename killed between
+/ dbmaint's own steps leaves the new name beside the old in one partition:
+/ the next run stops on dbmaint's EEXIST naming it - delete the new file there
+/ (it is a hard link of the old) and run again.
 / .
 / -journal PATH names the journal a new run writes (default: a timestamped
 / file in <hdb>.uqf-alter/); `uqs` passes the one its dry run showed.
@@ -171,14 +177,19 @@ op:$[count chosen; first chosen; `check];
 arg:$[op in `check`fill; ""; opt_text op];
 if[(op in `reorder`rename`attr`cast`map`undo) and 0=count arg; refuse "a ",string[op]," needs a value"];
 
-/ dbmaint.q, found from this script's own path, as hdb/fill.q finds
-/ it: scripts/gates/ is two levels below the tree holding lib/ in a checkout, a
-/ release, and the temporary directory `uqs data alter --attach` copies
-/ both into on a stack's host.
+/ The dbmaint module, loaded by name from lib/kx-dbmaint beside this script's
+/ own path (a checkout, a release, and the temporary directory `uqs data alter
+/ --attach` copies both into on a stack's host): `use` on a path is not
+/ portable, so the directory is put on the module search path. It needs kx.os;
+/ refused here, whole, when the engine has none. Its log goes to stderr.
 script_dir:{[f] $[0=count i:where "/"=f; ""; (1+last i)#f]} string .z.f;
-dbmaint_file:hsym `$script_dir,"../../lib/kx-dbmaint/dbmaint.q";
-if[()~key dbmaint_file; refuse "no dbmaint.q at ",1_string dbmaint_file];
-load_file 1_string dbmaint_file;
+dbmaint_dir:script_dir,"../../lib/kx-dbmaint";
+if[()~key hsym `$dbmaint_dir,"/dbmaint.q"; refuse "no dbmaint.q at ",dbmaint_dir];
+if[not @[{use`kx.os; 1b};::;{0b}];
+    refuse "dbmaint needs the kx.os module: install KDB-X 5 or later with kx.os, or run under PeachQ"];
+.Q.m.SP,:enlist dbmaint_dir;
+dbmaint:use`dbmaint;
+dbmaint.setLogger `info`warn`error!({[x]};{[x] -2 x;};{[x] -2 x;});
 
 / ------------------------------------------------------------- write lock
 
@@ -228,25 +239,16 @@ has_d:{[dir] present ` sv dir,`.d}
 / A file in a table directory.
 in_dir:{[dir;name] ` sv dir,name}
 
-/ The directories holding a table's partitions, as allpaths names them, but
-/ with each segment par.txt names relatively read against the HDB root, as q
-/ reads it: allpaths hsyms it as it stands, so against the working directory,
-/ and found no partition from anywhere else (OPSSCR3-2; layout.q and sort_lib's
-/ segment_copies read a segment the same way).
-/ @param root the HDB root, a file symbol
+/ Every date partition's directory for a table, oldest first, following par.txt
+/ (a segment named relatively is read against the HDB root, as q reads it). The
+/ directory need not exist.
 / @param t the table
-/ @return the table directories, which need not exist
-rooted_paths:{[root;t]
-    pt:` sv root,`par.txt;
-    if[()~key pt; :allpaths[root;t]];
-    segs:{[root;s] hsym `$$["/"=first s; s; (1_string root),"/",s]}[root] each l where 0<count each l:trim read0 pt;
-    raze allpaths[;t] each segs}
-
-/ Every date partition's directory for a table, oldest first, following
-/ par.txt. The directory need not exist.
+/ @return the table directories
 table_dirs:{[t]
-    ds:rooted_paths[hdb;t];
-    ds:ds where date_shaped each partition_of each ds;
+    pt:` sv hdb,`par.txt;
+    segs:$[()~key pt; enlist hdb;
+        {[s] hsym `$$["/"=first s; s; (1_string hdb),"/",s]} each l where 0<count each l:trim read0 pt];
+    ds:raze {[t;seg] ` sv/:seg,/:(k where date_shaped each string k:key seg),\:t}[t] each segs;
     ds iasc partition_of each ds}
 
 / A column's type as one character: q's type letter, "s" for a symbol or an
@@ -355,8 +357,7 @@ new_value:`;
 reorder_to:`symbol$();
 if[op~`reorder; reorder_to:`$"," vs arg];
 if[op~`rename;
-    p:pair[arg;"rename"]; target_col:p 0; new_value:`$p 1;
-    if[not validcolname new_value; refuse string[new_value]," is not a valid column name"]];
+    p:pair[arg;"rename"]; target_col:p 0; new_value:`$p 1];
 if[op~`attr;
     p:pair[arg;"attr"]; target_col:p 0; new_value:`$p 1;
     if[not new_value in `p`s`g`u`none; refuse "an attribute is p, s, g, u or none, not ",p 1];
@@ -443,6 +444,8 @@ if[(op~`rename) and not undoing or resumed;
     / and a renamed column would then be one no other path accepts (#3305)
     if[not (first[string new_value] in .Q.a) and all string[new_value] in .Q.a,.Q.n,"_";
         refuse string[new_value]," is not lower_snake_case: a column starts with a letter and holds only lower-case letters, digits and underscores"];
+    / dbmaint lets `i` through; q's own row-number column, it shadows the stored one in a select
+    if[new_value~`i; refuse "i is q's row-number column: queries would read the row numbers, not the column"];
     / a partition name is the column q adds to every partitioned table: a stored
     / column of that name is shadowed by it (TWINS-8; uqs.model.qnames' rule)
     if[new_value in `date`month`year`int;
@@ -598,27 +601,14 @@ if[op~`fill;
 / ------------------------------------------------------- the per-partition state
 
 / Where a partition stands against the operation: `source (not yet changed),
-/ `target (changed), `partial (a -rename stopped part way: some of the
-/ column's files - c, c#, c## - moved and some not, or all moved and its .d not
-/ yet written), or `other (neither: it disagrees with the run).
+/ `target (changed), or `other (neither: it disagrees with the run).
 / @param tgt the target shape
 / @param d the table directory
-/ The suffixes of a column's files: the column, and the # and ## files a
-/ nested one keeps beside it.
-suffixes:{[d;c] sx:("";"#";"##"); sx where present each in_dir[d;] each `$string[c],/:sx}
 
 state_of:{[tgt;d]
     s:shape_of d;
     $[op~`attr;
         $[not s~source_shape; `other; new_value~col_attr[d;target_col]; `target; `source];
-      op~`rename;
-        $[s~source_shape; `source; s~tgt; `target;
-          (0<count suffixes[d;new_value]) and (0<count suffixes[d;target_col]) or target_col in s`cols; `partial; `other];
-      op in `cast`map;
-        $[s~tgt; `target;
-          not s~source_shape; `other;
-          any present each in_dir[d;] each `$string[target_col],/:(".uqf-orig";".uqf-new"); `partial;
-          `source];
       s~source_shape; `source;
       s~tgt; `target;
       `other]}
@@ -663,35 +653,31 @@ if[undoing and count since:holding where (not mine) and not shapes~\:source_shap
         ", so undoing it would leave the partitions disagreeing: ",(", " sv partition_of each since)," (",describe_shape[first shapes holding?since],
         ") - change them back to the source shape first, or leave the run done"];
 
-/ The files one partition's step writes, renames or deletes, as text.
-/ @param st the partition's state
+/ What one partition's step does, as text.
 step_of:{[st]
     c:string target_col;
     $[op~`reorder; enlist "write .d";
-      op~`rename; $[st~`partial; ("rename ",c,"'s files still under that name -> ",string new_value;"write .d");
-                    ("rename ",c," -> ",string new_value;"write .d")];
+      op~`rename; ("rename ",c," -> ",string new_value;"write .d");
       op~`attr; enlist "set ",c,"'s attribute to ",$[null new_value; "none"; string new_value];
-      op~`cast; ("write ",c,".uqf-new as ",cast_to;"link ",c," -> ",c,".uqf-orig";"rename ",c,".uqf-new -> ",c);
-      op~`map; ("write ",c,".uqf-new as long";"link ",c," -> ",c,".uqf-orig";"rename ",c,".uqf-new -> ",c);
+      op~`cast; enlist "rewrite ",c," as ",cast_to;
+      op~`map; enlist "rewrite ",c," as long";
       ()]}
 
 / The undo of one partition, as text: what -undo would do there.
-undo_step_of:{[d;st]
+undo_step_of:{[st]
     c:string target_col;
     $[st~`source; ();
       op~`reorder; enlist "write .d as before";
       op~`rename; ("rename ",string[new_value]," -> ",c;"write .d as before");
       op~`attr; enlist "set ",c,"'s attribute back";
-      op~`cast; $[present in_dir[d;`$c,".uqf-orig"]; enlist "rename ",c,".uqf-orig -> ",c;
-                  enlist "cast ",c," back to ",source_shape[`types] source_shape[`cols]?target_col];
-      op~`map; $[present in_dir[d;`$c,".uqf-orig"]; enlist "rename ",c,".uqf-orig -> ",c;
-                 enlist "map ",c," back to its symbols"];
+      op~`cast; enlist "cast ",c," back to ",source_shape[`types] source_shape[`cols]?target_col;
+      op~`map; enlist "map ",c," back to its symbols";
       ()]}
 
 todo:$[undoing; holding where mine and not states=`source; holding where not states=`target];
 todo_states:states holding?todo;
 skipped_done:$[undoing; (); holding where states=`target];
-steps:$[undoing; undo_step_of'[todo;todo_states]; step_of each todo_states];
+steps:$[undoing; undo_step_of each todo_states; step_of each todo_states];
 note[`steps;{[d;a] `partition`actions!(partition_of d;a)}'[todo;steps]];
 note[`partitions_touched;partition_of each todo];
 note[`partitions_already_done;partition_of each skipped_done];
@@ -747,6 +733,43 @@ if[(op~`attr) and (not undoing) and not null new_value;
     bad:todo where not {[a;f] .[{[a;f] a#get f; 1b};(a;f);{[e] 0b}]}[new_value] each in_dir[;target_col] each todo;
     if[count bad; refuse "the data in ",(", " sv partition_of each bad)," does not satisfy `",string[new_value],"#"]];
 
+/ A column cast to a type, its attribute kept (the cast alone drops it).
+/ @param to the type letter
+/ @return a function of the column
+cast_fn:{[to;x] w:to$x; a:attr x; $[null a; w; a#w]}
+
+/ The dbmaint call that changes one partition, or puts it back: (function; arguments).
+/ @param d the table directory
+/ @param root the root dbmaint's reorderCols and renameCol are handed
+/ @param back whether it is the undo
+call_of:{[d;root;back]
+    c:target_col;
+    dt:"D"$partition_of d;
+    $[op~`reorder; (`reorderCols;(root;tbl;$[back; `$entry_of[d]`d; reorder_to]));
+      op~`rename; (`renameCol;(root;tbl),$[back; (new_value;c); (c;new_value)]);
+      op~`attr; [a:$[back; `$entry_of[d][`attrs] (`$entry_of[d]`d)?c; new_value];
+                 $[null a; (`rmAttr;(hdb;tbl;c;dt)); (`setAttr;(hdb;tbl;c;a;dt))]];
+      op~`cast; (`fnCol;(hdb;tbl;c;cast_fn[$[back; source_shape[`types] source_shape[`cols]?c; cast_to]];dt));
+      (`fnCol;(hdb;tbl;c;$[back; {[m;x] m x}[map_to!map_from]; {[m;x] m sym `long$x}[map_from!map_to]];dt))]}
+
+/ Run a function over a root holding only one partition, as a symlink to it: dbmaint's
+/ reorderCols and renameCol take every partition of a root and fail on one that lacks
+/ the table, which a backfilled table is missing from.
+/ @param d the table directory
+/ @param f a function of the root
+alone:{[d;f]
+    v:first system "mktemp -d";
+    system "ln -s ",shell_word[1_string first ` vs d]," ",shell_word v,"/",partition_of d;
+    r:@[{(`ok;x y)}[f];hsym `$v;{(`err;x)}];
+    system "rm -rf ",shell_word v;
+    if[`err~first r; 'r 1];
+    r 1}
+
+/ dbmaint's own preflight, over what it is about to change: a conflict it finds refuses the run before any write.
+if[(not undoing) and count todo;
+    conflicts:raze {[d] r:alone[d;{[d;root] c:call_of[d;root;0b]; dbmaint.plan[c 0;c 1]}[d]]; r where `conflict=r`status} each todo;
+    if[count conflicts; refuse "dbmaint refuses it: ",first conflicts`detail]];
+
 if[0=count todo;
     note[`status;"planned"];
     say "nothing to do";
@@ -799,81 +822,12 @@ tick:{[]
 / The journal's entry for a partition.
 entry_of:{[d] journalled journal_parts?part_sym d}
 
-/ Rename a column's files, every one of them.
-rename_files:{[d;from;to]
-    {[d;from;to;sx] move[in_dir[d;`$string[from],sx];in_dir[d;`$string[to],sx]]}[d;from;to] each suffixes[d;from];}
-
-/ Write a column's value: to name.uqf-new, then renamed over the column. The
-/ original stays reachable as name.uqf-orig (a hard link) until it is dropped.
-/ @param keep whether to keep the original as .uqf-orig
-replace_col:{[d;c;v;keep]
-    f:in_dir[d;c];
-    fresh:in_dir[d;`$string[c],".uqf-new"];
-    orig:in_dir[d;`$string[c],".uqf-orig"];
-    / compressed as the column was: -21! is empty for a file written plain
-    z:-21!f;
-    $[count z; (fresh;z`logicalBlockSize;z`algorithm;z`zipLevel) set v; .[fresh;();:;v]];
-    if[keep;
-        if[present orig; hdel orig];
-        system "ln ",shell_path[f]," ",shell_path orig];
-    move[fresh;f];}
-
-/ One partition's -map, forwards: the symbols read, the longs written, the original kept.
-map_forward:{[d] replace_col[d;target_col;(map_from!map_to) map_symbols in_dir[d;target_col];1b]}
-
-/ One partition, forwards.
-forward:{[d]
-    c:target_col;
-    if[op~`reorder; @[d;`.d;:;reorder_to]];
-    if[op~`rename;
-        / a partial one too: whichever of c, c# and c## the stopped run did not move (OPSSCR3-6)
-        rename_files[d;c;new_value];
-        dc:get in_dir[d;`.d];
-        @[d;`.d;:;@[dc;where dc=c;:;new_value]]];
-    if[op~`attr; @[d;c;new_value#]];
-    if[op~`cast;
-        v:get in_dir[d;c];
-        a:attr v;
-        w:cast_to$v;
-        if[not null a; w:a#w];
-        replace_col[d;c;w;1b]];
-    if[op~`map; map_forward[d]];
+/ One partition, forwards or back, through dbmaint.
+step:{[back;d]
+    alone[d;{[d;back;root] c:call_of[d;root;back]; dbmaint[c 0] . c 1}[d;back]];
     tick[];}
 
-/ One partition's -map, backwards: the kept original moved back, or - once it is gone - the
-/ symbols written again from the longs, against the HDB's own sym file (every one is in it).
-map_backward:{[d]
-    c:target_col;
-    orig:in_dir[d;`$string[c],".uqf-orig"];
-    stale:in_dir[d;`$string[c],".uqf-new"];
-    if[present stale; hdel stale];
-    $[present orig; move[orig;in_dir[d;c]];
-      replace_col[d;c;`sym$(map_to!map_from) get in_dir[d;c];0b]]}
-
-/ One partition, backwards, from its journal entry.
-backward:{[d]
-    e:entry_of d;
-    c:target_col;
-    was_d:`$e`d;
-    if[op~`reorder; @[d;`.d;:;was_d]];
-    if[op~`rename;
-        rename_files[d;new_value;c];
-        @[d;`.d;:;was_d]];
-    if[op~`attr; @[d;c;(`$e[`attrs] was_d?c)#]];
-    if[op~`cast;
-        orig:in_dir[d;`$string[c],".uqf-orig"];
-        stale:in_dir[d;`$string[c],".uqf-new"];
-        if[present stale; hdel stale];
-        $[present orig; move[orig;in_dir[d;c]];
-          [back:source_shape[`types] source_shape[`cols]?c;
-           a:`$e[`attrs] was_d?c;
-           w:back$get in_dir[d;c];
-           if[not null a; w:a#w];
-           replace_col[d;c;w;0b]]]];
-    if[op~`map; map_backward[d]];
-    tick[];}
-
-.[{[ds] $[undoing; backward each ds; forward each ds]};enlist todo;
+.[{[ds] step[undoing] each ds};enlist todo;
     {[e] fail "the run stopped part way (",e,"): the journal ",(1_string journal_path)," holds what an undo needs (uqs data alter --undo JOURNAL)"}];
 
 / ---------------------------------------------------------------- final check
@@ -893,8 +847,6 @@ problems:{[]
             want:$[undoing; `$e[`attrs] (`$e`d)?target_col; new_value];
             $[want~col_attr[d;target_col]; "";
               partition_of[d],": ",string[target_col],"'s attribute is `",string col_attr[d;target_col]]} each hold];
-    if[op in `cast`map;
-        bad:bad,{[d] $[present in_dir[d;`$string[target_col],".uqf-new"]; partition_of[d],": a stray ",string[target_col],".uqf-new"; ""]} each hold];
     bad where 0<count each bad}
 
 found:problems[];
@@ -903,12 +855,6 @@ if[count found;
     journal[`status]:$[undoing; "undo-failed"; "failed"];
     write_json[journal_path;journal];
     fail "final check:\n  ","\n  " sv found];
-
-/ A clean forward -cast drops the originals it kept: the run is complete.
-if[(op in `cast`map) and not undoing;
-    / and those the interrupted run changed before it stopped
-    origs:{[d] in_dir[d;`$string[target_col],".uqf-orig"]} each todo,skipped_done;
-    hdel each origs where present each origs];
 
 journal[`status]:$[undoing; "undone"; "completed"];
 journal[`finished]:string .z.p;

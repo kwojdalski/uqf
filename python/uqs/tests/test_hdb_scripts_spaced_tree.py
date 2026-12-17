@@ -50,6 +50,7 @@ def test_the_sort_order_report_loads_its_library_from_a_spaced_tree(spaced, tmp_
     assert "nyi" not in out and out.rstrip().endswith("DONE"), out
 
 
+@pytest.mark.needs_kx_os
 def test_the_migration_loads_src_etl_from_a_spaced_tree(spaced, tmp_path, q_binary):
     (tmp_path / "hdb").mkdir()
     (tmp_path / "schema.q").write_text("trade:([] time:`timestamp$(); sym:`symbol$())\n")
