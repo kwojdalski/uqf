@@ -94,14 +94,14 @@
     .qt.qpipe.job.flow_segment_stats.fresh[];
     tr:.qt.qpipe.job.flow_segment_stats.trades[];
     .qt.qpipe.job.flow_segment_stats.feed .qt.qpipe.job.flow_segment_stats.live[tr;(count tr)#1b;0D00:00:10];
-    .qpipe.job.flow_segment_stats.close_ready 2026.09.17D10:05:59;
-    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_stats.sent;0;"10:00's interval is open until a minute after it ends"];
-    .qpipe.job.flow_segment_stats.close_ready 2026.09.17D10:06:00;
+    .qpipe.job.flow_segment_stats.close_ready 2026.09.17D10:07:59;
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_stats.sent;0;"10:00's interval is open until three minutes after it ends"];
+    .qpipe.job.flow_segment_stats.close_ready 2026.09.17D10:08:00;
     p:.qt.qpipe.job.flow_segment_stats.published[];
     .qunit.assertEquals[distinct p`bar_start;enlist 2026.09.17D10:00:00;"10:00's cells, not yet 10:05's"];
     .qunit.assertEquals[p`notional;4 4f;"two of segment 0 on venue a (1 and 3), one of segment 1 on b"];
     .qunit.assertEquals[p`share;0.5 0.5;"each half the interval's notional"];
-    .qpipe.job.flow_segment_stats.close_ready 2026.09.17D10:06:01;
+    .qpipe.job.flow_segment_stats.close_ready 2026.09.17D10:08:01;
     .qunit.assertEquals[count .qt.qpipe.job.flow_segment_stats.sent;1;"and never again"]};
 
 .qt.qpipe.job.flow_segment_stats.test_only_a_complete_row_counts:{[t]
@@ -118,11 +118,21 @@
 .qt.qpipe.job.flow_segment_stats.test_a_row_past_the_lateness_is_dropped:{[t]
     .qt.qpipe.job.flow_segment_stats.fresh[];
     tr:1#.qt.qpipe.job.flow_segment_stats.trades[];
-    / stamped 10:06:05, past 10:00's end plus a minute
-    .qt.qpipe.job.flow_segment_stats.feed .qt.qpipe.job.flow_segment_stats.live[tr;enlist 1b;0D00:06];
+    / stamped 10:09:05, past 10:00's end plus three minutes
+    .qt.qpipe.job.flow_segment_stats.feed .qt.qpipe.job.flow_segment_stats.live[tr;enlist 1b;0D00:09];
     .qpipe.job.flow_segment_stats.on_endofday 2026.09.17;
     .qunit.assertEquals[count .qt.qpipe.job.flow_segment_stats.sent;0;"nothing published"];
     .qunit.assertEquals[exec reason from .qpipe.job.flow_segment_stats.dropped;enlist `late;"the row is in the dropped ledger"]};
+
+/ X3: a trade of an interval's last second has its row complete after the demo grid's two-minute horizon, a minute and more past the
+/ interval's end: it amends the interval, as the twin counts it.
+.qt.qpipe.job.flow_segment_stats.test_a_trade_of_the_last_second_is_counted_when_its_two_minute_horizon_lands:{[t]
+    .qt.qpipe.job.flow_segment_stats.fresh[];
+    tr:1#.qt.qpipe.job.flow_segment_stats.trades[];
+    tr:update source_time:2026.09.17D10:04:59 from tr;
+    .qt.qpipe.job.flow_segment_stats.feed .qt.qpipe.job.flow_segment_stats.live[tr;enlist 1b;.qf.demo.flow_horizons 3];
+    .qpipe.job.flow_segment_stats.close_ready 2026.09.17D10:08:00;
+    .qunit.assertEquals[(count .qpipe.job.flow_segment_stats.dropped;sum .qt.qpipe.job.flow_segment_stats.published[]`entities);(0;1j);"counted, not dropped as late"]};
 
 / The rule a twin is held to, on more than the example: the shipped segmentation's demo assignment (180 trades over a day), fed live as
 / complete rows and re-derived from flow_segment - the same cells, row for row.
@@ -149,7 +159,7 @@
     .qunit.assertEquals[count .qt.qpipe.job.flow_segment_stats.sent;0;"the 23:55 interval is still open: its lateness has not passed"];
     .qpipe.job.flow_segment_stats.on_batch[`flow_segment_live;1_live];
     .qunit.assertEquals[count .qpipe.job.flow_segment_stats.dropped;0;"a row stamped after the roll amends its interval"];
-    .qpipe.job.flow_segment_stats.close_ready 2026.09.18D00:01:00;
+    .qpipe.job.flow_segment_stats.close_ready 2026.09.18D00:03:00;
     p:.qt.qpipe.job.flow_segment_stats.published[];
     twin:.qetl.transform.apply[`flow_segment_stats_twin;enlist[`segment_rows]!enlist .qpipe.transform.segment_cells.reads#r];
     .qunit.assertEquals[sum p`entities;count r;"every trade of the interval, as the twin counts them"];

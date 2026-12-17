@@ -19,7 +19,7 @@
 .qt.qf.px.daycount.test_year_frac_dispatch30e360:{[t] .qt.support.assertApprox[.qf.px.year_frac[`30e360;2024.01.01;2025.01.01];.qf.px.dcf_30e_360[2024.01.01;2025.01.01];1e-9;"year_frac dispatches to dcf_30e_360"]};
 .qt.qf.px.daycount.test_year_frac_rejects_unknown_convention:{[t]
     wrapper:{[dates] .qf.px.year_frac[`bogus;dates 0;dates 1]};
-    .qunit.assertError[wrapper;(2024.01.01;2025.01.01);"unknown convention symbol should error"]};
+    .qunit.assertThrows[wrapper;(2024.01.01;2025.01.01);"*unknown convention*";"unknown convention symbol should error"]};
 
 / Timestamps subtracted to nanoseconds: a half year read as 4.344e+13 (#2559).
 .qt.qf.px.daycount.test_timestamps_count_as_their_dates:{[t]

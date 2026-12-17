@@ -504,6 +504,7 @@ def test_json_without_yes_apply_is_refused(calls, monkeypatch):
     assert [c["apply"] for c in calls] == [False]
 
 
+@pytest.mark.needs_kx_os
 def test_the_sample_is_an_hdb_data_alter_can_rehearse_on(hdbs, tmp_path):
     """Criterion 8: the point of a sample - a migration rehearsed on it."""
     from uqs.stack import hdb_alter

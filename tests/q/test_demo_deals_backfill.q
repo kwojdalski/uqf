@@ -1252,8 +1252,8 @@
     .qunit.assertEquals[r;`EURUSD;"the declared partition is what coverage will be recorded under"]};
 
 .qt.qpipe.job.demo_deals_backfill.test_a_non_symbol_partition_is_refused:{[t]
-    .qunit.assertError[{.qetl.job.bounded.define[`bad_slice;x]};
-        `source`outputs`width`transform`partition!(`demo_deals;enlist `demo_deals;1D;`demo_deals_passthrough;"EURUSD");
+    .qunit.assertThrows[{.qetl.job.bounded.define[`bad_slice;x]};
+        `source`outputs`width`transform`partition!(`demo_deals;enlist `demo_deals;1D;`demo_deals_passthrough;"EURUSD");"*partition must be a symbol*";
         "a string partition would be recorded as a char vector and match no read"]};
 
 / Redefining the SAME worker must stay legal - the shell's define is called

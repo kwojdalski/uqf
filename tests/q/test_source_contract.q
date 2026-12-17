@@ -80,7 +80,7 @@
 / early validation would force declaration order; a declaration is one
 / literal with no such problem.
 .qt.qetl.source.test_a_missing_declaration_is_refused_at_registration:{[t]
-    .qunit.assertError[{.qetl.source.define[`t;x]};(enlist `source)#.qt.qetl.source.decl[];"an incomplete declaration fails at registration, not at first use"]};
+    .qunit.assertThrows[{.qetl.source.define[`t;x]};(enlist `source)#.qt.qetl.source.decl[];"*is missing declaration*";"an incomplete declaration fails at registration, not at first use"]};
 
 / #1092: where rows go is the worker's dataset, so a source naming a
 / destination is refused rather than read as a second answer.
@@ -104,7 +104,7 @@
 / concatenation - the injection path source_contract.q exists to refuse.
 .qt.qetl.source.test_a_string_query_is_refused:{[t]
     bad:@[.qt.qetl.source.decl[];`query;:;"select from ext"];
-    .qunit.assertError[{.qetl.source.define[`t;x]};bad;"a string query implies concatenation, which is forbidden"]};
+    .qunit.assertThrows[{.qetl.source.define[`t;x]};bad;"*query must be a function*";"a string query implies concatenation, which is forbidden"]};
 
 / Every source must be exercisable with no driver at all.
 .qt.qetl.source.test_a_source_without_a_fixture_is_refused:{[t]
@@ -135,13 +135,13 @@
 
 .qt.qetl.source.test_a_time_zone_must_be_a_single_symbol:{[t]
     bad:@[.qt.qetl.source.decl[];`tz;:;"Europe/London"];
-    .qunit.assertError[{.qetl.source.define[`t;x]};bad;"a string zone would silently fail the zone-table lookup"]};
+    .qunit.assertThrows[{.qetl.source.define[`t;x]};bad;"*tz must be a single symbol*";"a string zone would silently fail the zone-table lookup"]};
 
 / The window is taken on time_column, so a time_column outside `columns` is
 / never type-checked by validate and only surfaces at fetch time, mid-run.
 .qt.qetl.source.test_a_time_field_outside_the_declared_fields_is_refused:{[t]
     bad:@[.qt.qetl.source.decl[];`time_column;:;`nosuch];
-    .qunit.assertError[{.qetl.source.define[`t;x]};bad;"a typo in time_column must fail at registration, not two layers down"]};
+    .qunit.assertThrows[{.qetl.source.define[`t;x]};bad;"*is not one of its declared columns*";"a typo in time_column must fail at registration, not two layers down"]};
 
 / q's datetime (`z`) is a FLOAT count of days, so z->p rounding loses
 / sub-second precision silently: measured, 999 of 1000 nanosecond-spaced
@@ -294,7 +294,7 @@
     .qunit.assertError[{.qetl.source.define[`t;x]};@[.qt.qetl.source.decl[];`row_key;:;`ts`nosuch];"one bad column in a composite key is still a bad key"]};
 
 .qt.qetl.source.test_a_non_symbol_key_is_refused:{[t]
-    .qunit.assertError[{.qetl.source.define[`t;x]};@[.qt.qetl.source.decl[];`row_key;:;"ts"];"a key must name columns, not be a string"]};
+    .qunit.assertThrows[{.qetl.source.define[`t;x]};@[.qt.qetl.source.decl[];`row_key;:;"ts"];"*row_key must be a symbol*";"a key must name columns, not be a string"]};
 
 .qt.qetl.source.test_the_demo_source_declares_its_key:{[t]
     .qunit.assertEquals[.qetl.source.row_key `demo_deals;enlist `deal_id;"the natural key for a deal-shaped source"]};
@@ -469,6 +469,12 @@
     {f:.qt.qetl.source.settings_file[enlist "demo_deals,odbc,DRIVER=x;",x,"=fake_s3cret,"];
      .qunit.assertThrows[.qetl.source.read_settings;f;"*holds a secret inline*";x," written inline is refused"]} each ("client_secret";"PRIV_KEY_FILE_PWD";"Auth_AccessToken");
     .qunit.assertEquals[.qetl.source.inline_secret[`odbc;"DRIVER=x;client_secret={secret}"];0b;"its {secret} placeholder is not"]};
+
+/ X13/X14: a URL password holding "@" is masked whole; a key-file path is not a secret.
+.qt.qetl.source.test_a_url_password_with_an_at_sign_is_masked_whole_and_a_key_path_is_not_a_secret:{[t]
+    c:"https://user:s3cr@t@example.com/feed.csv";
+    .qunit.assertEquals[.qetl.source.redact["fetch failed: ",c;c];"fetch failed: https://user:<redacted>@example.com/feed.csv";"the whole password, not its head"];
+    .qunit.assertEquals[.qetl.source.inline_secret[`odbc;"DRIVER=x;PWD={secret};SSLKEY=/etc/ssl/client-key.pem"];0b;"a key path is configuration"]};
 
 .qt.qetl.source.test_a_refusal_names_the_rows_own_line_past_blank_lines:{[t]
     / The bad row is line 5 of the file, after two blank lines. Numbered from

@@ -96,14 +96,15 @@ are listed, not accepted, in `lib/.vendored/<tree>.drift.tsv`.
   here: it needs a Python bridge (PyKX or embedPy) that PeachQ does not support.
   Vendored for reference only, at the repo owner's explicit choice.
 - `lib/kx-dbmaint/`, vendored from
-  [KxSystems/kdb](https://github.com/KxSystems/kdb) (`utils/dbmaint.q` and its
-  `dbmaint.md`) at commit `1daebf7`, distributed under the Apache License 2.0
-  (full text at `lib/kx-dbmaint/LICENSE-kx-kdb`) - permissive and fine to
-  combine with this repository's MIT code; Apache 2.0 asks that its licence
-  travel with redistributed copies, and release artifacts carry it explicitly
-  (the one part of `lib/` they include). KX's partitioned-database maintenance
-  utility, loaded by `scripts/hdb/fill.q` for `uqs data check --apply`;
-  provenance in `lib/kx-dbmaint/NOTICE.md`. Distinct from the unmodified fixture
+  [KxSystems/dbmaint](https://github.com/KxSystems/dbmaint) (`dbmaint.q` and its
+  `docs/reference.md`) at tag `4.0.0`, commit `45ceda1`, distributed under the
+  Apache License 2.0 (full text at `lib/kx-dbmaint/LICENSE-kx-kdb`) - permissive
+  and fine to combine with this repository's MIT code; Apache 2.0 asks that its
+  licence travel with redistributed copies, and release artifacts carry it
+  explicitly (the one part of `lib/` they include). KX's database maintenance
+  module, loaded by `scripts/hdb/fill.q` for `uqs data check --apply` and by
+  `scripts/hdb/alter.q` for `uqs data alter`; it needs the `kx.os` module.
+  Provenance in `lib/kx-dbmaint/NOTICE.md`. Distinct from the unmodified fixture
   copy inside `lib/torq`, which nothing here uses.
 - `lib/torq-finance-starter-pack/`, vendored from
   [DataIntellectTech/TorQ-Finance-Starter-Pack](https://github.com/DataIntellectTech/TorQ-Finance-Starter-Pack)

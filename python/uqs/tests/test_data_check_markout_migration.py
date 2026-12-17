@@ -129,6 +129,7 @@ def test_check_reports_the_missing_config_id_and_changes_nothing(runtime, monkey
     assert not status.exists(), "a check records no snapshot"
 
 
+@pytest.mark.needs_kx_os
 def test_apply_folds_the_columns_into_legacy_snapshots_and_the_hdb_loads(
     runtime, monkeypatch, q_binary, tmp_path
 ):
@@ -178,6 +179,7 @@ def test_apply_folds_the_columns_into_legacy_snapshots_and_the_hdb_loads(
     assert named == {s["id"] for s in snaps["snapshots"]}
 
 
+@pytest.mark.needs_kx_os
 def test_a_second_apply_changes_nothing(runtime, monkeypatch):
     paths, status = runtime
     assert _uqs(monkeypatch, "data", "check", "--apply", "--yes", "--json")[0] == 0
@@ -198,6 +200,7 @@ def test_a_second_apply_changes_nothing(runtime, monkeypatch):
     assert (status / "etl_config_snapshots").read_bytes() == store
 
 
+@pytest.mark.needs_kx_os
 def test_an_additive_apply_fills_the_gaps_and_migrates_nothing(
     runtime, monkeypatch, q_binary, tmp_path
 ):

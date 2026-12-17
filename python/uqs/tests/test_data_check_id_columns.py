@@ -145,6 +145,7 @@ def test_check_names_each_id_column_stored_as_symbols_and_changes_nothing(runtim
     assert after == before, "a check writes nothing"
 
 
+@pytest.mark.needs_kx_os
 def test_apply_reads_the_same_ids_back_as_text_and_leaves_the_sym_file(
     runtime, monkeypatch, q_binary, tmp_path
 ):
@@ -161,6 +162,7 @@ def test_apply_reads_the_same_ids_back_as_text_and_leaves_the_sym_file(
     assert out.split("TYPES=")[1].splitlines()[0] == '`venue`fill_id!"sC"'
 
 
+@pytest.mark.needs_kx_os
 def test_a_second_apply_changes_nothing(runtime, monkeypatch):
     assert _uqs(monkeypatch, "data", "check", "--apply", "--yes", "--json")[0] == 0
     before = sorted(
@@ -178,6 +180,7 @@ def test_a_second_apply_changes_nothing(runtime, monkeypatch):
     assert after == before
 
 
+@pytest.mark.needs_kx_os
 def test_apply_asks_the_running_hdb_to_reload_what_it_wrote(runtime, monkeypatch):
     """X03: the whole-runtime --apply wrote tables under a running hdb1 and never told it."""
     asked: list[int] = []

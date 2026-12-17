@@ -29,6 +29,9 @@ SECRET_KEYS = (
     "key",
 )
 
+#: Keys that hold a file path although they name a key (`.qetl.source.path_keys`).
+PATH_KEYS = ("sslkey", "ssl_key", "keyfile", "key_file")
+
 #: A key whose name ENDS in one of SECRET_KEYS, ignoring case: PWD, client_secret,
 #: a driver's Auth_AccessToken (#3244). Not one that merely holds a secret word:
 #: matching anywhere in the key masked the word after write_keyed:,
@@ -68,7 +71,7 @@ _FLAG = re.compile(
 def is_secret_key(key: str) -> bool:
     """Does a setting's key hold a secret name - one of SECRET_KEYS anywhere
     in it, ignoring case? `.qetl.source.is_secret_key`."""
-    return any(word in key.lower() for word in SECRET_KEYS)
+    return key.lower() not in PATH_KEYS and any(word in key.lower() for word in SECRET_KEYS)
 
 
 def redact(text: str, *secrets: str, mask: str = "<redacted>") -> str:

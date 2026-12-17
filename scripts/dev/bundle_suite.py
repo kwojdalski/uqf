@@ -262,8 +262,6 @@ def check_load(folder: Path, q: str, timeout: float) -> str | None:
 
 def run_load(found: list[Path], q: str, timeout: float) -> int:
     """check_load over `found`, a line per bundle; 1 when any failed."""
-    # The installer has q evaluate the plant tables again (#1781): the same q.
-    os.environ["QCMD"] = q
     failed = []
     for folder in found:
         started = time.monotonic()
@@ -305,6 +303,9 @@ def main(argv: list[str] | None = None) -> int:
     q = shutil.which(args.q)
     if q is None:
         raise SystemExit(f"no q at {args.q!r}: set QCMD or put q on PATH")
+    # Every child that starts a q - the installer evaluating the plant tables (#1781), the
+    # suites - starts the one chosen here, not whatever QCMD or PATH names.
+    os.environ["QCMD"] = q
     found = find_bundles(args.bundles)
     if not found:
         print(f"no bundles under {SIDECARS.relative_to(REPO)}/ - nothing to test")

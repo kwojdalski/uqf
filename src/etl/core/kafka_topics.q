@@ -132,7 +132,7 @@
         'who,"expected a number"];
     if[t="j";
         if[num;
-            if[(v=floor v) and (abs v)<.qetl.kafka.exact_limit; :"j"$v];
+            if[(0=v-floor v) and (abs v)<.qetl.kafka.exact_limit; :"j"$v];
             'who,"expected a whole number below 2^53 - send larger identifiers as strings"];
         if[(10h=type v) and 0<count v;
             n:.qetl.coerce.to_long v;

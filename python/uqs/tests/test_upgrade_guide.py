@@ -238,6 +238,7 @@ def test_the_guide_lists_exactly_the_renames_the_schema_made():
             assert columns["side"] == "j", (table, "side is a long")
 
 
+@pytest.mark.needs_kx_os
 def test_the_guides_commands_take_an_old_hdb_to_the_new_schema(runtime, q_binary, tmp_path):
     hdb = runtime.hdb_dir
     tables = {t for t, _, _ in COMMANDS}

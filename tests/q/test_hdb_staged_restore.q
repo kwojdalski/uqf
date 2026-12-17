@@ -32,6 +32,7 @@
     (read0 hsym `$out;code)}
 
 .qt.qproc.hdbstaged.test_the_fill_restores_a_killed_writes_table_instead_of_writing_an_empty_one:{[t]
+    if[count .qt.support.no_kx_os[]; :.qunit.assertTrue[1b;"skipped: ",.qt.support.no_kx_os[]]];
     base:.qt.qproc.hdbstaged.scratch[];
     root:.qt.qproc.hdbstaged.killed[base;"hdb";`A`B`C];
     sf:base,"/schema.q";
@@ -42,6 +43,7 @@
     .qunit.assertTrue[()~key hsym `$root,".staging/old/2025.01.01/tt";"and nothing is left retired"]};
 
 .qt.qproc.hdbstaged.test_alter_fill_restores_a_killed_writes_table_instead_of_writing_an_empty_one:{[t]
+    if[count .qt.support.no_kx_os[]; :.qunit.assertTrue[1b;"skipped: ",.qt.support.no_kx_os[]]];
     if[.qetl.io.on_peachq; :.qunit.assertTrue[1b;"alter.q refuses PeachQ"]];
     base:.qt.qproc.hdbstaged.scratch[];
     root:.qt.qproc.hdbstaged.killed[base;"hdb";`A`B`C];

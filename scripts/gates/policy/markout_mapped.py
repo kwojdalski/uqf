@@ -140,7 +140,7 @@ _TOKEN = re.compile(r"\b(" + "|".join(FORBIDDEN) + r")\b")
 def _patterns(table: str) -> tuple[re.Pattern[str], ...]:
     t = r"`?(?:\.?\w+\.)*" + table + r"\b(?![\w.])"
     return (
-        re.compile(r"\bfrom\s+" + t),
+        re.compile(r"\bfrom\s+\(*\s*" + t),
         re.compile(r"[?!]\[\s*" + t),
         re.compile(r"\w+\s*:\s*(?:(?:value|get)\s+)?" + t + r"\s*(?:[;}\n)]|$)"),
         re.compile(r"\.Q\.ind\s*\[\s*`?(?:\.?\w+\.)*" + table + r"\b"),

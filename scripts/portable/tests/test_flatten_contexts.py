@@ -1148,3 +1148,9 @@ def test_a_flat_block_holding_a_view_stays_flat_on_5_0():
     """DEVSCR3-10: nesting `.a.b.w::.a.b.v+1` back as `w::v+1` defines root `w`."""
     src = "\\d .\n.a.b.v:1\n.a.b.w::.a.b.v+1\n\\d .\n"
     assert one(src, target="5.0").nested == []
+
+
+def test_a_destructuring_assignment_keeps_its_names_local():
+    """T8: `(b;k):x` assigned two locals, yet both were rewritten to the context's globals."""
+    src = "\\d .a.b\nf:{(b;k):x; b+k}\n"
+    assert converted(src).splitlines()[1] == ".a.b.f:{(b;k):x; b+k}"

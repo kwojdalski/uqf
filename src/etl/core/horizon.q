@@ -77,7 +77,7 @@
 / .
 / NO EVENT IS LOST WITHOUT A REASON, AND NONE HOLDS THE OTHERS BACK (#3149). A
 / publish seam withholds a batch by RETURNING, not throwing (a check, or the
-/ plant's contract), so publish_scored reads .qetl.metrics.total[`withheld_batches] to see
+/ plant's contract), so publish_scored reads .qetl.metrics.total_of[job;`withheld_batches] to see
 / it: a batch a check holds stays queued and is retried every tick, until
 / expire_after records it as withheld; rows the plant contract refuses cannot
 / pass on a later tick, so that event is expired at once. An event that makes
@@ -473,11 +473,11 @@
 / tick. The seam withholds by returning, not throwing, so the withheld_batches count is what tells (#3149). A publisher that throws is
 / not caught: the events stay queued for the next tick.
 / @private
-.qetl.job.stream.horizons.send:{[d;ns;out]
+.qetl.job.stream.horizons.send:{[name;d;ns;out]
     if[0=count out; :`published];
-    w0:.qetl.metrics.total[`withheld_batches];
+    w0:.qetl.metrics.total_of[name;`withheld_batches];
     (get ` sv ns,`publish)[first d`outputs;out];
-    if[w0=.qetl.metrics.total[`withheld_batches]; :`published];
+    if[w0=.qetl.metrics.total_of[name;`withheld_batches]; :`published];
     w:.qetl.job.stream.withheld_last;
     $[(w[`withheld]<w`rows) or w`named; `published; w[`reason] like "plant contract*"; `refused; `held]}
 
@@ -492,7 +492,7 @@
     {[name;d;ns;events;i]
         r:.qetl.job.stream.horizons.try_score[name;d;ns;events enlist i];
         if[not first r; .qetl.job.stream.horizons.log_failed[name;last r]; :`failed];
-        .qetl.job.stream.horizons.send[d;ns;last r]}[name;d;ns;events] each til count events}
+        .qetl.job.stream.horizons.send[name;d;ns;last r]}[name;d;ns;events] each til count events}
 
 / Private: score the events on the reference held and publish the rows, saying per event what became of it:
 / `published, `failed (the transform threw on it), `refused or `held (see send). One event that makes the transform throw,
@@ -505,7 +505,7 @@
 / @private
 .qetl.job.stream.horizons.publish_scored:{[name;d;ns;events;now;retry]
     r:.qetl.job.stream.horizons.try_score[name;d;ns;events];
-    s:$[first r; .qetl.job.stream.horizons.send[d;ns;last r]; `failed];
+    s:$[first r; .qetl.job.stream.horizons.send[name;d;ns;last r]; `failed];
     one:1=count events;
     if[retry and one and not first r; 'last r];
     if[one and not first r; .qetl.job.stream.horizons.log_failed[name;last r]];

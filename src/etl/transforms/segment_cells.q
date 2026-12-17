@@ -26,8 +26,9 @@
 .qpipe.transform.segment_cells.width:0D00:05
 
 / How long after an interval's end a complete row may still arrive and amend it: a trade's row is complete when its last horizon has
-/ passed (crypto_trade_markout's wait is seconds), so a minute is ample; a later row is dropped and logged by the bars kind.
-.qpipe.transform.segment_cells.lateness:0D00:01
+/ passed, and the demo grid's is two minutes (.qf.demo.flow_horizons), so a trade of an interval's last second arrives two minutes
+/ after the interval's end; a minute more is the plant's slack. A later row is dropped and logged by the bars kind.
+.qpipe.transform.segment_cells.lateness:0D00:03
 
 / The columns a cell is computed from, besides bar_start: flow_segment's, which flow_segment_live's carry too.
 .qpipe.transform.segment_cells.reads:`source_time`venue`sym`segment`label`confidence`n_trades`notional`curve_end`curve_peak`curve_retain`model_id`config_id

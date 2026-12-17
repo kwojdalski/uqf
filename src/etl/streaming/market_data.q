@@ -45,7 +45,7 @@
     (u!.qf.px.is_ccy_pair each u) syms}
 
 / One venue's ladder, as the plant contract takes it: each side's prices and sizes float vectors, and a level priced exactly
-/ 0 - how a feed says a level is gone - dropped. A withdrawn side arrives as a generic empty list and a size as an integer, which
+/ 0, or sized exactly 0 - how a feed says a level is gone - dropped. A withdrawn side arrives as a generic empty list and a size as an integer, which
 / the contract refuses and so withheld the whole batch, every other venue's good book with it (#3537 ETL2-2, ETL2-3). A price
 / ladder and a size ladder of different lengths are left as they are, for the check to name. A negative or infinite price stays.
 / @param p the price ladders, one list per row
@@ -53,7 +53,7 @@
 / @return a dict of `p and `s, the cleaned ladders
 / @private
 .qpipe.job.market_data.levels:{[p;s]
-    r:{[p;s] p:`float$p; s:`float$s; k:where not p=0f; $[(count p)=count s; (p k;s k); (p;s)]}'[p;s];
+    r:{[p;s] p:`float$p; s:`float$s; $[(count p)=count s; [k:where (not p=0f) and not s=0f; (p k;s k)]; (p;s)]}'[p;s];
     `p`s!$[count r; (r[;0];r[;1]); (();())]}
 
 / Direct top-of-book quotes, with the feed's own source identifier.

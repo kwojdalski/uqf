@@ -270,6 +270,8 @@ def test_a_manual_only_gate_hook_gates_nothing(run):
         ("ruff", "        args: [--exit-zero]\n", None),
         ("python-tests", '        entry: "true"\n', "NO TEST GATE"),
         ("ty", "        entry: echo ty\n", "NO TYPE GATE"),
+        ("python-tests", '        entry: "/usr/bin/true"\n', "NO TEST GATE"),
+        ("ty", '        entry: "ty check || true"\n', "NO TYPE GATE"),
     ],
 )
 def test_a_gate_hook_that_cannot_fail_gates_nothing(run, hook, neuter, gate):
@@ -386,3 +388,11 @@ def test_a_rule_s_hook_runs_on_what_the_rule_reads(hook, path):
     read the pinned qlinter's graph but did not run when the pin moved (GATES-18)."""
     scopes = {h: f for h, f, _ in chs.scoped_hooks((REPO / chs.CONFIG).read_text())}
     assert re.search(scopes[hook], path), (hook, scopes[hook])
+
+
+def test_a_non_ascii_tracked_path_is_listed_as_written(tmp_path):
+    """T18: without -z git quotes `"caf\\303\\251.q"`, so the file matched no scope."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "café.q").write_text("x:1\n")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    assert chs.tracked_files(tmp_path) == ["café.q"]

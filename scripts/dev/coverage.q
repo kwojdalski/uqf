@@ -386,6 +386,10 @@ swap_value:{[from_;to_;v;d]
     $[d>reseed_depth; v;
       100h=type v;
         [i:first where {[a;b] a~b}[v] each from_; $[null i; v; to_ i]];
+      / A projection of the function (`f[;1]`) holds it as the first item of its value; rebuilding
+      / that value with the replacement yields the same projection over it.
+      104h=type v;
+        [l:value v; i:first where {[a;b] a~b}[l 0] each from_; $[null i; v; value @[l;0;:;to_ i]]];
       / An EMPTY dictionary, table or list captured nothing, so there is
       / nothing to swap - and REBUILDING one loses the type of its values.
       / `each` over an empty TYPED vector returns a generic empty list, so

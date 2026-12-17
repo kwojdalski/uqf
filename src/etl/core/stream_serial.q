@@ -96,7 +96,10 @@
         w:.qetl.job.stream.serial.queue first i;
         .qetl.job.stream.serial.queue:.qetl.job.stream.serial.queue (til count .qetl.job.stream.serial.queue) except first i;
         n+:1;
+        / a deferred call is a unit too: busy, so a batch arriving inside its publish is deferred, not nested
+        .qetl.job.stream.serial.busy,:job;
         r:.[{[f;a] f . a; (1b;::)};w 1 2;{(0b;x)}];
+        .qetl.job.stream.serial.busy:.qetl.job.stream.serial.busy except job;
         if[not first r; .qetl.job.stream.serial.failures:-100 sublist .qetl.job.stream.serial.failures,enlist (job;last r)]];
     .qetl.job.stream.serial.draining:.qetl.job.stream.serial.draining except job;
     n}

@@ -192,7 +192,7 @@
     .qunit.assertEquals[n[f;f+200D;1D];200;"200 days exactly"]};
 
 .qt.qetl.job.bounded.test_a_zero_width_window_is_rejected:{[t]
-    .qunit.assertError[{.qetl.job.bounded.runtime.windows[x 0;x 1;0D]};(.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[2]);"a zero width would plan infinitely many empty windows"]};
+    .qunit.assertThrows[{.qetl.job.bounded.runtime.windows[x 0;x 1;0D]};(.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[2]);"*width must be positive*";"a zero width would plan infinitely many empty windows"]};
 
 / --- 5. coverage staging -------------------------------------------------
 

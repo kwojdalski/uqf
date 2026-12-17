@@ -122,6 +122,7 @@ def _tree(root: Path) -> str:
     return h.hexdigest()
 
 
+@pytest.mark.needs_kx_os
 def test_symbols_decode_in_the_target_as_they_did_in_the_source(hdbs, tmp_path):
     src, dst, q = hdbs
     hdb_seed.seed(dst, src)
@@ -137,6 +138,7 @@ def test_symbols_decode_in_the_target_as_they_did_in_the_source(hdbs, tmp_path):
     )
 
 
+@pytest.mark.needs_kx_os
 def test_the_source_is_only_read(hdbs):
     src, dst, _ = hdbs
     before = _tree(src.torqdata / "hdb")
@@ -170,6 +172,7 @@ def test_a_dry_run_refuses_a_table_the_target_does_not_declare(hdbs, declared):
         hdb_seed.seed(dst, src, ["trade", "nosuch"], dry_run=True)
 
 
+@pytest.mark.needs_kx_os
 def test_a_dry_run_counts_what_the_copy_writes_not_what_it_skips(hdbs, declared):
     """STACK3-8: after a seed, the plan an --apply confirms named every partition
     again; the copy skips each table the destination holds, and so does the plan."""
@@ -215,6 +218,7 @@ def test_a_dry_run_of_a_segmented_source_is_refused_as_the_copy_is(hdbs, declare
         hdb_seed.seed(dst, src, dry_run=True)
 
 
+@pytest.mark.needs_kx_os
 def test_a_relative_hdb_is_the_directory_named_from_here(hdbs, tmp_path, monkeypatch):
     """STACKA-3: a relative --hdb was checked from this directory but handed to a
     q running in the repository root, where it names another directory."""
@@ -264,6 +268,7 @@ def test_the_script_refuses_one_hdb_however_its_directory_is_spelled(tmp_path):
     assert out.returncode == 1 and "are the same HDB" in out.stderr + out.stdout
 
 
+@pytest.mark.needs_kx_os
 def test_a_partition_already_there_is_skipped_unless_overwritten(hdbs):
     src, dst, _ = hdbs
     hdb_seed.seed(dst, src)
@@ -272,6 +277,7 @@ def test_a_partition_already_there_is_skipped_unless_overwritten(hdbs):
     assert "seeded 2 table partition(s)" in hdb_seed.seed(dst, src, overwrite=True)
 
 
+@pytest.mark.needs_kx_os
 def test_only_the_dates_asked_for_are_copied(hdbs, tmp_path):
     src, dst, q = hdbs
     hdb_seed.seed(dst, src, first=date(2026, 1, 2), last=date(2026, 1, 2))
@@ -279,6 +285,7 @@ def test_only_the_dates_asked_for_are_copied(hdbs, tmp_path):
     assert dates == {"2026.01.02", "2026.01.03"}
 
 
+@pytest.mark.needs_kx_os
 def test_an_hdb_named_by_hdb_is_the_destination(hdbs, tmp_path):
     """#2237: `data seed --hdb DIR` copies into DIR, re-enumerated against DIR's
     sym file, and leaves this runtime's own HDB alone."""
@@ -294,6 +301,7 @@ def test_an_hdb_named_by_hdb_is_the_destination(hdbs, tmp_path):
     assert {r.split(",")[0] for r in _rows(moved, q, tmp_path)} >= {"2026.01.01", "2026.01.02"}
 
 
+@pytest.mark.needs_kx_os
 def test_an_hdb_dir_seeds_against_the_schema_given_not_the_runtimes_own(hdbs, tmp_path):
     """#3182: `--hdb DIR` hands the declared schema in a file of its own, so a
     runtime never bootstrapped - no database.q in its data dir - still seeds DIR."""
@@ -342,6 +350,7 @@ exit 0
 """
 
 
+@pytest.mark.needs_kx_os
 def test_a_string_id_column_is_seeded(hdbs, tmp_path):
     """#3189: a declared general list (`fill_id:()`) takes the source's string column."""
     src, dst, q = hdbs
@@ -407,6 +416,7 @@ def test_a_segmented_source_is_refused_with_nothing_written(hdbs, tmp_path):
     assert _tree(dst.torqdata / "hdb") == before
 
 
+@pytest.mark.needs_kx_os
 def test_a_target_held_by_a_writer_is_refused_with_nothing_written(hdbs):
     """#3189: the seed takes the target's root exclusively, as the filler does."""
     src, dst, q = hdbs
@@ -449,6 +459,7 @@ def test_a_q_error_is_reported_with_its_message_not_only_its_caret(hdbs):
     assert "seed.q" in said, said
 
 
+@pytest.mark.needs_kx_os
 def test_the_seed_runs_on_the_runtimes_interpreter_with_stdin_closed(hdbs, monkeypatch):
     """STACK2-12 and STACK2-10 (#3174): q's stdin is closed, so a signal while
     loading cannot wait on an inherited terminal, and q is the runtime's own
@@ -663,6 +674,7 @@ def test_a_seed_into_this_runtime_bootstraps_under_the_lifecycle_lock(copying, t
     assert copying == ["bootstrap", "copy"]
 
 
+@pytest.mark.needs_kx_os
 def test_a_seeded_table_takes_the_targets_declared_column_order(hdbs, tmp_path):
     """OPSSCR-4: the seed wrote the source's order, and `uqs data alter` then
     refused the table as partitions that disagree with the target's own."""
@@ -680,6 +692,7 @@ def test_a_seeded_table_takes_the_targets_declared_column_order(hdbs, tmp_path):
     ], "every column still holds its own values"  # fmt: skip
 
 
+@pytest.mark.needs_kx_os
 def test_a_target_declaration_under_a_directory_with_a_space_is_loaded(tmp_path):
     """OPSSCR-3: q's \\l refuses a path holding a space ('nyi on KDB-X)."""
     q = _q()
@@ -708,6 +721,7 @@ exit 0
 """
 
 
+@pytest.mark.needs_kx_os
 def test_an_empty_table_the_filler_wrote_is_seeded_over_not_skipped(hdbs, tmp_path):
     """OPSSCR3-5: the filler, run straight after a seed, writes an empty table of
     every declared table into each new partition; a later seed of another table
@@ -722,6 +736,7 @@ def test_an_empty_table_the_filler_wrote_is_seeded_over_not_skipped(hdbs, tmp_pa
     assert "2026.01.01 quote: 1 row(s)" in said, said
 
 
+@pytest.mark.needs_kx_os
 def test_a_seed_whose_staging_fails_leaves_the_target_as_it_was(hdbs):
     """OPSSCR3-4: an overwrite wrote each column straight into the live partition,
     so a write that stopped part way left new columns beside old ones of another
@@ -740,6 +755,7 @@ def test_a_seed_whose_staging_fails_leaves_the_target_as_it_was(hdbs):
     assert _tree(root) == before
 
 
+@pytest.mark.needs_kx_os
 def test_the_copy_and_the_fill_run_under_one_hold_of_the_target(hdbs, monkeypatch):
     """#3239: seed.q and the fill each took the target's root for themselves, so a writer
     could land between the copy and the fill. Now this process holds it across both: the

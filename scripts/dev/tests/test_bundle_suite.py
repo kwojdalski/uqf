@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -125,3 +126,15 @@ def test_a_bundle_that_times_out_fails_alone_within_one_budget(tmp_path, monkeyp
     assert codes == [1, 1]
     assert time.monotonic() - start < 3.5, "each bundle within its 1s, not 1s per step"
     assert "bundle_a: timed out after 1s" in capsys.readouterr().err
+
+
+def test_the_q_flag_reaches_every_child_through_qcmd(tmp_path, monkeypatch):
+    """T27: --q reached the load run only; a suite run's children used QCMD's q or PATH's."""
+    monkeypatch.setenv("QCMD", "elsewhere")
+    seen = []
+    monkeypatch.setattr(
+        suite, "run", lambda folder, q, timeout: seen.append(os.environ["QCMD"]) or 0
+    )
+    monkeypatch.setattr(suite, "find_bundles", lambda names: [tmp_path])
+    assert suite.main(["--q", sys.executable]) == 0
+    assert seen == [sys.executable]

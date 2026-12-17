@@ -107,7 +107,7 @@ if[count .qhdblayout.loaded;
 .qhdblayout.dir_text:{[d] $[d~`:.; .qhdblayout.root_text; "/"=first s:1_string d; s; .qhdblayout.absolute s]}
 
 / What each table's .d names, for the tables that have a readable one: q and
-/ fill.q's add1col go by .d, so a column file it does not name is no column
+/ fill.q's column add go by .d, so a column file it does not name is no column
 / to them, and a name without a file fails the query (#3339). The caller
 / judges files against these by hdb_shape.table_shape - one rule for both.
 .qhdblayout.listed_of:{[dir;ts]

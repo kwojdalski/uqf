@@ -141,7 +141,17 @@ def _staged_bundle_tables(root: Path, ledger: dict[str, dict], staged: set[str])
     if not tables or not staged:
         return []
     r = subprocess.run(
-        ["git", "diff", "--cached", "-U0", "--no-color", "--", *sorted(staged)],
+        [
+            "git",
+            "diff",
+            "--cached",
+            "-U0",
+            "--no-color",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "--",
+            *sorted(staged),
+        ],
         cwd=root,
         capture_output=True,
         text=True,
