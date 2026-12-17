@@ -44,7 +44,7 @@ browse_value:{[v]
       not count v; v;
       all 10h=type each v; "G"$v;
       all (type each v) in 12 16h; raze v;
-      v]}
+      '"browse: a filter value is an atom or a list of one type, not ",.Q.s1 v]}
 
 / Private: one browser condition as a getdata filter pair.
 browse_pair:{[o;v]

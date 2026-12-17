@@ -151,6 +151,23 @@ narrowedcols:{[instcol;dict]
     (`symbol$where any each .checkinputs.narrows each' pairs),
         $[(`instruments in key dict)&0<count dict`instruments;instcol;`symbol$()]}
 
+/ Whether a filter value is data: an atom or a list of one type. A general list - a
+/ function and its argument, say - is what a where clause evaluates as an expression,
+/ so it would run on the gateway: a filter value is never one.
+/ @eg .checkinputs.isdata each (`EURUSD;1.1 1.2;();({1};0))  ->  1110b
+isdata:{[v] t:type v; (()~v)|(t within -76 -1)|t within 1 76}
+
+/ Private: refuse a request whose filters carry anything but values. A pair is
+/ (op;value) or (not;op;value), the forms narrows reads.
+/ @param dict the request
+checkvalues:{[dict]
+    f:$[`filters in key dict;dict`filters;()!()];
+    pairs:{$[all 0h=type each x;x;enlist x]} each f;
+    vals:{$[(not)~first x;2_x;1_x]}each'pairs;
+    if[count bad:where not all each {all .checkinputs.isdata each x}each' vals;
+        '"querypolicy: ",string[dict`tablename],"'s filter on ",(", "sv string bad),
+            " holds an expression, not a value - send an atom or a list of one type"];}
+
 / Private: refuse a request that leaves one of the policy's required
 / columns unfiltered, or filters it without narrowing it. A required filter
 / is there to keep a request to the values it names, so only = or in on the
@@ -187,8 +204,10 @@ checkrequest:{[policy;instcol;dict]
     if[not span within (0D;policy`maxrange);
         '"querypolicy: ",t," allows at most ",string[policy`maxrange]," per request and this one covers ",
             string[span]," - narrow starttime/endtime or split the request"];
+    checkvalues dict;
     checkrequired[policy`requiredfilters;instcol;dict];
-    op:$[any`aggregations`timebar`grouping in key dict;`aggregate;`raw];
+    / grouping alone returns every row, grouped: still a raw read
+    op:$[any`aggregations`timebar in key dict;`aggregate;`raw];
     if[not op in policy`operations;
         '"querypolicy: ",t," allows ",("|"sv string policy`operations)," and this request is ",string[op],
             $[op=`raw;" - send aggregations, e.g. `max`count!(`price;`sym)";" - drop aggregations, timebar and grouping"]];
