@@ -37,14 +37,13 @@
 / the HDB's own date list, from a real process over a real handle
 .qt.qetl.normalizer_rebuild_real.test_partition_dates_asks_a_real_hdb_process_for_its_date_list:{[t]
     f:.qt.qetl.normalizer_rebuild_real.dir,"/hdb_process.q";
-    (hsym `$f) 0: enlist "date:2026.10.09 2026.10.10";
+    / the child ends itself after a minute: a run killed mid-test never reaches stop_pid
+    (hsym `$f) 0: ("date:2026.10.09 2026.10.10";"stop_at:.z.p+0D00:01";".z.ts:{if[.z.p>stop_at;exit 0]}";"\\t 1000");
     port:.qt.support.free_port[];
     pid:.qt.support.spawn_q[f;port;"";.qt.qetl.normalizer_rebuild_real.dir,"/hdb_process.out"];
     ok:.qt.support.wait_listening[port;100];
     .qunit.assertTrue[ok;"the child q is listening"];
-    h:hopen `$":localhost:",string port;
-    got:.qetl.job.stream.normalizer.partition_dates h;
-    hclose h;
+    got:@[{h:hopen `$":localhost:",string x; r:.qetl.job.stream.normalizer.partition_dates h; hclose h; r};port;{x}];
     .qt.support.stop_pid pid;
     .qunit.assertEquals[got;2026.10.09 2026.10.10;"the process's own date list"];
     .qunit.assertTrue[2026.10.09 in got;"so holds is true for a date it lists"]};
