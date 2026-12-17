@@ -14,6 +14,8 @@
 // not a table, a missing dbmaint, a destructive dbmaint call.
 
 
+.qt.qproc.fillhdb.skip_reason:.qt.support.no_kx_os
+
 / A scratch directory.
 / @return the directory, as a string
 .qt.qproc.fillhdb.scratch:{[] first system "mktemp -d"}
@@ -613,10 +615,10 @@
 
 .qt.qproc.fillhdb.test_the_destructive_dbmaint_operations_are_not_reachable:{[t]
     code:" " sv {$[("/"=first x) or 0=count x; ""; x]} each read0 `:scripts/hdb/fill.q;
-    banned:`addtable`addcol`add1table`deletecol`delete1col`castcol`renamecol`rename1col`rentable`ren1table`copycol`copy1col`fncol`fn1col`fixtable`fix1table`reordercols`setattrcol`clearattrcol;
+    banned:`addTab`delTab`renameTab`copyTab`reorderCols`delCol`renameCol`copyCol`fnCol`castCol`setAttr`rmAttr`addMissingCols`fixFlatEnums;
     hit:banned where {[code;b] 0<count ss[code;string b]}[code] each banned;
-    .qunit.assertEquals[hit;`symbol$();"the script calls no dbmaint operation that rewrites, drops or blindly adds"];
-    .qunit.assertTrue[0<count ss[code;"add1col"];"and does call the per-directory column add"]};
+    .qunit.assertEquals[hit;`symbol$();"the script calls no dbmaint operation but the column add"];
+    .qunit.assertTrue[0<count ss[code;"dbmaint.addCol"];"and does call the column add"]};
 
 .qt.qproc.fillhdb.test_a_tree_without_the_vendored_dbmaint_is_refused_by_name:{[t]
     tree:.qt.qproc.fillhdb.scratch[];

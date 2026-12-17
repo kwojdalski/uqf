@@ -100,6 +100,8 @@ MARKERS = (
     "pre-commit hook runs it at commit, so the python-tests hook leaves it out",
     "q_suite: runs the whole qUnit suite (minutes): the q-tests hook and CI's PeachQ q job "
     "run it, and CI's sharded Python job leaves it to that job",
+    "needs_kx_os: drives the dbmaint module (HDB fill and alter), which needs kx.os; skips, saying "
+    "so, when the selected q has none (PeachQ has it, KDB-X 5 only when installed with it)",
     "judges_reach_record: judges the reach record (.testreach.json) the other tests write; "
     "the python-tests hook runs it after them, against the record they rewrote (#2273)",
 )
@@ -332,12 +334,34 @@ def peachq_gaps() -> dict[str, str]:
     return gaps
 
 
+@functools.cache
+def _no_kx_os() -> str:
+    """Why the selected q cannot run dbmaint, or "" when it has kx.os."""
+    import subprocess
+
+    from uqs.interpreter import q_interpreter
+
+    q = q_interpreter()
+    if q is None:
+        return ""  # the test's own fixtures say there is no q
+    probe = "exit $[@[{use`kx.os; 1b};::;{0b}]; 0; 1]\n"
+    r = subprocess.run([str(q), "-q"], input=probe, capture_output=True, text=True, timeout=60)
+    if r.returncode == 0:
+        return ""
+    return (
+        f"{q} has no kx.os module, which dbmaint needs: run under PeachQ, or KDB-X 5 or later "
+        "with kx.os"
+    )
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item):
     """On PeachQ, hold each listed test to failing: CI's PeachQ job runs every
     test with PeachQ as the q, and this list is what keeps it blocking. Which q
     that is, the binary says (#1753) - asked here, as a listed test is about to
     run, and not at collection, which must start no q (#1808)."""
+    if item.get_closest_marker("needs_kx_os") and (why := _no_kx_os()):
+        pytest.skip(why)
     reason = peachq_gaps().get(item.nodeid)
     if reason is None:
         return

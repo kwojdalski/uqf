@@ -171,6 +171,7 @@ def test_the_bootstrap_fill_does_not_derive_them(runtime, monkeypatch):
     assert doc["unsorted"], "and rewrites no partition"
 
 
+@pytest.mark.needs_kx_os
 def test_apply_derives_the_flat_top_sorts_and_numbers_the_rows(
     runtime, monkeypatch, q_binary, tmp_path
 ):
@@ -192,6 +193,7 @@ def test_apply_derives_the_flat_top_sorts_and_numbers_the_rows(
     assert len(ptrs) == 2 and all(p[2:] == ["1", "1", "1"] for p in ptrs), ptrs
 
 
+@pytest.mark.needs_kx_os
 def test_a_second_apply_changes_nothing(runtime, monkeypatch):
     assert _uqs(monkeypatch, "data", "check", "--apply", "--yes", "--json")[0] == 0
     before = _files(runtime)
