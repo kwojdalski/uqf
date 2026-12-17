@@ -40,6 +40,9 @@
     planned:g[w;`windows_planned];
     bounded:not null planned;
     done:(0f^g[w;`windows_completed])+0f^g[w;`windows_failed];
+    / the refused count is written by item (check, contract, undeclared): its rows add up
+    rr:exec current from last_of where name=`rows_refused,not null item;
+    refused:$[`rows_refused in key w; w`rows_refused; count rr; sum rr; 0Nf];
     now:(`float$.z.p)%1e9;
     beat:g[w;`last_beat];
     age:$[null beat; 0Nf; 0f|now-beat];
@@ -52,7 +55,7 @@
     `job`run_id`kind`state`pct_complete`eta_seconds`rows_per_second`refused_per_second`lag_seconds`last_beat_age_seconds`deadline`past_deadline`top_items!(
         jb;run;$[bounded;`bounded;`streaming];state;pct;eta;
         per[g[w;$[bounded;`rows_published;`rows_out]];elapsed];
-        $[bounded; 0Nf; per[g[w;`rows_refused];elapsed]];
+        $[bounded; 0Nf; per[refused;elapsed]];
         g[w;$[bounded;`cursor_lag_seconds;`lag_seconds]];
         age;
         $[null dl; 0Np; `timestamp$`long$dl*1e9];

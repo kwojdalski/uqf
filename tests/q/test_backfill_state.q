@@ -122,6 +122,17 @@
     .qunit.assertTrue[null .qetl.job.bounded.state.pid_started[.qt.qetl.job.bounded.state.dead_pid];
         "a pid with no process has no start, so nothing is judged from it"]};
 
+/ X4: lstart in an ambiguous fall-back hour reads as the EARLIER instant, as uqs.liveness does. A fresh
+/ q under TZ=Europe/London with a ps that answers 01:30 on the fall-back day (00:30Z or 01:30Z).
+.qt.qetl.job.bounded.state.test_an_ambiguous_fall_back_lstart_reads_as_the_earlier_instant:{[t]
+    d:first system "mktemp -d";
+    (hsym `$d,"/ps") 0: ("#!/bin/sh";"echo \"Sun Oct 25 01:30:00 2026\"");
+    system "chmod +x ",d,"/ps";
+    (hsym `$d,"/t.q") 0: ("\\l src/etl/core/backfill_state.q";"-1 string .qetl.job.bounded.state.pid_started 1;";"exit 0");
+    out:system "TZ=Europe/London PATH=",d,":$PATH ",(first .z.X)," ",d,"/t.q </dev/null 2>&1";
+    system "command rm -rf ",d;
+    .qunit.assertEquals[last out;"2026.10.25D00:30:00.000000000";"the first occurrence of the hour"]};
+
 .qt.qetl.job.bounded.state.test_a_lock_from_another_host_is_never_broken:{[t]
     / A dead pid, but not ours to judge: pids are meaningless across hosts.
     .qt.qetl.job.bounded.state.plant_lock[`lock_otherhost;.qt.qetl.job.bounded.state.dead_pid;"some-other-host"];

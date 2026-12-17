@@ -66,6 +66,8 @@
     q:$[all (1_t)>=-1_t;
         `sym`time xasc 0!select last time, last bid_prices, last bid_sizes, last ask_prices, last ask_sizes by sym from quotes where time<=as_of;
         `sym`time xasc select time, sym, bid_prices, bid_sizes, ask_prices, ask_sizes from quotes where time<=as_of];
+    / a leg quoted longer ago than max_age is not the market now: its cross is left unpriced, not priced from a stale leg
+    q:select from q where time>=as_of-.qpipe.job.cross.max_age;
     if[0=count q; :.qpipe.job.cross.cross_quotes];
     rows:{[q;as_of;pair]
         / only a pair that cannot be priced yet is left out; any other error is a defect,
@@ -83,6 +85,9 @@
 / stays a stub, and a future edit that starts publishing without declaring
 / it gets an error naming the job rather than silent rows.
 .qpipe.job.cross.publish:.qetl.job.stream.unwired `cross;
+
+/ How old a leg's quote may be, as of the reprice, and still price a cross: the library's reference age, as posbook and last_value take it.
+.qpipe.job.cross.max_age:.qf.mkt.reference_max_age
 
 / The newest quote of each sym, in fx_orderbook's shape: what a reprice reads (#3263). The
 / reprice prices each leg from its latest quote, so the full mirror of fx_orderbook this job

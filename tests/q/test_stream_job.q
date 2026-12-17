@@ -627,13 +627,22 @@
         "a smaller set warns, and the recovered pair is named"];
     .qunit.assertEquals[(last fixed)[2]`pairs;enlist `GBPJPY;"GBPJPY is the pair priced again"]};
 
+/ X10: a leg whose latest quote is older than max_age at the reprice does not price a cross as if it were current.
+.qt.qetl.job.stream.test_cross_does_not_price_from_a_stale_leg:{[t]
+    .qt.qetl.job.stream.reset[];
+    .qpipe.job.cross.take .qt.qetl.job.stream.quote_row[.qt.qetl.job.stream.d[0];`GBPUSD;1.3;1.3002];
+    .qpipe.job.cross.take .qt.qetl.job.stream.quote_row[.qt.qetl.job.stream.d[0];`USDJPY;150f;150.02];
+    fresh:.qpipe.job.cross.reprice .qt.qetl.job.stream.d[0]+.qpipe.job.cross.max_age;
+    stale:.qpipe.job.cross.reprice .qt.qetl.job.stream.d[0]+.qpipe.job.cross.max_age+0D00:00:01;
+    .qunit.assertEquals[(count fresh;count stale);(1;0);"priced at the age limit, not a second past it"]};
+
 .qt.qetl.job.stream.test_cross_accumulates_rather_than_publishing:{[t]
     / cross1 declares no published table: its output is process-local, and
     / a test that saw rows on the recorder would mean the job had started
     / publishing without declaring it.
     .qt.qetl.job.stream.reset[];
-    .qpipe.job.cross.on_batch[`fx_orderbook;.qt.qetl.job.stream.quote_row[.qt.qetl.job.stream.d[0];`GBPUSD;1.3;1.3002]];
-    .qpipe.job.cross.on_batch[`fx_orderbook;.qt.qetl.job.stream.quote_row[.qt.qetl.job.stream.d[0];`USDJPY;150f;150.02]];
+    .qpipe.job.cross.on_batch[`fx_orderbook;.qt.qetl.job.stream.quote_row[.z.p;`GBPUSD;1.3;1.3002]];
+    .qpipe.job.cross.on_batch[`fx_orderbook;.qt.qetl.job.stream.quote_row[.z.p;`USDJPY;150f;150.02]];
     .qunit.assertEquals[(0<count .qpipe.job.cross.crosses;count .qt.qetl.job.stream.published);(1b;0);
         "the crosses stay in the process and nothing is published"]};
 
@@ -2127,6 +2136,14 @@
     q:([] time:enlist 2026.09.17D14:32:09; sym:`EURUSD; bid:enlist 0f; ask:enlist 1.1002; bsize:enlist 1000000; asize:enlist 1000000; src:`LP_A);
     md:.qpipe.job.market_data.from_quote q;
     .qunit.assertEquals[(md`bid_prices;count .qpipe.job.market_data.check md);(enlist `float$();0);"a bid priced 0 is a withdrawal, not a bad level taking the ask with it"]};
+
+/ X8: a level sized 0 is a level that is gone, as one priced 0 is: it must not withhold the whole book with its live levels.
+.qt.qetl.job.stream.test_market_data_drops_a_zero_sized_level:{[t]
+    cb:([] time:enlist 2026.09.17D14:32:09; source_time:enlist 2026.09.17D10:00:01; venue:enlist `a; sym:enlist `$"BTC-USDT";
+        bid_prices:enlist 61999 61998f; bid_sizes:enlist 0 2f; ask_prices:enlist enlist 62001f; ask_sizes:enlist enlist 1f);
+    md:.qpipe.job.market_data.from_crypto_book cb;
+    .qunit.assertEquals[(md`bid_prices;md`bid_sizes);(enlist enlist 61998f;enlist enlist 2f);"the zero-sized top level is gone"];
+    .qunit.assertEquals[count .qpipe.job.market_data.check md;0;"and the book passes the check"]};
 
 / #1542: a future-dated quote is withheld as bad_time and fails nothing else
 / in its batch (it once set a stale reference; #2456 removed the reference).

@@ -96,10 +96,14 @@
 / @param history_before the days before it
 / @return rows in vol_fit's columns
 .qpipe.job.hdb_vol_fit_backfill.fits:{[market_data;history_before]
+    / an empty day has no window to fit to (min of nothing is 0Wp): no fits, as a quiet day has none
+    if[0=count market_data; :0#.qetl.plant.shape `vol_fit];
     ws:.qpipe.job.hdb_vol_fit_backfill.width xbar min market_data`source_time;
     fit_to:`timestamp$ws+.qpipe.job.hdb_vol_fit_backfill.width;
     rows:`source_time xasc (select from history_before where source_time<`timestamp$ws),select from market_data where source_time<fit_to;
-    ks:0!select n:count i by sym, venue from rows where (bid>0f) or ask>0f;
+    / a one-sided book (a side priced 0) has no mid: its half-price would be fitted as the market
+    rows:select from rows where (bid>0f) and ask>0f;
+    ks:0!select n:count i by sym, venue from rows;
     ks:select from ks where n>=.qpipe.job.hdb_vol_fit_backfill.min_changes;
     one:{[rows;fit_to;k]
         r:select from rows where sym=k`sym, venue=k`venue;

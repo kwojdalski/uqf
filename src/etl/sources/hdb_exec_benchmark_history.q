@@ -47,6 +47,17 @@
         where date in ds, source_time>=from_ts, source_time<to_ts, clock=`venue;
     flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
 
+/ The fills of the days before and of the window's day, each fill once: the first delivery of an identity stays, wherever it sits.
+/ @param before the fills of the days before the window
+/ @param day the window's fills
+/ @return (before; day), without the repeats
+/ @private
+.qpipe.source.hdb_exec_benchmark_history.first_deliveries:{[before;day]
+    all_:before,day;
+    keep:not .qf.port.redelivered[all_;.qf.port.fill_identity];
+    n:count before;
+    (before where n#keep;day where n _ keep)}
+
 / The window's day, the days before it, the orders of all of them, the books at their placements, and this process's declarations.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
@@ -56,6 +67,9 @@
     back:(.qpipe.source.hdb_exec_benchmark_history.days-1)*1D;
     day:.qetl.source.ipc_span[h;.qpipe.source.hdb_exec_benchmark_history.rows;range_from;range_to];
     before:.qetl.source.ipc_span[h;.qpipe.source.hdb_exec_benchmark_history.rows;range_from-back;range_from];
+    / a fill is one (venue; sym; fill_id), however often it was delivered: the earliest delivery stands, as the markout core counts it
+    d:.qpipe.source.hdb_exec_benchmark_history.first_deliveries[before;day];
+    before:d 0; day:d 1;
     both:day,before;
     declared:.qpipe.transform.exec_benchmark.declared[];
     none:`executions`history_before`fill_orders`market_data`declared!(day;before;.qpipe.source.hdb_exec_benchmark_history.supporting`fill_orders;.qpipe.source.hdb_exec_benchmark_history.supporting`market_data;declared);

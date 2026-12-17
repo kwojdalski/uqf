@@ -52,6 +52,10 @@
 .qt.qetl.job.bounded.runtime.test_data_wins_when_an_error_mentions_both:{[t]
     .qunit.assertEquals[.qetl.job.bounded.runtime.classify["schema mismatch on connection to rdb"];`data;"a data error naming a connection is still a data error"]};
 
+/ E9: a hopen failure leads with the host, and a host may hold a data word.
+.qt.qetl.job.bounded.runtime.test_a_host_named_with_a_data_word_is_still_a_transport_failure:{[t]
+    .qunit.assertEquals[.qetl.job.bounded.runtime.classify["forecast-hdb. OS reports: No route to host"];`transport;"the host name is not the error"]};
+
 / Defaulting the other way means a genuine bug retries to the cap and then
 / fails anyway, having hidden itself for the duration.
 .qt.qetl.job.bounded.runtime.test_an_unrecognised_error_is_terminal:{[t]

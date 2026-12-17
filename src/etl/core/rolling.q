@@ -561,9 +561,9 @@
 .qetl.job.stream.rolling.publish_point:{[name;ns;d;cf;pt]
     .qetl.job.stream.rolling.note_withheld[name;ns;pt;cf];
     out:.qetl.job.stream.rolling.compute_each[name;ns;d;cf;pt];
-    w0:.qetl.metrics.total[`withheld_batches];
+    w0:.qetl.metrics.total_of[name;`withheld_batches];
     if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
-    if[.qetl.job.stream.withheld_whole w0; :0N];
+    if[.qetl.job.stream.withheld_whole[name;w0]; :0N];
     (` sv ns,`last_as_of) set pt;
     count out}
 

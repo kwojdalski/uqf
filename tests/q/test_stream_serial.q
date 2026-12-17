@@ -61,6 +61,17 @@
     .qunit.assertEquals[asc exec sym from get pend;enlist `USDJPY;"the batch that arrived inside the publish is still pending for its window"];
     .qunit.assertEquals[count .qt.qetl.stream_serial.inflight;0;"and was delivered"]};
 
+/ E4: a downstream job's batch withheld inside this job's publish (a local plant delivers it synchronously) is not
+/ this job's: its closed windows are still evicted, not held for a republish.
+.qt.qetl.stream_serial.test_another_jobs_withheld_batch_inside_the_publish_does_not_hold_the_bars:{[t]
+    .qt.qetl.stream_serial.bars[];
+    t0:.qt.qetl.stream_serial.t0;
+    pend:(` sv (.qetl.job.stream.namespace `ser_b),`pending);
+    (` sv (.qetl.job.stream.namespace `ser_b),`publish) set {[t;x] .qetl.metrics.inc[`ser_downstream;`withheld_batches;1]; count x};
+    .qt.qetl.stream_serial.handler[`bt_fills;.qt.qetl.stream_serial.fill[t0+0D00:00:01;`EURUSD;1f]];
+    .qt.qetl.stream_serial.timer 0;
+    .qunit.assertEquals[count get pend;0;"the closed window was evicted: nothing of this job's was withheld"]};
+
 / Whatever a unit does, a batch that arrived in it runs after it, in arrival order, and its own error reaches its caller.
 .qt.qetl.stream_serial.test_deferred_units_run_after_the_open_one_in_arrival_order:{[t]
     `.qt.qetl.stream_serial.events set ();
@@ -73,6 +84,19 @@
     .qunit.assertEquals[.qt.qetl.stream_serial.events;((`a;`begin);(`a;`end);(`b;`begin);(`b;`end);(`c;`begin);(`c;`end));
         "a unit that arrives inside another waits for it, and the next after it"];
     .qunit.assertEquals[.qetl.job.stream.serial.busy;`symbol$();"nothing is left busy"]};
+
+/ E3: a deferred unit is a unit of work too: a batch arriving inside ITS publish waits for it, never nests in it.
+.qt.qetl.stream_serial.test_a_batch_arriving_inside_a_deferred_unit_waits_for_it:{[t]
+    `.qt.qetl.stream_serial.events set ();
+    f:{[tag;n]
+        `.qt.qetl.stream_serial.events set .qt.qetl.stream_serial.events,enlist (tag;`begin);
+        if[tag=`a; .qetl.job.stream.serial.run[`ser_x;.qt.qetl.stream_serial.f2;(`b;1)]];
+        if[tag=`b; .qetl.job.stream.serial.run[`ser_x;.qt.qetl.stream_serial.f2;(`c;0)]];
+        `.qt.qetl.stream_serial.events set .qt.qetl.stream_serial.events,enlist (tag;`end); tag};
+    `.qt.qetl.stream_serial.f2 set f;
+    .qetl.job.stream.serial.run[`ser_x;f;(`a;0)];
+    .qunit.assertEquals[.qt.qetl.stream_serial.events;((`a;`begin);(`a;`end);(`b;`begin);(`b;`end);(`c;`begin);(`c;`end));
+        "c, which arrived inside the deferred b, ran after b ended"]};
 
 .qt.qetl.stream_serial.test_a_failing_unit_frees_the_job_and_still_runs_what_waited:{[t]
     `.qt.qetl.stream_serial.events set ();

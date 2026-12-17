@@ -137,7 +137,7 @@
     rows:rows where not .qetl.kafka.redelivered[before;back;rows];
     if[count back;
         .qetl.log.ch.warn[`source;"partition offsets went backwards - its mark is reset and the new records are decoded";(enlist[`job]!enlist job),enlist[`partitions]!enlist count back];
-        .qetl.kafka.decoder.put[job;`marks;.qetl.kafka.forget[.qetl.kafka.decoder.var[job;`marks];back]];
+        .qetl.kafka.decoder.put[job;`marks;.qetl.kafka.fence[.qetl.kafka.decoder.var[job;`marks];back]];
         .qetl.kafka.decoder.put[job;`done;.qetl.kafka.forget[.qetl.kafka.decoder.var[job;`done];back]]];
     .qetl.kafka.admit[.qetl.kafka.decoder.var[job;`marks];rows]}
 
@@ -153,7 +153,7 @@
 / @private
 .qetl.kafka.decoder.restart_marks:{[marks;held]
     tops:.qetl.kafka.restart_tops[held];
-    $[count tops; marks upsert tops; marks]}
+    .qetl.kafka.with_tops[marks;tops]}
 
 / Handle a batch on one of the job's tables.
 / .
