@@ -2,6 +2,61 @@
 
 Daily stable snapshots of this repository. Newest first.
 
+## stable/2026-12-17
+
+A bug-hunt day: 182 verified defects were found across the tree, and most of
+them are fixed here in five PRs, each fix with a regression test that fails
+without it. The gateway no longer evaluates a filter value as q, dbmaint is
+re-vendored at KX's 4.0.0, and `uqs data locks` lists and frees an HDB root's
+lock register.
+
+**Gateway (`scripts/torqcode/gateway`)**: a filter value must be data (an atom
+or a list of one type); an expression is refused before it runs, closing
+arbitrary q through getdata and browse. Grouping without aggregations is a raw
+read.
+
+**ETL framework and jobs (`src/etl/`)**: - Streaming: stream jobs declare
+`memory` days of log to replay at start, so dedup survives midnight
+(fx_positions, posbook, the Kafka and drop-copy decoders). Deferred units count
+as work. Withheld counts are per job. A restarted Kafka partition fences off its
+old generation. - Backfills: the rolling vol backfills upsert instead of
+replacing, so a quiet hour no longer deletes live rows. Empty days and one-sided
+books are not fitted. - Smaller fixes: segment lateness, zero-sized levels,
+stale cross legs, autumn-fallback lock times, `-dates` on calendar roots, and
+Kafka endpoint and credential parsing.
+
+**Quant library (`src/`)**: - A measured row finer than a limit is refused. - An
+n=0 wide book is handled. - A null-priced fill nulls the parent VWAP.
+
+**HDB (`scripts/hdb/`, `lib/kx-dbmaint`)**: - dbmaint 4.0.0 is loaded through
+`use`. fill and alter write through it; a KDB-X without kx.os refuses them. -
+The HDB scripts fix the gzip default level, spaced paths and empty backup
+directories. - New `scripts/hdb/locks.q`.
+
+**uqs CLI (`python/uqs/`)**: - New `uqs data locks [--hdb] [--break] [--json]`.
+The q staleness rule decides, and `--break` removes stale entries only. - q
+values reach JSON and CSV faithfully (guids, dates, infinities, months).
+Undecodable output is a refusal. - deploy: - reads the live release back after
+an ambiguous activate; - releases its lock on Ctrl-C; - moves its rollback
+helpers into `deploy/rollback.py`. - attach: - quotes rsync paths; - refuses ssh
+users that start with `-`; - follows TorQ's writer calendar. - Status readers
+share one clip rule (`status_rules.py`), and `--wait` uses exact nanoseconds. -
+Edge fixes: profiles, presets, overrides, activity, progress spans and log
+parsing.
+
+**Frontend (`python/uqf_frontend/`)**: markout window overflow; compare reads
+short timestamps the way /query does; operator-like filter values.
+
+**Gates and dev tooling (`scripts/`)**: - q-traps audits nested qlinter configs
+and inline noqa. - hook-scopes sees through `|| true`. - Reach and impact
+records are rebuilt or corrected (`python_test_reach`, `q_test_impact`, coverage
+reseed). - `revendor` takes tag names, and `pmusers` refuses malformed lines.
+
+**Tests (`tests/`)**: 34 tests that could not fail now assert the guard's own
+message. The normalized rebuild test no longer leaks HDB processes.
+
+Files changed: 270 files changed, 5592 insertions(+), 1375 deletions(-)
+
 ## stable/2026-12-16
 
 ### Overview
