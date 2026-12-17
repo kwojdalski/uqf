@@ -187,7 +187,7 @@ dbmaint_dir:script_dir,"../../lib/kx-dbmaint";
 if[()~key hsym `$dbmaint_dir,"/dbmaint.q"; refuse "no dbmaint.q at ",dbmaint_dir];
 if[not @[{use`kx.os; 1b};::;{0b}];
     refuse "dbmaint needs the kx.os module: install KDB-X 5 or later with kx.os, or run under PeachQ"];
-.Q.m.SP,:enlist dbmaint_dir;
+if[1b; .Q.m.SP,:enlist dbmaint_dir];
 dbmaint:use`dbmaint;
 dbmaint.setLogger `info`warn`error!({[x]};{[x] -2 x;};{[x] -2 x;});
 
