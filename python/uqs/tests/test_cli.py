@@ -903,7 +903,7 @@ def test_an_unknown_column_is_refused_with_the_available_ones(monkeypatch, log_t
     the reader would conclude the data is missing, not the column name wrong."""
     _summary_ok(monkeypatch, rows=[_row()])
     result = runner.invoke(cli.app, ["status", "--columns", "Process,Bogus"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2  # a command line wrong as given, as --sort is (V6)
     said = log_text()
     assert "Bogus" in said, said
     for available in summary_columns.SUMMARY_PRESETS["all"]:

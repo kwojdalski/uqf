@@ -146,7 +146,10 @@ def tail_lines(path: Path, count: int, block: int = 1 << 16) -> list[str]:
             handle.seek(start)
             data = handle.read(step) + data
     # split on "\n" only: splitlines also breaks at \r, \f, \x1c... inside a line (#3404)
-    return data.decode(errors="replace").removesuffix("\n").split("\n")[-count:]
+    lines = data.decode(errors="replace").split("\n")
+    if lines[-1] == "":  # the newline that ends the last line starts no line
+        lines.pop()
+    return lines[-count:]
 
 
 def _drain(path: Path, handle: TextIO | None, pending: str, lines: int | None, out: TextIO) -> None:
