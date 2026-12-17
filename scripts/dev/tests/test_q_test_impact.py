@@ -760,3 +760,14 @@ def test_a_non_ascii_path_is_read_as_its_name(tmp_path):
     _git(tmp_path, "commit", "-q", "-m", "accent")
     assert ti.changed_paths(base, tmp_path) == ["test_é.q"]
     assert "test_é.q" in ti.tracked(tmp_path)
+
+
+@GRAPH
+def test_a_cache_the_script_pickled_is_rebuilt_not_a_crash(tmp_path, monkeypatch):
+    """T14: run as a script, the pickle names `__main__.Tree`, which the importer cannot load."""
+    root = _tree(tmp_path / "tree", _SMALL)
+    monkeypatch.setenv(ti.CACHE_ENV, str(tmp_path / "cache"))
+    expect = ti.build(root)
+    (cached,) = (tmp_path / "cache").glob("*.pickle")
+    cached.write_bytes(cached.read_bytes().replace(b"q_test_impact", b"__main__\0\0\0\0\0\0"))
+    assert ti.build(root) == expect

@@ -113,7 +113,7 @@
         "a declaration with inputs, output, fn and a non-empty example registers"]};
 
 .qt.qetl.transform.test_a_transform_without_examples_is_refused:{[t]
-    .qunit.assertError[{.qetl.transform.define[`xf_noex;x]};.qt.qetl.transform.decl[.qt.qetl.transform.mid_fn;()];
+    .qunit.assertThrows[{.qetl.transform.define[`xf_noex;x]};.qt.qetl.transform.decl[.qt.qetl.transform.mid_fn;()];"*has no examples*";
         "a transform with no expected output asserts nothing"]};
 
 .qt.qetl.transform.test_a_transform_whose_examples_are_all_empty_is_refused:{[t]
@@ -124,7 +124,7 @@
 .qt.qetl.transform.test_a_keyed_output_is_refused:{[t]
     d:.qt.qetl.transform.decl[.qt.qetl.transform.mid_fn;.qt.qetl.transform.good_example[]];
     d[`output]:1!.qt.qetl.transform.mid_schema;
-    .qunit.assertError[{.qetl.transform.define[`xf_keyed;x]};d;"a keyed table cannot be published to a tickerplant"]};
+    .qunit.assertThrows[{.qetl.transform.define[`xf_keyed;x]};d;"*output must be an unkeyed table*";"a keyed table cannot be published to a tickerplant"]};
 
 .qt.qetl.transform.test_an_fn_of_the_wrong_arity_is_refused:{[t]
     .qunit.assertError[{.qetl.transform.define[`xf_arity;x]};.qt.qetl.transform.decl[{[a;b] a};.qt.qetl.transform.good_example[]];
@@ -138,7 +138,7 @@
 .qt.qetl.transform.test_an_as_of_transform_needs_an_instant_in_every_example:{[t]
     d:.qt.qetl.transform.decl[{[q;at] .qt.qetl.transform.mid_fn q};.qt.qetl.transform.good_example[]];
     d[`as_of]:1b;
-    .qunit.assertError[{.qetl.transform.define[`xf_clock;x]};d;
+    .qunit.assertThrows[{.qetl.transform.define[`xf_clock;x]};d;"*every example must say which instant*";
         "an example of a clocked transform must say which instant it was written for"]};
 
 / --- applying ---------------------------------------------------------------
@@ -209,7 +209,7 @@
     d:.qt.qetl.transform.decl[{[q;at] .qt.qetl.transform.mid_fn q};enlist (first .qt.qetl.transform.good_example[]),(enlist `as_of)!enlist 2026.09.17D10:00];
     d[`as_of]:1b;
     .qetl.transform.define[`xf_clock;d];
-    .qunit.assertError[{.qetl.transform.apply[`xf_clock;x]};enlist[`quotes]!enlist .qt.qetl.transform.two_quotes;
+    .qunit.assertThrows[{.qetl.transform.apply[`xf_clock;x]};enlist[`quotes]!enlist .qt.qetl.transform.two_quotes;"*takes as_of - use*";
         "a transform that needs an instant cannot silently be run without one"]};
 
 / --- verifying ----------------------------------------------------------------

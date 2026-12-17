@@ -51,7 +51,7 @@ def assign(modules: list[str], weights: dict[str, float], count: int) -> list[li
     Deterministic: the heaviest module first, ties broken by name, each onto
     the least loaded shard (the lowest-numbered on a tie). A module with no
     weight gets the median of the known ones (1.0 when none is known)."""
-    known = [weights[m] for m in modules if m in weights]
+    known = [weights[m] for m in set(modules) if m in weights]
     default = statistics.median(known) if known else 1.0
     load = [0.0] * count
     shards: list[list[str]] = [[] for _ in range(count)]

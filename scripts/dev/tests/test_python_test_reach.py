@@ -127,6 +127,14 @@ def test_starts_a_python_child_that_reads():
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
+def test_reads_a_py_as_text():
+    (REPO / "scripts" / "dev" / "hook_reach.py").read_text()
+
+
+def test_imports_a_py():
+    import scripts.dev.revendor  # noqa: F401
+
+
 def test_starts_git():
     subprocess.run(["git", "--version"], cwd=REPO, capture_output=True, check=True)
 
@@ -190,6 +198,15 @@ def test_a_python_child_s_reads_are_its_test_s_and_it_is_no_unseen_start(recorde
     seen = reach.reach(data, f"{mod}::test_starts_a_python_child_that_reads")
     assert "CHANGELOG.md" in seen["reads"]
     assert "python" not in seen.get("starts", ())
+
+
+def test_a_py_read_as_text_is_recorded_but_an_import_is_not(recorded):
+    data, mod = recorded
+    assert (
+        "scripts/dev/hook_reach.py" in reach.reach(data, f"{mod}::test_reads_a_py_as_text")["reads"]
+    )
+    imported = reach.reach(data, f"{mod}::test_imports_a_py").get("reads", ())
+    assert "scripts/dev/revendor.py" not in imported
 
 
 def test_what_the_module_reads_at_import_reaches_all_its_tests(recorded):

@@ -312,7 +312,7 @@ system "l scripts/jobs/attached_lib.q";
 
 .qt.qetl.io.partition_span.test_a_22_00_utc_roll_resolves_the_partitions_a_written_hdb_holds:{[t]
     r:.qt.qetl.io.partition_span.disk_windows[.qt.qetl.io.partition_span.roll22;2026.03.05D00:00;5];
-    .qunit.assertEquals[first each r;first each r;"shape"];
+    .qunit.assertEquals[count each r;(count r)#2;"each window yields its resolved and its on-disk partitions"];
     .qunit.assertEquals[r[;0];r[;1];"the span names exactly the partitions that hold the window's rows, on every window"];
     .qunit.assertTrue[any 1<count each r[;0];"including windows over a roll, which take two"]};
 

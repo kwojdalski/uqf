@@ -457,7 +457,7 @@
     quotes:.qt.qf.mkt.microstructure.mk_ofi_quotes[::];
     bad:delete ask_sizes from quotes;
     wrapper:{[q] .qf.mkt.ofi[q;`EURUSD]};
-    .qunit.assertError[wrapper;bad;"a quotes table missing a required column is rejected immediately"]};
+    .qunit.assertThrows[wrapper;bad;"*is missing required column*";"a quotes table missing a required column is rejected immediately"]};
 
 
 / --- large trades (ROADMAP #27) -------------------------------------------
@@ -543,7 +543,7 @@
         "a zero quantile is refused"]};
 
 .qt.qf.mkt.microstructure.test_a_malformed_tape_is_refused:{[t]
-    .qunit.assertError[{.qf.mkt.large_trade_ratio[x;0.9]};([] wrong:1 2 3);
+    .qunit.assertThrows[{.qf.mkt.large_trade_ratio[x;0.9]};([] wrong:1 2 3);"*is missing required column*";
         "the tape contract is checked before any size is read"]};
 
 
@@ -1126,3 +1126,9 @@
     .qunit.assertEquals[.qf.mkt.book_convexity[enlist 62000 61999 61997;`bid];f;"a long ladder (#3519)"];
     .qunit.assertEquals[.qf.mkt.book_convexity[(62000 61999 61997f;62000 61999 61997);`bid];2#f;"a column mixing float and long rows"];
     .qunit.assertEquals[count .qf.mkt.book_convexity[enlist 1.1 1.0998 1.0995e;`bid];1;"a real ladder"]};
+
+/ Q6: the trades table's columns followed the tape's order when it had rows, the documented order when empty.
+.qt.qf.mkt.microstructure.test_stream_trades_columns_are_in_the_documented_order:{[t]
+    tape:([] size:enlist 5f; side:enlist 1; action:enlist `trade; sym:enlist `A; time:enlist 2026.09.17D10:00:00);
+    r:.qf.mkt.stream_update[.qf.mkt.stream_init[`signed_trade_flow;::];(enlist `tape)!enlist tape;::];
+    .qunit.assertEquals[cols r`trades;`row`sym`time`signed_flow`cum_flow;"the same columns whether or not the batch had trades"]};
