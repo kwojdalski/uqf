@@ -39,10 +39,10 @@
 
 .qt.qf.util.metatables.test_validation_rejects_unbounded_and_wrong_type_requests:{[t]
     definition:.qt.qf.util.metatables.spec[`symbol$();()!()];
-    .qunit.assertError[.qf.util.collect[definition;];`date$();"empty request is not all partitions"];
-    .qunit.assertError[.qf.util.collect[definition;];enlist 1j;"wrong partition type"];
-    .qunit.assertError[.qf.util.collect[definition;];enlist 0Nd;"null partition"];
-    .qunit.assertError[.qf.util.collect[.qt.qf.util.metatables.spec[enlist`missing;()!()];];enlist 2026.09.01;"unknown grouping column"]};
+    .qunit.assertThrows[.qf.util.collect[definition;];`date$();"*explicit nonempty partitions required*";"empty request is not all partitions"];
+    .qunit.assertThrows[.qf.util.collect[definition;];enlist 1j;"*partition type does not match source*";"wrong partition type"];
+    .qunit.assertThrows[.qf.util.collect[definition;];enlist 0Nd;"*null partitions are not allowed*";"null partition"];
+    .qunit.assertThrows[.qf.util.collect[.qt.qf.util.metatables.spec[enlist`missing;()!()];];enlist 2026.09.01;"*missing a partition or grouping column*";"unknown grouping column"]};
 
 .qt.qf.util.metatables.test_invalid_definitions_fail:{[t]
     .qunit.assertError[.qt.qf.util.metatables.spec[;()!()];enlist`date;"partition cannot also be a group"];
@@ -135,15 +135,16 @@
     stored:.qf.util.collect[definition;enlist 2026.09.01];
     before:stored;
     broken:.qt.qf.util.metatables.spec[`symbol$();enlist[`rows]!enlist(sum;`missing)];
-    .qunit.assertError[.qf.util.refresh[stored;broken;];enlist 2026.09.01;"query errors propagate"];
+    .qunit.assertThrows[.qf.util.collect[broken;];enlist 2026.09.01;"*missing*";"query errors propagate"];
+    .qunit.assertThrows[.qf.util.refresh[stored;broken;];enlist 2026.09.01;"*collected under a different definition*";"a refresh under another definition is refused"];
     .qunit.assertEquals[stored;before;"no partial mutation"];
     changed:.qt.qf.util.metatables.spec[`symbol$();enlist[`other]!enlist(count;`i)];
-    .qunit.assertError[.qf.util.refresh[stored;changed;];enlist 2026.09.01;"schema change needs a rebuild"]};
+    .qunit.assertThrows[.qf.util.refresh[stored;changed;];enlist 2026.09.01;"*collected under a different definition*";"schema change needs a rebuild"]};
 
 .qt.qf.util.metatables.test_raw_columns_are_not_scalar_aggregates:{[t]
     raw:enlist[`sizes]!enlist`size;
-    .qunit.assertError[.qf.util.collect[.qt.qf.util.metatables.spec[`symbol$();raw];];enlist 2026.09.01;"ungrouped raw column refused"];
-    .qunit.assertError[.qf.util.collect[.qt.qf.util.metatables.spec[enlist`sym;raw];];enlist 2026.09.01;"nested group refused"]};
+    .qunit.assertThrows[.qf.util.collect[.qt.qf.util.metatables.spec[`symbol$();raw];];enlist 2026.09.01;"*ungrouped aggregates must produce one row*";"ungrouped raw column refused"];
+    .qunit.assertThrows[.qf.util.collect[.qt.qf.util.metatables.spec[enlist`sym;raw];];enlist 2026.09.01;"*aggregates must produce scalar columns*";"nested group refused"]};
 
 .qt.qf.util.metatables.test_symbol_partitions_are_literal_values:{[t]
     definition:.qf.util.definition[`.qt.qf.util.metatables.source;`venue;`symbol$();()!()];

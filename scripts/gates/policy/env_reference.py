@@ -86,7 +86,8 @@ LITERAL_READS = (
     # q: getenv `NAME and getenv[`NAME]
     re.compile(r"getenv\s*\[?\s*`([A-Z][A-Z0-9_]*)"),
     # Python: os.environ.get("NAME"), os.getenv("NAME"), os.environ["NAME"]
-    re.compile(r"os\.(?:environ\.get|getenv|environ)\s*[(\[]\s*[\"']([A-Z][A-Z0-9_]*)[\"']"),
+    re.compile(r"os\.(?:environ\.get|getenv)\s*\(\s*[\"']([A-Z][A-Z0-9_]*)[\"']"),
+    re.compile(r"os\.environ\s*\[\s*[\"']([A-Z][A-Z0-9_]*)[\"']\s*\](?!\s*=[^=])"),
     # The same reads through an alias - `env = os.environ if environ is None
     # else environ`, a mapping passed in for a test - by the names this tree
     # gives one: `env.get("NAME")`, `environ["NAME"]`. A subscript that is

@@ -17,7 +17,10 @@ def say(text: str) -> None:
 
 def mv(f: dict[str, Any]) -> str:
     """The recovery `mv BACKUP LIVE`, each path quoted: it is pasted into a shell,
-    and a path may hold a space (#3396 CLIA3-11)."""
+    and a path may hold a space (#3396 CLIA3-11). With no backup there is nothing to move,
+    and a pasted `mv` would fail or replace the live file with nothing (V10)."""
+    if not f["backup_present"]:
+        return f"(no backup of {shlex.quote(str(f['live']))}: nothing moved)"
     return f"mv {shlex.quote(str(f['backup']))} {shlex.quote(str(f['live']))}"
 
 
@@ -56,7 +59,7 @@ def show_plan(doc: dict[str, Any]) -> None:
             "put it back (mv BACKUP LIVE), then delete the journal entry and rerun:"
         )
         for f in u["files"]:
-            p(f"    {mv(f)}" + ("" if f["backup_present"] else "   (no backup: nothing moved)"))
+            p(f"    {mv(f)}")
     for e in doc["incomplete"]:
         if e["state"] != "installing":
             p(

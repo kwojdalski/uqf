@@ -33,7 +33,7 @@
     kids:update pid:`$parent_id from kids;
     r:0!select parent_id:first parent_id, n_orders:count i, n_filled:sum `long$final_status=`filled, n_canceled:sum `long$final_status=`canceled,
         n_rejected:sum `long$final_status=`rejected, n_expired:sum `long$final_status=`expired, n_open:sum `long$final_status=`open, n_fills:sum n_fills,
-        order_qty:sum order_qty, filled_qty:sum filled_qty, vwap:filled_qty wavg avg_px, first_created:min created_time, last_done:max done_time by pid from kids;
+        order_qty:sum order_qty, filled_qty:sum filled_qty, vwap:(filled_qty wavg avg_px;0n) any (filled_qty>0)&null avg_px, first_created:min created_time, last_done:max done_time by pid from kids;
     r:update first_created:?[first_created=0Wp;0Np;first_created], last_done:?[last_done=-0Wp;0Np;last_done] from r;
     .qf.exec.parent_rollup_cols#r}
 

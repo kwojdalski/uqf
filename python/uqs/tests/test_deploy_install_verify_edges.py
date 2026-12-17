@@ -581,3 +581,18 @@ def test_a_process_the_deadline_never_reached_is_not_called_silent():
                           "last_deployment": None, "health": health})  # fmt: skip
     assert "not answering: a_hung, b_hung" in text
     assert "not checked (deadline spent): c_ok, d_ok" in text
+
+
+@pytest.mark.parametrize("printed", ["[1]\nOK_MARKER_X\n", "5\nx\n"])
+def test_a_verifier_that_printed_json_that_is_not_an_object_fails_cleanly(printed):
+    """W14: `[1]` or `5` is no result: not an AttributeError."""
+
+    class Odd:
+        def run(self, script, timeout, stage, as_login=False):
+            return subprocess.CompletedProcess([], 0, stdout=printed, stderr="")
+
+    dep = Deployment(make_config(artifact="", ssh="h", dest="/srv/uqf", profile="essential"),
+                     cast(Any, Odd()))  # fmt: skip
+    result = dep.verify("/srv/uqf/releases/r")
+    assert result["passed"] is False
+    assert result["reason"].startswith("the verifier printed no result: ")

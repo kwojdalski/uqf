@@ -202,8 +202,9 @@
         padded:{[n;r] n#(`float$r),n#0n}[n;] each tbl c;
         names:`$(string[c],"_"),/:string til n;
         names!$[count tbl; flip padded; n#enlist `float$()]};
-    wide:(,/) one[tbl;n;] each level_cols;
     keep:(cols tbl) except level_cols;
+    if[0=n; :keep#tbl];
+    wide:(,/) one[tbl;n;] each level_cols;
     $[count keep; (keep#tbl),'flip wide; flip wide]};
 
 / The best (level 0) item of each row's level list, as a float; null for an

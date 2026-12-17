@@ -328,6 +328,9 @@
     if[not (ns~`.) or .qt.support.is_namespace @[value;ns;{[e] (::)}]; 'nsNoExist];
     .qunit.currentNamespaceBeingTested::{$["."=first a:string x; `$1 _ a; x]} ns;
     ff:.qunit.findFuncs[ns;;1b];
+    / a suite that cannot run on this engine says why in a niladic skip_reason, which returns "" when it can
+    why:$[`skip_reason in key ns; (value ` sv ns,`skip_reason)[]; ""];
+    if[count why; :.qt.support.skip_result[ns;why]];
     .qunit.run each .qunit.findFuncs[ns;"beforeParameters*";0b];
     pFunc:first .qunit.findFuncs[ns;"parameters*";0b];
     pVals:$[0<count pFunc; @[.qunit.run;pFunc;()]; ()];
@@ -346,6 +349,18 @@
         idx+:1];
     .qunit.run each .qunit.findFuncs[ns;"afterParameters*";0b];
     $[count c; `status`name`result`actual`expected`msg`time`mem xcols update namespace:ns,name:testList from c; ()] };
+
+// What a skipped suite reports as its one test (see skip_reason above).
+.qt.support.skipped:{[t] .qunit.assertTrue[1b;"skipped"]}
+
+// A skipped suite's result: it says so, and reports one passed test named for it, so a run of
+// only skipped suites still has a result.
+// @param ns the suite
+// @param why its skip_reason
+.qt.support.skip_result:{[ns;why]
+    -1 "SKIPPED ",string[ns],": ",why;
+    c:update parameter:enlist () from enlist .qunit.runTest[`.qt.support.skipped];
+    `status`name`result`actual`expected`msg`time`mem xcols update namespace:ns,name:`skipped from c}
 
 // The vendored runNsTests, kept once, so loading this file twice does not
 // capture the replacement as the original.

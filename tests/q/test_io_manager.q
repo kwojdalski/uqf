@@ -46,11 +46,11 @@
 / --- validation ----------------------------------------------------------
 
 .qt.qetl.io.test_a_manager_must_be_a_dictionary:{[t]
-    .qunit.assertError[{.qetl.io.require_manager x};42;
+    .qunit.assertThrows[{.qetl.io.require_manager x};42;"*an io manager must be a dictionary*";
         "a manager that is not a dictionary is refused"]};
 
 .qt.qetl.io.test_a_manager_missing_write_is_refused:{[t]
-    .qunit.assertError[{.qetl.io.require_manager x};(enlist `read)!enlist {[t;b] b};
+    .qunit.assertThrows[{.qetl.io.require_manager x};(enlist `read)!enlist {[t;b] b};"*io manager is missing*";
         "a manager without a write is refused, naming the missing key"]};
 
 .qt.qetl.io.test_a_manager_whose_write_is_not_a_function_is_refused:{[t]
@@ -72,7 +72,7 @@
         "a declared manager is returned rather than the default"]};
 
 .qt.qetl.io.test_a_malformed_declared_manager_is_refused:{[t]
-    .qunit.assertError[{.qetl.io.for_cfg x};`source`dataset`width`io!(`s;`d;1D;42);
+    .qunit.assertThrows[{.qetl.io.for_cfg x};`source`dataset`width`io!(`s;`d;1D;42);"*an io manager must be a dictionary*";
         "a malformed manager is refused when resolved, not when first written through"]};
 
 / --- the process default ---------------------------------------------------
@@ -954,8 +954,8 @@
 .qt.qetl.io.test_define_refuses_a_malformed_manager:{[t]
     / At DEFINE time, not at first write. A worker with a broken manager
     / should fail before it has fetched a window it cannot store.
-    .qunit.assertError[{.qetl.job.bounded.define[`io_broken;x]};
-        `source`outputs`width`transform`io!(`demo_deals;enlist `io_broken_ds;1D;`demo_deals_passthrough;42);
+    .qunit.assertThrows[{.qetl.job.bounded.define[`io_broken;x]};
+        `source`outputs`width`transform`io!(`demo_deals;enlist `io_broken_ds;1D;`demo_deals_passthrough;42);"*an io manager must be a dictionary*";
         "a malformed io manager stops the worker at declaration"]};
 
 .qt.qetl.io.test_a_custom_manager_receives_the_target_and_batch:{[t]

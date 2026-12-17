@@ -504,6 +504,7 @@ def test_json_without_yes_apply_is_refused(calls, monkeypatch):
     assert [c["apply"] for c in calls] == [False]
 
 
+@pytest.mark.needs_kx_os
 def test_the_sample_is_an_hdb_data_alter_can_rehearse_on(hdbs, tmp_path):
     """Criterion 8: the point of a sample - a migration rehearsed on it."""
     from uqs.stack import hdb_alter
@@ -524,3 +525,34 @@ def test_the_sample_is_an_hdb_data_alter_can_rehearse_on(hdbs, tmp_path):
     assert done["applied"] is True and done["exit_code"] == 0
     row = _read(dst, q, tmp_path)[("2026.11.19", "quote")]["rows"][0]
     assert "bid2" in row and "bid" not in row and row["sym"] == "AUDUSD"
+
+
+def test_another_destinations_stage_is_not_this_ones(tmp_path):
+    """V7: a glob metacharacter in the name, or a sibling destination named like a stage."""
+    host = socket.gethostname()
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    sibling = tmp_path / f"a.sample-{host}-1-x"  # a destination of its own
+    theirs = _stage(sibling, host, gone.pid)
+    _stage(tmp_path / "a[1]", host, gone.pid)
+    assert hdb_sample.stale_stages(tmp_path / "a") == []
+    assert hdb_sample.stale_stages(tmp_path / "a?") == []
+    assert hdb_sample.stale_stages(sibling) == [theirs]
+
+
+def test_a_refused_lock_leaves_no_destination_directory(tmp_path, monkeypatch):
+    """V19: the destination is made after the lock is taken."""
+    (tmp_path / "src" / "2026.11.19").mkdir(parents=True)
+
+    def lock(*_a, **_kw):
+        raise hdb_sample.UqsError("write lock held")
+
+    monkeypatch.setattr(hdb_sample, "with_interpreter", lambda _p: {})
+    monkeypatch.setattr(hdb_sample, "q_interpreter", lambda _e: Path("q"))
+    monkeypatch.setattr(hdb_sample, "_run", lambda *a, **k: {"partitions": []})
+    monkeypatch.setattr(hdb_sample, "_write_lock", lock)
+    with pytest.raises(hdb_sample.UqsError, match="write lock held"):
+        hdb_sample.sample(
+            _paths(tmp_path), tmp_path / "src", tmp_path / "new", ["quote"], [D19], 10, apply=True
+        )
+    assert not (tmp_path / "new").exists()

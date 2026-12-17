@@ -47,6 +47,7 @@ def test_a_command_runs_when_reached_and_not_when_not(tmp_path, monkeypatch, cap
     monkeypatch.delenv("UQF_HOOKS_FULL", raising=False)
     monkeypatch.delenv("UQF_Q_TESTS_FULL", raising=False)
     monkeypatch.setenv("PRE_COMMIT_TO_REF", "HEAD")  # a push git started
+    monkeypatch.setenv("PRE_COMMIT_REMOTE_NAME", "origin")
     monkeypatch.setattr(hr, "changed", lambda stage, *a, **k: ["docs/a.md"])
     cmd = [sys.executable, "-c", "raise SystemExit(7)"]
     assert hr.main(["--stage", "push", "module-deps", "--", *cmd]) == 0
@@ -75,6 +76,9 @@ def test_a_run_git_did_not_start_runs_the_command_whatever_is_staged(monkeypatch
 
 def test_git_starts_a_commit_with_its_index_and_a_push_with_the_pushed_ref():
     assert hr.started_by_git("commit", {"GIT_INDEX_FILE": ".git/index"})
-    assert hr.started_by_git("push", {"PRE_COMMIT_TO_REF": "abc"})
+    assert hr.started_by_git(
+        "push", {"PRE_COMMIT_TO_REF": "abc", "PRE_COMMIT_REMOTE_NAME": "origin"}
+    )
+    assert not hr.started_by_git("push", {"PRE_COMMIT_TO_REF": "abc"}), "a manual --to-ref run"
     assert not hr.started_by_git("commit", {"PRE_COMMIT_TO_REF": "abc"})
     assert not hr.started_by_git("push", {})

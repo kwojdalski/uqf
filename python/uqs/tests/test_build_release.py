@@ -146,7 +146,7 @@ def test_source_and_configuration_are_packaged(path):
     "path",
     [
         "lib/kx-dbmaint/dbmaint.q",
-        "lib/kx-dbmaint/dbmaint.md",
+        "lib/kx-dbmaint/reference.md",
         "lib/kx-dbmaint/LICENSE-kx-kdb",
         "lib/kx-dbmaint/NOTICE.md",
     ],
@@ -200,7 +200,7 @@ def test_the_artifact_carries_dbmaint_with_its_licence_and_notice(tmp_path):
 def test_the_real_checkout_ships_its_vendored_dbmaint():
     """Against git itself: what a release of THIS checkout lists."""
     files = payload.tracked_files(ROOT)
-    for f in ("dbmaint.q", "dbmaint.md", "LICENSE-kx-kdb", "NOTICE.md"):
+    for f in ("dbmaint.q", "reference.md", "LICENSE-kx-kdb", "NOTICE.md"):
         assert f"lib/kx-dbmaint/{f}" in files
     assert "scripts/hdb/fill.q" in files
     assert "scripts/hdb/alter.q" in files, "`--target` runs `data alter` from the release"
@@ -680,6 +680,9 @@ def test_a_bundle_folder_edit_makes_the_build_dirty(tmp_path):
     (folder / "lob_new.q").write_text("b:1\n")
     assert payload.dirty_under(folder) is True, "an untracked job file is installed (D09)"
     (folder / "lob_new.q").unlink()
+    (folder / "lob new.q").write_text("b:1\n")
+    assert payload.dirty_under(folder) is True, "git quotes this path (W12)"
+    (folder / "lob new.q").unlink()
     (folder / "a.q").write_text("a:2\n")
     assert payload.dirty_under(folder) is True
     assert payload.dirty_under(tmp_path / "nowhere") is False

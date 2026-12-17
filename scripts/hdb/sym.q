@@ -75,14 +75,26 @@ refuse:{[msg] note[`status;"refused"]; note[`refused;msg]; emit[]; if[not as_jso
 fail:{[msg] note[`status;"failed"]; note[`failed;msg]; emit[]; if[not as_json; -2 "hdb_sym: FAILED: ",msg]; exit 1}
 
 if[not `hdb in key opts; refuse "name the HDB: -hdb DIR"];
-root_text:" " sv opts`hdb;
+/ a trailing slash would put the backup (root,".sym-backup-...") inside the root (H6)
+root_text:{while[(1<count x) and "/"=last x; x:-1_x]; x} " " sv opts`hdb;
 root:hsym `$root_text;
 if[()~key root; refuse root_text," does not exist"];
 if[-11h=type key root; refuse root_text," is a file, not an HDB directory"];
 note[`hdb;root_text];
 
 / The lock protocol, which needs nothing else of the tree (as hdb/lock.q loads it).
-load_lock:{[] {[f] system "l ",f} each script_dir,/:("../../src/etl/core/backfill_state.q";"../../src/etl/core/io_hdb.q";"../../src/etl/core/io_hdb_staging.q";"../../src/etl/core/io_hdb_claims.q");}
+/ Load a q file. `\l` refuses a path holding a space ('nyi), so q changes into the file's directory,
+/ loads it by name and changes back (as hdb/sort_order.q does); only a file name with a space is refused.
+load_file:{[f]
+    i:last where "/"=f;
+    if[null i; :system "l ",f];
+    if[" " in name:(1+i)_f; '"cannot load ",f,": q's \\l refuses a file name holding a space"];
+    here:system "cd";
+    system "cd ",$[i=0; "/"; i#f];
+    r:@[{[n] system "l ",n; ""};name;{[e] e}];
+    system "cd ",here;
+    if[count r; 'r];}
+load_lock:{[] load_file each script_dir,/:("../../src/etl/core/backfill_state.q";"../../src/etl/core/io_hdb.q";"../../src/etl/core/io_hdb_staging.q";"../../src/etl/core/io_hdb_claims.q");}
 load_lock[];
 / one shell word: a root may hold a space (#1168, #2187)
 sh:{[s] .qetl.job.bounded.state.shell_word s}

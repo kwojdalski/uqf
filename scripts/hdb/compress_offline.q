@@ -69,6 +69,8 @@
 .qcmpo.mv:{[src;dst] system "mv -f ",.qcmpo.sw[src]," ",.qcmpo.sw dst;}
 .qcmpo.rm:{[path] system "rm -rf ",.qcmpo.sw path;}
 .qcmpo.mkdir:{[path] system "mkdir -p ",.qcmpo.sw path;}
+/ removes `path` only when it is empty: the date directory a finished table's backup leaves behind (H7)
+.qcmpo.rmdir_empty:{[path] system "rmdir ",.qcmpo.sw[path]," 2>/dev/null; true";}
 .qcmpo.exists:{[path] not ()~key .qcmpo.hp path}
 .qcmpo.mtime:{[path] first system "stat -c %.9Y ",.qcmpo.sw[path]," 2>/dev/null || stat -f %Fm ",.qcmpo.sw path}
 .qcmpo.device:{[path] first system "stat -c %d ",.qcmpo.sw[path]," 2>/dev/null || stat -f %d ",.qcmpo.sw path}
@@ -142,7 +144,9 @@
     r:.qtorq.compress.policy_row[c`policy;tbl;col];
     alg:`long$$[null c`ovalg; r`calgo; c`ovalg];
     blk:`long$$[null c`ovblk; r`cblocksize; c`ovblk];
-    lvl:`long$$[null c`ovlvl; r`clevel; c`ovlvl];
+    / a level is its algorithm's: a row moved to another algorithm has no level of its own, so takes
+    / gzip's default 6 (0 would store, H1), or 0 for the others
+    lvl:`long$$[not null c`ovlvl; c`ovlvl; (not null c`ovalg) and not alg=r`calgo; $[2=alg; 6; 0]; r`clevel];
     why:$[null r`minage; "no row of the compression policy reaches it";
         0=r`calgo; "the compression policy leaves it uncompressed (algorithm 0)";
         (.z.D-d)<r`minage; "its partition is younger than ",(string r`minage)," days, the least age this run compresses (the policy's minimum age, or --older-than)";
@@ -313,6 +317,7 @@
     after:.qcmpo.info[ctx;tdir;col];
     .qcmpo.journal[ctx;d;tbl;col;`state`files`bytes_before`bytes_after!("installed";info`files;info`bytes;after`bytes)];
     .qcmpo.rm (ctx`scratch),"/backup/",(string d),"/",string tbl;
+    .qcmpo.rmdir_empty (ctx`scratch),"/backup/",string d;
     .qcmpo.rm (ctx`scratch),"/work";
     / a finished column's entry is dropped: the journal holds only unfinished work, so
     / it no longer grows by a file per column for ever, read whole by every run (OPSSCR3-10)

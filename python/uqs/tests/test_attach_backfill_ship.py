@@ -62,6 +62,7 @@ def test_the_three_writer_forms_are_told_apart_by_their_shape():
         (":/opt/uqf", "with a host and an absolute path"),
         ("me@:/opt/uqf", "with a host and an absolute path"),
         ("stack:/opt/a b", "with a host and an absolute path"),
+        ("-oProxyCommand=x@stack:/opt/uqf", "with a host and an absolute path"),  # U8
     ],
 )
 def test_a_writer_that_is_not_a_host_and_an_absolute_path_is_refused(text, why):
@@ -301,3 +302,15 @@ def test_cover_files_a_chunked_batch_once_from_chunks_that_each_carry_the_window
     )  # fmt: skip
     got = json.loads(next(ln for ln in out.stdout.splitlines() if ln.startswith("LEDGER "))[7:])
     assert got == {"n": 1, "rows": 50005}, out.stdout
+
+
+def test_the_rsync_remote_path_is_quoted_for_the_remote_shell(tmp_path):
+    """U1: the root may hold `;` or `$()`; rsync hands the path to the remote shell."""
+    calls = []
+
+    def runner(argv, **_):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    backfill_ship.copy(ship_writer.Ship("h", "/r"), tmp_path, "/r;touch x/state/ship", runner)
+    assert calls[1][-1] == "h:'/r;touch x/state/ship'/"

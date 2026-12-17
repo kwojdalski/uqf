@@ -79,7 +79,7 @@ def test_an_edit_to_a_real_vendored_file_is_named(tmp_path):
         f.write("/ a local fix\n")
     (found,) = vendored.tree_problems(root, tree)
     assert found.startswith(
-        "lib/kx-dbmaint/dbmaint.q: differs from upstream (expected blob d00d97cf"
+        "lib/kx-dbmaint/dbmaint.q: differs from upstream (expected blob 8a96b795"
     )
 
 
@@ -316,3 +316,11 @@ def test_revendor_moves_to_another_commit_and_verifies(project, upstream, capsys
     listing.write_text(listing.read_text().replace("100755", "100644"))
     assert revendor.main(["thing", "--root", str(project), "--verify"]) == 1
     assert "DOES NOT match" in capsys.readouterr().out
+
+
+def test_revendor_accepts_a_tag_name_for_the_commit(project, upstream):
+    """T22: the resolved sha never starts with a tag's name, so every tag was refused."""
+    up, first, _ = upstream
+    git("tag", "v1", first, cwd=up)
+    assert revendor.main(["thing", "--commit", "v1", "--root", str(project)]) == 0
+    assert _thing(project).commit == first

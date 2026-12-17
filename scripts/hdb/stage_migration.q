@@ -113,7 +113,8 @@ decoded:{[root;v]
 converted:{[want;casts;c;v]
     target_type:type want c;
     original_type:type v;
-    if[target_type=0h; :v];
+    / a general-list declaration stands for nested data: a typed vector is not that, and no cast reaches it (H8)
+    if[target_type=0h; if[original_type within 1 19h; fail string[c]," is declared as a general list, but the partition holds a ",string[original_type],"h vector: change the declaration"]; :v];
     if[target_type=original_type; :v];
     if[not c in casts; fail "type change on ",string[c]," needs --cast ",string c];
     if[target_type=11h;

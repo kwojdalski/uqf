@@ -48,6 +48,15 @@ def is_utc_zone(name: str) -> bool:
     return all(not d.astimezone(zone).utcoffset() for d in days)
 
 
+def _gl(local: datetime, zone: ZoneInfo) -> datetime:
+    """TorQ's `.tz.gl`: a zone's local time as UTC, by the offset of the last rule whose local
+    start is not after it. A time repeated by a clock going back takes the second (standard
+    time) occurrence, one in the gap of a clock going forward the offset from before: of the two
+    readings, the one with the smaller offset, which is the later UTC (#W1, #W2)."""
+    first, second = local.replace(tzinfo=zone, fold=0), local.replace(tzinfo=zone, fold=1)
+    return max(first, second, key=lambda t: t.astimezone(UTC)).astimezone(UTC)
+
+
 def _signed(ns: int) -> str:
     """A signed duration: `-4:00:00`, not timedelta's `-1 day, 20:00:00` (#3249)."""
     span = timedelta(microseconds=abs(ns) // _NS)
@@ -130,7 +139,7 @@ class Calendar:
             roll = datetime.combine(local.date(), time.min) + tod
             if roll <= local:
                 roll += timedelta(days=1)
-            return roll.replace(tzinfo=zone).astimezone(UTC)
+            return _gl(roll, zone)
         off = timedelta(microseconds=self.roll_offset_ns // _NS)
         z = (off - self.adjustment_at(clock or when)) % timedelta(days=1)
         utc = when.astimezone(UTC)
@@ -143,10 +152,10 @@ class Calendar:
         TorQ computes each roll at the roll before (eodtime.q's adjtime reads `.z.p`), so on
         a day the roll zone's clock changes it rolls an hour off the zone's rule; the period
         a roll opens is filed under getday AT that roll, and the extra period of an autumn
-        double roll under the next date (#3373 TIME3-2). A model 6 stack rolls in local time
-        and files by getday of the instant. The q runner's `.qdev.calendar.day`
-        (scripts/jobs/attached_lib.q) walks the same rolls."""
-        if self.zone is None or self.roll_model == 6:
+        double roll under the next date (#3373 TIME3-2). A model 6 stack rolls in local time, the
+        roll itself found by `_getroll`, and is filed the same way. The q runner's
+        `.qdev.calendar.day` (scripts/jobs/attached_lib.q) walks the same rolls."""
+        if self.zone is None:
             return self._getday(when)
         before, roll = None, self._getroll(when - timedelta(days=7))
         while (nxt := self._getroll(roll)) <= when:
@@ -277,8 +286,10 @@ def earliest_day_start(state: dict[str, Any], roll: datetime) -> datetime:
     of a whole day. The earliest is returned."""
     cal = of(state) or Calendar()
     rule = cal.days_before(roll, 1)
-    if cal.zone is None or cal.roll_model == 6:
+    if cal.zone is None:
         return rule
+    if cal.roll_model == 6:  # one roll a day, found exactly: the wall-clock rule misses a gap (W3)
+        return previous_roll(state, roll)
     shift = abs(cal.adjustment_at(roll) - cal.adjustment_at(roll - timedelta(days=2)))
     return min(rule, roll - timedelta(days=1) - shift)
 

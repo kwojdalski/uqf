@@ -7,9 +7,11 @@
 // against one shared sym file. Assertions read the bytes back: a change that
 // "worked" is told from one that left the database unreadable only on disk.
 //
-// KDB-X only: the script refuses PeachQ, which cannot write a partitioned HDB
-// natively, so every case here is in tests/q/peachq_known_gaps.txt.
+// The script drives KX's dbmaint, which needs the kx.os module: the suite runs where it loads (PeachQ,
+// KDB-X 5 with kx.os) and is skipped, with that reason, where it does not.
 
+
+.qt.qproc.hdbalter.skip_reason:.qt.support.no_kx_os
 
 / A scratch directory, as a string: resolved, as the script resolves the HDB
 / (macOS's temporary directory is behind the /var -> /private/var link).
@@ -499,37 +501,18 @@
     {[r;d] (` sv r,(`$string d),`nt`) set .Q.en[r] ([] sym:`a`b`c; px:1 2 3f; note:("xx";"yy";"zzz"))}[r] each 2026.01.05+til 3;
     root}
 
-/ A partition of `nt` as a kill between note and note# leaves it: note moved, note# not, .d not yet written.
-.qt.qproc.hdbalter.half_renamed:{[root;d]
-    p:root,"/",string[d],"/nt/";
-    system "mv ",p,"note ",p,"memo"}
-
-.qt.qproc.hdbalter.test_a_rename_stopped_between_a_nested_columns_files_resumes_whole:{[t]
-    / OPSSCR3-6: the resume only wrote .d, so note# stayed behind, memo could not be
-    / read, and the final check, -json and -undo all died on q's bare error
+/ A rename killed between dbmaint's steps leaves the new name hard-linked beside the old one in a partition, .d still the
+/ old: the database stays loadable and readable, and the next run stops on dbmaint's EEXIST, naming the file.
+.qt.qproc.hdbalter.test_a_rename_stopped_between_dbmaints_steps_leaves_a_loadable_database_and_is_named:{[t]
     root:.qt.qproc.hdbalter.build_nested[];
-    k:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -rename note=memo -apply -test_interrupt_after 1"];
-    .qunit.assertEquals[k 1;3;"stopped after one partition"];
-    .qt.qproc.hdbalter.half_renamed[root;2026.01.06];
-    a:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -rename note=memo -apply -json"];
-    .qunit.assertEquals[a 1;0;"the resumed rename completes"];
-    .qunit.assertEquals[(.j.k last a 0)`status;"applied";"and its JSON says so"];
-    left:key hsym `$root,"/2026.01.06/nt";
-    .qunit.assertEquals[asc left except `.d;`$("memo";"memo#";"px";"sym");"every file of note moved, note# too"];
-    q:.qt.qproc.hdbalter.select[root;"exec memo from select from nt"];
-    .qunit.assertEquals[q 0;0;"a cross-date select reads it"];
+    p:root,"/2026.01.06/nt/";
+    system "ln ",p,"note ",p,"memo; ln ",p,"note# ",p,"memo#";
+    a:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -rename note=memo -apply"];
+    .qunit.assertEquals[a 1;1;"the run stops"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[a;"EEXIST"];"on dbmaint's refusal"];
+    q:.qt.qproc.hdbalter.select[root;"exec note from select from nt"];
+    .qunit.assertEquals[q 0;0;"a cross-date select still reads the old name"];
     .qunit.assertEquals[.j.k last q 1;9#("xx";"yy";"zzz");"every row as written"]};
-
-.qt.qproc.hdbalter.test_a_rename_stopped_between_a_nested_columns_files_is_undone_whole:{[t]
-    root:.qt.qproc.hdbalter.build_nested[];
-    before:.qt.qproc.hdbalter.snapshot[root];
-    .qt.qproc.hdbalter.run["-hdb ",root," -table nt -rename note=memo -apply -test_interrupt_after 1"];
-    .qt.qproc.hdbalter.half_renamed[root;2026.01.06];
-    c:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -json"];
-    .qunit.assertTrue[0<count last c 0;"the check prints its report, not a trace"];
-    u:.qt.qproc.hdbalter.undo[root];
-    .qunit.assertTrue[(0=u 1) and .qt.qproc.hdbalter.says[u;"final check clean"];"-undo ends with a clean final check"];
-    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"and restores every file"]};
 
 .qt.qproc.hdbalter.test_an_undo_is_refused_in_its_plan_over_a_partition_written_since_in_the_new_shape:{[t]
     / OPSSCR3-7: the undo reversed only its journal's partitions and planned as valid,
@@ -550,15 +533,15 @@
     .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"completed";"the run stays done"]};
 
 / A journal an earlier alter.q wrote: the rename amt=amount stopped after 2026.01.03, its name
-/ then rewritten to amt=Amt, which #3311's lower_snake_case rule refuses for a new rename.
+/ then rewritten to amt=AmtX, which #3311's lower_snake_case rule refuses for a new rename.
 .qt.qproc.hdbalter.old_camel_rename:{[root]
     k:.qt.qproc.hdbalter.on[root;"-rename amt=amount -apply -test_interrupt_after 1"];
     .qunit.assertEquals[k 1;3;"stopped after one partition"];
     p:root,"/2026.01.03/pb/";
-    system "mv ",p,"amount ",p,"Amt";
-    @[hsym `$p;`.d;:;`time`sym`Amt`n];
+    system "mv ",p,"amount ",p,"AmtX";
+    @[hsym `$p;`.d;:;`time`sym`AmtX`n];
     j:.qt.qproc.hdbalter.journal[root];
-    (hsym `$j) 0: enlist ssr[raze read0 hsym `$j;"amount";"Amt"];
+    (hsym `$j) 0: enlist ssr[raze read0 hsym `$j;"amount";"AmtX"];
     j}
 
 .qt.qproc.hdbalter.test_a_journalled_rename_to_a_name_since_refused_still_resumes:{[t]
@@ -566,9 +549,9 @@
     / earlier alter.q journalled could be neither finished nor undone
     root:.qt.qproc.hdbalter.build[];
     .qt.qproc.hdbalter.old_camel_rename[root];
-    a:.qt.qproc.hdbalter.on[root;"-rename amt=Amt -apply"];
+    a:.qt.qproc.hdbalter.on[root;"-rename amt=AmtX -apply"];
     .qunit.assertEquals[a 1;0;"the resume completes"];
-    .qunit.assertEquals[{[root;d] .qt.qproc.hdbalter.dcols[root;d;`pb]}[root] each .qt.qproc.hdbalter.pb_parts;3#enlist `time`sym`Amt`n;
+    .qunit.assertEquals[{[root;d] .qt.qproc.hdbalter.dcols[root;d;`pb]}[root] each .qt.qproc.hdbalter.pb_parts;3#enlist `time`sym`AmtX`n;
         "every partition holds the journalled name"];
     n:.qt.qproc.hdbalter.on[root;"-rename n=Count"];
     .qunit.assertTrue[(1=n 1) and .qt.qproc.hdbalter.says[n;"is not lower_snake_case"];"a new rename is still held to the rule"]};

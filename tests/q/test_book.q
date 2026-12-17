@@ -241,3 +241,8 @@
     f:`bid_prices`bid_sizes`ask_prices`ask_sizes`bid_kinds`ask_kinds!(1.1 1.0;1e6 9e6;1.2 1.3;1e6 9e6;`additive`full;`additive`full);
     r:.qf.mkt.single_leg_at_one_size[`EURUSD;f;0b;5e6];
     .qunit.assertEquals[(r`bid;r`ask);(1.0;1.3);"5mm is held only by the single full level each side, never blended with the additive 1mm"]};
+
+/ Q3: n=0 asked for no levels and failed with a bare 'rank.
+.qt.qf.mkt.book.test_wide_from_book_levels_with_no_levels_keeps_only_the_other_columns:{[t]
+    r:.qf.mkt.wide_from_book_levels[([] sym:enlist `a; bid_prices:enlist 1.1 1.2);`bid_prices;0];
+    .qunit.assertEquals[r;([] sym:enlist `a);"zero levels leave the other columns, not an error"]};

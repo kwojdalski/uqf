@@ -876,3 +876,38 @@ def test_typed_value_reads_one_and_zero_as_a_boolean_and_only_ascii_digits_as_a_
     assert typed_value("١٢", QType.LONG) == "١٢"
     assert typed_value("١.٢", QType.FLOAT) == "١.٢"
     assert typed_value("١D00:00:00", QType.TIMESPAN) == "١D00:00:00"
+
+
+def test_compare_reads_a_timestamp_typed_short_as_the_interval_query_reads(monkeypatch):
+    """F2: /query's eq at the millisecond is [t, t+1ms); compare sent the exact nanosecond."""
+    from uqf_frontend import instants
+    from uqf_frontend.catalog import QType
+    from uqf_frontend.compare import filter_texts
+    from uqf_frontend.errors import ValidationFailed
+    from uqf_frontend.models.query import Filter
+
+    types = {"time": QType.TIMESTAMP}
+    t = "2026-09-17T12:00:00.123Z"
+    lo, hi = instants.nanoseconds(t), instants.nanoseconds(t) + 10**6
+    assert filter_texts([Filter(column="time", op="eq", value=t)], types) == [
+        f"time>={instants.text(lo)}",
+        f"time<{instants.text(hi)}",
+    ]
+    assert filter_texts([Filter(column="time", op="le", value=t)], types) == [
+        f"time<{instants.text(hi)}"
+    ]
+    exact = "2026-09-17T12:00:00.123456789Z"
+    assert filter_texts([Filter(column="time", op="eq", value=exact)], types)[0].startswith("time=")
+    with pytest.raises(ValidationFailed, match="complement of an interval"):
+        filter_texts([Filter(column="time", op="ne", value=t)], types)
+
+
+@pytest.mark.parametrize("lead", ["<", ">", "!"])
+def test_a_value_starting_like_an_operator_is_refused(lead):
+    """F4: `sym` `eq` `<x` reached uqs as `sym=<x`, which q reads as the operator `=<`."""
+    from uqf_frontend.compare import filter_texts
+    from uqf_frontend.errors import ValidationFailed
+    from uqf_frontend.models.query import Filter
+
+    with pytest.raises(ValidationFailed, match="does not start with"):
+        filter_texts([Filter(column="sym", op="eq", value=f"{lead}x")])

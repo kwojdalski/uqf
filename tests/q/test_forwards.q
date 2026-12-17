@@ -138,7 +138,7 @@
 
 .qt.qf.px.forwards.test_cross_book_rejects_no_shared_currency:{[t]
     wrapper:{[dummy] .qf.mkt.cross_book[`EURUSD;`bid`ask!(1.10;1.1002);`GBPCHF;`bid`ask!(1.20;1.2003)]};
-    .qunit.assertError[wrapper;::;"EURUSD and GBPCHF share no currency"]};
+    .qunit.assertThrows[wrapper;::;"*no shared currency*";"EURUSD and GBPCHF share no currency"]};
 
 .qt.qf.px.forwards.test_ccy_orient_cross_chain:{[t]
     r:.qf.mkt.ccy_orient_cross[`EURUSD;`USDJPY];
@@ -279,13 +279,13 @@
     wrapper:{[books] .qf.mkt.cross_book_at_sizes[`EURUSD;books 0;`USDJPY;books 1;enlist 1000000;enlist `close]};
     eurusd_book:.qt.qf.px.forwards.mk_books[][`eurusd];
     usdjpy_book:.qt.qf.px.forwards.mk_books[][`usdjpy];
-    .qunit.assertError[wrapper;(eurusd_book;usdjpy_book);"an unrecognised side symbol is rejected"]};
+    .qunit.assertThrows[wrapper;(eurusd_book;usdjpy_book);"*side must be one of*";"an unrecognised side symbol is rejected"]};
 
 .qt.qf.px.forwards.test_cross_book_at_sizes_rejects_no_shared_currency:{[t]
     wrapper:{[books] .qf.mkt.cross_book_at_sizes[`EURUSD;books 0;`GBPCHF;books 1;enlist 1000000;`bid`ask]};
     eurusd_book:.qt.qf.px.forwards.mk_books[][`eurusd];
     gbpchf_book:`bid_prices`bid_sizes`ask_prices`ask_sizes!(1.20 1.19;1000000 1000000;1.21 1.22;1000000 1000000);
-    .qunit.assertError[wrapper;(eurusd_book;gbpchf_book);"EURUSD and GBPCHF share no currency"]};
+    .qunit.assertThrows[wrapper;(eurusd_book;gbpchf_book);"*no shared currency*";"EURUSD and GBPCHF share no currency"]};
 
 .qt.qf.px.forwards.test_ccy_orient_chain_two_legs_matches_ccy_orient_cross:{[t]
     chain:.qf.mkt.ccy_orient_chain[`EURUSD`USDJPY];
@@ -307,15 +307,15 @@
 
 .qt.qf.px.forwards.test_ccy_orient_chain_rejects_too_few_legs:{[t]
     wrapper:{[dummy] .qf.mkt.ccy_orient_chain enlist `EURUSD};
-    .qunit.assertError[wrapper;::;"a single leg is rejected"]};
+    .qunit.assertThrows[wrapper;::;"*need at least 2 legs*";"a single leg is rejected"]};
 
 .qt.qf.px.forwards.test_ccy_orient_chain_rejects_break_in_first_pair:{[t]
     wrapper:{[dummy] .qf.mkt.ccy_orient_chain[`EURUSD`GBPCHF`JPYCAD]};
-    .qunit.assertError[wrapper;::;"a break between leg 0 and leg 1 is rejected"]};
+    .qunit.assertThrows[wrapper;::;"*no shared currency*";"a break between leg 0 and leg 1 is rejected"]};
 
 .qt.qf.px.forwards.test_ccy_orient_chain_rejects_break_mid_chain:{[t]
     wrapper:{[dummy] .qf.mkt.ccy_orient_chain[`EURUSD`USDJPY`GBPCHF]};
-    .qunit.assertError[wrapper;::;"a break at leg 2, after two valid legs, is rejected"]};
+    .qunit.assertThrows[wrapper;::;"*ccy_orient_chain: leg 2*";"a break at leg 2, after two valid legs, is rejected"]};
 
 .qt.qf.px.forwards.test_cross_book_chain_at_sizes_matches_cross_book_at_sizes_for_two_legs:{[t]
     / a 2-leg call through the chain function must exactly reproduce the
@@ -395,7 +395,7 @@
     eurusd_book:.qt.qf.px.forwards.mk_books[][`eurusd];
     usdjpy_book:.qt.qf.px.forwards.mk_books[][`usdjpy];
     gbpchf_book:`bid_prices`bid_sizes`ask_prices`ask_sizes!(1.20 1.19;1000000 1000000;1.21 1.22;1000000 1000000);
-    .qunit.assertError[wrapper;(eurusd_book;usdjpy_book;gbpchf_book);"a break at leg 2 is rejected"]};
+    .qunit.assertThrows[wrapper;(eurusd_book;usdjpy_book;gbpchf_book);"*leg 2*";"a break at leg 2 is rejected"]};
 
 .qt.qf.px.forwards.test_ccy_shortest_path_finds_multi_leg_chain:{[t]
     .qunit.assertEquals[.qf.mkt.ccy_shortest_path[`AUDUSD`EURUSD`EURPLN;`AUD;`PLN];`AUDUSD`EURUSD`EURPLN;"AUD->PLN needs both bridge legs"]};
@@ -476,7 +476,7 @@
 .qt.qf.px.forwards.test_cross_book_at_rejects_unreachable_pair:{[t]
     quotes:.qt.qf.px.forwards.mk_quotes_table[::];
     wrapper:{[q] .qf.mkt.cross_book_at[q;`AUDJPY;2026.01.02D00:00:00.000000000;enlist 500000;`mid]};
-    .qunit.assertError[wrapper;quotes;"no chain of available pairs connects AUD and JPY"]};
+    .qunit.assertThrows[wrapper;quotes;"*no chain of available pairs in quotes connects AUD and JPY*";"no chain of available pairs connects AUD and JPY"]};
 
 .qt.qf.px.forwards.test_cross_book_at_rejects_quote_after_as_of:{[t]
     quotes:.qt.qf.px.forwards.mk_quotes_table[::];
@@ -687,7 +687,7 @@
     t0:2026.01.01D00:00:00.000000000;
     t1:t0+0D00:00:01;
     wrapper:{[q;t0;t1] .qf.exec.cross_markout_decomp[q;`AUDJPY;t0;t1;10000;1]}[;t0;t1];
-    .qunit.assertError[wrapper;quotes;"no chain of available pairs connects AUD and JPY"]};
+    .qunit.assertThrows[wrapper;quotes;"*no chain of available pairs in quotes connects AUD and JPY*";"no chain of available pairs connects AUD and JPY"]};
 
 .qt.qf.px.forwards.test_cross_impact_at_horizons_reports_a_different_pairs_own_drift:{[t]
     / AUDPLN is the "traded" pair (never priced; it shares AUD with the impact pair); AUDUSD is
@@ -736,7 +736,7 @@
     quotes:.qt.qf.px.forwards.mk_quotes_table[::];
     bad:delete ask_prices from quotes;
     wrapper:{[q] .qf.mkt.cross_book_at[q;`AUDUSD;2026.01.02D00:00:00.000000000;enlist 500000;`mid]};
-    .qunit.assertError[wrapper;bad;"a quotes table missing a required column is rejected immediately"]};
+    .qunit.assertThrows[wrapper;bad;"*is missing required column*";"a quotes table missing a required column is rejected immediately"]};
 
 .qt.qf.px.forwards.test_cross_markout_at_horizons_rejects_quotes_missing_a_column_instead_of_nulling:{[t]
     / without this check, a typo'd/missing column doesn't error at all -
@@ -747,7 +747,7 @@
     bad:delete ask_prices from quotes;
     trade_time:2026.01.01D00:00:00.000000000+0D00:00:00.500;
     wrapper:{[q;trade_time] .qf.exec.cross_markout_at_horizons[q;`AUDPLN;trade_time;1;2.5650;10000;enlist 0D00:00:00;1]}[;trade_time];
-    .qunit.assertError[wrapper;bad;"a quotes table missing a required column throws immediately, not a silent null"]};
+    .qunit.assertThrows[wrapper;bad;"*is missing required column*";"a quotes table missing a required column throws immediately, not a silent null"]};
 
 .qt.qf.px.forwards.test_cross_markout_at_horizons_rejects_unsorted_quotes_instead_of_nulling:{[t]
     / without this check, unsorted quotes don't error at all - cross_book_at's

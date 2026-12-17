@@ -765,7 +765,7 @@
         r:.qf.mkt.stream_side["trade";trades;state`trades;.qf.mkt.trade_state0;cfg;.qf.mkt.stream_trades_one];
         state[`trades]:r 0;
         state[`dropped]+:r 1;
-        t_out:$[98h=type r 2; r 2; ([] row:`long$(); sym:`symbol$(); time:`timestamp$(); signed_flow:`float$(); cum_flow:`float$())]];
+        t_out:$[98h=type r 2; `row`sym`time`signed_flow`cum_flow#r 2; ([] row:`long$(); sym:`symbol$(); time:`timestamp$(); signed_flow:`float$(); cum_flow:`float$())]];
     `state`quotes`trades!(state;q_out;t_out)}
 
 / Clear chosen syms back to warm-up - a session reset. Their next row is a

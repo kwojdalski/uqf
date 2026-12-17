@@ -26,6 +26,7 @@ Only the containment checks and the stage use the resolved roots.
 from __future__ import annotations
 
 import contextlib
+import glob
 import json
 import os
 import re
@@ -52,7 +53,8 @@ CONFLICTS = ("ignore", "replace")
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z_0-9]*$")
 #: A stage directory's name after its root's: `<root>.sample-<host>-<pid>-<random>`,
 #: the random part mkdtemp's, which has no `-`.
-_STAGE = re.compile(r"\.sample-(.+)-(\d+)-[^/-]+$")
+# the host holds no `.sample-`, or another destination's stage would read as this one's
+_STAGE = re.compile(r"\.sample-((?:(?!\.sample-).)+)-(\d+)-[^/.-]+")
 
 
 def resolve_roots(source: Path, destination: Path) -> tuple[Path, Path]:
@@ -111,9 +113,9 @@ def stale_stages(dst: Path) -> list[Path]:
     process is provably gone (uqs.liveness.process_gone), the stage's last
     write the time it was alive. A live run's is not one, nor another host's."""
     found = []
-    for path in sorted(dst.parent.glob(f"{dst.name}.sample-*")):
-        m = _STAGE.search(path.name)
-        if not m or not path.is_dir():
+    for path in sorted(dst.parent.glob(f"{glob.escape(dst.name)}.sample-*")):
+        m = _STAGE.fullmatch(path.name, len(dst.name))
+        if not path.name.startswith(dst.name) or not m or not path.is_dir():
             continue
         written = datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat()
         if process_gone(m.group(1), int(m.group(2)), written):
@@ -216,8 +218,8 @@ def sample(
         doc["stale_stages"] = [str(p) for p in stale_stages(dst)]
         return doc
 
-    dst.mkdir(exist_ok=True)
     _write_lock(paths, q, env, "acquire", locked, op="uqs data sample")
+    dst.mkdir(exist_ok=True)  # after the lock: a refused run leaves no empty directory
     stage: Path | None = None
     moved: list[dict[str, Any]] = []
     try:

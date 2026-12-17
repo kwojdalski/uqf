@@ -24,7 +24,7 @@
     / Each of these needs a connection, so each must refuse rather than
     / throwing something from inside .odbc that names no cause.
     if[.qetl.io.odbc.available[]; :.qunit.assertTrue[1b;"a driver is present; refusal path not exercised"]];
-    .qunit.assertError[{.qetl.io.odbc.open x};"DRIVER=nope";
+    .qunit.assertThrows[{.qetl.io.odbc.open x};"DRIVER=nope";"*driver not loaded*";
         "opening without a driver refuses and says so"]};
 
 .qt.qetl.io.odbc.test_the_refusal_fits_in_a_thrown_string:{[t]

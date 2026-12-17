@@ -746,6 +746,39 @@ def test_a_stop_is_never_taken_where_the_named_from_would_lose_a_row(q, tmp_path
     assert line == "first=1 2|rest=3 4|state=stopped", out
 
 
+_EARLIER_NEXT = """
+r:hsym `$"{root}";
+mk:{{[st;v] ([] time:st; source_time:st; x:v)}};
+(` sv .Q.par[r;2026.09.16;`t],`) set mk[2026.09.16D23:59:59.000 2026.09.16D23:59:59.995;1 3];
+(` sv .Q.par[r;2026.09.17;`t],`) set mk[2026.09.16D23:59:59.990 2026.09.17D00:00:01;2 4];
+system "l scripts/hdb/replay_hdb.q";
+.qrph.open "{root}";
+.qrph.check_ns:0;
+sent:(); stopping:1b;
+.qrph.send:{{[c;d;ti;rws] r:.qrph.fetch[`t;d;rws;`source_time`x]; `sent set sent,r`x; 1b}};
+.qrph.stop_reason:{{[c] $[stopping and 1<=count sent; "stop"; ""]}};
+base:`tabs`first`last`lo`hi`thr`speed`maxrows`stopfile`stopat`every!(enlist `t;2026.09.16;
+    2026.09.17;2026.09.16D00:00;0Wp;2026.09.16D00:00;0f;1;"";0Np;0f);
+o1:.qrph.apply base;
+stopping:0b; s1:sent; sent:();
+res:"P"$o1`resume_from;
+o2:.qrph.apply base,`first`lo`thr!(`date$res;res;res);
+-1 "first=",(" " sv string s1),"|rest=",(" " sv string sent);
+exit 0
+"""
+
+
+def test_a_stop_is_never_taken_where_a_later_partition_holds_an_earlier_event(q, tmp_path):
+    """Q2: the next partition holds an event (…59.990) earlier than the one a stop would resume
+    from (…59.995); the resumed run cuts every partition at its --from and would skip it."""
+    script = tmp_path / "earlier_next.q"
+    script.write_text(_EARLIER_NEXT.format(root=tmp_path / "hdb"))
+    out = run_q(q[1], script, dict(os.environ))
+    line = next(ln for ln in out.splitlines() if ln.startswith("first="))
+    sent = set(line.removeprefix("first=").replace("|rest=", " ").split())
+    assert sent == {"1", "2", "3", "4"}, out
+
+
 #: An HDB a stack rolling at 21:00 UTC (17:00 New York) wrote: each partition is the plant's
 #: day, so the evening before its date is in it. One trade at 22:00 and one at 10:00 UTC on
 #: each of the 9th and the 10th.

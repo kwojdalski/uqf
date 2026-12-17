@@ -82,7 +82,7 @@ def fetch(url: str, commit: str, into: Path) -> str:
             cwd=into,
         )
         sha = _git("rev-parse", f"{commit}^{{commit}}", cwd=into).decode().strip()
-    if not sha.startswith(commit.lower()):
+    if re.fullmatch(r"[0-9a-fA-F]{4,40}", commit) and not sha.startswith(commit.lower()):
         raise SystemExit(f"revendor: {url} resolved {commit} to {sha}")
     return sha
 

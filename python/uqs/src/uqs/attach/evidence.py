@@ -18,6 +18,7 @@ and the HDB. The paths are never looked for on this machine.
 
 from __future__ import annotations
 
+import gzip
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -119,7 +120,13 @@ def _log_size(log: Path) -> int:
         return log.stat().st_size
     with log.open("rb") as fh:
         fh.seek(-4, 2)
-        return int.from_bytes(fh.read(4), "little")
+        size = int.from_bytes(fh.read(4), "little")
+    if size > EMPTY_LOG:
+        return size
+    # the trailer is the size mod 2**32 (and of the last member only): a log of exactly
+    # 4 GiB reads 0 there, so count what the stream holds, as far as the answer needs
+    with gzip.open(log, "rb") as fh:
+        return len(fh.read(EMPTY_LOG + 1))
 
 
 def _segments(root: Path) -> list[Path]:

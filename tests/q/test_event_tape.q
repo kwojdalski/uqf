@@ -50,7 +50,7 @@
 / A missing column reads as a null in most q code, so a windowed count over
 / it returns 0 rather than erroring.
 .qt.qpipe.event_tape.test_a_tape_missing_a_column_is_refused:{[t]
-    .qunit.assertError[{.qf.mkt.require_tape x};delete side from .qt.qpipe.event_tape.tape[`add`trade;1 1;1000 1000f];"a missing column would make every side-based feature silently report zero"]};
+    .qunit.assertThrows[{.qf.mkt.require_tape x};delete side from .qt.qpipe.event_tape.tape[`add`trade;1 1;1000 1000f];"*is missing required column*";"a missing column would make every side-based feature silently report zero"]};
 
 / A typo'd action is never matched by action=`trade, so every trade-based
 / ratio reports on an empty set with no error at all.
@@ -91,7 +91,7 @@
     .qunit.assertEquals[.qf.mkt.require_tape update side:1 -1 0N 1, action:`trade`trade`add`trade from tp;1b;"an add's side is not a trade's aggressor, so it is not checked"]};
 
 .qt.qpipe.event_tape.test_a_non_table_is_refused:{[t]
-    .qunit.assertError[{.qf.mkt.require_tape x};`not`a`table;"the precondition covers shape as well as content"]};
+    .qunit.assertThrows[{.qf.mkt.require_tape x};`not`a`table;"*expected a table*";"the precondition covers shape as well as content"]};
 
 / --- signed_trade_flow (ROADMAP #19) ------------------------------------
 
@@ -338,7 +338,7 @@
     .qunit.assertEquals[exec end_time from b;.qt.qpipe.event_tape.d each 1 2;"a bucket's observation completes at the trade that filled it"]};
 
 .qt.qpipe.event_tape.test_a_non_positive_bucket_volume_is_refused:{[t]
-    .qunit.assertError[{.qf.mkt.volume_buckets[.qt.qpipe.event_tape.tape[enlist `trade;enlist 1;enlist 100f];x]};0f;"a zero bucket volume would divide by zero and produce infinitely many buckets"]};
+    .qunit.assertThrows[{.qf.mkt.volume_buckets[.qt.qpipe.event_tape.tape[enlist `trade;enlist 1;enlist 100f];x]};0f;"*bucket_volume must be positive*";"a zero bucket volume would divide by zero and produce infinitely many buckets"]};
 
 / --- vpin (ROADMAP #25) -------------------------------------------------
 
@@ -377,7 +377,7 @@
     .qunit.assertEquals[all (defined>=0f) and defined<=1f;1b;"a fraction of bucket volume cannot leave 0..1"]};
 
 .qt.qpipe.event_tape.test_a_non_positive_n_buckets_is_refused:{[t]
-    .qunit.assertError[{.qf.mkt.vpin[.qt.qpipe.event_tape.tape[enlist `trade;enlist 1;enlist 100f];100f;x]};0;"averaging over zero buckets is not a question"]};
+    .qunit.assertThrows[{.qf.mkt.vpin[.qt.qpipe.event_tape.tape[enlist `trade;enlist 1;enlist 100f];100f;x]};0;"*n_buckets must be a positive integer*";"averaging over zero buckets is not a question"]};
 
 .qt.qpipe.event_tape.test_vpin_on_a_tape_with_no_buckets_is_empty:{[t]
     .qunit.assertEquals[count .qf.mkt.vpin[.qt.qpipe.event_tape.tape[`add`cancel;1 1;100 100f];10f;1];0;"no trades, no buckets, no values - rather than a zero"]};

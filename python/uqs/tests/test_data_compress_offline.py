@@ -571,6 +571,12 @@ def test_each_refusal_names_what_is_wrong_and_changes_nothing(q, hdb, tmp_path, 
         (("--base-port", "5000"), "--base-port does not apply to --offline"),
         (("--sort-csv", "x.csv"), "--sort-csv does not apply to --offline"),
         (("--report", "--apply", "--yes"), "cannot be given together"),
+        # V8: what steers a run is refused beside --report, not dropped
+        (("--report", "--yes"), "--yes is for --apply"),
+        (("--report", "--quiesced"), "--quiesced is for --apply"),
+        (("--report", "--stop-file", "x"), "--stop-file is for --apply"),
+        (("--report", "--stop-at", "2026-12-01"), "--stop-at is for --apply"),
+        (("--report", "--reserve-bytes", "5"), "--reserve-bytes is for --apply"),
     ]
     for argv, text in refusals:
         said.clear()
@@ -753,3 +759,30 @@ def test_every_spelling_of_one_hdb_has_one_scratch_directory(tmp_path, monkeypat
         for r in ("hdb", "hdb/", "./hdb", str(tmp_path / "hdb"), f"{tmp_path}/x/../hdb")
     }
     assert len(names) == 1, names
+
+
+def test_recovery_says_nothing_moved_when_there_is_no_backup():
+    """V10: no `mv` is printed for a backup that is not there."""
+    from uqs.cli.data import compress_offline_show
+
+    f = {"live": "/h/a b", "backup": "/s/a b", "backup_present": False}
+    assert compress_offline_show.mv(f) == "(no backup of '/h/a b': nothing moved)"
+    assert compress_offline_show.mv({**f, "backup_present": True}) == "mv '/s/a b' '/h/a b'"
+
+
+def test_a_one_off_gzip_takes_gzips_default_level_not_the_stored_level_of_a_qipc_row(
+    q, hdb, tmp_path
+):
+    """H1: px's policy row is qipc at level 0; `--algo gzip` alone made it gzip level 0, which
+    stores the column rather than compressing it."""
+    path = tmp_path / "compressionconfig.csv"
+    path.write_text("table,minage,column,calgo,cblocksize,clevel\n"
+                    "deal_a,0,default,1,16,0\ndeal_a,0,px,2,17,9\n")  # fmt: skip
+    got = {}
+    for algo, level in (("gzip", None), ("gzip", 3)):
+        plan = engine.plan(_paths(tmp_path), req_for(hdb, tmp_path, policy=path, algo=algo,
+                                                     level=level))  # fmt: skip
+        got[level] = {r["column"]: r["level"] for r in plan["rows"] if r["column"]}
+    assert got[None]["time"] == 6, "a qipc row moved to gzip takes gzip's own default"
+    assert got[None]["px"] == 9, "a gzip row keeps its own level"
+    assert got[3]["time"] == 3, "and a level asked for is kept"

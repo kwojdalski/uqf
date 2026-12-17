@@ -186,3 +186,18 @@ def test_an_elision_longer_than_the_line_does_not_wrap_round(tmp_path):
     # `#` past the end of a string pads with its start; `sublist` must be used.
     result = _run_transcript(tmp_path, TABLE.replace("EURUSD 1.1  1", "EURUSD 1.1  1  EU..."))
     assert result.returncode != 0
+
+
+def test_an_indented_block_is_dedented_so_q_does_not_read_continuations():
+    """T9: a block in a list item kept its indent, and q joined each line to the one before."""
+    text = "- item\n  <!-- q-example: run -->\n  ```q\n  a:1\n  if[a=2; 'x]\n  ```\n"
+    (block,) = docex.blocks_in(text, DOC)
+    assert block.body == "a:1\nif[a=2; 'x]"
+
+
+def test_a_qmd_page_is_searched_for_blocks(tmp_path):
+    """T24: only .md was globbed, so a marked block in a .qmd never ran."""
+    page = tmp_path / "docs" / "page.qmd"
+    page.parent.mkdir()
+    page.write_text("<!-- q-example: run -->\n```q\n1+1\n```\n")
+    assert [b.path.name for b in docex.all_blocks(tmp_path)] == ["page.qmd"]

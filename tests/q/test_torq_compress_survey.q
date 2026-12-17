@@ -234,6 +234,23 @@
     p:.qt.qtorq.compress.survey.part[root;.z.D-30;`quote];
     .qunit.assertEquals[distinct {[p;c] (-21!` sv p,c)`algorithm}[p] each `sym`bid`ask;enlist 1i;"qipc, not the policy's gzip"]}
 
+.qt.qtorq.compress.survey.test_a_one_off_gzip_takes_cmps_level_not_the_stored_level_of_a_qipc_row:{[t]
+    / H2: trade's qty row is qipc at level 0; --algo gzip alone made it gzip level 0 (stored, bigger)
+    root:.qt.qtorq.compress.survey.hdb[];
+    p:.qtorq.compress.selected[root;.qt.qtorq.compress.survey.conf[root];`trade;0;();(enlist `calgo)!enlist 2i];
+    .qunit.assertEquals[exec distinct clevel from p where column=`qty;enlist 6i;"gzip's own default"];
+    p:.qtorq.compress.selected[root;.qt.qtorq.compress.survey.conf[root];`trade;0;();`calgo`clevel!2 9i];
+    .qunit.assertEquals[exec distinct clevel from p where column=`qty;enlist 9i;"a level asked for is kept"]}
+
+.qt.qtorq.compress.survey.test_a_one_off_algorithm_leaves_a_row_the_policy_does_not_compress:{[t]
+    / H3: calgo 0 rows carry block size 0 and level 0; --algo must not turn them into compress rows
+    root:.qt.qtorq.compress.survey.hdb[];
+    f:` sv root,`none.csv;
+    f 0: ("table,minage,column,calgo,cblocksize,clevel";"default,10,default,0,0,0");
+    p:.qtorq.compress.selected[root;f;`quote;0;();(enlist `calgo)!enlist 2i];
+    .qunit.assertEquals[exec distinct calgo from p;enlist 0i;"still uncompressed"];
+    .qunit.assertEquals[exec distinct action from p;enlist `skip;"nothing to compress"]}
+
 / --- the scheduled run (housekeeping1's hdbcompress, #2176) -----------------
 
 .qt.qtorq.compress.survey.scheduled:{[root] .qtorq.compress.run_held[root;.qt.qtorq.compress.survey.conf[root]]}

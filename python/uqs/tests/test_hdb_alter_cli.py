@@ -96,6 +96,7 @@ def doc(result) -> dict:
 # ------------------------------------------------------------------ dry run
 
 
+@pytest.mark.needs_kx_os
 def test_a_dry_run_writes_nothing_and_creates_no_journal(world):
     hdb = world.build()
     before = digest(hdb)
@@ -113,6 +114,7 @@ def test_a_dry_run_writes_nothing_and_creates_no_journal(world):
     assert not (hdb.parent / "hdb.uqf-alter").exists(), "and no journal was created"
 
 
+@pytest.mark.needs_kx_os
 def test_check_json_prints_one_document_for_a_refused_table(world, monkeypatch):
     """C04: _one printed the table's document, then the summary printed a second."""
     hdb = world.build()
@@ -125,6 +127,7 @@ def test_check_json_prints_one_document_for_a_refused_table(world, monkeypatch):
     assert "no partition holds nosuch" in report["error"]
 
 
+@pytest.mark.needs_kx_os
 def test_check_goes_on_past_a_refused_table_to_the_next(world):
     """#3182: `data check --table A --table B` stopped at A's refusal, B unchecked."""
     hdb = world.build()
@@ -136,6 +139,7 @@ def test_check_goes_on_past_a_refused_table_to_the_next(world):
     assert world.errors == ["data check: nosuch refused or failed - see above"]
 
 
+@pytest.mark.needs_kx_os
 def test_the_plan_names_the_hdb_its_source_and_the_partitions(world):
     hdb = world.build()
     result = run_uqs("data", "alter", "pb", "--hdb", str(hdb), "--reorder", "n,amt,sym,time",
@@ -149,6 +153,7 @@ def test_the_plan_names_the_hdb_its_source_and_the_partitions(world):
     assert d["result"] is None
 
 
+@pytest.mark.needs_kx_os
 def test_json_without_yes_is_refused_and_writes_nothing(world, terminal, monkeypatch):
     """#2229: --json never asks - a refusal, exit 1 - though a terminal would say y."""
     hdb = world.build()
@@ -166,6 +171,7 @@ def test_json_without_yes_is_refused_and_writes_nothing(world, terminal, monkeyp
 # ------------------------------------------------------------------ applying
 
 
+@pytest.mark.needs_kx_os
 def test_check_table_apply_adds_the_empty_table_only_where_missing(world):
     hdb = world.build()
     before = digest(hdb)
@@ -196,6 +202,7 @@ def test_check_table_apply_adds_the_empty_table_only_where_missing(world):
     assert d["dry_run"] is False and d["nothing_to_do"] is False
 
 
+@pytest.mark.needs_kx_os
 def test_apply_with_nothing_to_write_is_not_a_dry_run_but_nothing_to_do(world):
     """`--apply --json` with nothing left said dry_run true (#3246): --apply was given."""
     hdb = world.build()
@@ -209,6 +216,7 @@ def test_apply_with_nothing_to_write_is_not_a_dry_run_but_nothing_to_do(world):
     assert d["dry_run"] is False and d["nothing_to_do"] is True
 
 
+@pytest.mark.needs_kx_os
 def test_a_plan_refused_before_the_partitions_says_nothing_of_them(world):
     """A refused --cast printed "holding 0 partition(s)" on an HDB that holds the
     table in three (#3246): alter.q refuses before it looks, so nothing is said."""
@@ -219,6 +227,7 @@ def test_a_plan_refused_before_the_partitions_says_nothing_of_them(world):
     assert "holding" not in result.output
 
 
+@pytest.mark.needs_kx_os
 def test_reorder_then_undo_restores_every_file(world):
     hdb = world.build()
     before = {k: v for k, v in digest(hdb).items() if ".uqf-alter" not in k}
@@ -234,6 +243,7 @@ def test_reorder_then_undo_restores_every_file(world):
     assert {k: v for k, v in digest(hdb).items() if ".uqf-alter" not in k} == before
 
 
+@pytest.mark.needs_kx_os
 def test_undo_reads_a_relative_journal_from_where_the_operator_stands(world, monkeypatch):
     """ERRMSG3-5: alter.q runs with cwd = the repo root, so a relative --undo was refused
     as "no journal at ...", with "table None" and an empty operation in the plan."""
@@ -255,6 +265,7 @@ def test_undo_reads_a_relative_journal_from_where_the_operator_stands(world, mon
 # ------------------------------------------------------------------ refusals
 
 
+@pytest.mark.needs_kx_os
 def test_apply_without_a_terminal_and_without_yes_is_refused(world):
     hdb = world.build()
     before = digest(hdb)
@@ -264,6 +275,7 @@ def test_apply_without_a_terminal_and_without_yes_is_refused(world):
     assert digest(hdb) == before
 
 
+@pytest.mark.needs_kx_os
 def test_partitions_that_disagree_are_refused_naming_each_shape(world):
     hdb = world.build(skew=True)
     before = digest(hdb)
@@ -317,6 +329,7 @@ def attached(world, monkeypatch):
     return type("Attached", (), {"hdb": hdb, "stack": fake, "log": log, "remote_tmp": remote_tmp})
 
 
+@pytest.mark.needs_kx_os
 def test_attach_plans_and_applies_on_the_stack_s_host_and_reloads_its_readers(world, attached):
     hdb = attached.hdb
     plan = run_uqs("data", "alter", "--attachment", "pb", "--reorder", "n,amt,sym,time", "--json")
@@ -336,6 +349,7 @@ def test_attach_plans_and_applies_on_the_stack_s_host_and_reloads_its_readers(wo
     assert (hdb / "2026.01.05" / "pb" / "n").is_file()
 
 
+@pytest.mark.needs_kx_os
 def test_attach_refuses_while_a_backfill_owns_the_attachment(world, attached):
     before = digest(attached.hdb)
     backfill_owner.claim("pb", "pb_backfill", os.getpid(), "abc")

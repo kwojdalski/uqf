@@ -181,7 +181,7 @@ def import_spool(
     name = f"{a.contract.dataset}.receiver"
     logs = a.dest.state_dir / LOGS
     logs.mkdir(parents=True, exist_ok=True)
-    run_log_retention.prune(logs, name)
+    run_log_retention.prune(logs, f"{name}-import")  # V5: its own logs, not the receiver's
     log = logs / f"{name}-import-{datetime.now(UTC).strftime(LOG_STAMP)}.log"
     env = {**os.environ, REACH_PASSWORD_ENV: a.att.stack.password()}
     with config.locked(attachment, attach_root):
