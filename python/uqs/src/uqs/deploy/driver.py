@@ -37,6 +37,7 @@ from uqs.deploy.plan import no_keep, plan
 from uqs.deploy.prune import prune_after
 from uqs.deploy.remote import Transport
 from uqs.deploy.report import Report
+from uqs.deploy.rollback import _current as rollback_current
 from uqs.deploy.selection import Selection, select_jobs
 from uqs.deploy.stages import Deployment
 from uqs.logger import get_logger
@@ -296,9 +297,19 @@ def _run(
         report.error = str(exc)
         log.error("FAILED at {}: {}", exc.stage, redact(str(exc)))
         report.rollback = "rollback interrupted - the previous release may be down: check it"
-        report.rollback = _rollback(
-            dep, release, started, stopped_previous, previous, (prev_profile, prev_extra, prev_env)
-        )
+        names = _read_current(dep) if exc.stage == "activate" and not dep.locker.in_doubt else ""
+        if names == rid:  # the answer was lost, not the move: the verified release is current (W5)
+            activated = True
+            report.status, report.stage, report.error = "deployed", "done", ""
+            report.rollback = "not needed"
+            log.warning("activation reported a failure but current names {}: kept", rid)
+        elif names is None:
+            report.rollback = f"not rolled back: could not read what current names ({exc})"
+        else:
+            report.rollback = _rollback(
+                dep, release, started, stopped_previous, previous,
+                (prev_profile, prev_extra, prev_env),
+            )  # fmt: skip
     except BaseException as exc:
         if activated:
             raise  # deployed; prune_after recorded the prune as interrupted
@@ -315,12 +326,24 @@ def _run(
         )
         raise
     finally:
-        dep.write_report(release, report)
-        dep.discard_staging(rid)
-        dep.release_lock()
-        if on_report:  # the workstation's deployment history (#956)
-            on_report(report)
+        try:
+            dep.write_report(release, report)
+            dep.discard_staging(rid)
+        finally:  # Ctrl-C in the writes must not keep the lock or lose the history (W8)
+            try:
+                dep.release_lock()
+            finally:
+                if on_report:  # the workstation's deployment history (#956)
+                    on_report(report)
     return 0 if report.status == "deployed" else 1
+
+
+def _read_current(dep: Deployment) -> str | None:
+    """The release `current` names now ("" none), or None when it cannot be read back."""
+    try:
+        return rollback_current(dep)
+    except DeployError:
+        return None
 
 
 def _describe(exc: BaseException) -> str:
@@ -349,6 +372,12 @@ def _rollback(dep, release, started, stopped_previous, previous, prev) -> str:
     return "; ".join(notes) or "nothing to roll back"
 
 
+def _racing(dep) -> str:
+    """Why a rollback must not go on: a step that moves processes may still be running (#2979)."""
+    doubt = dep.locker.in_doubt
+    return doubt.not_rolled_back() if doubt is not None and doubt.destructive else ""
+
+
 def _rolling_back(dep, release, started, stopped_previous, previous, prev, notes) -> None:
     prev_profile, prev_extra, prev_env = prev
     if started and release:
@@ -360,6 +389,9 @@ def _rolling_back(dep, release, started, stopped_previous, previous, prev, notes
             raise
         except DeployError as exc:
             notes.append(f"FAILED to stop the new release's processes: {exc}")
+            if _racing(dep):  # that stop may still run: a restart would race it (W7)
+                notes.append(_racing(dep))
+                return
         dep.beat()
     if stopped_previous and previous and prev_profile:
         prev_release = f"{dep.releases}/{previous}"

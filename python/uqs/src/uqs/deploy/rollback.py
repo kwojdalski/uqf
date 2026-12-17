@@ -47,7 +47,7 @@ log = get_logger()
 
 def _report(dep: Deployment, release: str) -> dict:
     out = dep.run(
-        "rollback",
+        "inspect",
         f"reading release {release}'s report",
         f"cat {q(dep.releases)}/{q(release)}/{REPORT}",
     )
@@ -101,7 +101,7 @@ def _record(dep: Deployment, target: str, then: dict, current: str) -> None:
 def _current(dep: Deployment) -> str:
     """The release `current` names, read under the lock; "" when none."""
     out = dep.run(
-        "rollback",
+        "inspect",
         "reading what current names",
         f'if [ -L {q(dep.current)} ]; then basename "$(readlink {q(dep.current)})"; fi',
     )
@@ -124,6 +124,8 @@ def _start_and_verify(dep: Deployment, release: str, report: dict, what: str) ->
     except LockLost:
         raise
     except DeployError as exc:
+        if (doubt := dep.locker.in_doubt) is not None and doubt.destructive:
+            raise  # a start still running on the server: restoring would race it (#2979, W6)
         return {"passed": False, "reason": str(exc)}
 
 
@@ -233,6 +235,8 @@ def _restore(dep: Deployment, plan: dict, now: dict, then: dict, *, stop_target:
         except LockLost:
             raise
         except DeployError as exc:
+            if (doubt := dep.locker.in_doubt) is not None and doubt.destructive:
+                raise  # that stop may still run: starting beside it would race it (W6)
             log.error("stopping release {}'s processes failed: {}; restoring anyway", target,
                       redact(str(exc)))  # fmt: skip
         dep.beat()

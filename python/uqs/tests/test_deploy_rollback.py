@@ -17,6 +17,7 @@ from uqs import cli
 from uqs.deploy import previous as previous_release
 from uqs.deploy import rollback, verify
 from uqs.deploy.config import DeployError, make_config
+from uqs.deploy.remote import StepTimedOut
 
 NEW = "20261008T120000Z-0123456789ab"
 OLD = "20261007T120000Z-ba9876543210"
@@ -473,3 +474,37 @@ def test_a_release_whose_own_push_did_not_deploy_it_is_not_rolled_back_to(status
     with pytest.raises(DeployError, match=f"release {OLD} was never deployed \\({said}"):
         _roll(remote, to=OLD)
     assert not remote.ran(f"ln -sfn releases/{OLD}") and not remote.ran("uqs stop")
+
+
+class TimesOutAt(FakeRemote):
+    """Raises StepTimedOut the first time a script holding `marker` runs."""
+
+    def __init__(self, rules, marker: str):
+        super().__init__(rules)
+        self.marker = marker
+
+    def run(self, script, timeout, stage, as_login=False):
+        if self.marker and self.marker in script:
+            self.scripts.append((stage, script))
+            self.marker = ""
+            raise StepTimedOut(stage, "did not finish")
+        return super().run(script, timeout, stage, as_login)
+
+
+def test_a_start_that_timed_out_is_not_restored_over(log_text):
+    """W6: the start may still run on the server, so nothing stops or starts beside it."""
+    server = _server()
+    remote = TimesOutAt(server.rules, ".venv/bin/uqs start --profile fx")
+    with pytest.raises(StepTimedOut):
+        _roll(remote)
+    assert not remote.ran("uqs start --profile essential"), "no restore over the start"
+    assert not remote.ran("rm -rf /opt/uqf/deploy.lock"), "the lock is kept"
+
+
+def test_a_read_that_timed_out_does_not_keep_the_lock():
+    """W15: reading what current names changes nothing, so nothing is in doubt."""
+    server = _server()
+    remote = TimesOutAt(server.rules, "readlink")
+    with pytest.raises(StepTimedOut):
+        _roll(remote)
+    assert remote.ran("rm -rf /opt/uqf/deploy.lock"), "the lock is released"

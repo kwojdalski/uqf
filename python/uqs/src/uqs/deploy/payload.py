@@ -149,7 +149,8 @@ def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
         if not line.strip():
             continue
         path = line[3:].rpartition(" -> ")[2]
-        if line.startswith("??") and not path.endswith(".q"):
+        # git quotes a path with a space or non-ASCII byte: `"a b.q"` (W12)
+        if line.startswith("??") and not path.rstrip('"').endswith(".q"):
             continue
         if not is_excluded(path):
             return True
