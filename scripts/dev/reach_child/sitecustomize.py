@@ -45,6 +45,14 @@ def _install():
             out[0].write(owner + "\n")
         out[0].write("{}\t{}\n".format(kind, value.replace("\n", " ")))
 
+    def importing():
+        frame = sys._getframe(3)
+        while frame is not None:
+            if frame.f_code.co_filename.startswith("<frozen importlib"):
+                return True
+            frame = frame.f_back
+        return False
+
     def hook(event, args):
         if state["busy"]:
             return
@@ -59,7 +67,7 @@ def _install():
                         return
                 if isinstance(path, (str, bytes)) or hasattr(path, "__fspath__"):
                     path = os.fsdecode(os.fspath(path))
-                    if not path.endswith((".py", ".pyc")):
+                    if not path.endswith(".pyc") and not (path.endswith(".py") and importing()):
                         emit("read", os.path.abspath(path))
             elif event in ("os.listdir", "os.scandir"):
                 path = args[0] if args and args[0] is not None else "."

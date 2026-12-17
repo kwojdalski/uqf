@@ -381,7 +381,7 @@
 / re-applies whatever was logged ahead of it - fills included, in order.
 / Only executions change the book (inputs): market_data marks the fills but is
 / neither recorded for the snapshot nor read by a catch-up of missed days (#3153).
-.qetl.job.stream.define[`posbook;`procname`subscribe_to`outputs`on_batch`start_with_all`replay`on_replayed`carry`note`state!(
+.qetl.job.stream.define[`posbook;`procname`subscribe_to`outputs`on_batch`start_with_all`replay`on_replayed`carry`memory`note`state!(
     `posbook1;
     `executions`market_data;
     `position`position_open;
@@ -390,5 +390,6 @@
     1b;
     .qpipe.job.posbook.on_replayed;
     `state`table`inputs!(`book;`position_open;enlist `executions);
+    1;
     "reads the normalizers' outputs - executions and market_data, not trades and quote - so one book carries FX and crypto and a new market is a mapping, not a job";
     `book`applied`mid_history`crypto_tob)];

@@ -47,6 +47,10 @@ that bootstraps the stack (`start`, `restart`, `exec`, `job run`,
 `job backfill`, `data replay`, `data seed`) runs this fill, so you rarely need
 it by hand; `status`, `query` and `stop` do not.
 
+The fill and `uqs data alter` write through KX's dbmaint module, which needs the
+`kx.os` module: PeachQ has it, and a KDB-X 5 install needs it added. Without it
+they refuse, saying what to install, and write nothing.
+
 ## Bringing old partitions up to date
 
 Partitions written by older versions can lack columns, or the row order, that

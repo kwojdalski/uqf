@@ -42,7 +42,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 #: Where q blocks are looked for.
-DOC_GLOBS = ("docs/**/*.md", "README.md", "python/uqs/README.md")
+DOC_GLOBS = ("docs/**/*.md", "docs/**/*.qmd", "README.md", "python/uqs/README.md")
 MODES = ("run", "transcript")
 
 _MARKER = re.compile(r"^\s*<!--\s*q-example:\s*(?P<body>.*?)\s*-->\s*$")
@@ -104,12 +104,15 @@ def blocks_in(text: str, path: Path) -> list[Block]:
             continue
         where = f"{path}:{i + 1}"
         mode, reason = _parse_marker(marker.group("body"), where)
-        if i + 1 >= len(lines) or not _OPEN.match(lines[i + 1]):
+        fence = _OPEN.match(lines[i + 1]) if i + 1 < len(lines) else None
+        if fence is None:
             raise MarkerError(f"{where}: a q-example marker must sit directly above a ```q fence")
         end = next((j for j in range(i + 2, len(lines)) if _CLOSE.match(lines[j])), None)
         if end is None:
             raise MarkerError(f"{where}: the ```q block it marks is never closed")
-        body = "\n".join(lines[i + 2 : end])
+        # a fence inside a list item is indented, and q reads an indented line as a continuation
+        pad = len(fence.group("indent"))
+        body = "\n".join(re.sub(rf"^[ \t]{{0,{pad}}}", "", b) for b in lines[i + 2 : end])
         prompts = sum(1 for b in lines[i + 2 : end] if _PROMPT.match(b))
         if mode == "transcript" and not prompts:
             raise MarkerError(f"{where}: a transcript has `q)` lines to run, and this has none")

@@ -512,9 +512,13 @@ def build(root: Path = REPO, qlinter: str | None = None) -> Tree:
     # one file per root, so a tree rebuilt replaces its own stale entry
     path = Path(cache, hashlib.sha256(str(root).encode()).hexdigest()[:16] + ".pickle")
     if path.is_file():
-        stored_key, tree = pickle.loads(path.read_bytes())
-        if stored_key == key:
-            return tree
+        try:
+            stored_key, tree = pickle.loads(path.read_bytes())
+        except Exception:  # a tree pickled by the script (`__main__.Tree`) is not this module's
+            pass
+        else:
+            if stored_key == key:
+                return tree
     tree = _build(root, qlinter)
     path.parent.mkdir(parents=True, exist_ok=True)
     # replaced whole, so a parallel worker never reads half a file

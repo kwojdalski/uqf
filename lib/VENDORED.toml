@@ -88,16 +88,16 @@ digest = "sha256:5b4e313023796f1f305418d95f7a6e3bd2977f7b580728f4901a862705eb6b3
 drift_digest = "sha256:90f35b1a051bdf88640d9e82c31959edfd3027178f0440e165f384f83c7dc1d5"
 
 [tree.kx-dbmaint]
-upstream = "https://github.com/KxSystems/kdb"
-commit = "1daebf73349199b1318649fc2c5656cab2b4a7f2"
+upstream = "https://github.com/KxSystems/dbmaint"
+commit = "45ceda1593ab702d2f1103e08605b0c597cc5a10"
 license = "Apache-2.0"
 license_file = "LICENSE-kx-kdb"
-include = ["utils/dbmaint.q", "utils/dbmaint.md", "LICENSE"]
-renames = { "utils/dbmaint.q" = "dbmaint.q", "utils/dbmaint.md" = "dbmaint.md", "LICENSE" = "LICENSE-kx-kdb" }
+include = ["dbmaint.q", "docs/reference.md", "LICENSE"]
+renames = { "docs/reference.md" = "reference.md", "LICENSE" = "LICENSE-kx-kdb" }
 local = ["NOTICE.md"]
-upstream_tree = "b9662249fc9dc5e68b965bea9024aafe28c43ae3"
+upstream_tree = "5237481498704dc3a3db6425f52ae1cebe16c7ed"
 files = 3
-digest = "sha256:a10565b6637e3972e65489c8d8978c3abc0dd23deef51b9c1d684a47f782b546"
+digest = "sha256:de6cfb7f97aee7581e1ae5122c39d8837e66418d9d80b5eeb47c3179f6dd65d8"
 
 [tree.unparse]
 upstream = "https://github.com/patmok/unparse"

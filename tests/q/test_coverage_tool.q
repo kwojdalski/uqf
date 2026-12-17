@@ -214,7 +214,7 @@
         "a settings dictionary that selects no function is an error"]};
 
 .qt.cov.test_settings_must_be_a_dictionary:{[t]
-    .qunit.assertError[{.cov.run[.qt.fixture.cov.add;1 2;x]};`not_a_dict;
+    .qunit.assertThrows[{.cov.run[.qt.fixture.cov.add;1 2;x]};`not_a_dict;"*cov.run: settings must be a dictionary*";
         "a malformed settings argument is refused at the door"]};
 
 / --- restoration -----------------------------------------------------------
@@ -267,6 +267,13 @@
     .cov.run[{[] .qt.fixture.cov.holder[`f][1;2]};enlist (::);.qt.cov.only[`.qt.fixture.cov.add]];
     .qunit.assertEquals[.qt.fixture.cov.holder[`f]~.qt.fixture.cov.add;1b;
         "the registry holds the original again afterwards"]};
+
+.qt.cov.test_a_projection_of_the_function_held_in_a_registry_is_counted:{[t]
+    / T10: swap_value matched lambdas only, so a registry holding `add[;2]` ran the uninstrumented code.
+    `.qt.fixture.cov.holder set (enlist `f)!enlist .qt.fixture.cov.add[;2];
+    r:.cov.run[{[] .qt.fixture.cov.holder[`f] 1};enlist (::);.qt.cov.only[`.qt.fixture.cov.add]];
+    .qunit.assertEquals[first r`iterations;1;"a call through a held projection is counted"];
+    .qunit.assertEquals[.qt.fixture.cov.holder[`f] 1;3;"and the projection is the same one afterwards"]};
 
 .qt.cov.test_a_copy_nested_two_dictionaries_deep_is_counted:{[t]
     / .qetl.source.sources is source -> declaration -> query, which is this shape.

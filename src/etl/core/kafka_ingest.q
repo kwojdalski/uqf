@@ -122,8 +122,8 @@
 
 / ------------------------------------------------------ MARKS AND DEDUPE
 
-/ The marks: the highest offset published, per topic and partition, and the broker_time of that record (what tells a restarted partition's new records from a redelivery of old ones - see restarted).
-.qetl.kafka.marks_empty:([topic:`symbol$(); partition:`long$()] offset:`long$(); broker_time:`timestamp$())
+/ The marks: the highest offset published, per topic and partition, and the broker_time of that record (what tells a restarted partition's new records from a redelivery of old ones - see restarted). The fence is the top offset and newest time of the generation a restart left behind (see fence): a row at or below it and no newer is that generation's redelivered tail, however late it arrives.
+.qetl.kafka.marks_empty:([topic:`symbol$(); partition:`long$()] offset:`long$(); broker_time:`timestamp$(); fence_offset:`long$(); fence_time:`timestamp$())
 
 / The rows above their partition's mark.
 / .
@@ -218,9 +218,14 @@
 / @return the new marks
 / @private
 .qetl.kafka.advance_runs:{[marks;rows]
-    m:.qetl.kafka.advance[marks;rows];
-    tops:.qetl.kafka.restart_tops[rows];
-    $[count tops; m upsert tops; m]}
+    .qetl.kafka.with_tops[.qetl.kafka.advance[marks;rows];.qetl.kafka.restart_tops[rows]]}
+
+/ Private: the marks set to the tops a restart run leaves, each partition keeping the fence it has (PeachQ and KDB-X disagree on what an upsert of fewer columns does to the rest).
+/ @private
+.qetl.kafka.with_tops:{[m;tops]
+    if[0=count tops; :m];
+    h:m key tops;
+    m upsert update fence_offset:h`fence_offset, fence_time:h`fence_time from tops}
 
 / The marks raised to the highest offset in rows, with the NEWEST broker_time the partition has seen; never lowered.
 / .
@@ -244,7 +249,7 @@
     po:before`offset;
     pb:before`broker_time;
     keep:po>m`offset;
-    marks upsert `topic`partition xkey update offset:?[keep;po;offset], broker_time:?[keep;pb;pb|broker_time] from m}
+    marks upsert `topic`partition xkey update offset:?[keep;po;offset], broker_time:?[keep;pb;pb|broker_time], fence_offset:before`fence_offset, fence_time:before`fence_time from m}
 
 / Private: a time from `max` over timestamps with nulls out: max of nothing but nulls is -0Wp, which is not null and
 / would read as a time before everything.
@@ -522,6 +527,17 @@
     t:0!keyed;
     k xkey t where not .qetl.kafka.pair_key[t`topic;t`partition] in .qetl.kafka.pair_key[pairs`topic;pairs`partition]}
 
+/ Private: the marks of the restarted partitions put behind a fence: no mark, so the new generation's records are admitted, and the old generation's top offset and newest time kept to refuse its redelivered tail whenever it arrives (#3262's rule held past the batch that restarted).
+/ @param marks the marks table
+/ @param back the restarted partitions (a table of topic and partition)
+/ @return the marks, those partitions fenced
+/ @private
+.qetl.kafka.fence:{[marks;back]
+    t:0!marks;
+    hit:.qetl.kafka.pair_key[t`topic;t`partition] in .qetl.kafka.pair_key[back`topic;back`partition];
+    t:update fence_offset:?[hit;fence_offset|offset;fence_offset], fence_time:?[hit;fence_time|broker_time;fence_time], offset:?[hit;0N;offset], broker_time:?[hit;0Np;broker_time] from t;
+    `topic`partition xkey t}
+
 / Private: per row, whether it is a redelivery of the old generation of a partition that restarted: at or below the partition's old mark and not newer than the mark's record.
 / .
 / A batch can carry the old generation's redelivered tail AND the restarted
@@ -536,12 +552,14 @@
 / @return a boolean per row, true for a redelivered row of a restarted partition
 / @private
 .qetl.kafka.redelivered:{[marks;back;rows]
-    if[(0=count rows) or 0=count back; :(count rows)#0b];
+    if[0=count rows; :`boolean$()];
     bt:$[`broker_time in cols rows; rows`broker_time; (count rows)#0Np];
     held:marks ([] topic:rows`topic; partition:rows`partition);
     mbt:$[`broker_time in cols held; held`broker_time; (count rows)#0Np];
     inback:.qetl.kafka.pair_key[rows`topic;rows`partition] in .qetl.kafka.pair_key[back`topic;back`partition];
-    inback and (rows[`offset]<=held`offset) and (not null bt) and (not null mbt) and bt<=mbt}
+    / a partition restarted by an earlier batch is fenced: its old generation's tail is stale whenever it arrives
+    fenced:(not null held`fence_offset) and (rows[`offset]<=held`fence_offset) and (not null bt) and (not null held`fence_time) and bt<=held`fence_time;
+    fenced or inback and (rows[`offset]<=held`offset) and (not null bt) and (not null mbt) and bt<=mbt}
 
 / Private: forget the mark and the pending commit of a partition whose offsets have restarted (see restarted).
 / .
@@ -557,7 +575,7 @@
     back:.qetl.kafka.restarted[st`marks;b];
     if[0=count back; :st];
     .qetl.log.ch.warn[`source;"partition offsets went backwards - its mark is reset and the new records are published";enlist[`partitions]!enlist count back];
-    st[`marks]:.qetl.kafka.forget[st`marks;back];
+    st[`marks]:.qetl.kafka.fence[st`marks;back];
     st[`pending]:.qetl.kafka.forget[st`pending;back];
     st}
 

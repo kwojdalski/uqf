@@ -101,7 +101,10 @@
     i:first ss[reason;": "];
     lead:$[null i; ""; i#reason];
     coord:.qetl.kafka.diag.has[lead;"coordinator"];
-    lead:$[coord; trim (1+lead?":")_lead; lead];
+    / the coordinator thread's own line puts the endpoint after its name: "GroupCoordinator: host:port: text"
+    if[coord; r:(i+2)_reason; k:first ss[r;": "]; lead:$[null k; r; k#r]];
+    / a protocol prefix ("ssl://") is not part of the endpoint
+    if[0<count ss[lead;"://"]; lead:(3+first ss[lead;"://"])_lead];
     j:lead?"/";
     ep:$[j<count lead; j#lead; lead];
     node:$[j<count lead; (j+1)_lead; ""];

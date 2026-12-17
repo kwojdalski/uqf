@@ -55,6 +55,13 @@ def test_an_unknown_module_weighs_the_median():
     assert ["c.py"] in split, "new.py (3s, the median) joins the light shard"
 
 
+def test_the_median_is_over_modules_not_over_repeats_of_one():
+    """T20: a module listed three times counted three times in the median."""
+    weights = {"a.py": 1.0, "b.py": 3.0, "c.py": 5.0}
+    split = shards.assign(["a.py", "a.py", "a.py", "b.py", "c.py", "new.py"], weights, 2)
+    assert split == [["a.py", "c.py"], ["b.py", "new.py"]], "new.py weighs 3, the module median"
+
+
 @pytest.mark.parametrize("spec", ["0/3", "4/3", "3", "a/b", "1/0"])
 def test_a_malformed_shard_is_refused(spec):
     with pytest.raises(ValueError, match="--shard"):

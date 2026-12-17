@@ -98,11 +98,18 @@
     found:n where (n like "*markout*") or n like "*execution_quality*";
     .qunit.assertEquals[asc found;asc key .qt.qetl.plant.markout.datasets[];"a new markout table must be listed in datasets"]};
 
+/ What is wrong with an exemptions table, as a list of strings; empty when nothing is.
+.qt.qetl.plant.markout.exemption_faults:{[e]
+    unregistered:e[`dataset] where not e[`dataset] in key .qt.qetl.plant.markout.datasets[];
+    no_issue:e[`dataset] where not (string e`issue) like "#[0-9]*";
+    no_reason:e[`dataset] where 0=count each e`reason;
+    (("unregistered ",/:string unregistered),("no issue ",/:string no_issue),("no reason ",/:string no_reason))}
+
 .qt.qetl.plant.markout.test_exemptions_name_registered_datasets_and_an_issue:{[t]
-    e:.qt.qetl.plant.markout.exemptions[];
-    .qunit.assertTrue[all e[`dataset] in key .qt.qetl.plant.markout.datasets[];"a registered dataset"];
-    .qunit.assertTrue[all (string e`issue) like "#[0-9]*";"each names the issue that removes it"];
-    .qunit.assertTrue[all 0<count each e`reason;"each states why"]};
+    .qunit.assertEquals[.qt.qetl.plant.markout.exemption_faults .qt.qetl.plant.markout.exemptions[];();"each exemption names a registered dataset, the issue that removes it, and why"];
+    / the check has teeth: an exemption table with a row cannot pass it by being empty
+    bad:([] dataset:enlist `nosuch; issue:enlist `later; reason:enlist "");
+    .qunit.assertEquals[count .qt.qetl.plant.markout.exemption_faults bad;3;"an unregistered dataset, no issue and no reason are each found"]};
 
 / Every dataset conforms or is exempt: an unmigrated one is not silently accepted.
 .qt.qetl.plant.markout.test_every_dataset_conforms_or_is_exempt:{[t]

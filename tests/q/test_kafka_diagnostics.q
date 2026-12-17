@@ -54,6 +54,13 @@
     d:.qetl.kafka.diag.classify[-195i;"GroupCoordinator: broker-1.invalid:9093: Failed to resolve 'broker-1.invalid:9093': No address associated with hostname"];
     .qunit.assertEquals[(d`stage;d`endpoint;d`node);(`advertised;"broker-1.invalid:9093";"coordinator");"the coordinator is reached at its advertised name"]};
 
+/ X5/X11: a protocol prefix is not the endpoint, and the coordinator's endpoint is read without a quoted one.
+.qt.qetl.kafka.diag.test_a_protocol_prefix_and_an_unquoted_coordinator_endpoint_are_read:{[t]
+    d:.qetl.kafka.diag.classify[-195i;"ssl://localhost:9092/bootstrap: Connect to ipv4#127.0.0.1:9092 failed: Connection refused"];
+    .qunit.assertEquals[(d`stage;d`endpoint;d`node);(`bootstrap;"localhost:9092";"bootstrap");"ssl:// is stripped, so the bootstrap list matches"];
+    c:.qetl.kafka.diag.classify[-195i;"GroupCoordinator: broker-1.invalid:9093: Connect to ipv4#10.0.0.1:9093 failed: Connection refused"];
+    .qunit.assertEquals[(c`endpoint;c`node);("broker-1.invalid:9093";"coordinator");"the coordinator's endpoint without quotes"]};
+
 .qt.qetl.kafka.diag.test_a_group_and_a_topic_authorisation_failure_are_different_stages:{[t]
     g:.qetl.kafka.diag.classify[30i;"Group authorization failed: Not authorized to access group"];
     tp:.qetl.kafka.diag.classify[`TOPIC_AUTHORIZATION_FAILED;"Subscribed topic not available: example.crypto.trades: Broker: Topic authorization failed"];

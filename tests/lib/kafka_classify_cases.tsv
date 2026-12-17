@@ -10,6 +10,7 @@ unclassified	other				something new
 advertised	connect			kafka-1:9093	GroupCoordinator: Connection refused
 unclassified	other	kafka-1:9093		kafka-1:9093	kafka-1:9093/1: Transport failure
 bootstrap	connect	kafka-1:9093		kafka-1:9093	kafka-1:9093/1: Broker transport failure
-advertised	connect			kafka-1:9093	GroupCoordinator: kafka-1:9093/1: Connect to ipv4#10.0.0.1:9093 failed
+bootstrap	connect	kafka-1:9093		kafka-1:9093	GroupCoordinator: kafka-1:9093/1: Connect to ipv4#10.0.0.1:9093 failed
 bootstrap	connect	kafka-1:9093		kafka-1:9093	kafka-1:9093/bootstrap: Connect to ipv4#10.0.0.1:9093 failed: Connection refused
 advertised	connect	kafka-2:9093		kafka-1:9093	kafka-2:9093/2: Connection setup timed out in state CONNECT (after 30000ms in state CONNECT)
+bootstrap	connect	kafka-1:9093		kafka-1:9093	ssl://kafka-1:9093/bootstrap: Connect to ipv4#10.0.0.1:9093 failed: Connection refused

@@ -135,9 +135,18 @@ def test_a_map_line_naming_a_missing_suite_fails(tmp_path):
     with (root / gate.MAP_FILE).open("a") as fh:
         fh.write("src/x.q\t.qx.b\ttest_x.q,test_does_not_exist.q\n")
     assert gate.problems(root) == [
-        "tests/q/coverage_map.txt:3: .qx.b names test_does_not_exist.q, which is not a file "
-        "under tests/q - name the suite file that enters it"
+        "tests/q/coverage_map.txt:3: .qx.b names test_does_not_exist.q, "
+        "which is not a test_*.q file under tests/q - name the suite file that enters it"
     ]
+
+
+def test_a_map_line_naming_a_file_that_is_not_a_suite_fails(tmp_path):
+    """T19: any file under tests/q counted, so a helper or a data file was a suite."""
+    root = _tree(tmp_path, [".qx.a", ".qx.b"], [".qx.a"])
+    (root / "tests/q/helper.q").write_text("x:1\n")
+    with (root / gate.MAP_FILE).open("a") as fh:
+        fh.write("src/x.q\t.qx.b\thelper.q\n")
+    assert "helper.q, which is not a test_*.q file" in gate.problems(root)[0]
 
 
 def _map_private(root: Path, *names: str) -> None:

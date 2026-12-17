@@ -458,8 +458,22 @@ class Statement:
             and self.sig[pos + 1] == self.sig[pos] + 1
         )
 
+    def _destructured(self, pos: int) -> str | None:
+        """`assign` or `gassign` when the name sits in a `(a;b):value` list of names."""
+        lo = hi = pos
+        while (t := self._at(lo - 1)) is not None and (t.kind == "name" or t.text == ";"):
+            lo -= 1
+        while (t := self._at(hi + 1)) is not None and (t.kind == "name" or t.text == ";"):
+            hi += 1
+        before, close, op = self._at(lo - 1), self._at(hi + 1), self._at(hi + 2)
+        if before is None or before.text != "(" or close is None or close.text != ")":
+            return None
+        return {":": "assign", "::": "gassign"}.get(op.text if op is not None else "")
+
     def _role(self, pos: int, frame: Frame) -> str:
         nxt = self._at(pos + 1)
+        if (found := self._destructured(pos)) is not None:
+            return found
         if nxt is None or nxt.kind != "op":
             return "ref"
         if (

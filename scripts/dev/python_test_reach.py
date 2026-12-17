@@ -107,7 +107,7 @@ _IGNORED_DIRS = {
 #: Leading components never charged: other checkouts nested in this one. The
 #: rest of .claude/ - skills, agents, settings - is tree a test reads (#3268).
 _IGNORED_PREFIXES = ((".claude", "worktrees"),)
-_IGNORED_SUFFIXES = (".py", ".pyc", ".pyi", ".so")
+_IGNORED_SUFFIXES = (".pyc", ".pyi", ".so")
 _IGNORED_NAMES = {".testmondata", ".testmondata-wal", ".testmondata-shm"}
 
 #: Programs that run another program: classified by what they run.
@@ -194,6 +194,18 @@ def _rel(path: object, base: str | None = None) -> str | None:
     return "/".join(parts)
 
 
+def _importing() -> bool:
+    """Is the open being audited the import system loading a module? A module
+    imported is code under test, traced elsewhere; a .py a test reads as text
+    is data the test depends on."""
+    frame = sys._getframe(2)
+    while frame is not None:
+        if frame.f_code.co_filename.startswith("<frozen importlib"):
+            return True
+        frame = frame.f_back
+    return False
+
+
 def _glob_prefix(pattern: str) -> str:
     """The directory a glob pattern lists from: its components before the first wildcard."""
     parts = []
@@ -264,7 +276,8 @@ class Recorder:
                 return
             rel = _rel(path)
             if rel and rel != "." and not rel.endswith(_IGNORED_SUFFIXES):
-                self._charge("reads", rel)
+                if not (rel.endswith(".py") and _importing()):
+                    self._charge("reads", rel)
         elif event in ("os.listdir", "os.scandir"):
             rel = _rel(args[0] if args and args[0] is not None else ".")
             if rel:
@@ -612,6 +625,8 @@ def _why(
     if path.endswith(".py"):
         if path in seen.get("scripts", ()):
             return f"starts {path}"
+        if path in seen.get("reads", ()):
+            return f"reads {path}"
         return f"starts a program reading {tree}" if tree else None
     if tree is not None:
         return f"starts a program reading {tree}"

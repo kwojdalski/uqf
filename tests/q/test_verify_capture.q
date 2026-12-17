@@ -86,7 +86,7 @@
     .qunit.assertEquals[count (first (c`captures)`demo_deals_backfill)[`rows];0;"an empty batch"]};
 
 .qt.qetl.verify.capture.test_a_reversed_or_empty_interval_is_refused:{[t]
-    .qunit.assertThrows[{.qetl.verify.capture[`demo_deals;.qt.qetl.verify.capture.d 3;.qt.qetl.verify.capture.d 3]};::;"*";"a zero-width window is an error"];
+    .qunit.assertThrows[{.qetl.verify.capture[`demo_deals;.qt.qetl.verify.capture.d 3;.qt.qetl.verify.capture.d 3]};::;"require_interval: must be non-empty and forward-going*";"a zero-width window is an error"];
     .qunit.assertThrows[{.qetl.verify.capture[`no_such_dataset;.qt.qetl.verify.capture.d 1;.qt.qetl.verify.capture.d 2]};::;
         "capture: nothing publishes or backfills no_such_dataset";"and a dataset nobody fills"]};
 

@@ -69,7 +69,7 @@
 
 .qt.qf.mkt.dqchecks.test_check_market_data_quality_rejects_missing_columns:{[t]
     wrapper:{[q] .qf.mkt.check_market_data_quality[q;5]};
-    .qunit.assertError[wrapper;([] time:enlist 2026.01.01D00:00:00.000000000; sym:enlist `EURUSD);"missing bid_prices/ask_prices etc -> rejected, not silently misread"]};
+    .qunit.assertThrows[wrapper;([] time:enlist 2026.01.01D00:00:00.000000000; sym:enlist `EURUSD);"*is missing required column*";"missing bid_prices/ask_prices etc -> rejected, not silently misread"]};
 
 .qt.qf.mkt.dqchecks.test_check_stale_quotes_lists_stale_before_ok:{[t]
     / As documented: `stale` first. xasc sorted them alphabetically, ok first.

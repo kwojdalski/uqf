@@ -41,13 +41,14 @@
 / The options with -from and -to filled in from -dates: the range the days span, [first day; last day + 1).
 / Options without -dates come back unchanged, so the one parser (spec_from_flags) serves both kinds of run.
 / @param opts the parsed command line, as .Q.opt returns it
+/ @param start_of a function from a date to the instant the plant's day begins (.qetl.io.plant_day_start); passed in so this module reads no IO
 / @return opts, with from and to as q timestamp text when -dates was given
 / @throws error as parse does
-/ @eg (.qetl.job.bounded.days.with_range .Q.opt ("-dates";"2026.10.19";"2026.10.21"))`to  ->  enlist "2026.10.22D00:00:00.000000000"
-.qetl.job.bounded.days.with_range:{[opts]
+/ @eg (.qetl.job.bounded.days.with_range[.Q.opt ("-dates";"2026.10.19";"2026.10.21");{`timestamp$x}])`to  ->  enlist "2026.10.22D00:00:00.000000000"
+.qetl.job.bounded.days.with_range:{[opts;start_of]
     if[not `dates in key opts; :opts];
     d:.qetl.job.bounded.days.parse opts;
-    opts,`from`to!(enlist string "p"$first d;enlist string "p"$1+last d)}
+    opts,`from`to!(enlist string start_of first d;enlist string start_of 1+last d)}
 
 / Register the days a run was given, for this worker; clear them when it was given none, so a run after one
 / in the same process is a plain range again.
@@ -78,19 +79,20 @@
 / A worker given no days gets gaps_of over the whole range, unchanged.
 / @param worker the worker's name
 / @param gaps_of the gaps in a range: a function of range_from and range_to, the plan's own (runtime.remaining with the dataset, partition, version and as_of already given). Passed in so this module reads no worker and no ledger
+/ @param start_of a function from a date to the instant the plant's day begins, as with_range takes
 / @param from_ts the run's range start
 / @param to_ts the end of what may be planned, exclusive
 / @return a table of range_from and range_to: the uncovered pieces of the named days
-/ @eg .qetl.job.bounded.days.remaining[`no_such_worker;{[l;h] ([] range_from:enlist l; range_to:enlist h)};2026.09.13D00:00;2026.09.14D00:00]  ->  one gap
-.qetl.job.bounded.days.remaining:{[worker;gaps_of;from_ts;to_ts]
+/ @eg .qetl.job.bounded.days.remaining[`no_such_worker;{[l;h] ([] range_from:enlist l; range_to:enlist h)};{`timestamp$x};2026.09.13D00:00;2026.09.14D00:00]  ->  one gap
+.qetl.job.bounded.days.remaining:{[worker;gaps_of;start_of;from_ts;to_ts]
     if[not .qetl.job.bounded.days.given worker; :gaps_of[from_ts;to_ts]];
     days:first .qetl.job.bounded.days.chosen worker;
-    lo:from_ts|"p"$days;
-    hi:to_ts&"p"$1+days;
+    lo:from_ts|start_of each days;
+    hi:to_ts&start_of each 1+days;
     live:where lo<hi;
     gaps:gaps_of'[lo live;hi live];
     covered:days[live] where 0=count each gaps;
-    @[`.qetl.job.bounded.days.seen;worker;:;enlist `planned`covered!(days[live] except covered;covered)];
+    @[`.qetl.job.bounded.days.seen;worker;:;enlist `planned`covered`days`starts!(days[live] except covered;covered;days live;lo live)];
     if[count covered; .qetl.log.ch.info[`coverage;"days already covered at this source_version - skipped";
         (enlist[`worker]!enlist worker),enlist[`days]!enlist .qetl.job.bounded.days.words covered]];
     $[count live; raze gaps; ([] range_from:`timestamp$(); range_to:`timestamp$())]}
@@ -116,8 +118,9 @@
 / @eg .qetl.job.bounded.days.why[`no_such_worker;0#([] range_from:`timestamp$(); range_to:`timestamp$());(enlist `windows_completed)!enlist 0]  ->  ()
 .qetl.job.bounded.days.why:{[worker;windows;progress]
     if[not .qetl.job.bounded.days.given worker; :()];
-    s:$[worker in key .qetl.job.bounded.days.seen; first .qetl.job.bounded.days.seen worker; `planned`covered!(`date$();`date$())];
-    d:`date$windows`range_from;
+    s:$[worker in key .qetl.job.bounded.days.seen; first .qetl.job.bounded.days.seen worker; `planned`covered`days!(`date$();`date$();`date$())];
+    / each window's day: the last planned day that began at or before it
+    d:$[count s`days; s[`days] (s`starts) bin windows`range_from; `date$windows`range_from];
     n:progress`windows_completed;
     done:(d where (til count d)<n) except d where (til count d)>=n;
     out:enlist "days completed: ",$[count done; .qetl.job.bounded.days.words done; "none"];

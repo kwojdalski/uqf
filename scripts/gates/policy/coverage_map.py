@@ -138,9 +138,10 @@ def unrunnable(root: Path) -> list[str]:
             )
             continue
         for suite in suites:
-            if not (root / SUITES_DIR / suite).is_file():
+            runnable = suite.startswith("test_") and suite.endswith(".q")
+            if not (runnable and (root / SUITES_DIR / suite).is_file()):
                 out.append(
-                    f"{MAP_FILE}:{n}: {fn} names {suite}, which is not a file under "
+                    f"{MAP_FILE}:{n}: {fn} names {suite}, which is not a test_*.q file under "
                     f"{SUITES_DIR} - name the suite file that enters it"
                 )
     return out

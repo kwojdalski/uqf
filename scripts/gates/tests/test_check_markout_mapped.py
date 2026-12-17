@@ -343,3 +343,11 @@ def test_aj_over_a_table_not_razed_is_not_refused(tmp_path):
 def test_the_opt_in_fallback_helper_is_allowed(tmp_path):
     text = ".x.f:{[a] .qetl.mapped.window_fallback a}\n"
     assert _problems(tmp_path, text) == []
+
+
+def test_a_parenthesised_table_is_judged_like_a_bare_one(tmp_path):
+    """F7: `from (market_data)` named no table the gate saw, so a sym filter on it passed."""
+    out = _problems(
+        tmp_path, "r:select source_time from (market_data) where date=d, sym in syms;\n"
+    )
+    assert any("where date" in m for m in out), out
