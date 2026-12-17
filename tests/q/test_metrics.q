@@ -131,6 +131,13 @@
 / progress rows for one job: name -> current.
 .qt.qetl.metrics.rows:{[run;nic] flip `job`run_id`name`item`current`time!(`ja;run;key nic;`;value nic;.z.p)}
 
+/ E10: a stream's refused rows are counted by item (check, contract), so the rate is their sum over the elapsed time.
+.qt.qetl.metrics.test_a_streams_refused_rate_adds_up_its_items:{[t]
+    t0:`long$.z.p-0D00:00:10;
+    n:flip `job`run_id`name`item`current`time!(`ja`ja;t0,t0;`rows_refused`rows_refused;`check`contract;30 10f;.z.p,.z.p);
+    r:.qetl.metrics.progress n;
+    .qunit.assertTrue[abs[first[r`refused_per_second]-4f]<0.5;"40 rows refused over about ten seconds"]};
+
 .qt.qetl.metrics.test_a_bounded_jobs_percent_is_completed_plus_failed_over_planned:{[t]
     now:(`long$.z.p)%1000000000;
     r:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D00:00:10;`windows_planned`windows_completed`windows_failed`rows_published`last_beat!(4;1;1;100;now)];
