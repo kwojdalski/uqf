@@ -57,9 +57,21 @@ def loads(text: str) -> Any:
 #: For these mixed vectors use q timespans as the wire type. Kola preserves
 #: their null and both infinity sentinels, and temporal_text already decodes
 #: their raw nanosecond counts as integers for both JSON and CSV.
+#: An integral or temporal atom comes as its null (0n) or infinity (0w), a timestamp as
+#: UTC text to the nanosecond and a timespan as its nanoseconds - the spelling a column
+#: gets in temporal_text - since kola would show them as 1970, 2262 or minint and cut a
+#: timestamp at the microsecond. A month, which kola aborts on, and a guid column, which
+#: it reads as bytes, go as symbols.
 CARRY_INFINITIES = (
-    '{[r] f:{[x] if[not (k:abs type x) in 5 6 7h; :x]; w:("hij"!(0Wh;0Wi;0W)) .Q.t k;'
-    " if[not any w=abs x; :x];"
+    "{[r] f:{[x] t:type x; if[(t in 2 13h) or t=-13h; :`$string x];"
+    " k:abs t;"
+    " d:5 6 7 12 14 16 17 18 19h!(0Wh;0Wi;0W;0W;0Wi;0W;0Wi;0Wi;0Wi);"
+    " if[not k in key d; :x]; w:d k;"
+    # an atom: kola reads its null and infinity as the integer or date they are stored as
+    ' if[0>t; j:"j"$x; :$[null x;0n;w=abs j;$[j>0;0w;-0w];12h=k;'
+    '(ssr[string `date$x;".";"-"]),"T",(2_string `timespan$j mod 86400000000000),"+00:00";'
+    "16h=k;j;x]];"
+    " if[not k in 5 6 7h; :x]; if[not any w=abs x; :x];"
     ' if[7h=type x; if[any (w>abs x) and 9007199254740992<abs x; :"n"$x]];'
     ' ?[x=neg w;-0w;?[x=w;0w;"f"$x]]};'
     " $[98h=type r; flip f each flip r; 99h<>type r; f r;"
@@ -87,6 +99,9 @@ INFINITY = {1: "inf", -1: "-inf"}
 _STAMP_INFINITY = {2**63 - 1: 1, -(2**63 - 1) + 946_684_800 * 10**9: -1}
 #: kola's 0Wn, in nanoseconds; -0Wn is its negation.
 _SPAN_INFINITY = 2**63 - 1
+#: Python's date range as days since 1970 (0001-01-01 and 9999-12-31): kola clamps 0Wd and
+#: -0Wd to values far outside it, which polars panics on at `to_dicts`.
+_DATE_DAYS = (-719_162, 2_932_896)
 
 
 def temporal_text(frame: Any) -> tuple[Any, dict[str, list[str | None]]]:
@@ -113,6 +128,15 @@ def temporal_text(frame: Any) -> tuple[Any, dict[str, list[str | None]]]:
             nanos = frame.select(column.cast(pl.Int64)).to_series().to_list()
             special[name] = [_named(_STAMP_INFINITY.get(n)) for n in nanos]
             columns.append(column.dt.to_string("%Y-%m-%dT%H:%M:%S.%9f+00:00").alias(name))
+        elif isinstance(kind, pl.Date):
+            days = pl.col(name).cast(pl.Int32)
+            seen = frame.select(days).to_series().to_list()
+            special[name] = [
+                _named(None if n is None else (n > _DATE_DAYS[1]) - (n < _DATE_DAYS[0]) or None)
+                for n in seen
+            ]
+            inside = days.is_between(*_DATE_DAYS)
+            columns.append(pl.when(inside).then(days.cast(pl.Date)).otherwise(None).alias(name))
         elif isinstance(kind, pl.Duration):
             nanos = frame.select(pl.col(name).dt.total_nanoseconds()).to_series().to_list()
             special[name] = [

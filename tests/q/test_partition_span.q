@@ -85,9 +85,9 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertEquals[held where held within s;2026.01.02 2026.01.05 2026.01.06 2026.01.07;"no error, no row from a partition that is not there"]};
 
 .qt.qetl.io.partition_span.test_a_widened_reader_resolves_partitions_from_its_widened_bounds:{[t]
-    / a reader that looks back (reads [range_from - reach; range_to)) resolves from what it sends
+    / hdb_vol_book reads [range_from - reach; range_to): the span follows what is sent
     anchor:2026.01.05D00:10;
-    reach:0D01:00;
+    reach:.qpipe.source.hdb_vol_book.reach[];
     .qunit.assertEquals[first .qetl.io.partition_span[anchor-reach;anchor+0D01];`date$anchor-reach;"the look-back's first day is the first date"];
     .qunit.assertTrue[(first .qetl.io.partition_span[anchor-reach;anchor+0D01])<first .qetl.io.partition_span[anchor;anchor+0D01];"earlier than the unwidened window's"]};
 

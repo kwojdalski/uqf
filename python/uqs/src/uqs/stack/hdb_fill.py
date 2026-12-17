@@ -126,6 +126,7 @@ def fill_hdb_partitions(
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            errors="replace",  # q may print bytes that are not UTF-8
             check=False,
             cwd=paths.repo_root,
             env=env,

@@ -69,3 +69,29 @@ def test_w21_a_child_killed_by_a_signal_exits_with_the_shells_128_plus_n(monkeyp
     )
     r = store.run("sig", "job list")
     assert execute.execute(r, ["job", "list"], machine_root=tmp_path) == 143
+
+
+def test_s7_a_q_child_that_prints_bytes_that_are_not_utf8_is_a_refusal_not_a_decode_crash(
+    tmp_path,
+):
+    from uqs.stack import runs
+
+    fake_q = tmp_path / "q"
+    fake_q.write_text("#!/bin/sh\nprintf 'caf\\351\\n'\nexit 1\n")
+    fake_q.chmod(0o755)
+    paths = type("P", (), {"repo_root": tmp_path})()
+    with pytest.raises(UqsError, match="failed"):
+        runs._query(paths, "t", tmp_path, False, (), fake_q, {})  # ty: ignore[invalid-argument-type]
+
+
+def test_s1_an_attached_runs_utc_log_time_is_not_given_this_machines_offset(monkeypatch):
+    from uqs.cli.fleet.logs import lines_document
+
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    import time
+
+    time.tzset()
+    row = {"time": "2026.12.17D11:07:43.695859000", "loglevel": "INFO", "id": "lifecycle",
+           "message": "hello"}  # fmt: skip
+    assert lines_document([row], "utc")["lines"][0]["time"].endswith("+00:00")
+    assert lines_document([row])["lines"][0]["time"].endswith("+09:00")

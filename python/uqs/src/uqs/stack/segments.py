@@ -158,6 +158,7 @@ def run(
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
+                errors="replace",  # q may print bytes that are not UTF-8
                 timeout=TIMEOUT,
                 check=False,
             )
