@@ -22,7 +22,13 @@
 / so it does not load uqf's tree - only log.q, which has no load-time
 / dependencies (TorQ's .lg is looked up per call; it loads render.q itself).
 if[0=count getenv`UQF_ROOT; '"torq_tap: UQF_ROOT is not set"];
-system"l ",getenv[`UQF_ROOT],"/src/etl/core/log.q";
+/ `\l` refuses a path holding a space ('nyi): change into the directory, load by name, change back
+{[f]
+    here:system "cd";
+    system "cd ",f;
+    r:@[{system "l log.q"; ""};(::);{[e] e}];
+    system "cd ",here;
+    if[count r; 'r]} getenv[`UQF_ROOT],"/src/etl/core";
 
 / -verbose and -trace, the same flags every uqf process script takes.
 .qetl.log.apply_flags .Q.opt .z.x;

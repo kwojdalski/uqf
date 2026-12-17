@@ -297,6 +297,34 @@
     .qunit.assertEquals[((first r)`status;last r);("applied";0);"applied"];
     .qunit.assertTrue[()~key hsym `$base,"/my";"and no stray directory was made at the first word"]};
 
+.qt.qproc.hdbsym.test_a_root_given_with_a_trailing_slash_backs_up_beside_it_not_inside_it:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    r:.qt.qproc.hdbsym.run "-hdb ",root,"/ -compact -apply";
+    .qunit.assertEquals[((first r)`status;last r);("applied";0);"applied"];
+    .qunit.assertTrue[not (first r)[`backup] like root,"/*";"H6: the backup is not inside the HDB"]};
+
+.qt.qproc.hdbsym.test_the_script_runs_from_a_directory_with_a_space_in_its_name:{[t]
+    / H4: it loads the lock modules by path, and `\l` refuses a path holding a space
+    root:.qt.qproc.hdbsym.build[];
+    home:.qt.qproc.hdbsym.scratch[],"/uqf root";
+    system "mkdir -p '",home,"/scripts/hdb' '",home,"/src/etl/core'";
+    system "command cp scripts/hdb/sym.q '",home,"/scripts/hdb/'";
+    system "command cp src/etl/core/*.q '",home,"/src/etl/core/'";
+    out:.qt.qproc.hdbsym.scratch[],"/out_space.txt";
+    code:"J"$first system "env ",.qt.support.q_interpreter[]," '",home,"/scripts/hdb/sym.q' -hdb ",root," -no_wdb -json -q < /dev/null > ",out," 2>&1; echo $?";
+    .qunit.assertEquals[code;0;"the script loaded its lock modules and ran"]};
+
+.qt.qproc.hdbsym.test_the_tap_loads_its_logger_from_a_root_with_a_space_in_its_name:{[t]
+    / H5: scripts/processes/torq_tap.q read log.q by `\l`, which refuses such a path ('nyi); what it
+    / does after the logger is TorQ's, and absent here, so only the first failure is looked at
+    home:.qt.qproc.hdbsym.scratch[],"/uqf root";
+    system "mkdir -p '",home,"/src/etl/core'";
+    system "command cp src/etl/core/log.q '",home,"/src/etl/core/'";
+    out:.qt.qproc.hdbsym.scratch[],"/out_tap.txt";
+    system "env UQF_ROOT='",home,"' ",.qt.support.q_interpreter[]," scripts/processes/torq_tap.q -q < /dev/null > ",out," 2>&1; true";
+    text:" " sv read0 hsym `$out;
+    .qunit.assertTrue[0=count text ss "nyi";"the logger loaded: no 'nyi from the path"]};
+
 .qt.qproc.hdbsym.test_an_hdb_with_no_enumerated_column_or_with_a_second_domain_reports:{[t]
     base:.qt.qproc.hdbsym.scratch[];
     system "mkdir ",base,"/empty";
