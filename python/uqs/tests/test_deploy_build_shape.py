@@ -157,6 +157,7 @@ def _staged_with_bundle(tmp_path: Path, runtime: str) -> Path:
     return staged
 
 
+@pytest.mark.needs_kx_os
 def test_a_bundle_in_a_profile_runtime_has_its_table_in_that_runtimes_shape(tmp_path, monkeypatch):
     """The builder's own ledger does not list the bundle: membership must be
     read from the staged tree's, or crypto's shape omits piggy_quote."""
@@ -167,6 +168,7 @@ def test_a_bundle_in_a_profile_runtime_has_its_table_in_that_runtimes_shape(tmp_
     assert shape["piggy_quote"] == ["time", "sym"]
 
 
+@pytest.mark.needs_kx_os
 def test_a_bundle_named_only_for_fx_is_not_in_the_uqf_shape(tmp_path, monkeypatch):
     """uqf has every pipeline but the bundles that do not name it."""
     monkeypatch.delenv(TORQAPPHOME_ENV, raising=False)

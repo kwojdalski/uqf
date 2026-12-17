@@ -396,6 +396,7 @@ def test_a_dry_run_changes_nothing(case, shared_repo):
 
 
 @pytest.mark.parametrize("case", CASES, ids=_id)
+@pytest.mark.needs_kx_os
 def test_a_dry_run_ends_with_the_note(case, shared_repo):
     code, out, err, _ = _outcome(case, shared_repo)
     refusal = REFUSES.get(_id(case))

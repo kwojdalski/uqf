@@ -79,7 +79,7 @@ def test_an_edit_to_a_real_vendored_file_is_named(tmp_path):
         f.write("/ a local fix\n")
     (found,) = vendored.tree_problems(root, tree)
     assert found.startswith(
-        "lib/kx-dbmaint/dbmaint.q: differs from upstream (expected blob d00d97cf"
+        "lib/kx-dbmaint/dbmaint.q: differs from upstream (expected blob 8a96b795"
     )
 
 

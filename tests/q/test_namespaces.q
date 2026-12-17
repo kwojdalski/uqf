@@ -222,6 +222,7 @@
 .qt.qf.util.namespaces.writes_into:(`symbol$())!();
 .qt.qf.util.namespaces.writes_into[`.z]:"q's own handlers (.z.ts, .z.po ...), assigned by the process scripts that need one.";
 .qt.qf.util.namespaces.writes_into[`.monitor]:"TorQ's monitor settings: scripts/processes/uqs_monitor_config.q sets .monitor.configcsv before monitor.q reads it (#3609)."
+.qt.qf.util.namespaces.writes_into[`.Q]:"q's own module search path .Q.m.SP, which scripts/hdb/alter.q and fill.q extend with lib/kx-dbmaint so `use` finds KX's dbmaint (#3600)."
 .qt.qf.util.namespaces.writes_into[`.servers]:"TorQ's connection settings, set by scripts/processes/torq_tap.q, and by uqs_housekeeping_config.q for its HDB reload (#2150), where TorQ reads them.";
 .qt.qf.util.namespaces.writes_into[`.hk]:"TorQ's housekeeping settings .hk.inputcsv and .hk.runtimes, set by scripts/processes/uqs_housekeeping_config.q where housekeeping.q reads them (#2155, #2150).";
 .qt.qf.util.namespaces.writes_into[`.cmp]:"TorQ's compression namespace - scripts/processes/uqs_compression_config.q sets .cmp.inputcsv there before compress.q reads it (#2152).";
