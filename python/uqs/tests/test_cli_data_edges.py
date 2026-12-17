@@ -62,7 +62,9 @@ def test_a_dataset_filter_that_matches_nothing_is_not_an_empty_store(monkeypatch
 
 def test_the_recovery_mv_is_quoted_for_the_shell():
     """A path with a space made `mv` take four arguments (CLIA3-11)."""
-    line = compress_offline_show.mv({"backup": "/tmp sp/b/px", "live": "/hdb sp/2026.11.02/px"})
+    line = compress_offline_show.mv(
+        {"backup": "/tmp sp/b/px", "live": "/hdb sp/2026.11.02/px", "backup_present": True}
+    )
     assert shlex.split(line) == ["mv", "/tmp sp/b/px", "/hdb sp/2026.11.02/px"]
 
 
