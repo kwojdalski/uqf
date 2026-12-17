@@ -155,7 +155,8 @@
     f:.qetl.kafka.decode_json[(enlist `id)!enlist "j";];
     .qunit.assertThrows[f;"{\"id\":9007199254740993}";"id: expected a whole number below 2^53*";"refused, not rounded"];
     .qunit.assertEquals[f "{\"id\":\"9007199254740993\"}";enlist 9007199254740993j;"the same value sent as a string is read exactly"];
-    .qunit.assertThrows[f;"{\"id\":1.5}";"id: expected a whole number below 2^53*";"a fraction is not an id"]};
+    .qunit.assertThrows[f;"{\"id\":1.5}";"id: expected a whole number below 2^53*";"a fraction is not an id"];
+    .qunit.assertThrows[f;"{\"id\":5.000000000000001}";"id: expected a whole number below 2^53*";"a fraction inside q's comparison tolerance is not an id"]};
 
 .qt.qetl.kafka.test_decode_json_reads_arrays_of_numbers_and_arrays_of_pairs:{[t]
     r:.qetl.kafka.decode_json[`v`m`e!"F F";"{\"v\":[1,2.5],\"m\":[[1,2],[3,4.5]],\"e\":[]}"];

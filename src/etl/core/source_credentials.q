@@ -73,6 +73,10 @@
 / the other had).
 .qetl.source.secret_keys:("pwd";"password";"passwd";"secret";"token";"apikey";"api_key";"accesskey";"access_key";"key")
 
+/ Keys that hold a file path although they name a key: the path is not the secret,
+/ and refusing it inline made a TLS client key unconfigurable.
+.qetl.source.path_keys:("sslkey";"ssl_key";"keyfile";"key_file")
+
 / Is a setting's key a secret one - does it hold any of secret_keys anywhere,
 / ignoring case? Not only an exact match: drivers name their secrets
 / Auth_AccessToken, client_secret or PRIV_KEY_FILE_PWD, and an exact match let
@@ -82,7 +86,7 @@
 / @return 1b when its value is to be treated as a secret
 / @eg .qetl.source.is_secret_key "Auth_AccessToken"  ->  1b
 / @eg .qetl.source.is_secret_key "Server"  ->  0b
-.qetl.source.is_secret_key:{[k] any lower[k] like/: {"*",x,"*"} each .qetl.source.secret_keys}
+.qetl.source.is_secret_key:{[k] $[(lower k) in .qetl.source.path_keys; 0b; any lower[k] like/: {"*",x,"*"} each .qetl.source.secret_keys]}
 
 / ------------------------------------------------------------- REDACTION
 / Masking a credential's secrets in a diagnostic: the live check's and the
@@ -153,9 +157,9 @@
     if[url;
         a:(3+first cred ss "://")_cred;
         a:(a?"/")#a;
-        i:a?"@";
+        i:last where a="@";   / the last "@": a password may hold one
         j:a?":";
-        if[(i<count a) and j<i; secrets,:enlist (j+1)_i#a]];
+        if[(not null i) and j<i; secrets,:enlist (j+1)_i#a]];
     hide:distinct secrets where 0<count each secrets;
     / longest first, so one secret inside another is masked whole
     hide:hide idesc count each hide;
