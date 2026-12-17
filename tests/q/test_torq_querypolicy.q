@@ -246,6 +246,13 @@
     logins:.pm.accesslogins hsym`$"lib/torq-finance-starter-pack/appconfig/passwords/accesslist.txt";
     .qunit.assertTrue[any logins~\:(`admin;"admin");"admin's own password, which .pm checks against"]};
 
+.qt.qtorq.querypolicy.test_an_access_list_line_without_a_colon_is_refused:{[t]
+    f:`:/tmp/uqf_pmusers_accesslist.txt;
+    f 0: ("admin:secret";"orphan");
+    r:@[.pm.accesslogins;f;{"ERR ",x}];
+    hdel f;
+    .qunit.assertEquals[r;"ERR pmusers: access list entry 2 has no : - refused, it would be a user with an empty password";"a user with no password is not made administrator"]};
+
 .qt.qtorq.querypolicy.test_the_ordinary_users_hold_only_ordinary_roles:{[t]
     u:.pm.policylogins `:scripts/torqconfig/permissions/gateway_users.csv;
     .qunit.assertEquals[exec role from u;`analyst`quant`browser`analyst;"never admin or administrator - rts, the real-time subscriber (#984), is an analyst"]};
