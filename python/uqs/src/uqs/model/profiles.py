@@ -162,7 +162,8 @@ PROFILE_UNFED_INPUTS: dict[str, dict[str, dict[str, str]]] = {
 
 def unfed_inputs(names: Iterable[str]) -> frozenset[tuple[str, str]]:
     """The (subscriber, table) pairs ALL the named profiles leave unfed:
-    `crypto` with `fx` needs the FX feeds."""
+    `crypto` with `fx` needs the FX feeds. A profile with no leaves of its own (`essential`
+    adds only infrastructure) starts nothing that reads a table, so it does not vote."""
     sets = [
         frozenset(
             (proc, table)
@@ -170,6 +171,7 @@ def unfed_inputs(names: Iterable[str]) -> frozenset[tuple[str, str]]:
             for table in tables
         )
         for name in names
+        if PROFILES.get(name)
     ]
     return frozenset.intersection(*sets) if sets else frozenset()
 

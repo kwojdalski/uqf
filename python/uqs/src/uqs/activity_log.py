@@ -215,8 +215,8 @@ def select(db: sqlite3.Connection, q: Query, *, max_limit: int = MAX_LIMIT) -> l
     # an id matches by its start: `activity list` shows 8 characters (#3396 CLIB3-4)
     for column in ("session_id", "request_id"):
         if (value := getattr(q, column)) is not None:
-            where.append(f"substr({column}, 1, ?) = ?")
-            args.extend([len(value), value])
+            where.append(f"? > 0 AND substr({column}, 1, ?) = ?")  # "" names no id
+            args.extend([len(value), len(value), value])
     for column in ("target", "subject", "outcome", "source"):
         value = getattr(q, column)
         if value is not None:

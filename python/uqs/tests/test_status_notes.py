@@ -80,3 +80,11 @@ def test_monitor_watch_gaps_name_the_proctypes_it_never_watches():
     gaps = monitor_gaps.monitor_watch_gaps(paths_for_root(repo_root()))
     assert gaps.get("stp1") == "unwatched" and gaps.get("monitor1") == "unwatched"
     assert "rdb1" not in gaps
+
+
+def test_w22_an_unreadable_connection_cap_is_said_in_the_note_not_raised(monkeypatch):
+    from uqs.model import profiles
+
+    monkeypatch.setenv(profiles.LICENCE_CONNECTIONS_ENV, "many")
+    note = summary_notes.heartbeat_note(paths_for_root(repo_root()), True, "reset", None)
+    assert "cap is unreadable" in note and "not a whole number" in note

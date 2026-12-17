@@ -32,3 +32,40 @@ def test_v14_a_table_or_column_name_may_have_capitals():
 def test_v17_a_snapshot_id_with_a_trailing_newline_is_not_an_id():
     with pytest.raises(UqsUsageError):
         snapshots.show(None, "markout_5cefbe2bdcc61b7f\n")  # ty: ignore[invalid-argument-type]
+
+
+@pytest.mark.parametrize("name", ["a.b", "x+y", "a-b", "1x"])
+def test_w10_a_process_name_with_an_awk_regex_metacharacter_is_refused(name):
+    from uqs.stack import carriable
+
+    with pytest.raises(UqsError, match="must be letters, digits and _"):
+        carriable.refuse_unsafe_override("rdb1", "procname", name)
+
+
+def test_w11_only_the_note_the_edit_wrote_is_stripped():
+    from uqs.cli.target.target_edit import _strip_note
+
+    note = "# uqs: bad\n# uqs: fix it\n"
+    assert _strip_note(note + "# uqs: mine\nx = 1\n", note) == "# uqs: mine\nx = 1\n"
+    assert _strip_note("# uqs: mine\nx = 1\n", "") == "# uqs: mine\nx = 1\n"
+
+
+def test_w16_profile_show_strips_the_names_it_is_given():
+    from typer.testing import CliRunner
+
+    from uqs.cli import app
+
+    result = CliRunner().invoke(app, ["profile", "show", "all, crypto"])
+    assert result.exit_code == 0, result.output
+
+
+def test_w21_a_child_killed_by_a_signal_exits_with_the_shells_128_plus_n(monkeypatch, tmp_path):
+    import subprocess
+
+    from uqs.preset import execute, store
+
+    monkeypatch.setattr(
+        execute.child, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, -15)
+    )
+    r = store.run("sig", "job list")
+    assert execute.execute(r, ["job", "list"], machine_root=tmp_path) == 143

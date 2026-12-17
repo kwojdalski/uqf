@@ -64,6 +64,7 @@ def refuse_shell_unsafe(procname: str, field: str, value: str) -> None:
 
 
 _WHOLE = re.compile(r"\d+")
+_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 def _port(value: str) -> bool:
@@ -80,6 +81,12 @@ DOMAINS = {
         _port,
         "a TCP port 1-65535 or a {KDBBASEPORT}+N or {KDBBASEPORT}-N expression, "
         "with no leading zero",
+    ),
+    # torq.sh finds a row with awk '/,NAME,/': a regex metacharacter (`.`, `+`) in a name
+    # matches other rows too
+    "procname": (
+        lambda v: bool(_NAME.fullmatch(v)),
+        "letters, digits and _, not starting with a digit",
     ),
     "startwithall": (lambda v: v in ("0", "1"), "0 or 1"),
     **{
