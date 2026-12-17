@@ -701,7 +701,7 @@ qetl.job.stream,watch_subscription,function,2,job tr
 qetl.job.stream,wire,function,2,job publisher
 qetl.job.stream,with_defaults,function,1,decl
 qetl.job.stream,withheld_last,dict,,
-qetl.job.stream,withheld_whole,function,1,w0
+qetl.job.stream,withheld_whole,function,2,job w0
 qetl.job.stream.bars,assign,function,3,width tc x
 qetl.job.stream.bars,close_ready,function,2,name now
 qetl.job.stream.bars,def,function,1,name
@@ -1001,6 +1001,7 @@ qetl.metrics,stale_after,value,,
 qetl.metrics,state,dict,,
 qetl.metrics,stream,function,4,jb what n lag
 qetl.metrics,total,function,1,nm
+qetl.metrics,total_of,function,2,jb nm
 qetl.metrics,touch,function,1,jb
 qetl.once,codes,dict,,
 qetl.once,conclude,function,6,ctx outcome reason units rows detail

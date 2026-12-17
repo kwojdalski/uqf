@@ -56,11 +56,12 @@
 / publish seam withholds by returning, so a job that closes or advances on publishing reads this to keep what was
 / held for the next tick (#3261). A `drop check that named every row by itself withheld them as the declared loss,
 / not whole: the outcome must not hang on whether a good row closed in the same tick (#3388).
-/ @param w0 .qetl.metrics.total[`withheld_batches] before the publish
+/ @param job the job that published
+/ @param w0 .qetl.metrics.total_of[job;`withheld_batches] before the publish
 / @return a boolean
-/ @eg .qetl.job.stream.withheld_whole .qetl.metrics.total[`withheld_batches]  ->  0b
-.qetl.job.stream.withheld_whole:{[w0]
-    if[w0=.qetl.metrics.total[`withheld_batches]; :0b];
+/ @eg .qetl.job.stream.withheld_whole[`eg_job;.qetl.metrics.total_of[`eg_job;`withheld_batches]]  ->  0b
+.qetl.job.stream.withheld_whole:{[job;w0]
+    if[w0=.qetl.metrics.total_of[job;`withheld_batches]; :0b];
     w:.qetl.job.stream.withheld_last;
     $[w[`withheld]<w`rows; 0b; w`named; 0b; not w[`reason] like "plant contract*"]}
 

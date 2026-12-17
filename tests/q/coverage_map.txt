@@ -914,6 +914,7 @@ src/etl/core/metrics.q	.qetl.metrics.gauge_item	test_bounded_metrics.q,test_metr
 src/etl/core/metrics.q	.qetl.metrics.inc	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.inc_item	test_bounded_metrics.q,test_markout_core.q,test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.total	test_metrics.q
+src/etl/core/metrics.q	.qetl.metrics.total_of	test_bars.q,test_metrics.q,test_rolling.q,test_stream_serial.q
 src/etl/core/metrics.q	.qetl.metrics.beat	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.touch	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.beat_ok	test_metrics.q

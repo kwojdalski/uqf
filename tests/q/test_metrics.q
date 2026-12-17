@@ -138,6 +138,13 @@
     r:.qetl.metrics.progress n;
     .qunit.assertTrue[abs[first[r`refused_per_second]-4f]<0.5;"40 rows refused over about ten seconds"]};
 
+/ E4: a job's own total, not every job's.
+.qt.qetl.metrics.test_total_of_counts_one_job_only:{[t]
+    n0:.qetl.metrics.total_of[`jz;`withheld_batches];
+    .qetl.metrics.inc[`jy;`withheld_batches;3];
+    .qetl.metrics.inc[`jz;`withheld_batches;1];
+    .qunit.assertEquals[.qetl.metrics.total_of[`jz;`withheld_batches]-n0;1;"jy's three are not jz's"]};
+
 .qt.qetl.metrics.test_a_bounded_jobs_percent_is_completed_plus_failed_over_planned:{[t]
     now:(`long$.z.p)%1000000000;
     r:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D00:00:10;`windows_planned`windows_completed`windows_failed`rows_published`last_beat!(4;1;1;100;now)];
