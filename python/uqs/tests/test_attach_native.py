@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from contextlib import contextmanager
 
 import pytest
 from attach_native_support import (
@@ -455,6 +456,24 @@ def test_detach_stops_the_publisher_then_removes_only_its_unchanged_row(world, m
     assert Manifest.load("pb-uat").registrations == {}
 
 
+def test_a_row_taken_out_between_the_check_and_the_lock_is_detached_cleanly(world, monkeypatch):
+    """V11: the line is gone when the lock is won: no StopIteration, no manifest left removing."""
+    original = world.registry.read_bytes()
+    assert run("add", *new(world), "--yes").exit_code == 0
+    real = native.locked
+
+    @contextmanager
+    def racing(path):
+        with real(path):
+            world.registry.write_bytes(original)  # someone else took the row out
+            yield
+
+    monkeypatch.setattr(native, "locked", racing)
+    result = run("remove", "pb-uat", "--yes")
+    assert result.exit_code == 0, result.output
+    assert Manifest.load("pb-uat").registrations == {}
+
+
 def test_a_refused_detach_leaves_the_row_and_the_launcher(world):
     """#2911: a refusal found after the process file was checked - here the block
     in the schema file edited since apply - changes nothing but the stopped
@@ -592,3 +611,14 @@ def test_two_checkouts_take_one_lock_on_one_site_process_file(tmp_path, monkeypa
     b.join(10)
     assert took.is_set()
     assert sorted(p.name for p in tmp_path.rglob("*")) == ["process.csv", "site"]
+
+
+def test_a_process_row_with_padded_fields_is_the_row_q_reads():
+    """V12: q's csv load trims a symbol, so ` rdb1 ` is rdb1's row and not a missing one."""
+    from pathlib import Path
+
+    from uqs.attach.registry import Registry
+
+    reg = Registry(Path("p.csv"), (b"host,procname\n", b"localhost, rdb1 \n"), ("host", "procname"))
+    assert reg.line_of("rdb1") == "localhost, rdb1 "
+    assert reg.rows() == [{"host": "localhost", "procname": "rdb1"}]

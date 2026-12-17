@@ -373,7 +373,12 @@ def unregister(m: Manifest, *, dry_run: bool = False) -> tuple[list[str], list[B
             m.save()
             # read again under it (RACES-11)
             with locked(rec["path"]):
-                write(Path(rec["path"]), Registry.read(Path(rec["path"])).without_line(current))
+                reg = Registry.read(Path(rec["path"]))
+                now_line = reg.line_of(rec["procname"])
+                if now_line not in (None, current):  # changed since the check
+                    raise AttachmentError(_drifted(rec["path"], rec["procname"], "changed"))
+                if now_line is not None:  # already gone is the goal reached (V11)
+                    write(Path(rec["path"]), reg.without_line(now_line))
             said.append(f"{rec['procname']} row removed from {rec['path']}")
         del m.registrations[ROW]
         m.save()
