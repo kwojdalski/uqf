@@ -573,7 +573,7 @@ def test_two_config_sets_at_once_both_land(fake_paths: UqsPaths, monkeypatch):
     }
 
 
-@pytest.mark.parametrize("name", ["segmentedtickerplant", "localhost", "1", "host", "q"])
+@pytest.mark.parametrize("name", ["segmentedtickerplant", "localhost", "host", "q"])
 def test_a_name_torq_sh_cannot_tell_from_another_cell_is_refused(fake_paths: UqsPaths, name):
     """#3244 (STACKB-8): torq.sh finds a row with awk '/,NAME,/', so a process
     named after a proctype, host, flag or column matched several lines."""

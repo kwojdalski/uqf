@@ -63,7 +63,10 @@ def loads(text: str) -> Any:
 #: timestamp at the microsecond. A month, which kola aborts on, and a guid column, which
 #: it reads as bytes, go as symbols.
 CARRY_INFINITIES = (
-    "{[r] f:{[x] t:type x; if[(t in 2 13h) or t=-13h; :`$string x];"
+    "{[r] f:{[x] t:type x;"
+    # PeachQ's string of a null guid is empty, so spell it out
+    ' if[2=abs t; :{`$$[null x;"00000000-0000-0000-0000-000000000000";string x]} each x];'
+    " if[(t=13h) or t=-13h; :`$string x];"
     " k:abs t;"
     " d:5 6 7 12 14 16 17 18 19h!(0Wh;0Wi;0W;0W;0Wi;0W;0Wi;0Wi;0Wi);"
     " if[not k in key d; :x]; w:d k;"
