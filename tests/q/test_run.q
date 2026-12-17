@@ -165,7 +165,7 @@
     .qunit.assertEquals[first exec status from .qetl.run.of_run[id];`completed;"the owner closes it"]};
 
 .qt.qetl.run.test_finish_refuses_outside_a_run:{[t]
-    .qunit.assertError[{[x] .qetl.run.finish[`completed;()!()]};::;"no run in flight"]};
+    .qunit.assertThrows[{[x] .qetl.run.finish[`completed;()!()]};::;"*require_current: no run in flight*";"no run in flight"]};
 
 / #3338: a torn etl_runs fell back to its .bak, which lacks the newest begin
 / row, and the next persist wrote that older generation back - losing the run
@@ -211,8 +211,8 @@
 
 .qt.qetl.run.test_record_refuses_a_non_dictionary:{[t]
     .qetl.run.begin[`w1;()!()];
-    .qunit.assertError[{[x] .qetl.run.record[`ds1;.qt.qetl.run.d[1];.qt.qetl.run.d[2];x]};
-        ([] a:1 2);"facts must be a dictionary"]};
+    .qunit.assertThrows[{[x] .qetl.run.record[`ds1;.qt.qetl.run.d[1];.qt.qetl.run.d[2];x]};
+        ([] a:1 2);"*facts must be a dictionary*";"facts must be a dictionary"]};
 
 .qt.qetl.run.test_record_refuses_an_empty_interval:{[t]
     / Metadata is keyed by the window, so a window that covers nothing is as

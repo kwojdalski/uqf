@@ -494,7 +494,7 @@ def test_set_process_config_unknown_field_raises(fake_paths: UqsPaths):
 def test_set_process_config_refuses_a_rename_onto_another_process(fake_paths: UqsPaths):
     """Process names are the stack's identity - discovery, ports, logs, pid
     files - so two rows may not share one (#2464)."""
-    with pytest.raises(UqsError, match="stp1"):
+    with pytest.raises(UqsError, match="stp1 is another process's name"):
         stack_procs.set_process_config(fake_paths, "discovery1", "procname", "stp1")
     names = stack_procs.list_process_names(fake_paths)
     assert names.count("stp1") == 1 and "discovery1" in names

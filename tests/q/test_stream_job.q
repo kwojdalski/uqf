@@ -191,16 +191,16 @@
         "a process no job claims is an error naming it, not a job subscribed to nothing"]};
 
 .qt.qetl.job.stream.test_a_declaration_missing_a_field_is_refused:{[t]
-    .qunit.assertError[{.qetl.job.stream.define[`incomplete;x]};
-        `procname`subscribe_to`outputs!(`incomplete1;enlist `t;`symbol$());
+    .qunit.assertThrows[{.qetl.job.stream.define[`incomplete;x]};
+        `procname`subscribe_to`outputs!(`incomplete1;enlist `t;`symbol$());"*declares no on_batch*";
         "a job with no on_batch is refused at declaration"]};
 
 .qt.qetl.job.stream.test_half_a_timer_is_refused:{[t]
     / A period with no body is a job whose timer never does anything, and
     / every other test still passes.
-    .qunit.assertError[{.qetl.job.stream.define[`halftimer;x]};
+    .qunit.assertThrows[{.qetl.job.stream.define[`halftimer;x]};
         `procname`subscribe_to`outputs`on_batch`period!(
-            `halftimer1;enlist `t;`symbol$();{[t;x] ()};0D00:00:01);
+            `halftimer1;enlist `t;`symbol$();{[t;x] ()};0D00:00:01);"*a timer is both or neither*";
         "a period without an on_timer is refused"]};
 
 .qt.qetl.job.stream.test_two_jobs_may_not_claim_one_process:{[t]

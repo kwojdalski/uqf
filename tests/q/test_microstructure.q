@@ -457,7 +457,7 @@
     quotes:.qt.qf.mkt.microstructure.mk_ofi_quotes[::];
     bad:delete ask_sizes from quotes;
     wrapper:{[q] .qf.mkt.ofi[q;`EURUSD]};
-    .qunit.assertError[wrapper;bad;"a quotes table missing a required column is rejected immediately"]};
+    .qunit.assertThrows[wrapper;bad;"*is missing required column*";"a quotes table missing a required column is rejected immediately"]};
 
 
 / --- large trades (ROADMAP #27) -------------------------------------------
@@ -543,7 +543,7 @@
         "a zero quantile is refused"]};
 
 .qt.qf.mkt.microstructure.test_a_malformed_tape_is_refused:{[t]
-    .qunit.assertError[{.qf.mkt.large_trade_ratio[x;0.9]};([] wrong:1 2 3);
+    .qunit.assertThrows[{.qf.mkt.large_trade_ratio[x;0.9]};([] wrong:1 2 3);"*is missing required column*";
         "the tape contract is checked before any size is read"]};
 
 

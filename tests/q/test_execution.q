@@ -171,7 +171,7 @@
     trades:([] sym:enlist `EURUSD; time:enlist 2024.01.01D09:00:00.000000000; side:enlist 1; price:enlist 1.1000; pip_factor:enlist 10000);
     quotes:([] sym:enlist `EURUSD; time:enlist 2024.01.01D09:00:00.000000000; midprice:enlist 1.1000);
     wrapper:{[tr;q] .qf.exec.markout_at_horizons[q;tr;0D00:00:01]};
-    .qunit.assertError[wrapper[trades;];quotes;"quotes with a typo'd mid column (midprice) is rejected immediately, not left to throw a bare `domain error inside aj"]};
+    .qunit.assertThrows[wrapper[trades;];quotes;"*is missing required column*";"quotes with a typo'd mid column (midprice) is rejected immediately, not left to throw a bare `domain error inside aj"]};
 
 .qt.qf.exec.execution.test_eff_spread_known_buy_above_mid:{[t] .qt.support.assertApprox[.qf.exec.eff_spread[1;1.1002;1.1000;10000];4f;1e-6;"buy 0.2 pips above mid -> 2*0.2=0.4... scaled: 4 pip effective spread"]};
 .qt.qf.exec.execution.test_eff_spread_known_sell_below_mid:{[t] .qt.support.assertApprox[.qf.exec.eff_spread[-1;1.0998;1.1000;10000];4f;1e-6;"sell 0.2 pips below mid -> same 4 pip effective spread (symmetric)"]};
@@ -278,7 +278,7 @@
     bad:delete size from requests;
     t0:2026.01.01D08:00:00.000000000;
     wrapper:{[q;t0] .qf.exec.hit_ratio_by[q;t0;t0+2D;0Nn;enlist `sym;`amount]}[;t0];
-    .qunit.assertError[wrapper;bad;"a requests table missing a required column is rejected immediately"]};
+    .qunit.assertThrows[wrapper;bad;"*is missing required column*";"a requests table missing a required column is rejected immediately"]};
 
 .qt.qf.exec.execution.test_vwap_known_example:{[t] .qt.support.assertApprox[.qf.exec.vwap[1.1000 1.1010 1.1005;1000000 2000000 1000000];1.100625;1e-9;"size-weighted average across three fills"]};
 .qt.qf.exec.execution.test_vwap_single_fill_equals_that_price:{[t] .qt.support.assertApprox[.qf.exec.vwap[enlist 1.1234;enlist 1000000];1.1234;1e-9;"a single fill's vwap is just its own price"]};
@@ -359,7 +359,7 @@
 
 .qt.qf.exec.execution.test_sweep_price_rejects_mismatched_lengths:{[t]
     wrapper:{[x] .qf.mkt.sweep_price[1.10 1.11;enlist 100;500]};
-    .qunit.assertError[wrapper;::;"mismatched prices/sizes lengths are rejected"]};
+    .qunit.assertThrows[wrapper;::;"*prices and sizes must be the same length*";"mismatched prices/sizes lengths are rejected"]};
 
 / The expanding VWAP's terminal value must be the flat VWAP exactly - that
 / identity is what makes it a drop-in honest replacement for the benchmark
@@ -434,7 +434,7 @@
 
 .qt.qf.exec.execution.test_reject_ratio_by_rejects_requests_missing_a_column:{[t]
     window:(2026.09.15D00:00:00.000000000;2026.09.16D00:00:00.000000000);
-    .qunit.assertError[{.qf.exec.reject_ratio_by[([] time:enlist 2026.09.15D10:00:00.000000000);x 0;x 1;0Nn;`symbol$();`count]};(window 0;window 1);"a missing reject/size column is refused"]};
+    .qunit.assertThrows[{.qf.exec.reject_ratio_by[([] time:enlist 2026.09.15D10:00:00.000000000);x 0;x 1;0Nn;`symbol$();`count]};(window 0;window 1);"*is missing required column*";"a missing reject/size column is refused"]};
 
 
 / ---- zero denominators: null, never infinity -----------------------------

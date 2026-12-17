@@ -111,7 +111,7 @@
     .qunit.assertEquals[0<count .qt.qetl.status.write[`failed;"second"];1b;"the shell can report a second failure without throwing in its own handler"]};
 
 .qt.qetl.status.test_an_unknown_previous_state_is_refused:{[t]
-    .qunit.assertError[{.qetl.status.require_transition[x;`running]};`nonsense;"a state nobody defined cannot be reasoned about"]};
+    .qunit.assertThrows[{.qetl.status.require_transition[x;`running]};`nonsense;"*previous status is unknown*";"a state nobody defined cannot be reasoned about"]};
 
 / The error must say what the transition would have HIDDEN, not merely that
 / it was refused - the reader of this error is someone debugging a run that

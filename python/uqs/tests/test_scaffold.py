@@ -158,7 +158,7 @@ def test_a_scaffolded_fixture_carries_a_row():
 
 def test_a_bad_name_is_refused_before_anything_is_planned():
     for name in ("Markout", "2fast", "with-dash", ""):
-        with pytest.raises(UqsError):
+        with pytest.raises(UqsError, match="must be lower-case, start with a letter"):
             jobs.streaming_job(name, [], None, None)
 
 

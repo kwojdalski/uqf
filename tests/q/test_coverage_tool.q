@@ -214,7 +214,7 @@
         "a settings dictionary that selects no function is an error"]};
 
 .qt.cov.test_settings_must_be_a_dictionary:{[t]
-    .qunit.assertError[{.cov.run[.qt.fixture.cov.add;1 2;x]};`not_a_dict;
+    .qunit.assertThrows[{.cov.run[.qt.fixture.cov.add;1 2;x]};`not_a_dict;"*cov.run: settings must be a dictionary*";
         "a malformed settings argument is refused at the door"]};
 
 / --- restoration -----------------------------------------------------------
