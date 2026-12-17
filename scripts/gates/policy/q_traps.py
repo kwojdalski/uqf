@@ -464,17 +464,30 @@ def _silences_gated(code: str) -> bool:
 
 
 def config_findings(root: Path = REPO) -> list[Finding]:
-    """Every entry of `.qlinter.toml` that would turn off a gated code (GATES3-5).
+    """Every entry of every qlinter config that would turn off a gated code (GATES3-5).
 
     qlinter reads the global `ignore`, `[per-file-ignores]` and `exclude`
     itself, so one line there drops a correctness trap this hook claims to
     gate on, with none of OPTED_OUT's reason. A gated code may go only through
     OPTED_OUT (or TEST_EXEMPT_CODES for tests/**), and `exclude` only names
-    EXCLUDABLE.
+    EXCLUDABLE. `select` and `baseline` narrow what is reported, so they are
+    refused outright; a `[lint]` table is read as the top level is, and a
+    config under a subdirectory governs its own files, so each is audited.
     """
-    path = root / CONFIG_FILE
-    if not path.is_file():
-        return []
+    paths = [root / CONFIG_FILE]
+    try:
+        for pattern in ("*.qlinter.toml", "*qlinter.toml"):
+            paths += [p for p in _git_files(root, pattern) if p not in paths]
+    except subprocess.CalledProcessError:  # not a git checkout: only the root's config
+        pass
+    found: list[Finding] = []
+    for path in paths:
+        if path.is_file():
+            found += _config_file_findings(path, str(path.relative_to(root)))
+    return found
+
+
+def _config_file_findings(path: Path, name: str) -> list[Finding]:
     text = path.read_text(encoding="utf-8")
 
     def line_of(*words: str) -> int:
@@ -487,18 +500,32 @@ def config_findings(root: Path = REPO) -> list[Finding]:
     try:
         config = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
-        return [Finding(CONFIG_FILE, 1, "config", f"unreadable: {exc}", "q-traps reads it")]
+        return [Finding(name, 1, "config", f"unreadable: {exc}", "q-traps reads it")]
+    lint = config.get("lint", {})
     why = (
         "a correctness code may be dropped only through OPTED_OUT in "
         "scripts/gates/policy/q_traps.py, with its reason"
     )
     found = []
-    for code in config.get("ignore", []):
+    for key in ("select", "baseline"):
+        if key in config or key in lint:
+            found.append(
+                Finding(
+                    name,
+                    1,
+                    key,
+                    f"`{key}` narrows what qlinter reports",
+                    "q-traps gates on the whole rule set and the whole tree: a "
+                    "`select` or a baseline file hides findings it counts on",
+                )
+            )
+    for code in config.get("ignore", []) + lint.get("ignore", []):
         if _silences_gated(code):
             found.append(
-                Finding(CONFIG_FILE, line_of(code), "ignore", f"`{code}` is gated by q-traps", why)
+                Finding(name, line_of(code), "ignore", f"`{code}` is gated by q-traps", why)
             )
-    for pattern, codes in config.get("per-file-ignores", {}).items():
+    per_file = {**lint.get("per-file-ignores", {}), **config.get("per-file-ignores", {})}
+    for pattern, codes in per_file.items():
         for code in codes:
             if not _silences_gated(code):
                 continue
@@ -506,24 +533,57 @@ def config_findings(root: Path = REPO) -> list[Finding]:
                 continue
             found.append(
                 Finding(
-                    CONFIG_FILE,
+                    name,
                     line_of(pattern, code),
                     "per-file-ignores",
                     f"`{code}` for {pattern} is gated by q-traps",
                     why,
                 )
             )
-    for pattern in config.get("exclude", []):
+    for pattern in config.get("exclude", []) + lint.get("exclude", []):
         if pattern not in EXCLUDABLE:
             found.append(
                 Finding(
-                    CONFIG_FILE,
+                    name,
                     line_of(pattern),
                     "exclude",
                     f"`{pattern}` is excluded from the linter",
                     f"only {', '.join(EXCLUDABLE)} may be: an excluded file is gated on nothing",
                 )
             )
+    return found
+
+
+#: An inline suppression: `/ noqa` (every code) or `/ noqa: QF016, QB003 reason`.
+_NOQA = re.compile(r"/\s*noqa\b(?::\s*((?:[A-Z]{1,3}\d{3}\s*,?\s*)+))?")
+
+
+def noqa_findings(q_files: list[Path], root: Path = REPO) -> list[Finding]:
+    """An inline `noqa` that silences a gated code (or every code): qlinter
+    honors it, so the finding never reaches this hook - the same drop
+    `.qlinter.toml`'s `ignore` is audited for."""
+    found = []
+    for path in q_files:
+        rel = _relative(str(path), root)
+        for n, line in enumerate(
+            path.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+        ):
+            m = _NOQA.search(line)
+            if not m:
+                continue
+            codes = re.findall(r"[A-Z]{1,3}\d{3}", m.group(1) or "")
+            for code in codes or ["ALL"]:
+                if _silences_gated(code) and not _exempt(code, rel):
+                    found.append(
+                        Finding(
+                            rel,
+                            n,
+                            "noqa",
+                            f"`noqa` silences `{code}`, which q-traps gates on",
+                            "a gated code may go only through OPTED_OUT in "
+                            "scripts/gates/policy/q_traps.py, with its reason",
+                        )
+                    )
     return found
 
 
@@ -563,7 +623,11 @@ def run(root: Path) -> int:
         print("q-traps: no tracked .q files found - refusing to pass vacuously", file=sys.stderr)
         return 1
 
-    findings = config_findings(root) + _linter_findings(binary, q_files, root)
+    findings = (
+        config_findings(root)
+        + noqa_findings(q_files, root)
+        + _linter_findings(binary, q_files, root)
+    )
 
     # q does not only live in .q files. The orchestrator and the gateway build
     # q expressions in Python and send them over IPC, and those are invisible

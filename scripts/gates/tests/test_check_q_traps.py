@@ -842,3 +842,38 @@ def test_an_exclude_beyond_the_vendored_trees_is_refused(tmp_path):
 
 def test_a_test_exempt_code_under_tests_and_a_style_code_pass(tmp_path):
     assert _config(tmp_path, '"tests/q/x.q" = ["QP002", "QS006"]\n') == []
+
+
+def test_select_baseline_and_lint_table_keys_are_audited(tmp_path):
+    """T3: `select` and `baseline` narrow the report; a [lint] table is read like the top level."""
+    cfg = tmp_path / ".qlinter.toml"
+    cfg.write_text('baseline = "b.json"\n')
+    assert [f.rule for f in cqt.config_findings(tmp_path)] == ["baseline"]
+    cfg.write_text('select = ["QS"]\n')
+    assert [f.rule for f in cqt.config_findings(tmp_path)] == ["select"]
+    cfg.write_text('[lint]\nignore = ["QF001"]\n')
+    assert [f.detail for f in cqt.config_findings(tmp_path)] == ["`QF001` is gated by q-traps"]
+
+
+def test_a_nested_config_is_audited_too(tmp_path):
+    """T4: qlinter reads the nearest config, so a sub-directory's one governs its files."""
+    import subprocess
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / ".qlinter.toml").write_text('ignore = ["QF001"]\n')
+    out = cqt.config_findings(tmp_path)
+    assert [(f.path, f.detail) for f in out] == [
+        ("src/.qlinter.toml", "`QF001` is gated by q-traps")
+    ]
+
+
+def test_an_inline_noqa_of_a_gated_code_is_refused(tmp_path):
+    """T5: `/ noqa: QF001` made the linter drop the finding before the gate saw it."""
+    q = tmp_path / "a.q"
+    q.write_text("f:{[x] x} / noqa: QF016 handler\ng:{[x] x} / noqa: QF001\nh:{[x] x} / noqa\n")
+    out = cqt.noqa_findings([q], tmp_path)
+    assert [(f.line, f.detail) for f in out] == [
+        (2, "`noqa` silences `QF001`, which q-traps gates on"),
+        (3, "`noqa` silences `ALL`, which q-traps gates on"),
+    ]
