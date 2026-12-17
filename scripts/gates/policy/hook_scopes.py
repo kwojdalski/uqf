@@ -102,13 +102,13 @@ LINT_EXEMPT: dict[str, str] = {
 
 def tracked_files(root: Path) -> list[str]:
     out = subprocess.run(
-        ["git", "ls-files"],
+        ["git", "ls-files", "-z"],  # -z: git quotes a non-ASCII path otherwise
         capture_output=True,
         text=True,
         check=True,
         cwd=root,
     )
-    return out.stdout.splitlines()
+    return [p for p in out.stdout.split("\0") if p]
 
 
 def _doc_examples():
@@ -280,7 +280,9 @@ def _cannot_fail(hook: dict) -> bool:
     words = [str(a) for a in hook.get("args") or []] + entry
     if any(w == "--exit-zero" or w.startswith("--exit-zero=") for w in words):
         return True
-    return bool(entry) and entry[0] in _NO_OP_ENTRIES
+    if re.search(r"\|\|\s*(?:true|:|exit\s+0)\b", " ".join(entry)):
+        return True  # `cmd || true` swallows the failure
+    return bool(entry) and entry[0].rsplit("/", 1)[-1] in _NO_OP_ENTRIES
 
 
 def _hooks(config_text: str) -> list[tuple[str, str | None, str | None, bool, bool]]:
