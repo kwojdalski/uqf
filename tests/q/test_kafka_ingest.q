@@ -551,6 +551,21 @@
     .qunit.assertEquals[st[`stats]`duplicates;5;"the old tail counts as duplicates"];
     .qunit.assertEquals[first exec offset from st`marks;3j;"the mark is the new generation's top"]};
 
+/ E5: the old generation's tail redelivered in a LATER batch than the one that restarted the partition is still the old
+/ generation's: the restart leaves a fence, and the tail is a duplicate however late it arrives.
+.qt.qetl.kafka.test_the_old_tail_redelivered_after_the_restart_batch_is_not_published:{[t]
+    .qt.qetl.kafka.reset[];
+    `.qt.qetl.kafka.inbox set enlist .qt.qetl.kafka.msgs[`t;11#0;til 11;11#enlist "old"];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    gen:update msgtime:msgtime+0D01:00:00 from .qt.qetl.kafka.msgs[`t;3#0;til 3;3#enlist "new"];
+    `.qt.qetl.kafka.inbox set enlist gen;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    tail:update msgtime:2026.10.20D09:00:07+0D00:00:01*til 3 from .qt.qetl.kafka.msgs[`t;3#0;7+til 3;3#enlist "old"];
+    `.qt.qetl.kafka.inbox set enlist tail;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;(til 11),til 3;"the late old tail is not published; the new generation was"];
+    .qunit.assertEquals[first exec offset from st`marks;2j;"and the mark stays the new generation's"]};
+
 .qt.qetl.kafka.test_a_commit_given_up_on_is_dropped_after_its_tries:{[t]
     .qt.qetl.kafka.reset[];
     `.qt.qetl.kafka.inbox set enlist .qt.qetl.kafka.msgs[`t;enlist 0;enlist 0;enlist "x"];
