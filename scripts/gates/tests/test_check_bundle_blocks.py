@@ -261,3 +261,15 @@ def test_a_block_table_declared_under_its_plant_name_counts(tmp_path, capsys):
     subprocess.run(["git", "-C", str(root), "add", SORT], check=True)
     assert gate.run(root) == 1
     assert f"{SORT}:2 (bundle pb's table pbt)" in capsys.readouterr().err
+
+
+def test_a_diff_noprefix_config_does_not_hide_the_staged_table(tmp_path, capsys):
+    """T6: diff.noprefix left no `b/` on `+++`, so every path read empty and nothing was judged."""
+    root = _repo(tmp_path)
+    subprocess.run(["git", "-C", str(root), "config", "diff.noprefix", "true"], check=True)
+    _commit(root, {SORT: "tabname,att,column,sort\n"})
+    (root / gate.LEDGER).write_text(json.dumps({"fx": {"files": {}, "tables": ["fxq"]}}) + "\n")
+    (root / SORT).write_text("tabname,att,column,sort\nfxq,p,sym,1\n")
+    subprocess.run(["git", "-C", str(root), "add", SORT], check=True)
+    assert gate.run(root) == 1
+    assert f"{SORT}:2 (bundle fx's table fxq)" in capsys.readouterr().err
