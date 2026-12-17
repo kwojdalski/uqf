@@ -13,10 +13,10 @@ from typing import NamedTuple
 from uqs.paths import UqsError
 
 _SHIP = re.compile(
-    r"(?:(?P<user>[^@/:\s]+)@)?(?P<host>[A-Za-z0-9_][A-Za-z0-9._-]*):(?P<path>/[^\s'\"\\]*)"
+    r"(?:(?P<user>(?!-)[^@/:\s]+)@)?(?P<host>[A-Za-z0-9_][A-Za-z0-9._-]*):(?P<path>/[^\s'\"\\]*)"
 )
 # HOST:PORT, with or without a user, is the streamed form
-_STREAM = re.compile(r"(?:[^@/:\s]+@)?[^@/:\s]+:\d+")
+_STREAM = re.compile(r"(?:(?!-)[^@/:\s]+@)?[^@/:\s]+:\d+")
 
 
 class Ship(NamedTuple):

@@ -82,7 +82,7 @@ class Registry:
             if not text.strip():
                 continue
             values = next(csv.reader([text]))
-            values = (values + [""] * len(self.header))[: len(self.header)]
+            values = [v.strip() for v in (values + [""] * len(self.header))[: len(self.header)]]
             out.append(dict(zip(self.header, values, strict=True)))
         return out
 
@@ -176,7 +176,8 @@ def _bytes(text: str) -> bytes:
 def _field(header: tuple[str, ...], text: str, column: str) -> str:
     values = next(csv.reader([text]), [])
     index = header.index(column)
-    return values[index] if index < len(values) else ""
+    # q's csv load trims a symbol field, so ` rdb1 ` is the row for rdb1 (V12)
+    return values[index].strip() if index < len(values) else ""
 
 
 def _swap(line: bytes, old: str, new: str) -> bytes:

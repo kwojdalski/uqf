@@ -215,6 +215,18 @@ def test_a_changed_type_needs_an_explicit_cast(hdb):
         hdb_migrate.migrate(hdb, "trade", DAY, {"px": "price"}, set(), apply=True)
 
 
+def test_a_general_list_declaration_does_not_pass_a_typed_column_uncast(hdb, q_binary):
+    """H8: `price:()` is a general list; a long column renamed into it kept its type unchecked."""
+    (hdb.torqapphome / "database.q").write_text(
+        "trade:([] time:`timestamp$(); sym:`g#`symbol$(); price:())\n"
+    )
+    live = hdb.hdb_dir / "2026.01.01" / "trade"
+    before = _snapshot(live)
+    with pytest.raises(UqsError, match="price is declared as a general list"):
+        hdb_migrate.migrate(hdb, "trade", DAY, {"px": "price"}, set(), apply=True)
+    assert _snapshot(live) == before
+
+
 def test_a_lossy_cast_is_refused_before_the_exchange(hdb, q_binary):
     live = hdb.hdb_dir / "2026.01.01" / "trade"
     rewrite = live.parents[2] / "rewrite.q"

@@ -154,6 +154,13 @@ def _refuse_unsupported(a: Args) -> None:
             )
     if a.report and a.apply:
         raise UqsUsageError("--report and --apply cannot be given together")
+    if a.report:  # these steer a run; a report reads and changes nothing (V8)
+        for flag, given in (
+            ("--yes", a.yes), ("--quiesced", a.quiesced), ("--stop-file", a.stop_file),
+            ("--stop-at", a.stop_at), ("--reserve-bytes", a.reserve_bytes or None),
+        ):  # fmt: skip
+            if given:
+                raise UqsUsageError(f"{flag} is for --apply: --report changes nothing")
     if not tables_given(a.table):
         raise UqsUsageError("name the tables to compress: --table TABLE, repeatable")
 

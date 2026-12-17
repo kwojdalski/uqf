@@ -1626,3 +1626,14 @@ def test_a_backfill_launch_refuses_an_attachment_detached_after_its_admission(wo
         )  # fmt: skip
     assert started == [], "no runner was started"
     assert backfill_owner.active("pb-uat", state) == []
+
+
+def test_a_gzipped_log_whose_trailer_wrapped_at_4gib_is_not_empty(tmp_path):
+    """V4: the gzip trailer holds the size mod 2**32; a 4 GiB log reads 0 there."""
+    import gzip
+
+    from uqs.attach import evidence
+
+    log = tmp_path / "stp1_quote20261015T00000.gz"
+    log.write_bytes(gzip.compress(b"x" * 400)[:-4] + bytes(4))
+    assert evidence._log_size(log) > evidence.EMPTY_LOG

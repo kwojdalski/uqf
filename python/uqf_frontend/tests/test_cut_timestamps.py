@@ -92,3 +92,12 @@ def test_the_cell_text_typed_back_matches_its_row():
 def test_an_in_list_stays_exact():
     _, ops, _ = queries.build_filters(TABLE, [("time", "in", [MS_TEXT])])
     assert ops == ["in"]
+
+
+def test_a_minute_or_hour_typed_names_that_minute_or_hour():
+    """F3: `12:00Z` was cut to the first second; it names the minute (and `12Z` the hour)."""
+    minute = instants.nanoseconds("2026-09-17T12:00Z")
+    _, ops, (value,) = queries.build_filters(TABLE, [("time", "eq", "2026-09-17T12:00Z")])
+    assert ops[0] == "within" and ns(value[1]) == minute + 60 * 10**9 - 1
+    _, ops, (value,) = queries.build_filters(TABLE, [("time", "eq", "2026-09-17T12Z")])
+    assert ns(value[1]) == minute + 3600 * 10**9 - 1

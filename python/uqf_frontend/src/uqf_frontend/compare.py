@@ -77,9 +77,9 @@ def _value_text(column: str, value: Any) -> str:
             f"filter on {column}: a value is not empty and holds no comma - "
             "give several values with the `in` operator"
         )
-    if text.startswith("="):
+    if text[0] in "=<>!":
         raise ValidationFailed(
-            f"filter on {column}: a value does not start with `=`, which would be "
+            f"filter on {column}: a value does not start with `{text[0]}`, which would be "
             "read as part of the operator"
         )
     return text
@@ -162,6 +162,30 @@ def _canonical(value: Any, qtype: QType | None, column: str) -> Any:
     return coerced.decode()
 
 
+def _cut_texts(f: Any, qtype: QType | None) -> list[str]:
+    """A timestamp typed to less than the nanosecond names the interval at that precision, as
+    /query reads it (queries._cut_stamp, #3588): eq is [t, t+unit), le is below t+unit, gt from
+    t+unit. [] for anything else. `ne` is the interval's complement, which the text grammar
+    cannot say with one filter, so it is refused rather than compared by the first nanosecond."""
+    if qtype is not QType.TIMESTAMP or f.op not in ("eq", "ne", "le", "gt"):
+        return []
+    if not isinstance(f.value, str) or (unit := instants.unit_ns(f.value.strip())) == 1:
+        return []
+    total = instants.nanoseconds(f.value.strip())
+    at = instants.text
+    c = f.column
+    if f.op == "ne":
+        raise ValidationFailed(
+            f"filter on {c}: `ne` on a timestamp typed to less than the nanosecond is the "
+            "complement of an interval; type all nine fractional digits, or use lt/ge"
+        )
+    if f.op == "le":
+        return [f"{c}<{at(total + unit)}"]
+    if f.op == "gt":
+        return [f"{c}>={at(total + unit)}"]
+    return [f"{c}>={at(total)}", f"{c}<{at(total + unit)}"]
+
+
 def filter_texts(filters: Sequence[Any], types: Mapping[str, QType] | None = None) -> list[str]:
     """Each models.Filter as the COLUMN OP VALUE text uqs takes; a value of
     a column `types` says is a timestamp, timespan or guid in the canonical
@@ -179,6 +203,9 @@ def filter_texts(filters: Sequence[Any], types: Mapping[str, QType] | None = Non
             )
         elif isinstance(f.value, list):
             raise ValidationFailed(f"filter on {f.column}: only `in` takes a list")
+        elif cut := _cut_texts(f, types.get(f.column)):
+            texts += cut
+            continue
         else:
             values = _value_text(f.column, _canonical(f.value, types.get(f.column), f.column))
         texts.append(f"{f.column}{TEXT_OPS[f.op]}{values}")

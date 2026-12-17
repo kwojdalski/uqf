@@ -154,7 +154,15 @@ if[`use_no_lock in key `.qetl.io; .qetl.io.use_no_lock .Q.opt .z.x];
     if[explicit; if[not null days 1; p:select from p where partition<=days 1]];
     if[count change;
         .qtorq.compress.check_change[change];
-        p:![p;();0b;key[change]!{[v] $[-6h=type v; v; `int$v]} each value change]];
+        old:p`calgo;
+        / a row the policy leaves uncompressed stays so: its block size and level are 0, which no
+        / algorithm accepts (H3, as the offline run holds it)
+        p:![p;enlist (<>;`calgo;0i);0b;key[change]!{[v] $[-6h=type v; v; `int$v]} each value change];
+        / a level is its algorithm's: a row moved to gzip has no level of its own, so takes
+        / .cmp's default 6, not the 0 (stored) of a qipc row (H2)
+        if[(`calgo in key change) and not `clevel in key change;
+            lvl:`int$$[2=`int$ change `calgo; 6; 0];
+            p:update clevel:?[old=calgo; clevel; lvl] from p]];
     p:update action:?[calgo=0; ?[compressed;`decompress;`skip]; ?[compressed;`skip;`compress]] from p;
     update policy_minage:.qtorq.compress.policy_minage[c]'[table;column] from p}
 

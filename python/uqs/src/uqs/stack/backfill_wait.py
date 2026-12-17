@@ -10,9 +10,9 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
-from datetime import time as day_time
+from datetime import UTC, datetime, timedelta
 
+from uqs import status_rules
 from uqs.generated import q_facts
 from uqs.generated.q_facts import (
     STATUS_FILE_PREFIX,
@@ -53,7 +53,6 @@ def wait_for_outcome(
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     is_up: Callable[[], bool] | None = None,
     mode: str | None = None,
-    live_edge: bool = False,
 ) -> tuple[str, int, str]:
     """Follow the process's status file to its outcome: (state, exit code, error).
 
@@ -95,10 +94,8 @@ def wait_for_outcome(
     the rest of the range is not covered, and exit 0 would tell a script
     chaining on it that the range is there.
 
-    `live_edge` is a range that ends at the launch's own now (`--last`): an HDB-writing
-    worker is always clipped at the launch day's midnight, the live day not being its to
-    write, so a clip there is all there was to do, not a gap - and a scheduled `--last` run would
-    otherwise end failing every day (#3501). A clip anywhere earlier is still a gap.
+    A success clipped at the start of the day its range ends in is no gap when its run ended within
+    two days of it (`uqs.status_rules.uncovered`): the live day is no worker's to write (#3501).
     """
     path = runs.status_dir(paths) / f"{STATUS_FILE_PREFIX}{procname}{STATUS_FILE_SUFFIX}"
     if is_up is None:
@@ -123,7 +120,6 @@ def wait_for_outcome(
             return None
         return status if written >= launched_at.astimezone(UTC) else None
 
-    live = launched_at.astimezone(UTC).date() if live_edge else None
     asked: str | None = None
     while True:
         status = this_run()
@@ -139,18 +135,20 @@ def wait_for_outcome(
             # It may have written its outcome and exited since the read above.
             status = this_run()
             if status is None:
+                bad = status_rules.unreadable(path)
                 return (
                     "abandoned",
                     1,
-                    "its process exited without recording an outcome for this run - "
+                    (f"its status file {path.name} cannot be read ({bad}); " if bad else "")
+                    + "its process exited without recording an outcome for this run - "
                     f"see `uqs logs {procname}`",
                 )
-        if status is not None and (outcome := _outcome(status, live)) is not None:
+        if status is not None and (outcome := _outcome(status)) is not None:
             return outcome
         if status is not None and _writer_gone(status):
             # It may have written its outcome and exited since the read above.
             again = this_run()
-            if again is not None and (outcome := _outcome(again, live)) is not None:
+            if again is not None and (outcome := _outcome(again)) is not None:
                 return outcome
             return "abandoned", 1, "its process is gone and it never recorded an outcome"
         if status is not None and (late := past_deadline(status, now())):
@@ -260,11 +258,10 @@ def _timespan(text: str) -> timedelta:
     )  # fmt: skip
 
 
-def _outcome(status: dict, live_day: date | None = None) -> tuple[str, int, str] | None:
-    """A terminal file's (state, exit code, error), or None while it is still going.
-    `live_day` is the UTC day a range ending at now is clipped at the start of, when it is."""
+def _outcome(status: dict) -> tuple[str, int, str] | None:
+    """A terminal file's (state, exit code, error), or None while it is still going."""
     state = str(status["state"])
-    if state in STATUS_SUCCESS_STATES and (tail := uncovered_tail(status, live_day)):
+    if state in STATUS_SUCCESS_STATES and (tail := uncovered_tail(status)):
         return state, 1, tail
     if state in STATUS_SUCCESS_STATES:
         return state, 0, ""
@@ -274,21 +271,21 @@ def _outcome(status: dict, live_day: date | None = None) -> tuple[str, int, str]
     return None
 
 
-def uncovered_tail(status: dict, live_day: date | None = None) -> str:
+def uncovered_tail(status: dict) -> str:
     """Why a success left the end of its range uncovered, or "" when it did not.
 
     `clipped_to` is where the plan cut the range short because the source is
     not complete after it; "" or absent (a file written before q recorded it)
-    means it did not. The same rule as uqf_airflow_provider.translate's.
+    means it did not. The rule is `uqs.status_rules.uncovered`, which the
+    frontend applies and uqf_airflow_provider.translate carries a copy of.
     """
     clipped = str(status.get("clipped_to") or "")
     try:
-        edge = _ns_stamp(clipped) if clipped else None
-        short = edge is not None and edge < _ns_stamp(str(status["range_to"]))
+        short = status_rules.uncovered(
+            clipped, str(status["range_to"]), str(status.get("updated_at") or status["range_to"])
+        )
     except KeyError, ValueError:
         return ""
-    if live_day is not None and edge == datetime.combine(live_day, day_time(), UTC):
-        return ""  # the live day is no worker's to write: all there was to do is done
     if not short:
         return ""
     return (

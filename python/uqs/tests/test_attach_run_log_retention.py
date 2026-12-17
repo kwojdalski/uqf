@@ -56,3 +56,16 @@ def test_every_attached_log_writer_prunes_before_it_opens_a_log():
     for module in (backfill_run, backfill_remote, backfill_receiver):
         source = getsource(module)
         assert source.index("run_log_retention.prune(") < source.index(".strftime(LOG_STAMP)")
+
+
+def test_the_import_prunes_its_own_logs_not_the_receivers():
+    """V5: an import log is `<name>-import-<stamp>.log`, its worker `<name>-import`."""
+    from inspect import getsource
+
+    from uqs.attach import backfill_receiver
+
+    assert 'run_log_retention.prune(logs, f"{name}-import")' in getsource(backfill_receiver)
+    from pathlib import Path
+
+    log = Path("x.receiver-import-20261217T000000.log")
+    assert run_log_retention.worker_of(log) == "x.receiver-import"

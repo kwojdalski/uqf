@@ -154,3 +154,67 @@ def test_a_server_without_timeout_is_refused_by_name_never_run_unbounded():
 
     with pytest.raises(DeployError, match=r"has no `timeout` \(GNU coreutils\).*not supported"):
         Remote("h", 5, runner=runner).run("true", 30, "preflight")
+
+
+class ActivateAnswerLost(FakeRemote):
+    """`current` moves, but the ssh answer is lost (exit 255): current names the new release."""
+
+    moved = ""
+
+    def run(self, script, timeout, stage, as_login=False):
+        if stage == "activate":
+            self.scripts.append((stage, script))
+            self.moved = script.split("ln -sfn releases/")[1].split()[0]
+            return _done("", rc=255)
+        if stage == "inspect":
+            self.scripts.append((stage, script))
+            return _done(self.moved)
+        return super().run(script, timeout, stage, as_login)
+
+
+def test_an_activation_whose_answer_was_lost_but_which_moved_current_is_kept(tmp_path):
+    """W5: current is read back; the verified release it names is not rolled back."""
+    remote = ActivateAnswerLost(UPGRADE)
+    code, report, raised = _push(tmp_path, remote)
+    assert raised is None and code == 0 and report["status"] == "deployed"
+    assert remote.stage("rollback") == [], "the running release was not stopped"
+
+
+class RollbackStopTimesOut(FakeRemote):
+    """The new release fails to verify, and the rollback's stop of it is not answered."""
+
+    def run(self, script, timeout, stage, as_login=False):
+        if stage == "verify":
+            self.scripts.append((stage, script))
+            return _verified(False, "rdb1 silent")
+        if stage == "rollback" and "uqs stop" in script:
+            self.scripts.append((stage, script))
+            raise StepTimedOut(stage, "no answer")
+        return super().run(script, timeout, stage, as_login)
+
+
+def test_a_rollbacks_stop_that_timed_out_is_not_followed_by_a_restart(tmp_path):
+    """W7: the stop may still run on the server; a restart would race it."""
+    remote = RollbackStopTimesOut(UPGRADE)
+    _, report, _ = _push(tmp_path, remote)
+    assert not any("uqs start" in s for st, s in remote.scripts if st == "rollback")
+    assert "may still be starting or stopping" in report["rollback"]
+
+
+def test_an_interrupt_while_the_run_writes_its_report_still_frees_the_lock(tmp_path, monkeypatch):
+    """W8: Ctrl-C in the closing writes must not keep the lock or lose the history."""
+    from uqs.deploy.stages import Deployment
+
+    real = Deployment.write_report
+
+    def interrupted(self, release, report, **kw):
+        if report.status == "deployed" and report.stage == "done" and not kw:
+            raise KeyboardInterrupt
+        return real(self, release, report, **kw)
+
+    monkeypatch.setattr(Deployment, "write_report", interrupted)
+    remote = FakeRemote(UPGRADE)
+    _, report, raised = _push(tmp_path, remote)
+    assert isinstance(raised, KeyboardInterrupt)
+    assert remote.ran(LOCK_RELEASE), "the lock is released"
+    assert report["status"] == "deployed"

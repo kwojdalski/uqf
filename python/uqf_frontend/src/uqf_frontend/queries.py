@@ -414,9 +414,9 @@ def _stamp(total: int) -> pl.Series:
 def _cut_stamp(
     operator: str, value: str, column: str
 ) -> tuple[str, pl.Series | list[pl.Series]] | None:
-    """A timestamp typed to fewer than nine fractional digits names the interval
-    at that precision, not its first nanosecond (#3588): a cell shown to the
-    millisecond, typed back, matches its row. THE one place the rule is written;
+    """A timestamp typed to fewer than nine fractional digits, or to the minute or
+    hour, names the interval at that precision, not its first nanosecond (#3588):
+    a cell shown to the millisecond, typed back, matches its row. THE one place the rule is written;
     the browser sends the text as typed. With t the typed instant and `unit` one
     of its last digit (a second when none is typed):
 
@@ -431,11 +431,10 @@ def _cut_stamp(
     """
     if not isinstance(value, str) or operator not in ("eq", "ne", "le", "gt"):
         return None
-    digits = instants.fraction_digits(value)
-    if digits >= 9:
+    unit = instants.unit_ns(value)
+    if unit == 1:
         return None
     total = instants.nanoseconds(value)
-    unit = 10 ** (9 - digits)
     if not total + unit < _STAMP_LIMITS[1]:
         raise ValidationFailed(
             f"column {column!r} is a timestamp; {value!r} is past what q can hold"
