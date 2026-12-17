@@ -1213,7 +1213,7 @@ def test_rule5_the_marks_beyond_an_effect_are_declared_where_their_command_is():
     for path in starts:
         assert changes_the_server([*path.split(), "w", "--dry-run"]) is True, path
     acting = _marked("acts_when")
-    assert acting == {"status": "--interactive"}
+    assert acting == {"status": "--interactive", "data locks": "--break"}
     for path, option in acting.items():
         assert LEAVES[path].option(option) is not None, (path, option)
         assert changes_the_server([*path.split(), option]) is True, path

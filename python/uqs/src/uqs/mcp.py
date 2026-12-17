@@ -92,6 +92,7 @@ TERMINAL_ONLY: dict[str, frozenset[str]] = {
     "query": frozenset({"render", "host", "tunnel"}),
     "schema": frozenset({"host", "tunnel"}),
     "data replay": frozenset({"host"}),
+    "data locks": frozenset({"break"}),  # the tool lists; freeing is the terminal's
 }
 
 
