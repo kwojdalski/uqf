@@ -237,17 +237,20 @@ def decide(
     unseen = [
         p for s, p in python if s != "D" and not _is_test_module(p) and p not in (known or ())
     ]
+    no_testmon = bool(python) and known is None
+    no_reach = bool(other or unseen) and record is None
     missing = (
         f"no testmon record yet ({TESTMON_DATA.name}) to select with"
-        if python and known is None
+        if no_testmon
         else f"no record yet ({REACH_DATA.name}) of what the tests read and start"
-        if (other or unseen) and record is None
+        if no_reach
         else None
     )
     if missing and wide:
         return Decision(missing, full=True)
-    if missing:
-        changed = sorted({p for s, p in changes if s != "D" and _is_test_module(p)})
+    changed = sorted({p for s, p in changes if s != "D" and _is_test_module(p)})
+    # Only testmon's record is missing: the reach record still picks what the other files reach.
+    if missing and not (no_testmon and not no_reach and other):
         return Decision(
             f"{missing}: the {len(changed)} test file(s) the push changes; CI runs the rest, "
             f"and {hooks_full.ENV}=1 runs the whole suite here and writes the records",
@@ -272,7 +275,12 @@ def decide(
         parts.append(
             f"{len(tests)} test(s) the record says reach {len(other) + len(unseen)} other file(s)"
         )
-    return Decision("; ".join(parts), testmon=bool(python), tests=tests)
+    return Decision(
+        "; ".join(parts),
+        testmon=bool(python) and not no_testmon,
+        tests=tests,
+        modules=changed if no_testmon else [],
+    )
 
 
 # --- the records, one copy per worktree ---------------------------------------

@@ -636,3 +636,10 @@ def test_each_worktree_keeps_its_records_under_its_own_key(tmp_path):
     (one / ".testmondata").write_text("main's")
     local = tmp_path / "wt" / ".testmondata"
     assert hook.seed([local], two) == [] and not local.exists(), "never another worktree's"
+
+
+def test_a_missing_testmon_record_does_not_drop_what_the_reach_record_picks():
+    """T13: a .py and a doc staged with no testmon data ran only the changed test files."""
+    d = decide([("M", "python/uqs/src/uqs/paths.py"), ("M", "docs/guides/x.md")], known=None)
+    assert not d.full and not d.testmon
+    assert "t.py::reads" in d.tests
