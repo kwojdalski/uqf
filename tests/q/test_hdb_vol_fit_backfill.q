@@ -128,6 +128,20 @@
     .qunit.assertEquals[count r;0;"100 changes are below the minimum of 200"];
     .qunit.assertEquals[.qpipe.job.hdb_vol_fit_backfill.min_changes;200;"the minimum"]};
 
+/ E1: an empty day has no window: min of nothing is 0Wp, a fit_to at the end of time with a snapshot per key of the history.
+.qt.qpipe.job.hdb_vol_fit_backfill.test_an_empty_day_fits_nothing:{[t]
+    f:.qpipe.source.hdb_vol_history.fixture[];
+    s:count .qetl.snapshot.audit[];
+    r:.qpipe.job.hdb_vol_fit_backfill.fits[0#f`market_data;f`history_before];
+    .qunit.assertEquals[(count r;count .qetl.snapshot.audit[]);(0;s);"no rows, and no snapshot fitted at the end of time"]};
+
+/ E6: a side priced 0 has no mid: its books are not fitted as half-price mids.
+.qt.qpipe.job.hdb_vol_fit_backfill.test_one_sided_books_are_not_fitted:{[t]
+    f:.qpipe.source.hdb_vol_history.fixture[];
+    one:update bid:0f from f`market_data;
+    r:.qpipe.job.hdb_vol_fit_backfill.fits[one;0#f`history_before];
+    .qunit.assertEquals[count r;0;"no mid, no fit"]};
+
 .qt.qpipe.job.hdb_vol_fit_backfill.test_a_history_the_library_refuses_leaves_the_key_without_a_fit_and_does_not_stop_the_run:{[t]
     / a mid that never moves: GARCH refuses a motionless history by name (vol_garch_fit: ...)
     f:.qpipe.source.hdb_vol_history.fixture[];

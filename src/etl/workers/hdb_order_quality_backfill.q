@@ -140,7 +140,8 @@
 
 \d .
 
-/ The worker: window = one aligned hour; the key replaces what the live job published.
+/ The worker: window = one aligned hour; the key upserts over what the live job published. Not `replace: an hour with no order runs no
+/ transform, and a replace clears the window even for an empty result - the live job's rows for a quiet hour would go and none be written.
 .qetl.transform.define[`hdb_order_quality;`inputs`output`fn`examples!(
     `orders`orders_before!(2#enlist .qetl.plant.columns[`orders;.qpipe.source.hdb_orders.columns]);
     .qetl.plant.shape `order_quality;
@@ -155,4 +156,4 @@
      .qpipe.job.hdb_order_quality_backfill.quality_check;.qpipe.job.hdb_order_quality_backfill.facts;
      `hdb_order_quality_backfill1;
      "bounded: recomputes the rolling order-quality series from the HDB's orders with the adapter and statistic order_quality1 applies live";
-     `book`window`as_of;`as_of;.qpipe.job.hdb_order_quality_backfill.width;`replace;`order_quality)];
+     `book`window`as_of;`as_of;.qpipe.job.hdb_order_quality_backfill.width;`upsert;`order_quality)];

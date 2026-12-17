@@ -74,7 +74,9 @@ def _endpoint(reason: str) -> tuple[str, str]:
     lead = reason.split(": ", 1)[0] if ": " in reason else ""
     coord = "coordinator" in lead.lower()
     if coord:
-        lead = lead.split(":", 1)[1].strip() if ":" in lead else ""
+        lead = reason.split(": ", 1)[1].split(": ", 1)[0]
+    if "://" in lead:
+        lead = lead.split("://", 1)[1]
     host, _, node = lead.partition("/")
     endpoint = _quoted(reason) or host
     if " " in endpoint:

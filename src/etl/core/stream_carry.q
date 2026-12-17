@@ -191,10 +191,10 @@
     if[count rows;
         hwm:$[job in key .qetl.job.stream.carried_to; .qetl.job.stream.carried_to job; 0Np];
         rows:update carried_to:hwm from rows;
-        n0:.qetl.metrics.total[`withheld_batches];
+        n0:.qetl.metrics.total_of[job;`withheld_batches];
         (get ` sv (.qetl.job.stream.def[job]`ns),`publish)[c`table;rows];
         / a publish check that withheld the batch returns :: and no error (#1307)
-        if[n0<>.qetl.metrics.total[`withheld_batches]; '"carry snapshot withheld by the publish check"]];
+        if[n0<>.qetl.metrics.total_of[job;`withheld_batches]; '"carry snapshot withheld by the publish check"]];
     count rows}
 
 \d .
