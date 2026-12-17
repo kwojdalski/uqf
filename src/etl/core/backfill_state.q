@@ -225,13 +225,13 @@
 / @private
 .qetl.job.bounded.state.pid_started:{[pid]
     out:@[system;"LC_ALL=C ps -o lstart= -p ",string["j"$pid]," 2>/dev/null";{[e] ()}];
-    w:" " vs " " sv out;
-    w:w where 0<count each w;
+    w:{x where 0<count each x} " " vs " " sv out;
     if[5<>count w; :0Np];
     m:1+("Jan";"Feb";"Mar";"Apr";"May";"Jun";"Jul";"Aug";"Sep";"Oct";"Nov";"Dec")?w 1;
     if[12<m; :0Np];
     local:"P"$w[4],".",(-2#"0",string m),".",(-2#"0",w 2),"D",w 3;
-    $[null local; 0Np; gtime local]}
+    / a fall-back hour is ambiguous: gtime takes the later reading, `lstart` may only err early
+    $[null local; 0Np; [g:gtime local; $[local=ltime g-0D01; g-0D01; g]]]}
 
 / Private: does a lock owner name a live pid on this host that started AFTER
 / the owner was recorded? A newcomer given the dead holder's number (#2692) -

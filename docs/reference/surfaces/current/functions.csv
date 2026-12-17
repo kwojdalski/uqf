@@ -483,12 +483,12 @@ qetl.job.bounded.days,given,function,1,worker
 qetl.job.bounded.days,halt,function,2,worker progress
 qetl.job.bounded.days,idle_note,function,1,worker
 qetl.job.bounded.days,parse,function,1,opts
-qetl.job.bounded.days,remaining,function,4,worker gaps_of from_ts to_ts
+qetl.job.bounded.days,remaining,function,5,worker gaps_of start_of from_ts to_ts
 qetl.job.bounded.days,run_facts,function,1,worker
 qetl.job.bounded.days,seen,dict,,
 qetl.job.bounded.days,use,function,2,worker opts
 qetl.job.bounded.days,why,function,3,worker windows progress
-qetl.job.bounded.days,with_range,function,1,opts
+qetl.job.bounded.days,with_range,function,2,opts start_of
 qetl.job.bounded.deadline,clip,function,3,worker windows done
 qetl.job.bounded.deadline,declared,function,2,who decl
 qetl.job.bounded.deadline,limit,function,1,worker
