@@ -277,6 +277,21 @@ For a table a backfill wrote into a production TorQ HDB on some dates only:
    prints is never written. `uqs data alter --attachment NAME --undo JOURNAL`
    takes it to reverse the change.
 
+## Stale locks
+
+A writer killed mid-run leaves its lock behind: the root lock, a claim or
+pending marker in the register beside the root, or the sym mutex.
+`uqs data locks` lists them, one row per entry with its holder and a state
+(`live`, `stale`, `other-host`, `unreadable`). `--break` frees the stale ones,
+the way the coordinator does, and nothing else; it exits 1 while a live,
+other-host or unreadable entry remains. Remove one of those by hand once its
+holder is known dead.
+
+```bash
+uqs data locks                     # this runtime's HDB; --hdb DIR for another
+uqs data locks --break             # frees the stale entries only
+```
+
 ## The sym file
 
 Every enumerated column holds positions into a domain file at the HDB's root,

@@ -1,0 +1,70 @@
+"""`uqs data locks` over a real register, judged by the real q (scripts/hdb/locks.q)."""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+
+import pytest
+from plain_cli import PlainRunner
+
+from uqs import cli
+
+runner = PlainRunner()
+
+
+def _claim(reg, name, owner):
+    d = reg / name
+    d.mkdir(parents=True)
+    (d / "owner").write_text(json.dumps(owner))
+    (d / "resources").write_text("trade/2026.01.01\n")
+
+
+@pytest.fixture
+def root(tmp_path):
+    hdb = tmp_path / "hdb"
+    hdb.mkdir()
+    reg = tmp_path / "hdb.write.claims"
+    host = socket.gethostname()
+    gone = subprocess.Popen(["true"])
+    gone.wait()  # a pid that has exited: dead on this host, and not yet reused
+    _claim(reg, "c.1.1", {"pid": gone.pid, "host": host})
+    _claim(reg, "c.2.1", {"pid": os.getpid(), "host": host})
+    _claim(reg, "c.3.1", {"pid": 1, "host": "another-machine"})
+    return hdb, reg
+
+
+def _states(doc):
+    return {e["path"].rsplit("/", 1)[1]: e["state"] for e in doc["entries"]}
+
+
+def test_listing_names_each_state_and_removes_nothing(root):
+    hdb, reg = root
+    result = runner.invoke(cli.app, ["data", "locks", "--hdb", str(hdb), "--json"])
+    assert result.exit_code == 0, result.output
+    assert _states(json.loads(result.output)) == {
+        "c.1.1": "stale", "c.2.1": "live", "c.3.1": "other-host"
+    }  # fmt: skip
+    assert len(list(reg.iterdir())) == 3
+
+
+def test_break_frees_only_the_stale_entry(root):
+    hdb, reg = root
+    result = runner.invoke(cli.app, ["data", "locks", "--hdb", str(hdb), "--break", "--json"])
+    doc = json.loads(result.output)
+    assert result.exit_code == 1, result.output  # the live and other-host holders remain
+    assert {e["path"].rsplit("/", 1)[1] for e in doc["entries"] if e["freed"]} == {"c.1.1"}
+    assert sorted(p.name for p in reg.iterdir()) == ["c.2.1", "c.3.1"]
+
+
+def test_break_exits_0_when_nothing_is_left(root):
+    hdb, reg = root
+    for name in ("c.2.1", "c.3.1"):
+        for f in (reg / name).iterdir():
+            f.unlink()
+        (reg / name).rmdir()
+    result = runner.invoke(cli.app, ["data", "locks", "--hdb", str(hdb), "--break"])
+    assert result.exit_code == 0, result.output
+    assert not list(reg.iterdir())
