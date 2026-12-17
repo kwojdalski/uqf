@@ -50,15 +50,10 @@ class Deployment(Soaking):
         if not user:
             self.remote.put(local, remote_archive, self.cfg.command_timeout, "transfer")
             return remote_archive
-        upload = (
-            self.run_as_login(
-                "transfer",
-                "creating a private upload directory",
-                "mktemp -d /tmp/uqf-upload.XXXXXX",
-            )
-            .strip()
-            .splitlines()[-1]
+        made = self.run_as_login(
+            "transfer", "creating a private upload directory", "mktemp -d /tmp/uqf-upload.XXXXXX"
         )
+        upload = (made.strip().splitlines() or [""])[-1]  # no output is refused below (W13)
         if not upload.startswith("/tmp/uqf-upload."):
             raise DeployError("transfer", f"mktemp returned {upload!r}, not an upload directory")
         try:
@@ -275,6 +270,8 @@ class Deployment(Soaking):
         lines = [ln for ln in (r.stdout or "").splitlines() if ln.strip()]
         try:
             result = json.loads(lines[-2])
+            if not isinstance(result, dict):  # `[]` or `5` is no result either (W14)
+                raise ValueError(result)
         except UNPARSED:
             said = f"the verifier printed no result: {diagnostic(r)}"
             result = {"passed": False, "reason": said, "processes": []}

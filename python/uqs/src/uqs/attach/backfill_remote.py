@@ -97,7 +97,7 @@ def parse_writer(text: str) -> tuple[str, int]:
     return found["host"], int(found["port"])
 
 
-_SSH_WRITER = re.compile(r"(?:(?P<user>[^@/:\s]+)@)?(?P<host>[^@/:\s]+)(?::(?P<port>\d+))?")
+_SSH_WRITER = re.compile(r"(?:(?P<user>(?!-)[^@/:\s]+)@)?(?P<host>[^@/:\s]+)(?::(?P<port>\d+))?")
 
 
 def split_writer(text: str) -> tuple[str, str | None]:

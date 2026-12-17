@@ -47,7 +47,7 @@ log = get_logger()
 
 def _report(dep: Deployment, release: str) -> dict:
     out = dep.run(
-        "rollback",
+        "inspect",
         f"reading release {release}'s report",
         f"cat {q(dep.releases)}/{q(release)}/{REPORT}",
     )
@@ -101,7 +101,7 @@ def _record(dep: Deployment, target: str, then: dict, current: str) -> None:
 def _current(dep: Deployment) -> str:
     """The release `current` names, read under the lock; "" when none."""
     out = dep.run(
-        "rollback",
+        "inspect",
         "reading what current names",
         f'if [ -L {q(dep.current)} ]; then basename "$(readlink {q(dep.current)})"; fi',
     )
@@ -124,6 +124,8 @@ def _start_and_verify(dep: Deployment, release: str, report: dict, what: str) ->
     except LockLost:
         raise
     except DeployError as exc:
+        if (doubt := dep.locker.in_doubt) is not None and doubt.destructive:
+            raise  # a start still running on the server: restoring would race it (#2979, W6)
         return {"passed": False, "reason": str(exc)}
 
 
@@ -233,6 +235,8 @@ def _restore(dep: Deployment, plan: dict, now: dict, then: dict, *, stop_target:
         except LockLost:
             raise
         except DeployError as exc:
+            if (doubt := dep.locker.in_doubt) is not None and doubt.destructive:
+                raise  # that stop may still run: starting beside it would race it (W6)
             log.error("stopping release {}'s processes failed: {}; restoring anyway", target,
                       redact(str(exc)))  # fmt: skip
         dep.beat()
@@ -290,3 +294,87 @@ def render(doc: dict) -> str:
         f"rollback from {doc['from']} to {doc['to']} FAILED: {redact(str(doc['reason']))}; "
         f"release {doc['current']} {doc['restore']}"
     )
+
+
+def read_current(dep: Deployment) -> str | None:
+    """The release `current` names now ("" none), or None when it cannot be read back."""
+    try:
+        return _current(dep)
+    except DeployError:
+        return None
+
+
+def rollback_failed_push(dep, release, started, stopped_previous, previous, prev) -> str:
+    """Stop what the failed release started, and bring the previous one back:
+    its profile and the sidecar processes it ran beside it (`prev`). It beats
+    between steps, as the push does, so a slow rollback never looks dead - and
+    stops where it is if the lock turns out to be another run's (#2978) - and
+    does not start over a fenced step still in doubt on the server (#2979)."""
+    doubt = dep.locker.in_doubt
+    if doubt is not None and doubt.destructive:
+        log.error("NOT ROLLED BACK: {}", doubt.not_rolled_back())
+        return doubt.not_rolled_back() + (f"; current still names {previous}" if previous else "")
+    notes: list[str] = []
+    try:
+        _rolling_back(dep, release, started, stopped_previous, previous, prev, notes)
+    except LockLost as exc:
+        notes.append(f"STOPPED rolling back: {exc}")
+    return "; ".join(notes) or "nothing to roll back"
+
+
+def _racing(dep) -> str:
+    """Why a rollback must not go on: a step that moves processes may still be running (#2979)."""
+    doubt = dep.locker.in_doubt
+    return doubt.not_rolled_back() if doubt is not None and doubt.destructive else ""
+
+
+def _rolling_back(dep, release, started, stopped_previous, previous, prev, notes) -> None:
+    prev_profile, prev_extra, prev_env = prev
+    if started and release:
+        try:
+            dep.uqs(release, "rollback", "stopping the new processes", "stop",
+                    *dict.fromkeys([*dep.members, *dep.selection.processes]))  # fmt: skip
+            notes.append("stopped the new release's processes")
+        except LockLost:
+            raise
+        except DeployError as exc:
+            notes.append(f"FAILED to stop the new release's processes: {exc}")
+            if _racing(dep):  # that stop may still run: a restart would race it (W7)
+                notes.append(_racing(dep))
+                return
+        dep.beat()
+    if stopped_previous and previous and prev_profile:
+        prev_release = f"{dep.releases}/{previous}"
+        try:
+            dep.uqs(
+                prev_release,
+                "rollback",
+                "restarting the previous processes",
+                "start",
+                "--profile",
+                prev_profile,
+                *prev_extra,
+                env=prev_env,  # the token of an override it was accepted under (#3179)
+            )
+        except LockLost:
+            raise
+        except DeployError as exc:
+            notes.append(f"FAILED to restart release {previous}: {exc}")
+        else:
+            dep.beat()
+            # A start command that returned is not a recovery: the previous
+            # release's own verifier, with its own deploy.env, must pass.
+            try:
+                sel = Selection(processes=prev_extra)
+                result = dep.verify(prev_release, prev_profile, "rollback", sel)
+            except DeployError as exc:
+                result = {"passed": False, "reason": str(exc)}
+            if result.get("passed"):
+                notes.append(f"restarted and verified release {previous}'s profile {prev_profile}")
+            else:
+                notes.append(
+                    f"FAILED to verify release {previous} after restarting {prev_profile}: "
+                    + str(result.get("reason") or "verification failed")
+                )
+    if previous:
+        notes.append(f"current still names {previous}")

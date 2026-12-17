@@ -317,7 +317,9 @@ def reduce(xs: Sequence[float], ys: Sequence[float | None], n: int) -> tuple[lis
         gaps = gaps[:: -(-len(gaps) // max(1, n // 4))]
     budget = max(n - len(gaps), min(n, 3))
     chosen = lttb([xs[i] for i, _ in present], [y for _, y in present], budget)
-    kept = sorted({present[k][0] for k in chosen} | set(gaps))[:n]
+    kept = sorted({present[k][0] for k in chosen} | set(gaps))
+    if len(kept) > n:  # the last point stays: a curve ends where its data does
+        kept = kept[: n - 1] + kept[-1:] if n > 1 else kept[:1]
     return kept, True
 
 
@@ -394,7 +396,10 @@ def _markout_time_bounds(p: MarkoutParams) -> list[tuple[str, str, Any]]:
     if p.range_from:
         out.append(("time", "ge", p.range_from))
     if p.range_to:
-        end = dt.datetime.fromisoformat(p.range_to) + _MARKOUT_REACH
+        try:
+            end = dt.datetime.fromisoformat(p.range_to) + _MARKOUT_REACH
+        except OverflowError:  # a range_to in datetime's last hour: no later row exists
+            return out
         out.append(("time", "lt", end.isoformat()))
     return out
 

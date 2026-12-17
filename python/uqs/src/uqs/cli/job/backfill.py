@@ -383,7 +383,7 @@ def backfill(
             )
         state, code, error = stack_backfill_wait.wait_for_outcome(
             paths, procname, resolved, bound_from, bound_to, launched_at,
-            base_port=port, mode=mode, live_edge=last is not None,
+            base_port=port, mode=mode,
         )  # fmt: skip
     except UqsError as exc:
         _die(exc)

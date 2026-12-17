@@ -32,6 +32,7 @@ from typing import Any
 from uqf_frontend import instants
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import ValidationFailed
+from uqs import status_rules
 
 # Leaves of uqs, both importing nothing else from it: this module is on a
 # read path, which must not load the orchestrator (see pyproject.toml).
@@ -65,7 +66,7 @@ TERMINAL_STATES = STATUS_TERMINAL_STATES
 FIELDS = STATUS_FIELDS
 
 #: Fields a file written before q recorded them lacks, read as "none" (#3317).
-OPTIONAL_FIELDS = ("clipped_to", "deadline")
+OPTIONAL_FIELDS = ("clipped_to", "deadline", "pid_space", "mode")
 
 
 @dataclass(frozen=True)
@@ -130,10 +131,8 @@ class WorkerStatus:
         source was not complete yet, so [clipped_to, range_to) holds no data
         (#3317). The Airflow sensor fails it and `uqs job backfill --wait` exits
         1 on it; this view counts it apart from the successes."""
-        return (
-            self.state in ("idle", "completed")
-            and self.clipped_to is not None
-            and instants.nanoseconds(self.clipped_to) < instants.nanoseconds(self.range_to)
+        return self.state in ("idle", "completed") and status_rules.uncovered(
+            self.clipped_to or "", self.range_to, self.updated_at
         )
 
     @property
@@ -262,8 +261,8 @@ def _parse(text: str) -> WorkerStatus:
         pid=int(raw["pid"]),
         host=str(raw["host"]),
         run_id=_or_none(raw["run_id"]),
-        pid_space=str(raw["pid_space"] or ""),
-        mode=str(raw["mode"] or ""),
+        pid_space=str(raw.get("pid_space") or ""),
+        mode=str(raw.get("mode") or ""),
         # absent from a file written before q recorded it: no clip (#3317)
         clipped_to=_instant_or_none(raw.get("clipped_to")),
         deadline=_instant_or_none(raw.get("deadline")),

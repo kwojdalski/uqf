@@ -37,7 +37,8 @@ from uqs.deploy.plan import no_keep, plan
 from uqs.deploy.prune import prune_after
 from uqs.deploy.remote import Transport
 from uqs.deploy.report import Report
-from uqs.deploy.selection import Selection, select_jobs
+from uqs.deploy.rollback import read_current, rollback_failed_push
+from uqs.deploy.selection import select_jobs
 from uqs.deploy.stages import Deployment
 from uqs.logger import get_logger
 from uqs.paths import repo_root
@@ -296,9 +297,19 @@ def _run(
         report.error = str(exc)
         log.error("FAILED at {}: {}", exc.stage, redact(str(exc)))
         report.rollback = "rollback interrupted - the previous release may be down: check it"
-        report.rollback = _rollback(
-            dep, release, started, stopped_previous, previous, (prev_profile, prev_extra, prev_env)
-        )
+        names = read_current(dep) if exc.stage == "activate" and not dep.locker.in_doubt else ""
+        if names == rid:  # the answer was lost, not the move: the verified release is current (W5)
+            activated = True
+            report.status, report.stage, report.error = "deployed", "done", ""
+            report.rollback = "not needed"
+            log.warning("activation reported a failure but current names {}: kept", rid)
+        elif names is None:
+            report.rollback = f"not rolled back: could not read what current names ({exc})"
+        else:
+            report.rollback = rollback_failed_push(
+                dep, release, started, stopped_previous, previous,
+                (prev_profile, prev_extra, prev_env),
+            )  # fmt: skip
     except BaseException as exc:
         if activated:
             raise  # deployed; prune_after recorded the prune as interrupted
@@ -310,16 +321,20 @@ def _run(
         report.error = _describe(exc)
         log.error("INTERRUPTED: {}", redact(report.error))
         report.rollback = "rollback interrupted - the previous release may be down: check it"
-        report.rollback = _rollback(
+        report.rollback = rollback_failed_push(
             dep, release, started, stopped_previous, previous, (prev_profile, prev_extra, prev_env)
         )
         raise
     finally:
-        dep.write_report(release, report)
-        dep.discard_staging(rid)
-        dep.release_lock()
-        if on_report:  # the workstation's deployment history (#956)
-            on_report(report)
+        try:
+            dep.write_report(release, report)
+            dep.discard_staging(rid)
+        finally:  # Ctrl-C in the writes must not keep the lock or lose the history (W8)
+            try:
+                dep.release_lock()
+            finally:
+                if on_report:  # the workstation's deployment history (#956)
+                    on_report(report)
     return 0 if report.status == "deployed" else 1
 
 
@@ -329,70 +344,3 @@ def _describe(exc: BaseException) -> str:
 
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
-
-
-def _rollback(dep, release, started, stopped_previous, previous, prev) -> str:
-    """Stop what the failed release started, and bring the previous one back:
-    its profile and the sidecar processes it ran beside it (`prev`). It beats
-    between steps, as the push does, so a slow rollback never looks dead - and
-    stops where it is if the lock turns out to be another run's (#2978) - and
-    does not start over a fenced step still in doubt on the server (#2979)."""
-    doubt = dep.locker.in_doubt
-    if doubt is not None and doubt.destructive:
-        log.error("NOT ROLLED BACK: {}", doubt.not_rolled_back())
-        return doubt.not_rolled_back() + (f"; current still names {previous}" if previous else "")
-    notes: list[str] = []
-    try:
-        _rolling_back(dep, release, started, stopped_previous, previous, prev, notes)
-    except LockLost as exc:
-        notes.append(f"STOPPED rolling back: {exc}")
-    return "; ".join(notes) or "nothing to roll back"
-
-
-def _rolling_back(dep, release, started, stopped_previous, previous, prev, notes) -> None:
-    prev_profile, prev_extra, prev_env = prev
-    if started and release:
-        try:
-            dep.uqs(release, "rollback", "stopping the new processes", "stop",
-                    *dict.fromkeys([*dep.members, *dep.selection.processes]))  # fmt: skip
-            notes.append("stopped the new release's processes")
-        except LockLost:
-            raise
-        except DeployError as exc:
-            notes.append(f"FAILED to stop the new release's processes: {exc}")
-        dep.beat()
-    if stopped_previous and previous and prev_profile:
-        prev_release = f"{dep.releases}/{previous}"
-        try:
-            dep.uqs(
-                prev_release,
-                "rollback",
-                "restarting the previous processes",
-                "start",
-                "--profile",
-                prev_profile,
-                *prev_extra,
-                env=prev_env,  # the token of an override it was accepted under (#3179)
-            )
-        except LockLost:
-            raise
-        except DeployError as exc:
-            notes.append(f"FAILED to restart release {previous}: {exc}")
-        else:
-            dep.beat()
-            # A start command that returned is not a recovery: the previous
-            # release's own verifier, with its own deploy.env, must pass.
-            try:
-                sel = Selection(processes=prev_extra)
-                result = dep.verify(prev_release, prev_profile, "rollback", sel)
-            except DeployError as exc:
-                result = {"passed": False, "reason": str(exc)}
-            if result.get("passed"):
-                notes.append(f"restarted and verified release {previous}'s profile {prev_profile}")
-            else:
-                notes.append(
-                    f"FAILED to verify release {previous} after restarting {prev_profile}: "
-                    + str(result.get("reason") or "verification failed")
-                )
-    if previous:
-        notes.append(f"current still names {previous}")

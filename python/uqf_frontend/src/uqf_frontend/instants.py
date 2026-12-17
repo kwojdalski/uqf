@@ -116,10 +116,24 @@ def nanoseconds(text: str) -> int:
     return ((parsed - _EPOCH) // dt.timedelta(seconds=1)) * 10**9 + fraction
 
 
-def fraction_digits(text: str) -> int:
-    """How many digits of fractional second `text` was typed with (0 for none)."""
-    match = _FRACTION.match(text) if isinstance(text, str) else None
-    return len(match.group(2)) if match else 0
+#: The time of day as typed, with the fields it has: hour, then minute, then second.
+_CLOCK = re.compile(
+    r"^\d{4}-?(?:\d{2}-?\d{2}|W\d{2}(?:-?\d)?)[^0-9](\d{2})(:?\d{2})?(:?\d{2})?(?:[.,](\d+))?",
+    re.ASCII,
+)
+
+
+def unit_ns(text: str) -> int:
+    """The nanoseconds in the last field `text` was typed to: its last fractional digit,
+    else a second, a minute (`10:30`) or an hour (`10`). 1 for nine digits, and for any
+    text this cannot read (the caller parses it for the refusal)."""
+    match = _CLOCK.match(text) if isinstance(text, str) else None
+    if not match:
+        return 1
+    hour, minute, second, fraction = match.groups()
+    if fraction:
+        return 10 ** max(0, 9 - len(fraction))
+    return 10**9 if second else (60 * 10**9 if minute else 3600 * 10**9)
 
 
 def text(ns: int) -> str:

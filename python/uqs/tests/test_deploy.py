@@ -1764,3 +1764,9 @@ def test_a_push_with_keep_does_not_warn(tmp_path, log_text):
     )
     assert "no keep is set" not in log_text() + out.getvalue()
     assert "prune     all but the newest 3 releases" in out.getvalue()
+
+
+def test_a_mktemp_that_prints_nothing_is_refused_not_an_index_error(tmp_path):
+    """W13: the upload directory's name is read from the last line of nothing."""
+    code, _, out = _run_as(tmp_path, {"mktemp -d /tmp/uqf-upload": _done("")}.items())
+    assert code == 1 and "not an upload directory" in out

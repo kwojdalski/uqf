@@ -48,8 +48,9 @@ class _Watched:
         except (StepTimedOut, KeyboardInterrupt) as exc:
             # the lock's own scripts only read and write the lock, and cleanup
             # only removes staging and upload directories no one else uses:
-            # none of them can leave work behind that a rollback would race
-            if stage not in ("lock", "cleanup"):
+            # none of them can leave work behind that a rollback would race; nor can
+            # a rollback's reads (`inspect`, W15)
+            if stage not in ("lock", "cleanup", "inspect"):
                 why = (
                     "timed out on this side"
                     if isinstance(exc, StepTimedOut)

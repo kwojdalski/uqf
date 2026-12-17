@@ -148,7 +148,7 @@ def read_status_file(path: Path) -> WorkerStatus:
     """
     try:
         raw: Any = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:  # ValueError: bad JSON, or not UTF-8 (S8)
         raise MalformedStatusFile(f"{path}: {type(exc).__name__}: {exc}") from exc
 
     if not isinstance(raw, dict):

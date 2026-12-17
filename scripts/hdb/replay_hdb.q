@@ -91,7 +91,7 @@
     .qrph.halt:`; .qrph.reason:""; .qrph.resume:0Np; .qrph.lastek:-0Wp; .qrph.firstek:0Np;
     .qrph.e0:0Np; .qrph.w0:0Np; .qrph.batches:0; .qrph.maxlag:0; .qrph.nextcheck:0Np;
     .qrph.rows:(`symbol$())!`long$(); .qrph.drops:(`symbol$())!`long$();
-    .qrph.nextprogress:0Wp;}
+    .qrph.nextprogress:0Wp; .qrph.ds:`date$(); .qrph.laterc:(`date$())!`timestamp$();}
 
 / Open the HDB in this process: its tables become globals, mapped lazily.
 / @param root the HDB directory, a path string
@@ -256,6 +256,15 @@
     .qrph.say["PROGRESS";`event_time`rows`drops`max_lag_ms!(.qrph.stamp at;.qrph.rows;.qrph.drops;.qrph.maxlag%1000000)];
     .qrph.nextprogress:.z.p+(`long$1e9*c`every);}
 
+/ The earliest event of the partitions this run still has to play after d, from the run's lower cut (0Wp when none).
+/ Read once per partition, and only when a stop asks for it.
+/ @return a timestamp
+.qrph.later:{[c;d]
+    if[not d in key .qrph.laterc;
+        rest:.qrph.ds where .qrph.ds>d;
+        .qrph.laterc[d]:min 0Wp,{[c;p] $[count e:(.qrph.events[c`tabs;p;.qrph.lower c;c`hi]) 0; first e; 0Wp]}[c] each rest];
+    .qrph.laterc d}
+
 / One batch, events [s; e) of the ordered partition: stop check, pace, send, account.
 / A stop is taken only where the next event is later than the last one sent.
 .qrph.step:{[c;d;ek;tb;rw;s;e]
@@ -265,6 +274,9 @@
     stoppable:boundary and own;
     why:"";
     if[stoppable and .z.p>.qrph.nextcheck; why:.qrph.stop_reason c; .qrph.nextcheck:.z.p+.qrph.check_ns];
+    / a stop is also taken only where no partition still to come holds an event before this one: a --from
+    / cuts every partition at its time, so those rows would be skipped by the resumed run (Q2)
+    if[(0<count why) and own; if[.qrph.later[c;d]<ek s; why:""]];
     if[null .qrph.w0; .qrph.e0:ek s; .qrph.w0:.z.p; .qrph.firstek:ek s];
     due:$[0<c`speed; .qrph.w0+(`long$(ek[s]-.qrph.e0)%c`speed); .z.p];
     / paced either way; only a boundary that can be resumed from is waited out with an eye on a stop
@@ -312,6 +324,7 @@
 .qrph.apply:{[c]
     .qrph.reset[];
     ds:.qrph.reach[c`first;c`last];
+    .qrph.ds:ds;
     .qrph.nextprogress:$[0<c`every; .z.p+(`long$1e9*c`every); 0Wp];
     t0:.z.p;
     nd:count ds;

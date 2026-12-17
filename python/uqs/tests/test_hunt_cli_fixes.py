@@ -11,7 +11,7 @@ import textwrap
 import threading
 import time
 import tomllib
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -400,20 +400,24 @@ def test_a_last_run_that_ends_after_midnight_is_judged_by_its_launch_day(
         "updated_at": "2026-12-11T00:20:00.000000000",
     }))  # fmt: skip
     ended = backfill_wait.wait_for_outcome(
-        stack_paths.default_paths(), "w1", "v1", start, launched, launched, live_edge=True,
+        stack_paths.default_paths(), "w1", "v1", start, launched, launched,
         sleep=lambda _: None, is_up=lambda: True,
         now=lambda: datetime(2026, 12, 11, 0, 20, tzinfo=UTC),
     )  # fmt: skip
     assert ended[:2] == ("completed", code)
 
 
-def test_a_clip_at_the_live_days_midnight_is_no_gap_for_a_last_range():
+def test_a_clip_at_the_live_days_midnight_is_no_gap():
     status = {"clipped_to": "2026-12-11T00:00:00.000000000",
-              "range_to": "2026-12-11T16:03:46.970000000"}  # fmt: skip
-    assert backfill_wait.uncovered_tail(status)
-    assert backfill_wait.uncovered_tail(status, date(2026, 12, 11)) == ""
+              "range_to": "2026-12-11T16:03:46.970000000",
+              "updated_at": "2026-12-11T16:04:10.000000000"}  # fmt: skip
+    assert backfill_wait.uncovered_tail(status) == ""
     earlier = {**status, "clipped_to": "2026-12-09T00:00:00.000000000"}
-    assert backfill_wait.uncovered_tail(earlier, date(2026, 12, 11)), "a real gap still is one"
+    assert backfill_wait.uncovered_tail(earlier), "a real gap still is one"
+    later = {**status, "updated_at": "2026-12-14T00:00:00.000000000"}
+    assert backfill_wait.uncovered_tail(later), (
+        "a historical range clipped at its day's start is one"
+    )
 
 
 # --- C31: a base port out of range is a usage error --------------------------------------------
@@ -457,8 +461,3 @@ def test_a_backfill_of_separate_days_names_the_days_in_its_document(monkeypatch)
     assert doc["dates"] == ["2026-12-01", "2026-12-03"]
     one, _ = _backfill_json(monkeypatch, "--date", "2026-12-01")
     assert "dates" not in one
-
-
-def test_only_a_last_range_is_waited_for_as_ending_at_the_live_day(monkeypatch):
-    assert _backfill_json(monkeypatch, "--last", "2d")[1]["live_edge"] is True
-    assert _backfill_json(monkeypatch, "--date", "2026-12-01")[1]["live_edge"] is False

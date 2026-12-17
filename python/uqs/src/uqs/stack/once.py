@@ -37,7 +37,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from uqs import remedy
+from uqs import remedy, status_rules
 from uqs.generated import q_facts
 from uqs.model.declarations import read_declarations
 from uqs.model.pipeline import PipelineKind
@@ -263,10 +263,12 @@ def wait(
             found = read(path, launched_at)  # it may have written and exited since
             if found is not None:
                 return found
+            bad = status_rules.unreadable(path)
             return Outcome(
                 "failed",
                 EXIT_FAILED,
-                f"its process exited without recording an outcome - see `uqs logs {procname}`",
+                (f"its outcome file {path.name} cannot be read ({bad}); " if bad else "")
+                + f"its process exited without recording an outcome - see `uqs logs {procname}`",
                 {},
             )
         sleep(poll_seconds)

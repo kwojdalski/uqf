@@ -234,6 +234,8 @@ def test_an_ssh_writer_is_split_into_its_identity_and_its_destination():
         "deploy@uat-host",
     )
     assert backfill_remote.split_writer("ssh://alias:7090") == ("alias:7090", "alias")
+    with pytest.raises(UqsError, match="needs a port"):  # U8: a leading - is an ssh option
+        backfill_remote.split_writer("ssh://-oProxyCommand=x@alias:7090")
 
 
 def test_extract_closes_the_forward_when_the_run_cannot_start(world, monkeypatch):  # noqa: F811

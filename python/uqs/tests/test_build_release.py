@@ -680,6 +680,9 @@ def test_a_bundle_folder_edit_makes_the_build_dirty(tmp_path):
     (folder / "lob_new.q").write_text("b:1\n")
     assert payload.dirty_under(folder) is True, "an untracked job file is installed (D09)"
     (folder / "lob_new.q").unlink()
+    (folder / "lob new.q").write_text("b:1\n")
+    assert payload.dirty_under(folder) is True, "git quotes this path (W12)"
+    (folder / "lob new.q").unlink()
     (folder / "a.q").write_text("a:2\n")
     assert payload.dirty_under(folder) is True
     assert payload.dirty_under(tmp_path / "nowhere") is False

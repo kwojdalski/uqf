@@ -36,6 +36,34 @@ class PokeOutcome(Enum):
 _SUCCESS_STATES = STATUS_SUCCESS_STATES
 
 
+_DAY = 86_400 * 10**9
+
+
+def nanoseconds(value: str) -> int:
+    """An instant as nanoseconds since 1970, exactly: `utc_instant` cuts q's nine fractional
+    digits to six, so two instants 400 ns apart read as one (S16). A copy of
+    `uqs.status_rules.nanoseconds`, which this package cannot import."""
+    head, _, rest = value.strip().partition(".")
+    digits = rest[: len(rest) - len(rest.lstrip("0123456789"))]
+    whole = utc_instant(head + rest[len(digits) :])
+    return int(whole.timestamp()) * 10**9 + int((digits + "0" * 9)[:9])
+
+
+def uncovered(clipped_to: str, range_to: str, updated_at: str) -> bool:
+    """Did a success, clipped at `clipped_to` ("" for none), leave the end of its range
+    uncovered? Not when the clip is the live edge: the start of the day range_to is in, for a
+    run that ended within two days of it - the source is never complete for the day it is still
+    writing, so a scheduled `--last` run would otherwise fail every day (S10). A copy of
+    `uqs.status_rules.uncovered`, which `uqs job backfill --wait` and the frontend apply."""
+    if not clipped_to:
+        return False
+    edge, end = nanoseconds(clipped_to), nanoseconds(range_to)
+    if edge >= end:
+        return False
+    day = end - end % _DAY
+    return not (edge == day and nanoseconds(updated_at) < day + 2 * _DAY)
+
+
 def uncovered_tail(status: WorkerStatus) -> bool:
     """Did a run q reports as a success leave the end of its range uncovered?
 
@@ -45,10 +73,8 @@ def uncovered_tail(status: WorkerStatus) -> bool:
     say nothing about [clipped_to, range_to). The file's `clipped_to` does
     (#3317). A file without one is judged by its state alone.
     """
-    return (
-        status.state in _SUCCESS_STATES
-        and bool(status.clipped_to)
-        and utc_instant(status.clipped_to) < utc_instant(status.range_to)
+    return status.state in _SUCCESS_STATES and uncovered(
+        status.clipped_to or "", status.range_to, status.updated_at
     )
 
 

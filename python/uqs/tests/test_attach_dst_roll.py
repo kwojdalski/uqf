@@ -162,3 +162,32 @@ def test_a_stack_filling_a_day_ahead_of_its_calendar_is_refused():
     backfill_fence.fence(AHEAD | {"partition": "2026.11.03"}, [date(2026, 10, 20)],
                          timedelta(hours=1), level)  # fmt: skip
     assert not [f for f in level if f.code == "native-ahead"]
+
+
+H = 3600 * 10**9
+# the cases the hunter's q diff (`.qdev.calendar.day` over TorQ 6's own getroll/gl) disagreed on
+_MODEL6 = [
+    # (roll offset, zone, instant, the date q files it under)
+    (-23 * H, "America/New_York", "2026-11-01T05:00", date(2026, 11, 1)),  # repeated hour (W1)
+    (2 * H, "Australia/Sydney", "2026-04-04T15:00", date(2026, 4, 4)),
+    (2 * H, "Pacific/Auckland", "2026-04-04T13:00", date(2026, 4, 4)),
+]
+
+
+@pytest.mark.parametrize(("offset", "zone", "when", "day"), _MODEL6)
+def test_model_6_files_a_row_by_the_roll_that_opened_its_period_as_q_does(offset, zone, when, day):
+    """W1, W2: a repeated hour rolls at its second occurrence (`.tz.gl`); day_of walks the rolls."""
+    cal = writer_calendar.Calendar(offset, 0, 0, zone, "", 6)
+    assert cal.day_of(_at(when)) == day
+
+
+def test_model_6_roll_in_a_gap_is_the_instant_q_gives_it_and_the_day_before_starts_there(
+    monkeypatch,
+):
+    """W3: a roll at 02:00 New York on 2026-03-08 (a gap) is 07:00Z; the day it closes began at
+    the roll before it, 07:00Z the day before - not the wall-clock hour a day earlier."""
+    cal = writer_calendar.Calendar(2 * H, 0, 0, "America/New_York", "", 6)
+    monkeypatch.setattr(writer_calendar, "of", lambda _state: cal)
+    assert cal._getroll(_at("2026-03-07T12:00")) == _at("2026-03-08T07:00")
+    start = writer_calendar.earliest_day_start({}, _at("2026-03-08T07:00"))
+    assert start == _at("2026-03-07T07:00")
