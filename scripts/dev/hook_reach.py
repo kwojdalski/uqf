@@ -79,7 +79,10 @@ def started_by_git(stage: str, environ: Mapping[str, str] | None = None) -> bool
     run --all-files`, `--files`, `--from-ref` - asked for the hook over files the index or the
     pushed range does not name, and the staged paths are no answer to it (D05)."""
     env = os.environ if environ is None else environ
-    return "GIT_INDEX_FILE" in env if stage == "commit" else "PRE_COMMIT_TO_REF" in env
+    if stage == "commit":
+        return "GIT_INDEX_FILE" in env
+    # a manual `pre-commit run --to-ref` sets the ref too, but only a real push names its remote
+    return "PRE_COMMIT_TO_REF" in env and "PRE_COMMIT_REMOTE_NAME" in env
 
 
 def reached(paths: list[str], pattern: str) -> bool:
