@@ -101,6 +101,7 @@ CASES: dict[str, tuple[list[str], str]] = {
     "override list": (["override", "list"], "q-version-check"),
     "data check": (["data", "check"], "present"),
     "data sym check": (["data", "sym", "check", "--hdb", "/nonexistent-3494"], "no such directory"),
+    "data locks": (["data", "locks", "--hdb", "/nonexistent-locks"], "no such directory"),
     "data sym compact": (
         ["data", "sym", "compact", "--hdb", "/nonexistent-3494"],
         "no such directory",
