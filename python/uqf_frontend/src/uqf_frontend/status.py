@@ -32,6 +32,7 @@ from typing import Any
 from uqf_frontend import instants
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import ValidationFailed
+from uqs import status_rules
 
 # Leaves of uqs, both importing nothing else from it: this module is on a
 # read path, which must not load the orchestrator (see pyproject.toml).
@@ -130,10 +131,8 @@ class WorkerStatus:
         source was not complete yet, so [clipped_to, range_to) holds no data
         (#3317). The Airflow sensor fails it and `uqs job backfill --wait` exits
         1 on it; this view counts it apart from the successes."""
-        return (
-            self.state in ("idle", "completed")
-            and self.clipped_to is not None
-            and instants.nanoseconds(self.clipped_to) < instants.nanoseconds(self.range_to)
+        return self.state in ("idle", "completed") and status_rules.uncovered(
+            self.clipped_to or "", self.range_to, self.updated_at
         )
 
     @property
