@@ -658,3 +658,25 @@ def test_a_ref_that_is_no_change_number_is_refused_as_not_in_the_log(ref):
     """DP3: `²` is a digit to str.isdigit and a ValueError to int."""
     with pytest.raises(DeployError, match=f"no change {ref} in the log"):
         target_changes.find([{}, {}], ref)
+
+
+def test_a_quoted_dotted_target_is_not_a_sub_table_of_its_prefix(declared):
+    """DP8: `[targets."db1.eu"]` is its own table, so `db1` can be removed and renamed."""
+    declared.write_text(
+        '[targets.db1]\nssh = "a"\ndest = "/x"\n\n[targets."db1.eu"]\nssh = "b"\ndest = "/y"\n'
+    )
+    text = declared.read_text()
+    assert target_file.block(text, ("targets", "db1")) == target_file.Block(0, 4)
+    target_changes.rename(ROOT, "db1", "db2", "uqs target rename db1 db2")
+    assert sorted(targets.read(ROOT)) == ["db1.eu", "db2"]
+
+
+def test_a_torn_last_log_line_is_skipped_and_dropped_by_the_next_append(declared):
+    """DP7: a kill mid-append left half a line; every later target command was refused."""
+    target_changes.remove(ROOT, "prod", "uqs target remove prod")
+    log = target_changelog.log_path(ROOT)
+    whole = log.read_bytes()
+    log.write_bytes(whole + whole[: len(whole) // 2].rstrip(b"\n"))
+    assert len(target_changelog.read_log(ROOT)) == 1
+    target_changes.set_keys(ROOT, "uat", {"dest": "/srv/new"}, "uqs target set uat")
+    assert len(target_changelog.read_log(ROOT)) == 2
