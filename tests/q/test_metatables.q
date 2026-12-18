@@ -141,6 +141,14 @@
     changed:.qt.qf.util.metatables.spec[`symbol$();enlist[`other]!enlist(count;`i)];
     .qunit.assertThrows[.qf.util.refresh[stored;changed;];enlist 2026.09.01;"*collected under a different definition*";"schema change needs a rebuild"]};
 
+.qt.qf.util.metatables.test_refresh_refuses_a_stored_schema_that_differs:{[t]
+    definition:.qt.qf.util.metatables.spec[`symbol$();()!()];
+    stored:.qf.util.collect[definition;enlist 2026.09.01];
+    wider:update extra:1b from stored;
+    .qunit.assertThrows[.qf.util.refresh[wider;definition;];enlist 2026.09.01;"*stored schema differs*";"an extra stored column is refused"];
+    retyped:update rows:`float$rows from stored;
+    .qunit.assertThrows[.qf.util.refresh[retyped;definition;];enlist 2026.09.01;"*stored schema differs*";"a stored column of another type is refused"]};
+
 .qt.qf.util.metatables.test_raw_columns_are_not_scalar_aggregates:{[t]
     raw:enlist[`sizes]!enlist`size;
     .qunit.assertThrows[.qf.util.collect[.qt.qf.util.metatables.spec[`symbol$();raw];];enlist 2026.09.01;"*ungrouped aggregates must produce one row*";"ungrouped raw column refused"];

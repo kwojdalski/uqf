@@ -29,6 +29,7 @@ def _rdb(savetables: object = True, rows: list[dict] | None = None) -> Proc:
         "sortreload": True,
         "cwd": "/stack",
         "subscribeto": [""],
+        "subscribesyms": [""],
         "schemas": {},
         "ignorelist": [],
     }

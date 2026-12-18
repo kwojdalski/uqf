@@ -157,7 +157,9 @@ def _table_on_tickerplant(tp: Proc, spec: TableSpec, facts: Facts) -> list[Findi
 def consumer(att: Attachment, c: Proc, specs: tuple[TableSpec, ...]) -> list[Finding]:
     out, p = [], c.probe or {}
     everything = (
-        [p.get("subscribeto")] if c.proctype == "rdb" else [p.get("subtabs"), p.get("subsyms")]
+        [p.get("subscribeto"), p.get("subscribesyms")]
+        if c.proctype == "rdb"
+        else [p.get("subtabs"), p.get("subsyms")]
     )
     unfiltered = all(v in ([], [""]) for v in everything)
     if p.get("subfiltered") or not unfiltered:

@@ -192,7 +192,8 @@ def render(
         if isinstance(value, int):
             out.append(f"\n#: {FACTS[name]}\n{name}: int = {value}\n")
             continue
-        if isinstance(value, dict) and all(isinstance(v, list) for v in value.values()):
+        # an empty dict has no list to show it is the tuple kind: it is the str map (T28)
+        if isinstance(value, dict) and value and all(isinstance(v, list) for v in value.values()):
             items = ", ".join(
                 f"{json.dumps(k)}: ({''.join(f'{json.dumps(w)}, ' for w in v)})"
                 for k, v in value.items()

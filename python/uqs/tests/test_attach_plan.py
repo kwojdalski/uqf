@@ -550,6 +550,9 @@ def test_a_consumer_that_filters_or_ignores_the_table_is_refused(bundle):
     fake = FakeStack(6000)
     fake.named("rdb1")["subfiltered"] = True
     assert "CONSUMER_FILTERED" in codes(run(attachment(bundle), fake).findings, "blocker")
+    fake = FakeStack(6000)
+    fake.named("rdb1")["subscribesyms"] = ["EURUSD"]  # W4: a sym filter, no table list
+    assert "CONSUMER_FILTERED" in codes(run(attachment(bundle), fake).findings, "blocker")
 
 
 def test_a_wdb_that_cannot_sort_the_table_is_refused_before_end_of_day(bundle, tmp_path):
