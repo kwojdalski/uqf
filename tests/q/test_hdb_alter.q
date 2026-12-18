@@ -598,3 +598,17 @@
     u:.qt.qproc.hdbalter.undo[root];
     .qunit.assertEquals[u 1;0;"its journal undoes"];
     .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"every file restored"]};
+
+/ --- -map over a null symbol (hunt 1218 H1) -------------------------------------
+
+.qt.qproc.hdbalter.test_a_map_names_a_null_symbol_with_an_empty_from:{[t]
+    root:.qt.qproc.hdbalter.scratch[],"/hdb";
+    r:hsym `$root;
+    (` sv r,`2026.01.01`tr`) set .Q.en[r] ([] time:3#2026.01.01D; side:`buy``sell);
+    a:"-hdb ",root," -table tr -map side:buy=1,sell=-1 ";
+    f:.qt.qproc.hdbalter.run[a,"-apply"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[f;"side holds (null) in 2026.01.01"];"the refusal names the null, not an empty string"];
+    .qunit.assertEquals[f 1;1;"refused"];
+    g:.qt.qproc.hdbalter.run["-hdb ",root," -table tr -map side:buy=1,sell=-1,=0 -apply"];
+    .qunit.assertEquals[g 1;0;"applied with the null named"];
+    .qunit.assertEquals[get ` sv r,`2026.01.01`tr`side;1 0 -1j;"the null became 0"]};

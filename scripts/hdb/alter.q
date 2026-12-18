@@ -17,6 +17,7 @@
 /   -attr col:p|s|g|u|none the column's attribute (its header)
 /   -map col:FROM=TO,... a symbol column's values replaced by longs through the
 /                          given one-to-one map, e.g. side:buy=1,sell=-1 (#3088).
+/                          A null symbol is named by an empty FROM: side:buy=1,=0
 /                          Written like a -cast; a value the map does
 /                          not name refuses the run, before any write. Its undo
 /                          writes the symbols back, against the HDB's own sym file
@@ -379,7 +380,6 @@ if[op~`map;
     if[not all 2=count each ps; refuse "a map takes COLUMN:FROM=TO,FROM=TO, not ",arg];
     map_from:`$ps[;0];
     map_to:"J"$ps[;1];
-    if[any null map_from; refuse "a map names no empty FROM, in ",arg];
     if[any null map_to; refuse "every TO of a map is a long, not ",", " sv (ps[;1]) where null map_to];
     / one-to-one, or its undo could not tell which symbol a long was
     if[(count distinct map_from)<count map_from; refuse "a map names a FROM twice: ",arg];
@@ -721,7 +721,7 @@ if[op~`map;
     seen:{[d] $[undoing; distinct get in_dir[d;target_col]; distinct map_symbols in_dir[d;target_col]]} each todo;
     unnamed:{[names;v] distinct v except names}[names] each seen;
     if[count hit:where 0<count each unnamed;
-        refuse string[target_col]," holds ",("; " sv {[p;v] (", " sv string v)," in ",p}'[partition_of each todo hit;unnamed hit]),", which the map does not name"]];
+        refuse string[target_col]," holds ",("; " sv {[p;v] (", " sv {$[count x; x; "(null)"]} each string v)," in ",p}'[partition_of each todo hit;unnamed hit]),", which the map does not name"]];
 if[(op~`map) and not undoing;
     files:in_dir[;target_col] each todo;
     note[`bytes_rewritten;sum hcount each files];
