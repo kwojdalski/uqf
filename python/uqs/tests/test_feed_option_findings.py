@@ -40,3 +40,9 @@ def test_a_whole_ms_crypto_interval_is_accepted(monkeypatch):
 def test_blank_kafka_brokers_and_group_are_refused(monkeypatch):
     result, said = _start(monkeypatch, "kafka", "--brokers", " ", "--group", "")
     assert result.exit_code != 0 and "is blank" in said
+
+
+@pytest.mark.parametrize("argv", [["query", "--port", "70000", "1+1"], ["schema", "--port", "0"]])
+def test_an_out_of_range_port_is_a_usage_error(argv):
+    result = runner.invoke(cli.app, argv)
+    assert result.exit_code == 2
