@@ -27,8 +27,11 @@ def query(job: str | None, seconds: float) -> str:
     the gateway, before its deferred reply."""
     if job is not None and not _JOB.fullmatch(job):
         raise UqsError(f"{job!r} is not a job name")
-    n = int(seconds)
+    n, micro = divmod(round(seconds * 10**6), 10**6)  # 59.99s is not 59s
     span = f"{n // 86400}D{n % 86400 // 3600:02d}:{n % 3600 // 60:02d}:{n % 60:02d}"
+    span += f".{micro:06d}" if micro else ""
+    if n == 0 and micro == 0:
+        raise UqsError("the window must be longer than zero")
     where = f"time>.z.p-{span}" + (f",job=`{job}" if job else "")
     select = f"select time,job,run_id,name,item,current from job_metrics where {where}"
     return f'.gw.syncexecj["{stack_render.quoted(select)}";enlist `rdb;{{[r] {PROGRESS} raze r}}]'

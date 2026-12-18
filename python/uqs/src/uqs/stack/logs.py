@@ -317,11 +317,23 @@ def parse_or_keep(line: str) -> dict[str, str] | None:
     return rec
 
 
+def _nonblank_tail(f: Path, lines: int) -> list[str]:
+    """The last *lines* non-blank lines of *f*: the tail widened until blank ones (a q
+    crash's trailing newlines) no longer eat the count, or the file is all read."""
+    want = lines
+    while True:
+        tail = tail_lines(f, want)
+        kept = [x for x in tail if x.strip()]
+        if len(kept) >= lines or len(tail) < want:
+            return kept[-lines:] if lines > 0 else []
+        want *= 2
+
+
 def _file_records(f: Path, lines: int) -> list[dict[str, str]]:
     """The last *lines* non-blank lines of one log, each a record, parsed or not."""
     procname = f.stem.split("_", 1)[-1]
     records: list[dict[str, str]] = []
-    for line in tail_lines(f, lines):
+    for line in _nonblank_tail(f, lines):
         rec = parse_log_line(line)
         if rec is None and line.strip():
             before = records[-1]["time"] if records else ""

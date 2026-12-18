@@ -82,6 +82,7 @@ def progress(
         float,
         duration(
             "--last",
+            positive=True,
             help="Up to now, a DURATION: how far back to read (default 3600s)",
             show_default=False,
         ),

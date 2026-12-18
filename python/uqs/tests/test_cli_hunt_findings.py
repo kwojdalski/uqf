@@ -1,0 +1,64 @@
+"""Findings of the 2026-12-18 hunt in small places: repeated range options, a log's
+blank tail, a crontab comment's `and`, a progress window of zero."""
+
+from __future__ import annotations
+
+import pytest
+
+from uqs.cli.common import single_date
+from uqs.cron import crontab, schedule
+from uqs.cron.entries import Entry
+from uqs.paths import UqsUsageError
+from uqs.stack import logs
+
+
+class Opt:
+    def __init__(self, *opts, multiple=False):
+        self.opts, self.param_type_name, self.multiple = list(opts), "option", multiple
+        self.is_flag = self.count = False
+
+
+class Ctx:
+    command_path = "uqs demo"
+
+    def fail(self, message):
+        raise UqsUsageError(message)
+
+
+@pytest.mark.parametrize("flag", ["--from", "--to", "--last"])
+def test_a_repeated_range_option_is_refused_like_a_repeated_date(flag):
+    command = type("C", (), {"params": [Opt("--from"), Opt("--to"), Opt("--last")]})()
+    with pytest.raises(UqsUsageError, match=f"{flag} was given 2 times"):
+        single_date.refuse_repeated(command, Ctx(), [flag, "a", flag, "b"])
+    single_date.refuse_repeated(command, Ctx(), [flag, "a"])
+    many = type("C", (), {"params": [Opt(flag, multiple=True)]})()
+    single_date.refuse_repeated(many, Ctx(), [flag, "a", flag, "b"])
+
+
+def test_trailing_blank_lines_do_not_eat_the_count_of_log_records(tmp_path):
+    log = tmp_path / "out_rdb1.log"
+    log.write_text("".join(f"line {i}\n" for i in range(5)) + "\n\n\n")
+    assert [r["message"] for r in logs._file_records(log, 3)] == ["line 2", "line 3", "line 4"]
+    only_blank = tmp_path / "err_rdb1.log"
+    only_blank.write_text("\n\n\n")
+    assert logs._file_records(only_blank, 3) == []
+
+
+def test_a_day_of_month_step_and_a_weekday_are_anded_in_the_comment():
+    said = crontab.in_words(Entry("e", "10 6 */2 * 1", "x"))
+    assert "Mon and day */2" in said
+    assert schedule.parse("10 6 */2 * 1").any_day is True
+    assert "Mon or day 5" in crontab.in_words(Entry("e", "10 6 5 * 1", "x"))
+
+
+def test_a_progress_window_keeps_its_fraction_and_refuses_zero():
+    from typer.testing import CliRunner
+
+    from uqs import cli
+    from uqs.paths import UqsError
+    from uqs.stack import job_progress
+
+    assert "time>.z.p-0D00:00:59.990000," in job_progress.query("x", 59.99)
+    with pytest.raises(UqsError, match="longer than zero"):
+        job_progress.query("x", 0.0000001)
+    assert CliRunner().invoke(cli.app, ["job", "progress", "--last", "0"]).exit_code == 2
