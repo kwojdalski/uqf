@@ -5,7 +5,7 @@ is the way to reach it."""
 from __future__ import annotations
 
 from contextlib import AbstractContextManager
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from uqs.attach import backfill_remote, ship_writer
 from uqs.deploy import control, inspection, tunnel
@@ -33,7 +33,11 @@ def refuse_ship(root: Path, writer: str) -> None:
     """A shipped backfill (`--writer [USER@]HOST:/PATH`) writes the stack through ssh, so an
     inspection-only target is refused before any ssh or run (#3548)."""
     to = ship_writer.parse(writer)
-    inspection.refuse(root, "`uqs job backfill --writer USER@HOST:/PATH`", ssh=to.ssh, dest=to.root)
+    # a deployed target's uqf root is DEST/current or DEST/releases/R: refuse each ancestor
+    for path in (to.root, *map(str, PurePosixPath(to.root).parents)):
+        inspection.refuse(
+            root, "`uqs job backfill --writer USER@HOST:/PATH`", ssh=to.ssh, dest=path
+        )
 
 
 def forward(root: Path, dest: str, writer: str) -> AbstractContextManager[int]:

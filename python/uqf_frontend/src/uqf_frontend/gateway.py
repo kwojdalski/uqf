@@ -235,6 +235,7 @@ class KolaGateway:
                     login=(s.data_user, s.data_passwd),
                     login_variable="UQF_FRONTEND_DATA_USER",
                     budget=self._budget,
+                    pool=self._pool,  # one idle pool, so idle sockets stay inside MAX_OPEN
                 )
             data = self._data
         read = data._exec(queries.BROWSE, (table, columns, operators, values, limit, tiers))
@@ -286,7 +287,8 @@ class KolaGateway:
         self._pool.give(self._key(address or self.address()), q)
 
     def _key(self, address: tuple[str, int]) -> Hashable:
-        return self._pool_key if self._pool_key is not None else address
+        # the login too: the gateway and its data client share one pool, as different users
+        return self._pool_key if self._pool_key is not None else (address, self._login)
 
     def close(self) -> None:
         """Disconnect every idle handle - for a shutdown. A pool lent by the

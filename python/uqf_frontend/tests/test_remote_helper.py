@@ -564,3 +564,15 @@ def test_only_the_upload_and_delete_functions_write():
             assert called & forbidden == set(), fn.name
             text = ast.get_source_segment(src, fn) or ""
             assert "O_WRONLY" not in text and "O_RDWR" not in text and "O_CREAT" not in text
+
+
+def test_a_release_whose_name_is_not_utf8_is_shown_escaped_like_current(deployment, monkeypatch):
+    """FE4: a lone surrogate in `release` made every listing of the target a 500."""
+    monkeypatch.setattr(os, "readlink", lambda *a, **k: os.fsdecode(b"releases/r\xff1"))
+    fd = os.open(deployment, os.O_RDONLY)
+    try:
+        info = remote_helper.release_info(str(deployment), fd)
+    finally:
+        os.close(fd)
+    assert info["release"] == info["current"].split("/")[1] == "r�1"
+    json.dumps(info).encode("utf-8")

@@ -108,7 +108,12 @@ def settings_for(name: str | None, root: Path) -> tuple[str, dict]:
         t, label = declared[name], name
     elif last is not None:
         # a history entry holds the target's keys: `ssh`, `dest`, `remote_user`
-        t, label = last, str(last.get("target") or history.server_of(str(last["ssh"])))
+        owner = last.get("target")
+        if owner in declared:  # its target's launch and connect settings apply to this server too
+            seen = {k: last[k] for k in ("ssh", "dest", "remote_user") if last.get(k)}
+            t, label = {**declared[owner], **seen}, str(owner)
+        else:
+            t, label = last, str(owner or history.server_of(str(last["ssh"])))
     elif name:
         raise target_keys.unknown_target(
             name, declared, targets.declaration_path(root), deployed=True

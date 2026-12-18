@@ -88,12 +88,11 @@ def _is_remote(hdb_dir: Path) -> bool:
 
 def _writers(att: Attachment, obs: Observation, dest: Destination) -> list[str]:
     """The wdb/rdb processes whose HDB directory is the destination: the wdbs
-    that decide the HDB pin (Observation.hdb_wdbs, #2767), and every up rdb,
-    which writes it at end of day too. A process's `hdbdir` is read as q resolves
+    that decide the HDB pin and every up rdb, which writes it at end of day too
+    (Observation.hdb_writers, #2767). A process's `hdbdir` is read as q resolves
     it - joined to its working directory (topology.probe_dir) - as the pin was:
     TorQ's default `:hdb` is relative (#3249)."""
-    rdbs = [p for p in [*obs.consumers, *obs.unmanaged] if p.up and p.proctype == "rdb"]
-    reporting = [*obs.hdb_wdbs(), *rdbs]
+    reporting = obs.hdb_writers()
     remote = _is_remote(dest.hdb_dir)
 
     def _dir(p: Any) -> str:
