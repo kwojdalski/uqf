@@ -140,6 +140,9 @@ def _entry(name: str, all_: dict[str, Entry]) -> Entry:
     return all_[name]
 
 
+AddJson = json_opt('{"entry", "cron", "tz", "run", "next_run", "file", "dry_run", "ok"}')
+
+
 @cron_app.command(
     "add",
     cls=safety.marked(
@@ -166,6 +169,7 @@ def add(
         ),
     ] = schedule.DEFAULT_TZ,
     dry_run: safety.DryRunOpt = False,
+    as_json: AddJson = False,
 ) -> None:
     """Check an entry and save it: uqs cron add ENTRY --cron EXPR [--tz ZONE] -- COMMAND...
 
@@ -199,7 +203,12 @@ def add(
         if plan is not None:
             check.refuse_in_fence(runs_as, plan, now)
         nexts = schedule.next_runs(e.parsed, e.tz, now, 1)
+        doc = {"entry": name, "cron": e.cron, "tz": e.tz, "run": e.run,
+               "next_run": nexts[0].isoformat(), "file": str(entries.path()),
+               "dry_run": dry_run, "ok": True}  # fmt: skip
         if dry_run:
+            if as_json:
+                return emit(doc)
             console.print(f"{name}: {e.cron} {e.tz} - uqs {e.run} (next {nexts[0].isoformat()})")
             console.print(safety.dry_run_note())
             return
@@ -210,6 +219,8 @@ def add(
             file = entries.save({**current, name: e})
     except UqsError as exc:
         _die(exc)
+    if as_json:
+        return emit(doc | {"file": str(file)})
     console.print(f"saved {name} in {file}: next run {nexts[0].isoformat()}")
     console.print(f"{remedy.command('cron install')} puts it in the crontab")
 
@@ -248,24 +259,6 @@ def _list_command() -> Any:
 
 
 cron_app.command("list", cls=safety.ReadOnly)(_list_command())
-
-
-@cron_app.command("remove", cls=safety.ChangesState)
-def remove(name: EntryArg, dry_run: safety.DryRunOpt = False) -> None:
-    """Remove an entry; `uqs cron install` then takes it out of the crontab."""
-    _entry(name, _load())
-    if dry_run:
-        console.print(f"would remove {name}")
-        console.print(safety.dry_run_note())
-        return
-    try:
-        with entries.locked():  # read again: another change may have saved since (#3253)
-            current = entries.load()
-            _entry(name, current)
-            entries.save({k: v for k, v in current.items() if k != name})
-    except UqsError as exc:
-        _die(exc)
-    console.print(f"removed {name}: {remedy.command('cron install')} takes it out of the crontab")
 
 
 InstallJson = json_opt('{"changed", "diff", "findings": [{kind, entry, line, message}]}')
@@ -316,12 +309,13 @@ def install(dry_run: safety.DryRunOpt = False, as_json: InstallJson = False) -> 
         own_output="what the crontab calls: the command's output goes to the entry's log",
     ),
 )
-def run(name: EntryArg) -> None:
+def run(name: EntryArg, dry_run: safety.DryRunOpt = False) -> None:
     """Run an entry now, as the crontab does: log it, record its outcome, exit with its code.
 
     A backfill gets --wait. On a crontab line that fires more often than the
     entry (another zone than the host's), a firing that is not the entry's
-    exits 0 at once and records nothing. Typed by hand, it runs now."""
+    exits 0 at once and records nothing. Typed by hand, it runs now. `--dry-run` names
+    the command and runs nothing."""
     from uqs.cron import guard
 
     now = guard.STARTED or datetime.now(UTC)  # as the process started (U14)
@@ -341,6 +335,11 @@ def run(name: EntryArg) -> None:
         except OSError:  # the refusal is still said
             pass
         _die(exc)
+    if dry_run:
+        console.print(
+            f"would run {name}: uqs {runs_as.run} (runtime {runs_as.runtime})", markup=False
+        )
+        return console.print(safety.dry_run_note())
     raise typer.Exit(code=runs.run(runs_as, parsed.path, repo_root()))
 
 

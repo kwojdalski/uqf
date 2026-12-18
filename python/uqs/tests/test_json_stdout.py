@@ -250,7 +250,27 @@ CASES: dict[str, tuple[list[str], str]] = {
         "no backfill process runs worker",
     ),
     "target remove": (["target", "remove", "nosuch-3088", "--yes"], "no target 'nosuch-3088'"),
-    "target adopt": (["target", "adopt", "x", "--ssh", "h", "--dest", "rel"], "absolute path"),
+    "target adopt": (
+        ["target", "adopt", "x", "--ssh", "h", "--dest", "rel", "--dry-run"],
+        "absolute path",
+    ),
+    # the target edits, config restore, cron and preset add/remove, config set/unset: CLI item 5-7
+    "target add": (["target", "add", "x", "--ssh", "h", "--dest", "rel"], "absolute path"),
+    "target set": (["target", "set", "nosuch-x", "a=1"], "no target 'nosuch-x'"),
+    "target unset": (["target", "unset", "nosuch-x", "a"], "no target 'nosuch-x'"),
+    "target rename": (["target", "rename", "nosuch-x", "y"], "no target 'nosuch-x'"),
+    "target revert": (["target", "revert", "99"], "nothing to revert"),
+    "target config restore": (
+        ["target", "config", "restore", "nosuch-2002", "20261104T000000000Z-00000000", "--yes"],
+        "no target",
+    ),
+    # --json lands after the options, not after a `--`: the command is a bare word
+    "cron add": (["cron", "add", "e", "--cron", "bad", "job"], "is not a cron expression"),
+    "cron remove": (["cron", "remove", "nosuch-x", "--yes"], "is not an entry"),
+    "preset add": (["preset", "add", "p", "nosuchcmd"], "does not parse"),
+    "preset remove": (["preset", "remove", "nosuch-x", "--yes"], "is not in the machine presets"),
+    "config set": (["config", "set", "nosuchproc", "a=1"], "no process 'nosuchproc'"),
+    "config unset": (["config", "unset", "nosuchproc", "a"], "no process 'nosuchproc'"),
     # a stop with no running backfill to stop (#3088 item 3)
     "job runs stop": (["job", "runs", "stop", "nosuch", "--attachment", "nosuch"], "nosuch"),
     # one unit of a job (#2798): a name that is no job, refused before torq.sh

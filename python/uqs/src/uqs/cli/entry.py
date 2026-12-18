@@ -37,6 +37,7 @@ from __future__ import annotations
 # their own modules, under a help panel of their own (#1417).
 #
 # isort: off
+from uqs.cli.fleet import exec_verb  # noqa: F401
 from uqs.cli.fleet import lifecycle  # noqa: F401
 from uqs.cli.job import backfill  # noqa: F401
 from uqs.cli.job import job_run  # noqa: F401
@@ -89,12 +90,14 @@ from uqs.cli.target import target_log  # noqa: F401
 from uqs.cli.deploy import deploy_history  # noqa: F401
 from uqs.cli.target import target_edit  # noqa: F401
 from uqs.cli.target import target_adopt  # noqa: F401
+from uqs.cli.target import target_set  # noqa: F401
 from uqs.cli.target import target_tunnel  # noqa: F401
 from uqs.cli.target import target_config  # noqa: F401
 from uqs.cli.target import target_config_push  # noqa: F401
 from uqs.cli.fleet import activity  # noqa: F401
 from uqs.cli.config import lists  # noqa: F401
 from uqs.cli.cron import cron  # noqa: F401
+from uqs.cli.cron import cron_remove  # noqa: F401
 from uqs.cli.preset import preset  # noqa: F401
 
 # isort: on

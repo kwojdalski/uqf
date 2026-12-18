@@ -373,7 +373,7 @@ def test_prune_of_the_same_server_spelled_another_way_is_refused(declared, no_de
 # --- the gate: every command that changes a server asks inspection first ---------------
 
 #: (module alias, function): each changes what a server holds. A CLI module that
-#: calls one must also call inspection.refuse* - `target adopt --apply` did not,
+#: calls one must also call inspection.refuse* - `target adopt` did not,
 #: and rearranged an inspection-only server reached under a new name (#2231).
 SERVER_CHANGES = {
     ("adopt", "apply"),

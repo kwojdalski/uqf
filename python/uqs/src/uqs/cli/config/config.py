@@ -125,6 +125,10 @@ def _typed(field: str, value: str) -> object:
     return value
 
 
+SetJson = json_opt('{"process", "settings": [{field, value}], "dry_run", "ok"}')
+UnsetJson = json_opt('{"process", "fields": [...], "dry_run", "ok"}')
+
+
 @config_app.command("set", cls=ChangesState)
 def config_set(
     procname: Annotated[
@@ -143,6 +147,7 @@ def config_set(
         bool,
         typer.Option("--dry-run", "-n", help="Check the setting and show it; write nothing"),
     ] = False,
+    as_json: SetJson = False,
 ) -> None:
     """Set PROC's process.csv fields in process_overrides.csv; `uqs config unset` removes one."""
     settings = _pairs(pairs)
@@ -157,6 +162,10 @@ def config_set(
                 stack_procs.set_process_config(_paths(), procname, field, value, False)
     except UqsError as exc:
         _die(exc)
+    if as_json:
+        emit({"process": procname, "settings": [{"field": f, "value": v} for f, v in settings],
+              "dry_run": dry_run, "ok": True})  # fmt: skip
+        return
     for field, value in settings:
         verb = "would set" if dry_run else "set"
         console.print(f"{verb} {procname}.{field} = {value}", markup=False)
@@ -194,12 +203,16 @@ def config_unset(
         bool,
         typer.Option("--dry-run", "-n", help="Check the change and show it; write nothing"),
     ] = False,
+    as_json: UnsetJson = False,
 ) -> None:
     """Remove PROC's override of each FIELD: process.csv's own value applies again."""
     try:
         process_unset.unset_process_config(_paths(), procname, fields, dry_run)
     except UqsError as exc:
         _die(exc)
+    if as_json:
+        emit({"process": procname, "fields": fields, "dry_run": dry_run, "ok": True})
+        return
     verb = "would unset" if dry_run else "unset"
     console.print(f"{verb} {procname}.{', '.join(fields)}", markup=False)
     if dry_run:

@@ -188,7 +188,7 @@ check.
 
 ```bash
 uqs deploy rollback prod-a --dry-run
-uqs deploy rollback prod-a
+uqs deploy rollback prod-a      # asks first; --yes does not
 ```
 
 This returns the server to the release the current one replaced, or to
@@ -324,7 +324,7 @@ under, given wherever a target name is, means its latest successful deployment.
 ### A release that push did not install
 
 A tree copied by hand with `scp` or `rsync` has no `current` link.
-`uqs target adopt` reports what driving it needs. `--apply` then moves the tree
+`uqs target adopt` reports what driving it needs. It then asks, moves the tree
 under `<dest>/releases/`, links `current` and saves the target. `prune` never
 removes an adopted release. When `current` already links to a release, that is
 the one adopted, and a `--release-dir` naming another is refused.
@@ -336,7 +336,7 @@ lock, before anything is copied, stopped or started. Stop its processes yourself
 again. Without `current` there is nothing for a failed push to restart.
 
 ```bash
-uqs target adopt lvc --ssh svc@lvc.example --dest /srv/uqf                # a dry run (-n says so)
+uqs target adopt lvc --ssh svc@lvc.example --dest /srv/uqf                # asks first; -n only looks
 ```
 
 A `uqs deploy build` artifact carries its own installer. Unpack the artifact

@@ -89,7 +89,7 @@ def test_a_targets_timeouts_reach_push_rollback_prune_and_check(root, monkeypatc
     runner = CliRunner()
     for argv in (
         ["deploy", "push", "release.tar.gz", "slow"],
-        ["deploy", "rollback", "slow"],
+        ["deploy", "rollback", "slow", "--yes"],
         ["deploy", "prune", "slow", "--keep", "3"],
     ):
         r = runner.invoke(cli.app, argv)
@@ -106,7 +106,17 @@ def test_a_targets_timeouts_reach_push_rollback_prune_and_check(root, monkeypatc
 def test_a_flag_given_still_wins_over_the_targets_timeout(root, monkeypatch):
     seen = _record(monkeypatch)
     r = CliRunner().invoke(
-        cli.app, ["deploy", "rollback", "slow", "--command-timeout", "60", "--verify-timeout", "30"]
+        cli.app,
+        [
+            "deploy",
+            "rollback",
+            "slow",
+            "--yes",
+            "--command-timeout",
+            "60",
+            "--verify-timeout",
+            "30",
+        ],
     )
     assert r.exit_code == 0, r.output
     assert (seen["rollback"].command_timeout, seen["rollback"].verify_timeout) == (60, 30)
@@ -118,7 +128,7 @@ def test_with_no_target_the_timeouts_are_make_configs(root, monkeypatch):
     runner = CliRunner()
     for argv in (
         ["deploy", "push", "release.tar.gz", "--ssh", "h", "--dest", "/opt/uqf", "--profile", "p"],
-        ["deploy", "rollback", "--ssh", "h", "--dest", "/opt/uqf"],
+        ["deploy", "rollback", "--ssh", "h", "--dest", "/opt/uqf", "--yes"],
         ["deploy", "prune", "--ssh", "h", "--dest", "/opt/uqf", "--keep", "3"],
     ):
         r = runner.invoke(cli.app, argv)

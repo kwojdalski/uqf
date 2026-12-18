@@ -121,6 +121,7 @@ def rollback_cmd(
     verify_timeout: conn.VerifyTimeout = None,
     override: OverrideOpt = None,
     reason: ReasonOpt = None,
+    yes: YesOpt = False,
     as_json: deploy_out.RollbackJson = False,
 ) -> None:
     """Put a server back on an earlier release.
@@ -128,6 +129,9 @@ def rollback_cmd(
     Stops current's processes, starts and verifies the target's, then moves
     `current`. A target that fails to verify is stopped and current's
     processes are started again.
+
+    Asks first, since current's processes stop: `--yes` does not ask, and
+    `--json` needs it.
 
     `--dry-run` prints the plan, then the dry-run note (on stderr under
     --json). It reads the deploy lock and does not take it: it changes
@@ -157,6 +161,16 @@ def rollback_cmd(
             repo_root(), "`uqs deploy rollback`",
             name=target, ssh=cfg.ssh, dest=cfg.dest, dry_run=dry_run,
         )  # fmt: skip
+        if not dry_run:
+            try:  # before the server is reached: nothing was stopped
+                safety.json_needs_yes(as_json, yes, "roll back")
+                safety.confirm(
+                    f"Stop the current release's processes on {cfg.ssh} and start "
+                    f"{'release ' + to if to else 'the one current replaced'}?",
+                    yes=yes,
+                )
+            except UqsError as exc:
+                raise config.DeployError("confirm", str(exc)) from None
         code, result = rollback.rollback(cfg, remote, to=to, dry_run=dry_run)
         if result.get("rollback") == "done":
             history.record_rolled_back(repo_root(), cfg, result)

@@ -1173,7 +1173,8 @@ ASKS = {c.path for c in TREE if c.path in LEAVES and _kind(c.path) == CONFIRMS} 
 #: The cli modules that call a prompt. A new one means a command that asks:
 #: give it --yes/-y, then list the module here.
 PROMPTING_MODULES = {
-    "attach", "cleanup", "deploy_policy", "deploy_server", "hdb_scope", "install",
+    "attach", "cleanup", "cron_remove", "deploy_policy", "preset", "deploy_server", "hdb_scope",
+    "install",
     "install_bundle", "migrate",
     "remove", "replay", "seed", "target", "target_adopt", "target_config", "target_config_push",
     "target_edit",
@@ -1287,7 +1288,11 @@ def test_rule5b_dry_run_n_exactly_on_what_changes_state():
             found.add(path)
         elif kind == CONFIRMS and _flag(cmd, "--dry-run") and not _flag(cmd, "--dry-run", "-n"):
             found.add(path)
-        elif kind not in (CHANGES, CONFIRMS) and _flag(cmd, "--dry-run"):
+        elif (  # an own-output command that changes state (cron run, exec) may preview
+            kind not in (CHANGES, CONFIRMS)
+            and _flag(cmd, "--dry-run")
+            and BY_EFFECT.get(effect_of(cmd.command)) != CHANGES
+        ):
             found.add(path)
         elif path in NO_DRY_RUN and _flag(cmd, "--dry-run"):
             found.add(path)
@@ -1382,6 +1387,14 @@ JSON_WITHOUT_YES = {
     "deploy prune": (
         "test_deploy_prune.py::test_json_without_yes_is_refused_before_the_server_is_reached"
     ),
+    "deploy rollback": (
+        "test_deploy_rollback.py::test_rollback_json_without_yes_is_refused_before_the_server_is_reached"
+    ),
+    "cron remove": "test_cron.py::test_remove_json_without_yes_is_refused_and_removes_nothing",
+    "preset remove": "test_presets.py::test_remove_json_without_yes_is_refused_and_removes_nothing",
+    "target config restore": (
+        "test_target_config.py::test_restore_json_without_yes_is_refused_and_writes_nothing"
+    ),
     "deploy push": (
         "test_deploy_prune.py::test_push_keep_json_without_yes_is_refused_and_yes_does_not_ask"
     ),
@@ -1400,7 +1413,7 @@ JSON_WITHOUT_YES = {
         "test_target_changes.py::test_remove_json_without_yes_is_refused_and_writes_nothing"
     ),
     "target adopt": (
-        "test_target_adopt.py::test_json_without_yes_apply_is_refused_before_the_server_is_reached"
+        "test_target_adopt.py::test_json_without_yes_is_refused_before_the_server_is_reached"
     ),
 }
 
