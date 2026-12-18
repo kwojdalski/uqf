@@ -63,11 +63,11 @@ def _ms(seconds: float) -> int:
     return round(seconds * 1000)
 
 
-def _not_blank(value: Any, origin: str) -> None:
-    """A `validate` refusing a blank value: every fill would carry no symbol, or the recorder
-    would poll a socket named nothing."""
-    if not str(value).strip():
-        raise UqsError(f"{origin} is blank - give it a value")
+def _whole_ms(value: Any, origin: str) -> None:
+    """A `validate` refusing a DURATION that is not whole milliseconds: _ms would round it
+    (0.4ms to 0, a different mode; 2.5ms to 2) while a dry run reported the typed value."""
+    if abs(value * 1000 - round(value * 1000)) > 1e-6:
+        raise UqsError(f"{origin} is not a whole number of milliseconds - give e.g. 250ms")
 
 
 def _a_table_name(value: Any, origin: str) -> None:
@@ -155,6 +155,7 @@ FEEDS = (
                 duration=True,
                 default=CRYPTO_RECORDER_DEFAULT_INTERVAL_MS / 1000,
                 default_help=f"{CRYPTO_RECORDER_DEFAULT_INTERVAL_MS / 1000:g}s",
+                validate=_whole_ms,
                 minimum=0,  # 0 is a value, given as typed (#505); a negative is not
             ),
             FeedOption(
@@ -182,7 +183,7 @@ FEEDS = (
                 "oms_socket_path",
                 "Unix socket of an already-running cryptorust OMS",
                 default=DEFAULT_OMS_SOCKET_PATH,
-                validate=_not_blank,
+                validate=connection.not_blank,
             ),
             FeedOption(
                 "symbols",
@@ -198,6 +199,7 @@ FEEDS = (
                 duration=True,
                 default=CRYPTO_FILLS_RECORDER_DEFAULT_POLL_MS / 1000,
                 default_help=f"{CRYPTO_FILLS_RECORDER_DEFAULT_POLL_MS / 1000:g}s",
+                validate=_whole_ms,
                 minimum=0.001,
             ),
             connection.BASE_PORT,

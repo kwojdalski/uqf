@@ -224,6 +224,7 @@ FEED = ExternalFeed(
             "`bootstrap.servers` of the cluster",
             default=DEFAULT_BROKERS,
             env=BROKERS_ENV,
+            validate=connection.not_blank,
         ),
         FeedOption(
             "topics",
@@ -236,6 +237,7 @@ FEED = ExternalFeed(
             "group",
             "Consumer group id - the committed offsets belong to it",
             default=DEFAULT_GROUP,
+            validate=connection.not_blank,
         ),
         connection.BASE_PORT,
         connection.TP_CREDENTIAL,
