@@ -87,16 +87,16 @@
     if[null x; :"0n"];
     if[x=0w; :"0w"];
     if[x=-0w; :"-0w"];
-    if[x=0f; :"0"];
+    / bitwise: x=0f is tolerant, so every denormal read as zero
+    if[0x0000000000000000~0x0 vs abs x; :"0"];
     a:abs x;
     e:`long$floor 10 xlog a;
-    nk:.qf.util.digits[a;e];
-    / a denormal is out of the digits' reach (its scaled text does not parse): q's own 7-digit text is the most there is
+    nk:$[a<2.2250738585072014e-308; .qf.util.denormal_digits a; .qf.util.digits[a;e]];
     if[0=count nk; :string x];
     d:string nk 0;
     ex:(nk 1)+(count d)-1;
     d:{$[(1<count x) and "0"=last x; .z.s -1_x; x]} d;
-    sg:$[x<0; "-"; ""];
+    sg:$[0x80=(0x80 and first 0x0 vs x); "-"; ""];  / the sign bit: x<0 is tolerant too
     sg,$[(ex<-4) or ex>=15;
         (1#d),$[1<count d; ".",1_d; ""],"e",$[ex<0;"-";"+"],{$[2>count x; "0",x; x]} string abs ex;
       ex>=0; $[(count d)<=ex+1; d,(ex+1-count d)#"0"; ((ex+1)#d),".",(ex+1)_d];
@@ -121,6 +121,26 @@
     p:15;
     while[(0=count r) and p<=17; r:attempt[a;e;p]; p+:1];
     $[count r; first r; ()]}
+
+/ Private: the shortest digits of a denormal, as digits() gives them. q flushes a denormal to zero in arithmetic (a*1e300 is 0f,
+/ 10 xlog a is -0w), so it is read from its bits: a denormal is m*2^-1074 and m*4.94065645841246544 times 1e-324 is its value.
+/ @param a a positive denormal float
+/ @return (digits as a long; power of ten they scale by), () for none
+/ @private
+.qf.util.denormal_digits:{[a]
+    y:(`long$256 sv `long$0x0 vs a)*4.94065645841246544;
+    e0:`long$floor 10 xlog y;
+    attempt:{[a;y;e0;p]
+        k:(e0-324)-(p-1);
+        n0:`long$y*10 xexp (p-1)-e0;
+        ns:n0+0,raze {(x;neg x)} each 1+til 40;
+        c:"F"$(string each ns),\:"e",string k;
+        ok:where {[a;c] (0x0 vs c)~0x0 vs a}[a] each c;
+        $[count ok; (ns first ok;k); ()]};
+    r:();
+    p:1;
+    while[(0=count r) and p<=17; r:attempt[a;y;e0;p]; p+:1];
+    r}
 
 / Private: `v` as .Q.s1 spells it under a console `w` columns wide, without
 / its cut. .Q.s1 stops a longer rendering at w-1 characters ending "..", so
