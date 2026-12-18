@@ -41,7 +41,7 @@ from uqs.stack.env import with_interpreter
 app.add_typer(data_app, name="data")
 
 _DaysOpt = days_opt(
-    "The whole days before today - --days 1, yesterday: a log takes one day only. "
+    "The N whole days before today: --days 1 is yesterday, a log takes one day only. "
     "Today, the live day, is never in it"
 )
 
