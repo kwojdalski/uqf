@@ -132,7 +132,7 @@
     e0:`long$floor 10 xlog y;
     attempt:{[a;y;e0;p]
         k:(e0-324)-(p-1);
-        n0:`long$y*10 xexp (p-1)-e0;
+        n0:`long$y*10 xexp ((p-1)-e0);
         ns:n0+0,raze {(x;neg x)} each 1+til 40;
         c:"F"$(string each ns),\:"e",string k;
         ok:where {[a;c] (0x0 vs c)~0x0 vs a}[a] each c;
