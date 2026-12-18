@@ -235,3 +235,11 @@
     metrics:.qf.util.profile[`symbol$();enlist`note;()!()];
     result:.qf.util.collect[.qt.qf.util.metatables.spec[`symbol$();metrics];2026.09.01 2026.09.02];
     .qunit.assertEquals[result`null_note;2 0j;"09-01 holds notes ok, empty, empty; 09-02 holds x"]};
+
+/ hunt 1218 P7: TorQ's .api registry is a namespace, not a root name - the adapter registers where .api.add exists
+.qt.qf.util.metatables.test_the_torq_adapter_registers_with_the_api_registry:{[t]
+    `.api.add set {[n;p;d;a;r] `.qt.qf.util.metatables.registered set n};
+    system "l scripts/processes/torq_metatables.q";
+    r:.qt.qf.util.metatables.registered;
+    ![`.;();0b;enlist `api];
+    .qunit.assertEquals[r;`.dqe.uqf_metatable;"registered under its own name"]};
