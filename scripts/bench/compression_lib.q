@@ -196,7 +196,9 @@
 / @return a list of file symbols
 .qdev.cbench.segments:{[root]
     pt:` sv root,`par.txt;
-    $[()~key pt; enlist root; hsym each `$read0 pt]}
+    / trimmed, and a relative segment read against the root, as q reads par.txt
+    $[()~key pt; enlist root;
+        {[root;s] hsym `$$["/"=first s; s; (1_string root),"/",s]}[root] each s where 0<count each s:trim read0 pt]}
 
 / The splayed directory of one table in one partition.
 / @param root the HDB root, a file symbol

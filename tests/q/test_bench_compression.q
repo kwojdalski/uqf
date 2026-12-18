@@ -121,6 +121,13 @@ system "l scripts/bench/compression_lib.q";
     .qunit.assertEquals[.qdev.cbench.sh "it's";"'it'\\''s'";"a single quote survives /bin/sh"];
     .qunit.assertEquals[first system "printf %s ",.qdev.cbench.sh "a b'c";"a b'c";"what the shell hands on"]}
 
+.qt.qdev.cbench.test_par_txt_segments_are_trimmed_and_read_against_the_root:{[t]
+    d:first system "mktemp -d";
+    root:hsym `$d,"/root";
+    (` sv root,`par.txt) 0: ("s1 ";"/abs/s2";"");
+    got:.qdev.cbench.segments root;
+    .qunit.assertEquals[got;(hsym `$d,"/root/s1";`:/abs/s2);"relative against the root, absolute as is, blanks dropped"]};
+
 .qt.qdev.cbench.test_a_missing_partition_is_named:{[t]
     root:.qt.qdev.cbench.hdb[];
     .qunit.assertEquals[.qdev.cbench.find_partition[root;"2026.01.02";`quote];` sv root,`2026.01.02`quote;"the splayed directory"];
