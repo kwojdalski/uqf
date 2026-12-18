@@ -165,7 +165,8 @@
     found:$[source=`mid;
         (.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;instants;enlist `mid;q`max_age])`mid;
         (.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`trades];enlist `sym;instants;enlist `price;q`max_age])`price];
-    .qf.exec.bench_finish[`fixing;t;found]};
+    / a zero or negative price is no price: null, as mid_at_trade (#3538)
+    .qf.exec.bench_finish[`fixing;t;?[found>0f;found;0n]]};
 
 / The first value of a reference table at or after each target instant, per instrument, when it comes within late_limit
 / of the open of the session it falls in - an opening price is the first print of a session, and a print an hour late
@@ -183,7 +184,8 @@
 .qf.exec.bench_first_after:{[t;refs;value_col;targets;start;late_limit]
     out:(count t)#0n;
     if[(0=count t) or 0=count refs; :out];
-    refs:refs where (not null refs`time) and not null refs value_col;
+    / a zero or negative price is no price (mid_at_trade nulls it, #3538), so such a row is no first print
+    refs:refs where (not null refs`time) and 0f<`float$refs value_col;
     refs:`time xasc refs;
     groups:distinct t`sym;
     i:0;

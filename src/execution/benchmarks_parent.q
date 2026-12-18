@@ -109,7 +109,8 @@
 .qf.exec.bench_parent_book:{[t;m;pr;q;time_col;offset;attach]
     when:((pr time_col)+offset)-q`lag;
     found:.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;when;attach;q`max_age];
-    flip attach!{[has;found;a] ?[has;found a;0n]}[pr`has;found] each attach};
+    / a zero or negative mid is no mid: null, as mid_at_trade (#3538)
+    flip attach!{[has;found;a] v:found a; ?[has and $[a=`mid; v>0f; 1b];v;0n]}[pr`has;found] each attach};
 
 / The sorted, usable rows of the public tape of each instrument, for the interval benchmarks: times, prices and sizes of
 / the trades with a time, a price and a positive size.
@@ -288,7 +289,8 @@
 / @return a dictionary from instrument to (times; mids; integral), the integral in mid-nanoseconds at each time
 / @private
 .qf.exec.bench_mid_series:{[book]
-    usable:(not null book`time) and not null book`mid;
+    / a zero or negative mid is no mid (mid_at_trade nulls it, #3538)
+    usable:(not null book`time) and 0f<`float$book`mid;
     order:(iasc book`time) where usable iasc book`time;
     syms:distinct (book`sym) order;
     pack:{[book;order;s]

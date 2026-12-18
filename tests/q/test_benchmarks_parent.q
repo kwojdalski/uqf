@@ -205,3 +205,20 @@
     .qunit.assertTrue[`trades.size in (.qf.exec.bench_measures`interval_median)`needs;"declared"];
     .qunit.assertThrows[.qf.exec.bench_interval_median[rows;;::];@[m;`trades;:;delete size from m`trades];
         "bench_interval_median: m.trades is missing required column(s) size*";"a tape without size is refused by name"]};
+
+/ A book whose mid is 0 is no mid (mid_at_trade nulls it): the parents' reference prices are null, not a price of 0.
+.qt.qf.exec.benchmarks_parent.test_a_zero_mid_at_the_parents_start_is_no_reference_price:{[t]
+    m:.qt.qf.exec.benchmarks.parent_market[];
+    rows:.qt.qf.exec.benchmarks.parent_fills[];
+    m[`book]:update mid:0f from m[`book] where time=.qt.qf.exec.benchmarks.at 10;
+    .qunit.assertEquals[.qf.exec.bench_arrival_mid[rows;m;::];(count rows)#0n;"arrival_mid is null, not 0"];
+    .qunit.assertEquals[.qf.exec.bench_delay_cost[rows;m;::];(count rows)#0n;"delay_cost is null, not -10000 bps"];
+    .qunit.assertEquals[.qf.exec.bench_is_delay[rows;m;::];(count rows)#0n;"is_delay is null"]};
+
+/ interval_twap skips a book with a zero mid, as it skips one with a null mid.
+.qt.qf.exec.benchmarks_parent.test_interval_twap_skips_a_zero_mid_book:{[t]
+    m:.qt.qf.exec.benchmarks.parent_market[];
+    rows:.qt.qf.exec.benchmarks.parent_fills[];
+    zeroed:@[m;`book;{update mid:0f from x where time=.qt.qf.exec.benchmarks.at 30}];
+    nulled:@[m;`book;{update mid:0n from x where time=.qt.qf.exec.benchmarks.at 30}];
+    .qunit.assertEquals[.qf.exec.bench_interval_twap[rows;zeroed;::];.qf.exec.bench_interval_twap[rows;nulled;::];"a zero mid is read as a null one"]};
