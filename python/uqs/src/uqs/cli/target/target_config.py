@@ -247,9 +247,19 @@ def diff(
         )
 
 
+RestoreJson = json_opt(
+    '{"target", "push_id", "plan": [{step, path, error}], "results": [{step, path, outcome, '
+    'error}], "restored_as", "dry_run", "ok"} - results and restored_as are null on a dry run'
+)
+
+
 @config_app.command("restore", cls=ChangesState)
 def restore(
-    name: TargetArg, push_id: PushArg, dry_run: DryRunOpt = False, yes: YesOpt = False
+    name: TargetArg,
+    push_id: PushArg,
+    dry_run: DryRunOpt = False,
+    yes: YesOpt = False,
+    as_json: RestoreJson = False,
 ) -> None:
     """Restore a config push: every file back to how it was before it.
 
@@ -272,8 +282,13 @@ def restore(
             retention_days=retention_days, runner=RUNNER,
         )  # fmt: skip
 
+    if as_json and not dry_run:  # before the server is reached
+        try:
+            safety.json_needs_yes(True, yes, "restore the files")
+        except UqsError as exc:
+            _die(exc)
     plan = _call(ask(True), name)["plan"]
-    for step in plan:
+    for step in [] if as_json else plan:
         console.print(f"  {escape(str(step['step'])):<9} {escape(repr(step['path']))}"
                       + (f" ({escape(step['error'])})" if step.get("error") else ""))  # fmt: skip
     conflicts = [s for s in plan if s["step"] == "conflict"]
@@ -284,7 +299,11 @@ def restore(
     if not steps:
         _die(UqsError(f"nothing to restore - every file of push {push_id} is as it was before it"))
     if dry_run:
-        console.print(dry_run_note())
+        if as_json:
+            emit({"target": name, "push_id": push_id, "plan": plan, "results": None,
+                  "restored_as": None, "dry_run": True, "ok": True})  # fmt: skip
+        else:
+            console.print(dry_run_note())
         return
     try:
         # the plan above only read; writing it is refused (#2032)
@@ -296,11 +315,16 @@ def restore(
     except UqsError as exc:
         _die(exc)
     answer = _call(ask(False), name)
+    failed = any(r["outcome"] != "succeeded" for r in answer["results"])
+    if as_json:
+        emit({"target": name, "push_id": push_id, "plan": plan, "results": answer["results"],
+              "restored_as": answer["push_id"], "dry_run": False, "ok": not failed})  # fmt: skip
+        raise typer.Exit(code=1 if failed else 0)
     for result in answer["results"]:
         said = "ok" if result["outcome"] == "succeeded" else f"FAILED: {result['error']}"
         console.print(
             f"  {escape(str(result['step'])):<9} {escape(repr(result['path']))} {escape(said)}"
         )
     console.print(f"restored as push {escape(str(answer['push_id']))}")
-    if any(r["outcome"] != "succeeded" for r in answer["results"]):
+    if failed:
         raise typer.Exit(code=1)

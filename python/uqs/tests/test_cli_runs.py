@@ -315,6 +315,14 @@ def test_list_json_names_the_days_a_run_ran(monkeypatch):
     assert json.loads(result.output)["runs"] == []
 
 
+def test_list_limit_keeps_the_first_n_rows(monkeypatch):
+    rows = [{**_DAYS_RUN, "run_id": f"r{i}"} for i in range(3)]
+    monkeypatch.setattr(stack_runs, "history", lambda paths: rows)
+    result = runner.invoke(cli.app, ["job", "runs", "list", "--limit", "2", "--json"])
+    assert [r["run_id"] for r in json.loads(result.output)["runs"]] == ["r0", "r1"]
+    assert runner.invoke(cli.app, ["job", "runs", "list", "--limit", "0"]).exit_code == 2
+
+
 def test_the_dates_fact_text_is_read_as_days():
     assert stack_runs.days_of("2026.10.19 2026.11.04") == ["2026-10-19", "2026-11-04"]
     assert stack_runs.days_of("") == stack_runs.days_of(None) == []

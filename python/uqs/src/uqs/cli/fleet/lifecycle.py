@@ -1,7 +1,7 @@
 """Starting, stopping and restarting the fleet as processes.
 
 The commands that drive torq.sh: `start`, `restart` and `stop`, which share
-one option set (#1734), and `exec`, any other torq.sh verb. The warnings a
+one option set (#1734); `exec`, any other torq.sh verb, is cli/fleet/exec_verb.py. The warnings a
 start prints are cli/fleet/start_warnings.py; `--follow` is cli/fleet/start_follow.py.
 Split from cli/entry.py, which had grown to 1270 lines across twenty-four
 commands - past the 400 this package holds its modules to.
@@ -23,13 +23,10 @@ from uqs.cli.common import completion
 from uqs.cli.common.json_out import emit
 from uqs.cli.common.safety import (
     ChangesState,
-    Effect,
     OverrideOpt,
     ReasonOpt,
-    marked,
 )
 from uqs.cli.common.shared import (
-    PASS_THROUGH,
     BasePortOpt,
     ProcsArg,
     _die,
@@ -379,20 +376,3 @@ def stop(
         except UqsError as exc:
             _die(exc)
     _run_streaming(runtime.stop, names, base_port=port, kill=kill)
-
-
-def _exec(ctx: typer.Context, port: BasePortOpt = None) -> None:
-    """Run any other torq.sh verb, passed straight through.
-
-    For example:
-    `exec -- debug rdb1`, `exec -- qcon gateway1 admin:admin`, `exec -- top feed1`.
-    """
-    try:
-        result = runtime.run_torq_sh(_paths(), ctx.args, base_port=port, capture=False)
-    except UqsError as exc:
-        _die(exc)
-    raise typer.Exit(code=result.returncode)
-
-
-_EXEC = marked(Effect.CHANGES_STATE, own_output="passes any verb through to torq.sh")
-app.command("exec", context_settings=PASS_THROUGH, cls=_EXEC)(_exec)

@@ -103,9 +103,10 @@ Every deletion that cannot be undone asks first and takes `--yes`/`-y`: `clean`
 (the whole data directory, the HDB with it, unless `--match` narrows it),
 `deploy prune`, `deploy push` with a `--keep` (or a TARGET's `keep`), which
 prunes once the push is current, `job checkpoint remove`, `target remove` (which
-`target revert` can undo), beside `job remove` and `job attachment remove`. On
-`uqs-mcp`, which cannot ask, the tool for each is a dry run unless it is given
-`confirm=true`.
+`target revert` can undo), beside `job remove` and `job attachment remove`.
+`deploy rollback`, `cron remove` and `preset remove` ask too, though a rollback
+can itself be rolled back. On `uqs-mcp`, which cannot ask, the tool for each is
+a dry run unless it is given `confirm=true`.
 
 A prompt is `[y/N]`, so the default is no. An EOF or Ctrl-C is a no. With no
 terminal to ask on, the command refuses at once and names `--yes`.
@@ -289,7 +290,8 @@ a refusal and 2 for a usage error.
 something
 (`data check`/`alter`/`compress`/`migrate`/`replay`/`sample`/`seed --apply`,
 `deploy prune`, `deploy push` with a `keep`, `job attachment add`/`remove`,
-`job remove`, `job checkpoint remove`, `target remove`, `target adopt`) is
+`job remove`, `job checkpoint remove`, `target remove`, `target adopt`,
+`deploy rollback`, `cron remove`, `preset remove`, `target config restore`) is
 refused under `--json` unless you add `--yes`, even at a terminal. Nothing is
 changed.
 

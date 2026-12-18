@@ -301,3 +301,24 @@ def test_restore_refuses_a_settings_file_written_before_2111(server, monkeypatch
     said = "".join(logged)
     assert refused.exit_code != 0
     assert "`config_history_keep` is now `config_history_max_kept`" in said, said
+
+
+def test_restore_json_without_yes_is_refused_and_writes_nothing(server, monkeypatch, terminal):
+    monkeypatch.setattr("sys.argv", ["uqs", "--json"])  # json_requested reads it
+    push = _push(server, {"shared/config/app.env": b"a=2\n"})
+    refused = CliRunner().invoke(
+        app, ["target", "config", "restore", "box", push, "--json"], input="y\n"
+    )
+    doc = json.loads(refused.stdout)
+    assert refused.exit_code == 1 and doc["ok"] is False
+    assert "--json cannot ask for confirmation: add --yes to restore the files" in doc["error"]
+    assert (server / "shared/config/app.env").read_bytes() == b"a=2\n"
+
+
+def test_restore_json_is_the_plan_then_what_was_restored(server):
+    push = _push(server, {"shared/config/app.env": b"a=2\n"})
+    plan = json.loads(_uqs("restore", "box", push, "--dry-run", "--json").stdout)
+    assert plan["dry_run"] is True and plan["results"] is None and plan["plan"]
+    done = json.loads(_uqs("restore", "box", push, "--yes", "--json").stdout)
+    assert done["ok"] is True and done["dry_run"] is False and done["restored_as"]
+    assert (server / "shared/config/app.env").read_bytes() == b"a=1\n"

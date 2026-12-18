@@ -185,7 +185,7 @@ def test_a_preset_runs_where_it_is_typed_not_in_the_repository(places, monkeypat
 def test_a_removed_preset_leaves_no_outcome_for_the_next_of_its_name(places):
     store.save("machine", {"bad": store.run("bad", "logs nosuchproc")})
     store.record("bad", {"exit_code": 1, "started": "x", "ended": "y"})
-    assert _uqs("preset", "remove", "bad").exit_code == 0
+    assert _uqs("preset", "remove", "bad", "--yes").exit_code == 0
     _uqs("preset", "add", "bad", "--", "job", "list")
     assert store.last_outcome("bad") is None
 
@@ -207,7 +207,7 @@ def test_saving_a_preset_keeps_the_files_comments(places):
     shared = places["repo"] / "runs.toml"
     shared.write_text('# the header\n#\n# more\n\n[a]\nrun = "job list"\nruntime = "uqf"\n')
     assert _uqs("preset", "add", "--shared", "jl", "--", "status").exit_code == 0
-    assert _uqs("preset", "remove", "jl", "--shared").exit_code == 0
+    assert _uqs("preset", "remove", "jl", "--shared", "--yes").exit_code == 0
     text = shared.read_text()
     assert text.startswith("# the header\n#\n# more\n") and "[a]" in text and "jl" not in text
 
@@ -466,5 +466,5 @@ def test_a_backfill_of_separate_days_names_the_days_in_its_document(monkeypatch)
 def test_w18_a_preset_with_a_name_the_rules_refuse_can_still_be_removed(places):
     store.path("machine").parent.mkdir(parents=True, exist_ok=True)
     store.path("machine").write_text('["Bad Name"]\nrun = "job list"\n')
-    assert _uqs("preset", "remove", "Bad Name").exit_code == 0
+    assert _uqs("preset", "remove", "Bad Name", "--yes").exit_code == 0
     assert store.names("machine") == []

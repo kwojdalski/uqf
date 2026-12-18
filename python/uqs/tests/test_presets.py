@@ -138,7 +138,7 @@ def test_a_run_is_saved_checked_and_run_by_name(places):
     assert result.exit_code == 0, result.output
     saved = store.get("catchup")
     assert (saved.args, saved.note, saved.layer) == (BACKFILL, "three days", "machine")
-    result = _uqs("preset", "run", "catchup", "--dry-run")
+    result = _uqs("preset", "run", "catchup", "--", "--dry-run")
     assert result.exit_code == 3, "the command's own exit code"
     call = places["ran"][-1]
     assert call["argv"][-len(BACKFILL) - 1 :] == [*BACKFILL, "--dry-run"], "the options appended"
@@ -205,7 +205,7 @@ def test_show_and_remove(places, log_text):
     assert (doc["command"], doc["layer"], doc["last"]) == ("uqs job list", "shared", None)
     result = _uqs("preset", "remove", "jobs")
     assert "is in the shared presets (with --shared)" in _said(result, log_text)
-    assert _uqs("preset", "remove", "jobs", "--shared").exit_code == 0
+    assert _uqs("preset", "remove", "jobs", "--shared", "--yes").exit_code == 0
     assert store.load() == {}
 
 
@@ -260,3 +260,27 @@ def test_the_tree_ships_a_shared_runs_file_that_loads():
     repo = Path(__file__).resolve().parents[3]
     shared = store.load_layer("shared", repo=repo)
     assert shared, "runs.toml at the repository root names the shared runs"
+
+
+def test_remove_asks_first_and_a_no_removes_nothing(places, terminal):
+    _uqs("preset", "add", "p1", "--", "job", "list")
+    assert runner.invoke(cli.app, ["preset", "remove", "p1"], input="n\n").exit_code == 1
+    assert "p1" in store.names("machine")
+    assert _uqs("preset", "remove", "p1", "--yes").exit_code == 0
+
+
+def test_remove_json_without_yes_is_refused_and_removes_nothing(places, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["uqs", "--json"])  # json_requested reads it
+    _uqs("preset", "add", "p1", "--", "job", "list")
+    r = runner.invoke(cli.app, ["preset", "remove", "p1", "--json"], input="y\n")
+    doc = json.loads(r.stdout)
+    assert r.exit_code == 1 and doc["ok"] is False
+    assert "--json cannot ask for confirmation: add --yes to remove the preset" in doc["error"]
+    assert "p1" in store.names("machine")
+
+
+def test_run_dry_run_names_the_command_and_runs_nothing(places):
+    _uqs("preset", "add", "p1", "--", "job", "list")
+    r = _uqs("preset", "run", "p1", "--dry-run")
+    assert r.exit_code == 0, r.output
+    assert "would run p1: uqs job list" in _said(r) and not places["ran"]

@@ -194,8 +194,11 @@ CASES = [
     ),  # fmt: skip
     Case("cron install", (), _cron_entry),
     Case("cron remove", ("e1",), _cron_entry),
+    Case("cron run", ("e1",), _cron_entry),
+    Case("exec", ()),  # a verb after it would make `--target` ask: the words do not parse
     Case("preset add", ("p1",), after=("--", "job", "list")),
     Case("preset remove", ("p1",), _preset),
+    Case("preset run", ("p1",), _preset),
     Case("connector start", ("kafka",)),
     Case("connector stop", ("kafka",)),
     Case("connector restart", ("kafka",)),

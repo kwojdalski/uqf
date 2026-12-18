@@ -19,7 +19,7 @@ from rich.table import Table
 
 from uqs import remedy, timerange
 from uqs.cli.common import completion
-from uqs.cli.common.concepts import attach_opt
+from uqs.cli.common.concepts import attach_opt, limit_opt
 from uqs.cli.common.json_out import emit, json_opt, utc_times
 from uqs.cli.common.pipelines import needs_pipelines
 from uqs.cli.common.range_options import DateOpt, LastOpt, RangeFromOpt, RangeToOpt
@@ -162,6 +162,11 @@ def _print(
     _show(table, interactive)
 
 
+_RunsLimitOpt = limit_opt(
+    "Show at most N runs, the first after --sort; default: every run", show_default=False
+)
+
+
 @runs_app.command("list", cls=needs_pipelines(_LEDGER, ReadOnly))
 def list_runs(
     interactive: InteractiveOpt = False,
@@ -181,6 +186,7 @@ def list_runs(
     export: ExportOpt = None,
     sort: SortOpt = None,
     reverse: ReverseOpt = False,
+    limit: _RunsLimitOpt = None,
     as_json: RunsJson = False,
 ) -> None:
     """List the runs in the ledger, newest first.
@@ -195,14 +201,15 @@ def list_runs(
 
     A time range keeps the runs whose window overlaps it - a run of separate days (`--date`
     twice or more) only on those days, which the `dates` column names - and the
-    list takes every listing's flags: --export, --sort, --reverse, -i.
+    list takes every listing's flags: --export, --sort, --reverse, -i, and --limit N to keep
+    the first N rows after sorting.
     """
     try:
         rows = _history(stack_runs.unfinished if unfinished else stack_runs.history, attach)
         if any(v is not None for v in (range_from, range_to, day, last)):
             window = timerange.resolve(range_from, range_to, day, last, open_ended=True)
             rows = [r for r in rows if overlaps(r, window)]
-        rows = _sorted_items(rows, sort, reverse, _RUN_COLUMNS)
+        rows = _sorted_items(rows, sort, reverse, _RUN_COLUMNS)[:limit]
     except UqsError as exc:
         _die(exc)
     _export([_record(r, _LISTED_COLUMNS) for r in rows], export)

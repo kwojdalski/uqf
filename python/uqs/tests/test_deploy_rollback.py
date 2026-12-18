@@ -449,7 +449,9 @@ def test_the_command_records_a_done_rollback_in_this_machines_history(tmp_path, 
     monkeypatch.setenv(targets.DECLARATION_ENV, str(tmp_path / "deploy_targets.toml"))
     monkeypatch.setenv(history.HISTORY_ENV, str(tmp_path / "deploy_history.json"))
     monkeypatch.setattr(deploy_server, "Remote", lambda *a, **k: _server())
-    r = CliRunner().invoke(cli.app, ["deploy", "rollback", "--ssh", "h", "--dest", "/opt/uqf"])
+    r = CliRunner().invoke(
+        cli.app, ["deploy", "rollback", "--ssh", "h", "--dest", "/opt/uqf", "--yes"]
+    )
     assert r.exit_code == 0, r.output
     (entry,) = history.read(tmp_path)
     assert (entry["status"], entry["release"], entry["rolled_back_from"]) == (
@@ -508,3 +510,28 @@ def test_a_read_that_timed_out_does_not_keep_the_lock():
     with pytest.raises(StepTimedOut):
         _roll(remote)
     assert remote.ran("rm -rf /opt/uqf/deploy.lock"), "the lock is released"
+
+
+def test_rollback_asks_first_and_a_no_stops_nothing(monkeypatch, terminal):
+    from uqs.cli.deploy import deploy_server
+
+    remote = _server()
+    monkeypatch.setattr(deploy_server, "Remote", lambda *a, **k: remote)
+    r = CliRunner().invoke(
+        cli.app, ["deploy", "rollback", "--ssh", "h", "--dest", "/opt/uqf"], input="n\n"
+    )
+    assert r.exit_code == 1, r.output
+    assert not [s for _, s in remote.scripts if "uqs stop" in s]
+
+
+def test_rollback_json_without_yes_is_refused_before_the_server_is_reached(monkeypatch):
+    from uqs.cli.deploy import deploy_server
+
+    monkeypatch.setattr(deploy_server, "Remote", lambda *a, **k: _server())
+    monkeypatch.setattr("sys.argv", ["uqs", "--json"])  # json_requested reads it
+    r = CliRunner().invoke(
+        cli.app, ["deploy", "rollback", "--ssh", "h", "--dest", "/opt/uqf", "--json"]
+    )
+    doc = json.loads(r.stdout)
+    assert r.exit_code == 1 and doc["ok"] is False
+    assert "--json cannot ask for confirmation: add --yes to roll back" in doc["error"]

@@ -637,3 +637,32 @@ def test_short_day_does_not_jump_over_monday_midnight():
     assert schedule.next_runs(cron, "Antarctica/Troll", start, 1) == [
         datetime(2026, 3, 29, 22, tzinfo=UTC)
     ]
+
+
+def test_remove_asks_first_and_a_no_keeps_the_entry(cron_dir, terminal):
+    entries.save({"e1": entries.entry("e1", "0 6 * * *", "job x")})
+    assert runner.invoke(cli.app, ["cron", "remove", "e1"], input="n\n").exit_code == 1
+    assert "e1" in entries.load()
+    assert runner.invoke(cli.app, ["cron", "remove", "e1", "--yes"]).exit_code == 0
+    assert "e1" not in entries.load()
+
+
+def test_remove_json_without_yes_is_refused_and_removes_nothing(cron_dir, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["uqs", "--json"])  # json_requested reads it
+    entries.save({"e1": entries.entry("e1", "0 6 * * *", "job x")})
+    r = runner.invoke(cli.app, ["cron", "remove", "e1", "--json"], input="y\n")
+    doc = json.loads(r.stdout)
+    assert r.exit_code == 1 and doc["ok"] is False
+    assert "--json cannot ask for confirmation: add --yes to remove the entry" in doc["error"]
+    assert "e1" in entries.load()
+    done = json.loads(runner.invoke(cli.app, ["cron", "remove", "e1", "--yes", "--json"]).stdout)
+    assert (done["entry"], done["dry_run"], done["ok"]) == ("e1", False, True)
+    assert "e1" not in entries.load()
+
+
+def test_run_dry_run_names_the_command_and_runs_nothing(cron_dir, monkeypatch):
+    entries.save({"e1": entries.entry("e1", "0 6 * * *", "job run x --once")})
+    monkeypatch.setattr(runs, "run", lambda *a: pytest.fail("ran"))
+    r = runner.invoke(cli.app, ["cron", "run", "e1", "--dry-run"])
+    assert r.exit_code == 0, r.output
+    assert "would run e1: uqs job run x --once" in r.output and "nothing was changed" in r.output

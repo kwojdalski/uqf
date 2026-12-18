@@ -92,20 +92,32 @@ def run(
             help="More of the command for this one time: options appended to it",
         ),
     ] = None,
+    dry_run: safety.DryRunOpt = False,
 ) -> None:
     """Run a preset: its command on its runtime, with options for this one time appended.
 
-    Exits with the command's code, and records the outcome `uqs preset show` reads."""
+    Exits with the command's code, and records the outcome `uqs preset show` reads.
+    `--dry-run` names the command and runs nothing; put the command's own `--dry-run`
+    after `--`."""
     try:
         r, args, _ = compose(name, list(extra or []))
     except UqsError as exc:
         _die(exc)
+    if dry_run:
+        console.print(
+            f"would run {name}: uqs {shlex.join(args)} (runtime {r.runtime})", markup=False
+        )
+        return console.print(safety.dry_run_note())
     # The command is data, not markup; and on stderr, so a --json command's stdout is its one
     # document (#3501).
     err_console.print(
         f"{name}: uqs {shlex.join(args)} (runtime {r.runtime})", style="dim", markup=False
     )
     raise typer.Exit(code=execute.execute(r, args))
+
+
+AddJson = json_opt('{"run", "layer", "command", "runtime", "file", "dry_run", "ok"}')
+RemoveJson = json_opt('{"run", "layer", "file", "dry_run", "ok"}')
 
 
 @preset_app.command("add", cls=safety.ChangesState)
@@ -122,6 +134,7 @@ def add(
     ] = "",
     shared: SharedOpt = False,
     dry_run: safety.DryRunOpt = False,
+    as_json: AddJson = False,
 ) -> None:
     """Check a command and save it under PRESET: uqs preset add PRESET [--note TEXT] -- COMMAND...
 
@@ -144,6 +157,10 @@ def add(
         hides = layer == "machine" and name in store.load_layer("shared")
         if name in store.load_layer(layer):  # a dry run predicts the real one
             raise UqsError(f"{name} is saved already: `uqs preset remove {name}` first")
+        doc = {"run": name, "layer": layer, "command": f"uqs {r.run}", "runtime": r.runtime,
+               "file": str(store.path(layer)), "dry_run": dry_run, "ok": True}  # fmt: skip
+        if dry_run and as_json:
+            return emit(doc)
         if dry_run:
             console.print(
                 f"would save {name}: uqs {r.run} (runtime {r.runtime}) in {store.path(layer)}",
@@ -158,6 +175,8 @@ def add(
             file = store.save(layer, {**current, name: r})
     except UqsError as exc:
         _die(exc)
+    if as_json:
+        return emit(doc)
     if layer == "shared" and name in store.load_layer("machine"):
         console.print(
             f"saved {name} in {file}, where this machine's own preset {name} overrides it: "
@@ -235,8 +254,14 @@ def show(name: PresetArg, as_json: ShowJson = False) -> None:
 
 
 @preset_app.command("remove", cls=safety.ChangesState)
-def remove(name: PresetArg, shared: SharedOpt = False, dry_run: safety.DryRunOpt = False) -> None:
-    """Remove a preset from this machine's presets, or with --shared from the repository's."""
+def remove(
+    name: PresetArg,
+    shared: SharedOpt = False,
+    dry_run: safety.DryRunOpt = False,
+    yes: safety.YesOpt = False,
+    as_json: RemoveJson = False,
+) -> None:
+    """Remove a preset, after asking: this machine's, or with --shared the repository's."""
     layer = "shared" if shared else "machine"
     try:
         if name not in store.names(layer):
@@ -247,10 +272,16 @@ def remove(name: PresetArg, shared: SharedOpt = False, dry_run: safety.DryRunOpt
                 else " (`uqs preset list` names them)"
             )
             raise UqsError(f"{name} is not in the {layer} presets{hint}")
+        doc = {"run": name, "layer": layer, "file": str(store.path(layer)), "dry_run": dry_run,
+               "ok": True}  # fmt: skip
         if dry_run:
+            if as_json:
+                return emit(doc)
             console.print(f"would remove {name} from {store.path(layer)}", markup=False)
             console.print(safety.dry_run_note())
             return
+        safety.json_needs_yes(as_json, yes, "remove the preset")
+        safety.confirm(f"Remove preset {name} from {store.path(layer)}?", yes=yes)
         with store.locked(layer):
             store.drop(layer, name)
             if layer == "machine" or name not in store.names("machine"):
@@ -258,4 +289,6 @@ def remove(name: PresetArg, shared: SharedOpt = False, dry_run: safety.DryRunOpt
                 store.outcomes_path(name).unlink(missing_ok=True)
     except UqsError as exc:
         _die(exc)
+    if as_json:
+        return emit(doc)
     console.print(f"removed {name} from {store.path(layer)}", markup=False)

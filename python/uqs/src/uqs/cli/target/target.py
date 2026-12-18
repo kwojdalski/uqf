@@ -19,6 +19,7 @@ command line, for the server's uqs to parse.
 
 from __future__ import annotations
 
+import contextlib
 import re
 import shlex
 import sys
@@ -29,7 +30,7 @@ import typer
 from typer._click.exceptions import ClickException
 
 from uqs.cli.common import safety
-from uqs.cli.common.concepts import LatestTargetArg, TargetArg, target_arg
+from uqs.cli.common.concepts import LatestTargetArg
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, Effect, ReadOnly, dry_run_note, marked
 from uqs.cli.common.shared import _die, app, console, log
@@ -42,7 +43,7 @@ from uqs.cli.common.target_confirm import (
     root_command,
 )
 from uqs.cli.data import hdb_scope
-from uqs.deploy import control, inspection, target_changelog, target_changes, target_file
+from uqs.deploy import control, inspection, target_changelog, target_changes
 from uqs.deploy.config import DeployError
 from uqs.paths import UqsError, UqsUsageError, repo_root
 
@@ -59,9 +60,6 @@ _ACCOUNT = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 _LABEL = re.compile(r"([A-Za-z0-9_.-]+)=(.*)", re.S)
 Name = LatestTargetArg
 
-
-#: `target rename OLD NEW`'s OLD: a target there is.
-_OldTarget = target_arg("The target to rename")
 
 Reach = Annotated[
     bool,
@@ -113,12 +111,36 @@ def _done(result: target_changes.Result, said: str, dry_run: bool) -> None:
         console.print(f"[green]✓[/] {said} in {result.path} (change {number}, `uqs target log`)")
 
 
-def _change(run: Callable[[], target_changes.Result], said: str, dry_run: bool) -> None:
+ChangeJson = json_opt(
+    '{"target", "path", "changed", "diff", "dry_run", "ok"} - changed false when there was '
+    "nothing to change"
+)
+
+
+def document(name: str, result: target_changes.Result, dry_run: bool) -> dict:
+    """A target change as --json prints it: one document for every verb that edits the file."""
+    entry = result.entry
+    return {"target": name or (entry or {}).get("target"), "path": result.path,
+            "changed": entry is not None, "diff": entry["diff"] if entry else None,
+            "dry_run": dry_run, "ok": True}  # fmt: skip
+
+
+def _change(
+    run: Callable[[], target_changes.Result],
+    said: str,
+    dry_run: bool,
+    as_json: bool = False,
+    name: str = "",
+) -> None:
     try:
-        result = run()
+        with console.capture() if as_json else contextlib.nullcontext():  # --reach's line
+            result = run()
     except (DeployError, UqsError) as exc:
         _die(UqsError(str(exc)))
-    _done(result, said, dry_run)
+    if as_json:
+        emit(document(name, result, dry_run))
+    else:
+        _done(result, said, dry_run)
 
 
 def _labels(label: list[str] | None) -> dict[str, str]:
@@ -156,6 +178,7 @@ def add(
     ] = None,
     reach: Reach = False,
     dry_run: DryRun = False,
+    as_json: ChangeJson = False,
 ) -> None:
     """Declare a server: its ssh destination and deployment root, nothing else.
 
@@ -179,95 +202,11 @@ def add(
         ),
         f"target {name} added",
         dry_run,
+        as_json,
+        name,
     )  # fmt: skip
-    if not dry_run:
+    if not dry_run and not as_json:
         console.print(f"  try: uqs --target {name} status")
-
-
-_PAIR = re.compile(r"([a-z_][a-z0-9_]*(?:\.[A-Za-z0-9_.-]+)?)=(.*)", re.S)
-_KEY = re.compile(r"[a-z_][a-z0-9_]*(?:\.[A-Za-z0-9_.-]+)?")
-
-
-@target_app.command("set", cls=ChangesState)
-def set_(
-    name: TargetArg,
-    pairs: Annotated[
-        list[str],
-        typer.Argument(
-            metavar="KEY=VALUE...",
-            help="Settings, spelt as in the file: ssh=deploy@prod connect_timeout=20 "
-            'launch_mode=source labels.tier=uat live_check=\'["a", "b"]\'. A VALUE is '
-            'read as TOML when it is one (20, true, [..], "quoted"), else as text',
-            show_default=False,
-        ),
-    ],
-    reach: Reach = False,
-    dry_run: DryRun = False,
-) -> None:
-    """Change settings of one target in place.
-
-    Any key the file accepts,
-    including launch_mode, launch_python, launch_env_file, connect_timeout
-    and environment. The rest of the file, comments included, is untouched."""
-    changes: dict[str, object] = {}
-    for pair in pairs:
-        m = _PAIR.fullmatch(pair)
-        if m is None:
-            _die(UqsError(f"{pair!r}: give KEY=VALUE, the key as the file spells it"))
-        if m.group(1) in changes:
-            _die(UqsError(f"{m.group(1)} is given twice: give each key once"))
-        changes[m.group(1)] = target_file.parse_value(m.group(2))
-    _change(
-        lambda: target_changes.set_keys(
-            repo_root(), name, changes, _command("set", name, *pairs),
-            check=_reach if reach else None, dry_run=dry_run,
-        ),
-        f"target {name} set {', '.join(changes)}",
-        dry_run,
-    )  # fmt: skip
-
-
-@target_app.command("unset", cls=ChangesState)
-def unset(
-    name: TargetArg,
-    keys: Annotated[
-        list[str],
-        typer.Argument(metavar="KEY...", help="Settings to remove: launch_python labels.tier"),
-    ],
-    dry_run: DryRun = False,
-) -> None:
-    """Remove settings from one target.
-
-    The target then takes the layer beneath's
-    value ([defaults], its environment) or push's default."""
-    for key in keys:
-        if not _KEY.fullmatch(key):
-            _die(UqsError(f"{key!r} is not a key as the file spells it"))
-    changes = dict.fromkeys(keys, target_file.UNSET)
-    _change(
-        lambda: target_changes.set_keys(
-            repo_root(), name, changes, _command("unset", name, *keys),
-            kind="unset", dry_run=dry_run,
-        ),
-        f"target {name} unset {', '.join(keys)}",
-        dry_run,
-    )  # fmt: skip
-
-
-@target_app.command("rename", cls=ChangesState)
-def rename(
-    old: _OldTarget,
-    new: Annotated[str, typer.Argument(metavar="NEW", help="Its new name")],
-    dry_run: DryRun = False,
-) -> None:
-    """Rename a target in place; `uqs deploy history NEW` then shows its deployments."""
-    _change(
-        lambda: target_changes.rename(
-            repo_root(), old, new, _command("rename", old, new), dry_run=dry_run
-        ),
-        f"target {old} renamed {new}",
-        dry_run,
-    )
 
 
 CheckJson = json_opt('{"ok": true, "target", "ssh", "dest", "remote_user", "release"}')

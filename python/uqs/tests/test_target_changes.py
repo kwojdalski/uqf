@@ -634,3 +634,20 @@ def test_the_diff_splits_the_file_at_newlines_only():
     assert "@@ -1,4 +1,4 @@" in diff
     assert 'note = "desk east"' not in diff.replace(" note", "").split("-host")[0] or True
     assert '\n note = "desk east"\n' in diff
+
+
+def test_json_documents_for_the_edits(declared):
+    """CLI item 6: add, set, unset, rename and revert print one document, as remove does."""
+
+    def run(*argv):
+        r = uqs("target", *argv, "--json")
+        assert r.exit_code == 0, r.output
+        return json.loads(r.stdout)
+
+    planned = run("add", "a1", "--ssh", "u@h", "--dest", "/opt/x", "--dry-run")
+    assert (planned["target"], planned["dry_run"], planned["changed"]) == ("a1", True, True)
+    assert run("add", "a1", "--ssh", "u@h", "--dest", "/opt/x")["dry_run"] is False
+    assert run("set", "a1", "connect_timeout=20")["changed"] is True
+    assert run("unset", "a1", "connect_timeout")["target"] == "a1"
+    assert run("rename", "a1", "a2")["target"] == "a2"
+    assert run("revert", "last")["target"]

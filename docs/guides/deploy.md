@@ -188,7 +188,7 @@ check.
 
 ```bash
 uqs deploy rollback prod-a --dry-run
-uqs deploy rollback prod-a
+uqs deploy rollback prod-a      # asks first; --yes does not
 ```
 
 This returns the server to the release the current one replaced, or to
