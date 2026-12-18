@@ -194,3 +194,13 @@ system "l scripts/jobs/attached_lib.q";
     .qetl.io.use_calendar "";
     .qunit.assertEquals[r;2;"both rows written"];
     .qunit.assertEquals[0<count each key each .Q.par[.qt.qetl.attached_forced.root;;`deals] each 2026.11.05 2026.11.06;11b;"one partition each: the 17:30 row is the next native day's"]};
+
+/ --- null and infinite times (hunt 1218 P1) ------------------------------------
+
+.qt.qetl.attached_forced.test_a_null_or_infinite_time_is_refused_before_anything_is_written:{[t]
+    m:.qt.qetl.attached_forced.manager[];
+    w:m[`write] `deals;
+    .qunit.assertThrows[w;.qt.qetl.attached_forced.rows enlist 0Np;"*null time*";"a null time"];
+    .qunit.assertThrows[w;.qt.qetl.attached_forced.rows 2026.09.10D08:00:00.000000000,-0Wp;"*infinite time*";"a -0Wp time"];
+    .qunit.assertEquals[.qt.qetl.attached_forced.calls;();"the writer was never called"];
+    .qunit.assertEquals[key .qt.qetl.attached_forced.root;`symbol$();"and the HDB root holds nothing"]};

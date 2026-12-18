@@ -320,6 +320,22 @@
         ({[n;c] string[c],": partition ",n[c],", batch has a row of another type"}[native] each nested),
         {string[x],": batch only"} each extra}
 
+/ Private: refuse times no date partition can hold: infinite ones, judged on the times, not their dates
+/ (PeachQ casts 0Wp to a date in 2292, not 0Wd, #3260 TIME-7), and null ones. The HDB writer and the
+/ --any-writer manager (scoped_check_date) both call it.
+/ @param target the table
+/ @param times the rows' times
+/ @return the times
+/ @throws error naming the table when a time is infinite or null
+/ @private
+.qetl.io.require_real_times:{[target;times]
+    if[any times in 0W -0Wp;
+        '"hdb: ",string[target]," has rows with an infinite time (0Wp or -0Wp) - no date partition can hold them;",
+         " give those rows a real time, or drop them, before the write"];
+    if[any null times;
+        '"hdb: ",string[target]," has rows with a null time - no partition to put them in"];
+    times}
+
 / Private: the batch with the plant's `time` column, refused when it cannot
 / be partitioned, would land in the tickerplant's dates, or would land in a
 / date end of day has not yet handed over (io_hdb_eod.q), or would hold a
@@ -336,13 +352,8 @@
     if[not any (tc;partition_column) in cols batch;
         '"hdb: ",string[target],"'s batch has neither time nor ",string[partition_column]," to partition by"];
     data:$[tc in cols batch; batch; tc xcols ![batch;();0b;enlist[tc]!enlist partition_column]];  / not a query: drops a column from the batch being written
-    / judged on the times, not their dates: PeachQ casts 0Wp to a date in 2292, not 0Wd (#3260 TIME-7)
-    if[any (data tc) in 0W -0Wp;
-        '"hdb: ",string[target]," has rows with an infinite time (0Wp or -0Wp) - no date partition can hold them;",
-         " give those rows a real time, or drop them, before the write"];
+    .qetl.io.require_real_times[target;data tc];
     days:.qetl.io.days_of[root;data tc];
-    if[any null days;
-        '"hdb: ",string[target]," has rows with a null time - no partition to put them in"];
     .qetl.io.require_handed_over[root;target;distinct days];
     data}
 
