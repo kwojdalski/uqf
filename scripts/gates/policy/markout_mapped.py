@@ -286,10 +286,19 @@ def _selects(rel: str, text: str, table: str) -> list[str]:
         if line[:1] not in ("", " ", "\t"):
             d = _DEFINES.match(line)
             params = [p.strip() for p in d.group(1).split(";")] if d else []
-        for m in from_.finditer(line):
+        hits = [(m, _statement(lines, i, m.end())) for m in from_.finditer(line)]
+        # `select ... from` with the table on the continuation line: q joins the two (D8)
+        nxt = lines[i + 1][1] if i + 1 < len(lines) else ""
+        if nxt[:1] in (" ", "\t") and nxt.strip():
+            head = line.rstrip()
+            lead = len(nxt) - len(nxt.lstrip())
+            for m in from_.finditer(head + " " + nxt.lstrip()):
+                if m.start() < len(head) < m.end():
+                    hits.append((m, _statement(lines, i + 1, m.end() - len(head) - 1 + lead)))
+        for m, stmt in hits:
             if table in params and m.group(0).split()[-1] == table:
                 continue  # the function's own argument of that name: a table in memory
-            items = _where_items(_statement(lines, i, m.end()))
+            items = _where_items(stmt)
             lists_dates = bool(_LISTS_DATES.search(line[: m.start()]))
             if items is None:
                 in_string = bare[i][m.start() : m.end()] != line[m.start() : m.end()]
@@ -328,8 +337,10 @@ def _selects(rel: str, text: str, table: str) -> list[str]:
 
 
 _WINDOW_READ = re.compile(r"\blocal_read\b")
-_RAZED = re.compile(r"^\s*(\w+)\s*:\s*raze\b")
-_AJ = re.compile(r"\baj0?\s*\[[^\]]*;\s*(\w+)\s*\]")
+# a name assigned a raze anywhere in a line, and an as-of join (aj, aj0, ajf, ajf0) whose last
+# argument is a bare name or a raze itself (D9)
+_RAZED = re.compile(r"\b(\w+)\s*:\s*raze\b")
+_AJ = re.compile(r"\baj(?:f?0?)\s*\[[^\]]*;\s*(?:(\w+)\s*\]|(raze)\b)")
 _REMEDY = (
     "run the .qetl.mapped search where the partitions are mapped: through "
     ".qetl.source.hdb_call locally, or on the HDB over IPC"
@@ -341,7 +352,7 @@ def _whole_window(rel: str, text: str) -> list[str]:
     table `raze`d across partitions (#3553)."""
     found: list[str] = []
     lines = code(text)
-    razed = {m.group(1) for _, ln in lines if (m := _RAZED.match(ln))}
+    razed = {m.group(1) for _, ln in lines for m in _RAZED.finditer(ln)}
     for n, line in lines:
         if _WINDOW_READ.search(line):
             found.append(
@@ -349,9 +360,10 @@ def _whole_window(rel: str, text: str) -> list[str]:
                 f"decoded into the heap - {_REMEDY}"
             )
         for m in _AJ.finditer(line):
-            if m.group(1) in razed:
+            if m.group(2) or m.group(1) in razed:
                 found.append(
-                    f"{rel}:{n}: aj over `{m.group(1)}`, built by raze across partitions - "
+                    f"{rel}:{n}: aj over `{m.group(1) or 'raze ...'}`, built by raze across "
+                    "partitions - "
                     f"the candidates are copied into the heap: {_REMEDY}"
                 )
     return found

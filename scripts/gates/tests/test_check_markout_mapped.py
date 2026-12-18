@@ -193,6 +193,13 @@ def test_a_date_joined_to_another_constraint_by_name_is_refused(tmp_path, q):
     assert len(out) == 1 and "only the date may constrain it" in out[0], out
 
 
+def test_a_select_whose_table_is_on_the_continuation_line_is_judged(tmp_path):
+    """D8: q joins `select bid,ask from` and the next line, so the table is still selected."""
+    text = ".x.f:{[d;s]\n    select bid,ask from\n        market_data where date=d, sym in s}\n"
+    out = _problems(tmp_path, text)
+    assert len(out) == 1 and "only the date may constrain it" in out[0], out
+
+
 def test_a_select_with_no_where_is_refused(tmp_path):
     out = _problems(tmp_path, ".x.b:{[] select from market_data};\n")
     assert len(out) == 1 and "no `where`" in out[0], out
@@ -334,6 +341,20 @@ def test_aj_over_a_table_razed_across_partitions_is_refused(tmp_path):
     text = ".x.f:{[p;ds]\n    c:raze {[d] select from t} each ds;\n    aj[`sym`time;p;c]}\n"
     out = _problems(tmp_path, text)
     assert len(out) == 1 and "raze across partitions" in out[0]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        ".x.f:{[p;ps] aj[`sym`time;p;raze ps]}\n",
+        ".x.f:{[p;ps] {b:raze ps; aj[`sym`time;p;b]}[]}\n",
+        ".x.f:{[p;ps] b:raze ps; ajf[`sym`time;p;b]}\n",
+    ],
+)
+def test_a_raze_inline_or_a_wider_aj_is_refused_too(tmp_path, text):
+    """D9: only `x:raze` at the start of a line, and aj/aj0 with a bare name, were seen."""
+    out = _problems(tmp_path, text)
+    assert len(out) == 1 and "raze across partitions" in out[0], out
 
 
 def test_aj_over_a_table_not_razed_is_not_refused(tmp_path):
