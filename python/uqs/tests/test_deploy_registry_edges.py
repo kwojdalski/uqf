@@ -340,3 +340,21 @@ def test_a_runtime_current_names_is_kept_however_its_dest_was_spelled(tmp_path, 
     assert listing["releases"][0]["runtimes"] == [f"torq/{SHA}"]
     assert listing["runtime_bytes"] == {f"torq/{SHA}": 10}
     assert prune.decide(listing, keep=1)["runtimes"]["removed"] == []
+
+
+def test_a_push_to_another_qualified_host_does_not_take_the_bare_hosts_target(root):
+    """DP1: `deploy@db1.eu` is not the declared `db1`; it is registered as itself."""
+    _declare(root, '[targets.db1]\nssh = "db1"\ndest = "/srv/uqf"\n')
+    history.record(
+        root, _cfg(ssh="deploy@db1.eu", dest="/srv/uqf"), _Deployed(), say=lambda _: None
+    )
+    assert history.read(root)[-1]["target"] != "db1"
+    assert history.latest(root, "db1") is None
+
+
+def test_a_server_is_found_in_history_whatever_its_login_or_case(root):
+    """DP5: host names are case-insensitive (#726); the login is not part of the machine."""
+    history.record_adopted(root, "prod", "prod.example", "/srv/uqf", None, "adopted-1")
+    for server in ("prod.example", "deploy@prod.example", "PROD.example"):
+        found = history.latest(root, server)
+        assert found is not None and found["release"] == "adopted-1", server

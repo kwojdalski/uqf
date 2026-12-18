@@ -267,3 +267,32 @@ def test_open_handles_never_exceed_the_budget_and_the_extra_call_is_503():
     assert peak == KolaGateway.MAX_OPEN
     assert len(refused) == 40 - KolaGateway.MAX_OPEN
     assert "connection budget" in str(refused[0])
+
+
+def test_idle_handles_of_the_gateway_and_its_data_client_stay_inside_the_budget():
+    """FE2: a burst of calls, then a burst of browses, left two idle pools of MAX_IDLE open."""
+    barrier = threading.Barrier(KolaGateway.MAX_OPEN)
+
+    class Meeting(FakeConnection):
+        def sync(self, program: str, *args: Any) -> Any:
+            barrier.wait(5)
+            return {"rows": None, "cap": 1} if program == ".uqf.browse" else 1
+
+    made: list[Meeting] = []
+
+    def connect() -> Meeting:
+        made.append(Meeting(len(made)))
+        return made[-1]
+
+    gw = KolaGateway(Settings(data_user="browser", data_passwd="browser"), connect=connect)
+
+    def burst(work) -> None:
+        threads = [threading.Thread(target=work) for _ in range(KolaGateway.MAX_OPEN)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+    burst(lambda: gw.call("1"))
+    burst(lambda: gw.browse("t", [], [], [], 1, ["rdb"]))
+    assert sum(not c.closed for c in made) <= KolaGateway.MAX_OPEN

@@ -51,8 +51,12 @@ def name_of(key: Key) -> str:
     return ".".join(key)
 
 
+#: One key part of a header: a quoted one may hold dots (`"db1.eu"`), a bare one may not.
+_PART = re.compile(r"""\s*("[^"]*"|'[^']*'|[^.\s"'][^."']*?)\s*(?:\.|$)""")
+
+
 def _path(header: str) -> Key:
-    return tuple(p.strip().strip('"').strip("'") for p in header.split("."))
+    return tuple(m.group(1).strip().strip('"').strip("'") for m in _PART.finditer(header))
 
 
 @dataclass(frozen=True)

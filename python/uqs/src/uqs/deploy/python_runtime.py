@@ -283,7 +283,9 @@ def fetch(python: str, arch: str, runner: Runner = subprocess.run) -> Path:
     found = []
     for d in root.iterdir() if root.is_dir() else ():
         m = UV_KEY.fullmatch(d.name)
-        if m and not d.is_symlink() and f"{m[1]}.{m[2]}" == python and m[5] == arch:
+        # linux-gnu only: the server's runtime, not the CPython of the machine building it
+        ours = m and (m[4], m[5], m[6]) == ("linux", arch, "gnu")
+        if ours and not d.is_symlink() and f"{m[1]}.{m[2]}" == python:
             found.append((int(m[3]), d))
     if not found:
         raise ReleaseError("runtime", f"uv installed {key}, and {root} holds no such directory")

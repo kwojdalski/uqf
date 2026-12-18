@@ -197,7 +197,7 @@ def _record_path(path: Path, backup_dir: Path) -> Path:
     """The shared separator record for the sort.csv at `path`: one file beside the
     attachments' folders (backups sit at <root>/<name>/backups), so every
     attachment on that file reads and writes the same one (#3516)."""
-    key = hashlib.sha256(str(path).encode(*_CODEC)).hexdigest()[:16]
+    key = hashlib.sha256(str(path.resolve()).encode(*_CODEC)).hexdigest()[:16]
     return backup_dir.parent.parent / "sort_separators" / f"{key}.json"
 
 

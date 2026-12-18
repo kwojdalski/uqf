@@ -46,7 +46,9 @@ UNUSUAL = [
 class Recorder:
     """A runner that records each call and answers with `result`."""
 
-    def __init__(self, returncode: int = 0, stdout: str = "", stderr: str = "") -> None:
+    def __init__(
+        self, returncode: int = 0, stdout: str | bytes = "", stderr: str | bytes = ""
+    ) -> None:
         self.calls: list[tuple[list[str], dict]] = []
         self.result = (returncode, stdout, stderr)
 
@@ -67,7 +69,6 @@ class Loopback(Recorder):
             ["/bin/sh", "-c", argv[-1]],
             input=kwargs["input"],
             capture_output=True,
-            text=True,
             timeout=kwargs["timeout"],
             check=False,
         )
@@ -219,7 +220,7 @@ def test_ssh_is_one_batch_mode_call_to_the_registered_host(served):
     assert argv[:5] == ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
     assert argv[5] == "ops@box"
     assert len(argv) == 7
-    assert kwargs["input"] == Path(remote_helper.__file__).read_text()
+    assert kwargs["input"] == Path(remote_helper.__file__).read_bytes()
     assert kwargs["timeout"] == remote_files.TIMEOUT
 
 
@@ -547,3 +548,22 @@ def test_deletion_timeout_is_audited_as_unknown_and_not_retried(served):
     (row,) = client.get("/activity", params={"action": "files.delete"}).json()["events"]
     assert row["outcome"] == "unknown"
     assert len(calls) == 1
+
+
+def test_helper_output_that_is_not_utf8_is_the_helpers_failure_not_a_500(served):
+    """FE1: a login profile printed a Latin-1 byte; the delete RAN, so its outcome is uncertain."""
+    client = _client(Recorder(1, stdout=b"caf\xe9\n", stderr=b"warn \xff"))
+    response = client.request(
+        "DELETE",
+        "/services/box/files",
+        json={"paths": ["shared/config/sources.csv"], "confirmed": True},
+    )
+    assert response.status_code == 504, response.text
+    assert response.json()["error"] == "DeleteOutcomeUncertain"
+
+
+def test_browse_and_delete_stay_inside_the_browsers_wait_for_a_short_gateway_timeout():
+    """FE3: the browser waits timeout + 15 s; ssh must be killed before it gives up."""
+    settings = Settings(enable_writes=True, write_token=TOKEN, timeout=3)
+    assert remote_files._budget(settings) == settings.lifecycle_timeout < remote_files.TIMEOUT
+    assert remote_files._budget(Settings()) == remote_files.TIMEOUT

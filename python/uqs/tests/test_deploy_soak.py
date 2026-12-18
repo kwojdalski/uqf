@@ -38,10 +38,11 @@ def _record(
     failed: int = 0,
     sep: str = "T",
     failed_at: float | None = None,
+    pid: int = 1,
 ) -> None:
     status = tmp_path / "uqs" / "status"
     status.mkdir(parents=True, exist_ok=True)
-    body = {"job": proc, "process": proc, "pid": 1, "at": _at(at, sep), "ok": 7, "failed": failed,
+    body = {"job": proc, "process": proc, "pid": pid, "at": _at(at, sep), "ok": 7, "failed": failed,
             "failing": failing, "last_error": "type" if failed else "",
             "last_failure_at": "" if failed_at is None else _q_stamp(failed_at)}  # fmt: skip
     (status / f"stream_health_{proc}.txt").write_text(json.dumps(body))
@@ -103,3 +104,11 @@ def test_only_started_streaming_jobs_are_judged(tmp_path):
     """Infrastructure has no batches and a bounded worker never starts."""
     _record(tmp_path, FEED, SINCE + 5)
     assert set(_soak(tmp_path, FEED, "rdb1", "gateway1", WORKER)) == {FEED}
+
+
+def test_a_job_whose_writer_died_after_its_beat_is_no_beat(tmp_path):
+    """DP6: the record is believed only while the pid that wrote it runs."""
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    _record(tmp_path, FEED, SINCE + 5, pid=gone.pid)
+    assert _soak(tmp_path, FEED)[FEED]["verdict"] == "no beat"

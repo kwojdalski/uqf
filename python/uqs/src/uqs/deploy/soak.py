@@ -19,7 +19,8 @@ from uqs.deploy.server import Server
 #: with a `D` for the `T` on PeachQ, and fromisoformat takes either (#2392).
 #: `failing` is only "a batch failed since the previous beat", so a job is
 #: also failing when its `last_failure_at` (`string .z.p`, dotted:
-#: `2026.11.09D14:57:46.381332562`) falls inside the soak (#2474).
+#: `2026.11.09D14:57:46.381332562`) falls inside the soak (#2474). A record whose
+#: writer no longer runs is no beat: the job died after its last one (#3322).
 SOAK_PY = r"""
 import json, sys
 from datetime import UTC, datetime
@@ -40,6 +41,8 @@ def epoch(text):
 def verdict(r):
     if r is None:
         return "no beat", "it wrote no stream_health record"
+    if not stream_health.running(r):
+        return "no beat", f"the process that wrote its record (pid {r.get('pid')}) is not running"
     if epoch(str(r.get("at", ""))) < since:
         return "no beat", f"its last record is from {r['at']}, before the soak"
     failed_at = str(r.get("last_failure_at") or "")
