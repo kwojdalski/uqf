@@ -630,3 +630,12 @@ def test_environment_tables_survive_the_formatter_untouched():
         [panache, "format", "--check", str(page)], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_q_facts_renders_an_empty_dict_fact_as_a_str_map():
+    """T28: no list value to say tuple, so it is dict[str, str], not dict[str, tuple]."""
+    q_facts = derive.load("q_facts")
+    path = next(p for p, (_, names) in q_facts.MODULES.items() if "SOURCE_TRANSPORTS" in names)
+    names = q_facts.MODULES[path][1]
+    facts = {n: "" for n in names} | {"SOURCE_TRANSPORTS": {}}
+    assert "SOURCE_TRANSPORTS: dict[str, str] = {}" in q_facts.render(facts, path)
