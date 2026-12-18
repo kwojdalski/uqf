@@ -664,3 +664,19 @@ def test_target_yes_goes_before_a_double_dash(server, monkeypatch):
     argv = ["job", "remove", "--", "fx_rates"]
     target_cli.forward("uat", True, argv, interactive=False)
     assert sent == [["job", "remove", "--yes", "--", "fx_rates"]]
+
+
+def test_a_server_found_through_a_declared_targets_history_keeps_its_launch_settings(server):
+    """DP4: `--target HOST` for an adopted source-mode release was reached as a pushed one."""
+    root = Path(".")
+    declared = targets.declaration_path(root)
+    declared.write_text(
+        declared.read_text() + '\n[targets.src]\nssh = "svc@src.example"\ndest = "/opt/src"\n'
+        'launch_mode = "source"\nlaunch_python = "/opt/py/bin/python"\n'
+        'launch_env_file = "/opt/src/env"\nconnect_timeout = 30\n'
+    )
+    history.record_adopted(root, "src", "svc@src.example", "/opt/src", None, "adopted-1")
+    r = control.remote_for("src.example", root)
+    assert (r.name, r.launch_mode, r.launch_python, r.connect_timeout) == (
+        "src", "source", "/opt/py/bin/python", 30,
+    )  # fmt: skip

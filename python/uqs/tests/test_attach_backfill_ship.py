@@ -314,3 +314,54 @@ def test_the_rsync_remote_path_is_quoted_for_the_remote_shell(tmp_path):
 
     backfill_ship.copy(ship_writer.Ship("h", "/r"), tmp_path, "/r;touch x/state/ship", runner)
     assert calls[1][-1] == "h:'/r;touch x/state/ship'/"
+
+
+def _kept_run(state, name, **fields):
+    run = state / "ship" / name
+    (run / "spool").mkdir(parents=True)
+    (run / "spool" / "w1.msg").write_bytes(b"x")
+    if fields:
+        ship_state.write(run, **fields)
+    return run
+
+
+def test_a_spool_from_an_interrupted_extract_is_pending(tmp_path):
+    """AT2: stage.json is written before the extractor runs, so a kill leaves it findable."""
+    run = _kept_run(tmp_path, "r1", worker="w", writer="h:/r", stage="extracting")
+    assert ship_state.pending(tmp_path, "w", "h:/r") == [run]
+
+
+def test_a_pending_spool_is_found_whatever_the_writer_trailing_slash(tmp_path):
+    """AT3: ship_writer.parse strips a trailing `/`, so `h:/r/` and `h:/r` are one remote."""
+    run = _kept_run(tmp_path, "r1", worker="w", writer="h:/r", stage="spooled")
+    assert ship_state.pending(tmp_path, "w", "h:/r/") == [run]
+
+
+def test_a_remote_line_that_is_not_json_is_the_no_report_refusal():
+    """AT5: an error text starting with `{` is not the report."""
+
+    def runner(argv, **_):
+        return subprocess.CompletedProcess(argv, 1, "{error: contract 1a not approved}\n", "")
+
+    with pytest.raises(UqsError, match="printed no report"):
+        backfill_ship.run_import(ship_writer.Ship("u@h", "/r"), "c", "a", "/r/s", runner)
+
+
+def test_a_refused_resumed_batch_is_signalled_before_an_unreloaded_one(
+    world,  # noqa: F811
+    monkeypatch,
+):
+    """AT7: with nothing new to ship, the first non-zero resumed code is the exit."""
+    state = state_dir_of(world.paths, "pb-uat")
+    for name in ("r1", "r2"):
+        _kept_run(state, name, worker=WORKER, writer=WRITER, stage="spooled", remote_spool="/x")
+    codes = iter([1, 3])
+    monkeypatch.setattr(backfill_ship, "deliver", lambda *a, **k: ({}, next(codes)))
+    monkeypatch.setattr(
+        backfill_ship.receiver_contract, "export", lambda *a: type("C", (), {"identity": "c"})
+    )
+    monkeypatch.setattr(backfill_ship.backfill_owner, "refuse_while_active", lambda *a, **k: None)
+    monkeypatch.setattr(backfill_ship.backfill_remote, "launch_remote", lambda *a, **k: (None, {}))
+    monkeypatch.setattr(backfill_ship.backfill_run, "follow", lambda launched: (0, {}))
+    _report, code = _ship(world, None)
+    assert code == 1
