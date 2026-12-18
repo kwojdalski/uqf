@@ -749,8 +749,12 @@
     / and, only for a snapshot that was published, the day it saw end (#1072, #1307)
     {[dt;j] .qetl.job.stream.serial.run[j;.qetl.job.stream.carry_end_of_day;(dt;j)]}[dt] each cs;
     js:.qetl.job.stream.running where {[j] `on_endofday in key .qetl.job.stream.def j} each .qetl.job.stream.running;
-    ok:{[dt;j] @[{[dt;j] .qetl.job.stream.serial.run[j;.qetl.job.stream.def[j]`on_endofday;enlist dt]; 1b}[dt];j;
-        {[dt;j;e] .qetl.log.ch.err[`lifecycle;"on_endofday failed";(enlist[`job]!enlist j),`date`error!(dt;e)]; 0b}[dt;j]]}[dt] each js;
+    / a job mid-unit only DEFERS its on_endofday (serial.run returns ()): it has not ended the day, so it is not ok, and its marker
+    / stays where a restart replays the day - it moves only once the deferred call has run (a failure of it is in serial.failures)
+    ok:{[dt;j] busy:j in .qetl.job.stream.serial.busy;
+        ran:@[{[dt;j] .qetl.job.stream.serial.run[j;.qetl.job.stream.def[j]`on_endofday;enlist dt]; 1b}[dt];j;
+        {[dt;j;e] .qetl.log.ch.err[`lifecycle;"on_endofday failed";(enlist[`job]!enlist j),`date`error!(dt;e)]; 0b}[dt;j]];
+        ran and not busy}[dt] each js;
     / a job that restores from its output has closed the day: it now runs on the
     / next. One whose on_endofday threw keeps the day, so a restart replays it (#2854)
     rs:.qetl.job.stream.running where .qetl.job.stream.restores each .qetl.job.stream.running;
