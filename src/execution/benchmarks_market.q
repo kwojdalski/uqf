@@ -133,10 +133,12 @@
     tape_key:.qf.exec.bench_group_key (tape`sym;tape_bucket);
     t_key:.qf.exec.bench_group_key (t`sym;t_bucket);
     v:.qf.exec.bench_group_vwap[tape_key;tape;t_key];
-    / A trade after a tape whose volume ends exactly on a bucket boundary
-    / falls in a bucket with no prints yet: the one in progress is then the
-    / last that has any, so it is judged against that one.
-    earlier:.qf.exec.bench_group_vwap[tape_key;tape;.qf.exec.bench_group_key (t`sym;t_bucket-1)];
+    / A trade after a tape whose volume ends on a bucket boundary, or inside a print larger than a bucket, falls
+    / in a bucket with no prints yet: the last bucket that has any is then the one it is judged against.
+    last_bucket:0!select last_bucket:max tape_bucket by sym from ([] sym:tape`sym; tape_bucket:tape_bucket);
+    cap:.qf.exec.bench_lookup[last_bucket`sym;last_bucket`last_bucket;t`sym];
+    fallback:?[null cap;t_bucket;t_bucket&cap];
+    earlier:.qf.exec.bench_group_vwap[tape_key;tape;.qf.exec.bench_group_key (t`sym;fallback)];
     v:?[null v;earlier;v];
     .qf.exec.bench_finish[`bucket_vwap;t;?[null clock 1;0n;v]]};
 

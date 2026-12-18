@@ -186,6 +186,13 @@
     .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;enlist[`trades]!enlist tape;p];enlist 1.125;"the last bucket with prints"];
     .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;enlist[`trades]!enlist -1_tape;p];enlist 1.12;"a partial bucket reads what has traded"]};
 
+/ A print larger than a bucket leaves the buckets after it empty: a later trade reads the last bucket that has prints, not null.
+.qt.qf.exec.benchmarks_market.test_bucket_vwap_after_a_print_larger_than_a_bucket_reads_the_last_bucket_with_prints:{[t]
+    tape:.qt.qf.exec.benchmarks.tape[0 1;1.0 2.0;1 10f];
+    judged:.qt.qf.exec.benchmarks.trade[5;2f;1f;1];
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;enlist[`trades]!enlist tape;enlist[`bucket]!enlist 4f];enlist (1f+20f)%11f;"the last bucket with prints: (1*1+10*2)/11"];
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;enlist[`trades]!enlist tape;enlist[`bucket]!enlist 1f];enlist 2f;"a bucket of 1: the 10-lot's own bucket"]};
+
 / #3401 QUANT3-14: a timespan vector passed the type check and then threw a
 / bare 'type, where an atom outside the range is refused by name.
 .qt.qf.exec.benchmarks_market.test_a_timespan_vector_param_is_refused_by_name:{[t]
