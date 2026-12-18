@@ -77,9 +77,9 @@ deploy's `accept-*`/`allow-*`, attachment findings, ...).
   `dry run: nothing was changed. Run it again without --dry-run.`; `--yes`/`-y`
   on every command that asks; `--override NAME --reason TEXT` (or a generated
   `--skip-<id>`) is the only bypass. Commands that rewrite data in place
-  (`data check|alter|compress|migrate|replay|seed`, `target adopt`) are dry by
-  default and write only with `--apply`. Irreversible deletions ask (`[y/N]`; no
-  TTY means refuse and say "add --yes").
+  (`data check|alter|compress|migrate|replay|seed`) are dry by default and write
+  only with `--apply`. Irreversible deletions ask (`[y/N]`; no TTY means refuse
+  and say "add --yes").
 - **Exit codes:** 0 done (or nothing to do), 1 refused or declined, 2 usage, 3
   done in part, 4 stopped on request (`q_facts.STOP_EXIT_CODE`), 5 unknown
   outcome, 6 `--once` found nothing to do (`q_facts.ONCE_EXIT_NO_WORK`), 130

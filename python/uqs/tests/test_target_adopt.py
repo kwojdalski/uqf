@@ -86,7 +86,7 @@ def _has(said: str, *parts: str) -> bool:
 
 def test_a_dry_run_reports_source_mode_and_writes_nothing(server, tmp_path):
     before = _tree(tmp_path)
-    r = _adopt(server, "--launch-python", sys.executable)
+    r = _adopt(server, "--launch-python", sys.executable, "--dry-run")
     assert r.exit_code == 0, r.output
     assert _has(
         r.output,
@@ -97,14 +97,14 @@ def test_a_dry_run_reports_source_mode_and_writes_nothing(server, tmp_path):
         f"link {server}/current -> releases/adopted-",
         'launch_mode = "source"',
         f'launch_env_file = "{server}/current/output/uqs/setenv.sh"',
-        "dry run: nothing was changed. Run it again with --apply",
+        "dry run: nothing was changed. Run it again without --dry-run",
     )
     assert _tree(tmp_path) == before, "nothing written on the server or here"
     assert (tmp_path / "deploy_targets.toml").read_text() == DECLARED
 
 
 def test_apply_links_the_release_saves_the_target_and_it_then_runs(server, tmp_path):
-    r = _adopt(server, "--launch-python", sys.executable, "--apply", "--yes")
+    r = _adopt(server, "--launch-python", sys.executable, "--yes")
     assert r.exit_code == 0, r.output
     (release,) = (server / "releases").iterdir()
     assert release.name.startswith("adopted-")
@@ -143,7 +143,7 @@ def test_it_refuses_when_no_python_imports_uqfs_dependencies(server, tmp_path, l
     pkg = server / "python" / "uqs" / "src" / "uqs"
     (pkg / "cli.py").write_text("import a_dependency_nobody_installed\n")
     before = _tree(tmp_path)
-    r = _adopt(server, "--launch-python", sys.executable, "--apply", "--yes")
+    r = _adopt(server, "--launch-python", sys.executable, "--yes")
     said = r.output + "".join(logged)
     assert r.exit_code == 1
     assert _has(
@@ -162,7 +162,7 @@ def test_a_pushed_release_already_linked_is_saved_as_is(server, tmp_path):
     (release / ".venv" / "bin" / "uqs").chmod(0o755)
     (release / "deploy.env").write_text("")
     (server / "current").symlink_to(Path("releases") / release.name)
-    r = _adopt(server, "--apply")
+    r = _adopt(server)
     assert r.exit_code == 0, r.output
     assert _has(r.output, "launches as pushed")
     assert targets.read(Path("."))["lvc"] == {"ssh": "svc@lvc", "dest": str(server)}
@@ -180,7 +180,7 @@ def _pushed(release: Path) -> Path:
 def test_a_pushed_release_under_releases_without_current_is_linked_not_moved(server, tmp_path):
     """#2581: moving it broke its .venv's absolute shebangs."""
     release = _pushed(server / "releases" / "20261001T000000Z-abcdefabcdef")
-    r = _adopt(server, "--release-dir", str(release), "--apply", "--yes")
+    r = _adopt(server, "--release-dir", str(release), "--yes")
     assert r.exit_code == 0, r.output
     assert sorted(p.name for p in (server / "releases").iterdir()) == [release.name]
     assert (server / "current").readlink() == Path("releases") / release.name
@@ -190,7 +190,7 @@ def test_a_pushed_release_under_releases_without_current_is_linked_not_moved(ser
 def test_a_pushed_release_elsewhere_is_refused_rather_than_moved(server, tmp_path, logged):
     release = _pushed(tmp_path / "elsewhere")
     before = _tree(tmp_path)
-    r = _adopt(server, "--release-dir", str(release), "--apply", "--yes")
+    r = _adopt(server, "--release-dir", str(release), "--yes")
     assert r.exit_code == 1
     assert _has(r.output + "".join(logged), "is a pushed release, whose .venv would break")
     assert _tree(tmp_path) == before
@@ -198,7 +198,7 @@ def test_a_pushed_release_elsewhere_is_refused_rather_than_moved(server, tmp_pat
 
 def test_without_yes_it_asks_and_a_no_changes_nothing(server, tmp_path, logged, terminal):
     before = _tree(tmp_path)
-    r = _adopt(server, "--launch-python", sys.executable, "--apply", input="n\n")
+    r = _adopt(server, "--launch-python", sys.executable, input="n\n")
     assert r.exit_code == 1 and _has(r.output + "".join(logged), "nothing was changed")
     assert _tree(tmp_path) == before
 
@@ -232,14 +232,14 @@ def test_apply_onto_an_inspection_servers_ssh_and_dest_is_refused(
 
     monkeypatch.setattr(adopt, "apply", never)
     before = _tree(tmp_path)
-    r = _adopt(server, "--launch-python", sys.executable, "--apply", "--yes")
+    r = _adopt(server, "--launch-python", sys.executable, "--yes")
     assert r.exit_code == 1, r.output
     said = "".join(logged)
     assert "target prd is in inspection mode" in said
-    assert "`uqs target adopt --apply` is refused" in said
+    assert "`uqs target adopt` is refused" in said
     assert _tree(tmp_path) == before
     # the dry run still reports what the server holds
-    assert _adopt(server, "--launch-python", sys.executable).exit_code == 0
+    assert _adopt(server, "--launch-python", sys.executable, "--dry-run").exit_code == 0
 
 
 def test_apply_is_refused_while_a_deployment_holds_the_lock(server, tmp_path, logged):
@@ -247,7 +247,7 @@ def test_apply_is_refused_while_a_deployment_holds_the_lock(server, tmp_path, lo
     (server / "deploy.lock").mkdir()
     (server / "deploy.lock" / "owner").write_text("2026-10-08 push R by ops@h pid 9\n")
     before = _tree(server)
-    r = _adopt(server, "--launch-python", sys.executable, "--apply", "--yes")
+    r = _adopt(server, "--launch-python", sys.executable, "--yes")
     assert r.exit_code != 0
     assert _has("\n".join(logged) + r.output, "another deployment holds")
     assert _tree(server) == before, "nothing moved, and the lock is the push's still"
@@ -255,7 +255,7 @@ def test_apply_is_refused_while_a_deployment_holds_the_lock(server, tmp_path, lo
 
 def test_apply_leaves_a_pushs_staging_where_it_is_and_releases_its_own_lock(server):
     (server / "staging").mkdir()
-    r = _adopt(server, "--launch-python", sys.executable, "--apply", "--yes")
+    r = _adopt(server, "--launch-python", sys.executable, "--yes")
     assert r.exit_code == 0, r.output
     assert sorted(p.name for p in server.iterdir()) == ["current", "releases", "staging"]
 
@@ -263,12 +263,10 @@ def test_apply_leaves_a_pushs_staging_where_it_is_and_releases_its_own_lock(serv
 # ------------------------------------------------------------ --json (#3088 item 41)
 
 
-def test_json_without_yes_apply_is_refused_before_the_server_is_reached(
-    server, monkeypatch, terminal
-):
+def test_json_without_yes_is_refused_before_the_server_is_reached(server, monkeypatch, terminal):
     monkeypatch.setattr("sys.argv", ["uqs", "--json"])  # json_requested reads it
     before = _tree(server)
-    r = _adopt(server, "--launch-python", sys.executable, "--apply", "--json", input="y\n")
+    r = _adopt(server, "--launch-python", sys.executable, "--json", input="y\n")
     doc = json.loads(r.stdout)
     assert r.exit_code == 1 and doc["ok"] is False, r.output
     assert "--json cannot ask for confirmation: add --yes to adopt it" in doc["error"]
@@ -276,11 +274,11 @@ def test_json_without_yes_apply_is_refused_before_the_server_is_reached(
 
 
 def test_json_is_the_plan_then_what_was_adopted(server):
-    planned = _adopt(server, "--launch-python", sys.executable, "--json")
+    planned = _adopt(server, "--launch-python", sys.executable, "--dry-run", "--json")
     doc = json.loads(planned.stdout)
     assert planned.exit_code == 0 and doc["dry_run"] is True and doc["adopted"] is None
     assert doc["mode"] == "source" and doc["entry"]["ssh"] == "svc@lvc"
-    done = _adopt(server, "--launch-python", sys.executable, "--apply", "--yes", "--json")
+    done = _adopt(server, "--launch-python", sys.executable, "--yes", "--json")
     doc = json.loads(done.stdout)
     assert done.exit_code == 0 and doc["dry_run"] is False and doc["ok"] is True, done.output
     (release,) = (server / "releases").iterdir()

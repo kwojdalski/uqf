@@ -93,9 +93,11 @@ its previous release. `unset` removes a setting so the layer beneath applies.
   locks](../guides/hdb.md#starting-processes-without-locks).
 
 A command that rewrites data in place (`data check`, `data alter`,
-`data compress`, `data migrate`, `data replay`, `data sample`, `data seed`,
-`target adopt`) is a dry run by default. It writes only with `--apply`, which
-shows the plan and asks. `--yes`/`-y` answers that question.
+`data compress`, `data migrate`, `data replay`, `data sample`, `data seed`) is a
+dry run by default. It writes only with `--apply`, which shows the plan and
+asks. `--yes`/`-y` answers that question. Every other command that changes state
+writes by default and previews with `--dry-run`/`-n`: the `data` commands
+preview by default because they rewrite an HDB in place.
 
 Every deletion that cannot be undone asks first and takes `--yes`/`-y`: `clean`
 (the whole data directory, the HDB with it, unless `--match` narrows it),
@@ -287,8 +289,8 @@ a refusal and 2 for a usage error.
 something
 (`data check`/`alter`/`compress`/`migrate`/`replay`/`sample`/`seed --apply`,
 `deploy prune`, `deploy push` with a `keep`, `job attachment add`/`remove`,
-`job remove`, `job checkpoint remove`, `target remove`, `target adopt --apply`)
-is refused under `--json` unless you add `--yes`, even at a terminal. Nothing is
+`job remove`, `job checkpoint remove`, `target remove`, `target adopt`) is
+refused under `--json` unless you add `--yes`, even at a terminal. Nothing is
 changed.
 
 These rules hold for every document:

@@ -1354,11 +1354,11 @@ JSON_WITHOUT_YES = {
     "data alter": "test_hdb_alter_cli.py::test_json_without_yes_is_refused_and_writes_nothing",
     "data check": "test_hdb_alter_cli.py::test_json_without_yes_is_refused_and_writes_nothing",
     "data compress": "test_data_compress.py::test_json_cannot_ask",
-    "data migrate": "test_hdb_migrate.py::test_json_without_yes_apply_is_refused",
+    "data migrate": "test_hdb_migrate.py::test_json_without_yes_is_refused",
     "data replay": "test_replay.py::test_json_is_the_plan_and_without_yes_apply_is_refused",
     "data sym compact": "test_hdb_sym_cli.py::test_json_without_yes_is_refused_and_writes_nothing",
-    "data seed": "test_hdb_seed.py::test_json_without_yes_apply_is_refused",
-    "data sample": "test_hdb_sample.py::test_json_without_yes_apply_is_refused",
+    "data seed": "test_hdb_seed.py::test_json_without_yes_is_refused",
+    "data sample": "test_hdb_sample.py::test_json_without_yes_is_refused",
     "deploy prune": (
         "test_deploy_prune.py::test_json_without_yes_is_refused_before_the_server_is_reached"
     ),
@@ -1380,7 +1380,7 @@ JSON_WITHOUT_YES = {
         "test_target_changes.py::test_remove_json_without_yes_is_refused_and_writes_nothing"
     ),
     "target adopt": (
-        "test_target_adopt.py::test_json_without_yes_apply_is_refused_before_the_server_is_reached"
+        "test_target_adopt.py::test_json_without_yes_is_refused_before_the_server_is_reached"
     ),
 }
 

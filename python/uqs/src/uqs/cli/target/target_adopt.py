@@ -98,26 +98,19 @@ def adopt_(
             "its output/uqs/setenv.sh",
         ),
     ] = None,
-    do_it: Annotated[
-        bool,
-        typer.Option(
-            "--apply",
-            help="Make the changes, after asking - move and link on the server, save the "
-            "target; without it, a dry run that changes nothing on either side",
-        ),
-    ] = False,
-    yes: safety.ApplyYesOpt = False,
+    dry_run: safety.DryRunOpt = False,
+    yes: safety.YesOpt = False,
     as_json: AdoptJson = False,
 ) -> None:
     """Adopt a release copied onto a server by hand (scp, rsync).
 
     Says
     what the server holds, how it would launch uqs and the target it would
-    save. --apply links it as DEST/current, saves the target - checked by
+    save. Unless --dry-run, it asks, then links it as DEST/current, saves the target - checked by
     reaching it - and records it in `uqs deploy history`."""
     root = repo_root()
     try:
-        if do_it:  # before the server is reached
+        if not dry_run:  # before the server is reached
             safety.json_needs_yes(as_json, yes, "adopt it")
         declared = targets.read(root) if targets.declaration_path(root).is_file() else {}
         if name in declared:
@@ -149,21 +142,21 @@ def adopt_(
                         ("--launch-python", launch_python),
                         ("--launch-env-file", launch_env_file)):  # fmt: skip
         words += [flag, value] if value else []
-    command = _command("adopt", *words, "--apply")
+    command = _command("adopt", *words)
     try:
         # the target is checked whole before the server is touched
         target_changes.add(root, name, entry, command, kind=target_changelog.ADOPTED, dry_run=True)
     except DeployError as exc:
         _die(UqsError(str(exc)))
-    if not do_it:
+    if dry_run:
         if as_json:
             return emit(_document(name, r, survey, entry, dry_run=True))
-        console.print(dry_run_note("with --apply to adopt it"))
+        console.print(dry_run_note())
         return
     try:
         # #2231: the server is matched by its ssh and dest as well as by name, so
         # adopting an inspection-only server under a new name is refused too
-        inspection.refuse(root, "`uqs target adopt --apply`", name=name, ssh=ssh, dest=dest)
+        inspection.refuse(root, "`uqs target adopt`", name=name, ssh=ssh, dest=dest)
     except UqsError as exc:
         _die(exc)
     changes = adopt.server_changes(survey)
