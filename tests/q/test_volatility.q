@@ -286,6 +286,8 @@
     .qunit.assertThrows[{[x] .qf.mkt.vol_annualise[0.001;x;365D]};00:15;"vol_annualise: window and year must be positive timespans";"a minute window"];
     .qunit.assertThrows[{[x] .qf.mkt.vol_annualise[0.001;x;365D]};15;"vol_annualise: window and year must be positive timespans";"a long window"];
     .qunit.assertThrows[{[x] .qf.mkt.vol_annualise[0.001;0D00:15;x]};365;"vol_annualise: window and year must be positive timespans";"a long year"];
+    .qunit.assertThrows[{[x] .qf.mkt.vol_annualise[0.001;x;365D]};0Wn;"vol_annualise: window and year must be positive timespans";"an infinite window scaled to nothing"];
+    .qunit.assertThrows[{[x] .qf.mkt.vol_measure[`rv;([] time:2026.09.17D10:00:00.000000000+0D00:00:01*til 5;mid:100 101 100 101 100f);enlist[`step]!enlist x]};0Wn;"vol_rv: param step must be finite";"an infinite step is refused by name"];
     .qt.support.assertApprox[.qf.mkt.vol_annualise[0.001;0D00:15;365D];0.1871897;1e-6;"a timespan pair as before"]};
 
 .qt.qf.mkt.volatility.test_the_volume_clock_counts_a_bucket_float_rounding_would_drop:{[t]

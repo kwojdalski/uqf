@@ -204,7 +204,7 @@
 /   passed, and was read as nanoseconds - 245000 times the annualising factor (#3265)
 / @eg .qf.mkt.vol_annualise[0.001;0D00:15;365D]  -> 0.1871897
 .qf.mkt.vol_annualise:{[x;window;year]
-    ok:{[s] $[-16h=type s; s>0D; 0b]};
+    ok:{[s] $[-16h=type s; (s>0D) and s<0Wn; 0b]};
     if[not (ok window) and ok year; '"vol_annualise: window and year must be positive timespans"];
     scale:(`float$year)%`float$window;
     x*sqrt scale};
