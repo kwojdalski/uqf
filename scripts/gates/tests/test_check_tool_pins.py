@@ -92,6 +92,25 @@ def test_a_required_copy_that_disappears_fails_rather_than_dropping_out(tmp_path
     ]
 
 
+def test_a_glob_s_files_are_each_required_to_hold_the_copy(tmp_path):
+    root = _tree(
+        tmp_path,
+        {
+            "pyproject.toml": 'requires-python = ">=3.14"\ntarget-version = "py314"\n',
+            "python/uqs/pyproject.toml": 'requires-python = ">=3.14"\n',
+            "python/airflow/pyproject.toml": 'requires-python = "~=3.14"\n',
+            "python/other/pyproject.toml": "[project]\n",
+            ".github/workflows/ci.yml": CI.replace('"3.14"', '"3.14"'),
+        },
+    )
+    out = tp.problems(root, _pins("python"))
+    head = "holds no python pin"
+    assert sorted(line.split(":")[0] for line in out if head in line) == [
+        "python/airflow/pyproject.toml",
+        "python/other/pyproject.toml",
+    ], out
+
+
 def test_a_step_s_key_is_never_taken_from_the_next_step(tmp_path):
     """A setup-uv step with no `version:` must not read the quarto step's."""
     wf = """\
