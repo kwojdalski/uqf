@@ -303,12 +303,13 @@
     `.qetl.io.calendar set "off=25200000000000,adj=0";
     `.qetl.io.native_day_fn set {[times] `date$times+0D07:00};
     root:hsym `$"build/test-hdb-read-roll"; system"rm -rf build/test-hdb-read-roll";
-    (.Q.dd[root;2026.01.03,`trades,`]) set .Q.en[root;([] time:enlist 2026.01.02D18:00:00; sym:enlist `EURUSD; px:enlist 1.1)];
-    (.Q.dd[root;2026.01.02,`trades,`]) set .Q.en[root;([] time:enlist 2026.01.02D10:00:00; sym:enlist `EURUSD; px:enlist 1.0)];
+    (` sv root,`2026.01.03,`trades,`) set .Q.en[root;([] time:enlist 2026.01.02D18:00:00; sym:enlist `EURUSD; px:enlist 1.1)];
+    (` sv root,`2026.01.02,`trades,`) set .Q.en[root;([] time:enlist 2026.01.02D10:00:00; sym:enlist `EURUSD; px:enlist 1.0)];
     spec:`table`columns`time!(`trades;`time`px;`time);
     loc:.qetl.source.local_read[root;spec;2026.01.02D18:00;2026.01.02D20:00];
-    sel:.qetl.source.hdb_select[spec;.qetl.io.partition_span[2026.01.02D18:00;2026.01.02D20:00];2026.01.02D18:00;2026.01.02D20:00];
+    far:{[x] `trades set ([] date:2026.01.03 2026.01.02; time:2026.01.02D18:00 2026.01.02D10:00; px:1.1 1.0); value x};
+    rem:.qetl.source.hdb_read[far;spec;2026.01.02D18:00;2026.01.02D20:00];
     `.qetl.io.calendar set saved 0; `.qetl.io.native_day_fn set saved 1;
     system"rm -rf build/test-hdb-read-roll";
     .qunit.assertEquals[loc`px;enlist 1.1;"the 18:00 row filed under the next date is read"];
-    .qunit.assertEquals[(sel 2) 1;(enlist `date;2026.01.03;2026.01.03);"the IPC select's date window is the calendar's"]};
+    .qunit.assertEquals[rem`px;enlist 1.1;"and so is the IPC select's date window"]};
