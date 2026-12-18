@@ -209,8 +209,12 @@
     t:update flag:flag from t;
     last_restart:select lr:max run by topic,partition from t where flag;
     t:t lj last_restart;
+    / the rows before the partition's first restart are the old generation, fenced as fence leaves it (E5).
+    / shortcut: a second restart's generation in the same log is not fenced, only the first's; upgrade with a generation id in the marks
+    first_restart:select fr:min run by topic,partition from t where flag;
+    old:select fence_offset:max offset, fence_time:.qetl.kafka.newest max broker_time by topic,partition from (t lj first_restart) where run<fr;
     t:select from t where run>=lr;
-    `topic`partition xkey 0!select offset:max offset, broker_time:.qetl.kafka.newest max broker_time by topic,partition from t}
+    (`topic`partition xkey 0!select offset:max offset, broker_time:.qetl.kafka.newest max broker_time by topic,partition from t) lj old}
 
 / Private: advance, then set each partition that restarted inside the rows to the top of its last restart run (the one case a mark moves down).
 / @param marks the marks table
@@ -220,12 +224,12 @@
 .qetl.kafka.advance_runs:{[marks;rows]
     .qetl.kafka.with_tops[.qetl.kafka.advance[marks;rows];.qetl.kafka.restart_tops[rows]]}
 
-/ Private: the marks set to the tops a restart run leaves, each partition keeping the fence it has (PeachQ and KDB-X disagree on what an upsert of fewer columns does to the rest).
+/ Private: the marks set to the tops a restart run leaves, each partition keeping the fence it has, widened by the one the rows show (PeachQ and KDB-X disagree on what an upsert of fewer columns does to the rest).
 / @private
 .qetl.kafka.with_tops:{[m;tops]
     if[0=count tops; :m];
     h:m key tops;
-    m upsert update fence_offset:h`fence_offset, fence_time:h`fence_time from tops}
+    m upsert update fence_offset:(h`fence_offset)|fence_offset, fence_time:(h`fence_time)|fence_time from tops}
 
 / The marks raised to the highest offset in rows, with the NEWEST broker_time the partition has seen; never lowered.
 / .

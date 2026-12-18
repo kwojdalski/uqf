@@ -324,7 +324,7 @@ def run(name: EntryArg) -> None:
     exits 0 at once and records nothing. Typed by hand, it runs now."""
     from uqs.cron import guard
 
-    now = datetime.now(UTC)
+    now = guard.STARTED or datetime.now(UTC)  # as the process started (U14)
     current = _load()
     e = _entry(name, current)
     if (
