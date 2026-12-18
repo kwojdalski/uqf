@@ -252,3 +252,8 @@
     want:.qpipe.job.hdb_vol_measure_backfill.example_expected[];
     .qunit.assertTrue[0<count want;"the example has rows"];
     .qunit.assertEquals[.qpipe.job.hdb_vol_measure_backfill.series[f`market_data;f`books_before];want;"the series is the example, row for row"]};
+
+/ The vol sources read a look-back before the window and declare it, or -max_read_span counts only the window (#3129).
+.qt.qpipe.job.hdb_vol_measure_backfill.test_the_vol_sources_declare_their_read_margin:{[t]
+    .qunit.assertEquals[.qetl.source.read_margin `hdb_vol_book;.qpipe.source.hdb_vol_book.reach[];"its look-back"];
+    .qunit.assertEquals[.qetl.source.read_margin `hdb_vol_history;(.qpipe.source.hdb_vol_history.days-1)*1D;"the days before the window"];}

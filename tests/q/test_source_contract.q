@@ -931,8 +931,6 @@
 .qt.qetl.source.test_a_lookback_source_declares_its_read_margin:{[t]
     .qunit.assertEquals[.qetl.source.read_margin `hdb_order_events;.qpipe.source.hdb_order_events.reach[];"its reach before the window"];
     .qunit.assertEquals[.qetl.source.read_margin `hdb_orders;.qpipe.source.hdb_orders.reach[];"the longest window it publishes"];
-    .qunit.assertEquals[.qetl.source.read_margin `hdb_vol_book;.qpipe.source.hdb_vol_book.reach[];"its look-back"];
-    .qunit.assertEquals[.qetl.source.read_margin `hdb_vol_history;(.qpipe.source.hdb_vol_history.days-1)*1D;"the days before the window"];
     .qunit.assertEquals[.qetl.source.read_margin `hdb_flow_segment;(.qpipe.source.hdb_flow_segment.spec[])`fit_span;"the fit span, plus the market reach (none here)"];
     cfg:.qetl.job.bounded.def `hdb_order_lifecycle_backfill;
     .qunit.assertEquals[.qetl.job.bounded.read_span[cfg;2026.10.09D00:00;2026.10.10D00:00];1D+.qpipe.source.hdb_order_events.reach[];"the read span is the window plus the reach"]};
