@@ -131,3 +131,10 @@ def test_the_rank_5_and_6_selects_are_query_sites_too(tmp_path):
     body = "head:{[t] ?[t;();0b;();10]}\nsorted:{[t] ?[t;();0b;();10;(idesc;`x)]}\n"
     found = _problems(tmp_path, body)
     assert [f.split(":")[1] for f in found] == ["2", "3"], found
+
+
+def test_a_parenthesized_or_applied_verb_is_a_query_site_too(tmp_path):
+    """T15: `(?)[t;c;b;a]` and `.[?;(t;c;b;a)]` run the same query."""
+    body = "a:{[t] (?)[t;();0b;()]}\nb:{[t] .[?;(t;();0b;())]}\nc:{[t] (!) [t;();0b;`x]}\n"
+    assert len(_problems(tmp_path, body)) == 3
+    assert _problems(tmp_path, "d:{[c;a;b] (?)[c;a;b]}\n") == []
