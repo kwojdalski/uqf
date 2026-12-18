@@ -22,7 +22,10 @@ Three separate hazards, refused separately so each message says which:
                 timeout that is not a number, a startwithall other than 0/1 -
                 torq.sh passes each through as given, so the process fails to
                 start, listens nowhere or runs with no timeout (#2465). Empty
-                is always allowed: it is process.csv's own "not set".
+                is allowed - it is process.csv's own "not set" - except where
+                a process cannot be without the field (REQUIRED): `config set`
+                refuses an empty one, and one padded with spaces, which uqs's
+                readers strip and torq.sh compares as written.
 """
 
 from __future__ import annotations
@@ -99,6 +102,20 @@ DOMAINS = {
 def refuse_out_of_domain(procname: str, field: str, value: str) -> None:
     if value and field in DOMAINS and not DOMAINS[field][0](value):
         raise UqsError(f"{procname}.{field} value {value!r} must be {DOMAINS[field][1]}")
+
+
+#: Fields a row cannot do without: empty, torq.sh starts it with no -p, or on no host.
+REQUIRED = ("procname", "proctype", "host", "port", "startwithall")
+
+
+def refuse_unfit_setting(procname: str, field: str, value: str) -> None:
+    """What `config set` refuses beyond refuse_unsafe_override, which also reads
+    overrides already on disk: an empty REQUIRED field, or any value with
+    leading or trailing space (torq.sh compares it unstripped)."""
+    if field in REQUIRED and not value.strip():
+        raise UqsError(f"{procname}.{field} cannot be empty: a process cannot run without it")
+    if value != value.strip():
+        raise UqsError(f"{procname}.{field} value {value!r} has leading or trailing space")
 
 
 def refuse_unsafe_override(procname: str, field: str, value: str) -> None:

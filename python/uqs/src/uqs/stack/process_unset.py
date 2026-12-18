@@ -7,6 +7,8 @@ from __future__ import annotations
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import overrides as override_files
+from uqs.stack import procs
+from uqs.stack.env import build_env
 from uqs.stack.procs import _write_overrides, list_process_names, unknown_processes
 
 log = get_logger()
@@ -47,7 +49,32 @@ def _checked(
         if not have and procname not in list_process_names(paths):
             raise unknown_processes(procname)
         raise UqsError(_no_override(paths, procname, key, have, missing))
+    _refuse_restored_clash(paths, key, have, fields)
     return overrides, key, have
+
+
+def _refuse_restored_clash(
+    paths: UqsPaths, key: str, have: dict[str, str], fields: list[str]
+) -> None:
+    """Refuse an unset that gives process.csv's value back where it clashes, as
+    `config set` refuses the same state: a port another process holds, a name
+    another row has. Each is judged as `set` judges it (set_process_configs)."""
+    base = next((r for r in procs._defaulted(paths, None) if r["procname"] == key), None)
+    if base is None:  # a stale override of a process since removed
+        return
+    rows, env = procs.effective_process_rows(paths), build_env(paths)
+    current = have.get("procname", key)
+    restored = {f: base.get(f, "") for f in fields}
+    after = [{**r, **restored} if r["procname"] == current else r for r in rows]
+    for field, value in restored.items():
+        renamed = field == "procname"
+        override_files.refuse_clash(
+            rows if renamed else after,
+            env,
+            current if renamed else restored.get("procname", current),
+            field,
+            value,
+        )
 
 
 def _no_override(

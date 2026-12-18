@@ -1,0 +1,100 @@
+"""`config set` / `unset` findings of the 2026-12-18 hunt: a multi-pair set is
+judged as a whole, unset runs set's clash checks, required fields are not empty."""
+
+from __future__ import annotations
+
+import pytest
+from typer.testing import CliRunner
+
+from uqs import cli
+from uqs.cli.common import shared
+from uqs.paths import UqsPaths
+from uqs.stack import overrides as override_files
+from uqs.stack import procs as stack_procs
+
+runner = CliRunner()
+
+BASE = [
+    {"procname": "rdb1", "host": "localhost", "port": "6052"},
+    {"procname": "hdb1", "host": "localhost", "port": "6053"},
+]
+
+
+@pytest.fixture
+def stack(monkeypatch, tmp_path):
+    """Two processes whose rows are BASE with tmp_path/o.csv applied, as bootstrap reads them."""
+    paths = UqsPaths.__new__(UqsPaths)
+    path = tmp_path / "o.csv"
+    monkeypatch.setattr("uqs.cli.config.config._paths", lambda: paths)
+    monkeypatch.setattr(type(paths), "overrides_path", path, raising=False)
+    monkeypatch.setattr(type(paths), "repo_root", tmp_path, raising=False)
+    monkeypatch.setattr(type(paths), "orchestrator_dir", tmp_path, raising=False)
+
+    def rows(_p):
+        over = override_files.read_file(path)
+        return [{**r, **over.get(r["procname"], {})} for r in BASE]
+
+    monkeypatch.setattr(stack_procs, "effective_process_rows", rows)
+    monkeypatch.setattr(stack_procs, "_defaulted", lambda _p, _q: [dict(r) for r in BASE])
+    monkeypatch.setattr(stack_procs, "build_env", lambda _p: {"KDBBASEPORT": "6050"})
+    monkeypatch.setattr("uqs.stack.process_unset.build_env", lambda _p: {"KDBBASEPORT": "6050"})
+    return path
+
+
+class Errors:
+    """What `_die` logged: it goes to loguru, not to the result's output."""
+
+    def __init__(self):
+        self.messages: list[str] = []
+
+    def error(self, message, *args):
+        self.messages.append(message.format(*args))
+
+
+@pytest.fixture
+def errors(monkeypatch):
+    seen = Errors()
+    monkeypatch.setattr(shared, "log", seen)
+    return seen
+
+
+def _run(*words):
+    return runner.invoke(cli.app, ["config", *words])
+
+
+def test_a_pair_refused_against_the_final_state_writes_none_of_them(stack):
+    """host=X port=P is judged with both applied; a refusal leaves the file alone."""
+    ok = _run("set", "hdb1", "port=6052", "host=otherbox")  # free once the host moves
+    assert ok.exit_code == 0, ok.output
+    stack.unlink()
+    bad = _run("set", "hdb1", "host=otherbox", "port=6052", "procname=rdb1")
+    assert bad.exit_code == 1
+    assert not stack.exists()
+
+
+def test_unset_refuses_a_value_set_would_refuse(stack, errors):
+    assert _run("set", "rdb1", "port=6099").exit_code == 0
+    assert _run("set", "hdb1", "port=6052").exit_code == 0
+    gone = _run("unset", "rdb1", "port")  # process.csv's 6052 is hdb1's now
+    assert gone.exit_code == 1
+    assert "hdb1 already listens on" in errors.messages[-1]
+    assert "rdb1,port,6099" in stack.read_text()
+
+
+def test_unset_still_removes_a_value_that_clashes_with_nothing(stack):
+    assert _run("set", "rdb1", "port=6099").exit_code == 0
+    assert _run("unset", "rdb1", "port").exit_code == 0
+
+
+@pytest.mark.parametrize("field", ["port", "proctype", "host", "startwithall", "procname"])
+def test_set_refuses_an_empty_required_field(stack, field):
+    result = _run("set", "rdb1", f"{field}=")
+    assert result.exit_code == 1
+    assert not stack.exists()
+
+
+def test_set_allows_an_empty_optional_field_and_refuses_a_padded_value(stack, errors):
+    assert _run("set", "rdb1", "extras=").exit_code == 0
+    padded = _run("set", "rdb1", "host= localhost ")
+    assert padded.exit_code == 1
+    assert "leading or trailing space" in errors.messages[-1]

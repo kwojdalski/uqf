@@ -33,6 +33,10 @@ def test_config_set_takes_several_field_value_pairs_and_unset_removes_one(monkey
         lambda _p: [{"procname": "rdb1", "host": "localhost", "port": "6060"}],
     )
     monkeypatch.setattr(stack_procs, "build_env", lambda _p: {"KDBBASEPORT": "6050"})
+    monkeypatch.setattr("uqs.stack.process_unset.build_env", lambda _p: {"KDBBASEPORT": "6050"})
+    monkeypatch.setattr(
+        stack_procs, "_defaulted", lambda _p, _q: [{"procname": "rdb1", "port": "6060"}]
+    )
     ok = runner.invoke(cli.app, ["config", "set", "rdb1", "startwithall=0", "port=6061"])
     assert ok.exit_code == 0, ok.output
     text = (tmp_path / "o.csv").read_text()
