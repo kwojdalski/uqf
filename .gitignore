@@ -107,6 +107,8 @@ docs/reference/q-api/
 # specific, and the file only ever names the variable a secret is in. The rest
 # of the starter pack's appconfig stays vendored and tracked.
 /lib/torq-finance-starter-pack/appconfig/sources.csv
+# The lock `uqs config sources stub` writes it under (uqs.stack.source_settings).
+/lib/torq-finance-starter-pack/appconfig/.sources.csv.lock
 
 # Which sidecar bundles each runtime has: the operator's, never this tree's (#852).
 /runtime_bundles.json
@@ -116,6 +118,8 @@ docs/reference/q-api/
 /deploy_targets.toml.lock
 # The lock `uqs job new` runs and bundle installs take turns on (uqs.stack.generated.TREE_LOCK, #2919, #3241).
 /.uqs-job.lock
+# The lock `uqs preset add/remove --shared` takes beside the tracked runs.toml (uqs.preset.store.locked).
+/.runs.lock
 
 # Host process settings (and bundle-installed rows), never repository defaults.
 /python/uqs/process_overrides.csv

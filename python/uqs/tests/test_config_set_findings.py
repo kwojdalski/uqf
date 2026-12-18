@@ -98,3 +98,15 @@ def test_set_allows_an_empty_optional_field_and_refuses_a_padded_value(stack, er
     padded = _run("set", "rdb1", "host= localhost ")
     assert padded.exit_code == 1
     assert "leading or trailing space" in errors.messages[-1]
+
+
+@pytest.mark.parametrize(
+    "lock", [".runs.lock", "lib/torq-finance-starter-pack/appconfig/.sources.csv.lock"]
+)
+def test_the_locks_a_shared_change_leaves_are_not_committed_by_git_add_all(lock):
+    """A lock file beside a tracked file is gitignored like the other locks."""
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    assert subprocess.run(["git", "check-ignore", "-q", lock], cwd=root).returncode == 0
