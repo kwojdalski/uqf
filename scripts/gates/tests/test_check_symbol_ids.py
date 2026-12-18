@@ -46,6 +46,7 @@ def test_the_real_tree_declares_no_symbol_id_beyond_the_allowlist():
         "id", "fill_id", "exchange_fill_id", "request_id", "fillID", "fillId", "orderid", "ID",
         # GATES3-8: the most common unique-per-row names were missed
         "uuid", "guid", "txid", "uid", "order_uuid", "trade_ids", "orderUuid", "orderids",
+        "order_uuids", "trade_guids", "tradeUUIDs", "tradeIDs", "row_uids",
     ],
 )  # fmt: skip
 def test_names_spelt_like_an_id(name):
