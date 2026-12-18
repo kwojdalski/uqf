@@ -495,8 +495,11 @@
     if[not (count v)=count w; '"lob_reduce: ",string[name],": v must hold one value per book of w"];
     if[.qf.mkt.lob_thin[name;w;q]; :0n];
     keep:.qf.mkt.lob_in_force[w;q];
-    dur:.qf.mkt.lob_durations[w;q];
-    .qf.mkt.lob_finish[name;.qf.mkt.lob_agg[q`agg;v where keep;dur where keep]]};
+    dur:(.qf.mkt.lob_durations[w;q]) where keep;
+    / a book arriving exactly at end has no duration but is the one in force there: last asks whether the last book is
+    / fresh at end (no older than max_age), not for a duration
+    if[(q[`agg]=`last) and count dur; dur:(-1_dur),$[((q`end)-last (w`time) where keep)<=q`max_age; 1f; 0f]];
+    .qf.mkt.lob_finish[name;.qf.mkt.lob_agg[q`agg;v where keep;dur]]};
 
 / The whole of a state feature: its values per book, reduced over the window.
 / @param name a state feature

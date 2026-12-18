@@ -129,3 +129,18 @@
     stale:update time:2026.09.16D10:00:00.000000000 from w where i=0;
     .qunit.assertTrue[null .qf.mkt.lob_measure[`mid_return_bps;stale;.qf.demo.lob_span];"a book from the previous day is no start mid"];
     .qt.qf.mkt.lob_features_price.near[.qf.mkt.lob_measure[`mid_return_bps;w;.qf.demo.lob_span];1e4*log 0.9996;"a fresh opening book still gives 1e4 ln(99.96/100)"]};
+
+/ The closing book is held to the same freshness as the opening one: a book 59 minutes old at end gives no direction.
+.qt.qf.mkt.lob_features_price.test_mid_return_bps__refuses_a_stale_closing_book:{[t]
+    s:2026.09.17D10:00:00.000000000;
+    x:([] t:s+0D00:00:01*0 1; bid_prices:(enlist 1.0999;enlist 1.1999); bid_sizes:(enlist 1e6;enlist 1e6); ask_prices:(enlist 1.1001;enlist 1.2001); ask_sizes:(enlist 1e6;enlist 1e6); ladder:`additive`additive);
+    p:`start`end!(s;s+0D01);
+    .qunit.assertTrue[null .qf.mkt.lob_mid_return_bps[.qf.mkt.lob_book[x;`t;p`start;p`end];p];"the end book is 59 minutes old"]};
+
+/ A book arriving exactly at end is the one in force there: agg last reads it, though it has no duration yet.
+.qt.qf.mkt.lob_features_price.test_agg_last_reads_a_book_arriving_exactly_at_end:{[t]
+    s:2026.09.17D10:00:00.000000000;
+    x:([] t:s+0D00:00:01*0 1 2; bid_prices:(enlist 99.99;enlist 100.09;enlist 100.19); bid_sizes:3#enlist enlist 1e6; ask_prices:(enlist 100.01;enlist 100.11;enlist 100.21); ask_sizes:3#enlist enlist 1e6; ladder:3#`additive);
+    p:`start`end!(s;s+0D00:00:02);
+    .qt.qf.mkt.lob_features_price.near[.qf.mkt.lob_mid_last[.qf.mkt.lob_book[x;`t;p`start;p`end];p];100.2;"the book at end"];
+    .qt.qf.mkt.lob_features_price.near[.qf.mkt.lob_spread_bps[.qf.mkt.lob_book[x;`t;p`start;p`end];p,enlist[`agg]!enlist `last];1e4*0.02%100.2;"spread, agg last"]};

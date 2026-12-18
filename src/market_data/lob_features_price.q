@@ -141,6 +141,8 @@
     if[(0=count at_start) or 0=count at_end; :0n];
     / the opening book must be fresh at start: a day-old book is no mid to measure from (#3538)
     if[(q[`start]-t last at_start)>q`max_age; :0n];
+    / and the closing book, whose mid is the end of the move: mid_last is null when it is stale, so is the move
+    if[(q[`end]-t last at_end)>q`max_age; :0n];
     .qf.mkt.lob_finish[`mid_return_bps;1e4*log (m last at_end)%m last at_start]};
 
 / ---- shape and impact ----
