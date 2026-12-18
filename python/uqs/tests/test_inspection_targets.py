@@ -427,3 +427,11 @@ def test_every_cli_module_that_changes_a_server_asks_inspection_first():
 )
 def test_a_partially_qualified_host_is_the_fully_qualified_one(a, b, same):
     assert inspection.same_server(a, "/srv/uqf", b, "/srv/uqf") is same
+
+
+@pytest.mark.parametrize("path", ["/srv/uqf", "/srv/uqf/current", "/srv/uqf/releases/r1"])
+def test_a_shipped_backfill_into_a_release_of_an_inspection_target_is_refused(declared, path):
+    from uqs.cli.job import backfill_ssh
+
+    with pytest.raises(inspection.InspectionRefused):
+        backfill_ssh.refuse_ship(declared.parent, f"deploy@prod:{path}")
