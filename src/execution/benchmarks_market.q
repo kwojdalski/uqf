@@ -106,7 +106,8 @@
             running:0f,sums size;
             before_tape[rows]:running[til count rows];
             qi:qg k;
-            before_query[qi]:running (tt bin (q_time qi)-1)+1];
+            / a null time sits before nothing: bin of a null is -1, which read as the volume 0 of the first bucket
+            before_query[qi]:?[null q_time qi;0n;running (tt bin (q_time qi)-1)+1]];
         i+:1];
     (before_tape;before_query)};
 
