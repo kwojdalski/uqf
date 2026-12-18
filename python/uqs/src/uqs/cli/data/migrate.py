@@ -7,10 +7,9 @@ from typing import Annotated
 import typer
 
 from uqs import timerange
-from uqs.cli.common import safety
-from uqs.cli.common.concepts import table_arg
+from uqs.cli.common import completion, safety
 from uqs.cli.common.json_out import emit, json_opt
-from uqs.cli.common.range_options import DateOpt, DayFromOpt, DayLastOpt, DayToOpt
+from uqs.cli.common.range_options import DAYS_FLAG, DateOpt, DayFromOpt, DaysOpt, DayToOpt
 from uqs.cli.common.renames import refused
 from uqs.cli.common.safety import ConfirmsOnServer, dry_run_note
 from uqs.cli.common.shared import _die, _paths, console, data_app
@@ -18,13 +17,21 @@ from uqs.cli.data.hdb_scope import AttachOpt, HdbOpt, local_hdb
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import hdb_migrate
 
-_TableOpt = table_arg("The declared HDB table")
+_TableOpt = Annotated[
+    str,
+    typer.Option(
+        "--table",
+        metavar="TABLE",
+        help="Migrate this table, one per run: a table this release declares",
+        autocompletion=completion.plant_table,
+    ),
+]
 
 #: The day is `--date D` - or any one-day range, as on `data replay` (#2239,
 #: #2249): the positional PARTITION it was is refused, naming `--date`.
 _POSITIONAL_DATE = (
-    "`data migrate TABLE PARTITION` is now `data migrate TABLE --date D`, the day option "
-    "every data command takes (#2239)"
+    "`data migrate TABLE PARTITION` is now `data migrate --table TABLE --date D`, the "
+    "options every data command takes (#2239)"
 )
 
 
@@ -45,7 +52,7 @@ def migrate(
     day: DateOpt = None,
     range_from: DayFromOpt = None,
     range_to: DayToOpt = None,
-    last: DayLastOpt = None,
+    last: DaysOpt = None,
     hdb: HdbOpt = None,
     attach: AttachOpt = None,
     rename: Annotated[
@@ -75,7 +82,7 @@ def migrate(
 ) -> None:
     """Migrate one HDB partition of a table to this release's schema.
 
-    The partition is one day: --date D, --from D --to D+1, or --last 1d
+    The partition is one day: --date D, --from D --to D+1, or --days 1
     (yesterday). The HDB is this runtime's, or --hdb DIR on this machine.
 
     Stages, validates
@@ -96,7 +103,7 @@ def migrate(
         root = local_hdb(attach, hdb, command="data migrate", why=_NO_ATTACHMENT)
         if all(v is None for v in (day, range_from, range_to, last)):
             raise UqsUsageError("name the partition to migrate: --date D, e.g. --date 2026-09-13")
-        window = timerange.resolve(range_from, range_to, day, last)
+        window = timerange.resolve(range_from, range_to, day, last, last_flag=DAYS_FLAG)
         partition = window.day("data migrate migrates")
         renames: dict[str, str] = {}
         for pair in rename or []:

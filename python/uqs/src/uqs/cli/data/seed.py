@@ -12,7 +12,7 @@ from uqs import remedy, timerange
 from uqs.cli.common import completion, safety
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.json_out import emit, json_opt
-from uqs.cli.common.range_options import DateOpt, DayFromOpt, DayLastOpt, DayToOpt
+from uqs.cli.common.range_options import DAYS_FLAG, DateOpt, DayFromOpt, DaysOpt, DayToOpt
 from uqs.cli.common.safety import ConfirmsOnServer, dry_run_note
 from uqs.cli.common.shared import (
     _die,
@@ -88,7 +88,7 @@ def seed(
     range_from: DayFromOpt = None,
     range_to: DayToOpt = None,
     day: DateOpt = None,
-    last: DayLastOpt = None,
+    last: DaysOpt = None,
     hdb: HdbOpt = None,
     attach: AttachOpt = None,
     on_conflict: _OnConflictOpt = "ignore",
@@ -106,8 +106,8 @@ def seed(
 
     The partitions copied are the whole days of the time range - every one
     when no range is given; either bound may be left off. A bound that is not
-    a midnight is refused, not rounded, and `--last 3d` is the three days
-    before today: today's live partition is never copied by --last.
+    a midnight is refused, not rounded, and `--days 3` is the three days
+    before today: today's live partition is never copied by --days.
 
     Without --apply it names the partitions it would copy and writes nothing;
     --apply shows them, asks, then copies; --yes does not ask.
@@ -128,7 +128,7 @@ def seed(
             raise UqsError(f"--on-conflict {on_conflict!r}: a seed can ignore or replace")
         dest = local_hdb(attach, hdb, command="data seed", why=_NO_ATTACHMENT)
         first, last_day = timerange.resolve(
-            range_from, range_to, day, last, open_ended=True
+            range_from, range_to, day, last, open_ended=True, last_flag=DAYS_FLAG
         ).partition_dates("`data seed` copies")
         target = _paths()
         source = paths_for_root(target.repo_root, from_runtime)

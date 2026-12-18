@@ -22,7 +22,7 @@ from uqs.cli.common import completion, safety
 from uqs.cli.common.concepts import refuse_empty_text
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.q_login import DEFAULT_USER, QPasswordEnvOpt, QUserOpt
-from uqs.cli.common.range_options import DateOpt
+from uqs.cli.common.range_options import DAYS_FLAG, DateOpt, days_opt
 from uqs.cli.common.safety import ConfirmsOnServer, dry_run_note
 from uqs.cli.common.shared import (
     BasePortOpt,
@@ -40,17 +40,22 @@ from uqs.stack.env import with_interpreter
 
 app.add_typer(data_app, name="data")
 
+_DaysOpt = days_opt(
+    "The N whole days before today: --days 1 is yesterday, a log takes one day only. "
+    "Today, the live day, is never in it"
+)
+
 
 def _day(
     day: str | None, range_from: str | None, range_to: str | None, last: float | None = None
 ) -> str | None:
     """The one day to replay, as the log directories spell it (2026.09.23), or
     None for the plant's newest. A log is one day's, so the range must be one -
-    given any way a range is given, `--last` too (#1858): `--last 1d` is
-    yesterday, as on every whole-partition command (#2245)."""
+    given any way a range is given, `--days` too (#1858): `--days 1` is
+    yesterday, as on every whole-partition command (#2245). `last` is its span in seconds."""
     if day is None and range_from is None and range_to is None and last is None:
         return None
-    window = timerange.resolve(range_from, range_to, day, last)
+    window = timerange.resolve(range_from, range_to, day, last, last_flag=DAYS_FLAG)
     return window.day("data replay replays").strftime("%Y.%m.%d")
 
 
@@ -80,6 +85,7 @@ def replay(
     day: DateOpt = None,
     range_from: replay_hdb.ReplayFromOpt = None,
     range_to: replay_hdb.ReplayToOpt = None,
+    days: _DaysOpt = None,
     last: replay_hdb.ReplayLastOpt = None,
     dir_: Annotated[
         str | None,
@@ -142,14 +148,14 @@ def replay(
     line and runs nothing; --apply shows the plan, asks, then replays; --yes
     does not ask.
 
-    The day is --date D, --from D --to D+1, or --last 1d (yesterday): a log
+    The day is --date D, --from D --to D+1, or --days 1 (yesterday): a log
     is one day's, so a range of anything else is refused. Default: the plant's newest day that
     end of day has handed over; today (the live day) is refused, as is any day
     the wdb still holds.
 
     e.g. `uqs data replay --date 2026-09-22 --table quote --table trade`
 
-    `--from-hdb` replays the other way: a range of an HDB's tables into a tickerplant
+    `--into-tickerplant` replays the other way: a range of an HDB's tables into a tickerplant
     you name, to stress-test or rehearse a stack with recorded market data. It reads
     `--hdb` (default this runtime's), merges the tables (default crypto_book and
     crypto_public_trades) by `source_time`, ties in the order the tables are named, and
@@ -165,8 +171,9 @@ def replay(
         # one table of which mode each option belongs to, read both ways (#3246): a
         # value at its default counts as not given
         log_only = {"PROC": proc, "--tplogdir": dir_, "--schema-file": schema,
-                    "--base-port": port, "--attachment": attach}  # fmt: skip
+                    "--base-port": port, "--attachment": attach, "--days": days}  # fmt: skip
         hdb_only = {
+            "--last": last,
             "--speed": speed != replay_hdb.SPEED or None,
             "--start-offset": start_offset,
             "--port": tp_port,
@@ -178,11 +185,15 @@ def replay(
             "--user": user != DEFAULT_USER or None,
             "--password-env": password_env,
         }
-        other, why = (log_only, "is for a log replay: not with --from-hdb") if from_hdb else (
-            hdb_only, "is for --from-hdb")  # fmt: skip
-        if from_hdb and proc is not None:  # ERRMSG3-12: `--from-hdb DIR` lands DIR in PROC
+        other, why = (
+            (log_only, "is for a log replay: not with --into-tickerplant")
+            if from_hdb
+            else (hdb_only, "is for --into-tickerplant")
+        )
+        if from_hdb and proc is not None:  # ERRMSG3-12: `--into-tickerplant DIR` lands DIR in PROC
             raise UqsUsageError(
-                f"{proc!r} is not a process: --from-hdb takes no value - name the HDB with --hdb"
+                f"{proc!r} is not a process: --into-tickerplant takes no value - "
+                "name the HDB with --hdb"
             )
         if given := [f for f, v in other.items() if v is not None]:
             raise UqsUsageError(f"{given[0]} {why}")
@@ -198,7 +209,7 @@ def replay(
         hdb_dir = local_hdb(attach, hdb, command="data replay", why=_NO_ATTACHMENT)
         plan = stack_replay.plan(
             procname=proc,
-            date=_day(day, range_from, range_to, last),
+            date=_day(day, range_from, range_to, days),
             log_dir=Path(dir_) if dir_ else None,
             hdb_dir=hdb_dir,
             schema_file=Path(schema) if schema else None,

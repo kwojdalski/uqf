@@ -34,7 +34,7 @@ JOB_FIELDS = (
     "pct_complete (bounded only), eta_seconds, rows_per_second, refused_per_second (streaming), "
     "lag_seconds, last_beat_age_seconds, deadline, past_deadline, top_items}"
 )
-ProgressJson = json_opt('{"since_seconds", "jobs": [' + JOB_FIELDS + "]}")
+ProgressJson = json_opt('{"last_seconds", "jobs": [' + JOB_FIELDS + "]}")
 
 
 def _cell(value: object) -> str:
@@ -78,10 +78,12 @@ def progress(
             autocompletion=completion.jobs,
         ),
     ] = None,
-    since: Annotated[
+    last: Annotated[
         float,
         duration(
-            "--since", help="How far back to read (DURATION; default 3600s)", show_default=False
+            "--last",
+            help="Up to now, a DURATION: how far back to read (default 3600s)",
+            show_default=False,
         ),
     ] = 3600.0,
     base_port: Annotated[
@@ -96,10 +98,10 @@ def progress(
     `uqs job state` asks a live process: state, percent complete and ETA for a bounded
     worker, lag and rates for a streaming job, last-beat age and deadline. A stalled
     state is a job whose last beat is older than ten minutes.
-    e.g. `uqs job progress demo_deals_backfill --since 30m`
+    e.g. `uqs job progress demo_deals_backfill --last 30m`
     """
     try:
-        expr = job_progress.query(job, since)
+        expr = job_progress.query(job, last)
         port = _proc_port(stack_gateway.DEFAULT_PROC, base_port)
         rows = runtime.query(expr, port, user=DEFAULT_USER, passwd=q_password(None))
     except UqsError as exc:
@@ -108,7 +110,7 @@ def progress(
         _die(UqsError(f"query failed: {exc}"))
     jobs = plain(rows)
     if as_json:
-        emit({"since_seconds": since, "jobs": jobs})
+        emit({"last_seconds": last, "jobs": jobs})
     elif jobs:
         show_jobs(jobs)
     else:

@@ -1,4 +1,4 @@
-/ replay_hdb_main.q - run replay_hdb.q's engine: `uqs data replay --from-hdb`.
+/ replay_hdb_main.q - run replay_hdb.q's engine: `uqs data replay --into-tickerplant`.
 / .
 / Run as:  q scripts/hdb/replay_hdb_main.q <mode> <hdb root> <tables, comma-separated>
 /            <first partition|none> <last partition|none> <from|none> <to|none> <speed> <offset s>

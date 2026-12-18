@@ -72,7 +72,7 @@ uqs query rdb1 "select [-5] from kafka_dead_letter"
 `time` is UTC, and it is stamped when the tickerplant flushes its batch, once a
 second, so many rows share it. For when a book was seen, read `source_time` (the
 venue's stamp) or `sampled_time`. cryptorust samples every 100 ms
-(`--interval-ms`), and `kafka_feed1` polls every 200 ms. The table has `sym`,
+(`--interval 100ms`), and `kafka_feed1` polls every 200 ms. The table has `sym`,
 `venue`, `source_time`, `local_time`, `sampled_time`, `bid_px0..4`,
 `bid_sz0..4`, `ask_px0..4`, `ask_sz0..4`, `broker_time` (Kafka's record
 timestamp, not the venue's), `topic`, `partition` and `offset` (defined in the

@@ -89,7 +89,16 @@ USAGE = {
     "logs --id (renamed --channel)": ["logs", "--id", "x"],
     "logs --channel naming no channel": ["logs", "--channel", "nope"],
     "start --level without --follow": ["start", "--level", "INFO"],
-    "--dry-run with --apply": ["data", "migrate", "trade", "--date", "2026-09-01", "--apply", "-n"],
+    "--dry-run with --apply": [
+        "data",
+        "migrate",
+        "--table",
+        "trade",
+        "--date",
+        "2026-09-01",
+        "--apply",
+        "-n",
+    ],
 }
 
 

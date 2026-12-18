@@ -24,6 +24,7 @@ from uqs import timerange
 from uqs.cli.common import safety
 from uqs.cli.common.concepts import NonEmptyPath
 from uqs.cli.common.json_out import emit
+from uqs.cli.common.range_options import DAYS_FLAG
 from uqs.cli.common.shared import _paths, console
 from uqs.cli.data import compress_offline_show, compress_plan
 from uqs.cli.data.hdb_scope import resolve, tables_given
@@ -133,15 +134,17 @@ def _days(a: Args) -> tuple[date | None, date | None, int]:
     age on top of each column's own minimum age in the policy, which the offline
     engine now reads too - or, beside a range, the least age in the range, which
     then sets the policy's aside. Alone it selects every partition but the newest, and
-    so does a range with no end of its own: --from or --last without --to (CLIA3-2)."""
+    so does a range with no end of its own: --from or --days without --to (CLIA3-2)."""
     older = stack_compress.older_days(a.older_than)
     if all(v is None for v in (a.range_from, a.range_to, a.day, a.last)):
         if a.older_than is None:
             raise UqsUsageError(
-                "name the partitions to compress: --from/--to, --date, --last or --older-than"
+                "name the partitions to compress: --from/--to, --date, --days or --older-than"
             )
         return None, None, older
-    window = timerange.resolve(a.range_from, a.range_to, a.day, a.last, open_ended=True)
+    window = timerange.resolve(
+        a.range_from, a.range_to, a.day, a.last, open_ended=True, last_flag=DAYS_FLAG
+    )
     first, last = window.partition_dates("`data compress --offline` compresses")
     return first, (last if a.range_to or a.day else None), older
 

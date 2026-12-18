@@ -182,13 +182,26 @@ DayToOpt = Annotated[
         help="End of the time range, exclusive - whole days only, as --from",
     ),
 ]
-DayLastOpt = Annotated[
-    float | None,
-    duration(
-        "--last",
-        positive=True,
-        help="Up to now, a DURATION in whole days - --last 3d is the three days before "
-        "today; "
-        "today, the live day, is never in it",
-    ),
-]
+
+
+def _days_to_seconds(days: int | None) -> float | None:
+    """--days N as the span in seconds `timerange.resolve` takes as its `last`."""
+    return None if days is None else float(days * 86400)
+
+
+def days_opt(help: str):  # noqa: A002
+    """`--days N` on a whole-partition command (`data seed`, `sample`, `migrate`, `compress`,
+    `replay`): the N whole days before today. Not `--last`, which is the exact duration up
+    to now everywhere else. The callback hands the command seconds, as `--last` would."""
+    return Annotated[
+        int | None,
+        typer.Option("--days", min=1, metavar="N", callback=_days_to_seconds, help=help),
+    ]
+
+
+DaysOpt = days_opt(
+    "The N whole days before today - --days 3 is the three days before today; "
+    "today, the live day, is never in it"
+)
+#: The flag `timerange.resolve` names in a refusal for a range given as `--days`.
+DAYS_FLAG = "--days"

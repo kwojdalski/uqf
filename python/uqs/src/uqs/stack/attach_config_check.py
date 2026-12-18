@@ -43,7 +43,7 @@ def replan(name: str) -> str:
     """The remedy for a config this uqs does not read."""
     return (
         f"Plan the attachment again - move its {CONFIG_FILE} aside, then "
-        f"`uqs job attachment add {name} --job JOB --base-port PORT`"
+        f"`uqs job attachment add {name} JOB --base-port PORT`"
     )
 
 

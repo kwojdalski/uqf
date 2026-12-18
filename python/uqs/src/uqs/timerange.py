@@ -13,8 +13,8 @@ unit is coarser than an instant asks the range for it: `data replay` replays
 one day's log (`TimeRange.day`), `data seed` and `data compress` act on whole
 date partitions (`TimeRange.partition_dates`). Neither rounds (#2245): a bound
 that is not a UTC midnight is refused, naming the days either side, and
-`--last` must be whole days - the N days before today, never today's live
-partition.
+`--days N` (a whole-partition command's own `--last`) is the N days before today, never
+today's live partition.
 
 python/uqs/tests/test_timerange.py holds the parser; each command's own tests
 hold only that it passes its options here.
@@ -235,7 +235,7 @@ class TimeRange:
             if days.start == _midnight(first) and days.end == _midnight(first + timedelta(days=1)):
                 return first
         raise UqsUsageError(  # --last 1d named too (#3396 CLIA3-16)
-            f"{what} one whole day: --date D, --from D --to D+1, or --last 1d (yesterday) "
+            f"{what} one whole day: --date D, --from D --to D+1, or --days 1 (yesterday) "
             f"- not {days}"
         )
 
@@ -305,6 +305,7 @@ def resolve(
     *,
     open_ended: bool = False,
     now: datetime | None = None,
+    last_flag: str = "--last",
 ) -> TimeRange:
     """The range a command was given, by whichever of the three ways.
 
@@ -321,7 +322,7 @@ def resolve(
             ("--from", range_from),
             ("--to", range_to),
             ("--date", day),
-            ("--last", last),
+            (last_flag, last),
         )
         if value is not None
     ]
@@ -341,12 +342,12 @@ def resolve(
                     f"hold - the last --date is {(Q_END - timedelta(days=2)).date()}"
                 )
             return TimeRange(start, end)
-        span = parse_duration("--last", "" if last is None else last)
-        end = _held("--last", last, (now or datetime.now(UTC)).astimezone(UTC))
+        span = parse_duration(last_flag, "" if last is None else last)
+        end = _held(last_flag, last, (now or datetime.now(UTC)).astimezone(UTC))
         try:
-            return TimeRange(_held("--last", last, end - span), end, span)
+            return TimeRange(_held(last_flag, last, end - span), end, span)
         except OverflowError:
-            raise UqsUsageError(f"--last {last!r} {_OUTSIDE}") from None
+            raise UqsUsageError(f"{last_flag} {last!r} {_OUTSIDE}") from None
     if not open_ended and (range_from is None or range_to is None):
         missing = "--from" if range_from is None else "--to"
         raise UqsUsageError(f"no {missing} - {USAGE}")

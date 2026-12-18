@@ -106,7 +106,7 @@ def terminal_only(path: str) -> frozenset[str]:
 #: must not offer a way to write - `--export` would write, and overwrite, any
 #: .csv or .parquet the server can reach. The CLI keeps them: a human at a
 #: terminal chose the path.
-WRITES_A_FILE = frozenset({"export", "output", "output_dir"})
+WRITES_A_FILE = frozenset({"export", "output"})
 
 #: Options a tool always sets for itself, by spelling: --json is how it reads
 #: the answer, and --yes is confirm's.

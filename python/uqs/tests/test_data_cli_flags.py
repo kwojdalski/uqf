@@ -39,7 +39,7 @@ def said(result) -> str:
     "argv",
     [
         ("data", "check", "--hdb", "", "--table", "t"),
-        ("data", "alter", "t", "--hdb", "", "--reorder", "a,b"),
+        ("data", "alter", "--table", "t", "--hdb", "", "--reorder", "a,b"),
         ("data", "replay", "--hdb", "", "--tplogdir", "x"),
         ("data", "compress", "--report", "--hdb", ""),
         ("data", "sample", "--hdb", "", "--into-hdb", "x", "--date", "2026-11-19"),
@@ -66,7 +66,7 @@ def test_an_empty_hdb_is_refused_by_name_never_the_working_directory(argv, tmp_p
          "--into-hdb"),
         (("data", "replay", "--tplogdir", ""), "--tplogdir"),
         (("data", "replay", "--tplogdir", "x", "--schema-file", ""), "--schema-file"),
-        (("data", "replay", "--from-hdb", "--hdb", "h", "--table", "t", "--stop-file", ""),
+        (("data", "replay", "--into-tickerplant", "--hdb", "h", "--table", "t", "--stop-file", ""),
          "--stop-file"),
         (("config", "sources", "check", "x", "--odbc-home", ""), "--odbc-home"),
     ],
@@ -93,21 +93,22 @@ def test_a_log_replay_refuses_the_options_only_from_hdb_uses(argv, flag, log_tex
     which mode owns each option, read both ways."""
     result = run("data", "replay", "--tplogdir", "/nowhere", *argv)
     assert result.exit_code == 2, result.output
-    assert f"{flag} is for --from-hdb" in log_text()
+    assert f"{flag} is for --into-tickerplant" in log_text()
 
 
 def test_from_hdb_refuses_the_options_only_a_log_replay_uses(log_text):
-    result = run("data", "replay", "--from-hdb", "--schema-file", "s.q", "--port", "9")
+    result = run("data", "replay", "--into-tickerplant", "--schema-file", "s.q", "--port", "9")
     assert result.exit_code == 2, result.output
-    assert "--schema-file is for a log replay: not with --from-hdb" in log_text()
+    assert "--schema-file is for a log replay: not with --into-tickerplant" in log_text()
 
 
 def test_from_hdb_given_a_path_points_at_hdb(log_text):
-    """ERRMSG3-12: `--from-hdb DIR` puts DIR in PROC, and the refusal talked about PROC."""
-    result = run("data", "replay", "--from-hdb", "/data/hdb", "--table", "trade")
+    """ERRMSG3-12: `--into-tickerplant DIR` puts DIR in PROC, and the refusal talked about PROC."""
+    result = run("data", "replay", "--into-tickerplant", "/data/hdb", "--table", "trade")
     assert result.exit_code == 2, result.output
-    assert "'/data/hdb' is not a process: --from-hdb takes no value - name the HDB with --hdb" in (
-        log_text()
+    assert (
+        "'/data/hdb' is not a process: --into-tickerplant takes no value - name the HDB with --hdb"
+        in (log_text())
     )
 
 

@@ -1,4 +1,4 @@
-"""`uqs data replay --from-hdb`, end to end on a real q: KDB-X and PeachQ.
+"""`uqs data replay --into-tickerplant`, end to end on a real q: KDB-X and PeachQ.
 
 Each case builds a small synthetic HDB (two days of `crypto_book` and
 `crypto_public_trades`, with ties between the tables and books that have no
@@ -403,37 +403,42 @@ def cli(*argv: str, **env: str):
 
 
 def test_the_command_is_a_dry_run_until_apply_and_prints_the_plan(q, hdb, target, tmp_path):
-    r = cli("--from-hdb", "--hdb", str(hdb), "--from", "2026-11-17", "--to", "2026-11-19",
+    r = cli("--into-tickerplant", "--hdb", str(hdb), "--from", "2026-11-17", "--to", "2026-11-19",
             "--port", str(target.port), "--json")  # fmt: skip
     assert r.exit_code == 0, r.output
     doc = json.loads(r.stdout)
     assert doc["mode"] == "preview" and doc["ok"] and doc["published"] == 0
     assert doc["total_rows"] == 48 and doc["target"]["reachable"]
-    text = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--port", str(target.port))
+    text = cli(
+        "--into-tickerplant", "--hdb", str(hdb), "--date", "2026-11-17", "--port", str(target.port)
+    )
     assert "dry run" in text.output and "24 rows would be published" in text.output.replace(",", "")
     assert received(q, hdb, target, tmp_path) == 0
 
 
 def test_apply_publishes_and_prints_the_summary_with_its_lag_and_drops(q, hdb, target, tmp_path):
-    r = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--port", str(target.port),
-            "--table", BOOK, "--speed", "0", "--apply", "--yes", "--json")  # fmt: skip
+    r = cli("--into-tickerplant", "--hdb", str(hdb), "--date", "2026-11-17",
+            "--port", str(target.port), "--table", BOOK, "--speed", "0", "--apply", "--yes",
+            "--json")  # fmt: skip
     assert r.exit_code == 0, r.output
     doc = json.loads(r.stdout)
     assert doc["state"] == "completed" and doc["rows"] == {BOOK: 12} and doc["drops"] == {}
     assert doc["resume"] is None and doc["max_lag_ms"] == 0
     assert verify(q, hdb, target, tmp_path, BOOK, lo="2026.11.17D00:00:00",
                   hi="2026.11.18D00:00:00")["ok"]  # fmt: skip
-    text = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-18", "--port", str(target.port),
-               "--table", BOOK, "--apply", "--yes", "--speed", "0")  # fmt: skip
+    text = cli("--into-tickerplant", "--hdb", str(hdb), "--date", "2026-11-18",
+               "--port", str(target.port), "--table", BOOK, "--apply", "--yes",
+               "--speed", "0")  # fmt: skip
     assert text.exit_code == 0 and "completed" in text.output and "0 dropped" in text.output
 
 
 def test_a_stopped_run_prints_the_command_that_resumes_it(q, hdb, target, tmp_path):
-    r = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--port", str(target.port),
-            "--stop-at", "2020-01-01T00:00:00Z", "--apply", "--yes", "--json")  # fmt: skip
+    r = cli("--into-tickerplant", "--hdb", str(hdb), "--date", "2026-11-17",
+            "--port", str(target.port), "--stop-at", "2020-01-01T00:00:00Z", "--apply", "--yes",
+            "--json")  # fmt: skip
     doc = json.loads(r.stdout)
     assert r.exit_code == 0 and doc["state"] == "stopped" and doc["ok"]
-    assert doc["resume"].startswith("uqs data replay --from-hdb --hdb ")
+    assert doc["resume"].startswith("uqs data replay --into-tickerplant --hdb ")
     assert "--from 2026.11.17D00:00:00.000000000" in doc["resume"] and "--apply" in doc["resume"]
 
 
@@ -443,7 +448,7 @@ def test_a_stopped_run_prints_the_command_that_resumes_it(q, hdb, target, tmp_pa
 def test_a_target_that_is_not_named_is_refused_and_nothing_starts(q, hdb, tmp_path, said):
     with pytest.raises(UqsError, match="name the tickerplant to publish into: --port PORT"):
         engine.apply(_paths(tmp_path), req_for(hdb, None))
-    r = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--apply", "--yes")
+    r = cli("--into-tickerplant", "--hdb", str(hdb), "--date", "2026-11-17", "--apply", "--yes")
     assert r.exit_code != 0 and any("--port PORT" in m for m in said)
 
 
@@ -610,11 +615,13 @@ def test_a_dry_run_against_a_target_that_is_down_exits_1_without_the_rerun_hint(
 ):
     """ERRMSG3-6: it exited 0 with "Run it again with --apply", which was then refused."""
     port = str(free_port())
-    r = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--port", port)
+    r = cli("--into-tickerplant", "--hdb", str(hdb), "--date", "2026-11-17", "--port", port)
     assert r.exit_code == 1, r.output
     assert "Run it again" not in r.output
     assert any("the target will not take this replay" in m for m in said)
-    j = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--port", port, "--json")
+    j = cli(
+        "--into-tickerplant", "--hdb", str(hdb), "--date", "2026-11-17", "--port", port, "--json"
+    )
     assert j.exit_code == 1 and json.loads(j.stdout)["ok"] is False
 
 
@@ -637,12 +644,15 @@ def test_an_hdb_under_a_directory_with_a_space_is_read(q, hdb, tmp_path):
 
 def test_the_options_of_the_other_mode_are_refused(q, hdb, said):
     for argv, why in (
-        (("--from-hdb", "--tplogdir", "/x", "--date", "2026-11-17", "--port", "9"), "log replay"),
-        (("--speed", "2", "--date", "2026-11-17"), "--speed is for --from-hdb"),
-        (("--from-hdb", "--port", "9"), "name the range to replay"),
+        (
+            ("--into-tickerplant", "--tplogdir", "/x", "--date", "2026-11-17", "--port", "9"),
+            "log replay",
+        ),
+        (("--speed", "2", "--date", "2026-11-17"), "--speed is for --into-tickerplant"),
+        (("--into-tickerplant", "--port", "9"), "name the range to replay"),
         (
             (
-                "--from-hdb",
+                "--into-tickerplant",
                 "--hdb",
                 str(hdb),
                 "--date",

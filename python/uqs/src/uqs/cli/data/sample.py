@@ -13,7 +13,7 @@ from uqs.cli.common import completion, safety
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.concepts import NonEmptyPath
 from uqs.cli.common.json_out import emit, json_opt
-from uqs.cli.common.range_options import DateOpt, DayFromOpt, DayLastOpt, DayToOpt
+from uqs.cli.common.range_options import DAYS_FLAG, DateOpt, DayFromOpt, DaysOpt, DayToOpt
 from uqs.cli.common.safety import ConfirmsOnServer, dry_run_note
 from uqs.cli.common.shared import _die, _paths, console, data_app
 from uqs.cli.data.hdb_scope import AttachOpt, HdbOpt, local_hdb, tables_given
@@ -74,7 +74,7 @@ def sample(
     range_from: DayFromOpt = None,
     range_to: DayToOpt = None,
     day: DateOpt = None,
-    last: DayLastOpt = None,
+    last: DaysOpt = None,
     rows: Annotated[
         int,
         typer.Option("--rows", min=1, metavar="N", help="Copy up to N rows of each table per day"),
@@ -120,8 +120,8 @@ def sample(
             raise UqsUsageError("name the HDB to sample into: --into-hdb DIR")
         if quiesced and point_in_time:
             raise UqsUsageError("--quiesced and --point-in-time say different things: give one")
-        window = timerange.resolve(range_from, range_to, day, last)
-        # the whole days sampled, not --last's raw window (#3246): what the document names
+        window = timerange.resolve(range_from, range_to, day, last, last_flag=DAYS_FLAG)
+        # the whole days sampled, not --days' raw window (#3246): what the document names
         whole = window.whole_days("`data sample` samples")
         first, last_day = window.partition_dates("`data sample` samples")
         assert first is not None and last_day is not None  # a whole range has both

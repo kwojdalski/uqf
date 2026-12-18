@@ -15,12 +15,14 @@ import typer
 from uqs.attach import config, service
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt
-from uqs.cli.common.concepts import NonEmptyPath
+from uqs.cli.common.concepts import NonEmptyPath, job_arg
 from uqs.paths import UqsError, repo_root
 
-JobOpt = Annotated[
-    str | None, typer.Option("--job", help="The streaming job to attach (new attachment)")
-]
+JobArg = job_arg(
+    "The streaming job to attach, as `uqs job list` names it (a new attachment)",
+    completion.streaming_jobs,
+    required=False,
+)
 BundleOpt = Annotated[
     Path | None,
     typer.Option(

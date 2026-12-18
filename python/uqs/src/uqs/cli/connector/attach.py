@@ -84,7 +84,7 @@ def waivers(override: list[str] | None, reason: str) -> list[str]:
 def attach(
     ctx: typer.Context,
     name: NameArg,
-    job: o.JobOpt = None,
+    job: o.JobArg = None,
     bundle: o.BundleOpt = None,
     stack_id: o.BasePortOpt = None,
     host: o.HostOpt = None,
@@ -133,7 +133,7 @@ def attach(
     log until Ctrl-C (--level filters it), and --stop-on-exit stops it then.
     None applies with --no-start.
 
-    A new attachment needs --job and --base-port; a saved one is reused by name.
+    A new attachment needs a JOB and --base-port; a saved one is reused by name.
     Replaces the stage commands plan, validate, status, apply, verify and start.
     """
     debug = _debug_requested(ctx)

@@ -330,10 +330,23 @@ RANGE = ("--from", "--to", "--date", "--last")
 
 
 def test_a_command_taking_a_time_range_takes_all_of_it():
+    """A whole-partition command's own `--last` is `--days N` (the N whole days before
+    today): `--last` is the exact duration up to now everywhere else."""
+
+    def missing(path, c):
+        return [
+            o
+            for o in RANGE
+            if c.option(o) is None
+            and not (o == "--last" and path in WHOLE_DAY_COMMANDS and c.option("--days"))
+        ]
+
+    taking = lambda c: any(c.option(o) is not None for o in (*RANGE, "--days"))  # noqa: E731
     partial = {
-        path: [o for o in RANGE if c.option(o) is None]
+        path: missing(path, c)
         for path, c in LEAVES.items()
-        if any(c.option(o) is not None for o in RANGE) and any(c.option(o) is None for o in RANGE)
+        # `job progress` reads the live rdb, which holds today only: `--last` alone
+        if taking(c) and missing(path, c) and path != "job progress"
     }
     assert not partial
 
@@ -355,7 +368,7 @@ def test_a_whole_partition_command_takes_whole_days_only():
     }
     assert whole == WHOLE_DAY_COMMANDS
     for path in WHOLE_DAY_COMMANDS:
-        days = LEAVES[path].option("--last").help or ""
+        days = LEAVES[path].option("--days").help or ""
         assert "whole days" in days and "never in it" in days, path
     # and each resolves it through the one refusal, never a rounding of its own
     for module in ("compress_plan", "seed", "replay", "migrate", "sample"):
@@ -399,7 +412,7 @@ def test_every_data_command_names_its_hdb_the_same_ways():
         ("replay", ["data", "replay"], "data replay cannot take --attachment pb-uat: a replay"),
         (
             "migrate",
-            ["data", "migrate", "trade", "--date", "2026-09-13", "--cast", "px"],
+            ["data", "migrate", "--table", "trade", "--date", "2026-09-13", "--cast", "px"],
             "data migrate cannot take --attachment pb-uat: a migration",
         ),
         (
@@ -444,7 +457,7 @@ def test_hdb_and_attachment_together_are_refused_as_check_refuses_them(monkeypat
     monkeypatch.setattr(mod, "_die", record)
     argv = {
         "replay": ["data", "replay"],
-        "migrate": ["data", "migrate", "trade", "--date", "2026-09-13", "--cast", "px"],
+        "migrate": ["data", "migrate", "--table", "trade", "--date", "2026-09-13", "--cast", "px"],
         "seed": ["data", "seed", "--from-runtime", "uqf"],
     }[module]
     CliRunner().invoke(app, [*argv, "--attachment", "pb-uat", "--hdb", "/tmp"])
@@ -602,12 +615,13 @@ OPTIONS = {
     ),
     "--force": Meaning("retired: each use gets its own name", None),
     "--from": Meaning("start of a time range", r"^start of the time range"),
+    "--days": Meaning("the whole days before today", r"^the N whole days before today"),
     "--hdb": Meaning("an HDB directory", r"HDB directory|this database"),
     # `uqs data sym check` and `compact` (#3498): the WDB's splays sym.q cannot see
     "--wdb": Meaning(
         "the WDB save directory a compaction must find empty", r"^the WDB save directory"
     ),
-    "--without-wdb": Meaning("no WDB saves into this HDB", r"^say no WDB saves"),
+    "--no-wdb": Meaning("no WDB saves into this HDB", r"^say no WDB saves"),
     "--fixture": Meaning(
         "a source with no credential may run on its fixture; --live refuses it",
         r"^let a (worker whose )?source (with|has) no credential",
@@ -644,8 +658,10 @@ OPTIONS = {
     "--outputs": Meaning(
         "the tables a job produces: published, filled or written", r"tables it produces"
     ),
-    "--output": Meaning("a FILE to write instead of stdout", r"^write it to this file"),
-    "--output-dir": Meaning("a directory to write into", r"^directory to write"),
+    "--output": Meaning(
+        "a file, or the directory a build is written into",
+        r"^(write it to this file|directory to write)",
+    ),
     "--proc": Meaning("a process, as an option", r"^(a|the) process (the check expects|that runs)"),
     "--overwrite": Meaning(
         "replace what is already there", r"^replace .*(already holds|that differ)"
@@ -722,8 +738,8 @@ OPTIONS |= {
         f"a connector's own start option ({name})", r"\((databento|kafka|crypto|book-levels)"
     )
     for name in (
-        "--api-key", "--brokers", "--databento-dataset", "--group", "--interval-ms",
-        "--oms-socket-path", "--poll-interval-ms", "--symbol", "--symbols", "--book-depth",
+        "--api-key", "--brokers", "--databento-dataset", "--group", "--interval",
+        "--oms-socket-path", "--symbols", "--book-depth",
         "--topics", "--tp-credential", "--tp-credential-env", "--trades-table", "--venues",
     )
 }  # fmt: skip
@@ -839,12 +855,6 @@ def test_the_vocabulary_holds_every_command_to_its_names_and_types():
     assert not retired, f"(command, retired spelling, its name now): {sorted(retired)}"
 
 
-#: Options that take a span of time in a unit of their own, with why. A
-#: connector's start options are the connector's: declared by the feed
-#: (external/feeds.py), possibly an installed bundle's, and passed to it as
-#: typed - their unit is in their name (`--interval-ms`).
-OWN_UNIT = {"--interval-ms", "--poll-interval-ms"}
-
 #: What makes an option a span of time: its name, or its help naming a unit.
 #: `--last` is how far back, and `job new`'s `--period`, `--horizon` and
 #: `--width` a span written into q (#2121).
@@ -859,9 +869,7 @@ def test_every_duration_is_a_duration():
         (cmd.path, _long(p))
         for cmd in TREE
         for p in cmd.options
-        if (_TIME_NAME.search(_long(p)) or _TIME_HELP.search(p.help or ""))
-        and _long(p) not in OWN_UNIT
-        and not _is_duration(p)
+        if (_TIME_NAME.search(_long(p)) or _TIME_HELP.search(p.help or "")) and not _is_duration(p)
     }
     assert not found, f"spans of time that are no DURATION: {sorted(found)}"
 
@@ -906,7 +914,10 @@ def test_a_negative_flag_has_its_positive():
         (cmd.path, _long(p))
         for cmd in TREE
         for p in cmd.options
-        if getattr(p, "is_flag", False) and _long(p).startswith("--no-")
+        if getattr(p, "is_flag", False)
+        and _long(p).startswith("--no-")
+        # `--wdb PATH` beside `--no-wdb`: a value and its absence, not a flag pair
+        and cmd.option("--" + _long(p)[5:]) is None
     }
     assert not lone, f"--no-X flags with no --X: {sorted(lone)}"
 
@@ -937,6 +948,11 @@ def test_a_pair_is_spelt_with_a_colon_everywhere():
     assert not found, f"pairs not spelt A:B: {sorted(found)}"
 
 
+#: Commands that change one table per run, not several (`--table` is single and, on
+#: migrate, required).
+ONE_TABLE = {"data alter", "data migrate"}
+
+
 def test_tables_are_chosen_one_way():
     """`--table` repeatable on one command, one value on another, `--tables`
     comma-separated on a third (#1856): tables are chosen by a repeatable
@@ -945,7 +961,9 @@ def test_tables_are_chosen_one_way():
         (cmd.path, _long(p))
         for cmd in TREE
         for p in cmd.options
-        if _long(p) in ("--table", "--tables") and (_long(p) != "--table" or not p.multiple)
+        if _long(p) in ("--table", "--tables")
+        and (_long(p) != "--table" or not p.multiple)
+        and cmd.path not in ONE_TABLE
     }
     assert not found, f"tables chosen another way: {sorted(found)}"
 
@@ -1019,6 +1037,8 @@ RULE3_TYPE_ALLOWLIST: dict[str, str] = {}
 ONE_OR_MANY = {
     "--date": "job backfill runs several days in one run; every other command takes one, and "
     "refuses a second (cli/common/single_date.py, #3481)",
+    "--table": "data alter and data migrate change one table per run (one operation, one "
+    "partition staged); every other data command takes several",
     "--bundle": "job new scaffolds into one bundle; a release or a runtime carries several",
     "--on-conflict": "contract approve permits several policies; a write uses one",
     "--proc": "deploy check expects several; a new job runs in one",
@@ -1743,7 +1763,10 @@ def test_connector_help_is_rendered_from_each_option():
             param = LEAVES["connector start"].option(
                 option.flag + ("-env" if option.secret else "")
             )
-            assert option.described in param.help, option.flag
+            # a feed that differs from the other in a default has each one's said (`_described`)
+            assert option.described in param.help or (
+                option.help in param.help and option.fallback in param.help
+            ), option.flag
 
 
 def test_mode_notes_describe_every_mode():
@@ -2031,7 +2054,7 @@ def test_data_migrate_takes_both_day_forms(monkeypatch, partition):
         raise SystemExit(0)
 
     monkeypatch.setattr(hdb_migrate, "migrate", migrate)
-    CliRunner().invoke(app, ["data", "migrate", "trade", "--date", partition])
+    CliRunner().invoke(app, ["data", "migrate", "--table", "trade", "--date", partition])
     assert seen == [date(2026, 1, 2)]
 
 
@@ -2046,7 +2069,7 @@ def test_data_migrate_hdb_names_the_root_it_migrates(monkeypatch, tmp_path):
         raise SystemExit(0)
 
     monkeypatch.setattr(hdb_migrate, "migrate", migrate)
-    argv = ["data", "migrate", "trade", "--date", "2026-01-02", "--hdb", str(tmp_path)]
+    argv = ["data", "migrate", "--table", "trade", "--date", "2026-01-02", "--hdb", str(tmp_path)]
     CliRunner().invoke(app, argv)
     assert seen == [tmp_path]
 
@@ -2057,11 +2080,11 @@ def test_data_migrate_refuses_a_positional_date_naming_date(monkeypatch):
     from uqs.stack import hdb_migrate
 
     monkeypatch.setattr(hdb_migrate, "migrate", lambda *a, **k: pytest.fail("migrated"))
-    argv = ["data", "migrate", "trade", "2026-01-02", "--cast", "px"]
+    argv = ["data", "migrate", "--table", "trade", "2026-01-02", "--cast", "px"]
     result = PlainRunner().invoke(app, argv)  # CI renders usage errors in colour
     assert result.exit_code == 2
     said = " ".join(re.sub("[│╭╮╰╯─]", " ", result.output).split())
-    assert "is now `data migrate TABLE --date D`" in said
+    assert "is now `data migrate --table TABLE --date D`" in said
 
 
 def test_every_override_name_is_one_spelling():

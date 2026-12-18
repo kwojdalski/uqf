@@ -542,7 +542,7 @@ def test_base_port_beside_an_hdb_is_refused(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("command", "options"), [("check", []), ("alter", ["pb", "--reorder", "a,b"])]
+    ("command", "options"), [("check", []), ("alter", ["--table", "pb", "--reorder", "a,b"])]
 )
 def test_target_runs_both_commands_on_the_release_asking_there(command, options, monkeypatch):
     """`--target` routes both, unclassified as changing the server: each shows its
@@ -565,7 +565,9 @@ def test_target_runs_both_commands_on_the_release_asking_there(command, options,
 @pytest.mark.parametrize("handle", ["--attachment", "--hdb"])
 def test_target_with_another_handle_is_refused(handle):
     with pytest.raises(UqsError, match="one of --target, --attachment and --hdb"):
-        target.forward("uat", False, ["data", "alter", "pb", handle, "x"], interactive=False)
+        target.forward(
+            "uat", False, ["data", "alter", "--table", "pb", handle, "x"], interactive=False
+        )
 
 
 # ------------------------------------------------------------------ attachment state (#2769)

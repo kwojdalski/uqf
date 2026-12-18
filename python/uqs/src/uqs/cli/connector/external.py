@@ -46,6 +46,7 @@ from uqs.cli.common.pipelines import needs_pipelines
 from uqs.cli.common.q_login import env_secret
 from uqs.cli.common.safety import ChangesState, DryRunOpt, ReadOnly, dry_run_note
 from uqs.cli.common.shared import _die, _paths, app, console
+from uqs.cli.common.vocabulary import duration
 from uqs.cli.fleet.stop_options import KillOpt
 from uqs.external.feeds import ExternalFeed, FeedOption, check_options, discover
 from uqs.paths import UqsError, UqsUsageError, no_such, repo_root
@@ -147,6 +148,13 @@ def _start_signature() -> inspect.Signature:
             )
             continue
         help_ = f"{described} ({feeds})"
+        if option.duration:
+            timed = Annotated[
+                float | None,
+                duration(option.flag, help=help_, show_default=False, rich_help_panel=panel),
+            ]
+            params.append(inspect.Parameter(name, kind, default=None, annotation=timed))
+            continue
         typed = Annotated[
             option.type | None,
             typer.Option(

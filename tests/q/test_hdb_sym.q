@@ -256,7 +256,7 @@
     .qunit.assertEquals[((first c)`problems;last c);((),();0);"a check without it finds no defect"];
     .qunit.assertTrue[.qt.qproc.hdbsym.says[(first c)`blockers;"the WDB save directory is not named"];"but says what a compaction would refuse"];
     r:.qt.qproc.hdbsym.run_as_given "-hdb ",root," -compact -apply";
-    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"uqs: --without-wdb"];"a compaction told neither refuses, naming the CLI flags"];
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"uqs: --no-wdb"];"a compaction told neither refuses, naming the CLI flags"];
     wdb:first system "dirname ",root;
     wdb,:"/wdb";
     system "mkdir -p ",wdb,"/2026.01.03/t";
