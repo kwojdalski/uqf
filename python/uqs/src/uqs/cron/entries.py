@@ -130,8 +130,10 @@ def entry(
     )  # fmt: skip
 
 
-def load(root: Path | None = None) -> dict[str, Entry]:
-    """Every entry by name; none when the file is not there."""
+def load(root: Path | None = None, only: str | None = None) -> dict[str, Entry]:
+    """Every entry by name; none when the file is not there. With `only`, just that
+    entry, the others unread: one a hand edit or an upgrade left invalid does not stop
+    a good entry from running."""
     file = path(root)
     try:
         data = tomllib.loads(file.read_text())
@@ -141,6 +143,8 @@ def load(root: Path | None = None) -> dict[str, Entry]:
         raise UqsError(f"{file} cannot be read: {exc}") from None
     out = {}
     for name, fields in data.items():
+        if only is not None and name != only:
+            continue
         if not isinstance(fields, dict) or not {"cron", "run"} <= set(fields) <= _KEYS:
             raise UqsError(
                 f"{file}: [{name}] takes `cron` and `run`, and optionally `tz` and `runtime` - "
@@ -156,6 +160,25 @@ def load(root: Path | None = None) -> dict[str, Entry]:
             name, fields["cron"], fields["run"], fields.get("tz"), fields.get("runtime")
         )
     return out
+
+
+def names(root: Path | None = None) -> list[str]:
+    """The entry names as written, unchecked: an invalid entry is listed, so it can be removed."""
+    try:
+        return list(tomllib.loads(path(root).read_text()))
+    except FileNotFoundError:
+        return []
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise UqsError(f"{path(root)} cannot be read: {exc}") from None
+
+
+def drop(name: str, root: Path | None = None) -> None:
+    """Take `name`'s table out of the file, whatever else in it is wrong; comments stay."""
+    import tomlkit
+
+    doc = tomlkit.parse(path(root).read_text())
+    del doc[name]
+    state.write_atomic(path(root), tomlkit.dumps(doc))
 
 
 @contextmanager

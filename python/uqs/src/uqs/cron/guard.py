@@ -59,7 +59,7 @@ def not_due(name: str, now: datetime | None = None, host: str | None = LOCAL) ->
     if _env_may_move_entries():
         return False  # the file read here may not be the one `.env` selects: the command decides
     try:
-        e = entries.load().get(name)
+        e = entries.load(only=name).get(name)
     except Exception:  # anything odd: let the command say what is wrong
         return False
     if e is None:

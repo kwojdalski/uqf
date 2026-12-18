@@ -55,6 +55,19 @@ def parse_run(words: Sequence[str]) -> check.Parsed:
             f"`uqs {' '.join(words)}` asks for help ({', '.join(sorted(asked))}), which a "
             "scheduled run cannot show: read the help now, and schedule the command without it"
         )
+    # an eager or action-only option (--version, --install-completion) acts as it is parsed:
+    # it would print, or install into the shell, from `preset add` itself
+    eager = {
+        o
+        for p in root.params
+        if p.is_eager or not p.expose_value
+        for o in (*p.opts, *p.secondary_opts)
+    }
+    if acts := {w.partition("=")[0] for w in words} & eager:
+        raise UqsError(
+            f"`uqs {' '.join(words)}` does not parse: {', '.join(sorted(acts))} acts as soon as "
+            "it is read, so it cannot be saved or scheduled - run it now"
+        )
     try:
         ctx = root.make_context("uqs", list(words))
         cmd, path = root, []
@@ -127,9 +140,9 @@ def _context(now: datetime) -> crontab.Context:
     )
 
 
-def _load() -> dict[str, Entry]:
+def _load(only: str | None = None) -> dict[str, Entry]:
     try:
-        return entries.load()
+        return entries.load(only=only)
     except UqsError as exc:
         _die(exc)
 
@@ -319,8 +332,7 @@ def run(name: EntryArg, dry_run: safety.DryRunOpt = False) -> None:
     from uqs.cron import guard
 
     now = guard.STARTED or datetime.now(UTC)  # as the process started (U14)
-    current = _load()
-    e = _entry(name, current)
+    e = _entry(name, _load(name))
     if (
         guard.fired(name)
         and schedule.guarded(e.parsed, e.tz, schedule.host_zone(), now)
