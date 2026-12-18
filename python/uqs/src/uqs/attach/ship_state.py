@@ -30,9 +30,10 @@ def scratch(dest: Destination, spool: Path) -> Path:
     return mine
 
 
-#: A spool's stages, in order: spooled (extracted, nothing sent), copied (on the stack's machine),
-#: imported (the import's report is kept), covered (coverage filed here: nothing more to do).
-STAGES = ("spooled", "copied", "imported", "covered")
+#: A spool's stages, in order: extracting (the extractor has not ended), spooled (extracted, nothing
+#: sent), copied (on the stack's machine), imported (the import's report is kept), covered
+#: (coverage filed here: nothing more to do).
+STAGES = ("extracting", "spooled", "copied", "imported", "covered")
 STAGE_FILE = "stage.json"
 
 
@@ -58,7 +59,9 @@ def pending(state_dir: Path, worker: str, writer: str) -> list[Path]:
     found = []
     for run_dir in sorted((state_dir / "ship").glob("*")):
         info = read(run_dir)
-        if info.get("worker") == worker and info.get("writer") == writer:
+        if info.get("worker") == worker and info.get("writer", "").rstrip("/") == writer.rstrip(
+            "/"
+        ):
             if info.get("stage") != "covered" and any((run_dir / "spool").glob("*.msg")):
                 found.append(run_dir)
     return found

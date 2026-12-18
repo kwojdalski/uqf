@@ -88,7 +88,10 @@ def run_import(
     done = runner(["ssh", *SSH, to.ssh, command], capture_output=True, text=True, check=False)
     for line in reversed((done.stdout or "").splitlines()):
         if line.startswith("{"):
-            return json.loads(line)
+            try:
+                return json.loads(line)
+            except ValueError:  # a banner or error text, not the report: say what ran
+                continue
     if done.returncode == 127:
         raise UqsError(
             f"uqs was not found on {to.ssh}: tried {to.root}/.venv/bin/uqs and `uqs` on the "
@@ -155,6 +158,11 @@ def ship(
     run_dir = state_dir / "ship" / run_id
     spool = run_dir / "spool"
     spool.mkdir(parents=True)
+    # marked before the extractor runs, so a spool from an interrupted extract is still shipped
+    ship_state.write(
+        run_dir, worker=worker, writer=writer, stage="extracting",
+        remote_spool=f"{to.root}/{REMOTE_SPOOLS}/{attachment}/{run_id}",
+    )  # fmt: skip
     try:
         launched, plan = backfill_remote.launch_remote(
             paths, attachment, worker, version, bound_from, bound_to, writer=writer, mode=mode,
@@ -169,11 +177,8 @@ def ship(
                               "resumed": [r for r, _ in resumed]}  # fmt: skip
     if not any(spool.glob("*.msg")):  # a dry run, or nothing to fetch
         shutil.rmtree(run_dir, ignore_errors=True)
-        return {**report, "shipped": False}, code or max([c for _, c in resumed], default=0)
-    ship_state.write(
-        run_dir, worker=worker, writer=writer, stage="spooled",
-        remote_spool=f"{to.root}/{REMOTE_SPOOLS}/{attachment}/{run_id}",
-    )  # fmt: skip
+        return {**report, "shipped": False}, code or next((c for _, c in resumed if c), 0)
+    ship_state.write(run_dir, stage="spooled")
     delivered, delivery = deliver(paths, to, attachment, run_dir, contract, code, runner)
     report |= {"shipped": True, **delivered}
     codes = [code, *(c for _, c in resumed), delivery]
@@ -195,7 +200,7 @@ def deliver(
     info = ship_state.read(run_dir)
     spool, remote_spool = run_dir / "spool", info["remote_spool"]
     state_dir = run_dir.parent.parent
-    if info["stage"] == "spooled":
+    if info["stage"] in ("extracting", "spooled"):
         copy(to, spool, remote_spool, runner)
         info = ship_state.write(run_dir, stage="copied")
     if info["stage"] == "copied":
