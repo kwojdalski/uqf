@@ -33,6 +33,7 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -131,7 +132,7 @@ def _target_for(root: Path, cfg: Config, register: bool, say: Callable[[str], No
     # the exact spelling first; then the same server spelled another way
     # (`prod` for `deploy@prod`), which must not register a duplicate - at the
     # same dest: a target with none is no record of this one (#3251)
-    for same in (_spelled_alike, inspection.same_release):
+    for same in (_spelled_alike, partial(inspection.same_release, exact_host=True)):
         for name, t in sorted(declared.items()):
             if same(t.get("ssh"), t.get("dest"), cfg.ssh, cfg.dest):
                 return name
@@ -262,8 +263,15 @@ def latest(root: Path, server: str | None = None) -> dict | None:
     for e in reversed(read(root)):
         if e.get("status") not in INSTALLED:
             continue
-        ssh = e.get("ssh")
-        if server is None or server in (e.get("target"), ssh, server_of(str(ssh))):
+        # a host is the machine however spelled: login, port and case aside (#726)
+        if (
+            server is None
+            or server == e.get("target")
+            or (
+                (want := inspection.host_of(server)) is not None
+                and want == inspection.host_of(e.get("ssh"))
+            )
+        ):
             return e
     return None
 

@@ -108,7 +108,7 @@ def is_on(settings: dict) -> bool:
     return settings.get(KEY) is True
 
 
-def _host_of(ssh: object) -> str | None:
+def host_of(ssh: object) -> str | None:
     """The machine an ssh destination names, lower-cased, without the login,
     scheme, port or brackets - None when there is none to compare."""
     if not isinstance(ssh, str):
@@ -163,7 +163,7 @@ def same_server(host_a: object, dest_a: object, host_b: object, dest_b: object) 
     this module's docstring. A missing host on either side is no match - a
     target with no ssh reaches no server; a missing dest beside a matching
     host is a match, since which release is meant is then unknown."""
-    a, b = _host_of(host_a), _host_of(host_b)
+    a, b = host_of(host_a), host_of(host_b)
     if a is None or b is None or not _same_host(a, b):
         return False
     da, db = _dest_of(dest_a), _dest_of(dest_b)
@@ -183,7 +183,7 @@ def same_release(
     treat them as one. A claim that a release is deployed somewhere is not a
     refusal (FE2-2)."""
     da, db = _dest_of(dest_a), _dest_of(dest_b)
-    if exact_host and _host_of(host_a) != _host_of(host_b):
+    if exact_host and host_of(host_a) != host_of(host_b):
         return False
     return da is not None and da == db and same_server(host_a, da, host_b, db)
 
