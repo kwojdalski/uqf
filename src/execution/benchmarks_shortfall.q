@@ -361,13 +361,15 @@
     pr:.qf.exec.bench_parent_of[`ac_gap;t;m];
     pid:.qf.exec.bench_parent_ids t;
     model:`risk`sigma`eta_net`slices!(risk;sigma;eta_net;slices);
-    v:.qf.exec.bench_per_parent[pid;{[t;pid;pr;model;rows]
-        {[t;pid;pr;model;r]
+    / one grouping of the fills by parent, not a scan of every row per parent: O(fills), not O(parents*fills)
+    by_parent:group pid;
+    v:.qf.exec.bench_per_parent[pid;{[t;pid;by_parent;pr;model;rows]
+        {[t;pid;by_parent;pr;model;r]
             if[not pr[`has] r; :0n];
-            mine:where pid~\:pid r;
+            mine:by_parent pid r;
             window:((pr`start_time) r;(pr`end_time) r;(pr`total_qty) r);
             .qf.exec.bench_ac_one[(t`time) mine;`float$(t`size) mine;window;model]
-            }[t;pid;pr;model] each rows}[t;pid;pr;model]];
+            }[t;pid;by_parent;pr;model] each rows}[t;pid;by_parent;pr;model]];
     .qf.exec.bench_finish[`ac_gap;t;v]};
 
 \d .
