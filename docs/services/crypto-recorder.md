@@ -172,7 +172,7 @@ returns anything.
 
 ```
 uqs connector start crypto-fills                       # polls /tmp/beacon.sock, tags sim rows BTC-USDT
-uqs connector start crypto-fills --oms-socket-path /tmp/beacon.sock --symbol ETH-USDT
+uqs connector start crypto-fills --oms-socket-path /tmp/beacon.sock --symbols ETH-USDT
 uqs connector status crypto-fills
 uqs connector stop crypto-fills
 ```

@@ -49,7 +49,7 @@ def build(q_binary, tmp_path):
 
 def alter(hdb: Path, *argv: str):
     return CliRunner().invoke(
-        app, ["data", "alter", "deals", "--hdb", str(hdb), *argv], env={"COLUMNS": "300"}
+        app, ["data", "alter", "--table", "deals", "--hdb", str(hdb), *argv], env={"COLUMNS": "300"}
     )
 
 

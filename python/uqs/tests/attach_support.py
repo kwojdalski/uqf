@@ -234,6 +234,7 @@ class FakeStack:
             if kind == "rdb":
                 ext |= {
                     "subscribeto": [""],
+                    "subscribesyms": [""],
                     "subfiltered": False,
                     "subtables": ["quote", "trade"],
                     "hdbdir": ":/data/hdb",

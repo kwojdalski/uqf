@@ -425,6 +425,18 @@ def is_suite(path: str) -> bool:
     )
 
 
+def runs_at_load(tree: Tree, node: str) -> bool:
+    """Whether every suite runs `node` as it loads: a file, or a harness chunk that is
+    called where it is defined, `name:{...}[]` - a helper is run only by its callers.
+    shortcut: only that spelling of a load-time call is seen; a chunk that is a bare
+    expression reading a file is not, and is a call for its own suites (T25)."""
+    file = tree.nodes[node]
+    if node == file:
+        return True
+    text = chunks(tree.texts[file])[int(node.rsplit("/", 1)[1][:4])][1]
+    return text.rstrip().endswith("}[]")
+
+
 def full_suite_reason(path: str) -> str | None:
     for prefix, why in FULL_SUITE.items():
         if path == prefix or (prefix.endswith("/") and path.startswith(prefix)):
@@ -846,7 +858,7 @@ def select(changed: Iterable[str], tree: Tree) -> Selection:
             if any("/" in lit and covers(lit, path, known) for lit in ls)
         )
         # a harness helper reading it is a node of its own: its suites, not all
-        loaders = [n for n in readers if n == tree.nodes[n] and full_suite_reason(n)]
+        loaders = [n for n in readers if runs_at_load(tree, n) and full_suite_reason(n)]
         if loaders:
             reasons.append(f"{path}: read by {tree.nodes[loaders[0]]}, which every suite loads")
             continue

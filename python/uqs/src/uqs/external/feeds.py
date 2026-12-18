@@ -60,7 +60,10 @@ class FeedOption:
 
     name: str
     help: str
-    type: type = str  # str or int
+    type: type = str  # str or int; a `duration` option is a float
+    #: a span of time, typed as a DURATION (`2s`, `500ms`) like every other uqs option; the
+    #: value `start` gets, and `default`, `minimum` and `maximum`, are in seconds
+    duration: bool = False
     default: Any = None  # applied by the feed when the option is not given
     many: bool = False  # comma-separated -> tuple[str, ...]
     secret: bool = False  # masked as *** in a dry run
@@ -76,8 +79,8 @@ class FeedOption:
     metavar: str = ""
     #: an int option's least and greatest value (None: no bound), refused on
     #: the command line and before a start or a dry run (#3345 CLIA3-4)
-    minimum: int | None = None
-    maximum: int | None = None
+    minimum: float | None = None
+    maximum: float | None = None
 
     @property
     def flag(self) -> str:
@@ -114,8 +117,8 @@ class FeedOption:
         return f"{self.help}; {self.fallback}" if self.fallback else self.help
 
     def check_bounds(self, value: Any, origin: str) -> None:
-        """Refuse an int `value` outside `minimum`..`maximum`, naming `origin`."""
-        if not isinstance(value, int) or isinstance(value, bool):
+        """Refuse a number `value` outside `minimum`..`maximum`, naming `origin`."""
+        if not isinstance(value, int | float) or isinstance(value, bool):
             return
         low, high = self.minimum, self.maximum
         if (low is not None and value < low) or (high is not None and value > high):
@@ -137,7 +140,7 @@ class FeedOption:
     def value(self, given: Any, environ: Mapping[str, str] | None = None) -> Any:
         """What `start` receives for `given`, the value as typed (None: not given).
 
-        `is None`, not truthiness: `--interval-ms 0` or `--symbols ""` was typed,
+        `is None`, not truthiness: `--interval 0` or `--symbols ""` was typed,
         and reaches the feed as typed rather than as the default. Not given, a
         set `$env` comes before the default."""
         if given is None:
@@ -287,9 +290,11 @@ def check_options(feeds: Mapping[str, ExternalFeed]) -> dict[str, tuple[FeedOpti
     out: dict[str, tuple[FeedOption, list[str]]] = {}
     for feed in feeds.values():
         for option in feed.options:
-            if option.type not in (str, int):
+            if option.duration and option.env:
+                raise UqsError(f"feed {feed.name}'s {option.flag} is a DURATION: it takes no $env")
+            if option.type not in (str, int) and not (option.duration and option.type is float):
                 raise UqsError(f"feed {feed.name}'s {option.flag} is a {option.type.__name__}: "
-                               "an option is a str or an int")  # fmt: skip
+                               "an option is a str, an int or a float DURATION")  # fmt: skip
             if option.name not in out:
                 out[option.name] = (option, [feed.name])
                 continue

@@ -29,6 +29,14 @@ from uqs.external.feeds import ExternalFeed, FeedOption
 from uqs.model.schemas import definitions_in
 from uqs.paths import TABLES_FILE, UqsError, UqsPaths
 
+_INTERVAL = (
+    "How often it publishes (crypto) or polls the OMS (crypto-fills), a DURATION in whole ms"
+)
+_SYMBOLS = (
+    "Comma-separated symbols: the ones to record (crypto), the one to tag the OMS's fills "
+    "with, which carry none (crypto-fills)"
+)
+
 
 def _at_least_one(what: str) -> Any:
     """A `validate` refusing an empty list: `--symbols ,` split to nothing, and
@@ -39,6 +47,20 @@ def _at_least_one(what: str) -> Any:
             raise UqsError(f"{origin} names no {what} - give at least one, comma-separated")
 
     return check
+
+
+def _exactly_one_symbol(value: Any, origin: str) -> None:
+    """A `validate` for crypto-fills: the OMS's fills carry no symbol, and the recorder tags
+    every row with one."""
+    if len(value) != 1:
+        raise UqsError(
+            f"{origin} names {len(value)} symbols - the fills recorder tags rows with one"
+        )
+
+
+def _ms(seconds: float) -> int:
+    """A --interval DURATION as the whole milliseconds cryptorust's recorders take."""
+    return round(seconds * 1000)
 
 
 def _not_blank(value: Any, origin: str) -> None:
@@ -81,7 +103,7 @@ def _start_recorder(paths: UqsPaths, options: Mapping[str, Any]) -> int:
         venues=options["venues"],
         symbols=options["symbols"],
         book_depth=options["book_depth"],
-        interval_ms=options["interval_ms"],
+        interval_ms=_ms(options["interval"]),
         credential=options["tp_credential"],
         trades_table=options["trades_table"],
     )
@@ -92,8 +114,8 @@ def _start_fills_recorder(paths: UqsPaths, options: Mapping[str, Any]) -> int:
         paths,
         base_port=options["base_port"],
         oms_socket_path=options["oms_socket_path"],
-        symbol=options["symbol"],
-        poll_interval_ms=options["poll_interval_ms"],
+        symbol=options["symbols"][0],
+        poll_interval_ms=_ms(options["interval"]),
         credential=options["tp_credential"],
     )
 
@@ -107,7 +129,7 @@ FEEDS = (
         options=(
             FeedOption(
                 "symbols",
-                "Comma-separated symbols",
+                _SYMBOLS,
                 default=CRYPTO_RECORDER_DEFAULT_SYMBOLS,
                 many=True,
                 validate=_at_least_one("symbol"),
@@ -127,10 +149,12 @@ FEEDS = (
                 minimum=1,
             ),
             FeedOption(
-                "interval_ms",
-                "Publish interval in milliseconds",
-                type=int,
-                default=CRYPTO_RECORDER_DEFAULT_INTERVAL_MS,
+                "interval",
+                _INTERVAL,
+                type=float,
+                duration=True,
+                default=CRYPTO_RECORDER_DEFAULT_INTERVAL_MS / 1000,
+                default_help=f"{CRYPTO_RECORDER_DEFAULT_INTERVAL_MS / 1000:g}s",
                 minimum=0,  # 0 is a value, given as typed (#505); a negative is not
             ),
             FeedOption(
@@ -161,17 +185,20 @@ FEEDS = (
                 validate=_not_blank,
             ),
             FeedOption(
-                "symbol",
-                "Symbol to tag rows with (the OMS's fills carry none)",
-                default=CRYPTO_FILLS_RECORDER_DEFAULT_SYMBOL,
-                validate=_not_blank,
+                "symbols",
+                _SYMBOLS,
+                default=(CRYPTO_FILLS_RECORDER_DEFAULT_SYMBOL,),
+                many=True,
+                validate=_exactly_one_symbol,
             ),
             FeedOption(
-                "poll_interval_ms",
-                "Poll interval in milliseconds",
-                type=int,
-                default=CRYPTO_FILLS_RECORDER_DEFAULT_POLL_MS,
-                minimum=1,
+                "interval",
+                _INTERVAL,
+                type=float,
+                duration=True,
+                default=CRYPTO_FILLS_RECORDER_DEFAULT_POLL_MS / 1000,
+                default_help=f"{CRYPTO_FILLS_RECORDER_DEFAULT_POLL_MS / 1000:g}s",
+                minimum=0.001,
             ),
             connection.BASE_PORT,
             connection.TP_CREDENTIAL,

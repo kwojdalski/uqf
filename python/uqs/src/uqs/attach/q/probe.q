@@ -69,8 +69,8 @@
    want!{[t] count @[.stplg.replaylog;enlist t;()]}each want)];
  if[pt~`rdb;
   subs:g[`.sub.SUBSCRIPTIONS;([]table:`$();active:`boolean$())];
-  ext:`subscribeto`subfiltered`ignorelist`subtables`tables`schemas`rows`hdbdir`reloadenabled`tickerplanttypes`subscribed`savetables!(
-   string each (),g[`.rdb.subscribeto;`];g[`.rdb.subfiltered;0b];string each (),g[`.rdb.ignorelist;`$()];string each (),g[`.rdb.subtables;`$()];
+  ext:`subscribeto`subscribesyms`subfiltered`ignorelist`subtables`tables`schemas`rows`hdbdir`reloadenabled`tickerplanttypes`subscribed`savetables!(
+   string each (),g[`.rdb.subscribeto;`];string each (),g[`.rdb.subscribesyms;`];g[`.rdb.subfiltered;0b];string each (),g[`.rdb.ignorelist;`$()];string each (),g[`.rdb.subtables;`$()];
    string each tables[];want!sch each want;want!cnt each want;
    string g[`.rdb.hdbdir;`];g[`.rdb.reloadenabled;0b];string each (),g[`.rdb.tickerplanttypes;`$()];
    string exec table from subs where active;g[`.rdb.savetables;1b])];

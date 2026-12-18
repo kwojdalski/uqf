@@ -101,10 +101,10 @@ def test_a_dry_run_writes_nothing_and_creates_no_journal(world):
     hdb = world.build()
     before = digest(hdb)
     for argv in (
-        ["alter", "pb", "--reorder", "n,amt,sym,time"],
-        ["alter", "pb", "--rename", "amt:amount"],
-        ["alter", "pb", "--attr", "sym:g"],
-        ["alter", "pb", "--cast", "n:long"],
+        ["alter", "--table", "pb", "--reorder", "n,amt,sym,time"],
+        ["alter", "--table", "pb", "--rename", "amt:amount"],
+        ["alter", "--table", "pb", "--attr", "sym:g"],
+        ["alter", "--table", "pb", "--cast", "n:long"],
         ["check", "--table", "pb"],
     ):
         result = run_uqs("data", *argv, "--hdb", str(hdb))
@@ -142,8 +142,8 @@ def test_check_goes_on_past_a_refused_table_to_the_next(world):
 @pytest.mark.needs_kx_os
 def test_the_plan_names_the_hdb_its_source_and_the_partitions(world):
     hdb = world.build()
-    result = run_uqs("data", "alter", "pb", "--hdb", str(hdb), "--reorder", "n,amt,sym,time",
-                 "--json")  # fmt: skip
+    result = run_uqs("data", "alter", "--table", "pb", "--hdb", str(hdb),
+                     "--reorder", "n,amt,sym,time", "--json")  # fmt: skip
     d = doc(result)
     assert d["ok"] and d["resolved_from"] == "--hdb" and d["hdb"] == str(hdb.resolve())
     assert d["plan"]["partitions_touched"] == ["2026.01.03", "2026.01.04", "2026.01.05"]
@@ -158,7 +158,10 @@ def test_json_without_yes_is_refused_and_writes_nothing(world, terminal, monkeyp
     """#2229: --json never asks - a refusal, exit 1 - though a terminal would say y."""
     hdb = world.build()
     before = digest(hdb)
-    for argv in (["alter", "pb", "--reorder", "n,amt,sym,time"], ["check", "--table", "pb"]):
+    for argv in (
+        ["alter", "--table", "pb", "--reorder", "n,amt,sym,time"],
+        ["check", "--table", "pb"],
+    ):
         line = ["data", *argv, "--hdb", str(hdb), "--apply", "--json"]
         monkeypatch.setattr("sys.argv", ["uqs", *line])  # json_requested reads it
         result = CliRunner().invoke(app, line, input="y\n")
@@ -221,7 +224,7 @@ def test_a_plan_refused_before_the_partitions_says_nothing_of_them(world):
     """A refused --cast printed "holding 0 partition(s)" on an HDB that holds the
     table in three (#3246): alter.q refuses before it looks, so nothing is said."""
     hdb = world.build()
-    result = run_uqs("data", "alter", "pb", "--hdb", str(hdb), "--cast", "n:nosuchtype")
+    result = run_uqs("data", "alter", "--table", "pb", "--hdb", str(hdb), "--cast", "n:nosuchtype")
     assert result.exit_code == 1, result.output
     assert "cannot cast to nosuchtype" in result.output
     assert "holding" not in result.output
@@ -231,8 +234,8 @@ def test_a_plan_refused_before_the_partitions_says_nothing_of_them(world):
 def test_reorder_then_undo_restores_every_file(world):
     hdb = world.build()
     before = {k: v for k, v in digest(hdb).items() if ".uqf-alter" not in k}
-    applied = run_uqs("data", "alter", "pb", "--hdb", str(hdb), "--reorder", "n,amt,sym,time",
-                  "--apply", "--yes", "--json")  # fmt: skip
+    applied = run_uqs("data", "alter", "--table", "pb", "--hdb", str(hdb),
+                      "--reorder", "n,amt,sym,time", "--apply", "--yes", "--json")  # fmt: skip
     d = doc(applied)
     assert applied.exit_code == 0 and d["result"]["final_check"]["clean"], d
     changed = {k for k, v in digest(hdb).items() if before.get(k) not in (None, v)}
@@ -248,7 +251,7 @@ def test_undo_reads_a_relative_journal_from_where_the_operator_stands(world, mon
     """ERRMSG3-5: alter.q runs with cwd = the repo root, so a relative --undo was refused
     as "no journal at ...", with "table None" and an empty operation in the plan."""
     hdb = world.build()
-    applied = run_uqs("data", "alter", "pb", "--hdb", str(hdb), "--rename", "amt:amount",
+    applied = run_uqs("data", "alter", "--table", "pb", "--hdb", str(hdb), "--rename", "amt:amount",
                       "--apply", "--yes", "--json")  # fmt: skip
     journal = Path(doc(applied)["plan"]["journal"])
     monkeypatch.chdir(hdb.parent)
@@ -269,7 +272,9 @@ def test_undo_reads_a_relative_journal_from_where_the_operator_stands(world, mon
 def test_apply_without_a_terminal_and_without_yes_is_refused(world):
     hdb = world.build()
     before = digest(hdb)
-    result = run_uqs("data", "alter", "pb", "--hdb", str(hdb), "--rename", "amt:amount", "--apply")
+    result = run_uqs(
+        "data", "alter", "--table", "pb", "--hdb", str(hdb), "--rename", "amt:amount", "--apply"
+    )
     assert result.exit_code == 1
     assert any("no terminal to ask on" in e and "--yes" in e for e in world.errors)
     assert digest(hdb) == before
@@ -279,8 +284,8 @@ def test_apply_without_a_terminal_and_without_yes_is_refused(world):
 def test_partitions_that_disagree_are_refused_naming_each_shape(world):
     hdb = world.build(skew=True)
     before = digest(hdb)
-    result = run_uqs("data", "alter", "pb", "--hdb", str(hdb), "--cast", "n:long", "--apply",
-                 "--yes", "--json")  # fmt: skip
+    result = run_uqs("data", "alter", "--table", "pb", "--hdb", str(hdb), "--cast", "n:long",
+                     "--apply", "--yes", "--json")  # fmt: skip
     d = doc(result)
     assert result.exit_code == 1 and not d["ok"]
     assert "disagree" in d["error"]

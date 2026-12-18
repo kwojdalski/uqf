@@ -215,7 +215,7 @@ def test_without_hdb_the_release_runs_it_as_before(server):
 
 def test_another_hdb_command_still_refuses_hdb_under_target(server, tmp_path):
     with pytest.raises(UqsUsageError, match="give one of --target, --attachment and --hdb"):
-        on_target("tp", "data", "alter", "trade", "--hdb", str(tmp_path))
+        on_target("tp", "data", "alter", "--table", "trade", "--hdb", str(tmp_path))
     assert ssh_calls(server) == []
 
 

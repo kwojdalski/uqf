@@ -94,7 +94,7 @@ def _build(tmp_path: Path, *extra: str, dirty: str = "", fail: str | None = None
     root = tmp_path / "tree"
     files = _tree(root)
     tools, calls = _tools(files, dirty=dirty, fail=fail)
-    art = _built(["--output-dir", str(tmp_path / "dist"), *extra], root=root, runner=tools)
+    art = _built(["--output", str(tmp_path / "dist"), *extra], root=root, runner=tools)
     return art, calls
 
 
@@ -190,7 +190,7 @@ def test_the_artifact_carries_dbmaint_with_its_licence_and_notice(tmp_path):
         (root / f).parent.mkdir(parents=True, exist_ok=True)
         (root / f).write_text(f"content of {f}\n")
     tools, _ = _tools([*files, *kept, "lib/torq/torq.q"])
-    art = _built(["--output-dir", str(tmp_path / "dist")], root=root, runner=tools)
+    art = _built(["--output", str(tmp_path / "dist")], root=root, runner=tools)
     with tarfile.open(art.path) as tar:
         names = set(tar.getnames())
     assert set(kept) <= names
@@ -405,7 +405,7 @@ def _marked_build(tmp_path: Path, wheels: tuple[str, ...] = ALL_WHEELS, *extra: 
     root = tmp_path / "tree"
     _tree(root)
     tools, calls = _marked_tools(wheels)
-    art = _built(["--output-dir", str(tmp_path / "dist"), *extra], root=root, runner=tools)
+    art = _built(["--output", str(tmp_path / "dist"), *extra], root=root, runner=tools)
     return art, calls
 
 
@@ -465,7 +465,7 @@ def test_the_target_environment_is_linux_cpython_of_the_target():
 
 def test_a_malformed_python_version_is_refused():
     with pytest.raises(artifact.ReleaseError, match="major.minor"):
-        _built(["--output-dir", "dist", "--python", "3"])
+        _built(["--output", "dist", "--python", "3"])
 
 
 def test_the_builder_needs_no_ssh(tmp_path):
@@ -740,7 +740,7 @@ def test_checked_refuses_a_dirty_bundle_the_tree_check_cannot_see(tmp_path, monk
 
 
 def test_an_output_dir_that_cannot_be_made_is_refused_before_anything_is_built(tmp_path):
-    """D16: --output-dir naming a file, or under one, or under a directory with no
+    """D16: --output naming a file, or under one, or under a directory with no
     write access, ended in a traceback - after every wheel was fetched, for a build."""
     afile = tmp_path / "afile"
     afile.write_text("x")

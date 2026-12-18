@@ -128,6 +128,7 @@ TERMS = (
     Term("a job, as a property or a filter", "--job", "str"),
     Term("how long to wait, or how far back", "DURATION", "duration", "seconds"),
     Term("how often to re-read", "--every", "duration", "seconds"),
+    Term("how often a connector publishes or polls", "--interval", "duration", "seconds"),
     Term(
         "the deploy check's readiness wait",
         "--verify-timeout",
@@ -135,8 +136,9 @@ TERMS = (
         "seconds",
         retired=("--deadline",),
     ),  # fmt: skip
-    Term("a time range up to now", "--last", "duration", "seconds", retired=("--window",)),
-    Term("how far back a reading looks", "--since", "duration", "seconds"),
+    Term(
+        "a time range up to now", "--last", "duration", "seconds", retired=("--window", "--since")
+    ),
     Term("whether a source with no credential may run on its fixture", "--fixture", "flag"),
     Term(
         "what a write does with a row already there",
@@ -164,8 +166,12 @@ TERMS = (
     Term(
         "the most rows one message carries", "--max-message-rows", "int", retired=("--max-rows",)
     ),  # fmt: skip
-    Term("a FILE to write instead of stdout", "--output", "path"),
-    Term("a directory to write into", "--output-dir", "path"),
+    Term(
+        "a file or directory to write, instead of stdout or dist/",
+        "--output",
+        "path",
+        retired=("--output-dir",),
+    ),  # fmt: skip
     Term("a sidecar bundle folder", "--bundle", "path"),
 )
 

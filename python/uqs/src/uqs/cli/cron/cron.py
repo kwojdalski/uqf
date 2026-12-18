@@ -318,7 +318,7 @@ def run(name: EntryArg, dry_run: safety.DryRunOpt = False) -> None:
     the command and runs nothing."""
     from uqs.cron import guard
 
-    now = datetime.now(UTC)
+    now = guard.STARTED or datetime.now(UTC)  # as the process started (U14)
     current = _load()
     e = _entry(name, current)
     if (

@@ -61,7 +61,7 @@ WdbOpt = Annotated[
 NoWdbOpt = Annotated[
     bool,
     typer.Option(
-        "--without-wdb",
+        "--no-wdb",
         help="Say no WDB saves into this HDB, for one named with --hdb that is not this runtime's",
     ),
 ]
@@ -88,12 +88,12 @@ def _handle(
 def _wdb(handle: Handle, wdb: Path | None, no_wdb: bool) -> dict[str, Any]:
     """Which WDB save directory the compaction must find empty - the rule sym.q states.
 
-    `--wdb DIR` names it, `--without-wdb` says there is none. Neither: this runtime's own
+    `--wdb DIR` names it, `--no-wdb` says there is none. Neither: this runtime's own
     HDB (named or not) has this runtime's WDB directory, and any other HDB is left for
     the script to refuse - it cannot see a WDB it was not told of."""
     if wdb is not None and no_wdb:
         raise UqsUsageError(
-            "--wdb names a WDB save directory and --without-wdb says there is none: not both"
+            "--wdb names a WDB save directory and --no-wdb says there is none: not both"
         )
     if wdb is not None:
         return {"wdb": str(wdb.expanduser())}

@@ -1,4 +1,4 @@
-"""`uqs data replay --from-hdb`: the command (cli/data/replay.py takes the options, this
+"""`uqs data replay --into-tickerplant`: the command (cli/data/replay.py takes the options, this
 runs them). The engine is scripts/hdb/replay_hdb.q, run by stack/replay_hdb.py; the
 design is explained there.
 
@@ -34,7 +34,7 @@ from uqs.stack import replay_hdb as engine
 FromHdbOpt = Annotated[
     bool,
     typer.Option(
-        "--from-hdb",
+        "--into-tickerplant",
         help="Replay a range of an HDB's tables into a tickerplant, in event-time order, at "
         "--speed, from a q process of this command, instead of a tickerplant log. Needs a "
         "range and --port; the plan is shown first, --apply publishes",
@@ -45,7 +45,7 @@ ReplayFromOpt = Annotated[
     typer.Option(
         "--from",
         help="Start of the time range, included. A log takes whole days only: a date, "
-        f"{timerange.DAY_FORMS}, or a midnight; with --from-hdb a date or a timestamp: "
+        f"{timerange.DAY_FORMS}, or a midnight; with --into-tickerplant a date or a timestamp: "
         f"{timerange.BOUND_FORMS}",
     ),
 ]
@@ -53,8 +53,8 @@ ReplayToOpt = Annotated[
     str | None,
     typer.Option(
         "--to",
-        help="End of the time range, exclusive. Whole days only for a log; with --from-hdb a "
-        "date or a timestamp, as --from",
+        help="End of the time range, exclusive. Whole days only for a log; with "
+        "--into-tickerplant a date or a timestamp, as --from",
     ),
 ]
 ReplayLastOpt = Annotated[
@@ -62,9 +62,8 @@ ReplayLastOpt = Annotated[
     duration(
         "--last",
         positive=True,
-        help="Up to now, a DURATION. A log takes whole days, and one only: --last 1d is "
-        "yesterday, and today, the live day, is never in it; with --from-hdb it is exactly "
-        "that long before now: --last 3h",
+        help="With --into-tickerplant, up to now: exactly that long before now, a DURATION, "
+        "--last 3h",
     ),
 ]
 SpeedOpt = Annotated[
@@ -74,7 +73,7 @@ SpeedOpt = Annotated[
         min=0,
         metavar="N",
         show_default=False,
-        help="With --from-hdb: replay N times as fast as recorded (default 1, real time); "
+        help="With --into-tickerplant: replay N times as fast as recorded (default 1, real time); "
         "0 is as fast as the target takes it",
     ),
 ]
@@ -82,7 +81,8 @@ StartOffsetOpt = Annotated[
     float | None,
     duration(
         "--start-offset",
-        help="With --from-hdb: skip this much event time, a DURATION, from the start of the range",
+        help="With --into-tickerplant: skip this much event time, a DURATION, from the start "
+        "of the range",
     ),
 ]
 PortOpt = Annotated[
@@ -91,14 +91,15 @@ PortOpt = Annotated[
         "--port",
         min=1,
         max=65535,
-        help="With --from-hdb: the port of the tickerplant to publish into, reached directly. "
+        help="With --into-tickerplant: the port of the tickerplant to publish into, reached "
+        "directly. "
         "Always named: it is never taken from this runtime's own, so history is not "
         "written into the wrong stack",
     ),
 ]
 HostOpt = Annotated[
     str,
-    typer.Option("--host", help="Host the tickerplant listens on, with --from-hdb"),
+    typer.Option("--host", help="Host the tickerplant listens on, with --into-tickerplant"),
 ]
 MaxRowsOpt = Annotated[
     int,
@@ -106,7 +107,7 @@ MaxRowsOpt = Annotated[
         "--max-message-rows",
         min=1,
         show_default=False,
-        help="With --from-hdb: the most rows one message carries (default 1000)",
+        help="With --into-tickerplant: the most rows one message carries (default 1000)",
     ),
 ]
 StopFileOpt = Annotated[
@@ -115,7 +116,7 @@ StopFileOpt = Annotated[
         "--stop-file",
         click_type=NonEmptyPath(path_type=Path),
         metavar="FILE",
-        help="With --from-hdb: stop before the next batch when this file exists (a clean "
+        help="With --into-tickerplant: stop before the next batch when this file exists (a clean "
         "stop, exit 0, state stopped)",
     ),
 ]
@@ -124,7 +125,7 @@ StopAtOpt = Annotated[
     typer.Option(
         "--stop-at",
         metavar="TIME",
-        help="With --from-hdb: stop before the next batch at this absolute time, as --to "
+        help="With --into-tickerplant: stop before the next batch at this absolute time, as --to "
         f"reads one: {timerange.BOUND_FORMS}",
     ),
 ]
@@ -132,8 +133,8 @@ ProgressOpt = Annotated[
     float,
     duration(
         "--progress-every",
-        help="With --from-hdb: print the rows, drops and lag so far every DURATION (default 5s; "
-        "0 turns it off)",
+        help="With --into-tickerplant: print the rows, drops and lag so far every DURATION "
+        "(default 5s; 0 turns it off)",
         show_default=False,
     ),
 ]
@@ -257,7 +258,7 @@ def resume_command(req: engine.Request, resume_from: str, password_env: str | No
     """The command that sends exactly the rest of a stopped or failed run, logged in
     as the run was and stopped by the same file (#3246): `password_env` is the
     variable the password was read from, named, never the password itself."""
-    parts = ["uqs", "data", "replay", "--from-hdb", "--hdb", str(req.root)]
+    parts = ["uqs", "data", "replay", "--into-tickerplant", "--hdb", str(req.root)]
     for t in req.tables:
         parts += ["--table", t]
     parts += ["--from", resume_from, "--to", req.end.astimezone(UTC).isoformat()]
@@ -319,7 +320,7 @@ def print_result(doc: dict[str, Any]) -> None:
 
 
 def run(a: Args) -> None:
-    """Preview or apply `--from-hdb`; exits 1 for a failed run or one that dropped rows."""
+    """Preview or apply `--into-tickerplant`; exits 1 for a failed run or one that dropped rows."""
     req = request(a)
     paths = _paths()
     plan = engine.plan(paths, req)

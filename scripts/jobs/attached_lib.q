@@ -249,10 +249,10 @@
 / @param bad the problems, as .qdev.attached.inspect returns them
 / @param fix the data check command
 / @return the remedy, as a sentence
-/ @eg .qdev.attached.remedy[`t;enlist "2026.09.10: t has incompatible type for px";"F"]  ->  "data check never repairs a type: cast each column named to its declared type with uqs data migrate t --attachment NAME --date DATE --cast COLUMN"
+/ @eg .qdev.attached.remedy[`t;enlist "2026.09.10: t has incompatible type for px";"F"]  ->  "data check never repairs a type: cast each column named to its declared type with uqs data migrate --table t --attachment NAME --date DATE --cast COLUMN"
 .qdev.attached.remedy:{[ds;bad;fix]
     typed:bad like "*has incompatible type for *";
-    cast:ssr[;"ATTACHMENT";.qdev.attached.attachment] ssr["data check never repairs a type: cast each column named to its declared type with uqs data migrate TABLE --attachment ATTACHMENT --date DATE --cast COLUMN";"TABLE";string ds];
+    cast:ssr[;"ATTACHMENT";.qdev.attached.attachment] ssr["data check never repairs a type: cast each column named to its declared type with uqs data migrate --table TABLE --attachment ATTACHMENT --date DATE --cast COLUMN";"TABLE";string ds];
     $[all typed; cast; any typed; "fill the older partitions with ",fix,", and ",cast; "fill the older partitions with ",fix]}
 
 / Ask one reader to reload the way a native wdb does at end of day: `(`reload; date)`, which a TorQ

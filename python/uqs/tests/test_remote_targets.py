@@ -661,6 +661,6 @@ def test_target_yes_reaches_every_command_that_takes_yes(server, monkeypatch, pa
 def test_target_yes_goes_before_a_double_dash(server, monkeypatch):
     sent: list[list[str]] = []
     monkeypatch.setattr(control, "run", lambda r, args, **_: sent.append(list(args)) or 0)
-    argv = ["data", "migrate", "--date", "2026.09.13", "--apply", "--", "quote"]
+    argv = ["job", "remove", "--", "fx_rates"]
     target_cli.forward("uat", True, argv, interactive=False)
-    assert sent == [["data", "migrate", "--date", "2026.09.13", "--apply", "--yes", "--", "quote"]]
+    assert sent == [["job", "remove", "--yes", "--", "fx_rates"]]

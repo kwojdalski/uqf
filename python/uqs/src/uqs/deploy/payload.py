@@ -192,7 +192,7 @@ def untracked_in_wheels(root: Path, runner: Runner = subprocess.run) -> list[str
 
 
 def check_output_dir(out: Path) -> None:
-    """Refuse an --output-dir the build could not write, before anything is built:
+    """Refuse an --output the build could not write, before anything is built:
     it names a file, or sits under one, or under a directory this user cannot write.
     Nothing is created - `deploy build --dry-run` asks it too. The mkdir that was
     the build's last step ended in a traceback, after every wheel was fetched (D16)."""
@@ -201,15 +201,13 @@ def check_output_dir(out: Path) -> None:
     while not probe.exists() and probe != probe.parent:
         probe = probe.parent
     if probe == out and not out.is_dir():
-        raise ReleaseError("arguments", f"--output-dir {out} is a file, not a directory")
+        raise ReleaseError("arguments", f"--output {out} is a file, not a directory")
     if probe != out and not probe.is_dir():
         raise ReleaseError(
-            "arguments", f"--output-dir {out} cannot be made: {probe} is a file, not a directory"
+            "arguments", f"--output {out} cannot be made: {probe} is a file, not a directory"
         )
     if not os.access(probe, os.W_OK | os.X_OK):
-        raise ReleaseError(
-            "arguments", f"--output-dir {out} cannot be written: no access to {probe}"
-        )
+        raise ReleaseError("arguments", f"--output {out} cannot be written: no access to {probe}")
 
 
 def release_id(rev: str, now: datetime | None = None) -> str:

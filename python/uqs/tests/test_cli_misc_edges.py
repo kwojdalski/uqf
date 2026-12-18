@@ -130,7 +130,7 @@ def test_cron_run_refuses_a_help_option_and_prints_nothing(capsys, flag):
 
 
 def test_attachment_add_extra_words_are_a_usage_error():
-    result = runner.invoke(cli.app, ["job", "attachment", "add", "demo_att", "plan"])
+    result = runner.invoke(cli.app, ["job", "attachment", "add", "demo_att", "demo_job", "plan"])
     assert result.exit_code == 2
     assert "unexpected extra argument" in result.output.lower()
 

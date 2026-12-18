@@ -590,7 +590,7 @@ def test_the_cli_passes_reset_empty_through_and_keeps_the_dry_run_default(monkey
     runner = CliRunner()
     assert (
         runner.invoke(
-            app, ["data", "migrate", "trade", "--date", "2026-01-01", "--reset-empty"]
+            app, ["data", "migrate", "--table", "trade", "--date", "2026-01-01", "--reset-empty"]
         ).exit_code
         == 0
     )
@@ -598,7 +598,17 @@ def test_the_cli_passes_reset_empty_through_and_keeps_the_dry_run_default(monkey
     seen.clear()
     result = runner.invoke(
         app,
-        ["data", "migrate", "trade", "--date", "2026-01-01", "--reset-empty", "--apply", "--yes"],
+        [
+            "data",
+            "migrate",
+            "--table",
+            "trade",
+            "--date",
+            "2026-01-01",
+            "--reset-empty",
+            "--apply",
+            "--yes",
+        ],
     )
     assert result.exit_code == 0, result.output
     assert seen == [("trade", DAY, {}, set(), {"apply": True, "reset_empty": True, "hdb": None})]
@@ -625,7 +635,17 @@ def _migrate(*argv: str, **kw):
 
     from uqs.cli import app
 
-    line = ["data", "migrate", "quote", "--date", "2026.09.13", "--rename", "bid:bid2", *argv]
+    line = [
+        "data",
+        "migrate",
+        "--table",
+        "quote",
+        "--date",
+        "2026.09.13",
+        "--rename",
+        "bid:bid2",
+        *argv,
+    ]
     return CliRunner().invoke(app, line, **kw)
 
 
@@ -646,7 +666,7 @@ def test_json_without_yes_apply_is_refused(migrating, terminal, monkeypatch):
     """#2229: --json never asks, even at a terminal that would say y."""
     import json
 
-    argv = ["data", "migrate", "quote", "--date", "2026.09.13", "--rename", "bid:bid2"]
+    argv = ["data", "migrate", "--table", "quote", "--date", "2026.09.13", "--rename", "bid:bid2"]
     argv += ["--apply", "--json"]
     monkeypatch.setattr("sys.argv", ["uqs", *argv])  # json_requested reads it
     result = _migrate("--apply", "--json", input="y\n")

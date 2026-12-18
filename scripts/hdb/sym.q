@@ -250,7 +250,7 @@ staged_tables:{[kind]
 wdb_blockers:{[]
     if[`no_wdb in key opts; :()];
     if[not `wdb in key opts;
-        addb "the WDB save directory is not named: a running WDB keeps today's splays, enumerated against this domain, outside the root, where this tool cannot see them - name it (uqs: --wdb DIR; q: -wdb DIR) or say there is none (uqs: --without-wdb; q: -no_wdb)";
+        addb "the WDB save directory is not named: a running WDB keeps today's splays, enumerated against this domain, outside the root, where this tool cannot see them - name it (uqs: --wdb DIR; q: -wdb DIR) or say there is none (uqs: --no-wdb; q: -no_wdb)";
         :()];
     w:" " sv opts`wdb;
     k:key hsym `$w;

@@ -73,7 +73,8 @@ def build(
     output: Annotated[
         Path | None,
         typer.Option(
-            "--output-dir",
+            "--output",
+            "-o",
             click_type=NonEmptyPath(path_type=Path),
             help="Directory to write the artifact into; default: dist/ at the repo root",
         ),

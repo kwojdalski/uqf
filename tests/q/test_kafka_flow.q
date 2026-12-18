@@ -180,8 +180,16 @@
     .qunit.assertEquals[(r`offset;r`deal_id);(enlist 1j;enlist 106j);"only the restarted offset 1 is owed: its coordinates match a record handled before, its broker_time does not"];
     .qunit.assertEquals[.qt.qpipe.job.kafka_flow.mark[.qt.qpipe.job.kafka_flow.topic;0j];1j;"and the mark is the top of the last run, not the old run's 2"];
     n:count .qt.qpipe.job.kafka_flow.published;
-    .qt.qpipe.job.kafka_flow.push[(enlist 0j);enlist 2j];
+    .qt.qpipe.job.kafka_flow.push_later[(enlist 0j);enlist 2j];  / newer than the old run, or it is its redelivered tail (E5)
     .qunit.assertEquals[count .qt.qpipe.job.kafka_flow.published;n+1;"the new run's offset 2 is not mistaken for the old run's"]};
+
+/ E5: the fence is rebuilt from the replayed log, so the old run's tail redelivered after a process restart is still refused.
+.qt.qpipe.job.kafka_flow.test_the_old_tail_after_a_restart_that_replayed_both_runs_is_not_decoded:{[t]
+    .qt.qpipe.job.kafka_flow.drive_ready[];
+    .qetl.job.stream.start[`kafka_flow;.qt.qpipe.job.kafka_flow.replay_transport[.qt.qpipe.job.kafka_flow.offset_restart_log[]]];
+    n:count .qt.qpipe.job.kafka_flow.published;
+    .qt.qpipe.job.kafka_flow.push[enlist 0j;enlist 2j];
+    .qunit.assertEquals[count .qt.qpipe.job.kafka_flow.published;n;"old offset 2, above the new run's mark 1 but not newer than the old run: a redelivery"]};
 
 / #1659: a decoder down across a topic restart holds both runs in its log; keyed on the offset alone, the new record at each reused offset was dropped.
 .qt.qpipe.job.kafka_flow.test_a_replay_holding_both_runs_of_a_restarted_partition_decodes_every_record:{[t]

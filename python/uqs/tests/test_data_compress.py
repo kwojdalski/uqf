@@ -570,7 +570,6 @@ def test_from_to_is_half_open(cli, monkeypatch):
             ("--from", "2026-10-20", "--to", "2026-10-22T06:00"),
             "give --to 2026-10-22 or 2026-10-23",
         ),
-        (("--last", "12h"), "--last 12h is not a whole number of days"),
     ],
 )
 def test_a_range_off_whole_days_is_refused_before_the_plan(cli, monkeypatch, args, said):
@@ -591,8 +590,8 @@ def test_a_range_off_whole_days_is_refused_before_the_plan(cli, monkeypatch, arg
     assert said in refused[0]
 
 
-def test_last_is_the_whole_days_before_today(cli, monkeypatch):
-    sc = _scope_of(cli, monkeypatch, "--last", "2d")
+def test_days_is_the_whole_days_before_today(cli, monkeypatch):
+    sc = _scope_of(cli, monkeypatch, "--days", "2")
     today = datetime.now(UTC).date()
     assert sc.days == (today - timedelta(days=2), today - timedelta(days=1)), "today is not in"
 

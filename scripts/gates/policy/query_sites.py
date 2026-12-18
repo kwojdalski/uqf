@@ -66,8 +66,11 @@ _REMOTE = re.compile(r"(?<![\w.])\.(?:gw|dataaccess)\.\w+")
 #: A call on the road, up to the bracket that opens its arguments.
 _ROAD_CALL = re.compile(r"(?<![\w.])\.qetl\.query\.\w+\[")
 #: The head of a functional query: `?[` or `![` not preceded by an operand.
-#: A space before the bracket is the same call (#3542 SC-6).
-_FUNCTIONAL = re.compile(r"(?<![\w.)\]}\"`])[?!][ \t]*\[")
+#: A space before the bracket is the same call (#3542 SC-6), and so is the verb
+#: in parentheses, `(?)[t;c;b;a]` (T15), or applied, `.[?;(t;c;b;a)]` / `@[?;...]`.
+_FUNCTIONAL = re.compile(
+    r"(?<![\w.)\]}\"`])[?!][ \t]*\[|\([?!]\)[ \t]*\[|(?<![\w.])[.@][ \t]*\[[ \t]*[?!][ \t]*;"
+)
 
 
 def code(text: str) -> list[str]:
@@ -119,7 +122,8 @@ def sites(lines: list[str]) -> list[tuple[int, str]]:
     for m in _FUNCTIONAL.finditer(joined):
         # rank 4 (`?[t;c;b;a]`, `![t;c;b;a]`), and the rank-5/6 selects that take a row
         # count and a sort (`?[t;c;b;a;n]`, `?[t;c;b;a;n;(g;cn)]`) - GATES-11
-        if 3 <= _top_level_semicolons(joined, m.end() - 1) <= 5:
+        # an applied verb `.[?;(t;c;b;a)]` is a site at once: its arguments are one list
+        if m.group(0)[-1] == ";" or 3 <= _top_level_semicolons(joined, m.end() - 1) <= 5:
             found.append((m.start(), f"functional `{m.group(0)}`"))
     for m in _REMOTE.finditer(joined):
         found.append((m.start(), f"request `{m.group(0)}`"))

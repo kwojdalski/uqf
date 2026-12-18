@@ -34,7 +34,10 @@ from uqs.paths import UqsError
 from uqs.scaffold.remove import plan_removal
 from uqs.scaffold.remove_policy import EVEN_IF_EDITED
 
-_NameOpt = job_arg("The job, as uqs job new named it")
+_NameOpt = job_arg(
+    "A job `uqs job new` scaffolded, as it named it (a backfill by its NAME, a reaction by "
+    "its own). A job a sidecar bundle installed is refused: it is the bundle's to replace"
+)
 RemoveJson = json_opt(
     '{"job", "deletes", "edits", "notes", "references", "dry_run", "ok"} - what goes, '
     "and the lines outside it that still name the job"
@@ -99,6 +102,8 @@ def remove_job(
 ) -> None:
     """Undo a scaffold: the job's files, its table, and every line uqs job new added.
 
+    Takes a job `uqs job new` wrote; a job `uqs job install` took from a sidecar
+    bundle is refused, as the install it came from is the bundle's to redo.
     Only files the scaffold wrote go. A table the job published is kept when
     anything else in the tree uses it, and a backfill's source when anything
     else reads it. A job another job depends on - a twin, a reaction on the

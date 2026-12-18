@@ -91,14 +91,14 @@ def test_an_attachment_is_refused_saying_why(calls):
 
 def test_a_directory_named_with_hdb_must_say_its_wdb_or_that_there_is_none(calls):
     """#3498: a compaction cannot see a WDB's splays outside the root, so an HDB that is
-    not this runtime's is told where it is (--wdb) or that there is none (--without-wdb)."""
+    not this runtime's is told where it is (--wdb) or that there is none (--no-wdb)."""
     base = ["data", "sym", "check", "--hdb", calls["hdb"]]
     runner.invoke(cli.app, base)
-    runner.invoke(cli.app, [*base, "--without-wdb"])
+    runner.invoke(cli.app, [*base, "--no-wdb"])
     runner.invoke(cli.app, [*base, "--wdb", "/somewhere/wdb"])
     got = [(c["wdb"], c["no_wdb"]) for c in calls["seen"]]
     assert got == [(None, False), (None, True), ("/somewhere/wdb", False)]
-    both = runner.invoke(cli.app, [*base, "--without-wdb", "--wdb", "/x"])
+    both = runner.invoke(cli.app, [*base, "--no-wdb", "--wdb", "/x"])
     assert both.exit_code != 0
 
 
@@ -118,7 +118,7 @@ def test_a_runtimes_own_hdb_names_its_wdb_directory(tmp_path, monkeypatch):
 def test_apply_passes_the_plan_it_confirmed_to_the_script(calls):
     runner.invoke(
         cli.app,
-        ["data", "sym", "compact", "--hdb", calls["hdb"], "--apply", "--yes", "--without-wdb"],
+        ["data", "sym", "compact", "--hdb", calls["hdb"], "--apply", "--yes", "--no-wdb"],
     )
     assert [c["planned"] for c in calls["seen"]] == [None, "sym:7:3:2"]
 
@@ -146,14 +146,14 @@ def test_a_refusal_says_why_in_the_text_output(tmp_path, monkeypatch):
             str(tmp_path / "hdb"),
             "--apply",
             "--yes",
-            "--without-wdb",
+            "--no-wdb",
         ],
     )
     assert result.exit_code == 1, result.output
     assert "refused: the HDB write lock is held - held by pid 7" in result.output
     assert "ven: unreadable" in result.output and "None" not in result.output
     only = runner.invoke(
-        cli.app, ["data", "sym", "check", "--hdb", str(tmp_path / "hdb"), "--without-wdb"]
+        cli.app, ["data", "sym", "check", "--hdb", str(tmp_path / "hdb"), "--no-wdb"]
     )
     assert "dry run" not in only.output
 

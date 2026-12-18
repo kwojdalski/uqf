@@ -202,10 +202,12 @@ CASES = [
     Case("connector start", ("kafka",)),
     Case("connector stop", ("kafka",)),
     Case("connector restart", ("kafka",)),
-    Case("data migrate", ("quote", "--date", "2015-01-07", "--cast", "bid"), _hdb("uqs")),
+    Case(
+        "data migrate", ("--table", "quote", "--date", "2015-01-07", "--cast", "bid"), _hdb("uqs")
+    ),
     # the --apply commands' defaults (#2235): each a dry run
     Case("data check", (), _hdb("uqs")),
-    Case("data alter", ("quote", "--rename", "bid:bid2"), _hdb("uqs")),
+    Case("data alter", ("--table", "quote", "--rename", "bid:bid2"), _hdb("uqs")),
     Case("data sym compact", (), _hdb("uqs")),
     Case("data compress", NO_STACK, _hdb("uqs")),
     # every input named, so no running plant is asked and the plan is printed
@@ -236,7 +238,7 @@ CASES = [
     ),  # fmt: skip
     Case("deploy rollback", ("--ssh", NOWHERE, "--dest", "/opt/x")),
     Case("job backfill", ("demo_deals_backfill", "--source-version", "v1", "--date", "2026-09-13")),
-    Case("job attachment add", ("a1", "--job", "demo_deals_feed", *NO_STACK)),
+    Case("job attachment add", ("a1", "demo_deals_feed", *NO_STACK)),
     Case("job run", ("demo_deals_feed", "--once")),
     Case("job attachment remove", ("nosuch",)),
     Case("job attachment contract approve", ("nosuch.json", "--attachment", "nosuch")),
@@ -311,7 +313,7 @@ REFUSES: dict[str, str] = {
     "job backfill demo_deals_backfill --source-version v1 --date 2026-09-13":
         "is not bootstrapped, and a rehearsal writes nothing to set it up",
     # the whole plan is printed; the target stack's discovery does not answer
-    "job attachment add a1 --job demo_deals_feed --base-port 39000":
+    "job attachment add a1 demo_deals_feed --base-port 39000":
         "blocked: attaching would refuse this stack",
     # an attachment is saved only by an add that reached a running stack
     "job attachment remove nosuch": "no attachment 'nosuch'",

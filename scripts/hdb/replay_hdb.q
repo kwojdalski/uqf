@@ -1,4 +1,4 @@
-/ replay_hdb.q - the engine of `uqs data replay --from-hdb`: read a range of an
+/ replay_hdb.q - the engine of `uqs data replay --into-tickerplant`: read a range of an
 / HDB's tables, merge them in event-time order and publish them to a tickerplant
 / at a chosen speed, from this one q process.
 / .

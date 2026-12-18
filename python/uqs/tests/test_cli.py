@@ -1822,8 +1822,8 @@ def test_crypto_fills_start_passes_the_oms_socket_and_poll_interval(monkeypatch)
             "crypto-fills",
             "--oms-socket-path",
             "/tmp/x.sock",
-            "--poll-interval-ms",
-            "250",
+            "--interval",
+            "250ms",
         ],
     )
     assert result.exit_code == 0
@@ -1884,7 +1884,7 @@ def test_connector_restart_stops_a_running_feed_then_starts_it_with_the_options(
         (["--base-port", "0"], 2),
         (["--base-port", "99999"], 2),
         (["--book-depth", "-5"], 2),
-        (["--interval-ms", "-1"], 2),
+        (["--interval", "-1"], 2),
     ],
 )
 def test_connector_restart_refuses_a_bad_option_before_stopping(monkeypatch, args, code):
@@ -1905,8 +1905,8 @@ def test_a_feed_option_out_of_its_bounds_is_refused_before_a_start():
     with pytest.raises(UqsError, match=r"--base-port 0 is out of range - give 1\.\.65535"):
         connection.BASE_PORT.check_bounds(0, "--base-port")
     fills = next(f for f in crypto_feed.FEEDS if f.name == "crypto-fills")
-    with pytest.raises(UqsError, match="--poll-interval-ms -1 is out of range - give at least 1"):
-        fills.check_bindings(UqsPaths.__new__(UqsPaths), {"poll_interval_ms": -1})
+    with pytest.raises(UqsError, match="--interval 0.0 is out of range - give at least 0.001"):
+        fills.check_bindings(UqsPaths.__new__(UqsPaths), {"interval": 0.0})
 
 
 def test_connector_restart_and_start_take_one_option_set():
@@ -2023,12 +2023,12 @@ def test_kafka_starts_with_its_own_defaults(monkeypatch):
 
 
 def test_a_zero_feed_option_reaches_the_feed_as_typed(monkeypatch):
-    """Defaults fill in what was NOT given. `--interval-ms 0` was given, and
+    """Defaults fill in what was NOT given. `--interval 0` was given, and
     used to become 1000 without a word (#505). An empty `--symbols ""` is not
     defaulted either: it is refused (#2633, test_core.py). A book depth of 0
     is out of its range, refused (#3345)."""
     rec = _patch(monkeypatch, crypto, "start_crypto_recorder", result=1)
-    argv = ["connector", "start", "crypto", "--interval-ms", "0"]
+    argv = ["connector", "start", "crypto", "--interval", "0"]
     assert runner.invoke(cli.app, argv).exit_code == 0
     assert rec.kwargs["interval_ms"] == 0
     assert rec.kwargs["venues"] == CRYPTO_RECORDER_DEFAULT_VENUES, "an option not given defaults"
@@ -3264,9 +3264,11 @@ def test_a_usage_refusal_exits_two(monkeypatch, log_text, argv, message):
     assert message in log_text()
 
 
-@pytest.mark.parametrize("flag", ["--symbol", "--oms-socket-path"])
-def test_crypto_fills_start_refuses_a_blank_symbol_or_socket(monkeypatch, log_text, flag):
+@pytest.mark.parametrize(
+    ("flag", "said"), [("--symbols", "names 0 symbols"), ("--oms-socket-path", "is blank")]
+)
+def test_crypto_fills_start_refuses_a_blank_symbol_or_socket(monkeypatch, log_text, flag, said):
     _patch(monkeypatch, crypto, "start_crypto_fills_recorder", result=1)
     result = runner.invoke(cli.app, ["connector", "start", "crypto-fills", flag, " "])  # U9
     assert result.exit_code != 0
-    assert "is blank" in log_text()
+    assert said in log_text()

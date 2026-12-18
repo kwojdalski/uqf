@@ -15,6 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from uqs import cli
+from uqs.cli.cron import cron as cli_cron
 from uqs.cron import check, crontab, entries, guard, runs, schedule
 from uqs.paths import UqsError
 
@@ -439,6 +440,18 @@ def test_the_guard_says_not_due_only_for_a_guarded_entry_off_its_time(cron_dir, 
     assert not guard.not_due("ldn", at("2026-11-27T06:10"), host="UTC")  # 06:10 London, winter
     assert not guard.not_due("ldn", at("2026-11-27T07:10"), host=LONDON)  # cron decided
     assert not guard.not_due("absent", at("2026-11-27T07:10"), host="UTC")
+
+
+def test_a_guarded_firing_is_judged_at_the_time_the_process_started(cron_dir, monkeypatch):
+    """U14: the clock read after the CLI loaded may be the next minute; the firing was not."""
+    e = entries.entry("ldn", "10 6 * * *", "job run x --once", LONDON)
+    entries.save({e.name: e})
+    monkeypatch.setenv("UQS_CRON_ENTRY", "ldn")
+    monkeypatch.setattr(schedule, "host_zone", lambda: "UTC")
+    monkeypatch.setattr(guard, "STARTED", at("2026-11-27T06:10"))  # 06:10 London: due
+    monkeypatch.setattr(cli_cron, "resolved", lambda e: (e, check.Parsed(check.RUN, "x")))
+    monkeypatch.setattr(runs, "run", lambda *a: 7)
+    assert runner.invoke(cli.app, ["cron", "run", "ldn"]).exit_code == 7
 
 
 def test_run_adds_wait_logs_and_records_the_outcome(cron_dir, tmp_path, monkeypatch):

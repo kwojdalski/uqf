@@ -303,7 +303,7 @@ def attach_args(world: World, name: str, *extra: str) -> list[str]:
     wdb1 is a consumer so that the attachment pins the stack's HDB: the same
     attachment names the destination of test_4's remote writer (#1650)."""
     return [
-        "job", "attachment", "add", name, "--job", FEED_JOB, "--bundle", BUNDLE,
+        "job", "attachment", "add", name, FEED_JOB, "--bundle", BUNDLE,
         "--base-port", str(world.base), "--host", "uat-stack", "--consumer", "rdb1",
         "--consumer", "wdb1", "--transient", "--yes", *extra,
     ]  # fmt: skip
