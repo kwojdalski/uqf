@@ -185,3 +185,9 @@
     w:.qf.mkt.vol_book[x;`t];
     .qt.support.assertApprox[.qf.mkt.vol_quoted_spread[w;::];2f;1e-9*2f;"the 50 bps withdrawn book is left out, 1e4*0.02/100"];
     .qunit.assertTrue[null .qf.mkt.vol_spread_vol[w;::];"one real quote has no spread dispersion"]};
+
+.qt.qf.mkt.volatility_micro.test_ofi_var_of_books_with_no_level_is_null_not_a_zero_variance:{[t]
+    n:5;
+    e:n#enlist `float$();
+    w:([] time:2026.09.17D10:00:00.000000000+0D00:00:01*til n; bid_prices:e; bid_sizes:e; ask_prices:e; ask_sizes:e);
+    .qunit.assertTrue[null .qf.mkt.vol_ofi_var[w;::];"nothing quoted, nothing measured"]};
