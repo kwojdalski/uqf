@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import polars as pl
 import pytest
+from test_json_reports import _through_kola, needs_q
 
+from uqs import qjson
+from uqs.cli.common import json_out
 from uqs.paths import UqsUsageError
 from uqs.stack import table_export
 
@@ -27,3 +30,25 @@ def test_an_export_path_that_is_a_directory_is_refused_up_front(tmp_path):
     (tmp_path / "d.csv").mkdir()
     with pytest.raises(UqsUsageError, match="is a directory"):
         table_export.check_path(tmp_path / "d.csv")
+
+
+@needs_q
+def test_a_time_minute_second_column_keeps_its_infinities_and_its_range(tmp_path):
+    """kola clamps a Time to one day: 0Wt, 25:00 and -00:00:01 came out as 23:59:59.999999."""
+    out = lambda e: json_out.plain(  # noqa: E731
+        json_out.Verbatim(_through_kola(tmp_path, qjson.carried(e)))
+    )
+    assert [r["u"] for r in out("([] u:(09:30;0Wu;0Nu))")] == [34200 * 10**9, "inf", None]
+    assert [r["t"] for r in out("([] t:(25:00:00.000;09:00:00.000))")] == [
+        90000 * 10**9,
+        32400 * 10**9,
+    ]
+    assert [r["t"] for r in out("([] t:(-00:00:01.000;0Wt))")] == [-(10**9), "inf"]
+    assert [r["t"] for r in out("([] t:09:00:00.000 10:00:00.000)")] == ["09:00:00", "10:00:00"]
+
+
+@needs_q
+def test_a_month_column_keeps_its_null_and_its_infinities(tmp_path):
+    frame = _through_kola(tmp_path, qjson.carried("([] m:(2026.01m;0Wm;0Nm;-0Wm))"))
+    rows = json_out.plain(json_out.Verbatim(frame))
+    assert [r["m"] for r in rows] == ["2026.01", "inf", None, "-inf"]
