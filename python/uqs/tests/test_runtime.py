@@ -472,3 +472,10 @@ def test_error_outranks_warning_and_nameless_rows_are_skipped():
 
 def test_no_rows_is_an_empty_mapping():
     assert listing._heartbeat_by_procname(None) == {}
+
+
+def test_export_csv_quotes_formula_cells(tmp_path):
+    """A text cell starting = + - @ is written with a leading ' (W20)."""
+    target = tmp_path / "out.csv"
+    table_export.export_table([{"a": "=1+1", "b": "-x", "c": "ok", "d": -3}], target)
+    assert target.read_text().splitlines()[1] == "'=1+1,'-x,ok,-3"

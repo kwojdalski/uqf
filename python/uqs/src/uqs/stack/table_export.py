@@ -93,4 +93,12 @@ def _csv_values(df: Any) -> Any:
                 for v, n in zip(df[name].to_list(), named, strict=True)
             ]
             df = df.with_columns(pl.Series(name, text, dtype=pl.String))
-    return df
+    # a text cell a spreadsheet would run as a formula gets a leading ' (OWASP CSV injection)
+    return df.with_columns(
+        pl.when(pl.col(c).str.contains(r"^[=+\-@\t\r]"))
+        .then(pl.lit("'") + pl.col(c))
+        .otherwise(pl.col(c))
+        .alias(c)
+        for c in df.columns
+        if df.schema[c] == pl.String
+    )
