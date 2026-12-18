@@ -207,7 +207,9 @@ checkrequest:{[policy;instcol;dict]
     checkvalues dict;
     checkrequired[policy`requiredfilters;instcol;dict];
     / grouping alone returns every row, grouped: still a raw read
-    op:$[any`aggregations`timebar in key dict;`aggregate;`raw];
+    / grouped by the row index, every row is a group of its own: `last per i is the raw table (a unique
+    / data column does the same, which only the data could show)
+    op:$[(any`aggregations`timebar in key dict) and not `i in raze enlist dict`grouping;`aggregate;`raw];
     if[not op in policy`operations;
         '"querypolicy: ",t," allows ",("|"sv string policy`operations)," and this request is ",string[op],
             $[op=`raw;" - send aggregations, e.g. `max`count!(`price;`sym)";" - drop aggregations, timebar and grouping"]];

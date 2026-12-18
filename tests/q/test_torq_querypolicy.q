@@ -183,6 +183,12 @@
     .qunit.assertThrows[.checkinputs.checkrequest[p;`sym;];d;
         "querypolicy: crypto_markout allows aggregate and this request is raw*";"select cols by time returns every row"]};
 
+.qt.qtorq.querypolicy.test_aggregating_per_row_index_is_a_raw_read:{[t]
+    p:@[.qt.qtorq.querypolicy.policy`crypto_markout;`operations;:;enlist`aggregate];
+    d:`tablename`starttime`endtime`grouping`aggregations!(`crypto_markout;2026.01.01D00:00;2026.01.01D01:00;`i;`last`last!(`sym;`markout_bps));
+    .qunit.assertThrows[.checkinputs.checkrequest[p;`sym;];d;
+        "querypolicy: crypto_markout allows aggregate and this request is raw*";"select last.. by i returns every row"]};
+
 .qt.qtorq.querypolicy.test_browse_refuses_a_value_that_is_not_data:{[t]
     .qunit.assertThrows[.uqf.browse_value;({1};0);"browse: a filter value is an atom or a list of one type*";"a lambda and its argument"]};
 
@@ -272,7 +278,14 @@
     f 0: ("admin:secret";"orphan");
     r:@[.pm.accesslogins;f;{"ERR ",x}];
     hdel f;
-    .qunit.assertEquals[r;"ERR pmusers: access list entry 2 has no : - refused, it would be a user with an empty password";"a user with no password is not made administrator"]};
+    .qunit.assertEquals[r;"ERR pmusers: access list entry 2 has no user, : or password - refused, it would be a user with an empty password";"a user with no password is not made administrator"]};
+
+.qt.qtorq.querypolicy.test_an_access_list_line_with_an_empty_password_is_refused:{[t]
+    f:`:/tmp/uqf_pmusers_accesslist2.txt;
+    f 0: ("admin:secret";"bob:");
+    r:@[.pm.accesslogins;f;{"ERR ",x}];
+    hdel f;
+    .qunit.assertEquals[r;"ERR pmusers: access list entry 2 has no user, : or password - refused, it would be a user with an empty password";"bob: is no administrator"]};
 
 .qt.qtorq.querypolicy.test_the_ordinary_users_hold_only_ordinary_roles:{[t]
     u:.pm.policylogins `:scripts/torqconfig/permissions/gateway_users.csv;
