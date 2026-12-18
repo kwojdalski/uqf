@@ -825,3 +825,15 @@
         "markout_at_horizons: pip_factor must be positive and finite*";"a factor of ",string[pf]," read every markout as 0 or flipped"]}[quotes] each 0 -10000;
     .qunit.assertThrows[.qf.exec.markout_at_horizons[quotes;;0D00:00:01];update pip_factor:0w from .qt.qf.exec.execution.mk_markout_trades[];
         "markout_at_horizons: pip_factor must be positive and finite*";"an infinite factor"]};
+
+.qt.qf.exec.execution.test_hit_and_reject_ratio_by_refuse_a_bucket_size_that_is_not_positive:{[t]
+    reqs:update reject:not hit from .qt.qf.exec.execution.mk_hit_ratio_requests[];
+    t0:2026.01.01D08:00:00.000000000;
+    hit:{[reqs;t0;b] .qf.exec.hit_ratio_by[reqs;t0;t0+3D;b;`symbol$();`count]}[reqs;t0];
+    rej:{[reqs;t0;b] .qf.exec.reject_ratio_by[reqs;t0;t0+3D;b;`symbol$();`count]}[reqs;t0];
+    .qunit.assertThrows[hit;0D;"hit_ratio_by: bucket_size must be positive";"zero would put every request in a null-time bucket"];
+    .qunit.assertThrows[hit;neg 0D01;"hit_ratio_by: bucket_size must be positive";"a negative one would label rows with a later time"];
+    .qunit.assertThrows[rej;0D;"reject_ratio_by: bucket_size must be positive";"the reject mirror: zero"];
+    .qunit.assertThrows[rej;neg 0D01;"reject_ratio_by: bucket_size must be positive";"the reject mirror: negative"];
+    .qunit.assertThrows[hit;1j;"hit_ratio_by: bucket_size must be a timespan*";"not a timespan"];
+    .qunit.assertEquals[count hit 0Nn;1;"a null bucket_size still means no bucketing"]};

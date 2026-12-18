@@ -26,6 +26,17 @@
 
 \d .
 
+/ Private: refuse a bucket_size that cannot floor time: not a timespan, or zero or negative (0D put every request in
+/ one null-time bucket, a negative one labeled requests with a later time). A null disables bucketing.
+/ @param who the public caller's name, for the refusal
+/ @param bucket_size a timespan, or 0Nn for no time bucketing
+/ @return generic null when bucket_size is usable
+/ @throws error when bucket_size is not a timespan, or is zero or negative
+/ @private
+.qf.util.require_bucket_size:{[who;bucket_size]
+    if[not -16h=type bucket_size; '(string who),": bucket_size must be a timespan, e.g. 0D01:00:00, or 0Nn for no bucketing"];
+    if[not null[bucket_size] or bucket_size>0D00:00:00; '(string who),": bucket_size must be positive"]};
+
 / Refuse a table that lacks any of the columns a function reads.
 / .
 / Checks membership only - a column of the wrong TYPE passes here, because
