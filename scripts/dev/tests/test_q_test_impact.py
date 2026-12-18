@@ -771,3 +771,10 @@ def test_a_cache_the_script_pickled_is_rebuilt_not_a_crash(tmp_path, monkeypatch
     (cached,) = (tmp_path / "cache").glob("*.pickle")
     cached.write_bytes(cached.read_bytes().replace(b"q_test_impact", b"__main__\0\0\0\0\0\0"))
     assert ti.build(root) == expect
+
+
+@GRAPH
+@REAL
+def test_a_file_read_as_the_harness_loads_runs_every_suite(real):
+    """T25: support.q reads variables.csv in `env_names:{...}[]`, for every suite that loads it."""
+    assert _pick(real, "docs/reference/surfaces/current/variables.csv").all
