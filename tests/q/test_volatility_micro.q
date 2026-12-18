@@ -178,3 +178,10 @@
     bs:(30 0 0f;30 0 0f;0 0 0f;30 0 0f); as:(10 0 0f;10 0 0f;0 0 0f;10 0 0f);
     w:([] time:2026.09.17D10:00:00+1000000000*til 4; bid_sizes:bs; ask_sizes:as);
     .qunit.assertEquals[.qf.mkt.vol_imbalance_vol[w;::]; 0f; "three books at 0.5 and a withdrawal do not swing"]};
+
+.qt.qf.mkt.volatility_micro.test_a_withdrawn_book_is_no_quote_for_the_spread_measures:{[t]
+    t0:2026.09.17D10:00:00.000000000;
+    x:([] t:t0+0D00:00:01*til 2; bid_prices:(enlist 99.99;enlist 99.5); bid_sizes:(enlist 1e6;enlist 0f); ask_prices:(enlist 100.01;enlist 100.5); ask_sizes:(enlist 1e6;enlist 0f));
+    w:.qf.mkt.vol_book[x;`t];
+    .qt.support.assertApprox[.qf.mkt.vol_quoted_spread[w;::];2f;1e-9*2f;"the 50 bps withdrawn book is left out, 1e4*0.02/100"];
+    .qunit.assertTrue[null .qf.mkt.vol_spread_vol[w;::];"one real quote has no spread dispersion"]};

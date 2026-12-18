@@ -52,7 +52,7 @@
 
 / Quoted spread: the mean top-of-book spread in basis points of the mid, over the window's books. Formula:
 / mean_t 10^4 (ask0_t - bid0_t) / mid_t, by microstructure.q's spread_bps; a row without a price at the touch is left
-/ out, and so is a crossed one (bid above ask): its negative spread is a bad book, and averaged in it pulled the mean
+/ out, and so is a withdrawn one (size 0 at the touch, when the book carries sizes) and a crossed one (bid above ask): its negative spread is a bad book, and averaged in it pulled the mean
 / below every real spread (#3200). A locked book (spread 0) counts.
 / @param w a book with bid_prices and ask_prices
 / @param p (::)
@@ -68,7 +68,10 @@
 / @return a float vector
 / @private
 .qf.mkt.vol_uncrossed_spreads:{[w]
-    s:.qf.mkt.vol_present .qf.mkt.spread_bps[w`bid_prices;w`ask_prices];
+    s:.qf.mkt.spread_bps[w`bid_prices;w`ask_prices];
+    / a withdrawn touch (size 0, #1210) is no quote: vol_book's own mid and bid/ask are null there, so is its spread
+    if[all `bid_sizes`ask_sizes in cols w; ts:.qf.mkt.top_sides w; s:?[(not null ts`bid) and not null ts`ask;s;0n]];
+    s:.qf.mkt.vol_present s;
     s where s>=0f};
 
 / Spread volatility: the sample standard deviation of the quoted spread across the window's books, in basis points -
