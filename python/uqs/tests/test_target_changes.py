@@ -651,3 +651,10 @@ def test_json_documents_for_the_edits(declared):
     assert run("unset", "a1", "connect_timeout")["target"] == "a1"
     assert run("rename", "a1", "a2")["target"] == "a2"
     assert run("revert", "last")["target"]
+
+
+@pytest.mark.parametrize("ref", ["x", "²", "0", "9"])
+def test_a_ref_that_is_no_change_number_is_refused_as_not_in_the_log(ref):
+    """DP3: `²` is a digit to str.isdigit and a ValueError to int."""
+    with pytest.raises(DeployError, match=f"no change {ref} in the log"):
+        target_changes.find([{}, {}], ref)

@@ -466,3 +466,15 @@ def test_an_altered_extracted_copy_is_extracted_again(tmp_path, cache):
     copy.write_bytes(b"not the runtime")
     code, _, _ = push_carried(tmp_path, pkg, "--dry-run")
     assert code == 0 and copy.read_bytes() == rt.path.read_bytes()
+
+
+def test_the_runtime_is_the_linux_one_never_the_building_machines(tmp_path):
+    """DP2: a Mac's cpython-...-macos-aarch64-none sorts after linux at one patch."""
+    root = tmp_path / "uv-python"
+    installation(root, "cpython-3.14.5-linux-aarch64-gnu")
+    installation(root, "cpython-3.14.5-macos-aarch64-none")
+
+    def uv(argv, **_kw):
+        return subprocess.CompletedProcess(argv, 0, stdout=f"{root}\n", stderr="")
+
+    assert python_runtime.fetch("3.14", "aarch64", uv).name == "cpython-3.14.5-linux-aarch64-gnu"
