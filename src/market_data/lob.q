@@ -324,6 +324,7 @@
     label:"lob_",string name;
     row:.qf.mkt.lob_row[`$label;name];
     if[not .Q.qt w; '(label,": w must be a table")];
+    if[99h=type w; '(label,": w must be an unkeyed table, not a keyed one (0! w)")];
     .qf.util.require_cols[`$label;`w;w;distinct `time,row`needs];
     t:w`time;
     if[not all (1_t)>=(neg 1)_t; '(label,": w must be ordered by time")];

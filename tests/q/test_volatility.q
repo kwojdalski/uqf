@@ -302,3 +302,10 @@
     / #3265: the rule was written out in six places; null, zero, negative and infinite are not prices.
     .qunit.assertEquals[.qf.mkt.vol_is_price 100 0 0n 0w -1 1.1;100001b;"only the finite positive values"];
     .qunit.assertEquals[.qf.mkt.vol_is_price 100 0 5;101b;"a long vector too"]};
+
+.qt.qf.mkt.volatility.test_a_window_with_its_bounds_the_wrong_way_round_or_keyed_is_refused_by_name:{[t]
+    t0:2026.09.17D10:00:00.000000000;
+    w:([] time:t0+0D00:00:01*til 20; mid:100+0.01*sums 20#1 -1 1);
+    .qunit.assertThrows[{[w] .qf.mkt.vol_rv[w;`start`end!(2026.09.17D10:00:10.000000000;2026.09.17D10:00:05.000000000)]};w;"vol_rv: param end must not be before start";"end before start is a refusal, not a null"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_rv[`time xkey w;::]};w;"vol_rv: w must be an unkeyed table, not a keyed one (0! w)";"a keyed window"];
+    .qunit.assertTrue[0.<.qf.mkt.vol_rv[w;`start`end!(t0;t0+0D00:00:19)];"ordered bounds still measure"]};

@@ -118,6 +118,8 @@
 .qf.mkt.vol_params_as:{[label;name;w;p]
     row:.qf.mkt.vol_row[`$label;name];
     if[not .Q.qt w; '(label,": w must be a table")];
+    / a keyed table passes the check above, then fails every column read with a bare 'type
+    if[99h=type w; '(label,": w must be an unkeyed table, not a keyed one (0! w)")];
     .qf.util.require_cols[`$label;`w;w;row`needs];
     if[any `time`bar_start in row`needs; .qf.mkt.vol_require_ordered[label;row`input;w]];
     / A max_age default is the one staleness policy, read now - not the value .qf.mkt.reference_max_age held when the measure registered (#3388)
@@ -128,6 +130,8 @@
     if[0=count given; :merged];
     bad:given where not {[d;p;k] .qf.util.param_type_ok[d k;p k]}[row`defaults;p] each given;
     if[count bad; '(label,": param ",(", " sv string bad)," has the wrong type - it must have the type of its default")];
+    / a window's bounds the wrong way round read as no data (null), where lob_params refuses them
+    if[all `start`end in key merged; if[(not null merged`start) and (not null merged`end) and merged[`end]<merged`start; '(label,": param end must not be before start")]];
     merged};
 
 / Refuse a window whose time column holds a null or is not in time order (within each venue, for a cross window, whose
