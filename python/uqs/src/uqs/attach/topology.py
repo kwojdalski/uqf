@@ -85,6 +85,12 @@ class Observation:
         a wdb it does not manage, so that wdb moving must be noticed too."""
         return [p for p in [*self.consumers, *self.unmanaged] if p.up and p.proctype == "wdb"]
 
+    def hdb_writers(self) -> list[Proc]:
+        """`hdb_wdbs` and every up rdb, which writes the HDB at end of day too: the
+        processes an end-of-day fence must ask."""
+        rdbs = [p for p in [*self.consumers, *self.unmanaged] if p.up and p.proctype == "rdb"]
+        return [*self.hdb_wdbs(), *rdbs]
+
 
 def sorts_at_end_of_day(p: Proc) -> bool:
     """Does `p` sort the tables it saves with its sort.csv at end of day? A wdb does, and so

@@ -217,7 +217,7 @@ def refuse_running_writers(
                 command,
                 accepted,
             )
-    for proc in where.observation.hdb_wdbs():
+    for proc in where.observation.hdb_writers():
         if not _same(_dir(proc.probe or {}), where.hdb, where.ssh):
             continue
         try:
