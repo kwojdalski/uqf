@@ -310,7 +310,8 @@
     / next day, so its partition is not read.
     / date_skew reaches the dates either side: rows stamped by another clock than the partition's
     k:"j"$s`date_skew;
-    ps:.qetl.source.local_parts[root;(`date$range_from)-k;k+`date$range_to-1];
+    span:.qetl.io.partition_span[range_from;range_to]; / the stack's calendar, not UTC midnight (#3550)
+    ps:.qetl.source.local_parts[root;(first span)-k;k+last span];
     parts:.qetl.source.local_claimed[root;s`table;ps`date;{[root;s;a;b;ps] .qetl.source.local_window[root;s;a;b] each ps};
         (root;s;range_from;range_to;ps)];
     keep:where 0<count each parts;
