@@ -69,7 +69,7 @@
     `crypto_public_trades`trades_before!(t;before)}
 
 .qetl.source.define[.qpipe.source.hdb_vol_trades.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through!
-    (.qpipe.source.hdb_vol_trades.source_name;`crypto_public_trades;.qpipe.source.hdb_vol_trades.time_column;.qpipe.source.hdb_vol_trades.row_key;.qpipe.source.hdb_vol_trades.columns;.qpipe.source.hdb_vol_trades.types;.qpipe.source.hdb_vol_trades.query;.qpipe.source.hdb_vol_trades.fixture;.qpipe.source.hdb_vol_trades.tz;.qpipe.source.hdb_vol_trades.supporting;.qpipe.source.hdb_vol_trades.complete_through)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through`read_margin!
+    (.qpipe.source.hdb_vol_trades.source_name;`crypto_public_trades;.qpipe.source.hdb_vol_trades.time_column;.qpipe.source.hdb_vol_trades.row_key;.qpipe.source.hdb_vol_trades.columns;.qpipe.source.hdb_vol_trades.types;.qpipe.source.hdb_vol_trades.query;.qpipe.source.hdb_vol_trades.fixture;.qpipe.source.hdb_vol_trades.tz;.qpipe.source.hdb_vol_trades.supporting;.qpipe.source.hdb_vol_trades.complete_through;{[] .qpipe.source.hdb_vol_trades.reach[]})];
 
 \d .

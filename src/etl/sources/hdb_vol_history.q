@@ -77,7 +77,7 @@
     `market_data`history_before!(day 2026.09.17D00:00:00;day 2026.09.16D23:10:00)}
 
 .qetl.source.define[.qpipe.source.hdb_vol_history.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through!
-    (.qpipe.source.hdb_vol_history.source_name;`market_data;.qpipe.source.hdb_vol_history.time_column;.qpipe.source.hdb_vol_history.row_key;.qpipe.source.hdb_vol_history.columns;.qpipe.source.hdb_vol_history.types;.qpipe.source.hdb_vol_history.query;.qpipe.source.hdb_vol_history.fixture;.qpipe.source.hdb_vol_history.tz;.qpipe.source.hdb_vol_history.supporting;.qpipe.source.hdb_vol_history.complete_through)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through`read_margin!
+    (.qpipe.source.hdb_vol_history.source_name;`market_data;.qpipe.source.hdb_vol_history.time_column;.qpipe.source.hdb_vol_history.row_key;.qpipe.source.hdb_vol_history.columns;.qpipe.source.hdb_vol_history.types;.qpipe.source.hdb_vol_history.query;.qpipe.source.hdb_vol_history.fixture;.qpipe.source.hdb_vol_history.tz;.qpipe.source.hdb_vol_history.supporting;.qpipe.source.hdb_vol_history.complete_through;{[] (.qpipe.source.hdb_vol_history.days-1)*1D})];
 
 \d .

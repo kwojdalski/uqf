@@ -70,6 +70,13 @@
     .qunit.assertEquals[.qpipe.source.hdb_flow_segment.complete_through[{[x] ([] latest:enlist -0Wp; furthest:enlist 0D00:00:10)}];-0Wp;"an infinite newest time is nothing complete, not an overflow"];
     .qunit.assertEquals[.qpipe.source.hdb_flow_segment.complete_through[{[x] ([] latest:enlist 0Wp; furthest:enlist 0D00:00:10)}];-0Wp;"and so is a positive one"]};
 
+/ A table held in memory has no date column: its newest date is the one its times fall on.
+.qt.qpipe.job.hdb_flow_segment_backfill.test_an_in_memory_table_without_a_date_column_is_complete_through_its_newest_row:{[t]
+    `crypto_trade_markout set update time:2026.09.17D10:00:00, horizon:0D00:01:00 from 1#.qetl.plant.shape `crypto_trade_markout;
+    r:.qpipe.source.hdb_flow_segment.complete_through[{value x}];
+    delete crypto_trade_markout from `.;
+    .qunit.assertEquals[r;2026.09.17D09:59:00&.qetl.mapped.held_cap 2026.09.17;"the newest time less the furthest horizon, capped by its date: an answer, not a 'date error"]};
+
 / #3342 TIME3-4: the markouts are partitioned on `time`, so a trade whose rows were written after midnight is in the next date's partition, still
 / in the RDB, however early its source_time. The newest row less the furthest horizon is no bound on it: the partition's date caps the answer.
 .qt.qpipe.job.hdb_flow_segment_backfill.test_complete_through_is_no_later_than_the_newest_partitions_date_allows:{[t]

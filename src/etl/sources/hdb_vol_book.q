@@ -94,7 +94,7 @@
     `market_data`books_before!(b;before)}
 
 .qetl.source.define[.qpipe.source.hdb_vol_book.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through!
-    (.qpipe.source.hdb_vol_book.source_name;`market_data;.qpipe.source.hdb_vol_book.time_column;.qpipe.source.hdb_vol_book.row_key;.qpipe.source.hdb_vol_book.columns;.qpipe.source.hdb_vol_book.types;.qpipe.source.hdb_vol_book.query;.qpipe.source.hdb_vol_book.fixture;.qpipe.source.hdb_vol_book.tz;.qpipe.source.hdb_vol_book.supporting;.qpipe.source.hdb_vol_book.complete_through)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through`read_margin!
+    (.qpipe.source.hdb_vol_book.source_name;`market_data;.qpipe.source.hdb_vol_book.time_column;.qpipe.source.hdb_vol_book.row_key;.qpipe.source.hdb_vol_book.columns;.qpipe.source.hdb_vol_book.types;.qpipe.source.hdb_vol_book.query;.qpipe.source.hdb_vol_book.fixture;.qpipe.source.hdb_vol_book.tz;.qpipe.source.hdb_vol_book.supporting;.qpipe.source.hdb_vol_book.complete_through;{[] .qpipe.source.hdb_vol_book.reach[]})];
 
 \d .
