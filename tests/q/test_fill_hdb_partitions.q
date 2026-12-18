@@ -370,7 +370,7 @@
     .qunit.assertEquals[st 2026.01.01;2#0Np;"the old partition has NO venue time: null, which the executions mapping reads as the receipt clock"];
     .qunit.assertTrue[not (st 2026.01.01)~(get ` sv .qt.qproc.fillhdb.dir[root;2026.01.01;`crypto_trades],`time);"and never a copy of the receipt time, which would pass for a venue stamp"];
     .qunit.assertEquals[st 2026.01.02;enlist t0+0D00:59:59.5;"a partition that already has the venue's time keeps it"];
-    .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`crypto_trades];`time`sym`venue`source_time;"appended to .d"];
+    .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`crypto_trades];`time`source_time`sym`venue;"added at its declared place, so every partition shares one column order (hunt 1218 H3)"];
     after1:.qt.qproc.fillhdb.snapshot[root];
     .qt.qproc.fillhdb.run[root;schema];
     .qunit.assertEquals[.qt.qproc.fillhdb.snapshot[root];after1;"and a second run changes nothing"]};
@@ -764,3 +764,16 @@
     r:.qt.qproc.fillhdb.run_migrating[root;.qt.qproc.fillhdb.md_schema;root,".status"];
     .qunit.assertEquals[(r 1;any (r 0) like "*rewritten in*");(0;0b);"the output says nothing was rewritten"];
     .qunit.assertEquals[.qt.qproc.fillhdb.snapshot[1_string dir];before;"and no file changed"]};
+
+/ --- one column order everywhere (hunt 1218 H3) --------------------------------
+
+.qt.qproc.fillhdb.test_every_partition_ends_in_the_declared_column_order:{[t]
+    root:.qt.qproc.fillhdb.scratch[];
+    t0:2026.01.01D00:00:00.000000000;
+    .qt.qproc.fillhdb.put[root;2026.01.01;`trade;([] time:enlist t0; sym:enlist `a; px:enlist 1f)];
+    .qt.qproc.fillhdb.put[root;2026.01.02;`trade;([] time:enlist t0; sym:enlist `a; q:enlist 1j)];
+    / g is lacked by every partition (dbmaint adds it first); px is declared mid-table and lacked by one
+    r:.qt.qproc.fillhdb.run[root;"trade:([] time:`timestamp$(); sym:`symbol$(); px:`float$(); q:`long$(); g:`long$())\n"];
+    .qunit.assertEquals[r 1;0;"clean"];
+    .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`trade];`time`sym`px`q`g;"the first partition is in declared order"];
+    .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.02;`trade];`time`sym`px`q`g;"and so is the second"]};
