@@ -68,7 +68,9 @@
 / @private
 .qf.mkt.lob_cost_from_mid:{[w;direction;size]
     mid:w`mid;
-    $[direction=`buy; 1e4*((.qf.mkt.lob_vwap[w;`ask;size])-mid)%mid; 1e4*(mid-.qf.mkt.lob_vwap[w;`bid;size])%mid]};
+    cost:$[direction=`buy; 1e4*((.qf.mkt.lob_vwap[w;`ask;size])-mid)%mid; 1e4*(mid-.qf.mkt.lob_vwap[w;`bid;size])%mid];
+    / a crossed book's mid is no fair price to cost from (its cost came out negative and was averaged in, #3340)
+    ?[(w`bid)>w`ask; 0n; cost]};
 
 / Private: sweep_cost_bps per book.
 / @param w the window
@@ -81,7 +83,7 @@
     .qf.mkt.lob_cost_from_mid[w;direction;size]};
 
 / The one-way cost of a clip from the mid: buy 1e4*(VWAP_ask(size)-mid)/mid, sell
-/ 1e4*(mid-VWAP_bid(size))/mid; null when the side cannot fill size.
+/ 1e4*(mid-VWAP_bid(size))/mid; null when the side cannot fill size or the book is crossed.
 / @param w the window
 / @param p size (1e6), direction (buy or sell, buy), agg (twa), start, end, max_age
 / @return one float (bps)

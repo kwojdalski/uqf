@@ -144,3 +144,12 @@
     p:`start`end!(s;s+0D00:00:02);
     .qt.qf.mkt.lob_features_price.near[.qf.mkt.lob_mid_last[.qf.mkt.lob_book[x;`t;p`start;p`end];p];100.2;"the book at end"];
     .qt.qf.mkt.lob_features_price.near[.qf.mkt.lob_spread_bps[.qf.mkt.lob_book[x;`t;p`start;p`end];p,enlist[`agg]!enlist `last];1e4*0.02%100.2;"spread, agg last"]};
+
+/ A crossed book is left out of the one-way sweep cost, as spread_bps leaves it out (#3340): it was -5 bps and averaged in.
+.qt.qf.mkt.lob_features_price.test_sweep_cost_bps__leaves_a_crossed_book_out:{[t]
+    s:2026.09.17D10:00:00.000000000;
+    x:([] t:s+0D00:00:01*0 1; bid_prices:(enlist 99.99;enlist 100.05); bid_sizes:2#enlist enlist 1e6; ask_prices:(enlist 100.01;enlist 99.95); ask_sizes:2#enlist enlist 1e6; ladder:`additive`additive);
+    p:`start`end!(s;s+0D00:00:02);
+    w:.qf.mkt.lob_book[x;`t;p`start;p`end];
+    .qunit.assertTrue[null (.qf.mkt.lob_series[`sweep_cost_bps;w;p]) 1;"null for the crossed book"];
+    .qt.qf.mkt.lob_features_price.near[.qf.mkt.lob_sweep_cost_bps[w;p];1f;"the window is the good book's"]};
