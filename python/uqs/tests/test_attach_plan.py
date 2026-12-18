@@ -802,12 +802,12 @@ def invoke(*argv: str):
 def test_a_new_attachment_needs_a_job_and_a_stack_id(cli_stack):
     result = invoke("pb-uat", "--dry-run")
     assert result.exit_code != 0
-    assert any("needs --job and --base-port" in m for m in cli_stack.errors)
+    assert any("needs a JOB and --base-port" in m for m in cli_stack.errors)
 
 
 def test_a_dry_run_prints_the_plan_as_json_and_saves_nothing(cli_stack, bundle, tmp_path):
     result = invoke(
-        "pb-uat", "--job", "pb_general_ledger", "--bundle", str(bundle),
+        "pb-uat", "pb_general_ledger", "--bundle", str(bundle),
         "--base-port", "6000", "--transient", "--json", "--dry-run",
     )  # fmt: skip
     assert result.exit_code == 0, result.output
@@ -818,7 +818,7 @@ def test_a_dry_run_prints_the_plan_as_json_and_saves_nothing(cli_stack, bundle, 
 
 
 def test_executing_saves_the_config_with_the_observed_storage(cli_stack, bundle, tmp_path):
-    args = ["--job", "pb_general_ledger", "--bundle", str(bundle), "--base-port", "6000"]
+    args = ["pb_general_ledger", "--bundle", str(bundle), "--base-port", "6000"]
     assert invoke("pb-uat", *args, "--transient", "--yes", "--no-start").exit_code == 0
     saved = json.loads((tmp_path / "attachments" / "pb-uat" / config.CONFIG_FILE).read_text())
     assert saved["stack"]["discovery_port"] == 6001
@@ -828,7 +828,7 @@ def test_executing_saves_the_config_with_the_observed_storage(cli_stack, bundle,
 
 
 def test_a_dry_run_exits_nonzero_on_a_blocker_and_zero_when_clean(cli_stack, bundle):
-    args = ["--job", "pb_general_ledger", "--bundle", str(bundle), "--base-port", "6000"]
+    args = ["pb_general_ledger", "--bundle", str(bundle), "--base-port", "6000"]
     assert invoke("pb-uat", *args, "--transient", "--dry-run").exit_code == 0
     cli_stack.named("stp1")["multilog"] = "singular"
     result = invoke("pb-uat", *args, "--transient", "--dry-run", "--json")
@@ -845,7 +845,7 @@ def test_a_detach_of_an_unknown_attachment_says_so(cli_stack):
 
 def test_the_cli_refuses_a_discovery_on_another_machine_before_asking_anything(cli_stack, bundle):
     result = invoke(
-        "pb-uat", "--job", "pb_general_ledger", "--bundle", str(bundle),
+        "pb-uat", "pb_general_ledger", "--bundle", str(bundle),
         "--base-port", "6000", "--discovery", "uat-box.example:6001", "--dry-run",
     )  # fmt: skip
     assert result.exit_code != 0

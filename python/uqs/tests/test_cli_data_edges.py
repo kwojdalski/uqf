@@ -89,7 +89,7 @@ def test_migrate_of_a_foreign_hdb_does_not_name_hdb1(monkeypatch, tmp_path: Path
     (CLIA3-13)."""
     monkeypatch.setattr(migrate, "_paths", lambda: None)
     monkeypatch.setattr(migrate.hdb_migrate, "migrate", lambda *a, **kw: "migrated")
-    result = run("data", "migrate", "t", "--hdb", str(tmp_path), "--date", "2026-11-02",
+    result = run("data", "migrate", "--table", "t", "--hdb", str(tmp_path), "--date", "2026-11-02",
                  "--cast", "port", "--apply", "--yes")  # fmt: skip
     assert result.exit_code == 0, result.output
     said = " ".join(result.output.split())
@@ -111,9 +111,9 @@ def test_one_rule_for_a_secrets_variable(monkeypatch):
 
 def test_a_log_replay_is_shown_the_last_it_takes():
     """--help gave `--last 3d`, which a log replay refuses, and the refusal did not
-    name `--last 1d` (CLIA3-16)."""
+    name `--days 1` (CLIA3-16)."""
     result = run("data", "replay", "--help")
     help_text = " ".join(result.output.split())
-    assert "--last 1d is yesterday" in help_text and "--last 3d" not in help_text
-    with pytest.raises(UqsError, match=r"--last 1d \(yesterday\)"):
+    assert "--days 1" in help_text and "--days 3" not in help_text
+    with pytest.raises(UqsError, match=r"--days 1 \(yesterday\)"):
         resolve(None, None, None, 3 * 86400.0).day("data replay replays")

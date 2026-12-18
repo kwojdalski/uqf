@@ -43,10 +43,10 @@ The rename keeps that order, because the values are the same and in the same
 rows. `source_time` is unchanged: it is the source's clock, not a venue.
 
 ```
-uqs data alter market_data --hdb "$HDB" --rename source:venue --apply --yes
-uqs data alter last_value --hdb "$HDB" --rename source:venue --apply --yes
-uqs data alter book_liquidity_1m --hdb "$HDB" --rename source:venue --apply --yes
-uqs data alter order_outcomes --hdb "$HDB" --rename source:oms --apply --yes
+uqs data alter --table market_data --hdb "$HDB" --rename source:venue --apply --yes
+uqs data alter --table last_value --hdb "$HDB" --rename source:venue --apply --yes
+uqs data alter --table book_liquidity_1m --hdb "$HDB" --rename source:venue --apply --yes
+uqs data alter --table order_outcomes --hdb "$HDB" --rename source:oms --apply --yes
 ```
 
 Anything of yours that reads these tables by the old name needs the same rename:
@@ -64,10 +64,10 @@ at ingest and refuse any other value by name. Stored partitions are rewritten by
 value outside `buy`/`sell` stops the run before any write.
 
 ```
-uqs data alter client_flow --hdb "$HDB" --map side:buy=1,sell=-1 --apply --yes
-uqs data alter duckdb_deals --hdb "$HDB" --map side:buy=1,sell=-1 --apply --yes
-uqs data alter demo_deals --hdb "$HDB" --map side:buy=1,sell=-1 --apply --yes
-uqs data alter trades_copy --hdb "$HDB" --map side:buy=1,sell=-1 --apply --yes
+uqs data alter --table client_flow --hdb "$HDB" --map side:buy=1,sell=-1 --apply --yes
+uqs data alter --table duckdb_deals --hdb "$HDB" --map side:buy=1,sell=-1 --apply --yes
+uqs data alter --table demo_deals --hdb "$HDB" --map side:buy=1,sell=-1 --apply --yes
+uqs data alter --table trades_copy --hdb "$HDB" --map side:buy=1,sell=-1 --apply --yes
 ```
 
 ### SP4: a fill's price is `price`
@@ -78,9 +78,9 @@ fill functions in the quant library (`.qf.port.apply_fills`, `apply_desk_fills`,
 columns.
 
 ```
-uqs data alter trades --hdb "$HDB" --rename trade_price:price --apply --yes
-uqs data alter crypto_trades --hdb "$HDB" --rename trade_price:price --apply --yes
-uqs data alter crypto_sim_fills --hdb "$HDB" --rename trade_price:price --apply --yes
+uqs data alter --table trades --hdb "$HDB" --rename trade_price:price --apply --yes
+uqs data alter --table crypto_trades --hdb "$HDB" --rename trade_price:price --apply --yes
+uqs data alter --table crypto_sim_fills --hdb "$HDB" --rename trade_price:price --apply --yes
 ```
 
 ### SP6: a bucket's start is `bar_start`
@@ -89,16 +89,16 @@ uqs data alter crypto_sim_fills --hdb "$HDB" --rename trade_price:price --apply 
 called it `period`.
 
 ```
-uqs data alter deal_positions --hdb "$HDB" --rename window:bar_start --apply --yes
-uqs data alter flow_segment --hdb "$HDB" --rename period:bar_start --apply --yes
-uqs data alter flow_segment_live --hdb "$HDB" --rename period:bar_start --apply --yes
+uqs data alter --table deal_positions --hdb "$HDB" --rename window:bar_start --apply --yes
+uqs data alter --table flow_segment --hdb "$HDB" --rename period:bar_start --apply --yes
+uqs data alter --table flow_segment_live --hdb "$HDB" --rename period:bar_start --apply --yes
 ```
 
 ### SP7: our fill's id is `fill_id`; a client deal's id is `deal_id`
 
 ```
-uqs data alter crypto_trades --hdb "$HDB" --rename exchange_fill_id:fill_id --apply --yes
-uqs data alter client_flow --hdb "$HDB" --rename trade_id:deal_id --apply --yes
+uqs data alter --table crypto_trades --hdb "$HDB" --rename exchange_fill_id:fill_id --apply --yes
+uqs data alter --table client_flow --hdb "$HDB" --rename trade_id:deal_id --apply --yes
 ```
 
 - `client_flow` is decoded from a Kafka record, whose JSON field is now
@@ -115,7 +115,7 @@ uqs data alter client_flow --hdb "$HDB" --rename trade_id:deal_id --apply --yes
 ### SP9: `crypto_trades.fee_currency` is `fee_ccy`
 
 ```
-uqs data alter crypto_trades --hdb "$HDB" --rename fee_currency:fee_ccy --apply --yes
+uqs data alter --table crypto_trades --hdb "$HDB" --rename fee_currency:fee_ccy --apply --yes
 ```
 
 ### Then check

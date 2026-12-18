@@ -361,7 +361,7 @@ def test_an_attachment_config_an_older_uqs_wrote_refuses_every_start(
     said = (
         f"{path} cannot be read: it has no {missing}, which an older uqs did not write. Plan "
         "the attachment again - move its attachment.json aside, then `uqs job attachment add "
-        "ex-uat --job JOB --base-port PORT`"
+        "ex-uat JOB --base-port PORT`"
     )
     with pytest.raises(UqsError) as caught:
         start_policy.refuse_start(default_paths(), ["start", "rdb1"], STACK)

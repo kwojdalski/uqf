@@ -342,7 +342,7 @@ def load(name: str, root: Path | None = None) -> Attachment:
                 "attachment",
                 name,
                 "`uqs job attachment list` names them; "
-                f"`uqs job attachment add {name} --job JOB --base-port PORT` creates one",
+                f"`uqs job attachment add {name} JOB --base-port PORT` creates one",
                 f"(looked in {path.parent})",
             )  # fmt: skip
         )

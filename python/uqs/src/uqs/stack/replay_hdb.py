@@ -1,4 +1,4 @@
-"""`uqs data replay --from-hdb`: replay a range of an HDB into a tickerplant, at a speed.
+"""`uqs data replay --into-tickerplant`: replay a range of an HDB into a tickerplant, at a speed.
 
 scripts/hdb/replay_hdb.q does the work, in a q process of this command: it reads the
 HDB's tables a chunk at a time, merges them by event time and publishes them through

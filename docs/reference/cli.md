@@ -226,10 +226,13 @@ Every command that takes a time range takes the same four options:
 
 The commands that act on whole HDB partitions (`data replay`, `data seed`,
 `data compress`, `data migrate`, `data sample`) take whole days only. A `--from`
-or `--to` that is not a UTC midnight is refused, and `--last` must be whole
-days. `--last 3d` is the three days before today, so today's live partition is
-never in it. `data replay` and `data migrate` take one day: `--date D`,
-`--from D --to D+1`, or `--last 1d` (yesterday).
+or `--to` that is not a UTC midnight is refused. They take `--days N` where the
+other commands take `--last`: the N whole days before today, so `--days 3` is
+the three days before today and today's live partition is never in it. `--last`
+is the exact duration up to now, on every command that has it. `data replay` and
+`data migrate` take one day: `--date D`, `--from D --to D+1`, or `--days 1`
+(yesterday). (`data replay --into-tickerplant` reads an HDB range, and takes
+`--last` as exactly that long before now.)
 
 Of these, `data seed` and `data compress` need no range: seed copies every
 partition without one, and compress follows its policy or `--older-than`. So
@@ -252,7 +255,6 @@ One concept has one name, one type and one unit on every command.
   | a job acted on                                 | `JOB`                                | a name                                              |
   | a span of time                                 | `--*-timeout`, `--every`, `--soak`   | a DURATION: `30` (seconds), `500ms`, `5m`           |
   | a time range up to now                         | `--last DURATION`                    | a DURATION                                          |
-  | how far back a reading looks                   | `--since DURATION`                   | a DURATION                                          |
   | the readiness wait of a deploy                 | `--verify-timeout`                   | a DURATION                                          |
   | a span of time written into q                  | `job new --period/--horizon/--width` | a DURATION, or a q timespan as written              |
   | a source with no credential on its fixture     | `--fixture/--live`                   | a flag pair; the default is the command's           |
@@ -262,8 +264,7 @@ One concept has one name, one type and one unit on every command.
   | q's home and executable                        | `--q-home DIR`, `--q-cmd PATH`       | as `--torq-home`                                    |
   | the kdb+ version                               | `--q-version`                        | `4.0`, `>=4.1`                                      |
   | how many records to show                       | `--limit N`                          | a count                                             |
-  | a FILE written instead of stdout               | `--output FILE` / `-o`               | a path                                              |
-  | a directory written into                       | `--output-dir DIR`                   | a path                                              |
+  | a file, or the directory a build writes into   | `--output PATH` / `-o`               | a path                                              |
   | a sidecar bundle                               | `--bundle DIR`, `BUNDLE`             | a path                                              |
   | the operator says an HDB's writers are stopped | `--quiesced`                         | a flag; `data sample` and `data compress --offline` |
 

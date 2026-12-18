@@ -17,6 +17,7 @@ import typer
 
 from uqs.cli.common import completion, safety
 from uqs.cli.common.json_out import json_opt
+from uqs.cli.common.renames import refused
 from uqs.cli.common.safety import ConfirmsOnServer
 from uqs.cli.common.shared import BasePortOpt, _die, data_app
 from uqs.cli.data.hdb_scope import ApplyOpt, AttachOpt, HdbOpt, YesOpt, _table, resolve, run_scoped
@@ -35,13 +36,21 @@ AlterJson = json_opt(
 )
 
 
-@data_app.command("alter", cls=ConfirmsOnServer)
+@data_app.command(
+    "alter",
+    cls=refused(
+        {}, ConfirmsOnServer,
+        extra_argument="`data alter TABLE` is now `data alter --table TABLE`, as on the other "
+        "data commands",
+    ),
+)  # fmt: skip
 def hdb_alter(
     table: Annotated[
         str | None,
-        typer.Argument(
+        typer.Option(
+            "--table",
             metavar="TABLE",
-            help="The table to change (default with --attachment: the attachment's own)",
+            help="Change this table, one per run (default with --attachment: the attachment's own)",
             autocompletion=completion.plant_table,
             show_default=False,
         ),

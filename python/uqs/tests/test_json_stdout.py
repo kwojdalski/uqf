@@ -59,7 +59,7 @@ def test_a_refused_attach_with_json_prints_one_parseable_document(tmp_path):
     doc = json.loads(run.stdout)  # the whole of stdout, nothing before it
     assert doc["ok"] is False
     assert doc["attachment"] == "nosuch-1685"
-    assert "needs --job and --base-port" in doc["error"]
+    assert "needs a JOB and --base-port" in doc["error"]
     assert "ERROR" in run.stderr  # the log line still exists, on stderr
 
 
@@ -70,7 +70,7 @@ def test_a_refused_attach_without_json_logs_to_stderr_too(tmp_path):
     assert run.returncode == 1
     assert run.stdout == ""
     assert "ERROR" in run.stderr
-    assert "needs --job and --base-port" in run.stderr
+    assert "needs a JOB and --base-port" in run.stderr
 
 
 # ------------------------------------------------- every --json command, offline
@@ -107,7 +107,7 @@ CASES: dict[str, tuple[list[str], str]] = {
         "no such directory",
     ),
     "data alter": (
-        ["data", "alter", "pb", "--hdb", "/nonexistent-1755", "--reorder", "a"],
+        ["data", "alter", "--table", "pb", "--hdb", "/nonexistent-1755", "--reorder", "a"],
         "no such directory",
     ),
     "data compress": (
@@ -122,7 +122,7 @@ CASES: dict[str, tuple[list[str], str]] = {
     "data seed": (["data", "seed"], "name the runtime to copy from"),
     "data sample": (["data", "sample", "--date", "2026-11-19"], "--into-hdb DIR"),
     # #2247: confirms on the server, like data alter
-    "data migrate": (["data", "migrate", "quote", "--date", "not-a-day"], "--date"),
+    "data migrate": (["data", "migrate", "--table", "quote", "--date", "not-a-day"], "--date"),
     "runtime diff": (["runtime", "diff", "nosuch1", "nosuch2"], "is not a runtime"),
     "job receiver start": (
         ["job", "receiver", "start", "--attachment", "nosuch"],
@@ -141,7 +141,7 @@ CASES: dict[str, tuple[list[str], str]] = {
         ["job", "backfill", "demo_deals_backfill", "--from", "2024-01-01", "--to", "2024-01-02"],
         "source_version",
     ),
-    "job attachment add": (["job", "attachment", "add", "nosuch"], "needs --job"),
+    "job attachment add": (["job", "attachment", "add", "nosuch"], "needs a JOB"),
     "job attachment contract approve": (
         ["job", "attachment", "contract", "approve", "nosuch.json", "--attachment", "nosuch"],
         "cannot read nosuch.json",
@@ -809,7 +809,7 @@ def test_attachment_json_writes_the_documents_keys_and_refuses_an_older_file(tmp
     assert str(caught.value) == (
         "attachment a2122 cannot be read: it has no stack.base_port, publisher.process, which "
         "an older uqs did not write. Plan the attachment again - move its attachment.json "
-        "aside, then `uqs job attachment add a2122 --job JOB --base-port PORT`"
+        "aside, then `uqs job attachment add a2122 JOB --base-port PORT`"
     )
 
 

@@ -810,7 +810,10 @@ def test_a_covered_date_with_an_incompatible_column_type_is_not_queryable(world)
     (why,) = result["failed_readers"]
     assert "2015.01.07: imported_trades has incompatible type for size" in why
     # ERRMSG3-8: it named data check, which never repairs a type, and left NAME a placeholder
-    assert "uqs data migrate imported_trades --attachment pb-uat --date DATE --cast COLUMN" in why
+    assert (
+        "uqs data migrate --table imported_trades --attachment pb-uat --date DATE --cast COLUMN"
+        in why
+    )
     assert "data check --attachment" not in why
     assert not (first.state_dir / "etl_ready").exists()
 

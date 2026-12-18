@@ -144,6 +144,6 @@ system "l scripts/jobs/attached_lib.q";
     typed:.qdev.attached.remedy[`pb;enlist "2026.09.10: pb has incompatible type for price";fill];
     gone:.qdev.attached.remedy[`pb;enlist "2026.09.10: pb lacks column(s) price";fill];
     .qdev.attached.attachment:was;
-    .qunit.assertTrue[0<count typed ss "uqs data migrate pb --attachment pb-uat --date DATE --cast COLUMN";"the cast is named, for this attachment"];
+    .qunit.assertTrue[0<count typed ss "uqs data migrate --table pb --attachment pb-uat --date DATE --cast COLUMN";"the cast is named, for this attachment"];
     .qunit.assertFalse[0<count typed ss fill;"data check is not offered for a type"];
     .qunit.assertEquals[gone;"fill the older partitions with ",fill;"a missing column is data check's"]};

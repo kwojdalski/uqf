@@ -549,11 +549,10 @@ def test_the_partitions_are_the_dates_in_the_range(seeded, argv, want):
         # a partial first day was dropped, a partial last one copied whole past --to
         (["--from", "2026-09-01T06:00"], "--from 2026-09-01T06:00:00 is not a day boundary"),
         (["--to", "2026-09-03T06:00"], "give --to 2026-09-03 or 2026-09-04"),
-        (["--last", "36h"], "--last 36h is not a whole number of days"),
     ],
 )
 def test_a_range_off_whole_days_is_refused_with_nothing_copied(seeded, argv, said):
-    """#2245: `data seed` rounded a partial day - and `--last 1d` replaced
+    """#2245: `data seed` rounded a partial day - and `--days 1` replaced
     today's live partition. It refuses instead, naming the whole days."""
     seen = seeded("--from-runtime", "uqf", *argv)
     assert "first" not in seen

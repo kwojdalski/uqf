@@ -92,7 +92,7 @@ def differences(saved: Attachment, given: Given, root: Path) -> list[str]:
     differs("--schema-writer", saved.schema_writer or saved.persist, given.schema_writer)
     differs("--tplogdir", saved.storage.tplogdir, given.tplogdir or None)
     differs("--schema-file", saved.storage.schema_file, given.schema_file or None)
-    differs("--job", saved.publisher.job, given.job)
+    differs("JOB", saved.publisher.job, given.job)
     if (given.job or given.bundle) and not out:
         # the job as it is declared NOW: a table that changed shape is a new attachment
         folder = given.bundle or (Path(saved.origin["folder"]) if saved.origin else None)
@@ -159,7 +159,7 @@ def resolve(
             )
     if saved is None and (not given.job or given.stack_id is None):
         raise AttachmentError(
-            f"a new attachment needs --job and --base-port (no attachment {name} is saved)"
+            f"a new attachment needs a JOB and --base-port (no attachment {name} is saved)"
         )
     att = (
         create(

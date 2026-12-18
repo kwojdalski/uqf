@@ -37,6 +37,7 @@ from uqs import activity_log, timerange
 from uqs.cli.common import safety
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.json_out import emit
+from uqs.cli.common.range_options import DAYS_FLAG
 from uqs.cli.common.shared import _paths, console
 from uqs.cli.data.hdb_scope import tables_given
 from uqs.logger import get_logger
@@ -73,9 +74,11 @@ def scope_given(
     level: int | None,
 ) -> stack_compress.Scope:
     """The scope the command line names: days only when a range option was given
-    (the shared --from/--to/--date/--last, half-open and whole days), else the
+    (--from/--to/--date/--days, half-open and whole days), else the
     policy's."""
-    window = timerange.resolve(range_from, range_to, day, last, open_ended=True)
+    window = timerange.resolve(
+        range_from, range_to, day, last, open_ended=True, last_flag=DAYS_FLAG
+    )
     named = any(v is not None for v in (range_from, range_to, day, last))
     days = window.partition_dates("`data compress` compresses") if named else None
     return stack_compress.scope(

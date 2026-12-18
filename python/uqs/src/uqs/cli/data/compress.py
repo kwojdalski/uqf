@@ -29,7 +29,7 @@ from rich.table import Table
 from uqs.cli.common import completion, safety
 from uqs.cli.common.concepts import NonEmptyPath, limit_opt
 from uqs.cli.common.json_out import Verbatim, emit, json_opt
-from uqs.cli.common.range_options import DateOpt, DayFromOpt, DayLastOpt, DayToOpt
+from uqs.cli.common.range_options import DateOpt, DayFromOpt, DaysOpt, DayToOpt
 from uqs.cli.common.safety import ConfirmsOnServer
 from uqs.cli.common.shared import BasePortOpt, _die, console, data_app
 from uqs.cli.common.vocabulary import duration
@@ -160,7 +160,7 @@ def compress(
     range_from: DayFromOpt = None,
     range_to: DayToOpt = None,
     day: DateOpt = None,
-    last: DayLastOpt = None,
+    last: DaysOpt = None,
     algo: AlgoOpt = None,
     blocksize: Annotated[
         int | None,
@@ -217,8 +217,8 @@ def compress(
     the partitions and columns and their state now, which policy each table
     takes, the saving estimated on a sample, the free disk the run needs.
     Partitions the coverage ledger says are still being written are held.
-    --date/--from/--to/--last name whole days, compressed whatever the
-    policy's minimum age - a bound off a midnight is refused, and --last 3d is
+    --date/--from/--to/--days name whole days, compressed whatever the
+    policy's minimum age - a bound off a midnight is refused, and --days 3 is
     the three days before today; --algo/--blocksize/--gzip-level change this run alone. With
     --apply, after asking: one partition at a time, each checked, stopping at
     the first failure, then one HDB reload.
@@ -288,7 +288,7 @@ def compress(
             return
         plan_options = {
             "--apply": apply, "--table": table, "--older-than": older_than, "--date": day,
-            "--from": range_from, "--to": range_to, "--last": last, "--algo": algo,
+            "--from": range_from, "--to": range_to, "--days": last, "--algo": algo,
             "--blocksize": blocksize, "--gzip-level": level, "--base-port": base_port,
         }  # fmt: skip
         # given is not None, never truthy: --gzip-level 0 is given (#3246)

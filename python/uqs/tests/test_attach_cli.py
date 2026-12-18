@@ -94,7 +94,7 @@ def _started(fake, att) -> None:
 
 def new(fake, *extra: str) -> list[str]:
     """The first command line: a new attachment's identity."""
-    return ["pb-uat", "--job", "pb_general_ledger", "--bundle", str(fake.bundle),
+    return ["pb-uat", "pb_general_ledger", "--bundle", str(fake.bundle),
             "--base-port", "6000", "--transient", *extra]  # fmt: skip
 
 
@@ -665,7 +665,7 @@ def test_a_plain_rerun_while_a_backfill_runs_is_allowed(world):
 def test_a_new_attachment_needs_a_job_and_a_stack_id(world):
     result = run("add", "pb-uat", "--dry-run")
     assert result.exit_code == 1
-    assert any("needs --job and --base-port" in m for m in world.errors)
+    assert any("needs a JOB and --base-port" in m for m in world.errors)
 
 
 def test_a_partial_apply_exits_nonzero_with_recovery_and_starts_nothing(world, monkeypatch):

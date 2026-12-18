@@ -47,7 +47,8 @@ Component = ComponentArg
 Output = Annotated[
     Path | None,
     typer.Option(
-        "--output-dir",
+        "--output",
+        "-o",
         click_type=NonEmptyPath(path_type=Path),
         help="Directory to write it into; default: dist/ at the repo root",
     ),

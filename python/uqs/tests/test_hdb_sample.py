@@ -481,10 +481,10 @@ def test_json_names_the_range_as_every_document_does(calls):
 
 
 def test_json_names_the_whole_days_last_samples_not_its_raw_window(calls):
-    """`--last 2d --json` named now-2d .. now, where the days sampled are the two
+    """`--days 2 --json` named now-2d .. now, where the days sampled are the two
     before today, midnight to midnight (#3246)."""
     argv = [a for a in ARGV if a not in ("--date", "2026-11-19")]
-    result = CliRunner().invoke(cli.app, [*argv, "--last", "2d", "--json"])
+    result = CliRunner().invoke(cli.app, [*argv, "--days", "2", "--json"])
     assert result.exit_code == 0, result.output
     doc = json.loads(result.stdout)
     days = calls[0]["days"]

@@ -171,9 +171,9 @@ def _documented() -> list[tuple[str, str, str]]:
     out = []
     for line in lines:
         argv = shlex.split(line)
-        assert argv[:2] == ["data", "alter"] and argv[3:5] == ["--hdb", "$HDB"], line
-        assert argv[7:] == ["--apply", "--yes"], line
-        out.append((argv[2], argv[5], argv[6]))
+        assert argv[:3] == ["data", "alter", "--table"] and argv[4:6] == ["--hdb", "$HDB"], line
+        assert argv[8:] == ["--apply", "--yes"], line
+        out.append((argv[3], argv[6], argv[7]))
     return out
 
 

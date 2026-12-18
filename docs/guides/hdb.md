@@ -83,8 +83,8 @@ it to `.d` or delete it by hand.
 or retypes one, stop the stack and migrate each affected date and table.
 
 ```bash
-uqs data migrate trade --date 2026-01-01 --rename old_price:price --cast price
-uqs data migrate trade --date 2026-01-01 --rename old_price:price --cast price --apply
+uqs data migrate --table trade --date 2026-01-01 --rename old_price:price --cast price
+uqs data migrate --table trade --date 2026-01-01 --rename old_price:price --cast price --apply
 uqs data check
 uqs restart hdb1
 ```
@@ -100,8 +100,8 @@ An empty table that kept an obsolete schema is rebuilt from its current
 declaration instead. The old table is kept at the reported backup path.
 
 ```bash
-uqs data migrate trade --date 2026-01-01 --reset-empty          # eligibility and the schema change; writes nothing
-uqs data migrate trade --date 2026-01-01 --reset-empty --apply  # after asking; --yes does not ask
+uqs data migrate --table trade --date 2026-01-01 --reset-empty          # eligibility and the schema change; writes nothing
+uqs data migrate --table trade --date 2026-01-01 --reset-empty --apply  # after asking; --yes does not ask
 ```
 
 ## Rehearsing a migration on a sample
@@ -114,7 +114,7 @@ HDB, spread evenly over the day. It keeps column order, types and attributes.
 uqs data sample --hdb /prod/hdb --into-hdb /tmp/hdb-rehearsal --date 2026-11-19 \
   --table quote --table trade --rows 1000                               # the plan; writes nothing
 uqs data sample ... --apply --quiesced                                  # after asking
-uqs data alter quote --hdb /tmp/hdb-rehearsal --rename bid:bid_px --apply   # the rehearsal
+uqs data alter --table quote --hdb /tmp/hdb-rehearsal --rename bid:bid_px --apply   # the rehearsal
 ```
 
 Symbols are decoded against the source's `sym` file and enumerated into the
@@ -180,8 +180,8 @@ the table an empty one. The schema is this runtime's declaration when it
 declares the table. Otherwise it comes from the latest partition holding the
 table, or from `--template YYYY.MM.DD`.
 
-`data alter [TABLE]` makes one change per run, in each partition holding the
-table:
+`data alter [--table TABLE]` makes one change per run, in each partition holding
+the table:
 
   | operation                     | writes                                                     |
   | ---                           | ---                                                        |
@@ -334,9 +334,9 @@ and keeps them in its own save directory, outside the root, where the compaction
 cannot see them. Those rows would read as other symbols after it, and end of day
 would move them into the HDB so. So `compact` is told the directory and refuses
 while it holds anything: this runtime's own HDB names its WDB directory itself;
-for an HDB named with `--hdb`, pass `--wdb DIR` or say `--without-wdb`. Nothing
-else outside the root is looked at: whatever else writes symbols into the HDB is
-a writer, and the hold stops it.
+for an HDB named with `--hdb`, pass `--wdb DIR` or say `--no-wdb`. Nothing else
+outside the root is looked at: whatever else writes symbols into the HDB is a
+writer, and the hold stops it.
 
 `compact` rewrites each domain to hold only the symbols some column uses, each
 once, in the order it held them, and re-enumerates every column against it.
@@ -440,7 +440,7 @@ policy's minimum age for its table plus `--older-than`, counted from today as
 TorQ counts it. With a range the policy's minimum age is set aside, and
 `--older-than` alone bounds the age. The newest partition is never compressed: a
 range that ends on it (`--to`, `--date`) is refused, and a selection with no end
-of its own (`--older-than`, `--from` or `--last` alone) leaves it out.
+of its own (`--older-than`, `--from` or `--days` alone) leaves it out.
 `--stop-file FILE` and `--stop-at TIME` (with its timezone) end the run cleanly
 before the next column; `--reserve-bytes` is the free space to keep. The codec
 must be one this q can write: `gzip` and `qipc` on KDB-X and PeachQ, `snappy`
@@ -597,15 +597,15 @@ that cannot be reloaded is reported, and `uqs restart hdb1` reloads it.
 
 ## Replaying an HDB into a stack
 
-`data replay --from-hdb` is the other direction: it takes a range of an HDB's
-tables and publishes them into a tickerplant you name, to stress-test or
+`data replay --into-tickerplant` is the other direction: it takes a range of an
+HDB's tables and publishes them into a tickerplant you name, to stress-test or
 rehearse a stack with recorded market data. It reads the HDB, publishes through
 the target's tickerplant, and writes nothing else.
 
 ```bash
-uqs data replay --from-hdb --hdb /data/hdb --from 2026-11-17 --to 2026-11-18 \
+uqs data replay --into-tickerplant --hdb /data/hdb --from 2026-11-17 --to 2026-11-18 \
   --port 25100                                    # the plan; publishes nothing
-uqs data replay --from-hdb --hdb /data/hdb --date 2026-11-17 --port 25100 \
+uqs data replay --into-tickerplant --hdb /data/hdb --date 2026-11-17 --port 25100 \
   --speed 10 --start-offset 1h --apply            # asks first; --yes answers
 ```
 

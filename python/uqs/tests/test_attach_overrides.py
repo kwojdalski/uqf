@@ -278,7 +278,7 @@ def test_an_attachment_saved_before_overrides_existed_is_refused(bundle, tmp_pat
     assert str(caught.value) == (
         f"{path} cannot be read: it has no overrides, which an older uqs did not write. Plan "
         "the attachment again - move its attachment.json aside, then `uqs job attachment add "
-        "pb-uat --job JOB --base-port PORT`"
+        "pb-uat JOB --base-port PORT`"
     )
 
 
@@ -540,7 +540,7 @@ def invoke(*argv: str, **kw):
 
 
 def plan_args(bundle: Path) -> list[str]:
-    return ["pb-uat", "--job", "pb_general_ledger", "--bundle", str(bundle)] + [
+    return ["pb-uat", "pb_general_ledger", "--bundle", str(bundle)] + [
         "--base-port", "6000", "--transient",
     ]  # fmt: skip
 

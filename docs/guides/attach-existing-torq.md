@@ -51,11 +51,11 @@ persistent connection to the tickerplant and one to discovery.
 components, the changes and their reversibility, and the findings.
 
 ```bash
-uqs job attachment add pb-uat --job pb_general_ledger --bundle ../piggybank \
+uqs job attachment add pb-uat pb_general_ledger --bundle ../piggybank \
     --base-port 6000 --consumer rdb1 --consumer wdb1 --dry-run
 ```
 
-It writes nothing and exits 1 on a blocker. A new attachment needs `--job` and
+It writes nothing and exits 1 on a blocker. A new attachment needs a JOB and
 `--base-port`; `--host` defaults to `localhost`, `--consumer` to all consumers.
 See `uqs job attachment add --help`.
 
@@ -77,7 +77,7 @@ Without `--dry-run` the command shows the same plan, asks, then saves the
 configuration, applies, verifies and starts the publisher.
 
 ```bash
-uqs job attachment add pb-uat --job pb_general_ledger --bundle ../piggybank \
+uqs job attachment add pb-uat pb_general_ledger --bundle ../piggybank \
     --base-port 6000 --consumer rdb1 --consumer wdb1
 uqs job attachment list                # attachment state and publisher state, per attachment
 ```
@@ -372,7 +372,7 @@ the site's own `torq.sh start all` comes back without ingestion. With the
 option, the publisher is registered in the stack's process file:
 
 ```bash
-uqs job attachment add pb-uat --job pb_general_ledger --bundle ../piggybank \
+uqs job attachment add pb-uat pb_general_ledger --bundle ../piggybank \
     --base-port 6000 --process-file /opt/torq/appconfig/process.prd.csv --dry-run
 uqs job attachment add pb-uat --start-with-all     # in the stack's `start all` from now on
 uqs job attachment add pb-uat --no-start-with-all  # registered, started on demand only
@@ -431,7 +431,7 @@ contract exported from the worker and approved by the stack's operator. Here
 
 ```bash
 # etl-host: attach, then export the worker's receiver contract
-uqs job attachment add pb-uat --job pb_general_ledger --bundle ../piggybank --base-port 6000 \
+uqs job attachment add pb-uat pb_general_ledger --bundle ../piggybank --base-port 6000 \
     --host uat-host --consumer rdb1 --consumer wdb1 --yes
 uqs job attachment contract export piggybank_ledger_backfill --output ledger.contract.json
 
