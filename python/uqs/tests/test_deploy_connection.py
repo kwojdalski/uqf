@@ -28,7 +28,7 @@ connect_timeout = 7
 #: Each server command, and the deploy function it hands its Config to.
 COMMANDS = {
     "status": ("status", ["--no-health"]),
-    "rollback": ("rollback", []),
+    "rollback": ("rollback", ["--yes"]),
     "prune": ("prune", ["--keep", "3"]),
 }
 
@@ -164,6 +164,6 @@ def test_rollback_names_its_release_with_release(root, monkeypatch):
     )
     monkeypatch.setattr(deploy_server.rollback, "render", lambda result: "rendered")
     release = "20260101T000000Z-abc123456789"
-    r = CliRunner().invoke(cli.app, ["deploy", "rollback", "prod-a", "--release", release])
+    r = CliRunner().invoke(cli.app, ["deploy", "rollback", "prod-a", "--release", release, "--yes"])
     assert r.exit_code == 0, r.output
     assert to == [release]
