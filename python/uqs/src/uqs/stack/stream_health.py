@@ -15,6 +15,7 @@ of the job never marks the current one.
 from __future__ import annotations
 
 import json
+import os
 
 from uqs.paths import UqsPaths
 from uqs.stack import runs
@@ -34,6 +35,24 @@ def read(paths: UqsPaths) -> dict[str, dict]:
         if isinstance(record, dict) and record.get("process"):
             found[str(record["process"])] = record
     return found
+
+
+def running(record: dict) -> bool:
+    """Does the pid that wrote `record` still run? `kill -0` sends nothing; a pid owned by
+    another user is running too. A dead writer's last beat says nothing about its job (#3322)."""
+    try:
+        pid = int(record.get("pid"))  # ty: ignore[invalid-argument-type]
+    except TypeError, ValueError:
+        return False
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
 
 
 def cell(record: dict | None, pid: str) -> str:

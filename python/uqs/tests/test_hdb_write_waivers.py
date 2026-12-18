@@ -424,3 +424,33 @@ def test_a_library_caller_is_held_to_the_same_rule(stack):
         hdb_where.resolve(
             "pb", fake, writes=True, waived={"unverified-attachment": " "}, command="data check"
         )
+
+
+def test_an_rdb_writing_the_hdb_is_asked_for_its_end_of_day_too(tmp_path):
+    """AT4: an up rdb saves into the HDB at end of day; its roll is fenced as a wdb's is."""
+    from types import SimpleNamespace
+
+    from uqs.attach.remote import Endpoint
+    from uqs.attach.topology import Observation, Proc
+
+    asked: list[str] = []
+
+    class Ipc:
+        def call(self, endpoint, op, request):
+            asked.append(endpoint.procname)
+            return {"procname": "rdb1", "proctype": "rdb", "now": "2026.12.18D23:57:00.000000000",
+                    "next_roll": "2026.12.19D00:00:00.000000000", "rolltimeoffset": "0",
+                    "rolltz_adj": "0", "datatz_adj": "0", "native_day": "2026.12.18",
+                    "rolltimezone": "", "datatimezone": "",
+                    "partitions": ["2026.12.18"]}  # fmt: skip
+
+    rdb = Proc("rdb1", "rdb", Endpoint("rdb1", "h", 1), {"hdbdir": "/data/hdb"})
+    disc = Proc("discovery1", "discovery", Endpoint("d", "h", 1), {})
+    where = hdb_where.AttachedHdb(
+        SimpleNamespace(name="a1"),  # ty: ignore[invalid-argument-type]
+        "/data/hdb", "pin", "remotehost", "",
+        Observation(disc, consumers=[rdb]),
+    )  # fmt: skip
+    with pytest.raises(HdbWriteRefused, match="end of day"):
+        hdb_where.refuse_running_writers(where, Ipc(), tmp_path)
+    assert asked == ["rdb1"]

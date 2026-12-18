@@ -320,7 +320,7 @@ def find(entries: list[dict], ref: str | None) -> tuple[int, dict]:
         raise _refuse("the change log is empty - there is nothing to revert")
     if ref is None:
         return len(entries), entries[-1]
-    if not ref.isdigit() or not 1 <= int(ref) <= len(entries):
+    if not ref.isdecimal() or not 1 <= int(ref) <= len(entries):
         raise _refuse(
             f"no change {ref} in the log - `uqs target log` numbers them 1 to {len(entries)}"
         )

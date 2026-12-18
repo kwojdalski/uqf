@@ -469,7 +469,7 @@ def release_info(root, root_fd):
     if len(parts) != 2 or parts[0] != "releases" or parts[1] in ("", ".", ".."):
         out["report_error"] = "current does not name a release under releases/"
         return out
-    out["release"] = parts[1]
+    out["release"], _ = _readable_name(parts[1])
     out["report"], out["report_error"] = _read_report(root, parts[1])
     return out
 

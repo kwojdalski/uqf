@@ -50,12 +50,15 @@ def read_log(root: Path) -> list[dict]:
     if not path.is_file():
         return []
     entries = []
-    for n, line in enumerate(path.read_text().splitlines(), 1):
+    text = path.read_text()
+    for n, line in enumerate(text.splitlines(), 1):
         if not line.strip():
             continue
         try:
             entry = json.loads(line)
         except json.JSONDecodeError as exc:
+            if not text.endswith("\n") and n == len(text.splitlines()):
+                break  # a last line torn by a kill or a full disk: append() drops it
             raise DeployError(
                 "arguments", f"{path}, line {n}: not a change log entry ({exc})"
             ) from None
@@ -66,6 +69,15 @@ def read_log(root: Path) -> list[dict]:
 
 def append(root: Path, entries: list[dict]) -> None:
     path = log_path(root)
+    if path.is_file() and (data := path.read_bytes()) and not data.endswith(b"\n"):
+        # an earlier append was torn: end its line when it is whole, else drop the partial one
+        head, tail = data[: data.rfind(b"\n") + 1], data[data.rfind(b"\n") + 1 :]
+        try:
+            json.loads(tail)
+            head = data + b"\n"
+        except ValueError:
+            pass
+        path.write_bytes(head)
     with open(path, "a") as handle:
         for entry in entries:
             handle.write(json.dumps(entry, sort_keys=True) + "\n")

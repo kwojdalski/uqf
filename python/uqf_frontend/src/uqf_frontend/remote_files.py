@@ -349,11 +349,20 @@ def remote_command(
     return f"bash -c {shlex.quote(inner)}"
 
 
+def _budget(settings: Settings) -> int:
+    """TIMEOUT, held inside the browser's own wait as the history calls are (FRONTPY-11): a
+    short UQF_FRONTEND_TIMEOUT_SECONDS must not leave ssh running after the browser gave up."""
+    return min(TIMEOUT, settings.lifecycle_timeout)
+
+
 def browse(
     settings: Settings, name: str, path: str, limit: int, runner: Runner = subprocess.run
 ) -> dict[str, Any]:
     check_path(path)
-    return _run(target(settings, name), name, {"op": "list", "path": path, "limit": limit}, runner)
+    return _run(
+        target(settings, name), name, {"op": "list", "path": path, "limit": limit}, runner,
+        timeout=_budget(settings),
+    )  # fmt: skip
 
 
 def delete(
@@ -378,6 +387,7 @@ def delete(
         {"op": "delete", "paths": paths, "confirmed": True},
         runner,
         on_begin=on_begin,
+        timeout=_budget(settings),
         uncertain=(
             DeleteOutcomeUncertain,
             "its outcome is unknown: some paths may have been deleted - list the directory "
@@ -417,7 +427,7 @@ def _run(
         if on_begin is not None:
             on_begin()
         done = runner(
-            argv, input=helper_source(), capture_output=True, text=True,
+            argv, input=helper_source().encode("utf-8"), capture_output=True,
             timeout=timeout, check=False,
         )  # fmt: skip
     except subprocess.TimeoutExpired:
@@ -429,6 +439,7 @@ def _run(
         ) from None
     except OSError as exc:
         raise RemoteFailed(f"could not run ssh: {exc}") from None
+    done = _decoded(done)
     code = done.returncode
     if code == SSH_FAILED:
         reach = (
@@ -644,9 +655,7 @@ def upload(
         ) from None
     except OSError as exc:
         raise RemoteFailed(f"could not run ssh: {exc} - nothing was sent") from None
-    done = subprocess.CompletedProcess(
-        done.args, done.returncode, _text(done.stdout), _text(done.stderr)
-    )
+    done = _decoded(done)
     code = done.returncode
     if code == SSH_FAILED:
         raise UploadOutcomeUncertain(
@@ -675,6 +684,14 @@ def upload(
             f"target {name}: the helper confirmed other bytes - {_UNCERTAIN}"
         )
     return {**answer, "dest": root}
+
+
+def _decoded(done: subprocess.CompletedProcess) -> subprocess.CompletedProcess:
+    """`done` with its output as text: a login profile or ssh banner may print bytes that are
+    not UTF-8, and a helper that RAN must not surface as a bare UnicodeDecodeError."""
+    return subprocess.CompletedProcess(
+        done.args, done.returncode, _text(done.stdout), _text(done.stderr)
+    )
 
 
 def _text(out: bytes | str | None) -> str:
