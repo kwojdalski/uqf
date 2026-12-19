@@ -572,7 +572,10 @@ repair_dir:{[root;table_name;dir]
     if[()~key ` sv dir,`.d;
         / a directory that exists with no .d is not ours to write into
         if[not ()~key dir; :`skipped];
-        (` sv dir,`) set .Q.en[root;0#value table_name];
+        / staged beside the root and renamed in, so a kill mid-write leaves a stage the next run replaces, never a
+        / table directory without .d for every later run to leave alone (the HDB writer's own stage-and-swap, #2185)
+        .qetl.io.stage[root;"D"$partition_name dir;table_name;.Q.en[root;0#value table_name]];
+        .qetl.io.swap[root;"D"$partition_name dir;table_name];
         :`table];
     / a file .d does not name is left alone, never written over: problems_in names it (#3339); an
     / existing partition gets the columns derived from its stored ones only when the migration is asked for

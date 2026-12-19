@@ -166,6 +166,20 @@
         0=count get ` sv .qt.qproc.fillhdb.dir[root;p;`newtab],`size}[root] each 2026.01.01 2026.01.02;
     .qunit.assertEquals[ok;11b;"newtab exists in each partition, with its declared columns and no rows"]};
 
+/ a missing table is staged beside the root and renamed in: a stage a killed run left is replaced, and the
+/ partition holds a whole table, never a directory the next run would leave alone
+.qt.qproc.fillhdb.test_a_missing_table_is_staged_and_swapped_in_over_a_stage_a_killed_run_left:{[t]
+    root:.qt.qproc.fillhdb.scratch[];
+    t0:2026.01.01D00:00:00.000000000;
+    .qt.qproc.fillhdb.put[root;2026.01.01;`book;([] time:2#t0; sym:`EUR`USD; px:1 2f)];
+    junk:hsym `$root,".staging/new/2026.01.01/newtab/size";
+    junk 0: enlist "half a column";
+    schema:"book:([] time:`timestamp$(); sym:`symbol$(); px:`float$())\nnewtab:([] time:`timestamp$(); sym:`symbol$(); size:`long$())\n";
+    r:.qt.qproc.fillhdb.run[root;schema];
+    .qunit.assertEquals[r 1;0;"the repair exits clean over the stale stage"];
+    .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`newtab];`time`sym`size;"newtab is whole, with its .d"];
+    .qunit.assertEquals[key junk;();"and the stale stage is gone"]};
+
 .qt.qproc.fillhdb.test_a_directory_that_is_not_a_table_is_left_alone_and_the_run_fails:{[t]
     root:.qt.qproc.fillhdb.build[];
     / a directory of the right name holding no .d is not a table this script may write into
