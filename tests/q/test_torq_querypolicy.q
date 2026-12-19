@@ -550,3 +550,53 @@
     .qunit.assertEquals[r`order_id;9007199254740993 9007199254740995 5;"no infinity: untouched"];
     r:.uqf.browse_infinite ([] order_id:7 0W; px:1.1 1.2);
     .qunit.assertEquals[r`order_id;7 0w;"a small long beside an infinity is still cast"]};
+
+
+/ #1: a granted call's arguments are data. TorQ checks only the head of a string query and
+/ then values the whole string, so the old {1b} paramchecks let a nested lambda run.
+.qt.qtorq.querypolicy.pmnames:`.uqf.browse`.dataaccess.getdata`.checkinputs.querypolicyfor
+
+/ .pm on, with stand-ins for the three granted calls and a browser and an analyst; pmrestore puts
+/ everything back, as other tests in this file read the real .uqf.browse.
+.qt.qtorq.querypolicy.pmstubs:{[]
+    n:.qt.qtorq.querypolicy.pmnames where {@[{get x;1b};x;0b]} each .qt.qtorq.querypolicy.pmnames;
+    `.qt.qtorq.querypolicy.saved set n!get each n;
+    .qt.qtorq.querypolicy.pmfresh[];
+    .pm.enabled:1b;
+    `.uqf.browse set {[t;fc;fo;fv;lim;procs] `browsed};
+    `.dataaccess.getdata set {[d] `gotdata};
+    `.checkinputs.querypolicyfor set {[t] `pol};
+    .pm.adduser[`browser;`local;`md5;md5 "browser"]; .pm.assignrole[`browser;`browser];
+    .pm.adduser[`analyst;`local;`md5;md5 "analyst"]; .pm.assignrole[`analyst;`analyst];
+    `.qt.qtorq.querypolicy.pwned set 0b}
+
+.qt.qtorq.querypolicy.pmrestore:{[]
+    .pm.enabled:0b;
+    {$[x in key .qt.qtorq.querypolicy.saved; x set .qt.qtorq.querypolicy.saved x; ![` sv -1_` vs x;();0b;enlist last ` vs x]]} each .qt.qtorq.querypolicy.pmnames;
+    .qt.qtorq.querypolicy.pmfresh[]}
+
+.qt.qtorq.querypolicy.test_a_string_query_with_a_nested_expression_is_refused_for_every_ordinary_role:{[t]
+    .qt.qtorq.querypolicy.pmstubs[];
+    p:"*constants only*";
+    .qunit.assertThrows[.pm.requ[`browser;];".uqf.browse[`t;();();();{`.qt.qtorq.querypolicy.pwned set 1b;10}[];`rdb]";p;"browser, lambda"];
+    .qunit.assertThrows[.pm.requ[`analyst;];".dataaccess.getdata[(`.qt.qtorq.querypolicy.pwned set 1b;`tablename`x!(`a;1))1]";p;"analyst, expression"];
+    .qunit.assertThrows[.pm.requ[`analyst;];".checkinputs.querypolicyfor[get`.pm.user]";p;"a variable reference"];
+    .qunit.assertThrows[.pm.requ[`analyst;];".checkinputs.querypolicyfor[.pm.fchk[`a;`b;()]]";p;"a call"];
+    .qunit.assertFalse[.qt.qtorq.querypolicy.pwned;"nothing ran"];
+    .qt.qtorq.querypolicy.pmrestore[]};
+
+.qt.qtorq.querypolicy.test_a_value_call_with_a_function_argument_is_refused:{[t]
+    .qt.qtorq.querypolicy.pmstubs[];
+    .qunit.assertThrows[.pm.requ[`browser;];(".uqf.browse";`t;`time;`ge;(2026.01.01D00:00;`EURUSD);100;{1});"*does not permit running function*";"a lambda among the arguments"];
+    .qunit.assertThrows[.pm.requ[`analyst;];(".dataaccess.getdata";`tablename`f!(`a;{1}));"*does not permit running function*";"a lambda in getdata's dictionary"];
+    .qt.qtorq.querypolicy.pmrestore[]};
+
+.qt.qtorq.querypolicy.test_the_frontends_data_calls_still_pass:{[t]
+    .qt.qtorq.querypolicy.pmstubs[];
+    a:(".uqf.browse";`t;`time`sym;`ge`eq;(2026.01.01D00:00;`EURUSD);100;`rdb`hdb);
+    .qunit.assertEquals[.pm.requ[`browser;a];`browsed;"browse, mixed filter values"];
+    .qunit.assertEquals[.pm.requ[`browser;(".checkinputs.querypolicyfor";`t)];`pol;"the policy"];
+    d:`tablename`starttime`endtime`filters`aggregations`procs!(`t;2026.01.01D00:00;2026.01.01D01:00;enlist[`sym]!enlist enlist((=);`EURUSD);enlist[`last]!enlist`px;`rdb);
+    .qunit.assertEquals[.pm.requ[`analyst;(".dataaccess.getdata";d)];`gotdata;"getdata's dictionary"];
+    .qunit.assertEquals[.pm.requ[`browser;".uqf.browse[`t;`a`b;`eq`ge;();5;`rdb]"];`browsed;"a string of constants"];
+    .qt.qtorq.querypolicy.pmrestore[]};
