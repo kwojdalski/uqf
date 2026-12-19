@@ -39,6 +39,12 @@
     .qunit.assertEquals[asc (key .qf.mkt.lob_measures)`name;asc want;"exactly those are registered"];
     .qunit.assertEquals[cols .qf.mkt.lob_measures;`name`kind`needs`defaults`agg`aggs`min_obs`min_cover`unit`fn`series;"the declared columns"]};
 
+.qt.qf.mkt.lob_features.test_a_window_cut_to_a_rows_declared_needs_is_enough_for_unfillable_share_and_sweep_cost_bps:{[t]
+    w:.qf.demo.lob_window`additive;
+    {[w;name]
+        narrow:((cols w) except .qf.mkt.lob_measures[name]`needs) _ w;
+        .qunit.assertEquals[.qf.mkt.lob_measure[name;narrow;.qf.demo.lob_span];.qf.mkt.lob_measure[name;w;.qf.demo.lob_span];string[name]," reads only what it declares"]}[w] each `unfillable_share`sweep_cost_bps};
+
 .qt.qf.mkt.lob_features.test_every_registry_row_is_consistent_with_a_unit_and_a_default_agg:{[t]
     names:(key .qf.mkt.lob_measures)`name;
     problems:names!.qf.mkt.lob_problems each names;

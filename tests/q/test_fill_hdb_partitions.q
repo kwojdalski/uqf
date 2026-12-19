@@ -390,6 +390,17 @@
     .qunit.assertTrue[any (r2 0) like "*already rectangular - nothing to do*";"nothing to do the second time"];
     .qunit.assertEquals[.qt.qproc.fillhdb.snapshot[root];after1;"the attributed column is not rewritten"]};
 
+.qt.qproc.fillhdb.test_a_column_every_partition_lacks_is_added_at_its_declared_place_in_each:{[t]
+    root:.qt.qproc.fillhdb.scratch[];
+    / dbmaint appends a column every partition lacks: with `q` held by one of them, the two would end in different orders
+    .qt.qproc.fillhdb.put[root;2026.01.01;`trade;([] time:enlist 2026.01.01D00; sym:enlist `EURUSD; q:enlist 1f)];
+    .qt.qproc.fillhdb.put[root;2026.01.02;`trade;([] time:enlist 2026.01.02D00; sym:enlist `EURUSD)];
+    schema:"trade:([] time:`timestamp$(); sym:`symbol$(); px:`float$(); q:`float$())\n";
+    r:.qt.qproc.fillhdb.run[root;schema];
+    .qunit.assertEquals[r 1;0;"clean"];
+    .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`trade];`time`sym`px`q;"the partition that held q"];
+    .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.02;`trade];`time`sym`px`q;"the one that did not"]};
+
 / --- crypto_trades.source_time: history has no venue time (#1936) ------------
 
 .qt.qproc.fillhdb.test_a_crypto_trades_partition_older_than_source_time_gets_null_not_a_copy_of_time:{[t]
