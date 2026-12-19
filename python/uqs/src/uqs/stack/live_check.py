@@ -32,6 +32,7 @@ from collections.abc import Callable, Sequence
 from datetime import timedelta
 from pathlib import Path
 
+from uqs.generated import q_facts
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
 from uqs.qsaid import said as q_said
@@ -113,6 +114,11 @@ def check(
     for source in sources:
         if not _SOURCE.fullmatch(source):
             raise UqsError(f"{source!r} is not a source name")
+        if source not in q_facts.SOURCE_TRANSPORTS:  # as `config sources stub` refuses it
+            raise UqsError(
+                f"no source {source!r} among the sources q registers "
+                f"({', '.join(q_facts.SOURCE_TRANSPORTS)})"
+            )
     settings = source_settings.selected(paths)
     # the runtime's interpreter last over build_env's QCMD, as a start applies it
     env = {

@@ -17,6 +17,10 @@ uqs job install sidecars/databento --dry-run
 uqs job install sidecars/databento --yes
 ```
 
+Run the second from a separate clone holding an untracked `.uqf-instance` file
+(`git clone <repo> <dir> && touch <dir>/.uqf-instance`); the command refuses in
+a development checkout.
+
 The handler is installed with the q half, from the same snapshot, into
 `src/etl/connectors/databento/`, and runs from there - never from the bundle's
 folder, so the streamer and the table it writes columns into by position are

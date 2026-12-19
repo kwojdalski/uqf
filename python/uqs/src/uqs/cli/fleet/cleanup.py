@@ -19,7 +19,7 @@ import typer
 from uqs.cli.common import completion, safety
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.pipelines import needs_pipelines
-from uqs.cli.common.safety import ChangesState, YesOpt, dry_run_note
+from uqs.cli.common.safety import ChangesState, YesOpt, dry_run_note, nothing_to_do_note
 from uqs.cli.common.shared import (
     JOB_OPERATIONS_PANEL,
     _die,
@@ -143,7 +143,7 @@ def clean(
     else:
         _list(targets, "would remove" if dry_run else "removed")
     if dry_run:
-        console.print(dry_run_note())
+        console.print(dry_run_note() if targets else nothing_to_do_note())
 
 
 CheckpointJson = json_opt(
@@ -201,4 +201,4 @@ def remove_checkpoint(
     else:
         console.print(f"cleared {worker}'s checkpoint ({path})", markup=False)
     if dry_run:
-        console.print(dry_run_note())
+        console.print(dry_run_note() if path else nothing_to_do_note())

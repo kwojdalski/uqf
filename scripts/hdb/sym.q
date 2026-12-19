@@ -254,7 +254,7 @@ wdb_blockers:{[]
         :()];
     w:" " sv opts`wdb;
     k:key hsym `$w;
-    if[()~k; :()];
+    if[()~k; addb "the WDB save directory ",w,": no such directory - a typo would clear this blocker with the real WDB's splays still enumerated against this domain (say there is none with uqs: --no-wdb; q: -no_wdb)"; :()];
     if[-11h=type k; addb "the WDB save directory ",w," is a file"; :()];
     n:count visible hsym `$w;
     if[n; addb "the WDB save directory ",w," holds ",string[n]," entr",$[n=1;"y";"ies"],": they are enumerated against this domain and a compaction would change what they read - end the day, or stop the WDB and save its rows down, first"];}

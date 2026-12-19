@@ -371,16 +371,20 @@ def _recent_records(
     records = [rec for f in files for rec in _file_records(f, lines)]
     records.sort(key=lambda r: r["time"])
 
-    return [
-        r
-        for r in records
-        if (
-            min_level is None
-            or r.get("unleveled")
-            or _passes_level(_LOGURU_LEVEL.get(r["loglevel"], "INFO"), min_level)
-        )
-        and _on_channels(r, channels)
-    ]
+    shown: list[dict[str, str]] = []
+    on_channel = True  # whether the record before is on the chosen channels
+    for r in records:
+        if r.get("unleveled"):
+            keep = on_channel  # q's own error and caret go with the record before it
+        else:
+            on_channel = _on_channels(r, channels)
+            keep = on_channel and (
+                min_level is None
+                or _passes_level(_LOGURU_LEVEL.get(r["loglevel"], "INFO"), min_level)
+            )
+        if keep:
+            shown.append(r)
+    return shown
 
 
 def print_recent_logs(

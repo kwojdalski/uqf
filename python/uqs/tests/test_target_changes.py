@@ -199,6 +199,49 @@ def test_add_appends_a_block_and_a_remove_takes_it_away_again(declared):
     assert declared.read_text() == HAND_WRITTEN
 
 
+def test_the_last_target_can_be_removed_and_its_add_reverted(declared):
+    """An emptied targets file reads {}, where the change expected {'targets': {}}: it refused."""
+    declared.write_text("")
+    add = ("target", "add", "a1", "--ssh", "a@b", "--dest", "/x")
+    assert uqs(*add).exit_code == 0
+    r = uqs("target", "remove", "a1", "--yes")
+    assert r.exit_code == 0, r.output
+    assert targets.read(ROOT) == {}
+    assert uqs(*add).exit_code == 0
+    r = uqs("target", "revert", "1")
+    assert r.exit_code == 0, r.output
+
+
+def test_a_declaration_the_environment_names_but_is_absent_is_refused(tmp_path, monkeypatch):
+    """environment.md: set but absent is refused - add did not fork a second, empty file."""
+    absent = tmp_path / "gone" / "targets.toml"
+    monkeypatch.setenv(targets.DECLARATION_ENV, str(absent))
+    r = uqs("target", "add", "x", "--ssh", "a@b", "--dest", "/srv")
+    assert r.exit_code == 1 and not absent.parent.exists(), r.output
+    assert uqs("target", "list").exit_code == 1
+
+
+def test_edit_and_revert_refuse_a_declaration_the_environment_names_but_is_absent(
+    tmp_path, monkeypatch, capfd
+):
+    absent = tmp_path / "gone" / "targets.toml"
+    monkeypatch.setenv(targets.DECLARATION_ENV, str(absent))
+    monkeypatch.setenv("EDITOR", "true")
+    for argv in (("target", "edit"), ("target", "revert", "last")):
+        r = uqs(*argv)
+        assert r.exit_code == 1 and "does not exist" in told(r, capfd), argv
+    assert not absent.exists() and not absent.parent.exists()
+
+
+def test_the_last_target_is_removed_under_an_explicit_targets_header(declared):
+    declared.write_text(
+        '[defaults]\nprofile = "essential"\n[targets]\n\n[targets.a1]\nssh = "a@b"\ndest = "/x"\n'
+    )
+    r = uqs("target", "remove", "a1", "--yes")
+    assert r.exit_code == 0, r.output
+    assert "a1" not in declared.read_text()
+
+
 def test_add_takes_a_label_value_with_a_space_as_set_does(declared):
     """#3396 CLIB3-13: `--label "owner=fx desk"` was refused as not key=value, while
     `target set NAME "labels.owner=fx desk"` wrote it."""
@@ -680,3 +723,11 @@ def test_a_torn_last_log_line_is_skipped_and_dropped_by_the_next_append(declared
     assert len(target_changelog.read_log(ROOT)) == 1
     target_changes.set_keys(ROOT, "uat", {"dest": "/srv/new"}, "uqs target set uat")
     assert len(target_changelog.read_log(ROOT)) == 2
+
+
+def test_a_connect_timeout_past_the_largest_duration_is_refused_at_set_time(declared):
+    with pytest.raises(DeployError, match="99999999999999d"):
+        target_changes.set_keys(
+            ROOT, "prod", {"connect_timeout": "99999999999999d"}, "uqs target set prod"
+        )
+    assert declared.read_text() == HAND_WRITTEN

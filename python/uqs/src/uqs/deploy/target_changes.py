@@ -130,7 +130,8 @@ def change(
             got = tomllib.loads(after)
         except tomllib.TOMLDecodeError as exc:
             raise _refuse(f"the change would leave {path} unreadable ({exc})") from None
-        if planned.expected is not None and got != planned.expected(data):
+        # an empty `targets` table is the same file as none (a last target removed under [targets])
+        if planned.expected is not None and _bare(got) != _bare(planned.expected(data)):
             raise _refuse(
                 f"could not make this change to {path}'s text without disturbing the rest "
                 "of it - make it with `uqs target edit`"
@@ -190,16 +191,23 @@ def _new_name(data: Mapping, name: str, path: Path) -> None:
 
 
 def _with(data: dict, key: Key, value: dict | None) -> dict:
-    """data with table `key` set to `value`, or removed when None."""
+    """data with table `key` set to `value`, or removed when None (and the
+    parent table with it when that was its last: the text of a file holds none)."""
     out = _copy(data)
-    node = out
+    nodes = [out]
     for part in key[:-1]:
-        node = node.setdefault(part, {})
+        nodes.append(nodes[-1].setdefault(part, {}))
     if value is None:
-        node.pop(key[-1], None)
+        nodes[-1].pop(key[-1], None)
+        if not nodes[-1] and len(key) > 1:
+            del nodes[-2][key[-2]]
     else:
-        node[key[-1]] = value
+        nodes[-1][key[-1]] = value
     return out
+
+
+def _bare(data: Mapping) -> dict:
+    return {k: v for k, v in data.items() if not (k == targets.TARGETS and v == {})}
 
 
 def _copy(value):

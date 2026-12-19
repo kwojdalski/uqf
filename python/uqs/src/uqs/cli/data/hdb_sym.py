@@ -26,6 +26,7 @@ from uqs.cli.data.hdb_scope import (
     HdbOpt,
     YesOpt,
     confirm,
+    done_without_default_hdb,
     local_hdb,
     readers,
     resolve,
@@ -101,7 +102,9 @@ def _wdb(handle: Handle, wdb: Path | None, no_wdb: bool) -> dict[str, Any]:
         return {"no_wdb": True}
     own = handle.paths
     if handle.kind == "runtime" or Path(handle.hdb).resolve() == own.hdb_dir.resolve():
-        return {"wdb": str(own.torqdata / "wdbhdb")}
+        # a runtime that never wrote one has no such directory, and sym.q refuses a missing one
+        wdb_dir = own.torqdata / "wdbhdb"
+        return {"wdb": str(wdb_dir)} if wdb_dir.is_dir() else {"no_wdb": True}
     return {}
 
 
@@ -151,6 +154,7 @@ def check(
     enumerated against a domain - is listed, and does not exit 1."""
     try:
         handle = _handle(attach, hdb, "data sym check", writes=False)
+        done_without_default_hdb(handle, hdb, as_json, "check")
         doc = hdb_sym.run(
             handle.paths, handle.hdb, compact=False, apply=False, **_wdb(handle, wdb, no_wdb)
         )
