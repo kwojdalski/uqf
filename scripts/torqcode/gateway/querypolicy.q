@@ -46,7 +46,7 @@ listaggregations:enlist`distinct
 
 / A timebar's width as a timespan; an unknown unit is TorQ's to refuse.
 / @param tb (size;unit;timecolumn)
-timebarspan:{[tb] $[(u:tb 1) in key m:.dataaccess.timebarmap; `timespan$(tb 0)*m u; 0Wn]}
+timebarspan:{[tb] $[(u:tb 1) in key m:.schema.timebarmap; `timespan$(tb 0)*m u; 0Wn]}
 
 / The policy file, the ceilings no row or exception can exceed, and the
 / roles that are not held to a policy. scripts/torqconfig/settings/gateway.q
@@ -241,16 +241,27 @@ checkrequest:{[policy;instcol;dict]
 / (#2): with it missing every request that carried procs - which .uqf.browse
 / always does - threw '.checkinputs.checkprocs. Its description is "Checks the
 / procs is the correct servers": a symbol or list of symbols, each a server type
-/ this gateway has. Left out, getdata routes by the table and the time range;
-/ the browser names the tiers it was shown, so they are kept.
+/ this gateway has. Left out, getdata routes by the table and the time range.
+/ Named, they are narrowed to the tiers that hold the table, and of those to
+/ the ones whose dates meet the window - TorQ's own routing (partdict,
+/ attributesrouting): TorQ splits a request across the named tiers by each
+/ one's dates (adjustqueries), and a tier without the table, or without the
+/ window, got a mangled leg - a null window, or no table name. A window that
+/ meets no tier's dates keeps the last tier named, which reads it empty.
 / @param dict the request
 / @param parameter `procs
-/ @return the request, when the tiers are known
+/ @return the request, its procs narrowed to the tiers that can answer it
 checkprocs:{[dict;parameter]
     dict:checktype[-11 11h;dict;parameter];
-    if[count bad:((),dict parameter) except exec distinct servertype from .gw.servers;
+    p:(),dict parameter;
+    if[count bad:p except exec distinct servertype from .gw.servers;
         '`$"checkprocs: no such server type ",(", "sv string bad)];
-    :dict};
+    pd:.dataaccess.partdict dict;
+    if[not count p:p inter key pd;
+        '`$"checkprocs: ",string[dict`tablename]," is on none of ",", "sv string (),dict parameter];
+    live:p inter @[.dataaccess.attributesrouting dict;pd;{[e] `symbol$()}];
+    dict[parameter]:$[count live;live;-1#p];
+    dict};
 
 / Refuse a parameter no policy can see into. Before TorQ's checks, because
 / a sqlquery request returns from them early, unchecked.
@@ -335,9 +346,7 @@ if[(not ()~key`.checkinputs.checkinputs)&not`querypolicywrapped in key`.checkinp
         if[any r in trustedroles;:f dict];
         c:policyinstcol dict`tablename;
         dict:f checkprohibited checkcolumns[c;policytimecol dict`tablename] dict;
-        dict:checkrequest[resolvepolicy[allpolicies[];policyceiling;dict`tablename;r];c;dict];
-        / marks the browser's request, for the reply autojoin builds (.uqf.browse_reply)
-        $[browserrole in r;@[dict;`querypolicy;,;enlist[`browser]!enlist 1b];dict]}[checkinputs];
+        checkrequest[resolvepolicy[allpolicies[];policyceiling;dict`tablename;r];c;dict]}[checkinputs];
     querypolicywrapped:1b]
 
 \d .dataaccess
@@ -359,15 +368,51 @@ checkresponsesize:{[limits;res]
             " - ask for fewer columns or a shorter time range"];
     res}
 
+/ The window a request asked for, as timestamps: a date end is the whole of that day.
+/ @eg .dataaccess.askedwindow[2026.01.01;2026.01.02]  ->  2026.01.01D00:00:00.000000000 2026.01.02D23:59:59.999999999
+askedwindow:{[s;e] (`timestamp$s;$[-14h=type e;-1+`timestamp$e+1;`timestamp$e])}
+
+/ Each leg of a request TorQ splits across tiers, clipped to the window asked for. TorQ's
+/ adjustqueries starts the first leg at that tier's first partition and the last at its
+/ first midnight - a timestamp starttime is never applied - so the policy checked one span
+/ and the HDB was read for its whole history.
+/ @param options the request, as checkinputs returned it
+/ @param r what adjustqueries returned: the request, or a dictionary of one per tier
+/ A leg the window misses (checkprocs drops such a tier, by date) keeps the instant it starts
+/ at, as a backend refuses a starttime after its endtime.
+/ @return r, each leg's starttime and endtime inside the asked window
+clipqueries:{[options;r]
+    if[(2>count options`procs) or not (type options`starttime) in -12 -14h; :r];
+    w:askedwindow . options`starttime`endtime;
+    {[w;q] s:w[0]|`timestamp$q`starttime; @[q;`starttime`endtime;:;(s;s|w[1]&last askedwindow . q`starttime`endtime)]}[w] each r}
+
+/ Several tiers' rows, in time order. Each tier's rows arrive in its own order and the
+/ tiers in the order they were named, so a cap (sublist) applied to the bare raze kept the
+/ RDB's rows and then the HDB's oldest: not a slice of the result. An ordering the caller
+/ asked for is TorQ's to apply, and a result without the time column is left as it is.
+/ @param options the request
+/ @param r the razed rows
+/ @return r, sorted on the table's time column where it has one
+timeordered:{[options;r]
+    c:$[`timecolumn in key options;options`timecolumn;.checkinputs.policytimecol options`tablename];
+    $[(98h=type r) and (c in cols r) and not `ordering in key options; c xasc r; r]}
+
 if[(not ()~key`.dataaccess.autojoin)&not`querypolicywrapped in key`.dataaccess;
+    adjustqueries:{[f;options;part] clipqueries[options;f[options;part]]}[adjustqueries];
+    / enlisted: TorQ's razeresults razes again, and raze of a bare table is not that table
+    razeresults:{[f;options;res] f[options;enlist timeordered[options;raze res]]}[razeresults];
+    / .uqf.browse_reply is built for every read .uqf.browse sends (.uqf.browsing), the trusted
+    / login's too: getdata defers the reply (-30!) and sends this, so browse's own value never
+    / reaches the client (#3)
     autojoin:{[f;options]
         j:f options;
-        $[`querypolicy in key options;{[o;j;r]
-            lim:o`querypolicy;
-            r:checkresponsesize[lim] j r;
-            / the browser's reply is the dictionary .uqf.browse describes: its own return value never
-            / reaches the client, as getdata defers the reply (-30!) and this is what is sent (#3)
-            $[1b~lim`browser;.uqf.browse_reply[r;o`sublist];r]}[options;j];j]}[autojoin];
+        lim:$[`querypolicy in key options;options`querypolicy;()];
+        b:1b~@[value;`.uqf.browsing;0b];
+        if[not b or count lim; :j];
+        {[lim;b;o;j;r]
+            r:j r;
+            if[count lim; r:checkresponsesize[lim;r]];
+            $[b;.uqf.browse_reply[r;o`sublist];r]}[lim;b;options;j]}[autojoin];
     querypolicywrapped:1b]
 
 \d .
