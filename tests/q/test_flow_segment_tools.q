@@ -271,3 +271,7 @@
     c:.qetl.segment.tools.compare[a;b];
     .qunit.assertEquals[c`model_a`model_b;a,b;"named"];
     .qunit.assertEquals[(c`matches)`distance;1 0f;"what compare_models works out"]};
+
+.qt.qetl.segment.tools.test_breakdown_sums_int_notional_without_wrapping:{[t]
+    r:.qetl.segment.tools.breakdown[([] venue:`a`a`b; segment:0 1 0; label:`x`y`x; entities:1 1 1; notional:3#1500000000i);`venue;1];
+    .qunit.assertEquals[distinct (r`rows)`venue;enlist `a;"venue a holds 3e9, not a wrapped int"]};

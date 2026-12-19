@@ -175,7 +175,7 @@
 / truncated (whether some were left out)
 / @eg (.qetl.segment.tools.breakdown[([] venue:`a`a`b; segment:0 1 0; label:`x`y`x; entities:1 1 1; notional:1 3 1f);`venue;1])`values  ->  2
 .qetl.segment.tools.breakdown:{[r;c;limit]
-    t:([] grp:r c; segment:r`segment; label:r`label; entities:r`entities; notional:r`notional);
+    t:([] grp:r c; segment:r`segment; label:r`label; entities:`long$r`entities; notional:`float$r`notional);
     tot:`notional xdesc 0!select notional:sum notional by grp from t;
     keep:limit sublist tot`grp;
     b:`grp`segment xasc 0!select entities:sum entities, notional:sum notional by grp, segment, label from t where grp in keep;
