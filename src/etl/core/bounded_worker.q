@@ -443,7 +443,7 @@
     s:.qetl.job.bounded.spec worker;
     / The range ends where the source can vouch for its data (#1187), rounded down to an `align` worker's
     / bar edge so a bar is never built from part of its fills (#1477, as #1303 refuses at the edges). Where it was cut is kept: a run left nothing by the cut is not "covered" (#2929). -0Wp (nothing complete) is kept as range_from: JSON null reads as "not clipped" (#3543).
-    to:{[g;t] $[(not null g) and t>-0Wp; .qetl.io.grain_floor[g;t]; t]}[cfg`align] .qetl.source.clip_to_complete[worker;cfg`source;.qetl.job.bounded.read_state[worker;`handle];.qetl.job.bounded.read_state[worker;`live];.qetl.io.clip_to_eod[worker;cfg;s`range_from;s`range_to]];
+    to:{[g;t] $[(not null g) and t>-0Wp; g xbar t; t]}[cfg`align] .qetl.source.clip_to_complete[worker;cfg`source;.qetl.job.bounded.read_state[worker;`handle];.qetl.job.bounded.read_state[worker;`live];.qetl.io.clip_to_eod[worker;cfg;s`range_from;s`range_to]];
     .qetl.job.bounded.write_state[worker;`clipped_to;$[to<s`range_to;$[to=-0Wp;s`range_from;to];0Np]]; if[to<=s`range_from; :.qetl.job.bounded.empty_windows[]];
     / ONE as_of for the whole plan, captured once: a ledger superseded midway
     / would report a range both covered and uncovered in one pass.

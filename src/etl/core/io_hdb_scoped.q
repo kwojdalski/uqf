@@ -236,23 +236,4 @@
             .qetl.io.claimed[r;`$string[t],"/*";{[b;r;pc;t;rows;o] .qetl.io.scoped_fence[b;t]; .qetl.io.write_hdb_keyed[r;pc;t;rows;o]};(b;r;pc;t;rows;o)]
             }[root;bounds;partition_column])}
 
-/ Private: is a grain the plant day? A 1D grain on a stack whose day rolls off UTC midnight (-calendar, io_hdb_scoped.q).
-/ @private
-.qetl.io.plant_grain:{[a] (a=1D) and 0<count .qetl.io.calendar}
-
-/ Private: what a refusal of an off-grain bound adds when the grain is the plant day: where the day of `t` starts, or "".
-/ @private
-.qetl.io.grain_note:{[a;t]
-    $[.qetl.io.plant_grain a; " (on this stack a day starts at the plant's roll, not UTC midnight: ",string[.qetl.io.grain_floor[a;t]]," for --from)"; ""]}
-
-/ The edge of a grain at or before an instant: `a xbar t`, except that a 1D grain on a stack whose day rolls off UTC midnight is the plant
-/ day, which starts at the roll - so a worker's whole days are the HDB's partitions there too.
-/ @param a the grain, a timespan
-/ @param t the instant
-/ @return the edge; an infinite t as it is
-/ @eg .qetl.io.grain_floor[0D01;2026.10.09D10:30]  ->  2026.10.09D10:00:00.000000000
-.qetl.io.grain_floor:{[a;t]
-    if[(t=0Wp) or t=neg 0Wp; :t];
-    $[.qetl.io.plant_grain a; .qetl.io.plant_day_start .qetl.io.scoped_day_of t; a xbar t]}
-
 \d .

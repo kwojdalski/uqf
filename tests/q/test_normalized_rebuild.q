@@ -310,23 +310,17 @@
     .qunit.assertEquals[r`ask_prices;(1.1001 1.1002;enlist 1.1003);"on both sides"];
     .qunit.assertFalse[.qetl.job.stream.normalizer.by_sym `book_levels;"and it is not read a sym at a time"]};
 
-/ the rebuild workers' 1D grain is the plant day: UTC midnight on a UTC stack, the roll off UTC - init refuses any other range up front
-.qt.qetl.normalizer_rebuild.test_the_rebuild_workers_grain_is_the_plant_day:{[t]
+/ the rebuild workers keep a 1D grain: on UTC init refuses part of a day; off UTC the plan refuses the stack by name, before any window
+.qt.qetl.normalizer_rebuild.test_the_rebuild_workers_refuse_an_off_grid_range_and_an_off_utc_stack:{[t]
     w:`hdb_executions_rebuild_backfill;
-    cfg:.qetl.job.bounded.def w;
-    f:{[w;cfg;a;b] .[.qetl.job.bounded.runtime.require_aligned;(w;cfg;a;b);{[e] e}]}[w;cfg];
-    .qunit.assertEquals[f[2026.10.09D00:00;2026.10.10D00:00];2026.10.09D00:00 2026.10.10D00:00;"on UTC, a UTC day passes"];
+    f:{[w;a;b] .[.qetl.job.bounded.runtime.require_aligned;(w;.qetl.job.bounded.def w;a;b);{[e] e}]}[w];
+    .qunit.assertEquals[f[2026.10.09D00:00;2026.10.10D00:00];2026.10.09D00:00 2026.10.10D00:00;"a UTC day passes init"];
     .qunit.assertTrue[(f[2026.10.09D10:13;2026.10.09D10:47]) like "*must be multiples of it*";"and part of one is refused"];
-    saved:(.qetl.io.calendar;.qetl.io.native_day_fn);
+    saved:.qetl.io.calendar;
     `.qetl.io.calendar set "off=7200000000000,adj=0";
-    `.qetl.io.native_day_fn set {[times] `date$times+0D02};
-    plant:f[2026.10.08D22:00;2026.10.09D22:00];
-    utc:f[2026.10.09D00:00;2026.10.10D00:00];
-    edge:.qetl.io.grain_floor[1D;2026.10.09D23:00];
-    `.qetl.io.calendar set saved 0; `.qetl.io.native_day_fn set saved 1;
-    .qunit.assertEquals[plant;2026.10.08D22:00 2026.10.09D22:00;"off UTC, the plant day passes init"];
-    .qunit.assertTrue[utc like "*a day starts at the plant's roll*";"and UTC midnight is refused, saying where the day starts"];
-    .qunit.assertEquals[edge;2026.10.09D22:00:00.000000000;"a plan's end is floored onto the plant day too"]};
+    r:@[.qpipe.job.hdb_executions_rebuild_backfill.plan;::;{x}];
+    `.qetl.io.calendar set saved;
+    .qunit.assertTrue[r like "*rolls off UTC midnight*";"off UTC the plan refuses, saying why"]};
 
 / a book_levels batch the mapping refuses (a negative quantity) is dropped, as live drops it: the other batches are rebuilt
 .qt.qetl.normalizer_rebuild.test_a_book_levels_batch_the_mapping_refuses_is_dropped_alone:{[t]

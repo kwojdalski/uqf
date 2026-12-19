@@ -122,6 +122,17 @@
     .qetl.job.stream.normalizer.refuse_replay["rebuild: normalizer ",string name;.qetl.job.stream.normalizer.def name];
     1b}
 
+/ A rebuild worker's plan: the framework's, refused on a stack whose day rolls off UTC midnight (-calendar). The window is one plant day,
+/ which the worker's 1D grid of UTC days cannot cut there - a rebuild off UTC needs a plant-day grain the framework does not have.
+/ @param worker the rebuild worker
+/ @return the windows to do, as .qetl.job.bounded.plan
+/ @throws error naming the worker and the calendar on such a stack
+/ @eg .qetl.job.stream.normalizer.plan
+.qetl.job.stream.normalizer.plan:{[worker]
+    if[count .qetl.io.calendar;
+        '"rebuild: ",string[worker]," cannot run here: this stack's day rolls off UTC midnight (",.qetl.io.calendar,"), and a rebuild's 1D windows are UTC days, not plant days"];
+    .qetl.job.bounded.plan worker}
+
 / ------------------------------------------------------------------ STREAMED
 
 / Private: a source's declared inputs, read per sym: (the table; its mapping's columns).

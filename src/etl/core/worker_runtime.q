@@ -553,8 +553,8 @@
 .qetl.job.bounded.runtime.require_aligned:{[worker;cfg;range_from;range_to]
     a:$[`align in key cfg; cfg`align; 0Nn];
     if[null a; :(range_from;range_to)];
-    if[any (range_from;range_to)<>.qetl.io.grain_floor[a] each (range_from;range_to);
-        '"init: ",string[worker]," builds ",string[a]," bars - --from and --to must be multiples of it, or the bar on an edge is built twice from part of its fills",.qetl.io.grain_note[a;range_from]];
+    if[any 0<("j"$(range_from;range_to)) mod "j"$a;
+        '"init: ",string[worker]," builds ",string[a]," bars - --from and --to must be multiples of it, or the bar on an edge is built twice from part of its fills"];
     (range_from;range_to)}
 
 / The output revision a worker declares (#1097), or 0N for none. Coverage

@@ -32,8 +32,8 @@
     .qpipe.job.hdb_executions_rebuild_backfill.same;
     enlist `inputs`expected!(enlist[`executions]!enlist .qpipe.source.hdb_executions_sources.fixture[]; .qpipe.source.hdb_executions_sources.fixture[]))];
 
-/ align 1D: the window is ONE plant day, which rebuild_stream holds it to - on a stack whose day rolls off UTC midnight a 1D grain is the
-/ plant day (.qetl.io.grain_floor), so init refuses any other range up front.
+/ align 1D: the window is ONE date, [midnight; the next midnight), so init refuses any other range up front. A stack whose day rolls off
+/ UTC midnight is refused by the plan (.qetl.job.stream.normalizer.plan): its plant day is not a UTC day.
 .qetl.job.bounded.define[`hdb_executions_rebuild_backfill;
     `source`outputs`width`transform`procname`note`target_key`window_column`align`twin_of`on_conflict`spare_by!
     (`hdb_executions_sources;enlist `executions;1D;`hdb_executions_rebuild;`hdb_executions_rebuild_backfill1;
@@ -44,3 +44,6 @@
 / normalizer with the worker; the source reaches it by this worker's dataset.
 / @private
 .qpipe.job.hdb_executions_rebuild_backfill.normalizer:{[] .qetl.job.stream.normalizer.require_rebuildable[`executions]}
+
+/ The plan, refusing a stack whose day rolls off UTC midnight before any window runs.
+.qpipe.job.hdb_executions_rebuild_backfill.plan:{[] .qetl.job.stream.normalizer.plan `hdb_executions_rebuild_backfill}

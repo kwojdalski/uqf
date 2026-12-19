@@ -268,7 +268,6 @@ qetl.io,finish,function,1,mgr
 qetl.io,flush,function,2,mgr upto
 qetl.io,folded,function,3,target batch row_key
 qetl.io,for_cfg,function,1,cfg
-qetl.io,grain_floor,function,2,a t
 qetl.io,handed_over,function,2,root dates
 qetl.io,hdb,function,2,root partition_column
 qetl.io,hdb_claims,function,1,root
@@ -755,6 +754,7 @@ qetl.job.stream.normalizer,holds,function,3,h table day
 qetl.job.stream.normalizer,normalize,function,3,name src batch
 qetl.job.stream.normalizer,partition_dates,function,1,h
 qetl.job.stream.normalizer,passing,function,3,name src rows
+qetl.job.stream.normalizer,plan,function,1,worker
 qetl.job.stream.normalizer,read,function,4,h spec range_from range_to
 qetl.job.stream.normalizer,rebuild_stream,function,4,src h range_from range_to
 qetl.job.stream.normalizer,refuse_replay,function,2,who decl
