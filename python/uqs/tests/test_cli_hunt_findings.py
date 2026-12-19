@@ -108,3 +108,11 @@ def test_connector_start_crypto_refuses_a_book_depth_no_recorder_can_hold():
     )
     assert result.exit_code == 2
     assert "9223372036854775808" in result.output
+
+
+def test_a_saved_command_with_an_unknown_runtime_does_not_parse():
+    from uqs.cli.cron.cron import parse_run
+    from uqs.paths import UqsError
+
+    with pytest.raises(UqsError, match="does not parse: --runtime 'nosuch' is not a runtime"):
+        parse_run(["--runtime", "nosuch", "status"])
