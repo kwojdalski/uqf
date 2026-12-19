@@ -2220,6 +2220,12 @@
     r:.qt.qetl.job.stream.start_fx["build/no_such_limits.csv"];
     .qunit.assertTrue[r like "read_limits: build/no_such_limits.csv does not exist*";"the path is in the refusal"]};
 
+/ KDB-X renamed the repeated column to sym1 and PeachQ kept both: the file is refused by name on both.
+.qt.qetl.job.stream.test_a_limits_file_repeating_a_column_is_refused:{[t]
+    system "mkdir -p build";
+    (hsym `$"build/sjtest_fx_dup.csv") 0: ("sym,sym,book,product,metric,cap,severity";"EURUSD,EURUSD,london,spot,base_qty,1000000,hard");
+    .qunit.assertThrows[.qpipe.job.fx_positions.read_limits;"build/sjtest_fx_dup.csv";"read_limits: build/sjtest_fx_dup.csv repeats the column sym";"a repeated header"]};
+
 .qt.qetl.job.stream.test_no_limits_file_starts_and_polices_nothing:{[t]
     .qunit.assertEquals[(.qt.qetl.job.stream.start_fx[""];count .qpipe.job.fx_positions.limits);(`fx_positions;0);
         "it still starts - limits can be loaded over IPC - and says so in a warning"]};

@@ -115,6 +115,8 @@ def cover(paths: UqsPaths, state_dir: Path, spool: Path, report: dict[str, Any])
             "-committed", ",".join(committed)]  # fmt: skip
     if report.get("unreloaded"):
         argv += ["-unreloaded", ",".join(report["unreloaded"])]
+    if report.get("calendar"):  # the destination stack's roll calendar: claims name its partitions
+        argv += ["-calendar", report["calendar"]]
     done = subprocess.run(
         argv, cwd=paths.repo_root, env={**os.environ, "UQF_STATUS_DIR": str(state_dir)},
         stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False,

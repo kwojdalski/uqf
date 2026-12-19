@@ -344,6 +344,10 @@ def revert(
     live rules match the file - only then is `op` reverted."""
     steps: list[tuple[str, str, str, str, str]] = []
     if not op.post.get("removed"):
+        # journaled first: a retry after a kill between the file and the record finds
+        # its own work (sort_file.remove), not rows an operator took out
+        op.post = {**op.post, "removing": True}
+        m.save()
         done = remove(op.post, op.table, backup_dir)
         op.post = {**op.post, **done, "removed": True}
         op.note = "rows removed from the file; not yet reloaded"

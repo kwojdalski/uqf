@@ -431,3 +431,18 @@ def test_a_relative_python_names_the_same_interpreter_inside_the_release(
 def test_a_command_that_cannot_run_is_refused_not_a_traceback(tmp_path):
     with pytest.raises(installer.Refused, match="creating .venv failed: "):
         installer._run([str(tmp_path / "absent")], "creating .venv", tmp_path)
+
+
+def test_a_failed_env_write_is_refused_and_leaves_no_venv(release, monkeypatch, capsys):
+    """The install had succeeded and deploy.env could not be written (a full disk): a
+    `refused:` line, not a traceback, and a rerun is not met by a stale .venv."""
+
+    def full(*a, **kw):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(installer, "write_env", full)
+    assert _install(release) == 1
+    assert "refused: could not write the install's record" in capsys.readouterr().err
+    assert not (release / installer.VENV).exists()
+    monkeypatch.undo()
+    assert _install(release) == 0
