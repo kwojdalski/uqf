@@ -281,6 +281,7 @@
     .qf.util.require_sides[`allocate;trades`side];
     n_null:sum (null trades`size) or null trades`price;
     if[n_null; '"allocate: ",string[n_null]," trade(s) have a null size or price"];
+    .qf.util.require_times[`allocate;trades`time];
     / size is unsigned and side carries the direction: a negative size
     / matched nothing and opened nothing, so the trade vanished (#2533).
     n_size:sum 0>trades`size;

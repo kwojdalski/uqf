@@ -364,10 +364,10 @@
 / @eg .qf.exec.hit_ratio_by[requests;range_from;range_to;0D01:00:00;enlist `sym;`amount]
 / @eg .qf.exec.hit_ratio_by[requests;range_from;range_to;0Nn;`symbol$();`count]  -> one overall count-mode ratio, no time-bucketing or grouping
 .qf.exec.hit_ratio_by:{[requests;range_from;range_to;bucket_size;group_cols;mode]
-    group_cols:group_cols,();
-    .qf.util.require_cols[`hit_ratio_by;`requests;requests;distinct `time`hit`size,group_cols]; .qf.util.require_bucket_size[`hit_ratio_by;bucket_size];
+    group_cols:distinct group_cols,(); requests:0!requests;
+    .qf.util.require_cols[`hit_ratio_by;`requests;requests;distinct `time`hit`size,group_cols]; .qf.util.require_bucket_size[`hit_ratio_by;bucket_size]; .qf.util.require_group_clash[`hit_ratio_by;group_cols;$[null bucket_size;enlist `hit_ratio;`hit_ratio`time]];
     if[not mode in `count`amount; '"hit_ratio_by: mode must be `count or `amount, got ",string mode];
-    windowed:select from requests where time>=range_from, time<range_to;
+    windowed:update size:"f"$size from (requests where ((requests`time)>=range_from) and (requests`time)<range_to);  / by index, not `where time>=range_from`: a range_from column would shadow the parameter (#3200); float size cannot overflow
     windowed:$[null bucket_size; windowed; update time:bucket_size xbar time from windowed];
     time_group:$[null bucket_size; `symbol$(); enlist `time];
     effective_group_cols:time_group,group_cols;
@@ -407,10 +407,10 @@
 / @eg .qf.exec.reject_ratio_by[reject_requests;range_from;range_to;0D01:00:00;enlist `sym;`amount]
 / @eg .qf.exec.reject_ratio_by[reject_requests;range_from;range_to;0Nn;`symbol$();`count]  -> one overall count-mode ratio
 .qf.exec.reject_ratio_by:{[requests;range_from;range_to;bucket_size;group_cols;mode]
-    group_cols:group_cols,();
-    .qf.util.require_cols[`reject_ratio_by;`requests;requests;distinct `time`reject`size,group_cols]; .qf.util.require_bucket_size[`reject_ratio_by;bucket_size];
+    group_cols:distinct group_cols,(); requests:0!requests;
+    .qf.util.require_cols[`reject_ratio_by;`requests;requests;distinct `time`reject`size,group_cols]; .qf.util.require_bucket_size[`reject_ratio_by;bucket_size]; .qf.util.require_group_clash[`reject_ratio_by;group_cols;$[null bucket_size;enlist `reject_ratio;`reject_ratio`time]];
     if[not mode in `count`amount; '"reject_ratio_by: mode must be `count or `amount, got ",string mode];
-    windowed:select from requests where time>=range_from, time<range_to;
+    windowed:update size:"f"$size from (requests where ((requests`time)>=range_from) and (requests`time)<range_to);  / by index, not `where time>=range_from`: a range_from column would shadow the parameter (#3200); float size cannot overflow
     windowed:$[null bucket_size; windowed; update time:bucket_size xbar time from windowed];
     time_group:$[null bucket_size; `symbol$(); enlist `time];
     effective_group_cols:time_group,group_cols;
@@ -768,7 +768,7 @@
 / @eg .qf.exec.vwap[1.1000 1.1010 1.1005;1000000 2000000 1000000]  -> 1.100625
 / @eg .qf.exec.vwap[1.1 0n 1.2;1 1 1]  -> 1.15
 .qf.exec.vwap:{[prices;sizes]
-    notional:prices*sizes;
+    sizes:"f"$sizes; notional:prices*sizes;  / float: an int size overflows its sum
     priced:not null notional;
     weighted_sum:sum 0f^notional;
     total_size:sum sizes*priced;
@@ -791,7 +791,7 @@
 / @eg .qf.exec.vwap_expanding[1.1000 1.1010 1.1005;1000000 2000000 1000000]  -> 1.1 1.100667 1.100625
 / @eg .qf.exec.vwap_expanding[1.1 0n 1.2;1 1 1]  -> 1.1 1.1 1.15
 .qf.exec.vwap_expanding:{[prices;sizes]
-    notional:prices*sizes;
+    sizes:"f"$sizes; notional:prices*sizes;  / float: an int size overflows its sum
     priced:not null notional;
     weighted_sums:sums 0f^notional;
     total_sizes:sums sizes*priced;

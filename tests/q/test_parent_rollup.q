@@ -74,3 +74,9 @@
 .qt.qf.exec.parent_rollup.test_a_filled_child_without_a_price_makes_the_vwap_null:{[t]
     lc:([] venue:`a`a; cl_ord_id:("c1";"c2"); parent_id:("P";"P"); order_qty:1 1f; filled_qty:1 1f; avg_px:10 0n; n_fills:1 1; final_status:`filled`filled; created_time:2#2026.10.09D10:00:00; done_time:2#2026.10.09D10:01:00);
     .qunit.assertEquals[(.qf.exec.parent_rollup lc)`vwap;enlist 0n;"an unpriced fill leaves the vwap unknown"]};
+
+/ Int quantities summed past 2^31 wrapped (#3634 r3b).
+.qt.qf.exec.parent_rollup.test_int_quantities_do_not_overflow:{[t]
+    lc:([] venue:`a`a; cl_ord_id:("c1";"c2"); parent_id:("P";"P"); order_qty:2#1500000000i; filled_qty:2#1500000000i; avg_px:10 20f; n_fills:1 1; final_status:`filled`filled; created_time:2#2026.10.09D10:00:00; done_time:2#2026.10.09D10:01:00);
+    r:.qf.exec.parent_rollup lc;
+    .qunit.assertEquals[(r`order_qty;r`filled_qty);(enlist 3e9;enlist 3e9);"sums are exact"]};
