@@ -54,6 +54,9 @@
     .qunit.assertThrows[{[q] .qf.util.param_span[`bench;`m;enlist[`t]!enlist 0D;`t]};q;"bench_m: param t must be a positive timespan";"zero is not positive"];
     .qunit.assertThrows[{[q] .qf.util.param_span[`vol;`m;q;`step]};enlist[`step]!enlist 0Wn;"vol_m: param step must be finite";"an infinite span"];
     .qunit.assertEquals[.qf.util.param_span[`vol;`m;enlist[`max_age]!enlist 0Wn;`max_age];0Wn;"max_age takes 0Wn, for no limit"];
+    .qunit.assertEquals[.qf.util.param_span[`bench;`m;enlist[`window]!enlist 0Wn;`window];0Wn;"a benchmark's window takes 0Wn, for no limit"];
+    .qunit.assertEquals[.qf.util.param_span[`bench;`m;enlist[`open_within]!enlist 0Wn;`open_within];0Wn;"so does its open_within"];
+    .qunit.assertThrows[{[q] .qf.util.param_span[`vol;`m;q;`window]};enlist[`window]!enlist 0Wn;"vol_m: param window must be finite";"a volatility window does not"];
     .qunit.assertEquals[.qf.util.param_positive[`bench;`m;enlist[`n]!enlist 3;`n];3f;"a benchmark's positive param is a float too"]};
 
 / The type rule of a family whose params are scalars: a numeric default takes any numeric atom, a typed atom default
