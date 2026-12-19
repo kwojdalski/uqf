@@ -174,7 +174,7 @@ def _pairs(words: list[str]) -> list[tuple[str, str]]:
         if not sep or not field:
             _die(UqsUsageError(f"{word!r} is not FIELD=VALUE"))
         if any(field == seen for seen, _ in out):  # as `uqs target set` refuses a key twice
-            _die(UqsError(f"{field} is given twice: give each field once"))
+            _die(UqsUsageError(f"{field} is given twice: give each field once"))
         out.append((field, value))
     return out
 

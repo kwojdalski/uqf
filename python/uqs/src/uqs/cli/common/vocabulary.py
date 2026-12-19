@@ -34,7 +34,7 @@ from uqs.scaffold.timespan import q_literal
 def seconds(value: str | float) -> float:
     """DURATION -> seconds: `30`, `30s`, `500ms`, `5m`, `2h`, `7d`; bare is seconds."""
     try:
-        return grammar.seconds(value)
+        return grammar.seconds(value, grammar.MAX_WAIT_S)
     except grammar.DurationError as exc:
         raise typer.BadParameter(str(exc)) from None
 
@@ -43,7 +43,7 @@ def whole_seconds(value: str | float) -> int:
     """DURATION -> whole seconds, rounded up: an ssh ConnectTimeout or a remote
     `timeout` takes no fraction."""
     try:
-        return grammar.whole_seconds(value)
+        return grammar.whole_seconds(value, grammar.MAX_WAIT_S)
     except grammar.DurationError as exc:
         raise typer.BadParameter(str(exc)) from None
 

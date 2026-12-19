@@ -73,3 +73,15 @@ def test_a_duration_longer_than_q_s_largest_timespan_is_refused_naming_it(value)
         duration.whole_seconds(value) if isinstance(value, int) else duration.seconds(value)
     with pytest.raises(duration.DurationTooLong):
         duration.nanoseconds(value)
+
+
+def test_a_timeout_option_is_capped_at_what_its_consumers_take():
+    """#3637: poll's millisecond int overflowed at 25d with a traceback."""
+    import typer
+
+    from uqs.cli.common import vocabulary
+
+    assert vocabulary.whole_seconds("20d") == 20 * 86400
+    for parse in (vocabulary.whole_seconds, vocabulary.seconds):
+        with pytest.raises(typer.BadParameter, match="longer than the 2000000 seconds"):
+            parse("25d")
