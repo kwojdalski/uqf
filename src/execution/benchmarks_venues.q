@@ -163,7 +163,7 @@
     n:count t;
     vwap:n#0n;
     peers:n#0;
-    usable:((not null tape`time) and (not null tape`price)) and (not null tape`size) and (`float$tape`size)>0f;
+    usable:((not null tape`time) and ((`float$tape`price)>0f)) and (not null tape`size) and (`float$tape`size)>0f;
     tape:tape where usable;
     judged:where not null t_segment;
     if[(0=count tape) or 0=count judged; :([] vwap:vwap; peers:peers)];

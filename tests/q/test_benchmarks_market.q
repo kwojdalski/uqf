@@ -267,3 +267,11 @@
     .qunit.assertTrue[all null r;"a zero or negative mid is null"];
     ok:.qf.exec.bench_mid_at_trade[.qt.qf.exec.benchmarks.rows[enlist 0;enlist 1.2;enlist 1e6;enlist 1];enlist[`book]!enlist book;::];
     .qunit.assertEquals[ok;enlist 1.1;"a positive mid still stands"]};
+
+/ A zero or negative price is no price (#3632), for the VWAP as for fixing and prev_trade.
+.qt.qf.exec.benchmarks_market.test_a_zero_price_print_is_no_part_of_the_session_vwap:{[t]
+    tape:([] time:.qt.qf.exec.benchmarks.at 0 1 2; sym:3#`EURUSD; price:1.1 0 1.2; size:1e6 1e6 3e6);
+    judged:.qt.qf.exec.benchmarks.rows[5;1.0;1e6;1];
+    m:enlist[`trades]!enlist tape;
+    .qt.support.assertApprox[.qf.exec.bench_session_vwap[judged;m;::];enlist 1.175;1e-12;"hindsight: (1.1e6+3.6e6)/4e6"];
+    .qt.support.assertApprox[.qf.exec.bench_session_vwap[judged;m;enlist[`causal]!enlist 1b];enlist 1.175;1e-12;"causal: the same"]};
