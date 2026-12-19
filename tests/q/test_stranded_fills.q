@@ -95,6 +95,23 @@
     .qunit.assertEquals[count w1;0;"the superseded delivery is not the first window's"];
     .qunit.assertEquals[w2`size;enlist 2f;"the correction is the next window's"]};
 
+/ An id-less row (an empty id, as crypto_public_trades' trade_id often is) has no identity: each is kept in its own
+/ window, never folded into a later id-less row's last delivery.
+.qt.qetl.stranded_fills.test_id_less_rows_are_each_kept_in_their_window:{[t]
+    executions::([] date:4#2026.09.17; source_time:2026.09.17D10:10 2026.09.17D10:20 2026.09.17D10:30 2026.09.17D11:30; venue:`a`a`a`a; sym:4#`EURUSD; side:4#`B; size:1 2 9 3f; price:4#1f; fill_id:("";"";enlist "k";""); clock:4#`x);
+    w1:.qpipe.source.hdb_fx_markouts.deals_remote[1] . 2026.09.17D10:00 2026.09.17D11:00;
+    w2:.qpipe.source.hdb_fx_markouts.deals_remote[1] . 2026.09.17D11:00 2026.09.17D12:00;
+    delete executions from `.;
+    .qunit.assertEquals[w1`size;1 2 9f;"both id-less rows of the first window, and the keyed one"];
+    .qunit.assertEquals[w2`size;enlist 3f;"the later id-less row in its own"]};
+
+/ A redelivery with no stamp does not replace a stamped delivery, as the live horizon keeps it.
+.qt.qetl.stranded_fills.test_an_untimed_redelivery_does_not_replace_a_timed_one:{[t]
+    executions::([] date:2#2026.09.17; source_time:2026.09.17D10:10 0Np; venue:`a`a; sym:`EURUSD`EURUSD; side:`B`B; size:1 2f; price:1 1f; fill_id:("7";"7"); clock:`x`x);
+    w:.qpipe.source.hdb_fx_markouts.deals_remote[1] . 2026.09.17D10:00 2026.09.17D11:00;
+    delete executions from `.;
+    .qunit.assertEquals[w`size;enlist 1f;"the stamped delivery is scored"]};
+
 / B20: a run widened with -date_skew records it, so the re-run line reads as many days; a run that widened nothing records nothing.
 .qt.qetl.stranded_fills.test_a_widened_run_records_its_date_skew_for_the_rerun_line:{[t]
     .qunit.assertEquals[.qetl.source.skew_facts[];()!();"nothing widened, nothing recorded"];

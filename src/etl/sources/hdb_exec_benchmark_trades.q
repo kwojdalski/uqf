@@ -48,10 +48,13 @@
         / the last delivery of a key wins, THEN the stamp orders them: sorting first made the latest-stamped win (#3537 ETL2-1)
         / a key's last delivery is found across the read, THEN the window keeps it or not: windowing first scored a
         / superseded delivery in the window it fell in while its correction was scored in the next
-        ids:distinct (select trade_id from `crypto_public_trades where date in ds, source_time>=from_ts, source_time<to_ts)`trade_id;
+        / an id-less row has no identity, so each is kept as it is; an untimed redelivery replaces no timed one
+        w:select source_time, venue, sym, side, price, size, trade_id from `crypto_public_trades where date in ds, source_time>=from_ts, source_time<to_ts;
+        k:0<count each w`trade_id;
+        ids:distinct w[`trade_id] where k;
         r:0!select last source_time, last side, last price, last size by venue, sym, trade_id from `crypto_public_trades
-            where date in ds, trade_id in ids;
-        r:`source_time xasc (`source_time`venue`sym`side`price`size`trade_id)#r where (from_ts<=r`source_time)&r[`source_time]<to_ts;
+            where date in ds, trade_id in ids, not null source_time;
+        r:`source_time xasc ((`source_time`venue`sym`side`price`size`trade_id)#r where (from_ts<=r`source_time)&r[`source_time]<to_ts),w where not k;
         flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
       };range_from;range_to];
     / not a print the live job would not keep

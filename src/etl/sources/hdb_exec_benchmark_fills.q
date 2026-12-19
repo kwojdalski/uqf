@@ -101,10 +101,13 @@
         / the last delivery of a key wins, THEN the stamp orders them: sorting first made the latest-stamped win (#3537 ETL2-1)
         / a key's last delivery is found across the read, THEN the window keeps it or not: windowing first scored a
         / superseded delivery in the window it fell in while its correction was scored in the next
-        ids:distinct (select fill_id from `executions where date in ds, source_time>=from_ts, source_time<to_ts)`fill_id;
+        / an id-less row has no identity, so each is kept as it is; an untimed redelivery replaces no timed one
+        w:select source_time, venue, sym, side, size, price, fill_id, clock from `executions where date in ds, source_time>=from_ts, source_time<to_ts;
+        k:0<count each w`fill_id;
+        ids:distinct w[`fill_id] where k;
         r:0!select last source_time, last side, last size, last price, last clock by venue, sym, fill_id from `executions
-            where date in ds, fill_id in ids;
-        r:`source_time xasc (`source_time`venue`sym`side`size`price`fill_id`clock)#r where (from_ts<=r`source_time)&r[`source_time]<to_ts;
+            where date in ds, fill_id in ids, not null source_time;
+        r:`source_time xasc ((`source_time`venue`sym`side`size`price`fill_id`clock)#r where (from_ts<=r`source_time)&r[`source_time]<to_ts),w where not k;
         flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
       };range_from;range_to];
     / not a fill the live job would not keep
