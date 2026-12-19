@@ -231,15 +231,22 @@ def add(path: Path, expected: str, table: str, keys: list[Key], backup_dir: Path
             )
         sep, run = current.separator(), current.run(table, keys)
         after = current.text + sep + run
-        backup = _replace(path, after, backup_dir)
         # The line ending belongs to the attachments as a group, not to the one that
-        # added it: the last of their runs to go takes it out (#3516).
+        # added it: the last of their runs to go takes it out (#3516). The record is
+        # written first and put back if the file then fails, so no rows are in the
+        # file without it; a run already recorded (a killed attempt) is not added twice.
         record_at = _record_path(path, backup_dir)
-        record = _record_read(record_at)
-        if record is None and sep:
-            record = {"separator": sep, "runs": []}
-        if record is not None:
-            _record_write(record_at, {**record, "runs": [*record["runs"], run]})
+        before = _record_read(record_at)
+        record = before if before is not None or not sep else {"separator": sep, "runs": []}
+        mine = None if record is None else {**record, "runs": [*record["runs"], run]}
+        if mine is not None:
+            mine["runs"] = [*dict.fromkeys(mine["runs"])]
+            _record_write(record_at, mine)
+        try:
+            backup = _replace(path, after, backup_dir)
+        except BaseException:
+            _record_write(record_at, before)
+            raise
     return {
         "path": str(path),
         "run": run,
@@ -277,6 +284,8 @@ def removal_problems(post: dict, table: str) -> list[str]:
     except AttachmentError as exc:
         return [str(exc)]
     found = len(_whole_line_matches(current.text, post["run"]))
+    if not found and post.get("removing"):
+        return []  # an earlier detach attempt took them out (remove finishes it)
     if found != 1:
         return [
             f"the sort.csv rows this attachment added for {table} are "
@@ -295,20 +304,27 @@ def remove(post: dict, table: str, backup_dir: Path) -> dict:
     if not path.is_file():
         raise AttachmentError(f"{path} no longer exists")
     with file_locked(path):
-        if found := removal_problems(post, table):
-            raise AttachmentError("; ".join(found))
         text = read(path).text
-        (at,) = _whole_line_matches(text, run)
-        rest = text[:at] + text[at + len(run) :]
+        # `removing`: the journal says an earlier attempt began this removal. Its rows
+        # being gone then is its own work, not an operator's edit: finish the record.
+        if post.get("removing") and not _whole_line_matches(text, run):
+            rest, backup = text, post.get("removal_backup", "")
+        else:
+            if found := removal_problems(post, table):
+                raise AttachmentError("; ".join(found))
+            (at,) = _whole_line_matches(text, run)
+            rest = text[:at] + text[at + len(run) :]
+            backup = None
         record_at = _record_path(path, backup_dir)
         record = _record_read(record_at)
         if record is not None:
             runs = list(record["runs"])
             if run in runs:
                 runs.remove(run)
-            if not runs and rest.endswith(record["separator"]):
+            if backup is None and not runs and rest.endswith(record["separator"]):
                 rest = rest[: -len(record["separator"])]  # the last run out takes the line ending
-        backup = _replace(path, rest, backup_dir)
+        if backup is None:
+            backup = _replace(path, rest, backup_dir)
         if record is not None:
             _record_write(record_at, {**record, "runs": runs} if runs else None)
     return {"sha_removed": sha(rest), "removal_backup": backup}

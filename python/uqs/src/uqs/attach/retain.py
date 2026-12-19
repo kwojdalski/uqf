@@ -137,14 +137,24 @@ def restart_loss(
     return out
 
 
+#: The note an unblock leaves in the journal before it cuts the block.
+REMOVING = "removing the block"
+
+
 def unblock(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Proc]) -> Step:
     """Take the block out of the file it is in: the tickerplant's own, through
     the tickerplant, when it wrote it (schema_files.file_of)."""
     specs = tuple(s for s in att.tables if s.name in op.table.split(","))
     record = persist.BlockRecord(**op.post)
-    persist.remove(
-        record, att, m.token, specs, schema_files.file_of(record.path, record.process, ipc, procs)
-    )
+    file = schema_files.file_of(record.path, record.process, ipc, procs)
+    # journaled first: a retry after a kill between the cut and the journal finds the
+    # block gone by its own hand, not an operator's, and finishes
+    resumed = op.note == REMOVING
+    if not resumed:
+        op.note = REMOVING
+        m.save()
+    if not (resumed and persist.is_gone(record, att, file)):
+        persist.remove(record, att, m.token, specs, file)
     m.finish(op, REVERTED, note="block removed")
     return Step(op.op, op.process, op.table, "removed", "block removed")
 
