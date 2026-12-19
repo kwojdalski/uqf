@@ -209,6 +209,17 @@ def test_show_and_remove(places, log_text):
     assert store.load() == {}
 
 
+def test_a_presets_command_is_one_string_in_list_and_show(places):
+    _uqs("preset", "add", "p1", "--shared", "--", "status", "--json")
+    listed = json.loads(_uqs("preset", "list", "--json").output)
+    shown = json.loads(_uqs("preset", "show", "p1", "--json").output)
+    assert (
+        [r["command"] for r in next(iter(listed.values()))]
+        == [shown["command"]]
+        == ["uqs status --json"]
+    )
+
+
 def test_a_dry_run_add_saves_nothing(places):
     result = _uqs("preset", "add", "jobs", "--dry-run", "--", "job", "list")
     assert result.exit_code == 0
