@@ -36,6 +36,7 @@ from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 from uqs import state
 from uqs.cells import Shown
@@ -256,9 +257,18 @@ def record(
         log.warning("the deployment was not recorded in this machine's history: {}", exc)
 
 
+def _port(ssh: object) -> int:
+    """The ssh port a destination names: 22 when it names none (or none that parses)."""
+    text = str(ssh).strip()
+    try:
+        return urlsplit(text if "://" in text else f"ssh://{text}").port or 22
+    except ValueError:
+        return 22
+
+
 def latest(root: Path, server: str | None = None) -> dict | None:
     """The most recent successful deployment - to `server` when given: a host,
-    with or without its user@, or the target name it was recorded under, as
+    with or without its user@ (and the same port), or the target name it was recorded under, as
     `uqs deploy history NAME` lists them (#3251)."""
     for e in reversed(read(root)):
         if e.get("status") not in INSTALLED:
@@ -270,6 +280,7 @@ def latest(root: Path, server: str | None = None) -> dict | None:
             or (
                 (want := inspection.host_of(server)) is not None
                 and want == inspection.host_of(e.get("ssh"))
+                and _port(server) == _port(e.get("ssh"))
             )
         ):
             return e
