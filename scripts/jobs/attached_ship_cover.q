@@ -47,7 +47,7 @@ cover:{[reqs;id]
     if[.qetl.coverage.is_covered[ds;part;v;.z.p;o`range_from;o`range_to]; :`seen];
     t:raze {$[`batch in key x; x`batch; x`rows]} each r;
     tc:.qetl.io.remote.opt[o;`time_column];
-    touched:$[null tc; `date$(); asc distinct `date$t tc];
+    touched:.qetl.io.remote.spool.touched[t;tc];
     stage:$[o[`on_conflict] in `upsert`replace; .qetl.coverage.stage_overwriting; .qetl.coverage.stage_written];
     stage[ds;part;v;o`range_from;o`range_to;count t;touched];
     .qetl.coverage.note_written[ds;part;v;1b];
