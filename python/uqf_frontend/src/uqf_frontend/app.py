@@ -117,13 +117,16 @@ def workspace_route(request: Request) -> None:
     route nobody scoped answers for the local stack only and says so, never
     with the local stack's data in place of a target's. Runs after `guard`,
     so a caller refused the route learns nothing of the target."""
-    name = workspaces.requested(request.headers)
     route = request.scope.get("route")
     template = getattr(route, "path", None)
-    if workspaces.is_scoped(request.method, template):
+    scoped = workspaces.is_scoped(request.method, template)
+    if not scoped and workspaces.is_neutral(template):
+        return  # ignores the header, so a malformed one is not a 422 here
+    name = workspaces.requested(request.headers)
+    if scoped:
         # What the answer - or the error - is labelled with.
         request.state.workspace_target = name
-    elif name != workspaces.LOCAL and not workspaces.is_neutral(template):
+    elif name != workspaces.LOCAL:
         raise workspaces.TargetNotScoped(
             f"{request.method.upper()} {template} reads this server's own stack only, "
             f"so it is not available in workspace {name} - switch to local for it"

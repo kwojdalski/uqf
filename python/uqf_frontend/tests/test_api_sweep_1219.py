@@ -69,3 +69,11 @@ def test_browser_numbers_are_strict(bad):
                 "duration_ms": bad,
             }
         )
+
+
+@pytest.mark.parametrize("path", ["/health", "/settings", "/activity", "/me/capabilities"])
+def test_a_malformed_target_header_is_ignored_by_neutral_routes(path):
+    client = TestClient(create_app(gateway=FakeGateway(), settings=Settings()))
+    r = client.get(path, headers={"x-uqf-target": "bad name!"})
+    assert r.status_code != 422, r.text
+    assert client.get("/catalog", headers={"x-uqf-target": "bad name!"}).status_code == 422
