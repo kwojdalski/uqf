@@ -171,8 +171,13 @@ read_table:{[root;part;table_name]
 / @param args its arguments, a list
 / @return what f returns
 src_read:{[part;table_name;f;args]
-    .[.qetl.io.read_claimed;(src_root;enlist `$string[table_name],"/",string part;f;args);
-        {[table_name;part;e] fail "reading ",string[table_name]," on ",string[part]," of the source: ",e," - the target is as it was"}[table_name;part]]}
+    / f's own error is carried out of the claim and raised past this trap, which names only a claim not had: a corrupt
+    / source or a failed stage keeps its own message and its caller's handler
+    r:.[.qetl.io.read_claimed;(src_root;enlist `$string[table_name],"/",string part;
+            {[f;args] @[{[fa] (1b;(fa 0) . fa 1)};(f;args);{[e] (0b;e)}]};(f;args));
+        {[table_name;part;e] fail "reading ",string[table_name]," on ",string[part]," of the source: ",e," - the target is as it was"}[table_name;part]];
+    if[not first r; 'last r];
+    last r}
 
 / Does a source column of type character `b` store a declared type `a`? A
 / declared general list (" ") takes any nested column - a string id among
