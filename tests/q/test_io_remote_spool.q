@@ -80,3 +80,13 @@
     .qt.qetl.io.remote.spool.write[d;.qt.qetl.io.remote.spool.batch .qetl.io.remote.chunk_rows+5];
     .qunit.assertEquals[count .qetl.io.remote.spool.files d;2;"two chunk files"];
     .qunit.assertEquals[count .qetl.io.remote.spool.batches d;1;"one batch"]};
+
+/ a stack that rolls at 22:00 UTC files a 23:00 row under the next day: the claim names that partition, not the UTC date
+.qt.qetl.io.remote.spool.test_touched_names_the_roll_calendar_days_not_utc_dates:{[t]
+    old:(.qetl.io.calendar;.qetl.io.native_day_fn);
+    .qetl.io.calendar:"stub";
+    .qetl.io.native_day_fn:{[x] `date$x+0D02};
+    r:@[.qetl.io.remote.spool.touched[([] time:2026.10.01D10:00 2026.10.02D10:00 2026.10.02D23:00);];`time;{x}];
+    .qetl.io.calendar:old 0; .qetl.io.native_day_fn:old 1;
+    .qunit.assertEquals[r;2026.10.01 2026.10.02 2026.10.03;"the 23:00 row is in partition 10.03"];
+    .qunit.assertEquals[.qetl.io.remote.spool.touched[([] time:enlist 2026.10.01D10:00);`];`date$();"no time column, no days"]}

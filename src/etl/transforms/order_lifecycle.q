@@ -314,8 +314,8 @@
 / orders still working are published as open in the NEXT day, where the live job's land - stamped its first
 / nanosecond, by the next day's replay (#3208). Days before the span only build the state the first day starts
 / from, and the first day publishes the open rows the day before it ended with. The last day's open rows are the
-/ next window's. A window with no report publishes nothing, so not the open rows the live job would put in it: the
-/ twin is told its window by its rows, as a rolling twin is, so a window must hold a report.
+/ next window's. A window with no report at all publishes nothing: the twin is told its window by its rows, as a rolling
+/ twin is, so a window must hold a report. A window with one publishes the open rows of every plant day that rolls inside it.
 / .
 / A window is a UTC day and the plant's day is cut at its roll, so a window holds the end of one plant day and the start
 / of the next: the rows published are those stamped inside [from; to), and the next window publishes the rest.
@@ -331,8 +331,9 @@
     if[0=count events; :shape];
     ev:`time`topic`partition`offset xasc events;
     pd:.qetl.io.scoped_day_of ev`time;
-    days:asc distinct pd;
     first_day:.qetl.io.scoped_day_of first span;
+    / the span's own plant days too: a day whose roll falls in it publishes its open rows there even with no report in the window
+    days:asc distinct pd,first_day+til 1+(.qetl.io.scoped_day_of (last span)-0D00:00:00.000000001)-first_day;
     acc:.qpipe.transform.order_lifecycle.day[first_day;ev;pd]/[`state`out!(.qpipe.transform.order_lifecycle.fresh[];());days];
     / a day may publish nothing at all: its open rows are the next day's (#3208)
     parts:{x where 0<count each x} acc`out;
