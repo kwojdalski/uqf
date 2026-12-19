@@ -299,7 +299,7 @@ def locked(dest: str, owner: str, body: str) -> str:
         f"mkdir -p {q(dest)} || exit 1; mkdir {q(lock)} 2>/dev/null || "
         f"{{ echo uqs: another deployment holds {q(lock)}: "
         f'"$(head -n 1 {q(lock)}/owner 2>/dev/null || echo unknown)" >&2; exit 3; }}; '
-        f"trap 'rm -rf {q(lock)}' EXIT; "
+        f"trap {q(f'rm -rf {q(lock)}')} EXIT; "
         f"printf '%s\n' {q(owner)} > {q(lock)}/owner; date +%s > {q(lock)}/heartbeat; "
         f"{body}"
     )
