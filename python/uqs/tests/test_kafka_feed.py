@@ -385,3 +385,67 @@ def test_both_consumers_publish_the_same_envelope(tmp_path, start_q, payload) ->
         finally:
             conn.disconnect()
     assert list(same) == [True, True]
+
+
+# ------------------------------------------------- one transient failure is not the end
+#
+# A commit refused in a rebalance, or a publish to a plant that is restarting,
+# raised out of `main` and ended the consumer for good: nothing restarts it.
+
+
+class FlakyQ(RecordingQ):
+    """Refuses its first `fail` publishes as a plant that is down would."""
+
+    def __init__(self, fail: int) -> None:
+        super().__init__()
+        self.fail = fail
+        self.reconnects = 0
+
+    def sync(self, *args: object) -> None:
+        if self.fail:
+            self.fail -= 1
+            raise ConnectionError("plant down")
+        super().sync(*args)
+
+    def connect(self) -> None:
+        self.reconnects += 1
+
+
+def test_a_publish_that_fails_is_retried_not_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    from uqs.external import kafka_streamer
+
+    monkeypatch.setattr(kafka_streamer, "RETRY_SECONDS", 0)
+    q = FlakyQ(fail=2)
+    kafka_streamer.publish_until_stored(
+        q, KAFKA_RAW_TABLE, a_message(offset=7), contract_fields(str(REPO))
+    )
+    assert len(q.calls) == 1, "published once, after the plant came back"
+    assert q.reconnects == 2, "the handle is reopened after each failure"
+
+
+def test_a_record_that_cannot_reach_q_is_still_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    from uqs.external import kafka_streamer
+
+    q = FlakyQ(fail=0)
+    with pytest.raises(UqsError, match="not valid UTF-8"):
+        kafka_streamer.publish_until_stored(
+            q, KAFKA_RAW_TABLE, a_message(payload=b"\xff"), contract_fields(str(REPO))
+        )
+    assert q.calls == []
+
+
+def test_a_commit_that_fails_does_not_end_the_consumer() -> None:
+    from uqs.external import kafka_streamer
+
+    class Consumer:
+        committed: list[int] = []
+
+        def commit(self, msg: FakeMessage, asynchronous: bool) -> None:
+            if msg.offset() == 1:
+                raise RuntimeError("REBALANCE_IN_PROGRESS")
+            self.committed.append(msg.offset())
+
+    c = Consumer()
+    for o in range(3):
+        kafka_streamer.commit_or_defer(c, a_message(offset=o))
+    assert c.committed == [0, 2], "the failed commit is logged, and the next one covers it"
