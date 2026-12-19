@@ -225,6 +225,15 @@
         "querypolicy: trades - maxrange, maxrows, maxbytes and timeout must all be set and positive";
         "a blank limit is not an unlimited one"]};
 
+/ A bare number was 30 hours on KDB-X and null on PeachQ: no unit, no policy, on both.
+.qt.qtorq.querypolicy.test_a_timespan_limit_without_a_unit_is_refused:{[t]
+    f:hsym `$"/tmp/qpoltest_policy_",string[.z.i],".csv";
+    f 0:("tablename,role,maxrange,requiredfilters,operations,functions,maxrows,maxbytes,timeout,basis";
+        "trades,,30,,raw,,10,10,30,x");
+    .qunit.assertThrows[.checkinputs.readquerypolicy;f;
+        "querypolicy: trades - maxrange, maxrows, maxbytes and timeout must all be set and positive";
+        "a bare number is no timespan"]};
+
 .qt.qtorq.querypolicy.test_a_blank_line_in_the_policy_file_is_not_a_row:{[t]
     f:hsym `$"/tmp/qpoltest_policy_",string[.z.i],".csv";
     f 0:("tablename,role,maxrange,requiredfilters,operations,functions,maxrows,maxbytes,timeout,basis";
