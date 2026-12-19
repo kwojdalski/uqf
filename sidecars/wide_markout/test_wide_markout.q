@@ -174,11 +174,21 @@
 .qt.qpipe.job.wide_markout_backfill.test_the_source_reads_a_window_across_midnight_one_partition_at_a_time:{[t]
     b:.qpipe.transform.wide_markout.books[2026.09.21D23:59:00;0D00:00:01;120;`X;`binance_spot;0];
     `crypto_book set update date:`date$time from b;
-    r:.qpipe.source.hdb_wide_book.rows[2026.09.21D23:59:30;2026.09.22D00:00:30];
+    r:.qpipe.source.hdb_wide_book.rows[2026.09.21D23:59:30;2026.09.22D00:00:30;.qetl.io.partition_span[2026.09.21D23:59:30;2026.09.22D00:00:30];.qetl.io.hdb_dates];
     .qunit.assertEquals[r;`time xasc select time, venue, sym, bid_prices, bid_sizes, ask_prices, ask_sizes from b where time>=2026.09.21D23:59:30, time<2026.09.22D00:00:30;"both days' books in the window, half-open"];
-    .qunit.assertEquals[count .qpipe.source.hdb_wide_book.rows[2026.09.23D10:00;2026.09.23D11:00];0;"a window on a day the HDB does not hold: no rows"];
-    .qunit.assertEquals[cols .qpipe.source.hdb_wide_book.rows[2026.09.23D10:00;2026.09.23D11:00];.qpipe.source.hdb_wide_book.columns;"but the declared columns"];
+    .qunit.assertEquals[count .qpipe.source.hdb_wide_book.rows[2026.09.23D10:00;2026.09.23D11:00;.qetl.io.partition_span[2026.09.23D10:00;2026.09.23D11:00];.qetl.io.hdb_dates];0;"a window on a day the HDB does not hold: no rows"];
+    .qunit.assertEquals[cols .qpipe.source.hdb_wide_book.rows[2026.09.23D10:00;2026.09.23D11:00;.qetl.io.partition_span[2026.09.23D10:00;2026.09.23D11:00];.qetl.io.hdb_dates];.qpipe.source.hdb_wide_book.columns;"but the declared columns"];
     delete crypto_book from `.};
+
+.qt.qpipe.job.wide_markout_backfill.test_the_source_reads_the_partitions_the_stack_calendar_files_a_window_under:{[t]
+    / a stack rolling at 22:00 UTC files 22:00-24:00 UTC under the next date
+    b:update date:`date$time+0D02 from .qpipe.transform.wide_markout.books[2026.01.05D21:30;0D00:00:10;360;`X;`V;0];
+    `crypto_book set b;
+    .qetl.io.use_calendar "off=-7200000000000,adj=0";
+    r:@[{count .qpipe.source.hdb_wide_book.rows[2026.01.05D22:00;2026.01.05D23:00;.qetl.io.partition_span[2026.01.05D22:00;2026.01.05D23:00];.qetl.io.hdb_dates]};::;{[e] .qetl.io.use_calendar ""; 'e}];
+    .qetl.io.use_calendar "";
+    delete crypto_book from `.;
+    .qunit.assertEquals[r;count select from b where time>=2026.01.05D22:00, time<2026.01.05D23:00;"the books filed under the next date are read"]};
 
 / ------------------------------------------------------------------------------------------------------------------------- the nested layout
 
