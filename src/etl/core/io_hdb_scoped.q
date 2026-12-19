@@ -131,6 +131,7 @@
 / @throws error naming the bound that was crossed
 / @eg .qetl.io.scoped_check_date[`max_date`destination!(2026.01.31;`dest1);`time;`t;([] time:enlist 2026.01.30D12:00);0Np]
 .qetl.io.scoped_check_date:{[bounds;partition_column;target;batch;range_to]
+    .qetl.io.require_real_times[target;$[`time in cols batch; batch`time; batch partition_column]];
     days:.qetl.io.scoped_days[partition_column;batch];
     last_day:max days,$[null range_to; `date$(); enlist .qetl.io.scoped_day_of range_to-1];
     if[last_day>bounds`max_date;

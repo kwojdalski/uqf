@@ -91,8 +91,9 @@ SLICE_HELPERS = frozenset(
 GATHER_CALLER = "src/etl/core/variant_run.q"
 
 _MARKET = re.compile(r"\bmarket_data\b")
-_MAPPED_CALL = re.compile(r"(?<![\w.])\.qetl\.mapped\.([\w.]+)")
-_DEPTH_AT = re.compile(r"\.qetl\.mapped\.depth_at\b")
+# `.qetl.mapped.name` and the same call by namespace indexing, `.qetl.mapped[`name]`
+_MAPPED_CALL = re.compile(r"(?<![\w.])\.qetl\.mapped(?:\.|\[\s*`)([\w.]+)")
+_DEPTH_AT = re.compile(r"\.qetl\.mapped(?:\.|\[\s*`)depth_at\b")
 _GATHER = re.compile(r"^\.qetl\.mapped\.gather:", re.M)
 
 

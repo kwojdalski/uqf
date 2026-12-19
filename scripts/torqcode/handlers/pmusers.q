@@ -29,9 +29,9 @@
 / @eg .pm.accesslogins hsym`$"lib/torq-finance-starter-pack/appconfig/passwords/accesslist.txt"
 accesslogins:{[path]
     entries:entries where 0<count each entries:trim read0 path;
-    / a line with no colon would be a user with an empty password, and administrator at that
-    bad:where not any each ":"=entries;
-    if[count bad; '"pmusers: access list entry ",(string 1+first bad)," has no : - refused, it would be a user with an empty password"];
+    / a line with no colon, or nothing after it, would be a user with an empty password, and administrator at that
+    bad:where not {i:x?":"; (i>0) and i<count[x]-1} each entries;
+    if[count bad; '"pmusers: access list entry ",(string 1+first bad)," has no user, : or password - refused, it would be a user with an empty password"];
     {i:x?":";(`$i#x;(i+1)_x)} each entries}
 
 / Private: the ordinary users and their roles.

@@ -481,15 +481,20 @@ unlisted_cols:{[table_name;dir] c:missing_cols[table_name;dir]; c where has_col_
 / A column into one table directory: its file first, then `.d` (a stop between them leaves a file
 / `.d` does not name, which q ignores), refused where the column's file is already there - the real
 / column would be nulled (#3339).
+/ @param table_name the table name, for the declared order
 / @param dir a table directory
 / @param col the column to add
 / @param v its default, repeated to the directory's row count
-add_col:{[dir;col;v]
+add_col:{[table_name;dir;col;v]
     if[has_col_file[dir;col];
         '"refusing to add ",string[col]," to ",(1_string dir),": its file is there though .d does not name it"];
     c:disk_cols dir;
     (` sv dir,col) set (count get ` sv dir,first c)#v;
-    (` sv dir,`.d) set c,col;}
+    / at its declared place among the columns the directory holds (never appended past a later declared one), so every
+    / partition ends in one order whichever columns each lacked and whether dbmaint added a common one first
+    pos:(cols value table_name)?;
+    at:1+max -1,where (pos each c)<pos col;
+    (` sv dir,`.d) set (at#c),col,at _ c;}
 
 / The declared columns a table directory lacks and this run should add: those .d does not name and no
 / file holds, bar the ones the migration alone derives from stored columns.
@@ -579,7 +584,7 @@ repair_dir:{[root;table_name;dir]
             (table_name=`market_data) and col in `bid`ask`rid; derived_flat[root;dir;col];
             (table_name=`market_data) and col in pointer_cols[table_name]; (count get ` sv dir,first disk_cols dir)#0N;
             (.Q.en[root] flip enlist[`v]!enlist derived_clock[root;table_name;dir])`v];
-        add_col[dir;col;v]}[root;table_name;dir] each absent except bulked table_name;
+        add_col[table_name;dir;col;v]}[root;table_name;dir] each absent except bulked table_name;
     if[migrate and table_name in markout_tables; drop_legacy[table_name;dir]];
     if[migrate; if[count retype_ids[root;table_name;dir]; `retyped set retyped+1]];
     / the declared order of a table that has one, and its row numbers (#2288): a rewrite, in staging

@@ -120,6 +120,17 @@ def test_a_variant_calling_a_mapped_reader_is_refused(tmp_path):
     assert ".qetl.mapped.read_books" in out[0] and ".qetl.mapped.window_books" in out[1], out
 
 
+def test_a_call_by_namespace_indexing_is_read_like_a_dotted_one(tmp_path):
+    """D5: `.qetl.mapped[`read_books][s]` calls what `.qetl.mapped.read_books[s]` does."""
+    root = _tree(tmp_path)
+    (root / "src/etl/core/variants/reader.q").write_text("x:{[s] .qetl.mapped[`read_books][s]};\n")
+    (root / "src/etl/core/sneaky.q").write_text("x:.qetl.mapped[`depth_at][b];\n")
+    out = vg.problems(root)
+    assert len(out) == 2, out
+    assert any("reader.q" in o and "read_books" in o for o in out), out
+    assert any("sneaky.q" in o and "depth_at" in o for o in out), out
+
+
 def test_a_declaration_calling_the_gather_is_refused(tmp_path):
     """Only variant_run.q sends the one gather per batch; a declaration would gather per variant."""
     root = _tree(tmp_path)

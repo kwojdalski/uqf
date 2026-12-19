@@ -129,6 +129,10 @@ _CALLER_SET = "set by the caller before src/etl/init.q loads; never defined in q
 
 ALLOWED_MISSING = {
     (
+        ".claude/skills/kdb-q-conventions/SKILL.md",
+        ".qf.x",
+    ): "a throwaway name in the rule that says to write the full path of a definition",
+    (
         ".claude/skills/uqf-developer/uqf-q-rules.md",
         ".qetl.load.only",
     ): _CALLER_SET,
@@ -396,6 +400,13 @@ def check(root: Path) -> tuple[list[str], dict[str, int]]:
                         problems.append(
                             f"{rel}:{line_no}: {ref} does not exist - namespace .q{ns} "
                             "does not exist"
+                        )
+                        continue
+                    if f"q{ns}" in namespaces and f"q{ns}".split(".")[0] in roots:
+                        # a container holding only namespaces: a name that is none of them is stale
+                        problems.append(
+                            f"{rel}:{line_no}: {ref} does not exist - "
+                            f"namespace .q{ns} holds no {name}"
                         )
                         continue
                     unverifiable[f".q{ns}"] = unverifiable.get(f".q{ns}", 0) + 1

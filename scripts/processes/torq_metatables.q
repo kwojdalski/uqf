@@ -20,6 +20,6 @@ uqf_metatable:{[name;tab;partition_col;partitions;group_cols;aggregates]
 \d .
 
 / Plain q remains supported; TorQ advertises the adapter when its API registry exists.
-if[`api in key `.;
+if[`add in key `.api;
     .api.add[`.dqe.uqf_metatable;1b;"Collect a bounded eFX partition metatable";
         "name;tab;partition_col;partitions;group_cols;aggregates";"dictionary of name to metatable"]];
