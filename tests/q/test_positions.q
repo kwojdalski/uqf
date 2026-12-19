@@ -447,3 +447,14 @@
 .qt.qf.port.positions.test_apply_fills_refuses_a_null_time:{[t]
     tr:([] time:2026.01.01D09:00:00.000000000 0Np; sym:2#`EURUSD; side:1 -1; size:2#1000000f; price:1.0 2.0);
     .qunit.assertThrows[.qf.port.apply_fills[.qf.port.empty_book[]];tr;"*null or infinite time*";"null time sorted first"]};
+
+.qt.qf.port.positions.test_a_keyed_batch_is_read_as_its_rows_and_a_quotes_column_named_cutoff_does_not_shadow:{[t]
+    f:`sym xkey ([] venue:3#`fx; sym:`EURUSD`GBPUSD`EURUSD; fill_id:3#enlist enlist "7");
+    .qunit.assertEquals[.qf.port.redelivered[f;.qf.port.fill_identity];001b;"keyed redelivered reads 0!: the third row repeats the first"];
+    b:([] time:2#2026.09.17D10:00:00.000000000; venue:2#`fx; sym:2#`EURUSD; fill_id:2#enlist enlist "7");
+    .qunit.assertEquals[(.qf.port.first_deliveries[.qf.port.no_fills_applied[];`sym xkey b;1D])`repeat;01b;"a keyed batch is read as its rows"];
+    q:([] time:enlist 2026.01.01D00:00:01.000000000; sym:enlist `EURUSD; bid_prices:enlist enlist 1.1; bid_sizes:enlist enlist 1e9; ask_prices:enlist enlist 1.2; ask_sizes:enlist enlist 1e9);
+    book:.qf.port.apply_fills[.qf.port.empty_book[];([] sym:enlist `EURUSD; size:enlist 1e6; price:enlist 1.1; side:enlist 1; time:enlist 2026.01.01D00:00:00.000000000)];
+    base:.qf.port.ccy_exposure_in[book;q;`USD;2026.01.01D00:00:02.000000000];
+    shadow:.qf.port.ccy_exposure_in[book;update cutoff:0Np,leg:`x,as_of:0Np from q;`USD;2026.01.01D00:00:02.000000000];
+    .qunit.assertEquals[shadow;base;"quotes columns named like the lambda parameters change nothing"]};

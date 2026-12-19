@@ -136,6 +136,7 @@
 / @return one boolean per row, true where an earlier row has the same identity
 / @eg .qf.port.redelivered[([] venue:3#`fx; sym:`EURUSD`GBPUSD`EURUSD; fill_id:3#enlist enlist "7");.qf.port.fill_identity]  ->  001b
 .qf.port.redelivered:{[t;ks]
+    t:0!t;
     if[0=count t; :`boolean$()];
     ids:flip t ks;
     (0<count each t last ks) & (til count t)<>ids?ids}
@@ -169,6 +170,7 @@
 / @return `repeat`seen!(one boolean per row; the record after the batch)
 / @eg (.qf.port.first_deliveries[.qf.port.no_fills_applied[];([] time:2#2026.09.17D10:00:00; venue:2#`fx; sym:2#`EURUSD; fill_id:2#enlist enlist "7");1D])`repeat  ->  01b
 .qf.port.first_deliveries:{[seen;batch;keep]
+    batch:0!batch;
     if[0=count batch; :`repeat`seen!(`boolean$();seen)];
     ids:.qf.port.fill_identity#batch;
     applied_at:(seen ids)`time;
@@ -344,8 +346,8 @@
         / the legs cross_book_at chained: the quotes' own syms, so each one's
         / latest row at or before as_of is the row it priced from
         legs:.qf.mkt.cross_decomp[distinct quotes`sym;pair];
-        / cutoff, not as_of: a quotes table with an as_of column (superbook's history) would read the column in the where
-        oldest:min {[quotes;cutoff;leg] exec last time from quotes where sym=leg, time<=cutoff}[quotes;as_of] each legs;
+        / indexed by column, not a where clause: a quotes column named as_of, cutoff or leg would shadow the lambda's own
+        oldest:min {[quotes;cutoff;leg] tm:quotes`time; last tm where (quotes[`sym]=leg)&tm<=cutoff}[quotes;as_of] each legs;
         (amount*r`mid;oldest;r[`bid_fully_filled] and r`ask_fully_filled)};
     / `float$ / `timestamp$ / `boolean$: each over an empty book's no rows
     / gives an untyped empty list.

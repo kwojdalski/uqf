@@ -104,7 +104,7 @@
 /   a required column, or is not sorted `sym`time xasc
 / @eg .qf.exec.cross_markout_attribution_with[.qf.mkt.attribution_convention;quotes;`USDPLN;1;t0;t1;10000;1]`kind  -> `leg`leg`residual`total
 .qf.exec.cross_markout_attribution_with:{[conv;quotes;sym;side;t0;t1;pip_factor;ref_size]
-    .qf.util.require_depth_quotes[`cross_markout_attribution;quotes];
+    .qf.util.require_depth_quotes[`cross_markout_attribution;quotes]; quotes:0!quotes;
     if[not quotes~`sym`time xasc quotes;
         '"cross_markout_attribution: quotes must be sorted `sym`time xasc for an as-of lookup - try `sym`time xasc quotes first"];
     cross_sym:.qf.px.normalize_ccy_pair sym;
@@ -122,7 +122,8 @@
     / allows - a day-old leg is unavailable, not ok/reconciled (#3145)
     max_age:.qf.mkt.reference_max_age;
     has_book:{[quotes;max_age;t;leg]
-        last_time:exec last time from quotes where sym=leg,time<=t;
+        tm:quotes`time;
+        last_time:last tm where (quotes[`sym]=leg)&tm<=t;
         first .qf.mkt.fresh[enlist last_time;enlist t;max_age]};
     leg_books:(has_book[quotes;max_age;t0;] each quote_legs) and has_book[quotes;max_age;t1;] each quote_legs;
     leg_price:{[quotes;ref_size;t;leg;ok] $[ok;.qf.mkt.cross_ref_price_at[quotes;leg;t;ref_size];0n]};

@@ -546,6 +546,7 @@
 / @throws error when group_cols lacks sym and the lots span several syms
 / @eg exec first qty from .qf.exec.position[.qf.exec.residual[([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.0);`fifo];`sym] -> 1000000f
 .qf.exec.position:{[lots;group_cols]
+    .qf.util.require_group_clash[`position;group_cols;`qty`avg_price`lots];
     ?[lots; (); .qf.exec.rollup_groups[`position;lots;group_cols];
         `qty`avg_price`lots!((sum;(*;`side;`qty));
             (%;(sum;(*;`qty;`price));(sum;`qty)); (count;`i))]}
@@ -595,6 +596,7 @@
 / @throws error when group_cols lacks sym and the matches span several syms
 / @eg exec first pnl from .qf.exec.summary[.qf.exec.allocate[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#1000000f; price:1.0 2.0);`fifo];enlist `sym] -> 1000000f
 .qf.exec.summary:{[matches;group_cols]
+    .qf.util.require_group_clash[`summary;group_cols;`pnl`qty`matches];
     ?[matches; (); .qf.exec.rollup_groups[`summary;matches;group_cols];
         `pnl`qty`matches!((sum;`pnl);(sum;`qty);(count;`i))]}
 
@@ -608,7 +610,8 @@
 / @return lots plus mark_price and unrealized_pnl
 / @eg exec first unrealized_pnl from .qf.exec.unrealized[.qf.exec.residual[([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.0);`fifo]; enlist[`EURUSD]!enlist 2.0] -> 1000000f
 .qf.exec.unrealized:{[lots;marks]
-    r:update mark_price:marks sym from lots;
+    / joined, not `update mark_price:marks sym`: a lots column named marks would shadow the dict
+    r:lots,'([] mark_price:marks lots`sym);
     update unrealized_pnl:.qf.port.pnl[qty;price;mark_price;side] from r}
 
 \d .
