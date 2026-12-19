@@ -194,6 +194,8 @@ def compare(
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
+                # q prints a symbol as its bytes: latin-1 must not crash the report
+                errors="replace",
                 timeout=timeout,
                 check=False,
             )
