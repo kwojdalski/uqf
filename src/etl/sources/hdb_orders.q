@@ -78,7 +78,7 @@
     `orders`orders_before!(o;o)}
 
 .qetl.source.define[.qpipe.source.hdb_orders.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting!
-    (.qpipe.source.hdb_orders.source_name;`orders;.qpipe.source.hdb_orders.time_column;.qpipe.source.hdb_orders.row_key;.qpipe.source.hdb_orders.columns;.qpipe.source.hdb_orders.types;.qpipe.source.hdb_orders.query;.qpipe.source.hdb_orders.fixture;.qpipe.source.hdb_orders.tz;.qpipe.source.hdb_orders.supporting)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`read_margin!
+    (.qpipe.source.hdb_orders.source_name;`orders;.qpipe.source.hdb_orders.time_column;.qpipe.source.hdb_orders.row_key;.qpipe.source.hdb_orders.columns;.qpipe.source.hdb_orders.types;.qpipe.source.hdb_orders.query;.qpipe.source.hdb_orders.fixture;.qpipe.source.hdb_orders.tz;.qpipe.source.hdb_orders.supporting;{[] .qpipe.source.hdb_orders.reach[]})];
 
 \d .

@@ -203,6 +203,18 @@
     .qunit.assertEquals[count c`rows;3;"the three cells stamped on 2026.09.18, not the two of the HDB's day"];
     delete flow_segment_stats from `.};
 
+/ A stack whose day rolls at 17:00 UTC: a cell stamped 18:05 UTC is on the day after the HDB's newest partition, so the RDB gives it.
+.qt.qetl.segment.tools.test_the_rdb_cutoff_is_the_stack_calendars_not_utc_midnight:{[t]
+    saved:(.qetl.io.calendar;.qetl.io.native_day_fn);
+    `.qetl.io.calendar set "off=25200000000000,adj=0";
+    `.qetl.io.native_day_fn set {[times] `date$times+0D07:00};
+    `.qt.qetl.segment.tools.hdb_cells set 0#.qt.qetl.segment.tools.stamped[];
+    `flow_segment_stats set update time:2026.09.17D18:05:00 2026.09.17D01:00:00 2026.09.17D18:05:00 2026.09.17D18:05:00 2026.09.17D18:05:00 from .qt.qetl.segment.tools.stamped[];
+    c:.qetl.segment.tools.cells[.qt.qetl.segment.tools.gw;2026.09.17D00:00:00;2026.09.18D00:00:00];
+    delete flow_segment_stats from `.;
+    `.qetl.io.calendar set saved 0; `.qetl.io.native_day_fn set saved 1;
+    .qunit.assertEquals[count c`rows;4;"the 18:05 cells (calendar day 09-18) are read, the 01:00 one (09-17, the HDB's) is not"]};
+
 .qt.qetl.segment.tools.test_an_rdb_without_the_table_or_a_gateway_not_reached_says_why:{[t]
     `.qt.qetl.segment.tools.hdb_cells set .qt.qetl.segment.tools.stamped[];
     c:.qetl.segment.tools.cells[.qt.qetl.segment.tools.gw;2026.09.17D00:00:00;2026.09.18D00:00:00];

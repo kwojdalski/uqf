@@ -235,3 +235,9 @@
     metrics:.qf.util.profile[`symbol$();enlist`note;()!()];
     result:.qf.util.collect[.qt.qf.util.metatables.spec[`symbol$();metrics];2026.09.01 2026.09.02];
     .qunit.assertEquals[result`null_note;2 0j;"09-01 holds notes ok, empty, empty; 09-02 holds x"]};
+
+.qt.qf.util.metatables.test_grouped_string_null_profile_on_an_empty_partition_has_no_groups:{[t]
+    .qt.qf.util.metatables.source::update note:("ok";"";"";"x") from .qt.qf.util.metatables.source;
+    metrics:.qf.util.profile[`symbol$();enlist`note;()!()];
+    result:.qf.util.collect[.qt.qf.util.metatables.spec[enlist`sym;metrics];enlist 2026.09.03];
+    .qunit.assertEquals[count result;0j;"grouped empty slice has no groups, not a scalar-column refusal"]};

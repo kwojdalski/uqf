@@ -122,9 +122,9 @@
 / would be `value`d as a list of one string, not applied.
 .qetl.segment.tools.through_program:"{[unused] p:@[value;`.Q.pv;{[e] ()}]; $[(14h=type p) and 0<count p; max p; 0Nd]}"
 
-/ The program the RDB runs for a window's cells: bar_start in [a, b), stamped (`time`) on a day after d - the HDB's newest partition - so
+/ The program the RDB runs for a window's cells: bar_start in [a, b), stamped (`time`) at or after d - the first instant after the HDB's newest partition's day, in the stack's calendar, never UTC midnight - so
 / no cell the HDB holds is read twice; nothing when the RDB has no such table.
-.qetl.segment.tools.rdb_program:"{[a;b;d] $[`flow_segment_stats in tables[]; select from flow_segment_stats where bar_start>=a, bar_start<b, d<`date$time; ()]}"
+.qetl.segment.tools.rdb_program:"{[a;b;d] $[`flow_segment_stats in tables[]; select from flow_segment_stats where bar_start>=a, bar_start<b, time>=d; ()]}"
 
 / The cells of a window, from this process's own HDB (the one `uqs segment show` loads): bar_start in [a, b), the date partitions a day
 / either side first, the enumerations decoded - every answer built from them is JSON, and PeachQ's .j.j refuses an enumeration 'nyi.
@@ -158,7 +158,7 @@
     through:ask[gw;`hdb;.qetl.segment.tools.through_program;enlist 0b];
     h:ask[gw;`hdb;.qetl.segment.tools.hdb_program;(range_from;range_to;.qetl.io.partition_span[range_from;range_to];.qetl.io.hdb_dates)];
     if[failed[through] or failed h; :local["reading the HDB through the gateway failed: ",last $[failed through; through; h];range_from;range_to]];
-    r:ask[gw;`rdb;.qetl.segment.tools.rdb_program;(range_from;range_to;first (),through)];
+    r:ask[gw;`rdb;.qetl.segment.tools.rdb_program;(range_from;range_to;$[null day:first (),through; 0Np; .qetl.io.plant_day_start day+1])];
     whyr:$[failed r; "reading the RDB through the gateway failed: ",last r; not 98h=type r; "the RDB holds no flow_segment_stats table"; ""];
     whyh:$[98h=type h; ""; "the HDB holds no flow_segment_stats table"];
     why:$[count whyh; whyh,$[count whyr; "; ",whyr; ""]; whyr];

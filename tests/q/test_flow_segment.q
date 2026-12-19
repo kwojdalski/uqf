@@ -424,6 +424,7 @@
     .qt.qetl.segment.refuses[enlist[`model]!enlist `name`params!(`kmeans;enlist[`k]!enlist 3.5);"segment: model kmeans's parameter k must have the type of its default";"a float for a count"];
     .qt.qetl.segment.refuses[enlist[`model]!enlist `name`params!(`kmeans;enlist[`k]!enlist 1);"segment: model kmeans: k must be 2 or more";"the model's own check"];
     .qt.qetl.segment.refuses[enlist[`label]!enlist `name`params!(`curve_shape;`retain_min`revert_max!(0.4;0.6));"segment: label curve_shape: revert_max must not exceed retain_min";"the label's own check"];
+    .qt.qetl.segment.refuses[enlist[`label]!enlist `name`params!(`curve_shape;enlist[`revert_max]!enlist 0n);"segment: label curve_shape: retain_min and revert_max must not be null";"a null revert_max never fires"];
     .qt.qetl.segment.refuses[enlist[`label]!enlist `name`params!(`curve_shape;enlist[`noise_below]!enlist -1f);"segment: label curve_shape: noise_below must be zero or more";"a floor below zero"];
     .qt.qetl.segment.refuses[enlist[`features]!enlist enlist `name`params!(`markout_curve;enlist[`vol_shrink]!enlist -1f);"segment: feature markout_curve: vol_shrink must be zero or more";"the feature's own check"];
     .qt.qetl.segment.refuses[enlist[`label]!enlist `name`colour!(`curve_shape;`red);"segment: a label has no key colour - only `name and `params";"a part's own keys"]};

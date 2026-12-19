@@ -359,15 +359,16 @@
     eta_net:eta-((0.5*gamma)%slices);
     if[not eta_net>0f; '"bench_ac_gap: param eta must exceed gamma over twice the slices (the temporary impact net of the permanent one is not positive)"];
     pr:.qf.exec.bench_parent_of[`ac_gap;t;m];
-    pid:.qf.exec.bench_parent_ids t;
+    pid:.qf.exec.bench_parent_ids t; by_parent:group pid;
     model:`risk`sigma`eta_net`slices!(risk;sigma;eta_net;slices);
-    v:.qf.exec.bench_per_parent[pid;{[t;pid;pr;model;rows]
-        {[t;pid;pr;model;r]
+    / by_parent: one grouping of the fills, not a scan of every row per parent (O(fills), not O(parents*fills))
+    v:.qf.exec.bench_per_parent[pid;{[t;pid;by_parent;pr;model;rows]
+        {[t;pid;by_parent;pr;model;r]
             if[not pr[`has] r; :0n];
-            mine:where pid~\:pid r;
+            mine:by_parent pid r;
             window:((pr`start_time) r;(pr`end_time) r;(pr`total_qty) r);
             .qf.exec.bench_ac_one[(t`time) mine;`float$(t`size) mine;window;model]
-            }[t;pid;pr;model] each rows}[t;pid;pr;model]];
+            }[t;pid;by_parent;pr;model] each rows}[t;pid;by_parent;pr;model]];
     .qf.exec.bench_finish[`ac_gap;t;v]};
 
 \d .
