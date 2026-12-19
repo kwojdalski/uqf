@@ -205,7 +205,10 @@
 / @eg .qpipe.transform.eq_markout_outputs.cap[.qpipe.transform.markout_core.validate[.qpipe.transform.eq_domain.domain;.qpipe.transform.eq_markout_outputs.job_spec];([] sym:enlist `AAPL; t0:enlist 2035.03.12D13:30:01)]  ->  enlist 2035.03.12D20:00:00
 .qpipe.transform.eq_markout_outputs.cap:{[spec;fr]
     if[0=count fr; :`timestamp$()];
-    .qpipe.transform.eq_domain.cap[@[spec;`sessions;:;.qpipe.transform.eq_markout_outputs.sessions_over[spec;(min fr`t0)-.qpipe.transform.markout_routes.t0_lag;max fr`t0]];fr]}
+    / an infinite t0 is outside every session (0Wp) and does not set the calendar's range: `date$0Wp is 0Wd on KDB-X, a walk of 2^31 days
+    t:(fr`t0) except 0Wp,-0Wp;
+    if[0=count t; :.qpipe.transform.eq_domain.cap[spec;fr]];
+    .qpipe.transform.eq_domain.cap[@[spec;`sessions;:;.qpipe.transform.eq_markout_outputs.sessions_over[spec;(min t)-.qpipe.transform.markout_routes.t0_lag;max t]];fr]}
 
 / The equity domain as markout_core.calc takes it for scoring: eq_domain.domain with the
 / calendar-extending availability rule above. Everything else about it is the domain's own.

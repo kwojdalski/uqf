@@ -293,6 +293,18 @@
     r:.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_markout_backfill.fills_late[]};
     .qunit.assertEquals[r;2026.09.17D10:00:22;"no further than f4, the newest fill of a crypto venue: the next day is not planned before its fills land"]};
 
+/ market_of is case-insensitive: a later equity fill on `xnas is not a crypto execution and must not lift complete_through past crypto fills yet to land
+.qt.qpipe.job.hdb_crypto_markout_backfill.test_a_lower_case_equity_venue_is_not_a_crypto_execution:{[t]
+    f:{`market_data set .qt.support.stand_in_market_data (update market:`crypto from .qpipe.source.hdb_crypto_markouts.raw_market_data[]),
+            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `$"BTC-USDT"; venue:enlist `a; market:enlist `crypto;
+                bid:enlist 62000f; ask:enlist 62010f; clock:enlist `venue);
+        `executions set (get `executions),update date:`date$source_time from ([] source_time:enlist 2026.09.18D10:00:00; venue:enlist `xnas; sym:enlist `AAPL;
+            side:enlist 1; size:enlist 1f; price:enlist 271.5; fee:enlist 0f; fee_ccy:enlist `USD; fill_id:enlist "eq"; clock:enlist `venue);
+        .qpipe.source.hdb_crypto_markouts.complete_through[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb]};
+    `.qt.qpipe.job.hdb_crypto_markout_backfill.lc set f;
+    r:.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_markout_backfill.lc[]};
+    .qunit.assertEquals[r;2026.09.17D10:00:22;"still f4, the newest crypto fill: an xnas fill claims no crypto time"]};
+
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_a_newer_fx_book_does_not_vouch_for_crypto:{[t]
     f:{`market_data set .qt.support.stand_in_market_data (update market:`crypto from .qpipe.source.hdb_crypto_markouts.raw_market_data[]),
             ([] source_time:enlist 2026.09.17D12:00:00; market:enlist `fx; sym:enlist `EURUSD; venue:enlist `a;

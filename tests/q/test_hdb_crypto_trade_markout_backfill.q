@@ -187,3 +187,15 @@
     `.qt.qpipe.job.hdb_crypto_trade_markout_backfill.trades_late set f;
     r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_crypto_trade_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_trade_markout_backfill.trades_late[]}};
     .qunit.assertEquals[r;2026.09.17D10:00:22;"no further than the newest trade: the next day is not planned before its trades land"]};
+
+/ the claimed-venue match is case-insensitive: a later print on `xnas is an equity trade and must not lift complete_through past crypto trades yet to land
+.qt.qpipe.job.hdb_crypto_trade_markout_backfill.test_a_lower_case_equity_print_does_not_lift_complete_through:{[t]
+    f:{`market_data set .qt.support.stand_in_market_data (update market:`crypto from .qpipe.source.hdb_crypto_trade_markouts.raw_market_data[]),
+            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `$"BTC-USDT"; venue:enlist `a; market:enlist `crypto;
+                bid:enlist 62000f; ask:enlist 62010f; clock:enlist `venue);
+        `crypto_public_trades set (get `crypto_public_trades),update date:`date$source_time from ([] source_time:enlist 2026.09.18D09:59:55; venue:enlist `xnas; sym:enlist `AAPL;
+            side:enlist 1; size:enlist 1f; price:enlist 271.5; trade_id:enlist enlist "eq");
+        .qpipe.source.hdb_crypto_trade_markouts.complete_through[.qt.qpipe.job.hdb_crypto_trade_markout_backfill.hdb]};
+    `.qt.qpipe.job.hdb_crypto_trade_markout_backfill.lc set f;
+    r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_crypto_trade_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_trade_markout_backfill.lc[]}};
+    .qunit.assertEquals[r;2026.09.17D10:00:22;"still the newest crypto print: an xnas print claims no crypto time"]};

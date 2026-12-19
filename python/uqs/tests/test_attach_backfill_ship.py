@@ -365,3 +365,41 @@ def test_a_refused_resumed_batch_is_signalled_before_an_unreloaded_one(
     monkeypatch.setattr(backfill_ship.backfill_run, "follow", lambda launched: (0, {}))
     _report, code = _ship(world, None)
     assert code == 1
+
+
+def test_cover_claims_the_destination_calendar_s_partitions_not_utc_dates(tmp_path):
+    """The real load path (#3548): the import's report names the stack's roll calendar, and the
+    cover script adopts it: a 23:00 row of a stack rolling at 22:00 UTC claims the next day."""
+    spool, state = tmp_path / "spool", tmp_path / "state"
+    spool.mkdir()
+    state.mkdir()
+    script = tmp_path / "write.q"
+    script.write_text(
+        "\\l src/init.q\n.qetl.load.only:`symbol$()\n\\l src/etl/init.q\n"
+        "o:`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition"
+        "`source_version!"
+        "(`append;`sym`time;`time;2026.01.02D00:00;2026.01.04D00:00;`;`;`v1);\n"
+        "b:([] time:enlist 2026.01.02D23:00:00; sym:enlist `EURUSD; notional:enlist 1e6);\n"
+        f'k:.qetl.io.remote.spool.call["{spool}"];\n'
+        ".qetl.io.write_keyed[.qetl.io.remote.manager[k;`uat;`deals];`deals;b;o];\n"
+        f'm:{{-9!get hsym `$"{spool}/",string x}} each .qetl.io.remote.spool.files "{spool}";\n'
+        '-1 "ID ",string ((m 0) 1)`batch_id;\nexit 0;\n'
+    )
+    done = subprocess.run(
+        [str(q_interpreter(os.environ)), str(script)], cwd=UQF_ROOT, stdin=subprocess.DEVNULL,
+        capture_output=True, text=True, timeout=120, check=False,
+    )  # fmt: skip
+    batch_id = next(ln for ln in done.stdout.splitlines() if ln.startswith("ID "))[3:]
+    roll22 = "off=-7200000000000,adj=0"
+    backfill_ship.cover(
+        paths_for_root(UQF_ROOT), state, spool, {"committed": [batch_id], "calendar": roll22}
+    )
+    ledger = tmp_path / "ledger.q"
+    ledger.write_text(
+        f't:get hsym `$"{state}/etl_coverage";\n-1 "LEDGER ",-3!last flip t;exit 0;\n'
+    )
+    out = subprocess.run(
+        [str(q_interpreter(os.environ)), str(ledger)], stdin=subprocess.DEVNULL,
+        capture_output=True, text=True, timeout=60, check=False,
+    )  # fmt: skip
+    assert out.stdout.strip().endswith(",2026.01.03"), out.stdout

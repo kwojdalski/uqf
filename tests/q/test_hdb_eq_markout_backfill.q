@@ -184,6 +184,31 @@
     r:.qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qt.qpipe.job.hdb_eq_markout_backfill.extra[]};
     .qunit.assertFalse[`MSFT in distinct (r`market_data)`sym;"a symbol no execution trades"]};
 
+/ A META sell 10s before the close and the given venue spelling; the books are XNAS's, one at 20:59:57, between the fill's +5s and the close.
+.qt.qpipe.job.hdb_eq_markout_backfill.close_query:{[v]
+    `executions set ([] date:enlist 2026.02.25; source_time:enlist 2026.02.25D20:59:50; venue:enlist v; sym:enlist `META;
+        side:enlist -1; size:enlist 10f; price:enlist 643.25; fill_id:enlist "c1"; clock:enlist `venue);
+    `market_data set .qt.support.stand_in_market_data ([] source_time:2026.02.25D20:59:49 2026.02.25D20:59:57 2026.02.25D21:00:10; market:3#`equity;
+        sym:3#`META; venue:3#`XNAS; bid:642.75 640.25 630.75; ask:643.25 640.75 631.25; clock:3#`venue);
+    .qpipe.source.hdb_eq_markouts.query[.qt.qpipe.job.hdb_eq_markout_backfill.hdb;2026.02.25D20:00:00;2026.02.25D21:00:00]}
+
+/ the twin probes the close as well as t0+h, so a capped horizon is priced on the book at the close, as the live job prices it
+.qt.qpipe.job.hdb_eq_markout_backfill.test_a_horizon_past_the_close_is_priced_on_the_book_at_the_close_as_the_live_job_does:{[t]
+    r:.qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qt.qpipe.job.hdb_eq_markout_backfill.close_query `XNAS};
+    twin:.qt.qpipe.job.hdb_eq_markout_backfill.scored r;
+    live:.qetl.transform.apply[`eq_markout_score;r];
+    .qunit.assertEquals[delete time from twin;live;"the twin's rows are the live job's"];
+    .qunit.assertEquals[exec distinct ref_t1 from twin where kind=`total,horizon>0D00:00:05;enlist 640.5;"+30s and +1min are read at the close: the 20:59:57 mid, not the 20:59:49 one"]};
+
+/ market_of is case-insensitive, so a fill on `xnas is an equity fill and the twin reads it
+.qt.qpipe.job.hdb_eq_markout_backfill.test_a_fill_on_a_lower_case_equity_venue_is_read:{[t]
+    r:.qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qt.qpipe.job.hdb_eq_markout_backfill.close_query `xnas};
+    .qunit.assertEquals[(r`executions)`fill_id;enlist "c1";"the lower-case venue is the equity venue"];
+    f:{`executions set update venue:`xnas from get `executions; .qpipe.source.hdb_eq_markouts.complete_through[.qt.qpipe.job.hdb_eq_markout_backfill.hdb]};
+    `.qt.qpipe.job.hdb_eq_markout_backfill.lc set f;
+    c:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qt.qpipe.job.hdb_eq_markout_backfill.lc[]}};
+    .qunit.assertEquals[c;2026.02.25D21:00:20-0D00:01:00;"complete_through counts the xnas fills too: the books bound it, not -0Wp for want of an equity fill"]};
+
 / One AAPL buy at 15:00:03 and the books given: the stand-in HDB's two tables, then the query over 15:00 to 16:00.
 .qt.qpipe.job.hdb_eq_markout_backfill.early_query:{[times]
     `executions set ([] date:enlist 2026.02.25; source_time:enlist 2026.02.25D15:00:03; venue:enlist `XNAS; sym:enlist `AAPL;
