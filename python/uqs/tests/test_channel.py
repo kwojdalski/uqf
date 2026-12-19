@@ -216,3 +216,17 @@ def test_the_subscriber_puts_each_publication_on_the_queue():
     assert out.get(timeout=2)[:2] == ("up", "rdb1")
     assert out.get(timeout=2) == ("msg", "rdb1", msg)
     stop.set()
+
+
+def test_a_channel_filter_keeps_q_errors_beside_the_record_they_follow(tmp_path):
+    """logs.md: a line that is not a record is shown beside the record before it - with
+    --channel too, not only --level; the continuation of a record off the channel goes with it."""
+    log = tmp_path / "out_rdb1.log"
+    log.write_text(
+        "2026.12.19D10:00:00.000|h|rdb|rdb1|ERROR|source|on_batch failed\n"
+        "'type\n  [0] caret ^\n"
+        "2026.12.19D10:00:01.000|h|rdb|rdb1|ERROR|storage|other failure\n"
+        "'oops\n"
+    )
+    got = stack_logs._recent_records([log], 20, None, ("source",))
+    assert [r["message"] for r in got] == ["on_batch failed", "'type", "  [0] caret ^"]
