@@ -542,6 +542,7 @@
 / @eg .qf.mkt.cross_book_at[`sym`time xasc quotes;`AUDPLN;.z.p;1000000 3000000;`bid`ask`mid]
 / @eg .qf.mkt.cross_book_at[`sym`time xasc quotes;`EURUSD;.z.p;enlist 1000000;enlist `mid]  -> EURUSD is quoted directly in this quotes table, so no chaining is needed
 .qf.mkt.cross_book_at:{[quotes;sym;as_of;sizes;book_sides]
+    quotes:$[.Q.qt quotes;0!quotes;quotes];  / a keyed table read as its rows
     path:.qf.mkt.cross_path[`cross_book_at;quotes;sym];
     .qf.mkt.price_leg_books[`cross_book_at;.qf.px.normalize_ccy_pair sym;path;.qf.mkt.leg_book_as_of[quotes;;as_of] each path;sizes;book_sides]};
 
@@ -648,6 +649,7 @@
 / @param who the public caller's name, for the refusals
 / @private
 .qf.mkt.cross_ref_prices_for:{[who;quotes;sym;times;ref_size;max_age]
+    quotes:$[.Q.qt quotes;0!quotes;quotes];  / a keyed table read as its rows
     .qf.mkt.cross_ref_prices_on_path[who;quotes;.qf.px.normalize_ccy_pair sym;.qf.mkt.cross_path[who;quotes;sym];times,();ref_size;max_age]}
 
 / Private: true if sweeping `size` on `book_side` over already-fetched leg
@@ -707,6 +709,7 @@
         '"cross_size_at_price: price_limit must be a number, got ",.Q.s1 price_limit];
     / the order check, the chain and the legs' books are the same for every
     / probe: found once, not per probe (#3102 item 28)
+    quotes:$[.Q.qt quotes;0!quotes;quotes];  / a keyed table read as its rows
     path:.qf.mkt.cross_path[`cross_size_at_price;quotes;sym];
     cross_sym:.qf.px.normalize_ccy_pair sym;
     books:.qf.mkt.leg_book_as_of[quotes;;as_of] each path;

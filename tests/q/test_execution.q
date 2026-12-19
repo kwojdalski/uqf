@@ -837,3 +837,31 @@
     .qunit.assertThrows[rej;neg 0D01;"reject_ratio_by: bucket_size must be positive";"the reject mirror: negative"];
     .qunit.assertThrows[hit;1j;"hit_ratio_by: bucket_size must be a timespan*";"not a timespan"];
     .qunit.assertEquals[count hit 0Nn;1;"a null bucket_size still means no bucketing"]};
+
+/ A 32-bit int size sums past 2^31: vwap and the hit ratio read it as float (#3634 r3b).
+.qt.qf.exec.execution.test_vwap_and_amount_ratios_do_not_overflow_on_int_sizes:{[t]
+    .qunit.assertEquals[.qf.exec.vwap[1.1 1.1;2#1500000000i];1.1;"int sizes sum as float"];
+    .qunit.assertEquals[(.qf.exec.vwap_expanding[1.1 1.1;2#1500000000i]) 1;1.1;"expanding too"];
+    rq:([] time:2026.01.05D10:00:00+0D00:00:01*til 4; sym:`EURUSD; hit:1010b; size:4#1500000000i);
+    r:.qf.exec.hit_ratio_by[rq;2026.01.05D00:00:00.000000000;2026.01.06D00:00:00.000000000;0Nn;();`amount];
+    .qunit.assertEquals[r`hit_ratio;enlist 0.5;"half the size hit"]};
+
+/ A range_from/range_to column must not shadow the window parameters (#3200 shape).
+.qt.qf.exec.execution.test_window_ignores_range_columns_in_requests:{[t]
+    rq:([] time:2026.01.05D10:00:00+0D00:00:01*til 4; sym:`EURUSD; hit:1100b; reject:0011b; size:4#1e6; range_to:4#2026.01.06D00:00:00.000000000);
+    a:2026.01.05D00:00:00.000000000; b:2026.01.05D10:00:02.000000000;
+    .qunit.assertEquals[(.qf.exec.hit_ratio_by[rq;a;b;0Nn;();`count])`hit_ratio;enlist 1f;"only the first two requests are in the window"];
+    .qunit.assertEquals[(.qf.exec.reject_ratio_by[rq;a;b;0Nn;();`count])`reject_ratio;enlist 0f;"reject mirror"]};
+
+.qt.qf.exec.execution.test_ratio_by_refuses_a_group_column_named_like_an_output:{[t]
+    rq:([] time:2026.01.05D10:00:00+0D00:00:01*til 4; sym:`EURUSD; hit:1010b; reject:0101b; size:4#1e6);
+    a:2026.01.05D00:00:00.000000000; b:2026.01.06D00:00:00.000000000;
+    .qunit.assertThrows[.qf.exec.hit_ratio_by[rq;a;b;0D00:00:02;;`count];`time;"*group column(s) time would collide*";"time group with a bucket"];
+    .qunit.assertThrows[.qf.exec.reject_ratio_by[update reject_ratio:`a from rq;a;b;0Nn;;`count];`reject_ratio;"*group column(s) reject_ratio would collide*";"output name"];
+    .qunit.assertEquals[count .qf.exec.hit_ratio_by[rq;a;b;0Nn;`sym`sym;`count];1;"a repeated group column is read once"]};
+
+.qt.qf.exec.execution.test_ratio_by_reads_a_keyed_requests_table:{[t]
+    rq:([] time:2026.01.05D10:00:00+0D00:00:01*til 4; sym:`EURUSD; hit:1010b; reject:0101b; size:4#1e6; rid:til 4);
+    a:2026.01.05D00:00:00.000000000; b:2026.01.06D00:00:00.000000000;
+    .qunit.assertEquals[.qf.exec.hit_ratio_by[`rid xkey rq;a;b;0Nn;();`count];.qf.exec.hit_ratio_by[rq;a;b;0Nn;();`count];"keyed = unkeyed"];
+    .qunit.assertEquals[.qf.exec.reject_ratio_by[`rid xkey rq;a;b;0Nn;();`count];.qf.exec.reject_ratio_by[rq;a;b;0Nn;();`count];"keyed = unkeyed, reject"]};
