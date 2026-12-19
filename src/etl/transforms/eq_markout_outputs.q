@@ -172,15 +172,15 @@
 / @eg .qpipe.transform.eq_markout_outputs.available[.qpipe.transform.markout_core.validate[.qpipe.transform.eq_domain.domain;.qpipe.transform.eq_markout_outputs.job_spec];([] sym:enlist `AAPL; t0:enlist 2035.03.12D13:30:01; t1:enlist 2035.03.12D13:30:06)]  ->  enlist 1b
 .qpipe.transform.eq_markout_outputs.available:{[spec;fr]
     hi_t:max (fr`t0)|fr`t1;
-    hi_d:`date$hi_t;
-    hz:.qpipe.transform.eq_markout_outputs.calendar_horizon;
-    if[(not null hi_t) and hi_d>hz;
-        '"eq_markout_outputs: a fill at ",string[hi_t]," is past the session calendar horizon ",string[hz],": scoring it would mark it unavailable for want of a calendar"];
     lo_t:min (fr`t0)&fr`t1;
-    lo_d:`date$lo_t;
+    hz:.qpipe.transform.eq_markout_outputs.calendar_horizon;
     fl:.qpipe.transform.eq_markout_outputs.calendar_floor;
-    if[(not null lo_t) and lo_d<fl;
-        '"eq_markout_outputs: a fill at ",string[lo_t]," is before the session calendar floor ",string[fl],": scoring it would mark it unavailable for want of a calendar"];
+    / the message names the fill's own time (t0), not the instant its horizon reaches
+    bad:where (`date$(fr`t0)|fr`t1)>hz;
+    if[count bad; '"eq_markout_outputs: a fill at ",string[(fr`t0) first bad]," is past the session calendar horizon ",string[hz],": scoring it would mark it unavailable for want of a calendar"];
+    lo:(fr`t0)&fr`t1;
+    bad:where (not null lo) and (`date$lo)<fl;
+    if[count bad; '"eq_markout_outputs: a fill at ",string[(fr`t0) first bad]," is before the session calendar floor ",string[fl],": scoring it would mark it unavailable for want of a calendar"];
     .qpipe.transform.eq_domain.available[@[spec;`sessions;:;.qpipe.transform.eq_markout_outputs.sessions_over[spec;lo_t;hi_t]];fr]}
 
 / Private: the declared sessions with the calendar extended over [lo_t; hi_t] as `available` describes, cut to those that
@@ -295,10 +295,12 @@
 .qpipe.transform.eq_markout_outputs.keep:{[x]
     dom:.qpipe.transform.eq_domain.domain;
     spec:.qpipe.transform.markout_core.validate[dom;.qpipe.transform.eq_markout_outputs.job_spec];
-    / a fill outside the session calendar's floor and horizon makes `available` throw - q's zero timestamp, a
+    hs:.qpipe.transform.markout_core.horizons_of spec;
+    / a fill outside the session calendar's floor and horizon makes `available` throw (t0 or any horizon's t1; `keep` agrees with it) - q's zero timestamp, a
     / venue stamp lost on the way, among them - so it is never queued (#3149)
     if[`fill_id in cols x; :(null .qpipe.transform.markout_core.why[dom;spec;x]) and .qetl.venue.in_market[`equity;x`venue] and
-        (`date$x`source_time) within (.qpipe.transform.eq_markout_outputs.calendar_floor;.qpipe.transform.eq_markout_outputs.calendar_horizon)];
+        ((`date$(x`source_time)&(x`source_time)+min hs) >= .qpipe.transform.eq_markout_outputs.calendar_floor) and
+        ((`date$(x`source_time)|(x`source_time)+max hs) <= .qpipe.transform.eq_markout_outputs.calendar_horizon)];
     .qetl.venue.in_market[`equity;x`venue]}
 
 / Each pending fill's legs: the reference keys readiness waits on - its symbol, and the

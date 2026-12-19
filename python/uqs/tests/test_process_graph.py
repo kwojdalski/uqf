@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from textual.widgets import Tree
+from textual.widgets import Static, Tree
 from typer.testing import CliRunner
 
 from uqs import cli
@@ -183,6 +183,20 @@ def test_ctrl_t_turns_the_tree_upstream():
 def test_enter_returns_the_highlighted_process():
     chosen, _ = drive(["down", "enter"])
     assert chosen == "a"
+
+
+def test_the_count_leaves_external_pseudo_nodes_out():
+    edges = [Edge("(t: external)", "a", ("t",))]
+    app = browser(["a", "(t: external)"], edges, {}, {}, "downstream", None)
+
+    async def run() -> str:
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            text = str(app.query_one("#count", Static).render())
+            await pilot.press("escape")
+            return text
+
+    assert "1 process(es)" in asyncio.run(run())
 
 
 def test_enter_on_an_external_source_pseudo_node_picks_nothing():

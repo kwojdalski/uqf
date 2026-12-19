@@ -691,6 +691,17 @@
     old:update source_time:2026.09.17D10:00:00 from e;
     .qunit.assertEquals[.qpipe.transform.markout_core.unmet[d;sp;old;rate,bk[2026.09.17D09:40:00;`$"BTC-USDT";`a;`venue;99f;101f]];();"past the grace a quiet pair is not held"]};
 
+/ #3573: a horizon the domain caps (an equity session's close) is needed only at the cap, so a recent window whose books reach the cap is ready
+.qt.qpipe.transform.markout_core.test_lagging_judges_the_books_at_the_domains_cap_not_the_uncapped_horizon:{[tc]
+    bk:.qt.qpipe.transform.markout_core.bk;
+    d:.qt.qpipe.transform.markout_core.usdt_domain[]; sp:.qt.qpipe.transform.markout_core.usdt_spec[];
+    t0:.z.p-0D00:30:00;
+    e:update source_time:t0 from .qt.qpipe.transform.markout_core.usdt_fill[];
+    m:bk[t0+0D00:00:10;`USDTUSD;`a;`venue;1f;1f],bk[t0;`$"BTC-USDT";`a;`venue;99f;101f];
+    .qunit.assertEquals[count .qpipe.transform.markout_routes.lagging[d;sp;e;m];1;"uncapped: the book at t0 is short of the 10s horizon, the window is held"];
+    capped:d,enlist[`cap]!enlist {[spec;fr] fr`t0};
+    .qunit.assertEquals[.qpipe.transform.markout_routes.lagging[capped;sp;e;m];();"capped at t0: the book at t0 covers it, the window is ready"]};
+
 .qt.qpipe.transform.markout_core.test_resolve_at_keys_each_pair_by_the_pair_not_a_joined_string:{[tc]
     d:`resolve`resolve_at`convert`keys!(
         {[spec;syms] ([] sym:syms; ok:(count syms)#1b; quote_ccy:(count syms)#`USD; legs:enlist each syms; invert:(count syms)#enlist enlist 0b)};
