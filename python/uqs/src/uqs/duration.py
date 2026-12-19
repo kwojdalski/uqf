@@ -29,9 +29,23 @@ _DURATION = re.compile(r"([0-9]+(?:\.[0-9]+)?)(ms|s|m|h|d)?")
 _NS = {"ms": 10**6, "s": 10**9, "m": 60 * 10**9, "h": 3600 * 10**9, "d": 86_400 * 10**9}
 
 
+#: The longest span (about 292 years, q's largest timespan): past it a subprocess timeout, an
+#: ssh option or a q timestamp overflows, with a traceback and no JSON (#3637).
+MAX_NS = 2**63 - 1
+_MAX_SECONDS = MAX_NS // 10**9
+
+
 class DurationError(ValueError):
     """A value that is no DURATION; its message says what one is. A caller
     names the option or key it came from."""
+
+
+class DurationTooLong(DurationError):
+    """A well-formed DURATION longer than MAX_NS."""
+
+
+def _too_long(value: str | float) -> DurationTooLong:
+    return DurationTooLong(f"{value!r} is longer than the {_MAX_SECONDS} seconds a duration may be")
 
 
 def nanoseconds(value: str | float) -> int:
@@ -58,6 +72,8 @@ def nanoseconds(value: str | float) -> int:
         ns = amount * _NS[unit]
     if ns != ns.to_integral_value():
         raise DurationError(f"{value!r} is finer than a nanosecond")
+    if ns > MAX_NS:
+        raise _too_long(value)
     return int(ns)
 
 
@@ -68,6 +84,8 @@ def seconds(value: str | float) -> float:
     if isinstance(value, int | float) and not isinstance(value, bool):
         if not math.isfinite(value):
             raise DurationError(f"{value!r}: a duration is {FORMS}")
+        if abs(value) > _MAX_SECONDS:
+            raise _too_long(value)
         return float(value)
     return nanoseconds(value) / 10**9
 
@@ -78,5 +96,7 @@ def whole_seconds(value: str | float) -> int:
     if isinstance(value, str):
         return -(-nanoseconds(value) // _NS["s"])
     if type(value) is int:
+        if abs(value) > _MAX_SECONDS:
+            raise _too_long(value)
         return value
     return math.ceil(seconds(value))

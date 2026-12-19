@@ -680,3 +680,11 @@ def test_a_torn_last_log_line_is_skipped_and_dropped_by_the_next_append(declared
     assert len(target_changelog.read_log(ROOT)) == 1
     target_changes.set_keys(ROOT, "uat", {"dest": "/srv/new"}, "uqs target set uat")
     assert len(target_changelog.read_log(ROOT)) == 2
+
+
+def test_a_connect_timeout_past_the_largest_duration_is_refused_at_set_time(declared):
+    with pytest.raises(DeployError, match="99999999999999d"):
+        target_changes.set_keys(
+            ROOT, "prod", {"connect_timeout": "99999999999999d"}, "uqs target set prod"
+        )
+    assert declared.read_text() == HAND_WRITTEN

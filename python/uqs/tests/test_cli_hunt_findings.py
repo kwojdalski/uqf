@@ -81,3 +81,19 @@ def test_deploy_check_refuses_a_base_port_outside_the_tcp_range():
         cli.app, ["deploy", "check", "--profile", "essential", "--base-port", "0"]
     )
     assert result.exit_code == 2
+
+
+@pytest.mark.parametrize(
+    ("argv", "typed"),
+    [
+        (["status", "--timeout", "99999999999999d"], "99999999999999d"),
+        (["data", "sample", "--days", "99999999"], "99999999"),
+        (["job", "gaps", "fx_feed", "--last", "99999999999999d"], "99999999999999d"),
+    ],
+)
+def test_an_absurd_duration_or_day_count_is_refused_at_parse_time_naming_it(argv, typed):
+    from uqs import cli
+
+    result = runner.invoke(cli.app, argv)
+    assert result.exit_code == 2
+    assert typed in result.output
