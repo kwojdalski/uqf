@@ -57,6 +57,10 @@ def test_everything_is_routed_but_a_gateway_call_or_a_system_command(expr, sent)
         "`trade insert (`X;1f)",
         "upsert[`trade;([] sym:`X)]",
         "`trade set 0#trade",
+        # a file handle or a parenthesised name changes the table just the same
+        "`:db/trade/ upsert ([] a:1 2)",
+        "`:/hdb/2026.01.01/trade/ set t",
+        "(`trade) upsert x",
         "![`trade;();0b;`sym]",
         "@[`trade;`price;0f*]",
         ".[`trade;(::;`price);0f*]",

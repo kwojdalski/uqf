@@ -56,7 +56,8 @@ _AS_TYPED = re.compile(r"^\s*(\.gw\.|\\)")
 #: not a sandbox: q can build any of these at run time (`value "..."`).
 _IN_PLACE = re.compile(
     r"(?<![\w.])(?:update|delete)\b[^;]*?\bfrom\s*`"
-    r"|`[\w.]+\s*(?:upsert|insert|set)\b"
+    r"|`[\w.:/]+\s*(?:upsert|insert|set)\b"  # a name or a file handle (`:db/trade/)
+    r"|\(\s*`[\w.:/]+\s*\)\s*(?:upsert|insert|set)\b"
     r"|(?<![\w.])(?:upsert|insert|set)\s*\[\s*`"
     r"|(?:!|@|(?<![\w.])\.)\[\s*`",
 )
