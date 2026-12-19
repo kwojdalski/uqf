@@ -15,21 +15,65 @@
 / The users holding these roles, and their passwords, are
 / gateway_users.csv beside this file.
 
+\d .pm
+
+/ The comparison operators getdata's filters carry as values, (=;`EURUSD): the only
+/ functions an argument may hold. Each only compares what it is given.
+filterops:(=;<>;<;<=;>;>=;in;within;like;not)
+
+/ Private: is v plain data - no function and no file symbol anywhere in it?
+/ (the check .qetl.io.remote.plain makes; the gateway has no src/etl.) A filter
+/ operator counts as data.
+plaindata:{[v]
+    t:type v;
+    $[t within 100 112h; any v~/:filterops;
+      t in -11 11h; not any ":"=first each string (),v;
+      0h=t; all .z.s each v;
+      98h=t; .z.s value flip v;
+      99h=t; (.z.s key v) and .z.s value v;
+      1b]}
+
+/ The paramcheck of every ordinary grant: the arguments are data. TorQ's
+/ checks ran `{1b}` here, and a function value among the arguments of a
+/ granted call is more than data: a string query is `value`d whole after only
+/ its head is checked, so the lambda ran as the caller (#1).
+/ @param d the call's parameters, name!argument; pdict adds the function itself under a null key
+plainargs:{[d] plaindata (enlist`)_d}
+
+/ A string query is evaluated whole after TorQ checks only its head, so what
+/ an ordinary caller may put in its arguments is constants - as parse gives
+/ them: no function, no variable reference (a bare symbol), no general list (a
+/ call or a mixed-list literal). The frontend never sends a string: it sends
+/ the name and the arguments as values, which are not evaluated.
+/ @param a the parse tree's arguments
+constargs:{[a] $[0h=type a; all .z.s each a; (-11h=type a) or 99h=type a; 0b; plaindata a]}
+
+/ A caller without the wildcard grant sends no string query whose arguments
+/ are more than constants.
+requ:{[f;u;q]
+    if[enabled and (10h=type q) and not fchk[u;ALL;()];
+        t:parse q;
+        if[(-11h=type first t) and not all constargs each 1_t;
+            '"pm: a string query for this role carries constants only, no expression"]];
+    f[u;q]}[requ]
+
+\d .
+
 / Reads the exposed tables through getdata, under their table policy.
 .pm.addrole[`analyst;"reads exposed tables through .dataaccess.getdata, under querypolicy.csv"]
-.pm.grantfunction[`.dataaccess.getdata;`analyst;{1b}]
-.pm.grantfunction[`.checkinputs.querypolicyfor;`analyst;{1b}]
+.pm.grantfunction[`.dataaccess.getdata;`analyst;.pm.plainargs]
+.pm.grantfunction[`.checkinputs.querypolicyfor;`analyst;.pm.plainargs]
 
 / The same entry points; querypolicy.csv gives this role longer ranges and
 / larger results on some tables.
 .pm.addrole[`quant;"as analyst, with the role exceptions in querypolicy.csv"]
-.pm.grantfunction[`.dataaccess.getdata;`quant;{1b}]
-.pm.grantfunction[`.checkinputs.querypolicyfor;`quant;{1b}]
+.pm.grantfunction[`.dataaccess.getdata;`quant;.pm.plainargs]
+.pm.grantfunction[`.checkinputs.querypolicyfor;`quant;.pm.plainargs]
 
 / The frontend's login for reading tables (#889). It may browse - read one
 / table under its query policy, through .uqf.browse (scripts/torqcode/gateway/
 / browse.q) - and see that policy, and nothing else: not getdata's raw
 / parameters, not .gw.syncexec, not a lambda.
 .pm.addrole[`browser;"the frontend's table reads, through .uqf.browse, under querypolicy.csv"]
-.pm.grantfunction[`.uqf.browse;`browser;{1b}]
-.pm.grantfunction[`.checkinputs.querypolicyfor;`browser;{1b}]
+.pm.grantfunction[`.uqf.browse;`browser;.pm.plainargs]
+.pm.grantfunction[`.checkinputs.querypolicyfor;`browser;.pm.plainargs]

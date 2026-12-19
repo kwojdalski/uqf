@@ -584,3 +584,8 @@
     .qunit.assertThrows[.qf.exec.position[lots;];();"position: group_cols without sym would add*";"an empty group_cols is one book, and this one holds two pairs"];
     one:.qf.exec.position[lots where lots[`sym]=`EURUSD;()];
     .qunit.assertEquals[first one`qty;1000000f;"one pair under an empty group_cols is one book"]};
+
+.qt.qf.exec.allocation.test_a_null_time_trade_is_refused:{[t]
+    tr:([] time:2026.01.01D09:00:00.000000000 0Np; sym:2#`EURUSD; side:1 -1; size:2#1000000f; price:1.0 2.0);
+    .qunit.assertThrows[.qf.exec.allocate[;`fifo];tr;"*null or infinite time*";"null time"];
+    .qunit.assertThrows[.qf.exec.allocate[;`fifo];update time:0Wp from tr;"*null or infinite time*";"infinite time"]};

@@ -30,7 +30,7 @@
     kids:select from latest where 0<count each parent_id;
     if[0=count kids;
         :flip .qf.exec.parent_rollup_cols!(();`long$();`long$();`long$();`long$();`long$();`long$();`long$();`float$();`float$();`float$();`timestamp$();`timestamp$())];
-    kids:update pid:`$parent_id from kids;
+    kids:update pid:`$parent_id, order_qty:"f"$order_qty, filled_qty:"f"$filled_qty from kids;  / float: int quantities overflow their sums
     r:0!select parent_id:first parent_id, n_orders:count i, n_filled:sum `long$final_status=`filled, n_canceled:sum `long$final_status=`canceled,
         n_rejected:sum `long$final_status=`rejected, n_expired:sum `long$final_status=`expired, n_open:sum `long$final_status=`open, n_fills:sum n_fills,
         order_qty:sum order_qty, filled_qty:sum filled_qty, vwap:(filled_qty wavg avg_px;0n) any (filled_qty>0)&null avg_px, first_created:min created_time, last_done:max done_time by pid from kids;

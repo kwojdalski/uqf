@@ -1140,3 +1140,24 @@
     .qunit.assertEquals[(first r`bid;first r`ask);62000 62010f;"a 0 ask and a -1 bid on the other venue are no price"];
     e:.qf.mkt.best_across_venues[([] time:enlist 2026.09.17D10:00:00; sym:enlist `BTC; venue:enlist `a; bid:enlist -1f; ask:enlist 0f);tg;0Nn];
     .qunit.assertTrue[(null first e`bid) and (null first e`ask) and null first e`mid;"a lone empty book prices nothing"]};
+
+/ --- r3b: int ladders and keyed inputs -----------------------------------
+
+.qt.qf.mkt.microstructure.test_book_slope_sums_an_int_ladder_without_overflow:{[t]
+    p:enlist 1.1 1.0 0.9;
+    .qunit.assertEquals[.qf.mkt.book_slope[p;enlist 3#1500000000i];.qf.mkt.book_slope[p;enlist 3#1500000000f];"int ladder = float ladder"]};
+
+.qt.qf.mkt.microstructure.test_keyed_depth_quotes_read_as_their_rows:{[t]
+    n:4;
+    q:([] time:2026.01.05D10:00:00.000000000+0D00:00:01*til n; sym:`EURUSD; bid_prices:n#enlist 1.1 1.09; bid_sizes:n#enlist 1e6 1e6; ask_prices:n#enlist 1.11 1.12; ask_sizes:n#enlist 1e6 1e6; qid:til n);
+    k:`qid xkey q;
+    .qunit.assertEquals[.qf.mkt.ofi[k;`EURUSD];.qf.mkt.ofi[q;`EURUSD];"quotes_for_sym"];
+    .qunit.assertEquals[.qf.mkt.cross_book_at[k;`EURUSD;2026.01.05D11:00:00.000000000;enlist 1e6;enlist `mid];.qf.mkt.cross_book_at[q;`EURUSD;2026.01.05D11:00:00.000000000;enlist 1e6;enlist `mid];"cross_book_at"];
+    s0:.qf.mkt.stream_init[`ofi;::];
+    f:{[s;x] (.qf.mkt.stream_update[s;enlist[`quotes]!enlist x;::])`quotes};
+    .qunit.assertEquals[f[s0;k];f[s0;q];"stream_update"]};
+
+.qt.qf.mkt.microstructure.test_best_across_venues_reads_a_keyed_tob:{[t]
+    tob:([] time:2#2026.09.17D10:00:00.000000000; sym:2#`BTC; venue:`a`b; bid:62000 62004f; ask:62010 62008f);
+    tg:([] sym:enlist `BTC; time:enlist 2026.09.17D10:00:01.000000000);
+    .qunit.assertEquals[.qf.mkt.best_across_venues[`sym`venue`time xkey tob;tg;0D00:00:05];.qf.mkt.best_across_venues[tob;tg;0D00:00:05];"keyed tob"]};

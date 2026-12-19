@@ -133,6 +133,32 @@
     if[n_bad:sum not $[(abs type sides) in 5 6 7 8 9h; (sides=1) or sides=-1; (count sides)#0b];
         '(string fn_name),": side must be 1 or -1, got ",string[n_bad]," other"]}
 
+/ Private: refuse a group column that would collide with a column the result
+/ carries, which gave the result two columns of one name (fill_probability_by
+/ refuses the same way, by name).
+/ @param fn_name symbol naming the CALLING function, for the message
+/ @param group_cols the caller's group columns
+/ @param outputs the result column names a group column may not take
+/ @return generic null when none collides
+/ @throws error naming the caller and the clashing column(s)
+/ @private
+.qf.util.require_group_clash:{[fn_name;group_cols;outputs]
+    clash:distinct (),group_cols where (),group_cols in outputs;
+    if[count clash;
+        '(string fn_name),": group column(s) ",(", " sv string clash)," would collide with an output column of the same name"]}
+
+/ Private: refuse a null or infinite time. A null stamp sorts below every real
+/ one, so a fill or print carrying it was folded or matched FIRST, ahead of its
+/ true place in time (the null-size/side/price refusals already cover the rest of a fill).
+/ @param fn_name symbol naming the CALLING function, for the message
+/ @param times a timestamp atom or vector
+/ @return generic null when every time is finite
+/ @throws error naming the caller and how many times are null or infinite
+/ @private
+.qf.util.require_times:{[fn_name;times]
+    if[n_bad:sum (null times) or 0W=abs "j"$times;
+        '(string fn_name),": ",string[n_bad]," row(s) with a null or infinite time - it sorts out of place and reads as the earliest or latest event"]}
+
 / Refuse a negative year fraction (null passes through to a null result).
 / The one refusal for a `t` parameter, so a negative t reads the same
 / wherever it lands: options.q's d1_d2 used to be the only check, and the
@@ -240,20 +266,21 @@
     if[not .qf.util.is_whole[v;least]; '(string[family],"_",string[name],": param ",string[k]," must be a whole number, at least ",string least)];
     v};
 
-/ A param that must be a positive timespan, finite unless it is max_age (0Wn: no limit).
+/ A param that must be a positive timespan, finite unless it is max_age, or a benchmark's window or open_within (0Wn: no limit).
 / @param family the family prefix
 / @param name the measure, without the family prefix
 / @param q its merged params
 / @param k the param
 / @return the value
-/ @throws error when the param is not a positive timespan, or is 0Wn and not max_age
+/ @throws error when the param is not a positive timespan, or is 0Wn where that is not no limit
 / @eg .qf.util.param_span[`vol;`volvol;enlist[`sub]!enlist 0D00:00:10;`sub]  -> 0D00:00:10.000000000
 .qf.util.param_span:{[family;name;q;k]
     v:q k;
     ok:$[-16h=type v; v>0D; 0b];
     if[not ok; '(string[family],"_",string[name],": param ",string[k]," must be a positive timespan")];
-    / an infinite step, window or horizon reads as no data, not as a refusal; only max_age takes 0Wn, for no limit
-    if[(v=0Wn) and not k=`max_age; '(string[family],"_",string[name],": param ",string[k]," must be finite")];
+    / an infinite step or horizon reads as no data, not as a refusal; max_age takes 0Wn, for no limit, and so do a
+    / benchmark's window and open_within (a peer flow over the whole tape, an open however late)
+    if[(v=0Wn) and not (k=`max_age) or (family=`bench) and k in `window`open_within; '(string[family],"_",string[name],": param ",string[k]," must be finite")];
     v};
 
 / A param that must be one symbol of a closed list.

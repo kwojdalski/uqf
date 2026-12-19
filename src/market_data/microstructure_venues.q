@@ -101,7 +101,7 @@
     / nothing to price, or nothing to price from: no aj (PeachQ refuses one
     / with no targets against a non-empty book - #990)
     if[(0=count tob) or 0=count targets; :([] bid:(count targets)#0n; ask:(count targets)#0n; mid:(count targets)#0n)];
-    tob:`sym`time xasc tob;
+    tob:`sym`time xasc $[.Q.qt tob;0!tob;tob];
     per_venue:{[tob;targets;max_age;v]
         j:aj[`sym`time;targets;select sym, time, bid, ask, quoted:time from tob where venue=v];
         live:.qf.mkt.fresh[j`quoted;j`time;max_age];
