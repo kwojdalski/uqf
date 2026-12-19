@@ -23,7 +23,7 @@ from uqs.cli.common.concepts import attach_opt, limit_opt
 from uqs.cli.common.json_out import emit, json_opt, utc_times
 from uqs.cli.common.pipelines import needs_pipelines
 from uqs.cli.common.range_options import DateOpt, LastOpt, RangeFromOpt, RangeToOpt
-from uqs.cli.common.safety import ChangesState, ReadOnly, dry_run_note
+from uqs.cli.common.safety import ChangesState, ReadOnly, dry_run_note, nothing_to_do_note
 from uqs.cli.common.shared import (
     JOB_OPERATIONS_PANEL,
     ExportOpt,
@@ -244,10 +244,10 @@ def upgrade(
     if absent:
         console.print("no run ledger here yet - nothing to upgrade", markup=False)
         if dry_run:
-            console.print(dry_run_note())
+            console.print(nothing_to_do_note())
     elif dry_run:
         console.print(f"would upgrade {upgraded} run(s)", markup=False)
-        console.print(dry_run_note())
+        console.print(dry_run_note() if upgraded else nothing_to_do_note())
     elif upgraded:
         console.print(f"upgraded {upgraded} run(s) - the ledger is current", markup=False)
     else:
