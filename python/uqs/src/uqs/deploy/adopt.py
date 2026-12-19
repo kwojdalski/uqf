@@ -46,6 +46,7 @@ from datetime import UTC, datetime
 from uqs.deploy import launch
 from uqs.deploy.control import Remote, Runner, refuse_unreached
 from uqs.deploy.lock import record
+from uqs.deploy.lock_scripts import RELEASE
 from uqs.deploy.remote import diagnostic
 from uqs.paths import UqsError
 
@@ -299,8 +300,10 @@ def locked(dest: str, owner: str, body: str) -> str:
         f"mkdir -p {q(dest)} || exit 1; mkdir {q(lock)} 2>/dev/null || "
         f"{{ echo uqs: another deployment holds {q(lock)}: "
         f'"$(head -n 1 {q(lock)}/owner 2>/dev/null || echo unknown)" >&2; exit 3; }}; '
-        f"trap 'rm -rf {q(lock)}' EXIT; "
-        f"printf '%s\n' {q(owner)} > {q(lock)}/owner; date +%s > {q(lock)}/heartbeat; "
+        f"{{ printf '%s\n' {q(owner)} > {q(lock)}/owner && date +%s > {q(lock)}/heartbeat; }} || "
+        f"{{ rm -rf {q(lock)}; exit 1; }}; "
+        # only while the lock is still this run's: a break may have given it away
+        f"trap {q(RELEASE.format(lock=q(lock), owner=q(owner)))} EXIT; "
         f"{body}"
     )
 

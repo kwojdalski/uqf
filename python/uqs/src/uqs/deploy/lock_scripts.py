@@ -30,17 +30,36 @@ fi
 #: Remove the lock only while its owner file's checksum is still {judged}
 #: and its last beat, on the server's clock, is still {limit}s old or more;
 #: otherwise print `kept=` and why. Nothing to say when it is already gone.
+#: It is judged where it stands, so a holder that is still beating never finds
+#: its lock gone (its BEAT or GUARD would read that as LockLost); only a lock
+#: judged stale is moved aside - one atomic step - and judged again there, so a
+#: second break cannot remove the live lock a first one has just taken.
+#: {heartbeat} is HEARTBEAT formatted with lock='"$1"'.
 BREAK = r"""
-if [ -d {lock} ]; then
+judge() {{
   {heartbeat}
-  if [ "$( {{ cksum < {lock}/owner; }} 2>/dev/null || true)" != {judged} ]; then
-    echo "kept=it changed hands since it was judged"
+  if [ "$( {{ cksum < "$1"/owner; }} 2>/dev/null || true)" != {judged} ]; then
+    echo "it changed hands since it was judged"
   else
     case "$hb" in
-      ''|*[!0-9]*) echo "kept=its age cannot be read";;
-      *) if [ $(( $(date +%s) - hb )) -lt {limit} ]; then echo "kept=it beat again"
-         else rm -rf {lock}; fi;;
+      ''|*[!0-9]*) echo "its age cannot be read";;
+      *) if [ $(( $(date +%s) - hb )) -lt {limit} ]; then echo "it beat again"; fi;;
     esac
+  fi
+}}
+if [ -d {lock} ]; then
+  keep=$(judge {lock})
+  if [ -n "$keep" ]; then echo "kept=$keep"
+  else
+    aside={lock}.broken.$$
+    if mv {lock} "$aside" 2>/dev/null; then
+      keep=$(judge "$aside")
+      if [ -z "$keep" ]; then rm -rf "$aside"
+      else
+        echo "kept=$keep"
+        if [ -e {lock} ]; then rm -rf "$aside"; else mv "$aside" {lock}; fi
+      fi
+    fi
   fi
 fi
 """
