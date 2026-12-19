@@ -88,8 +88,13 @@
     ven:.qetl.venue.venues_of `equity;
     deals:.qetl.source.ipc[h;{[ven;skew;from_ts;to_ts]
         / the last delivery of a key wins, THEN the stamp orders them: sorting first made the latest-stamped win (#3537 ETL2-1)
-        `source_time xasc (`source_time`venue`sym`side`size`price`fill_id`clock)#0!select last source_time, last side, last size, last price, last clock by venue, sym, fill_id from `executions
-            where date within (neg[skew],skew)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, venue in ven
+        / a key's last delivery is found across the read, THEN the window keeps it or not: windowing first scored a
+        / superseded delivery in the window it fell in while its correction was scored in the next
+        d:(neg[skew],skew)+`date$(from_ts;to_ts);
+        ids:distinct (select fill_id from `executions where date within d, source_time>=from_ts, source_time<to_ts, venue in ven)`fill_id;
+        r:0!select last source_time, last side, last size, last price, last clock by venue, sym, fill_id from `executions
+            where date within d, fill_id in ids, venue in ven;
+        `source_time xasc (`source_time`venue`sym`side`size`price`fill_id`clock)#r where (from_ts<=r`source_time)&r[`source_time]<to_ts
       }[ven;skew];range_from;range_to];
     if[0=count deals; :`executions`market_data!(deals;0#.qpipe.source.hdb_eq_markouts.supporting`market_data)];
     spec:.qpipe.transform.eq_markout_outputs.job_spec;

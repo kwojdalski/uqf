@@ -85,6 +85,16 @@
     delete executions from `.;
     .qunit.assertEquals[r`size;enlist 2f;"one row per fill, the one delivered last"]};
 
+/ A correction whose stamp moved into the next window: the window the original fell in kept it as its key's last
+/ delivery, so both deliveries were scored, where the live job scores only the correction.
+.qt.qetl.stranded_fills.test_a_correction_stamped_into_the_next_window_leaves_the_first_window:{[t]
+    executions::([] date:2#2026.09.17; source_time:2026.09.17D10:59:59 2026.09.17D11:00:01; venue:`a`a; sym:`EURUSD`EURUSD; side:`B`B; size:1 2f; price:1 1f; fill_id:7 7; clock:`x`x);
+    w1:.qpipe.source.hdb_fx_markouts.deals_remote[1] . 2026.09.17D10:00 2026.09.17D11:00;
+    w2:.qpipe.source.hdb_fx_markouts.deals_remote[1] . 2026.09.17D11:00 2026.09.17D12:00;
+    delete executions from `.;
+    .qunit.assertEquals[count w1;0;"the superseded delivery is not the first window's"];
+    .qunit.assertEquals[w2`size;enlist 2f;"the correction is the next window's"]};
+
 / B20: a run widened with -date_skew records it, so the re-run line reads as many days; a run that widened nothing records nothing.
 .qt.qetl.stranded_fills.test_a_widened_run_records_its_date_skew_for_the_rerun_line:{[t]
     .qunit.assertEquals[.qetl.source.skew_facts[];()!();"nothing widened, nothing recorded"];

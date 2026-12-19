@@ -67,8 +67,13 @@
     claimed:raze value .qetl.venue.closed;
     trades:.qetl.source.ipc[h;{[claimed;skew;from_ts;to_ts]
         / the last delivery of a key wins, THEN the stamp orders them: sorting first made the latest-stamped win (#3537 ETL2-1)
-        `source_time xasc (`source_time`venue`sym`side`price`size`trade_id)#0!select last source_time, last side, last price, last size by venue, sym, trade_id from `crypto_public_trades
-            where date within (neg[skew],skew)+`date$(from_ts;to_ts-1), source_time>=from_ts, source_time<to_ts, not venue in claimed
+        / a key's last delivery is found across the read, THEN the window keeps it or not: windowing first scored a
+        / superseded delivery in the window it fell in while its correction was scored in the next
+        d:(neg[skew],skew)+`date$(from_ts;to_ts-1);
+        ids:distinct (select trade_id from `crypto_public_trades where date within d, source_time>=from_ts, source_time<to_ts, not venue in claimed)`trade_id;
+        r:0!select last source_time, last side, last price, last size by venue, sym, trade_id from `crypto_public_trades
+            where date within d, trade_id in ids, not venue in claimed;
+        `source_time xasc (`source_time`venue`sym`side`price`size`trade_id)#r where (from_ts<=r`source_time)&r[`source_time]<to_ts
       }[claimed;skew];range_from;range_to];
     / not another market's trades (#2650), and none the live job would not keep
     trades:trades where .qetl.venue.in_market[`crypto;trades`venue];
