@@ -52,7 +52,7 @@
     if[0=count x; :shape];
     x:`source_time`price`size xasc x;
     b:0!select open:first price, high:max price, low:min price, close:last price,
-        volume:sum size, vwap:size wavg price, trades:count i by sym, bar_start from x;
+        volume:sum `float$size, vwap:size wavg price, trades:count i by sym, bar_start from x;
     (cols shape) xcols b}
 
 / Private: the fills that are not a redelivery of an earlier row's (venue;

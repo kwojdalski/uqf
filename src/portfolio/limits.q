@@ -240,6 +240,7 @@
 / @return a dict of `state (carry it to the next call) and `alerts (the breaches to send)
 / @eg count .qf.port.throttle[.qf.port.no_alerts[];([] sym:enlist `EURUSD; metric:enlist `base_qty; observed:enlist 2e6; cap:enlist 1e6);2026.01.01D09:00:00;0D00:05]`alerts -> 1
 .qf.port.throttle:{[state;breaches;now;period]
+    breaches:0!breaches;
     if[0=count breaches; :`state`alerts!(state;breaches)];
     scope:.qf.port.scope_cols[breaches];
     ids:.qf.port.identity ?[breaches;();0b;(scope,`metric)!scope,`metric];

@@ -724,3 +724,7 @@
         "refused as late, as a row of a window that had a bar is"];
     .qt.qetl.job.stream.bars.ns[nm;`close_ready][2026.10.10D00:00:10];
     .qunit.assertEquals[(.qt.qetl.job.stream.bars.published[])`bar_start;enlist 2026.10.09D23:58;"no day-old bar after end of day"]};
+
+.qt.qpipe.transform.exec_bars.test_int_sizes_sum_without_wrapping:{[t]
+    r:.qpipe.transform.exec_bars.bars ([] source_time:2#2026.10.09D10:00:05.000000000; sym:2#`EURUSD; size:2#1500000000i; price:1.1 1.2; bar_start:2#2026.10.09D10:00:00.000000000);
+    .qunit.assertEquals[r`volume;enlist 3e9;"two 1.5e9 int fills are 3e9"]};
