@@ -49,7 +49,7 @@
     .qf.exec.bench_finish[`mid_at_trade;t;?[mid>0f;mid;0n]]};
 
 / The session VWAP: the size-weighted average price of every public trade of the instrument in the session the trade
-/ sits in (.qf.exec.vwap over the prints with a price and a positive size, the rule of every VWAP here). A session is the calendar day,
+/ sits in (.qf.exec.vwap over the prints with a positive price and a positive size, the rule of every VWAP here). A session is the calendar day,
 / or the trading day that rolls at session_start. A hindsight benchmark - the whole session, before and after the trade
 / - unless causal, which reads only the trades before it (the VWAP so far).
 / @param t the trades judged
