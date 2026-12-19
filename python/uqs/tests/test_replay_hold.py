@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import os
 import subprocess
 from pathlib import Path
 
@@ -40,6 +41,7 @@ def steps(monkeypatch):
 
     monkeypatch.setattr(hdb_migrate, "_write_lock", lock)
     monkeypatch.setattr(alive, "running", lambda paths, base_port=None: set())
+    monkeypatch.setattr(alive, "instances", lambda paths, base_port=None: {"tpreplay1": [4242]})
     monkeypatch.setattr(
         replay_hold, "wait_until_gone", lambda paths, name, port: seen.append(("wait", name, port))
     )
@@ -58,6 +60,7 @@ def test_the_root_is_held_from_before_the_start_until_the_replay_is_gone(steps):
     assert steps == [
         ("acquire", HDB, "uqs data replay"),
         ("start", "tpreplay1", None),
+        ("handover", HDB, None),
         ("wait", "tpreplay1", 6050),
         ("release", HDB, None),
     ]
@@ -112,7 +115,7 @@ def test_a_ctrl_c_does_not_give_up_the_hold_while_the_replay_still_writes(monkey
     monkeypatch.setattr(
         runtime, "run_torq_sh", lambda paths, args, **kw: subprocess.CompletedProcess(args, 0)
     )
-    running = iter([[4242], [4242], []])
+    running = iter([[4242], [4242], [4242], []])  # the first look is the hand-over's
 
     def instances(paths, base_port):
         pids = next(running)
@@ -127,7 +130,10 @@ def test_a_ctrl_c_does_not_give_up_the_hold_while_the_replay_still_writes(monkey
     monkeypatch.setattr(replay_hold, "confirm_finished", lambda paths, name, mark, hdb=None: None)
     with pytest.raises(KeyboardInterrupt):
         replay.start(stack_paths.default_paths(), _plan())
-    assert seen == ["acquire", "running True", "running True", "running False", "release"]
+    assert seen == [
+        "acquire", "running True", "handover",
+        "running True", "running True", "running False", "release",
+    ]  # fmt: skip
     assert "tpreplay1 is still writing the HDB" in log_text()
 
 
@@ -170,7 +176,7 @@ def test_a_ctrl_c_during_the_launch_waits_for_the_replay_before_releasing(steps,
     monkeypatch.setattr(runtime, "run_torq_sh", interrupted)
     with pytest.raises(KeyboardInterrupt):
         replay.start(stack_paths.default_paths(), _plan())
-    assert [s[0] for s in steps] == ["acquire", "start", "wait", "release"]
+    assert [s[0] for s in steps] == ["acquire", "start", "handover", "wait", "release"]
 
 
 def _replay_logs(tmp_path):
@@ -230,7 +236,7 @@ def test_the_stacks_hdb_readers_are_reloaded_under_the_hold_after_the_replay(ste
         ),
     )
     replay.start(stack_paths.default_paths(), _plan())
-    assert [s[0] for s in steps] == ["acquire", "start", "wait", "reload", "release"]
+    assert [s[0] for s in steps] == ["acquire", "start", "handover", "wait", "reload", "release"]
     assert ("reload", 6050, None) in steps
 
 
@@ -238,7 +244,7 @@ def test_a_reader_serving_another_directory_is_left_alone(steps, monkeypatch):
     monkeypatch.setattr(replay, "running_hdb_dir", lambda base_port: Path("/elsewhere/hdb"))
     monkeypatch.setattr(replay.hdb_alter, "reload_own_readers", _no_reload)
     replay.start(stack_paths.default_paths(), _plan())
-    assert [s[0] for s in steps] == ["acquire", "start", "wait", "release"]
+    assert [s[0] for s in steps] == ["acquire", "start", "handover", "wait", "release"]
 
 
 def _no_reload(*a, **k):
@@ -255,3 +261,32 @@ def test_a_reader_that_would_not_reload_is_reported(steps, monkeypatch, log_text
     assert replay.start(stack_paths.default_paths(), _plan()).returncode == 0
     assert "hdb1 was not reloaded ('os)" in log_text()
     assert "`uqs restart hdb1`" in log_text()
+
+
+def test_the_hold_is_handed_to_the_replay_that_writes_and_released_as_its(steps, monkeypatch):
+    """#3106: tpreplay1 outlives a killed uqs, so the hold is recorded as its pid once it runs -
+    a hold left in the dead uqs's name would be broken under a replay still writing."""
+    calls: list[tuple] = []
+
+    def lock(paths, q, env, action, hdb=None, **kw):
+        calls.append((action, kw.get("holder"), kw.get("new_holder")))
+        return "lock"
+
+    monkeypatch.setattr(hdb_migrate, "_write_lock", lock)
+    replay.start(stack_paths.default_paths(), _plan())
+    me = os.getpid()
+    assert calls == [
+        ("acquire", None, None),
+        ("handover", me, 4242),
+        ("release", 4242, None),
+    ]
+
+
+def test_a_replay_that_has_already_gone_has_nothing_to_hand_the_hold_to(steps, monkeypatch):
+    calls: list[tuple] = []
+    monkeypatch.setattr(alive, "instances", lambda paths, base_port=None: {})
+    monkeypatch.setattr(
+        hdb_migrate, "_write_lock", lambda p, q, e, action, hdb=None, **kw: calls.append(action)
+    )
+    replay.start(stack_paths.default_paths(), _plan())
+    assert calls == ["acquire", "release"]
