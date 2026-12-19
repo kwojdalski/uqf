@@ -156,6 +156,13 @@
     .qunit.assertEquals[first exec ref_t1 from onlya where kind=`total;62020f;"source a at +10s: 62010/62030"];
     .qunit.assertTrue[(first best`config_id)<>first onlya`config_id;"and the rows name different configurations"]};
 
+/ a venue's empty ask written 0 or -1 is a null ask: it must not win the lowest ask, as a non-positive bid never wins the highest bid
+.qt.qetl.reference.test_the_best_combine_ignores_a_non_positive_ask_like_a_null_one:{[t]
+    f:{[a] .qetl.reference.combines[`best][0 0;([] bid:62000 62001f; ask:62010,a);1]};
+    r:f each 0n 0 -1f;
+    .qunit.assertEquals[raze r@\:`ask;3#62010f;"a 0, a -1 and a null ask on the other venue all leave the one real ask"];
+    .qunit.assertEquals[raze r@\:`mid;3#0.5*62001+62010;"and the mid is priced from it"]};
+
 / #3102: with every book on its target's own clock `any` is `same` and the combine runs once; with a book on another clock it does not
 .qt.qetl.reference.test_any_equals_same_exactly_when_every_book_is_on_its_targets_clock:{[t]
     tob:.qetl.mapped.arrange[`market_data] ([] sym:3#`EURUSD; venue:`a`b`c; source_time:3#2026.09.17D10:00:00; bid:1.0 1.2 1.1; ask:2.0 2.2 2.1; clock:`venue`venue`receipt);
