@@ -302,6 +302,25 @@ def test_infinities_reach_the_browser_as_infinities_not_nulls(browse_port):
     ]
 
 
+def test_a_time_past_a_day_and_a_non_utf8_string_reach_the_browser_without_killing_it(browse_port):
+    """kola clamps a Time to one day (25:00 showed as inf) and aborts the whole process on a
+    byte that is not UTF-8: both go through .uqf.browse_infinite in a form it reads."""
+    from uqf_frontend.routes.common import _rows
+
+    gw = KolaGateway(Settings(port=browse_port))
+    got = gw.call(
+        r"{[unused] .uqf.browse_infinite ([] t:(09:00:00.000;25:00:00.000;-0Wt);"
+        r' s:("\377a";"ok";""))}',
+        0,
+    )
+    gw.close()
+    assert _rows(got) == [
+        {"t": 32400 * 10**9, "s": "\ufffda"},
+        {"t": 90000 * 10**9, "s": "ok"},
+        {"t": "-inf", "s": ""},
+    ]
+
+
 GUID_TEXT = "8c6b8b64-6815-6084-0a3e-178401251b68"
 
 
