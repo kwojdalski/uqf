@@ -135,7 +135,7 @@
 / A time, second or minute column kola would clamp to one day goes as timespans; one that fits is left.
 .qt.qtorq.querypolicy.test_a_time_column_kola_would_clamp_goes_as_timespans:{[t]
     r:.uqf.browse_infinite ([] t:(09:00:00.000;25:00:00.000;0Wt); u:(09:30;0Wu;25:00); ok:09:00:00.000 10:00:00.000 11:00:00.000);
-    .qunit.assertEquals[r`t;"n"$09:00:00.000 25:00:00.000 0Wt;"a time past a day, and 0Wt, go as timespans"];
+    .qunit.assertEquals[r`t;0D09:00:00 1D01:00:00 0Wn;"a time past a day, and 0Wt, go as timespans"];
     .qunit.assertEquals[(r`u)1;0Wn;"0Wu is the timespan infinity"];
     .qunit.assertEquals[r`ok;09:00:00.000 10:00:00.000 11:00:00.000;"a time within a day is untouched"];
     .qunit.assertEquals[(.uqf.browse_infinite ([] t:enlist -00:00:01.000))`t;enlist -0D00:00:01;"a negative time is a timespan"]};
