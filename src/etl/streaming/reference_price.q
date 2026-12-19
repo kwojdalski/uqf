@@ -36,7 +36,7 @@
 / A state is stored enlisted: a dictionary of tables kept under a key would be flipped, with its peers, into a table.
 .qpipe.job.reference_price.live:(`symbol$())!()
 
-/ A definition's state, started at the clock's instant when it first sees a book.
+/ A definition's state, started when it first sees a book: at the clock's instant, or the book's stamp when that is just before it.
 / @param name a defined reference price
 / @param books market_data rows
 / @return the state
@@ -44,7 +44,10 @@
 .qpipe.job.reference_price.state_of:{[name;books]
     if[name in key .qpipe.job.reference_price.live; :first .qpipe.job.reference_price.live name];
     shape:.qetl.mapped.arrange[.qetl.mapped.market_order[];0#(.qetl.refprice.columns name)#books];
-    .qetl.refprice.live.start[name;.qpipe.job.reference_price.now[];shape]}
+    / the clock, or the first book's own stamp when it is within `lateness` of it: a book that arrived while the job ran is for an
+    / instant the job was there for, and starting after it would lose that instant (an older one is a replay, still not produced)
+    n:.qpipe.job.reference_price.now[];
+    .qetl.refprice.live.start[name;(n-.qpipe.job.reference_price.lateness)|(min books`source_time)&n;shape]}
 
 / Take a batch of books into each definition's buffer. Nothing is published here: what is final is decided by the clock, on the timer.
 / @param t the table the batch arrived on

@@ -19,9 +19,9 @@
 / Private: the select an HDB process runs for a read, sent as a projection over the handle. It calls
 / nothing of this tree's: the far side is a plain HDB.
 / @private
-.qetl.source.hdb_select:{[spec;from_ts;to_ts]
+.qetl.source.hdb_select:{[spec;span;from_ts;to_ts]
     k:"j"$spec`date_skew;
-    c:enlist (within;`date;((`date$from_ts)-k;k+`date$to_ts-1));
+    c:enlist (within;`date;((first span)-k;k+last span));
     if[not null spec`time; c,:((>=;spec`time;from_ts);(<;spec`time;to_ts))];
     if[count spec`syms; c,:enlist (in;spec`sym_column;enlist spec`syms)];
     ?[spec`table;c;0b;(spec`columns)!spec`columns]}  / not a query: the lambda .qetl.source.ipc sends and logs
@@ -39,6 +39,6 @@
     if[0=count s`columns;
         '"hdb_read: name the columns - a query reads the same columns whichever transport serves it"];
     if[-11h=type h; :(s`columns)#.qetl.source.local[h;{[s;read;a;b] read[s;a;b]}[s];range_from;range_to]];
-    r:.qetl.source.ipc[h;.qetl.source.hdb_select[`table`columns`time`syms`sym_column`date_skew#s];range_from;range_to];
+    r:.qetl.source.ipc[h;.qetl.source.hdb_select[`table`columns`time`syms`sym_column`date_skew#s;.qetl.io.partition_span[range_from;range_to]];range_from;range_to];
     / limit is the vocabulary's, whichever transport serves it: applied here, as the local reader applies it (#3499)
     $[null s`limit; r; (s`limit) sublist r]}

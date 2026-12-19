@@ -107,8 +107,8 @@
 / The normalizer and the worker come from the source: the worker that reads it names the dataset (the normalizer's output) and its spare_by.
 / @param src the rebuild source's name, whose worker is the rebuild worker
 / @param h the HDB the sources are read from
-/ @param range_from the date's midnight
-/ @param range_to the next midnight
+/ @param range_from the date's first instant (.qetl.io.plant_day_start)
+/ @param range_to the next date's first instant
 / @return a one-row table the publish phase takes as the date's marker
 / @throws error when the window is not one date, a source has no partition for it, or the io manager cannot stream
 / @eg .[.qetl.job.stream.normalizer.rebuild_stream;(`nosuchsource;0i;2026.10.09D00:00;2026.10.10D00:00);{x}]  ->  "rebuild: no worker reads source nosuchsource"
@@ -118,9 +118,9 @@
     cfg:.qetl.job.bounded.def worker;
     name:cfg`dataset;
     .qetl.job.stream.normalizer.require_rebuildable name;
-    day:`date$range_from;
-    if[not (range_from=`timestamp$day) and range_to=`timestamp$day+1;
-        '"rebuild: ",string[name],"'s window is one date, [midnight; the next midnight) - got ",string[range_from]," to ",string range_to];
+    day:.qetl.io.scoped_day_of range_from; / the plant's day, on the stack's calendar (io_hdb_eod.q), not UTC midnight
+    if[not (range_from=.qetl.io.plant_day_start day) and range_to=.qetl.io.plant_day_start day+1;
+        '"rebuild: ",string[name],"'s window is one date, [the day's start; the next day's start) - got ",string[range_from]," to ",string range_to];
     mgr:.qetl.io.default;
     if[not `stream in key mgr; '"rebuild: ",string[name],"'s rebuild writes a sym at a time, which needs a local HDB writer; this process's io manager cannot"];
     srcs:.qetl.job.stream.normalizer.sources_of name;

@@ -104,7 +104,7 @@
 
 / Register on load, so the declaration and the implementation cannot drift.
 .qetl.source.define[.qpipe.source.hdb_order_events.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting!
-    (.qpipe.source.hdb_order_events.source_name;`order_events;.qpipe.source.hdb_order_events.time_column;.qpipe.source.hdb_order_events.row_key;.qpipe.source.hdb_order_events.columns;.qpipe.source.hdb_order_events.types;.qpipe.source.hdb_order_events.query;.qpipe.source.hdb_order_events.fixture;.qpipe.source.hdb_order_events.tz;.qpipe.source.hdb_order_events.supporting)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`read_margin!
+    (.qpipe.source.hdb_order_events.source_name;`order_events;.qpipe.source.hdb_order_events.time_column;.qpipe.source.hdb_order_events.row_key;.qpipe.source.hdb_order_events.columns;.qpipe.source.hdb_order_events.types;.qpipe.source.hdb_order_events.query;.qpipe.source.hdb_order_events.fixture;.qpipe.source.hdb_order_events.tz;.qpipe.source.hdb_order_events.supporting;{[] .qpipe.source.hdb_order_events.reach[]})];
 
 \d .
