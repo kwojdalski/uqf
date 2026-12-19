@@ -348,7 +348,17 @@
         .qpipe.source.hdb_fx_markouts.complete_through[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb]};
     `.qt.qpipe.job.hdb_fx_markouts_backfill.fills_late set f;
     r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.fills_late[]}};
-    .qunit.assertEquals[r;2026.09.17D10:00:21;"no further than the newest execution: the next day is not planned before its fills land"]};
+    .qunit.assertEquals[r;2026.09.17D10:00:20;"no further than the newest FX execution (the 10:00:21 fill is crypto): the next day is not planned before its fills land"]};
+
+.qt.qpipe.job.hdb_fx_markouts_backfill.test_complete_through_ignores_a_newer_crypto_fill:{[t]
+    f:{`market_data set .qt.support.stand_in_market_data (update market:`fx from .qpipe.source.hdb_fx_markouts.raw_market_data[]),
+            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `EURUSD; venue:enlist `a; market:enlist `fx;
+                bid:enlist 1.1; ask:enlist 1.1002; clock:enlist `venue);
+        `executions upsert update date:`date$source_time from ([] source_time:enlist 2026.09.18D14:00:00; venue:enlist `binance; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 0.1; price:enlist 62000f; fill_id:enlist "c9"; clock:enlist `venue);
+        .qpipe.source.hdb_fx_markouts.complete_through[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb]};
+    `.qt.qpipe.job.hdb_fx_markouts_backfill.crypto_late set f;
+    r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.crypto_late[]}};
+    .qunit.assertEquals[r;2026.09.17D10:00:20;"the newest FX fill, not the crypto one at 09.18 14:00"]};
 
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_complete_through_reads_only_the_fx_books:{[t]
     / the FX feed stopped at 10:00:25 while the crypto recorder kept landing until 14:00 (#2416)
