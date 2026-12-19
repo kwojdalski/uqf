@@ -372,3 +372,50 @@ def test_a_parenthesised_table_is_judged_like_a_bare_one(tmp_path):
         tmp_path, "r:select source_time from (market_data) where date=d, sym in syms;\n"
     )
     assert any("where date" in m for m in out), out
+
+
+def test_a_select_through_value_of_the_table_is_judged(tmp_path):
+    """GATEMUT G15."""
+    q = "m:select from value `market_data where date=.z.d, sym in s;\n"
+    out = _problems(tmp_path, q)
+    assert len(out) == 1 and "selected with `where sym in s`" in out[0], out
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        "m:.[?;(`market_data;((in;`sym;`s););0b;())];\n",
+        "m:(?)[`market_data;((in;`sym;`s););0b;()];\n",
+    ],
+)
+def test_an_applied_verb_functional_select_is_judged(tmp_path, q):
+    """GATEMUT G16."""
+    out = _problems(tmp_path, q)
+    assert len(out) == 1 and "functional select of market_data" in out[0], out
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        "b:,/[ps]; aj[c;t;b]\n",
+        "b:(raze ps); aj[c;t;b]\n",
+        "r:aj . (c;t;raze ps)\n",
+        "r:aj[c;t;,/[ps]]\n",
+    ],
+)
+def test_more_spellings_of_raze_before_an_aj_are_refused(tmp_path, q):
+    """GATEMUT G17."""
+    out = _problems(tmp_path, q)
+    assert len(out) == 1 and "built by raze" in out[0], out
+
+
+def test_a_markout_file_in_a_subfolder_or_reactions_is_unlisted(tmp_path):
+    """GATEMUT G18."""
+    for rel in ("src/etl/transforms/fx/fx_markout_extra.q", "src/etl/reactions/markout_refresh.q"):
+        f = tmp_path / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x:1\n")
+    assert mm.unlisted(tmp_path, (), mm.MARKOUT_GLOBS) == [
+        "src/etl/reactions/markout_refresh.q",
+        "src/etl/transforms/fx/fx_markout_extra.q",
+    ]
