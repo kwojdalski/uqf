@@ -298,6 +298,29 @@ def install(release: Path, manifest: dict, python: str) -> None:
         raise
 
 
+def record_install(
+    release: Path, manifest: dict, python: str, version: str, env_file: str | None
+) -> None:
+    """deploy.env and the INSTALLED record. Always written, even with nothing in
+    deploy.env: uqs --target and adopt launch a release by it; rewritten whole, so a
+    reinstall keeps no earlier run's site file (#2444). A write that fails (a full
+    disk) leaves no .venv or half file behind, so the install can be run again."""
+    try:
+        write_env(release, env_lines(release, manifest, env_file))
+        installed = {
+            "release": manifest.get("release"),
+            "python": version,
+            "interpreter": python,
+            "env_file": env_file,
+        }
+        (release / INSTALLED).write_text(json.dumps(installed, indent=2) + "\n")
+    except OSError as exc:
+        shutil.rmtree(release / VENV, ignore_errors=True)
+        for name in ("deploy.env", INSTALLED):
+            (release / name).unlink(missing_ok=True)
+        raise Refused(f"could not write the install's record in {release}: {exc}") from None
+
+
 def check_env_file(env_file: str | None) -> None:
     if env_file is None:
         return
@@ -379,22 +402,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.check:
             return 0
         install(release, manifest, python)
-        # always written, even with nothing in it: uqs --target and adopt
-        # launch a release by its deploy.env; rewritten whole, so a reinstall
-        # keeps no earlier run's site file (#2444)
-        write_env(release, env_lines(release, manifest, args.env_file))
-        (release / INSTALLED).write_text(
-            json.dumps(
-                {
-                    "release": manifest.get("release"),
-                    "python": version,
-                    "interpreter": python,
-                    "env_file": args.env_file,
-                },
-                indent=2,
-            )
-            + "\n"
-        )
+        record_install(release, manifest, python, version, args.env_file)
     except Refused as exc:
         print(f"install_release: refused: {exc}", file=sys.stderr)
         return 1
