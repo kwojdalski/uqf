@@ -41,7 +41,7 @@
 / them - the HDB writer below sorts and applies attributes there. A manager
 / without one needs nothing at the end, which is every in-memory one.
 / `stream` is a dictionary of functions that write one date a sym at a time and swap it in once (io_hdb_stream.q): the HDB writer's, for a rebuild.
-.qetl.io.optional:`write_keyed`finish`flush`recover`on_ready`eod_waiting`days_of`holds`stream
+.qetl.io.optional:`write_keyed`finish`flush`recover`on_ready`eod_waiting`days_of`partition_column`holds`stream
 
 / `write_keyed` takes (target;batch;opts) and honours opts`on_conflict - what to
 / do when an incoming row's row_key is already in the target. See CONFLICTS.
@@ -68,7 +68,7 @@
 / returns the dates they fall on in the store's own calendar (#2193); `holds`
 / takes (target;batch) and returns one boolean per partition the batch falls on:
 / is it still there (a remote receiver asks, #2845). The HDB manager carries all
-/ three; a manager without them is taken as having nothing waiting, calendar days,
+/ three, and its `partition_column` (the column it partitions by when a batch has no `time`); a manager without them is taken as having nothing waiting, calendar days,
 / and rows always held.
 / .
 / Any other key is refused: a misspelt `flush` used to be dropped, and the
@@ -358,7 +358,9 @@
 / @private
 .qetl.io.fold_key:{[mgr;batch;row_key]
     kt:(),row_key; kt:kt#batch;
-    $[(`days_of in key mgr) and `time in cols batch; flip (enlist[`pday]!enlist (mgr`days_of) batch`time),flip kt; kt]}
+    / the column the writer partitions by: time, else the manager's partition_column (hdb_rows)
+    tc:$[`time in cols batch; `time; `partition_column in key mgr; mgr`partition_column; `];
+    $[(`days_of in key mgr) and tc in cols batch; flip (enlist[`pday]!enlist (mgr`days_of) batch tc),flip kt; kt]}
 
 / The batch as a keyed write folds it: one row per key, the last - the first
 / under `ignore - as resolve keeps them; `append keeps every row. What a

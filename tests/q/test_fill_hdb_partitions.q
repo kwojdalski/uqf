@@ -154,6 +154,18 @@
     .qunit.assertEquals[get ` sv r,`seg1`2026.01.05`book`.d;`time`sym`px`venue`bids`qty`flag;
         "and writes the declared table the segment's partition lacked"]};
 
+/ a segment is not picked by date: the missing table goes into the segment that holds the partition
+.qt.qproc.fillhdb.test_a_missing_table_is_written_into_the_segment_that_holds_its_partition:{[t]
+    root:.qt.qproc.fillhdb.scratch[];
+    r:hsym `$root;
+    (` sv r,`par.txt) 0: ("seg1";"seg2");
+    {[r;sg;d] (` sv r,sg,d,`other`) set .Q.en[r] ([] time:1#"D"$string d; v:1#1f)}[r] ./: (`seg1`2026.01.01;`seg1`2026.01.02;`seg2`2026.01.03;`seg2`2026.01.04);
+    res:.qt.qproc.fillhdb.run[root;.qt.qproc.fillhdb.schema];
+    .qunit.assertEquals[res 1;0;"the repair exits clean"];
+    .qunit.assertEquals[
+        {[r;sg;d] not ()~key ` sv r,sg,d,`book`.d}[r] ./: (`seg1`2026.01.01;`seg1`2026.01.02;`seg2`2026.01.03;`seg2`2026.01.04);
+        1111b;"each partition's book is in its own segment"]};
+
 .qt.qproc.fillhdb.test_a_table_absent_from_every_partition_is_written_without_a_reference:{[t]
     root:.qt.qproc.fillhdb.scratch[];
     t0:2026.01.01D00:00:00.000000000;

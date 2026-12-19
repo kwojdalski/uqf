@@ -399,11 +399,13 @@ map_symbols:{[h;f] x:get f; (get ` sv h,key x) `long$x}[hdb]
 / @return the enumerated column
 map_back:{[m;h;dom;x]
     f:` sv h,dom;
+    s:m x;
+    / a symbol a compact dropped from the domain is put back, as .Q.en would: dom$ cannot extend it
     d:get f;
+    d:d,distinct s except d;
     @[`.;dom;:;d];
-    r:dom$m x;
-    if[count[d]<count value dom; f set value dom];
-    r}
+    if[(count d)>count get f; f set d];
+    dom$s}
 
 / ---------------------------------------------------------- where the table is
 
