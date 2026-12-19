@@ -28,7 +28,7 @@ A setting a FeedOption gives an `env` resolves in one order
      reads it from $NAME, or the argument a Python caller passes - a
      deployment's own credential;
   2. the environment: `$UQF_TP_CREDENTIAL`, which a deployed server can export
-     from its shared/config/secrets.env (deploy/config.SECRETS), sourced by
+     from its shared/config/secrets.env (deploy/config.SECRETS), read by
      deploy.env for every process uqs starts;
   3. the declared default - for the credential, the DEMO default below.
 

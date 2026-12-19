@@ -330,13 +330,30 @@ def test_server_secrets_are_sourced_never_shipped_and_must_be_private(tmp_path):
     (prepare,) = remote.stage("prepare")
     secrets = "/opt/uqf/shared/config/secrets.env"
     # deploy.env loads them on the server, exporting each for the processes
-    assert f"if [ -f {secrets} ]; then set -a; . {secrets}; set +a; fi" in prepare
+    (line,) = [ln for ln in prepare.splitlines() if ln.startswith(f"if [ -f {secrets} ]; then")]
+    assert f"done < {secrets};" in line
     # a file others may read is refused before anything runs
     assert f"find -L {secrets} -perm /077" in prepare
     # sources.csv is the server's, linked in like gateway_users.csv
     assert "/opt/uqf/shared/config/scripts/torqconfig/sources.csv" in prepare
     # and so are its process.csv values, such as a site column's (#1191)
     assert "/opt/uqf/shared/config/python/uqs/process_overrides.csv" in prepare
+
+
+def test_secrets_env_is_read_as_data_never_run_as_shell(tmp_path):
+    """A credential holding `$$`, a backtick or a space reached the processes rewritten:
+    deploy.env sourced secrets.env as shell, which expanded, ran and split it."""
+    import subprocess
+
+    _, remote, _ = _deploy(tmp_path, "--live")
+    (prepare,) = remote.stage("prepare")
+    secrets = "/opt/uqf/shared/config/secrets.env"
+    (line,) = [ln for ln in prepare.splitlines() if ln.startswith(f"if [ -f {secrets} ]; then")]
+    mine = tmp_path / "secrets.env"
+    mine.write_text("# a comment\n\nA=svc:pa$$w0rd\nB=correct horse & `id -un`\nC=x=y")
+    script = line.replace(secrets, str(mine)) + '\nprintf "%s|%s|%s" "$A" "$B" "$C"'
+    out = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=True)
+    assert out.stdout == "svc:pa$$w0rd|correct horse & `id -un`|x=y"
 
 
 def test_overrides_config_set_wrote_into_the_current_release_survive_the_next_push(tmp_path):

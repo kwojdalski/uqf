@@ -122,7 +122,11 @@ class Deployment(Soaking):
             # the native Kafka client the release carries (#1515): its own
             # copy for every process, ahead of the server's libraries
             *(kafka.env_lines(release) if pkg.manifest.get("kafka") else []),
-            f"if [ -f {q(secrets)} ]; then set -a; . {q(secrets)}; set +a; fi",
+            # NAME=VALUE lines read as data, never run as shell: a `$`, a backtick
+            # or a space in a password reaches the processes as written
+            f'if [ -f {q(secrets)} ]; then while IFS= read -r _l || [ -n "$_l" ]; do'
+            f" case $_l in ''|'#'*) ;; *=*) export \"${{_l%%=*}}=${{_l#*=}}\" ;; esac;"
+            f" done < {q(secrets)}; unset _l; fi",
             # the private ODBC setup: its overlay QHOME, driver registry and
             # libraries, for every process the release starts
             *([f". {q(c.odbc_home)}/current/env.sh"] if c.odbc_home else []),
