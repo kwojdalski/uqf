@@ -111,13 +111,13 @@
     d:first system "dirname ",.qt.qetl.webhook.dir_of .qt.qetl.webhook.seen;
     .qunit.assertTrue[()~key hsym `$d;"and the private directory removed all the same"]};
 
-/ An endpoint answering with a huge body was read whole into the heap: curl stops at
-/ max_response_bytes, and what it wrote is read back no further than that.
+/ An endpoint answering with a huge body was read whole into the heap: what curl wrote is
+/ read back no further than max_response_bytes, and a delivered 2xx with a big body is a success.
 .qt.qetl.webhook.test_a_response_is_bounded:{[t]
     c:.qetl.webhook.curl_config["http://h/t";"";"/d/body";"/d/out";1000];
-    .qunit.assertTrue[any c~\:"max-filesize = ",string .qetl.webhook.max_response_bytes;"curl is told the bound"];
-    .qunit.assertThrows[.qetl.webhook.outcome[63;"";"Maximum file size exceeded";"hook.invalid"];1000;
-        "webhook: hook.invalid answered more than 1048576 bytes - delivery abandoned";"curl's exit 63"];
+    .qunit.assertFalse[any c like\:"max-filesize*";"curl is not stopped part way: the post has already gone"];
+    ok:"HTTP/1.1 200 OK\r\n\r\n",(2*.qetl.webhook.max_response_bytes)#"x";
+    .qunit.assertEquals[10#.qt.qetl.webhook.exchange_with[0;ok;"http://hook.invalid/t"];"HTTP/1.1 2";"a big 2xx is read, status first"];
     big:"HTTP/1.1 500 Internal Server Error\r\n\r\n",(2*.qetl.webhook.max_response_bytes)#"x";
     r:.qt.qetl.webhook.exchange_with[0;big;"http://hook.invalid/t"];
     .qunit.assertEquals[count r;.qetl.webhook.max_response_bytes;"what curl wrote is read back no further than the bound"]};

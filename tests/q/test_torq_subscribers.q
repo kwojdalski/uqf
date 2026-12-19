@@ -29,6 +29,13 @@
     .qunit.assertTrue[.uqf.subscriber.permitted ({@[value;`tptype;`standard]};`);"TorQ's tptype probe, matched by its text"];
     .qunit.assertFalse[.uqf.subscriber.permitted ({system"id"};`);"any other lambda is not"]};
 
+/ cryptorust's kdb subscriber, and pykx or kxkdb text, send the call as a string: judged by its parse, never run.
+.qt.qtorq.subscribers.test_a_subscription_sent_as_text_is_judged_by_its_parse:{[t]
+    .qunit.assertTrue[all .uqf.subscriber.permitted each (".u.sub[`trade;`]";".u.sub[`trade;`EURUSD`GBPUSD]");"text subscriptions with symbol constants"];
+    .qunit.assertFalse[any .uqf.subscriber.permitted each (".u.sub[`trade;x]";".u.sub[`trade;system\"id\"]";"system\"id\"";"`trade";"tablelist[]";"(";"");
+        "a variable, an expression, another call, a bare symbol, no arguments, or text that does not parse"];
+    .qunit.assertThrows[.uqf.subscriber.call[value;`rts];".u.sub[`trade;system\"id\"]";"subscriber: rts may only subscribe*";"refused before it runs"]};
+
 .qt.qtorq.subscribers.test_process_logins_are_untouched:{[t]
     .qunit.assertEquals[.uqf.subscriber.call[{x};`discovery;"system\"id\""];"system\"id\"";"a process login is passed through"];
     .qunit.assertEquals[.uqf.subscriber.call[{x};`;(`.u.upd;`trade;())];(`.u.upd;`trade;());"so are messages on handles sctp1 opened"]};

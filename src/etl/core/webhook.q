@@ -113,9 +113,10 @@
     path:(u[3]?"#")#u 3;
     ($[count path; path; "/"]; .h.uh u 1)}
 
-/ The most of a response curl writes and exchange reads back. A webhook answers
-/ with a status and a few lines; an endpoint answering with a huge body was read
-/ whole into the process's heap.
+/ The most of a response exchange reads back. A webhook answers with a status and
+/ a few lines; an endpoint answering with a huge body was read whole into the
+/ process's heap. curl is not told to stop (max-filesize): it would stop only after
+/ the post was sent, so a delivered 2xx with a big body would read as a failure and be posted again.
 .qetl.webhook.max_response_bytes:1048576
 
 / The default bound on one delivery, in milliseconds: connect and answer.
@@ -158,8 +159,7 @@
      "data-binary = ",.qetl.webhook.quoted "@",body;
      "output = ",.qetl.webhook.quoted out;
      "connect-timeout = ",s;
-     "max-time = ",s;
-     "max-filesize = ",string .qetl.webhook.max_response_bytes),{[q;x] "header = ",q x}[.qetl.webhook.quoted] each h}
+     "max-time = ",s),{[q;x] "header = ",q x}[.qetl.webhook.quoted] each h}
 
 / What one curl run comes to: the raw response, or the refusal it is.
 / @param code curl's exit status
@@ -173,8 +173,6 @@
 .qetl.webhook.outcome:{[code;raw;err;host;ms]
     if[28=code;
         '"webhook: ",host," gave no answer within ",string[ms]," ms (UQF_WEBHOOK_TIMEOUT_MS) - delivery abandoned"];
-    if[63=code;
-        '"webhook: ",host," answered more than ",string[.qetl.webhook.max_response_bytes]," bytes - delivery abandoned"];
     if[not 0=code;
         '"webhook: delivery to ",host," failed (curl exit ",string[code],")",$[count err; ": ",err; ""]];
     raw}
@@ -215,7 +213,7 @@
     (hsym `$f`cfg) 0: .qetl.webhook.curl_config[url;auth;f`body;f`out;ms];
     sw:.qetl.job.bounded.state.shell_word;
     r:.qetl.webhook.run "curl -q -sS -i --http1.1 -K ",sw[f`cfg]," 2>",sw[f`err],"; echo $?";
-    / bounded as well as curl's max-filesize, which an older curl applies only to a declared length
+    / read back no further than max_response_bytes: curl writes the whole body to disk, the heap gets the bound
     rd:{[p] h:hsym `$p; $[()~key h; ""; "c"$read1 (h;0;.qetl.webhook.max_response_bytes&hcount h)]};
     err:{[t] $[count t; first "\n" vs t; t]} rd f`err;
     (1b;.qetl.webhook.outcome["J"$last r;rd f`out;err;host;ms])}

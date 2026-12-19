@@ -27,12 +27,19 @@
 / handles this process opened arrive as the blank user or its own (pmusers.q).
 .uqf.subscriber.full:`symbol$()
 
+/ The symbol an argument of a parse tree is a constant of (,`t or enlist `a`b), else 0N - a name like `x is a variable.
+/ @eg .uqf.subscriber.constant enlist `t  ->  `t
+/ @eg .uqf.subscriber.constant `x  ->  0N
+.uqf.subscriber.constant:{[a] $[(11h=type a) and 1=count a; first a; (0h=type a) and (1=count a) and 11h=type first a; first a; 0N]}
+
 / Is m a subscription call: an entry point by name, with symbols only?
 / @param m the message, as .z.pg receives it
 / @return boolean
 / @eg .uqf.subscriber.permitted (".u.sub";`trade;`)  ->  1b
 / @eg .uqf.subscriber.permitted "system\"id\""  ->  0b
 .uqf.subscriber.permitted:{[m]
+    / text, as cryptorust and pykx send ".u.sub[`t;`]", is judged by its parse tree, never run
+    if[10h=type m; p:@[parse;m;{()}]; if[(not 0h=type p) or 2>count p; :0b]; m:(first p),.uqf.subscriber.constant each 1_p];
     / (`tablelist;`) is a symbol list, 11h, which q evaluates as a call too
     if[(not type[m] in 0 11h) or 0=count m; :0b];
     if[(2=count m) and (100h=type first m) and `~last m; :.uqf.subscriber.tptype~string first m];
