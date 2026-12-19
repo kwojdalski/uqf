@@ -77,7 +77,7 @@ def _in_block(anchor: str, key: str, *, every: bool = False) -> Callable[[str], 
     without the key is a copy too - ABSENT, at the anchor's line: a setup-uv
     step that lost its `version:` installs whatever uv is newest, and dropping
     out of the comparison let the rule pass it (#3188)."""
-    head, value = re.compile(anchor), re.compile(rf'^\s*{key}:\s*"?([^"\s#]+)"?')
+    head, value = re.compile(anchor), re.compile(rf'^\s*{key}:\s*["\']?([^"\'\s#]+)["\']?')
 
     def read(text: str) -> Found:
         lines, out = text.splitlines(), []
@@ -156,7 +156,7 @@ class Pin:
     sites: tuple[Site, ...]
 
 
-WORKFLOWS = ".github/workflows/*.yml"
+WORKFLOWS = ".github/workflows/*.y*ml"  # GitHub runs `.yaml` too
 CI = ".github/workflows/ci.yml"
 _SETUP_UV = r"uses:\s*astral-sh/setup-uv@"
 _PRE_COMMIT = _regex(r"pre-commit==(\d[\w.]*)")
@@ -288,7 +288,7 @@ def peachq_problems(root: Path) -> list[str]:
     release = json.loads(pin_file.read_text(encoding="utf-8")).get("release")
     if not isinstance(release, str) or not _RELEASE.fullmatch(release):
         out.append(f'{pin_file.relative_to(root)}: no "release" tag beside the commit')
-    for path in _files(root, ".github/workflows/*.yml"):
+    for path in _files(root, WORKFLOWS):
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if "peachq" in line.lower() and _PEACHQ_TAG.search(line):
                 out.append(
