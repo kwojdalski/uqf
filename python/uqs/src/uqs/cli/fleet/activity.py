@@ -25,7 +25,7 @@ from rich.table import Table
 from uqs import activity_export, activity_log, paths, timerange
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.concepts import NonEmptyPath, limit_opt
-from uqs.cli.common.json_out import emit, json_opt
+from uqs.cli.common.json_out import Verbatim, emit, json_opt
 from uqs.cli.common.range_options import DateOpt, LastOpt, RangeFromOpt, RangeToOpt
 from uqs.cli.common.safety import Effect, ReadOnly, marked
 from uqs.cli.common.shared import (
@@ -227,7 +227,9 @@ def list_(
         _die(exc)
     _export([activity_export.flat(e) for e in events], export)
     if as_json:
-        emit({"db": str(path), "events": events, "drops": drops})
+        # a detail's keys are the recorder's own (activity.DETAIL_KEYS): as written
+        kept = [{**e, "detail": Verbatim(e["detail"])} if "detail" in e else e for e in events]
+        emit({"db": str(path), "events": kept, "drops": drops})
         return
     for d in drops:
         console.print(
