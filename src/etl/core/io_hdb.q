@@ -64,8 +64,13 @@
 / .
 / ON PEACHQ. Since v0.92 PeachQ upserts onto a splayed table, sorts one with
 / xasc, keeps on-disk attributes and has .Q.chk, so it writes and finishes
-/ exactly as KDB-X does. Only compression differs: it has no -19!, so
-/ finish leaves a table with a column override uncompressed (write_triple).
+/ as KDB-X does, bar three differences: it has no -19!, so finish leaves a
+/ table with a column override uncompressed (write_triple); its xasc rewrites
+/ every column plain, so finish decompresses a compressed partition it sorts,
+/ where KDB-X's xasc keeps each column as it was; and its xasc leaves a string
+/ column as 77h, which its splayed upsert refuses ('nyi), so an append into a
+/ finished date of such a table rewrites the date from a copy instead
+/ (write_hdb).
 
 / Is this PeachQ? The one test this tree uses for it, as uqs's own
 / (python/uqs/src/uqs/interpreter.py): PeachQ defines .pq.load_natives.
@@ -239,7 +244,13 @@
         / same way (#3260 COREB-3): its general columns (a string's, emptied, is
         / ()) refused every later append's typed one.
         $[(()~existing) or 0=.qetl.io.part_rows[root;d;target]; [.qetl.io.stage[root;d;target;rows]; .qetl.io.swap[root;d;target]];
-          part upsert rows];
+          .[{[part;rows] part upsert rows};(part;rows);{[root;d;target;part;rows;e]
+              / PeachQ's xasc leaves a string column of a finished date as 77h, which its splayed upsert refuses ('nyi):
+              / the date is rewritten from a copy instead, staged and swapped in as a keyed write is
+              if[not (.qetl.io.on_peachq) and "nyi"~e; 'e];
+              existing:flip {x til count x} each flip select from get part;
+              .qetl.io.stage[root;d;target;existing,rows];
+              .qetl.io.swap[root;d;target]}[root;d;target;part;rows]]];
         `.qetl.io.touched upsert (root;d;target);
         }[root;target;data;days] each distinct days;
     count batch}
@@ -675,7 +686,7 @@
         / what runs under .z.zd - the way TorQ's own end-of-day sort does
         / (.wdb.setcompression) - and .z.zd is put back after, so nothing else
         / this process writes is compressed. A partition already compressed
-        / gets no triple: it is not compressed again, and xasc leaves it as it is.
+        / gets no triple: it is not compressed again, and KDB-X's xasc leaves it as it is (PeachQ's rewrites it plain).
         zd:.qetl.io.write_triple[t;part];
         / the sort resolves the symbols: against the root's file, not this process's copy (#3499)
         .qetl.io.with_domains[root;enlist part;{[zd;a] .qetl.compression.with_zd[zd;.qetl.io.order_partition;a]}[zd];enlist (part;rule;t)];
