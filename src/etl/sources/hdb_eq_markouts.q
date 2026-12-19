@@ -86,17 +86,21 @@
     rr:.qetl.source.reference_read .qpipe.source.hdb_eq_markouts.source_name;
     skew:rr`date_skew;
     ven:.qetl.venue.venues_of `equity;
+    lven:lower ven;
     deals:.qetl.source.ipc[h;{[ven;skew;from_ts;to_ts]
         / the last delivery of a key wins, THEN the stamp orders them: sorting first made the latest-stamped win (#3537 ETL2-1)
         `source_time xasc (`source_time`venue`sym`side`size`price`fill_id`clock)#0!select last source_time, last side, last size, last price, last clock by venue, sym, fill_id from `executions
-            where date within (neg[skew],skew)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, venue in ven
-      }[ven;skew];range_from;range_to];
+            where date within (neg[skew],skew)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, (lower venue) in ven
+      }[lven;skew];range_from;range_to];
     if[0=count deals; :`executions`market_data!(deals;0#.qpipe.source.hdb_eq_markouts.supporting`market_data)];
     spec:.qpipe.transform.eq_markout_outputs.job_spec;
     early:.qpipe.transform.eq_markout_outputs.lookback[];
     lb:.qetl.source.reference_lookback[.qpipe.source.hdb_eq_markouts.source_name;spec`max_age;early];
     legs:.qpipe.transform.markout_core.legs_of[.qpipe.transform.eq_domain.domain;spec;deals];
     probes:.qetl.mapped.probes[legs;deals`source_time;.qpipe.transform.markout_routes.probe_offsets spec];
+    / a horizon past the session's close is read at the close (the domain's cap, #3573), so each fill's legs are probed there too
+    cp:.qpipe.transform.eq_domain.cap[spec;select sym, t0:source_time from deals];
+    probes:distinct probes,.qetl.mapped.probes[legs where cp<0Wp;cp where cp<0Wp;0#0D];
     `executions`market_data!(deals;.qetl.mapped.read_books[h;probes;range_from-lb;skew;ven])}
 
 / How far the HDB holds both inputs: the equity books' reach less the furthest horizon, and no
@@ -112,7 +116,7 @@
 / @eg .qpipe.source.hdb_eq_markouts.complete_through[{2026.02.25D15:02:00}]  ->  2026.02.25D15:01:00.000000000
 .qpipe.source.hdb_eq_markouts.complete_through:{[h]
     latest:.qetl.source.ipc_call[h;{[a] .qetl.mapped.newest a};enlist `order`market!(.qetl.mapped.market_order[];`equity)];
-    deals:.qetl.source.ipc_call[h;{[t;c;w] .qetl.mapped.newest_stamp_where[t;c;w]};(`executions;`source_time;enlist (in;`venue;enlist .qetl.venue.venues_of `equity))];
+    deals:.qetl.source.ipc_call[h;{[t;c;w] .qetl.mapped.newest_stamp_where[t;c;w]};(`executions;`source_time;enlist (in;(lower;`venue);enlist lower .qetl.venue.venues_of `equity))];
     / max of no rows is -0Wp, and arithmetic on it wraps to a far-future instant
     $[(latest<=-0Wp) or deals<=-0Wp; -0Wp; deals&latest-.qpipe.transform.markout_core.reach .qpipe.transform.eq_markout_outputs.job_spec]}
 
