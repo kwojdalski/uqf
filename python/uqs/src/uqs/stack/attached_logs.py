@@ -23,7 +23,7 @@ from pathlib import Path
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import follow as follower
 from uqs.stack import log_follow, logs, runs
-from uqs.stack.backfill_status import STATE_SUBDIR
+from uqs.stack.backfill_status import IMPORT_SUFFIX, STATE_SUBDIR
 
 #: <attachment>-<12 hex digits>: a destination's state directory (uqs.attach.backfill.identity_of)
 _STATE = re.compile(r"^(?P<attachment>.+)-(?P<identity>[0-9a-f]{12})$")
@@ -114,7 +114,7 @@ def parser(log: RunLog):
     line, a refusal printed before logging began - is kept whole, at INFO, and marked
     `unleveled` so --level never hides it: it is often the one line that says what happened.
     """
-    kind = "receiver" if log.worker.endswith(RECEIVER_SUFFIX) else "backfill"
+    kind = "receiver" if log.worker.endswith((RECEIVER_SUFFIX, IMPORT_SUFFIX)) else "backfill"
 
     def parse(line: str) -> dict[str, str] | None:
         text = line.rstrip("\n")
@@ -134,7 +134,7 @@ def _history(chosen: RunLog, lines: int) -> list[dict[str, str]]:
     """The last `lines` lines of a run's log as records, in the file's own order and
     unfiltered: emit applies --level, and never to a line with none."""
     parse = parser(chosen)
-    tail = follower.tail_lines(chosen.path, lines)
+    tail = logs._nonblank_tail(chosen.path, lines)  # q's crash newlines must not eat the count
     return [rec for line in tail if (rec := parse(line)) is not None]
 
 
@@ -215,7 +215,7 @@ def stream(
 
         def write(self, text: str) -> int:
             nonlocal seen
-            for line in text.splitlines():
+            for line in follower.split_lines(text):
                 seen += 1
                 if seen <= skip:
                     continue
