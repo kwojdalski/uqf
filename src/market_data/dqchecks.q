@@ -119,6 +119,8 @@
 / @eg .qf.mkt.check_stale_quotes[quotes;.z.p;0D00:00:05]
 .qf.mkt.check_stale_quotes:{[quotes;as_of;max_age]
     .qf.util.require_depth_quotes[`check_stale_quotes;quotes];
+    / a keyed latest-quote-per-sym table is the natural input; as check_market_data_quality, unkey it (#3538)
+    quotes:0!quotes;
     / as max_spread_bps above: a null max_age called every timed sym stale (#2625)
     if[any null max_age; '"check_stale_quotes: max_age is null - every sym would read `stale"];
     / a null as_of is the smallest time: no quote is at or before it, so the report came back empty - an all-clear (#3200)

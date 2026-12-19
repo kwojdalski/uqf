@@ -284,6 +284,7 @@
     `noise_below`retain_min`revert_max!(0.5;0.8;0.5);1;1b;1b;
     {[p]
         $[not p[`noise_below]>=0f; "noise_below must be zero or more";
+          any null p`retain_min`revert_max; "retain_min and revert_max must not be null";
           p[`revert_max]>p`retain_min; "revert_max must not exceed retain_min";
           ""]};
     {[p] 0N};

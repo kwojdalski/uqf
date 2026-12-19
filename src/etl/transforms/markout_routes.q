@@ -264,7 +264,10 @@
     spec:.qpipe.transform.markout_core.validate[domain;spec];
     ma:spec`max_age;
     if[(ma=0Wn) or (0=count exe) or not `source_time in cols md; :()];
-    per:ungroup ([] sym:.qpipe.transform.markout_core.legs_of[domain;spec;exe]; due:(exe`source_time)+.qpipe.transform.markout_core.reach spec);
+    / the instant each execution's furthest horizon is read at, held back to the domain's cap (an equity session's close, #3573)
+    due:(exe`source_time)+.qpipe.transform.markout_core.reach spec;
+    if[`cap in key domain; due:due&domain[`cap][spec;update t0:source_time from exe]];
+    per:ungroup ([] sym:.qpipe.transform.markout_core.legs_of[domain;spec;exe]; due:due);
     need:exec max due by sym from per;
     have:exec max source_time by sym from md;
     stale:where (.z.p<(need[key need])+.qpipe.transform.markout_routes.recent_grace) and not (have key need)>=(need[key need])-ma;

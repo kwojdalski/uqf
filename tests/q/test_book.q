@@ -246,3 +246,8 @@
 .qt.qf.mkt.book.test_wide_from_book_levels_with_no_levels_keeps_only_the_other_columns:{[t]
     r:.qf.mkt.wide_from_book_levels[([] sym:enlist `a; bid_prices:enlist 1.1 1.2);`bid_prices;0];
     .qunit.assertEquals[r;([] sym:enlist `a);"zero levels leave the other columns, not an error"]};
+
+.qt.qf.mkt.book.test_a_reference_at_a_size_a_side_only_part_fills_is_null:{[t]
+    q:([] time:enlist 2026.01.01D10:00:00.000000000; sym:enlist `EURUSD; bid_prices:enlist 1.1 1.09; bid_sizes:enlist 1e6 1e6; ask_prices:enlist enlist 1.1002; ask_sizes:enlist enlist 1e6);
+    .qunit.assertEquals[.qf.mkt.cross_ref_price_at[q;`EURUSD;2026.01.01D10:00:01.000000000;2e6];0n;"the ask holds only 1m of the 2m asked: no reference"];
+    .qunit.assertEquals[.qf.mkt.cross_ref_price_at[q;`EURUSD;2026.01.01D10:00:01.000000000;5e5];1.10010;"a size both sides fill still prices"]};

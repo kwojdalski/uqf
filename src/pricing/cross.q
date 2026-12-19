@@ -585,7 +585,8 @@
 / same pricing per time. A time is null when some leg has no quote at or
 / before it, or only one older than max_age (#3145), or when the synthetic
 / book at ref_size is not a usable reference: a side empty or not positive,
-/ an infinite price, or crossed (bid above ask, which a crossed leg makes).
+/ an infinite price, crossed (bid above ask, which a crossed leg makes),
+/ or a side the book cannot fill at ref_size (a part-filled sweep is not a mid).
 / Refusals name `who`, the public function called: they named
 / cross_ref_price_at whichever of the five callers it was (#3266).
 / @param who the public caller's name, for the refusals
@@ -607,7 +608,7 @@
         out[i]:{[who;quotes;cross_sym;path;ref_size;r]
             books:{[quotes;r] `bid_prices`bid_sizes`ask_prices`ask_sizes#quotes r}[quotes;] each r;
             b:first .qf.mkt.price_leg_books[who;cross_sym;path;books;enlist ref_size;`bid`ask`mid];
-            $[(b[`bid]>0f) and (b[`ask]<0w) and b[`bid]<=b`ask; b`mid; 0n]
+            $[(b[`bid_fully_filled]) and (b[`ask_fully_filled]) and (b[`bid]>0f) and (b[`ask]<0w) and b[`bid]<=b`ask; b`mid; 0n]
             }[who;quotes;cross_sym;path;ref_size;] each flip rows[;i]];
     out}
 
@@ -623,7 +624,7 @@
 / @param times the instants to price at
 / @param ref_size a positive size in the pair's base currency
 / @return a float per time, null where a leg has no quote at or before it, or
-/   none within .qf.mkt.reference_max_age, or the synthetic book is crossed or not positive
+/   none within .qf.mkt.reference_max_age, or the synthetic book is crossed, not positive or too thin to fill ref_size
 / @throws error when ref_size is not a positive number, quotes is unsorted, or no chain connects sym's currencies
 / @eg .qf.mkt.cross_ref_prices_at[quotes;`AUDPLN;t0+0D00:00:01*0 1 2;1]
 .qf.mkt.cross_ref_prices_at:{[quotes;sym;times;ref_size]

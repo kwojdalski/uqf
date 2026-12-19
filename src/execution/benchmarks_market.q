@@ -106,7 +106,8 @@
             running:0f,sums size;
             before_tape[rows]:running[til count rows];
             qi:qg k;
-            before_query[qi]:running (tt bin (q_time qi)-1)+1];
+            / a null time sits before nothing: bin of a null is -1, which read as the volume 0 of the first bucket
+            before_query[qi]:?[null q_time qi;0n;running (tt bin (q_time qi)-1)+1]];
         i+:1];
     (before_tape;before_query)};
 
@@ -133,10 +134,12 @@
     tape_key:.qf.exec.bench_group_key (tape`sym;tape_bucket);
     t_key:.qf.exec.bench_group_key (t`sym;t_bucket);
     v:.qf.exec.bench_group_vwap[tape_key;tape;t_key];
-    / A trade after a tape whose volume ends exactly on a bucket boundary
-    / falls in a bucket with no prints yet: the one in progress is then the
-    / last that has any, so it is judged against that one.
-    earlier:.qf.exec.bench_group_vwap[tape_key;tape;.qf.exec.bench_group_key (t`sym;t_bucket-1)];
+    / A trade after a tape whose volume ends on a bucket boundary, or inside a print larger than a bucket, falls
+    / in a bucket with no prints yet: the last bucket that has any is then the one it is judged against.
+    last_bucket:0!select last_bucket:max tape_bucket by sym from ([] sym:tape`sym; tape_bucket:tape_bucket);
+    cap:.qf.exec.bench_lookup[last_bucket`sym;last_bucket`last_bucket;t`sym];
+    fallback:?[null cap;t_bucket;t_bucket&cap];
+    earlier:.qf.exec.bench_group_vwap[tape_key;tape;.qf.exec.bench_group_key (t`sym;fallback)];
     v:?[null v;earlier;v];
     .qf.exec.bench_finish[`bucket_vwap;t;?[null clock 1;0n;v]]};
 
@@ -163,7 +166,8 @@
     found:$[source=`mid;
         (.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;instants;enlist `mid;q`max_age])`mid;
         (.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`trades];enlist `sym;instants;enlist `price;q`max_age])`price];
-    .qf.exec.bench_finish[`fixing;t;found]};
+    / a zero or negative price is no price: null, as mid_at_trade (#3538)
+    .qf.exec.bench_finish[`fixing;t;?[found>0f;found;0n]]};
 
 / The first value of a reference table at or after each target instant, per instrument, when it comes within late_limit
 / of the open of the session it falls in - an opening price is the first print of a session, and a print an hour late
@@ -181,7 +185,8 @@
 .qf.exec.bench_first_after:{[t;refs;value_col;targets;start;late_limit]
     out:(count t)#0n;
     if[(0=count t) or 0=count refs; :out];
-    refs:refs where (not null refs`time) and not null refs value_col;
+    / a zero or negative price is no price (mid_at_trade nulls it, #3538), so such a row is no first print
+    refs:refs where (not null refs`time) and 0f<`float$refs value_col;
     refs:`time xasc refs;
     groups:distinct t`sym;
     i:0;

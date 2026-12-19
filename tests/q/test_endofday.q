@@ -75,6 +75,19 @@
     .qunit.assertEquals[ok;enlist `eod_c;"the one that threw is not reported as done"];
     .qunit.assertEquals[.qt.qetl.job.stream.endofday.seen;enlist .qt.qetl.job.stream.endofday.d0;"and the other still ran, with the date that ended"]};
 
+/ A job mid-unit only defers its on_endofday: the day is not ended for it yet, so it is not reported done (its marker would otherwise move first).
+.qt.qetl.job.stream.endofday.test_an_end_of_day_deferred_by_a_busy_job_is_not_reported_done:{[t]
+    `.qt.qetl.job.stream.endofday.seen set ();
+    if[not `eod_c in key .qetl.job.stream.jobs; .qetl.job.stream.define[`eod_c;.qt.qetl.job.stream.endofday.subscriber[`eod_c;{[d] .qt.qetl.job.stream.endofday.seen,:d}]]];
+    `.qetl.job.stream.running set enlist `eod_c;
+    `.qetl.job.stream.serial.busy set enlist `eod_c;
+    ok:.qetl.job.stream.end_of_day .qt.qetl.job.stream.endofday.d0;
+    held:count .qt.qetl.job.stream.endofday.seen;
+    `.qetl.job.stream.serial.busy set `symbol$();
+    .qetl.job.stream.serial.drain `eod_c;
+    .qunit.assertEquals[(ok;held);(`symbol$();0);"deferred: not done, and not yet run"];
+    .qunit.assertEquals[.qt.qetl.job.stream.endofday.seen;enlist .qt.qetl.job.stream.endofday.d0;"it runs when the unit ends"]};
+
 .qt.qetl.job.stream.endofday.test_a_job_that_is_not_running_is_not_called:{[t]
     `.qt.qetl.job.stream.endofday.seen set ();
     if[not `eod_c in key .qetl.job.stream.jobs; .qetl.job.stream.define[`eod_c;.qt.qetl.job.stream.endofday.subscriber[`eod_c;{[d] .qt.qetl.job.stream.endofday.seen,:d}]]];

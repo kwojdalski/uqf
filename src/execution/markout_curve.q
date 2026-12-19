@@ -46,9 +46,12 @@
 / @param horizons the horizons, ascending
 / @param curve the markout at each horizon
 / @return one of `noise`fast_reverting`informed`uninformed`mixed
-/ @throws error when revert_max exceeds retain_min, or the curve is refused by curve_shape
+/ @throws error when a threshold is null, revert_max exceeds retain_min, or the curve is refused by curve_shape
 / @eg .qf.exec.curve_label[0.5;0.8;0.5;1 5 30;1 2 3f]  ->  `informed
 .qf.exec.curve_label:{[noise_below;retain_min;revert_max;horizons;curve]
+    / a null threshold compares false against everything, so a null revert_max could never be fast_reverting and a null
+    / noise_below never noise: the rule would be silently off
+    if[any null (noise_below;retain_min;revert_max); '"curve_label: noise_below, retain_min and revert_max must not be null"];
     if[revert_max>retain_min; '"curve_label: revert_max ",string[revert_max]," exceeds retain_min ",string retain_min];
     s:.qf.exec.curve_shape[horizons;curve];
     / a flat curve has a null retain, which compares below every threshold: noise, not fast_reverting (#3145)

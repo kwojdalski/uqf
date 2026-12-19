@@ -49,3 +49,10 @@
     / only the opening book: the whole window is one gap
     .qunit.assertEquals[.qf.mkt.lob_max_gap_s[1#.qf.demo.lob_window`additive;.qf.demo.lob_span];10f;"nothing arrived"];
     .qunit.assertThrows[.qt.qf.mkt.lob_features_quality.v[`max_gap_s];enlist[`start]!enlist 2026.09.17;"lob_max_gap_s: param start has the wrong type - it must have the type of its default";"a date for a bound"]};
+
+.qt.qf.mkt.lob_features_quality.test_max_gap_s__is_null_for_a_window_of_no_length:{[t]
+    s:2026.09.17D10:00:00.000000000;
+    p:`start`end!(s;s);
+    w:.qf.demo.lob_window`additive;
+    .qunit.assertTrue[null .qf.mkt.lob_max_gap_s[w;p];"no length, no gap"];
+    .qunit.assertTrue[null .qf.mkt.lob_crossed_share[w;p];"as the shares are"]};

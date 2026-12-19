@@ -354,7 +354,7 @@ def _reach(
         )
         return
     out.stages.append(Stage("reach", "failed", f"{found.code}: {found.message}", seconds))
-    verifying.revoke(att, state_dir, f"{found.code}: {found.facts['address']}")
+    verifying.revoke(att, state_dir, f"{found.code}: {found.facts.get('address', found.message)}")
     proc = att.publisher.procname
     try:
         stopped = stop_publisher(att, publisher)

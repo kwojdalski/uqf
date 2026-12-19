@@ -86,7 +86,7 @@ def browser(
                 for name in alone:
                     self.grow(group, Node(name))
             tree.root.expand_all()
-            shown = len({n for t in trees for n in names(t)})
+            shown = len({n for t in trees for n in names(t) if not n.startswith("(")})
             self.query_one("#count", Static).update(f"{self.direction}: {shown} process(es)")
             self.show_detail(tree.cursor_node)
 
