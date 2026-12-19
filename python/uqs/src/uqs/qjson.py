@@ -66,7 +66,10 @@ CARRY_INFINITIES = (
     "{[r] f:{[x] t:type x;"
     # PeachQ's string of a null guid is empty, so spell it out
     ' if[2=abs t; :{`$$[null x;"00000000-0000-0000-0000-000000000000";string x]} each x];'
-    " if[(t=13h) or t=-13h; :`$string x];"
+    # a month atom as its null or infinity; a column as symbols, null and infinity spelled 0Nm
+    # 0Wm -0Wm (qjson.MONTHS), since a symbol cannot be null and `string 0Wm` is "0W"
+    " if[-13h=t; :$[null x;0n;x=0Wm;0w;x=-0Wm;-0w;`$string x]];"
+    ' if[13h=t; :{`$$[null x;"0Nm";x=0Wm;"0Wm";x=-0Wm;"-0Wm";string x]} each x];'
     " k:abs t;"
     " d:5 6 7 12 14 16 17 18 19h!(0Wh;0Wi;0W;0W;0Wi;0W;0Wi;0Wi;0Wi);"
     " if[not k in key d; :x]; w:d k;"
@@ -74,12 +77,22 @@ CARRY_INFINITIES = (
     ' if[0>t; j:"j"$x; :$[null x;0n;w=abs j;$[j>0;0w;-0w];12h=k;'
     '(ssr[string `date$x;".";"-"]),"T",(2_string `timespan$j mod 86400000000000),"+00:00";'
     "16h=k;j;x]];"
+    # a time, second or minute column kola reads as a Time within one day: 0W, 25:00 and
+    # -00:00:01 would all be clamped, so such a column goes as timespans
+    # an infinity is set by hand: PeachQ's `timespan$0Wu overflows where KDB-X's gives 0Wn
+    ' if[k in 17 18 19h; j:"i"$x; n:"n"$x; n[where j=w]:0Wn; n[where j=neg w]:-0Wn;'
+    " :$[any (not null n)&(n<0)|n>=1D;n;x]];"
     " if[not k in 5 6 7h; :x]; if[not any w=abs x; :x];"
     ' if[7h=type x; if[any (w>abs x) and 9007199254740992<abs x; :"n"$x]];'
     ' ?[x=neg w;-0w;?[x=w;0w;"f"$x]]};'
     " $[98h=type r; flip f each flip r; 99h<>type r; f r;"
     " 98h=type key r; (flip f each flip key r)!flip f each flip value r; f each r]}"
 )
+
+
+#: How `carried` spells a month column's null and infinities (INFINITY's spelling after
+#: temporal_text): None for a null.
+MONTHS = {"0Nm": None, "0Wm": "inf", "-0Wm": "-inf"}
 
 
 def carried(expr: str) -> str:
@@ -147,6 +160,11 @@ def temporal_text(frame: Any) -> tuple[Any, dict[str, list[str | None]]]:
                 for n in nanos
             ]
             columns.append(pl.col(name).dt.total_nanoseconds())
+        elif kind in (pl.String, pl.Categorical):
+            text = frame[name].cast(pl.String).to_list()
+            if any(v in MONTHS for v in text):  # a month column, as `carried` sent it
+                special[name] = [MONTHS.get(v) for v in text]
+                columns.append(pl.col(name).cast(pl.String).replace("0Nm", None).alias(name))
     return (frame.with_columns(columns) if columns else frame), special
 
 

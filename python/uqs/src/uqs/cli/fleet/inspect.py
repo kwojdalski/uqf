@@ -73,6 +73,8 @@ def schema(
     port: Annotated[
         int | None,
         typer.Option(
+            min=1,
+            max=65535,
             help="Read this port directly, instead of resolving PROC",
             autocompletion=completion.process_ports,
         ),

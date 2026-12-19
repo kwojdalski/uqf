@@ -26,6 +26,8 @@ def check_path(path: Path) -> None:
         raise UqsUsageError(f"unsupported export extension {suffix!r} - use .csv or .parquet")
     if not path.parent.is_dir():
         raise UqsUsageError(f"cannot write {path}: {path.parent} is not a directory")
+    if path.is_dir():  # found after the command ran, a query's side effects with it
+        raise UqsUsageError(f"cannot write {path}: it is a directory")
 
 
 def export_table(rows: Any, path: Path) -> None:
@@ -65,12 +67,7 @@ def export_table(rows: Any, path: Path) -> None:
     # a missing or unwritable directory is a refusal, not polars' traceback (#2606)
     try:
         if suffix == ".csv":
-            df = _csv_values(df)
-            nested = [c for c, t in df.schema.items() if t.is_nested()]
-            df = df.with_columns(
-                pl.Series(c, [cell(v) for v in df[c].to_list()], dtype=pl.String) for c in nested
-            )
-            df.write_csv(path)
+            _csv_values(df).write_csv(path)
         else:
             df.write_parquet(path)
     except (OSError, pl.exceptions.PolarsError) as exc:
@@ -93,6 +90,11 @@ def _csv_values(df: Any) -> Any:
                 for v, n in zip(df[name].to_list(), named, strict=True)
             ]
             df = df.with_columns(pl.Series(name, text, dtype=pl.String))
+    # a list or struct is text before the guard sees it, and a symbol (Categorical) is text
+    nested = [c for c, t in df.schema.items() if t.is_nested()]
+    df = df.with_columns(
+        pl.Series(c, [cell(v) for v in df[c].to_list()], dtype=pl.String) for c in nested
+    ).with_columns(pl.col(c).cast(pl.String) for c, t in df.schema.items() if t == pl.Categorical)
     # a text cell a spreadsheet would run as a formula gets a leading ' (OWASP CSV injection);
     # a signed number spelled as text (a long past 2^53, -inf) is data, not a formula
     return df.with_columns(

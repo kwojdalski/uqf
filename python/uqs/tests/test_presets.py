@@ -284,3 +284,49 @@ def test_run_dry_run_names_the_command_and_runs_nothing(places):
     r = _uqs("preset", "run", "p1", "--dry-run")
     assert r.exit_code == 0, r.output
     assert "would run p1: uqs job list" in _said(r) and not places["ran"]
+
+
+# --- the 2026-12-18 hunt -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("words", [["--version"], ["--install-completion", "zsh"]])
+def test_an_eager_root_option_is_refused_not_acted_on(
+    places, words, log_text, monkeypatch, tmp_path
+):
+    """`--install-completion` in a saved command wrote the shell's rc and exited 0 with
+    nothing saved; `--version` printed before the refusal document."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    result = _uqs("preset", "add", "pe", "--", *words)
+    assert result.exit_code == 1
+    assert "does not parse" in _said(result, log_text) and "acts as soon as" in _said(
+        result, log_text
+    )
+    assert "uqs 0" not in result.output and not (tmp_path / "home").exists()
+    assert store.load() == {}
+
+
+def test_an_invalid_run_does_not_stop_another_from_running(places):
+    places["machine"].mkdir(parents=True)
+    (places["machine"] / "runs.toml").write_text(
+        '[good]\nrun = "job list"\n[bad]\nrun = "job list"\nruntime = "nosuch"\n'
+    )
+    assert store.get("good").run == "job list"
+    with pytest.raises(UqsError, match="nosuch"):
+        store.get("bad")
+
+
+def test_an_invalid_cron_entry_does_not_stop_a_good_one_and_can_be_removed(
+    places, monkeypatch, tmp_path
+):
+    cron = tmp_path / "cron"
+    cron.mkdir()
+    monkeypatch.setattr("uqs.cron.entries.directory", lambda: cron)
+    (cron / "cron.toml").write_text(
+        '[e1]\ncron = "10 6 * * 1"\nrun = "job list"\n[bad]\ncron = "10 6 * * 1"\n'
+        'run = "job list"\ntz = "Mars/Base"\n'
+    )
+    assert set(entries.load(only="e1")) == {"e1"}
+    with pytest.raises(UqsError, match="Mars/Base"):
+        entries.load()
+    assert _uqs("cron", "remove", "bad", "--yes").exit_code == 0
+    assert set(entries.load()) == {"e1"}

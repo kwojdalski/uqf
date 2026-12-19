@@ -1422,10 +1422,10 @@ def test_config_get_resolves_placeholders_unless_raw_is_given(monkeypatch):
 
 
 def test_config_set_reports_what_it_wrote(monkeypatch):
-    rec = _patch(monkeypatch, stack_procs, "set_process_config")
+    rec = _patch(monkeypatch, stack_procs, "set_process_configs")
     result = runner.invoke(cli.app, ["config", "set", "rdb1", "startwithall=1"])
     assert result.exit_code == 0
-    assert rec.args[1:] == ("rdb1", "startwithall", "1", False)
+    assert rec.args[1:] == ("rdb1", [("startwithall", "1")], False)
 
 
 def test_config_set_refuses_a_comma_before_writing(monkeypatch):
@@ -1451,7 +1451,7 @@ def test_config_set_refuses_a_character_torq_sh_s_eval_acts_on(monkeypatch, ch):
 
 
 def test_config_set_refusal_exits_one(monkeypatch):
-    _patch(monkeypatch, stack_procs, "set_process_config", raises=UqsError("unknown field"))
+    _patch(monkeypatch, stack_procs, "set_process_configs", raises=UqsError("unknown field"))
     assert runner.invoke(cli.app, ["config", "set", "rdb1", "nope=1"]).exit_code == 1
 
 

@@ -26,7 +26,7 @@ from uqs.model.runtime_members import pipeline_procnames
 from uqs.paths import UqsPaths, UqsUnknownProcess, no_such
 from uqs.stack import housekeeping
 from uqs.stack import overrides as override_files
-from uqs.stack.carriable import refuse_unsafe_override
+from uqs.stack.carriable import refuse_unfit_setting, refuse_unsafe_override
 from uqs.stack.compression import with_cmp
 from uqs.stack.env import build_env
 from uqs.stack.hdb_migrate import LOCK_MODULES
@@ -306,18 +306,11 @@ def unknown_processes(names: list[str] | str, then: str = "") -> UqsUnknownProce
 
 
 def assert_known_procnames(paths: UqsPaths, procs: str) -> None:
-    """Refuse a lifecycle selector naming a process that does not exist.
-
-    `start`/`stop`/`restart`/`start --dry-run` used to hand `procs` straight to the
-    vendored torq.sh, which handles an unknown name badly: `uqs start xyz`
-    printed a licence-cap warning counting the nonexistent process, torq.sh's
-    noise, then `xyz failed - unavailable processname` - and **exited 0**, so
-    nothing scripting this could tell the typo from a successful start. Checking
-    here costs one read of the process table. `all` passes through untouched:
-    torq.sh's own selector for the startwithall rows, not a process.
-
-    Deliberately NOT a resolver: `all` has to reach torq.sh as the literal word.
-    `resolve_procnames` in stack/logs.py is the sibling that DOES expand.
+    """Refuse a lifecycle selector naming a process that does not exist: torq.sh
+    answers an unknown name with `unavailable processname` and **exits 0**, so a
+    script could not tell the typo from a start. `all` passes through untouched
+    - torq.sh's own selector - which is why this is not a resolver
+    (`resolve_procnames` in stack/logs.py is the one that expands it).
     """
     if procs.strip() == "all":
         return
@@ -328,14 +321,9 @@ def assert_known_procnames(paths: UqsPaths, procs: str) -> None:
 
 
 def list_process_choices(paths: UqsPaths) -> list[dict[str, str]]:
-    """Every process a lifecycle selector may name, with what a picker shows.
-
-    procname, proctype and startwithall, from the same effective rows torq.sh
-    starts from - vendored process.csv and the pipelines -
-    with process_overrides.csv applied, so a startwithall a user set through
-    config set is the one reported. Nothing is resolved beyond that: a picker
-    needs to know what CAN be started and which are started by "all", not
-    what port each would take.
+    """Every process a lifecycle selector may name: procname, proctype and
+    startwithall from the effective rows (process_overrides.csv applied) - what
+    CAN be started and which are started by "all", with no port resolved.
     """
     out: list[dict[str, str]] = []
     for merged in effective_process_rows(paths):
@@ -374,27 +362,39 @@ def get_process_config(
 def set_process_config(
     paths: UqsPaths, procname: str, field: str, value: str, dry_run: bool = False
 ) -> None:
-    """Persist a process.csv field override for *procname*, applied by every
+    """Persist one process.csv field override: set_process_configs of one pair."""
+    set_process_configs(paths, procname, [(field, value)], dry_run)
+
+
+def set_process_configs(
+    paths: UqsPaths, procname: str, settings: list[tuple[str, str]], dry_run: bool = False
+) -> None:
+    """Persist process.csv field overrides for *procname*, applied by every
     later bootstrap() until changed again, keyed by its row's own procname
-    (override_files.row_key). Read-modify-write against process_overrides.csv
-    - the only file this touches. With `dry_run`, nothing is written.
+    (override_files.row_key). All are checked - each against the state with
+    every one applied, so host=X port=P is judged as a whole - before any is
+    written, in one write to process_overrides.csv. With `dry_run`, none is.
     """
-    # The process first: a name that is not there is answered as such (404 on
-    # the frontend's route, #2224), whatever the field and value say.
-    names = list_process_names(paths)
-    if procname not in names:
+    # The process first: a name not there is answered as such (404, #2224).
+    if procname not in list_process_names(paths):
         raise unknown_processes(procname)
-    refuse_unknown_field(field, "unknown process.csv field")
-    refuse_unsafe_override(procname, field, value)
-    # Checked inside the lock (#3244): two `config set` of one port both
-    # passed a check made before either wrote.
+    for field, value in settings:
+        refuse_unknown_field(field, "unknown process.csv field")
+        refuse_unfit_setting(procname, field, value)
+        refuse_unsafe_override(procname, field, value)
+    # Checked inside the lock (#3244): two sets of one port both passed before either wrote.
     with nullcontext() if dry_run else override_files.locked(paths.overrides_path.parent):
         rows, env = effective_process_rows(paths), build_env(paths)
-        override_files.refuse_clash(rows, env, procname, field, value)
+        final = dict(settings)
+        after = [{**r, **final} if r["procname"] == procname else r for r in rows]
+        new = final.get("procname", procname)
+        for field, value in settings:  # a rename is judged against the names before it
+            state, name = (rows, procname) if field == "procname" else (after, new)
+            override_files.refuse_clash(state, env, name, field, value)
         if dry_run:
             return
         overrides = override_files.read_file(paths.overrides_path)
         key = override_files.row_key(_read_overrides(paths), procname)
-        overrides.setdefault(key, {})[field] = value
+        overrides.setdefault(key, {}).update(final)
         _write_overrides(paths, overrides)
-    log.info("set {}.{} = {}", procname, field, value)
+    log.info("set {}: {}", procname, final)

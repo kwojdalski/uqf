@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
+from typing import Any
 
 from uqs.external.feeds import FeedOption
 from uqs.logger import get_logger
@@ -163,3 +164,10 @@ def tickerplant_port(paths: UqsPaths, base_port: int | None = None) -> int:
             "connector publishes to stp1; check `uqs config show stp1 port`"
         )
     return int(port)
+
+
+def not_blank(value: Any, origin: str) -> None:
+    """A `validate` refusing a blank value: every fill would carry no symbol, or the recorder
+    would poll a socket named nothing."""
+    if not str(value).strip():
+        raise UqsError(f"{origin} is blank - give it a value")

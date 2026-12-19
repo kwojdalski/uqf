@@ -151,15 +151,8 @@ def config_set(
 ) -> None:
     """Set PROC's process.csv fields in process_overrides.csv; `uqs config unset` removes one."""
     settings = _pairs(pairs)
-    # A rename last (#3345 CLIA3-3): each write is keyed by PROC, which names no
-    # row once procname has changed, so a field after it would fail half-written.
-    ordered = sorted(settings, key=lambda pair: pair[0] == "procname")
-    try:
-        for field, value in ordered:  # every one checked before any is written
-            stack_procs.set_process_config(_paths(), procname, field, value, True)
-        if not dry_run:
-            for field, value in ordered:
-                stack_procs.set_process_config(_paths(), procname, field, value, False)
+    try:  # every pair checked against the state with all applied, then one write
+        stack_procs.set_process_configs(_paths(), procname, settings, dry_run)
     except UqsError as exc:
         _die(exc)
     if as_json:

@@ -122,9 +122,13 @@ def run(
 
 
 def load_layer(
-    layer: str, machine_root: Path | None = None, repo: Path | None = None
+    layer: str,
+    machine_root: Path | None = None,
+    repo: Path | None = None,
+    only: str | None = None,
 ) -> dict[str, Run]:
-    """One layer's runs by name; none when its file is not there."""
+    """One layer's runs by name; none when its file is not there. With `only`, just that
+    run, the others unread: an invalid one does not stop another from running."""
     file = path(layer, machine_root, repo)
     try:
         data = tomllib.loads(file.read_text())
@@ -134,6 +138,8 @@ def load_layer(
         raise UqsError(f"{file} cannot be read: {exc}") from None
     out = {}
     for name, fields in data.items():
+        if only is not None and name != only:
+            continue
         if not isinstance(fields, dict) or not {"run"} <= set(fields) <= _KEYS:
             raise UqsError(
                 f"{file}: [{name}] takes `run`, and optionally `runtime` and `note` - nothing else"
@@ -169,11 +175,13 @@ def drop(layer: str, name: str, machine_root: Path | None = None, repo: Path | N
     state.write_atomic(file, tomlkit.dumps(doc))
 
 
-def load(machine_root: Path | None = None, repo: Path | None = None) -> dict[str, Run]:
+def load(
+    machine_root: Path | None = None, repo: Path | None = None, only: str | None = None
+) -> dict[str, Run]:
     """Every run by name: the shared layer's, each overridden whole by a machine run of its name."""
     return {
-        **load_layer("shared", machine_root, repo),
-        **load_layer("machine", machine_root, repo),
+        **load_layer("shared", machine_root, repo, only),
+        **load_layer("machine", machine_root, repo, only),
     }
 
 
@@ -185,7 +193,7 @@ def overridden(machine_root: Path | None = None, repo: Path | None = None) -> se
 
 
 def get(name: str, machine_root: Path | None = None, repo: Path | None = None) -> Run:
-    current = load(machine_root, repo)
+    current = load(machine_root, repo, only=name)
     if name not in current:
         raise UqsError(f"{name} is not a preset (`uqs preset list` names them)")
     return current[name]
