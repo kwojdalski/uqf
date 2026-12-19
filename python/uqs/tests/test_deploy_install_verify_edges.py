@@ -531,7 +531,7 @@ def test_a_rollback_records_the_release_it_left_in_the_targets_report():
     code, result = _roll(remote)
     assert code == 0 and result["current"] == OLD
     i = remote.index(f"/opt/uqf/releases/{OLD}/deploy-report.json.new <<'DEPLOYREPORT'")
-    assert i > remote.index(f"ln -sfn releases/{OLD}"), "only once current has moved"
+    assert i < remote.index(f"ln -sfn releases/{OLD}"), "before current moves (#3 of the flow hunt)"
     script = remote.scripts[i][1]
     body = json.loads(script.split("<<'DEPLOYREPORT'\n", 1)[1].split("\nDEPLOYREPORT", 1)[0])
     assert body["previous_release"] == NEW and body["rolled_back_from"] == NEW

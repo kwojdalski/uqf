@@ -23,7 +23,6 @@ gateway session does not reach it; `tunnel()` ends it on every way out.
 
 from __future__ import annotations
 
-import json
 import re
 import socket
 import subprocess
@@ -35,7 +34,7 @@ from contextlib import ExitStack, contextmanager
 from typing import Any
 
 from uqs.deploy import control
-from uqs.deploy.remote import diagnostic
+from uqs.deploy.remote import diagnostic, document
 from uqs.paths import UqsError
 
 #: The loopback address both ends of the tunnel use.
@@ -148,7 +147,7 @@ def _parse_rows(r: control.Remote, out: str) -> list[dict[str, Any]]:
     The document is the first line opening one that parses to its end: a
     login banner or notice before it - `[prod]` included - is skipped."""
     try:
-        doc = _document(out)
+        doc = document(out)
         rows = doc["processes"] if isinstance(doc, dict) else None
         if rows is None:
             raise _too_old(r)
@@ -171,19 +170,6 @@ def _parse_rows(r: control.Remote, out: str) -> list[dict[str, Any]]:
     if not found:
         raise UqsError(f"target {r.name}: its release declares no processes")
     return found
-
-
-def _document(out: str) -> Any:
-    """The JSON document that fills `out` from the start of one of its lines
-    to its end; ValueError when no line starts one."""
-    lines = out.splitlines(keepends=True)
-    for i, line in enumerate(lines):
-        if line.lstrip().startswith(("{", "[")):
-            try:
-                return json.loads("".join(lines[i:]))
-            except ValueError:
-                continue
-    raise ValueError("no JSON document")
 
 
 def remote_port(
