@@ -240,20 +240,21 @@
     if[not .qf.util.is_whole[v;least]; '(string[family],"_",string[name],": param ",string[k]," must be a whole number, at least ",string least)];
     v};
 
-/ A param that must be a positive timespan, finite unless it is max_age (0Wn: no limit).
+/ A param that must be a positive timespan, finite unless it is max_age, or a benchmark's window or open_within (0Wn: no limit).
 / @param family the family prefix
 / @param name the measure, without the family prefix
 / @param q its merged params
 / @param k the param
 / @return the value
-/ @throws error when the param is not a positive timespan, or is 0Wn and not max_age
+/ @throws error when the param is not a positive timespan, or is 0Wn where that is not no limit
 / @eg .qf.util.param_span[`vol;`volvol;enlist[`sub]!enlist 0D00:00:10;`sub]  -> 0D00:00:10.000000000
 .qf.util.param_span:{[family;name;q;k]
     v:q k;
     ok:$[-16h=type v; v>0D; 0b];
     if[not ok; '(string[family],"_",string[name],": param ",string[k]," must be a positive timespan")];
-    / an infinite step, window or horizon reads as no data, not as a refusal; only max_age takes 0Wn, for no limit
-    if[(v=0Wn) and not k=`max_age; '(string[family],"_",string[name],": param ",string[k]," must be finite")];
+    / an infinite step or horizon reads as no data, not as a refusal; max_age takes 0Wn, for no limit, and so do a
+    / benchmark's window and open_within (a peer flow over the whole tape, an open however late)
+    if[(v=0Wn) and not (k=`max_age) or (family=`bench) and k in `window`open_within; '(string[family],"_",string[name],": param ",string[k]," must be finite")];
     v};
 
 / A param that must be one symbol of a closed list.
