@@ -206,7 +206,8 @@
         at:$[null .qpipe.job.dropcopy_file_feed.retry_at; .qpipe.job.dropcopy_file_feed.now[]; .qpipe.job.dropcopy_file_feed.retry_at];
         .qpipe.job.dropcopy_file_feed.retry_at:at;
         / the position as it was, with the instant: a restart before the position below is saved re-reads these lines at it
-        .qpipe.job.dropcopy_file_feed.save_position[path;pos-count held;.qpipe.job.dropcopy_file_feed.offset;head;at];
+        / the kept head, not the local: a rotation above cleared it, and the old file's head would refuse the resume
+        .qpipe.job.dropcopy_file_feed.save_position[path;pos-count held;.qpipe.job.dropcopy_file_feed.offset;.qpipe.job.dropcopy_file_feed.head;at];
         .qpipe.job.dropcopy_file_feed.publish[`kafka_message;.qpipe.job.dropcopy_file_feed.envelope[s`lines;.qpipe.job.dropcopy_file_feed.offset;at]];
         .qpipe.job.dropcopy_file_feed.retry_at:0Np];
     .qpipe.job.dropcopy_file_feed.pos:size;

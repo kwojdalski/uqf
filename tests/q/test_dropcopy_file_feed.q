@@ -258,3 +258,19 @@
     m:.qt.fixture.dropcopy.rows_of `kafka_message;
     .qunit.assertEquals[(m`offset;m`broker_time);(enlist 2j;enlist 2026.10.09D12:00:01);"the line is read again with its offset and the instant of the publish in flight"];
     .qt.qpipe.job.dropcopy_file_feed.forget[]};
+
+/ The save before a publish wrote the OLD file's head after a rotation: a publish that threw, then a restart, found
+/ the head changed, fell back to UQF_DROPCOPY_FROM=end and skipped the new log's lines for good.
+.qt.qpipe.job.dropcopy_file_feed.test_a_restart_after_a_rotation_whose_publish_threw_reads_the_new_log:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qt.qpipe.job.dropcopy_file_feed.put "old one\nold two\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    .qt.qpipe.job.dropcopy_file_feed.put "new A\nnew B\n";
+    .qpipe.job.dropcopy_file_feed.publish:{[t;x] '"plant down"};
+    @[.qpipe.job.dropcopy_file_feed.poll;::;{x}];
+    .qt.qpipe.job.dropcopy_file_feed.restart "end";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    m:.qt.fixture.dropcopy.rows_of `kafka_message;
+    .qunit.assertEquals[(m`payload;m`offset);(("new A";"new B");2 3j);"the rotated log's lines are published, offsets running on"];
+    .qt.qpipe.job.dropcopy_file_feed.forget[]};
