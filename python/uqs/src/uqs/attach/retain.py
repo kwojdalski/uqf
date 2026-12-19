@@ -25,7 +25,17 @@ from typing import TYPE_CHECKING
 from uqs.attach import durability, persist, schema_files
 from uqs.attach.apply import Step
 from uqs.attach.config import Attachment, AttachmentError
-from uqs.attach.manifest import CREATED, DONE, PENDING, RETAINED, REVERTED, SHARED, Manifest, Op
+from uqs.attach.manifest import (
+    CREATED,
+    DONE,
+    PENDING,
+    REMOVING,
+    RETAINED,
+    REVERTED,
+    SHARED,
+    Manifest,
+    Op,
+)
 from uqs.attach.remote import Ipc
 from uqs.attach.topology import Observation, Proc
 
@@ -142,9 +152,15 @@ def unblock(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Pro
     the tickerplant, when it wrote it (schema_files.file_of)."""
     specs = tuple(s for s in att.tables if s.name in op.table.split(","))
     record = persist.BlockRecord(**op.post)
-    persist.remove(
-        record, att, m.token, specs, schema_files.file_of(record.path, record.process, ipc, procs)
-    )
+    file = schema_files.file_of(record.path, record.process, ipc, procs)
+    # journaled first: a retry after a kill between the cut and the journal finds the
+    # block gone by its own hand, not an operator's, and finishes
+    resumed = op.note == REMOVING
+    if not resumed:
+        op.note = REMOVING
+        m.save()
+    if not (resumed and persist.is_gone(record, att, file)):
+        persist.remove(record, att, m.token, specs, file)
     m.finish(op, REVERTED, note="block removed")
     return Step(op.op, op.process, op.table, "removed", "block removed")
 

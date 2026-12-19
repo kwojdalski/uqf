@@ -175,7 +175,7 @@
 / truncated (whether some were left out)
 / @eg (.qetl.segment.tools.breakdown[([] venue:`a`a`b; segment:0 1 0; label:`x`y`x; entities:1 1 1; notional:1 3 1f);`venue;1])`values  ->  2
 .qetl.segment.tools.breakdown:{[r;c;limit]
-    t:([] grp:r c; segment:r`segment; label:r`label; entities:r`entities; notional:r`notional);
+    t:([] grp:r c; segment:r`segment; label:r`label; entities:`long$r`entities; notional:`float$r`notional);
     tot:`notional xdesc 0!select notional:sum notional by grp from t;
     keep:limit sublist tot`grp;
     b:`grp`segment xasc 0!select entities:sum entities, notional:sum notional by grp, segment, label from t where grp in keep;
@@ -202,7 +202,7 @@
     .qetl.segment.tools.require_limit limit;
     if[0<count c; if[not `retain_entities in cols c; '"segment: the cells have no retain_entities column - they were written before it, and curve_retain cannot be summed across them exactly; rebuild them with hdb_flow_segment_stats_backfill"]];
     other:sum exec entities from c where not config_id=cid;
-    r:select from c where config_id=cid;
+    r:update notional:`float$notional from select from c where config_id=cid; / an int notional would wrap summed
     tot:sum r`notional;
     n:sum r`entities;
     / a cell's curve_retain is the mean over the trades that HAVE one (a flat curve retains nothing): weighted by all the cell's entities, a cell

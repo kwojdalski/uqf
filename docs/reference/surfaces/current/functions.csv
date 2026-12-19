@@ -266,7 +266,7 @@ qetl.io,fill_policy,function,2,t opts
 qetl.io,fill_whens,value,,
 qetl.io,finish,function,1,mgr
 qetl.io,flush,function,2,mgr upto
-qetl.io,folded,function,3,target batch row_key
+qetl.io,folded,function,4,mgr target batch row_key
 qetl.io,for_cfg,function,1,cfg
 qetl.io,handed_over,function,2,root dates
 qetl.io,hdb,function,2,root partition_column
@@ -278,7 +278,7 @@ qetl.io,hdb_scoped,function,3,root partition_column bounds
 qetl.io,hdb_sym_lock,function,1,root
 qetl.io,holding,value,,
 qetl.io,is_scoped,function,1,root
-qetl.io,kept,function,3,strategy batch row_key
+qetl.io,kept,function,4,mgr strategy batch row_key
 qetl.io,lift_locks,function,1,reason
 qetl.io,lift_reason,value,,
 qetl.io,lock_wait,function,1,
@@ -290,6 +290,7 @@ qetl.io,odbc,dict,,
 qetl.io,on_peachq,value,,
 qetl.io,optional,value,,
 qetl.io,output_reach,function,1,cfg
+qetl.io,owner_state,function,1,o
 qetl.io,parent_pid,function,1,
 qetl.io,partition_span,function,2,lo hi
 qetl.io,plant_day_start,function,1,day
@@ -317,9 +318,11 @@ qetl.io,stream_abort,function,1,id
 qetl.io,stream_append,function,2,id rows
 qetl.io,stream_commit,function,1,id
 qetl.io,stream_count,value,,
+qetl.io,stream_covers,function,2,root res
 qetl.io,stream_drop,function,1,root
 qetl.io,stream_for,function,3,root target day
 qetl.io,stream_open,function,3,root target day
+qetl.io,stream_refuse,function,2,root what
 qetl.io,stream_settle,function,2,root upto
 qetl.io,stream_spared,function,4,id col spare sym
 qetl.io,stream_spared_syms,function,3,id col spare
@@ -395,6 +398,7 @@ qetl.io.remote.spool,carrying,value,,
 qetl.io.remote.spool,replay,function,2,dir user
 qetl.io.remote.spool,report,function,2,t reload
 qetl.io.remote.spool,suffix,value,,
+qetl.io.remote.spool,touched,function,2,t tc
 qetl.job,bounded,dict,,
 qetl.job,claim_procname,function,4,who name decl self
 qetl.job,continuous,dict,,

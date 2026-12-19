@@ -78,18 +78,23 @@ policyoperations:`raw`aggregate
 / Private: "a|b" as `a`b, and "" as an empty list rather than one null.
 policylist:{[s] {x where not null x}`$"|"vs s}
 
+/ Private: a timespan cell as one: any form "N" parses (0D01:00:00, 1D, 01:00:00, 0D01:00). A bare number is
+/ refused (null): "N" reads it as hours on KDB-X and as null on PeachQ, so it has no one meaning.
+policyspan:{[s] $[s like "*[D:]*"; "N"$s; 0Nn]}
+
 / The policies in a policy file, keyed by table and role, refusing a file
 / that would quietly allow more than it says.
 / @param path the file, as a file symbol
 / @return tablename,role-keyed table: maxrange, requiredfilters, operations, functions, maxrows, maxbytes, timeout, basis
 / @eg .checkinputs.readquerypolicy `:scripts/torqconfig/dataaccess/querypolicy.csv
 readquerypolicy:{[path]
-    t:("SSN***JJN*";enlist",")0:path;
+    t:("SS****JJ**";enlist",")0:path;
     / A blank line reads as an all-null row, which would refuse the file (#2592).
     t:select from t where not null tablename;
     / Qualified: inside qSQL a bare name resolves at the root, not in this
     / namespace, so `policylist` alone was 'policylist at load.
-    t:update requiredfilters:.checkinputs.policylist each requiredfilters,
+    t:update maxrange:.checkinputs.policyspan each maxrange, timeout:.checkinputs.policyspan each timeout,
+        requiredfilters:.checkinputs.policylist each requiredfilters,
         operations:.checkinputs.policylist each operations,
         functions:.checkinputs.policylist each functions from t;
     bad:{[t;c;f] exec tablename from t where not f each t c};

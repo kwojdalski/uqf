@@ -272,6 +272,11 @@
     / the id KDB-X has always given it, and PeachQ now gives too
     .qunit.assertEquals[.qetl.snapshot.id_of[`markout;`report_ccy`max_age!(`USD;0Wn)];`markout_aa3f2933d7cae147;"a markout with max_age 0Wn"]};
 
+/ `string 0Ng` is the zero GUID on KDB-X and empty on PeachQ: one text, so one digest, on both.
+.qt.qetl.snapshot.test_a_null_guid_renders_alike_on_every_interpreter:{[t]
+    .qunit.assertEquals[.qetl.snapshot.render 0Ng;"-2:00000000-0000-0000-0000-000000000000";"an atom"];
+    .qunit.assertEquals[.qetl.snapshot.render 2#0Ng;"2:2:00000000-0000-0000-0000-000000000000,00000000-0000-0000-0000-000000000000";"a vector"]};
+
 / #3319: -0f compares equal to 0f, but rendered "-0" on KDB-X and "0" on PeachQ.
 .qt.qetl.snapshot.test_negative_zero_has_the_id_of_zero:{[t]
     id:.qetl.snapshot.id_of[`x;];
