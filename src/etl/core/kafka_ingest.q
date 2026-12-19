@@ -159,9 +159,10 @@
 / Private: per row, whether it belongs to a run that restarts WITHIN the batch.
 / .
 / Rows are in arrival order. A run ends where a partition's offset falls below
-/ the highest before it (as restart_marks always read a held log). A later run is
-/ a restart unless its records are not newer than the top record of the run
-/ before it - then it is a redelivery, the same time rule as restarted. A
+/ the row before it, so a redelivered tail of several records (3 4 after 5 6) is
+/ one run, not a run per record. A later run is a restart unless its records are
+/ not newer than every run before it - then it is a redelivery, the same time
+/ rule as restarted. A
 / restart run's offsets are not comparable with the mark of the run before it,
 / which is why they are not judged against it (#1659).
 / @param rows envelope rows in arrival order
@@ -171,10 +172,10 @@
     if[0=count rows; :`boolean$()];
     bt:$[`broker_time in cols rows; rows`broker_time; (count rows)#0Np];
     t:([] topic:rows`topic; partition:rows`partition; offset:rows`offset; broker_time:bt);
-    t:update back:offset<prev maxs offset by topic,partition from t;
+    t:update back:offset<prev offset by topic,partition from t;
     t:update run:sums back by topic,partition from t;
     g:0!select newest:max broker_time by topic,partition,run from t;
-    g:update prev_top:prev newest by topic,partition from g;
+    g:update prev_top:prev maxs newest by topic,partition from g;
     g:update older:(not null prev_top) and (newest>-0Wp) and newest<=prev_top from g;
     g:update restart:(run>0) and not older from g;
     (`topic`partition`run xkey g)[([] topic:t`topic; partition:t`partition; run:t`run)]`restart}
@@ -204,7 +205,7 @@
     if[not any flag; :.qetl.kafka.marks_empty];
     bt:$[`broker_time in cols rows; rows`broker_time; (count rows)#0Np];
     t:([] topic:rows`topic; partition:rows`partition; offset:rows`offset; broker_time:bt);
-    t:update back:offset<prev maxs offset by topic,partition from t;
+    t:update back:offset<prev offset by topic,partition from t;
     t:update run:sums back by topic,partition from t;
     t:update flag:flag from t;
     last_restart:select lr:max run by topic,partition from t where flag;
@@ -496,10 +497,12 @@
 / A new generation's first batch can also REACH the mark (a recreated topic
 / whose first page runs 0..N with N at or past it): then not every row is
 / below, and its records at or below the mark were dropped as duplicates and
-/ committed (#2320). Time tells them apart again: a redelivery that reaches
-/ the mark carries the mark's own record, which is not newer than itself, so
-/ when EVERY row at or below the mark is newer than the mark's record (both
-/ times known), the rows are a new generation, not a redelivery.
+/ committed (#2320). Time tells them apart again: no record of the generation
+/ the mark stands for is newer than the mark's time (the newest the partition
+/ has seen), so when ANY row at or below the mark is newer (every such row's
+/ time known), the rows hold a new generation - also when the old generation's
+/ redelivered tail follows the new records in the same batch, which redelivered
+/ then refuses.
 / .
 / The feed (reset_restarted) and every decoder (decoder.fresh, #1519) apply
 / this one rule, so a restarted record is neither lost at the feed nor at a
@@ -516,7 +519,10 @@
     t:([] topic:rows`topic; partition:rows`partition; offset:rows`offset; broker_time:bt; before:held`offset; mbt:mbt);
     / a null mark compares below every offset, so an unseen partition has no row at or below it
     t:update reach:offset<=before, later:(not null mbt) and (not null broker_time) and broker_time>mbt from t;
-    m:0!select top:max offset, newest:max broker_time, before:first before, mbt:first mbt, gen:(any reach) and all later where reach by topic,partition from t;
+    / a row at or below the mark written after the mark's record (the newest the partition has seen) is a new
+    / generation's, even when the old generation's redelivered tail follows it in the batch
+    t:update known:(not null mbt) and not null broker_time from t;
+    m:0!select top:max offset, newest:max broker_time, before:first before, mbt:first mbt, gen:(any reach) and (all known where reach) and any later where reach by topic,partition from t;
     / max of nothing but nulls is -0Wp, not null
     older:(not null m`mbt) and (m[`newest]>-0Wp) and m[`newest]<=m`mbt;
     select topic,partition from m where ((top<before) and not older) or gen}
@@ -602,7 +608,8 @@
         / against the same marks, so the old generation's redelivered tail is still told from the new records (#3506)
         :.qetl.kafka.bump[held_st;`publish_errors;1]];
     st[`marks]:.qetl.kafka.advance_runs[st`marks;fresh];
-    st:.qetl.kafka.plan_commit[st;b];
+    / a refused old-generation row's offset is no position in the new generation: committing it skips unread records
+    st:.qetl.kafka.plan_commit[st;b where not stale];
     st[`backlog]:0#b;
     st:.qetl.kafka.bump[st;`published;count fresh];
     .qetl.kafka.bump[st;`duplicates;(count b)-count fresh]}

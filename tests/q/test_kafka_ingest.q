@@ -566,6 +566,44 @@
     .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;(til 11),til 3;"the late old tail is not published; the new generation was"];
     .qunit.assertEquals[first exec offset from st`marks;2j;"and the mark stays the new generation's"]};
 
+/ The refused old tail's offsets are the old generation's: committing 1 + its top told the broker to skip the new
+/ generation's records 3..9, never read.
+.qt.qetl.kafka.test_a_refused_old_tail_is_not_committed_for_the_new_generation:{[t]
+    .qt.qetl.kafka.reset[];
+    `.qt.qetl.kafka.inbox set enlist .qt.qetl.kafka.msgs[`t;10#0;til 10;10#enlist "old"];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    gen:update msgtime:msgtime+0D01:00:00 from .qt.qetl.kafka.msgs[`t;3#0;til 3;3#enlist "new"];
+    tail:update msgtime:2026.10.20D09:00:05+0D00:00:01*til 2 from .qt.qetl.kafka.msgs[`t;2#0;5 6;2#enlist "old"];
+    `.qt.qetl.kafka.inbox set (gen;tail);
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[(.qt.qetl.kafka.of`commit)[;2];((enlist 0i)!enlist 10j;(enlist 0i)!enlist 3j);"the late tail commits nothing"]};
+
+/ The new generation's first records FOLLOWED by the old tail in one poll: neither every row at or below the mark is
+/ newer, nor do the offsets fall back - the new records were dropped as duplicates and 10 committed.
+.qt.qetl.kafka.test_a_new_generation_followed_by_the_old_tail_in_one_batch_is_published:{[t]
+    .qt.qetl.kafka.reset[];
+    `.qt.qetl.kafka.inbox set enlist .qt.qetl.kafka.msgs[`t;10#0;til 10;10#enlist "old"];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    gen:update msgtime:msgtime+0D01:00:00 from .qt.qetl.kafka.msgs[`t;4#0;til 4;4#enlist "new"];
+    tail:update msgtime:2026.10.20D09:00:08+0D00:00:01*til 2 from .qt.qetl.kafka.msgs[`t;2#0;8 9;2#enlist "old"];
+    `.qt.qetl.kafka.inbox set enlist gen,tail;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;(til 10),til 4;"the new records are published, the tail is not"];
+    .qunit.assertEquals[last (.qt.qetl.kafka.of`commit)[;2];(enlist 0i)!enlist 4j;"and the commit follows the new generation"]};
+
+/ A redelivered tail of two records after newer ones (5 6 then 3 4) is one run: split per record, 4 was newer than 3
+/ and read as a restart - published again, and the commit moved back to 5.
+.qt.qetl.kafka.test_a_redelivered_tail_of_several_records_is_not_a_restart:{[t]
+    .qt.qetl.kafka.reset[];
+    `.qt.qetl.kafka.inbox set enlist .qt.qetl.kafka.msgs[`t;5#0;til 5;5#enlist "x"];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    nxt:update msgtime:2026.10.20D09:00:00+0D00:00:01*offset from .qt.qetl.kafka.msgs[`t;4#0;5 6 3 4;4#enlist "x"];
+    `.qt.qetl.kafka.inbox set enlist nxt;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;til 7;"3 and 4 are not published again"];
+    .qunit.assertEquals[last (.qt.qetl.kafka.of`commit)[;2];(enlist 0i)!enlist 7j;"and the commit is one past 6"]};
+
 .qt.qetl.kafka.test_a_commit_given_up_on_is_dropped_after_its_tries:{[t]
     .qt.qetl.kafka.reset[];
     `.qt.qetl.kafka.inbox set enlist .qt.qetl.kafka.msgs[`t;enlist 0;enlist 0;enlist "x"];
