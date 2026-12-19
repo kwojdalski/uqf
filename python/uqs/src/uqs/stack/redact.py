@@ -59,7 +59,8 @@ _HPUP = re.compile(
     r"[\w.\-]+:\d+:[^:\s\"'@/]+):(?:[^\s,;\"'\])]|,(?![\w.\-]+:\d+:))+"
 )
 #: The userinfo ends at the LAST @ before the path, so a password may hold one (UQS-6).
-_URL = re.compile(r"(//[^:/\s@]+):[^/\s]+@")
+#: The user may be empty, as in redis://:secret@host, as .qetl.source.redact allows.
+_URL = re.compile(r"(//[^:/\s@]*):[^/\s]+@")
 #: A command-line flag whose NEXT word is the secret: `--password hunter2` (UQS-8).
 _FLAG = re.compile(
     r"(?i)(?<![\w-])(--[\w-]*?(?:"
