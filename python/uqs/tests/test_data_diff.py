@@ -538,8 +538,11 @@ def test_published_coverage_on_fixture_targets(fixture_targets):
 
 @needs_q
 def test_an_unreachable_side_is_endpoint_unavailable(fixture_targets):
-    closed = data_diff.Endpoint("prod", f"localhost:{_free_port()}")
-    t = _compare(fixture_targets("local"), closed)["tables"][0]
+    # bound, never listening: a connect is refused and no other test's q can take the port
+    with socket.socket() as held:
+        held.bind(("localhost", 0))
+        closed = data_diff.Endpoint("prod", f"localhost:{held.getsockname()[1]}")
+        t = _compare(fixture_targets("local"), closed)["tables"][0]
     assert t["outcome"] == "endpoint_unavailable"
     assert t["reasons"]["right"].startswith("could not connect to localhost:")
     unreached = data_diff.Endpoint("prod", error="gateway1 on target prod: ssh refused")
