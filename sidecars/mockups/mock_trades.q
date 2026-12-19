@@ -2,8 +2,8 @@
 / .
 / A source with nothing behind it. Its transport, `mock`, opens no
 / connection: the credential is an integer SEED, and `query` makes the
-/ window's rows from it. Each window's draws are seeded from the seed and
-/ the window's start, so the same seed and window always give the same rows -
+/ window's rows from it. Each slot's draws are seeded from the seed and
+/ the slot's own time, so the same seed and slot always give the same rows -
 / over any date range, with no data stored anywhere.
 / .
 / To backfill it, give it a seed as its credential:
@@ -27,7 +27,7 @@
 / Generated in UTC.
 .qpipe.source.mock_trades.tz:`UTC
 
-/ The pairs traded, and the level each starts its window at.
+/ The pairs traded, and the level each starts at.
 .qpipe.source.mock_trades.syms:`EURUSD`GBPUSD`USDJPY
 .qpipe.source.mock_trades.base:1.0850 1.2650 149.50
 
@@ -47,27 +47,27 @@
     system"S ",string saved;
     r}
 
-/ The seed a window's draws use: the source's seed and the window's start, so
-/ every window of a run differs and the same window always repeats.
+/ The seed a slot's draws use: the source's seed and the slot's own time, so
+/ a slot's trades do not depend on where the window around it starts.
 / @param seed the source's seed, a long
-/ @param range_from the window's start
+/ @param slot the slot's timestamp
 / @return a positive int
-/ @eg .qpipe.source.mock_trades.window_seed[42;2026.09.01D00:00:00.000000000]
-.qpipe.source.mock_trades.window_seed:{[seed;range_from] 1i+"i"$(seed+("j"$range_from) div 60000000000) mod 2147483646}
+/ @eg .qpipe.source.mock_trades.slot_seed[42;2026.09.01D00:00:00.000000000]
+.qpipe.source.mock_trades.slot_seed:{[seed;slot] 1i+"i"$(seed+("j"$slot) div 60000000000) mod 2147483646}
 
-/ One pair's trades in the slots `slot`: a random walk from `level`, kept
-/ in roughly `rate` of the slots. Draws from q's current seed.
-/ @param slot the slot timestamps
-/ @param sym the pair
-/ @param level its price at the first slot
+/ One slot's trades: each pair kept with probability `rate`, at its base moved
+/ by a slow daily cycle and a small draw. Draws from q's current seed.
+/ @param slot the slot's timestamp
 / @return a table of the declared columns
-.qpipe.source.mock_trades.pair_trades:{[slot;sym;level]
-    n:count slot;
-    t:([] time:slot; sym:n#sym; side:n?`buy`sell; qty:1e6*(1+n?5); px:level*exp sums 0.0002*(-0.5+n?1f));
+.qpipe.source.mock_trades.slot_trades:{[slot]
+    n:count .qpipe.source.mock_trades.syms;
+    cycle:1+0.002*sin 2*acos[-1]*("j"$slot)%86400000000000*30;
+    t:([] time:n#slot; sym:.qpipe.source.mock_trades.syms; side:n?`buy`sell; qty:1e6*(1+n?5);
+        px:.qpipe.source.mock_trades.base*cycle*exp 0.0002*(-0.5+n?1f));
     t where (n?1f)<.qpipe.source.mock_trades.rate}
 
-/ The window's rows: every pair's trades, in time order. Each pair starts
-/ at its base, moved by a slow daily cycle, so windows stay near one level.
+/ The window's rows: every pair's trades, in time order. A slot is seeded by its
+/ own time, so the same slot gives the same trades over any date range.
 / @param seed the source's seed, a long
 / @param range_from the window's start, inclusive
 / @param range_to the window's end, exclusive
@@ -77,8 +77,7 @@
     / In nanoseconds: PeachQ refuses a timespan `div` a timespan.
     n:0|("j"$range_to-range_from) div "j"$.qpipe.source.mock_trades.step;
     slot:range_from+(.qpipe.source.mock_trades.step*til n);
-    cycle:1+(0.002*sin 2*acos[-1]*("j"$range_from)%86400000000000*30);
-    rows:.qpipe.source.mock_trades.with_seed[.qpipe.source.mock_trades.window_seed[seed;range_from];{[slot;cycle;x] raze .qpipe.source.mock_trades.pair_trades[slot]'[.qpipe.source.mock_trades.syms;.qpipe.source.mock_trades.base*cycle]}[slot;cycle]]; / noqa: QF016 with_seed applies f to ::
+    rows:raze {[seed;t] .qpipe.source.mock_trades.with_seed[.qpipe.source.mock_trades.slot_seed[seed;t];{[t;x] .qpipe.source.mock_trades.slot_trades t}[t]]}[seed] each slot; / noqa: QF016 with_seed applies f to ::
     $[count rows; `time`sym xasc rows; 0#([] time:`timestamp$(); sym:`symbol$(); side:`symbol$(); qty:`float$(); px:`float$())]}
 
 / `seed` is what the `mock` transport opened: the source's credential.
