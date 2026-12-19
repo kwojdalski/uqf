@@ -487,6 +487,18 @@ set_like:{[sib;f;v]
     z:@[-21!;sib;{[e] ()!()}];
     $[count z; (f;z`logicalBlockSize;z`algorithm;z`zipLevel) set v; f set v];}
 
+/ A column named in a table directory's `.d` at its declared place among the columns the directory holds (never past a
+/ later declared one), so every partition ends in one order whichever columns each lacked, and whether dbmaint added
+/ a common one first (it appends).
+/ @param table_name the table name, for the declared order
+/ @param dir a table directory
+/ @param col the column, its file already there
+place_col:{[table_name;dir;col]
+    c:disk_cols[dir] except col;
+    pos:(cols value table_name)?;
+    at:1+max -1,where (pos each c)<pos col;
+    (` sv dir,`.d) set (at#c),col,at _ c;}
+
 / A column into one table directory: its file first, then `.d` (a stop between them leaves a file
 / `.d` does not name, which q ignores), refused where the column's file is already there - the real
 / column would be nulled (#3339).
@@ -497,13 +509,9 @@ set_like:{[sib;f;v]
 add_col:{[table_name;dir;col;v]
     if[has_col_file[dir;col];
         '"refusing to add ",string[col]," to ",(1_string dir),": its file is there though .d does not name it"];
-    c:disk_cols dir;
-    set_like[` sv dir,first c;` sv dir,col;(count get ` sv dir,first c)#v];
-    / at its declared place among the columns the directory holds (never appended past a later declared one), so every
-    / partition ends in one order whichever columns each lacked and whether dbmaint added a common one first
-    pos:(cols value table_name)?;
-    at:1+max -1,where (pos each c)<pos col;
-    (` sv dir,`.d) set (at#c),col,at _ c;}
+    c:first disk_cols dir;
+    set_like[` sv dir,c;` sv dir,col;(count get ` sv dir,c)#v];
+    place_col[table_name;dir;col]}
 
 / The declared columns a table directory lacks and this run should add: those .d does not name and no
 / file holds, bar the ones the migration alone derives from stored columns.
@@ -527,7 +535,10 @@ bulk_add:{[root;table_name]
     if[(0=count ds) or any ()~/:key each ` sv/:ds,\:`.d; :`$()];
     c:(inter/) absent_of[table_name] each ds;
     c:c where {[t;c] (not derived_column[t;c]) and (type 0#(value t) c) within 1 19h}[table_name] each c;
-    c where {[r;t;c] .[{[r;t;c] dbmaint.addCol[r;t;c;first 0#(value t) c]; 1b};(r;t;c);{[e] 0b}]}[root;table_name] each c}
+    done:c where {[r;t;c] .[{[r;t;c] dbmaint.addCol[r;t;c;first 0#(value t) c]; 1b};(r;t;c);{[e] 0b}]}[root;table_name] each c;
+    / dbmaint appends: each column goes back to its declared place, as add_col puts it
+    {[t;ds;c] place_col[t;;c] each ds}[table_name;ds] each done;
+    done}
 
 / The id columns that became strings (#3010): a declared general-list column of one of these
 / names that a partition still holds as symbols is converted.

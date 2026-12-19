@@ -169,6 +169,9 @@ def test_the_equals_form_counts_too_and_a_value_that_looks_like_the_flag_does_no
     command = type("C", (), {"params": [Opt("--date"), Opt("--reason")]})()
     with pytest.raises(UqsUsageError, match="given 2 times"):
         single_date.refuse_repeated(command, Ctx(), ["--date=2026-10-19", "--date", "2026-11-04"])
+    days = type("C", (), {"params": [Opt("--days")]})()
+    with pytest.raises(UqsUsageError, match="--days was given 2 times"):
+        single_date.refuse_repeated(days, Ctx(), ["--days", "1", "--days", "3"])
     single_date.refuse_repeated(command, Ctx(), ["--reason", "--date", "--date", "2026-11-04"])
     single_date.refuse_repeated(command, Ctx(), ["--date", "2026-11-04", "--", "--date"])
     multi = type("C", (), {"params": [Opt("--date", multiple=True)]})()
