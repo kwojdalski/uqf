@@ -64,6 +64,13 @@ def test_a_backslash_survives_quoting():
     assert render.quoted("\\t 1") == "\\\\t 1"
 
 
+def test_an_empty_char_vector_kola_hands_back_is_no_text():
+    """`::` and an assignment print nothing: kola's empty Series is "", not polars' repr."""
+    import polars as pl
+
+    assert render.text(pl.Series("char", [], dtype=pl.String)) == ""
+
+
 @pytest.mark.parametrize(("raw", "text"), [(b"2\n", "2\n"), ("2\n", "2\n")])
 def test_kola_bytes_or_str_both_come_back_as_text(raw, text):
     assert render.text(raw) == text

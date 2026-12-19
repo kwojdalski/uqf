@@ -113,7 +113,7 @@ CARRY_INFINITIES = (
     " g:f[s;];"
     # a char column holds one byte per row, so each non-ASCII one becomes "?"
     ' h:{[g;x] $[10h=type x;?[127<"i"$x;"?";x];g x]}[g;];'
-    " $[98h=type r; flip h each flip r; 99h<>type r; y g r;"
+    ' $[(::)~r; `$"__uqs_null__"; 98h=type r; flip h each flip r; 99h<>type r; y g r;'
     " 98h=type key r; (flip h each flip key r)!flip h each flip value r;"
     # a dictionary: its keys as symbols, its values carried one by one, and a last entry of an
     # empty string, which keeps kola from reading values that are all one type as a vector -
@@ -124,11 +124,17 @@ CARRY_INFINITIES = (
 
 #: The key `CARRY_INFINITIES` adds to a dictionary result, which `uncarried` takes off.
 PAD = "__uqs_pad__"
+#: What `CARRY_INFINITIES` sends for a result of `(::)`: an assignment, which shows nothing.
+NULL = "__uqs_null__"
 
 
 def uncarried(result: Any) -> Any:
     """`result`, what kola returned for `carried` text, as q held it: a dictionary
     without the entry that carried it."""
+    if (
+        isinstance(result, str) and result == NULL
+    ):  # the symbol `(::)` went as: kola reads it as an empty list
+        return None
     if isinstance(result, dict):
         result.pop(PAD, None)
     return result

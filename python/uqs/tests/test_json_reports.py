@@ -471,6 +471,7 @@ def test_s3_a_guid_column_exports_to_csv(q_session, tmp_path):
         ("`a`b!(0w;0n)", {"a": "inf", "b": None}),
         ('`a`b!"xy"', {"a": "x", "b": "y"}),  # kola panicked on a dict of a char vector
         ("enlist 0W 1", [["inf", 1.0]]),  # a nested integral infinity
+        ("::", None),  # what an assignment shows: nothing, not an empty vector
         ("0Nz", None),  # a datetime atom
         ("0Wz", "inf"),
         ("-0Wz", "-inf"),
