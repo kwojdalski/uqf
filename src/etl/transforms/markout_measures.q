@@ -39,10 +39,11 @@
 / further back. None without vol_lookback. What probe_offsets adds, so a twin reads the books the core asks for.
 / @param spec the spec
 / @return a timespan list, negative offsets, nearest the fill first; empty without vol_lookback
+/ @throws error when vol_lookback is not a finite whole number of steps (require_vol_lookback): 0Wn built a grid of 2^63 offsets
 / @eg .qpipe.transform.markout_measures.vol_offsets[enlist[`vol_lookback]!enlist 0D00:00:02]  ->  -0D00:00:00.000000001 -0D00:00:01.000000001 -0D00:00:02.000000001
 .qpipe.transform.markout_measures.vol_offsets:{[spec]
     if[not `vol_lookback in key spec; :`timespan$()];
-    k:`long$spec[`vol_lookback]%.qpipe.transform.markout_measures.vol_step;
+    k:`long$.qpipe.transform.markout_measures.require_vol_lookback[spec`vol_lookback]%.qpipe.transform.markout_measures.vol_step;
     steps:.qpipe.transform.markout_measures.vol_step*(til (k+1));
     neg .qpipe.transform.markout_routes.t0_lag+steps}
 

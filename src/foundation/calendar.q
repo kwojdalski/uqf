@@ -92,7 +92,7 @@
 / @throws error naming fn when d is null
 / @private
 .qf.px.require_date:{[fn;d]
-    d:`date$d;
+    d:.qf.px.finite_date[fn;d];
     if[null d; '(string fn),": the date is null - a null has no business day"];
     d}
 
@@ -185,7 +185,7 @@
     if[not (abs type n) in 5 6 7 8 9h; '"add_months: n must be a whole number of months, got ",.Q.s1 n];
     if[not all (not null n) and n=floor n; '"add_months: n must be a whole number of months, got ",.Q.s1 n];
     n:"j"$n;
-    target:(`month$d)+n;
+    target:(`month$.qf.px.finite_date[`add_months;d])+n;
     month_start:`date$target;
     month_days:(`date$target+1)-month_start;
     day:(`dd$d)&month_days;
@@ -199,7 +199,7 @@
 / @return that month's last business day
 / @eg .qf.px.month_end_business_day[2026.05.10;`EUR`USD;`EUR`USD!(();());`sat`sun]  -> 2026.05.29
 .qf.px.month_end_business_day:{[d;ccys;calendars;weekend]
-    last_day:(`date$1+`month$d)-1;
+    last_day:(`date$1+`month$.qf.px.finite_date[`month_end_business_day;d])-1;
     .qf.px.adjust[last_day;`preceding;ccys;calendars;weekend]}
 
 / Private: a pair's two currencies and its conventions, refusing what is

@@ -301,3 +301,7 @@
     m:([] desk:`A`A; sym:`EURUSD`USDJPY; metric:`delta`delta; observed:60 60f);
     l:([] desk:enlist `A; metric:enlist `delta; cap:enlist 100f);
     .qunit.assertThrows[.qf.port.evaluate[;l];m;"*roll the book up*";"measured rows finer than the limit are refused, not compared one by one"]};
+
+.qt.qf.port.limits.test_throttle_reads_a_keyed_breach_table_as_its_rows:{[t]
+    b:`sym xkey ([] sym:enlist `EURUSD; metric:enlist `base_qty; observed:enlist 2e6; cap:enlist 1e6);
+    .qunit.assertEquals[count (.qf.port.throttle[.qf.port.no_alerts[];b;2026.01.01D09:00:00.000000000;0D00:05])`alerts;1;"a keyed breach table alerts once"]};
