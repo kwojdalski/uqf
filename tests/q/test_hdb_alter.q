@@ -633,3 +633,16 @@
     c:get ` sv r,`2026.01.01`tr`side;
     .qunit.assertEquals[(key c;value c);(`dom2;`sell`buy);"enumerated against dom2 again, as it was"];
     delete sym from `.; delete dom2 from `.};
+
+/ --- -attr undo over a partition holding a third attribute -----------------------
+
+/ a partition left with neither the journalled attribute nor the target (what a run that fails its final check leaves,
+/ as -attr g does on PeachQ) is still restored by the undo
+.qt.qproc.hdbalter.test_an_attr_undo_restores_a_partition_holding_a_third_attribute:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    .qunit.assertEquals[(.qt.qproc.hdbalter.on[root;"-attr n:s -apply"]) 1;0;"s# applied"];
+    / this run's exit is not asserted: where g# is not kept it fails its check and leaves the column plain
+    .qt.qproc.hdbalter.on[root;"-attr n:g -apply"];
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertEquals[u 1;0;"the undo exits clean"];
+    .qunit.assertEquals[{attr get hsym `$x,"/",string[y],"/pb/n"}[root] each .qt.qproc.hdbalter.pb_parts;3#`s;"each partition has the journalled s# back"]};

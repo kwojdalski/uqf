@@ -623,10 +623,21 @@ if[op~`fill;
 / @param tgt the target shape
 / @param d the table directory
 
+/ The attribute a -attr journal holds for a partition's column.
+/ @param d the table directory
+journalled_attr:{[d]
+    e:journal[`partitions] (`$journal[`partitions]`partition)?part_sym d;
+    `$e[`attrs] (`$e`d)?target_col}
+
 state_of:{[tgt;d]
     s:shape_of d;
     $[op~`attr;
-        $[not s~source_shape; `other; new_value~col_attr[d;target_col]; `target; `source];
+        $[not s~source_shape; `other;
+          / an undo restores each partition to the attribute its journal holds: one that is neither that nor the
+          / target (a failed run leaves such) is still to restore
+          $[undoing; (part_sym d) in `$journal[`partitions]`partition; 0b];
+              $[(journalled_attr d)~col_attr[d;target_col]; `source; `target];
+          new_value~col_attr[d;target_col]; `target; `source];
       s~source_shape; `source;
       s~tgt; `target;
       `other]}
