@@ -198,7 +198,7 @@
 / reparametrisation. A zero return has no log, so r^2 gets a small offset, `offset_share` of the mean squared return (1e-5;
 / stored, in return units, in the result): the larger it is the more it flattens the low-volatility tail and biases
 / sigma_eta down, the smaller the more a zero return (an unchanged mid) pulls on the fit, so fit on a step at which the
-/ mid usually moves. At least 100 returns, a few thousand to be steady. Deterministic.
+/ mid usually moves. At least 100 returns, a few thousand to be steady. Deterministic per interpreter (BFGS may stop at another point on KDB-X and PeachQ).
 / @param history a window with time and mid
 / @param p offset_share (1e-5; the fit's own param, positive - the measure has no such param), step, start and end (the sampling the parameters belong to); a `params` key is ignored
 / @return a dictionary mu (the mean log variance), phi, sigma_eta, offset, loglik (the quasi-log-likelihood of log r^2), nobs, iter and step - pass it as p`params
@@ -297,7 +297,7 @@
 / the intensity is lambda(t) = mu + alpha beta sum_(t_i<t) exp(-beta (t - t_i)), a baseline rate mu per second plus every
 / past change exciting more by alpha (the branching ratio, the expected changes each one triggers) decaying at rate beta
 / per second. mu>0, 0<alpha<1 and beta>0 by reparametrisation. Time is first rescaled to unit mean gap. At least 30
-/ events. Deterministic.
+/ events. Deterministic per interpreter (BFGS may stop at another point on KDB-X and PeachQ).
 / @param history a window with time and mid
 / @param p (::) - the events are the window's own mid changes
 / @return a dictionary mu (per second), alpha, beta (per second), loglik, nobs (events), iter - pass it as p`params
