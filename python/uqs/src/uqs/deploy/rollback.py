@@ -76,8 +76,10 @@ def _started(report: dict) -> list[str]:
 def _record(dep: Deployment, target: str, then: dict, current: str) -> None:
     """The target's report says it now replaced `current` (#3252): so status
     names `current` as previous, prune keeps it, and a second rollback returns
-    to it rather than further back. A failed write is logged: `current` has
-    already moved, and the server runs the verified target."""
+    to it rather than further back. Written before `current` moves, so
+    an interruption between the two cannot leave a moved `current` with no
+    record (prune --keep 0 would delete the replaced release). A failed write
+    is logged: the verified target is still activated."""
     body = {k: v for k, v in then.items() if k != "start_env"}
     at = datetime.now(UTC).isoformat(timespec="seconds")
     body.update(previous_release=current, rolled_back_from=current, rolled_back_at=at)
@@ -204,8 +206,8 @@ def rollback(
             failed = {"rollback": "failed", **plan, "reason": reason, "current": current}
             return 1, {"ok": False, **failed, "restore": outcome}
         reached = "activate"
+        _record(dep, target, then, current)  # before `current` moves, as a push's report is
         dep.activate(target)
-        _record(dep, target, then, current)
         return 0, {"ok": True, "rollback": "done", **plan, "current": target}
     except BaseException as exc:
         # A stop that failed, or Ctrl-C in the target's verify wait: the same
