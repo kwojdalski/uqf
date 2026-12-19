@@ -116,3 +116,11 @@ def test_a_saved_command_with_an_unknown_runtime_does_not_parse():
 
     with pytest.raises(UqsError, match="does not parse: --runtime 'nosuch' is not a runtime"):
         parse_run(["--runtime", "nosuch", "status"])
+
+
+@pytest.mark.parametrize("argv", [["start", "--dry-run"], ["logs"]])
+def test_an_empty_proc_word_is_refused_not_read_as_nothing_to_do(argv):
+    # stop and restart share the same _procs; a regression there must not touch a real stack
+    from uqs import cli
+
+    assert runner.invoke(cli.app, [*argv, ""]).exit_code == 2
