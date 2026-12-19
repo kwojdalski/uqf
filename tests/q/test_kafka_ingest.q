@@ -618,6 +618,20 @@
     .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;til 7;"3 and 4 are not published again"];
     .qunit.assertEquals[last (.qt.qetl.kafka.of`commit)[;2];(enlist 0i)!enlist 7j;"and the commit is one past 6"]};
 
+/ A backlog held after a failed publish (7 8), then a redelivery from an earlier commit that runs on into a new
+/ record (5..9): the run was newer than every run before it because of 9, read as a restart, and 5 6 published again.
+.qt.qetl.kafka.test_a_redelivery_running_on_into_new_records_is_not_a_restart:{[t]
+    .qt.qetl.kafka.reset[];
+    m:{[o] update msgtime:2026.10.20D09:00:00+0D00:00:01*offset from .qt.qetl.kafka.msgs[`t;(count o)#0;o;(count o)#enlist "x"]};
+    `.qt.qetl.kafka.inbox set (m til 7;m 7 8;m 5+til 5);
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    `.qt.qetl.kafka.failing set enlist `publish;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    `.qt.qetl.kafka.failing set `symbol$();
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;til 10;"every record is published once"];
+    .qunit.assertEquals[last (.qt.qetl.kafka.of`commit)[;2];(enlist 0i)!enlist 10j;"and the commit is one past 9"]};
+
 .qt.qetl.kafka.test_a_commit_given_up_on_is_dropped_after_its_tries:{[t]
     .qt.qetl.kafka.reset[];
     `.qt.qetl.kafka.inbox set enlist .qt.qetl.kafka.msgs[`t;enlist 0;enlist 0;enlist "x"];

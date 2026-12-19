@@ -160,11 +160,13 @@
 / .
 / Rows are in arrival order. A run ends where a partition's offset falls below
 / the row before it, so a redelivered tail of several records (3 4 after 5 6) is
-/ one run, not a run per record. A later run is a restart unless its records are
-/ not newer than every run before it - then it is a redelivery, the same time
-/ rule as restarted. A
-/ restart run's offsets are not comparable with the mark of the run before it,
-/ which is why they are not judged against it (#1659).
+/ one run, not a run per record. A later run is a restart only when its rows at
+/ or below the highest offset before it are newer than every run before it (or
+/ their times are unknown) - restarted's rule, with the runs before standing for
+/ the mark: a redelivery from an earlier commit that runs on into new records
+/ (5..9 after 7 8) is not a restart because 9 is new. A restart run's offsets
+/ are not comparable with the mark of the run before it, which is why they are
+/ not judged against it (#1659).
 / @param rows envelope rows in arrival order
 / @return a boolean per row, true for the rows of a restart run
 / @private
@@ -174,11 +176,14 @@
     t:([] topic:rows`topic; partition:rows`partition; offset:rows`offset; broker_time:bt);
     t:update back:offset<prev offset by topic,partition from t;
     t:update run:sums back by topic,partition from t;
-    g:0!select newest:max broker_time by topic,partition,run from t;
-    g:update prev_top:prev maxs newest by topic,partition from g;
-    g:update older:(not null prev_top) and (newest>-0Wp) and newest<=prev_top from g;
-    g:update restart:(run>0) and not older from g;
-    (`topic`partition`run xkey g)[([] topic:t`topic; partition:t`partition; run:t`run)]`restart}
+    g:0!select top:max offset, newest:max broker_time by topic,partition,run from t;
+    g:update prev_max:prev maxs top, prev_new:prev maxs newest by topic,partition from g;
+    t:t lj `topic`partition`run xkey select topic,partition,run,prev_max,prev_new from g;
+    / a null prev_new (the first run) or -0Wp (no time before) is no time to compare with
+    t:update ov:offset<=prev_max, known:(not null broker_time) and prev_new>-0Wp, newer:broker_time>prev_new from t;
+    r:0!select older:(all known where ov) and not any newer where ov by topic,partition,run from t;
+    r:update restart:(run>0) and not older from r;
+    (`topic`partition`run xkey r)[([] topic:t`topic; partition:t`partition; run:t`run)]`restart}
 
 / Private: the rows to publish or decode out of a batch: above their mark, or in a run that restarts inside the batch.
 / .
@@ -193,7 +198,11 @@
 .qetl.kafka.admit:{[marks;rows]
     if[0=count rows; :rows];
     k:([] topic:rows`topic; partition:rows`partition);
-    .qetl.kafka.first_per_coordinate[rows where (.qetl.kafka.restart_runs[rows]) or rows[`offset]>(marks k)`offset]}
+    h:marks k;
+    bt:$[`broker_time in cols rows; rows`broker_time; (count rows)#0Np];
+    / a row of a restart run at or below the mark and not newer than it is still a redelivery
+    seen:(rows[`offset]<=h`offset) and (not null bt) and (not null h`broker_time) and bt<=h`broker_time;
+    .qetl.kafka.first_per_coordinate[rows where ((.qetl.kafka.restart_runs[rows]) and not seen) or rows[`offset]>h`offset]}
 
 / Private: for each partition with a restart run in the rows, the mark its last restart leaves: the top of the rows from that run on.
 / @param rows envelope rows in arrival order
