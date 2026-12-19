@@ -94,8 +94,8 @@ def wait_for_outcome(
     the rest of the range is not covered, and exit 0 would tell a script
     chaining on it that the range is there.
 
-    A success clipped at the start of the day its range ends in is no gap when its run ended within
-    two days of it (`uqs.status_rules.uncovered`): the live day is no worker's to write (#3501).
+    A success clipped at the start of the stack's day its range ends in is no gap when its run ended
+    within a day of it (`uqs.status_rules.uncovered`): the live day is no worker's to write (#3501).
     """
     path = runs.status_dir(paths) / f"{STATUS_FILE_PREFIX}{procname}{STATUS_FILE_SUFFIX}"
     if is_up is None:
