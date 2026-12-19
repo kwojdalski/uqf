@@ -77,3 +77,12 @@ def test_a_malformed_target_header_is_ignored_by_neutral_routes(path):
     r = client.get(path, headers={"x-uqf-target": "bad name!"})
     assert r.status_code != 422, r.text
     assert client.get("/catalog", headers={"x-uqf-target": "bad name!"}).status_code == 422
+
+
+@pytest.mark.parametrize("raw", [" all ", "all\n", "\tall"])
+def test_a_lifecycle_selector_is_stripped_before_torq_sh_sees_it(raw):
+    from uqf_frontend.models.control import LifecycleRequest
+
+    assert LifecycleRequest(procs=raw).procs == "all"
+    with pytest.raises(ValidationError):
+        LifecycleRequest(procs="  ")
