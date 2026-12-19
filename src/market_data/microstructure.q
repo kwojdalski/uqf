@@ -249,7 +249,7 @@
 / @throws error if quotes is missing a required column (see require_depth_quotes)
 / @private
 .qf.mkt.quotes_for_sym:{[fn_name;quotes;target_sym]
-    .qf.util.require_depth_quotes[fn_name;quotes];
+    quotes:$[.Q.qt quotes;0!quotes;quotes]; .qf.util.require_depth_quotes[fn_name;quotes];  / a keyed table reads as its rows
     `time xasc select from quotes where sym=target_sym};
 
 / First difference of the L0 mid price for one sym's quotes, time-ordered.
@@ -750,7 +750,7 @@
     t_out:();
     if[`quotes in key batch;
         if[0=count quote_cols; '"stream_update: batch carries quotes but no quote metric was chosen at stream_init"];
-        .qf.util.require_depth_quotes[`stream_update;batch`quotes];
+        batch[`quotes]:$[.Q.qt batch`quotes;0!batch`quotes;batch`quotes]; .qf.util.require_depth_quotes[`stream_update;batch`quotes];
         r:.qf.mkt.stream_side["quote";update row:i from batch`quotes;state`quotes;.qf.mkt.quote_state0;cfg;.qf.mkt.stream_quotes_one[;;cfg`window]];
         state[`quotes]:r 0;
         state[`dropped]+:r 1;
