@@ -172,7 +172,7 @@
     / the arguments, not projections of `locked`: a fully-applied projection
     / is a CALL, and would run the write before the lock is taken.
     / finish takes a second, ignored argument so it stays a function of one.
-    `write`write_keyed`flush`finish`recover`eod_waiting`days_of`holds`stream!(
+    `write`write_keyed`flush`finish`recover`eod_waiting`days_of`partition_column`holds`stream!(
         {[r;p;t;b] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb;(r;p;t;b)]}[root;partition_column];
         {[r;p;t;b;o] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb_keyed;(r;p;t;b;o)]}[root;partition_column];
         {[r;u] .qetl.io.stream_refuse[r;"flush"]; .qetl.io.locked[r;.qetl.io.flush_hdb;(r;u)]}[root];
@@ -182,6 +182,7 @@
         .qetl.io.eod_waiting[root];
         / the root's own partition calendar, so a plan's range maps to the dates written (#2193)
         .qetl.io.days_of[root];
+        partition_column;
         / whether a batch's partitions are still there - a remote receiver asks (#2845)
         .qetl.io.holds_hdb[root;partition_column];
         / a date written a sym at a time and swapped in once (io_hdb_stream.q, #3566)
