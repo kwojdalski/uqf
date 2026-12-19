@@ -256,6 +256,14 @@ def put_access(req: AccessChangeRequest, request: Request) -> SettingsChangeResp
             raise SettingsConflict(
                 "the policy changed since it was loaded here - reload it and make the change again"
             )
+        # The file is rewritten from the rules, which would drop an operator's
+        # comments without a word (the diff shows rules only): refuse instead.
+        if kept := store.unkept_comments():
+            raise SettingsConflict(
+                f"refused: the policy file has comments (line {kept[0]}"
+                f"{' and others' if len(kept) > 1 else ''}) that a change here would delete - "
+                "move them out of the file, or edit the file by hand"
+            )
         if not _admins(settings, after, before):
             raise SettingsConflict(
                 "refused: no caller could change the policy after this - keep "

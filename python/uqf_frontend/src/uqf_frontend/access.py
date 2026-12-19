@@ -545,6 +545,20 @@ class PolicyStore:
                     found.append(role)
         return found
 
+    def unkept_comments(self) -> list[int]:
+        """The line numbers of comments in the policy file that `replace`
+        would delete: it rewrites the file from the rules (`render`), keeping
+        only its own header. Empty when the file has none, or the store has no file."""
+        if self.path is None:
+            return []
+        text = self.path.read_text(encoding="utf-8")
+        skip = len(_RENDERED_HEADER.splitlines()) if text.startswith(_RENDERED_HEADER) else 0
+        return [
+            n
+            for n, raw in enumerate(text.splitlines(), start=1)
+            if n > skip and raw.strip().startswith("#")
+        ]
+
     def replace(self, policy: AccessPolicy) -> tuple[AccessPolicy, AccessPolicy]:
         """Write *policy* to the file atomically and put it in force at once;
         returns (before, after). Validation is the caller's - this writes

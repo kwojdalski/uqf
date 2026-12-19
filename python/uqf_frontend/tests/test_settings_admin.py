@@ -496,3 +496,13 @@ def test_the_browser_fixture_holds_the_current_schemas():
         "access": AccessPolicyBody.model_json_schema(),
         "runtime": RuntimeSettingsBody.model_json_schema(),
     }, "regenerate it from the models (see the test's docstring)"
+
+
+def test_a_policy_file_with_comments_is_refused_not_stripped_of_them(tmp_path):
+    """The 2026-12-19 sweep: a rewrite from the rules alone deleted the operator's comments."""
+    (tmp_path / "policy.csv").write_text("# break-glass: keep ops-oncall admin\n" + POLICY)
+    c = _client(_settings(tmp_path))
+    seen = _current(c)
+    resp = _put_access(c, _with(seen["access"], subject="bob", feature="desk", action="*"))
+    assert resp.status_code == 409 and "comments" in resp.json()["detail"], resp.text
+    assert "break-glass" in (tmp_path / "policy.csv").read_text()
