@@ -550,3 +550,124 @@
     .qunit.assertEquals[r`order_id;9007199254740993 9007199254740995 5;"no infinity: untouched"];
     r:.uqf.browse_infinite ([] order_id:7 0W; px:1.1 1.2);
     .qunit.assertEquals[r`order_id;7 0w;"a small long beside an infinity is still cast"]};
+
+
+/ #1: a granted call's arguments are data. TorQ checks only the head of a string query and
+/ then values the whole string, so the old {1b} paramchecks let a nested lambda run.
+.qt.qtorq.querypolicy.pmnames:`.uqf.browse`.dataaccess.getdata`.checkinputs.querypolicyfor
+
+/ .pm on, with stand-ins for the three granted calls and a browser and an analyst; pmrestore puts
+/ everything back, as other tests in this file read the real .uqf.browse.
+.qt.qtorq.querypolicy.pmstubs:{[]
+    n:.qt.qtorq.querypolicy.pmnames where {@[{get x;1b};x;0b]} each .qt.qtorq.querypolicy.pmnames;
+    `.qt.qtorq.querypolicy.saved set n!get each n;
+    .qt.qtorq.querypolicy.pmfresh[];
+    .pm.enabled:1b;
+    `.uqf.browse set {[t;fc;fo;fv;lim;procs] `browsed};
+    `.dataaccess.getdata set {[d] `gotdata};
+    `.checkinputs.querypolicyfor set {[t] `pol};
+    .pm.adduser[`browser;`local;`md5;md5 "browser"]; .pm.assignrole[`browser;`browser];
+    .pm.adduser[`analyst;`local;`md5;md5 "analyst"]; .pm.assignrole[`analyst;`analyst];
+    `.qt.qtorq.querypolicy.pwned set 0b}
+
+.qt.qtorq.querypolicy.pmrestore:{[]
+    .pm.enabled:0b;
+    {$[x in key .qt.qtorq.querypolicy.saved; x set .qt.qtorq.querypolicy.saved x; ![` sv -1_` vs x;();0b;enlist last ` vs x]]} each .qt.qtorq.querypolicy.pmnames;
+    .qt.qtorq.querypolicy.pmfresh[]}
+
+.qt.qtorq.querypolicy.test_a_string_query_with_a_nested_expression_is_refused_for_every_ordinary_role:{[t]
+    .qt.qtorq.querypolicy.pmstubs[];
+    p:"*constants only*";
+    .qunit.assertThrows[.pm.requ[`browser;];".uqf.browse[`t;();();();{`.qt.qtorq.querypolicy.pwned set 1b;10}[];`rdb]";p;"browser, lambda"];
+    .qunit.assertThrows[.pm.requ[`analyst;];".dataaccess.getdata[(`.qt.qtorq.querypolicy.pwned set 1b;`tablename`x!(`a;1))1]";p;"analyst, expression"];
+    .qunit.assertThrows[.pm.requ[`analyst;];".checkinputs.querypolicyfor[get`.pm.user]";p;"a variable reference"];
+    .qunit.assertThrows[.pm.requ[`analyst;];".checkinputs.querypolicyfor[.pm.fchk[`a;`b;()]]";p;"a call"];
+    .qunit.assertFalse[.qt.qtorq.querypolicy.pwned;"nothing ran"];
+    .qt.qtorq.querypolicy.pmrestore[]};
+
+.qt.qtorq.querypolicy.test_a_value_call_with_a_function_argument_is_refused:{[t]
+    .qt.qtorq.querypolicy.pmstubs[];
+    .qunit.assertThrows[.pm.requ[`browser;];(".uqf.browse";`t;`time;`ge;(2026.01.01D00:00;`EURUSD);100;{1});"*does not permit running function*";"a lambda among the arguments"];
+    .qunit.assertThrows[.pm.requ[`analyst;];(".dataaccess.getdata";`tablename`f!(`a;{1}));"*does not permit running function*";"a lambda in getdata's dictionary"];
+    .qt.qtorq.querypolicy.pmrestore[]};
+
+.qt.qtorq.querypolicy.test_the_frontends_data_calls_still_pass:{[t]
+    .qt.qtorq.querypolicy.pmstubs[];
+    a:(".uqf.browse";`t;`time`sym;`ge`eq;(2026.01.01D00:00;`EURUSD);100;`rdb`hdb);
+    .qunit.assertEquals[.pm.requ[`browser;a];`browsed;"browse, mixed filter values"];
+    .qunit.assertEquals[.pm.requ[`browser;(".checkinputs.querypolicyfor";`t)];`pol;"the policy"];
+    d:`tablename`starttime`endtime`filters`aggregations`procs!(`t;2026.01.01D00:00;2026.01.01D01:00;enlist[`sym]!enlist enlist((=);`EURUSD);enlist[`last]!enlist`px;`rdb);
+    .qunit.assertEquals[.pm.requ[`analyst;(".dataaccess.getdata";d)];`gotdata;"getdata's dictionary"];
+    .qunit.assertEquals[.pm.requ[`browser;".uqf.browse[`t;`a`b;`eq`ge;();5;`rdb]"];`browsed;"a string of constants"];
+    .qt.qtorq.querypolicy.pmrestore[]};
+
+/ #2: checkinputs.csv names .checkinputs.checkprocs for `procs`, and TorQ defines it nowhere, so every
+/ read .uqf.browse sent (it always carries procs) threw '.checkinputs.checkprocs.
+.qt.qtorq.querypolicy.test_a_request_with_procs_passes_the_checkprocs_check_TorQ_names:{[t]
+    ct:{[v;d;p] if[not (type d p) in v; '"type"]; d};
+    r:.qt.qtorq.querypolicy.with_global[`.checkinputs.checktype;ct;{[x]
+        .qt.qtorq.querypolicy.with_global[`.gw.servers;([] servertype:`rdb`hdb`gateway);{[x]
+            d:enlist[`procs]!enlist`rdb`hdb;
+            (.checkinputs.checkprocs[d;`procs]~d;
+             .[.checkinputs.checkprocs;(enlist[`procs]!enlist`nope;`procs);{x}];
+             .[.checkinputs.checkprocs;(enlist[`procs]!enlist"rdb";`procs);{x}])}]}];
+    .qunit.assertTrue[r 0;"rdb and hdb are the gateway's own tiers"];
+    .qunit.assertEquals[r 1;"checkprocs: no such server type nope";"an unknown tier is refused by name"];
+    .qunit.assertEquals[r 2;"type";"not a symbol"]}
+
+/ #3: getdata defers the client's reply (-30!) and sends what the join function returns, so
+/ .uqf.browse's own return value is discarded: the wrapped autojoin builds the browser's reply.
+.qt.qtorq.querypolicy.test_the_browsers_reply_is_built_by_the_join_not_by_browse:{[t]
+    lim:`tablename`maxrows`maxbytes!(`x;10;1000000);
+    tab:([] a:1 2; n:5 0W);
+    / what the gateway sends the client: the join function's result over the backends' results
+    sent:{[o;res] (.dataaccess.autojoin o) res};
+    b:sent[`querypolicy`sublist!(lim,enlist[`browser]!enlist 1b;7);enlist tab];
+    .qunit.assertEquals[key b;`rows`cap;"a dictionary, not a bare table"];
+    .qunit.assertEquals[b`cap;7;"the cap the read ran under"];
+    .qunit.assertEquals[(b`rows)`n;5 0w;"the infinity survives kola"];
+    o:sent[enlist[`querypolicy]!enlist lim;enlist tab];
+    .qunit.assertEquals[o;tab;"any other caller still gets the table"]};
+
+.qt.qtorq.querypolicy.test_browse_passes_on_a_reply_getdata_already_built:{[t]
+    reply:`rows`cap!(([] a:1 2);7);
+    r:.qt.qtorq.querypolicy.with_global[`.dataaccess.getdata;{[r;req] r}[reply];{[x] .uqf.browse[`config_change;`symbol$();`symbol$();();7;enlist `rdb]}];
+    .qunit.assertEquals[r;reply;"not wrapped twice"]};
+
+.qt.qtorq.querypolicy.test_the_wrapped_checkinputs_marks_the_browsers_request:{[t]
+    was:.checkinputs.callerroles;held:.checkinputs.querypolicies;
+    .checkinputs.callerroles:{[] enlist`browser};.checkinputs.querypolicies:.qt.qtorq.querypolicy.shipped;
+    got:.checkinputs.checkinputs .qt.qtorq.querypolicy.book;
+    .checkinputs.callerroles:{[] enlist`analyst};
+    other:.checkinputs.checkinputs .qt.qtorq.querypolicy.book;
+    .checkinputs.callerroles:was;.checkinputs.querypolicies:held;
+    .qunit.assertTrue[got[`querypolicy]`browser;"marked"];
+    .qunit.assertFalse[`browser in key other`querypolicy;"another role is not"]};
+
+/ #4 and #5: an aggregate-only policy is not bypassed by a bucket finer than the data, or by an
+/ aggregation that returns a column as one row.
+.qt.qtorq.querypolicy.aggonly:{[]
+    @[.qt.qtorq.querypolicy.policy`crypto_markout;`operations;:;enlist`aggregate]}
+
+.qt.qtorq.querypolicy.markout:`tablename`starttime`endtime!(`crypto_markout;2026.01.01D00:00;2026.01.01D01:00)
+
+.qt.qtorq.querypolicy.test_a_timebar_finer_than_the_minimum_is_refused_for_an_aggregate_only_policy:{[t]
+    / TorQ defines the map; the tests do not load it
+    tb:`nanosecond`microsecond`second`minute!1 1000 1000000000 60000000000;
+    .qt.qtorq.querypolicy.with_global[`.dataaccess.timebarmap;tb;{[x]
+        a:enlist[`last]!enlist`px`size;
+        d:.qt.qtorq.querypolicy.markout,`aggregations`timebar!(a;(1;`nanosecond;`time));
+        p:.qt.qtorq.querypolicy.aggonly[];
+        .qunit.assertThrows[.checkinputs.checkrequest[p;`sym;];d;"*finer than 0D00:00:01*";"1ns"];
+        .qunit.assertThrows[.checkinputs.checkrequest[p;`sym;];@[d;`timebar;:;(500;`microsecond;`time)];"*finer than*";"500us"];
+        .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[p;@[d;`timebar;:;(1;`second;`time)]];`passed;"a second is the minimum"];
+        .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[p;@[d;`timebar;:;(5;`minute;`time)]];`passed;"a minute"];
+        / a policy that allows raw loses nothing to a fine bucket
+        .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[.qt.qtorq.querypolicy.policy`crypto_markout;d];`passed;"raw allowed: nothing to protect"]}]}
+
+.qt.qtorq.querypolicy.test_a_distinct_aggregation_is_a_raw_read_for_an_aggregate_only_policy:{[t]
+    p:.qt.qtorq.querypolicy.aggonly[];
+    d:.qt.qtorq.querypolicy.markout,enlist[`aggregations]!enlist enlist[`distinct]!enlist`px;
+    .qunit.assertThrows[.checkinputs.checkrequest[p;`sym;];d;"*allows aggregate and this request is raw*";"distinct returns a column"];
+    ok:.qt.qtorq.querypolicy.markout,enlist[`aggregations]!enlist enlist[`last]!enlist`px;
+    .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[p;ok];`passed;"last is still an aggregate"]}

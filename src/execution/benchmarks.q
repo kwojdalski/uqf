@@ -450,7 +450,7 @@
     vwap:n#0n;
     peers:n#0;
     if[(0=count q_key) or 0=count tape; :([] vwap:vwap; peers:peers)];
-    usable:((not null tape`time) and (not null tape`price)) and (not null tape`size) and (`float$tape`size)>0f;
+    usable:((not null tape`time) and ((`float$tape`price)>0f)) and (not null tape`size) and (`float$tape`size)>0f;
     order:iasc tape`time;
     order:order where usable order;
     / each key's rows found by one grouping of the tape, not one scan of it per key (#3102 item 29)
@@ -483,7 +483,7 @@
     if[(0=count q_key) or 0=count tape; :(count q_key)#0n];
     price:`float$tape`price;
     size:`float$tape`size;
-    usable:where (not null price) and (not null size) and size>0f;
+    usable:where (price>0f) and (not null size) and size>0f;
     grouped:0!select group_vwap:.qf.exec.vwap[price;size] by group_key:tape_key from ([] tape_key:tape_key usable; price:price usable; size:size usable);
     .qf.exec.bench_lookup[grouped`group_key;grouped`group_vwap;q_key]};
 

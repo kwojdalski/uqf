@@ -54,6 +54,11 @@ has one row per table, plus a row for each role that needs an exception:
   | `timeout`             | the longest the gateway waits on the backends                                                              |
   | `basis`               | why the numbers are what they are                                                                          |
 
+Where a policy allows `aggregate` and not `raw`, a request that is raw in effect
+is refused as raw: grouping by `i`, a `distinct` aggregation (one row per group
+holding a whole column, which `maxrows` would count as one row), and a `timebar`
+finer than one second (`mintimebar`; `last` per nanosecond returns every row).
+
 A required filter has to narrow its column to named values: an `=` or `in`
 condition on it, or `instruments` for the instrument column. A `not`, `<`, `>`,
 `within` or `like` condition names the column and still reads every value of it,

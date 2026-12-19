@@ -358,3 +358,13 @@ def test_a_server_is_found_in_history_whatever_its_login_or_case(root):
     for server in ("prod.example", "deploy@prod.example", "PROD.example"):
         found = history.latest(root, server)
         assert found is not None and found["release"] == "adopted-1", server
+
+
+def test_two_servers_behind_one_host_on_different_ports_are_two(root):
+    """Host and port: `localhost:2223` is not the newer `localhost:2222`."""
+    history.record_adopted(root, "b", "ssh://deploy@localhost:2223", "/srv/b", None, "r1")
+    history.record_adopted(root, "a", "ssh://deploy@localhost:2222", "/srv/a", None, "r2")
+    found = history.latest(root, "ssh://deploy@localhost:2223")
+    assert found is not None and found["dest"] == "/srv/b"
+    other = history.latest(root, "localhost")  # port 22: neither
+    assert other is None
