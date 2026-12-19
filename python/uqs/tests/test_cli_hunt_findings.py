@@ -4,12 +4,15 @@ blank tail, a crontab comment's `and`, a progress window of zero."""
 from __future__ import annotations
 
 import pytest
+from plain_cli import PlainRunner
 
 from uqs.cli.common import single_date
 from uqs.cron import crontab, schedule
 from uqs.cron.entries import Entry
 from uqs.paths import UqsUsageError
 from uqs.stack import logs
+
+runner = PlainRunner()
 
 
 class Opt:
@@ -69,3 +72,12 @@ def test_a_progress_window_keeps_its_fraction_and_refuses_zero():
     with pytest.raises(UqsError, match="longer than zero"):
         job_progress.query("x", 0.0000001)
     assert CliRunner().invoke(cli.app, ["job", "progress", "--last", "0"]).exit_code == 2
+
+
+def test_deploy_check_refuses_a_base_port_outside_the_tcp_range():
+    from uqs import cli
+
+    result = runner.invoke(
+        cli.app, ["deploy", "check", "--profile", "essential", "--base-port", "0"]
+    )
+    assert result.exit_code == 2
