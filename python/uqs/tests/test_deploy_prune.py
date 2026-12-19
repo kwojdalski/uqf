@@ -1,6 +1,5 @@
 """uqs deploy prune (#866): old releases removed, under the lock, and never
-the release current names, the one a rollback returns to, or one whose push is
-still running - whatever --keep is.
+the release current names or the one a rollback returns to - whatever --keep is.
 
 The remote here is no fake: each script runs with bash against a destination
 under tmp_path, so the listing program and the removals are the server's own.
@@ -53,7 +52,7 @@ def _release(dest: Path, rid: str, size: int, **report) -> None:
 
 @pytest.fixture
 def dest(tmp_path: Path) -> Path:
-    """R4 is current and replaced R2; R1's push never finished; R3 is plain
+    """R4 is current and replaced R2; R1's push was killed mid-run; R3 is plain
     history; R5 is a newer push that failed and never became current."""
     d = tmp_path / "uqf"
     _release(d, R1, 100, status="running")
@@ -77,13 +76,23 @@ def _left(dest: Path) -> list[str]:
 
 
 @pytest.mark.parametrize("keep", [0, 1, 2])
-def test_current_its_rollback_target_and_a_running_push_survive_any_keep(dest, keep):
+def test_current_and_its_rollback_target_survive_any_keep(dest, keep):
     code, result, _ = _prune(dest, keep)
     assert code == 0 and result["prune"] == "done"
-    assert {R1, R2, R4} <= set(_left(dest)), "running, the rollback target and current"
+    assert {R2, R4} <= set(_left(dest)), "the rollback target and current"
     kept = {k["release"]: k["why"] for k in result["kept"]}
     assert kept[R4] == "current" and kept[R2] == "a rollback would return to it"
-    assert kept[R1] == "its report says a push is still running"
+
+
+def test_a_running_push_is_kept_by_a_dry_run_and_removed_under_the_lock(dest):
+    """A push killed mid-run left R1 `running` for ever: prune kept it whatever --keep
+    was, so the preflight's remedy (prune) could not clear it and the artifact could
+    never be pushed again. Under the lock no push is in flight, so it is dead."""
+    _, result, _ = _prune(dest, 0, dry_run=True)
+    kept = {k["release"]: k["why"] for k in result["kept"]}
+    assert kept[R1].startswith("its report says a push is running") and R1 in _left(dest)
+    _, result, _ = _prune(dest, 0)
+    assert R1 in result["removed"] and R1 not in _left(dest)
 
 
 def test_a_current_link_with_a_trailing_slash_still_protects_current(dest):
@@ -100,11 +109,12 @@ def test_a_current_link_with_a_trailing_slash_still_protects_current(dest):
 
 def test_the_oldest_beyond_keep_go_and_the_space_they_held_is_counted(dest):
     _, result, _ = _prune(dest, 1)
-    assert result["removed"] == [R3] and _left(dest) == [R1, R2, R4, R5]
-    assert result["freed_bytes"] == 300 + len(json.dumps({"status": "deployed",
-                                                          "previous_release": R1}))  # fmt: skip
+    assert result["removed"] == [R1, R3] and _left(dest) == [R2, R4, R5]
+    assert result["freed_bytes"] == 100 + len(json.dumps({"status": "running"})) + 300 + len(
+        json.dumps({"status": "deployed", "previous_release": R1})
+    )
     _, result, _ = _prune(dest, 0)
-    assert result["removed"] == [R5] and _left(dest) == [R1, R2, R4]
+    assert result["removed"] == [R5] and _left(dest) == [R2, R4]
 
 
 def test_a_dry_run_lists_the_removals_and_removes_nothing(dest):
@@ -213,10 +223,10 @@ def test_prune_asks_with_what_would_go_and_removes_nothing_unless_told_yes(dest,
     code, result = prune.prune(
         cfg, remote, keep=0, confirm=lambda planned: asked.append(planned) or answer
     )
-    assert [a["removed"] for a in asked] == [[R3, R5]]
+    assert [a["removed"] for a in asked] == [[R1, R3, R5]]
     assert result["ok"] is bool(answer)
     if answer:
-        assert code == 0 and result["prune"] == "done" and _left(dest) == [R1, R2, R4]
+        assert code == 0 and result["prune"] == "done" and _left(dest) == [R2, R4]
     else:
         assert code == 1 and result["prune"] == "declined" and _left(dest) == before
 
@@ -241,8 +251,8 @@ def test_prune_removes_only_what_the_operator_confirmed(dest, monkeypatch):
     code, result = prune.prune(
         cfg, LocalRemote(), keep=0, confirm=lambda p: asked.append(p["removed"]) or True
     )
-    assert asked == [[R3]] and result["removed"] == [R3], result
-    assert _left(dest) == [R1, R2, R4, R5]
+    assert asked == [[R1, R3]] and result["removed"] == [R1, R3], result
+    assert _left(dest) == [R2, R4, R5]
     assert {"release": R5, "why": "not in the set the operator confirmed"} in result["kept"]
 
 

@@ -216,7 +216,9 @@ uqs deploy prune prod-a --yes             # from a script, to the target's keep
 ```
 
 Some releases stay whatever `--keep` is: `current`, the one a rollback would
-return to, any whose push died part-way, and any a process still runs from.
+return to, and any a process still runs from. A release whose push was killed
+part-way still says `running`; `--dry-run` keeps it, as a push may be in flight,
+but `prune` itself holds the deploy lock, so no push is, and removes it.
 `uqs deploy push --keep N`, or a target's `keep`, prunes the same way after it
 activates a release. It asks before the push starts, and `--yes` does not ask,
 so a push from a script with a `keep` needs `--yes`. A target that sets no
