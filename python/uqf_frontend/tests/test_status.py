@@ -566,6 +566,7 @@ def test_the_api_carries_the_servers_uncovered_rule_for_the_browser(tmp_path):
     write_status_file(
         tmp_path, "live", state="completed", range_from=fmt(today - timedelta(days=1)),
         range_to=fmt(today + timedelta(hours=12)), clipped_to=fmt(today),
+        updated_at=fmt(today + timedelta(hours=1)),  # ended within a day of the edge
     )  # fmt: skip
     write_status_file(
         tmp_path, "short", state="completed", range_from=fmt(today - timedelta(days=3)),
