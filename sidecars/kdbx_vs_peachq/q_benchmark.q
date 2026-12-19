@@ -408,7 +408,7 @@
 / @return a dict of interpreters, sizes, groups, reps, warmup
 / @eg .qpipe.source.q_benchmark.settings 1000
 .qpipe.source.q_benchmark.settings:{[size]
-    sizes:$[count s:.qetl.cfg.raw `bench_sizes; "J"$"," vs s; enlist size];
+    sizes:distinct $[count s:.qetl.cfg.raw `bench_sizes; "J"$"," vs s; enlist size];
     groups:$[count g:.qetl.cfg.raw `bench_groups; `$"," vs g; .qpipe.source.q_benchmark.groups];
     `interpreters`sizes`groups`reps`warmup`max_size!(.qpipe.source.q_benchmark.interpreters .qetl.cfg.raw `bench_interpreters;sizes;groups;.qetl.cfg.get_long[`bench_reps;5j];.qetl.cfg.get_long[`bench_warmup;1j];.qetl.cfg.get_long[`bench_max_size;.qpipe.source.q_benchmark.max_size])}
 
