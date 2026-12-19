@@ -236,7 +236,7 @@
 / @param end the grid's last instant, null for the window's last time
 / @param step the spacing, a positive timespan
 / @return a table time, mid
-/ @throws error when step is not a positive timespan ("vol_grid: param step ...")
+/ @throws error when step is not a positive timespan ("vol_grid: param step ..."), or the grid's first or last instant is infinite
 / @eg .qf.mkt.vol_grid_span[([] time:2026.09.17D10:00:00 2026.09.17D10:00:02;mid:100 101f);0Np;0Np;0D00:00:01]`mid  -> 100 100 101f
 .qf.mkt.vol_grid_span:{[w;start;end;step]
     .qf.util.param_span[`vol;`grid;enlist[`step]!enlist step;`step];
@@ -244,6 +244,7 @@
     if[0=count t; :([] time:`timestamp$(); mid:`float$())];
     a:$[null start; first t; start];
     b:$[null end; last t; end];
+    if[any (a,b) in 0Wp,-0Wp; '"vol_grid: the grid's first and last instant must be finite, got ",.Q.s1 a,b];
     n:`long$floor (`float$b-a)%`float$step;
     if[n<0; :([] time:`timestamp$(); mid:`float$())];
     grid:a+(step*(til n+1));

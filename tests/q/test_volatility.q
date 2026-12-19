@@ -139,6 +139,12 @@
 
 / ---- vol_grid ----
 
+/ A 0Wp or -0Wp instant built a grid of about 1e10 points, and the call never returned on either engine.
+.qt.qf.mkt.volatility.test_a_grid_over_an_infinite_instant_is_refused:{[t]
+    w:([] time:2026.09.17D10:00:01.000000000,0Wp;mid:100 101f);
+    .qunit.assertThrows[{[w] .qf.mkt.vol_grid[w;0D00:00:01]};w;"vol_grid: the grid's first and last instant must be finite*";"a window ending at 0Wp"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_grid_span[w;-0Wp;0Np;0D00:00:01]};w;"vol_grid: the grid's first and last instant must be finite*";"a start of -0Wp"]};
+
 .qt.qf.mkt.volatility.test_the_grid_is_the_as_of_mid_and_null_before_the_first_book:{[t]
     / books at 10:00:01 (100) and 10:00:03 (101); the grid from 10:00:00 to 10:00:04 on 1s reads null 100 100 101 101
     w:([] time:2026.09.17D10:00:01.000000000 2026.09.17D10:00:03.000000000;mid:100 101f);
