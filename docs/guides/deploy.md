@@ -460,9 +460,10 @@ checks, verification and rollback still run.
 Source `deploy.env` before every `uqs` command you run by hand on the server:
 `cd /opt/uqf/current && source ./deploy.env && .venv/bin/uqs status`. The file
 holds no secrets, only where things are. It exports the `NAME=VALUE` lines of
-`shared/config/secrets.env` when that file exists, each value exactly as
-written. See [the environment reference](../reference/environment.md). The
-gateway has only the starter pack's logins. To add users, put your own file at
+`shared/config/secrets.env` when that file exists, read as data and never run as
+shell (see [sidecar bundles](sidecar-bundles.md)). See [the environment
+reference](../reference/environment.md). The gateway has only the starter pack's
+logins. To add users, put your own file at
 `/opt/uqf/shared/config/scripts/torqconfig/permissions/gateway_users.csv`.
 
 Edit these files in `shared/config/`, not in the release. A release brings its

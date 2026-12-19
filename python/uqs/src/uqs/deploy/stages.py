@@ -31,6 +31,39 @@ from uqs.logger import get_logger
 
 log = get_logger()
 
+#: secrets.env read as data, never run as shell: prints an `export NAME='value'` line
+#: per assignment for deploy.env to eval, or names the line it cannot read and exits 1.
+#: The dotenv shape people write: blank lines and `#` comments skipped, leading
+#: whitespace and `export ` dropped, one pair of surrounding quotes taken off, an
+#: unquoted value's trailing whitespace and ` # comment` dropped; `$` and backticks kept
+#: as written. A refusal names the line and variable, never the value. Python 3.8+.
+SECRETS_PY = r"""
+import re, shlex, sys
+path = sys.argv[1]
+assign = re.compile(r"(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)")
+out = []
+with open(path, encoding="utf-8") as fh:
+    for n, raw in enumerate(fh, 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = assign.fullmatch(line)
+        if m is None:
+            sys.exit("%s line %d: not a NAME=VALUE line" % (path, n))
+        name, value = m.groups()
+        if value[:1] in ("'", '"'):
+            end = value.find(value[0], 1)
+            rest = value[end + 1:].strip() if end > 0 else ""
+            if end < 0 or (rest and not rest.startswith("#")):
+                sys.exit("%s line %d: the quote that opens %s's value is not closed where "
+                         "the value ends" % (path, n, name))
+            value = value[1:end]
+        else:
+            value = re.sub(r"\s+#.*$", "", value).rstrip()
+        out.append("export %s=%s" % (name, shlex.quote(value)))
+print("\n".join(out))
+"""
+
 
 class Deployment(Soaking):
     """Every stage, on top of what Server reads and locks."""
@@ -122,16 +155,18 @@ class Deployment(Soaking):
             # the native Kafka client the release carries (#1515): its own
             # copy for every process, ahead of the server's libraries
             *(kafka.env_lines(release) if pkg.manifest.get("kafka") else []),
-            # NAME=VALUE lines read as data, never run as shell: a `$`, a backtick
-            # or a space in a password reaches the processes as written
-            f'if [ -f {q(secrets)} ]; then while IFS= read -r _l || [ -n "$_l" ]; do'
-            f" case $_l in ''|'#'*) ;; *=*) export \"${{_l%%=*}}=${{_l#*=}}\" ;; esac;"
-            f" done < {q(secrets)}; unset _l; fi",
+            # read as data, never run as shell (SECRETS_PY): a `$`, a backtick or a
+            # space in a password reaches the processes as written
+            f"if [ -f {q(secrets)} ]; then _uqf_env=$(python3 -c {q(SECRETS_PY)} {q(secrets)})"
+            ' || { return 1 2>/dev/null || exit 1; }; eval "$_uqf_env"; unset _uqf_env; fi',
             # the private ODBC setup: its overlay QHOME, driver registry and
             # libraries, for every process the release starts
             *([f". {q(c.odbc_home)}/current/env.sh"] if c.odbc_home else []),
             "DEPLOYENV",
             # -L: a symlinked file is judged by its target's mode, never the link's 0777
+            # a line it cannot read is refused here, by number, not by a later step
+            f"if [ -f {q(secrets)} ]; then python3 -c {q(SECRETS_PY)} {q(secrets)} >/dev/null"
+            " || exit 1; fi",
             f'if [ -f {q(secrets)} ] && [ -n "$(find -L {q(secrets)} -perm /077)" ]; then',
             f"  echo {q(f'{secrets} may be read by others - make it owner-only')} >&2; exit 1",
             "fi",

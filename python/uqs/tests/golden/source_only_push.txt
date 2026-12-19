@@ -222,8 +222,59 @@ export QHOME='/opt/kx home'
 export UQS_DATA_ROOT=/opt/uqf/shared/data
 export UQS_RUNTIME=uqf
 export UV_OFFLINE=1
-if [ -f /opt/uqf/shared/config/secrets.env ]; then set -a; . /opt/uqf/shared/config/secrets.env; set +a; fi
+if [ -f /opt/uqf/shared/config/secrets.env ]; then _uqf_env=$(python3 -c '
+import re, shlex, sys
+path = sys.argv[1]
+assign = re.compile(r"(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)")
+out = []
+with open(path, encoding="utf-8") as fh:
+    for n, raw in enumerate(fh, 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = assign.fullmatch(line)
+        if m is None:
+            sys.exit("%s line %d: not a NAME=VALUE line" % (path, n))
+        name, value = m.groups()
+        if value[:1] in ("'"'"'", '"'"'"'"'"'):
+            end = value.find(value[0], 1)
+            rest = value[end + 1:].strip() if end > 0 else ""
+            if end < 0 or (rest and not rest.startswith("#")):
+                sys.exit("%s line %d: the quote that opens %s'"'"'s value is not closed where "
+                         "the value ends" % (path, n, name))
+            value = value[1:end]
+        else:
+            value = re.sub(r"\s+#.*$", "", value).rstrip()
+        out.append("export %s=%s" % (name, shlex.quote(value)))
+print("\n".join(out))
+' /opt/uqf/shared/config/secrets.env) || { return 1 2>/dev/null || exit 1; }; eval "$_uqf_env"; unset _uqf_env; fi
 DEPLOYENV
+if [ -f /opt/uqf/shared/config/secrets.env ]; then python3 -c '
+import re, shlex, sys
+path = sys.argv[1]
+assign = re.compile(r"(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)")
+out = []
+with open(path, encoding="utf-8") as fh:
+    for n, raw in enumerate(fh, 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = assign.fullmatch(line)
+        if m is None:
+            sys.exit("%s line %d: not a NAME=VALUE line" % (path, n))
+        name, value = m.groups()
+        if value[:1] in ("'"'"'", '"'"'"'"'"'):
+            end = value.find(value[0], 1)
+            rest = value[end + 1:].strip() if end > 0 else ""
+            if end < 0 or (rest and not rest.startswith("#")):
+                sys.exit("%s line %d: the quote that opens %s'"'"'s value is not closed where "
+                         "the value ends" % (path, n, name))
+            value = value[1:end]
+        else:
+            value = re.sub(r"\s+#.*$", "", value).rstrip()
+        out.append("export %s=%s" % (name, shlex.quote(value)))
+print("\n".join(out))
+' /opt/uqf/shared/config/secrets.env >/dev/null || exit 1; fi
 if [ -f /opt/uqf/shared/config/secrets.env ] && [ -n "$(find -L /opt/uqf/shared/config/secrets.env -perm /077)" ]; then
   echo '/opt/uqf/shared/config/secrets.env may be read by others - make it owner-only' >&2; exit 1
 fi
