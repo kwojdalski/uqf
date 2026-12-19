@@ -259,3 +259,9 @@
     keyed:`sym xkey unkeyed;
     .qunit.assertEquals[.qf.mkt.check_market_data_quality[keyed;5];.qf.mkt.check_market_data_quality[unkeyed;5];"the same report"];
     .qunit.assertEquals[first exec status from .qf.mkt.check_market_data_quality[keyed;5];`crossed;"a bid above the ask is crossed"]};
+
+.qt.qf.mkt.dqchecks.test_check_stale_quotes_takes_a_keyed_latest_quote_table:{[t]
+    t0:2026.01.01D00:00:00.000000000;
+    quotes:(.qt.qf.mkt.dqchecks.mk_quotes_row[t0;`EURUSD;1.0999;1.1001];.qt.qf.mkt.dqchecks.mk_quotes_row[t0+0D00:00:09;`GBPUSD;1.2999;1.3001]);
+    r:.qf.mkt.check_stale_quotes[`sym xkey quotes;t0+0D00:00:10;0D00:00:05];
+    .qunit.assertEquals[r;.qf.mkt.check_stale_quotes[quotes;t0+0D00:00:10;0D00:00:05];"a keyed table reads as its unkeyed form"]};

@@ -927,6 +927,14 @@
         .qetl.source.reference_lookback[`hdb_eq_markouts;.qpipe.transform.eq_markout_outputs.job_spec`max_age;.qpipe.transform.eq_markout_outputs.lookback[]]+.qpipe.transform.markout_core.reach .qpipe.transform.eq_markout_outputs.job_spec;
         "a markout source's margin is its reference lookback plus the horizon reach"]};
 
+/ A source that reads a look-back before its window declares it, or -max_read_span counts only the window (#3129).
+.qt.qetl.source.test_a_lookback_source_declares_its_read_margin:{[t]
+    .qunit.assertEquals[.qetl.source.read_margin `hdb_order_events;.qpipe.source.hdb_order_events.reach[];"its reach before the window"];
+    .qunit.assertEquals[.qetl.source.read_margin `hdb_orders;.qpipe.source.hdb_orders.reach[];"the longest window it publishes"];
+    .qunit.assertEquals[.qetl.source.read_margin `hdb_flow_segment;(.qpipe.source.hdb_flow_segment.spec[])`fit_span;"the fit span, plus the market reach (none here)"];
+    cfg:.qetl.job.bounded.def `hdb_order_lifecycle_backfill;
+    .qunit.assertEquals[.qetl.job.bounded.read_span[cfg;2026.10.09D00:00;2026.10.10D00:00];1D+.qpipe.source.hdb_order_events.reach[];"the read span is the window plus the reach"]};
+
 .qt.qetl.source.test_a_malformed_read_margin_is_refused:{[t]
     d:.qt.qetl.source.decl2[];
     .qunit.assertThrows[{.qetl.source.define[`t;x]};@[d;`read_margin;:;5];"*read_margin must be a niladic function*";"not a function"];

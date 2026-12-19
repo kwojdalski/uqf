@@ -95,8 +95,8 @@
     result:0!?[spec`table;predicate;by_expr;spec`aggregates];
     if[(0=count grouping) and 1<>count result;
         '"metatables: ungrouped aggregates must produce one row"];
-    / An aggregate must produce a scalar per group, not a nested raw column.
-    if[any 0h=type each flip result;
+    / An aggregate must produce a scalar per group, not a nested raw column (an empty grouped slice has no groups to check).
+    if[(0<count result) and any 0h=type each flip result;
         '"metatables: aggregates must produce scalar columns"];
     result:flip ((enlist spec`partition_col)!enlist(count result)#part),flip result;
     result:flip (flip result),`meta_observed_at`meta_definition!(count result)#/:(observed_at;definition_id);

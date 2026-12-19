@@ -157,7 +157,7 @@
     `executions`history_before`fill_orders`market_data`declared!(d;b;(.qpipe.source.hdb_exec_benchmark_history.orders b),.qpipe.source.hdb_exec_benchmark_history.orders d;books,.qpipe.source.hdb_exec_benchmark_history.books 2026.09.17D00:00:00;declared)}
 
 .qetl.source.define[.qpipe.source.hdb_exec_benchmark_history.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through`ready!
-    (.qpipe.source.hdb_exec_benchmark_history.source_name;`executions;.qpipe.source.hdb_exec_benchmark_history.time_column;.qpipe.source.hdb_exec_benchmark_history.row_key;.qpipe.source.hdb_exec_benchmark_history.columns;.qpipe.source.hdb_exec_benchmark_history.types;.qpipe.source.hdb_exec_benchmark_history.query;.qpipe.source.hdb_exec_benchmark_history.fixture;.qpipe.source.hdb_exec_benchmark_history.tz;.qpipe.source.hdb_exec_benchmark_history.supporting;.qpipe.source.hdb_exec_benchmark_history.complete_through;.qpipe.source.hdb_exec_benchmark_history.ready)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through`ready`read_margin!
+    (.qpipe.source.hdb_exec_benchmark_history.source_name;`executions;.qpipe.source.hdb_exec_benchmark_history.time_column;.qpipe.source.hdb_exec_benchmark_history.row_key;.qpipe.source.hdb_exec_benchmark_history.columns;.qpipe.source.hdb_exec_benchmark_history.types;.qpipe.source.hdb_exec_benchmark_history.query;.qpipe.source.hdb_exec_benchmark_history.fixture;.qpipe.source.hdb_exec_benchmark_history.tz;.qpipe.source.hdb_exec_benchmark_history.supporting;.qpipe.source.hdb_exec_benchmark_history.complete_through;.qpipe.source.hdb_exec_benchmark_history.ready;{[] (((.qpipe.source.hdb_exec_benchmark_history.days-1)*1D)+.qpipe.transform.exec_benchmark.reach_before[])})];
 
 \d .

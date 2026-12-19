@@ -337,8 +337,8 @@
     f:{[t0;n;q;p] `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+n;"E",string n;`partial_fill;`partially_filled;q;p;q)};
     r:.qt.qpipe.job.order_lifecycle.machine (
         `source_time`exec_id`exec_type`ord_status`order_qty`price!(t0;"E0";`new;`new;1f;100f);
-        f[t0;1;0.5;0f]; f[t0;2;0.5;-1f]; f[t0;3;0w;100f]);
-    .qunit.assertEquals[r[`violations]`name;3#`fill_without_qty;"a zero or negative price and an infinite quantity are refused, not averaged in"]};
+        f[t0;1;0.5;0f]; f[t0;2;0.5;-1f]; f[t0;3;0w;100f]; f[t0;4;0.5;0w]);
+    .qunit.assertEquals[r[`violations]`name;4#`fill_without_qty;"a zero or negative price and an infinite quantity or price are refused, not averaged in"]};
 
 .qt.qpipe.job.order_lifecycle.test_a_refused_report_is_counted_on_the_orders_row:{[t]
     t0:.qt.qpipe.job.order_lifecycle.t0;

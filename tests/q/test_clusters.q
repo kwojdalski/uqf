@@ -136,6 +136,12 @@
     .qunit.assertThrows[{[x] .qf.exec.curve_shape[x;1 2 3f]};1 5 5;"curve_shape: horizons must be strictly ascending*";"a repeated horizon"];
     .qunit.assertEquals[(.qf.exec.curve_shape[enlist 5;enlist 2f])`retain;1f;"one horizon is ascending"]};
 
+.qt.qf.exec.markout_curve.test_a_null_threshold_is_refused_not_read_as_a_rule_that_never_fires:{[t]
+    msg:"curve_label: noise_below, retain_min and revert_max must not be null";
+    .qunit.assertThrows[.qf.exec.curve_label[0.5;0.8;0n;1 5 30];3 1 0.1;msg;"a null revert_max could never be fast_reverting"];
+    .qunit.assertThrows[.qf.exec.curve_label[0n;0.8;0.5;1 5 30];0.01 0.02 0.02;msg;"a null noise_below could never be noise"];
+    .qunit.assertThrows[.qf.exec.curve_label[0.5;0n;0.5;1 5 30];1 2 3f;msg;"a null retain_min"]};
+
 .qt.qf.exec.markout_curve.test_a_rule_that_would_overlap_is_refused:{[t]
     .qunit.assertThrows[.qf.exec.curve_label[0.5;0.4;0.6;1 5 30];1 2 3f;"curve_label: revert_max 0.6 exceeds retain_min 0.4";"a curve could be both"];
     .qunit.assertThrows[.qf.exec.curve_shape[1 5 30];1 2f;"*need one value per horizon*";"a curve and its horizons"];

@@ -190,6 +190,9 @@
     book:.qf.exec.bench_input[m;`book];
     at_placement:(.qf.exec.bench_asof[t;book;enlist `sym;(.qf.exec.bench_column[t;`placed_time;0Np])-q`lag;enlist `mid;q`max_age])`mid;
     at_fill:(.qf.exec.bench_asof[t;book;enlist `sym;(t`time)-q`lag;enlist `mid;q`max_age])`mid;
+    / a zero or negative mid is no mid: null, as mid_at_trade (#3538)
+    at_placement:?[at_placement>0f;at_placement;0n];
+    at_fill:?[at_fill>0f;at_fill;0n];
     moved:.qf.exec.bench_cost[t`side;at_placement;at_fill];
     .qf.exec.bench_finish[`queue_drift;t;?[.qf.exec.bench_is_passive t;moved;0n]]};
 

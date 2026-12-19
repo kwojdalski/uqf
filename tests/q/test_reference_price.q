@@ -67,6 +67,16 @@
     .qpipe.job.reference_price.on_timer[];
     .qunit.assertEquals[(last .qt.qpipe.job.reference_price.published[])`source_time;.qt.qpipe.job.reference_price.at 12;"later, the book at :12 is final"]};
 
+/ The first book a definition sees arrives a few milliseconds after the instant it is for; the job was running then, so that instant is its own.
+.qt.qpipe.job.reference_price.test_the_first_book_is_priced_though_it_arrives_after_its_instant:{[t]
+    .qt.qpipe.job.reference_price.define[];
+    `.qt.qpipe.job.reference_price.clock set .qt.qpipe.job.reference_price.at[0]+0D00:00:00.010;
+    .qpipe.job.reference_price.on_batch[`market_data;.qt.qpipe.job.reference_price.books enlist (`x;0;100f;101f)];
+    `.qt.qpipe.job.reference_price.clock set .qt.qpipe.job.reference_price.at 5;
+    .qpipe.job.reference_price.on_timer[];
+    p:.qt.qpipe.job.reference_price.published[];
+    .qunit.assertEquals[(p`source_time;p`mid);(enlist .qt.qpipe.job.reference_price.at 0;enlist 100.5);"the first book's own instant, not nothing until the next book"]};
+
 .qt.qpipe.job.reference_price.test_a_book_of_another_instrument_or_table_is_not_held:{[t]
     .qt.qpipe.job.reference_price.define[];
     other:update sym:`ETH from .qt.qpipe.job.reference_price.books enlist (`x;1;100f;102f);

@@ -169,3 +169,7 @@
 .qt.qf.mkt.lob.test_agg_last_is_null_when_the_last_book_has_no_duration:{[t]
     .qunit.assertEquals[.qf.mkt.lob_agg[`last;2 4 5f;3 3 2f];5f;"a book in force: its value"];
     .qunit.assertTrue[null .qf.mkt.lob_agg[`last;2 4 5f;3 3 0f];"a book past max_age has no duration: null, not 5"]};
+
+.qt.qf.mkt.lob.test_a_keyed_window_is_refused_by_name:{[t]
+    w:.qf.demo.lob_window`additive;
+    .qunit.assertThrows[{[w] .qf.mkt.lob_spread_bps[`time xkey w;.qf.demo.lob_span]};w;"lob_spread_bps: w must be an unkeyed table, not a keyed one (0! w)";"a keyed window is no bare 'type"]};
