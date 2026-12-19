@@ -643,3 +643,31 @@
     .checkinputs.callerroles:was;.checkinputs.querypolicies:held;
     .qunit.assertTrue[got[`querypolicy]`browser;"marked"];
     .qunit.assertFalse[`browser in key other`querypolicy;"another role is not"]};
+
+/ #4 and #5: an aggregate-only policy is not bypassed by a bucket finer than the data, or by an
+/ aggregation that returns a column as one row.
+.qt.qtorq.querypolicy.aggonly:{[]
+    @[.qt.qtorq.querypolicy.policy`crypto_markout;`operations;:;enlist`aggregate]}
+
+.qt.qtorq.querypolicy.markout:`tablename`starttime`endtime!(`crypto_markout;2026.01.01D00:00;2026.01.01D01:00)
+
+.qt.qtorq.querypolicy.test_a_timebar_finer_than_the_minimum_is_refused_for_an_aggregate_only_policy:{[t]
+    / TorQ defines the map; the tests do not load it
+    tb:`nanosecond`microsecond`second`minute!1 1000 1000000000 60000000000;
+    .qt.qtorq.querypolicy.with_global[`.dataaccess.timebarmap;tb;{[x]
+        a:enlist[`last]!enlist`px`size;
+        d:.qt.qtorq.querypolicy.markout,`aggregations`timebar!(a;(1;`nanosecond;`time));
+        p:.qt.qtorq.querypolicy.aggonly[];
+        .qunit.assertThrows[.checkinputs.checkrequest[p;`sym;];d;"*finer than 0D00:00:01*";"1ns"];
+        .qunit.assertThrows[.checkinputs.checkrequest[p;`sym;];@[d;`timebar;:;(500;`microsecond;`time)];"*finer than*";"500us"];
+        .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[p;@[d;`timebar;:;(1;`second;`time)]];`passed;"a second is the minimum"];
+        .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[p;@[d;`timebar;:;(5;`minute;`time)]];`passed;"a minute"];
+        / a policy that allows raw loses nothing to a fine bucket
+        .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[.qt.qtorq.querypolicy.policy`crypto_markout;d];`passed;"raw allowed: nothing to protect"]}]}
+
+.qt.qtorq.querypolicy.test_a_distinct_aggregation_is_a_raw_read_for_an_aggregate_only_policy:{[t]
+    p:.qt.qtorq.querypolicy.aggonly[];
+    d:.qt.qtorq.querypolicy.markout,enlist[`aggregations]!enlist enlist[`distinct]!enlist`px;
+    .qunit.assertThrows[.checkinputs.checkrequest[p;`sym;];d;"*allows aggregate and this request is raw*";"distinct returns a column"];
+    ok:.qt.qtorq.querypolicy.markout,enlist[`aggregations]!enlist enlist[`last]!enlist`px;
+    .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[p;ok];`passed;"last is still an aggregate"]}

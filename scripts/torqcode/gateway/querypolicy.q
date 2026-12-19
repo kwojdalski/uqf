@@ -39,6 +39,15 @@
 
 \d .checkinputs
 
+/ The finest timebar an aggregate-only policy lets through (#4), and the
+/ aggregations whose result is a list per group, so no row count bounds them (#5).
+mintimebar:@[value;`mintimebar;0D00:00:01]
+listaggregations:enlist`distinct
+
+/ A timebar's width as a timespan; an unknown unit is TorQ's to refuse.
+/ @param tb (size;unit;timecolumn)
+timebarspan:{[tb] $[(u:tb 1) in key m:.dataaccess.timebarmap; `timespan$(tb 0)*m u; 0Wn]}
+
 / The policy file, the ceilings no row or exception can exceed, and the
 / roles that are not held to a policy. scripts/torqconfig/settings/gateway.q
 / sets all three; these are what a gateway gets without that file.
@@ -209,7 +218,15 @@ checkrequest:{[policy;instcol;dict]
     / grouping alone returns every row, grouped: still a raw read
     / grouped by the row index, every row is a group of its own: `last per i is the raw table (a unique
     / data column does the same, which only the data could show)
-    op:$[(any`aggregations`timebar in key dict) and not `i in raze enlist dict`grouping;`aggregate;`raw];
+    / an aggregation that returns a list per group (distinct) is no bound on the rows: one group holds a
+    / whole column of the window, which maxrows counts as one row (#5)
+    listagg:(`aggregations in key dict) and any key[dict`aggregations] in listaggregations;
+    op:$[(any`aggregations`timebar in key dict) and not ((`i in raze enlist dict`grouping) or listagg);`aggregate;`raw];
+    / a bucket finer than the data's resolution leaves one row per bucket: `last per nanosecond is the
+    / raw table; only where raw is not allowed, as elsewhere it gives nothing away (#4)
+    if[(op=`aggregate) and (`timebar in key dict) and not `raw in policy`operations;
+        if[(timebarspan dict`timebar)<mintimebar;
+            '"querypolicy: ",t," allows aggregates and a timebar finer than ",string[mintimebar]," returns almost every row - use a coarser timebar"]];
     if[not op in policy`operations;
         '"querypolicy: ",t," allows ",("|"sv string policy`operations)," and this request is ",string[op],
             $[op=`raw;" - send aggregations, e.g. `max`count!(`price;`sym)";" - drop aggregations, timebar and grouping"]];
