@@ -458,3 +458,10 @@
     base:.qf.port.ccy_exposure_in[book;q;`USD;2026.01.01D00:00:02.000000000];
     shadow:.qf.port.ccy_exposure_in[book;update cutoff:0Np,leg:`x,as_of:0Np from q;`USD;2026.01.01D00:00:02.000000000];
     .qunit.assertEquals[shadow;base;"quotes columns named like the lambda parameters change nothing"]};
+
+.qt.qf.port.positions.test_ccy_exposure_in_reads_keyed_quotes_as_rows:{[t]
+    q:([] time:enlist 2026.01.01D00:00:01.000000000; sym:enlist `EURUSD; bid_prices:enlist enlist 1.1; bid_sizes:enlist enlist 1e9; ask_prices:enlist enlist 1.2; ask_sizes:enlist enlist 1e9);
+    book:.qf.port.apply_fills[.qf.port.empty_book[];([] sym:enlist `EURUSD; size:enlist 1e6; price:enlist 1.1; side:enlist 1; time:enlist 2026.01.01D00:00:00.000000000)];
+    base:.qf.port.ccy_exposure_in[book;q;`USD;2026.01.01D00:00:02.000000000];
+    .qunit.assertEquals[.qf.port.ccy_exposure_in[book;`sym xkey q;`USD;2026.01.01D00:00:02.000000000];base;"keyed by sym"];
+    .qunit.assertEquals[.qf.port.ccy_exposure_in[book;`time xkey q;`USD;2026.01.01D00:00:02.000000000];base;"keyed by time"]};

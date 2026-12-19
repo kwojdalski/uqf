@@ -202,7 +202,7 @@
     .qetl.segment.tools.require_limit limit;
     if[0<count c; if[not `retain_entities in cols c; '"segment: the cells have no retain_entities column - they were written before it, and curve_retain cannot be summed across them exactly; rebuild them with hdb_flow_segment_stats_backfill"]];
     other:sum exec entities from c where not config_id=cid;
-    r:select from c where config_id=cid;
+    r:update notional:`float$notional from select from c where config_id=cid; / an int notional would wrap summed
     tot:sum r`notional;
     n:sum r`entities;
     / a cell's curve_retain is the mean over the trades that HAVE one (a flat curve retains nothing): weighted by all the cell's entities, a cell

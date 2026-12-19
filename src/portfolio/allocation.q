@@ -611,6 +611,7 @@
 / @eg exec first unrealized_pnl from .qf.exec.unrealized[.qf.exec.residual[([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.0);`fifo]; enlist[`EURUSD]!enlist 2.0] -> 1000000f
 .qf.exec.unrealized:{[lots;marks]
     / joined, not `update mark_price:marks sym`: a lots column named marks would shadow the dict
+    lots:0!lots; / a keyed table's `,'` would throw 'type
     r:lots,'([] mark_price:marks lots`sym);
     update unrealized_pnl:.qf.port.pnl[qty;price;mark_price;side] from r}
 

@@ -597,3 +597,8 @@
     .qunit.assertThrows[.qf.exec.summary[.qf.exec.allocate[trades;`fifo];];`matches;"summary: group column(s) matches would collide*";"summary refuses an output name as a group column"];
     m:update marks:`x from lots;
     .qunit.assertEquals[(.qf.exec.unrealized[m;enlist[`EURUSD]!enlist 2.0])`mark_price;(count m)#2f;"a lots column named marks does not shadow the dict"]};
+
+.qt.qf.exec.allocation.test_unrealized_reads_keyed_lots_as_rows:{[t]
+    left:.qf.exec.residual[([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.0);`fifo];
+    r:.qf.exec.unrealized[`sym xkey left;enlist[`EURUSD]!enlist 2.0];
+    .qunit.assertEquals[exec unrealized_pnl from r;enlist 1000000f;"keyed lots"]};

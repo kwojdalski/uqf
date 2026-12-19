@@ -335,6 +335,7 @@
 /   available pairs connecting it to reporting_ccy in quotes
 / @eg .qf.port.ccy_exposure_in[b;quotes;`USD;.z.p]
 .qf.port.ccy_exposure_in:{[pos;quotes;reporting_ccy;as_of]
+    quotes:0!quotes; / keyed quotes would throw 'type at `quotes`time
     exposure:.qf.port.ccy_exposure[pos];
     convert_one:{[quotes;reporting_ccy;as_of;ccy;amount]
         if[ccy=reporting_ccy; :(amount;0Np;1b)];
