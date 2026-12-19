@@ -680,3 +680,24 @@ def test_a_torn_last_log_line_is_skipped_and_dropped_by_the_next_append(declared
     assert len(target_changelog.read_log(ROOT)) == 1
     target_changes.set_keys(ROOT, "uat", {"dest": "/srv/new"}, "uqs target set uat")
     assert len(target_changelog.read_log(ROOT)) == 2
+
+
+def test_worktrees_sharing_a_symlinked_file_share_its_log_and_intent(tmp_path, monkeypatch):
+    """#3251's lock is beside the real file; the log and the intent were beside the link, so two
+    worktrees kept a log each and read the other's change as edited outside uqs."""
+    monkeypatch.delenv(targets.DECLARATION_ENV, raising=False)
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / targets.DECLARATION).write_text("")
+    for w in ("A", "B"):
+        (tmp_path / w).mkdir()
+        (tmp_path / w / targets.DECLARATION).symlink_to(shared / targets.DECLARATION)
+    target_changes.add(tmp_path / "A", "uat", {"ssh": "svc@uat", "dest": "/srv/a"}, "test A")
+    target_changes.add(tmp_path / "B", "prod", {"ssh": "svc@prod", "dest": "/srv/b"}, "test B")
+    kinds = [e["kind"] for e in target_changelog.read_log(tmp_path / "A")]
+    assert target_changelog.log_path(tmp_path / "A") == target_changelog.log_path(tmp_path / "B")
+    assert target_changelog.log_path(tmp_path / "A").parent == shared.resolve()
+    assert target_changelog.intent_path(tmp_path / "B").parent == shared.resolve()
+    assert kinds == [e["kind"] for e in target_changelog.read_log(tmp_path / "B")]
+    assert target_changelog.OUTSIDE not in kinds
+    assert not list((tmp_path / "A").glob("*.log.jsonl"))
