@@ -295,7 +295,12 @@ def _wired_vector(column: pl.Series) -> list[list[Any] | None]:
     a null row and an empty one a single null item each, so a row's share of
     the flat column is its length, or one when that is null or zero."""
     lengths = column.list.len().to_list()
-    flat = [r[column.name] for r in _wire(column.explode().to_frame())]
+    items = column.explode()
+    flat = [r[column.name] for r in _wire(items.to_frame())]
+    if items.dtype.is_integer():
+        # an integral vector's 0W/-0W cannot go as floats like a scalar column's (.uqf.browse)
+        top = pl.select(typing.cast(Any, items.dtype).max()).item()
+        flat = [INFINITY[1 if v == top else -1] if v in (top, -top) else v for v in flat]
     out: list[list[Any] | None] = []
     at = 0
     for n in lengths:
