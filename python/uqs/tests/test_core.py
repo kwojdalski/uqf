@@ -694,6 +694,24 @@ def test_a_half_seeded_data_dir_is_seeded_again(fake_paths: UqsPaths):
     assert (fake_paths.torqdata / "dqe").is_dir()
 
 
+def test_a_data_dir_seeded_from_a_read_only_runtime_is_writable(fake_paths: UqsPaths):
+    """An installed runtime's files are a-w; copytree kept the modes, so the live HDB's
+    sym was 0444 and enumerating any new symbol failed with Permission denied."""
+    sample = fake_paths.torqapphome / "hdb"
+    (sample / "2020.01.01" / "trade").mkdir(parents=True)
+    (sample / "2020.01.01" / "trade" / "sym").write_text("x")
+    (sample / "sym").write_text("sample")
+    for p in (*sample.rglob("*"), sample):
+        p.chmod(p.stat().st_mode & ~0o222)
+    try:
+        runtime._seed_data_dir(fake_paths)
+    finally:
+        for p in (sample, *sample.rglob("*")):
+            p.chmod(p.stat().st_mode | 0o200)
+    for p in (fake_paths.hdb_dir, *fake_paths.hdb_dir.rglob("*")):
+        assert p.stat().st_mode & 0o200, p
+
+
 def test_set_process_config_persists_and_is_read_back(fake_paths: UqsPaths):
     stack_procs.set_process_config(fake_paths, "discovery1", "port", "9999")
 

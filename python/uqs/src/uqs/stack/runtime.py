@@ -10,6 +10,7 @@ import os
 import shlex
 import shutil
 import socket
+import stat
 import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -142,6 +143,11 @@ def _seed_data_dir(paths: UqsPaths) -> None:
             partial = dest.with_name(f".{dest.name}.seeding")
             shutil.rmtree(partial, ignore_errors=True)
             shutil.copytree(paths.torqapphome / name, partial)
+            # an installed runtime is read-only (deploy/runtime_install.py), and the
+            # copy keeps its modes: the live HDB's sym and partitions must be writable
+            for p in (partial, *partial.rglob("*")):
+                if not p.is_symlink():
+                    p.chmod(p.stat().st_mode | stat.S_IWUSR)
             partial.rename(dest)
     for sub in ("logs", "tplogs", "wdbhdb"):
         (paths.torqdata / sub).mkdir(parents=True, exist_ok=True)
