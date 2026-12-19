@@ -78,7 +78,7 @@ def bootstrap(
         # validated against this deployment, not the site's reporter.csv (stack/reporter.py).
         write_dqe_config(paths)
         write_reporter_config(paths, (r["procname"] for r in rows), selected)
-        write_monitor_config(paths, [r["procname"] for r in rows])
+        write_monitor_config(paths, rows, selected)
         # And housekeeping1's rules, which keep tickerplant logs replayable
         # rather than the site's, which tar them (stack/housekeeping.py, #2155).
         write_housekeeping_config(paths)
