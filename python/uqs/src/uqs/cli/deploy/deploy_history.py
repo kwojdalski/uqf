@@ -17,9 +17,9 @@ from uqs.cli.common.safety import ReadOnly
 from uqs.cli.common.shared import ExportOpt, InteractiveOpt, _die, _export, _show, console
 from uqs.cli.common.sorting import ReverseOpt, SortOpt, _sorted_items
 from uqs.cli.deploy.deploy import deploy_app
-from uqs.deploy import history, targets
+from uqs.deploy import history, inspection, targets
 from uqs.deploy.config import DeployError
-from uqs.paths import UqsError, UqsUsageError, repo_root
+from uqs.paths import UqsError, repo_root
 from uqs.timefmt import timestamp
 
 HistoryJson = json_opt(
@@ -69,6 +69,7 @@ def deploy_history(
         for i, e in enumerate(entries)
         if target is None
         or target in (e.get("target"), e.get("ssh"), history.server_of(str(e.get("ssh"))))
+        or _same_host(target, e.get("ssh"))
     ]
     rows = [
         {"default": i in defaults, **{k: e.get(k) for k in _KEYS}}
@@ -99,6 +100,13 @@ def deploy_history(
     _show(table, interactive)
 
 
+def _same_host(target: str, ssh: object) -> bool:
+    """TARGET names the machine `ssh` reaches, however spelled: case, login and port aside,
+    as history.latest - what `uqs --target` resolves through - reads it (#726)."""
+    want = inspection.host_of(target)
+    return want is not None and want == inspection.host_of(ssh)
+
+
 def _unmatched(root, target: str, entries: list[dict]) -> None:
     """A TARGET that matched nothing: a declared target or a recorded server with no
     deployment yet is said so; any other word is refused, naming what there is, rather
@@ -113,7 +121,7 @@ def _unmatched(root, target: str, entries: list[dict]) -> None:
     servers |= {history.server_of(str(e.get("ssh"))) for e in entries if e.get("ssh")}
     known = ", ".join(sorted(declared | servers)) or "none"
     _die(
-        UqsUsageError(
+        UqsError(
             f"{target!r} is no target or server any recorded deployment went to - "
             f"the known ones: {known}"
         )
