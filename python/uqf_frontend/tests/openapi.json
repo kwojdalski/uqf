@@ -3964,6 +3964,7 @@
           },
           "total_bytes": {
             "type": "integer",
+            "maximum": 1099511627776.0,
             "minimum": 0.0,
             "title": "Total Bytes"
           }

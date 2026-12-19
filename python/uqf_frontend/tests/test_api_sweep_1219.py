@@ -1,0 +1,71 @@
+"""Regression tests for the 2026-12-19 frontend API sweep (one per fix)."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from uqf_frontend.app import create_app
+from uqf_frontend.config import Settings
+from uqf_frontend.gateway import FakeGateway
+from uqf_frontend.models.activity import BrowserDropIn, BrowserEventIn
+from uqf_frontend.models.config_push import ConfigPushOpenRequest
+from uqf_frontend.models.settings import RuntimeSettingsBody
+
+
+def test_compare_with_source_version_needs_coverage_read(tmp_path):
+    policy = tmp_path / "policy.csv"
+    policy.write_text("p, *, desk, read\np, *, compare, read\n")
+    client = TestClient(create_app(gateway=FakeGateway(), settings=Settings(policy_file=policy)))
+    body = {
+        "left": "local",
+        "right": "local",
+        "tables": ["trades"],
+        "range_from": "2026-01-01T00:00:00Z",
+        "range_to": "2026-01-02T00:00:00Z",
+        "source_version": "v1",
+        "slice": "",
+    }
+    r = client.post("/compare", json=body)
+    assert r.status_code == 403, r.text
+    assert "coverage:read" in r.text
+
+
+@pytest.mark.parametrize("bad", [True, "7"])
+def test_runtime_settings_ints_are_strict(bad):
+    fields = {n: 5 for n, f in RuntimeSettingsBody.model_fields.items() if f.annotation is int}
+    assert len(fields) == 8
+    for name in fields:
+        with pytest.raises(ValidationError):
+            RuntimeSettingsBody.model_validate({"activity_level": "actions", **fields, name: bad})
+
+
+@pytest.mark.parametrize(
+    "field,bad",
+    [("file_count", True), ("file_count", "1"), ("total_bytes", True), ("total_bytes", 2**64)],
+)
+def test_config_push_open_ints_are_strict_and_bounded(field, bad):
+    body = {"config_dir": "shared/config", "file_count": 1, "total_bytes": 1, "confirmed": True}
+    ConfigPushOpenRequest.model_validate(body)
+    with pytest.raises(ValidationError):
+        ConfigPushOpenRequest.model_validate({**body, field: bad})
+
+
+@pytest.mark.parametrize("bad", [True, "7"])
+def test_browser_numbers_are_strict(bad):
+    with pytest.raises(ValidationError):
+        BrowserDropIn.model_validate({"level": "actions", "reason": "sampled", "count": bad})
+    assert BrowserEventIn.model_fields["duration_ms"].metadata
+    with pytest.raises(ValidationError):
+        BrowserEventIn.model_validate(
+            {
+                "event_id": "e" * 12,
+                "session_id": "s" * 10,
+                "time": "2026-12-19T00:00:00Z",
+                "kind": "navigate",
+                "action": "view.open",
+                "trigger": "pointer",
+                "duration_ms": bad,
+            }
+        )
