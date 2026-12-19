@@ -252,11 +252,15 @@ A failure before `start` leaves only a new directory under `releases/`, kept for
 inspection. Pushing the same artifact again is refused while that directory is
 there. The refusal names the stage the earlier push failed at and how to remove
 the release: `uqs deploy prune --keep 0` removes every release except `current`,
-its rollback target and any release still in use. Rebuilding does not help when
-the target pins `expected_sha256`. From `start` on, the new release's processes
-are stopped. If `--restart` stopped the previous ones, they are started again
-and verified. `current` still names the previous release, and the report's
-`rollback` field says what was done. Ctrl-C is handled the same way.
+its rollback target and any release still in use. A push killed outright leaves
+its release reporting `running`, which `prune` keeps, because the processes it
+started may still run from it. The refusal says so: stop every process running
+from that release's directory, remove the directory by hand, then push again.
+Rebuilding does not help when the target pins `expected_sha256`. From `start`
+on, the new release's processes are stopped. If `--restart` stopped the previous
+ones, they are started again and verified. `current` still names the previous
+release, and the report's `rollback` field says what was done. Ctrl-C is handled
+the same way.
 
 A push killed outright leaves `deploy.lock/` behind, and the next run stops,
 naming the holder. A Ctrl-C while the lock is being taken removes the lock if
