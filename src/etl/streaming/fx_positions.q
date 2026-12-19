@@ -211,12 +211,14 @@
 / would be. An empty scope cell is null, which load_limits refuses.
 / @param path the file, as a string
 / @return the limits table
-/ @throws error naming a file that does not exist
+/ @throws error naming a file that does not exist, or a column the header repeats
 / @eg .qpipe.job.fx_positions.read_limits "no/such/fx_limits.csv"  ->  throws
 .qpipe.job.fx_positions.read_limits:{[path]
     f:hsym `$path;
     if[()~key f; '"read_limits: ",path," does not exist - UQF_FX_POSITION_LIMITS names the limits file"];
     hdr:`$"," vs first read0 f;
+    / KDB-X renames a repeated column (sym1) and PeachQ keeps both, so a repeat is refused by name here, the same on both.
+    if[count dup:distinct hdr where 1<(count;hdr) fby hdr; '"read_limits: ",path," repeats the column ",", " sv string dup];
     (("SF" `cap=hdr);enlist ",") 0: f}
 
 / Load the limits before the job runs (#1112). Nothing else does: a limits

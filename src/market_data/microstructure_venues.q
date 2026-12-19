@@ -36,7 +36,7 @@
 / @return table sym, venue, time, bid, ask, in batch order
 / @eg exec bid from .qf.mkt.venue_tops ([] sym:2#`$"BTC-USDT"; market:2#`crypto; venue:`a`b; source_time:2#2026.09.17D10:00:00; bid_prices:(enlist 62000f;`float$()); ask_prices:(enlist 62010f;enlist 62008f))  ->  62000 0n
 .qf.mkt.venue_tops:{[x]
-    x:x where `across_venues=.qf.mkt.price_rule[x`market];
+    x:0!x; x:x where `across_venues=.qf.mkt.price_rule[x`market];
     s:.qf.mkt.top_sides x;
     ([] sym:x`sym; venue:x`venue; time:x`source_time; bid:s`bid; ask:s`ask)}
 
@@ -48,7 +48,7 @@
 / @return table sym, market, source, source_time, bid, ask, mid, in batch order
 / @eg exec mid from .qf.mkt.own_book_mids ([] sym:`EURUSD`GBPUSD; market:`fx`fx; venue:`a`a; source_time:2#2026.09.17D10:00:00; bid_prices:(enlist 1.0849;`float$()); ask_prices:(enlist 1.0851;enlist 1.27))  ->  ,1.085
 .qf.mkt.own_book_mids:{[x]
-    x:x where `own_book=.qf.mkt.price_rule[x`market];
+    x:0!x; x:x where `own_book=.qf.mkt.price_rule[x`market];
     s:.qf.mkt.top_sides x;
     t:([] sym:x`sym; market:x`market; venue:x`venue; source_time:x`source_time; bid:s`bid; ask:s`ask);
     t:t where (not null t`bid) & not null t`ask;
@@ -102,6 +102,7 @@
     / with no targets against a non-empty book - #990)
     if[(0=count tob) or 0=count targets; :([] bid:(count targets)#0n; ask:(count targets)#0n; mid:(count targets)#0n)];
     tob:`sym`time xasc $[.Q.qt tob;0!tob;tob];
+    targets:0!targets;
     per_venue:{[tob;targets;max_age;v]
         j:aj[`sym`time;targets;select sym, time, bid, ask, quoted:time from tob where venue=v];
         live:.qf.mkt.fresh[j`quoted;j`time;max_age];
