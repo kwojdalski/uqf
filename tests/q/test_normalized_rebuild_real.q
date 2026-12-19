@@ -34,6 +34,15 @@
     none:.qetl.job.stream.normalizer.read[r;`table`columns`time!(`market_data;`time`sym;`time);from_ts+1D;to_ts+1D];
     .qunit.assertEquals[count none;0;"a window of no partition is empty"]};
 
+/ a source with no sym (book_levels) is read whole for the window, every sym at once, through the same read
+.qt.qetl.normalizer_rebuild_real.test_read_whole_serves_every_sym_of_the_window:{[t]
+    r:.qt.qetl.normalizer_rebuild_real.root; d:.qt.qetl.normalizer_rebuild_real.day;
+    id:.qetl.io.stream_open[r;`market_data;d];
+    {[id;s;n] .qetl.io.stream_append[id;.qt.qetl.normalizer_rebuild_real.book[s;n]]}[id]'[`AAA`BBB;3 2];
+    .qetl.io.stream_commit id;
+    w:.qetl.job.stream.normalizer.read_whole[r;`timestamp$d;`timestamp$d+1;(`market_data;`time`sym)];
+    .qunit.assertEquals[(cols w;count w;asc distinct w`sym);(`time`sym;5;`AAA`BBB);"every row and sym of the window, the columns named"]};
+
 / the HDB's own date list, from a real process over a real handle
 .qt.qetl.normalizer_rebuild_real.test_partition_dates_asks_a_real_hdb_process_for_its_date_list:{[t]
     f:.qt.qetl.normalizer_rebuild_real.dir,"/hdb_process.q";
