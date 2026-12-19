@@ -20,7 +20,7 @@
 / @return tbl with each group's source columns replaced by one target_col
 / @eg .qf.mkt.fold_level_columns[tbl;(enlist `bid_prices)!(enlist `bid0`bid1)]
 .qf.mkt.fold_level_columns:{[tbl;level_groups]
-    target_cols:(key level_groups),();
+    target_cols:(key level_groups),(); tbl:0!tbl;
     i:0;
     while[i<count target_cols;
         target:target_cols i;
@@ -124,6 +124,7 @@
     / book_from_wide_levels handed back a table without the column it had
     / been asked to cast. Found by running this file's own @eg examples,
     / which passed `side to a table that has none.
+    tbl:0!tbl;
     .qf.util.require_cols[`symbolize_columns;`tbl;tbl;sym_cols];
     i:0;
     while[i<count sym_cols;
@@ -157,7 +158,7 @@
 / @return list of column names likely to be mis-typed symbol columns
 / @eg .qf.mkt.candidate_symbol_columns[tbl;`sym`side;0.1]
 .qf.mkt.candidate_symbol_columns:{[tbl;allowlist;cardinality_ratio]
-    allowlist:allowlist,();
+    allowlist:allowlist,(); tbl:0!tbl;
     all_cols:cols tbl;
     row_count:count tbl;
     is_candidate:{[tbl;allowlist;cardinality_ratio;row_count;col]
@@ -195,7 +196,7 @@
 / @eg cols .qf.mkt.wide_from_book_levels[([] sym:enlist `EURUSD; bid_prices:enlist 1.10 1.09);`bid_prices;2]  -> `sym`bid_prices_0`bid_prices_1
 / @eg (.qf.mkt.wide_from_book_levels[([] bid_prices:(1.10 1.09;enlist 1.08));`bid_prices;0N])`bid_prices_1  -> 1.09 0n
 .qf.mkt.wide_from_book_levels:{[tbl;level_cols;n]
-    level_cols:(),level_cols;
+    level_cols:(),level_cols; tbl:0!tbl;
     .qf.util.require_cols[`wide_from_book_levels;`tbl;tbl;level_cols];
     if[null n; n:max 0,count each raze tbl level_cols];
     one:{[tbl;n;c]

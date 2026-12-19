@@ -313,3 +313,8 @@
 
 .qt.qf.px.calendar.test_add_business_days_refuses_an_unreachable_count:{[t]
     .qunit.assertThrows[.qf.px.add_business_days[2026.09.17;;`EUR`USD;.qt.qf.px.calendar.no_holidays[];`sat`sun];0W;"add_business_days: n must not exceed 36500*";"infinity would loop forever"]};
+
+/ An infinite date read 0Nd on KDB-X and 0000.00.00 on PeachQ: refused by name on both.
+.qt.qf.px.calendar.test_an_infinite_date_is_refused:{[t]
+    .qunit.assertThrows[{[a] .qf.px.add_months[a 0;a 1]};(0Wd;1);"add_months: an infinite date*";"add_months"];
+    .qunit.assertThrows[{[a] .qf.px.month_end_business_day[a 0;a 1;a 2;a 3]};(0Wd;`EUR`USD;.qt.qf.px.calendar.no_holidays[];`sat`sun);"month_end_business_day: an infinite date*";"month_end_business_day"]}

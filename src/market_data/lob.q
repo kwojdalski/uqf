@@ -366,6 +366,7 @@
 / @return a boolean per book
 / @eg .qf.mkt.lob_in_force[.qf.demo.lob_window`additive;.qf.demo.lob_span]  -> 1111b
 .qf.mkt.lob_in_force:{[w;q]
+    if[99h=type w; '"lob_in_force: w must be an unkeyed table, not a keyed one (0! w)"];
     t:w`time;
     if[(null q`start) or null q`end; :(count t)#0b];
     inside:(t>q`start) and t<=q`end;
@@ -382,6 +383,7 @@
 / @return a float per book, zero for a book outside the window
 / @eg .qf.mkt.lob_durations[.qf.demo.lob_window`additive;.qf.demo.lob_span,enlist[`max_age]!enlist 0D00:00:05]  -> 3 3 2 2f
 .qf.mkt.lob_durations:{[w;q]
+    if[99h=type w; '"lob_durations: w must be an unkeyed table, not a keyed one (0! w)"];
     t:w`time;
     n:count t;
     if[(0=n) or (null q`start) or null q`end; :n#0f];
