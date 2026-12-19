@@ -1161,3 +1161,8 @@
     tob:([] time:2#2026.09.17D10:00:00.000000000; sym:2#`BTC; venue:`a`b; bid:62000 62004f; ask:62010 62008f);
     tg:([] sym:enlist `BTC; time:enlist 2026.09.17D10:00:01.000000000);
     .qunit.assertEquals[.qf.mkt.best_across_venues[`sym`venue`time xkey tob;tg;0D00:00:05];.qf.mkt.best_across_venues[tob;tg;0D00:00:05];"keyed tob"]};
+
+.qt.qf.mkt.microstructure.test_best_across_venues_reads_keyed_targets_as_their_rows:{[t]
+    tob:([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:00:00.000000000; sym:2#`BTC; venue:`a`b; bid:62000 62004f; ask:62010 62008f);
+    tg:([] sym:enlist `BTC; time:enlist 2026.09.17D10:00:01.000000000);
+    .qunit.assertEquals[.qf.mkt.best_across_venues[tob;`sym xkey tg;0D00:00:05];.qf.mkt.best_across_venues[tob;tg;0D00:00:05];"keyed targets"]};
