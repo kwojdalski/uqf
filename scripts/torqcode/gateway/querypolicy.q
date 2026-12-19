@@ -69,9 +69,9 @@ policyoperations:`raw`aggregate
 / Private: "a|b" as `a`b, and "" as an empty list rather than one null.
 policylist:{[s] {x where not null x}`$"|"vs s}
 
-/ Private: a timespan cell as one. "N" reads a bare number as hours on KDB-X and as null on PeachQ, so a cell
-/ without its D (0D01:00:00, 1D) is null on both and the positive check refuses it.
-policyspan:{[s] $[s like "*D*"; "N"$s; 0Nn]}
+/ Private: a timespan cell as one: any form "N" parses (0D01:00:00, 1D, 01:00:00, 0D01:00). A bare number is
+/ refused (null): "N" reads it as hours on KDB-X and as null on PeachQ, so it has no one meaning.
+policyspan:{[s] $[s like "*[D:]*"; "N"$s; 0Nn]}
 
 / The policies in a policy file, keyed by table and role, refusing a file
 / that would quietly allow more than it says.
