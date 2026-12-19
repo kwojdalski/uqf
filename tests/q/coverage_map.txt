@@ -3116,6 +3116,7 @@ src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.holds	test_normali
 src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.read	test_normalized_rebuild.q,test_normalized_rebuild_real.q,test_docstring_examples.q
 src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.require_rebuildable	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.passing	test_normalized_rebuild.q,test_docstring_examples.q
+src/etl/core/io_hdb_scoped.q	.qetl.io.grain_floor	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.by_sym	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.rows_with_time	test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/workers/hdb_market_data_rebuild_backfill.q	.qpipe.job.hdb_market_data_rebuild_backfill.checkpoint	test_normalized_rebuild.q,test_docstring_examples.q

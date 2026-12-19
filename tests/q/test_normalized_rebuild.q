@@ -310,7 +310,36 @@
     .qunit.assertEquals[r`ask_prices;(1.1001 1.1002;enlist 1.1003);"on both sides"];
     .qunit.assertFalse[.qetl.job.stream.normalizer.by_sym `book_levels;"and it is not read a sym at a time"]};
 
-/ the window is the plant day, which a 1D align (UTC midnight) contradicts off UTC: the rebuild workers declare none
-.qt.qetl.normalizer_rebuild.test_the_rebuild_workers_take_the_plant_day_not_a_utc_align:{[t]
-    .qunit.assertEquals[{null (.qetl.job.bounded.def x)`align} each `hdb_executions_rebuild_backfill`hdb_market_data_rebuild_backfill;11b;
-        "no align, so init takes a plant day that does not start at UTC midnight"]};
+/ the rebuild workers' 1D grain is the plant day: UTC midnight on a UTC stack, the roll off UTC - init refuses any other range up front
+.qt.qetl.normalizer_rebuild.test_the_rebuild_workers_grain_is_the_plant_day:{[t]
+    w:`hdb_executions_rebuild_backfill;
+    cfg:.qetl.job.bounded.def w;
+    f:{[w;cfg;a;b] .[.qetl.job.bounded.runtime.require_aligned;(w;cfg;a;b);{[e] e}]}[w;cfg];
+    .qunit.assertEquals[f[2026.10.09D00:00;2026.10.10D00:00];2026.10.09D00:00 2026.10.10D00:00;"on UTC, a UTC day passes"];
+    .qunit.assertTrue[(f[2026.10.09D10:13;2026.10.09D10:47]) like "*must be multiples of it*";"and part of one is refused"];
+    saved:(.qetl.io.calendar;.qetl.io.native_day_fn);
+    `.qetl.io.calendar set "off=7200000000000,adj=0";
+    `.qetl.io.native_day_fn set {[times] `date$times+0D02};
+    plant:f[2026.10.08D22:00;2026.10.09D22:00];
+    utc:f[2026.10.09D00:00;2026.10.10D00:00];
+    edge:.qetl.io.grain_floor[1D;2026.10.09D23:00];
+    `.qetl.io.calendar set saved 0; `.qetl.io.native_day_fn set saved 1;
+    .qunit.assertEquals[plant;2026.10.08D22:00 2026.10.09D22:00;"off UTC, the plant day passes init"];
+    .qunit.assertTrue[utc like "*a day starts at the plant's roll*";"and UTC midnight is refused, saying where the day starts"];
+    .qunit.assertEquals[edge;2026.10.09D22:00:00.000000000;"a plan's end is floored onto the plant day too"]};
+
+/ a book_levels batch the mapping refuses (a negative quantity) is dropped, as live drops it: the other batches are rebuilt
+.qt.qetl.normalizer_rebuild.test_a_book_levels_batch_the_mapping_refuses_is_dropped_alone:{[t]
+    t0:.qt.qetl.normalizer_rebuild.t;
+    bl:([] time:(2#t0+0D00:00:01),2#t0+0D00:00:02; ts:(2#t0),2#t0+0D00:00:01; instrument:4#`$"EUR/USD"; venue:4#`LPA; category:4#`FULL_AMOUNT;
+        settle:4#`SP; side:`bid`ask`bid`ask; lvl:4#0; px:1.0999 1.1001 1.0997 1.1003; qty:1e6 1e6 1e6 -1e6);
+    r:.qetl.job.stream.normalizer.rows_with_time[`market_data;`book_levels;bl];
+    .qunit.assertEquals[r`time;enlist t0+0D00:00:01;"the good snapshot is rebuilt, the refused batch dropped"]};
+
+/ market_data's bad_time is judged against the row's plant time (when live had it), not the clock at the rebuild
+.qt.qetl.normalizer_rebuild.test_a_future_stamped_book_live_withheld_is_withheld_on_rebuild:{[t]
+    t0:.qt.qetl.normalizer_rebuild.t;
+    cb:([] time:t0+0D00:00:01 0D00:00:02; source_time:(t0+0D01;t0+0D00:00:01); venue:`binance`okx; sym:2#`BTCUSDT;
+        bid_prices:(enlist 100f;enlist 100f); bid_sizes:(enlist 1f;enlist 1f); ask_prices:(enlist 101f;enlist 101f); ask_sizes:(enlist 1f;enlist 1f));
+    r:.qetl.job.stream.normalizer.rows_with_time[`market_data;`crypto_book;cb];
+    .qunit.assertEquals[r`venue;enlist `okx;"the book an hour ahead of its arrival is withheld, as live withheld it"]};

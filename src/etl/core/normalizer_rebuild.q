@@ -39,7 +39,7 @@
     r:$[.qetl.job.stream.normalizer.by_sym src;
         {[name;src;batch] s:.qetl.job.stream.normalizer.survivors[name;src;batch;til count batch]; (s 0;(batch`time) s 1)}[name;src;batch];
         .qetl.job.stream.normalizer.per_batch[name;src;batch]];
-    keep:.qetl.job.stream.normalizer.passing[name;src;r 0];
+    keep:.qetl.job.stream.normalizer.passing[name;src;`time xcols update time:r 1 from r 0];
     `time xcols update time:(r 1) keep from (r 0) keep}
 
 / Is a source read a sym at a time? Only one whose plant table has `sym`.
@@ -53,15 +53,19 @@
 .qetl.job.stream.normalizer.per_batch:{[name;src;batch]
     if[0=count batch; :(.qetl.job.stream.normalizer.normalize[name;src;batch];batch`time)];
     g:group batch`time;
-    outs:{[name;src;batch;i] .qetl.job.stream.normalizer.normalize[name;src;batch i]}[name;src;batch] each value g;
+    / a batch the mapping refuses is dropped, logged, as live's guarded on_batch drops it - not the whole date
+    outs:{[name;src;batch;i] @[.qetl.job.stream.normalizer.normalize[name;src;];batch i;{[name;src;batch;i;e]
+        .qetl.log.ch.warn[`lifecycle;"rebuild: the mapping refused a batch - dropped, as live drops it";`normalizer`source`time`rows`error!(name;src;first batch[`time] i;count i;e)];
+        .qetl.job.stream.normalizer.normalize[name;src;0#batch]}[name;src;batch;i]]}[name;src;batch] each value g;
     (raze outs;raze (count each outs)#'key g)}
 
 / The positions of the mapped rows the normalizer's publish check lets through, as its live publish (.qetl.job.stream.checked) does: under
 / on_fail `drop the rows a failure names are withheld; a failure naming no row or one outside the rows, a check that throws or returns no
-/ table, and any failure under `hold withhold them all. A withheld row is logged.
+/ table, and any failure under `hold withhold them all. A withheld row is logged. The rows carry their plant `time`, the moment live had
+/ them: a check that judges against the clock (market_data's bad_time) reads it instead of now.
 / @param name the normalizer
 / @param src the source table, for the log
-/ @param rows the mapped rows, as the live publish is handed them (no `time`)
+/ @param rows the mapped rows, as the live publish is handed them, with each row's plant `time`
 / @return the positions kept
 / @eg .qetl.job.stream.normalizer.passing[`executions;`trades;0#.qpipe.job.executions.executions]  ->  `long$()
 .qetl.job.stream.normalizer.passing:{[name;src;rows]

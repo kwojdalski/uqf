@@ -157,7 +157,8 @@
     graded:.qf.mkt.grade_tops[q;t`bid;t`ask;0w];
     bad:select from graded where status=`crossed;
     crossed:([] check:count[bad]#`crossed_book; status:bad`status; detail:.qf.util.full each bad; row:`long$bad`time);
-    ahead:where rows[`source_time]>.z.p+.qpipe.job.market_data.max_clock_lead;
+    / against the row's plant `time` when it has one: a rebuild judges the book as of when live had it (normalizer_rebuild.q)
+    ahead:where rows[`source_time]>$[`time in cols rows; rows`time; .z.p]+.qpipe.job.market_data.max_clock_lead;
     / An empty ladder is a withdrawal, not a bad level: only a level that is
     / there and is not a price fails - a non-empty side whose top came out null.
     bad:where ((0<count each rows`bid_prices) and null t`bid) or (0<count each rows`ask_prices) and null t`ask;
