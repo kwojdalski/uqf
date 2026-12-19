@@ -22,8 +22,9 @@
 /                      to it from inside the hold is a deadlock that lasts the whole fence wait. The wrapper
 /                      records its call while end of day is held and runs it once the hold is given up.
 / .
-/ END OF DAY DOES NOT FAIL FOR WAITING. Both wait up to .qtorq.fence.wait (six hours) - for a stopped sym
-/ compaction's journal too (after_compaction), which uqf's own writers are refused on at once - reporting the wait as
+/ END OF DAY DOES NOT FAIL FOR WAITING. Both wait up to .qtorq.fence.wait (six hours) - and end of day
+/ (.wdb.endofdaysave, endofdaysort) for a stopped sym compaction's journal too (after_compaction), which an
+/ intraday savedown is refused on at once, as uqf's own writers are - reporting the wait as
 / every lock wait is reported (lock_wait.q), where a uqf writer gives up after .qetl.io.hdb_lock_wait and is
 / retried. A backfill that waits behind end of day for longer than its own wait fails its window, which the
 / next run writes again.
@@ -49,6 +50,7 @@ if[not `uqs_savetables in key `.wdb; .wdb.uqs_savetables:.wdb.savetables];
 if[not `uqs_endofdaysort in key `.wdb; .wdb.uqs_endofdaysort:.wdb.endofdaysort];
 if[not `uqs_inittable in key `.wdb; .wdb.uqs_inittable:.wdb.inittable];
 if[not `uqs_idbreload in key `.wdb; .wdb.uqs_idbreload:.wdb.idbreload];
+if[not `uqs_endofdaysave in key `.wdb; .wdb.uqs_endofdaysave:.wdb.endofdaysave];
 
 / Whether end of day is inside its hold, and the idbreload partitions it asked for meanwhile.
 .qtorq.fence.defer:0b
@@ -81,15 +83,22 @@ if[not `uqs_idbreload in key `.wdb; .wdb.uqs_idbreload:.wdb.idbreload];
 / @param forcesave whether to save whatever the row count
 / @param tablename the table
 .wdb.savetables:{[dir;pt;forcesave;tablename]
-    r:.qtorq.fence.root[];
-    .qetl.io.sym_locked_within[r;.qtorq.fence.after_compaction r;.wdb.uqs_savetables;(dir;pt;forcesave;tablename)]}
+    .qetl.io.sym_locked_within[.qtorq.fence.root[];.qtorq.fence.wait;.wdb.uqs_savetables;(dir;pt;forcesave;tablename)]}
 
 / TorQ's .wdb.inittable, holding the HDB's sym mutex: its .Q.en enumerates against the sym file.
 / @param t the table
 / @param pt the partition
 .wdb.inittable:{[t;pt]
-    r:.qtorq.fence.root[];
-    .qetl.io.sym_locked_within[r;.qtorq.fence.after_compaction r;.wdb.uqs_inittable;(t;pt)]}
+    .qetl.io.sym_locked_within[.qtorq.fence.root[];.qtorq.fence.wait;.wdb.uqs_inittable;(t;pt)]}
+
+/ TorQ's .wdb.endofdaysave, after a stopped compaction's journal has gone (after_compaction). Its savedowns
+/ would be refused at once, and end of day with them; an intraday savedown is refused at once and the timer
+/ tries again, rather than block the WDB's updates and queries for the whole wait.
+/ @param dir the WDB's directory
+/ @param pt the partition
+.wdb.endofdaysave:{[dir;pt]
+    .qtorq.fence.after_compaction .qtorq.fence.root[];
+    .wdb.uqs_endofdaysave[dir;pt]}
 
 / TorQ's .wdb.idbreload: run at once outside end of day's hold, recorded for after it inside.
 / @param pt the partition to initialise
