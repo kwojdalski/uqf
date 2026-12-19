@@ -13,9 +13,15 @@
 / A declared source with no partition for the date is refused by name: replacing the date without it would delete that source's rows from the
 / canonical table. A normalizer that declares replay keys (carry, state) is refused by refuse_replay.
 / .
-/ A mapping is ROW-WISE: each output row comes from one input row, in order, and a row may be dropped (a filter) but not multiplied.
-/ rows_with_time finds which rows survive by mapping the batch, then halves of it where the count differs, so a mapping that drops nothing
-/ costs one call. A mapping that returns more rows than it was given is refused.
+/ A source keyed by `sym` is read a sym at a time, and its mapping must be ROW-WISE: each output row comes from one input row, in order, and a
+/ row may be dropped (a filter) but not multiplied. rows_with_time finds which rows survive by mapping the batch, then halves of it where the
+/ count differs, so a mapping that drops nothing costs one call. A mapping that returns more rows than it was given is refused.
+/ A source with no `sym` (book_levels: its mapping derives the sym, and folds a snapshot's level rows into one book) is read once for the
+/ date and mapped a plant batch at a time - the rows sharing one `time`, as the live normalizer was handed them - each output row taking
+/ that `time`.
+/ .
+/ What is kept of the mapped rows is what the normalizer's publish check lets through (passing), as its live publish does: a rebuild must
+/ not store a book live withheld. A dry run (mode dry_run) maps and checks the date and writes nothing: no claim, staging or sym file.
 
 \d .
 
@@ -30,9 +36,48 @@
 / @throws error when the mapping returns more rows than it was given
 / @eg count .qetl.job.stream.normalizer.rows_with_time[`executions;`trades;0#.qetl.plant.shape `trades]  ->  0
 .qetl.job.stream.normalizer.rows_with_time:{[name;src;batch]
-    r:.qetl.job.stream.normalizer.survivors[name;src;batch;til count batch];
-    out:r 0;
-    `time xcols update time:(batch`time) r 1 from out}
+    r:$[.qetl.job.stream.normalizer.by_sym src;
+        {[name;src;batch] s:.qetl.job.stream.normalizer.survivors[name;src;batch;til count batch]; (s 0;(batch`time) s 1)}[name;src;batch];
+        .qetl.job.stream.normalizer.per_batch[name;src;batch]];
+    keep:.qetl.job.stream.normalizer.passing[name;src;r 0];
+    `time xcols update time:(r 1) keep from (r 0) keep}
+
+/ Is a source read a sym at a time? Only one whose plant table has `sym`.
+/ @param src the source table
+/ @return a boolean
+/ @eg .qetl.job.stream.normalizer.by_sym `book_levels  ->  0b
+.qetl.job.stream.normalizer.by_sym:{[src] `sym in cols .qetl.plant.shape src}
+
+/ Private: (the mapped rows of batch; the `time` of each) - mapped one plant batch (one `time`) at a time.
+/ @private
+.qetl.job.stream.normalizer.per_batch:{[name;src;batch]
+    if[0=count batch; :(.qetl.job.stream.normalizer.normalize[name;src;batch];batch`time)];
+    g:group batch`time;
+    outs:{[name;src;batch;i] .qetl.job.stream.normalizer.normalize[name;src;batch i]}[name;src;batch] each value g;
+    (raze outs;raze (count each outs)#'key g)}
+
+/ The positions of the mapped rows the normalizer's publish check lets through, as its live publish (.qetl.job.stream.checked) does: under
+/ on_fail `drop the rows a failure names are withheld; a failure naming no row or one outside the rows, a check that throws or returns no
+/ table, and any failure under `hold withhold them all. A withheld row is logged.
+/ @param name the normalizer
+/ @param src the source table, for the log
+/ @param rows the mapped rows, as the live publish is handed them (no `time`)
+/ @return the positions kept
+/ @eg .qetl.job.stream.normalizer.passing[`executions;`trades;0#.qpipe.job.executions.executions]  ->  `long$()
+.qetl.job.stream.normalizer.passing:{[name;src;rows]
+    d:.qetl.job.stream.normalizer.def name;
+    n:count rows;
+    if[(0=n) or not `check in key d; :til n];
+    f:@[{[c;x] (1b;c x)}[d`check];rows;{[e] (0b;e)}];
+    f:$[first f; last f; ()];
+    keep:$[not .Q.qt f; `long$();
+        0=count f; til n;
+        not (`drop~d`on_fail) and `row in cols f; `long$();
+        any null f`row; `long$();
+        any not ("j"$f`row) within (0;n-1); `long$();
+        where not (til n) in "j"$f`row];
+    if[n>count keep; .qetl.log.ch.warn[`lifecycle;"rebuild: the publish check withheld rows, as live publishing does";`normalizer`source`rows`withheld!(name;src;n;n-count keep)]];
+    keep}
 
 / Private: (the mapped rows of batch at idx; the positions of idx they came from).
 / @private
@@ -83,13 +128,15 @@
 
 / The canonical rows of ONE sym of a date: every source's rows for it, mapped, with their plant times, and the rows the table already holds
 / in the partitions a rebuild spares, by the rest of the declared sort.
-/ @param c the rebuild's context: name, h, from_ts, to_ts, srcs, st (the stream's functions), id, pc (partition column) and spare
+/ @param c the rebuild's context: name, h, from_ts, to_ts, srcs (those read by sym), loose (the mapped rows of the sources with no sym),
+/   st (the stream's functions), id, pc (partition column) and spare
 / @param s the sym
 / @private
 .qetl.job.stream.normalizer.sym_chunk:{[c;s]
     rows:raze {[c;s;sc]
         .qetl.job.stream.normalizer.rows_with_time[c`name;sc 0;
             .qetl.job.stream.normalizer.read[c`h;`table`columns`time`syms!(sc 0;sc 1;`time;enlist s);c`from_ts;c`to_ts]]}[c;s] each c`srcs;
+    if[count c`loose; rows:rows,(cols rows)#(c`loose) where s=(c`loose)`sym];
     if[count c`spare; rows:rows,(cols rows)#((c`st)`spared)[c`id;c`pc;c`spare;s]];
     (1_key .qetl.io.sort_rule[c`name;cols .qetl.plant.shape c`name]) xasc rows}
 
@@ -101,6 +148,27 @@
     {[c;s] ((c`st)`append)[c`id;.qetl.job.stream.normalizer.sym_chunk[c;s]]}[c] each syms;
     1b}
 
+/ Private: what the date's sources hold - refusing a source with no partition for it: srcs (those read a sym at a time), loose (the mapped
+/ rows of those with no sym), syms (every sym, ascending) and fetched (the source rows read).
+/ @private
+.qetl.job.stream.normalizer.date_sources:{[name;h;day;range_from;range_to]
+    all_srcs:.qetl.job.stream.normalizer.sources_of name;
+    {[name;h;day;sc] if[not .qetl.job.stream.normalizer.holds[h;sc 0;day];
+        '"rebuild: source table ",string[sc 0]," of normalizer ",string[name]," has no partition for ",string[day]," in the HDB - refusing to replace the date without it"]}[name;h;day] each all_srcs;
+    keyed:.qetl.job.stream.normalizer.by_sym each first each all_srcs;
+    srcs:all_srcs where keyed;
+    held:{[h;a;b;sc] (.qetl.job.stream.normalizer.read[h;`table`columns`time!(sc 0;enlist `sym;`time);a;b])`sym}[h;range_from;range_to] each srcs;
+    raw:.qetl.job.stream.normalizer.read_whole[h;range_from;range_to] each all_srcs where not keyed;
+    loose:raze {[name;sc;t] .qetl.job.stream.normalizer.rows_with_time[name;sc 0;t]}[name]'[all_srcs where not keyed;raw];
+    syms:asc distinct (raze held),$[count loose; loose`sym; `symbol$()];
+    fetched:sum (count each held),count each raw;
+    `srcs`loose`syms`fetched!(srcs;loose;syms;fetched)}
+
+/ Private: a source with no sym, read whole for the date (its declared columns).
+/ shortcut: the date's rows of such a source, and their mapped rows, are held until the stream ends; read it in time slices if one outgrows memory
+/ @private
+.qetl.job.stream.normalizer.read_whole:{[h;range_from;range_to;sc] .qetl.job.stream.normalizer.read[h;`table`columns`time!(sc 0;sc 1;`time);range_from;range_to]}
+
 / One date of a normalizer's canonical table, written into a stream of the process's io manager a sym at a time. Nothing is committed here: the
 / stream holds the table's claim until the publish phase commits it (the writer's write_keyed) or the run's finish aborts it, so the framework's coverage, version and
 / run facts wrap the commit.
@@ -109,7 +177,7 @@
 / @param h the HDB the sources are read from
 / @param range_from the date's first instant (.qetl.io.plant_day_start)
 / @param range_to the next date's first instant
-/ @return a one-row table the publish phase takes as the date's marker
+/ @return the date's marker for the publish phase: one row, or none when the sources held no row for the date (an empty fetch)
 / @throws error when the window is not one date, a source has no partition for it, or the io manager cannot stream
 / @eg .[.qetl.job.stream.normalizer.rebuild_stream;(`nosuchsource;0i;2026.10.09D00:00;2026.10.10D00:00);{x}]  ->  "rebuild: no worker reads source nosuchsource"
 .qetl.job.stream.normalizer.rebuild_stream:{[src;h;range_from;range_to]
@@ -123,19 +191,27 @@
         '"rebuild: ",string[name],"'s window is one date, [the day's start; the next day's start) - got ",string[range_from]," to ",string range_to];
     mgr:.qetl.io.default;
     if[not `stream in key mgr; '"rebuild: ",string[name],"'s rebuild writes a sym at a time, which needs a local HDB writer; this process's io manager cannot"];
-    srcs:.qetl.job.stream.normalizer.sources_of name;
-    {[name;h;day;sc] if[not .qetl.job.stream.normalizer.holds[h;sc 0;day];
-        '"rebuild: source table ",string[sc 0]," of normalizer ",string[name]," has no partition for ",string[day]," in the HDB - refusing to replace the date without it"]}[name;h;day] each srcs;
-    syms:asc distinct raze {[h;a;b;sc] (.qetl.job.stream.normalizer.read[h;`table`columns`time!(sc 0;enlist `sym;`time);a;b])`sym}[h;range_from;range_to] each srcs;
+    ds:.qetl.job.stream.normalizer.date_sources[name;h;day;range_from;range_to];
+    srcs:ds`srcs; loose:ds`loose; syms:ds`syms;
     pc:cfg`spare_by;
-    spare:$[null pc; `symbol$(); .qetl.job.bounded.runtime.other_partitions worker];
-    st:mgr`stream;
+    / a dry run writes nothing (source_credentials.q): the date is mapped and checked a sym at a time, and no stream is opened
+    dry:.qetl.job.bounded.runtime.is_dry_run[];
+    spare:$[dry or null pc; `symbol$(); .qetl.job.bounded.runtime.other_partitions worker];
+    st:$[dry; `open`append`abort!({[unused_n;unused_d] `dry};{[unused_id;rows] count rows};{[unused_id] 1b}); mgr`stream];
     id:(st`open)[name;day];
-    c:`name`h`from_ts`to_ts`srcs`st`id`pc`spare`syms!(name;h;range_from;range_to;srcs;st;id;pc;spare;syms);
+    c:`name`h`from_ts`to_ts`srcs`loose`st`id`pc`spare`syms!(name;h;range_from;range_to;srcs;loose;st;id;pc;spare;syms);
     r:.[.qetl.job.stream.normalizer.stream_syms;enlist c;{[e] e}];
     if[10h=type r; (st`abort) id; 'r];
+    m:.qetl.job.stream.normalizer.marker[src;name;range_from];
+    $[ds`fetched; m; 0#m]}
+
+/ Private: the one-row marker of a date, typed as the source declares so the source contract's validate takes it - a nested column of
+/ chars is a list of strings, not a generic list.
+/ @private
+.qetl.job.stream.normalizer.marker:{[src;name;range_from]
     shape:.qetl.plant.shape name;
-    m:flip (cols shape)!{$[0h=type x; enlist (); enlist first x]} each value flip shape;
+    ty:(.qetl.source.def src)`types;
+    m:flip (cols shape)!{[t;x] enlist $[t in .Q.A; (lower t)$(); 0h=type x; (); first x]}'[ty;value flip shape];
     update time:enlist range_from from m}
 
 \d .

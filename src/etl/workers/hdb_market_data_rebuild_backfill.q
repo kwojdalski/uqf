@@ -28,11 +28,13 @@
     .qpipe.job.hdb_market_data_rebuild_backfill.same;
     enlist `inputs`expected!(enlist[`market_data]!enlist .qpipe.source.hdb_market_data_sources.fixture[]; .qpipe.source.hdb_market_data_sources.fixture[]))];
 
+/ No `align`: the window is the PLANT day, which rebuild_stream holds it to; a 1D align is UTC midnight, and on a stack whose day rolls
+/ elsewhere no window could pass both.
 .qetl.job.bounded.define[`hdb_market_data_rebuild_backfill;
-    `source`outputs`width`transform`procname`note`target_key`window_column`align`twin_of`on_conflict!
+    `source`outputs`width`transform`procname`note`target_key`window_column`twin_of`on_conflict!
     (`hdb_market_data_sources;enlist `market_data;1D;`hdb_market_data_rebuild;`hdb_market_data_rebuild_backfill1;
      "bounded: rebuilds a date of market_data from quote, fx_orderbook and crypto_book through the market_data normalizer's own mappings, replacing the date";
-     .qpipe.source.hdb_market_data_sources.row_key;`time;1D;`market_data;`replace)];
+     .qpipe.source.hdb_market_data_sources.row_key;`time;`market_data;`replace)];
 
 / The normalizer this worker rebuilds, held to what a rebuild can honour (no replay key). Naming it here, in the worker, is what makes the load plan load the
 / normalizer with the worker; the source reaches it by this worker's dataset.
