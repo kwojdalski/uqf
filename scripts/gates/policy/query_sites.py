@@ -155,7 +155,13 @@ def sites(lines: list[str]) -> list[tuple[int, str]]:
         # rank 4 (`?[t;c;b;a]`, `![t;c;b;a]`), and the rank-5/6 selects that take a row
         # count and a sort (`?[t;c;b;a;n]`, `?[t;c;b;a;n;(g;cn)]`) - GATES-11
         # an applied verb `.[?;(t;c;b;a)]` is a site at once: its arguments are one list
-        if m.group(0)[-1] in ";." or 3 <= _top_level_semicolons(joined, m.end() - 1) <= 5:
+        # `(?;t;c;b;a)` is a select (4+ `;`); `(?;c;a;b)` is the vector conditional (3), not a query
+        head = m.group(0).startswith("(") and m.group(0)[-1] == ";"
+        if head:
+            hit = 4 <= _top_level_semicolons(joined, m.start()) <= 6
+        else:
+            hit = m.group(0)[-1] in ";." or 3 <= _top_level_semicolons(joined, m.end() - 1) <= 5
+        if hit:
             found.append((m.start(), f"functional `{m.group(0)}`"))
     for m in _REMOTE.finditer(joined):
         found.append((m.start(), f"request `{m.group(0)}`"))

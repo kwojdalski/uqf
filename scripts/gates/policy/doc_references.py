@@ -434,7 +434,11 @@ def check(root: Path) -> tuple[list[str], dict[str, int]]:
                     # a call in a code block may run over several lines (G23)
                     tail = [line, *doc_lines[line_no:]]
                     end = next((k for k, t in enumerate(tail) if t.lstrip().startswith("```")), 0)
-                    inside = _bracketed(" ".join(tail[:end]), match.end())
+                    # a trailing q comment (` /` to the line's end) holds `;` that separate nothing
+                    # shortcut: a ` /` inside a string literal is cut too
+                    inside = _bracketed(
+                        " ".join(re.sub(r"(^|\s)/.*$", "", t) for t in tail[:end]), match.end()
+                    )
                 if inside is None:
                     continue
                 ref = f".q{ns}.{name}"

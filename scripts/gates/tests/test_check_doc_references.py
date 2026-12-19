@@ -304,6 +304,14 @@ def test_a_call_over_several_lines_in_a_code_block_is_counted(scan):
     assert len(problems) == 1 and "shown with 5 argument(s) but takes 4" in problems[0]
 
 
+def test_a_semicolon_in_a_comment_of_a_multi_line_call_is_not_an_argument(scan):
+    problems, _ = scan(
+        "```q\n.qetl.io.kept[`upsert;     / the strategy; upsert keeps the last\n"
+        "    batch;`id]\n```\n"
+    )
+    assert problems == []
+
+
 def test_a_stale_name_in_contributing_a_frontend_readme_or_a_bundle_readme_is_found(tmp_path):
     """GATEMUT G24."""
     (tmp_path / "src").symlink_to(REPO / "src")

@@ -162,6 +162,10 @@ def test_eval_of_a_verb_headed_list_and_dot_applied_verb_are_query_sites(tmp_pat
     assert len(_problems(tmp_path, body)) == 3
 
 
+def test_the_vector_conditional_in_a_list_is_not_a_query(tmp_path):
+    assert _problems(tmp_path, ".x.capped:{[c] (?;(>;c;100);100;c)}\n") == []
+
+
 def test_a_dictionary_built_with_the_bang_verb_is_not_a_query(tmp_path):
     assert _problems(tmp_path, "d:{[k;v] (!) . (k;v)}\nv:{[x] x in (?;!)}\n") == []
 
