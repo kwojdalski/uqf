@@ -96,7 +96,12 @@ const INFINITY: Record<string, string> = { inf: "∞", "-inf": "-∞" };
 const WHOLE = /^-?\d+$/;
 function text(value: unknown, decimals?: number | null, type?: string) {
   if (value == null) return "—";
-  if (typeof value === "object") return JSON.stringify(value);
+  // A list's long past 2^53 is kept as its digits by parseJson (WEB-4): bare
+  // here as in a scalar cell, not quoted as if it were text.
+  if (typeof value === "object")
+    return JSON.stringify(value).replace(/"(-?\d{16,})"/g, (m, d: string) =>
+      Number.isSafeInteger(Number(d)) ? m : d,
+    );
   // The server sends an infinite number as a string, because JSON has none
   // and would carry it as null - shown as missing, the one reading an
   // operator takes as harmless.
