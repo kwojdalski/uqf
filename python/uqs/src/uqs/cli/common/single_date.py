@@ -14,14 +14,14 @@ from typing import Any
 
 DATE = "--date"
 #: The range options, which Click also keeps the last of when one is repeated.
-ONCE = (DATE, "--from", "--to", "--last")
+ONCE = (DATE, "--from", "--to", "--last", "--days")
 
 
 def refuse_repeated(command: Any, ctx: Any, args: Sequence[str]) -> None:
-    """Fail `ctx` (a usage error, exit 2) when `args` give `--date`, `--from`, `--to` or
-    `--last` more than once to a `command` whose such option takes one value. Words after
-    `--` and the value of another option are not read as a flag, so `--reason --date` is a
-    reason."""
+    """Fail `ctx` (a usage error, exit 2) when `args` give `--date`, `--from`, `--to`,
+    `--last` or `--days` more than once to a `command` whose such option takes one value.
+    Words after `--` and the value of another option are not read as a flag, so
+    `--reason --date` is a reason."""
     once = {
         opt
         for p in command.params
