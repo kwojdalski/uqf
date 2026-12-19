@@ -59,6 +59,15 @@ def any_seconds(value: str | float) -> float:
         raise typer.BadParameter(str(exc)) from None
 
 
+def any_whole_seconds(value: str | float) -> int:
+    """DURATION -> whole seconds, rounded up, as `whole_seconds` but up to the longest
+    DURATION: a span in whole units nothing waits on (`data compress --older-than 31d`)."""
+    try:
+        return grammar.whole_seconds(value)
+    except grammar.DurationError as exc:
+        raise typer.BadParameter(str(exc)) from None
+
+
 def span_seconds(value: str | float) -> float:
     """DURATION -> seconds, as `seconds`, for a span a range must cover: zero, and
     a span finer than a microsecond (which a range's datetime cannot carry), are
@@ -86,7 +95,7 @@ def timespan(value: str) -> str:
 
 
 #: The parsers a DURATION option takes, which the conventions test looks for.
-PARSERS = (seconds, any_seconds, whole_seconds, span_seconds, timespan)
+PARSERS = (seconds, any_seconds, whole_seconds, any_whole_seconds, span_seconds, timespan)
 
 
 def duration(
@@ -101,9 +110,10 @@ def duration(
     command gets seconds, a float or (`integer`) an int rounded up. With
     `positive`, zero is refused: a range's span (`--last`). Without `wait`, a span
     of time nothing waits on, not held to the wait cap (#3637)."""
-    parser = (
-        whole_seconds if integer else span_seconds if positive else seconds if wait else any_seconds
-    )
+    if integer:
+        parser = whole_seconds if wait else any_whole_seconds
+    else:
+        parser = span_seconds if positive else seconds if wait else any_seconds
     return typer.Option(*names, parser=parser, metavar="DURATION", help=help, **kw)
 
 

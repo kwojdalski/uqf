@@ -209,13 +209,15 @@ system "l scripts/jobs/attached_lib.q";
 
 .qt.qetl.attached_forced.test_finish_sorts_by_the_declared_order_not_sym_then_time:{[t]
     m:.qt.qetl.attached_forced.manager[];
+    had:`dataset in key `.qdev.attached;
     was:@[value;`.qdev.attached.dataset;`];
     `.qdev.attached.dataset set `deals;
     `.qetl.plant.sort_rules upsert ([] table:2#`deals; column:`time`sym; att:2#`);
     m[`write][`deals;([] deal_time:2026.09.11D09:00:00.000000000 2026.09.11D08:00:00.000000000; sym:`A`B; px:1 2f)];
     r:@[{(1b;x[`finish][])};m;{[e] (0b;e)}];
     delete from `.qetl.plant.sort_rules where table=`deals;
-    $[null was; ![`.qdev.attached;();0b;enlist `dataset]; `.qdev.attached.dataset set was];
+    / by had, not null was: attached_lib.q defines it as ` and a later suite reads it
+    $[had; `.qdev.attached.dataset set was; ![`.qdev.attached;();0b;enlist `dataset]];
     if[not first r; 'last r];
     .qunit.assertEquals[value (get ` sv .Q.par[.qt.qetl.attached_forced.root;2026.09.11;`deals],`)`sym;`B`A;"time first, as declared: not sym then time"]};
 
