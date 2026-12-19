@@ -138,9 +138,13 @@
 .qt.harness.layout.switches:{[l]
     lt:{[s] $[any not s in " \t"; (first where not s in " \t") _ s; ""]};
     cmd:{[lt;t;w] u:lt (count w)_t; lt $[(first u) in "[("; 1_u; u]}[lt];
+    / after `"d`, whitespace (or a \t escape), then a namespace or a computed one (`"d ",string ns`):
+    / `system "date"` and a bare `system "d"` or `system "d "` are not switches
+    arg:{[lt;u] w:2_u; $[(first w) in " \t"; lt w; w like "\\t*"; lt 2_w; ""]}[lt];
+    ns:{[r] ((first r) in ".`",.Q.a,.Q.A) or (r like "\"*") and "," in r};
     t:lt l;
     $[t like "\\d*"; (lt 2_t) like ".?*";
-      t like "system*"; (u like "\"d *")&((first lt 3_u) in ".",.Q.a,.Q.A)&0<count u:cmd[t;"system"];  / a namespace argument: `system "date"` and a bare `system "d"` are not switches
+      t like "system*"; (u like "\"d*")&ns arg u:cmd[t;"system"];
       t like "value*"; (u like "\"\\\\d*")&0<count u:cmd[t;"value"];
       0b]};
 
@@ -155,8 +159,9 @@
 
 .qt.harness.layout.test_a_context_switch_is_found_however_it_is_spelt:{[t]
     yes:("\\d .qtzz";"\\d  .qtzz";"\\d\t.qtzz";"system \"d .qtzy\"";"system\"d .qtzy\"";"system[\"d .qtzy\"]";"system \"d .\"";
+        "system \"d \",string ns";"system \"d\\t.qtzy\"";"system \"d\t.qtzy\"";
         "value \"\\\\d .qtzx\"";"value\"\\\\d .qtzx\"");
-    no:("\\d .";"\\d";"x:1";".qt.a.test_b:{[t] 1}";"system \"l f.q\"";"value \"1+1\"";"/ \\d .qtzz";"system \"date\"";"system \"du -sh x\"";"system \"d\"");
+    no:("\\d .";"\\d";"x:1";".qt.a.test_b:{[t] 1}";"system \"l f.q\"";"value \"1+1\"";"/ \\d .qtzz";"system \"date\"";"system \"du -sh x\"";"system \"d\"";"system \"d \"");
     .qunit.assertEquals[.qt.harness.layout.switches each yes;(count yes)#1b;"each spelling enters a namespace"];
     .qunit.assertEquals[.qt.harness.layout.switches each no;(count no)#0b;"the root, a plain system command and code do not"]};
 
