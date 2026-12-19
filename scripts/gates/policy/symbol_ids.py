@@ -146,6 +146,7 @@ def is_id_name(name: str) -> bool:
     several words that ends in a word merely spelt `...id` (`predicted_mid`,
     `predictedMid`) is not an id.
     """
+    name = name.rstrip("_0123456789")  # `order_id2`, `legId1` and `id_1` name ids too
     words = re.findall(r"[A-Z]{2,}s(?![a-z])|[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)
     if not words:
         return False
@@ -294,30 +295,39 @@ def symbol_ids(
 
 def problems(root: Path) -> list[str]:
     """Every symbol id column not in ALLOWED, and every ALLOWED entry that is not a symbol id."""
-    path = root / DECLARATIONS
-    text = path.read_text()
     out: list[str] = []
     seen: set[tuple[str, str]] = set()
-    for table, line in unclosed(text):
-        out.append(
-            f"{DECLARATIONS}:{line}: the declaration of {table} never closes its parenthesis "
-            "- its columns cannot be read"
-        )
-    for table, line, name in symbol_ids(text, schema_symbols(root)):
-        key = (table, name)
-        seen.add(key)
-        if key in ALLOWED:
-            continue
-        out.append(
-            f"{DECLARATIONS}:{line}: {table}.{name} is a symbol column named like an id - an id "
-            f"that is unique per row grows the sym file and every process for ever; declare it "
-            f"a string ({name}:() with .qetl.plant.nested[`{table};(enlist `{name})!enlist "
-            f'"C"]), or add it to ALLOWED in scripts/gates/policy/symbol_ids.py with the '
-            f"reason its values repeat"
-        )
+    # A bundle's tables are installed into plant_tables.q later, so they are read here too (G8);
+    # SCHEMA types only the installed tree's tables.
+    sources = [(DECLARATIONS, (root / DECLARATIONS).read_text(), schema_symbols(root))]
+    sources += [
+        (p.relative_to(root).as_posix(), p.read_text(), set())
+        for p in sorted((root / "sidecars").glob("*/tables.q"))
+    ]
+    for rel, text, symbols in sources:
+        for table, line in unclosed(text):
+            out.append(
+                f"{rel}:{line}: the declaration of {table} never closes its parenthesis "
+                "- its columns cannot be read"
+            )
+        for table, line, name in symbol_ids(text, symbols):
+            key = (table, name)
+            seen.add(key)
+            if key not in ALLOWED:
+                out.append(_finding(rel, line, table, name))
     for key in sorted(set(ALLOWED) - seen):
         out.append(
             f"scripts/gates/policy/symbol_ids.py: ALLOWED names {key[0]}.{key[1]}, which is "
             f"not a symbol id column of {DECLARATIONS} - remove the entry"
         )
     return out
+
+
+def _finding(rel: str, line: int, table: str, name: str) -> str:
+    return (
+        f"{rel}:{line}: {table}.{name} is a symbol column named like an id - an id "
+        f"that is unique per row grows the sym file and every process for ever; declare it "
+        f"a string ({name}:() with .qetl.plant.nested[`{table};(enlist `{name})!enlist "
+        f'"C"]), or add it to ALLOWED in scripts/gates/policy/symbol_ids.py with the '
+        f"reason its values repeat"
+    )
