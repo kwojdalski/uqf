@@ -324,6 +324,8 @@ def resolve(names: Iterable[str]) -> tuple[str, ...]:
     resolved to a smaller set would start a subset and look like it worked.
     """
     wanted = list(names)
+    if not wanted:
+        raise UqsError("--profile needs at least one name")
     unknown = [name for name in wanted if name not in PROFILES]
     if unknown:
         raise UqsError(
