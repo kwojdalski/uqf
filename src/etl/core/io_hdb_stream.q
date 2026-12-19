@@ -97,7 +97,7 @@
     / the first chunk may be the null sym (it sorts first); `last` is null before any chunk, so only a later chunk is compared
     if[(0<s`rows) and not first[sy]>s`last; '"stream: syms must come in ascending order, ",string[first sy]," follows ",string s`last];
     if[any (.qetl.io.days_of[s`root;rows`time])<>s`day; '"stream: rows of ",string[first sy]," are not all of ",string s`day];
-    data:.qetl.io.sym_locked[s`root;.Q.en;(s`root;rows)];
+    data:.qetl.io.sym_locked[s`root;.qetl.io.enum_rows;(s`root;rows)];
     d:hsym `$(s`path),"/";
     $[0=s`rows; d set data; d upsert data];
     s[`rows]+:count rows;
@@ -115,7 +115,7 @@
     s:.qetl.io.stream_of id;
     r:.[{[s]
         / a date with no row is an empty table in the plant's shape, as a replace of an emptied day writes one
-        if[0=s`rows; (hsym `$(s`path),"/") set .qetl.io.sym_locked[s`root;.Q.en;(s`root;0#.qetl.plant.shape s`target)]];
+        if[0=s`rows; (hsym `$(s`path),"/") set .qetl.io.sym_locked[s`root;.qetl.io.enum_rows;(s`root;0#.qetl.plant.shape s`target)]];
         .qetl.io.attribute_columns[hsym `$(s`path),"/";s`rule];
         .qetl.io.assign_row_ids[hsym `$(s`path),"/";s`target];
         .qetl.io.step`streamed;

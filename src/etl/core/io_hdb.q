@@ -224,7 +224,7 @@
     {[root;target;data;days;d] .qetl.io.require_part_types[root;hsym `$(string .Q.par[root;d;target]),"/";data where days=d]
         }[root;target;data;days] each distinct days;
     / the sym mutex, only for the enumeration: the table's own claim is already held (#3076)
-    data:.qetl.io.sym_locked[root;.Q.en;(root;data)];
+    data:.qetl.io.sym_locked[root;.qetl.io.enum_rows;(root;data)];
     {[root;target;data;days;d]
         part:hsym `$(string .Q.par[root;d;target]),"/";
         rows:data where days=d;
@@ -416,7 +416,7 @@
     / They resolve against the held partition, and .Q.en has loaded no sym yet: with the root's own (#3499).
     .qetl.io.with_domains[root;{[root;target;d] hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each dates;
         .qetl.io.keyed_refusals;(root;target;data;days;dates;strategy;o)];
-    data:.qetl.io.sym_locked[root;.Q.en;(root;data)];
+    data:.qetl.io.sym_locked[root;.qetl.io.enum_rows;(root;data)];
     / NEW KEYS ARE APPENDED, not resolved into a rewrite (#1086). Every
     / window used to read its date whole, resolve and swap it back, so a
     / day filled window by window was rewritten once per window. Under
