@@ -845,7 +845,9 @@ class _Locked:
     def __init__(self, pfd, shared=False):
         # A SHARED lock is a reader's: it creates nothing, so a read-only
         # login and a plan (GET restore) leave the push's directory as found.
-        # A push with no lock file has had no writer since, so it needs none.
+        # A push with no lock file has had no writer since: the reader locks
+        # the push's directory instead (no file to create), which prune also
+        # takes (_try_lock), so a plan of it is not pruned from under it.
         self.shared = shared
         flags = os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
         try:
@@ -856,16 +858,15 @@ class _Locked:
         except FileNotFoundError:
             if not shared:
                 raise
-            self.fd = None
+            self.fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0),
+                              dir_fd=pfd)  # fmt: skip
 
     def __enter__(self):
-        if self.fd is not None:
-            fcntl.flock(self.fd, fcntl.LOCK_SH if self.shared else fcntl.LOCK_EX)
+        fcntl.flock(self.fd, fcntl.LOCK_SH if self.shared else fcntl.LOCK_EX)
         return self
 
     def __exit__(self, *exc):
-        if self.fd is not None:
-            os.close(self.fd)
+        os.close(self.fd)
 
 
 class _WriteLock(_Locked):
@@ -1197,19 +1198,25 @@ def _bounds(request):
 
 
 def _try_lock(hfd, name):
-    """A descriptor holding push `name`'s lock, or None when another holds it."""
+    """The descriptors holding push `name`'s lock - its lock file's and its
+    directory's, which a reader of a push with no lock file takes (_Locked) -
+    or None when another holds either."""
     pfd = _open_dir(hfd, name)
     try:
         flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
-        lfd = os.open(LOCK, flags, 0o600, dir_fd=pfd)
+        held = [os.open(LOCK, flags, 0o600, dir_fd=pfd),
+                os.open(".", os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0),
+                        dir_fd=pfd)]  # fmt: skip
     finally:
         os.close(pfd)
     try:
-        fcntl.flock(lfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for fd in held:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        os.close(lfd)
+        for fd in held:
+            os.close(fd)
         return None
-    return lfd
+    return held
 
 
 def prune(hfd, max_kept, retention_days, protect=(), now=None):
@@ -1260,7 +1267,8 @@ def _prune(hfd, max_kept, retention_days, protect, now):
         try:
             _rmtree(hfd, name)
         finally:
-            os.close(held)
+            for fd in held:
+                os.close(fd)
         gone.append({"push_id": name, "why": why, "pruned_at": _utc_now()})
     if gone:
         records = (_pruned_records(hfd) + gone)[-PRUNED_LOG_MAX:]

@@ -856,3 +856,22 @@ def test_a_still_open_push_is_refused_at_the_plan_too(root):
     _put(root, push_id, "shared/config/a.csv", b"a")
     answer = _ask(root, "restore", restores=push_id, dry_run=True)
     assert answer["error"] == "refused" and "still open" in answer["detail"]
+
+
+def test_prune_leaves_a_push_being_planned_even_when_it_has_no_lock_file(root):
+    """A push opened and never written to has no .lock: the plan locks its directory."""
+    push_id = remote_files.new_push_id()
+    _ask(root, "push_open", push_id=push_id, config_dir="shared/config")
+    hfd = remote_helper._history_root(str(root))
+    spfd = remote_helper._push_dir(str(root), push_id)
+    try:
+        assert not (root / "shared/config/.uqf-history" / push_id / ".lock").exists()
+        with remote_helper._Locked(spfd, shared=True):
+            assert remote_helper._try_lock(hfd, push_id) is None
+        held = remote_helper._try_lock(hfd, push_id)  # free once the plan is done
+        assert held is not None
+        for fd in held:
+            os.close(fd)
+    finally:
+        os.close(spfd)
+        os.close(hfd)
