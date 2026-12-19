@@ -58,6 +58,7 @@
     size:`float$t`size;
     price:`float$t`price;
     mid:(.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;(t`time)-q`lag;enlist `mid;q`max_age])`mid;
+    mid:?[mid>0f;mid;0n]; / a zero or negative mid is no mid, as mid_at_trade has it (#3538)
     ok:((not null size) and not null price) and (size>0f) and price>0f;
     filled:.qf.exec.bench_by_parent[pid;size;ok];
     notional:.qf.exec.bench_by_parent[pid;size*price;ok];

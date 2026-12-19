@@ -31,6 +31,10 @@ CASES = [
     ("10T00:00:00", "10T23:50:00", "11T00:20:00", False),  # a run that crossed midnight
     # a historical range clipped at its own day's start, read days later: a gap
     ("11T00:00:00", "11T16:00:00", "14T00:00:00", True),
+    # a calendar stack's day starts at 17:00 UTC: its live clip is no gap
+    ("10T17:00:00", "11T10:00:00", "11T10:05:00", False),
+    # an explicit range ending in an earlier day, read a day and a half later: a gap
+    ("10T00:00:00", "10T12:00:00", "11T20:00:00", True),
     # a clip anywhere earlier is a gap
     ("09T00:00:00", "11T16:00:00", "11T16:05:00", True),
 ]
