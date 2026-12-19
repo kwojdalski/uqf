@@ -62,6 +62,7 @@ def export_table(rows: Any, path: Path) -> None:
             "tabular output (a process/config list, or a query returning a table)"
         )
 
+    df = _without_sentinel(df)
     suffix = path.suffix.lower()
     if suffix not in SUFFIXES:
         raise UqsError(f"unsupported export extension {suffix!r} - use .csv or .parquet")
@@ -73,6 +74,20 @@ def export_table(rows: Any, path: Path) -> None:
             df.write_parquet(path)
     except (OSError, pl.exceptions.PolarsError) as exc:
         raise UqsError(f"cannot write {path}: {exc}") from None
+
+
+def _without_sentinel(df: Any) -> Any:
+    """`df` with qjson.NULL, which qjson.carried spells a null inside a list cell, as null."""
+    import polars as pl
+
+    lists = [
+        c
+        for c, t in df.schema.items()
+        if isinstance(t, pl.List) and t.inner in (pl.String, pl.Categorical)
+    ]
+    return df.with_columns(
+        pl.col(c).list.eval(pl.element().cast(pl.String).replace(qjson.NULL, None)) for c in lists
+    )
 
 
 def _csv_values(df: Any) -> Any:

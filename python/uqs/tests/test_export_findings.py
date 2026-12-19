@@ -58,3 +58,14 @@ def test_a_month_column_keeps_its_null_and_its_infinities(tmp_path):
     frame = _through_kola(tmp_path, qjson.carried("([] m:(2026.01m;0Wm;0Nm;-0Wm))"))
     rows = json_out.plain(json_out.Verbatim(frame))
     assert [r["m"] for r in rows] == ["2026.01", "inf", None, "-inf"]
+
+
+def test_a_nested_null_carried_as_a_token_is_written_as_null_not_as_the_token(tmp_path):
+    from uqs import qjson
+
+    df = pl.DataFrame({"p": [["2026-01-01", qjson.NULL]], "n": [1]})
+    csv, parquet = tmp_path / "x.csv", tmp_path / "x.parquet"
+    table_export.export_table(df, csv)
+    table_export.export_table(df, parquet)
+    assert qjson.NULL not in csv.read_text()
+    assert pl.read_parquet(parquet)["p"].to_list() == [["2026-01-01", None]]
