@@ -2,16 +2,14 @@
 
 Every push adds releases/<id>/ with its own offline .venv, typically hundreds
 of MB, and nothing else ever removes one. This keeps the newest --keep N and
-removes the rest, under the deploy lock, except the kinds below it never touches
+removes the rest, under the deploy lock, except three kinds it never touches
 whatever N is - N=0 included:
 
   - the release `current` names;
   - the release a rollback would return to: the `previous_release` current's
     own deploy-report.json records (`uqs deploy rollback`'s default target);
-  - in a --dry-run, which holds no lock, any release whose report still says
-    `running`: it may be a push in flight. Under the lock no push is, so such
-    a release is one whose push was killed mid-run, and it goes like any other
-    (or it could never be pushed again) - unless the next two keep it;
+  - any release whose report still says `running`: a push that died
+    mid-run, whose processes may still be up;
   - any release a process runs from: one whose working directory or
     executable is under it, read from /proc on the server (#2980) - a failed
     push whose rollback could not stop its processes is `failed`, not
@@ -159,12 +157,11 @@ def _listing(dep: Deployment) -> dict:
         raise DeployError("prune", "the release listing printed no result") from None
 
 
-def decide(listing: dict, keep: int, confirmed: dict | None = None, locked: bool = True) -> dict:
+def decide(listing: dict, keep: int, confirmed: dict | None = None) -> dict:
     """Which releases stay and why, and which go - pure, so it is tested
     without a server. Releases are named by UTC time, so name order is age.
     `confirmed`, the decision an operator said yes to: nothing outside it goes,
-    though the listing taken after the answer is still obeyed (#3179). `locked`,
-    whether the deploy lock is held: only then is a `running` report known dead."""
+    though the listing taken after the answer is still obeyed (#3179)."""
     releases = {r["release"]: r for r in listing["releases"]}
     current = listing.get("current") or ""
     rollback_to = (releases.get(current) or {}).get("previous_release") or ""
@@ -176,15 +173,12 @@ def decide(listing: dict, keep: int, confirmed: dict | None = None, locked: bool
     for name in newest:
         reasons[name] = f"one of the newest {keep}"
     for name, r in releases.items():
-        if r.get("in_use"):
+        if r.get("status") == "running":
+            reasons[name] = "its report says a push is still running"
+        elif r.get("in_use"):
             reasons[name] = "a process on the server still runs from it"
         elif r.get("stop_failed"):
             reasons[name] = "its rollback failed to stop its processes"
-        elif r.get("status") == "running" and not locked:
-            reasons[name] = (
-                "its report says a push is running - without --dry-run, under the lock, "
-                "it is removed if no push holds it"
-            )
     if rollback_to in releases:
         reasons[rollback_to] = "a rollback would return to it"
     if current in releases:
@@ -253,7 +247,7 @@ def prune_locked(
     Returns what stayed, what went and the bytes freed."""
     if keep < 0:
         raise DeployError("arguments", "--keep must be 0 or more")
-    result = decide(_listing(dep), keep, confirmed, locked=not dry_run)
+    result = decide(_listing(dep), keep, confirmed)
     if result["removed"] and not dry_run:
         dep.run(
             "prune",

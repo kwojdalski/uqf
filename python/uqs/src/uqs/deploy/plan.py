@@ -120,7 +120,7 @@ def plan(
         *(
             [
                 f"prune     all but the newest {cfg.keep} releases - never current, the one "
-                "a rollback returns to, or one a process still runs from"
+                "a rollback returns to, or one still running"
             ]
             if cfg.keep is not None
             else [f"prune     nothing - {no_keep(cfg)}"]
