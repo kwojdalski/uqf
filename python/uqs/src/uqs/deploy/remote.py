@@ -14,6 +14,7 @@ name rather than run unbounded: every step fails there, and says why."""
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 import subprocess
@@ -21,7 +22,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from uqs.deploy.config import DeployError, redact
 
@@ -235,3 +236,16 @@ def _checked(r: subprocess.CompletedProcess, stage: str, what: str) -> str:
     if r.returncode:
         raise DeployError(stage, f"{what} failed (exit {r.returncode}): " + diagnostic(r))
     return r.stdout
+
+
+def document(out: str) -> Any:
+    """The JSON document that fills `out` from the start of one of its lines
+    to its end; ValueError when no line starts one."""
+    lines = out.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith(("{", "[")):
+            try:
+                return json.loads("".join(lines[i:]))
+            except ValueError:
+                continue
+    raise ValueError("no JSON document")

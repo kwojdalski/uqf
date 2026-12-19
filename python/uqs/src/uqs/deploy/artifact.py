@@ -160,6 +160,10 @@ class Checked:
     manifest_sha256: str
 
 
+#: A release id: build's timestamp and revision. The manifest's is checked against it
+#: before a path or a shell line is built from it.
+RELEASE_ID = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{12}")
+
 #: The manifest keys a push reads whole, and the type each must have: a hand-edited
 #: or foreign manifest that leaves one out or changes its type failed as a
 #: KeyError or a TypeError in the middle of the push (D15).
@@ -188,6 +192,10 @@ def read_artifact(path: Path, expected_sha256: str | None = None) -> Artifact:
                 "artifact",
                 f"the manifest's {key!r} is {what} - was it written by `uqs deploy build`?",
             )
+    if not RELEASE_ID.fullmatch(c.manifest["release"]):
+        raise ReleaseError(
+            "artifact", f"the manifest's release {c.manifest['release']!r} is not a release id"
+        )
     if not c.manifest["python"].get("app_wheel"):
         raise ReleaseError("artifact", "the manifest names no uqs wheel")
     return Artifact(path=path, sha256=c.sha256, manifest=c.manifest, pinned=c.pinned)
