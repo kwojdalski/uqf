@@ -1733,6 +1733,12 @@ def test_clean_lists_what_goes_and_a_no_removes_nothing(data_dir, terminal, log_
     assert (data_dir / "hdb").exists()
 
 
+def test_clean_dry_run_with_nothing_to_remove_says_there_is_nothing_to_do(data_dir):
+    result = runner.invoke(cli.app, ["clean", "--dry-run", "--match", "^nomatch$"])
+    assert result.exit_code == 0, result.output
+    assert "and there is nothing to do." in " ".join(result.output.split())
+
+
 def test_clean_a_yes_removes(data_dir, terminal):
     result = runner.invoke(cli.app, ["clean", "--match", "^hdb$"], input="y\n")
     assert result.exit_code == 0, result.output
@@ -3262,6 +3268,12 @@ def test_a_usage_refusal_exits_two(monkeypatch, log_text, argv, message):
     result = runner.invoke(cli.app, argv)
     assert result.exit_code == 2, result.output
     assert message in log_text()
+
+
+def test_crypto_fills_start_with_two_symbols_is_a_usage_error(monkeypatch):
+    _patch(monkeypatch, crypto, "start_crypto_fills_recorder", result=1)
+    argv = ["connector", "start", "crypto-fills", "--symbols", "ETH-USDT,BTC-USDT"]
+    assert runner.invoke(cli.app, argv).exit_code == 2
 
 
 @pytest.mark.parametrize(

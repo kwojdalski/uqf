@@ -68,3 +68,12 @@ def test_break_exits_0_when_nothing_is_left(root):
     result = runner.invoke(cli.app, ["data", "locks", "--hdb", str(hdb), "--break"])
     assert result.exit_code == 0, result.output
     assert not list(reg.iterdir())
+
+
+def test_no_hdb_yet_is_nothing_to_list_not_a_refusal(tmp_path, monkeypatch):
+    (tmp_path / "data").mkdir()
+    monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path / "data"))
+    result = runner.invoke(cli.app, ["data", "locks"])
+    assert result.exit_code == 0 and "nothing to list" in result.output, result.output
+    named = runner.invoke(cli.app, ["data", "locks", "--hdb", str(tmp_path / "nope")])
+    assert named.exit_code == 1, named.output

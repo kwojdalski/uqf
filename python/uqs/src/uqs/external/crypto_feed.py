@@ -27,7 +27,7 @@ from uqs.external.crypto import (
 )
 from uqs.external.feeds import ExternalFeed, FeedOption
 from uqs.model.schemas import definitions_in
-from uqs.paths import TABLES_FILE, UqsError, UqsPaths
+from uqs.paths import TABLES_FILE, UqsError, UqsPaths, UqsUsageError
 
 _INTERVAL = (
     "How often it publishes (crypto) or polls the OMS (crypto-fills), a DURATION in whole ms"
@@ -44,7 +44,7 @@ def _at_least_one(what: str) -> Any:
 
     def check(value: Any, origin: str) -> None:
         if not value:
-            raise UqsError(f"{origin} names no {what} - give at least one, comma-separated")
+            raise UqsUsageError(f"{origin} names no {what} - give at least one, comma-separated")
 
     return check
 
@@ -53,7 +53,7 @@ def _exactly_one_symbol(value: Any, origin: str) -> None:
     """A `validate` for crypto-fills: the OMS's fills carry no symbol, and the recorder tags
     every row with one."""
     if len(value) != 1:
-        raise UqsError(
+        raise UqsUsageError(
             f"{origin} names {len(value)} symbols - the fills recorder tags rows with one"
         )
 
@@ -147,6 +147,7 @@ FEEDS = (
                 type=int,
                 default=CRYPTO_RECORDER_DEFAULT_BOOK_DEPTH,
                 minimum=1,
+                maximum=2**31 - 1,  # the recorder's YAML integer; a larger one is its parse failure
             ),
             FeedOption(
                 "interval",

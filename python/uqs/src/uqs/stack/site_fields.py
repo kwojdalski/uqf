@@ -38,7 +38,10 @@ def parse(value: str, source: str = PROCESS_FIELDS_ENV) -> tuple[str, ...]:
     names = tuple(dict.fromkeys(n for n in re.split(r"[\s,]+", value.strip()) if n))
     for name in names:
         if not _NAME.fullmatch(name):
-            raise UqsError(f"{source}: {name!r} is not a column name - letters, digits and _ only")
+            raise UqsError(
+                f"{source}: {name!r} is not a column name - letters, digits and _ only, "
+                "and not starting with a digit"
+            )
         if name in PROCESS_CSV_FIELDS:
             raise UqsError(f"{source}: {name!r} is already one of process.csv's own columns")
     return names
@@ -69,13 +72,13 @@ def refuse_undeclared_columns(path: object, fieldnames: Iterable[str]) -> None:
         )
 
 
-def refuse_unknown_field(field: str, context: str) -> None:
+def refuse_unknown_field(field: str, context: str, *, usage: bool = False) -> None:
     """Refuse `field` unless it is a column of the generated process.csv -
     naming where a site's own column is declared, since that is what a
     `taskset_no` refused here is missing."""
     fields = process_csv_fields()
     if field not in fields:
-        raise UqsError(
+        raise (UqsUsageError if usage else UqsError)(
             f"{context}: {field!r} is not one of process.csv's columns {list(fields)} - "
             f"a site's own column, such as taskset_no, is declared in {PROCESS_FIELDS_ENV}"
         )

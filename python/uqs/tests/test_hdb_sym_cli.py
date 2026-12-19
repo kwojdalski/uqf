@@ -102,17 +102,18 @@ def test_a_directory_named_with_hdb_must_say_its_wdb_or_that_there_is_none(calls
     assert both.exit_code != 0
 
 
-def test_a_runtimes_own_hdb_names_its_wdb_directory(tmp_path, monkeypatch):
-    seen: list = []
+def test_a_runtimes_own_hdb_names_its_wdb_directory_when_it_has_one(tmp_path):
+    from types import SimpleNamespace
+    from typing import Any, cast
 
-    def fake(paths, hdb, **kw):
-        seen.append(kw)
-        return {"ok": True, "status": "ok", "domains": [], "problems": [], "exit_code": 0}
+    from uqs.cli.data import hdb_sym as cli_sym
 
-    monkeypatch.setattr(hdb_sym, "run", fake)
-    result = runner.invoke(cli.app, ["data", "sym", "check"])
-    assert result.exit_code == 0, result.output
-    assert seen[0]["wdb"].endswith("wdbhdb")
+    handle = cast(
+        Any, SimpleNamespace(kind="runtime", hdb="x", paths=SimpleNamespace(torqdata=tmp_path))
+    )
+    assert cli_sym._wdb(handle, None, False) == {"no_wdb": True}  # none written: none to name
+    (tmp_path / "wdbhdb").mkdir()
+    assert cli_sym._wdb(handle, None, False) == {"wdb": str(tmp_path / "wdbhdb")}
 
 
 def test_apply_passes_the_plan_it_confirmed_to_the_script(calls):
@@ -180,3 +181,14 @@ def test_the_plan_a_run_confirmed_is_spelt_as_the_script_reads_it():
     argv = hdb_sym.args("/h", compact=True, apply=True, wdb="/w", planned="sym:7:3:2")
     assert argv == ["-hdb", "/h", "-wdb", "/w", "-compact", "-apply", "-planned", "sym:7:3:2",
                     "-json", "-q"]  # fmt: skip
+
+
+def test_no_hdb_yet_is_nothing_to_check_not_a_refusal(tmp_path, monkeypatch):
+    """cli.md: no HDB is "nothing to show or do" (exit 0), as `data check` has it; an HDB
+    named with --hdb that is not there is still refused."""
+    (tmp_path / "data").mkdir()
+    monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path / "data"))
+    result = runner.invoke(cli.app, ["data", "sym", "check", "--no-wdb"])
+    assert result.exit_code == 0 and "nothing to check" in result.output, result.output
+    named = runner.invoke(cli.app, ["data", "sym", "check", "--hdb", str(tmp_path / "nope")])
+    assert named.exit_code == 1, named.output

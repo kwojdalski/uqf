@@ -7,6 +7,7 @@ to its line budget (test_module_split.py).
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 import typer
@@ -14,7 +15,7 @@ import typer
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.vocabulary import duration, q_timespan
 from uqs.generated import q_facts
-from uqs.timerange import BOUND_FORMS, DAY_FORMS
+from uqs.timerange import BOUND_FORMS, DAY_FORMS, Q_EARLIEST
 
 #: A time range, the one way every command takes it (#1735): --from/--to,
 #: --date or --last, resolved by uqs.timerange.resolve.
@@ -189,13 +190,20 @@ def _days_to_seconds(days: int | None) -> float | None:
     return None if days is None else float(days * 86400)
 
 
+#: More days back than q's timestamps reach (from 1709-01-01), refused naming the number typed
+#: (#3637). Fixed at start, so a run across midnight is a day short of the bound, never past it.
+MAX_DAYS = (datetime.now(UTC).date() - Q_EARLIEST.date()).days
+
+
 def days_opt(help: str):  # noqa: A002
     """`--days N` on a whole-partition command (`data seed`, `sample`, `migrate`, `compress`,
     `replay`): the N whole days before today. Not `--last`, which is the exact duration up
     to now everywhere else. The callback hands the command seconds, as `--last` would."""
     return Annotated[
         int | None,
-        typer.Option("--days", min=1, metavar="N", callback=_days_to_seconds, help=help),
+        typer.Option(
+            "--days", min=1, max=MAX_DAYS, metavar="N", callback=_days_to_seconds, help=help
+        ),
     ]
 
 

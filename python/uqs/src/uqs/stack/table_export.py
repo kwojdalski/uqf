@@ -6,6 +6,7 @@ only writes rows that a command already has.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,10 @@ def check_path(path: Path) -> None:
         raise UqsUsageError(f"cannot write {path}: {path.parent} is not a directory")
     if path.is_dir():  # found after the command ran, a query's side effects with it
         raise UqsUsageError(f"cannot write {path}: it is a directory")
+    if path.is_symlink() and not path.exists():  # a dangling link: open() would create its target
+        raise UqsUsageError(f"cannot write {path}: it is a link to nothing")
+    if not os.access(path if path.exists() else path.parent, os.W_OK):
+        raise UqsUsageError(f"cannot write {path}: no permission to write there")
 
 
 def export_table(rows: Any, path: Path) -> None:

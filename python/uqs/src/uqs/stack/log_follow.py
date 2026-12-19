@@ -8,6 +8,7 @@ what a caller or test replaces in stack/logs.py is what is used here.
 
 from __future__ import annotations
 
+import io
 import queue
 import subprocess
 import sys
@@ -27,13 +28,14 @@ from uqs.stack import logs
 MAX_QUEUED_LINES = 10_000
 
 
-def _pump(stream: Any, out_queue: Any, done: threading.Event) -> None:
-    """Move `stream`'s lines into `out_queue`, waiting while it is full - until
-    `done`, so a pump blocked on a full queue still ends with the command."""
+def _pump(stream: Any, out_queue: Any, done: threading.Event, procname: str = "-") -> None:
+    """Move `stream`'s lines into `out_queue`, each with the process it is of, waiting
+    while it is full - until `done`, so a pump blocked on a full queue still ends with
+    the command."""
     for line in stream:
         while True:
             try:
-                out_queue.put(line, timeout=0.2)
+                out_queue.put((procname, line), timeout=0.2)
                 break
             except queue.Full:
                 if done.is_set():
@@ -72,6 +74,7 @@ def follow_logs(
         awaited=[f for f in expected if f not in files],
         history=lambda: logs._recent_records(files, lines, min_level, chosen),
         channels=chosen,
+        await_seconds=None,  # a log that has not appeared is waited for as long as it takes
     )
 
 
@@ -102,7 +105,7 @@ def follow_during(
     present = [f for f in expected if f.is_file()]
     awaited = [f for f in expected if not f.is_file()]
     logs.min_level_name(min_level)
-    follow_files(present, min_level, awaited=awaited, before=start)
+    follow_files(present, min_level, awaited=awaited, before=start, await_seconds=AWAIT_LOG_SECONDS)
 
 
 #: What "from its first line" asks the follower for: every line it holds.
@@ -141,10 +144,11 @@ def follow_files(
     history: Callable[[], list[dict[str, str]]] | None = None,
     parse: Callable[[str], dict[str, str] | None] = logs.parse_or_keep,
     channels: tuple[str, ...] = (),
+    await_seconds: float | None = AWAIT_LOG_SECONDS,
 ) -> None:
     log = logs.log_sink()
-    line_queue: queue.Queue[str] = queue.Queue(maxsize=MAX_QUEUED_LINES)
-    tails: list[subprocess.Popen[str]] = []
+    line_queue: queue.Queue[tuple[str, str]] = queue.Queue(maxsize=MAX_QUEUED_LINES)
+    tails: list[subprocess.Popen[bytes]] = []
     lock = threading.Lock()
     done = threading.Event()
 
@@ -160,16 +164,24 @@ def follow_files(
                 _follower(path, from_start),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                text=True,
             )
             tails.append(tail)
-        threading.Thread(target=_pump, args=(tail.stdout, line_queue, done), daemon=True).start()
+        # lines end at "\n" only: text=True would also break them at a bare "\r" (#3404)
+        assert tail.stdout is not None  # PIPE
+        lines = io.TextIOWrapper(tail.stdout, encoding="utf-8", errors="replace", newline="\n")
+        # the process the file is of, for a line that carries none (q's error, its caret)
+        procname = path.stem.split("_", 1)[-1]
+        threading.Thread(
+            target=_pump, args=(lines, line_queue, done, procname), daemon=True
+        ).start()
         threading.Thread(target=_await_ready, args=(tail.stderr, ready), daemon=True).start()
         return ready
 
     def await_new(pending: list[Path]) -> None:
-        deadline = time.monotonic() + AWAIT_LOG_SECONDS
-        while pending and not done.is_set() and time.monotonic() < deadline:
+        deadline = time.monotonic() + (await_seconds if await_seconds is not None else 0)
+        while (
+            pending and not done.is_set() and (await_seconds is None or time.monotonic() < deadline)
+        ):
             for path in [p for p in pending if p.is_file()]:
                 pending.remove(path)
                 attach(path, from_start=True)
@@ -191,7 +203,10 @@ def follow_files(
         if awaited:
             threading.Thread(target=await_new, args=(list(awaited),), daemon=True).start()
         while True:
-            rec = parse(line_queue.get())
+            procname, line = line_queue.get()
+            rec = parse(line)
+            if rec is not None and rec.get("unleveled") and rec["procname"] == "-":
+                rec["procname"] = procname
             if rec is not None and logs._on_channels(rec, channels):
                 logs.emit(log, rec, min_level)
     except KeyboardInterrupt:

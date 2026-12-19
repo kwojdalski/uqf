@@ -28,6 +28,7 @@ from uqs import qjson
 from uqs.generated.q_facts import FIXTURE_TAG, REVISION_TAG
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
+from uqs.stack.follow import split_lines
 from uqs.timefmt import finer_than_a_microsecond
 
 #: The files attaching to the ledger needs, in load order - read_runs.q's.
@@ -189,7 +190,8 @@ def _query(
                 f"reading {what} in {where} did not finish within 60s - "
                 "run it again once the machine is less busy"
             ) from None
-    lines = [line for line in result.stdout.splitlines() if line.startswith("[")]
+    # "\n" only: .j.j leaves U+2028 and NEL raw inside a string, and splitlines breaks there
+    lines = [line for line in split_lines(result.stdout) if line.startswith("[")]
     if result.returncode != 0 or not lines:
         # The first line is q's own message (a refusal's reason, #1782) and
         # the tail is the deepest frames; a long trace keeps both ends.

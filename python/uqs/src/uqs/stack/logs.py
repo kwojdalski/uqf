@@ -182,11 +182,12 @@ def resolve_procnames(paths: UqsPaths, procs: str) -> list[str]:
 
 def parse_log_line(line: str) -> dict[str, str] | None:
     """One .lg.format line -> a field dict, or None if it doesn't match the
-    expected 7-field shape (e.g. a startup banner line written before
-    .lg's own redirect kicks in).
+    expected 7-field shape with a time in its first (e.g. a startup banner
+    line written before .lg's own redirect kicks in).
     """
     parts = line.rstrip("\n").split("|", len(_LOG_FIELDS) - 1)
-    if len(parts) != len(_LOG_FIELDS):
+    # a q backtrace line showing code with six bars is not a record: its time is no time
+    if len(parts) != len(_LOG_FIELDS) or "D" not in parts[0]:
         return None
     rec = dict(zip(_LOG_FIELDS, parts, strict=True))
     # One vocabulary out, whichever a file was written in.
@@ -357,10 +358,13 @@ def _mtime_stamp(f: Path) -> str:
     `-localtime 1` (.proc.cp is .z.P). In GMT the stamp was off by the zone's
     offset and sorted before the records it followed (#3508)."""
     try:
-        when = datetime.fromtimestamp(f.stat().st_mtime)
+        when = datetime.fromtimestamp(f.stat().st_mtime).astimezone()
     except OSError:
         return ""
-    return when.strftime("%Y.%m.%dD%H:%M:%S.%f") + "000"
+    # with its offset: in the repeated hour of a clock change the wall time alone names two
+    # instants, and the first would be taken
+    zone = when.strftime("%z")
+    return when.strftime("%Y.%m.%dD%H:%M:%S.%f") + f"000{zone[:3]}:{zone[3:]}"
 
 
 def _recent_records(
@@ -371,16 +375,20 @@ def _recent_records(
     records = [rec for f in files for rec in _file_records(f, lines)]
     records.sort(key=lambda r: r["time"])
 
-    return [
-        r
-        for r in records
-        if (
-            min_level is None
-            or r.get("unleveled")
-            or _passes_level(_LOGURU_LEVEL.get(r["loglevel"], "INFO"), min_level)
-        )
-        and _on_channels(r, channels)
-    ]
+    shown: list[dict[str, str]] = []
+    on_channel = True  # whether the record before is on the chosen channels
+    for r in records:
+        if r.get("unleveled"):
+            keep = on_channel  # q's own error and caret go with the record before it
+        else:
+            on_channel = _on_channels(r, channels)
+            keep = on_channel and (
+                min_level is None
+                or _passes_level(_LOGURU_LEVEL.get(r["loglevel"], "INFO"), min_level)
+            )
+        if keep:
+            shown.append(r)
+    return shown
 
 
 def print_recent_logs(

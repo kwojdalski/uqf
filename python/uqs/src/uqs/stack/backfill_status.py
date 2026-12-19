@@ -19,20 +19,24 @@ from typing import Any
 from uqs.liveness import process_gone
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import attach_state, runs
+from uqs.stack.follow import split_lines
 
 #: Where, under the status directory, attached runs keep their state.
 STATE_SUBDIR = "attached"
 #: The folder of an attachment where a running backfill leaves its owner record.
 OWNER_SUBDIR = "backfills"
 RESULT_PREFIX = "RESULT "
+#: What a spool import's worker name ends in (`<dataset>.receiver-import`): it logs an `IMPORT`
+#: line and no RESULT, so it is no worker's run and has no outcome to read.
+IMPORT_SUFFIX = ".receiver-import"
 
 
 def result_line(log: Path) -> dict[str, Any]:
     """The runner's closing `RESULT {...}` line in `log`, or {} when it wrote none."""
     try:
-        lines = [
-            x for x in log.read_text(errors="replace").splitlines() if x.startswith(RESULT_PREFIX)
-        ]
+        text = log.read_text(errors="replace")
+        # "\n" only: .j.j writes U+2028 and NEL raw inside a string, and splitlines breaks there
+        lines = [x for x in split_lines(text) if x.startswith(RESULT_PREFIX)]
     except OSError:
         return {}
     try:
@@ -86,7 +90,9 @@ def _latest_logs(state: Path) -> dict[str, Path]:
     by a stat of every log, a cost that grew with every run ever made (GROWTH3-5)."""
     latest: dict[str, Path] = {}
     for log in sorted((state / "logs").glob("*.log"), key=lambda p: p.name):
-        latest[log.stem.rpartition("-")[0] or log.stem] = log
+        worker = log.stem.rpartition("-")[0] or log.stem
+        if not worker.endswith(IMPORT_SUFFIX):
+            latest[worker] = log
     return latest
 
 

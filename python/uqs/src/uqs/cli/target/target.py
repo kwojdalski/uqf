@@ -43,7 +43,7 @@ from uqs.cli.common.target_confirm import (
     root_command,
 )
 from uqs.cli.data import hdb_scope
-from uqs.deploy import control, inspection, target_changelog, target_changes
+from uqs.deploy import control, inspection, target_changelog, target_changes, targets
 from uqs.deploy.config import DeployError
 from uqs.paths import UqsError, UqsUsageError, repo_root
 
@@ -125,6 +125,13 @@ def document(name: str, result: target_changes.Result, dry_run: bool) -> dict:
             "dry_run": dry_run, "ok": True}  # fmt: skip
 
 
+def _declared_root():
+    """The repo root, once the declaration $UQS_DEPLOY_TARGETS names is known to exist."""
+    root = repo_root()
+    targets.require_declared_path(root)
+    return root
+
+
 def _change(
     run: Callable[[], target_changes.Result],
     said: str,
@@ -152,7 +159,7 @@ def _labels(label: list[str] | None) -> dict[str, str]:
         elif "." in m.group(1):  # `target set labels.a.b` would read a table `a` in labels
             _die(UqsUsageError(f"--label {pair!r}: a key holds no '.' - set and unset split on it"))
         elif m.group(1) in labels:
-            _die(UqsError(f"--label {m.group(1)} is given twice: give each key once"))
+            _die(UqsUsageError(f"--label {m.group(1)} is given twice: give each key once"))
         else:
             labels[m.group(1)] = m.group(2)
     return labels
@@ -197,7 +204,7 @@ def add(
     words += [w for pair in label or [] for w in ("--label", pair)]
     _change(
         lambda: target_changes.add(
-            repo_root(), name, entry, _command("add", *words),
+            _declared_root(), name, entry, _command("add", *words),
             check=_reach if reach else None, dry_run=dry_run,
         ),
         f"target {name} added",
