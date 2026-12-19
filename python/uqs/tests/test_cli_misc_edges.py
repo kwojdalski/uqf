@@ -46,7 +46,7 @@ def _printed(fn, *args, **kwargs) -> str:
 
 def test_config_set_refuses_a_field_given_twice(log_text):
     result = runner.invoke(cli.app, ["config", "set", "rdb1", "port=7061", "port=7099", "-n"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2, "a usage error, as an unknown field or a malformed FIELD=VALUE"
     assert "port is given twice: give each field once" in log_text()
 
 
