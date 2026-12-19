@@ -513,3 +513,37 @@ it("shows a long past 2^53 inside a list cell bare, not quoted (WEB-4)", async (
   ).toBeInTheDocument();
   expect(screen.queryByText('["1789516800123456789",5]')).toBeNull();
 });
+
+it("keeps a digit string in a text list cell quoted", async () => {
+  const body =
+    '{"table":"trades","tier":"rdb","row_count":1,"truncated":false,' +
+    '"rows":[{"seq":["12345678901234567890","AB"]}],"poll_seconds":10,"limit":100,' +
+    '"columns":[{"name":"seq","type":"string","filterable":true,"decimals":null}]}';
+  mockApi((path) =>
+    path === "/catalog"
+      ? ok({
+          tables: [
+            {
+              name: "trades",
+              description: "",
+              columns: [
+                {
+                  name: "seq",
+                  type: "string",
+                  filterable: true,
+                  decimals: null,
+                },
+              ],
+            },
+          ],
+          operators: ["eq"],
+          max_rows: 10000,
+        })
+      : new Response(body, { status: 200 }),
+  );
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: /Desk/ }));
+  expect(
+    await screen.findByText('["12345678901234567890","AB"]'),
+  ).toBeInTheDocument();
+});

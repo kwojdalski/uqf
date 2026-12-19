@@ -97,11 +97,16 @@ const WHOLE = /^-?\d+$/;
 function text(value: unknown, decimals?: number | null, type?: string) {
   if (value == null) return "—";
   // A list's long past 2^53 is kept as its digits by parseJson (WEB-4): bare
-  // here as in a scalar cell, not quoted as if it were text.
-  if (typeof value === "object")
-    return JSON.stringify(value).replace(/["](-?\d{16,})["]/g, (m, d: string) =>
-      Number.isSafeInteger(Number(d)) ? m : d,
-    );
+  // here as in a scalar cell, not quoted as if it were text - but only in a
+  // numeric column: a text list's digit string stays text.
+  if (typeof value === "object") {
+    const shown = JSON.stringify(value);
+    return type && NUMERIC.has(type)
+      ? shown.replace(/["](-?\d{16,})["]/g, (m, d: string) =>
+          Number.isSafeInteger(Number(d)) ? m : d,
+        )
+      : shown;
+  }
   // The server sends an infinite number as a string, because JSON has none
   // and would carry it as null - shown as missing, the one reading an
   // operator takes as harmless.

@@ -195,9 +195,11 @@
 / @eg .qpipe.source.hdb_fx_markouts.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:15.000000000
 .qpipe.source.hdb_fx_markouts.complete_through:{[h]
     latest:.qetl.source.ipc_call[h;{[a] .qetl.mapped.newest a};enlist `order`market!(.qetl.mapped.market_order[];`fx)];
-    / an FX fill is a six-letter pair: a crypto or equity fill newer than the last one would lift the bound (#3147)
-    pair:{s:string x; (6=count each s) and {all x in .Q.A} each s};
-    deals:.qetl.source.ipc_call[h;{[t;c;w] .qetl.mapped.newest_stamp_where[t;c;w]};(`executions;`source_time;enlist (pair;`sym))];
+    / an FX fill is a pair the convention routes, not any six letters (BTCUSD, ETHBTC): shipped as data, the HDB need not load the convention (#3147)
+    cc:.qf.mkt.attribution_convention[`currencies]`ccy;
+    cand:raze {[cc;a] `$(string a),/:string cc}[cc] each cc;
+    pairs:cand where .qpipe.transform.fx_domain.routable[.qf.mkt.attribution_convention;cand];
+    deals:.qetl.source.ipc_call[h;{[t;c;w] .qetl.mapped.newest_stamp_where[t;c;w]};(`executions;`source_time;enlist (in;`sym;enlist pairs))];
     / max of no rows is -0Wp, and arithmetic on it wraps to a far-future instant
     $[(latest<=-0Wp) or deals<=-0Wp; -0Wp; deals&latest-.qpipe.transform.markout_core.reach .qpipe.transform.fx_markout_outputs.job_spec]}
 

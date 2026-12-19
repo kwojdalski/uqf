@@ -350,6 +350,16 @@
     r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.fills_late[]}};
     .qunit.assertEquals[r;2026.09.17D10:00:20;"no further than the newest FX execution (the 10:00:21 fill is crypto): the next day is not planned before its fills land"]};
 
+.qt.qpipe.job.hdb_fx_markouts_backfill.test_complete_through_ignores_a_newer_six_letter_crypto_pair:{[t]
+    f:{`market_data set .qt.support.stand_in_market_data (update market:`fx from .qpipe.source.hdb_fx_markouts.raw_market_data[]),
+            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `EURUSD; venue:enlist `a; market:enlist `fx;
+                bid:enlist 1.1; ask:enlist 1.1002; clock:enlist `venue);
+        `executions upsert update date:`date$source_time from ([] source_time:2#2026.09.18D14:00:00; venue:2#`binance; sym:`BTCUSD`ETHBTC; side:2#1; size:2#0.1; price:2#100f; fill_id:("c8";"c9"); clock:2#`venue);
+        .qpipe.source.hdb_fx_markouts.complete_through[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb]};
+    `.qt.qpipe.job.hdb_fx_markouts_backfill.six_late set f;
+    r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.six_late[]}};
+    .qunit.assertEquals[r;2026.09.17D10:00:20;"BTCUSD and ETHBTC are six letters but not routable: the newest FX fill still bounds"]};
+
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_complete_through_ignores_a_newer_crypto_fill:{[t]
     f:{`market_data set .qt.support.stand_in_market_data (update market:`fx from .qpipe.source.hdb_fx_markouts.raw_market_data[]),
             ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `EURUSD; venue:enlist `a; market:enlist `fx;

@@ -297,7 +297,7 @@ def _wired_vector(column: pl.Series) -> list[list[Any] | None]:
     lengths = column.list.len().to_list()
     items = column.explode()
     flat = [r[column.name] for r in _wire(items.to_frame())]
-    if items.dtype.is_integer():
+    if items.dtype.is_integer() and items.dtype != pl.UInt8:  # a byte has no infinity
         # an integral vector's 0W/-0W cannot go as floats like a scalar column's (.uqf.browse)
         top = pl.select(typing.cast(Any, items.dtype).max()).item()
         flat = [INFINITY[1 if v == top else -1] if v in (top, -top) else v for v in flat]

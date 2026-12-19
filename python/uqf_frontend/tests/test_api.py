@@ -809,6 +809,16 @@ def test_an_integral_vector_wires_its_infinities_as_inf():
     ]
 
 
+def test_a_byte_vector_has_no_infinity():
+    """0xff in a byte list is 255, not the type's maximum read as 0W."""
+    import polars as pl
+
+    from uqf_frontend.routes.common import _wire
+
+    frame = pl.DataFrame({"b": pl.Series([[1, 255], [2, 3]], dtype=pl.List(pl.UInt8))})
+    assert _wire(frame) == [{"b": [1, 255]}, {"b": [2, 3]}]
+
+
 @pytest.mark.parametrize("bound", ["1677-01-01T00:00:00Z", "0001-01-01T00:00:00+14:00"])
 def test_a_coverage_bound_q_cannot_hold_is_named_as_the_bound(client, bound):
     """It was refused as "column 'range_from' is a timestamp" - a column the

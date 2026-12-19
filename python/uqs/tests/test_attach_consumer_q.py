@@ -152,6 +152,17 @@ def test_a_held_table_is_subscribed_without_replaying_the_log_onto_its_rows(q_bi
     assert seen == [False, False], "no schema set and no replay for a table already held"
 
 
+def test_an_empty_held_table_is_replayed(q_binary, tmp_path):
+    """An empty table (left by a dropped subscription) lacks the earlier rows: replay it."""
+    body = (
+        f"{LEDGER};was:.sub.subscribe;"
+        ".sub.subscribe:{[t;s;c;r;h] `seen set (c;r);was[t;s;c;r;h]};"
+        f"out attach {req()};out seen;"
+    )
+    _, seen = run_q(q_binary, tmp_path, body)
+    assert seen == [False, True], "no schema set, but the empty table is replayed"
+
+
 def test_unsubscribing_takes_back_exactly_the_subscription_attach_added(q_binary, tmp_path):
     """#1459: after attach answered `subscribed`, consumer_unsubscribe for stp1
     leaves the table, its rows, stp2's inactive L row and every other row as

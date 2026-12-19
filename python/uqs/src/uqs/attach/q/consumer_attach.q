@@ -68,8 +68,8 @@
  h:first hs;
  pre:.sub.SUBSCRIPTIONS;
  newst:$[pt~`rdb;not t in .rdb.subtables;0b];
- / a held table is not replayed: the replay adds the day's whole log to the rows already there, and a re-attach after detach would hold each twice
- res:.[{[t;had;h] .sub.subscribe[t;`;not had;not had;h]};(t;had;h);{(1b;x)}];
+ / a held table that holds rows is not replayed (an empty one is): the replay adds the day's whole log to the rows already there, and a re-attach after detach would hold each twice
+ res:.[{[t;had;h] .sub.subscribe[t;`;not had;$[had;0=count get t;1b];h]};(t;had;h);{(1b;x)}];
  ok:(t in tables[]) and t in exec table from .sub.SUBSCRIPTIONS where active;
  if[not ok;
   `.sub.SUBSCRIPTIONS set pre;
