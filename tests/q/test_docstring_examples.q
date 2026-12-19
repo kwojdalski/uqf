@@ -205,7 +205,6 @@
         ".qetl.io.odbc.window_query[h;`deals;`deal_time;`deal_id`rate;from_ts;to_ts]";
         ".qdata.getBySymbolDate[`AAPL;2026.02.25]";
         ".qpipe.job.alert_sink.post[`$\":http://localhost:9/hook\";\"{}\"]";
-        ".qpipe.job.pagerduty.post[\"http://localhost:9/v2/enqueue\";\"{}\"]";
         ".qetl.webhook.post[\"http://localhost:9/hook\";\"{}\"]";
         ".qetl.webhook.exchange[\"http://localhost:9/hook\";\"{}\"]";
         ".qetl.verify.require_isolated[]";
@@ -239,7 +238,6 @@
         "opens an ODBC connection, which needs a licensed driver this tree does not require";
         "opens a Databento parquet file, which exists only where that data has been downloaded";
         "POSTs to a webhook, which needs an HTTP endpoint listening (#947)";
-        "POSTs to a webhook, which needs an HTTP endpoint listening; the example names localhost:9 so a sweep reaches no network";
         "POSTs to a webhook, which needs an HTTP endpoint listening (#987)";
         "POSTs to a webhook, which needs an HTTP endpoint listening (#987, #3103)";
         "refuses outside a throwaway q, and this runner holds a coverage ledger; `uqs job check` runs it in its own q (#1851)";
