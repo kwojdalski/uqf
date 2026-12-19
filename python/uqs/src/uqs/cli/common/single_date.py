@@ -13,33 +13,25 @@ from collections.abc import Sequence
 from typing import Any
 
 DATE = "--date"
-#: The range options, which Click also keeps the last of when one is repeated.
-ONCE = (DATE, "--from", "--to", "--last")
 
 
 def refuse_repeated(command: Any, ctx: Any, args: Sequence[str]) -> None:
-    """Fail `ctx` (a usage error, exit 2) when `args` give `--date`, `--from`, `--to` or
-    `--last` more than once to a `command` whose such option takes one value. Words after
+    """Fail `ctx` (a usage error, exit 2) when `args` give a single-valued long option
+    (not a flag, a count or a `multiple` one) more than once to a `command`. Words after
     `--` and the value of another option are not read as a flag, so `--reason --date` is a
     reason."""
     once = {
         opt
         for p in command.params
-        if not getattr(p, "multiple", False)
-        for opt in getattr(p, "opts", ())
-        if opt in ONCE
-    }
-    if not once:
-        return
-    takes_value = {
-        opt
-        for p in command.params
         if getattr(p, "param_type_name", "") == "option"
+        and not getattr(p, "multiple", False)
         and not getattr(p, "is_flag", False)
         and not getattr(p, "count", False)
         for opt in p.opts
-        if opt not in once
+        if opt.startswith("--")
     }
+    if not once:
+        return
     given: dict[str, int] = {}
     words = iter(args)
     for word in words:
@@ -50,8 +42,6 @@ def refuse_repeated(command: Any, ctx: Any, args: Sequence[str]) -> None:
             given[name] = given.get(name, 0) + 1
             if not eq:
                 next(words, None)
-        elif name in takes_value and not eq:
-            next(words, None)
     for name, n in given.items():
         if n > 1:
             what = "one day" if name == DATE else "one value"

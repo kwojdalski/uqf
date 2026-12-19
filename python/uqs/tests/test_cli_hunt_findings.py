@@ -35,6 +35,13 @@ def test_a_repeated_range_option_is_refused_like_a_repeated_date(flag):
     single_date.refuse_repeated(many, Ctx(), [flag, "a", flag, "b"])
 
 
+def test_any_repeated_single_valued_option_is_refused():
+    command = type("C", (), {"params": [Opt("--base-port"), Opt("--tag", multiple=True)]})()
+    with pytest.raises(UqsUsageError, match="--base-port was given 2 times"):
+        single_date.refuse_repeated(command, Ctx(), ["--base-port", "1", "--base-port", "2"])
+    single_date.refuse_repeated(command, Ctx(), ["--tag", "a", "--tag", "b"])
+
+
 def test_trailing_blank_lines_do_not_eat_the_count_of_log_records(tmp_path):
     log = tmp_path / "out_rdb1.log"
     log.write_text("".join(f"line {i}\n" for i in range(5)) + "\n\n\n")
