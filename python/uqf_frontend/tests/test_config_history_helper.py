@@ -78,6 +78,7 @@ def _manifest(root: Path, push_id: str) -> dict:
 
 
 def _restore(root: Path, source: str, **over) -> dict:
+    _ask(root, "push_close", push_id=source)  # a restore needs a closed push; "exists" if closed
     fields = {"restores": source, "push_id": remote_files.new_push_id(), "confirmed": True}
     return _ask(root, "restore", **{**fields, **over})
 
@@ -93,7 +94,8 @@ def test_a_push_opens_its_history_closed_to_other_users(root):
     assert manifest == {
         "version": 1, "push_id": push_id, "kind": "push", "restores": None,
         "created": manifest["created"], "closed": None, "config_dir": "shared/config",
-        "declared": {"file_count": 2, "total_bytes": 9}, "user": "kw", "target": "box",
+        "held": True, "declared": {"file_count": 2, "total_bytes": 9},
+        "user": "kw", "target": "box",
         "via": "frontend", "reported": [], "files": [],
     }  # fmt: skip
 
@@ -783,3 +785,55 @@ def test_a_pruned_log_written_before_2111_is_read_in_todays_words(root):
     assert sorted(p["why"] for p in listed["pruned"]) == ["retention", "row_cap"]
     for record in listed["pruned"]:
         PrunedPushOut.model_validate(record)
+
+
+# ------------------------------------------------------------ the 2026-12-19 sweep
+
+
+def test_a_restore_plan_creates_no_lock_and_survives_an_unwritable_push(root):
+    push_id = _open(root)
+    _put(root, push_id, "shared/config/a.csv", b"a")
+    _ask(root, "push_close", push_id=push_id)
+    pdir = _history(root) / push_id
+    (pdir / ".lock").unlink()
+    before = sorted(os.listdir(pdir))
+    pdir.chmod(0o555)
+    try:
+        answer = _ask(root, "restore", restores=push_id, dry_run=True)
+    finally:
+        pdir.chmod(0o700)
+    assert answer["ok"], answer
+    assert sorted(os.listdir(pdir)) == before
+
+
+def test_a_still_open_push_cannot_be_restored(root):
+    push_id = _open(root)
+    _put(root, push_id, "shared/config/a.csv", b"a")
+    answer = _ask(
+        root, "restore", restores=push_id, confirmed=True, push_id=remote_files.new_push_id()
+    )
+    assert answer["error"] == "refused" and "still open" in answer["detail"]
+    assert (root / "shared/config/a.csv").exists()
+
+
+def test_an_upload_is_held_to_the_push_directory_count_and_bytes(root):
+    push_id = remote_files.new_push_id()
+    answer = _ask(root, "push_open", push_id=push_id, config_dir="shared/config/sub",
+                  file_count=1, total_bytes=3)  # fmt: skip
+    assert answer["ok"], answer
+    outside = _put(root, push_id, "shared/config/outside.csv", b"a")
+    assert outside["error"] == "refused" and "shared/config/sub/" in outside["detail"]
+    assert _put(root, push_id, "shared/config/sub/a.csv", b"abc")["ok"]
+    more = _put(root, push_id, "shared/config/sub/b.csv", b"b")
+    assert more["error"] == "refused" and "1 file" in more["detail"]
+    other = remote_files.new_push_id()
+    _ask(root, "push_open", push_id=other, config_dir="shared/config", file_count=5, total_bytes=3)
+    assert _put(root, other, "shared/config/a.csv", b"ab")["ok"]
+    big = _put(root, other, "shared/config/b.csv", b"cd")
+    assert big["error"] == "refused" and "3 byte" in big["detail"]
+
+
+def test_a_diff_path_outside_shared_config_is_a_diffs_refusal(root):
+    push_id = _open(root)
+    answer = _ask(root, "history_diff", push_id=push_id, path="releases/x")
+    assert answer["error"] == "bad_request" and "only writes below" in answer["detail"]
