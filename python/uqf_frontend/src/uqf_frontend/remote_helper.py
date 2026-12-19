@@ -410,6 +410,18 @@ def list_dir(fd, limit):
     return shown, (len(names) if complete else None), truncated
 
 
+def _printable(value):
+    """*value* with every lone surrogate (what json.dumps writes for text
+    decoded with surrogateescape) replaced, so it can be sent as UTF-8."""
+    if isinstance(value, str):
+        return value.encode("utf-8", "surrogatepass").decode("utf-8", "replace")
+    if isinstance(value, list):
+        return [_printable(v) for v in value]
+    if isinstance(value, dict):
+        return {_printable(k): _printable(v) for k, v in value.items()}
+    return value
+
+
 def _read_report(root, release):
     """The current release's deploy-report.json fields, or why it was not read."""
     try:
@@ -441,7 +453,7 @@ def _read_report(root, release):
     if "host" in data and "ssh" not in data:
         # a report written before #2123 named the ssh destination `host`
         data["ssh"] = data.pop("host")
-    return {k: data[k] for k in REPORT_FIELDS if k in data}, None
+    return {k: _printable(data[k]) for k in REPORT_FIELDS if k in data}, None
 
 
 def release_info(root, root_fd):
