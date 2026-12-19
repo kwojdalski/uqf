@@ -97,3 +97,14 @@ def test_an_absurd_duration_or_day_count_is_refused_at_parse_time_naming_it(argv
     result = runner.invoke(cli.app, argv)
     assert result.exit_code == 2
     assert typed in result.output
+
+
+def test_connector_start_crypto_refuses_a_book_depth_no_recorder_can_hold():
+    from uqs import cli
+
+    result = runner.invoke(
+        cli.app,
+        ["connector", "start", "crypto", "--dry-run", "--book-depth", "9223372036854775808"],
+    )
+    assert result.exit_code == 2
+    assert "9223372036854775808" in result.output
