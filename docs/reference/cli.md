@@ -245,7 +245,10 @@ need both, and say which is missing.
 
 `config sources check` is the only command with a default range, `--last 1h`.
 Check a source that is quiet now over a window that had data, with `--date D` or
-`--from`/`--to`.
+`--from`/`--to`. Two commands take a lookback, not a range: `job progress` reads
+the last hour of counters and takes only `--last DURATION` (default 3600s), and
+`data replay` without a range replays the plant's newest day end of day has
+handed over.
 
 ### Vocabulary
 
