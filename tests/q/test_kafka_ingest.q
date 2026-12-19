@@ -158,6 +158,20 @@
     .qunit.assertThrows[f;"{\"id\":1.5}";"id: expected a whole number below 2^53*";"a fraction is not an id"];
     .qunit.assertThrows[f;"{\"id\":5.000000000000001}";"id: expected a whole number below 2^53*";"a fraction inside q's comparison tolerance is not an id"]};
 
+/ Whole numbers in [2^52;2^53) are exact floats: "j"$ rounded the odd ones up on KDB-X, and a tolerant float compare
+/ refused those just below 2^53.
+.qt.qetl.kafka.test_a_whole_number_just_below_two_to_the_fifty_third_is_read_exactly:{[t]
+    f:.qetl.kafka.decode_json[(enlist `id)!enlist "j";];
+    .qunit.assertEquals[f "{\"id\":4503599627370497}";enlist 4503599627370497j;"2^52+1 is not rounded"];
+    .qunit.assertEquals[f "{\"id\":9007199254740991}";enlist 9007199254740991j;"2^53-1 is below the limit"];
+    .qunit.assertEquals[f "{\"id\":-9007199254740991}";enlist -9007199254740991j;"and so is its negative"];
+    .qunit.assertThrows[f;"{\"id\":9007199254740992}";"id: expected a whole number below 2^53*";"2^53 itself is refused"]};
+
+.qt.qetl.kafka.test_a_symbol_field_holding_an_escaped_nul_is_refused:{[t]
+    f:.qetl.kafka.decode_json[(enlist `id)!enlist "s";];
+    .qunit.assertThrows[f;"{\"id\":\"EUR\\u0000USD\"}";"id: a string holding a NUL character cannot be a symbol";"not cut to `EUR"];
+    .qunit.assertThrows[f;"{\"id\":\"\\u0000x\"}";"id: a string holding a NUL character cannot be a symbol";"not the null symbol"]};
+
 .qt.qetl.kafka.test_decode_json_reads_arrays_of_numbers_and_arrays_of_pairs:{[t]
     r:.qetl.kafka.decode_json[`v`m`e!"F F";"{\"v\":[1,2.5],\"m\":[[1,2],[3,4.5]],\"e\":[]}"];
     .qunit.assertEquals[r 0;1 2.5;"a flat array is a float list"];
