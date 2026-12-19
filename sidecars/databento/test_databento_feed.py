@@ -520,3 +520,9 @@ def test_the_dry_run_masks_the_api_key(monkeypatch):
     out = " ".join(result.stdout.split())
     assert "api_key=*** ($OPS_DATABENTO_KEY)" in out and "symbols=A,B" in out
     assert "db-SECRET-KEY" not in result.output
+
+
+def test_the_feed_claims_only_the_producer_that_writes_its_table():
+    """databento_backfill1 writes eq_orderbook, not databento_mbp10."""
+    text = databento_feed.FEED.produces[databento_feed.DATABENTO_RAW_TABLE]
+    assert "databento_backfill1" not in text
