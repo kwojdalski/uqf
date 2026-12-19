@@ -238,3 +238,23 @@
     .qt.qpipe.job.dropcopy_file_feed.restart "start";
     .qunit.assertEquals[(.qpipe.job.dropcopy_file_feed.pos;.qpipe.job.dropcopy_file_feed.offset);(0;0);"the new file is read from its start"];
     .qt.qpipe.job.dropcopy_file_feed.forget[]};
+
+/ A restart from a position that lags the publish (the process stopped between the publish and the save after it)
+/ re-read the lines at a NEW instant, which the decoder takes for a restarted partition and decodes again: the
+/ instant is saved with the position before the publish.
+.qt.qpipe.job.dropcopy_file_feed.test_a_restart_before_the_position_was_saved_rereads_at_the_same_instant:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\nthree\n";
+    .qpipe.job.dropcopy_file_feed.clock:2026.10.09D12:00:01;
+    / the process stops inside the publish: the save after it never runs
+    .qpipe.job.dropcopy_file_feed.publish:{[t;x] '"stopped"};
+    @[.qpipe.job.dropcopy_file_feed.poll;::;{x}];
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qpipe.job.dropcopy_file_feed.clock:2026.10.09D12:05:00;
+    .qpipe.job.dropcopy_file_feed.poll[];
+    m:.qt.fixture.dropcopy.rows_of `kafka_message;
+    .qunit.assertEquals[(m`offset;m`broker_time);(enlist 2j;enlist 2026.10.09D12:00:01);"the line is read again with its offset and the instant of the publish in flight"];
+    .qt.qpipe.job.dropcopy_file_feed.forget[]};

@@ -11,7 +11,9 @@
 / the offsets, which is how "no gaps" is checked on order_events. The broker time is the instant
 / the line was read: a file has no broker, and a time that is the same every run would make a
 / re-read look like a redelivery of records the decoder had already seen. A poll whose publish threw keeps its
-/ instant for the re-read of the same lines, which IS a redelivery (#3506).
+/ instant for the re-read of the same lines, which IS a redelivery (#3506); that instant is saved with the
+/ position BEFORE the publish, so a restart from a position that lags the publish (a crash between the two,
+/ or a save that failed) re-reads the lines with it too, not as a new generation decoded again.
 / .
 / WHERE IT STARTS. Where the last run stopped, when it can be known (#3263): after each poll the
 / position - the end of the last complete line, the next offset and the file's first bytes - is
@@ -77,19 +79,21 @@
     d:@[.qetl.status.status_dir;::;{[e] ""}];
     $[count d; d,"/dropcopy_file_feed.position"; ""]}
 
-/ Save the position: the end of the last complete line read, the next offset and the file's first
-/ bytes (hex, as the head of a FIX log holds SOH characters). Nothing when no position file is set.
+/ Save the position: the end of the last complete line read, the next offset, the file's first
+/ bytes (hex, as the head of a FIX log holds SOH characters) and the instant of a publish in flight
+/ (null when none is). Nothing when no position file is set.
 / A write that fails is logged and the tail goes on: the position only shortens the next restart.
 / @param path the file being tailed
 / @param pos the end of its last complete line read
 / @param offset the next offset
 / @param head its first bytes
+/ @param at the broker time of the lines after pos being published, null when none is
 / @return nothing
 / @private
-.qpipe.job.dropcopy_file_feed.save_position:{[path;pos;offset;head]
+.qpipe.job.dropcopy_file_feed.save_position:{[path;pos;offset;head;at]
     f:.qpipe.job.dropcopy_file_feed.position_file;
     if[0=count f; :()];
-    j:.j.j `path`pos`offset`head!(path;pos;offset;raze string "x"$head);
+    j:.j.j `path`pos`offset`head`at!(path;pos;offset;raze string "x"$head;string at);
     r:@[{[f;j] (hsym `$f) 0: enlist j; ""}[f];j;{[e] e}];
     if[count r; .qetl.log.ch.warn[`source;"could not save the drop-copy read position - a restart will start from UQF_DROPCOPY_FROM";`file`error!(f;r)]];
     }
@@ -98,7 +102,7 @@
 / @param f the position file
 / @param path the file to tail
 / @param size its size
-/ @return dict `pos`offset`head, or an empty dict when there is none to resume from
+/ @return dict `pos`offset`head`at, or an empty dict when there is none to resume from
 / @eg count .qpipe.job.dropcopy_file_feed.saved_position["/no/such/dropcopy_file_feed.position";"/no/such/dropcopy.log";0]  ->  0
 .qpipe.job.dropcopy_file_feed.saved_position:{[f;path;size]
     none:()!();
@@ -111,7 +115,8 @@
     head:"c"$"X"$2 cut d`head;
     if[size<pos; :none];
     if[not head~.qpipe.job.dropcopy_file_feed.head_of[path;count head]; :none];
-    `pos`offset`head!(pos;"j"$d`offset;head)}
+    at:$[(`at in key d) and 10h=type d`at; "P"$d`at; 0Np];
+    `pos`offset`head`at!(pos;"j"$d`offset;head;at)}
 
 / The first bytes of the file, up to head_bytes and no further than n.
 / @param path the file
@@ -192,7 +197,7 @@
         .qpipe.job.dropcopy_file_feed.pos:0;
         .qpipe.job.dropcopy_file_feed.pending:"";
         .qpipe.job.dropcopy_file_feed.head:"";
-        .qpipe.job.dropcopy_file_feed.save_position[path;0;.qpipe.job.dropcopy_file_feed.offset;""]];
+        .qpipe.job.dropcopy_file_feed.save_position[path;0;.qpipe.job.dropcopy_file_feed.offset;"";0Np]];
     if[size=pos; :0];
     fresh:"c"$read1 (hsym `$path;pos;size-pos);
     s:.qpipe.job.dropcopy_file_feed.split[held;fresh];
@@ -200,6 +205,8 @@
     if[n;
         at:$[null .qpipe.job.dropcopy_file_feed.retry_at; .qpipe.job.dropcopy_file_feed.now[]; .qpipe.job.dropcopy_file_feed.retry_at];
         .qpipe.job.dropcopy_file_feed.retry_at:at;
+        / the position as it was, with the instant: a restart before the position below is saved re-reads these lines at it
+        .qpipe.job.dropcopy_file_feed.save_position[path;pos-count held;.qpipe.job.dropcopy_file_feed.offset;head;at];
         .qpipe.job.dropcopy_file_feed.publish[`kafka_message;.qpipe.job.dropcopy_file_feed.envelope[s`lines;.qpipe.job.dropcopy_file_feed.offset;at]];
         .qpipe.job.dropcopy_file_feed.retry_at:0Np];
     .qpipe.job.dropcopy_file_feed.pos:size;
@@ -207,7 +214,7 @@
     .qpipe.job.dropcopy_file_feed.pending:s`pending;
     .qpipe.job.dropcopy_file_feed.offset:.qpipe.job.dropcopy_file_feed.offset+n;
     / saved at the end of the last complete line: a line still being written is read whole after a restart
-    .qpipe.job.dropcopy_file_feed.save_position[path;size-count s`pending;.qpipe.job.dropcopy_file_feed.offset;.qpipe.job.dropcopy_file_feed.head];
+    .qpipe.job.dropcopy_file_feed.save_position[path;size-count s`pending;.qpipe.job.dropcopy_file_feed.offset;.qpipe.job.dropcopy_file_feed.head;0Np];
     n}
 
 / One tick: poll the file.
@@ -232,6 +239,7 @@
         .qpipe.job.dropcopy_file_feed.pos:saved`pos;
         .qpipe.job.dropcopy_file_feed.offset:saved`offset;
         .qpipe.job.dropcopy_file_feed.head:saved`head;
+        .qpipe.job.dropcopy_file_feed.retry_at:saved`at;
         .qetl.log.ch.info[`source;"tailing the drop-copy log from where the last run stopped";`path`pos`offset!(path;saved`pos;saved`offset)];
         :()];
     .qpipe.job.dropcopy_file_feed.pos:$[mode~"end"; .qpipe.job.dropcopy_file_feed.line_end[path;size]; 0];
