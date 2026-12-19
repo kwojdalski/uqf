@@ -532,7 +532,8 @@
 / @param call a function taking the message and returning the receiver's answer
 / @param attachment the attachment the receiver granted
 / @param dataset the dataset the receiver granted
-/ @return a manager with write, write_keyed, flush, finish and recover
+/ @return a manager with write, write_keyed, flush, finish, recover and days_of; a caller adds
+/ `partition_column` (the contract's time_column) so a batch without `time` folds per date as the receiver stores it
 / @eg .qetl.io.remote.manager[{[m] value m};`uat;`deals]
 .qetl.io.remote.manager:{[call;attachment;dataset]
     `write`write_keyed`flush`finish`recover`days_of!(
