@@ -37,7 +37,7 @@ from datetime import UTC, datetime
 from uqs.deploy import report as deploy_report
 from uqs.deploy.config import REPLACE_PY, REPORT, UNREADABLE_REPORT, Config, DeployError, redact
 from uqs.deploy.lock import LockLost
-from uqs.deploy.remote import Transport, q
+from uqs.deploy.remote import Transport, document, q
 from uqs.deploy.selection import Selection
 from uqs.deploy.stages import Deployment
 from uqs.logger import get_logger
@@ -52,7 +52,7 @@ def _report(dep: Deployment, release: str) -> dict:
         f"cat {q(dep.releases)}/{q(release)}/{REPORT}",
     )
     try:
-        report = deploy_report.read(json.loads(out))
+        report = deploy_report.read(document(out))
         if not all(isinstance(p, dict) and "process" in p for p in report["processes"]):
             raise KeyError("process")  # a report naming no process for one is unreadable
         return {

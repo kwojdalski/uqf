@@ -23,7 +23,7 @@ from uqs.deploy.config import (
     redact,
     shared_config_lines,
 )
-from uqs.deploy.remote import diagnostic, q, script
+from uqs.deploy.remote import diagnostic, document, q, script
 from uqs.deploy.report import Report
 from uqs.deploy.selection import Selection, smoke_args, verify_command
 from uqs.deploy.soak import Soaking
@@ -101,7 +101,8 @@ class Deployment(Soaking):
             '  echo "checksum mismatch: the archive arrived as $got" >&2',
             f"  rm -rf {q(staging)}; exit 1",
             "fi",
-            f"test ! -e {q(release)} || {{ echo 'release {rid} already exists' >&2; exit 1; }}",
+            f"test ! -e {q(release)} || "
+            f"{{ echo {q(f'release {rid} already exists')} >&2; exit 1; }}",
             f"rm -rf {q(partial)}",
             f"trap {q(f'rm -rf {q(partial)}')} EXIT",
             f"mkdir {q(partial)}",
@@ -200,7 +201,7 @@ class Deployment(Soaking):
             "profile", "show", self.cfg.profile, "--json",
         )  # fmt: skip
         try:
-            self.members = [str(p) for p in json.loads(out)["processes"]]
+            self.members = [str(p) for p in document(out)["processes"]]
         except ValueError, KeyError, TypeError:
             raise DeployError(
                 "profile",
