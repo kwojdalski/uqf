@@ -132,16 +132,33 @@
     .qunit.assertEquals[got;`.qt.fixture.zzgen1.test_one`.qt.support.zzgen1.testTwo;"both are named"];
     .qunit.assertEquals[.qt.support.reserved_tests[];`symbol$();"the real tree holds none (tests_in is a helper, not a test)"]};
 
+/ Does a line enter a namespace? `\d .ns`, `system "d .ns"` and `value "\\d .ns"`, with any spacing
+/ (#GATEMUT G35: two spaces, no space after system, and value of a string were all missed). A bare
+/ `\d .` returns to the root and is allowed; `system "d ."` stays refused as it always was.
+.qt.harness.layout.switches:{[l]
+    lt:{[s] $[any not s in " \t"; (first where not s in " \t") _ s; ""]};
+    cmd:{[lt;t;w] u:lt (count w)_t; lt $[(first u) in "[("; 1_u; u]}[lt];
+    t:lt l;
+    $[t like "\\d*"; (lt 2_t) like ".?*";
+      t like "system*"; (u like "\"d*")&0<count u:cmd[t;"system"];
+      t like "value*"; (u like "\"\\\\d*")&0<count u:cmd[t;"value"];
+      0b]};
+
 .qt.harness.layout.test_a_test_file_declares_no_context_switch:{[t]
     / q 4.0 rejects a nested working context, and a leading dot is absolute,
     / so a suite defines everything from the root by full path.
     bad:raze {[f]
         ls:read0 hsym `$f;
-        sw:ls where ls like "\\d .?*";
-        sw,:ls where ls like "system \"d *";
-        (f,": "),/:sw} each .qt.support.layout_files[];
+        (f,": "),/:ls where .qt.harness.layout.switches each ls} each .qt.support.layout_files[];
     .qunit.assertEquals[bad;();
         "no test or helper file enters a namespace: define .qt.<owner>.<suite>.<name> from the root"]};
+
+.qt.harness.layout.test_a_context_switch_is_found_however_it_is_spelt:{[t]
+    yes:("\\d .qtzz";"\\d  .qtzz";"\\d\t.qtzz";"system \"d .qtzy\"";"system\"d .qtzy\"";"system[\"d .qtzy\"]";"system \"d .\"";
+        "value \"\\\\d .qtzx\"";"value\"\\\\d .qtzx\"");
+    no:("\\d .";"\\d";"x:1";".qt.a.test_b:{[t] 1}";"system \"l f.q\"";"value \"1+1\"";"/ \\d .qtzz");
+    .qunit.assertEquals[.qt.harness.layout.switches each yes;(count yes)#1b;"each spelling enters a namespace"];
+    .qunit.assertEquals[.qt.harness.layout.switches each no;(count no)#0b;"the root, a plain system command and code do not"]};
 
 / --- the files, held against the tree ----------------------------------------
 
