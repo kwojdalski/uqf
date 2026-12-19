@@ -119,3 +119,9 @@
     ![`.;();0b;enlist `market_data];
     if[`threw~first r; 'last r];
     r}
+
+.qt.qpipe.job.posbook.test_one_infinitely_stamped_book_does_not_lose_the_good_books_of_its_batch:{[t]
+    good:.qt.qpipe.job.posbook.book[.qt.qpipe.job.posbook.d0;1.1000;1.1002];
+    bad:update sym:`GBPUSD, source_time:0Wp from good;
+    .qpipe.job.posbook.on_batch[`market_data;good,bad];
+    .qunit.assertEquals[distinct (.qetl.enrich.rows .qpipe.job.posbook.mid_history)`sym;enlist `EURUSD;"EURUSD's mid is kept, the 0Wp book dropped"]};

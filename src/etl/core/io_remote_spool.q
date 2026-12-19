@@ -99,4 +99,12 @@
         $[reload=`reloaded; (); ok];
         flip `batch_id`error!(r`batch_id;r`error))}
 
+/ The partitions a shipped batch's rows were filed under, as its coverage claim names them: the destination's roll
+/ calendar's days (#2549), which a UTC date is not for a stack that rolls off midnight.
+/ @param t the batch's rows
+/ @param tc the time column, or null for none
+/ @return the sorted distinct plant days, empty for no time column
+/ @eg .qetl.io.remote.spool.touched[([] time:enlist 2026.10.01D10:00:00);`time]  ->  enlist 2026.10.01
+.qetl.io.remote.spool.touched:{[t;tc] $[null tc; `date$(); asc distinct .qetl.io.scoped_day_of t tc]}
+
 \d .
