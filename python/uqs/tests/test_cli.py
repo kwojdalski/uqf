@@ -2801,6 +2801,21 @@ def test_the_gateway_session_renders_as_chosen(monkeypatch, argv, rendered):
     assert (seen["render"] is stack_render.console_size) is rendered
 
 
+def test_the_kola_session_prints_answers_as_sent(monkeypatch):
+    """A string answer is not Rich markup: "[red]" stays, "a[/b]" does not
+    fail the line, as on the one-shot path."""
+    monkeypatch.delenv(stack_render.RENDER_ENV, raising=False)
+    _conn(monkeypatch, running=("gateway1",), ports={"gateway1": "6057"})
+    seen = {}
+    monkeypatch.setattr(
+        query_cli.stack_gateway, "query_session", lambda *a, **k: seen.update(k) or 0
+    )
+    assert runner.invoke(cli.app, ["query", "--render", "kola"]).exit_code == 0
+    with query_cli.console.capture() as out:
+        seen["show"]("order [red] filled, path a[/b]")
+    assert out.get().strip() == "order [red] filled, path a[/b]"
+
+
 def test_raw_with_nothing_opens_plain_qcon_on_the_gateway(monkeypatch):
     seen = _conn(monkeypatch, running=("gateway1",), ports={"gateway1": "6057"})
     monkeypatch.setattr(
