@@ -94,7 +94,8 @@
     if[0=count rows; :0];
     sy:distinct rows`sym;
     if[1<count sy; '"stream: a chunk holds one sym, this one holds ",string count sy];
-    if[not first[sy]>s`last; '"stream: syms must come in ascending order, ",string[first sy]," follows ",string s`last];
+    / the first chunk may be the null sym (it sorts first); `last` is null before any chunk, so only a later chunk is compared
+    if[(0<s`rows) and not first[sy]>s`last; '"stream: syms must come in ascending order, ",string[first sy]," follows ",string s`last];
     if[any (.qetl.io.days_of[s`root;rows`time])<>s`day; '"stream: rows of ",string[first sy]," are not all of ",string s`day];
     data:.qetl.io.sym_locked[s`root;.Q.en;(s`root;rows)];
     d:hsym `$(s`path),"/";

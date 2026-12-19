@@ -92,7 +92,7 @@
         :0];
     / the rows the write kept, as the first announcement carried them (#2879), not the transform's unfolded output: a corrected
     / key would count twice (#3537 ETL-3)
-    kept:.qetl.io.kept[.qetl.job.bounded.runtime.write_strategy[worker;w];s`batch;cfg`target_key];
+    kept:.qetl.io.kept[.qetl.io.for_cfg cfg;.qetl.job.bounded.runtime.write_strategy[worker;w];s`batch;cfg`target_key];
     @[{[a] .qetl.reaction.notify_published_for . a};
       (cfg`dataset;cfg`partition;(.qetl.job.bounded.spec worker)`source_version;w`range_from;w`range_to;kept;.qetl.io.for_cfg cfg);
       {[e] (::)}];
