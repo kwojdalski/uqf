@@ -561,11 +561,17 @@ def runtime_file_values(path: Path | None) -> dict[str, Any]:
     # more than a CLI reading two numbers should load before it needs to.
     from uqf_frontend.models.settings import RuntimeSettingsBody
 
+    # The file is read leniently: 30.0 is 30 (an older or hand-edited file), while
+    # the API body stays strict. A non-integral value is still refused, by key.
+    if isinstance(raw, dict):
+        raw = {k: int(v) if isinstance(v, float) and v.is_integer() else v for k, v in raw.items()}
     try:
-        body = RuntimeSettingsBody.model_validate_json(text)
+        body = RuntimeSettingsBody.model_validate(raw)
     except ValueError as exc:
+        keys = sorted({str(e["loc"][0]) for e in getattr(exc, "errors", lambda: [])() if e["loc"]})
         raise ValueError(
-            f"UQF_FRONTEND_SETTINGS_FILE {path} is not valid runtime settings: "
+            f"UQF_FRONTEND_SETTINGS_FILE {path} is not valid runtime settings"
+            f"{' (' + ', '.join(keys) + ')' if keys else ''}: "
             f"{type(exc).__name__} - fix or remove it"
         ) from None
     return body.model_dump()
