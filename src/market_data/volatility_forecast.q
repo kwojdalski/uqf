@@ -44,6 +44,23 @@
     mmean:(cum[rows+1]-cum[(rows+1)-monthly])%monthly;
     ([] d:rv rows; w:wmean; m:mmean)};
 
+/ Whether a design's rows are collinear: some row lies within a relative 1e-8 of the span of the rows before it (Gram-Schmidt). lsq
+/ gives nulls for a singular design on KDB-X and finite garbage, or 'domain, on PeachQ, so the rank is checked here, the same on both.
+/ @param design a matrix, one row per regressor
+/ @return 1b when the rows are not linearly independent
+/ @private
+/ @eg .qf.mkt.vol_har_collinear (1 2 3f;2 4 6f)  -> 1b
+.qf.mkt.vol_har_collinear:{[design]
+    basis:(); bad:0b; i:0;
+    while[i<count design;
+        r:design i;
+        res:r-$[count basis; sum (basis mmu r)*basis; 0f*r];
+        n:sqrt res mmu res;
+        if[n<=1e-8*sqrt r mmu r; bad:1b; i:count design];
+        basis,:enlist res%n;
+        i+:1];
+    bad}
+
 / Refuse a HAR sampling that is not a whole number of steps per bucket or whose look-backs are not 1 <= weekly <= monthly.
 / @param name the caller, without the vol_ prefix: har, or har_fit when the fit is called
 / @param q the merged params
@@ -85,8 +102,8 @@
     ones:1f+(0f*regress 0);
     design:(enlist ones),regress;
     y:rv monthly+til rows;
+    if[.qf.mkt.vol_har_collinear design; '"vol_har_fit: the regression is singular (the history's components are collinear)"];
     beta:first (enlist y) lsq design;
-    if[any null beta; '"vol_har_fit: the regression is singular (the history's components are collinear)"];
     fitted:(beta 0)+((beta 1)*design 1);
     fitted:(fitted+((beta 2)*design 2))+((beta 3)*design 3);
     resid:y-fitted;
