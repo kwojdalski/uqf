@@ -699,12 +699,19 @@
     ld:last .qt.qtorq.querypolicy.legs dd;
     / TorQ swaps the date legs' bounds; each tier holds only its own dates, so the asked window is the bound
     .qunit.assertEquals[ld[`hdb]`starttime`endtime;2026.01.01D00:00 2026.01.02D23:59:59.999999999;"date bounds: the hdb reads the asked days, not its history"];
-    .qunit.assertEquals[ld[`rdb]`starttime`endtime;2026.01.01D00:00 2026.01.02D23:59:59.999999999;"and so does the rdb"]};
+    .qunit.assertEquals[ld[`rdb]`starttime`endtime;2026.01.01D00:00 2026.01.02D23:59:59.999999999;"and so does the rdb"];
+    / review: a datetime window was never clipped, and the hdb read its whole history
+    lz:last .qt.qtorq.querypolicy.legs @[d;`starttime`endtime;:;2026.01.01T23:00 2026.01.02T01:00];
+    .qunit.assertEquals[lz[`hdb]`starttime`endtime;2026.01.01D23:00 2026.01.02D01:00;"datetime bounds: the hdb reads the asked window, not its history"]};
 
-.qt.qtorq.querypolicy.test_a_window_on_one_tier_is_read_from_that_tier_alone:{[t]
+/ Both tiers stay named - the rdb adds `date` to its rows only when read beside another tier, so
+/ dropping the hdb would change the reply's columns - and the hdb's leg is clipped to an instant
+/ of the window, where it holds nothing.
+.qt.qtorq.querypolicy.test_a_window_on_one_tier_reads_nothing_from_the_other:{[t]
     r:.qt.qtorq.querypolicy.legs .qt.qtorq.querypolicy.today,enlist[`procs]!enlist`rdb`hdb;
-    .qunit.assertEquals[r 0;enlist`rdb;"today's hour: the hdb holds none of it"];
-    .qunit.assertEquals[(r 1)`starttime`endtime;2026.01.02D11:00 2026.01.02D12:00;"and the window is the one asked"]};
+    .qunit.assertEquals[r 0;`rdb`hdb;"both tiers named, as asked"];
+    .qunit.assertEquals[(r 1)[`rdb]`starttime`endtime;2026.01.02D11:00 2026.01.02D12:00;"the rdb reads the window asked"];
+    .qunit.assertEquals[(r 1)[`hdb]`starttime`endtime;2026.01.02D11:00 2026.01.02D11:00;"the hdb one instant of it, on a date it does not hold"]};
 
 .qt.qtorq.querypolicy.test_a_table_only_the_hdb_holds_is_read_from_the_hdb:{[t]
     d:`tablename`starttime`endtime`procs!(`wd;2026.01.01D12:00;2026.01.02D12:00;`rdb`hdb);

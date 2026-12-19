@@ -242,15 +242,15 @@ checkrequest:{[policy;instcol;dict]
 / always does - threw '.checkinputs.checkprocs. Its description is "Checks the
 / procs is the correct servers": a symbol or list of symbols, each a server type
 / this gateway has. Left out, getdata routes by the table and the time range.
-/ Named, they are narrowed to the tiers that hold the table, and of those to
-/ the ones whose dates meet the window - TorQ's own routing (partdict,
-/ attributesrouting): TorQ splits a request across the named tiers by each
-/ one's dates (adjustqueries), and a tier without the table, or without the
-/ window, got a mangled leg - a null window, or no table name. A window that
-/ meets no tier's dates keeps the last tier named, which reads it empty.
+/ Named, they are narrowed to the tiers that hold the table (TorQ's partdict):
+/ TorQ splits a request across the named tiers by each one's dates
+/ (adjustqueries), and a tier without the table got a mangled leg - a null
+/ window, or no table name. A tier that holds the table but none of the window
+/ is kept, its leg clipped to nothing (clipqueries): narrowing it away would
+/ change the columns - the rdb adds `date` only when read beside another tier.
 / @param dict the request
 / @param parameter `procs
-/ @return the request, its procs narrowed to the tiers that can answer it
+/ @return the request, its procs narrowed to the tiers that hold the table
 checkprocs:{[dict;parameter]
     dict:checktype[-11 11h;dict;parameter];
     p:(),dict parameter;
@@ -259,8 +259,7 @@ checkprocs:{[dict;parameter]
     pd:.dataaccess.partdict dict;
     if[not count p:p inter key pd;
         '`$"checkprocs: ",string[dict`tablename]," is on none of ",", "sv string (),dict parameter];
-    live:p inter @[.dataaccess.attributesrouting dict;pd;{[e] `symbol$()}];
-    dict[parameter]:$[count live;live;-1#p];
+    dict[parameter]:p;
     dict};
 
 / Refuse a parameter no policy can see into. Before TorQ's checks, because
@@ -368,7 +367,8 @@ checkresponsesize:{[limits;res]
             " - ask for fewer columns or a shorter time range"];
     res}
 
-/ The window a request asked for, as timestamps: a date end is the whole of that day.
+/ The window a request asked for, as timestamps: a date end is the whole of that day. A
+/ datetime is cast like a timestamp.
 / @eg .dataaccess.askedwindow[2026.01.01;2026.01.02]  ->  2026.01.01D00:00:00.000000000 2026.01.02D23:59:59.999999999
 askedwindow:{[s;e] (`timestamp$s;$[-14h=type e;-1+`timestamp$e+1;`timestamp$e])}
 
@@ -378,13 +378,14 @@ askedwindow:{[s;e] (`timestamp$s;$[-14h=type e;-1+`timestamp$e+1;`timestamp$e])}
 / and the HDB was read for its whole history.
 / @param options the request, as checkinputs returned it
 / @param r what adjustqueries returned: the request, or a dictionary of one per tier
-/ A leg the window misses (checkprocs drops such a tier, by date) keeps the instant it starts
-/ at, as a backend refuses a starttime after its endtime.
+/ A leg the window misses becomes one instant inside the window, as a backend refuses a
+/ starttime after its endtime: what that tier holds there is in the window, and the tiers
+/ hold different dates, so nothing is read twice.
 / @return r, each leg's starttime and endtime inside the asked window
 clipqueries:{[options;r]
-    if[(2>count options`procs) or not (type options`starttime) in -12 -14h; :r];
+    if[(2>count options`procs) or not (type options`starttime) in -12 -14 -15h; :r];
     w:askedwindow . options`starttime`endtime;
-    {[w;q] s:w[0]|`timestamp$q`starttime; @[q;`starttime`endtime;:;(s;s|w[1]&last askedwindow . q`starttime`endtime)]}[w] each r}
+    {[w;q] b:w[0]|w[1]&askedwindow . q`starttime`endtime; @[q;`starttime`endtime;:;(b 0;max b)]}[w] each r}
 
 / Several tiers' rows, in time order. Each tier's rows arrive in its own order and the
 / tiers in the order they were named, so a cap (sublist) applied to the bare raze kept the
