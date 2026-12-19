@@ -190,11 +190,10 @@ def test_a_connector_producing_a_table_its_bundle_does_not_define_is_refused(
 
 #: The SIDECAR_EXTERNAL_PRODUCERS wording before #1776: `uqs start`'s warnings
 #: about an unfed raw table read the same once each bundle carries its connector.
+#: databento_mbp10 no longer names `databento_backfill1`: that job writes
+#: eq_orderbook, never databento_mbp10, so the old wording named a wrong producer.
 BEFORE = {
-    "databento_mbp10": (
-        "the external Databento feed handler (`uqs connector start databento`) "
-        "or a `databento_backfill1` run"
-    ),
+    "databento_mbp10": "the external Databento feed handler (`uqs connector start databento`)",
     "flink_vwap_raw": "the external flink_vwap feed (`uqs connector start flink_vwap`)",
 }
 
