@@ -251,3 +251,14 @@
     q:([] time:enlist 2026.01.01D10:00:00.000000000; sym:enlist `EURUSD; bid_prices:enlist 1.1 1.09; bid_sizes:enlist 1e6 1e6; ask_prices:enlist enlist 1.1002; ask_sizes:enlist enlist 1e6);
     .qunit.assertEquals[.qf.mkt.cross_ref_price_at[q;`EURUSD;2026.01.01D10:00:01.000000000;2e6];0n;"the ask holds only 1m of the 2m asked: no reference"];
     .qunit.assertEquals[.qf.mkt.cross_ref_price_at[q;`EURUSD;2026.01.01D10:00:01.000000000;5e5];1.10010;"a size both sides fill still prices"]};
+
+.qt.qf.mkt.book.test_a_keyed_table_is_read_as_its_rows_by_the_reshapers:{[t]
+    w:([] sym:enlist `EURUSD; bid_prices:enlist 1.10 1.09);
+    .qunit.assertEquals[cols .qf.mkt.wide_from_book_levels[`sym xkey w;`bid_prices;2];`sym`bid_prices_0`bid_prices_1;"wide_from_book_levels"];
+    src:.qt.qf.mkt.book.wide_book_table[::];
+    lg:(enlist `bid_prices)!enlist `bid0`bid1;
+    .qunit.assertEquals[.qf.mkt.fold_level_columns[`sym xkey src;lg];`sym xcols .qf.mkt.fold_level_columns[src;lg];"fold_level_columns"];
+    s:([] sym:enlist "EURUSD"; px:enlist 1f);
+    .qunit.assertEquals[(.qf.mkt.symbolize_columns[`px xkey s;enlist `sym])`sym;enlist `EURUSD;"symbolize_columns"];
+    big:([] sym:20#enlist "EURUSD"; side:20#enlist "buy");
+    .qunit.assertEquals[.qf.mkt.candidate_symbol_columns[`sym xkey big;`sym`side;0.1];`sym`side;"the key column counts as a column"]};

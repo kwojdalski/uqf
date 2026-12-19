@@ -147,7 +147,8 @@
     .qunit.assertThrows[f;"{\"px\":null,\"sym\":\"A\"}";"px: expected a number";"a null is not a number"];
     .qunit.assertThrows[f;"{\"px\":\"1.5\",\"sym\":\"A\"}";"px: expected a number";"a string is not a number: no silent cast"];
     .qunit.assertThrows[f;"{\"px\":1.5,\"sym\":\"\"}";"sym: expected a non-empty string";"an empty symbol"];
-    .qunit.assertThrows[f;"{\"px\":1.5,\"sym\":3}";"sym: expected a non-empty string";"a number is not a symbol"]};
+    .qunit.assertThrows[f;"{\"px\":1.5,\"sym\":3}";"sym: expected a non-empty string";"a number is not a symbol"];
+    .qunit.assertThrows[f;"{\"px\":1.5,\"sym\":null}";"sym: expected a non-empty string";"a JSON null is not a symbol: the named refusal, not a bare type"]};
 
 .qt.qetl.kafka.test_a_long_past_two_to_the_fifty_third_is_refused_but_exact_as_a_string:{[t]
     / JSON numbers are floats: 2^53+1 reads back as 2^53, so a larger integer
@@ -157,6 +158,20 @@
     .qunit.assertEquals[f "{\"id\":\"9007199254740993\"}";enlist 9007199254740993j;"the same value sent as a string is read exactly"];
     .qunit.assertThrows[f;"{\"id\":1.5}";"id: expected a whole number below 2^53*";"a fraction is not an id"];
     .qunit.assertThrows[f;"{\"id\":5.000000000000001}";"id: expected a whole number below 2^53*";"a fraction inside q's comparison tolerance is not an id"]};
+
+/ Whole numbers in [2^52;2^53) are exact floats: "j"$ rounded the odd ones up on KDB-X, and a tolerant float compare
+/ refused those just below 2^53.
+.qt.qetl.kafka.test_a_whole_number_just_below_two_to_the_fifty_third_is_read_exactly:{[t]
+    f:.qetl.kafka.decode_json[(enlist `id)!enlist "j";];
+    .qunit.assertEquals[f "{\"id\":4503599627370497}";enlist 4503599627370497j;"2^52+1 is not rounded"];
+    .qunit.assertEquals[f "{\"id\":9007199254740991}";enlist 9007199254740991j;"2^53-1 is below the limit"];
+    .qunit.assertEquals[f "{\"id\":-9007199254740991}";enlist -9007199254740991j;"and so is its negative"];
+    .qunit.assertThrows[f;"{\"id\":9007199254740992}";"id: expected a whole number below 2^53*";"2^53 itself is refused"]};
+
+.qt.qetl.kafka.test_a_symbol_field_holding_an_escaped_nul_is_refused:{[t]
+    f:.qetl.kafka.decode_json[(enlist `id)!enlist "s";];
+    .qunit.assertThrows[f;"{\"id\":\"EUR\\u0000USD\"}";"id: a string holding a NUL character cannot be a symbol";"not cut to `EUR"];
+    .qunit.assertThrows[f;"{\"id\":\"\\u0000x\"}";"id: a string holding a NUL character cannot be a symbol";"not the null symbol"]};
 
 .qt.qetl.kafka.test_decode_json_reads_arrays_of_numbers_and_arrays_of_pairs:{[t]
     r:.qetl.kafka.decode_json[`v`m`e!"F F";"{\"v\":[1,2.5],\"m\":[[1,2],[3,4.5]],\"e\":[]}"];
@@ -565,6 +580,58 @@
     st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
     .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;(til 11),til 3;"the late old tail is not published; the new generation was"];
     .qunit.assertEquals[first exec offset from st`marks;2j;"and the mark stays the new generation's"]};
+
+/ The refused old tail's offsets are the old generation's: committing 1 + its top told the broker to skip the new
+/ generation's records 3..9, never read.
+.qt.qetl.kafka.test_a_refused_old_tail_is_not_committed_for_the_new_generation:{[t]
+    .qt.qetl.kafka.reset[];
+    `.qt.qetl.kafka.inbox set enlist .qt.qetl.kafka.msgs[`t;10#0;til 10;10#enlist "old"];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    gen:update msgtime:msgtime+0D01:00:00 from .qt.qetl.kafka.msgs[`t;3#0;til 3;3#enlist "new"];
+    tail:update msgtime:2026.10.20D09:00:05+0D00:00:01*til 2 from .qt.qetl.kafka.msgs[`t;2#0;5 6;2#enlist "old"];
+    `.qt.qetl.kafka.inbox set (gen;tail);
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[(.qt.qetl.kafka.of`commit)[;2];((enlist 0i)!enlist 10j;(enlist 0i)!enlist 3j);"the late tail commits nothing"]};
+
+/ The new generation's first records FOLLOWED by the old tail in one poll: neither every row at or below the mark is
+/ newer, nor do the offsets fall back - the new records were dropped as duplicates and 10 committed.
+.qt.qetl.kafka.test_a_new_generation_followed_by_the_old_tail_in_one_batch_is_published:{[t]
+    .qt.qetl.kafka.reset[];
+    `.qt.qetl.kafka.inbox set enlist .qt.qetl.kafka.msgs[`t;10#0;til 10;10#enlist "old"];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    gen:update msgtime:msgtime+0D01:00:00 from .qt.qetl.kafka.msgs[`t;4#0;til 4;4#enlist "new"];
+    tail:update msgtime:2026.10.20D09:00:08+0D00:00:01*til 2 from .qt.qetl.kafka.msgs[`t;2#0;8 9;2#enlist "old"];
+    `.qt.qetl.kafka.inbox set enlist gen,tail;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;(til 10),til 4;"the new records are published, the tail is not"];
+    .qunit.assertEquals[last (.qt.qetl.kafka.of`commit)[;2];(enlist 0i)!enlist 4j;"and the commit follows the new generation"]};
+
+/ A redelivered tail of two records after newer ones (5 6 then 3 4) is one run: split per record, 4 was newer than 3
+/ and read as a restart - published again, and the commit moved back to 5.
+.qt.qetl.kafka.test_a_redelivered_tail_of_several_records_is_not_a_restart:{[t]
+    .qt.qetl.kafka.reset[];
+    `.qt.qetl.kafka.inbox set enlist .qt.qetl.kafka.msgs[`t;5#0;til 5;5#enlist "x"];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    nxt:update msgtime:2026.10.20D09:00:00+0D00:00:01*offset from .qt.qetl.kafka.msgs[`t;4#0;5 6 3 4;4#enlist "x"];
+    `.qt.qetl.kafka.inbox set enlist nxt;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;til 7;"3 and 4 are not published again"];
+    .qunit.assertEquals[last (.qt.qetl.kafka.of`commit)[;2];(enlist 0i)!enlist 7j;"and the commit is one past 6"]};
+
+/ A backlog held after a failed publish (7 8), then a redelivery from an earlier commit that runs on into a new
+/ record (5..9): the run was newer than every run before it because of 9, read as a restart, and 5 6 published again.
+.qt.qetl.kafka.test_a_redelivery_running_on_into_new_records_is_not_a_restart:{[t]
+    .qt.qetl.kafka.reset[];
+    m:{[o] update msgtime:2026.10.20D09:00:00+0D00:00:01*offset from .qt.qetl.kafka.msgs[`t;(count o)#0;o;(count o)#enlist "x"]};
+    `.qt.qetl.kafka.inbox set (m til 7;m 7 8;m 5+til 5);
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    `.qt.qetl.kafka.failing set enlist `publish;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    `.qt.qetl.kafka.failing set `symbol$();
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;til 10;"every record is published once"];
+    .qunit.assertEquals[last (.qt.qetl.kafka.of`commit)[;2];(enlist 0i)!enlist 10j;"and the commit is one past 9"]};
 
 .qt.qetl.kafka.test_a_commit_given_up_on_is_dropped_after_its_tries:{[t]
     .qt.qetl.kafka.reset[];

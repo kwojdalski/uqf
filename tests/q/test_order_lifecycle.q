@@ -441,3 +441,15 @@
     `.qetl.job.stream.replaying set 0b;
     .qetl.job.stream.replayed `order_lifecycle;
     (.qpipe.job.order_lifecycle.open;.qpipe.job.order_lifecycle.violations)}
+
+/ a plant day that rolls inside a window publishes its open rows there, with no report between the roll and UTC midnight (#2)
+.qt.qpipe.job.order_lifecycle.test_a_window_publishes_the_open_rows_of_a_day_rolling_inside_it:{[t]
+    old:(.qetl.io.calendar;.qetl.io.native_day_fn);
+    .qetl.io.calendar:"stub";
+    .qetl.io.native_day_fn:{[x] `date$x+0D02};
+    ev:.qetl.plant.shape `order_events;
+    r:{[ev;tm;cl;st] x:first ev; x[`time`source_time`cl_ord_id`exec_type`ord_status`order_qty]:(tm;tm;cl;st;st;1e6); x}[ev]'[2026.10.09D10:00 2026.10.09D10:00:01;("A";"A");`pending_new`new];
+    r:update offset:til count r from r;
+    out:.[.qpipe.transform.order_lifecycle.replay;(r;2026.10.09D00:00 2026.10.10D00:00);{x}];
+    .qetl.io.calendar:old 0; .qetl.io.native_day_fn:old 1;
+    .qunit.assertEquals[(out`time;out`cl_ord_id;out`final_status);(enlist 2026.10.09D22:00;enlist "A";enlist `open);"the roll's snapshot lands in the window holding the roll"]}

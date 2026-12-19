@@ -83,6 +83,7 @@
 / @return as check_market_data_quality: time/sym/spread_bps/status, sorted status-ascending
 / @eg .qf.mkt.grade_tops[([] time:2#2026.01.01D00:00:00; sym:2#`EURUSD);1.1 1.2;1.2 1.1;5]`status  ->  `crossed`wide
 .qf.mkt.grade_tops:{[quotes;bid0;ask0;max_spread_bps]
+    quotes:0!quotes;
     one_sided:(null bid0) | null ask0;
     mid:0.5*(bid0+ask0);
     spreads:10000*(ask0-bid0)%mid;
@@ -141,7 +142,8 @@
     / rows are excluded here, and a sym whose rows are ALL untimed is added
     / back with a null last_ts, which is `stale: no timed quote at or before
     / the cutoff.
-    latest:select last_ts:max time by sym from quotes where not null time, time<=cutoff;
+    / functional form, the cutoff spliced in: a quotes column named cutoff would shadow the local in a select (#3200)
+    latest:?[quotes;((not;(null;`time));(<=;`time;cutoff));(enlist `sym)!enlist `sym;(enlist `last_ts)!enlist (max;`time)];
     / every other sym has no timed quote at or before the cutoff - all untimed, or all after it - so it is stale (#3538)
     untimed:(distinct quotes`sym) except exec sym from latest;
     result:([] sym:(exec sym from latest),untimed; last_ts:(exec last_ts from latest),(count untimed)#0Np);

@@ -356,10 +356,11 @@ def test_a_codec_this_q_cannot_write_is_refused_by_name_never_replaced_by_gzip(q
         assert "snappy" in str(exc) and "cannot be written" in str(exc)
         assert snapshot(q, hdb, tmp_path) == before
         return
-    if q[0] == "peachq":
-        pytest.fail("PeachQ cannot write snappy and must refuse it")
+    # PeachQ v0.94.20261216 writes snappy too: either q writes what was asked.
     assert res["state"] == "completed", "a q with the library writes snappy, as asked"
-    assert set(algs(snapshot(q, hdb, tmp_path), "2026.11.17", "deal_a").values()) == {3}
+    after = snapshot(q, hdb, tmp_path)
+    assert set(algs(after, "2026.11.17", "deal_a").values()) == {3}
+    assert values(after) == values(before)
 
 
 def test_a_nested_column_is_written_in_kx_layout(q, hdb, tmp_path):
