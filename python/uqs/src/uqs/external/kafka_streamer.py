@@ -60,6 +60,7 @@ import argparse
 import os
 import signal
 import sys
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -225,6 +226,52 @@ def publish_message(q: Any, table: str, msg: Any, fields: list[str]) -> None:
         )
 
 
+#: Seconds between attempts to publish a record the plant did not take.
+RETRY_SECONDS = 1.0
+
+
+def publish_until_stored(q: Any, table: str, msg: Any, fields: list[str]) -> None:
+    """`publish_message`, retried until the plant stores the record.
+
+    A failed publish is the plant's state (a restart, a schema skew mid-deploy),
+    not the record's, so it is retried, as the q feed retries its backlog - never
+    skipped: committing a later record would commit past this one. The handle is
+    reopened between attempts, for a plant that restarted. A record that cannot
+    cross to q at all (bytes that are not UTF-8) is refused for good, as before.
+    """
+    rows_from_messages([msg], fields)
+    attempt = 0
+    while True:
+        try:
+            publish_message(q, table, msg, fields)
+            return
+        except Exception as exc:  # noqa: BLE001 - any failure of the plant is retried
+            attempt += 1
+            if attempt == 1:
+                print(
+                    f"publish failed - retrying until the plant takes it: {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            time.sleep(RETRY_SECONDS)
+            try:
+                q.connect()
+            except Exception:  # noqa: BLE001, S110 - the next publish reports the plant's state
+                pass
+
+
+def commit_or_defer(consumer: Any, msg: Any) -> None:
+    """Commit after `msg`; a commit that fails (a rebalance, a moved coordinator) is
+    logged and left to the next record's commit, which covers it - one transient
+    failure used to end the consumer for good, and nothing restarts it."""
+    try:
+        consumer.commit(msg, asynchronous=False)
+    except Exception as exc:  # noqa: BLE001 - the broker redelivers what stays uncommitted
+        print(
+            f"offset commit failed - the next commit covers it: {exc}", file=sys.stderr, flush=True
+        )
+
+
 def _exit_on_sigterm(signum: int, frame: Any) -> None:
     """SIGTERM as a clean exit: Python's default terminates without unwinding,
     so `finally: consumer.close()` never ran and the member held its
@@ -302,8 +349,8 @@ def main(argv: list[str] | None = None) -> int:
             # PUBLISH, THEN COMMIT, and never the other way round. `sync`
             # rather than `asyn`: an asynchronous publish returns before the
             # plant has the row, which would make the commit below a lie.
-            publish_message(q, args.table, msg, fields)
-            consumer.commit(msg, asynchronous=False)
+            publish_until_stored(q, args.table, msg, fields)
+            commit_or_defer(consumer, msg)
     finally:
         consumer.close()
     return 0
