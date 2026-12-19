@@ -57,7 +57,8 @@
 / poisons any aggregate over the series.
 / @private
 .qf.mkt.book_slope_one:{[prices;sizes]
-    ok:where .qf.mkt.level_ok["f"$prices;"f"$sizes];
+    sizes:"f"$sizes;  / float: an int ladder overflows its sum
+    ok:where .qf.mkt.level_ok["f"$prices;sizes];
     $[2>count ok;0n;(abs prices[first ok]-prices last ok)%sum sizes ok]};
 
 / Book slope: |P0-P_last|/sum(sizes), called once per side - pass
