@@ -178,6 +178,7 @@ ALLOWED = frozenset(
         ("benchmarks", "schema"),
         ("book", "schema"),
         ("calendar", "ccy"),
+        ("calendar", "daycount"),
         ("cross", "asof"),
         ("cross", "book"),
         ("cross", "ccy"),

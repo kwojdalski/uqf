@@ -391,3 +391,11 @@
     .qunit.assertThrows[.qf.mkt.attribution_route_with[;`AUDPLN];c2;
         "attribution_convention: duplicate currency";"a duplicated currency is refused, not resolved by its first bridge"];
     .qunit.assertEquals[.qf.mkt.attribution_route_with[.qt.qf.exec.attribution.conv;`USDPLN]`leg;`EURUSD`EURPLN;"a sound convention still routes"]};
+
+.qt.qf.exec.attribution.test_a_keyed_quotes_table_and_a_leg_column_do_not_break_the_attribution:{[t]
+    q:.qt.qf.exec.attribution.mk_quotes[.qt.qf.exec.attribution.specs_route[]];
+    base:.qf.exec.cross_markout_attribution[q;`USDPLN;1;.qt.qf.exec.attribution.tm_zero;.qt.qf.exec.attribution.tm_one;10000;1];
+    keyed:.qf.exec.cross_markout_attribution[`sym xkey q;`USDPLN;1;.qt.qf.exec.attribution.tm_zero;.qt.qf.exec.attribution.tm_one;10000;1];
+    .qunit.assertEquals[keyed;base;"a keyed quotes table reads as its rows"];
+    shadowed:.qf.exec.cross_markout_attribution[update leg:`XXX,t:0Np from q;`USDPLN;1;.qt.qf.exec.attribution.tm_zero;.qt.qf.exec.attribution.tm_one;10000;1];
+    .qunit.assertEquals[shadowed;base;"quotes columns named leg and t shadow nothing"]};
