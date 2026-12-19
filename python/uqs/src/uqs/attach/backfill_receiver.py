@@ -207,7 +207,11 @@ def import_spool(
     lines = [ln for ln in log.read_text().splitlines() if ln.startswith(IMPORT_LINE)]
     if not lines:
         raise UqsError(f"the import reported nothing (exit {proc.returncode}); see {log}")
-    return {**json.loads(lines[-1][len(IMPORT_LINE) :]), "log": str(log)}
+    return {
+        **json.loads(lines[-1][len(IMPORT_LINE) :]),
+        "calendar": a.co.get("calendar") or "",
+        "log": str(log),
+    }
 
 
 def _served(pid, port, dest, contract, binding, co, readers, log) -> dict[str, Any]:

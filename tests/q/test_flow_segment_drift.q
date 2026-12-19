@@ -103,3 +103,7 @@
     .qunit.assertTrue[null .qetl.segment.drift.total_variation[0.5 0.5;0n 0n];"null shares, null distance"];
     .qunit.assertThrows[{.qetl.segment.drift.measure[x 0;([] segment:0 0N; notional:1 9f; distance:1 2f; confidence:0.9 0.9);x 1]};(m;th);
         "drift: a row names no segment";"a null segment"]};
+
+.qt.qetl.segment.drift.test_shares_of_int_notional_do_not_wrap:{[t]
+    s:.qetl.segment.drift.shares[2;0 0 1;1500000000 1500000000 1i];
+    .qunit.assertTrue[(not any null s) and 0.999<first s;"int notional read as float, not wrapped"]};
