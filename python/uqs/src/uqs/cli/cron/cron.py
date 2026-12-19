@@ -341,6 +341,11 @@ def run(name: EntryArg, dry_run: safety.DryRunOpt = False) -> None:
         raise typer.Exit(code=0)
     try:
         runs_as, parsed = resolved(e)
+        if runs_as is not e:  # a preset, as it is saved now, is checked as `cron add` would
+            from uqs.attach import config as attach_config
+            from uqs.model.jobs import job_rows
+
+            check.refuse_unschedulable(parsed, job_rows(repo_root()), attach_config.names())
     except UqsError as exc:
         try:
             runs.refused(e, str(exc))

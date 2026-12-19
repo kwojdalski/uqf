@@ -256,6 +256,19 @@ def test_cron_refuses_a_saved_run_that_is_not_schedulable(places, monkeypatch, l
     assert "job list" in _said(result, log_text) or "schedul" in _said(result, log_text)
 
 
+def test_cron_refuses_at_the_firing_a_preset_replaced_by_one_it_cannot_run(
+    places, monkeypatch, log_text
+):
+    """`cron add` checked the preset as it was; a replaced one is checked again when it fires."""
+    monkeypatch.setattr("uqs.cron.entries.directory", lambda: places["machine"].parent / "cron")
+    store.save("machine", {"p": store.run("p", " ".join(BACKFILL), "uqf")})
+    entries.save({"c1": entries.entry("c1", "0 1 * * *", "preset run p")})
+    store.save("machine", {"p": store.run("p", "--target prod --yes stop all", "uqf")})
+    result = _uqs("cron", "run", "c1", "--dry-run")
+    assert result.exit_code != 0
+    assert "cannot be scheduled" in _said(result, log_text)
+
+
 def test_the_tree_ships_a_shared_runs_file_that_loads():
     repo = Path(__file__).resolve().parents[3]
     shared = store.load_layer("shared", repo=repo)
