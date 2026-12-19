@@ -23,7 +23,7 @@
 / is named, returned and counted on the order's row. The names:
 / .
 /   duplicate_exec_id    the same ExecID reported twice (the second is ignored)
-/   fill_without_qty     a fill with no last_qty or last_px, or one not positive and finite (ignored)
+/   fill_without_qty     a fill with no last_qty or last_px, or one not positive and finite, price or quantity (ignored)
 /   fill_before_ack      a fill while the order had not been acknowledged (applied); the ack that follows is still its first
 /   cum_qty_decreased    CumQty lower than the last report's (applied)
 /   fill_qty_mismatch    CumQty is not the sum of the fills' last_qty (applied)
@@ -131,7 +131,7 @@
         :(o;enlist $[x in `partial_fill`fill`trade; `fill_after_terminal; `event_after_terminal])];
     if[x in `partial_fill`fill`trade;
         if[(count e`exec_id) and .qpipe.transform.order_lifecycle.holds_id[o`fill_ids;e`exec_id]; :(o;enlist `duplicate_exec_id)];
-        if[(null e`last_qty) or (null e`last_px) or (0>=e`last_qty) or (0w=e`last_qty) or 0>=e`last_px; :(o;enlist `fill_without_qty)];
+        if[(null e`last_qty) or (null e`last_px) or (0>=e`last_qty) or (0w=e`last_qty) or (0w=e`last_px) or 0>=e`last_px; :(o;enlist `fill_without_qty)];
         / not acknowledged yet: the ack is what stamps ack_time, so a fill that overtook it is seen however many fills came first
         if[null o`ack_time; v,:`fill_before_ack];
         n:(o`filled_qty)+e`last_qty;

@@ -212,6 +212,19 @@
     f:{.qetl.job.stream.normalizer.rebuild_stream[`hdb_executions_sources;0i;2026.10.09D00:00:00.000000000;2026.10.09D12:00:00.000000000]};
     .qunit.assertThrows[f;::;"*window is one date*";"half a date is not replaced"]};
 
+/ on a stack whose day rolls off UTC midnight the plant day's own window is the one date; UTC midnight is not
+.qt.qetl.normalizer_rebuild.test_a_window_is_one_date_on_the_stack_calendar:{[t]
+    saved:(.qetl.io.calendar;.qetl.io.native_day_fn);
+    `.qetl.io.calendar set "off=7200000000000,adj=0";
+    `.qetl.io.native_day_fn set {[times] `date$times+0D02};
+    f:{[a;b] .qetl.job.stream.normalizer.rebuild_stream[`hdb_executions_sources;0i;a;b]};
+    plant:.[f;(2026.10.08D22:00:00.000000000;2026.10.09D22:00:00.000000000);{[e] e}];
+    utc:.[f;(2026.10.09D00:00:00.000000000;2026.10.10D00:00:00.000000000);{x}];
+    `.qetl.io.calendar set saved 0; `.qetl.io.native_day_fn set saved 1;
+    refused:{[r] $[10h=type r; r like "*window is one date*"; 0b]};
+    .qunit.assertFalse[refused plant;"the plant day's window passes the window check"];
+    .qunit.assertTrue[refused utc;"UTC midnight is not the plant day"]};
+
 / a process whose io manager cannot stream refuses, by name
 .qt.qetl.normalizer_rebuild.test_an_io_manager_that_cannot_stream_is_refused:{[t]
     `.qetl.io.default set .qetl.io.memory;
