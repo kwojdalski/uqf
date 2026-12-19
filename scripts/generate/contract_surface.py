@@ -357,6 +357,11 @@ def read_surface(in_dir: Path) -> dict[str, Any]:
     ]
 
     meta = {row["key"]: row["value"] for row in _read_csv(in_dir / "meta.csv", "key")}
+    if extra := sorted(set(meta) - {"generated_by"}):
+        raise ValueError(
+            f"{in_dir / 'meta.csv'} holds {', '.join(extra)}, which nothing writes - "
+            "regenerate it rather than editing it"
+        )
     transports = [
         {**row, "default": row["default"] == "1"}
         for row in _read_csv(in_dir / "transports.csv", "name")
@@ -397,13 +402,18 @@ def _read_csv(path: Path, *key: str) -> list[dict[str, str]]:
 # --------------------------------------------------------------------- diff
 
 
-def _fn_index(surface: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """`.qf.util.name` -> its entry, flattened for comparison."""
-    out: dict[str, dict[str, Any]] = {}
+def _fn_index(surface: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]:
+    """(namespace, name) -> its entry, flattened for comparison. Keyed by the pair, not the
+    joined `.ns.name`: a row re-split between the two columns reads as another function."""
+    out: dict[tuple[str, str], dict[str, Any]] = {}
     for ns, entries in surface.get("functions", {}).items():
         for entry in entries:
-            out[f".{ns}.{entry['name']}"] = entry
+            out[(ns, entry["name"])] = entry
     return out
+
+
+def _dotted(key: tuple[str, str]) -> str:
+    return f".{key[0]}.{key[1]}"
 
 
 def diff_surfaces(a: dict[str, Any], b: dict[str, Any], a_name: str, b_name: str) -> list[str]:
@@ -431,24 +441,24 @@ def diff_surfaces(a: dict[str, Any], b: dict[str, Any], a_name: str, b_name: str
     if rank_changed:
         lines.append(f"## Rank changed ({len(rank_changed)}) - a caller WILL break")
         for n in rank_changed:
-            lines.append(f"  {n}: {fa[n]['rank']} -> {fb[n]['rank']}")
+            lines.append(f"  {_dotted(n)}: {fa[n]['rank']} -> {fb[n]['rank']}")
     if kind_changed:
         lines.append(f"\n## Kind changed ({len(kind_changed)})")
         for n in kind_changed:
-            lines.append(f"  {n}: {fa[n]['kind']} -> {fb[n]['kind']}")
+            lines.append(f"  {_dotted(n)}: {fa[n]['kind']} -> {fb[n]['kind']}")
     if only_a:
         lines.append(f"\n## Only in {a_name} ({len(only_a)})")
-        lines += [f"  {n}" for n in only_a]
+        lines += [f"  {_dotted(n)}" for n in only_a]
     if only_b:
         lines.append(f"\n## Only in {b_name} ({len(only_b)})")
-        lines += [f"  {n}" for n in only_b]
+        lines += [f"  {_dotted(n)}" for n in only_b]
     if params_changed:
         lines.append(
             f"\n## Parameter names changed ({len(params_changed)}) - same rank, so this "
             "compiles either way"
         )
         for n in params_changed:
-            lines.append(f"  {n}: {fa[n]['params']} -> {fb[n]['params']}")
+            lines.append(f"  {_dotted(n)}: {fa[n]['params']} -> {fb[n]['params']}")
 
     ta, tb = a.get("tables", {}) or {}, b.get("tables", {}) or {}
     for name in sorted(set(ta) | set(tb)):

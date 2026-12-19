@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[3]
 
 _SPEC = importlib.util.spec_from_file_location(
@@ -153,3 +155,36 @@ def test_the_name_list_is_exempt_but_another_generated_file_is_read(tmp_path):
     assert vg.problems(root) == []
     (gen / "other.q").write_text(".x:.qetl.mapped.depth_at[1]\n")
     assert any("other.q: calls .qetl.mapped.depth_at" in p for p in vg.problems(root))
+
+
+def test_a_variant_in_a_subfolder_is_read(tmp_path):
+    """GATEMUT G12."""
+    root = _tree(tmp_path)
+    sub = root / "src/etl/core/variants/fx"
+    sub.mkdir()
+    (sub / "zz.q").write_text(".qetl.variant.zz.sel:{[d] select from market_data where date=d}\n")
+    assert any("zz.q: names market_data" in f for f in vg.problems(root))
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "(.qetl.mapped@`read_books)[s]",
+        "(.qetl.mapped `window_books)[s]",
+        "(.qetl.mapped@`depth_at)[b]",
+    ],
+)
+def test_a_mapped_reader_applied_by_at_or_juxtaposition_is_refused(tmp_path, call):
+    """GATEMUT G13."""
+    root = _tree(tmp_path)
+    (root / "src/etl/core/variants/zz.q").write_text(f".qetl.variant.zz.c:{{[s;b] {call}}}\n")
+    assert any("zz.q" in f for f in vg.problems(root))
+
+
+def test_another_namespace_s_market_reader_is_refused(tmp_path):
+    """GATEMUT G14."""
+    root = _tree(tmp_path)
+    (root / "src/etl/core/variants/zz.q").write_text(
+        ".qetl.variant.zz.c:{[r;d] .qetl.source.local_store[r][`part][d]}\n"
+    )
+    assert any("calls .qetl.source.local_store" in f for f in vg.problems(root))

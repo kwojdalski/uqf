@@ -243,3 +243,19 @@ def test_a_table_not_declared_as_a_literal_is_judged_by_the_schema_alone(tmp_pat
     )
     out = gate.problems(root)
     assert len(out) == 1 and "zz_ids.order_id" in out[0] and ":1:" in out[0], out
+
+
+@pytest.mark.parametrize("name", ["order_id2", "legId1", "id_1", "orderid3"])
+def test_a_numeric_suffix_does_not_hide_an_id(name):
+    """GATEMUT G7."""
+    assert gate.is_id_name(name)
+
+
+def test_a_bundle_s_plant_tables_are_read_too(tmp_path, no_exemptions):
+    """GATEMUT G8: sidecars/*/tables.q are installed into plant_tables.q later."""
+    _tree(tmp_path, ".qetl.plant.a:([]time:`timestamp$())\n")
+    side = tmp_path / "sidecars" / "b" / "tables.q"
+    side.parent.mkdir(parents=True)
+    side.write_text(".qetl.plant.wide:([]time:`timestamp$(); fill_id:`symbol$())\n")
+    found = gate.problems(tmp_path)
+    assert len(found) == 1 and found[0].startswith("sidecars/b/tables.q:1: wide.fill_id")

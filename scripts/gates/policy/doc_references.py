@@ -79,6 +79,7 @@ DOC_ROOTS = (
     Path("docs"),
     Path(".claude") / "agents",
     Path(".claude") / "skills",
+    Path(".github") / "skills",
 )
 
 #: Living documentation outside DOC_ROOTS, checked file by file: the READMEs a reader
@@ -88,7 +89,12 @@ DOC_FILES = (
     Path("README.md"),
     Path("python") / "uqs" / "README.md",
     Path("CLAUDE.md"),
+    Path("CONTRIBUTING.md"),
+    Path("python") / "uqf_frontend" / "README.md",
 )
+
+#: Globs of living documentation outside DOC_ROOTS: a bundle's README cites the q it installs.
+DOC_GLOBS = ("sidecars/**/README.md",)
 
 #: Directories whose contents are deliberately not held to the current code,
 #: each for a different reason. Excluding a directory is a claim that its
@@ -315,6 +321,7 @@ def doc_files(root: Path) -> list[Path]:
                 continue
             out.append(path)
     out += [root / f for f in DOC_FILES if (root / f).is_file()]
+    out += sorted(p for g in DOC_GLOBS for p in root.glob(g) if p.is_file())
     return out
 
 
@@ -380,7 +387,12 @@ def check(root: Path) -> tuple[list[str], dict[str, int]]:
         rel = str(path.relative_to(root))
         text = path.read_text()
 
-        for line_no, line in enumerate(text.splitlines(), 1):
+        doc_lines = text.splitlines()
+        fenced = False
+        for line_no, line in enumerate(doc_lines, 1):
+            was_fenced = fenced
+            if line.lstrip().startswith("```"):
+                fenced = not fenced
             for match in _REF.finditer(line):
                 ns, name = match.group(1), match.group(2)
                 ref = f".q{ns}.{name}"
@@ -418,6 +430,15 @@ def check(root: Path) -> tuple[list[str], dict[str, int]]:
 
             for match in _CALL.finditer(line):
                 ns, name, inside = match.group(1), match.group(2), _bracketed(line, match.end())
+                if inside is None and was_fenced and fenced:
+                    # a call in a code block may run over several lines (G23)
+                    tail = [line, *doc_lines[line_no:]]
+                    end = next((k for k, t in enumerate(tail) if t.lstrip().startswith("```")), 0)
+                    # a trailing q comment (` /` to the line's end) holds `;` that separate nothing
+                    # shortcut: a ` /` inside a string literal is cut too
+                    inside = _bracketed(
+                        " ".join(re.sub(r"(^|\s)/.*$", "", t) for t in tail[:end]), match.end()
+                    )
                 if inside is None:
                     continue
                 ref = f".q{ns}.{name}"

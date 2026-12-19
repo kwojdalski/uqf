@@ -187,6 +187,8 @@ def test_the_real_tree_is_clean():
         # W05: the command held in a name, behind timeout or env, and `.Q` indexed by name
         'cmd:"curl -sS ",u; system cmd', 'system "timeout 5 curl -sS ",u',
         'system "/usr/bin/env curl -sS ",u', ".Q[`hg] `$\":\",u",
+        # GATEMUT G32: `.Q` applied by `@` or by juxtaposition
+        "(.Q@`hg) u", "(.Q `hg) u",
     ],
 )  # fmt: skip
 def test_outbound_http_outside_the_transport_is_flagged(tmp_path, call):
@@ -430,3 +432,18 @@ def test_a_list_of_torq_variables_read_at_once_names_each(tmp_path):
     root = _tree(tmp_path, {"src/etl/core/other.q": "d:getenv each `TORQDATA`TORQHOME\n"})
     hits = layering.torq_env_reach(root)
     assert len(hits) == 2 and "$TORQDATA" in hits[0] and "$TORQHOME" in hits[1]
+
+
+def test_a_torq_name_evaluated_from_a_string_is_a_read(tmp_path):
+    """GATEMUT G31."""
+    root = _tree(tmp_path, {"src/etl/core/other.q": 'p:@[value;".proc.procname";`]\n'})
+    assert len(layering.torq_reach(root)) == 1
+    quiet = _tree(tmp_path / "q", {"src/etl/core/other.q": 'p:"see .proc.procname for it"\n'})
+    assert layering.torq_reach(quiet) == []
+
+
+def test_a_load_by_value_of_a_string_is_a_working_directory_load(tmp_path):
+    """GATEMUT G31."""
+    root = _tree(tmp_path, {"src/etl/core/other.q": 'value "\\\\l lib/x.q"\n'})
+    (hit,) = layering.cwd_reach(root)
+    assert "l lib/x.q" in hit
