@@ -89,6 +89,14 @@
         .qunit.assertThrows[{[s] .qetl.compression.declare[`orders;s]};(enlist `mode)!enlist `age;
             "*algo 5 (zstd) needs mode `write*";"the inherited algorithm, judged against the table's own mode"]}};
 
+.qt.qetl.compression.test_a_column_override_may_be_a_dict_like_the_table_spec_and_a_wrong_one_is_named:{[t]
+    .qt.qetl.compression.sandbox {[]
+        .qt.qetl.compression.gz[];
+        .qetl.compression.declare[`fx_markout;`mode`columns!(`write;(enlist `invert)!enlist `algo`blocksize`level!(4;16;9))];
+        .qunit.assertEquals[(.qetl.compression.resolve `fx_markout)[`columns]`invert;4 16 9j;"a dict is read as its triple"];
+        .qunit.assertThrows[{[s] .qetl.compression.declare[`fx_markout;s]};`mode`columns!(`write;(enlist `invert)!enlist `a`b`c!(4;16;9));
+            "*must be (algo;blocksize;level)*";"a dict with other keys"]}};
+
 .qt.qetl.compression.test_lz4hc_and_zstd_take_their_own_levels:{[t]
     .qt.qetl.compression.sandbox {[]
         .qt.qetl.compression.gz[];
