@@ -600,7 +600,13 @@ if[op~`fill;
              journal:started_journal[template_shape;template_shape;fill_entry each lacking]]];
         write_json[journal_path;journal]];
     empty:enumerated_empty template;
-    .[{[e;ds] {[e;d] (` sv d,`) set e} [e] each ds};(empty;lacking);{[e] fail "writing an empty table stopped: ",e}];
+    / Each table is written beside the HDB and renamed into its partition, so a kill mid-write leaves a stage to be
+    / removed, never a table directory without .d (or with a column missing) that the resume and the undo both refuse
+    stage_dir:` sv journal_dir,`$"stage-",string tbl;
+    .[{[e;sd;ds]
+        system "rm -rf ",shell_path sd;
+        {[e;sd;d] (` sv sd,(part_sym d),`) set e; system "mv ",shell_path[` sv sd,part_sym d]," ",shell_path d}[e;sd] each ds;
+        system "rm -rf ",shell_path sd};(empty;stage_dir;lacking);{[e] fail "writing an empty table stopped: ",e}];
     found:{[s;d] $[not has_d d; partition_of[d],": no table"; (shape_of d)~s; ""; partition_of[d],": ",describe_shape shape_of d]}[template_shape] each table_dirs tbl;
     found:found where 0<count each found;
     note[`final_check;`clean`problems!(0=count found;found)];

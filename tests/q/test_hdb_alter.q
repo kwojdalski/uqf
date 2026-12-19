@@ -330,6 +330,18 @@
     .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"removing exactly the tables it wrote"];
     .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"undone";"and the journal says so"]};
 
+/ a fill is written beside the HDB and renamed in: a stage a killed run left is replaced, and no table
+/ directory ever holds a part of a table
+.qt.qproc.hdbalter.test_a_fill_stages_each_table_and_clears_a_stage_a_killed_run_left:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    junk:hsym `$root,".uqf-alter/stage-pb/2026.01.01/pb/amt";
+    junk 0: enlist "half a column";
+    a:.qt.qproc.hdbalter.on[root;"-fill -apply"];
+    .qunit.assertEquals[a 1;0;"the fill exits clean over the stale stage"];
+    .qunit.assertEquals[key hsym `$root,".uqf-alter/stage-pb";();"the stage is gone"];
+    d:{[root;d] get hsym `$root,"/",string[d],"/pb/.d"}[root] each 2026.01.01 2026.01.02;
+    .qunit.assertEquals[d;2#enlist `time`sym`amt`n;"both tables are whole, with their .d"]};
+
 .qt.qproc.hdbalter.test_a_fills_undo_never_removes_a_table_that_gained_rows:{[t]
     root:.qt.qproc.hdbalter.build[];
     .qt.qproc.hdbalter.on[root;"-fill -apply"];
