@@ -56,7 +56,7 @@ def test_adopts_exit_removes_its_own_lock(tmp_path):
 
 def _break(lock: Path, judged: str, limit: int = 300) -> str:
     sh = BREAK.format(
-        lock=shlex.quote(str(lock)), heartbeat=HEARTBEAT.format(lock='"$aside"'),
+        lock=shlex.quote(str(lock)), heartbeat=HEARTBEAT.format(lock='"$1"'),  # as Lock.take
         judged=shlex.quote(judged), limit=limit,
     )  # fmt: skip
     return subprocess.run(["bash", "-c", sh], capture_output=True, text=True, check=True).stdout
