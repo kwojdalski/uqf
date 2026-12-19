@@ -239,7 +239,11 @@ class KolaGateway:
                 )
             data = self._data
         read = data._exec(queries.BROWSE, (table, columns, operators, values, limit, tiers))
-        return Browsed(rows=read["rows"], cap=int(read["cap"]))
+        if isinstance(read, dict):
+            return Browsed(rows=read["rows"], cap=int(read["cap"]))
+        # a bare table: a gateway that did not build the reply (and so did not
+        # convert infinities or report the policy's cap); the cap is the limit asked
+        return Browsed(rows=read, cap=limit)
 
     def _exec(self, program: str, args: tuple[Any, ...]) -> Any:
         if not self._budget.acquire(timeout=self.OPEN_WAIT):
