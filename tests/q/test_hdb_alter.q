@@ -612,3 +612,24 @@
     g:.qt.qproc.hdbalter.run["-hdb ",root," -table tr -map side:buy=1,sell=-1,=0 -apply"];
     .qunit.assertEquals[g 1;0;"applied with the null named"];
     .qunit.assertEquals[get ` sv r,`2026.01.01`tr`side;1 0 -1j;"the null became 0"]};
+
+/ --- -map over a column enumerated against another domain ---------------------------
+
+/ the column is decoded, and its undo re-encoded, through the domain it is enumerated against, not `sym
+.qt.qproc.hdbalter.test_a_map_reads_and_restores_a_column_through_its_own_domain:{[t]
+    root:.qt.qproc.hdbalter.scratch[],"/hdb";
+    r:hsym `$root;
+    sym::`buy`sell`x;
+    dom2::`sell`buy;
+    (` sv r,`dom2) set dom2;
+    (` sv r,`sym) set sym;
+    {[r;d] (` sv r,d,`tr`) set ([] time:2#"D"$string d; side:`dom2$`sell`buy)}[r] each `2026.01.01`2026.01.02;
+    a:"-hdb ",root," -table tr -map side:buy=1,sell=-1 ";
+    f:.qt.qproc.hdbalter.run[a,"-apply"];
+    .qunit.assertEquals[f 1;0;"applied"];
+    .qunit.assertEquals[get ` sv r,`2026.01.01`tr`side;-1 1j;"sell is -1 and buy 1, through dom2"];
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertEquals[u 1;0;"undone"];
+    c:get ` sv r,`2026.01.01`tr`side;
+    .qunit.assertEquals[(key c;value c);(`dom2;`sell`buy);"enumerated against dom2 again, as it was"];
+    delete sym from `.; delete dom2 from `.};

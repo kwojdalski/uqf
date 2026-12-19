@@ -20,7 +20,7 @@
 /                          A null symbol is named by an empty FROM: side:buy=1,=0
 /                          Written like a -cast; a value the map does
 /                          not name refuses the run, before any write. Its undo
-/                          writes the symbols back, against the HDB's own sym file
+/                          writes the symbols back, against the domain the column was enumerated against
 /   -cast col:TYPE         the column's data cast, written by dbmaint to its
 /                          staging area and moved over the column.
 /                          A compressed column is written compressed as it was,
@@ -387,8 +387,23 @@ if[op~`map;
 
 / The values a -map column holds in one partition, as symbols.
 / @param f the column's file
-/ @return the symbols, read through the HDB's sym file
-map_symbols:{[f] sym `long$get f}
+/ @return the symbols, read through the domain the column is enumerated against (its enum's key), not always `sym`
+map_symbols:{[h;f] x:get f; (get ` sv h,key x) `long$x}[hdb]
+
+/ The undo of a -map for one partition: the longs back to symbols, enumerated against the domain
+/ the column had (the journal's), which a long column no longer names.
+/ @param m the long -> symbol dictionary
+/ @param h the HDB root
+/ @param dom the domain
+/ @param x the long column
+/ @return the enumerated column
+map_back:{[m;h;dom;x]
+    f:` sv h,dom;
+    d:get f;
+    @[`.;dom;:;d];
+    r:dom$m x;
+    if[count[d]<count value dom; f set value dom];
+    r}
 
 / ---------------------------------------------------------- where the table is
 
@@ -753,7 +768,7 @@ call_of:{[d;root;back]
       op~`attr; [a:$[back; `$entry_of[d][`attrs] (`$entry_of[d]`d)?c; new_value];
                  $[null a; (`rmAttr;(hdb;tbl;c;dt)); (`setAttr;(hdb;tbl;c;a;dt))]];
       op~`cast; (`fnCol;(hdb;tbl;c;cast_fn[$[back; source_shape[`types] source_shape[`cols]?c; cast_to]];dt));
-      (`fnCol;(hdb;tbl;c;$[back; {[m;x] m x}[map_to!map_from]; {[m;x] m sym `long$x}[map_from!map_to]];dt))]}
+      (`fnCol;(hdb;tbl;c;$[back; map_back[map_to!map_from;hdb;$[`domain in key e:entry_of d; `$e`domain; `sym]]; {[m;h;x] m (get ` sv h,key x) `long$x}[map_from!map_to;hdb]];dt))]}
 
 / Run a function over a root holding only one partition, as a symlink to it: dbmaint's
 / reorderCols and renameCol take every partition of a root and fail on one that lacks
@@ -796,7 +811,10 @@ if[not applying;
 / and attributes, so -undo can put them back. A resumed run adds each
 / partition it will change that the first run's journal does not name (one
 / written since), or -undo would leave it changed.
-entry:{[d] c:get in_dir[d;`.d]; `partition`dir`d`attrs!(partition_of d;1_string d;string c;string col_attr[d] each c)};
+entry:{[d] c:get in_dir[d;`.d];
+    e:`partition`dir`d`attrs!(partition_of d;1_string d;string c;string col_attr[d] each c);
+    / a -map's column is a long once mapped, so its undo needs the domain it was enumerated against
+    $[op~`map; e,(enlist `domain)!enlist string key get in_dir[d;target_col]; e]};
 if[not undoing;
     $[resumed;
         [new:todo where not (part_sym each todo) in journal_parts;
