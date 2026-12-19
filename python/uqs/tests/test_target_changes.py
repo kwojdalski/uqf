@@ -221,6 +221,27 @@ def test_a_declaration_the_environment_names_but_is_absent_is_refused(tmp_path, 
     assert uqs("target", "list").exit_code == 1
 
 
+def test_edit_and_revert_refuse_a_declaration_the_environment_names_but_is_absent(
+    tmp_path, monkeypatch, capfd
+):
+    absent = tmp_path / "gone" / "targets.toml"
+    monkeypatch.setenv(targets.DECLARATION_ENV, str(absent))
+    monkeypatch.setenv("EDITOR", "true")
+    for argv in (("target", "edit"), ("target", "revert", "last")):
+        r = uqs(*argv)
+        assert r.exit_code == 1 and "does not exist" in told(r, capfd), argv
+    assert not absent.exists() and not absent.parent.exists()
+
+
+def test_the_last_target_is_removed_under_an_explicit_targets_header(declared):
+    declared.write_text(
+        '[defaults]\nprofile = "essential"\n[targets]\n\n[targets.a1]\nssh = "a@b"\ndest = "/x"\n'
+    )
+    r = uqs("target", "remove", "a1", "--yes")
+    assert r.exit_code == 0, r.output
+    assert "a1" not in declared.read_text()
+
+
 def test_add_takes_a_label_value_with_a_space_as_set_does(declared):
     """#3396 CLIB3-13: `--label "owner=fx desk"` was refused as not key=value, while
     `target set NAME "labels.owner=fx desk"` wrote it."""
