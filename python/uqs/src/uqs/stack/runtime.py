@@ -141,16 +141,23 @@ def _seed_data_dir(paths: UqsPaths) -> None:
         elif not dest.is_dir():
             log.info("Seeding {} with the starter pack's sample {} data...", dest, name)
             partial = dest.with_name(f".{dest.name}.seeding")
-            shutil.rmtree(partial, ignore_errors=True)
+            if partial.exists():  # a seed cut short, read-only as copied: writable to remove
+                _owner_writable(partial)
+                shutil.rmtree(partial)
             shutil.copytree(paths.torqapphome / name, partial)
             # an installed runtime is read-only (deploy/runtime_install.py), and the
             # copy keeps its modes: the live HDB's sym and partitions must be writable
-            for p in (partial, *partial.rglob("*")):
-                if not p.is_symlink():
-                    p.chmod(p.stat().st_mode | stat.S_IWUSR)
+            _owner_writable(partial)
             partial.rename(dest)
     for sub in ("logs", "tplogs", "wdbhdb"):
         (paths.torqdata / sub).mkdir(parents=True, exist_ok=True)
+
+
+def _owner_writable(root: Path) -> None:
+    """`root` and everything under it writable by its owner (symlinks untouched)."""
+    for p in (root, *root.rglob("*")):
+        if not p.is_symlink():
+            p.chmod(p.stat().st_mode | stat.S_IWUSR)
 
 
 def write_setenv(

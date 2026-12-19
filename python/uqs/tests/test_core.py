@@ -703,8 +703,12 @@ def test_a_data_dir_seeded_from_a_read_only_runtime_is_writable(fake_paths: UqsP
     (sample / "sym").write_text("sample")
     for p in (*sample.rglob("*"), sample):
         p.chmod(p.stat().st_mode & ~0o222)
+    # a seed cut short left a copy as read-only as the runtime it came from
+    leftover = fake_paths.hdb_dir.with_name(f".{fake_paths.hdb_dir.name}.seeding")
+    shutil.copytree(sample, leftover)
     try:
         runtime._seed_data_dir(fake_paths)
+        assert not leftover.exists()
     finally:
         for p in (sample, *sample.rglob("*")):
             p.chmod(p.stat().st_mode | 0o200)
