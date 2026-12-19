@@ -523,9 +523,7 @@ function BackfillView() {
                       ? "Dry run · rehearsed, nothing written"
                       : (worker.state === "idle" ||
                             worker.state === "completed") &&
-                          !!worker.clipped_to &&
-                          Date.parse(worker.clipped_to) <
-                            Date.parse(worker.range_to)
+                          worker.uncovered
                         ? `Incomplete · stopped at ${worker.clipped_to} (source not complete, or max_duration reached), the rest of the range is not covered`
                         : worker.state === "idle"
                           ? "Success · no work"
