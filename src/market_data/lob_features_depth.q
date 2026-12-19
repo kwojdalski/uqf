@@ -251,7 +251,7 @@
 .qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`depth_size;`state;`time`bid_prices`bid_sizes`ask_prices`ask_sizes`ladder;`levels`book_side!(5;`both);1;0.5;`size);
 .qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`depth_within_bps;`state;`time`mid`bid_prices`bid_sizes`ask_prices`ask_sizes`ladder;`bps`book_side!(10f;`both);1;0.5;`size);
 .qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`levels_quoted;`state;`time`bid_prices`bid_sizes`ask_prices`ask_sizes`ladder;enlist[`book_side]!enlist `both;1;0.5;`count);
-.qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`unfillable_share;`window;`time`bid_prices`bid_sizes`ask_prices`ask_sizes`ladder;`size`book_side!(1e6;`both);1;0f;`share);
+.qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`unfillable_share;`window;`time`bid`ask`bid_prices`bid_sizes`ask_prices`ask_sizes`ladder;`size`book_side!(1e6;`both);1;0f;`share);
 .qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`size_at_cost;`state;`time`mid`bid_prices`bid_sizes`ask_prices`ask_sizes`ladder;`bps`direction!(2f;`buy);1;0.5;`size);
 .qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`obi_l1;`state;`time`bid_prices`bid_sizes`ask_prices`ask_sizes`ladder;()!();1;0.5;`ratio);
 .qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`obi;`state;`time`bid_prices`bid_sizes`ask_prices`ask_sizes`ladder;enlist[`levels]!enlist 5;1;0.5;`ratio);
