@@ -8,9 +8,10 @@ python/uqs/tests/test_status_rules.py holds equal to these. A leaf: it imports n
   - a timestamp is compared to the nanosecond: a q file carries nine digits, and `datetime` cuts
     them to six, so two instants 400 ns apart read as one (S16);
   - a run `idle`/`completed` whose plan was clipped short of range_to left the tail uncovered,
-    unless the clip is the live edge: the start of the day range_to is in, for a run that ended
-    within two days of it. The source is never complete for the day it is still writing, so an
-    HDB-writing worker is always clipped there and a scheduled `--last` run would otherwise end
+    unless the clip is the live edge: the start of the stack's day (its calendar's, not UTC's)
+    within a day of range_to, for a run that ended within a day of it. The source is never complete
+    for the day it is still writing, so an HDB-writing worker is always clipped there and a
+    scheduled `--last` run would otherwise end
     failing every day (#3501, S10).
 """
 
@@ -20,7 +21,8 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-_DAY = 86_400 * 10**9
+_HOUR = 3_600 * 10**9
+_DAY = 24 * _HOUR
 
 
 def nanoseconds(text: str) -> int:
@@ -38,8 +40,10 @@ def uncovered(clipped_to: str, range_to: str, updated_at: str) -> bool:
     edge, end = nanoseconds(clipped_to), nanoseconds(range_to)
     if edge >= end:
         return False
-    day = end - end % _DAY
-    return not (edge == day and nanoseconds(updated_at) < day + 2 * _DAY)
+    # the live edge is the start of the stack's current day, whatever its calendar rolls at: no more
+    # than a day behind range_to, and the run ended within a day (and an hour) of it
+    ran = nanoseconds(updated_at) - edge
+    return not (end - edge <= _DAY and 0 <= ran < _DAY + _HOUR)
 
 
 def unreadable(path: Path) -> str:

@@ -227,6 +227,17 @@ def test_a_general_list_declaration_does_not_pass_a_typed_column_uncast(hdb, q_b
     assert _snapshot(live) == before
 
 
+def test_a_general_list_declaration_does_not_block_a_column_it_is_not_migrating(hdb, q_binary):
+    """H8 guards the column being renamed or cast: `sym:()` over a symbol column left alone (an id
+    column a fill has yet to convert) is carried as it is, so another column's change goes on."""
+    (hdb.torqapphome / "database.q").write_text(
+        "trade:([] time:`timestamp$(); sym:(); price:`float$())\n"
+    )
+    hdb_migrate.migrate(
+        hdb, "trade", DAY, {"px": "price"}, {"price"}, apply=True
+    )  # sym was refused
+
+
 def test_a_lossy_cast_is_refused_before_the_exchange(hdb, q_binary):
     live = hdb.hdb_dir / "2026.01.01" / "trade"
     rewrite = live.parents[2] / "rewrite.q"
