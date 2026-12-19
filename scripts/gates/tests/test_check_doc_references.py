@@ -294,3 +294,25 @@ def test_a_family_written_with_a_wildcard_exists_when_something_is_named_so(scan
 def test_a_family_nothing_is_named_after_is_still_reported(scan):
     problems, _ = scan("the calls `.qf.px.zz_nothing_*` do not exist\n")
     assert len(problems) == 1 and "zz_nothing_" in problems[0]
+
+
+def test_a_call_over_several_lines_in_a_code_block_is_counted(scan):
+    """GATEMUT G23."""
+    problems, _ = scan(
+        "```q\n.qetl.coverage.claims[`ds;\n  2026.01.01;\n  1;\n  .z.p;\n  `extra]\n```\n"
+    )
+    assert len(problems) == 1 and "shown with 5 argument(s) but takes 4" in problems[0]
+
+
+def test_a_stale_name_in_contributing_a_frontend_readme_or_a_bundle_readme_is_found(tmp_path):
+    """GATEMUT G24."""
+    (tmp_path / "src").symlink_to(REPO / "src")
+    surface = tmp_path / cdr.SURFACE
+    surface.parent.mkdir(parents=True)
+    surface.symlink_to(REPO / cdr.SURFACE)
+    for rel in ("CONTRIBUTING.md", "python/uqf_frontend/README.md", "sidecars/lob/README.md"):
+        f = tmp_path / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("see `.qetl.coverage.stage_coverage`\n")
+    problems, _ = cdr.check(tmp_path)
+    assert len(problems) == 3, problems
