@@ -81,12 +81,13 @@
 / a query with no path, where .Q.hap leaves the query in the host (#3404).
 / @param url the URL, a string
 / @return the four strings
-/ @throws error when the URL has no scheme (KDB-X's .Q.hap signals 'domain)
+/ @throws error when the URL has no scheme (KDB-X's .Q.hap signals 'domain); the message
+/   never quotes the URL, which may be a credential (alert_sink's is)
 / @eg .qetl.webhook.split_url "http://u:p@hook.invalid:8080/a/b"  ->  ("http://";"u:p";"hook.invalid:8080";"/a/b")
 / @eg .qetl.webhook.split_url "http://hook.invalid?token=x"  ->  ("http://";"";"hook.invalid";"/?token=x")
 .qetl.webhook.split_url:{[url]
     i:first url ss "://";
-    if[null i; '"webhook: ",url," has no scheme - write http:// or https://"];
+    if[null i; '"webhook: the URL has no scheme - write http:// or https://"];
     rest:(i+3)_url;
     auth:(min rest?"/?#")#rest;
     path:(count auth)_rest;
@@ -111,6 +112,11 @@
 .qetl.webhook.wire_parts:{[u]
     path:(u[3]?"#")#u 3;
     ($[count path; path; "/"]; .h.uh u 1)}
+
+/ The most of a response curl writes and exchange reads back. A webhook answers
+/ with a status and a few lines; an endpoint answering with a huge body was read
+/ whole into the process's heap.
+.qetl.webhook.max_response_bytes:1048576
 
 / The default bound on one delivery, in milliseconds: connect and answer.
 .qetl.webhook.default_timeout_ms:10000
@@ -152,7 +158,8 @@
      "data-binary = ",.qetl.webhook.quoted "@",body;
      "output = ",.qetl.webhook.quoted out;
      "connect-timeout = ",s;
-     "max-time = ",s),{[q;x] "header = ",q x}[.qetl.webhook.quoted] each h}
+     "max-time = ",s;
+     "max-filesize = ",string .qetl.webhook.max_response_bytes),{[q;x] "header = ",q x}[.qetl.webhook.quoted] each h}
 
 / What one curl run comes to: the raw response, or the refusal it is.
 / @param code curl's exit status
@@ -166,6 +173,8 @@
 .qetl.webhook.outcome:{[code;raw;err;host;ms]
     if[28=code;
         '"webhook: ",host," gave no answer within ",string[ms]," ms (UQF_WEBHOOK_TIMEOUT_MS) - delivery abandoned"];
+    if[63=code;
+        '"webhook: ",host," answered more than ",string[.qetl.webhook.max_response_bytes]," bytes - delivery abandoned"];
     if[not 0=code;
         '"webhook: delivery to ",host," failed (curl exit ",string[code],")",$[count err; ": ",err; ""]];
     raw}
@@ -206,7 +215,8 @@
     (hsym `$f`cfg) 0: .qetl.webhook.curl_config[url;auth;f`body;f`out;ms];
     sw:.qetl.job.bounded.state.shell_word;
     r:.qetl.webhook.run "curl -q -sS -i --http1.1 -K ",sw[f`cfg]," 2>",sw[f`err],"; echo $?";
-    rd:{[p] $[()~key hsym `$p; ""; "c"$read1 hsym `$p]};
+    / bounded as well as curl's max-filesize, which an older curl applies only to a declared length
+    rd:{[p] h:hsym `$p; $[()~key h; ""; "c"$read1 (h;0;.qetl.webhook.max_response_bytes&hcount h)]};
     err:{[t] $[count t; first "\n" vs t; t]} rd f`err;
     (1b;.qetl.webhook.outcome["J"$last r;rd f`out;err;host;ms])}
 
