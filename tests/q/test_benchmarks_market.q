@@ -186,6 +186,27 @@
     .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;enlist[`trades]!enlist tape;p];enlist 1.125;"the last bucket with prints"];
     .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;enlist[`trades]!enlist -1_tape;p];enlist 1.12;"a partial bucket reads what has traded"]};
 
+/ A print larger than a bucket leaves the buckets after it empty: a later trade reads the last bucket that has prints, not null.
+.qt.qf.exec.benchmarks_market.test_bucket_vwap_after_a_print_larger_than_a_bucket_reads_the_last_bucket_with_prints:{[t]
+    tape:.qt.qf.exec.benchmarks.tape[0 1;1.0 2.0;1 10f];
+    judged:.qt.qf.exec.benchmarks.trade[5;2f;1f;1];
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;enlist[`trades]!enlist tape;enlist[`bucket]!enlist 4f];enlist (1f+20f)%11f;"the last bucket with prints: (1*1+10*2)/11"];
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;enlist[`trades]!enlist tape;enlist[`bucket]!enlist 1f];enlist 2f;"a bucket of 1: the 10-lot's own bucket"]};
+
+/ A reference book whose mid is 0 is no price (mid_at_trade nulls it): fixing and next_open read null, not 0.
+.qt.qf.exec.benchmarks_market.test_a_zero_mid_is_no_fixing_and_no_next_open:{[t]
+    bk:.qt.qf.exec.benchmarks.book[0 2;0 1.1];
+    tt:.qt.qf.exec.benchmarks.trade[2;1.1;1e6;1];
+    .qunit.assertEquals[.qf.exec.bench_fixing[tt;enlist[`book]!enlist bk;enlist[`fixing]!enlist 0D10:00:01];enlist 0n;"a fixing at a zero mid"];
+    nxt:.qt.qf.exec.benchmarks.book[50400 50430;0 1.1];
+    .qunit.assertEquals[.qf.exec.bench_next_open[tt;enlist[`book]!enlist nxt;enlist[`source]!enlist `mid];enlist 1.1;"a zero mid is passed over, not the open"]};
+
+/ A trade with no time has no place on the volume clock: null, not the first bucket's VWAP.
+.qt.qf.exec.benchmarks_market.test_bucket_vwap_of_a_trade_with_no_time_is_null:{[t]
+    tape:.qt.qf.exec.benchmarks.tape[0 1 2 3;1 2 3 4f;4#1f];
+    judged:update time:0Np from .qt.qf.exec.benchmarks.trade[2;1.1;1f;1];
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;enlist[`trades]!enlist tape;enlist[`bucket]!enlist 2f];enlist 0n;"null time, null benchmark"]};
+
 / #3401 QUANT3-14: a timespan vector passed the type check and then threw a
 / bare 'type, where an atom outside the range is refused by name.
 .qt.qf.exec.benchmarks_market.test_a_timespan_vector_param_is_refused_by_name:{[t]

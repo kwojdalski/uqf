@@ -210,3 +210,9 @@
     .qunit.assertTrue[null first .qf.exec.bench_pretrade_cost[fill_rows;book,enlist[`trades]!enlist ([] time:.qt.qf.exec.benchmarks.at 1 2; sym:2#`EURUSD; size:4e7 6e7);p];"only later prints: no volume known"];
     / the session is the placement's: yesterday's prints are not today's volume
     .qunit.assertTrue[null first .qf.exec.bench_pretrade_cost[fill_rows;book,enlist[`trades]!enlist ([] time:enlist (.qt.qf.exec.benchmarks.at 0)-1D; sym:enlist `EURUSD; size:enlist 1e8);p];"a print of the session before"]};
+
+/ A zero mid at the placement is no mid (mid_at_trade nulls it): the drift is null, not -10000 bps.
+.qt.qf.exec.benchmarks_fill.test_queue_drift_with_a_zero_mid_at_placement_is_null:{[t]
+    bk:.qt.qf.exec.benchmarks.book[0 2;0 1.1];
+    t:update level:`fill, placed_time:.qt.qf.exec.benchmarks.at 0, liquidity:`passive from .qt.qf.exec.benchmarks.trade[2;1.1;1e6;1];
+    .qunit.assertEquals[.qf.exec.bench_queue_drift[t;enlist[`book]!enlist bk;::];enlist 0n;"no mid at placement, no drift"]};

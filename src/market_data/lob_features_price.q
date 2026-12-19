@@ -68,7 +68,9 @@
 / @private
 .qf.mkt.lob_cost_from_mid:{[w;direction;size]
     mid:w`mid;
-    $[direction=`buy; 1e4*((.qf.mkt.lob_vwap[w;`ask;size])-mid)%mid; 1e4*(mid-.qf.mkt.lob_vwap[w;`bid;size])%mid]};
+    cost:$[direction=`buy; 1e4*((.qf.mkt.lob_vwap[w;`ask;size])-mid)%mid; 1e4*(mid-.qf.mkt.lob_vwap[w;`bid;size])%mid];
+    / a crossed book's mid is no fair price to cost from (its cost came out negative and was averaged in, #3340)
+    ?[(w`bid)>w`ask; 0n; cost]};
 
 / Private: sweep_cost_bps per book.
 / @param w the window
@@ -81,7 +83,7 @@
     .qf.mkt.lob_cost_from_mid[w;direction;size]};
 
 / The one-way cost of a clip from the mid: buy 1e4*(VWAP_ask(size)-mid)/mid, sell
-/ 1e4*(mid-VWAP_bid(size))/mid; null when the side cannot fill size.
+/ 1e4*(mid-VWAP_bid(size))/mid; null when the side cannot fill size or the book is crossed.
 / @param w the window
 / @param p size (1e6), direction (buy or sell, buy), agg (twa), start, end, max_age
 / @return one float (bps)
@@ -141,6 +143,8 @@
     if[(0=count at_start) or 0=count at_end; :0n];
     / the opening book must be fresh at start: a day-old book is no mid to measure from (#3538)
     if[(q[`start]-t last at_start)>q`max_age; :0n];
+    / and the closing book, whose mid is the end of the move: mid_last is null when it is stale, so is the move
+    if[(q[`end]-t last at_end)>q`max_age; :0n];
     .qf.mkt.lob_finish[`mid_return_bps;1e4*log (m last at_end)%m last at_start]};
 
 / ---- shape and impact ----

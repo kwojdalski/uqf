@@ -78,3 +78,9 @@
     vals:.qt.qf.util.render.floats[];
     want:raze {(.qf.util.full x;.qetl.log.value1 x)} each vals;
     .qunit.assertEquals[out;want;"a peach thread's text is the main thread's, for the library and for the log layer"]};
+
+.qt.qf.util.render.test_a_denormal_float_reads_back_as_the_same_float:{[t]
+    xs:"F"$("5e-324";"1e-310";"-1e-320";"2.5e-315");
+    .qunit.assertEquals[.qf.util.float_text each xs;("5e-324";"1e-310";"-1e-320";"2.5e-315");"shortest text, not 0"];
+    .qunit.assertEquals[(0x0 vs/:"F"$.qf.util.float_text each xs);0x0 vs/:xs;"the same bits"];
+    .qunit.assertEquals[.qf.util.float_text 0f;"0";"zero stays zero"]};

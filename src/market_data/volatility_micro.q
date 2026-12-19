@@ -52,7 +52,7 @@
 
 / Quoted spread: the mean top-of-book spread in basis points of the mid, over the window's books. Formula:
 / mean_t 10^4 (ask0_t - bid0_t) / mid_t, by microstructure.q's spread_bps; a row without a price at the touch is left
-/ out, and so is a crossed one (bid above ask): its negative spread is a bad book, and averaged in it pulled the mean
+/ out, and so is a withdrawn one (size 0 at the touch, when the book carries sizes) and a crossed one (bid above ask): its negative spread is a bad book, and averaged in it pulled the mean
 / below every real spread (#3200). A locked book (spread 0) counts.
 / @param w a book with bid_prices and ask_prices
 / @param p (::)
@@ -68,7 +68,10 @@
 / @return a float vector
 / @private
 .qf.mkt.vol_uncrossed_spreads:{[w]
-    s:.qf.mkt.vol_present .qf.mkt.spread_bps[w`bid_prices;w`ask_prices];
+    s:.qf.mkt.spread_bps[w`bid_prices;w`ask_prices];
+    / a withdrawn touch (size 0, #1210) is no quote: vol_book's own mid and bid/ask are null there, so is its spread
+    if[all `bid_sizes`ask_sizes in cols w; ts:.qf.mkt.top_sides w; s:?[(not null ts`bid) and not null ts`ask;s;0n]];
+    s:.qf.mkt.vol_present s;
     s where s>=0f};
 
 / Spread volatility: the sample standard deviation of the quoted spread across the window's books, in basis points -
@@ -139,10 +142,12 @@
 / Cont-Kukanov-Stoikov flow of microstructure.q's ofi (the first book has no predecessor and is left out).
 / @param w a book with time and the four depth ladders
 / @param p (::)
-/ @return one float (size squared), null with fewer than two OFI values
+/ @return one float (size squared), null with fewer than two OFI values or books that hold no level at all
 / @eg .qf.mkt.vol_ofi_var[([] time:2026.09.17D10:00:00+1000000000*til 3;bid_prices:3#enlist enlist 99.5;bid_sizes:(enlist 10f;enlist 12f;enlist 9f);ask_prices:3#enlist enlist 100.5;ask_sizes:3#enlist enlist 10f);::]  -> 12.5
 .qf.mkt.vol_ofi_var:{[w;p]
     if[.qf.mkt.vol_skip[`ofi_var;w;p]; :0n];
+    / books with no level at all measure nothing: ofi reads two absent snapshots as a flow of zero, which is not a variance of zero
+    if[not any 0<(count each w`bid_prices)|count each w`ask_prices; :.qf.mkt.vol_finish[`ofi_var;0n]];
     flow:.qf.mkt.vol_present .qf.mkt.ofi[.qf.mkt.vol_as_quotes w;`vol];
     .qf.mkt.vol_finish[`ofi_var;$[2>count flow; 0n; svar flow]]};
 
