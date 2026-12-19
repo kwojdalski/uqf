@@ -316,11 +316,21 @@ _RENDERED_HEADER = """\
 """
 
 
-def render(policy: AccessPolicy) -> str:
-    """*policy* as the Casbin CSV `parse` reads back."""
+def _leading_comments(text: str) -> str:
+    """The comment (and blank) lines a policy file opens with, verbatim."""
+    out = []
+    for raw in text.splitlines(keepends=True):
+        if raw.strip() and not raw.lstrip().startswith("#"):
+            break
+        out.append(raw)
+    return "".join(out)
+
+
+def render(policy: AccessPolicy, header: str = _RENDERED_HEADER) -> str:
+    """*policy* as the Casbin CSV `parse` reads back, under *header*."""
     lines = [f"p, {g.subject}, {g.feature}, {g.action}" for g in policy.grants]
     lines += [f"g, {m.member}, {m.group}" for m in policy.memberships]
-    return _RENDERED_HEADER + "\n".join(lines) + "\n"
+    return header + "\n".join(lines) + "\n"
 
 
 def _resource(name: str) -> str:
@@ -547,12 +557,13 @@ class PolicyStore:
 
     def unkept_comments(self) -> list[int]:
         """The line numbers of comments in the policy file that `replace`
-        would delete: it rewrites the file from the rules (`render`), keeping
-        only its own header. Empty when the file has none, or the store has no file."""
+        would delete: it keeps the comment block the file opens with and
+        rewrites the rest from the rules, so only a comment after the first
+        rule is lost. Empty when the file has none, or the store has no file."""
         if self.path is None:
             return []
         text = self.path.read_text(encoding="utf-8")
-        skip = len(_RENDERED_HEADER.splitlines()) if text.startswith(_RENDERED_HEADER) else 0
+        skip = len(_leading_comments(text).splitlines())
         return [
             n
             for n, raw in enumerate(text.splitlines(), start=1)
@@ -571,7 +582,8 @@ class PolicyStore:
         after = validate(policy)
         with self._lock:
             before = self._loaded.policy
-            write_atomically(self.path, render(after))
+            head = _leading_comments(self.path.read_text(encoding="utf-8"))
+            write_atomically(self.path, render(after, head if head.strip() else _RENDERED_HEADER))
             self._loaded = Loaded(after, enforcer(after), self._stamp(self.path))
             self.last_error = None
         return before, after

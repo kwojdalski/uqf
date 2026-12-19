@@ -1513,8 +1513,8 @@ def history_diff(request):
         # `./shared/config/a` name the file `shared/config/a` was written as.
         try:
             only = "/".join(upload_parts(only))
-        except Refusal:
-            raise Refusal("bad_request", "a push only writes below shared/config") from None
+        except Refusal as exc:
+            raise Refusal("bad_request", exc.detail) from None
     pfd = _push_dir(request.get("root"), push_id)
     files = []
     budget = DIFF_ANSWER_CAP
@@ -1695,7 +1695,8 @@ def restore(request):
         with held:
             os.close(_push_dir(root, source_id))
             source = _read_manifest(spfd)
-            if not dry_run and not source.get("closed"):
+            # Planned or restored alike: a plan the UI offers must be one it can run.
+            if not source.get("closed"):
                 raise Refusal("refused", f"push {source_id} is still open - close it first")
             plan = _plan(root, source)
             answer = {"protocol": PROTOCOL, "ok": True, "restores": source_id,

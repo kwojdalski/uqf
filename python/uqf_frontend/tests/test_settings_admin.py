@@ -500,9 +500,23 @@ def test_the_browser_fixture_holds_the_current_schemas():
 
 def test_a_policy_file_with_comments_is_refused_not_stripped_of_them(tmp_path):
     """The 2026-12-19 sweep: a rewrite from the rules alone deleted the operator's comments."""
-    (tmp_path / "policy.csv").write_text("# break-glass: keep ops-oncall admin\n" + POLICY)
+    (tmp_path / "policy.csv").write_text(POLICY + "# break-glass: keep ops-oncall admin\n")
     c = _client(_settings(tmp_path))
     seen = _current(c)
     resp = _put_access(c, _with(seen["access"], subject="bob", feature="desk", action="*"))
     assert resp.status_code == 409 and "comments" in resp.json()["detail"], resp.text
     assert "break-glass" in (tmp_path / "policy.csv").read_text()
+
+
+def test_a_copy_of_the_shipped_policy_template_is_savable_and_keeps_its_comments(tmp_path):
+    """The template's 17 comment lines open the file: they are kept verbatim, not refused."""
+    from uqf_frontend import access
+
+    template = (Path(access.__file__).parent / "policy" / "default_policy.csv").read_text()
+    (tmp_path / "policy.csv").write_text(template)
+    c = _client(_settings(tmp_path))
+    seen = _current(c)
+    resp = _put_access(c, _with(seen["access"], subject="bob", feature="desk", action="*"))
+    assert resp.status_code == 200, resp.text
+    written = (tmp_path / "policy.csv").read_text()
+    assert written.startswith(template.split("p, *")[0]) and "bob" in written

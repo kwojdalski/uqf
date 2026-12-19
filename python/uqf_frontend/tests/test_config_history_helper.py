@@ -244,6 +244,7 @@ def test_an_interrupted_upload_is_pending_and_show_tells_what_landed(root, monke
     }
     assert (root / "shared/config/kept").read_bytes() == b"before"
     # the restore undoes what landed, and leaves what did not alone
+    _ask(root, "push_close", push_id=push_id)  # a plan needs a closed push
     plan = _ask(root, "restore", restores=push_id, dry_run=True)["plan"]
     assert {p["path"]: p["step"] for p in plan} == {
         "shared/config/landed": "delete",
@@ -739,6 +740,7 @@ def test_a_restore_deletes_only_a_regular_file(root):
     _put(root, push_id, "shared/config/a", b"1")
     (root / "shared/config/a").unlink()
     (root / "shared/config/a").mkdir()
+    _ask(root, "push_close", push_id=push_id)  # a plan needs a closed push
     plan = _ask(root, "restore", restores=push_id, dry_run=True)["plan"]
     assert plan[0]["step"] == "conflict" and "not a regular file" in plan[0]["error"]
     assert _restore(root, push_id)["error"] == "conflict"
@@ -836,4 +838,21 @@ def test_an_upload_is_held_to_the_push_directory_count_and_bytes(root):
 def test_a_diff_path_outside_shared_config_is_a_diffs_refusal(root):
     push_id = _open(root)
     answer = _ask(root, "history_diff", push_id=push_id, path="releases/x")
-    assert answer["error"] == "bad_request" and "only writes below" in answer["detail"]
+    assert answer["error"] == "bad_request" and "below shared/config/" in answer["detail"]
+
+
+def test_a_diff_path_refusal_gives_its_real_reason(root):
+    push_id = _open(root)
+    for path, text in (
+        ("shared/config/../x", "'..'"),
+        ("shared/config/" + "d/" * 40 + "f", "directories"),
+    ):
+        answer = _ask(root, "history_diff", push_id=push_id, path=path)
+        assert answer["error"] == "bad_request" and text in answer["detail"], answer
+
+
+def test_a_still_open_push_is_refused_at_the_plan_too(root):
+    push_id = _open(root)
+    _put(root, push_id, "shared/config/a.csv", b"a")
+    answer = _ask(root, "restore", restores=push_id, dry_run=True)
+    assert answer["error"] == "refused" and "still open" in answer["detail"]
