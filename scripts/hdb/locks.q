@@ -21,7 +21,21 @@ if[not `hdb in key opts; die "name the HDB: -hdb DIR"];
 root_text:" " sv opts`hdb;
 root:hsym `$root_text;
 if[not 11h=type key root; die root_text," is not a directory"];
-{[f] system "l ",f} each script_dir,/:("../../src/etl/core/backfill_state.q";"../../src/etl/core/io_hdb.q";"../../src/etl/core/io_hdb_staging.q";"../../src/etl/core/io_hdb_claims.q");
+/ Load a q file. `\l` refuses a path holding a space ('nyi on KDB-X), even a
+/ relative one, so q changes into the file's directory, loads it by name and
+/ changes back (OPSSCR-3); only a file whose own name holds a space is refused.
+/ @param f the file, a path string
+load_file:{[f]
+    i:last where "/"=f;
+    if[null i; :system "l ",f];
+    if[" " in name:(1+i)_f; '"cannot load ",f,": q's \\l refuses a file name holding a space"];
+    here:system "cd";
+    system "cd ",$[i=0; "/"; i#f];
+    r:@[{[n] system "l ",n; ""};name;{[e] e}];
+    system "cd ",here;
+    if[count r; 'r];}
+
+{[f] load_file f} each script_dir,/:("../../src/etl/core/backfill_state.q";"../../src/etl/core/io_hdb.q";"../../src/etl/core/io_hdb_staging.q";"../../src/etl/core/io_hdb_claims.q");
 
 / (kind;path) of every entry present, in the order a holder takes them
 reg:.qetl.io.hdb_claims root;

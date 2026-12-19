@@ -444,6 +444,9 @@ if[(op~`rename) and not undoing or resumed;
     / and a renamed column would then be one no other path accepts (#3305)
     if[not (first[string new_value] in .Q.a) and all string[new_value] in .Q.a,.Q.n,"_";
         refuse string[new_value]," is not lower_snake_case: a column starts with a letter and holds only lower-case letters, digits and underscores"];
+    / q's own words (.Q.res, the .q context and the select words by and from; the set uqs.model.qnames.Q_WORDS holds): dbmaint's ENAME lets `by` and `from` through,
+    / and a column of that name is one q-sql cannot write
+    if[new_value in (key `.q),.Q.res,`by`from; refuse string[new_value]," is a q keyword: a column of that name cannot be named in a query"];
     / dbmaint lets `i` through; q's own row-number column, it shadows the stored one in a select
     if[new_value~`i; refuse "i is q's row-number column: queries would read the row numbers, not the column"];
     / a partition name is the column q adds to every partitioned table: a stored

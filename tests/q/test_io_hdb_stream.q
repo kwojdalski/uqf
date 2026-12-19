@@ -64,6 +64,15 @@
     .qunit.assertEquals[()~key hsym `$.qetl.io.staged[r;`new;d;`market_data];1b;"the staging is gone"];
     .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and so is the claim"]};
 
+/ a null sym sorts first, so a chunk of it opens a stream and p# holds
+.qt.qetl.io.stream.test_a_null_sym_chunk_comes_first:{[t]
+    id:.qetl.io.stream_open[.qt.qetl.io.stream.root;`market_data;.qt.qetl.io.stream.day];
+    .qetl.io.stream_append[id;.qt.qetl.io.stream.chunk[`;2]];
+    .qetl.io.stream_append[id;.qt.qetl.io.stream.chunk[`AAA;2]];
+    .qunit.assertThrows[.qetl.io.stream_append[id;];.qt.qetl.io.stream.chunk[`;1];"*ascending order*";"the null sym again is out of order"];
+    .qunit.assertEquals[.qetl.io.stream_commit id;8;"both chunks are kept"];
+    .qunit.assertEquals[(.qt.qetl.io.stream.read[])`sym;(4#`),4#`AAA;"null first"]};
+
 / the table's claim is kept from open to commit: another holder is refused meanwhile, and admitted after
 .qt.qetl.io.stream.test_the_claim_blocks_a_concurrent_writer_until_commit:{[t]
     r:.qt.qetl.io.stream.root; d:.qt.qetl.io.stream.day;
