@@ -140,16 +140,18 @@
 
 / Private: an integral or temporal atom or vector as text that both interpreters
 / spell alike: an infinity is 0W or -0W (0w or -0w for a datetime, which is a float),
-/ as KDB-X's `string` writes it, a null is empty, and every other value is its
+/ as KDB-X's `string` writes it, a null is empty (a null GUID the zero GUID), and every other value is its
 / `string`. A vector's items are joined by commas.
 / @private
 .qetl.snapshot.spell:{[v]
     t:abs type v;
     s:string (),v;
+    put:{[s;b;r] @[s;where b;:;(sum b)#enlist r]};
+    / `string 0Ng is the zero GUID on KDB-X and empty on PeachQ: spelled out, as KDB-X writes it.
+    if[2h=t; s:put[s;null (),v;"00000000-0000-0000-0000-000000000000"]];
     if[t in 15h,key .qetl.snapshot.infinity;
         w:$[15h=t; 0w; .qetl.snapshot.infinity t];
         hi:$[15h=t; "0w"; "0W"];
-        put:{[s;b;r] @[s;where b;:;(sum b)#enlist r]};
         s:put[put[s;((),v)=w;hi];((),v)=neg w;"-",hi]];
     $[0>type v; first s; "," sv s]}
 

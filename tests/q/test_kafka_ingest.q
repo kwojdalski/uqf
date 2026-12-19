@@ -147,7 +147,8 @@
     .qunit.assertThrows[f;"{\"px\":null,\"sym\":\"A\"}";"px: expected a number";"a null is not a number"];
     .qunit.assertThrows[f;"{\"px\":\"1.5\",\"sym\":\"A\"}";"px: expected a number";"a string is not a number: no silent cast"];
     .qunit.assertThrows[f;"{\"px\":1.5,\"sym\":\"\"}";"sym: expected a non-empty string";"an empty symbol"];
-    .qunit.assertThrows[f;"{\"px\":1.5,\"sym\":3}";"sym: expected a non-empty string";"a number is not a symbol"]};
+    .qunit.assertThrows[f;"{\"px\":1.5,\"sym\":3}";"sym: expected a non-empty string";"a number is not a symbol"];
+    .qunit.assertThrows[f;"{\"px\":1.5,\"sym\":null}";"sym: expected a non-empty string";"a JSON null is not a symbol: the named refusal, not a bare type"]};
 
 .qt.qetl.kafka.test_a_long_past_two_to_the_fifty_third_is_refused_but_exact_as_a_string:{[t]
     / JSON numbers are floats: 2^53+1 reads back as 2^53, so a larger integer

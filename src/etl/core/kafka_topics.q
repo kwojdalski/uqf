@@ -141,10 +141,10 @@
             if[not null n; :n]];
         'who,"expected a whole number"];
     if[t="s";
-        if[(10h=type v) and 0<count trim v;
-            / a symbol ends at a NUL: "EUR\u0000USD" would be `EUR, silently
+        / `and` would trim a JSON null: type on KDB-X; a symbol ends at a NUL: "EUR\u0000USD" would be `EUR, silently
+        if[10h=type v; if[0<count trim v;
             if["\000" in v; 'who,"a string holding a NUL character cannot be a symbol"];
-            :.qetl.coerce.to_symbol_cased v];
+            :.qetl.coerce.to_symbol_cased v]];
         'who,"expected a non-empty string"];
     if[t="p";
         if[10h=type v;
