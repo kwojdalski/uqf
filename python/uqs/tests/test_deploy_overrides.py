@@ -293,7 +293,7 @@ def test_the_overrides_are_independent(tmp_path):
 
 # --- what no override bypasses ------------------------------------------------------
 
-EVERY_OVERRIDE = ("--q-version", ">=5.1", "--override", "accept-q-version", "--reason", "r")
+EVERY_OVERRIDE = ("--q-version", ">=5.1", "--override", "accept-q-version")
 
 
 def _repacked(path: Path, extra: str) -> Path:

@@ -33,6 +33,7 @@ from uqs.paths import (
     TEST_DIR,
     TRANSFORM_DIR,
     UqsError,
+    UqsUsageError,
 )
 from uqs.scaffold import poll as poll_steps
 from uqs.scaffold.catalog import catalog_actions
@@ -216,7 +217,7 @@ def streaming_job(
     is_feed = not subscribe_to
     fields = poll_steps.cursor_fields(cursor)
     if fields and not poll:
-        raise UqsError("--cursor-fields shapes a polling feed's cursor - add --poll")
+        raise UqsUsageError("--cursor-fields shapes a polling feed's cursor - add --poll")
     if poll and not is_feed:
         raise UqsError(
             f"--poll is for a feed, and {name} subscribes to {', '.join(subscribe_to)}: the plant "

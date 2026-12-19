@@ -7,7 +7,7 @@ from __future__ import annotations
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import overrides as override_files
-from uqs.stack import procs
+from uqs.stack import procs, site_fields
 from uqs.stack.env import build_env
 from uqs.stack.procs import _write_overrides, list_process_names, unknown_processes
 
@@ -48,6 +48,8 @@ def _checked(
         # a stale override of a process since removed can still be taken out
         if not have and procname not in list_process_names(paths):
             raise unknown_processes(procname)
+        for field in missing:  # a name that is no column is a wrong command line
+            site_fields.refuse_unknown_field(field, "unknown process.csv field", usage=True)
         raise UqsError(_no_override(paths, procname, key, have, missing))
     _refuse_restored_clash(paths, key, have, fields)
     return overrides, key, have

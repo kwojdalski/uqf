@@ -32,7 +32,7 @@ from uqs.cli.common.shared import (
     console,
     log,
 )
-from uqs.paths import UqsError
+from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import process_unset, site_fields, table_export
 from uqs.stack import procs as stack_procs
 
@@ -172,7 +172,7 @@ def _pairs(words: list[str]) -> list[tuple[str, str]]:
     for word in words:
         field, sep, value = word.partition("=")
         if not sep or not field:
-            _die(UqsError(f"{word!r} is not FIELD=VALUE"))
+            _die(UqsUsageError(f"{word!r} is not FIELD=VALUE"))
         if any(field == seen for seen, _ in out):  # as `uqs target set` refuses a key twice
             _die(UqsError(f"{field} is given twice: give each field once"))
         out.append((field, value))

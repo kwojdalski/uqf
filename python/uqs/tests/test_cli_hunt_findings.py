@@ -124,3 +124,19 @@ def test_an_empty_proc_word_is_refused_not_read_as_nothing_to_do(argv):
     from uqs import cli
 
     assert runner.invoke(cli.app, [*argv, ""]).exit_code == 2
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["config", "set", "rdb1", "--dry-run", "nosuchfield=1"],
+        ["config", "set", "rdb1", "--dry-run", "=1"],
+        ["config", "unset", "rdb1", "--dry-run", "nosuchfield"],
+        ["job", "new", "zz1", "--kind", "streaming", "--subscribe-to", "market_data",
+         "--outputs", "zz_out", "--unprofiled", "t", "--cursor-fields", "x", "--dry-run"],
+    ],
+)  # fmt: skip
+def test_a_wrong_field_or_flag_combination_is_a_usage_error(argv):
+    from uqs import cli
+
+    assert runner.invoke(cli.app, argv).exit_code == 2
