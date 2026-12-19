@@ -15,6 +15,7 @@ uqs that was killed is a dead holder's, and is broken like any other.
 from __future__ import annotations
 
 import contextlib
+import os
 import subprocess
 import time
 from collections.abc import Callable, Iterator
@@ -40,8 +41,9 @@ FINISHED = "replay complete"
 
 
 @contextlib.contextmanager
-def held(paths: UqsPaths, hdb_dir: Path) -> Iterator[None]:
-    """Hold `hdb_dir`'s root exclusively, refusing at once when another process holds it."""
+def held(paths: UqsPaths, hdb_dir: Path) -> Iterator[list[int]]:
+    """Hold `hdb_dir`'s root exclusively, refusing at once when another process holds it.
+    Yields a one-item list: the pid the hold is recorded to, which `run` moves to the replay."""
     env = with_interpreter(paths)
     q = q_interpreter(env)
     if q is None:
@@ -50,10 +52,11 @@ def held(paths: UqsPaths, hdb_dir: Path) -> Iterator[None]:
         hdb_migrate._write_lock(paths, q, env, "acquire", hdb_dir, wait_s=0, op=OPERATION)
     except UqsError as exc:
         raise UqsError(f"not replaying into {hdb_dir}: {exc}") from exc
+    holder = [os.getpid()]  # whose the hold is now: handed to the writer once it runs (hand_over)
     try:
-        yield
+        yield holder
     finally:
-        hdb_migrate._write_lock(paths, q, env, "release", hdb_dir)
+        hdb_migrate._write_lock(paths, q, env, "release", hdb_dir, holder=holder[0])
 
 
 def run(
@@ -81,7 +84,7 @@ def run(
     and one left alone answers `count i` from its old map and `select` from the new
     files (#3508). A reader that did not reload is reported, not hidden."""
     mark = log_mark(paths, procname)
-    with held(paths, hdb_dir):
+    with held(paths, hdb_dir) as holder:
         if procname in alive.running(paths, base_port):
             raise UqsError(
                 f"{procname} is already running under base port {base_port}, so this replay "
@@ -91,14 +94,37 @@ def run(
         try:
             done = launch()
         except KeyboardInterrupt:
+            hand_over(paths, hdb_dir, procname, base_port, holder)
             wait_until_gone(paths, procname, base_port)
             raise
         if done.returncode == 0:
+            hand_over(paths, hdb_dir, procname, base_port, holder)
             wait_until_gone(paths, procname, base_port)
             confirm_finished(paths, procname, mark, hdb_dir)
             if reload is not None:
                 report_readers(reload(), base_port)
     return done
+
+
+def hand_over(
+    paths: UqsPaths, hdb_dir: Path, procname: str, base_port: int, holder: list[int]
+) -> None:
+    """Record the hold as `procname`'s, now it is running: it writes, and outlives a uqs that
+    is killed (torq.sh detached it), whose hold would read as a dead holder's - broken, and
+    the root taken beside a replay still writing. The hold then ends with the replay: a
+    process gone is a dead holder, and this uqs gives it back as it goes. A replay already
+    gone is left as it is: there is nothing to hand to."""
+    pids = alive.instances(paths, base_port).get(procname)
+    if not pids:
+        return
+    env = with_interpreter(paths)
+    q = q_interpreter(env)
+    if q is None:
+        return
+    hdb_migrate._write_lock(
+        paths, q, env, "handover", hdb_dir, holder=holder[0], new_holder=pids[-1]
+    )
+    holder[0] = pids[-1]
 
 
 def report_readers(rows: list[dict[str, Any]], base_port: int | None = None) -> None:

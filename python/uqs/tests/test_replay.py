@@ -401,7 +401,7 @@ def test_start_passes_the_flags_through_torq_sh_extras(monkeypatch):
         return subprocess.CompletedProcess(args, 1)  # not started: nothing to wait for
 
     monkeypatch.setattr(runtime, "run_torq_sh", started)
-    monkeypatch.setattr(replay.replay_hold, "held", lambda paths, hdb: contextlib.nullcontext())
+    monkeypatch.setattr(replay.replay_hold, "held", lambda paths, hdb: contextlib.nullcontext([0]))
     monkeypatch.setattr(replay.replay_hold.alive, "running", lambda paths, base_port=None: set())
     plan = replay.ReplayPlan(
         log_dir=Path(TPLOGS),

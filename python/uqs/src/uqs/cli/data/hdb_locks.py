@@ -47,10 +47,11 @@ def locks(
 ) -> None:
     """List an HDB root's lock register: the root lock, claims, pending markers, sym mutex.
 
-    Each entry is live, stale (its holder is gone from this host), other-host (a pid means
-    nothing here) or unreadable (no owner record). With --break, every stale entry is
-    removed, the way the coordinator removes one: the owner is re-read and a live lock is
-    never taken. Exit 0 when nothing is left; 1 when a live, other-host or unreadable entry
+    Each entry is live, stale (its holder is gone from this host), other-host (another
+    machine, or another pid space on this hostname: a pid means nothing here) or unreadable
+    (no owner record). With --break, every stale entry is removed, the way the coordinator
+    removes one: the owner is re-read and a live lock is never taken. Exit 0 when nothing is
+    left; 1 when a live, other-host or unreadable entry
     remains - remove such a one by hand once its holder is known dead."""
     try:
         if ON_TARGET.get() is not None:

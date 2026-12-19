@@ -119,6 +119,8 @@ def _run_lock_script(
     *,
     wait_s: int | str = 0,
     op: str = "",
+    holder: int | None = None,
+    new_holder: int | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run LOCK_SCRIPT. A wait's reports go on to stderr as they come (#3076): an
     acquire behind another writer says so at once, then every heartbeat, rather
@@ -128,8 +130,10 @@ def _run_lock_script(
         str(paths.scripts_dir / LOCK_SCRIPT),
         action,
         str(hdb.absolute()),
-        str(os.getpid()),
+        str(holder if holder is not None else os.getpid()),
     ]
+    if action == "handover":
+        argv.append(str(new_holder))
     if action == "acquire":
         argv += [str(wait_s), op or "uqs"]
     proc = subprocess.Popen(
@@ -162,8 +166,14 @@ def _write_lock(
     wait_s: int | str = 0,
     op: str = "",
     code: Path | None = None,
+    holder: int | None = None,
+    new_holder: int | None = None,
 ) -> str:
-    """Acquire or release the HDB root's write lock through q, for this pid.
+    """Acquire, release or hand over the HDB root's write lock through q, for this pid.
+
+    `holder` names another pid on this host as the one the lock is released from or
+    handed over from (default: this process); `new_holder` is the pid a handover gives
+    the hold to - the process that really writes under it (#3106).
 
     The root is passed as the writers are given it (KDBHDB), made absolute but
     not resolved: .qetl.io.hdb_lock computes the path, so both sides agree.
@@ -173,9 +183,10 @@ def _write_lock(
     lock.q loads src/ from; None, the runtime's repository root.
     """
     result = _run_lock_script(
-        paths, q, env, action, code or paths.repo_root, hdb or paths.hdb_dir, wait_s=wait_s, op=op
-    )
-    tag = "LOCKED|" if action == "acquire" else "RELEASED|"
+        paths, q, env, action, code or paths.repo_root, hdb or paths.hdb_dir,
+        wait_s=wait_s, op=op, holder=holder, new_holder=new_holder,
+    )  # fmt: skip
+    tag = {"acquire": "LOCKED|", "handover": "HANDED|"}.get(action, "RELEASED|")
     lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
     if result.returncode != 0 or len(lines) != 1:
         said = q_said(result.stderr or result.stdout)
