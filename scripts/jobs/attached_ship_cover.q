@@ -1,7 +1,7 @@
 // attached_ship_cover.q - move coverage for the batches an import committed (#3548).
 //
 //   UQF_STATUS_DIR=<destination's state dir> q scripts/jobs/attached_ship_cover.q -spool DIR \
-//       -committed id,id,... [-unreloaded id,id,...]
+//       -committed id,id,... [-unreloaded id,id,...] [-calendar TEXT]
 //
 // Run by `uqs job backfill --writer [USER@]HOST:/PATH` on the EXTRACTING machine, after the spool it
 // wrote (src/etl/core/io_remote_spool.q) was shipped and `uqs job receiver import` named what it committed.
@@ -13,6 +13,8 @@
 //
 // Coverage is released to the readers (the readiness watermark) only when every committed batch's readers
 // reloaded (-unreloaded empty); otherwise it is filed and the next run on the key asks again (#1094).
+// -calendar is the destination stack's roll calendar (the import's report names it): a claim names the
+// partitions the stack filed the rows under, which a UTC date is not for a stack that rolls off midnight.
 // Prints COVERED {json}: the batch ids it filed and those already covered.
 
 if[not all `spool`committed in key opts:.Q.opt .z.x;
@@ -22,8 +24,10 @@ if[not all `spool`committed in key opts:.Q.opt .z.x;
 \l src/init.q
 .qetl.load.only:`symbol$()
 \l src/etl/init.q
+\l scripts/jobs/attached_lib.q
 
 o:opts;
+if[`calendar in key o; .qetl.io.use_calendar first o`calendar];
 ids:`$"," vs first o`committed;
 open:$[`unreloaded in key o; `$"," vs first o`unreloaded; `symbol$()];
 dir:first o`spool;
