@@ -105,7 +105,7 @@
 / @param target the URL
 / @param body the JSON text
 / @return the raw response, status line and headers included
-/ @eg .qpipe.job.pagerduty.post["https://events.pagerduty.com/v2/enqueue";"{}"]
+/ @eg .qpipe.job.pagerduty.post["http://localhost:9/v2/enqueue";"{}"]
 .qpipe.job.pagerduty.post:{[target;body] .qetl.webhook.exchange[target;body]}
 
 .qpipe.job.pagerduty.rule_keys:`identity`decide`severity`summary`source`component`group`class`details`clear_after
