@@ -220,6 +220,21 @@ checkrequest:{[policy;instcol;dict]
     dict[`querypolicy]:(`tablename,`maxrows`maxbytes)#(enlist[`tablename]!enlist dict`tablename),policy;
     dict}
 
+/ The check TorQ's checkinputs.csv names for `procs` and defines nowhere
+/ (#2): with it missing every request that carried procs - which .uqf.browse
+/ always does - threw '.checkinputs.checkprocs. Its description is "Checks the
+/ procs is the correct servers": a symbol or list of symbols, each a server type
+/ this gateway has. Left out, getdata routes by the table and the time range;
+/ the browser names the tiers it was shown, so they are kept.
+/ @param dict the request
+/ @param parameter `procs
+/ @return the request, when the tiers are known
+checkprocs:{[dict;parameter]
+    dict:checktype[-11 11h;dict;parameter];
+    if[count bad:((),dict parameter) except exec distinct servertype from .gw.servers;
+        '`$"checkprocs: no such server type ",(", "sv string bad)];
+    :dict};
+
 / Refuse a parameter no policy can see into. Before TorQ's checks, because
 / a sqlquery request returns from them early, unchecked.
 checkprohibited:{[dict]

@@ -600,3 +600,17 @@
     .qunit.assertEquals[.pm.requ[`analyst;(".dataaccess.getdata";d)];`gotdata;"getdata's dictionary"];
     .qunit.assertEquals[.pm.requ[`browser;".uqf.browse[`t;`a`b;`eq`ge;();5;`rdb]"];`browsed;"a string of constants"];
     .qt.qtorq.querypolicy.pmrestore[]};
+
+/ #2: checkinputs.csv names .checkinputs.checkprocs for `procs`, and TorQ defines it nowhere, so every
+/ read .uqf.browse sent (it always carries procs) threw '.checkinputs.checkprocs.
+.qt.qtorq.querypolicy.test_a_request_with_procs_passes_the_checkprocs_check_TorQ_names:{[t]
+    ct:{[v;d;p] if[not (type d p) in v; '"type"]; d};
+    r:.qt.qtorq.querypolicy.with_global[`.checkinputs.checktype;ct;{[x]
+        .qt.qtorq.querypolicy.with_global[`.gw.servers;([] servertype:`rdb`hdb`gateway);{[x]
+            d:enlist[`procs]!enlist`rdb`hdb;
+            (.checkinputs.checkprocs[d;`procs]~d;
+             .[.checkinputs.checkprocs;(enlist[`procs]!enlist`nope;`procs);{x}];
+             .[.checkinputs.checkprocs;(enlist[`procs]!enlist"rdb";`procs);{x}])}]}];
+    .qunit.assertTrue[r 0;"rdb and hdb are the gateway's own tiers"];
+    .qunit.assertEquals[r 1;"checkprocs: no such server type nope";"an unknown tier is refused by name"];
+    .qunit.assertEquals[r 2;"type";"not a symbol"]}
