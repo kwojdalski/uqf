@@ -6,6 +6,7 @@ only writes rows that a command already has.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -97,7 +98,7 @@ def _csv_values(df: Any) -> Any:
     ).with_columns(pl.col(c).cast(pl.String) for c, t in df.schema.items() if t == pl.Categorical)
     # a text cell a spreadsheet would run as a formula gets a leading ' (OWASP CSV injection);
     # a signed number spelled as text (a long past 2^53, -inf) is data, not a formula
-    return df.with_columns(
+    df = df.with_columns(
         pl.when(
             pl.col(c).str.contains(r"^[=+\-@\t\r]")
             & ~pl.col(c).str.contains(r"^[+-]?(\d+(\.\d*)?([eE][+-]?\d+)?|inf|nan)$")
@@ -108,3 +109,5 @@ def _csv_values(df: Any) -> Any:
         for c in df.columns
         if df.schema[c] == pl.String
     )
+    # the header row is read by the same spreadsheet
+    return df.rename({c: "'" + c for c in df.columns if re.match(r"[=+\-@\t\r]", c)})

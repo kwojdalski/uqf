@@ -19,6 +19,12 @@ def test_a_nested_cell_that_flattens_to_a_formula_is_guarded(tmp_path):
     assert "'=1+1" in body and "'=HYPERLINK" in body
 
 
+def test_a_column_name_that_would_run_as_a_formula_is_guarded(tmp_path):
+    out = tmp_path / "x.csv"
+    table_export.export_table(pl.DataFrame({'=HYPERLINK("http://e")': [1, 2]}), out)
+    assert out.read_text().splitlines()[0] == '"\'=HYPERLINK(""http://e"")"'
+
+
 def test_a_symbol_column_is_guarded(tmp_path):
     out = tmp_path / "x.csv"
     df = pl.DataFrame({"s": ["a", "=1+1"]}, schema={"s": pl.Categorical})
