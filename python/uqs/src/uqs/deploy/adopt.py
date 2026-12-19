@@ -56,6 +56,8 @@ DEPLOY_ENV = "deploy.env"
 VENV_PYTHON = ".venv/bin/python"
 #: What a Python must import to run the release's uqs.
 IMPORT = "import uqs.cli"
+#: A shell assignment in an environment file: `NAME=...` or `export NAME=...`.
+ASSIGNMENT = re.compile(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)")
 
 
 @dataclass
@@ -232,9 +234,10 @@ def _moved_names(lines: list[str], spellings: set[str], s: Survey) -> list[str]:
     )  # fmt: skip
     names: list[str] = []
     for line in lines:
-        name, eq, value = line.strip().removeprefix("export ").partition("=")
-        if eq and inside.search(value) and name.strip() not in names:
-            names.append(name.strip())
+        # only a real assignment: never a comment, an echo or a test that names the path
+        m = ASSIGNMENT.match(line)
+        if m and inside.search(m.group(2)) and m.group(1) not in names:
+            names.append(m.group(1))
     return names
 
 

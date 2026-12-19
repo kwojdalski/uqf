@@ -266,12 +266,14 @@ def test_an_env_file_naming_paths_in_the_tree_it_moves_is_refused(server, tmp_pa
     (server / "output" / "uqs" / "setenv.sh").write_text(
         f"export TORQHOME={server}/lib/torq\nexport UQF_ROOT='{server}'\n"
         f"export TORQDATA={server}/shared/data\nexport LOGS={server}/current/logs\n"
+        f"# OLD={server}/old\necho moving {server}/x\n"
     )
     before = _tree(tmp_path)
     r = _adopt(server, "--launch-python", sys.executable, "--yes")
     said = r.output + "".join(logged)
     assert r.exit_code == 1, said
     assert _has(said, "sets TORQHOME, UQF_ROOT to paths inside", "--launch-env-file"), said
+    assert "OLD" not in said, "a comment or an echo is not an assignment"
     assert _tree(tmp_path) == before, "nothing moved"
 
 
