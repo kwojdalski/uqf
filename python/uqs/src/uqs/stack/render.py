@@ -103,6 +103,8 @@ def text(result: object) -> str:
     back as bytes or as str; either way it is text."""
     if isinstance(result, bytes):
         return result.decode("utf-8", errors="replace")
-    if hasattr(result, "to_list"):  # an empty char vector (what `::` prints) is a polars Series
-        return "".join(getattr(result, "to_list")())  # noqa: B009 - typed object, polars at run
+    import polars as pl
+
+    if isinstance(result, pl.Series):  # an empty char vector (what `::` prints)
+        return "".join(result.to_list())
     return str(result)
