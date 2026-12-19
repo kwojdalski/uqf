@@ -276,7 +276,8 @@ $[remote;
          .qetl.io.default:.qdev.attached.forced_manager[call;froot;(.qetl.source.def decl`source)`time_column;fbounds];
          .qetl.log.ch.warn[`storage;"FORCED: appending straight into the writer's HDB - nothing is checked there, a re-run duplicates rows, and no reader is told to reload";
             (enlist[`worker]!enlist worker),`attachment`destination`writer`root`state`max_date!(`$first o`attachment;bounds`destination;`$first o`writer;$[null froot;`$".wdb.hdbdir";froot];state;fbounds`max_date)]];
-        [.qetl.io.default:.qetl.io.remote.manager[call;`$first o`attachment;decl`dataset],enlist[`on_ready]!enlist .qdev.attached.remote_ready;
+        / partition_column: the receiver partitions by the contract's time_column, so a key is kept once per date of it (fold_key)
+        [.qetl.io.default:.qetl.io.remote.manager[call;`$first o`attachment;decl`dataset],`partition_column`on_ready!((.qetl.source.def decl`source)`time_column;.qdev.attached.remote_ready);
          .qetl.log.ch.info[`lifecycle;"extracting here; the receiver on the destination's machine writes the HDB";
             (enlist[`worker]!enlist worker),`attachment`destination`writer`state!(`$first o`attachment;bounds`destination;`$first o`writer;state)]]]];
     [root:hsym `$first o`hdb;

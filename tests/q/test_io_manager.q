@@ -694,7 +694,10 @@
     .qunit.assertEquals[.qetl.io.folded[m;`iofold;b;`id];0;"nothing folds across the dates"];
     r:.qetl.io.remote.manager[{x};`uat;`deals];
     c:update time:deal_time from b;
-    .qunit.assertEquals[(count .qetl.io.kept[r;`upsert;c;`id];.qetl.io.folded[r;`iofold;c;`id]);2 0;"a remote manager folds as its receiver stores"]};
+    .qunit.assertEquals[(count .qetl.io.kept[r;`upsert;c;`id];.qetl.io.folded[r;`iofold;c;`id]);2 0;"a remote manager folds as its receiver stores"];
+    / attached_backfill.q adds the contract's time_column, as the receiver partitions by it
+    r:r,enlist[`partition_column]!enlist `deal_time;
+    .qunit.assertEquals[(count .qetl.io.kept[r;`upsert;b;`id];.qetl.io.folded[r;`iofold;b;`id]);2 0;"and a deal_time batch with no time column too"]};
 
 / the fold is per date partition, as the writer keeps one row of a key per date: kept (what a reaction is handed) and the
 / folded log agree with the two rows stored, where a memory manager still folds the key to one

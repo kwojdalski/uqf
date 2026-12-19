@@ -222,3 +222,15 @@
     zeroed:@[m;`book;{update mid:0f from x where time=.qt.qf.exec.benchmarks.at 30}];
     nulled:@[m;`book;{update mid:0n from x where time=.qt.qf.exec.benchmarks.at 30}];
     .qunit.assertEquals[.qf.exec.bench_interval_twap[rows;zeroed;::];.qf.exec.bench_interval_twap[rows;nulled;::];"a zero mid is read as a null one"]};
+
+/ A zero mid at one of a parent's fills is no mid (#3538, as mid_at_trade has it): the parent's average mid is null, not
+/ a zero dragged into the average.
+.qt.qf.exec.benchmarks_parent.test_a_zero_mid_at_a_fill_leaves_the_parents_average_mid_null:{[t]
+    m:.qt.qf.exec.benchmarks.parent_market[];
+    rows:.qt.qf.exec.benchmarks.parent_fills[];
+    q:`lag`max_age!(0D;0D00:00:05);
+    .qunit.assertFalse[any null (.qf.exec.bench_parent_fills[rows;m;q])`avg_mid;"a book with a real mid at every fill"];
+    zeroed:@[m;`book;{update mid:0f from x where time=.qt.qf.exec.benchmarks.at[30]}];
+    got:(.qf.exec.bench_parent_fills[rows;zeroed;q])`avg_mid;
+    .qunit.assertTrue[all null 2#got;"p1's fills: one has a zero mid, so no average"];
+    .qunit.assertFalse[null last got;"p2's single fill is untouched"]};
