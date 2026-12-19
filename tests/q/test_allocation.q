@@ -589,3 +589,16 @@
     tr:([] time:2026.01.01D09:00:00.000000000 0Np; sym:2#`EURUSD; side:1 -1; size:2#1000000f; price:1.0 2.0);
     .qunit.assertThrows[.qf.exec.allocate[;`fifo];tr;"*null or infinite time*";"null time"];
     .qunit.assertThrows[.qf.exec.allocate[;`fifo];update time:0Wp from tr;"*null or infinite time*";"infinite time"]};
+
+.qt.qf.exec.allocation.test_a_group_column_named_like_an_output_is_refused_and_a_lots_column_named_marks_marks:{[t]
+    trades:.qt.qf.exec.allocation.mk_flat[],.qt.qf.exec.allocation.mk_two_lots[];
+    lots:.qf.exec.residual[trades;`fifo];
+    .qunit.assertThrows[.qf.exec.position[update qty:1 from lots;];`qty;"position: group column(s) qty would collide*";"position refuses an output name as a group column"];
+    .qunit.assertThrows[.qf.exec.summary[.qf.exec.allocate[trades;`fifo];];`matches;"summary: group column(s) matches would collide*";"summary refuses an output name as a group column"];
+    m:update marks:`x from lots;
+    .qunit.assertEquals[(.qf.exec.unrealized[m;enlist[`EURUSD]!enlist 2.0])`mark_price;(count m)#2f;"a lots column named marks does not shadow the dict"]};
+
+.qt.qf.exec.allocation.test_unrealized_reads_keyed_lots_as_rows:{[t]
+    left:.qf.exec.residual[([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.0);`fifo];
+    r:.qf.exec.unrealized[`sym xkey left;enlist[`EURUSD]!enlist 2.0];
+    .qunit.assertEquals[exec unrealized_pnl from r;enlist 1000000f;"keyed lots"]};
