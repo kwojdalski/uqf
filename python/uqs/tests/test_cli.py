@@ -3270,6 +3270,12 @@ def test_a_usage_refusal_exits_two(monkeypatch, log_text, argv, message):
     assert message in log_text()
 
 
+def test_crypto_fills_start_with_two_symbols_is_a_usage_error(monkeypatch):
+    _patch(monkeypatch, crypto, "start_crypto_fills_recorder", result=1)
+    argv = ["connector", "start", "crypto-fills", "--symbols", "ETH-USDT,BTC-USDT"]
+    assert runner.invoke(cli.app, argv).exit_code == 2
+
+
 @pytest.mark.parametrize(
     ("flag", "said"), [("--symbols", "names 0 symbols"), ("--oms-socket-path", "is blank")]
 )

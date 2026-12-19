@@ -20,7 +20,7 @@ from plain_cli import PlainRunner
 from uqs import cli
 from uqs import paths as stack_paths
 from uqs.cli.data import replay as cli_replay
-from uqs.paths import UqsError
+from uqs.paths import UqsError, UqsUsageError
 from uqs.runtimes import RUNTIMES
 from uqs.stack import replay, replay_logs, runtime
 from uqs.stack.replay_flags import replay_flags
@@ -372,7 +372,7 @@ def test_with_no_plant_up_the_refusal_names_only_the_flags_still_missing(fleet):
 
 
 def test_a_day_cannot_be_picked_out_of_a_directory_that_was_named_outright():
-    with pytest.raises(UqsError, match="cannot be used with --tplogdir"):
+    with pytest.raises(UqsUsageError, match="cannot be used with --tplogdir"):
         replay.plan(
             log_dir=Path(TPLOGS),
             hdb_dir=Path(HDB),

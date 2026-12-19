@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from uqs.interpreter import PEACHQ, q_impl
-from uqs.paths import UqsError, UqsPaths
+from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.stack import hdb_layout, hdb_migrate, hdb_types
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -802,3 +802,11 @@ def test_no_operation_names_all_three(hdb):
     """ERRMSG3-13: the refusal named --rename and --cast but not --reset-empty."""
     with pytest.raises(UqsError, match="--rename, --cast or --reset-empty"):
         hdb_migrate.migrate(hdb, "trade", DAY, {}, set())
+
+
+def test_a_migrate_with_no_or_two_contradictory_operations_is_a_usage_error(hdb):
+    """cli.md: a usage error is exit 2, as `data alter` with no operation is."""
+    with pytest.raises(UqsUsageError, match="name an operation"):
+        hdb_migrate.migrate(hdb, "trade", DAY, {}, set())
+    with pytest.raises(UqsUsageError, match="cannot be combined"):
+        hdb_migrate.migrate(hdb, "trade", DAY, {"px": "price"}, {"price"}, reset_empty=True)
