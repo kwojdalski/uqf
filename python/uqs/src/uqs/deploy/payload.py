@@ -141,7 +141,9 @@ def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
     shipped, does not (D09)."""
     from uqs.stack.bundle_connectors import sources
 
-    connectors = {f"{folder.name}/{p.name}" for p in sources(folder)}
+    found = sources(folder)
+    # paths are the repository's: bare names when the bundle folder is its own root
+    connectors = {p.name for p in found} | {f"{folder.name}/{p.name}" for p in found}
     status = runner(
         ["git", "-C", str(folder), "status", "--porcelain", "--untracked-files=all", "--", "."],
         capture_output=True,
@@ -155,7 +157,9 @@ def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
             continue
         path = line[3:].rpartition(" -> ")[2]
         # git quotes a path with a space or non-ASCII byte: `"a b.q"` (W12)
-        shipped = path.rstrip('"').endswith(".q") or "/".join(path.split("/")[-2:]) in connectors
+        shipped = path.rstrip('"').endswith(".q") or (
+            path in connectors if "/" not in path else "/".join(path.split("/")[-2:]) in connectors
+        )
         if line.startswith("??") and not shipped:
             continue
         if not is_excluded(path):
@@ -163,12 +167,13 @@ def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
     return False
 
 
-#: The sources the Python wheels are built from, in the working tree: `uv build`
-#: packs every file under them, tracked or not (J01).
+#: The package directories the Python wheels are built from, in the working tree:
+#: uv_build packs every file under them, tracked or not (J01) - and nothing else
+#: under src/ (a stray src/.DS_Store is not in the wheel).
 WHEEL_SOURCES = (
-    "python/uqs/src",
-    "python/uqf_frontend/src",
-    "python/uqf_airflow_provider/src",
+    "python/uqs/src/uqs",
+    "python/uqf_frontend/src/uqf_frontend",
+    "python/uqf_airflow_provider/src/uqf_airflow_provider",
 )
 
 
