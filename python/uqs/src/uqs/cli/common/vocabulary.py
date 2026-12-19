@@ -32,7 +32,9 @@ from uqs.scaffold.timespan import q_literal
 
 
 def seconds(value: str | float) -> float:
-    """DURATION -> seconds: `30`, `30s`, `500ms`, `5m`, `2h`, `7d`; bare is seconds."""
+    """DURATION -> seconds: `30`, `30s`, `500ms`, `5m`, `2h`, `7d`; bare is seconds.
+    Capped at what a wait takes (MAX_WAIT_S, #3637): for a span, use `span_seconds`
+    or `duration(..., wait=False)`."""
     try:
         return grammar.seconds(value, grammar.MAX_WAIT_S)
     except grammar.DurationError as exc:
@@ -48,11 +50,21 @@ def whole_seconds(value: str | float) -> int:
         raise typer.BadParameter(str(exc)) from None
 
 
+def any_seconds(value: str | float) -> float:
+    """DURATION -> seconds, as `seconds` but up to the longest DURATION, for a span of
+    time that no select or subprocess waits on (`--older-than 90d`)."""
+    try:
+        return grammar.seconds(value)
+    except grammar.DurationError as exc:
+        raise typer.BadParameter(str(exc)) from None
+
+
 def span_seconds(value: str | float) -> float:
     """DURATION -> seconds, as `seconds`, for a span a range must cover: zero, and
     a span finer than a microsecond (which a range's datetime cannot carry), are
-    refused here, naming the value as written (`--last 0m`, not 0.0; #3247, #3402)."""
-    given = seconds(value)
+    refused here, naming the value as written (`--last 0m`, not 0.0; #3247, #3402).
+    A span is no wait, so it is not held to MAX_WAIT_S: `--last 30d` is a range."""
+    given = any_seconds(value)
     if given <= 0:
         raise typer.BadParameter(f"{value!r}: the range must be longer than zero")
     try:
@@ -74,7 +86,7 @@ def timespan(value: str) -> str:
 
 
 #: The parsers a DURATION option takes, which the conventions test looks for.
-PARSERS = (seconds, whole_seconds, span_seconds, timespan)
+PARSERS = (seconds, any_seconds, whole_seconds, span_seconds, timespan)
 
 
 def duration(
@@ -82,12 +94,16 @@ def duration(
     help: str,  # noqa: A002
     integer: bool = False,
     positive: bool = False,
+    wait: bool = True,
     **kw,
 ) -> typer.models.OptionInfo:
     """A duration option: DURATION, seconds unless a unit is given; the
     command gets seconds, a float or (`integer`) an int rounded up. With
-    `positive`, zero is refused: a range's span (`--last`)."""
-    parser = whole_seconds if integer else span_seconds if positive else seconds
+    `positive`, zero is refused: a range's span (`--last`). Without `wait`, a span
+    of time nothing waits on, not held to the wait cap (#3637)."""
+    parser = (
+        whole_seconds if integer else span_seconds if positive else seconds if wait else any_seconds
+    )
     return typer.Option(*names, parser=parser, metavar="DURATION", help=help, **kw)
 
 
