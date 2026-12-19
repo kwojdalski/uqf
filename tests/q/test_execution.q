@@ -865,3 +865,12 @@
     a:2026.01.05D00:00:00.000000000; b:2026.01.06D00:00:00.000000000;
     .qunit.assertEquals[.qf.exec.hit_ratio_by[`rid xkey rq;a;b;0Nn;();`count];.qf.exec.hit_ratio_by[rq;a;b;0Nn;();`count];"keyed = unkeyed"];
     .qunit.assertEquals[.qf.exec.reject_ratio_by[`rid xkey rq;a;b;0Nn;();`count];.qf.exec.reject_ratio_by[rq;a;b;0Nn;();`count];"keyed = unkeyed, reject"]};
+
+.qt.qf.exec.execution.test_a_keyed_quotes_table_is_read_as_its_rows_by_the_cross_markouts:{[t]
+    t0:2026.01.01D10:00:00.000000000;
+    q:`sym`time xasc ([] time:4#t0+0D00:00:01*0 1; sym:`EURUSD`EURUSD`GBPUSD`GBPUSD; bid_prices:enlist each 1.1000 1.1004 1.3000 1.3004; bid_sizes:4#enlist enlist 1e6; ask_prices:enlist each 1.1002 1.1006 1.3002 1.3006; ask_sizes:4#enlist enlist 1e6);
+    k:`sym xkey q;
+    .qunit.assertEquals[.qf.exec.cross_markout_decomp[k;`EURUSD;t0;t0+0D00:00:01;10000;1];.qf.exec.cross_markout_decomp[q;`EURUSD;t0;t0+0D00:00:01;10000;1];"cross_markout_decomp"];
+    h:0D00:00:00 0D00:00:01;
+    .qunit.assertEquals[.qf.exec.cross_markout_at_horizons[k;`EURUSD;t0;1;1.1003;10000;h;1];.qf.exec.cross_markout_at_horizons[q;`EURUSD;t0;1;1.1003;10000;h;1];"cross_markout_at_horizons"];
+    .qunit.assertEquals[.qf.exec.cross_impact_at_horizons[k;`EURUSD;`GBPUSD;t0;1;10000;h;1];.qf.exec.cross_impact_at_horizons[q;`EURUSD;`GBPUSD;t0;1;10000;h;1];"cross_impact_at_horizons"]};

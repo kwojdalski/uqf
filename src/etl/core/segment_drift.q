@@ -55,6 +55,7 @@
 / @return k floats summing to one, or k nulls when the rows hold no notional
 / @eg .qetl.segment.drift.shares[3;0 1 1 2;1 1 1 1f]  ->  0.25 0.5 0.25
 .qetl.segment.drift.shares:{[k;segment;notional]
+    notional:`float$notional;
     tot:sum notional;
     $[tot>0f; {[segment;notional;tot;i] (sum notional where segment=i)%tot}[segment;notional;tot] each til k; k#0n]}
 

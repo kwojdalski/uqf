@@ -378,6 +378,13 @@
     .qunit.assertThrows[{[w] .qf.mkt.vol_har_fit[w;`bucket`weekly`monthly!(0D00:00:01;6;4)]};w;"vol_har_fit: param monthly must be a whole number, not below weekly (6)";"weekly above monthly"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_har_fit[w;`bucket`weekly`monthly!(0D00:00:10;5;22)]};w;"vol_har_fit: the history gives 20 buckets and a fit needs at least 42";"too few buckets"]};
 
+/ lsq gave nulls for a singular design on KDB-X, finite garbage on PeachQ: the rank is checked, the same on both.
+.qt.qf.mkt.volatility_models.test_har_refuses_collinear_components_and_accepts_independent_ones:{[t]
+    w:([] time:2026.09.17D10:00:00+1000000000*til 200;mid:100f*exp sums 0.001*(sin 1.7*til 200));
+    .qunit.assertThrows[{[w] .qf.mkt.vol_har_fit[w;`bucket`weekly`monthly!(0D00:00:02;2;4)]};w;"vol_har_fit: the regression is singular*";"a periodic series makes the components collinear"];
+    .qunit.assertTrue[.qf.mkt.vol_har_collinear (1 2 3f;2 4.000000000000001 6f);"a near-copy row is collinear"];
+    .qunit.assertTrue[not .qf.mkt.vol_har_collinear (1 1 1f;1 2 3f;1 4 9f);"independent rows are not"]};
+
 / ---- Kalman stochastic volatility ----
 
 .qt.qf.mkt.volatility_models.test_kalman_forecast_is_the_filtered_log_variance_carried_one_step:{[t]

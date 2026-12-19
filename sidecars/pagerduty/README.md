@@ -24,10 +24,10 @@ event it would send is recorded in `pagerduty_event` with status `dry_run`.
 A rule maps one plant table to events (`.qpipe.job.pagerduty.define_rule` in
 `pagerduty.q`; add one before the job declaration to cover another table).
 
-  | Table             | Trigger                                 | Resolve                                         | Severity                                    | dedup_key                                                   |
-  | ---               | ---                                     | ---                                             | ---                                         | ---                                                         |
-  | `fx_limit_breach` | every breach row                        | no row for `clear_after` (11 minutes)           | `hard` critical, `soft` warning, else error | `pagerduty:fx_limit_breach:<sym>/<book>/<product>/<metric>` |
-  | `connections`     | status `down`, `disconnected`, `failed` | status `up`, `connected`, `ok`                  | error                                       | `pagerduty:connections:<venue>`                             |
+  | Table             | Trigger                                 | Resolve                                         | Severity                                    | dedup_key                                                              |
+  | ---               | ---                                     | ---                                             | ---                                         | ---                                                                    |
+  | `fx_limit_breach` | every breach row                        | no row for `clear_after` (11 minutes)           | `hard` critical, `soft` warning, else error | `pagerduty:fx_limit_breach:<sym>/<book>/<product>/<metric>/<severity>` |
+  | `connections`     | status `down`, `disconnected`, `failed` | status `up`, `connected`, `ok`                  | error                                       | `pagerduty:connections:<venue>`                                        |
 
 `fx_limit_breach` has no "cleared" row. `fx_positions` re-publishes a standing
 breach every 5 minutes and stops when the book is back inside its cap, so the
