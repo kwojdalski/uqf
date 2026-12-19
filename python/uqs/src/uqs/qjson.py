@@ -79,7 +79,9 @@ CARRY_INFINITIES = (
     "16h=k;j;x]];"
     # a time, second or minute column kola reads as a Time within one day: 0W, 25:00 and
     # -00:00:01 would all be clamped, so such a column goes as timespans
-    ' if[k in 17 18 19h; n:"n"$x; :$[any (not null n)&(n<0)|n>=1D;n;x]];'
+    # an infinity is set by hand: PeachQ's `timespan$0Wu overflows where KDB-X's gives 0Wn
+    ' if[k in 17 18 19h; j:"i"$x; n:"n"$x; n[where j=w]:0Wn; n[where j=neg w]:-0Wn;'
+    " :$[any (not null n)&(n<0)|n>=1D;n;x]];"
     " if[not k in 5 6 7h; :x]; if[not any w=abs x; :x];"
     ' if[7h=type x; if[any (w>abs x) and 9007199254740992<abs x; :"n"$x]];'
     ' ?[x=neg w;-0w;?[x=w;0w;"f"$x]]};'
