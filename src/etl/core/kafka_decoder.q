@@ -143,7 +143,7 @@
 
 / Private: the marks, with each partition whose rows restart in the held log set to the highest offset of its last run.
 / .
-/ Rows are in arrival order. A run ends where an offset falls below the highest
+/ Rows are in arrival order. A run ends where an offset falls below the one
 / before it; the mark of a partition with more than one run is the top of the
 / last, which can be lower than the old run's top - the one case a mark moves
 / down.
