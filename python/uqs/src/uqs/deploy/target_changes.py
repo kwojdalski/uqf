@@ -190,15 +190,18 @@ def _new_name(data: Mapping, name: str, path: Path) -> None:
 
 
 def _with(data: dict, key: Key, value: dict | None) -> dict:
-    """data with table `key` set to `value`, or removed when None."""
+    """data with table `key` set to `value`, or removed when None (and the
+    parent table with it when that was its last: the text of a file holds none)."""
     out = _copy(data)
-    node = out
+    nodes = [out]
     for part in key[:-1]:
-        node = node.setdefault(part, {})
+        nodes.append(nodes[-1].setdefault(part, {}))
     if value is None:
-        node.pop(key[-1], None)
+        nodes[-1].pop(key[-1], None)
+        if not nodes[-1] and len(key) > 1:
+            del nodes[-2][key[-2]]
     else:
-        node[key[-1]] = value
+        nodes[-1][key[-1]] = value
     return out
 
 

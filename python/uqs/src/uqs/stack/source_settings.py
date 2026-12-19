@@ -172,6 +172,9 @@ def problems(row: Row, path_vars: dict[str, str], environ: dict[str, str]) -> li
     if row.setting == STUB:
         found.append("still the SCAFFOLDED stub")
     found += _path_var_problems(row.setting, path_vars)
+    # shortcut: a path's spelling only, not a bare name that is on disk (q refuses both)
+    if row.transport == "odbc" and row.setting.startswith(("/", "./", "../", "~/")):
+        found.append("an odbc setting is a connection string, not a filesystem path")
     uses = SECRET_PLACEHOLDER in row.setting
     if uses and not row.secret_env:
         found.append("{secret} with no secret_env")
