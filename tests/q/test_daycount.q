@@ -27,3 +27,9 @@
     .qunit.assertEquals[.qf.px.dcf_act_365[2026.01.01D12:00;2026.07.01D06:00];.qf.px.dcf_act_365[2026.01.01;2026.07.01];"act/365 counts whole days"];
     .qunit.assertEquals[.qf.px.dcf_30e_360[2026.01.15D00:00;2026.02.15D00:00];.qf.px.dcf_30e_360[2026.01.15;2026.02.15];"30E/360 of timestamps"];
     .qunit.assertEquals[.qf.px.year_frac[`act360;2026.01.01D00:00;2026.07.01D00:00];181%360.0;"year_frac too"]};
+
+/ `date$0Wp is 0Wd on KDB-X and a real date on PeachQ: an infinite end is refused by name on both.
+.qt.qf.px.daycount.test_an_infinite_date_is_refused:{[t]
+    .qunit.assertThrows[{[a] .qf.px.dcf_act_365[a 0;a 1]};(2024.01.15;0Wp);"dcf_act_365: an infinite date*";"an infinite timestamp"];
+    .qunit.assertThrows[{[a] .qf.px.dcf_act_360[a 0;a 1]};(-0Wd;2024.01.15);"dcf_act_360: an infinite date*";"an infinite start"];
+    .qunit.assertThrows[{[a] .qf.px.dcf_30e_360[a 0;a 1]};(2024.01.15;0Wd);"dcf_30e_360: an infinite date*";"an infinite date"]};

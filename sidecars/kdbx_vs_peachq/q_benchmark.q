@@ -129,8 +129,8 @@
 / @param name a registered case
 / @param n the size
 / @return a dict of the facts the parent records
-/ @throws whatever the case's setup or run throws
-/ @eg .qpipe.source.q_benchmark.child.measure[`sort_float;100]
+/ @throws whatever the case's setup or run throws, and a type error outside a benchmark child (there is no child.cfg to read)
+/ @eg .qpipe.source.q_benchmark.child.measure[`sort_float;100]  ->  throws
 .qpipe.source.q_benchmark.child.measure:{[name;n]
     c:.qpipe.source.q_benchmark.child.reg name;
     cfg:.qpipe.source.q_benchmark.child.cfg;

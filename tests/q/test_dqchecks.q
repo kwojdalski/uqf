@@ -265,3 +265,12 @@
     quotes:(.qt.qf.mkt.dqchecks.mk_quotes_row[t0;`EURUSD;1.0999;1.1001];.qt.qf.mkt.dqchecks.mk_quotes_row[t0+0D00:00:09;`GBPUSD;1.2999;1.3001]);
     r:.qf.mkt.check_stale_quotes[`sym xkey quotes;t0+0D00:00:10;0D00:00:05];
     .qunit.assertEquals[r;.qf.mkt.check_stale_quotes[quotes;t0+0D00:00:10;0D00:00:05];"a keyed table reads as its unkeyed form"]};
+
+.qt.qf.mkt.dqchecks.test_a_quotes_column_named_cutoff_does_not_shadow_the_cutoff:{[t]
+    t0:2026.01.01D00:00:00.000000000;
+    quotes:update cutoff:2025.01.01D00:00:00.000000000 from enlist .qt.qf.mkt.dqchecks.mk_quotes_row[t0;`EURUSD;1.0999;1.1001];
+    .qunit.assertEquals[(.qf.mkt.check_stale_quotes[quotes;t0+0D00:00:01;0D00:00:05])`status;enlist `ok;"a fresh quote is ok whatever the quotes' own columns are called"]};
+
+.qt.qf.mkt.dqchecks.test_grade_tops_reads_a_keyed_quotes_table:{[t]
+    q:`sym xkey ([] time:2#2026.01.01D00:00:00.000000000; sym:`EURUSD`GBPUSD);
+    .qunit.assertEquals[(.qf.mkt.grade_tops[q;1.1 1.2;1.2 1.1;5f])`status;`crossed`wide;"a keyed quotes table reads as its rows"]};

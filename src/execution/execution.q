@@ -167,7 +167,7 @@
 / @eg .qf.exec.cross_markout_at_horizons[quotes;`AUDPLN;trade_time;1;2.5650;10000;neg 0D00:00:00.5;1]  -> a single backward-looking horizon, 500ms before the trade
 .qf.exec.cross_markout_at_horizons:{[quotes;sym;trade_time;side;price;pip_factor;horizons;ref_size]
     .qf.exec.require_horizons[`cross_markout_at_horizons;horizons];
-    .qf.util.require_depth_quotes[`cross_markout_at_horizons;quotes];
+    .qf.util.require_depth_quotes[`cross_markout_at_horizons;quotes]; quotes:0!quotes;
     if[not quotes~`sym`time xasc quotes;
         '"cross_markout_at_horizons: quotes must be sorted `sym`time xasc for an as-of lookup - try `sym`time xasc quotes first"];
     horizons:horizons,();
@@ -213,7 +213,7 @@
 /   currently in quotes connects sym's two currencies
 / @eg .qf.exec.cross_markout_decomp[quotes;`AUDPLN;t0;t1;10000;1]
 .qf.exec.cross_markout_decomp:{[quotes;sym;t0;t1;pip_factor;ref_size]
-    .qf.util.require_depth_quotes[`cross_markout_decomp;quotes];
+    .qf.util.require_depth_quotes[`cross_markout_decomp;quotes]; quotes:0!quotes;
     if[not quotes~`sym`time xasc quotes;
         '"cross_markout_decomp: quotes must be sorted `sym`time xasc for an as-of lookup - try `sym`time xasc quotes first"];
     cross_sym:.qf.px.normalize_ccy_pair sym;
@@ -276,7 +276,7 @@
     / Checked here, before the baseline is priced, so a refusal names this
     / function rather than cross_ref_price_at or the delegate.
     .qf.exec.require_horizons[`cross_impact_at_horizons;horizons];
-    .qf.util.require_depth_quotes[`cross_impact_at_horizons;quotes];
+    .qf.util.require_depth_quotes[`cross_impact_at_horizons;quotes]; quotes:0!quotes;
     if[not quotes~`sym`time xasc quotes;
         '"cross_impact_at_horizons: quotes must be sorted `sym`time xasc for an as-of lookup - try `sym`time xasc quotes first"];
     baseline:.qf.mkt.cross_ref_price_at[quotes;impact_sym;trade_time;ref_size];
