@@ -81,6 +81,7 @@ StartOffsetOpt = Annotated[
     float | None,
     duration(
         "--start-offset",
+        wait=False,
         help="With --into-tickerplant: skip this much event time, a DURATION, from the start "
         "of the range",
     ),
@@ -133,6 +134,7 @@ ProgressOpt = Annotated[
     float,
     duration(
         "--progress-every",
+        wait=False,
         help="With --into-tickerplant: print the rows, drops and lag so far every DURATION "
         "(default 5s; 0 turns it off)",
         show_default=False,

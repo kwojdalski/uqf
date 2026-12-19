@@ -74,7 +74,7 @@ def read_durations(layer: str, settings: dict, at: Callable[[str], str]) -> None
     for option in DURATIONS:
         if option in settings:
             try:
-                settings[option] = duration.whole_seconds(settings[option])
+                settings[option] = duration.whole_seconds(settings[option], duration.MAX_WAIT_S)
             except duration.DurationError as exc:
                 raise DeployError("arguments", f"{at(option)}{layer}: {option} {exc}") from None
 

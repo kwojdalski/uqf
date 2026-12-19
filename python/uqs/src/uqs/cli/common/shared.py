@@ -285,6 +285,8 @@ def _procs(names: list[str] | None) -> str:
     A single quoted "stp1 rdb1" still works: it arrives as one word and the
     stack splits it the same way.
     """
+    if names and not " ".join(names).strip():  # `start "$UNSET"`: nothing named is not `all`
+        _die(UqsUsageError("PROC is empty - name a process (`uqs process list`), or `all`"))
     return " ".join(names) if names else "all"
 
 
