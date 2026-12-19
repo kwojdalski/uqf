@@ -254,6 +254,18 @@ def test_query_json_asks_q_to_carry_its_integral_infinities(monkeypatch):
     )
 
 
+def test_query_export_and_render_kola_carry_too(monkeypatch, tmp_path):
+    """kola aborts the process on a month column, a dict of chars or a non-UTF-8 byte: a
+    Parquet export and --render kola must not send the expression raw."""
+    sent = []
+    monkeypatch.setattr(runtime, "query", lambda expr, *_a, **_k: sent.append(expr) or [])
+    runner.invoke(
+        cli.app, ["query", "--port", "6002", "--export", str(tmp_path / "m.parquet"), "t"]
+    )
+    runner.invoke(cli.app, ["query", "--port", "6002", "--render", "kola", "t"])
+    assert sent == [qjson.carried("t")] * 2
+
+
 def test_query_prints_the_result_as_data(monkeypatch):
     monkeypatch.setattr(
         runtime, "query", lambda *_a, **_k: pl.DataFrame({"sym": ["a", "b"], "n": [1, 2]})
@@ -377,7 +389,7 @@ def q_session():
             except Exception:  # noqa: BLE001 - not listening yet
                 time.sleep(0.1)
         assert conn is not None, "q did not start"
-        yield lambda expr: conn.sync(qjson.carried(expr))
+        yield lambda expr: qjson.uncarried(conn.sync(qjson.carried(expr)))
     finally:
         if conn is not None:
             conn.disconnect()
@@ -445,3 +457,30 @@ def test_s3_a_guid_column_exports_to_csv(q_session, tmp_path):
     out = tmp_path / "o.csv"
     table_export.export_table(frame, out)
     assert "5ae7962d-3b5f-4a4f-98b1-d2a0c6c5a1ee" in out.read_text()
+
+
+@needs_q
+@pytest.mark.parametrize(
+    ("expr", "want"),
+    [
+        ("25:00:00.000", 90000 * 10**9),  # a time atom kola clamps to one day
+        ("-00:00:01.000", -(10**9)),
+        ("0Wt", "inf"),
+        ("`a`b!0N 0N", {"a": None, "b": None}),  # kola read a null in a dict's vector as []
+        ("`a`b!(0Np;0Np)", {"a": None, "b": None}),
+        ("`a`b!(0w;0n)", {"a": "inf", "b": None}),
+        ('`a`b!"xy"', {"a": "x", "b": "y"}),  # kola panicked on a dict of a char vector
+        ("enlist 0W 1", [["inf", 1.0]]),  # a nested integral infinity
+        ("0Nz", None),  # a datetime atom
+        ("0Wz", "inf"),
+        ("-0Wz", "-inf"),
+        ("`a`b!(2026.01.01T12:00:00.000;0Wz)", {"a": "2026-01-01T12:00:00.000000000+00:00", "b": "inf"}),  # noqa: E501
+        ("exec s,p from ([] s:`a`b`c; p:10 20 30)", {"s": ["a", "b", "c"], "p": [10, 20, 30]}),
+        ('`a`b!(`x`y;"cd")', {"a": ["x", "y"], "b": "cd"}),
+        ('"\\377ab\\303\\251"', "\ufffdab\u00e9"),  # bytes kola aborts on
+        ('([] s:("\\377a";"b\\303"))', [{"s": "\ufffda"}, {"s": "b\ufffd"}]),
+        ('([] c:"a\\377")', [{"c": "a"}, {"c": "?"}]),
+    ],
+)  # fmt: skip
+def test_a_result_kola_cannot_decode_is_carried_in_a_form_it_can(q_session, expr, want):
+    assert _json_result(q_session, expr) == want

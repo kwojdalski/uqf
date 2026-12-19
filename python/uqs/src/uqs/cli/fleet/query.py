@@ -349,9 +349,10 @@ def _ask(
     # directly, while a routed expression carries its own layout - the
     # gateway's deferred reply skips any wrapper (stack/gateway.expression).
     wrap_size, shown = size, expr
-    # kola makes an integral 0W null: the JSON and a CSV, which spell it, ask q
-    # to send it as a float infinity; Parquet keeps the column's type (#2874)
-    carry = as_json or (export is not None and export.suffix.lower() == ".csv")
+    # kola makes an integral 0W null and aborts the process on a month, a char vector in a
+    # dictionary or a byte that is not UTF-8: whatever reads the data, not q's picture, asks
+    # q for a form it can decode (#2874)
+    carry = not picture
     if routed:
         try:
             expr = stack_gateway.expression(expr, servers, size, carry=carry)
@@ -367,6 +368,8 @@ def _ask(
         if via is not None:
             _die(via.failed(exc))
         _die(UqsError(f"query failed: {exc}"))
+    if carry:
+        result = qjson.uncarried(result)
     if as_json:
         _export(result, export)  # first: a result it cannot write is refused alone
         emit({"expression": shown, "result": Verbatim(result)})
