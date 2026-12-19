@@ -370,19 +370,16 @@ def _recent_records(
     not a record is kept beside the one before it (sort is stable)."""
     records = [rec for f in files for rec in _file_records(f, lines)]
     records.sort(key=lambda r: r["time"])
-
     shown: list[dict[str, str]] = []
     on_channel = True  # whether the record before is on the chosen channels
     for r in records:
-        if r.get("unleveled"):
-            keep = on_channel  # q's own error and caret go with the record before it
-        else:
+        if not r.get("unleveled"):  # q's own error and caret go with the record before it
             on_channel = _on_channels(r, channels)
-            keep = on_channel and (
-                min_level is None
-                or _passes_level(_LOGURU_LEVEL.get(r["loglevel"], "INFO"), min_level)
-            )
-        if keep:
+        if on_channel and (
+            r.get("unleveled")
+            or min_level is None
+            or _passes_level(_LOGURU_LEVEL.get(r["loglevel"], "INFO"), min_level)
+        ):
             shown.append(r)
     return shown
 

@@ -86,15 +86,6 @@ def declaration_path(root: Path) -> Path:
     return Path(configured).expanduser() if configured else root / DECLARATION
 
 
-def require_declared_path(root: Path) -> Path:
-    """The declaration's path, refused when $UQS_DEPLOY_TARGETS names a file that is not there
-    (environment.md: set but absent is refused), so a mistyped path does not fork an empty file."""
-    path = declaration_path(root)
-    if os.environ.get(DECLARATION_ENV, "").strip() and not path.exists():
-        raise DeployError(TARGET, f"{DECLARATION_ENV}={path} does not exist")
-    return path
-
-
 def _load(root: Path) -> dict:
     """The declaration's tables, their shapes checked: {defaults, environments,
     targets}. Each key's name is checked by configs, layer by layer."""
