@@ -124,5 +124,6 @@ def _csv_values(df: Any) -> Any:
         for c in df.columns
         if df.schema[c] == pl.String
     )
-    # the header row is read by the same spreadsheet
-    return df.rename({c: "'" + c for c in df.columns if re.match(r"[=+\-@\t\r]", c)})
+    # the header row is read by the same spreadsheet; `mapping=` tells test_state_gate
+    # this is polars' column rename, not a Path.rename of a file
+    return df.rename(mapping={c: "'" + c for c in df.columns if re.match(r"[=+\-@\t\r]", c)})

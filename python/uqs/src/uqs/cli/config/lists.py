@@ -98,11 +98,10 @@ def _print(
     shown = [cells(item) for item in items]  # what a table cell and an export hold
     if as_json:
         _export(shown, export)  # first: a failed export is then the only document
-        # a target's labels are the operator's own keys: as written, not the contract's
+        # a target's labels are the operator's own keys: as written, not the contract's;
+        # None holds their place in the column order until they are put back
         own = [i.get("labels") for i in items] if kind == "targets" else []
-        docs = records(
-            [{k: v for k, v in i.items() if k != "labels"} for i in items] if own else items
-        )
+        docs = records([{**i, "labels": None} for i in items] if own else items)
         if own:
             docs = [{**d, "labels": Verbatim(v)} for d, v in zip(docs, own, strict=True)]
         emit({JSON_KEY.get(kind, kind): docs})

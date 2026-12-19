@@ -2684,7 +2684,10 @@ def test_query_with_neither_asks_the_gateway_through_syncexec(monkeypatch):
     rec = _patch(monkeypatch, runtime, "query", result="42")
     result = runner.invoke(cli.app, ["query", "1+1", "--render", "kola"])
     assert result.exit_code == 0, result.output
-    assert rec.args[:2] == (f'.gw.syncexecj["1+1";`rdb`hdb;{stack_gateway.JOIN}]', 6057)
+    # --render kola reads the data, so the join also carries what kola cannot decode
+    routed = stack_gateway.expression("1+1", carry=True, lite=True)
+    assert routed.startswith('.gw.syncexecj["1+1";`rdb`hdb;')
+    assert rec.args[:2] == (routed, 6057)
     assert "base" in seen, "the port came from the stack's own map"
 
 
