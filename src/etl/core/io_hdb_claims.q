@@ -473,6 +473,19 @@
 / @eg .qetl.io.sym_locked[`:/tmp/uqf_eg_claims/hdb;{x+1};enlist 1]  ->  2
 .qetl.io.sym_locked:{[root;f;args] .qetl.io.sym_locked_within[root;.qetl.io.lock_wait[];f;args]}
 
+/ Private: .Q.en as a writer needs it. PeachQ's splayed set stores a nested symbol-list column (a route, a list of sources)
+/ plain where .Q.en enumerated it, so the next batch, enumerated, would differ from what the partition holds
+/ ('nyi on an append, "batch types differ" on a keyed write): there it is written plain every time.
+/ @param root the HDB root
+/ @param t the table
+/ @return the table enumerated against the root's sym file
+/ @private
+.qetl.io.enum_rows:{[root;t]
+    t:.Q.en[root;t];
+    if[not .qetl.io.on_peachq; :t];
+    c:where {(0h=type x) and (0<count x) and all (type each x) within 20 76h} each flip t;
+    @[t;c;{value each x}]}
+
 / sym_locked, waiting up to `wait`: for TorQ's savedowns (uqs_hdb_fence.q), which wait longer than a uqf
 / writer before they fail.
 / @param root the HDB root

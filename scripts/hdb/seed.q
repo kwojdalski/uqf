@@ -234,6 +234,20 @@ enumerate:{[root;v]
     if[(0h=type v) and all 11h=type each v; :enumerate[root] each v];
     $[11h=type v; (` sv root,`sym)?v; v]}
 
+/ A staged column compressed as its source column was: a plain stage wrote every column uncompressed, so the target needed the
+/ full size until housekeeping compressed it (stage_migration.q's recompress, OPSSCR3-9). The staged files are unlinked before
+/ the rewrite, as a file is never truncated under its own mapping; a column the source held plain is left.
+/ @param sdir the source table directory
+/ @param tdir the staged table directory
+/ @param c the column
+recompress:{[sdir;tdir;c]
+    z:@[-21!;` sv sdir,c;{[e] ()!()}];
+    if[not count z; :()];
+    f:` sv tdir,c;
+    v:get f;
+    {[p] if[not ()~key p; hdel p]} each ` sv/:tdir,/:(c;`$string[c],"#";`$string[c],"##");
+    (f;z`logicalBlockSize;z`algorithm;z`zipLevel) set v;}
+
 / The source's attribute put back (`p# on sym, as the wdb sorts it).
 with_attr:{[a;v] $[null a; v; a#v]}
 
@@ -261,6 +275,7 @@ declared_order:{[table_name;got] i:(got 0)?(cols value table_name) inter got 0; 
     {[part;table_name]
         got:declared_order[table_name;read_table[src_root;part;table_name]];
         .qetl.io.stage[dst_root;part;table_name;flip got[0]!with_attr'[got 2;enumerate[dst_root] each got 1]];
+        recompress[.Q.par[src_root;part;table_name];hsym `$.qetl.io.staged[dst_root;`new;part;table_name]] each got 0;
         }'[plan`part;plan`table_name]};::;
     {[e]
         {[t] @[.qetl.io.sweep_staging[dst_root];t;{[e] (::)}]} each distinct plan`table_name;

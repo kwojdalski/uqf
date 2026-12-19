@@ -86,6 +86,8 @@ unsorted_reason:{[dir;tbl;rule]
     / the order is judged on the values: the attribute alone cannot tell sorted from grouped
     if[not (til n)~iasc kt; :"not sorted by ",", " sv string key rule];
     atts:(where not null rule)#rule;
+    / an attribute the engine drops from a column file cannot be judged by (io_manager's attr_unkept)
+    atts:(key[atts] where not {[f;a] .qetl.io.attr_unkept[f;a]}'[` sv/:dir,/:key atts;value atts])#atts;
     found:attr each get each ` sv/:dir,/:key atts;
     lacks:key[atts] where not (value atts)=found;
     if[count lacks; :"no ",", " sv {string[y],"# on ",string x}'[lacks;atts lacks]];
@@ -179,7 +181,29 @@ segment_copies:{[root;dt;table_name]
 / @param table_name the table
 / @param rule sort column -> attribute
 / @return 1b when it rewrote the partition, 0b when it was already as declared
-sort_partition:{[root;dt;table_name;rule]
+sort_partition:{[root;dt;table_name;rule] in_root[root;sort_partition_here;(root;dt;table_name;rule)]}
+
+/ Run f on args with the process in the HDB root, then back where it was. A relative par.txt segment is
+/ resolved by KDB-X's .Q.par against the working directory, by PeachQ's against the root: standing in the
+/ root makes both name the partition the root's own par.txt does.
+/ @param root the HDB root, a file symbol
+/ @param f the function
+/ @param args its arguments
+/ @return f's result; an error from f is signalled after the directory is restored
+in_root:{[root;f;args]
+    back:first system "cd";
+    system "cd ",1_string root;
+    r:.[f;args;{[b;e] system "cd ",b; 'e}[back]];
+    system "cd ",back;
+    r}
+
+/ sort_partition, run from the HDB root.
+/ @private
+sort_partition_here:{[root;dt;table_name;rule]
+    / a whitespace-only par.txt line is a segment .Q.par resolves to the root itself, where a partition would be swapped in
+    if[not ()~key pt:` sv root,`par.txt;
+        if[any (0<count each l) and 0=count each trim l:read0 pt;
+            '"sort: ",(1_string pt)," holds a blank line, which .Q.par reads as the HDB root - remove it"]];
     dir:.Q.par[root;dt;table_name];
     if[()~key ` sv dir,`.d;
         if[count elsewhere:segment_copies[root;dt;table_name];

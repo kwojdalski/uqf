@@ -221,6 +221,21 @@
     .qunit.assertEquals[type .qt.qetl.io.part[root;2026.01.02;`iodeals]`notional;9h;"and the rows already there keep their type"];
     .qunit.assertTrue[()~key hsym `$.qetl.io.part_path[root;2026.01.01;`iodeals];"the batch's other date is not written either"]};
 
+/ PeachQ's splayed set stored a nested symbol-list column plain, where .Q.en enumerated the later batches: every
+/ second write to the date threw 'nyi, and a keyed upsert was refused as differing in type.
+.qt.qetl.io.test_a_nested_symbol_list_column_takes_a_second_batch_and_a_keyed_upsert:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`deal_time];
+    b1:([] deal_time:2026.01.02D10:00 2026.01.02D09:00; sym:`b`a; route:(`u`v;enlist `w));
+    b2:([] deal_time:2026.01.02D11:00 2026.01.02D08:00; sym:`a`d; route:(enlist `x;`y`z));
+    .qetl.io.write[m;`ionested;b1];
+    .qetl.io.write[m;`ionested;b2];
+    .qetl.io.finish m;
+    .qunit.assertEquals[count .qt.qetl.io.part[root;2026.01.02;`ionested];4;"the second batch is appended"];
+    .qetl.io.write_keyed[m;`ionested;b2;`on_conflict`row_key!(`upsert;`sym`deal_time)];
+    p:.qt.qetl.io.part[root;2026.01.02;`ionested];
+    .qunit.assertEquals[(count p;asc `$string raze p`route);(4;`u`v`w`x`y`z);"a keyed upsert of the same rows replaces them, and the routes read back"]};
+
 / #3432 COREB3-12: the keyed path ran .Q.en before it refused, so every refused
 / keyed batch - another column type, a `fail clash - left its new symbols in the
 / HDB's sym file for good. The append path checks first (#2329); so does this.
@@ -387,6 +402,16 @@
         .qetl.io.finish m;
         (before;.qetl.io.is_finished[root;2026.01.02;`iodeals])}[root;m]];
     .qunit.assertEquals[r;01b;"unsorted by the declared time until finished, then finished - not judged by sym"]};
+
+.qt.qetl.io.test_a_partition_finished_by_u_or_s_on_sym_reads_as_finished_where_the_engine_drops_them:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`deal_time];
+    r:{[root;m;rule]
+        .qt.qetl.io.with_rule[`iodeals;rule;{[root;m;u]
+            .qetl.io.write[m;`iodeals;.qt.qetl.io.deals[]];
+            .qetl.io.finish m;
+            .qetl.io.is_finished[root;2026.01.02;`iodeals]}[root;m]]}[root;m] each ((enlist `notional)!enlist `u;(enlist `sym)!enlist `s);
+    .qunit.assertEquals[r;11b;"u# and s# on an enumerated sym column, which PeachQ drops from the file, do not leave it unfinished"]};
 
 / --- recovering what an interrupted run left unfinished ----------------
 
@@ -685,6 +710,31 @@
     .qetl.io.write_keyed[m;`iodeals;update notional:9e6 from .qt.qetl.io.deals[];.qt.qetl.io.hdb_opts`upsert];
     p:.qt.qetl.io.part[root;2026.01.02;`iodeals];
     .qunit.assertEquals[(count p;asc p`notional);(2;9e6 9e6);"two deals on the 2nd, each restated, none doubled"]};
+
+/ a batch with no time column is partitioned by the manager's partition_column, and the fold follows; so does a remote manager
+.qt.qetl.io.test_a_key_repeated_across_midnight_in_the_partition_column_is_kept_once_per_date:{[t]
+    m:.qetl.io.hdb[.qt.qetl.io.hdb_dir[];`deal_time];
+    b:([] deal_time:2026.01.02D23:59:00.000000000 2026.01.03D00:01:00.000000000; sym:`a`a; id:1 1; px:1 2f);
+    .qunit.assertEquals[count .qetl.io.kept[m;`upsert;b;`id];2;"folded by the manager's partition_column"];
+    .qunit.assertEquals[.qetl.io.folded[m;`iofold;b;`id];0;"nothing folds across the dates"];
+    r:.qetl.io.remote.manager[{x};`uat;`deals];
+    c:update time:deal_time from b;
+    .qunit.assertEquals[(count .qetl.io.kept[r;`upsert;c;`id];.qetl.io.folded[r;`iofold;c;`id]);2 0;"a remote manager folds as its receiver stores"];
+    / attached_backfill.q adds the contract's time_column, as the receiver partitions by it
+    r:r,enlist[`partition_column]!enlist `deal_time;
+    .qunit.assertEquals[(count .qetl.io.kept[r;`upsert;b;`id];.qetl.io.folded[r;`iofold;b;`id]);2 0;"and a deal_time batch with no time column too"]};
+
+/ the fold is per date partition, as the writer keeps one row of a key per date: kept (what a reaction is handed) and the
+/ folded log agree with the two rows stored, where a memory manager still folds the key to one
+.qt.qetl.io.test_a_key_repeated_across_midnight_is_kept_once_per_date_partition:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`time];
+    b:([] time:2026.01.02D23:59:00.000000000 2026.01.03D00:01:00.000000000; sym:`a`a; id:1 1; px:1 2f);
+    o:`on_conflict`row_key`time_column`range_from`range_to!(`upsert;`id;`time;2026.01.02D;2026.01.04D);
+    .qunit.assertEquals[count .qetl.io.kept[m;`upsert;b;`id];2;"a hdb keeps the key once per date"];
+    .qunit.assertEquals[count .qetl.io.kept[.qetl.io.memory;`upsert;b;`id];1;"a manager with no partitions folds it to one"];
+    .qunit.assertEquals[.qetl.io.folded[m;`iofold;b;`id];0;"nothing folds across the dates"];
+    .qunit.assertEquals[.qetl.io.write_keyed[m;`iofold;b;o];2;"and the writer stores both"]};
 
 / #1086: a batch whose keys a date does not hold is appended, not resolved
 / into a rewrite of the whole date - with the same result.

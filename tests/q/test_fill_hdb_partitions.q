@@ -154,6 +154,18 @@
     .qunit.assertEquals[get ` sv r,`seg1`2026.01.05`book`.d;`time`sym`px`venue`bids`qty`flag;
         "and writes the declared table the segment's partition lacked"]};
 
+/ a segment is not picked by date: the missing table goes into the segment that holds the partition
+.qt.qproc.fillhdb.test_a_missing_table_is_written_into_the_segment_that_holds_its_partition:{[t]
+    root:.qt.qproc.fillhdb.scratch[];
+    r:hsym `$root;
+    (` sv r,`par.txt) 0: ("seg1";"seg2");
+    {[r;sg;d] (` sv r,sg,d,`other`) set .Q.en[r] ([] time:1#"D"$string d; v:1#1f)}[r] ./: (`seg1`2026.01.01;`seg1`2026.01.02;`seg2`2026.01.03;`seg2`2026.01.04);
+    res:.qt.qproc.fillhdb.run[root;.qt.qproc.fillhdb.schema];
+    .qunit.assertEquals[res 1;0;"the repair exits clean"];
+    .qunit.assertEquals[
+        {[r;sg;d] not ()~key ` sv r,sg,d,`book`.d}[r] ./: (`seg1`2026.01.01;`seg1`2026.01.02;`seg2`2026.01.03;`seg2`2026.01.04);
+        1111b;"each partition's book is in its own segment"]};
+
 .qt.qproc.fillhdb.test_a_table_absent_from_every_partition_is_written_without_a_reference:{[t]
     root:.qt.qproc.fillhdb.scratch[];
     t0:2026.01.01D00:00:00.000000000;
@@ -165,6 +177,29 @@
     ok:{[root;p] (`time`sym`size`note~.qt.qproc.fillhdb.cols_of[root;p;`newtab]) and
         0=count get ` sv .qt.qproc.fillhdb.dir[root;p;`newtab],`size}[root] each 2026.01.01 2026.01.02;
     .qunit.assertEquals[ok;11b;"newtab exists in each partition, with its declared columns and no rows"]};
+
+/ a missing table is staged beside the root and renamed in: a stage a killed run left is replaced, and the
+/ partition holds a whole table, never a directory the next run would leave alone
+.qt.qproc.fillhdb.test_a_missing_table_is_staged_and_swapped_in_over_a_stage_a_killed_run_left:{[t]
+    root:.qt.qproc.fillhdb.scratch[];
+    t0:2026.01.01D00:00:00.000000000;
+    .qt.qproc.fillhdb.put[root;2026.01.01;`book;([] time:2#t0; sym:`EUR`USD; px:1 2f)];
+    junk:hsym `$root,".staging/new/2026.01.01/newtab/size";
+    junk 0: enlist "half a column";
+    schema:"book:([] time:`timestamp$(); sym:`symbol$(); px:`float$())\nnewtab:([] time:`timestamp$(); sym:`symbol$(); size:`long$())\n";
+    r:.qt.qproc.fillhdb.run[root;schema];
+    .qunit.assertEquals[r 1;0;"the repair exits clean over the stale stage"];
+    .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`newtab];`time`sym`size;"newtab is whole, with its .d"];
+    .qunit.assertEquals[key junk;();"and the stale stage is gone"]};
+
+/ a column added to a compressed partition is compressed as its siblings are, not left plain (OPSSCR3-9)
+.qt.qproc.fillhdb.test_a_column_added_to_a_compressed_partition_is_compressed:{[t]
+    root:.qt.qproc.fillhdb.build[];
+    d:.qt.qproc.fillhdb.dir[root;2026.01.01;`book];
+    {[d;c] f:` sv d,c; v:get f; hdel f; (f;17;2;6) set v}[d] each `time`sym`px;
+    r:.qt.qproc.fillhdb.run[root;.qt.qproc.fillhdb.schema];
+    .qunit.assertEquals[r 1;0;"the repair exits clean"];
+    .qunit.assertTrue[0<count -21!` sv d,`qty;"the added column is compressed like the ones it joins"]};
 
 .qt.qproc.fillhdb.test_a_directory_that_is_not_a_table_is_left_alone_and_the_run_fails:{[t]
     root:.qt.qproc.fillhdb.build[];
@@ -765,6 +800,21 @@
     m2:.qt.qproc.fillhdb.run_migrating[root;.qt.qproc.fillhdb.md_schema;root,".status"];
     .qunit.assertEquals[m2 1;0;"a second migration runs clean"];
     .qunit.assertEquals[.qt.qproc.fillhdb.snapshot[root,"/2026.01.01"];again;"and changes not one byte: the migration is idempotent"]};
+
+/ A relative par.txt segment: KDB-X's .Q.par resolves it against the working directory, PeachQ's against the
+/ root, so the sort found the partition in one place and refused it as "not where .Q.par puts it" in the other.
+.qt.qproc.fillhdb.test_a_partition_in_a_relative_par_txt_segment_is_sorted_from_any_working_directory:{[t]
+    root:.qt.qproc.fillhdb.old_market_data[];
+    system "mkdir ",root,"/seg1 && mv ",root,"/2026.01.01 ",root,"/seg1/";
+    (hsym `$root,"/par.txt") 0: ("seg1";"  ");
+    b:.qt.qproc.fillhdb.run_migrating[root;.qt.qproc.fillhdb.md_schema;root,".status"];
+    .qunit.assertTrue[any (b 0) like "*holds a blank line*";("a blank par.txt line is refused, not read as the root: "," " sv b 0)];
+    (hsym `$root,"/par.txt") 0: enlist "seg1";
+    m:.qt.qproc.fillhdb.run_migrating[root;.qt.qproc.fillhdb.md_schema;root,".status"];
+    .qunit.assertEquals[m 1;0;"the migration runs clean: "," " sv m 0];
+    d:hsym `$root,"/seg1/2026.01.01/market_data/";
+    .qunit.assertEquals[attr get ` sv d,`sym;`p;"the segment's partition is sorted, with p# on sym"];
+    .qunit.assertEquals[get ` sv d,`rid;til 9;"and numbered"]};
 
 .qt.qproc.fillhdb.test_a_partition_in_order_with_the_columns_is_not_rewritten:{[t]
     root:.qt.qproc.fillhdb.old_market_data[];

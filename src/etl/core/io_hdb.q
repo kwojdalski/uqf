@@ -64,8 +64,13 @@
 / .
 / ON PEACHQ. Since v0.92 PeachQ upserts onto a splayed table, sorts one with
 / xasc, keeps on-disk attributes and has .Q.chk, so it writes and finishes
-/ exactly as KDB-X does. Only compression differs: it has no -19!, so
-/ finish leaves a table with a column override uncompressed (write_triple).
+/ as KDB-X does, bar three differences: it has no -19!, so finish leaves a
+/ table with a column override uncompressed (write_triple); its xasc rewrites
+/ every column plain, so finish decompresses a compressed partition it sorts,
+/ where KDB-X's xasc keeps each column as it was; and its xasc leaves a string
+/ column as 77h, which its splayed upsert refuses ('nyi), so an append into a
+/ finished date of such a table rewrites the date from a copy instead
+/ (write_hdb).
 
 / Is this PeachQ? The one test this tree uses for it, as uqs's own
 / (python/uqs/src/uqs/interpreter.py): PeachQ defines .pq.load_natives.
@@ -167,7 +172,7 @@
     / the arguments, not projections of `locked`: a fully-applied projection
     / is a CALL, and would run the write before the lock is taken.
     / finish takes a second, ignored argument so it stays a function of one.
-    `write`write_keyed`flush`finish`recover`eod_waiting`days_of`holds`stream!(
+    `write`write_keyed`flush`finish`recover`eod_waiting`days_of`partition_column`holds`stream!(
         {[r;p;t;b] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb;(r;p;t;b)]}[root;partition_column];
         {[r;p;t;b;o] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb_keyed;(r;p;t;b;o)]}[root;partition_column];
         {[r;u] .qetl.io.locked[r;.qetl.io.flush_hdb;(r;u)]}[root];
@@ -177,6 +182,7 @@
         .qetl.io.eod_waiting[root];
         / the root's own partition calendar, so a plan's range maps to the dates written (#2193)
         .qetl.io.days_of[root];
+        partition_column;
         / whether a batch's partitions are still there - a remote receiver asks (#2845)
         .qetl.io.holds_hdb[root;partition_column];
         / a date written a sym at a time and swapped in once (io_hdb_stream.q, #3566)
@@ -219,7 +225,7 @@
     {[root;target;data;days;d] .qetl.io.require_part_types[root;hsym `$(string .Q.par[root;d;target]),"/";data where days=d]
         }[root;target;data;days] each distinct days;
     / the sym mutex, only for the enumeration: the table's own claim is already held (#3076)
-    data:.qetl.io.sym_locked[root;.Q.en;(root;data)];
+    data:.qetl.io.sym_locked[root;.qetl.io.enum_rows;(root;data)];
     {[root;target;data;days;d]
         part:hsym `$(string .Q.par[root;d;target]),"/";
         rows:data where days=d;
@@ -239,7 +245,13 @@
         / same way (#3260 COREB-3): its general columns (a string's, emptied, is
         / ()) refused every later append's typed one.
         $[(()~existing) or 0=.qetl.io.part_rows[root;d;target]; [.qetl.io.stage[root;d;target;rows]; .qetl.io.swap[root;d;target]];
-          part upsert rows];
+          .[{[part;rows] part upsert rows};(part;rows);{[root;d;target;part;rows;e]
+              / PeachQ's xasc leaves a string column of a finished date as 77h, which its splayed upsert refuses ('nyi):
+              / the date is rewritten from a copy instead, staged and swapped in as a keyed write is
+              if[not (.qetl.io.on_peachq) and "nyi"~e; 'e];
+              existing:flip {x til count x} each flip select from get part;
+              .qetl.io.stage[root;d;target;existing,rows];
+              .qetl.io.swap[root;d;target]}[root;d;target;part;rows]]];
         `.qetl.io.touched upsert (root;d;target);
         }[root;target;data;days] each distinct days;
     count batch}
@@ -405,7 +417,7 @@
     / They resolve against the held partition, and .Q.en has loaded no sym yet: with the root's own (#3499).
     .qetl.io.with_domains[root;{[root;target;d] hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each dates;
         .qetl.io.keyed_refusals;(root;target;data;days;dates;strategy;o)];
-    data:.qetl.io.sym_locked[root;.Q.en;(root;data)];
+    data:.qetl.io.sym_locked[root;.qetl.io.enum_rows;(root;data)];
     / NEW KEYS ARE APPENDED, not resolved into a rewrite (#1086). Every
     / window used to read its date whole, resolve and swap it back, so a
     / day filled window by window was rewritten once per window. Under
@@ -675,7 +687,7 @@
         / what runs under .z.zd - the way TorQ's own end-of-day sort does
         / (.wdb.setcompression) - and .z.zd is put back after, so nothing else
         / this process writes is compressed. A partition already compressed
-        / gets no triple: it is not compressed again, and xasc leaves it as it is.
+        / gets no triple: it is not compressed again, and KDB-X's xasc leaves it as it is (PeachQ's rewrites it plain).
         zd:.qetl.io.write_triple[t;part];
         / the sort resolves the symbols: against the root's file, not this process's copy (#3499)
         .qetl.io.with_domains[root;enlist part;{[zd;a] .qetl.compression.with_zd[zd;.qetl.io.order_partition;a]}[zd];enlist (part;rule;t)];
@@ -707,6 +719,11 @@
 / @private
 .qetl.io.is_finished:{[root;d;t] .qetl.io.is_finished_in[root;string .Q.par[root;d;t]]}
 
+/ Private: 1b where PeachQ drops the declared attribute from a column file, so a partition is not judged by it there:
+/ g#, u#, and s# on an enumerated symbol column (p# and s# elsewhere are kept). Nothing is excused on KDB-X.
+/ @private
+.qetl.io.attr_unkept:{[file;a] $[not .qetl.io.on_peachq; 0b; a in `g`u; 1b; a=`s; (type get file) within 20 76h; 0b]}
+
 / Private: is_finished of the table directory at `base`, wherever it is - a reader that found the
 / partition itself (a segmented root, relative segments) judges the one it found, not the one .Q.par
 / computes from the root (#3499).
@@ -719,12 +736,11 @@
     if[()~key hsym `$base,"/.d"; :1b];
     c:get hsym `$base,"/.d";
     / A declared rule is judged by its own attributes, or by its order where
-    / it declares none it can keep: PeachQ v0.92 keeps p# and s# on a column
-    / file but not g# (`@[part;col;`g#]` leaves attr `).
+    / it declares none it can keep: see attr_unkept.
     if[count r:.qetl.io.declared_rule[t];
         / `#`, not `r where`: indexing a dictionary by its keys gives a list of
         / values, whose key is no column name (#1891)
-        have:(where not (null r) or .qetl.io.on_peachq and r=`g)#r;
+        have:(key[r] where not {[base;c;a] (null a) or .qetl.io.attr_unkept[hsym `$base,"/",string c;a]}[base]'[key r;value r])#r;
         :$[0=count have;
             .qetl.io.in_order[root;base;key r];
             all {[base;col;a] a=attr get hsym `$base,"/",string col}[base]'[key have;value have]]];
