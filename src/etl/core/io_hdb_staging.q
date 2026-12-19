@@ -169,10 +169,15 @@
 / @param target the table to sweep
 / @return how many tables were restored
 / @private
-.qetl.io.sweep_staging:{[root;target]
+.qetl.io.sweep_staging:{[root;target] .qetl.io.sweep_staging_day[root;target;0Nd]}
+
+/ Private: sweep_staging, for one date only when `day` is not null - what a stream's open sweeps, so the
+/ staging of another date of the table, which another stream of this process may be filling, is left alone.
+/ @private
+.qetl.io.sweep_staging_day:{[root;target;day]
     s:.qetl.io.staging[root];
     if[()~key hsym `$s; :0];
-    under:{[s;kind] $[()~key hsym `$s,"/",kind; `symbol$(); key hsym `$s,"/",kind]}[s];
+    under:{[s;day;kind] n:$[()~key hsym `$s,"/",kind; `symbol$(); key hsym `$s,"/",kind]; $[null day; n; n where n=`$string day]}[s;day];
     {[s;target;d] .qetl.io.sh["rm -rf";s,"/new/",string[d],"/",string target]}[s;target] each under "new";
     dates:under "old";
     pairs:{[target;d] (d;target)}[target] each dates where
@@ -200,8 +205,12 @@
 / copy: the rest of the partition was gone for good.
 / @return how many tables were restored
 / @private
-.qetl.io.restore_retired:{[root;target]
-    restored:.qetl.io.sweep_staging[root;target];
+.qetl.io.restore_retired:{[root;target] .qetl.io.restore_retired_day[root;target;0Nd]}
+
+/ Private: restore_retired for one date of the table (null: all of them), as sweep_staging_day.
+/ @private
+.qetl.io.restore_retired_day:{[root;target;day]
+    restored:.qetl.io.sweep_staging_day[root;target;day];
     if[restored>0;
         @[{.qetl.log.ch.warn[`storage;"restored a partition a killed write left in staging";x]};
           `table`restored!(target;restored);{[e] (::)}]];
