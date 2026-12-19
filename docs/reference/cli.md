@@ -129,10 +129,11 @@ worker's log and status file are the rehearsal's output.
   | 6    | `--once` had nothing to do now: empty poll, range covered or incomplete, no input             |
   | 130  | Ctrl-C ended the stream of `job backfill --attachment --follow`                               |
 
-Only `job backfill` and `target config push` exit 3 or 4, only `job backfill`
-130, only `target config push` 5, and only `job run` and `job backfill` with
-`--once` 6 (see [One unit with `--once`](#one-unit-with---once)). For
-`job backfill`:
+Only `job backfill`, `job receiver import` (3: batches written, readers not
+reloaded) and `target config push` exit 3, only `job backfill` and
+`target config push` 4, only `job backfill` 130, only `target config push` 5,
+and only `job run` and `job backfill` with `--once` 6 (see [One unit with
+`--once`](#one-unit-with---once)). For `job backfill`:
 
 - 3 comes from `--attachment --wait` (or `--follow`). The rows are written and
   covered, but a reader has not reloaded them. Run the same command again to ask
