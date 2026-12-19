@@ -264,7 +264,7 @@
 
 .qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`spread_bps;`state;`time`bid`ask`mid;()!();1;0.5;`bps);
 .qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`sweep_spread_bps;`state;`time`mid`bid_prices`bid_sizes`ask_prices`ask_sizes`ladder;enlist[`size]!enlist 1e6;1;0.5;`bps);
-.qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`sweep_cost_bps;`state;`time`mid`bid_prices`bid_sizes`ask_prices`ask_sizes`ladder;`size`direction!(1e6;`buy);1;0.5;`bps);
+.qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`sweep_cost_bps;`state;`time`mid`bid`ask`bid_prices`bid_sizes`ask_prices`ask_sizes`ladder;`size`direction!(1e6;`buy);1;0.5;`bps);
 .qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`microprice_offset_bps;`state;`time`mid`bid`ask`bid_size`ask_size;()!();1;0.5;`bps);
 .qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit`agg`aggs!(`mid_last;`state;`time`mid;()!();1;0.5;`price;`last;enlist `last);
 .qf.mkt.lob_register`name`kind`needs`defaults`min_obs`min_cover`unit!(`mid_return_bps;`window;`time`mid;()!();1;0f;`bps);
