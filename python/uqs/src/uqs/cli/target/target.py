@@ -20,6 +20,7 @@ command line, for the server's uqs to parse.
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 import shlex
 import sys
@@ -126,9 +127,12 @@ def document(name: str, result: target_changes.Result, dry_run: bool) -> dict:
 
 
 def _declared_root():
-    """The repo root, once the declaration $UQS_DEPLOY_TARGETS names is known to exist."""
+    """The repo root, refused when $UQS_DEPLOY_TARGETS names a file that is not there
+    (environment.md: set but absent is refused), so a mistyped path does not fork an empty file."""
     root = repo_root()
-    targets.require_declared_path(root)
+    path = targets.declaration_path(root)
+    if os.environ.get(targets.DECLARATION_ENV, "").strip() and not path.exists():
+        raise DeployError(targets.TARGET, f"{targets.DECLARATION_ENV}={path} does not exist")
     return root
 
 

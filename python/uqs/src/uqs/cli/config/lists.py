@@ -37,7 +37,7 @@ from uqs.cli.common.sorting import _sorted_items
 from uqs.cli.config.config import config_app
 from uqs.cli.config.runtime_diff import runtime_app
 from uqs.cli.connector.attachment import attachment_app
-from uqs.cli.target.target import target_app
+from uqs.cli.target.target import _declared_root, target_app
 from uqs.deploy import targets
 from uqs.deploy.config import DeployError
 from uqs.model import profiles
@@ -87,7 +87,7 @@ def _print(
     try:
         if kind == "targets":
             try:
-                targets.require_declared_path(_paths().repo_root)
+                _declared_root()
             except DeployError as exc:
                 raise UqsError(str(exc)) from None
         items = rows() if rows else listing.list_items(_paths(), kind, base_port=base_port)
