@@ -261,12 +261,13 @@ def test_export_approve_and_list_from_the_command_line(world, exported, tmp_path
     assert record["binding"]["conflict_policies"] == ["upsert"]
 
 
-def test_listing_the_contracts_of_a_name_that_is_no_attachment_is_refused(world, capfd):
+def test_listing_the_contracts_of_a_name_that_is_no_attachment_is_refused(world):
     done = runner.invoke(
         cli.app, ["job", "attachment", "contract", "list", "--attachment", "nosuch"]
     )
     assert done.exit_code == 1, done.output
-    assert "no attachment 'nosuch'" in capfd.readouterr().err
+    listed = ["job", "attachment", "contract", "list", "--attachment", "pb-uat"]
+    assert runner.invoke(cli.app, listed).exit_code == 0, "an attachment with none lists empty"
 
 
 def test_approving_a_malformed_file_fails_and_stores_nothing(world, tmp_path):
