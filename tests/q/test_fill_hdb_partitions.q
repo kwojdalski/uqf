@@ -180,6 +180,15 @@
     .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`newtab];`time`sym`size;"newtab is whole, with its .d"];
     .qunit.assertEquals[key junk;();"and the stale stage is gone"]};
 
+/ a column added to a compressed partition is compressed as its siblings are, not left plain (OPSSCR3-9)
+.qt.qproc.fillhdb.test_a_column_added_to_a_compressed_partition_is_compressed:{[t]
+    root:.qt.qproc.fillhdb.build[];
+    d:.qt.qproc.fillhdb.dir[root;2026.01.01;`book];
+    {[d;c] f:` sv d,c; v:get f; hdel f; (f;17;2;6) set v}[d] each `time`sym`px;
+    r:.qt.qproc.fillhdb.run[root;.qt.qproc.fillhdb.schema];
+    .qunit.assertEquals[r 1;0;"the repair exits clean"];
+    .qunit.assertTrue[0<count -21!` sv d,`qty;"the added column is compressed like the ones it joins"]};
+
 .qt.qproc.fillhdb.test_a_directory_that_is_not_a_table_is_left_alone_and_the_run_fails:{[t]
     root:.qt.qproc.fillhdb.build[];
     / a directory of the right name holding no .d is not a table this script may write into
