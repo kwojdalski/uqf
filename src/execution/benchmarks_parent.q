@@ -118,7 +118,7 @@
 / @return a dictionary from instrument to (times; prices; sizes), in time order
 / @private
 .qf.exec.bench_tape_by_sym:{[tape]
-    usable:(not null tape`time) and (not null tape`price) and (not null tape`size) and (`float$tape`size)>0f;
+    usable:(not null tape`time) and ((`float$tape`price)>0f) and (not null tape`size) and (`float$tape`size)>0f;
     rows:(iasc tape`time) where usable iasc tape`time;
     syms:distinct (tape`sym) rows;
     pack:{[tape;rows;s] r:rows where ((tape`sym) rows)=s; ((tape`time) r;`float$(tape`price) r;`float$(tape`size) r)}[tape;rows] each syms;

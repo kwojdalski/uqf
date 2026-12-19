@@ -50,6 +50,7 @@
          " - expected one of ",(", " sv string .qf.mkt.tape_actions),
          ". An unmatched action makes every trade-based ratio report on an empty set rather than erroring"];
     time:exec time from tape;
+    .qf.util.require_times[`require_tape;time];
     if[not time~asc time;
         '"require_tape: tape is not sorted ascending by time - a rolling window over an unsorted tape returns a plausible wrong number rather than erroring (docs/architecture/event-tape.md)"];
     sizes:exec size from tape where action=`trade;
@@ -160,7 +161,11 @@
 .qf.mkt.undefined_if_zero:{[n] ?[0=n;0n;n]}
 
 .qf.mkt.cancel_to_trade_ratio_by:{[tape;bucket_size;group_cols]
+    tape:0!tape;
     .qf.mkt.require_tape tape;
+    .qf.util.require_bucket_size[`cancel_to_trade_ratio_by;bucket_size];
+    group_cols:distinct (),group_cols;
+    .qf.util.require_group_clash[`cancel_to_trade_ratio_by;group_cols;$[null bucket_size;enlist `ratio;`ratio`time]];
     / The group columns are carried through: selecting time, sym and action
     / alone made grouping by anything else (venue) throw.
     t:(distinct `time`sym`action,(),group_cols)#select from tape where action in `cancel`trade;
@@ -218,7 +223,7 @@
     .qf.mkt.require_one_sym[`volume_buckets;tape];
     if[not bucket_volume>0;
         '"volume_buckets: bucket_volume must be positive, got ",.Q.s1 bucket_volume];
-    trades:select time, side, size from tape where action=`trade;
+    trades:select time, side, size:`float$size from tape where action=`trade;
     if[0=count trades; :.qf.mkt.empty_buckets[]];
     cum:sums trades`size;
     starts:cum-trades`size;
@@ -368,7 +373,11 @@
 / @param group_cols extra columns to group by, e.g. enlist `sym
 / @eg .qf.mkt.trade_arrival_rate_by[tape;0D01:00:00;enlist `sym]
 .qf.mkt.trade_arrival_rate_by:{[tape;bucket_size;group_cols]
+    tape:0!tape;
     .qf.mkt.require_tape tape;
+    .qf.util.require_bucket_size[`trade_arrival_rate_by;bucket_size];
+    group_cols:distinct (),group_cols;
+    .qf.util.require_group_clash[`trade_arrival_rate_by;group_cols;$[null bucket_size;enlist `trades;`trades`time]];
     t:(distinct `time`sym,(),group_cols)#select from tape where action=`trade;
     by_cols:$[null bucket_size; (),group_cols; (`time,(),group_cols)];
     t:$[null bucket_size; t; update time:bucket_size xbar time from t];
@@ -451,7 +460,7 @@
 .qf.mkt.large_trade_volume_share:{[tape;q]
     threshold:.qf.mkt.large_trade_threshold[tape;q];
     if[null threshold; :0n];
-    sizes:exec size from tape where action=`trade;
+    sizes:`float$exec size from tape where action=`trade;
     total:sum sizes;
     if[0=total; :0n];
     (sum sizes where sizes>=threshold)%total};
@@ -512,7 +521,7 @@
     .qf.mkt.require_odd_lot_threshold[`odd_lot_imbalance;threshold];
     .qf.mkt.require_tape[tape];
     .qf.mkt.require_one_sym[`odd_lot_imbalance;tape];
-    odd:select side, size from tape where action=`trade, size<threshold;
+    odd:select side, size:`float$size from tape where action=`trade, size<threshold;
     total:sum odd`size;
     if[0=total; :0n];
     (sum odd[`side]*odd`size)%total};

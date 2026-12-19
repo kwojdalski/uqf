@@ -178,3 +178,20 @@ def test_without_a_data_login_a_table_read_says_what_to_set():
     # through (FRONTPY-3)
     assert raised.value.transient is False
     assert raised.value.status_code == 503
+
+
+def test_browse_tolerates_a_gateway_that_returns_a_bare_table():
+    """#3: getdata's deferred reply can reach the client as the joined table alone,
+    with no rows/cap dictionary; the read still works, under the limit asked."""
+    from uqf_frontend.config import Settings
+    from uqf_frontend.gateway import KolaGateway
+
+    table = [{"a": 1}, {"a": 2}]
+
+    class Spy(KolaGateway):
+        def _exec(self, program, args):
+            return table
+
+    gw = Spy(Settings(user="admin", passwd="admin", data_user="browser", data_passwd="pw"))
+    read = gw.browse("trades", [], [], [], 10, ["rdb"])
+    assert (read.rows, read.cap) == (table, 10)

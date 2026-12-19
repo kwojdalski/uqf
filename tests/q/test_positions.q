@@ -443,3 +443,7 @@
     carried:.qf.port.ccy_exposure_in[bk;update as_of:time from q;`USD;t0+0D00:30];
     .qunit.assertEquals[(first select from carried where ccy=`EUR)`quote_time;t0;"the 10:00 quote, not the 11:00 one after as_of"];
     .qunit.assertEquals[carried;plain;"an as_of column in the quotes changes nothing"]};
+
+.qt.qf.port.positions.test_apply_fills_refuses_a_null_time:{[t]
+    tr:([] time:2026.01.01D09:00:00.000000000 0Np; sym:2#`EURUSD; side:1 -1; size:2#1000000f; price:1.0 2.0);
+    .qunit.assertThrows[.qf.port.apply_fills[.qf.port.empty_book[]];tr;"*null or infinite time*";"null time sorted first"]};
