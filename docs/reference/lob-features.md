@@ -50,7 +50,7 @@ market whose sources are all one kind (crypto is `additive`). A source's own
 entry wins. To add an LP ladder:
 
 ```q
-.qetl.venue.ladder_sources:`UQFFX`UQFDEPTH`XNAS`LP_A!`additive`additive`additive`full_amount
+.qetl.venue.ladder_sources,:(enlist `LP_A)!enlist `full_amount
 ```
 
 `.qetl.venue.ladder_of` refuses a source neither declares, so the sidecar

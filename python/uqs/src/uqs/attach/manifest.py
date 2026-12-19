@@ -37,6 +37,8 @@ SCHEMA_VERSION = 1
 PENDING, DONE, FAILED, REVERTED, RETAINED = "pending", "done", "failed", "reverted", "retained"
 OP_STATUSES = (PENDING, DONE, FAILED, REVERTED, RETAINED)
 CREATED, EXISTING, SHARED = "created", "existing", "shared"
+#: The note an unblock journals before it cuts a block, so a retry after a kill can finish.
+REMOVING = "removing the block"
 #: The attachment's state. `verified` opens the publisher's start gate.
 STATES = (
     "applying",

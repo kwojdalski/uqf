@@ -347,3 +347,7 @@
     hdb_only:{[h;x] $[((first x)~`.gw.syncexec) and `rdb~x 2; (); h x]}[held];
     v:first .qt.qetl.compare.cmp[hdb_only;hdb_only;()!()]`tables;
     .qunit.assertEquals[(v`outcome;v`read);(`equal_in_sample;5 5j);"the schema is read from the hdb, and the rows compared"]};
+
+.qt.qetl.compare.test_schema_differences_reads_meta_as_it_comes:{[t]
+    d:.qetl.compare.schema_differences[meta ([] a:1 2; b:1 2f);meta ([] a:1 2; b:1 2)];
+    .qunit.assertEquals[d`column;enlist `b;"meta is keyed on c and still compares"]};
