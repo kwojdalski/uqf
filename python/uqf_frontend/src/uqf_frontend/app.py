@@ -43,6 +43,7 @@ from uqf_frontend.errors import (
 )
 from uqf_frontend.fleet import Fleet, KolaFleet
 from uqf_frontend.gateway import Gateway, KolaGateway
+from uqf_frontend.models.base import ErrorResponse
 from uqf_frontend.routes import access as access_routes
 from uqf_frontend.routes import activity as activity_routes
 from uqf_frontend.routes import catalog as catalog_routes
@@ -277,6 +278,9 @@ def create_app(
         openapi_url=None,
         docs_url=None,
         redoc_url=None,
+        # Every refusal is one shape (_error), never FastAPI's HTTPValidationError;
+        # `default` covers the 404/409/502/504 each route raises.
+        responses={422: {"model": ErrorResponse}, "default": {"model": ErrorResponse}},
     )
     app.state.settings = settings
     app.state.gateway = gateway

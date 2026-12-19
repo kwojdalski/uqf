@@ -86,3 +86,33 @@ def test_a_lifecycle_selector_is_stripped_before_torq_sh_sees_it(raw):
     assert LifecycleRequest(procs=raw).procs == "all"
     with pytest.raises(ValidationError):
         LifecycleRequest(procs="  ")
+
+
+def _document() -> dict:
+    return create_app(gateway=FakeGateway(), settings=Settings()).openapi()
+
+
+def test_the_document_declares_the_error_shape_served_not_fastapis():
+    doc = _document()
+    responses = doc["paths"]["/query"]["post"]["responses"]
+    for status in ("422", "default"):
+        ref = responses[status]["content"]["application/json"]["schema"]["$ref"]
+        assert ref.endswith("/ErrorResponse")
+    assert "HTTPValidationError" not in doc["components"]["schemas"]
+    assert doc["components"]["schemas"]["ErrorResponse"]["properties"]["detail"]["type"] == "string"
+
+
+def test_the_export_declares_the_types_it_serves():
+    ok = _document()["paths"]["/activity/export"]["get"]["responses"]["200"]
+    assert set(ok["content"]) == {"application/x-ndjson", "text/csv", "text/plain"}
+
+
+def test_an_upload_declares_its_binary_body():
+    body = _document()["paths"]["/services/{target}/files"]["put"]["requestBody"]
+    assert body["required"] is True
+    assert body["content"]["application/octet-stream"]["schema"]["format"] == "binary"
+
+
+def test_the_lifecycle_document_says_when_confirmed_is_required():
+    schema = _document()["components"]["schemas"]["LifecycleRequest"]
+    assert "stop" in schema["properties"]["confirmed"]["description"]

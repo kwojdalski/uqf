@@ -76,7 +76,12 @@ class LifecycleRequest(BaseModel):
     #: Required true for the verbs in CONFIRMED_LIFECYCLE (#2244), which the
     #: route holds to ConfirmedLifecycleRequest; `start` needs none, and one
     #: sent is held to the same rule.
-    confirmed: bool | None = Field(default=None, strict=True)
+    confirmed: bool | None = Field(
+        default=None,
+        strict=True,
+        description="required, and true, for `stop` and `restart` (a 422 without it); "
+        "`start` needs none",
+    )
 
     @model_validator(mode="before")
     @classmethod
