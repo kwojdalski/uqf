@@ -186,14 +186,14 @@ def _python_files(root: Path = REPO) -> list[Path]:
 #: rule exists for occurred. A broader heuristic - "contains a colon", "is
 #: passed to query()" - would start firing on English prose, and a
 #: documentation gate that cries wolf gets switched off rather than fixed.
-_TABLE_LITERAL = "(["
+_TABLE_LITERAL = re.compile(r"\(\s*\[")
 
 #: `name:` in a position a q table literal takes a COLUMN NAME, which is an
 #: assignment as far as q is concerned: right after `([]`, after `([` (a keyed
 #: literal's first key column), after the `]` that closes the key columns, or
 #: after a `;` inside one. A keyed literal throws `'assign` for a builtin in
 #: either half, key or value.
-_EMBEDDED_COLUMN = re.compile(r"(?:\(\[\]?|;|\])\s*([a-zA-Z][a-zA-Z0-9_]*)\s*:")
+_EMBEDDED_COLUMN = re.compile(r"(?:\(\s*\[\s*\]?|;|\])\s*([a-zA-Z][a-zA-Z0-9_]*)\s*:")
 
 #: What stands in for a value Python fills in at runtime - an f-string's
 #: `{...}`, or a non-literal operand of `+`. A plain name that is no builtin,
@@ -202,7 +202,7 @@ _EMBEDDED_COLUMN = re.compile(r"(?:\(\[\]?|;|\])\s*([a-zA-Z][a-zA-Z0-9_]*)\s*:")
 _PLACEHOLDER = "x"
 
 
-def _as_q_text(node: ast.AST) -> str | None:
+def _as_q_text(node: ast.AST, names: dict[str, ast.expr] | None = None) -> str | None:
     """The string `node` builds, with each runtime value as `_PLACEHOLDER`.
 
     A string constant, an f-string, or a `+` chain with at least one string
@@ -211,8 +211,27 @@ def _as_q_text(node: ast.AST) -> str | None:
     constants one at a time misses a column name that is not in the same piece
     as the `([` that opens the literal.
     """
+    names = names or {}
     if isinstance(node, ast.Constant):
+        if isinstance(node.value, bytes):
+            return node.value.decode("utf-8", "replace")
         return node.value if isinstance(node.value, str) else None
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in names:
+        # a literal's head held in a variable assigned once (G29)
+        return _as_q_text(names[node.id], {k: v for k, v in names.items() if k != node.id})
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "join"
+        and isinstance(node.func.value, ast.Constant)
+        and isinstance(node.func.value.value, str)
+        and len(node.args) == 1
+        and isinstance(node.args[0], ast.List | ast.Tuple)
+    ):
+        parts = [_as_q_text(e, names) for e in node.args[0].elts]
+        if all(x is None for x in parts):
+            return None
+        return node.func.value.value.join(_PLACEHOLDER if x is None else x for x in parts)
     if isinstance(node, ast.JoinedStr):
         return "".join(
             part.value
@@ -221,7 +240,7 @@ def _as_q_text(node: ast.AST) -> str | None:
             for part in node.values
         )
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        left, right = _as_q_text(node.left), _as_q_text(node.right)
+        left, right = _as_q_text(node.left, names), _as_q_text(node.right, names)
         if left is None and right is None:
             return None
         return (left if left is not None else _PLACEHOLDER) + (
@@ -286,14 +305,21 @@ def rule_reserved_name_in_embedded_q(path: str, text: str) -> list[Finding]:
     # whole. `ast.walk` visits a parent before its children, so the whole is
     # read first and its pieces are then skipped, not reported a second time.
     read: set[int] = set()
+    # Names assigned exactly once, plainly: their text is read where they are used.
+    assigned: dict[str, list[ast.expr]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            if isinstance(node.targets[0], ast.Name):
+                assigned.setdefault(node.targets[0].id, []).append(node.value)
+    names = {k: v[0] for k, v in assigned.items() if len(v) == 1}
     for node in ast.walk(tree):
         if not isinstance(node, ast.expr) or id(node) in read or id(node) in docstrings:
             continue
-        q_text = _as_q_text(node)
+        q_text = _as_q_text(node, names)
         if q_text is None:
             continue
         read.update(id(sub) for sub in ast.walk(node))
-        if _TABLE_LITERAL not in q_text:
+        if not _TABLE_LITERAL.search(q_text):
             continue
         for match in _EMBEDDED_COLUMN.finditer(q_text):
             name = match.group(1)
