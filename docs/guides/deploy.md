@@ -329,7 +329,11 @@ A tree copied by hand with `scp` or `rsync` has no `current` link.
 `uqs target adopt` reports what driving it needs. It then asks, moves the tree
 under `<dest>/releases/`, links `current` and saves the target. `prune` never
 removes an adopted release. When `current` already links to a release, that is
-the one adopted, and a `--release-dir` naming another is refused.
+the one adopted, and a `--release-dir` naming another is refused. So is an
+environment file that sets a variable to a path inside the tree it would move,
+such as a checkout's own `output/uqs/setenv.sh`: give a `--launch-env-file`
+whose paths go through `<dest>/current`. If one item will not move, everything
+already moved is put back and the server is left as it was.
 
 An adopted release has no `deploy-report.json`, so nothing records which
 processes it runs. `uqs deploy push --restart` over it is refused under the
