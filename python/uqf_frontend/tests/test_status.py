@@ -549,3 +549,28 @@ def test_the_run_id_reaches_the_api_and_an_empty_one_is_none(tmp_path):
         "r1": "0f1e2d3c-0000-0000-0000-000000000001",
         "r2": None,
     }
+
+
+def test_the_api_carries_the_servers_uncovered_rule_for_the_browser(tmp_path):
+    """The Backfills row says Incomplete by this flag, not by its own clipped_to < range_to:
+    a run clipped at today's midnight is not short (the live day), and the summary agrees."""
+    from datetime import timedelta
+
+    from uqf_frontend.routes.ops import _worker_status_out
+
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    def fmt(t: datetime) -> str:
+        return t.strftime("%Y-%m-%dT%H:%M:%S.000000000")
+
+    write_status_file(
+        tmp_path, "live", state="completed", range_from=fmt(today - timedelta(days=1)),
+        range_to=fmt(today + timedelta(hours=12)), clipped_to=fmt(today),
+    )  # fmt: skip
+    write_status_file(
+        tmp_path, "short", state="completed", range_from=fmt(today - timedelta(days=3)),
+        range_to=fmt(today - timedelta(days=1)), clipped_to=fmt(today - timedelta(days=2)),
+    )  # fmt: skip
+    statuses, _ = status.read_dir(tmp_path)
+    by_id = {s.instance_id: _worker_status_out(s) for s in statuses}
+    assert (by_id["live"].uncovered, by_id["short"].uncovered) == (False, True)

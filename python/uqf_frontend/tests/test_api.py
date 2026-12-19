@@ -791,6 +791,34 @@ def test_a_vector_column_is_wired_item_by_item():
     ]
 
 
+def test_an_integral_vector_wires_its_infinities_as_inf():
+    """kola hands a long vector's 0W and -0W over as the extremes of the type: they reached the
+    browser as 9223372036854775807, where a scalar column's go as inf."""
+    import polars as pl
+
+    from uqf_frontend.routes.common import _wire
+
+    frame = pl.DataFrame(
+        {
+            "vj": pl.Series([[2**63 - 1, -(2**63 - 1), None, 5]], dtype=pl.List(pl.Int64)),
+            "vi": pl.Series([[2**31 - 1, -(2**31 - 1), None, 5]], dtype=pl.List(pl.Int32)),
+        }
+    )
+    assert _wire(frame) == [
+        {"vj": ["inf", "-inf", None, 5], "vi": ["inf", "-inf", None, 5]},
+    ]
+
+
+def test_a_byte_vector_has_no_infinity():
+    """0xff in a byte list is 255, not the type's maximum read as 0W."""
+    import polars as pl
+
+    from uqf_frontend.routes.common import _wire
+
+    frame = pl.DataFrame({"b": pl.Series([[1, 255], [2, 3]], dtype=pl.List(pl.UInt8))})
+    assert _wire(frame) == [{"b": [1, 255]}, {"b": [2, 3]}]
+
+
 @pytest.mark.parametrize("bound", ["1677-01-01T00:00:00Z", "0001-01-01T00:00:00+14:00"])
 def test_a_coverage_bound_q_cannot_hold_is_named_as_the_bound(client, bound):
     """It was refused as "column 'range_from' is a timestamp" - a column the
