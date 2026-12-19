@@ -149,10 +149,9 @@ def compress(
         ),
     ] = None,
     older_than: Annotated[
-        int | None,
+        float | None,  # not rounded up to whole seconds: 0.99999d is not a day
         duration(
             "--older-than",
-            integer=True,
             help="Only partitions at least this old, a DURATION in whole days (7d), on top "
             "of the policy's own minimum age (with --offline too)",
         ),
