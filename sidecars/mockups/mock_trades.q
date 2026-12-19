@@ -66,8 +66,9 @@
         px:.qpipe.source.mock_trades.base*cycle*exp 0.0002*(-0.5+n?1f));
     t where (n?1f)<.qpipe.source.mock_trades.rate}
 
-/ The window's rows: every pair's trades, in time order. A slot is seeded by its
-/ own time, so the same slot gives the same trades over any date range.
+/ The window's rows: every pair's trades, in time order. Slots are on a fixed
+/ grid and each is seeded by its own time, so the same slot gives the same trades
+/ over any range.
 / @param seed the source's seed, a long
 / @param range_from the window's start, inclusive
 / @param range_to the window's end, exclusive
@@ -75,8 +76,12 @@
 / @eg count .qpipe.source.mock_trades.generate[42;2026.09.01D00:00:00.000000000;2026.09.01D01:00:00.000000000]
 .qpipe.source.mock_trades.generate:{[seed;range_from;range_to]
     / In nanoseconds: PeachQ refuses a timespan `div` a timespan.
-    n:0|("j"$range_to-range_from) div "j"$.qpipe.source.mock_trades.step;
-    slot:range_from+(.qpipe.source.mock_trades.step*til n);
+    / Slots sit on a fixed grid from q's epoch, not from range_from: a window starting
+    / mid-slot (a --last 2h run) then shares its keys with any overlapping run.
+    s:"j"$.qpipe.source.mock_trades.step;
+    o:(s-("j"$range_from) mod s) mod s;
+    n:0|neg (o-"j"$range_to-range_from) div s;
+    slot:(range_from+"n"$o)+(.qpipe.source.mock_trades.step*til n);
     rows:raze {[seed;t] .qpipe.source.mock_trades.with_seed[.qpipe.source.mock_trades.slot_seed[seed;t];{[t;x] .qpipe.source.mock_trades.slot_trades t}[t]]}[seed] each slot; / noqa: QF016 with_seed applies f to ::
     $[count rows; `time`sym xasc rows; 0#([] time:`timestamp$(); sym:`symbol$(); side:`symbol$(); qty:`float$(); px:`float$())]}
 
