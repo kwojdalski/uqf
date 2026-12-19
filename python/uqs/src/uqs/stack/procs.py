@@ -100,6 +100,8 @@ _ROW_IDS_ETL = "plant_registry.q plant_tables.q core/mapped_books.q core/mapped_
 ROW_IDS_LOAD = (*(f"${{UQF_ROOT}}/src/etl/{f}" for f in _ROW_IDS_ETL.split()),)
 ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
 FENCE_LOAD = (
+    # the log first: lock_wait reports a wait through it, and says nothing where it is not loaded
+    "${UQF_ROOT}/src/etl/core/log.q",
     *(f"${{UQF_ROOT}}/{m}" for m in LOCK_MODULES),
     "${UQF_SCRIPTS}/processes/uqs_hdb_fence.q",
 )
