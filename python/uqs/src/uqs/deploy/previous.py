@@ -13,12 +13,11 @@ a release it did not push.
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING
 
 from uqs.deploy import report as deploy_report
 from uqs.deploy.config import REPORT, UNREADABLE_REPORT, DeployError
-from uqs.deploy.remote import q
+from uqs.deploy.remote import document, q
 
 if TYPE_CHECKING:
     from uqs.deploy.server import Server
@@ -34,7 +33,7 @@ def processes(dep: Server, previous: str) -> tuple[str, list[str], list[str], di
         f"cat {q(dep.releases)}/{q(previous)}/{REPORT}",
     )
     try:
-        prev = deploy_report.read(json.loads(out))
+        prev = deploy_report.read(document(out))
         extra = list(prev.get("extra_processes", []))
         env = deploy_report.start_env(prev)
         return prev["profile"], deploy_report.started(prev), extra, env
