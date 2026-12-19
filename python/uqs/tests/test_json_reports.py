@@ -263,6 +263,10 @@ def test_query_export_and_render_kola_carry_too(monkeypatch, tmp_path):
         cli.app, ["query", "--port", "6002", "--export", str(tmp_path / "m.parquet"), "t"]
     )
     runner.invoke(cli.app, ["query", "--port", "6002", "--render", "kola", "t"])
+    assert sent == [qjson.carried("t", lite=True)] * 2  # a column keeps its type (#2874)
+    sent.clear()
+    runner.invoke(cli.app, ["query", "--port", "6002", "--export", str(tmp_path / "m.csv"), "t"])
+    runner.invoke(cli.app, ["query", "--port", "6002", "--json", "t"])
     assert sent == [qjson.carried("t")] * 2
 
 
@@ -389,7 +393,7 @@ def q_session():
             except Exception:  # noqa: BLE001 - not listening yet
                 time.sleep(0.1)
         assert conn is not None, "q did not start"
-        yield lambda expr: qjson.uncarried(conn.sync(qjson.carried(expr)))
+        yield lambda expr, lite=False: qjson.uncarried(conn.sync(qjson.carried(expr, lite=lite)))
     finally:
         if conn is not None:
             conn.disconnect()
@@ -485,3 +489,49 @@ def test_s3_a_guid_column_exports_to_csv(q_session, tmp_path):
 )  # fmt: skip
 def test_a_result_kola_cannot_decode_is_carried_in_a_form_it_can(q_session, expr, want):
     assert _json_result(q_session, expr) == want
+
+
+@needs_q
+@pytest.mark.parametrize(
+    ("expr", "want"),
+    [
+        ("12:00:00.000", "12:00:00"),  # a time atom reads as a time vector's cell does
+        ("0Wt", "inf"),
+        ("(1;12:00:00.000 13:00:00.123)", [1, ["12:00:00", "13:00:00.123000"]]),
+        ("(1;09:30 0Nu)", [1, ["09:30:00", None]]),
+        ("(9007199254740993 1;1.5 2.5)", [[9007199254740993, 1], [1.5, 2.5]]),  # no float cast
+        ("`a`b!(1 2;3 4f)", {"a": [1, 2], "b": [3.0, 4.0]}),
+        ("(1;2026.01.01D00:00 0Np)", [1, ["2026-01-01T00:00:00.000000000+00:00", None]]),
+        ("(1;0D01:00 0Nn)", [1, [3600000000000, None]]),  # a timespan stays a number
+        ("(1;0D01:00 0Wn)", [1, ["3600000000000", "inf"]]),
+        ("([] b:(`x`y;`z`w))", [{"b": ["x", "y"]}, {"b": ["z", "w"]}]),
+        ("((`x`y;1);2)", [[["x", "y"], 1], 2]),  # a symbol-first list at depth: kola aborted
+        ('("ab";"cd")!1 2', {"ab": 1, "cd": 2}),
+        ("`a`b!(`c`d!0N 0N;1)", {"a": {"c": None, "d": None}, "b": 1}),  # noqa: E501
+        ("`a`b!(`c`d!(`x`y;2026.01.01 2026.01.02);1)", {"a": {"c": ["x", "y"], "d": ["2026-01-01", "2026-01-02"]}, "b": 1}),  # noqa: E501
+    ],
+)  # fmt: skip
+def test_a_carried_result_keeps_what_kola_can_hold_as_it_was(q_session, expr, want):
+    assert _json_result(q_session, expr) == want
+
+
+@needs_q
+def test_a_symbol_first_column_kola_cannot_hold_is_refused_not_fatal(q_session):
+    """kola aborts the whole process on `([] b:(`x`y;`z))`; carried, it is an error."""
+    with pytest.raises(Exception, match="Not supported"):
+        q_session("([] b:(`x`y;`z))")
+
+
+@needs_q
+def test_a_parquet_export_keeps_a_columns_type_and_carries_only_what_kola_cannot_read(
+    q_session, tmp_path
+):
+    frame = q_session(
+        "([] id:9007199254740993 0W; n:1 0W; t:12:00:00.000 0Wt; m:2026.01 2026.02m)", lite=True
+    )
+    assert frame.schema["id"] == pl.Int64 and frame["id"].to_list() == [9007199254740993, None]
+    assert frame.schema["n"] == pl.Int64
+    assert frame.schema["t"] == pl.Time
+    out = tmp_path / "x.parquet"
+    table_export.export_table(frame, out)
+    assert pl.read_parquet(out)["m"].cast(pl.String).to_list() == ["2026.01", "2026.02"]

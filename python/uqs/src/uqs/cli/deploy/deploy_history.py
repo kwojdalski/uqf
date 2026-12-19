@@ -5,6 +5,7 @@ with every listing's flags (#1858) - moved out of cli/target/target.py beside th
 from __future__ import annotations
 
 from typing import Annotated
+from urllib.parse import urlsplit
 
 import typer
 from rich.markup import escape
@@ -101,10 +102,19 @@ def deploy_history(
 
 
 def _same_host(target: str, ssh: object) -> bool:
-    """TARGET names the machine `ssh` reaches, however spelled: case, login and port aside,
-    as history.latest - what `uqs --target` resolves through - reads it (#726)."""
+    """TARGET names the machine and port `ssh` reaches, however spelled: case and login
+    aside (#726). Two ports on one host are two servers."""
     want = inspection.host_of(target)
-    return want is not None and want == inspection.host_of(ssh)
+    return want is not None and want == inspection.host_of(ssh) and _port(target) == _port(ssh)
+
+
+def _port(ssh: object) -> int:
+    """The ssh port a destination names: 22 when it names none (or none that parses)."""
+    text = str(ssh).strip()
+    try:
+        return urlsplit(text if "://" in text else f"ssh://{text}").port or 22
+    except ValueError:
+        return 22
 
 
 def _unmatched(root, target: str, entries: list[dict]) -> None:

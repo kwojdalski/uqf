@@ -122,6 +122,7 @@ def expression(
     servers: str = DEFAULT_SERVERS,
     render: tuple[int, int] | None = None,
     carry: bool = False,
+    lite: bool = False,
 ) -> str:
     """`expr` as the gateway should run it.
 
@@ -141,11 +142,11 @@ def expression(
 
     With `carry`, for a result read as data (`--json`), the join is also
     where its integral infinities are made floats kola keeps (qjson.carried,
-    #2874), for the same reason.
+    #2874), for the same reason; `lite` leaves each column's type alone (qjson.CARRY_LITE).
     """
     if _AS_TYPED.match(expr):
         if carry:
-            return qjson.carried(expr)
+            return qjson.carried(expr, lite=lite)
         return expr if render is None else stack_render.wrap(expr, render)
     if _in_place(expr):
         raise UqsError(
@@ -162,7 +163,8 @@ def expression(
     # One server type has nothing to join but its own servers' lists: raze, TorQ's own.
     join = f"{JOIN} x" if len(types) > 1 else "raze x"
     if carry:
-        return f".gw.syncexecj[{query};{targets};{{{qjson.CARRY_INFINITIES} {join}}}]"
+        carrier = qjson.CARRY_LITE if lite else qjson.CARRY_INFINITIES
+        return f".gw.syncexecj[{query};{targets};{{{carrier} {join}}}]"
     if render is None:
         if len(types) > 1:
             return f".gw.syncexecj[{query};{targets};{JOIN}]"

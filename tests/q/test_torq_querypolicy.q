@@ -148,6 +148,15 @@
     .qunit.assertEquals[(r`s) 1;"ok \303\251";"valid UTF-8 kept"];
     .qunit.assertEquals[r`c;"a?b";"a char column holds one byte a row: ? for a non-ASCII one"]};
 
+/ kola aborts the process on a general list whose first item is a symbol vector and whose
+/ later ones are not: held at every depth, in a column's cell and in a list in a list.
+.qt.qtorq.querypolicy.test_a_symbol_first_list_goes_as_strings_at_any_depth:{[t]
+    r:.uqf.browse_infinite ([] b:(`x`y;`z); n:1 2);
+    .qunit.assertEquals[r`b;((enlist "x";enlist "y");enlist "z");"a symbol atom after a symbol vector goes as a string too"];
+    .qunit.assertEquals[(r`n);1 2;"another column is untouched"];
+    .qunit.assertEquals[.uqf.browse_infinity ((`x`y;1);2);(((enlist "x";enlist "y");1);2);"a list in a list is held to it"];
+    .qunit.assertEquals[.uqf.browse_infinity (`x`y;`z`w);(`x`y;`z`w);"a list of nothing but symbol vectors is one kola reads"]};
+
 .qt.qtorq.querypolicy.test_instruments_satisfies_a_required_column_whatever_else_filters_it:{[t]
     d:.qt.qtorq.querypolicy.book,enlist[`filters]!enlist enlist[`sym]!enlist enlist .uqf.browse_pair[`ne;`ZZZ];
     .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[.qt.qtorq.querypolicy.policy`mkt_orderbook] d;`passed;"instruments names the pair"]};

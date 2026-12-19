@@ -351,17 +351,20 @@ def _ask(
     wrap_size, shown = size, expr
     # kola makes an integral 0W null and aborts the process on a month, a char vector in a
     # dictionary or a byte that is not UTF-8: whatever reads the data, not q's picture, asks
-    # q for a form it can decode (#2874)
+    # q for a form it can decode. A document or a CSV, which spell an infinity, get every
+    # column in the form that keeps it; Parquet and --render kola keep a column's type, so
+    # only what kola cannot decode is changed (#2874)
     carry = not picture
+    lite = carry and not (as_json or (export is not None and export.suffix.lower() == ".csv"))
     if routed:
         try:
-            expr = stack_gateway.expression(expr, servers, size, carry=carry)
+            expr = stack_gateway.expression(expr, servers, size, carry=carry, lite=lite)
         except UqsError as exc:
             _die(exc)
         wrap_size = None
         log.debug("routed through the gateway: {}", expr)
     elif carry:
-        expr = qjson.carried(expr)
+        expr = qjson.carried(expr, lite=lite)
     try:
         result = runtime.query(expr, port, host=host, user=user, passwd=passwd, render=wrap_size)
     except Exception as exc:  # kola raises its own exception types on connect/query failure

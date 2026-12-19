@@ -154,6 +154,14 @@ def test_history_of_a_word_that_is_no_target_is_refused(recorded, log_text):
     ] == ["r2"]
 
 
+def test_two_ports_on_one_host_are_two_servers_in_history():
+    from uqs.cli.deploy.deploy_history import _same_host
+
+    assert _same_host("ssh://deploy@LOCALHOST:2223", "deploy@localhost:2223")
+    assert _same_host("localhost", "svc@localhost:22")  # no port is 22
+    assert not _same_host("ssh://deploy@localhost:2223", "deploy@localhost:2222")
+
+
 # --------------------------------------------------------------- deploy build
 
 

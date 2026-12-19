@@ -122,6 +122,20 @@ browse_span:{[x]
     n[where j=neg w]:-0Wn;
     $[any (not null n) and (n<0) or n>=1D; n; x]}
 
+/ Private: a general list as kola reads it. A string is made valid UTF-8, a list in it the
+/ same, and a list whose first item is a symbol vector but not every item is one - which kola
+/ reads as a list of symbol lists, decoding the items after it as symbols and aborting the
+/ process past the end of the buffer - goes as strings, a symbol atom too: what it cannot
+/ decode it then refuses with an error. At any depth, so a column's cell and a list in a list
+/ are held to it as the column is.
+/ @param x a general list
+/ @return the list with each item so carried
+browse_list:{[x]
+    x:{$[0h=type x; browse_list x; 10h=type x; browse_utf8 x; x]} each x;
+    $[(11h=type first x) and not all 11h=type each x;
+        {$[11h=type x; string each x; -11h=type x; string x; x]} each x;
+        x]}
+
 / Private: an integral column with an infinity in it, as floats. kola turns
 / 0W and -0W into null on the way to Python, where they would reach the
 / browser as a missing value; 0w and -0w survive it, as inf (#1330). Only a
@@ -133,7 +147,7 @@ browse_span:{[x]
 browse_infinity:{[x]
     if[(abs type x) in 17 18 19h; :browse_span x];
     if[10h=type x; :?[127<"i"$x;"?";x]];
-    if[0h=type x; :$[all 10h=type each x; browse_utf8 each x; x]];
+    if[0h=type x; :browse_list x];
     if[not (k:abs type x) in 5 6 7h; :x];
     w:("hij"!(0Wh;0Wi;0W)) .Q.t k;
     if[not any w=abs x; :x];

@@ -321,6 +321,19 @@ def test_a_time_past_a_day_and_a_non_utf8_string_reach_the_browser_without_killi
     ]
 
 
+def test_a_symbol_first_list_column_is_refused_not_fatal_to_the_server(browse_port):
+    """kola aborts its whole process on a column whose first cell is a symbol vector and a
+    later one is not (a symbol atom): the Desk read goes through .uqf.browse_infinite, which
+    makes it an answer kola refuses, and the process is still here to be asked again."""
+    from uqf_frontend.errors import GatewayAnswerUnreadable
+
+    gw = KolaGateway(Settings(port=browse_port))
+    with pytest.raises(GatewayAnswerUnreadable):
+        gw.call(r"{[unused] .uqf.browse_infinite ([] b:(`x`y;`z))}", 0)
+    assert gw.call("{[unused] 1+1}", 0) == 2
+    gw.close()
+
+
 GUID_TEXT = "8c6b8b64-6815-6084-0a3e-178401251b68"
 
 
