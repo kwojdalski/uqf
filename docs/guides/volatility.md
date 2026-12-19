@@ -159,7 +159,10 @@ dictionary as `params` and runs only the cheap recursion. It **refuses by name**
 (`vol_garch: param params ...`) to run without parameters, with parameters
 outside their constraints, or with parameters fitted at another sampling step.
 `offset_share` (Kalman) is a parameter of `vol_kalman_fit` only. Fitting is
-deterministic: a stored snapshot gives the same value live as in a batch.
+deterministic per interpreter: a stored snapshot gives the same value live as in
+a batch, but the BFGS fits (`vol_garch_fit`, `vol_gjr_fit`, `vol_kalman_fit`,
+`vol_hawkes_fit`) may stop at another point of an equally good likelihood on
+KDB-X and PeachQ, so read a snapshot on the interpreter that wrote it.
 
 ## The jobs
 

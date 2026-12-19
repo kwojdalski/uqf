@@ -139,7 +139,7 @@
             if[not null n; :n]];
         'who,"expected a whole number"];
     if[t="s";
-        if[(10h=type v) and 0<count trim v; :.qetl.coerce.to_symbol_cased v];
+        if[10h=type v; if[0<count trim v; :.qetl.coerce.to_symbol_cased v]]; / `and` would trim a JSON null: type on KDB-X
         'who,"expected a non-empty string"];
     if[t="p";
         if[10h=type v;
