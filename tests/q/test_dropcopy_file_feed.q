@@ -238,3 +238,39 @@
     .qt.qpipe.job.dropcopy_file_feed.restart "start";
     .qunit.assertEquals[(.qpipe.job.dropcopy_file_feed.pos;.qpipe.job.dropcopy_file_feed.offset);(0;0);"the new file is read from its start"];
     .qt.qpipe.job.dropcopy_file_feed.forget[]};
+
+/ A restart from a position that lags the publish (the process stopped between the publish and the save after it)
+/ re-read the lines at a NEW instant, which the decoder takes for a restarted partition and decodes again: the
+/ instant is saved with the position before the publish.
+.qt.qpipe.job.dropcopy_file_feed.test_a_restart_before_the_position_was_saved_rereads_at_the_same_instant:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\nthree\n";
+    .qpipe.job.dropcopy_file_feed.clock:2026.10.09D12:00:01;
+    / the process stops inside the publish: the save after it never runs
+    .qpipe.job.dropcopy_file_feed.publish:{[t;x] '"stopped"};
+    @[.qpipe.job.dropcopy_file_feed.poll;::;{x}];
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qpipe.job.dropcopy_file_feed.clock:2026.10.09D12:05:00;
+    .qpipe.job.dropcopy_file_feed.poll[];
+    m:.qt.fixture.dropcopy.rows_of `kafka_message;
+    .qunit.assertEquals[(m`offset;m`broker_time);(enlist 2j;enlist 2026.10.09D12:00:01);"the line is read again with its offset and the instant of the publish in flight"];
+    .qt.qpipe.job.dropcopy_file_feed.forget[]};
+
+/ The save before a publish wrote the OLD file's head after a rotation: a publish that threw, then a restart, found
+/ the head changed, fell back to UQF_DROPCOPY_FROM=end and skipped the new log's lines for good.
+.qt.qpipe.job.dropcopy_file_feed.test_a_restart_after_a_rotation_whose_publish_threw_reads_the_new_log:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qt.qpipe.job.dropcopy_file_feed.put "old one\nold two\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    .qt.qpipe.job.dropcopy_file_feed.put "new A\nnew B\n";
+    .qpipe.job.dropcopy_file_feed.publish:{[t;x] '"plant down"};
+    @[.qpipe.job.dropcopy_file_feed.poll;::;{x}];
+    .qt.qpipe.job.dropcopy_file_feed.restart "end";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    m:.qt.fixture.dropcopy.rows_of `kafka_message;
+    .qunit.assertEquals[(m`payload;m`offset);(("new A";"new B");2 3j);"the rotated log's lines are published, offsets running on"];
+    .qt.qpipe.job.dropcopy_file_feed.forget[]};

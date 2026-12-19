@@ -275,6 +275,7 @@
 / @return a table column, left, right - a type's name, or "absent"
 / @eg count .qetl.compare.schema_differences[([] c:`a`b; t:"jf");([] c:`a`b; t:"jj")]  ->  1
 .qetl.compare.schema_differences:{[l;r]
+    l:0!l; r:0!r;
     lt:exec c!t from l; rt:exec c!t from r;
     every:(l`c) union r`c;
     name:{[ts;c] $[c in key ts; .qetl.verify.type_name ts c; "absent"]};

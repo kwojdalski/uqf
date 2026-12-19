@@ -137,7 +137,27 @@
     .qt.support.assertApprox[enlist .qf.mkt.vol_annualise[1f;365D;365D];enlist 1f;1e-15;"a window of a year is a year"];
     .qunit.assertThrows[{.qf.mkt.vol_annualise[1f;0D;365D]};();"vol_annualise: window and year must be positive timespans";"a zero window"]};
 
+
+/ vol_returns and vol_grid never checked order or nulls: an unsorted or null-time window read as no returns at all.
+/ A keyed window, vol_bars and vol_book were a bare 'type.
+.qt.qf.mkt.volatility.test_the_public_helpers_refuse_an_unordered_null_or_keyed_window:{[t]
+    p:enlist[`step]!enlist 0D00:00:01;
+    .qunit.assertThrows[{[p] .qf.mkt.vol_returns[([] time:2026.09.17D10:00:02 2026.09.17D10:00:00;mid:100 101f);p]};p;"vol_returns: column time must be ascending*";"unsorted"];
+    .qunit.assertThrows[{[p] .qf.mkt.vol_returns[([] time:2026.09.17D10:00:00 2026.09.17D10:00:02,0Np;mid:100 101 150f);p]};p;"vol_returns: column time must not hold a null*";"a null time"];
+    k:`time xkey ([] time:2026.09.17D10:00:00 2026.09.17D10:00:02;mid:100 101f);
+    .qunit.assertThrows[{[a] .qf.mkt.vol_returns[a 0;a 1]};(k;p);"vol_returns: w must be an unkeyed table, not a keyed one (0! w)";"keyed returns"];
+    .qunit.assertThrows[{[k] .qf.mkt.vol_grid[k;0D00:00:01]};k;"vol_grid: w must be an unkeyed table*";"keyed grid"];
+    .qunit.assertThrows[{[k] .qf.mkt.vol_bars[k;0D00:01]};k;"vol_bars: w must be an unkeyed table*";"keyed bars"];
+    .qunit.assertThrows[{[k] .qf.mkt.vol_book[k;`t]};`t xkey ([] t:enlist 2026.09.17D10:00:00; bid_prices:enlist 1.1 1.09; bid_sizes:enlist 2e6 1e6; ask_prices:enlist 1.2 1.21; ask_sizes:enlist 3e6 1e6);"vol_book: x must be an unkeyed table*";"keyed book"]};
 / ---- vol_grid ----
+
+/ A 0Wp or -0Wp instant built a grid of about 1e10 points, and the call never returned on either engine.
+.qt.qf.mkt.volatility.test_a_grid_over_an_infinite_instant_is_refused:{[t]
+    w:([] time:2026.09.17D10:00:01.000000000,0Wp;mid:100 101f);
+    .qunit.assertThrows[{[w] .qf.mkt.vol_grid[w;0D00:00:01]};w;"vol_grid: column time must not hold an infinite instant*";"a window ending at 0Wp"];
+    / the measures' own window check reads the same row (a 0Wp row built a ~1e13 grid before it was refused)
+    .qunit.assertThrows[{[w] .qf.mkt.vol_ewma[w;enlist[`halflife]!enlist 1f]};w;"vol_ewma: column time must not hold an infinite instant*";"a measure"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_grid_span[w;-0Wp;0Np;0D00:00:01]};([] time:2026.09.17D10:00:01 2026.09.17D10:00:03;mid:100 101f);"vol_grid: the grid's first and last instant must be finite*";"a start of -0Wp"]};
 
 .qt.qf.mkt.volatility.test_the_grid_is_the_as_of_mid_and_null_before_the_first_book:{[t]
     / books at 10:00:01 (100) and 10:00:03 (101); the grid from 10:00:00 to 10:00:04 on 1s reads null 100 100 101 101

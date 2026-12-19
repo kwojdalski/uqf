@@ -173,3 +173,8 @@
 .qt.qf.mkt.lob.test_a_keyed_window_is_refused_by_name:{[t]
     w:.qf.demo.lob_window`additive;
     .qunit.assertThrows[{[w] .qf.mkt.lob_spread_bps[`time xkey w;.qf.demo.lob_span]};w;"lob_spread_bps: w must be an unkeyed table, not a keyed one (0! w)";"a keyed window is no bare 'type"]};
+
+.qt.qf.mkt.lob.test_in_force_and_durations_refuse_a_keyed_window_by_name:{[t]
+    k:`time xkey .qf.demo.lob_window`additive;
+    .qunit.assertThrows[.qf.mkt.lob_in_force[k;];.qf.demo.lob_span;"lob_in_force: w must be an unkeyed table*";"lob_in_force"];
+    .qunit.assertThrows[.qf.mkt.lob_durations[k;];.qf.demo.lob_span,enlist[`max_age]!enlist 0D00:00:05;"lob_durations: w must be an unkeyed table*";"lob_durations"]};

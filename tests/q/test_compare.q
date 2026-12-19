@@ -330,3 +330,7 @@
     .qunit.assertThrows[.qetl.compare.typed["F";];"1.1";"a nested column cannot be filtered on";"a ladder with rows"];
     .qunit.assertThrows[.qetl.compare.typed["C";];"abc";"a nested column cannot be filtered on";"a string with rows"];
     .qunit.assertThrows[.qetl.compare.typed[" ";];"1.1";"a nested column cannot be filtered on";"empty"]};
+
+.qt.qetl.compare.test_schema_differences_reads_meta_as_it_comes:{[t]
+    d:.qetl.compare.schema_differences[meta ([] a:1 2; b:1 2f);meta ([] a:1 2; b:1 2)];
+    .qunit.assertEquals[d`column;enlist `b;"meta is keyed on c and still compares"]};
