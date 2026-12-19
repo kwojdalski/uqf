@@ -290,6 +290,7 @@ qetl.io,odbc,dict,,
 qetl.io,on_peachq,value,,
 qetl.io,optional,value,,
 qetl.io,output_reach,function,1,cfg
+qetl.io,owner_state,function,1,o
 qetl.io,parent_pid,function,1,
 qetl.io,partition_span,function,2,lo hi
 qetl.io,plant_day_start,function,1,day
@@ -317,9 +318,11 @@ qetl.io,stream_abort,function,1,id
 qetl.io,stream_append,function,2,id rows
 qetl.io,stream_commit,function,1,id
 qetl.io,stream_count,value,,
+qetl.io,stream_covers,function,2,root res
 qetl.io,stream_drop,function,1,root
 qetl.io,stream_for,function,3,root target day
 qetl.io,stream_open,function,3,root target day
+qetl.io,stream_refuse,function,2,root what
 qetl.io,stream_settle,function,2,root upto
 qetl.io,stream_spared,function,4,id col spare sym
 qetl.io,stream_spared_syms,function,3,id col spare
