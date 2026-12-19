@@ -107,8 +107,11 @@ def _where(attach: str | None) -> list[dict]:
     from uqs.attach import backfill_owner, backfill_stop, config
     from uqs.stack import attached_logs
 
+    # an unreadable owner record names no destination: its run's directory is found on disk
     found = {
-        backfill_stop.run_state_dir(_paths(), attach, r) for r in backfill_owner.active(attach)
+        backfill_stop.run_state_dir(_paths(), attach, r)
+        for r in backfill_owner.active(attach)
+        if not r.get("unreadable")
     }
     found.update(attached_logs.state_dirs(_paths(), attach))
     if not found:
