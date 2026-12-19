@@ -27,8 +27,8 @@ def test_the_written_file_keeps_the_starter_rows_and_adds_ours(tmp_path, monkeyp
     monkeypatch.setattr(type(paths), "generated_monitor_config", property(lambda self: target))
     job = sorted(once.job_processes())[0]
     process_rows = [
-        {"procname": job, "proctype": "metrics"},
-        {"procname": "rdb1", "proctype": "rdb"},
+        {"procname": job, "proctype": "metrics", "startwithall": "1"},
+        {"procname": "rdb1", "proctype": "rdb", "startwithall": "1"},
     ]
     assert monitor_checks.write_monitor_config(paths, process_rows) == 2
     got = list(csv.DictReader(target.read_text().splitlines(), delimiter="|"))
@@ -59,6 +59,21 @@ def test_checks_name_only_processes_monitor1_connects_to(tmp_path):
     assert monitor_checks.write_monitor_config(paths, process_rows) == 2
     got = list(csv.DictReader(target.read_text().splitlines(), delimiter="|"))
     assert {r["process"] for r in got} == {job}
+
+
+def test_checks_name_only_processes_the_start_brings_up(tmp_path):
+    paths, target = _site(tmp_path, "|".join(monitor_checks.FIELDS) + "\n")
+    first, second = sorted(once.job_processes())[:2]
+    process_rows = [
+        {"procname": first, "proctype": "metrics", "startwithall": "1"},
+        {"procname": second, "proctype": "metrics", "startwithall": "0"},
+    ]
+    monitor_checks.write_monitor_config(paths, process_rows)
+    got = list(csv.DictReader(target.read_text().splitlines(), delimiter="|"))
+    assert {r["process"] for r in got} == {first}
+    monitor_checks.write_monitor_config(paths, process_rows, selected=[second])
+    got = list(csv.DictReader(target.read_text().splitlines(), delimiter="|"))
+    assert {r["process"] for r in got} == {second}
 
 
 def test_a_site_row_with_a_q_string_is_kept_verbatim(tmp_path):

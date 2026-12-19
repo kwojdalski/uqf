@@ -20,7 +20,7 @@ from collections.abc import Iterable
 
 from uqs import state
 from uqs.paths import UqsPaths
-from uqs.stack.monitor_budget import monitor_connections, monitor_dropped
+from uqs.stack.monitor_budget import monitor_connections, monitor_dropped, planned_fleet
 
 FIELDS = ("family", "metric", "process", "query", "resultchecker", "params", "period", "runtime")
 
@@ -57,14 +57,16 @@ def rows(procnames: Iterable[str]) -> list[dict[str, str]]:
 def connected_procnames(
     paths: UqsPaths, process_rows: list[dict[str, str]], selected: Iterable[str] | None = None
 ) -> list[str]:
-    """The processes of `process_rows` monitor1 holds a handle to: those whose proctype it
-    subscribes to and does not give up under its budget (stack/monitor_budget.py). A check
-    naming any other process reads "no handle connection" for as long as monitor1 runs."""
+    """The processes of `process_rows` monitor1 holds a handle to: those the start brings
+    up (`selected`, else startwithall=1) whose proctype it subscribes to and does not give
+    up under its budget (stack/monitor_budget.py). A check naming any other process reads
+    "no handle connection" for as long as monitor1 runs."""
+    started = [r for r in planned_fleet(process_rows, selected) if r.get("startwithall") == "1"]
     connections = monitor_connections(paths, process_rows)
     if not connections:  # no CONNECTIONS line read: TorQ's own default, nothing to narrow
-        return [r["procname"] for r in process_rows]
+        return [r["procname"] for r in started]
     kept = set(connections) - set(monitor_dropped(paths, process_rows, selected))
-    return [r["procname"] for r in process_rows if r.get("proctype") in kept]
+    return [r["procname"] for r in started if r.get("proctype") in kept]
 
 
 def write_monitor_config(
