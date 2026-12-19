@@ -388,6 +388,16 @@
         (before;.qetl.io.is_finished[root;2026.01.02;`iodeals])}[root;m]];
     .qunit.assertEquals[r;01b;"unsorted by the declared time until finished, then finished - not judged by sym"]};
 
+.qt.qetl.io.test_a_partition_finished_by_u_or_s_on_sym_reads_as_finished_where_the_engine_drops_them:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`deal_time];
+    r:{[root;m;rule]
+        .qt.qetl.io.with_rule[`iodeals;rule;{[root;m;u]
+            .qetl.io.write[m;`iodeals;.qt.qetl.io.deals[]];
+            .qetl.io.finish m;
+            .qetl.io.is_finished[root;2026.01.02;`iodeals]}[root;m]]}[root;m] each ((enlist `notional)!enlist `u;(enlist `sym)!enlist `s);
+    .qunit.assertEquals[r;11b;"u# and s# on an enumerated sym column, which PeachQ drops from the file, do not leave it unfinished"]};
+
 / --- recovering what an interrupted run left unfinished ----------------
 
 / What a killed process leaves: partitions written, and the in-memory list of
