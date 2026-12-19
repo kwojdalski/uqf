@@ -218,11 +218,12 @@
         "qetl_enrich_add: refs column(s) mid differ in type from the buffer's schema";"a long mid"];
     .qunit.assertEquals[exec t from meta .qetl.enrich.rows s;"spf";"the buffer keeps its types"]};
 
-/ one 0Wp reference row must not become its key's newest and trim every real row (#1)
-.qt.qetl.enrich.test_an_infinite_reference_stamp_is_refused:{[t]
+/ one 0Wp reference row must not become its key's newest and trim every real row (#1) - and must not lose the good rows beside it
+.qt.qetl.enrich.test_an_infinite_reference_stamp_is_dropped_not_the_batch:{[t]
     s:.qetl.enrich.new[`keys`time`retention`schema!(enlist `sym;`time;0D00:01:00;([] sym:`symbol$(); time:`timestamp$(); mid:`float$()))];
     s:.qetl.enrich.add[s;([] sym:2#`a; time:.qt.qetl.enrich.s 0 30; mid:1 2f)];
-    .qunit.assertThrows[.qetl.enrich.add[s;];([] sym:enlist `a; time:enlist 0Wp; mid:enlist 9f);
-        "qetl_enrich_add: refs carry an infinite time stamp, which would evict every real row of its key";"0Wp"];
+    s2:.qetl.enrich.add[s;([] sym:`a`b`a; time:(.qt.qetl.enrich.s 40;0Wp;-0Wp); mid:3 9 9f)];
+    .qunit.assertEquals[(.qetl.enrich.rows s2)`mid;1 2 3f;"only the finite row was added"];
+    .qunit.assertEquals[.qetl.enrich.rows .qetl.enrich.add[s;([] sym:enlist `a; time:enlist 0Wp; mid:enlist 9f)];.qetl.enrich.rows s;"a batch of only infinite rows changes nothing"];
     r:.qetl.enrich.lookup[.qetl.enrich.add[s;([] sym:enlist `a; time:enlist .qt.qetl.enrich.s 45; mid:enlist 3f)];([] sym:enlist `a; time:enlist .qt.qetl.enrich.s 31);`event_time`attach`tolerance!(`time;enlist `mid;0Nn)];
     .qunit.assertEquals[(r`mid;r`status);(enlist 2f;enlist `ok);"the buffer still answers from the real rows"]}

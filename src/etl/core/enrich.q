@@ -55,7 +55,7 @@
 / @param state a buffer from new or add
 / @param refs reference rows
 / @return the next buffer state
-/ @throws error naming every column of the schema the rows lack, or every one of another type, or an infinite time stamp
+/ @throws error naming every column of the schema the rows lack, or every one of another type; a row with an infinite time stamp is dropped and logged
 / @eg count .qetl.enrich.rows .qetl.enrich.add[.qetl.enrich.new[`keys`time`retention`schema!(enlist `sym;`time;0D00:00:10;([] sym:`symbol$(); time:`timestamp$(); mid:`float$()))];([] sym:3#`a; time:2026.10.01D10:00:00 + 0D00:00:01 * 0 5 30; mid:1 2 3f)]  ->  2
 .qetl.enrich.add:{[state;refs]
     held:cols state`rows;
@@ -65,9 +65,12 @@
     want:type each value flip state`rows;
     if[count mistyped:held where (want<>0h) and want<>type each value flip held#refs;
         '"qetl_enrich_add: refs column(s) ",(", " sv string mistyped)," differ in type from the buffer's schema"];
-    / an infinite stamp would be its key's newest for ever and trim every real row against it
-    if[any (refs state`time) in 0Wp,-0Wp;
-        '"qetl_enrich_add: refs carry an infinite ",string[state`time]," stamp, which would evict every real row of its key"];
+    / an infinite stamp would be its key's newest for ever and trim every real row against it: such a row is dropped
+    / (and logged), not the whole batch refused, so one bad row does not lose the good ones beside it
+    if[any bad:(refs state`time) in 0Wp,-0Wp;
+        .qetl.log.ch.warn[`transform;"enrich: dropped reference rows with an infinite stamp, which would evict every real row of their key";enlist[`rows]!enlist sum bad];
+        refs:refs where not bad;
+        if[0=count refs; :state]];
     ks:state`keys;
     combined:((ks,state`time) xasc (state`rows),held#refs);
     state,enlist[`rows]!enlist .qetl.enrich.bound[state;combined]}
