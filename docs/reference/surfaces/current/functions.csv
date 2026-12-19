@@ -266,7 +266,7 @@ qetl.io,fill_policy,function,2,t opts
 qetl.io,fill_whens,value,,
 qetl.io,finish,function,1,mgr
 qetl.io,flush,function,2,mgr upto
-qetl.io,folded,function,3,target batch row_key
+qetl.io,folded,function,4,mgr target batch row_key
 qetl.io,for_cfg,function,1,cfg
 qetl.io,handed_over,function,2,root dates
 qetl.io,hdb,function,2,root partition_column
@@ -278,7 +278,7 @@ qetl.io,hdb_scoped,function,3,root partition_column bounds
 qetl.io,hdb_sym_lock,function,1,root
 qetl.io,holding,value,,
 qetl.io,is_scoped,function,1,root
-qetl.io,kept,function,3,strategy batch row_key
+qetl.io,kept,function,4,mgr strategy batch row_key
 qetl.io,lift_locks,function,1,reason
 qetl.io,lift_reason,value,,
 qetl.io,lock_wait,function,1,
