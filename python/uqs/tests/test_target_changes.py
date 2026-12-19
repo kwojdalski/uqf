@@ -257,9 +257,6 @@ def test_add_takes_a_label_value_with_a_space_as_set_does(declared):
         # #3182: an empty --ssh or --dest was dropped, a repeated key last-won
         (["add", "new", "--ssh", "", "--dest", "/d"], "--ssh is empty"),
         (["add", "new", "--ssh", "h", "--dest", " "], "--dest is empty"),
-        (["add", "new", "--ssh", "h", "--dest", "/d", "--label", "a=1", "--label", "a=2"],
-         "--label a is given twice"),
-        (["set", "prod", "ssh=a", "ssh=b"], "ssh is given twice: give each key once"),
     ],
 )  # fmt: skip
 def test_a_refused_change_leaves_the_file_byte_identical(declared, argv, said, capfd):
@@ -269,6 +266,21 @@ def test_a_refused_change_leaves_the_file_byte_identical(declared, argv, said, c
     assert re.search(said, said_), said_
     assert declared.read_text() == HAND_WRITTEN
     assert _log(declared) == []
+
+
+@pytest.mark.parametrize(
+    ("argv", "said"),
+    [
+        (["add", "new", "--ssh", "h", "--dest", "/d", "--label", "a=1", "--label", "a=2"],
+         "--label a is given twice"),
+        (["set", "prod", "ssh=a", "ssh=b"], "ssh is given twice: give each key once"),
+    ],
+)  # fmt: skip
+def test_a_field_given_twice_is_a_usage_error_and_leaves_the_file(declared, argv, said, capfd):
+    r = uqs("target", *argv)
+    assert r.exit_code == 2
+    assert said in told(r, capfd)
+    assert declared.read_text() == HAND_WRITTEN
 
 
 def test_a_change_killed_before_the_replace_leaves_the_original(declared, monkeypatch):
