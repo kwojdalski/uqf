@@ -117,6 +117,7 @@
 / @eg .qf.port.apply_fills[.qf.port.empty_book[];trades]
 .qf.port.apply_fills:{[pos;trades]
     .qf.util.require_price_spelling[`apply_fills;trades;`price];
+    .qf.util.require_times[`apply_fills;trades`time];
     {[pos;row] .qf.port.apply_fill[pos;row`sym;row`size;row`price;row`side]}/[pos;`time xasc trades]};
 
 / A fill's identity: (venue; sym; fill_id). A venue numbers its fills and

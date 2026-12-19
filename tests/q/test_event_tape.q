@@ -512,3 +512,29 @@
     tp:.qt.qpipe.event_tape.tape[2#`trade;2#1;4999.999998 0.000002];
     .qunit.assertEquals[last .qf.mkt.bucket_closes[sums tp`size;1f;5000];1;"the final bucket needs the final trade"];
     .qunit.assertEquals[last (.qf.mkt.volume_buckets[tp;1f])`end_time;last tp`time;"VPIN uses the same close"]};
+
+/ --- r3b: shared refusals and int sizes ---------------------------------
+
+.qt.qpipe.event_tape.test_require_tape_refuses_a_null_time:{[t]
+    tp:.qt.qpipe.event_tape.tape[`trade`trade;1 -1;2#1000f];
+    .qunit.assertThrows[.qf.mkt.require_tape;@[tp;`time;{0Np,1_x}];"*null or infinite time*";"null time sorts first"]};
+
+.qt.qpipe.event_tape.test_int_sizes_do_not_overflow_tape_sums:{[t]
+    tp:update size:6#1000000000i from .qt.qpipe.event_tape.tape[6#`trade;1 -1 1 1 -1 1;6#1f];
+    tf:update `float$size from tp;
+    .qunit.assertEquals[.qf.mkt.volume_buckets[tp;2e9];.qf.mkt.volume_buckets[tf;2e9];"volume_buckets"];
+    .qunit.assertEquals[.qf.mkt.large_trade_volume_share[tp;0.5];.qf.mkt.large_trade_volume_share[tf;0.5];"large share"];
+    .qunit.assertEquals[.qf.mkt.odd_lot_imbalance[tp;2e9];.qf.mkt.odd_lot_imbalance[tf;2e9];"odd lot imbalance"]};
+
+.qt.qpipe.event_tape.test_by_functions_refuse_a_bad_bucket_size_and_a_clashing_group:{[t]
+    tp:update sym:`EURUSD from .qt.qpipe.event_tape.tape[`cancel`trade;1 1;2#1000f];
+    .qunit.assertThrows[.qf.mkt.cancel_to_trade_ratio_by[tp;;enlist `sym];neg 0D00:30;"cancel_to_trade_ratio_by: bucket_size must be positive";"negative"];
+    .qunit.assertThrows[.qf.mkt.cancel_to_trade_ratio_by[tp;;enlist `sym];0D;"cancel_to_trade_ratio_by: bucket_size must be positive";"zero"];
+    .qunit.assertThrows[.qf.mkt.trade_arrival_rate_by[tp;;enlist `sym];neg 0D00:30;"trade_arrival_rate_by: bucket_size must be positive";"negative"];
+    .qunit.assertThrows[.qf.mkt.trade_arrival_rate_by[tp;0Nn;];`trades;"*group column(s) trades would collide*";"output name"];
+    .qunit.assertThrows[.qf.mkt.cancel_to_trade_ratio_by[tp;0D01:00:00;];`time;"*group column(s) time would collide*";"time"]};
+
+.qt.qpipe.event_tape.test_by_functions_read_a_keyed_tape:{[t]
+    tp:update sym:`EURUSD, id:til 2 from .qt.qpipe.event_tape.tape[`cancel`trade;1 1;2#1000f];
+    .qunit.assertEquals[.qf.mkt.cancel_to_trade_ratio_by[`id xkey tp;0Nn;enlist `sym];.qf.mkt.cancel_to_trade_ratio_by[tp;0Nn;enlist `sym];"ctr_by"];
+    .qunit.assertEquals[.qf.mkt.trade_arrival_rate_by[`id xkey tp;0Nn;enlist `sym];.qf.mkt.trade_arrival_rate_by[tp;0Nn;enlist `sym];"arrival_by"]};
