@@ -583,8 +583,8 @@ repair_dir:{[root;table_name;dir]
         if[not ()~key dir; :`skipped];
         / staged beside the root and renamed in, so a kill mid-write leaves a stage the next run replaces, never a
         / table directory without .d for every later run to leave alone (the HDB writer's own stage-and-swap, #2185)
-        .qetl.io.stage[root;"D"$partition_name dir;table_name;.Q.en[root;0#value table_name]];
-        .qetl.io.swap[root;"D"$partition_name dir;table_name];
+        / into dir itself, the segment that holds the date: .Q.par picks a par.txt segment by date, not by where the partition is
+        .qetl.io.sh["mv";(.qetl.io.stage[root;"D"$partition_name dir;table_name;.Q.en[root;0#value table_name]];1_string dir)];
         :`table];
     / a file .d does not name is left alone, never written over: problems_in names it (#3339); an
     / existing partition gets the columns derived from its stored ones only when the migration is asked for

@@ -646,6 +646,23 @@
     .qunit.assertEquals[(key c;value c);(`dom2;`sell`buy);"enumerated against dom2 again, as it was"];
     delete sym from `.; delete dom2 from `.};
 
+/ a `sym compact` between the map and its undo drops the symbols the longs replaced; the undo puts them back in the domain
+.qt.qproc.hdbalter.test_a_map_undo_restores_symbols_a_compact_dropped_from_the_domain:{[t]
+    root:.qt.qproc.hdbalter.scratch[],"/hdb";
+    r:hsym `$root;
+    sym::`buy`sell`x;
+    (` sv r,`sym) set sym;
+    (` sv r,`2026.01.01`tr`) set ([] time:2#2026.01.01D; side:`sym$`sell`buy);
+    a:"-hdb ",root," -table tr -map side:buy=1,sell=-1 ";
+    .qunit.assertEquals[(.qt.qproc.hdbalter.run[a,"-apply"]) 1;0;"applied"];
+    (` sv r,`sym) set enlist `x;
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertEquals[u 1;0;"undone, though the domain no longer holds buy or sell"];
+    sym::get ` sv r,`sym;
+    c:get ` sv r,`2026.01.01`tr`side;
+    .qunit.assertEquals[(key c;value c);(`sym;`sell`buy);"the symbols are back"];
+    delete sym from `.};
+
 / --- -attr undo over a partition holding a third attribute -----------------------
 
 / a partition left with neither the journalled attribute nor the target (what a run that fails its final check leaves,
