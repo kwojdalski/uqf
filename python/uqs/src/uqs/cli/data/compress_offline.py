@@ -97,7 +97,7 @@ class Args:
     """The command line's options, as `data compress` was given them."""
 
     table: list[str] | None
-    older_than: int | None
+    older_than: float | None
     range_from: str | None
     range_to: str | None
     day: str | None

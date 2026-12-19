@@ -6,6 +6,7 @@ only writes rows that a command already has.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +62,7 @@ def export_table(rows: Any, path: Path) -> None:
             "tabular output (a process/config list, or a query returning a table)"
         )
 
+    df = _without_sentinel(df)
     suffix = path.suffix.lower()
     if suffix not in SUFFIXES:
         raise UqsError(f"unsupported export extension {suffix!r} - use .csv or .parquet")
@@ -72,6 +74,20 @@ def export_table(rows: Any, path: Path) -> None:
             df.write_parquet(path)
     except (OSError, pl.exceptions.PolarsError) as exc:
         raise UqsError(f"cannot write {path}: {exc}") from None
+
+
+def _without_sentinel(df: Any) -> Any:
+    """`df` with qjson.NULL, which qjson.carried spells a null inside a list cell, as null."""
+    import polars as pl
+
+    lists = [
+        c
+        for c, t in df.schema.items()
+        if isinstance(t, pl.List) and t.inner in (pl.String, pl.Categorical)
+    ]
+    return df.with_columns(
+        pl.col(c).list.eval(pl.element().cast(pl.String).replace(qjson.NULL, None)) for c in lists
+    )
 
 
 def _csv_values(df: Any) -> Any:
@@ -97,7 +113,7 @@ def _csv_values(df: Any) -> Any:
     ).with_columns(pl.col(c).cast(pl.String) for c, t in df.schema.items() if t == pl.Categorical)
     # a text cell a spreadsheet would run as a formula gets a leading ' (OWASP CSV injection);
     # a signed number spelled as text (a long past 2^53, -inf) is data, not a formula
-    return df.with_columns(
+    df = df.with_columns(
         pl.when(
             pl.col(c).str.contains(r"^[=+\-@\t\r]")
             & ~pl.col(c).str.contains(r"^[+-]?(\d+(\.\d*)?([eE][+-]?\d+)?|inf|nan)$")
@@ -108,3 +124,5 @@ def _csv_values(df: Any) -> Any:
         for c in df.columns
         if df.schema[c] == pl.String
     )
+    # the header row is read by the same spreadsheet
+    return df.rename({c: "'" + c for c in df.columns if re.match(r"[=+\-@\t\r]", c)})

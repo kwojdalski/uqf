@@ -150,6 +150,16 @@ def test_older_than_is_whole_days():
         stack_compress.older_days(36 * 3600)
 
 
+@pytest.mark.parametrize("given", ["0.99999d", "86399.5", "6.9999999d", "1.5d"])
+def test_older_than_refuses_a_span_that_is_not_whole_days_before_any_rounding(given):
+    """The option used to round up to whole seconds, so just under a day count passed as it."""
+    from uqs.cli.common import vocabulary
+
+    with pytest.raises(UqsUsageError):
+        stack_compress.older_days(vocabulary.seconds(given))
+    assert stack_compress.older_days(vocabulary.seconds("7d")) == 7
+
+
 def test_a_table_is_a_q_name_before_it_reaches_q():
     assert stack_compress.scope(["a", "b", "a"], None).tables == ("a", "b")
     with pytest.raises(UqsUsageError, match="--table x`y: not a table name"):

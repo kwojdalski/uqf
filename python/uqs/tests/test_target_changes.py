@@ -479,6 +479,22 @@ def test_revert_last_restores_the_previous_block_exactly(declared):
     assert [e["kind"] for e in _log(declared)] == ["set", "revert"]
 
 
+def test_target_list_json_prints_the_operators_label_keys_as_written(declared):
+    """A label named `ok` crashed the document and `procname` came out as `process`."""
+    assert uqs("target", "set", "prod", "labels.ok=yes", "labels.procname=x").exit_code == 0
+    r = uqs("target", "list", "--json")
+    assert r.exit_code == 0, r.output
+    prod = next(t for t in json.loads(r.stdout)["targets"] if t["target"] == "prod")
+    assert prod["labels"] == {"ok": "yes", "procname": "x"}
+
+
+def test_revert_removes_a_table_whose_quoted_name_holds_a_dot(declared):
+    added = HAND_WRITTEN + '\n[environments."eu.prod"]\nprofile = "full"\n'
+    target_changes.replace_file(ROOT, added, HAND_WRITTEN, "uqs target edit")
+    target_changes.revert(ROOT, None, "uqs target revert last")
+    assert declared.read_text() == HAND_WRITTEN
+
+
 def test_revert_brings_back_a_removed_target_with_its_comment(declared):
     assert uqs("target", "remove", "prod", "--yes").exit_code == 0
     assert uqs("target", "revert", "1").exit_code == 0

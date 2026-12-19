@@ -132,6 +132,31 @@
     r:.uqf.browse_infinite ([] l:1 0W -0W 0N; i:"i"$1 0W 2 3; j:1 2 3 4; f:1.5 0w 2 3);
     .qunit.assertEquals[(r`l;r`i;r`j;r`f);(1 0w -0w 0n;1 0w 2 3f;1 2 3 4;1.5 0w 2 3);"0W as 0w, a column without one untouched"]};
 
+/ A time, second or minute column kola would clamp to one day goes as timespans; one that fits is left.
+.qt.qtorq.querypolicy.test_a_time_column_kola_would_clamp_goes_as_timespans:{[t]
+    r:.uqf.browse_infinite ([] t:(09:00:00.000;25:00:00.000;0Wt); u:(09:30;0Wu;25:00); ok:09:00:00.000 10:00:00.000 11:00:00.000);
+    .qunit.assertEquals[r`t;0D09:00:00 1D01:00:00 0Wn;"a time past a day, and 0Wt, go as timespans"];
+    .qunit.assertEquals[(r`u)1;0Wn;"0Wu is the timespan infinity"];
+    .qunit.assertEquals[r`ok;09:00:00.000 10:00:00.000 11:00:00.000;"a time within a day is untouched"];
+    .qunit.assertEquals[(.uqf.browse_infinite ([] t:enlist -00:00:01.000))`t;enlist -0D00:00:01;"a negative time is a timespan"]};
+
+/ A byte that is not UTF-8 aborts kola's process: it is read back as U+FFFD, valid text is kept.
+.qt.qtorq.querypolicy.test_a_string_with_a_byte_that_is_not_utf8_is_made_valid:{[t]
+    bad:"\377a\303";
+    r:.uqf.browse_infinite ([] s:(bad;"ok \303\251";""); c:"a\377b");
+    .qunit.assertEquals[(r`s) 0;"\357\277\275a\357\277\275";"each bad byte one U+FFFD"];
+    .qunit.assertEquals[(r`s) 1;"ok \303\251";"valid UTF-8 kept"];
+    .qunit.assertEquals[r`c;"a?b";"a char column holds one byte a row: ? for a non-ASCII one"]};
+
+/ kola aborts the process on a general list whose first item is a symbol vector and whose
+/ later ones are not: held at every depth, in a column's cell and in a list in a list.
+.qt.qtorq.querypolicy.test_a_symbol_first_list_goes_as_strings_at_any_depth:{[t]
+    r:.uqf.browse_infinite ([] b:(`x`y;`z); n:1 2);
+    .qunit.assertEquals[r`b;((enlist "x";enlist "y");enlist "z");"a symbol atom after a symbol vector goes as a string too"];
+    .qunit.assertEquals[(r`n);1 2;"another column is untouched"];
+    .qunit.assertEquals[.uqf.browse_infinity ((`x`y;1);2);(((enlist "x";enlist "y");1);2);"a list in a list is held to it"];
+    .qunit.assertEquals[.uqf.browse_infinity (`x`y;`z`w);(`x`y;`z`w);"a list of nothing but symbol vectors is one kola reads"]};
+
 .qt.qtorq.querypolicy.test_instruments_satisfies_a_required_column_whatever_else_filters_it:{[t]
     d:.qt.qtorq.querypolicy.book,enlist[`filters]!enlist enlist[`sym]!enlist enlist .uqf.browse_pair[`ne;`ZZZ];
     .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[.qt.qtorq.querypolicy.policy`mkt_orderbook] d;`passed;"instruments names the pair"]};

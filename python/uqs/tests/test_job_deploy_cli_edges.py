@@ -144,9 +144,22 @@ def test_a_title_is_matched_only_where_the_rows_hold_its_key():
 def test_history_of_a_word_that_is_no_target_is_refused(recorded, log_text):
     """CLIB-9: a typo read as "no deployments recorded", exit 0."""
     result = runner.invoke(cli.app, ["deploy", "history", "uta"])
-    assert result.exit_code == 2, result.output
+    assert result.exit_code == 1, result.output  # cli.md: an unknown target is refused, 1
     assert "'uta' is no target or server" in log_text() and "prod, prod.example" in log_text()
     assert runner.invoke(cli.app, ["deploy", "history", "uat.example"]).exit_code == 0
+    # a host is the machine however spelled, as `uqs --target` reads it
+    shown = runner.invoke(cli.app, ["deploy", "history", "UAT.Example", "--json"])
+    assert shown.exit_code == 0 and [
+        d["release"] for d in json.loads(shown.output)["deployments"]
+    ] == ["r2"]
+
+
+def test_two_ports_on_one_host_are_two_servers_in_history():
+    from uqs.cli.deploy.deploy_history import _same_host
+
+    assert _same_host("ssh://deploy@LOCALHOST:2223", "deploy@localhost:2223")
+    assert _same_host("localhost", "svc@localhost:22")  # no port is 22
+    assert not _same_host("ssh://deploy@localhost:2223", "deploy@localhost:2222")
 
 
 # --------------------------------------------------------------- deploy build
