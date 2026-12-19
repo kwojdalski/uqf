@@ -135,8 +135,13 @@ def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
     """Whether a file under *folder* has changed. `revision` asks only over
     ALLOWLIST, which holds neither sidecars/ nor an outside bundle folder,
     though a release carries both. A bundle's folder is packaged whole - every
-    `*.q` under it is installed (stack/install.plan) - so an untracked `.q` file
-    counts as well; an editor's swap file, never shipped, does not (D09)."""
+    `*.q` under it is installed (stack/install.plan), and so is each connector,
+    every top-level `*.py` but its tests (stack/bundle_connectors.py) - so an
+    untracked `.q` file or connector counts as well; an editor's swap file, never
+    shipped, does not (D09)."""
+    from uqs.stack.bundle_connectors import sources
+
+    connectors = {f"{folder.name}/{p.name}" for p in sources(folder)}
     status = runner(
         ["git", "-C", str(folder), "status", "--porcelain", "--untracked-files=all", "--", "."],
         capture_output=True,
@@ -150,7 +155,8 @@ def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
             continue
         path = line[3:].rpartition(" -> ")[2]
         # git quotes a path with a space or non-ASCII byte: `"a b.q"` (W12)
-        if line.startswith("??") and not path.rstrip('"').endswith(".q"):
+        shipped = path.rstrip('"').endswith(".q") or "/".join(path.split("/")[-2:]) in connectors
+        if line.startswith("??") and not shipped:
             continue
         if not is_excluded(path):
             return True
@@ -167,10 +173,12 @@ WHEEL_SOURCES = (
 
 
 def untracked_in_wheels(root: Path, runner: Runner = subprocess.run) -> list[str]:
-    """Files git does not track and does not ignore under the wheels' sources.
-    The wheel is built from the working tree, so each would ship in it - a
-    scratch module, a `.env` that EXCLUDED_PATTERNS keeps out of the tracked list
-    - while `revision` ignores untracked files and called the build clean."""
+    """Files git does not track under the wheels' sources, ignored ones included.
+    The wheel is built from the working tree and uv_build does not read .gitignore,
+    so each would ship in it - a scratch module, or a gitignored `.env` that
+    EXCLUDED_PATTERNS keeps out of the tracked list - while `revision` ignores
+    untracked files and called the build clean. Only what uv_build itself leaves
+    out of a wheel (`__pycache__`, `*.pyc`, `*.pyo`) is not counted."""
     status = runner(
         [
             "git",
@@ -178,6 +186,7 @@ def untracked_in_wheels(root: Path, runner: Runner = subprocess.run) -> list[str
             str(root),
             "status",
             "--porcelain",
+            "--ignored",
             "--untracked-files=all",
             "--",
             *WHEEL_SOURCES,
@@ -188,7 +197,13 @@ def untracked_in_wheels(root: Path, runner: Runner = subprocess.run) -> list[str
     )
     if status.returncode:  # not a git checkout: `revision` is the one that refuses it
         return []
-    return sorted(ln[3:] for ln in status.stdout.splitlines() if ln.startswith("??"))
+    return sorted(
+        path
+        for ln in status.stdout.splitlines()
+        if ln.startswith(("??", "!!"))
+        and "__pycache__" not in (path := ln[3:]).split("/")
+        and not path.endswith((".pyc", ".pyo"))
+    )
 
 
 def check_output_dir(out: Path) -> None:
