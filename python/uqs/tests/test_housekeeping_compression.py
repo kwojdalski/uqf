@@ -105,7 +105,7 @@ _RUN = r"""
 .servers.SERVERS:([] proctype:enlist `hdb);
 .servers.startup:{[] -1 "SERVERS STARTUP ",-3!.servers.CONNECTIONS};
 reloads:();
-.servers.getservers:{[a;b;c;d;e] ([] w:enlist {[m] reloads,:enlist first m; 1b})};
+.servers.getservers:{[a;b;c;d;e] ([] w:$[b~`hdb;enlist {[m] reloads,:enlist first m; 1b};()])};
 .hk.runnow:0b;
 \l lib/torq/code/common/compress.q
 {[f] system "l ",f} each " " vs getenv`LOADS;
@@ -315,7 +315,7 @@ def test_housekeeping_q_reads_the_generated_rules_schedule_and_policy(stack):
     assert f"CMPCSV :{paths.torqdata / 'compressionconfig.csv'}" in lines
     timers = [x for x in lines if x.startswith("TIMER ")]
     assert [t.split("D")[1][:8] for t in timers] == list(housekeeping.HOUSEKEEPING_RUNTIMES)
-    assert "CONNECTIONS ,`hdb" in lines
+    assert "CONNECTIONS `hdb`gateway" in lines
 
 
 def test_housekeeping1_connects_to_no_hdb_until_a_rule_reloads(stack):
@@ -323,7 +323,7 @@ def test_housekeeping1_connects_to_no_hdb_until_a_rule_reloads(stack):
     rule runs - not as the overlay files load."""
     run, _paths_, _tpold, _tprecent = stack
     lines = run()
-    loaded = lines.index("CONNECTIONS ,`hdb")
+    loaded = lines.index("CONNECTIONS `hdb`gateway")
     starts = [i for i, x in enumerate(lines) if x.startswith("SERVERS STARTUP ")]
     assert starts and min(starts) > loaded, lines
 
@@ -337,7 +337,7 @@ def test_old_partitions_are_compressed_through_cmp_and_the_hdb_reloaded(stack):
     assert set(old.values()) == {"2"}, old
     assert _reloads(lines) == "RELOADS ,`reload", lines
     # TorQ made no connection at startup; the rule registers the HDBs first.
-    assert "SERVERS STARTUP ,`hdb" in lines
+    assert "SERVERS STARTUP `hdb`gateway" in lines
 
 
 def test_young_partitions_are_untouched(stack):
