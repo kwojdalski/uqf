@@ -889,6 +889,10 @@
     constant:.qt.qpipe.transform.markout_core.calc[sp;fill;flat,h];
     .qunit.assertEquals[distinct constant`measure_status;enlist `thin_vol;"a mid that never moved carries no volatility to scale by"]};
 
+/ til of 0W / step hung the call on both engines: an infinite look-back is refused by name.
+.qt.qpipe.transform.markout_core.test_vol_offsets_refuses_an_infinite_lookback:{[tc]
+    .qunit.assertThrows[.qpipe.transform.markout_measures.vol_offsets;enlist[`vol_lookback]!enlist 0Wn;"markout_core: vol_lookback must be a timespan*";"0Wn"]};
+
 .qt.qpipe.transform.markout_core.test_vol_lookback_is_read_only_when_set_and_changes_only_its_own_id:{[tc]
     d:.qt.qpipe.transform.markout_core.domain[];
     sp:.qt.qpipe.transform.markout_core.sp[()!()];

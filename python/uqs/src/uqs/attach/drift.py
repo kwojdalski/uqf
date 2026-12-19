@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from uqs.attach import config, live, persist, schema_files, sorting
+from uqs.attach import config, live, persist, retain, schema_files, sorting
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Host
 from uqs.attach.manifest import CREATED, DONE, PENDING, SHARED, Manifest, Op
@@ -76,7 +76,9 @@ def _block(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Proc
     record = persist.BlockRecord(**op.post)
     try:
         file = schema_files.file_of(record.path, record.process, ipc, procs)
-        problems = persist.problems(record, att, m.token, specs, file)
+        # a block an earlier unblock cut, then was killed before it journaled it: not drift
+        resumed = op.note == retain.REMOVING and persist.is_gone(record, att, file)
+        problems = [] if resumed else persist.problems(record, att, m.token, specs, file)
     except AttachmentError as exc:  # the tickerplant that holds it cannot be asked
         problems = [str(exc)]
     where = record.path + (f" on {record.process}" if record.process else "")

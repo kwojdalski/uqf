@@ -398,6 +398,7 @@ qetl.io.remote.spool,carrying,value,,
 qetl.io.remote.spool,replay,function,2,dir user
 qetl.io.remote.spool,report,function,2,t reload
 qetl.io.remote.spool,suffix,value,,
+qetl.io.remote.spool,touched,function,2,t tc
 qetl.job,bounded,dict,,
 qetl.job,claim_procname,function,4,who name decl self
 qetl.job,continuous,dict,,

@@ -143,7 +143,8 @@
 / @throws error naming the caller and the clashing column(s)
 / @private
 .qf.util.require_group_clash:{[fn_name;group_cols;outputs]
-    clash:distinct (),group_cols where (),group_cols in outputs;
+    g:(),group_cols;
+    clash:distinct g where g in outputs;
     if[count clash;
         '(string fn_name),": group column(s) ",(", " sv string clash)," would collide with an output column of the same name"]}
 
