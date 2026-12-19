@@ -282,3 +282,10 @@
     r:.qpipe.job.last_value.apply[.qpipe.job.last_value.state;.qpipe.job.last_value.tob;.qt.qpipe.job.last_value.cbook[enlist (s;`bybit;.qt.qpipe.job.last_value.d[0]+0D00:00:00.5;61990.;62000.)]];
     .qunit.assertEquals[count r`changed;0;"bid 62010 over ask 62000 is no price"];
     .qunit.assertEquals[(first 0!r`state)`bid`ask;62010 62012.;"binance's own price stands"]};
+
+.qt.qpipe.job.last_value.test_the_venue_helpers_read_a_keyed_batch_as_its_rows:{[t]
+    rows:.qt.qpipe.job.last_value.agreement_rows[];
+    k:`sym xkey rows;
+    .qunit.assertEquals[.qf.mkt.own_book_mids k;.qf.mkt.own_book_mids rows;"own_book_mids"];
+    c:update market:`crypto from rows;
+    .qunit.assertEquals[.qf.mkt.venue_tops `sym xkey c;.qf.mkt.venue_tops c;"venue_tops"]};

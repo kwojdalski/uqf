@@ -44,6 +44,23 @@
     mmean:(cum[rows+1]-cum[(rows+1)-monthly])%monthly;
     ([] d:rv rows; w:wmean; m:mmean)};
 
+/ Whether a design's rows are collinear: some row lies within a relative 1e-8 of the span of the rows before it (Gram-Schmidt). lsq
+/ gives nulls for a singular design on KDB-X and finite garbage, or 'domain, on PeachQ, so the rank is checked here, the same on both.
+/ @param design a matrix, one row per regressor
+/ @return 1b when the rows are not linearly independent
+/ @private
+/ @eg .qf.mkt.vol_har_collinear (1 2 3f;2 4 6f)  -> 1b
+.qf.mkt.vol_har_collinear:{[design]
+    basis:(); bad:0b; i:0;
+    while[i<count design;
+        r:design i;
+        res:r-$[count basis; sum (basis mmu r)*basis; 0f*r];
+        n:sqrt res mmu res;
+        if[n<=1e-8*sqrt r mmu r; bad:1b; i:count design];
+        basis,:enlist res%n;
+        i+:1];
+    bad}
+
 / Refuse a HAR sampling that is not a whole number of steps per bucket or whose look-backs are not 1 <= weekly <= monthly.
 / @param name the caller, without the vol_ prefix: har, or har_fit when the fit is called
 / @param q the merged params
@@ -85,8 +102,8 @@
     ones:1f+(0f*regress 0);
     design:(enlist ones),regress;
     y:rv monthly+til rows;
+    if[.qf.mkt.vol_har_collinear design; '"vol_har_fit: the regression is singular (the history's components are collinear)"];
     beta:first (enlist y) lsq design;
-    if[any null beta; '"vol_har_fit: the regression is singular (the history's components are collinear)"];
     fitted:(beta 0)+((beta 1)*design 1);
     fitted:(fitted+((beta 2)*design 2))+((beta 3)*design 3);
     resid:y-fitted;
@@ -181,7 +198,7 @@
 / reparametrisation. A zero return has no log, so r^2 gets a small offset, `offset_share` of the mean squared return (1e-5;
 / stored, in return units, in the result): the larger it is the more it flattens the low-volatility tail and biases
 / sigma_eta down, the smaller the more a zero return (an unchanged mid) pulls on the fit, so fit on a step at which the
-/ mid usually moves. At least 100 returns, a few thousand to be steady. Deterministic.
+/ mid usually moves. At least 100 returns, a few thousand to be steady. Deterministic per interpreter (BFGS may stop at another point on KDB-X and PeachQ).
 / @param history a window with time and mid
 / @param p offset_share (1e-5; the fit's own param, positive - the measure has no such param), step, start and end (the sampling the parameters belong to); a `params` key is ignored
 / @return a dictionary mu (the mean log variance), phi, sigma_eta, offset, loglik (the quasi-log-likelihood of log r^2), nobs, iter and step - pass it as p`params
@@ -280,7 +297,7 @@
 / the intensity is lambda(t) = mu + alpha beta sum_(t_i<t) exp(-beta (t - t_i)), a baseline rate mu per second plus every
 / past change exciting more by alpha (the branching ratio, the expected changes each one triggers) decaying at rate beta
 / per second. mu>0, 0<alpha<1 and beta>0 by reparametrisation. Time is first rescaled to unit mean gap. At least 30
-/ events. Deterministic.
+/ events. Deterministic per interpreter (BFGS may stop at another point on KDB-X and PeachQ).
 / @param history a window with time and mid
 / @param p (::) - the events are the window's own mid changes
 / @return a dictionary mu (per second), alpha, beta (per second), loglik, nobs (events), iter - pass it as p`params

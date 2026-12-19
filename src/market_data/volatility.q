@@ -142,15 +142,31 @@
 / @param input the measure's input, from its registry row
 / @param w the window
 / @return null
-/ @throws error naming the measure when a time is null or the times run backwards
+/ @throws error naming the measure when a time is null or infinite or the times run backwards
 / @private
 .qf.mkt.vol_require_ordered:{[label;input;w]
     c:$[input=`bars; `bar_start; `time];
     t:w c;
     if[any null t; '(label,": column ",string[c]," must not hold a null - a window row has an instant")];
+    / an infinite instant is no moment: it built a grid of ~1e13 points on the calendar clock
+    if[any t in 0Wp,-0Wp; '(label,": column ",string[c]," must not hold an infinite instant - a window row has an instant")];
     ascending:{[t] all (1_ t)>=-1_ t};
     ok:$[input=`cross; all ascending each t group w`venue; ascending t];
     if[not ok; '(label,": column ",string[c]," must be ascending",$[input=`cross;" within each venue";""]," - a window is ordered by time")];
+    };
+
+/ Refuse a window the public helpers (vol_grid, vol_returns, vol_bars) read by time: not a table, a keyed one (a bare 'type
+/ on every column read), or one vol_require_ordered refuses - a null time or an unsorted window gave no returns at all.
+/ @param label the called function's name, with the vol_ prefix
+/ @param w the window
+/ @return null
+/ @throws error naming label
+/ @private
+.qf.mkt.vol_require_window:{[label;w]
+    if[not .Q.qt w; '(label,": w must be a table")];
+    if[99h=type w; '(label,": w must be an unkeyed table, not a keyed one (0! w)")];
+    .qf.util.require_cols[`$label;`w;w;enlist `time];
+    .qf.mkt.vol_require_ordered[label;`window;w];
     };
 
 / The one param every return clock reads, checked: the calendar's step (a positive timespan), the tick clock's every
@@ -236,14 +252,16 @@
 / @param end the grid's last instant, null for the window's last time
 / @param step the spacing, a positive timespan
 / @return a table time, mid
-/ @throws error when step is not a positive timespan ("vol_grid: param step ...")
+/ @throws error when step is not a positive timespan ("vol_grid: param step ..."), or the grid's first or last instant is infinite
 / @eg .qf.mkt.vol_grid_span[([] time:2026.09.17D10:00:00 2026.09.17D10:00:02;mid:100 101f);0Np;0Np;0D00:00:01]`mid  -> 100 100 101f
 .qf.mkt.vol_grid_span:{[w;start;end;step]
     .qf.util.param_span[`vol;`grid;enlist[`step]!enlist step;`step];
+    .qf.mkt.vol_require_window["vol_grid";w];
     t:w`time;
     if[0=count t; :([] time:`timestamp$(); mid:`float$())];
     a:$[null start; first t; start];
     b:$[null end; last t; end];
+    if[any (a,b) in 0Wp,-0Wp; '"vol_grid: the grid's first and last instant must be finite, got ",.Q.s1 a,b];
     n:`long$floor (`float$b-a)%`float$step;
     if[n<0; :([] time:`timestamp$(); mid:`float$())];
     grid:a+(step*(til n+1));
@@ -304,6 +322,7 @@
     q:.qf.util.resolve_opts[`vol_returns;p;.qf.mkt.vol_clock_defaults];
     clock:.qf.util.param_choice[`vol;`returns;q;`clock;`calendar`tick`volume];
     .qf.mkt.vol_clock_params[`returns;q;clock];
+    .qf.mkt.vol_require_window["vol_returns";w];
     if[clock=`calendar;
         g:.qf.mkt.vol_grid_span[w;q`start;q`end;q`step];
         px:exec mid from g where .qf.mkt.vol_is_price mid;
@@ -334,6 +353,7 @@
 / @eg exec open from .qf.mkt.vol_bars[([] time:2026.09.17D10:00:00 2026.09.17D10:00:30 2026.09.17D10:01:10;mid:100 101 99f);0D00:01]  -> 100 101f
 .qf.mkt.vol_bars:{[w;width]
     .qf.util.param_span[`vol;`bars;enlist[`width]!enlist width;`width];
+    .qf.mkt.vol_require_window["vol_bars";w];
     px:.qf.mkt.vol_prices w;
     ok:.qf.mkt.vol_is_price px;
     t:([] time:(w`time) where ok; px:`float$px where ok);
@@ -355,6 +375,7 @@
 / @throws error when x lacks a ladder or the clock column
 / @eg .qf.mkt.vol_book[([] t:enlist 2026.09.17D10:00:00; bid_prices:enlist 1.1 1.09; bid_sizes:enlist 2e6 1e6; ask_prices:enlist 1.2 1.21; ask_sizes:enlist 3e6 1e6);`t]`mid  ->  enlist 1.15
 .qf.mkt.vol_book:{[x;tcol]
+    if[99h=type x; '"vol_book: x must be an unkeyed table, not a keyed one (0! x)"];
     .qf.util.require_cols[`vol_book;`x;x;tcol,`bid_prices`bid_sizes`ask_prices`ask_sizes];
     ts:.qf.mkt.top_sides x;
     top:{[ok;sz] ?[ok;"f"${$[count x;"f"$first x;0n]} each sz;0n]};
