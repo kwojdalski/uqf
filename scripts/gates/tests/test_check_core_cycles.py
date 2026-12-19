@@ -123,3 +123,14 @@ def test_the_graph_comes_from_qlinter_over_core_alone(tmp_path):
 @needs_graph
 def test_the_real_tree_is_clean():
     assert gate.problems(REPO) == []
+
+
+@needs_graph
+def test_the_source_and_mapped_cycles_fusing_is_a_new_tangle():
+    """D4: the 7-file source_* and 8-file mapped_*/reference_* cycles sat in the main
+    bucket, so an edge pair fusing them into one of fifteen passed."""
+    g = gate.core_graph(REPO)
+    assert gate.problems(REPO, graph=g) == []
+    g["source_fetch.q"] = [*g["source_fetch.q"], "mapped_books.q"]
+    g["mapped_books.q"] = [*g["mapped_books.q"], "source_fetch.q"]
+    assert any("separate ones" in line for line in gate.problems(REPO, graph=g))

@@ -69,21 +69,22 @@
     $[()~have; part set data; part upsert data];
     count data}[.qdev.attached.forced_require_types;.qetl.io.scoped_native;.qetl.io.scoped_require_partitions]
 
-/ Evaluated BY THE WRITER at the end: sort each date's partition by sym then time and put `p# on
-/ sym (where the interpreter can), as a finished partition is left. Returns how many it sorted.
+/ Evaluated BY THE WRITER at the end: sort each date's partition by the table's declared sort order and
+/ put `p# on sym (where the interpreter can), as a finished partition is left. Returns how many it sorted.
 / @param root as forced_append's
 / @param target the table
+/ @param order the declared sort columns (sort.csv), sent by the manager: the writer has no plant
 / @param dates the dates written
 / @return the partitions sorted
-.qdev.attached.forced_sort:{[root;target;dates]
+.qdev.attached.forced_sort:{[root;target;order;dates]
     db:$[null root; hsym .wdb.hdbdir; root];
-    sum {[db;target;d]
+    sum {[db;target;order;d]
         base:.Q.par[db;d;target];
         part:` sv base,`;
         if[()~key part; :0];
-        (`sym`time inter get ` sv base,`.d) xasc part;
+        (order inter get ` sv base,`.d) xasc part;
         if[`sym in key part; @[{@[x;`sym;`p#]};part;::]];
-        1}[db;target] each dates}
+        1}[db;target;order] each dates}
 
 / The client's manager: each window's rows go out a date at a time, through forced_append.
 / Refuses every strategy but append - anything else would need to read what the writer holds.
@@ -99,6 +100,8 @@
     write:{[call;root;bounds;pc;target;batch;opts]
         if[not `append~opts`on_conflict;
             '"attached_backfill: -force only appends - pass --on-conflict append (this run: ",string[opts`on_conflict],")"];
+        if[target=`market_data;
+            '"attached_backfill: -force cannot write market_data - it numbers rid and the pointer columns by row, which the writer's sort would break; use the scoped writer"];
         if[0=count batch; :0];
         .qetl.io.scoped_check_date[bounds;pc;target;batch;0Np];
         data:$[`time in cols batch; batch; `time xcols ![batch;();0b;enlist[`time]!enlist pc]];
@@ -110,7 +113,8 @@
         {[w;target;batch] w[target;batch;enlist[`on_conflict]!enlist `append]}[write];
         write;
         {[call;root;x] / noqa: QF016 niladic
-            n:call (.qdev.attached.forced_sort;root;.qdev.attached.dataset;.qdev.attached.forced_dates);
+            order:$[`sort_rules in key `.qetl.plant; exec column from .qetl.plant.sort_rules where table=.qdev.attached.dataset; `symbol$()];
+            n:call (.qdev.attached.forced_sort;root;.qdev.attached.dataset;$[count order; order; `sym`time];.qdev.attached.forced_dates);
             `.qdev.attached.forced_dates set `date$();
             n}[call;root])}
 

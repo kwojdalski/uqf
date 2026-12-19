@@ -63,8 +63,9 @@ ROAD = ".qetl.query."
 
 #: The gateway and the data-access layer, by name.
 _REMOTE = re.compile(r"(?<![\w.])\.(?:gw|dataaccess)\.\w+")
-#: A call on the road, up to the bracket that opens its arguments.
-_ROAD_CALL = re.compile(r"(?<![\w.])\.qetl\.query\.\w+\[")
+#: A call on the road, up to the bracket that opens its arguments. Only the helpers that RUN the
+#: query: `rows`, `say` and the rest evaluate or print what they are handed, unlogged (D6).
+_ROAD_CALL = re.compile(r"(?<![\w.])\.qetl\.query\.(?:run|local)\[")
 #: The head of a functional query: `?[` or `![` not preceded by an operand.
 #: A space before the bracket is the same call (#3542 SC-6), and so is the verb
 #: in parentheses, `(?)[t;c;b;a]` (T15), or applied, `.[?;(t;c;b;a)]` / `@[?;...]`.
@@ -147,8 +148,10 @@ def problems(root: Path, tree: str = "src/etl", unwired: dict[str, str] | None =
             continue
         text = f.read_text(encoding="utf-8", errors="replace")
         raw, lines = text.splitlines(), code(text)
+        # the marker counts in the comment only, never in a string literal (D7)
+        kept = q_source.code_lines(text, blank_strings=False)
         for n, what in sites(lines):
-            if EXEMPT in raw[n]:
+            if EXEMPT in raw[n][len(kept[n]) :]:
                 continue
             found.append(
                 f"{rel}:{n + 1}: {what} runs a query outside the road - go through "

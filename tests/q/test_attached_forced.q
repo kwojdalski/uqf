@@ -194,3 +194,32 @@ system "l scripts/jobs/attached_lib.q";
     .qetl.io.use_calendar "";
     .qunit.assertEquals[r;2;"both rows written"];
     .qunit.assertEquals[0<count each key each .Q.par[.qt.qetl.attached_forced.root;;`deals] each 2026.11.05 2026.11.06;11b;"one partition each: the 17:30 row is the next native day's"]};
+
+/ --- null and infinite times (hunt 1218 P1) ------------------------------------
+
+.qt.qetl.attached_forced.test_a_null_or_infinite_time_is_refused_before_anything_is_written:{[t]
+    m:.qt.qetl.attached_forced.manager[];
+    w:m[`write] `deals;
+    .qunit.assertThrows[w;.qt.qetl.attached_forced.rows enlist 0Np;"*null time*";"a null time"];
+    .qunit.assertThrows[w;.qt.qetl.attached_forced.rows 2026.09.10D08:00:00.000000000,-0Wp;"*infinite time*";"a -0Wp time"];
+    .qunit.assertEquals[.qt.qetl.attached_forced.calls;();"the writer was never called"];
+    .qunit.assertEquals[key .qt.qetl.attached_forced.root;`symbol$();"and the HDB root holds nothing"]};
+
+/ --- the declared sort order, and market_data (hunt 1218 P5) -----------------------
+
+.qt.qetl.attached_forced.test_finish_sorts_by_the_declared_order_not_sym_then_time:{[t]
+    m:.qt.qetl.attached_forced.manager[];
+    was:@[value;`.qdev.attached.dataset;`];
+    `.qdev.attached.dataset set `deals;
+    `.qetl.plant.sort_rules upsert ([] table:2#`deals; column:`time`sym; att:2#`);
+    m[`write][`deals;([] deal_time:2026.09.11D09:00:00.000000000 2026.09.11D08:00:00.000000000; sym:`A`B; px:1 2f)];
+    r:@[{(1b;x[`finish][])};m;{[e] (0b;e)}];
+    delete from `.qetl.plant.sort_rules where table=`deals;
+    $[null was; ![`.qdev.attached;();0b;enlist `dataset]; `.qdev.attached.dataset set was];
+    if[not first r; 'last r];
+    .qunit.assertEquals[value (get ` sv .Q.par[.qt.qetl.attached_forced.root;2026.09.11;`deals],`)`sym;`B`A;"time first, as declared: not sym then time"]};
+
+.qt.qetl.attached_forced.test_market_data_is_refused_before_anything_is_sent:{[t]
+    m:.qt.qetl.attached_forced.manager[];
+    .qunit.assertThrows[{x[0][`write][`market_data;x 1]};(m;.qt.qetl.attached_forced.rows enlist 2026.09.11D09:00:00.000000000);"*cannot write market_data*";"rid would be left out of step"];
+    .qunit.assertEquals[count .qt.qetl.attached_forced.calls;0;"nothing was sent"]};

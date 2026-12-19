@@ -201,6 +201,7 @@
     $[t within 100 112h; 0b;
       t in -11 11h; not any ":"=first each string (),v;
       0h=t; all .z.s each v;
+      98h=t; .z.s value flip v;
       99h=t; (.z.s key v) and .z.s value v;
       1b]}
 

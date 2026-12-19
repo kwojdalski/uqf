@@ -45,7 +45,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 #: (line number, value) pairs found in one file's text.
@@ -145,6 +145,8 @@ class Site:
     normal: Callable[[str], str] = str
     #: False for a passing mention that may be removed without replacing it.
     required: bool = True
+    #: True for a glob whose every file must hold a copy, not just one of them.
+    each: bool = False
 
 
 @dataclass(frozen=True)
@@ -182,7 +184,11 @@ PINS: tuple[Pin, ...] = (
         "python",
         (
             Site("pyproject.toml", _regex(r'^requires-python\s*=\s*">=\s*(3\.\d+)')),
-            Site("python/*/pyproject.toml", _regex(r'^requires-python\s*=\s*">=\s*(3\.\d+)')),
+            Site(
+                "python/*/pyproject.toml",
+                _regex(r'^requires-python\s*=\s*">=\s*(3\.\d+)'),
+                each=True,
+            ),
             Site("python/*/.python-version", _python_version_file, _minor, required=False),
             Site("pyproject.toml", _regex(r'^target-version\s*=\s*"py3(\d+)"'), _py_target),
             Site(WORKFLOWS, _in_block(_SETUP_UV, "python-version")),
@@ -252,14 +258,19 @@ def copies(root: Path, pin: Pin) -> tuple[list[Copy], list[Site]]:
     found: dict[tuple[str, int], Copy] = {}
     empty: list[Site] = []
     for site in pin.sites:
-        here = 0
-        for path in _files(root, site.pattern):
+        paths = _files(root, site.pattern)
+        counts: dict[str, int] = {}
+        for path in paths:
             rel = path.relative_to(root).as_posix()
+            counts[rel] = 0
             for line, written in site.read(path.read_text(encoding="utf-8")):
-                here += 1
+                counts[rel] += 1
                 found.setdefault((rel, line), Copy(rel, line, written, site.normal(written)))
-        if not here and site.required:
+        if not sum(counts.values()) and site.required:
             empty.append(site)
+        elif site.each and site.required:
+            # a glob's other files must not vouch for the one that lost its copy
+            empty.extend(replace(site, pattern=rel) for rel, n in counts.items() if not n)
     return list(found.values()), empty
 
 

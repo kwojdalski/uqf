@@ -304,6 +304,12 @@
     .qunit.assertEquals[got;want;"the column's bytes are its file and its hash files together"];
     .qunit.assertEquals[exec first raw_bytes from f where column=`s;want;"uncompressed, its raw bytes are the same"]};
 
+.qt.qtorq.compress.test_disk_bytes_counts_a_nested_columns_hash_files:{[t]
+    root:`$":",first system"mktemp -d";
+    (` sv root,`2026.01.01`t`) set .Q.en[root] ([] sym:200#`a`b; s:200#enlist "a string of some forty characters, held");
+    f:` sv root,`2026.01.01`t`s;
+    .qunit.assertEquals[.qtorq.compress.disk_bytes f;(.qtorq.compress.file_state f)`bytes;"one answer for the bytes on disk"]};
+
 .qt.qtorq.compress.test_report_lists_the_largest_uncompressed_partitions_first:{[t]
     root:.qt.qtorq.compress.report_hdb[];
     big:(.qtorq.compress.report[root;.qt.qtorq.compress.sort_rows[];2])`largest_uncompressed;

@@ -55,11 +55,9 @@
     if[not all `showcomp`compressmaxage in key `.cmp;
         '"qtorq.compress: TorQ's .cmp is not loaded - load lib/torq/code/common/compress.q (TorQ's compression process does) first"]}
 
-/ Private: a file's bytes on disk - the compressed length when it is compressed.
+/ Private: a file's bytes on disk, its nested column's hash files included - the compressed length when compressed.
 / @private
-.qtorq.compress.disk_bytes:{[f]
-    z:-21!f;
-    $[count z; z`compressedLength; hcount f]}
+.qtorq.compress.disk_bytes:{[f] (.qtorq.compress.file_state f)`bytes}
 
 / Private: is a file compressed, as -21! says.
 / @private

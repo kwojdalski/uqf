@@ -124,7 +124,7 @@ WORDS = frozenset(
 )
 
 #: A last word that names a unique-per-row id (GATES3-8): `fill_id`, `trade_ids`, `order_uuid`.
-ID_WORDS = frozenset({"id", "ids", "uid", "uuid", "guid"})
+ID_WORDS = frozenset({"id", "ids", "uid", "uids", "uuid", "uuids", "guid", "guids"})
 
 #: A plant table declaration, keyed (`([k:...] v:...)`) or not (`([] v:...)`).
 _TABLE = re.compile(r"^\.qetl\.plant\.(?P<table>\w+)\s*:\s*\(\s*\[")
@@ -146,7 +146,7 @@ def is_id_name(name: str) -> bool:
     several words that ends in a word merely spelt `...id` (`predicted_mid`,
     `predictedMid`) is not an id.
     """
-    words = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)
+    words = re.findall(r"[A-Z]{2,}s(?![a-z])|[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)
     if not words:
         return False
     last = words[-1].lower()

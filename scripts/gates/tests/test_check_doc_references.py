@@ -148,6 +148,14 @@ def test_a_misspelled_namespace_under_a_carried_root_is_reported(scan, ref):
     assert unverifiable == {}
 
 
+@pytest.mark.parametrize("ref", ["`.qetl.coverag`", "`.qf.utill`", "`.qetl.nope[a;b]`"])
+def test_a_stale_name_under_a_container_namespace_is_reported(scan, ref):
+    # .qetl and .qf hold only namespaces: a name that is none of them is stale, not a blind spot
+    problems, unverifiable = scan(f"see {ref}\n")
+    assert len(problems) == 1 and "does not exist" in problems[0]
+    assert unverifiable == {}
+
+
 def test_a_job_namespace_a_guide_invents_stays_unverifiable(scan):
     # `.qpipe.job.<name>` is named by each declaration, and a guide walking
     # through a new job names one that does not exist yet.

@@ -507,3 +507,9 @@
     .qetl.io.remote.reload[`uat;`other;m;`finished`pending`final!(9;0;1b)];
     .qunit.assertEquals[select dataset, finished from .qetl.io.remote.reloads;([] dataset:`deals`other; finished:3 9);
         "the last of each, not a row per reload"]};
+
+.qt.qetl.io.remote.test_plain_looks_inside_a_table:{[t]
+    .qunit.assertEquals[.qetl.io.remote.plain ([] a:1 2; s:`x`y);1b;"plain data"];
+    .qunit.assertEquals[.qetl.io.remote.plain ([] f:({1};{x}));0b;"a column of lambdas"];
+    .qunit.assertEquals[.qetl.io.remote.plain ([] s:`:/etc/passwd`b);0b;"a column of file symbols"];
+    .qunit.assertEquals[.qetl.io.remote.plain ([k:1 2] f:({1};{x}));0b;"a keyed table's value column"]};

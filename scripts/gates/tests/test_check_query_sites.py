@@ -93,6 +93,22 @@ def test_a_line_that_says_why_it_is_not_a_query_is_allowed(tmp_path):
     )
 
 
+def test_a_helper_that_does_not_run_the_query_is_no_road(tmp_path):
+    """D6: `rows` and `say` evaluate or print what they are handed, unlogged."""
+    body = (
+        "a:{[t] .qetl.query.rows[?[t;();0b;()]]}\n"
+        "b:{[t] .qetl.query.say[`info;`storage;?[t;();0b;()];()!()]}\n"
+    )
+    found = _problems(tmp_path, body)
+    assert [f.split(":")[1] for f in found] == ["2", "3"], found
+
+
+def test_the_exemption_in_a_string_literal_exempts_nothing(tmp_path):
+    """D7: a log message quoting the marker is not the marker."""
+    body = 'd:{[t] r:?[t;();0b;()]; log["skipped / not a query: cache"]; r}\n'
+    assert len(_problems(tmp_path, body)) == 1
+
+
 def test_a_gateway_call_off_the_road_is_refused(tmp_path):
     found = _problems(
         tmp_path, 'ask:{[h] h(`.gw.syncexec;"1";`rdb)}\nfetch:{[h] h(`.dataaccess.getdata;()!())}\n'

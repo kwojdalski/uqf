@@ -81,6 +81,29 @@ SEPARATE: tuple[frozenset[str], ...] = (
     frozenset({"io_remote.q", "io_remote_chunks.q", "io_remote_contract.q"}),
     frozenset({"kafka_diagnostics.q", "kafka_ingest.q"}),
     frozenset({"segment_market.q", "segment_registry.q"}),
+    frozenset(
+        {
+            "source_batch_read.q",
+            "source_credentials.q",
+            "source_fetch.q",
+            "source_registry.q",
+            "source_transports.q",
+            "source_validation.q",
+            "source_zones.q",
+        }
+    ),
+    frozenset(
+        {
+            "mapped_books.q",
+            "mapped_depth.q",
+            "mapped_windows.q",
+            "reference_consolidated.q",
+            "reference_library.q",
+            "reference_policy.q",
+            "reference_variant.q",
+            "variant_run.q",
+        }
+    ),
 )
 
 #: Every file under src/etl/core in a dependency cycle today, relative to it.
