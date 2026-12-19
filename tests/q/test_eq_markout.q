@@ -348,6 +348,15 @@
     .qunit.assertThrows[f;(sp;fr);"eq_markout_outputs: a fill at*";"named refusal"];
     .qunit.assertThrows[f;(sp;fr);"*calendar floor 2007.01.01*";"naming the floor"]};
 
+/ #3149: keep agrees with available - a fill whose horizon passes the horizon is never queued, and the refusal names the fill's own time
+.qt.qpipe.job.eq_markout.test_keep_drops_a_fill_whose_horizon_passes_the_calendar_horizon:{[tc]
+    e:([] source_time:2099.12.31D23:59:30 2099.12.31D12:00:00; venue:2#`XNAS; sym:2#`AAPL; side:2#1; size:2#100f; price:2#271.5; fill_id:("e1";"e2"); clock:2#`venue);
+    .qunit.assertEquals[.qpipe.transform.eq_markout_outputs.keep e;01b;"the late fill's horizon passes 2099.12.31; the midday fill is queued"];
+    sp:.qpipe.transform.markout_core.validate[.qpipe.transform.eq_domain.domain;.qpipe.transform.eq_markout_outputs.job_spec];
+    fr:([] sym:enlist `AAPL; t0:enlist 2099.12.31D23:59:30; t1:enlist 2100.01.01D00:00:30);
+    f:{[a] .qpipe.transform.eq_markout_outputs.available[a 0;a 1]};
+    .qunit.assertThrows[f;(sp;fr);"*a fill at 2099.12.31D23:59:30*";"the message names the fill's own time"]};
+
 / --- a live row is the row a refill writes ------------------------------------------------
 
 .qt.qpipe.job.eq_markout.key_order:{[t] `venue`fill_id`horizon`kind`step xasc t}
