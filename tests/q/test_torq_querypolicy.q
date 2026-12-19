@@ -614,3 +614,32 @@
     .qunit.assertTrue[r 0;"rdb and hdb are the gateway's own tiers"];
     .qunit.assertEquals[r 1;"checkprocs: no such server type nope";"an unknown tier is refused by name"];
     .qunit.assertEquals[r 2;"type";"not a symbol"]}
+
+/ #3: getdata defers the client's reply (-30!) and sends what the join function returns, so
+/ .uqf.browse's own return value is discarded: the wrapped autojoin builds the browser's reply.
+.qt.qtorq.querypolicy.test_the_browsers_reply_is_built_by_the_join_not_by_browse:{[t]
+    lim:`tablename`maxrows`maxbytes!(`x;10;1000000);
+    tab:([] a:1 2; n:5 0W);
+    / what the gateway sends the client: the join function's result over the backends' results
+    sent:{[o;res] (.dataaccess.autojoin o) res};
+    b:sent[`querypolicy`sublist!(lim,enlist[`browser]!enlist 1b;7);enlist tab];
+    .qunit.assertEquals[key b;`rows`cap;"a dictionary, not a bare table"];
+    .qunit.assertEquals[b`cap;7;"the cap the read ran under"];
+    .qunit.assertEquals[(b`rows)`n;5 0w;"the infinity survives kola"];
+    o:sent[enlist[`querypolicy]!enlist lim;enlist tab];
+    .qunit.assertEquals[o;tab;"any other caller still gets the table"]};
+
+.qt.qtorq.querypolicy.test_browse_passes_on_a_reply_getdata_already_built:{[t]
+    reply:`rows`cap!(([] a:1 2);7);
+    r:.qt.qtorq.querypolicy.with_global[`.dataaccess.getdata;{[r;req] r}[reply];{[x] .uqf.browse[`config_change;`symbol$();`symbol$();();7;enlist `rdb]}];
+    .qunit.assertEquals[r;reply;"not wrapped twice"]};
+
+.qt.qtorq.querypolicy.test_the_wrapped_checkinputs_marks_the_browsers_request:{[t]
+    was:.checkinputs.callerroles;held:.checkinputs.querypolicies;
+    .checkinputs.callerroles:{[] enlist`browser};.checkinputs.querypolicies:.qt.qtorq.querypolicy.shipped;
+    got:.checkinputs.checkinputs .qt.qtorq.querypolicy.book;
+    .checkinputs.callerroles:{[] enlist`analyst};
+    other:.checkinputs.checkinputs .qt.qtorq.querypolicy.book;
+    .checkinputs.callerroles:was;.checkinputs.querypolicies:held;
+    .qunit.assertTrue[got[`querypolicy]`browser;"marked"];
+    .qunit.assertFalse[`browser in key other`querypolicy;"another role is not"]};

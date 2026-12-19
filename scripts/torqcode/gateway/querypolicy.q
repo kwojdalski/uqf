@@ -318,7 +318,9 @@ if[(not ()~key`.checkinputs.checkinputs)&not`querypolicywrapped in key`.checkinp
         if[any r in trustedroles;:f dict];
         c:policyinstcol dict`tablename;
         dict:f checkprohibited checkcolumns[c;policytimecol dict`tablename] dict;
-        checkrequest[resolvepolicy[allpolicies[];policyceiling;dict`tablename;r];c;dict]}[checkinputs];
+        dict:checkrequest[resolvepolicy[allpolicies[];policyceiling;dict`tablename;r];c;dict];
+        / marks the browser's request, for the reply autojoin builds (.uqf.browse_reply)
+        $[browserrole in r;@[dict;`querypolicy;,;enlist[`browser]!enlist 1b];dict]}[checkinputs];
     querypolicywrapped:1b]
 
 \d .dataaccess
@@ -343,7 +345,12 @@ checkresponsesize:{[limits;res]
 if[(not ()~key`.dataaccess.autojoin)&not`querypolicywrapped in key`.dataaccess;
     autojoin:{[f;options]
         j:f options;
-        $[`querypolicy in key options;{[l;j;r] checkresponsesize[l] j r}[options`querypolicy;j];j]}[autojoin];
+        $[`querypolicy in key options;{[o;j;r]
+            lim:o`querypolicy;
+            r:checkresponsesize[lim] j r;
+            / the browser's reply is the dictionary .uqf.browse describes: its own return value never
+            / reaches the client, as getdata defers the reply (-30!) and this is what is sent (#3)
+            $[1b~lim`browser;.uqf.browse_reply[r;o`sublist];r]}[options;j];j]}[autojoin];
     querypolicywrapped:1b]
 
 \d .
