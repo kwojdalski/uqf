@@ -94,7 +94,10 @@
     if[.qf.mkt.lob_thin[`unfillable_share;w;q]; :0n];
     s:.qf.mkt.lob_sides w;
     short:{[size;ladder] "f"$not exec full from .qf.mkt.lob_sweep[ladder;size]}[size];
-    miss:$[book_side=`both; (short s`bid)|short s`ask; short s book_side];
+    / a side with no touch (a withdrawn level 0, which two_sided_coverage and one_sided_share count as missing) cannot fill,
+    / whatever the levels behind it hold
+    gone:`bid`ask!"f"$(null w`bid;null w`ask);
+    miss:$[book_side=`both; (short s`bid)|(short s`ask)|gone[`bid]|gone`ask; (short s book_side)|gone book_side];
     keep:.qf.mkt.lob_in_force[w;q];
     dur:.qf.mkt.lob_durations[w;q];
     .qf.mkt.lob_finish[`unfillable_share;.qf.mkt.lob_agg[`twa;miss where keep;dur where keep]]};

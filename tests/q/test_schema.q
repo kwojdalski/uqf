@@ -52,6 +52,8 @@
     .qunit.assertThrows[{[q] .qf.util.param_choice[`bench;`m;q;`n;`a`b]};q;"bench_m: param n must be one of a, b";"a null is in no closed list, and the family prefix is the caller's"];
     .qunit.assertThrows[{[q] .qf.util.param_choice[`vol;`m;enlist[`c]!enlist `a`b;`c;`a`b]};q;"vol_m: param c must be one of a, b";"a list of symbols is not one symbol"];
     .qunit.assertThrows[{[q] .qf.util.param_span[`bench;`m;enlist[`t]!enlist 0D;`t]};q;"bench_m: param t must be a positive timespan";"zero is not positive"];
+    .qunit.assertThrows[{[q] .qf.util.param_span[`vol;`m;q;`step]};enlist[`step]!enlist 0Wn;"vol_m: param step must be finite";"an infinite span"];
+    .qunit.assertEquals[.qf.util.param_span[`vol;`m;enlist[`max_age]!enlist 0Wn;`max_age];0Wn;"max_age takes 0Wn, for no limit"];
     .qunit.assertEquals[.qf.util.param_positive[`bench;`m;enlist[`n]!enlist 3;`n];3f;"a benchmark's positive param is a float too"]};
 
 / The type rule of a family whose params are scalars: a numeric default takes any numeric atom, a typed atom default

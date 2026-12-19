@@ -95,3 +95,13 @@
     / full amount: B0 (2-2), B1 (2-1)/3, B3 (1-3)/4
     .qt.qf.mkt.lob_features_depth.near[v[`full_amount;enlist[`bps]!enlist 2.5];((3*1%3)+2*(1-3)%4)%8;"full amount"];
     .qunit.assertThrows[v[`additive];enlist[`bps]!enlist `ten;"lob_obi_within_bps: param bps has the wrong type - it must have the type of its default";"a symbol for a distance"]};
+
+/ A bid whose level 0 is withdrawn is a missing side (one_sided_share counts it): it cannot fill, though level 1 holds the size.
+.qt.qf.mkt.lob_features_depth.test_unfillable_share_counts_a_withdrawn_touch_as_a_missing_side:{[t]
+    s:2026.09.17D10:00:00.000000000;
+    x:([] t:enlist s; bid_prices:enlist 99.99 99.98; bid_sizes:enlist 0 1e6; ask_prices:enlist 100.01 100.02; ask_sizes:enlist 1e6 1e6; ladder:enlist `additive);
+    p:`start`end!(s;s+0D00:00:01);
+    w:.qf.mkt.lob_book[x;`t;p`start;p`end];
+    .qunit.assertEquals[.qf.mkt.lob_one_sided_share[w;p];1f;"one-sided the whole window"];
+    .qunit.assertEquals[.qf.mkt.lob_unfillable_share[w;p,`book_side`size!(`bid;1e6)];1f;"so the bid fills nothing"];
+    .qunit.assertEquals[.qf.mkt.lob_unfillable_share[w;p,`book_side`size!(`ask;1e6)];0f;"the ask still fills"]};

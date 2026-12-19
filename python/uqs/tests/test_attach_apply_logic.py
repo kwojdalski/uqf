@@ -435,6 +435,46 @@ def test_a_verification_that_cannot_reach_the_stack_fails_and_leaves_the_state_a
     assert Manifest.load("pb-uat", state).state == "applied"
 
 
+def test_a_reach_finding_without_an_address_still_revokes_and_stops_the_publisher(monkeypatch):
+    from uqs.attach import preflight, workflow
+    from uqs.attach.config import Attachment, Publisher, Stack
+    from uqs.attach.remote import IpcError
+
+    att = Attachment(
+        "a1",
+        Stack(20000, "remotebox", "remotebox", 20001),
+        Publisher("j", "pub1", "", "me.local"),
+        (),
+    )
+
+    class Ipc:
+        def call(self, endpoint, op, request):
+            if endpoint.procname == "pub1":
+                return {"reached": True}
+            raise IpcError(endpoint, op, "connection reset")
+
+    class Pub:
+        up = True
+
+        def running(self, att):
+            return self.up
+
+        def start(self, att):
+            self.up = True
+
+        def stop(self, att):
+            self.up = False
+
+    pub = Pub()
+    revoked = []
+    monkeypatch.setattr(plan, "publisher_port", lambda a, r: preflight.PublisherPort(20050, False))
+    monkeypatch.setattr(verify, "revoke", lambda a, s, why: revoked.append(why))
+    out = workflow.Outcome()
+    workflow._reach(att, Ipc(), Path("."), pub, out, None, None)
+    assert out.stages[-1].name == "reach" and out.stages[-1].status == "failed"
+    assert len(revoked) == 1 and not pub.up
+
+
 # --------------------------------------------------------------------- the gate
 
 

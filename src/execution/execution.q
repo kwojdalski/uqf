@@ -365,7 +365,7 @@
 / @eg .qf.exec.hit_ratio_by[requests;range_from;range_to;0Nn;`symbol$();`count]  -> one overall count-mode ratio, no time-bucketing or grouping
 .qf.exec.hit_ratio_by:{[requests;range_from;range_to;bucket_size;group_cols;mode]
     group_cols:group_cols,();
-    .qf.util.require_cols[`hit_ratio_by;`requests;requests;distinct `time`hit`size,group_cols];
+    .qf.util.require_cols[`hit_ratio_by;`requests;requests;distinct `time`hit`size,group_cols]; .qf.util.require_bucket_size[`hit_ratio_by;bucket_size];
     if[not mode in `count`amount; '"hit_ratio_by: mode must be `count or `amount, got ",string mode];
     windowed:select from requests where time>=range_from, time<range_to;
     windowed:$[null bucket_size; windowed; update time:bucket_size xbar time from windowed];
@@ -408,7 +408,7 @@
 / @eg .qf.exec.reject_ratio_by[reject_requests;range_from;range_to;0Nn;`symbol$();`count]  -> one overall count-mode ratio
 .qf.exec.reject_ratio_by:{[requests;range_from;range_to;bucket_size;group_cols;mode]
     group_cols:group_cols,();
-    .qf.util.require_cols[`reject_ratio_by;`requests;requests;distinct `time`reject`size,group_cols];
+    .qf.util.require_cols[`reject_ratio_by;`requests;requests;distinct `time`reject`size,group_cols]; .qf.util.require_bucket_size[`reject_ratio_by;bucket_size];
     if[not mode in `count`amount; '"reject_ratio_by: mode must be `count or `amount, got ",string mode];
     windowed:select from requests where time>=range_from, time<range_to;
     windowed:$[null bucket_size; windowed; update time:bucket_size xbar time from windowed];

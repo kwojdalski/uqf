@@ -101,7 +101,7 @@
     ds:desc distinct @[{.Q.PV};::;()];
     / a table held in memory, not an HDB's: no partitions to walk, the aggregate by date is the whole table
     if[0=count ds;
-        d:0!?[tbl;();(enlist `date)!enlist `date;`latest`furthest`n!((max;`time);(max;`horizon);(count;`i))];  / not a query: runs on the HDB inside the lambda complete_through sends through .qetl.source.ipc_call, which logs it
+        d:`date xasc 0!?[tbl;();(enlist `date)!enlist ($;enlist `date;`time);`latest`furthest`n!((max;`time);(max;`horizon);(count;`i))];  / not a query: runs on the HDB inside the lambda complete_through sends through .qetl.source.ipc_call, which logs it
         d:select date, latest, furthest from d where n>0;
         :select from d where i=(count d)-1];
     i:0;
@@ -157,7 +157,7 @@
         tape)}
 
 .qetl.source.define[.qpipe.source.hdb_flow_segment.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through`ready!
-    (.qpipe.source.hdb_flow_segment.source_name;(.qpipe.source.hdb_flow_segment.spec[])`input;.qpipe.source.hdb_flow_segment.time_column;.qpipe.source.hdb_flow_segment.row_key;.qpipe.source.hdb_flow_segment.columns;.qpipe.source.hdb_flow_segment.types;.qpipe.source.hdb_flow_segment.query;.qpipe.source.hdb_flow_segment.fixture;.qpipe.source.hdb_flow_segment.tz;.qpipe.source.hdb_flow_segment.supporting;.qpipe.source.hdb_flow_segment.complete_through;.qpipe.source.hdb_flow_segment.ready)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through`ready`read_margin!
+    (.qpipe.source.hdb_flow_segment.source_name;(.qpipe.source.hdb_flow_segment.spec[])`input;.qpipe.source.hdb_flow_segment.time_column;.qpipe.source.hdb_flow_segment.row_key;.qpipe.source.hdb_flow_segment.columns;.qpipe.source.hdb_flow_segment.types;.qpipe.source.hdb_flow_segment.query;.qpipe.source.hdb_flow_segment.fixture;.qpipe.source.hdb_flow_segment.tz;.qpipe.source.hdb_flow_segment.supporting;.qpipe.source.hdb_flow_segment.complete_through;.qpipe.source.hdb_flow_segment.ready;{[] ((.qpipe.source.hdb_flow_segment.spec[])`fit_span)+.qetl.segment.market.reach .qpipe.source.hdb_flow_segment.segmentation})];
 
 \d .

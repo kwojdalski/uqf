@@ -114,6 +114,8 @@
 .qf.mkt.lob_max_gap_s:{[w;p]
     q:.qf.mkt.lob_quality_params[`max_gap_s;w;p];
     if[(::)~q; :0n];
+    / a window of no length has no gap to measure, as every other quality share is null there
+    if[not (.qf.mkt.lob_length q)>0f; :0n];
     t:w`time;
     marks:(q`start),(t where (t>q`start) and t<=q`end),q`end;
     .qf.mkt.lob_finish[`max_gap_s;max 1e-9*"f"$((1_marks)-(neg 1)_marks)]};
