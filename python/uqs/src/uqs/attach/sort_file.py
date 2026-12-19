@@ -321,6 +321,8 @@ def remove(post: dict, table: str, backup_dir: Path) -> dict:
             runs = list(record["runs"])
             if run in runs:
                 runs.remove(run)
+            # a run whose add was killed before the file write is not in the file: no run
+            runs = [r for r in runs if _whole_line_matches(rest, r)]
             if backup is None and not runs and rest.endswith(record["separator"]):
                 rest = rest[: -len(record["separator"])]  # the last run out takes the line ending
         if backup is None:

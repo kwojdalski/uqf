@@ -222,7 +222,7 @@ class Lock:
         log.warning("breaking {}: {} ({})", self.path, why, describe(info))
         judged = BREAK.format(
             lock=q(self.path),
-            heartbeat=HEARTBEAT.format(lock='"$aside"'),
+            heartbeat=HEARTBEAT.format(lock='"$1"'),
             judged=q(info.get("owner_sum", "")),
             limit=limit_of(info, stale_after(self.cfg)),
         )

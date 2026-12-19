@@ -25,7 +25,17 @@ from typing import TYPE_CHECKING
 from uqs.attach import durability, persist, schema_files
 from uqs.attach.apply import Step
 from uqs.attach.config import Attachment, AttachmentError
-from uqs.attach.manifest import CREATED, DONE, PENDING, RETAINED, REVERTED, SHARED, Manifest, Op
+from uqs.attach.manifest import (
+    CREATED,
+    DONE,
+    PENDING,
+    REMOVING,
+    RETAINED,
+    REVERTED,
+    SHARED,
+    Manifest,
+    Op,
+)
 from uqs.attach.remote import Ipc
 from uqs.attach.topology import Observation, Proc
 
@@ -135,10 +145,6 @@ def restart_loss(
             f"to replay by hand"
         )
     return out
-
-
-#: The note an unblock leaves in the journal before it cuts the block.
-REMOVING = "removing the block"
 
 
 def unblock(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Proc]) -> Step:
