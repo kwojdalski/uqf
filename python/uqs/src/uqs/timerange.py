@@ -37,6 +37,17 @@ USAGE = (
     "or --last DURATION (up to now)"
 )
 
+
+def usage(last_flag: str = "--last") -> str:
+    """`USAGE`, naming the flag the command takes for "up to now": a whole-partition
+    command takes `--days N` (the N days before today) and refuses `--last`."""
+    if last_flag == "--last":
+        return USAGE
+    return USAGE.replace(
+        "or --last DURATION (up to now)", f"or {last_flag} N (the N days before today)"
+    )
+
+
 #: The forms a bound takes, for an option's help and a refusal.
 #: The forms a day takes - what `--date`, a partition and a template take.
 DAY_FORMS = "2026-09-13 or 2026.09.13"
@@ -318,6 +329,7 @@ def resolve(
     @raise UqsUsageError, ending with `USAGE`, for a mix of the ways, a missing
     bound, or a range that is empty; and the parsers' own for a bad value.
     """
+    use = usage(last_flag)
     given = [
         flag
         for flag, value in (
@@ -330,7 +342,7 @@ def resolve(
     ]
     if day is not None or last is not None:
         if len(given) > 1:
-            raise UqsUsageError(f"{' and '.join(given)} cannot be given together - {USAGE}")
+            raise UqsUsageError(f"{' and '.join(given)} cannot be given together - {use}")
         if day is not None:
             first = parse_day("--date", day)
             try:
@@ -352,12 +364,12 @@ def resolve(
             raise UqsUsageError(f"{last_flag} {last!r} {_OUTSIDE}") from None
     if not open_ended and (range_from is None or range_to is None):
         missing = "--from" if range_from is None else "--to"
-        raise UqsUsageError(f"no {missing} - {USAGE}")
+        raise UqsUsageError(f"no {missing} - {use}")
     start = parse_bound("--from", range_from) if range_from is not None else None
     end = parse_bound("--to", range_to) if range_to is not None else None
     if start is not None and end is not None and start >= end:
         raise UqsUsageError(
             f"the range is empty: --from {start.isoformat()} is not before "
-            f"--to {end.isoformat()} - {USAGE}"
+            f"--to {end.isoformat()} - {use}"
         )
     return TimeRange(start, end)

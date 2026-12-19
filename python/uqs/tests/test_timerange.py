@@ -382,3 +382,12 @@ def test_a_last_finer_than_a_microsecond_is_refused_as_typed():
 def test_last_requires_a_representable_end_too():
     with pytest.raises(UqsUsageError, match="outside"):
         timerange.resolve(None, None, last="1d", now=timerange.Q_END)
+
+
+def test_a_whole_partition_commands_refusal_names_days_not_last():
+    """data sample/migrate/replay/seed/compress refuse --last: their hint must not offer it."""
+    with pytest.raises(UqsUsageError, match=r"no --to - .*or --days N \(the N days") as e:
+        timerange.resolve("2026-11-18", None, last_flag="--days")
+    assert "--last" not in str(e.value)
+    with pytest.raises(UqsUsageError, match="or --last DURATION"):
+        timerange.resolve("2026-11-18", None)
