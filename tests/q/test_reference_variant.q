@@ -191,3 +191,20 @@
     .qunit.assertEquals[e;"boom";"an error passes through"];
     .qunit.assertTrue[(::)~.qetl.reference.memo;"and still closes the memo"];
     .qunit.assertEquals[.qetl.reference.shared[{[u] .qetl.reference.shared[{[v] 7}]}];7;"scopes nest"]};
+
+/ a venue's empty bid written 0 or -1 is a null bid: a lone one must not win the highest bid (or make a mid from it)
+.qt.qetl.reference.test_the_best_combine_ignores_a_non_positive_bid_like_a_null_one:{[t]
+    r:.qetl.reference.combines[`best][0 0;([] bid:-1 0n; ask:62010 0n);1];
+    .qunit.assertTrue[(null first r`bid) and null first r`mid;"a lone -1 bid is no bid, so no mid"];
+    .qunit.assertEquals[first r`ask;62010f;"its ask stands"];
+    s:.qetl.reference.combines[`best][0 0;([] bid:0 62001f; ask:62010 62012f);1];
+    .qunit.assertEquals[first s`bid;62001f;"a 0 bid loses to a real one"]};
+
+/ the median and weighted-mean combines read a non-positive side as no price
+.qt.qetl.reference.test_the_median_and_wmean_combines_ignore_non_positive_sides:{[t]
+    px:([] bid:62000 62001f; ask:62010 0f);
+    w:.qetl.reference.combines[`wmean][0 0;px;1];
+    .qunit.assertEquals[first w`ask;62010f;"wmean: a 0 ask adds neither weight nor price"];
+    .qunit.assertEquals[first w`mid;62005f;"and the mid is the one real book's"];
+    m:.qetl.reference.combines[`median][0 0 0;([] bid:62000 62001 62002f; ask:62010 62011 0f);1];
+    .qunit.assertEquals[first m`ask;62010.5;"median: a 0 ask is left out of the middle"]};
