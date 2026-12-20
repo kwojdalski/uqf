@@ -388,5 +388,7 @@ def _ask(
     if size is not None:
         _show_q(stack_render.text(result))
         return
-    console.print(result, markup=False, highlight=False)  # q's text is not Rich markup
-    _export(result, export)
+    _export(
+        result, export
+    )  # first, as for --json: a frame the console cannot show is still written
+    console.print(qjson.printable(result), markup=False, highlight=False)  # not Rich markup

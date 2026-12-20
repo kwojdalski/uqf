@@ -172,8 +172,9 @@ _SPAN_INFINITY = 2**63 - 1
 
 #: 0Wp and -0Wp as kola hands them over, in nanoseconds since 1970: the first
 #: held at the widest a polars datetime goes, the second shifted from q's
-#: 2000 epoch.
-_STAMP_INFINITY = {2**63 - 1: 1, -(2**63 - 1) + 946_684_800 * 10**9: -1}
+#: 2000 epoch. A datetime column's -0Wz comes unshifted: 1677, before any
+#: instant q holds.
+_STAMP_INFINITY = {2**63 - 1: 1, -(2**63 - 1) + 946_684_800 * 10**9: -1, -(2**63 - 1): -1}
 
 #: A timestamp on the wire: UTC, to the nanosecond. A Python datetime stops
 #: at the microsecond (#1371).
