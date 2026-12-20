@@ -21,7 +21,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from uqs import paths as stack_paths
-from uqs import runtimes
+from uqs import remedy, runtimes
 from uqs.cli.common import completion, json_out, rendering, table_browser
 from uqs.cli.common.concepts import target_opt
 from uqs.generated import q_facts
@@ -332,8 +332,8 @@ def json_refusal(message: str, details: dict | None = None) -> None:
     would read a refusal as a broken pipe. Nothing without --json. `details` are
     what a structured refusal adds beside its message - a backfill coordination
     refusal's `findings` (#1827) - and never replace `ok` or `error`."""
-    if json_requested():
-        json_out.emit({**(details or {}), "ok": False, "error": message})
+    if json_requested():  # scoped like its log line (#3376): a remedy under --target names it
+        json_out.emit({**(details or {}), "ok": False, "error": remedy.scoped(message)})
 
 
 def _run_streaming(result_fn, *args, **kwargs) -> None:
