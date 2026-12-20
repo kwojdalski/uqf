@@ -79,7 +79,19 @@
     t set .qtorq.replay.widen[value t;nm;ty];
     cols value t}
 
-uqf_schema:.qtorq.replay.marker
+/ The notice as a subscriber takes it: apply the marker and, when a plant sent it (a handle, not a replay), answer the plant on that handle - ok, or
+/ failed with the error - so the plant never waits on a subscriber and knows which handles to send the old shape.
+/ @param t the table
+/ @param nm the added columns
+/ @param ty their types
+/ @return the table's columns
+.qtorq.replay.notice:{[t;nm;ty]
+    r:@[{(1b;.qtorq.replay.marker . x)};(t;nm;ty);{(0b;x)}];
+    if[.z.w>0;
+        .[{[w;x;y;z] neg[w](`.qtorq.schema.ack;x;@[value;`.proc.procname;`unknown];y;z)};(.z.w;t;$[r 0;`ok;`failed];$[r 0;"";r 1]);::]];
+    $[r 0; r 1; 'r 1]}
+
+uqf_schema:.qtorq.replay.notice
 
 / A message brought to the table's width. A SHORT one is padded (pad). A WIDER live batch - a table, so its columns have names - from
 / a plant that changed the table before this process heard of it (a notice missed, a reconnect) widens the table first, when the
@@ -109,8 +121,11 @@ uqf_schema:.qtorq.replay.marker
     pt:@[value;`.proc.proctype;`];
     / rdb: the root `upd` rdbstandard.q set from .rdb.upd; wdb: .wdb.upd, which wdb.q reads as it loads to build its replay upd.
     / Loaded BEFORE their script, since a restarted rdb replays the log while rdb.q loads.
-    if[pt=`rdb; `upd set .qtorq.replay.wrap[value `upd]];
-    if[pt=`wdb; `.wdb.upd set .qtorq.replay.wrap[@[value;`.wdb.upd;{insert}]]];
+    / Only with the switch on: with it off a plant sends no marker and no wider row, and the wrap would cost every upd a check and turn a
+    / refusal of a wrong-width row into silent padding.
+    on:(enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA;
+    if[on and pt=`rdb; `upd set .qtorq.replay.wrap[value `upd]];
+    if[on and pt=`wdb; `.wdb.upd set .qtorq.replay.wrap[@[value;`.wdb.upd;{insert}]]];
     if[pt=`tickerlogreplay; `.replay.upd set .qtorq.replay.wrap[@[value;`.replay.upd;{{[t;x] insert[t;x]}}]]];
     }
 

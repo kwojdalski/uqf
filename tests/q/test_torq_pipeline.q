@@ -728,6 +728,14 @@
     h:{[q] $[q~"tables[]"; enlist `demo_wide; q like "*count each cols*"; enlist[`demo_wide]!enlist 2; '"unexpected"]};
     pub:.qetl.plant.published;
     `.qetl.plant.published set {[t] ([] time:`timestamp$(); sym:`symbol$(); px:`float$())};
+    setenv[`UQF_EXPERIMENTAL_LIVE_SCHEMA;enlist"1"];
     r:.[.qtorq.assert_publishable;(h;`demo_wide);{x}];
+    setenv[`UQF_EXPERIMENTAL_LIVE_SCHEMA;enlist"0"];
     `.qetl.plant.published set pub;
     .qunit.assertTrue[r like "*has fewer columns than this job publishes*";"refused, naming the apply"]};
+
+/ With the switch off the check is not made: a stack without live changes has no apply to name.
+.qt.qtorq.pipeline.test_the_width_check_is_off_with_the_switch_off:{[t]
+    h:{[q] $[q~"tables[]"; enlist `demo_wide; q like "*count each cols*"; enlist[`demo_wide]!enlist 2; '"unexpected"]};
+    `.qetl.plant.published set {[t] ([] time:`timestamp$(); sym:`symbol$(); px:`float$())};
+    .qunit.assertEquals[.qtorq.assert_publishable[h;`demo_wide];`demo_wide;"accepted as before"]};

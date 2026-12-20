@@ -62,6 +62,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from uqf_frontend.errors import GatewayUnavailable
 from uqs.generated.q_facts import Q_TYPE_NAMES
 
 if TYPE_CHECKING:  # queries imports Table and QType from here at runtime
@@ -308,7 +309,17 @@ class Catalog:
             and self._clock() - self._built_at >= self.COMPLETE_TTL_SECONDS
         )
         if self._tables is None or stale or expired:
-            self._tables = self._build()
+            try:
+                self._tables = self._build()
+            except GatewayUnavailable:
+                # a refresh that cannot reach the stack keeps serving what it has, and asks again
+                # after a short wait
+                if self._tables is None or not expired:
+                    raise
+                self._built_at = (
+                    self._clock() - self.COMPLETE_TTL_SECONDS + self.PARTIAL_RETRY_SECONDS
+                )
+                return self._tables
             self._built_at = self._clock()
         return self._tables
 

@@ -230,6 +230,29 @@ def test_a_complete_answer_is_asked_again_after_its_ttl_so_a_live_column_shows()
     assert len(gw.routed) > asked
 
 
+def test_an_expired_answer_is_kept_when_the_stack_cannot_be_reached():
+    """A refresh after the TTL must not turn a stack briefly down into 503s for known tables."""
+    import pytest
+
+    from uqf_frontend.errors import GatewayUnavailable
+
+    class Down(Catalog):
+        def _build(self):
+            raise GatewayUnavailable("stack down")
+
+    now = [0.0]
+    gw = FakeGateway()
+    cat = Catalog(gw, clock=lambda: now[0])
+    known = cat.tables()
+    cat.__class__ = Down
+    now[0] = Catalog.COMPLETE_TTL_SECONDS
+    assert cat.tables() is known, "the cached answer is served"
+    now[0] += 1
+    assert cat.tables() is known, "and not asked again for a while"
+    with pytest.raises(GatewayUnavailable):
+        Down(gw, clock=lambda: now[0]).tables()
+
+
 def test_a_table_only_the_hdb_holds_is_browsable():
     """A table only a bounded worker writes lives in the HDB alone: meta was
     asked of the rdb only, so it was unbrowsable on every tier (FRONT3-6).

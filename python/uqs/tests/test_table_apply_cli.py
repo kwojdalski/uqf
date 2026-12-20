@@ -73,7 +73,7 @@ class FakePlant:
     def holder_stats(self, table):
         return self.holders
 
-    def add_column(self, table, names, types, declared):
+    def add_column(self, table, names, types, declared, window_s=0):
         FakePlant.calls.append(f"plant {table} {names} {types} {declared}")
         return [{"handle": 7, "who": "rdb1", "capable": True, "outcome": "applied"}]
 

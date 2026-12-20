@@ -65,12 +65,18 @@
 .qt.qtorq.live_schema.sub_script:{[dir;port;n;kind]
     root:first system"pwd";
     lines:enlist "h:hopen `:localhost:",string port;
-    if[kind in `capable`failing; lines,:enlist "\\l ",root,"/scripts/processes/uqs_replay_pad.q"];
+    if[kind in `capable`failing`lossy; lines,:enlist "\\l ",root,"/scripts/processes/uqs_replay_pad.q"];
     lines,:("r:h(`.u.sub;`demo_events;`)";"`demo_events set r 1";"upd:{[t;x] insert[t;x]}");
-    if[kind in `capable`failing; lines,:enlist "upd:.qtorq.replay.wrap[upd]"];
-    if[kind=`failing; lines,:enlist "uqf_schema:{[t;n;y] '\"disk full\"}"];
-    if[kind in `capable`failing; lines,:enlist "neg[h](`.qtorq.schema.register;::)"];
+    if[kind in `capable`failing`lossy; lines,:enlist "upd:.qtorq.replay.wrap[upd]"];
+    if[kind=`failing; lines,:enlist ".qtorq.replay.marker:{[t;n;y] '\"disk full\"}"];
+    if[kind=`lossy; lines,:enlist "uqf_schema:{[t;n;y] ()}"];
+    if[kind in `capable`failing`lossy; lines,:enlist "neg[h](`.qtorq.schema.register;`child)"];
     (hsym `$dir,"/sub_",(string n),".q") 0: lines}
+
+/ Wait until `n` notices have been answered (or the wait is over); the plant's notices table.
+.qt.qtorq.live_schema.await_notices:{[h;n]
+    t:0; while[(n>h"count select from .qtorq.schema.notices where state in `acked`failed") and t<100; system"sleep 0.1"; t+:1];
+    h"select state,detail from .qtorq.schema.notices where state in `acked`failed"}
 
 / Wait until the plant knows `n` capable subscribers.
 .qt.qtorq.live_schema.await_caps:{[h;n]
@@ -119,7 +125,7 @@
 .qt.qtorq.live_schema.test_what_it_refuses_it_refuses_before_changing_anything:{[t]
     .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
         h:fl`h;
-        try:{[h;t;n;y;d] .[{x y};(h;(`.qtorq.schema.add_column_declared;t;n;y;d));{x}]};
+        try:{[h;t;n;y;d] .[{x y};(h;(`.qtorq.schema.add_column_declared;t;n;y;d;0));{x}]};
         r1:try[h;`kafka_message;enlist `extra;"s";()];
         .qunit.assertTrue[r1 like "*kafka_message is refused*";"the Kafka envelope"];
         r2:try[h;`no_such_table;enlist `extra;"s";()];
@@ -162,7 +168,11 @@
         .qt.qtorq.live_schema.await_caps[h;2];
         rep:h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
         .qunit.assertEquals[count rep;2;"one row per subscriber"];
-        .qunit.assertEquals[asc rep`outcome;asc ("applied";"FAILED: disk full");"each outcome, the failure by name"];
+        .qunit.assertEquals[asc rep`outcome;("sent";"sent");"the plant sent both notices and waited for neither"];
+        n:.qt.qtorq.live_schema.await_notices[h;2];
+        .qunit.assertEquals[(asc exec state from n);`acked`failed;"each subscriber answered for itself"];
+        .qunit.assertTrue[(first exec detail from n where state=`failed) like "disk full";"the failure is named"];
+        .qunit.assertEquals[count h".qtorq.schema.caps";1;"a handle that failed its notice is no longer capable: it is sent the old shape"];
         okh:hopen `$":localhost:",string fl[`subs]`ok;
         .qunit.assertEquals[okh"cols demo_events";`time`sym`px`venue;"the subscriber that took it has the column"];
         hclose okh}]};
@@ -212,7 +222,7 @@
         .qt.qtorq.live_schema.await_caps[h;1];
         h(.qtorq.accept_fn;`demo_events;(enlist `a;enlist 1f));
         rep:h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
-        .qunit.assertEquals[asc rep`outcome;asc("applied";"plain: old shape kept");"one told, one left on the old shape"];
+        .qunit.assertEquals[asc rep`outcome;("plain: old shape kept";"sent");"one told, one left on the old shape"];
         h(.qtorq.accept_fn;`demo_events;(enlist `b;enlist 2f;enlist `v));
         h(.qtorq.accept_fn;`demo_events;(enlist `c;enlist 3f));
         system"sleep 2";
@@ -226,16 +236,30 @@
         hclose cap; hclose old}]};
 
 .qt.qtorq.live_schema.test_a_capable_subscriber_that_missed_the_notice_widens_from_the_batch:{[t]
-    .qt.qtorq.live_schema.fleet[1b;enlist[`cap]!enlist `failing;{[fl]
+    .qt.qtorq.live_schema.fleet[1b;enlist[`cap]!enlist `lossy;{[fl]
         h:fl`h;
         .qt.qtorq.live_schema.await_caps[h;1];
-        rep:h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
-        .qunit.assertTrue[(first rep`outcome) like "FAILED*";"the notice failed to apply"];
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
         h(.qtorq.accept_fn;`demo_events;(enlist `b;enlist 2f;enlist `v));
         system"sleep 2";
         cap:hopen `$":localhost:",string fl[`subs]`cap;
-        .qunit.assertEquals[cap"cols demo_events";`time`sym`px`venue;"a wider batch widened the table"];
+        .qunit.assertEquals[cap"cols demo_events";`time`sym`px`venue;"a wider batch widened the table the lost notice did not"];
         .qunit.assertEquals[cap"exec venue from demo_events";enlist `v;"and the row landed"];
+        .qunit.assertEquals[(h"exec state from .qtorq.schema.notices where state<>`plain");enlist `sent;"the plant shows the notice as unanswered"];
+        hclose cap}]};
+
+/ A subscriber that answers its notice with a failure is sent the old shape from then on: it keeps working, in the old shape.
+.qt.qtorq.live_schema.test_a_subscriber_that_fails_its_notice_falls_back_to_the_old_shape:{[t]
+    .qt.qtorq.live_schema.fleet[1b;enlist[`cap]!enlist `failing;{[fl]
+        h:fl`h;
+        .qt.qtorq.live_schema.await_caps[h;1];
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        .qt.qtorq.live_schema.await_notices[h;1];
+        h(.qtorq.accept_fn;`demo_events;(enlist `b;enlist 2f;enlist `v));
+        system"sleep 2";
+        cap:hopen `$":localhost:",string fl[`subs]`cap;
+        .qunit.assertEquals[cap"cols demo_events";`time`sym`px;"its table is still the old shape"];
+        .qunit.assertEquals[cap"exec sym from demo_events";enlist `b;"and it holds the row"];
         hclose cap}]};
 
 .qt.qtorq.live_schema.test_a_chained_plant_applies_the_notice_before_the_first_wider_row_and_forwards_the_old_shape:{[t]
@@ -245,7 +269,7 @@
         .qt.qtorq.live_schema.await_caps[ch;1];
         h(.qtorq.accept_fn;`demo_events;(enlist `a;enlist 1f));
         rep:h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
-        .qunit.assertEquals[rep`outcome;enlist "applied";"stp1 told its one subscriber, the chained plant"];
+        .qunit.assertEquals[rep`outcome;enlist "sent";"stp1 told its one subscriber, the chained plant"];
         h(.qtorq.accept_fn;`demo_events;(enlist `b;enlist 2f;enlist `v));
         h(.qtorq.accept_fn;`demo_events;(enlist `c;enlist 3f));
         system"sleep 3";
@@ -289,4 +313,51 @@
 
 / The login that carries no name passes no gate: `"," vs ""` is one empty element, and an empty name is not a login.
 .qt.qtorq.live_schema.test_the_allowed_logins_never_include_the_null_login:{[t]
-    .qunit.assertFalse[` in .qtorq.schema.allowed;"a blank user is not the control login"]};
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        .qunit.assertFalse[` in fl[`h]".qtorq.schema.allowed";"a blank user is not the control login"]}]};
+
+/ With the switch off nothing that changes anything exists on the plant: not the entry points, not `apply`, not the wrappers.
+.qt.qtorq.live_schema.test_with_the_switch_off_nothing_that_changes_the_plant_exists:{[t]
+    .qt.qtorq.live_schema.fleet[0b;()!();{[fl]
+        h:fl`h;
+        names:`add_column`add_column_declared`apply`pad_upd`strip_pub`authorize`define;
+        found:names inter h"key `.qtorq.schema";
+        .qunit.assertEquals[found;`symbol$();"none of the mutating functions is defined"];
+        r:.[{x y};(h;(`uqf_schema;`demo_events;enlist `venue;enlist "s"));{x}];
+        .qunit.assertTrue[r like "uqf_schema: the tickerplant changes only through*";"and the plant refuses a notice"]}]};
+
+/ A subscriber that is stopped (SIGSTOP) cannot stop the plant: the notice is async, so the change returns at once and the answer comes when the
+/ subscriber runs again.
+.qt.qtorq.live_schema.test_a_hung_subscriber_does_not_freeze_the_plant:{[t]
+    .qt.qtorq.live_schema.fleet[1b;enlist[`cap]!enlist `capable;{[fl]
+        h:fl`h;
+        .qt.qtorq.live_schema.await_caps[h;1];
+        pid:last .qt.qtorq.live_schema.pids;
+        system"kill -STOP ",string pid;
+        t0:.z.p;
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        took:.z.p-t0;
+        system"kill -CONT ",string pid;
+        .qunit.assertTrue[took<0D00:00:03;"the plant answered with a subscriber stopped"];
+        n:.qt.qtorq.live_schema.await_notices[h;1];
+        .qunit.assertEquals[exec state from n;enlist `acked;"and the subscriber answered when it ran again"]}]};
+
+/ The change lasts until the day rolls: reset forgets it and unwraps the publish and the upd; the tables stay.
+.qt.qtorq.live_schema.test_the_end_of_day_resets_the_change_record_and_unwraps_the_publish:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        .qunit.assertEquals[h"count .qtorq.schema.base";1;"recorded"];
+        h".qtorq.schema.reset[]";
+        .qunit.assertEquals[h"(count .qtorq.schema.base;count .qtorq.schema.widths;count .qtorq.schema.changes)";0 0 0;"forgotten"];
+        .qunit.assertEquals[h"cols demo_events";`time`sym`px`venue;"the table keeps the column"];
+        r:h(.qtorq.accept_fn;`demo_events;(enlist `a;enlist 1f));
+        .qunit.assertTrue[10h=type r;"an old-shape publisher is refused again"]}]};
+
+/ A change inside the window of the day roll is refused by the plant at the moment of the change.
+.qt.qtorq.live_schema.test_the_plant_refuses_a_change_inside_the_day_roll_window:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        r:.[{x y};(h;(`.qtorq.schema.add_column_declared;`demo_events;enlist `venue;"s";();0W));{x}];
+        .qunit.assertTrue[r like "*day rolls in under*";"refused"];
+        .qunit.assertEquals[h"cols demo_events";`time`sym`px;"nothing changed"]}]};

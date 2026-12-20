@@ -333,7 +333,11 @@ def main(argv: list[str] | None = None) -> int:
     # passwd, not password: kola.Q's own keyword.
     q = kola.Q(args.host, args.port, user=user, passwd=password)
     q.connect()
-    if narrower := plant_is_narrower(q, args.table, fields):
+    # only where live schema changes are on: a stack without them has no apply to name, and its
+    # plant is checked by nothing else
+    if os.environ.get("UQF_EXPERIMENTAL_LIVE_SCHEMA") == "1" and (
+        narrower := plant_is_narrower(q, args.table, fields)
+    ):
         print(narrower, file=sys.stderr)
         return 2
 

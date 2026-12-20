@@ -8,6 +8,7 @@ Every question is a q expression sent to stp1 (or a holder) over IPC and answere
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 
 from uqs.paths import UqsError, UqsPaths
@@ -79,13 +80,44 @@ class IpcPlant:
         return out
 
     def add_column(
-        self, table: str, names: list[str], types: str, declared: list[str]
+        self,
+        table: str,
+        names: list[str],
+        types: str,
+        declared: list[str],
+        window_s: int = 0,
+        wait_s: float = 10.0,
     ) -> list[dict[str, Any]]:
+        """Call the plant, then wait for the subscribers' own answers (the plant waits on none).
+
+        Each outcome is "applied", "FAILED: <why>", "no answer" (unanswered after `wait_s`) or
+        "plain".
+        """
         expr = (
             f".j.j .qtorq.schema.add_column_declared[`{table};{symbols(names)};"
-            f'"{types}";{symbols(declared)}]'
+            f'"{types}";{symbols(declared)};{window_s}]'
         )
-        return self._ask(PLANT, expr, timeout=300)
+        sent = self._ask(PLANT, expr, timeout=300)
+        notices = f"select handle,who,state,detail from .qtorq.schema.notices where table=`{table}"
+        deadline = time.monotonic() + wait_s
+        while True:
+            rows = self._ask(PLANT, f".j.j {notices}")
+            pending = [r for r in rows if r["state"] == "sent"]
+            if not pending or time.monotonic() >= deadline:
+                break
+            time.sleep(0.2)
+        by_handle = {r["handle"]: r for r in rows}
+        out = []
+        for s in sent:
+            r = by_handle.get(s["handle"], {})
+            state = r.get("state", "plain")
+            s["outcome"] = {
+                "acked": "applied",
+                "failed": f"FAILED: {r.get('detail', '')}",
+                "sent": "no answer",
+            }.get(state, s["outcome"])
+            out.append(s)
+        return out
 
     def status(self) -> list[dict[str, Any]]:
         """Today's live changes (table, ts, version, columns, padded); empty where the plant has

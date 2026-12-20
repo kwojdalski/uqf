@@ -56,7 +56,7 @@ class Plant(Protocol):
     def check(self, table: str, names: list[str], types: str, declared: list[str]) -> str: ...
     def holder_stats(self, table: str) -> list[dict[str, Any]]: ...
     def add_column(
-        self, table: str, names: list[str], types: str, declared: list[str]
+        self, table: str, names: list[str], types: str, declared: list[str], window_s: int = 0
     ) -> list[dict[str, Any]]: ...
 
 
@@ -241,7 +241,12 @@ def apply(
     r.filled = fill()
     r.readers = reload()
     names = [n for n, _ in p.added]
-    r.outcomes = plant.add_column(p.table, names, "".join(t for _, t in p.added), p.declared)
+    window_s = int(os.environ.get(EOD_WINDOW_ENV, DEFAULT_EOD_WINDOW_S))
+    # the plant re-checks the day-roll window itself, at the moment of the change: the plan's
+    # check may be minutes old
+    r.outcomes = plant.add_column(
+        p.table, names, "".join(t for _, t in p.added), p.declared, window_s
+    )
     plain = [o for o in r.outcomes if not o.get("capable")]
     r.next_steps = [
         f"restart the producers of {p.table} when convenient: until then they send the "

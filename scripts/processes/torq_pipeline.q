@@ -605,7 +605,7 @@ assert_publishable:{[h;pub_tables]
             "src/etl/plant_tables.q and restart the stack"];
     / a plant narrower than what this job will publish: plant_tables.q was edited but the plant has not taken the change, and every
     / batch would be refused for as long as the job runs. A handle that cannot answer (a stand-in) is skipped.
-    live:@[h;"tables[]!count each cols each tables[]";{()}];
+    live:$[(enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA; @[h;"tables[]!count each cols each tables[]";{()}]; ()];
     if[99h=type live;
         want:{@[{count cols .qetl.plant.published x};x;{0N}]} each tbls;
         short:tbls where {[live;t;w] (t in key live) and not null[w] and (live[t]-1)<w}[live]'[tbls;want];
