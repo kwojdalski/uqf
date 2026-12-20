@@ -85,7 +85,6 @@ def refuse_clash(
     already holds: its name, a name torq.sh cannot tell from another cell, or
     its port on this host."""
     refuse_taken_name([row["procname"] for row in rows], procname, field, value)
-    refuse_pipeline_rename(procname, field, value)
     refuse_ambiguous_name(rows, procname, field, value)
     refuse_unresolved_port(env, procname, field, value)
     refuse_taken_port(rows, env, procname, field, value)
@@ -103,9 +102,10 @@ def refuse_taken_name(names: list[str], procname: str, field: str, value: str) -
 
 
 def refuse_pipeline_rename(procname: str, field: str, value: str) -> None:
-    """Refuse renaming a pipeline process: torq_stream.q picks the job it runs by its own
-    procname, and uqs's views key its inputs and outputs by the declared one, so a renamed
-    fxfeed1 exits running no job and drops out of the job graph."""
+    """Refuse renaming a pipeline process, *procname* its row's own (declared) name, so one
+    renamed already cannot be renamed again; back to that name is allowed. torq_stream.q
+    picks the job it runs by its procname (a `-job` in extras would pick it, but uqs's views
+    key inputs and outputs by the declared name), so a renamed fxfeed1 ran no job."""
     from uqs.model.pipelines import PIPELINES
 
     if field == "procname" and value != procname and procname in {p.procname for p in PIPELINES}:

@@ -51,6 +51,7 @@ from pydantic import Field
 
 from uqs import mcp_server as server
 from uqs.cli.common import safety, vocabulary
+from uqs.mcp_child import as_text
 from uqs.mcp_preset import call_refusal
 from uqs.mcp_server import (
     CLI,
@@ -58,7 +59,6 @@ from uqs.mcp_server import (
     MIRRORS,
     PARAMETERS,
     RETIRED_TOOLS,
-    as_text,
     cli_command,
     mcp,
     outcome,

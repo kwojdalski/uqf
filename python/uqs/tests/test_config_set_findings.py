@@ -163,3 +163,15 @@ def test_a_pipeline_process_cannot_be_renamed():
         override_files.refuse_pipeline_rename(name, "procname", f"{name}x")
     override_files.refuse_pipeline_rename(name, "procname", name)
     override_files.refuse_pipeline_rename("rdb1", "procname", "rdb9")
+
+
+def test_a_renamed_pipeline_process_cannot_be_renamed_again(stack, errors, monkeypatch):
+    """Keyed on the current name, a pipeline renamed by an override passed as no pipeline."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("uqs.model.pipelines.PIPELINES", [SimpleNamespace(procname="rdb1")])
+    assert _run("set", "rdb1", "procname=rdbx").exit_code == 1
+    stack.write_text("procname,field,value\nrdb1,procname,rdbx\n")
+    assert _run("set", "rdbx", "procname=rdby").exit_code == 1
+    assert "rdb1 is a pipeline process" in errors.messages[-1]
+    assert _run("set", "rdbx", "procname=rdb1").exit_code == 0  # back to its own name

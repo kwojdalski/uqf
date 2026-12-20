@@ -79,8 +79,8 @@ def _cron_arguments(positional: tuple[str, ...]) -> dict[str, Any]:
 def cron_refusal(path: str, arguments: dict[str, Any]) -> str | None:
     """Why `uqs_cron_add` must not save, or `uqs_cron_run` run, this command, or None: one
     that runs on a target or answers for itself (--target, --yes), itself or through the
-    preset it runs - what uqs_preset_run refuses, and tools do not offer. An entry that is
-    not there or does not parse is left to the command, which refuses it."""
+    preset it runs - what uqs_preset_run refuses, and tools do not offer. Failing closed: an
+    entry that is not there, or a command that does not parse, is refused with why."""
     from uqs.cli.cron.cron import resolved
     from uqs.cron import entries
     from uqs.paths import UqsError
@@ -90,10 +90,12 @@ def cron_refusal(path: str, arguments: dict[str, Any]) -> str | None:
             words = [str(c) for c in arguments.get("commands") or []]
             e = entries.Entry(name="tool", cron="* * * * *", run=shlex.join(words))
         else:
-            e = entries.load(only=str(arguments.get("entry")))[str(arguments.get("entry"))]
+            name = str(arguments.get("entry"))
+            if (e := entries.load(only=name).get(name)) is None:
+                return f"{name} is not an entry (`uqs cron list` names them)"
         runs_as, _ = resolved(e)
-    except UqsError, KeyError, ValueError:
-        return None
+    except (UqsError, ValueError) as exc:
+        return str(exc)
     if _remote(e.args) or _remote(runs_as.args):
         return (
             f"`{path}` would run `uqs {runs_as.run}` on a target or answering for itself, "
@@ -110,7 +112,11 @@ def call_refusal(
     terminal_flags: Callable[[str, Any], frozenset[str]],
 ) -> str | None:
     """Why the tool for `path` must not run this call, or None: a preset or a cron entry,
-    each a command saved to run later, is held to what its own tool may do."""
-    if path == "preset run":
-        return preset_refusal(arguments, excluded, confirms, terminal_flags)
-    return cron_refusal(path, arguments) if path in CRON else None
+    each a command saved to run later, is held to what its own tool may do. Looked up with
+    the repository's env files as they are now, as the tool's child will look it up."""
+    from uqs.stack.envfiles import repo_env_files_applied
+
+    with repo_env_files_applied():
+        if path == "preset run":
+            return preset_refusal(arguments, excluded, confirms, terminal_flags)
+        return cron_refusal(path, arguments) if path in CRON else None

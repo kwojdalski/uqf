@@ -19,7 +19,7 @@ from attach_backfill_support import UQF_ROOT
 from rich.console import Console
 from typer.testing import CliRunner
 
-from uqs import cli, mcp_server
+from uqs import cli, mcp_child, mcp_server
 from uqs.cli.connector import connector_logs
 from uqs.cli.fleet.logs import lines_document
 from uqs.cli.job import runs as cli_runs
@@ -267,13 +267,13 @@ def test_a_timed_out_mcp_call_stops_the_helper_the_child_started(tmp_path, monke
         "time.sleep(60)\n"
     )
     monkeypatch.setattr(
-        mcp_server, "child_argv", lambda argv: [sys.executable, "-c", code, str(pidfile)]
+        mcp_child, "child_argv", lambda argv: [sys.executable, "-c", code, str(pidfile)]
     )
-    monkeypatch.setenv(mcp_server.TIMEOUT_ENV, "1")
+    monkeypatch.setenv(mcp_child.TIMEOUT_ENV, "1")
     started = time.monotonic()
     with pytest.raises(UqsError, match="did not finish"):
         asyncio.run(mcp_server.run_child(["x"]))
-    assert time.monotonic() - started < mcp_server.GRACE
+    assert time.monotonic() - started < mcp_child.GRACE
     helper = int(pidfile.read_text())
     _until(lambda: not _alive(helper))
 

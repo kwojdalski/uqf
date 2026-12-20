@@ -1,5 +1,5 @@
-"""uqs.mcp_server - the uqs-mcp server itself: the FastMCP object, how a tool
-runs the CLI command it mirrors (#2988), and the one refusal every failure
+"""uqs.mcp_server - the uqs-mcp server itself: the FastMCP object, what a tool
+makes of the CLI command it runs (uqs.mcp_child, #2988), and the one refusal every failure
 becomes. uqs.mcp derives the tools from the CLI's command tree and registers
 them here.
 
@@ -14,20 +14,11 @@ unknown tool or a bad argument - reaches the client as the CLI's
 
 from __future__ import annotations
 
-import asyncio
 import json
-import math
-import os
 import re
-import signal
-import subprocess
-import sys
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
-from decimal import Decimal
 from typing import Any
 
-import anyio
 import typer.main
 from fastmcp import FastMCP
 from fastmcp.exceptions import FastMCPError
@@ -37,7 +28,7 @@ from fastmcp.tools import ToolResult
 from uqs import cli as uqs_cli
 from uqs.cli.common import vocabulary
 from uqs.logger import configure_logging, get_logger
-from uqs.paths import UqsError
+from uqs.mcp_child import Ran, run_child
 
 configure_logging(component="uqs_mcp")
 log = get_logger()
@@ -95,134 +86,8 @@ PARAMETERS: dict[str, frozenset[str]] = {}
 # --------------------------------------------------------- running a command
 
 
-#: The variables under which typer colours its output even with NO_COLOR set.
-_FORCES_COLOUR = frozenset({"FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS"})
-
 #: A terminal escape sequence (colour, bold): never part of what a client reads.
 _ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-
-
-@dataclass(frozen=True)
-class Ran:
-    """What one run of the CLI left: its exit code and what it printed."""
-
-    exit_code: int
-    stdout: str
-    stderr: str
-
-
-#: How long a tool's command may run before it is stopped, in seconds:
-#: $UQS_MCP_TIMEOUT_SECONDS when set. The longest a client is held, and how long
-#: an abandoned child could keep acting.
-TIMEOUT_ENV = "UQS_MCP_TIMEOUT_SECONDS"
-DEFAULT_TIMEOUT = 3600.0
-
-#: Seconds a stopped child has to exit on SIGTERM before it is killed, and the
-#: longer one a confirmed call gets: SIGTERM runs the command's own rollback
-#: (cli/entry.py), which a `deploy push` needs far more than 5 s for (#3612).
-GRACE = 5.0
-CONFIRMED_GRACE = 120.0
-
-#: The bytes a tool's command may print, stdout and stderr each: all of it is held and sent
-#: twice, so an unbounded `logs --lines` held the server at several times it. Past it: refused.
-MAX_OUTPUT = 64 * 1024 * 1024
-
-
-def timeout() -> float:
-    """The seconds a tool's command may run ($UQS_MCP_TIMEOUT_SECONDS, else an hour)."""
-    text = os.environ.get(TIMEOUT_ENV, "").strip()
-    if not text:
-        return DEFAULT_TIMEOUT
-    try:
-        limit = float(text)
-    except ValueError:
-        limit = math.nan
-    if not limit > 0 or math.isinf(limit):
-        raise UqsError(f"${TIMEOUT_ENV}: {text!r} is not a number of seconds above zero")
-    return limit
-
-
-def as_text(value: Any) -> str:
-    """A tool argument as the CLI reads it: a float positionally, never in exponent form
-    (str(1e-05) is "1e-05", which a DURATION refuses)."""
-    return f"{Decimal(repr(value)):f}" if isinstance(value, float) else str(value)
-
-
-def child_argv(argv: list[str]) -> list[str]:
-    """The child's command line for `uqs <argv>`: our own interpreter and module."""
-    return [sys.executable, "-m", "uqs", *argv]
-
-
-def _signal_group(child: asyncio.subprocess.Process, sig: int) -> None:
-    """`sig` to the child's whole process group (it leads its own session): a helper it
-    started, a q or an ssh, holds the output pipe, and left running it kept `wait()` from
-    returning and went on acting for no one."""
-    try:
-        os.killpg(child.pid, sig)
-    except ProcessLookupError:
-        pass
-
-
-async def _stop(child: asyncio.subprocess.Process, grace: float = GRACE) -> None:
-    """Stop `child` and its group: SIGTERM, then SIGKILL after `grace`. Shielded, so it
-    runs to the end inside a call that was cancelled."""
-    with anyio.CancelScope(shield=True):
-        if child.returncode is not None:
-            return
-        _signal_group(child, signal.SIGTERM)
-        try:
-            await asyncio.wait_for(child.wait(), grace)
-        except TimeoutError:
-            _signal_group(child, signal.SIGKILL)
-            await child.wait()
-
-
-async def _bounded(stream: Any) -> bytes:
-    """All of `stream`, refused once it passes MAX_OUTPUT (run_child then stops the child)."""
-    out = bytearray()
-    while chunk := await stream.read(65536):
-        out += chunk
-        if len(out) > MAX_OUTPUT:
-            raise UqsError(f"the command printed more than {MAX_OUTPUT:,} bytes and was stopped")
-    return bytes(out)
-
-
-async def run_child(argv: list[str]) -> Ran:
-    """`uqs <argv>` in a child process, as the installed script would run it,
-    with no terminal: a command that would ask refuses instead, naming --yes.
-    Plain text: typer forces colour under any of _FORCES_COLOUR whatever
-    NO_COLOR says, so the child gets none of them (#3063).
-
-    The child is stopped when the call is cancelled - the client gave up, or
-    the session closed - and refused once it outruns timeout(): it ran on
-    after an abandoned call, acting for no one, and held the session open (#3352)."""
-    limit = timeout()
-    inherited = {k: v for k, v in os.environ.items() if k not in _FORCES_COLOUR}
-    env = {**inherited, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200"}
-    grace = CONFIRMED_GRACE if {"--yes", "--apply"} & set(argv) else GRACE
-    child = await asyncio.create_subprocess_exec(
-        *child_argv(argv),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env=env,
-        start_new_session=True,
-    )
-    try:
-        stdout, stderr, _ = await asyncio.wait_for(
-            asyncio.gather(_bounded(child.stdout), _bounded(child.stderr), child.wait()), limit
-        )
-    except TimeoutError:
-        await _stop(child, grace)
-        raise UqsError(
-            f"`uqs {' '.join(argv)}` did not finish within {limit:g} s and was stopped - "
-            f"${TIMEOUT_ENV} sets the limit"
-        ) from None
-    except BaseException:  # cancelled, or printed past MAX_OUTPUT: no one gets its answer
-        await _stop(child, grace)
-        raise
-    code = child.returncode if child.returncode is not None else -1
-    return Ran(code, stdout.decode(errors="replace"), stderr.decode(errors="replace"))
 
 
 #: How a tool runs its command. Tests run the CLI in process instead, so what

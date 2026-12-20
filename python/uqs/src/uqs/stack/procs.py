@@ -373,8 +373,7 @@ def set_process_configs(
     later bootstrap() until changed again, keyed by its row's own procname
     (override_files.row_key). All are checked - each against the state with
     every one applied, so host=X port=P is judged as a whole - before any is
-    written, in one write to process_overrides.csv. With `dry_run`, none is.
-    """
+    written, in one write to process_overrides.csv. With `dry_run`, none is."""
     # The process first: a name not there is answered as such (404, #2224).
     if procname not in list_process_names(paths):
         raise unknown_processes(procname)
@@ -388,13 +387,14 @@ def set_process_configs(
         final = dict(settings)
         after = [{**r, **final} if r["procname"] == procname else r for r in rows]
         new = final.get("procname", procname)
+        key = override_files.row_key(_read_overrides(paths), procname)
         for field, value in settings:  # a rename is judged against the names before it
+            override_files.refuse_pipeline_rename(key, field, value)  # by its row's own name
             state, name = (rows, procname) if field == "procname" else (after, new)
             override_files.refuse_clash(state, env, name, field, value)
         if dry_run:
             return
         overrides = override_files.read_file(paths.overrides_path)
-        key = override_files.row_key(_read_overrides(paths), procname)
         overrides.setdefault(key, {}).update(final)
         _write_overrides(paths, overrides)
     log.info("set {}: {}", procname, final)

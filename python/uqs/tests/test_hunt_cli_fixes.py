@@ -127,7 +127,7 @@ def _refusal(name: str) -> str | None:
         ("clean --yes", "preview unless confirm=true"),
         ("--target foo status", "on a target"),
         ("deploy rollback", "preview unless confirm=true"),
-        ("cron run e1", None),
+        ("cron run e1", "e1 is not an entry"),  # failing closed
         ("cron add e1 --cron '0 6 * * *' -- --target foo --yes job run fxfeed1 --once", "a target"),
     ],
 )
@@ -191,6 +191,38 @@ def test_a_cron_tool_refuses_a_command_run_on_a_target_as_preset_run_does(
     for path, call in (("cron add", {"commands": saved.split()}), ("cron run", {"entry": "e1"})):
         why = mcp_preset.cron_refusal(path, call)
         assert why is None if complaint is None else complaint in str(why)
+
+
+@pytest.fixture
+def dotenv_data(places, monkeypatch, tmp_path):
+    """The data root set only in the repository's .env, as uqs-mcp's server never loads it."""
+    data = tmp_path / "dotenv-data"
+    (places["repo"] / ".env").write_text(f"UQS_DATA_ROOT={data}\n")
+    monkeypatch.setattr("uqs.stack.envfiles.repo_root", lambda: places["repo"])
+    monkeypatch.setenv("UQS_DATA_ROOT", str(data))  # to save into it, then gone
+    yield
+    assert "UQS_DATA_ROOT" not in os.environ, "the lookup left the file's value behind"
+
+
+def _call_refusal(path: str, arguments: dict) -> str | None:
+    return mcp_preset.call_refusal(path, arguments, mcp.EXCLUDED, mcp.confirms, mcp.terminal_flags)
+
+
+def test_a_tools_lookup_reads_the_data_root_the_env_file_sets(dotenv_data, monkeypatch):
+    """Without the server loading .env, a preset or cron entry kept where only .env points
+    was not found (preset refused) or let through (cron failed open)."""
+    store.save("machine", {"jl": store.run("jl", "job list")})
+    entries.save({"e1": entries.entry("e1", "0 6 * * *", "--target foo --yes job list")})
+    monkeypatch.delenv("UQS_DATA_ROOT")
+    assert _call_refusal("preset run", {"preset": "jl"}) is None
+    assert "on a target" in str(_call_refusal("cron run", {"entry": "e1"}))
+
+
+def test_a_cron_entry_that_is_not_there_is_refused(places):
+    """Failing closed: a missing entry was let through to the child."""
+    assert _call_refusal("cron run", {"entry": "nope"}) == (
+        "nope is not an entry (`uqs cron list` names them)"
+    )
 
 
 # --- C10..C16, C18: the preset commands --------------------------------------------------------

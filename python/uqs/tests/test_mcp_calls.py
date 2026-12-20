@@ -16,7 +16,8 @@ import pytest
 from fastmcp import Client
 from mcp_support import call, refused, tools
 
-from uqs import mcp, mcp_server
+from uqs import mcp, mcp_child, mcp_server
+from uqs.paths import UqsError
 
 TOOLS = {t.name: t for t in tools()}
 
@@ -85,8 +86,13 @@ def test_an_option_an_environment_variable_fills_is_not_required(ran):
     assert "--odbc-home" not in ran[0]
 
 
-def test_an_outcome_exit_without_json_is_an_answer(monkeypatch):
+def test_an_outcome_exit_without_json_is_an_answer(monkeypatch, tmp_path):
     """A `job run --once` preset with no work (6) was an error through uqs_cron_run."""
+    from uqs.cron import entries
+
+    monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path))
+    monkeypatch.delenv("UQS_ATTACH_DIR", raising=False)
+    entries.save({"e1": entries.entry("e1", "0 6 * * *", "job list")})
     monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(6, "nothing to do\n", ""))
     result = call("uqs_cron_run", entry="e1")
     assert not result.is_error
@@ -148,7 +154,7 @@ def hung(monkeypatch) -> list[Any]:
         return child
 
     monkeypatch.setattr(mcp_server, "RUN", mcp_server.run_child)
-    monkeypatch.setattr(mcp_server.asyncio, "create_subprocess_exec", recorded)
+    monkeypatch.setattr(mcp_child.asyncio, "create_subprocess_exec", recorded)
     return started
 
 
@@ -174,29 +180,61 @@ def test_a_cancelled_call_stops_its_child(hung):
 
 
 def test_a_call_that_outruns_its_limit_is_refused_and_its_child_stopped(hung, monkeypatch):
-    monkeypatch.setenv(mcp_server.TIMEOUT_ENV, "0.5")
+    monkeypatch.setenv(mcp_child.TIMEOUT_ENV, "0.5")
     error = refused(call("uqs_runtime_list"))
     assert "did not finish within 0.5 s and was stopped" in error
-    assert mcp_server.TIMEOUT_ENV in error
+    assert mcp_child.TIMEOUT_ENV in error
     assert hung[0].returncode is not None
 
 
-def test_a_call_that_prints_past_the_limit_is_refused_and_its_child_stopped(monkeypatch):
-    """A child's whole output was held, decoded and sent twice, with no bound."""
-    spawn = asyncio.create_subprocess_exec
+@pytest.fixture
+def child(monkeypatch):
+    """run_child of a Python script for the child, with a 1000-byte cap and a 1 s grace."""
+    monkeypatch.setattr(mcp_child, "MAX_OUTPUT", 1000)
+    monkeypatch.setattr(mcp_child, "GRACE", 1.0)
 
-    async def loud(*_argv: str, **kwargs: Any) -> Any:
-        return await spawn(sys.executable, "-c", "print('x' * 5000)", **kwargs)
+    def run(code: str) -> tuple[Any, float]:
+        argv = [sys.executable, "-c", code]
+        monkeypatch.setattr(mcp_child, "child_argv", lambda _argv: argv)
+        started = time.monotonic()
+        try:
+            return asyncio.run(mcp_child.run_child(["logs", "--lines", "9"])), started
+        except UqsError as exc:
+            return exc, started
 
-    monkeypatch.setattr(mcp_server, "RUN", mcp_server.run_child)
-    monkeypatch.setattr(mcp_server.asyncio, "create_subprocess_exec", loud)
-    monkeypatch.setattr(mcp_server, "MAX_OUTPUT", 1000)
-    assert "printed more than" in refused(call("uqs_runtime_list"))
+    return run
+
+
+LOUD = "import sys, time; sys.stdout.write('x' * 5000); sys.stdout.flush(); "
+
+
+@pytest.mark.parametrize(
+    "then",
+    [
+        "time.sleep(30)",
+        # rolls back on SIGTERM past the grace, as uqs does: killed, and still answered
+        "import signal; signal.signal(signal.SIGTERM, lambda *a: time.sleep(8)); time.sleep(30)",
+    ],
+)
+def test_a_call_that_prints_past_the_cap_is_refused_promptly(child, then):
+    """The cap raised with stdout undrained: wait() then held out for the pipes, the whole
+    grace and, past it, for ever."""
+    error, started = child(LOUD + then)
+    assert isinstance(error, UqsError)
+    assert "`uqs logs --lines 9` printed more than 1,000 bytes" in str(error)
+    assert "ask for less" in str(error)
+    assert time.monotonic() - started < 4
+
+
+def test_a_long_log_on_stderr_keeps_its_tail_and_stops_nothing(child):
+    ran, _ = child("import sys; sys.stderr.write('e' * 5000 + 'END'); print('ok')")
+    assert ran.exit_code == 0 and ran.stdout == "ok\n"
+    assert len(ran.stderr) == 1000 and ran.stderr.endswith("END")
 
 
 @pytest.mark.parametrize("value", ["soon", "0", "-5", "inf", "nan"])
 def test_a_limit_that_is_no_number_of_seconds_is_refused(hung, monkeypatch, value):
-    monkeypatch.setenv(mcp_server.TIMEOUT_ENV, value)
+    monkeypatch.setenv(mcp_child.TIMEOUT_ENV, value)
     assert refused(call("uqs_runtime_list")) == (
         f"$UQS_MCP_TIMEOUT_SECONDS: {value!r} is not a number of seconds above zero"
     )
