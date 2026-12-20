@@ -181,8 +181,8 @@ def load_env_files(root: Path, environ: MutableMapping[str, str] = os.environ) -
 
 
 def load_repo_env_files() -> Loaded:
-    """load_env_files for this repository's root, called by both entry points
-    (`uqs`, `uqs-mcp`) before they do anything else. A uqs installed away
+    """load_env_files for this repository's root, called by `uqs` before it does
+    anything else (`uqs-mcp` leaves it to each tool's `uqs`). A uqs installed away
     from a checkout has no files to load, which is not an error."""
     try:
         root = repo_root()

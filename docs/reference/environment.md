@@ -32,12 +32,13 @@ directions.
   its new name (`uqs.renamed_env.RENAMED_ENV`).
 
 - **`uqs` loads `.env` and `.envrc` into every process it starts.** Before any
-  command runs, `uqs` and `uqs-mcp` put both files from the repository root into
-  their own environment (`uqs.stack.envfiles`). The environment `uqs` was
-  started with wins, then `.envrc`, then `.env`. `.envrc` is evaluated by
-  `direnv export json`, never sourced, so it loads only once approved with
-  `direnv allow`; without direnv, or while the file is blocked, it is skipped
-  with a warning.
+  command runs, `uqs` puts both files from the repository root into its own
+  environment (`uqs.stack.envfiles`); `uqs-mcp` leaves that to each tool's
+  command, a `uqs` of its own, so an edited file reaches the next call without a
+  restart. The environment `uqs` was started with wins, then `.envrc`, then
+  `.env`. `.envrc` is evaluated by `direnv export json`, never sourced, so it
+  loads only once approved with `direnv allow`; without direnv, or while the
+  file is blocked, it is skipped with a warning.
 
 - **Outside `uqs`, almost none of this is read from `.env`.** Only `.qdata.cfg`
   in `src/integrations/data.q` consults the file itself, for

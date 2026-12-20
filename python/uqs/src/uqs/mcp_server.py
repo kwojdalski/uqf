@@ -24,6 +24,7 @@ import subprocess
 import sys
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 import anyio
@@ -122,6 +123,10 @@ DEFAULT_TIMEOUT = 3600.0
 GRACE = 5.0
 CONFIRMED_GRACE = 120.0
 
+#: The bytes a tool's command may print, stdout and stderr each: all of it is held and sent
+#: twice, so an unbounded `logs --lines` held the server at several times it. Past it: refused.
+MAX_OUTPUT = 64 * 1024 * 1024
+
 
 def timeout() -> float:
     """The seconds a tool's command may run ($UQS_MCP_TIMEOUT_SECONDS, else an hour)."""
@@ -135,6 +140,12 @@ def timeout() -> float:
     if not limit > 0 or math.isinf(limit):
         raise UqsError(f"${TIMEOUT_ENV}: {text!r} is not a number of seconds above zero")
     return limit
+
+
+def as_text(value: Any) -> str:
+    """A tool argument as the CLI reads it: a float positionally, never in exponent form
+    (str(1e-05) is "1e-05", which a DURATION refuses)."""
+    return f"{Decimal(repr(value)):f}" if isinstance(value, float) else str(value)
 
 
 def child_argv(argv: list[str]) -> list[str]:
@@ -166,6 +177,16 @@ async def _stop(child: asyncio.subprocess.Process, grace: float = GRACE) -> None
             await child.wait()
 
 
+async def _bounded(stream: Any) -> bytes:
+    """All of `stream`, refused once it passes MAX_OUTPUT (run_child then stops the child)."""
+    out = bytearray()
+    while chunk := await stream.read(65536):
+        out += chunk
+        if len(out) > MAX_OUTPUT:
+            raise UqsError(f"the command printed more than {MAX_OUTPUT:,} bytes and was stopped")
+    return bytes(out)
+
+
 async def run_child(argv: list[str]) -> Ran:
     """`uqs <argv>` in a child process, as the installed script would run it,
     with no terminal: a command that would ask refuses instead, naming --yes.
@@ -188,14 +209,16 @@ async def run_child(argv: list[str]) -> Ran:
         start_new_session=True,
     )
     try:
-        stdout, stderr = await asyncio.wait_for(child.communicate(), limit)
+        stdout, stderr, _ = await asyncio.wait_for(
+            asyncio.gather(_bounded(child.stdout), _bounded(child.stderr), child.wait()), limit
+        )
     except TimeoutError:
         await _stop(child, grace)
         raise UqsError(
             f"`uqs {' '.join(argv)}` did not finish within {limit:g} s and was stopped - "
             f"${TIMEOUT_ENV} sets the limit"
         ) from None
-    except BaseException:  # cancelled: no one is waiting for its answer
+    except BaseException:  # cancelled, or printed past MAX_OUTPUT: no one gets its answer
         await _stop(child, grace)
         raise
     code = child.returncode if child.returncode is not None else -1
@@ -260,19 +283,22 @@ def outcome(ran: Ran, as_json: bool) -> dict[str, Any] | ToolResult:
     backfill's `findings`) comes back whole, marked as an error; any other
     document is the answer, with the exit code beside it where it is not 0 -
     no work (6), stopped (4) and readers not reloaded (3) are outcomes, not
-    failures. Without --json, a command that exits 0 answers with what it
-    printed, and one that does not is refused with what it said.
+    failures. Without --json, a command that exits 0 or 3-6 answers with what
+    it printed (the code beside it where not 0), and any other is refused
+    with what it said.
 
     A refusal is returned, not raised: FastMCP logs a raised tool error as an
     ERROR with its traceback, so an ordinary "no process X" read as a crash in
     the client's server log (#3402).
     """
     if not as_json:
-        if ran.exit_code != 0:
+        if ran.exit_code not in {0, *OUTCOME_CODES}:
             return refusal(_said(ran))
         document: dict[str, Any] = {"output": ran.stdout.strip()}
         if ran.stderr.strip():
             document["log"] = ran.stderr.strip()
+        if ran.exit_code != 0:
+            document["exit_code"] = ran.exit_code
         return document
     try:
         document = json.loads(_document_text(ran.stdout))

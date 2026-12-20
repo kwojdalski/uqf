@@ -51,19 +51,19 @@ from pydantic import Field
 
 from uqs import mcp_server as server
 from uqs.cli.common import safety, vocabulary
-from uqs.mcp_preset import preset_refusal
+from uqs.mcp_preset import call_refusal
 from uqs.mcp_server import (
     CLI,
     CONFIRM,
     MIRRORS,
     PARAMETERS,
     RETIRED_TOOLS,
+    as_text,
     cli_command,
     mcp,
     outcome,
     tool_name,
 )
-from uqs.stack.envfiles import load_repo_env_files
 
 __all__ = ["MIRRORS", "PARAMETERS", "RETIRED_TOOLS", "cli_command", "mcp", "tool_name"]
 
@@ -212,8 +212,9 @@ def parameters(path: str, command: Any) -> dict[str, Any]:
 def _annotation(param: Any) -> Any:
     """The Python type a tool's parameter takes for this CLI parameter."""
     choices = getattr(param.type, "choices", None)
-    if choices:  # an enum of the CLI's own choices, built at import
-        one: Any = Literal[tuple(str(c) for c in choices)]  # ty: ignore[invalid-type-form]
+    if choices:  # an enum of the CLI's own choices, built at import - in any case it takes
+        cases = (str,) if param.type.case_sensitive else (str, str.lower, str.upper)
+        one: Any = Literal[tuple(dict.fromkeys(f(str(c)) for c in choices for f in cases))]  # ty: ignore[invalid-type-form]
     else:
         one = _TYPES.get(param.type.name, str)
     many = getattr(param, "multiple", False) or (
@@ -250,7 +251,7 @@ def _argv(path: str, command: Any, by_name: dict[str, Any], arguments: dict[str,
         if value is None:
             continue
         if param.param_type_name == "argument":
-            positionals += [str(v) for v in value] if isinstance(value, list) else [str(value)]
+            positionals += [as_text(v) for v in (value if isinstance(value, list) else [value])]
         elif getattr(param, "is_flag", False):
             if value != param.default:
                 long = [
@@ -262,7 +263,7 @@ def _argv(path: str, command: Any, by_name: dict[str, Any], arguments: dict[str,
         else:
             flag = next(o for o in param.opts if o.startswith("--"))
             for item in value if isinstance(value, list) else [value]:
-                options += [flag, str(item)]
+                options += [flag, as_text(item)]
     known = flags(command)
     if confirms(path, command):
         if arguments.get(CONFIRM):
@@ -290,7 +291,7 @@ def _signature(path: str, command: Any) -> tuple[inspect.Signature, dict[str, An
     params, by_name = [], parameters(path, command)
     for name, param in by_name.items():
         annotation = _annotation(param)
-        if param.required or name in required:
+        if (param.required and not param.envvar) or name in required:  # an envvar fills one
             params.append(inspect.Parameter(name, kind, annotation=_described(annotation, param)))
         else:
             optional = _described(annotation | None, param)
@@ -335,9 +336,8 @@ def _register(path: str, command: Any) -> None:
     async def mirrored(**arguments: Any) -> Any:
         # server.RUN read at call time: tests run the CLI in process instead.
         # Awaited, so a cancelled call stops its child (run_child, #3352).
-        if path == "preset run":
-            if why := preset_refusal(arguments, EXCLUDED, confirms, terminal_flags):
-                raise ValueError(why)
+        if why := call_refusal(path, arguments, EXCLUDED, confirms, terminal_flags):
+            raise ValueError(why)
         ran = server.RUN(_argv(path, command, by_name, arguments))
         return outcome(await ran if inspect.isawaitable(ran) else ran, as_json)
 
@@ -391,8 +391,7 @@ RETIRED_TOOLS.update(
 
 def main() -> None:
     """Entry point for the `uqs-mcp` console script."""
-    # As the CLI does: the commands start processes, and those inherit this env.
-    load_repo_env_files()
+    # No .env/.envrc here: each tool's child is the CLI, which reads them as they are now.
     mcp.run()
 
 

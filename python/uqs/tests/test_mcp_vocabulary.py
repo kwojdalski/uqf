@@ -116,7 +116,14 @@ def test_a_choice_is_an_enum_of_the_clis_choices():
             if choices and not getattr(cli, "multiple", False):
                 schema = t.input_schema["properties"][param]
                 enums = [s.get("enum") for s in schema.get("anyOf", [schema]) if s.get("enum")]
-                assert enums == [[str(c) for c in choices]], (name, param, schema)
+                spelt = [str(c) for c in choices]
+                if not getattr(
+                    getattr(cli, "type", None), "case_sensitive", True
+                ):  # every case the CLI takes
+                    spelt = list(
+                        dict.fromkeys(f(c) for c in spelt for f in (str, str.lower, str.upper))
+                    )
+                assert enums == [spelt], (name, param, schema)
 
 
 def test_terminal_only_options_are_never_offered():

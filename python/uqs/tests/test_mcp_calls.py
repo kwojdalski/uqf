@@ -7,6 +7,8 @@ stack is started."""
 from __future__ import annotations
 
 import asyncio
+import os
+import sys
 import time
 from typing import Any
 
@@ -58,7 +60,10 @@ def ran(monkeypatch):
     return seen
 
 
-@pytest.mark.parametrize(("last", "sent"), [(3600, "3600"), (1.5, "1.5"), ("5m", "5m")])
+@pytest.mark.parametrize(
+    ("last", "sent"),
+    [(3600, "3600"), (1.5, "1.5"), ("5m", "5m"), (1e-7, "0.0000001"), (1e17, "100000000000000000")],
+)
 def test_a_duration_takes_a_json_number_or_its_text(ran, last, sent):
     """`last=3600` was refused as not a string, though a bare number is the
     grammar's own form (UQSMISC-16 fixed only the float types)."""
@@ -66,6 +71,36 @@ def test_a_duration_takes_a_json_number_or_its_text(ran, last, sent):
     assert ran[0][ran[0].index("--last") + 1] == sent
     schema = TOOLS["uqs_status"].input_schema["properties"]["timeout"]
     assert {"integer", "number"} <= {s.get("type") for s in schema["anyOf"]}
+
+
+def test_a_case_insensitive_choice_takes_the_clis_spellings(ran):
+    """`logs --level info` runs; the tool refused level="info"."""
+    assert not call("uqs_logs", level="info").is_error
+    assert ran[0][ran[0].index("--level") + 1] == "info"
+
+
+def test_an_option_an_environment_variable_fills_is_not_required(ran):
+    """--odbc-home is required but read from $UQS_ODBC_HOME: the CLI runs without it."""
+    assert not call("uqs_setup_odbc_status").is_error
+    assert "--odbc-home" not in ran[0]
+
+
+def test_an_outcome_exit_without_json_is_an_answer(monkeypatch):
+    """A `job run --once` preset with no work (6) was an error through uqs_cron_run."""
+    monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(6, "nothing to do\n", ""))
+    result = call("uqs_cron_run", entry="e1")
+    assert not result.is_error
+    assert result.structured_content == {"output": "nothing to do", "exit_code": 6}
+
+
+def test_the_server_leaves_the_env_files_to_each_child(monkeypatch, tmp_path):
+    """Loaded once at start, an edited .env never reached a tool until a restart."""
+    (tmp_path / ".env").write_text("UQS_TEST_FROM_DOTENV=1\n")
+    monkeypatch.setattr("uqs.stack.envfiles.repo_root", lambda: tmp_path)
+    monkeypatch.setattr(mcp.mcp, "run", lambda: None)
+    monkeypatch.delenv("UQS_TEST_FROM_DOTENV", raising=False)
+    mcp.main()
+    assert "UQS_TEST_FROM_DOTENV" not in os.environ
 
 
 # --------------------------------------------------- a multi-line refusal
@@ -144,6 +179,19 @@ def test_a_call_that_outruns_its_limit_is_refused_and_its_child_stopped(hung, mo
     assert "did not finish within 0.5 s and was stopped" in error
     assert mcp_server.TIMEOUT_ENV in error
     assert hung[0].returncode is not None
+
+
+def test_a_call_that_prints_past_the_limit_is_refused_and_its_child_stopped(monkeypatch):
+    """A child's whole output was held, decoded and sent twice, with no bound."""
+    spawn = asyncio.create_subprocess_exec
+
+    async def loud(*_argv: str, **kwargs: Any) -> Any:
+        return await spawn(sys.executable, "-c", "print('x' * 5000)", **kwargs)
+
+    monkeypatch.setattr(mcp_server, "RUN", mcp_server.run_child)
+    monkeypatch.setattr(mcp_server.asyncio, "create_subprocess_exec", loud)
+    monkeypatch.setattr(mcp_server, "MAX_OUTPUT", 1000)
+    assert "printed more than" in refused(call("uqs_runtime_list"))
 
 
 @pytest.mark.parametrize("value", ["soon", "0", "-5", "inf", "nan"])
