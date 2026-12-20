@@ -249,8 +249,8 @@
     both:.qtorq.connect_hdbs[];
     again:.qtorq.connect_hdbs[];
     $[first was; `.servers.CONNECTIONS set last was; ![`.servers;();0b;enlist `CONNECTIONS]];
-    .qunit.assertEquals[empty;enlist `hdb;"a process that asked for nothing now asks for the HDBs"];
-    .qunit.assertEquals[both;`tickerplant`hdb;"and what it had asked for stays"];
+    .qunit.assertEquals[empty;`hdb`gateway;"a process that asked for nothing now asks for the HDBs and the gateways"];
+    .qunit.assertEquals[both;`tickerplant`hdb`gateway;"and what it had asked for stays"];
     .qunit.assertEquals[again;both;"asking twice adds nothing"]};
 
 / reload_hdb itself, not only reload_handles: the tests above never reached
@@ -268,13 +268,22 @@
     / each throw 'match as a parameter name.
     `.servers.getservers set {[field;wanted;attrs;autoopen;onlyone]
         .qt.qtorq.pipeline.asked,:enlist (field;wanted);
-        ([] w:$[wanted~`hdb; (.qt.qtorq.pipeline.hdb_ok;.qt.qtorq.pipeline.hdb_ok); ()])};
+        ([] w:$[wanted~`hdb; (.qt.qtorq.pipeline.hdb_ok;.qt.qtorq.pipeline.hdb_ok); wanted~`gateway; enlist .qt.qtorq.pipeline.hdb_ok; ()])};
     .qt.qtorq.pipeline.reload_seen:();
     n:@[.qtorq.reload_hdb;::;{[e] `threw,e}];
     {[nm;k] $[first k; (` sv `.servers,nm) set last k; ![`.servers;();0b;enlist nm]]}'[`SERVERS`getservers;keep];
     .qunit.assertEquals[n;`registered`opened`reloaded!2 2 2;"both registered HDBs are counted and reloaded - no hdb_type error"];
-    .qunit.assertEquals[.qt.qtorq.pipeline.asked;enlist (`proctype;`hdb);"and only HDBs are looked up, not the rdb"];
-    .qunit.assertEquals[.qt.qtorq.pipeline.reload_seen;2#enlist (`reload;.z.d);"each is sent today's reload"]};
+    .qunit.assertEquals[.qt.qtorq.pipeline.asked;(`proctype`hdb;`proctype`gateway);"the HDBs and then the gateways are looked up, not the rdb"];
+    / wdb #4: a gateway routes by the dates its servers held when it last asked; reloadend makes it ask again
+    .qunit.assertEquals[.qt.qtorq.pipeline.reload_seen;(2#enlist (`reload;.z.d)),enlist (`reloadend;`);"each hdb is sent today's reload, then the gateway reloadend"]};
+
+.qt.qtorq.pipeline.test_a_gateway_that_fails_reloadend_is_logged_not_fatal:{[t]
+    saved:.qetl.log.ch.err;
+    `.qetl.log.ch.err set {[c;m;d] .qt.qtorq.pipeline.errs_seen,:enlist m};
+    .qt.qtorq.pipeline.errs_seen:();
+    n:.qtorq.inform_gateways (.qt.qtorq.pipeline.hdb_ok;.qt.qtorq.pipeline.hdb_broken);
+    `.qetl.log.ch.err set saved;
+    .qunit.assertEquals[(n;.qt.qtorq.pipeline.errs_seen);(1;enlist "gateway reloadend failed");"one told, one logged"]};
 
 / #3106: every reload uqf sends holds the root exclusively, so it never maps a partition mid-swap.
 .qt.qtorq.pipeline.test_reload_hdb_held_reloads_with_the_root_held_and_waits_for_a_claim:{[t]

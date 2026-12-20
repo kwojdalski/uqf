@@ -359,6 +359,9 @@ def _ask(
             _die(exc)
         wrap_size = None
         log.debug("routed through the gateway: {}", expr)
+    elif (typed := stack_gateway.deferred(expr, size, carry)) is not None:
+        # a .gw.syncexec typed to the gateway defers its reply: the join carries it
+        expr, wrap_size = typed, None
     elif carry:
         expr = qjson.carried(expr)
     try:
