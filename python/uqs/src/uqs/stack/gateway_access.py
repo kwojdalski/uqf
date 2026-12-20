@@ -58,10 +58,11 @@ def _users(paths: UqsPaths, name: str) -> list[dict[str, str]]:
     out = []
     header = [cell.strip() for cell in rows[0]] if rows else []
     for line, row in enumerate(rows[1:], start=2):
-        cells = dict(zip(header, (cell.strip() for cell in row), strict=False))
-        if not any(cells.values()):
+        # the password as written: q's pmusers reader (("S*S";",")0:) trims the user and role only
+        cells = {k: v if k == "password" else v.strip() for k, v in zip(header, row, strict=False)}
+        if not any(v.strip() for v in cells.values()):
             continue
-        if not cells.get("user") or not cells.get("password"):
+        if not cells.get("user") or not cells.get("password", "").strip():
             # csv.DictReader made a missing password the login `user:None` (hunt1220 configedit #3)
             raise UqsError(f"{users} line {line}: a user needs a name and a password")
         out.append(cells)

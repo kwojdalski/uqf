@@ -83,8 +83,9 @@ def test_a_bom_and_a_blank_row_are_read_past_and_a_user_without_a_password_is_re
     paths = replace(stack_paths.paths_for_root(REPO, "crypto"), scripts_dir=tmp_path)
     users = tmp_path / "torqconfig" / "permissions" / "subscriber_users.csv"
     users.parent.mkdir(parents=True)
-    users.write_text("﻿user,password\n rts , rts \n   \n")
-    assert gateway_access.subscriber_access_lines(paths)[-1] == "rts:rts"
+    users.write_text("\ufeffuser,password\n rts , rts\n   \n")
+    # the password as q's pmusers reader keeps it: user and role trimmed, never the password
+    assert gateway_access.subscriber_access_lines(paths)[-1] == "rts: rts"
     users.write_text("user,password\nrts,rts\neve\n")
     with pytest.raises(stack_paths.UqsError, match="subscriber_users.csv line 3: a user needs"):
         gateway_access.subscriber_access_lines(paths)
