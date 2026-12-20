@@ -306,8 +306,7 @@
     .qpipe.job.flow_segment_live.note_drift[out;now];
     / state moves after the publication: a publish that throws leaves each trade pending, to be assessed again by the timer (a changed or complete row too, not only a first one)
     .qpipe.job.flow_segment_live.record[mine;rows;news];
-    / only a complete curve joins the volatility sample, as the batch's trades_on keeps only those (hunt 1220 execbench #5)
-    .qpipe.job.flow_segment_live.remember_first[mine where rows`complete;grid;now];
+    .qpipe.job.flow_segment_live.remember_first[mine;grid;now];
     .qpipe.job.flow_segment_live.finish[(mine`id) where rows`complete;now];
     out}
 

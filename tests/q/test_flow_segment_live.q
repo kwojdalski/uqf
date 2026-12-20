@@ -281,6 +281,26 @@
     .qunit.assertTrue[0<count select from p where not complete;"the spike trades are assigned live, incomplete"];
     .qt.qpipe.job.flow_segment_live.compare `batch`live!(`venue`fill_id xasc r`rows;`venue`fill_id xasc select from p where complete)};
 
+.qt.qpipe.job.flow_segment_live.test_markouts_streamed_in_time_order_stay_close_to_the_batch:{[t]
+    / hunt 1220 review: markouts arriving in the order they mature, in 40 batches, with 20 trades never completing. Live is causal, so it is
+    / not the batch row for row; on the review's run its mean distance gap was 0.198 before the frame change, 0.189 after, 0.446 when the
+    / volatility sample also dropped trades in flight (KDB-X; PeachQ draws the demo flow differently and gives 0.279 and 0.280) - the bound
+    / sits above both engines' figures and below the regression's
+    fit:.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];
+    app:.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];
+    inc:20#distinct app`fill_id;
+    app:select from app where not (fill_id in inc) and horizon=0D00:02:00;
+    r:.qetl.segment.run[`public_trade_curve;fit;app;2026.09.17D00:00:00;2026.09.18D00:00:00];
+    .qetl.segment.pin_models enlist r`model_id;
+    `.qpipe.job.flow_segment_live.segmentation set `public_trade_curve;
+    a:`arr xasc update arr:source_time+horizon from app;
+    k:(count a) div 40;
+    {[a;k;i] .qt.qpipe.job.flow_segment_live.send delete arr from a (i*k)+til k&count[a]-i*k}[a;k] each til 1+(count a) div k;
+    lv:`venue`fill_id xasc select from .qt.qpipe.job.flow_segment_live.published[] where complete;
+    b:`venue`fill_id xasc r`rows;
+    .qunit.assertEquals[lv`fill_id;b`fill_id;"a live row for every trade the batch assigns"];
+    .qunit.assertTrue[0.3>avg abs (lv`distance)-b`distance;"the mean distance gap stays near the causal floor"]};
+
 .qt.qpipe.job.flow_segment_live.test_once_every_horizon_is_in_live_equals_the_batch_when_horizons_arrive_one_at_a_time:{[t]
     by_horizon:{[rows] {[rows;h] .qt.qpipe.job.flow_segment_live.send select from rows where horizon=h}[rows] each asc distinct rows`horizon};
     x:.qt.qpipe.job.flow_segment_live.against_batch[by_horizon];
@@ -602,17 +622,13 @@
     / twenty trades with their first horizon in, none finishing: the cap keeps five of them in flight
     .qt.qpipe.job.flow_segment_live.send raze first_horizon each til 20;
     .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;5;"no more in flight than max_open"];
-    / a curve still in flight is no part of the volatility sample: the batch's sample holds complete curves only (hunt 1220 execbench #5)
-    .qunit.assertEquals[count .qpipe.job.flow_segment_live.vol;0;"no trade in flight is in the volatility sample"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.vol;3;"and the volatility sample is capped at vol_keep"];
     .qunit.assertEquals[count .qpipe.job.flow_segment_live.done;8;"as are the identities remembered, at max_done"];
     .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];20;"each of the twenty was assigned before any was given up on"];
     `.qt.qpipe.job.flow_segment_live.clock set .qt.qpipe.job.flow_segment_live.clock+.qpipe.job.flow_segment_live.expire_after+0D00:01;
     .qpipe.job.flow_segment_live.on_timer[];
     .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;0;"and the five that remain expire"];
-    .qunit.assertEquals[count .qpipe.job.flow_segment_live.done;8;"the identities still at their cap"];
-    whole:{[t0;i] .qt.qpipe.job.flow_segment_live.rows["w",string i;t0+0D00:10+0D00:00:01*i;til 4;4#2f]}[t0];
-    .qt.qpipe.job.flow_segment_live.send raze whole each til 6;
-    .qunit.assertEquals[count .qpipe.job.flow_segment_live.vol;3;"and the volatility sample of complete curves is capped at vol_keep"]};
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.done;8;"the identities still at their cap"]};
 
 .qt.qpipe.job.flow_segment_live.test_a_trade_that_never_completes_expires_and_a_late_horizon_is_not_a_new_trade:{[t]
     .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
