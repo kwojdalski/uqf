@@ -51,7 +51,13 @@
     @[system;"rm -f /tmp/kx.",string (.qt.qtorq.live_interrupt.w[`ports]) nm;::];
     system"sleep 0.3"}
 
-.qt.qtorq.live_interrupt.h:{[nm] hopen (`$":localhost:",(string .qt.qtorq.live_interrupt.w[`ports] nm),":admin:admin";30000)}
+.qt.qtorq.live_interrupt.h:{[nm]
+    / a process that was killed and restarted on its port can refuse the first connect (PeachQ: 'Protocol error', or a stale socket): try again a few times
+    a:`$":localhost:",(string .qt.qtorq.live_interrupt.w[`ports] nm),":admin:admin";
+    n:0; h:0Ni;
+    while[(null h) and n<6; h:@[{hopen (x;30000)};a;{0Ni}]; if[null h; system"sleep 1"]; n+:1];
+    if[null h; h:hopen (a;30000)];
+    h}
 
 / A one-shot call to a process: open, call, close.
 .qt.qtorq.live_interrupt.ask:{[nm;q] h:.qt.qtorq.live_interrupt.h nm; r:@[h;q;{(`err;x)}]; @[hclose;h;::]; r}
