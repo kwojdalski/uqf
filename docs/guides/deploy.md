@@ -252,11 +252,15 @@ A failure before `start` leaves only a new directory under `releases/`, kept for
 inspection. Pushing the same artifact again is refused while that directory is
 there. The refusal names the stage the earlier push failed at and how to remove
 the release: `uqs deploy prune --keep 0` removes every release except `current`,
-its rollback target and any release still in use. Rebuilding does not help when
-the target pins `expected_sha256`. From `start` on, the new release's processes
-are stopped. If `--restart` stopped the previous ones, they are started again
-and verified. `current` still names the previous release, and the report's
-`rollback` field says what was done. Ctrl-C is handled the same way.
+its rollback target and any release still in use. A push killed outright leaves
+its release reporting `running`, which `prune` keeps, because the processes it
+started may still run from it. The refusal says so: stop every process running
+from that release's directory, remove the directory by hand, then push again.
+Rebuilding does not help when the target pins `expected_sha256`. From `start`
+on, the new release's processes are stopped. If `--restart` stopped the previous
+ones, they are started again and verified. `current` still names the previous
+release, and the report's `rollback` field says what was done. Ctrl-C is handled
+the same way.
 
 A push killed outright leaves `deploy.lock/` behind, and the next run stops,
 naming the holder. A Ctrl-C while the lock is being taken removes the lock if
@@ -327,7 +331,11 @@ A tree copied by hand with `scp` or `rsync` has no `current` link.
 `uqs target adopt` reports what driving it needs. It then asks, moves the tree
 under `<dest>/releases/`, links `current` and saves the target. `prune` never
 removes an adopted release. When `current` already links to a release, that is
-the one adopted, and a `--release-dir` naming another is refused.
+the one adopted, and a `--release-dir` naming another is refused. So is an
+environment file that sets a variable to a path inside the tree it would move,
+such as a checkout's own `output/uqs/setenv.sh`: give a `--launch-env-file`
+whose paths go through `<dest>/current`. If one item will not move, everything
+already moved is put back and the server is left as it was.
 
 An adopted release has no `deploy-report.json`, so nothing records which
 processes it runs. `uqs deploy push --restart` over it is refused under the
@@ -451,8 +459,9 @@ checks, verification and rollback still run.
 
 Source `deploy.env` before every `uqs` command you run by hand on the server:
 `cd /opt/uqf/current && source ./deploy.env && .venv/bin/uqs status`. The file
-holds no secrets, only where things are. It sources `shared/config/secrets.env`
-when that file exists. See [the environment
+holds no secrets, only where things are. It exports the `NAME=VALUE` lines of
+`shared/config/secrets.env` when that file exists, read as data and never run as
+shell (see [sidecar bundles](sidecar-bundles.md)). See [the environment
 reference](../reference/environment.md). The gateway has only the starter pack's
 logins. To add users, put your own file at
 `/opt/uqf/shared/config/scripts/torqconfig/permissions/gateway_users.csv`.

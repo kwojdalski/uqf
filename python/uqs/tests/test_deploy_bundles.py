@@ -330,13 +330,76 @@ def test_server_secrets_are_sourced_never_shipped_and_must_be_private(tmp_path):
     (prepare,) = remote.stage("prepare")
     secrets = "/opt/uqf/shared/config/secrets.env"
     # deploy.env loads them on the server, exporting each for the processes
-    assert f"if [ -f {secrets} ]; then set -a; . {secrets}; set +a; fi" in prepare
+    assert f"if [ -f {secrets} ]; then _uqf_env=$(python3 -c " in prepare
     # a file others may read is refused before anything runs
     assert f"find -L {secrets} -perm /077" in prepare
     # sources.csv is the server's, linked in like gateway_users.csv
     assert "/opt/uqf/shared/config/scripts/torqconfig/sources.csv" in prepare
     # and so are its process.csv values, such as a site column's (#1191)
     assert "/opt/uqf/shared/config/python/uqs/process_overrides.csv" in prepare
+
+
+def _secrets_line(tmp_path) -> str:
+    _, remote, _ = _deploy(tmp_path, "--live")
+    (prepare,) = remote.stage("prepare")
+    secrets = "/opt/uqf/shared/config/secrets.env"
+    start = prepare.index(f"if [ -f {secrets} ]; then _uqf_env=")
+    return prepare[start : prepare.index("; fi\n", start) + 4]
+
+
+def _read_secrets(tmp_path, text: str, *names: str) -> subprocess.CompletedProcess:
+    """deploy.env's secrets line, sourced as the remote steps do (set -euo pipefail)."""
+    mine = tmp_path / "secrets.env"
+    mine.write_text(text)
+    line = _secrets_line(tmp_path).replace("/opt/uqf/shared/config/secrets.env", str(mine))
+    (tmp_path / "env.sh").write_text(line + "\n")
+    shown = " ".join(f'"${{{n}-unset}}"' for n in names)
+    script = f'set -euo pipefail; . "{tmp_path}/env.sh"; printf "%s|" {shown}'
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+
+
+def test_secrets_env_is_read_as_data_never_run_as_shell(tmp_path):
+    """A credential holding `$$`, a backtick or a space reached the processes rewritten:
+    deploy.env sourced secrets.env as shell, which expanded, ran and split it. The dotenv
+    shape people write still reads as they meant it."""
+    text = (
+        "# a comment\n"
+        "\n"
+        "  # an indented comment\n"
+        "A=svc:pa$$w0rd\n"
+        "B=correct horse & `id -un`\n"
+        "C=x=y\n"
+        "export D=exported\n"
+        "   E=indented   \n"
+        'F="feed:pw"\n'
+        "G='single $quoted'\n"
+        "H=value # a comment\n"
+        'I="quoted # kept" # dropped\n'
+        "J=pa#ss\n"
+        "K="
+    )
+    done = _read_secrets(tmp_path, text, *"ABCDEFGHIJK")
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split("|")[:-1] == [
+        "svc:pa$$w0rd", "correct horse & `id -un`", "x=y", "exported", "indented",
+        "feed:pw", "single $quoted", "value", "quoted # kept", "pa#ss", "",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "line, why",
+    [("not an assignment", "line 2: not a NAME=VALUE line"),
+     ('A="unclosed', "line 2: the quote that opens A's value is not closed"),
+     ("A='x' trailing", "line 2: the quote that opens A's value")],
+)  # fmt: skip
+def test_a_secrets_line_that_is_not_name_value_is_refused_by_number(tmp_path, line, why):
+    done = _read_secrets(tmp_path, f"OK=1\n{line}\n", "OK")
+    assert done.returncode != 0 and why in done.stderr, done.stderr
+    assert "unclosed" not in done.stderr and "trailing" not in done.stderr, "no value shown"
+    (tmp_path / "again").mkdir()
+    _, remote, _ = _deploy(tmp_path / "again", "--live")
+    (prepare,) = remote.stage("prepare")
+    assert "secrets.env >/dev/null || exit 1; fi" in prepare, "prepare refuses it first"
 
 
 def test_overrides_config_set_wrote_into_the_current_release_survive_the_next_push(tmp_path):
