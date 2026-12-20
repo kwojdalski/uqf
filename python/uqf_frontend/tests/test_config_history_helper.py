@@ -271,6 +271,9 @@ def test_close_records_what_the_browser_saw_of_files_never_recorded(root):
     assert manifest["reported"] == [{"path": "shared/config/b", "outcome": "cancelled"}]
     assert manifest["closed"]
     assert _ask(root, "push_close", push_id=push_id)["error"] == "exists"
+    # a retry of the same close, its first answer lost, gets the manifest back
+    again = _ask(root, "push_close", push_id=push_id, reported=reported)
+    assert again["ok"] and again["manifest"] == manifest
     bad = _ask(root, "push_close", push_id=_open(root), reported=[{"path": "x", "outcome": "ok"}])
     assert bad["error"] == "bad_request"
 
@@ -343,7 +346,39 @@ def test_a_diff_past_the_answer_cap_is_omitted_not_cut(root, monkeypatch):
     assert files[1]["diff"] is None and files[1]["sha256"] == _sha(b"2\n" * 20)
 
 
+def test_the_answer_cap_counts_the_bytes_printed_not_the_characters(root, monkeypatch):
+    """A non-ASCII character prints JSON-escaped, six bytes: a diff of 81
+    characters under a 150 cap printed past it, so a whole-push diff could
+    pass MAX_ANSWER and fail outright instead of omitting (frontend2 #3)."""
+    monkeypatch.setattr(remote_helper, "DIFF_ANSWER_CAP", 150)
+    push_id = _open(root)
+    _put(root, push_id, "shared/config/a", "\u00e9\n".encode() * 20)
+    (only,) = _ask(root, "history_diff", push_id=push_id)["files"]
+    assert only["kind"] == "omitted" and only["diff"] is None
+
+
 # ------------------------------------------------------------ restore
+
+
+def test_a_restore_removes_a_created_directory_holding_several_of_the_push_files(root):
+    """The directory was removed while undoing its first file, before the
+    second was deleted, so it stayed behind non-empty and then empty
+    (frontend2 #1)."""
+    push_id = _open(root)
+    for name in ("x.csv", "y.csv"):
+        assert _put(root, push_id, f"shared/config/new/d1/{name}", b"1")["ok"]
+    undone = _restore(root, push_id)
+    assert [r["outcome"] for r in undone["results"]] == ["succeeded", "succeeded"]
+    assert not (root / "shared/config/new").exists()
+
+
+def test_an_upload_refused_after_making_its_directories_removes_them(root):
+    """Nothing published, so nothing to restore: the directories the upload
+    made must not stay behind (frontend2 #2)."""
+    push_id = _open(root)
+    damaged = _put(root, push_id, "shared/config/new/deep/x.csv", b"1", sha256=_sha(b"2"))
+    assert damaged["error"] == "incomplete"
+    assert not (root / "shared/config/new").exists()
 
 
 def test_restore_round_trip_puts_every_file_back_and_deletes_what_it_created(root):
