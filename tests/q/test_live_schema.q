@@ -37,11 +37,11 @@
     ld:"lib/torq/code/processes/segmentedtickerplant.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q";
     if[chain;
         .qt.support.wait_listening[port;100];
-        `.qt.qtorq.live_schema.pids set .qt.qtorq.live_schema.pids,.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedchainedtickerplant;`sctp1;cport;dir;"-parentproctype segmentedtickerplant";
+        `.qt.qtorq.live_schema.pids set .qt.qtorq.live_schema.pids,.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedchainedtickerplant;`sctp1;cport;dir;"-parentproctype segmentedtickerplant -.sctp.tpconnsleep 1";
             `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!(enlist "1";me);ld);
         .qt.support.wait_listening[cport;100]];
     r:$[.qt.support.wait_listening[port;100];
-        [h:hopen `$":localhost:",(string port),":admin:admin";
+        [h:hopen (`$":localhost:",(string port),":admin:admin";30000);
          sp:(`symbol$())!`long$();
          {[dir;port;n;kind]
              sport:.qt.support.free_port[];
@@ -50,13 +50,15 @@
              `.qt.qtorq.live_schema.ports set .qt.qtorq.live_schema.ports,enlist[n]!enlist sport;
              .qt.support.wait_listening[sport;100]}[dir;$[chain;cport;port]]'[key subs;value subs];
          sp:.qt.qtorq.live_schema.ports;
-         ch:$[chain;hopen `$":localhost:",(string cport),":admin:admin";0Ni];
+         ch:$[chain;hopen (`$":localhost:",(string cport),":admin:admin";30000);0Ni];
          res:.[f;enlist `dir`port`h`subs`ch`cport!(dir;port;h;sp;ch;cport);{(`threw;x)}];
          if[chain;hclose ch];
          hclose h;
          res];
         (`threw;"the plant did not start: ",last system"tail -5 ",dir,"/stp1.out")];
     .qt.support.stop_pid each .qt.qtorq.live_schema.pids;
+    system"sleep 0.5";
+    .qt.support.release_ports (port+til 4),value .qt.qtorq.live_schema.ports;
     system"rm -rf ",dir;
     if[(`threw)~first r; 'last r];
     r}

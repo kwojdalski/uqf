@@ -35,7 +35,7 @@
 .qt.qtorq.live_interrupt.start:{[nm]
     w:.qt.qtorq.live_interrupt.w;
     spec:$[nm=`stp1; (`segmentedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-schemafile ",w[`dir],"/schema.q ",w`stpx);
-        nm=`sctp1; (`segmentedchainedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-parentproctype segmentedtickerplant ",w`sctpx);
+        nm=`sctp1; (`segmentedchainedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-parentproctype segmentedtickerplant ",(w`sctpx)," -.sctp.tpconnsleep 1");
         nm=`rdb1; (`rdb;$[w`rdbplain;"lib/torq/code/processes/rdb.q";"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q"];ssr[w`rdbx;"%DIR%";w`dir]);
         nm=`wdb1; (`wdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/wdb.q";ssr[w`wdbx;"%DIR%";w`dir]);
         (`rdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q";"")];
@@ -48,7 +48,7 @@
     @[system;"kill -9 ",string (.qt.qtorq.live_interrupt.w[`pids]) nm;::];
     system"sleep 0.3"}
 
-.qt.qtorq.live_interrupt.h:{[nm] hopen `$":localhost:",(string .qt.qtorq.live_interrupt.w[`ports] nm),":admin:admin"}
+.qt.qtorq.live_interrupt.h:{[nm] hopen (`$":localhost:",(string .qt.qtorq.live_interrupt.w[`ports] nm),":admin:admin";30000)}
 
 / A one-shot call to a process: open, call, close.
 .qt.qtorq.live_interrupt.ask:{[nm;q] h:.qt.qtorq.live_interrupt.h nm; r:@[h;q;{(`err;x)}]; @[hclose;h;::]; r}
@@ -75,6 +75,8 @@
     $[`wdb~chain; .qt.qtorq.live_interrupt.start`wdb1; .qt.qtorq.live_interrupt.start`rdb1];
     r:@[f;::;{(`threw;x)}];
     .qt.support.stop_pid each value .qt.qtorq.live_interrupt.w`pids;
+    system"sleep 0.5";
+    .qt.support.release_ports value .qt.qtorq.live_interrupt.w`ports;
     system"rm -rf ",dir;
     / the switches of one run never leak into the next, whatever it threw
     `.qt.qtorq.live_interrupt.stpx`.qt.qtorq.live_interrupt.sctpx`.qt.qtorq.live_interrupt.rdbx set\:"";
