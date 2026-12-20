@@ -54,8 +54,9 @@ def test_an_override_is_judged_against_every_runtime_that_applies_it():
     uqf, torq = paths_for_root(repo_root(), "uqf"), paths_for_root(repo_root(), "torq")
     taken = procs.get_process_config(uqf, "hdb1", resolve=True)["port"]
     assert taken != procs.get_process_config(torq, "hdb1", resolve=True)["port"]
-    with pytest.raises(UqsError, match="in the uqf runtime, which applies the same override"):
+    with pytest.raises(UqsError, match="in the uqf runtime, which applies the same override") as e:
         procs.set_process_configs(torq, "rdb1", [("port", taken)], dry_run=True)
+    assert "`uqs --runtime uqf process list` shows each one's" in str(e.value)  # review
 
 
 def test_a_connector_is_held_to_the_runtime_s_plant():

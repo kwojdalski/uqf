@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
-from uqs import portexpr, state
+from uqs import portexpr, remedy, state
 from uqs.paths import PACKAGE_DIR, UqsError, UqsPaths
 from uqs.runtimes import RUNTIMES
 from uqs.stack.bundle_blocks import BundleError
@@ -96,7 +96,7 @@ def refuse_clash(
         refuse_taken_name([row["procname"] for row in rows], procname, field, value)
         refuse_ambiguous_name(rows, procname, field, value)
         refuse_unresolved_port(env, procname, field, value)
-        refuse_taken_port(rows, env, procname, field, value)
+        refuse_taken_port(rows, env, procname, field, value, runtime or None)
     except UqsError as exc:
         if not runtime:
             raise
@@ -172,12 +172,18 @@ def refuse_unresolved_port(env: Mapping[str, str], procname: str, field: str, va
 
 
 def refuse_taken_port(
-    rows: list[dict[str, str]], env: Mapping[str, str], procname: str, field: str, value: str
+    rows: list[dict[str, str]],
+    env: Mapping[str, str],
+    procname: str,
+    field: str,
+    value: str,
+    runtime: str | None = None,
 ) -> None:
     """Refuse a port another process of this stack already resolves to, on
     the same host: the second q to start cannot bind it, and nothing before
     the start said so (#2927). *rows* are the effective process rows and
-    *env* what their placeholders resolve against."""
+    *env* what their placeholders resolve against; `runtime` names whose rows
+    they are when not this command's runtime's, for the remedy."""
     if field != "port" or (port := portexpr.evaluate(value, env)) is None:
         return
     from uqs.stack import alive
@@ -200,7 +206,7 @@ def refuse_taken_port(
             raise UqsError(
                 f"{procname}.port cannot be {value}: that is port {port}, which "
                 f"{row['procname']} already listens on - two processes cannot bind one "
-                "port; `uqs process list` shows each one's"
+                f"port; {remedy.command('process list', runtime=runtime)} shows each one's"
             )
 
 
