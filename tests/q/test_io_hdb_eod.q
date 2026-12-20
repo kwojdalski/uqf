@@ -221,7 +221,7 @@
     .qunit.assertThrows[{.qetl.io.require_output_reach[`w;enlist[`output_reach]!enlist x]};{[a] 0D};"*w's output_reach must take no arguments*";"a parameter"];
     f:{.qetl.io.output_reach enlist[`output_reach]!enlist x};
     .qunit.assertThrows[f;{[] 5};"*must return a finite timespan of zero or more, not type -7*";"a long"];
-    .qunit.assertThrows[f;{[] -0D00:01};"*must return a finite timespan of zero or more*";"negative"];
+    .qunit.assertThrows[f;{[] -0D00:01};"*must return a finite timespan of zero or more, not -0D00:01*";"negative: the value is named, not a type"];
     .qunit.assertThrows[f;{[] 0Wn};"*must return a finite timespan of zero or more*";"infinite"];
     .qunit.assertThrows[f;{[] '"boom"};"*output_reach failed: boom*";"a failing lambda says so"];
     .qunit.assertEquals[.qetl.io.output_reach ()!();0D;"none declared is no reach"]};

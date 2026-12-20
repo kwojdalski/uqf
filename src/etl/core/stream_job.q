@@ -218,6 +218,11 @@
     / The variables the job carries between batches, declared once. Their value
     / now - define runs at the end of the job's file - is the empty state
     / `reset` restores, so no test restates it (#967).
+    if[`ephemeral in key decl;
+        if[not (10h=type decl`ephemeral) and 0<count decl`ephemeral;
+            '"define: ",string[job],"'s ephemeral must be a string: why losing its state on a restart is acceptable"];
+        if[replays;
+            '"define: ",string[job]," declares replay 1b and ephemeral - its state is rebuilt, so it is not ephemeral"]];
     if[`state in key decl;
         if[not 11h=type decl`state;
             '"define: ",string[job],"'s state must be a symbol list naming variables in ",string[decl`ns]];
@@ -228,10 +233,6 @@
         / declared ephemeral with the reason losing it is acceptable. Neither
         / was the default - a markout's pending fills, a superbook's books -
         / and nothing asked a new job to choose.
-        if[$[`ephemeral in key decl; not (10h=type decl`ephemeral) and 0<count decl`ephemeral; 0b];
-            '"define: ",string[job],"'s ephemeral must be a string: why losing its state on a restart is acceptable"];
-        if[replays and `ephemeral in key decl;
-            '"define: ",string[job]," declares replay 1b and ephemeral - its state is rebuilt, so it is not ephemeral"];
         if[not replays or `ephemeral in key decl;
             '"define: ",string[job]," declares state but not how it recovers - declare replay 1b to rebuild it from the day's log, or ephemeral \"<why losing it on a restart is acceptable>\""]];
     }

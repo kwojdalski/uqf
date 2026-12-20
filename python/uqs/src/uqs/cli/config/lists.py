@@ -37,8 +37,9 @@ from uqs.cli.common.sorting import _sorted_items
 from uqs.cli.config.config import config_app
 from uqs.cli.config.runtime_diff import runtime_app
 from uqs.cli.connector.attachment import attachment_app
-from uqs.cli.target.target import target_app
+from uqs.cli.target.target import _declared_root, target_app
 from uqs.deploy import targets
+from uqs.deploy.config import DeployError
 from uqs.model import profiles
 from uqs.paths import UqsError
 from uqs.stack import housekeeping, listing, start_lines
@@ -84,6 +85,11 @@ def _print(
     and exported as asked. `columns`: `rows()`'s declared columns, so an unknown
     --sort is refused on an empty listing too (#3246)."""
     try:
+        if kind == "targets":
+            try:
+                _declared_root()
+            except DeployError as exc:
+                raise UqsError(str(exc)) from None
         items = rows() if rows else listing.list_items(_paths(), kind, base_port=base_port)
     except UqsError as exc:
         _die(exc)

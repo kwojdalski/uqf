@@ -279,6 +279,33 @@ def test_show_refuses_an_unknown_segmentation_naming_the_ones_there_are(seeded, 
     assert out.exit_code == 1, out.output
 
 
+def test_a_refused_window_or_name_is_named_before_a_missing_hdb(seeded, tmp_path):
+    """No HDB and no stack answered "no HDB" to a command line that was wrong as given."""
+    absent = str(tmp_path / "no-hdb-yet")
+    over = refused(call("uqs_segment_show", segmentation="public_trade_curve",
+                        range_from="2026-08-01", range_to="2026-09-17", hdb=absent))  # fmt: skip
+    assert "more than the 31D" in over
+    unknown = refused(
+        call("uqs_segment_show", segmentation="nosuch", date="2026-09-17", hdb=absent)
+    )
+    assert "nosuch is not a registered segmentation - registered: " in unknown
+
+
+def test_no_default_hdb_yet_is_nothing_to_show_exit_zero(seeded, tmp_path, monkeypatch):
+    """cli.md: no HDB is "nothing to show" (exit 0); a named --hdb that is absent is refused."""
+    bare = UqsPaths(
+        repo_root=ROOT, torqhome=tmp_path / "t", torqapphome=tmp_path / "a",
+        torqdata=tmp_path / "data", scripts_dir=ROOT / "scripts",
+        orchestrator_dir=tmp_path / "o",
+    )  # fmt: skip
+    monkeypatch.setattr(segment_cli, "_paths", lambda: bare)
+    args = ["segment", "show", "public_trade_curve", "--date", "2026-09-17"]
+    out = PlainRunner().invoke(cli.app, args)
+    assert out.exit_code == 0 and "nothing to show" in out.output, out.output
+    named = PlainRunner().invoke(cli.app, [*args, "--hdb", str(tmp_path / "nope")])
+    assert named.exit_code == 1, named.output
+
+
 def test_a_name_reaches_q_as_a_symbol_whatever_its_spelling():
     """A name the registry accepts - `Desk_Curve` - is asked for, not refused before q."""
     assert segments._symbol("Desk_Curve", "segmentation") == '(`$("Desk_Curve"))'

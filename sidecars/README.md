@@ -96,9 +96,11 @@ UQF_SOURCE_CRED_MOCK_TRADES=42 uqs job backfill mock_trades_backfill \
 ```
 
 Installing writes into tracked tree files (`plant_tables.q`, the catalog,
-`src/etl/`). Do it in a checkout you will not commit from, or declare the bundle
-for a runtime in `runtime_bundles.json` instead. The feed and the streaming job
-start only when named: `uqs start mock_ticks1 mock_mids1`.
+`src/etl/`). Run it from a separate clone holding an untracked `.uqf-instance`
+file (`git clone <repo> <dir> && touch <dir>/.uqf-instance`); the command
+refuses in a development checkout, or declare the bundle for a runtime in
+`runtime_bundles.json` instead. The feed and the streaming job start only when
+named: `uqs start mock_ticks1 mock_mids1`.
 
 ## Adding a job
 

@@ -312,6 +312,8 @@ def install(dry_run: safety.DryRunOpt = False, as_json: InstallJson = False) -> 
         console.print(f"[yellow]{f.message}[/]: {f.line}", highlight=False)
     if not planned.changed:
         console.print("the crontab already holds these entries: nothing written")
+        if dry_run:
+            console.print(safety.nothing_to_do_note())
         return
     console.print(planned.diff(), markup=False, highlight=False, end="")
     if dry_run:

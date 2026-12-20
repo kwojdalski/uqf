@@ -211,6 +211,14 @@ def test_a_declared_name_is_refused(server, logged):
     assert r.exit_code == 1 and "target lvc is already declared" in "".join(logged)
 
 
+def test_a_declaration_path_that_does_not_exist_is_refused(server, tmp_path, logged, monkeypatch):
+    typo = tmp_path / "deploy_targts.toml"
+    monkeypatch.setenv(targets.DECLARATION_ENV, str(typo))
+    r = _adopt(server, "--launch-python", sys.executable, "--yes")
+    assert r.exit_code == 1 and _has("".join(logged), f"{typo} does not exist")
+    assert not typo.exists() and not (server.parent / "current").exists()
+
+
 def test_a_relative_path_is_refused(server, logged):
     r = _adopt(server, "--launch-python", "bin/python3")
     assert r.exit_code == 1 and "must be an absolute path on the server" in "".join(logged)

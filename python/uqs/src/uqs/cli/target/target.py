@@ -20,6 +20,7 @@ command line, for the server's uqs to parse.
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 import shlex
 import sys
@@ -43,7 +44,7 @@ from uqs.cli.common.target_confirm import (
     root_command,
 )
 from uqs.cli.data import hdb_scope
-from uqs.deploy import control, inspection, target_changelog, target_changes
+from uqs.deploy import control, inspection, target_changelog, target_changes, targets
 from uqs.deploy.config import DeployError
 from uqs.paths import UqsError, UqsUsageError, repo_root
 
@@ -125,6 +126,16 @@ def document(name: str, result: target_changes.Result, dry_run: bool) -> dict:
             "dry_run": dry_run, "ok": True}  # fmt: skip
 
 
+def _declared_root():
+    """The repo root, refused when $UQS_DEPLOY_TARGETS names a file that is not there
+    (environment.md: set but absent is refused), so a mistyped path does not fork an empty file."""
+    root = repo_root()
+    path = targets.declaration_path(root)
+    if os.environ.get(targets.DECLARATION_ENV, "").strip() and not path.exists():
+        raise DeployError(targets.TARGET, f"{targets.DECLARATION_ENV}={path} does not exist")
+    return root
+
+
 def _change(
     run: Callable[[], target_changes.Result],
     said: str,
@@ -197,7 +208,7 @@ def add(
     words += [w for pair in label or [] for w in ("--label", pair)]
     _change(
         lambda: target_changes.add(
-            repo_root(), name, entry, _command("add", *words),
+            _declared_root(), name, entry, _command("add", *words),
             check=_reach if reach else None, dry_run=dry_run,
         ),
         f"target {name} added",
