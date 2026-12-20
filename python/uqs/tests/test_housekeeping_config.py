@@ -315,7 +315,8 @@ def test_the_reload_connects_first_and_nothing_connects_at_load(
     )  # fmt: skip
     assert out.returncode == 0, out.stdout + out.stderr
     lines = out.stdout.splitlines()
-    assert "LOADED ()" in lines and "CONNECTIONS ,`hdb" in lines, lines
+    # the gateways too: the reload tells them reloadend (.qtorq.reload_hdb)
+    assert "LOADED ()" in lines and "CONNECTIONS `hdb`gateway" in lines, lines
     assert "CALLS `startup`reload" in lines and "RELOADED 1" in lines, lines
     warned = any(
         x.startswith("W could not register the HDBs to reload: nodiscovery") for x in lines

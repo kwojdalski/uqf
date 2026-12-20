@@ -691,6 +691,7 @@ src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.batches	test_io_remote_spoo
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.call	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.replay	test_io_remote_spool.q
 src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.report	test_io_remote_spool.q
+src/etl/core/io_remote_spool.q	.qetl.io.remote.spool.touched	test_io_remote_spool.q
 src/etl/core/io_remote_contract.q	.qetl.io.remote.contract.columns	test_docstring_examples.q,test_io_remote_contract.q
 src/etl/core/io_remote_contract.q	.qetl.io.remote.contract.element	test_docstring_examples.q,test_io_remote_contract.q
 src/etl/core/io_remote_contract.q	.qetl.io.remote.contract.of	test_docstring_examples.q,test_io_remote_contract.q
@@ -2661,9 +2662,11 @@ src/etl/core/io_hdb_claims.q	.qetl.io.hdb_sym_lock	test_demo_deals_backfill.q,te
 src/etl/core/io_hdb_claims.q	.qetl.io.lift_locks	test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.locked_within	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.locks_lifted	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
+src/etl/core/io_hdb_claims.q	.qetl.io.owner_state	test_io_hdb_claims.q
 src/etl/core/io_hdb_claims.q	.qetl.io.read_claimed	test_io_hdb_claims.q
 src/etl/core/io_hdb_claims.q	.qetl.io.read_claimed_within	test_io_hdb_claims.q
 src/etl/core/io_hdb_claims.q	.qetl.io.restore_locks	test_no_lock.q
+src/etl/core/io_hdb_claims.q	.qetl.io.stream_covers	test_io_hdb_stream.q
 src/etl/core/io_hdb_claims.q	.qetl.io.sym_locked	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.sym_locked_within	test_demo_deals_backfill.q,test_io_hdb_claims.q,test_no_lock.q
 src/etl/core/io_hdb_claims.q	.qetl.io.use_no_lock	test_no_lock.q
@@ -3133,6 +3136,7 @@ src/etl/core/io_hdb_stream.q	.qetl.io.stream_abort	test_io_hdb_stream.q,test_nor
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_append	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_commit	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_open	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
+src/etl/core/io_hdb_stream.q	.qetl.io.stream_refuse	test_io_hdb_stream.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_spared	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/io_hdb_stream.q	.qetl.io.stream_spared_syms	test_io_hdb_stream.q,test_normalized_rebuild.q,test_docstring_examples.q
 src/etl/core/normalizer_rebuild.q	.qetl.job.stream.normalizer.rebuild_stream	test_normalized_rebuild.q,test_docstring_examples.q

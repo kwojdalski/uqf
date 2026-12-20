@@ -206,8 +206,7 @@ FEED = ExternalFeed(
     ),
     produces={
         DATABENTO_RAW_TABLE: (
-            "the external Databento feed handler (`uqs connector start databento`) "
-            "or a `databento_backfill1` run"
+            "the external Databento feed handler (`uqs connector start databento`)"
         ),
     },
 )

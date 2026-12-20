@@ -374,3 +374,19 @@
     .qunit.assertThrows[.qetl.io.read_claimed_within[.qt.qetl.io.claims.root;`$"trade";0D;{x};];enlist 1;
         "hdb claim: trade is not a resource*";"lifted, a read still checks what it names"];
     .qetl.io.restore_locks[]};
+
+/ `f x` with this machine's pid space set to `space`, restoring it after.
+.qt.qetl.io.claims.in_space:{[space;f;x]
+    was:.qetl.job.bounded.state.pid_space;
+    .qetl.job.bounded.state.pid_space:space;
+    r:@[f;x;{[was;e] .qetl.job.bounded.state.pid_space:was; 'e}[was]];
+    .qetl.job.bounded.state.pid_space:was;
+    r}
+
+.qt.qetl.io.claims.test_data_locks_calls_a_holder_in_another_pid_space_other_host_not_live:{[t]
+    / `uqs data locks`' judgment (locks.q): the header's "live" is a holder running HERE
+    o:`pid`started`host`pid_space!(.z.i;string .z.p;string .z.h;"boot-b/pid:[2]");
+    .qunit.assertEquals[.qt.qetl.io.claims.in_space["boot-a/pid:[1]";.qetl.io.owner_state;o];"other-host";
+        "a same-host holder in another pid space is not live here"];
+    .qunit.assertEquals[.qt.qetl.io.claims.in_space["boot-b/pid:[2]";.qetl.io.owner_state;o];"live";
+        "the same one in this pid space is live"]};

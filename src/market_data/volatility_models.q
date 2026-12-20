@@ -9,8 +9,9 @@
 / (kind `model, the fit's name in the registry's fit column). The measure REFUSES BY NAME to run without params,
 / with params that are incomplete or outside their constraints, or with params fitted at another sampling
 / (the dictionary carries the step it was fitted at), so a default can never stand in for a fit. Fitting is
-/ deterministic: the same history and p give the same dictionary, and a stored snapshot gives the same value live
-/ as in a batch re-derivation.
+/ deterministic per interpreter: the same history and p give the same dictionary on one of KDB-X and PeachQ, and a stored
+/ snapshot gives the same value live as in a batch re-derivation. The last bits of log, cor and wsum differ between them,
+/ and the BFGS fits can stop at another point of an equally good likelihood, so a snapshot is read on the interpreter that wrote it.
 / .
 / MAXIMUM LIKELIHOOD runs on lib/ml's BFGS (.ml.optimize.BFGS, the vendored KX toolkit) over UNCONSTRAINED
 / parameters; the constraints are held by the map from them to the model's parameters, never by a penalty:
@@ -360,7 +361,7 @@
 
 / Fit a GARCH(1,1) by maximum likelihood on the history's returns (lib/ml BFGS, constraints by reparametrisation:
 / omega>0, alpha>=0, beta>=0, alpha+beta<1 always hold). A fit needs at least 100 returns, and a few thousand to be
-/ steady. Deterministic.
+/ steady. Deterministic per interpreter (BFGS may stop at another point on KDB-X and PeachQ).
 / @param history a window with time and mid
 / @param p step, start and end (the sampling the parameters belong to); a `params` key is ignored
 / @return a dictionary omega, alpha, beta, loglik (Gaussian, of the returns), nobs, iter and step - pass it as p`params
@@ -385,7 +386,7 @@
 / Fit a GJR-GARCH(1,1) by maximum likelihood on the history's returns (lib/ml BFGS, constraints by reparametrisation:
 / omega>0, alpha>=0, alpha+gamma>=0, beta>=0, alpha+gamma/2+beta<1 always hold). gamma is the asymmetry: the extra
 / response of the variance to a negative return (EGARCH's sign effect folded into it). At least 100 returns, a few
-/ thousand to be steady. Deterministic.
+/ thousand to be steady. Deterministic per interpreter (BFGS may stop at another point on KDB-X and PeachQ).
 / @param history a window with time and mid
 / @param p step, start and end (the sampling the parameters belong to); a `params` key is ignored
 / @return a dictionary omega, alpha, gamma, beta, loglik, nobs, iter and step - pass it as p`params

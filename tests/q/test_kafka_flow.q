@@ -504,6 +504,7 @@
     map:.qpipe.transform.kafka_client_flow.map;
     .qunit.assertEquals[count map ok;1;"a well-formed trade maps"];
     .qunit.assertEquals[(map update side:`sell from ok)`side;enlist -1;"buy/sell on the wire is +1/-1 in client_flow (#3088)"];
+    .qunit.assertEquals[(map update side:`buy`BUY`Sell, offset:7 8 9j from 3#ok)`side;1 1 -1;"the side's case is folded, as .qetl.coerce.to_side folds it"];
     .qunit.assertThrows[map;update side:`hold from ok;"side must be buy or sell: offsets 7";"a hold is not a trade"];
     .qunit.assertThrows[map;update side:` from ok;"side must be buy or sell: offsets 7";"nor a null side"];
     .qunit.assertThrows[map;update sym:` from ok;"sym must not be null: offsets 7";"a trade names its instrument"];

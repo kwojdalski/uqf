@@ -375,3 +375,9 @@
     .qunit.assertEquals[live;twin;"identical rows: the same calculation, the same inputs"];
     .qunit.assertEquals[asc exec distinct fill_id from live;("e1";"e2";"e3");"the EURUSD fill is excluded by both"];
     .qunit.assertTrue[any (live`status)<>`ok;"and the rows that are not priced are among the ones that agree"]};
+
+/ `date$0Wp is 0Wd on KDB-X: the calendar walked 2^31 days and never returned. An infinite fill is outside every session.
+.qt.qpipe.job.eq_markout.test_a_fill_at_infinity_has_no_close_and_does_not_stretch_the_calendar:{[tc]
+    p:([] source_time:2035.03.12D13:30:01,0Wp; sym:`AAPL`AAPL);
+    .qunit.assertEquals[.qpipe.transform.eq_markout_outputs.closes p;2035.03.12D20:00:00,0Wp;"the real fill has its close, the infinite one 0Wp"];
+    .qunit.assertEquals[.qpipe.transform.eq_markout_outputs.closes enlist `source_time`sym!(0Wp;`AAPL);enlist 0Wp;"alone it is 0Wp"]};

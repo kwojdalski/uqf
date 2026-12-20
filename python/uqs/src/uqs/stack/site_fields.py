@@ -69,13 +69,13 @@ def refuse_undeclared_columns(path: object, fieldnames: Iterable[str]) -> None:
         )
 
 
-def refuse_unknown_field(field: str, context: str) -> None:
+def refuse_unknown_field(field: str, context: str, *, usage: bool = False) -> None:
     """Refuse `field` unless it is a column of the generated process.csv -
     naming where a site's own column is declared, since that is what a
     `taskset_no` refused here is missing."""
     fields = process_csv_fields()
     if field not in fields:
-        raise UqsError(
+        raise (UqsUsageError if usage else UqsError)(
             f"{context}: {field!r} is not one of process.csv's columns {list(fields)} - "
             f"a site's own column, such as taskset_no, is declared in {PROCESS_FIELDS_ENV}"
         )

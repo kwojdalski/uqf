@@ -686,6 +686,31 @@
     p:.qt.qetl.io.part[root;2026.01.02;`iodeals];
     .qunit.assertEquals[(count p;asc p`notional);(2;9e6 9e6);"two deals on the 2nd, each restated, none doubled"]};
 
+/ a batch with no time column is partitioned by the manager's partition_column, and the fold follows; so does a remote manager
+.qt.qetl.io.test_a_key_repeated_across_midnight_in_the_partition_column_is_kept_once_per_date:{[t]
+    m:.qetl.io.hdb[.qt.qetl.io.hdb_dir[];`deal_time];
+    b:([] deal_time:2026.01.02D23:59:00.000000000 2026.01.03D00:01:00.000000000; sym:`a`a; id:1 1; px:1 2f);
+    .qunit.assertEquals[count .qetl.io.kept[m;`upsert;b;`id];2;"folded by the manager's partition_column"];
+    .qunit.assertEquals[.qetl.io.folded[m;`iofold;b;`id];0;"nothing folds across the dates"];
+    r:.qetl.io.remote.manager[{x};`uat;`deals];
+    c:update time:deal_time from b;
+    .qunit.assertEquals[(count .qetl.io.kept[r;`upsert;c;`id];.qetl.io.folded[r;`iofold;c;`id]);2 0;"a remote manager folds as its receiver stores"];
+    / attached_backfill.q adds the contract's time_column, as the receiver partitions by it
+    r:r,enlist[`partition_column]!enlist `deal_time;
+    .qunit.assertEquals[(count .qetl.io.kept[r;`upsert;b;`id];.qetl.io.folded[r;`iofold;b;`id]);2 0;"and a deal_time batch with no time column too"]};
+
+/ the fold is per date partition, as the writer keeps one row of a key per date: kept (what a reaction is handed) and the
+/ folded log agree with the two rows stored, where a memory manager still folds the key to one
+.qt.qetl.io.test_a_key_repeated_across_midnight_is_kept_once_per_date_partition:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`time];
+    b:([] time:2026.01.02D23:59:00.000000000 2026.01.03D00:01:00.000000000; sym:`a`a; id:1 1; px:1 2f);
+    o:`on_conflict`row_key`time_column`range_from`range_to!(`upsert;`id;`time;2026.01.02D;2026.01.04D);
+    .qunit.assertEquals[count .qetl.io.kept[m;`upsert;b;`id];2;"a hdb keeps the key once per date"];
+    .qunit.assertEquals[count .qetl.io.kept[.qetl.io.memory;`upsert;b;`id];1;"a manager with no partitions folds it to one"];
+    .qunit.assertEquals[.qetl.io.folded[m;`iofold;b;`id];0;"nothing folds across the dates"];
+    .qunit.assertEquals[.qetl.io.write_keyed[m;`iofold;b;o];2;"and the writer stores both"]};
+
 / #1086: a batch whose keys a date does not hold is appended, not resolved
 / into a rewrite of the whole date - with the same result.
 .qt.qetl.io.test_hdb_upsert_of_new_keys_adds_them_to_the_day:{[t]

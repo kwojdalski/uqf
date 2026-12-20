@@ -266,7 +266,9 @@
     .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"nothing written"];
     system "rm -rf ",wdb,"/2026.01.03";
     r:.qt.qproc.hdbsym.run "-hdb ",root," -wdb ",wdb," -compact -apply";
-    .qunit.assertEquals[((first r)`status;last r);("applied";0);"an empty one is not in the way"]};
+    .qunit.assertEquals[((first r)`status;last r);("applied";0);"an empty one is not in the way"];
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -wdb ",wdb,"_typo -compact -apply";
+    .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"wdb_typo: no such directory"];"a save directory that does not exist refuses, as a typo must not clear the blocker"]};
 
 .qt.qproc.hdbsym.test_a_held_root_is_refused_before_anything_is_scanned:{[t]
     root:.qt.qproc.hdbsym.build[];
@@ -340,6 +342,17 @@
     c:.qt.qproc.hdbsym.run "-hdb ",root;
     .qunit.assertEquals[last c;1;"a missing second domain: exit 1, not a trace"];
     .qunit.assertTrue[.qt.qproc.hdbsym.says[(first c)`problems;"ven is missing: 1 column(s) are enumerated against it"];"the documented problem"]};
+
+/ a domain file no column names any more is still reported, with every entry unused, and a compaction leaves it be
+.qt.qproc.hdbsym.test_a_domain_no_column_uses_is_reported_and_not_compacted:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    r:hsym `$root;
+    (` sv r,`gone) set `a`b`c;
+    c:.qt.qproc.hdbsym.run "-hdb ",root;
+    d:first ds where {x[`domain]~"gone"} each ds:(first c)`domains;
+    .qunit.assertEquals[(d`entries;d`used;d`unused;d`columns);3 0 3 0f;"the domain is reported: three entries, none used"];
+    p:.qt.qproc.hdbsym.run "-hdb ",root," -compact";
+    .qunit.assertTrue[not any {x[`domain]~"gone"} each (first p)`steps;"and it is not planned for compaction"]};
 
 / --- a stopped compaction stops every writer (#3498) ---------------------------------------------------------
 
