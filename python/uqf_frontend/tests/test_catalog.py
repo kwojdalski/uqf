@@ -338,6 +338,25 @@ def test_a_refresh_that_fails_keeps_serving_the_cached_answer_with_backoff():
     assert len(gw.routed) > asked, "asked again once the wait has passed"
 
 
+def test_a_partial_refresh_never_replaces_a_complete_catalog():
+    """A rebuild that finds only some described tables (an rdb mid-restart) must not make the
+    tables it lacks vanish: the complete answer is kept until a complete one comes."""
+    from uqf_frontend.gateway import FAKE_SCHEMA
+
+    now = [0.0]
+    gw = FakeGateway()
+    cat = Catalog(gw, clock=lambda: now[0])
+    first = cat.tables()
+    assert "trades" in first
+    gw._responses[queries.SCHEMA] = [r for r in FAKE_SCHEMA if r["table"] == "position"]
+    now[0] = Catalog.COMPLETE_TTL_SECONDS
+    assert cat.tables() is first, "the complete answer is kept"
+    assert cat.table("trades").name == "trades"
+    gw._responses[queries.SCHEMA] = FAKE_SCHEMA
+    now[0] += Catalog.PARTIAL_RETRY_MAX_SECONDS
+    assert cat.tables() is not first and "trades" in cat.tables(), "and replaced by a complete one"
+
+
 def test_an_unknown_table_is_refused_listing_the_ones_that_are_known():
     cat = _catalog(
         described=[{"table": "trades", "description": "Client fills"}],

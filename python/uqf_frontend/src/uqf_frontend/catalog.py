@@ -315,13 +315,21 @@ class Catalog:
         if self._tables is None or stale or expired:
             from uqf_frontend.errors import FrontendError
 
+            held = (self._tables, self._partial_at, self._partials, dict(self.skipped))
+            was_complete = self._tables is not None and self._partial_at is None
             try:
-                self._tables = self._build()
+                built = self._build()
+                if was_complete and self._partial_at is not None:
+                    raise FrontendError("the refresh came back partial")
+                self._tables = built
             except FrontendError as exc:
                 # an answer we already hold beats an error on every request while the gateway is
-                # down; ask again after a growing wait. With nothing cached, still raise.
-                if self._tables is None:
+                # down, and a complete one is never replaced by a partial one (tables would vanish):
+                # ask again after a growing wait. With nothing cached, still raise.
+                if held[0] is None:
                     raise
+                self._tables, self._partial_at, self._partials = held[0], held[1], held[2]
+                self.skipped = held[3]
                 self._failures += 1
                 wait = min(
                     self.PARTIAL_RETRY_SECONDS * 2 ** (self._failures - 1),
