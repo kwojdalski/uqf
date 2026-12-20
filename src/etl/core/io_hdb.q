@@ -175,8 +175,8 @@
     `write`write_keyed`flush`finish`recover`eod_waiting`days_of`partition_column`holds`stream!(
         {[r;p;t;b] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb;(r;p;t;b)]}[root;partition_column];
         {[r;p;t;b;o] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb_keyed;(r;p;t;b;o)]}[root;partition_column];
-        {[r;u] .qetl.io.locked[r;.qetl.io.flush_hdb;(r;u)]}[root];
-        {[r;x] .qetl.io.locked[r;.qetl.io.finish_hdb;(r;x)]}[root];
+        {[r;u] .qetl.io.stream_refuse[r;"flush"]; .qetl.io.locked[r;.qetl.io.flush_hdb;(r;u)]}[root];
+        {[r;x] .qetl.io.stream_drop r; .qetl.io.locked[r;.qetl.io.finish_hdb;(r;x)]}[root];
         {[r;a;b;c] .qetl.io.locked[r;.qetl.io.recover_hdb;(r;a;b;c)]}[root];
         / which dates end of day has not yet handed over - the plan reads it (#2186)
         .qetl.io.eod_waiting[root];

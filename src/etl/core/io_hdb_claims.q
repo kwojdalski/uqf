@@ -69,8 +69,10 @@
 / exclusive taker that is waiting for the first claim to end KEEPS the root lock while it waits, and a second
 / claim, `locked` or `locked_within` needs that lock to begin: the holder is then waiting on the taker, which
 / waits on the holder, until the shorter of their waits runs out and one is refused. So a writer claims every
-/ resource it needs in one claim, takes no exclusive hold inside one, and calls nothing that does; nothing in
-/ this tree nests today. The sym mutex is the one thing taken inside a claim, because it is a leaf that needs no
+/ resource it needs in one claim, takes no exclusive hold inside one, and calls nothing that does. The one thing
+/ that holds a claim across calls is an open stream (io_hdb_stream.q), and it does not nest either: its publish is a keyed write of
+/ the same table, which claimed_as runs under the stream's claim (stream_covers) instead of taking another, and a writer's flush is
+/ refused, and its finish first aborts the streams, rather than take the root inside one. The sym mutex is the one thing taken inside a claim, because it is a leaf that needs no
 / root lock.
 / .
 / A STOPPED SYM COMPACTION STOPS EVERY WRITER (#3498). `uqs data sym compact --apply` renames side files over live
@@ -311,6 +313,21 @@
     @[system;"rmdir ",.qetl.job.bounded.state.shell_word[(neg 1+count last "/" vs e)_e]," 2>/dev/null";::];
     1b}
 
+/ id -> an open stream's state: root, target, day, claim entry, staged path, rows so far, the largest chunk, the last sym
+/ (io_hdb_stream.q). Here because stream_covers reads it, and a tool that loads only the claims has none open.
+.qetl.io.streams:(`symbol$())!()
+
+/ Is every resource under a table this process has a stream open on, on the root? The stream's claim (`table/*`) covers
+/ them, so claimed_as runs the call under it rather than take a second claim inside the first: the publish of an open
+/ stream is write_keyed, which claims its table.
+/ @param root the HDB root
+/ @param res a resource list
+/ @return 1b when each names a table with an open stream holding a claim
+/ @eg .qetl.io.stream_covers[`:/tmp/uqf_eg_stream;enlist `$"market_data/*"]  ->  0b
+.qetl.io.stream_covers:{[root;res]
+    held:{[r;i] s:first .qetl.io.streams i; $[(r~s`root) and 0<count s`claim; s`target; `]}[root] each key .qetl.io.streams;
+    (0<count held) and all (`$first each "/" vs' string (),res) in held}
+
 / Run f . args holding a write claim on res, giving it up however f ends - waiting up to the writers' wait,
 / .qetl.io.hdb_lock_wait (claimed_within for another). With locks lifted (lift_locks) it runs f at once.
 / @param root the HDB root
@@ -360,6 +377,8 @@
 / @private
 .qetl.io.claimed_as:{[root;res;mode;wait;f;args]
     if[.qetl.io.locks_lifted[]; .qetl.io.claim_check res; .qetl.io.claim_mode_check mode; :f . args];
+    / an open stream of the table holds its claim until its publish: the publish runs under it, never a second claim inside it
+    if[.qetl.io.stream_covers[root;res]; :f . args];
     e:.qetl.io.claim_take_as[root;res;mode;wait;.z.i];
     r:@[{[fa] (1b;(fa 0) . fa 1)};(f;args);{[e] (0b;e)}];
     .qetl.io.claim_give e;
@@ -456,6 +475,20 @@
     if[not mine; '"hdb hold: ",gate," is not held by pid ",string[holder]," on ",string[.z.h],": ",.qetl.job.bounded.state.owner_desc gate];
     .qetl.io.holding,:`$gate;
     gate}
+
+/ The state of a lock or claim owner record as `uqs data locks` names it (scripts/hdb/locks.q): stale (its holder is
+/ gone from this host), live (running here, in this pid space), other-host (another machine's, or another pid space on
+/ this hostname: a pid means nothing here, whatever it looks like), unreadable (no owner record to judge).
+/ @param o the owner record, as read_owner returns it
+/ @return "stale", "live", "other-host" or "unreadable"
+/ @eg .qetl.io.owner_state ()  ->  "unreadable"
+.qetl.io.owner_state:{[o]
+    $[()~o; "unreadable";
+      not all `pid`host in key o; "unreadable";
+      .qetl.job.bounded.state.owner_is_stale o; "stale";
+      not lower[o`host]~lower string .z.h; "other-host";
+      .qetl.job.bounded.state.foreign_pid_space o; "other-host";
+      "live"]}
 
 / The sym file's mutex, beside the root lock.
 / @param root the HDB root, a file symbol

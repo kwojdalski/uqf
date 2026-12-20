@@ -4,7 +4,9 @@
 / the whole date, and finish sorts it. A STREAM is the third way, for a source already read in sorted order:
 / .
 /   open     takes the table's write claim (io_hdb_claims.q: `table/*`, as every writer of it does) and keeps it - the date is
-/            written, and committed, under one claim - and empties the table's staging directory for the date;
+/            written, and committed, under one claim - then, under it, puts right and empties THAT date's staging only. A second
+/            stream of the table in this process shares the claim, and it goes with the last. The stream's publish (write_keyed)
+/            runs under this claim (stream_covers), never a second one;
 /   append   one sym's rows, sorted by the rest of the table's declared sort, enumerated against the HDB's sym file under the sym mutex
 /            (a leaf, taken only around .Q.en) and appended to the staged splay; the caller then drops the chunk;
 /   commit   puts p# on sym and the row numbers on the staged splay (what finish does after its sort, none of the sort: the syms came
@@ -19,8 +21,8 @@
 
 \d .
 
-/ id -> the stream's state: root, target, day, claim entry, staged path, rows so far, the largest chunk, the last sym
-.qetl.io.streams:(`symbol$())!()
+/ (.qetl.io.streams, the open streams' state, is in io_hdb_claims.q: its stream_covers reads it, and tools that load only
+/ the claims do not load this file.)
 .qetl.io.stream_count:0
 
 / The dates committed by a stream and not yet reported finished to the deployment: what flush and finish count, so its on_ready (the HDB reload) is told.
@@ -47,6 +49,18 @@
     `.qetl.io.streamed set delete from .qetl.io.streamed where hdb_root=root, dt<upto;
     n}
 
+/ Refuse an exclusive hold of a root while this process has a stream open on it: the stream holds its table's claim, and taking
+/ the root inside a claim can deadlock against another process's exclusive take that waits for that claim.
+/ @param root the HDB root
+/ @param what the operation, for the message
+/ @return 1b when none is open
+/ @throws error naming the operation when a stream is open on the root
+/ @eg .qetl.io.stream_refuse[`:/tmp/uqf_eg_stream;"flush"]  ->  1b
+.qetl.io.stream_refuse:{[root;what]
+    if[any {[r;i] r~(first .qetl.io.streams i)`root}[root] each key .qetl.io.streams;
+        '"stream: ",what," would take the root inside the claim an open stream holds - commit or abort the stream first"];
+    1b}
+
 / Abort every stream still open on a root - what a run that failed between fetch and publish left.
 / @param root the HDB root
 / @return 1b
@@ -66,16 +80,25 @@
     rule:.qetl.io.sort_rule[target;cols .qetl.plant.shape target];
     if[not (first key rule)=`sym; '"stream: ",string[target]," is not sorted by sym first, so it cannot be written a sym at a time"];
     if[any not null 1_value rule; '"stream: ",string[target],"'s declared sort puts an attribute beyond sym's p# on a column: it needs a whole-partition sort"];
-    .qetl.io.restore_retired[root;target];
     / a stream of this date that was never committed (its publish failed) is replaced
     if[not null o:.qetl.io.stream_for[root;target;day]; .qetl.io.stream_abort o];
-    e:$[.qetl.io.locks_lifted[]; ""; .qetl.io.claim_take[root;enlist `$string[target],"/*";.qetl.io.lock_wait[];.z.i]];
+    / the claim FIRST: staging is touched only under it. A stream of another date of this table, open in this process, shares its claim.
+    mate:.qetl.io.stream_mate[root;target];
+    e:$[count mate; mate; .qetl.io.locks_lifted[]; ""; .qetl.io.claim_take[root;enlist `$string[target],"/*";.qetl.io.lock_wait[];.z.i]];
     p:.qetl.io.staged[root;`new;day;target];
-    r:.[{[p] .qetl.io.sh["rm -rf";p]; .qetl.io.sh["mkdir -p";p]; 1b};enlist p;{[e] e}];
-    if[not 1b~r; .qetl.io.claim_give e; 'r];
+    / only this date's staging is put right: another date's belongs to a writer that may be mid-swap
+    r:.[{[root;target;day;p] .qetl.io.restore_retired_day[root;target;day]; .qetl.io.sh["rm -rf";p]; .qetl.io.sh["mkdir -p";p]; 1b};(root;target;day;p);{[e] e}];
+    if[not 1b~r; if[0=count mate; .qetl.io.claim_give e]; 'r];
     id:`$"stream",string .qetl.io.stream_count+:1;
     .qetl.io.streams[id]:enlist `root`target`day`claim`path`rows`largest`last`rule!(root;target;day;e;p;0;0;`;rule);
     id}
+
+/ Private: the claim entry another open stream of this root and table holds, "" when none - a second stream of the
+/ table shares it, so the process takes one claim per table, never a second inside the first (io_hdb_claims.q, THE PROTOCOL).
+/ @private
+.qetl.io.stream_mate:{[root;target]
+    es:{[r;t;i] s:first .qetl.io.streams i; $[(r~s`root) and t=s`target; s`claim; ""]}[root;target] each key .qetl.io.streams;
+    first (es where 0<count each es),enlist ""}
 
 / The state of a stream, or a refusal.
 / @private
@@ -142,8 +165,9 @@
 / @private
 .qetl.io.stream_close:{[id]
     s:first .qetl.io.streams id;
-    .qetl.io.claim_give s`claim;
     .qetl.io.streams:id _ .qetl.io.streams;
+    / a claim another open stream shares stays until the last of them goes
+    if[0=count .qetl.io.stream_mate[s`root;s`target]; .qetl.io.claim_give s`claim];
     1b}
 
 / The rows of a date the table already holds for ONE sym, of the partitions in `spare` - what a rebuild carries over. Plain symbols.

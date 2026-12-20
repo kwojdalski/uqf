@@ -224,6 +224,17 @@
     / unscoped writer does, so a compression of another table does not hold it off. The deadline is checked again
     / once the claim is held (#2331): a write can wait for it up to .qetl.io.hdb_lock_wait, and one that got it
     / after the fence began would otherwise still write.
+    / The stream is fenced as a write is: at open (deadline, date bound, partition), again once its claim is held, and at
+    / commit, the swap that publishes the date.
+    m[`stream]:m[`stream],`open`commit!(
+        {[r;b;st;t;d]
+            .qetl.io.scoped_fence[b;t];
+            if[d>b`max_date; '"hdb_scoped: ",string[t]," would write ",string[d]," into ",string[b`destination],", whose completed history ends ",string[b`max_date]," - later dates belong to the native writers and end of day"];
+            .qetl.io.scoped_require_partitions[r;b`native;t;b`destination;enlist d];
+            id:(st`open)[t;d];
+            .[.qetl.io.scoped_fence;(b;t);{[id;e] .qetl.io.stream_abort id; 'e}[id]];
+            id}[root;bounds;m`stream];
+        {[b;st;id] .qetl.io.scoped_fence[b;.qetl.io.stream_of[id]`target]; (st`commit) id}[bounds;m`stream]);
     m,`write`write_keyed!(
         {[r;b;pc;t;rows]
             .qetl.io.scoped_check[b;pc;t;rows;0Np];

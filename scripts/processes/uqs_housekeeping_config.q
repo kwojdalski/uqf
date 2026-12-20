@@ -22,8 +22,10 @@
 / housekeeping names none. It connects when it reloads (.qtorq.hk.connect) -
 / hdbcompress's run and `uqs data compress`'s reload (.qtorq.hk.reload) -
 / not at startup: no handle held to an HDB all day for a rule that runs once.
-/ `hdb is .qtorq.hdb_type, written out: torq_pipeline.q defines that after this loads.
-.servers.CONNECTIONS:distinct @[value;`.servers.CONNECTIONS;`symbol$()],`hdb;
+/ The gateways too, to tell them `reloadend` after the reload (.qtorq.reload_hdb).
+/ `hdb`gateway are .qtorq.hdb_type and .qtorq.gateway_type, written out: torq_pipeline.q
+/ defines them after this loads.
+.servers.CONNECTIONS:distinct @[value;`.servers.CONNECTIONS;`symbol$()],`hdb`gateway;
 
 / Register and open the HDBs named above. TorQ makes no connection at startup
 / unless asked (.servers.STARTUP), so each reload asks first; one it cannot

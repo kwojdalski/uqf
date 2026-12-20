@@ -728,7 +728,7 @@
 
 
 / Release everything the worker holds, its stop file too whatever the end (#2930). release_lock
-/ removes the lock whoever holds it, so call this only from a worker that took it (#2319).
+/ removes only this process's own lock (#3106), so a worker that never took it leaves another's in place (#2319).
 .qetl.job.bounded.cleanup:{[worker]
     h:.qetl.job.bounded.read_state[worker;`handle];
     / The transport's `close`: hclose, the ODBC close, or for a local source's

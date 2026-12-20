@@ -96,3 +96,61 @@
     .qunit.assertEquals[count .qetl.io.stream_spared[id2;`venue;enlist `b;`AAA];2;"two rows of AAA's source b"];
     .qunit.assertEquals[distinct (.qetl.io.stream_spared[id2;`venue;enlist `b;`AAA])`venue;enlist `b;"only the spared partition"];
     .qetl.io.stream_abort id2};
+
+/ f . x under a shorter claim wait, restored after.
+.qt.qetl.io.stream.briefly:{[f;x]
+    was:.qetl.io.hdb_lock_wait;
+    .qetl.io.hdb_lock_wait:0D00:00:00.3;
+    r:.[f;x;{[was;e] .qetl.io.hdb_lock_wait:was; 'e}[was]];
+    .qetl.io.hdb_lock_wait:was;
+    r}
+
+/ #1: the claim comes before any staging is touched. Another live holder of the table is mid-swap (its new copy staged, the
+/ live date retired to old): a stream refused its claim must leave both as they were.
+.qt.qetl.io.stream.test_an_open_refused_its_claim_touches_no_staging:{[t]
+    r:.qt.qetl.io.stream.root; d:.qt.qetl.io.stream.day;
+    .qetl.io.claim_record[.qetl.io.hdb_claims r;enlist `$"market_data/*";`write;"c";.qt.qetl.io.stream.other[]];
+    nw:.qetl.io.staged[r;`new;d;`market_data]; od:.qetl.io.staged[r;`old;d;`market_data];
+    system"mkdir -p ",nw," ",od;
+    (hsym `$nw,"/x") set til 5;
+    (hsym `$od,"/x") set til 3;
+    .qunit.assertThrows[.qt.qetl.io.stream.briefly[{[r;d] .qetl.io.stream_open[r;`market_data;d]};];(r;d);"*could not claim*";"the table is held"];
+    .qunit.assertEquals[get hsym `$nw,"/x";til 5;"the holder's new copy is still staged"];
+    .qunit.assertEquals[get hsym `$od,"/x";til 3;"and the retired date is still in old"]};
+
+/ #12: a stream sweeps only its own date's staging, and a second stream of the table shares the first's claim, which goes with the last
+.qt.qetl.io.stream.test_a_second_stream_of_the_table_leaves_the_first_ones_staging:{[t]
+    r:.qt.qetl.io.stream.root; d:.qt.qetl.io.stream.day;
+    a:.qetl.io.stream_open[r;`market_data;d];
+    .qetl.io.stream_append[a;.qt.qetl.io.stream.chunk[`AAA;2]];
+    b:.qetl.io.stream_open[r;`market_data;d+1];
+    .qunit.assertTrue[not ()~key hsym `$.qetl.io.staged[r;`new;d;`market_data];"the first date's staging is still there"];
+    .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;1;"one claim for the table, not one inside another"];
+    .qunit.assertEquals[.qetl.io.stream_commit a;4;"the first still commits"];
+    .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;1;"the claim stays while the second is open"];
+    .qetl.io.stream_abort b;
+    .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and goes with the last"]};
+
+/ #2: the publish of an open stream (write_keyed) commits under the stream's own claim. An exclusive taker waiting for the claim
+/ holds the root lock; a second claim inside the first would wait for that lock, which waits for the first.
+.qt.qetl.io.stream.test_the_publish_of_an_open_stream_takes_no_second_claim:{[t]
+    r:.qt.qetl.io.stream.root; d:.qt.qetl.io.stream.day;
+    m:.qetl.io.hdb[r;`time];
+    id:(m[`stream;`open])[`market_data;d];
+    (m[`stream;`append])[id;.qt.qetl.io.stream.chunk[`AAA;2]];
+    g:.qetl.io.hdb_lock r;
+    .qetl.job.bounded.state.take_lock_file[g;0D;.qt.qetl.io.stream.other[]];
+    n:@[.qt.qetl.io.stream.briefly[{[m;d] (m`write_keyed)[`market_data;1#.qt.qetl.io.stream.book[`AAA;`a;1];`on_conflict`row_key`range_from`range_to!(`replace;`sym`time;d+0D;d+1D)]};];(m;d);{[e] e}];
+    .qetl.job.bounded.state.rm_lock g;
+    .qunit.assertEquals[n;4;"committed while the root lock was another's: ",-3!n];
+    .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and the stream's claim is given up once"]};
+
+/ flush takes the root exclusively: refused while a stream holds a claim (taking the root inside it can deadlock); finish aborts the stream first
+.qt.qetl.io.stream.test_flush_and_finish_do_not_take_the_root_inside_a_stream_s_claim:{[t]
+    r:.qt.qetl.io.stream.root; d:.qt.qetl.io.stream.day;
+    m:.qetl.io.hdb[r;`time];
+    id:(m[`stream;`open])[`market_data;d];
+    .qunit.assertThrows[m`flush;0Wp;"*flush would take the root inside the claim an open stream holds*";"flush"];
+    (m`finish) 0;
+    .qunit.assertEquals[count .qetl.io.streams;0;"finish aborted the stream"];
+    .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and gave its claim up before it took the root"]};
