@@ -119,7 +119,7 @@ def world(monkeypatch):
                      ("types", ["p", "s", "f"]),
                      ("subscribers", [{"handle": 7, "who": "rdb1", "capable": True}])):  # fmt: skip
         monkeypatch.setattr(Ipc, key, val)
-    att = SimpleNamespace(name="prod", live_schema=True)
+    att = SimpleNamespace(name="prod", live_schema=True, tables=())
     obs = SimpleNamespace(
         tickerplant=proc("stp1", "tickerplant", 1),
         consumers=[proc("rdb1", "rdb", 2), proc("wdb1", "wdb", 3)],
@@ -279,3 +279,16 @@ def test_holder_stats_use_each_processs_own_limit_or_its_hosts_memory(world):
     got = {s["process"]: s for s in plant.holder_stats("quote")}
     assert set(got) == {"rdb1", "wdb1"}  # the stp and non-holders are not asked
     assert got["rdb1"]["free"] == 10**10 - 2 * 10**6  # the host's memory less its processes' use
+
+
+def test_an_attachment_that_records_the_table_is_warned_it_will_drift(world, monkeypatch):
+    spec = SimpleNamespace(name="quote", columns=(("time", "p"), ("sym", "s"), ("px", "f")))
+    monkeypatch.setattr(
+        apply_attached.attach_config,
+        "load",
+        lambda n: SimpleNamespace(name=n, live_schema=True, tables=(spec,)),
+    )
+    r = run("--experimental", "--column", "venue:s", *OVERRIDE)
+    assert r.exit_code == 0, r.output
+    assert "attachment prod records quote with 3 column(s)" in r.output
+    assert "report quote as drifted" in r.output

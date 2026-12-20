@@ -111,6 +111,17 @@ def prepare(
         require_capable=True,
     )
     p.refusals += clash
+    spec = next((t for t in att.tables if t.name == table), None)
+    if spec is not None and p.added:
+        # attach/schema.py compares a table exactly, so verify and drift report the new column as
+        # a difference, and the attachment's own job keeps publishing the old shape: padded by the
+        # plant today, refused tomorrow
+        p.warnings.append(
+            f"attachment {name} records {table} with {len(spec.columns)} column(s): until it is "
+            "planned again with the new column, its job publishes the old shape (padded today, "
+            f"refused after the day rolls) and `uqs job attachment` checks report {table} as "
+            "drifted"
+        )
     fill, readers = _no_fill, []
     if p.added and not p.refusals:
         try:
