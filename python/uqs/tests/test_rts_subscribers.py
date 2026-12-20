@@ -75,3 +75,16 @@ def test_the_first_subscribable_table_is_catalogued_and_has_a_policy():
     assert "crypto_markout" in policies
     catalog = (REPO / "scripts" / "processes" / "uqs_catalog.q").read_text()
     assert ".qcat.describe[`crypto_markout]" in catalog or "describe[`crypto_markout]" in catalog
+
+
+def test_a_bom_and_a_blank_row_are_read_past_and_a_user_without_a_password_is_refused(tmp_path):
+    """hunt1220 configedit #3/#4: a BOM was a bare KeyError on every bootstrap, and a user
+    with no password cell became the login `eve:None`."""
+    paths = replace(stack_paths.paths_for_root(REPO, "crypto"), scripts_dir=tmp_path)
+    users = tmp_path / "torqconfig" / "permissions" / "subscriber_users.csv"
+    users.parent.mkdir(parents=True)
+    users.write_text("﻿user,password\n rts , rts \n   \n")
+    assert gateway_access.subscriber_access_lines(paths)[-1] == "rts:rts"
+    users.write_text("user,password\nrts,rts\neve\n")
+    with pytest.raises(stack_paths.UqsError, match="subscriber_users.csv line 3: a user needs"):
+        gateway_access.subscriber_access_lines(paths)

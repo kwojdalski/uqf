@@ -52,8 +52,20 @@ def _users(paths: UqsPaths, name: str) -> list[dict[str, str]]:
     users = paths.scripts_dir / "torqconfig" / "permissions" / name
     if not users.is_file():
         return []
-    with users.open(newline="") as f:
-        return list(csv.DictReader(f))
+    # utf-8-sig: a hand-saved BOM glued to `user` broke every bootstrap (hunt1220 configedit #4)
+    with users.open(newline="", encoding="utf-8-sig") as f:
+        rows = list(csv.reader(f))
+    out = []
+    header = [cell.strip() for cell in rows[0]] if rows else []
+    for line, row in enumerate(rows[1:], start=2):
+        cells = dict(zip(header, (cell.strip() for cell in row), strict=False))
+        if not any(cells.values()):
+            continue
+        if not cells.get("user") or not cells.get("password"):
+            # csv.DictReader made a missing password the login `user:None` (hunt1220 configedit #3)
+            raise UqsError(f"{users} line {line}: a user needs a name and a password")
+        out.append(cells)
+    return out
 
 
 def gateway_users(paths: UqsPaths) -> list[dict[str, str]]:
