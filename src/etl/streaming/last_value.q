@@ -73,21 +73,46 @@
     / a book's own mid, or each venue's newest top - a withdrawn side
     / included, so it stops counting - then the best across live venues
     t:.qf.mkt.own_book_mids batch;
-    c:.qf.mkt.newer_venue_tops[tob;.qf.mkt.venue_tops batch];
-    tob:tob upsert c;
-    syms:distinct c`sym;
-    at:0!select time:max time by sym from tob where sym in syms;
-    best:.qf.mkt.best_across_venues[0!tob;at;.qpipe.job.last_value.reference_max_age];
+    / a crossed consolidation at the batch's last instant drops only itself: the newest valid one before it stands, as it
+    / would had the plant cut the batch there, so the price held does not depend on the batch cuts. Only a sym whose
+    / newest consolidation is crossed is stepped back, an instant at a time, through its own updates
+    vt:.qf.mkt.venue_tops batch;
     mk:exec last market by sym from batch;
-    venues:select from ([] sym:at`sym; market:mk at`sym; venue:`venues; source_time:at`time;
-        bid:best`bid; ask:best`ask; mid:best`mid) where not null mid;
-    t:t,venues;
+    r:.qpipe.job.last_value.consolidated[mk;tob;vt];
+    tob:r 0;
+    v:r 1;
+    back:{[mk;tob0;vt;s]
+        rs:select from vt where sym=s;
+        ts:desc distinct rs`time;
+        k:1;
+        while[k<count ts;
+            / k, not i: inside a select, i is the row index
+            at:ts k;
+            c:(.qpipe.job.last_value.consolidated[mk;tob0;select from rs where time<=at]) 1;
+            c:c where c[`bid]<=c`ask;
+            if[count c; :c];
+            k+:1];
+        ()}[mk;r 2;vt] each exec sym from v where bid>ask;
+    t:t,v,raze back where 0<count each back;
     crossed:t[`bid]>t`ask;
     if[any crossed;
         .qetl.log.ch.warn[`transform;"crossed prices dropped - a best bid above the best ask is not a current price";(enlist[`job]!enlist `last_value),`syms`rows!(distinct t[`sym] where crossed;"j"$sum crossed)];
         t:t where not crossed];
     t:.qf.mkt.newer_by_sym[exec sym!source_time from 0!state;t];
     `state`tob`changed!(state upsert t;tob;cols[.qpipe.job.last_value.last_value]#t)}
+
+/ Private: the venue tops applied to the held ones, and each touched sym's consolidated top as of its newest venue time.
+/ @param mk sym -> market
+/ @param tob each venue's newest top, keyed by sym and venue
+/ @param vt venue tops, as .qf.mkt.venue_tops gives them
+/ @return (the new tob; the consolidated rows, last_value's columns less time; the tob given)
+/ @private
+.qpipe.job.last_value.consolidated:{[mk;tob;vt]
+    c:.qf.mkt.newer_venue_tops[tob;vt];
+    n:tob upsert c;
+    at:0!select time:max time by sym from n where sym in distinct c`sym;
+    best:.qf.mkt.best_across_venues[0!n;at;.qpipe.job.last_value.reference_max_age];
+    (n;select from ([] sym:at`sym; market:mk at`sym; venue:`venues; source_time:at`time; bid:best`bid; ask:best`ask; mid:best`mid) where not null mid;tob)}
 
 / Each crypto venue's newest top of book: what a crypto sym's reference is
 / priced from. Rebuilt by replay after a restart.

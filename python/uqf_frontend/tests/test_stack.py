@@ -17,6 +17,7 @@ from uqf_frontend import procfile, stack
 from uqf_frontend.config import Settings
 from uqf_frontend.stack import DEFAULT_BASE_PORT, GATEWAY_PORT_OFFSET, Process, StackFacts
 from uqs import paths as stack_paths
+from uqs.stack import runs
 
 HEADER = "host,port,proctype,procname,U,localtime,g,T,w,load,startwithall,extras,qcmd"
 
@@ -181,9 +182,9 @@ def test_a_setting_is_read_back_unquoted_as_bash_would_read_it(tmp_path):
     weird = "/data/st$HOME 'a' `x`"
     setenv = tmp_path / "setenv.sh"
     setenv.write_text(f"export UQF_STATUS_DIR={shlex.quote(weird)}\nexport QCMD=q\n")
-    assert stack.generated_setting(setenv, "UQF_STATUS_DIR") == weird
-    assert stack.generated_setting(setenv, "QCMD") == "q"
-    assert stack.generated_setting(setenv, "ABSENT") is None
+    assert runs.setenv_value(setenv, "UQF_STATUS_DIR") == weird
+    assert runs.setenv_value(setenv, "QCMD") == "q"
+    assert runs.setenv_value(setenv, "ABSENT") is None
 
 
 # ------------------------------------------- facts as current as their files (#2027)

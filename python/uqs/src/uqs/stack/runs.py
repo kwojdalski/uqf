@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import subprocess
 import tempfile
 from datetime import UTC, datetime, timedelta
@@ -85,6 +86,32 @@ def status_dir(paths: UqsPaths, env: dict[str, str] | None = None) -> Path:
     source = os.environ if env is None else env
     given = source.get("UQF_STATUS_DIR")
     return Path(given).absolute() if given else paths.torqdata / "status"
+
+
+def recorded_status_dir(paths: UqsPaths) -> Path:
+    """The status directory the stack's workers were started with, as its last
+    bootstrap recorded it in setenv.sh (#2038) - not whatever this shell's
+    `$UQF_STATUS_DIR` says - else `status_dir`'s rule, before the first one.
+    For reading what a running stack wrote: `uqs status`, the frontend."""
+    recorded = setenv_value(paths.generated_setenv, "UQF_STATUS_DIR")
+    return Path(recorded) if recorded else status_dir(paths)
+
+
+def setenv_value(setenv: Path, name: str) -> str | None:
+    """Variable `name` as the last bootstrap wrote it into setenv.sh - one
+    `export NAME=<shell-quoted value>` line each (#2394) - or None before one
+    has, or without it."""
+    if not setenv.is_file():
+        return None
+    line = re.compile(rf"^export {re.escape(name)}=(.*?)\s*$", re.MULTILINE)
+    match = line.search(setenv.read_text())
+    if not match:
+        return None
+    try:
+        words = shlex.split(match.group(1))
+    except ValueError:
+        return None
+    return words[0] if len(words) == 1 else None
 
 
 def to_q_timestamp(moment: datetime) -> str:

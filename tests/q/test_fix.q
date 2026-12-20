@@ -134,8 +134,16 @@
 
 .qt.qetl.fix.test_every_exec_type_status_and_side_maps_to_the_plants_words:{[t]
     d:.qetl.fix.dialect.get `fix;
-    .qunit.assertEquals[asc value d`exec_types;asc `new`partial_fill`fill`canceled`replaced`rejected`expired`pending_new`pending_cancel`trade;"the ten exec types of the plant's contract"];
+    .qunit.assertEquals[asc key d`exec_types;asc `$'"0123456789ABCDEFGHI";"every FIX 4.4 ExecType, and 4.2's 1 and 2"];
+    .qunit.assertEquals[asc key d`statuses;asc `$'"0123456789ABCDE";"every FIX 4.4 OrdStatus"];
     .qunit.assertEquals[asc value d`sides;-1 1j;"sides are +1 and -1"]};
+
+.qt.qetl.fix.test_a_fill_during_a_pending_replace_and_a_bust_decode:{[t]
+    sch:`exec_type`ord_status!"ss";
+    m:{[x;o] .qetl.fix.build["|";"FIX.4.4";35 17 11 37 54 150 39 55 60;("8";"E1";"C1";"V1";"1";x;o;"BTC";"20261009-10:00:00")]};
+    .qunit.assertEquals[.qetl.fix.row[`fix;sch;m["F";"E"]];(`trade;`pending_replace);"150=F 39=E is a fill, not a bad value"];
+    .qunit.assertEquals[.qetl.fix.row[`fix;sch;m["H";"1"]];(`trade_cancel;`partially_filled);"150=H is a bust"];
+    .qunit.assertEquals[.qetl.fix.row[`fix;sch;m["3";"3"]];(`done_for_day;`done_for_day);"done for day"]};
 
 .qt.qetl.fix.test_a_second_dialect_is_a_declaration_not_code:{[t]
     base:.qetl.fix.dialect.get `fix;

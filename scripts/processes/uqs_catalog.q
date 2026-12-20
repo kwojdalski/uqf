@@ -262,7 +262,7 @@ surface:{[]
 .qcat.unbounded[`vol_fit]:
     "a row per sym, venue and fitted model per day: a few models times the keys, not the books";
 .qcat.describe[`order_events]:
-    "One FIX ExecutionReport of an order's drop copy - an acknowledgement, a fill, a cancel, a replace or a reject - as the venue reported it, decoded by dropcopy_decoder1 through the venue's declared tag map. exec_type and ord_status are words (new, partial_fill, fill, canceled, replaced, rejected, expired, pending_new, pending_cancel, trade), side is +1/-1, parent_id links a child order to its parent, exec_id of a fill is the id crypto_trades.fill_id holds. A tag the message did not carry is null, never a default. topic, partition and offset name the record it came from: the offsets of a topic run without a gap, so a jump is a lost message";
+    "One FIX ExecutionReport of an order's drop copy - an acknowledgement, a fill, a cancel, a replace or a reject - as the venue reported it, decoded by dropcopy_decoder1 through the venue's declared tag map. exec_type and ord_status are words (new, partial_fill, fill, canceled, replaced, rejected, expired, pending_new, pending_cancel, trade, and FIX 4.4's others such as trade_cancel and trade_correct), side is +1/-1, parent_id links a child order to its parent, exec_id of a fill is the id crypto_trades.fill_id holds. A tag the message did not carry is null, never a default. topic, partition and offset name the record it came from: the offsets of a topic run without a gap, so a jump is a lost message";
 .qcat.unbounded[`order_events]:
     "a row per execution report: the reports of the crypto child orders of a day, tens of thousands at the busiest, narrow rows, and the table is partitioned by date";
 .qcat.describe[`order_lifecycle]:

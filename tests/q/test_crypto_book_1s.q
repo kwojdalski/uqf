@@ -162,3 +162,13 @@
 .qt.qpipe.job.crypto_book_1s.test_the_live_example_runs_through_the_published_shape:{[t]
     out:.qetl.transform.apply[`crypto_book_1s;first[(.qetl.transform.def[`crypto_book_1s])`examples]`inputs];
     .qunit.assertEquals[0#out;.qetl.plant.published `crypto_book_1s;"the transform's output is the plant table, minus time"]};
+
+/ A ragged update is no book: the snapshot is the latest well-formed one, so live publishes what the twin's check accepts (hunt 1220 bars #3).
+.qt.qpipe.job.crypto_book_1s.test_a_ragged_update_is_skipped_by_the_shared_pick:{[t]
+    t0:2026.10.09D10:00:05;
+    x:([] source_time:t0+0D00:00:00.05 0D00:00:00.1; venue:`a`a; sym:`BTC`BTC;
+        bid_prices:(62000 61999f;62001 62000f); bid_sizes:(1 1f;enlist 1f); ask_prices:2#enlist 62002 62003f; ask_sizes:2#enlist 1 1f; bar_start:2#t0);
+    r:.qpipe.transform.crypto_book_1s.snapshots x;
+    .qunit.assertEquals[(count r;first r`bid_prices);(1;62000 61999f);"the earlier, well-formed update is the snapshot"];
+    tw:.qpipe.job.hdb_crypto_book_backfill.snapshots delete bar_start from x;
+    .qunit.assertEquals[count .qpipe.job.hdb_crypto_book_backfill.quality_check tw;0;"and the twin's check passes it"]};

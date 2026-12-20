@@ -460,6 +460,21 @@
     .qunit.assertEquals[(n;(.qt.qetl.job.stream.bars.published[])`bar_start);(1;enlist 2026.10.09D20:59:00);"only the window before the roll"];
     .qunit.assertEquals[(.qt.qetl.job.stream.bars.ns[nm;`pending])`bar_start;enlist 2026.10.09D21:00:00;"the new plant day's window stays open"]};
 
+/ A roll hook that throws at end of day (the plant's handle lost at the roll) falls back on the last roll it reported,
+/ moved to this day, not UTC midnight: on a 21:00 UTC plant midnight closed the next three hours as late (hunt 1220 bars #1).
+.qt.qetl.job.stream.bars.test_end_of_day_with_a_failing_roll_hook_cuts_at_the_last_known_roll:{[t]
+    nm:.qt.qetl.job.stream.bars.job`bt_lost_roll;
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[] '"the plant handle is closed"};
+    .qetl.job.stream.rolling.known_roll[nm]:2026.10.08D21:00:00;
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[2026.10.09D20:59:30;`EURUSD;1f;1.1]];
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[2026.10.09D21:00:05;`EURUSD;2f;1.2]];
+    `.qt.qetl.job.stream.bars.clock set 2026.10.09D21:00:06;
+    n:.qt.qetl.job.stream.bars.ns[nm;`on_endofday][.qt.qetl.job.stream.bars.d1];
+    .qetl.job.stream.rolling.roll_hooks:(enlist nm) _ .qetl.job.stream.rolling.roll_hooks;
+    .qetl.job.stream.rolling.known_roll:(enlist nm) _ .qetl.job.stream.rolling.known_roll;
+    .qunit.assertEquals[(n;.qt.qetl.job.stream.bars.ns[nm;`closed_before]);(1;2026.10.09D21:00:00);"cut at the day's roll, a day after the one last reported"];
+    .qunit.assertEquals[(.qt.qetl.job.stream.bars.ns[nm;`pending])`bar_start;enlist 2026.10.09D21:00:00;"the new plant day's window stays open"]};
+
 / #3383: the TorQ plant opens the new day's logs a timer tick and its end of day after the roll. Taken as the roll, that
 / instant became closed_before (#3337) and every row of the new day's first window - bar_start the roll itself - was
 / dropped as late. The plant's roll is the boundary, so the window stays open and is published.

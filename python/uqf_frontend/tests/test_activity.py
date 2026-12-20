@@ -18,6 +18,7 @@ import datetime as dt
 import sqlite3
 import typing
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -41,6 +42,7 @@ from uqf_frontend.models.activity import (
     BrowserKind,
     SessionLevel,
 )
+from uqf_frontend.settings_admin import apply_live
 from uqs import activity_log
 from uqs.activity_log import Query
 
@@ -680,6 +682,24 @@ def test_retention_is_applied_at_startup(tmp_path):
         store.add(source="browser", kind="select", action="desk.table")
     store.close()
     assert ActivityStore(path, bounds=_uniform(30, 3)).count() == 3
+
+
+def test_a_quiet_store_keeps_its_retention_and_a_lowered_one_applies_at_once(tmp_path):
+    """Retention ran only every PRUNE_EVERY inserts or at a restart: on a
+    quiet server old rows were listed for ever, and lowering the retention
+    in Settings removed nothing (frontend2 #5)."""
+    clock = _Clock(dt.datetime(2026, 1, 1, tzinfo=dt.UTC))
+    store = ActivityStore(tmp_path / "a.sqlite3", bounds=_uniform(30, 100), clock=clock)
+    store.add(source="browser", kind="navigate", action="view.open")
+    clock.at += dt.timedelta(days=31)
+    assert store.query(Query()) == [], "read past the retention, nothing written since"
+    store.add(source="browser", kind="navigate", action="view.close")
+    clock.at += dt.timedelta(days=2)
+    apply_live(
+        SimpleNamespace(state=SimpleNamespace(activity=store)),
+        Settings(activity_retention_days=1, activity_interactions_retention_days=1),
+    )
+    assert store.count() == 0
 
 
 # ------------------------------------------------------- the audit cannot be erased (#2019)

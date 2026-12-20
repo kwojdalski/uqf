@@ -2,6 +2,51 @@
 
 Daily stable snapshots of this repository. Newest first.
 
+## stable/2026-12-20
+
+Three days of bug hunting and fixing: about 700 verified defects were found
+across the tree, and the fixes land here in 40 PRs, each fix with a regression
+test and a regression review of the fix itself. The PeachQ pin moves to
+v0.94.20261216.
+
+**Security.** The gateway refuses string queries that could run arbitrary q
+(#3641); the attached receiver refuses HTTP and websocket requests; outside
+subscriber logins on sctp1 may only subscribe (string subscriptions are judged
+by their parse tree); access lists are written 0600 and the demo subscriber
+login is kept out of releases; deploy refuses a release id that could leave its
+directory (#3648, #3642).
+
+**Data integrity (q, `src/etl/`, `scripts/`).** Kafka never commits past records
+it did not read, and handles recreated partitions and redelivered tails (#3659);
+the gateway reads only the window a policy approved and caps reads in time order
+(#3658); markout twins take a fill's last delivery before windowing; carry
+recovery after a missed end of day no longer applies a fill twice; end of day
+waits out a compaction journal instead of filing a day under the wrong date
+(#3660); rebuilds work on a real HDB, apply the publish check and rebuild
+`book_levels`; compare sees infinities and HDB-only tables (#3662); FIX 4.4
+order states and a much faster order lifecycle (#3670).
+
+**uqs CLI and MCP (`python/uqs`).** Exit codes, `--dry-run` and `--json` hold on
+every path; runtime- and target-scoped commands agree; wait options are capped
+while spans are not; the MCP server reads env files fresh, bounds child output
+and refuses commands that answer for themselves (#3666); config set/unset, cron,
+presets and target edits keep what they do not change (#3627-#3629, #3650,
+#3652, #3656).
+
+**Deploy.** Ignored files no longer ship in wheels, the seeded HDB is writable,
+`secrets.env` is read as data, adopt rolls back a failed move, monitor checks
+run (#3661).
+
+**Frontend (`python/uqf_frontend`, `web/`).** Target registry changes are picked
+up, helper requests go on stdin, config push/restore clean up after themselves,
+activity retention runs, and the browser respects write permissions (#3665,
+#3667, #3645, #3637).
+
+**Tooling.** The `-> throws` examples gate fails a misspelled function; push
+hooks, CI scoping and master-red ordering fixes (#3647, #3640).
+
+656 files changed, 13652 insertions(+), 5645 deletions(-)
+
 ## stable/2026-12-17
 
 A bug-hunt day: 182 verified defects were found across the tree, and most of
