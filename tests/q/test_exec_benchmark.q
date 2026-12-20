@@ -41,6 +41,9 @@
     .qunit.assertEquals[count .qpipe.transform.exec_benchmark.trade_rows[.qt.qpipe.transform.exec_benchmark.prints[];receipt];0;"a book on the receipt clock is not the venue's: nothing is judged"];
     one_sided:update bid:0n from b;
     .qunit.assertEquals[count .qpipe.transform.exec_benchmark.book_of one_sided;0;"a book with no bid is no mid"];
+    / hunt 1220 execbench #1: an infinite side passed bid>0f and published an infinite mid
+    .qunit.assertEquals[count .qpipe.transform.exec_benchmark.book_of update ask:0w from b;0;"a book with an infinite ask is no mid"];
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.keep update bid:0w from b;(count b)#0b;"and the live job does not keep it"];
     .qunit.assertEquals[(.qpipe.transform.exec_benchmark.book_of b)`time;b`source_time;"the rest are kept by time"]};
 
 .qt.qpipe.transform.exec_benchmark.test_a_fill_with_a_parent_is_a_parent_row_judged_at_each_benchmarks_own_level:{[t]
@@ -170,3 +173,24 @@
     p:batch[1000;500];
     .qunit.assertEquals[(.Q.w[]`syms)-s0;0;"500 new parents intern no symbol"];
     .qunit.assertEquals[(distinct p[`t]`level;first p[`t]`parent_id;first p[`parents]`parent_id);(enlist `parent;"q3430parent1000";"q3430parent1000");"each fill is a parent row, its parent id a string"]};
+
+/ hunt 1220 execbench #3: an amended parent (two rows of one parent_id) is its last row, and a child on the other side from its parent is
+/ judged as a fill - neither aborts the whole window, as the library's refusals did
+.qt.qpipe.transform.exec_benchmark.test_an_amended_parent_or_a_child_of_the_other_side_does_not_abort_the_window:{[t]
+    f:.qpipe.source.hdb_exec_benchmark_fills.fixture[];
+    po:f`parent_orders;
+    rows:{[f;po] .qpipe.transform.exec_benchmark.fill_rows[f`executions;f`market_data;f`fill_orders;po]}[f];
+    good:rows po;
+    amended:rows po,update end_time:end_time+0D00:00:05 from po;
+    .qunit.assertEquals[count amended;count good;"an amended parent judges every fill"];
+    .qunit.assertEquals[exec val from amended where benchmark=`end_mid;exec val from (rows update end_time:end_time+0D00:00:05 from po) where benchmark=`end_mid;"by its last row"];
+    other:rows update side:-1 from po;
+    .qunit.assertTrue[0<count other;"a window with a child on the other side is still judged"];
+    .qunit.assertEquals[exec distinct level from other;enlist `fill;"its children as fills"]};
+
+/ hunt 1220 execbench #9: a redelivered fill_orders row (a corrected placed_time) is the one used
+.qt.qpipe.transform.exec_benchmark.test_a_redelivered_order_is_its_last_delivery:{[t]
+    f:.qpipe.source.hdb_exec_benchmark_fills.fixture[];
+    fo:(f`fill_orders),([] fill_id:enlist "f3"; parent_id:enlist ""; placed_time:enlist 2026.09.17D10:00:35; liquidity:enlist `passive);
+    p:.qpipe.transform.exec_benchmark.fills_of[f`executions;fo;f`parent_orders];
+    .qunit.assertEquals[(p`t)[`placed_time] first where (p`ids)~\:"f3";2026.09.17D10:00:35;"the corrected placement"]};

@@ -29,6 +29,7 @@
     tape:.qf.exec.bench_input[m;`trades];
     if[0=count tape; :.qf.exec.bench_finish[`prev_trade;t;.qf.exec.bench_null t]];
     key_cols:$[q`same_venue; `sym`venue; enlist `sym];
+    tape:.qf.exec.bench_trade_prints tape;
     found:.qf.exec.bench_asof[t;tape where (tape`price)>0f;key_cols;(t`time)-1;enlist `price;q`max_age];
     .qf.exec.bench_finish[`prev_trade;t;found`price]};
 
@@ -44,9 +45,9 @@
     q:.qf.exec.bench_params[`mid_at_trade;t;m;p];
     .qf.exec.bench_book_params[`mid_at_trade;q];
     found:.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;(t`time)-q`lag;enlist `mid;q`max_age];
-    / a zero or negative mid is no mid: null, not the benchmark (#3538)
+    / a zero, negative or infinite mid is no mid: null, not the benchmark (#3538, hunt 1220 execbench #1)
     mid:found`mid;
-    .qf.exec.bench_finish[`mid_at_trade;t;?[mid>0f;mid;0n]]};
+    .qf.exec.bench_finish[`mid_at_trade;t;?[(mid>0f) and mid<0w;mid;0n]]};
 
 / The session VWAP: the size-weighted average price of every public trade of the instrument in the session the trade
 / sits in (.qf.exec.vwap over the prints with a positive price and a positive size, the rule of every VWAP here). A session is the calendar day,
@@ -78,6 +79,15 @@
 / @return a boolean per print
 / @private
 .qf.exec.bench_volume_prints:{[tape] (not null tape`time) and (not null tape`size) and (`float$tape`size)>=0f};
+
+/ The prints of the public tape that are trades, for a benchmark that reads a print's price (the previous trade, the
+/ fixing and the next open from trades): a correction - a negative size - is no trade, as bench_volume_prints has it. A
+/ print with a null size is a price with no reported size, and stays (q orders a null below 0, so `0>size` alone dropped it).
+/ Those benchmarks do not need a size, so a tape without one is taken whole.
+/ @param tape the public trades, or () for none
+/ @return the tape without its corrections
+/ @private
+.qf.exec.bench_trade_prints:{[tape] $[not 98h=type tape; tape; not `size in cols tape; tape; tape where not (not null s) and 0f>s:`float$tape`size]};
 
 / The volume the tape had traded in each instrument before each instant: its cumulative size, counting only trades
 / strictly before. The volume clock the bucket VWAP reads.
@@ -165,7 +175,7 @@
     instants:.qf.exec.bench_zone_utc["bench_fixing";tz;(`timestamp$`date$.qf.exec.bench_zone_local["bench_fixing";tz;t`time])+fixing];
     found:$[source=`mid;
         (.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;instants;enlist `mid;q`max_age])`mid;
-        (.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`trades];enlist `sym;instants;enlist `price;q`max_age])`price];
+        (.qf.exec.bench_asof[t;.qf.exec.bench_trade_prints .qf.exec.bench_input[m;`trades];enlist `sym;instants;enlist `price;q`max_age])`price];
     / a zero or negative price is no price: null, as mid_at_trade (#3538)
     .qf.exec.bench_finish[`fixing;t;?[found>0f;found;0n]]};
 
@@ -224,7 +234,7 @@
     opens:.qf.exec.bench_zoned_open[1+.qf.exec.bench_zoned_session[t`time;start];start];
     found:$[source=`mid;
         .qf.exec.bench_first_after[t;.qf.exec.bench_input[m;`book];`mid;opens;start;late_limit];
-        .qf.exec.bench_first_after[t;.qf.exec.bench_input[m;`trades];`price;opens;start;late_limit]];
+        .qf.exec.bench_first_after[t;.qf.exec.bench_trade_prints .qf.exec.bench_input[m;`trades];`price;opens;start;late_limit]];
     .qf.exec.bench_finish[`next_open;t;found]};
 
 \d .
