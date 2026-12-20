@@ -218,14 +218,16 @@
 
 / Private: one publish, confirmed. The count is read on either side of the
 / publish, so it must advance by at least the rows the publisher reports
-/ sending - its return when that is a long, else none.
+/ sending - its return when that is a long, else none. A count that went
+/ DOWN was reset by the plant's end of day (TorQ's stplog init), and then
+/ counts the new day from zero, so it must hold at least those rows.
 / @private
 .qetl.job.stream.delivery.acked:{[job;pub;logged;t;rows]
     before:logged t;
     r:pub[t;rows];
     n:$[-7h=type r; r; 0];
     after:logged t;
-    if[after<before+n;
+    if[after<n+$[after<before; 0; before];
         '"tick: ",string[job],"'s publish of ",string[n]," row(s) onto ",string[t],
          " was not acknowledged - the tickerplant's logged count went from ",string[before]," to ",string[after],
          ", so the cursor stays and the page is in doubt"];

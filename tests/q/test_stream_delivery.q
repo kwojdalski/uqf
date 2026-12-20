@@ -185,6 +185,31 @@
     .qunit.assertEquals[(null .qetl.job.continuous.load_cursor`sdt_feed;(.qetl.job.stream.delivery.marker`sdt_feed)`rows);(1b;3);
         "treated as failed: the cursor stays and the page is in doubt"]};
 
+.qt.qetl.job.stream.delivery.test_a_publish_across_the_plants_end_of_day_is_acknowledged:{[t]
+    .qt.qetl.job.stream.delivery.declare enlist[`ack]!enlist 1b;
+    .qt.qetl.job.stream.delivery.counting[1];
+    / mid-day, 1000 rows logged; the publish lands just after the roll, which resets the counter (stplog init)
+    `.qt.qetl.job.stream.delivery.count set 1000;
+    (` sv .qetl.job.stream.namespace[`sdt_feed],`publish) set {[t;rows]
+        .qt.qetl.job.stream.delivery.record[t;rows];
+        `.qt.qetl.job.stream.delivery.count set count rows;
+        count rows};
+    r:.qetl.job.stream.tick `sdt_feed;
+    .qunit.assertEquals[(r`state;.qetl.job.continuous.load_cursor`sdt_feed);(`published;.qt.qetl.job.stream.delivery.d[3]);
+        "the new day's log counted every row, so the page is acknowledged"]};
+
+.qt.qetl.job.stream.delivery.test_a_reset_count_short_of_the_rows_is_not_acknowledged:{[t]
+    .qt.qetl.job.stream.delivery.declare enlist[`ack]!enlist 1b;
+    .qt.qetl.job.stream.delivery.counting[1];
+    `.qt.qetl.job.stream.delivery.count set 1000;
+    (` sv .qetl.job.stream.namespace[`sdt_feed],`publish) set {[t;rows]
+        .qt.qetl.job.stream.delivery.record[t;rows];
+        `.qt.qetl.job.stream.delivery.count set 1;
+        count rows};
+    .qunit.assertThrows[{.qetl.job.stream.tick `sdt_feed};::;
+        "tick: sdt_feed's publish of 3 row(s) onto sdt_out was not acknowledged - the tickerplant's logged count went from 1000 to 1*";
+        "a reset counter holding fewer rows than were sent confirms nothing"]};
+
 .qt.qetl.job.stream.delivery.test_ack_without_a_logged_count_publishes_nothing:{[t]
     .qt.qetl.job.stream.delivery.declare enlist[`ack]!enlist 1b;
     .qunit.assertThrows[{.qetl.job.stream.tick `sdt_feed};::;"*declares poll ack, but its runner wires no logged count*";
