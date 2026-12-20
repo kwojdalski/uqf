@@ -11,8 +11,14 @@
 / WHAT IT CHANGES. TorQ's logger writes INF, WARN and ERR; .qetl.log writes
 / INFO, WARNING, ERROR, DEBUG and TRACE. A log read across both - and every
 / uqf process logs through both - carried two names for the same level.
-/ This renames TorQ's three as each line is written, so a file, a published
-/ logmsg row and `uqs logs` all read TRACE, DEBUG, INFO, WARNING or ERROR.
+/ This renames TorQ's three as each line is written, so a file and `uqs logs`
+/ read TRACE, DEBUG, INFO, WARNING or ERROR.
+/ .
+/ A PUBLISHED logmsg row goes the other way: it carries TorQ's names, INF,
+/ WARN and ERR, .qetl.log's lines included. TorQ's monitor (monitor1) counts a
+/ row as an error only when it reads `ERR (monitor.q lmchart), so a renamed
+/ row left its error chart empty. uqs's own subscriber reads both
+/ (python/uqs/src/uqs/stack/channel.py).
 / .
 / WHY .lg.format AND .lg.publish, and not .lg.o, .lg.w and .lg.e. Those
 / three are projections of .lg.l made when torq.q loads, so they hold the
@@ -21,7 +27,7 @@
 / .lg.publish up by name on every call, so wrapping those two catches every
 / line. outmap and pubmap are still consulted with TorQ's own names, before
 / the rename, so routing is unchanged; the new names are added beside them
-/ for .qetl.log's lines.
+/ for .qetl.log's lines. publish is given TorQ's names, already in pubmap.
 
 \d .lg
 
@@ -32,11 +38,12 @@ uqf_names:`INF`WARN`ERR!`INFO`WARNING`ERROR
 uqf_level:{[level] level^uqf_names level}
 
 format:{[f;loglevel;proctype;proc;id;message] f[uqf_level[loglevel];proctype;proc;id;message]}[format]
-publish:{[f;loglevel;proctype;proc;id;message] f[uqf_level[loglevel];proctype;proc;id;message]}[publish]
 
-/ publish checks pubmap with the name it is given, now the renamed one, so the
-/ renamed names route exactly as TorQ routes the originals.
-pubmap,:(value[uqf_names] except key pubmap)#(value uqf_names)!pubmap key uqf_names
+/ Private: a level as it is published - TorQ's name for it, ERROR included. A name not in the map passes through.
+torq_level:{[level] level^(value[uqf_names]!key uqf_names) level}
+
+publish:{[f;loglevel;proctype;proc;id;message] f[torq_level[loglevel];proctype;proc;id;message]}[publish]
+
 outmap,:(value[uqf_names] except key outmap)#(value uqf_names)!outmap key uqf_names
 
 \d .

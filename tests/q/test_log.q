@@ -476,6 +476,21 @@
     .qunit.assertEquals[(row`id;row`sym;row`loglevel);(`coverage;.qetl.log.process[];`WARNING);
         "the logmsg row has the channel as id and the process as sym - sym used to be the worker"]};
 
+/ TorQ's monitor counts a published logmsg row as an error only when it reads `ERR
+/ (lib/torq/code/processes/monitor.q lmchart): the fleet-wide level rename
+/ (scripts/torqconfig/settings/default.q) renames the written line, never the published row.
+.qt.qetl.log.test_a_published_row_keeps_torqs_level_names_for_its_monitor:{[t]
+    .qt.qetl.log.torq_text 0b;
+    `.lg.pubmap set `ERROR`ERR`INF`WARN!1 1 0 1;
+    system "l scripts/torqconfig/settings/default.q";
+    lv:{[l] .lg.publish[l;`rdb;`rdb1;`eod;"end of day failed"]; (last .qt.qetl.log.published)[0;`loglevel]} each `ERR`ERROR`WARN`WARNING;
+    text:.lg.format[`ERR;`rdb;`rdb1;`eod;"end of day failed"];
+    ![`.lg;();0b;`uqf_names`uqf_level`torq_level];
+    ![`.sub;();0b;enlist `AUTORECONNECT];
+    .qt.qetl.log.torq_text_cleanup[];
+    .qunit.assertEquals[lv;`ERR`ERR`WARN`WARN;"TorQ's own and .qetl.log's levels are published by TorQ's names"];
+    .qunit.assertTrue[text like "*|ERROR|*";"the written line still reads the fleet's name"]};
+
 / #3389 CORED3-11: .Q.s1 writes a symbol raw, so a symbol from source data
 / holding a space, = or a newline forged k=v fields or split the line.
 .qt.qetl.log.test_a_symbol_that_could_forge_a_field_is_escaped:{[t]
