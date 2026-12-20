@@ -999,3 +999,14 @@ def test_the_markout_reach_is_added_with_the_api_instant_parser(range_to, status
     if bounds:
         _, columns, _, _, _ = next(a for p, a, _ in gw.routed if p == queries.BROWSE)
         assert [c for c in columns if c in ("time", "source_time")] == bounds
+
+
+def test_the_chart_list_offers_only_what_the_caller_may_draw(tmp_path):
+    """A chart needs the view whose data it reads (#2476): one the caller is not
+    granted is not offered, and each says whether it is drawn in the local workspace
+    only, so the browser need not learn either from a refusal."""
+    policy = tmp_path / "policy.csv"
+    policy.write_text("p, *, charts, read\np, *, backfills, read\n")
+    c = TestClient(create_app(gateway=TableGateway({}), settings=Settings(policy_file=policy)))
+    listed = c.get("/charts").json()["charts"]
+    assert [(ch["name"], ch["local_only"]) for ch in listed] == [("backfill_coverage", True)]

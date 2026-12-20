@@ -162,3 +162,24 @@ it("labels a figure with the workspace it was read from (WEB-15)", async () => {
     resetWorkspace();
   }
 });
+
+it("offers a local-only chart's Draw only in the local workspace", async () => {
+  const { selectWorkspace, resetWorkspace } = await import("./workspace");
+  const coverage = {
+    ...LIST.charts[1],
+    name: "backfill_coverage",
+    title: "Backfill coverage",
+    local_only: true,
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ok({ charts: [coverage] })),
+  );
+  try {
+    selectWorkspace("uat");
+    render(<ChartsView />);
+    expect(await screen.findByRole("button", { name: "Draw" })).toBeDisabled();
+  } finally {
+    resetWorkspace();
+  }
+});

@@ -11,6 +11,7 @@ from uqf_frontend import charts, workspaces
 from uqf_frontend.models.charts import ChartInfo, ChartResponse, ChartsResponse
 from uqf_frontend.routes.common import (
     ScopeOf,
+    identity_of,
     require_feature,
     require_target_access,
 )
@@ -35,8 +36,11 @@ def install(app: FastAPI) -> None:
     order, and test_openapi_snapshot.py holds that order."""
 
     @app.get("/charts", response_model=ChartsResponse)
-    def list_charts() -> ChartsResponse:
-        """Every prepared chart and the schema of its parameters (#2044)."""
+    def list_charts(request: Request) -> ChartsResponse:
+        """Every prepared chart the caller may draw - granted the view whose data
+        it reads (#2476) - and the schema of its parameters (#2044)."""
+        who = identity_of(request)
+        allowed = request.app.state.access.allowed
         return ChartsResponse(
             charts=[
                 ChartInfo(
@@ -45,8 +49,10 @@ def install(app: FastAPI) -> None:
                     description=c.description,
                     point_limit=c.max_points,
                     params=c.params.model_json_schema(),
+                    local_only=c.local_only,
                 )
                 for c in charts.CHARTS.values()
+                if allowed(who, *c.requires)
             ]
         )
 
