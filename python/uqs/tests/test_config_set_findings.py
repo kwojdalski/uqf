@@ -29,6 +29,7 @@ def stack(monkeypatch, tmp_path):
     monkeypatch.setattr(type(paths), "overrides_path", path, raising=False)
     monkeypatch.setattr(type(paths), "repo_root", tmp_path, raising=False)
     monkeypatch.setattr(type(paths), "orchestrator_dir", tmp_path, raising=False)
+    monkeypatch.setattr(override_files, "applying", lambda p, *_: [p])  # this runtime alone
 
     def rows(_p):
         over = override_files.read_file(path)

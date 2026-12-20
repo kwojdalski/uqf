@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 
 from uqs import portexpr, state
 from uqs.paths import PACKAGE_DIR, UqsError, UqsPaths
+from uqs.runtimes import RUNTIMES
 from uqs.stack.bundle_blocks import BundleError
 from uqs.stack.hosts import same_host
 
@@ -79,15 +81,48 @@ def row_key(overrides: dict[str, dict[str, str]], procname: str) -> str:
 
 
 def refuse_clash(
-    rows: list[dict[str, str]], env: Mapping[str, str], procname: str, field: str, value: str
+    rows: list[dict[str, str]],
+    env: Mapping[str, str],
+    procname: str,
+    field: str,
+    value: str,
+    runtime: str = "",
 ) -> None:
     """Refuse a value another process of *rows* (the effective process rows)
     already holds: its name, a name torq.sh cannot tell from another cell, or
-    its port on this host."""
-    refuse_taken_name([row["procname"] for row in rows], procname, field, value)
-    refuse_ambiguous_name(rows, procname, field, value)
-    refuse_unresolved_port(env, procname, field, value)
-    refuse_taken_port(rows, env, procname, field, value)
+    its port on this host. `runtime`, when the rows are another runtime's
+    (applying), is named in the refusal."""
+    try:
+        refuse_taken_name([row["procname"] for row in rows], procname, field, value)
+        refuse_ambiguous_name(rows, procname, field, value)
+        refuse_unresolved_port(env, procname, field, value)
+        refuse_taken_port(rows, env, procname, field, value)
+    except UqsError as exc:
+        if not runtime:
+            raise
+        raise UqsError(
+            f"in the {runtime} runtime, which applies the same override: {exc}"
+        ) from None
+
+
+def applying(
+    paths: UqsPaths, procname: str, names: Callable[[UqsPaths], list[str]]
+) -> list[UqsPaths]:
+    """`paths` and every other runtime whose processes (`names`) include `procname`:
+    HOST_FILE is one file each runtime applies, so an override set under one is
+    judged against each (cliout#7)."""
+    found = [paths]
+    for name in RUNTIMES:
+        if name == paths.runtime:
+            continue
+        data = paths.torqdata.parent / RUNTIMES[name].data_dir
+        other = replace(paths, runtime=name, torqdata=data)
+        try:
+            if procname in names(other):
+                found.append(other)
+        except UqsError:  # a runtime this checkout cannot compose cannot apply it either
+            continue
+    return found
 
 
 def refuse_taken_name(names: list[str], procname: str, field: str, value: str) -> None:

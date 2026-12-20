@@ -41,3 +41,16 @@ def test_job_list_lists_only_the_runtime_s_jobs(monkeypatch):
     code, doc = _json(["job", "list"], "fx", monkeypatch)
     assert code == 0 and "alert_sink" not in {j["job"] for j in doc["jobs"]}
     assert "fx_feed" in {j["job"] for j in doc["jobs"]}
+
+
+def test_an_override_is_judged_against_every_runtime_that_applies_it():
+    """cliout#7: under torq, `config set rdb1 port=<uqf's hdb1 port>` passed, and uqf's
+    rdb1 and hdb1 then shared a port: process_overrides.csv is every runtime's."""
+    from uqs.paths import UqsError, paths_for_root, repo_root
+    from uqs.stack import procs
+
+    uqf, torq = paths_for_root(repo_root(), "uqf"), paths_for_root(repo_root(), "torq")
+    taken = procs.get_process_config(uqf, "hdb1", resolve=True)["port"]
+    assert taken != procs.get_process_config(torq, "hdb1", resolve=True)["port"]
+    with pytest.raises(UqsError, match="in the uqf runtime, which applies the same override"):
+        procs.set_process_configs(torq, "rdb1", [("port", taken)], dry_run=True)

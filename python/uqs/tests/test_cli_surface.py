@@ -14,6 +14,7 @@ from uqs.attach import backfill_receiver
 from uqs.cli.common import shared
 from uqs.cli.target import target_edit
 from uqs.paths import UqsPaths
+from uqs.stack import overrides as override_files
 from uqs.stack import procs as stack_procs
 
 runner = CliRunner()
@@ -25,6 +26,7 @@ def test_config_set_takes_several_field_value_pairs_and_unset_removes_one(monkey
     monkeypatch.setattr(type(paths), "overrides_path", tmp_path / "o.csv", raising=False)
     monkeypatch.setattr(type(paths), "repo_root", tmp_path, raising=False)  # no bundle rows
     monkeypatch.setattr(type(paths), "orchestrator_dir", tmp_path, raising=False)
+    monkeypatch.setattr(override_files, "applying", lambda p, *_: [p])  # this runtime alone
     monkeypatch.setattr(stack_procs, "list_process_names", lambda _p: ["rdb1"])
     # the rows a port is checked against (#2927): rdb1 alone, so 6061 is free
     monkeypatch.setattr(
@@ -51,13 +53,12 @@ def test_config_set_takes_several_field_value_pairs_and_unset_removes_one(monkey
 def test_config_set_writes_a_rename_and_another_field_together(monkeypatch, tmp_path):
     """#3345 CLIA3-3: every write is keyed by PROC, so the rename goes last - a
     field after it found no 'rdb1' and left the rename half-written, exit 1."""
-    from uqs.stack import overrides as override_files
-
     paths = UqsPaths.__new__(UqsPaths)
     monkeypatch.setattr("uqs.cli.config.config._paths", lambda: paths)
     monkeypatch.setattr(type(paths), "overrides_path", tmp_path / "o.csv", raising=False)
     monkeypatch.setattr(type(paths), "repo_root", tmp_path, raising=False)
     monkeypatch.setattr(type(paths), "orchestrator_dir", tmp_path, raising=False)
+    monkeypatch.setattr(override_files, "applying", lambda p, *_: [p])  # this runtime alone
 
     def rows(_p):  # rdb1's row with the file's overrides on top, as bootstrap reads it
         row = {"procname": "rdb1", "host": "localhost", "port": "6060"}

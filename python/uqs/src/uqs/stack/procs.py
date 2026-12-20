@@ -383,13 +383,14 @@ def set_process_configs(
         refuse_unsafe_override(procname, field, value)
     # Checked inside the lock (#3244): two sets of one port both passed before either wrote.
     with nullcontext() if dry_run else override_files.locked(paths.overrides_path.parent):
-        rows, env = effective_process_rows(paths), build_env(paths)
-        final = dict(settings)
-        after = [{**r, **final} if r["procname"] == procname else r for r in rows]
-        new = final.get("procname", procname)
-        for field, value in settings:  # a rename is judged against the names before it
-            state, name = (rows, procname) if field == "procname" else (after, new)
-            override_files.refuse_clash(state, env, name, field, value)
+        final, new = dict(settings), dict(settings).get("procname", procname)
+        for each in override_files.applying(paths, procname, list_process_names):
+            rows, env = effective_process_rows(each), build_env(each)
+            after = [{**r, **final} if r["procname"] == procname else r for r in rows]
+            other = "" if each is paths else each.runtime
+            for field, value in settings:  # a rename is judged against the names before it
+                state, name = (rows, procname) if field == "procname" else (after, new)
+                override_files.refuse_clash(state, env, name, field, value, other)
         if dry_run:
             return
         overrides = override_files.read_file(paths.overrides_path)
