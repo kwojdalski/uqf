@@ -83,6 +83,31 @@ if[(`subscribe in key `.sub) and not `plain_subscribe in key `.qtorq.schema;
 / @private
 .qtorq.schema.who:{[h] @[{exec first procname from .clients.clients where w=x};h;{`unknown}]}
 
+/ An upd that pads a row short by exactly the columns added today: a publisher that loaded the old declaration (an external
+/ recorder, a decoder not yet restarted) keeps publishing, and its rows get typed nulls for the new columns, counted per table. Any
+/ other width reaches `f` as it came, so it is refused as it always was.
+/ @param f the upd it wraps
+/ @param t the table
+/ @param x the message, a list of columns without `time`
+/ @return what f returns
+/ @private
+.qtorq.schema.pad_upd:{[f;t;x]
+    if[(-11h=type t) and (t in key .qtorq.schema.widths) and (0h=type x) and 0<count x;
+        if[(0<=type first x) and (count x) in .qtorq.schema.widths t;
+            n:count first x;
+            tv:value t;
+            x:x,.qtorq.replay.nulls[;n] each tv (1+count x)_cols tv;
+            .qtorq.schema.padded[t]:n+0j^.qtorq.schema.padded t]];
+    f[t;x]}
+
+/ Put the padding in front of the plant's upd, once: the first change installs it, so a plant that never changes pays nothing.
+/ @private
+.qtorq.schema.wrap_upd:{[]
+    if[`pad_upd_on in key `.qtorq.schema; :(::)];
+    `.u.upd set .qtorq.schema.pad_upd[.u.upd];
+    if[`upd in key `.stp; `.stp.upd set .qtorq.schema.pad_upd[.stp.upd]];
+    .qtorq.schema.pad_upd_on:1b}
+
 / Apply a change to this process: flush, mark the log, widen, notify, record. Shared by the plant's add_column and the chained
 / plant's notice handler (uqf_schema). No authorization here: callers do that.
 / @param t the table
@@ -114,6 +139,7 @@ if[(`subscribe in key `.sub) and not `plain_subscribe in key `.qtorq.schema;
     cap:live in .qtorq.schema.caps;
     out:{[t;nm;ty;h;c] $[c; .[{x y; "applied"};(h;(`uqf_schema;t;nm;ty));{"FAILED: ",x}]; "plain: old shape kept"]}[t;nm;ty]'[live;cap];
     rep:([] handle:live; who:.qtorq.schema.who each live; capable:cap; outcome:out);
+    .qtorq.schema.wrap_upd[];
     `.qtorq.schema.changes upsert ([] ts:enlist .z.p; table:enlist t; columns:enlist nm; types:enlist ty; version:enlist .qtorq.schema.version t; logged:enlist logged; outcome:enlist rep);
     .qtorq.schema.audit (string .z.p)," ",(string t)," +",(","sv string nm)," ",ty," v",(string .qtorq.schema.version t)," by ",(string .z.u),$[logged;" marked";" unmarked"];
     rep}

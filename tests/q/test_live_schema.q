@@ -153,3 +153,40 @@
         okh:hopen `$":localhost:",string fl[`subs]`ok;
         .qunit.assertEquals[okh"cols demo_events";`time`sym`px`venue;"the subscriber that took it has the column"];
         hclose okh}]};
+
+/ --- phase 3: publishers that still send the old shape ---------------------------------------------------
+
+/ The rows the plant logged for demo_events as one table (replayed through the pad: the log holds what was published before the change in the old shape).
+.qt.qtorq.live_schema.logged_rows:{[dir]
+    `.qt.qtorq.live_schema.got set flip `time`sym`px`venue!(`timestamp$();`symbol$();`float$();`symbol$());
+    `uqf_schema set {[t;n;y] ()};
+    days:` sv'(hsym `$dir,"/tplogs"),/:key hsym `$dir,"/tplogs";
+    files:asc (raze {[d] ` sv'd,/:key d}each days) where (string raze {[d] ` sv'd,/:key d}each days) like "*_demo_events2*";
+    {.qetl.tick.replay[x;{[t;x] insert[`.qt.qtorq.live_schema.got;.qtorq.replay.pad[`.qt.qtorq.live_schema.got;x]]}]} each files;
+    .qt.qtorq.live_schema.got}
+
+.qt.qtorq.live_schema.test_an_old_shape_publisher_keeps_publishing_and_its_rows_get_typed_nulls:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        old:h(.qtorq.accept_fn;`demo_events;(`a`b;1 2f));
+        new:h(.qtorq.accept_fn;`demo_events;(`c;3f;`x));
+        .qunit.assertEquals[(old;new);(1b;1b);"both shapes are accepted: the decoder-style publisher's publish returns success"];
+        odd:h(.qtorq.accept_fn;`demo_events;enlist `a`b);
+        .qunit.assertTrue[10h=type odd;"any other width is refused as it was, and the publisher is told"];
+        rows:.qt.qtorq.live_schema.logged_rows fl`dir;
+        .qunit.assertEquals[rows`sym;`a`b`c;"nothing lost, nothing duplicated"];
+        .qunit.assertEquals[rows`venue;(2#`),`x;"typed nulls for the old rows, the value for the new one"];
+        .qunit.assertEquals[h".qtorq.schema.padded`demo_events";2j;"the padded rows are counted"]}]};
+
+.qt.qtorq.live_schema.test_old_and_new_publishers_at_once_across_the_change:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        h(.qtorq.accept_fn;`demo_events;(enlist `a;enlist 1f));
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        / ten publishes, alternating shapes, after the change
+        {[h;i] h(.qtorq.accept_fn;`demo_events;$[i mod 2;(enlist `old;enlist 1f*i);(enlist `new;enlist 1f*i;enlist `v)])}[h] each til 10;
+        rows:.qt.qtorq.live_schema.logged_rows fl`dir;
+        .qunit.assertEquals[count rows;11;"eleven rows: the one before the change and ten after, none lost or duplicated"];
+        .qunit.assertEquals[sum null rows`venue;6i;"the old-shape ones (and the one before the change) have the null"];
+        .qunit.assertEquals[h".qtorq.schema.padded`demo_events";5j;"five padded rows"]}]};
