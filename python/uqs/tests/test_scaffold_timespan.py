@@ -22,9 +22,8 @@ DAY = 86_400_000_000_000
         ("00D00:00:01", 1_000_000_000),
         ("0D00:00:00.5", 500_000_000),
         ("0D00:00:00.000000001", 1),
-        # q keeps nanoseconds and drops what is finer: these are zero.
-        ("0D00:00:00.0000000001", 0),
-        ("0D00:00:00.1234567896", 123_456_789),
+        ("0D00:00:00.000000000", 0),
+        ("000001D", DAY),
         ("0D23:59:59", DAY - 1_000_000_000),
         # the forms --width took, now read by the one check (#2121)
         ("1D", DAY),
@@ -38,7 +37,20 @@ def test_it_reads_the_nanoseconds_q_reads(literal, ns):
 
 @pytest.mark.parametrize(
     "literal",
-    ["10s", "0D0:00:01", "0D00:00:00.", "0D00:00:00 ", "0D00:00:01\n", "D00:00:01", ""],
+    [
+        "10s",
+        "0D0:00:01",
+        "0D00:00:00.",
+        "0D00:00:00 ",
+        "0D00:00:01\n",
+        "D00:00:01",
+        "",
+        # hunt1220 roundtrip #3: KDB-X refuses a seventh day digit, PeachQ a tenth fraction digit
+        "0000001D",
+        "000000000000000000001D",
+        "0D00:00:05.123456789123",
+        "0D23:59:59.9999999999",
+    ],  # fmt: skip
 )
 def test_a_literal_q_would_not_parse_as_written_is_none(literal):
     assert timespan_ns(literal) is None
@@ -53,8 +65,7 @@ AGREED = [
     "00D00:00:01",
     "0D00:00:00.5",
     "0D00:00:00.000000001",
-    "0D00:00:00.0000000001",
-    "0D00:00:00.1234567896",
+    "000001D",
     "0D23:59:59",
     "106751D23:47:16.854775806",
     "1D",
