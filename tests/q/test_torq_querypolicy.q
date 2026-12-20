@@ -419,6 +419,10 @@
     .qt.qtorq.querypolicy.browse_with[`maxrange`maxrows!(0D01;10);{[] .uqf.browse[`mkt_orderbook;enlist `sym;enlist `eq;enlist `EURUSD;10;enlist `rdb]}];
     .qunit.assertEquals[(.qt.qtorq.querypolicy.asked`endtime)-.qt.qtorq.querypolicy.asked`starttime;0D01;"an hour, ending now"]};
 
+.qt.qtorq.querypolicy.test_a_lower_bound_past_now_is_an_empty_window_not_an_inverted_one:{[t]
+    w:.uqf.browse_window[enlist `time;enlist `ge;enlist 2026.12.20D;1D;2026.12.19D03:00];
+    .qunit.assertTrue[w[0]<=w[1];"a window TorQ's order check accepts: start not after end"]};
+
 .qt.qtorq.querypolicy.test_browse_takes_its_window_from_the_browsers_time_bounds:{[t]
     w:.uqf.browse_window[`time`time;`ge`lt;(2026.01.01D10:00;2026.01.01D11:00);1D;2026.01.02D00:00];
     .qunit.assertEquals[w;2026.01.01D10:00 2026.01.01D11:00;"the bounds given, not the policy's span"]};

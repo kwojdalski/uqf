@@ -61,7 +61,8 @@ class LifecycleRequest(BaseModel):
 
     model_config = STRICT_REQUEST
 
-    procs: str = Field(min_length=1)
+    #: a blank selector names nothing, and torq.sh then exits 0 having done nothing
+    procs: str = Field(min_length=1, pattern=r"\S")
     #: Required true for the verbs in CONFIRMED_LIFECYCLE (#2244), which the
     #: route holds to ConfirmedLifecycleRequest; `start` needs none, and one
     #: sent is held to the same rule.
