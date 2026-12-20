@@ -532,15 +532,18 @@
 / @param call a function taking the message and returning the receiver's answer
 / @param attachment the attachment the receiver granted
 / @param dataset the dataset the receiver granted
-/ @return a manager with write, write_keyed, flush, finish and recover
+/ @return a manager with write, write_keyed, flush, finish, recover and days_of; a caller adds
+/ `partition_column` (the contract's time_column) so a batch without `time` folds per date as the receiver stores it
 / @eg .qetl.io.remote.manager[{[m] value m};`uat;`deals]
 .qetl.io.remote.manager:{[call;attachment;dataset]
-    `write`write_keyed`flush`finish`recover!(
+    `write`write_keyed`flush`finish`recover`days_of!(
         .qetl.io.remote.unkeyed;
         .qetl.io.remote.send[call;attachment;dataset];
         .qetl.io.remote.flush_via[call;attachment;dataset];
         / niladic: a projection with every argument supplied would be a call
         {[c;a;d;x] .qetl.io.remote.finish_via[c;a;d]}[call;attachment;dataset]; / noqa: QF016 niladic
-        {[c;a;d;t;f;e] c (`.qetl.io.remote.recover;a;d;f;e)}[call;attachment;dataset])} / noqa: QF016 recover's target is the grant's
+        {[c;a;d;t;f;e] c (`.qetl.io.remote.recover;a;d;f;e)}[call;attachment;dataset]; / noqa: QF016 recover's target is the grant's
+        / the receiver writes through the granted HDB manager, which keeps a key once per date (shortcut: calendar days, not a scoped root's)
+        {`date$x})}
 
 \d .

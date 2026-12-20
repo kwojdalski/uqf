@@ -105,7 +105,7 @@
 .qetl.kafka.field_types:"fjspbF "
 
 / The first whole number a JSON (float) number cannot be told from its neighbour: 2^53 and 2^53+1 read as the same float, so only values below it are exact.
-.qetl.kafka.exact_limit:9007199254740992f
+.qetl.kafka.exact_limit:9007199254740992
 
 / topic -> its declaration. Keyed, so one row per topic and a second define
 / of a topic replaces it. `owner` is the decoder job, null for a topic declared
@@ -132,14 +132,19 @@
         'who,"expected a number"];
     if[t="j";
         if[num;
-            if[(0=v-floor v) and (abs v)<.qetl.kafka.exact_limit; :"j"$v];
+            / floor is exact on a whole float; "j"$ rounds through v+0.5 on KDB-X (2^52+1 -> 2^52+2), and a float < is tolerant
+            n:floor v;
+            if[(0=v-n) and .qetl.kafka.exact_limit>abs n; :n];
             'who,"expected a whole number below 2^53 - send larger identifiers as strings"];
         if[(10h=type v) and 0<count v;
             n:.qetl.coerce.to_long v;
             if[not null n; :n]];
         'who,"expected a whole number"];
     if[t="s";
-        if[10h=type v; if[0<count trim v; :.qetl.coerce.to_symbol_cased v]]; / `and` would trim a JSON null: type on KDB-X
+        / `and` would trim a JSON null: type on KDB-X; a symbol ends at a NUL: "EUR\u0000USD" would be `EUR, silently
+        if[10h=type v; if[0<count trim v;
+            if["\000" in v; 'who,"a string holding a NUL character cannot be a symbol"];
+            :.qetl.coerce.to_symbol_cased v]];
         'who,"expected a non-empty string"];
     if[t="p";
         if[10h=type v;

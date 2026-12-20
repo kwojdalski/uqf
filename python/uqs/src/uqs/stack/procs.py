@@ -379,7 +379,7 @@ def set_process_configs(
     if procname not in list_process_names(paths):
         raise unknown_processes(procname)
     for field, value in settings:
-        refuse_unknown_field(field, "unknown process.csv field")
+        refuse_unknown_field(field, "unknown process.csv field", usage=True)
         refuse_unfit_setting(procname, field, value)
         refuse_unsafe_override(procname, field, value)
     # Checked inside the lock (#3244): two sets of one port both passed before either wrote.

@@ -18,6 +18,20 @@
 .qt.qpipe.job.mock_trades_backfill.test_the_same_seed_and_window_give_the_same_rows:{[t]
     .qunit.assertEquals[.qt.qpipe.job.mock_trades_backfill.gen[42;0];.qt.qpipe.job.mock_trades_backfill.gen[42;0];"a window is generated, not stored, and repeats exactly"]};
 
+.qt.qpipe.job.mock_trades_backfill.test_a_slot_is_the_same_however_the_range_is_cut:{[t]
+    g:.qpipe.source.mock_trades.generate[42;;];
+    a:g[.qt.qpipe.job.mock_trades_backfill.d[0];.qt.qpipe.job.mock_trades_backfill.d[1]];
+    b:g[.qt.qpipe.job.mock_trades_backfill.d[0]+0D06;.qt.qpipe.job.mock_trades_backfill.d[0]+0D12];
+    .qunit.assertTrue[0<count b;"the shifted window has trades"];
+    .qunit.assertEquals[select from a where time within (.qt.qpipe.job.mock_trades_backfill.d[0]+0D06;.qt.qpipe.job.mock_trades_backfill.d[0]+0D12-1);b;"overlapping windows agree on the overlap"]};
+
+.qt.qpipe.job.mock_trades_backfill.test_a_window_starting_mid_slot_shares_the_grid:{[t]
+    / a --last 2h run starts at any instant: its slots are the aligned run's, so overlapping runs store each trade once
+    d:.qt.qpipe.job.mock_trades_backfill.d[0];
+    a:.qpipe.source.mock_trades.generate[42;d;d+0D03];
+    b:.qpipe.source.mock_trades.generate[42;d+0D00:00:30;d+0D02:00:30];
+    .qunit.assertEquals[b;select from a where time within (d+0D00:01;d+0D02);"the shifted window is the aligned one's rows on its whole slots"]};
+
 .qt.qpipe.job.mock_trades_backfill.test_windows_and_seeds_differ:{[t]
     .qunit.assertTrue[not .qt.qpipe.job.mock_trades_backfill.gen[42;0]~.qt.qpipe.job.mock_trades_backfill.gen[42;1];"the next day is not a copy of the first"];
     .qunit.assertTrue[not .qt.qpipe.job.mock_trades_backfill.gen[42;0]~.qt.qpipe.job.mock_trades_backfill.gen[7;0];"and another seed is another market"]};
