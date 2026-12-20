@@ -88,6 +88,21 @@
     .qunit.assertEquals[(ok;held);(`symbol$();0);"deferred: not done, and not yet run"];
     .qunit.assertEquals[.qt.qetl.job.stream.endofday.seen;enlist .qt.qetl.job.stream.endofday.d0;"it runs when the unit ends"]};
 
+/ A job that restores from its output moves its day marker once its deferred end of day has run: left on the ended day,
+/ a restart before the next end of day would replay the whole of it again.
+.qt.qetl.job.stream.endofday.test_a_deferred_end_of_day_moves_the_day_marker_once_it_has_run:{[t]
+    nm:`eod_r;
+    if[not nm in key .qetl.job.stream.jobs;
+        .qetl.job.stream.define[nm;.qt.qetl.job.stream.endofday.subscriber[nm;{[d] }],`replay`restore_from!(1b;enlist `eod_r_out)]];
+    `.qetl.job.stream.running set enlist nm;
+    .qetl.job.stream.mark_day_ran[nm;.qt.qetl.job.stream.endofday.d0];
+    `.qetl.job.stream.serial.busy set enlist nm;
+    .qetl.job.stream.end_of_day .qt.qetl.job.stream.endofday.d0;
+    held:.qetl.job.stream.last_day_ran nm;
+    `.qetl.job.stream.serial.busy set `symbol$();
+    .qetl.job.stream.serial.drain nm;
+    .qunit.assertEquals[(held;.qetl.job.stream.last_day_ran nm);.qt.qetl.job.stream.endofday.d0+0 1;"held while deferred, moved once the deferred call ran"]};
+
 .qt.qetl.job.stream.endofday.test_a_job_that_is_not_running_is_not_called:{[t]
     `.qt.qetl.job.stream.endofday.seen set ();
     if[not `eod_c in key .qetl.job.stream.jobs; .qetl.job.stream.define[`eod_c;.qt.qetl.job.stream.endofday.subscriber[`eod_c;{[d] .qt.qetl.job.stream.endofday.seen,:d}]]];
