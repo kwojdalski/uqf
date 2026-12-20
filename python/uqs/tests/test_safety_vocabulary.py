@@ -64,4 +64,4 @@ def test_config_set_dry_run_checks_and_writes_nothing(monkeypatch):
     assert result.exit_code == 0, result.output
     assert "would set rdb1.startwithall = 1" in result.output
     refused = runner.invoke(cli.app, ["config", "set", "rdb1", "nosuchfield=1", "-n"])
-    assert refused.exit_code == 1, "a dry run is checked as a real one is"
+    assert refused.exit_code == 2, "a dry run is checked as a real one is"

@@ -102,17 +102,18 @@ def test_a_directory_named_with_hdb_must_say_its_wdb_or_that_there_is_none(calls
     assert both.exit_code != 0
 
 
-def test_a_runtimes_own_hdb_names_its_wdb_directory(tmp_path, monkeypatch):
-    seen: list = []
+def test_a_runtimes_own_hdb_names_its_wdb_directory_when_it_has_one(tmp_path):
+    from types import SimpleNamespace
+    from typing import Any, cast
 
-    def fake(paths, hdb, **kw):
-        seen.append(kw)
-        return {"ok": True, "status": "ok", "domains": [], "problems": [], "exit_code": 0}
+    from uqs.cli.data import hdb_sym as cli_sym
 
-    monkeypatch.setattr(hdb_sym, "run", fake)
-    result = runner.invoke(cli.app, ["data", "sym", "check"])
-    assert result.exit_code == 0, result.output
-    assert seen[0]["wdb"].endswith("wdbhdb")
+    handle = cast(
+        Any, SimpleNamespace(kind="runtime", hdb="x", paths=SimpleNamespace(torqdata=tmp_path))
+    )
+    assert cli_sym._wdb(handle, None, False) == {"no_wdb": True}  # none written: none to name
+    (tmp_path / "wdbhdb").mkdir()
+    assert cli_sym._wdb(handle, None, False) == {"wdb": str(tmp_path / "wdbhdb")}
 
 
 def test_apply_passes_the_plan_it_confirmed_to_the_script(calls):

@@ -147,6 +147,7 @@ FEEDS = (
                 type=int,
                 default=CRYPTO_RECORDER_DEFAULT_BOOK_DEPTH,
                 minimum=1,
+                maximum=2**31 - 1,  # the recorder's YAML integer; a larger one is its parse failure
             ),
             FeedOption(
                 "interval",

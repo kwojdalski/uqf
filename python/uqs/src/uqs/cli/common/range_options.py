@@ -189,13 +189,19 @@ def _days_to_seconds(days: int | None) -> float | None:
     return None if days is None else float(days * 86400)
 
 
+#: More days than q's timestamps span (1709-2291), refused naming the number typed (#3637).
+MAX_DAYS = 220_000
+
+
 def days_opt(help: str):  # noqa: A002
     """`--days N` on a whole-partition command (`data seed`, `sample`, `migrate`, `compress`,
     `replay`): the N whole days before today. Not `--last`, which is the exact duration up
     to now everywhere else. The callback hands the command seconds, as `--last` would."""
     return Annotated[
         int | None,
-        typer.Option("--days", min=1, metavar="N", callback=_days_to_seconds, help=help),
+        typer.Option(
+            "--days", min=1, max=MAX_DAYS, metavar="N", callback=_days_to_seconds, help=help
+        ),
     ]
 
 
