@@ -66,7 +66,11 @@ attachment opts in by hand, with `"live_schema": true` in its `attachment.json`
 attached tickerplant is probed, and the change goes ahead only if it has the
 change function (started with `UQF_EXPERIMENTAL_LIVE_SCHEMA=1` and this tree's
 overlay) **and** every subscriber of the table is registered as taking the
-notice. Each missing capability is a refusal that names it. An unmodified TorQ
+notice. Each missing capability is a refusal that names it. **Even when every
+probe passes, the change is still refused for now: remote apply is not supported
+yet.** An apply works on this machine's stack (its plant, its `plant_tables.q`,
+its HDB), so running it for an attachment would change the wrong plant. The
+opt-in and the probe are what a remote apply will build on. An unmodified TorQ
 stack fails the first test, so in practice this is for a stack you run yourself.
 
 Do not use this against another team's production stack. The probe shows what is

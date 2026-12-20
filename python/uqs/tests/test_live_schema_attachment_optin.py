@@ -7,6 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from uqs.attach import live_schema_probe
 from uqs.stack import live_schema
 
@@ -96,3 +98,29 @@ def test_the_plan_refuses_with_every_missing_capability_named():
     assert not p.ok
     assert any("attachments exist (other): refused unless" in r for r in p.refusals)
     assert any("theirs1 of quote" in r for r in p.refusals)
+    assert any("remote apply is not supported yet" in r for r in p.refusals)
+
+
+def test_an_opted_in_attachment_that_passes_the_probe_still_never_touches_the_local_plant():
+    class Local:
+        def __getattr__(self, name):
+            raise AssertionError(f"the local plant was called: {name}")
+
+    plant: Any = Local()
+    p = live_schema.plan(
+        "quote",
+        [("time", "p"), ("venue", "s")],
+        plant,
+        experimental=True,
+        on_target=False,
+        attachments=[],
+        wdb_dir=Path("/nonexistent"),
+        attach_probes={"opted": lambda t: []},
+    )
+    assert not p.ok and "remote apply is not supported yet" in p.refusals[0]
+
+    def never() -> Any:
+        raise AssertionError("regenerate/fill must not run for a refused plan")
+
+    with pytest.raises(live_schema.UqsError, match="remote apply"):
+        live_schema.apply(p, plant, regenerate=never, fill=never, reload=never)

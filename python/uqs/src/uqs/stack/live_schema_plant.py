@@ -53,11 +53,7 @@ class IpcPlant:
         switch). A plant that does not answer in time is down or frozen, which is something else
         and is raised as such."""
         try:
-            return bool(
-                self._ask(
-                    PLANT, ".j.j `.qtorq.schema.add_column_declared in key `.qtorq.schema", 10
-                )
-            )
+            return bool(self._ask(PLANT, ".j.j `add_column_declared in key `.qtorq.schema", 10))
         except Exception as exc:  # noqa: BLE001 - kola's errors are untyped
             raise UqsError(
                 f"the plant ({PLANT}) did not answer within 10s ({exc}): it is down, frozen or "

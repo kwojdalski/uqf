@@ -198,8 +198,15 @@ def plan(
             f'("live_schema": true in its attachment.json; docs/guides/live-schema-change.md) - '
             f"restart instead"
         )
-    for probe in (attach_probes or {}).values():
+    for name, probe in (attach_probes or {}).items():
         p.refusals += probe(table)
+        # Everything below and `apply` talk to THIS machine's stack, never to the attachment's:
+        # a remote apply (its plant, its HDB under its coordinator, its declaration) is not built,
+        # and changing the wrong plant is worse than refusing.
+        p.refusals.append(
+            f"attachment {name} opted in, but remote apply is not supported yet: this would "
+            "change the local stack, not the attached one - restart the attached stack instead"
+        )
     if p.refusals:
         return p
     try:

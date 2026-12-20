@@ -10,6 +10,6 @@
 / @return JSON {"change": true|false, "subscribers": [{"handle", "who", "capable"}]}
 {[req]
  r:.j.k $[10h=type req;req;string req];
- ok:@[{`.qtorq.schema.add_column_declared in key `.qtorq.schema};`;{0b}];
+ ok:@[{`add_column_declared in key `.qtorq.schema};`;{0b}];
  s:$[ok;@[{.qtorq.schema.survey x};`$r`table;{0b}];0b];
  .j.j `change`subscribers!(ok;$[99h=type s;s`subscribers;()])}
