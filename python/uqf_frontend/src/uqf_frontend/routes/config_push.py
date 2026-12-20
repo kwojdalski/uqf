@@ -102,18 +102,25 @@ def install(
         here, each audited."""
         audit = activity.audit_of(request)
         audit.set_target(target)
-        audit.note(config_dir=req.config_dir, file_count=req.file_count,
-                   total_bytes=req.total_bytes)  # fmt: skip
+        audit.note(config_dir=remote_helper.as_recorded(req.config_dir),
+                   file_count=req.file_count, total_bytes=req.total_bytes)  # fmt: skip
         remote = _remote(target)
         audit.begin()
-        answer = remote_files.open_push(
-            remote, target, config_dir=req.config_dir, file_count=req.file_count,
-            total_bytes=req.total_bytes,
-            user=history_user(request),
-            via="frontend", max_kept=live().config_history_max_kept,
-            retention_days=live().config_history_retention_days,
-            timeout=settings.lifecycle_timeout, runner=request.app.state.remote_runner,
-        )  # fmt: skip
+        try:
+            answer = remote_files.open_push(
+                remote, target, config_dir=req.config_dir, file_count=req.file_count,
+                total_bytes=req.total_bytes,
+                user=history_user(request),
+                via="frontend", max_kept=live().config_history_max_kept,
+                retention_days=live().config_history_retention_days,
+                timeout=settings.lifecycle_timeout, runner=request.app.state.remote_runner,
+            )  # fmt: skip
+        except remote_files.PushOutcomeUncertain:
+            audit.settle("unknown")
+            raise
+        except FrontendError as exc:
+            audit.settle("refused" if exc.status_code < 500 else "failed")
+            raise
         audit.note(push_id=answer["push_id"], pruned_count=len(answer["pruned"]))
         _audit_pruned(request, target, answer["pruned"])
         return ConfigPushOpenResponse(
@@ -138,6 +145,12 @@ def install(
             timeout=settings.lifecycle_timeout, runner=request.app.state.remote_runner,
         )  # fmt: skip
         manifest = answer["manifest"]
+        history: activity.ActivityStore = request.app.state.activity
+        if answer.get("repeated") and history.summarized("config.push", push_id):
+            # a repeat (a double click): `accepted`, changing nothing - the summary is
+            # the first close's, recorded once
+            audit.settle("accepted")
+            return _push_response(target, answer["dest"], manifest)
         outcomes = [_file_outcome(entry) for entry in manifest["files"]]
         for entry, outcome in zip(manifest["files"], outcomes, strict=True):
             audit.item(entry["path"], outcome)

@@ -249,6 +249,19 @@ def test_check_names_the_running_release(server):
     assert control.current_release(control.remote_for("uat", Path("."))) == "r7"
 
 
+def test_the_release_probe_is_bounded_past_the_connect(server):
+    """ConnectTimeout bounds only the connect: a login shell or sudo that hangs
+    held the probe, and a frontend tunnel request, for as long as it hung
+    (frontend2 #6)."""
+    r = control.remote_for("uat", Path("."))
+
+    def hangs(argv, **kwargs):
+        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    with pytest.raises(UqsError, match=rf"no answer from .* within {r.connect_timeout + 30}s"):
+        control.current_release(r, hangs)
+
+
 def test_an_unknown_target_lists_the_declared_ones(server):
     with pytest.raises(
         UqsError,
