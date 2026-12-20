@@ -29,13 +29,31 @@
     setenv[`UQF_STATUS_DIR;old];
     .qunit.assertEquals[r`status;`failed`completed;"both runs of demo_a, oldest first"];
     .qunit.assertEquals[count all_;3;"the null symbol is every worker"];
-    .qunit.assertEquals[cols r;.uqf.worker_runs_cols;"the columns the chart reads"]}
+    .qunit.assertEquals[cols r;.uqf.worker_runs_cols,`dates`clipped_to;"the columns the chart reads"]}
+
+/ The facts a chart needs to draw a run over only what it covered: its named days and its clip, from the metadata file
+/ and its tail.
+.qt.qtorq.runs.test_a_runs_dates_and_clip_are_served_from_its_facts:{[]
+    d:.qt.qtorq.runs.dir[];
+    l:.qt.qtorq.runs.ledger[];
+    (hsym `$d,"/etl_runs") set l;
+    m:([] run_id:l[`run_id] 0 2; dataset:2#`ds; range_from:l[`range_from] 0 2; range_to:l[`range_to] 0 2; label:`dates`clipped_to;
+        text:("2026.12.01 2026.12.02";"2026.06.01D12:00:00.000000000"); recorded_at:2#.z.p);
+    (hsym `$d,"/etl_run_meta") set 1#m;
+    system "rm -f ",d,"/etl_run_meta.tail";
+    .qetl.alog.append[d,"/etl_run_meta.tail";1_m];
+    old:getenv`UQF_STATUS_DIR; setenv[`UQF_STATUS_DIR;d];
+    r:`started_at xasc .uqf.worker_runs`;
+    setenv[`UQF_STATUS_DIR;old];
+    system "rm -f ",d,"/etl_run_meta ",d,"/etl_run_meta.tail";
+    .qunit.assertEquals[r`dates;("";"";"2026.12.01 2026.12.02");"the dated run's days, from the file; \"\" for a range"];
+    .qunit.assertEquals[r`clipped_to;0N 2026.06.01D12:00:00.000000000 0Np;"the clipped run's clip, from the tail; null for none"]}
 
 .qt.qtorq.runs.test_no_ledger_is_no_runs:{[]
     old:getenv`UQF_STATUS_DIR; setenv[`UQF_STATUS_DIR;.qt.qtorq.runs.dir[],"/none"];
     r:.uqf.worker_runs`demo_a;
     setenv[`UQF_STATUS_DIR;old];
-    .qunit.assertEquals[(count r;cols r);(0;.uqf.worker_runs_cols);"typed and empty"]}
+    .qunit.assertEquals[(count r;cols r);(0;.uqf.worker_runs_cols,`dates`clipped_to);"typed and empty"]}
 
 .qt.qtorq.runs.test_a_worker_that_is_not_a_symbol_is_refused:{[]
     .qunit.assertThrows[.uqf.worker_runs;"demo_a";"*the worker is a symbol*";"a string"]}

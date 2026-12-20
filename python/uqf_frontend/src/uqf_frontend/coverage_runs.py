@@ -63,23 +63,89 @@ def _clean(run: dict[str, Any]) -> bool:
     return not failed and (planned is None or done == planned)
 
 
-def ledger_rows(
+_DAY_NS = 86_400 * 10**9
+
+
+def _midnight(day: str) -> int:
+    """A day as q (2026.09.11) or ISO (2026-09-11) writes it, as nanoseconds at its UTC midnight."""
+    return (dt.date.fromisoformat(day.replace(".", "-")) - dt.date(1970, 1, 1)).days * _DAY_NS
+
+
+def spans(start: str, end: str, dates: str = "", clipped_to: str = "") -> list[tuple[str, str]]:
+    """The pieces of a run's `[start, end)` it covered: none past its clip (where its plan
+    stopped short, #3317, #3519), and only its named days when it was given days (`dates`, q's
+    "2026.09.11 2026.09.13" fact, #3481) - drawn over the whole span, the days between read
+    covered. Its days are plant days, which begin where its range does."""
+    try:
+        lo, hi = instants.nanoseconds(start), instants.nanoseconds(end)
+        if clipped_to:
+            hi = min(hi, instants.nanoseconds(clipped_to))
+        days = str(dates or "").split()
+        if days:
+            shift = lo - _midnight(min(days))
+            pieces = [
+                (max(lo, m + shift), min(hi, m + shift + _DAY_NS)) for m in map(_midnight, days)
+            ]
+        else:
+            pieces = [(lo, hi)]
+    except ValueError:
+        return []
+    return [(instants.text(a), instants.text(b)) for a, b in pieces if a < b]
+
+
+def rows(
     gateway: Gateway, statuses: list[status.WorkerStatus]
 ) -> tuple[list[dict[str, str]], list[str]]:
-    """The chart's rows for the runs the status files do not describe, and the
-    notes to show: one when the ledger cannot be read, which leaves the chart
-    with what the status files say."""
+    """The chart's rows - each status file's run, then the runs only the ledger
+    holds - each drawn over only what it covered (`spans`), and the notes to show."""
+    runs, notes = _runs(gateway)
+    dated = {str(r["run_id"]).lower(): str(r.get("dates") or "") for r in runs}
+    # A dry run wrote nothing, so it covers no day (FRONTPY-9).
+    drawn = [
+        {
+            "worker": s.worker,
+            "state": "abandoned" if s.abandoned else s.state,
+            "range_from": a,
+            "range_to": b,
+            "updated_at": s.updated_at,
+        }
+        for s in statuses
+        if not s.dry_run
+        for a, b in spans(
+            s.range_from, s.range_to, dated.get(str(s.run_id).lower(), ""), s.clipped_to or ""
+        )
+    ]
+    return drawn + _ledger_rows(runs, statuses), notes
+
+
+def _runs(gateway: Gateway) -> tuple[list[dict[str, Any]], list[str]]:
+    """The run ledger's rows, or none and the note to show when it cannot be read,
+    which leaves the chart with what the status files say."""
     try:
-        runs = _records(gateway.call(queries.WORKER_RUNS, ""))
+        return _records(gateway.call(queries.WORKER_RUNS, "")), []
     except FrontendError as exc:
         return [], [
             f"the run ledger could not be read ({exc}): only each worker's last run is drawn"
         ]
+
+
+def ledger_rows(
+    gateway: Gateway, statuses: list[status.WorkerStatus]
+) -> tuple[list[dict[str, str]], list[str]]:
+    """The chart's rows for the runs the status files do not describe, and the
+    notes to show: one when the ledger cannot be read."""
+    runs, notes = _runs(gateway)
+    return _ledger_rows(runs, statuses), notes
+
+
+def _ledger_rows(
+    runs: list[dict[str, Any]], statuses: list[status.WorkerStatus]
+) -> list[dict[str, str]]:
     known = {str(s.run_id).lower() for s in statuses if s.run_id}
     # A dry run's file is not drawn (it wrote nothing), so it must not hide the
     # real run of the same range either (FE-2).
     held = {(s.worker, s.range_from, s.range_to) for s in statuses if not s.dry_run}
-    rows = []
+    drawn: list[dict[str, str]] = []
     for run in runs:
         start, end = _instant(run["range_from"]), _instant(run["range_to"])
         if str(run["run_id"]).lower() in known or (str(run["worker"]), start, end) in held:
@@ -89,13 +155,15 @@ def ledger_rows(
         if not _clean(run):
             continue
         state = _DRAWN[run["status"]]
-        rows.append(
+        clip = _instant(run.get("clipped_to"))
+        drawn += [
             {
                 "worker": str(run["worker"]),
                 "state": state,
-                "range_from": start,
-                "range_to": end,
+                "range_from": a,
+                "range_to": b,
                 "updated_at": _instant(run["ended_at"]) or _instant(run["started_at"]),
             }
-        )
-    return rows, []
+            for a, b in spans(start, end, str(run.get("dates") or ""), clip)
+        ]
+    return drawn

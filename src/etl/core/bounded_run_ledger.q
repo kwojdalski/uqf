@@ -43,7 +43,18 @@
 / @private
 .qetl.job.bounded.end_run:{[worker;state;counts]
     if[(not .qetl.job.bounded.runtime.allows`record_run) or not .qetl.run.is_running[]; :(1b;"")];
+    / a fact that cannot be recorded must not leave the run unclosed
+    @[.qetl.job.bounded.record_clip;worker;{[w;e] .qetl.log.ch.warn[`coverage;"could not record the run's clipped_to";(enlist[`worker]!enlist w),enlist[`error]!enlist e];}[worker]];
     .[{.qetl.run.finish_for[x;y;z]; (1b;"")};(worker;state;counts);{[e] (0b;$[10h=type e; e; .Q.s1 e])}]}
+
+/ Private: record where the run's plan stopped short of its range (clipped_to) as a run fact, so a reader of the run
+/ ledger - the coverage chart, once the status file is overwritten - draws the run only over what it covered.
+/ @private
+.qetl.job.bounded.record_clip:{[worker]
+    c:@[.qetl.job.bounded.read_state[worker;];`clipped_to;{[e] 0Np}];
+    if[not $[-12h=type c; not null c; 0b]; :0];
+    s:.qetl.job.bounded.spec worker;
+    .qetl.run.record[(.qetl.job.bounded.def worker)`dataset;s`range_from;s`range_to;enlist[`clipped_to]!enlist c]}
 
 / Private: the counts the worker's progress holds, as end_run records them.
 / @private

@@ -81,7 +81,7 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #:
 #: gateway1 also loads the coverage ledger's reader and arithmetic (status.q, backfill_state.q,
 #: intervals.q, materialisation.q): no RDB or HDB holds that file, so /coverage reads and gaps it
-#: here (.qetl.coverage.claims, #1081). metrics_progress.q is `uqs job progress`'s (#3603).
+#: here (#1081); metrics_progress.q, `uqs job progress` (#3603); append_log.q, worker_runs' facts.
 #:
 #: hdb1 and dqe1 - the metatables (docs/guides/metatables.md). DQE sends
 #: `.dqe.uqf_metatable` to hdb1 by value and it runs there, so `.qf.util` must be
@@ -109,6 +109,7 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             "${UQF_ROOT}/src/etl/core/status.q",
             "${UQF_ROOT}/src/etl/core/backfill_state.q",
+            "${UQF_ROOT}/src/etl/core/append_log.q",
             "${UQF_ROOT}/src/etl/core/intervals.q",
             "${UQF_ROOT}/src/etl/core/materialisation.q",
             "${UQF_ROOT}/src/etl/core/metrics_progress.q",
