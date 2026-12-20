@@ -152,6 +152,7 @@ def compress(
         int | None,
         duration(
             "--older-than",
+            wait=False,
             integer=True,
             help="Only partitions at least this old, a DURATION in whole days (7d), on top "
             "of the policy's own minimum age (with --offline too)",

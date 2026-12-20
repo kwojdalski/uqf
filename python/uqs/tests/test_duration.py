@@ -73,3 +73,35 @@ def test_a_duration_longer_than_q_s_largest_timespan_is_refused_naming_it(value)
         duration.whole_seconds(value) if isinstance(value, int) else duration.seconds(value)
     with pytest.raises(duration.DurationTooLong):
         duration.nanoseconds(value)
+
+
+def test_a_timeout_option_is_capped_at_what_its_consumers_take():
+    """#3637: poll's millisecond int overflowed at 25d with a traceback."""
+    import typer
+
+    from uqs.cli.common import vocabulary
+
+    assert vocabulary.whole_seconds("20d") == 20 * 86400
+    for parse in (vocabulary.whole_seconds, vocabulary.seconds):
+        with pytest.raises(typer.BadParameter, match="longer than the 2000000 seconds"):
+            parse("25d")
+
+
+def test_a_span_of_time_is_not_held_to_the_wait_cap():
+    """#3637's cap is for waits: `--last 30d`, `--older-than 90d` and a replay's
+    `--start-offset` are spans nothing waits on, so they keep the DURATION limit."""
+    import typer
+
+    from uqs.cli.common import vocabulary
+
+    assert vocabulary.span_seconds("30d") == 30 * 86400
+    assert vocabulary.any_seconds("90d") == 90 * 86400
+    for wait in (True, False):
+        info = vocabulary.duration("--x", help="h", wait=wait)
+        parse = info.parser
+        assert parse is not None
+        if wait:
+            with pytest.raises(typer.BadParameter, match="longer than the 2000000 seconds"):
+                parse("30d")
+        else:
+            assert parse("30d") == 30 * 86400
