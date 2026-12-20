@@ -1,0 +1,43 @@
+"""Regressions from the 2026-12-20 hunt of the uqs CLI under --runtime and --target
+(cliout#n / runtimes#n in each test's docstring)."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from typer.testing import CliRunner
+
+from uqs.cli import app
+from uqs.runtimes import RUNTIME_ENV
+
+
+def _json(args: list[str], runtime: str, monkeypatch: pytest.MonkeyPatch) -> tuple[int, dict]:
+    monkeypatch.setenv(RUNTIME_ENV, runtime)
+    monkeypatch.setattr("sys.argv", ["uqs", *args, "--json"])  # json_requested reads argv
+    done = CliRunner().invoke(app, [*args, "--json"])
+    return done.exit_code, json.loads(done.stdout)
+
+
+def test_profile_show_refuses_what_start_refuses(monkeypatch):
+    """cliout#5: `--runtime torq profile show fx` listed 23 processes torq does not have."""
+    code, doc = _json(["profile", "show", "fx"], "torq", monkeypatch)
+    assert code == 1
+    assert "no profile 'fx' in the torq runtime - `uqs --runtime torq profile list`" in doc["error"]
+    code, doc = _json(["profile", "show", "essential"], "torq", monkeypatch)
+    assert code == 0 and "fxfeed1" not in doc["processes"]
+
+
+def test_a_dry_run_of_a_job_the_runtime_lacks_is_refused(monkeypatch):
+    """cliout#9: `--runtime fx job run alert_sink --once --dry-run` was ok with nothing to run."""
+    code, doc = _json(["job", "run", "alert_sink", "--once", "--dry-run"], "fx", monkeypatch)
+    assert code == 1 and "no process 'alert_sink1'" in doc["error"], doc
+
+
+def test_job_list_lists_only_the_runtime_s_jobs(monkeypatch):
+    """cliout#6: `--runtime torq job list` listed all of uqf's jobs; under fx, ones fx lacks."""
+    code, doc = _json(["job", "list"], "torq", monkeypatch)
+    assert code == 1 and "the torq runtime has none of them" in doc["error"]
+    code, doc = _json(["job", "list"], "fx", monkeypatch)
+    assert code == 0 and "alert_sink" not in {j["job"] for j in doc["jobs"]}
+    assert "fx_feed" in {j["job"] for j in doc["jobs"]}

@@ -332,6 +332,9 @@ class _Launched:
         self.torq_sh: list[list[str]] = []
         self.stopped: list[Any] = []
         monkeypatch.setattr(job_run, "_paths", lambda: object())
+        monkeypatch.setattr(
+            job_run.stack_procs, "assert_known_procnames", lambda paths, procs: None
+        )
         monkeypatch.setattr(alive, "running", lambda paths, port=None: set(running))
         monkeypatch.setattr(runtime, "stop", lambda *a, **kw: self.stopped.append(a))
 

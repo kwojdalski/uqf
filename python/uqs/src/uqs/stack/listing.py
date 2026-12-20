@@ -14,7 +14,7 @@ from uqs.model import profiles
 from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import declaration_calls, declared_outputs, symbols
 from uqs.model.dependencies import dependency_rows, inputs_by_process, outputs_by_process
-from uqs.model.jobs import job_rows
+from uqs.model.jobs import runtime_job_rows
 from uqs.model.registry import PIPELINES
 from uqs.paths import WORKER_DIR, UqsError, UqsPaths
 from uqs.stack import attach_inventory, backfill_status, runtime_report
@@ -26,7 +26,6 @@ from uqs.stack.runtime import query
 from uqs.stack.site_fields import process_csv_fields
 
 log = get_logger()
-
 
 #: What `list processes` shows for a process that picks its input when it
 #: starts (`tap1`, via `-tables`) - an empty cell would claim it reads nothing.
@@ -178,8 +177,8 @@ def _list_attachments(paths: UqsPaths, base_port: int) -> list[dict[str, str]]:
 
 
 def _list_jobs(paths: UqsPaths, base_port: int) -> list[dict[str, str]]:
-    """Every streaming job, normalizer and bounded worker, from its declaration."""
-    return job_rows(paths.repo_root)
+    """Every job this runtime runs - streaming, normalizer, bounded - from its declaration."""
+    return runtime_job_rows(paths.repo_root, paths.runtime_declaration)
 
 
 LISTABLE_KINDS: dict[str, Any] = {
