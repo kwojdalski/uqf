@@ -285,12 +285,22 @@
     if[(not ev 0) and (1<count txt) and ","=first txt; ev:@[{(1b;enlist value x)};1_txt;{(0b;x)}]];
     ev}
 
+/ Private: "" when `expr` refuses as `-> throws` documents, else why not. An
+/ error that only names something undefined - a misspelled or renamed
+/ function - proves no refusal, so it does not count (the assertError trap).
+.qt.man.examples.refusal:{[expr]
+    ran:@[{value x; (1b;"")};expr;{(0b;x)}];
+    if[ran 0; :"documented to throw, but ran without error"];
+    e:ran 1;
+    undefined:(0<count e) and (all e in .Q.an,".") and not @[{value x; 1b};`$e;0b];
+    $[undefined; "documented to throw, but only named something undefined: ",e; ""]}
+
 / Private: `pass, `mismatch, `prose or `error for one assertion.
 .qt.man.examples.classify:{[r]
     / `-> throws` documents a refusal, which passes only by refusing. Without
     / this the text "throws" was scored as prose, so an example documenting
     / a guard went on passing after the guard itself was deleted.
-    if[(r 3) like "throws*"; :$[first @[{(1b;value x)};r 2;{(0b;x)}]; `mismatch; `pass]];
+    if[(r 3) like "throws*"; :$[count .qt.man.examples.refusal r 2; `mismatch; `pass]];
     ev:@[{(1b;value x)};r 2;{(0b;x)}];
     if[not ev 0; :`error];
     forms:distinct (r 3; .qt.man.examples.strip_gloss[r 3]);
@@ -391,8 +401,13 @@
 / `-> throws` documents a refusal. It was scored as prose, so an example
 / documenting a guard went on passing after the guard was deleted.
 .qt.man.examples.test_a_documented_throw_passes_only_by_throwing:{[t]
-    .qunit.assertEquals[.qt.man.examples.classify[("f";1;"'\"boom\"";"throws")];`pass;"it threw, as documented"];
+    .qunit.assertEquals[.qt.man.examples.classify[("f";1;"'\"boom: refused\"";"throws")];`pass;"it threw, as documented"];
     .qunit.assertEquals[.qt.man.examples.classify[("f";1;"1+1";"throws")];`mismatch;"it did not, which is now a failure"]};
+
+/ hunt1220: a misspelled function throws too - its undefined name - and passed.
+.qt.man.examples.test_a_documented_throw_of_an_undefined_name_is_a_mismatch:{[t]
+    .qunit.assertEquals[.qt.man.examples.classify[("f";1;".qetl.status.require_transition[`completed;`running]";"throws")];`pass;"the guard refuses"];
+    .qunit.assertEquals[.qt.man.examples.classify[("f";1;".qetl.status.require_transitoin[`completed;`running]";"throws")];`mismatch;"a misspelled function is no refusal"]};
 
 / Every allowance has to name an example that exists - the full two-sided
 / check (listed but runs) needs a separate process, in run_examples.q.
