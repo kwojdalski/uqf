@@ -296,7 +296,8 @@ def _stub(
     copied = f", starting from a copy of {current}" if current and current != app else ""
     if dry_run:
         return f"would add a {STUB} row for {source} to {app}{copied}"
-    text = current.read_text(encoding="utf-8") if current else ",".join(COLUMNS) + "\n"
+    # bytes: read_text made a lone \r inside a setting a line break (hunt1220 configedit #11)
+    text = current.read_bytes().decode("utf-8") if current else ",".join(COLUMNS) + "\n"
     if not text.endswith("\n"):
         text += "\n"
     state.write_atomic(app, f"{text}{source},{transport},{STUB},\n")

@@ -26,6 +26,7 @@ because the source was not complete yet (#3317).
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -119,12 +120,22 @@ class WorkerStatus:
         return self.state in TERMINAL_STATES
 
 
+#: A q timestamp or date: 2026.09.13, 2026.09.13D06:00, 2026.09.13D06:00:00.123456789 - the
+#: spelling `uqs job backfill --from/--to` takes (uqs.timerange), time and fraction kept whole.
+_Q_TIMESTAMP = re.compile(r"(\d{4})\.(\d{2})\.(\d{2})(?:D(\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?))?")
+
+
 def utc_instant(value: str | datetime) -> datetime:
     """An ISO-8601 string or datetime as an aware UTC datetime. q writes
     nanoseconds, which datetime cannot hold, so the fraction is cut to six
-    digits; a value with no offset is UTC, as q's always is. Raises ValueError
-    on a string that is no instant."""
+    digits; a value with no offset is UTC, as q's always is. A q timestamp
+    (2026.09.13D06:00), as `uqs job backfill --from` takes, reads the same.
+    Raises ValueError on a string that is no instant."""
     if isinstance(value, str):
+        given = value
+        q = _Q_TIMESTAMP.fullmatch(value.strip())
+        if q:
+            value = f"{q[1]}-{q[2]}-{q[3]}" + (f"T{q[4]}" if q[4] else "")
         date, _, frac = value.partition(".")
         tail = ""
         for sign in ("+", "-", "Z"):
@@ -132,7 +143,13 @@ def utc_instant(value: str | datetime) -> datetime:
                 cut = frac.index(sign)
                 frac, tail = frac[:cut], frac[cut:]
                 break
-        value = datetime.fromisoformat(f"{date}.{frac[:6]}{tail}" if frac else date + tail)
+        try:
+            value = datetime.fromisoformat(f"{date}.{frac[:6]}{tail}" if frac else date + tail)
+        except ValueError:
+            raise ValueError(
+                f"{given!r} is not an instant - give an ISO-8601 date or time "
+                "(2026-09-13T06:00) or a q timestamp (2026.09.13D06:00)"
+            ) from None
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
