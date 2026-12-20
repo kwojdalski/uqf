@@ -51,6 +51,7 @@
     .qunit.assertEquals[.qt.qproc.hdbstaged.rows root;3;"the day's three rows are back (", (" | " sv r 0),")"]};
 
 .qt.qproc.hdbstaged.test_a_seed_without_overwrite_skips_a_day_the_target_holds_only_in_staging:{[t]
+    if[count .qt.support.no_kx_os[]; :.qunit.assertTrue[1b;"skipped: ",.qt.support.no_kx_os[]]];
     base:.qt.qproc.hdbstaged.scratch[];
     src:base,"/src";
     sr:hsym `$src;
