@@ -25,6 +25,8 @@
 .qt.qtorq.live_interrupt.stpx:""
 .qt.qtorq.live_interrupt.sctpx:""
 .qt.qtorq.live_interrupt.rdbx:""
+.qt.qtorq.live_interrupt.rdbplain:0b
+.qt.qtorq.live_interrupt.wdbx:""
 
 .qt.qtorq.live_interrupt.env:{[]
     `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS`KDBSERVCONFIG`KDBWDB!(enlist "1";"admin";(first system"pwd"),"/scripts/torqconfig";(.qt.qtorq.live_interrupt.w`dir),"/wdbhdb")}
@@ -34,8 +36,8 @@
     w:.qt.qtorq.live_interrupt.w;
     spec:$[nm=`stp1; (`segmentedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-schemafile ",w[`dir],"/schema.q ",w`stpx);
         nm=`sctp1; (`segmentedchainedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-parentproctype segmentedtickerplant ",w`sctpx);
-        nm=`rdb1; (`rdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q";w`rdbx);
-        nm=`wdb1; (`wdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/wdb.q";"");
+        nm=`rdb1; (`rdb;$[w`rdbplain;"lib/torq/code/processes/rdb.q";"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q"];ssr[w`rdbx;"%DIR%";w`dir]);
+        nm=`wdb1; (`wdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/wdb.q";ssr[w`wdbx;"%DIR%";w`dir]);
         (`rdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q";"")];
     port:w[`ports] nm;
     pid:.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(spec 0;nm;port;w`dir;spec 2;.qt.qtorq.live_interrupt.env[];spec 1);
@@ -67,13 +69,17 @@
         "localhost,",(string p+2),",rdb,rdb1,,1,0,,,,1,,q";
         "localhost,",(string p+3),",wdb,wdb1,,1,0,,,,1,,q");
     system"mkdir -p ",dir,"/hdb ",dir,"/wdbhdb";
-    `.qt.qtorq.live_interrupt.w set `dir`ports`pids`acked`stpx`sctpx`rdbx!(dir;ports;(`symbol$())!`long$();();.qt.qtorq.live_interrupt.stpx;.qt.qtorq.live_interrupt.sctpx;.qt.qtorq.live_interrupt.rdbx);
+    `.qt.qtorq.live_interrupt.w set `dir`ports`pids`acked`stpx`sctpx`rdbx`rdbplain`wdbx!(dir;ports;(`symbol$())!`long$();();.qt.qtorq.live_interrupt.stpx;.qt.qtorq.live_interrupt.sctpx;.qt.qtorq.live_interrupt.rdbx;.qt.qtorq.live_interrupt.rdbplain;.qt.qtorq.live_interrupt.wdbx);
     .qt.qtorq.live_interrupt.start`stp1;
     if[chain~1b; .qt.qtorq.live_interrupt.start`sctp1];
     $[`wdb~chain; .qt.qtorq.live_interrupt.start`wdb1; .qt.qtorq.live_interrupt.start`rdb1];
     r:@[f;::;{(`threw;x)}];
     .qt.support.stop_pid each value .qt.qtorq.live_interrupt.w`pids;
     system"rm -rf ",dir;
+    / the switches of one run never leak into the next, whatever it threw
+    `.qt.qtorq.live_interrupt.stpx`.qt.qtorq.live_interrupt.sctpx`.qt.qtorq.live_interrupt.rdbx set\:"";
+    `.qt.qtorq.live_interrupt.rdbplain set 0b;
+    `.qt.qtorq.live_interrupt.wdbx set "";
     if[(`threw)~first r; 'last r];
     r}
 
@@ -375,3 +381,93 @@
 
 .qt.qtorq.live_interrupt.test_sctp1_killed_before_the_marker:{[t] .qt.qtorq.live_interrupt.check_sctp_kill`before_marker};
 .qt.qtorq.live_interrupt.test_sctp1_killed_right_after_its_notice:{[t] .qt.qtorq.live_interrupt.check_sctp_kill`after_notice};
+
+/ --- the plant's day roll (#3676) ----------------------------------------------------------------------------------------
+
+/ Make the plant's day roll fall due in `secs` seconds; it runs at the first publish or timer after that, as in production.
+.qt.qtorq.live_interrupt.roll_in:{[secs]
+    .qt.qtorq.live_interrupt.ask[`stp1;".eodtime.nextroll:.z.p+",(string secs),"*1000000000; .stplg.getnextendUTC[]"]}
+
+/ A real roll: the change lasts until it. The record and the status clear, the wrappers go, the table keeps the column, an old-shape publisher is
+/ refused again, and the rdb takes rows in the new shape on the new day.
+.qt.qtorq.live_interrupt.test_a_real_day_roll_resets_the_change_and_the_new_day_runs_in_the_new_shape:{[t]
+    `.qt.qtorq.live_interrupt.rdbx set "-.rdb.hdbdir :%DIR%/hdb";
+    r:.qt.qtorq.live_interrupt.world[0b;{[u]
+        system"sleep 3";
+        .qt.qtorq.live_interrupt.pub[`a`b;1 2f;`];
+        .qt.qtorq.live_interrupt.change[`;`];
+        during:.qt.qtorq.live_interrupt.ask[`stp1;"(count .qtorq.schema.changes;count .qtorq.schema.base;count .qtorq.schema.status[])"];
+        .qt.qtorq.live_interrupt.roll_in 2;
+        system"sleep 3";
+        .qt.qtorq.live_interrupt.ask[`stp1;(.qtorq.accept_fn;`demo_other;enlist enlist `tick)];
+        system"sleep 2";
+        after:.qt.qtorq.live_interrupt.ask[`stp1;"(count .qtorq.schema.changes;count .qtorq.schema.base;count .qtorq.schema.status[];count .qtorq.schema.orig;cols demo_events)"];
+        old:.qt.qtorq.live_interrupt.ask[`stp1;(.qtorq.accept_fn;`demo_events;(enlist `z;enlist 9f))];
+        newrow:.qt.qtorq.live_interrupt.pub[enlist `n;enlist 5f;`v];
+        system"sleep 3";
+        (during;after;old;.qt.qtorq.live_interrupt.ask[`rdb1;"(cols demo_events;exec sym from demo_events)"])}];
+    `.qt.qtorq.live_interrupt.rdbx set "";
+    .qunit.assertEquals[r 0;1 1 1;"during the day the change is on record"];
+    .qunit.assertEquals[r 1;(0;0;0;0;`time`sym`px`venue);"after the roll: record, base, status and wrappers are gone; the table keeps the column"];
+    .qunit.assertTrue[10h=type r 2;"an old-shape publisher is refused again on the new day"];
+    .qunit.assertEquals[(first r 3;`n in last r 3);(`time`sym`px`venue;1b);"the rdb is in the new shape and takes a new-shape row on the new day"]};
+
+/ A change called while the roll is DUE (the clock has passed it, the first publish has not run it) is refused, atomically, and changes nothing.
+.qt.qtorq.live_interrupt.test_a_change_while_the_day_roll_is_due_is_refused_atomically:{[t]
+    r:.qt.qtorq.live_interrupt.world[0b;{[u]
+        system"sleep 3";
+        .qt.qtorq.live_interrupt.roll_in -1;
+        refused:.qt.qtorq.live_interrupt.change[`;`];
+        (refused;.qt.qtorq.live_interrupt.ask[`stp1;"cols demo_events"])}];
+    .qunit.assertTrue[(last r 0) like "*the plant's day roll is due*";"refused"];
+    .qunit.assertEquals[r 1;`time`sym`px;"nothing changed"]};
+
+/ --- what was left untested ---------------------------------------------------------------------------------------------
+
+/ A subscriber without the overlay (a plain rdb.q, as the stack runs it when the switch is off): with the default.q fallback it reads past the
+/ marker, so a restart replay no longer dies on the undefined name 'uqf_schema; what it cannot take is a WIDER message, which fails its replay
+/ ('length) as an unpadded insert always did - and TorQ's replay error stops that rdb's start. The preview says so ("will fail a restart replay").
+.qt.qtorq.live_interrupt.test_a_plain_subscriber_reads_past_the_marker_but_cannot_take_wider_rows:{[t]
+    `.qt.qtorq.live_interrupt.rdbplain set 1b;
+    r:.qt.qtorq.live_interrupt.world[0b;{[u]
+        system"sleep 3";
+        .qt.qtorq.live_interrupt.pub[`a`b;1 2f;`];
+        system"sleep 2";
+        .qt.qtorq.live_interrupt.change[`;`];
+        .qt.qtorq.live_interrupt.pub[enlist `c;enlist 3f;`v];
+        system"sleep 2";
+        live:.qt.qtorq.live_interrupt.ask[`rdb1;"cols demo_events"];
+        .qt.qtorq.live_interrupt.kill`rdb1;
+        .qt.qtorq.live_interrupt.start`rdb1;
+        system"sleep 5";
+        (live;read0 hsym `$(.qt.qtorq.live_interrupt.w`dir),"/rdb1.out")}];
+    `.qt.qtorq.live_interrupt.rdbplain set 0b;
+    .qunit.assertEquals[r 0;`time`sym`px;"live: it was sent the old shape and kept it"];
+    .qunit.assertTrue[any (r 1) like "*could not replay the log file: length*";"its restart replay fails on the wider message"];
+    .qunit.assertFalse[any (r 1) like "*uqf_schema*";"and not on the marker's name: the fallback read past it"]};
+
+/ A real wdb across a real day roll after a change: what it writes to the day's partition has the same columns in every piece, and the new day
+/ starts from the declared schema.
+.qt.qtorq.live_interrupt.test_a_real_wdb_writes_one_shape_across_the_day_roll:{[t]
+    `.qt.qtorq.live_interrupt.wdbx set "-.wdb.hdbdir :%DIR%/hdb";
+    r:.qt.qtorq.live_interrupt.world[`wdb;{[u]
+        system"sleep 3";
+        flushw:{.qt.qtorq.live_interrupt.ask[`wdb1;".wdb.savetables[.wdb.savedir;.wdb.getpartition[];1b;`demo_events]"]};
+        .qt.qtorq.live_interrupt.pub[`a`b;1 2f;`];
+        system"sleep 2"; flushw[];
+        .qt.qtorq.live_interrupt.change[`;`];
+        .qt.qtorq.live_interrupt.pub[enlist `c;enlist 3f;`v];
+        system"sleep 2"; flushw[];
+        .qt.qtorq.live_interrupt.roll_in 2;
+        system"sleep 3";
+        .qt.qtorq.live_interrupt.ask[`stp1;(.qtorq.accept_fn;`demo_other;enlist enlist `tick)];
+        system"sleep 10";
+        hd:hsym `$(.qt.qtorq.live_interrupt.w`dir),"/hdb";
+        parts:key hd;
+        pieces:raze {[hd;p] $[11h=type key d:` sv hd,p,`demo_events; enlist d; ()]}[hd] each parts;
+        shapes:{[d] (get ` sv d,`.d; count each {[d;c] get ` sv d,c}[d] each get ` sv d,`.d)} each pieces;
+        (parts;shapes;.qt.qtorq.live_interrupt.ask[`stp1;"cols demo_events"])}];
+    `.qt.qtorq.live_interrupt.wdbx set "";
+    .qunit.assertEquals[count r[1];1;"the day's partition holds one piece of the table"];
+    .qunit.assertEquals[first r 1;(`time`sym`px`venue;3 3 3 3);"with every column, each holding all three rows: the rows saved before the change and the one after"];
+    .qunit.assertEquals[r 2;`time`sym`px`venue;"and the new day's plant table is the declared shape"]};
