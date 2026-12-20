@@ -45,6 +45,9 @@ TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
 #: owner/name on GitHub, as --release-repo takes it.
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 API = "https://api.github.com"
+#: A release asset's API URL: the one a token can download a PRIVATE repository's asset by
+#: (asked for as application/octet-stream); its browser_download_url answers a token 404.
+ASSET = re.compile(r"/repos/[^/]+/[^/]+/releases/assets/\d+")
 TIMEOUT = 60
 
 #: url -> bytes. urllib by default; a test passes its own.
@@ -61,13 +64,19 @@ def _token() -> str | None:
 
 
 class _DropAuthOnHostChange(urllib.request.HTTPRedirectHandler):
-    """Follow a redirect, without the token when it leaves the host (#1656).
+    """Follow a redirect, without the token when it leaves the host (#1656), and
+    never from https to anything else.
 
     urllib copies every header but the content ones to the redirected request,
     Authorization included, whatever its host: a release asset's download
     redirects to a separate asset host, which must not be handed GH_TOKEN."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: PLR0913
+        # off https, the token and the archive (and the .sha256 it is checked by) go in clear
+        if urlparse(req.full_url).scheme == "https" and urlparse(newurl).scheme != "https":
+            raise DeployError(
+                "artifact", f"{req.full_url} redirects to {newurl}, which is not https"
+            )
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new is not None and urlparse(newurl).netloc != urlparse(req.full_url).netloc:
             new.remove_header("Authorization")
@@ -85,7 +94,8 @@ def http_get(url: str) -> bytes:
     headers = {"User-Agent": "uqs-deploy"}
     parsed = urlparse(url)
     if parsed.hostname == "api.github.com":
-        headers["Accept"] = "application/vnd.github+json"
+        binary = ASSET.fullmatch(parsed.path)
+        headers["Accept"] = "application/octet-stream" if binary else "application/vnd.github+json"
     token = _token()
     # by parsed host, never by prefix: https://api.github.com.example.net/
     # starts with API too
@@ -111,27 +121,27 @@ def origin_repo(root: Path) -> str | None:
     return found.group(1) if found else None
 
 
-def _download(url: str, opener: Opener, dest: Path) -> Path:
-    name = url.rsplit("/", 1)[-1]
+def _download(url: str, opener: Opener, dest: Path, assets: tuple[str, str] | None = None) -> Path:
+    """`url`'s archive and its .sha256 into `dest`; `assets`, for a release tag, is the
+    archive's name and its .sha256's URL, which an API asset URL does not spell."""
+    name, sha = assets or (url.rsplit("/", 1)[-1], f"{url}.sha256")
     if not ARCHIVE.fullmatch(name):
         raise DeployError("artifact", f"{url} does not name an artifact (uqf-<release>.tar.gz)")
     dest.mkdir(parents=True, exist_ok=True)
     archive = dest / name
     archive.write_bytes(opener(url))
     # the published checksum, beside the archive, where read_artifact checks it
-    Path(f"{archive}.sha256").write_bytes(opener(f"{url}.sha256"))
+    Path(f"{archive}.sha256").write_bytes(opener(sha))
     log.info("downloaded {} and its .sha256 into {}", name, dest)
     return archive
 
 
-def _tag_url(tag: str, repo: str, opener: Opener) -> str:
+def _tag_assets(tag: str, repo: str, opener: Opener) -> tuple[str, str, str]:
+    """The release's one archive: its name, its API URL and its .sha256's API URL."""
     try:
         body = json.loads(opener(f"{API}/repos/{repo}/releases/tags/{tag}"))
-        urls = [
-            a["browser_download_url"]
-            for a in body.get("assets", [])
-            if ARCHIVE.fullmatch(a.get("name", ""))
-        ]
+        found = {a["name"]: a for a in body.get("assets", [])}
+        urls = [a["browser_download_url"] for n, a in found.items() if ARCHIVE.fullmatch(n)]
     except ValueError, AttributeError, KeyError, TypeError:
         # a proxy's HTML page, a JSON array, an asset with no download URL
         raise DeployError(
@@ -145,7 +155,15 @@ def _tag_url(tag: str, repo: str, opener: Opener) -> str:
             f"release {tag} of {repo} carries {len(urls)} artifacts - give the one to deploy "
             "by URL: " + ", ".join(urls),
         )
-    return urls[0]
+    name = urls[0].rsplit("/", 1)[-1]
+    if f"{name}.sha256" not in found:
+        raise DeployError(
+            "artifact", f"release {tag} of {repo} carries {name} but no {name}.sha256"
+        )
+    try:
+        return name, found[name]["url"], found[f"{name}.sha256"]["url"]
+    except KeyError, TypeError:
+        raise DeployError("artifact", f"release {tag}: an asset with no API URL") from None
 
 
 def resolve(
@@ -174,5 +192,6 @@ def resolve(
             f"{artifact} is not a file, so it is read as a release tag - but no GitHub "
             "repository is known: pass --release-repo OWNER/NAME",
         )
-    url = _tag_url(artifact, repo, opener)
-    return str(_download(url, opener, cache / re.sub(r"[^A-Za-z0-9._-]", "_", artifact)))
+    name, url, sha = _tag_assets(artifact, repo, opener)
+    where = cache / re.sub(r"[^A-Za-z0-9._-]", "_", artifact)
+    return str(_download(url, opener, where, (name, sha)))
