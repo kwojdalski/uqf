@@ -37,6 +37,17 @@ USAGE = (
     "or --last DURATION (up to now)"
 )
 
+
+def usage(last_flag: str = "--last") -> str:
+    """`USAGE`, naming the flag the command takes for "up to now": a whole-partition
+    command takes `--days N` (the N days before today) and refuses `--last`."""
+    if last_flag == "--last":
+        return USAGE
+    return USAGE.replace(
+        "or --last DURATION (up to now)", f"or {last_flag} N (the N days before today)"
+    )
+
+
 #: The forms a bound takes, for an option's help and a refusal.
 #: The forms a day takes - what `--date`, a partition and a template take.
 DAY_FORMS = "2026-09-13 or 2026.09.13"
@@ -100,7 +111,7 @@ def parse_bound(name: str, text: str) -> datetime:
         raise UqsUsageError(f"{name} {text!r} is finer than a microsecond, which this cannot carry")
     from_q = _from_q_literal(name, text)
     if from_q is not None:
-        return _held(name, text, from_q)
+        return held(name, text, from_q)
     try:
         parsed = datetime.fromisoformat(text)
     except ValueError:
@@ -108,9 +119,9 @@ def parse_bound(name: str, text: str) -> datetime:
             f"{name} must be a date or a timestamp - {BOUND_FORMS}; got {text!r}"
         ) from None
     if parsed.tzinfo is None:
-        return _held(name, text, parsed.replace(tzinfo=UTC))
+        return held(name, text, parsed.replace(tzinfo=UTC))
     try:
-        return _held(name, text, parsed.astimezone(UTC))
+        return held(name, text, parsed.astimezone(UTC))
     except OverflowError:  # 0001-01-01T00:00+01:00 is a year 0 in UTC (#2519)
         raise UqsUsageError(f"{name} {text!r} {_OUTSIDE}") from None
 
@@ -168,7 +179,7 @@ _OUTSIDE = (
 )
 
 
-def _held(name: str, text: object, bound: datetime) -> datetime:
+def held(name: str, text: object, bound: datetime) -> datetime:
     """`bound`, or a refusal naming `name` when q's timestamp cannot hold it."""
     if not Q_EARLIEST <= bound < Q_END:
         raise UqsUsageError(f"{name} {text!r} {_OUTSIDE}")
@@ -318,6 +329,7 @@ def resolve(
     @raise UqsUsageError, ending with `USAGE`, for a mix of the ways, a missing
     bound, or a range that is empty; and the parsers' own for a bad value.
     """
+    use = usage(last_flag)
     given = [
         flag
         for flag, value in (
@@ -330,14 +342,14 @@ def resolve(
     ]
     if day is not None or last is not None:
         if len(given) > 1:
-            raise UqsUsageError(f"{' and '.join(given)} cannot be given together - {USAGE}")
+            raise UqsUsageError(f"{' and '.join(given)} cannot be given together - {use}")
         if day is not None:
             first = parse_day("--date", day)
             try:
                 end = _midnight(first + timedelta(days=1))
             except OverflowError:  # 9999-12-31: its end is in year 10000
                 raise UqsUsageError(f"--date {day!r} {_OUTSIDE}") from None
-            start = _held("--date", day, _midnight(first))
+            start = held("--date", day, _midnight(first))
             if end >= Q_END:  # the day is held, its exclusive end is not (#3402)
                 raise UqsUsageError(
                     f"--date {day!r} ends at {Q_END.date()}, which a q timestamp cannot "
@@ -345,19 +357,19 @@ def resolve(
                 )
             return TimeRange(start, end)
         span = parse_duration(last_flag, "" if last is None else last)
-        end = _held(last_flag, last, (now or datetime.now(UTC)).astimezone(UTC))
+        end = held(last_flag, last, (now or datetime.now(UTC)).astimezone(UTC))
         try:
-            return TimeRange(_held(last_flag, last, end - span), end, span)
+            return TimeRange(held(last_flag, last, end - span), end, span)
         except OverflowError:
             raise UqsUsageError(f"{last_flag} {last!r} {_OUTSIDE}") from None
     if not open_ended and (range_from is None or range_to is None):
         missing = "--from" if range_from is None else "--to"
-        raise UqsUsageError(f"no {missing} - {USAGE}")
+        raise UqsUsageError(f"no {missing} - {use}")
     start = parse_bound("--from", range_from) if range_from is not None else None
     end = parse_bound("--to", range_to) if range_to is not None else None
     if start is not None and end is not None and start >= end:
         raise UqsUsageError(
             f"the range is empty: --from {start.isoformat()} is not before "
-            f"--to {end.isoformat()} - {USAGE}"
+            f"--to {end.isoformat()} - {use}"
         )
     return TimeRange(start, end)

@@ -25,8 +25,8 @@ Three things a terminal gives a command that a tool call does not:
 - a session. Commands that are one (EXCLUDED) are not tools at all, and `query`
   requires its expression (REQUIRED), its session being what it opens without one.
 
-A tool is marked read-only for the client where its command declares it
-changes nothing (safety.Effect). The CLI's global `--runtime` is every
+A tool is marked read-only where its command declares it changes nothing
+(safety.Effect). The CLI's global `--runtime` is every
 tool's `runtime`. Its `--target` is
 not offered: a command run on a deployed release asks its own confirmation
 on the server, which needs a design of its own here. A tool or parameter
@@ -69,11 +69,11 @@ __all__ = ["MIRRORS", "PARAMETERS", "RETIRED_TOOLS", "cli_command", "mcp", "tool
 
 # ------------------------------------------------------------------ the rules
 
-#: Commands that are no tool, and why: each needs a terminal or bypasses the
-#: named tools. test_mcp_vocabulary.py holds every other leaf to being one.
+#: Commands that are no tool, and why: each needs a terminal or bypasses the named tools.
 EXCLUDED: dict[str, str] = {
     "exec": "passes any torq.sh verb straight through, around every check the named tools make",
     "target shell": "opens an interactive ssh session on the server",
+    "target edit": "runs $EDITOR on a copy and waits for it: a terminal's editor",
 }
 
 #: Options only a terminal can use, by spelling: never a tool's parameter.

@@ -225,7 +225,7 @@
     {[root;target;data;days;d] .qetl.io.require_part_types[root;hsym `$(string .Q.par[root;d;target]),"/";data where days=d]
         }[root;target;data;days] each distinct days;
     / the sym mutex, only for the enumeration: the table's own claim is already held (#3076)
-    data:.qetl.io.sym_locked[root;.Q.en;(root;data)];
+    data:.qetl.io.sym_locked[root;.qetl.io.enum_rows;(root;data)];
     {[root;target;data;days;d]
         part:hsym `$(string .Q.par[root;d;target]),"/";
         rows:data where days=d;
@@ -417,7 +417,7 @@
     / They resolve against the held partition, and .Q.en has loaded no sym yet: with the root's own (#3499).
     .qetl.io.with_domains[root;{[root;target;d] hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each dates;
         .qetl.io.keyed_refusals;(root;target;data;days;dates;strategy;o)];
-    data:.qetl.io.sym_locked[root;.Q.en;(root;data)];
+    data:.qetl.io.sym_locked[root;.qetl.io.enum_rows;(root;data)];
     / NEW KEYS ARE APPENDED, not resolved into a rewrite (#1086). Every
     / window used to read its date whole, resolve and swap it back, so a
     / day filled window by window was rewritten once per window. Under
@@ -719,6 +719,11 @@
 / @private
 .qetl.io.is_finished:{[root;d;t] .qetl.io.is_finished_in[root;string .Q.par[root;d;t]]}
 
+/ Private: 1b where PeachQ drops the declared attribute from a column file, so a partition is not judged by it there:
+/ g#, u#, and s# on an enumerated symbol column (p# and s# elsewhere are kept). Nothing is excused on KDB-X.
+/ @private
+.qetl.io.attr_unkept:{[file;a] $[not .qetl.io.on_peachq; 0b; a in `g`u; 1b; a=`s; (type get file) within 20 76h; 0b]}
+
 / Private: is_finished of the table directory at `base`, wherever it is - a reader that found the
 / partition itself (a segmented root, relative segments) judges the one it found, not the one .Q.par
 / computes from the root (#3499).
@@ -731,12 +736,11 @@
     if[()~key hsym `$base,"/.d"; :1b];
     c:get hsym `$base,"/.d";
     / A declared rule is judged by its own attributes, or by its order where
-    / it declares none it can keep: PeachQ v0.92 keeps p# and s# on a column
-    / file but not g# (`@[part;col;`g#]` leaves attr `).
+    / it declares none it can keep: see attr_unkept.
     if[count r:.qetl.io.declared_rule[t];
         / `#`, not `r where`: indexing a dictionary by its keys gives a list of
         / values, whose key is no column name (#1891)
-        have:(where not (null r) or .qetl.io.on_peachq and r=`g)#r;
+        have:(key[r] where not {[base;c;a] (null a) or .qetl.io.attr_unkept[hsym `$base,"/",string c;a]}[base]'[key r;value r])#r;
         :$[0=count have;
             .qetl.io.in_order[root;base;key r];
             all {[base;col;a] a=attr get hsym `$base,"/",string col}[base]'[key have;value have]]];

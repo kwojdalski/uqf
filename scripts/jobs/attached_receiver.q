@@ -33,7 +33,7 @@
 //   the rest     as scripts/jobs/attached_backfill.q; the readers' password is $UQF_ATTACH_REACH_PASSWORD
 //
 // THE GATE. .z.pg admits the receiver's entry points with plain-data arguments and nothing else
-// (.qetl.io.remote.permitted); .z.ps refuses everything. Authentication is q's own: start it with
+// (.qetl.io.remote.permitted); .z.ps, HTTP and websockets are refused (.qdev.receiver.gate). Authentication is q's own: start it with
 // -u or -U, as uqs does, so a connection carries a user to check.
 //
 // With -spool DIR (and no -p) it is the one-shot import of a shipped backfill instead - see IMPORT MODE below.
@@ -121,10 +121,7 @@ if[`spool in key o;
     exit $[count rep`refused; 1; count rep`unreloaded; 3; 0]];
 if[not system"p"; -1 "attached_receiver: start it with -p PORT - the extractor connects to it"; exit 2];
 
-.z.pg:{[m]
-    if[not .qetl.io.remote.permitted m; '"attached_receiver: not an entry point"];
-    value m}
-.z.ps:{[m] '"attached_receiver: asynchronous messages are refused"}
+.qdev.receiver.gate[]
 / past the end-of-day fence nothing is admitted: stop rather than refuse every batch
 .z.ts:{[ignored] if[.z.p>bounds`deadline; -1 "attached_receiver: the end-of-day fence began - stopping"; exit 0]}
 \t 60000

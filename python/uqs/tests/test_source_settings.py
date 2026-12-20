@@ -158,6 +158,15 @@ def test_a_path_variable_q_refuses_is_named(setting, complaint):
     assert complaint in ss.problems(row, {"UQF_ROOT": "/x/${UQF_ROOT}", "KDBWDB": "/w"}, {})
 
 
+def test_an_odbc_row_holding_a_filesystem_path_is_named():
+    """q's transport_accepts refuses it at connect; `config sources` said nothing."""
+    row = ss.Row("duckdb_deals", "odbc", "/data/file.duckdb", "", 2)
+    assert "an odbc setting is a connection string, not a filesystem path" in ss.problems(
+        row, {}, {}
+    )
+    assert ss.problems(ss.Row("a", "local", "/data/hdb", "", 2), {}, {}) == []
+
+
 def test_a_complete_row_has_no_problems():
     row = ss.Row("a", "odbc", "PWD={secret}", "A_PWD", 2)
     assert ss.problems(row, {}, {"A_PWD": "s3cret"}) == []

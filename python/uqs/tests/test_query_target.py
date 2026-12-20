@@ -21,7 +21,7 @@ import pytest
 from typer.testing import CliRunner
 from which_support import fake_which
 
-from uqs import runtimes
+from uqs import qjson, runtimes
 from uqs.cli import app
 from uqs.cli.fleet import query as query_mod
 from uqs.cli.target import target as target_cli
@@ -250,7 +250,8 @@ def test_default_goes_to_the_targets_gateway_routed(server, asked, died):
 def test_an_explicit_proc_or_port_is_asked_directly(server, asked, died, args, remote):
     result = _invoke("--tunnel", "dev", *args, "--render", "kola", "count quote")
     assert result.exit_code == 0, result.output
-    assert asked[0]["expr"] == "count quote", "not routed through .gw.syncexec"
+    # asked as typed, not through .gw.syncexec; --render kola reads data, so carried (lite)
+    assert asked[0]["expr"] == qjson.carried("count quote", lite=True)
     assert f":127.0.0.1:{remote} " in _calls(server)[-1]
     if remote == 6552:
         assert len(_calls(server)) == 1, "an explicit port needs no remote lookup"
@@ -376,7 +377,8 @@ def test_without_target_nothing_tunnels(monkeypatch, asked, died):
     monkeypatch.setattr(tunnel, "tunnel", lambda *a, **k: pytest.fail("tunnelled"))
     monkeypatch.setattr(query_mod, "_proc_port", lambda proc, base: {"rdb1": 5002}[proc])
     assert _invoke("rdb1", "--render", "kola", "1+1").exit_code == 0
-    assert asked[-1] == {"expr": "1+1", "port": 5002, "host": "localhost", "render": None}
+    carried = qjson.carried("1+1", lite=True)  # --render kola reads data
+    assert asked[-1] == {"expr": carried, "port": 5002, "host": "localhost", "render": None}
     assert _invoke("--host", "box", "--port", "6000", "--render", "kola", "1+1").exit_code == 0
     assert asked[-1]["host"] == "box" and asked[-1]["port"] == 6000
     result = _invoke("--host", "box", "rdb1", "1+1")

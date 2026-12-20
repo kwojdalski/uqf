@@ -20,7 +20,7 @@ from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, ReadOnly
 from uqs.cli.common.shared import ExportOpt, InteractiveOpt, _die, _export, _show, console
 from uqs.cli.common.sorting import ReverseOpt, SortOpt, _sorted_items
-from uqs.cli.target.target import ChangeJson, DryRun, _change, _command, target_app
+from uqs.cli.target.target import ChangeJson, DryRun, _change, _command, _declared_root, target_app
 from uqs.deploy import target_changelog, target_changes, target_keys, targets
 from uqs.deploy.config import DeployError
 from uqs.paths import UqsError, repo_root
@@ -171,7 +171,7 @@ def revert(
     ref = None if change == "last" else change
     _change(
         lambda: target_changes.revert(
-            repo_root(), ref, _command("revert", change), dry_run=dry_run
+            _declared_root(), ref, _command("revert", change), dry_run=dry_run
         ),
         f"change {change} reverted",
         dry_run,

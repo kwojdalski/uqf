@@ -28,7 +28,7 @@ from datetime import date
 from pathlib import Path
 
 from uqs.interpreter import q_interpreter
-from uqs.paths import UqsError, UqsPaths
+from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.qsaid import said as q_said
 from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_types import declared_schema
@@ -301,12 +301,12 @@ def migrate(
     if len(set(renames.values())) != len(renames):
         raise UqsError("two source columns cannot rename to the same target")
     if reset_empty and (renames or casts):
-        raise UqsError(
+        raise UqsUsageError(
             "--reset-empty rebuilds an empty table from its declaration; "
             "it cannot be combined with --rename or --cast"
         )
     if not reset_empty and not renames and not casts:
-        raise UqsError("name an operation: --rename, --cast or --reset-empty")
+        raise UqsUsageError("name an operation: --rename, --cast or --reset-empty")
 
     given = hdb if hdb is not None else paths.hdb_dir
     if given.is_symlink():

@@ -15,6 +15,7 @@ import os
 from typing import Annotated, Any
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from uqs import runtimes
@@ -148,10 +149,10 @@ def check(
 def _show(report: dict[str, Any]) -> None:
     where = f"{report['target']} ({report['ssh']})"
     if report["error"]:
-        console.print(f"[red]✗[/] {where}: {report['category']}: {report['error']}",
+        console.print(f"[red]✗[/] {escape(where)}: {report['category']}: {escape(report['error'])}",
                       highlight=False)  # fmt: skip
         return
-    console.print(f"{where} runs release {report['release']}")
+    console.print(f"{escape(where)} runs release {escape(str(report['release']))}")
     table = Table()
     for column in ("process", "production", "local", "status", "reported", "last success"):
         table.add_column(column)
@@ -162,7 +163,7 @@ def _show(report: dict[str, Any]) -> None:
         last = (e["last_success"] or {}).get("at") or "never"
         table.add_row(
             e["process"], e["production_endpoint"], e["local_endpoint"], status,
-            e["reported_process"] or "-", last,
+            escape(e["reported_process"] or "-"), last,
         )  # fmt: skip
     console.print(table)
     for e in report["endpoints"]:

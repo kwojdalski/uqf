@@ -201,6 +201,19 @@ def local_hdb(attach: str | None, hdb: Path | None, *, command: str, why: str) -
     return Path(hdb).expanduser() if hdb else None
 
 
+def done_without_default_hdb(handle: Handle, hdb: Any, as_json: bool, what: str) -> None:
+    """Exit 0, as `data check` does, when this runtime has no HDB yet and none was named:
+    there is nothing to `what` (cli.md: no HDB is "nothing to show or do"). An HDB the
+    operator named with --hdb that is not there is still a refusal - a typo."""
+    if hdb is not None or handle.kind != "runtime" or Path(handle.hdb).is_dir():
+        return
+    if as_json:
+        emit({"ok": True, "hdb": str(handle.hdb), "present": False})
+    else:
+        console.print(f"no HDB at {handle.hdb} - nothing to {what}", markup=False)
+    raise typer.Exit(code=0)
+
+
 def tables_given(values: list[str] | None) -> list[str]:
     """The tables a repeatable `--table` names (#1856): each value, or a
     comma-separated list in one - one way to choose tables on every command.

@@ -2351,6 +2351,13 @@
     .qunit.assertThrows[.qetl.job.stream.define[`sj_rec;];.qt.qetl.job.stream.recovering[enlist[`ephemeral]!enlist `why];
         "*ephemeral must be a string*";"a reason, in words"]};
 
+.qt.qetl.job.stream.test_ephemeral_is_checked_without_state_too:{[t]
+    d:{(enlist `state) _ .qt.qetl.job.stream.recovering x};
+    .qunit.assertThrows[.qetl.job.stream.define[`sj_rec;];d enlist[`ephemeral]!enlist `why;
+        "*ephemeral must be a string*";"a symbol reason, no state"];
+    .qunit.assertThrows[.qetl.job.stream.define[`sj_rec;];d `replay`ephemeral!(1b;"why");
+        "*declares replay 1b and ephemeral*";"both, no state"]};
+
 .qt.qetl.job.stream.test_state_with_a_recovery_policy_is_accepted:{[t]
     .qunit.assertEquals[.qetl.job.stream.define[`sj_rec;.qt.qetl.job.stream.recovering[enlist[`ephemeral]!enlist "a test fixture"]];`sj_rec;"ephemeral, with its reason"];
     `.qetl.job.stream.jobs set (enlist `sj_rec) _ .qetl.job.stream.jobs;

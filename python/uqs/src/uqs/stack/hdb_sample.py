@@ -40,7 +40,7 @@ from typing import Any
 
 from uqs.interpreter import q_interpreter
 from uqs.liveness import process_gone
-from uqs.paths import UqsError, UqsPaths
+from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.qsaid import said as q_said
 from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_lock_path import write_lock
@@ -187,7 +187,7 @@ def sample(
     refusal. The source is only read; a dry run writes nothing anywhere.
     """
     if not tables:
-        raise UqsError("name the tables to sample: --table TABLE, repeatable")
+        raise UqsUsageError("name the tables to sample: --table TABLE, repeatable")
     for t in tables:
         if not _NAME.fullmatch(t):
             raise UqsError(f"{t!r} is not a q table name")

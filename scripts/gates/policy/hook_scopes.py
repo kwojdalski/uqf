@@ -280,8 +280,10 @@ def _cannot_fail(hook: dict) -> bool:
     words = [str(a) for a in hook.get("args") or []] + entry
     if any(w == "--exit-zero" or w.startswith("--exit-zero=") for w in words):
         return True
-    if re.search(r"\|\|\s*(?:true|:|exit\s+0)\b", " ".join(entry)):
-        return True  # `cmd || true` swallows the failure
+    # `cmd || true`, `|| :`, and `sh -c "cmd; exit 0"` / `; true` (a `language: system` entry
+    # runs without a shell, so `sh -c` is how it spells these) swallow the failure
+    if re.search(r"(?:\|\||;)\s*(?:true|:|exit\s+0)(?!\w)", " ".join(entry)):
+        return True
     return bool(entry) and entry[0].rsplit("/", 1)[-1] in _NO_OP_ENTRIES
 
 
