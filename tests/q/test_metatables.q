@@ -122,6 +122,24 @@
     result:.qt.qf.util.metatables.reconciled[2026.09.01 2026.09.02 2026.09.03];
     .qunit.assertEquals[exec status from result;3#`ambiguous;"midnight crossing and overlap cannot be split"]};
 
+/ A claim that reported the dates it wrote is filed under them: a bar stamped its window's end puts the day's last
+/ window in the next day's partition, and both days still match.
+.qt.qf.util.metatables.test_reconcile_files_a_claim_under_the_dates_it_wrote:{[t]
+    current:.qetl.coverage.still_current;
+    c:{[cur;f;d] @[.qt.qf.util.metatables.claim[f;f+0D01;1;cur];9;:;enlist d]}[current];
+    .qt.qf.util.metatables.ledger[(c[2026.09.01D22:00:00.000000000;2026.09.01];c[2026.09.01D23:00:00.000000000;2026.09.02];c[2026.09.02D00:00:00.000000000;2026.09.02])];
+    observed:([] date:2026.09.01 2026.09.02; rows:1 2);
+    result:`date xkey .qetl.coverage.reconcile[observed;2026.09.01 2026.09.02;`trade;`;`v1];
+    .qunit.assertEquals[exec status from result;`match`match;"each claim counts where its rows went"];
+    .qunit.assertEquals[exec published from result;1 2j;"the 23:00 window's row is the next day's"]};
+
+/ A remainder an overwrite left (rows_published 0 over a date its parent wrote) has an unknown share of the parent's
+/ rows: its date cannot be stated, not a mismatch.
+.qt.qf.util.metatables.test_reconcile_cannot_state_a_date_a_remainder_holds:{[t]
+    .qt.qf.util.metatables.ledger enlist @[.qt.qf.util.metatables.claim[2026.09.01D00:00:00.000000000;2026.09.02D00:00:00.000000000;0;.qetl.coverage.still_current];9;:;enlist 2026.09.01];
+    r:.qetl.coverage.reconcile[([] date:enlist 2026.09.01; rows:enlist 1);enlist 2026.09.01;`trade;`;`v1];
+    .qunit.assertEquals[r`status;enlist`ambiguous;"a remainder's rows are not known"]};
+
 .qt.qf.util.metatables.test_reconcile_rejects_malformed_requests:{[t]
     .qt.qf.util.metatables.ledger ();
     observed:.qf.util.collect[.qt.qf.util.metatables.spec[`symbol$();()!()];enlist 2026.09.01];
