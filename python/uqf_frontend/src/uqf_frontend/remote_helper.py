@@ -1,8 +1,8 @@
 """The program the file browser runs ON THE SERVER (#1950). Standard library only.
 
 remote_files.py sends this file's source over ssh to the deployed release's
-own interpreter, `<dest>/current/.venv/bin/python -I -`, with one argument:
-the request, as base64 of a JSON object. Nothing is installed on the server
+own interpreter, `<dest>/current/.venv/bin/python -I -c BOOTSTRAP`, and the
+request after it, as base64 of a JSON object (see FRAMING). Nothing is installed on the server
 and no other Python is tried; the source travels with every call, so the
 server never runs a stale copy. It is also an ordinary module here, so the
 API checks a path with the same `split_path` before anything is sent, and

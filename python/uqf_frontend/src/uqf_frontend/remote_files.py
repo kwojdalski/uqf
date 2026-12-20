@@ -2,7 +2,7 @@
 root, over ssh, with the release's own Python (#1950).
 
 WHAT RUNS. remote_helper.py's source goes in on ssh's stdin to
-`<dest>/current/.venv/bin/python -I -`, the interpreter `uqs deploy push`
+`<dest>/current/.venv/bin/python -I -c BOOTSTRAP`, the interpreter `uqs deploy push`
 installed with the release. Nothing else is tried: a release without that
 interpreter is refused with NO_PYTHON and its own message, and nothing is
 installed. Listing reads one directory and one deploy report. Confirmed deletion removes
