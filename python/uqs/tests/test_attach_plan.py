@@ -12,7 +12,14 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from attach_support import LEDGER_COLUMNS, LEDGER_Q, SORT_DEFAULT, FakeStack, make_bundle
+from attach_support import (
+    LEDGER_COLUMNS,
+    LEDGER_Q,
+    SORT_DEFAULT,
+    FakeStack,
+    ListedHosts,
+    make_bundle,
+)
 from typer.testing import CliRunner
 
 from uqs import cli, state
@@ -743,6 +750,19 @@ def test_no_schema_file_or_a_remote_one_cannot_be_persisted_to(bundle, tmp_path)
         "run uqs on the stack's machine",
     ):
         assert option in refused.action
+
+
+def test_a_schema_file_of_a_tickerplant_on_another_host_cannot_be_persisted_to(bundle, tmp_path):
+    """The stack is here, but discovery lists its tickerplant on hostb: the path it reports
+    names hostb's file, which the CLI writer would have written HERE instead."""
+    schema = tmp_path / "database.q"
+    schema.write_text("x\n")
+    fake = FakeStack(6000, schema_file=str(schema))
+    fake.named("stp1")["host"] = "hostb.example.com"
+    fake.refresh_discovery()
+    p = plan.build(attachment(bundle, runtime_only=False), ListedHosts(fake), ROOT)
+    (refused,) = [f for f in p.findings if f.code == "PERSIST_UNAVAILABLE"]
+    assert "the schema file is on hostb.example.com; this machine cannot edit it" in refused.message
 
 
 def test_runtime_only_is_a_warning_that_says_a_restart_drops_the_table(bundle):

@@ -61,9 +61,10 @@ def persistence(att: Attachment, obs: Observation, facts: Facts) -> list[Finding
         return _judge(
             att, tp, facts, read.path, read.text, f"{by} will append a marked block to it"
         )
-    if not facts.host.is_local(att.stack.host):
+    at = _tickerplant_host(att, obs, facts)
+    if not facts.host.is_local(at):
         return _unavailable(
-            f"the schema file is on {att.stack.host}; this machine cannot edit it",
+            f"the schema file is on {at}; this machine cannot edit it",
             f"give --schema-writer tickerplant to have {tp.procname if tp else 'the tickerplant'} "
             "append the block to its own file, or --transient to accept losing the "
             "registration on a restart, or run uqs on the stack's machine",
@@ -74,6 +75,20 @@ def persistence(att: Attachment, obs: Observation, facts: Facts) -> list[Finding
         return _unavailable(why)
     text = Path(path).read_text(errors="replace")
     return _judge(att, tp, facts, path, text, "a marked block will be added")
+
+
+def _tickerplant_host(att: Attachment, obs: Observation, facts: Facts) -> str:
+    """The machine the tickerplant's schema file is on: where discovery lists it, not the
+    stack's host - it may run on a second machine.
+    shortcut: one listed at the stack's host, or where a consumer is, is taken to be on the
+    stack's machine; judge every name by address if a stack spells one machine twice."""
+    tp = obs.tickerplant
+    if tp is None:
+        return att.stack.host
+    at, beside = tp.endpoint.host, (p.endpoint.host for p in obs.consumers)
+    if any(facts.host.known_same(at, n) for n in (att.stack.host, *beside)):
+        return att.stack.host
+    return at
 
 
 def _judge(

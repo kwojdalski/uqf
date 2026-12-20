@@ -173,8 +173,9 @@ class Change:
 
 def remote_host(r: Reader, att: Attachment, obs: Observation, host: Host) -> str:
     """The machine `r`'s sort.csv is on when it is not this one, else "". The reader's
-    own machine, not the stack's: a sort process can run on a second host (#2907). One
-    listed at the stack's host, or where its tickerplant is, is on the stack's machine."""
+    own machine, not the stack's: a sort process can run on a second host (#2907).
+    shortcut: one listed at the stack's host, or at its tickerplant's, is taken to be on
+    the stack's machine; judge every name by address if a stack spells one machine twice."""
     at = r.proc.endpoint.host
     tp = obs.tickerplant.endpoint.host if obs.tickerplant else att.stack.host
     if any(host.known_same(at, n) for n in (att.stack.host, tp)):
