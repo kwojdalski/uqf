@@ -903,6 +903,15 @@ def test_a_range_is_replayed_whole_from_an_hdb_rolling_before_utc_midnight(q, tm
         target.stop()
 
 
+@pytest.mark.parametrize("speed", [float("inf"), float("nan")])
+def test_a_speed_that_is_not_finite_is_refused(tmp_path, speed):
+    """`--speed inf` passed min=0, and q's JSON printed its 0w as a bare `inf`: a traceback."""
+    (tmp_path / "hdb").mkdir()
+    req = req_for(tmp_path / "hdb", None, speed=speed, port=1)
+    with pytest.raises(UqsError, match=r"^--speed must be a finite number"):
+        engine.validate(req)
+
+
 @pytest.mark.parametrize("given", [["trade, quote"], ["trade", " quote "], ["trade,,quote,"]])
 def test_a_table_list_is_stripped_of_its_spaces(given):
     """#3182: `--table "trade, quote"` named " quote", which no HDB holds."""
