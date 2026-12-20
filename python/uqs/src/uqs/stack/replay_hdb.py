@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import math
 import socket
 import subprocess
 import tempfile
@@ -100,6 +101,8 @@ def validate(req: Request) -> Request:
         raise UqsError(f"{req.root} is a segmented HDB (par.txt): not replayed yet")
     if req.speed < 0:
         raise UqsError("--speed cannot be negative: 0 is as fast as possible")
+    if not math.isfinite(req.speed):  # q reads inf as 0w, which its JSON writes as a bare `inf`
+        raise UqsError("--speed must be a finite number: 0 is as fast as possible")
     if req.offset < 0:
         raise UqsError("--start-offset cannot be negative")
     if req.max_rows < 1:

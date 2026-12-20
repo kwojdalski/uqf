@@ -178,6 +178,16 @@ report:{[]
         string days;string wanted;
         update partition:string partition from plan)}
 
+/ A nested column whose sampled values are enumerated is not sampled yet: refused here, before the
+/ plan is printed, so a dry run's plan is the one --apply carries out.
+{[d;t] dir:.Q.par[src;d;t]; idx:pick row_count[src;d;t];
+    {[d;t;dir;idx;c] raw:get ` sv dir,c;
+        if[(77h<=type raw) and count idx;
+            if[any (type each raw idx) within 20 76;
+                fail string[t],".",string[c]," on ",string[d],
+                    ": a nested enumerated column is not sampled yet - nothing was moved in"]]}[d;t;dir;idx] each get ` sv dir,`.d;
+    }'[exec partition from plan where status in `copy`replace;exec table from plan where status in `copy`replace];
+
 if[mode=`plan; -1 "PLAN|",.j.j report[]; exit 0];
 
 / A source column's sampled values, decoded when enumerated: (values;domain).
@@ -187,10 +197,6 @@ sampled:{[d;t;c;idx]
     if[(type raw) within 20 76;
         dom:key raw;
         :((get ` sv src,dom) `long$sub;dom;attr raw)];
-    if[(77h<=type raw) and count sub;
-        if[any (type each sub) within 20 76;
-            fail string[t],".",string[c]," on ",string[d],
-                ": a nested enumerated column is not sampled yet - nothing was moved in"]];
     (sub;`;attr raw)}
 
 / Values enumerated against the destination's domain file of the same name,

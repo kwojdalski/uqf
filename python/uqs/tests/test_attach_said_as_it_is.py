@@ -165,3 +165,15 @@ def test_an_unmanaged_wdb_listed_at_no_port_is_a_down_writer():
     obs, _ = topology.observe(att, Discovery())
     assert [p.procname for p in obs.unmanaged_down] == ["wdb9"]
     assert "names no port" in obs.unmanaged_down[0].error
+
+
+def test_a_chained_tickerplant_listed_at_no_port_is_kept_down_not_dropped():
+    class Discovery:
+        def call(self, endpoint: Endpoint, op: str, request: dict[str, Any]) -> dict[str, Any]:
+            assert endpoint.procname == "discovery", "nothing listed at no port may be asked"
+            services = [{"procname": "ctp1", "proctype": topology.CHAINED, "hpup": ":kdb1:"}]
+            return {"procname": "discovery", "services": services}
+
+    obs, _ = topology.observe(LOCAL, Discovery())
+    assert [(p.procname, p.up) for p in obs.chained] == [("ctp1", False)]
+    assert "names no port" in obs.chained[0].error

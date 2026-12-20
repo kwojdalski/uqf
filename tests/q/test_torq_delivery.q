@@ -136,31 +136,35 @@
 / --- the plant's logged count ------------------------------------------------
 
 / A stand-in plant handle that evaluates what it is sent here, against
-/ .stplg counters set for the test.
+/ .stplg counters and a plant day (.eodtime.d) set for the test: other suites
+/ leave a .eodtime.d behind, so the day is pinned rather than read as found.
 .qt.qtorq.delivery.local:{[msg] (first msg) . 1_msg}
 
 .qt.qtorq.delivery.with_stplg:{[mode;rc;tmp;f]
     had:`stplg in key `;
     keep:$[had; get `.stplg; ::];
+    day:@[get;`.eodtime.d;{[e] ::}];
     `.stplg.batchmode`.stplg.rowcount`.stplg.tmprowcount set' (mode;rc;tmp);
+    `.eodtime.d set 2026.03.09;
     r:@[f;::;{[e] (`threw;e)}];
     $[had; `.stplg set keep; ![`.;();0b;enlist `stplg]];
+    $[day~(::); ![`.eodtime;();0b;enlist `d]; `.eodtime.d set day];
     r}
 
 .qt.qtorq.delivery.test_defaultbatch_counts_rows_logged_since_the_last_timer:{[t]
     r:.qt.qtorq.delivery.with_stplg[`defaultbatch;`trades`quote!5 7;enlist[`trades]!enlist 3;
         {[unused] .qtorq.logged_rows[.qt.qtorq.delivery.local;`trades]}];
-    .qunit.assertEquals[r;8;"5 published and counted, 3 logged and awaiting the timer"]};
+    .qunit.assertEquals[r;(2026.03.09;8);"5 published and counted, 3 logged and awaiting the timer"]};
 
 .qt.qtorq.delivery.test_a_table_the_plant_has_not_counted_has_logged_none:{[t]
     r:.qt.qtorq.delivery.with_stplg[`defaultbatch;enlist[`quote]!enlist 7;()!();
         {[unused] .qtorq.logged_rows[.qt.qtorq.delivery.local;`trades]}];
-    .qunit.assertEquals[r;0;"zero, not null, and not the empty dict's ()"]};
+    .qunit.assertEquals[r;(2026.03.09;0);"zero, not null, and not the empty dict's ()"]};
 
 .qt.qtorq.delivery.test_immediate_mode_counts_rowcount_alone:{[t]
     r:.qt.qtorq.delivery.with_stplg[`immediate;enlist[`trades]!enlist 5;enlist[`trades]!enlist 99;
         {[unused] .qtorq.logged_rows[.qt.qtorq.delivery.local;`trades]}];
-    .qunit.assertEquals[r;5;"immediate counts as it logs; tmprowcount is not its"]};
+    .qunit.assertEquals[r;(2026.03.09;5);"immediate counts as it logs; tmprowcount is not its"]};
 
 .qt.qtorq.delivery.test_memorybatch_cannot_acknowledge_a_publish:{[t]
     r:.qt.qtorq.delivery.with_stplg[`memorybatch;enlist[`trades]!enlist 5;()!();

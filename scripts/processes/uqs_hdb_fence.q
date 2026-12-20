@@ -77,12 +77,16 @@ if[not `uqs_endofdaysave in key `.wdb; .wdb.uqs_endofdaysave:.wdb.endofdaysave];
         system"sleep 0.1"];
     0D00:00:00.001|end-.z.p}
 
-/ TorQ's .wdb.savetables for one table, holding the HDB's sym mutex.
+/ TorQ's .wdb.savetables for one table, holding the HDB's sym mutex - only when it will write: its timer calls
+/ it for every table every tick, and the vendored body writes nothing (0b) under its own row-count rule, which
+/ is read here first, so a tick with nothing to save neither takes the mutex nor waits behind its holder.
 / @param dir the directory saved into
 / @param pt the partition
 / @param forcesave whether to save whatever the row count
 / @param tablename the table
+/ @return whether it saved, as TorQ's
 .wdb.savetables:{[dir;pt;forcesave;tablename]
+    if[not forcesave; if[.wdb.maxrows[tablename]>=count value tablename; :0b]];
     .qetl.io.sym_locked_within[.qtorq.fence.root[];.qtorq.fence.wait;.wdb.uqs_savetables;(dir;pt;forcesave;tablename)]}
 
 / TorQ's .wdb.inittable, holding the HDB's sym mutex: its .Q.en enumerates against the sym file.

@@ -233,6 +233,9 @@ def _reverse(
             + "; ".join(f.message for f in structural)
         )
     procs = {p.procname: p for p in obs.procs() if p.up}
+    if still := sorted(forget & (retain.listed(obs) or frozenset())):
+        # before any step, not as the rollback or the retain reaches that consumer (retain.leave)
+        return _refuse(m, result, [_still_listed(p) for p in still], previous, dry_run)
     unknown = [
         Blocker(*found) for found in unresolved(m, plant_ours(obs, m), procs, save=not dry_run)
     ]
@@ -272,6 +275,15 @@ def _reverse(
     result.interrupted = False  # _rollback reports its own failures, and sets its own state
     backups = config.directory(att.name, state_dir) / "backups"
     return _rollback(att, ipc, procs, m, result, ours, obs, backups, forget)
+
+
+def _still_listed(process: str) -> Blocker:
+    return Blocker(
+        process,
+        f"--forget-consumer {process}: it is still in the stack's discovery, so it was not "
+        "removed for good - nothing was changed",
+        "start it and detach without --forget-consumer, or remove it from the stack first",
+    )
 
 
 def _refuse(

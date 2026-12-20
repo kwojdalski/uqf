@@ -61,9 +61,10 @@ def persistence(att: Attachment, obs: Observation, facts: Facts) -> list[Finding
         return _judge(
             att, tp, facts, read.path, read.text, f"{by} will append a marked block to it"
         )
-    if not facts.host.is_local(att.stack.host):
+    # the tickerplant's machine, where discovery lists it: not always the stack's host
+    if at := facts.host.elsewhere(tp.endpoint.host if tp else att.stack.host, att.stack.host):
         return _unavailable(
-            f"the schema file is on {att.stack.host}; this machine cannot edit it",
+            f"the schema file is on {at}; this machine cannot edit it",
             f"give --schema-writer tickerplant to have {tp.procname if tp else 'the tickerplant'} "
             "append the block to its own file, or --transient to accept losing the "
             "registration on a restart, or run uqs on the stack's machine",

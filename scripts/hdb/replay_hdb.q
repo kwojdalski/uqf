@@ -36,8 +36,10 @@
 / slip the schedule, it sends at once and the lag is reported (maximum, in ms).
 / .
 / STOP AND RESUME. A stop (file exists, or the stop time has come) is taken
-/ between batches and only where the next event is in a LATER microsecond than the
-/ last one sent, so a run never stops inside a tie, and only where that event's own
+/ between batches and only where the next event is in a LATER microsecond than every
+/ one sent (an earlier partition can have sent a later one: a row filed the day before
+/ with a source_time past midnight), so a run never stops inside a tie or below an event
+/ a resumed run would read again, and only where that event's own
 / date is the partition it is filed in: a --from reads from the partition of its date,
 / so a stop at a row filed the day before (a source_time just past midnight) would
 / lose it, and one filed the day after would send that day's earlier rows twice
@@ -45,9 +47,9 @@
 / `resume_from`, the first event not sent rounded down to the microsecond (the finest
 / a --from can say): running again with --from resume_from
 / sends exactly the rest, nothing twice and nothing missed. A connection lost in
-/ a send fails the run with the same resume point, and that batch may have been
-/ stored (reported, because it may then be sent twice): an under-claim. A failure where
-/ no --from resumes exactly names no resume point, and says why.
+/ a send fails the run with the same resume point, where a stop would be allowed there,
+/ and that batch may have been stored (reported, because it may then be sent twice): an
+/ under-claim. A failure where no --from resumes exactly names no resume point, and says why.
 / .
 / Output on stdout: PLAN|json (plan), PROGRESS|json every so often, RESULT|json.
 / A refusal goes to stderr, exit 1.
@@ -268,6 +270,7 @@
 / One batch, events [s; e) of the ordered partition: stop check, pace, send, account.
 / A stop is taken only where the next event is later than the last one sent.
 .qrph.step:{[c;d;ek;tb;rw;s;e]
+    / lastek is the latest event sent, not the last: partitions overlap at their edges
     boundary:.qrph.lastek<.qrph.floor_us ek s;
     / a --from resumes exactly only from an event filed in the partition of its own date (GH2-7)
     own:d=`date$ek s;
@@ -279,16 +282,23 @@
     if[(0<count why) and own; if[.qrph.later[c;d]<ek s; why:""]];
     if[null .qrph.w0; .qrph.e0:ek s; .qrph.w0:.z.p; .qrph.firstek:ek s];
     due:$[0<c`speed; .qrph.w0+(`long$(ek[s]-.qrph.e0)%c`speed); .z.p];
-    / paced either way; only a boundary that can be resumed from is waited out with an eye on a stop
-    if[(0=count why) and boundary and 0<c`speed; why:.qrph.wait[$[own; c; @[c;`stopfile`stopat;:;("";0Np)]];due]];
+    / paced either way; only a boundary that can be resumed from - own, and no later partition holding an earlier
+    / event (Q2) - is waited out with an eye on a stop
+    if[(0=count why) and boundary and 0<c`speed;
+        asked:(0<count c`stopfile) or not null c`stopat;
+        why:.qrph.wait[$[own and asked and not .qrph.later[c;d]<ek s; c; @[c;`stopfile`stopat;:;("";0Np)]];due]];
     if[count why; .qrph.halt:`stopped; .qrph.reason:why; .qrph.resume:.qrph.floor_us ek s; :()];
     if[0<c`speed; .qrph.maxlag|:0|.z.p-due];
     if[not .qrph.send[c;d;tb s;rw s+til e-s];
         .qrph.halt:`failed;
-        $[own; .qrph.resume:.qrph.floor_us ek s;
-            .qrph.reason,:"; no --from resumes it exactly: the next event, ",string[ek s],", is filed in partition ",string d];
+        / resumable only where a stop would be: its rules, in the same order
+        no:$[not own; "the next event, ",string[ek s],", is filed in partition ",string d;
+            not boundary; "the batch starts in the microsecond of an event already sent, ",string ek s;
+            .qrph.later[c;d]<ek s; "a partition still to come holds an event before ",string ek s;
+            ""];
+        $[count no; .qrph.reason,:"; no --from resumes it exactly: ",no; .qrph.resume:.qrph.floor_us ek s];
         :()];
-    .qrph.lastek:ek e-1;
+    .qrph.lastek|:ek e-1;
     .qrph.batches+:1;
     if[.z.p>.qrph.nextprogress; .qrph.progress[c;ek e-1]];}
 

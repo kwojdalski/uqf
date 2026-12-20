@@ -246,6 +246,14 @@ staged_tables:{[kind]
         ts:key ` sv kp,d;
         $[11h=type ts; {[kind;d;t] string[kind],"/",string[d],"/",string t}[kind;d] each ts; ()]}[kp;kind] each ds}
 
+/ Whether a WDB save directory entry holds a row: a splay (.d) whose first column is not empty, any file that is not
+/ part of one, or a directory holding either.
+wdb_held:{[p]
+    k:key p;
+    if[not 11h=type k; :1b];
+    if[`.d in k; c:get ` sv p,`.d; :$[count c; 0<count get ` sv p,first c; 0b]];
+    any wdb_held each ` sv/: p,/:visible p}
+
 / The WDB save directory (-wdb), or that there is none (-no_wdb). Anything it holds is a symbol this tool cannot rewrite.
 wdb_blockers:{[]
     if[`no_wdb in key opts; :()];
@@ -256,7 +264,9 @@ wdb_blockers:{[]
     k:key hsym `$w;
     if[()~k; addb "the WDB save directory ",w,": no such directory - a typo would clear this blocker with the real WDB's splays still enumerated against this domain (say there is none with uqs: --no-wdb; q: -no_wdb)"; :()];
     if[-11h=type k; addb "the WDB save directory ",w," is a file"; :()];
-    n:count visible hsym `$w;
+    / only what holds a row: TorQ's end of day and the WDB's start-up write an empty splay of every table there at
+    / once, which references no symbol, and neither remedy below would ever clear it
+    n:sum 0b,wdb_held each {[w;e] ` sv w,e}[hsym `$w] each visible hsym `$w;
     if[n; addb "the WDB save directory ",w," holds ",string[n]," entr",$[n=1;"y";"ies"],": they are enumerated against this domain and a compaction would change what they read - end the day, or stop the WDB and save its rows down, first"];}
 
 / Every enumerated column of the HDB: a table of date, table, column, file, domain, nested, flat. Sets scan_problems and

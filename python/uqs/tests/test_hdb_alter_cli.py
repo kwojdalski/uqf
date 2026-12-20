@@ -231,6 +231,21 @@ def test_a_plan_refused_before_the_partitions_says_nothing_of_them(world):
 
 
 @pytest.mark.needs_kx_os
+@pytest.mark.parametrize("command", [["alter", "--rename", "amt:qty"], ["check"]])
+def test_a_table_that_is_not_a_q_name_is_refused_before_any_partition(world, command):
+    """A path as the table (`../2026.01.04/pb`) was joined into every partition: alter
+    rewrote one directory three times and stopped part way, and check found nothing to do."""
+    hdb = world.build()
+    before = digest(hdb)
+    verb, *rest = command
+    argv = ["data", verb, "--table", "../2026.01.04/pb", "--hdb", str(hdb), *rest]
+    result = run_uqs(*argv, "--apply", "--yes")
+    assert result.exit_code == 1, result.output
+    assert "../2026.01.04/pb is not a q table name" in result.output + "".join(world.errors)
+    assert digest(hdb) == before
+
+
+@pytest.mark.needs_kx_os
 def test_reorder_then_undo_restores_every_file(world):
     hdb = world.build()
     before = {k: v for k, v in digest(hdb).items() if ".uqf-alter" not in k}

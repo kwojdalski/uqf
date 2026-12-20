@@ -794,6 +794,112 @@ def test_a_stop_is_never_taken_where_a_later_partition_holds_an_earlier_event(q,
     assert sent == {"1", "2", "3", "4"}, out
 
 
+_SENT_LATER_BEFORE = """
+r:hsym `$"{root}";
+(` sv .Q.par[r;2026.01.01;`t],`) set ([] time:enlist 2026.01.01D23:59:59;
+    source_time:enlist 2026.01.02D00:00:05; x:enlist 1);
+ts:2026.01.02D00:00:01 2026.01.02D00:00:02 2026.01.02D00:00:10;
+(` sv .Q.par[r;2026.01.02;`t],`) set ([] time:ts; source_time:ts; x:2 3 4);
+system "l scripts/hdb/replay_hdb.q";
+.qrph.open "{root}";
+.qrph.check_ns:0;
+sent:();
+.qrph.send:{{[c;d;ti;rws] r:.qrph.fetch[`t;d;rws;`source_time`x]; `sent set sent,r`x; 1b}};
+.qrph.stop_reason:{{[c] $[2<=count sent; "stop"; ""]}};
+base:`tabs`first`last`lo`hi`thr`speed`maxrows`stopfile`stopat`every!(enlist `t;2026.01.01;
+    2026.01.02;2026.01.01D00:00;0Wp;2026.01.01D00:00;0f;1;"";0Np;0f);
+o1:.qrph.apply base;
+s1:sent; sent:(); .qrph.stop_reason:{{[c] ""}};
+res:"P"$o1`resume_from;
+o2:.qrph.apply base,`first`lo`thr!(`date$res;res;res);
+-1 "first=",(" " sv string s1),"|rest=",(" " sv string sent);
+exit 0
+"""
+
+
+def test_a_stop_is_never_taken_below_an_event_an_earlier_partition_sent(q, tmp_path):
+    """A row filed the day before with a source_time past midnight (…00:05) is sent before the
+    next day's 00:01 and 00:02: a stop at 00:02 resumes by re-reading the day before, and sent
+    it again. The stop is judged against the latest event sent, not the last."""
+    script = tmp_path / "sent_later.q"
+    script.write_text(_SENT_LATER_BEFORE.format(root=tmp_path / "hdb"))
+    out = run_q(q[1], script, dict(os.environ))
+    line = next(ln for ln in out.splitlines() if ln.startswith("first="))
+    first, rest = (x.split() for x in line.removeprefix("first=").split("|rest="))
+    assert sorted(first + rest) == ["1", "2", "3", "4"], out
+
+
+_FAILED_SEND = """
+r:hsym `$"{root}";
+(` sv .Q.par[r;2026.01.02;`t],`) set ([] time:{t2}; source_time:{s2}; x:{x2});
+(` sv .Q.par[r;2026.01.03;`t],`) set ([] time:2026.01.03D00:00:01 2026.01.03D00:00:02;
+    source_time:2026.01.02D00:00:05 2026.01.03D00:00:02; x:8 9);
+system "l scripts/hdb/replay_hdb.q";
+.qrph.open "{root}";
+calls:0;
+.qrph.send:{{[c;d;ti;rws] `calls set calls+1;
+    if[calls=2; .qrph.reason:"the connection to the tickerplant was lost"; :0b]; 1b}};
+o:.qrph.apply `tabs`first`last`lo`hi`thr`speed`maxrows`stopfile`stopat`every!(enlist `t;
+    2026.01.02;2026.01.03;2026.01.02D00:00;0Wp;2026.01.02D00:00;0f;1;"";0Np;0f);
+-1 "state=",string[o`state],"|resume=",(o`resume_from),"|reason=",o`reason;
+exit 0
+"""
+
+
+@pytest.mark.parametrize(
+    ("day", "why"),
+    [
+        # a later partition holds an event (…00:05) before the failed batch's (…00:10)
+        (("2026.01.02D00:00:01 2026.01.02D00:00:10", "1 2"), "a partition still to come"),
+        # the failed batch is in the microsecond of a batch already confirmed
+        (("2026.01.02D00:00:01 2026.01.02D00:00:01", "1 2"), "already sent"),
+    ],
+)
+def test_a_failed_send_names_no_resume_point_where_a_stop_would_not_be_taken(q, tmp_path, day, why):
+    """A resume point from a failed send obeys the stop's rules: from …00:10 the resumed run
+    lost the later partition's …00:05; from a tie it sent the confirmed batch again."""
+    times, xs = day
+    script = tmp_path / "failed.q"
+    script.write_text(_FAILED_SEND.format(root=tmp_path / "hdb", t2=times, s2=times, x2=xs))
+    out = run_q(q[1], script, dict(os.environ))
+    line = next(ln for ln in out.splitlines() if ln.startswith("state="))
+    assert line.startswith("state=failed|resume=|reason="), out
+    assert "no --from resumes it exactly" in line and why in line, out
+
+
+_PACED_STOP = """
+r:hsym `$"{root}";
+(` sv .Q.par[r;2026.01.02;`t],`) set ([] time:2026.01.02D00:00:01 2026.01.02D00:00:10;
+    source_time:2026.01.02D00:00:01 2026.01.02D00:00:10; x:1 2);
+(` sv .Q.par[r;2026.01.03;`t],`) set ([] time:2026.01.03D00:00:01 2026.01.03D00:00:02;
+    source_time:2026.01.02D00:00:05 2026.01.03D00:00:02; x:8 9);
+system "l scripts/hdb/replay_hdb.q";
+.qrph.open "{root}";
+sent:();
+.qrph.send:{{[c;d;ti;rws] r:.qrph.fetch[`t;d;rws;`source_time`x]; `sent set sent,r`x; 1b}};
+/ paced at 10x, a stop time passing while the run waits out the 0.9 s before x=2
+base:`tabs`first`last`lo`hi`thr`speed`maxrows`stopfile`stopat`every!(enlist `t;2026.01.02;
+    2026.01.03;2026.01.02D00:00;0Wp;2026.01.02D00:00;10f;1;"";.z.p+0D00:00:00.3;0f);
+o1:.qrph.apply base;
+s1:sent; sent:();
+res:"P"$o1`resume_from;
+o2:.qrph.apply base,`first`lo`thr`stopat`speed!(`date$res;res;res;0Np;0f);
+-1 "first=",(" " sv string s1),"|rest=",(" " sv string sent);
+exit 0
+"""
+
+
+def test_a_paced_stop_is_never_taken_where_a_later_partition_holds_an_earlier_event(q, tmp_path):
+    """Q2 for the paced wait: a stop taken while waiting for …00:10 resumed from it, and the
+    next partition's …00:05 (x=8) was never sent."""
+    script = tmp_path / "paced.q"
+    script.write_text(_PACED_STOP.format(root=tmp_path / "hdb"))
+    out = run_q(q[1], script, dict(os.environ))
+    line = next(ln for ln in out.splitlines() if ln.startswith("first="))
+    first, rest = (x.split() for x in line.removeprefix("first=").split("|rest="))
+    assert sorted(first + rest) == ["1", "2", "8", "9"], out
+
+
 #: An HDB a stack rolling at 21:00 UTC (17:00 New York) wrote: each partition is the plant's
 #: day, so the evening before its date is in it. One trade at 22:00 and one at 10:00 UTC on
 #: each of the 9th and the 10th.
@@ -833,6 +939,15 @@ def test_a_range_is_replayed_whole_from_an_hdb_rolling_before_utc_midnight(q, tm
         assert res["last_event"] == "2026.12.10D22:00:00.000000000"
     finally:
         target.stop()
+
+
+@pytest.mark.parametrize("speed", [float("inf"), float("nan")])
+def test_a_speed_that_is_not_finite_is_refused(tmp_path, speed):
+    """`--speed inf` passed min=0, and q's JSON printed its 0w as a bare `inf`: a traceback."""
+    (tmp_path / "hdb").mkdir()
+    req = req_for(tmp_path / "hdb", None, speed=speed, port=1)
+    with pytest.raises(UqsError, match=r"^--speed must be a finite number"):
+        engine.validate(req)
 
 
 @pytest.mark.parametrize("given", [["trade, quote"], ["trade", " quote "], ["trade,,quote,"]])

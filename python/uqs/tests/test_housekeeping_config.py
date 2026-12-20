@@ -282,17 +282,19 @@ def test_where_replay_cannot_read_gzip_the_directory_is_left_alone(stack):
 
 #: The overlay alone, with TorQ's connection set-up and the reload recorded:
 #: nothing connects as it loads, and `.qtorq.hk.reload` (what `uqs data
-#: compress` sends) connects before it reloads - and still reloads when the
+#: compress` sends) connects before it reloads, holding the root it is given
+#: (.qtorq.reload_hdb_held: never beside a writer's claim) - and still reloads when the
 #: connection set-up fails, the reload reporting what it could not reach.
 _RELOAD = r"""
 .lg.o:{[x;y]}; .lg.w:{[x;y] -1 "W ",y}; .lg.e:{[x;y] -1 "E ",y};
 calls:();
 .servers.startup:{[] calls,:`startup; if[getenv[`FAIL]~enlist "1"; 'nodiscovery]};
 .qtorq.reload_hdb:{[] calls,:`reload; `registered`opened`reloaded!1 1 1};
+.qtorq.reload_hdb_held:{[hdb] calls,:hdb; .qtorq.reload_hdb[]};
 \l scripts/processes/uqs_housekeeping_config.q
 -1 "LOADED ",-3!calls;
 -1 "CONNECTIONS ",-3!.servers.CONNECTIONS;
-r:.qtorq.hk.reload[];
+r:.qtorq.hk.reload `:/some/hdb;
 -1 "CALLS ",-3!calls;
 -1 "RELOADED ",string r`reloaded;
 exit 0
@@ -317,7 +319,7 @@ def test_the_reload_connects_first_and_nothing_connects_at_load(
     lines = out.stdout.splitlines()
     # the gateways too: the reload tells them reloadend (.qtorq.reload_hdb)
     assert "LOADED ()" in lines and "CONNECTIONS `hdb`gateway" in lines, lines
-    assert "CALLS `startup`reload" in lines and "RELOADED 1" in lines, lines
+    assert "CALLS `startup`:/some/hdb`reload" in lines and "RELOADED 1" in lines, lines
     warned = any(
         x.startswith("W could not register the HDBs to reload: nodiscovery") for x in lines
     )

@@ -128,6 +128,13 @@ def from_bundle(job: str, folder: Path) -> JobSpec:
         raise AttachmentError(f"{job} publishes nothing, so there is nothing to attach")
     tables_q = folder / bundle_additions.TABLES
     where = f"bundle {bundle.name}/{bundle_additions.TABLES}"
+    if tables_q.is_file():
+        # the lines install accepts, no others: a `sorting [` this reader would not
+        # recognise was dropped here, and the declared sort with it
+        try:
+            bundle_additions.table_lines(bundle, set())
+        except UqsError as exc:
+            raise AttachmentError(str(exc)) from None
     text = strip_q_comments(tables_q.read_text()) if tables_q.is_file() else ""
     defined, nested, sorting = definitions(text), _nested(text, where), _sorting(text, where)
     return _build(

@@ -916,8 +916,14 @@ def test_forget_consumer_detaches_past_a_consumer_removed_for_good_and_only_by_n
     apply_(a, fake, state)
     apply_(b, fake, state)
     fake.publish(TABLE, 3)
-    with pytest.raises(AttachmentError, match="rdb1 is still in the stack's discovery"):
-        detach_(b, fake, state, forget=frozenset({"rdb1"}))
+    users = {p: list(fake.named(p)["owned"][TABLE].get("users", [])) for p in ("stp1", "wdb1")}
+    text = schema.read_text()
+    refused = detach_(b, fake, state, forget=frozenset({"rdb1"}))
+    # refused before any step: no other consumer left, the +uses block kept (not mid-loop)
+    assert refused.outcome == "refused", refused
+    assert "rdb1: it is still in the stack's discovery" in refused.blockers[0].reason
+    assert {p: list(fake.named(p)["owned"][TABLE].get("users", [])) for p in users} == users
+    assert schema.read_text() == text and Manifest.load("pb-b", state).state == "applied"
     with pytest.raises(AttachmentError, match="no_such_proc.*nothing to forget"):
         detach_(b, fake, state, forget=frozenset({"no_such_proc"}))
     del fake.procs[fake.named("rdb1")["port"]]
@@ -927,6 +933,20 @@ def test_forget_consumer_detaches_past_a_consumer_removed_for_good_and_only_by_n
     assert detach_(b, fake, state, forget=frozenset({"rdb1"})).outcome == "detached"
     notes = {o.note for o in Manifest.load("pb-b", state).operations if o.process == "rdb1"}
     assert "consumer removed from the stack for good: its ledger was not edited" in notes
+
+
+def test_forget_consumer_still_listed_before_publication_changes_nothing(world):
+    """Before publication the rollback reached rdb1 part way and left the manifest
+    rollback_partial for a usage error; the refusal now comes before any step."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b")
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    log.clear()
+    refused = detach_(b, fake, state, forget=frozenset({"rdb1"}))
+    assert refused.outcome == "refused", refused
+    assert [x for x in log if x != "publisher stopped"] == []
+    assert Manifest.load("pb-b", state).state == "applied"
 
 
 def test_a_step_of_unknown_outcome_after_publication_refuses_the_detach(world):
