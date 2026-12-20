@@ -182,11 +182,11 @@ def resolve_procnames(paths: UqsPaths, procs: str) -> list[str]:
 
 def parse_log_line(line: str) -> dict[str, str] | None:
     """One .lg.format line -> a field dict, or None if it doesn't match the
-    expected 7-field shape (e.g. a startup banner line written before
-    .lg's own redirect kicks in).
+    expected 7-field shape with a time in its first (e.g. a startup banner
+    line written before .lg's own redirect kicks in, or a q backtrace line).
     """
     parts = line.rstrip("\n").split("|", len(_LOG_FIELDS) - 1)
-    if len(parts) != len(_LOG_FIELDS):
+    if len(parts) != len(_LOG_FIELDS) or "D" not in parts[0]:
         return None
     rec = dict(zip(_LOG_FIELDS, parts, strict=True))
     # One vocabulary out, whichever a file was written in.
@@ -357,10 +357,10 @@ def _mtime_stamp(f: Path) -> str:
     `-localtime 1` (.proc.cp is .z.P). In GMT the stamp was off by the zone's
     offset and sorted before the records it followed (#3508)."""
     try:
-        when = datetime.fromtimestamp(f.stat().st_mtime)
+        when = datetime.fromtimestamp(f.stat().st_mtime).astimezone()
     except OSError:
         return ""
-    return when.strftime("%Y.%m.%dD%H:%M:%S.%f") + "000"
+    return when.strftime("%Y.%m.%dD%H:%M:%S.%f000%:z")  # offset: a clock change repeats an hour
 
 
 def _recent_records(

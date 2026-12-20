@@ -19,6 +19,7 @@ import json
 import math
 import os
 import re
+import signal
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable, Mapping
@@ -141,17 +142,27 @@ def child_argv(argv: list[str]) -> list[str]:
     return [sys.executable, "-m", "uqs", *argv]
 
 
+def _signal_group(child: asyncio.subprocess.Process, sig: int) -> None:
+    """`sig` to the child's whole process group (it leads its own session): a helper it
+    started, a q or an ssh, holds the output pipe, and left running it kept `wait()` from
+    returning and went on acting for no one."""
+    try:
+        os.killpg(child.pid, sig)
+    except ProcessLookupError:
+        pass
+
+
 async def _stop(child: asyncio.subprocess.Process, grace: float = GRACE) -> None:
-    """Stop `child`: SIGTERM, then SIGKILL after `grace`. Shielded, so it runs to
-    the end inside a call that was cancelled."""
+    """Stop `child` and its group: SIGTERM, then SIGKILL after `grace`. Shielded, so it
+    runs to the end inside a call that was cancelled."""
     with anyio.CancelScope(shield=True):
         if child.returncode is not None:
             return
-        child.terminate()
+        _signal_group(child, signal.SIGTERM)
         try:
             await asyncio.wait_for(child.wait(), grace)
         except TimeoutError:
-            child.kill()
+            _signal_group(child, signal.SIGKILL)
             await child.wait()
 
 
@@ -174,6 +185,7 @@ async def run_child(argv: list[str]) -> Ran:
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         env=env,
+        start_new_session=True,
     )
     try:
         stdout, stderr = await asyncio.wait_for(child.communicate(), limit)

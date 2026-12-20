@@ -8,6 +8,9 @@ def heartbeat_failure(exc: BaseException) -> str:
     handshake was dropped - what a process at its licence connection cap does),
     "refused" (nothing listening), "timeout" (it did not answer in time: busy, or
     still loading), "access" (the login was refused) or "error"."""
+    # A refused q login is told by its type - kola's KolaAuthError says only "Wrong credential."
+    if "auth" in type(exc).__name__.lower():
+        return "access"
     low = str(exc).lower()
     if isinstance(exc, TimeoutError) or any(w in low for w in ("timed out", "timeout")):
         return "timeout"
