@@ -592,12 +592,28 @@
 .qt.support.watchdog:{[dir;secs]
     "J"$first system"(sh -c 'sleep ",(string secs),"; for p in $(cat ",dir,"/pids 2>/dev/null); do kill -9 $p 2>/dev/null; done' </dev/null >/dev/null 2>&1 & echo $!)"}
 
+// The pids each watchdog directory lists, so a child stopped early leaves its list and a reused pid is never killed.
+.qt.support.watched:(`symbol$())!()
+
+// Write a watchdog directory's list from q: `system` adds its own stdout redirect after the command, so an `echo ... >> file` there
+// writes nothing.
+.qt.support.write_pids:{[dir] (hsym `$dir,"/pids") 0: string `long$.qt.support.watched `$dir;}
+
 // Put a child's pid on the list its watchdog kills.
-.qt.support.note_pid:{[dir;pid] system"echo ",(string pid)," >> ",dir,"/pids"; pid}
+.qt.support.note_pid:{[dir;pid]
+    k:`$dir;
+    have:$[k in key .qt.support.watched; .qt.support.watched k; `long$()];
+    .qt.support.watched[k]:distinct have,`long$pid;
+    .qt.support.write_pids dir;
+    pid}
 
 // Stop a child started by spawn_q: SIGTERM, and no error if it has gone.
 .qt.support.stop_pid:{[pid]
     @[{system"kill ",string x};pid;{[e] (::)}];
+    / a stopped child leaves every watchdog list, so a later timeout cannot kill a reused pid
+    if[count d:where (`long$pid) in/: .qt.support.watched;
+        .qt.support.watched[d]:.qt.support.watched[d] except\: `long$pid;
+        .qt.support.write_pids each string d];
     if[pid in key .qt.support.child_port;
         system"sleep 0.3";
         @[system;"rm -f /tmp/kx.",string .qt.support.child_port pid;{[e] ::}];

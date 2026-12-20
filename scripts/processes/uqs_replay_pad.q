@@ -140,7 +140,7 @@
 / @private
 .qtorq.replay.from_plant:{[]
     if[not `SUBSCRIPTIONS in key `.sub; :1b];
-    .z.w in exec w from .sub.SUBSCRIPTIONS where proctype in `segmentedtickerplant`segmentedchainedtickerplant`tickerplant`chainedtickerplant}
+    .z.w in exec w from .sub.SUBSCRIPTIONS where active, proctype in `segmentedtickerplant`segmentedchainedtickerplant`tickerplant`chainedtickerplant}
 
 / The notice as a subscriber takes it: apply the marker and, when a plant sent it (a handle, not a replay), answer the plant on that handle - ok, or
 / failed with the error - so the plant never waits on a subscriber and knows which handles to send the old shape.
