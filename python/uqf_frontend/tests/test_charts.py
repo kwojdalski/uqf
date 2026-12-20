@@ -927,6 +927,20 @@ def test_coverage_draws_a_status_files_dated_run_and_live_edge_clip_only_where_i
     ]
 
 
+def test_consecutive_named_plant_days_are_one_span():
+    """New York 17:00: plant day 11-02 is [11-01 22:00, 11-02 22:00). Split per plant day, no piece
+    held a whole UTC day, so 11-02 read partly covered for a run over 11-02 and 11-03."""
+    got = charts.coverage_runs.spans(
+        "2026-11-01T22:00:00Z", "2026-11-03T22:00:00Z", "2026.11.02 2026.11.03"
+    )
+    assert got == [("2026-11-01T22:00:00.000000000Z", "2026-11-03T22:00:00.000000000Z")]
+    assert charts._wholly_covers(*got[0], dt.date(2026, 11, 2))
+    gap = charts.coverage_runs.spans(
+        "2026-11-01T22:00:00Z", "2026-11-04T22:00:00Z", "2026.11.02 2026.11.04"
+    )
+    assert len(gap) == 2
+
+
 def test_coverage_says_when_the_run_ledger_cannot_be_read(tmp_path, tmp_path_factory, monkeypatch):
     from uqf_frontend.errors import GatewayUnavailable
 

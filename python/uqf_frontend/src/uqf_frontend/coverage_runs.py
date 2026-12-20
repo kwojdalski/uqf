@@ -80,12 +80,18 @@ def spans(start: str, end: str, dates: str = "", clipped_to: str = "") -> list[t
         lo, hi = instants.nanoseconds(start), instants.nanoseconds(end)
         if clipped_to:
             hi = min(hi, instants.nanoseconds(clipped_to))
-        days = str(dates or "").split()
+        days = sorted(str(dates or "").split())
         if days:
-            shift = lo - _midnight(min(days))
-            pieces = [
-                (max(lo, m + shift), min(hi, m + shift + _DAY_NS)) for m in map(_midnight, days)
-            ]
+            # shortcut: one offset for every day, an hour out across a DST change;
+            # serve the plant's day starts if that matters
+            shift = lo - _midnight(days[0])
+            pieces: list[tuple[int, int]] = []
+            for m in map(_midnight, days):
+                a, b = max(lo, m + shift), min(hi, m + shift + _DAY_NS)
+                if pieces and a <= pieces[-1][1]:  # consecutive days are one span, cut only at gaps
+                    pieces[-1] = (pieces[-1][0], max(b, pieces[-1][1]))
+                else:
+                    pieces.append((a, b))
         else:
             pieces = [(lo, hi)]
     except ValueError:
