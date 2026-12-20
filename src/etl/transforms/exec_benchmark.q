@@ -112,8 +112,8 @@
 / @return time, sym, venue, mid, bid, ask, bid_size, ask_size
 / @eg count .qpipe.transform.exec_benchmark.book_of 0#.qpipe.transform.exec_benchmark.books_in  ->  0
 .qpipe.transform.exec_benchmark.book_of:{[books]
-    r:select from books where clock=.qpipe.transform.exec_benchmark.clock, bid>0f, ask>0f, not null source_time;
-    r:`source_time`venue xasc r;
+    / keep's rule, so a side of 0w is no price here either (it published an infinite mid, hunt 1220 execbench #1)
+    r:`source_time`venue xasc books where (not null books`source_time) and .qpipe.transform.exec_benchmark.keep books;
     n:count r;
     both:(r`bid)+r`ask;
     ([] time:r`source_time; sym:r`sym; venue:r`venue; mid:0.5*both; bid:r`bid; ask:r`ask; bid_size:n#0n; ask_size:n#0n)}
@@ -433,6 +433,7 @@
 .qpipe.transform.exec_benchmark.keep:{[x]
     if[`trade_id in cols x; :(not null x`source_time) and ((x`side) in 1 -1) and .qf.mkt.level_ok["f"$x`price;"f"$x`size]];
     if[`fill_id in cols x; :(not null x`source_time) and ((x`side) in 1 -1) and ((x`clock)=.qpipe.transform.exec_benchmark.clock) and .qf.mkt.level_ok["f"$x`price;"f"$x`size]];
-    ((x`bid)>0f) and ((x`ask)>0f) and (x`clock)=.qpipe.transform.exec_benchmark.clock}
+    / a side is a price by level_ok: positive and finite (the flat top of book carries no size)
+    (.qf.mkt.level_ok["f"$x`bid;1f]) and (.qf.mkt.level_ok["f"$x`ask;1f]) and (x`clock)=.qpipe.transform.exec_benchmark.clock}
 
 \d .

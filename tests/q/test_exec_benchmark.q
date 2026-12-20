@@ -41,6 +41,9 @@
     .qunit.assertEquals[count .qpipe.transform.exec_benchmark.trade_rows[.qt.qpipe.transform.exec_benchmark.prints[];receipt];0;"a book on the receipt clock is not the venue's: nothing is judged"];
     one_sided:update bid:0n from b;
     .qunit.assertEquals[count .qpipe.transform.exec_benchmark.book_of one_sided;0;"a book with no bid is no mid"];
+    / hunt 1220 execbench #1: an infinite side passed bid>0f and published an infinite mid
+    .qunit.assertEquals[count .qpipe.transform.exec_benchmark.book_of update ask:0w from b;0;"a book with an infinite ask is no mid"];
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.keep update bid:0w from b;(count b)#0b;"and the live job does not keep it"];
     .qunit.assertEquals[(.qpipe.transform.exec_benchmark.book_of b)`time;b`source_time;"the rest are kept by time"]};
 
 .qt.qpipe.transform.exec_benchmark.test_a_fill_with_a_parent_is_a_parent_row_judged_at_each_benchmarks_own_level:{[t]
