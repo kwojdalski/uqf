@@ -266,6 +266,21 @@
     .qt.qpipe.job.flow_segment_live.compare x;
     .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];count x`batch;"one row a trade: a whole curve is one row"]};
 
+.qt.qpipe.job.flow_segment_live.test_a_trade_that_never_completes_does_not_move_the_complete_trades_rows:{[t]
+    / hunt 1220 execbench #5: the batch sets an incomplete curve aside; live counted it in the volatility every complete trade was divided by
+    / (distance off by up to 9.06). The demo's spike trades lose their last horizon here, so they never complete.
+    fit:.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];
+    app:.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];
+    spk:exec distinct fill_id from app where fill_id like "spk_*";
+    app:select from app where not (fill_id in spk) and horizon=0D00:02:00;
+    r:.qetl.segment.run[`public_trade_curve;fit;app;2026.09.17D00:00:00;2026.09.18D00:00:00];
+    .qetl.segment.pin_models enlist r`model_id;
+    `.qpipe.job.flow_segment_live.segmentation set `public_trade_curve;
+    .qt.qpipe.job.flow_segment_live.send app;
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertTrue[0<count select from p where not complete;"the spike trades are assigned live, incomplete"];
+    .qt.qpipe.job.flow_segment_live.compare `batch`live!(`venue`fill_id xasc r`rows;`venue`fill_id xasc select from p where complete)};
+
 .qt.qpipe.job.flow_segment_live.test_once_every_horizon_is_in_live_equals_the_batch_when_horizons_arrive_one_at_a_time:{[t]
     by_horizon:{[rows] {[rows;h] .qt.qpipe.job.flow_segment_live.send select from rows where horizon=h}[rows] each asc distinct rows`horizon};
     x:.qt.qpipe.job.flow_segment_live.against_batch[by_horizon];
@@ -587,13 +602,17 @@
     / twenty trades with their first horizon in, none finishing: the cap keeps five of them in flight
     .qt.qpipe.job.flow_segment_live.send raze first_horizon each til 20;
     .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;5;"no more in flight than max_open"];
-    .qunit.assertEquals[count .qpipe.job.flow_segment_live.vol;3;"and the volatility sample is capped at vol_keep"];
+    / a curve still in flight is no part of the volatility sample: the batch's sample holds complete curves only (hunt 1220 execbench #5)
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.vol;0;"no trade in flight is in the volatility sample"];
     .qunit.assertEquals[count .qpipe.job.flow_segment_live.done;8;"as are the identities remembered, at max_done"];
     .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];20;"each of the twenty was assigned before any was given up on"];
     `.qt.qpipe.job.flow_segment_live.clock set .qt.qpipe.job.flow_segment_live.clock+.qpipe.job.flow_segment_live.expire_after+0D00:01;
     .qpipe.job.flow_segment_live.on_timer[];
     .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;0;"and the five that remain expire"];
-    .qunit.assertEquals[count .qpipe.job.flow_segment_live.done;8;"the identities still at their cap"]};
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.done;8;"the identities still at their cap"];
+    whole:{[t0;i] .qt.qpipe.job.flow_segment_live.rows["w",string i;t0+0D00:10+0D00:00:01*i;til 4;4#2f]}[t0];
+    .qt.qpipe.job.flow_segment_live.send raze whole each til 6;
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.vol;3;"and the volatility sample of complete curves is capped at vol_keep"]};
 
 .qt.qpipe.job.flow_segment_live.test_a_trade_that_never_completes_expires_and_a_late_horizon_is_not_a_new_trade:{[t]
     .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
