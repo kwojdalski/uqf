@@ -183,11 +183,19 @@
 
 .qt.qetl.twin.test_sharing_a_dataset_does_not_make_a_twin:{[t]
     / A worker that writes a live job's table without declaring twin_of is another producer,
-    / not a twin: nothing here checks it, whatever table or transform it uses.
+    / not a twin: no pairing is checked, whatever transform it applies.
     .qt.qetl.twin.live[enlist `twin_marks;`twin_pass];
-    .qt.qetl.twin.worker[`twin_marks;`twin_long;()!()];
+    .qt.qetl.twin.worker[`twin_marks;`twin_other;()!()];
     .qunit.assertEquals[count .qt.qetl.twin.mine[];0;"no declared twin, so no record"];
     .qunit.assertEquals[.qetl.twin.unresolved[];`symbol$();"and nothing waiting"]};
+
+.qt.qetl.twin.test_a_plain_worker_whose_output_breaks_its_plant_table_is_refused:{[t]
+    / Not a twin, but its HDB partitions are the plant table's: another shape makes every select of it fail.
+    .qunit.assertThrows[.qt.qetl.twin.worker[`twin_marks;;()!()];`twin_long;
+        "define: twin_backfill writes plant table twin_marks but its transform's output does not fit it: twin_marks.px is typed*";"a type"];
+    .qunit.assertThrows[.qt.qetl.twin.worker[`twin_wide;;()!()];`twin_pass;
+        "define: twin_backfill writes plant table twin_wide but its transform's output does not fit it: twin_wide has columns px - the plant takes px qty*";"the columns"];
+    .qunit.assertEquals[`twin_backfill in .qetl.job.bounded.defined[];0b;"and nothing is defined"]};
 
 / --- the declaration itself --------------------------------------------------
 

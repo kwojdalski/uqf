@@ -723,6 +723,43 @@
     system "rm -f ",p,"*";
     .qunit.assertEquals[exec qty from .qpipe.job.posbook.book;enlist 1e6;"the redelivered fill is not netted twice"]};
 
+/ Catch posbook up from a marker of `marker` to plant day 2026.09.19 over day logs of (day; (table; rows)).
+.qt.qetl.job.stream.endofday.posbook_caught_up:{[marker;logs]
+    h:.qetl.job.stream.handler `posbook;
+    p:.qetl.job.stream.carry_marker_path `posbook;
+    system "mkdir -p ",.qetl.job.bounded.state.lock_dir[];
+    .qetl.job.bounded.state.durable_set[p;([] last_end_of_day:enlist marker)];
+    tr:`plant_day`earlier_days!({[unused] 2026.09.19};{[l;tbls;a;b] l[;1] where l[;0] within (a;b)}[logs]);
+    .qetl.job.stream.replaying:1b;
+    .qetl.job.stream.catch_up[`posbook;tr;`executions`position_open;h];
+    .qetl.job.stream.replaying:0b;
+    .qetl.job.stream.replayed `posbook;
+    system "rm -f ",p,"*";
+    h}
+
+/ Down across an end of day: memory counted back from the plant's day replayed only the missed day, so a fill
+/ redelivered on it, first delivered the day before, was netted twice.
+.qt.qetl.job.stream.endofday.test_memory_counts_back_from_the_first_day_caught_up:{[t]
+    f:{[tm] update time:tm, source_time:tm, fill_id:enlist `F1 from .qt.qetl.job.stream.endofday.fill[`EURUSD;1;1e6;1.1;`london;`spot]};
+    f1:f 2026.09.17D23:59:59;
+    .qt.qetl.job.stream.endofday.record[`posbook];
+    (.qetl.job.stream.handler `posbook)[`executions;f1];
+    .qetl.job.stream.snapshot `posbook;
+    snap:update time:2026.09.18D00:00:00 from .qt.qetl.job.stream.endofday.sent_on[`position_open];
+    .qetl.job.stream.reset `posbook;
+    .qt.qetl.job.stream.endofday.posbook_caught_up[2026.09.17;((2026.09.17;(`executions;f1));(2026.09.18;(`position_open;snap));(2026.09.18;(`executions;f f1[`time]+0D00:00:02)))];
+    .qunit.assertEquals[exec qty from .qpipe.job.posbook.book;enlist 1e6;"the redelivered fill is not netted twice"]};
+
+/ A first start (marker: the day before) replays yesterday for memory only: the book starts flat today.
+.qt.qetl.job.stream.endofday.test_a_first_start_does_not_net_yesterday_into_the_book:{[t]
+    f1:update time:2026.09.18D10:00, source_time:2026.09.18D10:00, fill_id:enlist `F1 from .qt.qetl.job.stream.endofday.fill[`EURUSD;1;1e6;1.1;`london;`spot];
+    .qt.qetl.job.stream.endofday.record[`posbook];
+    .qetl.job.stream.reset `posbook;
+    h:.qt.qetl.job.stream.endofday.posbook_caught_up[2026.09.18;enlist (2026.09.18;(`executions;f1))];
+    .qunit.assertEquals[count .qpipe.job.posbook.book;0;"yesterday's fill is not in today's book"];
+    h[`executions;update time:2026.09.19D09:00 from f1];
+    .qunit.assertEquals[count .qpipe.job.posbook.book;0;"but it is remembered: its redelivery is dropped"]};
+
 / --- the recovery contract (#1220) -----------------------------------------
 
 / Start fx_positions on gap_transport[] with `tr` altering it; the errors logged.
