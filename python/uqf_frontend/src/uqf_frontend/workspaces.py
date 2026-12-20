@@ -73,7 +73,7 @@ TARGET_HEADER = "x-uqf-target"
 #: of this name cannot be selected (it would be ambiguous).
 LOCAL = "local"
 #: A target name as the header may carry it: uqs's registry names, no more.
-_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 #: Seconds an unused target connection is kept open before it is closed.
 IDLE_SECONDS = 600
 #: Seconds between the reaper thread's sweeps for idle connections.
@@ -167,7 +167,7 @@ def requested(headers: Any) -> str:
     raw = (headers.get(TARGET_HEADER) or "").strip()
     if not raw or raw == LOCAL:
         return LOCAL
-    if not _NAME.fullmatch(raw):
+    if not NAME.fullmatch(raw):
         raise ValidationFailed(f"{TARGET_HEADER} {raw!r} is not a target name")
     return raw
 
@@ -211,6 +211,11 @@ class _Open:
     used: float
     #: Requests reading through it now: never reaped while above zero.
     users: int = 0
+    #: The registry's entry it was opened from: once that changes or goes, the
+    #: connection is replaced, not served from the old tunnel.
+    declared: Any = None
+    #: Taken out of `_open` while requests still read through it: the last closes it.
+    retired: bool = False
 
 
 @dataclass
@@ -276,6 +281,8 @@ class Workspaces:
                 with gate.lock:
                     held.users -= 1
                     held.used = self._clock()
+                    if held.retired and held.users == 0:
+                        self._close(held)
         finally:
             self._leave(name, gate)
 
@@ -307,9 +314,19 @@ class Workspaces:
             if held is not None and not held.connection.alive():
                 self._discard(name)
                 held = None
+            if held is not None and self._declared(name) != held.declared:
+                # removed from the registry or re-pointed: never served from the old tunnel
+                with self._lock:
+                    self._open.pop(name, None)
+                if held.users:
+                    held.retired = True
+                else:
+                    self._close(held)
+                held = None
             if held is None:
                 connection = self._opener(self._settings, name)
                 held = _Open(connection, self._scope_for(name, connection), self._clock())
+                held.declared = self._declared(name)
                 with self._lock:
                     self._open[name] = held
             held.used = self._clock()
@@ -361,11 +378,20 @@ class Workspaces:
             detail=connection.describe(),
         )
 
+    def _declared(self, name: str) -> Any:
+        """The registry's entry for `name` now, or None once it declares none."""
+        try:
+            return remote_files.target(self._settings, name)
+        except FrontendError:
+            return None
+
     def _discard(self, name: str) -> None:
         with self._lock:
             held = self._open.pop(name, None)
-        if held is None:
-            return
+        if held is not None:
+            self._close(held)
+
+    def _close(self, held: _Open) -> None:
         close = getattr(held.scope.gateway, "close", None)
         if callable(close):
             close()  # the pooled q handles through the forward

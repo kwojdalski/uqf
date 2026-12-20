@@ -713,3 +713,37 @@ def test_naming_a_target_needs_services_read(declared, targets, local_gw, tmp_pa
     assert refused.status_code == 403
     assert "services:read" in refused.json()["detail"]
     assert not targets.opened
+
+
+def test_a_declared_name_the_header_cannot_carry_is_listed_unavailable(declared, targets, local_gw):
+    """uqs's registry takes a quoted name such as "prod east"; the header does not, so
+    the listing must not offer what every scoped route then refuses."""
+    declared.write_text(DECLARATION + '\n[targets."prod east"]\nssh = "d@e"\ndest = "/srv"\n')
+    c = _client(_app(targets, local_gw))
+    rows = {w["target"]: w for w in c.get("/workspaces").json()["workspaces"]}
+    assert rows["prod east"]["available"] is False
+    assert HEADER in rows["prod east"]["reason"]
+    assert rows["prod-a"]["available"] is True
+
+
+@pytest.mark.parametrize(
+    "registry",
+    [
+        DECLARATION.replace('[targets.prod-a]\nssh = "deploy@prod-a"\ndest = "/srv/uqf"\n', ""),
+        DECLARATION.replace('ssh = "deploy@prod-a"', 'ssh = "deploy@prod-a-new"'),
+    ],
+    ids=["removed", "re-pointed"],
+)
+def test_a_held_connection_follows_the_registry(declared, targets, local_gw, registry):
+    """A connection is not served from its old tunnel once its target is removed from
+    the registry or re-pointed, however often a tab polls it."""
+    c = _client(_app(targets, local_gw))
+    assert _query(c, "prod-a").status_code == 200
+    declared.write_text(registry)
+    resp = _query(c, "prod-a")
+    assert targets.opened[0].closed
+    if "prod-a]" in registry:
+        assert resp.status_code == 200 and len(targets.opened) == 2
+    else:
+        assert resp.status_code == 404, resp.text
+        assert resp.json()["error"] == "TargetNotFound"
