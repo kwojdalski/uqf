@@ -363,14 +363,17 @@ def test_coverage_draws_the_last_run_of_a_day_not_the_worst(
     assert body["figure"]["data"][0]["text"] == [["completed", "not covered"]]
 
 
-def test_coverage_draws_a_clipped_rerun_over_an_older_failure_as_partly_covered(
-    tmp_path, tmp_path_factory, monkeypatch
+@pytest.mark.parametrize(
+    ("older", "cell"), [("failed", "partly covered"), ("completed", "completed")]
+)
+def test_coverage_draws_a_clipped_rerun_over_an_older_run(
+    tmp_path, tmp_path_factory, monkeypatch, older, cell
 ):
-    """The last run over the day is a re-run clipped mid-day: the cell is its own
-    state, partly covered - not the older failure under it, red forever (#3344)."""
+    """A re-run clipped mid-day does not let an older failure show through it, red
+    forever (#3344) - but an older run that covered the whole day still takes it."""
     monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
     write_status_file(
-        tmp_path, "fx1", worker="fxmarkout1", state="failed", error="boom",
+        tmp_path, "fx1", worker="fxmarkout1", state=older, error="boom",
         range_from="2026-11-02T00:00:00.000000000", range_to="2026-11-03T00:00:00.000000000",
         updated_at="2026-11-02T18:00:00.000000000",
     )  # fmt: skip
@@ -381,7 +384,7 @@ def test_coverage_draws_a_clipped_rerun_over_an_older_failure_as_partly_covered(
     )  # fmt: skip
     c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
     body = c.post("/charts/backfill_coverage", json={"days": 1, "end": "2026-11-02"}).json()
-    assert body["figure"]["data"][0]["text"] == [["partly covered"]]
+    assert body["figure"]["data"][0]["text"] == [[cell]]
 
 
 def test_coverage_never_draws_a_dry_run_as_covered(tmp_path, tmp_path_factory, monkeypatch):
