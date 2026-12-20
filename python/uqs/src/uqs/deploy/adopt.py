@@ -38,6 +38,7 @@ matters - whether `current` exists - is checked again under the lock.
 
 from __future__ import annotations
 
+import re
 import shlex
 import subprocess
 from dataclasses import dataclass, field
@@ -56,6 +57,8 @@ DEPLOY_ENV = "deploy.env"
 VENV_PYTHON = ".venv/bin/python"
 #: What a Python must import to run the release's uqs.
 IMPORT = "import uqs.cli"
+#: A shell assignment in an environment file: `NAME=...` or `export NAME=...`.
+ASSIGNMENT = re.compile(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)")
 
 
 @dataclass
@@ -85,6 +88,8 @@ class Survey:
     release_name: str | None = None  # releases/<name> it would be linked as; None: already one
     #: --release-dir, resolved on the server, when it was given; None otherwise
     requested: str | None = None
+    #: the names the environment file sets to a path inside the tree adopt would move
+    env_moved: list[str] = field(default_factory=list)
 
     @property
     def in_place(self) -> bool:
@@ -148,6 +153,7 @@ elif [ -r "$R/{SETENV}" ]; then env="$R/{SETENV}"; echo "env_source={SETENV}"
 else echo env_source=
 fi
 echo "env_file=$env"
+[ -n "$env" ] && grep -F -e "$R" -e "$rel" "$env" 2>/dev/null | head -n 100 | sed 's/^/env_line=/'
 probe() {{
   ( cd "$R" 2>/dev/null || exit 0
     if [ -n "$env" ]; then set -a; . "$env" >/dev/null 2>&1 </dev/null; set +a; fi
@@ -184,9 +190,12 @@ def survey(
         raise UqsError(f"target {r.name}: the survey failed (exit {done.returncode}): {said}")
     facts: dict[str, str] = {}
     probes: list[Probe] = []
+    env_lines: list[str] = []
     for line in done.stdout.splitlines():
         key, _, value = line.partition("=")
-        if key == "probe":
+        if key == "env_line":
+            env_lines.append(value)
+        elif key == "probe":
             source, given, path, verdict, said = (value.split("|", 4) + [""] * 5)[:5]
             probes.append(Probe(source, given, path or None, verdict == "ok", said))
         elif key:
@@ -208,7 +217,29 @@ def survey(
     )
     if survey.in_place:
         survey.release_name = survey.release_dir.rstrip("/").rpartition("/")[2]
+    survey.env_moved = _moved_names(
+        env_lines, {survey.release_dir.rstrip("/"), (release or r.dest).rstrip("/")}, survey
+    )
     return survey
+
+
+def _moved_names(lines: list[str], spellings: set[str], s: Survey) -> list[str]:
+    """The names `lines` (NAME=VALUE, perhaps `export`ed) set to a path inside the
+    release adopt would move: not current, releases/ or shared/, which stay."""
+    spellings = {p for p in spellings if p}
+    if s.current is not None or s.in_place or not spellings:
+        return []
+    inside = re.compile(
+        "(?:" + "|".join(map(re.escape, sorted(spellings))) + ")"
+        + r"(?=$|[/\s\"':;])(?!/(?:current|releases|shared)\b)"
+    )  # fmt: skip
+    names: list[str] = []
+    for line in lines:
+        # only a real assignment: never a comment, an echo or a test that names the path
+        m = ASSIGNMENT.match(line)
+        if m and inside.search(m.group(2)) and m.group(1) not in names:
+            names.append(m.group(1))
+    return names
 
 
 def _in_current(s: Survey, path: str) -> str:
@@ -250,6 +281,14 @@ def problems(s: Survey) -> list[str]:
             out.append(
                 f"no environment file: neither {DEPLOY_ENV} nor {SETENV} in the release, "
                 "and no readable --launch-env-file"
+            )
+        elif s.env_moved:
+            # sourced after the move, each would name a directory that is gone
+            out.append(
+                f"the environment file {s.env_file} sets {', '.join(s.env_moved)} to paths "
+                f"inside {s.release_dir}, which adopt moves to {s.dest}/releases/"
+                f"{s.release_name} - give a --launch-env-file whose paths go through "
+                f"{s.dest}/current"
             )
         if s.python is None:
             tried = "; ".join(
@@ -328,7 +367,12 @@ def apply_script(s: Survey) -> str:
             '[ -e "$f" ] || [ -L "$f" ] || continue; '
             # a push's lock and staging are its own (#2980); the lock is ours now
             'case "${f##*/}" in releases|current|shared|deploy.lock|staging) continue ;; esac; '
-            f'mv "$f" {q(new)}/ || exit 1; done'
+            # one item that will not move puts back every one that did: never half adopted
+            f'mv "$f" {q(new)}/ || {{ for g in {q(new)}/* {q(new)}/.[!.]* {q(new)}/..?*; do '
+            '[ -e "$g" ] || [ -L "$g" ] || continue; '
+            f'mv "$g" {q(dest)}/; done; rmdir {q(new)}; rmdir {q(dest)}/releases 2>/dev/null; '
+            f'echo "uqs: could not move $f - put back what had moved; {dest} is unchanged" >&2; '
+            "exit 1; }; done"
         )
     else:
         move = f"mv {q(s.release_dir)} {q(new)}"

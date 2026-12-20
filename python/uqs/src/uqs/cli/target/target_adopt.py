@@ -177,7 +177,10 @@ def adopt_(
         except UqsError as exc:
             _die(exc)
     try:
-        adopt.apply(r, survey)
+        adopt.apply(r, survey)  # all or nothing on the server: it says which
+    except UqsError as exc:
+        _die(exc)
+    try:
         with console.capture() if as_json else contextlib.nullcontext():  # the reach's line
             done = target_changes.add(
                 root, name, entry, command, kind=target_changelog.ADOPTED, check=_reach

@@ -277,6 +277,18 @@ class Server:
                     f"{there}, left by an earlier push of it that failed at {at} and never made "
                     f"it current - remove it, then push it again: {prune}",
                 )
+            if facts.get("release_status") == "running" and facts.get("current") != self.release:
+                # prune keeps it, rightly: the processes that push started may run from it
+                path = f"{self.releases}/{self.release}"
+                at = facts.get("release_stage") or "an unknown stage"
+                raise DeployError(
+                    "preflight",
+                    f"{there}, left by an earlier push of it that was killed at {at}: its "
+                    "report still says running, so `uqs deploy prune` keeps it, as the "
+                    f"processes that push started may still run from it. On {self.cfg.ssh}, "
+                    f"stop every process running from {path} (`pgrep -af {path}` lists "
+                    f"them), then remove it by hand - `rm -rf {path}` - and push again",
+                )
             raise DeployError(
                 "preflight",
                 f"{there} - an artifact is deployed to a destination once; build a new one to "

@@ -78,7 +78,7 @@ def bootstrap(
         # validated against this deployment, not the site's reporter.csv (stack/reporter.py).
         write_dqe_config(paths)
         write_reporter_config(paths, (r["procname"] for r in rows), selected)
-        write_monitor_config(paths, [r["procname"] for r in rows])
+        write_monitor_config(paths, rows, selected)
         # And housekeeping1's rules, which keep tickerplant logs replayable
         # rather than the site's, which tar them (stack/housekeeping.py, #2155).
         write_housekeeping_config(paths)
@@ -140,8 +140,9 @@ def _seed_data_dir(paths: UqsPaths) -> None:
         elif not dest.is_dir():
             log.info("Seeding {} with the starter pack's sample {} data...", dest, name)
             partial = dest.with_name(f".{dest.name}.seeding")
-            shutil.rmtree(partial, ignore_errors=True)
-            shutil.copytree(paths.torqapphome / name, partial)
+            if partial.exists():  # a seed cut short, read-only as copied: writable to remove
+                shutil.rmtree(state.owner_writable(partial))
+            state.owner_writable(shutil.copytree(paths.torqapphome / name, partial))  # keeps modes
             partial.rename(dest)
     for sub in ("logs", "tplogs", "wdbhdb"):
         (paths.torqdata / sub).mkdir(parents=True, exist_ok=True)

@@ -71,11 +71,19 @@ def checked(
     # A bundle's folder (sidecars/, or one outside the tree) is packaged but is not
     # under payload.ALLOWLIST, so `revision` never sees an edit to it (D01).
     dirty = dirty or any(dirty_under(m.bundle.root, runner) for m in members)
-    # The wheels are built from the working tree, untracked files and all (J01)
-    dirty = dirty or bool(untracked_in_wheels(root, runner))
     if dirty and not allow_dirty:
         why = "the tree has uncommitted changes - commit them, or --override allow-dirty --reason R"
         raise ReleaseError("package", why)
+    # The wheels are built from the working tree, untracked and gitignored files and all (J01)
+    extra = untracked_in_wheels(root, runner)
+    if extra and not allow_dirty:
+        raise ReleaseError(
+            "package",
+            f"files git does not track would ship in the Python wheels: {', '.join(extra)} - "
+            "uv_build packs them even when gitignored; remove or move them, or "
+            "--override allow-dirty --reason R",
+        )
+    dirty = dirty or bool(extra)
     target = Target(os="linux", arch=arch, python=python or default_python(root), q=q_target)
     carried = python_runtime.for_release(python_runtime_file, target.as_dict())
     front = frontend.select(frontend_dist)

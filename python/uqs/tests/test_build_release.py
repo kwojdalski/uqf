@@ -684,9 +684,32 @@ def test_a_bundle_folder_edit_makes_the_build_dirty(tmp_path):
     (folder / "lob new.q").write_text("b:1\n")
     assert payload.dirty_under(folder) is True, "git quotes this path (W12)"
     (folder / "lob new.q").unlink()
+    (folder / "test_lob.py").write_text("x = 1\n")
+    assert payload.dirty_under(folder) is False, "a bundle's test is not shipped"
+    (folder / "scratch_streamer.py").write_text("x = 1\n")
+    assert payload.dirty_under(folder) is True, "an untracked connector is installed"
+    (folder / "scratch_streamer.py").unlink()
     (folder / "a.q").write_text("a:2\n")
     assert payload.dirty_under(folder) is True
     assert payload.dirty_under(tmp_path / "nowhere") is False
+
+
+def test_an_untracked_connector_counts_in_a_bundle_folder_that_is_its_own_repository(tmp_path):
+    """git names its files bare there, so the folder/name match missed them."""
+    import subprocess
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "x@example.com")
+    git("config", "user.name", "x")
+    (tmp_path / "a.q").write_text("a:1\n")
+    git("add", ".")
+    git("commit", "-qm", "c")
+    assert payload.dirty_under(tmp_path) is False
+    (tmp_path / "scratch_streamer.py").write_text("x = 1\n")
+    assert payload.dirty_under(tmp_path) is True
 
 
 def test_an_untracked_file_in_a_wheels_sources_makes_the_build_dirty(tmp_path):
@@ -708,8 +731,17 @@ def test_an_untracked_file_in_a_wheels_sources_makes_the_build_dirty(tmp_path):
     assert payload.untracked_in_wheels(tmp_path) == []
     (src / "scratch.env").write_text("TOKEN=x\n")
     assert payload.untracked_in_wheels(tmp_path) == ["python/uqs/src/uqs/scratch.env"]
+    (src / ".env").write_text("API_KEY=x\n")
+    (src / "__pycache__").mkdir()
+    (src / "__pycache__" / "a.cpython-314.pyc").write_bytes(b"")
+    (tmp_path / ".gitignore").write_text(".env\n__pycache__/\n.DS_Store\n")
+    (src.parent / ".DS_Store").write_bytes(b"")  # outside the package: never packed
+    assert payload.untracked_in_wheels(tmp_path) == [
+        "python/uqs/src/uqs/.env",
+        "python/uqs/src/uqs/scratch.env",
+    ], "a gitignored .env ships in the wheel too; uv_build leaves out __pycache__"
     assert payload.revision(tmp_path)[1] is False, "revision looks at tracked files only"
-    with pytest.raises(artifact.ReleaseError, match="uncommitted"):
+    with pytest.raises(artifact.ReleaseError, match="would ship in the Python wheels: .*/.env"):
         build_checks.checked(tmp_path, "uqf")
 
 
