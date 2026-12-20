@@ -511,11 +511,13 @@ qetl.job.bounded.metrics,seen,dict,,
 qetl.job.bounded.metrics,stale_after,function,1,worker
 qetl.job.bounded.metrics,windows,dict,,
 qetl.job.bounded.once,conclude,function,2,ctx result
+qetl.job.bounded.once,cut,dict,,
 qetl.job.bounded.once,limit,function,2,worker windows
 qetl.job.bounded.once,no_work_reason,function,1,worker
 qetl.job.bounded.once,outcome,function,1,state
 qetl.job.bounded.once,request,function,1,worker
 qetl.job.bounded.once,target,value,,
+qetl.job.bounded.once,why,function,1,worker
 qetl.job.bounded.once,withdraw,function,1,
 qetl.job.bounded.runtime,airflow_owned,value,,
 qetl.job.bounded.runtime,allows,function,1,effect
@@ -573,6 +575,7 @@ qetl.job.bounded.state,durable_set,function,2,path v
 qetl.job.bounded.state,ensure_dir,function,1,dir
 qetl.job.bounded.state,file_lock_path,function,1,name
 qetl.job.bounded.state,file_lock_wait,value,,
+qetl.job.bounded.state,fsyncs,value,,
 qetl.job.bounded.state,holder_op,function,1,
 qetl.job.bounded.state,load_checkpoint,function,2,worker spec
 qetl.job.bounded.state,lock_dir,function,1,

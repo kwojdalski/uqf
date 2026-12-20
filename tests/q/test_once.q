@@ -186,12 +186,29 @@
     .qunit.assertEquals[r`windows_completed;2;"the next run, with no request, does the two windows that remain"]};
 
 / A --once run finished completed over its whole range, clipped_to "": every status-file reader took the range as covered.
+/ Its status error now leads with "once: ", naming the windows it left, which the readers word as a --once's.
+.qt.qetl.once.status:{[] .j.k raze read0 hsym `$.qetl.status.file_path .qetl.job.bounded.instance `demo_deals_backfill}
+
 .qt.qetl.once.test_a_once_run_clips_its_range_where_the_windows_it_left_begin:{[t]
     .qetl.job.bounded.once.request `demo_deals_backfill;
     r:.qt.qetl.once.run_worker[];
     .qunit.assertEquals[(r`state;r`windows_completed);(`completed;1);"one window, completed"];
     .qunit.assertEquals[.qetl.job.bounded.read_state[`demo_deals_backfill;`clipped_to];.qt.qetl.once.d 2;"clipped where the two windows it left begin"];
-    .qunit.assertEquals[(.qetl.job.bounded.progress_now[`demo_deals_backfill])`clipped_to;.qt.qetl.once.d 2;"which the status file carries"]};
+    s:.qt.qetl.once.status[];
+    .qunit.assertTrue[(s`clipped_to) like "2026-09-12T00:00:00*";"which the status file carries"];
+    .qunit.assertEquals[s`error;"once: ran 1 of 3 planned windows, and the 2 it left, the earliest from ",string[.qt.qetl.once.d 2],", stay uncovered - run again without --once to cover them";
+        "and says why"]};
+
+.qt.qetl.once.test_a_newest_first_once_run_names_the_windows_it_left:{[t]
+    .qetl.cfg.set_override[`window_order;"newest_first"];
+    .qetl.job.bounded.once.request `demo_deals_backfill;
+    r:.qt.qetl.once.run_worker[];
+    .qunit.assertEquals[r`windows_completed;1;"the newest window"];
+    .qunit.assertTrue[(.qt.qetl.once.status[]`error) like "once: ran 1 of 3 planned windows, and the 2 it left, the earliest from ",string[.qt.qetl.once.d 1],"*";
+        "the two below it, from the range's start"];
+    .qpipe.job.demo_deals_backfill.cleanup[];
+    .qt.qetl.once.run_worker[];
+    .qunit.assertFalse[(.qt.qetl.once.status[]`error) like "once: *";"the next run, without --once, says nothing of one"]};
 
 .qt.qetl.once.test_a_request_for_another_worker_leaves_the_windows_alone:{[t]
     w:([] range_from:.qt.qetl.once.d[1 2];range_to:.qt.qetl.once.d[2 3]);

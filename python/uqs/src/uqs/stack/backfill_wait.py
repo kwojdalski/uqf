@@ -309,6 +309,8 @@ def uncovered_tail(status: dict) -> str:
         return ""
     if not short:
         return ""
+    if (error := str(status.get("error") or "")).startswith("once: "):
+        return error.split("; ")[0]  # q's own words: which windows a --once run left
     return (
         f"its plan stopped at {clipped}, short of range_to {status['range_to']}: the source "
         "is not complete after it, or the run reached its max_duration, so the rest of the "

@@ -24,7 +24,8 @@
 / float over 10 million is scientific (1.234568e+07).
 / @private
 .qetl.metrics.top_items:{[last_of]
-    items:`current xdesc select from (0!last_of) where not null item;
+    / run_ended's item is the run's end state, not a breakdown
+    items:`current xdesc select from (0!last_of) where not null item, name<>`run_ended;
     n:3&count items;
     "; " sv {string[x],"/",string[y],"=",$[z=floor z; string `long$z; string z]}'[n#items`name;n#items`item;n#items`current]}
 

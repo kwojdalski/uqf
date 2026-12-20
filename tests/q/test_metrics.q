@@ -200,6 +200,7 @@
     base:.qt.qetl.metrics.rows[`long$.z.p-0D00:00:10;`windows_planned`windows_completed`last_beat!(5;1;now)];
     ended:{[base;ph] base,([] job:enlist `ja;run_id:first base`run_id;name:`run_ended;item:ph;current:1f;time:first base`time)}[base];
     st:{[r] r:.qetl.metrics.progress r; (first r`state;first r`eta_seconds)};
+    .qunit.assertEquals[first (.qetl.metrics.progress ended`failed)`top_items;"";"the end state is no breakdown item"];
     .qunit.assertEquals[st each ended each `failed`stopped`completed;((`failed;0n);(`stopped;0n);(`done;0n));"failed, stopped, completed (clipped)"];
     old:update time:time-0D00:01 from ended`failed where name=`run_ended;
     .qunit.assertEquals[first st old;`running;"an end state older than the last beat is not this run's"]};

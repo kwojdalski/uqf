@@ -583,26 +583,26 @@
 / @eg .qetl.job.bounded.state.durable_set["/tmp/durable_eg";([] a:1 2)]
 .qetl.job.bounded.state.durable_set:{[path;v] .qetl.job.bounded.state.durable_replace[path;{[v;tmp] (hsym `$tmp) set v}[v]]}
 
-/ durable_set for a text file: `lines` written with 0:, through the same
-/ rename. For state kept as JSON - cursors, checkpoints - so a crash mid-write
-/ cannot leave half a line that reads back as "never ran".
+/ durable_set for a text file: `lines` written with 0:, through the same rename. For state kept as JSON - cursors,
+/ checkpoints - so a crash mid-write cannot leave half a line that reads back as "never ran".
 / @param path the file, as a string
 / @param lines the file's lines, a list of strings
 / @return path
 / @eg .qetl.job.bounded.state.durable_lines["/tmp/durable_lines_eg";enlist "{}"]
 .qetl.job.bounded.state.durable_lines:{[path;lines] .qetl.job.bounded.state.durable_replace[path;{[lines;tmp] (hsym `$tmp) 0: lines}[lines]]}
 
-/ Private: durable_set's protocol, whatever the format: write through `write[tmp]`, sync it, keep the current file
-/ as `<path>.bak`, rename the new one in, sync the directory: unsynced, a power loss can land the rename before the
-/ data. sync(1) fsyncs just the paths given (GNU); macOS flushes all. One shell, as each `system` forks (#2729);
-/ each path one shell word, as unquoted a space split them and left only the .tmp written (#2324).
+/ Whether durable_replace fsyncs: on Linux (`sync <path>`, GNU/busybox) the temp file first and the directory after, as
+/ unsynced a power loss can land the rename before the data. macOS's sync takes no paths and flushes the whole system: no.
+.qetl.job.bounded.state.fsyncs:"l"=first string .z.o
+/ Private: durable_set's protocol: write through `write[tmp]`, keep the current file as `<path>.bak`, rename the new one in,
+/ synced as fsyncs says - a directory sync that fails (overlay, NFS) is logged, as the write landed. One shell (#2729).
 / @private
 .qetl.job.bounded.state.durable_replace:{[path;write]
     write tmp:path,".tmp";
-    w:.qetl.job.bounded.state.shell_word;
-    bak:$[()~key hsym `$path; ""; "ln -f ",w[path]," ",w[path,".bak"]," && "];
-    dir:$[not "/" in path; enlist "."; 0=i:last where path="/"; enlist "/"; i#path];
-    system "sync ",w[tmp]," && ",bak,"mv -f ",w[tmp]," ",w[path]," && sync ",w dir;
+    w:.qetl.job.bounded.state.shell_word; on:.qetl.job.bounded.state.fsyncs;
+    bak:$[()~key hsym `$path; ""; "ln -f ",w[path]," ",w[path,".bak"]," && "]; dir:$[not "/" in path; enlist "."; 0=i:last where path="/"; enlist "/"; i#path];
+    r:system $[on; "sync ",w[tmp]," && "; ""],bak,"mv -f ",w[tmp]," ",w[path],$[on; " && { sync ",w[dir]," || echo unsynced; }"; ""];
+    if[count r; .[{.qetl.log.ch.warn[`storage;x;y]};("durable write: its directory could not be synced - the write landed";enlist[`path]!enlist path);::]];
     path}
 
 / Delete a durably written file AND its previous generation: removing only
