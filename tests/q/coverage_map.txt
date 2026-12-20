@@ -926,6 +926,7 @@ src/etl/core/metrics.q	.qetl.metrics.define_for	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.define_job	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.kind_of	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.snapshot	test_metrics.q
+src/etl/core/metrics.q	.qetl.metrics.snapshot_json	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.stream	test_metrics.q
 src/etl/core/metrics_progress.q	.qetl.metrics.progress	test_bounded_metrics.q,test_metrics.q
 src/etl/core/stream_rows.q	.qetl.job.stream.lag_of	test_metrics.q

@@ -627,7 +627,8 @@
 / @private
 .qetl.job.stream.guarded:{[job;f;t;x]
     .qetl.metrics.stream[job;`in;.qetl.job.stream.row_count[t;x];.qetl.job.stream.lag_of[.qetl.job.stream.replaying;x]];
-    r:.[f;(t;x);{[job;t;e]
+    / under the job's log context: a transform's count_items lands on this job, not `process
+    r:.[.qetl.log.with_context;(enlist[`job]!enlist job;f;(t;x));{[job;t;e]
         .[.qetl.stream_health.record;(job;0b;e);::];
         .[{.qetl.log.ch.err[`lifecycle;y;(enlist[`job]!enlist x),z]};(job;"on_batch failed";`table`error!(t;e));::];
         'e}[job;t]];
@@ -710,10 +711,10 @@
     / it records. Logged, so a missing session is explained. Every job, not
     / only a subscriber: the beat is what writes the health file, and a feed
     / that subscribes to nothing had none (#2896).
-    .[{[tr;job] .qetl.uptime.begin job;
-        tr[`timer][`$(string job),"_uptime";.qetl.uptime.period;{[job;tr;unused] .qetl.job.stream.watch_subscription[job;tr]; .qetl.metrics.beat[job;.qetl.uptime.period]; @[.qetl.uptime.beat;::;{[e] .qetl.log.ch.warn[`lifecycle;"could not record a beat";enlist[`error]!enlist e];}]}[job;tr]]};
-      (tr;job);
-      {[job;e] .qetl.log.ch.warn[`lifecycle;"could not open an uptime session - its gaps will read as down";(enlist[`job]!enlist job),enlist[`error]!enlist e];}[job]];
+    / The timer is registered whether or not the session opened: it also carries the metrics beat and the
+    / subscription watch, which a job with no session went without.
+    @[.qetl.uptime.begin;job;{[job;e] .qetl.log.ch.warn[`lifecycle;"could not open an uptime session - its gaps will read as down";(enlist[`job]!enlist job),enlist[`error]!enlist e];}[job]];
+    tr[`timer][`$(string job),"_uptime";.qetl.uptime.period;{[job;tr;unused] .qetl.job.stream.watch_subscription[job;tr]; .qetl.metrics.beat[job;.qetl.uptime.period]; @[.qetl.uptime.beat;::;{[e] .qetl.log.ch.warn[`lifecycle;"could not record a beat";enlist[`error]!enlist e];}]}[job;tr]];
     if[`period in key d; tr[`timer][job;d`period;.qetl.job.stream.serial.wrap_tick[job;.qetl.job.stream.timed[job;d`on_timer]]]];
     if[count .qetl.cfg.audit.watching job;
         `.qetl.cfg.audit.owner_here set job;

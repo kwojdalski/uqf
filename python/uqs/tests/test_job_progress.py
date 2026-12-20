@@ -65,6 +65,12 @@ def test_of_job_refuses_a_job_the_process_has_not_counted():
         job_state.of_job(SNAPSHOT, "nope")
 
 
+def test_a_publisher_that_counted_nothing_names_no_job():
+    """attachment state asks with no job: the refusal read "has counted nothing for None"."""
+    with pytest.raises(UqsError, match=r"pub1 has counted nothing yet \(it holds: no job\)"):
+        job_state.of_job({"process": "pub1", "at": "x", "jobs": [], "counters": []}, None)
+
+
 def test_of_job_says_what_a_process_without_the_core_answered():
     with pytest.raises(UqsError, match="does not load .qetl.metrics"):
         job_state.of_job({"error": "this process does not load .qetl.metrics", "jobs": []}, None)

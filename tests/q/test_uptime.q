@@ -130,10 +130,13 @@
 .qt.qetl.uptime.test_a_session_that_cannot_be_recorded_does_not_stop_the_job:{[t]
     keep:.qetl.uptime.begin;
     .qetl.uptime.begin:{[job] '"disk full"};
-    tr:`connect`publisher`subscribe`timer!({[] };{[] {[t;x] }};{[tbls;h;replay] };{[n;p;f] });
+    `.qt.qetl.uptime.timers set ();
+    tr:`connect`publisher`subscribe`timer!({[] };{[] {[t;x] }};{[tbls;h;replay] };{[n;p;f] .qt.qetl.uptime.timers,:enlist (n;p)});
     r:@[.qetl.job.stream.start[`crypto_markout;];tr;{[e] `threw}];
     .qetl.uptime.begin:keep;
-    .qunit.assertEquals[r;`crypto_markout;"the job starts; the record is an addition, never a precondition"]};
+    .qunit.assertEquals[r;`crypto_markout;"the job starts; the record is an addition, never a precondition"];
+    / the timer also carries the metrics beat and the subscription watch, which a job with no session went without
+    .qunit.assertTrue[(`crypto_markout_uptime;.qetl.uptime.period) in .qt.qetl.uptime.timers;"and its beat timer runs"]};
 
 / --- the process a session names (#619) -------------------------------------
 
@@ -152,6 +155,14 @@
 
 / A batch handler that always throws, as a job with a stale input shape does.
 .qt.qetl.uptime.throws:{[t;x] '"stale shape"}
+
+/ A transform's count_items in a batch counted under `process: the batch ran with no log context.
+.qt.qetl.uptime.test_a_batch_counts_its_items_under_its_job:{[t]
+    c0:.qetl.log.context;
+    .qetl.job.stream.guarded[`uptimetest_job;{[t;x] .qetl.metrics.count_items[`markout_excluded;`no_quote`no_quote`stale]};`tbl;til 3];
+    .qunit.assertEquals[exec item!total from .qetl.metrics.state where job=`uptimetest_job,name=`markout_excluded;`no_quote`stale!2 1f;
+        "counted for the job"];
+    .qunit.assertEquals[.qetl.log.context;c0;"and the context put back"]};
 
 .qt.qetl.uptime.test_the_guard_counts_every_batch_and_keeps_the_last_failure:{[t]
     g:.qetl.job.stream.guarded[`uptimetest_job];

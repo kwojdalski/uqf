@@ -547,6 +547,11 @@
 
 / ------------------------------------------------------------------- RUN
 
+/ Private: the run's progress as its metrics publish takes it, with the deadline and phase the worker's state keeps beside
+/ it: read from the progress alone, the deadline was never published.
+/ @private
+.qetl.job.bounded.metrics_progress:{[worker] @[{[w] .qetl.job.bounded.read_state[w;`progress],`deadline`phase!.qetl.job.bounded.read_state[w;] each `deadline`phase};worker;{[e] ()!()}]}
+
 / Run one bounded pass to completion.
 / .
 / a window that exhausts its retries is TERMINAL for that window and
@@ -568,7 +573,7 @@
 .qetl.job.bounded.run:{[worker]
     r:@[{[w] (1b; .qetl.job.bounded.run_body w)};worker;{[e] (0b;e)}];
     if[not first r; .qetl.job.bounded.fail_run[worker;last r]];
-    .qetl.job.bounded.metrics.publish[worker;@[.qetl.job.bounded.read_state[worker;];`progress;{[e] ()!()}];1b]; .qetl.job.bounded.cleanup worker; / the run-end flush (#3602), then the release
+    .qetl.job.bounded.metrics.publish[worker;.qetl.job.bounded.metrics_progress worker;1b]; .qetl.job.bounded.cleanup worker; / the run-end flush (#3602), then the release
     if[not first r; 'last r];
     last r}
 

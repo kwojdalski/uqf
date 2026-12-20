@@ -1004,6 +1004,7 @@ qetl.metrics,registry,dict,,
 qetl.metrics,run_id,value,,
 qetl.metrics,sink,value,,
 qetl.metrics,snapshot,function,1,
+qetl.metrics,snapshot_json,function,1,
 qetl.metrics,stale_after,value,,
 qetl.metrics,state,dict,,
 qetl.metrics,stream,function,4,jb what n lag
