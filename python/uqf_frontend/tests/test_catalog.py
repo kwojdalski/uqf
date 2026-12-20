@@ -214,6 +214,22 @@ def test_a_partial_answer_is_asked_again_not_cached_forever():
     assert len(gw.routed) == asked, "a complete answer is cached"
 
 
+def test_a_complete_answer_is_asked_again_after_its_ttl_so_a_live_column_shows():
+    """`uqs table apply --experimental` adds a column to a running plant: the cached columns are
+    refreshed within COMPLETE_TTL_SECONDS, without restarting the API."""
+    now = [0.0]
+    gw = FakeGateway()
+    cat = Catalog(gw, clock=lambda: now[0])
+    cat.tables()
+    asked = len(gw.routed)
+    now[0] = Catalog.COMPLETE_TTL_SECONDS - 1
+    cat.tables()
+    assert len(gw.routed) == asked
+    now[0] = Catalog.COMPLETE_TTL_SECONDS
+    cat.tables()
+    assert len(gw.routed) > asked
+
+
 def test_a_table_only_the_hdb_holds_is_browsable():
     """A table only a bounded worker writes lives in the HDB alone: meta was
     asked of the rdb only, so it was unbrowsable on every tier (FRONT3-6).

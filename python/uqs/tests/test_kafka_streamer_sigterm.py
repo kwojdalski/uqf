@@ -26,6 +26,10 @@ class Q:
 
     def connect(self):
         pass
+
+    def sync(self, expr, *args):
+        # `cols kafka_message`: the plant is as wide as the declaration, so the streamer starts
+        return ["time", "topic", "partition", "offset", "msg_key", "broker_time", "payload"]
 """
 
 KAFKA_STUB = """

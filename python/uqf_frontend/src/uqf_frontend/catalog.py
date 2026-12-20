@@ -273,6 +273,9 @@ class Catalog:
     PARTIAL_RETRY_SECONDS = 30.0
     #: The longest a partial answer is served: the wait doubles up to here.
     PARTIAL_RETRY_MAX_SECONDS = 960.0
+    #: How long a complete answer is served: a column added to a live table (`uqs table apply
+    #: --experimental`) shows within this, with no restart of the API.
+    COMPLETE_TTL_SECONDS = 900.0
 
     def __init__(self, gateway: Gateway, clock: Callable[[], float] = time.monotonic) -> None:
         self._gateway = gateway
@@ -280,6 +283,8 @@ class Catalog:
         self._tables: dict[str, Table] | None = None
         #: When a partial answer was built; None once an answer is complete.
         self._partial_at: float | None = None
+        #: When the answer was built, partial or not: a complete one is asked again after its TTL.
+        self._built_at: float | None = None
         #: How many partial answers in a row: each doubles the retry wait.
         self._partials = 0
         #: `table -> why`, for each described table left out because a
@@ -298,8 +303,13 @@ class Catalog:
             self._partial_at is not None
             and self._clock() - self._partial_at >= self.retry_seconds()
         )
-        if self._tables is None or stale:
+        expired = (
+            self._built_at is not None
+            and self._clock() - self._built_at >= self.COMPLETE_TTL_SECONDS
+        )
+        if self._tables is None or stale or expired:
             self._tables = self._build()
+            self._built_at = self._clock()
         return self._tables
 
     def retry_seconds(self) -> float:
