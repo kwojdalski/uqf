@@ -122,14 +122,46 @@
     books:.qpipe.transform.exec_benchmark.books_at[h;exe`sym;exe`source_time;.qpipe.transform.exec_benchmark.steps[] except 0D;extra;earliest-.qpipe.transform.exec_benchmark.reach_before[]];
     `executions`market_data`fill_orders`parent_orders!(exe;books;fo;po)}
 
-/ How far the HDB holds what the window needs: the books' reach less the furthest horizon, and no further than the newest fill.
+/ The longest a parent may work and still hold its fills' windows back for the book at its end: a parent open longer (a multi-day order, an
+/ end_time of 0Wp) would freeze every window behind its first fill, so its windows are published and its end_mid left null.
+.qpipe.source.hdb_exec_benchmark_fills.max_parent_hold:1D
+
+/ How far the HDB holds what the window needs: the books' reach less the furthest horizon, no further than the newest fill, and not past
+/ the first fill of a parent whose end_time the books have not reached - its end_mid reads the book there, and a window claimed complete
+/ before that book landed lost it for good (hunt 1220 execbench #2). Only a parent that works within max_parent_hold holds a window back.
 / @param h an open handle to the HDB
 / @return the exclusive instant through which the fills and their books are present
 / @eg .qpipe.source.hdb_exec_benchmark_fills.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D09:59:25.000000000
 .qpipe.source.hdb_exec_benchmark_fills.complete_through:{[h]
     books:.qpipe.transform.exec_benchmark.books_through[h;`;last .qpipe.transform.exec_benchmark.steps[]];
     newest:.qetl.source.ipc_call[h;{[a] .qetl.mapped.newest_stamp[a;`source_time]};enlist `executions];
-    $[(books<=-0Wp) or newest<=-0Wp; -0Wp; books&newest]}
+    if[(books<=-0Wp) or newest<=-0Wp; :-0Wp];
+    books&newest&.qpipe.source.hdb_exec_benchmark_fills.first_open_parent_fill[h;books+last .qpipe.transform.exec_benchmark.steps[];.qpipe.source.hdb_exec_benchmark_fills.max_parent_hold]}
+
+/ The earliest fill of a parent that ends after the newest book and works no longer than hold: a window holding it is not complete. A parent
+/ is its last delivery (an amended end_time replaces the first). Read on the HDB; 0Wp when there is none, or the HDB holds no orders or parents.
+/ @param h an open handle to the HDB
+/ @param latest the newest book's stamp
+/ @param hold the longest a parent may work and still hold a window back
+/ @return a timestamp
+/ @private
+.qpipe.source.hdb_exec_benchmark_fills.first_open_parent_fill:{[h;latest;hold]
+    .qetl.source.ipc_call[h;{[latest;hold]
+        if[not all `parent_orders`fill_orders`executions in tables[]; :0Wp];
+        ids:distinct exec parent_id from select parent_id from parent_orders where end_time>latest;
+        if[0=count ids; :0Wp];
+        ps:select parent_id, decision_time, start_time, end_time from parent_orders where parent_id in ids;
+        ps:ps last each value group ps`parent_id;
+        begun:?[null ps`start_time;ps`decision_time;ps`start_time];
+        ps:ps where (ps[`end_time]>latest) and (ps[`end_time]<0Wp) and (not null begun) and (ps[`end_time]-begun)<=hold;
+        if[0=count ps; :0Wp];
+        / a parent's fills are not before it was decided or started: the partitions before that are not read
+        d0:`date$min (ps`decision_time),ps`start_time;
+        fo:$[`date in cols fill_orders; select fill_id from fill_orders where date>=d0, parent_id in ps`parent_id; select fill_id from fill_orders where parent_id in ps`parent_id];
+        if[0=count fo; :0Wp];
+        m:$[`date in cols executions; select m:min source_time from executions where date>=d0, fill_id in fo`fill_id; select m:min source_time from executions where fill_id in fo`fill_id];
+        t:first m`m;
+        $[null t; 0Wp; t]};(latest;hold)]}
 
 / Can this window be judged, or are its books absent? A window that has fills and NO books at all is not ready, because every row it made would have no value.
 / @param batch the inputs as the query returns them

@@ -13,6 +13,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from uqs.model.runtime_members import has_pipelines
 from uqs.paths import UqsError, UqsPaths, paths_for_root, runtime_from_env
 from uqs.runtimes import DEFAULT_RUNTIME, RUNTIMES
 from uqs.stack import alive
@@ -48,8 +49,8 @@ def commands(paths: UqsPaths, pipelines_only: Collection[str] = ()) -> list[str]
     """The commands only some runtimes run, that this one does: of
     `pipelines_only` - the commands marked as needing this tree's pipelines,
     which the CLI reads off its own tree (cli.pipelines.pipelines_only) - all,
-    on a runtime with them, else none."""
-    return sorted(pipelines_only) if paths.runtime_declaration.pipelines else []
+    on a runtime that runs any (runtime_members.has_pipelines, as the gate asks), else none."""
+    return sorted(pipelines_only) if has_pipelines(paths.runtime_declaration) else []
 
 
 def list_runtimes(paths: UqsPaths, base_port: int | None = None) -> list[dict[str, Any]]:

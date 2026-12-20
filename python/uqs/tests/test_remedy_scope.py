@@ -151,6 +151,17 @@ def test_a_refusal_and_a_log_line_from_a_target_s_uqs_name_the_target(monkeypatc
     assert seen == ["`uqs --target uat process list` names them"]
 
 
+def test_a_command_s_own_json_refusal_names_the_target(monkeypatch, capsys):
+    """cliout#1: shared._die's JSON document kept the workstation remedy its log line scoped."""
+    from uqs.cli.common import shared
+
+    monkeypatch.setenv(remedy.VIA_TARGET_ENV, "uat")
+    monkeypatch.setattr(shared, "json_requested", lambda: True)
+    with pytest.raises(shared.typer.Exit):
+        shared._die(UqsError("no profile 'x' - `uqs profile list` names them"))
+    assert "`uqs --target uat profile list`" in capsys.readouterr().out
+
+
 def test_the_server_s_uqs_scopes_a_hand_written_refusal_end_to_end():
     """ERRMSG3-3: cron's refusal is written by hand, not with remedy.command;
     through `--target` it named the server's own `uqs cron list`."""

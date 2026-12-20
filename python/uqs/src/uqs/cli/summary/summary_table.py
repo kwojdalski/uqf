@@ -20,6 +20,7 @@ from uqs.cli.common.json_out import snake
 from uqs.cli.common.shared import _lines, _paths, log
 from uqs.cli.common.sorting import _sorted_items
 from uqs.cli.summary.summary_graph import attach_graph_columns
+from uqs.model import dependencies
 from uqs.paths import UqsError
 from uqs.stack import listing, probe, runtime, stream_health
 from uqs.stack.listing import SUMMARY_GRAPH_COLUMNS
@@ -208,7 +209,9 @@ def record(row: dict[str, str]) -> dict:
         text = Text.from_markup(value).plain.strip() if isinstance(value, str) else value
         if key in SUMMARY_GRAPH_COLUMNS:
             out[snake(key)] = [
-                p.strip() for p in re.split(r"[,\n]", text) if p.strip() not in ("", "-")
+                dependencies.typed(p.strip())
+                for p in re.split(r"[,\n]", text)
+                if p.strip() not in ("", "-")
             ]
         elif key in ("PID", "Port"):
             out[snake(key)] = int(text) if str(text).isdigit() else None

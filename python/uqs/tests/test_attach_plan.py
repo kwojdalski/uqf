@@ -283,6 +283,18 @@ def test_the_config_round_trips_and_a_foreign_schema_is_refused(bundle, tmp_path
         config.load("pb-uat", tmp_path)
 
 
+def test_a_config_naming_another_attachment_than_its_folder_is_refused(bundle, tmp_path):
+    """hunt1220 configedit #12: a copied folder's attachment.json loaded as the OTHER
+    attachment, so `remove b` locked, detached and saved a."""
+    config.save(attachment(bundle), tmp_path)
+    (tmp_path / "pb-copy").mkdir()
+    (tmp_path / "pb-uat" / config.CONFIG_FILE).rename(tmp_path / "pb-copy" / config.CONFIG_FILE)
+    with pytest.raises(
+        config.AttachmentError, match="names the attachment 'pb-uat', not 'pb-copy'"
+    ):
+        config.load("pb-copy", tmp_path)
+
+
 def test_a_missing_password_variable_is_refused_not_defaulted(bundle, monkeypatch):
     monkeypatch.delenv("STACK_PW", raising=False)
     att = attachment(bundle, password_env="STACK_PW")

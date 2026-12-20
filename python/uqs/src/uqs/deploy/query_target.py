@@ -21,7 +21,6 @@ in tests/test_tunnel_inspection.py, which fails on a caller it does not know.
 
 from __future__ import annotations
 
-import os
 import shutil
 import signal
 import subprocess
@@ -89,7 +88,7 @@ def connect(
         inspection.refuse(root, change, name=r.name, ssh=r.host, dest=r.dest)
     if port is None:
         procname = proc or stack_gateway.DEFAULT_PROC
-        chosen = os.environ.get(runtimes.RUNTIME_ENV) or None
+        chosen = runtimes.given_flag  # the flag, never this machine's UQS_RUNTIME (runtimes#5)
         ports = tunnel.remote_ports(r, chosen, base_port)
         port = tunnel.remote_port(ports, procname, r, chosen)
         what = procname

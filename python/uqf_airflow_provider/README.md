@@ -49,8 +49,15 @@ forever.
 The file also records the run's `mode`. The sensor waits for `mode="run"` unless
 it is given another, so a rehearsal (`mode="dry_run"`) that completed having
 published nothing does not succeed the task waiting for the real run. Pass
-`mode="dry_run"` to wait for a rehearsal. A file that records no mode (the
-writer had none to give) is judged on the rest.
+`mode="dry_run"` (or `dry-run`, as `uqs job backfill` spells it) to wait for a
+rehearsal; a mode q does not have is refused. A file that records no mode (the
+writer had none to give) is judged on the rest. `range_from` and `range_to` take
+ISO-8601 or a q timestamp (`2026.09.13D06:00`), as `uqs job backfill` does.
+
+A file that describes another run but was written **after** `not_before` fails
+the task, naming both runs: a later run of the instance rewrote it before this
+run's outcome was read (its outcome is in the run ledger, `uqs job runs list`),
+or the sensor's spec does not match what the launch started.
 
 A `starting` or `running` file whose process is gone **fails** the task, saying
 so and naming `uqs logs <instance_id>`. The file records the writer's `pid` and

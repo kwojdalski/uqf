@@ -367,6 +367,43 @@
     .qunit.assertEquals[s`run_id;string rec`run_id;"and names the open row's run"];
     .qunit.assertEquals[rec`in_flight;0b;"released in memory, so this process can run again"]};
 
+/ hunt1220 airflow #3: the file said `completed before the ledger close failed, so a sensor poking
+/ between the two writes succeeded a run that then failed. The file never says it now.
+.qt.qpipe.job.demo_deals_backfill.test_a_run_whose_ledger_cannot_close_never_writes_completed:{[t]
+    .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4]];
+    .qt.qpipe.job.demo_deals_backfill.real_write:.qetl.status.write_status;
+    .qt.qpipe.job.demo_deals_backfill.written:();
+    .qetl.status.write_status:{[w;i;s;sp;p;e]
+        .qt.qpipe.job.demo_deals_backfill.written,:s; .qt.qpipe.job.demo_deals_backfill.real_write[w;i;s;sp;p;e]};
+    saved:.qetl.run.finish;
+    .qetl.run.finish:{[state;counts] '"ledger disk full"};
+    r:@[.qpipe.job.demo_deals_backfill.run;::;{x}];
+    .qetl.run.finish:saved;
+    .qetl.status.write_status:.qt.qpipe.job.demo_deals_backfill.real_write;
+    .qunit.assertEquals[(r`state;`completed in .qt.qpipe.job.demo_deals_backfill.written);(`failed;0b);
+        "the run fails and its status file never said completed"]};
+
+/ hunt1220 airflow #2: a dead run's failure was written with this run's spec, stamped now, so a sensor or
+/ `--wait` polling before `starting read it as THIS run's failure. It is stamped when the dead run last wrote.
+.qt.qpipe.job.demo_deals_backfill.test_a_dead_runs_failure_is_stamped_when_it_was_last_heard_of:{[t]
+    w:`demo_deals_backfill; spec:.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4];
+    .qpipe.job.demo_deals_backfill.init[spec];
+    .qpipe.job.demo_deals_backfill.run[];
+    id:.qetl.job.bounded.instance w; then:.z.p-1D;
+    p:`cursor`rows_published`windows_completed`updated_at!(0Np;0;0;then);
+    .qetl.status.write_status[w;id;`starting;spec;p;""];
+    .qetl.status.write_status[w;id;`running;spec;p;""];
+    .qt.qpipe.job.demo_deals_backfill.real_write:.qetl.status.write_status;
+    .qt.qpipe.job.demo_deals_backfill.written:();
+    .qetl.status.write_status:{[w;i;s;sp;p;e]
+        r:.qt.qpipe.job.demo_deals_backfill.real_write[w;i;s;sp;p;e];
+        .qt.qpipe.job.demo_deals_backfill.written,:enlist .j.k first read0 hsym `$r; r};
+    r:@[.qpipe.job.demo_deals_backfill.init;spec;{x}];
+    .qetl.status.write_status:.qt.qpipe.job.demo_deals_backfill.real_write;
+    f:first .qt.qpipe.job.demo_deals_backfill.written;
+    .qunit.assertEquals[(f`state;"P"$f`updated_at);("failed";then);"the dead run's failure carries its last stamp"];
+    .qunit.assertEquals[(last .qt.qpipe.job.demo_deals_backfill.written)`state;"starting";"then this run starts"]};
+
 / An idle run's close failing fails it the same way.
 .qt.qpipe.job.demo_deals_backfill.test_an_idle_run_whose_ledger_cannot_close_fails:{[t]
     .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4]];
