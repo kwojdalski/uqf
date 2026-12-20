@@ -496,7 +496,7 @@ class PolicyStore:
     @classmethod
     def _read(cls, path: Path) -> Loaded:
         stamp = cls._stamp(path)
-        policy = parse(path.read_text(encoding="utf-8"), path.name)
+        policy = parse(path.read_text(encoding="utf-8-sig"), path.name)
         return Loaded(policy, enforcer(policy), stamp)
 
     def current(self) -> Loaded:
@@ -562,7 +562,7 @@ class PolicyStore:
         rule is lost. Empty when the file has none, or the store has no file."""
         if self.path is None:
             return []
-        text = self.path.read_text(encoding="utf-8")
+        text = self.path.read_text(encoding="utf-8-sig")
         skip = len(_leading_comments(text).splitlines())
         return [
             n
@@ -582,7 +582,7 @@ class PolicyStore:
         after = validate(policy)
         with self._lock:
             before = self._loaded.policy
-            head = _leading_comments(self.path.read_text(encoding="utf-8"))
+            head = _leading_comments(self.path.read_text(encoding="utf-8-sig"))
             write_atomically(self.path, render(after, head if head.strip() else _RENDERED_HEADER))
             self._loaded = Loaded(after, enforcer(after), self._stamp(self.path))
             self.last_error = None
