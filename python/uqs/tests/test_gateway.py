@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+
 import pytest
 
 from uqs.paths import UqsError
@@ -182,3 +184,48 @@ def test_an_unrouted_session_sends_each_line_as_typed():
 
     n = gateway.session(lambda e: e, read, shown.append, list().append, prompt="q) ", routed=False)
     assert (n, shown) == (2, ["delete from `trade", "count quote"])
+
+
+#: A gateway whose .gw.syncexecj answers each server type with `t` and applies the join
+#: - what TorQ's deferred reply sends, with nothing that encloses the call.
+_FAKE_GW = (
+    "t:([] a:1 0W 3);"
+    ".gw.syncexecj:{[q;s;j] j {value x} each (count s)#enlist q};"
+    ".gw.syncexec:.gw.syncexecj[;;raze];"
+)
+
+
+def _gateway_answer(q_binary, tmp_path, expr: str) -> str:
+    q, env = q_binary
+    script = tmp_path / "gw.q"
+    script.write_text(f"{_FAKE_GW}\nr:{expr};\n-1 (-3!r);\nexit 0\n")
+    run = subprocess.run(
+        [q, str(script), "-q"], env=env, stdin=subprocess.DEVNULL,
+        capture_output=True, text=True, timeout=60, check=False,
+    )  # fmt: skip
+    return run.stdout.strip() or run.stderr
+
+
+def test_a_typed_syncexec_carries_its_infinities_in_the_join(q_binary, tmp_path):
+    """A typed .gw.syncexec defers its reply, so qjson.carried around it was discarded
+    and --json printed 0W as null: the carry goes in the join, as a routed call's does."""
+    typed = gateway.expression('.gw.syncexec["select from t";`rdb`hdb]', carry=True)
+    assert typed.startswith("{[q;s] .gw.syncexecj[q;s;")
+    assert _gateway_answer(q_binary, tmp_path, typed) == "+(,`a)!,1 0w 3 1 0w 3"
+    own = gateway.expression('.gw.syncexecj["select from t";`rdb`hdb;{first x}]', carry=True)
+    assert _gateway_answer(q_binary, tmp_path, own) == "+(,`a)!,1 0w 3", (
+        "its own join, then the carry"
+    )
+
+
+def test_a_typed_syncexec_is_laid_out_in_the_join(q_binary, tmp_path):
+    typed = gateway.expression('.gw.syncexec["select from t";`rdb]', render=(40, 120))
+    assert 'system"c 40 120"' in typed
+    assert "0W" in _gateway_answer(q_binary, tmp_path, typed), "q's console text"
+
+
+def test_a_typed_call_with_nothing_to_move_is_sent_as_typed():
+    assert (
+        gateway.expression('.gw.syncexec["select from t";`rdb]')
+        == '.gw.syncexec["select from t";`rdb]'
+    )

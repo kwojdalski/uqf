@@ -41,7 +41,7 @@
 / them - the HDB writer below sorts and applies attributes there. A manager
 / without one needs nothing at the end, which is every in-memory one.
 / `stream` is a dictionary of functions that write one date a sym at a time and swap it in once (io_hdb_stream.q): the HDB writer's, for a rebuild.
-.qetl.io.optional:`write_keyed`finish`flush`recover`on_ready`eod_waiting`days_of`holds`stream
+.qetl.io.optional:`write_keyed`finish`flush`recover`on_ready`eod_waiting`days_of`partition_column`holds`stream
 
 / `write_keyed` takes (target;batch;opts) and honours opts`on_conflict - what to
 / do when an incoming row's row_key is already in the target. See CONFLICTS.
@@ -68,7 +68,7 @@
 / returns the dates they fall on in the store's own calendar (#2193); `holds`
 / takes (target;batch) and returns one boolean per partition the batch falls on:
 / is it still there (a remote receiver asks, #2845). The HDB manager carries all
-/ three; a manager without them is taken as having nothing waiting, calendar days,
+/ three, and its `partition_column` (the column it partitions by when a batch has no `time`); a manager without them is taken as having nothing waiting, calendar days,
 / and rows always held.
 / .
 / Any other key is refused: a misspelt `flush` used to be dropped, and the
@@ -353,19 +353,29 @@
     .[{.qetl.log.ch.info[`storage;"fill: rows appended, patched, kept and kept but different";x]};
       enlist (enlist[`target]!enlist target),c;::]}
 
+/ The key a keyed write folds a batch by: the key columns, and - where the manager partitions by time (an HDB keeps a key
+/ once per date partition, #2197) - the partition each row falls in, so a key repeated across midnight stays two rows.
+/ @private
+.qetl.io.fold_key:{[mgr;batch;row_key]
+    kt:(),row_key; kt:kt#batch;
+    / the column the writer partitions by: time, else the manager's partition_column (hdb_rows)
+    tc:$[`time in cols batch; `time; `partition_column in key mgr; mgr`partition_column; `];
+    $[(`days_of in key mgr) and tc in cols batch; flip (enlist[`pday]!enlist (mgr`days_of) batch tc),flip kt; kt]}
+
 / The batch as a keyed write folds it: one row per key, the last - the first
 / under `ignore - as resolve keeps them; `append keeps every row. What a
 / reaction is handed as published, so it sees the rows the target holds and
-/ not the ones the fold took away (#2879).
+/ not the ones the fold took away (#2879). A manager with days_of folds per
+/ partition, as its writer does.
+/ @param mgr the io manager the batch is written through
 / @param strategy one of `strategies`
 / @param batch the rows
 / @param row_key the key columns
 / @return the rows that are written
-/ @eg .qetl.io.kept[`upsert;([] id:1 1 2; v:1 2 3);`id]  ->  ([] id:1 2; v:2 3)
-.qetl.io.kept:{[strategy;batch;row_key]
+/ @eg .qetl.io.kept[.qetl.io.memory;`upsert;([] id:1 1 2; v:1 2 3);`id]  ->  ([] id:1 2; v:2 3)
+.qetl.io.kept:{[mgr;strategy;batch;row_key]
     if[`append=strategy; :batch];
-    k:(),row_key;
-    batch where $[`ignore=strategy; .qetl.io.first_seen; .qetl.io.last_seen] k#batch}
+    batch where $[`ignore=strategy; .qetl.io.first_seen; .qetl.io.last_seen] .qetl.io.fold_key[mgr;batch;row_key]}
 
 / Private: how many rows of `batch` a keyed write put in the target - what
 / write_keyed returns, recorded as rows_published (#2870). Not count batch: a
@@ -381,7 +391,7 @@
     $[`append=strategy; count batch;
       `ignore=strategy; count[resolved]-count existing;
       `fill=strategy; sum (.qetl.io.fill_counts[existing;batch;opts]) `appended`patched;
-      count .qetl.io.kept[strategy;batch;opts`row_key]]}
+      count .qetl.io.kept[()!();strategy;batch;opts`row_key]]}
 
 / ------------------------------------------------------------- MANAGERS
 
@@ -491,15 +501,16 @@
 
 / How many rows of a batch share a key with another row of it - the rows a
 / keyed write folds away - logged as a WARNING when there are any (#1089).
+/ @param mgr the io manager the batch is written through
 / @param target the target table, for the message
 / @param batch the rows
 / @param row_key the key columns
 / @return how many rows fold away
-/ @eg .qetl.io.folded[`t;([] id:1 1 2; v:1 2 3);`id]  ->  1
-.qetl.io.folded:{[target;batch;row_key]
+/ @eg .qetl.io.folded[.qetl.io.memory;`t;([] id:1 1 2; v:1 2 3);`id]  ->  1
+.qetl.io.folded:{[mgr;target;batch;row_key]
     if[0=count batch; :0];
     k:(),row_key;
-    n:count[batch]-count distinct k#batch;
+    n:count[batch]-count distinct .qetl.io.fold_key[mgr;batch;row_key];
     if[n>0;
         .[{.qetl.log.ch.warn[x;y;z]};(`storage;"a batch repeats a key - folded to one row per key";
             `target`row_key`rows`folded!(target;k;count batch;n));::]];
@@ -524,7 +535,7 @@
     / one - but not silent (#1089): several sources' keys are unique only in
     / the captures sampled, and a key that stops being unique would otherwise
     / collapse rows with no trace.
-    if[not `append=strategy; .qetl.io.folded[target;batch;opts`row_key]];
+    if[not `append=strategy; .qetl.io.folded[mgr;target;batch;opts`row_key]];
     $[`write_keyed in key mgr; (mgr`write_keyed)[target;batch;opts];
       `append=strategy; (mgr`write)[target;batch];
       '"write_keyed: this io manager can only append - declare on_conflict `append, or give it a write_keyed"]}

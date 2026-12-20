@@ -196,3 +196,9 @@
     .qunit.assertTrue[not (h 1e13)~h 2e13;"1e6*x saturated a long for both, so they hashed alike (#3543)"];
     .qunit.assertTrue[not (h 1e13 1f)~h 2e13 1f;"and in a list"];
     .qunit.assertEquals[h 1.0000001e0;h 1.0000002e0;"floats equal to 1e-6 still hash alike"]};
+
+.qt.qpipe.job.q_benchmark.test_a_repeated_size_runs_once:{[t]
+    setenv[`UQF_BENCH_SIZES;"100,100,200"];
+    r:@[.qpipe.source.q_benchmark.settings;1000;{[e] setenv[`UQF_BENCH_SIZES;""]; 'e}];
+    setenv[`UQF_BENCH_SIZES;""];
+    .qunit.assertEquals[r`sizes;100 200j;"a size listed twice is run once, so row_key stays unique"]};

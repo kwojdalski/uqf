@@ -222,7 +222,7 @@ class Lock:
         log.warning("breaking {}: {} ({})", self.path, why, describe(info))
         judged = BREAK.format(
             lock=q(self.path),
-            heartbeat=HEARTBEAT.format(lock=q(self.path)),
+            heartbeat=HEARTBEAT.format(lock='"$1"'),
             judged=q(info.get("owner_sum", "")),
             limit=limit_of(info, stale_after(self.cfg)),
         )
@@ -265,8 +265,11 @@ class Lock:
                 # own error, not another deployment (#3392)
                 f"err=$(mkdir {q(self.path)} 2>&1) || {{ if [ -d {q(self.path)} ]; then "
                 f'echo held >&2; exit 3; fi; echo "$err" >&2; exit 1; }}',
-                f"printf '%s\\n' {q(owner)} > {q(self.path)}/owner",
-                f"date +%s > {q(self.path)}/heartbeat",
+                # a write that fails (a full disk) removes the lock just made
+                f"{{ printf '%s\\n' {q(owner)} > {q(self.path)}/owner && "
+                f"date +%s > {q(self.path)}/heartbeat; }} || "
+                f"{{ rm -f {q(self.path)}/owner {q(self.path)}/heartbeat; rmdir {q(self.path)}; "
+                "echo 'could not write the lock' >&2; exit 1; }",
             ),
             self.cfg.command_timeout,
             "lock",

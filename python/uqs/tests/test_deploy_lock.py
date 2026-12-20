@@ -296,6 +296,26 @@ class BeatMeanwhile(LocalRemote):
         return super().run(script, timeout, stage, as_login)
 
 
+class WatchedMoves(BeatMeanwhile):
+    """BeatMeanwhile, with every mv the script runs written to a file."""
+
+    def run(self, script: str, timeout: int, stage: str, as_login: bool = False):
+        spy = f'mv() {{ echo "$@" >> "{self.dest}.moves"; command mv "$@"; }}\n'
+        return super().run(spy + script, timeout, stage, as_login)
+
+
+def test_a_break_never_moves_the_lock_of_a_holder_that_beats(tmp_path):
+    """Its concurrent BEAT or GUARD reads a lock moved aside as LockLost."""
+    dest = tmp_path / "uqf"
+    _held(dest, age=5000)
+    s = _server(dest, break_lock=True)
+    s.remote = s.locker.remote = WatchedMoves(dest)
+    with pytest.raises(DeployError, match="not broken: it beat again"):
+        s.take_lock()
+    assert not (tmp_path / "uqf.moves").exists(), "the live lock stayed where it was"
+    assert (dest / "deploy.lock" / "owner").is_file()
+
+
 def test_a_break_leaves_a_holder_that_beat_since_it_was_judged(tmp_path):
     """#2978: the break reads the heartbeat again in the script that removes it."""
     dest = tmp_path / "uqf"
