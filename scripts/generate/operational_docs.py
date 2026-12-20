@@ -69,11 +69,13 @@ from uqs.model.pipeline_edges import (  # noqa: E402
     LICENCE_CONNECTION_LIMIT,
     verify_pipeline_edges,
 )
+from uqs.model.declarations import read_file  # noqa: E402
 from uqs.model.pipelines import PIPELINE_OFFSETS  # noqa: E402
 from uqs.model.registry import (  # noqa: E402
     DEFAULT_BASE_PORT,
     NON_JOB_PIPELINES,
     PIPELINES,
+    allocate_offsets,
     read_port_lock,
     render_port_lock,
 )
@@ -352,6 +354,20 @@ def render_guide() -> str:
     return f"{head}\n\n{render_profile_table()}\n{text[end:]}"
 
 
+def bundle_offsets() -> dict[str, int]:
+    """An offset for every process a bundle under sidecars/ runs, after the
+    tree's. Left to the tree that installs it, a bundle's port was "next free"
+    there, so it moved with whichever other bundles were installed beside it."""
+    locked = {**read_port_lock(REPO), **PIPELINE_OFFSETS}
+    names = {
+        d.procname
+        for path in sorted((REPO / "sidecars").glob("*/*.q"))
+        if not path.name.startswith("test_")
+        for d in read_file(path)
+    }
+    return allocate_offsets(sorted(names), locked)
+
+
 @default_stack
 def outputs() -> tuple[tuple[Path, str], ...]:
     """Every file this derives, rendered in full: (path, content).
@@ -362,7 +378,7 @@ def outputs() -> tuple[tuple[Path, str], ...]:
     every port after it: a process the lock lacks fails --check here until
     its offset is written down.
     """
-    ports = render_port_lock(read_port_lock(REPO), PIPELINE_OFFSETS)
+    ports = render_port_lock(read_port_lock(REPO), {**PIPELINE_OFFSETS, **bundle_offsets()})
     return (
         (OUT, render()),
         (DAG_OUT, render_dag()),

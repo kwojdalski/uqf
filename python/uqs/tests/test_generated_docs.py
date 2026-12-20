@@ -96,6 +96,17 @@ def test_check_fails_on_a_stale_document(monkeypatch, capsys):
     assert GENERATED.read_text() == committed
 
 
+def test_every_bundle_process_has_a_locked_port():
+    """A bundle's process left out of the lock took the next free offset in the
+    tree that installed it, so its port moved with the other bundles beside it."""
+    from uqs.model.registry import read_port_lock
+
+    bundled = gen.bundle_offsets()
+    assert {"lob_measure1", "pagerduty1"} <= set(bundled)
+    locked = read_port_lock(REPO)
+    assert {n: locked.get(n) for n in bundled} == bundled
+
+
 def test_every_pipeline_appears_in_the_document():
     """The failure that motivated this: `tap1` was missing from the prose.
 

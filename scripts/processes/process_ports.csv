@@ -88,3 +88,15 @@ order_latency_orders1,102
 hdb_market_data_rebuild_backfill1,104
 hdb_executions_rebuild_backfill1,105
 booklevelsmock1,106
+book_marks_by_fill_backfill1,107
+cryptotrades1,108
+examplequotes1,109
+hdb_lob_measure_backfill1,110
+lob_measure1,111
+mock_mids1,112
+mock_ticks1,113
+mock_trades_backfill1,114
+nested_markout_backfill1,115
+pagerduty1,116
+q_benchmark_backfill1,117
+wide_markout_backfill1,118
