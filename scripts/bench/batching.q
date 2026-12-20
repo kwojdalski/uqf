@@ -54,8 +54,8 @@
 // PeachQ reports no usable space figure for `\ts` (every row shows the same `mb`): read memory
 // from KDB-X. Times, and the `same` check, mean the same on both.
 
-/ The HDB stand-in (-serve) is a plain q process: it needs none of the library.
-if[not `serve in key .Q.opt .z.x; system "l src/init.q"; system "l src/etl/init.q"];
+/ The HDB stand-in (-serve) loads the library too: the worker reads market_data through .qetl.mapped on the HDB process.
+system "l src/init.q"; system "l src/etl/init.q";
 
 \d .
 
@@ -96,9 +96,9 @@ if[not `serve in key .Q.opt .z.x; system "l src/init.q"; system "l src/etl/init.
     mid:1.0+(0.5*m?1f);
     s:(m*q)#legs;
     mids:(m*q)#mid;
-    books:([] source_time:(t0-0D00:00:01)+asc (m*q)?span+0D00:00:20; sym:s; source:(m*q)#`a;
-        bid_prices:enlist each mids-0.0001; bid_sizes:(m*q)#enlist enlist 1e6;
-        ask_prices:enlist each mids+0.0001; ask_sizes:(m*q)#enlist enlist 1e6; clock:(m*q)#`venue);
+    / the top of book hdb_fx_markouts' market_data contract holds (#3088: venue, not source; no ladders)
+    books:([] source_time:(t0-0D00:00:01)+asc (m*q)?span+0D00:00:20; sym:s; venue:(m*q)#`a;
+        bid:mids-0.0001; ask:mids+0.0001; clock:(m*q)#`venue);
     `executions`market_data!(exe;`source_time xasc books)}
 
 / Switch the markout worker's batching on (a declaration) or off ((::)), as its config stores it.
@@ -182,8 +182,17 @@ if[not `serve in key .Q.opt .z.x; system "l src/init.q"; system "l src/etl/init.
 .qdev.bench.serve:{[file]
     `.qdev.bench.served set file;
     d:get hsym `$file;
-    `executions set update date:`date$source_time from d`executions;
-    `market_data set update date:`date$source_time from d`market_data;
+    / a partition after the run's day holds one execution and one book per sym: complete_through vouches only up to the newest partition's
+    / midnight (.qetl.mapped.held_cap), so without it the window's own day is never complete. No query of the run reads that day.
+    after:2026.09.19D00:00:01;
+    ex:d`executions;
+    `executions set update date:`date$source_time from ex,update source_time:after, fill_id:enlist "sentinel" from 1#ex;
+    bk:d`market_data;
+    / market_data as the HDB maps it: by date, in its declared sort, with a row id and the two_sided pointer per partition, the
+    / shape .qetl.mapped reads (tests/lib/support.q's stand_in_market_data builds the same)
+    md:`sym`venue`source_time xasc update date:`date$source_time, market:`fx from bk,update source_time:after from 0!select by sym from bk;
+    md:update rid:til count i by date from md;
+    `market_data set `sym`venue`source_time xasc raze {[t;dt] .qetl.mapped.with_pointers[`market_data;select from t where date=dt;enlist `two_sided]}[md] each distinct md`date;
     / the benchmark that started this process is its client, and so is each worker run it makes:
     / when the last of them has gone, so does the server
     `.z.pc set {[h] if[(h>0) and 0=count key .z.W; exit 0]};
@@ -193,7 +202,7 @@ if[not `serve in key .Q.opt .z.x; system "l src/init.q"; system "l src/etl/init.
         t0:.z.p;
         r:value x;
         ms:`long$(.z.p-t0)%1000000;
-        k:$[98h=type r; $[`bid_prices in cols r; `books; `executions]; `other];
+        k:$[98h=type r; $[`bid in cols r; `books; `executions]; `other];
         .qdev.bench.hdbstats,:enlist (k;count r;count -8!r;ms);
         r};}
 

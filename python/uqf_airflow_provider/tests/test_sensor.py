@@ -48,8 +48,9 @@ from uqf_airflow_provider.sensor import (
     launched_at,
     poke,
     poke_worker_status,
+    superseded_reason,
 )
-from uqf_airflow_provider.status_reader import MalformedStatusFile, status_file_path
+from uqf_airflow_provider.status_reader import MalformedStatusFile, status_file_path, utc_instant
 from uqf_airflow_provider.translate import PokeOutcome, failure_reason
 
 WORKER = "markout_backfill"
@@ -65,6 +66,10 @@ EXPECT = ExpectedRun(
     range_to=datetime(2026, 9, 14, tzinfo=UTC),
     not_before=datetime(2026, 9, 14, tzinfo=UTC),
 )
+
+
+#: An `updated_at` before EXPECT's launch: a file the previous run left.
+BEFORE_LAUNCH = "2026-09-13T18:00:00.000000000"
 
 
 def _dead_pid() -> int:
@@ -179,8 +184,22 @@ def test_the_previous_runs_terminal_file_is_pending_not_its_outcome(tmp_path, sp
     """One file per instance, rewritten by every run: a poke landing before
     the new process wrote `starting` read the last run's outcome as this
     one's - success before q began, or a retry failed by the old error."""
-    write_status(tmp_path, state=state, error="old", **spec)
+    write_status(tmp_path, state=state, error="old", updated_at=BEFORE_LAUNCH, **spec)
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.PENDING
+
+
+@pytest.mark.parametrize("state", ["starting", "running", "completed", "failed"])
+def test_another_runs_file_written_since_the_launch_fails_naming_both_runs(tmp_path, state):
+    """hunt1220 airflow #1: a later run rewrote the one status file before this run's outcome
+    was read, and the sensor waited for a file that would never come back until Airflow's
+    timeout, with no reason."""
+    write_status(tmp_path, state=state, error="new", range_from="2026-09-14T00:00:00.000000000",
+                 range_to="2026-09-15T00:00:00.000000000")  # fmt: skip
+    outcome, status = poke(tmp_path, WORKER, INSTANCE, EXPECT)
+    assert outcome is PokeOutcome.FAILURE and status is not None
+    reason = superseded_reason(status, EXPECT)
+    assert "now describes another run - v1 [2026-09-14T00:00:00" in reason
+    assert "not v1 [2026-09-13T00:00:00+00:00" in reason and "uqs job runs" in reason
 
 
 @pytest.mark.parametrize("recorded", ["v1~fixture", "v1@r2", "v1@r2~fixture"])
@@ -194,7 +213,7 @@ def test_the_release_the_worker_records_tagged_is_the_one_the_dag_named(tmp_path
 
 
 def test_a_tagged_file_for_another_release_is_still_pending(tmp_path):
-    write_status(tmp_path, state="completed", source_version="v2~fixture")
+    write_status(tmp_path, state="completed", source_version="v2~fixture", updated_at=BEFORE_LAUNCH)
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.PENDING
 
 
@@ -291,7 +310,7 @@ def test_a_success_whose_plan_was_clipped_short_of_range_to_fails(tmp_path, stat
     timeout (#3317)."""
     write_status(tmp_path, state=state, clipped_to=clipped_to)
     outcome, status = poke(tmp_path, WORKER, INSTANCE, EXPECT)
-    assert outcome is PokeOutcome.FAILURE
+    assert outcome is PokeOutcome.FAILURE and status is not None
     assert status is not None
     reason = failure_reason(status)
     assert f"stopped at {clipped_to}" in reason
@@ -340,7 +359,7 @@ def test_a_run_still_running_past_its_deadline_fails_naming_it(tmp_path):
         deadline="2020-01-01T00:00:00.000000000",
     )
     outcome, status = poke(tmp_path, WORKER, INSTANCE, EXPECT)
-    assert outcome is PokeOutcome.FAILURE
+    assert outcome is PokeOutcome.FAILURE and status is not None
     assert status is not None
     assert "past its deadline 2020-01-01T00:00:00.000000000" in failure_reason(status)
 
@@ -438,10 +457,10 @@ def test_a_dead_pid_in_another_pid_space_proves_nothing(tmp_path, monkeypatch):
 def test_a_rehearsals_outcome_is_not_the_runs(tmp_path, state):
     """A `dry_run` that completed published nothing: the task waiting for the
     run must not succeed on it - nor fail on its error (#3194)."""
-    write_status(tmp_path, state=state, error="rehearsal", mode="dry_run")
+    write_status(tmp_path, state=state, error="rehearsal", mode="dry_run", updated_at=BEFORE_LAUNCH)
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.PENDING
     rehearsal = ExpectedRun(
-        "v1", EXPECT.range_from, EXPECT.range_to, EXPECT.not_before, mode="dry_run"
+        "v1", EXPECT.range_from, EXPECT.range_to, datetime(2026, 9, 13, tzinfo=UTC), mode="dry-run"
     )
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, rehearsal) is not PokeOutcome.PENDING
 
@@ -659,3 +678,23 @@ def test_a_run_that_finished_between_the_read_and_the_pid_check_succeeds(tmp_pat
 
     monkeypatch.setattr(sensor, "process_gone", finished_meanwhile)
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.SUCCESS
+
+
+@pytest.mark.parametrize("mode", ["rehersal", "", "dry run"])
+def test_a_mode_q_does_not_have_is_refused_not_waited_on(mode):
+    """hunt1220 airflow #4: a typo matched no file ever written, so every poke was PENDING."""
+    with pytest.raises(ValueError, match=f"mode {mode!r} is not a run mode - one of"):
+        ExpectedRun("v1", EXPECT.range_from, EXPECT.range_to, EXPECT.not_before, mode=mode)
+
+
+@pytest.mark.parametrize(
+    ("given", "read"),
+    [("2026.09.11D00:00", datetime(2026, 9, 11, tzinfo=UTC)),
+     ("2026.09.11", datetime(2026, 9, 11, tzinfo=UTC)),
+     ("2026.09.11D06:30:01.123456789", datetime(2026, 9, 11, 6, 30, 1, 123456, tzinfo=UTC))],
+)  # fmt: skip
+def test_a_q_timestamp_bound_reads_as_uqs_job_backfill_reads_it(given, read):
+    """hunt1220 airflow #5: the q literal `--from/--to` take was a garbled ValueError."""
+    assert utc_instant(given) == read
+    with pytest.raises(ValueError, match="'2026.09.11X' is not an instant - give an ISO-8601"):
+        utc_instant("2026.09.11X")

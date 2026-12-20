@@ -292,7 +292,13 @@
     n:count mine;
     if[0=n; :0#.qetl.plant.published `flow_segment_live];
     context:.qetl.segment.market.frame_blank[seg;.qpipe.job.flow_segment_live.sample[grid;mine`id]];
-    rows:.qetl.segment.live_assign_with[seg;found;((r`t),r`unready),context;n;tape];
+    / a complete curve is assigned on a frame of complete curves, the batch's sample (its trades_on keeps no other): a trade still in flight
+    / counted in the volatility every complete trade was divided by, and live and batch rows differed (hunt 1220 execbench #5)
+    full:(count grid)=sum each not null .qetl.segment.on_grid[grid;mine];
+    rest:(r`unready),context;
+    done_:.qetl.segment.live_assign_with[seg;found;((r`t) where full),rest;sum full;tape];
+    partial:.qetl.segment.live_assign_with[seg;found;((r`t) where not full),((r`t) where full),rest;sum not full;tape];
+    rows:(done_,partial) iasc (where full),where not full;
     / a newer model alone is not news: only a segment that differs under it (the header), else a refit would republish every trade in flight
     news:(null mine`seg) or (rows[`segment]<>mine`seg) or rows`complete; / a complete row is always news: it finishes the trade, and a refit on a shorter grid completes one with fewer horizons than its prefix had
     out:`source_time xasc rows where news;

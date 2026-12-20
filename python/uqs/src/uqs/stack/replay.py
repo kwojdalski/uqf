@@ -164,7 +164,7 @@ def resolve_plant(
         running = ", ".join(p.procname for p in plants) or "none"
         raise UqsError(
             f"no tickerplant named {procname!r} is running with a log directory{where} "
-            f"(running plants: {running}) - `uqs status` shows the fleet"
+            f"(running plants: {running}) - {remedy.command('status', base_port)} shows the fleet"
         )
     if not plants:
         raise UqsError(

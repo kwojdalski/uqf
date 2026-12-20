@@ -28,6 +28,7 @@ from uqs.cli.fleet import launch_options
 from uqs.cli.fleet.launch_options import OnceOpt, OnceTimeoutOpt
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import once as stack_once
+from uqs.stack import procs as stack_procs
 from uqs.stack import runtime, start_extras, start_lines
 
 JsonOpt = json_opt(
@@ -115,6 +116,7 @@ def run(
         name = stack_once.process_of(job)
         extras = _start_flags(trace, once_timeout)
         paths = _paths()
+        stack_procs.assert_known_procnames(paths, name)  # a job this runtime lacks (cliout#9)
         if print_only:  # refused as the real run is, as backfill's rehearsal is (#3396 CLIB3-5)
             stack_once.refuse_if_running(paths, name, port)
             _dry_run(name, port, extras, as_json)

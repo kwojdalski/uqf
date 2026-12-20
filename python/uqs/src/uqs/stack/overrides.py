@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import replace
 from pathlib import Path
 
-from uqs import portexpr, state
+from uqs import portexpr, remedy, state
 from uqs.paths import PACKAGE_DIR, UqsError, UqsPaths
+from uqs.runtimes import RUNTIMES
 from uqs.stack.bundle_blocks import BundleError
 from uqs.stack.hosts import same_host
 
@@ -67,6 +70,59 @@ def effective(paths: UqsPaths) -> dict[str, dict[str, str]]:
     return overrides
 
 
+#: The (process, field) pairs a `config set`/`unset` in this context is replacing (`repairing`).
+_REPAIRING: ContextVar[frozenset[tuple[str, str]]] = ContextVar("repairing", default=frozenset())
+
+
+@contextmanager
+def repairing(pairs: Iterable[tuple[str, str]]) -> Iterator[None]:
+    """`checked` passes over these rows while the block runs: the command replacing or
+    removing a refused row must not be refused by it (rev r6f #1)."""
+    token = _REPAIRING.set(frozenset(pairs))
+    try:
+        yield
+    finally:
+        _REPAIRING.reset(token)
+
+
+def checked(paths: UqsPaths, overrides: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
+    """`overrides` (`effective`'s), each row refused by the file it came from if torq.sh's
+    eval would run it (#1041), its field is no process.csv column (#1191), or `config set`
+    refuses its value - naming the command that clears it - but for the rows `repairing`
+    names."""
+    from uqs.stack.carriable import refuse_override_on_disk
+    from uqs.stack.site_fields import refuse_unknown_field
+
+    host = read_file(Path(paths.overrides_path))
+    for key, fields in overrides.items():
+        name = fields.get("procname", key)
+        for field, value in fields.items():
+            if {(key, field), (name, field)} & _REPAIRING.get():
+                continue
+            try:
+                refuse_unknown_field(field, f"it sets {key}.{field}")
+                refuse_override_on_disk(key, field, value or "")
+            except UqsError as exc:
+                if field in host.get(key, {}):
+                    source, fix = (
+                        paths.overrides_path,
+                        (
+                            f"`uqs config unset {name} {field}` takes the row out, or "
+                            f"`uqs config set {name} {field}=VALUE` replaces it"
+                        ),
+                    )
+                else:
+                    source, fix = (
+                        paths.repo_root / BUNDLE_FILE,
+                        (
+                            f"`uqs config set {name} {field}=VALUE` overrides it on this host; "
+                            "fix and reinstall the bundle that set it"
+                        ),
+                    )
+                raise UqsError(f"{source}: {exc} - {fix}") from None
+    return overrides
+
+
 def row_key(overrides: dict[str, dict[str, str]], procname: str) -> str:
     """The process.csv row *procname* names, which keys its overrides (#2464).
 
@@ -79,15 +135,48 @@ def row_key(overrides: dict[str, dict[str, str]], procname: str) -> str:
 
 
 def refuse_clash(
-    rows: list[dict[str, str]], env: Mapping[str, str], procname: str, field: str, value: str
+    rows: list[dict[str, str]],
+    env: Mapping[str, str],
+    procname: str,
+    field: str,
+    value: str,
+    runtime: str = "",
 ) -> None:
     """Refuse a value another process of *rows* (the effective process rows)
     already holds: its name, a name torq.sh cannot tell from another cell, or
-    its port on this host."""
-    refuse_taken_name([row["procname"] for row in rows], procname, field, value)
-    refuse_ambiguous_name(rows, procname, field, value)
-    refuse_unresolved_port(env, procname, field, value)
-    refuse_taken_port(rows, env, procname, field, value)
+    its port on this host. `runtime`, when the rows are another runtime's
+    (applying), is named in the refusal."""
+    try:
+        refuse_taken_name([row["procname"] for row in rows], procname, field, value)
+        refuse_ambiguous_name(rows, procname, field, value)
+        refuse_unresolved_port(env, procname, field, value)
+        refuse_taken_port(rows, env, procname, field, value, runtime or None)
+    except UqsError as exc:
+        if not runtime:
+            raise
+        raise UqsError(
+            f"in the {runtime} runtime, which applies the same override: {exc}"
+        ) from None
+
+
+def applying(
+    paths: UqsPaths, procname: str, names: Callable[[UqsPaths], list[str]]
+) -> list[UqsPaths]:
+    """`paths` and every other runtime whose processes (`names`) include `procname`:
+    HOST_FILE is one file each runtime applies, so an override set under one is
+    judged against each (cliout#7)."""
+    found = [paths]
+    for name in RUNTIMES:
+        if name == paths.runtime:
+            continue
+        data = paths.torqdata.parent / RUNTIMES[name].data_dir
+        other = replace(paths, runtime=name, torqdata=data)
+        try:
+            if procname in names(other):
+                found.append(other)
+        except UqsError:  # a runtime this checkout cannot compose cannot apply it either
+            continue
+    return found
 
 
 def refuse_taken_name(names: list[str], procname: str, field: str, value: str) -> None:
@@ -158,12 +247,18 @@ def refuse_unresolved_port(env: Mapping[str, str], procname: str, field: str, va
 
 
 def refuse_taken_port(
-    rows: list[dict[str, str]], env: Mapping[str, str], procname: str, field: str, value: str
+    rows: list[dict[str, str]],
+    env: Mapping[str, str],
+    procname: str,
+    field: str,
+    value: str,
+    runtime: str | None = None,
 ) -> None:
     """Refuse a port another process of this stack already resolves to, on
     the same host: the second q to start cannot bind it, and nothing before
     the start said so (#2927). *rows* are the effective process rows and
-    *env* what their placeholders resolve against. A host change moves its port too."""
+    *env* what their placeholders resolve against. A host change moves its port too;
+    `runtime` names whose rows they are when not this command's runtime's, for the remedy."""
     if field not in ("port", "host"):
         return
     own = {**next(r for r in rows if r["procname"] == procname), field: value}
@@ -189,7 +284,7 @@ def refuse_taken_port(
             raise UqsError(
                 f"{procname}.{field} cannot be {value}: it would listen on port {port}, which "
                 f"{row['procname']} already listens on - two processes cannot bind one "
-                "port; `uqs process list` shows each one's"
+                f"port; {remedy.command('process list', runtime=runtime)} shows each one's"
             )
 
 

@@ -11,6 +11,7 @@ from typing import Annotated
 
 import typer
 
+from uqs import toml_blocks
 from uqs.cli.common import safety
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, dry_run_note
@@ -31,7 +32,6 @@ from uqs.deploy import (
     inspection,
     target_changelog,
     target_changes,
-    target_file,
     targets,
 )
 from uqs.deploy.config import DeployError
@@ -146,7 +146,7 @@ def adopt_(
     entry = adopt.block(survey, r)
     if not as_json:
         console.print("  target       would save:")
-        rendered = target_file.render(("targets", name), entry).splitlines()
+        rendered = toml_blocks.render(("targets", name), entry).splitlines()
         console.print("\n".join(f"    {ln}" for ln in rendered), markup=False, highlight=False)
     words = [name, "--ssh", ssh, "--dest", dest]
     for flag, value in (("--remote-user", remote_user), ("--release-dir", release),

@@ -240,7 +240,9 @@
 /   says nothing about another)
 / @param progress dict with `cursor`rows_published`windows_completed, and
 /   optionally `reactions_owed - 0 when absent, as on a failure path that
-/   never got as far as counting them - and `clipped_to and `deadline, 0Np when absent
+/   never got as far as counting them - and `clipped_to and `deadline, 0Np when absent; `run_id and
+/   `updated_at when the record is not of this moment's run: a terminal state written after its ledger
+/   row closed names that row, and a dead run's failure is stamped when it was last heard of
 / @param err an error string, or "" when there is none
 / @return the path written
 / @throws error if state is unknown, if the range is empty or reversed, if
@@ -272,13 +274,13 @@
     .qetl.job.bounded.state.ensure_dir dir;
     / Kept on purpose (#3568): run.q holds the run ledger and loads after this file, so loading it here would
     / only pull the ledger into every status-only loader; no run is the honest answer there.
-    run:@[{.qetl.run.current[]};::;{0Ng}];
+    run:$[`run_id in key progress; progress`run_id; @[{.qetl.run.current[]};::;{0Ng}]];
     / one value per .qetl.status.fields, in its order
     values_:(worker;instance_id;state;spec`source_version;
              spec`range_from;spec`range_to;
              progress`cursor;progress`rows_published;$[`rows_fetched in key progress; progress`rows_fetched; 0];progress`windows_completed;
              $[`reactions_owed in key progress; progress`reactions_owed; 0];
-             err;.z.p;.z.i;string .z.h;.qetl.job.bounded.state.pid_space;$[null run; ""; string run];
+             err;$[`updated_at in key progress; progress`updated_at; .z.p];.z.i;string .z.h;.qetl.job.bounded.state.pid_space;$[null run; ""; string run];
              @[{string .qetl.job.bounded.runtime.mode[]};::;{[e] ""}];
              $[`clipped_to in key progress; progress`clipped_to; 0Np];$[`deadline in key progress; progress`deadline; 0Np]);
     target:.qetl.status.file_path[instance_id];

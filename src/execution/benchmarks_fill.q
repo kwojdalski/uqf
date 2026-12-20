@@ -41,6 +41,14 @@
 / @private
 .qf.exec.bench_column:{[t;col;null_value] $[col in cols t; t col; (count t)#null_value]};
 
+/ Each fill's placement time, null where it has none or where it is after the fill: an order is placed before it is
+/ filled, so a later placement is a bad row, and reading the book there read the market after the fill (hunt 1220
+/ execbench #6; queue_wait nulls it the same way).
+/ @param t the trades
+/ @return a timestamp per trade
+/ @private
+.qf.exec.bench_placed:{[t] p:.qf.exec.bench_column[t;`placed_time;0Np]; ?[p<=t`time;p;0Np]};
+
 / What the pre-trade cost model is built from at each fill: the spread at placement in bps, the impact feature
 / (10000 * sigma * sqrt(size / volume), in bps) and the mid at placement, which is also the arrival price its realised
 / cost is measured against. The one place a feature is computed, for the fit and for the estimate alike.
@@ -55,7 +63,7 @@
     .qf.exec.bench_book_params[name;q];
     n:count t;
     sigma:.qf.exec.bench_per_trade[name;q;`sigma;n];
-    placed:.qf.exec.bench_column[t;`placed_time;0Np];
+    placed:.qf.exec.bench_placed t;
     / the session's volume printed BEFORE the placement: the estimate is pre-trade, so a print after it is unknown (#3200)
     volume:.qf.exec.bench_period_volume[name;t;m;q;placed];
     found:.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;placed-q`lag;`mid`bid`ask;q`max_age];
@@ -177,7 +185,7 @@
 / against the trader: positive when the mid fell for a buyer or rose for a seller. A passive order is filled when the
 / market comes to it, so a fill is conditioned on that move: the more positive it is, the more the resting was
 / adverse selection. (.qf.exec.bench_cost of the mid at placement against the mid at the fill.) Null for a fill that
-/ did not rest, one with no placement time, or no fresh book at either instant.
+/ did not rest, one with no placement time or one placed after it was filled, or no fresh book at either instant.
 / @param t the fills judged, level fill: needs placed_time and liquidity
 / @param m the market: needs book (time sym mid)
 / @param p lag (read the books this long before each instant, default 0D); max_age (default 5 seconds)
@@ -188,7 +196,7 @@
     q:.qf.exec.bench_params[`queue_drift;t;m;p];
     .qf.exec.bench_book_params[`queue_drift;q];
     book:.qf.exec.bench_input[m;`book];
-    at_placement:(.qf.exec.bench_asof[t;book;enlist `sym;(.qf.exec.bench_column[t;`placed_time;0Np])-q`lag;enlist `mid;q`max_age])`mid;
+    at_placement:(.qf.exec.bench_asof[t;book;enlist `sym;(.qf.exec.bench_placed t)-q`lag;enlist `mid;q`max_age])`mid;
     at_fill:(.qf.exec.bench_asof[t;book;enlist `sym;(t`time)-q`lag;enlist `mid;q`max_age])`mid;
     / a zero or negative mid is no mid: null, as mid_at_trade (#3538)
     at_placement:?[at_placement>0f;at_placement;0n];

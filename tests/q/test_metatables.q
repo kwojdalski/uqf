@@ -236,6 +236,15 @@
     result:.qf.util.collect[.qt.qf.util.metatables.spec[`symbol$();metrics];2026.09.01 2026.09.02];
     .qunit.assertEquals[result`null_note;2 0j;"09-01 holds notes ok, empty, empty; 09-02 holds x"]};
 
+/ hunt 1220 examples #2: read from disk a string column is a mapped nested list (77h), and an empty slice a generic ().
+.qt.qf.util.metatables.test_null_count_reads_a_mapped_string_column_and_an_empty_one:{[t]
+    dir:hsym `$first[system "mktemp -d"],"/t/";
+    dir set ([] note:("ok";"";"";"x"));
+    mapped:(get dir)`note;
+    system "rm -rf ",-3_1_string dir;
+    .qunit.assertEquals[.qf.util.null_count mapped;2j;"two empty strings in the mapped column"];
+    .qunit.assertEquals[.qf.util.null_count ();0j;"an empty column counts no null, as a scalar"]};
+
 / hunt 1218 P7: TorQ's .api registry is a namespace, not a root name - the adapter registers where .api.add exists
 .qt.qf.util.metatables.test_the_torq_adapter_registers_with_the_api_registry:{[t]
     `.api.add set {[n;p;d;a;r] `.qt.qf.util.metatables.registered set n};

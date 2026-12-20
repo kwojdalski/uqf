@@ -144,6 +144,11 @@
     .qunit.assertEquals[.qf.mkt.top_sides ([] bid_prices:(1.1 1.0;`float$()); ask_prices:(1.2 1.3;enlist 1.2));([] bid:1.1 0n; ask:1.2 1.2);"without size columns the price alone decides"];
     .qunit.assertEquals[count .qf.mkt.top_sides 0#bk;0;"no rows, no tops"]};
 
+.qt.qf.mkt.book.test_top_sides_and_crossed_top_read_a_keyed_book_by_its_rows:{[t]
+    bk:([] id:`a`b; bid_prices:(enlist 1.0849;`float$()); ask_prices:(enlist 1.0851;enlist 1.27));
+    .qunit.assertEquals[.qf.mkt.top_sides `id xkey bk;.qf.mkt.top_sides bk;"a keyed book gives the unkeyed one's tops"];
+    .qunit.assertEquals[.qf.mkt.crossed_top `id xkey bk;00b;"and crossed_top reads it too, not a bare 'rank"]};
+
 .qt.qf.mkt.book.test_superbook_and_top_sides_agree_on_level_0:{[t]
     px:(1.10;0w;1.10;0f;1.10);
     sz:(1e6;1e6;0f;1e6;0w);

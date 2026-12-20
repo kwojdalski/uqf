@@ -23,7 +23,7 @@ import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 
-from uqs import state
+from uqs import state, toml_blocks
 from uqs.deploy import target_file, targets
 from uqs.deploy.config import DeployError
 
@@ -172,9 +172,9 @@ def keys_changed(table: dict) -> list[str]:
         return ["added"]
     if table["after"] is None:
         return ["removed"]
-    key = target_file.key_of(table["table"])
-    old = target_file.lookup(tomllib.loads(table["before"]), key) or {}
-    new = target_file.lookup(tomllib.loads(table["after"]), key) or {}
+    key = toml_blocks.key_of(table["table"])
+    old = toml_blocks.lookup(tomllib.loads(table["before"]), key) or {}
+    new = toml_blocks.lookup(tomllib.loads(table["after"]), key) or {}
     out = [f"+{k}" for k in new if k not in old]
     out += [f"-{k}" for k in old if k not in new]
     out += [k for k in new if k in old and new[k] != old[k]]

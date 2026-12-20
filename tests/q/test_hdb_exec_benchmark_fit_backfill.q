@@ -173,15 +173,19 @@
     {[nm;k] $[first k; nm set last k; ![`.;();0b;enlist nm]]}'[names;had];
     r}
 
-/ E7: a fill delivered twice is one fill: the HDB holds both rows of the repeat, the history holds the first.
+/ E7: a fill delivered twice is one fill: the HDB holds both rows of the repeat, the history holds the last (hunt 1220 execbench #8: the fills twin's).
 .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_redelivered_fill_is_one_fill_in_the_history:{[t]
     d:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;
     r:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.with_hdb {
         x:.qpipe.source.hdb_exec_benchmark_history.fixture[];
-        dup:update source_time:source_time+0D00:00:01, date:`date$source_time+0D00:00:01 from 3#x`executions;
+        dup:update source_time:source_time+0D00:00:01, date:`date$source_time+0D00:00:01, price:price+1 from 3#x`executions;
         `executions set (get `executions),dup;
         .qpipe.source.hdb_exec_benchmark_history.query[.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.hdb;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day+1D]};
-    .qunit.assertEquals[(count r`executions;count r`history_before);(300;300);"three redelivered fills are not counted again"]};
+    .qunit.assertEquals[(count r`executions;count r`history_before);(300;300);"three redelivered fills are not counted again"];
+    x:.qpipe.source.hdb_exec_benchmark_history.fixture[];
+    h:(r`history_before),r`executions;
+    .qunit.assertEquals[(h`price) h[`fill_id]?/:(3#x`executions)`fill_id;1+(3#x`executions)`price;"each holds its corrected price"];
+    .qunit.assertEquals[h`source_time;asc h`source_time;"by source_time"]};
 
 .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_the_query_reads_the_day_the_days_before_it_their_orders_and_the_books_at_their_placements:{[t]
     d:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;
@@ -244,3 +248,41 @@
     .qunit.assertEquals[count get `exec_benchmark_fit;n;"and the stored fits are untouched"];
     u:.qpipe.source.hdb_exec_benchmark_history.ready[@[.qpipe.source.hdb_exec_benchmark_history.fixture[];`declared;0#];d;d+1D];
     .qunit.assertTrue[(first u) like "no sym has both a sigma and a volume declared*";"the reason names what is missing"]};
+
+/ hunt 1220 execbench #4: a fit runs with the sigma and volume it was fitted with, so one model_id publishes one value whatever is declared later;
+/ a snapshot stored without them (before the fix) runs with the declared ones.
+.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_fit_keeps_the_scaling_it_was_fitted_with:{[t]
+    .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.fit_day[];
+    d:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;
+    .qunit.assertEquals[(.qetl.snapshot.content_of first exec model_id from get `exec_benchmark_fit)`sigma`volume;0.002 1000f;"the worker stores the declared scaling it fitted with"];
+    / by hand, with an impact coefficient that makes sigma matter: a fit with its scaling ending at d+1D, and one stored without ending at noon
+    p:`intercept`spread`impact`nobs`rmse`r2!(0.1;0.5;5f;100;1f;0.5);
+    with:`sym`fit_from`fit_to`n_obs`params`sigma`volume!(`X;d;d+1D+0D00:00:01;100;p;0.002;1000f);
+    old:`sym`fit_from`fit_to`n_obs`params!(`X;d;d+1D+0D12;100;p);
+    {.qetl.snapshot.record_as[.qetl.snapshot.id_of[`exec_cost_model;x];`exec_cost_model;x;`test;"a hand-made fit"]} each (with;old);
+    .qpipe.transform.exec_benchmark.reload[];
+    `.qpipe.transform.exec_benchmark.sigmas set enlist[`X]!enlist 0.008;
+    / a fill at t0, placed ten seconds before, its books, and the dispatcher's value for it with a given sigma
+    one:{[t0;p;s]
+        exe:([] source_time:enlist t0; venue:enlist `V1; sym:enlist `X; side:enlist 1; size:enlist 1.5; price:enlist 100.04; fill_id:enlist "p1"; clock:enlist `venue);
+        books:([] source_time:(t0-0D00:00:25;t0-0D00:00:15;t0-0D00:00:05); sym:3#`X; venue:3#`V1; bid:99.995 99.994 99.996; ask:100.005 100.006 100.004; clock:3#`venue);
+        orders:([] fill_id:enlist "p1"; parent_id:enlist ""; placed_time:enlist t0-0D00:00:10; liquidity:enlist `aggressive);
+        got:exec val from .qpipe.transform.exec_benchmark.fill_rows[exe;books;orders;0#.qpipe.transform.exec_benchmark.parent_orders_in] where benchmark=`pretrade_cost;
+        tr:([] time:enlist t0; sym:enlist `X; venue:enlist `V1; price:enlist 100.04; size:enlist 1.5; side:enlist 1; level:enlist `fill; placed_time:enlist t0-0D00:00:10);
+        m:enlist[`book]!enlist ([] time:books`source_time; sym:books`sym; venue:books`venue; mid:0.5*(books[`bid]+books`ask); bid:books`bid; ask:books`ask; bid_size:3#0n; ask_size:3#0n);
+        (got;.qf.exec.bench_measure[`pretrade_cost;tr;m;`params`sigma`volume!(p;s;1000f)])};
+    r:one[d+1D+0D10:00:20;p;0.002];
+    .qt.support.assertApprox[r 0;r 1;1e-12;"a changed declaration does not change the fit's value: it runs with sigma 0.002"];
+    r:one[d+1D+0D13;p;0.008];
+    .qt.support.assertApprox[r 0;r 1;1e-12;"a snapshot with no scaling runs with the declared one"];
+    .qunit.assertFalse[(r 1)~(one[d+1D+0D13;p;0.002]) 1;"and the two sigmas give different values"]};
+
+/ hunt 1220 execbench #10: the fit a pretrade_cost uses is the one in force when the order was PLACED, not when it was filled.
+.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_fill_placed_before_a_fit_ended_does_not_use_it:{[t]
+    .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.fit_day[];
+    t0:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day+1D+0D00:00:05;
+    exe:([] source_time:enlist t0; venue:enlist `V1; sym:enlist `X; side:enlist 1; size:enlist 1.5; price:enlist 100.04; fill_id:enlist "p1"; clock:enlist `venue);
+    books:([] source_time:(t0-0D00:00:12;t0-0D00:00:04); sym:2#`X; venue:2#`V1; bid:99.995 99.996; ask:100.005 100.004; clock:2#`venue);
+    judge:{[exe;books;placed] select from .qpipe.transform.exec_benchmark.fill_rows[exe;books;([] fill_id:enlist "p1"; parent_id:enlist ""; placed_time:enlist placed; liquidity:enlist `aggressive);0#.qpipe.transform.exec_benchmark.parent_orders_in] where benchmark=`pretrade_cost}[exe;books];
+    .qunit.assertEquals[count judge t0-0D00:00:10;0;"placed before the day's fit ended: no fit to use"];
+    .qunit.assertEquals[count judge t0-0D00:00:03;1;"placed after it: the fit"]};
