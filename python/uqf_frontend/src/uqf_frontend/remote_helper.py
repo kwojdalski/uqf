@@ -109,12 +109,13 @@ restore of one is refused as pruned, not as never having existed. A prune
 holds WRITE_LOCK and skips a push whose own lock is held, which a restore
 holds on the push it undoes until it is done (#2981).
 
-FRAMING. `list` is sent as before: the helper's source on stdin to
-`python -I -`. An upload cannot be, because `-` reads stdin to its end as
-source. So the API runs `python -I -c BOOTSTRAP <request>`, where BOOTSTRAP
+FRAMING. The API runs `python -I -c BOOTSTRAP <request>`, where BOOTSTRAP
 (remote_files.BOOTSTRAP, fixed text) reads one decimal line N, then N bytes
-of this source, which it runs, then calls `main(argv, stdin)`; the rest of
-stdin, exactly `size` bytes, is the file. No path is in either.
+of this source, which it runs, then calls `main(argv, stdin)`; for an upload
+the rest of stdin, exactly `size` bytes, is the file. No path is in either.
+Every other request is `-` in argv and its encoded line on stdin past the
+source: an ssh command is one argv element, which Linux caps at 128 KiB, and
+a legal push close or delete is larger.
 """
 
 import base64
@@ -1881,8 +1882,11 @@ def encode(request):
 
 
 def main(argv, stream=None):
-    """Run one request: `argv[1]`, and for an upload the bytes on `stream`
-    (stdin, past this source - see FRAMING)."""
+    """Run one request: `argv[1]` - or, when that is `-`, the next line on
+    `stream` - and for an upload the bytes on `stream` (stdin, past this
+    source - see FRAMING)."""
+    if len(argv) == 2 and argv[1] == "-" and stream is not None:
+        argv = [argv[0], stream.readline().strip()]
     if len(argv) != 2:
         answer = {"protocol": PROTOCOL, "ok": False, "error": "bad_request",
                   "detail": "expected one argument, the encoded request"}  # fmt: skip

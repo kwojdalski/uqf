@@ -15,11 +15,12 @@ held to the shapes `uqs --target` holds them to (control.remote_from). No
 host or root ever comes from the request.
 
 QUOTING. The browse path never reaches a shell. The request travels as
-base64 of its JSON - a fixed alphabet - in the one argument the helper takes,
-and the only other values in the remote command are the registry's dest and
-remote_user, each quoted with shlex.quote, through the same `sudo -n -iu
-USER bash -c` (or `bash -c`) wrapper `uqs --target` uses. ssh runs with
-BatchMode and ConnectTimeout, so a missing key or unknown host key fails
+base64 of its JSON - a fixed alphabet - on ssh's stdin past the helper's
+source (an upload's in the one argument the helper takes), and the only
+other values in the remote command are the registry's dest and remote_user,
+each quoted with shlex.quote, through the same `sudo -n -iu USER bash -c`
+(or `bash -c`) wrapper `uqs --target` uses. ssh runs with BatchMode and
+ConnectTimeout, so a missing key or unknown host key fails
 instead of prompting (control.ssh_argv).
 
 BOUNDS. A path is checked by the helper's own split_path before ssh is
@@ -421,15 +422,16 @@ def _run(
 
     root = r.dest.rstrip("/") or "/"
     request = {**payload, "protocol": remote_helper.PROTOCOL, "root": root}
-    command = remote_command(r.dest, r.remote_user, remote_helper.encode(request))
+    # the request on stdin, not in argv: the ssh command is one argv element, which
+    # Linux caps at 128 KiB, and a legal push close or delete is larger
+    command = remote_command(r.dest, r.remote_user, "-", payload=True)
     argv = control.ssh_argv(r, (), tty=False, command=command)
+    source = helper_source().encode("utf-8")
+    sent = b"%d\n" % len(source) + source + remote_helper.encode(request).encode() + b"\n"
     try:
         if on_begin is not None:
             on_begin()
-        done = runner(
-            argv, input=helper_source().encode("utf-8"), capture_output=True,
-            timeout=timeout, check=False,
-        )  # fmt: skip
+        done = runner(argv, input=sent, capture_output=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired:
         if uncertain is not None:
             error, what = uncertain
