@@ -570,6 +570,31 @@
         if[not ready; [system"sleep 0.2"; n+:1]]];
     ready}
 
+// Wait until the process on `port` really SERVES: a handshake completes and a synchronous call is answered. A listener accepts a connection while the
+// process is still loading (a q process listens from its first line, and TorQ's startup may sleep in a loop of its own for ten seconds at a time before
+// it serves), so "something answers on the port" is not "ready". Fails the test, with the tail of the child's output, after `secs` seconds - never
+// waits for ever.
+// @param port the child's port
+// @param secs the longest to wait
+// @param label what it is, for the message
+// @param out the file its output goes to
+.qt.support.await_serving:{[port;secs;label;out]
+    t0:.z.p; ok:0b;
+    while[(not ok) and (.z.p-t0)<secs*1000000000;
+        ok:@[{h:hopen (`$":localhost:",string x;3000); r:h"1+1"; hclose h; r=2};port;{0b}];
+        if[not ok; system"sleep 0.5"]];
+    if[not ok; '"await_serving: ",label," on port ",(string port)," did not serve within ",(string secs),"s; its output ends: ",last @[system;"tail -3 ",out," 2>&1";{enlist x}]];
+    1b}
+
+// A watchdog for the children a test starts: after `secs` seconds it kills, by pid, every pid listed in <dir>/pids (see note_pid), so a child that
+// hangs - and the synchronous call the test is blocked in on it - ends in an error, never in a test that does not return. Cancel it with stop_pid.
+// @return the watchdog's pid
+.qt.support.watchdog:{[dir;secs]
+    "J"$first system"(sh -c 'sleep ",(string secs),"; for p in $(cat ",dir,"/pids 2>/dev/null); do kill -9 $p 2>/dev/null; done' </dev/null >/dev/null 2>&1 & echo $!)"}
+
+// Put a child's pid on the list its watchdog kills.
+.qt.support.note_pid:{[dir;pid] system"echo ",(string pid)," >> ",dir,"/pids"; pid}
+
 // Stop a child started by spawn_q: SIGTERM, and no error if it has gone.
 .qt.support.stop_pid:{[pid]
     @[{system"kill ",string x};pid;{[e] (::)}];

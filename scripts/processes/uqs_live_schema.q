@@ -79,7 +79,7 @@ if[.qtorq.schema.on and (`subscribe in key `.sub) and not `plain_subscribe in ke
 
 / One row per notice sent to a subscriber: sent, then acked or failed by the subscriber's own answer (.qtorq.schema.ack). A notice that
 / was not answered stays `sent`. Publishers whose last batch to a changed table was old-shape are in `stale`: handle, table, user, when, rows.
-.qtorq.schema.notices:([] ts:`timestamp$(); table:`symbol$(); version:`long$(); handle:`int$(); who:`symbol$(); state:`symbol$(); detail:())
+.qtorq.schema.notices:([] ts:`timestamp$(); table:`symbol$(); version:`long$(); handle:`int$(); who:`symbol$(); state:`symbol$(); detail:(); old:())
 .qtorq.schema.stale:([handle:`int$(); table:`symbol$()] user:`symbol$(); ts:`timestamp$(); rows:`long$())
 
 / A subscriber's answer to a notice: it applied it (`ok) or could not (`failed, with why). A handle that failed is no longer capable: it gets
@@ -91,23 +91,24 @@ if[.qtorq.schema.on and (`subscribe in key `.sub) and not `plain_subscribe in ke
 .qtorq.schema.ack:{[t;who;state;detail]
     h:.z.w;
     n:.qtorq.schema.notices;
-    i:exec i from n where table=t,handle=h,state=`sent;
-    if[count i;
-        st:n`state; st[i]:`acked`failed state=`failed;
-        dt:n`detail; dt[i]:count[i]#enlist detail;
-        wh:n`who; wh[i]:count[i]#who;
-        @[`.qtorq.schema.notices;`state;:;st]; @[`.qtorq.schema.notices;`detail;:;dt]; @[`.qtorq.schema.notices;`who;:;wh]];
+    / notices on one handle are processed in the order they were sent, so an answer is for the OLDEST one still unanswered: with two changes before
+    / the first answer, each failure falls back to the columns its own change started from
+    i:first exec i from n where table=t,handle=h,state=`sent;
+    if[null i; :(::)];
+    st:n`state; st[i]:`acked`failed state=`failed; @[`.qtorq.schema.notices;`state;:;st];
+    dt:n`detail; dt[i]:detail; @[`.qtorq.schema.notices;`detail;:;dt];
+    wh:n`who; wh[i]:who; @[`.qtorq.schema.notices;`who;:;wh];
     if[state=`failed;
         .qtorq.schema.caps:.qtorq.schema.caps except h;
         / it still holds the table as it was: the plant sends it that, not rows it cannot take
-        if[(t in key .qtorq.schema.lastold) and not (h;t) in key .qtorq.schema.narrow; `.qtorq.schema.narrow upsert (h;t;.qtorq.schema.lastold t)]];
+        if[not (h;t) in key .qtorq.schema.narrow; `.qtorq.schema.narrow upsert (h;t;(n`old) i)]];
     ::}
 
 / A closed handle is no longer capable: handle numbers are reused.
 if[.qtorq.schema.on and `closesub in key `.stpps;
     .stpps.closesub:{[f;h]
         .qtorq.schema.caps:.qtorq.schema.caps except h;
-        .qtorq.schema.names:(.qtorq.schema.names) _ h;
+        .qtorq.schema.names:.qtorq.schema.names _ h;
         .qtorq.schema.narrow:select from .qtorq.schema.narrow where not handle=h;
         f h}[.stpps.closesub]];
 
@@ -116,7 +117,9 @@ if[.qtorq.schema.on and `closesub in key `.stpps;
 / @param txt the variable's text
 / @return the logins, symbols
 / @eg .qtorq.schema.allowed_from "ops,sre"  / `ops`sre
-.qtorq.schema.allowed_from:{[txt] $[count u:(distinct `$"," vs txt) except `; u; enlist `admin]}
+.qtorq.schema.allowed_from:{[txt]
+    names:{x where 0<count each x} trim each "," vs (),txt;
+    $[count names; distinct `$names; enlist `admin]}
 
 / The tables plant_tables.q gives row-number or pointer columns (always last): where this process has loaded the declarations.
 / @private

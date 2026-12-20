@@ -124,7 +124,8 @@ endofperiod:{[current_period;next_period;data] / noqa: QF016 TorQ endofperiod si
 endofday:{[dt;data] .qetl.log.ch.info[`eod;"end of day";enlist[`date]!enlist dt]; } / noqa: QF016 TorQ endofday signature
 
 / A live schema change's notice: the tap keeps no table of its own that matters, so it logs it.
-if[not `uqf_schema in key `.; `uqf_schema set {[t;nm;ty]
+/ unconditionally: default.q defines a no-op at the root before the -load files
+`uqf_schema set {[t;nm;ty] / noqa: QF016 the notice's signature: (table; columns; types)
     .qetl.log.ch.info[`ipc;"the plant added columns to a table";`table`columns!(t;nm)];
     if[.z.w>0; .[{[w;t] neg[w](`.qtorq.schema.ack;t;`tap1;`ok;"")};(.z.w;t);{[e] ::}]];
-    ()}];
+    ()}

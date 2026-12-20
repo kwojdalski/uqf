@@ -28,38 +28,39 @@
     cport:port+1;
     (hsym `$dir,"/process.csv") 0: ("host,port,proctype,procname,U,localtime,g,T,w,load,startwithall,extras,qcmd";"localhost,",(string port),",segmentedtickerplant,stp1,,1,0,,,,1,,q";
         "localhost,",(string cport),",segmentedchainedtickerplant,sctp1,,1,0,,,,1,,q");
-    me:first system"id -un";
-    pid:.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedtickerplant;`stp1;port;dir;"-schemafile ",dir,"/schema.q";
-        `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!($[sw;enlist "1";""];"admin");
-        "lib/torq/code/processes/segmentedtickerplant.q src/etl/plant_registry.q src/etl/plant_tables.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q");
+    ld:"lib/torq/code/processes/segmentedtickerplant.q src/etl/plant_registry.q src/etl/plant_tables.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q";
+    wd:.qt.support.watchdog[dir;420];
+    pid:.qt.support.note_pid[dir;.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedtickerplant;`stp1;port;dir;"-schemafile ",dir,"/schema.q";
+        `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!($[sw;enlist "1";""];"admin");ld)];
     `.qt.qtorq.live_schema.pids set enlist pid;
     `.qt.qtorq.live_schema.ports set (`symbol$())!`long$();
-    ld:"lib/torq/code/processes/segmentedtickerplant.q src/etl/plant_registry.q src/etl/plant_tables.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q";
-    if[chain;
-        .qt.support.wait_listening[port;100];
-        `.qt.qtorq.live_schema.pids set .qt.qtorq.live_schema.pids,.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedchainedtickerplant;`sctp1;cport;dir;"-parentproctype segmentedtickerplant -.sctp.tpconnsleep 1";
-            `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!(enlist "1";"admin");ld);
-        .qt.support.wait_listening[cport;100]];
-    r:$[.qt.support.wait_listening[port;100];
-        [h:hopen (`$":localhost:",(string port),":admin:admin";30000);
-         sp:(`symbol$())!`long$();
-         {[dir;port;n;kind]
-             sport:.qt.support.free_port[];
-             .qt.qtorq.live_schema.sub_script[dir;port;n;kind];
-             `.qt.qtorq.live_schema.pids set .qt.qtorq.live_schema.pids,.qt.support.spawn_q[dir,"/sub_",(string n),".q";sport;"";dir,"/sub_",(string n),".out"];
-             `.qt.qtorq.live_schema.ports set .qt.qtorq.live_schema.ports,enlist[n]!enlist sport;
-             .qt.support.wait_listening[sport;100]}[dir;$[chain;cport;port]]'[key subs;value subs];
-         sp:.qt.qtorq.live_schema.ports;
-         ch:$[chain;hopen (`$":localhost:",(string cport),":admin:admin";30000);0Ni];
-         res:.[f;enlist `dir`port`h`subs`ch`cport!(dir;port;h;sp;ch;cport);{(`threw;x)}];
-         if[chain;hclose ch];
-         hclose h;
-         res];
-        (`threw;"the plant did not start: ",last system"tail -5 ",dir,"/stp1.out")];
+    / every wait has a deadline and a message; a child that hangs is killed by pid by the watchdog, and the call blocked on it fails
+    r:.[.qt.qtorq.live_schema.run;(chain;subs;f;dir;port;cport;ld);{(`threw;x)}];
+    .qt.support.stop_pid wd;
     .qt.support.stop_pid each .qt.qtorq.live_schema.pids;
     system"rm -rf ",dir;
     if[(`threw)~first r; 'last r];
     r}
+
+/ The body of a fleet, inside its protection: serve stp1, then sctp1, then the subscribers - each only once it really serves - then run f.
+.qt.qtorq.live_schema.run:{[chain;subs;f;dir;port;cport;ld]
+    .qt.support.await_serving[port;90;"stp1";dir,"/stp1.out"];
+    if[chain;
+        `.qt.qtorq.live_schema.pids set .qt.qtorq.live_schema.pids,.qt.support.note_pid[dir;.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedchainedtickerplant;`sctp1;cport;dir;"-parentproctype segmentedtickerplant -.sctp.tpconnsleep 1";
+            `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!(enlist "1";"admin");ld)];
+        .qt.support.await_serving[cport;90;"sctp1";dir,"/sctp1.out"]];
+    h:hopen (`$":localhost:",(string port),":admin:admin";30000);
+    {[dir;port;n;kind]
+        sport:.qt.support.free_port[];
+        .qt.qtorq.live_schema.sub_script[dir;port;n;kind];
+        `.qt.qtorq.live_schema.pids set .qt.qtorq.live_schema.pids,.qt.support.note_pid[dir;.qt.support.spawn_q[dir,"/sub_",(string n),".q";sport;"";dir,"/sub_",(string n),".out"]];
+        `.qt.qtorq.live_schema.ports set .qt.qtorq.live_schema.ports,enlist[n]!enlist sport;
+        .qt.support.await_serving[sport;90;"subscriber ",string n;dir,"/sub_",(string n),".out"]}[dir;$[chain;cport;port]]'[key subs;value subs];
+    ch:$[chain;hopen (`$":localhost:",(string cport),":admin:admin";30000);0Ni];
+    res:.[f;enlist `dir`port`h`subs`ch`cport!(dir;port;h;.qt.qtorq.live_schema.ports;ch;cport);{(`threw;x)}];
+    if[chain;hclose ch];
+    hclose h;
+    res}
 
 / A subscriber's script: subscribe to demo_events and keep rows; capable ones load the pad and register; failing ones refuse the notice.
 .qt.qtorq.live_schema.sub_script:{[dir;port;n;kind]
@@ -519,3 +520,26 @@
     out:@[system;"env ",.qt.support.q_interpreter[]," ",f," -q 2>&1 </dev/null";{enlist x}];
     system"rm -f ",f," ",-2_f;
     .qunit.assertTrue[any out like "*plant_tables.q is not loaded*";"it says so, rather than answering no tables"]};
+
+/ The allowed logins ignore spaces and take a value with no names.
+.qt.qtorq.live_schema.test_the_allowed_logins_trim_spaces_and_survive_a_value_with_no_names:{[t]
+    .qunit.assertEquals[.qtorq.schema.allowed_from " ops , sre ";`ops`sre;"spaces are not part of a name"];
+    .qunit.assertEquals[.qtorq.schema.allowed_from enlist ",";enlist `admin;"a comma alone names nobody"]};
+
+/ Only the counts of THE table are moved when it is flushed by a change: another table's pending messages stay for the timer (or its subscribers
+/ would see them counted twice).
+.qt.qtorq.live_schema.test_a_change_moves_only_its_own_tables_pending_counts:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        r:fl[`h]"{.u.upd[`demo_other;enlist enlist `x]; .u.upd[`demo_events;(enlist `a;enlist 1f)]; .qtorq.schema.add_column[`demo_events;enlist `venue;\"s\"]; (`demo_other in key .stplg.tmpmsgcount;`demo_events in key .stplg.tmpmsgcount;0^.stplg.msgcount`demo_other)}[]";
+        .qunit.assertEquals[r;(1b;0b;0j);"demo_other's pending count is still pending, demo_events' was counted"]}]};
+
+/ Two changes before the first answer: a failed answer is for the OLDEST unanswered notice and falls back to the columns THAT change started from.
+.qt.qtorq.live_schema.test_a_failed_answer_falls_back_to_the_columns_its_own_change_started_from:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        me:h".z.w";
+        h({`.qtorq.schema.notices upsert x};([] ts:2#.z.p; table:2#`demo_events; version:1 2j; handle:2#me; who:2#`x; state:2#`sent; detail:2#enlist ""; old:(`time`sym;`time`sym`px)));
+        h(`.qtorq.schema.ack;`demo_events;`x;`failed;"first");
+        h(`.qtorq.schema.ack;`demo_events;`x;`failed;"second");
+        .qunit.assertEquals[h"exec first held from .qtorq.schema.narrow where table=`demo_events";`time`sym;"the first failure keeps the columns the FIRST change started from"];
+        .qunit.assertEquals[h"exec state from .qtorq.schema.notices";`failed`failed;"both answers recorded"]}]};

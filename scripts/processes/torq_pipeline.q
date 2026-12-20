@@ -268,15 +268,18 @@ subscribe_tables:{[nm;sub_tables;replay]
 / @private
 .qtorq.job_uqf_schema:{[t;nm;ty]
     .qetl.log.ch.info[`ipc;"the plant added columns to a table";`table`columns!(t;nm)];
-    / answer the plant on the handle it sent the notice on, so its report does not wait on this job
-    if[.z.w>0; .[{[w;t] neg[w](`.qtorq.schema.ack;t;@[value;`.proc.procname;`unknown];`ok;"")};(.z.w;t);{[e] ::}]];
     if[t in key sub_cands;
         c:last sub_cands t;
         new:nm!{$[x in "C ";();x in .Q.A;enlist (lower x)$();x$()]} each ty;
         if[not all nm in cols c; .qtorq.sub_cands[t],:enlist c,'flip new]];
+    / answer the plant, once the work is done, and only on the handle this job subscribed through (a replay inside another call has some other .z.w)
+    ph:@[{get sub_handle};::;0N];
+    if[(.z.w>0) and $[-6h=type ph; .z.w=ph; 0b];
+        .[{[w;t] neg[w](`.qtorq.schema.ack;t;@[value;`.proc.procname;`unknown];`ok;"")};(.z.w;t);{[e] ::}]];
     ()}
 / the ROOT name: this file is in `\d .qtorq`, where a bare `uqf_schema set` would define .qtorq.uqf_schema, which a replay never calls
-if[not `uqf_schema in key `.; @[`.;`uqf_schema;:;.qtorq.job_uqf_schema]];
+/ unconditionally: default.q defines a no-op at the root in every process before the -load files, and a job takes the notice itself (it never loads the pad)
+@[`.;`uqf_schema;:;.qtorq.job_uqf_schema];
 
 / The directory the segmented tickerplant keeps one day's logs in:
 / <root>/<plant procname>_<date> (stplog.q createdld).

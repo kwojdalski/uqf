@@ -795,3 +795,9 @@
     empty:([] time:`timestamp$(); x:`long$(); venue:`symbol$());
     .qunit.assertEquals[.uqf.tiermerge (a;empty);a;"the rows of the tier that has some, as they were"];
     .qunit.assertEquals[.uqf.tiermerge (empty;a);a;"whichever order the tiers came in"]};
+
+/ Every tier empty, with different columns: still a table (raze of tables with other columns is a list of dictionaries, or () on KDB-X).
+.qt.qtorq.querypolicy.test_tiers_that_are_all_empty_still_merge_to_a_table:{[t]
+    a:([] time:`timestamp$(); x:`long$());
+    b:([] time:`timestamp$(); x:`long$(); venue:`symbol$());
+    .qunit.assertEquals[(type r;cols r:.uqf.tiermerge (a;b));(98h;`time`x`venue);"a table with the union of the columns"]};

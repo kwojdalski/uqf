@@ -402,7 +402,7 @@ clipqueries:{[options;r]
     / a tier that answered no rows adds nothing: its columns (a live column change the HDB has not got yet, or the other way) must not add columns or
     / reorder the rows of those that did
     ne:res where 0<count each res;
-    $[(count ne) and 1<count distinct cols each ne; (uj/) ne; raze res]}
+    $[1<count distinct cols each ne; (uj/) ne; count ne; raze ne; (uj/) res]}
 
 / Several tiers' rows, in time order. Each tier's rows arrive in its own order and the
 / tiers in the order they were named, so a cap (sublist) applied to the bare raze kept the

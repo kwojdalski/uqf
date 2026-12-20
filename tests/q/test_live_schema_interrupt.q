@@ -41,8 +41,10 @@
         (`rdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q";"")];
     port:w[`ports] nm;
     pid:.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(spec 0;nm;port;w`dir;spec 2;.qt.qtorq.live_interrupt.env[];spec 1);
+    .qt.support.note_pid[w`dir;pid];
     `.qt.qtorq.live_interrupt.w set @[.qt.qtorq.live_interrupt.w;`pids;,[;enlist[nm]!enlist pid]];
-    .qt.support.wait_listening[port;150]}
+    / only once it really serves (a restarted rdb replays the day's log first): a deadline and the tail of its output, never a wait for ever
+    if[not (nm=`rdb1) and w`rdbplain; .qt.support.await_serving[port;120;string nm;(w`dir),"/",(string nm),".out"]]}
 
 .qt.qtorq.live_interrupt.kill:{[nm]
     @[system;"kill -9 ",string (.qt.qtorq.live_interrupt.w[`pids]) nm;::];
@@ -58,6 +60,11 @@
 .qt.qtorq.live_interrupt.await:{[nm;q;want;secs]
     n:0; r:`; while[(n<4*secs) and not r~want; r:@[.qt.qtorq.live_interrupt.ask[nm];q;{(`err;x)}]; if[not r~want; system"sleep 0.25"]; n+:1]; r}
 
+/ The switches of one run never leak into the next, whatever it threw.
+.qt.qtorq.live_interrupt.reset_switches:{[]
+    `.qt.qtorq.live_interrupt.stpx`.qt.qtorq.live_interrupt.sctpx`.qt.qtorq.live_interrupt.rdbx`.qt.qtorq.live_interrupt.wdbx set\:"";
+    `.qt.qtorq.live_interrupt.rdbplain set 0b;}
+
 / Run f[] with a world of stp1 (+ sctp1) and rdb1 up, then stop everything.
 .qt.qtorq.live_interrupt.world:{[chain;f]
     dir:first system"mktemp -d /tmp/live_int.XXXXXX";
@@ -71,16 +78,16 @@
         "localhost,",(string p+3),",wdb,wdb1,,1,0,,,,1,,q");
     system"mkdir -p ",dir,"/hdb ",dir,"/wdbhdb";
     `.qt.qtorq.live_interrupt.w set `dir`ports`pids`acked`stpx`sctpx`rdbx`rdbplain`wdbx!(dir;ports;(`symbol$())!`long$();();.qt.qtorq.live_interrupt.stpx;.qt.qtorq.live_interrupt.sctpx;.qt.qtorq.live_interrupt.rdbx;.qt.qtorq.live_interrupt.rdbplain;.qt.qtorq.live_interrupt.wdbx);
-    .qt.qtorq.live_interrupt.start`stp1;
-    if[chain~1b; .qt.qtorq.live_interrupt.start`sctp1];
-    $[`wdb~chain; .qt.qtorq.live_interrupt.start`wdb1; .qt.qtorq.live_interrupt.start`rdb1];
-    r:@[f;::;{(`threw;x)}];
+    wd:.qt.support.watchdog[dir;420];
+    r:@[{[chain;f;u]
+            .qt.qtorq.live_interrupt.start`stp1;
+            if[chain~1b; .qt.qtorq.live_interrupt.start`sctp1];
+            $[`wdb~chain; .qt.qtorq.live_interrupt.start`wdb1; .qt.qtorq.live_interrupt.start`rdb1];
+            f[::]}[chain;f];::;{(`threw;x)}];
+    .qt.support.stop_pid wd;
     .qt.support.stop_pid each value .qt.qtorq.live_interrupt.w`pids;
     system"rm -rf ",dir;
-    / the switches of one run never leak into the next, whatever it threw
-    `.qt.qtorq.live_interrupt.stpx`.qt.qtorq.live_interrupt.sctpx`.qt.qtorq.live_interrupt.rdbx set\:"";
-    `.qt.qtorq.live_interrupt.rdbplain set 0b;
-    `.qt.qtorq.live_interrupt.wdbx set "";
+    .qt.qtorq.live_interrupt.reset_switches[];
     if[(`threw)~first r; 'last r];
     r}
 
@@ -404,7 +411,7 @@
         system"sleep 2";
         after:.qt.qtorq.live_interrupt.ask[`stp1;"(count .qtorq.schema.changes;count .qtorq.schema.base;count .qtorq.schema.status[];count .qtorq.schema.orig;cols demo_events)"];
         old:.qt.qtorq.live_interrupt.ask[`stp1;(.qtorq.accept_fn;`demo_events;(enlist `z;enlist 9f))];
-        newrow:.qt.qtorq.live_interrupt.pub[enlist `n;enlist 5f;`v];
+        .qt.qtorq.live_interrupt.pub[enlist `n;enlist 5f;`v];
         system"sleep 3";
         (during;after;old;.qt.qtorq.live_interrupt.ask[`rdb1;"(cols demo_events;exec sym from demo_events)"])}];
     `.qt.qtorq.live_interrupt.rdbx set "";
@@ -472,3 +479,11 @@
     .qunit.assertEquals[count r[1];1;"the day's partition holds one piece of the table"];
     .qunit.assertEquals[first r 1;(`time`sym`px`venue;3 3 3 3);"with every column, each holding all three rows: the rows saved before the change and the one after"];
     .qunit.assertEquals[r 2;`time`sym`px`venue;"and the new day's plant table is the declared shape"]};
+
+/ A notice from anything but the plant this process subscribed to is refused: a stranger's handle cannot widen a table.
+.qt.qtorq.live_interrupt.test_a_notice_from_a_stranger_is_refused_by_a_real_rdb:{[t]
+    r:.qt.qtorq.live_interrupt.world[0b;{[u]
+        system"sleep 2";
+        (.qt.qtorq.live_interrupt.ask[`rdb1;(`uqf_schema;`demo_events;enlist `venue;enlist "s")];.qt.qtorq.live_interrupt.ask[`rdb1;"cols demo_events"])}];
+    .qunit.assertTrue[(last first r) like "*only from the tickerplant this process subscribed to*";"refused"];
+    .qunit.assertEquals[last r;`time`sym`px;"and the table is as it was"]};

@@ -102,7 +102,12 @@
     if[`upd in key `.stp; `.stp.upd set .qtorq.schema.pad_upd[.stp.upd]];
     / the plant's day roll: TorQ's end of day FIRST - its last flush and the rows it sends still go out in the shape each handle holds - then the
     / change record is forgotten (the next day starts from plant_tables.q again)
-    `.stplg.endofday set {[f;a;b] r:f[a;b]; .qtorq.schema.inside:1b; @[.qtorq.schema.reset;::;{[e] ::}]; .qtorq.schema.inside:0b; r}[.stplg.endofday]}
+    `.stplg.endofday set {[f;a;b]
+        / the record is forgotten whether or not TorQ's end of day threw
+        r:.[f;(a;b);{(`err;x)}];
+        .qtorq.schema.inside:1b; @[.qtorq.schema.reset;::;{[e] ::}]; .qtorq.schema.inside:0b;
+        if[(2=count r) and `err~first r; 'last r];
+        r}[.stplg.endofday]}
 
 / The day is over: forget today's changes and unwrap the upd. The tables stay as they are (the plant does not restart at the end of day, and its tables are
 / what plant_tables.q now declares); old-shape publishers are refused again, as the docs say; handles that did not take a change keep their columns.
@@ -123,6 +128,49 @@
     `.qtorq.schema.stale set 0#.qtorq.schema.stale;
     `.qtorq.schema.notices set 0#.qtorq.schema.notices}
 
+/ Widen the plant's own table and its copies of the schema, install the wrappers, and record the change (columns before, widths an old publisher may
+/ still send, version).
+/ @private
+.qtorq.schema.widen_plant:{[t;nm;ty;old]
+    .qtorq.replay.inside:1b;
+    .qtorq.replay.marker[t;nm;ty];
+    .qtorq.replay.inside:0b;
+    `.stpps.schemas set @[.stpps.schemas;t;.qtorq.replay.widen[;nm;ty]];
+    `.stpps.schemasnoattributes set @[.stpps.schemasnoattributes;t;.qtorq.replay.widen[;nm;ty]];
+    `.stpps.tabcols set @[.stpps.tabcols;t;:;cols value t];
+    .qtorq.schema.hook[`after_widen;0];
+    .qtorq.schema.wrap_upd[];
+    if[not t in key .qtorq.schema.base; .qtorq.schema.base[t]:old];
+    .qtorq.schema.widths[t]:distinct .qtorq.schema.widths[t],-1+count old;
+    .qtorq.schema.version[t]:1+0j^.qtorq.schema.version t;
+    ::}
+
+/ Tell the subscribers of `t`: the handles that take notices are sent the notice (async, on the handle the data goes on, ordered before the first wider
+/ row, never a wait on a subscriber); the ones that do not keep the columns they have, in `narrow`, whatever later changes or day rolls do.
+/ @return one row per subscriber: handle, who, capable, outcome
+/ @private
+.qtorq.schema.notify:{[t;nm;ty;old]
+    hs:distinct .stpps.subrequestall t;
+    live:hs where hs in key .z.W;
+    cap:live in .qtorq.schema.caps;
+    / a handle that does not take the change keeps the columns it has (a second change leaves a first one's alone)
+    {[t;old;h] if[not (h;t) in key .qtorq.schema.narrow; `.qtorq.schema.narrow upsert (h;t;old)]}[t;old] each live where not cap;
+    {[t;nm;ty;h] neg[h](`uqf_schema;t;nm;ty); .qtorq.schema.hook[`after_notice;h]}[t;nm;ty] each live where cap;
+    `.qtorq.schema.notices upsert ([] ts:(count live)#.z.p; table:(count live)#t; version:(count live)#.qtorq.schema.version t; handle:live;
+        who:.qtorq.schema.who each live; state:?[cap;`sent;`plain]; detail:{$[x;"";"old shape kept"]} each cap; old:(count live)#enlist old);
+    rep:([] handle:live; who:.qtorq.schema.who each live; capable:cap; outcome:{$[x;"sent";"plain: old shape kept"]} each cap);
+    rep}
+
+/ What pubclear published for `t`, counted as the next timer would (defaultbatch: a replay reads the first `msgcount` messages of a live log). This table's
+/ pending count only: the other tables' stay for the timer, or their subscribers would see them twice.
+/ @private
+.qtorq.schema.flush_counts:{[t]
+    if[not `defaultbatch=@[value;`.stplg.batchmode;`]; :(::)];
+    @[`.stplg.msgcount;t;+;$[t in key .stplg.tmpmsgcount; .stplg.tmpmsgcount t; 0]];
+    @[`.stplg.rowcount;t;+;$[t in key .stplg.tmprowcount; .stplg.tmprowcount t; 0]];
+    `.stplg.tmpmsgcount set (enlist t) _ .stplg.tmpmsgcount;
+    `.stplg.tmprowcount set (enlist t) _ .stplg.tmprowcount}
+
 / Apply a change to this process: flush, mark the log, widen, notify, record. Shared by the plant's add_column and the chained plant's notice
 / handler (uqf_schema). No authorization here: callers do that.
 / @param t the table
@@ -139,41 +187,16 @@
     old:cols value t;
     .qtorq.schema.hook[`before_marker;0];
     .stpps.pubclear[enlist t];
-    / pubclear published what defaultbatch had logged: count it as the next timer would (a replay reads the first `msgcount` messages of a live log)
-    if[`defaultbatch=@[value;`.stplg.batchmode;`];
-        `.stplg.msgcount set .stplg.msgcount+.stplg.tmpmsgcount;
-        `.stplg.rowcount set .stplg.rowcount+.stplg.tmprowcount;
-        `.stplg.tmpmsgcount set ()!(); `.stplg.tmprowcount set ()!()];
-    lh:@[value;`loghandles;()!()];
-    h:$[t in key lh; lh t; 0Ni];
+    .qtorq.schema.flush_counts t;
+    lh:@[value;`loghandles;()!()]; h:$[t in key lh; lh t; 0Ni];
     logged:(-6h=type h) and not null h;
     if[logged;
         h enlist (`uqf_schema;t;nm;ty);
         / the marker is one of the log's messages: counted like a row's
         @[`.stplg.msgcount;t;+;1]];
     .qtorq.schema.hook[`after_marker;0];
-    .qtorq.replay.inside:1b;
-    .qtorq.replay.marker[t;nm;ty];
-    .qtorq.replay.inside:0b;
-    `.stpps.schemas set @[.stpps.schemas;t;.qtorq.replay.widen[;nm;ty]];
-    `.stpps.schemasnoattributes set @[.stpps.schemasnoattributes;t;.qtorq.replay.widen[;nm;ty]];
-    `.stpps.tabcols set @[.stpps.tabcols;t;:;cols value t];
-    .qtorq.schema.hook[`after_widen;0];
-    .qtorq.schema.wrap_upd[];
-    if[not t in key .qtorq.schema.base; .qtorq.schema.base[t]:old];
-    .qtorq.schema.widths[t]:distinct .qtorq.schema.widths[t],-1+count old;
-    .qtorq.schema.version[t]:1+0j^.qtorq.schema.version t;
-    hs:distinct .stpps.subrequestall t;
-    live:hs where hs in key .z.W;
-    cap:live in .qtorq.schema.caps;
-    / a handle that does not take the change keeps the columns it has (a second change leaves a first one's alone)
-    .qtorq.schema.lastold[t]:old;
-    {[t;old;h] if[not (h;t) in key .qtorq.schema.narrow; `.qtorq.schema.narrow upsert (h;t;old)]}[t;old] each live where not cap;
-    / async, on the handle the data goes on: ordered before the first wider row, and never a wait on a subscriber
-    {[t;nm;ty;h] neg[h](`uqf_schema;t;nm;ty); .qtorq.schema.hook[`after_notice;h]}[t;nm;ty] each live where cap;
-    `.qtorq.schema.notices upsert ([] ts:(count live)#.z.p; table:(count live)#t; version:(count live)#.qtorq.schema.version t; handle:live;
-        who:.qtorq.schema.who each live; state:?[cap;`sent;`plain]; detail:{$[x;"";"old shape kept"]} each cap);
-    rep:([] handle:live; who:.qtorq.schema.who each live; capable:cap; outcome:{$[x;"sent";"plain: old shape kept"]} each cap);
+    .qtorq.schema.widen_plant[t;nm;ty;old];
+    rep:.qtorq.schema.notify[t;nm;ty;old];
     `.qtorq.schema.changes upsert ([] ts:enlist .z.p; table:enlist t; columns:enlist nm; types:enlist ty; version:enlist .qtorq.schema.version t; logged:enlist logged; outcome:enlist rep);
     / a log line that cannot be written must not undo or fail a change that is made
     @[.qtorq.schema.audit;(string .z.p)," ",(string t)," +",(","sv string nm)," ",ty," v",(string .qtorq.schema.version t)," by ",(string .z.u),$[logged;" marked";" unmarked"];{[e] ::}];

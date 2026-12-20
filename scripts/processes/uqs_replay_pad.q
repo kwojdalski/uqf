@@ -124,15 +124,23 @@
     todo:nm except have;
     `.qtorq.replay.undo set .qtorq.replay.undo,enlist (d;{[d;c] ` sv d,c}[d] each todo;have);
     {[hdb;d;n;c;y]
-        / the sym file is the HDB's, shared with its other writers: enumerate under the same mutex their .Q.en holds (uqs_hdb_fence.q)
+        / the sym file is the HDB's, shared with its other writers: enumerate under the same mutex their .Q.en holds (uqs_hdb_fence.q) - but wait only
+        / seconds for it, not the fence's hours: a notice that cannot get it fails, and the plant sends this wdb the old shape
         en:{[hdb;n] (.Q.en[hdb;([] x:n#`)]) `x};
         v:$[y="s";
             $[(`sym_locked_within in key `.qetl.io) and `root in key `.qtorq.fence;
-                .qetl.io.sym_locked_within[.qtorq.fence.root[];.qtorq.fence.wait;en;(hdb;n)];
+                .qetl.io.sym_locked_within[.qtorq.fence.root[];0D00:00:05;en;(hdb;n)];
                 en[hdb;n]];
             .qtorq.replay.nulls[y;n]];
         (` sv d,c) set v;
         (` sv d,`.d) set (get ` sv d,`.d),c}[hdb;d;n]'[todo;ty where not nm in have]}
+
+/ Is the caller of this message a tickerplant this process is subscribed to? Where the process keeps no TorQ subscription table (a test's own
+/ subscriber), every handle is taken for one.
+/ @private
+.qtorq.replay.from_plant:{[]
+    if[not `SUBSCRIPTIONS in key `.sub; :1b];
+    .z.w in exec w from .sub.SUBSCRIPTIONS where proctype in `segmentedtickerplant`segmentedchainedtickerplant`tickerplant`chainedtickerplant}
 
 / The notice as a subscriber takes it: apply the marker and, when a plant sent it (a handle, not a replay), answer the plant on that handle - ok, or
 / failed with the error - so the plant never waits on a subscriber and knows which handles to send the old shape.
@@ -141,6 +149,9 @@
 / @param ty their types
 / @return the table's columns
 .qtorq.replay.notice:{[t;nm;ty]
+    / sent by a process, it must be the plant this one subscribed to: a stranger's handle cannot widen a table (or patch a wdb's disk). (A login that
+    / can evaluate strings can set the inside flag as well: the gate stops a call of these functions, not a caller who may run any q.)
+    if[(.z.w>0) and not .qtorq.replay.from_plant[]; '"uqf_schema: a notice comes only from the tickerplant this process subscribed to"];
     .qtorq.replay.inside:1b;
     / a wdb widens what it has already saved to disk FIRST: if that cannot be done (and is taken back) nothing in memory has changed, the notice fails, and
     / the plant sends this wdb the old shape. Then the table in memory.

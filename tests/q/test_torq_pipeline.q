@@ -757,10 +757,10 @@
 / defined .qtorq.uqf_schema (so a job's catch-up quarantined every row after a marker). A fresh process shows the wiring, not just the function.
 .qt.qtorq.pipeline.test_a_job_defines_uqf_schema_at_the_root:{[t]
     f:(first system"mktemp /tmp/pipe_root.XXXXXX"),".q";
-    (hsym `$f) 0: ("\\l src/init.q";"\\l src/etl/init.q";"\\l scripts/processes/torq_pipeline.q";"-1 string (`uqf_schema in key `.;`uqf_schema in key `.qtorq);";"exit 0");
+    (hsym `$f) 0: ("\\l src/init.q";"\\l src/etl/init.q";"if[not `uqf_schema in key `.; uqf_schema:{[t;nm;ty] ()}]";"\\l scripts/processes/torq_pipeline.q";"-1 string (`uqf_schema in key `.;(get `uqf_schema)~.qtorq.job_uqf_schema);";"exit 0");
     out:@[system;"env ",.qt.support.q_interpreter[]," ",f," -q 2>&1 </dev/null";{enlist x}];
     system"rm -f ",f," ",-2_f;
-    .qunit.assertEquals[-2#out;(enlist "1";enlist "0");"defined at the root, and not as .qtorq.uqf_schema"]};
+    .qunit.assertEquals[-2#out;(enlist "1";enlist "1");"the root handler is the job's, replacing the no-op default.q defines in every process first"]};
 
 / A job that has not been restarted after the plant took a column live is handed wider batches than it was declared with: it takes what it declared,
 / by name (a transform refuses a column it does not know).
