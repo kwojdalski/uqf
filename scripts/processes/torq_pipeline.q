@@ -1093,6 +1093,11 @@ safe_timer:{[name;interval;f;timer_desc]
 / hdbtypes).
 hdb_type:`hdb
 
+/ The gateways to tell `reloadend` once the HDBs have reloaded: TorQ's gateway re-reads the dates
+/ and tables each server holds only then, and getdata routes by them (#3315 did it for the
+/ attached path, attached_lib.q).
+gateway_type:`gateway
+
 / Make discovery hand this process the HDBs, which it must reach to tell them to reload.
 / .
 / .servers.startup[] connects to the process types in .servers.CONNECTIONS and to no others,
@@ -1103,7 +1108,7 @@ hdb_type:`hdb
 / @return the process types the process now connects to
 / @eg .qtorq.connect_hdbs[]
 connect_hdbs:{[]
-    `.servers.CONNECTIONS set c:distinct (),(@[value;`.servers.CONNECTIONS;`symbol$()]),.qtorq.hdb_type;
+    `.servers.CONNECTIONS set c:distinct (),(@[value;`.servers.CONNECTIONS;`symbol$()]),.qtorq.hdb_type,.qtorq.gateway_type;
     c}
 
 / Tell every running HDB to reload, so rows a backfill wrote straight into
@@ -1128,7 +1133,19 @@ reload_hdb:{[]
     / backfill's rows were written.
     registered:exec count i from .servers.SERVERS where proctype=.qtorq.hdb_type;
     hs:exec w from .servers.getservers[`proctype;hdb_type;()!();1b;0b];
-    reload_handles[registered;hs]}
+    r:reload_handles[registered;hs];
+    inform_gateways exec w from .servers.getservers[`proctype;.qtorq.gateway_type;()!();1b;0b];
+    r}
+
+/ Tell each gateway `reloadend`, as TorQ's wdb.q informgateway does: `(`reloadend;`)`. Not
+/ reloadstart, which fails every query a gateway has in flight (#3383). A gateway that fails is
+/ logged: the rows are on disk and the HDBs reloaded, only its routing is stale until it is told.
+/ @param hs the gateways' handles, each a handle or anything callable with (`reloadend;`)
+/ @return how many took it
+/ @eg .qtorq.inform_gateways ()  ->  0
+inform_gateways:{[hs]
+    hs:hs where not null hs;
+    sum "j"$({[h] @[{[h] h(`reloadend;`); 1b};h;{[e] .qetl.log.ch.err[`eod;"gateway reloadend failed";enlist[`error]!enlist e]; 0b}]} each hs),0b}
 
 / .qtorq.reload_hdb holding the HDB root exclusively (#3106): after every live claim on it has ended,
 / with none started until the reload is sent - so a running HDB never maps a partition a writer is

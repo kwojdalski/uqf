@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import socket
 import subprocess
+from pathlib import Path
 
 import pytest
 from plain_cli import PlainRunner
@@ -77,3 +79,20 @@ def test_no_hdb_yet_is_nothing_to_list_not_a_refusal(tmp_path, monkeypatch):
     assert result.exit_code == 0 and "nothing to list" in result.output, result.output
     named = runner.invoke(cli.app, ["data", "locks", "--hdb", str(tmp_path / "nope")])
     assert named.exit_code == 1, named.output
+
+
+def test_locks_runs_from_a_checkout_whose_path_holds_a_space(tmp_path):
+    """The script loads its modules with load_file; a bare `\\l` throws 'nyi on a space."""
+    repo = next(p for p in Path(__file__).resolve().parents if (p / "scripts/hdb/locks.q").exists())
+    spaced = tmp_path / "rep o"
+    (spaced / "scripts/hdb").mkdir(parents=True)
+    shutil.copy(repo / "scripts/hdb/locks.q", spaced / "scripts/hdb/locks.q")
+    shutil.copytree(repo / "src/etl/core", spaced / "src/etl/core")
+    (tmp_path / "lk").mkdir()
+    q = os.environ.get("QCMD") or shutil.which("q") or "q"
+    env = {k: v for k, v in os.environ.items() if k != "UQF_PEACHQ"}
+    out = subprocess.run(
+        [q, str(spaced / "scripts/hdb/locks.q"), "-hdb", str(tmp_path / "lk"), "-q"],
+        capture_output=True, text=True, timeout=120, check=False, env=env,
+    )  # fmt: skip
+    assert json.loads(out.stdout)["ok"] is True, out.stdout + out.stderr

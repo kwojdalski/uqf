@@ -33,7 +33,7 @@
 / share none does, duplicate symbols; then the problems, and the blockers - what a compaction would refuse
 / that is not a defect of the HDB. Exit 1 when there is a problem.
 / .
-/ COMPACT (-compact): a domain that holds what no column uses, or a symbol twice, is rewritten to hold each
+/ COMPACT (-compact): a domain some column names that holds what no column uses, or a symbol twice, is rewritten to hold each
 / used symbol once, in the order it first held them - so a column's order by its enumeration is
 / unchanged, and p# and s# stay true - and every column enumerated against it is re-enumerated. Without
 / -apply it is the plan alone, and writes nothing. Any problem or blocker refuses it: a broken HDB is
@@ -378,10 +378,18 @@ attr_blockers:{[m;cs]
         if[not r; addb "column ",string[c`column]," of ",string[c`table]," on ",string[c`date]," has the `",string[a],
             "# attribute, which merging the duplicate symbols of ",string[c`domain]," would break: a compaction would stop on it"]}[m] each cs;}
 
+/ The symbol-list files at the root: the domains, whether or not a column still names one. A file whose header says it holds a
+/ symbol list (0xff010b), as dbmaint's symFiles reads it - a flat table (0x62) and a splayed table's directory are not.
+/ @return the domain names
+root_domains:{[]
+    fs:key root;
+    fs:fs where {[f] -11h=type key ` sv root,f} each fs;
+    fs where {[f] 0xff010b~@[read1;(` sv root,f;0;3);{[e] 0x}]} each fs}
+
 / The whole read: (columns; per-domain reports; problems; blockers). Nothing in it depends on a journal.
 analyze:{[]
     cols_:scan_hdb[];
-    reps:domain_report[cols_] each distinct cols_`domain;
+    reps:domain_report[cols_] each distinct (cols_`domain),root_domains[];
     pr:scan_problems,raze {x`problems} each reps;
     (cols_;reps;pr;scan_blockers)}
 
@@ -443,7 +451,9 @@ if[interrupted;
 
 if[count problems; refuse "the HDB has problems a compaction would carry into its new domain - ",first problems];
 if[count blockers; refuse "this tool cannot see everything a compaction must change - ",first blockers];
-todo:reps where (0<{x`unused} each reps) or 0<{x`duplicates} each reps;
+/ A domain no column names is reported, not compacted: emptying it would drop symbols that a writer this tool cannot see
+/ (a process holding the domain in memory, a root another HDB shares it with) still enumerates against.
+todo:reps where ((0<{x`columns} each reps) and 0<{x`unused} each reps) or 0<{x`duplicates} each reps;
 steps:{[r] `domain`entries`after`columns!(r`domain;r`entries;count r`newvals;r`columns)} each todo;
 note[`steps;steps];
 {[s] say "compact ",string[s`domain],": ",string[s`entries]," -> ",string[s`after]," entries, ",string[s`columns]," column(s) re-enumerated"} each steps;

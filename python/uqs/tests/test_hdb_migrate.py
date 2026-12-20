@@ -733,6 +733,31 @@ def test_an_acquire_without_a_wait_still_refuses_a_live_holder_at_once(hdb, q_bi
         hdb_migrate._write_lock(hdb, q, env, "release")
 
 
+def test_a_handover_moves_the_hold_to_the_writer_and_keeps_its_operation(hdb, q_binary):
+    """#3106: `uqs data replay` records the hold as tpreplay1's once it runs, so a killed uqs
+    leaves a hold its writer owns, not a dead holder's to be broken. Both locks move, and a
+    release names the new holder; the old one cannot release it."""
+    q, env = q_binary
+    old = subprocess.Popen(["sleep", "30"])
+    new = subprocess.Popen(["sleep", "30"])
+    try:
+        hdb_migrate._write_lock(hdb, q, env, "acquire", op="uqs data replay", holder=old.pid)
+        hdb_migrate._write_lock(hdb, q, env, "handover", holder=old.pid, new_holder=new.pid)
+        for suffix in (".write.lock", ".write.sym"):
+            held = hdb.hdb_dir.with_name(hdb.hdb_dir.name + suffix)
+            owner = json.loads((held / "owner").read_text())
+            assert (owner["pid"], owner["op"]) == (new.pid, "uqs data replay")
+        with pytest.raises(UqsError, match="not held by pid"):  # the old holder has no hold left
+            hdb_migrate._write_lock(hdb, q, env, "handover", holder=old.pid, new_holder=new.pid)
+        hdb_migrate._write_lock(hdb, q, env, "release", holder=new.pid)
+        assert not hdb.hdb_dir.with_name(hdb.hdb_dir.name + ".write.lock").exists()
+    finally:
+        old.kill()
+        new.kill()
+        old.wait()
+        new.wait()
+
+
 @pytest.mark.parametrize(
     ("said", "reads"),
     [

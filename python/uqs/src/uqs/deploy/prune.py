@@ -37,6 +37,7 @@ import json
 import re
 from collections.abc import Callable
 
+from uqs.deploy.artifact import RELEASE_ID
 from uqs.deploy.components import COMPONENTS
 from uqs.deploy.config import Config, DeployError, redact
 from uqs.deploy.remote import Transport, q
@@ -46,8 +47,6 @@ from uqs.logger import get_logger
 
 log = get_logger()
 
-#: A release id as `uqs deploy build` names one: UTC build time, then the revision.
-RELEASE_ID = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{12}")
 #: What an extraction that never finished left (stages.transfer's
 #: `.<rid>.partial`): pushes run only under the lock prune holds (#3251).
 RELEASE_PARTIAL = re.compile(rf"\.{RELEASE_ID.pattern}\.partial")

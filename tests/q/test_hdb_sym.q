@@ -343,6 +343,17 @@
     .qunit.assertEquals[last c;1;"a missing second domain: exit 1, not a trace"];
     .qunit.assertTrue[.qt.qproc.hdbsym.says[(first c)`problems;"ven is missing: 1 column(s) are enumerated against it"];"the documented problem"]};
 
+/ a domain file no column names any more is still reported, with every entry unused, and a compaction leaves it be
+.qt.qproc.hdbsym.test_a_domain_no_column_uses_is_reported_and_not_compacted:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    r:hsym `$root;
+    (` sv r,`gone) set `a`b`c;
+    c:.qt.qproc.hdbsym.run "-hdb ",root;
+    d:first ds where {x[`domain]~"gone"} each ds:(first c)`domains;
+    .qunit.assertEquals[(d`entries;d`used;d`unused;d`columns);3 0 3 0f;"the domain is reported: three entries, none used"];
+    p:.qt.qproc.hdbsym.run "-hdb ",root," -compact";
+    .qunit.assertTrue[not any {x[`domain]~"gone"} each (first p)`steps;"and it is not planned for compaction"]};
+
 / --- a stopped compaction stops every writer (#3498) ---------------------------------------------------------
 
 .qt.qproc.hdbsym.test_a_journal_written_while_the_sym_mutex_was_awaited_refuses_the_write:{[t]
