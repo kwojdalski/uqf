@@ -337,3 +337,17 @@
     r:.qetl.job.stream.normalizer.normalize[`market_data;`book_levels;mk `LPA];
     .qunit.assertEquals[(r`sym;r`venue;r`market;r`bid_prices;r`ask_prices);(enlist `EURUSD;enlist `LPA;enlist `fx;enlist enlist 1.0999;enlist enlist 1.1001);"the adapter's snapshot, through the shell"];
     .qunit.assertThrows[.qetl.job.stream.normalizer.normalize[`market_data;`book_levels;];mk `NOTDECLARED;"book_levels: venue NOTDECLARED is not declared full_amount*";"an undeclared feed is refused there"]};
+
+.qt.qpipe.transform.fx_source_adapters.fed:()
+.qt.qpipe.transform.fx_source_adapters.got:()
+
+/ One LP's bad level costs only its own snapshot when the batch holds another's good one (hunt 1220 streaming2 #2).
+.qt.qpipe.transform.fx_source_adapters.test_one_feeds_bad_level_drops_only_its_snapshot:{[t]
+    t0:2026.09.17D10:00:00;
+    b:{[t0;f;q] ([] ts:2#t0; instrument:2#`$"EUR/USD"; venue:2#f; category:2#`FULL_AMOUNT; settle:2#`SP; side:`bid`ask; lvl:0 0; px:1.0999 1.1001; qty:1e6,q)}[t0];
+    `.qt.qpipe.transform.fx_source_adapters.fed set b[`LPA;1e6],b[`LPB;-1e6];
+    lines:.qt.support.captured_log[0b;{`.qt.qpipe.transform.fx_source_adapters.got set .qpipe.transform.fx_source_adapters.from_book_levels .qt.qpipe.transform.fx_source_adapters.fed}];
+    .qunit.assertEquals[.qt.qpipe.transform.fx_source_adapters.got`venue;enlist `LPA;"LPA's snapshot is published, LPB's is not"];
+    .qunit.assertEquals[(last first lines)`venues;enlist `LPB;"and the refusal is logged, naming the feed"];
+    .qunit.assertEquals[(.qpipe.transform.fx_source_adapters.from_book_levels b[`LPA;1e6],b[`UNDECLARED;1e6])`venue;enlist `LPA;"so is an undeclared feed's"];
+    .qunit.assertThrows[.qpipe.transform.fx_source_adapters.from_book_levels;b[`LPB;-1e6];"*with a negative quantity*";"a batch with no good snapshot is still refused by name"]};

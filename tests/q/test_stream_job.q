@@ -2453,6 +2453,17 @@
     .qf.mkt.cross_book_at:saved;
     .qunit.assertEquals[r;(0b;"price_leg_books: a defect");"raised for on_batch to count and log, not read as no price"]};
 
+/ Legs too thin to fill size_unit price no cross at size_unit: the unfilled side is null, and so the mid; neither filled, no row (hunt 1220 streaming2 #1).
+.qt.qetl.job.stream.test_cross_reprice_leaves_a_side_its_legs_cannot_fill_unpriced:{[t]
+    d:.qt.qetl.job.stream.d;
+    ob:{[t;s;bp;bs;ap;as] ([] time:enlist t; sym:enlist s; bid_prices:enlist "f"$bp; bid_sizes:enlist "f"$bs; ask_prices:enlist "f"$ap; ask_sizes:enlist "f"$as)};
+    jpy:ob[d 0;`USDJPY;enlist 150f;enlist 5e6;enlist 150.02;enlist 5e6];
+    thin:`sym`time xasc ob[d 0;`GBPUSD;1.3 1.2;1 1f;1.3002 1.4;1 1f],jpy;
+    .qunit.assertEquals[count .qpipe.job.cross.reprice_crosses[thin;d 2];0;"two pounds on each side price no 1e6 cross"];
+    half:`sym`time xasc ob[d 0;`GBPUSD;enlist 1.3;enlist 5e6;enlist 1.3002;enlist 1f],jpy;
+    r:first .qpipe.job.cross.reprice_crosses[half;d 2];
+    .qunit.assertEquals[(r`sym;null r`bid;null r`ask;null r`mid);(`GBPJPY;0b;1b;1b);"the deep bid is priced, the thin ask and the mid are not"]};
+
 / #3153 STREAM-9: under on_fail `drop the rows a check named were dropped and the
 / rest published only for an unkeyed table; a keyed table, a dict of columns or a
 / list of columns - shapes the seam takes - was withheld whole.
