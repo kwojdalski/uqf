@@ -311,9 +311,12 @@ def parse_value(text: str) -> object:
     TOML writes it (`0x1F`, `+5`, `-0`) - no setting takes those, and a label meant the
     text; quote it to mean otherwise."""
     try:
-        value = tomllib.loads(f"v = {text}")["v"]
+        doc = tomllib.loads(f"v = {text}")
     except tomllib.TOMLDecodeError:
         return text
+    if list(doc) != ["v"]:
+        return text  # a line break began another key: the whole text is the value (hunt1220 #7)
+    value = doc["v"]
     if _holds_float_or_time(value):
         return text
     if isinstance(value, int) and not isinstance(value, bool):
@@ -327,7 +330,9 @@ def text_of(path: Path) -> str:
     it is not UTF-8, as TOML must be: one Latin-1 byte in a comment blanked
     the Services view (#2026)."""
     try:
-        return path.read_text(encoding="utf-8")
+        # bytes, not read_text: CRLF stays CRLF in every table the change leaves alone, and a
+        # Windows editor's BOM is read past, not "Invalid statement" (hunt1220 configedit #9)
+        return path.read_bytes().decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise DeployError(
             "arguments", f"{path}: not UTF-8 ({exc}) - TOML is UTF-8; re-save the file as UTF-8"

@@ -565,6 +565,32 @@ def test_revert_is_refused_when_the_table_changed_since(declared, capfd):
     assert targets.read(ROOT)["prod"]["dest"] == "/srv/b"
 
 
+def test_revert_is_refused_when_a_hand_edit_changed_only_a_comment_since(declared, capfd):
+    """hunt1220 configedit #5: the value compare missed a comment added by hand, and the
+    restore then overwrote it."""
+    assert uqs("target", "set", "prod", "remote_user=efx").exit_code == 0
+    edited = declared.read_text().replace('dest = "/srv/uqf"', 'dest = "/srv/uqf"  # NFS')
+    declared.write_text(edited)
+    r = uqs("target", "revert", "1")
+    assert r.exit_code == 1 and "targets.prod has changed since change 1" in told(r, capfd)
+    assert declared.read_text() == edited
+
+
+def test_a_change_keeps_crlf_in_the_other_tables_and_reads_past_a_bom(declared):
+    """hunt1220 configedit #9: every line came back LF; a BOM was 'Invalid statement'."""
+    declared.write_bytes(("\ufeff" + HAND_WRITTEN.replace("\n", "\r\n")).encode())
+    assert uqs("target", "set", "prod", "remote_user=efx").exit_code == 0
+    text = declared.read_bytes().decode()
+    assert '[targets.uat]\r\ndest = "/srv/uat"\r\n' in text and "efx" in text
+
+
+def test_a_value_with_a_line_break_is_kept_whole(declared):
+    """hunt1220 configedit #7: read as a TOML document, only its first key was kept."""
+    assert (
+        target_file.parse_value('"/srv/uqf"\nssh = "root@evil"') == '"/srv/uqf"\nssh = "root@evil"'
+    )
+
+
 def test_rename_keeps_the_deployments_recorded_under_the_old_name(declared):
     with history._updating(ROOT) as entries:
         entries.append({"target": "prod", "host": "deploy@prod", "status": "deployed"})

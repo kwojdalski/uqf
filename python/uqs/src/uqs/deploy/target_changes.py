@@ -349,7 +349,10 @@ def revert(root: Path, ref: str | None, command: str, **kw) -> Result:
             key = target_file.key_of(t["table"])
             now = target_file.lookup(data, key)
             after = target_file.lookup(tomllib.loads(t["after"]), key) if t["after"] else None
-            if now != after:
+            # the text too: a later hand edit that changed no value (a comment) is a change
+            # the restore would overwrite (hunt1220 configedit #5)
+            written = target_file.block_text(text, key) if t["after"] else None
+            if now != after or (written or "").rstrip() != (t["after"] or "").rstrip():
                 raise _refuse(
                     f"{t['table']} has changed since change {number} - revert the later "
                     "changes first, or set it by hand"
