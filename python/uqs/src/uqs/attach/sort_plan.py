@@ -171,16 +171,10 @@ class Change:
         }
 
 
-def remote_host(r: Reader, att: Attachment, obs: Observation, host: Host) -> str:
-    """The machine `r`'s sort.csv is on when it is not this one, else "". The reader's
-    own machine, not the stack's: a sort process can run on a second host (#2907).
-    shortcut: one listed at the stack's host, or at its tickerplant's, is taken to be on
-    the stack's machine; judge every name by address if a stack spells one machine twice."""
-    at = r.proc.endpoint.host
-    tp = obs.tickerplant.endpoint.host if obs.tickerplant else att.stack.host
-    if any(host.known_same(at, n) for n in (att.stack.host, tp)):
-        at = att.stack.host
-    return "" if host.is_local(at) else at
+def remote_host(r: Reader, att: Attachment, host: Host) -> str:
+    """The machine `r`'s sort.csv is on when it is not this one, else "": the host its reader
+    is asked at, not the stack's - a sort process can run on a second host (#2907)."""
+    return host.elsewhere(r.proc.endpoint.host, att.stack.host)
 
 
 def _file_problem(path: str, remote: str, facts: Facts, root: Path | None) -> str:
@@ -275,7 +269,7 @@ def assess(
     managed = {s.name for s in valid}
     changes: list[Change] = []
     # one file per machine and path: the same path on two machines is two files (ATTACH-15)
-    where = {r.procname: remote_host(r, att, obs, facts.host) for r in usable}
+    where = {r.procname: remote_host(r, att, facts.host) for r in usable}
     for remote, path in sorted({(where[r.procname], r.path) for r in usable}):
         group = [r for r in usable if (where[r.procname], r.path) == (remote, path)]
         problem = _file_problem(path, remote, facts, root)

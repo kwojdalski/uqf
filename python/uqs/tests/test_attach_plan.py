@@ -221,12 +221,15 @@ def test_a_discovery_host_other_than_the_stack_host_is_refused_not_ignored(bundl
 
 def test_discovery_is_asked_at_the_address_the_attachment_records(bundle):
     fake = _Recording(6000)
+    for p in fake.procs.values():
+        p["host"] = "uat-tp.internal"
+    fake.refresh_discovery()
     att = attachment(bundle, 6000, host="UAT-box.example", discovery="uat-box.example:6001")
     obs, found = topology.observe(att, fake)
     assert not found and obs.tickerplant is not None
     assert fake.hosts[0] == ("discovery", "uat-box.example"), "the host --discovery gave"
     # #1651: every process at the host discovery lists for it, not --host
-    assert {h for _, h in fake.hosts[1:]} == {"testhost"}, "processes: as discovery lists them"
+    assert {h for _, h in fake.hosts[1:]} == {"uat-tp.internal"}, "processes: as listed"
 
 
 def test_a_process_listed_on_loopback_is_asked_at_the_stacks_host(bundle):
@@ -759,6 +762,20 @@ def test_a_schema_file_of_a_tickerplant_on_another_host_cannot_be_persisted_to(b
     schema.write_text("x\n")
     fake = FakeStack(6000, schema_file=str(schema))
     fake.named("stp1")["host"] = "hostb.example.com"
+    fake.refresh_discovery()
+    p = plan.build(attachment(bundle, runtime_only=False), ListedHosts(fake), ROOT)
+    (refused,) = [f for f in p.findings if f.code == "PERSIST_UNAVAILABLE"]
+    assert "the schema file is on hostb.example.com; this machine cannot edit it" in refused.message
+
+
+def test_a_tickerplant_beside_a_consumer_on_another_host_is_still_another_host(bundle, tmp_path):
+    """The common two-host layout: stp1 and rdb1 on hostb, the stack's host here. Sharing a
+    host with a consumer says nothing of being on this machine."""
+    schema = tmp_path / "database.q"
+    schema.write_text("x\n")
+    fake = FakeStack(6000, schema_file=str(schema))
+    for proc in ("stp1", "rdb1"):
+        fake.named(proc)["host"] = "hostb.example.com"
     fake.refresh_discovery()
     p = plan.build(attachment(bundle, runtime_only=False), ListedHosts(fake), ROOT)
     (refused,) = [f for f in p.findings if f.code == "PERSIST_UNAVAILABLE"]

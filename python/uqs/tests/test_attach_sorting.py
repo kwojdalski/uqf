@@ -326,6 +326,20 @@ def test_a_sort_process_on_a_second_host_is_asked_reloaded_and_verified_there(wo
     ]
 
 
+def test_a_sort_process_beside_the_tickerplant_on_another_host_leaves_the_local_file_local(world):
+    """sort1 and stp1 on hostb, rdb1 and wdb1 here: only sort1's file is another machine's.
+    Judged by the tickerplant's host, the local readers' file read as remote and was refused."""
+    fake, make, state, csv = world
+    for proc in ("sort1", "stp1"):
+        fake.named(proc)["host"] = "hostb.example.com"
+    fake.refresh_discovery()
+    p = plan.build(make(), ListedHosts(fake), ROOT)
+    by = {tuple(r.procname for r in c.readers): c for c in p.sort_changes}
+    assert by[("rdb1", "wdb1")].status == "add", "this machine's file is planned as an edit"
+    assert by[("sort1",)].status == "unchecked"
+    assert any(f"{csv} is on hostb.example.com" in f.message for f in p.findings)
+
+
 def test_a_file_on_another_machine_cannot_be_written(world):
     fake, make, state, csv = world
     att = make()

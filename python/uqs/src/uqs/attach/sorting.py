@@ -217,7 +217,7 @@ def checks(
             )
         # A remote reader's sort.csv is on its machine: a file at that path here is
         # another one, and reading it would verify the wrong file (ATTACH-15).
-        for path in sorted({r.path for r in rs if r.path and not remote_host(r, att, obs, host)}):
+        for path in sorted({r.path for r in rs if r.path and not remote_host(r, att, host)}):
             if not Path(path).is_file():
                 continue
             try:

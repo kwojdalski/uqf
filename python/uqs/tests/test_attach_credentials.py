@@ -199,8 +199,8 @@ def test_a_refused_credential_after_the_start_stops_the_publisher(
 def test_verify_reports_each_direction_on_its_own(bundle, tmp_path):
     fake, att, pub = FakeStack(6000), _att(bundle), Publisher()
     assert _run(att, fake, tmp_path, pub).ok
-    # the tickerplant at the address discovery lists for it (FakeStack: testhost)
-    fake.publisher_cannot["testhost:6000"] = "access"
+    # the tickerplant at the address discovery lists for it: loopback, so the stack host
+    fake.publisher_cannot["uat-box.example:6000"] = "access"
     r = verify.verify(att, fake, tmp_path, ROOT, LISTENING)
     by = {c.name: c for c in r.checks}
     out = by["pb_ledger1 reaches the stack with its own credential"]
