@@ -61,6 +61,12 @@
     .qunit.assertTrue[all raze null u`price`ref_time`ref_mid`markout_bps;"with no price, reference or markout"];
     .qunit.assertEquals[.qpipe.transform.wide_markout.markouts[0#i`crypto_book;i`books_context];.qpipe.transform.wide_markout.empty[];"no book in the window, no row"]};
 
+.qt.qpipe.job.wide_markout_backfill.test_a_book_with_no_venue_makes_no_series:{[t]
+    i:.qpipe.transform.wide_markout.example_inputs[];
+    b:update venue:` from i`crypto_book where i=0;
+    r:.qpipe.transform.wide_markout.markouts[b;i`books_context];
+    .qunit.assertFalse[any null r`venue;"no phantom series of unpriced fills for a venue-less book"]};
+
 .qt.qpipe.job.wide_markout_backfill.test_a_book_with_no_level_zero_ask_is_one_sided:{[t]
     bk:.qt.qpipe.job.wide_markout_backfill.book;
     w:bk[2026.09.22D10:00:00;100.0;100.2 100.3],bk[2026.09.22D10:00:01;100.0;0#0f];
