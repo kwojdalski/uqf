@@ -35,8 +35,10 @@ ADOPTED = "adopted"
 
 
 def log_path(root: Path) -> Path:
-    """deploy_targets.log.jsonl, beside the file wherever it is."""
-    path = targets.declaration_path(root)
+    """deploy_targets.log.jsonl, beside the REAL file (state.real), as its lock is (#3251):
+    worktrees whose file is a symlink to one shared file share its log and its intent, not one
+    each - else each reads the other's changes as "edited outside uqs"."""
+    path = state.real(targets.declaration_path(root))
     return path.with_name(f"{path.stem}.log.jsonl")
 
 

@@ -233,3 +233,26 @@
     .qetl.io.finish m;
     .qunit.assertEquals[.qt.qetl.io.writes.syms[root;2026.01.03;`quotes];`BBB`CCC;"and with no sym loaded at all"];
     .qunit.assertEquals[`sym in key `.;0b;"a process that had none has none after"]};
+
+/ --- an append to a date a finish has sorted, with a string column ----------------------------------------------
+
+/ PeachQ's xasc rewrites a nested column it sorts (87h -> 77h) and its splayed upsert onto that is 'nyi: a write into a finished
+/ date of a table with a string column rewrites the date instead there
+.qt.qetl.io.writes.test_an_append_to_a_finished_date_with_a_string_column:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qetl.io.write[m;`strtab;([] time:2026.01.02D10:00:00 2026.01.02D11:00:00; id:2 1; note:("ab";"c"))];
+    .qetl.io.finish m;
+    .qetl.io.write[m;`strtab;([] time:enlist 2026.01.02D12:00:00; id:enlist 4; note:enlist "xy")];
+    .qunit.assertEquals[(.qt.qetl.io.writes.part[root;2026.01.02;`strtab])`id;2 1 4;"the appended row is there, beside the sorted ones"];
+    .qunit.assertEquals[raze (.qt.qetl.io.writes.part[root;2026.01.02;`strtab])`note;"abcxy";"with its string"]};
+
+/ the finish's sort leaves a compressed partition as it was compressed: its columns are not decompressed
+.qt.qetl.io.writes.test_a_finish_keeps_a_compressed_partition_compressed:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qetl.io.write[m;`cmptab;([] time:2026.01.02D11:00:00 2026.01.02D10:00:00; px:2 1f)];
+    base:.qetl.io.part_path[root;2026.01.02;`cmptab];
+    {[f] v:get f; hdel f; (f;17;2;6) set v} each hsym each `$base,/:("/time";"/px");
+    .qetl.io.finish m;
+    .qunit.assertEquals[{0<count -21!hsym `$x} each base,/:("/time";"/px");11b;"both columns are still compressed after the sort"]};

@@ -252,6 +252,12 @@ def test_query_json_asks_q_to_carry_its_integral_infinities(monkeypatch):
     assert routed.startswith(".gw.syncexecj[") and qjson.CARRY_INFINITIES in routed, (
         "routed, the gateway's deferred reply skips a wrapper: it goes in the join"
     )
+    sent.clear()
+    typed = '.gw.syncexec["select from t";`rdb`hdb]'
+    _doc(["query", "--port", "6002", "--no-gateway", typed])
+    assert sent == [stack_gateway.deferred(typed, carry=True)], (
+        "a typed .gw.syncexec defers its reply too: the carry goes in its join"
+    )
 
 
 def test_query_prints_the_result_as_data(monkeypatch):

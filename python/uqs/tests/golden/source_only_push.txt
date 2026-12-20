@@ -172,8 +172,7 @@ fi
 set -euo pipefail
 mkdir -p /opt/uqf
 err=$(mkdir /opt/uqf/deploy.lock 2>&1) || { if [ -d /opt/uqf/deploy.lock ]; then echo held >&2; exit 3; fi; echo "$err" >&2; exit 1; }
-printf '%s\n' <owner> > /opt/uqf/deploy.lock/owner
-date +%s > /opt/uqf/deploy.lock/heartbeat
+{ printf '%s\n' <owner> > /opt/uqf/deploy.lock/owner && date +%s > /opt/uqf/deploy.lock/heartbeat; } || { rm -f /opt/uqf/deploy.lock/owner /opt/uqf/deploy.lock/heartbeat; rmdir /opt/uqf/deploy.lock; echo 'could not write the lock' >&2; exit 1; }
 
 =====
 [lock]

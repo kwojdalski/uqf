@@ -379,16 +379,17 @@
 .qpipe.source.hdb_wide_book.after:{[] max .qpipe.transform.wide_markout.horizons}
 
 / The books of [from_ts; to_ts), from the HDB; the enumerated symbols are decoded there, so the rows arrive as plain symbols however the handle
-/ carries an enumeration. What runs on the HDB: `query` sends it through .qetl.source.ipc. Each date the window touches is selected by its
-/ date alone - the shape that keeps a partitioned select memory-mapped - and only the window's rows are then indexed out of it.
+/ carries an enumeration. What runs on the HDB: `query` sends it through .qetl.source.ipc_span. Each date the stack's calendar files the window
+/ under (plus a neighbor holding a book in it) is selected by its date alone - the shape that keeps a partitioned select memory-mapped - and
+/ only the window's rows are then indexed out of it.
 / @param from_ts inclusive lower bound
 / @param to_ts exclusive upper bound
+/ @param span the date span the window maps to (.qetl.io.partition_span)
+/ @param prune .qetl.io.hdb_dates
 / @return the books, by time
 / @private
-.qpipe.source.hdb_wide_book.rows:{[from_ts;to_ts]
-    d0:`date$from_ts;
-    / every date the window touches, held or not: a date the HDB lacks selects no row, and listing the partitions would touch them all
-    ds:d0+til 1+(`date$to_ts-1)-d0;
+.qpipe.source.hdb_wide_book.rows:{[from_ts;to_ts;span;prune]
+    ds:prune[`crypto_book;`time;from_ts;to_ts;span];
     e:([] time:`timestamp$(); venue:`symbol$(); sym:`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:());
     one:{[f;t;d]
         b:select time, venue, sym, bid_prices, bid_sizes, ask_prices, ask_sizes from `crypto_book where date=d;
@@ -397,13 +398,13 @@
     `time xasc e,raze one each ds}
 
 / The window's books, and the books around it. One read of [range_from - before[]; range_to + the longest horizon), split at the window's
-/ bounds. `time` is the partition's clock, so the date constraint needs no margin.
+/ bounds. The dates are the stack calendar's (#3550).
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return `crypto_book`books_context!(the window's books; the books around it)
 .qpipe.source.hdb_wide_book.query:{[h;range_from;range_to]
-    r:.qetl.source.ipc[h;.qpipe.source.hdb_wide_book.rows;range_from-.qpipe.source.hdb_wide_book.before[];range_to+.qpipe.source.hdb_wide_book.after[]];
+    r:.qetl.source.ipc_span[h;.qpipe.source.hdb_wide_book.rows;range_from-.qpipe.source.hdb_wide_book.before[];range_to+.qpipe.source.hdb_wide_book.after[]];
     inside:(r[`time]>=range_from)&r[`time]<range_to;
     `crypto_book`books_context!(r where inside;r where not inside)}
 

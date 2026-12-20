@@ -333,6 +333,12 @@ def _problems(record: BlockRecord, name: str, label: str, text: str | None) -> l
     return found
 
 
+def is_gone(record: BlockRecord, att: Attachment, file: File | None = None) -> bool:
+    """True when the file is there and holds no block for the attachment."""
+    text = (file or LocalFile(record.path)).read()
+    return text is not None and block_text.locate(text, record.block or att.name) is None
+
+
 def remove(
     record: BlockRecord,
     att: Attachment,
