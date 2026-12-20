@@ -104,6 +104,17 @@ def test_it_returns_to_the_release_current_replaced_in_the_order_a_push_restarts
     assert remote.ran("rm -rf /opt/uqf/deploy.lock"), "the lock is released"
 
 
+def test_the_target_links_the_shared_configuration_before_it_starts():
+    """A target pushed before shared/config held process_overrides.csv kept a plain copy:
+    it ran without the edits made since, and the next push dropped one made after it."""
+    remote = _server()
+    _roll(remote)
+    shared = "/opt/uqf/shared/config/python/uqs/process_overrides.csv"
+    link = remote.index(f"cd /opt/uqf/releases/{OLD}\n", f"ln -sfn {shared} python/uqs/")
+    start = remote.index(".venv/bin/uqs start --profile fx")
+    assert link < start
+
+
 def test_to_names_another_release():
     remote = _server(previous=None)
     code, result = _roll(remote, to=OLD)
