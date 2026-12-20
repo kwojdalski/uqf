@@ -245,8 +245,20 @@ subscribe_tables:{[nm;sub_tables;replay]
     subproc:first handles;
     .qetl.log.ch.info[`ipc;"subscribing";`job`tables`publisher`replay!(nm;sub_tables;subproc`procname;replay)];
     r:.sub.subscribe[sub_tables;`;0b;replay;subproc];
+    .qtorq.schema.announce subproc;
     .qetl.log.ch.dbg[`ipc;"subscribed";(enlist[`job]!enlist nm),enlist[`result]!enlist r];
     r}
+
+/ Tell the plant, on the handle this job subscribed through, that it takes a schema notice (uqs_live_schema.q does the same for
+/ the processes that load it). A plant with no such function only logs the call on its side.
+/ @param proc the plant's row, as .sub.subscribe takes it
+/ @private
+.qtorq.schema.announce:{[proc] @[{neg[x](`.qtorq.schema.register;::)};proc`w;{[e] ::}]; ::}
+
+/ A live schema change as a job sees it: a live batch is a table that already names its columns, and a job selects what it declared
+/ by name, so there is nothing to widen. Noted, and passed over; also what a logged marker calls while the job reads a day's logs.
+/ @private
+if[not `uqf_schema in key `.; `uqf_schema set {[t;nm;ty] .qetl.log.ch.info[`ipc;"the plant added columns to a table";`table`columns!(t;nm)]; ()}];
 
 / The directory the segmented tickerplant keeps one day's logs in:
 / <root>/<plant procname>_<date> (stplog.q createdld).
@@ -591,6 +603,14 @@ assert_publishable:{[h;pub_tables]
             (", " sv string missing),
             " - rows published onto it are discarded without an error. Add it to ",
             "src/etl/plant_tables.q and restart the stack"];
+    / a plant narrower than what this job will publish: plant_tables.q was edited but the plant has not taken the change, and every
+    / batch would be refused for as long as the job runs. A handle that cannot answer (a stand-in) is skipped.
+    live:@[h;"tables[]!count each cols each tables[]";{()}];
+    if[99h=type live;
+        want:{@[{count cols .qetl.plant.published x};x;{0N}]} each tbls;
+        short:tbls where {[live;t;w] (t in key live) and not null[w] and (live[t]-1)<w}[live]'[tbls;want];
+        if[count short;
+            '"qtorq.assert_publishable: the plant's ",(", " sv string short)," has fewer columns than this job publishes - plant_tables.q was edited and the plant has not taken it. Apply it (uqs table apply --experimental) or restart the stack"]];
     pub_tables}
 
 / Refuse to start when the plant has no table for something this job
@@ -729,7 +749,7 @@ sub_resubscribe:{[row]
     `.qtorq.sub_since set sub_hwm;
     .qetl.job.stream.catching_up[sub_job;1b];
     insts:row`instruments;
-    r:.[{[t;insts;proc] (1b;.sub.subscribe[t;$[((),`)~insts;`;insts];0b;1b;proc])};(t;insts;3#row);{(0b;x)}];
+    r:.[{[t;insts;proc] r:.sub.subscribe[t;$[((),`)~insts;`;insts];0b;1b;proc]; .qtorq.schema.announce proc; (1b;r)};(t;insts;3#row);{(0b;x)}];
     `.qtorq.sub_since set (`symbol$())!`timestamp$();
     .qetl.job.stream.catching_up[sub_job;0b];
     if[not first r;

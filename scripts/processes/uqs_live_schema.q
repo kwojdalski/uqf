@@ -100,10 +100,34 @@ if[(`subscribe in key `.sub) and not `plain_subscribe in key `.qtorq.schema;
             .qtorq.schema.padded[t]:n+0j^.qtorq.schema.padded t]];
     f[t;x]}
 
+/ A publish that keeps sending the OLD shape to a subscriber that did not say it takes a notice: for a table changed today, the
+/ handles that are not capable get the columns the table had before the day's first change - never wrong columns, never an error
+/ in a process that cannot take one. Capable handles get the rows as they are.
+/ @param f the publish it wraps
+/ @param t the table
+/ @param x the rows, a table
+/ @private
+.qtorq.schema.strip_pub:{[f;t;x]
+    if[not (-11h=type t) and t in key .qtorq.schema.base; :f[t;x]];
+    everyone:.stpps.subrequestall t;
+    plain:everyone where not everyone in .qtorq.schema.caps;
+    if[not count plain; :f[t;x]];
+    r:.[{[f;t;x;everyone;plain;base]
+        .stpps.subrequestall[t]:everyone except plain; f[t;x];
+        .stpps.subrequestall[t]:plain; f[t;base#x]};(f;t;x;everyone;plain;.qtorq.schema.base t);{[e] e}];
+    .stpps.subrequestall[t]:everyone;
+    if[10h=type r; 'r];}
+
+/ A closed handle is no longer capable: handle numbers are reused.
+if[`closesub in key `.stpps; .stpps.closesub:{[f;h] .qtorq.schema.caps:.qtorq.schema.caps except h; f h}[.stpps.closesub]];
+
 / Put the padding in front of the plant's upd, once: the first change installs it, so a plant that never changes pays nothing.
 / @private
 .qtorq.schema.wrap_upd:{[]
     if[`pad_upd_on in key `.qtorq.schema; :(::)];
+    `.stpps.pub set .qtorq.schema.strip_pub[.stpps.pub];
+    `.u.pub set .stpps.pub;
+    `.ps.publish set .stpps.pub;
     `.u.upd set .qtorq.schema.pad_upd[.u.upd];
     if[`upd in key `.stp; `.stp.upd set .qtorq.schema.pad_upd[.stp.upd]];
     .qtorq.schema.pad_upd_on:1b}

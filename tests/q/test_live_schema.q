@@ -18,18 +18,28 @@
 
 / Run f[fleet] with a plant (and the subscribers named in `subs`, a dictionary name -> `capable`plain`failing), stopping everything after.
 / `sw` is 1b to turn the experimental switch on. The fleet dictionary has: dir, port, h (a handle to the plant), subs (name -> port).
-.qt.qtorq.live_schema.fleet:{[sw;subs;f]
+.qt.qtorq.live_schema.fleet:{[mode;subs;f]
+    chain:`chain~mode;
+    sw:chain or mode~1b;
     dir:first system"mktemp -d /tmp/live_schema.XXXXXX";
     system"mkdir -p ",dir;
     (hsym `$dir,"/schema.q") 0: .qt.qtorq.live_schema.schema_q;
     port:.qt.support.free_port[];
-    (hsym `$dir,"/process.csv") 0: ("host,port,proctype,procname,U,localtime,g,T,w,load,startwithall,extras,qcmd";"localhost,",(string port),",segmentedtickerplant,stp1,,1,0,,,,1,,q");
+    cport:port+1;
+    (hsym `$dir,"/process.csv") 0: ("host,port,proctype,procname,U,localtime,g,T,w,load,startwithall,extras,qcmd";"localhost,",(string port),",segmentedtickerplant,stp1,,1,0,,,,1,,q";
+        "localhost,",(string cport),",segmentedchainedtickerplant,sctp1,,1,0,,,,1,,q");
     me:first system"id -un";
     pid:.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedtickerplant;`stp1;port;dir;"-schemafile ",dir,"/schema.q";
         `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!($[sw;enlist "1";""];me);
         "lib/torq/code/processes/segmentedtickerplant.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q");
     `.qt.qtorq.live_schema.pids set enlist pid;
     `.qt.qtorq.live_schema.ports set (`symbol$())!`long$();
+    ld:"lib/torq/code/processes/segmentedtickerplant.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q";
+    if[chain;
+        .qt.support.wait_listening[port;100];
+        `.qt.qtorq.live_schema.pids set .qt.qtorq.live_schema.pids,.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedchainedtickerplant;`sctp1;cport;dir;"-parentproctype segmentedtickerplant";
+            `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!(enlist "1";me);ld);
+        .qt.support.wait_listening[cport;100]];
     r:$[.qt.support.wait_listening[port;100];
         [h:hopen `$":localhost:",(string port),":admin:admin";
          sp:(`symbol$())!`long$();
@@ -38,9 +48,11 @@
              .qt.qtorq.live_schema.sub_script[dir;port;n;kind];
              `.qt.qtorq.live_schema.pids set .qt.qtorq.live_schema.pids,.qt.support.spawn_q[dir,"/sub_",(string n),".q";sport;"";dir,"/sub_",(string n),".out"];
              `.qt.qtorq.live_schema.ports set .qt.qtorq.live_schema.ports,enlist[n]!enlist sport;
-             .qt.support.wait_listening[sport;100]}[dir;port]'[key subs;value subs];
+             .qt.support.wait_listening[sport;100]}[dir;$[chain;cport;port]]'[key subs;value subs];
          sp:.qt.qtorq.live_schema.ports;
-         res:.[f;enlist `dir`port`h`subs!(dir;port;h;sp);{(`threw;x)}];
+         ch:$[chain;hopen `$":localhost:",(string cport),":admin:admin";0Ni];
+         res:.[f;enlist `dir`port`h`subs`ch`cport!(dir;port;h;sp;ch;cport);{(`threw;x)}];
+         if[chain;hclose ch];
          hclose h;
          res];
         (`threw;"the plant did not start: ",last system"tail -5 ",dir,"/stp1.out")];
@@ -55,6 +67,7 @@
     lines:enlist "h:hopen `:localhost:",string port;
     if[kind in `capable`failing; lines,:enlist "\\l ",root,"/scripts/processes/uqs_replay_pad.q"];
     lines,:("r:h(`.u.sub;`demo_events;`)";"`demo_events set r 1";"upd:{[t;x] insert[t;x]}");
+    if[kind in `capable`failing; lines,:enlist "upd:.qtorq.replay.wrap[upd]"];
     if[kind=`failing; lines,:enlist "uqf_schema:{[t;n;y] '\"disk full\"}"];
     if[kind in `capable`failing; lines,:enlist "neg[h](`.qtorq.schema.register;::)"];
     (hsym `$dir,"/sub_",(string n),".q") 0: lines}
@@ -190,3 +203,74 @@
         .qunit.assertEquals[count rows;11;"eleven rows: the one before the change and ten after, none lost or duplicated"];
         .qunit.assertEquals[sum null rows`venue;6i;"the old-shape ones (and the one before the change) have the null"];
         .qunit.assertEquals[h".qtorq.schema.padded`demo_events";5j;"five padded rows"]}]};
+
+/ --- phase 4: subscribers -------------------------------------------------------------------------------
+
+.qt.qtorq.live_schema.test_a_plain_subscriber_keeps_the_old_shape_and_a_capable_one_gets_the_new:{[t]
+    .qt.qtorq.live_schema.fleet[1b;`cap`old!`capable`plain;{[fl]
+        h:fl`h;
+        .qt.qtorq.live_schema.await_caps[h;1];
+        h(.qtorq.accept_fn;`demo_events;(enlist `a;enlist 1f));
+        rep:h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        .qunit.assertEquals[asc rep`outcome;asc("applied";"plain: old shape kept");"one told, one left on the old shape"];
+        h(.qtorq.accept_fn;`demo_events;(enlist `b;enlist 2f;enlist `v));
+        h(.qtorq.accept_fn;`demo_events;(enlist `c;enlist 3f));
+        system"sleep 2";
+        cap:hopen `$":localhost:",string fl[`subs]`cap;
+        old:hopen `$":localhost:",string fl[`subs]`old;
+        .qunit.assertEquals[cap"cols demo_events";`time`sym`px`venue;"the capable subscriber's table is wider"];
+        .qunit.assertEquals[cap"exec sym from demo_events";`a`b`c;"and holds every row, once"];
+        .qunit.assertEquals[cap"exec venue from demo_events";(1#`),`v`;"with a null for the row that was short"];
+        .qunit.assertEquals[old"cols demo_events";`time`sym`px;"the plain subscriber's table is the old shape"];
+        .qunit.assertEquals[old"exec sym from demo_events";`a`b`c;"and holds every row, once, with no wrong column"];
+        hclose cap; hclose old}]};
+
+.qt.qtorq.live_schema.test_a_capable_subscriber_that_missed_the_notice_widens_from_the_batch:{[t]
+    .qt.qtorq.live_schema.fleet[1b;enlist[`cap]!enlist `failing;{[fl]
+        h:fl`h;
+        .qt.qtorq.live_schema.await_caps[h;1];
+        rep:h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        .qunit.assertTrue[(first rep`outcome) like "FAILED*";"the notice failed to apply"];
+        h(.qtorq.accept_fn;`demo_events;(enlist `b;enlist 2f;enlist `v));
+        system"sleep 2";
+        cap:hopen `$":localhost:",string fl[`subs]`cap;
+        .qunit.assertEquals[cap"cols demo_events";`time`sym`px`venue;"a wider batch widened the table"];
+        .qunit.assertEquals[cap"exec venue from demo_events";enlist `v;"and the row landed"];
+        hclose cap}]};
+
+.qt.qtorq.live_schema.test_a_chained_plant_applies_the_notice_before_the_first_wider_row_and_forwards_the_old_shape:{[t]
+    .qt.qtorq.live_schema.fleet[`chain;`cap`old!`capable`plain;{[fl]
+        h:fl`h; ch:fl`ch;
+        .qt.qtorq.live_schema.await_caps[h;1];
+        .qt.qtorq.live_schema.await_caps[ch;1];
+        h(.qtorq.accept_fn;`demo_events;(enlist `a;enlist 1f));
+        rep:h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        .qunit.assertEquals[rep`outcome;enlist "applied";"stp1 told its one subscriber, the chained plant"];
+        h(.qtorq.accept_fn;`demo_events;(enlist `b;enlist 2f;enlist `v));
+        h(.qtorq.accept_fn;`demo_events;(enlist `c;enlist 3f));
+        system"sleep 3";
+        .qunit.assertEquals[ch"cols demo_events";`time`sym`px`venue;"the chained plant's table is wider"];
+        .qunit.assertEquals[ch".qtorq.schema.version`demo_events";1j;"and has its own version"];
+        cap:hopen `$":localhost:",string fl[`subs]`cap;
+        old:hopen `$":localhost:",string fl[`subs]`old;
+        .qunit.assertEquals[cap"exec sym from demo_events";`a`b`c;"the subscriber of the chained plant holds every row once"];
+        .qunit.assertEquals[cap"cols demo_events";`time`sym`px`venue;"in the new shape"];
+        .qunit.assertEquals[old"cols demo_events";`time`sym`px;"and the plain one stays old"];
+        .qunit.assertEquals[old"exec sym from demo_events";`a`b`c;"with every row, none lost to the chained plant's error log"];
+        hclose cap; hclose old}]};
+
+/ G10: a log reader that keeps no table (the stream jobs' catch-up, the standalone runner) reads past a marker.
+.qt.qtorq.live_schema.test_a_log_reader_with_no_table_reads_past_the_marker:{[t]
+    keep:uqf_schema;
+    ![`.;();0b;enlist `uqf_schema];
+    p:hsym `$first system"mktemp /tmp/live_schema_log.XXXXXX";
+    p set ();
+    fh:hopen p;
+    {[fh;m] fh enlist m}[fh] each ((`upd;`a;enlist 1);(`uqf_schema;`a;enlist `c;enlist "s");(`upd;`a;enlist 2));
+    hclose fh;
+    `.qt.qtorq.live_schema.seen set 0;
+    n:.qetl.tick.replay[p;{[t;x] `.qt.qtorq.live_schema.seen set 1+.qt.qtorq.live_schema.seen}];
+    system"rm -f ",1_string p;
+    gone:not `uqf_schema in key `.;
+    `uqf_schema set keep;
+    .qunit.assertEquals[(n;.qt.qtorq.live_schema.seen;gone);(3;2;1b);"three messages, two of them rows, and the stand-in marker is not left behind"]};

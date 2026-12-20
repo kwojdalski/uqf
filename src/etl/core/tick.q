@@ -409,12 +409,17 @@
         .qetl.log.ch.warn[`storage;"replaying only the whole messages of a torn log";
             `path`messages`valid_bytes`log_bytes!(path;n;last cnt;hcount path)]];
     saved:$[`upd in key `.; enlist get `upd; ()];
+    / a live schema change writes `(`uqf_schema;table;columns;types)` into the log: a reader that keeps no table of its own has
+    / nothing to widen, so it passes the marker over - unless it defined `uqf_schema` itself (the replaying processes do)
+    own:`uqf_schema in key `.;
+    if[not own; `uqf_schema set {[t;nm;ty] ()}];
     `upd set handler;
     / Restore the previous root upd whether the replay finished or threw:
     / leaving a replay handler installed would send live traffic into
     / recovery code, which is worse than the failure that caused it.
     r:.[{[n;path] -11!(n;path); 1b}; (n;path); {[e] e}];
     $[count saved; `upd set first saved; ![`.;();0b;enlist `upd]];  / not a query: deletes a global
+    if[not own; ![`.;();0b;enlist `uqf_schema]];  / not a query: deletes a global
     if[not 1b~r; '"replay: ",$[10h=type r; r; .Q.s1 r]];
     n}
 

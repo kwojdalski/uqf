@@ -72,12 +72,27 @@
 
 uqf_schema:.qtorq.replay.marker
 
-/ An upd that pads before it applies.
+/ A message brought to the table's width. A SHORT one is padded (pad). A WIDER live batch - a table, so its columns have names - from
+/ a plant that changed the table before this process heard of it (a notice missed, a reconnect) widens the table first, when the
+/ batch's first columns are the table's columns: the extra columns' types are read off the batch, never guessed. Anything else
+/ (a wider list of unnamed columns, other first columns) is left to fail as it always did.
+/ @param t the table
+/ @param x a table (a live batch) or a list of columns (a logged message)
+/ @return x, ready for insert
+.qtorq.replay.fit:{[t;x]
+    nm:cols value t;
+    if[98h=type x;
+        if[(count nm)<count cols x;
+            if[nm~(count nm)#cols x; .qtorq.replay.marker[t;(count nm)_cols x;(count nm)_exec t from meta x]]];
+        :x];
+    .qtorq.replay.pad[t;x]}
+
+/ An upd that fits the message to the table before it applies.
 / @param f the upd it wraps, a function of (table; rows)
 / @param t the table
 / @param x the rows as logged or published
 / @return what f returns
-.qtorq.replay.wrap:{[f;t;x] f[t;$[t in tables[];.qtorq.replay.pad[t;x];x]]}
+.qtorq.replay.wrap:{[f;t;x] f[t;$[t in tables[];.qtorq.replay.fit[t;x];x]]}
 
 / Wire it into a process: only the three that replay a plant's log have anything to do.
 / @private

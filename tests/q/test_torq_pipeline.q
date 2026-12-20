@@ -722,3 +722,12 @@
     p5:(at;.qtorq.roll5[-0D07;r;now] each at;now;r);
     .qunit.assertEquals[.qtorq.plant_roll ask[2026.03.08D21:00:00.300;p6];2026.03.08D21:00:00;"TorQ 6: the roll ran at 21:00 UTC, the rules' roll"];
     .qunit.assertEquals[.qtorq.plant_roll ask[2026.03.08D22:00:00.300;p5];2026.03.08D22:00:00;"TorQ 5: the roll ran at 22:00 UTC"]};
+
+/ A plant that answers the width question: demo_wide has two columns on it (time, sym) where the declaration publishes more.
+.qt.qtorq.pipeline.test_a_plant_narrower_than_the_job_publishes_is_refused_naming_the_apply:{[t]
+    h:{[q] $[q~"tables[]"; enlist `demo_wide; q like "*count each cols*"; enlist[`demo_wide]!enlist 2; '"unexpected"]};
+    pub:.qetl.plant.published;
+    `.qetl.plant.published set {[t] ([] time:`timestamp$(); sym:`symbol$(); px:`float$())};
+    r:.[.qtorq.assert_publishable;(h;`demo_wide);{x}];
+    `.qetl.plant.published set pub;
+    .qunit.assertTrue[r like "*has fewer columns than this job publishes*";"refused, naming the apply"]};
