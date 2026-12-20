@@ -116,3 +116,14 @@ def test_a_crontab_line_carries_what_located_its_entry():
                           datetime(2026, 12, 1, tzinfo=UTC), env)  # fmt: skip
     words = shlex.split(crontab.entry_lines(e, ctx)[-1].split(None, 5)[5])
     assert words[3:6] == ["UQS_CRON_ENTRY=c1", "UQS_DATA_ROOT=/srv/my data", "/r/uqs"]
+
+
+def test_a_replay_refusal_s_remedy_names_the_runtime(monkeypatch):
+    """runtimes#7: a hand-written "`uqs status`" pointed at the default runtime's fleet."""
+    from uqs.paths import UqsError
+    from uqs.stack import replay
+
+    monkeypatch.setenv(RUNTIME_ENV, "fx")
+    monkeypatch.setattr(replay, "running_plants", lambda timeout=None: [])
+    with pytest.raises(UqsError, match="`uqs --runtime fx status` shows the fleet"):
+        replay.resolve_plant("nosuch")
