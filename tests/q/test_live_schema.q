@@ -371,3 +371,12 @@
         .qunit.assertEquals[h"cols demo_events";`time`sym`px;"nothing changed"];
         h(`.qtorq.schema.add_column_declared;`demo_events;enlist `venue;"s";();0Np);
         .qunit.assertEquals[h"cols demo_events";`time`sym`px`venue;"a null deadline goes through"]}]};
+
+/ A logging mode a change has not been tested in is refused.
+.qt.qtorq.live_schema.test_an_untested_logging_mode_is_refused:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        h".stplg.multilog:`mystery";
+        r:.[{x y};(h;(`.qtorq.schema.add_column_declared;`demo_events;enlist `venue;"s";();0));{x}];
+        .qunit.assertTrue[r like "*logs in mode mystery which a live change has not been tested in*";"refused"];
+        .qunit.assertEquals[h"cols demo_events";`time`sym`px;"nothing changed"]}]};

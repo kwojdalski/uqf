@@ -48,6 +48,11 @@ if[(`subscribe in key `.sub) and not `plain_subscribe in key `.qtorq.schema;
 / What the plant must not change live.
 .qtorq.schema.refused_tables:`kafka_message`kafka_dead_letter
 
+/ The stp1 logging modes a change has been tested in (tests/q/test_live_schema_interrupt.q): the marker lands in the log the table's rows go
+/ to and a replay of the day reads it back in order. Any other mode is refused. (A chained plant's own logging, create or parent or none, is
+/ tested too, and needs no check: the change is applied there by the notice.)
+.qtorq.schema.tested_modes:`tabperiod`tabular`singular`periodic`custom
+
 / The change counter per table, the columns the table had before the day's first change, and the widths (without `time`) of
 / the messages an old publisher may still send. All empty until a change.
 .qtorq.schema.version:(`symbol$())!`long$()
@@ -115,6 +120,9 @@ if[`closesub in key `.stpps;
     nm:(),nm; ty:(),ty;
     if[not (count nm)=count ty; :"qtorq.schema: ",string[count nm]," columns but ",string[count ty]," types"];
     if[not t in .stpps.t; :"qtorq.schema: ",string[t]," is not a table this plant publishes"];
+    mode:@[value;`.stplg.multilog;`];
+    if[(.qtorq.schema.proctype=`segmentedtickerplant) and not mode in .qtorq.schema.tested_modes;
+        :"qtorq.schema: the plant logs in mode ",(string mode)," which a live change has not been tested in - restart the stack instead"];
     if[t in .qtorq.schema.refused_tables; :"qtorq.schema: ",string[t]," is refused: changing it would stall every feed that shares it - restart the stack instead"];
     if[t in .qtorq.schema.declared_last[]; :"qtorq.schema: ",string[t]," carries row-number or condition columns that must stay last - restart the stack instead"];
     if[99h=type value t; :"qtorq.schema: ",string[t]," is keyed - restart the stack instead"];

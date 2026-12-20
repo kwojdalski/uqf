@@ -21,14 +21,20 @@
 / The world: directory, ports, pids, what has been acknowledged. Global because the steps are separate lambdas.
 .qt.qtorq.live_interrupt.w:()!()
 
+/ Extra switches for stp1 (a logging mode), set by a test before it builds the world.
+.qt.qtorq.live_interrupt.stpx:""
+.qt.qtorq.live_interrupt.sctpx:""
+.qt.qtorq.live_interrupt.rdbx:""
+
 .qt.qtorq.live_interrupt.env:{[]
     `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS`KDBSERVCONFIG`KDBWDB!(enlist "1";"admin";(first system"pwd"),"/scripts/torqconfig";(.qt.qtorq.live_interrupt.w`dir),"/wdbhdb")}
 
 / Start (or restart) a process of the world; its pid is kept.
 .qt.qtorq.live_interrupt.start:{[nm]
     w:.qt.qtorq.live_interrupt.w;
-    spec:$[nm=`stp1; (`segmentedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-schemafile ",w[`dir],"/schema.q");
-        nm=`sctp1; (`segmentedchainedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-parentproctype segmentedtickerplant");
+    spec:$[nm=`stp1; (`segmentedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-schemafile ",w[`dir],"/schema.q ",w`stpx);
+        nm=`sctp1; (`segmentedchainedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-parentproctype segmentedtickerplant ",w`sctpx);
+        nm=`rdb1; (`rdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q";w`rdbx);
         nm=`wdb1; (`wdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/wdb.q";"");
         (`rdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q";"")];
     port:w[`ports] nm;
@@ -61,7 +67,7 @@
         "localhost,",(string p+2),",rdb,rdb1,,1,0,,,,1,,q";
         "localhost,",(string p+3),",wdb,wdb1,,1,0,,,,1,,q");
     system"mkdir -p ",dir,"/hdb ",dir,"/wdbhdb";
-    `.qt.qtorq.live_interrupt.w set `dir`ports`pids`acked!(dir;ports;(`symbol$())!`long$();());
+    `.qt.qtorq.live_interrupt.w set `dir`ports`pids`acked`stpx`sctpx`rdbx!(dir;ports;(`symbol$())!`long$();();.qt.qtorq.live_interrupt.stpx;.qt.qtorq.live_interrupt.sctpx;.qt.qtorq.live_interrupt.rdbx);
     .qt.qtorq.live_interrupt.start`stp1;
     if[chain~1b; .qt.qtorq.live_interrupt.start`sctp1];
     $[`wdb~chain; .qt.qtorq.live_interrupt.start`wdb1; .qt.qtorq.live_interrupt.start`rdb1];
@@ -147,8 +153,9 @@
     `.qt.qtorq.live_interrupt.msgs set ();
     `uqf_schema set {[t;n;y] ()};
     root:hsym `$(.qt.qtorq.live_interrupt.w`dir),"/tplogs";
-    files:asc (raze {[d] ` sv'd,/:key d}each ` sv'root,/:key root) where (string raze {[d] ` sv'd,/:key d}each ` sv'root,/:key root) like "*_demo_events2*";
-    {.qetl.tick.replay[x;{[t;x] `.qt.qtorq.live_interrupt.msgs set .qt.qtorq.live_interrupt.msgs,enlist x}]} each files;
+    everyfile:raze {[d] ` sv'd,/:key d}each ` sv'root,/:key root;
+    files:asc everyfile where not ((string everyfile) like "*stpmeta*") | (string everyfile) like "*errorlog*";
+    {.qetl.tick.replay[x;{[t;x] if[t=`demo_events; `.qt.qtorq.live_interrupt.msgs set .qt.qtorq.live_interrupt.msgs,enlist x]}]} each files;
     m:.qt.qtorq.live_interrupt.msgs;
     `sym xasc flip `sym`px`venue!(raze m[;1];raze m[;2];raze {$[3<count x;x 3;(count x 1)#`]} each m)}
 
@@ -211,3 +218,83 @@
     .qunit.assertEquals[(first first r 2;last first r 2);(`time`sym`px`venue;2 2 2 2);"widened: every column has the saved rows, the new one typed nulls"];
     .qunit.assertEquals[(first first r 3;last first r 3);(`time`sym`px`venue;3 3 3 3);"and the next save appended the new row to the wider piece"];
     .qunit.assertEquals[r 4;enlist `acked;"the wdb answered its notice"]};
+
+/ --- stp1's logging modes (#3675) ---------------------------------------------------------------------------------------
+
+/ The change in each logging mode: the marker lands in the log the table's rows go to, and an rdb restarted afterwards - which replays the
+/ day's log and nothing else - equals the rows acknowledged, once each, in the new shape.
+.qt.qtorq.live_interrupt.mode_run:{[x]
+    `.qt.qtorq.live_interrupt.stpx set x;
+    r:.qt.qtorq.live_interrupt.world[0b;{[u]
+        system"sleep 2";
+        .qt.qtorq.live_interrupt.pub[`a`b;1 2f;`];
+        .qt.qtorq.live_interrupt.pub[enlist `c;enlist 3f;`];
+        system"sleep 2";
+        .qt.qtorq.live_interrupt.change[`;`];
+        .qt.qtorq.live_interrupt.pub[`d`e;4 5f;`v];
+        .qt.qtorq.live_interrupt.pub[enlist `f;enlist 6f;`];
+        want:.qt.qtorq.live_interrupt.expected[];
+        live:.qt.qtorq.live_interrupt.await[`rdb1;"count demo_events";count want;30];
+        .qt.qtorq.live_interrupt.kill`rdb1;
+        .qt.qtorq.live_interrupt.start`rdb1;
+        .qt.qtorq.live_interrupt.await[`rdb1;"count demo_events";count want;30];
+        (live;.qt.qtorq.live_interrupt.held`rdb1;want;.qt.qtorq.live_interrupt.logged[];.qt.qtorq.live_interrupt.ask[`stp1;".stplg.multilog"])}];
+    `.qt.qtorq.live_interrupt.stpx set "";
+    r}
+
+.qt.qtorq.live_interrupt.check_mode:{[x;what]
+    r:.qt.qtorq.live_interrupt.mode_run x;
+    .qunit.assertEquals[r 4;`$what;"the plant really ran in that logging mode"];
+    .qunit.assertEquals[r 0;count r 2;"live: every acknowledged row reached the rdb in ",what];
+    .qunit.assertEquals[r 1;r 2;"a restarted rdb replays the log to exactly the live rows in ",what];
+    .qunit.assertEquals[r 3;r 2;"and the table's log holds every row once"]};
+
+.qt.qtorq.live_interrupt.test_logging_mode_tabular:{[t] .qt.qtorq.live_interrupt.check_mode["-.stplg.multilog tabular";"tabular"]};
+.qt.qtorq.live_interrupt.test_logging_mode_singular:{[t] .qt.qtorq.live_interrupt.check_mode["-.stplg.multilog singular";"singular"]};
+.qt.qtorq.live_interrupt.test_logging_mode_periodic:{[t] .qt.qtorq.live_interrupt.check_mode["-.stplg.multilog periodic";"periodic"]};
+.qt.qtorq.live_interrupt.test_logging_mode_custom_mixing_modes:{[t]
+    d:first system"mktemp -d /tmp/live_csv.XXXXXX";
+    f:d,"/stpcustom.csv";
+    (hsym `$f) 0: ("table,mode";"demo_events,tabular";"demo_other,periodic";"kafka_message,tabperiod");
+    .qt.qtorq.live_interrupt.check_mode["-.stplg.multilog custom -.stplg.customcsv :",f;"custom"];
+    system"rm -rf ",d};
+
+/ --- sctp1's logging modes (#3675): an rdb that subscribes to the chained plant ---------------------------------------------
+
+.qt.qtorq.live_interrupt.sctp_run:{[mode]
+    `.qt.qtorq.live_interrupt.sctpx set "-.sctp.loggingmode ",mode;
+    `.qt.qtorq.live_interrupt.rdbx set "-.rdb.tickerplanttypes segmentedchainedtickerplant";
+    r:.qt.qtorq.live_interrupt.world[1b;{[u]
+        system"sleep 3";
+        .qt.qtorq.live_interrupt.pub[`a`b;1 2f;`];
+        .qt.qtorq.live_interrupt.pub[enlist `c;enlist 3f;`];
+        system"sleep 3";
+        .qt.qtorq.live_interrupt.change[`;`];
+        .qt.qtorq.live_interrupt.pub[`d`e;4 5f;`v];
+        .qt.qtorq.live_interrupt.pub[enlist `f;enlist 6f;`];
+        want:.qt.qtorq.live_interrupt.expected[];
+        live:.qt.qtorq.live_interrupt.await[`rdb1;"count demo_events";count want;30];
+        cols_live:.qt.qtorq.live_interrupt.ask[`rdb1;"cols demo_events"];
+        .qt.qtorq.live_interrupt.kill`rdb1;
+        .qt.qtorq.live_interrupt.start`rdb1;
+        .qt.qtorq.live_interrupt.await[`rdb1;"count demo_events";count want;30];
+        (live;.qt.qtorq.live_interrupt.held`rdb1;want;cols_live)}];
+    `.qt.qtorq.live_interrupt.sctpx set "";
+    `.qt.qtorq.live_interrupt.rdbx set "";
+    r}
+
+.qt.qtorq.live_interrupt.check_sctp:{[mode]
+    r:.qt.qtorq.live_interrupt.sctp_run mode;
+    .qunit.assertEquals[r 0;count r 2;"live: every acknowledged row reached an rdb behind sctp1 (loggingmode ",mode,")"];
+    .qunit.assertEquals[r 3;`time`sym`px`venue;"in the new shape"];
+    r}
+
+.qt.qtorq.live_interrupt.test_sctp1_logging_create:{[t]
+    r:.qt.qtorq.live_interrupt.check_sctp"create";
+    .qunit.assertEquals[r 1;r 2;"sctp1 writes the marker into its own log: a restarted rdb replays it to exactly the live rows"]};
+.qt.qtorq.live_interrupt.test_sctp1_logging_parent:{[t]
+    r:.qt.qtorq.live_interrupt.check_sctp"parent";
+    .qunit.assertEquals[r 1;r 2;"sctp1 hands the plant's logs on: a restarted rdb replays them to exactly the live rows"]};
+.qt.qtorq.live_interrupt.test_sctp1_logging_none:{[t]
+    r:.qt.qtorq.live_interrupt.check_sctp"none";
+    .qunit.assertEquals[count r 1;0;"sctp1 keeps no log: a restarted rdb behind it has nothing to replay (as without a change)"]};
