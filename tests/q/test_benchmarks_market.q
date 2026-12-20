@@ -275,3 +275,19 @@
     m:enlist[`trades]!enlist tape;
     .qt.support.assertApprox[.qf.exec.bench_session_vwap[judged;m;::];enlist 1.175;1e-12;"hindsight: (1.1e6+3.6e6)/4e6"];
     .qt.support.assertApprox[.qf.exec.bench_session_vwap[judged;m;enlist[`causal]!enlist 1b];enlist 1.175;1e-12;"causal: the same"]};
+
+/ hunt 1220 execbench #7: a correction print (negative size) is no trade for the benchmarks that read a print's price, as the VWAPs have it.
+/ tape: 1.1 at second 5, a correction at 1.2 at second 9; a trade at second 10 reads 1.1, not the correction's price
+.qt.qf.exec.benchmarks_market.test_a_correction_print_is_no_trade_for_prev_trade_fixing_or_next_open:{[t]
+    judged:.qt.qf.exec.benchmarks.trade[10;1.1;1e6;1];
+    m:enlist[`trades]!enlist .qt.qf.exec.benchmarks.tape[5 9;1.1 1.2;1e6 -1e6];
+    .qunit.assertEquals[.qf.exec.bench_prev_trade[judged;m;::];enlist 1.1;"prev_trade skips the correction"];
+    .qunit.assertEquals[.qf.exec.bench_fixing[judged;m;`fixing`source!(0D10:00:09.5;`trade)];enlist 1.1;"and so does a fixing read off trades"];
+    / next day: a correction at 1.3 opens the session at 00:00:10, the first trade is 1.1 at 00:00:30
+    nxt:([] time:2026.09.18D00:00:10 2026.09.18D00:00:30; sym:`EURUSD; venue:`a; price:1.3 1.1; size:-1e6 1e6; side:1);
+    .qunit.assertEquals[.qf.exec.bench_next_open[judged;enlist[`trades]!enlist nxt;::];enlist 1.1;"and the next open"]};
+
+/ hunt 1220 execbench #1: an infinite mid is no more a mid than a zero one.
+.qt.qf.exec.benchmarks_market.test_an_infinite_mid_is_no_mid_at_trade:{[t]
+    judged:.qt.qf.exec.benchmarks.trade[1;1.2;1e6;1];
+    .qunit.assertTrue[all null .qf.exec.bench_mid_at_trade[judged;enlist[`book]!enlist .qt.qf.exec.benchmarks.book[enlist 0;enlist 0w];::];"null, not 0w"]};
