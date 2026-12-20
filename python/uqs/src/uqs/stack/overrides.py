@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from uqs import portexpr, state
@@ -64,6 +65,59 @@ def effective(paths: UqsPaths) -> dict[str, dict[str, str]]:
     overrides = read_file(paths.repo_root / BUNDLE_FILE)
     for procname, fields in read_file(paths.overrides_path).items():
         overrides.setdefault(procname, {}).update(fields)
+    return overrides
+
+
+#: The (process, field) pairs a `config set`/`unset` in this context is replacing (`repairing`).
+_REPAIRING: ContextVar[frozenset[tuple[str, str]]] = ContextVar("repairing", default=frozenset())
+
+
+@contextmanager
+def repairing(pairs: Iterable[tuple[str, str]]) -> Iterator[None]:
+    """`checked` passes over these rows while the block runs: the command replacing or
+    removing a refused row must not be refused by it (rev r6f #1)."""
+    token = _REPAIRING.set(frozenset(pairs))
+    try:
+        yield
+    finally:
+        _REPAIRING.reset(token)
+
+
+def checked(paths: UqsPaths, overrides: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
+    """`overrides` (`effective`'s), each row refused by the file it came from if torq.sh's
+    eval would run it (#1041), its field is no process.csv column (#1191), or `config set`
+    refuses its value - naming the command that clears it - but for the rows `repairing`
+    names."""
+    from uqs.stack.carriable import refuse_override_on_disk
+    from uqs.stack.site_fields import refuse_unknown_field
+
+    host = read_file(Path(paths.overrides_path))
+    for key, fields in overrides.items():
+        name = fields.get("procname", key)
+        for field, value in fields.items():
+            if {(key, field), (name, field)} & _REPAIRING.get():
+                continue
+            try:
+                refuse_unknown_field(field, f"it sets {key}.{field}")
+                refuse_override_on_disk(key, field, value or "")
+            except UqsError as exc:
+                if field in host.get(key, {}):
+                    source, fix = (
+                        paths.overrides_path,
+                        (
+                            f"`uqs config unset {name} {field}` takes the row out, or "
+                            f"`uqs config set {name} {field}=VALUE` replaces it"
+                        ),
+                    )
+                else:
+                    source, fix = (
+                        paths.repo_root / BUNDLE_FILE,
+                        (
+                            f"`uqs config set {name} {field}=VALUE` overrides it on this host; "
+                            "fix and reinstall the bundle that set it"
+                        ),
+                    )
+                raise UqsError(f"{source}: {exc} - {fix}") from None
     return overrides
 
 

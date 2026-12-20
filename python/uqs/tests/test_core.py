@@ -597,8 +597,8 @@ def test_two_config_sets_of_one_port_cannot_both_pass(fake_paths: UqsPaths, monk
     free port both passed it and both wrote."""
     real = stack_procs.effective_process_rows
 
-    def slow(paths):
-        rows = real(paths)
+    def slow(paths, **kw):
+        rows = real(paths, **kw)
         time.sleep(0.2)  # the other set checks now, if nothing holds it off
         return rows
 
@@ -672,6 +672,31 @@ def test_unset_names_a_field_a_bundle_sets_and_takes_a_field_twice(fake_paths: U
     stack_procs.set_process_config(fake_paths, "discovery1", "g", "1")
     process_unset.unset_process_config(fake_paths, "discovery1", ["g", "g"])
     assert "g" not in override_files.read_file(fake_paths.overrides_path).get("discovery1", {})
+
+
+def test_a_refused_override_names_its_fix_and_config_set_or_unset_clears_it(fake_paths):
+    """rev r6f #1: refusing a padded row in every command blocked the `config set`/`unset`
+    that would repair it; the refusal elsewhere names the file and the command."""
+    fake_paths.overrides_path.parent.mkdir(parents=True, exist_ok=True)
+    fake_paths.overrides_path.write_text("procname,field,value\ndiscovery1,g, 1 \n")
+    with pytest.raises(
+        UqsError, match=r"process_overrides\.csv: .*`uqs config unset discovery1 g`"
+    ):
+        stack_procs.list_process_names(fake_paths)
+    process_unset.unset_process_config(fake_paths, "discovery1", ["g"])
+    assert "discovery1" in stack_procs.list_process_names(fake_paths)
+    fake_paths.overrides_path.write_text("procname,field,value\ndiscovery1,g, 1 \n")
+    stack_procs.set_process_config(fake_paths, "discovery1", "g", "1")
+    assert stack_procs.get_process_config(fake_paths, "discovery1", resolve=False)["g"] == "1"
+
+
+def test_a_refused_bundle_override_names_the_bundle_file(fake_paths: UqsPaths):
+    """rev r6f #2: a bundle's row was blamed on process_overrides.csv, even when absent."""
+    bundled = fake_paths.repo_root / override_files.BUNDLE_FILE
+    bundled.parent.mkdir(parents=True, exist_ok=True)
+    bundled.write_text("procname,field,value\nstp1,extras, -x 1\n")
+    with pytest.raises(UqsError, match=r"bundle_overrides\.csv: stp1\.extras .* config set stp1"):
+        stack_procs.list_process_names(fake_paths)
 
 
 def test_unset_of_a_process_that_is_not_there_says_so(fake_paths: UqsPaths):

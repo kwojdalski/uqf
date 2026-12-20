@@ -23,7 +23,7 @@ from uqs import remedy
 from uqs.logger import get_logger
 from uqs.model.pipelines import _pipeline_rows
 from uqs.model.runtime_members import pipeline_procnames
-from uqs.paths import UqsError, UqsPaths, UqsUnknownProcess, no_such
+from uqs.paths import UqsPaths, UqsUnknownProcess, no_such
 from uqs.stack import housekeeping
 from uqs.stack import overrides as override_files
 from uqs.stack.carriable import refuse_unfit_setting, refuse_unsafe_override
@@ -232,9 +232,9 @@ def effective_process_rows(
 
     A declared site column (stack/site_fields.py) is on every row, empty
     unless the site's process.csv or an override sets it, so a site launcher
-    always finds it (#1191).
+    always finds it (#1191). Each override is checked (overrides.checked).
     """
-    overrides = _checked_overrides(paths)
+    overrides = override_files.checked(paths, _read_overrides(paths))
     site = dict.fromkeys(declared(), "")
     composed = _defaulted(paths, default_qcmd)
     rows = [{**site, **row, **overrides.get(row["procname"], {})} for row in composed]
@@ -268,22 +268,6 @@ def monitor_dropped_proctypes(paths: UqsPaths, selected: Iterable[str] | None = 
 def _read_overrides(paths: UqsPaths) -> dict[str, dict[str, str]]:
     """Effective bundle rows followed by this host's process overrides."""
     return override_files.effective(paths)
-
-
-def _checked_overrides(paths: UqsPaths) -> dict[str, dict[str, str]]:
-    """The overrides on disk, each refused by name if torq.sh's eval would run
-    it - one written by hand, or before set_process_config refused it (#1041) -
-    or names a column process.csv lacks, such as an undeclared site one (#1191)."""
-    overrides = _read_overrides(paths)
-    for procname, fields in overrides.items():
-        for field, value in fields.items():
-            refuse_unknown_field(field, f"{paths.overrides_path} sets {procname}.{field}")
-            refuse_unsafe_override(procname, field, value or "")
-            try:  # what `config set` refuses is refused from a hand edit too (hunt1220 #10)
-                refuse_unfit_setting(procname, field, value or "")
-            except UqsError as exc:
-                raise UqsError(f"{paths.overrides_path}: {exc}") from None
-    return overrides
 
 
 def _write_overrides(paths: UqsPaths, overrides: dict[str, dict[str, str]]) -> None:
@@ -375,6 +359,14 @@ def set_process_configs(
     every one applied, so host=X port=P is judged as a whole - before any is
     written, in one write to process_overrides.csv. With `dry_run`, none is.
     """
+    # the rows being replaced are not checked: a refused row must not block its own repair
+    with override_files.repairing((procname, field) for field, _ in settings):
+        _set_process_configs(paths, procname, settings, dry_run)
+
+
+def _set_process_configs(
+    paths: UqsPaths, procname: str, settings: list[tuple[str, str]], dry_run: bool
+) -> None:
     # The process first: a name not there is answered as such (404, #2224).
     if procname not in list_process_names(paths):
         raise unknown_processes(procname)
