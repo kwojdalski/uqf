@@ -26,6 +26,7 @@ prevents.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Iterable
 from pathlib import Path
 from typing import Any
@@ -158,6 +159,18 @@ def depends_on_by_process(pipelines: Iterable[Any] = PIPELINES) -> dict[str, tup
         if names:
             out[procname] = tuple(names)
     return out
+
+
+def external(name: str) -> str | None:
+    """The table or source a "(X: external)" node stands for; None for a process."""
+    found = re.fullmatch(r"\((.+): external\)", name)
+    return found[1] if found else None
+
+
+def typed(name: str) -> str | dict[str, str]:
+    """`name` as a document carries it: a process by its name, an external source as
+    {"external": X} - never a name every command refuses as no process (cliout#8)."""
+    return {"external": ext} if (ext := external(name)) is not None else name
 
 
 def worker_edges(
