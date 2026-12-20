@@ -297,6 +297,24 @@ def test_a_silent_stack_raises_rather_than_serving_an_empty_whitelist():
         Catalog(gw).tables()
 
 
+def test_a_refresh_that_fails_keeps_serving_the_cached_answer_with_backoff():
+    """The 15-minute re-ask must not turn a gateway outage into an error on every request."""
+    now = [0.0]
+    gw = FakeGateway()
+    cat = Catalog(gw, clock=lambda: now[0])
+    first = cat.tables()
+    gw.raises = GatewayUnavailable("gateway1 is not listening")
+    now[0] = Catalog.COMPLETE_TTL_SECONDS
+    assert cat.tables() is first
+    gw.raises = None
+    now[0] += Catalog.PARTIAL_RETRY_SECONDS - 1
+    asked = len(gw.routed)
+    assert cat.tables() is first and len(gw.routed) == asked, "backed off: not asked again"
+    now[0] += 1
+    cat.tables()
+    assert len(gw.routed) > asked, "asked again once the wait has passed"
+
+
 def test_an_unknown_table_is_refused_listing_the_ones_that_are_known():
     cat = _catalog(
         described=[{"table": "trades", "description": "Client fills"}],
