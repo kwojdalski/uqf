@@ -331,6 +331,23 @@
     .qunit.assertThrows[.qetl.compare.typed["C";];"abc";"a nested column cannot be filtered on";"a string with rows"];
     .qunit.assertThrows[.qetl.compare.typed[" ";];"1.1";"a nested column cannot be filtered on";"empty"]};
 
+/ Browse floats an integral column that holds an infinity (browse.q browse_infinity); compared as floats beside the other side's longs,
+/ the column dropped out and a 0W against a 5 was equal_in_sample.
+.qt.qetl.compare.test_an_infinity_in_an_integral_column_is_compared:{[t]
+    d:.qt.qetl.compare.deals[];
+    inf:.qt.qetl.compare.target[enlist[`demo_deals]!enlist update side:0W from d where deal_id=2;.qt.qetl.compare.whole];
+    browsed:{[h;x] r:h x; $[(first x)~`.uqf.browse; @[r;`rows;{[t] update side:{[x] f:"f"$x; f[where x=0W]:0w; f} side from t}]; r]}[inf];
+    v:first .qt.qetl.compare.cmp[browsed;.qt.qetl.compare.same[];()!()]`tables;
+    .qunit.assertEquals[(v`outcome;exec kind from v`rows);(`differs;enlist `changed);"the 0W is a changed side, not equal"]};
+
+/ A table only the HDB holds (a bounded worker's dataset) has no schema on the rdb: it was missing_table on both sides, though browse over
+/ rdb and hdb reads its rows.
+.qt.qetl.compare.test_a_table_only_the_hdb_holds_is_compared:{[t]
+    held:.qt.qetl.compare.same[];
+    hdb_only:{[h;x] $[((first x)~`.gw.syncexec) and `rdb~x 2; (); h x]}[held];
+    v:first .qt.qetl.compare.cmp[hdb_only;hdb_only;()!()]`tables;
+    .qunit.assertEquals[(v`outcome;v`read);(`equal_in_sample;5 5j);"the schema is read from the hdb, and the rows compared"]};
+
 .qt.qetl.compare.test_schema_differences_reads_meta_as_it_comes:{[t]
     d:.qetl.compare.schema_differences[meta ([] a:1 2; b:1 2f);meta ([] a:1 2; b:1 2)];
     .qunit.assertEquals[d`column;enlist `b;"meta is keyed on c and still compares"]};

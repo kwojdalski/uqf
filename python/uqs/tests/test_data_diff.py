@@ -174,6 +174,20 @@ def test_no_interpreter_and_a_crashed_run_are_diff_not_run(monkeypatch):
         _compared()
 
 
+def test_a_report_with_a_byte_that_is_not_utf8_is_read(monkeypatch, tmp_path):
+    """A symbol q prints in latin-1 must not crash the report (UnicodeDecodeError)."""
+    fake = tmp_path / "q"
+    fake.write_bytes(
+        b'#!/bin/sh\nprintf \'UQS_DIFF_TABLE {"table":"caf\\351"}\\n'
+        b'UQS_DIFF {"outcome":"differs"}\\n\'\n'
+    )
+    fake.chmod(0o755)
+    monkeypatch.setattr(data_diff, "q_interpreter", lambda env=None: fake)
+    report = _compared()
+    assert report["outcome"] == "differs"
+    assert report["tables"] == [{"table": "caf\ufffd"}]
+
+
 def test_a_run_past_its_timeout_is_diff_timed_out(monkeypatch):
     monkeypatch.setattr(data_diff, "q_interpreter", lambda env=None: Path("q"))
     seen = {}

@@ -267,3 +267,73 @@
     .qunit.assertEquals[(r1`state;r2`state);`completed`completed;"both runs complete"];
     .qunit.assertEquals[(get `market_data)`sym;fx`sym;"the date holds what the sources give: the row they no longer hold is replaced"];
     .qunit.assertEquals[n1;count get `market_data;"and a second rebuild, under a new version, leaves it as it was"]};
+
+/ the marker passes the source's own contract: its fill_id was a generic list, refused as "type mismatch on fill_id (expected C)" on every window
+.qt.qetl.normalizer_rebuild.test_the_marker_satisfies_the_source_contract:{[t]
+    m:.qt.qetl.normalizer_rebuild.fetch[`executions;`hdb_executions_rebuild_backfill];
+    .qetl.io.stream_drop .qt.qetl.normalizer_rebuild.root;
+    .qunit.assertEquals[@[{.qetl.source.validate[`hdb_executions_sources;x]; ""};m;{x}];"";"validate takes the marker"]};
+
+/ sources that held no row for the date fetch none, so the run's empty-source warning fires; the stream still replaces the date
+.qt.qetl.normalizer_rebuild.test_a_date_whose_sources_held_nothing_fetches_no_row:{[t]
+    `.qt.qetl.normalizer_rebuild.hidden set `trades`crypto_trades`orders;
+    m:.qt.qetl.normalizer_rebuild.fetch[`executions;`hdb_executions_rebuild_backfill];
+    .qunit.assertEquals[count m;0;"an empty fetch, not a one-row marker"];
+    .qunit.assertEquals[.qt.qetl.normalizer_rebuild.publish[`executions;m];0;"and the date is replaced with nothing"]};
+
+/ a dry run maps the date and writes nothing: no stream, claim, staging or sym file
+.qt.qetl.normalizer_rebuild.test_a_dry_run_writes_nothing:{[t]
+    saved:.qetl.cfg.override_values;
+    .qetl.cfg.set_override[`mode;"dry_run"];
+    m:@[.qt.qetl.normalizer_rebuild.fetch[;`hdb_executions_rebuild_backfill];`executions;{x}];
+    `.qetl.cfg.override_values set saved;
+    .qunit.assertEquals[count m;1;"the date is still read and mapped"];
+    .qunit.assertEquals[count .qetl.io.streams;0;"no stream is opened"];
+    .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims .qt.qetl.normalizer_rebuild.root;0;"nor a claim taken"];
+    .qunit.assertEquals[key .qt.qetl.normalizer_rebuild.root;`symbol$();"and nothing is written to the HDB, its sym file included"]};
+
+/ the normalizer's publish check is applied: what live withholds (on_fail `drop) is not stored by a rebuild
+.qt.qetl.normalizer_rebuild.test_a_rebuild_withholds_what_the_publish_check_withholds:{[t]
+    ob:([] time:3#.qt.qetl.normalizer_rebuild.t; sym:`EURUSD`GBPUSD`USDJPY; bid_prices:(1.0990 1.0980;1.1010 1.1;150 149.9);
+        bid_sizes:(1e6 1e6;1e6 1e6;-1e6 1e6); ask_prices:(1.1000 1.1005;1.1000 1.1005;150.1 150.2); ask_sizes:(1e6 1e6;1e6 1e6;1e6 1e6));
+    r:.qetl.job.stream.normalizer.rows_with_time[`market_data;`fx_orderbook;ob];
+    .qunit.assertEquals[r`sym;enlist `EURUSD;"the crossed GBPUSD book and the USDJPY book with a negative level-0 size are withheld"]};
+
+/ book_levels has no sym and folds a snapshot's levels into one book: it is mapped a plant batch (one `time`) at a time
+.qt.qetl.normalizer_rebuild.test_book_levels_rebuilds_one_two_sided_book_per_snapshot:{[t]
+    t0:.qt.qetl.normalizer_rebuild.t;
+    bl:([] time:(4#t0+0D00:00:01),2#t0+0D00:00:02; ts:(4#t0),2#t0+0D00:00:01; instrument:6#`$"EUR/USD"; venue:6#`LPA; category:6#`FULL_AMOUNT;
+        settle:6#`SP; side:`bid`ask`bid`ask`bid`ask; lvl:0 0 1 1 0 0; px:1.0999 1.1001 1.0998 1.1002 1.0997 1.1003; qty:1e6 1e6 2e6 2e6 1e6 1e6);
+    r:.qetl.job.stream.normalizer.rows_with_time[`market_data;`book_levels;bl];
+    .qunit.assertEquals[r`time;t0+0D00:00:01 0D00:00:02;"one book per snapshot, each with its batch's time"];
+    .qunit.assertEquals[r`bid_prices;(1.0999 1.0998;enlist 1.0997);"two-sided, every level of the snapshot in it"];
+    .qunit.assertEquals[r`ask_prices;(1.1001 1.1002;enlist 1.1003);"on both sides"];
+    .qunit.assertFalse[.qetl.job.stream.normalizer.by_sym `book_levels;"and it is not read a sym at a time"]};
+
+/ the rebuild workers keep a 1D grain: on UTC init refuses part of a day; off UTC the plan refuses the stack by name, before any window
+.qt.qetl.normalizer_rebuild.test_the_rebuild_workers_refuse_an_off_grid_range_and_an_off_utc_stack:{[t]
+    w:`hdb_executions_rebuild_backfill;
+    f:{[w;a;b] .[.qetl.job.bounded.runtime.require_aligned;(w;.qetl.job.bounded.def w;a;b);{[e] e}]}[w];
+    .qunit.assertEquals[f[2026.10.09D00:00;2026.10.10D00:00];2026.10.09D00:00 2026.10.10D00:00;"a UTC day passes init"];
+    .qunit.assertTrue[(f[2026.10.09D10:13;2026.10.09D10:47]) like "*must be multiples of it*";"and part of one is refused"];
+    saved:.qetl.io.calendar;
+    `.qetl.io.calendar set "off=7200000000000,adj=0";
+    r:@[.qpipe.job.hdb_executions_rebuild_backfill.plan;::;{x}];
+    `.qetl.io.calendar set saved;
+    .qunit.assertTrue[r like "*rolls off UTC midnight*";"off UTC the plan refuses, saying why"]};
+
+/ a book_levels batch the mapping refuses (a negative quantity) is dropped, as live drops it: the other batches are rebuilt
+.qt.qetl.normalizer_rebuild.test_a_book_levels_batch_the_mapping_refuses_is_dropped_alone:{[t]
+    t0:.qt.qetl.normalizer_rebuild.t;
+    bl:([] time:(2#t0+0D00:00:01),2#t0+0D00:00:02; ts:(2#t0),2#t0+0D00:00:01; instrument:4#`$"EUR/USD"; venue:4#`LPA; category:4#`FULL_AMOUNT;
+        settle:4#`SP; side:`bid`ask`bid`ask; lvl:4#0; px:1.0999 1.1001 1.0997 1.1003; qty:1e6 1e6 1e6 -1e6);
+    r:.qetl.job.stream.normalizer.rows_with_time[`market_data;`book_levels;bl];
+    .qunit.assertEquals[r`time;enlist t0+0D00:00:01;"the good snapshot is rebuilt, the refused batch dropped"]};
+
+/ market_data's bad_time is judged against the row's plant time (when live had it), not the clock at the rebuild
+.qt.qetl.normalizer_rebuild.test_a_future_stamped_book_live_withheld_is_withheld_on_rebuild:{[t]
+    t0:.qt.qetl.normalizer_rebuild.t;
+    cb:([] time:t0+0D00:00:01 0D00:00:02; source_time:(t0+0D01;t0+0D00:00:01); venue:`binance`okx; sym:2#`BTCUSDT;
+        bid_prices:(enlist 100f;enlist 100f); bid_sizes:(enlist 1f;enlist 1f); ask_prices:(enlist 101f;enlist 101f); ask_sizes:(enlist 1f;enlist 1f));
+    r:.qetl.job.stream.normalizer.rows_with_time[`market_data;`crypto_book;cb];
+    .qunit.assertEquals[r`venue;enlist `okx;"the book an hour ahead of its arrival is withheld, as live withheld it"]};

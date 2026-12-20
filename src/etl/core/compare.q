@@ -193,7 +193,7 @@
 
 / A program run on one tier behind a gateway: routed by TorQ's .gw.syncexec to the servers of that type (rdb, hdb), their answers
 / joined, and logged as one query. The one place src/ sends a program down through a gateway, so the route and its log line are written
-/ once: a table's schema on the RDB here, and the other read-only commands' reads of a table across the tiers (#3061).
+/ once: a table's schema on the RDB (or the HDB, for a table only it holds) here, and the other read-only commands' reads of a table across the tiers (#3061).
 / @param h the gateway: a handle, or a function of one list standing in for one (a fixture)
 / @param tier the server type, a symbol
 / @param what what the program reads, for the log line
@@ -221,8 +221,11 @@
 /   sides lack the column)
 .qetl.compare.snapshot:{[h;tbl;req]
     none:`available`reason`exists`schema`rows`truncated`coverage`filter_absent!(1b;"";0b;([] c:`symbol$(); t:`char$());();0b;(::);`symbol$());
-    m:.[{[h;tbl] .qetl.compare.on_tier[h;`rdb;.qetl.compare.meta_program," on rdb, table ",string tbl;.qetl.compare.meta_program;enlist tbl]};
-        (h;tbl);{[e] (`failed;e)}];
+    schema:{[h;tbl;tier] .[{[h;tbl;tier] .qetl.compare.on_tier[h;tier;.qetl.compare.meta_program," on ",string[tier],", table ",string tbl;.qetl.compare.meta_program;enlist tbl]};
+        (h;tbl;tier);{[e] (`failed;e)}]}[h;tbl];
+    m:schema`rdb;
+    / a table only the HDB holds (a bounded worker's dataset) has its schema there: browse reads both tiers
+    if[0=count m; m:schema`hdb];
     if[(0h=type m) and `failed~first m; :none,`available`reason!(0b;"reading ",string[tbl],"'s schema failed: ",last m)];
     if[0=count m; :none];
     m:select c, t from 0!m;
@@ -232,11 +235,19 @@
     lim:req`limit;
     got:@[h;(`.uqf.browse;tbl;`time`time,fl 0;`ge`lt,fl 1;(req`range_from;req`range_to),fl 2;lim+1;.qetl.compare.tiers);{[e] (`failed;e)}];
     if[(0h=type got) and `failed~first got; :none,`available`reason`exists`schema!(0b;"reading ",string[tbl],"'s rows failed: ",last got;1b;m)];
-    rows:0!got`rows;
+    rows:.qetl.compare.as_schema[m;0!got`rows];
     trimmed:(lim<count rows) or (count[rows]>=got`cap) and got[`cap]<=lim;
     cv:$[null req`source_version; (::); .qetl.compare.coverage[h;tbl;req]];
     if[10h=type cv; :none,`available`reason`exists`schema!(0b;cv;1b;m)];
     none,`exists`schema`rows`truncated`coverage!(1b;m;lim sublist rows;trimmed;cv)}
+
+/ Private: a browse reply's integral columns back in the schema's types. Browse floats an integral column that holds an infinity
+/ (browse.q browse_infinity), and a column of floats beside the other side's integers would drop out of the comparison.
+/ @private
+.qetl.compare.as_schema:{[m;rows]
+    ty:exec c!t from m;
+    c:cols[rows] where (9h=value type each flip rows) and (ty cols rows) in "hij";
+    {[r;c;t] @[r;c;t$]}/[rows;c;ty c]}
 
 / A side's published coverage of the window: the claims current now, composed,
 / and what of the window they leave out.
