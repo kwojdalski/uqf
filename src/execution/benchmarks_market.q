@@ -81,12 +81,13 @@
 .qf.exec.bench_volume_prints:{[tape] (not null tape`time) and (not null tape`size) and (`float$tape`size)>=0f};
 
 / The prints of the public tape that are trades, for a benchmark that reads a print's price (the previous trade, the
-/ fixing and the next open from trades): a correction - a negative size - is no trade, as bench_volume_prints has it.
+/ fixing and the next open from trades): a correction - a negative size - is no trade, as bench_volume_prints has it. A
+/ print with a null size is a price with no reported size, and stays (q orders a null below 0, so `0>size` alone dropped it).
 / Those benchmarks do not need a size, so a tape without one is taken whole.
 / @param tape the public trades, or () for none
 / @return the tape without its corrections
 / @private
-.qf.exec.bench_trade_prints:{[tape] $[not 98h=type tape; tape; not `size in cols tape; tape; tape where not 0f>`float$tape`size]};
+.qf.exec.bench_trade_prints:{[tape] $[not 98h=type tape; tape; not `size in cols tape; tape; tape where not (not null s) and 0f>s:`float$tape`size]};
 
 / The volume the tape had traded in each instrument before each instant: its cumulative size, counting only trades
 / strictly before. The volume clock the bucket VWAP reads.

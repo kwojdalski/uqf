@@ -285,7 +285,10 @@
     .qunit.assertEquals[.qf.exec.bench_fixing[judged;m;`fixing`source!(0D10:00:09.5;`trade)];enlist 1.1;"and so does a fixing read off trades"];
     / next day: a correction at 1.3 opens the session at 00:00:10, the first trade is 1.1 at 00:00:30
     nxt:([] time:2026.09.18D00:00:10 2026.09.18D00:00:30; sym:`EURUSD; venue:`a; price:1.3 1.1; size:-1e6 1e6; side:1);
-    .qunit.assertEquals[.qf.exec.bench_next_open[judged;enlist[`trades]!enlist nxt;::];enlist 1.1;"and the next open"]};
+    .qunit.assertEquals[.qf.exec.bench_next_open[judged;enlist[`trades]!enlist nxt;::];enlist 1.1;"and the next open"];
+    / a print with a null size is no correction: it is still the previous trade
+    nulled:.qt.qf.exec.benchmarks.tape[5 9;1.1 1.2;1e6 0n];
+    .qunit.assertEquals[.qf.exec.bench_prev_trade[judged;enlist[`trades]!enlist nulled;::];enlist 1.2;"a null size is kept"]};
 
 / hunt 1220 execbench #1: an infinite mid is no more a mid than a zero one.
 .qt.qf.exec.benchmarks_market.test_an_infinite_mid_is_no_mid_at_trade:{[t]
