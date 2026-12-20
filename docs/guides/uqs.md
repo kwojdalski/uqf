@@ -504,12 +504,16 @@ schedule line looks like:
 
 ```
 # uqs-cron: entry=deals-daily managed-by=uqs schedules=/data/cron/cron.toml repo=/srv/uqf tz=UTC sha=9b2d4c1e07fa
-10 6 * * 1-5 cd /srv/uqf && UQS_CRON_ENTRY=deals-daily /srv/uqf/.venv/bin/uqs cron run deals-daily
+10 6 * * 1-5 cd /srv/uqf && UQS_CRON_ENTRY=deals-daily UQS_DATA_ROOT=/data /srv/uqf/.venv/bin/uqs cron run deals-daily
 ```
 
 - The `uqs-cron:` comment records ownership (cron has no trailing comments);
   `UQS_CRON_ENTRY` carries the entry's name into every process the command
   starts.
+- cron runs a line with a bare environment, so the line carries what located the
+  entry and the stack as `install` saw them: `UQS_DATA_ROOT`, `UQS_ATTACH_DIR`,
+  `TORQHOME`, `TORQAPPHOME`, `QCMD` and `QHOME`, each only when set. Run
+  `install` again after changing one.
 - If the block was edited by hand, `install` refuses and shows it. Make the
   change with `uqs cron`, or delete the block with `crontab -e` and install
   again.
