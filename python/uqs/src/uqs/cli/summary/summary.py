@@ -37,6 +37,7 @@ from uqs.cli.common.vocabulary import (
     duration,
     every_needs_interactive,
 )
+from uqs.cli.summary import summary_live
 from uqs.cli.summary.summary_actions import process_actions
 from uqs.cli.summary.summary_columns import presets_help, resolve_columns, resolve_sort_column
 from uqs.cli.summary.summary_notes import (
@@ -121,7 +122,8 @@ SummaryJson = json_opt(
     '{"interpreter": {binary, actual, problem, runnable, connection_limit, summary}, '
     '"processes": [{time, process, status, pid, port, heartbeat, responds, '
     'batches, depends_on: [], inputs: [], outputs: [], port_source}], "silent": [process], '
-    '"failing": [{job, process, ...}], "starved": [{process, reasons}], "heartbeats_collected"}'
+    '"failing": [{job, process, ...}], "starved": [{process, reasons}], "heartbeats_collected", '
+    '"live_schema": [{table, ts, version, columns, padded}]}'
 )
 
 
@@ -147,6 +149,7 @@ def _interpreter(status) -> dict:
 def _json(rows: list[dict], gathered, status, port: int) -> None:
     """The table and what is printed under it, as one document."""
     up = {row["Process"] for row in rows if row["Status"] == "up"}
+    live = summary_live.changes(_paths(), port, up)
     emit({
         "interpreter": _interpreter(status),
         "processes": [record(row) for row in rows],
@@ -161,6 +164,7 @@ def _json(rows: list[dict], gathered, status, port: int) -> None:
             )
         ],
         "heartbeats_collected": gathered.heartbeats is not None,
+        "live_schema": live,
     })  # fmt: skip
 
 
@@ -328,6 +332,11 @@ def summary(
         )
         for reason in (r for reasons in starved.values() for r in reasons):
             console.print(f"  [yellow]·[/] {reason}")
+
+    for change in summary_live.changes(
+        paths, port, {r["Process"] for r in rows if r["Status"] == "up"}
+    ):
+        console.print(f"\n{summary_live.line(change)}")
 
     for line in stranded_notes(paths, rows, port):
         console.print(f"\n{line}")
