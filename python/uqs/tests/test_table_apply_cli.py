@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -39,6 +40,7 @@ class FakePlant:
     """A stack that answers as scripted and records what it was asked."""
 
     calls: list[str] = []
+    deadline: Any = None
 
     def __init__(self, *_a, **_k):
         pass
@@ -73,8 +75,9 @@ class FakePlant:
     def holder_stats(self, table):
         return self.holders
 
-    def add_column(self, table, names, types, declared):
+    def add_column(self, table, names, types, declared, deadline=None):
         FakePlant.calls.append(f"plant {table} {names} {types} {declared}")
+        FakePlant.deadline = deadline
         return [{"handle": 7, "who": "rdb1", "capable": True, "outcome": "applied"}]
 
 
@@ -95,6 +98,7 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(table_apply.plant_metadata_gen, "export", lambda root: FOUND)
     monkeypatch.setattr(table_apply, "_paths", lambda: SimpleNamespace(torqdata=tmp_path))
     monkeypatch.setattr(table_apply.attach_config, "names", lambda: [])
+    monkeypatch.setattr(table_apply.live_schema_probe, "split", lambda names: (list(names), {}))
     monkeypatch.setattr(
         table_apply, "_regenerate", lambda paths: FakePlant.calls.append("regenerate") or True
     )
@@ -276,5 +280,71 @@ def test_one_table_per_run(world):
 
 
 def test_the_orchestrator_knows_a_column_costs_eight_bytes_a_row_rounded_up_to_a_power_of_two():
-    assert live_schema.column_bytes(1_000_000) == 8_388_608
-    assert live_schema.column_bytes(50_000_000, 2) == 2 * 536_870_912
+    assert live_schema.column_bytes(1_000_000, "j") == 8_388_608
+    assert live_schema.column_bytes(50_000_000, "pf") == 2 * 536_870_912
+
+
+def test_a_column_costs_its_types_width_and_a_nested_one_a_conservative_constant():
+    assert live_schema.column_bytes(1_000_000, "g") == 16_777_216  # guid: 16 B a row
+    assert live_schema.column_bytes(1_000_000, "c") == 1_048_576  # char: 1 B a row
+    nested = live_schema.column_bytes(1_000_000, "C")
+    assert nested == 67_108_864  # 64 B a row, rounded up
+
+
+def test_a_frozen_plant_is_not_reported_as_started_without_the_switch(world, monkeypatch, capsys):
+    def frozen(self):
+        raise live_schema.UqsError("the plant (stp1) did not answer within 10s")
+
+    monkeypatch.setattr(FakePlant, "has_change_function", frozen)
+    r = run("--experimental")
+    out = said(r, capsys)
+    assert r.exit_code == 1 and "did not answer" in out and "started without" not in out
+
+
+def test_the_roll_is_surveyed_again_before_the_plant_and_a_deadline_is_passed(world, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    surveys = iter([36000, 100])  # the plan sees a quiet day; after the fill the roll is near
+    monkeypatch.setattr(FakePlant, "roll_s", property(lambda self: next(surveys)))
+    r = run("--experimental", "--apply", "--yes")
+    assert r.exit_code == 1
+    assert FakePlant.calls == ["regenerate", "fill", "reload"], "refused before the plant"
+
+    monkeypatch.setattr(FakePlant, "roll_s", 3600)
+    FakePlant.calls = []
+    start = datetime.now(UTC)
+    r = run("--experimental", "--apply", "--yes")
+    assert r.exit_code == 0, r.output
+    want = start + timedelta(seconds=3600 - 900)
+    assert abs((FakePlant.deadline - want).total_seconds()) < 30
+
+
+def test_the_call_to_the_plant_carries_the_deadline_as_a_q_timestamp():
+    from datetime import UTC, datetime
+
+    from uqs.stack.live_schema_plant import q_timestamp
+
+    assert q_timestamp(datetime(2026, 12, 20, 14, 5, 6, 250000, tzinfo=UTC)) == (
+        "2026.12.20D14:05:06.250000000"
+    )
+    assert q_timestamp(None) == "0Np"
+
+
+def test_holder_stats_use_each_process_own_free_memory(monkeypatch):
+    from uqs.stack.live_schema_plant import IpcPlant
+
+    answers = {
+        "rdb1": {"rows": 5, "used": 100, "mphy": 1000, "wmax": 300},
+        "wdb1": {"rows": 7, "used": 200, "mphy": 1000, "wmax": 0},
+        "sctp1": {"rows": 3, "used": 50, "mphy": 1000, "wmax": 0},
+        "job1": {"rows": 9, "used": 10, "mphy": 1000, "wmax": 0},
+        "hdb1": {"rows": -1, "used": 40, "mphy": 1000, "wmax": 0},
+    }
+    plant = IpcPlant.__new__(IpcPlant)
+    plant.ports = dict.fromkeys(answers, "1")
+    monkeypatch.setattr(plant, "_ask", lambda proc, expr, timeout=60: answers[proc])
+    monkeypatch.setattr(plant, "survey", lambda t: {"subscribers": [{"who": "job1"}]})
+    got = {s["process"]: s for s in plant.holder_stats("quote")}
+    assert set(got) == {"rdb1", "wdb1", "sctp1", "job1"}  # hdb1 holds nothing
+    assert got["rdb1"]["free"] == 200  # its -w limit less what it uses
+    assert got["wdb1"]["free"] == 1000 - 400  # the machine less every process's use

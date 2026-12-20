@@ -8,6 +8,7 @@ Every question is a q expression sent to stp1 (or a holder) over IPC and answere
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Any
 
 from uqs.paths import UqsError, UqsPaths
@@ -22,6 +23,13 @@ def symbols(names: list[str]) -> str:
     """A q symbol list, one symbol or many (a single one is `enlist`ed so it stays a list)."""
     body = "".join(f"`{n}" for n in names)
     return f"enlist {body}" if len(names) == 1 else body or "`symbol$()"
+
+
+def q_timestamp(when: datetime | None) -> str:
+    """A q timestamp literal for a UTC instant (the plant's clock is UTC); `0Np` for none."""
+    if when is None:
+        return "0Np"
+    return when.strftime("%Y.%m.%dD%H:%M:%S.%f") + "000"
 
 
 def text(said: Any) -> str:
@@ -41,12 +49,20 @@ class IpcPlant:
         return json.loads(text(query(expr, int(port), timeout=timeout)))
 
     def has_change_function(self) -> bool:
+        """False only when the plant ANSWERED that it has no function (started without the
+        switch). A plant that does not answer in time is down or frozen, which is something else
+        and is raised as such."""
         try:
             return bool(
-                self._ask(PLANT, ".j.j `.qtorq.schema.add_column_declared in key `.qtorq.schema")
+                self._ask(
+                    PLANT, ".j.j `.qtorq.schema.add_column_declared in key `.qtorq.schema", 10
+                )
             )
-        except Exception:  # noqa: BLE001 - kola's errors are untyped: nothing answering is "no"
-            return False
+        except Exception as exc:  # noqa: BLE001 - kola's errors are untyped
+            raise UqsError(
+                f"the plant ({PLANT}) did not answer within 10s ({exc}): it is down, frozen or "
+                "busy, which is not the same as started without the switch"
+            ) from None
 
     def survey(self, table: str) -> dict[str, Any] | None:
         return self._ask(
@@ -62,28 +78,48 @@ class IpcPlant:
         )
 
     def holder_stats(self, table: str) -> list[dict[str, Any]]:
-        out = []
-        for proc in HOLDERS:
-            if proc not in self.ports:
-                continue
+        """Rows and free memory of each process that holds `table`: HOLDERS and the jobs the plant
+        lists as its subscribers. A process with a -w limit has that less what it uses; without one,
+        the machine's memory less what every process of the stack uses (they share it)."""
+        subs = (self.survey(table) or {}).get("subscribers", [])
+        candidates = dict.fromkeys([*HOLDERS, *(s["who"] for s in subs)])
+        expr = (
+            "w:.Q.w[]; .j.j `rows`used`mphy`wmax!(@[{count value x};"
+            f"`{table};{{-1}}]; w`used; w`mphy; w`wmax)"
+        )
+        seen: dict[str, dict[str, Any]] = {}
+        for proc in self.ports:
             try:
-                s = self._ask(
-                    proc,
-                    "w:.Q.w[]; .j.j `rows`used`mphy`wmax!"
-                    f"(count value `{table}; w`used; w`mphy; w`wmax)",
-                )
-            except Exception:  # noqa: BLE001 - a holder that is down holds nothing in memory
+                seen[proc] = self._ask(proc, expr, timeout=5)
+            except Exception:  # noqa: BLE001 - a process that is down holds nothing in memory
                 continue
-            limit = s["wmax"] or s["mphy"]
-            out.append({"process": proc, "rows": s["rows"], "free": max(limit - s["used"], 0)})
-        return out
+        machine_free = max(
+            max((s["mphy"] for s in seen.values()), default=0)
+            - sum(s["used"] for s in seen.values()),
+            0,
+        )
+        return [
+            {
+                "process": proc,
+                "rows": s["rows"],
+                "free": max(s["wmax"] - s["used"], 0) if s["wmax"] else machine_free,
+            }
+            for proc in candidates
+            if (s := seen.get(proc)) and s["rows"] >= 0
+        ]
 
     def add_column(
-        self, table: str, names: list[str], types: str, declared: list[str]
+        self,
+        table: str,
+        names: list[str],
+        types: str,
+        declared: list[str],
+        deadline: datetime | None = None,
     ) -> list[dict[str, Any]]:
+        # THE call emitted: the plant refuses to start after `deadline` (0Np: no deadline)
         expr = (
             f".j.j .qtorq.schema.add_column_declared[`{table};{symbols(names)};"
-            f'"{types}";{symbols(declared)}]'
+            f'"{types}";{symbols(declared)};{q_timestamp(deadline)}]'
         )
         return self._ask(PLANT, expr, timeout=300)
 

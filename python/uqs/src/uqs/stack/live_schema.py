@@ -29,6 +29,7 @@ import math
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -38,26 +39,51 @@ EXPERIMENTAL_ENV = "UQF_EXPERIMENTAL_LIVE_SCHEMA"
 #: Refuse a change this close to the plant's day roll (the HDB fill races the end of day's writes).
 EOD_WINDOW_ENV = "UQF_LIVE_SCHEMA_EOD_WINDOW_S"
 DEFAULT_EOD_WINDOW_S = 900
-#: Memory: one new column is 8 bytes a row, rounded up to a power of two, in every process holding
-#: the table.
+#: Memory: a new column takes its type's width a row, rounded up to a power of two, in every
+#: process holding the table.
 WARN_ROWS = 10_000_000
 REFUSE_ROWS = 100_000_000
 HEADROOM_SHARE = 0.25
-#: The processes that hold a table in memory.
-HOLDERS = ("rdb1", "wdb1")
+#: The processes that always hold a table in memory; the jobs subscribed to it are added from the
+#: plant's own subscriber list.
+HOLDERS = ("rdb1", "wdb1", "sctp1")
+#: Bytes a row of one column takes, by q type letter (lower case: a simple list).
+WIDTH = dict(
+    zip(
+        "gpsbxchijefdtnzmuv",
+        (16, 8, 8, 1, 1, 1, 2, 4, 8, 4, 8, 4, 4, 8, 8, 4, 4, 4),
+        strict=True,
+    )
+)
+#: A nested column (upper-case letter, e.g. a string "C"): a 8-byte pointer a row plus the value.
+#: The new rows are all the empty list, but later rows are not, so this is a conservative guess for
+#: the column's life: 8 + 56 bytes (a short string with q's 16-byte header and padding).
+NESTED_ROW_BYTES = 64
 
 
 class Plant(Protocol):
     """What the orchestrator asks of a running stack (stack/live_schema_plant.py is the real
     one)."""
 
-    def has_change_function(self) -> bool: ...
+    def has_change_function(self) -> bool:
+        """True when the plant answered that it has the function, False when it answered that it has
+        not (started without the switch); raises UqsError when it did not answer at all (down or
+        frozen: not the same thing)."""
+        ...
+
     def survey(self, table: str) -> dict[str, Any] | None: ...
     def check(self, table: str, names: list[str], types: str, declared: list[str]) -> str: ...
     def holder_stats(self, table: str) -> list[dict[str, Any]]: ...
     def add_column(
-        self, table: str, names: list[str], types: str, declared: list[str]
-    ) -> list[dict[str, Any]]: ...
+        self,
+        table: str,
+        names: list[str],
+        types: str,
+        declared: list[str],
+        deadline: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """`deadline`: the plant refuses to start the change after this UTC instant."""
+        ...
 
 
 @dataclass
@@ -70,30 +96,36 @@ class Plan:
     subscribers: list[dict[str, Any]] = field(default_factory=list)
     memory: list[dict[str, Any]] = field(default_factory=list)
     nothing_to_do: bool = False
+    #: the end-of-day window the plan was checked against, again checked by `apply`
+    window_s: int = DEFAULT_EOD_WINDOW_S
 
     @property
     def ok(self) -> bool:
         return not self.refusals and not self.nothing_to_do
 
 
-def column_bytes(rows: int, columns: int = 1) -> int:
-    """What `columns` new columns of `rows` rows allocate: 8 bytes a row, rounded up to a power of
-    two (q's allocator)."""
-    return columns * (2 ** math.ceil(math.log2(8 * rows)) if rows > 0 else 0)
+def column_bytes(rows: int, types: str) -> int:
+    """What new columns of `types` (q type letters) allocate for `rows` rows: each its width a row
+    (NESTED_ROW_BYTES for an upper-case, nested type), rounded up to a power of two (q's
+    allocator)."""
+    if rows <= 0:
+        return 0
+    return sum(
+        2 ** math.ceil(math.log2((NESTED_ROW_BYTES if t.isupper() else WIDTH[t]) * rows))
+        for t in types
+    )
 
 
 def memory_findings(
-    stats: list[dict[str, Any]], columns: int
+    stats: list[dict[str, Any]], types: str
 ) -> tuple[list[dict], list[str], list[str]]:
     """Per holding process: rows and bytes; the warnings, and the refusals (rows over the cap, or
-       bytes over a
-    quarter of the free headroom). `free` is the room the process has left (its -w limit, else
-    physical memory,
-    less what it uses)."""
+    bytes over a quarter of the process's own free memory). `free` is that process's room: its -w
+    limit less what it uses, else the machine's memory less what every process of the stack uses."""
     rows_out, warnings, refusals = [], [], []
     for s in stats:
         n, free = int(s["rows"]), s.get("free")
-        need = column_bytes(n, columns)
+        need = column_bytes(n, types)
         rows_out.append({"process": s["process"], "rows": n, "bytes": need, "free": free})
         if n > REFUSE_ROWS:
             refusals.append(
@@ -139,10 +171,16 @@ def plan(
     attachments: list[str],
     wdb_dir: Path,
     env: dict[str, str] | None = None,
+    attach_probes: dict[str, Callable[[str], list[str]]] | None = None,
 ) -> Plan:
-    """What an apply would do, and every reason it would not. Reads; changes nothing."""
+    """What an apply would do, and every reason it would not. Reads; changes nothing.
+
+    `attachments` are refused (#3674); `attach_probes` are the attachments that opted in
+    (`live_schema` in attachment.json): each is asked what capability it lacks, and any answer is
+    a refusal naming it."""
     env = dict(os.environ if env is None else env)
     p = Plan(table, declared=[n for n, _ in declared])
+    p.window_s = int(env.get(EOD_WINDOW_ENV, DEFAULT_EOD_WINDOW_S))
     if not experimental:
         p.refusals.append(
             "live schema changes are experimental; pass --experimental, or restart the "
@@ -156,16 +194,24 @@ def plan(
         )
     if attachments:
         p.refusals.append(
-            f"attachments exist ({', '.join(attachments)}): not supported yet (#3674) - "
+            f"attachments exist ({', '.join(attachments)}): refused unless the attachment opts in "
+            f'("live_schema": true in its attachment.json; docs/guides/live-schema-change.md) - '
             f"restart instead"
         )
+    for probe in (attach_probes or {}).values():
+        p.refusals += probe(table)
     if p.refusals:
         return p
-    if not plant.has_change_function():
+    try:
+        has_function = plant.has_change_function()
+    except UqsError as exc:
+        p.refusals.append(f"{exc}: nothing was changed - look at the plant, then retry")
+        return p
+    if not has_function:
         p.refusals.append(
             f"the plant has no live schema change: it was started without "
-            f"{EXPERIMENTAL_ENV}=1 (or is not "
-            "running) - restart the stack with it set, or restart to pick up plant_tables.q"
+            f"{EXPERIMENTAL_ENV}=1 - restart the stack with it set, or restart to pick up "
+            "plant_tables.q"
         )
         return p
     live = plant.survey(table)
@@ -196,7 +242,7 @@ def plan(
         p.refusals.append(
             f"the WDB already saved {table} to disk today (#3677): restart the stack instead"
         )
-    window = int(env.get(EOD_WINDOW_ENV, DEFAULT_EOD_WINDOW_S))
+    window = p.window_s
     roll = live.get("roll_s")
     if roll is None:
         p.warnings.append(
@@ -207,7 +253,9 @@ def plan(
             f"the plant's day rolls in {roll}s (inside the {window}s window): wait for "
             f"it, or restart"
         )
-    p.memory, warn, refuse = memory_findings(plant.holder_stats(table), len(p.added))
+    p.memory, warn, refuse = memory_findings(
+        plant.holder_stats(table), "".join(t for _, t in p.added)
+    )
     p.warnings += warn
     p.refusals += refuse
     return p
@@ -230,18 +278,33 @@ def apply(
     regenerate: Callable[[], bool],
     fill: Callable[[], bool],
     reload: Callable[[], list[dict[str, Any]]],
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> Result:
     """Do the work in the order the module says. `fill` runs under the HDB's write lock (the
-       caller's closure);
-    a step that throws stops the apply with the plant untouched."""
+    caller's closure); a step that throws stops the apply with the plant untouched.
+
+    The fill takes minutes and the prompt before it takes as long as the operator does, so the
+    plant's day roll is surveyed again just before the plant is called, and the call carries a
+    deadline: the instant the end-of-day window opens."""
     if not p.ok:
         raise UqsError("; ".join(p.refusals) or "nothing to do")
     r = Result(p)
     r.regenerated = regenerate()
     r.filled = fill()
     r.readers = reload()
+    live = plant.survey(p.table)
+    roll = None if live is None else live.get("roll_s")
+    if roll is not None and roll < p.window_s:
+        raise UqsError(
+            f"the plant's day rolls in {roll}s (inside the {p.window_s}s window) now that the HDB "
+            "is filled: nothing was changed in the plant - wait for the roll and run it again, or "
+            "restart"
+        )
+    deadline = None if roll is None else now() + timedelta(seconds=roll - p.window_s)
     names = [n for n, _ in p.added]
-    r.outcomes = plant.add_column(p.table, names, "".join(t for _, t in p.added), p.declared)
+    r.outcomes = plant.add_column(
+        p.table, names, "".join(t for _, t in p.added), p.declared, deadline
+    )
     plain = [o for o in r.outcomes if not o.get("capable")]
     r.next_steps = [
         f"restart the producers of {p.table} when convenient: until then they send the "

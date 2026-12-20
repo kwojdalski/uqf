@@ -21,6 +21,7 @@ import typer
 
 from uqs import remedy, state
 from uqs.attach import config as attach_config
+from uqs.attach import live_schema_probe
 from uqs.cli.common import completion, safety
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ConfirmsOnServer
@@ -133,13 +134,15 @@ def table_apply(
         found = plant_metadata_gen.export(repo_root())
         declared = live_schema.declared_columns(found, name)
         plant = IpcPlant(paths, base_port)
+        refused, probes = live_schema_probe.split(attach_config.names())
         p = live_schema.plan(
             name,
             declared,
             plant,
             experimental=experimental,
             on_target=bool(os.environ.get(remedy.VIA_TARGET_ENV)),
-            attachments=attach_config.names(),
+            attachments=refused,
+            attach_probes=probes,
             wdb_dir=_wdb_dir(paths),
         )
         if not apply or not p.ok:
