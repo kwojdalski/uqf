@@ -6,7 +6,7 @@ import typing
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 from uqf_frontend import authz, ops
 from uqf_frontend.config import Settings
@@ -19,7 +19,7 @@ from uqf_frontend.errors import (
 )
 from uqf_frontend.gateway import Gateway
 from uqf_frontend.models.health import HealthResponse
-from uqf_frontend.routes.common import _rows
+from uqf_frontend.routes.common import _rows, identity_of
 
 
 def _reported_proctype(identity: Any) -> str | None:
@@ -45,8 +45,17 @@ def install(
     order, and test_openapi_snapshot.py holds that order."""
 
     @app.get("/health", response_model=HealthResponse)
-    @authz.unguarded("liveness probe - carries no data and no identity")
-    def gateway_health() -> HealthResponse:
+    @authz.unguarded("liveness probe - its detail only for a caller granted fleet:read")
+    def gateway_health(request: Request) -> HealthResponse:
+        answer = _probe()
+        # The state answers anyone; the detail names the gateway's host:port and its
+        # login's variables, so it is for a caller granted the process view.
+        who = identity_of(request)
+        if answer.detail and not request.app.state.access.allowed(who, "fleet", "read"):
+            answer.detail = None
+        return answer
+
+    def _probe() -> HealthResponse:
         # Not named `health`: that would shadow the health module imported
         # above, and health.check() in ops_processes would resolve to this
         # function instead. ruff's F811 caught it.

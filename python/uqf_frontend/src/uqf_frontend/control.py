@@ -456,15 +456,20 @@ def process_choices(settings: Settings) -> list[dict[str, Any]]:
     process.csv - vendored, pipelines, extras, overrides - so the list here
     and the list `uqs start all` acts on cannot differ.
     """
+    from uqs.paths import UqsError
     from uqs.stack import procs as stack_procs
 
+    try:
+        rows = stack_procs.list_process_choices(_paths(settings))
+    except UqsError as exc:  # an override uqs refuses: the problem named, as a write names it
+        raise ValidationFailed(str(exc)) from None
     return [
         {
             "process": row["procname"],
             "proctype": row["proctype"],
             "start_with_all": row["startwithall"] == "1",
         }
-        for row in stack_procs.list_process_choices(_paths(settings))
+        for row in rows
     ]
 
 

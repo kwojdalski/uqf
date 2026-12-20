@@ -16,7 +16,7 @@ import {
   uploadRemoteFile,
 } from "./api/services";
 import { size } from "./FileTable";
-import { inspectionRefusal, useCapabilities } from "./capabilities";
+import { servicesWriteRefusal, useCapabilities } from "./capabilities";
 
 /** A file the operator picked, with its path relative to the destination:
  * its name, or - from a folder or a drop - the folder path above it. */
@@ -147,7 +147,7 @@ export function UploadPanel({
   /** Injectable for tests; the real ones POST to /config/pushes. */
   pushes?: PushOps;
 }) {
-  const refused = inspectionRefusal(useCapabilities().inspection, target);
+  const refused = servicesWriteRefusal(useCapabilities(), target);
   const [items, setShown] = useState<Item[]>([]);
   // The queue and its destination as they are now, not as the last render
   // saw them: a dropped folder is added when its read finishes, which can be

@@ -8,6 +8,8 @@ export interface ChartInfo {
   point_limit: number;
   /** The JSON Schema the chart's request body must validate against. */
   params: ChartSchema;
+  /** Reads only the server's own files: drawn in the local workspace only. */
+  local_only: boolean;
 }
 export interface ChartList {
   charts: ChartInfo[];
