@@ -5535,7 +5535,6 @@
           "procs": {
             "type": "string",
             "minLength": 1,
-            "pattern": "\\S",
             "title": "Procs"
           },
           "confirmed": {
