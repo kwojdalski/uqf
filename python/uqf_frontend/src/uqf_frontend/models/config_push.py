@@ -9,6 +9,9 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from uqf_frontend.instants import AwareInstant
 from uqf_frontend.models.base import DEST, STRICT_REQUEST, ConfirmedRequest
 
+#: Bound on the declared byte total: 1 TiB, far beyond any config push.
+MAX_PUSH_BYTES = 2**40
+
 
 class ConfigPushOpenRequest(ConfirmedRequest):
     """POST /services/{target}/config/pushes: what the operator confirmed -
@@ -16,8 +19,8 @@ class ConfigPushOpenRequest(ConfirmedRequest):
 
     model_config = STRICT_REQUEST
     config_dir: str = Field(description="the directory pushed to, relative to dest")
-    file_count: int = Field(ge=0, le=500)
-    total_bytes: int = Field(ge=0)
+    file_count: int = Field(strict=True, ge=0, le=500)
+    total_bytes: int = Field(strict=True, ge=0, le=MAX_PUSH_BYTES)
 
     @model_validator(mode="before")
     @classmethod

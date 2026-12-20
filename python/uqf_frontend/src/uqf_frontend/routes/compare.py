@@ -37,6 +37,10 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
         # without desk:read, before any side is reached (#3344), as a chart
         # is refused as its view is (#2476).
         require_feature(request, "desk", "read")
+        if req.source_version is not None:
+            # Each side's coverage is read: the coverage view, as /query's
+            # require_coverage holds it (#3344).
+            require_feature(request, "coverage", "read")
         targets = compare.sides(req.left, req.right)
         if targets and settings.enable_writes:
             refused = write_guard.token_refusal(

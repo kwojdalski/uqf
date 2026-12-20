@@ -410,6 +410,18 @@ def list_dir(fd, limit):
     return shown, (len(names) if complete else None), truncated
 
 
+def _printable(value):
+    """*value* with every lone surrogate (what json.dumps writes for text
+    decoded with surrogateescape) replaced, so it can be sent as UTF-8."""
+    if isinstance(value, str):
+        return value.encode("utf-8", "surrogatepass").decode("utf-8", "replace")
+    if isinstance(value, list):
+        return [_printable(v) for v in value]
+    if isinstance(value, dict):
+        return {_printable(k): _printable(v) for k, v in value.items()}
+    return value
+
+
 def _read_report(root, release):
     """The current release's deploy-report.json fields, or why it was not read."""
     try:
@@ -441,7 +453,7 @@ def _read_report(root, release):
     if "host" in data and "ssh" not in data:
         # a report written before #2123 named the ssh destination `host`
         data["ssh"] = data.pop("host")
-    return {k: data[k] for k in REPORT_FIELDS if k in data}, None
+    return {k: _printable(data[k]) for k in REPORT_FIELDS if k in data}, None
 
 
 def release_info(root, root_fd):
@@ -701,6 +713,21 @@ def _restore_signals(previous):
         signal.signal(signum, handler)
 
 
+def _within_declared(manifest, path, size, files):
+    """Hold an upload to what the operator confirmed when opening the push
+    (#2244): its directory, file count and byte total."""
+    config_dir = manifest.get("config_dir")
+    if config_dir and path != config_dir and not path.startswith(config_dir + "/"):
+        raise Refusal("refused", f"push {manifest.get('push_id')} was opened for {config_dir}/")
+    declared = manifest.get("declared") or {}
+    if not manifest.get("held"):
+        return
+    if "file_count" in declared and len(files) + 1 > declared["file_count"]:
+        raise Refusal("refused", f"push declared {declared['file_count']} file(s) - open another")
+    if "total_bytes" in declared and sum(e["size"] for e in files) + size > declared["total_bytes"]:
+        raise Refusal("refused", f"push declared {declared['total_bytes']} byte(s) - open another")
+
+
 def upload(request, stream):
     """Answer an `upload` request, the file's bytes read from `stream`, as
     one file of the push `push_id` names (PUSH HISTORY)."""
@@ -731,6 +758,7 @@ def upload(request, stream):
             files = [
                 e for e in manifest["files"] if not (e["path"] == path and e["state"] == "failed")
             ]
+            _within_declared(manifest, path, size, files)
             if any(e["path"] == path for e in files):
                 raise Refusal("exists", f"{path!r} is already part of push {push_id}")
             if len(files) >= MAX_PUSH_FILES:
@@ -814,12 +842,27 @@ def _count(request, key, default=None, most=None):
 class _Locked:
     """An exclusive lock on one push's manifest, for as long as the block."""
 
-    def __init__(self, pfd):
-        flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
-        self.fd = os.open(LOCK, flags, 0o600, dir_fd=pfd)
+    def __init__(self, pfd, shared=False):
+        # A SHARED lock is a reader's: it creates nothing, so a read-only
+        # login and a plan (GET restore) leave the push's directory as found.
+        # A push with no lock file has had no writer since: the reader locks
+        # the push's directory instead (no file to create), which prune also
+        # takes (_try_lock), so a plan of it is not pruned from under it.
+        self.shared = shared
+        flags = os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        try:
+            self.fd = os.open(
+                LOCK, flags | (os.O_RDONLY if shared else os.O_RDWR | os.O_CREAT), 0o600,
+                dir_fd=pfd,
+            )  # fmt: skip
+        except FileNotFoundError:
+            if not shared:
+                raise
+            self.fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0),
+                              dir_fd=pfd)  # fmt: skip
 
     def __enter__(self):
-        fcntl.flock(self.fd, fcntl.LOCK_EX)
+        fcntl.flock(self.fd, fcntl.LOCK_SH if self.shared else fcntl.LOCK_EX)
         return self
 
     def __exit__(self, *exc):
@@ -1155,19 +1198,25 @@ def _bounds(request):
 
 
 def _try_lock(hfd, name):
-    """A descriptor holding push `name`'s lock, or None when another holds it."""
+    """The descriptors holding push `name`'s lock - its lock file's and its
+    directory's, which a reader of a push with no lock file takes (_Locked) -
+    or None when another holds either."""
     pfd = _open_dir(hfd, name)
     try:
         flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
-        lfd = os.open(LOCK, flags, 0o600, dir_fd=pfd)
+        held = [os.open(LOCK, flags, 0o600, dir_fd=pfd),
+                os.open(".", os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0),
+                        dir_fd=pfd)]  # fmt: skip
     finally:
         os.close(pfd)
     try:
-        fcntl.flock(lfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for fd in held:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        os.close(lfd)
+        for fd in held:
+            os.close(fd)
         return None
-    return lfd
+    return held
 
 
 def prune(hfd, max_kept, retention_days, protect=(), now=None):
@@ -1218,7 +1267,8 @@ def _prune(hfd, max_kept, retention_days, protect, now):
         try:
             _rmtree(hfd, name)
         finally:
-            os.close(held)
+            for fd in held:
+                os.close(fd)
         gone.append({"push_id": name, "why": why, "pruned_at": _utc_now()})
     if gone:
         records = (_pruned_records(hfd) + gone)[-PRUNED_LOG_MAX:]
@@ -1266,6 +1316,9 @@ def push_open(request):
         "kind": "push",
         "restores": None,
         "config_dir": "/".join(parts),
+        # The API always states both; a request that states neither (an older
+        # caller, a test) declared nothing for the uploads to be held to.
+        "held": "file_count" in request and "total_bytes" in request,
         "declared": {
             "file_count": _count(request, "file_count", 0, MAX_PUSH_FILES),
             "total_bytes": _count(request, "total_bytes", 0),
@@ -1466,7 +1519,10 @@ def history_diff(request):
     if only is not None:
         # As an upload records it (FRONTPY-4): `shared/config//a` and
         # `./shared/config/a` name the file `shared/config/a` was written as.
-        only = "/".join(upload_parts(only))
+        try:
+            only = "/".join(upload_parts(only))
+        except Refusal as exc:
+            raise Refusal("bad_request", exc.detail) from None
     pfd = _push_dir(request.get("root"), push_id)
     files = []
     budget = DIFF_ANSWER_CAP
@@ -1640,13 +1696,16 @@ def restore(request):
         # Its lock, held to the end, keeps prune off the push being read; one
         # pruned before the lock was taken is refused as pruned (#2981).
         try:
-            held = _Locked(spfd)
+            held = _Locked(spfd, shared=dry_run)
         except FileNotFoundError:
             os.close(_push_dir(root, source_id))
             raise
         with held:
             os.close(_push_dir(root, source_id))
             source = _read_manifest(spfd)
+            # Planned or restored alike: a plan the UI offers must be one it can run.
+            if not source.get("closed"):
+                raise Refusal("refused", f"push {source_id} is still open - close it first")
             plan = _plan(root, source)
             answer = {"protocol": PROTOCOL, "ok": True, "restores": source_id,
                       "dry_run": dry_run, "plan": plan, "push_id": None, "results": [],
