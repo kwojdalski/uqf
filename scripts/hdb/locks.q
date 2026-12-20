@@ -7,7 +7,8 @@
 / coordinator's own rule (.qetl.job.bounded.state.owner_is_stale), never restated here:
 /   stale       the holder is gone from this host
 /   live        the holder is running here
-/   other-host  held from another machine, whose pid means nothing here: never broken
+/   other-host  held from another machine - or, on this hostname, another pid space (a container), whose pid
+/               means nothing here: never broken
 /   unreadable  no readable owner record - a holder being made, or not ours to judge: never broken
 / -break removes each stale entry through the race-safe removal (break_stale for the two lock files,
 / remove_if_stale for register entries), which re-reads the owner and never removes a live one.
@@ -44,12 +45,7 @@ cand:(enlist ("root";.qetl.io.hdb_lock root)),(enlist ("sym";.qetl.io.hdb_sym_lo
 cand,:{("pending";x)} each .qetl.io.register_entries[reg;"p"];
 cand:cand where not ()~/:key each hsym each `$last each cand;
 
-judge:{[o]
-    $[()~o; "unreadable";
-      not all `pid`host in key o; "unreadable";
-      .qetl.job.bounded.state.owner_is_stale o; "stale";
-      not lower[o`host]~lower string .z.h; "other-host";
-      "live"]}
+judge:.qetl.io.owner_state
 / an owner field as text: pid arrives as a float from JSON, the rest as strings
 field:{[o;k] $[()~o; ""; not k in key o; ""; 9h=type v:o k; string "j"$v; 10h=type v; v; string v]}
 row:{[c]

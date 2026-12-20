@@ -45,6 +45,33 @@ _PROCTYPE = re.compile(r"^[a-z][a-z0-9_]*$")
 #: as typed.
 _AS_TYPED = re.compile(r"^\s*(\.gw\.|\\)")
 
+#: A typed call the gateway answers with a deferred reply (-30!), which discards
+#: whatever encloses it; the group is `j` for .gw.syncexecj, which names its join.
+_DEFERRED = re.compile(r"^\s*\.gw\.syncexec(j?)\[")
+
+
+def deferred(expr: str, render: tuple[int, int] | None = None, carry: bool = False) -> str | None:
+    """A typed `.gw.syncexec[q;s]` or `.gw.syncexecj[q;s;j]` with the carry or the
+    layout moved into its join, the one place a deferred reply still applies them -
+    as `expression` does for a routed one. The call becomes a lambda of the same
+    arguments, so the rest of the text is left as typed. None when `expr` is not
+    such a call, or there is nothing to move."""
+    m = _DEFERRED.match(expr)
+    if m is None:
+        return None
+    if carry:
+        outer = qjson.CARRY_INFINITIES
+    elif render is not None:
+        outer = stack_render.printer("x", render)
+    else:
+        return None
+    if m.group(1):
+        head = f"{{[q;s;j] .gw.syncexecj[q;s;{{[o;j;x] o j x}}[{outer};j]]}}["
+    else:
+        head = f"{{[q;s] .gw.syncexecj[q;s;{{{outer} raze x}}]}}["
+    return head + expr[m.end() :]
+
+
 #: A change that names its table with a backtick changes that table in
 #: place: an update or delete `from `t`, `` `t upsert/insert/set ...``, the
 #: functional `![`t;...]` and the amends `@[`t;...]` and `.[`t;...]`. Routed,
@@ -143,6 +170,8 @@ def expression(
     #2874), for the same reason.
     """
     if _AS_TYPED.match(expr):
+        if (typed := deferred(expr, render, carry)) is not None:
+            return typed
         if carry:
             return qjson.carried(expr)
         return expr if render is None else stack_render.wrap(expr, render)
