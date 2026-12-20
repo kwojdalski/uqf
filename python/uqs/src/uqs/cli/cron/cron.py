@@ -209,8 +209,9 @@ def add(
         if name in entries.load():
             raise UqsError(f"{name} is an entry already: `uqs cron remove {name}` first")
         # the entry's runtime, the check's (#3253): the command's own --runtime wins (runtimes#10)
-        named = parse_run(words).runtime
-        e = entries.entry(name, cron, shlex.join(words), tz, named or runtime_from_env())
+        e = entries.entry(name, cron, shlex.join(words), tz, runtime_from_env())
+        if named := parse_run(words).runtime:
+            e = replace(e, runtime=named)
         if not schedule.next_runs(e.parsed, e.tz, now, 1):
             raise UqsError(f"{e.cron} never fires")
         # a preset (`-- preset run ...`) is checked as the command it runs (#3491)
