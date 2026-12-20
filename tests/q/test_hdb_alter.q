@@ -675,3 +675,36 @@
     u:.qt.qproc.hdbalter.undo[root];
     .qunit.assertEquals[u 1;0;"the undo exits clean"];
     .qunit.assertEquals[{attr get hsym `$x,"/",string[y],"/pb/n"}[root] each .qt.qproc.hdbalter.pb_parts;3#`s;"each partition has the journalled s# back"]};
+
+/ --- -addcol: a column appended to every partition holding the table (live schema change) ---
+
+.qt.qproc.hdbalter.test_addcol_appends_a_null_column_to_each_holding_partition_only:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    r:.qt.qproc.hdbalter.on[root;"-addcol venue:s -apply"];
+    .qunit.assertEquals[r 1;0;"the run exits clean"];
+    got:{[root;d] .qt.qproc.hdbalter.dcols[root;d;`pb]}[root] each .qt.qproc.hdbalter.pb_parts;
+    .qunit.assertEquals[got;3#enlist `time`sym`amt`n`venue;"the column is last, in each partition holding pb"];
+    .qunit.assertEquals[key hsym `$root,"/2026.01.01";enlist `other;"a partition without pb gained nothing"];
+    q:.qt.qproc.hdbalter.select[root;"exec (count i;count where null venue) from select from pb where date>=2026.01.03"];
+    .qunit.assertEquals[q 0;0;"a cross-date select naming it runs"];
+    .qunit.assertEquals[.j.k last q 1;6 6f;"six rows, every value of the new column null"]};
+
+.qt.qproc.hdbalter.test_an_addcol_dry_run_writes_nothing_and_its_undo_deletes_the_column:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    before:.qt.qproc.hdbalter.snapshot[root];
+    r:.qt.qproc.hdbalter.on[root;"-addcol qty:j"];
+    .qunit.assertEquals[(r 1;.qt.qproc.hdbalter.snapshot[root]~before);(0;1b);"a plan changes nothing"];
+    .qunit.assertEquals[(.qt.qproc.hdbalter.on[root;"-addcol qty:j -apply"]) 1;0;"applied"];
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertEquals[u 1;0;"undone"];
+    got:{[root;d] .qt.qproc.hdbalter.dcols[root;d;`pb]}[root] each .qt.qproc.hdbalter.pb_parts;
+    .qunit.assertEquals[got;3#enlist `time`sym`amt`n;"the column is gone again"]};
+
+.qt.qproc.hdbalter.test_addcol_refuses_a_nested_type_an_existing_column_and_a_bad_name:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    cases:(("-addcol note:C";"simple type letter");
+           ("-addcol amt:f";"already a column");
+           ("-addcol Venue:s";"lower_snake_case");
+           ("-addcol venue";"takes COLUMN:VALUE"));
+    res:{[root;c] r:.qt.qproc.hdbalter.on[root;c 0]; (r 1;.qt.qproc.hdbalter.says[r;c 1])}[root] each cases;
+    .qunit.assertEquals[res;4#enlist (1;1b);"each is refused, naming why"]};

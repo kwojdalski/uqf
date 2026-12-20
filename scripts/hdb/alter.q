@@ -21,6 +21,12 @@
 /                          Written like a -cast; a value the map does
 /                          not name refuses the run, before any write. Its undo
 /                          writes the symbols back, against the domain the column was enumerated against
+/   -addcol col:T          a column of simple type T (a letter: j, f, s, p, ...) appended to
+/                          every partition holding the table, all null of that type. Its
+/                          undo deletes it (dbmaint's addCol and delCol). The earlier days of
+/                          `uqs table apply --experimental --attachment` (a column added to a
+/                          live table must exist in every partition, or the first end of day
+/                          makes the older dates unreadable). A nested type (a string) is refused
 /   -cast col:TYPE         the column's data cast, written by dbmaint to its
 /                          staging area and moved over the column.
 /                          A compressed column is written compressed as it was,
@@ -171,12 +177,12 @@ hdb_text:first system "(cd ",shell_word[hdb_text]," && pwd -P)";
 hdb:hsym `$hdb_text;
 note[`hdb;hdb_text];
 
-operations:`fill`reorder`rename`attr`cast`map`undo;
+operations:`fill`reorder`rename`attr`cast`map`addcol`undo;
 chosen:operations inter key opts;
 if[1<count chosen; refuse "one operation per run, not ",", " sv "-",/:string chosen];
 op:$[count chosen; first chosen; `check];
 arg:$[op in `check`fill; ""; opt_text op];
-if[(op in `reorder`rename`attr`cast`map`undo) and 0=count arg; refuse "a ",string[op]," needs a value"];
+if[(op in `reorder`rename`attr`cast`map`addcol`undo) and 0=count arg; refuse "a ",string[op]," needs a value"];
 
 / The dbmaint module, loaded by name from lib/kx-dbmaint beside this script's
 / own path (a checkout, a release, and the temporary directory `uqs data alter
@@ -363,6 +369,12 @@ if[op~`attr;
     p:pair[arg;"attr"]; target_col:p 0; new_value:`$p 1;
     if[not new_value in `p`s`g`u`none; refuse "an attribute is p, s, g, u or none, not ",p 1];
     if[new_value~`none; new_value:`]];
+/ -addcol: the column and its simple type letter (one lower-case letter q has a null for).
+add_type:" ";
+if[op~`addcol;
+    p:pair[arg;"addcol"]; target_col:p 0;
+    if[not (1=count p 1) and (first p 1) in "bgxhijefcpmdznuvts"; refuse "an addcol takes a simple type letter (one of bgxhijefcpmdznuvts), not ",p 1];
+    add_type:first p 1];
 cast_to:" ";
 if[op~`cast;
     p:pair[arg;"cast"]; target_col:p 0;
@@ -455,10 +467,11 @@ note[`resumed;resumed];
 / it is never refused by a rule added since: that left a rename stopped part
 / way with no way forward or back, and the table refused by every other
 / operation as inconsistent (ARCHFIX-1).
-if[(op~`rename) and not undoing or resumed;
+if[((op~`rename) or op~`addcol) and not undoing or resumed;
     / lower_snake_case, as a scaffold and an attachment require (uqs.model.qnames
     / column_name_reason, tests/lib/column_name_cases.tsv): validcolname takes Px,
     / and a renamed column would then be one no other path accepts (#3305)
+    new_value:$[op~`addcol; target_col; new_value];
     if[not (first[string new_value] in .Q.a) and all string[new_value] in .Q.a,.Q.n,"_";
         refuse string[new_value]," is not lower_snake_case: a column starts with a letter and holds only lower-case letters, digits and underscores"];
     / q's own words (.Q.res, the .q context and the select words by and from; the set uqs.model.qnames.Q_WORDS holds): dbmaint's ENAME lets `by` and `from` through,
@@ -482,6 +495,7 @@ target_of:{[s]
       op~`rename; `cols`types!(@[c;where c=target_col;:;new_value];tys);
       op~`cast; `cols`types!(c;@[tys;where c=target_col;:;cast_to]);
       op~`map; `cols`types!(c;@[tys;where c=target_col;:;"j"]);
+      op~`addcol; `cols`types!(c,target_col;tys,add_type);
       s]}
 
 / --------------------------------------------------------------------- check
@@ -663,6 +677,7 @@ if[not undoing;
     if[op~`reorder;
         if[not (asc reorder_to)~asc source_shape`cols;
             refuse "a reorder must list exactly the columns of ",string[tbl],": ",", " sv string source_shape`cols]];
+    if[(op~`addcol) and target_col in source_shape`cols; refuse string[target_col]," is already a column of ",string tbl];
     if[(op~`rename) and new_value in source_shape`cols; refuse string[new_value]," is already a column of ",string tbl];
     if[op~`cast;
         was:source_shape[`types] source_shape[`cols]?target_col;
@@ -698,6 +713,7 @@ step_of:{[st]
       op~`attr; enlist "set ",c,"'s attribute to ",$[null new_value; "none"; string new_value];
       op~`cast; enlist "rewrite ",c," as ",cast_to;
       op~`map; enlist "rewrite ",c," as long";
+      op~`addcol; enlist "add ",c," (",add_type,"), null";
       ()]}
 
 / The undo of one partition, as text: what -undo would do there.
@@ -709,6 +725,7 @@ undo_step_of:{[st]
       op~`attr; enlist "set ",c,"'s attribute back";
       op~`cast; enlist "cast ",c," back to ",source_shape[`types] source_shape[`cols]?target_col;
       op~`map; enlist "map ",c," back to its symbols";
+      op~`addcol; enlist "delete ",c;
       ()]}
 
 todo:$[undoing; holding where mine and not states=`source; holding where not states=`target];
@@ -784,6 +801,7 @@ call_of:{[d;root;back]
     dt:"D"$partition_of d;
     $[op~`reorder; (`reorderCols;(root;tbl;$[back; `$entry_of[d]`d; reorder_to]));
       op~`rename; (`renameCol;(root;tbl),$[back; (new_value;c); (c;new_value)]);
+      op~`addcol; $[back; (`delCol;(root;tbl;c)); (`addCol;(root;tbl;c;first add_type$()))];
       op~`attr; [a:$[back; `$entry_of[d][`attrs] (`$entry_of[d]`d)?c; new_value];
                  $[null a; (`rmAttr;(hdb;tbl;c;dt)); (`setAttr;(hdb;tbl;c;a;dt))]];
       op~`cast; (`fnCol;(hdb;tbl;c;cast_fn[$[back; source_shape[`types] source_shape[`cols]?c; cast_to]];dt));

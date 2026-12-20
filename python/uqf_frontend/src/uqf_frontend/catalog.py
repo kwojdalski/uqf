@@ -62,7 +62,6 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from uqf_frontend.errors import GatewayUnavailable
 from uqs.generated.q_facts import Q_TYPE_NAMES
 
 if TYPE_CHECKING:  # queries imports Table and QType from here at runtime
@@ -288,6 +287,9 @@ class Catalog:
         self._built_at: float | None = None
         #: How many partial answers in a row: each doubles the retry wait.
         self._partials = 0
+        #: Failed refreshes in a row, and the clock time before which none is tried again.
+        self._failures = 0
+        self._retry_after = 0.0
         #: `table -> why`, for each described table left out because a
         #: column's type is not one this layer knows. Filled by `tables()`.
         self.skipped: dict[str, str] = {}
@@ -308,18 +310,27 @@ class Catalog:
             self._built_at is not None
             and self._clock() - self._built_at >= self.COMPLETE_TTL_SECONDS
         )
+        if self._tables is not None and self._clock() < self._retry_after:
+            return self._tables
         if self._tables is None or stale or expired:
+            from uqf_frontend.errors import FrontendError
+
             try:
                 self._tables = self._build()
-            except GatewayUnavailable:
-                # a refresh that cannot reach the stack keeps serving what it has, and asks again
-                # after a short wait
-                if self._tables is None or not expired:
+            except FrontendError as exc:
+                # an answer we already hold beats an error on every request while the gateway is
+                # down; ask again after a growing wait. With nothing cached, still raise.
+                if self._tables is None:
                     raise
-                self._built_at = (
-                    self._clock() - self.COMPLETE_TTL_SECONDS + self.PARTIAL_RETRY_SECONDS
+                self._failures += 1
+                wait = min(
+                    self.PARTIAL_RETRY_SECONDS * 2 ** (self._failures - 1),
+                    self.PARTIAL_RETRY_MAX_SECONDS,
                 )
+                self._retry_after = self._clock() + wait
+                log.warning("catalog refresh failed, serving the cached one for %ss: %s", wait, exc)
                 return self._tables
+            self._failures, self._retry_after = 0, 0.0
             self._built_at = self._clock()
         return self._tables
 

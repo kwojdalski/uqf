@@ -24,7 +24,9 @@ def changes(paths: UqsPaths, port: int | None, up: set[str]) -> list[dict[str, A
 def line(change: dict[str, Any]) -> str:
     """`quote: live schema change at 14:02 (experimental), 312 old-shape rows padded`."""
     at = str(change["ts"])[11:16]
-    return (
+    text = (
         f"{change['table']}: live schema change at {at} (experimental), "
         f"{int(change['padded']):,} old-shape rows padded"
     )
+    pubs = change.get("publishers") or []
+    return text + (f"; still sending the old shape: {', '.join(pubs)}" if pubs else "")
