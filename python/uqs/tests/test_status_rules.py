@@ -53,6 +53,17 @@ def test_a_clip_400_ns_short_of_range_to_is_a_gap_for_all_three_readers():
     check(end, end, late, False)
 
 
+def test_a_max_duration_stop_within_a_day_of_range_to_is_a_gap_for_all_readers():
+    """A `complete stop between windows is mid-range, not the live edge a day start is."""
+    clipped, end, updated = q("11T10:00:00"), q("11T16:00:00"), q("11T16:05:00")
+    error = "max_duration 0D00:15:00.000000000 exceeded after 2 of 5 windows; covered through x"
+    assert status_rules.uncovered(clipped, end, updated) is False
+    assert status_rules.uncovered(clipped, end, updated, error) is True
+    assert translate.uncovered(clipped, end, updated, error) is True
+    status = {"clipped_to": clipped, "range_to": end, "updated_at": updated, "error": error}
+    assert backfill_wait.uncovered_tail(status)
+
+
 def check(clipped: str, end: str, updated: str, gap: bool) -> None:
     assert status_rules.uncovered(clipped, end, updated) is gap
     assert translate.uncovered(clipped, end, updated) is gap

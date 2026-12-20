@@ -186,6 +186,10 @@ CWD_CALL_RE = re.compile(r'system\s*[\[(]?\s*"\s*(l|cd)\s+([^"]*)"')
 #: The same two commands written as q script lines, `\l <file>` and `\cd <dir>`:
 #: a relative `\l` reads the working directory exactly as `system "l"` does, and
 #: the rule once looked only at the `system` form (#3187).
+#: A command run by `value`/`get` from a string, `value "\\l lib/x.q"` (the q source holds a doubled
+#: backslash): the same working-directory load as the script line.
+CWD_VALUE_RE = re.compile(r'\b(?:value|get)\b[\s;\[]*"\s*\\\\(l|cd)\s+([^"]*)"')
+
 CWD_LINE_RE = re.compile(r"^\\(l|cd)(?:\s+(.*?))?\s*$")
 
 #: The load plans: files whose `\l` lines name the tree from the repository root
@@ -252,7 +256,9 @@ def torq_re(torq: Path = TORQ) -> re.Pattern[str]:
 #: The one file under src/etl/ allowed to speak HTTP, and what speaking it looks like.
 HTTP_OWNER = "src/etl/core/webhook.q"
 #: `.Q[`hg]` is `.Q.hg` by index (W05).
-HTTP_RE = re.compile(r"\.Q\.(?:hp|hg|hmb|hap)\b|\.Q\s*\[\s*`(?:hp|hg|hmb|hap)\b|`:https?://")
+HTTP_RE = re.compile(
+    r"\.Q\.(?:hp|hg|hmb|hap)\b|\.Q\s*(?:\[\s*|@\s*|\s)`(?:hp|hg|hmb|hap)\b|`:https?://"
+)
 #: The same reach held in a string, so read with strings kept (GATES3-9): q's string form
 #: of an HTTP handle (`hopen `$":http://..."`) and a shell-out to curl or wget.
 #: `system["curl ..."]` is the same call as `system "curl ..."`, and a path to the
@@ -388,9 +394,15 @@ def _torq_reads(root: Path) -> Iterator[tuple[str, int, str]]:
     pattern = torq_re(torq if torq.is_dir() else TORQ)
     for path in sorted((root / "src").rglob("*.q")):
         rel = path.relative_to(root).as_posix()
-        code = strip_comments_and_strings(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        code = strip_comments_and_strings(text)
         for lineno, line in enumerate(code.splitlines(), 1):
             for match in pattern.finditer(line):
+                yield rel, lineno, match.group(1)
+        # a name evaluated from a string, `@[value;".proc.procname";`]`, is a read (G31)
+        by_string = re.compile(r'\b(?:value|get|eval|parse)\b[\s;\[]*"\s*' + pattern.pattern)
+        for lineno, line in enumerate(q_source.code(text).splitlines(), 1):
+            for match in by_string.finditer(line):
                 yield rel, lineno, match.group(1)
 
 
@@ -443,7 +455,11 @@ def _cwd_calls(root: Path) -> Iterator[tuple[str, int, str]]:
         rel = path.relative_to(root).as_posix()
         lines = q_source.code_lines(path.read_text(encoding="utf-8"))
         for lineno, line in enumerate(lines, 1):
-            found = [(m.group(1), m.group(2).strip()) for m in CWD_CALL_RE.finditer(line)]
+            found = [
+                (m.group(1), m.group(2).strip())
+                for rx in (CWD_CALL_RE, CWD_VALUE_RE)
+                for m in rx.finditer(line)
+            ]
             script = CWD_LINE_RE.match(line)
             if script and not (script.group(1) == "l" and rel in LOAD_PLANS):
                 found.append((script.group(1), (script.group(2) or "").strip()))

@@ -619,15 +619,18 @@ run:{[fn;params;settings]
     / fact, and per-character marks would bury the source it is marking.
     marked:"";
     inRun:0b;
+    / whether each line begins inside a run: such a line is untaken code too, whether or not it holds a mark
+    carried:enlist 0b;
     i:0;
     while[i<count text;
         if[bad[i] and not inRun; [marked,:"<<<"; inRun:1b]];
         if[inRun and not bad i; [marked,:">>>"; inRun:0b]];
         marked,:text i;
+        if["\n"=text i; carried,:inRun];
         i+:1];
     if[inRun; marked,:">>>"];
     lines:"\n" vs marked;
-    {[ln] $[ln like "*<<<*"; "X  ",ln; "   ",ln]} each lines}
+    {[ln;c] $[c or ln like "*<<<*"; "X  ",ln; "   ",ln]}'[lines;carried]}
 
 / A one-screen summary: the total, and the functions worth looking at.
 / .

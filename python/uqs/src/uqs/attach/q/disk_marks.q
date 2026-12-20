@@ -4,7 +4,9 @@
 / which reads the same places itself when the stack is on its own machine:
 /   * earlier days' logs: <logdir>/<day>/<plant>_<table><14 characters>, or
 /     the same gzipped (`.gz`), as housekeeping leaves them, sized by what the
-/     gzip trailer says the plant wrote (#2913);
+/     gzip trailer says the plant wrote (#2913), or - when that says empty, as
+/     it does for a multi-member file or a 4 GiB log - by the stream (as
+/     evidence._log_size);
 /   * a partition of the table under each of `dirs` (the wdb's save directory,
 /     the HDB): <dir>/<partition>/<table>, and the same under each segment the
 /     dir's par.txt names, where TorQ's wdb moves a partition (.Q.par, #2913).
@@ -36,7 +38,8 @@
  listed:11h=type each ks;
  files:raze {[p;dir;k] f:string k;(dir,"/"),/:f where (f like p) or f like p,".gz"}[pat]'[dirs where listed;ks where listed];
  written:{[f] h:hsym`$f;c:hcount h;
-  $[not f like "*.gz";c;c<4;'"truncated";0x0 sv 0x00000000,reverse read1(h;c-4;4)]};
+  $[not f like "*.gz";c;c<4;'"truncated";8<n:0x0 sv 0x00000000,reverse read1(h;c-4;4);n;
+   "J"$first system "gzip -dc '",f,"' | head -c 9 | wc -c"]};
  sizes:{[written;f] @[written;f;-1]}[written] each files;
  ok:sizes>=0;
  logs:{[f;n] `name`size!(last "/" vs f;n)}'[files where ok;sizes where ok];

@@ -94,7 +94,7 @@ def _load_q_source():
 
 q_source = _load_q_source()
 
-#: The library: one module per file directly under these src/ directories.
+#: The library: one module per file under these src/ directories (subfolders too).
 #: Not src/etl/ (held by `check.py etl-layering`) and not the loaders.
 LIBRARY_DIRS = (
     "foundation",
@@ -151,7 +151,10 @@ GROUPS = {
 }
 
 #: Foundation: depends on nothing above it.
-FOUNDATION = frozenset({"schema", "render", "stats", "ccy", "daycount", "calendar", "rates"})
+#: Read from src/foundation/ itself, not listed by hand: a hand list lacked `clusters` (G27).
+FOUNDATION = frozenset(
+    GROUPS.get(p.stem, p.stem) for p in (REPO / "src" / "foundation").rglob("*.q")
+)
 
 #: Edges the restructuring removed, refused even if listed, with the reason.
 FORBIDDEN = {
@@ -251,7 +254,7 @@ def files(root: Path = REPO) -> dict[Path, str]:
     """{file: its namespace} for every module file of the library."""
     out: dict[Path, str] = {}
     for d in LIBRARY_DIRS:
-        for path in sorted((root / "src" / d).glob("*.q")):
+        for path in sorted((root / "src" / d).rglob("*.q")):
             m = _NS_LINE.search(path.read_text(errors="replace"))
             if m:
                 out[path] = m.group(1) or m.group(2)

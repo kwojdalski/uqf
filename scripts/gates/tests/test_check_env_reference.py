@@ -411,3 +411,20 @@ def test_q_reads_through_a_cast_symbol_and_a_parenthesized_list_are_reads(tmp_pa
         "a:getenv" + '`$"ZZ_A";\n' + "b:getenv each " + "(`ZZ_B;`ZZ_C);\n"
     )
     assert {"ZZ_A", "ZZ_B", "ZZ_C"} <= set(cer.read_names(tmp_path))
+
+
+def test_reads_by_symbol_application_keyword_list_and_subscript_are_reads(tmp_path):
+    """GATEMUT G33: four spellings of a read the patterns passed over. Spelt in pieces: this
+    file is under scripts/, which the gate scans."""
+    g, e, pe = "get" + "env", "env" + "var", "process" + ".env"
+    files = {
+        "src/a.q": f"x:{g}@`UQF_SYNTH_A\n",
+        "python/uqs/src/uqs/m.py": f'import os\nos.{g}(key="UQF_SYNTH_B")\n'
+        f'opt({e}=["UQF_SYNTH_C", "UQF_SYNTH_D"])\n',
+        "web/src/e.ts": f'const v = {pe}["UQF_SYNTH_E"];\n',
+    }
+    for rel, text in files.items():
+        f = tmp_path / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+    assert set(cer.read_names(tmp_path)) == {f"UQF_SYNTH_{c}" for c in "ABCDE"}
