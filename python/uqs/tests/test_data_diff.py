@@ -601,3 +601,41 @@ def test_partition_is_refused_naming_slice(monkeypatch):
 def test_one_multibyte_character_is_already_a_q_string():
     assert data_diff._q_text("é") == '"é"'
     assert data_diff._q_text("x") == 'enlist "x"'
+
+
+@pytest.mark.parametrize("version", ["v1.2+build7", "git@abc123"])
+def test_every_character_a_source_version_is_recorded_with_is_compared(version):
+    """backfill_flags records `@` and `+` (q_facts.VERSION_CHARS): such a release compares."""
+    assert f'`$"{version}"' in _script(source_version=version)
+
+
+@pytest.mark.parametrize("raw", [" ", "\x85"])
+def test_a_report_line_is_cut_at_a_newline_only(monkeypatch, raw):
+    """.j.j leaves U+2028 and NEL raw in a string; splitlines would cut the report there."""
+    monkeypatch.setattr(data_diff, "q_interpreter", lambda env=None: Path("q"))
+    out = f'UQS_DIFF {{"outcome":"differs","note":"a{raw}b"}}\nUQS_DIFF_TABLE {{"t":"a{raw}b"}}\n'
+    monkeypatch.setattr(
+        data_diff.subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=out, stderr=""),
+    )
+    report = _compared()
+    assert report["note"] == f"a{raw}b" and report["tables"] == [{"t": f"a{raw}b"}]
+
+
+@needs_q
+def test_a_control_character_in_a_text_reaches_q_escaped():
+    """A filter value or an endpoint's ssh error holding an escape or a BEL is written as
+    q's octal escape: raw, q's lexer refuses the script ('char) and nothing is compared."""
+    gone = data_diff.Endpoint("prod", error="ssh: \x1b[31mhost key verification failed\x07")
+    report = data_diff.compare(
+        default_paths(),
+        data_diff.Endpoint("local", error="not reached"),
+        gone,
+        ["demo_deals"],
+        window(),
+        filters=["sym=a\x01b"],
+        login="u:p",
+    )
+    assert report["outcome"] == "endpoint_unavailable"
+    assert '"ssh: \\033[31mhost key verification failed\\007"' in _script(right=gone)

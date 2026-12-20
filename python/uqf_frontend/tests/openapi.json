@@ -1092,7 +1092,7 @@
     "/charts": {
       "get": {
         "summary": "List Charts",
-        "description": "Every prepared chart and the schema of its parameters (#2044).",
+        "description": "Every prepared chart the caller may draw - granted the view whose data\nit reads (#2476) - and the schema of its parameters (#2044).",
         "operationId": "list_charts_charts_get",
         "responses": {
           "200": {
@@ -3548,6 +3548,12 @@
             "type": "object",
             "title": "Params",
             "description": "the JSON Schema its request body must validate against"
+          },
+          "local_only": {
+            "type": "boolean",
+            "title": "Local Only",
+            "description": "reads only this server's own files: drawn in the local workspace only",
+            "default": false
           }
         },
         "type": "object",
