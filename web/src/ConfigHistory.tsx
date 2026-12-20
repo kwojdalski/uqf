@@ -10,7 +10,11 @@ import {
   historyOps,
 } from "./api/config_push";
 import { size } from "./FileTable";
-import { servicesWriteRefusal, useCapabilities } from "./capabilities";
+import {
+  inspectionRefusal,
+  servicesWriteRefusal,
+  useCapabilities,
+} from "./capabilities";
 
 const ACTION: Record<ConfigPushFile["action"], string> = {
   create: "created",
@@ -92,7 +96,10 @@ export function ConfigHistory({
   const [diffCap, setDiffCap] = useState(0);
   const [plan, setPlan] = useState<ConfigRestore>();
   const [restored, setRestored] = useState<ConfigRestore>();
-  const refused = servicesWriteRefusal(useCapabilities(), target);
+  const access = useCapabilities();
+  // the review only reads the dry-run plan (services:read); the confirm writes
+  const inspecting = inspectionRefusal(access.inspection, target);
+  const refused = servicesWriteRefusal(access, target);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -344,14 +351,14 @@ export function ConfigHistory({
             <button
               type="button"
               data-activity="config.restore.review"
-              disabled={busy || Boolean(refused)}
-              title={refused || undefined}
+              disabled={busy || Boolean(inspecting)}
+              title={inspecting || undefined}
               onClick={() => review(detail.push.push_id)}
             >
               Restore…
             </button>
           </div>
-          {refused && <p className="note">{refused}</p>}
+          {inspecting && <p className="note">{inspecting}</p>}
         </section>
       )}
       {plan && (
@@ -380,13 +387,15 @@ export function ConfigHistory({
             <button
               type="button"
               data-activity="config.restore.confirm"
-              disabled={busy}
+              disabled={busy || Boolean(refused)}
+              title={refused || undefined}
               onClick={() => restore(plan.restores)}
             >
               Confirm restore of {steps.length}{" "}
               {steps.length === 1 ? "file" : "files"}
             </button>
           )}{" "}
+          {refused && <p className="note">{refused}</p>}
           <button
             type="button"
             data-activity="config.restore.back"

@@ -140,6 +140,13 @@ export function filterValue(
         );
       return number;
     }
+    // Trimmed where whitespace cannot be part of the value, in an `eq` and an
+    // `in` alike; a symbol or string is sent as typed.
+    if (
+      typeof value === "string" &&
+      ["boolean", "timestamp", "date", "time"].includes(column.type)
+    )
+      value = value.trim();
     if (column.type === "boolean") {
       if (value === true || value === "true") return true;
       if (value === false || value === "false") return false;
@@ -158,8 +165,7 @@ export function filterValue(
       );
     return value;
   };
-  // trimmed as Compare trims it: "EURUSD " from a paste matched no row
-  if (operator !== "in") return scalar(raw.trim());
+  if (operator !== "in") return scalar(raw);
   return jsonList(raw).map(scalar);
 }
 /** An `in` filter's values: a non-empty JSON list, or a readable refusal -

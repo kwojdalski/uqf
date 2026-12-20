@@ -271,8 +271,15 @@ it("sends a timespan past 2^53 ns exactly, typed as the Desk shows it or as digi
   ).toBe('{"value":-17280000000000001}');
 });
 
-it("trims a typed filter value, as Compare does", () => {
-  // "EURUSD " from a paste reached q as `EURUSD ` and matched nothing
-  expect(filterValue("EURUSD ", column("symbol"), "eq")).toBe("EURUSD");
+it("trims a value only where whitespace cannot be part of it, in eq and in alike", () => {
+  const stamp = column("timestamp");
+  expect(filterValue(" 2026-10-14T10:00:00Z ", stamp, "eq")).toBe(
+    "2026-10-14T10:00:00Z",
+  );
+  expect(filterValue('[" 2026-10-14T10:00:00Z "]', stamp, "in")).toEqual([
+    "2026-10-14T10:00:00Z",
+  ]);
   expect(filterValue(" 5 ", column("long"), "eq")).toBe(5);
+  // a symbol is sent as typed: a trailing space may be part of it
+  expect(filterValue("EURUSD ", column("symbol"), "eq")).toBe("EURUSD ");
 });
