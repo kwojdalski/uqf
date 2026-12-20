@@ -109,11 +109,22 @@ def render(key: Key, table: Mapping) -> str:
     return f"[{name_of(key)}]\n" + body.as_string()
 
 
+_LONE_LF = re.compile(r"(?<!\r)\n")
+
+
+def keep_eol(before: str, after: str) -> str:
+    """`after` with `before`'s line ending: a file written CRLF throughout gets CRLF on the
+    lines a change wrote too, never mixed endings. A file already mixed is left as it is."""
+    if "\r\n" in before and not _LONE_LF.search(before):
+        return _LONE_LF.sub("\r\n", after)
+    return after
+
+
 def _separated(text: str) -> str:
     """`text` ready for a block after it: a blank line between."""
     if not text:
         return ""
-    if text.endswith("\n\n"):
+    if text.endswith(("\n\n", "\n\r\n")):
         return text
     return text + ("\n" if text.endswith("\n") else "\n\n")
 
@@ -121,7 +132,7 @@ def _separated(text: str) -> str:
 def append(text: str, block_: str) -> str:
     """`block_` after everything else; nothing before it changes but the
     blank line that separates it."""
-    return _separated(text) + block_.rstrip("\n") + "\n"
+    return keep_eol(text, _separated(text) + block_.rstrip("\r\n") + "\n")
 
 
 def remove(text: str, key: Key) -> str:
@@ -134,11 +145,11 @@ def remove(text: str, key: Key) -> str:
         if b.end < len(lines):
             return "".join(lines[: b.start] + lines[b.end :])
         rest = "".join(lines[: b.start])
-        return rest.rstrip("\n") + "\n" if rest.strip() else rest
+        return keep_eol(text, rest.rstrip("\r\n") + "\n") if rest.strip() else rest
     doc = tomlkit.parse(text)
     parent = node(doc, key[:-1])
     del parent[key[-1]]
-    return doc.as_string()
+    return keep_eol(text, doc.as_string())
 
 
 def replace(text: str, key: Key, block_: str) -> str:
@@ -149,8 +160,9 @@ def replace(text: str, key: Key, block_: str) -> str:
         return append(remove(text, key), block_)
     lines = text.splitlines(keepends=True)
     old = "".join(lines[b.start : b.end])
-    gap = old[len(old.rstrip("\n")) :] or "\n"
-    return "".join(lines[: b.start]) + block_.rstrip("\n") + gap + "".join(lines[b.end :])
+    gap = old[len(old.rstrip("\r\n")) :] or "\n"
+    new = "".join(lines[: b.start]) + block_.rstrip("\r\n") + gap + "".join(lines[b.end :])
+    return keep_eol(text, new)
 
 
 def node(doc: tomlkit.TOMLDocument, key: Key):

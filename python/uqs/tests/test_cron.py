@@ -702,6 +702,7 @@ def test_add_and_remove_keep_every_other_line_of_the_file(tmp_path):
     text = (tmp_path / entries.FILE).read_bytes().decode()
     assert text.startswith(hand.removeprefix("﻿")) and "[e3]" in text[len(hand) - 1 :]
     assert entries.load(tmp_path) == {**current, "e3": e3}
+    assert "\n" not in text.replace("\r\n", ""), "the appended entry is CRLF as the file is"
     entries.drop("e2", tmp_path)
     text = (tmp_path / entries.FILE).read_bytes().decode()
     assert "# e1: keep it after e2\r\n[e1]" in text and "[e2]" not in text

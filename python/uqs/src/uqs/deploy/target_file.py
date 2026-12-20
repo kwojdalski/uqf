@@ -51,7 +51,7 @@ def rename(text: str, key: Key, new: Key) -> str:
         value = parent[key[-1]]
         del parent[key[-1]]
         blocks.node(doc, new[:-1])[new[-1]] = value
-        return doc.as_string()
+        return blocks.keep_eol(text, doc.as_string())
     lines = text.splitlines(keepends=True)
     for i in range(b.start, b.end):
         m = blocks.HEADER.match(lines[i])
@@ -91,7 +91,7 @@ def set_values(text: str, key: Key, changes: Mapping[str, object]) -> str:
                 node[last] = value
             else:
                 _add_key(node, last, value)
-    return doc.as_string()
+    return blocks.keep_eol(text, doc.as_string())
 
 
 def _add_key(table: tomlkit.items.Table, key: str, value: object) -> None:

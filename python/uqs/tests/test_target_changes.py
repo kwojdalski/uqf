@@ -584,6 +584,23 @@ def test_a_change_keeps_crlf_in_the_other_tables_and_reads_past_a_bom(declared):
     assert '[targets.uat]\r\ndest = "/srv/uat"\r\n' in text and "efx" in text
 
 
+def test_a_crlf_file_stays_crlf_through_set_add_remove_and_revert(declared):
+    """rev r6f #4: lines a change wrote came out LF in a CRLF file, and a revert of a
+    remove left an extra blank line."""
+    declared.write_bytes(HAND_WRITTEN.replace("\n", "\r\n").encode())
+    lone_lf = re.compile(rb"(?<!\r)\n")
+    assert uqs("target", "set", "prod", "profile=core").exit_code == 0
+    assert uqs("target", "add", "dev", "--ssh", "x@dev", "--dest", "/srv/dev").exit_code == 0
+    added = declared.read_bytes()
+    assert not lone_lf.search(added) and b'[targets.dev]\r\nssh = "x@dev"\r\n' in added
+    assert uqs("target", "remove", "dev", "--yes").exit_code == 0
+    assert uqs("target", "revert", "last").exit_code == 0
+    assert declared.read_bytes() == added
+    assert uqs("target", "remove", "uat", "--yes").exit_code == 0
+    assert uqs("target", "revert", "last").exit_code == 0
+    assert not lone_lf.search(declared.read_bytes())
+
+
 def test_a_value_with_a_line_break_is_kept_whole(declared):
     """hunt1220 configedit #7: read as a TOML document, only its first key was kept."""
     assert (
