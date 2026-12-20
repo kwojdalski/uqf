@@ -26,6 +26,15 @@ from uqs.timerange import TimeRange
 REPO = Path(__file__).resolve().parents[3]
 
 
+@pytest.fixture(autouse=True)
+def _stand_in_sources(monkeypatch):
+    """The fakes below name sources q does not register; the check refuses a name it does not."""
+    from uqs.generated import q_facts
+
+    fakes = dict.fromkeys(("s1", "s2", "slow", "next", "a", "b", "boom", "dies"), "local")
+    monkeypatch.setattr(q_facts, "SOURCE_TRANSPORTS", {**q_facts.SOURCE_TRANSPORTS, **fakes})
+
+
 class Clock:
     def __init__(self) -> None:
         self.now = 0.0
@@ -257,3 +266,8 @@ def test_the_check_takes_the_whole_shared_range(window_given):
     assert window_given("--date", "2026-09-13").bounds == day
     assert window_given("--from", "2026-09-13", "--to", "2026-09-14").bounds == day
     assert window_given("--last", "90m").last == timedelta(minutes=90)
+
+
+def test_an_unknown_source_is_refused_before_any_q_starts():
+    with pytest.raises(UqsError, match="no source 'nosuch' among the sources q registers"):
+        live_check.check(default_paths(), ["nosuch"], timeout=60)
