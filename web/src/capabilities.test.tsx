@@ -349,3 +349,39 @@ it("disables an upload and a delete to a target in inspection mode, and says why
     screen.getAllByText(/prod-a is in inspection mode/).length,
   ).toBeGreaterThanOrEqual(2);
 });
+
+it("disables an upload and a delete for a caller without services:write, and says why", async () => {
+  serve(capabilities("bob", ["viewers"], [["services", "read"]]));
+  render(
+    <CapabilitiesProvider>
+      <UploadPanel
+        target="prod-a"
+        dest="/srv/uqf"
+        directory="shared/config"
+        onUploaded={() => {}}
+      />
+      <FileDelete
+        target="prod-a"
+        dest="/srv/uqf"
+        paths={["shared/config/a.csv"]}
+        disabled={false}
+        onBusy={() => {}}
+        onRefresh={async () => {}}
+      />
+    </CapabilitiesProvider>,
+  );
+  fireEvent.change(screen.getByLabelText(/Choose files/), {
+    target: { files: [new File(["x"], "a.csv")] },
+  });
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Upload 1 file…" }),
+    ).toBeDisabled(),
+  );
+  expect(
+    screen.getByRole("button", { name: "Delete selected (1)" }),
+  ).toBeDisabled();
+  expect(
+    screen.getAllByText(/does not include services:write/).length,
+  ).toBeGreaterThanOrEqual(2);
+});
