@@ -5,6 +5,7 @@ listable thing is one entry and both front ends get it at once."""
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from uqs.cells import Shown
@@ -289,6 +290,7 @@ def heartbeat_states(
 
     `failure`, when given, gets why the query failed (heartbeat_failure).
     """
+    started = time.monotonic()
     try:
         rows = query(HEARTBEAT_QUERY, _monitor_port(paths, base_port), timeout=timeout)
     except Exception as exc:  # noqa: BLE001
@@ -297,7 +299,7 @@ def heartbeat_states(
         # worse regression than the gap this closes. A timeout lands here too
         # and is the same answer - the column is a monitoring gap either way.
         if failure is not None:
-            failure.append(heartbeat_failure(exc))
+            failure.append(heartbeat_failure(exc, time.monotonic() - started, timeout))
         return None
     return _heartbeat_by_procname(rows)
 
