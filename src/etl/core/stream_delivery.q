@@ -43,7 +43,8 @@
 
 / The functions a runner may wire for a job: present[table; keys] -> one
 / boolean per key row, 1b where the published table already holds it; and
-/ logged[table] -> how many rows of the table the plant has logged.
+/ logged[table] -> how many rows of the table the plant has logged, or (day; rows)
+/ when the plant's count restarts each day (the segmented tickerplant's does).
 .qetl.job.stream.delivery.hook_keys:`present`logged
 
 / Per job, each wired hook. Two dicts rather than one dict of dicts: q turns
@@ -218,20 +219,23 @@
 
 / Private: one publish, confirmed. The count is read on either side of the
 / publish, so it must advance by at least the rows the publisher reports
-/ sending - its return when that is a long, else none. A count that went
-/ DOWN was reset by the plant's end of day (TorQ's stplog init), and then
-/ counts the new day from zero, so it must hold at least those rows.
+/ sending - its return when that is a long, else none. Across the plant's
+/ day roll (its day changed, or the count went down: TorQ's stplog init resets
+/ it) the count is the new day's, so it must hold at least those rows; rows
+/ logged just before a roll the second read missed are left in doubt.
 / @private
 .qetl.job.stream.delivery.acked:{[job;pub;logged;t;rows]
-    before:logged t;
+    day:{[x] $[0h=type x; x; (0N;x)]};
+    before:day logged t;
     r:pub[t;rows];
     n:$[-7h=type r; r; 0];
-    after:logged t;
-    if[after<n+$[after<before; 0; before];
+    after:day logged t;
+    rolled:(not (first before)~first after) or (last after)<last before;
+    if[(last after)<n+$[rolled; 0; last before];
         '"tick: ",string[job],"'s publish of ",string[n]," row(s) onto ",string[t],
-         " was not acknowledged - the tickerplant's logged count went from ",string[before]," to ",string[after],
+         " was not acknowledged - the tickerplant's logged count went from ",string[last before]," to ",string[last after],
          ", so the cursor stays and the page is in doubt"];
-    .[{.qetl.log.ch.dbg[`ipc;y;(enlist[`job]!enlist x),z]};(job;"publish acknowledged";`table`rows`logged!(t;n;after));::];
+    .[{.qetl.log.ch.dbg[`ipc;y;(enlist[`job]!enlist x),z]};(job;"publish acknowledged";`table`rows`logged!(t;n;last after));::];
     r}
 
 \d .

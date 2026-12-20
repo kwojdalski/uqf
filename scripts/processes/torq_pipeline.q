@@ -1021,7 +1021,7 @@ publish_reconnecting:{[name;t;x] with_reconnect[name;"publish ",string t;{[t;x;h
 / it is answered after every .u.upd sent before it.
 / @param h the publish handle
 / @param t the table
-/ @return the rows logged, a long
+/ @return (the plant's day; the rows logged, a long): its counters restart at each day roll
 / @throws error when the plant is in memorybatch, or has no counters
 logged_rows:{[h;t]
     / A table a counter has no entry for has counted none. Asked by key, not
@@ -1029,12 +1029,12 @@ logged_rows:{[h;t]
     / 0^() is still () - an empty list where a count belongs.
     r:h({[t] bm:@[get;`.stplg.batchmode;`];
         n:{[t;v] d:@[get;v;{[e] ()!()}]; $[t in key d; "j"$d t; 0]}[t];
-        (bm;n[`.stplg.rowcount]+$[bm~`defaultbatch; n`.stplg.tmprowcount; 0])};t);
+        (bm;n[`.stplg.rowcount]+$[bm~`defaultbatch; n`.stplg.tmprowcount; 0];@[get;`.eodtime.d;0Nd])};t);
     if[`memorybatch~first r;
         '"qtorq.logged_rows: the tickerplant is in memorybatch - it logs only on its timer, so a publish cannot be acknowledged; turn the poll's ack off"];
     if[null first r;
         '"qtorq.logged_rows: the process on this handle has no .stplg.batchmode - it is not a segmented tickerplant"];
-    "j"$last r}
+    (r 2;"j"$r 1)}
 
 / The proctype asked which keys a polling feed's in-doubt page already
 / published (#1651).

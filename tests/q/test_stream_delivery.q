@@ -210,6 +210,20 @@
         "tick: sdt_feed's publish of 3 row(s) onto sdt_out was not acknowledged - the tickerplant's logged count went from 1000 to 1*";
         "a reset counter holding fewer rows than were sent confirms nothing"]};
 
+.qt.qetl.job.stream.delivery.test_a_new_day_counting_past_yesterday_is_acknowledged:{[t]
+    / the plant's day changed during the publish; its new count (2) is not below yesterday's (1)
+    .qt.qetl.job.stream.delivery.declare enlist[`ack]!enlist 1b;
+    `.qt.qetl.job.stream.delivery.day set 2026.12.19;
+    `.qt.qetl.job.stream.delivery.count set 1;
+    (` sv .qetl.job.stream.namespace[`sdt_feed],`publish) set {[t;rows]
+        .qt.qetl.job.stream.delivery.record[t;rows];
+        `.qt.qetl.job.stream.delivery.day set 2026.12.20;
+        `.qt.qetl.job.stream.delivery.count set 3;
+        count rows};
+    .qetl.job.stream.delivery.wire[`sdt_feed;enlist[`logged]!enlist {[t] (.qt.qetl.job.stream.delivery.day;.qt.qetl.job.stream.delivery.count)}];
+    r:.qetl.job.stream.tick `sdt_feed;
+    .qunit.assertEquals[r`state;`published;"the new day's log holds every row, so the page is acknowledged"]};
+
 .qt.qetl.job.stream.delivery.test_ack_without_a_logged_count_publishes_nothing:{[t]
     .qt.qetl.job.stream.delivery.declare enlist[`ack]!enlist 1b;
     .qunit.assertThrows[{.qetl.job.stream.tick `sdt_feed};::;"*declares poll ack, but its runner wires no logged count*";
