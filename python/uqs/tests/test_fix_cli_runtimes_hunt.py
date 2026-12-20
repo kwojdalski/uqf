@@ -140,3 +140,12 @@ def test_the_known_workers_are_the_runtime_s(monkeypatch):
     said = str(refused.value)
     assert "in the fx runtime" in said and "hdb_market_data_rebuild_backfill" in said
     assert "demo_deals_backfill" not in said
+
+
+def test_runtime_diff_s_commands_are_what_the_gate_allows(monkeypatch):
+    """runtimes#4: peachq-etl declares pipelines but runs none: `runtime diff uqf peachq-etl`
+    reported no command difference while `--runtime peachq-etl graph` refused."""
+    code, doc = _json(["runtime", "diff", "uqf", "peachq-etl"], "uqf", monkeypatch)
+    assert code == 0 and "graph" in doc["commands"]["only_a"]
+    code, doc = _json(["graph", "--offline"], "peachq-etl", monkeypatch)
+    assert code == 1 and "the peachq-etl runtime has none" in doc["error"]

@@ -126,6 +126,13 @@ def pipeline_procnames(runtime: Runtime) -> set[str] | None:
     return streaming | {d.procname for d in workers} | halves
 
 
+def has_pipelines(runtime: Runtime) -> bool:
+    """Whether `runtime` runs any of this tree's pipelines - not only declares that it may:
+    peachq-etl's capture profile holds none. What a needs_pipelines command and
+    `runtime diff`'s commands both ask (runtimes#4)."""
+    return pipeline_procnames(runtime) != set()
+
+
 def live_halves(members: set[str], workers: list[Declaration]) -> set[str]:
     """The on-demand streaming jobs that are the live half of one of `workers`,
     and those fed by what a live half publishes.
