@@ -563,6 +563,29 @@
 // Stop a child started by spawn_q: SIGTERM, and no error if it has gone.
 .qt.support.stop_pid:{[pid] @[{system"kill ",string x};pid;{[e] (::)}];}
 
+// A real TorQ process (lib/torq/torq.q) in a throwaway directory, on a free port, with the environment its loader reads set for
+// the child only. `opts` has: proctype, procname, port (from free_port), dir (a directory the caller made), load (extra files,
+// a space-separated string, loaded after the process script), extras (more command-line switches, a string) and env (a
+// dictionary of further variables). The directory holds its own process.csv (a one-row file naming just this process) unless
+// opts has `csv`, a list of lines. The starter pack's appconfig supplies the settings, so a plant logs `tabperiod` as in the stack.
+// @return the child's pid
+.qt.support.spawn_torq:{[opts]
+    root:first system"pwd";
+    dir:opts`dir;
+    names:`TORQHOME`TORQAPPHOME`TORQDATA`KDBLOG`KDBLIB`KDBCONFIG`KDBCODE`KDBAPPCONFIG`KDBAPPCODE`KDBHDB`KDBTPLOG`TORQPROCESSES`KDBBASEPORT`UQF_SCRIPTS`UQF_ROOT;
+    vals:(root,"/lib/torq";root,"/lib/torq-finance-starter-pack";dir;dir,"/logs";root,"/lib/torq/lib";root,"/lib/torq/config";
+        root,"/lib/torq/code";root,"/lib/torq-finance-starter-pack/appconfig";root,"/lib/torq-finance-starter-pack/code";
+        dir,"/hdb";dir,"/tplogs";dir,"/process.csv";string opts`port;root,"/scripts";root);
+    names,:key e:$[`env in key opts;opts`env;()!()]; vals,:value e;
+    system"mkdir -p ",dir,"/tplogs ",dir,"/logs";
+    old:getenv each names;
+    {setenv[x;y]}'[names;vals];
+    script:"lib/torq/torq.q -stackid ",(string opts`port)," -proctype ",(string opts`proctype)," -procname ",(string opts`procname),
+        " -localtime 1 -g 0 -procfile ",dir,"/process.csv -load ",(opts`load)," -tplogdir ",dir,"/tplogs -noredirect ",opts`extras;
+    pid:.qt.support.spawn_q[script;opts`port;"";dir,"/",(string opts`procname),".out"];
+    {setenv[x;y]}'[names;old];
+    pid}
+
 // Every .q file under a directory, recursively.
 //
 // `key` on a directory returns a symbol LIST (11h) and on a file an atom

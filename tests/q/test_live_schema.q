@@ -1,0 +1,155 @@
+/ test_live_schema.q - the plant side of an experimental live schema change (.qt.qtorq.live_schema),
+/ scripts/processes/uqs_live_schema.q, on a REAL TorQ tickerplant and real child subscribers.
+/ .
+/ Each test starts a fleet: stp1 (the vendored segmented tickerplant, tabperiod logs, the overlay files loaded after it) and, where the
+/ test needs them, subscribers - small q scripts that subscribe with .u.sub and keep what they receive. A CAPABLE subscriber loads the replay
+/ pad (its `uqf_schema` applies a notice) and registers; a PLAIN one does neither, as a TorQ process we have no overlay for.
+/ Nothing here starts a stack: the processes run on free ports in a temporary directory and are stopped after.
+
+.qt.qtorq.live_schema.beforeNamespace_load:{[]
+    system"l scripts/processes/uqs_replay_pad.q";
+    system"l scripts/processes/uqs_live_schema.q"};
+.qt.qtorq.live_schema.afterNamespace_restore:{[]
+    delete replay, schema from `.qtorq;
+    ![`.;();0b;enlist `uqf_schema];};
+
+/ Tables of the demo plant.
+.qt.qtorq.live_schema.schema_q:("demo_events:([] time:`timestamp$(); sym:`symbol$(); px:`float$())";"demo_other:([] time:`timestamp$(); sym:`symbol$())";"kafka_message:([] time:`timestamp$(); topic:`symbol$())")
+
+/ Run f[fleet] with a plant (and the subscribers named in `subs`, a dictionary name -> `capable`plain`failing), stopping everything after.
+/ `sw` is 1b to turn the experimental switch on. The fleet dictionary has: dir, port, h (a handle to the plant), subs (name -> port).
+.qt.qtorq.live_schema.fleet:{[sw;subs;f]
+    dir:first system"mktemp -d /tmp/live_schema.XXXXXX";
+    system"mkdir -p ",dir;
+    (hsym `$dir,"/schema.q") 0: .qt.qtorq.live_schema.schema_q;
+    port:.qt.support.free_port[];
+    (hsym `$dir,"/process.csv") 0: ("host,port,proctype,procname,U,localtime,g,T,w,load,startwithall,extras,qcmd";"localhost,",(string port),",segmentedtickerplant,stp1,,1,0,,,,1,,q");
+    me:first system"id -un";
+    pid:.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedtickerplant;`stp1;port;dir;"-schemafile ",dir,"/schema.q";
+        `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!($[sw;enlist "1";""];me);
+        "lib/torq/code/processes/segmentedtickerplant.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q");
+    `.qt.qtorq.live_schema.pids set enlist pid;
+    `.qt.qtorq.live_schema.ports set (`symbol$())!`long$();
+    r:$[.qt.support.wait_listening[port;100];
+        [h:hopen `$":localhost:",(string port),":admin:admin";
+         sp:(`symbol$())!`long$();
+         {[dir;port;n;kind]
+             sport:.qt.support.free_port[];
+             .qt.qtorq.live_schema.sub_script[dir;port;n;kind];
+             `.qt.qtorq.live_schema.pids set .qt.qtorq.live_schema.pids,.qt.support.spawn_q[dir,"/sub_",(string n),".q";sport;"";dir,"/sub_",(string n),".out"];
+             `.qt.qtorq.live_schema.ports set .qt.qtorq.live_schema.ports,enlist[n]!enlist sport;
+             .qt.support.wait_listening[sport;100]}[dir;port]'[key subs;value subs];
+         sp:.qt.qtorq.live_schema.ports;
+         res:.[f;enlist `dir`port`h`subs!(dir;port;h;sp);{(`threw;x)}];
+         hclose h;
+         res];
+        (`threw;"the plant did not start: ",last system"tail -5 ",dir,"/stp1.out")];
+    .qt.support.stop_pid each .qt.qtorq.live_schema.pids;
+    system"rm -rf ",dir;
+    if[(`threw)~first r; 'last r];
+    r}
+
+/ A subscriber's script: subscribe to demo_events and keep rows; capable ones load the pad and register; failing ones refuse the notice.
+.qt.qtorq.live_schema.sub_script:{[dir;port;n;kind]
+    root:first system"pwd";
+    lines:enlist "h:hopen `:localhost:",string port;
+    if[kind in `capable`failing; lines,:enlist "\\l ",root,"/scripts/processes/uqs_replay_pad.q"];
+    lines,:("r:h(`.u.sub;`demo_events;`)";"`demo_events set r 1";"upd:{[t;x] insert[t;x]}");
+    if[kind=`failing; lines,:enlist "uqf_schema:{[t;n;y] '\"disk full\"}"];
+    if[kind in `capable`failing; lines,:enlist "neg[h](`.qtorq.schema.register;::)"];
+    (hsym `$dir,"/sub_",(string n),".q") 0: lines}
+
+/ Wait until the plant knows `n` capable subscribers.
+.qt.qtorq.live_schema.await_caps:{[h;n]
+    t:0; while[(n>count h".qtorq.schema.caps") and t<100; system"sleep 0.1"; t+:1]; h".qtorq.schema.caps"}
+
+/ The messages of the plant's demo_events log(s): (kind;detail) in the order written, upd as (`upd;rows), the marker as (`mark;cols;types).
+.qt.qtorq.live_schema.log_of:{[dir;t]
+    `.qt.qtorq.live_schema.rec set ();
+    `uqf_schema set {[t;n;y] `.qt.qtorq.live_schema.rec set .qt.qtorq.live_schema.rec,enlist (`mark;t;n;y); ()};
+    days:` sv'(hsym `$dir,"/tplogs"),/:key hsym `$dir,"/tplogs";
+    files:raze {[d] ` sv'd,/:key d}each days;
+    files:files where (string files) like "*_",(string t),"2*";
+    {.qetl.tick.replay[x;{[t;x] `.qt.qtorq.live_schema.rec set .qt.qtorq.live_schema.rec,enlist (`upd;t;count first x)}]} each asc files;
+    .qt.qtorq.live_schema.rec}
+
+/ --- phase 2 -------------------------------------------------------------------------------------------
+
+.qt.qtorq.live_schema.test_the_change_is_one_call_and_leaves_marker_schema_and_record:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        h(`.u.upd;`demo_events;(`a`b;1 2f));
+        rep:h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        h(`.u.upd;`demo_events;(`c;3f;`x));
+        .qunit.assertEquals[0;count rep;"no subscriber, nobody to tell"];
+        .qunit.assertEquals[h"cols demo_events";`time`sym`px`venue;"the plant's table has the column at the end"];
+        .qunit.assertEquals[h"cols .stpps.schemas`demo_events";`time`sym`px`venue;"and its publish schema"];
+        .qunit.assertEquals[h"cols .stpps.schemasnoattributes`demo_events";`time`sym`px`venue;"and the one a flush resets to"];
+        .qunit.assertEquals[h".stpps.tabcols`demo_events";`time`sym`px`venue;"and the column names a publish flips by"];
+        .qunit.assertEquals[h".qtorq.schema.version`demo_events";1j;"the table's schema version is 1"];
+        .qunit.assertEquals[h"first exec columns from .qtorq.schema.changes";enlist `venue;"the change is on record"];
+        lg:.qt.qtorq.live_schema.log_of[fl`dir;`demo_events];
+        .qunit.assertEquals[lg;((`upd;`demo_events;2);(`mark;`demo_events;enlist `venue;enlist "s");(`upd;`demo_events;1));
+            "the log reads: old rows, the marker, new rows - in the order they happened"];
+        .qunit.assertTrue[0<count read0 hsym `$(fl`dir),"/live_schema_audit.log";"a durable audit line was written"]}]};
+
+.qt.qtorq.live_schema.test_a_second_identical_call_changes_nothing:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        again:h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        .qunit.assertEquals[count again;0;"nothing to do"];
+        .qunit.assertEquals[h".qtorq.schema.version`demo_events";1j;"the version did not move"];
+        .qunit.assertEquals[count h"select from .qtorq.schema.changes";1;"one change on record"];
+        .qunit.assertEquals[sum `mark=first each .qt.qtorq.live_schema.log_of[fl`dir;`demo_events];1i;"and one marker in the log"]}]};
+
+.qt.qtorq.live_schema.test_what_it_refuses_it_refuses_before_changing_anything:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        try:{[h;t;n;y;d] .[{x y};(h;(`.qtorq.schema.add_column_declared;t;n;y;d));{x}]};
+        r1:try[h;`kafka_message;enlist `extra;"s";()];
+        .qunit.assertTrue[r1 like "*kafka_message is refused*";"the Kafka envelope"];
+        r2:try[h;`no_such_table;enlist `extra;"s";()];
+        .qunit.assertTrue[r2 like "*not a table this plant publishes*";"an unknown table"];
+        r3:try[h;`demo_events;enlist `px;"j";()];
+        .qunit.assertTrue[r3 like "*px is f but the marker says j*";"a column already there with another type"];
+        r4:try[h;`demo_events;enlist `venue;"s";`time`sym`venue`px];
+        .qunit.assertTrue[r4 like "*columns must be appended at the end in that order*";"not the order plant_tables.q declares"];
+        .qunit.assertEquals[h"cols demo_events";`time`sym`px;"nothing changed"];
+        .qunit.assertEquals[h"count .qtorq.schema.changes";0;"nothing recorded"];
+        r5:try[h;`demo_events;enlist `venue;"s";`time`sym`px`venue];
+        .qunit.assertEquals[type r5;98h;"declared in that order it goes through (one row per subscriber: none here)"];
+        h".qetl.plant.row_ids:enlist[`demo_other]!enlist `rid";
+        r6:try[h;`demo_other;enlist `extra;"s";()];
+        .qunit.assertTrue[r6 like "*row-number or condition columns that must stay last*";"a table whose declaration puts row numbers last"]}]};
+
+.qt.qtorq.live_schema.test_only_the_control_login_may_change_a_schema:{[t]
+    .qt.qtorq.live_schema.fleet[1b;enlist[`s1]!enlist `capable;{[fl]
+        h:fl`h;
+        .qt.qtorq.live_schema.await_caps[h;1];
+        h".qtorq.schema.allowed:enlist `ops";
+        r1:.[{x y};(h;(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s"));{x}];
+        .qunit.assertTrue[r1 like "*may not change the schema*";"a login that is not the control login"];
+        h".qtorq.schema.allowed:enlist `admin";
+        sub:hopen `$":localhost:",string fl[`subs]`s1;
+        / the subscriber process itself calling the plant, as a subscriber could: its handle is a subscriber's
+        r2:@[sub;"@[h;(`.qtorq.schema.add_column;`demo_events;enlist `venue;\"s\");{x}]";{x}];
+        hclose sub;
+        .qunit.assertTrue[r2 like "*may not change the schema*";"a subscriber, even under an allowed login"];
+        .qunit.assertEquals[h"cols demo_events";`time`sym`px;"nothing changed"]}]};
+
+.qt.qtorq.live_schema.test_the_change_does_not_exist_when_the_switch_is_off:{[t]
+    .qt.qtorq.live_schema.fleet[0b;()!();{[fl]
+        r:.[{x y};(fl`h;(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s"));{x}];
+        .qunit.assertTrue[r like "*add_column*";"the function is not defined, so there is nothing to call"]}]};
+
+.qt.qtorq.live_schema.test_every_subscriber_is_told_and_one_that_fails_is_reported_not_hidden:{[t]
+    .qt.qtorq.live_schema.fleet[1b;`ok`bad!`capable`failing;{[fl]
+        h:fl`h;
+        .qt.qtorq.live_schema.await_caps[h;2];
+        rep:h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        .qunit.assertEquals[count rep;2;"one row per subscriber"];
+        .qunit.assertEquals[asc rep`outcome;asc ("applied";"FAILED: disk full");"each outcome, the failure by name"];
+        okh:hopen `$":localhost:",string fl[`subs]`ok;
+        .qunit.assertEquals[okh"cols demo_events";`time`sym`px`venue;"the subscriber that took it has the column"];
+        hclose okh}]};

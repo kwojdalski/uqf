@@ -197,6 +197,6 @@
     `.qt.qtorq.replay_pad.m set flip `time`note!(`timestamp$();`symbol$());
     .qunit.assertEquals[uqf_schema[`.qt.qtorq.replay_pad.m;enlist `note;enlist "s"];`time`note;"already there: nothing changes"];
     r:@[{uqf_schema[x;enlist `note;enlist "f"]};`.qt.qtorq.replay_pad.m;{x}];
-    .qunit.assertTrue[r like "uqf_schema: note is s in*";"another type is refused"];
+    .qunit.assertTrue[r like "uqf_schema: note is s but*";"another type is refused"];
     uqf_schema[`.qt.qtorq.replay_pad.m;`a`b;"fC"];
     .qunit.assertEquals[meta .qt.qtorq.replay_pad.m;meta flip `time`note`a`b!(`timestamp$();`symbol$();`float$();());"typed columns added, a string column included"]};

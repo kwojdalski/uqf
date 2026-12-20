@@ -40,6 +40,21 @@
     .qtorq.replay.padded[t]:n+0j^.qtorq.replay.padded t;
     x,.qtorq.replay.nulls[;n] each tv w _ nm}
 
+/ A table with columns added at the end: typed nulls for every row it holds.
+/ @param tv the table
+/ @param nm the added columns, symbols
+/ @param ty each column's type as meta shows it (" " or "C" for a string column)
+/ @return the table with the columns added (those it already has are left alone)
+/ @throws error when a column already there has another type
+.qtorq.replay.widen:{[tv;nm;ty]
+    cur:exec c!t from meta tv;
+    {[cur;tv;c;y]
+        if[c in key cur;
+            if[not (y in "C ")~(cur c) in "C "; '"uqf_schema: ",(string c)," is ",(string cur c)," but the marker says ",y];
+            if[(not y in "C ") and not (cur c)=y; '"uqf_schema: ",(string c)," is ",(string cur c)," but the marker says ",y];
+            :tv];
+        ![tv;();0b;enlist[c]!enlist ({x};.qtorq.replay.nulls[$[y in "C ";();y$()];count tv])]}[cur]/[tv;nm;ty]}
+
 / THE MARKER. A change writes a `(`uqf_schema; table; columns; types)` message into the table's log at the point it
 / happened, so a replay in order sees the old shape before it and the new one after. It is a call of a ROOT FUNCTION, not
 / an `upd` on a table, because every filter a replay applies sits in front of `upd`: tickerlogreplay's table list
@@ -52,11 +67,7 @@
 / @throws error when a column already there has another type
 .qtorq.replay.marker:{[t;nm;ty]
     if[not 98h=@[{type value x};t;0h]; :()];
-    cur:exec c!t from meta t;
-    {[t;cur;c;y]
-        if[c in key cur; if[not (cur c)=y; '"uqf_schema: ",(string c)," is ",(string cur c)," in ",(string t)," but the marker says ",y]; :()];
-        n:count value t;
-        t set ![value t;();0b;enlist[c]!enlist ({x};.qtorq.replay.nulls[$[y in "C ";();y$()];n])]}[t;cur]'[nm;ty];
+    t set .qtorq.replay.widen[value t;nm;ty];
     cols value t}
 
 uqf_schema:.qtorq.replay.marker

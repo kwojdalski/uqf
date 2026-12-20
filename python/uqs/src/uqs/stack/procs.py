@@ -25,7 +25,7 @@ from uqs.logger import get_logger
 from uqs.model.pipelines import _pipeline_rows
 from uqs.model.runtime_members import pipeline_procnames
 from uqs.paths import UqsPaths, UqsUnknownProcess, no_such
-from uqs.stack import housekeeping
+from uqs.stack import housekeeping, schema_load
 from uqs.stack import overrides as override_files
 from uqs.stack.carriable import refuse_unfit_setting, refuse_unsafe_override
 from uqs.stack.compression import with_cmp
@@ -100,9 +100,6 @@ ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
 # the log first: lock_wait reports a wait through it, and says nothing where it is not loaded
 FENCE_LOAD = ("${UQF_ROOT}/src/etl/core/log.q", *(f"${{UQF_ROOT}}/{m}" for m in LOCK_MODULES))
 FENCE_LOAD += ("${UQF_SCRIPTS}/processes/uqs_hdb_fence.q",)
-#: uqs_replay_pad.q (pads short log messages, applies `uqf_schema`): AFTER rdb.q and wdb.q (it
-#: wraps their root `upd`), BEFORE tickerlogreplay.q (its replay starts as it loads).
-REPLAY_PAD_LOAD = ("${UQF_SCRIPTS}/processes/uqs_replay_pad.q",)
 _ROAD = ("log", "qsql_text", "query_log")  # the query road the mapped readers log through
 VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "gateway1": (
@@ -132,9 +129,8 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     ),
     "reporter1": (("${UQF_SCRIPTS}/processes/uqs_reporter_config.q",), ()),
     "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
-    "rdb1": ((), REPLAY_PAD_LOAD),
-    "tpreplay1": (REPLAY_PAD_LOAD, ()),
-    "wdb1": ((), ROW_IDS_LOAD + FENCE_LOAD + REPLAY_PAD_LOAD),
+    **schema_load.OVERLAY,  # the live schema change's files (stack/schema_load.py)
+    "wdb1": ((), ROW_IDS_LOAD + FENCE_LOAD + schema_load.LIVE),
     "sort1": ((), ROW_IDS_LOAD + FENCE_LOAD),
     **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),
