@@ -478,6 +478,15 @@ has_col_file:{[dir;col] any not ()~/:key each (` sv dir,col;`$(string ` sv dir,c
 / @return those columns, in declared order
 unlisted_cols:{[table_name;dir] c:missing_cols[table_name;dir]; c where has_col_file[dir] each c}
 
+/ Write a column file compressed as a sibling was: a plain set left it uncompressed in a compressed partition (OPSSCR3-9;
+/ stage_migration.q and alter -cast keep compression the same way). A plain sibling leaves it plain.
+/ @param sib a column file of the same partition
+/ @param f the file to write
+/ @param v the values
+set_like:{[sib;f;v]
+    z:@[-21!;sib;{[e] ()!()}];
+    $[count z; (f;z`logicalBlockSize;z`algorithm;z`zipLevel) set v; f set v];}
+
 / A column named in a table directory's `.d` at its declared place among the columns the directory holds (never past a
 / later declared one), so every partition ends in one order whichever columns each lacked, and whether dbmaint added
 / a common one first (it appends).
@@ -500,7 +509,8 @@ place_col:{[table_name;dir;col]
 add_col:{[table_name;dir;col;v]
     if[has_col_file[dir;col];
         '"refusing to add ",string[col]," to ",(1_string dir),": its file is there though .d does not name it"];
-    (` sv dir,col) set (count get ` sv dir,first disk_cols dir)#v;
+    c:first disk_cols dir;
+    set_like[` sv dir,c;` sv dir,col;(count get ` sv dir,c)#v];
     place_col[table_name;dir;col]}
 
 / The declared columns a table directory lacks and this run should add: those .d does not name and no
@@ -568,7 +578,7 @@ retype_ids:{[root;table_name;dir]
         v:get ` sv dir,c;
         text:string v;
         tmp:`$"zz_text_",string c;
-        (` sv dir,tmp) set text;
+        set_like[` sv dir,c;` sv dir,tmp;text];
         / the new column read back before it replaces the old one
         if[not text~get ` sv dir,tmp; die "the strings of ",string[c]," read back different in ",1_string dir];
         move_col[dir;tmp;c];
@@ -582,7 +592,10 @@ repair_dir:{[root;table_name;dir]
     if[()~key ` sv dir,`.d;
         / a directory that exists with no .d is not ours to write into
         if[not ()~key dir; :`skipped];
-        (` sv dir,`) set .Q.en[root;0#value table_name];
+        / staged beside the root and renamed in, so a kill mid-write leaves a stage the next run replaces, never a
+        / table directory without .d for every later run to leave alone (the HDB writer's own stage-and-swap, #2185)
+        / into dir itself, the segment that holds the date: .Q.par picks a par.txt segment by date, not by where the partition is
+        .qetl.io.sh["mv";(.qetl.io.stage[root;"D"$partition_name dir;table_name;.Q.en[root;0#value table_name]];1_string dir)];
         :`table];
     / a file .d does not name is left alone, never written over: problems_in names it (#3339); an
     / existing partition gets the columns derived from its stored ones only when the migration is asked for

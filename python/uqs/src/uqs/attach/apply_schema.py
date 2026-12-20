@@ -25,6 +25,7 @@ from uqs.attach.manifest import (
     DONE,
     FAILED,
     PENDING,
+    REMOVING,
     REVERTED,
     SHARED,
     Manifest,
@@ -139,10 +140,15 @@ def unblock(m: Manifest, ipc: Ipc, att: Attachment, tp: Proc, op: Op) -> tuple[s
     specs = tuple(s for s in att.tables if s.name in op.table.split(","))
     record = persist.BlockRecord(**op.post)
     try:
-        persist.remove(
-            record, att, m.token, specs,
-            schema_files.file_of(record.path, record.process, ipc, {tp.procname: tp}),
-        )  # fmt: skip
+        file = schema_files.file_of(record.path, record.process, ipc, {tp.procname: tp})
+        # journaled first, as retain.unblock does: a retry after a kill between the cut and the
+        # journal finds the block gone by its own hand, not an operator's, and finishes
+        resumed = op.note == REMOVING
+        if not resumed:
+            op.note = REMOVING
+            m.save()
+        if not (resumed and persist.is_gone(record, att, file)):
+            persist.remove(record, att, m.token, specs, file)
     except (OSError, AttachmentError) as exc:
         raise AttachmentError(f"the schema file {record.path}: {exc}") from None
     m.finish(op, REVERTED, note="removed: the attachment was replaced as --transient")

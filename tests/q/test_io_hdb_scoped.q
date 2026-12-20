@@ -93,6 +93,22 @@ system "l scripts/jobs/attached_lib.q";
         "the fence is where end of day starts to touch the whole database"];
     .qunit.assertEquals[.qt.qetl.hdb_scoped.fingerprint[root];before;"and nothing was written"]};
 
+/ The stream (a rebuild's one date written a sym at a time) is fenced as a write is: the deadline and the date bound at open.
+.qt.qetl.hdb_scoped.test_a_stream_is_fenced_as_a_write_is:{[t]
+    root:.qt.qetl.hdb_scoped.native[];
+    before:.qt.qetl.hdb_scoped.fingerprint[root];
+    late:.qetl.io.hdb_scoped[root;`time;`max_date`deadline`destination!(2026.01.31;2000.01.01D00:00:00.000000000;`dest_test)];
+    .qunit.assertThrows[{[m;d] (m[`stream;`open])[`market_data;d]}[late];2026.01.02;
+        "hdb_scoped: market_data - the end-of-day fence began at 2000.01.01D00:00:00.000000000 for dest_test; no further writes";"past the deadline"];
+    open:.qetl.io.hdb_scoped[root;`time;.qt.qetl.hdb_scoped.bounds[]];
+    .qunit.assertThrows[{[m;d] (m[`stream;`open])[`market_data;d]}[open];2026.02.02;
+        "hdb_scoped: market_data would write 2026.02.02 into dest_test*";"past the destination's completed history"];
+    .qunit.assertEquals[count .qetl.io.streams;0;"no stream was opened"];
+    .qunit.assertEquals[.qt.qetl.hdb_scoped.fingerprint[root];before;"and nothing was written"];
+    id:(open[`stream;`open])[`market_data;2026.01.02];
+    .qunit.assertEquals[count .qetl.io.streams;1;"inside the bounds it opens"];
+    (open[`stream;`abort]) id};
+
 / #2331: the deadline was checked only before the write waited for the root's lock, so a write
 / that got the lock after the fence began still wrote. The wait is injected: taking the lock
 / first sleeps past the deadline. Both entries, the plain write and the keyed one.

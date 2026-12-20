@@ -42,6 +42,10 @@
 / its partitions live in the segments, not under the root, so a seed that read
 / the root found none and copied nothing while reporting success.
 / .
+/ THE SOURCE'S READ CLAIM. Each source partition's table is read holding a read claim on it (io_hdb_claims.q), once for the
+/ check and once as it is staged, as the local transport reads one: a backfill writing the source meanwhile is waited for, and
+/ the copy is never torn.
+/ .
 / THE WRITE HOLD. The target is held exclusively for the whole run, as fill.q,
 / alter.q and migrate hold theirs: the root lock, then the end of every live
 / claim, then the sym mutex, waiting for nothing - a held root means something
@@ -150,12 +154,30 @@ decode_one:{[root;col]
     domain set get ` sv root,domain;
     value col}
 
-/ One source partition's table, decoded, as (columns;values;attributes).
+/ One source partition's table, decoded, as (columns;values;attributes). Called holding the source's read claim.
 read_table:{[root;part;table_name]
     dir:.Q.par[root;part;table_name];
     c:get ` sv dir,`.d;
     raw:{[dir;c] get ` sv dir,c}[dir] each c;
     (c;decoded[root] each raw;attr each raw)}
+
+/ f . args holding a READ claim on the source's `table/date`, as the local transport reads a partition (io_hdb_claims.q): a
+/ backfill appending to the source column by column would otherwise be copied torn. The claim is for the read of the files
+/ alone - the target is written under the seed's own hold, a root of its own. A claim not had within the wait stops the seed
+/ before it has written anything it could not take back (a refusal is the process's last line, as fail).
+/ @param part the partition's date
+/ @param table_name the table
+/ @param f the function
+/ @param args its arguments, a list
+/ @return what f returns
+src_read:{[part;table_name;f;args]
+    / f's own error is carried out of the claim and raised past this trap, which names only a claim not had: a corrupt
+    / source or a failed stage keeps its own message and its caller's handler
+    r:.[.qetl.io.read_claimed;(src_root;enlist `$string[table_name],"/",string part;
+            {[f;args] @[{[fa] (1b;(fa 0) . fa 1)};(f;args);{[e] (0b;e)}]};(f;args));
+        {[table_name;part;e] fail "reading ",string[table_name]," on ",string[part]," of the source: ",e," - the target is as it was"}[table_name;part]];
+    if[not first r; 'last r];
+    last r}
 
 / Does a source column of type character `b` store a declared type `a`? A
 / declared general list (" ") takes any nested column - a string id among
@@ -214,7 +236,7 @@ skipped:0;
                 " or seed a range without that day; nothing was written"];
         if[(not overwrite) and 0<held_rows[part;table_name];
             `skipped set skipped+1; :()];
-        why:mismatch[table_name;read_table[src_root;part;table_name]];
+        why:mismatch[table_name;src_read[part;table_name;read_table;(src_root;part;table_name)]];
         if[count why; fail string[table_name]," on ",string[part],": ",why,
             " - nothing was written"];
         `plan insert (part;table_name);
@@ -233,6 +255,20 @@ skipped:0;
 enumerate:{[root;v]
     if[(0h=type v) and all 11h=type each v; :enumerate[root] each v];
     $[11h=type v; (` sv root,`sym)?v; v]}
+
+/ A staged column compressed as its source column was: a plain stage wrote every column uncompressed, so the target needed the
+/ full size until housekeeping compressed it (stage_migration.q's recompress, OPSSCR3-9). The staged files are unlinked before
+/ the rewrite, as a file is never truncated under its own mapping; a column the source held plain is left.
+/ @param sdir the source table directory
+/ @param tdir the staged table directory
+/ @param c the column
+recompress:{[sdir;tdir;c]
+    z:@[-21!;` sv sdir,c;{[e] ()!()}];
+    if[not count z; :()];
+    f:` sv tdir,c;
+    v:get f;
+    {[p] if[not ()~key p; hdel p]} each ` sv/:tdir,/:(c;`$string[c],"#";`$string[c],"##");
+    (f;z`logicalBlockSize;z`algorithm;z`zipLevel) set v;}
 
 / The source's attribute put back (`p# on sym, as the wdb sorts it).
 with_attr:{[a;v] $[null a; v; a#v]}
@@ -259,8 +295,10 @@ declared_order:{[table_name;got] i:(got 0)?(cols value table_name) inter got 0; 
 / @[f;::;h], not .[f;();h]: a niladic function applied to () is not called.
 @[{[ignored]
     {[part;table_name]
-        got:declared_order[table_name;read_table[src_root;part;table_name]];
-        .qetl.io.stage[dst_root;part;table_name;flip got[0]!with_attr'[got 2;enumerate[dst_root] each got 1]];
+        src_read[part;table_name;{[part;table_name]
+            got:declared_order[table_name;read_table[src_root;part;table_name]];
+            .qetl.io.stage[dst_root;part;table_name;flip got[0]!with_attr'[got 2;enumerate[dst_root] each got 1]];
+            recompress[.Q.par[src_root;part;table_name];hsym `$.qetl.io.staged[dst_root;`new;part;table_name]] each got 0};(part;table_name)];
         }'[plan`part;plan`table_name]};::;
     {[e]
         {[t] @[.qetl.io.sweep_staging[dst_root];t;{[e] (::)}]} each distinct plan`table_name;
