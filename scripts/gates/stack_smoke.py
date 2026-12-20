@@ -145,7 +145,9 @@ def main() -> int:
     time.sleep(args.settle)
 
     expected = stack_smoke.expected_tables(running)
-    counts = _row_counts(set(expected), args.port + 2)
+    # rdb1's port as the stack resolves it, not an offset assumed from the base
+    rdb_port = int(listing.configured_ports(paths, args.port)["rdb1"])
+    counts = _row_counts(set(expected), rdb_port)
     fresh = stack_smoke.new_error_lines(logs_dir, before, running)
     problems = stack_smoke.findings(counts, expected, fresh)
 

@@ -847,3 +847,17 @@ def test_the_blank_slice_is_not_described_as_the_whole_dataset():
     said = " ".join(CoverageRequirement.model_json_schema()["description"].split())
     assert "whole dataset" not in said
     assert 'It is NOT "every slice"' in said
+
+
+def test_health_tells_its_detail_only_to_a_caller_granted_the_process_view(tmp_path, gw):
+    """The detail names the gateway's host:port and its login's variables: a caller a
+    closed policy refuses everything gets the state alone, as /openapi.json refuses it."""
+    gw.raises = GatewayUnavailable("gateway at localhost:1 is not reachable (set ..._PASSWORD)")
+    policy = tmp_path / "policy.csv"
+    policy.write_text("p, admins, *, *\n")
+    r = TestClient(create_app(gateway=gw, settings=Settings(policy_file=policy))).get("/health")
+    assert r.status_code == 200, r.text
+    assert (r.json()["gateway"], r.json()["detail"]) == ("unreachable", None)
+    policy.write_text("p, *, fleet, read\n")
+    r = TestClient(create_app(gateway=gw, settings=Settings(policy_file=policy))).get("/health")
+    assert "localhost:1" in r.json()["detail"]

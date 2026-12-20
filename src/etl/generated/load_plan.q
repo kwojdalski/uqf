@@ -87,7 +87,7 @@
 .qetl.load.jobs[`book_levels_mock]:enlist "src/etl/streaming/book_levels_mock.q"
 .qetl.load.jobs[`book_liquidity_1m]:("src/etl/transforms/book_liquidity.q";"src/etl/streaming/book_liquidity_1m.q")
 .qetl.load.jobs[`cross]:enlist "src/etl/streaming/cross.q"
-.qetl.load.jobs[`cross_arbitrage]:enlist "src/etl/streaming/cross_arbitrage.q"
+.qetl.load.jobs[`cross_arbitrage]:("src/etl/streaming/cross_arbitrage.q";"src/etl/streaming/superbook.q")
 .qetl.load.jobs[`crypto_book_1s]:("src/etl/transforms/crypto_book_1s.q";"src/etl/streaming/crypto_book_1s.q")
 .qetl.load.jobs[`crypto_markout]:("src/etl/transforms/config_markout.q";"src/etl/transforms/crypto_markout.q";"src/etl/transforms/crypto_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_job.q";"src/etl/transforms/markout_measures.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q";"src/etl/streaming/crypto_markout.q")
 .qetl.load.jobs[`crypto_mock]:enlist "src/etl/streaming/crypto_mock.q"
@@ -162,7 +162,7 @@
 .qetl.load.procs[`book_liquidity_1m1]:("src/etl/transforms/book_liquidity.q";"src/etl/streaming/book_liquidity_1m.q")
 .qetl.load.procs[`booklevelsmock1]:enlist "src/etl/streaming/book_levels_mock.q"
 .qetl.load.procs[`cross1]:enlist "src/etl/streaming/cross.q"
-.qetl.load.procs[`crossarb1]:enlist "src/etl/streaming/cross_arbitrage.q"
+.qetl.load.procs[`crossarb1]:("src/etl/streaming/cross_arbitrage.q";"src/etl/streaming/superbook.q")
 .qetl.load.procs[`crypto_book_1s1]:("src/etl/transforms/crypto_book_1s.q";"src/etl/streaming/crypto_book_1s.q")
 .qetl.load.procs[`crypto_markout1]:("src/etl/transforms/config_markout.q";"src/etl/transforms/crypto_markout.q";"src/etl/transforms/crypto_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_job.q";"src/etl/transforms/markout_measures.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q";"src/etl/streaming/crypto_markout.q")
 .qetl.load.procs[`crypto_trade_markout1]:("src/etl/transforms/config_markout.q";"src/etl/transforms/crypto_markout.q";"src/etl/transforms/crypto_markout_outputs.q";"src/etl/transforms/crypto_trade_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_job.q";"src/etl/transforms/markout_measures.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q";"src/etl/streaming/crypto_trade_markout.q")

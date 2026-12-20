@@ -23,7 +23,7 @@ import sys
 import pytest
 from mcp_support import RAN, call, refused, tools
 
-from uqs import mcp, mcp_server
+from uqs import mcp, mcp_child, mcp_server
 from uqs.cli.common import vocabulary
 from uqs.cli.fleet import cleanup
 from uqs.stack import alive
@@ -116,7 +116,14 @@ def test_a_choice_is_an_enum_of_the_clis_choices():
             if choices and not getattr(cli, "multiple", False):
                 schema = t.input_schema["properties"][param]
                 enums = [s.get("enum") for s in schema.get("anyOf", [schema]) if s.get("enum")]
-                assert enums == [[str(c) for c in choices]], (name, param, schema)
+                spelt = [str(c) for c in choices]
+                if not getattr(
+                    getattr(cli, "type", None), "case_sensitive", True
+                ):  # every case the CLI takes
+                    spelt = list(
+                        dict.fromkeys(f(c) for c in spelt for f in (str, str.lower, str.upper))
+                    )
+                assert enums == [spelt], (name, param, schema)
 
 
 def test_terminal_only_options_are_never_offered():
@@ -403,7 +410,17 @@ def test_a_refusal_with_details_comes_back_whole(monkeypatch):
     assert done.is_error and done.structured_content["findings"] == [{"code": "active_date"}]
 
 
-def test_a_command_without_json_answers_with_what_it_printed(monkeypatch):
+def _cron_entry(monkeypatch, tmp_path, name: str) -> None:
+    """A saved cron entry `name`, which uqs_cron_run looks up before it runs (fails closed)."""
+    from uqs.cron import entries
+
+    monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path))
+    monkeypatch.delenv("UQS_ATTACH_DIR", raising=False)
+    entries.save({name: entries.entry(name, "0 6 * * *", "job list")})
+
+
+def test_a_command_without_json_answers_with_what_it_printed(monkeypatch, tmp_path):
+    _cron_entry(monkeypatch, tmp_path, "e1")
     monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(0, "removed e1\n", ""))
     assert call("uqs_cron_run", entry="e1").structured_content == {"output": "removed e1"}
 
@@ -425,6 +442,8 @@ def test_every_failure_is_one_refusal(tool, monkeypatch, tmp_path):
 
         monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path))
         store.save("machine", {"rdb1": store.run("rdb1", "job list")})
+    if tool == "uqs_cron_run":  # so is a cron entry
+        _cron_entry(monkeypatch, tmp_path, "rdb1")
     required = TOOLS[tool].input_schema.get("required", [])
     values = {"string": "rdb1", "integer": 1, "boolean": False, "array": ["x"]}
     props = TOOLS[tool].input_schema["properties"]
@@ -433,6 +452,8 @@ def test_every_failure_is_one_refusal(tool, monkeypatch, tmp_path):
         enums = [s["enum"] for s in props[p].get("anyOf", [props[p]]) if s.get("enum")]
         if enums:
             arguments[p] = enums[0][0]
+    if tool == "uqs_cron_add":  # words that parse: they are checked before they are saved
+        arguments["commands"] = ["job", "list"]
     assert refused(call(tool, **arguments)) == "no stack here"
 
 
@@ -456,7 +477,7 @@ def test_the_child_inherits_nothing_that_forces_colour(monkeypatch):
     prints_env = "import json, os; print(json.dumps(dict(os.environ)))"
     for name in ("FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS"):
         monkeypatch.setenv(name, "1")
-    monkeypatch.setattr(mcp_server, "child_argv", lambda _a: [sys.executable, "-c", prints_env])
+    monkeypatch.setattr(mcp_child, "child_argv", lambda _a: [sys.executable, "-c", prints_env])
     seen = json.loads(asyncio.run(mcp_server.run_child(["status"])).stdout)
     assert seen["NO_COLOR"] == "1"
     assert not {"FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS"} & set(seen)

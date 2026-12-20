@@ -118,11 +118,12 @@ export function filterValue(
         throw new Error("Enter a number.");
       const span =
         column.type === "timespan" ? qTimespan(String(value)) : undefined;
-      const number = span ?? decimal(value as number | string);
-      // A long past 2^53 is sent as the digits typed, which no JavaScript
-      // number holds (WEB-4); the server holds it to a long's range.
-      if (column.type === "long" && span === undefined) {
-        const exact = exactLong(value);
+      const number =
+        span !== undefined ? Number(span) : decimal(value as number | string);
+      // A long or timespan past 2^53 is sent as its exact digits, which no
+      // JavaScript number holds (WEB-4); the server holds it to its range.
+      if (column.type === "long" || column.type === "timespan") {
+        const exact = exactLong(span !== undefined ? span.toString() : value);
         if (exact !== undefined) return exact;
       }
       // A timespan is a whole number of nanoseconds (#1329): a fraction has
@@ -139,6 +140,13 @@ export function filterValue(
         );
       return number;
     }
+    // Trimmed where whitespace cannot be part of the value, in an `eq` and an
+    // `in` alike; a symbol or string is sent as typed.
+    if (
+      typeof value === "string" &&
+      ["boolean", "timestamp", "date", "time"].includes(column.type)
+    )
+      value = value.trim();
     if (column.type === "boolean") {
       if (value === true || value === "true") return true;
       if (value === false || value === "false") return false;
@@ -198,7 +206,7 @@ function decimal(value: number | string): number {
 /** A q timespan literal - 0D00:00:00.000001234, as the Desk shows one - as
  *  nanoseconds, or undefined when `value` is not one (a plain number of
  *  nanoseconds is read by the caller). Exact: summed as a BigInt. */
-export function qTimespan(value: string): number | undefined {
+export function qTimespan(value: string): bigint | undefined {
   const parts = /^(-)?(\d+)D(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?$/.exec(
     value.trim(),
   );
@@ -211,7 +219,7 @@ export function qTimespan(value: string): number | undefined {
     ((BigInt(days) * 24n + BigInt(hours)) * 60n + BigInt(minutes)) * 60n +
     BigInt(seconds);
   const total = ns * 1_000_000_000n + BigInt((fraction ?? "").padEnd(9, "0"));
-  return Number(sign ? -total : total);
+  return sign ? -total : total;
 }
 /** An aware instant as the server's instants.py reads one: an ISO-8601 date
  *  and time, a fraction of up to nine digits, and an offset - `Z` (upper

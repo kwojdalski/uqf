@@ -30,6 +30,8 @@ from collections.abc import Iterable, Sequence
 
 from uqs import state
 from uqs.model import dependencies, profiles
+from uqs.model.registry import PIPELINES
+from uqs.model.runtime_members import pipeline_procnames
 from uqs.paths import UqsPaths
 from uqs.stack import start_policy
 from uqs.stack.procs import effective_process_rows
@@ -67,6 +69,13 @@ def left_unfed(paths: UqsPaths) -> frozenset[tuple[str, str]]:
         return frozenset(pairs)
     producers = dependencies.producers_by_table()
     return frozenset(p for p in pairs if not producers.get(p[1], set()) & set(held))
+
+
+def pipelines(paths: UqsPaths) -> list:
+    """The runtime's own pipelines: what feeding is judged by, so a producer only another
+    runtime has is never the start advised (health #9)."""
+    held = pipeline_procnames(paths.runtime_declaration)
+    return list(PIPELINES) if held is None else [p for p in PIPELINES if p.procname in held]
 
 
 def _write(paths: UqsPaths, procnames: Iterable[str]) -> None:

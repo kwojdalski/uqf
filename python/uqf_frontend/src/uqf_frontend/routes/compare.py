@@ -7,10 +7,10 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 
-from uqf_frontend import compare, queries, write_guard
+from uqf_frontend import compare, queries, workspaces, write_guard
 from uqf_frontend.catalog import QType
 from uqf_frontend.config import Settings
-from uqf_frontend.errors import WriteTokenRequired
+from uqf_frontend.errors import GatewayUnavailable, WriteTokenRequired
 from uqf_frontend.models.compare import CompareRequest, CompareResponse
 from uqf_frontend.routes.common import require_feature, require_target_access
 
@@ -54,29 +54,35 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
             _tunnel_gate("a comparison with a target")
         # The catalog first, as /query does (#2524): a comparison reads only
         # what the browser may browse, and an unknown table is a 422. This
-        # stack's catalog when it is a side; otherwise the left target's -
-        # a comparison of two targets never needed this stack's gateway, and
-        # failed naming it when it was down (#3185).
+        # stack's catalog when it is a side, else the left target's; a side
+        # that cannot be reached hands over to the other - it is the
+        # comparison's own outcome, endpoint_unavailable, whichever box it was
+        # picked in, never a 502/503 here (#3185).
         # Each filter is held to /query's validators on every table it is
         # applied to (TWINS-11): q's text parser typed some values /query
         # refuses - 0Wi, a timestamp with a lowercase z - and read others
         # another way. Its types then render each value as q reads it alike.
-        side = compare.LOCAL if len(targets) < 2 else req.left
         # A value typed as text is typed by its column first (#3344): the
         # Compare view sends `size gt 100` as "100", which /query's coercion
         # refuses for a long column.
         filters: list[tuple[str, str, Any]] = [(f.column, f.op, f.value) for f in req.filters]
         types: dict[str, QType] = {}
-        with request.app.state.workspaces.lease(side) as scope:
-            for table in req.tables:
-                tbl = scope.catalog.table(table)
-                queries.build_filters(
-                    tbl,
-                    [
-                        (column, op, compare.typed_value(value, tbl.columns.get(column)))
-                        for column, op, value in filters
-                    ],
-                )
-                for column, _, _ in filters:
-                    types.setdefault(column, tbl.columns[column])
+        order = sorted(dict.fromkeys((req.left, req.right)), key=lambda s: s != compare.LOCAL)
+        for side in order:
+            try:
+                with request.app.state.workspaces.lease(side) as scope:
+                    for table in req.tables:
+                        tbl = scope.catalog.table(table)
+                        queries.build_filters(
+                            tbl,
+                            [
+                                (column, op, compare.typed_value(value, tbl.columns.get(column)))
+                                for column, op, value in filters
+                            ],
+                        )
+                        for column, _, _ in filters:
+                            types.setdefault(column, tbl.columns[column])
+                break
+            except workspaces.TargetUnavailable, GatewayUnavailable:
+                continue  # neither side reachable: uqs reports both as unavailable
         return CompareResponse(**compare.run(settings, req, types))

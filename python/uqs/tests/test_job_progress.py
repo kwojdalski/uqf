@@ -46,8 +46,9 @@ SNAPSHOT = {
 
 def test_query_runs_the_one_progress_definition_on_the_gateway():
     q = job_progress.query("j_1", 3661)
-    assert q.startswith('.gw.syncexecj["select time,job,run_id,name,item,current from job_metrics')
-    assert "time>.z.p-0D01:01:01,job=`j_1" in q
+    assert q.startswith('.gw.syncexecj["select time:time-.eodtime.getdailyadjustment[],job,')
+    # on the plant's clock: a data zone off GMT read no rows, or rates off by the offset
+    assert "time>(.z.p+.eodtime.getdailyadjustment[])-0D01:01:01,job=`j_1" in q
     assert q.endswith("{[r] .qetl.metrics.progress raze r}]")
 
 
@@ -150,8 +151,8 @@ def test_state_of_a_job_the_process_has_not_counted_is_refused(monkeypatch):
 
 
 def test_query_spells_a_week_as_days_not_168_hours():
-    assert "time>.z.p-7D00:00:00" in job_progress.query(None, 7 * 86400)  # U2
-    assert "time>.z.p-0D00:30:00" in job_progress.query(None, 1800)
+    assert '])-7D00:00:00"' in job_progress.query(None, 7 * 86400)  # U2
+    assert '])-0D00:30:00"' in job_progress.query(None, 1800)
 
 
 JOB_STATE_Q = Path(__file__).resolve().parents[1] / "src" / "uqs" / "attach" / "q" / "job_state.q"

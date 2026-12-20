@@ -834,6 +834,42 @@ def test_two_targets_are_compared_while_this_stack_is_down(registry, asked, monk
 
 
 @pytest.mark.parametrize(
+    ("left", "right", "local_down"),
+    [("box", "box2", False), ("box2", "box", False), ("local", "box2", True)],
+)
+def test_an_unreachable_side_is_the_same_outcome_whichever_box_it_is_in(
+    registry, asked, monkeypatch, left, right, local_down
+):
+    """The catalog side that cannot be reached hands over to the other: an unreachable
+    side is the comparison's own outcome, not a 502/503 only when it was picked first."""
+    from uqf_frontend import workspaces
+    from uqf_frontend.errors import GatewayUnavailable
+
+    registry.write_text(
+        registry.read_text() + '[targets.box2]\nssh = "ops@box2.example"\ndest = "/srv/uqf"\n'
+    )
+    local = _gateway()
+    if local_down:
+        local.raises = GatewayUnavailable("gateway at localhost:15108 is not reachable")
+
+    def opener(settings, name):
+        if name == "box":
+            raise workspaces.TargetUnavailable("target box is unavailable: ssh: timed out")
+        return _Tunnel(name)
+
+    monkeypatch.setattr(workspaces, "KolaGateway", lambda at: _gateway())
+    app = create_app(
+        gateway=local,
+        settings=Settings(enable_writes=True, write_token=TOKEN),
+        workspace_opener=opener,
+    )
+    c = TestClient(app, base_url="http://localhost", headers={"Authorization": f"Bearer {TOKEN}"})
+    r = c.post("/compare", json=BODY | {"left": left, "right": right})
+    assert r.status_code == 200, r.text
+    assert (asked[0][0]["left"], asked[0][0]["right"]) == (left, right)
+
+
+@pytest.mark.parametrize(
     ("raised", "status", "said"),
     [
         (

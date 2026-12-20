@@ -171,7 +171,16 @@
 / @param model_id a vol_model snapshot
 / @return the dictionary the measure's fit returned
 / @eg .qpipe.transform.vol_measure.fitted_of `vol_model_0000000000000000  ->  throws
-.qpipe.transform.vol_measure.fitted_of:{[model_id] (.qetl.snapshot.content_of model_id)`params}
+.qpipe.transform.vol_measure.fitted_of:{[model_id]
+    / a snapshot is write-once, so its fit is read from the store once per process, not once per value published
+    if[model_id in key .qpipe.transform.vol_measure.fitted; :.qpipe.transform.vol_measure.fitted model_id];
+    f:(.qetl.snapshot.content_of model_id)`params;
+    .qpipe.transform.vol_measure.fitted[model_id]:f;
+    f}
+
+/ model_id -> its fitted dictionary, as fitted_of has read it.
+/ @private
+.qpipe.transform.vol_measure.fitted:(enlist `)!enlist (::)
 
 / ---------------------------------------------------------------- the measures
 
