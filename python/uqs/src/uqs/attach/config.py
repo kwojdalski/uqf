@@ -352,9 +352,16 @@ def load(name: str, root: Path | None = None) -> Attachment:
             attach_config_check.refuse_old_config(data, path)
         except UqsError as exc:
             raise AttachmentError(str(exc)) from None
-        return from_json(data)
+        att = from_json(data)
     except (ValueError, KeyError, TypeError) as exc:
         raise AttachmentError(f"{path} is not a readable attachment config ({exc})") from None
+    if att.name != name:
+        # read as `name`, it would lock, detach and save the other attachment (hunt1220 #12)
+        raise AttachmentError(
+            f"{path} names the attachment {att.name!r}, not {name!r}, its folder: "
+            f'set "name" to {name!r}, or move the folder to {att.name}'
+        )
+    return att
 
 
 @contextmanager
