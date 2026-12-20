@@ -53,6 +53,21 @@ def test_a_bundle_test_is_copied_and_nothing_is_listed(tree: Path, bundle: Path)
     assert not (tree / "tests/run_tests.q").exists(), "no runner file is edited: suites are found"
 
 
+def test_installing_into_a_tree_that_holds_the_bundle_again_is_a_reinstall(
+    tree: Path, bundle: Path
+) -> None:
+    """The second run installed the bundle, then died on the test it had copied the first time."""
+    suite.install(bundle, tree)
+    assert suite.install(bundle, tree) == ["test_mock.q"]
+
+
+def test_a_differing_test_is_refused_before_anything_is_installed(tree: Path, bundle: Path) -> None:
+    (tree / TEST_DIR / "test_mock.q").write_text("/ the tree's own\n")
+    with pytest.raises(SystemExit, match="already exists and differs"):
+        suite.install(bundle, tree)
+    assert not (tree / SOURCE_DIR / "mock.q").exists(), "nothing installed"
+
+
 def test_a_test_that_enters_a_namespace_is_refused(tmp_path: Path) -> None:
     test = tmp_path / "test_x.q"
     test.write_text("/ old style\n\\d .xtest\ntest_a:{[t] }\n\\d .\n")

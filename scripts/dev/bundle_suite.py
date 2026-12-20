@@ -107,13 +107,19 @@ def install(folder: Path, tree: Path) -> list[str]:
     test files added to tests/q/."""
     bundle = bundles.read_bundle(folder)
     plan = bundles.plan(bundle, tree)
-    bundles.install(plan, tree)
-    actions = []
+    actions, names = [], []
+    # Every test checked before the bundle is installed, so a refusal leaves the tree as it was.
     for test in sorted(plan.tests):
         check_test(test)
-        actions.append(FileAction(TEST_DIR / test.name, test.read_text()))
+        names.append(test.name)
+        target = tree / TEST_DIR / test.name
+        if not target.exists():
+            actions.append(FileAction(TEST_DIR / test.name, test.read_text()))
+        elif target.read_text() != test.read_text():  # the same copy again is a reinstall
+            raise SystemExit(f"{target} already exists and differs from {test} - remove it first")
+    bundles.install(plan, tree)
     write.apply_plan(ScaffoldPlan(bundle.name, actions), tree)
-    return [a.path.name for a in actions]
+    return names
 
 
 #: Where a bundle's Python tests go in the throwaway tree: beside uqs's own, so
