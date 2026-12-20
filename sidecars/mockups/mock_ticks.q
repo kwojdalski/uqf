@@ -30,7 +30,8 @@
 / @eg .qpipe.job.mock_ticks.tick 2026.09.01D09:00:00.000000000
 .qpipe.job.mock_ticks.tick:{[now]
     saved:system"S";
-    system"S ",string 1i+"i"$(("j"$now) div 1000000) mod 2147483646;
+    / The millisecond hashed, not used as the seed: q's first draw is near-linear in the seed, so seeds a second apart walked a sawtooth.
+    system"S ",string 1i|abs 0x0 sv 4#md5 string ("j"$now) div 1000000;
     move:exp 0.0002*(-0.5+(count .qpipe.job.mock_ticks.mids)?1f);
     system"S ",string saved;
     m:.qpipe.job.mock_ticks.mids*move;
