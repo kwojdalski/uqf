@@ -52,6 +52,18 @@
 / @eg .qf.mkt.lob_levels[`ask;(1.1 0n 1.2;1.2 1.1);(1 1 1f;1 1f)]  ->  (0 0;1.1 1.2;1 1f)
 / @private
 .qf.mkt.lob_levels:{[book_side;prices;sizes]
+    u:.qf.mkt.lob_usable[prices;sizes];
+    keep:not u[0] in .qf.mkt.lob_unordered[book_side;u 0;u 1];
+    u@\:where keep}
+
+/ Private: the levels of one side of a column of books that are level_ok, flattened as (rid; p; z); every level of a
+/ ragged side is dropped. lob_levels' first step, and market_data's publish check's.
+/ @param prices one price ladder per book
+/ @param sizes one size ladder per book
+/ @return (rid;p;z)
+/ @eg .qf.mkt.lob_usable[(1.1 0n 1.2;1.2 1.1);(1 1 1f;1 1f)]  ->  (0 0 1 1;1.1 1.2 1.2 1.1;1 1 1 1f)
+/ @private
+.qf.mkt.lob_usable:{[prices;sizes]
     shaped:((type each prices)>=0) and (type each sizes)>=0;
     ok:shaped and (count each prices)=count each sizes;
     cnt:?[ok;count each prices;0];
@@ -59,16 +71,22 @@
     z:"f"$raze sizes where ok;
     rid:where cnt;
     valid:.qf.mkt.level_ok[p;z];
-    rid:rid where valid;
-    p:p where valid;
-    z:z where valid;
-    if[2>count p; :(rid;p;z)];
+    (rid where valid;p where valid;z where valid)}
+
+/ Private: the books whose usable levels are not best first: a later bid above an earlier one, or a later ask below.
+/ @param book_side bid or ask
+/ @param rid each usable level's book, as lob_usable gives it
+/ @param p each usable level's price
+/ @return the distinct books
+/ @eg .qf.mkt.lob_unordered[`ask;0 0 1 1;1.1 1.2 1.2 1.1]  ->  ,1
+/ @private
+.qf.mkt.lob_unordered:{[book_side;rid;p]
+    if[2>count p; :`long$()];
     later:1_p;
     earlier:(neg 1)_p;
     same_book:(1_rid)=(neg 1)_rid;
     unordered:same_book and $[book_side=`ask; later<earlier; later>earlier];
-    keep:not rid in distinct rid 1+where unordered;
-    (rid where keep;p where keep;z where keep)}
+    distinct rid 1+where unordered}
 
 / One side of a column of books, ready to sweep: the usable levels flattened with
 / the book each belongs to and cumulated once.

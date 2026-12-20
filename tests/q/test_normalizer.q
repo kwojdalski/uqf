@@ -330,4 +330,10 @@
         ask_prices:(1.1000 1.1005;1.3000 1.2995;150.02 150.03); ask_sizes:3#enlist 1e6 1e6);
     md:.qetl.job.stream.normalizer.normalize[`market_data;`fx_orderbook;ob];
     f:select from .qpipe.job.market_data.check md where check=`unordered_book;
-    .qunit.assertEquals[f`row;0 1;"a deeper bid above the top, a deeper ask below it; equal prices pass"]};
+    .qunit.assertEquals[f`row;0 1;"a deeper bid above the top, a deeper ask below it; equal prices pass"];
+    / judged on the usable levels, as lob.q's lob_levels: a null price or a zero size is no level (review of hunt 1220 streaming2 #3)
+    t0:.z.p-0D00:00:01;
+    md:{[t0;bp;bs;ap;as] .qetl.plant.with_flat ([] sym:enlist `BTCUSDT; venue:enlist `binance; market:enlist `crypto; source_time:enlist t0;
+        bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist as; clock:enlist `venue)}[t0];
+    usable:md[100 99f;1 1f;110 0n 120f;1 1 1f],md[100 99f;1 1f;101 100.5 102f;1 0 1f],md[100 0n;1 0n;101 102f;1 1f],md[100 99f;1 1f;101 0n;1 0n];
+    .qunit.assertEquals[count select from .qpipe.job.market_data.check usable where check=`unordered_book;0;"a null or zero-size level out of order is no level"]};

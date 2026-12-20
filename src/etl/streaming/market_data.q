@@ -181,8 +181,9 @@
     unpriced:([] check:count[bad]#`unpriced_market; status:count[bad]#`unpriced;
         detail:{[m] "market ",string[m]," has no pricing rule in .qf.mkt.price_rules"} each rows[`market] bad; row:bad);
     / level 0 alone is not the book: a deeper bid above the top (or ask below it) is a ladder superbook re-sorts into a
-    / crossed one and book_liquidity refuses as unusable; lob.q's rule, equal prices allowed
-    bad:where ({any (1_x)>-1_x} each rows`bid_prices) or {any (1_x)<-1_x} each rows`ask_prices;
+    / crossed one and book_liquidity refuses as unusable - judged on the usable levels, exactly as lob.q judges them
+    side:{[rows;s] u:.qf.mkt.lob_usable[rows`$string[s],"_prices";rows`$string[s],"_sizes"]; .qf.mkt.lob_unordered[s;u 0;u 1]}[rows];
+    bad:asc distinct (side `bid),side `ask;
     unordered:([] check:count[bad]#`unordered_book; status:count[bad]#`unordered;
         detail:count[bad]#enlist "a ladder is not best first: a deeper bid above a better one, or a deeper ask below"; row:bad);
     crossed,level,timed,shape,unpriced,unordered}
