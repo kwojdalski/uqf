@@ -25,15 +25,16 @@ worker_runs_empty:{[] ([] run_id:0#0Ng; worker:`symbol$(); status:`symbol$(); ra
 
 / Private: the run facts a chart needs to draw a run over only what it covered - the days a run over separate days was
 / given (`dates`, "" for a range) and where a run's plan stopped short of its range (`clipped_to`, 0Np for none) - read
-/ from etl_run_meta and its tail (src/etl/core/run.q, append_log.q). Found with `?`, not a join: PeachQ's lj on a guid
-/ key returns nulls.
+/ from etl_run_meta and its tail (src/etl/core/run.q, append_log.q). Each label is grouped once and looked up by run_id.
+/ An unreadable metadata file leaves the facts out, not the runs: the chart still draws every run, as it did without them.
 / @private
 worker_runs_facts:{[dir;t]
     p:dir,"/etl_run_meta";
-    m:raze $[()~key hsym `$p; (); enlist .qetl.job.bounded.state.durable_get_exact["uqf.worker_runs";p]],(.qetl.alog.scan p,".tail")`records;
-    m:$[count m; select run_id,label,text from m where label in `dates`clipped_to; ([] run_id:0#0Ng; label:`symbol$(); text:())];
-    fact:{[m;l;r] k:select run_id,text from m where label=l; $[(i:(k`run_id)?r)<count k; k[`text] i; ""]}[m];
-    update dates:fact[`dates] each run_id, clipped_to:"P"$fact[`clipped_to] each run_id from t}
+    m:@[{[p] raze $[()~key hsym `$p; (); enlist .qetl.job.bounded.state.durable_get_exact["uqf.worker_runs";p]],(.qetl.alog.scan p,".tail")`records};p;
+        {[e] -2 "uqf.worker_runs: the run facts could not be read, so runs are drawn without them: ",e; ()}];
+    m:$[98h=type m; select run_id,label,text from m where label in `dates`clipped_to; ([] run_id:0#0Ng; label:`symbol$(); text:())];
+    fact:{[m;l;ids] k:exec last text by run_id from m where label=l; k:(`u#key k)!value k; $[count k; k ids; (count ids)#enlist ""]}[m];
+    update dates:fact[`dates;run_id], clipped_to:"P"$fact[`clipped_to;run_id] from t}
 
 / Every run of a worker, or of every worker, as the persisted run ledger holds it.
 / @param w a worker's name; the null symbol for every worker

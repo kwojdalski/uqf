@@ -65,3 +65,26 @@
     e:@[.uqf.worker_runs;`;{x}];
     setenv[`UQF_STATUS_DIR;old];
     .qunit.assertTrue[(e like "*missing range_from*") and e like "*runs upgrade*";"names what is missing and the upgrade"]}
+
+/ An unreadable metadata file leaves the facts out, not the runs: the chart still draws every run.
+.qt.qtorq.runs.test_an_unreadable_metadata_file_still_serves_the_runs:{[]
+    d:.qt.qtorq.runs.dir[];
+    (hsym `$d,"/etl_runs") set .qt.qtorq.runs.ledger[];
+    (hsym `$d,"/etl_run_meta") 1: 0x0102;
+    old:getenv`UQF_STATUS_DIR; setenv[`UQF_STATUS_DIR;d];
+    r:@[.uqf.worker_runs;`;{x}];
+    setenv[`UQF_STATUS_DIR;old];
+    system "rm -f ",d,"/etl_run_meta";
+    .qunit.assertEquals[(count r;r`dates;null r`clipped_to);(3;3#enlist "";111b);"every run, with no facts"]}
+
+/ The facts are grouped once, not searched per run: 20000 runs with six facts each are joined well inside a second.
+.qt.qtorq.runs.test_the_facts_join_in_linear_time:{[]
+    n:20000; ids:n?0Ng;
+    m:([] run_id:raze 6#'ids; label:(6*n)#`dates`clipped_to`a`b`c`e; text:(6*n)#("2026.09.13";"2026.09.13D00:00:00.000000000";"x";"y";"z";"w"));
+    d:.qt.qtorq.runs.dir[];
+    (hsym `$d,"/etl_run_meta") set m;
+    system "rm -f ",d,"/etl_run_meta.tail";
+    s:.z.p; r:.uqf.worker_runs_facts[d;([] run_id:ids)]; e:.z.p-s;
+    system "rm -f ",d,"/etl_run_meta";
+    .qunit.assertEquals[(count r;distinct r`dates;distinct r`clipped_to);(n;enlist "2026.09.13";enlist 2026.09.13D00:00);"each run's facts"];
+    .qunit.assertTrue[e<0D00:00:01;"linear: it was 7.7 s quadratic"]}
