@@ -413,3 +413,8 @@ def test_a_profile_that_starts_feed1_is_charged_its_plant_slot(profile):
 
 def test_w9_a_profile_with_no_leaves_does_not_pull_the_fx_feeds_into_crypto():
     assert profiles.unfed_inputs(["crypto", "essential"]) == profiles.unfed_inputs(["crypto"])
+
+
+def test_resolving_no_profile_is_refused_not_an_empty_set():
+    with pytest.raises(UqsError, match="at least one name"):
+        profiles.resolve([])

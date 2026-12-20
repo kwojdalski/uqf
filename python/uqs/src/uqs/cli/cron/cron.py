@@ -21,6 +21,7 @@ import typer
 from typer._click.exceptions import ClickException
 
 from uqs import remedy
+from uqs.attach import config as attach_config
 from uqs.cells import Shown
 from uqs.cli.common import safety
 from uqs.cli.common.json_out import emit, json_opt
@@ -28,7 +29,9 @@ from uqs.cli.common.shared import _die, app, console
 from uqs.cli.common.target_confirm import root_command, subcommands
 from uqs.cron import check, crontab, entries, runs, schedule
 from uqs.cron.entries import Entry
+from uqs.model.jobs import job_rows
 from uqs.paths import UqsError, repo_root, runtime_from_env
+from uqs.runtimes import RUNTIMES
 
 cron_app = typer.Typer(
     no_args_is_help=True,
@@ -70,6 +73,11 @@ def parse_run(words: Sequence[str]) -> check.Parsed:
         )
     try:
         ctx = root.make_context("uqs", list(words))
+        if (name := ctx.params.get("runtime_name")) is not None and name not in RUNTIMES:
+            # the root callback, which refuses this on a run, does not run when only parsing
+            raise UqsError(
+                f"`uqs {' '.join(words)}` does not parse: --runtime {name!r} is not a runtime"
+            )
         cmd, path = root, []
         while subcommands(cmd):
             rest = [*ctx._protected_args, *ctx.args]
@@ -198,9 +206,6 @@ def add(
 
         uqs cron add up --cron '10 6 * * 1-5' -- job backfill upstream_trades_backfill --last 3d
     """
-    from uqs.attach import config as attach_config
-    from uqs.model.jobs import job_rows
-
     now = datetime.now(UTC)
     try:
         if name in entries.load():
@@ -342,9 +347,6 @@ def run(name: EntryArg, dry_run: safety.DryRunOpt = False) -> None:
     try:
         runs_as, parsed = resolved(e)
         if runs_as is not e:  # a preset, as it is saved now, is checked as `cron add` would
-            from uqs.attach import config as attach_config
-            from uqs.model.jobs import job_rows
-
             check.refuse_unschedulable(parsed, job_rows(repo_root()), attach_config.names())
     except UqsError as exc:
         try:
