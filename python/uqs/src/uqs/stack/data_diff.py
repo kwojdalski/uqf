@@ -19,6 +19,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs.generated import q_facts
 from uqs.interpreter import q_interpreter
 from uqs.model import load_plan, load_plan_q
 from uqs.paths import UqsError, UqsPaths
@@ -51,7 +52,9 @@ DEFAULT_TIMEOUT = 600
 LOCAL = "local"
 
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
-_SYMBOL = re.compile(r"[A-Za-z0-9_.:-]+")
+#: What a source_version can be recorded with (backfill_flags), so a release a
+#: backfill recorded can be compared.
+_SYMBOL = re.compile(f"[{re.escape(q_facts.VERSION_CHARS)}]+")
 _MARK = "UQS_DIFF "
 #: One table's verdict per line: the verdicts collapse to a table whose cells
 #: are dictionaries and tables, which PeachQ's .j.j does not serialise ('nyi),
@@ -83,7 +86,10 @@ class Endpoint:
 
 def _q_text(text: str) -> str:
     """`text` as a q string literal - one character is enlisted, as q needs."""
-    body = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+    # every control character as q's octal escape: raw, q's lexer refuses most ('char)
+    body = "".join(
+        f"\\{ord(c):03o}" if c < " " or c == "\x7f" else "\\" + c if c in '\\"' else c for c in text
+    )
     return f'enlist "{body}"' if len(text.encode("utf-8")) == 1 else f'"{body}"'
 
 
@@ -91,7 +97,7 @@ def _q_symbol(value: str | None, what: str) -> str:
     if value is None or value == "":
         return "`"
     if not _SYMBOL.fullmatch(value):
-        raise UqsError(f"{what} {value!r}: expected letters, digits, _ . : or -")
+        raise UqsError(f"{what} {value!r}: may contain only {q_facts.VERSION_CHARS}")
     return f'`$"{value}"'
 
 
@@ -201,7 +207,9 @@ def compare(
             )
         except subprocess.TimeoutExpired:
             raise DiffTimedOut(f"data diff: no result after {timeout:g}s") from None
-    found = [line[len(_MARK) :] for line in result.stdout.splitlines() if line.startswith(_MARK)]
+    # "\n" only: splitlines also breaks at U+2028 and NEL, which .j.j leaves raw in a string
+    lines = result.stdout.split("\n")
+    found = [line[len(_MARK) :] for line in lines if line.startswith(_MARK)]
     if result.returncode != 0 or not found:
         raise DiffNotRun(
             f"the comparison did not run:\n{(result.stdout + result.stderr).strip()[-1500:]}"
@@ -210,9 +218,7 @@ def compare(
     marked = len(_TABLE_MARK)
     if "error" not in report:
         report["tables"] = [
-            json.loads(line[marked:])
-            for line in result.stdout.splitlines()
-            if line.startswith(_TABLE_MARK)
+            json.loads(line[marked:]) for line in lines if line.startswith(_TABLE_MARK)
         ]
     if "error" in report:
         raise UqsError(f"data diff: {report['error']}")

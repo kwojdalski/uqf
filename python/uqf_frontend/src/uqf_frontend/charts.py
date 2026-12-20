@@ -147,21 +147,23 @@ class Rendered:
     notes: list[str]
 
 
-def render(chart: Chart, sources: Sources, body: dict[str, Any]) -> Rendered:
-    """Validate `body` against the chart's schema, run its read and build its
-    figure. A body the schema refuses is a 422 naming the field, before any
-    read."""
+def params_of(chart: Chart, body: dict[str, Any]) -> ChartParams:
+    """`body` validated against the chart's schema: a body it refuses is a 422
+    naming the field, before any read - or any target is dialled."""
     from pydantic import ValidationError
 
-    refuse_outside_local(chart, sources.target)
-
     try:
-        params = chart.params.model_validate(body)
+        return chart.params.model_validate(body)
     except ValidationError as exc:
         problems = "; ".join(
             f"{'.'.join(str(p) for p in e['loc']) or 'body'}: {e['msg']}" for e in exc.errors()
         )
         raise ValidationFailed(f"chart {chart.name!r}: {problems}") from None
+
+
+def render(chart: Chart, sources: Sources, params: ChartParams) -> Rendered:
+    """Run the chart's read over its validated `params` and build its figure."""
+    refuse_outside_local(chart, sources.target)
     read = chart.read(sources, params)
     built = chart.build(read, params, chart.max_points)
     if built.points > chart.max_points:  # pragma: no cover - a builder bug, never a caller's
@@ -383,24 +385,22 @@ def _markout_read(sources: Sources, p: MarkoutParams) -> Read:
 #: How long after its fill a markout row can be stamped: a row's `time` is the fill plus the
 #: job's furthest horizon, and every shipped grid ends within a minute. The bound the chart puts
 #: on `time` for a window of fills (#3589).
-_MARKOUT_REACH = dt.timedelta(hours=1)
+_MARKOUT_REACH_NS = 3600 * 10**9
 
 
 def _markout_time_bounds(p: MarkoutParams) -> list[tuple[str, str, Any]]:
     """Bounds on `time` for a window of fills, so the gateway reads that window and not the
     latest span of the policy (#3589). `time` is the fill plus the furthest horizon, never
     before the fill, so `time >= range_from` loses nothing; the end is `range_to` plus
-    _MARKOUT_REACH. The rows are still selected by `source_time`: these only say where the
+    _MARKOUT_REACH_NS. The rows are still selected by `source_time`: these only say where the
     gateway looks."""
     out: list[tuple[str, str, Any]] = []
     if p.range_from:
         out.append(("time", "ge", p.range_from))
     if p.range_to:
-        try:
-            end = dt.datetime.fromisoformat(p.range_to) + _MARKOUT_REACH
-        except OverflowError:  # a range_to in datetime's last hour: no later row exists
-            return out
-        out.append(("time", "lt", end.isoformat()))
+        end = instants.nanoseconds(p.range_to) + _MARKOUT_REACH_NS
+        if end < queries._STAMP_LIMITS[1]:  # past q's last timestamp no later row exists
+            out.append(("time", "lt", instants.text(end)))
     return out
 
 
@@ -638,12 +638,16 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
                 continue
             # A run that claims its data present (completed, idle) over part of
             # a day does not make the day covered: the mid-day end of a clipped
-            # run was a green cell for hours with no data (#3519). A failed or
-            # running run is shown over any day it touched, as a signal.
-            if row["rank"] <= _STATE_RANK["completed"] and not _wholly_covers(
-                row["range_from"], row["range_to"], day
-            ):
+            # run was a green cell for hours with no data (#3519). An older run
+            # that covered the whole day still takes the cell; an older failed
+            # or running one does not show through the newer re-run - it stayed
+            # red forever (#3344). A failed or running run is otherwise shown
+            # over any day it touched, as a signal.
+            present = row["rank"] <= _STATE_RANK["completed"]
+            if present and not _wholly_covers(row["range_from"], row["range_to"], day):
                 partial[row["worker"]][k] = True
+                continue
+            if partial[row["worker"]][k] and not present:
                 continue
             grid[row["worker"]][k] = row["rank"]
             taken[row["worker"]][k] = True

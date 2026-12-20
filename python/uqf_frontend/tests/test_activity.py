@@ -338,7 +338,28 @@ def test_a_detached_backfill_is_accepted_not_succeeded(tmp_path, monkeypatch):
         "demo_deals_backfill",
         "accepted",
     )
-    assert row["detail"]["range_from"] == "2026-09-11T00:00:00Z"
+    assert row["detail"]["range_from"] == "2026-09-11T00:00:00.000000000Z"
+
+
+@pytest.mark.parametrize(
+    "typed", ["2026-09-11T00:00:00,5Z", "2026-09-11D00:00:00.5Z", "2026-W37-5T00:00:00.5Z"]
+)
+def test_a_backfill_audits_the_range_it_launched_however_it_was_typed(tmp_path, monkeypatch, typed):
+    """A comma fraction, PeachQ's `D` and a week date are instants the API launches: the
+    audit row names them in canonical form, not dropped by the detail allowlist."""
+
+    def fake(settings, **kw):
+        control._acting()
+        return {**kw, "process": "x1", "status_path": "/ops/backfill"}
+
+    monkeypatch.setattr(control, "start_backfill", fake)
+    c = _client(_settings(tmp_path))
+    body = {"worker": "w", "source_version": "v1", "range_from": typed,
+            "range_to": "2026-09-12T00:00:00Z"}  # fmt: skip
+    assert c.post("/control/backfill", json=body).status_code == 200
+    (row,) = _history(c)
+    assert row["detail"]["range_from"] == "2026-09-11T00:00:00.500000000Z"
+    assert "dropped_detail" not in row["detail"]
 
 
 def test_a_backfill_torq_sh_could_not_start_is_failed(tmp_path, monkeypatch):

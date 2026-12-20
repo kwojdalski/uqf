@@ -76,6 +76,10 @@ def _split(text: str) -> tuple[dt.datetime, int]:
     head, digits, tail = match.groups() if match else (text, "", "")
     if digits[9:].strip("0"):
         raise InstantRefused(f"{text!r} is finer than a nanosecond, which q cannot hold")
+    if digits.strip("0") and (clock := _CLOCK.match(text)) and clock[1] == "24":
+        # fromisoformat reads 24:00:00 as the next midnight, but the fraction is cut off
+        # before it sees it: 24:00:00.5 is no instant, not the next day's 00:00:00.5
+        raise InstantRefused(f"{text!r} is not an ISO-8601 instant; expected e.g. {EXAMPLE}")
     try:
         parsed = dt.datetime.fromisoformat(head + tail)
     except ValueError:
