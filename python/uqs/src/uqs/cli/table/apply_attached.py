@@ -135,6 +135,26 @@ def _no_fill() -> bool:
     return False
 
 
+def _planned(handle: Any, req: Request, n: str, t: str) -> dict[str, Any] | None:
+    """The dry run of adding `n:t` to the attached HDB, or None when every partition holding the
+    table already has it as `t` (an earlier run of this apply stopped after it: a re-run skips it).
+    Another type is refused naming both; any other refusal is passed on."""
+    doc = handle.run(req, apply=False)
+    if doc.get("status") == "planned":
+        return doc
+    why = str(doc.get("refused") or doc.get("failed"))
+    src = doc.get("source") or {}
+    have = dict(zip(src.get("cols", []), src.get("types", ""), strict=False))
+    if "already a column" in why and n in have:
+        if have[n] == t:
+            return None
+        raise UqsError(
+            f"the attached HDB already has {n} as type {have[n]}, not {t}: a live change only "
+            "adds columns"
+        )
+    raise UqsError(f"the attached HDB ({handle.source}) refuses {n}: {why}")
+
+
 def _hdb(
     p: live_schema.Plan, name: str, table: str, waived: dict[str, str]
 ) -> tuple[Callable[[], bool], list[dict[str, Any]]]:
@@ -160,12 +180,13 @@ def _hdb(
         return Request(handle.hdb, table, "addcol", f"{n}:{t}")
 
     for n, t in p.added:
-        doc = handle.run(request(n, t), apply=False)
-        if doc.get("status") != "planned":
-            raise UqsError(
-                f"the attached HDB ({handle.source}) refuses {n}: "
-                f"{doc.get('refused') or doc.get('failed')}"
+        doc = _planned(handle, request(n, t), n, t)
+        if doc is None:
+            p.warnings.append(
+                f"HDB {handle.hdb}: {n} ({t}) is already in {table}'s partitions (an earlier run "
+                "stopped after it): left as it is"
             )
+            continue
         touched = len(doc.get("partitions_touched", []))
         p.warnings.append(
             f"HDB {handle.hdb}: {n} ({t}) is added, null, to {touched}"
@@ -181,12 +202,8 @@ def _hdb(
     def fill() -> bool:
         for n, t in p.added:
             req = request(n, t)
-            doc = handle.run(req, apply=False)
-            if doc.get("status") != "planned":
-                raise UqsError(
-                    f"the attached HDB refuses {n}: {doc.get('refused') or doc.get('failed')}"
-                )
-            if not doc.get("steps"):
+            doc = _planned(handle, req, n, t)
+            if doc is None or not doc.get("steps"):
                 continue
             done = hdb_scope.apply_plan(
                 handle,

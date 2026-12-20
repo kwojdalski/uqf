@@ -93,8 +93,18 @@ class Handle:
         self.accepted = []
         self.waived = {}
 
+    #: columns the HDB already holds, name -> type (an earlier run stopped after them)
+    present: dict[str, str] = {}
+
     def run(self, req, *, apply):
         EVENTS.append(f"hdb {'apply' if apply else 'plan'} {req.operation} {req.value}")
+        name = req.value.partition(":")[0]
+        if name in self.present:
+            return {
+                "status": "refused",
+                "refused": f"{name} is already a column of quote",
+                "source": {"cols": ["time", name], "types": "p" + self.present[name]},
+            }
         return {
             "status": "planned",
             "steps": [{"partition": "2026.12.18"}],
@@ -107,6 +117,7 @@ class Handle:
 def world(monkeypatch):
     EVENTS.clear()
     DIED.clear()
+    monkeypatch.setattr(Handle, "present", {})
     real_die = table_apply._die
 
     def die(exc):
@@ -292,3 +303,20 @@ def test_an_attachment_that_records_the_table_is_warned_it_will_drift(world, mon
     assert r.exit_code == 0, r.output
     assert "attachment prod records quote with 3 column(s)" in r.output
     assert "report quote as drifted" in r.output
+
+
+def test_a_rerun_skips_a_column_an_earlier_run_already_put_in_the_hdb(world, monkeypatch):
+    monkeypatch.setattr(Handle, "present", {"venue": "s"})
+    r = run("--experimental", "--column", "venue:s", "--apply", "--yes", *OVERRIDE)
+    assert r.exit_code == 0, r.output
+    assert "venue (s) is already in quote's partitions" in r.output
+    assert not any(e.startswith("hdb apply") for e in EVENTS), "nothing written twice"
+    assert "ipc live_schema_apply stp1" in EVENTS, "the plant is still changed"
+
+
+def test_a_column_the_hdb_holds_as_another_type_is_refused(world, monkeypatch, capsys):
+    monkeypatch.setattr(Handle, "present", {"venue": "j"})
+    r = run("--experimental", "--column", "venue:s", "--apply", "--yes", *OVERRIDE)
+    assert r.exit_code == 1
+    assert "already has venue as type j, not s" in said(r, capsys)
+    assert "ipc live_schema_apply stp1" not in EVENTS
