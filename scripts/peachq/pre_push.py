@@ -88,9 +88,10 @@ def changed(base: str, head: str = "HEAD") -> list[str]:
 
 
 def q_diff(base: str, head: str = "HEAD") -> str:
-    """The zero-context diff of the .q files `base...head` adds or changes."""
+    """The zero-context diff of the .q files `base...head` adds, changes or deletes: a
+    deleted file's `@eg` lines are removed examples too."""
     return subprocess.run(
-        ["git", "diff", "-U0", "--diff-filter=AMR", f"{base}...{head}", "--", "*.q"],
+        ["git", "diff", "-U0", "--diff-filter=AMRD", f"{base}...{head}", "--", "*.q"],
         cwd=REPO,
         capture_output=True,
         text=True,
