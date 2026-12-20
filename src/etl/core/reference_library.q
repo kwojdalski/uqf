@@ -121,7 +121,9 @@
 
 / The median of each side and of the books' mids, per instant; null where no book has the side.
 .qetl.reference.combines[`median]:{[tid;px;n]
-    t:([] tid:tid; bid:px`bid; ask:px`ask; mid:?[(null px`bid)|null px`ask;0n;0.5*((px`bid)+px`ask)]);
+    / a non-positive side (an empty book written 0 or -1) is no price: null, as `best` reads it
+    bid:?[px[`bid]>0f;px`bid;0n]; ask:?[px[`ask]>0f;px`ask;0n];
+    t:([] tid:tid; bid:bid; ask:ask; mid:?[(null bid)|null ask;0n;0.5*(bid+ask)]);
     / med does not skip nulls (they sort first and count toward the middle): take the median of the live values only
     live_med:{[x] $[count v:x where not null x; med v; 0n]};
     g:0!select b:live_med bid, a:live_med ask, m:live_med mid by tid from t;
@@ -130,8 +132,10 @@
 / The weighted mean of each side and of the books' mids, per instant; a book without the side adds neither weight nor price to it.
 .qetl.reference.combines[`wmean]:{[tid;px;n]
     w:$[`w in cols px; px`w; (count tid)#1f];
-    mid:?[(null px`bid)|null px`ask;0n;0.5*((px`bid)+px`ask)];
-    t:([] tid:tid; bid:px`bid; ask:px`ask; mid:mid; w:w);
+    / a non-positive side (an empty book written 0 or -1) is no price: null, as `best` reads it
+    bid:?[px[`bid]>0f;px`bid;0n]; ask:?[px[`ask]>0f;px`ask;0n];
+    mid:?[(null bid)|null ask;0n;0.5*(bid+ask)];
+    t:([] tid:tid; bid:bid; ask:ask; mid:mid; w:w);
     g:0!select b:(sum w*bid)%sum w*not null bid, a:(sum w*ask)%sum w*not null ask, m:(sum w*mid)%sum w*not null mid by tid from t;
     ([] bid:@[n#0n;g`tid;:;g`b]; ask:@[n#0n;g`tid;:;g`a]; mid:@[n#0n;g`tid;:;g`m])};
 

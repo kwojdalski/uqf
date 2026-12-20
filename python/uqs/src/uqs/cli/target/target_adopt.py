@@ -15,7 +15,15 @@ from uqs.cli.common import safety
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, dry_run_note
 from uqs.cli.common.shared import _die, console
-from uqs.cli.target.target import _ACCOUNT, RemoteUser, Ssh, _command, _reach, target_app
+from uqs.cli.target.target import (
+    _ACCOUNT,
+    RemoteUser,
+    Ssh,
+    _command,
+    _declared_root,
+    _reach,
+    target_app,
+)
 from uqs.deploy import (
     adopt,
     control,
@@ -27,7 +35,7 @@ from uqs.deploy import (
     targets,
 )
 from uqs.deploy.config import DeployError
-from uqs.paths import UqsError, repo_root
+from uqs.paths import UqsError
 
 Dest = Annotated[str, typer.Option("--dest", help="The deployment root on the server, absolute")]
 AdoptJson = json_opt(
@@ -108,7 +116,10 @@ def adopt_(
     what the server holds, how it would launch uqs and the target it would
     save. Unless --dry-run, it asks, then links it as DEST/current, saves the target - checked by
     reaching it - and records it in `uqs deploy history`."""
-    root = repo_root()
+    try:
+        root = _declared_root()
+    except DeployError as exc:
+        _die(UqsError(str(exc)))
     try:
         if not dry_run:  # before the server is reached
             safety.json_needs_yes(as_json, yes, "adopt it")

@@ -241,6 +241,7 @@ def test_an_unknown_sort_is_refused_on_these_empty_listings_too(
     module = importlib.import_module(empty[0])
     owner, name = empty[1].split(".")
     monkeypatch.setattr(getattr(module, owner), name, lambda *a, **kw: [])
+    monkeypatch.setattr("uqs.attach.config.load", lambda *a, **kw: None)  # pb-uat is a stand-in
     result = _run(monkeypatch, *argv, "--sort", "bogus")
     assert result.exit_code == 2, result.output
     assert "cannot sort by 'bogus'" in log_text()

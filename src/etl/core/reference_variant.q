@@ -111,9 +111,9 @@
 / COMBINES: name -> {[tid;px;n] ...} returning a table bid, ask, mid of n rows, the price of each of the n instants
 / from the books matched to it (tid is the instant each book belongs to; px is the transform's table, bid, ask and w
 / where it has one, one row per book). `best` is the highest bid and the lowest ask over the books, and their mid;
-/ null is the smallest float, so asks are filled high before the lowest is taken and put back.
+/ null is the smallest float, so asks are filled high before the lowest is taken and put back. A non-positive bid or ask (an empty side written 0 or -1) is no price: null, never the max or the min.
 .qetl.reference.combines:(enlist `best)!enlist {[tid;px;n]
-    g:0!select b:max bid, a:min 0w^ask by tid from ([] tid:tid; bid:px`bid; ask:px`ask);
+    g:0!select b:max bid where bid>0f, a:min ask where ask>0f by tid from ([] tid:tid; bid:px`bid; ask:px`ask);
     / max of a group with no bid at all is -0w, not null: put the null back
     best_bid:@[n#0n;g`tid;:;?[(g`b)=-0w;0n;g`b]];
     best_ask:@[n#0n;g`tid;:;?[(g`a)=0w;0n;g`a]];

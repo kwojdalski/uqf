@@ -22,7 +22,7 @@ from typer.testing import CliRunner
 from uqs import cli
 from uqs.cli.data import sample as cli_sample
 from uqs.interpreter import q_interpreter
-from uqs.paths import UqsError, UqsPaths
+from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.stack import hdb_sample
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -590,3 +590,8 @@ def test_a_refused_lock_leaves_no_destination_directory(tmp_path, monkeypatch):
             _paths(tmp_path), tmp_path / "src", tmp_path / "new", ["quote"], [D19], 10, apply=True
         )
     assert not (tmp_path / "new").exists()
+
+
+def test_sampling_no_tables_is_a_usage_error(tmp_path):
+    with pytest.raises(UqsUsageError, match="name the tables to sample"):
+        _sample(tmp_path, tmp_path / "a", tmp_path / "b", tables=())

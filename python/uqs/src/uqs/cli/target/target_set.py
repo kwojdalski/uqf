@@ -13,7 +13,7 @@ from uqs.cli.common.safety import ChangesState
 from uqs.cli.common.shared import _die
 from uqs.cli.target.target import ChangeJson, DryRun, Reach, _change, _command, _reach, target_app
 from uqs.deploy import target_changes, target_file
-from uqs.paths import UqsError, repo_root
+from uqs.paths import UqsError, UqsUsageError, repo_root
 
 #: `target rename OLD NEW`'s OLD: a target there is.
 _OldTarget = target_arg("The target to rename")
@@ -50,7 +50,7 @@ def set_(
         if m is None:
             _die(UqsError(f"{pair!r}: give KEY=VALUE, the key as the file spells it"))
         if m.group(1) in changes:
-            _die(UqsError(f"{m.group(1)} is given twice: give each key once"))
+            _die(UqsUsageError(f"{m.group(1)} is given twice: give each key once"))
         changes[m.group(1)] = target_file.parse_value(m.group(2))
     _change(
         lambda: target_changes.set_keys(

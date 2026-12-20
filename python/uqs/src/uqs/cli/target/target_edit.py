@@ -23,7 +23,7 @@ from uqs.cli.common.concepts import TargetArg
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, YesOpt, dry_run_note
 from uqs.cli.common.shared import _die, console
-from uqs.cli.target.target import DryRun, _change, _command, _done, target_app
+from uqs.cli.target.target import DryRun, _change, _command, _declared_root, _done, target_app
 from uqs.deploy import target_changes, target_keys, targets
 from uqs.deploy.config import DeployError
 from uqs.paths import UqsError, repo_root
@@ -70,7 +70,10 @@ def edit(
     The editor gets a copy, checked when the editor exits and only then swapped
     in. An invalid copy reopens with the reason on top - or is discarded,
     leaving the file as it was. TARGET opens it at that target's table."""
-    root = repo_root()
+    try:
+        root = _declared_root()
+    except DeployError as exc:
+        _die(UqsError(str(exc)))
     path = targets.declaration_path(root)
     original = path.read_text() if path.is_file() else ""
     at = None

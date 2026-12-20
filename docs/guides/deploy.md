@@ -465,6 +465,9 @@ shell (see [sidecar bundles](sidecar-bundles.md)). See [the environment
 reference](../reference/environment.md). The gateway has only the starter pack's
 logins. To add users, put your own file at
 `/opt/uqf/shared/config/scripts/torqconfig/permissions/gateway_users.csv`.
+`sctp1` likewise takes outside real-time subscribers only from
+`/opt/uqf/shared/config/scripts/torqconfig/permissions/subscriber_users.csv`:
+neither file ships in a release.
 
 Edit these files in `shared/config/`, not in the release. A release brings its
 own `sources.csv` and `gateway_users.csv`, and links the `shared/config/` copy

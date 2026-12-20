@@ -8,7 +8,7 @@ from typer.testing import CliRunner
 
 from uqs import cli
 from uqs.cli.common import shared
-from uqs.paths import UqsPaths
+from uqs.paths import UqsError, UqsPaths
 from uqs.stack import overrides as override_files
 from uqs.stack import procs as stack_procs
 
@@ -110,3 +110,20 @@ def test_the_locks_a_shared_change_leaves_are_not_committed_by_git_add_all(lock)
 
     root = Path(__file__).resolve().parents[3]
     assert subprocess.run(["git", "check-ignore", "-q", lock], cwd=root).returncode == 0
+
+
+def test_two_rows_torq_sh_starts_here_cannot_share_a_port_whatever_their_host_says(monkeypatch):
+    """A row on this machine's own name starts beside a localhost one: one port, one bind."""
+    from uqs.stack import alive, overrides
+
+    monkeypatch.setattr(
+        alive, "torq_hostnames", lambda: ("10.0.0.5", "10.0.0.5 ", "db1.example.com ")
+    )
+    rows = [
+        {"procname": "rdb1", "host": "localhost", "port": "6099"},
+        {"procname": "hdb1", "host": "db1.example.com", "port": "6053"},
+    ]
+    with pytest.raises(UqsError, match="rdb1 already listens"):
+        overrides.refuse_taken_port(rows, {}, "hdb1", "port", "6099")
+    rows[1]["host"] = "other.example.com"  # another machine: no clash
+    overrides.refuse_taken_port(rows, {}, "hdb1", "port", "6099")

@@ -182,9 +182,11 @@
     l}
 
 / Private: an (algo;blocksize;level) triple, as three longs. Algorithm 0 resolves
-/ to 0 0 0, whatever else was given.
+/ to 0 0 0, whatever else was given. A dict keyed `algo`blocksize`level, the shape the table's own spec
+/ takes, is read as the triple.
 / @private
 .qetl.compression.check_triple:{[who;t]
+    if[99h=type t; if[not (key t)~`algo`blocksize`level; 'who," must be (algo;blocksize;level)"]; t:value t];
     if[not 3=count t; 'who," must be (algo;blocksize;level)"];
     a:.qetl.compression.check_algo[who;t 0];
     if[a=0; :0 0 0j];

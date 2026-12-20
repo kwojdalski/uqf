@@ -12,7 +12,8 @@ python/uqs/tests/test_status_rules.py holds equal to these. A leaf: it imports n
     within a day of range_to, for a run that ended within a day of it. The source is never complete
     for the day it is still writing, so an HDB-writing worker is always clipped there and a
     scheduled `--last` run would otherwise end
-    failing every day (#3501, S10).
+    failing every day (#3501, S10). A `max_duration` stop (the error leads with it) is mid-range
+    and never the live edge.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ def nanoseconds(text: str) -> int:
     return int(whole.timestamp()) * 10**9 + int((fraction + "0" * 9)[:9])
 
 
-def uncovered(clipped_to: str, range_to: str, updated_at: str) -> bool:
+def uncovered(clipped_to: str, range_to: str, updated_at: str, error: str = "") -> bool:
     """Did a success clipped at `clipped_to` ("" for none) leave the end of its range bare?"""
     if not clipped_to:
         return False
@@ -42,6 +43,9 @@ def uncovered(clipped_to: str, range_to: str, updated_at: str) -> bool:
         return False
     # the live edge is the start of the stack's current day, whatever its calendar rolls at: no more
     # than a day behind range_to, and the run ended within a day (and an hour) of it
+    # a max_duration stop (its why leads the error) is mid-range, never the live edge
+    if error.startswith("max_duration "):
+        return True
     ran = nanoseconds(updated_at) - edge
     return not (end - edge <= _DAY and 0 <= ran < _DAY + _HOUR)
 

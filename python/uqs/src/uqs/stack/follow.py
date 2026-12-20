@@ -20,7 +20,7 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import TextIO
+from typing import BinaryIO, TextIO
 
 
 def _identity(st: os.stat_result) -> tuple[int, int]:
@@ -49,14 +49,14 @@ def follow(
     open and placed, so a caller can read its history after that point and
     lose no line written in between (#3398).
     """
-    handle: TextIO | None = None
+    handle: BinaryIO | None = None
     identity: tuple[int, int] | None = None
     first = True
-    pending = ""
+    pending = b""
     while not stop():
         if handle is None:
             try:
-                handle = path.open(errors="replace")
+                handle = path.open("rb")
             except FileNotFoundError:
                 time.sleep(poll)
                 continue
@@ -68,10 +68,10 @@ def follow(
         chunk = handle.readline()
         if chunk:
             pending += chunk
-            if pending.endswith("\n"):
-                out.write(pending)
+            if pending.endswith(b"\n"):
+                out.write(_text(pending))
                 out.flush()
-                pending = ""
+                pending = b""
             continue
         try:
             current = os.stat(path)
@@ -81,10 +81,8 @@ def follow(
         if _identity(current) != identity:
             # Re-pointed. What the old file got before the switch is still
             # owed - then the new one, from its start.
-            rest = pending + handle.read()
-            out.write(rest if not rest or rest.endswith("\n") else rest + "\n")
-            out.flush()
-            pending = ""
+            _write_rest(out, pending + handle.read())
+            pending = b""
             handle.close()
             handle = None
             continue
@@ -92,15 +90,36 @@ def follow(
             # Truncated in place: the half line the old content ended on is
             # its own, never the start of the new content's first.
             if pending:
-                out.write(pending + "\n")
-                out.flush()
-                pending = ""
+                _write_rest(out, pending)
+                pending = b""
             handle.seek(0)
         time.sleep(poll)
     _drain(path, handle, pending, lines if first else None, out)
 
 
-def _seek_last_lines(handle: TextIO, lines: int, block: int = 1 << 16) -> None:
+def _text(data: bytes) -> str:
+    """Bytes of whole lines as text. Decoded only here, once a line is complete: a text-mode
+    file decoded a character the writer had flushed half of as U+FFFD (#3404)."""
+    return data.decode(errors="replace")
+
+
+def _write_rest(out: TextIO, rest: bytes) -> None:
+    """What a file still held, ended with a newline if its last line had none."""
+    if rest:
+        out.write(_text(rest if rest.endswith(b"\n") else rest + b"\n"))
+        out.flush()
+
+
+def split_lines(text: str) -> list[str]:
+    r"""`text`'s lines, split on "\n" only: `str.splitlines` also breaks at \r, \f, \x1c,
+    U+2028, NEL... inside a line, which a log or q's output may hold (#3404)."""
+    lines = text.split("\n")
+    if lines[-1] == "":  # the newline that ends the last line starts no line
+        lines.pop()
+    return lines
+
+
+def _seek_last_lines(handle: BinaryIO, lines: int, block: int = 1 << 16) -> None:
     """Put `handle` at the start of its last `lines` whole lines, for the
     caller to read on from as it reads every append: the half line after them
     is then held back as any other (STACK2-1, #3175). Found back from the end
@@ -145,27 +164,23 @@ def tail_lines(path: Path, count: int, block: int = 1 << 16) -> list[str]:
             start -= step
             handle.seek(start)
             data = handle.read(step) + data
-    # split on "\n" only: splitlines also breaks at \r, \f, \x1c... inside a line (#3404)
-    lines = data.decode(errors="replace").split("\n")
-    if lines[-1] == "":  # the newline that ends the last line starts no line
-        lines.pop()
-    return lines[-count:]
+    return split_lines(_text(data))[-count:]
 
 
-def _drain(path: Path, handle: TextIO | None, pending: str, lines: int | None, out: TextIO) -> None:
+def _drain(
+    path: Path, handle: BinaryIO | None, pending: bytes, lines: int | None, out: TextIO
+) -> None:
     """What is left once `stop()` is true: the rest of the open file, or - when
     none was opened yet - the file's last `lines` lines (None: all of it was
     owed already)."""
     if handle is None:
         try:
-            handle = path.open(errors="replace")
+            handle = path.open("rb")
         except FileNotFoundError:
             return
         if lines is not None:
             _seek_last_lines(handle, lines)
-    rest = pending + handle.read()
-    out.write(rest if not rest or rest.endswith("\n") else rest + "\n")
-    out.flush()
+    _write_rest(out, pending + handle.read())
     handle.close()
 
 

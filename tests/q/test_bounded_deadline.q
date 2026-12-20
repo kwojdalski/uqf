@@ -140,6 +140,7 @@
     .qunit.assertThrows[f;enlist[`max_duration]!enlist -1D;"define: w's max_duration must be positive";"a negative limit"];
     .qunit.assertThrows[f;enlist[`max_duration]!enlist 15;"define: w's max_duration must be a timespan, e.g. 0D00:15";"a bare number"];
     .qunit.assertThrows[f;enlist[`on_max_duration]!enlist `stop;"define: w's on_max_duration must be one of fail, complete";"an outcome there is none of"];
+    .qunit.assertThrows[f;enlist[`on_max_duration]!enlist "fail";"define: w's on_max_duration must be one of fail, complete";"a string, not a symbol"];
     .qunit.assertEquals[(f ()!())`on_max_duration;`fail;"fail by default"]};
 
 .qt.qetl.job.bounded.deadline.test_complete_is_refused_for_a_run_that_goes_newest_first:{[t]

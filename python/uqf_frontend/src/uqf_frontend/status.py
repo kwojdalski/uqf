@@ -132,7 +132,7 @@ class WorkerStatus:
         (#3317). The Airflow sensor fails it and `uqs job backfill --wait` exits
         1 on it; this view counts it apart from the successes."""
         return self.state in ("idle", "completed") and status_rules.uncovered(
-            self.clipped_to or "", self.range_to, self.updated_at
+            self.clipped_to or "", self.range_to, self.updated_at, self.error or ""
         )
 
     @property

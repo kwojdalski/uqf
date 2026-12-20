@@ -209,6 +209,17 @@ def test_show_and_remove(places, log_text):
     assert store.load() == {}
 
 
+def test_a_presets_command_is_one_string_in_list_and_show(places):
+    _uqs("preset", "add", "p1", "--shared", "--", "status", "--json")
+    listed = json.loads(_uqs("preset", "list", "--json").output)
+    shown = json.loads(_uqs("preset", "show", "p1", "--json").output)
+    assert (
+        [r["command"] for r in next(iter(listed.values()))]
+        == [shown["command"]]
+        == ["uqs status --json"]
+    )
+
+
 def test_a_dry_run_add_saves_nothing(places):
     result = _uqs("preset", "add", "jobs", "--dry-run", "--", "job", "list")
     assert result.exit_code == 0
@@ -254,6 +265,19 @@ def test_cron_refuses_a_saved_run_that_is_not_schedulable(places, monkeypatch, l
     result = _uqs("cron", "add", "nightly", "--cron", "0 1 * * *", "--", "preset", "run", "jobs")
     assert result.exit_code != 0
     assert "job list" in _said(result, log_text) or "schedul" in _said(result, log_text)
+
+
+def test_cron_refuses_at_the_firing_a_preset_replaced_by_one_it_cannot_run(
+    places, monkeypatch, log_text
+):
+    """`cron add` checked the preset as it was; a replaced one is checked again when it fires."""
+    monkeypatch.setattr("uqs.cron.entries.directory", lambda: places["machine"].parent / "cron")
+    store.save("machine", {"p": store.run("p", " ".join(BACKFILL), "uqf")})
+    entries.save({"c1": entries.entry("c1", "0 1 * * *", "preset run p")})
+    store.save("machine", {"p": store.run("p", "--target prod --yes stop all", "uqf")})
+    result = _uqs("cron", "run", "c1", "--dry-run")
+    assert result.exit_code != 0
+    assert "cannot be scheduled" in _said(result, log_text)
 
 
 def test_the_tree_ships_a_shared_runs_file_that_loads():

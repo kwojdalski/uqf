@@ -42,17 +42,18 @@ _HEADER = re.compile(r"^\s*\[(?!\[)\s*([^\]#]+?)\s*\]\s*(#.*)?$")
 _COMMENT = re.compile(r"^\s*#")
 
 
+#: One key part of a header: a quoted one may hold dots (`"db1.eu"`), a bare one may not.
+_PART = re.compile(r"""\s*("[^"]*"|'[^']*'|[^.\s"'][^."']*?)\s*(?:\.|$)""")
+
+
 def key_of(table: str) -> Key:
-    """ "targets.prod" -> ("targets", "prod")."""
-    return tuple(table.split("."))
+    """ "targets.prod" -> ("targets", "prod"); `environments."eu.prod"` keeps its dot."""
+    return _path(table)
 
 
 def name_of(key: Key) -> str:
-    return ".".join(key)
-
-
-#: One key part of a header: a quoted one may hold dots (`"db1.eu"`), a bare one may not.
-_PART = re.compile(r"""\s*("[^"]*"|'[^']*'|[^.\s"'][^."']*?)\s*(?:\.|$)""")
+    """The header text of `key`: a part holding a dot is quoted, as key_of reads it."""
+    return ".".join(f'"{part}"' if "." in part else part for part in key)
 
 
 def _path(header: str) -> Key:

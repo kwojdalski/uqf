@@ -356,6 +356,7 @@ def test_list_targets_shows_each_target_and_its_last_deployment(server, tmp_path
 
 
 def test_list_targets_with_none_declared_says_how_to_add_one(tmp_path, monkeypatch):
+    (tmp_path / "deploy_targets.toml").write_text("")
     monkeypatch.setenv(targets.DECLARATION_ENV, str(tmp_path / "deploy_targets.toml"))
     result = CliRunner().invoke(app, ["target", "list"], terminal_width=200)
     said = " ".join(result.output.split())  # rich wraps the long path

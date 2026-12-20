@@ -62,8 +62,8 @@ VENDORED_IN_RELEASE = "lib/kx-dbmaint"
 
 #: Never shipped, even when tracked under the allowlist: secrets and
 #: secret-bearing configuration, licences, environments, data, logs and
-#: generated output. gateway_users.csv holds the demo gateway passwords; a
-#: server that wants ordinary gateway users supplies its own in
+#: generated output. gateway_users.csv and subscriber_users.csv hold the demo
+#: gateway and sctp1 passwords; a server that wants ordinary users supplies its own in
 #: shared/config/ (see uqs.deploy.config.SHARED_CONFIG), and uqs runs without one.
 EXCLUDED_PATTERNS = (
     r"(^|/)\.env($|\.)(?!example$)",
@@ -78,7 +78,7 @@ EXCLUDED_PATTERNS = (
     r"\.(lic|pem|key|log|pyc)$",
     r"(^|/)id_(rsa|ed25519|ecdsa)",
     r"(^|/)passwords/",
-    r"^scripts/torqconfig/permissions/gateway_users\.csv$",
+    r"^scripts/torqconfig/permissions/(gateway|subscriber)_users\.csv$",
     r"^python/uqs/process_overrides\.csv$",
     r"^(?!lib/kx-dbmaint/)(?!(?:" + "|".join(re.escape(f) for f in VENDORED_LIB_FILES) + r")$)lib/",
     rf"^{re.escape(RELEASE_DIR)}/",

@@ -106,7 +106,8 @@
     per_venue:{[tob;targets;max_age;v]
         j:aj[`sym`time;targets;select sym, time, bid, ask, quoted:time from tob where venue=v];
         live:.qf.mkt.fresh[j`quoted;j`time;max_age];
-        (?[live;j`bid;0n];?[live;j`ask;0n])}[tob;targets;max_age] each distinct tob`venue;
+        / a non-positive price (an empty side written 0 or -1) is no price, as in the reference `best` combine
+        (?[live&j[`bid]>0f;j`bid;0n];?[live&j[`ask]>0f;j`ask;0n])}[tob;targets;max_age] each distinct tob`venue;
     / null is the smallest float, so it never wins a max but always wins a
     / min: asks are filled high before taking the lowest, then put back
     best_bid:max per_venue[;0];

@@ -25,6 +25,8 @@ SHARED_CONFIG = (
     # taskset_no's CPU affinity (#1191) - kept across releases, and written
     # through by `uqs --target NAME config set`
     "python/uqs/process_overrides.csv",
+    # sctp1's outside real-time subscribers (#984), never shipped like gateway_users.csv
+    "scripts/torqconfig/permissions/subscriber_users.csv",
 )
 
 

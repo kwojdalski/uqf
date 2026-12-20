@@ -86,3 +86,17 @@ def test_a_call_quoted_in_a_block_comment_or_after_the_end_is_not_judged():
         "x:1\n\\\n.qunit.assertEquals[1;2]\n"
     )
     assert gate.file_problems("t.q", src) == []
+
+
+def test_a_message_that_mentions_a_call_is_not_a_call():
+    """GATEMUT G6: a false positive."""
+    assert gate.file_problems("t.q", '-1 "hint: call .qunit.assertTrue[x] with a message"') == []
+
+
+def test_a_bundle_test_file_is_in_scope(tmp_path):
+    """GATEMUT G5: sidecars/*/test_*.q call the same assertions."""
+    path = tmp_path / "sidecars" / "lob" / "test_x.q"
+    path.parent.mkdir(parents=True)
+    path.write_text(".qt.zz.test_a:{[] .qunit.assertEquals[1;1]}\n")
+    found = gate.problems(tmp_path)
+    assert len(found) == 1 and "sidecars/lob/test_x.q:1" in found[0]

@@ -199,7 +199,7 @@
     if[.qetl.declared.callable r; r:@[r;::;{[e] '"output_reach: the worker's output_reach failed: ",e}]];
     if[not -16h=type r; '"output_reach: the worker's output_reach must return a finite timespan of zero or more, not type ",string type r];
     if[not (r>=0D) and r<0Wn;
-        '"output_reach: the worker's output_reach must return a finite timespan of zero or more, not type ",string type r];
+        '"output_reach: the worker's output_reach must return a finite timespan of zero or more, not ",string r];
     r}
 
 / The UTC instant the plant's day `day` begins, in the calendar in force: the stack's own where one is adopted (a roll at

@@ -218,6 +218,16 @@ def show(
                 paths, segmentation, window, limit=limit,
                 hdb=hdb or paths.hdb_dir, gateway=gateway, login=f"{user}:{passwd}",
             )  # fmt: skip
+    except segments.NoHdb as exc:
+        if (
+            hdb is not None
+        ):  # a named HDB that is not there is a typo; the runtime's own is nothing yet
+            _die(exc)
+        if as_json:
+            emit({"ok": True, "present": False})
+        else:
+            console.print(f"{exc} - nothing to show", markup=False)
+        return
     except UqsError as exc:
         _die(exc)
     if as_json:

@@ -20,6 +20,10 @@ kafka-topics --create --topic cryptorust.book_snapshots --bootstrap-server local
   uqs job install sidecars/cryptorust --yes
   ```
 
+  Run the second from a separate clone holding an untracked `.uqf-instance` file
+  (`git clone <repo> <dir> && touch <dir>/.uqf-instance`); the command refuses
+  in a development checkout.
+
 - The `kfk` v1.6.6 library in `UQF_KFK_HOME` (for example `~/.local/kfk`,
   holding `kfk.q`, `libkfk.so` and `librdkafka.1.dylib`). Build steps: [Kafka
   page](../services/kafka.md#the-q-feed-kafka_feed1).

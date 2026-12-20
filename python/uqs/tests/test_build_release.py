@@ -115,6 +115,7 @@ def _build(tmp_path: Path, *extra: str, dirty: str = "", fail: str | None = None
         "lib/kx-dbmaint-extras/other.q",
         "output/uqs/hdb/sym",
         "scripts/torqconfig/permissions/gateway_users.csv",
+        "scripts/torqconfig/permissions/subscriber_users.csv",
         "python/uqs/tests/test_x.py",
         "src/x.log",
         "keys/id_ed25519",

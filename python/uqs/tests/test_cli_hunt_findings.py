@@ -88,6 +88,7 @@ def test_deploy_check_refuses_a_base_port_outside_the_tcp_range():
     [
         (["status", "--timeout", "99999999999999d"], "99999999999999d"),
         (["data", "sample", "--days", "99999999"], "99999999"),
+        (["data", "sample", "--days", "200000"], "200000"),
         (["job", "gaps", "fx_feed", "--last", "99999999999999d"], "99999999999999d"),
     ],
 )
