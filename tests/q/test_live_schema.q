@@ -65,12 +65,13 @@
 .qt.qtorq.live_schema.sub_script:{[dir;port;n;kind]
     root:first system"pwd";
     lines:enlist "h:hopen `:localhost:",string port;
-    if[kind in `capable`failing`lossy; lines,:enlist "\\l ",root,"/scripts/processes/uqs_replay_pad.q"];
+    if[kind in `capable`failing`lossy`keyed; lines,:enlist "\\l ",root,"/scripts/processes/uqs_replay_pad.q"];
     lines,:("r:h(`.u.sub;`demo_events;`)";"`demo_events set r 1";"upd:{[t;x] insert[t;x]}");
-    if[kind in `capable`failing`lossy; lines,:enlist "upd:.qtorq.replay.wrap[upd]"];
+    if[kind=`keyed; lines,:("`demo_events set 2!demo_events";"upd:{[t;x] t upsert x}")];
+    if[kind in `capable`failing`lossy`keyed; lines,:enlist "upd:.qtorq.replay.wrap[upd]"];
     if[kind=`failing; lines,:enlist ".qtorq.replay.marker:{[t;n;y] '\"disk full\"}"];
     if[kind=`lossy; lines,:enlist "uqf_schema:{[t;n;y] ()}"];
-    if[kind in `capable`failing`lossy; lines,:enlist "neg[h](`.qtorq.schema.register;`child)"];
+    if[kind in `capable`failing`lossy`keyed; lines,:enlist "neg[h](`.qtorq.schema.register;`child)"];
     (hsym `$dir,"/sub_",(string n),".q") 0: lines}
 
 / Wait until `n` notices have been answered (or the wait is over); the plant's notices table.
@@ -396,3 +397,28 @@
         .qunit.assertEquals[exec user from sy`stale;enlist `feed;"the survey (the preview) lists it"];
         st:h".qtorq.schema.status[]";
         .qunit.assertTrue[(first first st`publishers) like "feed@*";"and so does the status"]}]};
+
+/ #3672: a subscriber that holds the table KEYED and upserts (a snapshot) gets the column as a value column before its next upsert.
+.qt.qtorq.live_schema.test_a_subscriber_holding_the_table_keyed_gets_the_column_before_its_next_upsert:{[t]
+    .qt.qtorq.live_schema.fleet[1b;enlist[`snap]!enlist `keyed;{[fl]
+        h:fl`h;
+        .qt.qtorq.live_schema.await_caps[h;1];
+        h(.qtorq.accept_fn;`demo_events;(`a`b;1 2f));
+        system"sleep 2";
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        h(.qtorq.accept_fn;`demo_events;(enlist `c;enlist 3f;enlist `v));
+        h(.qtorq.accept_fn;`demo_events;(enlist `d;enlist 4f));
+        system"sleep 2";
+        c:hopen `$":localhost:",string fl[`subs]`snap;
+        .qunit.assertEquals[c"(cols key demo_events;cols value demo_events)";(`time`sym;`px`venue);"the keys stay the keys, the new column is a value column"];
+        .qunit.assertEquals[c"exec sym from demo_events";`a`b`c`d;"every row, once"];
+        .qunit.assertEquals[c"exec venue from demo_events";(2#`),`v`;"old rows null, the new-shape row its value, the old-shape publish padded with a null"];
+        hclose c}]};
+
+/ TorQ's segmented tickerplant does not start with a keyed table at all, so a live change of a keyed PLANT table has nothing to build on: refused.
+.qt.qtorq.live_schema.test_a_keyed_plant_table_is_refused_with_the_reason:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        h".stpps.t,:`demo_k; demo_k:1!flip `time`sym`px!(`timestamp$();`symbol$();`float$())";
+        r:.[{x y};(h;(`.qtorq.schema.add_column_declared;`demo_k;enlist `venue;"s";();0));{x}];
+        .qunit.assertTrue[r like "*demo_k is keyed*";"refused, naming it"]}]};
