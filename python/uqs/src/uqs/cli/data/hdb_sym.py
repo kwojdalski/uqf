@@ -26,6 +26,7 @@ from uqs.cli.data.hdb_scope import (
     HdbOpt,
     YesOpt,
     confirm,
+    done_without_default_hdb,
     local_hdb,
     readers,
     resolve,
@@ -153,6 +154,7 @@ def check(
     enumerated against a domain - is listed, and does not exit 1."""
     try:
         handle = _handle(attach, hdb, "data sym check", writes=False)
+        done_without_default_hdb(handle, hdb, as_json, "check")
         doc = hdb_sym.run(
             handle.paths, handle.hdb, compact=False, apply=False, **_wdb(handle, wdb, no_wdb)
         )

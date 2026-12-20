@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -20,7 +21,7 @@ def q(request, monkeypatch) -> Path:
     return binary
 
 
-def ask(q: Path, tmp: Path, loaded: Path, req: dict) -> dict:
+def ask(q: Path, tmp: Path, loaded: Path, req: dict, cwd: Path | None = None) -> dict:
     """What the lambda answers in a q that loaded the HDB at `loaded`, as a reader's would."""
     script = tmp / "rd.q"
     asked = json.dumps(json.dumps(req))[1:-1]
@@ -30,7 +31,8 @@ def ask(q: Path, tmp: Path, loaded: Path, req: dict) -> dict:
     )
     out = subprocess.run(
         [str(q), str(script), str(loaded), "-q"], capture_output=True, text=True, timeout=120,
-        stdin=subprocess.DEVNULL, check=False, cwd=tmp,
+        stdin=subprocess.DEVNULL, check=False, cwd=cwd or tmp,
+        env={**os.environ, "PWD": str(cwd or tmp)},
     )  # fmt: skip
     assert out.returncode == 0, out.stdout + out.stderr
     return json.loads(next(ln for ln in out.stdout.splitlines() if ln.startswith("{")))
@@ -56,3 +58,16 @@ def test_a_reader_loaded_through_a_link_serves_the_pin_written_through_it(q, tmp
     assert ask(q, tmp_path, tmp_path / "link" / "hdb", {})["serves"] is None, (
         "not asked, not answered"
     )
+
+
+def test_a_reader_started_in_a_linked_directory_still_serves_its_physical_path(q, tmp_path):
+    """`pwd` reports $PWD, the link the process was started from; the pin is `pwd -P`."""
+    real = tmp_path / "real" / "hdb"
+    real.mkdir(parents=True)
+    build = tmp_path / "build.q"
+    build.write_text(f'(hsym `$"{real}/sym") set `a`b;\nexit 0\n')
+    subprocess.run([str(q), str(build), "-q"], check=True, stdin=subprocess.DEVNULL, timeout=60)
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    start = tmp_path / "link" / "hdb"
+    for pin in (start, real):
+        assert ask(q, tmp_path, Path("."), {"dir": str(pin)}, cwd=start)["serves"] is True, pin

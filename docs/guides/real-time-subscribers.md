@@ -32,7 +32,10 @@ pack's logins plus the users in
 [`scripts/torqconfig/permissions/subscriber_users.csv`](../../scripts/torqconfig/permissions/subscriber_users.csv).
 On the gateway, `rts` holds the `analyst` role, which may call
 `.dataaccess.getdata` under the query policies and nothing else. Raw q is
-refused.
+refused. On `sctp1`, a login outside the starter pack's access list may only
+subscribe: `.u.sub` and TorQ's `tablelist` and `subdetails`, with symbol
+arguments, and no HTTP or websocket
+([`subscribers.q`](../../scripts/torqcode/handlers/subscribers.q)).
 
 ## Subscribe
 

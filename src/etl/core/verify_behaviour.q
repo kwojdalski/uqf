@@ -46,7 +46,7 @@
     setenv[`UQF_STATUS_DIR;dir];
     r:.[f;args;{[e] (`sandbox_failed;e)}];
     setenv[`UQF_STATUS_DIR;was_dir];
-    system"rm -rf ",dir;
+    system"rm -rf ",.qetl.job.bounded.state.shell_word dir;
     if[(0h=type r) and `sandbox_failed~first r; 'last r];
     r}
 

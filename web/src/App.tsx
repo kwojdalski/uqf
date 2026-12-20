@@ -96,7 +96,17 @@ const INFINITY: Record<string, string> = { inf: "∞", "-inf": "-∞" };
 const WHOLE = /^-?\d+$/;
 function text(value: unknown, decimals?: number | null, type?: string) {
   if (value == null) return "—";
-  if (typeof value === "object") return JSON.stringify(value);
+  // A list's long past 2^53 is kept as its digits by parseJson (WEB-4): bare
+  // here as in a scalar cell, not quoted as if it were text - but only in a
+  // numeric column: a text list's digit string stays text.
+  if (typeof value === "object") {
+    const shown = JSON.stringify(value);
+    return type && NUMERIC.has(type)
+      ? shown.replace(/["](-?\d{16,})["]/g, (m, d: string) =>
+          Number.isSafeInteger(Number(d)) ? m : d,
+        )
+      : shown;
+  }
   // The server sends an infinite number as a string, because JSON has none
   // and would carry it as null - shown as missing, the one reading an
   // operator takes as harmless.
@@ -523,9 +533,7 @@ function BackfillView() {
                       ? "Dry run · rehearsed, nothing written"
                       : (worker.state === "idle" ||
                             worker.state === "completed") &&
-                          !!worker.clipped_to &&
-                          Date.parse(worker.clipped_to) <
-                            Date.parse(worker.range_to)
+                          worker.uncovered
                         ? `Incomplete · stopped at ${worker.clipped_to} (source not complete, or max_duration reached), the rest of the range is not covered`
                         : worker.state === "idle"
                           ? "Success · no work"

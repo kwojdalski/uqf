@@ -116,7 +116,7 @@
 .qpipe.source.hdb_crypto_markouts.complete_through:{[h]
     latest:.qetl.source.ipc_call[h;{[a] .qetl.mapped.newest a};enlist `order`market!(.qetl.mapped.market_order[];`crypto)];
     claimed:raze value .qetl.venue.closed;
-    deals:.qetl.source.ipc_call[h;{[t;c;w] .qetl.mapped.newest_stamp_where[t;c;w]};(`executions;`source_time;enlist (not;(in;`venue;enlist claimed)))];
+    deals:.qetl.source.ipc_call[h;{[t;c;w] .qetl.mapped.newest_stamp_where[t;c;w]};(`executions;`source_time;enlist (not;(in;(lower;`venue);enlist lower claimed)))];
     / max of no rows is -0Wp, and arithmetic on it wraps to a far-future instant
     $[(latest<=-0Wp) or deals<=-0Wp; -0Wp; deals&latest-.qpipe.transform.markout_core.reach .qpipe.transform.crypto_markout_outputs.job_spec]}
 

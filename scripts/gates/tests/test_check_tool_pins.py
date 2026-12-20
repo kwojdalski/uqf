@@ -261,3 +261,22 @@ jobs:
     said = tp.problems(root, _pins("python"))
     assert [p.split(":")[1] for p in said] == ["7", "8", "6"], said
     assert all(p.startswith(".github/workflows/extra.yml:") for p in said)
+
+
+def test_a_yaml_extension_workflow_is_compared_too(tmp_path):
+    """GATEMUT G19: GitHub runs `.yaml` as well as `.yml`."""
+    nightly = CI.replace("0.12.14", "0.4.0")
+    root = _tree(
+        tmp_path, {".github/workflows/ci.yml": CI, ".github/workflows/nightly.yaml": nightly}
+    )
+    out = tp.problems(root, _pins("uv"))
+    assert out and all("nightly.yaml" in line for line in out), out
+
+
+def test_a_single_quoted_version_reads_as_its_value(tmp_path):
+    """GATEMUT G20: a false positive."""
+    release = CI.replace('"0.12.14"', "'0.12.14'")
+    root = _tree(
+        tmp_path, {".github/workflows/ci.yml": CI, ".github/workflows/release.yml": release}
+    )
+    assert tp.problems(root, _pins("uv")) == []

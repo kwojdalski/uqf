@@ -302,6 +302,38 @@ def test_infinities_reach_the_browser_as_infinities_not_nulls(browse_port):
     ]
 
 
+def test_a_time_past_a_day_and_a_non_utf8_string_reach_the_browser_without_killing_it(browse_port):
+    """kola clamps a Time to one day (25:00 showed as inf) and aborts the whole process on a
+    byte that is not UTF-8: both go through .uqf.browse_infinite in a form it reads."""
+    from uqf_frontend.routes.common import _rows
+
+    gw = KolaGateway(Settings(port=browse_port))
+    got = gw.call(
+        r"{[unused] .uqf.browse_infinite ([] t:(09:00:00.000;25:00:00.000;-0Wt);"
+        r' s:("\377a";"ok";""))}',
+        0,
+    )
+    gw.close()
+    assert _rows(got) == [
+        {"t": 32400 * 10**9, "s": "\ufffda"},
+        {"t": 90000 * 10**9, "s": "ok"},
+        {"t": "-inf", "s": ""},
+    ]
+
+
+def test_a_symbol_first_list_column_is_refused_not_fatal_to_the_server(browse_port):
+    """kola aborts its whole process on a column whose first cell is a symbol vector and a
+    later one is not (a symbol atom): the Desk read goes through .uqf.browse_infinite, which
+    makes it an answer kola refuses, and the process is still here to be asked again."""
+    from uqf_frontend.errors import GatewayAnswerUnreadable
+
+    gw = KolaGateway(Settings(port=browse_port))
+    with pytest.raises(GatewayAnswerUnreadable):
+        gw.call(r"{[unused] .uqf.browse_infinite ([] b:(`x`y;`z))}", 0)
+    assert gw.call("{[unused] 1+1}", 0) == 2
+    gw.close()
+
+
 GUID_TEXT = "8c6b8b64-6815-6084-0a3e-178401251b68"
 
 

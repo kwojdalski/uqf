@@ -84,10 +84,12 @@ SCANNED_SUFFIXES = {".q", ".py", ".ts", ".js", ".sh", ".yaml", ".yml"}
 #: pattern rows are for.
 LITERAL_READS = (
     # q: getenv `NAME and getenv[`NAME]
-    re.compile(r"getenv\s*\[?\s*`([A-Z][A-Z0-9_]*)"),
+    re.compile(r"getenv\s*[\[@]?\s*`([A-Z][A-Z0-9_]*)"),
     # Python: os.environ.get("NAME"), os.getenv("NAME"), os.environ["NAME"]
     re.compile(r"os\.(?:environ\.get|getenv)\s*\(\s*[\"']([A-Z][A-Z0-9_]*)[\"']"),
     re.compile(r"os\.environ\s*\[\s*[\"']([A-Z][A-Z0-9_]*)[\"']\s*\](?!\s*=[^=])"),
+    # the name by keyword, os.getenv(key="NAME")
+    re.compile(r"os\.(?:environ\.get|getenv)\s*\(\s*key\s*=\s*[\"']([A-Z][A-Z0-9_]*)[\"']"),
     # The same reads through an alias - `env = os.environ if environ is None
     # else environ`, a mapping passed in for a test - by the names this tree
     # gives one: `env.get("NAME")`, `environ["NAME"]`. A subscript that is
@@ -129,6 +131,7 @@ LITERAL_READS = (
     re.compile(r"getenv\s+each\s*\(\s*((?:`[A-Z][A-Z0-9_]*\s*;?\s*)+)\)"),
     # TypeScript: process.env.NAME
     re.compile(r"process\.env\.([A-Z][A-Z0-9_]*)"),
+    re.compile(r"process\.env\s*\[\s*[\"']([A-Z][A-Z0-9_]*)[\"']\s*\]"),
     # `.qdata.cfg` wraps getenv with a `.env`-file fallback, so its reads are
     # invisible to the getenv pattern above. Requires an upper-case backtick
     # name immediately, which keeps it off unrelated `cfg[` calls.
@@ -248,6 +251,11 @@ def python_reads(text: str) -> set[str]:
 
     found: set[str] = set()
     for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            # click: envvar=["A", "B"] (a list is accepted) - each name is a read
+            for kw in node.keywords:
+                if kw.arg == "envvar" and isinstance(kw.value, ast.List | ast.Tuple):
+                    found.update(n for e in kw.value.elts if (n := name_of(e)))
         if isinstance(node, ast.Call) and node.args:
             func = node.func
             bare = isinstance(func, ast.Name) and func.id == "getenv"

@@ -113,7 +113,9 @@ def plain(value: Any, *, keyed: bool = True) -> Any:
     a NaN null, an infinity INFINITY's text, and anything else unknown its str.
     Each object's keys are spelled as KEYS says unless `keyed` is False or the
     value is `Verbatim`."""
-    if value is None or isinstance(value, str | bool | int):
+    if isinstance(value, str):  # NULL: a null qjson.carried had to spell as text
+        return None if value == qjson.NULL else value
+    if value is None or isinstance(value, bool | int):
         return value
     if isinstance(value, Verbatim):
         return plain(value.value, keyed=False)

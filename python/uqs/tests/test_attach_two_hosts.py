@@ -320,3 +320,16 @@ def test_the_tickerplant_reads_zipped_logs_and_a_segmented_hdb(hosts):
             f"the par.txt in {root / 'wdb'} cannot be read",
         ],
     }
+
+
+def test_the_tickerplant_sizes_a_multi_member_zipped_log_by_its_stream(hosts):
+    """A log whose last gzip member is empty reads 0 in the trailer, as evidence._log_size knows."""
+    import gzip
+
+    logs = hosts.schema.parent / "logs" / "stp1_2026.10.15"
+    logs.mkdir(parents=True)
+    body = bytes(range(256)) * 20
+    (logs / "stp1_quote20261015T00000.gz").write_bytes(gzip.compress(body) + gzip.compress(b""))
+    request = {"logdir": str(logs.parent), "plant": "stp1", "table": "quote", "dirs": []}
+    answer = hosts.ipc.call(hosts.stp, "disk_marks", request)
+    assert [x["size"] for x in answer["logs"]] == [9], "the stream, as far as the answer needs"

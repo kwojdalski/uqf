@@ -5,6 +5,7 @@ getdata under a query policy - never on stp1 or a data tier."""
 from __future__ import annotations
 
 import csv
+import os
 from dataclasses import replace
 from pathlib import Path
 
@@ -45,6 +46,21 @@ def test_the_subscriber_list_is_the_vendored_logins_plus_the_subscribers(tmp_pat
     assert lines[len(vendored) :] == ["rts:rts"]
     gateway_access.write(paths)
     assert (tmp_path / "subscriber_accesslist.txt").read_text().split() == lines
+
+
+def test_the_access_lists_are_readable_by_this_account_alone(tmp_path):
+    """They hold every login's password: 0600 under a 022 umask, and an
+    existing world-readable list is narrowed on the next write."""
+    paths = replace(stack_paths.paths_for_root(REPO, "crypto"), torqdata=tmp_path)
+    (tmp_path / "subscriber_accesslist.txt").write_text("old\n")
+    (tmp_path / "subscriber_accesslist.txt").chmod(0o644)
+    old = os.umask(0o022)
+    try:
+        gateway_access.write(paths)
+    finally:
+        os.umask(old)
+    for f in (paths.generated_gateway_access, tmp_path / "subscriber_accesslist.txt"):
+        assert f.stat().st_mode & 0o777 == 0o600, f
 
 
 def test_the_subscriber_can_snapshot_through_getdata_and_nothing_more():

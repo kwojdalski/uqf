@@ -3,18 +3,18 @@
 Each folder here is a [sidecar bundle](../docs/guides/sidecar-bundles.md): jobs
 kept apart from the tree's own, installed only when asked for.
 
-  | Bundle                                          | What it is                                                                                                                         |
-  | ---                                             | ---                                                                                                                                |
-  | [`mockups`](mockups/)                           | Processes that run entirely on generated data, for exercising the stack                                                            |
-  | [`cryptorust`](cryptorust/)                     | The q side of the cryptorust integration: its recorded DuckDB capture and its Kafka book snapshots                                 |
-  | [`databento`](databento/)                       | The q side of the Databento integration: the MBP-10 ODBC source, the book fold, `databento1`                                       |
-  | [`flink`](flink/)                               | The q side of the Apache Flink integration: `flink_vwap1` deduplicating the windows a Flink job closes                             |
-  | [`kafka_example`](kafka_example/)               | A Kafka decoder for a bundle's own table, the precedent for a topic in a bundle                                                    |
-  | [`kafka_crypto_example`](kafka_crypto_example/) | The runnable end-to-end Kafka example (docs/guides/kafka-crypto-example.md)                                                        |
-  | [`kdbx_vs_peachq`](kdbx_vs_peachq/)             | Timing benchmarks of one case matrix across q interpreters and versions, recorded per run                                          |
-  | [`pagerduty`](pagerduty/)                       | Alert conditions (`fx_limit_breach`, `connections`) sent to PagerDuty Events API v2, trigger and resolve, from declared rules      |
-  | [`lob`](lob/)                                   | The order-book features (`.qf.mkt.lob_`) published to `lob_measure`: `lob_measure1` live, `hdb_lob_measure_backfill1` from the HDB |
-  | [`wide_markout`](wide_markout/)                 | Markouts of synthetic crypto fills against the HDB's `crypto_book` in its wide layout, with a strict no-market-data mode           |
+  | Bundle                                          | What it is                                                                                                                          |
+  | ---                                             | ---                                                                                                                                 |
+  | [`mockups`](mockups/)                           | Processes that run entirely on generated data, for exercising the stack                                                             |
+  | [`cryptorust`](cryptorust/)                     | The q side of the cryptorust integration: its recorded DuckDB capture and its Kafka book snapshots                                  |
+  | [`databento`](databento/)                       | The q side of the Databento integration: the MBP-10 ODBC source, the book fold, `databento1`                                        |
+  | [`flink`](flink/)                               | The q side of the Apache Flink integration: `flink_vwap1` deduplicating the windows a Flink job closes                              |
+  | [`kafka_example`](kafka_example/)               | A Kafka decoder for a bundle's own table, the precedent for a topic in a bundle                                                     |
+  | [`kafka_crypto_example`](kafka_crypto_example/) | The runnable end-to-end Kafka example (docs/guides/kafka-crypto-example.md)                                                         |
+  | [`kdbx_vs_peachq`](kdbx_vs_peachq/)             | Timing benchmarks of one case matrix across q interpreters and versions, recorded per run                                           |
+  | [`pagerduty`](pagerduty/)                       | Alert conditions (`fx_limit_breach`, `connections`) sent to PagerDuty Events API v2, trigger and resolve, from declared rules       |
+  | [`lob`](lob/)                                   | The order-book features (`.qf.mkt.lob_*`) published to `lob_measure`: `lob_measure1` live, `hdb_lob_measure_backfill1` from the HDB |
+  | [`wide_markout`](wide_markout/)                 | Markouts of synthetic crypto fills against the HDB's `crypto_book` in its wide layout, with a strict no-market-data mode            |
 
 A job belongs in `src/etl/` when it runs on what this repository provides:
 generated feeds, the stack's own tables, or a reference example of a transport.
@@ -96,9 +96,11 @@ UQF_SOURCE_CRED_MOCK_TRADES=42 uqs job backfill mock_trades_backfill \
 ```
 
 Installing writes into tracked tree files (`plant_tables.q`, the catalog,
-`src/etl/`). Do it in a checkout you will not commit from, or declare the bundle
-for a runtime in `runtime_bundles.json` instead. The feed and the streaming job
-start only when named: `uqs start mock_ticks1 mock_mids1`.
+`src/etl/`). Run it from a separate clone holding an untracked `.uqf-instance`
+file (`git clone <repo> <dir> && touch <dir>/.uqf-instance`); the command
+refuses in a development checkout, or declare the bundle for a runtime in
+`runtime_bundles.json` instead. The feed and the streaming job start only when
+named: `uqs start mock_ticks1 mock_mids1`.
 
 ## Adding a job
 

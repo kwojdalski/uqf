@@ -298,6 +298,7 @@ def test_a_conflicting_restore_writes_nothing_and_is_refused(served, tmp_path):
     push = _open(c)
     _upload(c, push, "shared/config/app.env", NEW_SECRET, overwrite=True)
     (served / "shared/config/app.env").write_bytes(b"edited by hand")
+    c.post(f"/services/box/config/pushes/{push}/close", json={"reported": []})
     resp = c.post(f"/services/box/config/pushes/{push}/restore", json={"confirmed": True})
     assert resp.status_code == 409 and resp.json()["error"] == "RestoreConflict"
     assert (served / "shared/config/app.env").read_bytes() == b"edited by hand"
@@ -309,6 +310,7 @@ def test_a_lost_restore_answer_is_uncertain_and_not_retried(served, tmp_path):
     c = _client(Loopback(), tmp_path)
     push = _open(c)
     _upload(c, push, "shared/config/x", b"x")
+    c.post(f"/services/box/config/pushes/{push}/close", json={"reported": []})
 
     def lost(argv, done):
         return subprocess.CompletedProcess(argv, 0, "", "")

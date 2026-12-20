@@ -38,7 +38,10 @@ def parse(value: str, source: str = PROCESS_FIELDS_ENV) -> tuple[str, ...]:
     names = tuple(dict.fromkeys(n for n in re.split(r"[\s,]+", value.strip()) if n))
     for name in names:
         if not _NAME.fullmatch(name):
-            raise UqsError(f"{source}: {name!r} is not a column name - letters, digits and _ only")
+            raise UqsError(
+                f"{source}: {name!r} is not a column name - letters, digits and _ only, "
+                "and not starting with a digit"
+            )
         if name in PROCESS_CSV_FIELDS:
             raise UqsError(f"{source}: {name!r} is already one of process.csv's own columns")
     return names

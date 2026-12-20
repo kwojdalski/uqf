@@ -412,3 +412,9 @@
     .qunit.assertEquals[.cov.format.display .cov.run[.qt.fixture.cov.add;1 2;.qt.cov.only[`.qt.fixture.cov.add]];
         (::);
         "display is for its effect, and returns null like the API says"]};
+
+/ every line of an untaken run carries X, not only the line that opens it
+.qt.cov.test_every_line_inside_an_untaken_run_is_marked_x:{[t]
+    row:`text`lines`blocks`lineIterations`blockIterations!("x:1;\n if[y;\n  a:2;\n  b:3];\n x";enlist 0 4;enlist 11 24;enlist 1;enlist 0);
+    r:.cov.annotate[row`text;.cov.marks row];
+    .qunit.assertEquals[3#'r;("   ";"X  ";"X  ";"X  ";"   ");"X on the opening, middle and closing lines of the run, none outside"]};
