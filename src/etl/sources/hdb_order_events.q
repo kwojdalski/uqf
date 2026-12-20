@@ -29,8 +29,8 @@
 .qpipe.source.hdb_order_events.source_name:`hdb_order_events
 
 / What the machine reads, and the coordinates that order two reports sent at the same instant.
-.qpipe.source.hdb_order_events.columns:`time`source_time`topic`partition`offset`venue`sym`order_id`cl_ord_id`orig_cl_ord_id`parent_id`exec_id`exec_type`ord_status`side`order_qty`price`last_qty`last_px`cum_qty`text
-.qpipe.source.hdb_order_events.types:"ppsjjssCCCCCssjfffffC"
+.qpipe.source.hdb_order_events.columns:`time`source_time`topic`partition`offset`venue`sym`order_id`cl_ord_id`orig_cl_ord_id`parent_id`exec_id`exec_type`ord_status`side`order_qty`price`last_qty`last_px`cum_qty`avg_px`text
+.qpipe.source.hdb_order_events.types:"ppsjjssCCCCCssjffffffC"
 
 / The column the window is taken on: the plant's stamp, which cuts the live job's days.
 .qpipe.source.hdb_order_events.time_column:`time
@@ -59,7 +59,7 @@
 .qpipe.source.hdb_order_events.query:{[h;range_from;range_to]
     f:{[from_ts;to_ts;span;prune]
         ds:prune[`order_events;`time;from_ts;to_ts;span];
-        `time xasc select time, source_time, topic, partition, offset, venue, sym, order_id, cl_ord_id, orig_cl_ord_id, parent_id, exec_id, exec_type, ord_status, side, order_qty, price, last_qty, last_px, cum_qty, text from `order_events
+        `time xasc select time, source_time, topic, partition, offset, venue, sym, order_id, cl_ord_id, orig_cl_ord_id, parent_id, exec_id, exec_type, ord_status, side, order_qty, price, last_qty, last_px, cum_qty, avg_px, text from `order_events
             where date in ds, time>=from_ts, time<to_ts};
     `order_events`order_events_before!(.qetl.source.ipc_span[h;f;range_from;range_to];
         .qetl.source.ipc_span[h;f;range_from-.qpipe.source.hdb_order_events.reach[];range_from])}
@@ -76,7 +76,7 @@
     ([] time:st+0D00:00:00.003; source_time:st; topic:n#`uqf.dropcopy.synthetic; partition:n#0j; offset:n#0j;
         venue:n#base`venue; sym:n#base`sym; order_id:n#enlist base`order_id; cl_ord_id:steps[;1]; orig_cl_ord_id:steps[;2]; parent_id:n#enlist base`parent_id;
         exec_id:steps[;3]; exec_type:steps[;4]; ord_status:steps[;5]; side:n#base`side; order_qty:n#base`qty; price:n#base`px;
-        last_qty:steps[;6]; last_px:steps[;7]; cum_qty:steps[;8]; text:steps[;9])}
+        last_qty:steps[;6]; last_px:steps[;7]; cum_qty:steps[;8]; avg_px:n#0n; text:steps[;9])}
 
 / The fixture: six orders, all on xsim, over 2026.10.08 and 2026.10.09. A fills fully, B
 / part-fills then is canceled, C is replaced (C1 to C2) then fills under C2, D is rejected, E opens on the

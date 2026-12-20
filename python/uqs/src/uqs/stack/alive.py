@@ -347,12 +347,15 @@ def _procfile(args: str) -> Path | None:
 def status_table(
     paths: UqsPaths, base_port: int | None = None, timeout: float | None = None
 ) -> str:
-    """torq.sh summary's table: every local process, up with pid and port or down."""
+    """torq.sh summary's table: every local process, up with pid and port or down.
+    `timeout` is one budget for both of its steps: lsof gets what ps left of it."""
+    deadline = None if timeout is None else time.monotonic() + timeout
     found = [
         (name, pids[-1] if pids else None)
         for name, pids in instances(paths, base_port, timeout).items()
     ]
-    ports = _listening_ports([pid for _, pid in found if pid is not None], timeout)
+    left = None if deadline is None else max(0.1, deadline - time.monotonic())
+    ports = _listening_ports([pid for _, pid in found if pid is not None], left)
     now = time.strftime("%H:%M:%S")
     lines = [HEADER]
     for name, pid in found:

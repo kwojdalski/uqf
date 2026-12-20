@@ -37,7 +37,9 @@
 / book compared - every leg and the direct pair - is published as `skew`,
 / and an opportunity whose books are further apart than max_skew is
 / reported inactive - present in the output, so it can be seen, rather
-/ than silently dropped.
+/ than silently dropped. So is one whose oldest book is older than superbook's
+/ max_age, as of the evaluation: a book held from before a superbook restart is
+/ never cleared by it, and would otherwise be re-published active on every batch.
 
 \d .
 
@@ -244,7 +246,9 @@
         [dir:`buy_synthetic; direct_px:direct_bid`price; syn_px:syn`ask;
             filled:(direct_bid`fully_filled) and syn`ask_fully_filled;
             times:.qpipe.job.cross_arbitrage.leg_times[state;sym;route;size;`ask;`bid]]];
-    fresh:(times`skew)<=.qpipe.job.cross_arbitrage.max_skew;
+    / and an absolute bound: books held from before a superbook restart are never cleared by it, so a route whose
+    / oldest book is older than superbook's max_age is no market now, however close its legs are to each other
+    fresh:((times`skew)<=.qpipe.job.cross_arbitrage.max_skew) and (as_of-times`as_of)<=.qpipe.job.superbook.max_age;
     / the notional cannot be worked through every leg: no profit at this size to claim
     profit:$[filled; size*edge; 0n];
     / an edge the notional cannot be worked through is not an opportunity at this size (JOBS2-3)

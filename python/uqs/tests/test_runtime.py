@@ -443,17 +443,20 @@ def test_the_heartbeat_query_gets_the_timeout_it_is_given(monkeypatch):
 
 def test_the_monitor_port_is_refused_when_monitor1_is_not_declared(monkeypatch):
     monkeypatch.setattr(
-        listing, "_list_processes", lambda paths, base_port: [{"procname": "rdb1", "port": "6052"}]
+        listing,
+        "_list_processes",
+        lambda paths, base_port: [{"procname": "rdb1", "proctype": "rdb", "port": "6052"}],
     )
     with pytest.raises(UqsError, match="not a declared process"):
         listing._monitor_port(_paths(), 6050)
 
 
 def test_the_monitor_port_is_resolved_from_the_registry(monkeypatch):
+    """By proctype: monitor1 renamed through an override was never queried."""
     monkeypatch.setattr(
         listing,
         "_list_processes",
-        lambda paths, base_port: [{"procname": listing.MONITOR_PROCNAME, "port": "6061"}],
+        lambda paths, base_port: [{"procname": "mon1", "proctype": "monitor", "port": "6061"}],
     )
     assert listing._monitor_port(_paths(), 6050) == 6061
 

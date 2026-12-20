@@ -298,10 +298,14 @@
     .qt.qpipe.job.cross_arbitrage.drive_ready[];
     `.qt.qpipe.job.cross_arbitrage.sent set 0#.qpipe.job.cross_arbitrage.cross_arbitrage;
     .qetl.job.stream.wire[`cross_arbitrage;{[t;x] `.qt.qpipe.job.cross_arbitrage.sent upsert x; count x}];
-    .qpipe.job.cross_arbitrage.on_batch[`superbook;0!.qt.qpipe.job.cross_arbitrage.with_direct[164.80;164.90]];
+    / books of now: on_batch judges them as of the clock, and superbook's max_age bounds their age
+    was:.qt.qpipe.job.cross_arbitrage.t0; `.qt.qpipe.job.cross_arbitrage.t0 set .z.p;
+    books:0!.qt.qpipe.job.cross_arbitrage.with_direct[164.80;164.90];
+    oneway:.qt.qpipe.job.cross_arbitrage.row[`EURUSD;0n;0n;0n;.qt.qpipe.job.cross_arbitrage.t0];
+    `.qt.qpipe.job.cross_arbitrage.t0 set was;
+    .qpipe.job.cross_arbitrage.on_batch[`superbook;books];
     .qunit.assertTrue[exec any active from .qt.qpipe.job.cross_arbitrage.sent where sym=`EURJPY;
         "EURJPY's direct ask below the synthetic bid is published active"];
-    oneway:.qt.qpipe.job.cross_arbitrage.row[`EURUSD;0n;0n;0n;.qt.qpipe.job.cross_arbitrage.t0];
     oneway[`bid_prices`bid_sizes`ask_prices`ask_sizes]:4#enlist `float$();
     oneway[`bid_sources`ask_sources]:2#enlist `symbol$();
     oneway[`bid_times`ask_times]:2#enlist `timestamp$();
@@ -339,3 +343,12 @@
     state:.qt.qpipe.job.cross_arbitrage.one[.qt.qpipe.job.cross_arbitrage.row[`USDJPY;150f;150.02;1e9;t0]] upsert .qt.qpipe.job.cross_arbitrage.one .qt.qpipe.job.cross_arbitrage.row[`JPYUSD;0.006666;0.006667;1e9;t0];
     r:.qpipe.job.cross_arbitrage.opportunity[state;`USDJPY`JPYUSD;`JPYUSD;1e6;t0];
     .qunit.assertEquals[r 4;`symbol$();"no route: the pair is cleared, not compared with its own inverse"]};
+
+/ A route whose books are older than superbook's max_age is inactive however close its legs are: books held from
+/ before a superbook restart are never cleared by it (hunt 1220 streaming2 #7).
+.qt.qpipe.job.cross_arbitrage.test_a_route_older_than_superbooks_max_age_is_inactive:{[t]
+    t0:.qt.qpipe.job.cross_arbitrage.t0;
+    books:.qt.qpipe.job.cross_arbitrage.with_direct[164.80;164.90];
+    fresh:.qt.qpipe.job.cross_arbitrage.eurjpy .qpipe.job.cross_arbitrage.evaluate[books;1e6;t0];
+    old:.qt.qpipe.job.cross_arbitrage.eurjpy .qpipe.job.cross_arbitrage.evaluate[books;1e6;t0+0D00:10];
+    .qunit.assertEquals[(fresh`active;old`active;old`skew);(1b;0b;0D);"active at once, inactive ten minutes on, with no skew between the legs"]};
