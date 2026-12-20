@@ -19,7 +19,7 @@ from rich.table import Table
 
 from uqs.cells import cells
 from uqs.cli.common import completion, safety
-from uqs.cli.common.json_out import JSON_HELP, emit, records
+from uqs.cli.common.json_out import JSON_HELP, Verbatim, emit, records
 from uqs.cli.common.shared import (
     JOB_AUTHORING_PANEL,
     BasePortOpt,
@@ -98,7 +98,13 @@ def _print(
     shown = [cells(item) for item in items]  # what a table cell and an export hold
     if as_json:
         _export(shown, export)  # first: a failed export is then the only document
-        emit({JSON_KEY.get(kind, kind): records(items)})
+        # a target's labels are the operator's own keys: as written, not the contract's;
+        # None holds their place in the column order until they are put back
+        own = [i.get("labels") for i in items] if kind == "targets" else []
+        docs = records([{**i, "labels": None} for i in items] if own else items)
+        if own:
+            docs = [{**d, "labels": Verbatim(v)} for d, v in zip(docs, own, strict=True)]
+        emit({JSON_KEY.get(kind, kind): docs})
         return
     if not items:  # a table with no columns prints a blank line, which says nothing
         console.print(f"no {kind}", markup=False)

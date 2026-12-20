@@ -782,6 +782,17 @@ def test_a_backfill_is_started_through_torq_sh_as_uqs_backfill_starts_it(writeab
     )
 
 
+@pytest.mark.parametrize("field", ["range_from", "range_to"])
+@pytest.mark.parametrize("bound", ["1600-01-01T00:00:00Z", "2300-01-01T00:00:00Z"])
+def test_a_bound_q_cannot_hold_is_refused_not_started(writeable, monkeypatch, field, bound):
+    """ "P"$ reads such a year as null, and only the worker's log said why (#2951)."""
+    seen = _patch_torq_sh(monkeypatch)
+    r = writeable.post("/control/backfill", json=_backfill_body(**{field: bound}))
+    assert r.status_code == 422 or r.status_code == 400, r.text
+    assert field in r.text and "a timestamp can hold in q" in r.text
+    assert "args" not in seen, "nothing was started"
+
+
 def test_the_range_reaches_the_process_as_flags_with_q_timestamps(writeable, monkeypatch):
     """`scripts/processes/torq_backfill.q` reads -worker, -version, -from and -to
     off its command line, and parses the bounds with "P"$, which wants

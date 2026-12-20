@@ -17,7 +17,7 @@ from typing import Annotated
 import typer
 from rich.table import Table
 
-from uqs.attach import receiver_contract
+from uqs.attach import config, receiver_contract
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.concepts import NonEmptyPath, attach_opt
@@ -194,6 +194,8 @@ def list_(
     try:
         found = receiver_contract.records(attach)
         rows = _sorted_items([_row(r) for r in found], sort, reverse, _COLUMNS)
+        if not found:
+            config.load(attach)  # a name that is no attachment is refused, not listed as empty
     except UqsError as exc:
         _die(exc)
     _export(rows, export)

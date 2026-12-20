@@ -145,11 +145,21 @@ def refuse_taken_port(
     *env* what their placeholders resolve against."""
     if field != "port" or (port := portexpr.evaluate(value, env)) is None:
         return
+    from uqs.stack import alive
+
     host = next(r.get("host") for r in rows if r["procname"] == procname)
+    here = alive.torq_hostnames()
+
+    def one_machine(other: str | None) -> bool:
+        # by text or loopback (#3175), or both rows are ones torq.sh starts on this machine
+        return same_host(other, host) or (
+            alive.starts_here(other or "", here) and alive.starts_here(host or "", here)
+        )
+
     for row in rows:
         if (
             row["procname"] != procname
-            and same_host(row.get("host"), host)
+            and one_machine(row.get("host"))
             and portexpr.evaluate(row.get("port"), env) == port
         ):
             raise UqsError(
