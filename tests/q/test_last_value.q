@@ -289,3 +289,17 @@
     .qunit.assertEquals[.qf.mkt.own_book_mids k;.qf.mkt.own_book_mids rows;"own_book_mids"];
     c:update market:`crypto from rows;
     .qunit.assertEquals[.qf.mkt.venue_tops `sym xkey c;.qf.mkt.venue_tops c;"venue_tops"]};
+
+/ The crypto price held does not depend on how the plant cut the batches: a crossed consolidation at the batch's
+/ last instant leaves the newest valid one before it (hunt 1220 streaming2 #6).
+.qt.qpipe.job.last_value.test_a_crypto_price_does_not_depend_on_the_batch_cuts:{[t]
+    t0:2026.09.17D10:00:00;
+    md:{[v;t;bp;ap] .qetl.plant.with_flat ([] sym:enlist `$"BTC-USDT"; venue:enlist v; market:enlist `crypto; source_time:enlist t;
+        bid_prices:enlist enlist bp; bid_sizes:enlist enlist 1f; ask_prices:enlist enlist ap; ask_sizes:enlist enlist 1f; clock:enlist `venue)};
+    rows:md[`a;t0;100f;101f],md[`b;t0+0D00:00:01;100.5;101.5],md[`a;t0+0D00:00:02;102f;103f];
+    .qt.qpipe.job.last_value.reset[];
+    S:.qpipe.job.last_value.state; T:.qpipe.job.last_value.tob;
+    one:(.qpipe.job.last_value.apply[S;T;rows])`state;
+    a1:.qpipe.job.last_value.apply[S;T;1#rows]; a2:.qpipe.job.last_value.apply[a1`state;a1`tob;1#1_rows]; a3:.qpipe.job.last_value.apply[a2`state;a2`tob;2_rows];
+    .qunit.assertEquals[one;a3`state;"one batch holds what three do"];
+    .qunit.assertEquals[(one `$"BTC-USDT")`bid`ask;100.5 101f;"the newest consolidated top that is not crossed"]};

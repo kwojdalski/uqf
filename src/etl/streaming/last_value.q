@@ -73,15 +73,21 @@
     / a book's own mid, or each venue's newest top - a withdrawn side
     / included, so it stops counting - then the best across live venues
     t:.qf.mkt.own_book_mids batch;
-    c:.qf.mkt.newer_venue_tops[tob;.qf.mkt.venue_tops batch];
-    tob:tob upsert c;
-    syms:distinct c`sym;
-    at:0!select time:max time by sym from tob where sym in syms;
-    best:.qf.mkt.best_across_venues[0!tob;at;.qpipe.job.last_value.reference_max_age];
+    / the venue tops are applied an instant at a time and each instant's consolidated top kept, so a crossed
+    / consolidation at the batch's last instant drops only itself and the newest valid one before it still
+    / stands, as it would had the plant cut the batch there: the price held does not depend on the batch cuts
+    vt:.qf.mkt.venue_tops batch;
     mk:exec last market by sym from batch;
-    venues:select from ([] sym:at`sym; market:mk at`sym; venue:`venues; source_time:at`time;
-        bid:best`bid; ask:best`ask; mid:best`mid) where not null mid;
-    t:t,venues;
+    step:{[mk;acc;ti]
+        c:.qf.mkt.newer_venue_tops[acc 0;select from acc 2 where time=ti];
+        tob:(acc 0) upsert c;
+        at:0!select time:max time by sym from tob where sym in distinct c`sym;
+        best:.qf.mkt.best_across_venues[0!tob;at;.qpipe.job.last_value.reference_max_age];
+        (tob;(acc 1),select from ([] sym:at`sym; market:mk at`sym; venue:`venues; source_time:at`time;
+            bid:best`bid; ask:best`ask; mid:best`mid) where not null mid;acc 2)}[mk];
+    r:step/[(tob;0#t;vt);asc distinct vt`time];
+    tob:r 0;
+    t:t,r 1;
     crossed:t[`bid]>t`ask;
     if[any crossed;
         .qetl.log.ch.warn[`transform;"crossed prices dropped - a best bid above the best ask is not a current price";(enlist[`job]!enlist `last_value),`syms`rows!(distinct t[`sym] where crossed;"j"$sum crossed)];
