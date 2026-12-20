@@ -304,6 +304,33 @@ describe("what reads the local stack only says so under a target", () => {
     expect(await screen.findByText(/^Local gateway/)).toBeInTheDocument();
   });
 
+  it("keeps the server's writes state in the sidebar under a target", async () => {
+    // /control is local-only, so under a target it answered 409 and the sidebar
+    // said "Read-only access" on a server with writes on
+    const whole = mockWholeApi();
+    const fallback = whole.getMockImplementation()!;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init: RequestInit) =>
+        path === "/control" && named([path, init]) !== LOCAL
+          ? answer(
+              { error: "TargetNotScoped", detail: "x", transient: false },
+              409,
+            )
+          : fallback(path),
+      ),
+    );
+    render(<App />);
+    expect(await screen.findByText(/Writes enabled/)).toBeInTheDocument();
+    act(() => selectWorkspace("prod-a"));
+    await screen.findByText(/^Local gateway/);
+    await waitFor(() =>
+      expect(document.querySelector(".sidebar-note")).toHaveTextContent(
+        "Writes enabled",
+      ),
+    );
+  });
+
   it("does not retry Control's 409 under a target, and says to switch (WEB-18)", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
