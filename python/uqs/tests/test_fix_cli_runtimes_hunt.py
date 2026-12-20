@@ -127,3 +127,16 @@ def test_a_replay_refusal_s_remedy_names_the_runtime(monkeypatch):
     monkeypatch.setattr(replay, "running_plants", lambda timeout=None: [])
     with pytest.raises(UqsError, match="`uqs --runtime fx status` shows the fleet"):
         replay.resolve_plant("nosuch")
+
+
+def test_the_known_workers_are_the_runtime_s(monkeypatch):
+    """runtimes#6: under fx the refusal listed all 30 tree workers, most of which fx lacks."""
+    from uqs.paths import UqsError
+    from uqs.stack import backfill
+
+    monkeypatch.setenv(RUNTIME_ENV, "fx")
+    with pytest.raises(UqsError) as refused:
+        backfill.procname_for("nosuch")
+    said = str(refused.value)
+    assert "in the fx runtime" in said and "hdb_market_data_rebuild_backfill" in said
+    assert "demo_deals_backfill" not in said
