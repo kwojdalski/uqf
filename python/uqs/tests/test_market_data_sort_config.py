@@ -83,7 +83,8 @@ def test_the_row_number_overlay_names_the_plants_row_id_columns():
 
 
 def test_every_process_that_runs_the_sort_loads_the_overlay_after_wdb():
-    for proc in ("wdb1", "sort1", "sortworker1", "sortworker2"):
+    # tpreplay1: `uqs data replay` rewrites a day and sorts it with TorQ's .sort.sorttab
+    for proc in ("wdb1", "sort1", "sortworker1", "sortworker2", "tpreplay1"):
         before, after = procs.VENDORED_LOAD_OVERLAY[proc]
         assert after[: len(procs.ROW_IDS_LOAD)] == procs.ROW_IDS_LOAD and before == (), proc
 

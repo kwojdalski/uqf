@@ -89,9 +89,9 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #: after its own script, and uqs_dqe_config.q BEFORE it, because dqe.q reads
 #: `.dqe.configcsv` once as it loads (stack/dqe.py). hdb2 is not a DQE target.
 #:
-#: hdb1 also loads the mapped readers, after the query road they log through (#2288); wdb1,
-#: sort1, sortworker1/2 load uqs_row_ids.q, after the plant and its pointer writer (#3000); wdb1 and
-#: sort1 then the HDB fence: TorQ's own HDB writes inside uqf's coordinator (uqs_hdb_fence.q).
+#: hdb1 also loads the mapped readers, after the query road they log through (#2288); wdb1, sort1,
+#: sortworker1/2, tpreplay1 load uqs_row_ids.q, after the plant and its pointer writer (#3000); wdb1
+#: and sort1 then the HDB fence: TorQ's own HDB writes inside uqf's coordinator (uqs_hdb_fence.q).
 #:
 #: reporter1, housekeeping1 - uqs_reporter_config.q / housekeeping.LOAD_BEFORE (#2150) BEFORE
 #: reporter.q / housekeeping.q, each reading `.rp.inputcsv` / `.hk.inputcsv` once as it loads,
@@ -132,7 +132,8 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "reporter1": (("${UQF_SCRIPTS}/processes/uqs_reporter_config.q",), ()),
     "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
     **{p: ((), ROW_IDS_LOAD + FENCE_LOAD) for p in ("wdb1", "sort1")},
-    **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
+    # tpreplay1 sorts each day it rewrites too; replay.py holds the root for it, so no fence
+    **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2", "tpreplay1")},
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),
 }
 

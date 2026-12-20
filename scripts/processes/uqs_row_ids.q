@@ -9,7 +9,8 @@
 / rewritten as til count.
 / .
 / Loaded AFTER ${KDBCODE}/processes/wdb.q into every process that runs `.sort.sorttab` - the wdb,
-/ the sort process and the sort workers (VENDORED_LOAD_OVERLAY in python/uqs/src/uqs/stack/procs.py).
+/ the sort process, the sort workers and tpreplay1, whose replay of a day sorts it (VENDORED_LOAD_OVERLAY in
+/ python/uqs/src/uqs/stack/procs.py).
 / uqf's own finish does the same for the partitions it writes (.qetl.io.assign_row_ids), and
 / `uqs data check --apply` for the partitions older than the column.
 / .
