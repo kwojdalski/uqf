@@ -21,7 +21,7 @@ from typer.testing import CliRunner
 
 from uqs import cli
 from uqs.cli.data import sample as cli_sample
-from uqs.interpreter import q_interpreter
+from uqs.interpreter import PEACHQ, q_impl, q_interpreter
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.stack import hdb_sample
 
@@ -255,6 +255,29 @@ def test_a_schema_mismatch_stops_before_any_write(hdbs, tmp_path):
         _sample(tmp_path, src, dst, apply=True)
     assert _tree(dst) == before
     assert not list(tmp_path.glob("rehearsal-hdb.sample-*"))
+
+
+def test_a_nested_enumerated_column_is_refused_by_the_dry_run_too(hdbs, tmp_path):
+    """The plan named the table sampled and only --apply refused it: the plan the operator
+    confirms must be the one apply carries out."""
+    if q_impl() == PEACHQ:
+        pytest.skip(
+            "PeachQ reads a stored nested enumerated column back as symbols: none to refuse"
+        )
+    src, _, q = hdbs
+    _run(
+        q,
+        # enumerated by hand: not every engine's .Q.en enumerates a nested column
+        f'src:hsym `$"{src}"; .Q.en[src;([] s:`a`b`c`x`y`z)]; sym:get ` sv src,`sym; '
+        "ht:([] time:2026.11.19D10:00:00+til 3; sym:`sym$`a`b`c; "
+        "tags:(`sym$`x`y;`sym$enlist `z;`sym$enlist `x)); "
+        "(` sv src,`2026.11.19`ht`) set ht; exit 0",
+        tmp_path,
+    )
+    dst = tmp_path / "fresh-hdb"
+    for apply in (False, True):
+        with pytest.raises(UqsError, match=r"ht\.tags on 2026\.11\.19: a nested enumerated column"):
+            _sample(tmp_path, src, dst, tables=("ht",), days=(D19,), apply=apply)
 
 
 def test_a_table_already_there_is_refused_unless_told(hdbs, tmp_path):

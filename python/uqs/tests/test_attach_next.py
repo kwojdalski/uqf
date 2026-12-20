@@ -3,7 +3,7 @@ command that follows the publisher and the one that queries its rows, filled in
 from the attachment - the rdb's port as discovery lists it, never a guess, and a
 credential only by its variable's name.
 
-The stack is attach_support's FakeStack: rdb1 listens on 6002 at testhost.
+The stack is attach_support's FakeStack: rdb1 listens on 6002 at localhost.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from uqs.cli.connector import attach_launch, attach_next
 from uqs.stack.attach_state import MANIFEST_FILE
 
 FOLLOW = "follow it with `uqs logs pb_ledger1 -f`"
-ROWS = f"uqs query --host testhost --port 6002 'select from {TABLE} where i >= count[i]-10'"
+ROWS = f"uqs query --host localhost --port 6002 'select from {TABLE} where i >= count[i]-10'"
 NO_PORT = "the rdb's host and port come from the stack's discovery at localhost:6001"
 
 

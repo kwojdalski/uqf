@@ -316,7 +316,9 @@ def test_an_unreadable_manifest_is_reported_as_such(att, chmod_back):
     assert pub.state == attach_state.UNREADABLE and str(path) in pub.problem
 
 
-@pytest.mark.parametrize("damage", ["mode 000", "truncated", "no publisher", "folder mode 000"])
+@pytest.mark.parametrize(
+    "damage", ["mode 000", "truncated", "no publisher", "folder mode 000", "remote port"]
+)
 def test_an_unreadable_attachment_config_refuses_every_start(att, state, damage, chmod_back):
     """Its publisher cannot be known, so no start can be shown to be unrelated."""
     with_state(att, "verified")
@@ -329,6 +331,11 @@ def test_an_unreadable_attachment_config_refuses_every_start(att, state, damage,
         chmod_back.append(path.parent)
     elif damage == "truncated":
         path.write_text(path.read_text()[:40])
+    elif damage == "remote port":
+        # a hand edit: a discovery on another machine whose port is not a number
+        cfg = json.loads(path.read_text())
+        cfg["stack"] |= {"discovery_host": "otherbox.example", "discovery_port": "6001x"}
+        path.write_text(json.dumps(cfg))
     else:
         path.write_text(
             json.dumps({"schema": config.SCHEMA_VERSION, "stack": {"base_port": STACK}})

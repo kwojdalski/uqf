@@ -187,6 +187,69 @@
     $[savedsubs~(::); delete SUBSCRIPTIONS from `.sub; `.sub.SUBSCRIPTIONS set savedsubs];
     .qt.qetl.stream_replay_guard.undefine[]};
 
+/ Two inactive subscriptions, `gone and `fills, after a plant restart, with TorQ's .sub as the tick
+/ touches it: a subscribe that fails for `gone and, for `fills, records the subscription the way TorQ's
+/ updatesubscriptions does - deleting EVERY inactive row before it adds its own. `plant` stands in for
+/ the plant handle. Runs `f` and puts TorQ's .sub back.
+.qt.qetl.stream_replay_guard.two_tables:{[plant;f]
+    saved:@[get;`.sub.subscribe;{::}];
+    savedsubs:@[get;`.sub.SUBSCRIPTIONS;{::}];
+    `.sub.SUBSCRIPTIONS set ([] procname:`stp1`stp1; proctype:2#`segmentedtickerplant; w:7 7i; table:`gone`fills; instruments:2#`; createdtime:2#2026.11.06D10:00:00; active:00b);
+    `.sub.subscribe set {[t;insts;setschema;replaylog;proc]
+        if[t~`gone; '"transient"];
+        delete from `.sub.SUBSCRIPTIONS where not active;
+        `.sub.SUBSCRIPTIONS insert (proc`procname;proc`proctype;7i;t;`;.z.p;1b);
+        `ok};
+    `.qtorq.sub_cands set (`symbol$())!();
+    `.qtorq.sub_sch_at set (`symbol$())!`long$();
+    `.qtorq.sub_job set `rpg;
+    `.qtorq.sub_handle set `.qt.qetl.stream_replay_guard.h;
+    `.qt.qetl.stream_replay_guard.h set plant;
+    `.qtorq.sub_failures set (`symbol$())!`long$();
+    `.qtorq.sub_next_try set (`symbol$())!`timestamp$();
+    `.qtorq.sub_hwm set (`symbol$())!`timestamp$();
+    r:@[f;::;{[e] `threw,e}];
+    $[saved~(::); delete subscribe from `.sub; `.sub.subscribe set saved];
+    $[savedsubs~(::); delete SUBSCRIPTIONS from `.sub; `.sub.SUBSCRIPTIONS set savedsubs];
+    r}
+
+.qt.qetl.stream_replay_guard.test_a_failed_resubscription_is_still_retried_after_another_tables_succeeds:{[t]
+    .qt.qetl.stream_replay_guard.define[];
+    r:.qt.qetl.stream_replay_guard.two_tables[.qt.qetl.stream_replay_guard.plant;{[]
+        .qtorq.sub_retry_tick[];
+        (exec table from .sub.SUBSCRIPTIONS where not active;exec table from .sub.SUBSCRIPTIONS where active;.qtorq.sub_failures)}];
+    .qunit.assertEquals[r 0;enlist `gone;"the failed table keeps its inactive row, so the next tick retries it"];
+    .qunit.assertEquals[r 1;enlist `fills;"the other table is subscribed"];
+    .qunit.assertEquals[r 2;(enlist `gone)!enlist 1;"and the failure is recorded for its backoff"];
+    .qt.qetl.stream_replay_guard.undefine[]};
+
+.qt.qetl.stream_replay_guard.test_a_table_the_plant_cannot_answer_for_fails_alone:{[t]
+    .qt.qetl.stream_replay_guard.define[];
+    / no stpmeta, and no table `gone on the restarted plant: its current-table fallback throws too
+    plant:{[q] $[10h=type q; '"no plant"; `gone~last q; '"gone"; 0#.qt.qetl.stream_replay_guard.old]};
+    `.sub.subscribe set {[t;insts;setschema;replaylog;proc] `ok};
+    r:.qt.qetl.stream_replay_guard.two_tables[plant;{[]
+        a:.qtorq.sub_retry_tick[];
+        (a;exec table from .sub.SUBSCRIPTIONS where active;.qtorq.sub_failures)}];
+    .qunit.assertEquals[r 0;`gone`fills;"the tick attempts both tables"];
+    .qunit.assertEquals[r 1;enlist `fills;"the table after the one that failed is still resubscribed"];
+    .qunit.assertEquals[r 2;(enlist `gone)!enlist 1;"the table the plant cannot answer for is a failure with backoff"];
+    .qt.qetl.stream_replay_guard.undefine[]};
+
+.qt.qetl.stream_replay_guard.test_a_job_without_replay_starts_its_mark_at_the_plants_clock:{[t]
+    saved:@[get;`.eodtime.dailyadj;{::}];
+    savedcp:@[get;`.proc.cp;{::}];
+    / a plant west of UTC on -localtime (.proc.cp is .z.P), stamping in a data time zone two hours on
+    `.proc.cp set {.z.p-0D05:00};
+    `.eodtime.dailyadj set 0D02:00;
+    / the plant handle, a function evaluating the query where the plant would
+    .qtorq.sub_start_hwm[{[q] value q};enlist `quote];
+    hwm:.qtorq.sub_hwm`quote;
+    $[saved~(::); ![`.eodtime;();0b;enlist `dailyadj]; `.eodtime.dailyadj set saved];
+    $[savedcp~(::); ![`.proc;();0b;enlist `cp]; `.proc.cp set savedcp];
+    `.qtorq.sub_hwm set (`symbol$())!`timestamp$();
+    .qunit.assertTrue[hwm within (.z.p-0D03:01;.z.p-0D02:59);"the mark is the plant's stamp clock, not this process's"]};
+
 / The runner's own status directory, so a quarantine file and an uptime session are written somewhere writable.
 .qt.qetl.stream_replay_guard.beforeNamespace_isolate_status:{[] setenv[`UQF_STATUS_DIR;"build/test-status-stream-replay-guard"];}
 

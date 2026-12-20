@@ -3,6 +3,9 @@
 / Runs the script as a child q over HDBs built in a scratch directory, as test_hdb_staged_restore.q does,
 / and borrows its scratch, run and schema helpers.
 
+/ seed.q refuses an engine without kx.os before any copy, since the filler that completes a seed needs dbmaint.
+.qt.qproc.hdbseed.skip_reason:.qt.support.no_kx_os
+
 / A nested symbol column holds indices into its HDB's sym file, as a flat one does: seeded as they stand
 / they read, in a target whose sym file is ordered otherwise, as other symbols, with exit 0 (#3539).
 .qt.qproc.hdbseed.test_a_nested_symbol_column_is_re_enumerated_against_the_target:{[t]

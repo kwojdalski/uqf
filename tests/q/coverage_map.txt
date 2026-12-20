@@ -135,6 +135,7 @@ scripts/processes/torq_pipeline.q	.qtorq.sub_note_failure	test_stream_replay_gua
 scripts/processes/torq_pipeline.q	.qtorq.sub_resubscribe	test_stream_replay_guard.q
 scripts/processes/torq_pipeline.q	.qtorq.sub_retry_tick	test_stream_replay_guard.q
 scripts/processes/torq_pipeline.q	.qtorq.sub_shape	test_stream_replay_guard.q
+scripts/processes/torq_pipeline.q	.qtorq.sub_start_hwm	test_stream_replay_guard.q
 scripts/processes/torq_pipeline.q	.qtorq.sub_upd	test_stream_replay_guard.q
 scripts/processes/torq_pipeline.q	.qtorq.with_reconnect	test_torq_delivery.q
 src/etl/core/backfill_state.q	.qetl.job.bounded.state.acquire_lock	test_backfill_state.q,test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_complete_through.q,test_demo_deals_backfill.q,test_duckdb_deals_backfill.q,test_eq_fills_backfill.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout_characterization.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_io_hdb_scoped.q,test_local_source.q,test_once.q,test_react.q,test_rebuild_positions.q,test_verify_behaviour.q,test_verify_report.q

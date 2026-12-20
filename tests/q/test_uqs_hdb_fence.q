@@ -37,12 +37,26 @@
 
 .qt.qtorq.fence.test_the_vendored_functions_are_kept:{[t]
     .qunit.assertTrue[all `uqs_savetables`uqs_endofdaysort in key `.wdb;"the originals, under names of their own"];
-    .qunit.assertEquals[.wdb.savetables[`:/wdbdir;2026.01.02;0b;`trade];`trade;"and a wrapper returns what the original does"]};
+    .qunit.assertEquals[.wdb.savetables[`:/wdbdir;2026.01.02;1b;`trade];`trade;"and a wrapper returns what the original does"]};
 
 .qt.qtorq.fence.test_a_savedown_holds_the_sym_mutex_and_not_the_root:{[t]
-    .wdb.savetables[`:/wdbdir;2026.01.02;0b;`trade];
+    .wdb.savetables[`:/wdbdir;2026.01.02;1b;`trade];
     .qunit.assertEquals[.qt.qtorq.fence.seen;enlist 10b;"it enumerates against the HDB's sym file, and writes outside the HDB"];
     .qunit.assertEquals[.qt.qtorq.fence.held[];00b;"and gives the mutex up after"]};
+
+.qt.qtorq.fence.test_a_timer_tick_with_nothing_to_save_takes_no_lock:{[t]
+    / TorQ's timer calls savetables for every table every tick: under maxrows it writes nothing, so it must not take
+    / the mutex (nor wait behind a backfill holding it) - a live compaction journal would refuse it otherwise
+    r:.wdb.hdbsettings`hdbdir;
+    j:.qetl.io.compaction_journal r;
+    hsym[`$j] 0: enlist "renames";
+    `.wdb.maxrows set {[t] 10};
+    `.qt.qtorq.fence.few set ([] x:1 2 3);
+    got:@[.wdb.savetables[`:/wdbdir;2026.01.02;0b;];`.qt.qtorq.fence.few;{x}];
+    system"rm -f ",j;
+    delete maxrows from `.wdb;
+    .qunit.assertEquals[got;0b;"nothing saved, as the vendored body says, and no refusal"];
+    .qunit.assertEquals[.qt.qtorq.fence.seen;();"the vendored body was not even called"]};
 
 .qt.qtorq.fence.test_end_of_day_holds_the_root_exclusively:{[t]
     .wdb.endofdaysort[`:/wdbdir;2026.01.02;()!();`default;();.wdb.hdbsettings;`part];
@@ -100,7 +114,7 @@
     .qtorq.fence.wait:0D00:00:02;
     hsym[`$j] 0: enlist "renames";
     t0:.z.p;
-    s:@[.wdb.savetables[`:/wdbdir;2026.01.02;0b;];`trade;{x}];
+    s:@[.wdb.savetables[`:/wdbdir;2026.01.02;1b;];`trade;{x}];
     i:@[.wdb.inittable[;2026.01.02];`trade;{x}];
     took:.z.p-t0;
     .qtorq.fence.wait:saved;
@@ -153,7 +167,7 @@
         ".wdb.held:held;";
         "\\l scripts/processes/uqs_hdb_fence.q";
         "-1 \"lifted \",string `int$.qetl.io.locks_lifted[];";
-        ".wdb.savetables[`:x;2026.01.02;0b;`trade];";
+        ".wdb.savetables[`:x;2026.01.02;1b;`trade];";
         ".wdb.endofdaysort[`:x;2026.01.02;()!();`default;();.wdb.hdbsettings;`part];";
         "exit 0");
     system "rm -rf build/test-fence/probe_hdb*";

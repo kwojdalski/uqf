@@ -368,6 +368,20 @@ def test_a_column_whose_type_differs_is_refused_with_nothing_written(hdbs):
     assert not (dst.torqdata / "hdb" / "2026.01.01").exists()
 
 
+def test_a_seed_the_filler_cannot_complete_is_refused_before_the_copy(hdbs, tmp_path):
+    """The filler run after the copy needs kx.os (dbmaint): on a q without it the seed
+    copied first and failed after, leaving a partition holding the seeded table only."""
+    src, dst, q = hdbs
+    probe = "exit $[@[{use`kx.os; 1b};::;{0b}]; 0; 1]\n"
+    has = subprocess.run([str(q), "-q"], input=probe, capture_output=True, text=True, timeout=60)
+    if has.returncode == 0:
+        pytest.skip(f"{q} has kx.os: the refusal is for a q without it")
+    before = _tree(dst.torqdata / "hdb")
+    with pytest.raises(UqsError, match="the filler that completes a seed needs the kx.os module"):
+        hdb_seed.seed(dst, src)
+    assert _tree(dst.torqdata / "hdb") == before
+
+
 #: A source partition with a string id (#3010): a nested column on disk.
 MAKE_IDS = r"""
 src:hsym `$"SRC"

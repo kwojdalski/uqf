@@ -122,6 +122,8 @@ def scan(root: Path | None = None) -> tuple[list[Published], list[str]]:
             procname, stack_id = cfg["publisher"]["process"], int(cfg["stack"]["base_port"])
             if not isinstance(procname, str) or not procname:
                 raise ValueError(f"publisher.process is {procname!r}")
+            # inside the try: a discovery_port that is not a number is unreadable
+            remote = _remote_discovery(cfg)
         except FileNotFoundError, NotADirectoryError:
             continue  # not an attachment: config.save writes attachment.json first
         except UqsError as exc:
@@ -133,9 +135,7 @@ def scan(root: Path | None = None) -> tuple[list[Published], list[str]]:
             broken.append(f"{cfg_path} cannot be read ({exc})")
             continue
         state, problem = _manifest_state(folder / MANIFEST_FILE)
-        found.append(
-            Published(folder.name, procname, stack_id, state, problem, _remote_discovery(cfg))
-        )
+        found.append(Published(folder.name, procname, stack_id, state, problem, remote))
     return found, broken
 
 
