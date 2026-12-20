@@ -392,6 +392,13 @@ clipqueries:{[options;r]
     w:askedwindow . options`starttime`endtime;
     {[w;q] b:w[0]|w[1]&askedwindow . q`starttime`endtime; @[q;`starttime`endtime;:;(b 0;max b)]}[w] each r}
 
+/ The tiers' answers as one table. When every tier answers with the same columns this is `raze`. When they differ - a live schema change
+/ gave the RDB a column the HDB has not got yet (or the HDB has it from today's partition and an older one does not) - `raze` of tables
+/ with different columns is a list of dictionaries, not a table, and no error: `uj` unions the columns and pads the rows with nulls.
+/ @param res the answers, one per tier
+/ @return the rows of every tier as one table (what raze returns when the answers are not all tables)
+.uqf.tiermerge:{[res] $[(all 98h=type each res) and 1<count distinct cols each res; (uj/) res; raze res]}
+
 / Several tiers' rows, in time order. Each tier's rows arrive in its own order and the
 / tiers in the order they were named, so a cap (sublist) applied to the bare raze kept the
 / RDB's rows and then the HDB's oldest: not a slice of the result. An ordering the caller
@@ -406,7 +413,7 @@ timeordered:{[options;r]
 if[(not ()~key`.dataaccess.autojoin)&not`querypolicywrapped in key`.dataaccess;
     adjustqueries:{[f;options;part] clipqueries[options;f[options;part]]}[adjustqueries];
     / enlisted: TorQ's razeresults razes again, and raze of a bare table is not that table
-    razeresults:{[f;options;res] f[options;enlist timeordered[options;raze res]]}[razeresults];
+    razeresults:{[f;options;res] f[options;enlist timeordered[options;.uqf.tiermerge res]]}[razeresults];
     / .uqf.browse_reply is built for every read .uqf.browse sends (.uqf.browsing), the trusted
     / login's too: getdata defers the reply (-30!) and sends this, so browse's own value never
     / reaches the client (#3)
