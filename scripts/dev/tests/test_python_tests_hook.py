@@ -643,3 +643,13 @@ def test_a_missing_testmon_record_does_not_drop_what_the_reach_record_picks():
     d = decide([("M", "python/uqs/src/uqs/paths.py"), ("M", "docs/guides/x.md")], known=None)
     assert not d.full and not d.testmon
     assert "t.py::reads" in d.tests
+
+
+def test_a_missing_reach_record_does_not_drop_what_testmon_picks():
+    """hunt1220 devtools #5: a doc added to a push changing a source module, with no reach
+    record, ran nothing - testmon's selection for the .py was dropped with the doc's."""
+    paths = [("M", "python/uqs/src/uqs/paths.py")]
+    assert decide(paths, record=None).testmon
+    d = decide([*paths, ("M", "docs/guides/x.md")], record=None)
+    assert not d.full and d.testmon and d.mode == "picked"
+    assert "CI runs the rest" in d.why
