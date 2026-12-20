@@ -170,14 +170,10 @@ def status_directory(settings: Settings) -> Path | None:
     """
     if settings.stack_root is None:
         return None
-    from uqf_frontend import control, stack
+    from uqf_frontend import control
     from uqs.stack import runs
 
-    paths = control._paths(settings)
-    # As the stack's last bootstrap recorded it: the directory the workers
-    # were started with, not whatever this process's environment says (#2038).
-    recorded = stack.generated_setting(paths.generated_setenv, "UQF_STATUS_DIR")
-    return Path(recorded) if recorded else runs.status_dir(paths)
+    return runs.recorded_status_dir(control._paths(settings))
 
 
 def read_dir(directory: Path | None) -> tuple[list[WorkerStatus], list[dict[str, str]]]:

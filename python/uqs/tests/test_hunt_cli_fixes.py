@@ -127,12 +127,14 @@ def _refusal(name: str) -> str | None:
         ("clean --yes", "preview unless confirm=true"),
         ("--target foo status", "on a target"),
         ("deploy rollback", "preview unless confirm=true"),
+        ("cron run e1", "e1 is not an entry"),  # failing closed
+        ("cron add e1 --cron '0 6 * * *' -- --target foo --yes job run fxfeed1 --once", "a target"),
     ],
 )
 def test_a_preset_the_client_could_not_run_directly_is_refused(places, command, complaint):
     store.save("machine", {"p": store.run("p", command)})
     why = _refusal("p")
-    assert why is not None and complaint in why
+    assert why is None if complaint is None else (why is not None and complaint in why)
 
 
 @pytest.mark.parametrize(
@@ -140,6 +142,7 @@ def test_a_preset_the_client_could_not_run_directly_is_refused(places, command, 
     [
         ("logs stp1 --follow", "--follow"),
         ("logs stp1 -f", "-f"),
+        ("logs stp1 -fl50", "--follow"),  # clustered short flags, as the CLI parses them
         ("logs stp1 --subscribe", "--subscribe"),
         ("status -i", "-i"),
         ("status --every 5", "--every"),
@@ -156,6 +159,70 @@ def test_a_preset_of_an_ordinary_command_is_allowed_and_an_unknown_one_refused(p
     store.save("machine", {"p": store.run("p", "job list")})
     assert _refusal("p") is None
     assert "nosuch is not a preset" in str(_refusal("nosuch"))
+
+
+def test_a_presets_global_options_are_read_as_the_child_reads_them(monkeypatch):
+    """Cut at the first word equal to the command's, `--runtime status --target T --yes
+    status` hid --target and --yes behind --runtime's value."""
+    from uqs.cli.cron.cron import parse_run
+    from uqs.cli.preset import preset
+
+    words = ["--runtime", "status", "--target", "foo", "--yes", "status"]
+    monkeypatch.setattr(preset, "compose", lambda *_a: (None, words, parse_run(["status"])))
+    assert "on a target" in str(_refusal("p"))
+
+
+@pytest.mark.parametrize(
+    ("saved", "complaint"),
+    [
+        ("--target foo --yes job run fxfeed1 --once", "on a target"),
+        ("preset run remote", "on a target"),  # the preset it runs, as saved now
+        ("job run fxfeed1 --once", None),
+    ],
+)
+def test_a_cron_tool_refuses_a_command_run_on_a_target_as_preset_run_does(
+    places, monkeypatch, saved, complaint
+):
+    """uqs_cron_add saved, and uqs_cron_run ran, what uqs_preset_run refuses: a command
+    answering for itself on a target, unattended."""
+    store.save("machine", {"remote": store.run("remote", "--target foo --yes status")})
+    monkeypatch.setattr(entries, "path", lambda root=None: places["repo"] / "schedules.toml")
+    entries.save({"e1": entries.entry("e1", "0 6 * * *", saved)})
+    for path, call in (("cron add", {"commands": saved.split()}), ("cron run", {"entry": "e1"})):
+        why = mcp_preset.cron_refusal(path, call)
+        assert why is None if complaint is None else complaint in str(why)
+
+
+@pytest.fixture
+def dotenv_data(places, monkeypatch, tmp_path):
+    """The data root set only in the repository's .env, as uqs-mcp's server never loads it."""
+    data = tmp_path / "dotenv-data"
+    (places["repo"] / ".env").write_text(f"UQS_DATA_ROOT={data}\n")
+    monkeypatch.setattr("uqs.stack.envfiles.repo_root", lambda: places["repo"])
+    monkeypatch.setenv("UQS_DATA_ROOT", str(data))  # to save into it, then gone
+    yield
+    assert "UQS_DATA_ROOT" not in os.environ, "the lookup left the file's value behind"
+
+
+def _call_refusal(path: str, arguments: dict) -> str | None:
+    return mcp_preset.call_refusal(path, arguments, mcp.EXCLUDED, mcp.confirms, mcp.terminal_flags)
+
+
+def test_a_tools_lookup_reads_the_data_root_the_env_file_sets(dotenv_data, monkeypatch):
+    """Without the server loading .env, a preset or cron entry kept where only .env points
+    was not found (preset refused) or let through (cron failed open)."""
+    store.save("machine", {"jl": store.run("jl", "job list")})
+    entries.save({"e1": entries.entry("e1", "0 6 * * *", "--target foo --yes job list")})
+    monkeypatch.delenv("UQS_DATA_ROOT")
+    assert _call_refusal("preset run", {"preset": "jl"}) is None
+    assert "on a target" in str(_call_refusal("cron run", {"entry": "e1"}))
+
+
+def test_a_cron_entry_that_is_not_there_is_refused(places):
+    """Failing closed: a missing entry was let through to the child."""
+    assert _call_refusal("cron run", {"entry": "nope"}) == (
+        "nope is not an entry (`uqs cron list` names them)"
+    )
 
 
 # --- C10..C16, C18: the preset commands --------------------------------------------------------

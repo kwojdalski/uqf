@@ -535,6 +535,7 @@ WRITERS = {
     "_try_lock",  # a push's lock file, so prune can skip one in use (#2981)
     "_new_push",
     "_restore_one",
+    "_remove_dirs",  # the directories a push made, once empty: a restore's, a refused upload's
 }
 
 

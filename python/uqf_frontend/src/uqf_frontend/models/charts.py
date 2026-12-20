@@ -17,6 +17,10 @@ class ChartInfo(BaseModel):
     params: dict[str, Any] = Field(
         description="the JSON Schema its request body must validate against"
     )
+    local_only: bool = Field(
+        default=False,
+        description="reads only this server's own files: drawn in the local workspace only",
+    )
 
 
 class ChartsResponse(BaseModel):

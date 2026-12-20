@@ -7,7 +7,7 @@ import {
   writeToken,
 } from "./api/client";
 import type { RemoteDeleteResponse } from "./api/services";
-import { inspectionRefusal, useCapabilities } from "./capabilities";
+import { servicesWriteRefusal, useCapabilities } from "./capabilities";
 
 /** An error's own text: `String(error)` prefixed it with "Error: " (WEB3-8). */
 function messageOf(failure: unknown): string {
@@ -29,7 +29,7 @@ export function FileDelete({
   onBusy: (busy: boolean) => void;
   onRefresh: () => Promise<void>;
 }) {
-  const refused = inspectionRefusal(useCapabilities().inspection, target);
+  const refused = servicesWriteRefusal(useCapabilities(), target);
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<RemoteDeleteResponse>();
   const [error, setError] = useState("");

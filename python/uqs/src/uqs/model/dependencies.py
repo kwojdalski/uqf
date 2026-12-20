@@ -220,6 +220,7 @@ def unfed_inputs(
     running: Iterable[str],
     pipelines: Iterable[Any] = PIPELINES,
     unfed: Collection[tuple[str, str]] = frozenset(),
+    base_port: int | None = None,
 ) -> list[str]:
     """Human-readable lines for *procname*'s inputs that nothing running publishes.
 
@@ -236,6 +237,7 @@ def unfed_inputs(
     `unfed` is the (subscriber, table) pairs the stack's profile leaves unfed on
     purpose (deployment.left_unfed): `crypto` has no FX feed, so its normalizers'
     FX inputs are no fault and no reason to start the FX chain (#3509, X02).
+    `base_port` is the stack's, so the start advised reaches it.
     """
     running = set(running)
     producers = producers_by_table(pipelines)
@@ -253,7 +255,7 @@ def unfed_inputs(
             names = " ".join(sorted(declared))
             line = (
                 f"{procname} subscribes to `{table}`, which no running process "
-                f"publishes - start {remedy.command(f'start {names}')}"
+                f"publishes - start {remedy.command(f'start {names}', base_port)}"
             )
             lines.append(
                 f"{line}, unless it is coming from {external}." if external else f"{line}."
@@ -262,6 +264,11 @@ def unfed_inputs(
             lines.append(
                 f"{procname} subscribes to `{table}`, which no process in this "
                 f"stack publishes - it comes from {external}."
+            )
+        elif table in producers_by_table():
+            # `pipelines` is a runtime's (stack.deployment.pipelines): another one has it
+            lines.append(
+                f"{procname} subscribes to `{table}`, which no process of this runtime publishes."
             )
         else:
             lines.append(
@@ -275,6 +282,7 @@ def starved_processes(
     running: Iterable[str],
     pipelines: Iterable[Any] = PIPELINES,
     unfed: Collection[tuple[str, str]] = frozenset(),
+    base_port: int | None = None,
 ) -> dict[str, list[str]]:
     """{procname: why it is starved} for every RUNNING process going hungry.
 
@@ -286,7 +294,7 @@ def starved_processes(
     running = set(running)
     starved = {}
     for procname in sorted(running):
-        reasons = unfed_inputs(procname, running, pipelines, unfed)
+        reasons = unfed_inputs(procname, running, pipelines, unfed, base_port)
         if reasons:
             starved[procname] = reasons
     return starved

@@ -18,6 +18,7 @@ import datetime as dt
 import sqlite3
 import typing
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -41,6 +42,7 @@ from uqf_frontend.models.activity import (
     BrowserKind,
     SessionLevel,
 )
+from uqf_frontend.settings_admin import apply_live
 from uqs import activity_log
 from uqs.activity_log import Query
 
@@ -338,7 +340,28 @@ def test_a_detached_backfill_is_accepted_not_succeeded(tmp_path, monkeypatch):
         "demo_deals_backfill",
         "accepted",
     )
-    assert row["detail"]["range_from"] == "2026-09-11T00:00:00Z"
+    assert row["detail"]["range_from"] == "2026-09-11T00:00:00.000000000Z"
+
+
+@pytest.mark.parametrize(
+    "typed", ["2026-09-11T00:00:00,5Z", "2026-09-11D00:00:00.5Z", "2026-W37-5T00:00:00.5Z"]
+)
+def test_a_backfill_audits_the_range_it_launched_however_it_was_typed(tmp_path, monkeypatch, typed):
+    """A comma fraction, PeachQ's `D` and a week date are instants the API launches: the
+    audit row names them in canonical form, not dropped by the detail allowlist."""
+
+    def fake(settings, **kw):
+        control._acting()
+        return {**kw, "process": "x1", "status_path": "/ops/backfill"}
+
+    monkeypatch.setattr(control, "start_backfill", fake)
+    c = _client(_settings(tmp_path))
+    body = {"worker": "w", "source_version": "v1", "range_from": typed,
+            "range_to": "2026-09-12T00:00:00Z"}  # fmt: skip
+    assert c.post("/control/backfill", json=body).status_code == 200
+    (row,) = _history(c)
+    assert row["detail"]["range_from"] == "2026-09-11T00:00:00.500000000Z"
+    assert "dropped_detail" not in row["detail"]
 
 
 def test_a_backfill_torq_sh_could_not_start_is_failed(tmp_path, monkeypatch):
@@ -659,6 +682,24 @@ def test_retention_is_applied_at_startup(tmp_path):
         store.add(source="browser", kind="select", action="desk.table")
     store.close()
     assert ActivityStore(path, bounds=_uniform(30, 3)).count() == 3
+
+
+def test_a_quiet_store_keeps_its_retention_and_a_lowered_one_applies_at_once(tmp_path):
+    """Retention ran only every PRUNE_EVERY inserts or at a restart: on a
+    quiet server old rows were listed for ever, and lowering the retention
+    in Settings removed nothing (frontend2 #5)."""
+    clock = _Clock(dt.datetime(2026, 1, 1, tzinfo=dt.UTC))
+    store = ActivityStore(tmp_path / "a.sqlite3", bounds=_uniform(30, 100), clock=clock)
+    store.add(source="browser", kind="navigate", action="view.open")
+    clock.at += dt.timedelta(days=31)
+    assert store.query(Query()) == [], "read past the retention, nothing written since"
+    store.add(source="browser", kind="navigate", action="view.close")
+    clock.at += dt.timedelta(days=2)
+    apply_live(
+        SimpleNamespace(state=SimpleNamespace(activity=store)),
+        Settings(activity_retention_days=1, activity_interactions_retention_days=1),
+    )
+    assert store.count() == 0
 
 
 # ------------------------------------------------------- the audit cannot be erased (#2019)

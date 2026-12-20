@@ -713,3 +713,90 @@ def test_naming_a_target_needs_services_read(declared, targets, local_gw, tmp_pa
     assert refused.status_code == 403
     assert "services:read" in refused.json()["detail"]
     assert not targets.opened
+
+
+def test_a_declared_name_the_header_cannot_carry_is_listed_unavailable(declared, targets, local_gw):
+    """uqs's registry takes a quoted name such as "prod east"; the header does not, so
+    the listing must not offer what every scoped route then refuses."""
+    declared.write_text(DECLARATION + '\n[targets."prod east"]\nssh = "d@e"\ndest = "/srv"\n')
+    c = _client(_app(targets, local_gw))
+    rows = {w["target"]: w for w in c.get("/workspaces").json()["workspaces"]}
+    assert rows["prod east"]["available"] is False
+    assert HEADER in rows["prod east"]["reason"]
+    assert rows["prod-a"]["available"] is True
+
+
+@pytest.mark.parametrize(
+    "registry",
+    [
+        DECLARATION.replace('[targets.prod-a]\nssh = "deploy@prod-a"\ndest = "/srv/uqf"\n', ""),
+        DECLARATION.replace('ssh = "deploy@prod-a"', 'ssh = "deploy@prod-a-new"'),
+    ],
+    ids=["removed", "re-pointed"],
+)
+def test_a_held_connection_follows_the_registry(declared, targets, local_gw, registry):
+    """A connection is not served from its old tunnel once its target is removed from
+    the registry or re-pointed, however often a tab polls it."""
+    c = _client(_app(targets, local_gw))
+    assert _query(c, "prod-a").status_code == 200
+    declared.write_text(registry)
+    resp = _query(c, "prod-a")
+    assert targets.opened[0].closed
+    if "prod-a]" in registry:
+        assert resp.status_code == 200 and len(targets.opened) == 2
+    else:
+        assert resp.status_code == 404, resp.text
+        assert resp.json()["error"] == "TargetNotFound"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body", "status"),
+    [
+        ("post", "/query", {"table": "", "limit": 0}, 422),
+        ("get", "/coverage", None, 422),
+        ("get", "/ops/usage?limit=0", None, 422),
+        ("post", "/charts/markout_curve", {"bogus": 1}, 422),
+        ("post", "/charts/no_such_chart", {}, 404),
+    ],
+)
+def test_a_request_refused_on_its_own_dials_no_target(
+    declared, targets, local_gw, method, path, body, status
+):
+    """FastAPI solves the scope before it validates the request: the lease is taken on
+    first use, so a malformed request is its own refusal, not 502 from an unreachable
+    target, and no ssh is opened for it."""
+    targets.refuse["prod-a"] = workspaces.TargetUnavailable("target prod-a is unavailable")
+    c = _client(_app(targets, local_gw))
+    kw = {"json": body} if body is not None else {}
+    resp = getattr(c, method)(path, headers={HEADER: "prod-a"}, **kw)
+    assert resp.status_code == status, resp.text
+    assert not targets.opened
+
+
+def test_a_registry_that_cannot_be_read_keeps_the_held_connection(declared, targets, local_gw):
+    """A registry caught mid-edit (a TOML typo) says nothing about the target: the
+    healthy held tunnel is kept, not torn down until the file is fixed."""
+    c = _client(_app(targets, local_gw))
+    assert _query(c, "prod-a").status_code == 200
+    declared.write_text(DECLARATION + "\n[targets.broken\n")
+    resp = _query(c, "prod-a")
+    assert resp.status_code == 200, resp.text
+    assert len(targets.opened) == 1 and not targets.opened[0].closed
+
+
+def test_a_re_point_during_the_open_is_caught_on_the_next_request(declared, targets, local_gw):
+    """The entry is read before the ssh opens: a re-point while it opens leaves the
+    tunnel stamped with the old entry, so the next request replaces it."""
+    opener = targets.opener
+
+    def re_pointing(settings, name):
+        conn = opener(settings, name)
+        if len(targets.opened) == 1:
+            declared.write_text(DECLARATION.replace("deploy@prod-a", "deploy@prod-a-new"))
+        return conn
+
+    targets.opener = re_pointing
+    c = _client(_app(targets, local_gw))
+    assert _query(c, "prod-a").status_code == 200
+    assert _query(c, "prod-a").status_code == 200
+    assert len(targets.opened) == 2 and targets.opened[0].closed

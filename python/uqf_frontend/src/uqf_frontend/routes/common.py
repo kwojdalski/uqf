@@ -4,6 +4,7 @@ every route is held to, and a q result as the rows JSON carries.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import math
 import typing
@@ -122,8 +123,24 @@ def scope_of(request: Request) -> Iterator[workspaces.Scope]:
         require_target_access(request, f"workspace {name}")
     # Held until the route has answered, so the reaper never closes a
     # connection a request is reading through (#2062).
-    with request.app.state.workspaces.lease(name) as scope:
-        yield scope
+    with contextlib.ExitStack() as held:
+        yield typing.cast(workspaces.Scope, _Leased(request.app.state.workspaces, name, held))
+
+
+class _Leased:
+    """A workspace's scope, leased on first use. FastAPI solves a route's
+    dependencies before it validates the route's own body and query, so a lease
+    taken up front dialled a target for a request it then refused - and an
+    unreachable target answered 502 where the request meant 422 or 404."""
+
+    def __init__(self, spaces: workspaces.Workspaces, target: str, held: contextlib.ExitStack):
+        self.target = target
+        self._spaces, self._held, self._scope = spaces, held, None
+
+    def __getattr__(self, attr: str) -> Any:
+        if self._scope is None:
+            self._scope = self._held.enter_context(self._spaces.lease(self.target))
+        return getattr(self._scope, attr)
 
 
 def require_target_access(request: Request, named: str) -> None:
