@@ -65,6 +65,7 @@ def install(app: FastAPI) -> None:
         charts:read (#2476)."""
         chart = charts.chart(name)
         require_feature(request, *chart.requires)
+        params = charts.params_of(chart, body)
         drawn = charts.render(
             chart,
             charts.Sources(
@@ -74,6 +75,6 @@ def install(app: FastAPI) -> None:
                 settings=scope.settings,
                 target=scope.target,
             ),
-            body,
+            params,
         )
         return ChartResponse(name=chart.name, **vars(drawn))

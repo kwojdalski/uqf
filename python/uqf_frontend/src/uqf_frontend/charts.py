@@ -147,21 +147,23 @@ class Rendered:
     notes: list[str]
 
 
-def render(chart: Chart, sources: Sources, body: dict[str, Any]) -> Rendered:
-    """Validate `body` against the chart's schema, run its read and build its
-    figure. A body the schema refuses is a 422 naming the field, before any
-    read."""
+def params_of(chart: Chart, body: dict[str, Any]) -> ChartParams:
+    """`body` validated against the chart's schema: a body it refuses is a 422
+    naming the field, before any read - or any target is dialled."""
     from pydantic import ValidationError
 
-    refuse_outside_local(chart, sources.target)
-
     try:
-        params = chart.params.model_validate(body)
+        return chart.params.model_validate(body)
     except ValidationError as exc:
         problems = "; ".join(
             f"{'.'.join(str(p) for p in e['loc']) or 'body'}: {e['msg']}" for e in exc.errors()
         )
         raise ValidationFailed(f"chart {chart.name!r}: {problems}") from None
+
+
+def render(chart: Chart, sources: Sources, params: ChartParams) -> Rendered:
+    """Run the chart's read over its validated `params` and build its figure."""
+    refuse_outside_local(chart, sources.target)
     read = chart.read(sources, params)
     built = chart.build(read, params, chart.max_points)
     if built.points > chart.max_points:  # pragma: no cover - a builder bug, never a caller's

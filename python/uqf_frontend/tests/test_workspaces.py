@@ -747,3 +747,27 @@ def test_a_held_connection_follows_the_registry(declared, targets, local_gw, reg
     else:
         assert resp.status_code == 404, resp.text
         assert resp.json()["error"] == "TargetNotFound"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body", "status"),
+    [
+        ("post", "/query", {"table": "", "limit": 0}, 422),
+        ("get", "/coverage", None, 422),
+        ("get", "/ops/usage?limit=0", None, 422),
+        ("post", "/charts/markout_curve", {"bogus": 1}, 422),
+        ("post", "/charts/no_such_chart", {}, 404),
+    ],
+)
+def test_a_request_refused_on_its_own_dials_no_target(
+    declared, targets, local_gw, method, path, body, status
+):
+    """FastAPI solves the scope before it validates the request: the lease is taken on
+    first use, so a malformed request is its own refusal, not 502 from an unreachable
+    target, and no ssh is opened for it."""
+    targets.refuse["prod-a"] = workspaces.TargetUnavailable("target prod-a is unavailable")
+    c = _client(_app(targets, local_gw))
+    kw = {"json": body} if body is not None else {}
+    resp = getattr(c, method)(path, headers={HEADER: "prod-a"}, **kw)
+    assert resp.status_code == status, resp.text
+    assert not targets.opened
