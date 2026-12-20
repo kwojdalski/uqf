@@ -226,13 +226,14 @@ def test_a_login_profile_s_banner_never_reaches_stdout(server, monkeypatch, tmp_
 @pytest.mark.parametrize(
     ("args", "sent"),
     [
-        (["status"], ["--runtime", "fx", "status"]),
+        (["status"], ["status"]),
         (["--runtime", "crypto", "status"], ["--runtime", "crypto", "status"]),
     ],
 )
-def test_uqs_runtime_reaches_the_server_as_the_flag_does(server, monkeypatch, capfd, args, sent):
-    """runtimes#5: the tunnel paths sent UQS_RUNTIME as --runtime; --target dropped it."""
-    monkeypatch.setenv("UQS_RUNTIME", "fx")
+def test_only_the_runtime_flag_reaches_the_server(server, monkeypatch, capfd, args, sent):
+    """runtimes#5: this machine's UQS_RUNTIME must not override the release's deploy.env
+    runtime - every preset and cron child is given one; an explicit --runtime is sent."""
+    monkeypatch.setenv("UQS_RUNTIME", "uqf")
     assert target_cli.forward("uat", False, args, interactive=False) == 0
     assert capfd.readouterr().out.splitlines()[1:] == [f"[{a}]" for a in sent]
 

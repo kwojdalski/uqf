@@ -162,6 +162,7 @@ def _configure(
                 )
             )
         os.environ[runtimes.RUNTIME_ENV] = runtime_name
+    runtimes.given_flag = runtime_name
     try:  # refused here, before any command reads it
         stack_paths.runtime_from_env()
     except UqsError as exc:
