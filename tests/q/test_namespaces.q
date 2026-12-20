@@ -50,6 +50,11 @@
     .qunit.assertEquals[.qf.util.is_namespace .qetl.job.stream.procnames;0b;
         "a symbol-keyed dictionary with no empty key is not a namespace"]};
 
+.qt.qf.util.namespaces.test_a_dictionary_keyed_by_the_null_symbol_is_not_a_namespace:{[t]
+    / .qetl.job.bounded.phase_edges keys "no phase yet" by `: its value is data, not \d's (::)
+    .qunit.assertEquals[.qf.util.is_namespace .qetl.job.bounded.phase_edges;0b;"a null-keyed data dictionary answers 0b"];
+    .qunit.assertEquals[`.qetl.job.bounded.phase_edges in .qf.util.children `.qetl.job.bounded;0b;"and is no child namespace"]};
+
 .qt.qf.util.namespaces.test_a_char_keyed_dictionary_is_not_a_namespace:{[t]
     / The trap: a lookup keyed by type CHARS (the shape .qetl.source.coercers had), so `` ` in key v ``
     / compares a symbol against a char vector and throws 'type. A scan that
