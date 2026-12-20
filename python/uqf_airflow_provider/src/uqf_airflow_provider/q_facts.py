@@ -5,6 +5,14 @@ reads each value (#818). A hook runs it with --check, so a change to any of
 these in q fails the commit until this file is regenerated.
 """
 
+#: what a bounded run may do - .qetl.job.bounded.runtime.modes
+RUN_MODES: tuple[str, ...] = (
+    "validate",
+    "plan",
+    "dry_run",
+    "run",
+)
+
 #: every state a worker's status file may record - .qetl.status.status_states
 STATUS_STATES: tuple[str, ...] = (
     "starting",

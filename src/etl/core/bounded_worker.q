@@ -247,8 +247,13 @@
     if[(null was) and `ready~to; call[.qetl.job.bounded.record_orphan;enlist worker]];
     if[`begin~row`run_ledger; call[.qetl.job.bounded.begin_run;enlist worker]];
     call[.qetl.hb.beat;(worker;row`beat)];
-    call[.qetl.status.write_status;(worker;.qetl.job.bounded.instance worker;row`status;.qetl.job.bounded.spec worker;.qetl.job.bounded.progress_now worker;err)];
+    / The ledger closes BEFORE the file says how the run ended: a poke between the two read a `completed
+    / the close then failed (hunt1220 airflow #3). The file still names the run the close just released.
+    run:.qetl.run.current[];
     closed:$[(`finish~row`run_ledger) and `running~was; call[.qetl.job.bounded.end_run;(worker;to;.qetl.job.bounded.run_totals worker)]; (1b;"")];
+    if[(first closed) or `failed~to;
+        call[.qetl.status.write_status;(worker;.qetl.job.bounded.instance worker;row`status;.qetl.job.bounded.spec worker;
+            .qetl.job.bounded.progress_now[worker],enlist[`run_id]!enlist run;err)]];
     .qetl.job.bounded.write_state[worker;`phase;to];
     / A run whose ledger row could not be closed did not end the way the file
     / just said (#675): Airflow would pass it, the process exit 0, and its
