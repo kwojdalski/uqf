@@ -149,3 +149,19 @@ def test_runtime_diff_s_commands_are_what_the_gate_allows(monkeypatch):
     assert code == 0 and "graph" in doc["commands"]["only_a"]
     code, doc = _json(["graph", "--offline"], "peachq-etl", monkeypatch)
     assert code == 1 and "the peachq-etl runtime has none" in doc["error"]
+
+
+def test_a_stub_under_one_runtime_never_hides_another_s_sources():
+    """runtimes#9: under torq (no service layer) the stub created the shared application
+    file holding only itself, and uqf then read that instead of scripts/torqconfig's."""
+    from uqs.paths import UqsError, paths_for_root, repo_root
+    from uqs.stack import source_settings
+
+    torq, uqf = paths_for_root(repo_root(), "torq"), paths_for_root(repo_root(), "uqf")
+    if source_settings.layers(torq)[0].is_file():
+        pytest.skip("this checkout has an application-layer sources.csv already")
+    assert source_settings.selected(uqf) is not None
+    with pytest.raises(UqsError, match="which another runtime reads"):
+        source_settings.add_stub(torq, "demo_deals", "ipc", ("ipc",), dry_run=True)
+    said = source_settings.add_stub(uqf, "demo_deals", "ipc", ("ipc",), dry_run=True)
+    assert "starting from a copy of" in said or "already has a row" in said
