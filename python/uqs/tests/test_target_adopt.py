@@ -268,6 +268,41 @@ def test_apply_leaves_a_pushs_staging_where_it_is_and_releases_its_own_lock(serv
     assert sorted(p.name for p in server.iterdir()) == ["current", "releases", "staging"]
 
 
+def test_an_env_file_naming_paths_in_the_tree_it_moves_is_refused(server, tmp_path, logged):
+    """setenv.sh names the tree's own absolute paths: after the move every one was gone,
+    and `uqs --target` refused - though the survey said nothing was wrong."""
+    (server / "output" / "uqs" / "setenv.sh").write_text(
+        f"export TORQHOME={server}/lib/torq\nexport UQF_ROOT='{server}'\n"
+        f"export TORQDATA={server}/shared/data\nexport LOGS={server}/current/logs\n"
+        f"# OLD={server}/old\necho moving {server}/x\n"
+    )
+    before = _tree(tmp_path)
+    r = _adopt(server, "--launch-python", sys.executable, "--yes")
+    said = r.output + "".join(logged)
+    assert r.exit_code == 1, said
+    assert _has(said, "sets TORQHOME, UQF_ROOT to paths inside", "--launch-env-file"), said
+    assert "OLD" not in said, "a comment or an echo is not an assignment"
+    assert _tree(tmp_path) == before, "nothing moved"
+
+
+def test_a_move_that_fails_part_way_puts_everything_back(server, tmp_path, logged):
+    """One item that would not move left the tree half in releases/adopted-*, no
+    current, a message saying current was linked, and a re-run that could not mend it."""
+    stuck = server / "zzz_site"
+    stuck.mkdir()
+    stuck.chmod(0o555)  # a directory with no write access cannot be renamed into another
+    try:
+        before = _tree(server)
+        r = _adopt(server, "--launch-python", sys.executable, "--yes")
+        said = r.output + "".join(logged)
+        assert r.exit_code == 1, said
+        assert _has(said, "could not move", "is unchanged") and "WAS changed" not in said
+        assert _tree(server) == before
+    finally:
+        stuck.chmod(0o755)
+    assert _adopt(server, "--launch-python", sys.executable, "--yes").exit_code == 0
+
+
 # ------------------------------------------------------------ --json (#3088 item 41)
 
 

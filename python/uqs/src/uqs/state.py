@@ -241,3 +241,12 @@ def rotate(path: Path | str, to: Path | str) -> bool:
     except FileNotFoundError:
         return False
     return True
+
+
+def owner_writable(root: Path) -> Path:
+    """`root` and everything under it writable by its owner (symlinks untouched): a copy
+    of a read-only tree (an installed runtime's starter HDB) keeps its modes."""
+    for p in (root, *root.rglob("*")):
+        if not p.is_symlink():
+            p.chmod(p.stat().st_mode | 0o200)
+    return root

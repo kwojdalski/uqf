@@ -82,6 +82,22 @@ def test_deploy4_12_a_failed_release_names_its_removal_not_a_rebuild(tmp_path: P
     assert "uqs deploy prune --keep 0" in said and "build a new one" not in said
 
 
+def test_a_killed_push_s_running_release_names_a_remedy_that_works(tmp_path: Path):
+    """A push killed outright leaves its release `running`; the refusal named
+    `deploy prune`, which keeps exactly that release - nothing in uqs removed it."""
+    facts = T._done(
+        T.SERVER
+        + "data=present\nrelease_exists=yes\nrelease_status=running\nrelease_stage=restart\n"
+    )
+    remote = T.FakeRemote({**T._HEALTHY, "uv python find": facts})
+    cfg = T.parse_args(T._args(T._artifact(tmp_path)))
+    with pytest.raises(DeployError) as err:
+        driver.deploy(cfg, remote, out=io.StringIO())
+    said = str(err.value)
+    assert "killed at restart" in said and "`uqs deploy prune` keeps it" in said
+    assert "pgrep -af " in said and "rm -rf " in said and "--keep 0" not in said
+
+
 def test_deploy4_12_a_deployed_release_still_says_build_a_new_one(tmp_path: Path):
     facts = T._done(T.SERVER + "data=present\nrelease_exists=yes\nrelease_status=deployed\n")
     remote = T.FakeRemote({**T._HEALTHY, "uv python find": facts})
