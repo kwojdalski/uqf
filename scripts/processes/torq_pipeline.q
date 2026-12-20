@@ -647,6 +647,16 @@ sub_next_try:(`symbol$())!`timestamp$()
 / last one received before an outage would be dropped as a duplicate.
 sub_hwm:(`symbol$())!`timestamp$()
 
+/ Start the high-water marks of a job that does not replay at the PLANT's clock now. The plant
+/ stamps `time as .z.p+.eodtime.dailyadj (TorQ's pubsub.q: its data time zone), so a mark read
+/ from this process's clock would, west of UTC, drop every row a resubscription replays within
+/ that offset of the start as already received.
+/ @param h the plant handle
+/ @param tbls the tables
+/ @return tbls
+/ @private
+sub_start_hwm:{[h;tbls] `.qtorq.sub_hwm set tbls!(count tbls)#h({[unused] .z.p+@[value;`.eodtime.dailyadj;0D]};::); tbls}
+
 / While a resubscription replays: the hwm it started from. Empty otherwise,
 / and then nothing is filtered (a startup replay delivers every message once).
 sub_since:(`symbol$())!`timestamp$()
