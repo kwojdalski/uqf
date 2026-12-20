@@ -625,7 +625,6 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
         pl.col("state").replace_strict(_STATE_RANK, default=0, return_dtype=pl.Int64).alias("rank")
     ).sort(["updated_at", "rank"], descending=[True, True])
     taken = {w: [False] * len(days) for w in workers}
-    partial = {w: [False] * len(days) for w in workers}
     for row in newest.iter_rows(named=True):
         if row["worker"] not in grid:
             continue
@@ -638,19 +637,15 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
                 continue
             # A run that claims its data present (completed, idle) over part of
             # a day does not make the day covered: the mid-day end of a clipped
-            # run was a green cell for hours with no data (#3519). A failed or
-            # running run is shown over any day it touched, as a signal.
-            if row["rank"] <= _STATE_RANK["completed"] and not _wholly_covers(
+            # run was a green cell for hours with no data (#3519). It is still
+            # the last run over the day, so it claims the cell: an older failed
+            # run under a clipped re-run stayed red. A failed or running run is
+            # shown over any day it touched, as a signal.
+            clipped = row["rank"] <= _STATE_RANK["completed"] and not _wholly_covers(
                 row["range_from"], row["range_to"], day
-            ):
-                partial[row["worker"]][k] = True
-                continue
-            grid[row["worker"]][k] = row["rank"]
+            )
+            grid[row["worker"]][k] = _PARTIAL if clipped else row["rank"]
             taken[row["worker"]][k] = True
-    for w in workers:
-        for k, cut_day in enumerate(partial[w]):
-            if cut_day and not taken[w][k]:
-                grid[w][k] = _PARTIAL
     names = {
         r: " / ".join(k for k, v in _STATE_RANK.items() if v == r and k != "starting")
         for r in set(_STATE_RANK.values())
