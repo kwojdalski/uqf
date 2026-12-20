@@ -113,8 +113,15 @@ def _dry_run(args: list[str]) -> bool:
     """A dry-run flag as its own option, not the value of the option before it
     (`--reason -n` is reason="-n" to click, and installs for real)."""
     return any(
-        word in DRY_RUN and (i == 0 or args[i - 1] not in VALUED) for i, word in enumerate(args)
+        _is_dry_run_flag(word) and (i == 0 or args[i - 1] not in VALUED)
+        for i, word in enumerate(args)
     )
+
+
+def _is_dry_run_flag(word: str) -> bool:
+    """`--dry-run`, `-n`, or a cluster of short flags holding it (`-yn`): these
+    commands' short options (-n, -y) take no value."""
+    return word in DRY_RUN or (re.fullmatch(r"-[A-Za-z]+", word) is not None and "n" in word)
 
 
 def _positional(args: list[str]) -> list[str]:
