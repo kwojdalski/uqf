@@ -15,10 +15,11 @@
         .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; pt};
     .wdb.inittable:{[t;pt] .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; t};
     .wdb.idbreload:{[pt] .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; pt};
+    .wdb.endofdaysave:{[dir;pt] .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; pt};
     system"l scripts/processes/uqs_hdb_fence.q"};
 
 .qt.qtorq.fence.afterNamespace_restore:{[]
-    delete uqs_savetables, uqs_endofdaysort, uqs_idbreload, idbreload, uqs_inittable, inittable, hdbsettings, savetables, endofdaysort from `.wdb;
+    delete uqs_savetables, uqs_endofdaysort, uqs_idbreload, idbreload, uqs_inittable, inittable, uqs_endofdaysave, endofdaysave, hdbsettings, savetables, endofdaysort from `.wdb;
     if[.qt.qtorq.fence.had_wdb; `.wdb set .qt.qtorq.fence.saved];
     if[not .qt.qtorq.fence.had_wdb; delete wdb from `.];
     delete fence from `.qtorq;
@@ -70,6 +71,45 @@
     .qunit.assertTrue[got like "hdb claim: could not take*";"a backfill mid-write holds end of day off until it is done"];
     .qunit.assertEquals[.qt.qtorq.fence.seen;();"and the sort did not run beside it"]};
 
+.qt.qtorq.fence.test_end_of_day_waits_out_a_stopped_compaction_journal:{[t]
+    / refused at once, end of day kept TorQ's partition on its day, and the next day's rows were saved under it
+    r:.wdb.hdbsettings`hdbdir;
+    j:.qetl.io.compaction_journal r;
+    saved:.qtorq.fence.wait;
+    .qtorq.fence.wait:0D00:00:05;
+    hsym[`$j] 0: enlist "renames";
+    system"(sleep 0.5; rm -f ",j,") >/dev/null 2>&1 &";
+    t0:.z.p;
+    got:@[.wdb.endofdaysave[`:/wdbdir;];2026.01.02;{x}];
+    waited:.z.p-t0;
+    .qtorq.fence.wait:0D00:00:00.3;
+    hsym[`$j] 0: enlist "renames";
+    eod:@[.wdb.endofdaysort[`:/wdbdir;2026.01.02;()!();`default;();.wdb.hdbsettings;];`part;{x}];
+    .qtorq.fence.wait:saved;
+    system"rm -f ",j;
+    .qunit.assertEquals[got;2026.01.02;"the end-of-day save waits for the journal to go, then saves"];
+    .qunit.assertTrue[waited>0D00:00:00.4;"rather than throwing at once"];
+    .qunit.assertTrue[eod like "*was stopped part way*";"a sort the journal outlasts is refused, loudly: ",eod];
+    .qunit.assertEquals[.qt.qtorq.fence.seen;enlist 00b;"and nothing ran beside it"]};
+
+.qt.qtorq.fence.test_an_intraday_savedown_is_refused_at_once_on_a_compaction_journal:{[t]
+    / the timer's savedown and inittable must not block the WDB's updates and queries for the whole wait
+    r:.wdb.hdbsettings`hdbdir;
+    j:.qetl.io.compaction_journal r;
+    saved:.qtorq.fence.wait;
+    .qtorq.fence.wait:0D00:00:02;
+    hsym[`$j] 0: enlist "renames";
+    t0:.z.p;
+    s:@[.wdb.savetables[`:/wdbdir;2026.01.02;0b;];`trade;{x}];
+    i:@[.wdb.inittable[;2026.01.02];`trade;{x}];
+    took:.z.p-t0;
+    .qtorq.fence.wait:saved;
+    system"rm -f ",j;
+    .qunit.assertTrue[took<0D00:00:01;"no wait: ",string took];
+    .qunit.assertTrue[s like "*was stopped part way*";"the savedown is refused: ",s];
+    .qunit.assertTrue[i like "*was stopped part way*";"and the empty table: ",i];
+    .qunit.assertEquals[.qt.qtorq.fence.seen;();"neither ran"]};
+
 .qt.qtorq.fence.test_end_of_day_reloads_after_its_hold_is_given_up:{[t]
     / idbreload makes a sync call to the WDB, which may be waiting on the sym mutex: it must not run held
     f:{[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod] .wdb.idbreload pt+1; pt};
@@ -109,6 +149,7 @@
         ".wdb.endofdaysort:{[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod] -1 \"eod held \",.wdb.held[]; pt};";
         ".wdb.inittable:{[t;pt] t};";
         ".wdb.idbreload:{[pt] pt};";
+        ".wdb.endofdaysave:{[dir;pt] pt};";
         ".wdb.held:held;";
         "\\l scripts/processes/uqs_hdb_fence.q";
         "-1 \"lifted \",string `int$.qetl.io.locks_lifted[];";

@@ -89,8 +89,16 @@
     lven:lower ven;
     deals:.qetl.source.ipc[h;{[ven;skew;from_ts;to_ts]
         / the last delivery of a key wins, THEN the stamp orders them: sorting first made the latest-stamped win (#3537 ETL2-1)
-        `source_time xasc (`source_time`venue`sym`side`size`price`fill_id`clock)#0!select last source_time, last side, last size, last price, last clock by venue, sym, fill_id from `executions
-            where date within (neg[skew],skew)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, (lower venue) in ven
+        / a key's last delivery is found across the read, THEN the window keeps it or not: windowing first scored a
+        / superseded delivery in the window it fell in while its correction was scored in the next
+        d:(neg[skew],skew)+`date$(from_ts;to_ts);
+        / an id-less row has no identity, so each is kept as it is; an untimed redelivery replaces no timed one
+        w:select source_time, venue, sym, side, size, price, fill_id, clock from `executions where date within d, source_time>=from_ts, source_time<to_ts, (lower venue) in ven;
+        k:0<count each w`fill_id;
+        ids:distinct w[`fill_id] where k;
+        r:0!select last source_time, last side, last size, last price, last clock by venue, sym, fill_id from `executions
+            where date within d, fill_id in ids, (lower venue) in ven, not null source_time;
+        `source_time xasc ((`source_time`venue`sym`side`size`price`fill_id`clock)#r where (from_ts<=r`source_time)&r[`source_time]<to_ts),w where not k
       }[lven;skew];range_from;range_to];
     if[0=count deals; :`executions`market_data!(deals;0#.qpipe.source.hdb_eq_markouts.supporting`market_data)];
     spec:.qpipe.transform.eq_markout_outputs.job_spec;

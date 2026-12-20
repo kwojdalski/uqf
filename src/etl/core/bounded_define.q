@@ -201,6 +201,11 @@
     .qetl.io.for_cfg decl;
     .qetl.source.def .qetl.declared.require_symbol["define: ",string worker;`source;decl`source;"the name of a registered source"];
     .qetl.job.bounded.require_transform[worker;decl]; .qetl.twin.check_worker[worker;decl];
+    / A plain worker filling a plant table is held to its contract here, as a stream (stream_job.q) and a twin
+    / (twin.q) are: an HDB partition of another shape makes every select of the table fail.
+    if[$[`twin_of in key decl; null decl`twin_of; 1b] and (decl`dataset) in .qetl.plant.names[];
+        if[count p:.qetl.twin.contract_problems[decl`dataset;decl`transform];
+            '"define: ",string[worker]," writes plant table ",string[decl`dataset]," but its transform's output does not fit it: ",("; " sv p)," - fix the transform, or the table in src/etl/plant_tables.q"]];
     / Refuse two workers filling one dataset AND PARTITION (#60, #185).
     / .
     / This used to refuse on the dataset alone, because coverage had no
