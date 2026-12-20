@@ -39,6 +39,7 @@ from uqs.cli.common.shared import (
 )
 from uqs.cli.common.table_filter import match_row, terms
 from uqs.model import process_graph
+from uqs.model.dependencies import external
 from uqs.model.process_graph import Direction, Node
 from uqs.model.registry import PIPELINES
 from uqs.paths import UqsError
@@ -135,7 +136,8 @@ def describe(name: str, info: dict[str, dict[str, str]], status: dict[str, str])
 
 GraphJson = json_opt(
     '{"direction", "trees": [{process, status, tables, repeat, children: [...]}]} - '
-    "status null with --offline or when the stack cannot say"
+    "status null with --offline or when the stack cannot say; a source outside the "
+    "stack has `external` (its table) in place of `process`"
 )
 
 
@@ -143,7 +145,8 @@ def tree_records(trees: list[Node], status: dict[str, str]) -> list[dict]:
     """The trees as nested records: what each line of the drawing says."""
     return [
         {
-            "process": node.name,
+            # an external source is typed, not a process name (cliout#8)
+            **({"external": ext} if (ext := external(node.name)) else {"process": node.name}),
             "status": status.get(node.name),
             "tables": list(node.tables),
             "repeat": node.repeat,

@@ -11,7 +11,6 @@ command line.
 
 from __future__ import annotations
 
-import os
 from typing import Annotated, Any
 
 import typer
@@ -73,7 +72,8 @@ CheckJson = json_opt(
 
 
 def _runtime() -> str | None:
-    return os.environ.get(runtimes.RUNTIME_ENV) or None
+    """The --runtime given, never this machine's UQS_RUNTIME (runtimes#5)."""
+    return runtimes.given_flag
 
 
 @tunnel_app.command("plan", cls=ReadOnly)

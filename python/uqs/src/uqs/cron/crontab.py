@@ -9,15 +9,12 @@
     10 6 * * 1-5 cd /abs/repo && UQS_CRON_ENTRY=deals-daily /abs/uqs cron run deals-daily
     # <<< uqs cron <<<
 
-Read with `crontab -l` and written with `crontab -`; every line outside the
-block is written back exactly as read. cron has no trailing comments - all
-after the command is the command - so what traces a line back to uqs is on
-comment lines: the `uqs-cron:` annotation above each schedule line, in
-shell-quoted `key=value` words, names the entry, the schedules file, the
-checkout and a hash of the entry as installed. The command also carries
-`UQS_CRON_ENTRY=<name>`, set after the `cd` so that the uqs process - and
-whatever it starts - inherits it (an assignment before `cd` would reach only
-the `cd`). Paths are absolute: cron's PATH and working directory are minimal.
+Read with `crontab -l`, written with `crontab -`; every line outside the block is
+written back as read. cron has no trailing comments, so the `uqs-cron:` annotation
+above each schedule line (shell-quoted `key=value` words) names the entry, the
+schedules file, the checkout and a hash of the entry as installed. The command
+carries `UQS_CRON_ENTRY=<name>` and CARRIED, after the `cd` so the uqs process and
+what it starts inherit them. Paths are absolute: cron's environment is minimal.
 
 The block's own hash is of what was installed; a block whose lines no longer
 hash to it was edited by hand, and `install` refuses it rather than lose the
@@ -30,10 +27,8 @@ checkout is gone (moved, re-cloned or deleted): a line that `cd`s into a
 directory that is not there can never run, so `install` drops it and status
 reports it as `dead` (#3253).
 
-`crontab -l` then `crontab -` is not atomic, so `install` holds a per-user
-lock across the two and reads the crontab again just before writing: a
-change made in between - another install, or a `crontab -e` - is refused
-rather than written over (#3253).
+`crontab -l` then `crontab -` is not atomic, so `install` holds a per-user lock across
+the two and reads again before writing: a change in between is refused (#3253).
 
 `COMMAND` is the crontab program; the tests replace it, and must: this machine's
 real crontab holds lines that are not uqs's.
@@ -108,6 +103,12 @@ class Context:
     log_dir: Path
     host_tz: str | None
     now: datetime
+    #: CARRIED as set at install: cron runs a line with a bare environment (runtimes#11).
+    env: tuple[tuple[str, str], ...] = ()
+
+
+#: What located the entries and the stack, carried onto each line from `install`'s environment.
+CARRIED = ("UQS_DATA_ROOT", "UQS_ATTACH_DIR", "TORQHOME", "TORQAPPHOME", "QCMD", "QHOME")
 
 
 def entry_lines(e: Entry, ctx: Context) -> list[str]:
@@ -123,7 +124,10 @@ def entry_lines(e: Entry, ctx: Context) -> list[str]:
     }
     annotation = ANNOTATION + " ".join(f"{k}={shlex.quote(v)}" for k, v in tag.items())
     uqs = shlex.join([ctx.uqs] if isinstance(ctx.uqs, str) else ctx.uqs)
-    command = f"cd {shlex.quote(str(ctx.repo))} && {ENTRY_ENV}={e.name} {uqs} cron run {e.name}"
+    env = "".join(f"{k}={shlex.quote(v)} " for k, v in ctx.env)
+    command = (
+        f"cd {shlex.quote(str(ctx.repo))} && {ENTRY_ENV}={e.name} {env}{uqs} cron run {e.name}"
+    )
     # cron reads a bare % as a newline and `\%` as a %, and unescapes nothing else: a
     # backslash is left as it is, and one before a % cannot be written at all (#3253)
     if "\\%" in command:
@@ -261,6 +265,11 @@ def _findings(text: str, entries: dict[str, Entry], ctx: Context | None = None) 
                                    f"{a.entry}'s line fires on `{' '.join(a.line.split()[:5])}` "
                                    f"but this host's zone ({host or 'unknown'}) needs "
                                    f"`{wanted}`: `uqs cron install` writes it again"))  # fmt: skip
+            elif ctx is not None and a.line != entry_lines(e, ctx)[-1]:  # a carried variable
+                out.append(Finding("stale", a.entry, a.line,
+                                   f"{a.entry}'s line is not what install writes now - its "
+                                   "environment, uqs or checkout changed: `uqs cron install` "
+                                   "writes it again"))  # fmt: skip
         out += [
             Finding(
                 "dead",

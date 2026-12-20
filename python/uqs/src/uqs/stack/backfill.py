@@ -23,7 +23,9 @@ from pathlib import Path
 
 from uqs.generated import q_facts
 from uqs.model.registry import PIPELINES
-from uqs.paths import UqsError, UqsPaths
+from uqs.model.runtime_members import pipeline_procnames
+from uqs.paths import UqsError, UqsPaths, runtime_from_env
+from uqs.runtimes import RUNTIMES
 from uqs.stack import capabilities, rehearsal, runs, runtime
 from uqs.stack import no_lock as no_lock_run
 from uqs.stack.launcher import TORQ_SH_WORDS
@@ -78,19 +80,23 @@ def resolve_version(worker: str, version: str | None) -> str:
 
 
 def procname_for(worker: str) -> str:
-    """The process that runs `worker`, or a refusal naming the ones that exist."""
+    """The process that runs `worker`, or a refusal naming the ones this runtime runs."""
     workers = backfill_workers()
     by_proc = {proc: w for w, proc in workers.items()}
     if worker not in workers and worker in by_proc:  # ERRMSG3-9: a procname, not a worker
         raise UqsError(
             f"{worker} is a process, not a worker: it runs {by_proc[worker]} - name the worker"
         )
-    if worker not in workers:
+    # a runtime of a subset runs some of them (runtimes#6)
+    members = pipeline_procnames(RUNTIMES[runtime_from_env()])
+    here = {w: p for w, p in workers.items() if members is None or p in members}
+    if worker not in here:
+        where = "" if members is None else f" in the {runtime_from_env()} runtime"
         raise UqsError(
-            f"no backfill process runs worker {worker!r} - known workers: "
-            f"{', '.join(sorted(workers))}"
+            f"no backfill process{where} runs worker {worker!r} - known workers: "
+            f"{', '.join(sorted(here)) or 'none'}"
         )
-    return workers[worker]
+    return here[worker]
 
 
 def _refuse_outranked(flag: str, variable: str, value: str | None) -> None:

@@ -355,12 +355,10 @@ def set_process_config(
 def set_process_configs(
     paths: UqsPaths, procname: str, settings: list[tuple[str, str]], dry_run: bool = False
 ) -> None:
-    """Persist process.csv field overrides for *procname*, applied by every
-    later bootstrap() until changed again, keyed by its row's own procname
-    (override_files.row_key). All are checked - each against the state with
-    every one applied, so host=X port=P is judged as a whole - before any is
-    written, in one write to process_overrides.csv. With `dry_run`, none is.
-    """
+    """Persist process.csv field overrides for *procname*, applied by every later bootstrap()
+    until changed again, keyed by its row's own procname (override_files.row_key). All are
+    checked - each against the state with every one applied, so host=X port=P is judged as
+    a whole, in every runtime that applies it - before any is written. `dry_run`: none is."""
     # the rows being replaced are not checked: a refused row must not block its own repair
     with override_files.repairing((procname, field) for field, _ in settings):
         _set_process_configs(paths, procname, settings, dry_run)
@@ -378,14 +376,16 @@ def _set_process_configs(
         refuse_unsafe_override(procname, field, value)
     # Checked inside the lock (#3244): two sets of one port both passed before either wrote.
     with nullcontext() if dry_run else override_files.locked(paths.overrides_path.parent):
-        rows, env = effective_process_rows(paths), {**os.environ, **build_env(paths)}
-        final, key = dict(settings), override_files.row_key(_read_overrides(paths), procname)
-        after = [{**r, **final} if r["procname"] == procname else r for r in rows]
-        new = final.get("procname", procname)
-        for field, value in settings:  # a rename is judged against the names before it
-            override_files.refuse_pipeline_rename(key, field, value)  # by its row's own name
-            state, name = (rows, procname) if field == "procname" else (after, new)
-            override_files.refuse_clash(state, env, name, field, value)
+        final, new = dict(settings), dict(settings).get("procname", procname)
+        key = override_files.row_key(_read_overrides(paths), procname)
+        for each in override_files.applying(paths, procname, list_process_names):
+            rows, env = effective_process_rows(each), {**os.environ, **build_env(each)}
+            after = [{**r, **final} if r["procname"] == procname else r for r in rows]
+            other = "" if each is paths else each.runtime
+            for field, value in settings:  # a rename is judged against the names before it
+                override_files.refuse_pipeline_rename(key, field, value)  # its row's own name
+                state, name = (rows, procname) if field == "procname" else (after, new)
+                override_files.refuse_clash(state, env, name, field, value, other)
         if dry_run:
             return
         overrides = override_files.read_file(paths.overrides_path)

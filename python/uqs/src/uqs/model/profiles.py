@@ -62,6 +62,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterable
 
+from uqs import remedy
 from uqs.interpreter import PEACHQ, q_impl
 from uqs.model.dependencies import (
     external_producers,
@@ -332,7 +333,7 @@ def resolve(names: Iterable[str]) -> tuple[str, ...]:
             no_such(
                 "profile",
                 sorted(unknown),
-                f"`uqs profile list` names them ({', '.join(sorted(PROFILES))})",
+                f"{remedy.command('profile list')} names them ({', '.join(sorted(PROFILES))})",
             )  # fmt: skip
         )
     leaves = [leaf for name in wanted for leaf in PROFILES[name]]
