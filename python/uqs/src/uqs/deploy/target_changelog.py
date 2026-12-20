@@ -18,7 +18,6 @@ import getpass
 import hashlib
 import io
 import json
-import os
 import socket
 import tomllib
 from datetime import UTC, datetime
@@ -70,21 +69,7 @@ def read_log(root: Path) -> list[dict]:
 
 
 def append(root: Path, entries: list[dict]) -> None:
-    path = log_path(root)
-    if path.is_file() and (data := path.read_bytes()) and not data.endswith(b"\n"):
-        # an earlier append was torn: end its line when it is whole, else drop the partial one
-        head, tail = data[: data.rfind(b"\n") + 1], data[data.rfind(b"\n") + 1 :]
-        try:
-            json.loads(tail)
-            head = data + b"\n"
-        except ValueError:
-            pass
-        path.write_bytes(head)
-    with open(path, "a") as handle:
-        for entry in entries:
-            handle.write(json.dumps(entry, sort_keys=True) + "\n")
-        handle.flush()
-        os.fsync(handle.fileno())
+    state.append_lines(log_path(root), [json.dumps(e, sort_keys=True) for e in entries])
 
 
 def _lines(text: str) -> list[str]:
@@ -157,8 +142,10 @@ def settle(root: Path, current: str) -> None:
     owed = _intended(root)
     if owed and owed[-1].get("hash") == digest(current):
         logged = read_log(root)
-        if not logged or logged[-1] != owed[-1]:
-            append(root, owed)
+        # a torn append may have logged a head of them already: log only the rest
+        done = next((k for k in range(len(owed), 0, -1) if logged[-k:] == owed[:k]), 0)
+        if done < len(owed):
+            append(root, owed[done:])
     finish(root)
 
 

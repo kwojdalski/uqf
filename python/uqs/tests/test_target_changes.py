@@ -780,3 +780,19 @@ def test_worktrees_sharing_a_symlinked_file_share_its_log_and_intent(tmp_path, m
     assert kinds == [e["kind"] for e in target_changelog.read_log(tmp_path / "B")]
     assert target_changelog.OUTSIDE not in kinds
     assert not list((tmp_path / "A").glob("*.log.jsonl"))
+
+
+def test_settle_logs_only_the_owed_entries_a_torn_append_did_not_log(declared):
+    """A change owing two entries whose append was torn after the first: settle logged both
+    again, so the outside entry was logged twice."""
+    target_changes.remove(ROOT, "prod", "uqs target remove prod")
+    old = declared.read_text()
+    new = old + "\n# a comment\n"
+    owed = [{"kind": "first", "n": 1}, {"kind": "second", "hash": target_changelog.digest(new)}]
+    target_changelog.begin(ROOT, owed)
+    declared.write_text(new)
+    whole = "".join(json.dumps(e, sort_keys=True) + "\n" for e in owed).encode()
+    with open(target_changelog.log_path(ROOT), "ab") as f:
+        f.write(whole[:-10])
+    target_changelog.settle(ROOT, new)
+    assert [e["kind"] for e in _log(declared)][1:] == ["first", "second"]
