@@ -206,6 +206,12 @@ def test_a_name_that_is_not_a_source_is_refused_before_q_runs():
         _run(["x;exit 0"], lambda *a, **k: pytest.fail("q must not run"))
 
 
+def test_a_timeout_of_zero_is_refused_before_q_runs():
+    """`--timeout 0` was taken, and failed every source "not checked" unrun (health #11)."""
+    with pytest.raises(UqsError, match="timeout must be longer than zero"):
+        _run(["hdb_transfer"], lambda *a, **k: pytest.fail("q ran"), timeout=0)
+
+
 def test_a_real_source_is_checked_end_to_end(tmp_path, monkeypatch):
     """q writes an HDB with one recent trade; the `local` source reads it."""
     monkeypatch.undo()
