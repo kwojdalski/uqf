@@ -253,7 +253,10 @@ def _in_release(r: Remote, then: str) -> str:
     # alone, so a `--json` document is all stdout carries (cliout#3).
     # shortcut: sudo closes fd 3, so a remote_user's profile banner still reaches
     # stdout; upgrade if a server prints one there.
-    return f"bash -lc {shlex.quote('exec 1>&3 3>&-; ' + inner)} 3>&1 1>&2"
+    # Only bash parses the redirections: the account's own login shell may be csh,
+    # which reads `3>&1` as an ambiguous redirect (review of cliout#3).
+    swap = shlex.quote('exec 3>&1 1>&2; exec bash -lc "$1"')
+    return f"bash -c {swap} _ {shlex.quote('exec 1>&3 3>&-; ' + inner)}"
 
 
 def ssh_argv(r: Remote, args: Sequence[str], tty: bool, command: str | None = None) -> list[str]:

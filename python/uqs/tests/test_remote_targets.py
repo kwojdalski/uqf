@@ -223,6 +223,23 @@ def test_a_login_profile_s_banner_never_reaches_stdout(server, monkeypatch, tmp_
     assert "Last login: banner" in done.stderr
 
 
+@pytest.mark.parametrize("shell", ["sh", "bash", "zsh", "tcsh", "csh"])
+def test_any_login_shell_runs_the_remote_command(server, monkeypatch, tmp_path, shell):
+    """Review of cliout#3: `bash -lc ... 3>&1 1>&2` was parsed by the account's own login
+    shell, and csh refuses it ("Ambiguous output redirect"); only bash parses it now."""
+    import shutil
+
+    if shutil.which(shell) is None:
+        pytest.skip(f"no {shell} here")
+    (tmp_path / ".bash_profile").write_text('echo "Last login: banner"\n')
+    monkeypatch.setenv("HOME", str(tmp_path))
+    remote = control.remote_command(control.remote_for("uat", Path(".")), ["it's", "a b"])
+    done = subprocess.run([shell, "-c", remote], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.splitlines() == ["release=r7 cwd=r7", "[it's]", "[a b]"]
+    assert "Last login: banner" in done.stderr
+
+
 @pytest.mark.parametrize(
     ("args", "sent"),
     [
