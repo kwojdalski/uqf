@@ -108,6 +108,12 @@ class Context:
     log_dir: Path
     host_tz: str | None
     now: datetime
+    #: CARRIED as set at install: cron runs a line with a bare environment (runtimes#11).
+    env: tuple[tuple[str, str], ...] = ()
+
+
+#: What located the entries and the stack, carried onto each line from `install`'s environment.
+CARRIED = ("UQS_DATA_ROOT", "UQS_ATTACH_DIR", "TORQHOME", "TORQAPPHOME", "QCMD", "QHOME")
 
 
 def entry_lines(e: Entry, ctx: Context) -> list[str]:
@@ -123,7 +129,10 @@ def entry_lines(e: Entry, ctx: Context) -> list[str]:
     }
     annotation = ANNOTATION + " ".join(f"{k}={shlex.quote(v)}" for k, v in tag.items())
     uqs = shlex.join([ctx.uqs] if isinstance(ctx.uqs, str) else ctx.uqs)
-    command = f"cd {shlex.quote(str(ctx.repo))} && {ENTRY_ENV}={e.name} {uqs} cron run {e.name}"
+    env = "".join(f"{k}={shlex.quote(v)} " for k, v in ctx.env)
+    command = (
+        f"cd {shlex.quote(str(ctx.repo))} && {ENTRY_ENV}={e.name} {env}{uqs} cron run {e.name}"
+    )
     # cron reads a bare % as a newline and `\%` as a %, and unescapes nothing else: a
     # backslash is left as it is, and one before a % cannot be written at all (#3253)
     if "\\%" in command:

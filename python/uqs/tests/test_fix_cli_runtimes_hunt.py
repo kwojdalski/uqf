@@ -14,8 +14,10 @@ from uqs.runtimes import RUNTIME_ENV
 
 def _json(args: list[str], runtime: str, monkeypatch: pytest.MonkeyPatch) -> tuple[int, dict]:
     monkeypatch.setenv(RUNTIME_ENV, runtime)
-    monkeypatch.setattr("sys.argv", ["uqs", *args, "--json"])  # json_requested reads argv
-    done = CliRunner().invoke(app, [*args, "--json"])
+    cut = args.index("--") if "--" in args else len(args)  # after --, the saved command's
+    argv = [*args[:cut], "--json", *args[cut:]]
+    monkeypatch.setattr("sys.argv", ["uqs", *argv])  # json_requested reads argv
+    done = CliRunner().invoke(app, argv)
     return done.exit_code, json.loads(done.stdout)
 
 
@@ -68,3 +70,49 @@ def test_a_connector_is_held_to_the_runtime_s_plant():
     assert "kafka_message" not in (plant_tables(RUNTIMES["fx"]) or {"kafka_message"})
     assert "kafka_message" in feeds.unplanted(kafka, paths_for_root(repo_root(), "fx"))
     assert feeds.unplanted(kafka, paths_for_root(repo_root(), "uqf")) == []
+
+
+@pytest.fixture
+def data_root(tmp_path, monkeypatch):
+    """Cron entries and presets in the test's own directories."""
+    monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path / "data"))
+    monkeypatch.setenv("UQS_ATTACH_DIR", str(tmp_path / "data" / "attachments"))
+    return tmp_path
+
+
+def test_a_saved_command_s_own_runtime_is_recorded_and_listed(data_root, monkeypatch):
+    """runtimes#2, #10: `preset add -- --runtime fx ...` recorded uqf, and `cron list`
+    never showed an entry's runtime."""
+    _, doc = _json(["preset", "add", "p7", "--dry-run", "--", "--runtime", "fx", "status"],
+                   "uqf", monkeypatch)  # fmt: skip
+    assert doc["runtime"] == "fx"
+    add = ["cron", "add", "c9", "--cron", "0 1 * * *", "--", "--runtime", "fx"]
+    code, doc = _json([*add, "job", "run", "fx_feed", "--once"], "uqf", monkeypatch)
+    assert code == 0 and doc["runtime"] == "fx", doc
+    _, doc = _json(["cron", "list"], "uqf", monkeypatch)
+    assert [e["runtime"] for e in doc["entries"]] == ["fx"]
+
+
+def test_a_gate_refusal_inside_the_check_parse_is_said_once(data_root, monkeypatch):
+    """runtimes#3: the needs_pipelines gate refused, then parse_run refused again
+    ("does not parse: ") - two JSON documents on stdout."""
+    code, doc = _json(["preset", "add", "p8", "--dry-run", "--", "graph", "--offline"],
+                      "torq", monkeypatch)  # fmt: skip
+    assert code == 1 and "the torq runtime has none of this tree's pipelines" in doc["error"]
+
+
+def test_a_crontab_line_carries_what_located_its_entry():
+    """runtimes#11: cron runs a line with a bare environment, so an entry under
+    UQS_DATA_ROOT was never found."""
+    import shlex
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    from uqs.cron import crontab, entries
+
+    e = entries.entry("c1", "0 * * * *", "job run fx_feed --once")
+    env = (("UQS_DATA_ROOT", "/srv/my data"),)
+    ctx = crontab.Context(Path("/r"), "/r/uqs", Path("/d/cron.toml"), Path("/d"), "UTC",
+                          datetime(2026, 12, 1, tzinfo=UTC), env)  # fmt: skip
+    words = shlex.split(crontab.entry_lines(e, ctx)[-1].split(None, 5)[5])
+    assert words[3:6] == ["UQS_CRON_ENTRY=c1", "UQS_DATA_ROOT=/srv/my data", "/r/uqs"]
