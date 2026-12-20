@@ -357,6 +357,26 @@ def test_the_answer_cap_counts_the_bytes_printed_not_the_characters(root, monkey
     assert only["kind"] == "omitted" and only["diff"] is None
 
 
+def test_an_upload_whose_new_directory_another_refused_upload_removed_makes_it_again(
+    root, monkeypatch
+):
+    """A refused upload removes the directory it made while empty - which another
+    push's upload may have just opened, before its temp file was in it: that one
+    crashed FileNotFoundError (review of frontend2 #2)."""
+    real = remote_helper.sweep
+
+    def sweep(fd, now=None):
+        os.rmdir(root / "shared/config/new")  # the other upload's refusal, meanwhile
+        monkeypatch.setattr(remote_helper, "sweep", real)
+        return real(fd, now)
+
+    (root / "shared/config/new").mkdir()
+    monkeypatch.setattr(remote_helper, "sweep", sweep)
+    answer = _put(root, _open(root), "shared/config/new/b.csv", b"bee")
+    assert answer["ok"], answer
+    assert (root / "shared/config/new/b.csv").read_bytes() == b"bee"
+
+
 # ------------------------------------------------------------ restore
 
 

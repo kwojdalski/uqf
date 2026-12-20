@@ -653,6 +653,12 @@ def _publish_step(fd, tmp, name, existing, mode, overwrite, keep):
         _publish_new(fd, tmp, name)
 
 
+class _DirGone(FileNotFoundError):
+    """The destination directory was removed before publish made its temp file
+    there: a concurrent refused upload undid the directory it had made. Nothing
+    was read from the stream, so the caller may make the directory again."""
+
+
 def publish(fd, name, stream, size, digest, overwrite, *, mode=None, keep=None, lock=None):
     """Write `name` in directory `fd` from `stream`: a temp file, then one
     atomic step. Returns (replaced, mode). `mode` sets the permission bits
@@ -667,6 +673,8 @@ def publish(fd, name, stream, size, digest, overwrite, *, mode=None, keep=None, 
              | getattr(os, "O_CLOEXEC", 0))  # fmt: skip
     try:
         tfd = os.open(tmp, flags, 0o600, dir_fd=fd)
+    except FileNotFoundError:
+        raise _DirGone(tmp) from None
     except PermissionError:
         raise Refusal("denied", "the destination directory cannot be written") from None
     published = False
@@ -775,9 +783,22 @@ def upload(request, stream):
                 swept = sweep(fd)
                 previous = _held_signals(_interrupted)
                 keep = _keeper(pfd, manifest, entry, parts[len(UPLOAD_ROOT) :])
+
+                def send(fd):
+                    return publish(fd, parts[-1], stream, size, digest, overwrite,
+                                   keep=keep, lock=lambda: _WriteLock(root))  # fmt: skip
+
                 try:
-                    replaced, mode = publish(fd, parts[-1], stream, size, digest, overwrite,
-                                             keep=keep, lock=lambda: _WriteLock(root))  # fmt: skip
+                    try:
+                        replaced, mode = send(fd)
+                    except _DirGone:
+                        # another push's refused upload removed it, empty, before our
+                        # temp file was in it: make it again, once
+                        os.close(fd)
+                        fd = -1
+                        fd, again = make_dirs(root, parts[:-1])
+                        entry["created_dirs"] = created = created + again
+                        replaced, mode = send(fd)
                 except Refusal as exc:
                     _forget(pfd, manifest, entry, parts[len(UPLOAD_ROOT) :], exc.error)
                     with _WriteLock(root):  # nothing published: undo the directories too
@@ -787,7 +808,8 @@ def upload(request, stream):
                 _write_manifest(pfd, manifest)
             finally:
                 _restore_signals(previous)
-                os.close(fd)
+                if fd >= 0:
+                    os.close(fd)
     finally:
         os.close(pfd)
     return {
