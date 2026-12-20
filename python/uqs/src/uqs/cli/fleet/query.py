@@ -111,6 +111,11 @@ def _show_q(text: str) -> None:
         typer.echo(text, nl=not text.endswith("\n"))
 
 
+def _show_kola(value: object) -> None:
+    """Print a kola-rendered answer as sent: a string result is not Rich markup."""
+    console.print(value, markup=False, highlight=False)
+
+
 def _gateway_session(
     host: str,
     port: int,
@@ -141,7 +146,7 @@ def _gateway_session(
             port,
             user,
             passwd,
-            show=_show_q if render == stack_render.Q else console.print,
+            show=_show_q if render == stack_render.Q else _show_kola,
             fail=lambda msg: console.print(msg, markup=False, style="red"),
             servers=servers,
             render=stack_render.console_size if render == stack_render.Q else None,

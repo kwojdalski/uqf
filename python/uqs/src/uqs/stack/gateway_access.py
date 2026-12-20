@@ -183,12 +183,19 @@ def table_properties_lines(paths: UqsPaths) -> list[str]:
     return lines[:1] + kept + [derived_row(t) for t in unlisted]
 
 
+def _write_private(path: Path, lines: list[str]) -> None:
+    """An access list, readable by this account alone: it holds every login's
+    password. An existing file is narrowed first, since write_atomic keeps the
+    old file's mode."""
+    target = state.real(path)
+    if target.exists():
+        target.chmod(0o600)
+    state.write_atomic(target, "\n".join(lines) + "\n", mode=0o600)
+
+
 def write(paths: UqsPaths) -> None:
     """Both files, into the runtime's data directory."""
-    state.write_atomic(
-        paths.generated_gateway_access, "\n".join(gateway_access_lines(paths)) + "\n"
-    )
-    subscribers = paths.torqdata / "subscriber_accesslist.txt"
-    state.write_atomic(subscribers, "\n".join(subscriber_access_lines(paths)) + "\n")
+    _write_private(paths.generated_gateway_access, gateway_access_lines(paths))
+    _write_private(paths.torqdata / "subscriber_accesslist.txt", subscriber_access_lines(paths))
     if lines := table_properties_lines(paths):
         state.write_atomic(paths.torqdata / TABLE_PROPERTIES.name, "\n".join(lines) + "\n")

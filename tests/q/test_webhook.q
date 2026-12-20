@@ -111,6 +111,17 @@
     d:first system "dirname ",.qt.qetl.webhook.dir_of .qt.qetl.webhook.seen;
     .qunit.assertTrue[()~key hsym `$d;"and the private directory removed all the same"]};
 
+/ An endpoint answering with a huge body was read whole into the heap: what curl wrote is
+/ read back no further than max_response_bytes, and a delivered 2xx with a big body is a success.
+.qt.qetl.webhook.test_a_response_is_bounded:{[t]
+    c:.qetl.webhook.curl_config["http://h/t";"";"/d/body";"/d/out";1000];
+    .qunit.assertFalse[any c like\:"max-filesize*";"curl is not stopped part way: the post has already gone"];
+    ok:"HTTP/1.1 200 OK\r\n\r\n",(2*.qetl.webhook.max_response_bytes)#"x";
+    .qunit.assertEquals[10#.qt.qetl.webhook.exchange_with[0;ok;"http://hook.invalid/t"];"HTTP/1.1 2";"a big 2xx is read, status first"];
+    big:"HTTP/1.1 500 Internal Server Error\r\n\r\n",(2*.qetl.webhook.max_response_bytes)#"x";
+    r:.qt.qetl.webhook.exchange_with[0;big;"http://hook.invalid/t"];
+    .qunit.assertEquals[count r;.qetl.webhook.max_response_bytes;"what curl wrote is read back no further than the bound"]};
+
 .qt.qetl.webhook.test_the_child_process_seam_runs_a_command:{[t]
     .qunit.assertEquals[.qetl.webhook.run "echo 0";enlist enlist "0";"its output lines, as curl's exit status is read"]};
 
@@ -141,7 +152,7 @@
     .qunit.assertEquals[f "https://hook.invalid";("https://";"";"hook.invalid";enlist "/");"no credentials, and no path is the root"];
     .qunit.assertEquals[f "http://bot:p%40ss@h/t?x=1#frag";("http://";"bot:p%40ss";enlist "h";"/t?x=1#frag");"the query and fragment stay on the path, as written"];
     .qunit.assertEquals[f "http://a@b@h:1/x@y";("http://";enlist "a";"b@h:1";"/x@y");"the credentials end at the first @, as .Q.hap's do"];
-    .qunit.assertThrows[f;"hook.invalid/a";"webhook: hook.invalid/a has no scheme*";"a URL with no scheme"];
+    .qunit.assertThrows[f;"hook.invalid/a";"webhook: the URL has no scheme - write http:// or https://";"a URL with no scheme, not quoted: it may be a credential"];
     .qunit.assertTrue[not (string .qetl.webhook.exchange) like "*.Q.hap*";"and the exchange no longer calls .Q.hap"]};
 
 / #3404 COREA3-6: a query with no path ends the authority, as a "/" does; .Q.hap put it in the host and lost it.

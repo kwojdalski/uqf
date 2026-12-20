@@ -233,6 +233,8 @@ if [ ! -e /opt/uqf/shared/config/scripts/torqconfig/sources.csv ] && [ ! -e scri
 if [ -f /opt/uqf/shared/config/scripts/torqconfig/sources.csv ]; then mkdir -p scripts/torqconfig; ln -sfn /opt/uqf/shared/config/scripts/torqconfig/sources.csv scripts/torqconfig/sources.csv; fi
 if [ ! -e /opt/uqf/shared/config/python/uqs/process_overrides.csv ] && [ ! -e python/uqs/process_overrides.csv ] && [ -f /opt/uqf/current/python/uqs/process_overrides.csv ]; then mkdir -p /opt/uqf/shared/config/python/uqs && cp -p /opt/uqf/current/python/uqs/process_overrides.csv /opt/uqf/shared/config/python/uqs/process_overrides.csv; fi
 if [ -f /opt/uqf/shared/config/python/uqs/process_overrides.csv ]; then mkdir -p python/uqs; ln -sfn /opt/uqf/shared/config/python/uqs/process_overrides.csv python/uqs/process_overrides.csv; fi
+if [ ! -e /opt/uqf/shared/config/scripts/torqconfig/permissions/subscriber_users.csv ] && [ ! -e scripts/torqconfig/permissions/subscriber_users.csv ] && [ -f /opt/uqf/current/scripts/torqconfig/permissions/subscriber_users.csv ]; then mkdir -p /opt/uqf/shared/config/scripts/torqconfig/permissions && cp -p /opt/uqf/current/scripts/torqconfig/permissions/subscriber_users.csv /opt/uqf/shared/config/scripts/torqconfig/permissions/subscriber_users.csv; fi
+if [ -f /opt/uqf/shared/config/scripts/torqconfig/permissions/subscriber_users.csv ]; then mkdir -p scripts/torqconfig/permissions; ln -sfn /opt/uqf/shared/config/scripts/torqconfig/permissions/subscriber_users.csv scripts/torqconfig/permissions/subscriber_users.csv; fi
 export UV_OFFLINE=1
 uv venv --quiet --python 3.14 .venv
 uv pip install --quiet --offline --no-index --python .venv/bin/python --find-links .release/wheels --require-hashes -r .release/requirements.txt
