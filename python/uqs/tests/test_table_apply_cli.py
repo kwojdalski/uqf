@@ -368,3 +368,44 @@ def test_holder_stats_use_each_process_own_free_memory(monkeypatch):
     assert set(got) == {"rdb1", "wdb1", "sctp1", "job1"}  # hdb1 holds nothing
     assert got["rdb1"]["free"] == 200  # its -w limit less what it uses
     assert got["wdb1"]["free"] == 1000 - 400  # the machine less every process's use
+
+
+def _plant_answering(monkeypatch, sent, notices):
+    from uqs.stack.live_schema_plant import IpcPlant
+
+    plant = IpcPlant.__new__(IpcPlant)
+    plant.ports = {"stp1": "1"}
+    asked: list[str] = []
+
+    def ask(proc, expr, timeout=60):
+        asked.append(expr)
+        return sent if "add_column_declared" in expr else notices
+
+    monkeypatch.setattr(plant, "_ask", ask)
+    return plant, asked
+
+
+def test_the_wait_ends_when_every_capable_subscriber_has_acked_and_plain_ones_are_not_awaited(
+    monkeypatch,
+):
+    sent = [
+        {"handle": 7, "who": "rdb1", "capable": True, "outcome": "sent"},
+        {"handle": 8, "who": "metrics1", "capable": False, "outcome": "plain: old shape kept"},
+    ]
+    notices = [
+        {"handle": 7, "who": "rdb1", "state": "acked", "detail": ""},
+        {"handle": 8, "who": "metrics1", "state": "sent", "detail": ""},  # never answers
+    ]
+    plant, asked = _plant_answering(monkeypatch, sent, notices)
+    monkeypatch.setattr("time.sleep", lambda s: pytest.fail("waited for an answer nobody owes"))
+    out = plant.add_column("quote", ["venue"], "s", ["time", "venue"])
+    assert [o["outcome"] for o in out] == ["applied", "plain: old shape kept"]
+    assert "version=max version" in asked[-1], "this change's notices only"
+
+
+def test_a_capable_subscriber_that_does_not_ack_is_named_with_the_wait(monkeypatch):
+    sent = [{"handle": 7, "who": "job1", "capable": True, "outcome": "sent"}]
+    notices = [{"handle": 7, "who": "job1", "state": "sent", "detail": ""}]
+    plant, _ = _plant_answering(monkeypatch, sent, notices)
+    out = plant.add_column("quote", ["venue"], "s", ["time", "venue"], wait_s=0.3)
+    assert out[0]["who"] == "job1" and out[0]["outcome"] == "no answer within 0.3s"

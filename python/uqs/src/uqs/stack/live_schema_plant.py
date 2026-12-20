@@ -119,18 +119,25 @@ class IpcPlant:
 
         THE call emitted: `add_column_declared[t;names;types;declared;deadline]` - the plant
         refuses to start after `deadline` (a UTC timestamp, `0Np` for none). Each outcome is
-        "applied", "FAILED: <why>", "no answer" (unanswered after `wait_s`) or "plain".
+        "applied", "FAILED: <why>", "no answer within Ns" (a capable subscriber that did not ack in
+        `wait_s`; the wait ends as soon as every capable one has answered) or "plain" (not awaited).
         """
         expr = (
             f".j.j .qtorq.schema.add_column_declared[`{table};{symbols(names)};"
             f'"{types}";{symbols(declared)};{q_timestamp(deadline)}]'
         )
         sent = self._ask(PLANT, expr, timeout=300)
-        notices = f"select handle,who,state,detail from .qtorq.schema.notices where table=`{table}"
+        # this change's notices only (the latest version), and only the capable subscribers are
+        # awaited: a plain one is sent nothing and answers nothing
+        notices = (
+            "select handle,who,state,detail from .qtorq.schema.notices "
+            f"where table=`{table}, version=max version"
+        )
+        awaited = {s["handle"] for s in sent if s.get("capable")}
         stop = time.monotonic() + wait_s
         while True:
             rows = self._ask(PLANT, f".j.j {notices}")
-            pending = [r for r in rows if r["state"] == "sent"]
+            pending = [r for r in rows if r["handle"] in awaited and r["state"] == "sent"]
             if not pending or time.monotonic() >= stop:
                 break
             time.sleep(0.2)
@@ -138,11 +145,11 @@ class IpcPlant:
         out = []
         for s in sent:
             r = by_handle.get(s["handle"], {})
-            state = r.get("state", "plain")
+            state = r.get("state", "plain") if s["handle"] in awaited else "plain"
             s["outcome"] = {
                 "acked": "applied",
                 "failed": f"FAILED: {r.get('detail', '')}",
-                "sent": "no answer",
+                "sent": f"no answer within {wait_s:g}s",
             }.get(state, s["outcome"])
             out.append(s)
         return out
