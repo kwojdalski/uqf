@@ -50,7 +50,7 @@ def nanoseconds(value: str) -> int:
     return int(whole.timestamp()) * 10**9 + int((digits + "0" * 9)[:9])
 
 
-def uncovered(clipped_to: str, range_to: str, updated_at: str) -> bool:
+def uncovered(clipped_to: str, range_to: str, updated_at: str, error: str = "") -> bool:
     """Did a success, clipped at `clipped_to` ("" for none), leave the end of its range
     uncovered? Not when the clip is the live edge: the start of the stack's day (its calendar's,
     not UTC's) within a day of range_to, for a run that ended within a day of it - the source is
@@ -62,6 +62,9 @@ def uncovered(clipped_to: str, range_to: str, updated_at: str) -> bool:
     edge, end = nanoseconds(clipped_to), nanoseconds(range_to)
     if edge >= end:
         return False
+    # a max_duration stop (its why leads the error) is mid-range, never the live edge
+    if error.startswith("max_duration "):
+        return True
     ran = nanoseconds(updated_at) - edge
     return not (end - edge <= _DAY and 0 <= ran < _DAY + _HOUR)
 
@@ -76,7 +79,7 @@ def uncovered_tail(status: WorkerStatus) -> bool:
     (#3317). A file without one is judged by its state alone.
     """
     return status.state in _SUCCESS_STATES and uncovered(
-        status.clipped_to or "", status.range_to, status.updated_at
+        status.clipped_to or "", status.range_to, status.updated_at, status.error or ""
     )
 
 

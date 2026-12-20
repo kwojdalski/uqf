@@ -140,6 +140,29 @@ def test_a_held_table_without_a_subscription_is_answered_subscribed(q_binary, tm
     assert "L" in subtables
 
 
+def test_a_held_table_is_subscribed_without_replaying_the_log_onto_its_rows(q_binary, tmp_path):
+    """TorQ's replay never clears the table, so replaying the day's log into a table that already
+    holds rows (re-attaching after a detach) would hold each logged row twice."""
+    body = (
+        f"{LEDGER};`L insert (.z.p;`AAA;1.5);was:.sub.subscribe;"
+        ".sub.subscribe:{[t;s;c;r;h] `seen set (c;r);was[t;s;c;r;h]};"
+        f"out attach {req()};out seen;"
+    )
+    _, seen = run_q(q_binary, tmp_path, body)
+    assert seen == [False, False], "no schema set and no replay for a table already held"
+
+
+def test_an_empty_held_table_is_replayed(q_binary, tmp_path):
+    """An empty table (left by a dropped subscription) lacks the earlier rows: replay it."""
+    body = (
+        f"{LEDGER};was:.sub.subscribe;"
+        ".sub.subscribe:{[t;s;c;r;h] `seen set (c;r);was[t;s;c;r;h]};"
+        f"out attach {req()};out seen;"
+    )
+    _, seen = run_q(q_binary, tmp_path, body)
+    assert seen == [False, True], "no schema set, but the empty table is replayed"
+
+
 def test_unsubscribing_takes_back_exactly_the_subscription_attach_added(q_binary, tmp_path):
     """#1459: after attach answered `subscribed`, consumer_unsubscribe for stp1
     leaves the table, its rows, stp2's inactive L row and every other row as
