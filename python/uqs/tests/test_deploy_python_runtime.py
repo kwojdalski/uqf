@@ -425,6 +425,31 @@ def test_a_push_with_no_python_runtime_uses_the_one_the_release_carries(tmp_path
     assert remote.puts[0].endswith(f"/{rt.path.name}")
 
 
+def test_two_extractions_of_one_release_at_once_both_succeed(tmp_path):
+    """Two pushes of one release wrote one fixed `.partial`: the first renamed it away and
+    the second's checksum died on FileNotFoundError."""
+    import threading
+
+    from uqs.deploy.artifact import read_artifact
+
+    pkg = carrying(tmp_path / "release", runtime(tmp_path))
+    manifest = read_artifact(pkg).manifest
+    for trial in range(5):
+        out: list[str] = []
+
+        def go(where=tmp_path / f"cache{trial}", out=out):
+            try:
+                python_runtime.from_release(pkg, manifest, where)
+                out.append("ok")
+            except Exception as exc:  # noqa: BLE001 - the failure is what is counted
+                out.append(repr(exc))
+
+        threads = [threading.Thread(target=go) for _ in range(2)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        assert out == ["ok", "ok"], out
+
+
 def test_the_dry_run_names_the_release_that_carries_it(tmp_path, cache):
     rt = runtime(tmp_path)
     pkg = carrying(tmp_path / "release", rt)
