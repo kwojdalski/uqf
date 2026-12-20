@@ -315,6 +315,7 @@ def apply_live(app: Any, settings: Settings) -> None:
         level: activity.Bound(days, rows)
         for level, (days, rows) in settings.activity_bounds().items()
     }
+    history.prune()  # a lowered retention removes what it no longer keeps now
 
 
 def install(app: FastAPI) -> None:
