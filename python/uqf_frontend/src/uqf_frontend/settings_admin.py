@@ -111,7 +111,7 @@ class RuntimeStore:
 
     @property
     def editable(self) -> bool:
-        return self.path is not None
+        return access.writable(self.path)
 
     def apply(self, settings: Settings) -> Settings:
         """*settings* with the file's values over them, checked as Settings
@@ -229,11 +229,17 @@ def get_settings(request: Request) -> SettingsResponse:
     )
 
 
+def _unwritable(path: Path) -> str:
+    return f"{path} cannot be written by this server - change it where it is managed"
+
+
 def put_access(req: AccessChangeRequest, request: Request) -> SettingsChangeResponse:
     """Replace the access policy - see the module docstring for every check."""
     settings = _settings(request)
     _require_writes(settings)
     store: access.PolicyStore = request.app.state.access
+    if store.path is not None and not store.editable:
+        raise SettingsConflict(_unwritable(store.path))
     if not store.editable:
         raise SettingsConflict(
             "the packaged default policy is in force and cannot be changed - set "
@@ -282,6 +288,8 @@ def put_runtime(req: RuntimeChangeRequest, request: Request) -> SettingsChangeRe
     settings = _settings(request)
     _require_writes(settings)
     runtime: RuntimeStore = request.app.state.runtime
+    if runtime.path is not None and not runtime.editable:
+        raise SettingsConflict(_unwritable(runtime.path))
     if not runtime.editable:
         raise SettingsConflict(
             "runtime settings changed here would be lost at the next start - set "

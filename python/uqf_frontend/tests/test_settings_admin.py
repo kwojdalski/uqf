@@ -520,3 +520,26 @@ def test_a_copy_of_the_shipped_policy_template_is_savable_and_keeps_its_comments
     assert resp.status_code == 200, resp.text
     written = (tmp_path / "policy.csv").read_text()
     assert written.startswith(template.split("p, *")[0]) and "bob" in written
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes a read-only directory")
+def test_a_file_the_server_cannot_write_is_not_editable_and_is_refused(tmp_path):
+    """A config-managed read-only file was reported editable, and the PUT died in
+    write_atomically: 500, audited unknown, though nothing was written."""
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    s = _settings(managed, activity_db=tmp_path / "activity.sqlite3")
+    managed.chmod(0o555)
+    try:
+        c = _client(s)
+        seen = _current(c)
+        assert (seen["access_editable"], seen["runtime_editable"]) == (False, False)
+        resp = _put_access(c, seen["access"])
+        assert resp.status_code == 409, resp.text
+        assert "cannot be written by this server" in resp.json()["detail"]
+        runtime = {"version": seen["runtime_version"], "settings": seen["runtime"]}
+        assert c.put("/settings/runtime", json=runtime, headers=_as("alice")).status_code == 409
+    finally:
+        managed.chmod(0o755)
+    outcomes = {r["action"]: r["outcome"] for r in _audit(tmp_path / "activity.sqlite3")}
+    assert outcomes["settings.access"] == outcomes["settings.runtime"] == "refused"

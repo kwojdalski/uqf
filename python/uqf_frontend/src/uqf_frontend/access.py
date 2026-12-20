@@ -486,7 +486,7 @@ class PolicyStore:
     @property
     def editable(self) -> bool:
         """Can the policy be changed from the frontend?"""
-        return self.path is not None
+        return writable(self.path)
 
     @staticmethod
     def _stamp(path: Path) -> tuple[int, int]:
@@ -587,6 +587,17 @@ class PolicyStore:
             self._loaded = Loaded(after, enforcer(after), self._stamp(self.path))
             self.last_error = None
         return before, after
+
+
+def writable(path: Path | None) -> bool:
+    """Can `write_atomically` replace `path`: a file configured, and its real
+    directory (or the nearest one that exists, to be created under) takes a new file."""
+    if path is None:
+        return False
+    parent = Path(os.path.realpath(path)).parent
+    while not parent.exists():
+        parent = parent.parent
+    return os.access(parent, os.W_OK)
 
 
 def write_atomically(path: Path, text: str) -> None:
