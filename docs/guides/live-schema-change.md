@@ -22,6 +22,17 @@ environment (see [the environment reference](../reference/environment.md)).
 Without it the plant does not define the change function at all, so nothing -
 the CLI, the MCP server, a stray IPC call - can make a change.
 
+## Who may call it
+
+The plant's change function accepts only `admin` and the logins in
+`UQF_LIVE_SCHEMA_USERS`, and never a subscriber's handle. But every uqf job and
+publisher also logs in to stp1 as the shared `admin`, so with the defaults any
+of them passes that check. To make the apply the only caller, give the CLI a
+login of its own: list it in `UQF_LIVE_SCHEMA_USERS` on the plant (and in stp1's
+password file) and export `UQF_LIVE_SCHEMA_CREDENTIAL=user:password` where you
+run `uqs table apply`. The CLI then logs in to stp1 as that user; the plant must
+also stop allowing `admin` for this to close the gap.
+
 ## What the plan shows
 
 The table and the columns it would add, every subscriber of the table and
@@ -122,7 +133,8 @@ their own change process.
 ## What an apply does, in order
 
 1. Regenerates `plant_schema.json` and the plant's `database.q` (every `uqs`
-   command that reads the plant metadata refuses until this is done).
+   command that reads the plant metadata refuses until this is done). Only for
+   this machine's stack: an attached stack's declaration is theirs.
 2. Under the HDB's write lock, writes the column into every earlier partition of
    the table, and asks each hdb to reload. Without this, the first end of day
    makes every older date of the table unreadable.
@@ -136,7 +148,10 @@ their own change process.
    table, and tells every subscriber that takes a notice. The plant is last, so
    a failure before it leaves the plant as it was.
 
-Every subscriber's outcome is printed: applied, FAILED with the error, or plain.
+Every subscriber's outcome is printed: applied, FAILED with the error, "no
+answer within 10s" (a subscriber that takes the notice but did not ack), or
+plain. The wait ends as soon as every subscriber that takes the notice has
+answered; a plain one is sent nothing and not awaited.
 
 ## What happens to everyone else
 
@@ -145,8 +160,9 @@ Every subscriber's outcome is printed: applied, FAILED with the error, or plain.
   first wider batch it receives.
 - **A plain subscriber** (anything without our overlay, and every outside
   subscriber of sctp1) keeps receiving the **old shape**: never wrong columns.
-  If it restarts mid-day and replays the log it will stop on the `uqf_schema`
-  marker until it is restarted with the new code.
+  If it restarts mid-day and replays the log it reads past the `uqf_schema`
+  marker (the stack's `default.q` makes it a no-op) and then stops on the first
+  row wider than its table, until it is restarted with the new code.
 - **A publisher still sending the old shape** (a job not restarted, a decoder,
   an external recorder) is padded by the plant with typed nulls, and counted;
   any other width is refused as before. Restart the publishers when convenient.

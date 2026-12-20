@@ -10,7 +10,7 @@ is decided here that the plant can decide: the plant answers `check` (keyed, Kaf
 numbers
 that must stay last, declaration order, a type clash); this module adds what only the orchestrator
 can
-see - the switch, `--target`, the WDB's disk, the memory of the processes that hold
+see - the switch, `--target`, the memory of the processes that hold
 the table,
 the plant's day roll - and the order of the work.
 
