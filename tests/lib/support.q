@@ -523,18 +523,21 @@
 // fixed ranges TorQ stacks use, so a busy machine never hands out a taken one
 // the way a random draw from 5010+ did. One that answers anyway - something
 // took it in between - is skipped rather than tested as the child, and a
-// taken port never fails the caller: only ten in a row does. The caller's own
+// taken port never fails the caller: only fifty in a row do (a port with a stale PeachQ socket /tmp/kx.<port>..<port>+7 counts as taken). The caller's own
 // listening port, if any, is restored.
 .qt.support.free_port:{[]
     own:system"p";
     answers:{not null @[{hclose h:hopen (`$":localhost:",string x;200); h};x;{0Ni}]};
+    / PeachQ listens on a unix socket /tmp/kx.<port> as well; one left by a process that died makes a later listen on that port or the next few
+    / fail with 'cannot listen', and nothing answers on it: a port with a socket file in p..p+7 is not free
+    stale:{[p] any not ()~/:key each hsym each `$"/tmp/kx.",/:string p+til 8};
     tries:0; port:0Ni;
-    while[(null port) and tries<10;
+    while[(null port) and tries<50;
         system"p 0W"; p:system"p"; system"p 0";
-        if[not answers p; port:p];
+        if[(not answers p) and not stale p; port:p];
         tries+:1];
     system"p ",string own;
-    if[null port; '"free_port: ten ports in a row already answered"];
+    if[null port; '"free_port: fifty ports in a row already answered or had a stale /tmp/kx.<port> socket"];
     port}
 
 // Start `script` in a child q listening on `port`, in the background; its pid.
@@ -559,6 +562,11 @@
         if[not null h; [ready:1b; hclose h]];
         if[not ready; [system"sleep 0.2"; n+:1]]];
     ready}
+
+// Remove the unix-socket file PeachQ leaves at /tmp/kx.<port> when a child on `port` is killed or exits without cleaning up: the next process
+// that is handed the port (or a neighbour) can then fail to listen or never hear a connect ('timeout ... no reply in time', #145).
+// Only the ports this run started are named: a socket of anyone else's live process is never touched.
+.qt.support.release_ports:{[ports] {@[system;"rm -f /tmp/kx.",string x;::]} each (),ports;}
 
 // Stop a child started by spawn_q: SIGTERM, and no error if it has gone.
 .qt.support.stop_pid:{[pid] @[{system"kill ",string x};pid;{[e] (::)}];}

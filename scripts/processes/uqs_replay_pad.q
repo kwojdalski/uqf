@@ -39,6 +39,7 @@
 .qtorq.replay.pad:{[t;x]
     if[(0h<>type x) or 0>type first x; :x];
     tv:value t;
+    if[99h=type tv; tv:0!tv];
     nm:cols tv;
     w:count x;
     if[w>=count nm; :x];
@@ -55,6 +56,8 @@
 / @return the table with the columns added (those it already has are left alone)
 / @throws error when a column already there has another type
 .qtorq.replay.widen:{[tv;nm;ty]
+    / a keyed table (a subscriber may hold one and upsert into it): the new columns are VALUE columns, added at the end; the keys stay as they are
+    if[99h=type tv; :(cols key tv) xkey .qtorq.replay.widen[0!tv;nm;ty]];
     cur:exec c!t from meta tv;
     {[cur;tv;c;y]
         if[c in key cur;
@@ -75,7 +78,7 @@
 / @return the table's column names after
 / @throws error when a column already there has another type
 .qtorq.replay.marker:{[t;nm;ty]
-    if[not 98h=@[{type value x};t;0h]; :()];
+    if[not (@[{type value x};t;0h]) in 98 99h; :()];
     t set .qtorq.replay.widen[value t;nm;ty];
     cols value t}
 

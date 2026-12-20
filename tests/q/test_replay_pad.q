@@ -219,3 +219,19 @@
     r:.qt.qtorq.replay_pad.g;
     .qunit.assertEquals[(r`venue;r`note);(3#`;3#enlist "");"typed nulls on every row"];
     .qunit.assertEquals[(exec a from meta r) 1;`g;"the sym column's attribute is kept"]};
+
+/ --- keyed tables held by a subscriber (#3672): the new columns are value columns, the keys stay --------------------------------------------
+
+.qt.qtorq.replay_pad.test_the_marker_widens_a_keyed_table_in_its_value_part_and_an_upsert_then_fits:{[t]
+    `.qt.qtorq.replay_pad.kt set 2!flip `time`sym`px!(2#2026.11.06D10:00:00;`a`b;1 2f);
+    .qtorq.replay.marker[`.qt.qtorq.replay_pad.kt;enlist `venue;enlist "s"];
+    r:.qt.qtorq.replay_pad.kt;
+    .qunit.assertEquals[(cols key r;cols value r);(`time`sym;`px`venue);"the keys are untouched and the column is a value column"];
+    .qunit.assertEquals[(0!r)`venue;2#`;"with nulls for the rows already held"];
+    `.qt.qtorq.replay_pad.kt upsert flip `time`sym`px`venue!(enlist 2026.11.06D10:00:00;enlist `a;enlist 9f;enlist `v);
+    .qunit.assertEquals[((0!.qt.qtorq.replay_pad.kt)`px;(0!.qt.qtorq.replay_pad.kt)`venue);(9 2f;`v`);"an upsert of a wider batch updates the row and keeps the other"]};
+
+.qt.qtorq.replay_pad.test_a_short_message_pads_into_a_keyed_table:{[t]
+    `.qt.qtorq.replay_pad.kt2 set 2!flip `time`sym`px`venue!(`timestamp$();`symbol$();`float$();`symbol$());
+    x:.qtorq.replay.pad[`.qt.qtorq.replay_pad.kt2;(enlist 2026.11.06D10:00:00;enlist `a;enlist 1f)];
+    .qunit.assertEquals[last x;enlist `;"the value part is padded with its typed null"]};

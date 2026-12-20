@@ -125,7 +125,7 @@ if[`closesub in key `.stpps;
         :"qtorq.schema: the plant logs in mode ",(string mode)," which a live change has not been tested in - restart the stack instead"];
     if[t in .qtorq.schema.refused_tables; :"qtorq.schema: ",string[t]," is refused: changing it would stall every feed that shares it - restart the stack instead"];
     if[t in .qtorq.schema.declared_last[]; :"qtorq.schema: ",string[t]," carries row-number or condition columns that must stay last - restart the stack instead"];
-    if[99h=type value t; :"qtorq.schema: ",string[t]," is keyed - restart the stack instead"];
+    if[99h=type value t; :"qtorq.schema: ",string[t]," is keyed (a key column cannot be added live, and TorQ's tickerplant does not hold a keyed table at all) - restart the stack instead"];
     if[count select from .stpps.subrequestfiltered where tbl=t; :"qtorq.schema: ",string[t]," has a subscriber that filters it - restart the stack instead"];
     live:cols value t;
     clash:.[{[t;nm;ty] .qtorq.replay.widen[0#value t;nm;ty]; ""};(t;nm;ty);{x}];

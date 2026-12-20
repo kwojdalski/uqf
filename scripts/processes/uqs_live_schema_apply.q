@@ -169,6 +169,9 @@
         if[(not null window_s) and .z.p>window_s; '"qtorq.schema: the deadline for this change has passed - nothing was changed"];
         window_s:0];
     nr:@[value;`.eodtime.nextroll;0Np];
+    / the day roll is DUE but has not run yet (it runs at the next publish or timer): a change now would be wiped by it or split across it, so the
+    / plant refuses, whatever the window - atomically, in the one message that sees both the clock and the table
+    if[(not null nr) and nr<.z.p; '"qtorq.schema: the plant's day roll is due - nothing was changed; try again after it"];
     if[(window_s>0) and not null nr;
         if[window_s>(`long$(nr-.z.p)) div 1000000000; '"qtorq.schema: the plant's day rolls in under ",(string window_s),"s - restart the stack instead"]];
     if[.qtorq.schema.busy; '"qtorq.schema: another change is running"];
