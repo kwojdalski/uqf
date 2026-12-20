@@ -173,6 +173,11 @@
     r:.qpipe.job.crypto_market_data_backfill.quality_check .qpipe.transform.crypto_market_data.to_book f;
     .qunit.assertEquals[r`check;2#`nonpositive_trade;"two ETH rows printed at a zero size"]};
 
+.qt.qpipe.job.crypto_market_data_backfill.test_a_trade_with_no_size_is_absent_not_impossible:{[t]
+    f:update trade_size:0n from .qpipe.source.crypto_market_data.fixture[] where sym=`$"ETH-USD";
+    r:.qpipe.job.crypto_market_data_backfill.quality_check .qpipe.transform.crypto_market_data.to_book f;
+    .qunit.assertEquals[count r;0;"a missing size, like a missing price, is no print to judge"]};
+
 .qt.qpipe.job.crypto_market_data_backfill.test_the_quality_check_names_a_latency_that_cannot_be:{[t]
     f:update latency_min_ms:5f from .qpipe.source.crypto_market_data.fixture[] where latency_count=2;
     r:.qpipe.job.crypto_market_data_backfill.quality_check .qpipe.transform.crypto_market_data.to_book f;
