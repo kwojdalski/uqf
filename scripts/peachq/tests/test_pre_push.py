@@ -166,3 +166,8 @@ def test_a_push_diffs_the_commit_being_pushed_not_head(monkeypatch, capsys):
 def test_outside_a_push_the_diff_ends_at_head():
     assert pp.pushed_head({}) == "HEAD"
     assert pp.pushed_head({"PRE_COMMIT_TO_REF": "feedbeef"}) == "feedbeef"
+
+
+def test_the_peachq_run_gets_more_time_for_more_suite_files():
+    assert pp.timeout_for(["a.q"]) == pp.TIMEOUT_FLOOR
+    assert pp.timeout_for([f"t{i}.q" for i in range(9)]) == 9 * pp.TIMEOUT_PER_FILE
