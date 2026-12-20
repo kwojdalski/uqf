@@ -64,12 +64,12 @@ from uqs.model import (  # noqa: E402
     profiles,
     schemas,
 )
+from uqs.model.declarations import read_file  # noqa: E402
 from uqs.model.pipeline_edges import (  # noqa: E402
     INBOUND_RESERVE,
     LICENCE_CONNECTION_LIMIT,
     verify_pipeline_edges,
 )
-from uqs.model.declarations import read_file  # noqa: E402
 from uqs.model.pipelines import PIPELINE_OFFSETS  # noqa: E402
 from uqs.model.registry import (  # noqa: E402
     DEFAULT_BASE_PORT,
