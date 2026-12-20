@@ -92,7 +92,8 @@ browse_window:{[fc;fo;fv;span;now]
     / but an exclusive `lt is the next midnight; `gt starts after the day
     e:$[count hi; min raze {[at;fo;fc;i] b:$[fo[i] in `in`within; max at i; min at i]; b+$[(`date=fc i) and not `lt=fo i; 1D; 0D]}[at;fo;fc] each hi; now];
     s:$[count lo; max raze {[at;fo;fc;i] b:$[fo[i] in `in`within; min at i; max at i]; b+$[(`date=fc i) and `gt=fo i; 1D; 0D]}[at;fo;fc] each lo; e-span];
-    (s;e)}
+    / a lower bound past `now` (or past the upper one) is an empty window, not one that ends before it starts: TorQ refuses that
+    (s;e|s)}
 
 / Private: a string with a byte that is not UTF-8, which makes kola abort the whole
 / process (polars-arrow panics: no catching it), with each such byte as U+FFFD, as a symbol

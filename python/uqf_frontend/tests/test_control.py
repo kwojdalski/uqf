@@ -280,6 +280,15 @@ def test_a_nonzero_exit_is_reported_rather_than_swallowed(writeable, monkeypatch
     assert "boom" in body["output"]
 
 
+def test_a_lifecycle_request_with_a_blank_selector_is_refused(writeable, monkeypatch):
+    """A whitespace-only `procs` selected nothing, torq.sh exited 0, and the API said success."""
+    called: list[str] = []
+    _patch_core(monkeypatch, start=lambda *a, **k: called.append("start") or FakeCompleted())
+    resp = writeable.post("/control/lifecycle/start", json={"procs": "   "})
+    assert resp.status_code == 422, resp.text
+    assert called == []
+
+
 @pytest.mark.parametrize("body", [{}, {"selector": "rdb1"}])
 def test_a_lifecycle_request_without_procs_is_refused_not_read_as_all(writeable, monkeypatch, body):
     """#1361: `procs` used to default to "all", so a body without it - a field

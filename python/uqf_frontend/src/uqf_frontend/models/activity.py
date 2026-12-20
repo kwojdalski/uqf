@@ -92,7 +92,7 @@ class BrowserEventIn(BaseModel):
     trigger: ActivityTrigger
     request_id: str | None = Field(default=None, pattern=_ACTIVITY_ID)
     outcome: ActivityOutcome | None = None
-    duration_ms: float | None = Field(default=None, ge=0, le=86_400_000)
+    duration_ms: float | None = Field(default=None, strict=True, ge=0, le=86_400_000)
     items: list[ActivityItem] = Field(default_factory=list, max_length=256)
     detail: dict[str, str | int | float | bool] = Field(default_factory=dict, max_length=32)
 
@@ -120,7 +120,7 @@ class BrowserDropIn(BaseModel):
 
     level: ActivityLevel
     reason: BrowserDropReason
-    count: int = Field(ge=1, le=1_000_000)
+    count: int = Field(strict=True, ge=1, le=1_000_000)
 
 
 class ActivityBatchRequest(BaseModel):
