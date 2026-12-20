@@ -112,7 +112,11 @@
 .qetl.job.bounded.record_orphan:{[worker]
     id:.qetl.job.bounded.instance worker;
     if[not (.qetl.status.previous_state id) in `starting`running`unreadable; :(::)];
-    .qetl.status.write_status[worker;id;`failed;.qetl.job.bounded.spec worker;.qetl.job.bounded.progress_now worker;
+    / stamped when the dead run was last heard of, not now: with this run's spec and now's stamp it read as
+    / THIS run's failure to a sensor or `--wait` polling before `starting (hunt1220 airflow #2)
+    seen:@[{"P"$(.j.k first read0 x)`updated_at};hsym `$.qetl.status.file_path id;{[e] 0Np}];
+    p:.qetl.job.bounded.progress_now worker; if[not null seen; p[`updated_at]:seen];
+    .qetl.status.write_status[worker;id;`failed;.qetl.job.bounded.spec worker;p;
         "the previous run never recorded an outcome - it was killed or crashed"];
     if[.qetl.job.bounded.runtime.allows`record_run; .qetl.run.close_orphans worker];}
 

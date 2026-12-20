@@ -43,15 +43,12 @@ from uqs.stack.site_fields import declared, refuse_undeclared_columns, refuse_un
 log = get_logger()
 
 # Vendored rows this tree deliberately starts with the stack, against the
-# upstream default. One entry so far:
+# upstream default:
 #
 #   monitor1 - TorQ ships it startwithall=0, so out of the box nothing runs
 #   `.hb.checkheartbeat` and `.hb.hb` is a table nobody fills. Every process
-#   still PUBLISHES its heartbeat regardless; the collector is the missing
-#   half. `uqs status`'s Heartbeat column, and the frontend health
-#   view behind it, therefore reported "not collected" on a fully healthy
-#   stack - a monitoring surface that is only ever populated if an operator
-#   knows to start one more process by hand is not monitoring.
+#   still PUBLISHES its heartbeat; the collector is the missing half, so
+#   `uqs status`'s Heartbeat column reported "not collected" on a healthy stack.
 #
 #   feed1 - the starter pack's random demo feed, turned OFF. It publishes
 #   `trade` and `quote`, and this tree has its own producer for `quote`
@@ -236,9 +233,9 @@ def effective_process_rows(
 
     A declared site column (stack/site_fields.py) is on every row, empty
     unless the site's process.csv or an override sets it, so a site launcher
-    always finds it (#1191).
+    always finds it (#1191). Each override is checked (overrides.checked).
     """
-    overrides = _checked_overrides(paths)
+    overrides = override_files.checked(paths, _read_overrides(paths))
     site = dict.fromkeys(declared(), "")
     composed = _defaulted(paths, default_qcmd)
     rows = [{**site, **row, **overrides.get(row["procname"], {})} for row in composed]
@@ -272,18 +269,6 @@ def monitor_dropped_proctypes(paths: UqsPaths, selected: Iterable[str] | None = 
 def _read_overrides(paths: UqsPaths) -> dict[str, dict[str, str]]:
     """Effective bundle rows followed by this host's process overrides."""
     return override_files.effective(paths)
-
-
-def _checked_overrides(paths: UqsPaths) -> dict[str, dict[str, str]]:
-    """The overrides on disk, each refused by name if torq.sh's eval would run
-    it - one written by hand, or before set_process_config refused it (#1041) -
-    or names a column process.csv lacks, such as an undeclared site one (#1191)."""
-    overrides = _read_overrides(paths)
-    for procname, fields in overrides.items():
-        for field, value in fields.items():
-            refuse_unknown_field(field, f"{paths.overrides_path} sets {procname}.{field}")
-            refuse_unsafe_override(procname, field, value or "")
-    return overrides
 
 
 def _write_overrides(paths: UqsPaths, overrides: dict[str, dict[str, str]]) -> None:
@@ -373,6 +358,14 @@ def set_process_configs(
     until changed again, keyed by its row's own procname (override_files.row_key). All are
     checked - each against the state with every one applied, so host=X port=P is judged as
     a whole, in every runtime that applies it - before any is written. `dry_run`: none is."""
+    # the rows being replaced are not checked: a refused row must not block its own repair
+    with override_files.repairing((procname, field) for field, _ in settings):
+        _set_process_configs(paths, procname, settings, dry_run)
+
+
+def _set_process_configs(
+    paths: UqsPaths, procname: str, settings: list[tuple[str, str]], dry_run: bool
+) -> None:
     # The process first: a name not there is answered as such (404, #2224).
     if procname not in list_process_names(paths):
         raise unknown_processes(procname)

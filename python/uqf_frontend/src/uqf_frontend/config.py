@@ -544,7 +544,7 @@ def runtime_file_values(path: Path | None) -> dict[str, Any]:
     what the key is called now."""
     if path is None or not path.exists():
         return {}
-    text = path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8-sig")
     try:
         raw = json.loads(text)
     except ValueError:
