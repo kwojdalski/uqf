@@ -55,7 +55,9 @@ def unfed_inputs(procs: str, port: int | None, profile: str | None = None) -> No
         warnings = [
             line
             for name in names
-            for line in dependencies.unfed_inputs(name, up | set(names), unfed=unfed)
+            for line in dependencies.unfed_inputs(
+                name, up | set(names), deployment.pipelines(_paths()), unfed, port
+            )
         ]
     except Exception as exc:  # noqa: BLE001 - see docstring: never block a start
         # loguru formats with str.format, not %-interpolation: the `%s` this
