@@ -136,13 +136,34 @@ def refuse_taken_name(names: list[str], procname: str, field: str, value: str) -
         )
 
 
+def refuse_pipeline_rename(procname: str, field: str, value: str) -> None:
+    """Refuse renaming a pipeline process, *procname* its row's own (declared) name, so one
+    renamed already cannot be renamed again; back to that name is allowed. torq_stream.q
+    picks the job it runs by its procname (a `-job` in extras would pick it, but uqs's views
+    key inputs and outputs by the declared name), so a renamed fxfeed1 ran no job."""
+    from uqs.model.pipelines import PIPELINES
+
+    if field == "procname" and value != procname and procname in {p.procname for p in PIPELINES}:
+        raise UqsError(
+            f"{procname}.procname cannot be {value}: {procname} is a pipeline process, which "
+            "runs the job declared under that name - rename the job's declaration instead"
+        )
+
+
 def refuse_ambiguous_name(
     rows: list[dict[str, str]], procname: str, field: str, value: str
 ) -> None:
     """Refuse a new process name that is also another cell of process.csv -
     a proctype, host, port, flag or header (#3244). torq.sh finds a process's
     row with ``awk '/,NAME,/'``, so a name such as `hdb` or `localhost`
-    matches several lines and every lookup for it reads the wrong field."""
+    matches several lines and every lookup for it reads the wrong field.
+    The other way round too: another cell set to an existing process's name."""
+    others = {row["procname"] for row in rows} - {procname}
+    if field != "procname" and value in others:
+        raise UqsError(
+            f"{procname}.{field} cannot be {value}: {value} is another process's name, and "
+            "torq.sh finds a process's row by searching for its name between commas"
+        )
     if field != "procname" or value == procname:
         return
     cells = {name for row in rows for name in row}
@@ -182,13 +203,16 @@ def refuse_taken_port(
     """Refuse a port another process of this stack already resolves to, on
     the same host: the second q to start cannot bind it, and nothing before
     the start said so (#2927). *rows* are the effective process rows and
-    *env* what their placeholders resolve against; `runtime` names whose rows
-    they are when not this command's runtime's, for the remedy."""
-    if field != "port" or (port := portexpr.evaluate(value, env)) is None:
+    *env* what their placeholders resolve against. A host change moves its port too;
+    `runtime` names whose rows they are when not this command's runtime's, for the remedy."""
+    if field not in ("port", "host"):
+        return
+    own = {**next(r for r in rows if r["procname"] == procname), field: value}
+    if (port := portexpr.evaluate(own.get("port"), env)) is None:
         return
     from uqs.stack import alive
 
-    host = next(r.get("host") for r in rows if r["procname"] == procname)
+    host = own.get("host")
     here = alive.torq_hostnames()
 
     def one_machine(other: str | None) -> bool:
@@ -204,7 +228,7 @@ def refuse_taken_port(
             and portexpr.evaluate(row.get("port"), env) == port
         ):
             raise UqsError(
-                f"{procname}.port cannot be {value}: that is port {port}, which "
+                f"{procname}.{field} cannot be {value}: it would listen on port {port}, which "
                 f"{row['procname']} already listens on - two processes cannot bind one "
                 f"port; {remedy.command('process list', runtime=runtime)} shows each one's"
             )

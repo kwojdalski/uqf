@@ -321,8 +321,13 @@ def current_release(r: Remote, runner: Runner = subprocess.run) -> str:
         else f"bash -lc {shlex.quote(inner)}"
     )
     opts = ["-o", "BatchMode=yes", "-o", f"ConnectTimeout={r.connect_timeout}"]
+    # ConnectTimeout bounds only the connect: a hung login shell or sudo would not end
+    wait = r.connect_timeout + 30
     try:
-        done = runner(["ssh", *opts, r.host, shell], capture_output=True, text=True, check=False)
+        done = runner(["ssh", *opts, r.host, shell], capture_output=True, text=True,
+                      check=False, timeout=wait)  # fmt: skip
+    except subprocess.TimeoutExpired:
+        raise UqsError(f"target {r.name}: no answer from {r.host} within {wait}s") from None
     except OSError as exc:
         raise UqsError(f"could not run ssh: {exc}") from None
     refuse_unreached(r, done.returncode)

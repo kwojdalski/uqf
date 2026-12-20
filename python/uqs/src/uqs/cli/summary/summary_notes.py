@@ -21,7 +21,6 @@ from uqs.model import profiles
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import deployment, monitor_gaps, plant_consumers
 from uqs.stack import procs as stack_procs
-from uqs.stack.listing import MONITOR_PROCNAME
 
 #: What each probe outcome that is not `ok` says (stack/probe.py), in the order printed.
 _SILENT = {
@@ -72,17 +71,19 @@ def stranded_notes(
 
 
 def monitor_started(paths: UqsPaths) -> bool:
-    """Whether this stack starts monitor1: the recorded deployment holds it, or - with
-    none recorded - its row is `startwithall=1`. On torq and PeachQ it is not
-    (`startwithall=0`), and a stack that never started it did not lose it."""
+    """Whether this stack starts monitor1 (by proctype, whatever an override names it): the
+    recorded deployment holds it, or - with none recorded - its row is `startwithall=1`. On
+    torq and PeachQ it is not (`startwithall=0`), and a stack that never started it did not
+    lose it."""
     try:
         held = deployment.members(paths)
-        if held is not None:
-            return MONITOR_PROCNAME in held
         rows = stack_procs.effective_process_rows(paths)
     except Exception:  # noqa: BLE001 - advisory: unreadable, say what the stack does by default
         return True
-    return any(r["procname"] == MONITOR_PROCNAME and r.get("startwithall") == "1" for r in rows)
+    monitors = [r for r in rows if r.get("proctype") == "monitor"]
+    if held is not None:
+        return any(r["procname"] in held for r in monitors)
+    return any(r.get("startwithall") == "1" for r in monitors)
 
 
 def heartbeat_note(

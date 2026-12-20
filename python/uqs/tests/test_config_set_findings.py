@@ -128,3 +128,51 @@ def test_two_rows_torq_sh_starts_here_cannot_share_a_port_whatever_their_host_sa
         overrides.refuse_taken_port(rows, {}, "hdb1", "port", "6099")
     rows[1]["host"] = "other.example.com"  # another machine: no clash
     overrides.refuse_taken_port(rows, {}, "hdb1", "port", "6099")
+
+
+def test_another_cell_set_to_a_process_name_is_refused(stack, errors):
+    """torq.sh's `awk '/,hdb1,/'` then matched rdb1's line too: only a procname set to
+    another cell was refused, not another cell set to a procname."""
+    assert _run("set", "rdb1", "proctype=hdb1").exit_code == 1
+    assert "hdb1 is another process's name" in errors.messages[-1]
+    assert not stack.exists()
+
+
+def test_a_host_change_onto_a_held_port_is_refused_as_a_port_change_is(stack, errors):
+    """host=H alone moved a process onto a port already held there; host=H port=P was refused."""
+    assert _run("set", "hdb1", "host=otherbox", "port=6052").exit_code == 0
+    assert _run("set", "hdb1", "host=localhost").exit_code == 1
+    assert "rdb1 already listens on" in errors.messages[-1]
+    assert _run("unset", "hdb1", "host").exit_code == 1  # back to localhost, port 6052
+
+
+def test_a_port_is_judged_in_the_environment_torq_sh_starts_with(stack, errors, monkeypatch):
+    """build_env alone: a `{VAR}+N` torq.sh resolves from the caller's own environment was
+    refused as unset, and a clash with it missed."""
+    monkeypatch.setenv("UQS_TEST_PORT", "9000")
+    assert _run("set", "rdb1", "port={UQS_TEST_PORT}+1").exit_code == 0
+    assert _run("set", "hdb1", "port=9001").exit_code == 1
+    assert "rdb1 already listens on" in errors.messages[-1]
+
+
+def test_a_pipeline_process_cannot_be_renamed():
+    """torq_stream.q runs the job declared under its procname: renamed, it exits running none."""
+    from uqs.model.pipelines import PIPELINES
+
+    name = PIPELINES[0].procname
+    with pytest.raises(UqsError, match="is a pipeline process"):
+        override_files.refuse_pipeline_rename(name, "procname", f"{name}x")
+    override_files.refuse_pipeline_rename(name, "procname", name)
+    override_files.refuse_pipeline_rename("rdb1", "procname", "rdb9")
+
+
+def test_a_renamed_pipeline_process_cannot_be_renamed_again(stack, errors, monkeypatch):
+    """Keyed on the current name, a pipeline renamed by an override passed as no pipeline."""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("uqs.model.pipelines.PIPELINES", [SimpleNamespace(procname="rdb1")])
+    assert _run("set", "rdb1", "procname=rdbx").exit_code == 1
+    stack.write_text("procname,field,value\nrdb1,procname,rdbx\n")
+    assert _run("set", "rdbx", "procname=rdby").exit_code == 1
+    assert "rdb1 is a pipeline process" in errors.messages[-1]
+    assert _run("set", "rdbx", "procname=rdb1").exit_code == 0  # back to its own name
