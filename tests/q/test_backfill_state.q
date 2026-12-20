@@ -405,9 +405,10 @@
 
 / Where sync takes paths it syncs the file and its directory; a directory that cannot be synced (overlay, NFS) is logged,
 / not raised - the write landed. A stand-in sync on PATH records its arguments and refuses a directory.
+/ The stand-in lives outside the status dir, which other suites list file by file, and is removed after.
 .qt.qetl.job.bounded.state.test_a_synced_write_logs_a_directory_it_cannot_sync:{[t]
-    fb:"build/test-status/fakesync"; system "mkdir -p ",fb;
-    lf:fb,"/args"; system "rm -f ",lf;
+    fb:"build/fakesync_",string .z.i; system "command rm -rf ",fb,"; mkdir -p ",fb;
+    lf:fb,"/args";
     (hsym `$fb,"/sync") 0: ("#!/bin/sh";"echo \"$1\" >> ",lf;"[ -d \"$1\" ] && exit 1";"exit 0");
     system "chmod +x ",fb,"/sync";
     was:getenv`PATH; fs:.qetl.job.bounded.state.fsyncs;
@@ -415,7 +416,8 @@
     p:.qt.qetl.job.bounded.state.durable_path["dur_fsync"];
     got:.qt.support.captured_log[0b] {[p;unused] .qetl.job.bounded.state.durable_set[p;([] a:enlist 1)]}[p];
     setenv[`PATH;was]; `.qetl.job.bounded.state.fsyncs set fs;
-    .qunit.assertEquals[read0 hsym `$lf;(p,".tmp";"build/test-status");"the file, then its directory"];
+    args:read0 hsym `$lf; system "command rm -rf ",fb;
+    .qunit.assertEquals[args;(p,".tmp";"build/test-status");"the file, then its directory"];
     .qunit.assertEquals[.qetl.job.bounded.state.durable_get_exact["t";p];([] a:enlist 1);"the write landed"];
     .qunit.assertTrue[any (got[;2] where `WARNING=got[;0]) like "*could not be synced*";"and the directory is logged"]};
 
