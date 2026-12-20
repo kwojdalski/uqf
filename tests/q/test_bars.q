@@ -460,6 +460,15 @@
     .qunit.assertEquals[(n;(.qt.qetl.job.stream.bars.published[])`bar_start);(1;enlist 2026.10.09D20:59:00);"only the window before the roll"];
     .qunit.assertEquals[(.qt.qetl.job.stream.bars.ns[nm;`pending])`bar_start;enlist 2026.10.09D21:00:00;"the new plant day's window stays open"]};
 
+/ A plant whose roll lies more than a day from UTC midnight (17:00 Los Angeles plus 17 hours): its roll is the end of day,
+/ not the midnight fallback, which lies in the day before.
+.qt.qetl.job.stream.bars.test_a_roll_more_than_a_day_from_utc_midnight_is_the_roll:{[t]
+    nm:`bt_far_roll;
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[] 2026.01.16D01:00:00};
+    r:.qetl.job.stream.bars.roll_of[nm;2026.01.14];
+    .qetl.job.stream.rolling.roll_hooks:(enlist nm) _ .qetl.job.stream.rolling.roll_hooks;
+    .qunit.assertEquals[r;2026.01.16D01:00:00.000000000;"the hook's roll, 25 hours past the day after's UTC midnight"]};
+
 / #3383: the TorQ plant opens the new day's logs a timer tick and its end of day after the roll. Taken as the roll, that
 / instant became closed_before (#3337) and every row of the new day's first window - bar_start the roll itself - was
 / dropped as late. The plant's roll is the boundary, so the window stays open and is published.
