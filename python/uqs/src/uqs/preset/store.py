@@ -168,10 +168,10 @@ def names(layer: str, machine_root: Path | None = None, repo: Path | None = None
 def drop(layer: str, name: str, machine_root: Path | None = None, repo: Path | None = None) -> None:
     """Take `name`'s table out of a layer file, whatever else in it is wrong; every other
     line stays, the comment above the next run's header included."""
-    from uqs.deploy import target_file
+    from uqs import toml_blocks
 
     file = path(layer, machine_root, repo)
-    state.write_atomic(file, target_file.remove(_text(file), (name,)))
+    state.write_atomic(file, toml_blocks.remove(_text(file), (name,)))
 
 
 def load(
@@ -217,7 +217,7 @@ def save(
     """Write a layer's runs, the runtime always, a note when there is one: a new or changed
     run's table is appended or replaced, a gone one cut out, and every other line - comments,
     order, an unchanged run as it was typed - stays as it is."""
-    from uqs.deploy import target_file
+    from uqs import toml_blocks
 
     file = path(layer, machine_root, repo)
     try:
@@ -231,17 +231,17 @@ def save(
     except UqsError:
         written = {}  # an invalid file: every run is written again
     for name in [n for n in tomllib.loads(text) if n not in runs]:
-        text = target_file.remove(text, (name,))
+        text = toml_blocks.remove(text, (name,))
     for name in sorted(runs):
         r = runs[name]
         if written.get(name) == r:
             continue  # unchanged: as it was typed, its comments with it
         fields = {"run": r.run, "runtime": r.runtime, **({"note": r.note} if r.note else {})}
-        block = target_file.render((name,), fields)
+        block = toml_blocks.render((name,), fields)
         if name in tomllib.loads(text):
-            text = target_file.replace(text, (name,), block)
+            text = toml_blocks.replace(text, (name,), block)
         else:
-            text = target_file.append(text, block)
+            text = toml_blocks.append(text, block)
     state.write_atomic(file, text)
     return file
 

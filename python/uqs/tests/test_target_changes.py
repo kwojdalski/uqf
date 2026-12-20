@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from uqs import state
+from uqs import state, toml_blocks
 from uqs.cli import app
 from uqs.deploy import history, target_changelog, target_changes, target_file, targets
 from uqs.deploy.config import DeployError
@@ -668,8 +668,8 @@ def test_push_takes_no_register(declared, monkeypatch):
 def test_an_inline_target_is_changed_through_tomlkit(tmp_path):
     text = '[targets]\na = { ssh = "h", dest = "/d" }  # inline\nb = { ssh = "g", dest = "/e" }\n'
     key = ("targets", "a")
-    assert target_file.block(text, key) is None
-    removed = target_file.remove(text, key)
+    assert toml_blocks.block(text, key) is None
+    removed = toml_blocks.remove(text, key)
     assert removed == '[targets]\nb = { ssh = "g", dest = "/e" }\n'
     renamed = target_file.rename(text, key, ("targets", "c"))
     assert set(tomllib.loads(renamed)["targets"]) == {"b", "c"}
@@ -677,7 +677,7 @@ def test_an_inline_target_is_changed_through_tomlkit(tmp_path):
 
 def test_a_sub_table_moves_with_its_target():
     text = '[targets.a]\nssh = "h"\n\n[targets.a.labels]\nx = "1"\n\n[targets.b]\nssh = "g"\n'
-    assert target_file.remove(text, ("targets", "a")) == '[targets.b]\nssh = "g"\n'
+    assert toml_blocks.remove(text, ("targets", "a")) == '[targets.b]\nssh = "g"\n'
     assert target_file.rename(text, ("targets", "a"), ("targets", "z")).startswith(
         '[targets.z]\nssh = "h"\n\n[targets.z.labels]\n'
     )
@@ -763,7 +763,7 @@ def test_a_quoted_dotted_target_is_not_a_sub_table_of_its_prefix(declared):
         '[targets.db1]\nssh = "a"\ndest = "/x"\n\n[targets."db1.eu"]\nssh = "b"\ndest = "/y"\n'
     )
     text = declared.read_text()
-    assert target_file.block(text, ("targets", "db1")) == target_file.Block(0, 4)
+    assert toml_blocks.block(text, ("targets", "db1")) == toml_blocks.Block(0, 4)
     target_changes.rename(ROOT, "db1", "db2", "uqs target rename db1 db2")
     assert sorted(targets.read(ROOT)) == ["db1.eu", "db2"]
 

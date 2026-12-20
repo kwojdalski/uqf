@@ -262,7 +262,7 @@ def test_the_derived_leaves_equal_the_hand_kept_list_they_replaced():
         "duration", "activity_log", "activity_export", "cells", "paths", "logger", "interpreter",
         "runtimes", "timefmt", "timerange", "liveness", "portexpr", "guardrails",
         "renamed_env", "process_stop", "qjson", "qsaid", "state", "remedy",
-        "status_rules",
+        "status_rules", "toml_blocks",
     }  # fmt: skip
 
 

@@ -175,10 +175,10 @@ def names(root: Path | None = None) -> list[str]:
 def drop(name: str, root: Path | None = None) -> None:
     """Take `name`'s table out of the file, whatever else in it is wrong; every other
     line stays, the comment above the next entry's header included."""
-    from uqs.deploy import target_file
+    from uqs import toml_blocks
 
     file = path(root)
-    state.write_atomic(file, target_file.remove(_text(file), (name,)))
+    state.write_atomic(file, toml_blocks.remove(_text(file), (name,)))
 
 
 @contextmanager
@@ -196,7 +196,7 @@ def save(entries: dict[str, Entry], root: Path | None = None) -> Path:
     is appended or replaced, a gone one cut out, and every other line - comments, order,
     an unchanged entry as it was typed - stays as it is. Through a file of this
     process's own, so two writers never share one."""
-    from uqs.deploy import target_file
+    from uqs import toml_blocks
 
     file = path(root)
     try:
@@ -208,18 +208,18 @@ def save(entries: dict[str, Entry], root: Path | None = None) -> Path:
     except UqsError:
         written = {}  # an invalid file: every entry is written again
     for name in [n for n in tomllib.loads(text) if n not in entries]:
-        text = target_file.remove(text, (name,))
+        text = toml_blocks.remove(text, (name,))
     for name in sorted(entries):
         e = entries[name]
         if written.get(name) == e:
             continue  # unchanged: as it was typed, its comments with it
-        block = target_file.render(
+        block = toml_blocks.render(
             (name,), {"cron": e.cron, "tz": e.tz, "run": e.run, "runtime": e.runtime}
         )
         if name in tomllib.loads(text):
-            text = target_file.replace(text, (name,), block)
+            text = toml_blocks.replace(text, (name,), block)
         else:
-            text = target_file.append(text, block)
+            text = toml_blocks.append(text, block)
     state.write_atomic(file, text)
     return file
 

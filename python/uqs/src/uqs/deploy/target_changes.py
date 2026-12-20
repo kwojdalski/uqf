@@ -38,11 +38,12 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
-from uqs import state
+from uqs import state, toml_blocks
 from uqs.deploy import target_changelog as changelog
 from uqs.deploy import target_file, target_keys, targets
 from uqs.deploy.config import DeployError
-from uqs.deploy.target_file import UNSET, Key
+from uqs.deploy.target_file import UNSET
+from uqs.toml_blocks import Key
 
 #: How long a change waits for another one holding the lock.
 LOCK_WAIT = 10.0
@@ -226,9 +227,9 @@ def add(root: Path, name: str, entry: dict, command: str, **kw) -> Result:
 
     def edit(text: str, data: dict) -> Edit:
         _new_name(data, name, path)
-        block = target_file.render(_target(name), settings)
+        block = toml_blocks.render(_target(name), settings)
         return Edit(
-            target_file.append(text, block), name, lambda d: _with(d, _target(name), settings)
+            toml_blocks.append(text, block), name, lambda d: _with(d, _target(name), settings)
         )
 
     return change(root, kw.pop("kind", "add"), command, edit, **kw)
@@ -268,7 +269,7 @@ def remove(root: Path, name: str, command: str, **kw) -> Result:
     def edit(text: str, data: dict) -> Edit:
         _declared(data, name, path)
         return Edit(
-            target_file.remove(text, _target(name)), name, lambda d: _with(d, _target(name), None)
+            toml_blocks.remove(text, _target(name)), name, lambda d: _with(d, _target(name), None)
         )
 
     return change(root, "remove", command, edit, first=lambda: _follow(root, name, None), **kw)
@@ -346,18 +347,18 @@ def revert(root: Path, ref: str | None, command: str, **kw) -> Result:
         expected = _copy(data)
         new = text
         for t in tables:
-            key = target_file.key_of(t["table"])
-            now = target_file.lookup(data, key)
-            after = target_file.lookup(tomllib.loads(t["after"]), key) if t["after"] else None
+            key = toml_blocks.key_of(t["table"])
+            now = toml_blocks.lookup(data, key)
+            after = toml_blocks.lookup(tomllib.loads(t["after"]), key) if t["after"] else None
             # the text too: a later hand edit that changed no value (a comment) is a change
             # the restore would overwrite (hunt1220 configedit #5)
-            written = target_file.block_text(text, key) if t["after"] else None
+            written = toml_blocks.block_text(text, key) if t["after"] else None
             if now != after or (written or "").rstrip() != (t["after"] or "").rstrip():
                 raise _refuse(
                     f"{t['table']} has changed since change {number} - revert the later "
                     "changes first, or set it by hand"
                 )
-            before = target_file.lookup(tomllib.loads(t["before"]), key) if t["before"] else None
+            before = toml_blocks.lookup(tomllib.loads(t["before"]), key) if t["before"] else None
             new = target_file.restore(new, key, t["before"])
             expected = _with(expected, key, before)
         names = [t["table"].split(".", 1)[1] for t in tables if t["table"].startswith("targets.")]
