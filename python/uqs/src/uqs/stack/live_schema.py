@@ -155,6 +155,14 @@ def declared_columns(found: dict, table: str) -> list[tuple[str, str]]:
     raise UqsError(f"{table!r} is not a table plant_tables.q declares")
 
 
+def declared_sorting(found: dict, table: str) -> set[str]:
+    """The columns plant_tables.q gives a sort role (a sort.csv row) for `table`."""
+    for t in found["tables"]:
+        if t["name"] == table:
+            return {c for c, _ in t.get("sorting", [])}
+    return set()
+
+
 def plan(
     table: str,
     declared: list[tuple[str, str]],
@@ -164,11 +172,15 @@ def plan(
     on_target: bool,
     env: dict[str, str] | None = None,
     require_capable: bool = False,
+    sorted_columns: set[str] | None = None,
 ) -> Plan:
     """What an apply would do, and every reason it would not. Reads; changes nothing.
 
     `require_capable` (an attached stack): every subscriber of the table must be registered as
-    taking the notice, a wdb without our overlay included (it would not widen its saved pieces)."""
+    taking the notice, a wdb without our overlay included (it would not widen its saved pieces).
+    `sorted_columns`: the table's columns with a sort role (declared_sorting); a new one is refused,
+    because the running wdb and rdb hold the sort rules they started with and would leave today's
+    partition unsorted by it, unlike tomorrow's."""
     env = dict(os.environ if env is None else env)
     p = Plan(table, declared=[n for n, _ in declared])
     p.window_s = int(env.get(EOD_WINDOW_ENV, DEFAULT_EOD_WINDOW_S))
@@ -214,6 +226,13 @@ def plan(
         )
         return p
     p.added = declared[len(have) :]
+    ruled = sorted(n for n, _ in p.added if n in (sorted_columns or ()))
+    if ruled:
+        p.refusals.append(
+            f"{', '.join(ruled)} {'has' if len(ruled) == 1 else 'have'} a sort role in "
+            "plant_tables.q: the running wdb and rdb keep the sort rules they started with, so "
+            "today's partition would not be sorted by it - restart the stack instead"
+        )
     p.subscribers = live["subscribers"]
     p.stale = live.get("stale") or []
     if require_capable:

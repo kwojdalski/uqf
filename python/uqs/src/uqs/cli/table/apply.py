@@ -177,6 +177,7 @@ def table_apply(
                 plant,
                 experimental=experimental,
                 on_target=on_target,
+                sorted_columns=live_schema.declared_sorting(found, name),
             )
             regenerate = lambda: _regenerate(paths)  # noqa: E731
             fill = lambda: _fill(paths)  # noqa: E731

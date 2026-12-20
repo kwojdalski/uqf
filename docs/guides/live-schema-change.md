@@ -44,21 +44,22 @@ subscriber of the table.
 
 Each refusal says what to do instead, which is always: restart the stack.
 
-  | Refused                                                                         | Why                                                                |
-  | ---                                                                             | ---                                                                |
-  | no `--experimental`                                                             | it is experimental                                                 |
-  | the plant started without the switch                                            | the change function does not exist there                           |
-  | `--target`                                                                      | a deployed release gets a new `plant_tables.q` only with a release |
-  | an attachment that has not opted in, or one without the capability              | an attached stack's plant is not ours to change (#3674, below)     |
-  | an attachment's HDB with no coordinator, unless `--override` says so            | its own writers do not honor uqf's HDB write lock (#3674, below)   |
-  | a plant that does not answer                                                    | down or frozen is not "started without the switch"; look at it     |
-  | a column renamed, retyped, dropped, reordered or inserted                       | only appended columns can be added live                            |
-  | a keyed table                                                                   | a key column cannot be added; value columns later (#3672)          |
-  | tables with row numbers or declared conditions (`market_data`, ...)             | their columns must stay last                                       |
-  | `kafka_message`, `kafka_dead_letter`                                            | the envelope is shared by every topic                              |
-  | the plant's day rolls within the window (900 s, `UQF_LIVE_SCHEMA_EOD_WINDOW_S`) | the HDB fill races the end of day                                  |
-  | more than 1e8 rows, or over a quarter of a process's free memory                | adding a column allocates it in one step                           |
-  | a subscriber that filters the table                                             | it would see a wider table than it asked for                       |
+  | Refused                                                                         | Why                                                                 |
+  | ---                                                                             | ---                                                                 |
+  | no `--experimental`                                                             | it is experimental                                                  |
+  | the plant started without the switch                                            | the change function does not exist there                            |
+  | `--target`                                                                      | a deployed release gets a new `plant_tables.q` only with a release  |
+  | an attachment that has not opted in, or one without the capability              | an attached stack's plant is not ours to change (#3674, below)      |
+  | an attachment's HDB with no coordinator, unless `--override` says so            | its own writers do not honor uqf's HDB write lock (#3674, below)    |
+  | a plant that does not answer                                                    | down or frozen is not "started without the switch"; look at it      |
+  | a column renamed, retyped, dropped, reordered or inserted                       | only appended columns can be added live                             |
+  | a keyed table                                                                   | a key column cannot be added; value columns later (#3672)           |
+  | tables with row numbers or declared conditions (`market_data`, ...)             | their columns must stay last                                        |
+  | a new column with a sort role in `plant_tables.q`                               | the running wdb and rdb keep the sort rules they started with       |
+  | `kafka_message`, `kafka_dead_letter`                                            | the envelope is shared by every topic                               |
+  | the plant's day rolls within the window (900 s, `UQF_LIVE_SCHEMA_EOD_WINDOW_S`) | the HDB fill races the end of day                                   |
+  | more than 1e8 rows, or over a quarter of a process's free memory                | adding a column allocates it in one step                            |
+  | a subscriber that filters the table                                             | it would see a wider table than it asked for                        |
 
 ## Attachments (#3674)
 

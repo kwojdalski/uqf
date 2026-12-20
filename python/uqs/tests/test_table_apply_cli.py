@@ -225,6 +225,17 @@ def test_a_table_the_wdb_saved_today_is_no_refusal_the_wdb_widens_its_pieces(wor
     assert "add venue (s) at the end" in r.output
 
 
+def test_a_new_column_with_a_sort_role_is_refused_the_running_wdb_keeps_its_rules(
+    world, monkeypatch, capsys
+):
+    found = {"tables": [{**FOUND["tables"][0], "sorting": [["sym", "p"], ["venue", ""]]}]}
+    monkeypatch.setattr(table_apply.plant_metadata_gen, "export", lambda root: found)
+    r = run("--experimental", "--apply", "--yes")
+    assert r.exit_code == 1
+    assert "venue has a sort role in plant_tables.q" in said(r, capsys)
+    assert FakePlant.calls == []
+
+
 def test_a_large_table_is_a_warning_not_a_refusal(world, monkeypatch):
     monkeypatch.setattr(
         FakePlant, "holders", [{"process": "rdb1", "rows": 20_000_000, "free": 10**12}]
