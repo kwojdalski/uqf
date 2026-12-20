@@ -86,7 +86,7 @@
     late:.qt.qetl.compare.target[enlist[`demo_deals]!enlist update time:time+0D05 from d where deal_id=2;.qt.qetl.compare.whole];
     v:first .qt.qetl.compare.cmp[.qt.qetl.compare.same[];late;enlist[`limit]!enlist 3j]`tables;
     .qunit.assertEquals[(v`outcome;v`unpaired;count v`rows);(`equal_in_sample;2j;0);"deals 2 and 4 each in one sample only: not judged"];
-    .qunit.assertTrue[v[`label] like "*(2 keys in one sample only, not judged)";"and counted in the label"]};
+    .qunit.assertTrue[v[`label] like "*(2 keys not judged: in one sample only, or with more than one row in a cut one)";"and counted in the label"]};
 
 .qt.qetl.compare.test_a_side_read_whole_that_lacks_keys_the_cut_side_holds_differs:{[t]
     d:.qt.qetl.compare.deals[];
@@ -351,3 +351,47 @@
 .qt.qetl.compare.test_schema_differences_reads_meta_as_it_comes:{[t]
     d:.qetl.compare.schema_differences[meta ([] a:1 2; b:1 2f);meta ([] a:1 2; b:1 2)];
     .qunit.assertEquals[d`column;enlist `b;"meta is keyed on c and still compares"]};
+
+
+/ --- hunt 1220 ----------------------------------------------------------------
+
+.qt.qetl.compare.test_a_filter_value_one_side_s_type_refuses_is_a_schema_difference:{[t]
+    r:.qt.qetl.compare.target[enlist[`demo_deals]!enlist update rate:`long$rate from .qt.qetl.compare.deals[];.qt.qetl.compare.whole];
+    v:first (.qt.qetl.compare.cmp[.qt.qetl.compare.same[];r;enlist[`filters]!enlist enlist "rate>=1.5"])`tables;
+    .qunit.assertEquals[(v`outcome;v[`schema]`column);(`differs;enlist `rate);"the drifted type is the finding, not a refusal of the run"];
+    .qunit.assertTrue[v[`label] like "*prod cannot take the filter - filter on rate: *";"the side is named"]};
+
+.qt.qetl.compare.test_a_filter_column_neither_side_of_one_table_holds_does_not_stop_the_others:{[t]
+    ts:`demo_deals`demo_venues!(.qt.qetl.compare.deals[];.qt.qetl.compare.venues[]);
+    s:.qt.qetl.compare.target[ts;.qt.qetl.compare.whole];
+    res:.qetl.compare.run[.qt.qetl.compare.side["local";s];.qt.qetl.compare.side["prod";s];`demo_deals`demo_venues;
+        .qt.qetl.compare.req[enlist[`filters]!enlist enlist "venue=X"]];
+    .qunit.assertEquals[res[`tables]`outcome;`not_comparable`equal_in_sample;"the venues are compared"];
+    .qunit.assertEquals[(first res`tables)`label;"not comparable - filter on venue: no such column";"the deals say why"]};
+
+.qt.qetl.compare.test_a_char_column_takes_a_not_equal_list:{[t]
+    d:update flag:"abaab" from .qt.qetl.compare.deals[];
+    fl:.qetl.compare.browse_filters[meta d;enlist .qetl.compare.parse_filter "flag!=a,b"];
+    .qunit.assertEquals[fl;(`flag`flag;`ne`ne;"ab");"one != per char, each an atom: a char vector reaches browse as a guid"];
+    .qunit.assertThrows[.qetl.compare.browse_filters[meta d];enlist .qetl.compare.parse_filter "flag=a,b";"filter on flag: a char column takes one value per =*";"= a list of chars cannot be said"]};
+
+.qt.qetl.compare.test_keyless_float_noise_within_tolerance_is_equal:{[t]
+    t1:.qt.qetl.compare.ticks[];
+    r:.qt.qetl.compare.nokey[0;t1;update px:px+1e-12 from t1;()!()];
+    .qunit.assertEquals[r`outcome;`equal_in_sample;"a float within tolerance matches, as a keyed table's would"]};
+
+.qt.qetl.compare.test_a_cut_key_with_more_rows_than_one_is_not_judged_changed:{[t]
+    saved:.qetl.compare.basis;
+    .qetl.compare.basis:{[tbl] `key`basis!(enlist `k;`final_state)};
+    tb:([] time:.qt.qetl.compare.from+0D00:01*1+til 6; k:`a`b`a`b`a`b; v:1 10 2 20 3 30f);
+    lt:`time xasc tb,([] time:enlist .qt.qetl.compare.from+0D00:00:30; k:enlist `c; v:enlist 99f);
+    r:.qt.qetl.compare.nokey[0;lt;tb;enlist[`limit]!enlist 4j];
+    .qetl.compare.basis:saved;
+    v:first r`tables;
+    .qunit.assertEquals[(v`outcome;count v`rows);(`equal_in_sample;0);"b's last row in each sample is not its last row: no false change"]};
+
+.qt.qetl.compare.test_duplicates_are_credited_to_the_side_named:{[t]
+    d:.qt.qetl.compare.deals[];
+    r:.qetl.compare.run[.qt.qetl.compare.side["secondary";.qt.qetl.compare.target[enlist[`demo_deals]!enlist d,1#d;.qt.qetl.compare.whole]];
+        .qt.qetl.compare.side["prod";.qt.qetl.compare.same[]];`demo_deals;.qt.qetl.compare.req ()!()];
+    .qunit.assertEquals[exec detail from (first r`tables)`rows where kind=`duplicated;enlist "secondary 2 time(s), prod 1";"not \"prodary\""]};

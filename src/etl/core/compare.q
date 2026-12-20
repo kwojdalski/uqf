@@ -176,7 +176,11 @@
         c:f`column;
         if[not c in key types; '"filter on ",string[c],": no such column"];
         vals:.[{[ty;texts] .qetl.compare.typed[ty] each texts};(types c;f`values);{[c;e] '"filter on ",string[c],": ",e}[c]];
-        (c;f`op;$[f[`op] in `in`ne; vals; first vals])}[types] each fs;
+        / chars as a vector would reach browse as a guid's text ("G"$): != takes one char at a time, and = a list cannot be said
+        if[(types[c]="c") and f[`op]=`in; '"filter on ",string[c],": a char column takes one value per = (!= may take a list)"];
+        if[(types[c]="c") and f[`op]=`ne; :{[c;v] (c;`ne;v)}[c] each vals];
+        enlist (c;f`op;$[f[`op] in `in`ne; vals; first vals])}[types] each fs;
+    one:raze one;
     $[count one; (one[;0];one[;1];one[;2]); (`symbol$();`symbol$();())]}
 
 / ------------------------------------------------------------ ONE SIDE
@@ -215,12 +219,13 @@
 /   source_version (` for none: coverage not checked), partition (` for none)
 / @return a dict available, reason, exists, schema (c, t), rows, truncated,
 /   coverage ((::) when not checked, else a dict covered, gaps), filter_absent
-/   (the filter columns the table lacks on this side; when any, the side is
+/   (the filter columns the table lacks on this side) and filter_refused (why
+/   this side's types refuse a filter value, or ""); when either, the side is
 /   returned with its schema and no rows, since the filter cannot apply -
-/   `verdict` reports that as a schema difference, or refuses it when both
-/   sides lack the column)
+/   `verdict` reports that as a schema difference, or the table as not
+/   comparable when neither side can take the filter
 .qetl.compare.snapshot:{[h;tbl;req]
-    none:`available`reason`exists`schema`rows`truncated`coverage`filter_absent!(1b;"";0b;([] c:`symbol$(); t:`char$());();0b;(::);`symbol$());
+    none:`available`reason`exists`schema`rows`truncated`coverage`filter_absent`filter_refused!(1b;"";0b;([] c:`symbol$(); t:`char$());();0b;(::);`symbol$();"");
     schema:{[h;tbl;tier] .[{[h;tbl;tier] .qetl.compare.on_tier[h;tier;.qetl.compare.meta_program," on ",string[tier],", table ",string tbl;.qetl.compare.meta_program;enlist tbl]};
         (h;tbl;tier);{[e] (`failed;e)}]}[h;tbl];
     m:schema`rdb;
@@ -231,7 +236,9 @@
     m:select c, t from 0!m;
     lack:distinct (`symbol$({x`column} each req`filters)) except m`c;
     if[count lack; :none,`exists`schema`filter_absent!(1b;m;lack)];
-    fl:.qetl.compare.browse_filters[m;req`filters];
+    / a value this side's type refuses: the column's type drifted, which the verdict reports, not a reason to stop every table
+    fl:@[.qetl.compare.browse_filters[m];req`filters;{[e] (`refused;e)}];
+    if[`refused~first fl; :none,`exists`schema`filter_refused!(1b;m;last fl)];
     lim:req`limit;
     got:@[h;(`.uqf.browse;tbl;`time`time,fl 0;`ge`lt,fl 1;(req`range_from;req`range_to),fl 2;lim+1;.qetl.compare.tiers);{[e] (`failed;e)}];
     if[(0h=type got) and `failed~first got; :none,`available`reason`exists`schema!(0b;"reading ",string[tbl],"'s rows failed: ",last got;1b;m)];
@@ -316,7 +323,7 @@
 .qetl.compare.sided:{[names;diffs]
     side:{[k] $[k=`missing; `only_left; k=`extra; `only_right; k]} each diffs`kind;
     said:{[names;k;d] $[k=`missing; "on ",names[0]," only"; k=`extra; "on ",names[1]," only";
-        k=`duplicated; ssr[ssr[d;"first producer";names 0];"second";names 1]; d]}[names]'[diffs`kind;diffs`detail];
+        k=`duplicated; ssr/[d;("first producer";"second";"\001";"\002");("\001";"\002";names 0;names 1)]; d]}[names]'[diffs`kind;diffs`detail];
     update kind:side, detail:said from diffs}
 
 / Whether a table is matched whole rows at a time: its producers declare no
@@ -342,8 +349,10 @@
 / is missing from it: those rows are counted as unpaired, not judged. A side
 / read whole did read every row of the window, so a key it lacks IS missing
 / (a key on the left alone is not judged when the right was cut, one on the
-/ right alone when the left was; every other is). A table with no usable key is matched
-/ whole rows at a time and judges nothing from a cut sample.
+/ right alone when the left was; every other is). A key with more than one row in a sample
+/ that either side cut may have more past the cut, so a change found in its pairing is
+/ counted as unpaired too. A table with no usable key is matched whole rows at a time - a
+/ float column compared within tolerance, not paired on - and judges nothing from a cut sample.
 / @param tbl the table
 / @param names the sides' names
 / @param lr the left sample
@@ -356,17 +365,28 @@
     lt:exec c!t from meta lr; rt:exec c!t from meta rr;
     common:(cols[lr] inter cols rr) except .qetl.compare.generated[tbl];
     same:common where lt[common]=rt common;
-    ks:$[count b`key; b`key; same];
-    if[count ks except same; ks:same; b[`basis]:`events];
+    / matched whole rows, a float is compared within tolerance, not paired on exactly
+    whole:$[count fx:same where not lt[same] in "ef"; fx; same];
+    nokey:(0=count b`key) or 0<count (b`key) except same;
+    ks:$[nokey; whole; b`key];
+    if[nokey; b[`basis]:`events];
     diffs:$[(0=count ks) or 0=count[lr]+count rr; .qetl.verify.no_differences[];
         .qetl.verify.compare_rows[same#lr;same#rr;ks;`symbol$();b`basis]];
+    / a whole row that differs beyond tolerance is still one row on each side alone, as matching whole rows says
+    if[nokey; ch:select from diffs where kind=`changed;
+        diffs:(select from diffs where kind<>`changed),
+            (update kind:`missing, detail:(count i)#enlist "in the first producer only" from ch),
+            update kind:`extra, detail:(count i)#enlist "in the second producer only" from ch];
     sides:2#trunc;
     / a keyless table, or a duplicate, is judged from no cut sample; a key a CUT side lacks says nothing
     undecided:$[not any sides; `symbol$();
         .qetl.compare.keyless[tbl;lr;rr]; `missing`extra`duplicated;
         `duplicated,(`missing`extra) where reverse sides];
-    unpaired:exec count i from diffs where kind in undecided;
-    diffs:select from diffs where not kind in undecided;
+    / a key with more rows than one in a cut sample may have more past the cut, so its pairing cannot say it changed
+    multi:$[(any sides) and count ks; {[ks;t] g:count each group ks#t; .qetl.verify.key_text[ks] each key[g] where 1<value g}[ks] each (lr;rr); (();())];
+    past:(diffs[`kind]=`changed) & diffs[`rowkey] in raze multi;
+    unpaired:sum "j"$past | diffs[`kind] in undecided;
+    diffs:diffs where not past | diffs[`kind] in undecided;
     `key`basis`rows`unpaired!(ks;b`basis;.qetl.compare.sided[names;diffs];unpaired)}
 
 / Private: "n thing" or "n things".
@@ -386,27 +406,32 @@
 .qetl.compare.equal_label:{[v;lim]
     $[v`truncated;
         "equal in a sample cut at ",string[lim]," rows per side - NOT proof the tables are equal: rows past the cut were not compared",
-            $[v`unpaired; " (",.qetl.compare.counted[v`unpaired;"key"]," in one sample only, not judged)"; ""];
+            $[v`unpaired; " (",.qetl.compare.counted[v`unpaired;"key"]," not judged: in one sample only, or with more than one row in a cut one)"; ""];
         "equal in the sample - every row in the window was read on both sides and compared (",string[first v`read]," rows)"]}
 
-/ Private: the filter columns each snapshot lacks, as (left;right); a column
-/ both lack is the filter's mistake, not a difference, and is refused.
+/ Private: why each snapshot could not take the filter, as (left;right) texts, "" for a side that could: a filter column
+/ it lacks, or a value its type refuses.
 / @private
-.qetl.compare.absent_filters:{[l;r]
+.qetl.compare.filter_problems:{[l;r]
     absent:{[s] $[`filter_absent in key s; s`filter_absent; `symbol$()]} each (l;r);
-    both:(absent 0) inter absent 1;
-    if[count both; '"filter on ",string[first both],": no such column"];
-    absent}
+    refused:{[s] $[`filter_refused in key s; s`filter_refused; ""]} each (l;r);
+    {[a;f] $[count a; "lacks the filter column ",", " sv string a; count f; "cannot take the filter - ",f; ""]}'[absent;refused]}
 
-/ Private: the verdict of a table where a filter column is absent on one side:
+/ Private: the refusal of a filter neither side can take: the column on neither side, or a value neither side's type takes.
+/ @private
+.qetl.compare.filter_refusal:{[l;r]
+    both:(l`filter_absent) inter r`filter_absent;
+    $[count both; "filter on ",string[first both],": no such column"; count l`filter_refused; l`filter_refused; r`filter_refused]}
+
+/ Private: the verdict of a table where one side cannot take the filter (filter_problems):
 / the filter cannot apply there, so the schema difference is the finding and no
 / rows are compared.
 / @private
-.qetl.compare.filter_absent:{[v;names;ls;rs;absent]
-    lacks:0<count each absent;
+.qetl.compare.filter_absent:{[v;names;ls;rs;why]
+    lacks:0<count each why;
     v[`schema]:.qetl.compare.schema_differences[ls;rs];
-    v[`reasons]:`left`right!{[a] $[count a; "lacks the filter column ",", " sv string a; ""]} each absent;
-    said:"; " sv {[n;a] n," lacks the filter column ",", " sv string a}'[names where lacks;absent where lacks];
+    v[`reasons]:`left`right!why;
+    said:"; " sv {[n;w] n," ",w}'[names where lacks;why where lacks];
     v,`outcome`label!(`differs;.qetl.compare.differs_label[v;enlist `schema],"; rows not compared: ",said)}
 
 / Compare one table's two snapshots. Pure: reads nothing but its arguments
@@ -429,8 +454,13 @@
         :v,`outcome`label!(`endpoint_unavailable;"endpoint unavailable - ",", " sv {[n;s] n,": ",s`reason}'[names where down;(l;r) where down])];
     gone:not (l`exists;r`exists);
     if[any gone; :v,`outcome`label!(`missing_table;"missing table - ",string[tbl]," is not on ",(" or " sv names where gone))];
-    absent:.qetl.compare.absent_filters[l;r];
-    if[any 0<count each absent; :.qetl.compare.filter_absent[v;names;l`schema;r`schema;absent]];
+    why:.qetl.compare.filter_problems[l;r];
+    / neither side can take it: this table cannot be compared under the filter (run refuses a filter no table takes)
+    if[all 0<count each why;
+        e:.qetl.compare.filter_refusal[l;r];
+        v[`reasons]:`left`right!2#enlist e;
+        :v,`outcome`label!(`not_comparable;"not comparable - ",e)];
+    if[any 0<count each why; :.qetl.compare.filter_absent[v;names;l`schema;r`schema;why]];
     trunc:any (l`truncated;r`truncated);
     v,:`truncated`read`schema`coverage!(trunc;(count l`rows;count r`rows);.qetl.compare.schema_differences[l`schema;r`schema];
         `left`right!.qetl.compare.coverage_out each (l`coverage;r`coverage));
@@ -476,6 +506,8 @@
         s:{[r2;tbl;h] $[10h=type h; `available`reason!(0b;h); .qetl.compare.snapshot[h;tbl;r2]]}[r2;tbl] each hs;
         .qetl.compare.verdict[tbl;names;s 0;s 1;r2`limit]}[hs;names;r2] each tabs;
     {[h] if[-6h=type h; @[hclose;h;{[e] ::}]]} each hs;
+    / a filter no table can take is the filter's mistake
+    if[all {[v] (v[`outcome]=`not_comparable) and all 0<count each v`reasons} each one; 'first (first one)`reasons];
     worst:.qetl.compare.outcomes min .qetl.compare.outcomes?one`outcome;
     `left`right`range_from`range_to`limit`filters`source_version`partition`tables`outcome!(
         names 0;names 1;req`range_from;req`range_to;req`limit;req`filters;req`source_version;req`partition;one;worst)}
