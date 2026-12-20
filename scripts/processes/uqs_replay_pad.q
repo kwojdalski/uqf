@@ -77,7 +77,10 @@
 / @param ty each column's type as meta shows it (" " or "C" for a string column)
 / @return the table's column names after
 / @throws error when a column already there has another type
+.qtorq.replay.inside:0b
+
 .qtorq.replay.marker:{[t;nm;ty]
+    if[(.z.w>0) and not .qtorq.replay.inside; '"uqf_schema: a table is widened only by a replay of the log or by the plant's own notice"];
     if[not (@[{type value x};t;0h]) in 98 99h; :()];
     t set .qtorq.replay.widen[value t;nm;ty];
     cols value t}
@@ -104,14 +107,32 @@
     if[not `default=@[value;`.wdb.writedownmode;`default];
         '"uqf_schema: the wdb saves ",(string t)," as ",(string @[value;`.wdb.writedownmode;`default])," pieces, which are not patched - restart the stack instead"];
     hdb:@[value;`.wdb.hdbdir;`:hdb];
-    {[hdb;nm;ty;d]
-        have:@[get;` sv d,`.d;`symbol$()];
-        n:count get ` sv d,first have;
-        {[hdb;d;n;c;y]
-            v:$[y="s"; (.Q.en[hdb;([] x:n#`)]) `x; .qtorq.replay.nulls[y;n]];
-            (` sv d,c) set v;
-            (` sv d,`.d) set (get ` sv d,`.d),c}[hdb;d;n]'[nm except have;ty where not nm in have]}[hdb;nm;ty] each pieces;
+    `.qtorq.replay.undo set ();
+    r:.[{[hdb;nm;ty;pieces] .qtorq.replay.patch[hdb;nm;ty] each pieces; 1b};(hdb;nm;ty;pieces);{[e] e}];
+    / a piece that could not be patched leaves none half-patched: what this call wrote is taken back, and the notice fails
+    if[10h=type r;
+        {[u] {@[hdel;x;{[e] ::}]} each u 1; (` sv (u 0),`.d) set u 2} each .qtorq.replay.undo;
+        'r];
     count pieces}
+
+/ One saved piece of the table gets the new columns: typed nulls, written the way the wdb writes a column. What it writes is remembered in
+/ `.qtorq.replay.undo` (piece; new column files; the piece's old .d).
+/ @private
+.qtorq.replay.patch:{[hdb;nm;ty;d]
+    have:@[get;` sv d,`.d;`symbol$()];
+    n:count get ` sv d,first have;
+    todo:nm except have;
+    `.qtorq.replay.undo set .qtorq.replay.undo,enlist (d;{[d;c] ` sv d,c}[d] each todo;have);
+    {[hdb;d;n;c;y]
+        / the sym file is the HDB's, shared with its other writers: enumerate under the same mutex their .Q.en holds (uqs_hdb_fence.q)
+        en:{[hdb;n] (.Q.en[hdb;([] x:n#`)]) `x};
+        v:$[y="s";
+            $[(`sym_locked_within in key `.qetl.io) and `root in key `.qtorq.fence;
+                .qetl.io.sym_locked_within[.qtorq.fence.root[];.qtorq.fence.wait;en;(hdb;n)];
+                en[hdb;n]];
+            .qtorq.replay.nulls[y;n]];
+        (` sv d,c) set v;
+        (` sv d,`.d) set (get ` sv d,`.d),c}[hdb;d;n]'[todo;ty where not nm in have]}
 
 / The notice as a subscriber takes it: apply the marker and, when a plant sent it (a handle, not a replay), answer the plant on that handle - ok, or
 / failed with the error - so the plant never waits on a subscriber and knows which handles to send the old shape.
@@ -120,15 +141,17 @@
 / @param ty their types
 / @return the table's columns
 .qtorq.replay.notice:{[t;nm;ty]
-    r:@[{(1b;.qtorq.replay.marker . x)};(t;nm;ty);{(0b;x)}];
-    / a wdb also widens what it has already saved to disk; if it cannot, the notice fails and the plant sends it the old shape
-    if[(r 0) and `wdb=@[value;`.proc.proctype;`];
-        r:@[{.qtorq.replay.widen_saved . x; (1b;1b)};(t;nm;ty);{(0b;x)}]];
+    .qtorq.replay.inside:1b;
+    / a wdb widens what it has already saved to disk FIRST: if that cannot be done (and is taken back) nothing in memory has changed, the notice fails, and
+    / the plant sends this wdb the old shape. Then the table in memory.
+    r:@[{if[`wdb=@[value;`.proc.proctype;`]; .qtorq.replay.widen_saved . x]; (1b;.qtorq.replay.marker . x)};(t;nm;ty);{(0b;x)}];
+    .qtorq.replay.inside:0b;
     if[.z.w>0;
         .[{[w;x;y;z] neg[w](`.qtorq.schema.ack;x;@[value;`.proc.procname;`unknown];y;z)};(.z.w;t;$[r 0;`ok;`failed];$[r 0;"";r 1]);::]];
     $[r 0; r 1; 'r 1]}
 
-uqf_schema:.qtorq.replay.notice
+/ Only where the change is on, or a replay of a log may hold a marker (tickerlogreplay): elsewhere the no-op default.q defines is all a process needs.
+if[(enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA; uqf_schema:.qtorq.replay.notice]
 
 / A message brought to the table's width. A SHORT one is padded (pad). A WIDER live batch - a table, so its columns have names - from
 / a plant that changed the table before this process heard of it (a notice missed, a reconnect) widens the table first, when the
@@ -141,7 +164,12 @@ uqf_schema:.qtorq.replay.notice
     nm:cols value t;
     if[98h=type x;
         if[(count nm)<count cols x;
-            if[nm~(count nm)#cols x; .qtorq.replay.marker[t;(count nm)_cols x;(count nm)_exec t from meta x]]];
+            if[nm~(count nm)#cols x;
+                / widening from a batch is this process's own doing, not a caller's
+                .qtorq.replay.inside:1b;
+                r:@[{.qtorq.replay.marker . x};(t;(count nm)_cols x;(count nm)_exec t from meta x);{x}];
+                .qtorq.replay.inside:0b;
+                if[10h=type r; 'r]]];
         :x];
     .qtorq.replay.pad[t;x]}
 
@@ -163,7 +191,7 @@ uqf_schema:.qtorq.replay.notice
     on:(enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA;
     if[on and pt=`rdb; `upd set .qtorq.replay.wrap[value `upd]];
     if[on and pt=`wdb; `.wdb.upd set .qtorq.replay.wrap[@[value;`.wdb.upd;{insert}]]];
-    if[pt=`tickerlogreplay; `.replay.upd set .qtorq.replay.wrap[@[value;`.replay.upd;{{[t;x] insert[t;x]}}]]];
+    if[on and pt=`tickerlogreplay; `.replay.upd set .qtorq.replay.wrap[@[value;`.replay.upd;{{[t;x] insert[t;x]}}]]];
     }
 
 .qtorq.replay.install[]

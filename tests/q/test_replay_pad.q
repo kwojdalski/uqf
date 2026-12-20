@@ -12,7 +12,11 @@
 / The plant is a child q started on a free port with the interpreter this suite runs on (.qt.support.spawn_q), and
 / stopped after; the two log segments are copied out of its directory first.
 
-.qt.qtorq.replay_pad.beforeNamespace_load:{[] system"l scripts/processes/uqs_replay_pad.q"};
+.qt.qtorq.replay_pad.beforeNamespace_load:{[]
+    / the notice handler is defined only where the change is on
+    setenv[`UQF_EXPERIMENTAL_LIVE_SCHEMA;enlist"1"];
+    system"l scripts/processes/uqs_replay_pad.q";
+    setenv[`UQF_EXPERIMENTAL_LIVE_SCHEMA;enlist"0"]};
 .qt.qtorq.replay_pad.afterNamespace_restore:{[] delete replay from `.qtorq; ![`.;();0b;enlist `uqf_schema];};
 
 / The table both shapes grow into, as a replaying process holds it, and the rows the day adds up to.
@@ -235,3 +239,25 @@
     `.qt.qtorq.replay_pad.kt2 set 2!flip `time`sym`px`venue!(`timestamp$();`symbol$();`float$();`symbol$());
     x:.qtorq.replay.pad[`.qt.qtorq.replay_pad.kt2;(enlist 2026.11.06D10:00:00;enlist `a;enlist 1f)];
     .qunit.assertEquals[last x;enlist `;"the value part is padded with its typed null"]};
+
+/ --- the wdb's saved pieces: a patch that fails is taken back ---------------------------------------------------------------------------
+
+.qt.qtorq.replay_pad.test_a_failing_patch_of_a_saved_piece_leaves_the_piece_as_it_was:{[t]
+    dir:first system"mktemp -d /tmp/pad_saved.XXXXXX";
+    piece:hsym `$dir,"/2026.12.20/tt";
+    (` sv piece,`time) set 2#2026.11.06D10:00:00;
+    (` sv piece,`px) set 1 2f;
+    (` sv piece,`.d) set `time`px;
+    had:`wdb in key `.;
+    `.wdb.savedir set hsym `$dir;
+    `.wdb.hdbdir set hsym `$dir,"/hdb";
+    / the first new column is fine, the second has a type letter q cannot make: the first must not stay
+    r:.[.qtorq.replay.widen_saved;(`tt;`a`b;"j?");{x}];
+    after:(get ` sv piece,`.d;`a in key piece);
+    ok:.qtorq.replay.widen_saved[`tt;enlist `c;enlist "j"];
+    after2:get ` sv piece,`.d;
+    if[not had; delete wdb from `.];
+    system"rm -rf ",dir;
+    .qunit.assertTrue[10h=type r;"the patch failed"];
+    .qunit.assertEquals[after;(`time`px;0b);"and the piece is as it was: its columns, and no file of the column that had been written"];
+    .qunit.assertEquals[(ok;after2);(1;`time`px`c);"a good patch afterwards works"]};

@@ -16,7 +16,7 @@
 
 .qt.qtorq.live_interrupt.old_q:("demo_events:([] time:`timestamp$(); sym:`symbol$(); px:`float$())";"demo_other:([] time:`timestamp$(); sym:`symbol$())")
 .qt.qtorq.live_interrupt.new_q:("demo_events:([] time:`timestamp$(); sym:`symbol$(); px:`float$(); venue:`symbol$())";"demo_other:([] time:`timestamp$(); sym:`symbol$())")
-.qt.qtorq.live_interrupt.plant_load:"lib/torq/code/processes/segmentedtickerplant.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q"
+.qt.qtorq.live_interrupt.plant_load:"lib/torq/code/processes/segmentedtickerplant.q src/etl/plant_registry.q src/etl/plant_tables.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q"
 
 / The world: directory, ports, pids, what has been acknowledged. Global because the steps are separate lambdas.
 .qt.qtorq.live_interrupt.w:()!()
@@ -46,6 +46,7 @@
 
 .qt.qtorq.live_interrupt.kill:{[nm]
     @[system;"kill -9 ",string (.qt.qtorq.live_interrupt.w[`pids]) nm;::];
+    @[system;"rm -f /tmp/kx.",string (.qt.qtorq.live_interrupt.w[`ports]) nm;::];
     system"sleep 0.3"}
 
 .qt.qtorq.live_interrupt.h:{[nm] hopen (`$":localhost:",(string .qt.qtorq.live_interrupt.w[`ports] nm),":admin:admin";30000)}
@@ -75,8 +76,6 @@
     $[`wdb~chain; .qt.qtorq.live_interrupt.start`wdb1; .qt.qtorq.live_interrupt.start`rdb1];
     r:@[f;::;{(`threw;x)}];
     .qt.support.stop_pid each value .qt.qtorq.live_interrupt.w`pids;
-    system"sleep 0.5";
-    .qt.support.release_ports value .qt.qtorq.live_interrupt.w`ports;
     system"rm -rf ",dir;
     / the switches of one run never leak into the next, whatever it threw
     `.qt.qtorq.live_interrupt.stpx`.qt.qtorq.live_interrupt.sctpx`.qt.qtorq.live_interrupt.rdbx set\:"";

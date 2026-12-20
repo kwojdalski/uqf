@@ -397,7 +397,12 @@ clipqueries:{[options;r]
 / with different columns is a list of dictionaries, not a table, and no error: `uj` unions the columns and pads the rows with nulls.
 / @param res the answers, one per tier
 / @return the rows of every tier as one table (what raze returns when the answers are not all tables)
-.uqf.tiermerge:{[res] $[(all 98h=type each res) and 1<count distinct cols each res; (uj/) res; raze res]}
+.uqf.tiermerge:{[res]
+    if[not all 98h=type each res; :raze res];
+    / a tier that answered no rows adds nothing: its columns (a live column change the HDB has not got yet, or the other way) must not add columns or
+    / reorder the rows of those that did
+    ne:res where 0<count each res;
+    $[(count ne) and 1<count distinct cols each ne; (uj/) ne; raze res]}
 
 / Several tiers' rows, in time order. Each tier's rows arrive in its own order and the
 / tiers in the order they were named, so a cap (sublist) applied to the bare raze kept the
