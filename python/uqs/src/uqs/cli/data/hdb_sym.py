@@ -101,7 +101,9 @@ def _wdb(handle: Handle, wdb: Path | None, no_wdb: bool) -> dict[str, Any]:
         return {"no_wdb": True}
     own = handle.paths
     if handle.kind == "runtime" or Path(handle.hdb).resolve() == own.hdb_dir.resolve():
-        return {"wdb": str(own.torqdata / "wdbhdb")}
+        # a runtime that never wrote one has no such directory, and sym.q refuses a missing one
+        wdb_dir = own.torqdata / "wdbhdb"
+        return {"wdb": str(wdb_dir)} if wdb_dir.is_dir() else {"no_wdb": True}
     return {}
 
 

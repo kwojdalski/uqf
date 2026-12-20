@@ -52,3 +52,17 @@ def test_a_month_column_keeps_its_null_and_its_infinities(tmp_path):
     frame = _through_kola(tmp_path, qjson.carried("([] m:(2026.01m;0Wm;0Nm;-0Wm))"))
     rows = json_out.plain(json_out.Verbatim(frame))
     assert [r["m"] for r in rows] == ["2026.01", "inf", None, "-inf"]
+
+
+def test_an_unwritable_directory_or_a_dangling_link_is_refused_up_front(tmp_path):
+    ro = tmp_path / "ro"
+    ro.mkdir()
+    ro.chmod(0o555)
+    try:
+        with pytest.raises(UqsUsageError, match="no permission"):
+            table_export.check_path(ro / "q.csv")
+    finally:
+        ro.chmod(0o755)
+    (tmp_path / "dangling.csv").symlink_to(tmp_path / "nowhere.csv")
+    with pytest.raises(UqsUsageError, match="link to nothing"):
+        table_export.check_path(tmp_path / "dangling.csv")

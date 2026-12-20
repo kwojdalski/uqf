@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from uqs.generated.q_facts import Q_TYPE_CHARS
 from uqs.model import plant_metadata, schemas
 from uqs.model.qnames import COLUMN_NAME, Q_WORDS, column_reserved_reason, reserved_reason
-from uqs.paths import TABLES_FILE, UqsError
+from uqs.paths import TABLES_FILE, UqsError, UqsUsageError
 
 #: The column every plant table leads with: `.u.upd` stamps it, and every
 #: consumer reads it positionally.
@@ -230,7 +230,7 @@ def resolve_shape(
     if columns_from is None:
         return columns
     if columns is not None:
-        raise UqsError("--schema and --schema-from both give the table's shape - pick one")
+        raise UqsUsageError("--schema and --schema-from both give the table's shape - pick one")
     if columns_from not in tables:
         raise UqsError(
             f"--schema-from {columns_from!r} is not a plant table - "

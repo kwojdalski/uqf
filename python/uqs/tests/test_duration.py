@@ -64,4 +64,44 @@ def test_decimal_multiplication_cannot_hide_a_subnanosecond_remainder():
 
 def test_timeout_rounds_up_before_any_float_conversion():
     assert duration.whole_seconds("16777216.000000001s") == 16777217
-    assert duration.whole_seconds(9007199254740993) == 9007199254740993
+    assert duration.whole_seconds(9_000_000_001) == 9_000_000_001  # an int is never a float
+
+
+@pytest.mark.parametrize("value", ["99999999999999d", "106752d", 10**10, 1e10])
+def test_a_duration_longer_than_q_s_largest_timespan_is_refused_naming_it(value):
+    with pytest.raises(duration.DurationTooLong, match=str(value)[:6]):
+        duration.whole_seconds(value) if isinstance(value, int) else duration.seconds(value)
+    with pytest.raises(duration.DurationTooLong):
+        duration.nanoseconds(value)
+
+
+def test_a_timeout_option_is_capped_at_what_its_consumers_take():
+    """#3637: poll's millisecond int overflowed at 25d with a traceback."""
+    import typer
+
+    from uqs.cli.common import vocabulary
+
+    assert vocabulary.whole_seconds("20d") == 20 * 86400
+    for parse in (vocabulary.whole_seconds, vocabulary.seconds):
+        with pytest.raises(typer.BadParameter, match="longer than the 2000000 seconds"):
+            parse("25d")
+
+
+def test_a_span_of_time_is_not_held_to_the_wait_cap():
+    """#3637's cap is for waits: `--last 30d`, `--older-than 90d` and a replay's
+    `--start-offset` are spans nothing waits on, so they keep the DURATION limit."""
+    import typer
+
+    from uqs.cli.common import vocabulary
+
+    assert vocabulary.span_seconds("30d") == 30 * 86400
+    assert vocabulary.any_seconds("90d") == 90 * 86400
+    for wait in (True, False):
+        info = vocabulary.duration("--x", help="h", wait=wait)
+        parse = info.parser
+        assert parse is not None
+        if wait:
+            with pytest.raises(typer.BadParameter, match="longer than the 2000000 seconds"):
+                parse("30d")
+        else:
+            assert parse("30d") == 30 * 86400
