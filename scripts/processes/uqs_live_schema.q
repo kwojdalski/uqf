@@ -168,22 +168,56 @@ if[`closesub in key `.stpps; .stpps.closesub:{[f;h] .qtorq.schema.caps:.qtorq.sc
     .qtorq.schema.audit (string .z.p)," ",(string t)," +",(","sv string nm)," ",ty," v",(string .qtorq.schema.version t)," by ",(string .z.u),$[logged;" marked";" unmarked"];
     rep}
 
+/ Why a change would be refused, or "" when it would go through: everything the plant can know, read-only. `uqs table apply`
+/ asks this for its preview, and add_column asks it again before it changes anything.
+/ @param t the table
+/ @param nm the added columns, symbols
+/ @param ty their types (meta letters)
+/ @param declared the columns plant_tables.q now declares for t, in order, or () when the caller cannot say
+/ @return the refusal as text, or ""
+.qtorq.schema.check:{[t;nm;ty;declared]
+    nm:(),nm; ty:(),ty;
+    if[not (count nm)=count ty; :"qtorq.schema: ",string[count nm]," columns but ",string[count ty]," types"];
+    if[not t in .stpps.t; :"qtorq.schema: ",string[t]," is not a table this plant publishes"];
+    if[t in .qtorq.schema.refused_tables; :"qtorq.schema: ",string[t]," is refused: changing it would stall every feed that shares it - restart the stack instead"];
+    if[t in .qtorq.schema.declared_last[]; :"qtorq.schema: ",string[t]," carries row-number or condition columns that must stay last - restart the stack instead"];
+    if[99h=type value t; :"qtorq.schema: ",string[t]," is keyed - restart the stack instead"];
+    if[count select from .stpps.subrequestfiltered where tbl=t; :"qtorq.schema: ",string[t]," has a subscriber that filters it - restart the stack instead"];
+    live:cols value t;
+    clash:.[{[t;nm;ty] .qtorq.replay.widen[0#value t;nm;ty]; ""};(t;nm;ty);{x}];
+    if[count clash; :clash];
+    if[count declared;
+        want:live,nm where not nm in live;
+        if[not want~(count want)#declared; :"qtorq.schema: plant_tables.q declares ",string[t]," as ",(", " sv string declared)," - columns must be appended at the end in that order (live: ",(", " sv string live),") - restart the stack instead"]];
+    ""}
+
+/ What the plant knows about one table, read-only: its live columns and types, who is subscribed and whether each takes a notice,
+/ how many rows of it came in the old shape, and how long to the plant's next day roll. `uqs table apply` prints it.
+/ @param t the table
+/ @return a dictionary (columns, types, subscribers, version, padded, roll_s)
+.qtorq.schema.survey:{[t]
+    hs:$[t in key .stpps.subrequestall; .stpps.subrequestall t; `int$()];
+    live:hs where hs in key .z.W;
+    tv:value t;
+    nr:@[value;`.eodtime.nextroll;0Np];
+    `columns`types`subscribers`version`padded`roll_s!(cols tv;`$string each exec t from meta tv;
+        ([] handle:live; who:.qtorq.schema.who each live; capable:live in .qtorq.schema.caps);
+        0j^.qtorq.schema.version t; 0j^.qtorq.schema.padded t; $[null nr; 0Nj; `long$(nr-.z.p) div 1000000000])}
+
+/ The live changes of the day, one row per table: when, which version, how many old-shape rows were padded. `uqs status` prints it.
+/ @return a table (table, ts, version, columns, padded)
+.qtorq.schema.status:{[]
+    c:select last ts,last version,columns:last columns by table from .qtorq.schema.changes;
+    update padded:0j^.qtorq.schema.padded table from 0!c}
+
 / Define the change entry points. Called only when the switch is on, so with it off they do not exist to be called.
 / @private
 .qtorq.schema.define:{[]
     `.qtorq.schema.add_column_declared set {[t;nm;ty;declared]
         .qtorq.schema.authorize[];
         nm:(),nm; ty:(),ty;
-        if[not (count nm)=count ty; '"qtorq.schema: ",string[count nm]," columns but ",string[count ty]," types"];
-        if[not t in .stpps.t; '"qtorq.schema: ",string[t]," is not a table this plant publishes"];
-        if[t in .qtorq.schema.refused_tables; '"qtorq.schema: ",string[t]," is refused: changing it would stall every feed that shares it - restart the stack instead"];
-        if[t in .qtorq.schema.declared_last[]; '"qtorq.schema: ",string[t]," carries row-number or condition columns that must stay last - restart the stack instead"];
-        if[99h=type value t; '"qtorq.schema: ",string[t]," is keyed - restart the stack instead"];
-        if[count select from .stpps.subrequestfiltered where tbl=t; '"qtorq.schema: ",string[t]," has a subscriber that filters it - restart the stack instead"];
-        live:cols value t;
-        if[count declared;
-            want:live,nm where not nm in live;
-            if[not want~(count want)#declared; '"qtorq.schema: plant_tables.q declares ",string[t]," as ",(", " sv string declared)," - columns must be appended at the end in that order (live: ",(", " sv string live),") - restart the stack instead"]];
+        why:.qtorq.schema.check[t;nm;ty;declared];
+        if[count why; 'why];
         if[.qtorq.schema.busy; '"qtorq.schema: another change is running"];
         .qtorq.schema.busy:1b;
         r:@[{(1b;.qtorq.schema.apply . x)};(t;nm;ty);{(0b;x)}];

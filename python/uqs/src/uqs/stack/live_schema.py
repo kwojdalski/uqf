@@ -1,0 +1,259 @@
+"""`uqs table apply --experimental`: bring the RUNNING stack up to the columns plant_tables.q
+   declares,
+without a restart (experimental; scripts/processes/uqs_live_schema.q is the plant's half).
+
+q stays the authority: the operator adds the column at the END of the table in plant_tables.q
+first, and
+this only brings the live plant, its subscribers and the HDB's earlier days up to that file early.
+Nothing
+is decided here that the plant can decide: the plant answers `check` (keyed, Kafka envelope, row
+numbers
+that must stay last, declaration order, a type clash); this module adds what only the orchestrator
+can
+see - the switch, `--target`, attachments, the WDB's disk, the memory of the processes that hold
+the table,
+the plant's day roll - and the order of the work.
+
+The order of `apply` is the requirement. Every step leaves the stack working, and the plant is last:
+1. regenerate plant_schema.json and database.q (every uqs path that reads plant metadata refuses
+until then);
+2. under the HDB's write lock, fill the column into every earlier partition, then ask each hdb to
+reload -
+   otherwise the first end of day makes every older date of the table unreadable;
+3. call the plant: flush, marker in the log, widen, notify every subscriber that takes a notice.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Protocol
+
+from uqs.paths import UqsError
+
+EXPERIMENTAL_ENV = "UQF_EXPERIMENTAL_LIVE_SCHEMA"
+#: Refuse a change this close to the plant's day roll (the HDB fill races the end of day's writes).
+EOD_WINDOW_ENV = "UQF_LIVE_SCHEMA_EOD_WINDOW_S"
+DEFAULT_EOD_WINDOW_S = 900
+#: Memory: one new column is 8 bytes a row, rounded up to a power of two, in every process holding
+#: the table.
+WARN_ROWS = 10_000_000
+REFUSE_ROWS = 100_000_000
+HEADROOM_SHARE = 0.25
+#: The processes that hold a table in memory.
+HOLDERS = ("rdb1", "wdb1")
+
+
+class Plant(Protocol):
+    """What the orchestrator asks of a running stack (stack/live_schema_plant.py is the real
+    one)."""
+
+    def has_change_function(self) -> bool: ...
+    def survey(self, table: str) -> dict[str, Any] | None: ...
+    def check(self, table: str, names: list[str], types: str, declared: list[str]) -> str: ...
+    def holder_stats(self, table: str) -> list[dict[str, Any]]: ...
+    def add_column(
+        self, table: str, names: list[str], types: str, declared: list[str]
+    ) -> list[dict[str, Any]]: ...
+
+
+@dataclass
+class Plan:
+    table: str
+    added: list[tuple[str, str]] = field(default_factory=list)  # (name, q type letter)
+    declared: list[str] = field(default_factory=list)
+    refusals: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    subscribers: list[dict[str, Any]] = field(default_factory=list)
+    memory: list[dict[str, Any]] = field(default_factory=list)
+    nothing_to_do: bool = False
+
+    @property
+    def ok(self) -> bool:
+        return not self.refusals and not self.nothing_to_do
+
+
+def column_bytes(rows: int, columns: int = 1) -> int:
+    """What `columns` new columns of `rows` rows allocate: 8 bytes a row, rounded up to a power of
+    two (q's allocator)."""
+    return columns * (2 ** math.ceil(math.log2(8 * rows)) if rows > 0 else 0)
+
+
+def memory_findings(
+    stats: list[dict[str, Any]], columns: int
+) -> tuple[list[dict], list[str], list[str]]:
+    """Per holding process: rows and bytes; the warnings, and the refusals (rows over the cap, or
+       bytes over a
+    quarter of the free headroom). `free` is the room the process has left (its -w limit, else
+    physical memory,
+    less what it uses)."""
+    rows_out, warnings, refusals = [], [], []
+    for s in stats:
+        n, free = int(s["rows"]), s.get("free")
+        need = column_bytes(n, columns)
+        rows_out.append({"process": s["process"], "rows": n, "bytes": need, "free": free})
+        if n > REFUSE_ROWS:
+            refusals.append(
+                f"{s['process']} holds {n:,} rows (cap {REFUSE_ROWS:,}): restart the stack instead"
+            )
+        elif free is not None and need > HEADROOM_SHARE * free:
+            refusals.append(
+                f"{s['process']} needs {need:,} bytes for the new column(s) and has "
+                f"{int(free):,} free "
+                f"(over {HEADROOM_SHARE:.0%}): restart the stack instead"
+            )
+        elif n > WARN_ROWS:
+            warnings.append(
+                f"{s['process']} holds {n:,} rows: the new column(s) take {need:,} bytes "
+                f"and pause it briefly"
+            )
+    return rows_out, warnings, refusals
+
+
+def wdb_saved_today(wdb_dir: Path, table: str) -> bool:
+    """Has the WDB already written `table` to disk (a partition's directory holds it)? A table saved
+    earlier today would meet a wider table on a splay of the old shape at the next save: refused
+    (#3677)."""
+    return wdb_dir.is_dir() and any((p / table).exists() for p in wdb_dir.iterdir() if p.is_dir())
+
+
+def declared_columns(found: dict, table: str) -> list[tuple[str, str]]:
+    """The (name, type letter) columns plant_tables.q declares for `table`, from the exporter's
+    document."""
+    for t in found["tables"]:
+        if t["name"] == table:
+            return [(c["name"], c["type"]) for c in t["columns"]]
+    raise UqsError(f"{table!r} is not a table plant_tables.q declares")
+
+
+def plan(
+    table: str,
+    declared: list[tuple[str, str]],
+    plant: Plant,
+    *,
+    experimental: bool,
+    on_target: bool,
+    attachments: list[str],
+    wdb_dir: Path,
+    env: dict[str, str] | None = None,
+) -> Plan:
+    """What an apply would do, and every reason it would not. Reads; changes nothing."""
+    env = dict(os.environ if env is None else env)
+    p = Plan(table, declared=[n for n, _ in declared])
+    if not experimental:
+        p.refusals.append(
+            "live schema changes are experimental; pass --experimental, or restart the "
+            "stack to pick up "
+            "plant_tables.q"
+        )
+    if on_target:
+        p.refusals.append(
+            "live schema changes on a target need a release: restart via `uqs deploy "
+            "push --restart`"
+        )
+    if attachments:
+        p.refusals.append(
+            f"attachments exist ({', '.join(attachments)}): not supported yet (#3674) - "
+            f"restart instead"
+        )
+    if p.refusals:
+        return p
+    if not plant.has_change_function():
+        p.refusals.append(
+            f"the plant has no live schema change: it was started without "
+            f"{EXPERIMENTAL_ENV}=1 (or is not "
+            "running) - restart the stack with it set, or restart to pick up plant_tables.q"
+        )
+        return p
+    live = plant.survey(table)
+    if live is None:
+        p.refusals.append(f"the plant does not publish {table!r}")
+        return p
+    have = list(zip(live["columns"], live["types"], strict=True))
+    if [n for n, _ in declared[: len(have)]] != [n for n, _ in have] or [
+        t for _, t in declared[: len(have)]
+    ] != [t for _, t in have]:
+        p.refusals.append(
+            f"plant_tables.q declares {table} as {', '.join(n for n, _ in declared)}; the "
+            f"plant has "
+            f"{', '.join(n for n, _ in have)} - only columns appended at the end can be "
+            f"added live (rename, "
+            "retype, drop, reorder, insert: restart the stack instead)"
+        )
+        return p
+    p.added = declared[len(have) :]
+    p.subscribers = live["subscribers"]
+    if not p.added:
+        p.nothing_to_do = True
+        return p
+    why = plant.check(table, [n for n, _ in p.added], "".join(t for _, t in p.added), p.declared)
+    if why:
+        p.refusals.append(why)
+    if wdb_saved_today(wdb_dir, table):
+        p.refusals.append(
+            f"the WDB already saved {table} to disk today (#3677): restart the stack instead"
+        )
+    window = int(env.get(EOD_WINDOW_ENV, DEFAULT_EOD_WINDOW_S))
+    roll = live.get("roll_s")
+    if roll is None:
+        p.warnings.append(
+            "the plant did not say when its day rolls: the end-of-day window was not checked"
+        )
+    elif roll < window:
+        p.refusals.append(
+            f"the plant's day rolls in {roll}s (inside the {window}s window): wait for "
+            f"it, or restart"
+        )
+    p.memory, warn, refuse = memory_findings(plant.holder_stats(table), len(p.added))
+    p.warnings += warn
+    p.refusals += refuse
+    return p
+
+
+@dataclass
+class Result:
+    plan: Plan
+    regenerated: bool = False
+    filled: bool = False
+    readers: list[dict[str, Any]] = field(default_factory=list)
+    outcomes: list[dict[str, Any]] = field(default_factory=list)
+    next_steps: list[str] = field(default_factory=list)
+
+
+def apply(
+    p: Plan,
+    plant: Plant,
+    *,
+    regenerate: Callable[[], bool],
+    fill: Callable[[], bool],
+    reload: Callable[[], list[dict[str, Any]]],
+) -> Result:
+    """Do the work in the order the module says. `fill` runs under the HDB's write lock (the
+       caller's closure);
+    a step that throws stops the apply with the plant untouched."""
+    if not p.ok:
+        raise UqsError("; ".join(p.refusals) or "nothing to do")
+    r = Result(p)
+    r.regenerated = regenerate()
+    r.filled = fill()
+    r.readers = reload()
+    names = [n for n, _ in p.added]
+    r.outcomes = plant.add_column(p.table, names, "".join(t for _, t in p.added), p.declared)
+    plain = [o for o in r.outcomes if not o.get("capable")]
+    r.next_steps = [
+        f"restart the producers of {p.table} when convenient: until then they send the "
+        f"old shape and the plant pads it",
+        "the change lasts until end of day or a restart; both start again from plant_tables.q",
+    ]
+    if plain:
+        r.next_steps.insert(
+            0,
+            f"{len(plain)} subscriber(s) take no notice and keep the old shape of "
+            f"{p.table}; one that restarts "
+            "mid-day and replays the log will fail on the schema marker until it is "
+            "restarted with the new code",
+        )
+    return r
