@@ -380,7 +380,13 @@
     r:.qt.qetl.compare.nokey[0;t1;update px:px+1e-12 from t1;()!()];
     .qunit.assertEquals[r`outcome;`equal_in_sample;"a float within tolerance matches, as a keyed table's would"]};
 
-.qt.qetl.compare.test_a_cut_key_with_more_rows_than_one_is_not_judged_changed:{[t]
+.qt.qetl.compare.test_keyless_noise_in_one_of_two_floats_is_equal_and_a_real_difference_is_not:{[t]
+    l:([] time:.qt.qetl.compare.from+0D00:01*1 2; sym:`a`a; px:(1.0;1.0+1e-13); qty:5 3f);
+    r:([] time:.qt.qetl.compare.from+0D00:01*1 2; sym:`a`a; px:(1.0+2e-13;1.0); qty:5 3f);
+    .qunit.assertEquals[(.qt.qetl.compare.nokey[0;l;r;()!()])`outcome;`equal_in_sample;"px within tolerance, so qty pairs the rows"];
+    .qunit.assertEquals[(.qt.qetl.compare.nokey[0;update px:px+1e-3 from l;l;()!()])`outcome;`differs;"px past tolerance differs"]};
+
+{[t]
     saved:.qetl.compare.basis;
     .qetl.compare.basis:{[tbl] `key`basis!(enlist `k;`final_state)};
     tb:([] time:.qt.qetl.compare.from+0D00:01*1+til 6; k:`a`b`a`b`a`b; v:1 10 2 20 3 30f);
