@@ -26,12 +26,15 @@
 
 / One snapshot per (venue, sym) per window: the book state of the update with
 / the greatest source_time, ties broken by order_by (the greatest content).
-/ A window with no update has no row.
+/ A window with no update has no row. An update whose price and size ladders differ
+/ in length is no book and is skipped: the snapshot is the latest well-formed update,
+/ the same live and in the twin, whose quality_check refuses a ragged snapshot.
 / @param x book updates carrying venue, sym, source_time, the four ladders and bar_start
 / @return the snapshots, in crypto_book_1s's columns without time
 / @eg count .qpipe.transform.crypto_book_1s.snapshots ([] source_time:2#2026.10.09D10:00:05; venue:2#`a; sym:2#`BTC; bid_prices:2#enlist 1 2f; bid_sizes:2#enlist 1 1f; ask_prices:2#enlist 3 4f; ask_sizes:2#enlist 1 1f; bar_start:2#2026.10.09D10:00:05)  ->  1
 .qpipe.transform.crypto_book_1s.snapshots:{[x]
     shape:.qetl.plant.published `crypto_book_1s;
+    x:select from x where (count each bid_prices)=count each bid_sizes, (count each ask_prices)=count each ask_sizes;
     if[0=count x; :shape];
     / the nested ladders are compared only for updates tied on source_time: sorting
     / all four nested columns of the whole batch for that is most of the cost

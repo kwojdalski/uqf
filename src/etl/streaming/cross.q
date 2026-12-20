@@ -48,7 +48,8 @@
 / the same quotes agreed. The caller now reads the clock once.
 / .
 / A pair that cannot be priced - no chain of quoted legs yet, or a leg with
-/ no quote before as_of - is left out, as it always was; any other error the
+/ no quote before as_of, or legs too thin to fill size_unit on either side - is
+/ left out, as it always was; a side they cannot fill is null, and so the mid; any other error the
 / pricer throws is raised, never read as an unpriced pair (#3153). The batch handler
 / logs which pairs are missing; the reason is not carried out, because a
 / transform has no log to write it to.
@@ -74,8 +75,12 @@
         / raised for on_batch to count and log rather than read as an unpriced pair (#3153)
         r:.[.qf.mkt.cross_book_at;(q;pair;as_of;enlist .qf.demo.size_unit;`bid`ask`mid);
             {[e] $[(e like "cross_book_at: no chain of available pairs*") or e like "leg_book_as_of: no quote for *"; (); 'e]}];
-        $[0=count r; .qpipe.job.cross.cross_quotes;
-            ([] time:enlist as_of; sym:enlist pair; bid:r`bid; ask:r`ask; mid:r`mid)]
+        if[0=count r; :.qpipe.job.cross.cross_quotes];
+        / a side the legs cannot fill at size_unit is no size_unit price: null, and so the mid; neither filled, the pair is unpriced
+        b:$[first r`bid_fully_filled; first r`bid; 0n];
+        a:$[first r`ask_fully_filled; first r`ask; 0n];
+        $[null[b] and null a; .qpipe.job.cross.cross_quotes;
+            ([] time:enlist as_of; sym:enlist pair; bid:enlist b; ask:enlist a; mid:enlist $[null[b] or null a; 0n; first r`mid])]
       }[q;as_of] each .qpipe.job.cross.cross_pairs;
     raze rows}
 

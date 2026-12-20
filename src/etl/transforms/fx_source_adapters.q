@@ -150,6 +150,25 @@
     none:enlist `float$();
     `px`qty!(((g`px),none) at;((g`qty),none) at)}
 
+/ Private: the levels of the snapshots from_book_levels can represent, when the batch holds any. One LP's bad
+/ level costs only its own snapshot, logged: the batch's other snapshots are published, as market_data's check
+/ withholds one venue's bad book and not the others'. A batch with no good snapshot is returned whole, and
+/ from_book_levels refuses it by name, as it always did.
+/ @param kept the spot levels of the batch, with `pair`
+/ @return kept, less the snapshots holding a level from_book_levels refuses
+/ @private
+.qpipe.transform.fx_source_adapters.good_snapshots:{[kept]
+    if[0=count kept; :kept];
+    marker:null[kept`px] & (null[kept`qty] | 0f>=kept`qty);
+    bad:(not `full_amount=.qetl.venue.ladder_sources kept`venue) | (not kept[`side] in `bid`ask) | ((not null kept`qty) & kept[`qty]<0f) |
+        (kept[`qty]=0w) | ((not null kept`px) & null kept`qty) | (not marker) & not .qpipe.transform.fx_source_adapters.positive[kept`px];
+    if[not any bad; :kept];
+    k:flip `pair`venue`ts!kept`pair`venue`ts;
+    out:k in k where bad;
+    if[all out; :kept];
+    .qetl.log.ch.warn[`transform;"book_levels snapshots refused - a level that cannot be represented costs its own snapshot";`venues`snapshots`levels!(distinct kept[`venue] where bad;count distinct k where out;"j"$sum bad)];
+    kept where not out}
+
 / Full-amount spot levels of an order book feed as canonical market_data snapshots.
 / .
 / One snapshot per (pair, feed, ts), ladders best level first: bids by falling
@@ -161,7 +180,8 @@
 / withdrawn one and is dropped, never the best level. A price listed twice on a side is one level,
 / the last row's quantity (a redelivery, #3199). A level with a price that is not positive
 / and finite (a null price with a null or zero quantity is the emptied-side marker),
-/ a price with no quantity, a negative or infinite quantity or an unknown side is refused.
+/ a price with no quantity, a negative or infinite quantity or an unknown side is refused: the snapshot
+/ holding it is dropped and logged when the batch holds a good one, and the batch refused when it does not.
 / @param batch a book_levels batch, whole snapshots
 / @return canonical market_data, market `fx
 / @throws error naming a level that cannot be represented, or a feed not declared full_amount
@@ -171,6 +191,7 @@
     wanted:.qpipe.transform.fx_source_adapters.book_category;
     spot:.qpipe.transform.fx_source_adapters.spot_codes;
     kept:select from (update pair:pair from batch) where category=wanted, settle in spot, not null pair;
+    kept:.qpipe.transform.fx_source_adapters.good_snapshots kept;
     feeds:distinct kept`venue;
     declared:.qetl.venue.ladder_sources feeds;
     if[count bad:feeds where not `full_amount=declared;
