@@ -127,7 +127,8 @@
 / differently) - left in, superbook threw on it
 / and dropped the whole batch, good books included. And a book of a market
 / with no pricing rule (`unpriced_market, #3263), which posbook and
-/ last_value refuse by name. A book with an empty side is NOT a failure - the
+/ last_value refuse by name. And a ladder that is not best first (`unordered_book):
+/ a deeper bid above a better one, which superbook re-sorts into a crossed book. A book with an empty side is NOT a failure - the
 / withdrawal is how a venue pulls its book, and `one_sided is the check's
 / word for it - and a wide spread is a thin market, not bad data, so neither
 / is withheld.
@@ -179,7 +180,12 @@
     bad:$[`market in cols rows; where not rows[`market] in key .qf.mkt.price_rules; `long$()];
     unpriced:([] check:count[bad]#`unpriced_market; status:count[bad]#`unpriced;
         detail:{[m] "market ",string[m]," has no pricing rule in .qf.mkt.price_rules"} each rows[`market] bad; row:bad);
-    crossed,level,timed,shape,unpriced}
+    / level 0 alone is not the book: a deeper bid above the top (or ask below it) is a ladder superbook re-sorts into a
+    / crossed one and book_liquidity refuses as unusable; lob.q's rule, equal prices allowed
+    bad:where ({any (1_x)>-1_x} each rows`bid_prices) or {any (1_x)<-1_x} each rows`ask_prices;
+    unordered:([] check:count[bad]#`unordered_book; status:count[bad]#`unordered;
+        detail:count[bad]#enlist "a ladder is not best first: a deeper bid above a better one, or a deeper ask below"; row:bad);
+    crossed,level,timed,shape,unpriced,unordered}
 
 \d .
 

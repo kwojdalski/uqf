@@ -207,7 +207,7 @@
     with:.qpipe.job.market_data.check md;
     without:.qpipe.job.market_data.check delete bid, ask from md;
     .qunit.assertEquals[with;without;"flat or extracted tops, the same failures"];
-    .qunit.assertEquals[`row xasc select check,row from with;([] check:`crossed_book`bad_level; row:0 4);"row 0 is crossed and row 4 has a level-0 price of zero; the empty bid is a withdrawal"]}
+    .qunit.assertEquals[`row xasc select check,row from with;([] check:`crossed_book`bad_level`unordered_book; row:0 4 4);"row 0 is crossed and row 4 has a level-0 price of zero below its deeper bid; the empty bid is a withdrawal"]}
 
 .qt.qf.mkt.dqchecks.test_check_stale_quotes_refuses_a_null_as_of_rather_than_reporting_all_clear:{[t]
     / #3200: no quote is at or before a null as_of, so the report came back empty - which summarize_checks reads as clear

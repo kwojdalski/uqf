@@ -322,3 +322,12 @@
     f:.qpipe.job.executions.check rows;
     .qunit.assertEquals[f`row;1+til 6;"every bad fill is named, the good one is not"];
     .qunit.assertEquals[f[`detail] 4 5;("the size is not positive and finite";"the side is not +1 or -1");"and why"]};
+
+/ A ladder that is not best first is withheld by row: level 0 alone is not the book (hunt 1220 streaming2 #3).
+.qt.qetl.job.stream.normalizer.test_a_book_whose_ladder_is_not_best_first_is_withheld:{[t]
+    ob:([] time:3#2026.09.17D10:00:00; sym:`EURUSD`GBPUSD`USDJPY;
+        bid_prices:(1.0990 1.1010;1.2990 1.2980;150.0 150.0); bid_sizes:3#enlist 1e6 1e6;
+        ask_prices:(1.1000 1.1005;1.3000 1.2995;150.02 150.03); ask_sizes:3#enlist 1e6 1e6);
+    md:.qetl.job.stream.normalizer.normalize[`market_data;`fx_orderbook;ob];
+    f:select from .qpipe.job.market_data.check md where check=`unordered_book;
+    .qunit.assertEquals[f`row;0 1;"a deeper bid above the top, a deeper ask below it; equal prices pass"]};
