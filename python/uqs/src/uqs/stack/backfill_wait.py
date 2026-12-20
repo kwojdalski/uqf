@@ -282,7 +282,10 @@ def uncovered_tail(status: dict) -> str:
     clipped = str(status.get("clipped_to") or "")
     try:
         short = status_rules.uncovered(
-            clipped, str(status["range_to"]), str(status.get("updated_at") or status["range_to"])
+            clipped,
+            str(status["range_to"]),
+            str(status.get("updated_at") or status["range_to"]),
+            str(status.get("error") or ""),
         )
     except KeyError, ValueError:
         return ""
