@@ -280,14 +280,19 @@
     if[count bad:exec distinct kind from t where not kind in .qpipe.source.q_benchmark.kinds; '"bench_interpreters: kind is kdbx or peachq, not ",", " sv string bad];
     t}
 
-/ The interpreters at their usual places: KDB-X in ~/.kx/bin, the checkout's q, and each cached PeachQ build.
+/ The interpreters at their usual places: KDB-X in ~/.kx/bin, the checkout's q, and each cached PeachQ build
+/ (under ${XDG_CACHE_HOME:-~/.cache}/uqf/peachq, as scripts/peachq/resolve.py caches them). An entry is
+/ <commit>-<platform>-<options digest>, so a build is named by its commit and digest: one commit built
+/ with two sets of options is two interpreters.
 / @return a table of name, path, kind and version
 / @eg .qpipe.source.q_benchmark.discover[]
 .qpipe.source.q_benchmark.discover:{[]
     home:getenv `HOME;
-    cached:@[system;"ls -d ",home,"/.cache/uqf/peachq/*/q 2>/dev/null";{[e] ()}];
-    commit:{first "-" vs last "/" vs -2_x} each cached;
-    ([] name:`kdbx`peachq_checkout,`$"peachq_",/:8#/:commit; path:`$(home,"/.kx/bin/q";"./q"),cached;
+    root:$[count xdg:getenv `XDG_CACHE_HOME; xdg; home,"/.cache"];
+    cached:@[system;"ls -d ",root,"/uqf/peachq/*/q 2>/dev/null";{[e] ()}];
+    entry:{last "/" vs -2_x} each cached;
+    commit:first each "-" vs/:entry;
+    ([] name:`kdbx`peachq_checkout,`$"peachq_",/:(8#/:commit),'"_",/:last each "-" vs/:entry; path:`$(home,"/.kx/bin/q";"./q"),cached;
         kind:`kdbx`peachq,(count cached)#`peachq; version:(2#`),`$commit)}
 
 / Whether an interpreter's binary is there to run.
