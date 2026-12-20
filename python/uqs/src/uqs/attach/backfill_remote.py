@@ -41,6 +41,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+from uqs import state
 from uqs.attach import (
     backfill_audit,
     backfill_forced,
@@ -327,8 +328,7 @@ def note_writer(
         "forced": forced,
         "started": (started or datetime.now(UTC)).isoformat(),
     }
-    with (state_dir / WRITERS).open("a") as out:
-        out.write(json.dumps(note, sort_keys=True) + "\n")
+    state.append_lines(state_dir / WRITERS, [json.dumps(note, sort_keys=True)])
 
 
 def writer_of(state_dir: Path, run: dict[str, Any]) -> dict[str, Any] | None:

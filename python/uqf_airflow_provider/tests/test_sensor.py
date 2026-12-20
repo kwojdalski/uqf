@@ -318,6 +318,16 @@ def test_a_success_whose_plan_was_clipped_short_of_range_to_fails(tmp_path, stat
     assert "max_duration" in reason  # a time-boxed run clips too (#3601)
 
 
+def test_a_once_run_fails_in_its_own_words(tmp_path):
+    """A --once run left windows uncovered: its reason is q's, not "the source is not complete"."""
+    why = "once: ran 1 of 3 planned windows, and the 2 it left, the earliest from x, stay uncovered"
+    write_status(tmp_path, state="completed", clipped_to="2026-09-12T00:00:00", error=why)
+    outcome, status = poke(tmp_path, WORKER, INSTANCE, EXPECT)
+    assert outcome is PokeOutcome.FAILURE
+    assert status is not None
+    assert failure_reason(status).endswith(f"but {why}")
+
+
 @pytest.mark.parametrize("clipped_to", ["", None])
 def test_a_success_that_was_not_clipped_succeeds(tmp_path, clipped_to):
     write_status(tmp_path, state="completed", clipped_to=clipped_to)

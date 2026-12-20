@@ -608,12 +608,12 @@
 / nothing else records it - and those that ended with work left: stopped,
 / partial or failed (#2950). A stopped run's "the same command again does the
 / rest" is advice to find the run first, and only `running` was listed.
-/ @return the unfinished runs
+/ @return the unfinished runs, newest first as history lists them
 / @eg .qetl.run.unfinished[]
 .qetl.run.unfinished:{[]
     .qetl.run.init_runs[];
     finished:`completed`idle;
-    select from .qetl.run.runs[] where not status in finished}
+    `started_at xdesc select from .qetl.run.runs[] where not status in finished}
 
 / Every fact recorded against one run.
 / @param id the run id

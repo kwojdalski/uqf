@@ -90,6 +90,7 @@ system "l scripts/jobs/attached_lib.q";
     .qetl.job.bounded.days.use[`demo_deals_backfill;o];
     p:.qetl.job.bounded.plan_only[`demo_deals_backfill;(.qetl.job.bounded.spec_from_flags o)`spec];
     .qunit.assertEquals[p`planned;3;"three windows, not the five the span holds"];
+    .qunit.assertEquals[p`windows;3;"and validate counts the named days' windows too"];
     .qunit.assertEquals[exec range_from from p`plan;.qt.qetl.job.bounded.days.d 1 3 5;"days 1, 3 and 5; none between"]};
 
 .qt.qetl.job.bounded.days.test_newest_first_orders_the_days_too:{[t]

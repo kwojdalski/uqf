@@ -1,7 +1,7 @@
 """`uqs job state`: where one job is right now, asked of the process running it (#3603).
 
-The process answers `.qetl.metrics.snapshot[]` as JSON: its own counters and, from
-`.qetl.metrics.progress`, one record per job in it. It needs no tickerplant and works
+The process answers `.qetl.metrics.snapshot_json[]`, its snapshot as JSON: its own counters
+and, from `.qetl.metrics.progress`, one record per job in it. It needs no tickerplant and works
 for a backfill, which publishes only at window boundaries. The same document comes
 back from an attachment's publisher (`uqs job attachment state`), whose process is
 asked through the attachment's IPC.
@@ -16,7 +16,7 @@ from uqs.paths import UqsError
 
 #: What a process is asked: read-only, no argument. JSON text, not kola's objects, so one
 #: parser serves the live process and an attachment's answer.
-SNAPSHOT = ".j.j .qetl.metrics.snapshot[]"
+SNAPSHOT = ".qetl.metrics.snapshot_json[]"
 
 
 def procname(job: str) -> str:
@@ -50,8 +50,9 @@ def of_job(doc: dict[str, Any], job: str | None) -> dict[str, Any]:
     jobs = [j for j in doc["jobs"] if job is None or j["job"] == job]
     if not jobs:
         held = ", ".join(sorted({j["job"] for j in doc["jobs"]})) or "no job"
+        what = "nothing" if job is None else f"nothing for {job}"
         raise UqsError(
-            f"{doc.get('process')} has counted nothing for {job} yet (it holds: {held}) - "
+            f"{doc.get('process')} has counted {what} yet (it holds: {held}) - "
             "a job shows once it has handled a batch or beaten"
         )
     names = {j["job"] for j in jobs}

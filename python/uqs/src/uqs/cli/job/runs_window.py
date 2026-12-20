@@ -20,9 +20,14 @@ def overlaps(row: dict, window: timerange.TimeRange) -> bool:
     if not lo or not hi:
         return False
     if row.get("dates"):
-        # a run of separate days did nothing between them: it meets a window only on its days
+        # a run of separate days did nothing between them: it meets a window only on its days.
+        # Its days are plant days, which start where its range does, not at UTC midnight.
+        # shortcut: one offset for every day, an hour out across a DST change;
+        # ask the plant's calendar if that matters
+        shift = stack_runs.ledger_moment(str(lo)) - _day_start(min(row["dates"]))
         return any(
-            _meets(_day_start(d), _day_start(d) + timedelta(days=1), window) for d in row["dates"]
+            _meets(_day_start(d) + shift, _day_start(d) + shift + timedelta(days=1), window)
+            for d in row["dates"]
         )
     return _meets(
         stack_runs.ledger_moment(str(lo)), stack_runs.ledger_moment(str(hi), upper=True), window

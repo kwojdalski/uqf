@@ -8,6 +8,8 @@ same records.
 from __future__ import annotations
 
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -64,6 +66,12 @@ def test_of_job_narrows_to_the_job_and_its_counters():
 def test_of_job_refuses_a_job_the_process_has_not_counted():
     with pytest.raises(UqsError, match="counted nothing for nope yet .*demo_deals_backfill"):
         job_state.of_job(SNAPSHOT, "nope")
+
+
+def test_a_publisher_that_counted_nothing_names_no_job():
+    """attachment state asks with no job: the refusal read "has counted nothing for None"."""
+    with pytest.raises(UqsError, match=r"pub1 has counted nothing yet \(it holds: no job\)"):
+        job_state.of_job({"process": "pub1", "at": "x", "jobs": [], "counters": []}, None)
 
 
 def test_of_job_says_what_a_process_without_the_core_answered():
@@ -145,3 +153,22 @@ def test_state_of_a_job_the_process_has_not_counted_is_refused(monkeypatch):
 def test_query_spells_a_week_as_days_not_168_hours():
     assert '])-7D00:00:00"' in job_progress.query(None, 7 * 86400)  # U2
     assert '])-0D00:30:00"' in job_progress.query(None, 1800)
+
+
+JOB_STATE_Q = Path(__file__).resolve().parents[1] / "src" / "uqs" / "attach" / "q" / "job_state.q"
+
+
+@pytest.mark.parametrize("setup", ["", ".qetl.metrics.snapshot:{[] ()!()};"])
+def test_an_older_or_absent_core_says_what_is_true(setup, kdbx, tmp_path):
+    """A publisher on a tree from before snapshot_json was told it "does not load .qetl.metrics"."""
+    script = tmp_path / "js.q"
+    script.write_text(
+        f'{setup}\nf:value "\\n" sv read0 hsym `$"{JOB_STATE_Q}";\n-1 f "{{}}";\nexit 0\n'
+    )
+    out = subprocess.run(
+        [str(kdbx), str(script), "-q"], capture_output=True, text=True, timeout=60,
+        stdin=subprocess.DEVNULL, check=True,
+    )  # fmt: skip
+    error = json.loads(out.stdout.strip().splitlines()[-1])["error"]
+    want = "predates .qetl.metrics.snapshot_json - upgrade it" if setup else "does not load"
+    assert want in error

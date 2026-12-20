@@ -394,6 +394,33 @@
     .qunit.assertEquals[.qetl.job.bounded.state.durable_get p;v;"types, the 0Wp sentinel and guids survive"];
     .qunit.assertTrue[()~key hsym `$p,".tmp";"no temporary file is left behind"]};
 
+/ durable_replace syncs the new file and its directory: a bare name's directory is "." (a char
+/ atom there was refused by shell_word).
+.qt.qetl.job.bounded.state.test_durable_set_syncs_a_bare_name:{[t]
+    p:"dur_synced_bare";
+    .qetl.job.bounded.state.durable_set[p;([] a:enlist 1)];
+    r:.qetl.job.bounded.state.durable_get_exact["t";p];
+    .qetl.job.bounded.state.durable_remove p;
+    .qunit.assertEquals[r;([] a:enlist 1);"the synced write reads back"]}
+
+/ Where sync takes paths it syncs the file and its directory; a directory that cannot be synced (overlay, NFS) is logged,
+/ not raised - the write landed. A stand-in sync on PATH records its arguments and refuses a directory.
+/ The stand-in lives outside the status dir, which other suites list file by file, and is removed after.
+.qt.qetl.job.bounded.state.test_a_synced_write_logs_a_directory_it_cannot_sync:{[t]
+    fb:"build/fakesync_",string .z.i; system "command rm -rf ",fb,"; mkdir -p ",fb;
+    lf:fb,"/args";
+    (hsym `$fb,"/sync") 0: ("#!/bin/sh";"echo \"$1\" >> ",lf;"[ -d \"$1\" ] && exit 1";"exit 0");
+    system "chmod +x ",fb,"/sync";
+    was:getenv`PATH; fs:.qetl.job.bounded.state.fsyncs;
+    setenv[`PATH;(first system "pwd"),"/",fb,":",was]; `.qetl.job.bounded.state.fsyncs set 1b;
+    p:.qt.qetl.job.bounded.state.durable_path["dur_fsync"];
+    got:.qt.support.captured_log[0b] {[p;unused] .qetl.job.bounded.state.durable_set[p;([] a:enlist 1)]}[p];
+    setenv[`PATH;was]; `.qetl.job.bounded.state.fsyncs set fs;
+    args:read0 hsym `$lf; system "command rm -rf ",fb;
+    .qunit.assertEquals[args;(p,".tmp";"build/test-status");"the file, then its directory"];
+    .qunit.assertEquals[.qetl.job.bounded.state.durable_get_exact["t";p];([] a:enlist 1);"the write landed"];
+    .qunit.assertTrue[any (got[;2] where `WARNING=got[;0]) like "*could not be synced*";"and the directory is logged"]};
+
 .qt.qetl.job.bounded.state.test_durable_set_keeps_the_previous_generation:{[t]
     p:.qt.qetl.job.bounded.state.durable_path["dur_generations"];
     system"rm -f ",p," ",p,".bak";
