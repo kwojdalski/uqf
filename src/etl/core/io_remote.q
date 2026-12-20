@@ -325,6 +325,17 @@
          " a different batch for it would add rows beside the first"];
     `fresh}
 
+/ Private: a write that threw. When the target holds none of the batch's partitions it wrote nothing (a fence,
+/ a date bound or a claim refused it up front), so its `pending entry is dropped: kept, every retry of the window
+/ was refused as in doubt until an operator ran forget. Anything held keeps it pending.
+/ shortcut: a partition the target held before the write keeps it pending too; a per-batch row count would tell.
+/ @private
+.qetl.io.remote.unwritten:{[g;req;id;e]
+    if[not any @[.qetl.io.remote.holds[g;req`target];req`batch;{[x] enlist 1b}];
+        `.qetl.io.remote.journal set delete from .qetl.io.remote.journal where batch_id=id;
+        .qetl.io.remote.persist[]];
+    'e}
+
 / Take one batch: admit it, write it through the grant's manager, and say
 / whether it is committed - what a client's publish waits on.
 / .
@@ -353,7 +364,7 @@
         '"remote: the batch does not match its id - altered in transit"];
     if[`duplicate~.qetl.io.remote.require_fresh[g;req;id]; :`status`batch_id`rows!(`duplicate;id;first exec rows from .qetl.io.remote.journal where batch_id=id)];
     .qetl.io.remote.record[id;req;`pending;count req`batch];
-    n:.qetl.io.write_keyed[g`mgr;g`target;req`batch;o];
+    n:.[.qetl.io.write_keyed;(g`mgr;g`target;req`batch;o);.qetl.io.remote.unwritten[g;req;id]];
     .qetl.io.remote.record[id;req;`committed;n];
     `status`batch_id`rows!(`committed;id;n)}
 
