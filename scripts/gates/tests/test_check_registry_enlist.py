@@ -195,3 +195,33 @@ def test_a_global_indexed_amend_is_held_to_the_idiom(tmp_path, no_exemptions):
     found = gate.problems(_tree(tmp_path, "define:{[n;d] registry[n]::d}\n"))
     assert len(found) == 1 and "bare value" in found[0], found
     assert gate.problems(_tree(tmp_path, "define:{[n;d] registry[n]::enlist d}\n")) == []
+
+
+@pytest.mark.parametrize(
+    "decl", ["registry:(`$())!()", "registry:(0#`)!()", "registry::(`symbol$())!()"]
+)
+def test_other_spellings_of_an_empty_registry_are_registries(tmp_path, no_exemptions, decl):
+    """GATEMUT G1."""
+    path = tmp_path / "src/etl/core/kind.q"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"\\d .qetl.kind\n{decl};\ndefine:{{[n;d] registry[n]:d}}\n")
+    assert len(gate.problems(tmp_path)) == 1
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        "registry:@[registry;`a;:;d]",
+        "registry:registry,(1#`b)!enlist d",
+        "upsert[`.qetl.kind.registry;(1#`c)!enlist d]",
+    ],
+)
+def test_value_form_one_key_join_and_bracket_upsert_are_writes(tmp_path, no_exemptions, write):
+    """GATEMUT G2, G3."""
+    found = gate.problems(_tree(tmp_path, f"define:{{[d] {write}}}\n"))
+    assert len(found) == 1, found
+
+
+def test_a_parenthesised_enlist_is_an_enlisted_value(tmp_path, no_exemptions):
+    """GATEMUT G4: a false positive."""
+    assert gate.problems(_tree(tmp_path, "define:{[d] registry[`ok]:(enlist d)}\n")) == []

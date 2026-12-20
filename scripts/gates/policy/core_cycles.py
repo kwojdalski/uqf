@@ -32,6 +32,7 @@ src/etl/core alone). Three rules, each a failure on its own:
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -55,6 +56,45 @@ def _load_qlint_graph():
 
 
 qlint_graph = _load_qlint_graph()
+
+
+def _load_q_source():
+    """scripts/gates/q_source.py: the q comment and string model every rule shares."""
+    path = Path(__file__).resolve().parents[1] / "q_source.py"
+    loaded = sys.modules.get("q_source")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("q_source", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["q_source"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+q_source = _load_q_source()
+
+#: A global defined at column 0: `.ns.name:`.
+_DEFINED = re.compile(r"^(\.[\w.]+)\s*::?")
+#: A symbol applied to arguments, which calls the global it names: `` `.ns.f[x;y] ``,
+#: `` `.ns.f . (x;y) `` and `` `.ns.f @ x ``. qlinter draws no edge for these (GATEMUT G25).
+_APPLIED = re.compile(r"`(\.[A-Za-z_][\w.]*?)(?:\[|\s+\.\s*\(|\s*@(?![\w`]))")
+
+
+def _symbol_edges(root: Path, files: list[str]) -> dict[str, set[str]]:
+    """file -> the files whose globals it calls by applying a symbol to arguments."""
+    lines = {f: q_source.code_lines((root / f).read_text(), blank_strings=True) for f in files}
+    defined = {m.group(1): f for f in files for ln in lines[f] if (m := _DEFINED.match(ln))}
+    return {
+        f: {
+            defined[name]
+            for ln in lines[f]
+            for name in _APPLIED.findall(ln)
+            if name in defined and defined[name] != f
+        }
+        for f in files
+    }
+
 
 #: Files of the largest cycle today: the cap, which can only come down.
 #: 77 since io_hdb.q's staging area became a file of its own (io_hdb_staging.q,
@@ -251,9 +291,10 @@ def core_graph(root: Path = REPO, qlinter: str | None = None) -> dict[str, list[
     g = qlint_graph.graph(files, cwd=root, qlinter=qlinter, root=root)
     keep = set(files)
     prefix = CORE + "/"
+    applied = _symbol_edges(root, files)
     return {
         f.removeprefix(prefix): sorted(
-            d.removeprefix(prefix) for d in g.get(f, []) if d in keep and d != f
+            d.removeprefix(prefix) for d in {*g.get(f, []), *applied[f]} if d in keep and d != f
         )
         for f in files
     }

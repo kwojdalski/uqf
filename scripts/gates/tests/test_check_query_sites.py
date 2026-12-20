@@ -154,3 +154,31 @@ def test_a_parenthesized_or_applied_verb_is_a_query_site_too(tmp_path):
     body = "a:{[t] (?)[t;();0b;()]}\nb:{[t] .[?;(t;();0b;())]}\nc:{[t] (!) [t;();0b;`x]}\n"
     assert len(_problems(tmp_path, body)) == 3
     assert _problems(tmp_path, "d:{[c;a;b] (?)[c;a;b]}\n") == []
+
+
+def test_eval_of_a_verb_headed_list_and_dot_applied_verb_are_query_sites(tmp_path):
+    """GATEMUT G9: eval (?;...), (?) . (...) and ( ? )[...]."""
+    body = "a:{[t] eval (?;t;();0b;())}\nb:{[t] (?) . (t;();0b;())}\nc:{[t] ( ? )[t;();0b;()]}\n"
+    assert len(_problems(tmp_path, body)) == 3
+
+
+def test_the_vector_conditional_in_a_list_is_not_a_query(tmp_path):
+    assert _problems(tmp_path, ".x.capped:{[c] (?;(>;c;100);100;c)}\n") == []
+
+
+def test_a_dictionary_built_with_the_bang_verb_is_not_a_query(tmp_path):
+    assert _problems(tmp_path, "d:{[k;v] (!) . (k;v)}\nv:{[x] x in (?;!)}\n") == []
+
+
+def test_a_wired_call_with_a_space_before_its_bracket_is_wired(tmp_path):
+    """GATEMUT G10: a false positive."""
+    body = "h:{[t;s] .qetl.query.run [s;{[t;u] ?[t;();0b;()]}[t]]}\n"
+    assert _problems(tmp_path, body) == []
+
+
+def test_a_site_in_the_args_of_local_is_evaluated_before_the_road_runs(tmp_path):
+    """GATEMUT G11."""
+    body = "f:{[t] .qetl.query.local[`zz;{x};enlist ?[t;();0b;()]]}\n"
+    assert len(_problems(tmp_path, body)) == 1
+    ok = "f:{[t] .qetl.query.local[`zz;{[t] ?[t;();0b;()]};enlist t]}\n"
+    assert _problems(tmp_path, ok) == []
