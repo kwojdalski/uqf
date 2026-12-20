@@ -3741,6 +3741,7 @@ qpipe.source.hdb_exec_benchmark_fills,columns,value,,
 qpipe.source.hdb_exec_benchmark_fills,complete_through,function,1,h
 qpipe.source.hdb_exec_benchmark_fills,fixture,function,1,
 qpipe.source.hdb_exec_benchmark_fills,held_pretrade_syms,function,3,h range_from range_to
+qpipe.source.hdb_exec_benchmark_fills,max_parent_hold,value,,
 qpipe.source.hdb_exec_benchmark_fills,no_fill_orders,table,,
 qpipe.source.hdb_exec_benchmark_fills,no_parent_orders,table,,
 qpipe.source.hdb_exec_benchmark_fills,query,function,3,h range_from range_to

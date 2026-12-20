@@ -154,11 +154,16 @@
 
 / hunt 1220 execbench #2: a window holding a fill of a parent the books have not reached the end of is not complete: its end_mid would be lost
 .qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_complete_through_stops_at_the_first_fill_of_a_parent_the_books_have_not_reached_the_end_of:{[t]
-    / P1 ends at 10:00:50; its first fill, f1, is at 10:00:20
-    open:{[latest] .qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;{[latest;unused] .qpipe.source.hdb_exec_benchmark_fills.first_open_parent_fill[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;latest]}[latest]]};
-    .qunit.assertEquals[open 2026.09.17D10:01:00;0Wp;"books past the parent's end hold nothing back"];
-    .qunit.assertEquals[open 2026.09.17D10:00:30;2026.09.17D10:00:20;"books short of it hold the window back to its first fill"];
-    .qunit.assertEquals[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[0b;{[unused] .qpipe.source.hdb_exec_benchmark_fills.first_open_parent_fill[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.17D10:00:30]}];0Wp;"an HDB with no parents holds nothing back"];
+    / P1 works 10:00:10 to 10:00:50; its first fill, f1, is at 10:00:20. change edits parent_orders before the read.
+    open:{[change;latest] .qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[1b;{[change;latest;unused]
+        `parent_orders set change get `parent_orders;
+        .qpipe.source.hdb_exec_benchmark_fills.first_open_parent_fill[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;latest;1D]}[change;latest]]};
+    .qunit.assertEquals[open[::;2026.09.17D10:01:00];0Wp;"books past the parent's end hold nothing back"];
+    .qunit.assertEquals[open[::;2026.09.17D10:00:30];2026.09.17D10:00:20;"books short of it hold the window back to its first fill"];
+    .qunit.assertEquals[open[{update end_time:0Wp from x};2026.09.17D10:00:30];0Wp;"an open-ended parent holds nothing back: its end_mid is null, as before"];
+    .qunit.assertEquals[open[{update end_time:end_time+2D from x};2026.09.17D10:00:30];0Wp;"nor one working longer than the hold"];
+    .qunit.assertEquals[open[{(update end_time:2026.12.31D00:00:00 from x),x};2026.09.17D10:01:00];0Wp;"an amended parent is its last delivery"];
+    .qunit.assertEquals[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.with_hdb[0b;{[unused] .qpipe.source.hdb_exec_benchmark_fills.first_open_parent_fill[.qt.qpipe.job.hdb_exec_benchmark_fills_backfill.hdb;2026.09.17D10:00:30;1D]}];0Wp;"an HDB with no parents holds nothing back"];
     .qunit.assertEquals[.qpipe.source.hdb_exec_benchmark_fills.complete_through[{2026.09.17D10:00:25}];2026.09.17D09:59:25;"and complete_through is the least of the three"]};
 
 .qt.qpipe.job.hdb_exec_benchmark_fills_backfill.test_the_query_reads_the_fills_their_orders_and_parents_and_only_the_books_they_are_judged_against:{[t]
