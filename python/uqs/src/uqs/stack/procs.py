@@ -130,7 +130,7 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "reporter1": (("${UQF_SCRIPTS}/processes/uqs_reporter_config.q",), ()),
     "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
     **schema_load.OVERLAY,  # the live schema change's files (stack/schema_load.py)
-    "wdb1": ((), ROW_IDS_LOAD + FENCE_LOAD + schema_load.LIVE),
+    "wdb1": (schema_load.LIVE, ROW_IDS_LOAD + FENCE_LOAD),
     "sort1": ((), ROW_IDS_LOAD + FENCE_LOAD),
     **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),

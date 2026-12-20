@@ -200,3 +200,22 @@
     .qunit.assertTrue[r like "uqf_schema: note is s but*";"another type is refused"];
     uqf_schema[`.qt.qtorq.replay_pad.m;`a`b;"fC"];
     .qunit.assertEquals[meta .qt.qtorq.replay_pad.m;meta flip `time`note`a`b!(`timestamp$();`symbol$();`float$();());"typed columns added, a string column included"]};
+
+/ --- non-empty tables: a symbol or string list in a functional update is read as names or a call --------------------------------------
+
+.qt.qtorq.replay_pad.test_widening_a_non_empty_table_pads_each_type_family_with_its_own_null:{[t]
+    base:flip `time`sym`px!(2#2026.11.06D10:00:00;`a`b;1 2f);
+    r:.qtorq.replay.widen[base;`s`c`f`j`ff;"sCFjF"];
+    .qunit.assertEquals[r`s;2#`;"a symbol column, two rows: the null symbol (read as column names in a functional update)"];
+    .qunit.assertEquals[r`c;("";"");"a string column: empty strings"];
+    .qunit.assertEquals[r`f;(2#enlist 0#0f);"a nested float column: an empty float list per row, not \"\""];
+    .qunit.assertEquals[r`j;2#0N;"a long column"];
+    .qunit.assertEquals[type each r`f;9 9h;"each cell a float list"];
+    .qunit.assertEquals[(exec t from meta r)3 4;"sC";"the meta letters of the new columns"]};
+
+.qt.qtorq.replay_pad.test_the_marker_widens_a_table_holding_rows_and_keeps_its_attributes:{[t]
+    `.qt.qtorq.replay_pad.g set update `g#sym from flip `time`sym`px!(3#2026.11.06D10:00:00;`a`b`c;1 2 3f);
+    .qtorq.replay.marker[`.qt.qtorq.replay_pad.g;`venue`note;"sC"];
+    r:.qt.qtorq.replay_pad.g;
+    .qunit.assertEquals[(r`venue;r`note);(3#`;3#enlist "");"typed nulls on every row"];
+    .qunit.assertEquals[(exec a from meta r) 1;`g;"the sym column's attribute is kept"]};

@@ -7,20 +7,28 @@
 / the types from the target table, and refuses (throws) rather than guess when the columns it does have do not match the
 / table's first columns by type.
 / .
-/ The padding is wired through the processes' own `upd` and TorQ's files are not edited: rdb1 and wdb1 load this AFTER
-/ their script (the root `upd` the replay and the live feed both call is wrapped), tpreplay1 loads it BEFORE
-/ tickerlogreplay.q, which starts its replay as it loads and reads `.replay.upd` once (VENDORED_LOAD_OVERLAY in
-/ python/uqs/src/uqs/stack/procs.py). A message as wide as the table, or wider, is passed through untouched.
+/ The padding is wired through the processes' own `upd`, and TorQ's files are not edited. rdb1, wdb1 and tpreplay1 load this BEFORE
+/ their script (VENDORED_LOAD_OVERLAY in python/uqs/src/uqs/stack/procs.py, stack/schema_load.py): a restarted rdb replays the day's
+/ log while rdb.q is still loading, and tickerlogreplay.q starts its replay as it loads and reads `.replay.upd` once. A message as wide
+/ as the table, or wider, is passed through untouched.
 
 / How many rows were padded, per table, since this process started.
 .qtorq.replay.padded:(`symbol$())!`long$()
 
-/ n typed nulls for a column. A string column (a list of char per row) pads with empty strings.
-/ @param col the column of the target table
+/ n typed nulls for a column of type letter y: the null of the type; empty strings for a string column ("C" or " "); an empty list of
+/ its own type for a nested column (an upper-case letter).
+/ @param y the column's meta type letter
 / @param n the number of rows
 / @return a list of n nulls of the column's type
 / @private
-.qtorq.replay.nulls:{[col;n] $[0h=type col; n#enlist ""; n#first 0#col]}
+.qtorq.replay.nulls:{[y;n] $[y in "C "; n#enlist ""; y in .Q.A; n#enlist (lower y)$(); n#first y$()]}
+
+/ The type letters of some columns of a table, as meta shows them.
+/ @param tv the table
+/ @param names the columns
+/ @return one char each
+/ @private
+.qtorq.replay.letters:{[tv;names] ((exec c!t from meta tv) names)}
 
 / A logged message widened to the table's width, for a message short at the END.
 / @param t the target table, by name
@@ -38,7 +46,7 @@
     if[not (type each x)~type each tv have; '"qtorq.replay.pad: a message of ",(string w)," columns does not match the first ",(string w)," columns of ",(string t)," (",(", " sv string have),") by type, so it is not padded"];
     n:count first x;
     .qtorq.replay.padded[t]:n+0j^.qtorq.replay.padded t;
-    x,.qtorq.replay.nulls[;n] each tv w _ nm}
+    x,.qtorq.replay.nulls[;n] each .qtorq.replay.letters[tv;w _ nm]}
 
 / A table with columns added at the end: typed nulls for every row it holds.
 / @param tv the table
@@ -53,7 +61,8 @@
             if[not (y in "C ")~(cur c) in "C "; '"uqf_schema: ",(string c)," is ",(string cur c)," but the marker says ",y];
             if[(not y in "C ") and not (cur c)=y; '"uqf_schema: ",(string c)," is ",(string cur c)," but the marker says ",y];
             :tv];
-        ![tv;();0b;enlist[c]!enlist ({x};.qtorq.replay.nulls[$[y in "C ";();y$()];count tv])]}[cur]/[tv;nm;ty]}
+        / @[;;:;] adds the column, keeps the others' attributes, and takes a symbol vector as data (a functional update would read it as names)
+        @[tv;c;:;.qtorq.replay.nulls[y;count tv]]}[cur]/[tv;nm;ty]}
 
 / THE MARKER. A change writes a `(`uqf_schema; table; columns; types)` message into the table's log at the point it
 / happened, so a replay in order sees the old shape before it and the new one after. It is a call of a ROOT FUNCTION, not
@@ -98,7 +107,10 @@ uqf_schema:.qtorq.replay.marker
 / @private
 .qtorq.replay.install:{[]
     pt:@[value;`.proc.proctype;`];
-    if[pt in `rdb`wdb; `upd set .qtorq.replay.wrap[value `upd]];
+    / rdb: the root `upd` rdbstandard.q set from .rdb.upd; wdb: .wdb.upd, which wdb.q reads as it loads to build its replay upd.
+    / Loaded BEFORE their script, since a restarted rdb replays the log while rdb.q loads.
+    if[pt=`rdb; `upd set .qtorq.replay.wrap[value `upd]];
+    if[pt=`wdb; `.wdb.upd set .qtorq.replay.wrap[@[value;`.wdb.upd;{insert}]]];
     if[pt=`tickerlogreplay; `.replay.upd set .qtorq.replay.wrap[@[value;`.replay.upd;{{[t;x] insert[t;x]}}]]];
     }
 

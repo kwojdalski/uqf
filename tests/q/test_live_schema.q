@@ -274,3 +274,19 @@
     gone:not `uqf_schema in key `.;
     `uqf_schema set keep;
     .qunit.assertEquals[(n;.qt.qtorq.live_schema.seen;gone);(3;2;1b);"three messages, two of them rows, and the stand-in marker is not left behind"]};
+
+/ A pad of a row published as atoms (the plant takes no table: `.u.upd` prepends `time` to a list of columns).
+.qt.qtorq.live_schema.test_a_row_of_atoms_is_padded_too:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        a:h(.qtorq.accept_fn;`demo_events;(`a;1f));
+        b:h(.qtorq.accept_fn;`demo_events;(`b`c;2 3f));
+        .qunit.assertEquals[(a;b);(1b;1b);"a row of atoms and a pair of columns are accepted"];
+        rows:.qt.qtorq.live_schema.logged_rows fl`dir;
+        .qunit.assertEquals[(rows`sym;rows`venue);(`a`b`c;3#`);"padded with the null symbol, once each"];
+        .qunit.assertEquals[h".qtorq.schema.padded`demo_events";3j;"three rows counted"]}]};
+
+/ The login that carries no name passes no gate: `"," vs ""` is one empty element, and an empty name is not a login.
+.qt.qtorq.live_schema.test_the_allowed_logins_never_include_the_null_login:{[t]
+    .qunit.assertFalse[` in .qtorq.schema.allowed;"a blank user is not the control login"]};

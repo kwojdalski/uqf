@@ -43,7 +43,7 @@ if[(`subscribe in key `.sub) and not `plain_subscribe in key `.qtorq.schema;
 .qtorq.schema.refused_tables:`kafka_message`kafka_dead_letter
 
 / Who may call from outside this process: the stack's control login. The environment can name more.
-.qtorq.schema.allowed:distinct `admin,`$"," vs getenv`UQF_LIVE_SCHEMA_USERS
+.qtorq.schema.allowed:(distinct `admin,`$"," vs getenv`UQF_LIVE_SCHEMA_USERS) except `
 
 / The change counter per table, the columns the table had before the day's first change, and the widths (without `time`) of
 / the messages an old publisher may still send. All empty until a change.
@@ -92,13 +92,23 @@ if[(`subscribe in key `.sub) and not `plain_subscribe in key `.qtorq.schema;
 / @return what f returns
 / @private
 .qtorq.schema.pad_upd:{[f;t;x]
-    if[(-11h=type t) and (t in key .qtorq.schema.widths) and (0h=type x) and 0<count x;
-        if[(0<=type first x) and (count x) in .qtorq.schema.widths t;
-            n:count first x;
-            tv:value t;
-            x:x,.qtorq.replay.nulls[;n] each tv (1+count x)_cols tv;
-            .qtorq.schema.padded[t]:n+0j^.qtorq.schema.padded t]];
+    if[(-11h=type t) and t in key .qtorq.schema.widths;
+        tv:value t;
+        short:{[tv;x;w] (1+w)_cols tv}[tv;x];
+        case:$[98h=type x; 1; (0h=type x) and 0<count x; $[0>type first x; 2; 3]; 0];
+        w:$[case=1; count cols x; case>1; count x; 0];
+        if[(case>0) and w in .qtorq.schema.widths t;
+            n:$[case=1; count x; case=2; 1; count first x];
+            miss:short w;
+            x:$[case=1; .qtorq.replay.widen[x;miss;.qtorq.replay.letters[tv;miss]];
+                case=2; x,.qtorq.schema.nullatom each .qtorq.replay.letters[tv;miss];
+                x,.qtorq.replay.nulls[;n] each .qtorq.replay.letters[tv;miss]];
+            .qtorq.schema.padded[t]:(0j^.qtorq.schema.padded t)+n]];
     f[t;x]}
+
+/ The null of one cell of a row published as atoms (a string column's is "", a nested column's an empty list of its type).
+/ @private
+.qtorq.schema.nullatom:{[y] $[y in "C "; ""; y in .Q.A; (lower y)$(); first y$()]}
 
 / A publish that keeps sending the OLD shape to a subscriber that did not say it takes a notice: for a table changed today, the
 / handles that are not capable get the columns the table had before the day's first change - never wrong columns, never an error
@@ -132,6 +142,13 @@ if[`closesub in key `.stpps; .stpps.closesub:{[f;h] .qtorq.schema.caps:.qtorq.sc
     if[`upd in key `.stp; `.stp.upd set .qtorq.schema.pad_upd[.stp.upd]];
     .qtorq.schema.pad_upd_on:1b}
 
+/ A seam for the interruption tests: called at each step of a change - before_marker, after_marker, after_widen, and after_notice (with the
+/ subscriber's handle) - and does nothing. A test replaces it to kill a process at exactly that step.
+/ @param pt the step
+/ @param x the subscriber's handle at after_notice, else 0
+/ @private
+.qtorq.schema.hook:{[pt;x] ::}
+
 / Apply a change to this process: flush, mark the log, widen, notify, record. Shared by the plant's add_column and the chained
 / plant's notice handler (uqf_schema). No authorization here: callers do that.
 / @param t the table
@@ -145,15 +162,22 @@ if[`closesub in key `.stpps; .stpps.closesub:{[f;h] .qtorq.schema.caps:.qtorq.sc
     if[not count fresh; :([] handle:`int$(); who:`symbol$(); capable:`boolean$(); outcome:())];
     nm:nm fresh; ty:ty fresh;
     old:cols value t;
+    .qtorq.schema.hook[`before_marker;0];
     .stpps.pubclear[enlist t];
     lh:@[value;`loghandles;()!()];
     h:$[t in key lh; lh t; 0Ni];
     logged:(-6h=type h) and not null h;
-    if[logged; h enlist (`uqf_schema;t;nm;ty)];
+    if[logged;
+        h enlist (`uqf_schema;t;nm;ty);
+        / a replay reads the first `msgcount` messages of a live log: the marker is one of them, so it is counted like a row's message
+        / (defaultbatch counts in tmpmsgcount until its next publish, the other modes count at once)
+        $[`defaultbatch=@[value;`.stplg.batchmode;`]; @[`.stplg.tmpmsgcount;t;+;1]; @[`.stplg.msgcount;t;+;1]]];
+    .qtorq.schema.hook[`after_marker;0];
     .qtorq.replay.marker[t;nm;ty];
     `.stpps.schemas set @[.stpps.schemas;t;.qtorq.replay.widen[;nm;ty]];
     `.stpps.schemasnoattributes set @[.stpps.schemasnoattributes;t;.qtorq.replay.widen[;nm;ty]];
     `.stpps.tabcols set @[.stpps.tabcols;t;:;cols value t];
+    .qtorq.schema.hook[`after_widen;0];
     if[not t in key .qtorq.schema.base; .qtorq.schema.base[t]:old];
     .qtorq.schema.widths[t]:distinct .qtorq.schema.widths[t],-1+count old;
     .qtorq.schema.version[t]:1+0j^.qtorq.schema.version t;
@@ -161,7 +185,10 @@ if[`closesub in key `.stpps; .stpps.closesub:{[f;h] .qtorq.schema.caps:.qtorq.sc
     hs:distinct hs,.stpps.subrequestall t;
     live:hs where hs in key .z.W;
     cap:live in .qtorq.schema.caps;
-    out:{[t;nm;ty;h;c] $[c; .[{x y; "applied"};(h;(`uqf_schema;t;nm;ty));{"FAILED: ",x}]; "plain: old shape kept"]}[t;nm;ty]'[live;cap];
+    out:{[t;nm;ty;h;c]
+        r:$[c; .[{x y; "applied"};(h;(`uqf_schema;t;nm;ty));{"FAILED: ",x}]; "plain: old shape kept"];
+        .qtorq.schema.hook[`after_notice;h];
+        r}[t;nm;ty]'[live;cap];
     rep:([] handle:live; who:.qtorq.schema.who each live; capable:cap; outcome:out);
     .qtorq.schema.wrap_upd[];
     `.qtorq.schema.changes upsert ([] ts:enlist .z.p; table:enlist t; columns:enlist nm; types:enlist ty; version:enlist .qtorq.schema.version t; logged:enlist logged; outcome:enlist rep);
@@ -229,7 +256,7 @@ if[`closesub in key `.stpps; .stpps.closesub:{[f;h] .qtorq.schema.caps:.qtorq.sc
     `.qtorq.schema.add_column set {[t;nm;ty] .qtorq.schema.add_column_declared[t;nm;ty;()]};
     }
 
-if[.qtorq.schema.on; .qtorq.schema.define[]];
+if[.qtorq.schema.on and .qtorq.schema.proctype in `segmentedtickerplant`segmentedchainedtickerplant; .qtorq.schema.define[]];
 
 / The chained plant's end: the plant above it sends the notice on the handle it sends data on.
 if[.qtorq.schema.proctype=`segmentedchainedtickerplant; `uqf_schema set {[t;nm;ty] .qtorq.schema.apply[t;nm;ty]; cols value t}];

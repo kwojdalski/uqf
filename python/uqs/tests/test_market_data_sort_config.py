@@ -85,7 +85,9 @@ def test_the_row_number_overlay_names_the_plants_row_id_columns():
 def test_every_process_that_runs_the_sort_loads_the_overlay_after_wdb():
     for proc in ("wdb1", "sort1", "sortworker1", "sortworker2"):
         before, after = procs.VENDORED_LOAD_OVERLAY[proc]
-        assert after[: len(procs.ROW_IDS_LOAD)] == procs.ROW_IDS_LOAD and before == (), proc
+        # wdb1 loads the live-schema files BEFORE wdb.q (they wrap what its replay is built from)
+        assert after[: len(procs.ROW_IDS_LOAD)] == procs.ROW_IDS_LOAD, proc
+        assert before in ((), procs.schema_load.LIVE), proc
 
 
 def test_the_processes_that_write_the_hdb_load_the_fence_after_the_row_ids():
