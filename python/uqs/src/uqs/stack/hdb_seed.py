@@ -25,6 +25,8 @@ from uqs.stack.hdb_shape import declared_tables
 
 #: The q that copies, relative to the scripts directory.
 SEED_SCRIPT = "hdb/seed.q"
+#: The dry run's column check, seconds: it reads every partition, and waits on nothing.
+CHECK_TIMEOUT = 600
 
 
 def seed(
@@ -101,10 +103,16 @@ def seed(
         # here too (runtimes#8). shortcut: with no q or no schema the plan cannot check
         # the columns, as --apply then refuses to run at all
         if q is not None and schema.is_file() and dst_hdb.is_dir():
-            checked = subprocess.run(
-                [*argv, "-check"], stdin=subprocess.DEVNULL, capture_output=True,
-                text=True, check=False, cwd=target.repo_root, env=env,
-            )  # fmt: skip
+            try:  # -check waits on no claim; the timeout is for a q that hangs anyway
+                checked = subprocess.run(
+                    [*argv, "-check"], stdin=subprocess.DEVNULL, capture_output=True,
+                    text=True, check=False, cwd=target.repo_root, env=env, timeout=CHECK_TIMEOUT,
+                )  # fmt: skip
+            except subprocess.TimeoutExpired:
+                raise UqsError(
+                    f"hdb_seed: checking the source's columns did not finish in {CHECK_TIMEOUT}s "
+                    "- nothing was written"
+                ) from None
             if checked.returncode != 0:
                 raise UqsError(_failure(checked))
         return _plan(src_hdb, dst_hdb, tables or sorted(declared), first, last, overwrite, target)

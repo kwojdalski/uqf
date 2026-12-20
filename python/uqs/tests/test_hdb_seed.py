@@ -173,6 +173,27 @@ def test_a_dry_run_refuses_a_column_type_the_copy_refuses(hdbs, declared):
         hdb_seed.seed(dst, src, dry_run=True)
 
 
+def test_a_dry_run_refuses_at_once_while_a_writer_holds_the_source(hdbs, declared):
+    """runtimes#8 review: -check's read claims waited out the lock wait (minutes) behind
+    a writer holding the source; a plan refuses at once, naming what holds it."""
+    import time
+
+    from uqs.stack import hdb_migrate
+    from uqs.stack.env import with_interpreter
+
+    src, dst, q = hdbs
+    env = with_interpreter(dst)
+    root = src.torqdata / "hdb"
+    hdb_migrate._write_lock(dst, q, env, "acquire", root, op="a test writer", code=ROOT)
+    try:
+        began = time.monotonic()
+        with pytest.raises(UqsError, match="of the source"):
+            hdb_seed.seed(dst, src, dry_run=True)
+        assert time.monotonic() - began < 30
+    finally:
+        hdb_migrate._write_lock(dst, q, env, "release", root, code=ROOT)
+
+
 def test_a_dry_run_refuses_a_table_the_target_does_not_declare(hdbs, declared):
     """The plan counted an undeclared table and --apply then refused it after the
     operator confirmed; the dry run refuses it as the copy does (#3398)."""

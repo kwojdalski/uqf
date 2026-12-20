@@ -177,7 +177,8 @@ read_table:{[root;part;table_name]
 src_read:{[part;table_name;f;args]
     / f's own error is carried out of the claim and raised past this trap, which names only a claim not had: a corrupt
     / source or a failed stage keeps its own message and its caller's handler
-    r:.[.qetl.io.read_claimed;(src_root;enlist `$string[table_name],"/",string part;
+    / -check waits for nothing: a plan is refused at once, naming the holder, never hung on a writer
+    r:.[.qetl.io.read_claimed_within;(src_root;enlist `$string[table_name],"/",string part;$[check_only;0D;.qetl.io.lock_wait[]];
             {[f;args] @[{[fa] (1b;(fa 0) . fa 1)};(f;args);{[e] (0b;e)}]};(f;args));
         {[table_name;part;e] fail "reading ",string[table_name]," on ",string[part]," of the source: ",e," - the target is as it was"}[table_name;part]];
     if[not first r; 'last r];
