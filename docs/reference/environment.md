@@ -179,6 +179,7 @@ directions.
 | `UQF_EXPERIMENTAL_LIVE_SCHEMA` | `.qtorq.schema.add_column` (`scripts/processes/uqs_live_schema.q`) | no | Off: the plant does not define the live column change, so nothing can call it. `1` when the plant starts: `uqs table apply --experimental` may add columns at the end of a live unkeyed table without a restart. Experimental |
 | `UQF_LIVE_SCHEMA_USERS` | `.qtorq.schema.allowed` (`scripts/processes/uqs_live_schema.q`) | no | Only `admin` (and the plant process itself) may change a live schema. A comma-separated list adds logins; a subscriber's handle is refused whatever its login |
 | `UQF_LIVE_SCHEMA_EOD_WINDOW_S` | `uqs table apply` (`python/uqs/src/uqs/stack/live_schema.py`) | no | 900: `uqs table apply --experimental` refuses a change when the plant's day rolls within this many seconds (the HDB fill races the end of day's writes) |
+| `UQF_LIVE_SCHEMA_CREDENTIAL` | `uqs table apply` (`python/uqs/src/uqs/stack/live_schema_plant.py`) | no | The shared `admin` login: `user:password` the CLI presents to stp1. Every uqf job and publisher also logs in as `admin`, so with this unset any of them passes the plant's authorize; set it to a login listed in `UQF_LIVE_SCHEMA_USERS` (and in stp1's password file) so that login is the control path |
 
 <!-- END GENERATED environment-read -->
 <!-- panache-ignore-format-end -->

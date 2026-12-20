@@ -409,3 +409,24 @@ def test_a_capable_subscriber_that_does_not_ack_is_named_with_the_wait(monkeypat
     plant, _ = _plant_answering(monkeypatch, sent, notices)
     out = plant.add_column("quote", ["venue"], "s", ["time", "venue"], wait_s=0.3)
     assert out[0]["who"] == "job1" and out[0]["outcome"] == "no answer within 0.3s"
+
+
+def test_the_cli_logs_in_to_stp1_as_the_control_login_when_one_is_set(monkeypatch):
+    from uqs.stack import live_schema_plant as lsp
+
+    assert lsp.plant_login({}) == ("admin", "admin")
+    assert lsp.plant_login({lsp.CREDENTIAL_ENV: "ctl:s3cret:x"}) == ("ctl", "s3cret:x")
+    with pytest.raises(live_schema.UqsError, match="must be user:password"):
+        lsp.plant_login({lsp.CREDENTIAL_ENV: "ctl"})
+    seen = []
+    monkeypatch.setattr(
+        lsp, "query", lambda expr, port, user, passwd, timeout=0: seen.append((user, passwd)) or "1"
+    )
+    monkeypatch.setenv(lsp.CREDENTIAL_ENV, "ctl:pw")
+    plant = lsp.IpcPlant.__new__(lsp.IpcPlant)
+    plant.ports = {"stp1": "1", "rdb1": "2"}
+    plant._ask("stp1", "1")
+    plant._ask("rdb1", "1")
+    assert seen == [("ctl", "pw"), ("admin", "admin")], (
+        "only the plant is asked as the control login"
+    )

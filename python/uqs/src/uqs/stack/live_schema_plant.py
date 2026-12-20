@@ -8,6 +8,7 @@ Every question is a q expression sent to stp1 (or a holder) over IPC and answere
 from __future__ import annotations
 
 import json
+import os
 import time
 from datetime import datetime
 from typing import Any
@@ -18,6 +19,22 @@ from uqs.stack.live_schema import HOLDERS
 from uqs.stack.runtime import query
 
 PLANT = "stp1"
+#: `user:password` the CLI logs in to stp1 with. Unset: the shared `admin`, which every uqf job and
+#: publisher also uses, so any of them passes the plant's authorize. Set it to a login that is
+#: listed in UQF_LIVE_SCHEMA_USERS (and in stp1's password file) and only that login is the control
+#: path for the apply (the plant's own check must then stop allowing `admin`).
+CREDENTIAL_ENV = "UQF_LIVE_SCHEMA_CREDENTIAL"
+
+
+def plant_login(environ: dict[str, str] | None = None) -> tuple[str, str]:
+    """(user, password) for stp1: $UQF_LIVE_SCHEMA_CREDENTIAL, else the shared admin."""
+    value = (os.environ if environ is None else environ).get(CREDENTIAL_ENV, "")
+    if not value:
+        return "admin", "admin"
+    user, sep, password = value.partition(":")
+    if not (user and sep and password):
+        raise UqsError(f"${CREDENTIAL_ENV} must be user:password (the login stp1 accepts)")
+    return user, password
 
 
 def symbols(names: list[str]) -> str:
@@ -47,7 +64,8 @@ class IpcPlant:
         port = self.ports.get(proc)
         if port is None:
             raise UqsError(f"{proc} is not a process of this stack")
-        return json.loads(text(query(expr, int(port), timeout=timeout)))
+        user, password = plant_login() if proc == PLANT else ("admin", "admin")
+        return json.loads(text(query(expr, int(port), user=user, passwd=password, timeout=timeout)))
 
     def has_change_function(self) -> bool:
         """False only when the plant ANSWERED that it has no function (started without the
@@ -67,10 +85,13 @@ class IpcPlant:
         )
 
     def check(self, table: str, names: list[str], types: str, declared: list[str]) -> str:
+        user, password = plant_login()
         return text(
             query(
                 f'.qtorq.schema.check[`{table};{symbols(names)};"{types}";{symbols(declared)}]',
                 int(self.ports[PLANT]),
+                user=user,
+                passwd=password,
             )
         )
 
