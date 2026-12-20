@@ -53,6 +53,9 @@ def tree(tmp_path: Path) -> Path:
         "bash -c 'uqs job install sidecars/pb --copy --yes'",
         'sh -c "cd sidecars; uqs job install pb --yes --copy"',
         "{ uqs runtime prepare; }",
+        # hunt1220: `-n` as an option's value is no dry run; an eval's words are a command
+        "uqs job install sidecars/pb --override bundle-edited-files --reason -n",
+        'eval "uqs job install sidecars/pb"',
     ],
 )
 def test_an_install_into_the_checkout_is_refused(tree: Path, command: str) -> None:
@@ -75,6 +78,8 @@ def test_an_install_into_the_checkout_is_refused(tree: Path, command: str) -> No
         "uqs job install --override x --reason y jobs",
         "(cd jobs && uqs job install jobs --yes)",
         "bash -c 'uqs job install sidecars/pb --dry-run'",
+        "uqs job install sidecars/pb --copy -n",
+        'eval "uqs job install sidecars/pb --dry-run"',
     ],
 )
 def test_everything_else_is_allowed(tree: Path, command: str) -> None:

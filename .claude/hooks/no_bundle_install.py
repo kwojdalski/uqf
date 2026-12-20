@@ -28,8 +28,8 @@ CHDIR = frozenset({"cd", "pushd"})
 #: Shells whose `-c` script is another command line to read.
 SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh"})
 DRY_RUN = frozenset({"--dry-run", "-n"})
-#: uqs's global options that take a value, before the command.
-VALUED = frozenset({"--runtime"})
+#: The options of uqs and of these two commands that take a value.
+VALUED = frozenset({"--runtime", "--override", "--reason", "--bundle"})
 
 WHY = (
     "a sidecar bundle installed here writes tracked files every session sharing this "
@@ -109,6 +109,14 @@ def _uqs_calls(words: list[str]) -> list[list[str]]:
     return calls
 
 
+def _dry_run(args: list[str]) -> bool:
+    """A dry-run flag as its own option, not the value of the option before it
+    (`--reason -n` is reason="-n" to click, and installs for real)."""
+    return any(
+        word in DRY_RUN and (i == 0 or args[i - 1] not in VALUED) for i, word in enumerate(args)
+    )
+
+
 def _positional(args: list[str]) -> list[str]:
     found, skip = [], False
     for word in args:
@@ -134,10 +142,13 @@ def _is_bundle(word: str, dirs: list[Path]) -> bool:
 
 
 def _scripts(words: list[str]) -> list[str]:
-    """The `-c` script of every shell invocation in `words` (D01: it is one shlex word,
-    so it is never read as commands unless it is lexed again)."""
+    """The `-c` script of every shell invocation in `words`, and the words after an `eval`
+    (D01: each is one shlex word, so it is never read as commands unless it is lexed again)."""
     found = []
     for i, word in enumerate(words):
+        if word == "eval":
+            found.append(" ".join(words[i + 1 :]))
+            break
         if Path(word).name not in SHELLS:
             continue
         for j in range(i + 1, len(words)):
@@ -168,7 +179,7 @@ def _refusal(command: str, root: Path, here: Path, seen: list[Path]) -> str | No
                 return why
         dirs = [here, *seen, root]
         for args in _uqs_calls(words):
-            if DRY_RUN & set(args):
+            if _dry_run(args):
                 continue
             positional = _positional(args)
             if positional[:2] == ["runtime", "prepare"]:
