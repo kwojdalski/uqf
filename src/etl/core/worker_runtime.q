@@ -785,7 +785,7 @@
     if[not .qetl.job.bounded.runtime.fixture_claimed[worker;w]; :rows];
     cfg:.qetl.job.bounded.def worker;
     v:.qetl.source.fixture_version .qetl.job.bounded.read_state[worker;`source_version];
-    iv:.qetl.coverage.intervals[cfg`dataset;cfg`partition;v;.z.p];
+    iv:.qetl.coverage.valid_at[cfg`dataset;cfg`partition;v;.z.p]; / the claims, not composed intervals: those restaged a merged neighbor
     hit:select from iv where range_from<w`range_to, (w`range_from)<range_to;
     / each remainder is a claim of the fixture's own, over rows it did not
     / publish in this call, so 0 rows - the interval is what is claimed

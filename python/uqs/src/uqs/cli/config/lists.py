@@ -40,9 +40,8 @@ from uqs.cli.connector.attachment import attachment_app
 from uqs.cli.target.target import _declared_root, target_app
 from uqs.deploy import targets
 from uqs.deploy.config import DeployError
-from uqs.model import profiles
 from uqs.paths import UqsError
-from uqs.stack import housekeeping, listing, start_lines
+from uqs.stack import housekeeping, listing, start_lines, start_policy
 from uqs.stack.env import build_env
 from uqs.stack.procs import get_process_config
 
@@ -230,7 +229,8 @@ def profile_show(
     members is the release's answer and not the workstation's.
     """
     try:
-        procs = profiles.resolve(n.strip() for n in profile.split(",") if n.strip())
+        # as `start --profile` resolves it: this runtime's profiles and processes (cliout#5)
+        procs, _ = start_policy.profile_members(_paths(), profile)
     except UqsError as exc:
         _die(exc)
     if as_json:

@@ -142,7 +142,7 @@ def test_a_runtime_without_a_pipeline_of_this_tree_refuses_the_graph(monkeypatch
     monkeypatch.delenv("UQS_RUNTIME", raising=False)
     result = runner.invoke(cli.app, ["--runtime", "peachq-etl", "graph", "--offline"])
     assert result.exit_code == 1
-    assert "the peachq-etl runtime has none of them" in log_text()
+    assert "the peachq-etl runtime has none of this tree's pipelines" in log_text()
 
 
 def drive(keys: list[str]) -> tuple[str | None, list[str]]:

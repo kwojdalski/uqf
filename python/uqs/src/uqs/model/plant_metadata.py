@@ -67,7 +67,7 @@ PLANT_SCHEMA_FILE = ETL_DIR / "generated" / "plant_schema.json"
 
 #: Bumped when the JSON's shape or the exporter's meaning changes, so every
 #: committed file built by an older exporter reads as stale.
-EXPORTER_VERSION = 3
+EXPORTER_VERSION = 4
 #: The q that exports, relative to the tree of the uqs doing the reading.
 EXPORTER = Path("scripts/generate/export_plant_schema.q")
 #: The vendored starter pack's schema when $TORQAPPHOME is unset - the same
@@ -114,6 +114,10 @@ class Table:
     time_column: str
     #: its instrument column, `.qetl.plant.read_instrument_column`'s; "" if none
     instrument_column: str
+    #: the column holding a row's position, `.qetl.plant.row_ids`'s; "" if none
+    row_ids: str = ""
+    #: (name, expression) of each `.qetl.plant.condition` it declares, in order
+    conditions: tuple[tuple[str, str], ...] = ()
 
     @property
     def column_names(self) -> list[str]:
@@ -258,6 +262,8 @@ def _parse(text: str) -> tuple[dict, dict[str, Table]]:
             sort,
             t["time_column"],
             t["instrument_column"],
+            t["row_ids"],
+            tuple((n, e) for n, e in t["conditions"]),
         )
     return data, tables
 

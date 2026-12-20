@@ -151,7 +151,12 @@
     if[not dataset in .qetl.plant.names[];
         :enlist string[dataset]," is not a plant table, so there is no dataset contract to hold the twin's transform to"];
     s:.qetl.transform.output_schema transform;
-    r:.qetl.plant.problems[dataset;(cols[s] except `time)#s];
+    c:cols[s] except `time;
+    / Only time: q holds no table of zero columns, so compare the names alone.
+    if[0=count c;
+        w:cols[.qetl.plant.shape dataset] except `time;
+        :$[0=count w; (); enlist string[dataset]," has no columns but time - the plant takes ",(" " sv string w)]];
+    r:.qetl.plant.problems[dataset;c#s];
     r where 0<count each r}
 
 / Check one declared twin against its live job, or refuse it. A twin with no

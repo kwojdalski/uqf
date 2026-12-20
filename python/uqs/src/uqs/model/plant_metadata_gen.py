@@ -143,6 +143,8 @@ def render(root: Path, found: dict, vendored: Path) -> str:
             "sorting": [list(p) for p in t["sorting"]],
             "time_column": t["time_column"],
             "instrument_column": t["instrument_column"],
+            "row_ids": t["row_ids"],
+            "conditions": [list(p) for p in t["conditions"]],
         }
         rows.append(f"    {json.dumps(t['name'])}: {json.dumps(body)}")
     out.append(",\n".join(rows))

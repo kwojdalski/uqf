@@ -41,6 +41,8 @@ _WITH_Q: tuple[tuple[str, ...], ...] = (
 )
 _DERIVED: tuple[tuple[str, ...], ...] = (
     (str(DERIVE_SCRIPT), "plant-schema"),
+    # reads plant_schema.json: a table copied with --schema-from carries its sorting
+    (str(DERIVE_SCRIPT), "sort-config"),
     (str(DERIVE_SCRIPT), "operational-docs"),
 )
 

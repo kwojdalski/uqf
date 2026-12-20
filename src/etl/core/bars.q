@@ -313,8 +313,9 @@
 / plant is on now, which at end of day is that one. A hook that cannot say (it throws, or gives no instant) falls back on
 / the last roll it did report, moved by whole days to the one nearest dt+1's UTC midnight: the plant's roll is the same
 / time of its day, and UTC midnight on a 17:00 New York plant would close the next three hours as late. A job with no
-/ hook, one that never reported a roll, or an instant more than a day from that midnight (a replayed end of day of an
-/ earlier date) falls back to that midnight.
+/ hook, one that never reported a roll, or an instant more than two days from that midnight (a replayed end of day of an
+/ earlier date) falls back to that midnight: a roll offset of up to a day plus the zone's puts a real roll up to two days
+/ from it.
 / @private
 .qetl.job.stream.bars.roll_of:{[name;dt]
     utc:`timestamp$dt+1;
@@ -323,7 +324,7 @@
     r:@[{[f] f[]};first h name;{[e] 0Np}];
     if[$[-12h=type r; not null r; 0b];
         .qetl.job.stream.rolling.known_roll[name]:r;
-        :$[1D>abs r-utc; r; utc]];
+        :$[2D>abs r-utc; r; utc]];
     k:.qetl.job.stream.rolling.known_roll name;
     $[null k; utc; k+1D*"j"$(utc-k)%1D]}
 

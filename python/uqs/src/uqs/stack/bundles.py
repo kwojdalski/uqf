@@ -269,7 +269,8 @@ def _install(p: Plan, root: Path, runtime: str | None) -> dict:
         stale.unlink(missing_ok=True)
     for rel, body in ((TABLES_FILE, p.table_body), (CATALOG_FILE, p.catalog_body)):
         path = root / rel
-        path.write_text(with_block(path.read_text(), p.bundle.name, body, str(rel)))
+        # one rename: an interrupted write truncated the tree's whole table file
+        state.write_atomic(path, with_block(path.read_text(), p.bundle.name, body, str(rel)))
     entry = {
         "version": p.bundle.version,
         "revision": revision(p.bundle.root),

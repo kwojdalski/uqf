@@ -861,6 +861,86 @@ def test_coverage_keeps_a_completed_day_after_the_worker_runs_another_range(
     assert (queries.WORKER_RUNS, ("",)) in gw.calls
 
 
+def _ledger_run(status, start, end, run_id="00000000-0000-0000-0000-000000000002", **more):
+    stamp = lambda d: dt.datetime.fromisoformat(d)  # noqa: E731
+    return {
+        "run_id": run_id, "worker": "deals_bf", "status": status,
+        "range_from": stamp(start), "range_to": stamp(end), "started_at": stamp(start),
+        "ended_at": stamp(end), "windows_planned": 1, "windows_completed": 1,
+        "windows_failed": 0, "dates": "", "clipped_to": None, **more,
+    }  # fmt: skip
+
+
+def test_coverage_draws_a_ledger_run_only_to_its_clip_and_over_its_own_days(
+    tmp_path, tmp_path_factory, monkeypatch
+):
+    """Once a run's status file is overwritten, the ledger's facts say what it covered: a
+    clipped run is not drawn past its clip, a -dates run not on the days between its days."""
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    ledger = [
+        _ledger_run("completed", "2026-11-01", "2026-11-04", clipped_to=dt.datetime(2026, 11, 2)),
+        _ledger_run("completed", "2026-11-04", "2026-11-07", dates="2026.11.04 2026.11.06",
+                    run_id="00000000-0000-0000-0000-000000000003"),
+    ]  # fmt: skip
+    c = client(
+        FakeGateway({queries.WORKER_RUNS: ledger}),
+        stack_root=_unbootstrapped_root(tmp_path_factory),
+    )
+    body = c.post("/charts/backfill_coverage", json={"days": 6, "end": "2026-11-06"}).json()
+    assert body["figure"]["data"][0]["text"] == [
+        ["completed", "not covered", "not covered", "completed", "not covered", "completed"]
+    ]
+
+
+def test_coverage_draws_a_status_files_dated_run_and_live_edge_clip_only_where_it_covered(
+    tmp_path, tmp_path_factory, monkeypatch
+):
+    """A -dates run's status file is drawn over its days alone (the ledger names them), and a
+    run clipped at today's start is not drawn over today: the clip is the live edge, so the
+    run is not `uncovered`, but today holds no data yet (#3519)."""
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    rid = "00000000-0000-0000-0000-000000000004"
+    write_status_file(
+        tmp_path, "w1", worker="deals_bf", state="completed", run_id=rid,
+        range_from="2026-11-01T00:00:00.000000000", range_to="2026-11-04T00:00:00.000000000",
+    )  # fmt: skip
+    write_status_file(
+        tmp_path, "w2", worker="live_bf", state="completed",
+        range_from="2026-11-04T00:00:00.000000000", range_to="2026-11-07T00:00:00.000000000",
+        clipped_to="2026-11-06T00:00:00.000000000", updated_at="2026-11-06T00:05:00.000000000",
+    )  # fmt: skip
+    ledger = [
+        _ledger_run(
+            "completed", "2026-11-01", "2026-11-04", run_id=rid, dates="2026.11.01 2026.11.03"
+        )
+    ]
+    c = client(
+        FakeGateway({queries.WORKER_RUNS: ledger}),
+        stack_root=_unbootstrapped_root(tmp_path_factory),
+    )
+    body = c.post("/charts/backfill_coverage", json={"days": 6, "end": "2026-11-06"}).json()
+    heat = body["figure"]["data"][0]
+    assert heat["y"] == ["deals_bf", "live_bf"]
+    assert heat["text"] == [
+        ["completed", "not covered", "completed", "not covered", "not covered", "not covered"],
+        ["not covered", "not covered", "not covered", "completed", "completed", "not covered"],
+    ]
+
+
+def test_consecutive_named_plant_days_are_one_span():
+    """New York 17:00: plant day 11-02 is [11-01 22:00, 11-02 22:00). Split per plant day, no piece
+    held a whole UTC day, so 11-02 read partly covered for a run over 11-02 and 11-03."""
+    got = charts.coverage_runs.spans(
+        "2026-11-01T22:00:00Z", "2026-11-03T22:00:00Z", "2026.11.02 2026.11.03"
+    )
+    assert got == [("2026-11-01T22:00:00.000000000Z", "2026-11-03T22:00:00.000000000Z")]
+    assert charts._wholly_covers(*got[0], dt.date(2026, 11, 2))
+    gap = charts.coverage_runs.spans(
+        "2026-11-01T22:00:00Z", "2026-11-04T22:00:00Z", "2026.11.02 2026.11.04"
+    )
+    assert len(gap) == 2
+
+
 def test_coverage_says_when_the_run_ledger_cannot_be_read(tmp_path, tmp_path_factory, monkeypatch):
     from uqf_frontend.errors import GatewayUnavailable
 

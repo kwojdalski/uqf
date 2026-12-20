@@ -21,8 +21,8 @@ src/etl/generated/plant_schema.json and docs/diagrams/*.svg.
               `regenerate-merged`): after the merge or rebase completes, it runs
               derive.py for each target a recorded path belongs to and leaves
               the result in the working tree, to commit. A target that cannot
-              run here (contract-surface and q-facts need a q, diagrams the
-              pinned d2) is named with the command to run.
+              run here (contract-surface, q-facts and table-properties need
+              a q, diagrams the pinned d2) is named with the command to run.
   before-commit
               the pre-commit hook (`regenerate-merge-commit`): a merge that
               stopped on another file and is concluded with `git commit` or
@@ -68,13 +68,16 @@ DRIVER = "python3 scripts/dev/merge_generated.py driver %O %A %B %P"
 RECORD = "uqf-generated-merged"
 
 #: derive.py's target for each generated path, in the order they are rerun:
-#: q-facts first, since table-properties and the docs read the facts. Every
+#: q-facts first, since table-properties and the docs read the facts, and
+#: plant-schema before table-properties and sort-config, which read it. Every
 #: path .gitattributes names must match one (test_merge_generated.py holds them
 #: equal).
 TARGETS: tuple[tuple[str, str], ...] = (
     ("q-facts", r"^python/(uqs/src/uqs/generated|uqf_airflow_provider/src/[^/]+)/q_facts\.py$"),
     ("q-facts", r"^python/uqs/src/uqs/generated/q_producers\.py$"),
     ("plant-schema", r"^src/etl/generated/plant_schema\.json$"),
+    ("table-properties", r"^scripts/torqconfig/dataaccess/tableproperties\.csv$"),
+    ("sort-config", r"^scripts/torqconfig/sort\.csv$"),
     ("operational-docs", r"^src/etl/generated/(load_plan|pipeline_dag|ipc_far_side)\.q$"),
     ("operational-docs", r"^docs/reference/processes\.md$"),
     ("contract-surface", r"^docs/reference/surfaces/current/[^/]+\.csv$"),

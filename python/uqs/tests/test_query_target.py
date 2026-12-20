@@ -246,6 +246,18 @@ def test_default_goes_to_the_targets_gateway_routed(server, asked, died):
     assert _gone(_tunnel_pid(server)), "the tunnel is closed after the query"
 
 
+@pytest.mark.parametrize(
+    ("flag", "sent"), [([], []), (["--runtime", "crypto"], ["--runtime", "crypto"])]
+)
+def test_only_the_runtime_flag_reaches_the_target(server, asked, died, monkeypatch, flag, sent):
+    """runtimes#5: this machine's UQS_RUNTIME, which every preset and cron child is
+    given, overrode the release's own deploy.env runtime; only --runtime may."""
+    monkeypatch.setenv(runtimes.RUNTIME_ENV, "fx")
+    result = CliRunner().invoke(app, [*flag, "query", "--tunnel", "dev", "rdb1", "1+1"])
+    assert result.exit_code == 0, result.output
+    assert (server / "log" / "uqs.args").read_text().split() == [*sent, "process", "list", "--json"]
+
+
 @pytest.mark.parametrize(("args", "remote"), [(["rdb1"], 17002), (["--port", "6552"], 6552)])
 def test_an_explicit_proc_or_port_is_asked_directly(server, asked, died, args, remote):
     result = _invoke("--tunnel", "dev", *args, "--render", "kola", "count quote")

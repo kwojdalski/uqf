@@ -12,6 +12,7 @@ nothing executed) and see which of its options repeat.
 from __future__ import annotations
 
 import shlex
+from dataclasses import replace
 from typing import Annotated, Any
 
 import typer
@@ -152,7 +153,10 @@ def add(
     layer = "shared" if shared else "machine"
     try:
         r = store.run(name, shlex.join(words), runtime_from_env(), note, layer)
-        if parse_run(r.args).path[:2] == ("preset", "run"):
+        parsed = parse_run(r.args)
+        if parsed.runtime:  # the command's own --runtime is the one it runs on (runtimes#10)
+            r = replace(r, runtime=parsed.runtime)
+        if parsed.path[:2] == ("preset", "run"):
             raise UqsError(f"`uqs {r.run}` runs a preset - save the command itself")
         hides = layer == "machine" and name in store.load_layer("shared")
         if name in store.load_layer(layer):  # a dry run predicts the real one

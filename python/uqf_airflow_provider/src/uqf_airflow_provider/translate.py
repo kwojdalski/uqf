@@ -62,8 +62,8 @@ def uncovered(clipped_to: str, range_to: str, updated_at: str, error: str = "") 
     edge, end = nanoseconds(clipped_to), nanoseconds(range_to)
     if edge >= end:
         return False
-    # a max_duration stop (its why leads the error) is mid-range, never the live edge
-    if error.startswith("max_duration "):
+    # a max_duration stop or a --once run (its why leads the error) is mid-range, not the live edge
+    if error.startswith(("max_duration ", "once: ")):
         return True
     ran = nanoseconds(updated_at) - edge
     return not (end - edge <= _DAY and 0 <= ran < _DAY + _HOUR)
@@ -145,6 +145,8 @@ def failure_reason(status: WorkerStatus) -> str:
             f"{status.host}) is gone - it was killed or crashed before recording an "
             f"outcome; see `uqs logs {status.instance_id}`"
         )
+    if uncovered_tail(status) and (error := status.error or "").startswith("once: "):
+        return f"{who} reported state={status.state}, but {error.split('; ')[0]}"
     if uncovered_tail(status):
         return (
             f"{who} reported state={status.state}, but its plan stopped at "

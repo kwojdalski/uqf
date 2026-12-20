@@ -517,6 +517,8 @@ def test_a_scaffold_regenerates_every_file_a_new_table_or_source_makes_stale():
     targets = [d[1] for d in (*regenerate._DERIVED, *regenerate._WITH_Q)]
     assert {"q-facts", "table-properties", "contract-surface"} <= set(targets)
     assert targets.index("q-facts") < targets.index("table-properties")
+    # hunt1220 roundtrip #1: --schema-from a sorted table writes a sorting line
+    assert targets.index("plant-schema") < targets.index("sort-config")
 
 
 def test_a_backfill_into_a_vendored_table_does_not_redefine_it():

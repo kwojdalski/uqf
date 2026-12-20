@@ -153,6 +153,16 @@ def test_the_graph_is_nested_records():
     ]
 
 
+def test_an_external_source_is_typed_not_a_process_name():
+    """cliout#8: "(crypto_trades: external)" read as a process every command refuses."""
+    trees = [Node("(t: external)", (), False, [Node("a1", ("t",), False, [])])]
+    [doc] = graph_cli.tree_records(trees, {})
+    assert "process" not in doc and doc["external"] == "t"
+    assert doc["children"][0]["process"] == "a1"
+    row = {"Process": "a1", "Depends on": "b1, (t: external)"}
+    assert summary_table.record(row)["depends_on"] == ["b1", {"external": "t"}]
+
+
 # ---------------------------------------------------------------- the commands
 
 

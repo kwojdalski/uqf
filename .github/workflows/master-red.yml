@@ -9,7 +9,9 @@ name: Master red
 # Its own workflow, run on CI's completion, so CI itself keeps read-only
 # permissions: only this job can write issues, and it checks out no code - it
 # runs nothing from the tree. A cancelled or skipped run says nothing either
-# way, and changes nothing.
+# way, and changes nothing. Runs finish out of commit order, so only a green
+# run of master's current tip closes the issue: an older commit's slow green
+# run says nothing about a newer red one.
 
 on:
   workflow_run:
@@ -19,6 +21,7 @@ on:
 
 permissions:
   actions: read
+  contents: read
   issues: write
 
 concurrency:
@@ -53,7 +56,8 @@ jobs:
           open=$(gh issue list --state open --label bug --search "\"$title\" in:title" \
             --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
           if [ "$CONCLUSION" = success ]; then
-            if [ -n "$open" ]; then
+            tip=$(gh api "repos/$GH_REPO/commits/master" --jq .sha)
+            if [ -n "$open" ] && [ "$SHA" = "$tip" ]; then
               gh issue close "$open" --comment "Green again: $RUN_URL ($EVENT, ${SHA:0:12})."
             fi
             exit 0

@@ -46,19 +46,20 @@ def _runtime() -> str:
     return name if name in RUNTIMES else DEFAULT_RUNTIME
 
 
-def command(words: str, base_port: int | None = None) -> str:
+def command(words: str, base_port: int | None = None, runtime: str | None = None) -> str:
     """`uqs WORDS`, in backticks, scoped as this command ran: `--target T` first
     when it was reached through one, `--runtime NAME` when the runtime is not
     the default (the server's own runtime under a target, so not repeated),
     and `--base-port N` last when `base_port` (the one the refusal was about)
     is not the runtime's own: command("stop rdb1", 16000) is
-    "`uqs stop rdb1 --base-port 16000`"."""
+    "`uqs stop rdb1 --base-port 16000`". `runtime` names another runtime than this
+    command's, which is then always given."""
     head = ["uqs"]
     via = os.environ.get(VIA_TARGET_ENV, "").strip()
-    runtime = _runtime()
+    named, runtime = runtime is not None, runtime or _runtime()
     if via:
         head += ["--target", shlex.quote(via)]
-    elif runtime != DEFAULT_RUNTIME:
+    if named or (not via and runtime != DEFAULT_RUNTIME):
         head += ["--runtime", runtime]
     tail = []
     if base_port is not None and base_port != RUNTIMES[runtime].base_port:

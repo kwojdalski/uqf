@@ -20,6 +20,10 @@ from dataclasses import dataclass
 #: `uqs --runtime` sets, so every command and every process it starts sees
 #: the same choice.
 RUNTIME_ENV = "UQS_RUNTIME"
+#: The runtime this command line's own `--runtime` named (the root callback sets it), None
+#: when none did. What reaches a target: UQS_RUNTIME, which every preset and cron child is
+#: given, is this machine's and never overrides a release's deploy.env (runtimes#5).
+given_flag: str | None = None
 
 
 @dataclass(frozen=True)

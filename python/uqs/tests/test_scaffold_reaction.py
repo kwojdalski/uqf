@@ -110,6 +110,7 @@ def test_list_jobs_shows_a_reaction_where_it_runs(tmp_path):
         "procname": ", ".join(producers["demo_deals"]),
         "reads": ["demo_deals"],
         "writes": ["positions"],
+        "partition": None,
         "starts": "triggered",
         "state": "scaffolded",
         "file": str(REACTION_DIR / "rebuild.q"),

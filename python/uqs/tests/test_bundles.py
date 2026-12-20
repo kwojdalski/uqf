@@ -829,3 +829,34 @@ def test_a_tables_q_q_cannot_load_is_refused_before_anything_is_written(
     assert not (repo / LEDGER).exists()
     (bundle / "tables.q").write_text(TABLES + NESTED)
     assert _install(bundle, repo)["tables"] == ["piggy_tape"]
+
+
+def test_a_failed_tables_write_leaves_the_file_whole_and_a_rerun_installs(
+    bundle, repo, monkeypatch
+):
+    """plant_tables.q was rewritten in place: ENOSPC mid-write left it truncated, and the
+    rerun was refused as stale, so the install could not repair it."""
+    before = (repo / TABLES_FILE).read_text()
+    real_write, real_replace = Path.write_text, bundles.state.os.replace
+
+    def torn(self, data, *a, **k):  # the in-place write a full disk cuts short
+        if self.name == Path(TABLES_FILE).name:
+            with open(self, "w") as f:
+                f.write(data[:10])
+            raise OSError(28, "No space left on device")
+        return real_write(self, data, *a, **k)
+
+    def full(src, dst):
+        if Path(dst).name == Path(TABLES_FILE).name:
+            raise OSError(28, "No space left on device")
+        return real_replace(src, dst)
+
+    planned = bundles.plan(bundles.read_bundle(bundle), repo)
+    monkeypatch.setattr(Path, "write_text", torn)
+    monkeypatch.setattr(bundles.state.os, "replace", full)
+    with pytest.raises(OSError, match="No space"):
+        bundles.install(planned, repo)
+    assert (repo / TABLES_FILE).read_text() == before
+    monkeypatch.undo()
+    _install(bundle, repo)
+    assert "piggy" in (repo / TABLES_FILE).read_text()

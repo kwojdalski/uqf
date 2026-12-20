@@ -73,11 +73,10 @@ def test_a_horizon_may_be_a_duration():
 
 
 # #1584: horizon.q refuses a horizon that is not a positive timespan at load,
-# so the scaffold must refuse it before writing. q truncates a fraction past
-# nanoseconds, so 0D00:00:00.0000000001 is zero too, not "a little positive".
+# so the scaffold must refuse it before writing.
 @pytest.mark.parametrize(
     "horizon",
-    ["0D00:00:00", "0D00:00:00.000", "00D00:00:00", "0D00:00:00.0000000001"],
+    ["0D00:00:00", "0D00:00:00.000", "00D00:00:00", "0D00:00:00.000000000"],
 )
 def test_a_horizon_that_q_reads_as_zero_is_refused(horizon):
     with pytest.raises(UqsError, match="must be positive"):

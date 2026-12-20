@@ -248,8 +248,15 @@ def _in_release(r: Remote, then: str) -> str:
     if r.remote_user:
         # as `uqs deploy push` runs every step: the service account's login
         return f"sudo -n -iu {shlex.quote(r.remote_user)} bash -c {shlex.quote(inner)}"
-    # a login shell, like sudo -i: the account's own QHOME, QCMD and PATH
-    return f"bash -lc {shlex.quote(inner)}"
+    # a login shell, like sudo -i: the account's own QHOME, QCMD and PATH. What
+    # its profile prints goes to stderr, and stdout is restored for the command
+    # alone, so a `--json` document is all stdout carries (cliout#3).
+    # shortcut: sudo closes fd 3, so a remote_user's profile banner still reaches
+    # stdout; upgrade if a server prints one there.
+    # Only bash parses the redirections: the account's own login shell may be csh,
+    # which reads `3>&1` as an ambiguous redirect (review of cliout#3).
+    swap = shlex.quote('exec 3>&1 1>&2; exec bash -lc "$1"')
+    return f"bash -c {swap} _ {shlex.quote('exec 1>&3 3>&-; ' + inner)}"
 
 
 def ssh_argv(r: Remote, args: Sequence[str], tty: bool, command: str | None = None) -> list[str]:

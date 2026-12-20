@@ -506,15 +506,14 @@ def test_a_table_the_plant_does_not_define_is_refused_before_a_start(monkeypatch
     )
     with pytest.raises(UqsError) as exc:
         feed.check_bindings(_paths(tmp_path), {})
-    assert "feed ghost publishes ghost_raw, which src/etl/plant_tables.q does not define" in str(
-        exc.value
-    )
+    said = "feed ghost publishes ghost_raw, which the uqf runtime's plant (src/etl/plant_tables.q)"
+    assert f"{said} does not define" in str(exc.value)
     assert "uqs job install" in str(exc.value)
 
 
 def test_every_tree_connector_publishes_only_plant_tables(tmp_path):
     for name, feed in feeds.discover().items():
-        assert feeds.unplanted(feed, REPO) == [], name
+        assert feeds.unplanted(feed, _paths(REPO)) == [], name
 
 
 def _q_default_group() -> str:

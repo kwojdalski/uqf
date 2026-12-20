@@ -56,10 +56,13 @@ permissions:
   issues: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
   # A newer push to a PR makes its older run moot; on master every commit needs
   # a finished result, or a red master goes unseen (31 of 52 master runs were
-  # cancelled before this).
+  # cancelled before this). So off a PR the group is the commit: a group keeps
+  # one pending run and cancels it when a third arrives, so one group per
+  # branch dropped the middle of three quick master pushes even without
+  # cancel-in-progress.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

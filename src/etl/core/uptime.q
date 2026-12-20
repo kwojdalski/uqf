@@ -38,6 +38,10 @@
 / The sessions THIS process opened, which are the only ones it beats.
 .qetl.uptime.mine:0#0Ng
 
+/ Each session this process opened, its job and start: a beat that finds its row gone from the table (a reload fell back
+/ to the .bak the newest write is missing from, or retention removed it) puts it back, rather than beating nothing.
+.qetl.uptime.own:([session:0#0Ng] job:`symbol$(); started_at:`timestamp$())
+
 / Create the root table if it is absent, and return its name.
 / Backtick form: inside \d .qetl.uptime a bare name resolves to this namespace.
 .qetl.uptime.init_table:{[]
@@ -81,6 +85,7 @@
         `etl_stream_uptime insert (id;job;.qetl.run.proc_name[];.z.h;.z.i;now;now)};
         (id;job;now)];
     `.qetl.uptime.mine set .qetl.uptime.mine,id;
+    `.qetl.uptime.own upsert (id;job;now);
     / failed_seen is left where the last beat put it (none, in a fresh process):
     / a batch the replay before this session quarantined lost rows as surely as
     / a live one, so the first beat ends the session and writes the job failing
@@ -101,12 +106,16 @@
 .qetl.uptime.beat:{[]
     if[0=count .qetl.uptime.mine; :0];
     now:.z.p;
-    jobs:(exec session!job from .qetl.uptime.sessions[]) .qetl.uptime.mine;
+    jobs:((exec session!job from .qetl.uptime.sessions[]),exec session!job from 0!.qetl.uptime.own) .qetl.uptime.mine;
     failed:{.qetl.stream_health.of[x]`failed} each jobs;
     broken:failed>0^.qetl.uptime.failed_seen jobs;
     renew:.qetl.uptime.mine where broken;
     fresh:.qetl.run.mint each til count renew;
     .qetl.uptime.update_shared[{[keep;renew;fresh;now]
+        / a session of this process the table lost is put back from its start; one renewing now ends there
+        lost:select from 0!.qetl.uptime.own where session in (keep,renew) except exec session from `etl_stream_uptime;
+        `etl_stream_uptime insert ([] session:lost`session; job:lost`job; process:count[lost]#.qetl.run.proc_name[];
+            host:count[lost]#.z.h; pid:count[lost]#.z.i; started_at:lost`started_at; last_seen:lost`started_at);
         update last_seen:now from `etl_stream_uptime where session in keep;
         ended:select from .qetl.uptime.sessions[] where session in renew;
         delete from `etl_stream_uptime where session in renew, last_seen=started_at;
@@ -117,6 +126,8 @@
     / the old session on across the lost batch (#2333)
     `.qetl.uptime.failed_seen set .qetl.uptime.failed_seen,jobs!failed;
     `.qetl.uptime.mine set (.qetl.uptime.mine except renew),fresh;
+    / the ended sessions go: own holds what mine does, not a row per renewal
+    `.qetl.uptime.own set select from (.qetl.uptime.own upsert ([] session:fresh; job:jobs where broken; started_at:count[fresh]#now)) where session in .qetl.uptime.mine;
     {[job;failing] .[.qetl.stream_health.write;(job;failing);{[job;e]
         .qetl.log.ch.warn[`storage;"could not write its stream_health file";(enlist[`job]!enlist job),enlist[`error]!enlist e];}[job]]}'[
         distinct jobs;(distinct jobs) in jobs where broken];
@@ -147,7 +158,7 @@
     all_s:.qetl.uptime.sessions[];
     s:select started_at, last_seen, host, pid from all_s where job=j, last_seen>=started_at;
     / this job's sessions only: another job of the same process started later is not a restart of this one (#3537 ETL-12)
-    latest:{[a;h;p] exec max started_at from a where host=h, pid=p}[select from all_s where job=j]'[s`host;s`pid];
+    latest:(select latest:max started_at by host,pid from all_s where job=j)[([] host:s`host; pid:s`pid);`latest];
     live:(s[`last_seen]>=now-(2*.qetl.uptime.period)) and ({lower[string x]~lower string .z.h} each s`host) and (s`started_at)=latest;
     w:where live;
     live[w]:.qetl.job.bounded.state.pid_alive each s[`pid] w;

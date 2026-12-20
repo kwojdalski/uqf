@@ -139,6 +139,9 @@ def test_a_python_reader_of_a_web_file_is_named():
     assert named["web/src/App.tsx"] == "python/uqf_frontend/tests/test_browser_paths.py"
     s = scope.decide([("M", "web/src/api/query.ts")], None)
     assert s.why["python"] == [f"web/src/api/query.ts: named by {named['web/src/api/query.ts']}"]
+    # hunt1220 devtools #6: a file in a new subdirectory is read by a reader of web/src too
+    nested = "web/src/zqnew/ZqOpsView.tsx"
+    assert nested in scope.named_by_python([nested])
 
 
 def test_shared_configuration_is_the_python_tests_hook_s_own_list():

@@ -121,7 +121,8 @@ def _note_monitor_coverage() -> None:
 SummaryJson = json_opt(
     '{"interpreter": {binary, actual, problem, runnable, connection_limit, summary}, '
     '"processes": [{time, process, status, pid, port, heartbeat, responds, '
-    'batches, depends_on: [], inputs: [], outputs: [], port_source}], "silent": [process], '
+    "batches, depends_on: [process | {external}], inputs: [], outputs: [], port_source}], "
+    '"silent": [process], '
     '"failing": [{job, process, ...}], "starved": [{process, reasons}], "heartbeats_collected", '
     '"live_schema": [{table, ts, version, columns, padded}]}'
 )

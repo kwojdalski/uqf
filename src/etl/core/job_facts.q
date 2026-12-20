@@ -41,13 +41,14 @@
 / A name starting etl_ is the framework's: the ledgers' mutexes (etl_runs,
 / etl_coverage, ...) share the status directory with worker instance locks, so a
 / worker named etl_runs held the run ledger's mutex for its whole run (#3404).
-/ @throws error when the name is not a plain identifier, or starts etl_
+/ @throws error when the name is not a plain identifier, or starts etl_ in any case
 / @eg .qetl.job.refuse_name["define: demo_markout";`demo_markout]  ->  `demo_markout
 .qetl.job.refuse_name:{[who;name]
     s:string name;
     if[not $[-11h=type name; $[count s; (first[s] in .Q.a,.Q.A,"_") and all s in .Q.an,"_"; 0b]; 0b];
         'who,"'s name must be a plain identifier - letters, digits and underscores, not starting with a digit. A dot is q's namespace separator, so a dotted name registers in one place and is read as another by uqs"];
-    if[s like "etl_*";
+    / in any case: on a case-insensitive filesystem Etl_runs.lock is etl_runs.lock
+    if[(lower s) like "etl_*";
         'who,"'s name starts etl_, which the framework's ledgers use (etl_runs, etl_coverage, ...): their mutexes share the status directory with a worker's instance lock - name it something else"];
     name}
 

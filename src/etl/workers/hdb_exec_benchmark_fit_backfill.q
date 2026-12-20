@@ -23,7 +23,8 @@
 / How long a window is: one aligned day.
 .qpipe.job.hdb_exec_benchmark_fit_backfill.width:1D
 
-/ The fits made in this process, by snapshot id, SERIALISED: a dictionary of dictionaries is not one q keeps. The content is the sym, the span, the count and the fit.
+/ The fits made in this process, by snapshot id, SERIALISED: a dictionary of dictionaries is not one q keeps. The content is the sym, the span, the count, the fit
+/ and the sigma and volume it was fitted with (a snapshot stored before hunt 1220 has no sigma or volume: the judges run it with the declared ones).
 .qpipe.job.hdb_exec_benchmark_fit_backfill.fitted:(`symbol$())!()
 
 / One model fitted on one sym's fills, or () when the library refuses by name.
@@ -56,10 +57,11 @@
 / @param t the fills fitted on
 / @param fit_to the end of the day it was fitted at
 / @param params the library's fit
+/ @param scaling the sigma and volume it was fitted with: the estimate must run with the same, whatever is declared later
 / @return the content dictionary
 / @private
-.qpipe.job.hdb_exec_benchmark_fit_backfill.content:{[sym;t;fit_to;params]
-    `sym`fit_from`fit_to`n_obs`params!(sym;min t`time;fit_to;params`nobs;params)}
+.qpipe.job.hdb_exec_benchmark_fit_backfill.content:{[sym;t;fit_to;params;scaling]
+    `sym`fit_from`fit_to`n_obs`params`sigma`volume!(sym;min t`time;fit_to;params`nobs;params;"f"$scaling`sigma;"f"$scaling`volume)}
 
 / The fits of every sym of a window.
 / @param executions the window's day
@@ -82,7 +84,7 @@
         pp:decl s;
         f:.qpipe.job.hdb_exec_benchmark_fit_backfill.fit_one[p`t;m;pp];
         if[0=count f; :0#.qetl.plant.shape `exec_benchmark_fit];
-        c:.qpipe.job.hdb_exec_benchmark_fit_backfill.content[s;p`t;fit_to;f];
+        c:.qpipe.job.hdb_exec_benchmark_fit_backfill.content[s;p`t;fit_to;f;pp];
         id:.qetl.snapshot.id_of[.qpipe.transform.exec_benchmark.model_kind;c];
         `.qpipe.job.hdb_exec_benchmark_fit_backfill.fitted set (.qpipe.job.hdb_exec_benchmark_fit_backfill.fitted),(enlist id)!enlist -8!c;
         ([] time:enlist `timestamp$ws; sym:enlist s; fit_from:enlist c`fit_from; fit_to:enlist fit_to; n_obs:enlist `long$f`nobs; rmse:enlist f`rmse; r2:enlist f`r2; model_id:enlist id)}[rows;fill_orders;m;fit_to;ws;decl];

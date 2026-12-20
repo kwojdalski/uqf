@@ -64,6 +64,20 @@ def test_a_max_duration_stop_within_a_day_of_range_to_is_a_gap_for_all_readers()
     assert backfill_wait.uncovered_tail(status)
 
 
+def test_a_once_run_is_a_gap_in_its_own_words_for_all_readers():
+    """A --once run's clip read as "the source is not complete, or max_duration", and one within a
+    day of range_to as the live edge: covered. Its why leads the error with "once: "."""
+    clipped, end, updated = q("11T00:00:00"), q("12T00:00:00"), q("11T16:05:00")
+    error = (
+        "once: ran 1 of 2 planned windows, and the 1 it left, the earliest from x, stay uncovered"
+    )
+    assert status_rules.uncovered(clipped, end, updated) is False
+    assert status_rules.uncovered(clipped, end, updated, error + "; other") is True
+    assert translate.uncovered(clipped, end, updated, error) is True
+    status = {"clipped_to": clipped, "range_to": end, "updated_at": updated, "error": error}
+    assert backfill_wait.uncovered_tail({**status, "error": error + "; other"}) == error
+
+
 def check(clipped: str, end: str, updated: str, gap: bool) -> None:
     assert status_rules.uncovered(clipped, end, updated) is gap
     assert translate.uncovered(clipped, end, updated) is gap
