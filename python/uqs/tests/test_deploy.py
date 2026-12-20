@@ -130,7 +130,8 @@ def _artifact(tmp_path: Path, dirty: bool = False, **target) -> Path:
 
 
 def _args(path: Path, *extra: str) -> list[str]:
-    return [str(path), *ARGS, *extra]
+    base = ARGS[:-2] if "--profile" in extra else ARGS  # a repeated option is refused (#3637)
+    return [str(path), *base, *extra]
 
 
 # --- arguments and quoting ------------------------------------------------------

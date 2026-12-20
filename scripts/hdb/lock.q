@@ -2,6 +2,7 @@
 / not q (#1168).
 / .
 / Run as:  q scripts/hdb/lock.q acquire|release <hdb root> <holder pid> [<wait seconds>|writer [<operation>]]
+/            q scripts/hdb/lock.q handover <hdb root> <holder pid> <new holder pid>
 / from a directory holding src/etl/core/backfill_state.q, lock_wait.q, io_hdb.q
 / and io_hdb_claims.q - the repository root. Only those load: the lock protocol,
 / what a wait reports, the lock's path and the claims a holder waits out.
@@ -37,12 +38,20 @@
 / way) or "hdb sym mutex".
 / <operation> is recorded as the holder's (`uqs data compress`), so a writer
 / waiting behind it is told what it waits for.
+/ .
+/ handover moves a hold the holder has to the process that really writes under it (`uqs data replay`: the hold is taken
+/ before tpreplay1 is launched, in uqs's name, but tpreplay1 writes and outlives a killed uqs, whose hold would then
+/ read as a dead holder's and be broken under the writer). It rewrites the owner of the root lock and the sym mutex
+/ to <new holder pid>, keeping the recorded operation, and refuses when either is not the holder's. The holder is
+/ alive while it does, so no one breaks the lock between. A hold handed over is given back with `release` naming the
+/ new holder. Prints HANDED|<lock path>.
+/ .
 / Prints LOCKED|<lock path> or RELEASED|<lock path> and exits 0; any refusal
 / goes to stderr with exit status 1.
 
 args:.z.x;
-if[not (count args) within 3 5; -2 "hdb_lock: needs acquire|release <hdb root> <holder pid> [<wait seconds>|writer [<operation>]]"; exit 2];
-if[not (args 0) in ("acquire";"release"); -2 "hdb_lock: the action is acquire or release"; exit 2];
+if[not (count args) within 3 5; -2 "hdb_lock: needs acquire|release <hdb root> <holder pid> [<wait seconds>|writer [<operation>]], or handover <hdb root> <holder pid> <new holder pid>"; exit 2];
+if[not (args 0) in ("acquire";"release";"handover"); -2 "hdb_lock: the action is acquire, release or handover"; exit 2];
 if[null holder:"J"$args 2; -2 "hdb_lock: the holder pid is not a number"; exit 2];
 wait_s:$[3<count args; $["writer"~args 3; 0Wj; "J"$args 3]; 0];
 if[(null wait_s) or wait_s<0; -2 "hdb_lock: the wait is writer or a whole number of seconds, 0 or more"; exit 2];
@@ -65,6 +74,17 @@ if["acquire"~args 0;
     .[.qetl.io.exclusive_take[hsym `$args 1;;];($[0Wj=wait_s; .qetl.io.lock_wait[]; `timespan$1000000000*wait_s];holder);
         {[path;e] -2 "hdb_lock: ",e; -2 "hdb_lock: the lock is held by ",(.qetl.job.bounded.state.owner_desc path); exit 1}[path]];
     -1 "LOCKED|",path];
+if["handover"~args 0;
+    if[(count args)<>4; -2 "hdb_lock: handover needs the new holder pid"; exit 2];
+    if[null new:"J"$args 3; -2 "hdb_lock: the new holder pid is not a number"; exit 2];
+    / both locks are the holder's, or nothing is moved; the operation recorded stays
+    .[{[root;from;to]
+        ps:(.qetl.io.hdb_lock root;.qetl.io.hdb_sym_lock root);
+        if[not all .qetl.job.bounded.state.owned_by[;from] each .qetl.job.bounded.state.read_owner each ps;
+            '"the root's locks are not held by pid ",string from];
+        {[to;p] o:.qetl.job.bounded.state.read_owner p; .qetl.job.bounded.state.op:$[`op in key o; o`op; ""]; .qetl.job.bounded.state.write_owner_as[p;to]}[to] each ps};
+        (hsym `$args 1;holder;new);refuse];
+    -1 "HANDED|",path];
 if["release"~args 0;
     .[.qetl.io.exclusive_give;(hsym `$args 1;holder);refuse];
     -1 "RELEASED|",path];
