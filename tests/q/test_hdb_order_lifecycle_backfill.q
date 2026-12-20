@@ -46,7 +46,7 @@
 
 .qt.qpipe.job.hdb_order_lifecycle_backfill.test_the_batch_agrees_with_the_live_job_on_the_synthetic_flow_cut_mid_day:{[t]
     ev:.qt.fixture.dropcopy.events 3;
-    stop:2026.10.09D09:00:01.100000000;
+    stop:2026.10.09D09:00:01.200000000;
     window:select from ev where source_time<stop;
     / the rest of the flow, a day later: the next window, which the cut day's open rows open
     later:update time:source_time+1D, source_time:source_time+1D from select from ev where source_time>=stop;

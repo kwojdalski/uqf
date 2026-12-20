@@ -34,14 +34,14 @@
 // the run's first parent opens) before the id a parent numbers - "V0-0" is the first parent's first child.
 // @param x the id as .qpipe.job.dropcopy_synth.parent writes it
 // @return the id as the run publishes it
-.qt.fixture.dropcopy.id:{[x] (.qpipe.job.dropcopy_synth.session_of 2026.10.09D09:00:00),x}
+.qt.fixture.dropcopy.id:{[x] (.qpipe.job.dropcopy_synth.session_of 2026.10.09D09:00:01),x}
 
-// n book updates of one (venue, sym), a second apart from 2026.10.09D09:00:00, the bid rising a unit a second.
+// n book updates of one (venue, sym), a second apart from 2026.10.09D09:00:01 (a parent's course ends at its book, so its reports start inside the hour), the bid rising a unit a second.
 // @param n the number of updates
 // @return crypto_book rows as the plant delivers them, `time` first
 .qt.fixture.dropcopy.book:{[n]
     i:til n;
-    t:2026.10.09D09:00:00+1000000000*i;
+    t:2026.10.09D09:00:01+1000000000*i;
     ([] time:t+2000000; source_time:t; venue:n#`xsim; sym:n#`BTC;
         bid_prices:(62000f+i),'61999f; bid_sizes:n#enlist 1 2f; ask_prices:(62001f+i),'62002f; ask_sizes:n#enlist 1 2f)}
 
