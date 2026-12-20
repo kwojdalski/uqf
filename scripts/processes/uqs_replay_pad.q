@@ -1,0 +1,79 @@
+/ uqs_replay_pad.q - a replay that tolerates a log written one shape narrower than the table (live schema change, phase 1).
+/ .
+/ A tickerplant log holds what the plant received, a list of columns, under the schema the plant had when it opened
+/ that log. When a column is added to a table at the END mid-day, the day's earlier segment is one column short of
+/ the table a restarting rdb or wdb (or tpreplay1) replays it into, and `insert` throws 'length: the process
+/ abandons the rest of the replay. This pads such a message with TYPED nulls for the missing trailing columns, taking
+/ the types from the target table, and refuses (throws) rather than guess when the columns it does have do not match the
+/ table's first columns by type.
+/ .
+/ The padding is wired through the processes' own `upd` and TorQ's files are not edited: rdb1 and wdb1 load this AFTER
+/ their script (the root `upd` the replay and the live feed both call is wrapped), tpreplay1 loads it BEFORE
+/ tickerlogreplay.q, which starts its replay as it loads and reads `.replay.upd` once (VENDORED_LOAD_OVERLAY in
+/ python/uqs/src/uqs/stack/procs.py). A message as wide as the table, or wider, is passed through untouched.
+
+/ How many rows were padded, per table, since this process started.
+.qtorq.replay.padded:(`symbol$())!`long$()
+
+/ n typed nulls for a column. A string column (a list of char per row) pads with empty strings.
+/ @param col the column of the target table
+/ @param n the number of rows
+/ @return a list of n nulls of the column's type
+/ @private
+.qtorq.replay.nulls:{[col;n] $[0h=type col; n#enlist ""; n#first 0#col]}
+
+/ A logged message widened to the table's width, for a message short at the END.
+/ @param t the target table, by name
+/ @param x the message: a list of column vectors (the form a tickerplant logs)
+/ @return x with typed nulls for each missing trailing column; x itself when it is not short
+/ @throws error when x is short and its columns do not match the table's first columns by type
+/ @eg tbl:flip `a`b!(`long$();`symbol$()); .qtorq.replay.pad[`tbl;enlist 1 2]  / (1 2; ``)
+.qtorq.replay.pad:{[t;x]
+    if[(0h<>type x) or 0>type first x; :x];
+    tv:value t;
+    nm:cols tv;
+    w:count x;
+    if[w>=count nm; :x];
+    have:w#nm;
+    if[not (type each x)~type each tv have; '"qtorq.replay.pad: a message of ",(string w)," columns does not match the first ",(string w)," columns of ",(string t)," (",(", " sv string have),") by type, so it is not padded"];
+    n:count first x;
+    .qtorq.replay.padded[t]:n+0j^.qtorq.replay.padded t;
+    x,.qtorq.replay.nulls[;n] each tv w _ nm}
+
+/ THE MARKER. A change writes a `(`uqf_schema; table; columns; types)` message into the table's log at the point it
+/ happened, so a replay in order sees the old shape before it and the new one after. It is a call of a ROOT FUNCTION, not
+/ an `upd` on a table, because every filter a replay applies sits in front of `upd`: tickerlogreplay's table list
+/ (.replay.realupd) and a subscription's (.sub.replayupd) both drop a table they were not asked for. A message to
+/ `uqf_schema` reaches no filter. A replayer that does not define it fails with a name error: loud, never skipped.
+/ @param t the table
+/ @param nm the added columns, symbols
+/ @param ty each column's type as meta shows it (" " or "C" for a string column)
+/ @return the table's column names after
+/ @throws error when a column already there has another type
+.qtorq.replay.marker:{[t;nm;ty]
+    if[not 98h=@[{type value x};t;0h]; :()];
+    cur:exec c!t from meta t;
+    {[t;cur;c;y]
+        if[c in key cur; if[not (cur c)=y; '"uqf_schema: ",(string c)," is ",(string cur c)," in ",(string t)," but the marker says ",y]; :()];
+        n:count value t;
+        t set ![value t;();0b;enlist[c]!enlist ({x};.qtorq.replay.nulls[$[y in "C ";();y$()];n])]}[t;cur]'[nm;ty];
+    cols value t}
+
+uqf_schema:.qtorq.replay.marker
+
+/ An upd that pads before it applies.
+/ @param f the upd it wraps, a function of (table; rows)
+/ @param t the table
+/ @param x the rows as logged or published
+/ @return what f returns
+.qtorq.replay.wrap:{[f;t;x] f[t;$[t in tables[];.qtorq.replay.pad[t;x];x]]}
+
+/ Wire it into a process: only the three that replay a plant's log have anything to do.
+/ @private
+.qtorq.replay.install:{[]
+    pt:@[value;`.proc.proctype;`];
+    if[pt in `rdb`wdb; `upd set .qtorq.replay.wrap[value `upd]];
+    if[pt=`tickerlogreplay; `.replay.upd set .qtorq.replay.wrap[@[value;`.replay.upd;{{[t;x] insert[t;x]}}]]];
+    }
+
+.qtorq.replay.install[]
