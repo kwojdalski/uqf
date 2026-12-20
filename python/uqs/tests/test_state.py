@@ -170,3 +170,18 @@ def test_a_new_file_never_touches_the_process_umask(tmp_path, monkeypatch):
 
 def test_a_missing_file_reads_as_none(tmp_path):
     assert state.read(tmp_path / "missing") is None
+
+
+def test_an_append_never_joins_a_torn_last_line(tmp_path):
+    """A record torn by a crash or ENOSPC swallowed the next append onto its line, and
+    readers that skip a bad line lost both (cron outcomes, writer notes, audits)."""
+    log = tmp_path / "x.jsonl"
+    state.append_lines(log, ['{"n": 1}'])
+    with open(log, "a") as f:
+        f.write('{"n": 2, "ha')
+    state.append_lines(log, ['{"n": 3}'])
+    assert log.read_text() == '{"n": 1}\n{"n": 3}\n'
+    with open(log, "a") as f:
+        f.write('{"n": 4}')
+    state.append_lines(log, ['{"n": 5}'])
+    assert log.read_text().splitlines()[-2:] == ['{"n": 4}', '{"n": 5}']

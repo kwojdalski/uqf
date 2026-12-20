@@ -102,7 +102,8 @@
     (`rows_fetched;`counter;`rows;"rows the run fetched from its source");
     (`rows_published;`counter;`rows;"rows the run published");
     (`cursor_lag_seconds;`gauge;`seconds;"how far behind the clock the run's cursor is");
-    (`reactions_owed;`gauge;`reactions;"reactions the run owes after publishing"))
+    (`reactions_owed;`gauge;`reactions;"reactions the run owes after publishing");
+    (`run_ended;`gauge;`runs;"1 once the run has ended, under its end state (item): completed, idle, partial, failed or stopped"))
 
 / Seconds between flushes, as a timespan.
 .qetl.metrics.period:0D00:00:30
@@ -112,7 +113,7 @@
 
 / A series may carry an ITEM (a venue, a sym, a reason): inc_item and gauge_item name it, and the plain inc and
 / gauge are the null item. A breakdown is read by item; the null-item row is the job's whole.
-/ One row per (job; name; item): the total so far and what the last flush sent (null: never sent a gauge).
+/ One row per (job; name; item): the total so far and what the last flush sent (null: never sent).
 .qetl.metrics.state:([job:`symbol$(); name:`symbol$(); item:`symbol$()] total:`float$(); sent:`float$())
 
 / Where a flush sends its rows: a function of one table, or :: for nowhere.
@@ -134,11 +135,12 @@
     if[null k; '"metrics: `",string[nm]," is not declared - declared: ",", " sv string exec name from .qetl.metrics.registry where (job=jb)|null job];
     if[not kind=k; '"metrics: `",string[nm]," is a ",string[k],", not a ",string kind]}
 
-/ Private: set a series' total, keeping what it last sent.
+/ Private: set a series' total, keeping what it last sent: null for a new one, so its first flush sends it even at 0 (a
+/ dry run's rows_published, a clean run's windows_failed were never published).
 / @private
 .qetl.metrics.put:{[jb;nm;it;v]
     p:exec sent from .qetl.metrics.state where job=jb,name=nm,item=it;
-    `.qetl.metrics.state upsert (jb;nm;it;v;first p,$[`counter=.qetl.metrics.kind_of[jb;nm]; 0f; 0Nf]);
+    `.qetl.metrics.state upsert (jb;nm;it;v;first p,0Nf);
     v}
 
 / Add n to a counter, under an item.
@@ -204,7 +206,7 @@
 / @return the total, a long
 / @eg .qetl.metrics.total_of[`eg_job;`withheld_batches]  ->  0
 .qetl.metrics.total_of:{[jb;nm]
-    .qetl.metrics.require[`;nm;`counter];
+    .qetl.metrics.require[jb;nm;`counter];
     `long$exec sum total from .qetl.metrics.state where job=jb,name=nm}
 
 / A counter's total over every job since the process started (a flush never lowers it). The
@@ -213,21 +215,29 @@
 / @return the total, a long
 / @eg .qetl.metrics.total`reordered_rows  ->  0
 .qetl.metrics.total:{[nm]
-    .qetl.metrics.require[`;nm;`counter];
+    / a counter some job declared, or a core one
+    if[not `counter in exec kind from .qetl.metrics.registry where name=nm; .qetl.metrics.require[`;nm;`counter]];
     `long$exec sum total from .qetl.metrics.state where name=nm}
 
-/ Publish the series that moved since the last flush, through .qetl.metrics.sink.
+/ Publish the counters that moved since the last flush, and every gauge, through .qetl.metrics.sink. A gauge is a
+/ reading, sent each flush: sent once, a run older than `job progress --last` lost its windows_planned and read as a stream.
 / @return the rows sent
 / @eg .qetl.metrics.flush[]  ->  0
 .qetl.metrics.flush:{[]
-    moved:select from (0!.qetl.metrics.state) where total<>sent;
+    t:0!.qetl.metrics.state;
+    counter:`counter=.qetl.metrics.kind_of'[t`job;t`name];
+    go:(not counter) or t[`total]<>t`sent;
+    moved:t where go;
     if[0=count moved; :0];
     if[(::)~.qetl.metrics.sink; update sent:total from `.qetl.metrics.state; :0];
     n:count moved;
-    delta:?[`counter=.qetl.metrics.kind_of'[moved`job;moved`name]; (moved`total)-moved`sent; n#0Nf];
+    delta:?[counter where go; (moved`total)-0f^moved`sent; n#0Nf];
     out:flip `sym`job`run_id`name`item`delta`current!(n#.qetl.run.proc_name[];moved`job;n#.qetl.metrics.run_id;moved`name;moved`item;delta;moved`total);
     .qetl.metrics.sink out;
-    update sent:total from `.qetl.metrics.state where total<>sent;
+    / what was sent, not the totals now: a count the sink itself caused goes with the next flush. Whole rows: PeachQ's
+    / upsert of some columns nulls the others.
+    k:`job`name`item#moved;
+    `.qetl.metrics.state upsert k,'([] total:(.qetl.metrics.state k)`total; sent:moved`total);
     count out}
 
 / This process's counters, and where every job in it stands.
@@ -237,6 +247,16 @@
     t:0!.qetl.metrics.state;
     rows:select job,run_id:.qetl.metrics.run_id,name,item,current:total,time:.z.p from t;
     `process`at`counters`jobs!(.qetl.run.proc_name[];.z.p;select job,name,item,total from t;.qetl.metrics.progress rows)}
+
+/ The snapshot as JSON at full precision: .j.j writes floats at the display precision (\P, 7 digits), so a total of
+/ 12345678 read 12345680 and a last_beat was 13 s off.
+/ @return the JSON text
+/ @eg 10h=type .qetl.metrics.snapshot_json[]  ->  1b
+.qetl.metrics.snapshot_json:{[]
+    p:system"P"; system"P 0";
+    r:@[.j.j;.qetl.metrics.snapshot[];{[p;e] system"P ",string p; 'e}[p]];
+    system"P ",string p;
+    r}
 
 / Show a job's life: set its last_beat to now, in seconds since 2000.01.01 (a float holds them exactly).
 / @param jb the job

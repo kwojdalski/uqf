@@ -308,7 +308,8 @@ def named_by_python(paths: Iterable[str], root: Path = REPO) -> dict[str, str]:
                 for f, text in texts.items()
                 if path in text
                 or (name in text and _WEB_WORD.search(text))
-                or _names_directory(text, Path(path).parent)
+                # any ancestor: a reader of web/src reads web/src/views/ too (rglob)
+                or any(_names_directory(text, d) for d in Path(path).parents)
             ),
             None,
         )

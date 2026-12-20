@@ -117,6 +117,22 @@
 .qt.qtorq.delivery.test_an_ipc_handle_q_does_not_hold_is_closed:{[t]
     .qunit.assertEquals[(.qtorq.handle_open[999i];.qtorq.handle_open[{x}]);01b;"a function standing in for a plant counts as open"]};
 
+/ q reuses a closed plant handle's number for the next connection: one the registry does not list as a tickerplant's
+/ is not the plant, however open (restart #3: the next publish went to whatever took the number).
+.qt.qtorq.delivery.test_a_reused_handle_number_is_not_the_plant:{[t]
+    port:.qt.support.free_port[];
+    pid:.qt.support.spawn_q["tests/q/ipc_bare_hdb.q";port;"";"/dev/null"];
+    if[not .qt.support.wait_listening[port;100]; .qt.support.stop_pid pid; '"torq_delivery: the child q did not start"];
+    h:hopen `$":localhost:",string port;
+    had:`SERVERS in key `.servers; keep:$[had; .servers.SERVERS; ::];
+    `.servers.SERVERS set ([] procname:`hdb1`stp1; proctype:`hdb,.qtorq.tp_type; w:(h;0Ni));
+    other:.qtorq.handle_open h;
+    `.servers.SERVERS set ([] procname:`hdb1`stp1; proctype:`hdb,.qtorq.tp_type; w:(0Ni;h));
+    plant:.qtorq.handle_open h;
+    $[had; `.servers.SERVERS set keep; ![`.servers;();0b;enlist `SERVERS]];
+    hclose h; .qt.support.stop_pid pid;
+    .qunit.assertEquals[(other;plant);01b;"open to another process: closed; the registry's tickerplant handle: open"]};
+
 / --- the plant's logged count ------------------------------------------------
 
 / A stand-in plant handle that evaluates what it is sent here, against

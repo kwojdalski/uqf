@@ -41,12 +41,32 @@
 / @return the windows to run
 / @eg count .qetl.job.bounded.once.limit[`no_such_worker;([] range_from:2#2026.09.13D00:00:00; range_to:2#2026.09.14D00:00:00)]  ->  2
 .qetl.job.bounded.once.limit:{[worker;windows]
+    .qetl.job.bounded.once.cut:worker _ .qetl.job.bounded.once.cut; / a cut an earlier run of this worker left by throwing
     if[not worker~.qetl.job.bounded.once.target; :windows];
     .qetl.job.bounded.once.withdraw[];
     if[0=count windows; :windows];
     .qetl.log.ch.info[`lifecycle;"once: running the first planned window only - the rest stay uncovered for the next run";
         (enlist[`worker]!enlist worker),`planned`left!(count windows;count[windows]-1)];
+    / the rest are uncovered: clipped_to at the earliest of them, or the run read completed over its whole range. Run newest
+    / first, that is below the window done, which then reads uncovered too - less than the truth, never more. `why` says so.
+    if[1<count windows;
+        c:min (1_windows)`range_from; was:.qetl.job.bounded.read_state[worker;`clipped_to];
+        .qetl.job.bounded.write_state[worker;`clipped_to;$[null was; c; was&c]];
+        .qetl.job.bounded.once.cut[worker]:(count windows;c)];
     1#windows}
+
+/ Per worker whose run --once cut short: (windows planned; the earliest one left), until `why` reads it.
+.qetl.job.bounded.once.cut:()!()
+
+/ Why a --once run left windows uncovered, leading its status error with "once: ", which the status readers
+/ (uqs.status_rules.uncovered and its copies) take as an uncovered tail whatever the live edge. Consumes the entry.
+/ @param worker the worker's name
+/ @return a list of one string, or an empty list when the run was not cut
+/ @eg .qetl.job.bounded.once.why`no_such_worker  ->  ()
+.qetl.job.bounded.once.why:{[worker]
+    if[not worker in key .qetl.job.bounded.once.cut; :()];
+    c:.qetl.job.bounded.once.cut worker; .qetl.job.bounded.once.cut:worker _ .qetl.job.bounded.once.cut;
+    enlist "once: ran 1 of ",string[c 0]," planned windows, and the ",string[c[0]-1]," it left, the earliest from ",string[c 1],", stay uncovered - run again without --once to cover them"}
 
 / Why a --once run that ran no window had none (#2929): `all_covered` when coverage left nothing to do,
 / `not_complete` when the plan was cut short - by the source's complete_through or the end of day - and

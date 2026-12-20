@@ -661,11 +661,15 @@ def test_a_copied_sort_rule_goes_with_its_table_and_the_plant_still_loads(tree, 
 
     from uqs.scaffold.columns import Shape
 
+    # hunt1220 roundtrip #2: a copy carries its source's row ids and conditions too
     shape = Shape(
-        (("time", "`timestamp$()"), ("sym", "`g#`symbol$()"), ("px", "`float$()")),
+        (("time", "`timestamp$()"), ("sym", "`g#`symbol$()"), ("px", "`float$()"),
+         ("rid", "`long$()"), ("priced_rid", "`long$()")),
         (),
         (("sym", "p"), ("time", "")),
-    )
+        "rid",
+        (("priced", "not null px"),),
+    )  # fmt: skip
     before = _snapshot(tree)
     write.apply_plan(
         jobs.streaming_job(
@@ -678,9 +682,12 @@ def test_a_copied_sort_rule_goes_with_its_table_and_the_plant_still_loads(tree, 
         ),
         tree,
     )
-    assert ".qetl.plant.sorting[`sortbook;" in (tree / TABLES_FILE).read_text()
+    written = (tree / TABLES_FILE).read_text()
+    assert ".qetl.plant.sorting[`sortbook;" in written
+    assert ".qetl.plant.row_ids[`sortbook]:`rid;" in written
+    assert '.qetl.plant.condition[`sortbook;`priced;"not null px"];' in written
     _remove(tree, "sortbook")
-    assert ".qetl.plant.sorting[`sortbook;" not in (tree / TABLES_FILE).read_text()
+    assert "`sortbook" not in (tree / TABLES_FILE).read_text()
     after = _snapshot(tree)
     changed = sorted(str(p) for p in set(before) | set(after) if before.get(p) != after.get(p))
     assert not changed, f"not restored: {changed}"

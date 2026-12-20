@@ -117,3 +117,14 @@
     rows:raze .qt.qetl.job.bounded.metrics.got;
     .qunit.assertTrue[all 600f<=exec current from rows where name=`stale_after;"published, at least the floor"];
     .qunit.assertTrue[0<count select from rows where name=`stale_after;"every flush carries it"]};
+
+// The deadline is kept in the worker's state, not its progress dict, so it was never published (jobcmd #1); and a run's
+// last publish said nothing of how it ended, so one that stopped with windows left read running, then stalled (jobcmd #3).
+.qt.qetl.job.bounded.metrics.test_the_deadline_and_the_end_state_are_published:{[t]
+    .qetl.cfg.set_layers[enlist[`max_duration_ms]!enlist "3600000";()!();()!()];
+    .qt.qetl.job.bounded.metrics.run[];
+    .qetl.cfg.set_layers[()!();()!();()!()];
+    rows:raze .qt.qetl.job.bounded.metrics.got;
+    .qunit.assertTrue[0<count select from rows where name=`deadline, not null current;"the deadline gauge"];
+    .qunit.assertEquals[exec item from rows where name=`run_ended;enlist `completed;"run_ended once, under its end state"];
+    .qunit.assertEquals[exec state from .qetl.metrics.progress update time:.z.p from rows;enlist `done;"which progress reads"]};

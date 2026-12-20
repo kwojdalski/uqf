@@ -131,6 +131,13 @@
     .qunit.assertEquals[asc exec status from .qetl.run.unfinished[];`failed`partial`running`stopped;
         "every run but a completed or idle one"]};
 
+/ `uqs job runs list --unfinished` says newest first, as history does: unfinished came back in ledger order.
+.qt.qetl.run.test_unfinished_runs_are_newest_first:{[t]
+    {[s] .qetl.run.begin[`w1;()!()]; .qetl.run.finish[s;()!()]} each `failed`stopped;
+    / ledger order oldest first, whatever the clock's resolution
+    `etl_runs set update started_at:2026.01.01D00:00+til count i from etl_runs;
+    .qunit.assertEquals[exec status from .qetl.run.unfinished[];`stopped`failed;"the newest first"]};
+
 .qt.qetl.run.test_finish_records_the_outcome_and_closes_the_run:{[t]
     id:.qetl.run.begin[`w1;()!()];
     .qetl.run.finish[`completed;()!()];

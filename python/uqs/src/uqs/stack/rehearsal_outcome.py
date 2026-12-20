@@ -91,6 +91,11 @@ def read(lines: list[str]) -> tuple[int, str] | None:
     return None
 
 
+def logged(paths: UqsPaths, procname: str, before: Marks) -> tuple[int, str] | None:
+    """`read` over what the process has logged since `before`."""
+    return read(_new_lines(paths, procname, before))
+
+
 def wait(
     paths: UqsPaths,
     procname: str,

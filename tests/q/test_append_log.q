@@ -66,6 +66,17 @@
     (hsym `$.qetl.reaction.outcomes_tail_path[]) 1: tail;
     .qunit.assertEquals[exec name from .qetl.reaction.outcomes[];`a`b`c;"the tail's rows are in the ledger already: read once"]};
 
+/ The fold removed a failure a later ok superseded; re-reading the uncleared tail added it back as "not yet folded".
+.qt.qetl.alog.test_a_fold_stopped_before_the_clear_does_not_resurrect_a_superseded_failure:{[t]
+    `.qetl.alog.max_tail set 3;
+    .qetl.reaction.persist_outcome .qt.qetl.alog.outcome[`a;`failed;2026.09.11D01:00];
+    .qetl.reaction.persist_outcome .qt.qetl.alog.outcome[`a;`ok;2026.09.11D02:00];
+    tail:read1 hsym `$tp:.qetl.reaction.outcomes_tail_path[];
+    .qetl.reaction.persist_outcome b:.qt.qetl.alog.outcome[`b;`failed;2026.09.11D01:00];
+    (hsym `$tp) 1: tail;
+    .qetl.alog.append[tp;enlist cols[.qetl.reaction.empty_outcomes[]]!b];
+    .qunit.assertEquals[asc exec name!outcome from .qetl.reaction.outcomes[];`b`a!`failed`ok;"a's failure stays superseded"]};
+
 .qt.qetl.alog.test_a_torn_outcome_is_dropped_and_the_ledger_is_intact:{[t]
     .qetl.reaction.persist_outcome .qt.qetl.alog.outcome[`a;`failed;2026.09.11D01:00];
     tp:.qetl.reaction.outcomes_tail_path[];

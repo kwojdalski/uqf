@@ -197,6 +197,14 @@
         "define: twin_backfill writes plant table twin_wide but its transform's output does not fit it: twin_wide has columns px - the plant takes px qty*";"the columns"];
     .qunit.assertEquals[`twin_backfill in .qetl.job.bounded.defined[];0b;"and nothing is defined"]};
 
+.qt.qetl.twin.test_a_table_of_time_alone_is_compared_by_its_columns:{[t]
+    / A plant table with only time: `()#table` is no table, and define threw 'rank (test_scaffold_loads.py's smokeone).
+    .qetl.plant.twin_time_only:([]time:`timestamp$());
+    .qetl.transform.passthrough[`twin_time_pass;`twin_time_only;.qetl.plant.shape `twin_time_only;([] time:enlist 2026.01.01D00:00)];
+    .qunit.assertEquals[.qetl.twin.contract_problems[`twin_time_only;`twin_time_pass];();"time alone fits a table of time alone"];
+    .qunit.assertEquals[.qetl.twin.contract_problems[`twin_wide;`twin_time_pass];enlist "twin_wide has no columns but time - the plant takes px qty";"and not a table with more"];
+    ![`.qetl.plant;();0b;enlist `twin_time_only]};
+
 / --- the declaration itself --------------------------------------------------
 
 .qt.qetl.twin.test_a_stored_declaration_without_a_twin_defines_another_worker:{[t]

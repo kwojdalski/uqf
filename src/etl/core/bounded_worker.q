@@ -304,6 +304,8 @@
     .qetl.source.validate_fixture cfg`source;
     .qetl.log.ch.dbg[`config;"init: source fixture satisfies the contract";(enlist[`worker]!enlist worker),enlist[`source]!enlist cfg`source];
     .qetl.job.bounded.require_replaceable worker; .qetl.job.bounded.require_orderable worker;
+    / a fill policy from config is checked before the first window, not at its publish
+    if[`fill=.qetl.job.bounded.on_conflict worker; .qetl.job.bounded.conflict.fill_of cfg];
     .qetl.job.bounded.spec worker}
 
 / The validate mode: is this a run that could start? Checks the declaration,
@@ -319,14 +321,18 @@
 /   or resolve_setting, for a source configured by a broken row
 .qetl.job.bounded.validate:{[worker;run_spec]
     cfg:.qetl.job.bounded.def worker;
+    / the config checks init and the run make, so a config the run refuses is refused here too
+    .qetl.job.bounded.runtime.require_valid_config[]; .qetl.job.bounded.deadline.limit worker; .qetl.job.bounded.runtime.dry_run_flag[];
     s:.qetl.job.bounded.check_static[worker;run_spec];
     / A configured row is checked here too - a stub, a transport mismatch or
     / an unset secret variable - so validate catches what init would. Its
     / result may hold a secret, so it is dropped.
     if[(.qetl.source.credential_origin cfg`source) in `settings`shared_settings; .qetl.source.resolve_setting cfg`source];
+    / the windows of the named days only, when the run was given days
+    p:.qetl.job.bounded.days.remaining[worker;{[l;h] ([] range_from:enlist l; range_to:enlist h)};.qetl.io.plant_day_start;s`range_from;s`range_to];
     s,`state`worker`source`dataset`width`windows`on_conflict`live!
         (`validated;worker;cfg`source;cfg`dataset;cfg`width;
-         count .qetl.job.bounded.runtime.windows[s`range_from;s`range_to;cfg`width];
+         sum count each .qetl.job.bounded.runtime.windows[;;cfg`width]'[p`range_from;p`range_to];
          .qetl.job.bounded.on_conflict worker;.qetl.source.has_credentials cfg`source)}
 
 / The plan mode: what would a run fetch? Validates, then reads the coverage
@@ -552,6 +558,11 @@
 
 / ------------------------------------------------------------------- RUN
 
+/ Private: the run's progress as its metrics publish takes it, with the deadline and phase the worker's state keeps beside
+/ it: read from the progress alone, the deadline was never published.
+/ @private
+.qetl.job.bounded.metrics_progress:{[worker] @[{[w] .qetl.job.bounded.read_state[w;`progress],`deadline`phase!.qetl.job.bounded.read_state[w;] each `deadline`phase};worker;{[e] ()!()}]}
+
 / Run one bounded pass to completion.
 / .
 / a window that exhausts its retries is TERMINAL for that window and
@@ -573,7 +584,7 @@
 .qetl.job.bounded.run:{[worker]
     r:@[{[w] (1b; .qetl.job.bounded.run_body w)};worker;{[e] (0b;e)}];
     if[not first r; .qetl.job.bounded.fail_run[worker;last r]];
-    .qetl.job.bounded.metrics.publish[worker;@[.qetl.job.bounded.read_state[worker;];`progress;{[e] ()!()}];1b]; .qetl.job.bounded.cleanup worker; / the run-end flush (#3602), then the release
+    .qetl.job.bounded.metrics.publish[worker;.qetl.job.bounded.metrics_progress worker;1b]; .qetl.job.bounded.cleanup worker; / the run-end flush (#3602), then the release
     if[not first r; 'last r];
     last r}
 
@@ -683,7 +694,7 @@
     / per-window beat inside do_window is the one that catches a worker
     / stuck mid-window, which is the case a status file cannot show - it
     / says `running` and keeps saying it.
-    why:$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; late; enlist .qetl.job.bounded.deadline.why[.qetl.job.bounded.deadline.limit worker;p;count windows]; ()];
+    why:.qetl.job.bounded.once.why[worker],$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; late; enlist .qetl.job.bounded.deadline.why[.qetl.job.bounded.deadline.limit worker;p;count windows]; ()];
     if[p[`windows_failed]>0;
         why,:enlist string[p`windows_failed]," of ",string[count windows]," window(s) failed - they stay uncovered, so a re-run retries them"];
     why,:.qetl.job.bounded.days.why[worker;windows;p],.qetl.job.bounded.empty.why[worker;p;.qetl.job.bounded.runtime.mode[]],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];

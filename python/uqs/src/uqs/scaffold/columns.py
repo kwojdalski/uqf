@@ -199,6 +199,10 @@ class Shape:
     nested: tuple[tuple[str, str], ...] = ()
     #: (column, attribute) in sort order, "" for none: `.qetl.plant.sorting`'s.
     sorting: tuple[tuple[str, str], ...] = ()
+    #: the row-id column and the (name, expression) conditions whose pointer
+    #: columns it carries: without them no writer fills those columns.
+    row_ids: str = ""
+    conditions: tuple[tuple[str, str], ...] = ()
 
 
 #: What a scaffold takes as a table's shape: the `--schema` string, columns
@@ -241,6 +245,8 @@ def resolve_shape(
         tuple(table_columns(source.definition())),
         tuple(source.nested.items()),
         tuple(source.sorting),
+        source.row_ids,
+        tuple(source.conditions),
     )
 
 
@@ -371,10 +377,24 @@ def sorting_declaration(table: str, shape: Columns) -> str:
     return f".qetl.plant.sorting[`{table};{pairs}];\n"
 
 
+def row_declarations(table: str, shape: Columns) -> str:
+    """The `.qetl.plant.row_ids` and `.qetl.plant.condition` lines a copied table
+    needs, after its sorting (a condition requires one), or ""."""
+    if not isinstance(shape, Shape):
+        return ""
+    out = f".qetl.plant.row_ids[`{table}]:`{shape.row_ids};\n" if shape.row_ids else ""
+    for name, expr in shape.conditions:
+        text = '"' + expr.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        out += f".qetl.plant.condition[`{table};`{name};{text}];\n"
+    return out
+
+
 def plant_declarations(table: str, shape: Columns) -> str:
     """Everything plant_tables.q needs for a new table: its definition line,
-    then what its list columns hold and its sort rule, each when it has one."""
+    then what its list columns hold, its sort rule, its row ids and conditions,
+    each when it has one."""
     return (
         f"{plant_table_definition(table, as_columns(shape))}\n"
         f"{nested_declaration(table, shape)}{sorting_declaration(table, shape)}"
+        f"{row_declarations(table, shape)}"
     )

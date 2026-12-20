@@ -207,9 +207,11 @@
 / time asks this, never `timestamp$day, which is the roll of a plant that rolls at UTC midnight and no other.
 / @param day the plant's date
 / @return a timestamp
+/ A roll offset of up to a day plus a zone of up to 14 hours puts a day's start up to two days from its UTC midnight, so
+/ the search spans the four days around it.
 / @eg .qetl.io.plant_day_start 2026.10.09  ->  2026.10.09D00:00:00.000000000
 .qetl.io.plant_day_start:{[day]
-    .qetl.io.first_instant_of[.qetl.io.scoped_day_of;`timestamp$day-1;`timestamp$day+1;day]}
+    .qetl.io.first_instant_of[.qetl.io.scoped_day_of;`timestamp$day-2;`timestamp$day+2;day]}
 
 / Clip a plan's end to the first day end of day has not handed over, as
 / complete_through clips it to what the source can vouch for: the rest stays
@@ -219,8 +221,9 @@
 / The day starts where the manager's own calendar says it does (#2397): a
 / native stack that rolls at 17:00 UTC starts day D at D-1 17:00, and a clip at
 / D's UTC midnight would leave the plan holding rows of D that the write then
-/ refuses, failing the whole window. A partition boundary lies within a day of
-/ its UTC midnight, so the search spans the two days around it.
+/ refuses, failing the whole window. A partition boundary lies within two days
+/ of its UTC midnight (a roll offset of up to a day plus the zone's), so the
+/ search spans the four days around it.
 / .
 / A worker's declared output_reach (how far past its window its rows' time can run,
 / #3516) moves the clip back by that much, so the last window before a waiting day
@@ -244,6 +247,6 @@
     fs:`worker`waiting_for_eod`requested_to!(worker;w;range_to);
     $[(f .z.p)>first w; .qetl.log.ch.warn[`eod;msg;fs]; .qetl.log.ch.info[`eod;msg;fs]];
     day:first w;
-    lo:range_from|`timestamp$day-1;
-    hi:(range_to+reach)&`timestamp$day+1;
+    lo:range_from|`timestamp$day-2;
+    hi:(range_to+reach)&`timestamp$day+2;
     range_to&(.qetl.io.first_instant_of[f;lo;hi;day])-reach}

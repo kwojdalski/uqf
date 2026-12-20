@@ -43,8 +43,8 @@ def uncovered(clipped_to: str, range_to: str, updated_at: str, error: str = "") 
         return False
     # the live edge is the start of the stack's current day, whatever its calendar rolls at: no more
     # than a day behind range_to, and the run ended within a day (and an hour) of it
-    # a max_duration stop (its why leads the error) is mid-range, never the live edge
-    if error.startswith("max_duration "):
+    # a max_duration stop or a --once run (its why leads the error) is mid-range, not the live edge
+    if error.startswith(("max_duration ", "once: ")):
         return True
     ran = nanoseconds(updated_at) - edge
     return not (end - edge <= _DAY and 0 <= ran < _DAY + _HOUR)

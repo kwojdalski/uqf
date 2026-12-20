@@ -90,6 +90,24 @@ def test_an_unreadable_file_is_skipped(status, paths):
     assert list(stream_health.read(paths)) == ["cross1"]
 
 
+def test_a_record_its_writer_stopped_renewing_is_stale(status, paths):
+    """A writer alive but no longer beating keeps its last `failing` forever (uptime #3)."""
+    _write(status, failing=False, at="2026-11-01T00:00:00.000000000")
+    rows = [_row("cross1")]
+    stream_health.attach_batches_column(rows, paths)
+    assert rows[0]["Batches"] == "stale"
+
+
+def test_a_non_utf8_error_does_not_hide_a_failing_job(status, paths):
+    (status / "stream_health_cross.txt").write_bytes(
+        b'{"job":"cross","process":"cross1","pid":4242,"failed":1,"failing":true,'
+        b'"last_error":"bad symbol: caf\xe9"}'
+    )
+    rows = [_row("cross1")]
+    stream_health.attach_batches_column(rows, paths)
+    assert rows[0]["Batches"] == "failing (1)"
+
+
 def test_q_writes_what_this_reads(status, paths):
     if q_interpreter(os.environ) is None:
         pytest.skip("no q interpreter - set $QCMD, or put q on PATH")

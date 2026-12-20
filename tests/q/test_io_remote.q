@@ -303,7 +303,7 @@
     .qunit.assertThrows[{[mgr;x] .qetl.io.write_keyed[mgr;`rdeals;x 0;x 1]}[.qt.qetl.io.remote.client[]];(late;o);
         "hdb_scoped: rdeals would write 2026.02.01*";"the scoped writer's date bounds still hold"];
     .qunit.assertEquals[exec state from .qetl.io.remote.journal where range_from=2026.02.01D00:00:00.000000000;
-        enlist `pending;"refused by the writer, so never committed"]};
+        `symbol$();"refused by the writer before it wrote: never committed, and not left in doubt"]};
 
 / Past the deadline - where the stack's end-of-day fence begins - the receiver's
 / writer refuses the batch, and nothing reaches the HDB or the journal's commits
@@ -318,7 +318,10 @@
         (.qt.qetl.io.remote.batch[];.qt.qetl.io.remote.opts[`upsert]);
         "hdb_scoped: rdeals - the end-of-day fence began at 2000.01.01D00:00:00*";"refused at the fence"];
     .qunit.assertEquals[key root;enlist `sym;"no partition was written"];
-    .qunit.assertEquals[distinct exec state from .qetl.io.remote.journal;enlist `pending;"nothing committed"]};
+    .qunit.assertEquals[exec state from .qetl.io.remote.journal;`symbol$();"nothing committed, nothing left pending"];
+    / the next session's receiver, its fence ahead: the window was wedged "pending when the receiver stopped"
+    .qt.qetl.io.remote.grant[.qetl.io.hdb_scoped[root;`time;@[b;`deadline;:;2099.01.01D00:00:00.000000000]];`symbol$()];
+    .qunit.assertEquals[.qt.qetl.io.remote.send[`append;.qt.qetl.io.remote.batch[]];2;"the same window is written on retry"]};
 
 / --- what the client forwards ---------------------------------------------------------
 

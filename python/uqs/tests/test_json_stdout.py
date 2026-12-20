@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 import typer.main
+from attach_stack_support import pick_base_port
 from launcher_support import REFUSED, launcher_that_starts_nothing
 from loguru import logger
 from typer.testing import CliRunner
@@ -443,9 +444,11 @@ def test_every_json_command_prints_one_object_whatever_it_is_given(sandbox, comm
 def test_a_launch_the_launcher_refuses_is_a_refusal_saying_why(sandbox, verb):
     """`start --json` / `restart --json` alone are `torq.sh start all` /
     `restart all`: here the sandbox's launcher refuses them (#3044), and the
-    document says so - a failed launch used to carry no `error` at all."""
+    document says so - a failed launch used to carry no `error` at all. A
+    free base port, so a stack already running on this host at the default
+    one is not what refuses the start."""
     run = subprocess.run(
-        [sys.executable, "-m", "uqs", verb, "--json"],
+        [sys.executable, "-m", "uqs", verb, "--base-port", str(pick_base_port()), "--json"],
         capture_output=True,
         text=True,
         env=sandbox,

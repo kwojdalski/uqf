@@ -63,6 +63,25 @@ def test_removing_an_eg_line_picks_it_too():
     assert pp.touches_eg(ADDS_EG.replace("+/ @eg", "-/ @eg"))
 
 
+def test_deleting_a_file_that_holds_an_eg_line_picks_it_too(tmp_path, monkeypatch):
+    """hunt1220 devtools #10: the diff left deleted files out, so removing examples by
+    deleting their file did not run the examples suite."""
+    import subprocess
+
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                       cwd=tmp_path, check=True, capture_output=True)  # fmt: skip
+
+    git("init", "-q", "-b", "main")
+    (tmp_path / "m.q").write_text("/ @eg .m.f[1]  -> 2\n.m.f:{x+1}\n")
+    git("add", "m.q")
+    git("commit", "-qm", "base")
+    git("rm", "-q", "m.q")
+    git("commit", "-qm", "delete")
+    monkeypatch.setattr(pp, "REPO", tmp_path)
+    assert pp.touches_eg(pp.q_diff("HEAD~1"))
+
+
 def test_a_change_touching_no_eg_line_does_not():
     assert not pp.touches_eg(NO_EG), "code and prose that mentions @eg are not a tag"
     assert pp.select(["src/pricing/forwards.q"], examples=pp.touches_eg(NO_EG)) == [

@@ -20,12 +20,14 @@
 / The rows progress answers, none of them.
 .qetl.metrics.progress_empty:([] job:`symbol$(); run_id:`long$(); kind:`symbol$(); state:`symbol$(); pct_complete:`float$(); eta_seconds:`float$(); rows_per_second:`float$(); refused_per_second:`float$(); lag_seconds:`float$(); last_beat_age_seconds:`float$(); deadline:`timestamp$(); past_deadline:`boolean$(); top_items:())
 
-/ Private: the three largest items, as "name/item=total" joined by "; ".
+/ Private: the three largest items, as "name/item=total" joined by "; ". A whole total is written as one: `string` of a
+/ float over 10 million is scientific (1.234568e+07).
 / @private
 .qetl.metrics.top_items:{[last_of]
-    items:`current xdesc select from (0!last_of) where not null item;
+    / run_ended's item is the run's end state, not a breakdown
+    items:`current xdesc select from (0!last_of) where not null item, name<>`run_ended;
     n:3&count items;
-    "; " sv {string[x],"/",string[y],"=",string z}'[n#items`name;n#items`item;n#items`current]}
+    "; " sv {string[x],"/",string[y],"=",$[z=floor z; string `long$z; string z]}'[n#items`name;n#items`item;n#items`current]}
 
 / Private: one job's progress from its rows.
 / @private
@@ -47,10 +49,18 @@
     beat:g[w;`last_beat];
     age:$[null beat; 0Nf; 0f|now-beat];
     dl:g[w;`deadline];
-    finished:bounded and done>=planned;
-    state:$[finished; $[0f<0f^g[w;`windows_failed]; `failed; `done]; (not null age) and age>$[null s:g[w;`stale_after]; .qetl.metrics.stale_after; s]; `stalled; `running];
+    / a bounded run's end state, published with its last beat; an older one is a previous run's in this process
+    lb:max exec time from last_of where name=`last_beat;
+    ended:first exec item from last_of where name=`run_ended, not null item, time>=lb;
+    owed:0f<0f^g[w;`reactions_owed];
+    complete:bounded and done>=planned;
+    finished:complete or not null ended;
+    / owed reactions leave the derived data stale: `partial, which the status file reads as failed (#632)
+    state:$[not null ended; $[ended in `completed`idle; $[owed; `failed; `done]; ended=`stopped; `stopped; `failed];
+        complete; $[owed or 0f<0f^g[w;`windows_failed]; `failed; `done];
+        (not null age) and age>$[null s:g[w;`stale_after]; .qetl.metrics.stale_after; s]; `stalled; `running];
     pct:$[bounded; $[planned>0; done%planned; 1f]; 0Nf];
-    eta:$[bounded and not finished and (done>0) and elapsed>0; (planned-done)*elapsed%done; finished; 0f; 0Nf];
+    eta:$[complete; 0f; finished; 0Nf; bounded and (done>0) and elapsed>0; (planned-done)*elapsed%done; 0Nf];
     top:.qetl.metrics.top_items last_of;
     `job`run_id`kind`state`pct_complete`eta_seconds`rows_per_second`refused_per_second`lag_seconds`last_beat_age_seconds`deadline`past_deadline`top_items!(
         jb;run;$[bounded;`bounded;`streaming];state;pct;eta;
@@ -64,7 +74,7 @@
 
 / Where each job is, from its latest run's rows.
 / @param rows a table of job, run_id, name, item, current and time - job_metrics rows, or .qetl.metrics.state's
-/ @return one row per job: kind (`bounded or `streaming), state (`running, `stalled, `done or `failed), pct_complete and eta_seconds (null for a streaming job), rows_per_second, refused_per_second, lag_seconds, last_beat_age_seconds, deadline, past_deadline and top_items
+/ @return one row per job: kind (`bounded or `streaming), state (`running, `stalled, `done, `failed or `stopped), pct_complete and eta_seconds (null for a streaming job), rows_per_second, refused_per_second, lag_seconds, last_beat_age_seconds, deadline, past_deadline and top_items
 / @eg count .qetl.metrics.progress .qetl.metrics.progress_empty  ->  0
 .qetl.metrics.progress:{[rows]
     if[0=count rows; :.qetl.metrics.progress_empty];

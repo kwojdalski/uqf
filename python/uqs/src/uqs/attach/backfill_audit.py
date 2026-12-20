@@ -37,13 +37,13 @@ from __future__ import annotations
 
 import getpass
 import json
-import os
 import re
 import socket
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from uqs import state
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 
@@ -213,12 +213,7 @@ def hdb_write_entries(
 
 
 def _append(path: Path, lines: list[dict[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as fh:
-        for line in lines:
-            fh.write(json.dumps(line, sort_keys=True, default=str) + "\n")
-        fh.flush()
-        os.fsync(fh.fileno())
+    state.append_lines(path, [json.dumps(line, sort_keys=True, default=str) for line in lines])
 
 
 def record(state_dir: Path, lines: list[dict[str, Any]]) -> Path | None:

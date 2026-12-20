@@ -31,8 +31,8 @@
 / Add what a worker's progress gained since the last publish to its counters, set its gauges, and flush. Never throws:
 / a plant that is down must not fail a window, and the unsent deltas go with the next flush.
 / @param worker the worker's name, which is its job in job_metrics
-/ @param p the run's progress dict (windows_planned, windows_completed, windows_failed, rows_fetched, rows_published, cursor, reactions_owed)
-/ @param final 1b at the run's end, which also forgets the run's counts so the next run starts from zero
+/ @param p the run's progress dict (windows_planned, windows_completed, windows_failed, rows_fetched, rows_published, cursor, reactions_owed), with the run's deadline and phase
+/ @param final 1b at the run's end, which publishes run_ended under the phase it ended in and forgets the run's counts so the next run starts from zero
 / @return the rows sent, 0 when none or when the publish failed
 / @eg .qetl.job.bounded.metrics.publish[`eg_worker;`windows_completed`windows_failed`rows_fetched`rows_published!4#1;0b]  ->  0
 .qetl.job.bounded.metrics.publish:{[worker;p;final]
@@ -49,6 +49,9 @@
         if[not null c:p`cursor; .qetl.metrics.gauge[worker;`cursor_lag_seconds;(.z.p-c)%1000000000]];
         / seconds since 2000.01.01: a float holds them exactly, the nanoseconds it would not
         .qetl.metrics.gauge[worker;`last_beat;(`long$.z.p)%1000000000];
+        / how it ended: without it a run that stopped with windows left read running, then stalled, for good
+        delete from `.qetl.metrics.state where job=worker, name=`run_ended;
+        if[final and (`phase in key p) and not null ph:p`phase; .qetl.metrics.gauge_item[worker;`run_ended;ph;1f]];
         if[final; .qetl.job.bounded.metrics.seen:worker _ .qetl.job.bounded.metrics.seen; .qetl.job.bounded.metrics.windows:worker _ .qetl.job.bounded.metrics.windows];
         .qetl.metrics.flush[]};
         (worker;p;final);

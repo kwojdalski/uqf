@@ -122,6 +122,37 @@
     result:.qt.qf.util.metatables.reconciled[2026.09.01 2026.09.02 2026.09.03];
     .qunit.assertEquals[exec status from result;3#`ambiguous;"midnight crossing and overlap cannot be split"]};
 
+/ A claim that reported the dates it wrote is filed under them: a bar stamped its window's end puts the day's last
+/ window in the next day's partition, and both days still match.
+.qt.qf.util.metatables.test_reconcile_files_a_claim_under_the_dates_it_wrote:{[t]
+    current:.qetl.coverage.still_current;
+    c:{[cur;f;d] @[.qt.qf.util.metatables.claim[f;f+0D01;1;cur];9;:;enlist d]}[current];
+    .qt.qf.util.metatables.ledger[(c[2026.09.01D22:00:00.000000000;2026.09.01];c[2026.09.01D23:00:00.000000000;2026.09.02];c[2026.09.02D00:00:00.000000000;2026.09.02])];
+    observed:([] date:2026.09.01 2026.09.02; rows:1 2);
+    result:`date xkey .qetl.coverage.reconcile[observed;2026.09.01 2026.09.02;`trade;`;`v1];
+    .qunit.assertEquals[exec status from result;`match`match;"each claim counts where its rows went"];
+    .qunit.assertEquals[exec published from result;1 2j;"the 23:00 window's row is the next day's"]};
+
+/ A remainder an overwrite left has an unknown share of its parent's rows: its date cannot be stated, not a mismatch.
+/ A real write of no rows - an emptied hour, or a day the source emptied, under replace - is a known zero and matches.
+.qt.qf.util.metatables.test_reconcile_tells_a_remainder_from_a_real_write_of_no_rows:{[t]
+    cur:.qetl.coverage.still_current; d:2026.09.01;
+    c:{[cur;d;f;n] @[.qt.qf.util.metatables.claim[f;f+0D01;n;cur];9;:;enlist d]}[cur;d];
+    .qt.qf.util.metatables.ledger c'[(`timestamp$d)+0D01*til 24;@[24#10j;3;:;0j]];
+    r:.qetl.coverage.reconcile[([] date:enlist d; rows:enlist 230j);enlist d;`trade;`;`v1];
+    .qunit.assertEquals[r`status;enlist`match;"an emptied hour is a known zero"];
+    .qt.qf.util.metatables.ledger enlist @[.qt.qf.util.metatables.claim[`timestamp$d;`timestamp$d+1;0;cur];9;:;enlist d];
+    r:.qetl.coverage.reconcile[([] date:enlist d; rows:enlist 0j);enlist d;`trade;`;`v1];
+    .qunit.assertEquals[r`status;enlist`match;"so is an emptied day"];
+    .qt.qf.util.metatables.ledger ();
+    old:getenv`UQF_STATUS_DIR; dir:"build/test-metatables-cut";
+    system "rm -rf ",dir; system "mkdir -p ",dir; setenv[`UQF_STATUS_DIR;dir];
+    .qetl.coverage.stage_written[`trade;`;`v1;2026.09.11D00:00;2026.09.13D00:00;2;2026.09.11 2026.09.12];
+    .qetl.coverage.stage_overwriting[`trade;`;`v2;2026.09.12D00:00;2026.09.13D00:00;1;enlist 2026.09.12];
+    r:.qetl.coverage.reconcile[([] date:enlist 2026.09.11; rows:enlist 1j);enlist 2026.09.11;`trade;`;`v1];
+    setenv[`UQF_STATUS_DIR;old];
+    .qunit.assertEquals[r`status;enlist`ambiguous;"what an overwrite left of a claim cannot be stated"]};
+
 .qt.qf.util.metatables.test_reconcile_rejects_malformed_requests:{[t]
     .qt.qf.util.metatables.ledger ();
     observed:.qf.util.collect[.qt.qf.util.metatables.spec[`symbol$();()!()];enlist 2026.09.01];
