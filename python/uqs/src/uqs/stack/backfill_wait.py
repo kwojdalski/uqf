@@ -22,7 +22,7 @@ from uqs.generated.q_facts import (
 )
 from uqs.liveness import process_gone
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import alive, runs
+from uqs.stack import alive, rehearsal_outcome, runs
 
 
 def _ns_stamp(value: str) -> datetime:
@@ -53,6 +53,7 @@ def wait_for_outcome(
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     is_up: Callable[[], bool] | None = None,
     mode: str | None = None,
+    log_marks: rehearsal_outcome.Marks | None = None,
 ) -> tuple[str, int, str]:
     """Follow the process's status file to its outcome: (state, exit code, error).
 
@@ -73,7 +74,10 @@ def wait_for_outcome(
     fails to load, the HDB root is missing, the claim is refused - is
     `abandoned` too (#768): once STARTUP_GRACE has passed with no status for
     this run, the process listing is asked whether it is still up, and if it
-    is not, the wait ends rather than polling an absent file forever.
+    is not, the wait ends rather than polling an absent file forever. A process
+    whose log since the launch (`log_marks`) says it exited non-zero - a refusal
+    raised before the worker began, a flag or a setting - is `failed` at once,
+    with the reason it logged.
 
     `mode`, when the launch named one, is the sensor's mode check (#3194,
     TWINS-10): a file recording another mode - a rehearsal's `completed` - is
@@ -131,6 +135,8 @@ def wait_for_outcome(
                 )
                 if found is not None:
                     return found
+        if status is None and (refused := _refused(paths, procname, log_marks)) is not None:
+            return refused
         if status is None and now() - launched_at >= STARTUP_GRACE and not is_up():
             # It may have written its outcome and exited since the read above.
             status = this_run()
@@ -157,6 +163,18 @@ def wait_for_outcome(
             # taken (#3601)
             return "past_deadline", 1, late
         sleep(poll_seconds)
+
+
+def _refused(
+    paths: UqsPaths, procname: str, log_marks: rehearsal_outcome.Marks | None
+) -> tuple[str, int, str] | None:
+    """A process that logged its non-zero exit with no status for this run: refused before the
+    worker began (a flag, a setting), which its log says and no status file ever will. Read
+    from where the log files ended at the launch (`log_marks`)."""
+    ended = None if log_marks is None else rehearsal_outcome.logged(paths, procname, log_marks)
+    if ended is None or not ended[0]:
+        return None
+    return "failed", ended[0], ended[1] or f"its process exited with code {ended[0]}"
 
 
 def _from_ledger(

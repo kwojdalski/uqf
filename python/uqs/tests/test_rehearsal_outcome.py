@@ -117,3 +117,24 @@ def test_the_command_exits_non_zero_when_the_worker_refused_the_plan(monkeypatch
     result = CliRunner().invoke(cli.app, argv)
     assert result.exit_code == 1, result.output
     assert "must be multiples of it" in log_text() + result.output
+
+
+def test_a_wait_names_a_refusal_logged_before_any_status(logs, monkeypatch):
+    """A refusal raised before the worker began (a flag, a setting) writes no status file:
+    `--wait` said "abandoned ... exited without recording an outcome" after 30s, never why."""
+    from datetime import UTC, datetime
+
+    from uqs.stack import backfill_wait
+
+    paths, out = logs
+    monkeypatch.setenv("UQF_STATUS_DIR", str(out.parent / "status"))
+    out.write_text("\n".join(PLANNED) + "\n")  # an earlier run's log is not this one's
+    before = rehearsal_outcome.marks(paths, PROC)
+    with out.open("a") as handle:
+        handle.write("\n".join(FAILED) + "\n")
+    at = datetime(2026, 12, 12, tzinfo=UTC)
+    got = backfill_wait.wait_for_outcome(
+        paths, PROC, "v1", at, at, at, sleep=lambda _s: None, now=lambda: at,
+        is_up=lambda: True, log_marks=before,
+    )  # fmt: skip
+    assert got == ("failed", 1, REASON)

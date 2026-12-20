@@ -336,7 +336,7 @@ def backfill(
         # never stop or reuse a running process of the worker (#2798): torq.sh would only say it
         # is running, exit 0, and this would report a start that never was (#2862, RACES-12)
         read_only = mode in run_modes.READ_ONLY_MODES
-        before = rehearsal_outcome.marks(paths, procname) if read_only else {}
+        before = rehearsal_outcome.marks(paths, procname)  # its log as it stood: what the run adds
         with stack_once.starting(
             paths, procname, port, once=once, lock=mode not in run_modes.REHEARSAL_MODES
         ):
@@ -383,7 +383,7 @@ def backfill(
             )
         state, code, error = stack_backfill_wait.wait_for_outcome(
             paths, procname, resolved, bound_from, bound_to, launched_at,
-            base_port=port, mode=mode,
+            base_port=port, mode=mode, log_marks=before,
         )  # fmt: skip
     except UqsError as exc:
         _die(exc)
