@@ -739,3 +739,16 @@
     h:{[q] $[q~"tables[]"; enlist `demo_wide; q like "*count each cols*"; enlist[`demo_wide]!enlist 2; '"unexpected"]};
     `.qetl.plant.published set {[t] ([] time:`timestamp$(); sym:`symbol$(); px:`float$())};
     .qunit.assertEquals[.qtorq.assert_publishable[h;`demo_wide];`demo_wide;"accepted as before"]};
+
+/ A live schema change: a message logged after the marker is wider than any shape the plant opened a log with. The marker adds the widened
+/ shape as a candidate, so the message is named, not quarantined until the next roll.
+.qt.qtorq.pipeline.test_the_marker_adds_a_candidate_a_wider_replayed_message_is_named_by:{[t]
+    was:.qtorq.sub_cands;
+    `.qtorq.sub_cands set (enlist `pos)!enlist enlist ([] time:`timestamp$(); sym:`symbol$());
+    msg:(enlist 2026.11.06D10:00:00;enlist `a;enlist `v);
+    before:.[.qtorq.name_columns;(.qtorq.sub_cands`pos;0;msg);{x}];
+    .qtorq.job_uqf_schema[`pos;enlist `venue;enlist "s"];
+    after:.qtorq.name_columns[.qtorq.sub_cands`pos;0;msg];
+    `.qtorq.sub_cands set was;
+    .qunit.assertTrue[10h=type before;"before the marker no recorded shape fits it"];
+    .qunit.assertEquals[cols after 1;`time`sym`venue;"after it, the widened shape does"]};

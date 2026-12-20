@@ -361,3 +361,13 @@
         r:.[{x y};(h;(`.qtorq.schema.add_column_declared;`demo_events;enlist `venue;"s";();0W));{x}];
         .qunit.assertTrue[r like "*day rolls in under*";"refused"];
         .qunit.assertEquals[h"cols demo_events";`time`sym`px;"nothing changed"]}]};
+
+/ The 5th argument may be a deadline: a change called after it is refused, changing nothing; a null deadline never refuses.
+.qt.qtorq.live_schema.test_a_change_called_after_its_deadline_is_refused_and_a_null_deadline_never:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        late:.[{x y};(h;(`.qtorq.schema.add_column_declared;`demo_events;enlist `venue;"s";();2020.01.01D00:00));{x}];
+        .qunit.assertTrue[late like "*the deadline for this change has passed*";"refused"];
+        .qunit.assertEquals[h"cols demo_events";`time`sym`px;"nothing changed"];
+        h(`.qtorq.schema.add_column_declared;`demo_events;enlist `venue;"s";();0Np);
+        .qunit.assertEquals[h"cols demo_events";`time`sym`px`venue;"a null deadline goes through"]}]};

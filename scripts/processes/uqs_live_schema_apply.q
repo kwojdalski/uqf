@@ -157,12 +157,17 @@
 
 / The entry points. They are defined here, in the apply file, so with the switch off they do not exist.
 / .qtorq.schema.add_column_declared[t;nm;ty;declared;window_s] refuses (before anything moves) a change the plant knows it must not make, one
-/ made inside `window_s` seconds of the plant's day roll (0 = no window), and a caller that is not the control path.
+/ made after a deadline (a timestamp) or inside `window_s` seconds of the plant's day roll (a long; 0 = no window), and a caller that is not the control path.
 .qtorq.schema.add_column_declared:{[t;nm;ty;declared;window_s]
     .qtorq.schema.authorize[];
     nm:(),nm; ty:(),ty;
     why:.qtorq.schema.check[t;nm;ty;declared];
     if[count why; 'why];
+    / the 5th argument is a DEADLINE (a UTC timestamp, null for none): the plant refuses a change called after it - the caller's own check of the
+    / day roll may be minutes old by then - or a WINDOW (seconds before the plant's day roll within which it refuses)
+    if[-12h=type window_s;
+        if[(not null window_s) and .z.p>window_s; '"qtorq.schema: the deadline for this change has passed - nothing was changed"];
+        window_s:0];
     nr:@[value;`.eodtime.nextroll;0Np];
     if[(window_s>0) and not null nr;
         if[window_s>(`long$(nr-.z.p)) div 1000000000; '"qtorq.schema: the plant's day rolls in under ",(string window_s),"s - restart the stack instead"]];

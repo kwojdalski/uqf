@@ -255,10 +255,23 @@ subscribe_tables:{[nm;sub_tables;replay]
 / @private
 .qtorq.schema.announce:{[proc] @[{neg[x](`.qtorq.schema.register;::)};proc`w;{[e] ::}]; ::}
 
-/ A live schema change as a job sees it: a live batch is a table that already names its columns, and a job selects what it declared
-/ by name, so there is nothing to widen. Noted, and passed over; also what a logged marker calls while the job reads a day's logs.
+/ A live schema change as a job sees it: a live batch is a table that already names its columns, and a job selects what it declared by
+/ name, so there is nothing to widen - but the shapes a replayed message is NAMED by (sub_cands, from the day's meta table) now include
+/ one more: a message logged after the marker is wider than any shape the plant opened a log with, and would be quarantined until the next
+/ roll. The marker adds the widened shape as a candidate, newest last, so name_columns finds it.
+/ @param t the table
+/ @param nm the added columns
+/ @param ty their type letters (" " or "C" a string column, upper case a nested one)
+/ @return ()
 / @private
-if[not `uqf_schema in key `.; `uqf_schema set {[t;nm;ty] .qetl.log.ch.info[`ipc;"the plant added columns to a table";`table`columns!(t;nm)]; ()}];
+.qtorq.job_uqf_schema:{[t;nm;ty]
+    .qetl.log.ch.info[`ipc;"the plant added columns to a table";`table`columns!(t;nm)];
+    if[t in key sub_cands;
+        c:last sub_cands t;
+        new:nm!{$[x in "C ";();x in .Q.A;enlist (lower x)$();x$()]} each ty;
+        if[not all nm in cols c; .qtorq.sub_cands[t],:enlist c,'flip new]];
+    ()}
+if[not `uqf_schema in key `.; `uqf_schema set .qtorq.job_uqf_schema];
 
 / The directory the segmented tickerplant keeps one day's logs in:
 / <root>/<plant procname>_<date> (stplog.q createdld).
