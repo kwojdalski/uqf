@@ -223,6 +223,20 @@ def test_a_login_profile_s_banner_never_reaches_stdout(server, monkeypatch, tmp_
     assert "Last login: banner" in done.stderr
 
 
+@pytest.mark.parametrize(
+    ("args", "sent"),
+    [
+        (["status"], ["--runtime", "fx", "status"]),
+        (["--runtime", "crypto", "status"], ["--runtime", "crypto", "status"]),
+    ],
+)
+def test_uqs_runtime_reaches_the_server_as_the_flag_does(server, monkeypatch, capfd, args, sent):
+    """runtimes#5: the tunnel paths sent UQS_RUNTIME as --runtime; --target dropped it."""
+    monkeypatch.setenv("UQS_RUNTIME", "fx")
+    assert target_cli.forward("uat", False, args, interactive=False) == 0
+    assert capfd.readouterr().out.splitlines()[1:] == [f"[{a}]" for a in sent]
+
+
 def test_the_remote_exit_code_is_passed_through(server, monkeypatch):
     monkeypatch.setenv("FAKE_EXIT", "3")
     r = control.remote_for("uat", Path("."))

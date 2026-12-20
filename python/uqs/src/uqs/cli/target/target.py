@@ -48,6 +48,7 @@ from uqs.deploy import control, inspection, target_changelog, target_changes, ta
 from uqs.deploy.config import DeployError
 from uqs.logger import json_requested
 from uqs.paths import UqsError, UqsUsageError, repo_root
+from uqs.runtimes import RUNTIME_ENV
 
 target_app = typer.Typer(
     no_args_is_help=True,
@@ -314,6 +315,16 @@ def _report_here(name: str, args: list[str]) -> int | None:
         hdb_scope.ON_TARGET.reset(token)
 
 
+def _names_runtime(args: list[str]) -> bool:
+    """Whether the global options before the command give --runtime."""
+    for a in args:
+        if a == "--runtime" or a.startswith("--runtime="):
+            return True
+        if not a.startswith("-"):
+            return False
+    return False
+
+
 def forward(name: str, yes: bool, args: list[str], *, interactive: bool) -> int:
     """`uqs --target TARGET <args>`: run args on the target's release, after
     asking - or `--yes` - when they may change the server."""
@@ -335,6 +346,9 @@ def forward(name: str, yes: bool, args: list[str], *, interactive: bool) -> int:
         )
     if (code := _report_here(name, args)) is not None:
         return code
+    # UQS_RUNTIME is --runtime, here as on the tunnel paths (query_target, tunnel) (runtimes#5)
+    if (chosen := os.environ.get(RUNTIME_ENV)) and not _names_runtime(args):
+        args = ["--runtime", chosen, *args]
     # a --skip-<id> goes as its --override, which an older server's uqs takes (#1826)
     args = for_the_server(forwarded(args), yes)
     r = control.remote_for(name, repo_root())
