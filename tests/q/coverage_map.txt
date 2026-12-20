@@ -263,6 +263,7 @@ src/etl/core/bounded_once.q	.qetl.job.bounded.once.no_work_reason	test_docstring
 src/etl/core/bounded_once.q	.qetl.job.bounded.once.outcome	test_docstring_examples.q,test_once.q
 src/etl/core/bounded_once.q	.qetl.job.bounded.once.request	test_docstring_examples.q,test_once.q
 src/etl/core/bounded_once.q	.qetl.job.bounded.once.withdraw	test_docstring_examples.q,test_once.q
+src/etl/core/bounded_once.q	.qetl.job.bounded.once.why	test_once.q
 src/etl/core/bounded_outputs.q	.qetl.job.bounded.require_outputs	test_bounded_batching.q,test_complete_through.q,test_declared.q,test_demo_deals_backfill.q,test_docstring_examples.q,test_half_open_windows.q,test_io_manager.q,test_job_shell_consistency.q,test_local_source.q,test_partition_replace.q,test_react.q,test_rebuild_positions.q,test_registries.q,test_twin_contracts.q
 src/etl/core/bounded_pin.q	.qetl.job.bounded.pin_config	test_bounded_batch_read.q,test_bounded_batching.q,test_bounded_stop.q,test_complete_through.q,test_demo_deals_backfill.q,test_docstring_examples.q,test_duckdb_deals_backfill.q,test_eq_fills_backfill.q,test_event_tape.q,test_every_worker_runs.q,test_fx_markout_characterization.q,test_half_open_windows.q,test_hdb_crypto_book_backfill.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_exec_bars_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_order_quality_backfill.q,test_hdb_reference_price_backfill.q,test_io_hdb_scoped.q,test_local_source.q,test_once.q,test_react.q,test_rebuild_positions.q,test_verify_behaviour.q,test_verify_report.q
 src/etl/core/bounded_pin.q	.qetl.job.bounded.require_hooks	test_bounded_batching.q,test_complete_through.q,test_declared.q,test_demo_deals_backfill.q,test_docstring_examples.q,test_half_open_windows.q,test_io_manager.q,test_job_shell_consistency.q,test_local_source.q,test_partition_replace.q,test_react.q,test_rebuild_positions.q,test_registries.q,test_twin_contracts.q
@@ -926,6 +927,7 @@ src/etl/core/metrics.q	.qetl.metrics.define_for	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.define_job	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.kind_of	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.snapshot	test_metrics.q
+src/etl/core/metrics.q	.qetl.metrics.snapshot_json	test_metrics.q
 src/etl/core/metrics.q	.qetl.metrics.stream	test_metrics.q
 src/etl/core/metrics_progress.q	.qetl.metrics.progress	test_bounded_metrics.q,test_metrics.q
 src/etl/core/stream_rows.q	.qetl.job.stream.lag_of	test_metrics.q

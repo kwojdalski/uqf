@@ -114,8 +114,7 @@ def _record(
     }
     outcomes = entries.outcomes_path(e.name, root)
     retention.rotate(outcomes)
-    with outcomes.open("a") as f:
-        f.write(json.dumps(record) + "\n")
+    state.append_lines(outcomes, [json.dumps(record)])
 
 
 def refused(e: Entry, message: str, root: Path | None = None) -> int:

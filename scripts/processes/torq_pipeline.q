@@ -939,13 +939,17 @@ publish:{[h;t;x]
 / What a polling feed's publish can learn and recover from (#1651); the
 / framework side, TorQ-free, is src/etl/core/stream_delivery.q.
 
-/ Whether q still holds `h` open. A handle the plant closed is gone from
-/ .z.W, and TorQ's .z.pc has nulled it in .servers.SERVERS. Anything that is
-/ not an IPC handle - a test's stand-in function - counts as open.
+/ Whether q still holds `h` open to a tickerplant. A handle the plant closed
+/ is gone from .z.W, and TorQ's .z.pc has nulled it in .servers.SERVERS. q
+/ reuses a closed handle's number for the next connection - an inbound
+/ client, the job's own HDB handle - so where the registry is loaded the
+/ number must also be a tickerplant's there: .z.W alone sent the next publish
+/ to whatever took it. Anything that is not an IPC handle - a test's stand-in
+/ function - counts as open.
 / @param h a handle, or a function standing in for one
 / @return 1b when it is open
 / @eg .qtorq.handle_open 999i  ->  0b
-handle_open:{[h] $[-6h=type h; h in key .z.W; 1b]}
+handle_open:{[h] $[not -6h=type h; 1b; not h in key .z.W; 0b; not `SERVERS in key `.servers; 1b; h in exec w from .servers.SERVERS where proctype=.qtorq.tp_type]}
 
 / Reopen the tickerplant handle held in the global `name`, through TorQ's
 / own server registry: .servers.gethandlebytype retries every registered
