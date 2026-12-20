@@ -220,13 +220,17 @@ def test_ssh_is_one_batch_mode_call_to_the_registered_host(served):
     assert argv[:5] == ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
     assert argv[5] == "ops@box"
     assert len(argv) == 7
-    assert kwargs["input"] == Path(remote_helper.__file__).read_bytes()
+    source = Path(remote_helper.__file__).read_bytes()
+    # the helper, then the request on its own line: never in argv (#10, hunt 1220)
+    assert kwargs["input"].startswith(b"%d\n" % len(source) + source)
+    request = json.loads(base64.b64decode(kwargs["input"].split(b"\n")[-2]))
+    assert request["op"] == "list"
     assert kwargs["timeout"] == remote_files.TIMEOUT
 
 
 def test_the_remote_command_runs_only_the_release_python_and_the_helper(served):
     """Browsing never deploys or restarts: the one thing the server execs is
-    the release's own interpreter reading the helper from stdin."""
+    the release's own interpreter reading the helper, then the request, from stdin."""
     runner = Recorder(stdout=json.dumps(remote_helper.handle({})) + "\n")
     _get(runner, path="shared")
     words = shlex.split(runner.calls[0][0][-1])
@@ -234,8 +238,8 @@ def test_the_remote_command_runs_only_the_release_python_and_the_helper(served):
     inner = shlex.split(words[2])
     python = f"{served}/current/.venv/bin/python"
     exec_at = inner.index("exec")
-    assert inner[exec_at + 1 : -1] == [python, "-I", "-"]
-    request = json.loads(base64.b64decode(inner[-1]))
+    assert inner[exec_at + 1 :] == [python, "-I", "-c", remote_files.BOOTSTRAP, "-"]
+    request = json.loads(base64.b64decode(runner.calls[0][1]["input"].splitlines()[-1]))
     assert request == {"protocol": 1, "op": "list", "root": str(served),
                        "path": "shared", "limit": remote_files.DEFAULT_LIMIT}  # fmt: skip
     # every command the shell runs: the word at the start of each one
@@ -567,3 +571,13 @@ def test_browse_and_delete_stay_inside_the_browsers_wait_for_a_short_gateway_tim
     settings = Settings(enable_writes=True, write_token=TOKEN, timeout=3)
     assert remote_files._budget(settings) == settings.lifecycle_timeout < remote_files.TIMEOUT
     assert remote_files._budget(Settings()) == remote_files.TIMEOUT
+
+
+def test_a_request_of_any_legal_size_travels_on_stdin_not_argv(served):
+    """An ssh command is one argv element - 128 KiB on Linux - and a legal delete of
+    MAX_DELETE long paths encodes far past that: it goes on stdin, so ssh runs."""
+    runner = Loopback()
+    paths = [f"shared/{i:03d}" + "x" * 3990 for i in range(remote_helper.MAX_DELETE)]
+    answer = remote_files.delete(Settings(enable_writes=True), "box", paths, runner)
+    assert len(answer["results"]) == remote_helper.MAX_DELETE
+    assert max(len(word) for word in runner.calls[0][0]) < 4096

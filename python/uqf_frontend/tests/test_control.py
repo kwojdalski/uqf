@@ -1013,3 +1013,15 @@ def test_a_token_refusal_names_what_needed_it(gw, method, path, said):
     assert r.status_code == 401, r.text
     assert said in r.json()["detail"]
     assert "control actions" not in r.json()["detail"]
+
+
+def test_the_control_status_names_an_override_uqs_refuses_not_a_500(writeable, monkeypatch):
+    """A hand-written process_overrides.csv row uqs refuses made GET /control - the read
+    the browser decides from whether to draw controls - a bare 500, while each write
+    route names the problem as a 422."""
+    from uqs.stack import procs
+
+    monkeypatch.setattr(procs, "_read_overrides", lambda paths: {"rdb1": {"extras": "-p 1; $(x)"}})
+    r = writeable.get("/control")
+    assert r.status_code == 422, r.text
+    assert "shell metacharacters" in r.json()["detail"]
