@@ -109,8 +109,9 @@
 / window (output_reach) or in a plant day off UTC midnight. One that reported
 / none counts when its window lies wholly inside the UTC day. A claim that
 / wrote several dates, or whose window crosses midnight, cannot be split, so
-/ its rows cannot be attributed; nor can a remainder's (rows_published 0 over
-/ dates its parent wrote), whose share of its parent's rows is not known.
+/ its rows cannot be attributed; nor can a remainder's (what is left of
+/ a claim an overwrite or retention cut), whose share of its parent's rows is
+/ not known. A real write of no rows is a known zero, and counts.
 / @private
 .qetl.coverage.reconcile_date:{[claims;observed;day]
     start:`timestamp$day;
@@ -121,7 +122,7 @@
     meets:(claims[`range_from]<end) and claims[`range_to]>start;
     mine:(told and all each t=day) or (not told) and window;
     crossing:(told and (day in) each t) or (not told) and meets;
-    unknown:mine and told and 0=claims`rows_published;
+    unknown:mine and claims`remainder;
     inside:`range_from xasc claims where mine;
     overlapping:any (1_inside`range_from)<-1_maxs inside`range_to;
     published:`long$sum inside`rows_published;
@@ -168,7 +169,10 @@
     if[not 14h=type dates;'"reconcile: reconcile dates must be a date vector"];
     if[0=count dates;'"reconcile: explicit nonempty dates required"];
     if[any null dates;'"reconcile: null dates are not allowed"];
-    claims:select range_from,range_to,rows_published,touched from .qetl.coverage.history[ds;part;version]
-        where superseded_at=.qetl.coverage.still_current;
+    h:.qetl.coverage.history[ds;part;version];
+    / a remainder keeps its parent's recorded_at and run_id (remainders), and the parent is superseded: that marks a cut
+    gone:select recorded_at,run_id from h where superseded_at<>.qetl.coverage.still_current;
+    c:select from h where superseded_at=.qetl.coverage.still_current;
+    claims:select range_from,range_to,rows_published,touched,remainder:(0=rows_published) and ((`recorded_at`run_id#c) in gone) from c;
     observed:exec sum rows by date from metatable;
     .qetl.coverage.reconcile_date[claims;observed;]each distinct dates};
