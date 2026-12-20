@@ -12,7 +12,10 @@ def heartbeat_failure(exc: BaseException) -> str:
     if "auth" in type(exc).__name__.lower():
         return "access"
     low = str(exc).lower()
-    if isinstance(exc, TimeoutError) or any(w in low for w in ("timed out", "timeout")):
+    # kola's own timeouts: the socket read's EAGAIN ("Resource temporarily unavailable
+    # (os error 35)", 11 on Linux), or "Not Connected." when the first query timed out
+    slow = ("timed out", "timeout", "temporarily unavailable", "would block", "not connected")
+    if isinstance(exc, TimeoutError) or any(w in low for w in slow):
         return "timeout"
     if "refused" in low or "failed to connect" in low:
         return "refused"
