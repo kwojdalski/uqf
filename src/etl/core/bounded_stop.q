@@ -212,7 +212,7 @@
 / @throws error for a `complete run that goes newest first, whose clipped_to could not say what it left
 .qetl.job.bounded.deadline.start:{[worker]
     m:.qetl.job.bounded.deadline.limit worker;
-    d:$[null m; 0Np; .qetl.job.bounded.deadline.now[]+m];
+    d:$[null m; 0Np; m>0Wp-n:.qetl.job.bounded.deadline.now[]; 0Wp; n+m];  / a limit past q's last instant never passes, rather than wrapping to 1716
     if[(not null d) and (`complete~(.qetl.job.bounded.def worker)`on_max_duration) and .qetl.window_order.is_newest_first[];
         '"max_duration: ",string[worker]," completes on max_duration but runs newest first - the windows it leaves lie below the ones it did, which clipped_to cannot say; use on_max_duration fail or oldest_first"];
     .qetl.job.bounded.write_state[worker;`deadline;d];

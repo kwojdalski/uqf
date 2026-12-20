@@ -112,6 +112,11 @@
     s:.qt.qetl.job.bounded.deadline.status[];
     .qunit.assertEquals[(.qt.qetl.job.bounded.deadline.none s`clipped_to;s`error);(1b;"");"no clip and no error"]};
 
+.qt.qetl.job.bounded.deadline.test_a_limit_past_q_s_last_instant_never_passes:{[t]
+    .qt.qetl.job.bounded.deadline.declare[100000D;`fail];
+    r:.qt.qetl.job.bounded.deadline.run[];
+    .qunit.assertEquals[(r`state;r`windows_completed);(`completed;3);"now+100000D wrapped to 1716 and ended the run before its first window"]};
+
 .qt.qetl.job.bounded.deadline.test_no_limit_changes_nothing_and_the_status_file_has_no_deadline:{[t]
     r:.qt.qetl.job.bounded.deadline.run[];
     .qunit.assertEquals[(r`state;r`windows_completed);(`completed;3);"the worker declares no limit and does all three windows"];
