@@ -303,11 +303,11 @@ def heartbeat_states(
 
 
 def _monitor_port(paths: UqsPaths, base_port: int | None) -> int:
-    """monitor1's resolved port, from the registry rather than an assumption."""
+    """The monitor's resolved port, from the registry: by proctype, as an override may rename it."""
     for row in _list_processes(paths, base_port):
-        if row["procname"] == MONITOR_PROCNAME:
+        if row["proctype"] == "monitor":
             return int(row["port"])
-    raise UqsError(f"{MONITOR_PROCNAME} is not a declared process")
+    raise UqsError(f"{MONITOR_PROCNAME} (proctype monitor) is not a declared process")
 
 
 def _heartbeat_by_procname(rows: Any) -> dict[str, str]:
