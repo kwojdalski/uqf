@@ -274,8 +274,11 @@
             "source ",string[cfg`source]," declares table_name - if this",
                 " fails, a rename reached the contract and not this test"];
         d:.qetl.dag.def w;
+        / a normalizer's rebuild names its output at the source and reads the normalizer's own source tables
+        want:$[(src[`table_name]~cfg`dataset) and cfg[`dataset] in key .qetl.job.stream.normalizer.registry;
+            key (first .qetl.job.stream.normalizer.registry cfg`dataset)`input; (),.qetl.dag.external_ref[cfg`source;src`table_name]];
         .qunit.assertEquals[(d`inputs;d`outputs);
-            ((),.qetl.dag.external_ref[cfg`source;src`table_name];(),cfg`dataset);
+            (want;(),cfg`dataset);
             string[w]," reads its source's table (source-qualified) and writes its dataset (#769)"]
      } each workers;};
 

@@ -21,7 +21,7 @@ from uqs import cli
 from uqs.cli.common.safety import dry_run_note
 from uqs.deploy import prune
 from uqs.deploy.config import DeployError, make_config
-from uqs.deploy.lock import LockLost
+from uqs.deploy.lock import LOST_MARKER, LockLost
 
 NOTE = Text.from_markup(dry_run_note()).plain
 R1, R2, R3, R4, R5 = (f"2026100{d}T120000Z-0123456789a{d}" for d in range(1, 6))
@@ -105,6 +105,22 @@ def test_the_oldest_beyond_keep_go_and_the_space_they_held_is_counted(dest):
                                                           "previous_release": R1}))  # fmt: skip
     _, result, _ = _prune(dest, 0)
     assert result["removed"] == [R5] and _left(dest) == [R1, R2, R4]
+
+
+def test_a_killed_push_s_staged_archive_is_removed(dest):
+    """An archive a push killed after its upload left in staging/<rid> was removed by
+    nothing: later pushes clean only their own rid, and prune never looked there."""
+    left = dest / "staging" / R5
+    left.mkdir(parents=True)
+    (left / "uqf.tar.gz").write_bytes(b"x" * 10)
+    _prune(dest, 2, dry_run=True)
+    assert left.exists(), "a dry run removes nothing"
+    _, _, remote = _prune(dest, 2)
+    assert list((dest / "staging").iterdir()) == []
+    (script,) = [s for _, s in remote.scripts if "/staging/*" in s]
+    assert script.index(LOST_MARKER) < script.index("rm -rf"), (
+        "a broken lock wipes no one's staging"
+    )
 
 
 def test_a_dry_run_lists_the_removals_and_removes_nothing(dest):

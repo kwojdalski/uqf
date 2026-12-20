@@ -53,6 +53,7 @@ def fake_q(monkeypatch, answer: dict) -> dict:
 
     def run(cmd, **kw):
         sent["script"] = Path(cmd[1]).read_text()
+        sent["login"] = (Path(cmd[1]).parent / "login").read_text()
         out = f"loading\nUQS_VERIFY {json.dumps(answer)}\n"
         return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
 
@@ -120,10 +121,27 @@ def test_a_scope_value_goes_to_q_as_text_for_its_column_to_type(monkeypatch):
     assert "0005j" not in sent["script"]
 
 
-def test_a_gateway_becomes_the_getdata_reader(monkeypatch):
+def test_a_gateway_becomes_the_getdata_reader_logged_in_from_a_file(monkeypatch):
+    """The gateway admits only its access list's logins: opened with none, the destination
+    could never be read. The login is in a file beside the script, never in it."""
     sent = fake_q(monkeypatch, report(ALL_PASS))
-    dataset_verify.verify(default_paths(), "demo_deals", {}, window(), gateway="gw:6060")
-    assert '.qetl.verify.getdata_reader[hopen `$":gw:6060";1D]' in sent["script"]
+    dataset_verify.verify(
+        default_paths(), "demo_deals", {}, window(), gateway="gw:6060", login="svc:s3cret"
+    )
+    assert '.qetl.verify.getdata_reader[hopen `$":gw:6060:",first read0 hsym `$"' in sent["script"]
+    assert "s3cret" not in sent["script"] and sent["login"] == "svc:s3cret"
+
+
+def test_check_logs_in_to_the_gateway_as_user(monkeypatch):
+    sent = fake_q(monkeypatch, report(ALL_PASS))
+    monkeypatch.setenv("GW_PW", "pw")
+    r = PlainRunner().invoke(
+        cli.app,
+        ["job", "check", "demo_deals", "--from", "2026-09-11", "--to", "2026-09-14",
+         "--gateway", "gw:6060", "--user", "svc", "--password-env", "GW_PW"],
+    )  # fmt: skip
+    assert r.exit_code == 0, r.output
+    assert sent["login"] == "svc:pw"
 
 
 @pytest.mark.parametrize("bad", ["sym", "sym=", "1sym=A", "sym=a b", "sym=a;b", "sym=`x"])

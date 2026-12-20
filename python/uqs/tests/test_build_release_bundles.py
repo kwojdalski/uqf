@@ -149,6 +149,46 @@ def test_a_bundle_is_installed_into_a_staged_tree_and_recorded(tmp_path):
         assert argv[argv.index("--project") + 1] == str(root)
 
 
+def test_a_bundle_file_converted_for_the_q_target_is_recorded_as_it_ships(tmp_path):
+    """The ledger and the manifest's bundle record held each file's sha256 from before
+    conversion, so the release's own ledger said its bundle files were edited since install."""
+    import hashlib
+
+    from uqs.deploy import portable
+
+    root = tmp_path / "tree"
+    files = _tree(root)
+    (root / portable.CONVERTER).parent.mkdir(parents=True, exist_ok=True)
+    (root / portable.CONVERTER).write_text((ROOT / portable.CONVERTER).read_text())
+    files.append(portable.CONVERTER.as_posix())
+    tools, _ = _tools(files)
+    nested = "\\d .m.n\nk:1\n\\d .\n"
+
+    def runner(argv, **kw):
+        out = tools(argv, **kw)
+        if "uqs.stack.bundle_build" in argv and "install" in argv:
+            staged = Path(kw["cwd"])
+            (staged / JOB).write_text(nested)
+            recorded = {JOB: hashlib.sha256(nested.encode()).hexdigest()}
+            entry = {**json.loads(out.stdout)["piggybank"], "files": recorded}
+            (staged / bundles.LEDGER).write_text(json.dumps({"piggybank": {"files": recorded}}))
+            return _done(json.dumps({"piggybank": entry}))
+        return out
+
+    art = _built(
+        ["--output", str(tmp_path / "dist"), "--bundle", str(_bundle(tmp_path))],
+        root=root, runner=runner, q_target="4.0",
+    )  # fmt: skip
+    with tarfile.open(art.path) as tar:
+        job, led = tar.extractfile(JOB), tar.extractfile(bundles.LEDGER.as_posix())
+        assert job is not None and led is not None
+        shipped, ledger = job.read(), json.loads(led.read())
+    assert shipped != nested.encode(), "the job was converted"
+    want = hashlib.sha256(shipped).hexdigest()
+    assert ledger["piggybank"]["files"][JOB] == want
+    assert art.manifest["bundles"]["piggybank"]["files"][JOB] == want
+
+
 def test_a_folder_without_a_manifest_is_refused(tmp_path):
     (tmp_path / "loose").mkdir()
     with pytest.raises(artifact.ReleaseError, match="holds no bundle.json"):

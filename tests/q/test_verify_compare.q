@@ -36,6 +36,17 @@
 
 / --- compare_rows ----------------------------------------------------------
 
+.qt.qetl.verify.compare.test_noise_in_one_float_does_not_reorder_rows_that_differ_in_another:{[t]
+    a:([] k:`a`a; f:(1.0;1.0+2e-12); g:9 1f);
+    b:([] k:`a`a; f:(1.0+3e-12;1.0); g:9 1f);
+    .qunit.assertEquals[count .qetl.verify.compare_rows[a;b;enlist `k;`symbol$();`events];0;"f is equal within tolerance on every row, so g decides the order"];
+    .qunit.assertEquals[(.qetl.verify.compare_rows[a;update f:f+1e-3 from b;enlist `k;`symbol$();`events])`kind;`changed`changed;"a difference past tolerance is still one"]};
+
+{[t]
+    a:([] k:`a`a; f:(1.0;1.0+2e-12); b:9 1j);
+    b:([] k:`a`a; f:(1.0+3e-12;1.0); b:9 1j);
+    .qunit.assertEquals[count .qetl.verify.compare_rows[a;b;enlist `k;`symbol$();`events];0;"floats within tolerance sort after b, so each row pairs with its own"]};
+
 .qt.qetl.verify.compare.a:([] k:1 2 3 3j; v:1 2 3 3j; w:1.5 2 3 3f)
 
 .qt.qetl.verify.compare.test_identical_rows_in_another_order_are_equal_as_events:{[t]

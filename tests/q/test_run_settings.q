@@ -80,7 +80,9 @@
     .qetl.io.hdb_lock_wait:saved;
     .qunit.assertEquals[w;0D00:00:02;"the constant stays the default and stays assignable"];
     .qetl.cfg.set_override[`hdb_lock_wait_seconds;"soon"];
-    .qunit.assertThrows[{.qetl.io.lock_wait[]};();"hdb_lock_wait_seconds must be a whole number of seconds, 1 or more, got soon";"a malformed setting is refused, not ignored"]};
+    .qunit.assertThrows[{.qetl.io.lock_wait[]};();"hdb_lock_wait_seconds must be a whole number of seconds, 1 or more, got soon";"a malformed setting is refused, not ignored"];
+    .qetl.cfg.set_override[`hdb_lock_wait_seconds;"9999999999"];
+    .qunit.assertThrows[{.qetl.io.lock_wait[]};();"hdb_lock_wait_seconds is at most 31536000 (a year), got 9999999999";"a wait whose deadline would wrap to the 1700s is refused"]};
 
 .qt.qetl.settings.test_declared_settings_apply_and_the_run_outranks_them:{[]
     .qetl.settings.start["t";(.qetl.job.bounded.def `rs_declares)`settings;()!()];

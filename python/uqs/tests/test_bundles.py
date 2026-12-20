@@ -245,6 +245,40 @@ def test_a_table_the_tree_defines_is_refused(bundle: Path, repo: Path) -> None:
         bundles.plan(bundles.read_bundle(bundle), repo)
 
 
+@pytest.mark.parametrize(
+    ("name", "why"),
+    [("upd", "TorQ process defines"), ("date", "partition name"), ("select", "q keyword")],
+)
+def test_a_reserved_table_name_is_refused(bundle: Path, repo: Path, name: str, why: str) -> None:
+    """A table named upd replaced TorQ's upd once the plant was materialized."""
+    (bundle / "tables.q").write_text(f"{name}:([]time:`timestamp$())\n")
+    with pytest.raises(BundleError, match=f"table {name} is .*{why}"):
+        bundles.plan(bundles.read_bundle(bundle), repo)
+
+
+def test_a_table_named_like_a_plant_function_is_refused(bundle: Path, repo: Path) -> None:
+    """`.qetl.plant.with_flat:([]...)` replaced the plant's own function."""
+    (bundle / "tables.q").write_text("shape:([]time:`timestamp$())\n")
+    with pytest.raises(BundleError, match="shape is already defined in the tree"):
+        bundles.plan(bundles.read_bundle(bundle), repo)
+
+
+@pytest.mark.parametrize("addition", ["tables.q", "catalog.q"])
+def test_a_block_marker_line_is_refused(bundle: Path, repo: Path, addition: str) -> None:
+    """Copied verbatim, `/ END bundle x` damaged bundle x's block for every later install."""
+    path = bundle / addition
+    path.write_text("/ END bundle mockups\n" + path.read_text())
+    with pytest.raises(BundleError, match="block marker"):
+        bundles.plan(bundles.read_bundle(bundle), repo)
+
+
+def test_describing_a_table_the_bundle_does_not_define_is_refused(bundle: Path, repo: Path) -> None:
+    """Two bundles describing one table each passed alone and refused part-way together."""
+    (bundle / "catalog.q").write_text(CATALOG + '.qcat.describe[`other_tape]:"stolen";\n')
+    with pytest.raises(BundleError, match="describe for other_tape, which this bundle does not"):
+        bundles.plan(bundles.read_bundle(bundle), repo)
+
+
 def test_a_described_table_is_refused(bundle: Path, repo: Path) -> None:
     (bundle / "catalog.q").write_text(CATALOG + '.qcat.describe[`trade]:"again";\n')
     with pytest.raises(BundleError, match="trade is already described"):
@@ -635,10 +669,10 @@ def test_a_table_the_vendored_pack_defines_is_refused(
 ) -> None:
     pack = tmp_path / "pack"
     pack.mkdir()
-    (pack / "database.q").write_text("fills:([]time:`timestamp$();sym:`symbol$())\n")
+    (pack / "database.q").write_text("deals:([]time:`timestamp$();sym:`symbol$())\n")
     monkeypatch.setenv("TORQAPPHOME", str(pack))
-    (bundle / "tables.q").write_text("fills:([]time:`timestamp$())\n")
-    with pytest.raises(BundleError, match="fills is already defined in the tree"):
+    (bundle / "tables.q").write_text("deals:([]time:`timestamp$())\n")
+    with pytest.raises(BundleError, match="deals is already defined in the tree"):
         bundles.plan(bundles.read_bundle(bundle), repo)
 
 

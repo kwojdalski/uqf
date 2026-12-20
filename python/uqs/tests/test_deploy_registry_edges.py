@@ -251,6 +251,21 @@ def test_a_bare_host_target_is_not_last_deployed_to_a_release_at_another_fqdn(ro
     assert row["last_deployed"] is None
 
 
+def test_a_failed_push_is_recorded_under_the_declared_target_and_registers_none(root):
+    """A failed --ssh/--dest push was recorded with target null, so `uqs deploy history
+    prod` hid exactly the failures an operator looks for."""
+
+    class _Failed:
+        def as_dict(self) -> dict:
+            return {"release": RID, "status": "failed", "stage": "smoke"}
+
+    _declare(root, '[targets.prod]\nssh = "prod"\ndest = "/srv/uqf"\n')
+    history.record(root, _cfg(), _Failed(), say=lambda _: None)
+    history.record(root, _cfg(dest="/srv/new"), _Failed(), say=lambda _: None)
+    assert [e["target"] for e in history.read(root)] == ["prod", None]
+    assert set(targets.read(root)) == {"prod"}, "a failure registers no target"
+
+
 def test_a_push_to_a_new_dest_registers_a_target_of_its_own(root):
     """DEPLOY-7: a target with no dest matched every dest on its host."""
     _declare(root, '[targets.box]\nssh = "deploy@prod"\n')

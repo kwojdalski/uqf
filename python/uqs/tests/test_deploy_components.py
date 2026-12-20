@@ -64,8 +64,9 @@ def test_a_source_only_push_sends_the_server_what_it_did_before(tmp_path, modes)
     hostname -I, the glibc it reports), and since #3252 its TorQ requirement and
     the lock's own heartbeat reader, and since #3434 what an existing release's
     report says of the push that left it, and since #3239 whether `current` has a
-    report at all. Unset or spelt out, `existing` changes
-    none of it."""
+    report at all, and whether `current` is something other than a link; and the
+    staging directory is emptied before the upload. Unset or spelt out,
+    `existing` changes none of it."""
     remote, _ = _push(tmp_path, *modes)
     assert _normalised(remote) == GOLDEN.read_text()
 

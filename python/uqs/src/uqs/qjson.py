@@ -63,9 +63,10 @@ _SYMBOLS = (
 #: two sides, and a dictionary's values are read column by column.
 #: A long beyond the exact integer range of doubles must keep all 64 bits.
 #: An integral or temporal atom comes as its null (0n) or infinity (0w), a timestamp as
-#: UTC text to the nanosecond and a timespan as its nanoseconds - the spelling a column
-#: gets in temporal_text - since kola would show them as 1970, 2262 or minint and cut a
-#: timestamp at the microsecond. A time, second or minute atom is left to kola unless it
+#: UTC text to the nanosecond, a date as its yyyy-mm-dd text and a timespan as its
+#: nanoseconds - the spelling a column gets in temporal_text - since kola would show
+#: them as 1970, 2262 or minint, cut a timestamp at the microsecond and read a date
+#: before 1848 a day early. A time, second or minute atom is left to kola unless it
 #: is outside a day, when it is its nanoseconds, as its column is. A month, which kola
 #: aborts on, and a guid column, which it reads as bytes, go as symbols.
 #:
@@ -128,10 +129,13 @@ def _carry(lite: bool) -> str:
         " d:5 6 7 12 14 16 17 18 19h!(0Wh;0Wi;0W;0W;0Wi;0W;0Wi;0Wi;0Wi);"
         " if[not k in key d; :x]; w:d k;"
         # an atom: kola reads its null and infinity as the integer or date they are stored as; a
-        # time, second or minute only if it is outside a day, as its nanoseconds, as a column does
+        # date of years 1-9999 as its text, since kola reads one before about 1848 a day early
+        # (q cannot spell one outside them); a time, second or minute only if it is outside a
+        # day, as its nanoseconds, as a column does
         ' if[0>t; j:"j"$x; :$[null x;0n;w=abs j;$[j>0;0w;-0w];12h=k;'
         '(ssr[string `date$x;".";"-"]),"T",(2_string `timespan$j mod 86400000000000),"+00:00";'
-        '16h=k;j;k in 17 18 19h;$[(("n"$x)<0)|("n"$x)>=1D;"j"$"n"$x;x];x]];'
+        '14h=k;$[x within 0001.01.01 9999.12.31;ssr[string x;".";"-"];x];16h=k;j;'
+        'k in 17 18 19h;$[(("n"$x)<0)|("n"$x)>=1D;"j"$"n"$x;x];x]];'
         # a time, second or minute column kola reads as a Time within one day: 0W, 25:00 and
         # -00:00:01 would all be clamped, so such a column goes as timespans
         # an infinity is set by hand: PeachQ's `timespan$0Wu overflows where KDB-X's gives 0Wn
@@ -201,8 +205,10 @@ def carried(expr: str, *, lite: bool = False) -> str:
 INFINITY = {1: "inf", -1: "-inf"}
 
 #: kola's 0Wp and -0Wp, as nanoseconds since 1970: 0Wp is int64's largest, and
-#: -0Wp is -0Wp's q value moved by the 30 years between q's epoch and Unix's.
-_STAMP_INFINITY = {2**63 - 1: 1, -(2**63 - 1) + 946_684_800 * 10**9: -1}
+#: -0Wp is -0Wp's q value moved by the 30 years between q's epoch and Unix's. A
+#: datetime column's -0Wz comes as int64's smallest but one, unmoved: 1677, before
+#: any instant q holds.
+_STAMP_INFINITY = {2**63 - 1: 1, -(2**63 - 1) + 946_684_800 * 10**9: -1, -(2**63 - 1): -1}
 #: kola's 0Wn, in nanoseconds; -0Wn is its negation.
 _SPAN_INFINITY = 2**63 - 1
 #: Python's date range as days since 1970 (0001-01-01 and 9999-12-31): kola clamps 0Wd and
@@ -256,6 +262,31 @@ def temporal_text(frame: Any) -> tuple[Any, dict[str, list[str | None]]]:
                 special[name] = [MONTHS.get(v) for v in text]
                 columns.append(pl.col(name).cast(pl.String).replace("0Nm", None).alias(name))
     return (frame.with_columns(columns) if columns else frame), special
+
+
+def printable(result: Any) -> Any:
+    """`result` as a console can print it: a kola frame holding an infinity or a
+    date past Python's range with each temporal column as temporal_text's text
+    ("inf" for an infinity) - polars panics printing a date kola clamped, so
+    `uqs query` died before it wrote its --export. Anything else as it was."""
+    import polars as pl
+
+    if not isinstance(result, pl.DataFrame):
+        return result
+    frame, special = temporal_text(result)
+    named = [n for n, texts in special.items() if any(texts)]
+    if not named:
+        return result
+    return frame.with_columns(
+        pl.Series(
+            n,
+            [
+                t or (None if v is None else str(v))
+                for t, v in zip(special[n], frame[n], strict=True)
+            ],
+        )
+        for n in special
+    )
 
 
 def _named(sign: int | None) -> str | None:

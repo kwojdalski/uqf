@@ -49,10 +49,16 @@ def _published(body: bytes = b"archive bytes") -> dict[str, bytes]:
     return {f"{BASE}/{NAME}": body, f"{BASE}/{NAME}.sha256": f"{digest}  {NAME}\n".encode()}
 
 
+ASSETS = f"{fetch.API}/repos/acme/uqf/releases/assets"
+
+
 def _release(*names: str) -> bytes:
+    """A release as the API lists it: each asset's browser URL, and the API URL a token
+    downloads a private repository's asset by."""
+    every = [*names, *(f"{n}.sha256" for n in names), "notes.txt"]
     return json.dumps(
-        {"assets": [{"name": n, "browser_download_url": f"{BASE}/{n}"} for n in names]
-                   + [{"name": "notes.txt", "browser_download_url": f"{BASE}/notes.txt"}]}
+        {"assets": [{"name": n, "browser_download_url": f"{BASE}/{n}", "url": f"{ASSETS}/{i}"}
+                    for i, n in enumerate(every)]}
     ).encode()  # fmt: skip
 
 
@@ -73,10 +79,17 @@ def test_a_url_downloads_the_archive_and_its_published_checksum_beside_it(tmp_pa
 
 
 def test_a_tag_finds_its_one_artifact_through_the_api(tmp_path):
+    """Both assets by their API URLs: a private repository's browser URL answers a token 404."""
     api = f"{fetch.API}/repos/acme/uqf/releases/tags/v1.4.0"
-    opener, seen = _web(**{api: _release(NAME), **_published()})
+    published = _published()
+    pages = {
+        f"{ASSETS}/0": published[f"{BASE}/{NAME}"],
+        f"{ASSETS}/1": published[f"{BASE}/{NAME}.sha256"],
+    }
+    opener, seen = _web(**{api: _release(NAME), **pages})
     got = fetch.resolve("v1.4.0", repo="acme/uqf", opener=opener, cache=tmp_path)
-    assert Path(got).name == NAME and seen[0] == api
+    assert Path(got).name == NAME and seen == [api, f"{ASSETS}/0", f"{ASSETS}/1"]
+    assert Path(f"{got}.sha256").read_bytes() == pages[f"{ASSETS}/1"]
     assert "v1.4.0" in got, "each tag downloads into a directory of its own"
 
 
@@ -92,6 +105,27 @@ def test_a_tag_with_no_artifact_is_refused(tmp_path):
     opener, _ = _web(**{api: _release()})
     with pytest.raises(DeployError, match="carries no uqf artifact"):
         fetch.resolve("v1.4.0", repo="acme/uqf", opener=opener, cache=tmp_path)
+
+
+def test_an_api_asset_url_is_asked_for_as_bytes(monkeypatch):
+    seen = []
+
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def read(self):
+            return b""
+
+    monkeypatch.setattr(
+        fetch._OPENER, "open", lambda req, timeout: seen.append(req.get_header("Accept")) or Reply()
+    )
+    fetch.http_get(f"{ASSETS}/7")
+    fetch.http_get(f"{fetch.API}/repos/acme/uqf/releases/tags/v1")
+    assert seen == ["application/octet-stream", "application/vnd.github+json"]
 
 
 def test_a_tag_with_no_known_repository_says_how_to_name_one(tmp_path):

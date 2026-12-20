@@ -178,6 +178,15 @@ def test_a_row_carries_a_timestamp_to_the_nanosecond_and_an_infinity_as_a_string
     ) in wire
 
 
+def test_a_datetime_column_s_negative_infinity_is_sent_as_one():
+    """kola hands a datetime column's -0Wz as int64's smallest but one, unshifted from q's
+    epoch, which was sent as the finite 1677-09-21T00:12:43.145224193Z."""
+    from uqf_frontend.routes.common import _rows
+
+    frame = pl.DataFrame({"z": pl.Series([-(2**63 - 1)], dtype=pl.Int64).cast(pl.Datetime("ns"))})
+    assert _rows(frame) == [{"z": "-inf"}]
+
+
 def test_a_zoned_or_coarser_timestamp_column_is_sent_as_utc_nanoseconds():
     from uqf_frontend.routes.common import _rows
 

@@ -4,8 +4,8 @@ written.
 
 Each file holds only the lines it may: tables.q `name:([]...)` plant tables
 and their `nested[...]`/`sorting[...]` lines, catalog.q a description (or a
-hidden reason) for every table the bundle defines and an unbounded reason only
-for its own, process_overrides.csv rows for the bundle's OWN processes. None
+hidden reason, or an unbounded reason) for the tables the bundle defines and
+no other, process_overrides.csv rows for the bundle's OWN processes. None
 of them may define, describe or set what the tree already does; a line of
 only `/` or `\\` is refused, since it would open a q block comment in the
 tree file, and so is a line holding a second statement, which no check reads.
@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from uqs.model.q_source import strip_q_comments
+from uqs.model.qnames import reserved_reason
 from uqs.paths import UqsError
 from uqs.stack.bundle_blocks import BundleError
 from uqs.stack.carriable import refuse_override_on_disk
@@ -45,6 +46,8 @@ _HIDDEN = re.compile(r"^\.qcat\.hidden\[`([a-z_][a-z0-9_]*)\]:")
 #: A bundle cannot add querypolicy.csv rows, so a reason its table is browsable
 #: unbounded is how it meets the catalog's policy-or-reason rule (#889).
 _UNBOUNDED = re.compile(r"^\.qcat\.unbounded\[`([a-z_][a-z0-9_]*)\]:")
+#: A bundle block's marker line, which only stack/bundle_blocks.py writes.
+_MARKER = re.compile(r"^/ (?:BEGIN|END) bundle\b")
 #: The one thing an indented catalog.q line may hold: the quoted text of the
 #: entry above it, as `.qcat.describe[`t]:` then `    "text";` on the next line.
 _CONTINUED = re.compile(r'[ \t]+"(?:[^"\\]|\\.)*";?[ \t]*')
@@ -59,6 +62,9 @@ def _refuse_block_comment(line: str, where: str) -> None:
     # everything after it - in the tree file, not just the bundle's block.
     if line.strip() in ("/", "\\"):
         raise BundleError(f"{where}: a line of only {line.strip()!r} opens a q block comment")
+    # Copied verbatim, it would be a second marker of that bundle's block in the tree file.
+    if _MARKER.match(line):
+        raise BundleError(f"{where}: a bundle block marker line - only the installer writes one")
 
 
 def _refuse_second_statement(line: str, where: str) -> None:
@@ -73,7 +79,8 @@ def _refuse_second_statement(line: str, where: str) -> None:
 
 def table_lines(bundle: Bundle, known: set[str]) -> tuple[list[str], list[str]]:
     """tables.q's lines and the tables it defines. `known` is every table
-    the tree already defines outside this bundle's block."""
+    the tree already defines outside this bundle's block, and every other
+    .qetl.plant name (a table there would replace it)."""
     path = bundle.addition(TABLES)
     lines, tables = _lines(path), []
     for n, line in enumerate(lines, 1):
@@ -83,6 +90,8 @@ def table_lines(bundle: Bundle, known: set[str]) -> tuple[list[str], list[str]]:
             continue
         _refuse_second_statement(line, where)
         if m := _TABLE.match(line):
+            if why := reserved_reason(m.group(1)):
+                raise BundleError(f"{where}: table {m.group(1)} is {why}")
             if m.group(1) in known:
                 raise BundleError(f"{where}: table {m.group(1)} is already defined in the tree")
             if m.group(1) in tables:
@@ -108,8 +117,8 @@ def _qualified(line: str) -> str:  # a tables.q line as the tree holds it
 
 def catalog_lines(bundle: Bundle, tables: list[str], described: set[str]) -> list[str]:
     """catalog.q's lines, every bundle table described (or hidden, with a
-    reason) exactly once and nothing the tree already describes described
-    again. An unbounded reason may name only a table this bundle defines."""
+    reason) exactly once, and nothing but a table this bundle defines
+    described, hidden or given an unbounded reason."""
     lines, seen = _lines(bundle.addition(CATALOG)), []
     for n, line in enumerate(lines, 1):
         where = f"{bundle.name}/{CATALOG}:{n}"
@@ -142,9 +151,12 @@ def catalog_lines(bundle: Bundle, tables: list[str], described: set[str]) -> lis
             )
         if m.group(1) in described or m.group(1) in seen:
             raise BundleError(f"{where}: {m.group(1)} is already described")
-        if _HIDDEN.match(line) and m.group(1) not in tables:
+        if m.group(1) not in tables:
+            # Another bundle's table: two bundles describing one table pass each
+            # alone and refuse each other part-way through `runtime prepare`.
+            kind = ".qcat.hidden" if _HIDDEN.match(line) else ".qcat.describe"
             raise BundleError(
-                f"{where}: .qcat.hidden for {m.group(1)}, which this bundle does not define"
+                f"{where}: {kind} for {m.group(1)}, which this bundle does not define"
             )
         seen.append(m.group(1))
     if missing := [t for t in tables if t not in seen]:

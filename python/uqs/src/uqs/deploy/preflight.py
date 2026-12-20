@@ -176,7 +176,8 @@ disk() {
 }
 disk dest "$dest"
 disk data "$data"
-if [ -L "$current" ]; then echo "current=$(basename "$(readlink "$current")")"; fi
+if [ -L "$current" ]; then echo "current=$(basename "$(readlink "$current")")";
+elif [ -e "$current" ]; then echo "current_not_link=yes"; fi
 # A release already there: what its report says of the push that left it (DEPLOY4-12),
 # read from the top-level keys json.dumps(indent=2) writes two spaces in.
 if [ -n "$release_dir" ] && [ -e "$release_dir" ]; then

@@ -256,6 +256,20 @@ def test_a_relative_hdb_root_finds_its_partitions(q, hdb, tmp_path):
     assert "parts=0" not in out and "parts=" in out, out
 
 
+def test_a_progress_interval_past_q_s_last_instant_is_never_due(q, tmp_path):
+    """`--progress-every 100000d` set the next report at .z.p plus 8.64e18 ns, which wrapped
+    to 1716: a PROGRESS line after every step instead of never."""
+    script = tmp_path / "after.q"
+    script.write_text(
+        'system "l scripts/hdb/replay_hdb.q";\n'
+        '-1 "far=",string .qrph.after 8640000000f;\n'
+        '-1 "near=",string .z.p<.qrph.after 60f;\n'
+        "exit 0\n"
+    )
+    out = run_q(q[1], script, dict(os.environ))
+    assert "far=0W" in out and "near=1\n" in out, out
+
+
 def test_a_replay_reproduces_every_row_in_event_order_across_two_tables(q, hdb, target, tmp_path):
     res = engine.apply(_paths(tmp_path), req_for(hdb, target, max_rows=5))
     assert res["state"] == "completed" and res["drops"] == {}

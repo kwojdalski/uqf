@@ -184,7 +184,9 @@
     if[0=count normalised; :0Np];
     parsed:"P"$normalised;
     if[not .qetl.coerce.clock_in_range normalised; :0Np];
-    parsed - last zoned}
+    / PeachQ's "P"$ reads q's whole range: an offset past either end would wrap to the other, and the last instant reads as 0Wp
+    p:"j"$parsed; o:"j"$last zoned;
+    $[$[o>0; p>o-0W; o<0; p<0W+o; not 0W=abs p]; parsed - last zoned; 0Np]}
 
 / A date's text as q's YYYY.MM.DD: a four-digit year, then a one- or two-digit
 / month and day, all split by the same "-" or ".".

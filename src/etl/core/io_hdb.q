@@ -87,13 +87,15 @@
 / script (scripts/hdb/*.q) loads this file without worker_config.q: there the environment variable, the top
 / layer, is read directly.
 / @return a timespan
-/ @throws error when the setting is not a whole number of seconds, 1 or more
+/ @throws error when the setting is not a whole number of seconds, 1 to 31536000
 / @eg .qetl.io.lock_wait[]  ->  0D00:10:00.000000000
 .qetl.io.lock_wait:{[]
     v:$[`raw in key `.qetl.cfg; .qetl.cfg.raw `hdb_lock_wait_seconds; getenv `UQF_HDB_LOCK_WAIT_SECONDS];
     if[0=count v; :.qetl.io.hdb_lock_wait];
     n:$[(0<count v) and (19>count v) and all v in .Q.n; "J"$v; 0Nj];
     if[(null n) or n<1; '"hdb_lock_wait_seconds must be a whole number of seconds, 1 or more, got ",v];
+    / .qetl.settings.rules' bound: past it, .z.p+wait wraps to the 1700s and the lock times out at once.
+    if[n>31536000; '"hdb_lock_wait_seconds is at most 31536000 (a year), got ",v];
     `timespan$1000000000*n}
 
 / The lock every writer to one HDB root holds (#1083), beside the root as

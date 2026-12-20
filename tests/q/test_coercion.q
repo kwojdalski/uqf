@@ -304,3 +304,8 @@
     .qunit.assertEquals[.qetl.coerce.to_side[`demo;("buy";"sell")];1 -1j;"a column ODBC hands back as strings"];
     .qunit.assertEquals[.qetl.coerce.to_side[`demo;`symbol$()];`long$();"an empty column is an empty long column"];
     .qunit.assertThrows[.qetl.coerce.to_side[`demo];`buy`hold`;"demo: side must be buy or sell, not hold, ";"a spelling of the source's own, and a null"]};
+
+.qt.qetl.coerce.test_an_instant_an_offset_moves_past_q_s_range_is_null_not_wrapped:{[t]
+    / PeachQ's "P"$ reads the whole range, so the offset wrapped the instant to the other end; KDB-X's reads these as null
+    .qunit.assertEquals[.qetl.coerce.to_timestamp each ("2292-04-10T20:00:00-05:00";"1707-09-22T03:00:00+05:00";"2292-04-10T23:47:16.854775807Z");3#0Np;"outside q's timestamps, never the other end"];
+    .qunit.assertEquals[.qetl.coerce.to_timestamp "2026-09-15T09:30:00-05:00";2026.09.15D14:30;"an ordinary offset still applies"]};

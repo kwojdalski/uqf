@@ -253,10 +253,15 @@
     -2 "replay_hdb: the tickerplant refused ",string[count rws]," ",string[tn]," rows: ",last o;
     1b}
 
+/ The instant `every` seconds from now, 0Wp when that is past q's last instant (it would wrap to the 1700s and be due at once).
+/ @param every seconds, a float
+/ @return a timestamp
+.qrph.after:{[every] $[(1e9*every)>=`float$0Wp-.z.p; 0Wp; .z.p+`long$1e9*every]}
+
 / A progress line, and the time of the next.
 .qrph.progress:{[c;at]
     .qrph.say["PROGRESS";`event_time`rows`drops`max_lag_ms!(.qrph.stamp at;.qrph.rows;.qrph.drops;.qrph.maxlag%1000000)];
-    .qrph.nextprogress:.z.p+(`long$1e9*c`every);}
+    .qrph.nextprogress:.qrph.after c`every;}
 
 / The earliest event of the partitions this run still has to play after d, from the run's lower cut (0Wp when none).
 / Read once per partition, and only when a stop asks for it.
@@ -335,7 +340,7 @@
     .qrph.reset[];
     ds:.qrph.reach[c`first;c`last];
     .qrph.ds:ds;
-    .qrph.nextprogress:$[0<c`every; .z.p+(`long$1e9*c`every); 0Wp];
+    .qrph.nextprogress:$[0<c`every; .qrph.after c`every; 0Wp];
     t0:.z.p;
     nd:count ds;
     i:0;

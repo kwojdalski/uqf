@@ -338,6 +338,14 @@ def test_no_env_file_and_no_kafka_still_write_a_deploy_env(release):
     assert lines[0].startswith("#") and lines[1:] == ["export UV_OFFLINE=1"]
 
 
+def test_a_frontend_release_s_deploy_env_names_it_as_the_frontend_s_stack(release):
+    """Without UQF_FRONTEND_STACK_ROOT the app found no web/dist: /ui was never mounted."""
+    _manifest(release, frontend={"package": "uqf-frontend"})
+    assert _install(release) == 0
+    lines = (release / installer.ENV_FILE).read_text().splitlines()
+    assert f"export UQF_FRONTEND_STACK_ROOT={release.resolve()}" in lines
+
+
 def test_deploy_env_names_the_manifest_runtime_as_a_push_does(release, tmp_path):
     """#3353: an installed crypto release ran as the default runtime under
     `uqs --target`, its deploy.env naming no UQS_RUNTIME although a push's does.

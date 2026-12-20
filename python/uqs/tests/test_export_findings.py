@@ -83,3 +83,11 @@ def test_an_unwritable_directory_or_a_dangling_link_is_refused_up_front(tmp_path
     (tmp_path / "dangling.csv").symlink_to(tmp_path / "nowhere.csv")
     with pytest.raises(UqsUsageError, match="link to nothing"):
         table_export.check_path(tmp_path / "dangling.csv")
+
+
+@needs_q
+def test_a_datetime_column_s_negative_infinity_is_one(tmp_path):
+    """kola hands -0Wz as int64's smallest but one, unshifted: it read as 1677-09-21."""
+    frame = _through_kola(tmp_path, qjson.carried("([] z:(2026.01.01T12:00:00.123;-0Wz;0Wz;0Nz))"))
+    rows = json_out.plain(json_out.Verbatim(frame))
+    assert [r["z"] for r in rows][1:] == ["-inf", "inf", None]
