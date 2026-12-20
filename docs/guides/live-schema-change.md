@@ -17,21 +17,24 @@ uqs table apply --table quote --experimental            # the plan: nothing chan
 uqs table apply --table quote --experimental --apply    # asks, then does it (--yes answers)
 ```
 
-The plant must have been started with `UQF_EXPERIMENTAL_LIVE_SCHEMA=1` in its
-environment (see [the environment reference](../reference/environment.md)).
-Without it the plant does not define the change function at all, so nothing -
-the CLI, the MCP server, a stray IPC call - can make a change.
+Export `UQF_EXPERIMENTAL_LIVE_SCHEMA=1` where you run `uqs start` (see [the
+environment reference](../reference/environment.md)): it makes the stack load
+the live-schema files (stp1, sctp1, rdb1, wdb1 and tpreplay1) and the plant
+define the change function. Without it nothing loads them, every process loads
+exactly what it loaded before this feature, and nothing - the CLI, the MCP
+server, a stray IPC call - can make a change. A process restarted by hand in a
+shell without the variable starts without them.
 
 ## Who may call it
 
-The plant's change function accepts only `admin` and the logins in
-`UQF_LIVE_SCHEMA_USERS`, and never a subscriber's handle. But every uqf job and
-publisher also logs in to stp1 as the shared `admin`, so with the defaults any
-of them passes that check. To make the apply the only caller, give the CLI a
-login of its own: list it in `UQF_LIVE_SCHEMA_USERS` on the plant (and in stp1's
-password file) and export `UQF_LIVE_SCHEMA_CREDENTIAL=user:password` where you
-run `uqs table apply`. The CLI then logs in to stp1 as that user; the plant must
-also stop allowing `admin` for this to close the gap.
+The plant's change function never accepts a subscriber's handle or the blank
+login. Of the rest: with `UQF_LIVE_SCHEMA_USERS` unset only `admin`; with it
+set, exactly the logins it lists (`admin` is not implied). Every uqf job and
+publisher also logs in to stp1 as the shared `admin`, so with the default any of
+them passes that check. To make the apply the only caller, give the CLI a login
+of its own: list only that login in `UQF_LIVE_SCHEMA_USERS` on the plant (and in
+stp1's password file) and export `UQF_LIVE_SCHEMA_CREDENTIAL=user:password`
+where you run `uqs table apply`; the CLI then logs in to stp1 as that user.
 
 ## What the plan shows
 
@@ -55,22 +58,23 @@ subscriber of the table.
 
 Each refusal says what to do instead, which is always: restart the stack.
 
-  | Refused                                                                         | Why                                                                 |
-  | ---                                                                             | ---                                                                 |
-  | no `--experimental`                                                             | it is experimental                                                  |
-  | the plant started without the switch                                            | the change function does not exist there                            |
-  | `--target`                                                                      | a deployed release gets a new `plant_tables.q` only with a release  |
-  | an attachment that has not opted in, or one without the capability              | an attached stack's plant is not ours to change (#3674, below)      |
-  | an attachment's HDB with no coordinator, unless `--override` says so            | its own writers do not honor uqf's HDB write lock (#3674, below)    |
-  | a plant that does not answer                                                    | down or frozen is not "started without the switch"; look at it      |
-  | a column renamed, retyped, dropped, reordered or inserted                       | only appended columns can be added live                             |
-  | a keyed table                                                                   | a key column cannot be added; value columns later (#3672)           |
-  | tables with row numbers or declared conditions (`market_data`, ...)             | their columns must stay last                                        |
-  | a new column with a sort role in `plant_tables.q`                               | the running wdb and rdb keep the sort rules they started with       |
-  | `kafka_message`, `kafka_dead_letter`                                            | the envelope is shared by every topic                               |
-  | the plant's day rolls within the window (900 s, `UQF_LIVE_SCHEMA_EOD_WINDOW_S`) | the HDB fill races the end of day                                   |
-  | more than 1e8 rows, or over a quarter of a process's free memory                | adding a column allocates it in one step                            |
-  | a subscriber that filters the table                                             | it would see a wider table than it asked for                        |
+  | Refused                                                                         | Why                                                                         |
+  | ---                                                                             | ---                                                                         |
+  | no `--experimental`                                                             | it is experimental                                                          |
+  | the plant started without the switch                                            | the change function does not exist there                                    |
+  | `--target`                                                                      | a deployed release gets a new `plant_tables.q` only with a release          |
+  | an attachment that has not opted in, or one without the capability              | an attached stack's plant is not ours to change (#3674, below)              |
+  | an attachment's HDB with no coordinator, unless `--override` says so            | its own writers do not honor uqf's HDB write lock (#3674, below)            |
+  | a plant that does not answer                                                    | down or frozen is not "started without the switch"; look at it              |
+  | a column renamed, retyped, dropped, reordered or inserted                       | only appended columns can be added live                                     |
+  | a keyed table                                                                   | a key column cannot be added; value columns later (#3672)                   |
+  | tables with row numbers or declared conditions (`market_data`, ...)             | their columns must stay last                                                |
+  | a new column with a sort role in `plant_tables.q`                               | the running wdb and rdb keep the sort rules they started with               |
+  | `kafka_message`, `kafka_dead_letter`                                            | the envelope is shared by every topic                                       |
+  | the plant's day rolls within the window (900 s, `UQF_LIVE_SCHEMA_EOD_WINDOW_S`) | the HDB fill races the end of day                                           |
+  | more than 1e8 rows, or over a quarter of a process's free memory                | adding a column allocates it in one step                                    |
+  | a plant that batches in `memorybatch` mode                                      | it publishes rows it has not logged yet, so the marker could not be ordered |
+  | a subscriber that filters the table                                             | it would see a wider table than it asked for                                |
 
 ## Attachments (#3674)
 
@@ -83,9 +87,10 @@ changed when it is given.
 - **A local apply ignores attachments**: without `--attachment` the command
   changes this machine's own stack however many attachments are configured.
 - **The attached plant must authorize the attachment's login**: its change
-  function accepts only `admin` and the logins in `UQF_LIVE_SCHEMA_USERS` on
-  *their* plant (and never a subscriber's handle). If the attachment's user is
-  not one of them the plant refuses the call and the apply reports it.
+  function accepts only the logins `UQF_LIVE_SCHEMA_USERS` lists on *their*
+  plant (`admin` when it is unset, and never a subscriber's handle). If the
+  attachment's user is not one of them the plant refuses the call and the apply
+  reports it.
 - **The columns are given on the command line**: `--column NAME:TYPE`, one per
   new column, a simple q type letter (`venue:s`). The attached stack has no
   `plant_tables.q` here, so the declared shape is the attached plant's live
@@ -158,11 +163,15 @@ answered; a plain one is sent nothing and not awaited.
 - **A subscriber that takes the notice** (rdb1, wdb1, sctp1, jobs, tap1) widens
   its own table with typed nulls. One that missed the notice widens from the
   first wider batch it receives.
+- **A subscriber whose notice failed** (it answered FAILED) is treated as plain
+  from then on, and sent the old shape.
 - **A plain subscriber** (anything without our overlay, and every outside
-  subscriber of sctp1) keeps receiving the **old shape**: never wrong columns.
-  If it restarts mid-day and replays the log it reads past the `uqf_schema`
-  marker (the stack's `default.q` makes it a no-op) and then stops on the first
-  row wider than its table, until it is restarted with the new code.
+  subscriber of sctp1) keeps receiving the **old shape** for as long as its
+  connection lives, across the day roll too: never wrong columns. A process that
+  subscribes after the change is given the wider table. If it restarts mid-day
+  and replays the log it reads past the `uqf_schema` marker (the stack's
+  `default.q` makes it a no-op) and then stops on the first row wider than its
+  table, until it is restarted with the new code.
 - **A publisher still sending the old shape** (a job not restarted, a decoder,
   an external recorder) is padded by the plant with typed nulls, and counted;
   any other width is refused as before. Restart the publishers when convenient.
@@ -195,8 +204,8 @@ directory.
 ## Known risks
 
 - A WDB that restarts after the change replays a log that starts in the old
-  shape: handled, but it is the least-tested path. Do not apply close to an end
-  of day.
+  shape: it pads and applies the marker (tested on a real wdb, across the day
+  roll too). Even so, do not apply close to an end of day.
 - A plain subscriber that replays after the change (above).
 - Adding a column to a very large table pauses the holding process while the
   column is allocated.
