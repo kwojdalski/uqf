@@ -592,17 +592,17 @@
 / @eg .qetl.job.bounded.state.durable_lines["/tmp/durable_lines_eg";enlist "{}"]
 .qetl.job.bounded.state.durable_lines:{[path;lines] .qetl.job.bounded.state.durable_replace[path;{[lines;tmp] (hsym `$tmp) 0: lines}[lines]]}
 
-/ Private: durable_set's protocol, whatever the format: write through
-/ `write[tmp]`, keep the current file as `<path>.bak`, rename the new one in.
+/ Private: durable_set's protocol, whatever the format: write through `write[tmp]`, sync it, keep the current file
+/ as `<path>.bak`, rename the new one in, sync the directory: unsynced, a power loss can land the rename before the
+/ data. sync(1) fsyncs just the paths given (GNU); macOS flushes all. One shell, as each `system` forks (#2729);
+/ each path one shell word, as unquoted a space split them and left only the .tmp written (#2324).
 / @private
 .qetl.job.bounded.state.durable_replace:{[path;write]
-    tmp:path,".tmp";
-    write tmp;
-    / One shell, as each `system` forks (#2729); each path one shell word, as
-    / unquoted a space split them and left only the .tmp written (#2324).
+    write tmp:path,".tmp";
     w:.qetl.job.bounded.state.shell_word;
     bak:$[()~key hsym `$path; ""; "ln -f ",w[path]," ",w[path,".bak"]," && "];
-    system bak,"mv -f ",w[tmp]," ",w path;
+    dir:$[not "/" in path; enlist "."; 0=i:last where path="/"; enlist "/"; i#path];
+    system "sync ",w[tmp]," && ",bak,"mv -f ",w[tmp]," ",w[path]," && sync ",w dir;
     path}
 
 / Delete a durably written file AND its previous generation: removing only

@@ -394,6 +394,15 @@
     .qunit.assertEquals[.qetl.job.bounded.state.durable_get p;v;"types, the 0Wp sentinel and guids survive"];
     .qunit.assertTrue[()~key hsym `$p,".tmp";"no temporary file is left behind"]};
 
+/ durable_replace syncs the new file and its directory: a bare name's directory is "." (a char
+/ atom there was refused by shell_word).
+.qt.qetl.job.bounded.state.test_durable_set_syncs_a_bare_name:{[t]
+    p:"dur_synced_bare";
+    .qetl.job.bounded.state.durable_set[p;([] a:enlist 1)];
+    r:.qetl.job.bounded.state.durable_get_exact["t";p];
+    .qetl.job.bounded.state.durable_remove p;
+    .qunit.assertEquals[r;([] a:enlist 1);"the synced write reads back"]}
+
 .qt.qetl.job.bounded.state.test_durable_set_keeps_the_previous_generation:{[t]
     p:.qt.qetl.job.bounded.state.durable_path["dur_generations"];
     system"rm -f ",p," ",p,".bak";
