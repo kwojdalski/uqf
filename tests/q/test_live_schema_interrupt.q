@@ -298,3 +298,80 @@
 .qt.qtorq.live_interrupt.test_sctp1_logging_none:{[t]
     r:.qt.qtorq.live_interrupt.check_sctp"none";
     .qunit.assertEquals[count r 1;0;"sctp1 keeps no log: a restarted rdb behind it has nothing to replay (as without a change)"]};
+
+/ --- randomized: a random run of old- and new-shape publishes on two tables, one change at a random point ----------------------------------
+
+/ Publish one symbol to demo_other (a table the change does not touch); acknowledged ones are remembered.
+.qt.qtorq.live_interrupt.pub_other:{[sy]
+    ok:1b~.qt.qtorq.live_interrupt.ask[`stp1;(.qtorq.accept_fn;`demo_other;enlist enlist sy)];
+    if[ok; `.qt.qtorq.live_interrupt.w set @[.qt.qtorq.live_interrupt.w;`other;,[;sy]]];
+    ok}
+
+/ What each table should hold after a run with seed `seed`, as the live rdb holds it and as one restarted from the log does.
+.qt.qtorq.live_interrupt.random_run:{[seed]
+    system"S ",string seed;
+    .qt.qtorq.live_interrupt.world[0b;{[u]
+        `.qt.qtorq.live_interrupt.w set @[.qt.qtorq.live_interrupt.w;`other;`symbol$()];
+        system"sleep 3";
+        k:3+first 1?10; changed:0b; i:0;
+        while[i<20;
+            if[(i=k) and not changed; .qt.qtorq.live_interrupt.change[`;`]; changed:1b];
+            sy:`$"s",string i;
+            $[0.7>first 1?1f;
+                .qt.qtorq.live_interrupt.pub[enlist sy;enlist `float$i;$[changed and 0.5>first 1?1f;`v;`]];
+                .qt.qtorq.live_interrupt.pub_other sy];
+            if[0.3>first 1?1f; system"sleep 0.3"];
+            i+:1];
+        wantE:.qt.qtorq.live_interrupt.expected[];
+        wantO:asc .qt.qtorq.live_interrupt.w`other;
+        .qt.qtorq.live_interrupt.await[`rdb1;"count demo_events";count wantE;30];
+        .qt.qtorq.live_interrupt.await[`rdb1;"count demo_other";count wantO;30];
+        liveE:.qt.qtorq.live_interrupt.held`rdb1;
+        liveO:asc .qt.qtorq.live_interrupt.ask[`rdb1;"exec sym from demo_other"];
+        .qt.qtorq.live_interrupt.kill`rdb1;
+        .qt.qtorq.live_interrupt.start`rdb1;
+        .qt.qtorq.live_interrupt.await[`rdb1;"count demo_events";count wantE;30];
+        .qt.qtorq.live_interrupt.await[`rdb1;"count demo_other";count wantO;30];
+        (wantE;liveE;.qt.qtorq.live_interrupt.held`rdb1;wantO;liveO;asc .qt.qtorq.live_interrupt.ask[`rdb1;"exec sym from demo_other"])}]}
+
+.qt.qtorq.live_interrupt.check_random:{[seed]
+    r:.qt.qtorq.live_interrupt.random_run seed;
+    .qunit.assertEquals[r 1;r 0;"seed ",(string seed),": the live rdb holds the acknowledged demo_events rows"];
+    .qunit.assertEquals[r 2;r 0;"seed ",(string seed),": and a restarted one replays the same demo_events rows"];
+    .qunit.assertEquals[r 4;r 3;"seed ",(string seed),": the untouched table is unchanged live"];
+    .qunit.assertEquals[r 5;r 3;"seed ",(string seed),": and after a restart"]};
+
+.qt.qtorq.live_interrupt.test_random_publishes_and_one_change_seed_7:{[t] .qt.qtorq.live_interrupt.check_random 7};
+.qt.qtorq.live_interrupt.test_random_publishes_and_one_change_seed_21:{[t] .qt.qtorq.live_interrupt.check_random 21};
+.qt.qtorq.live_interrupt.test_random_publishes_and_one_change_seed_99:{[t] .qt.qtorq.live_interrupt.check_random 99};
+
+/ --- sctp1 killed at a step of the change, with an rdb behind it (loggingmode parent: the plant's own logs are replayed through it) --------
+
+.qt.qtorq.live_interrupt.sctp_kill_at:{[pt]
+    `.qt.qtorq.live_interrupt.sctpx set "-.sctp.loggingmode parent";
+    `.qt.qtorq.live_interrupt.rdbx set "-.rdb.tickerplanttypes segmentedchainedtickerplant";
+    r:.qt.qtorq.live_interrupt.world[1b;{[pt;u]
+        system"sleep 3";
+        .qt.qtorq.live_interrupt.pub[`a`b;1 2f;`];
+        system"sleep 3";
+        .qt.qtorq.live_interrupt.change[`sctp1;pt];
+        system"sleep 1";
+        .qt.qtorq.live_interrupt.start`sctp1;
+        .qt.qtorq.live_interrupt.kill`rdb1;
+        .qt.qtorq.live_interrupt.start`rdb1;
+        system"sleep 3";
+        .qt.qtorq.live_interrupt.pub[`g`h;7 8f;`v];
+        want:.qt.qtorq.live_interrupt.expected[];
+        .qt.qtorq.live_interrupt.await[`rdb1;"count demo_events";count want;40];
+        (.qt.qtorq.live_interrupt.held`rdb1;want;.qt.qtorq.live_interrupt.ask[`rdb1;"cols demo_events"])}[pt]];
+    `.qt.qtorq.live_interrupt.sctpx set "";
+    `.qt.qtorq.live_interrupt.rdbx set "";
+    r}
+
+.qt.qtorq.live_interrupt.check_sctp_kill:{[pt]
+    r:.qt.qtorq.live_interrupt.sctp_kill_at pt;
+    .qunit.assertEquals[r 2;`time`sym`px`venue;"the rdb behind a restarted sctp1 has the new shape after a kill at ",string pt];
+    .qunit.assertEquals[r 0;r 1;"and every acknowledged row once"]};
+
+.qt.qtorq.live_interrupt.test_sctp1_killed_before_the_marker:{[t] .qt.qtorq.live_interrupt.check_sctp_kill`before_marker};
+.qt.qtorq.live_interrupt.test_sctp1_killed_right_after_its_notice:{[t] .qt.qtorq.live_interrupt.check_sctp_kill`after_notice};
