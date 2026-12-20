@@ -214,6 +214,15 @@ def test_arguments_reach_the_release_intact_with_its_deploy_env(server):
     ]
 
 
+def test_a_login_profile_s_banner_never_reaches_stdout(server, monkeypatch, tmp_path):
+    """cliout#3: what `bash -l` sources printed ahead of a forwarded --json document."""
+    (tmp_path / ".bash_profile").write_text('echo "Last login: banner"\n')
+    monkeypatch.setenv("HOME", str(tmp_path))
+    done = _run("uat", ["summary"])
+    assert done.stdout.splitlines() == ["release=r7 cwd=r7", "[summary]"]
+    assert "Last login: banner" in done.stderr
+
+
 def test_the_remote_exit_code_is_passed_through(server, monkeypatch):
     monkeypatch.setenv("FAKE_EXIT", "3")
     r = control.remote_for("uat", Path("."))

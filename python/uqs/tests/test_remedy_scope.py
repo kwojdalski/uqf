@@ -111,7 +111,7 @@ def test_a_target_s_uqs_is_told_it_was_reached_through_the_target(monkeypatch):
     """ERRMSG3-3: the server's remedies stream through verbatim, so its uqs must
     know to name `--target`; `target shell`'s UQS_TARGET is typed on the server."""
     r = control.Remote("uat", "uat-host", "/srv/uqf")
-    script = shlex.split(control.remote_command(r, ["stop", "nosuch1"]))[-1]
+    script = shlex.split(control.remote_command(r, ["stop", "nosuch1"]))[2]
     assert f"export {remedy.VIA_TARGET_ENV}=uat;" in script
     monkeypatch.setenv(remedy.VIA_TARGET_ENV, "uat")
     said = str(procs.unknown_processes("nosuch1"))
