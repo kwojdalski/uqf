@@ -221,6 +221,21 @@
     .qunit.assertEquals[type .qt.qetl.io.part[root;2026.01.02;`iodeals]`notional;9h;"and the rows already there keep their type"];
     .qunit.assertTrue[()~key hsym `$.qetl.io.part_path[root;2026.01.01;`iodeals];"the batch's other date is not written either"]};
 
+/ PeachQ's splayed set stored a nested symbol-list column plain, where .Q.en enumerated the later batches: every
+/ second write to the date threw 'nyi, and a keyed upsert was refused as differing in type.
+.qt.qetl.io.test_a_nested_symbol_list_column_takes_a_second_batch_and_a_keyed_upsert:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`deal_time];
+    b1:([] deal_time:2026.01.02D10:00 2026.01.02D09:00; sym:`b`a; route:(`u`v;enlist `w));
+    b2:([] deal_time:2026.01.02D11:00 2026.01.02D08:00; sym:`a`d; route:(enlist `x;`y`z));
+    .qetl.io.write[m;`ionested;b1];
+    .qetl.io.write[m;`ionested;b2];
+    .qetl.io.finish m;
+    .qunit.assertEquals[count .qt.qetl.io.part[root;2026.01.02;`ionested];4;"the second batch is appended"];
+    .qetl.io.write_keyed[m;`ionested;b2;`on_conflict`row_key!(`upsert;`sym`deal_time)];
+    p:.qt.qetl.io.part[root;2026.01.02;`ionested];
+    .qunit.assertEquals[(count p;asc `$string raze p`route);(4;`u`v`w`x`y`z);"a keyed upsert of the same rows replaces them, and the routes read back"]};
+
 / #3432 COREB3-12: the keyed path ran .Q.en before it refused, so every refused
 / keyed batch - another column type, a `fail clash - left its new symbols in the
 / HDB's sym file for good. The append path checks first (#2329); so does this.
@@ -387,6 +402,16 @@
         .qetl.io.finish m;
         (before;.qetl.io.is_finished[root;2026.01.02;`iodeals])}[root;m]];
     .qunit.assertEquals[r;01b;"unsorted by the declared time until finished, then finished - not judged by sym"]};
+
+.qt.qetl.io.test_a_partition_finished_by_u_or_s_on_sym_reads_as_finished_where_the_engine_drops_them:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`deal_time];
+    r:{[root;m;rule]
+        .qt.qetl.io.with_rule[`iodeals;rule;{[root;m;u]
+            .qetl.io.write[m;`iodeals;.qt.qetl.io.deals[]];
+            .qetl.io.finish m;
+            .qetl.io.is_finished[root;2026.01.02;`iodeals]}[root;m]]}[root;m] each ((enlist `notional)!enlist `u;(enlist `sym)!enlist `s);
+    .qunit.assertEquals[r;11b;"u# and s# on an enumerated sym column, which PeachQ drops from the file, do not leave it unfinished"]};
 
 / --- recovering what an interrupted run left unfinished ----------------
 
