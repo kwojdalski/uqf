@@ -345,6 +345,8 @@ def env_lines(release: Path, manifest: dict, env_file: str | None) -> list[str]:
             f"export UQF_KFK_HOME={shlex.quote(str(home))}",
             f"export LD_LIBRARY_PATH={shlex.quote(str(home / KAFKA_LIB))}{rest}",
         ]
+    if manifest.get("frontend"):  # where uqf_frontend finds web/dist and the stack it serves
+        lines.append(f"export UQF_FRONTEND_STACK_ROOT={shlex.quote(str(release.resolve()))}")
     if manifest.get("runtime"):  # after the site file: the release names its runtime
         lines.append(f"export UQS_RUNTIME={shlex.quote(manifest['runtime'])}")
     return [*lines, "export UV_OFFLINE=1"]

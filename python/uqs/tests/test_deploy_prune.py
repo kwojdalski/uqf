@@ -107,6 +107,18 @@ def test_the_oldest_beyond_keep_go_and_the_space_they_held_is_counted(dest):
     assert result["removed"] == [R5] and _left(dest) == [R1, R2, R4]
 
 
+def test_a_killed_push_s_staged_archive_is_removed(dest):
+    """An archive a push killed after its upload left in staging/<rid> was removed by
+    nothing: later pushes clean only their own rid, and prune never looked there."""
+    left = dest / "staging" / R5
+    left.mkdir(parents=True)
+    (left / "uqf.tar.gz").write_bytes(b"x" * 10)
+    _prune(dest, 2, dry_run=True)
+    assert left.exists(), "a dry run removes nothing"
+    _prune(dest, 2)
+    assert list((dest / "staging").iterdir()) == []
+
+
 def test_a_dry_run_lists_the_removals_and_removes_nothing(dest):
     before = _left(dest)
     _, result, remote = _prune(dest, 0, dry_run=True)

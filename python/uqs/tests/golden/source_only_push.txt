@@ -184,7 +184,7 @@ if [ -e /opt/uqf/releases/20261007T000000Z-0123456789ab ]; then echo release_exi
 =====
 [transfer]
 set -euo pipefail
-mkdir -p /opt/uqf/staging/20261007T000000Z-0123456789ab /opt/uqf/releases
+rm -rf /opt/uqf/staging/20261007T000000Z-0123456789ab && mkdir -p /opt/uqf/staging/20261007T000000Z-0123456789ab /opt/uqf/releases
 
 =====
 [transfer]
