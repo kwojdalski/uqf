@@ -225,3 +225,20 @@
     .qunit.assertEquals[exec (cl_ord_id;final_status) from got;(("CH";"CH";"CG");`open`filled`filled);"CH is open at the roll and filled after it; CG was never open"];
     .qunit.assertEquals[exec time from got where final_status=`open;enlist 2026.10.09D21:00:00.000000000;"an open row is stamped the plant's roll, the first nanosecond of its day"];
     .qunit.assertTrue[all (exec time from got) within (2026.10.09D21:00:00.000000000;2026.10.10D21:00:00.000000000-1);"every row is inside the plant day that began at the roll"]};
+
+/ A correction and a bust after an order ended: live and twin publish the one row it ended with, so order_latency and
+/ parent_rollup count it once, as it ended (review of hunt 1220 orders: an ended row is published once).
+.qt.qpipe.job.hdb_order_lifecycle_backfill.test_a_bust_after_the_end_leaves_live_and_twin_one_row:{[t]
+    t0:2026.10.09D10:00:00;
+    ev:.qt.qpipe.job.hdb_order_lifecycle_backfill.reports (
+        `time`source_time`exec_id`exec_type`ord_status`order_qty`price`cum_qty!(t0;t0;"E0";`new;`new;10f;100f;0f);
+        `time`source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty`avg_px!(t0+0D00:01;t0+0D00:01;"E1";`fill;`filled;10f;100f;10f;100f);
+        `time`source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty`avg_px!(t0+0D00:02;t0+0D00:02;"E2";`trade_correct;`filled;10f;99f;10f;99f);
+        `time`source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty`avg_px!(t0+0D00:03;t0+0D00:03;"E3";`trade_cancel;`new;10f;99f;0f;0f));
+    live:.qt.qpipe.job.hdb_order_lifecycle_backfill.live[0#ev;ev];
+    twin:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[ev;0#ev];
+    .qunit.assertEquals[.qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows twin;.qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows live;"live and twin agree"];
+    .qunit.assertEquals[(count live;first live`avg_px);(1;100f);"one row, as the order ended"];
+    lat:.qpipe.transform.order_latency.orders update bar_start:t0 from live;
+    .qunit.assertEquals[exec sum n_valid+n_missing+n_negative from lat where metric=`ack_to_first_fill;1;"order_latency counts it once"];
+    .qunit.assertEquals[(first .qf.exec.parent_rollup live)`n_filled`filled_qty;(1;10f);"parent_rollup as it ended"]};

@@ -13,14 +13,16 @@
 /   pending_new     creates the order (working)
 /   new             acknowledges it; creates the order if nothing came before it
 /   partial_fill, fill, trade   add a fill; fill, an OrdStatus of filled, or fills reaching the order's quantity end it -
-/                   the last, because FIX's OrdStatus precedence reports a completing fill as pending_cancel or pending_replace
+/                   the last, because FIX's OrdStatus precedence reports a completing fill as pending_cancel; never while
+/                   the report says pending_replace, as the replace may raise the quantity the fills are measured against
 /   replaced, restated   the quantity and limit are the report's, and a replace's new ClOrdID joins the chain; one that cuts
 /                   the quantity to what has filled (or says filled) ends the order filled
 /   trade_cancel, trade_correct   a bust removes a fill, a correction changes one: the order's filled quantity and
-/                   average price become the report's CumQty and AvgPx, as FIX restates them; a bust of an order that had
-/                   ended filled reopens it, and an ended order a bust or correction changes is published again
-/   done_for_day, stopped, suspended, calculated, pending_replace, order_status   change no state
-/   pending_cancel  working, waiting for the venue
+/                   average price become the report's CumQty and AvgPx, as FIX restates them. Of a WORKING order only:
+/                   an ended order's row is published once, so a bust or correction after its end is fill_after_terminal
+/   done_for_day, stopped, suspended, calculated, order_status   change no state
+/   pending_cancel  working, waiting for the venue; pending_replace too, without changing its state - both name the
+/                   order in OrigClOrdID (41) and their own request in ClOrdID (11)
 /   canceled, expired, rejected   end it; a reject is an order's own only before its ack
 / .
 / ILLEGAL TRANSITIONS ARE FLAGGED, NEVER FIXED. The machine applies what a report says when applying
@@ -143,9 +145,8 @@
     x:e`exec_type;
     v:`symbol$();
     fix:x in `trade_cancel`trade_correct;
-    / a bust or correction of an ended order's fill still changes what it filled
-    if[((o`status) in .qpipe.transform.order_lifecycle.terminal) and not fix and 0<o`n_fills;
-        :(o;enlist $[x in `partial_fill`fill`trade; `fill_after_terminal; `event_after_terminal])];
+    if[(o`status) in .qpipe.transform.order_lifecycle.terminal;
+        :(o;enlist $[x in `partial_fill`fill`trade`trade_cancel`trade_correct; `fill_after_terminal; `event_after_terminal])];
     if[x in `partial_fill`fill`trade;
         if[(count e`exec_id) and .qpipe.transform.order_lifecycle.holds_id[o`fill_ids;e`exec_id]; :(o;enlist `duplicate_exec_id)];
         if[(null e`last_qty) or (null e`last_px) or (0>=e`last_qty) or (0w=e`last_qty) or (0w=e`last_px) or 0>=e`last_px; :(o;enlist `fill_without_qty)];
@@ -158,12 +159,13 @@
         o[`fill_ids]:.qpipe.transform.order_lifecycle.join_id[o`fill_ids;e`exec_id];
         / an order whose quantity no report has stated cannot be overfilled: there is nothing to exceed
         if[(not null o`order_qty) and n>(o`order_qty)+tol; v,:`overfill];
-        if[(x=`fill) or ((e`ord_status)=`filled) or .qpipe.transform.order_lifecycle.complete o; o:.qpipe.transform.order_lifecycle.ended[o;e;`filled]]];
+        if[(x=`fill) or ((e`ord_status)=`filled) or (.qpipe.transform.order_lifecycle.complete o) and not (e`ord_status)=`pending_replace;
+            o:.qpipe.transform.order_lifecycle.ended[o;e;`filled]]];
     if[fix;
         q:e`cum_qty; p:e`avg_px;
         if[(0=o`n_fills) or (null q) or (null p) or (0>q) or (0w=q) or (0>p) or 0w=p; :(o;enlist `bad_correction)];
         o:o,`filled_qty`avg_px`n_fills!(q;p;(o`n_fills)-x=`trade_cancel);
-        if[((o`status) in `filled`partially_filled) and not .qpipe.transform.order_lifecycle.complete o;
+        if[((o`status)=`partially_filled) and not .qpipe.transform.order_lifecycle.complete o;
             o:o,`status`done_time!($[0<q; `partially_filled; null o`ack_time; `pending_new; `new];0Np)];
         if[(not (o`status) in .qpipe.transform.order_lifecycle.terminal) and .qpipe.transform.order_lifecycle.complete o;
             o:.qpipe.transform.order_lifecycle.ended[o;e;`filled]]];
@@ -235,7 +237,7 @@
     replace:(x=`replaced) and 0<count e`orig_cl_ord_id;
     root:.qpipe.transform.order_lifecycle.w_alias $[replace; .qpipe.transform.order_lifecycle.okey[e`venue;e`orig_cl_ord_id]; k];
     / a cancel request carries its own ClOrdID (11) and the order in OrigClOrdID (41) - #3537 ETL-5
-    if[(null root) and (x in `pending_cancel`canceled) and 0<count e`orig_cl_ord_id; root:.qpipe.transform.order_lifecycle.w_alias .qpipe.transform.order_lifecycle.okey[e`venue;e`orig_cl_ord_id]];
+    if[(null root) and (x in `pending_cancel`pending_replace`canceled) and 0<count e`orig_cl_ord_id; root:.qpipe.transform.order_lifecycle.w_alias .qpipe.transform.order_lifecycle.okey[e`venue;e`orig_cl_ord_id]];
     note:.qpipe.transform.order_lifecycle.note[e];
     if[null root;
         if[replace; :note `bad_replace];
@@ -250,7 +252,6 @@
         :()];
     o:((enlist `okey)!enlist root),.qpipe.transform.order_lifecycle.w_state root;
     was:o`status;
-    o0:o;
     held:.qpipe.transform.order_lifecycle.w_alias k;
     / an id names one order: the map rebuilt from the state's chains cannot say which of two held it
     if[replace and (not null held) and not root=held;
@@ -262,8 +263,7 @@
     / the id joins the map only when the replace was applied, as the map rebuilt from the state's chains has it
     if[replace and .qpipe.transform.order_lifecycle.holds_id[o`chain;e`cl_ord_id]; .qpipe.transform.order_lifecycle.w_alias[k]:root];
     `.qpipe.transform.order_lifecycle.w_state upsert o;
-    / an ended order changes only by a bust or correction, and is then published again: read the latest row
-    if[((o`status) in .qpipe.transform.order_lifecycle.terminal) and not o~o0; .qpipe.transform.order_lifecycle.w_done,:enlist .qpipe.transform.order_lifecycle.row o];
+    if[(not was in .qpipe.transform.order_lifecycle.terminal) and (o`status) in .qpipe.transform.order_lifecycle.terminal; .qpipe.transform.order_lifecycle.w_done,:enlist .qpipe.transform.order_lifecycle.row o];
     }
 
 / A machine row as a published order_lifecycle row.

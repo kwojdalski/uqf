@@ -474,24 +474,40 @@
         `source_time`exec_id`cl_ord_id`orig_cl_ord_id`exec_type`ord_status`order_qty`cum_qty!(t0+2;"E2";"C2";"C1";`replaced;`filled;4f;4f));
     .qunit.assertEquals[(first r`done)`final_status`order_qty`n_replaces;(`filled;4f;1);"the replace to the cum qty ends it filled"]};
 
-.qt.qpipe.job.order_lifecycle.test_a_bust_removes_its_fill_and_reopens_a_filled_order:{[t]
+.qt.qpipe.job.order_lifecycle.test_a_bust_removes_its_fill_from_a_working_order:{[t]
     t0:.qt.qpipe.job.order_lifecycle.t0;
     f:{[t0;n;q;p;c] `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+n;"E",string n;`trade;`partially_filled;q;p;c)};
     r:.qt.qpipe.job.order_lifecycle.machine (
-        `source_time`exec_id`order_qty`price!(t0;"E0";10f;100f); f[t0;1;4f;100f;4f]; f[t0;2;6f;101f;10f];
+        `source_time`exec_id`order_qty`price!(t0;"E0";20f;100f); f[t0;1;4f;100f;4f]; f[t0;2;6f;101f;10f];
         `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty`avg_px!(t0+3;"E3";`trade_cancel;`partially_filled;6f;101f;4f;100f));
     o:first 0!r`state;
     .qunit.assertEquals[(o`status;o`filled_qty;o`avg_px;o`n_fills);(`partially_filled;4f;100f;1);"the bust takes the 6 at 101 back out"];
-    .qunit.assertTrue[null o`done_time;"the order works again"];
-    .qunit.assertEquals[count r`violations;0;"a bust lowering CumQty is no cum_qty_decreased"];
-    .qunit.assertEquals[count r`done;1;"the fill that ended it was published; the bust leaves it working"]};
+    .qunit.assertEquals[count r`violations;0;"a bust lowering CumQty is no cum_qty_decreased"]};
 
-.qt.qpipe.job.order_lifecycle.test_a_correction_of_an_ended_order_publishes_it_again:{[t]
+/ An ended order's row is published once (order_lifecycle's contract): a bust or correction after its end is named, and
+/ changes neither the row nor what order_latency and parent_rollup read (review of hunt 1220 orders #3).
+.qt.qpipe.job.order_lifecycle.test_a_bust_or_correction_after_the_end_is_flagged_and_publishes_nothing:{[t]
     t0:.qt.qpipe.job.order_lifecycle.t0;
     r:.qt.qpipe.job.order_lifecycle.machine (
         `source_time`exec_id`order_qty`price!(t0;"E0";10f;100f);
         `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+1;"E1";`fill;`filled;10f;100f;10f);
         `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty`avg_px!(t0+2;"E2";`trade_correct;`filled;10f;99f;10f;99f);
-        `source_time`exec_id`exec_type`ord_status`last_qty`last_px!(t0+3;"E3";`trade_correct;`filled;10f;99f));
-    .qunit.assertEquals[r[`done]`avg_px;100 99f;"published at 100, then again at the corrected 99"];
-    .qunit.assertEquals[r[`violations]`name;enlist `bad_correction;"a correction with no CumQty or AvgPx is refused, named"]};
+        `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty`avg_px!(t0+3;"E3";`trade_cancel;`new;10f;99f;0f;0f));
+    .qunit.assertEquals[r[`done]`avg_px;enlist 100f;"published once, at its end"];
+    .qunit.assertEquals[r[`violations]`name;2#`fill_after_terminal;"both named"];
+    .qunit.assertEquals[(first 0!r`state)`status`filled_qty;(`filled;10f);"and the order is as it ended"]};
+
+/ A fill during a pending replace that reaches the order's current quantity does not end it: the replace raises it
+/ (FIX 4.4, 39=E). The pending replace names the order in 41 and is no unknown_order (review of hunt 1220 orders #1).
+.qt.qpipe.job.order_lifecycle.test_a_fill_during_a_pending_replace_does_not_end_the_order:{[t]
+    t0:.qt.qpipe.job.order_lifecycle.t0;
+    r:.qt.qpipe.job.order_lifecycle.machine (
+        `source_time`exec_id`order_qty`price!(t0;"E0";10f;100f);
+        `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+1;"E1";`trade;`partially_filled;6f;100f;6f);
+        `source_time`exec_id`cl_ord_id`orig_cl_ord_id`exec_type`ord_status`cum_qty!(t0+2;"E2";"C2";"C1";`pending_replace;`pending_replace;6f);
+        `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+3;"E3";`trade;`pending_replace;4f;100f;10f);
+        `source_time`exec_id`cl_ord_id`orig_cl_ord_id`exec_type`ord_status`order_qty`cum_qty!(t0+4;"E4";"C2";"C1";`replaced;`partially_filled;20f;10f);
+        `source_time`exec_id`cl_ord_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+5;"E5";"C2";`fill;`filled;10f;100f;20f));
+    d:first r`done;
+    .qunit.assertEquals[(count r`done;d`final_status;d`order_qty;d`filled_qty;d`n_fills;d`n_replaces);(1;`filled;20f;20f;3;1);"filled at the raised 20, three fills, one replace"];
+    .qunit.assertEquals[count r`violations;0;"no violation"]};
