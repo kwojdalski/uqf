@@ -10,7 +10,7 @@ is decided here that the plant can decide: the plant answers `check` (keyed, Kaf
 numbers
 that must stay last, declaration order, a type clash); this module adds what only the orchestrator
 can
-see - the switch, `--target`, attachments, the WDB's disk, the memory of the processes that hold
+see - the switch, `--target`, the WDB's disk, the memory of the processes that hold
 the table,
 the plant's day roll - and the order of the work.
 
@@ -172,7 +172,6 @@ def plan(
     *,
     experimental: bool,
     on_target: bool,
-    attachments: list[str],
     wdb_dir: Path | None = None,
     env: dict[str, str] | None = None,
     wdb_saved: Callable[[str], bool] | None = None,
@@ -180,8 +179,7 @@ def plan(
 ) -> Plan:
     """What an apply would do, and every reason it would not. Reads; changes nothing.
 
-    `attachments` are attachments of this machine's stack: refused (this changes this stack, not an
-    attached one - `--attachment NAME` names that). `wdb_saved` asks whether the WDB saved the
+    `wdb_saved` asks whether the WDB saved the
     table today (default: look in `wdb_dir`, this machine's). `require_capable` (an attached
     stack): every subscriber of the table must be registered as taking the notice."""
     env = dict(os.environ if env is None else env)
@@ -197,11 +195,6 @@ def plan(
         p.refusals.append(
             "live schema changes on a target need a release: restart via `uqs deploy "
             "push --restart`"
-        )
-    if attachments:
-        p.refusals.append(
-            f"attachments exist ({', '.join(attachments)}): this changes this machine's own "
-            "stack; to change an attached stack name it with --attachment NAME - restart instead"
         )
     if p.refusals:
         return p

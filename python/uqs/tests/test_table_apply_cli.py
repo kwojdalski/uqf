@@ -97,7 +97,6 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(table_apply, "IpcPlant", FakePlant)
     monkeypatch.setattr(table_apply.plant_metadata_gen, "export", lambda root: FOUND)
     monkeypatch.setattr(table_apply, "_paths", lambda: SimpleNamespace(torqdata=tmp_path))
-    monkeypatch.setattr(table_apply.attach_config, "names", lambda: [])
     monkeypatch.setattr(
         table_apply, "_regenerate", lambda paths: FakePlant.calls.append("regenerate") or True
     )
@@ -159,10 +158,6 @@ def test_the_preview_as_json(world, monkeypatch):
         ),
         (lambda m, w: m.setenv(remedy.VIA_TARGET_ENV, "prod"), "on a target need a release"),
         (
-            lambda m, w: m.setattr(table_apply.attach_config, "names", lambda: ["prod"]),
-            "attachments exist (prod)",
-        ),
-        (
             lambda m, w: m.setattr(
                 FakePlant, "why", "qtorq.schema: quote is keyed - restart the stack instead"
             ),
@@ -196,7 +191,6 @@ def test_the_preview_as_json(world, monkeypatch):
     ids=[
         "switch-off",
         "target",
-        "attachment",
         "plant-refusal",
         "non-append",
         "eod",
@@ -213,6 +207,20 @@ def test_each_refusal_names_its_reason_and_applies_nothing(
     assert r.exit_code == 1, r.output
     assert said_text in said(r, capsys)
     assert FakePlant.calls == []
+
+
+def test_a_configured_attachment_does_not_stop_a_local_apply_or_get_asked(world, monkeypatch):
+    """A local apply changes this machine's stack whatever attachments are configured: none is
+    loaded, listed or reached through its channel."""
+    import uqs.attach.config as attach_config
+
+    for fn in ("names", "load"):
+        monkeypatch.setattr(
+            attach_config, fn, lambda *a, **k: pytest.fail("an attachment was consulted")
+        )
+    r = run("--experimental", "--apply", "--yes")
+    assert r.exit_code == 0, r.output
+    assert FakePlant.calls[-1].startswith("plant quote")
 
 
 def test_a_large_table_is_a_warning_not_a_refusal(world, monkeypatch):

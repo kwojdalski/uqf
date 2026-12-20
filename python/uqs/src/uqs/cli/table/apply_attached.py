@@ -108,7 +108,6 @@ def prepare(
         plant,
         experimental=experimental,
         on_target=on_target,
-        attachments=[],
         wdb_saved=plant.saved_today,
         require_capable=True,
     )

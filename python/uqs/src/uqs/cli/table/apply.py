@@ -21,7 +21,6 @@ import typer
 from rich.markup import escape
 
 from uqs import remedy, state
-from uqs.attach import config as attach_config
 from uqs.cli.common import completion, safety
 from uqs.cli.common.concepts import attach_opt
 from uqs.cli.common.json_out import emit, json_opt
@@ -174,7 +173,6 @@ def table_apply(
                 plant,
                 experimental=experimental,
                 on_target=on_target,
-                attachments=attach_config.names(),
                 wdb_dir=_wdb_dir(paths),
             )
             regenerate = lambda: _regenerate(paths)  # noqa: E731

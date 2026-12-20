@@ -67,6 +67,12 @@ changed when it is given.
 
 - **Opt in, by hand**: `"live_schema": true` in the attachment's
   `attachment.json` (a missing key means no).
+- **A local apply ignores attachments**: without `--attachment` the command
+  changes this machine's own stack however many attachments are configured.
+- **The attached plant must authorize the attachment's login**: its change
+  function accepts only `admin` and the logins in `UQF_LIVE_SCHEMA_USERS` on
+  *their* plant (and never a subscriber's handle). If the attachment's user is
+  not one of them the plant refuses the call and the apply reports it.
 - **The columns are given on the command line**: `--column NAME:TYPE`, one per
   new column, a simple q type letter (`venue:s`). The attached stack has no
   `plant_tables.q` here, so the declared shape is the attached plant's live
