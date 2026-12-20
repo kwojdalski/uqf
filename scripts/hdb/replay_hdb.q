@@ -254,7 +254,6 @@
 / The instant `every` seconds from now, 0Wp when that is past q's last instant (it would wrap to the 1700s and be due at once).
 / @param every seconds, a float
 / @return a timestamp
-/ @eg .qrph.after 1e10  ->  0Wp
 .qrph.after:{[every] $[(1e9*every)>=`float$0Wp-.z.p; 0Wp; .z.p+`long$1e9*every]}
 
 / A progress line, and the time of the next.
