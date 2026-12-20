@@ -41,6 +41,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import stat
 import tempfile
 import threading
 from collections.abc import Iterable
@@ -594,10 +595,16 @@ def writable(path: Path | None) -> bool:
     directory (or the nearest one that exists, to be created under) takes a new file."""
     if path is None:
         return False
-    parent = Path(os.path.realpath(path)).parent
+    real = Path(os.path.realpath(path))
+    parent = real.parent
     while not parent.exists():
         parent = parent.parent
-    return os.access(parent, os.W_OK)
+    if not parent.is_dir() or not os.access(parent, os.W_OK):
+        return False  # a file where a directory must be made, or no write there
+    # in a sticky directory only the file's owner may rename over it
+    if real.exists() and parent == real.parent and parent.stat().st_mode & stat.S_ISVTX:
+        return os.geteuid() in (0, real.stat().st_uid)
+    return True
 
 
 def write_atomically(path: Path, text: str) -> None:

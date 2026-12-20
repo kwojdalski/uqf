@@ -229,7 +229,7 @@ def get_settings(request: Request) -> SettingsResponse:
     )
 
 
-def _unwritable(path: Path) -> str:
+def _unwritable(path: Path | None) -> str:
     return f"{path} cannot be written by this server - change it where it is managed"
 
 
@@ -278,7 +278,10 @@ def put_access(req: AccessChangeRequest, request: Request) -> SettingsChangeResp
         changes = policy_diff(before, after)
         _audited(request, "access", changes)
         activity.audit_of(request).begin()  # past here the file may be written
-        store.replace(after)
+        try:
+            store.replace(after)
+        except OSError as exc:
+            raise SettingsConflict(f"{_unwritable(store.path)}: {exc.strerror or exc}") from None
     return SettingsChangeResponse(changes=changes, version=access_version(after))
 
 
@@ -309,7 +312,10 @@ def put_runtime(req: RuntimeChangeRequest, request: Request) -> SettingsChangeRe
         changes = runtime_diff(before, after)
         _audited(request, "runtime", changes)
         activity.audit_of(request).begin()
-        runtime.write(req.settings)
+        try:
+            runtime.write(req.settings)
+        except OSError as exc:
+            raise SettingsConflict(f"{_unwritable(runtime.path)}: {exc.strerror or exc}") from None
         apply_live(request.app, after)
     return SettingsChangeResponse(changes=changes, version=runtime_version(after))
 
