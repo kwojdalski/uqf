@@ -126,7 +126,8 @@
     / the old session on across the lost batch (#2333)
     `.qetl.uptime.failed_seen set .qetl.uptime.failed_seen,jobs!failed;
     `.qetl.uptime.mine set (.qetl.uptime.mine except renew),fresh;
-    `.qetl.uptime.own upsert ([] session:fresh; job:jobs where broken; started_at:count[fresh]#now);
+    / the ended sessions go: own holds what mine does, not a row per renewal
+    `.qetl.uptime.own set select from (.qetl.uptime.own upsert ([] session:fresh; job:jobs where broken; started_at:count[fresh]#now)) where session in .qetl.uptime.mine;
     {[job;failing] .[.qetl.stream_health.write;(job;failing);{[job;e]
         .qetl.log.ch.warn[`storage;"could not write its stream_health file";(enlist[`job]!enlist job),enlist[`error]!enlist e];}[job]]}'[
         distinct jobs;(distinct jobs) in jobs where broken];

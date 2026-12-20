@@ -71,6 +71,13 @@
     .qunit.assertEquals[(count r;first r`job);(1;`crypto_markout);"the lost session is back, under its own job"];
     .qunit.assertTrue[(first r`last_seen)>first r`started_at;"and beaten from its start"]};
 
+/ A job that keeps failing renews its session every beat: the process's own record keeps the live session, not every one.
+.qt.qetl.uptime.test_renewals_do_not_grow_the_processes_own_sessions:{[t]
+    .qetl.uptime.begin[`crypto_markout];
+    .qetl.stream_health.record[`crypto_markout;0b;"boom"];
+    do[200; .qetl.stream_health.record[`crypto_markout;0b;"boom"]; .qetl.uptime.beat[]];
+    .qunit.assertEquals[(count .qetl.uptime.own;count .qetl.uptime.mine);1 1;"one session, one record of it"]};
+
 .qt.qetl.uptime.test_a_beat_with_no_session_writes_nothing:{[t]
     .qunit.assertEquals[.qetl.uptime.beat[];0;"nothing opened here, nothing to beat"]};
 
