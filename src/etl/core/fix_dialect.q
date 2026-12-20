@@ -276,14 +276,16 @@
 
 / The default dialect: FIX 4.4 ExecutionReports, with the parent order's id in tag 583 (ClOrdLinkID).
 / A venue that puts it elsewhere declares its own dialect over this one.
+/ Every FIX 4.4 ExecType and OrdStatus is decoded, plus the 4.2 ExecTypes 1 and 2 (partial fill, fill): a report a venue
+/ may legally send is never dead-lettered for its type. ExecType H (trade_cancel) busts a fill and G (trade_correct) corrects one.
 .qetl.fix.dialect.default:.qetl.fix.dialect.define[`fix;`tags`parent_tag`msg_type`required`exec_types`statuses`sides!(
     `source_time`sending_time`venue`sym`order_id`cl_ord_id`orig_cl_ord_id`exec_id`exec_type`ord_status`side`order_qty`price`last_qty`last_px`cum_qty`leaves_qty`avg_px`fee`fee_ccy`text!
         60 52 207 55 37 11 41 17 150 39 54 38 44 32 31 14 151 6 12 479 58;
     583;
     enlist "8";
     `source_time`sym`order_id`cl_ord_id`exec_id`exec_type`ord_status`side;
-    (`$'"0124568ACF")!`new`partial_fill`fill`canceled`replaced`pending_cancel`rejected`pending_new`expired`trade;
-    (`$'"0124568AC")!`new`partially_filled`filled`canceled`replaced`pending_cancel`rejected`pending_new`expired;
+    (`$'"0123456789ABCDEFGHI")!`new`partial_fill`fill`done_for_day`canceled`replaced`pending_cancel`stopped`rejected`suspended`pending_new`calculated`expired`restated`pending_replace`trade`trade_correct`trade_cancel`order_status;
+    (`$'"0123456789ABCDE")!`new`partially_filled`filled`done_for_day`canceled`replaced`pending_cancel`stopped`rejected`suspended`pending_new`calculated`expired`accepted_for_bidding`pending_replace;
     (`$'"12")!1 -1j)]
 
 \d .

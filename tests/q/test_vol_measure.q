@@ -279,3 +279,13 @@
     .qetl.job.stream.reset `vol_measure;
     .qunit.assertTrue[null other;"the trades job's row leaves the grid point unspent"];
     .qunit.assertEquals[own;at;"its own row spends it"]};
+
+/ A snapshot is write-once, so a fit is read from the store once, not per value published (hunt 1220 bars #4).
+.qt.qpipe.job.vol_measure.test_a_fit_is_read_from_the_store_once:{[t]
+    id:.qt.qpipe.job.vol_measure.store_fit[`X;`LP_A;`garch;2026.09.17D00:00;`omega`alpha`beta!(1e-6;0.05;0.9)];
+    first_read:.qpipe.transform.vol_measure.fitted_of id;
+    saved:.qetl.snapshot.content_of;
+    .qetl.snapshot.content_of:{[id] '"read the store again"};
+    r:@[{(1b;.qpipe.transform.vol_measure.fitted_of x)};id;{(0b;x)}];
+    .qetl.snapshot.content_of:saved;
+    .qunit.assertEquals[r;(1b;first_read);"the second read is the first one's fit, without the store"]};
