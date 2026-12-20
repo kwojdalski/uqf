@@ -23,6 +23,7 @@ from uqs import timerange
 from uqs.cli.common import completion
 from uqs.cli.common.json_out import emit, json_opt, utc_times
 from uqs.cli.common.pipelines import needs_pipelines
+from uqs.cli.common.q_login import DEFAULT_USER, QPasswordEnvOpt, QUserOpt, q_password
 from uqs.cli.common.range_options import DateOpt, LastOpt, RangeFromOpt, RangeToOpt
 from uqs.cli.common.safety import ReadOnly
 from uqs.cli.common.shared import JOB_OPERATIONS_PANEL, _die, _paths, console, job_app
@@ -113,6 +114,8 @@ def check(
     fail_unverified: Annotated[
         bool, typer.Option("--fail-unverified", help="Exit 1 on UNVERIFIED as well as on FAIL")
     ] = False,
+    user: QUserOpt = DEFAULT_USER,
+    password_env: QPasswordEnvOpt = None,
     range_from: RangeFromOpt = None,
     range_to: RangeToOpt = None,
     day: DateOpt = None,
@@ -138,6 +141,8 @@ def check(
             window,
             behaviours=behaviours,
             gateway=gateway,
+            # the gateway admits only its access list's logins: with none it was never read
+            login=f"{user}:{q_password(password_env)}" if gateway is not None else "",
         )
     except UqsError as exc:
         _die(exc)
