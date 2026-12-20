@@ -10,7 +10,7 @@ import {
   historyOps,
 } from "./api/config_push";
 import { size } from "./FileTable";
-import { inspectionRefusal, useCapabilities } from "./capabilities";
+import { servicesWriteRefusal, useCapabilities } from "./capabilities";
 
 const ACTION: Record<ConfigPushFile["action"], string> = {
   create: "created",
@@ -92,7 +92,7 @@ export function ConfigHistory({
   const [diffCap, setDiffCap] = useState(0);
   const [plan, setPlan] = useState<ConfigRestore>();
   const [restored, setRestored] = useState<ConfigRestore>();
-  const refused = inspectionRefusal(useCapabilities().inspection, target);
+  const refused = servicesWriteRefusal(useCapabilities(), target);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
