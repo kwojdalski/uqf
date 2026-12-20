@@ -111,6 +111,18 @@ export function inspectionRefusal(
   return "";
 }
 
+/** Why the server would refuse a change to a target's files - an upload, a
+ *  delete, a restore: inspection mode, or a caller without services:write -
+ *  or "" when it would not. Shown, never enforced. */
+export function servicesWriteRefusal(access: Access, target: string): string {
+  return (
+    inspectionRefusal(access.inspection, target) ||
+    (access.can("services", "write")
+      ? ""
+      : "Your access does not include services:write: the server refuses changes to a target's files.")
+  );
+}
+
 /** What this caller may do, for showing and hiding - never for enforcing. */
 export function useCapabilities(): Access {
   return useContext(AccessContext);

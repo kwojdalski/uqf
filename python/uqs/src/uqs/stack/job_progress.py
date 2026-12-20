@@ -32,6 +32,10 @@ def query(job: str | None, seconds: float) -> str:
     span += f".{micro:06d}" if micro else ""
     if n == 0 and micro == 0:
         raise UqsError("the window must be longer than zero")
-    where = f"time>.z.p-{span}" + (f",job=`{job}" if job else "")
-    select = f"select time,job,run_id,name,item,current from job_metrics where {where}"
+    # The plant stamps `time` on its own clock, .z.p plus the data zone's offset, as
+    # reporter.py reads it (#1247): the window is on that clock, and `time` goes back to
+    # .z.p's, which run_id and last_beat count in, so progress's rates are over the run.
+    adj = ".eodtime.getdailyadjustment[]"
+    where = f"time>(.z.p+{adj})-{span}" + (f",job=`{job}" if job else "")
+    select = f"select time:time-{adj},job,run_id,name,item,current from job_metrics where {where}"
     return f'.gw.syncexecj["{stack_render.quoted(select)}";enlist `rdb;{{[r] {PROGRESS} raze r}}]'

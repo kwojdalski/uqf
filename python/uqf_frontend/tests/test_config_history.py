@@ -472,3 +472,80 @@ def test_a_push_to_a_directory_outside_the_name_charset_is_audited_with_it(serve
     assert resp.status_code == 200, resp.text
     (row,) = _by_action(c)["config.push.open"]
     assert row["detail"]["config_dir"] == "shared/config/a=b (1)"
+
+
+def test_a_retried_close_whose_first_answer_was_lost_records_the_summary(served, tmp_path):
+    """The close ran but its answer was lost; the retry was refused "closed
+    already", so the config.push summary was never recorded (frontend2 #7)."""
+
+    def lost(argv, done):
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    c = _client(Loopback(), tmp_path)
+    push = _open(c, files=1)
+    assert _upload(c, push, "shared/config/x", b"x").status_code == 200
+    _use(c, Loopback(after=lost))
+    close = f"/services/box/config/pushes/{push}/close"
+    assert c.post(close, json={"reported": []}).status_code == 504
+    _use(c, Loopback())
+    again = c.post(close, json={"reported": []})
+    assert again.status_code == 200, again.text
+    rows = sorted(_by_action(c)["config.push"], key=lambda r: r["outcome"])
+    assert [r["outcome"] for r in rows] == ["succeeded", "unknown"]
+    assert rows[0]["detail"]["file_count"] == 1
+
+
+def test_a_path_spelled_another_way_is_audited_as_the_file_written(served, tmp_path):
+    """The audit kept the path as typed, the server and the config.push row
+    the normalized one: one file was two subjects (frontend2 #4)."""
+    (served / "shared/config/b.csv").write_bytes(b"b")
+    c = _client(Loopback(), tmp_path)
+    body = {"config_dir": "./shared//config/", "file_count": 1, "total_bytes": 1,
+            "confirmed": True}  # fmt: skip
+    push = c.post("/services/box/config/pushes", json=body).json()["push_id"]
+    assert _upload(c, push, "./shared/config//a.csv", b"a").status_code == 200
+    payload = {"paths": ["shared//config/./b.csv"], "confirmed": True}
+    assert c.request("DELETE", "/services/box/files", json=payload).status_code == 200
+    rows = _by_action(c)
+    assert rows["config.push.open"][0]["detail"]["config_dir"] == "shared/config"
+    assert rows["files.upload"][0]["detail"]["path"] == "shared/config/a.csv"
+    assert rows["files.delete"][0]["items"] == [
+        {"subject": "shared/config/b.csv", "outcome": "succeeded"}
+    ]
+
+
+def test_a_delete_or_open_that_certainly_changed_nothing_is_not_audited_unknown(served, tmp_path):
+    """No ssh to run, or no release to run the helper in, deleted and opened
+    nothing, yet both were audited `unknown` (frontend2 #8)."""
+
+    def no_ssh(argv, **kwargs):
+        raise FileNotFoundError("ssh")
+
+    c = _client(no_ssh, tmp_path)
+    body = {"config_dir": "shared/config", "file_count": 1, "total_bytes": 1, "confirmed": True}
+    payload = {"paths": ["shared/config/app.env"], "confirmed": True}
+    assert c.post("/services/box/config/pushes", json=body).status_code == 502
+    assert c.request("DELETE", "/services/box/files", json=payload).status_code == 502
+    _use(c, Loopback())
+    (served / "current").unlink()
+    assert c.post("/services/box/config/pushes", json=body).status_code == 409
+    assert c.request("DELETE", "/services/box/files", json=payload).status_code == 409
+    rows = _by_action(c)
+    for action in ("config.push.open", "files.delete"):
+        assert sorted(r["outcome"] for r in rows[action]) == ["failed", "refused"], action
+
+
+def test_a_close_repeated_after_its_summary_was_recorded_records_it_once(served, tmp_path):
+    """A double click closed the push twice, both answered: the idempotent
+    close wrote a second `config.push` succeeded summary (review of
+    frontend2 #7). The repeat is `accepted`, with no summary."""
+    c = _client(Loopback(), tmp_path)
+    push = _open(c, files=1)
+    assert _upload(c, push, "shared/config/x", b"x").status_code == 200
+    close = f"/services/box/config/pushes/{push}/close"
+    assert c.post(close, json={"reported": []}).status_code == 200
+    assert c.post(close, json={"reported": []}).status_code == 200
+    rows = sorted(_by_action(c)["config.push"], key=lambda r: r["outcome"])
+    assert [r["outcome"] for r in rows] == ["accepted", "succeeded"]
+    assert rows[0]["items"] == [] and "file_count" not in rows[0]["detail"]
+    assert rows[1]["detail"]["file_count"] == 1

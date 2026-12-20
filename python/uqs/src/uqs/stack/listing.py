@@ -5,6 +5,7 @@ listable thing is one entry and both front ends get it at once."""
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from uqs.cells import Shown
@@ -289,25 +290,24 @@ def heartbeat_states(
 
     `failure`, when given, gets why the query failed (heartbeat_failure).
     """
+    started = time.monotonic()
     try:
         rows = query(HEARTBEAT_QUERY, _monitor_port(paths, base_port), timeout=timeout)
     except Exception as exc:  # noqa: BLE001
-        # Deliberately broad: kola raises its own connection errors, and a
-        # summary that dies because the optional monitor is down would be a
-        # worse regression than the gap this closes. A timeout lands here too
-        # and is the same answer - the column is a monitoring gap either way.
+        # Deliberately broad: kola raises its own errors, and a summary dying with the
+        # optional monitor down is worse than the gap; a timeout is the same gap.
         if failure is not None:
-            failure.append(heartbeat_failure(exc))
+            failure.append(heartbeat_failure(exc, time.monotonic() - started, timeout))
         return None
     return _heartbeat_by_procname(rows)
 
 
 def _monitor_port(paths: UqsPaths, base_port: int | None) -> int:
-    """monitor1's resolved port, from the registry rather than an assumption."""
+    """The monitor's resolved port, from the registry: by proctype, as an override may rename it."""
     for row in _list_processes(paths, base_port):
-        if row["procname"] == MONITOR_PROCNAME:
+        if row["proctype"] == "monitor":
             return int(row["port"])
-    raise UqsError(f"{MONITOR_PROCNAME} is not a declared process")
+    raise UqsError(f"{MONITOR_PROCNAME} (proctype monitor) is not a declared process")
 
 
 def _heartbeat_by_procname(rows: Any) -> dict[str, str]:

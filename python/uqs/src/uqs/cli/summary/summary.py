@@ -144,7 +144,7 @@ def _interpreter(status) -> dict:
     return out
 
 
-def _json(rows: list[dict], gathered, status) -> None:
+def _json(rows: list[dict], gathered, status, port: int) -> None:
     """The table and what is printed under it, as one document."""
     up = {row["Process"] for row in rows if row["Status"] == "up"}
     emit({
@@ -155,7 +155,9 @@ def _json(rows: list[dict], gathered, status) -> None:
         "starved": [
             {"process": p, "reasons": list(r)}
             for p, r in sorted(
-                dependencies.starved_processes(up, unfed=deployment.left_unfed(_paths())).items()
+                dependencies.starved_processes(
+                    up, deployment.pipelines(_paths()), deployment.left_unfed(_paths()), port
+                ).items()
             )
         ],
         "heartbeats_collected": gathered.heartbeats is not None,
@@ -268,7 +270,7 @@ def summary(
     if as_json:
         # first: a failed export is the only document
         _export([exported(r, chosen) for r in rows], export)
-        _json(rows, gathered, status)
+        _json(rows, gathered, status, port)
         raise typer.Exit(code=result.returncode)
     console.print(listing.interpreter_line(status), style="dim", markup=False)
     if status.problem:
@@ -314,7 +316,9 @@ def summary(
     # unfed on purpose is no fault (#3509, X02).
     starved = dependencies.starved_processes(
         {row["Process"] for row in rows if row["Status"] == "up"},
-        unfed=deployment.left_unfed(paths),
+        deployment.pipelines(paths),
+        deployment.left_unfed(paths),
+        port,
     )
     log.debug("starved process(es): {}", ", ".join(sorted(starved)) or "none")
     if starved:

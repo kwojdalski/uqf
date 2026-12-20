@@ -371,6 +371,10 @@ MAX_BATCH_BYTES = 1 << 20
 #: this many rows between sweeps.
 PRUNE_EVERY = 200
 
+#: The longest a sweep waits on a quiet server: a write or read this long
+#: after the last one sweeps, so retention holds without PRUNE_EVERY inserts.
+PRUNE_INTERVAL = dt.timedelta(hours=1)
+
 
 def _now() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
@@ -752,6 +756,7 @@ class ActivityStore:
         self._append_only = append_only
         self._lock = threading.Lock()
         self._inserts = 0
+        self._pruned_at = clock()
         self.persistence = Persistence(
             persistent=path is not None, path=None if path is None else str(path)
         )
@@ -899,6 +904,12 @@ class ActivityStore:
         self._inserts += n
         if not self._append_only and self._inserts // PRUNE_EVERY != before // PRUNE_EVERY:
             self.prune()
+        else:
+            self._prune_if_due()
+
+    def _prune_if_due(self) -> None:
+        if not self._append_only and self._clock() - self._pruned_at >= PRUNE_INTERVAL:
+            self.prune()
 
     def note_dropped(self, level: str, reason: str, count: int) -> None:
         """Count events that are not in the history, so a reader is told."""
@@ -967,6 +978,19 @@ class ActivityStore:
         )
         return changed == 1
 
+    def summarized(self, action: str, push_id: str) -> bool:
+        """Whether an `action` row for push `push_id` already carries its summary."""
+        with self._lock:
+            return (
+                self._db.execute(
+                    "SELECT 1 FROM activity WHERE action = ? "
+                    "AND json_extract(detail, '$.push_id') = ? "
+                    "AND json_extract(detail, '$.file_count') IS NOT NULL LIMIT 1",
+                    (action, push_id),
+                ).fetchone()
+                is not None
+            )
+
     def _settle_abandoned(self) -> None:
         """A server row left `pending` by a previous run never learned its
         outcome: the API stopped mid-action. One API process per file - but
@@ -983,7 +1007,7 @@ class ActivityStore:
         """Apply each level's bounds - age, then row count for each of its
         BUCKETS, so browser rows and attempts never evict the audit (#2019) -
         and count what each removed (`retention`, `row_cap`)."""
-        now = self._clock()
+        now = self._pruned_at = self._clock()
         for level, bound in self.bounds.items():
             cutoff = stamp(now - dt.timedelta(days=bound.retention_days))
             aged = self._write(
@@ -1013,6 +1037,7 @@ class ActivityStore:
     def query(self, q: Query) -> list[dict[str, Any]]:
         """Events matching *q*, newest first, a page of them - and one more
         past MAX_LIMIT, so a full page can say whether more matched (#2220)."""
+        self._prune_if_due()
         with self._lock:
             return select(self._db, q, max_limit=MAX_LIMIT + 1)
 
@@ -1020,6 +1045,7 @@ class ActivityStore:
         """Events matching *q*, newest first, up to one past
         activity_log.EXPORT_MAX - so an export at the maximum can still tell
         that older events matched (#2527)."""
+        self._prune_if_due()
         with self._lock:
             return select(self._db, q, max_limit=EXPORT_MAX + 1)
 

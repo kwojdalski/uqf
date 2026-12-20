@@ -236,7 +236,7 @@ export default function SettingsView() {
       : inspecting
         ? inspecting
         : !editable
-          ? `Not editable here: set ${variable} on the server.`
+          ? `Not editable here: ${variable} is unset on the server, or names a file it cannot write.`
           : !mayWrite
             ? "Your access does not include settings:write; the server would refuse a change."
             : "";

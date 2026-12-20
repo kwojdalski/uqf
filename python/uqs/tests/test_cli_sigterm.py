@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from uqs import mcp_server
+from uqs import mcp_child, mcp_server
 from uqs.paths import UqsError
 
 #: Runs the real `entry.main` with the CLI app replaced by one that starts a
@@ -77,17 +77,17 @@ def test_a_uqs_child_given_sigterm_runs_its_finally_and_kills_its_own_child(tmp_
 def test_a_confirmed_call_gets_time_to_roll_back(monkeypatch):
     graces = []
 
-    async def stop(child, grace=mcp_server.GRACE):
+    async def stop(child, grace=mcp_child.GRACE):
         graces.append(grace)
         child.kill()
         await child.wait()
 
-    monkeypatch.setattr(mcp_server, "_stop", stop)
+    monkeypatch.setattr(mcp_child, "_stop", stop)
     monkeypatch.setattr(
-        mcp_server, "child_argv", lambda argv: [sys.executable, "-c", "import time; time.sleep(30)"]
+        mcp_child, "child_argv", lambda argv: [sys.executable, "-c", "import time; time.sleep(30)"]
     )
-    monkeypatch.setenv(mcp_server.TIMEOUT_ENV, "0.3")
+    monkeypatch.setenv(mcp_child.TIMEOUT_ENV, "0.3")
     for argv in (["deploy", "push", "--yes"], ["deploy", "push", "--dry-run"]):
         with pytest.raises(UqsError, match="did not finish"):
             asyncio.run(mcp_server.run_child(argv))
-    assert graces == [mcp_server.CONFIRMED_GRACE, mcp_server.GRACE]
+    assert graces == [mcp_child.CONFIRMED_GRACE, mcp_child.GRACE]

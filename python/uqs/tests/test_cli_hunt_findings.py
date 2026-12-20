@@ -68,7 +68,7 @@ def test_a_progress_window_keeps_its_fraction_and_refuses_zero():
     from uqs.paths import UqsError
     from uqs.stack import job_progress
 
-    assert "time>.z.p-0D00:00:59.990000," in job_progress.query("x", 59.99)
+    assert ")-0D00:00:59.990000," in job_progress.query("x", 59.99)
     with pytest.raises(UqsError, match="longer than zero"):
         job_progress.query("x", 0.0000001)
     assert CliRunner().invoke(cli.app, ["job", "progress", "--last", "0"]).exit_code == 2

@@ -172,6 +172,26 @@ def test_the_start_advice_is_scoped_to_the_runtime_it_was_given_under(monkeypatc
     assert lines and all("`uqs --runtime crypto start " in line for line in lines)
 
 
+def test_the_start_advice_names_the_base_port_it_was_given():
+    """Health #8: `uqs status --base-port N` advised a bare `uqs start`, which
+    reaches the runtime's own port, not the stack it was about."""
+    (line,) = dependencies.unfed_inputs("superbook1", running=set(), base_port=17123)
+    assert "start marketdata1 --base-port 17123`" in line
+
+
+def test_feeding_is_judged_by_the_runtimes_own_processes():
+    """Health #9: the fx runtime has no cryptomock1, so marketdata1's crypto_book
+    was advised `uqs start cryptomock1` - a process fx cannot start - rather than
+    named as coming from outside the stack."""
+    fx = deployment.pipelines(paths_for_root(repo_root(), "fx"))
+    running = {"fxfeed1", "fxorderbookfeed1", "marketdata1"}
+    (crypto_book,) = [
+        w for w in dependencies.unfed_inputs("marketdata1", running, fx) if "`crypto_book`" in w
+    ]
+    assert "start cryptomock1" not in crypto_book and "no process in this stack" in crypto_book
+    assert "start cryptomock1" in " ".join(dependencies.unfed_inputs("marketdata1", running))
+
+
 def test_a_dynamic_subscriber_declares_no_inputs_to_check():
     """tap1 chooses its tables at runtime from -tables, so there is no fixed
     edge to check and it must not be reported as depending on nothing."""

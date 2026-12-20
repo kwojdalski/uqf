@@ -30,7 +30,8 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import MutableMapping
+from collections.abc import Iterator, MutableMapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -181,8 +182,8 @@ def load_env_files(root: Path, environ: MutableMapping[str, str] = os.environ) -
 
 
 def load_repo_env_files() -> Loaded:
-    """load_env_files for this repository's root, called by both entry points
-    (`uqs`, `uqs-mcp`) before they do anything else. A uqs installed away
+    """load_env_files for this repository's root, called by `uqs` before it does
+    anything else (`uqs-mcp` leaves it to each tool's `uqs`). A uqs installed away
     from a checkout has no files to load, which is not an error."""
     try:
         root = repo_root()
@@ -190,3 +191,17 @@ def load_repo_env_files() -> Loaded:
         log.debug("no env files loaded: {}", exc)
         return Loaded()
     return load_env_files(root)
+
+
+@contextmanager
+def repo_env_files_applied() -> Iterator[None]:
+    """load_repo_env_files for one block, read as the files are now, then taken out: what
+    uqs-mcp's own lookups (a preset, a cron entry) see, as the tool's child will, without
+    the server's environment ever outranking the files for that child."""
+    before = set(os.environ)
+    load_repo_env_files()
+    try:
+        yield
+    finally:
+        for name in set(os.environ) - before:  # the files only add: environ wins (precedence 1)
+            del os.environ[name]
