@@ -566,36 +566,16 @@ def _wholly_covers(range_from: str, range_to: str, day: dt.date) -> bool:
     )
 
 
-def _covered_nothing(s: status.WorkerStatus) -> bool:
-    """An uncovered run whose clip is at or before its range_from (#3317)."""
-    return s.clipped_to is not None and instants.nanoseconds(s.clipped_to) <= instants.nanoseconds(
-        s.range_from
-    )
-
-
 def _coverage_read(sources: Sources, p: CoverageParams) -> Read:
     statuses, unreadable = status.read_dir(status.status_directory(sources.settings))
     # A dry run wrote nothing, so it covers no day (FRONTPY-9): drawn, its
     # `completed` was a green cell for data that was never published.
     rehearsals = sum(1 for s in statuses if s.dry_run)
-    # A run whose plan stopped short of its range (#3317) covered only up to
-    # clipped_to: drawn to range_to, the uncovered tail was a green cell too,
-    # and a clip at or before range_from covered no day at all.
-    rows = [
-        {
-            "worker": s.worker,
-            "state": "abandoned" if s.abandoned else s.state,
-            "range_from": s.range_from,
-            "range_to": s.clipped_to if s.uncovered and s.clipped_to else s.range_to,
-            "updated_at": s.updated_at,
-        }
-        for s in statuses
-        if not s.dry_run and not (s.uncovered and _covered_nothing(s))
-    ]
     # Each run, not only each worker's last: a status file is overwritten by the
-    # worker's next run (#3516). Runs a status file describes stay as it says.
-    earlier, why = coverage_runs.ledger_rows(sources.gateway, statuses)
-    rows += earlier
+    # worker's next run (#3516). Each is drawn only to its clip and over its own
+    # days (coverage_runs.spans): a clip at today's start drawn to range_to was a
+    # green today with no data, and a -dates run green on the days between.
+    rows, why = coverage_runs.rows(sources.gateway, statuses)
     notes = [f"{len(unreadable)} status file(s) unreadable"] if unreadable else []
     notes += why
     if rehearsals:

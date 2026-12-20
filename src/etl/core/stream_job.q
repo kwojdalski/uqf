@@ -752,9 +752,10 @@
     {[dt;j] .qetl.job.stream.serial.run[j;.qetl.job.stream.carry_end_of_day;(dt;j)]}[dt] each cs;
     js:.qetl.job.stream.running where {[j] `on_endofday in key .qetl.job.stream.def j} each .qetl.job.stream.running;
     / a job mid-unit only DEFERS its on_endofday (serial.run returns ()): it has not ended the day, so it is not ok, and its marker
-    / stays where a restart replays the day - it moves only once the deferred call has run (a failure of it is in serial.failures)
+    / stays where a restart replays the day - the deferred call moves it once it has run (a failure of it is in serial.failures)
     ok:{[dt;j] busy:j in .qetl.job.stream.serial.busy;
-        ran:@[{[dt;j] .qetl.job.stream.serial.run[j;.qetl.job.stream.def[j]`on_endofday;enlist dt]; 1b}[dt];j;
+        f:$[busy; .qetl.job.stream.deferred_end_of_day j; .qetl.job.stream.def[j]`on_endofday];
+        ran:@[{[dt;f;j] .qetl.job.stream.serial.run[j;f;enlist dt]; 1b}[dt;f];j;
         {[dt;j;e] .qetl.log.ch.err[`lifecycle;"on_endofday failed";(enlist[`job]!enlist j),`date`error!(dt;e)]; 0b}[dt;j]];
         ran and not busy}[dt] each js;
     / a job that restores from its output has closed the day: it now runs on the
@@ -764,6 +765,13 @@
     held:where dt=.qetl.job.stream.day_open;
     .qetl.job.stream.mark_day_ran[;dt+1] each rs except (js where not ok),held;
     js where ok}
+
+/ Private: a job's on_endofday deferred by end_of_day, then the day marker end_of_day held back for it - for a job that
+/ restores from its output and holds none of the day's windows open, as end_of_day itself would have moved it.
+/ @private
+.qetl.job.stream.deferred_end_of_day:{[j;dt]
+    .qetl.job.stream.def[j][`on_endofday] dt;
+    if[.qetl.job.stream.restores[j] and not dt=.qetl.job.stream.day_open j; .qetl.job.stream.mark_day_ran[j;dt+1]];}
 
 .qetl.job.stream.unwired:{[job]
     {[job;t;x] '"publish: ",string[job]," is not wired - the runner (or a test) must call .qetl.job.stream.wire first"}[job]} / noqa: QF016 publish signature, refuses

@@ -330,3 +330,18 @@ def test_list_limit_keeps_the_first_n_rows(monkeypatch):
 def test_the_dates_fact_text_is_read_as_days():
     assert stack_runs.days_of("2026.10.19 2026.11.04") == ["2026-10-19", "2026-11-04"]
     assert stack_runs.days_of("") == stack_runs.days_of(None) == []
+
+
+def test_a_run_of_plant_days_meets_the_hour_before_utc_midnight():
+    # a plant rolling at 21:00 UTC: day 10-09 begins 10-08 21:00, and 21:30-22:30 is in it
+    from uqs import timerange
+
+    run = {
+        "range_from": "2026-10-08T21:00:00.000000000",
+        "range_to": "2026-10-09T21:00:00.000000000",
+        "dates": ["2026-10-09"],
+    }
+    window = timerange.resolve("2026-10-08T21:30:00Z", "2026-10-08T22:30:00Z", None, None)
+    assert runs_window.overlaps(run, window)
+    late = timerange.resolve("2026-10-09T21:30:00Z", "2026-10-09T22:30:00Z", None, None)
+    assert not runs_window.overlaps(run, late)

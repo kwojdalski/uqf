@@ -460,6 +460,15 @@
     .qunit.assertEquals[(n;(.qt.qetl.job.stream.bars.published[])`bar_start);(1;enlist 2026.10.09D20:59:00);"only the window before the roll"];
     .qunit.assertEquals[(.qt.qetl.job.stream.bars.ns[nm;`pending])`bar_start;enlist 2026.10.09D21:00:00;"the new plant day's window stays open"]};
 
+/ A plant whose roll lies more than a day from UTC midnight (17:00 Los Angeles plus 17 hours): its roll is the end of day,
+/ not the midnight fallback, which lies in the day before.
+.qt.qetl.job.stream.bars.test_a_roll_more_than_a_day_from_utc_midnight_is_the_roll:{[t]
+    nm:`bt_far_roll;
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[] 2026.01.16D01:00:00};
+    r:.qetl.job.stream.bars.roll_of[nm;2026.01.14];
+    .qetl.job.stream.rolling.roll_hooks:(enlist nm) _ .qetl.job.stream.rolling.roll_hooks;
+    .qunit.assertEquals[r;2026.01.16D01:00:00.000000000;"the hook's roll, 25 hours past the day after's UTC midnight"]};
+
 / A roll hook that throws at end of day (the plant's handle lost at the roll) falls back on the last roll it reported,
 / moved to this day, not UTC midnight: on a 21:00 UTC plant midnight closed the next three hours as late (hunt 1220 bars #1).
 .qt.qetl.job.stream.bars.test_end_of_day_with_a_failing_roll_hook_cuts_at_the_last_known_roll:{[t]
