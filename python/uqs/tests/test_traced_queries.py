@@ -48,6 +48,13 @@ def test_a_direct_call_is_told_from_a_traced_one(body, flagged):
     assert bool(untraced_lines(text)) is flagged
 
 
+def test_a_handle_name_inside_a_string_is_not_a_call():
+    """`h` followed by text in a q string read as a direct handle call, so `uqs job
+    install` refused a bundle over a log message (health #7)."""
+    body = '.qetl.log.info "fetch: h rows read"; .qetl.source.ipc_call[h;q;enlist cursor]'
+    assert untraced_lines(POLL.format(name="fetch", body=body)) == []
+
+
 def test_a_comment_mentioning_a_direct_call_is_not_one():
     text = "/ never write h(f;x) here\n" + POLL.format(name="fetch", body="1")
     assert untraced_lines(text) == []

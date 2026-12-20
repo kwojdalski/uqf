@@ -99,6 +99,10 @@ def _slot_names(text: str) -> tuple[set[str], set[str]]:
     return params - {""}, keys
 
 
+#: A string literal on one line: its text is not code, but its quotes stay, so `h"q"` is
+#: still a call. shortcut: a string spanning lines keeps its text; mask it if one bites.
+_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+
 #: The marker that keeps one line direct, on purpose.
 EXEMPT = "/ untraced:"
 
@@ -126,6 +130,7 @@ def untraced_lines(text: str) -> list[tuple[int, str]]:
     found = []
     for number, code in code_lines(text):
         line = lines[number - 1]
+        code = _STRING.sub('""', code)
         if EXEMPT not in line and (pattern.search(code) or (slot and slot.search(code))):
             found.append((number, line.strip()))
     return found
