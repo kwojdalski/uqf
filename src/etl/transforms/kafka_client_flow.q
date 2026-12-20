@@ -36,12 +36,12 @@
     why:("quantity must be positive and finite";"price must be positive and finite";
         "side must be buy or sell";"sym must not be null";"deal_id must not be null");
     bad:((m[`qty]<=0f) or m[`qty]=0w; (m[`price]<=0f) or m[`price]=0w;
-        not m[`side] in `buy`sell; null m`sym; null m`deal_id);
+        not (lower m`side) in `buy`sell; null m`sym; null m`deal_id);
     hit:where any each bad;
     if[count hit; '"; " sv {[w;b;o] w,": offsets ",", " sv string o where b}[;;m`offset]'[why hit;bad hit]];
-    / buy/sell on the wire becomes the library's +1/-1 here, at ingest (#3088); the refusal above kept anything else out
+    / buy/sell on the wire, in any case as .qetl.coerce.to_side folds it, becomes the library's +1/-1 here, at ingest (#3088); the refusal above kept anything else out
     sg:`buy`sell!1 -1;
-    select message_index:`long$i, sym, side:sg side, qty, price, client, deal_id from m}
+    select message_index:`long$i, sym, side:sg lower side, qty, price, client, deal_id from m}
 
 .qetl.transform.define[`kafka_client_flow;`inputs`output`fn`examples!(
     enlist[`message]!enlist .qpipe.transform.kafka_client_flow.message;

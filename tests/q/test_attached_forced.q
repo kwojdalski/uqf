@@ -216,7 +216,7 @@ system "l scripts/jobs/attached_lib.q";
     m[`write][`deals;([] deal_time:2026.09.11D09:00:00.000000000 2026.09.11D08:00:00.000000000; sym:`A`B; px:1 2f)];
     r:@[{(1b;x[`finish][])};m;{[e] (0b;e)}];
     delete from `.qetl.plant.sort_rules where table=`deals;
-    / by had, not null was: attached_lib.q defines it as ` and a later suite reads it
+    / attached_lib.q defines dataset as a null symbol: put it back, not delete it, or a later suite reading it fails
     $[had; `.qdev.attached.dataset set was; ![`.qdev.attached;();0b;enlist `dataset]];
     if[not first r; 'last r];
     .qunit.assertEquals[value (get ` sv .Q.par[.qt.qetl.attached_forced.root;2026.09.11;`deals],`)`sym;`B`A;"time first, as declared: not sym then time"]};

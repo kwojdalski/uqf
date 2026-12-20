@@ -19,6 +19,7 @@ from uqs.cli.common.shared import _die, _paths, console, data_app
 from uqs.cli.data.hdb_scope import AttachOpt, HdbOpt, local_hdb, tables_given
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import hdb_sample
+from uqs.stack.hdb_compress_offline import live_holders
 
 _OnConflictOpt = ChoiceOpt(
     hdb_sample.CONFLICTS,
@@ -132,11 +133,13 @@ def sample(
         if apply and not (quiesced or point_in_time):
             raise UqsUsageError(_STATE_NEEDED)
         if apply and quiesced:
-            lock = hdb_sample.writer_lock(source)  # as writers name it: not resolved (#2985)
-            if lock.exists():
+            # the root lock and the scoped claims (#3076), by liveness, as `compress --offline
+            # --quiesced` judges them: a claim is no lock file, a dead holder's leftover no writer
+            if held := live_holders(source):  # as writers name it: not resolved (#2985)
                 raise UqsError(
-                    f"--quiesced, but the source's write lock {lock} is held: a writer may be "
-                    "running. Stop it, or pass --point-in-time to accept the copy as it is read"
+                    "--quiesced, but the source's write lock or a claim on it is held: "
+                    f"{'; '.join(held)}. A writer may be running. Stop it, or pass "
+                    "--point-in-time to accept the copy as it is read"
                 )
         if not apply or not yes:  # the plan: shown, and asked about before --apply writes
             doc = hdb_sample.sample(paths, source, into, wanted, days, rows, on_conflict)

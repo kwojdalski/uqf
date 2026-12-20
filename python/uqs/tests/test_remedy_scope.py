@@ -66,7 +66,7 @@ def test_once_and_a_second_range_name_the_base_port_they_found_it_under(monkeypa
 def test_a_replay_still_writing_names_its_base_port(monkeypatch):
     """ERRMSG3-1: "already running under base port 16000 ... (`uqs stop tpreplay1`)"."""
     monkeypatch.setattr(alive, "running", lambda paths, base_port=None: {"tpreplay1"})
-    monkeypatch.setattr(replay_hold, "held", lambda *a, **k: contextlib.nullcontext())
+    monkeypatch.setattr(replay_hold, "held", lambda *a, **k: contextlib.nullcontext([0]))
     launch = lambda: subprocess.CompletedProcess([], 0)  # noqa: E731 - never reached
     said = _refusal(lambda: replay_hold.run(default_paths(), Path("/x"), "tpreplay1", BASE, launch))
     assert f"`uqs stop tpreplay1 --base-port {BASE}`" in said

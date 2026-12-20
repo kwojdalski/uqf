@@ -30,7 +30,7 @@ import json
 from uqs.deploy.artifact import MANIFEST
 from uqs.deploy.config import REPORT, SHARED_CONFIG, Config, DeployError
 from uqs.deploy.prune import RELEASE_ID
-from uqs.deploy.remote import Transport, q
+from uqs.deploy.remote import Transport, document, q
 from uqs.deploy.selection import Selection
 from uqs.deploy.stages import Deployment
 from uqs.deploy.verify import UNREACHED
@@ -97,7 +97,7 @@ def release_json(dep: Deployment, release: str, name: str) -> dict | None:
         f"cat {q(dep.releases)}/{q(release)}/{q(name)} 2>/dev/null || true",
     )
     try:
-        found = json.loads(out)
+        found = document(out)
     except ValueError:
         return None
     return found if isinstance(found, dict) else None
