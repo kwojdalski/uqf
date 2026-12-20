@@ -171,11 +171,22 @@ class Change:
         }
 
 
-def _file_problem(path: str, att: Attachment, facts: Facts, root: Path | None) -> str:
-    """Why `path` cannot be read and changed from here, or ""."""
+def remote_host(r: Reader, att: Attachment, obs: Observation, host: Host) -> str:
+    """The machine `r`'s sort.csv is on when it is not this one, else "". The reader's
+    own machine, not the stack's: a sort process can run on a second host (#2907). One
+    listed at the stack's host, or where its tickerplant is, is on the stack's machine."""
+    at = r.proc.endpoint.host
+    tp = obs.tickerplant.endpoint.host if obs.tickerplant else att.stack.host
+    if any(host.known_same(at, n) for n in (att.stack.host, tp)):
+        at = att.stack.host
+    return "" if host.is_local(at) else at
+
+
+def _file_problem(path: str, remote: str, facts: Facts, root: Path | None) -> str:
+    """Why `path`, on `remote` ("" for this machine), cannot be changed from here, or ""."""
     p = Path(path)
-    if not facts.host.is_local(att.stack.host):
-        return f"{path} is on {att.stack.host}; it can only be edited from that machine"
+    if remote:
+        return f"{path} is on {remote}; it can only be edited from that machine"
     if not p.is_file():
         return f"{path} does not exist on this machine"
     if p.is_symlink():
@@ -262,9 +273,11 @@ def assess(
                 )
     managed = {s.name for s in valid}
     changes: list[Change] = []
-    for path in sorted({r.path for r in usable}):
-        group = [r for r in usable if r.path == path]
-        problem = _file_problem(path, att, facts, root)
+    # one file per machine and path: the same path on two machines is two files (ATTACH-15)
+    where = {r.procname: remote_host(r, att, obs, facts.host) for r in usable}
+    for remote, path in sorted({(where[r.procname], r.path) for r in usable}):
+        group = [r for r in usable if (where[r.procname], r.path) == (remote, path)]
+        problem = _file_problem(path, remote, facts, root)
         sf: SortFile | None = None
         if not problem:
             try:

@@ -25,6 +25,7 @@ from uqs.attach import apply as applying
 from uqs.attach import (
     config,
     facts,
+    jobs,
     plan,
     resolution,
     service,
@@ -163,6 +164,17 @@ def test_a_bundle_takes_a_sorting_line_only_for_a_table_it_defines(tmp_path):
         bundle_additions.table_lines(bad, set())
 
 
+@pytest.mark.parametrize(
+    "spaced", [f"sorting[`{TABLE} ;`sym`time!`p`]", f"sorting [`{TABLE};`x!`]"]
+)
+def test_a_sorting_line_install_refuses_is_refused_by_attach_too(tmp_path, spaced):
+    """A spelling q accepts and the sorting reader does not was dropped by attach, with the
+    declared sort rule, while install refused the same tables.q."""
+    folder = make_bundle(tmp_path / "pb", LEDGER_Q + "\n" + spaced)
+    with pytest.raises(AttachmentError, match="expected `name:\\(\\[\\]...\\)`"):
+        jobs.from_bundle("pb_general_ledger", folder)
+
+
 def test_the_declaration_is_saved_with_the_attachment(world):
     fake, make, state, csv = world
     att = make()
@@ -287,8 +299,18 @@ def test_a_sort_process_on_a_second_host_is_asked_reloaded_and_verified_there(wo
     fake.refresh_discovery()
     ipc, att = ListedHosts(fake), make()
     p = plan.build(att, ipc, ROOT)
-    assert p.ok and "SORT_READER_STOPPED" not in codes(p, "warning")
-    assert [r.procname for r in p.sort_changes[0].reload] == ["rdb1", "wdb1", "sort1"]
+    assert "SORT_READER_STOPPED" not in codes(p, "warning")
+    # its sort.csv is hostb's, not this machine's file of the same path: never edited from here
+    assert "SORT_FILE" in codes(p) and csv.read_text() == ORIGINAL
+    assert any(f"{csv} is on hostb.example.com" in f.message for f in p.findings)
+    assert [r.procname for r in p.sort_changes[0].reload] == ["rdb1", "wdb1"]
+    # once hostb's own process holds the rule (added there by hand), the attach goes ahead
+    fake.named("sort1")["sortrows"] += [
+        {"tabname": TABLE, "att": "p", "col": "sym", "sort": True},
+        {"tabname": TABLE, "att": "", "col": "time", "sort": True},
+    ]
+    p = plan.build(att, ipc, ROOT)
+    assert p.ok and "SORT_FILE_UNCHECKED" in codes(p, "warning")
     apply_(att, ipc, state)
     assert live(fake, "sort1") == [("p", "sym", True), ("", "time", True)]
     assert verify.verify(att, ipc, state, ROOT).ok
@@ -298,7 +320,10 @@ def test_a_sort_process_on_a_second_host_is_asked_reloaded_and_verified_there(wo
         r for r in fake.named("sort1")["sortrows"] if r["tabname"] != TABLE
     ]
     failed = [c.name for c in verify.verify(att, ipc, state, ROOT).checks if not c.ok]
-    assert failed == [f"sort1: {TABLE} is sorted by the declared rule, live"]
+    assert failed == [
+        f"sort1: {TABLE} is sorted by the declared rule, live",
+        "sort.csv: no unaccepted SORT_FILE blocker",  # hostb's file is no longer vouched for
+    ]
 
 
 def test_a_file_on_another_machine_cannot_be_written(world):
