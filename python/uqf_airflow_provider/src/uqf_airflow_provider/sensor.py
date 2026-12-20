@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from uqf_airflow_provider import liveness
-from uqf_airflow_provider.q_facts import FIXTURE_TAG, REVISION_TAG
+from uqf_airflow_provider.q_facts import FIXTURE_TAG, REVISION_TAG, RUN_MODES
 from uqf_airflow_provider.status_reader import (
     MalformedStatusFile,
     WorkerStatus,
@@ -70,7 +70,9 @@ class ExpectedRun:
     rehearsal (`dry_run`). A file recording another mode is another run's: a
     rehearsal that `completed` published nothing, and must not succeed the
     task that waits for the run (#3194). A file that records no mode - its
-    writer could not resolve one - is judged on the rest, as before.
+    writer could not resolve one - is judged on the rest, as before. `dry-run`,
+    as `uqs job backfill --mode` spells it, is `dry_run`; any other mode q does
+    not have is refused, never waited on forever.
     """
 
     source_version: str
@@ -78,6 +80,14 @@ class ExpectedRun:
     range_to: datetime
     not_before: datetime
     mode: str = "run"
+
+    def __post_init__(self) -> None:
+        mode = self.mode.strip().replace("-", "_")
+        if mode not in RUN_MODES:
+            raise ValueError(
+                f"mode {self.mode!r} is not a run mode - one of {', '.join(RUN_MODES)}"
+            )
+        object.__setattr__(self, "mode", mode)
 
 
 def is_expected_run(status: WorkerStatus, expect: ExpectedRun) -> bool:
@@ -91,6 +101,30 @@ def is_expected_run(status: WorkerStatus, expect: ExpectedRun) -> bool:
     if _utc(status.range_to) != _utc(expect.range_to):
         return False
     return _utc(status.updated_at) >= _utc(expect.not_before)
+
+
+def superseded(status: WorkerStatus, expect: ExpectedRun) -> bool:
+    """Is this another run's file, written since `expect`'s launch? A later run of the
+    instance rewrote the one status file before this run's outcome was read, or the
+    sensor names a run the launch did not start: either way this run's file will never
+    come back, and waiting would last until Airflow's timeout (hunt1220 airflow #1)."""
+    return not is_expected_run(status, expect) and _utc(status.updated_at) >= _utc(
+        expect.not_before
+    )
+
+
+def superseded_reason(status: WorkerStatus, expect: ExpectedRun) -> str:
+    """The FAILURE message for a `superseded` file: what it names against what was expected."""
+    return (
+        f"{status.worker}/{status.instance_id}'s status file now describes another run - "
+        f"{status.source_version} [{status.range_from}, {status.range_to}) mode "
+        f"{status.mode or '?'}, state={status.state}, written {status.updated_at} - not "
+        f"{expect.source_version} [{expect.range_from.isoformat()}, "
+        f"{expect.range_to.isoformat()}) mode {expect.mode}, launched at "
+        f"{expect.not_before.isoformat()}: a later run rewrote it before this run's outcome "
+        "was read, or the sensor does not name the run the launch started. This run's "
+        f"outcome is in the run ledger: `uqs job runs list` (worker {status.worker})"
+    )
 
 
 def process_gone(status: WorkerStatus) -> bool:
@@ -128,7 +162,8 @@ def poke(
 
     A file that does not exist yet is `PENDING`, not an error: q may not
     have written its first `starting` status yet, which is a normal part
-    of a worker's startup, not a malformed file. Nor is another run's file.
+    of a worker's startup, not a malformed file. Nor is another run's file
+    written before the launch; one written since is FAILURE (`superseded`).
     A `starting`/`running` file whose process is gone is FAILURE: no outcome
     will ever be written, and waiting would last until Airflow's timeout. The
     file is read again before that: the worker may have written its outcome
@@ -146,6 +181,8 @@ def poke(
         raise MalformedStatusFile(
             f"{path}: expected worker={worker!r}, file says worker={status.worker!r}"
         )
+    if superseded(status, expect):
+        return PokeOutcome.FAILURE, status
     if not is_expected_run(status, expect):
         return PokeOutcome.PENDING, status
     if process_gone(status):
@@ -256,7 +293,11 @@ def build_sensor_class() -> type[Any]:
             outcome, status = poke(self.status_dir, self.worker, self.instance_id, expect)
             if outcome is PokeOutcome.FAILURE and status is not None:
                 # the file the outcome was decided on, never a second read (OPSSCR-8)
-                raise AirflowFailException(failure_reason(status))
+                raise AirflowFailException(
+                    superseded_reason(status, expect)
+                    if superseded(status, expect)
+                    else failure_reason(status)
+                )
             return outcome is PokeOutcome.SUCCESS
 
     return QWorkerStatusSensor

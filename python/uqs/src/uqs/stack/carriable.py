@@ -118,6 +118,14 @@ def refuse_unfit_setting(procname: str, field: str, value: str) -> None:
         raise UqsError(f"{procname}.{field} value {value!r} has leading or trailing space")
 
 
+def refuse_override_on_disk(procname: str, field: str, value: str) -> None:
+    """The one check of an override read from a file - the host's, a bundle's on install
+    and on every bootstrap: what torq.sh would misread or run, and what `config set`
+    refuses (hunt1220 configedit #10)."""
+    refuse_unsafe_override(procname, field, value)
+    refuse_unfit_setting(procname, field, value)
+
+
 def refuse_unsafe_override(procname: str, field: str, value: str) -> None:
     """Refuse an override torq.sh would misread or run, or one its field
     cannot hold, naming the field."""

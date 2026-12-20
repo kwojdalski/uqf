@@ -136,7 +136,7 @@ def load(root: Path | None = None, only: str | None = None) -> dict[str, Entry]:
     a good entry from running."""
     file = path(root)
     try:
-        data = tomllib.loads(file.read_text())
+        data = tomllib.loads(_text(file))
     except FileNotFoundError:
         return {}
     except (OSError, tomllib.TOMLDecodeError) as exc:
@@ -165,7 +165,7 @@ def load(root: Path | None = None, only: str | None = None) -> dict[str, Entry]:
 def names(root: Path | None = None) -> list[str]:
     """The entry names as written, unchecked: an invalid entry is listed, so it can be removed."""
     try:
-        return list(tomllib.loads(path(root).read_text()))
+        return list(tomllib.loads(_text(path(root))))
     except FileNotFoundError:
         return []
     except (OSError, tomllib.TOMLDecodeError) as exc:
@@ -173,12 +173,12 @@ def names(root: Path | None = None) -> list[str]:
 
 
 def drop(name: str, root: Path | None = None) -> None:
-    """Take `name`'s table out of the file, whatever else in it is wrong; comments stay."""
-    import tomlkit
+    """Take `name`'s table out of the file, whatever else in it is wrong; every other
+    line stays, the comment above the next entry's header included."""
+    from uqs import toml_blocks
 
-    doc = tomlkit.parse(path(root).read_text())
-    del doc[name]
-    state.write_atomic(path(root), tomlkit.dumps(doc))
+    file = path(root)
+    state.write_atomic(file, toml_blocks.remove(_text(file), (name,)))
 
 
 @contextmanager
@@ -192,20 +192,38 @@ def locked(root: Path | None = None) -> Iterator[None]:
 
 
 def save(entries: dict[str, Entry], root: Path | None = None) -> Path:
-    """Write every entry, in name order, through tomlkit; the zone and the runtime are
-    always written. Through a file of this process's own, so two writers never share one."""
-    import tomlkit
+    """Write every entry, the zone and the runtime always: a new or changed entry's table
+    is appended or replaced, a gone one cut out, and every other line - comments, order,
+    an unchanged entry as it was typed - stays as it is. Through a file of this
+    process's own, so two writers never share one."""
+    from uqs import toml_blocks
 
-    doc = tomlkit.document()
-    doc.add(tomlkit.comment("uqs cron entries (managed by `uqs cron add`/`remove`)"))
+    file = path(root)
+    try:
+        text = _text(file)
+    except FileNotFoundError:
+        text = "# uqs cron entries (managed by `uqs cron add`/`remove`)\n"
+    try:
+        written = load(root) if text.strip() else {}
+    except UqsError:
+        written = {}  # an invalid file: every entry is written again
+    for name in [n for n in tomllib.loads(text) if n not in entries]:
+        text = toml_blocks.remove(text, (name,))
     for name in sorted(entries):
         e = entries[name]
-        table = tomlkit.table()
-        table.add("cron", e.cron)
-        table.add("tz", e.tz)
-        table.add("run", e.run)
-        table.add("runtime", e.runtime)
-        doc.add(name, table)
-    file = path(root)
-    state.write_atomic(file, tomlkit.dumps(doc))
+        if written.get(name) == e:
+            continue  # unchanged: as it was typed, its comments with it
+        block = toml_blocks.render(
+            (name,), {"cron": e.cron, "tz": e.tz, "run": e.run, "runtime": e.runtime}
+        )
+        if name in tomllib.loads(text):
+            text = toml_blocks.replace(text, (name,), block)
+        else:
+            text = toml_blocks.append(text, block)
+    state.write_atomic(file, text)
     return file
+
+
+def _text(file: Path) -> str:
+    """The file as written: its line endings kept, a BOM (a Windows editor's) read past."""
+    return file.read_bytes().decode("utf-8-sig")

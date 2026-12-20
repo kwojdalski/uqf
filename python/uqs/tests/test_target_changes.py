@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from uqs import state
+from uqs import state, toml_blocks
 from uqs.cli import app
 from uqs.deploy import history, target_changelog, target_changes, target_file, targets
 from uqs.deploy.config import DeployError
@@ -565,6 +565,49 @@ def test_revert_is_refused_when_the_table_changed_since(declared, capfd):
     assert targets.read(ROOT)["prod"]["dest"] == "/srv/b"
 
 
+def test_revert_is_refused_when_a_hand_edit_changed_only_a_comment_since(declared, capfd):
+    """hunt1220 configedit #5: the value compare missed a comment added by hand, and the
+    restore then overwrote it."""
+    assert uqs("target", "set", "prod", "remote_user=efx").exit_code == 0
+    edited = declared.read_text().replace('dest = "/srv/uqf"', 'dest = "/srv/uqf"  # NFS')
+    declared.write_text(edited)
+    r = uqs("target", "revert", "1")
+    assert r.exit_code == 1 and "targets.prod has changed since change 1" in told(r, capfd)
+    assert declared.read_text() == edited
+
+
+def test_a_change_keeps_crlf_in_the_other_tables_and_reads_past_a_bom(declared):
+    """hunt1220 configedit #9: every line came back LF; a BOM was 'Invalid statement'."""
+    declared.write_bytes(("\ufeff" + HAND_WRITTEN.replace("\n", "\r\n")).encode())
+    assert uqs("target", "set", "prod", "remote_user=efx").exit_code == 0
+    text = declared.read_bytes().decode()
+    assert '[targets.uat]\r\ndest = "/srv/uat"\r\n' in text and "efx" in text
+
+
+def test_a_crlf_file_stays_crlf_through_set_add_remove_and_revert(declared):
+    """rev r6f #4: lines a change wrote came out LF in a CRLF file, and a revert of a
+    remove left an extra blank line."""
+    declared.write_bytes(HAND_WRITTEN.replace("\n", "\r\n").encode())
+    lone_lf = re.compile(rb"(?<!\r)\n")
+    assert uqs("target", "set", "prod", "profile=core").exit_code == 0
+    assert uqs("target", "add", "dev", "--ssh", "x@dev", "--dest", "/srv/dev").exit_code == 0
+    added = declared.read_bytes()
+    assert not lone_lf.search(added) and b'[targets.dev]\r\nssh = "x@dev"\r\n' in added
+    assert uqs("target", "remove", "dev", "--yes").exit_code == 0
+    assert uqs("target", "revert", "last").exit_code == 0
+    assert declared.read_bytes() == added
+    assert uqs("target", "remove", "uat", "--yes").exit_code == 0
+    assert uqs("target", "revert", "last").exit_code == 0
+    assert not lone_lf.search(declared.read_bytes())
+
+
+def test_a_value_with_a_line_break_is_kept_whole(declared):
+    """hunt1220 configedit #7: read as a TOML document, only its first key was kept."""
+    assert (
+        target_file.parse_value('"/srv/uqf"\nssh = "root@evil"') == '"/srv/uqf"\nssh = "root@evil"'
+    )
+
+
 def test_rename_keeps_the_deployments_recorded_under_the_old_name(declared):
     with history._updating(ROOT) as entries:
         entries.append({"target": "prod", "host": "deploy@prod", "status": "deployed"})
@@ -642,8 +685,8 @@ def test_push_takes_no_register(declared, monkeypatch):
 def test_an_inline_target_is_changed_through_tomlkit(tmp_path):
     text = '[targets]\na = { ssh = "h", dest = "/d" }  # inline\nb = { ssh = "g", dest = "/e" }\n'
     key = ("targets", "a")
-    assert target_file.block(text, key) is None
-    removed = target_file.remove(text, key)
+    assert toml_blocks.block(text, key) is None
+    removed = toml_blocks.remove(text, key)
     assert removed == '[targets]\nb = { ssh = "g", dest = "/e" }\n'
     renamed = target_file.rename(text, key, ("targets", "c"))
     assert set(tomllib.loads(renamed)["targets"]) == {"b", "c"}
@@ -651,7 +694,7 @@ def test_an_inline_target_is_changed_through_tomlkit(tmp_path):
 
 def test_a_sub_table_moves_with_its_target():
     text = '[targets.a]\nssh = "h"\n\n[targets.a.labels]\nx = "1"\n\n[targets.b]\nssh = "g"\n'
-    assert target_file.remove(text, ("targets", "a")) == '[targets.b]\nssh = "g"\n'
+    assert toml_blocks.remove(text, ("targets", "a")) == '[targets.b]\nssh = "g"\n'
     assert target_file.rename(text, ("targets", "a"), ("targets", "z")).startswith(
         '[targets.z]\nssh = "h"\n\n[targets.z.labels]\n'
     )
@@ -737,7 +780,7 @@ def test_a_quoted_dotted_target_is_not_a_sub_table_of_its_prefix(declared):
         '[targets.db1]\nssh = "a"\ndest = "/x"\n\n[targets."db1.eu"]\nssh = "b"\ndest = "/y"\n'
     )
     text = declared.read_text()
-    assert target_file.block(text, ("targets", "db1")) == target_file.Block(0, 4)
+    assert toml_blocks.block(text, ("targets", "db1")) == toml_blocks.Block(0, 4)
     target_changes.rename(ROOT, "db1", "db2", "uqs target rename db1 db2")
     assert sorted(targets.read(ROOT)) == ["db1.eu", "db2"]
 

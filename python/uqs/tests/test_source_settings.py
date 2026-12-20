@@ -202,6 +202,15 @@ def test_a_stub_keeps_every_row_the_stack_was_reading(tmp_path):
     assert f"a copy of {serv}" in note
 
 
+def test_a_stub_copies_the_file_byte_for_byte(tmp_path):
+    """hunt1220 configedit #11: read_text made a lone \\r inside a setting a line break."""
+    app, serv, _ = _layers(tmp_path)
+    serv.parent.mkdir(parents=True, exist_ok=True)
+    serv.write_bytes((HEADER.replace("\n", "\r\n") + "b,odbc,DSN=a\rb,\r\n").encode())
+    ss.add_stub(paths_for_root(tmp_path, "uqf"), "a", "odbc", TRANSPORTS)
+    assert app.read_bytes() == serv.read_bytes() + b"a,odbc,SCAFFOLDED,\n"
+
+
 def test_a_stub_never_overwrites_an_operators_row(tmp_path):
     app, _, _ = _layers(tmp_path)
     _write(app, HEADER + "a,odbc,DRIVER=x;Database=/live.duckdb,\n")
