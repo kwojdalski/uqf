@@ -81,8 +81,8 @@
 
 / One report of order C1 of xsim, with the changes given; `time` is the plant's stamp.
 .qt.qpipe.job.hdb_order_lifecycle_backfill.report:{[d]
-    base:`time`source_time`topic`partition`offset`venue`sym`order_id`cl_ord_id`orig_cl_ord_id`parent_id`exec_id`exec_type`ord_status`side`order_qty`price`last_qty`last_px`cum_qty`text!(
-        0Np;0Np;`t;0j;0j;`xsim;`BTC;"V1";"C1";"";"P1";"E";`new;`new;1j;0n;0n;0n;0n;0n;"");
+    base:`time`source_time`topic`partition`offset`venue`sym`order_id`cl_ord_id`orig_cl_ord_id`parent_id`exec_id`exec_type`ord_status`side`order_qty`price`last_qty`last_px`cum_qty`avg_px`text!(
+        0Np;0Np;`t;0j;0j;`xsim;`BTC;"V1";"C1";"";"P1";"E";`new;`new;1j;0n;0n;0n;0n;0n;0n;"");
     base,d}
 .qt.qpipe.job.hdb_order_lifecycle_backfill.reports:{[ds] (0#.qpipe.source.hdb_order_events.supporting`order_events_before) upsert .qt.qpipe.job.hdb_order_lifecycle_backfill.report each ds}
 
