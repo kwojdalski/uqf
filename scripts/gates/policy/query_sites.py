@@ -65,12 +65,17 @@ ROAD = ".qetl.query."
 _REMOTE = re.compile(r"(?<![\w.])\.(?:gw|dataaccess)\.\w+")
 #: A call on the road, up to the bracket that opens its arguments. Only the helpers that RUN the
 #: query: `rows`, `say` and the rest evaluate or print what they are handed, unlogged (D6).
-_ROAD_CALL = re.compile(r"(?<![\w.])\.qetl\.query\.(?:run|local)\[")
+_ROAD_CALL = re.compile(r"(?<![\w.])\.qetl\.query\.(?:run|local)[ \t]*\[")
 #: The head of a functional query: `?[` or `![` not preceded by an operand.
 #: A space before the bracket is the same call (#3542 SC-6), and so is the verb
 #: in parentheses, `(?)[t;c;b;a]` (T15), or applied, `.[?;(t;c;b;a)]` / `@[?;...]`.
 _FUNCTIONAL = re.compile(
-    r"(?<![\w.)\]}\"`])[?!][ \t]*\[|\([?!]\)[ \t]*\[|(?<![\w.])[.@][ \t]*\[[ \t]*[?!][ \t]*;"
+    r"(?<![\w.)\]}\"`])[?!][ \t]*\[|\([ \t]*[?!][ \t]*\)[ \t]*\["
+    r"|(?<![\w.])[.@][ \t]*\[[ \t]*[?!][ \t]*;"
+    # `(?) . (t;c;b;a)` and the select heading a list for eval, `(?;t;c;b;a)`. Only `?`:
+    # `(!) . x` builds a dictionary and `(?;!)` lists the two verbs.
+    # shortcut: a delete spelt that way is missed.
+    r"|\([ \t]*\?[ \t]*\)[ \t]*\.|\([ \t]*\?[ \t]*;(?![ \t]*!)"
 )
 
 
@@ -113,7 +118,33 @@ def road_spans(lines: list[str]) -> list[tuple[int, int]]:
     """(open, close) offsets in the joined code of each `.qetl.query.*[...]` call's
     arguments: a site between them is on the road."""
     joined = "\n".join(lines)
-    return [(m.end() - 1, _closing(joined, m.end() - 1)) for m in _ROAD_CALL.finditer(joined)]
+    spans = []
+    for m in _ROAD_CALL.finditer(joined):
+        lo, hi = m.end() - 1, _closing(joined, m.end() - 1)
+        if m.group(0).split("[")[0].rstrip().endswith(".local"):
+            # local[channel;f;args]: q evaluates `args` before local runs, so only the
+            # channel and f are inside the road
+            hi = _nth_semicolon(joined, lo, 2) or hi
+        spans.append((lo, hi))
+    return spans
+
+
+def _nth_semicolon(text: str, open_at: int, n: int) -> int | None:
+    """The offset of the n-th `;` directly inside the bracket opened at `open_at`."""
+    depth = 0
+    for i in range(open_at, len(text)):
+        ch = text[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0:
+                return None
+        elif ch == ";" and depth == 1:
+            n -= 1
+            if n == 0:
+                return i
+    return None
 
 
 def sites(lines: list[str]) -> list[tuple[int, str]]:
@@ -124,7 +155,13 @@ def sites(lines: list[str]) -> list[tuple[int, str]]:
         # rank 4 (`?[t;c;b;a]`, `![t;c;b;a]`), and the rank-5/6 selects that take a row
         # count and a sort (`?[t;c;b;a;n]`, `?[t;c;b;a;n;(g;cn)]`) - GATES-11
         # an applied verb `.[?;(t;c;b;a)]` is a site at once: its arguments are one list
-        if m.group(0)[-1] == ";" or 3 <= _top_level_semicolons(joined, m.end() - 1) <= 5:
+        # `(?;t;c;b;a)` is a select (4+ `;`); `(?;c;a;b)` is the vector conditional (3), not a query
+        head = m.group(0).startswith("(") and m.group(0)[-1] == ";"
+        if head:
+            hit = 4 <= _top_level_semicolons(joined, m.start()) <= 6
+        else:
+            hit = m.group(0)[-1] in ";." or 3 <= _top_level_semicolons(joined, m.end() - 1) <= 5
+        if hit:
             found.append((m.start(), f"functional `{m.group(0)}`"))
     for m in _REMOTE.finditer(joined):
         found.append((m.start(), f"request `{m.group(0)}`"))

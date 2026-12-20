@@ -576,3 +576,12 @@ def test_a_release_whose_name_is_not_utf8_is_shown_escaped_like_current(deployme
         os.close(fd)
     assert info["release"] == info["current"].split("/")[1] == "r�1"
     json.dumps(info).encode("utf-8")
+
+
+def test_a_report_value_with_a_lone_surrogate_is_escaped_not_a_500(deployment):
+    """A deploy-report.json value json.dumps wrote for surrogateescaped text."""
+    report = deployment / "releases" / "20261101T090000Z-abc1234" / "deploy-report.json"
+    report.write_text('{"release": "r", "status": "\\ud800", "error": "caf\\udce9"}')
+    shown = _list(deployment)["release"]["report"]
+    assert set(shown["status"]) == {"\ufffd"} and shown["error"].startswith("caf")
+    json.dumps(shown).encode("utf-8")

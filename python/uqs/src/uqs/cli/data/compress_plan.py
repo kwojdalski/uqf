@@ -63,7 +63,7 @@ AlgoOpt = ChoiceOpt(
 
 def scope_given(
     table: list[str] | None,
-    older_than: int | None,
+    older_than: float | None,
     base_port: int | None,
     range_from: str | None,
     range_to: str | None,

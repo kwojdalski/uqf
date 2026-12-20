@@ -374,3 +374,30 @@ def test_a_listed_library_etl_reference_nothing_makes_is_reported(tmp_path):
 
 def test_the_real_library_reaches_into_the_etl_only_where_listed():
     assert cmd.etl_ref_problems() == []
+
+
+def test_foundation_is_read_from_its_directory():
+    """GATEMUT G27: clusters.q was missing from a hand list."""
+    assert {"clusters", "stats", "schema"} <= cmd.FOUNDATION
+
+
+@needs_graph
+def test_a_foundation_module_may_not_depend_above_it_whichever_it_is():
+    found = cmd.problems(allowed=cmd.ALLOWED | {("clusters", "benchmarks")})
+    assert "ALLOWED lists clusters -> benchmarks: foundation depends only on foundation" in found
+
+
+@needs_graph
+def test_a_library_file_in_a_subfolder_is_a_module(tmp_path):
+    """GATEMUT G26: its edge and its reach into the ETL are both read."""
+    root = _tree(
+        tmp_path,
+        {
+            "src/foundation/extra/zz.q": ".qf.util.zz:{[t;m;p] .qf.exec.bench_reversion[t;m;p]"
+            " + .qetl.coverage.claims[1;2;3;4]}\n",
+            "src/execution/e.q": ".qf.exec.bench_reversion:{[t;m;p] t}\n",
+        },
+    )
+    found = cmd.problems(root)
+    assert any("zz -> e is a new module dependency" in f for f in found), found
+    assert any("zz.q:1: the library reaches into the ETL" in f for f in found), found

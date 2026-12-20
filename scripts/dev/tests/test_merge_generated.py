@@ -191,6 +191,16 @@ def test_every_attributed_path_has_a_target_and_exists() -> None:
             assert mg.target_of(path), f"{path} has no derive.py target in TARGETS"
 
 
+def test_the_split_generated_producers_and_far_side_merge_by_the_driver() -> None:
+    for path in (
+        "python/uqs/src/uqs/generated/q_producers.py",
+        "src/etl/generated/ipc_far_side.q",
+    ):
+        assert mg.target_of(path), path
+        out = git(REPO, "check-attr", "merge", path).stdout
+        assert f"merge: {mg.NAME}" in out, out
+
+
 def test_a_cherry_pick_conflicts_rather_than_dropping_the_other_side(conflict: Path) -> None:
     """No hook regenerates after a cherry-pick, so keeping this side there
     would lose `b`'s change for good (#3268): it conflicts as git would."""

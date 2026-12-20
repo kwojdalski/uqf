@@ -21,6 +21,7 @@ import typer
 from typer._click.exceptions import ClickException
 
 from uqs import remedy
+from uqs.attach import config as attach_config
 from uqs.cells import Shown
 from uqs.cli.common import safety
 from uqs.cli.common.json_out import emit, json_opt
@@ -28,6 +29,7 @@ from uqs.cli.common.shared import _die, app, console
 from uqs.cli.common.target_confirm import root_command, subcommands
 from uqs.cron import check, crontab, entries, runs, schedule
 from uqs.cron.entries import Entry
+from uqs.model.jobs import job_rows
 from uqs.paths import UqsError, repo_root, runtime_from_env
 from uqs.runtimes import RUNTIMES
 
@@ -204,9 +206,6 @@ def add(
 
         uqs cron add up --cron '10 6 * * 1-5' -- job backfill upstream_trades_backfill --last 3d
     """
-    from uqs.attach import config as attach_config
-    from uqs.model.jobs import job_rows
-
     now = datetime.now(UTC)
     try:
         if name in entries.load():
@@ -349,6 +348,8 @@ def run(name: EntryArg, dry_run: safety.DryRunOpt = False) -> None:
         raise typer.Exit(code=0)
     try:
         runs_as, parsed = resolved(e)
+        if runs_as is not e:  # a preset, as it is saved now, is checked as `cron add` would
+            check.refuse_unschedulable(parsed, job_rows(repo_root()), attach_config.names())
     except UqsError as exc:
         try:
             runs.refused(e, str(exc))

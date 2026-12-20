@@ -319,6 +319,29 @@ def test_contract_surface_check_reports_the_contract_difference(monkeypatch, cap
     assert {p.name: p.read_bytes() for p in contract.BASELINE.iterdir()} == before
 
 
+def test_contract_surface_check_tells_a_re_split_row_from_the_original(monkeypatch, capsys):
+    """GATEMUT G22: `qetl.coverage,claims` and `qetl,coverage.claims` joined to one name."""
+    contract = derive.load("contract_surface")
+    committed = contract.read_surface(contract.BASELINE)
+    fn = {"kind": "function", "name": "claims", "params": ["a"], "rank": 1}
+    a = {**committed, "functions": {"qetl.coverage": [fn]}}
+    b = {**committed, "functions": {"qetl": [{**fn, "name": "coverage.claims"}]}}
+    out = contract.diff_surfaces(a, b, "a", "b")
+    assert "\n## Only in a (1)" in out and "\n## Only in b (1)" in out
+
+
+def test_contract_surface_refuses_an_extra_meta_row(tmp_path):
+    """GATEMUT G22: a meta.csv row nothing writes was never compared."""
+    import shutil
+
+    contract = derive.load("contract_surface")
+    shutil.copytree(contract.BASELINE, tmp_path / "s")
+    with (tmp_path / "s" / "meta.csv").open("a") as f:
+        f.write("stray,1\n")
+    with pytest.raises(ValueError, match="holds stray"):
+        contract.read_surface(tmp_path / "s")
+
+
 def test_contract_surface_check_names_a_missing_file(tmp_path, monkeypatch, capsys):
     contract = derive.load("contract_surface")
     monkeypatch.setattr(contract, "BASELINE", tmp_path)

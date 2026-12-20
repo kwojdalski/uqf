@@ -228,7 +228,8 @@ def shell_command(r: Remote) -> str:
         # with the source on PYTHONPATH, so `python -m uqs` is the release's.
         bindir = shlex.quote(str(Path(str(r.launch_python)).parent))
         path = f'PATH={bindir}:"$PATH"'
-        hint = f"; run {Path(str(r.launch_python)).name} -m uqs"
+        # the hint sits inside the echo's double quotes: close them around the quoted name
+        hint = f'; run "{shlex.quote(Path(str(r.launch_python)).name)}" -m uqs'
     else:
         path, hint = 'PATH="$PWD/.venv/bin:$PATH"', ""
     return _in_release(

@@ -801,6 +801,21 @@
     .qunit.assertEquals[m2 1;0;"a second migration runs clean"];
     .qunit.assertEquals[.qt.qproc.fillhdb.snapshot[root,"/2026.01.01"];again;"and changes not one byte: the migration is idempotent"]};
 
+/ A relative par.txt segment: KDB-X's .Q.par resolves it against the working directory, PeachQ's against the
+/ root, so the sort found the partition in one place and refused it as "not where .Q.par puts it" in the other.
+.qt.qproc.fillhdb.test_a_partition_in_a_relative_par_txt_segment_is_sorted_from_any_working_directory:{[t]
+    root:.qt.qproc.fillhdb.old_market_data[];
+    system "mkdir ",root,"/seg1 && mv ",root,"/2026.01.01 ",root,"/seg1/";
+    (hsym `$root,"/par.txt") 0: ("seg1";"  ");
+    b:.qt.qproc.fillhdb.run_migrating[root;.qt.qproc.fillhdb.md_schema;root,".status"];
+    .qunit.assertTrue[any (b 0) like "*holds a blank line*";("a blank par.txt line is refused, not read as the root: "," " sv b 0)];
+    (hsym `$root,"/par.txt") 0: enlist "seg1";
+    m:.qt.qproc.fillhdb.run_migrating[root;.qt.qproc.fillhdb.md_schema;root,".status"];
+    .qunit.assertEquals[m 1;0;"the migration runs clean: "," " sv m 0];
+    d:hsym `$root,"/seg1/2026.01.01/market_data/";
+    .qunit.assertEquals[attr get ` sv d,`sym;`p;"the segment's partition is sorted, with p# on sym"];
+    .qunit.assertEquals[get ` sv d,`rid;til 9;"and numbered"]};
+
 .qt.qproc.fillhdb.test_a_partition_in_order_with_the_columns_is_not_rewritten:{[t]
     root:.qt.qproc.fillhdb.old_market_data[];
     .qt.qproc.fillhdb.run_migrating[root;.qt.qproc.fillhdb.md_schema;root,".status"];

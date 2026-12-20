@@ -81,7 +81,7 @@ class Scope:
     change: tuple[tuple[str, int], ...] = ()
 
 
-def older_days(seconds: int | None) -> int:
+def older_days(seconds: float | None) -> int:
     """`--older-than`, a DURATION, as the whole days TorQ ages partitions in.
 
     @raise UqsUsageError for a span that is not whole days."""
@@ -92,12 +92,12 @@ def older_days(seconds: int | None) -> int:
             f"--older-than: TorQ ages partitions in whole days - give a whole number of days, "
             f"e.g. 7d (not {seconds}s)"
         )
-    return seconds // DAY_S
+    return int(seconds // DAY_S)
 
 
 def scope(
     tables: Iterable[str],
-    seconds: int | None,
+    seconds: float | None,
     base_port: int | None = None,
     days: tuple[date | None, date | None] | None = None,
     algo: str | None = None,

@@ -49,7 +49,7 @@ def _load_q_source():
 q_source = _load_q_source()
 
 #: Where the assertions are called.
-SCOPE = ("tests",)
+SCOPE = ("tests", "sidecars")
 
 #: Each assertion's full name -> the arguments it takes. The vendored qUnit's
 #: (tests/lib/qunit.q) and the shared helpers' (tests/lib/support.q).
@@ -124,8 +124,13 @@ def arguments(text: str) -> list[str] | None:
 def file_problems(rel: str, text: str) -> list[str]:
     """Every assertion call in one file's text given the wrong number of arguments."""
     out: list[str] = []
-    text = q_source.code(text)
-    for m in _CALL.finditer(text):
+    # Find calls with strings blanked (a hint that quotes one is no call), read arguments from
+    # the text; a line's blanked form is padded back to its length (an open string loses its tail).
+    plain = q_source.code_lines(text)
+    blank = q_source.code_lines(text, blank_strings=True)
+    text = "\n".join(plain)
+    masked = "\n".join(b.ljust(len(p)) for p, b in zip(plain, blank, strict=True))
+    for m in _CALL.finditer(masked):
         name = m.group(1)
         args = arguments(text[m.end() :])
         if args is None:

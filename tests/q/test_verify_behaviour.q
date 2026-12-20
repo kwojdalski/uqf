@@ -132,3 +132,20 @@
     f:.qt.qetl.verify.behaviour.from;
     r:.qetl.verify.check_windows[`hdb_exec_bars_backfill;f;f+1D;([] sym:enlist `X; px:enlist 1f)];
     .qunit.assertEquals[(r`status;r`reason);(`UNVERIFIED;"the captured rows have no bar_start column to place in the windows");"nothing to place, nothing passed"]};
+
+/ The sandbox from `mktemp -d` was removed unquoted: under a TMPDIR holding a space the shell
+/ split it, deleting the directory before the space and leaving the sandbox. A mktemp double
+/ on PATH hands out such a directory.
+.qt.qetl.verify.behaviour.test_the_sandbox_is_removed_whole_under_a_path_with_a_space:{[t]
+    root:first system"mktemp -d";
+    system"mkdir -p ",root,"/bin ",root,"/my && touch ",root,"/my/canary.txt";
+    (hsym `$root,"/bin/mktemp") 0: ("#!/bin/sh";"mkdir -p '",root,"/my tmp/sb' && echo '",root,"/my tmp/sb'");
+    system"chmod +x ",root,"/bin/mktemp";
+    was:getenv`PATH;
+    setenv[`PATH;root,"/bin:",was];
+    r:@[.qetl.verify.in_sandbox[{[x] x+1}];enlist 1;{[e] setenv[`PATH;was]; 'e}];
+    setenv[`PATH;was];
+    kept:(not ()~key hsym `$root,"/my/canary.txt"; ()~key hsym `$root,"/my tmp/sb");
+    system"rm -rf ",.qetl.job.bounded.state.shell_word root;
+    .qunit.assertEquals[r;2;"the function ran"];
+    .qunit.assertEquals[kept;11b;"the directory before the space is untouched, the sandbox itself removed"]};
