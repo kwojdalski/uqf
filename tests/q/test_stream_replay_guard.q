@@ -238,14 +238,17 @@
 
 .qt.qetl.stream_replay_guard.test_a_job_without_replay_starts_its_mark_at_the_plants_clock:{[t]
     saved:@[get;`.eodtime.dailyadj;{::}];
-    / a plant in New York's data time zone: it stamps `time five hours behind UTC
-    `.eodtime.dailyadj set -0D05:00;
+    savedcp:@[get;`.proc.cp;{::}];
+    / a plant west of UTC on -localtime (.proc.cp is .z.P), stamping in a data time zone two hours on
+    `.proc.cp set {.z.p-0D05:00};
+    `.eodtime.dailyadj set 0D02:00;
     / the plant handle, a function evaluating the query where the plant would
     .qtorq.sub_start_hwm[{[q] value q};enlist `quote];
     hwm:.qtorq.sub_hwm`quote;
     $[saved~(::); ![`.eodtime;();0b;enlist `dailyadj]; `.eodtime.dailyadj set saved];
+    $[savedcp~(::); ![`.proc;();0b;enlist `cp]; `.proc.cp set savedcp];
     `.qtorq.sub_hwm set (`symbol$())!`timestamp$();
-    .qunit.assertTrue[hwm within (.z.p-0D05:01;.z.p-0D04:59);"the mark is the plant's stamp clock, not this process's"]};
+    .qunit.assertTrue[hwm within (.z.p-0D03:01;.z.p-0D02:59);"the mark is the plant's stamp clock, not this process's"]};
 
 / The runner's own status directory, so a quarantine file and an uptime session are written somewhere writable.
 .qt.qetl.stream_replay_guard.beforeNamespace_isolate_status:{[] setenv[`UQF_STATUS_DIR;"build/test-status-stream-replay-guard"];}

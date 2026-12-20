@@ -648,14 +648,14 @@ sub_next_try:(`symbol$())!`timestamp$()
 sub_hwm:(`symbol$())!`timestamp$()
 
 / Start the high-water marks of a job that does not replay at the PLANT's clock now. The plant
-/ stamps `time as .z.p+.eodtime.dailyadj (TorQ's pubsub.q: its data time zone), so a mark read
-/ from this process's clock would, west of UTC, drop every row a resubscription replays within
-/ that offset of the start as already received.
+/ stamps `time as .proc.cp[]+.eodtime.dailyadj (TorQ's pubsub.q: .z.P under -localtime, as stp1
+/ runs, then its data time zone), so a mark read from this process's UTC clock would, west of
+/ UTC, drop every row a resubscription replays within that offset of the start as already received.
 / @param h the plant handle
 / @param tbls the tables
 / @return tbls
 / @private
-sub_start_hwm:{[h;tbls] `.qtorq.sub_hwm set tbls!(count tbls)#h({[unused] .z.p+@[value;`.eodtime.dailyadj;0D]};::); tbls}
+sub_start_hwm:{[h;tbls] `.qtorq.sub_hwm set tbls!(count tbls)#h({[unused] @[{.proc.cp[]};::;{.z.p}]+@[value;`.eodtime.dailyadj;0D]};::); tbls}
 
 / While a resubscription replays: the hwm it started from. Empty otherwise,
 / and then nothing is filtered (a startup replay delivers every message once).
