@@ -774,6 +774,19 @@ def test_a_hand_written_override_out_of_its_domain_is_refused_at_bootstrap(fake_
         stack_procs.effective_process_rows(fake_paths)
 
 
+@pytest.mark.parametrize(
+    ("row", "said"),
+    [("discovery1,host, localhost ", "leading or trailing space"),
+     ("discovery1,proctype,", "cannot be empty")],
+)  # fmt: skip
+def test_a_hand_written_override_config_set_refuses_is_refused_by_file(fake_paths, row, said):
+    """hunt1220 configedit #10: a value `config set` refuses was read from the file in silence."""
+    fake_paths.overrides_path.parent.mkdir(parents=True, exist_ok=True)
+    fake_paths.overrides_path.write_text(f"procname,field,value\n{row}\n")
+    with pytest.raises(UqsError, match=f"process_overrides.csv: discovery1.* {said}"):
+        stack_procs.effective_process_rows(fake_paths)
+
+
 @pytest.mark.parametrize("value", ["-pairs EURUSD,USDJPY", 'say "hi"', "a\nb", "a\rb"])
 def test_set_process_config_refuses_what_torq_sh_would_split(fake_paths: UqsPaths, value):
     """torq.sh reads process.csv with awk -F, - a quoted comma still splits."""

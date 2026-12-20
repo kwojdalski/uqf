@@ -23,7 +23,7 @@ from uqs import remedy
 from uqs.logger import get_logger
 from uqs.model.pipelines import _pipeline_rows
 from uqs.model.runtime_members import pipeline_procnames
-from uqs.paths import UqsPaths, UqsUnknownProcess, no_such
+from uqs.paths import UqsError, UqsPaths, UqsUnknownProcess, no_such
 from uqs.stack import housekeeping
 from uqs.stack import overrides as override_files
 from uqs.stack.carriable import refuse_unfit_setting, refuse_unsafe_override
@@ -42,15 +42,12 @@ from uqs.stack.site_fields import declared, refuse_undeclared_columns, refuse_un
 log = get_logger()
 
 # Vendored rows this tree deliberately starts with the stack, against the
-# upstream default. One entry so far:
+# upstream default:
 #
 #   monitor1 - TorQ ships it startwithall=0, so out of the box nothing runs
 #   `.hb.checkheartbeat` and `.hb.hb` is a table nobody fills. Every process
-#   still PUBLISHES its heartbeat regardless; the collector is the missing
-#   half. `uqs status`'s Heartbeat column, and the frontend health
-#   view behind it, therefore reported "not collected" on a fully healthy
-#   stack - a monitoring surface that is only ever populated if an operator
-#   knows to start one more process by hand is not monitoring.
+#   still PUBLISHES its heartbeat; the collector is the missing half, so
+#   `uqs status`'s Heartbeat column reported "not collected" on a healthy stack.
 #
 #   feed1 - the starter pack's random demo feed, turned OFF. It publishes
 #   `trade` and `quote`, and this tree has its own producer for `quote`
@@ -282,6 +279,10 @@ def _checked_overrides(paths: UqsPaths) -> dict[str, dict[str, str]]:
         for field, value in fields.items():
             refuse_unknown_field(field, f"{paths.overrides_path} sets {procname}.{field}")
             refuse_unsafe_override(procname, field, value or "")
+            try:  # what `config set` refuses is refused from a hand edit too (hunt1220 #10)
+                refuse_unfit_setting(procname, field, value or "")
+            except UqsError as exc:
+                raise UqsError(f"{paths.overrides_path}: {exc}") from None
     return overrides
 
 
