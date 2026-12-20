@@ -116,7 +116,8 @@
     .qunit.assertEquals[count d`events;count m;"every report reaches order_events"];
     st:d[`events]`source_time;
     .qunit.assertFalse[any null st;"each carries a TransactTime"];
-    .qunit.assertTrue[(min st) in b`time;"counted from the books' receipt times"]};
+    .qunit.assertTrue[(max d[`events]`sending_time) in b`time;"the course ends at a book's receipt time"];
+    .qunit.assertTrue[all m[`broker_time]<=max b`time;"and no report is sent after the book that published it (hunt 1220 streaming #4)"]};
 
 / A restart starts the counters again, so the run after it numbers its parents from 0 again (#3198). Its ids must still be
 / its own: the lifecycle reads a repeated ClOrdID as a report of an order that already ended, and would drop every order.

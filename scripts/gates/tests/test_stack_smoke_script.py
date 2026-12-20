@@ -66,3 +66,15 @@ def test_the_default_base_port_is_the_runtime_s_whose_paths_are_watched(monkeypa
     assert smoke.main() == 1
     port = str(RUNTIMES[other].base_port)
     assert calls[0] == ("stop", "--base-port", port), calls
+
+
+def test_rows_are_counted_on_rdb1s_resolved_port(monkeypatch):
+    """The count went to base+2 whatever rdb1's resolved port was (health #10)."""
+    seen: list[int] = []
+    monkeypatch.setattr(smoke, "_running", lambda *a: {"rdb1"})
+    monkeypatch.setattr(smoke.listing, "configured_ports", lambda *a: {"rdb1": "6177"})
+    monkeypatch.setattr(smoke, "_row_counts", lambda tables, port: seen.append(port) or {})
+    monkeypatch.setattr(smoke.time, "sleep", lambda s: None)
+    monkeypatch.setattr(sys, "argv", ["stack_smoke.py", "--port", "6150", "--no-restart"])
+    smoke.main()
+    assert seen == [6177]

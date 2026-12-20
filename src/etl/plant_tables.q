@@ -624,7 +624,8 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / One FIX ExecutionReport (35=8) per row: an order's acknowledgement, fill, cancel, replace or reject as the venue's
 / drop copy reports it (#3091). The columns are the FIX tags, decoded by the one dialect declaration
 / (src/etl/core/fix_dialect.q): `exec_type` (150) as new, partial_fill, fill, canceled, replaced, rejected, expired,
-/ pending_new, pending_cancel or trade; `ord_status` (39) in the same words; `side` as +1/-1, the plant's convention;
+/ pending_new, pending_cancel, trade or another FIX 4.4 ExecType (done_for_day, restated, trade_cancel, trade_correct, ...);
+/ `ord_status` (39) in the same words, FIX 4.4's full set; `side` as +1/-1, the plant's convention;
 / the parent order's id in the tag the dialect names (`parent_id`). A tag the message did not carry is null or empty, never invented.
 / `source_time` is TransactTime (60) and `sending_time` SendingTime (52), the venue's; `time` is this stack's receipt.
 / The last four columns are the Kafka provenance contract (src/etl/core/kafka_topics.q): the record the row came from.

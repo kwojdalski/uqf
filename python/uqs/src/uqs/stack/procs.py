@@ -16,6 +16,7 @@ edited - every run regenerates the merged copy from scratch."""
 from __future__ import annotations
 
 import csv
+import os
 from collections.abc import Iterable
 from contextlib import nullcontext
 
@@ -256,16 +257,16 @@ def effective_process_rows(
 
 
 def monitor_dropped_proctypes(paths: UqsPaths, selected: Iterable[str] | None = None) -> list[str]:
-    """The proctypes monitor1 gives up under the connection budget, for the
-    fleet `selected` brings up (as effective_process_rows, #1318) - [] when
-    nothing is dropped, when monitor1 is not in that fleet, or when an override
-    of monitor1's own `extras` replaces the plan (it wins outright, as there),
-    or when the runtime has no overlays and so no budget (as there).
-    """
-    overrides = _read_overrides(paths)
-    if "extras" in overrides.get("monitor1", {}) or not paths.runtime_declaration.overlays:
+    """The proctypes monitor1 gives up under the budget, for the fleet `selected` brings up -
+    [] where effective_process_rows applies none: nothing dropped, monitor1 not in that fleet,
+    the monitor's (by proctype) own `extras` overridden, or no overlays (#1318, #3390)."""
+    overrides, composed = _read_overrides(paths), _composed_rows(paths)
+    rows = [{**row, **overrides.get(row["procname"], {})} for row in composed]
+    if not paths.runtime_declaration.overlays or any(
+        r.get("proctype") == "monitor" and "extras" in overrides.get(b["procname"], {})
+        for b, r in zip(composed, rows, strict=True)
+    ):
         return []
-    rows = [{**row, **overrides.get(row["procname"], {})} for row in _composed_rows(paths)]
     return monitor_dropped(paths, rows, selected)
 
 
@@ -373,8 +374,7 @@ def set_process_configs(
     later bootstrap() until changed again, keyed by its row's own procname
     (override_files.row_key). All are checked - each against the state with
     every one applied, so host=X port=P is judged as a whole - before any is
-    written, in one write to process_overrides.csv. With `dry_run`, none is.
-    """
+    written, in one write to process_overrides.csv. With `dry_run`, none is."""
     # The process first: a name not there is answered as such (404, #2224).
     if procname not in list_process_names(paths):
         raise unknown_processes(procname)
@@ -384,17 +384,17 @@ def set_process_configs(
         refuse_unsafe_override(procname, field, value)
     # Checked inside the lock (#3244): two sets of one port both passed before either wrote.
     with nullcontext() if dry_run else override_files.locked(paths.overrides_path.parent):
-        rows, env = effective_process_rows(paths), build_env(paths)
-        final = dict(settings)
+        rows, env = effective_process_rows(paths), {**os.environ, **build_env(paths)}
+        final, key = dict(settings), override_files.row_key(_read_overrides(paths), procname)
         after = [{**r, **final} if r["procname"] == procname else r for r in rows]
         new = final.get("procname", procname)
         for field, value in settings:  # a rename is judged against the names before it
+            override_files.refuse_pipeline_rename(key, field, value)  # by its row's own name
             state, name = (rows, procname) if field == "procname" else (after, new)
             override_files.refuse_clash(state, env, name, field, value)
         if dry_run:
             return
         overrides = override_files.read_file(paths.overrides_path)
-        key = override_files.row_key(_read_overrides(paths), procname)
         overrides.setdefault(key, {}).update(final)
         _write_overrides(paths, overrides)
     log.info("set {}: {}", procname, final)

@@ -34,7 +34,7 @@ def read(paths: UqsPaths) -> dict[str, dict]:
     process - a renamed job's stale one beside the live one - the live writer's wins, else
     the newest beat, never the one that happens to sort last by name."""
     found: dict[str, dict] = {}
-    for path in sorted(runs.status_dir(paths).glob(f"{PREFIX}*.txt")):
+    for path in sorted(runs.recorded_status_dir(paths).glob(f"{PREFIX}*.txt")):
         try:
             # q writes a handler's error text raw: a non-UTF-8 byte must not hide a failing job
             record = json.loads(path.read_text(errors="replace"))

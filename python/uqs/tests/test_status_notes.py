@@ -88,3 +88,20 @@ def test_w22_an_unreadable_connection_cap_is_said_in_the_note_not_raised(monkeyp
     monkeypatch.setenv(profiles.LICENCE_CONNECTIONS_ENV, "many")
     note = summary_notes.heartbeat_note(paths_for_root(repo_root()), True, "reset", None)
     assert "cap is unreadable" in note and "not a whole number" in note
+
+
+def test_a_renamed_monitor_is_still_the_monitor_a_stack_starts(monkeypatch):
+    """By proctype: renamed through an override, monitor1 read as not started at all."""
+    from typing import cast
+
+    from uqs.paths import UqsPaths
+    from uqs.stack import deployment
+    from uqs.stack import procs as stack_procs
+
+    paths = cast("UqsPaths", None)  # every reader of paths is stubbed
+    rows = [{"procname": "mon1", "proctype": "monitor", "startwithall": "1"}]
+    monkeypatch.setattr(stack_procs, "effective_process_rows", lambda paths: rows)
+    monkeypatch.setattr(deployment, "members", lambda paths: None)
+    assert summary_notes.monitor_started(paths)
+    monkeypatch.setattr(deployment, "members", lambda paths: {"mon1", "rdb1"})
+    assert summary_notes.monitor_started(paths)
