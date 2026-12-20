@@ -192,10 +192,8 @@ def plan(
     why = plant.check(table, [n for n, _ in p.added], "".join(t for _, t in p.added), p.declared)
     if why:
         p.refusals.append(why)
-    if wdb_saved_today(wdb_dir, table):
-        p.refusals.append(
-            f"the WDB already saved {table} to disk today (#3677): restart the stack instead"
-        )
+    # a table the wdb saved earlier today is no refusal (#3677): the wdb widens its saved pieces on
+    # the notice (one that cannot answers "failed" and is sent the old shape)
     window = int(env.get(EOD_WINDOW_ENV, DEFAULT_EOD_WINDOW_S))
     roll = live.get("roll_s")
     if roll is None:

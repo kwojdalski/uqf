@@ -79,6 +79,37 @@
     t set .qtorq.replay.widen[value t;nm;ty];
     cols value t}
 
+/ THE WDB'S SAVED PIECES (#3677). The wdb writes today's rows to its save directory as splayed tables, one directory per partition (and starts
+/ the day with an EMPTY splay of every table), and each save appends to them: a wider table upserted onto a splay of the old shape fails
+/ 'mismatch. When the table gains a column, every piece of it saved so far gets the column too, typed nulls, written the way the wdb writes
+/ one (a symbol enumerated against the HDB's sym file). Runs inside the notice, which runs between two saves of this single-threaded process,
+/ so no save sees half of it. A layout other than the default (partbyenum, partbyfirstchar) is not patched: the notice fails, the plant
+/ sends this wdb the old shape, and it carries on as it was.
+/ @param t the table
+/ @param nm the added columns
+/ @param ty their type letters
+/ @return the number of splays patched
+/ @throws error for a saved layout it cannot patch
+.qtorq.replay.widen_saved:{[t;nm;ty]
+    sd:@[value;`.wdb.savedir;`];
+    if[null sd; :0];
+    parts:key sd;
+    if[not 11h=type parts; :0];
+    pieces:{[sd;t;p] d:` sv sd,p,t; $[11h=type key d; d; ()]}[sd;t] each parts;
+    pieces:pieces where not ()~/:pieces;
+    if[not count pieces; :0];
+    if[not `default=@[value;`.wdb.writedownmode;`default];
+        '"uqf_schema: the wdb saves ",(string t)," as ",(string @[value;`.wdb.writedownmode;`default])," pieces, which are not patched - restart the stack instead"];
+    hdb:@[value;`.wdb.hdbdir;`:hdb];
+    {[hdb;nm;ty;d]
+        have:@[get;` sv d,`.d;`symbol$()];
+        n:count get ` sv d,first have;
+        {[hdb;d;n;c;y]
+            v:$[y="s"; (.Q.en[hdb;([] x:n#`)]) `x; .qtorq.replay.nulls[y;n]];
+            (` sv d,c) set v;
+            (` sv d,`.d) set (get ` sv d,`.d),c}[hdb;d;n]'[nm except have;ty where not nm in have]}[hdb;nm;ty] each pieces;
+    count pieces}
+
 / The notice as a subscriber takes it: apply the marker and, when a plant sent it (a handle, not a replay), answer the plant on that handle - ok, or
 / failed with the error - so the plant never waits on a subscriber and knows which handles to send the old shape.
 / @param t the table
@@ -87,6 +118,9 @@
 / @return the table's columns
 .qtorq.replay.notice:{[t;nm;ty]
     r:@[{(1b;.qtorq.replay.marker . x)};(t;nm;ty);{(0b;x)}];
+    / a wdb also widens what it has already saved to disk; if it cannot, the notice fails and the plant sends it the old shape
+    if[(r 0) and `wdb=@[value;`.proc.proctype;`];
+        r:@[{.qtorq.replay.widen_saved . x; (1b;1b)};(t;nm;ty);{(0b;x)}]];
     if[.z.w>0;
         .[{[w;x;y;z] neg[w](`.qtorq.schema.ack;x;@[value;`.proc.procname;`unknown];y;z)};(.z.w;t;$[r 0;`ok;`failed];$[r 0;"";r 1]);::]];
     $[r 0; r 1; 'r 1]}

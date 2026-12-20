@@ -174,10 +174,6 @@ def test_the_preview_as_json(world, monkeypatch):
         ),
         (lambda m, w: m.setattr(FakePlant, "roll_s", 60), "day rolls in 60s"),
         (
-            lambda m, w: (w / "wdbhdb" / "2026.12.20" / "quote").mkdir(parents=True),
-            "WDB already saved quote",
-        ),
-        (
             lambda m, w: m.setattr(
                 FakePlant, "holders", [{"process": "rdb1", "rows": 200_000_000, "free": 10**12}]
             ),
@@ -197,7 +193,6 @@ def test_the_preview_as_json(world, monkeypatch):
         "plant-refusal",
         "non-append",
         "eod",
-        "wdb-saved",
         "rows",
         "headroom",
     ],
@@ -278,3 +273,10 @@ def test_one_table_per_run(world):
 def test_the_orchestrator_knows_a_column_costs_eight_bytes_a_row_rounded_up_to_a_power_of_two():
     assert live_schema.column_bytes(1_000_000) == 8_388_608
     assert live_schema.column_bytes(50_000_000, 2) == 2 * 536_870_912
+
+
+def test_a_table_the_wdb_saved_today_is_no_refusal_the_wdb_widens_its_pieces(world):
+    (world / "wdbhdb" / "2026.12.20" / "quote").mkdir(parents=True)
+    r = run("--experimental")
+    assert r.exit_code == 0, r.output
+    assert "add venue (s) at the end" in r.output

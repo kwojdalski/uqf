@@ -22,13 +22,14 @@
 .qt.qtorq.live_interrupt.w:()!()
 
 .qt.qtorq.live_interrupt.env:{[]
-    `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS`KDBSERVCONFIG!(enlist "1";"admin";(first system"pwd"),"/scripts/torqconfig")}
+    `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS`KDBSERVCONFIG`KDBWDB!(enlist "1";"admin";(first system"pwd"),"/scripts/torqconfig";(.qt.qtorq.live_interrupt.w`dir),"/wdbhdb")}
 
 / Start (or restart) a process of the world; its pid is kept.
 .qt.qtorq.live_interrupt.start:{[nm]
     w:.qt.qtorq.live_interrupt.w;
     spec:$[nm=`stp1; (`segmentedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-schemafile ",w[`dir],"/schema.q");
         nm=`sctp1; (`segmentedchainedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-parentproctype segmentedtickerplant");
+        nm=`wdb1; (`wdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/wdb.q";"");
         (`rdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q";"")];
     port:w[`ports] nm;
     pid:.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(spec 0;nm;port;w`dir;spec 2;.qt.qtorq.live_interrupt.env[];spec 1);
@@ -53,16 +54,17 @@
     dir:first system"mktemp -d /tmp/live_int.XXXXXX";
     (hsym `$dir,"/schema.q") 0: .qt.qtorq.live_interrupt.old_q;
     p:.qt.support.free_port[];
-    ports:`stp1`sctp1`rdb1!p+0 1 2;
+    ports:`stp1`sctp1`rdb1`wdb1!p+0 1 2 3;
     (hsym `$dir,"/process.csv") 0: ("host,port,proctype,procname,U,localtime,g,T,w,load,startwithall,extras,qcmd";
         "localhost,",(string p),",segmentedtickerplant,stp1,,1,0,,,,1,,q";
         "localhost,",(string p+1),",segmentedchainedtickerplant,sctp1,,1,0,,,,1,,q";
-        "localhost,",(string p+2),",rdb,rdb1,,1,0,,,,1,,q");
-    system"mkdir -p ",dir,"/hdb";
+        "localhost,",(string p+2),",rdb,rdb1,,1,0,,,,1,,q";
+        "localhost,",(string p+3),",wdb,wdb1,,1,0,,,,1,,q");
+    system"mkdir -p ",dir,"/hdb ",dir,"/wdbhdb";
     `.qt.qtorq.live_interrupt.w set `dir`ports`pids`acked!(dir;ports;(`symbol$())!`long$();());
     .qt.qtorq.live_interrupt.start`stp1;
-    if[chain; .qt.qtorq.live_interrupt.start`sctp1];
-    .qt.qtorq.live_interrupt.start`rdb1;
+    if[chain~1b; .qt.qtorq.live_interrupt.start`sctp1];
+    $[`wdb~chain; .qt.qtorq.live_interrupt.start`wdb1; .qt.qtorq.live_interrupt.start`rdb1];
     r:@[f;::;{(`threw;x)}];
     .qt.support.stop_pid each value .qt.qtorq.live_interrupt.w`pids;
     system"rm -rf ",dir;
@@ -178,3 +180,34 @@
 .qt.qtorq.live_interrupt.test_stp1_killed_after_the_marker:{[t] .qt.qtorq.live_interrupt.check_stp`after_marker};
 .qt.qtorq.live_interrupt.test_stp1_killed_after_the_table_is_widened_before_any_notice:{[t] .qt.qtorq.live_interrupt.check_stp`after_widen};
 .qt.qtorq.live_interrupt.test_stp1_killed_right_after_the_notice:{[t] .qt.qtorq.live_interrupt.check_stp`after_notice};
+
+/ --- a real wdb.q -------------------------------------------------------------------------------------------
+
+/ What the wdb's save directory holds for demo_events: per piece, the columns (.d) and the row count of each column file.
+.qt.qtorq.live_interrupt.pieces:{[]
+    root:hsym `$(.qt.qtorq.live_interrupt.w`dir),"/wdbhdb";
+    ds:raze {[root;p] $[11h=type key d:` sv root,p,`demo_events; enlist d; ()]}[root] each key root;
+    {[d] (get ` sv d,`.d; {[d;c] count get ` sv d,c}[d] each get ` sv d,`.d)} each ds}
+
+/ wdb.q starts the day with an EMPTY splay of every table, and a wider upsert onto an old-shape splay fails: with the change the saved piece
+/ is widened first, empty or holding rows, and the wdb carries on saving.
+.qt.qtorq.live_interrupt.test_a_real_wdb_widens_the_pieces_it_has_saved:{[t]
+    r:.qt.qtorq.live_interrupt.world[`wdb;{[u]
+        system"sleep 2";
+        before:.qt.qtorq.live_interrupt.pieces[];
+        .qt.qtorq.live_interrupt.pub[`a`b;1 2f;`];
+        system"sleep 3";
+        .qt.qtorq.live_interrupt.ask[`wdb1;".wdb.savetables[.wdb.savedir;.wdb.getpartition[];1b;`demo_events]"];
+        saved:.qt.qtorq.live_interrupt.pieces[];
+        .qt.qtorq.live_interrupt.change[`;`];
+        .qt.qtorq.live_interrupt.await[`stp1;"count select from .qtorq.schema.notices where state in `acked`failed";1;20];
+        widened:.qt.qtorq.live_interrupt.pieces[];
+        .qt.qtorq.live_interrupt.pub[enlist `c;enlist 3f;`v];
+        system"sleep 3";
+        .qt.qtorq.live_interrupt.ask[`wdb1;".wdb.savetables[.wdb.savedir;.wdb.getpartition[];1b;`demo_events]"];
+        (before;saved;widened;.qt.qtorq.live_interrupt.pieces[];.qt.qtorq.live_interrupt.ask[`stp1;"exec state from .qtorq.schema.notices"])}];
+    .qunit.assertEquals[first first r 0;`time`sym`px;"the day starts with an empty splay of the old shape"];
+    .qunit.assertEquals[(last first r 1);2 2 2;"two saved rows"];
+    .qunit.assertEquals[(first first r 2;last first r 2);(`time`sym`px`venue;2 2 2 2);"widened: every column has the saved rows, the new one typed nulls"];
+    .qunit.assertEquals[(first first r 3;last first r 3);(`time`sym`px`venue;3 3 3 3);"and the next save appended the new row to the wider piece"];
+    .qunit.assertEquals[r 4;enlist `acked;"the wdb answered its notice"]};
