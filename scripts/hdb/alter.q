@@ -20,7 +20,7 @@
 /                          A null symbol is named by an empty FROM: side:buy=1,=0
 /                          Written like a -cast; a value the map does
 /                          not name refuses the run, before any write. Its undo
-/                          writes the symbols back, against the HDB's own sym file
+/                          writes the symbols back, against the domain the column was enumerated against
 /   -cast col:TYPE         the column's data cast, written by dbmaint to its
 /                          staging area and moved over the column.
 /                          A compressed column is written compressed as it was,
@@ -387,8 +387,25 @@ if[op~`map;
 
 / The values a -map column holds in one partition, as symbols.
 / @param f the column's file
-/ @return the symbols, read through the HDB's sym file
-map_symbols:{[f] sym `long$get f}
+/ @return the symbols, read through the domain the column is enumerated against (its enum's key), not always `sym`
+map_symbols:{[h;f] x:get f; (get ` sv h,key x) `long$x}[hdb]
+
+/ The undo of a -map for one partition: the longs back to symbols, enumerated against the domain
+/ the column had (the journal's), which a long column no longer names.
+/ @param m the long -> symbol dictionary
+/ @param h the HDB root
+/ @param dom the domain
+/ @param x the long column
+/ @return the enumerated column
+map_back:{[m;h;dom;x]
+    f:` sv h,dom;
+    s:m x;
+    / a symbol a compact dropped from the domain is put back, as .Q.en would: dom$ cannot extend it
+    d:get f;
+    d:d,distinct s except d;
+    @[`.;dom;:;d];
+    if[(count d)>count get f; f set d];
+    dom$s}
 
 / ---------------------------------------------------------- where the table is
 
@@ -444,6 +461,9 @@ if[(op~`rename) and not undoing or resumed;
     / and a renamed column would then be one no other path accepts (#3305)
     if[not (first[string new_value] in .Q.a) and all string[new_value] in .Q.a,.Q.n,"_";
         refuse string[new_value]," is not lower_snake_case: a column starts with a letter and holds only lower-case letters, digits and underscores"];
+    / q's own words (.Q.res, the .q context and the select words by and from; the set uqs.model.qnames.Q_WORDS holds): dbmaint's ENAME lets `by` and `from` through,
+    / and a column of that name is one q-sql cannot write
+    if[new_value in (key `.q),.Q.res,`by`from; refuse string[new_value]," is a q keyword: a column of that name cannot be named in a query"];
     / dbmaint lets `i` through; q's own row-number column, it shadows the stored one in a select
     if[new_value~`i; refuse "i is q's row-number column: queries would read the row numbers, not the column"];
     / a partition name is the column q adds to every partitioned table: a stored
@@ -582,7 +602,13 @@ if[op~`fill;
              journal:started_journal[template_shape;template_shape;fill_entry each lacking]]];
         write_json[journal_path;journal]];
     empty:enumerated_empty template;
-    .[{[e;ds] {[e;d] (` sv d,`) set e} [e] each ds};(empty;lacking);{[e] fail "writing an empty table stopped: ",e}];
+    / Each table is written beside the HDB and renamed into its partition, so a kill mid-write leaves a stage to be
+    / removed, never a table directory without .d (or with a column missing) that the resume and the undo both refuse
+    stage_dir:` sv journal_dir,`$"stage-",string tbl;
+    .[{[e;sd;ds]
+        system "rm -rf ",shell_path sd;
+        {[e;sd;d] (` sv sd,(part_sym d),`) set e; system "mv ",shell_path[` sv sd,part_sym d]," ",shell_path d}[e;sd] each ds;
+        system "rm -rf ",shell_path sd};(empty;stage_dir;lacking);{[e] fail "writing an empty table stopped: ",e}];
     found:{[s;d] $[not has_d d; partition_of[d],": no table"; (shape_of d)~s; ""; partition_of[d],": ",describe_shape shape_of d]}[template_shape] each table_dirs tbl;
     found:found where 0<count each found;
     note[`final_check;`clean`problems!(0=count found;found)];
@@ -605,10 +631,21 @@ if[op~`fill;
 / @param tgt the target shape
 / @param d the table directory
 
+/ The attribute a -attr journal holds for a partition's column.
+/ @param d the table directory
+journalled_attr:{[d]
+    e:journal[`partitions] (`$journal[`partitions]`partition)?part_sym d;
+    `$e[`attrs] (`$e`d)?target_col}
+
 state_of:{[tgt;d]
     s:shape_of d;
     $[op~`attr;
-        $[not s~source_shape; `other; new_value~col_attr[d;target_col]; `target; `source];
+        $[not s~source_shape; `other;
+          / an undo restores each partition to the attribute its journal holds: one that is neither that nor the
+          / target (a failed run leaves such) is still to restore
+          $[undoing; (part_sym d) in `$journal[`partitions]`partition; 0b];
+              $[(journalled_attr d)~col_attr[d;target_col]; `source; `target];
+          new_value~col_attr[d;target_col]; `target; `source];
       s~source_shape; `source;
       s~tgt; `target;
       `other]}
@@ -750,7 +787,7 @@ call_of:{[d;root;back]
       op~`attr; [a:$[back; `$entry_of[d][`attrs] (`$entry_of[d]`d)?c; new_value];
                  $[null a; (`rmAttr;(hdb;tbl;c;dt)); (`setAttr;(hdb;tbl;c;a;dt))]];
       op~`cast; (`fnCol;(hdb;tbl;c;cast_fn[$[back; source_shape[`types] source_shape[`cols]?c; cast_to]];dt));
-      (`fnCol;(hdb;tbl;c;$[back; {[m;x] m x}[map_to!map_from]; {[m;x] m sym `long$x}[map_from!map_to]];dt))]}
+      (`fnCol;(hdb;tbl;c;$[back; map_back[map_to!map_from;hdb;$[`domain in key e:entry_of d; `$e`domain; `sym]]; {[m;h;x] m (get ` sv h,key x) `long$x}[map_from!map_to;hdb]];dt))]}
 
 / Run a function over a root holding only one partition, as a symlink to it: dbmaint's
 / reorderCols and renameCol take every partition of a root and fail on one that lacks
@@ -793,7 +830,10 @@ if[not applying;
 / and attributes, so -undo can put them back. A resumed run adds each
 / partition it will change that the first run's journal does not name (one
 / written since), or -undo would leave it changed.
-entry:{[d] c:get in_dir[d;`.d]; `partition`dir`d`attrs!(partition_of d;1_string d;string c;string col_attr[d] each c)};
+entry:{[d] c:get in_dir[d;`.d];
+    e:`partition`dir`d`attrs!(partition_of d;1_string d;string c;string col_attr[d] each c);
+    / a -map's column is a long once mapped, so its undo needs the domain it was enumerated against
+    $[op~`map; e,(enlist `domain)!enlist string key get in_dir[d;target_col]; e]};
 if[not undoing;
     $[resumed;
         [new:todo where not (part_sym each todo) in journal_parts;

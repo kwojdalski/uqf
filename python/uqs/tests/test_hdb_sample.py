@@ -460,6 +460,40 @@ def test_quiesced_reads_a_symlinked_sources_lock_beside_the_link(calls, tmp_path
     assert calls == []
 
 
+def _entry(path: Path, pid: int) -> None:
+    """A lock-directory entry as the q coordinator writes it, owned by `pid` on this host."""
+    path.mkdir(parents=True)
+    (path / "owner").write_text(json.dumps({
+        "pid": pid, "host": socket.gethostname().lower(), "pid_space": "",
+        "started": "2026.12.19D10:00:00.000000000", "op": "backfill",
+    }))  # fmt: skip
+
+
+def _quiesced_argv(src: Path) -> list[str]:
+    argv = [*ARGV, "--apply", "--yes", "--quiesced"]
+    argv[argv.index("/prod/hdb")] = str(src)
+    return argv
+
+
+def test_quiesced_is_refused_while_a_live_claim_is_held(calls, tmp_path, log_text):
+    """#3076: a backfill holds a claim, the root lock only for an instant: no lock file at all."""
+    src = tmp_path / "hdb"
+    src.mkdir()
+    _entry(tmp_path / "hdb.write.claims" / "c.1.1", os.getppid())  # a live process
+    result = CliRunner().invoke(cli.app, _quiesced_argv(src))
+    assert result.exit_code == 1 and "a claim on it is held" in log_text()
+    assert calls == []
+
+
+def test_quiesced_is_not_refused_by_a_dead_holders_leftover_lock(calls, tmp_path):
+    src = tmp_path / "hdb"
+    src.mkdir()
+    _entry(tmp_path / "hdb.write.lock", 2**22 + 12345)  # no such process
+    result = CliRunner().invoke(cli.app, _quiesced_argv(src))
+    assert result.exit_code == 0, result.output
+    assert calls and calls[-1]["apply"] is True
+
+
 def test_a_range_samples_each_whole_day(calls):
     argv = [a for a in ARGV if a not in ("--date", "2026-11-19")]
     result = CliRunner().invoke(cli.app, [*argv, "--from", "2026-11-19", "--to", "2026-11-22"])

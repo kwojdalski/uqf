@@ -29,6 +29,7 @@ from uqs.cli.common.target_confirm import root_command, subcommands
 from uqs.cron import check, crontab, entries, runs, schedule
 from uqs.cron.entries import Entry
 from uqs.paths import UqsError, repo_root, runtime_from_env
+from uqs.runtimes import RUNTIMES
 
 cron_app = typer.Typer(
     no_args_is_help=True,
@@ -70,6 +71,11 @@ def parse_run(words: Sequence[str]) -> check.Parsed:
         )
     try:
         ctx = root.make_context("uqs", list(words))
+        if (name := ctx.params.get("runtime_name")) is not None and name not in RUNTIMES:
+            # the root callback, which refuses this on a run, does not run when only parsing
+            raise UqsError(
+                f"`uqs {' '.join(words)}` does not parse: --runtime {name!r} is not a runtime"
+            )
         cmd, path = root, []
         while subcommands(cmd):
             rest = [*ctx._protected_args, *ctx.args]

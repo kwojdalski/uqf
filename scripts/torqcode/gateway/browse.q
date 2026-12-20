@@ -119,9 +119,10 @@ browse_infinity:{[x]
 browse_infinite:{[r] $[98h=type r; flip browse_infinity each flip r; r]}
 
 / The reply to a browse: its rows and the cap they were read under. The
-/ gateway's wrapped autojoin (querypolicy.q) builds it for the browser's
-/ requests, because getdata defers the client's reply (-30!, .gw.syncexecjt)
-/ and sends the join's result: the value .uqf.browse returns is then discarded.
+/ gateway's wrapped autojoin (querypolicy.q) builds it for every read
+/ .uqf.browse sends, whoever the caller, because getdata defers the client's
+/ reply (-30!, .gw.syncexecjt) and sends the join's result: the value
+/ .uqf.browse returns is then discarded.
 / @param rows the joined, policy-checked table
 / @param cap the row cap the read ran under
 browse_reply:{[rows;cap] `rows`cap!(browse_infinite rows;cap)}
@@ -150,8 +151,11 @@ browse:{[t;fc;fo;fv;lim;procs]
     pairs:browse_pair'[fo;fv];
     req:`tablename`starttime`endtime`sublist`procs!(t;w 0;w 1;lim;(),procs);
     if[count fc; req[`filters]:{[fc;pairs;c] pairs where fc=c}[fc;pairs] each (distinct fc)!distinct fc];
+    / set while getdata builds its join, which then builds the reply (querypolicy.q's autojoin)
+    .uqf.browsing:1b;
+    r:@[.dataaccess.getdata;req;{[e] .uqf.browsing:0b; 'e}];
+    .uqf.browsing:0b;
     / already a reply where getdata did not defer (before q 3.6); a table where it is stubbed
-    r:.dataaccess.getdata req;
     $[99h=type r; r; browse_reply[r;lim]]}
 
 \d .

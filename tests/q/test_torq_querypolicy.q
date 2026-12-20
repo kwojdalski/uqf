@@ -2,11 +2,14 @@
 // data-access API (.qt.qtorq.querypolicy), scripts/torqcode/gateway/querypolicy.q, and
 // the access-list reader in scripts/torqcode/handlers/pmusers.q.
 //
-// TorQ is not loaded here, so the two steps the policy wraps are stood in
-// for before the file loads: checkinputs passes a request through, and
-// autojoin razes. That is enough to see the wrapping take effect - the
-// checks themselves are pure functions of a policy and a request.
+// TorQ's process is not loaded here: its gateway data-access functions are
+// (the routing and the per-tier split the policy wraps), and the two steps
+// the policy wraps are stood in for before the file loads: checkinputs
+// passes a request through, and autojoin razes. That is enough to see the
+// wrapping take effect - the checks themselves are pure functions of a
+// policy and a request.
 
+\l lib/torq/code/gateway/dataaccess.q
 .checkinputs.checkinputs:{[dict] dict}
 .dataaccess.autojoin:{[options] raze}
 \l scripts/torqcode/gateway/querypolicy.q
@@ -627,43 +630,42 @@
 .qt.qtorq.querypolicy.test_a_request_with_procs_passes_the_checkprocs_check_TorQ_names:{[t]
     ct:{[v;d;p] if[not (type d p) in v; '"type"]; d};
     r:.qt.qtorq.querypolicy.with_global[`.checkinputs.checktype;ct;{[x]
-        .qt.qtorq.querypolicy.with_global[`.gw.servers;([] servertype:`rdb`hdb`gateway);{[x]
-            d:enlist[`procs]!enlist`rdb`hdb;
+        .qt.qtorq.querypolicy.with_global[`.gw.servers;.qt.qtorq.querypolicy.tiers;{[x]
+            d:`tablename`starttime`endtime`procs!(`mkt_orderbook;2026.01.01D23:00;2026.01.02D01:00;`rdb`hdb);
             (.checkinputs.checkprocs[d;`procs]~d;
-             .[.checkinputs.checkprocs;(enlist[`procs]!enlist`nope;`procs);{x}];
-             .[.checkinputs.checkprocs;(enlist[`procs]!enlist"rdb";`procs);{x}])}]}];
-    .qunit.assertTrue[r 0;"rdb and hdb are the gateway's own tiers"];
+             .[.checkinputs.checkprocs;(@[d;`procs;:;`nope];`procs);{x}];
+             .[.checkinputs.checkprocs;(@[d;`procs;:;"rdb"];`procs);{x}])}]}];
+    .qunit.assertTrue[r 0;"rdb and hdb are the gateway's own tiers, and both hold the window"];
     .qunit.assertEquals[r 1;"checkprocs: no such server type nope";"an unknown tier is refused by name"];
     .qunit.assertEquals[r 2;"type";"not a symbol"]}
 
 / #3: getdata defers the client's reply (-30!) and sends what the join function returns, so
 / .uqf.browse's own return value is discarded: the wrapped autojoin builds the browser's reply.
+/ For every read .uqf.browse sends, the trusted login's too (uqs data diff and POST /compare
+/ read as admin), which no policy check marks.
 .qt.qtorq.querypolicy.test_the_browsers_reply_is_built_by_the_join_not_by_browse:{[t]
     lim:`tablename`maxrows`maxbytes!(`x;10;1000000);
     tab:([] a:1 2; n:5 0W);
-    / what the gateway sends the client: the join function's result over the backends' results
-    sent:{[o;res] (.dataaccess.autojoin o) res};
-    b:sent[`querypolicy`sublist!(lim,enlist[`browser]!enlist 1b;7);enlist tab];
+    / what the gateway sends the client: the join function's result over the backends' results,
+    / the join built while .uqf.browse calls getdata
+    sent:{[b;o;res] .uqf.browsing:b; j:.dataaccess.autojoin o; .uqf.browsing:0b; j res};
+    b:sent[1b;`querypolicy`sublist!(lim;7);enlist tab];
     .qunit.assertEquals[key b;`rows`cap;"a dictionary, not a bare table"];
     .qunit.assertEquals[b`cap;7;"the cap the read ran under"];
     .qunit.assertEquals[(b`rows)`n;5 0w;"the infinity survives kola"];
-    o:sent[enlist[`querypolicy]!enlist lim;enlist tab];
+    .qunit.assertEquals[key sent[1b;enlist[`sublist]!enlist 7;enlist tab];`rows`cap;"a trusted caller of browse, unchecked by a policy, gets the same reply"];
+    o:sent[0b;enlist[`querypolicy]!enlist lim;enlist tab];
     .qunit.assertEquals[o;tab;"any other caller still gets the table"]};
+
+.qt.qtorq.querypolicy.test_browse_is_unmarked_after_a_read_that_failed:{[t]
+    .qt.qtorq.querypolicy.with_global[`.dataaccess.getdata;{[d] '"refused"};{[x]
+        @[.uqf.browse[`config_change;`symbol$();`symbol$();();7;];enlist `rdb;{x}]}];
+    .qunit.assertFalse[.uqf.browsing;"the next getdata, from anyone, is not built as a browse reply"]};
 
 .qt.qtorq.querypolicy.test_browse_passes_on_a_reply_getdata_already_built:{[t]
     reply:`rows`cap!(([] a:1 2);7);
     r:.qt.qtorq.querypolicy.with_global[`.dataaccess.getdata;{[r;req] r}[reply];{[x] .uqf.browse[`config_change;`symbol$();`symbol$();();7;enlist `rdb]}];
     .qunit.assertEquals[r;reply;"not wrapped twice"]};
-
-.qt.qtorq.querypolicy.test_the_wrapped_checkinputs_marks_the_browsers_request:{[t]
-    was:.checkinputs.callerroles;held:.checkinputs.querypolicies;
-    .checkinputs.callerroles:{[] enlist`browser};.checkinputs.querypolicies:.qt.qtorq.querypolicy.shipped;
-    got:.checkinputs.checkinputs .qt.qtorq.querypolicy.book;
-    .checkinputs.callerroles:{[] enlist`analyst};
-    other:.checkinputs.checkinputs .qt.qtorq.querypolicy.book;
-    .checkinputs.callerroles:was;.checkinputs.querypolicies:held;
-    .qunit.assertTrue[got[`querypolicy]`browser;"marked"];
-    .qunit.assertFalse[`browser in key other`querypolicy;"another role is not"]};
 
 / #4 and #5: an aggregate-only policy is not bypassed by a bucket finer than the data, or by an
 / aggregation that returns a column as one row.
@@ -673,9 +675,9 @@
 .qt.qtorq.querypolicy.markout:`tablename`starttime`endtime!(`crypto_markout;2026.01.01D00:00;2026.01.01D01:00)
 
 .qt.qtorq.querypolicy.test_a_timebar_finer_than_the_minimum_is_refused_for_an_aggregate_only_policy:{[t]
-    / TorQ defines the map; the tests do not load it
+    / TorQ's map (lib/torq/code/dataaccess/schema.q), which the tests do not load
     tb:`nanosecond`microsecond`second`minute!1 1000 1000000000 60000000000;
-    .qt.qtorq.querypolicy.with_global[`.dataaccess.timebarmap;tb;{[x]
+    .qt.qtorq.querypolicy.with_global[`.schema.timebarmap;tb;{[x]
         a:enlist[`last]!enlist`px`size;
         d:.qt.qtorq.querypolicy.markout,`aggregations`timebar!(a;(1;`nanosecond;`time));
         p:.qt.qtorq.querypolicy.aggonly[];
@@ -692,3 +694,56 @@
     .qunit.assertThrows[.checkinputs.checkrequest[p;`sym;];d;"*allows aggregate and this request is raw*";"distinct returns a column"];
     ok:.qt.qtorq.querypolicy.markout,enlist[`aggregations]!enlist enlist[`last]!enlist`px;
     .qunit.assertEquals[.qt.qtorq.querypolicy.refusal[p;ok];`passed;"last is still an aggregate"]}
+
+/ --- the per-tier split (TorQ's routing under the policy) -----------------
+
+/ A gateway's tiers: the rdb holds today, the hdb half a year to yesterday and a dataset only it has.
+.qt.qtorq.querypolicy.tiers:([] servertype:`rdb`hdb;
+    attributes:(`tables`partition!(enlist`mkt_orderbook;enlist 2026.01.02);`tables`partition!(`mkt_orderbook`wd;2025.06.01+til 215)))
+.qt.qtorq.querypolicy.today:`tablename`starttime`endtime!(`mkt_orderbook;2026.01.02D11:00;2026.01.02D12:00)
+
+/ What getdata sends each tier for a request naming procs: checkprocs, then the split.
+.qt.qtorq.querypolicy.legs:{[d]
+    ct:{[v;d;p] if[not (type d p) in v; '"type"]; d};
+    .qt.qtorq.querypolicy.with_global[`.checkinputs.checktype;ct;{[d;x]
+        .qt.qtorq.querypolicy.with_global[`.gw.servers;.qt.qtorq.querypolicy.tiers;{[d;x]
+            d:.checkinputs.checkprocs[d;`procs];
+            (d`procs;.dataaccess.adjustqueries[d;.dataaccess.partdict d])}[d]]}[d]]}
+
+.qt.qtorq.querypolicy.test_each_tier_reads_only_the_window_the_policy_checked:{[t]
+    / across midnight, both tiers hold part of it
+    d:`tablename`starttime`endtime`procs!(`mkt_orderbook;2026.01.01D23:00;2026.01.02D01:00;`rdb`hdb);
+    lt:last .qt.qtorq.querypolicy.legs d;
+    .qunit.assertEquals[lt[`hdb]`starttime`endtime;2026.01.01D23:00 2026.01.01D23:59:59.999999999;"the hdb from the asked start, not its first partition"];
+    .qunit.assertEquals[lt[`rdb]`starttime`endtime;2026.01.02D00:00 2026.01.02D01:00;"the rdb from its midnight to the asked end"];
+    dd:@[d;`starttime`endtime;:;2026.01.01 2026.01.02];
+    ld:last .qt.qtorq.querypolicy.legs dd;
+    / TorQ swaps the date legs' bounds; each tier holds only its own dates, so the asked window is the bound
+    .qunit.assertEquals[ld[`hdb]`starttime`endtime;2026.01.01D00:00 2026.01.02D23:59:59.999999999;"date bounds: the hdb reads the asked days, not its history"];
+    .qunit.assertEquals[ld[`rdb]`starttime`endtime;2026.01.01D00:00 2026.01.02D23:59:59.999999999;"and so does the rdb"];
+    / review: a datetime window was never clipped, and the hdb read its whole history
+    lz:last .qt.qtorq.querypolicy.legs @[d;`starttime`endtime;:;2026.01.01T23:00 2026.01.02T01:00];
+    .qunit.assertEquals[lz[`hdb]`starttime`endtime;2026.01.01D23:00 2026.01.02D01:00;"datetime bounds: the hdb reads the asked window, not its history"]};
+
+/ Both tiers stay named - the rdb adds `date` to its rows only when read beside another tier, so
+/ dropping the hdb would change the reply's columns - and the hdb's leg is clipped to an instant
+/ of the window, where it holds nothing.
+.qt.qtorq.querypolicy.test_a_window_on_one_tier_reads_nothing_from_the_other:{[t]
+    r:.qt.qtorq.querypolicy.legs .qt.qtorq.querypolicy.today,enlist[`procs]!enlist`rdb`hdb;
+    .qunit.assertEquals[r 0;`rdb`hdb;"both tiers named, as asked"];
+    .qunit.assertEquals[(r 1)[`rdb]`starttime`endtime;2026.01.02D11:00 2026.01.02D12:00;"the rdb reads the window asked"];
+    .qunit.assertEquals[(r 1)[`hdb]`starttime`endtime;2026.01.02D11:00 2026.01.02D11:00;"the hdb one instant of it, on a date it does not hold"]};
+
+.qt.qtorq.querypolicy.test_a_table_only_the_hdb_holds_is_read_from_the_hdb:{[t]
+    d:`tablename`starttime`endtime`procs!(`wd;2026.01.01D12:00;2026.01.02D12:00;`rdb`hdb);
+    r:.qt.qtorq.querypolicy.legs d;
+    .qunit.assertEquals[r 0;enlist`hdb;"the rdb does not hold it"];
+    .qunit.assertEquals[(r 1)`tablename`starttime`endtime;(`wd;2026.01.01D12:00;2026.01.02D12:00);"asked over the window as sent"];
+    .qunit.assertThrows[.qt.qtorq.querypolicy.legs;@[d;`tablename`procs;:;(`wd;`rdb)];"checkprocs: wd is on none of rdb";"a tier list without it is refused by name"]};
+
+.qt.qtorq.querypolicy.test_a_capped_read_on_two_tiers_is_a_slice_in_time_order:{[t]
+    hdb:([] time:2026.01.01D20:00+0D01*til 4; x:til 4);
+    rdb:([] time:2026.01.02D00:00+0D01*til 4; x:10+til 4);
+    o:`tablename`procs`sublist`postprocessing`mapreduce!(`t;`rdb`hdb;5;{x};0b);
+    r:.dataaccess.razeresults[o;(rdb;hdb)];
+    .qunit.assertEquals[r`x;0 1 2 3 10;"the first five in time, not today's then the hdb's oldest"]};

@@ -16,7 +16,7 @@ import typer
 from uqs.cli.common import completion, safety
 from uqs.cli.common.json_out import emit, emit_line, json_opt
 from uqs.cli.common.safety import ChangesState, OverrideOpt, ReadOnly, ReasonOpt, YesOpt
-from uqs.cli.common.shared import _die, json_refusal
+from uqs.cli.common.shared import BasePortOpt, _die, json_refusal
 from uqs.cli.common.vocabulary import duration
 from uqs.cli.data.hdb_scope import tables_given
 from uqs.cli.deploy import deploy_connection as conn
@@ -299,7 +299,7 @@ def verify_cmd(
         int,
         duration("--query-timeout", integer=True, help="How long (a DURATION) each query may take"),
     ] = 5,
-    port: Annotated[int | None, typer.Option("--base-port", help="The stack's base port")] = None,
+    port: BasePortOpt = None,
     procs: Annotated[
         list[str] | None,
         typer.Option(

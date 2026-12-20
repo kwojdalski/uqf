@@ -142,6 +142,8 @@ def parse_duration(name: str, value: str | float) -> timedelta:
                 f"{name} {value!r} is finer than a microsecond, which this cannot carry"
             )
         span = timedelta(microseconds=ns // 1000)
+    except duration.DurationTooLong:
+        raise UqsUsageError(f"{name} {value!r} {_OUTSIDE}") from None
     except duration.DurationError as exc:
         raise UqsUsageError(f"{name} {exc}") from None
     except OverflowError:
