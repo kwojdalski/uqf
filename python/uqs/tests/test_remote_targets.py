@@ -214,6 +214,47 @@ def test_arguments_reach_the_release_intact_with_its_deploy_env(server):
     ]
 
 
+def test_a_login_profile_s_banner_never_reaches_stdout(server, monkeypatch, tmp_path):
+    """cliout#3: what `bash -l` sources printed ahead of a forwarded --json document."""
+    (tmp_path / ".bash_profile").write_text('echo "Last login: banner"\n')
+    monkeypatch.setenv("HOME", str(tmp_path))
+    done = _run("uat", ["summary"])
+    assert done.stdout.splitlines() == ["release=r7 cwd=r7", "[summary]"]
+    assert "Last login: banner" in done.stderr
+
+
+@pytest.mark.parametrize("shell", ["sh", "bash", "zsh", "tcsh", "csh"])
+def test_any_login_shell_runs_the_remote_command(server, monkeypatch, tmp_path, shell):
+    """Review of cliout#3: `bash -lc ... 3>&1 1>&2` was parsed by the account's own login
+    shell, and csh refuses it ("Ambiguous output redirect"); only bash parses it now."""
+    import shutil
+
+    if shutil.which(shell) is None:
+        pytest.skip(f"no {shell} here")
+    (tmp_path / ".bash_profile").write_text('echo "Last login: banner"\n')
+    monkeypatch.setenv("HOME", str(tmp_path))
+    remote = control.remote_command(control.remote_for("uat", Path(".")), ["it's", "a b"])
+    done = subprocess.run([shell, "-c", remote], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.splitlines() == ["release=r7 cwd=r7", "[it's]", "[a b]"]
+    assert "Last login: banner" in done.stderr
+
+
+@pytest.mark.parametrize(
+    ("args", "sent"),
+    [
+        (["status"], ["status"]),
+        (["--runtime", "crypto", "status"], ["--runtime", "crypto", "status"]),
+    ],
+)
+def test_only_the_runtime_flag_reaches_the_server(server, monkeypatch, capfd, args, sent):
+    """runtimes#5: this machine's UQS_RUNTIME must not override the release's deploy.env
+    runtime - every preset and cron child is given one; an explicit --runtime is sent."""
+    monkeypatch.setenv("UQS_RUNTIME", "uqf")
+    assert target_cli.forward("uat", False, args, interactive=False) == 0
+    assert capfd.readouterr().out.splitlines()[1:] == [f"[{a}]" for a in sent]
+
+
 def test_the_remote_exit_code_is_passed_through(server, monkeypatch):
     monkeypatch.setenv("FAKE_EXIT", "3")
     r = control.remote_for("uat", Path("."))

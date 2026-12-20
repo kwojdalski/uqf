@@ -362,6 +362,8 @@
 / @return table bid, ask (float), aligned with x
 / @eg .qf.mkt.top_sides ([] bid_prices:(enlist 1.0849;`float$()); ask_prices:(enlist 1.0851;enlist 1.27))  ->  ([] bid:1.0849 0n; ask:1.0851 1.27)
 .qf.mkt.top_sides:{[x]
+    / a keyed book is read by its rows, as crossed_top's callers pass it: unkeyed, a column read gave a bare 'rank
+    x:0!x;
     n:count x;
     bsz:$[`bid_sizes in cols x; x`bid_sizes; n#enlist enlist 1f];
     asz:$[`ask_sizes in cols x; x`ask_sizes; n#enlist enlist 1f];

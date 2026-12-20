@@ -266,6 +266,41 @@
     .qt.qpipe.job.flow_segment_live.compare x;
     .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];count x`batch;"one row a trade: a whole curve is one row"]};
 
+.qt.qpipe.job.flow_segment_live.test_a_trade_that_never_completes_does_not_move_the_complete_trades_rows:{[t]
+    / hunt 1220 execbench #5: the batch sets an incomplete curve aside; live counted it in the volatility every complete trade was divided by
+    / (distance off by up to 9.06). The demo's spike trades lose their last horizon here, so they never complete.
+    fit:.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];
+    app:.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];
+    spk:exec distinct fill_id from app where fill_id like "spk_*";
+    app:select from app where not (fill_id in spk) and horizon=0D00:02:00;
+    r:.qetl.segment.run[`public_trade_curve;fit;app;2026.09.17D00:00:00;2026.09.18D00:00:00];
+    .qetl.segment.pin_models enlist r`model_id;
+    `.qpipe.job.flow_segment_live.segmentation set `public_trade_curve;
+    .qt.qpipe.job.flow_segment_live.send app;
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertTrue[0<count select from p where not complete;"the spike trades are assigned live, incomplete"];
+    .qt.qpipe.job.flow_segment_live.compare `batch`live!(`venue`fill_id xasc r`rows;`venue`fill_id xasc select from p where complete)};
+
+.qt.qpipe.job.flow_segment_live.test_markouts_streamed_in_time_order_stay_close_to_the_batch:{[t]
+    / hunt 1220 review: markouts arriving in the order they mature, in 40 batches, with 20 trades never completing. Live is causal, so it is
+    / not the batch row for row; on the review's run its mean distance gap was 0.198 before the frame change, 0.189 after, 0.446 when the
+    / volatility sample also dropped trades in flight (KDB-X; PeachQ draws the demo flow differently and gives 0.279 and 0.280) - the bound
+    / sits above both engines' figures and below the regression's
+    fit:.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];
+    app:.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];
+    inc:20#distinct app`fill_id;
+    app:select from app where not (fill_id in inc) and horizon=0D00:02:00;
+    r:.qetl.segment.run[`public_trade_curve;fit;app;2026.09.17D00:00:00;2026.09.18D00:00:00];
+    .qetl.segment.pin_models enlist r`model_id;
+    `.qpipe.job.flow_segment_live.segmentation set `public_trade_curve;
+    a:`arr xasc update arr:source_time+horizon from app;
+    k:(count a) div 40;
+    {[a;k;i] .qt.qpipe.job.flow_segment_live.send delete arr from a (i*k)+til k&count[a]-i*k}[a;k] each til 1+(count a) div k;
+    lv:`venue`fill_id xasc select from .qt.qpipe.job.flow_segment_live.published[] where complete;
+    b:`venue`fill_id xasc r`rows;
+    .qunit.assertEquals[lv`fill_id;b`fill_id;"a live row for every trade the batch assigns"];
+    .qunit.assertTrue[0.3>avg abs (lv`distance)-b`distance;"the mean distance gap stays near the causal floor"]};
+
 .qt.qpipe.job.flow_segment_live.test_once_every_horizon_is_in_live_equals_the_batch_when_horizons_arrive_one_at_a_time:{[t]
     by_horizon:{[rows] {[rows;h] .qt.qpipe.job.flow_segment_live.send select from rows where horizon=h}[rows] each asc distinct rows`horizon};
     x:.qt.qpipe.job.flow_segment_live.against_batch[by_horizon];

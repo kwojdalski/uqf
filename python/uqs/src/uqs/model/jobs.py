@@ -36,7 +36,9 @@ from uqs.model.declarations import (
 from uqs.model.kinds import LISTED_KIND, REACTION
 from uqs.model.pipeline import PipelineKind
 from uqs.model.producers import BOUNDED, processes_by_table
+from uqs.model.runtime_members import pipeline_procnames
 from uqs.paths import REACTION_DIR, SOURCE_DIR, STREAM_DIR, WORKER_DIR, UqsError
+from uqs.runtimes import DEFAULT_RUNTIME, Runtime
 
 #: The marker `uqs job new` writes into every placeholder.
 SCAFFOLD_MARKER = "SCAFFOLDED"
@@ -86,7 +88,7 @@ def job_rows(repo_root: Path) -> list[dict[str, Any]]:
     """One row per declared job, streaming jobs first, then bounded workers,
     then reactions, each directory in filename order - the order src/etl/init.q
     loads them in. `reads` and `writes` are lists of names (uqs.cells: a
-    worker's table says "source x" and "dataset [partition]")."""
+    worker's table says "source x"), and `partition` a bounded worker's slice of them."""
     rows = []
     for directory in (STREAM_DIR, WORKER_DIR):
         for path in declaration_paths(repo_root / directory):
@@ -97,13 +99,12 @@ def job_rows(repo_root: Path) -> list[dict[str, Any]]:
                 if decl.kind is PipelineKind.BACKFILL:
                     sources = symbols(fields.get("source", ""))
                     reads = Shown(sources, ", ".join(f"source {s}" for s in sources))
-                    part = symbols(fields.get("partition", ""))
-                    datasets = declared_outputs(fields, decl.name)
-                    shown = ", ".join(datasets) + (f" [{part[0]}]" if part else "")
-                    writes = Shown(datasets, shown)
+                    # its own key, so a document tells two workers' slices of one dataset apart
+                    partition = (symbols(fields.get("partition", "")) or [None])[0]
+                    writes = declared_outputs(fields, decl.name)
                 else:
                     reads = list(decl.subscribe_to)
-                    writes = list(decl.publishes)
+                    writes, partition = list(decl.publishes), None
                 rows.append(
                     {
                         "job": decl.name,
@@ -112,6 +113,7 @@ def job_rows(repo_root: Path) -> list[dict[str, Any]]:
                         "procname": decl.procname,
                         "reads": reads,
                         "writes": writes,
+                        "partition": partition,
                         "starts": _starts(decl.kind, decl.start_with_all),
                         "state": "scaffolded" if still_scaffold(text, rel) else "written",
                         "file": str(rel),
@@ -131,12 +133,29 @@ def job_rows(repo_root: Path) -> list[dict[str, Any]]:
                     "procname": ", ".join(producers.get(r.dataset, [])) or Shown(None, "-"),
                     "reads": [r.dataset],
                     "writes": list(r.outputs),
+                    "partition": None,
                     "starts": "triggered",
                     "state": "scaffolded" if still_scaffold(text, rel) else "written",
                     "file": str(rel),
                 }
             )
     return rows
+
+
+def runtime_job_rows(repo_root: Path, runtime: Runtime) -> list[dict[str, Any]]:
+    """job_rows' jobs that run in one of `runtime`'s processes, a reaction by any of its
+    producers; refused for a runtime with none of the pipelines, as `graph` is (cliout#6)."""
+    rows, members = job_rows(repo_root), pipeline_procnames(runtime)
+    if members == set():
+        raise UqsError(
+            f"`uqs job list` lists this tree's pipeline jobs; the {runtime.name} runtime has "
+            f"none of them. Use --runtime {DEFAULT_RUNTIME}"
+        )
+    return (
+        rows
+        if members is None
+        else [r for r in rows if members & set(str(r["procname"]).split(", "))]
+    )
 
 
 def refuse_a_process(rows: list[dict[str, Any]], name: str) -> None:

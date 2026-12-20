@@ -59,6 +59,8 @@ class Parsed:
     #: The command's own positional words, as it read them - global options before the
     #: command's path are not among them (`preset run P ...` is P, then its further words).
     positional: tuple[str, ...] = ()
+    #: The global `--runtime` the words name, which wins over the runtime it is run on.
+    runtime: str | None = None
 
 
 def refuse_unschedulable(

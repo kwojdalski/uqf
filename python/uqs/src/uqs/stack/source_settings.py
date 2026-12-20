@@ -31,7 +31,8 @@ from pathlib import Path
 from uqs import state
 from uqs.generated import q_facts
 from uqs.model.qnames import credential_var
-from uqs.paths import UqsError, UqsPaths
+from uqs.paths import UqsError, UqsPaths, paths_for_root
+from uqs.runtimes import RUNTIMES
 from uqs.stack import redact
 from uqs.stack.env import build_env
 
@@ -294,13 +295,35 @@ def _stub(
     if any(r.source == source for r in rows):
         return f"{source} already has a row in {current} - left as it is"
     copied = f", starting from a copy of {current}" if current and current != app else ""
+    if not app.is_file() and (hidden := _hidden_elsewhere(paths, app, current)):
+        raise UqsError(
+            f"a new {app} would hide {', '.join(hidden)}, which another runtime reads, for "
+            "every runtime: the application layer is shared - add the stub under the runtime "
+            "that reads it (`--runtime`), so the new file starts from its rows"
+        )
     if dry_run:
         return f"would add a {STUB} row for {source} to {app}{copied}"
-    text = current.read_text(encoding="utf-8") if current else ",".join(COLUMNS) + "\n"
+    # bytes: read_text made a lone \r inside a setting a line break (hunt1220 configedit #11)
+    text = current.read_bytes().decode("utf-8") if current else ",".join(COLUMNS) + "\n"
     if not text.endswith("\n"):
         text += "\n"
     state.write_atomic(app, f"{text}{source},{transport},{STUB},\n")
     return f"added a {STUB} row for {source} to {app}{copied}"
+
+
+def _hidden_elsewhere(paths: UqsPaths, app: Path, current: Path | None) -> list[str]:
+    """The files another runtime selects that a new `app` file, a copy of `current`,
+    would hide: the application layer is every runtime's (runtimes#9)."""
+    hidden = set()
+    for name in RUNTIMES:
+        other = paths_for_root(paths.repo_root, name)
+        if name != paths.runtime and layers(other)[0] == app:
+            theirs = selected(other)
+            # a copy generated under its data directory (peachq-etl's converted qtree) is
+            # remade from the tree's own file, so it is not one the stub hides
+            if theirs is not None and theirs != current and other.torqdata not in theirs.parents:
+                hidden.add(str(theirs))
+    return sorted(hidden)
 
 
 def shared_by(name: str) -> list[str]:

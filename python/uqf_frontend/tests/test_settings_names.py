@@ -162,3 +162,20 @@ def test_a_settings_file_reads_an_integral_float_but_refuses_a_fractional_one_by
     path.write_text(json.dumps({**full, "activity_max_kept": 30.5}), encoding="utf-8")
     with pytest.raises(ValueError, match=r"not valid runtime settings \(activity_max_kept\)"):
         config.runtime_file_values(path)
+
+
+def test_a_settings_file_and_a_policy_file_saved_with_a_bom_are_read(tmp_path):
+    """hunt1220 configedit #8: the BOM glued to the first token refused both files, the
+    policy's first rule as a malformed line and the settings as a ValidationError."""
+    from uqf_frontend import access
+
+    path = tmp_path / "settings.json"
+    full: dict[str, typing.Any] = {k: 30 for k in RuntimeSettingsBody.model_fields}
+    full["activity_level"] = "actions"
+    path.write_text("﻿" + json.dumps(full), encoding="utf-8")
+    assert config.runtime_file_values(path)["activity_max_kept"] == 30
+    policy = tmp_path / "policy.csv"
+    policy.write_text("﻿p, *, desk, read\n", encoding="utf-8")
+    assert access.PolicyStore(policy).current().policy.grants == (
+        access.Grant("*", "desk", "read"),
+    )

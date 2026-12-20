@@ -60,16 +60,17 @@ def test_a_backfill_reads_its_source_and_writes_its_dataset_and_partition(tmp_pa
         },
     )
     (row,) = job_rows(root)
-    shown = cells(row)  # the table: the source named a source, the partition beside the dataset
+    shown = cells(row)  # the table: the source named a source
     assert (row["kind"], row["procname"], shown["reads"], shown["writes"], row["starts"]) == (
         "backfill",
         "wbf1",
         "source s",
-        "fx [EURUSD]",
+        "fx",
         "triggered",
     )
-    # the document: the names alone (#1882)
-    assert (list(values(row)["reads"]), list(values(row)["writes"])) == (["s"], ["fx"])
+    # the document: the names alone (#1882), and the partition its own key (cliout#2)
+    doc = values(row)
+    assert (list(doc["reads"]), list(doc["writes"]), doc["partition"]) == (["s"], ["fx"], "EURUSD")
 
 
 def test_state_tells_a_scaffold_from_written_work(tmp_path):

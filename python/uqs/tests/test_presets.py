@@ -354,3 +354,22 @@ def test_an_invalid_cron_entry_does_not_stop_a_good_one_and_can_be_removed(
         entries.load()
     assert _uqs("cron", "remove", "bad", "--yes").exit_code == 0
     assert set(entries.load()) == {"e1"}
+
+
+def test_add_and_remove_keep_every_other_preset_as_written(places):
+    """hunt1220 configedit #2/#6: `add` rewrote every hand-written preset not in normalized
+    form (no runtime, an unjoined run), dropping its comments; `remove` took the comment
+    above the next preset's header."""
+    file = store.path("machine")
+    file.parent.mkdir(parents=True)
+    hand = (
+        '[p2]\nrun = "status"   # quick look\nnote = "hand"\n\n'
+        "# p1: the morning check\n"
+        '[p1]\nrun = "process   list"\n'
+    )
+    file.write_text(hand)
+    current = store.load_layer("machine")
+    store.save("machine", {**current, "p3": store.run("p3", "status")})
+    assert file.read_text().startswith(hand) and "[p3]" in file.read_text()
+    store.drop("machine", "p2")
+    assert file.read_text().startswith('# p1: the morning check\n[p1]\nrun = "process   list"\n')

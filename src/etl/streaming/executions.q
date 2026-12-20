@@ -124,8 +124,10 @@
 / .
 / And a fill with a null sym or venue fails by row (`malformed_fill, #3388):
 / published, posbook and fx_positions booked a position and P&L under sym `,
-/ which market_data's own check refuses for a book. Under on_fail `drop only
-/ that row is withheld, so the batch's good fills still reach the books.
+/ which market_data's own check refuses for a book. So does a fill whose price or
+/ size is not positive and finite or whose side is not +1 or -1: the deal tape's
+/ adapter (fx_source_adapters.from_deal_tape) refuses exactly these. Under on_fail
+/ `drop only that row is withheld, so the batch's good fills still reach the books.
 / @param rows executions rows
 / @return failures: check, status, detail, and `row`, the index in rows
 / @throws error when any row's clock is null or neither
@@ -133,10 +135,11 @@
 .qpipe.job.executions.check:{[rows]
     .qetl.plant.require_clock[`executions;rows];
     if[0=count rows; :.qetl.job.bounded.no_failures[]];
-    blank:{[rows;c] null rows c}[rows] each `sym`venue;
-    bad:where any blank;
-    why:{[b] "the ",(", " sv string `sym`venue where b)," is null"};
-    ([] check:count[bad]#`malformed_fill; status:count[bad]#`malformed; detail:why each flip blank[;bad]; row:bad)}
+    ok:{[x] (x>0) & x<0w};
+    wrong:(null rows`sym;null rows`venue;not ok rows`price;not ok rows`size;not 1=abs rows`side);
+    says:("the sym is null";"the venue is null";"the price is not positive and finite";"the size is not positive and finite";"the side is not +1 or -1");
+    bad:where any wrong;
+    ([] check:count[bad]#`malformed_fill; status:count[bad]#`malformed; detail:{[says;b] "; " sv says where b}[says] each flip wrong[;bad]; row:bad)}
 
 \d .
 
