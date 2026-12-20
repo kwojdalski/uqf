@@ -138,6 +138,10 @@
 / @eg count (.qpipe.transform.exec_benchmark.fills_of[0#.qpipe.transform.exec_benchmark.fills_in;0#.qpipe.transform.exec_benchmark.fill_orders_in;0#.qpipe.transform.exec_benchmark.parent_orders_in])`t  ->  0
 .qpipe.transform.exec_benchmark.fills_of:{[exe;fill_orders;parent_orders]
     r:select from exe where not null source_time, side in 1 -1, clock=.qpipe.transform.exec_benchmark.clock, .qf.mkt.level_ok["f"$price;"f"$size];
+    / an order or a parent delivered again (a corrected placed_time, an amended parent) is its last delivery, as a fill is (#3537); a lookup
+    / read the first and the parents' join refused two rows of one parent_id for the whole window (hunt 1220 execbench #3, #9)
+    fill_orders:fill_orders `long$last each value group fill_orders`fill_id;
+    parent_orders:parent_orders `long$last each value group parent_orders`parent_id;
     / matched as strings, never cast to symbols: a fill id is unique, and each one interned would grow the symbol pool for good (#3010, #3264)
     fkey:fill_orders`fill_id;
     key_:r`fill_id;
@@ -149,6 +153,8 @@
     pid:$[n&count fkey; (fill_orders`parent_id) j&(count fkey)-1; n#enlist ""];
     pk:parent_orders`parent_id;
     known:$[n; (j<count fkey) and (0<count each pid) and pid in pk; 0#0b];
+    / a fill on the other side from its parent is not that parent's child: judged as a fill, where the library refuses the whole window
+    known:known and (r`side)=.qf.exec.bench_lookup[pk;parent_orders`side;pid];
     parents:([] parent_id:pk; side:parent_orders`side; decision_time:parent_orders`decision_time; start_time:parent_orders`start_time; end_time:parent_orders`end_time; total_qty:parent_orders`total_qty; limit_price:parent_orders`limit_price);
     t:([] time:r`source_time; sym:r`sym; venue:r`venue; price:r`price; size:r`size; side:r`side; level:?[known;`parent;`fill]; placed_time:placed; liquidity:liquidity; parent_id:@[pid;w;:;(count w:where not known)#enlist ""]);
     `ids`t`parents!(r`fill_id;t;distinct parents)}
@@ -188,10 +194,10 @@
     `.qpipe.transform.exec_benchmark.cached_at set .z.p;
     count .qpipe.transform.exec_benchmark.cache}
 
-/ The fit each fill may use: per fill, the snapshot of its sym with the newest fit_to at or before the fill's time; a tie on fit_to (a day
+/ The fit each fill may use: per fill, the snapshot of its sym with the newest fit_to at or before the given time (pretrade passes the placement); a tie on fit_to (a day
 / fitted again) goes to the one recorded last, then to the larger id, so the choice never depends on the order of the store.
 / @param syms the fills' syms
-/ @param times the fills' times
+/ @param times the instants each fill is judged as of: its placement
 / @return a symbol per fill: the model_id, null where the sym has no fit that ended by then
 / @eg .qpipe.transform.exec_benchmark.fit_for[enlist `X;enlist 2026.09.17D10:00:00]  ->  enlist `
 .qpipe.transform.exec_benchmark.fit_for:{[syms;times]
@@ -231,7 +237,8 @@
     n:count t;
     v:n#0n;
     ids:n#`;
-    picks:.qpipe.transform.exec_benchmark.fit_for[t`sym;t`time];
+    / the model the order could have had when it was PLACED: a fit ending between placement and fill was trained on fills after it (hunt 1220 execbench #10)
+    picks:.qpipe.transform.exec_benchmark.fit_for[t`sym;t`placed_time];
     declared:(t`sym) in (key .qpipe.transform.exec_benchmark.sigmas) inter key .qpipe.transform.exec_benchmark.volumes;
     usable:(not null picks) and declared and not null t`placed_time;
     models:distinct picks where usable;
@@ -240,9 +247,13 @@
         id:models i;
         rows:where usable and picks=id;
         sub:t rows;
-        sig:.qf.exec.bench_lookup[key .qpipe.transform.exec_benchmark.sigmas;value .qpipe.transform.exec_benchmark.sigmas;sub`sym];
-        vol:.qf.exec.bench_lookup[key .qpipe.transform.exec_benchmark.volumes;value .qpipe.transform.exec_benchmark.volumes;sub`sym];
-        p:`params`sigma`volume!(.qpipe.transform.exec_benchmark.fitted_of id;sig;vol);
+        c:.qetl.snapshot.content_of id;
+        / a fit runs with the sigma and volume it was fitted with, stored beside it, so a later declaration cannot change what one model_id
+        / publishes (hunt 1220 execbench #4); a snapshot stored before it carried them runs with the sym's declared ones, as it always did
+        stored:all `sigma`volume in key c;
+        sig:$[stored; c`sigma; .qf.exec.bench_lookup[key .qpipe.transform.exec_benchmark.sigmas;value .qpipe.transform.exec_benchmark.sigmas;sub`sym]];
+        vol:$[stored; c`volume; .qf.exec.bench_lookup[key .qpipe.transform.exec_benchmark.volumes;value .qpipe.transform.exec_benchmark.volumes;sub`sym]];
+        p:`params`sigma`volume!(c`params;sig;vol);
         v[rows]:.qf.exec.bench_measure[`pretrade_cost;sub;m;p];
         ids[rows]:(count rows)#id;
         i+:1];
