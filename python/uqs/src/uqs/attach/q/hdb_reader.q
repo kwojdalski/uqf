@@ -7,8 +7,9 @@
 / variable answers a default, and the Python side decides what that means.
 / .
 / hdbdir is the directory the database was loaded from: loading a database
-/ directory makes it the process's working directory, so `system"pwd"` is the
-/ path its partitions are mapped from. partitions is how many partition values
+/ directory makes it the process's working directory, so `system"pwd -P"` is the
+/ physical path its partitions are mapped from (plain `pwd` reports $PWD, a link the process was
+/ started from). partitions is how many partition values
 / the process currently maps (.Q.PV), i.e. what it will show a query before a
 / reload.
 / .
@@ -26,7 +27,7 @@
  stack:$[`stackid in key prm;"," sv prm`stackid;""];
  pv:g[`.Q.PV;()];
  r:.j.k $[10h=type req;req;string req];
- here:first system"pwd";
+ here:first system"pwd -P";
  want:$[(99h=type r) and `dir in key r;r`dir;""];
  phys:{[d] $[(0=count d) or d like "*'*";"";first @[system;"(cd '",d,"' && pwd -P)";{enlist ""}]]};
  serves:$[count want;$[count w:phys want;w~here;0b];0b];
