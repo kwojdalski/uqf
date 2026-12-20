@@ -3,7 +3,10 @@
 / .
 / Run as:  q scripts/hdb/seed.q <source hdb root> <target hdb root>
 /            <target database.q> <tables, comma-separated, or "-" for all>
-/            <first date or "-"> <last date or "-"> <overwrite: 0 or 1> [-holder <pid>]
+/            <first date or "-"> <last date or "-"> <overwrite: 0 or 1> [-holder <pid>] [-check]
+/ .
+/ -check: pass one alone - every partition read and checked, the target neither
+/ held nor written - so a plan refuses what the copy would (`uqs data seed`'s dry run).
 / .
 / WHY. Each runtime keeps its own HDB, and a fresh one starts from the
 / starter pack's two sample partitions. Comparing torq against uqf on the
@@ -103,13 +106,14 @@ lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"pr
 if[count gone:lock_modules where ()~/:key each lock_modules; fail "no ",(1_string first gone)," - the write lock and the staging need it"];
 {load_file 1_string x} each lock_modules;
 holder:.Q.opt[.z.x]`holder;
-taken:$[count holder;
+check_only:`check in key .Q.opt .z.x;
+taken:$[check_only; 1b;count holder;
     @[{[r;h] .qetl.io.adopt_hold[r;h]; 1b}[;"J"$first holder];dst_root;{[e] e}];
     @[{[r] .qetl.io.exclusive_take[r;0D;.z.i]; 1b};dst_root;{[e] e}]];
 / One line: uqs reports the last line of a refusal.
 if[not 1b~taken; fail "the target's HDB write lock is held - ",taken,
     "; stop the writers, or run it again once they have ended - nothing was written"];
-if[0=count holder; .z.exit:{[code] @[.qetl.io.exclusive_give[;.z.i];dst_root;{[e] -2 "hdb_seed: ",e}];}];
+if[(0=count holder) and not check_only; .z.exit:{[code] @[.qetl.io.exclusive_give[;.z.i];dst_root;{[e] -2 "hdb_seed: ",e}];}];
 
 / The target's declared tables, loaded at root as the filler does.
 before_load:tables[];
@@ -124,7 +128,7 @@ if[count undeclared:wanted except declared;
 / What a killed write left in the target's staging area goes back BEFORE the plan is made (#2866): the only copy of a
 / partition is there when a writer died between its swap's two renames, so the target would read as holding nothing
 / and the seed would replace what it holds without overwrite.
-{[t] .qetl.io.restore_retired[dst_root;t]} each wanted;
+if[not check_only; {[t] .qetl.io.restore_retired[dst_root;t]} each wanted];
 
 / The partition dates under a root, oldest first, within the asked range.
 parts:{[root]
@@ -242,6 +246,7 @@ skipped:0;
         `plan insert (part;table_name);
         }[part] each wanted;
     } each parts src_root;
+if[check_only; exit 0];
 
 / A symbol vector enumerated against the TARGET's sym file, extending the
 / file with any symbol it lacks.

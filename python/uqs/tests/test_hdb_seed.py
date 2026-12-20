@@ -164,6 +164,15 @@ def test_a_dry_run_names_the_partitions_and_writes_nothing(hdbs, declared):
     assert _tree(dst.torqdata / "hdb") == before
 
 
+def test_a_dry_run_refuses_a_column_type_the_copy_refuses(hdbs, declared):
+    """runtimes#8: the plan said "would copy" a trade whose size is long in the source
+    and int in the target's declaration; --apply then refused it with nothing written."""
+    src, dst, _ = hdbs
+    dst.generated_schema.write_text(SCHEMA.replace("size:`long$()", "size:`int$()"))
+    with pytest.raises(UqsError, match="column size is j in the source but i in the target"):
+        hdb_seed.seed(dst, src, dry_run=True)
+
+
 def test_a_dry_run_refuses_a_table_the_target_does_not_declare(hdbs, declared):
     """The plan counted an undeclared table and --apply then refused it after the
     operator confirmed; the dry run refuses it as the copy does (#3398)."""
