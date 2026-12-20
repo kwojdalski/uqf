@@ -14,6 +14,7 @@
     system"mkdir -p ",.qt.qetl.uptime.dir;
     delete etl_stream_uptime from `.;
     `.qetl.uptime.mine set 0#0Ng;
+    `.qetl.uptime.own set 0#.qetl.uptime.own;
     `.qetl.uptime.failed_seen set (`symbol$())!`long$();
     delete from `.qetl.stream_health.batches;
     }
@@ -22,6 +23,7 @@
     setenv[`UQF_STATUS_DIR;"build/test-status"];
     delete etl_stream_uptime from `.;
     `.qetl.uptime.mine set 0#0Ng;
+    `.qetl.uptime.own set 0#.qetl.uptime.own;
     `.qetl.uptime.failed_seen set (`symbol$())!`long$();
     delete from `.qetl.stream_health.batches;
     }
@@ -56,6 +58,18 @@
     .qunit.assertTrue[before<exec first last_seen from s where session=id;"its last_seen moved"];
     .qunit.assertEquals[exec last_seen from s where job=`posbook;enlist .qt.qetl.uptime.h 1;
         "another process's session is left alone"]};
+
+/ A session the table lost (a reload fell back to the .bak the newest write was missing from, or retention removed it)
+/ is put back by the next beat, under its own job: before, the beat moved nothing, silently, and the job read as down.
+.qt.qetl.uptime.test_a_beat_puts_back_a_session_the_table_lost:{[t]
+    a:.qetl.uptime.begin[`posbook];
+    b:.qetl.uptime.begin[`crypto_markout];
+    .qetl.job.bounded.state.durable_set[.qetl.uptime.path[];select from .qetl.uptime.sessions[] where session<>b];
+    system"sleep 0.01";
+    .qunit.assertEquals[.qetl.uptime.beat[];2;"both sessions are beaten"];
+    r:select from .qetl.uptime.sessions[] where session=b;
+    .qunit.assertEquals[(count r;first r`job);(1;`crypto_markout);"the lost session is back, under its own job"];
+    .qunit.assertTrue[(first r`last_seen)>first r`started_at;"and beaten from its start"]};
 
 .qt.qetl.uptime.test_a_beat_with_no_session_writes_nothing:{[t]
     .qunit.assertEquals[.qetl.uptime.beat[];0;"nothing opened here, nothing to beat"]};
