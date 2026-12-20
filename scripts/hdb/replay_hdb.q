@@ -282,8 +282,11 @@
     if[(0<count why) and own; if[.qrph.later[c;d]<ek s; why:""]];
     if[null .qrph.w0; .qrph.e0:ek s; .qrph.w0:.z.p; .qrph.firstek:ek s];
     due:$[0<c`speed; .qrph.w0+(`long$(ek[s]-.qrph.e0)%c`speed); .z.p];
-    / paced either way; only a boundary that can be resumed from is waited out with an eye on a stop
-    if[(0=count why) and boundary and 0<c`speed; why:.qrph.wait[$[own; c; @[c;`stopfile`stopat;:;("";0Np)]];due]];
+    / paced either way; only a boundary that can be resumed from - own, and no later partition holding an earlier
+    / event (Q2) - is waited out with an eye on a stop
+    if[(0=count why) and boundary and 0<c`speed;
+        asked:(0<count c`stopfile) or not null c`stopat;
+        why:.qrph.wait[$[own and asked and not .qrph.later[c;d]<ek s; c; @[c;`stopfile`stopat;:;("";0Np)]];due]];
     if[count why; .qrph.halt:`stopped; .qrph.reason:why; .qrph.resume:.qrph.floor_us ek s; :()];
     if[0<c`speed; .qrph.maxlag|:0|.z.p-due];
     if[not .qrph.send[c;d;tb s;rw s+til e-s];

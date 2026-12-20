@@ -862,6 +862,39 @@ def test_a_failed_send_names_no_resume_point_where_a_stop_would_not_be_taken(q, 
     assert "no --from resumes it exactly" in line and why in line, out
 
 
+_PACED_STOP = """
+r:hsym `$"{root}";
+(` sv .Q.par[r;2026.01.02;`t],`) set ([] time:2026.01.02D00:00:01 2026.01.02D00:00:10;
+    source_time:2026.01.02D00:00:01 2026.01.02D00:00:10; x:1 2);
+(` sv .Q.par[r;2026.01.03;`t],`) set ([] time:2026.01.03D00:00:01 2026.01.03D00:00:02;
+    source_time:2026.01.02D00:00:05 2026.01.03D00:00:02; x:8 9);
+system "l scripts/hdb/replay_hdb.q";
+.qrph.open "{root}";
+sent:();
+.qrph.send:{{[c;d;ti;rws] r:.qrph.fetch[`t;d;rws;`source_time`x]; `sent set sent,r`x; 1b}};
+/ paced at 10x, a stop time passing while the run waits out the 0.9 s before x=2
+base:`tabs`first`last`lo`hi`thr`speed`maxrows`stopfile`stopat`every!(enlist `t;2026.01.02;
+    2026.01.03;2026.01.02D00:00;0Wp;2026.01.02D00:00;10f;1;"";.z.p+0D00:00:00.3;0f);
+o1:.qrph.apply base;
+s1:sent; sent:();
+res:"P"$o1`resume_from;
+o2:.qrph.apply base,`first`lo`thr`stopat`speed!(`date$res;res;res;0Np;0f);
+-1 "first=",(" " sv string s1),"|rest=",(" " sv string sent);
+exit 0
+"""
+
+
+def test_a_paced_stop_is_never_taken_where_a_later_partition_holds_an_earlier_event(q, tmp_path):
+    """Q2 for the paced wait: a stop taken while waiting for …00:10 resumed from it, and the
+    next partition's …00:05 (x=8) was never sent."""
+    script = tmp_path / "paced.q"
+    script.write_text(_PACED_STOP.format(root=tmp_path / "hdb"))
+    out = run_q(q[1], script, dict(os.environ))
+    line = next(ln for ln in out.splitlines() if ln.startswith("first="))
+    first, rest = (x.split() for x in line.removeprefix("first=").split("|rest="))
+    assert sorted(first + rest) == ["1", "2", "8", "9"], out
+
+
 #: An HDB a stack rolling at 21:00 UTC (17:00 New York) wrote: each partition is the plant's
 #: day, so the evening before its date is in it. One trade at 22:00 and one at 10:00 UTC on
 #: each of the 9th and the 10th.
