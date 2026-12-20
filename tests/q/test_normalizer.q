@@ -312,3 +312,13 @@
     `.qt.qetl.job.stream.normalizer.seen set `symbol$();
     .qetl.job.stream.checked[`executions;.qpipe.job.executions.check;`drop;pub;`executions;two];
     .qunit.assertEquals[.qt.qetl.job.stream.normalizer.seen;good`sym;"the good fill is published, the null-sym one is not"]};
+
+/ A fill priced or sized not positive and finite, or with a side that is not +1 or -1, is withheld by row as
+/ fx_source_adapters.from_deal_tape refuses it (hunt 1220 streaming #3).
+.qt.qetl.job.stream.normalizer.test_a_fill_with_a_bad_price_size_or_side_is_withheld_by_row:{[t]
+    good:.qetl.job.stream.normalizer.normalize[`executions;`trades;.qt.qetl.job.stream.normalizer.clock_batches[]`trades];
+    g:1#good;
+    rows:g,(update price:0w from g),(update price:-1.085 from g),(update price:0n from g),(update price:0f from g),(update size:-5e5 from g),(update side:0 from g);
+    f:.qpipe.job.executions.check rows;
+    .qunit.assertEquals[f`row;1+til 6;"every bad fill is named, the good one is not"];
+    .qunit.assertEquals[f[`detail] 4 5;("the size is not positive and finite";"the side is not +1 or -1");"and why"]};
