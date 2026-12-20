@@ -123,6 +123,7 @@ def _build(tmp_path: Path, *extra: str, dirty: str = "", fail: str | None = None
         "kc.lic",
         "python/uqs/dist/uqs-0.1.0.tar.gz",
         ".release/wheels/x.whl",
+        "python/uqs/.process_overrides.lock",  # a --bundle build's staged install took it
     ],
 )
 def test_secrets_licences_data_and_external_trees_are_never_packaged(path):
