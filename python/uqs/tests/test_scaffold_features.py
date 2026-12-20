@@ -83,7 +83,8 @@ def test_an_etl_without_a_period_has_no_timer():
         ("213504D00:00:00", "or a q timespan"),
         ("999999999D00:00:00", "or a q timespan"),
         ("\u0661D00:00:01", "or a q timespan"),
-        ("0D00:00:00.0000000001", "must be positive"),
+        ("0D00:00:00.000000000", "must be positive"),
+        ("0D00:00:00.0000000001", "or a q timespan"),  # PeachQ refuses a tenth digit
     ],
 )
 def test_a_period_define_would_refuse_is_refused_here(period, message):

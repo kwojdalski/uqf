@@ -319,3 +319,16 @@ def test_a_byte_that_is_not_utf8_is_read_not_fatal(tmp_path):
     p = tmp_path / "failures.txt"
     p.write_bytes(b".a.test_x\tfail\tbad \xff byte\n")
     assert fs.read_failures(p)[".a.test_x"].startswith("fail: bad ")
+
+
+def test_keeping_results_reads_a_byte_that_is_not_utf8(tmp_path, monkeypatch):
+    """hunt1220 devtools #1: keep_results read the failures file strictly, so a failure detail
+    holding a non-UTF-8 byte crashed CI's PeachQ lane before the known-gaps comparison."""
+    a = tmp_path / "a.results.tsv"
+    a.write_text(".qt.a\t.qt.a.test_x\n")
+    failed = tmp_path / "a.failures.txt"
+    failed.write_bytes(b".qt.a.test_x\terror\tbad byte \xff here\n")
+    target = tmp_path / "all.tsv"
+    monkeypatch.setenv(fs.RESULTS_ENV, str(target))
+    assert fs.keep_results([a], [failed]) == target
+    assert target.read_text() == "error\t.qt.a\t.qt.a.test_x\n"

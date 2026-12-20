@@ -61,12 +61,12 @@ rows:.qt.man.examples.examples[];
 live:.qt.man.examples.needs_live;
 
 / One example's outcome: `ok, or the reason it is a failure.
-/ `-> throws` documents a refusal, which passes only by refusing.
+/ `-> throws` documents a refusal, which passes only by refusing - by an
+/ error of its own, not an undefined name's (.qt.man.examples.refusal).
 outcome:{[r]
+    if[(r 3) like "throws*"; :$[count why:.qt.man.examples.refusal r 2; why; `ok]];
     ran:@[{value x; (1b;"")};r 2;{(0b;x)}];
-    $[(r 3) like "throws*";
-        $[ran 0; "documented to throw, but ran without error"; `ok];
-        $[ran 0; `ok; "throws: ",ran 1]]}
+    $[ran 0; `ok; "throws: ",ran 1]}
 
 results:outcome each rows;
 listed:(rows[;2]) in live`expr;

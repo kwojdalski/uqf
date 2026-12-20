@@ -71,6 +71,15 @@ def test_running_finds_this_checkouts_torq_and_no_other(tmp_path, spawned):
     assert set(guard.running(here)) == {mine.pid}
 
 
+def test_running_finds_a_checkout_whose_path_holds_a_space(tmp_path, spawned):
+    """hunt1220 devtools #4: the path was matched as one space-free word of ps's line."""
+    here = tmp_path / "sp ace" / "uqf"
+    mine = spawned(here)
+    spawned(tmp_path / "sp")  # a path that is only the start of this one's is not it
+    assert _listed(here, mine.pid)
+    assert set(guard.running(here)) == {mine.pid}
+
+
 def test_leftovers_leave_out_what_ran_before_the_run(tmp_path, spawned):
     before_run = spawned(tmp_path)
     assert _listed(tmp_path, before_run.pid)

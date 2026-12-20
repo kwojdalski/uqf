@@ -61,7 +61,8 @@ def running(root: Path) -> dict[int, str]:
         pid, stat, command = (line.split(None, 2) + ["", ""])[:3]
         if not pid.isdigit() or stat.startswith("Z"):
             continue
-        if spellings & set(command.split()):
+        # ps joins the arguments with spaces, so a spaced path is matched as a whole word run
+        if any(f" {s} " in f" {command} " for s in spellings):
             found[int(pid)] = command
     return found
 
