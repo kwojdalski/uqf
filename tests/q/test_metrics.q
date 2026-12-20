@@ -33,16 +33,41 @@
     .qunit.assertEquals[(r`delta;r`current);(7 5f;7 12f);"deltas 7 then 5, which sum to the total 12"];
     .qunit.assertEquals[.qetl.metrics.total`withheld_rows;12;"a flush leaves the total, which a seam reads"]};
 
-.qt.qetl.metrics.test_a_gauge_sends_its_value_and_only_when_it_changed:{[t]
+/ A gauge is a reading, sent every flush: sent only when it changed, a bounded run older than `job progress --last` lost its
+/ windows_planned and read as a stream (jobcmd #4).
+.qt.qetl.metrics.test_a_gauge_sends_its_value_every_flush:{[t]
     `.qetl.metrics.sink set .qt.qetl.metrics.sink;
     .qetl.metrics.gauge[`j;`depth;0];
     .qetl.metrics.flush[];
-    .qetl.metrics.gauge[`j;`depth;0];
-    .qunit.assertEquals[.qetl.metrics.flush[];0;"set again to the same value: no row"];
+    .qunit.assertEquals[.qetl.metrics.flush[];1;"unchanged, still sent"];
     .qetl.metrics.gauge[`j;`depth;9];
     .qetl.metrics.flush[];
     r:raze .qt.qetl.metrics.got;
-    .qunit.assertEquals[(r`current;all null r`delta);(0 9f;1b);"a first zero is sent, then the current value, never a delta"]};
+    .qunit.assertEquals[(r`current;all null r`delta);(0 0 9f;1b);"a first zero is sent, then the current value, never a delta"]};
+
+/ A counter still at zero was never published, so the plant's progress lacked it (a dry run's rows_published).
+.qt.qetl.metrics.test_a_counter_at_zero_is_published_once:{[t]
+    `.qetl.metrics.sink set .qt.qetl.metrics.sink;
+    .qetl.metrics.inc[`j;`withheld_rows;0];
+    .qunit.assertEquals[.qetl.metrics.flush[];1;"its first flush sends it"];
+    .qunit.assertEquals[.qetl.metrics.flush[];0;"then only when it moves"];
+    r:raze .qt.qetl.metrics.got;
+    .qunit.assertEquals[(r`delta;r`current);(enlist 0f;enlist 0f);"delta 0, total 0"]};
+
+/ A counter a job declared is read back as it is counted: total_of and total refused it as undeclared.
+.qt.qetl.metrics.test_a_jobs_own_counter_reads_back:{[t]
+    .qetl.metrics.define_job[`jo;enlist[`jo_seen]!enlist `kind`unit`about!(`counter;`rows;"seen by jo")];
+    .qetl.metrics.inc[`jo;`jo_seen;5];
+    .qunit.assertEquals[(.qetl.metrics.total_of[`jo;`jo_seen];.qetl.metrics.total`jo_seen);5 5;"its total, by job and over all"]};
+
+/ .j.j writes floats at 7 digits: a total of 12345678 read 12345680, a last_beat seconds off.
+.qt.qetl.metrics.test_the_json_snapshot_keeps_full_precision:{[t]
+    .qetl.metrics.inc[`ja;`rows_out;12345678];
+    .qetl.metrics.gauge[`ja;`last_beat;850996287.552];
+    c:(.j.k .qetl.metrics.snapshot_json[])`counters;
+    .qunit.assertEquals[exec total from c where name like "rows_out";enlist 12345678f;"the whole count"];
+    .qunit.assertTrue[0.001>abs 850996287.552-first exec total from c where name like "last_beat";"the beat to the millisecond"];
+    .qunit.assertEquals[system"P";7i;"and the display precision is put back"]};
 
 .qt.qetl.metrics.test_a_flush_publishes_the_plants_columns_per_job_and_run:{[t]
     `.qetl.metrics.sink set .qt.qetl.metrics.sink;
@@ -156,6 +181,30 @@
     f:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D00:00:10;`windows_planned`windows_completed`windows_failed`last_beat!(2;1;1;now)];
     .qunit.assertEquals[first f`state;`failed;"done with a failure"]};
 
+/ Every window landed but reactions are owed: the run is `partial (the status file reads failed), not done.
+.qt.qetl.metrics.test_a_run_owing_reactions_is_not_done:{[t]
+    now:(`long$.z.p)%1000000000;
+    r:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D00:00:10;`windows_planned`windows_completed`windows_failed`reactions_owed`last_beat!(2;2;0;1;now)];
+    .qunit.assertEquals[first r`state;`failed;"the derived data is stale"]};
+
+/ No window done yet: the eta was 0w (`and` parsed right to left), which is not JSON, and `uqs job state` refused the answer.
+.qt.qetl.metrics.test_no_window_done_has_no_eta:{[t]
+    now:(`long$.z.p)%1000000000;
+    r:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D00:00:10;`windows_planned`windows_completed`last_beat!(5;0;now)];
+    .qunit.assertEquals[(first r`state;first r`eta_seconds);(`running;0n);"running, no eta"]};
+
+/ A run that ended with windows left (max_duration, a stop file) read running, then stalled, for good: its end state is
+/ published with its last beat, and one older than the last beat is a previous run's.
+.qt.qetl.metrics.test_a_run_that_ended_with_windows_left_reads_its_end_state:{[t]
+    now:(`long$.z.p)%1000000000;
+    base:.qt.qetl.metrics.rows[`long$.z.p-0D00:00:10;`windows_planned`windows_completed`last_beat!(5;1;now)];
+    ended:{[base;ph] base,([] job:enlist `ja;run_id:first base`run_id;name:`run_ended;item:ph;current:1f;time:first base`time)}[base];
+    st:{[r] r:.qetl.metrics.progress r; (first r`state;first r`eta_seconds)};
+    .qunit.assertEquals[first (.qetl.metrics.progress ended`failed)`top_items;"";"the end state is no breakdown item"];
+    .qunit.assertEquals[st each ended each `failed`stopped`completed;((`failed;0n);(`stopped;0n);(`done;0n));"failed, stopped, completed (clipped)"];
+    old:update time:time-0D00:01 from ended`failed where name=`run_ended;
+    .qunit.assertEquals[first st old;`running;"an end state older than the last beat is not this run's"]};
+
 .qt.qetl.metrics.test_a_stale_beat_is_stalled_and_a_passed_deadline_is_flagged:{[t]
     now:(`long$.z.p)%1000000000;
     r:.qetl.metrics.progress .qt.qetl.metrics.rows[`long$.z.p-0D01;`windows_planned`windows_completed`last_beat`deadline!(4;1;now-3600;now-60)];
@@ -171,6 +220,9 @@
     r:.qetl.metrics.progress old,new;
     .qunit.assertEquals[count r;1;"one row per job"];
     .qunit.assertEquals[first r`top_items;"rows_refused/worse=7; rows_refused/bad=3";"top items, largest first"];
+    big:new,([] job:enlist `ja;run_id:run;name:`rows_refused;item:`huge;current:12345678f;time:.z.p);
+    .qunit.assertEquals[first (.qetl.metrics.progress big)`top_items;"rows_refused/huge=12345678; rows_refused/worse=7; rows_refused/bad=3";
+        "a count over 10 million whole, not 1.234568e+07"];
     .qunit.assertTrue[first[r`rows_per_second]<20f;"the old run's 99 is not counted"]};
 
 .qt.qetl.metrics.test_the_monitor_checks_fail_on_a_stale_beat_and_a_passed_deadline:{[t]

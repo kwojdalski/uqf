@@ -278,7 +278,7 @@ def test_a_copied_table_keeps_its_whole_shape_through_two_cycles(tmp_path, q_bin
     sources = {**meta.vendored(), **meta.own()}
 
     def shape(t: plant_metadata.Table) -> tuple:
-        return t.columns, t.nested, t.sorting
+        return t.columns, t.nested, t.sorting, t.row_ids, t.conditions
 
     first = _copy(root, sources, {t: f"c1_{t}" for t in _COPIED})
     plant_metadata_gen.write(root)
@@ -293,6 +293,9 @@ def test_a_copied_table_keeps_its_whole_shape_through_two_cycles(tmp_path, q_bin
     # What the sources hold, so the comparison above is not of two empties.
     assert sources["market_data"].sorting == (("sym", "p"), ("venue", ""), ("source_time", ""))
     assert sources["trades"].sorting == (("sym", "p"),)
+    # hunt1220 roundtrip #2: without these no writer fills the copy's rid and two_sided_rid
+    assert sources["market_data"].row_ids == "rid"
+    assert sources["market_data"].conditions == (("two_sided", "(not null bid) & not null ask"),)
     assert sources["kafka_message"].nested == {"msg_key": "C", "payload": "C"}
     assert sources["config_change"].nested == {"old": " ", "new": " "}
     # Nothing was guessed, so nothing is left for the user to fill in but the

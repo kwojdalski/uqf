@@ -272,14 +272,14 @@ def keep_results(results: list[Path], failures: list[Path]) -> Path | None:
     status = {}
     for f in failures:
         if f.is_file():
-            for line in f.read_text().splitlines():
+            for line in f.read_text(errors="replace").splitlines():
                 parts = line.split("\t")
                 if len(parts) >= 2 and parts[0]:
                     status[parts[0]] = parts[1]
     lines = []
     for f in results:
         if f.is_file():
-            for line in f.read_text().splitlines():
+            for line in f.read_text(errors="replace").splitlines():
                 if line.strip():
                     test = line.split("\t")[-1]
                     lines.append(f"{status.get(test, 'pass')}\t{line}\n")

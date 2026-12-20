@@ -216,3 +216,14 @@
     bk:.qt.qf.exec.benchmarks.book[0 2;0 1.1];
     t:update level:`fill, placed_time:.qt.qf.exec.benchmarks.at 0, liquidity:`passive from .qt.qf.exec.benchmarks.trade[2;1.1;1e6;1];
     .qunit.assertEquals[.qf.exec.bench_queue_drift[t;enlist[`book]!enlist bk;::];enlist 0n;"no mid at placement, no drift"]};
+
+/ hunt 1220 execbench #6: an order placed after its fill is a bad row - queue_drift and pretrade_cost null it, as queue_wait does,
+/ rather than reading the book after the fill (queue_drift gave -1.818182, pretrade_cost 5.209256)
+.qt.qf.exec.benchmarks_fill.test_a_fill_placed_after_it_was_filled_has_no_queue_drift_or_pretrade_cost:{[t]
+    tr:([] time:enlist 2026.09.17D10:00:00; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.0999; size:enlist 1e6; side:enlist 1; level:enlist `fill; placed_time:enlist 2026.09.17D10:00:30; liquidity:enlist `passive);
+    bk:([] time:2026.09.17D10:00:00 2026.09.17D10:00:30; sym:2#`EURUSD; mid:1.1000 1.0998; bid:1.0999 1.0997; ask:1.1001 1.0999);
+    m:enlist[`book]!enlist bk;
+    .qunit.assertTrue[all null .qf.exec.bench_queue_drift[tr;m;::];"no queue_drift"];
+    .qunit.assertTrue[all null .qf.exec.bench_pretrade_cost[tr;m;`params`sigma`volume!(`intercept`spread`impact!0.3 0.5 1.0;0.004;1e8)];"no pretrade_cost"];
+    ok:update time:2026.09.17D10:00:30, placed_time:2026.09.17D10:00:00 from tr;
+    .qunit.assertFalse[any null .qf.exec.bench_queue_drift[ok;m;::];"placed before the fill, it has one"]};

@@ -79,7 +79,7 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #:
 #: gateway1 also loads the coverage ledger's reader and arithmetic (status.q, backfill_state.q,
 #: intervals.q, materialisation.q): no RDB or HDB holds that file, so /coverage reads and gaps it
-#: here (.qetl.coverage.claims, #1081). metrics_progress.q is `uqs job progress`'s (#3603).
+#: here (#1081); metrics_progress.q, `uqs job progress` (#3603); append_log.q, worker_runs' facts.
 #:
 #: hdb1 and dqe1 - the metatables (docs/guides/metatables.md). DQE sends
 #: `.dqe.uqf_metatable` to hdb1 by value and it runs there, so `.qf.util` must be
@@ -107,6 +107,7 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (
             "${UQF_ROOT}/src/etl/core/status.q",
             "${UQF_ROOT}/src/etl/core/backfill_state.q",
+            "${UQF_ROOT}/src/etl/core/append_log.q",
             "${UQF_ROOT}/src/etl/core/intervals.q",
             "${UQF_ROOT}/src/etl/core/materialisation.q",
             "${UQF_ROOT}/src/etl/core/metrics_progress.q",
@@ -354,12 +355,10 @@ def set_process_config(
 def set_process_configs(
     paths: UqsPaths, procname: str, settings: list[tuple[str, str]], dry_run: bool = False
 ) -> None:
-    """Persist process.csv field overrides for *procname*, applied by every
-    later bootstrap() until changed again, keyed by its row's own procname
-    (override_files.row_key). All are checked - each against the state with
-    every one applied, so host=X port=P is judged as a whole - before any is
-    written, in one write to process_overrides.csv. With `dry_run`, none is.
-    """
+    """Persist process.csv field overrides for *procname*, applied by every later bootstrap()
+    until changed again, keyed by its row's own procname (override_files.row_key). All are
+    checked - each against the state with every one applied, so host=X port=P is judged as
+    a whole, in every runtime that applies it - before any is written. `dry_run`: none is."""
     # the rows being replaced are not checked: a refused row must not block its own repair
     with override_files.repairing((procname, field) for field, _ in settings):
         _set_process_configs(paths, procname, settings, dry_run)
@@ -377,15 +376,16 @@ def _set_process_configs(
         refuse_unsafe_override(procname, field, value)
     # Checked inside the lock (#3244): two sets of one port both passed before either wrote.
     with nullcontext() if dry_run else override_files.locked(paths.overrides_path.parent):
-        rows, env = effective_process_rows(paths), {**os.environ, **build_env(paths)}
-        final = dict(settings)
-        after = [{**r, **final} if r["procname"] == procname else r for r in rows]
-        new = final.get("procname", procname)
+        final, new = dict(settings), dict(settings).get("procname", procname)
         key = override_files.row_key(_read_overrides(paths), procname)
-        for field, value in settings:  # a rename is judged against the names before it
-            override_files.refuse_pipeline_rename(key, field, value)  # by its row's own name
-            state, name = (rows, procname) if field == "procname" else (after, new)
-            override_files.refuse_clash(state, env, name, field, value)
+        for each in override_files.applying(paths, procname, list_process_names):
+            rows, env = effective_process_rows(each), {**os.environ, **build_env(each)}
+            after = [{**r, **final} if r["procname"] == procname else r for r in rows]
+            other = "" if each is paths else each.runtime
+            for field, value in settings:  # a rename is judged against the names before it
+                override_files.refuse_pipeline_rename(key, field, value)  # its row's own name
+                state, name = (rows, procname) if field == "procname" else (after, new)
+                override_files.refuse_clash(state, env, name, field, value, other)
         if dry_run:
             return
         overrides = override_files.read_file(paths.overrides_path)

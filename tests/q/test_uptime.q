@@ -14,6 +14,7 @@
     system"mkdir -p ",.qt.qetl.uptime.dir;
     delete etl_stream_uptime from `.;
     `.qetl.uptime.mine set 0#0Ng;
+    `.qetl.uptime.own set 0#.qetl.uptime.own;
     `.qetl.uptime.failed_seen set (`symbol$())!`long$();
     delete from `.qetl.stream_health.batches;
     }
@@ -22,6 +23,7 @@
     setenv[`UQF_STATUS_DIR;"build/test-status"];
     delete etl_stream_uptime from `.;
     `.qetl.uptime.mine set 0#0Ng;
+    `.qetl.uptime.own set 0#.qetl.uptime.own;
     `.qetl.uptime.failed_seen set (`symbol$())!`long$();
     delete from `.qetl.stream_health.batches;
     }
@@ -56,6 +58,25 @@
     .qunit.assertTrue[before<exec first last_seen from s where session=id;"its last_seen moved"];
     .qunit.assertEquals[exec last_seen from s where job=`posbook;enlist .qt.qetl.uptime.h 1;
         "another process's session is left alone"]};
+
+/ A session the table lost (a reload fell back to the .bak the newest write was missing from, or retention removed it)
+/ is put back by the next beat, under its own job: before, the beat moved nothing, silently, and the job read as down.
+.qt.qetl.uptime.test_a_beat_puts_back_a_session_the_table_lost:{[t]
+    a:.qetl.uptime.begin[`posbook];
+    b:.qetl.uptime.begin[`crypto_markout];
+    .qetl.job.bounded.state.durable_set[.qetl.uptime.path[];select from .qetl.uptime.sessions[] where session<>b];
+    system"sleep 0.01";
+    .qunit.assertEquals[.qetl.uptime.beat[];2;"both sessions are beaten"];
+    r:select from .qetl.uptime.sessions[] where session=b;
+    .qunit.assertEquals[(count r;first r`job);(1;`crypto_markout);"the lost session is back, under its own job"];
+    .qunit.assertTrue[(first r`last_seen)>first r`started_at;"and beaten from its start"]};
+
+/ A job that keeps failing renews its session every beat: the process's own record keeps the live session, not every one.
+.qt.qetl.uptime.test_renewals_do_not_grow_the_processes_own_sessions:{[t]
+    .qetl.uptime.begin[`crypto_markout];
+    .qetl.stream_health.record[`crypto_markout;0b;"boom"];
+    do[200; .qetl.stream_health.record[`crypto_markout;0b;"boom"]; .qetl.uptime.beat[]];
+    .qunit.assertEquals[(count .qetl.uptime.own;count .qetl.uptime.mine);1 1;"one session, one record of it"]};
 
 .qt.qetl.uptime.test_a_beat_with_no_session_writes_nothing:{[t]
     .qunit.assertEquals[.qetl.uptime.beat[];0;"nothing opened here, nothing to beat"]};
@@ -130,10 +151,13 @@
 .qt.qetl.uptime.test_a_session_that_cannot_be_recorded_does_not_stop_the_job:{[t]
     keep:.qetl.uptime.begin;
     .qetl.uptime.begin:{[job] '"disk full"};
-    tr:`connect`publisher`subscribe`timer!({[] };{[] {[t;x] }};{[tbls;h;replay] };{[n;p;f] });
+    `.qt.qetl.uptime.timers set ();
+    tr:`connect`publisher`subscribe`timer!({[] };{[] {[t;x] }};{[tbls;h;replay] };{[n;p;f] .qt.qetl.uptime.timers,:enlist (n;p)});
     r:@[.qetl.job.stream.start[`crypto_markout;];tr;{[e] `threw}];
     .qetl.uptime.begin:keep;
-    .qunit.assertEquals[r;`crypto_markout;"the job starts; the record is an addition, never a precondition"]};
+    .qunit.assertEquals[r;`crypto_markout;"the job starts; the record is an addition, never a precondition"];
+    / the timer also carries the metrics beat and the subscription watch, which a job with no session went without
+    .qunit.assertTrue[(`crypto_markout_uptime;.qetl.uptime.period) in .qt.qetl.uptime.timers;"and its beat timer runs"]};
 
 / --- the process a session names (#619) -------------------------------------
 
@@ -152,6 +176,14 @@
 
 / A batch handler that always throws, as a job with a stale input shape does.
 .qt.qetl.uptime.throws:{[t;x] '"stale shape"}
+
+/ A transform's count_items in a batch counted under `process: the batch ran with no log context.
+.qt.qetl.uptime.test_a_batch_counts_its_items_under_its_job:{[t]
+    c0:.qetl.log.context;
+    .qetl.job.stream.guarded[`uptimetest_job;{[t;x] .qetl.metrics.count_items[`markout_excluded;`no_quote`no_quote`stale]};`tbl;til 3];
+    .qunit.assertEquals[exec item!total from .qetl.metrics.state where job=`uptimetest_job,name=`markout_excluded;`no_quote`stale!2 1f;
+        "counted for the job"];
+    .qunit.assertEquals[.qetl.log.context;c0;"and the context put back"]};
 
 .qt.qetl.uptime.test_the_guard_counts_every_batch_and_keeps_the_last_failure:{[t]
     g:.qetl.job.stream.guarded[`uptimetest_job];

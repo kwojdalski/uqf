@@ -80,11 +80,12 @@ def drop_definition(text: str, table: str) -> str:
     if start > 0 and not lines[start - 1].strip():
         start -= 1
     # A list column's `.qetl.plant.nested`, a copied sort rule's `.sorting`, a
-    # `.condition` and an `.equivalence` declaration go with their table: left
-    # behind, each names a table that no longer exists and the plant fails to
-    # load (#1567, UQS2-3).
-    owned = tuple(
-        f".qetl.plant.{d}[`{table};" for d in ("nested", "sorting", "condition", "equivalence")
+    # `.condition`, an `.equivalence` and a copied `.row_ids` declaration go with
+    # their table: left behind, each names a table that no longer exists and the
+    # plant fails to load (#1567, UQS2-3).
+    owned = (
+        *(f".qetl.plant.{d}[`{table};" for d in ("nested", "sorting", "condition", "equivalence")),
+        f".qetl.plant.row_ids[`{table}]:",
     )
     rest = [line for line in lines[at[0] + 1 :] if not line.startswith(owned)]
     return "".join(lines[:start] + rest)

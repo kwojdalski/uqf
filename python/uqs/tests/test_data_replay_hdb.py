@@ -173,6 +173,10 @@ class Double:
 
     def __init__(self, binary: Path, tmp: Path, reject: str = "", shape: str = ""):
         self.port = free_port()
+        # PeachQ also listens on /tmp/kx.<port> and never unlinks it, so a dead process's file
+        # refuses the port ("cannot listen on uds ... Address already in use"): free just now.
+        self.uds = Path(f"/tmp/kx.{self.port}")
+        self.uds.unlink(missing_ok=True)
         self.log = tmp / "tp.log"
         script = tmp / "double.q"
         script.write_text(DOUBLE)
@@ -193,6 +197,7 @@ class Double:
     def stop(self) -> None:
         self.proc.kill()
         self.proc.wait()
+        self.uds.unlink(missing_ok=True)
 
 
 @pytest.fixture

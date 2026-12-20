@@ -202,6 +202,9 @@ class Decision:
     #: Test modules run as they are, recording nothing: what a push without
     #: records runs - the test files it changes (#3018).
     modules: list[str] = field(default_factory=list)
+    #: Whether its runs add to the reach record: not when there is none yet, or
+    #: a partial run would write one that later pushes trust as whole.
+    record_reach: bool = True
 
     @property
     def mode(self) -> str:
@@ -251,10 +254,15 @@ def decide(
     changed = sorted({p for s, p in changes if s != "D" and _is_test_module(p)})
     # Only testmon's record is missing: the reach record still picks what the other files reach.
     if missing and not (no_testmon and not no_reach and other):
+        # Only the reach record is missing: testmon still picks what the Python files reach.
+        testmon = bool(python) and not no_testmon
         return Decision(
-            f"{missing}: the {len(changed)} test file(s) the push changes; CI runs the rest, "
+            f"{missing}: {'testmon for the Python files and ' if testmon else ''}"
+            f"the {len(changed)} test file(s) the push changes; CI runs the rest, "
             f"and {hooks_full.ENV}=1 runs the whole suite here and writes the records",
+            testmon=testmon,
             modules=changed,
+            record_reach=record is not None,
         )
 
     tests: dict[str, str] = {}
@@ -280,6 +288,7 @@ def decide(
         testmon=bool(python) and not no_testmon,
         tests=tests,
         modules=changed if no_testmon else [],
+        record_reach=record is not None,
     )
 
 
@@ -408,7 +417,10 @@ def commands(
     `judges` False: every test it selects but those that judge the reach
     record. True: the same selection, only those - run once the first runs
     have written the record they judge (`reach` is then the record itself)."""
-    record = ["--testmon", "--record-reach", str(reach)]
+    reaching = decision.full or decision.record_reach
+    if judges and not reaching:
+        return []  # no record to judge
+    record = ["--testmon", *(["--record-reach", str(reach)] if reaching else [])]
     if judges:
         base = [*PYTEST, "-m", f"{JUDGES_RECORD} and {NOT_Q_HOOKS}"]
     else:

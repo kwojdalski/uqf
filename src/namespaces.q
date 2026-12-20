@@ -32,10 +32,12 @@
 / @return 1b for a namespace dictionary, 0b for anything else
 / @eg .qf.util.is_namespace value `.qetl.job.bounded  ->  1b
 / @eg .qf.util.is_namespace .qetl.job.bounded.worker_cfg  ->  0b
+/ @eg .qf.util.is_namespace (``ready)!(`ready;`running)  ->  0b
 .qf.util.is_namespace:{[v]
     if[not 99h=type v; :0b];
     if[not 11h=type key v; :0b];
-    ` in key v}
+    / \d's back-reference maps ` to (::); a data dictionary keyed by ` (as phase_edges) maps it to data
+    $[` in key v; (::)~v`; 0b]}
 
 / Private: the namespaces DIRECTLY under one, fully qualified.
 / @private

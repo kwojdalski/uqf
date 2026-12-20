@@ -161,10 +161,12 @@
 
 / Private: count the nulls of a column: q's null for a vector, the empty strings for a column of strings
 / (`null` of a string is a boolean per character, so its sum was a list and the aggregate a bare 'length, #3538).
+/ Read from a partitioned HDB, a string column is a mapped nested list, not 0h (77h on KDB-X, 77h plus the item type on PeachQ): the same rule applies.
+/ `count where`, not `sum`: an empty partition's string column is a generic (), whose sum is () and no scalar.
 / @param values one group's values of a column
 / @return long null count
 / @private
-.qf.util.null_count:{[values] `long$sum $[0h=type values; 0=count each values; null values]}
+.qf.util.null_count:{[values] count where $[(0h=type values) or 76h<type values; 0=count each values; null values]}
 
 / Build profiling aggregates usable by definition and the TorQ DQE adapter.
 / A rule sees q's nulls, which compare below every number: bid>ask is true for a

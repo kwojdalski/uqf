@@ -16,12 +16,17 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import UTC, datetime, timedelta
 
 from uqs.paths import UqsPaths
 from uqs.stack import runs
 
 #: The files' names: stream_health_<job>.txt.
 PREFIX = "stream_health_"
+
+#: A record older than this was written by a writer that stopped beating (every beat throwing): its
+#: `failing` judged no batch since. Three of `.qetl.uptime.period` (60s, src/etl/core/uptime.q).
+STALE_AFTER = timedelta(minutes=3)
 
 
 def read(paths: UqsPaths) -> dict[str, dict]:
@@ -31,7 +36,8 @@ def read(paths: UqsPaths) -> dict[str, dict]:
     found: dict[str, dict] = {}
     for path in sorted(runs.recorded_status_dir(paths).glob(f"{PREFIX}*.txt")):
         try:
-            record = json.loads(path.read_text())
+            # q writes a handler's error text raw: a non-UTF-8 byte must not hide a failing job
+            record = json.loads(path.read_text(errors="replace"))
         except OSError, ValueError:
             continue
         if isinstance(record, dict) and record.get("process"):
@@ -71,13 +77,25 @@ def _is_pid(record: dict, pid: str) -> bool:
         return False
 
 
+def _stale(record: dict) -> bool:
+    """Whether the record's `at` is older than STALE_AFTER; no readable `at` is not judged."""
+    try:
+        at = runs.ledger_moment(str(record["at"]))
+    except KeyError, TypeError, ValueError:
+        return False
+    return datetime.now(UTC) - at > STALE_AFTER
+
+
 def cell(record: dict | None, pid: str) -> str:
     """The Batches cell for a running process: `failing` with how many of its
-    batches have failed, `ok`, or `-` for a process that runs no job (or
-    whose record is another run's). Short, so `--columns status` still fits
-    eighty columns: the note under the table says when, and why."""
+    batches have failed, `ok`, `stale` for a record its writer stopped renewing,
+    or `-` for a process that runs no job (or whose record is another run's).
+    Short, so `--columns status` still fits eighty columns: the note under the
+    table says when, and why."""
     if record is None or not _is_pid(record, pid):
         return "-"
+    if _stale(record):
+        return "stale"
     if not record.get("failing"):
         return "ok"
     try:

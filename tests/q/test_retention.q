@@ -463,6 +463,29 @@
     delete from `etl_run_meta where run_id=new;
     .qetl.run.persist[]};
 
+/ A stop after the pruned runs were written and before their facts were: `gone` is read from etl_runs, so no
+/ later retention removed those facts. The facts are written first now.
+.qt.qetl.retention.test_a_stop_mid_prune_leaves_no_fact_without_its_run:{[t]
+    .qetl.retention.define[`rt_runs_meta_stop;`kind`table`horizon!(`ledger_rows;`etl_runs;30D)];
+    .qetl.run.init_runs[]; .qetl.run.init_meta[];
+    old:first 1?0Ng;
+    `etl_runs insert (old;`rtms;`p;`h;1i;2026.01.01D00:00:00.000000000;2026.01.01D01:00:00.000000000;`ok;`ds;`v1;
+        2026.01.01D00:00:00.000000000;2026.01.01D01:00:00.000000000;0D;1j;1j;0j;1j);
+    `etl_run_meta upsert ([] run_id:enlist old; dataset:`ds; range_from:2026.01.01D00:00:00.000000000;
+        range_to:2026.01.02D00:00:00.000000000; label:`rows; text:enlist "1"; recorded_at:.z.p);
+    .qetl.run.persist[]; .qetl.run.persist_meta[];
+    pm:.qetl.run.persist_meta; pr:.qetl.run.persist;
+    `.qetl.run.persist_meta set {[] '"stopped"};
+    `.qetl.run.persist set {[pr;x] pr[]; '"stopped"}[pr];
+    r:@[.qetl.retention.run[`rt_runs_meta_stop;.qt.qetl.retention.as_at;];enlist[`apply]!enlist 1b;{x}];
+    `.qetl.run.persist_meta set pm; `.qetl.run.persist set pr;
+    .qetl.run.reload[];
+    .qetl.retention.run[`rt_runs_meta_stop;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b];
+    .qetl.run.reload[];
+    .qunit.assertEquals[r;"stopped";"the first prune stopped"];
+    .qunit.assertEquals[(old in exec run_id from .qetl.run.runs[];old in exec run_id from .qetl.run.meta_table[]);00b;
+        "the re-run removed the run and its facts"]};
+
 / #3088 item 20: the same declaration again passes (a reload), another under the name is refused.
 .qt.qetl.retention.test_a_retention_declared_again_passes_only_when_it_is_the_same:{[t]
     d:`kind`horizon!(`uptime_sessions;30D);

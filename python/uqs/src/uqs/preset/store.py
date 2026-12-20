@@ -258,9 +258,7 @@ def record(name: str, outcome: dict[str, Any], machine_root: Path | None = None)
     file = outcomes_path(name, machine_root)
     file.parent.mkdir(parents=True, exist_ok=True)
     retention.rotate(file)
-    with file.open("a", encoding="utf-8") as out:
-        out.write(json.dumps(outcome, sort_keys=True) + "\n")
-    return file
+    return state.append_lines(file, [json.dumps(outcome, sort_keys=True)])
 
 
 def last_outcome(name: str, machine_root: Path | None = None) -> dict[str, Any] | None:

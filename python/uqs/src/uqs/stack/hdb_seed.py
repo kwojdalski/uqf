@@ -25,6 +25,8 @@ from uqs.stack.hdb_shape import declared_tables
 
 #: The q that copies, relative to the scripts directory.
 SEED_SCRIPT = "hdb/seed.q"
+#: The dry run's column check, seconds: it reads every partition, and waits on nothing.
+CHECK_TIMEOUT = 600
 
 
 def seed(
@@ -46,7 +48,7 @@ def seed(
     when a schema differs, with nothing written. Then fills the target's
     partitions, so a table the source lacked a column of is rectangular.
     With `dry_run`, the source's partitions in range are named and nothing
-    is written: the schema comparison is the copy's own, and is not run.
+    is written, after the copy's own schema comparison (seed.q -check).
     `hdb` is the destination, `--hdb DIR`, filled and re-enumerated against
     the target runtime's schema; None, the target runtime's own HDB (#2237).
     `schema` is the database.q to copy against, None the target's bootstrapped
@@ -82,14 +84,9 @@ def seed(
                 f"hdb_seed: the target does not declare {', '.join(undeclared)} - only a "
                 "table both runtimes declare can be seeded"
             )
-        return _plan(src_hdb, dst_hdb, tables or sorted(declared), first, last, overwrite, target)
     schema = (schema if schema is not None else target.generated_schema).absolute()
-    if not (dst_hdb.is_dir() and schema.is_file()):
-        raise UqsError(f"the {target.runtime} runtime is not bootstrapped: no {dst_hdb}")
     env = with_interpreter(target)
     q = q_interpreter(env)
-    if q is None:
-        raise UqsError("seeding needs q, and no interpreter is runnable - set QCMD")
     argv = [
         str(q),
         str(target.scripts_dir / SEED_SCRIPT),
@@ -100,9 +97,30 @@ def seed(
         first.strftime("%Y.%m.%d") if first else "-",
         last.strftime("%Y.%m.%d") if last else "-",
         "1" if overwrite else "0",
-        "-holder",
-        str(os.getpid()),
     ]
+    if dry_run:
+        # seed.q's own pass one: a column the target declares another type is refused
+        # here too (runtimes#8). shortcut: with no q or no schema the plan cannot check
+        # the columns, as --apply then refuses to run at all
+        if q is not None and schema.is_file() and dst_hdb.is_dir():
+            try:  # -check waits on no claim; the timeout is for a q that hangs anyway
+                checked = subprocess.run(
+                    [*argv, "-check"], stdin=subprocess.DEVNULL, capture_output=True,
+                    text=True, check=False, cwd=target.repo_root, env=env, timeout=CHECK_TIMEOUT,
+                )  # fmt: skip
+            except subprocess.TimeoutExpired:
+                raise UqsError(
+                    f"hdb_seed: checking the source's columns did not finish in {CHECK_TIMEOUT}s "
+                    "- nothing was written"
+                ) from None
+            if checked.returncode != 0:
+                raise UqsError(_failure(checked))
+        return _plan(src_hdb, dst_hdb, tables or sorted(declared), first, last, overwrite, target)
+    if not (dst_hdb.is_dir() and schema.is_file()):
+        raise UqsError(f"the {target.runtime} runtime is not bootstrapped: no {dst_hdb}")
+    if q is None:
+        raise UqsError("seeding needs q, and no interpreter is runnable - set QCMD")
+    argv += ["-holder", str(os.getpid())]
     # ONE HOLD over the copy and the fill after it (#3239): each took its own, so a
     # writer could land between them. Taken here, through lock.q, for this pid; the
     # two q children adopt it (-holder), and it is given back however they end.

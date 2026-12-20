@@ -643,3 +643,26 @@ def test_a_missing_testmon_record_does_not_drop_what_the_reach_record_picks():
     d = decide([("M", "python/uqs/src/uqs/paths.py"), ("M", "docs/guides/x.md")], known=None)
     assert not d.full and not d.testmon
     assert "t.py::reads" in d.tests
+
+
+def test_a_missing_reach_record_does_not_drop_what_testmon_picks():
+    """hunt1220 devtools #5: a doc added to a push changing a source module, with no reach
+    record, ran nothing - testmon's selection for the .py was dropped with the doc's."""
+    paths = [("M", "python/uqs/src/uqs/paths.py")]
+    assert decide(paths, record=None).testmon
+    d = decide([*paths, ("M", "docs/guides/x.md")], record=None)
+    assert not d.full and d.testmon and d.mode == "picked"
+    assert "CI runs the rest" in d.why
+
+
+def test_without_a_reach_record_no_run_writes_one(tmp_path):
+    """Review of hunt1220 devtools #5: testmon's run with no reach record must not create a
+    partial .testreach.json that a later push would trust as complete."""
+    for changes in ([("M", "python/uqs/src/uqs/paths.py")],
+                    [("M", "python/uqs/src/uqs/paths.py"), ("M", "docs/guides/x.md")]):  # fmt: skip
+        d = decide(changes, record=None)
+        assert d.testmon and not d.record_reach
+        runs = hook.commands(d, tmp_path / "ids", tmp_path / "reach.json")
+        assert runs and not any("--record-reach" in r for r in runs)
+        assert hook.commands(d, tmp_path / "ids", tmp_path / "reach.json", judges=True) == []
+    assert decide([("M", "python/uqs/src/uqs/paths.py")]).record_reach, "a record is added to"

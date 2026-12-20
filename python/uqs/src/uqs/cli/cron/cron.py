@@ -32,6 +32,7 @@ from uqs.cron.entries import Entry
 from uqs.model.jobs import job_rows
 from uqs.paths import UqsError, repo_root, runtime_from_env
 from uqs.runtimes import RUNTIMES
+from uqs.stack import envfiles
 
 cron_app = typer.Typer(
     no_args_is_help=True,
@@ -73,10 +74,10 @@ def parse_run(words: Sequence[str]) -> check.Parsed:
         )
     try:
         ctx = root.make_context("uqs", list(words))
-        if (name := ctx.params.get("runtime_name")) is not None and name not in RUNTIMES:
+        if (named := ctx.params.get("runtime_name")) is not None and named not in RUNTIMES:
             # the root callback, which refuses this on a run, does not run when only parsing
             raise UqsError(
-                f"`uqs {' '.join(words)}` does not parse: --runtime {name!r} is not a runtime"
+                f"`uqs {' '.join(words)}` does not parse: --runtime {named!r} is not a runtime"
             )
         cmd, path = root, []
         while subcommands(cmd):
@@ -89,7 +90,7 @@ def parse_run(words: Sequence[str]) -> check.Parsed:
             ctx = sub.make_context(name, list(rest), parent=ctx)
             cmd = sub
             path.append(name)
-    except UqsError:
+    except UqsError, typer.Exit:  # Exit: a command's gate refused it, and said why
         raise
     except Exception as exc:  # Click's UsageError, BadParameter, Exit for --help
         message = exc.format_message() if isinstance(exc, ClickException) else str(exc)
@@ -111,6 +112,7 @@ def parse_run(words: Sequence[str]) -> check.Parsed:
         attachment=params.get("attach"),
         given=frozenset(given),
         positional=tuple(positional),
+        runtime=named,
     )
 
 
@@ -138,14 +140,9 @@ def _uqs() -> list[str]:
 
 
 def _context(now: datetime) -> crontab.Context:
-    return crontab.Context(
-        repo=repo_root(),
-        uqs=_uqs(),
-        schedules=entries.path(),
-        log_dir=entries.directory(),
-        host_tz=schedule.host_zone(),
-        now=now,
-    )
+    return crontab.Context(repo=repo_root(), uqs=_uqs(), schedules=entries.path(),
+                           log_dir=entries.directory(), host_tz=schedule.host_zone(), now=now,
+                           env=envfiles.set_outside_files(crontab.CARRIED))  # fmt: skip
 
 
 def _load(only: str | None = None) -> dict[str, Entry]:
@@ -161,7 +158,7 @@ def _entry(name: str, all_: dict[str, Entry]) -> Entry:
     return all_[name]
 
 
-AddJson = json_opt('{"entry", "cron", "tz", "run", "next_run", "file", "dry_run", "ok"}')
+AddJson = json_opt('{"entry", "cron", "tz", "run", "runtime", "next_run", "file", "dry_run", "ok"}')
 
 
 @cron_app.command(
@@ -210,8 +207,10 @@ def add(
     try:
         if name in entries.load():
             raise UqsError(f"{name} is an entry already: `uqs cron remove {name}` first")
-        # the runtime this check runs on is the one the entry will run on (#3253)
+        # the entry's runtime, the check's (#3253): the command's own --runtime wins (runtimes#10)
         e = entries.entry(name, cron, shlex.join(words), tz, runtime_from_env())
+        if named := parse_run(words).runtime:
+            e = replace(e, runtime=named)
         if not schedule.next_runs(e.parsed, e.tz, now, 1):
             raise UqsError(f"{e.cron} never fires")
         # a preset (`-- preset run ...`) is checked as the command it runs (#3491)
@@ -221,7 +220,7 @@ def add(
         if plan is not None:
             check.refuse_in_fence(runs_as, plan, now)
         nexts = schedule.next_runs(e.parsed, e.tz, now, 1)
-        doc = {"entry": name, "cron": e.cron, "tz": e.tz, "run": e.run,
+        doc = {"entry": name, "cron": e.cron, "tz": e.tz, "run": e.run, "runtime": e.runtime,
                "next_run": nexts[0].isoformat(), "file": str(entries.path()),
                "dry_run": dry_run, "ok": True}  # fmt: skip
         if dry_run:
@@ -255,7 +254,7 @@ def _rows() -> list[dict[str, Any]]:
                 "entry": e.name,
                 "cron": e.cron,
                 "tz": e.tz,
-                "run": e.run,
+                "run": e.run, "runtime": e.runtime,
                 "next": Shown([t.isoformat() for t in nexts],
                               ", ".join(t.strftime("%Y-%m-%d %H:%M %Z") for t in nexts)),
                 "next_utc": Shown([t.isoformat() for t in utc],
@@ -272,7 +271,7 @@ def _list_command() -> Any:
         "entries",
         "List the scheduled entries: each with its next runs in its own zone and in UTC.",
         rows=_rows,
-        columns=("entry", "cron", "tz", "run", "next", "next_utc"),
+        columns=("entry", "cron", "tz", "run", "runtime", "next", "next_utc"),
     )
 
 

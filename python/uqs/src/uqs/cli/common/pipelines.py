@@ -17,6 +17,7 @@ from typer.core import TyperCommand
 from uqs import paths as stack_paths
 from uqs import runtimes
 from uqs.cli.common import shared
+from uqs.model.runtime_members import has_pipelines
 from uqs.paths import UqsError
 
 
@@ -50,7 +51,7 @@ def _refuse_without_pipelines(ctx: Any, reason: str) -> None:
     """Refuse the command `ctx` runs, which needs `reason`, on a runtime without
     this tree's pipelines - the runtime the root callback has already chosen."""
     declared = runtimes.RUNTIMES[stack_paths.runtime_from_env()]
-    if declared.pipelines:
+    if has_pipelines(declared):
         return
     path = []
     while ctx.parent is not None:

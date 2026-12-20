@@ -195,6 +195,9 @@ def test_the_split_generated_producers_and_far_side_merge_by_the_driver() -> Non
     for path in (
         "python/uqs/src/uqs/generated/q_producers.py",
         "src/etl/generated/ipc_far_side.q",
+        # hunt1220 roundtrip #4: every new job or table changes these too
+        "scripts/torqconfig/dataaccess/tableproperties.csv",
+        "scripts/torqconfig/sort.csv",
     ):
         assert mg.target_of(path), path
         out = git(REPO, "check-attr", "merge", path).stdout

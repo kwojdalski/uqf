@@ -103,7 +103,10 @@
     .qunit.assertEquals[.qetl.job.bounded.exit_code r`state;0i;"exit 0: it did what a time-boxed job does"];
     s:.qt.qetl.job.bounded.deadline.status[];
     .qunit.assertEquals[(s`state;s`clipped_to);("completed";"2026-09-13T00:00:00.000000000");"clipped_to is the start of the first window it did not begin, so the rest reads as not covered"];
-    .qunit.assertEquals[.qetl.coverage.is_covered[`demo_deals;`;`$"v1~fixture";.z.p;d 3;d 4];0b;"and it is not covered"]};
+    .qunit.assertEquals[.qetl.coverage.is_covered[`demo_deals;`;`$"v1~fixture";.z.p;d 3;d 4];0b;"and it is not covered"];
+    id:last exec run_id from .qetl.run.runs[];
+    .qunit.assertEquals[exec text from .qetl.run.meta_table[] where run_id=id, label=`clipped_to;enlist "2026.09.13D00:00:00.000000000";
+        "the run ledger keeps the clip too, for a reader once the status file is overwritten"]};
 
 .qt.qetl.job.bounded.deadline.test_a_limit_the_run_finishes_inside_changes_nothing:{[t]
     .qt.qetl.job.bounded.deadline.declare[1D;`fail];

@@ -47,6 +47,7 @@ rename written anywhere else.
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 import secrets
 import threading
@@ -221,6 +222,29 @@ def write_atomic(
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+    return target
+
+
+def append_lines(path: Path | str, lines: list[str]) -> Path:
+    """Append JSON `lines` (one record each, no newline) to the real file `path` names
+    and fsync them; the real file. A last line an earlier append left torn (no newline:
+    a crash, ENOSPC) is ended when it is a whole record and dropped when it is not, so
+    a new record never joins it and goes unread with it."""
+    target = real(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    data = target.read_bytes() if target.exists() else b""
+    if data and not data.endswith(b"\n"):
+        head, tail = data[: data.rfind(b"\n") + 1], data[data.rfind(b"\n") + 1 :]
+        try:
+            json.loads(tail)
+            head = data + b"\n"
+        except ValueError:
+            pass
+        write_atomic(target, head)
+    with open(target, "a", encoding="utf-8") as handle:
+        handle.write("".join(line + "\n" for line in lines))
+        handle.flush()
+        os.fsync(handle.fileno())
     return target
 
 
