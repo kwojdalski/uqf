@@ -317,7 +317,10 @@ def _hidden_elsewhere(paths: UqsPaths, app: Path, current: Path | None) -> list[
     for name in RUNTIMES:
         other = paths_for_root(paths.repo_root, name)
         if name != paths.runtime and layers(other)[0] == app:
-            if (theirs := selected(other)) is not None and theirs != current:
+            theirs = selected(other)
+            # a copy generated under its data directory (peachq-etl's converted qtree) is
+            # remade from the tree's own file, so it is not one the stub hides
+            if theirs is not None and theirs != current and other.torqdata not in theirs.parents:
                 hidden.add(str(theirs))
     return sorted(hidden)
 

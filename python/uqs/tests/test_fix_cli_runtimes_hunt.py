@@ -165,3 +165,27 @@ def test_a_stub_under_one_runtime_never_hides_another_s_sources():
         source_settings.add_stub(torq, "demo_deals", "ipc", ("ipc",), dry_run=True)
     said = source_settings.add_stub(uqf, "demo_deals", "ipc", ("ipc",), dry_run=True)
     assert "starting from a copy of" in said or "already has a row" in said
+
+
+def test_a_generated_qtree_copy_does_not_refuse_the_first_stub(tmp_path, monkeypatch):
+    """runtimes#9 review: peachq-etl reads a converted copy of scripts/torqconfig's file
+    under its data directory; it is remade from the tree's file, so the first stub under
+    uqf, which starts from that file, must be allowed."""
+    from uqs.paths import paths_for_root, repo_root
+    from uqs.runtimes import RUNTIMES
+    from uqs.stack import source_settings
+
+    monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path))
+    uqf = paths_for_root(repo_root(), "uqf")
+    etl = paths_for_root(repo_root(), "peachq-etl")
+    if "peachq-etl" not in RUNTIMES or source_settings.layers(uqf)[0].is_file():
+        pytest.skip("no peachq-etl runtime, or an application-layer file already")
+    copy = source_settings.layers(etl)[1]
+    assert etl.torqdata in copy.parents, copy
+    copy.parent.mkdir(parents=True)
+    tree = source_settings.selected(uqf)
+    assert tree is not None
+    copy.write_text(tree.read_text())
+    assert source_settings.selected(etl) == copy
+    said = source_settings.add_stub(uqf, "nosuch_source", "ipc", ("ipc",), dry_run=True)
+    assert said.startswith("would add"), said
