@@ -622,6 +622,17 @@ def test_a_bundle_override_bootstrap_would_refuse_is_refused_at_install(
         bundles.plan(bundles.read_bundle(bundle), repo)
 
 
+def test_a_padded_bundle_override_is_refused_at_install(bundle: Path, repo: Path) -> None:
+    """rev r6f #2: bootstrap refuses a value with leading space; install accepted it."""
+    (bundle / "process_overrides.csv").write_text(
+        "procname,field,value\npiggy_spread1,extras, -x 1\n"
+    )
+    with pytest.raises(
+        BundleError, match=r"process_overrides\.csv:2: .* leading or trailing space"
+    ):
+        bundles.plan(bundles.read_bundle(bundle), repo)
+
+
 # ----------------------------------------------- shadowing (#1545)
 
 TRANSFORM = ".qetl.transform.define[`{name};`inputs`output`fn`examples!()]\n"

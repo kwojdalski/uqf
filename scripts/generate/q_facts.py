@@ -136,7 +136,11 @@ MODULES = {
     PRODUCERS_OUT: ("uqs", ["DAG_PRODUCERS"]),
     PROVIDER_OUT: (
         "uqf_airflow_provider",
-        [n for n in FACTS if n.startswith("STATUS_") or n in ("FIXTURE_TAG", "REVISION_TAG")],
+        [
+            n
+            for n in FACTS
+            if n.startswith("STATUS_") or n in ("FIXTURE_TAG", "REVISION_TAG", "RUN_MODES")
+        ],
     ),
 }
 

@@ -16,6 +16,7 @@ edited - every run regenerates the merged copy from scratch."""
 from __future__ import annotations
 
 import csv
+import os
 from collections.abc import Iterable
 from contextlib import nullcontext
 
@@ -42,15 +43,12 @@ from uqs.stack.site_fields import declared, refuse_undeclared_columns, refuse_un
 log = get_logger()
 
 # Vendored rows this tree deliberately starts with the stack, against the
-# upstream default. One entry so far:
+# upstream default:
 #
 #   monitor1 - TorQ ships it startwithall=0, so out of the box nothing runs
 #   `.hb.checkheartbeat` and `.hb.hb` is a table nobody fills. Every process
-#   still PUBLISHES its heartbeat regardless; the collector is the missing
-#   half. `uqs status`'s Heartbeat column, and the frontend health
-#   view behind it, therefore reported "not collected" on a fully healthy
-#   stack - a monitoring surface that is only ever populated if an operator
-#   knows to start one more process by hand is not monitoring.
+#   still PUBLISHES its heartbeat; the collector is the missing half, so
+#   `uqs status`'s Heartbeat column reported "not collected" on a healthy stack.
 #
 #   feed1 - the starter pack's random demo feed, turned OFF. It publishes
 #   `trade` and `quote`, and this tree has its own producer for `quote`
@@ -235,9 +233,9 @@ def effective_process_rows(
 
     A declared site column (stack/site_fields.py) is on every row, empty
     unless the site's process.csv or an override sets it, so a site launcher
-    always finds it (#1191).
+    always finds it (#1191). Each override is checked (overrides.checked).
     """
-    overrides = _checked_overrides(paths)
+    overrides = override_files.checked(paths, _read_overrides(paths))
     site = dict.fromkeys(declared(), "")
     composed = _defaulted(paths, default_qcmd)
     rows = [{**site, **row, **overrides.get(row["procname"], {})} for row in composed]
@@ -255,34 +253,22 @@ def effective_process_rows(
 
 
 def monitor_dropped_proctypes(paths: UqsPaths, selected: Iterable[str] | None = None) -> list[str]:
-    """The proctypes monitor1 gives up under the connection budget, for the
-    fleet `selected` brings up (as effective_process_rows, #1318) - [] when
-    nothing is dropped, when monitor1 is not in that fleet, or when an override
-    of monitor1's own `extras` replaces the plan (it wins outright, as there),
-    or when the runtime has no overlays and so no budget (as there).
-    """
-    overrides = _read_overrides(paths)
-    if "extras" in overrides.get("monitor1", {}) or not paths.runtime_declaration.overlays:
+    """The proctypes monitor1 gives up under the budget, for the fleet `selected` brings up -
+    [] where effective_process_rows applies none: nothing dropped, monitor1 not in that fleet,
+    the monitor's (by proctype) own `extras` overridden, or no overlays (#1318, #3390)."""
+    overrides, composed = _read_overrides(paths), _composed_rows(paths)
+    rows = [{**row, **overrides.get(row["procname"], {})} for row in composed]
+    if not paths.runtime_declaration.overlays or any(
+        r.get("proctype") == "monitor" and "extras" in overrides.get(b["procname"], {})
+        for b, r in zip(composed, rows, strict=True)
+    ):
         return []
-    rows = [{**row, **overrides.get(row["procname"], {})} for row in _composed_rows(paths)]
     return monitor_dropped(paths, rows, selected)
 
 
 def _read_overrides(paths: UqsPaths) -> dict[str, dict[str, str]]:
     """Effective bundle rows followed by this host's process overrides."""
     return override_files.effective(paths)
-
-
-def _checked_overrides(paths: UqsPaths) -> dict[str, dict[str, str]]:
-    """The overrides on disk, each refused by name if torq.sh's eval would run
-    it - one written by hand, or before set_process_config refused it (#1041) -
-    or names a column process.csv lacks, such as an undeclared site one (#1191)."""
-    overrides = _read_overrides(paths)
-    for procname, fields in overrides.items():
-        for field, value in fields.items():
-            refuse_unknown_field(field, f"{paths.overrides_path} sets {procname}.{field}")
-            refuse_unsafe_override(procname, field, value or "")
-    return overrides
 
 
 def _write_overrides(paths: UqsPaths, overrides: dict[str, dict[str, str]]) -> None:
@@ -374,6 +360,14 @@ def set_process_configs(
     every one applied, so host=X port=P is judged as a whole - before any is
     written, in one write to process_overrides.csv. With `dry_run`, none is.
     """
+    # the rows being replaced are not checked: a refused row must not block its own repair
+    with override_files.repairing((procname, field) for field, _ in settings):
+        _set_process_configs(paths, procname, settings, dry_run)
+
+
+def _set_process_configs(
+    paths: UqsPaths, procname: str, settings: list[tuple[str, str]], dry_run: bool
+) -> None:
     # The process first: a name not there is answered as such (404, #2224).
     if procname not in list_process_names(paths):
         raise unknown_processes(procname)
@@ -383,17 +377,18 @@ def set_process_configs(
         refuse_unsafe_override(procname, field, value)
     # Checked inside the lock (#3244): two sets of one port both passed before either wrote.
     with nullcontext() if dry_run else override_files.locked(paths.overrides_path.parent):
-        rows, env = effective_process_rows(paths), build_env(paths)
+        rows, env = effective_process_rows(paths), {**os.environ, **build_env(paths)}
         final = dict(settings)
         after = [{**r, **final} if r["procname"] == procname else r for r in rows]
         new = final.get("procname", procname)
+        key = override_files.row_key(_read_overrides(paths), procname)
         for field, value in settings:  # a rename is judged against the names before it
+            override_files.refuse_pipeline_rename(key, field, value)  # by its row's own name
             state, name = (rows, procname) if field == "procname" else (after, new)
             override_files.refuse_clash(state, env, name, field, value)
         if dry_run:
             return
         overrides = override_files.read_file(paths.overrides_path)
-        key = override_files.row_key(_read_overrides(paths), procname)
         overrides.setdefault(key, {}).update(final)
         _write_overrides(paths, overrides)
     log.info("set {}: {}", procname, final)

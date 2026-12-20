@@ -24,7 +24,7 @@ from uqs.model.q_source import strip_q_comments
 from uqs.model.qnames import reserved_reason
 from uqs.paths import UqsError
 from uqs.stack.bundle_blocks import BundleError
-from uqs.stack.carriable import refuse_unsafe_override
+from uqs.stack.carriable import refuse_override_on_disk
 from uqs.stack.gateway import Q_STRING, statements
 
 if TYPE_CHECKING:
@@ -190,8 +190,8 @@ def override_rows(bundle: Bundle, procnames: set[str]) -> list[tuple[str, str, s
             raise BundleError(f"{where}: torq.sh reads process.csv unquoted - no comma in {fld}")
         if (proc, fld) in rows:
             raise BundleError(f"{where}: {proc} {fld} is set twice")
-        try:  # the check every later bootstrap makes of the file (#3173)
-            refuse_unsafe_override(proc, fld, value)
+        try:  # the one check every later bootstrap makes of the file (#3173)
+            refuse_override_on_disk(proc, fld, value)
         except UqsError as e:
             raise BundleError(f"{where}: {e}") from e
         rows[(proc, fld)] = value

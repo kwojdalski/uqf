@@ -4,6 +4,8 @@ set_process_config, which writes one."""
 
 from __future__ import annotations
 
+import os
+
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import overrides as override_files
@@ -22,6 +24,13 @@ def unset_process_config(
     Refused, naming them, when a field has no override to remove - and, for
     a field an installed bundle sets, saying so (#3173)."""
     fields = list(dict.fromkeys(fields))
+    # the rows being taken out are not checked: a refused row must not block its own removal
+    with override_files.repairing((procname, f) for f in fields):
+        _unset(paths, procname, fields, dry_run)
+    log.info("unset {}.{}", procname, ",".join(fields))
+
+
+def _unset(paths: UqsPaths, procname: str, fields: list[str], dry_run: bool) -> None:
     _checked(paths, procname, fields)  # unlocked: a refusal or dry run creates nothing
     if dry_run:
         return
@@ -32,7 +41,6 @@ def unset_process_config(
         if not have:
             overrides.pop(key, None)
         _write_overrides(paths, overrides)
-    log.info("unset {}.{}", procname, ",".join(fields))
 
 
 def _checked(
@@ -64,7 +72,7 @@ def _refuse_restored_clash(
     base = next((r for r in procs._defaulted(paths, None) if r["procname"] == key), None)
     if base is None:  # a stale override of a process since removed
         return
-    rows, env = procs.effective_process_rows(paths), build_env(paths)
+    rows, env = procs.effective_process_rows(paths), {**os.environ, **build_env(paths)}
     current = have.get("procname", key)
     restored = {f: base.get(f, "") for f in fields}
     after = [{**r, **restored} if r["procname"] == current else r for r in rows]
