@@ -7,6 +7,7 @@ depends on what is running on the machine.
 from __future__ import annotations
 
 import subprocess
+import time
 from typing import Any
 
 import pytest
@@ -114,6 +115,23 @@ def test_a_ps_that_hangs_is_a_refusal(monkeypatch) -> None:
     monkeypatch.setattr(alive.subprocess, "run", run)
     with pytest.raises(UqsError, match="within 2s"):
         alive.status_table(stack_paths.default_paths(), timeout=2)
+
+
+def test_ps_and_lsof_share_one_budget(monkeypatch) -> None:
+    """lsof was handed the whole timeout again after ps had spent it."""
+    given: dict[str, float] = {}
+
+    def run(cmd, **kw):
+        given[cmd[0]] = kw["timeout"]
+        if cmd[0] == "ps":
+            time.sleep(0.5)
+            return subprocess.CompletedProcess(cmd, 0, PS, "")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(alive.subprocess, "run", run)
+    monkeypatch.setattr(alive, "_process_rows", lambda paths, base_port: ROWS)
+    alive.status_table(stack_paths.default_paths(), base_port=6050, timeout=2)
+    assert given["ps"] == 2 and given["lsof"] <= 1.6
 
 
 def test_a_process_on_one_of_this_machines_addresses_is_local(monkeypatch) -> None:

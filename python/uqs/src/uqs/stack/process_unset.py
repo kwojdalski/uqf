@@ -4,6 +4,8 @@ set_process_config, which writes one."""
 
 from __future__ import annotations
 
+import os
+
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import overrides as override_files
@@ -70,7 +72,7 @@ def _refuse_restored_clash(
     base = next((r for r in procs._defaulted(paths, None) if r["procname"] == key), None)
     if base is None:  # a stale override of a process since removed
         return
-    rows, env = procs.effective_process_rows(paths), build_env(paths)
+    rows, env = procs.effective_process_rows(paths), {**os.environ, **build_env(paths)}
     current = have.get("procname", key)
     restored = {f: base.get(f, "") for f in fields}
     after = [{**r, **restored} if r["procname"] == current else r for r in rows]
