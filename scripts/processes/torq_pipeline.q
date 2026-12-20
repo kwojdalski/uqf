@@ -725,17 +725,21 @@ sub_resubscribe:{[row]
     t:row`table;
     .qetl.log.ch.info[`ipc;"tickerplant is back - resubscribing and replaying what it logged since";`job`table`since!(sub_job;t;sub_hwm t)];
     if[not handle_open get sub_handle; sub_handle set row`w];
-    sub_load_schemas[row`w;(),t];
     `.qtorq.sub_since set sub_hwm;
     .qetl.job.stream.catching_up[sub_job;1b];
     insts:row`instruments;
-    r:.[{[t;insts;proc] (1b;.sub.subscribe[t;$[((),`)~insts;`;insts];0b;1b;proc])};(t;insts;3#row);{(0b;x)}];
+    / TorQ's updatesubscriptions deletes EVERY inactive row when this one succeeds: put back the other
+    / tables' rows it took, or a table whose resubscription failed has nothing left to retry it from
+    pending:select from .sub.SUBSCRIPTIONS where not active, table<>t;
+    / the schemas inside the trap: a plant that cannot answer for this table is this table's failure, not the tick's
+    r:.[{[t;insts;proc] sub_load_schemas[proc`w;(),t]; (1b;.sub.subscribe[t;$[((),`)~insts;`;insts];0b;1b;proc])};(t;insts;`procname`proctype`w#row);{(0b;x)}];
     `.qtorq.sub_since set (`symbol$())!`timestamp$();
     .qetl.job.stream.catching_up[sub_job;0b];
     if[not first r;
         sub_note_failure t;
         .qetl.log.ch.err[`ipc;"resubscription failed - retrying with backoff";(enlist[`job]!enlist sub_job),`error`failures`next_try!(last r;sub_failures t;sub_next_try t)];
         :()];
+    `.sub.SUBSCRIPTIONS insert select from pending where not table in exec table from .sub.SUBSCRIPTIONS;
     `.qtorq.sub_failures set sub_failures _ t;
     `.qtorq.sub_next_try set sub_next_try _ t;
     last r}
