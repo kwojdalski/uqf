@@ -274,6 +274,18 @@
     .qunit.assertEquals[.qetl.job.bounded.runtime.fixture_claimed[`loctest_backfill;later];1b;
         "so the next live window still sees a fixture claim, and replaces rather than upserts"]};
 
+/ A neighbor fixture claim the window does not touch is left as it is: read through the composed intervals, it was
+/ merged with the window's claim and restaged as a duplicate remainder.
+.qt.qetl.source.local.test_retiring_a_window_leaves_neighbor_fixture_claims_alone:{[t]
+    setenv[`UQF_SOURCE_CRED_LOCTEST_SRC;.qt.qetl.source.local.dir[]];
+    .qpipe.job.loctest_backfill.init[.qt.qetl.source.local.spec[]];
+    fv:`$"v1~fixture";
+    {[fv;d] .qetl.coverage.stage_completion[`loctest_out;`;fv;d;d+1D;1]}[fv] each 2026.09.16D00:00 2026.09.17D00:00 2026.09.18D00:00;
+    .qetl.job.bounded.write_state[`loctest_backfill;`last_window;`range_from`range_to!(2026.09.17D00:00;2026.09.18D00:00)];
+    .qetl.job.bounded.runtime.retire_fixture_claims[`loctest_backfill;::];
+    c:select range_from,rows_published from .qetl.coverage.history[`loctest_out;`;fv] where superseded_at=.qetl.coverage.still_current;
+    .qunit.assertEquals[(c`range_from;c`rows_published);(2026.09.16D00:00 2026.09.18D00:00;1 1j);"the two neighbors, once each, as they were"]};
+
 .qt.qetl.source.local.test_a_fixture_run_must_be_asked_for:{[t]
     setenv[`UQF_SOURCE_CRED_LOCTEST_SRC;""];
     setenv[`UQF_FIXTURE_WRITES;""];

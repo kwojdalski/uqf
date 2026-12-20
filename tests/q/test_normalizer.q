@@ -297,6 +297,7 @@
 / #3404 COREA3-15: a job named etl_* would share a ledger's mutex in the status directory.
 .qt.qetl.job.stream.normalizer.test_a_job_name_starting_etl_is_refused:{[t]
     .qunit.assertThrows[.qetl.job.refuse_name["define: etl_runs";];`etl_runs;"define: etl_runs's name starts etl_, which the framework's ledgers use*";"etl_runs"];
+    .qunit.assertThrows[.qetl.job.refuse_name["define: Etl_runs";];`Etl_runs;"define: Etl_runs's name starts etl_*";"any case: a case-insensitive filesystem holds Etl_runs.lock as etl_runs.lock"];
     .qunit.assertEquals[.qetl.job.refuse_name["define: my_etl";`my_etl];`my_etl;"etl_ elsewhere in a name is fine"]};
 
 / A fill with a null sym or venue is withheld by row, not published to open

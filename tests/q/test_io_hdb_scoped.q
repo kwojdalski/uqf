@@ -545,3 +545,11 @@ system "l scripts/jobs/attached_lib.q";
     .qetl.io.use_calendar "";
     .qunit.assertEquals[ny;(1b;2026.11.05D22:00:00.000000000;2026.07.15D21:00:00.000000000);"17:00 New York is 22:00 UTC in winter and 21:00 in summer, the evening before the date"];
     .qunit.assertEquals[.qetl.io.plant_day_start 2026.11.06;2026.11.06D00:00:00.000000000;"with no calendar a day begins at UTC midnight"]};
+
+/ A calendar whose day starts more than a day from UTC midnight: the search for the start spans two days each side.
+.qt.qetl.hdb_scoped.test_a_plant_day_far_from_utc_midnight_begins_at_its_roll:{[t]
+    at:{[cal;d] r:@[{[c;d] .qetl.io.use_calendar c; .qetl.io.plant_day_start d}[cal];d;{[e] e}]; .qetl.io.use_calendar ""; r};
+    la:at["off=",string[`long$0D17:00],",adj=0,zone=America/Los_Angeles";2026.01.14];
+    tk:at["off=",string[`long$neg 0D16:00],",adj=0,zone=Asia/Tokyo";2026.01.14];
+    .qunit.assertEquals[la;2026.01.15D01:00:00.000000000;"17:00 Los Angeles plus 17 hours starts 01.14 at 01:00 UTC the day after"];
+    .qunit.assertEquals[tk;2026.01.12D23:00:00.000000000;"Tokyo less 16 hours starts 01.14 at 23:00 UTC two days before"]};

@@ -66,12 +66,15 @@
 / UQF_FILL_WHEN, or the run's flags) over the worker's declaration - the keys a write's opts carry.
 / @param cfg the worker's config, .qetl.job.bounded.def worker
 / @return `fill_columns`fill_when
-/ @throws error for a quantifier in config that is not one
+/ @throws error for a quantifier in config that is not one, or config's columns not among the output columns
 / @eg .qetl.job.bounded.conflict.fill_of `fill_columns`fill_when!(enlist `bid;`all)  ->  `fill_columns`fill_when!(enlist `bid;`all)
 .qetl.job.bounded.conflict.fill_of:{[cfg]
     c:.qetl.cfg.raw `fill_columns; w:.qetl.cfg.raw `fill_when;
+    / config's columns are held to the output as the flag's and the declaration's are
+    who:.qetl.cfg.env_name[`fill_columns]," (fill_columns)";
     `fill_columns`fill_when!(
-        $[count c; .qetl.job.bounded.conflict.words c; (),cfg`fill_columns];
+        $[count c; .qetl.job.bounded.conflict.require_columns[who;.qetl.job.bounded.conflict.words c;cols (.qetl.transform.require[who;cfg`transform])`output;cfg`target_key];
+          (),cfg`fill_columns];
         $[count w; .qetl.job.bounded.conflict.require_when[.qetl.cfg.env_name[`fill_when]," (fill_when)";`$lower w]; cfg`fill_when])}
 
 / The facts a run records about the conflict policy config gave it: on_conflict, and under `fill its
