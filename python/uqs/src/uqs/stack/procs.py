@@ -130,10 +130,9 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     ),
     "reporter1": (("${UQF_SCRIPTS}/processes/uqs_reporter_config.q",), ()),
     "monitor1": (("${UQF_SCRIPTS}/processes/uqs_monitor_config.q",), ()),
-    **schema_load.OVERLAY,  # the live schema change's files (stack/schema_load.py)
-    "wdb1": (schema_load.LIVE, ROW_IDS_LOAD + FENCE_LOAD),
-    "sort1": ((), ROW_IDS_LOAD + FENCE_LOAD),
+    **{p: ((), ROW_IDS_LOAD + FENCE_LOAD) for p in ("wdb1", "sort1")},
     **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
+    "tpreplay1": (ROW_IDS_LOAD, ()),
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),
 }
 
@@ -186,9 +185,13 @@ def _composed_rows(paths: UqsPaths) -> list[dict[str, str]]:
         for row in rows:
             if row["procname"] in VENDORED_STARTWITHALL_OVERLAY:
                 row["startwithall"] = VENDORED_STARTWITHALL_OVERLAY[row["procname"]]
-            if row["procname"] in VENDORED_LOAD_OVERLAY:
-                before, after = VENDORED_LOAD_OVERLAY[row["procname"]]
-                row["load"] = " ".join(x for x in (*before, row["load"], *after) if x)
+            # the live schema change's files (stack/schema_load.py) only with its switch on
+            live_before, live_after = schema_load.active().get(row["procname"], ((), ()))
+            if row["procname"] in VENDORED_LOAD_OVERLAY or live_before or live_after:
+                before, after = VENDORED_LOAD_OVERLAY.get(row["procname"], ((), ()))
+                row["load"] = " ".join(
+                    x for x in (*before, *live_before, row["load"], *after, *live_after) if x
+                )
             if row["proctype"] in DATAACCESS_PROCTYPES:
                 row["extras"] = " ".join(x for x in (row["extras"], DATAACCESS_EXTRAS) if x)
             if row["procname"] in ACCESS_LIST_OVERLAY:

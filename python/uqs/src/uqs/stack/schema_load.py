@@ -13,6 +13,13 @@ after) pair that VENDORED_LOAD_OVERLAY (stack/procs.py) puts around a vendored `
 * tpreplay1 - BEFORE: its replay starts as tickerlogreplay.q loads and reads `.replay.upd` once.
 """
 
+import os
+from collections.abc import Mapping
+
+#: The switch (docs/reference/environment.md): the overlay below is composed into process.csv only
+#: when it is `1` where the stack starts, so a stack without it loads exactly what it always did.
+SWITCH = "UQF_EXPERIMENTAL_LIVE_SCHEMA"
+
 PAD = ("${UQF_SCRIPTS}/processes/uqs_replay_pad.q",)
 LIVE = PAD + ("${UQF_SCRIPTS}/processes/uqs_live_schema.q",)
 DECLARATIONS = tuple(f"${{UQF_ROOT}}/src/etl/{f}" for f in ("plant_registry.q", "plant_tables.q"))
@@ -21,5 +28,14 @@ OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "stp1": ((), DECLARATIONS + LIVE),
     "sctp1": ((), LIVE),
     "rdb1": (LIVE, ()),
+    "wdb1": (LIVE, ()),
     "tpreplay1": (PAD, ()),
 }
+
+
+def active(
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, tuple[tuple[str, ...], tuple[str, ...]]]:
+    """OVERLAY with the switch on in `environ` (default: the process's), else nothing."""
+    env = os.environ if environ is None else environ
+    return OVERLAY if env.get(SWITCH) == "1" else {}
