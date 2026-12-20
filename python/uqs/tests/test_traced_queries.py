@@ -55,6 +55,13 @@ def test_a_handle_name_inside_a_string_is_not_a_call():
     assert untraced_lines(POLL.format(name="fetch", body=body)) == []
 
 
+def test_a_call_after_a_string_that_spans_lines_is_still_one():
+    """The string mask paired quotes per line, so on the line closing a multi-line
+    q string the call after it read as string text (review of health #7)."""
+    body = 'm:"select from\n t"; h"select from trade"'
+    assert [n for n, _ in untraced_lines(POLL.format(name="fetch", body=body))] == [2]
+
+
 def test_a_comment_mentioning_a_direct_call_is_not_one():
     text = "/ never write h(f;x) here\n" + POLL.format(name="fetch", body="1")
     assert untraced_lines(text) == []

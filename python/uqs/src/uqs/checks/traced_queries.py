@@ -99,9 +99,32 @@ def _slot_names(text: str) -> tuple[set[str], set[str]]:
     return params - {""}, keys
 
 
-#: A string literal on one line: its text is not code, but its quotes stay, so `h"q"` is
-#: still a call. shortcut: a string spanning lines keeps its text; mask it if one bites.
-_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+def _strings_blanked(codes: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """`code_lines` with each string literal's text blanked, its quotes kept - so
+    `h"q"` is still a call and an `h` in a message is not - reading a string on
+    across lines, as q does."""
+    out = []
+    in_string = escaped = False
+    for number, code in codes:
+        chars = []
+        for c in code:
+            if not in_string:
+                in_string = c == '"'
+                chars.append(c)
+            elif escaped:
+                escaped = False
+                chars.append(" ")
+            elif c == "\\":
+                escaped = True
+                chars.append(" ")
+            elif c == '"':
+                in_string = False
+                chars.append(c)
+            else:
+                chars.append(" ")
+        out.append((number, "".join(chars)))
+    return out
+
 
 #: The marker that keeps one line direct, on purpose.
 EXEMPT = "/ untraced:"
@@ -128,9 +151,8 @@ def untraced_lines(text: str) -> list[tuple[int, str]]:
     )
     lines = q_lines(text)
     found = []
-    for number, code in code_lines(text):
+    for number, code in _strings_blanked(code_lines(text)):
         line = lines[number - 1]
-        code = _STRING.sub('""', code)
         if EXEMPT not in line and (pattern.search(code) or (slot and slot.search(code))):
             found.append((number, line.strip()))
     return found
