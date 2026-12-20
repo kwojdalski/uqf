@@ -54,3 +54,17 @@ def test_an_override_is_judged_against_every_runtime_that_applies_it():
     assert taken != procs.get_process_config(torq, "hdb1", resolve=True)["port"]
     with pytest.raises(UqsError, match="in the uqf runtime, which applies the same override"):
         procs.set_process_configs(torq, "rdb1", [("port", taken)], dry_run=True)
+
+
+def test_a_connector_is_held_to_the_runtime_s_plant():
+    """runtimes#1: under fx, the kafka connector passed the plant check for kafka_message,
+    a table fx's plant does not hold, so the tickerplant would drop every row."""
+    from uqs.external import feeds
+    from uqs.model.runtime_members import plant_tables
+    from uqs.paths import paths_for_root, repo_root
+    from uqs.runtimes import RUNTIMES
+
+    kafka = feeds.discover()["kafka"]
+    assert "kafka_message" not in (plant_tables(RUNTIMES["fx"]) or {"kafka_message"})
+    assert "kafka_message" in feeds.unplanted(kafka, paths_for_root(repo_root(), "fx"))
+    assert feeds.unplanted(kafka, paths_for_root(repo_root(), "uqf")) == []

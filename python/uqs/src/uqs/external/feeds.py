@@ -14,11 +14,10 @@ listed in the bundle ledger, which is where `discover(root)` finds them. They
 may import `uqs` and the standard library at module level and nothing else,
 and must do nothing at import: they are imported on every CLI run.
 
-What a connector `produces` is read twice, on purpose: by importing it here,
-and from its text by `model.connectors` (for `dependencies.external_producers`), below
-this layer and so cannot import it. `discover()` refuses a module where the two
-disagree, so the dependency warnings cannot describe a connector other than the
-one that runs.
+What a connector `produces` is read twice, on purpose: by importing it here, and from
+its text by `model.connectors` (dependencies.external_producers), below this layer.
+`discover()` refuses a module where the two disagree, so the dependency warnings
+cannot describe a connector other than the one that runs.
 """
 
 from __future__ import annotations
@@ -37,6 +36,7 @@ from typing import Any
 
 from uqs.logger import get_logger
 from uqs.model.connectors import bundle_connectors, feed_names, feed_produces
+from uqs.model.runtime_members import plant_tables
 from uqs.model.schemas import definitions_in
 from uqs.paths import TABLES_FILE, UqsError, UqsPaths
 
@@ -209,9 +209,10 @@ class ExternalFeed:
             if option.validate is not None:
                 option.validate(option.value(given_value), origin)
         options = self.start_options(given)
-        if missing := unplanted(self, paths.repo_root):
+        if missing := unplanted(self, paths):
             raise UqsError(
-                f"feed {self.name} publishes {', '.join(missing)}, which {TABLES_FILE} "
+                f"feed {self.name} publishes {', '.join(missing)}, which the "
+                f"{paths.runtime_declaration.name} runtime's plant ({TABLES_FILE}) "
                 "does not define - the tickerplant would refuse every row. Install the "
                 "bundle that declares it (`uqs job install BUNDLE`), or correct the "
                 "table its connector names"
@@ -225,12 +226,13 @@ class ExternalFeed:
         return f"{message} - {self.started_note}" if self.started_note else message
 
 
-def unplanted(feed: ExternalFeed, root: Path) -> list[str]:
-    """The tables `feed` produces that the tree's plant_tables.q does not define,
-    read now - an installed bundle's tables are added to it."""
-    path = root / TABLES_FILE
-    defined = definitions_in(path.read_text()) if path.is_file() else {}
-    return sorted(set(feed.produces) - set(defined))
+def unplanted(feed: ExternalFeed, paths: UqsPaths) -> list[str]:
+    """The tables `feed` produces that `paths`' runtime's plant lacks: plant_tables.q read
+    now (with a bundle's tables), less what a subset runtime leaves out (runtimes#1)."""
+    path = paths.repo_root / TABLES_FILE
+    defined = set(definitions_in(path.read_text()) if path.is_file() else {})
+    held = plant_tables(paths.runtime_declaration)
+    return sorted(set(feed.produces) - (defined if held is None else defined & held))
 
 
 def _feeds_in(module: ModuleType) -> tuple[ExternalFeed, ...]:
