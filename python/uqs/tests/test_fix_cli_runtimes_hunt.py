@@ -189,3 +189,35 @@ def test_a_generated_qtree_copy_does_not_refuse_the_first_stub(tmp_path, monkeyp
     assert source_settings.selected(etl) == copy
     said = source_settings.add_stub(uqf, "nosuch_source", "ipc", ("ipc",), dry_run=True)
     assert said.startswith("would add"), said
+
+
+def test_a_crontab_line_never_freezes_a_value_from_the_env_files(monkeypatch):
+    """runtimes#11 review: .env/.envrc are loaded again by the run, so a value they gave
+    install must not be frozen onto the line, where later edits never reach it."""
+    from uqs.stack import envfiles
+
+    monkeypatch.setenv("UQS_DATA_ROOT", "/from/env")
+    monkeypatch.setenv("QCMD", "/from/dotenv/q")
+    monkeypatch.setattr(envfiles, "LOADED", envfiles.Loaded(set_from_dotenv=["QCMD"]))
+    assert envfiles.set_outside_files(("UQS_DATA_ROOT", "QCMD")) == (
+        ("UQS_DATA_ROOT", "/from/env"),
+    )
+
+
+def test_status_flags_a_line_whose_carried_value_changed():
+    """runtimes#11 review: a line installed with one UQS_DATA_ROOT, read against another."""
+    from dataclasses import replace
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    from uqs.cron import crontab, entries
+
+    e = entries.entry("c1", "0 * * * *", "job run fx_feed --once")
+    when = datetime(2026, 12, 1, tzinfo=UTC)
+    then = crontab.Context(Path("/r"), "/r/uqs", Path("/d/cron.toml"), Path("/d"), "UTC",
+                           when, (("UQS_DATA_ROOT", "/a"),))  # fmt: skip
+    text = crontab.plan("", {"c1": e}, then).after
+    assert crontab.findings(text, {"c1": e}, then) == []
+    now = replace(then, env=(("UQS_DATA_ROOT", "/b"),))
+    [found] = crontab.findings(text, {"c1": e}, now)
+    assert found.kind == "stale" and "environment, uqs or checkout changed" in found.message

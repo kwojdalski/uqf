@@ -30,7 +30,7 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import MutableMapping
+from collections.abc import Iterable, MutableMapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -180,6 +180,18 @@ def load_env_files(root: Path, environ: MutableMapping[str, str] = os.environ) -
     return loaded
 
 
+#: What this process's load_repo_env_files set: `uqs cron install` carries no value a file
+#: gave onto a crontab line, as the run loads the file again (runtimes#11).
+LOADED = Loaded()
+
+
+def set_outside_files(names: Iterable[str]) -> tuple[tuple[str, str], ...]:
+    """(name, value) of each of `names` this process has set, not from .env or .envrc
+    (LOADED): what a crontab line carries (runtimes#11)."""
+    files = {*LOADED.set_from_dotenv, *LOADED.set_from_envrc}
+    return tuple((n, os.environ[n]) for n in names if os.environ.get(n) and n not in files)
+
+
 def load_repo_env_files() -> Loaded:
     """load_env_files for this repository's root, called by both entry points
     (`uqs`, `uqs-mcp`) before they do anything else. A uqs installed away
@@ -189,4 +201,6 @@ def load_repo_env_files() -> Loaded:
     except UqsError as exc:
         log.debug("no env files loaded: {}", exc)
         return Loaded()
-    return load_env_files(root)
+    global LOADED
+    LOADED = load_env_files(root)
+    return LOADED

@@ -512,8 +512,10 @@ schedule line looks like:
   starts.
 - cron runs a line with a bare environment, so the line carries what located the
   entry and the stack as `install` saw them: `UQS_DATA_ROOT`, `UQS_ATTACH_DIR`,
-  `TORQHOME`, `TORQAPPHOME`, `QCMD` and `QHOME`, each only when set. Run
-  `install` again after changing one.
+  `TORQHOME`, `TORQAPPHOME`, `QCMD` and `QHOME`, each only when set, and not
+  from `.env` or `.envrc`, which the run loads again. `status` reports a line
+  whose carried value has changed as stale. Run `install` again after changing
+  one.
 - If the block was edited by hand, `install` refuses and shows it. Make the
   change with `uqs cron`, or delete the block with `crontab -e` and install
   again.

@@ -8,7 +8,6 @@ and the options it was given.
 
 from __future__ import annotations
 
-import os
 import shlex
 import shutil
 import sys
@@ -33,6 +32,7 @@ from uqs.cron.entries import Entry
 from uqs.model.jobs import job_rows
 from uqs.paths import UqsError, repo_root, runtime_from_env
 from uqs.runtimes import RUNTIMES
+from uqs.stack import envfiles
 
 cron_app = typer.Typer(
     no_args_is_help=True,
@@ -142,8 +142,7 @@ def _uqs() -> list[str]:
 def _context(now: datetime) -> crontab.Context:
     return crontab.Context(repo=repo_root(), uqs=_uqs(), schedules=entries.path(),
                            log_dir=entries.directory(), host_tz=schedule.host_zone(), now=now,
-                           env=tuple((k, os.environ[k]) for k in crontab.CARRIED
-                                     if os.environ.get(k)))  # fmt: skip
+                           env=envfiles.set_outside_files(crontab.CARRIED))  # fmt: skip
 
 
 def _load(only: str | None = None) -> dict[str, Entry]:
