@@ -185,6 +185,14 @@
     r:.qt.qetl.once.run_worker[];
     .qunit.assertEquals[r`windows_completed;2;"the next run, with no request, does the two windows that remain"]};
 
+/ A --once run finished completed over its whole range, clipped_to "": every status-file reader took the range as covered.
+.qt.qetl.once.test_a_once_run_clips_its_range_where_the_windows_it_left_begin:{[t]
+    .qetl.job.bounded.once.request `demo_deals_backfill;
+    r:.qt.qetl.once.run_worker[];
+    .qunit.assertEquals[(r`state;r`windows_completed);(`completed;1);"one window, completed"];
+    .qunit.assertEquals[.qetl.job.bounded.read_state[`demo_deals_backfill;`clipped_to];.qt.qetl.once.d 2;"clipped where the two windows it left begin"];
+    .qunit.assertEquals[(.qetl.job.bounded.progress_now[`demo_deals_backfill])`clipped_to;.qt.qetl.once.d 2;"which the status file carries"]};
+
 .qt.qetl.once.test_a_request_for_another_worker_leaves_the_windows_alone:{[t]
     w:([] range_from:.qt.qetl.once.d[1 2];range_to:.qt.qetl.once.d[2 3]);
     .qetl.job.bounded.once.request `some_other_worker;

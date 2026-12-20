@@ -46,6 +46,11 @@
     if[0=count windows; :windows];
     .qetl.log.ch.info[`lifecycle;"once: running the first planned window only - the rest stay uncovered for the next run";
         (enlist[`worker]!enlist worker),`planned`left!(count windows;count[windows]-1)];
+    / the rest are uncovered: clipped_to at the earliest of them, or the run read completed over its whole range. Run newest
+    / first, that is below the window done, which then reads uncovered too - less than the truth, never more.
+    if[1<count windows;
+        c:min (1_windows)`range_from; was:.qetl.job.bounded.read_state[worker;`clipped_to];
+        .qetl.job.bounded.write_state[worker;`clipped_to;$[null was; c; was&c]]];
     1#windows}
 
 / Why a --once run that ran no window had none (#2929): `all_covered` when coverage left nothing to do,
