@@ -76,6 +76,8 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
             reason = (
                 "the name is reserved for this server's own stack"
                 if t["target"] == workspaces.LOCAL
+                else f"the {workspaces.TARGET_HEADER} header takes letters, digits, . _ and - only"
+                if not workspaces.NAME.fullmatch(t["target"])
                 else None
                 if settings.enable_writes
                 else "a target is reached over ssh, so it needs remote operations enabled"
@@ -202,15 +204,23 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
         audit = activity.audit_of(request)
         audit.set_target(target)
         audit.note(file_count=len(req.paths))
-        answer = remote_files.delete(
-            settings,
-            target,
-            req.paths,
-            runner=request.app.state.remote_runner,
-            on_begin=audit.begin,
-        )
+        try:
+            answer = remote_files.delete(
+                settings,
+                target,
+                req.paths,
+                runner=request.app.state.remote_runner,
+                on_begin=audit.begin,
+            )
+        except remote_files.DeleteOutcomeUncertain:
+            audit.settle("unknown")
+            raise
+        except FrontendError as exc:
+            # Any other failure is certain: nothing was deleted.
+            audit.settle("refused" if exc.status_code < 500 else "failed")
+            raise
         for item in answer["results"]:
-            audit.item(item["path"], item["outcome"])
+            audit.item(remote_helper.as_recorded(item["path"]), item["outcome"])
         audit.settle(
             "succeeded"
             if all(item["outcome"] == "succeeded" for item in answer["results"])
@@ -275,7 +285,7 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
                 raise remote_files.UploadTooLarge(too_large)
         data = bytes(body)
         audit.note(
-            path=path,
+            path=remote_helper.as_recorded(path),
             size=len(data),
             sha256=hashlib.sha256(data).hexdigest(),
             mode="overwrite" if overwrite else "create",

@@ -241,6 +241,24 @@ def test_a_refused_q_login_is_access():
     assert heartbeat_failure(KolaAuthError("Wrong credential.")) == "access"
 
 
+def test_kolas_own_timeouts_are_classed_as_timeout():
+    """What kola raises when q does not answer within `timeout` (health #6): both read as
+    "error", while a refused port says "Connection refused (os error 61)". "Not
+    Connected." is also what a peer closing straight after the handshake gives, at once:
+    a timeout only once the timeout has run out."""
+
+    class KolaIOError(Exception):
+        pass
+
+    silent = KolaIOError("Resource temporarily unavailable (os error 35)")
+    assert heartbeat_failure(silent) == "timeout"
+    gone = KolaIOError("Not Connected.")
+    assert heartbeat_failure(gone, elapsed=2.0, timeout=2) == "timeout"
+    assert heartbeat_failure(gone, elapsed=0.01, timeout=2) == "error"
+    assert heartbeat_failure(gone) == "error"
+    assert heartbeat_failure(KolaIOError("Connection refused (os error 61)")) == "refused"
+
+
 # 17: half a character is held back
 def test_a_character_flushed_in_halves_is_read_whole(tmp_path):
     path = tmp_path / "out_p.log"

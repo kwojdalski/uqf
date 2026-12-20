@@ -11,7 +11,7 @@ import pydantic
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 
-from uqf_frontend import activity, control, ops
+from uqf_frontend import activity, control, instants, ops
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import BackfillNotStarted
 from uqf_frontend.gateway import Gateway
@@ -115,8 +115,9 @@ def install(app: FastAPI, *, settings: Settings, gateway: Gateway) -> None:
         audit.note(
             worker=req.worker,
             source_version=req.source_version,
-            range_from=req.range_from,
-            range_to=req.range_to,
+            # canonical: the allowlist drops a `,` fraction, a `D` or a week date as typed
+            range_from=instants.canonical(req.range_from),
+            range_to=instants.canonical(req.range_to),
         )
         try:
             with control.reporting_acting(audit.begin):

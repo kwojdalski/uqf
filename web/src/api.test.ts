@@ -256,3 +256,30 @@ it("parses a whole number past 2^53 as its own digits (WEB-4)", () => {
     x: 1e300,
   });
 });
+
+it("sends a timespan past 2^53 ns exactly, typed as the Desk shows it or as digits", () => {
+  // ~104 days: the Desk shows it as a timespan (#3344), so it can be filtered on
+  const span = column("timespan");
+  for (const typed of ["200D00:00:00.000000000", "17280000000000000"])
+    expect(JSON.stringify({ value: filterValue(typed, span, "eq") })).toBe(
+      '{"value":17280000000000000}',
+    );
+  expect(
+    JSON.stringify({
+      value: filterValue("-200D00:00:00.000000001", span, "eq"),
+    }),
+  ).toBe('{"value":-17280000000000001}');
+});
+
+it("trims a value only where whitespace cannot be part of it, in eq and in alike", () => {
+  const stamp = column("timestamp");
+  expect(filterValue(" 2026-10-14T10:00:00Z ", stamp, "eq")).toBe(
+    "2026-10-14T10:00:00Z",
+  );
+  expect(filterValue('[" 2026-10-14T10:00:00Z "]', stamp, "in")).toEqual([
+    "2026-10-14T10:00:00Z",
+  ]);
+  expect(filterValue(" 5 ", column("long"), "eq")).toBe(5);
+  // a symbol is sent as typed: a trailing space may be part of it
+  expect(filterValue("EURUSD ", column("symbol"), "eq")).toBe("EURUSD ");
+});

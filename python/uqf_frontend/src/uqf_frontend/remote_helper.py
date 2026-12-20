@@ -1,8 +1,8 @@
 """The program the file browser runs ON THE SERVER (#1950). Standard library only.
 
 remote_files.py sends this file's source over ssh to the deployed release's
-own interpreter, `<dest>/current/.venv/bin/python -I -`, with one argument:
-the request, as base64 of a JSON object. Nothing is installed on the server
+own interpreter, `<dest>/current/.venv/bin/python -I -c BOOTSTRAP`, and the
+request after it, as base64 of a JSON object (see FRAMING). Nothing is installed on the server
 and no other Python is tried; the source travels with every call, so the
 server never runs a stale copy. It is also an ordinary module here, so the
 API checks a path with the same `split_path` before anything is sent, and
@@ -109,12 +109,13 @@ restore of one is refused as pruned, not as never having existed. A prune
 holds WRITE_LOCK and skips a push whose own lock is held, which a restore
 holds on the push it undoes until it is done (#2981).
 
-FRAMING. `list` is sent as before: the helper's source on stdin to
-`python -I -`. An upload cannot be, because `-` reads stdin to its end as
-source. So the API runs `python -I -c BOOTSTRAP <request>`, where BOOTSTRAP
+FRAMING. The API runs `python -I -c BOOTSTRAP <request>`, where BOOTSTRAP
 (remote_files.BOOTSTRAP, fixed text) reads one decimal line N, then N bytes
-of this source, which it runs, then calls `main(argv, stdin)`; the rest of
-stdin, exactly `size` bytes, is the file. No path is in either.
+of this source, which it runs, then calls `main(argv, stdin)`; for an upload
+the rest of stdin, exactly `size` bytes, is the file. No path is in either.
+Every other request is `-` in argv and its encoded line on stdin past the
+source: an ssh command is one argv element, which Linux caps at 128 KiB, and
+a legal push close or delete is larger.
 """
 
 import base64
@@ -225,7 +226,8 @@ DEFAULT_KEEP_DAYS = 90
 MAX_KEEP = 10000
 MAX_KEEP_DAYS = 3650
 #: Largest file `history_diff` diffs as text, and the most text one answer
-#: carries; past either a file is told by its sizes and sha256s.
+#: carries, in bytes as printed (JSON-escaped); past either a file is told
+#: by its sizes and sha256s.
 DIFF_CAP = 256 * 1024
 DIFF_ANSWER_CAP = 2 * 1024 * 1024
 #: Most pushes `history_list` describes.
@@ -652,6 +654,12 @@ def _publish_step(fd, tmp, name, existing, mode, overwrite, keep):
         _publish_new(fd, tmp, name)
 
 
+class _DirGone(FileNotFoundError):
+    """The destination directory was removed before publish made its temp file
+    there: a concurrent refused upload undid the directory it had made. Nothing
+    was read from the stream, so the caller may make the directory again."""
+
+
 def publish(fd, name, stream, size, digest, overwrite, *, mode=None, keep=None, lock=None):
     """Write `name` in directory `fd` from `stream`: a temp file, then one
     atomic step. Returns (replaced, mode). `mode` sets the permission bits
@@ -666,6 +674,8 @@ def publish(fd, name, stream, size, digest, overwrite, *, mode=None, keep=None, 
              | getattr(os, "O_CLOEXEC", 0))  # fmt: skip
     try:
         tfd = os.open(tmp, flags, 0o600, dir_fd=fd)
+    except FileNotFoundError:
+        raise _DirGone(tmp) from None
     except PermissionError:
         raise Refusal("denied", "the destination directory cannot be written") from None
     published = False
@@ -774,17 +784,33 @@ def upload(request, stream):
                 swept = sweep(fd)
                 previous = _held_signals(_interrupted)
                 keep = _keeper(pfd, manifest, entry, parts[len(UPLOAD_ROOT) :])
+
+                def send(fd):
+                    return publish(fd, parts[-1], stream, size, digest, overwrite,
+                                   keep=keep, lock=lambda: _WriteLock(root))  # fmt: skip
+
                 try:
-                    replaced, mode = publish(fd, parts[-1], stream, size, digest, overwrite,
-                                             keep=keep, lock=lambda: _WriteLock(root))  # fmt: skip
+                    try:
+                        replaced, mode = send(fd)
+                    except _DirGone:
+                        # another push's refused upload removed it, empty, before our
+                        # temp file was in it: make it again, once
+                        os.close(fd)
+                        fd = -1
+                        fd, again = make_dirs(root, parts[:-1])
+                        entry["created_dirs"] = created = created + again
+                        replaced, mode = send(fd)
                 except Refusal as exc:
                     _forget(pfd, manifest, entry, parts[len(UPLOAD_ROOT) :], exc.error)
+                    with _WriteLock(root):  # nothing published: undo the directories too
+                        _remove_dirs(root, created)
                     raise
                 entry.update(state="published", action="replace" if replaced else "create")
                 _write_manifest(pfd, manifest)
             finally:
                 _restore_signals(previous)
-                os.close(fd)
+                if fd >= 0:
+                    os.close(fd)
     finally:
         os.close(pfd)
     return {
@@ -1345,13 +1371,13 @@ def read_reported(manifest):
             for r in manifest.get("reported") or []]  # fmt: skip
 
 
-def _as_recorded(path):
-    """`path` as an upload records it - its components joined by one "/" -
-    or as given when it is not a path an upload could write (FRONTPY-4): the
-    browser reports what it sent, and a report of `shared/config//a` is the
-    file the server recorded as `shared/config/a`, not another one."""
+def as_recorded(path):
+    """`path` as the server writes and records it - its components joined by
+    one "/" - or as given when it is not a valid path (FRONTPY-4): a report,
+    or an audit row, of `shared/config//a` names the file the server recorded
+    as `shared/config/a`, not another one."""
     try:
-        return "/".join(upload_parts(path))
+        return "/".join(split_path(path))
     except Refusal:
         return path
 
@@ -1372,20 +1398,25 @@ def push_close(request):
             or item.get("outcome") not in REPORTED
         ):
             raise Refusal("bad_request", f"each reported item is a path and one of {REPORTED}")
-        reported.append({"path": _as_recorded(item["path"]), "outcome": item["outcome"]})
+        reported.append({"path": as_recorded(item["path"]), "outcome": item["outcome"]})
     pfd = _push_dir(request.get("root"), push_id)
     try:
         with _Locked(pfd):
             manifest = _read_manifest(pfd)
-            if manifest.get("closed"):
-                raise Refusal("exists", f"push {push_id} is closed already")
             recorded = {e["path"] for e in manifest["files"]}
-            manifest["reported"] = [r for r in reported if r["path"] not in recorded]
-            manifest["closed"] = _utc_now()
-            _write_manifest(pfd, manifest)
+            reported = [r for r in reported if r["path"] not in recorded]
+            repeated = bool(manifest.get("closed"))
+            if repeated:
+                # A retry whose first answer was lost gets the same manifest back.
+                if reported != manifest.get("reported"):
+                    raise Refusal("exists", f"push {push_id} is closed already")
+            else:
+                manifest["reported"] = reported
+                manifest["closed"] = _utc_now()
+                _write_manifest(pfd, manifest)
     finally:
         os.close(pfd)
-    return {"protocol": PROTOCOL, "ok": True, "manifest": manifest}
+    return {"protocol": PROTOCOL, "ok": True, "manifest": manifest, "repeated": repeated}
 
 
 def summarise(manifest):
@@ -1551,10 +1582,11 @@ def history_diff(request):
                     out["kind"] = "binary"
                 else:
                     text = _unified(entry["path"], *sides)
-                    if len(text) > budget:
+                    cost = len(json.dumps(text))  # as printed: non-ASCII costs up to 12 bytes
+                    if cost > budget:
                         out["kind"] = "omitted"
                     else:
-                        budget -= len(text)
+                        budget -= cost
                         out["diff"] = text
             files.append(out)
     finally:
@@ -1635,8 +1667,11 @@ def _restore_one(root, spfd, npfd, manifest, source, step):
         os.close(fd)
     entry["state"] = "published"
     _write_manifest(npfd, manifest)
-    # the directories the push created, deepest first, while empty
-    for made in sorted(source.get("created_dirs") or [], key=len, reverse=True):
+
+
+def _remove_dirs(root, dirs):
+    """Remove `dirs`, directories a push created, deepest first, while empty."""
+    for made in sorted(set(dirs), key=len, reverse=True):
         try:
             made_parts = upload_parts(made + "/x")[:-1]
             if len(made_parts) <= len(UPLOAD_ROOT):
@@ -1751,6 +1786,10 @@ def restore(request):
                                     exc.detail if isinstance(exc, Refusal) else exc.strerror
                                 )
                             answer["results"].append(result)
+                        # After every delete: a directory holding two of the push's
+                        # files empties only once both are gone.
+                        _remove_dirs(root, [d for e in source["files"]
+                                            for d in e.get("created_dirs") or []])  # fmt: skip
                         manifest["closed"] = _utc_now()
                         _write_manifest(npfd, manifest)
                 finally:
@@ -1881,8 +1920,11 @@ def encode(request):
 
 
 def main(argv, stream=None):
-    """Run one request: `argv[1]`, and for an upload the bytes on `stream`
-    (stdin, past this source - see FRAMING)."""
+    """Run one request: `argv[1]` - or, when that is `-`, the next line on
+    `stream` - and for an upload the bytes on `stream` (stdin, past this
+    source - see FRAMING)."""
+    if len(argv) == 2 and argv[1] == "-" and stream is not None:
+        argv = [argv[0], stream.readline().strip()]
     if len(argv) != 2:
         answer = {"protocol": PROTOCOL, "ok": False, "error": "bad_request",
                   "detail": "expected one argument, the encoded request"}  # fmt: skip

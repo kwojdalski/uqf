@@ -363,6 +363,30 @@ def test_coverage_draws_the_last_run_of_a_day_not_the_worst(
     assert body["figure"]["data"][0]["text"] == [["completed", "not covered"]]
 
 
+@pytest.mark.parametrize(
+    ("older", "cell"), [("failed", "partly covered"), ("completed", "completed")]
+)
+def test_coverage_draws_a_clipped_rerun_over_an_older_run(
+    tmp_path, tmp_path_factory, monkeypatch, older, cell
+):
+    """A re-run clipped mid-day does not let an older failure show through it, red
+    forever (#3344) - but an older run that covered the whole day still takes it."""
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    write_status_file(
+        tmp_path, "fx1", worker="fxmarkout1", state=older, error="boom",
+        range_from="2026-11-02T00:00:00.000000000", range_to="2026-11-03T00:00:00.000000000",
+        updated_at="2026-11-02T18:00:00.000000000",
+    )  # fmt: skip
+    write_status_file(
+        tmp_path, "fx2", worker="fxmarkout1", state="completed",
+        range_from="2026-11-02T00:00:00.000000000", range_to="2026-11-02T12:00:00.000000000",
+        updated_at="2026-11-04T09:00:00.000000000",
+    )  # fmt: skip
+    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    body = c.post("/charts/backfill_coverage", json={"days": 1, "end": "2026-11-02"}).json()
+    assert body["figure"]["data"][0]["text"] == [[cell]]
+
+
 def test_coverage_never_draws_a_dry_run_as_covered(tmp_path, tmp_path_factory, monkeypatch):
     """A dry run writes nothing, and its `completed` was a green cell for data
     never published (FRONTPY-9). It is left out, and the notes say so."""
@@ -956,3 +980,36 @@ def test_reduce_to_a_few_points_keeps_the_last_one(n):
     ys: list[float | None] = [1.0, None, 2.0, None, 3.0, None, 4.0]
     kept, cut = charts.reduce(list(range(7)), ys, n)
     assert cut and len(kept) <= n and kept[-1] == (6 if n > 1 else kept[0])
+
+
+@pytest.mark.parametrize(
+    ("range_to", "status", "bounds"),
+    [
+        # hour 24 with a fraction is no instant: the chart refuses it as every route does
+        ("2026-01-01T24:00:00.5Z", 422, None),
+        # a range_to in q's last hour: the derived `time` bound would pass q's range, so it
+        # is dropped rather than refused naming a value the caller never sent
+        ("2262-04-11T23:00:00Z", 200, ["source_time", "source_time", "time"]),
+    ],
+)
+def test_the_markout_reach_is_added_with_the_api_instant_parser(range_to, status, bounds):
+    gw = TableGateway({"fx_markout": markout_fixture().head(0)})
+    body = {"range_from": "2262-04-11T00:00:00Z", "range_to": range_to}
+    if status == 422:
+        body["range_from"] = "2026-01-01T00:00:00Z"
+    r = client(gw).post("/charts/markout_curve", json=body)
+    assert r.status_code == status, r.text
+    if bounds:
+        _, columns, _, _, _ = next(a for p, a, _ in gw.routed if p == queries.BROWSE)
+        assert [c for c in columns if c in ("time", "source_time")] == bounds
+
+
+def test_the_chart_list_offers_only_what_the_caller_may_draw(tmp_path):
+    """A chart needs the view whose data it reads (#2476): one the caller is not
+    granted is not offered, and each says whether it is drawn in the local workspace
+    only, so the browser need not learn either from a refusal."""
+    policy = tmp_path / "policy.csv"
+    policy.write_text("p, *, charts, read\np, *, backfills, read\n")
+    c = TestClient(create_app(gateway=TableGateway({}), settings=Settings(policy_file=policy)))
+    listed = c.get("/charts").json()["charts"]
+    assert [(ch["name"], ch["local_only"]) for ch in listed] == [("backfill_coverage", True)]

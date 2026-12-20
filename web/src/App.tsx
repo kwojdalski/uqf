@@ -30,7 +30,7 @@ import {
   filterValue,
   validateRange,
 } from "./api/query";
-import type { Services } from "./api/services";
+import type { Services, Workspaces } from "./api/services";
 import { FileBrowser } from "./FileBrowser";
 import { PlotPanel } from "./PlotPanel";
 import { ChartsView } from "./ChartsView";
@@ -1917,13 +1917,25 @@ function Workspace() {
   // The server's default recording level, served beside its timeout (#2000).
   const serverLevel = health.data?.activity_level;
   useEffect(() => adoptDefaultLevel(serverLevel), [serverLevel]);
-  // Asked once here so the sidebar can say what this deployment actually is,
-  // rather than asserting "read-only" on a server where it is not true.
-  const control = useResource<ControlStatus>("/control");
   // /health is neutral: it reports THIS server's gateway, whatever the
   // workspace. Under a target it is labelled so, never read as the
   // target's (WEB-3).
   const workspace = useWorkspace();
+  // Asked here so the sidebar can say what this deployment actually is,
+  // rather than asserting "read-only" on a server where it is not true.
+  // /control is local-only (409 under a target), so a target workspace reads
+  // this server's own access from the workspace list instead.
+  const control = useResource<ControlStatus>(
+    workspace === LOCAL ? "/control" : null,
+  );
+  const listed = useResource<Workspaces>(
+    workspace === LOCAL ? null : "/workspaces",
+  );
+  const writesEnabled =
+    workspace === LOCAL
+      ? control.data?.writes_enabled
+      : listed.data?.workspaces.find((w) => w.kind === "local")?.access ===
+        "read-write";
   const gatewayName = workspace === LOCAL ? "Gateway" : "Local gateway";
   const gateway = health.error
     ? "Unavailable"
@@ -1988,7 +2000,7 @@ function Workspace() {
             <br />
             {access.inspection?.active
               ? "Inspection mode"
-              : control.data?.writes_enabled
+              : writesEnabled
                 ? "Writes enabled"
                 : "Read-only access"}
           </p>

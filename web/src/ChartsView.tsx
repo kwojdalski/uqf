@@ -15,6 +15,7 @@ import { PlotlyFigure } from "./Plotly";
 import { useResource } from "./useResource";
 import { TargetLabel } from "./WorkspaceSelector";
 import { record } from "./activity";
+import { LOCAL, useWorkspace } from "./workspace";
 
 type Values = Record<string, string | number | boolean>;
 
@@ -119,6 +120,9 @@ function ChartPanel({ chart }: { chart: ChartInfo }) {
     setSent(next);
   }
   const result = drawn.data;
+  // the server refuses it in a target workspace (409 TargetNotScoped): say so first
+  const workspace = useWorkspace();
+  const elsewhere = chart.local_only && workspace !== LOCAL;
   return (
     <section className="panel">
       <div className="section-heading">
@@ -153,7 +157,16 @@ function ChartPanel({ chart }: { chart: ChartInfo }) {
                   (result.truncated ? " · truncated" : "")
                 : ""}
           </span>
-          <button className="primary" data-activity="charts.draw">
+          <button
+            className="primary"
+            data-activity="charts.draw"
+            disabled={elsewhere}
+            title={
+              elsewhere
+                ? "This chart reads this server's own files: switch to the local workspace to draw it"
+                : undefined
+            }
+          >
             Draw
           </button>
         </div>

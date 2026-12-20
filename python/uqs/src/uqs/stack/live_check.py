@@ -111,6 +111,8 @@ def check(
     """One result per source, in the order asked: status ok, empty or failed,
     the stage it stopped at, rows read, milliseconds and a redacted diagnostic.
     `window` is what the bounded read reaches; None is the last hour."""
+    if timeout <= 0:  # else every source is "not checked", none of them run
+        raise UqsError(f"the timeout must be longer than zero, not {timeout:g}s")
     for source in sources:
         if not _SOURCE.fullmatch(source):
             raise UqsError(f"{source!r} is not a source name")
