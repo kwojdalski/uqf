@@ -131,7 +131,7 @@ def load_layer(
     run, the others unread: an invalid one does not stop another from running."""
     file = path(layer, machine_root, repo)
     try:
-        data = tomllib.loads(file.read_text())
+        data = tomllib.loads(_text(file))
     except FileNotFoundError:
         return {}
     except (OSError, tomllib.TOMLDecodeError) as exc:
@@ -158,7 +158,7 @@ def names(layer: str, machine_root: Path | None = None, repo: Path | None = None
     """A layer file's preset names as written, unchecked: a name `check_name` refuses is
     listed, so `remove` can still take it out (W18)."""
     try:
-        return list(tomllib.loads(path(layer, machine_root, repo).read_text()))
+        return list(tomllib.loads(_text(path(layer, machine_root, repo))))
     except FileNotFoundError:
         return []
     except (OSError, tomllib.TOMLDecodeError) as exc:
@@ -166,13 +166,12 @@ def names(layer: str, machine_root: Path | None = None, repo: Path | None = None
 
 
 def drop(layer: str, name: str, machine_root: Path | None = None, repo: Path | None = None) -> None:
-    """Take `name`'s table out of a layer file, whatever else in it is wrong; comments stay."""
-    import tomlkit
+    """Take `name`'s table out of a layer file, whatever else in it is wrong; every other
+    line stays, the comment above the next run's header included."""
+    from uqs.deploy import target_file
 
     file = path(layer, machine_root, repo)
-    doc = tomlkit.parse(file.read_text())
-    del doc[name]
-    state.write_atomic(file, tomlkit.dumps(doc))
+    state.write_atomic(file, target_file.remove(_text(file), (name,)))
 
 
 def load(
@@ -215,38 +214,41 @@ def locked(
 def save(
     layer: str, runs: dict[str, Run], machine_root: Path | None = None, repo: Path | None = None
 ) -> Path:
-    """Write a layer's runs, in name order; the runtime always written, a note when there is one."""
-    import tomlkit
-    import tomlkit.exceptions
+    """Write a layer's runs, the runtime always, a note when there is one: a new or changed
+    run's table is appended or replaced, a gone one cut out, and every other line - comments,
+    order, an unchanged run as it was typed - stays as it is."""
+    from uqs.deploy import target_file
 
     file = path(layer, machine_root, repo)
-    try:  # the file as it is, so its comments (the tracked runs.toml's header) survive
-        doc = tomlkit.parse(file.read_text())
+    try:
+        text = _text(file)
     except FileNotFoundError:
-        doc = tomlkit.document()
-        doc.add(
-            tomlkit.comment(
-                "uqs presets (managed by `uqs preset add`/`remove`; see `uqs preset --help`)"
-            )
-        )
-    except (OSError, tomlkit.exceptions.TOMLKitError) as exc:
+        text = "# uqs presets (managed by `uqs preset add`/`remove`; see `uqs preset --help`)\n"
+    except (OSError, UnicodeDecodeError) as exc:
         raise UqsError(f"{file} cannot be read: {exc}") from None
-    for name in [n for n in doc if n not in runs]:
-        del doc[name]
+    try:
+        written = load_layer(layer, machine_root, repo) if text.strip() else {}
+    except UqsError:
+        written = {}  # an invalid file: every run is written again
+    for name in [n for n in tomllib.loads(text) if n not in runs]:
+        text = target_file.remove(text, (name,))
     for name in sorted(runs):
         r = runs[name]
+        if written.get(name) == r:
+            continue  # unchanged: as it was typed, its comments with it
         fields = {"run": r.run, "runtime": r.runtime, **({"note": r.note} if r.note else {})}
-        if name in doc and dict(doc[name]) == fields:
-            continue  # unchanged: its comments stay
-        table = tomlkit.table()
-        for key, value in fields.items():
-            table.add(key, value)
-        if name in doc:
-            doc[name] = table
+        block = target_file.render((name,), fields)
+        if name in tomllib.loads(text):
+            text = target_file.replace(text, (name,), block)
         else:
-            doc.add(name, table)
-    state.write_atomic(file, tomlkit.dumps(doc))
+            text = target_file.append(text, block)
+    state.write_atomic(file, text)
     return file
+
+
+def _text(file: Path) -> str:
+    """The file as written: its line endings kept, a BOM (a Windows editor's) read past."""
+    return file.read_bytes().decode("utf-8-sig")
 
 
 def record(name: str, outcome: dict[str, Any], machine_root: Path | None = None) -> Path:

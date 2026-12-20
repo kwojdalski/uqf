@@ -683,3 +683,26 @@ def test_run_dry_run_names_the_command_and_runs_nothing(cron_dir, monkeypatch):
     r = runner.invoke(cli.app, ["cron", "run", "e1", "--dry-run"])
     assert r.exit_code == 0, r.output
     assert "would run e1: uqs job run x --once" in r.output and "nothing was changed" in r.output
+
+
+def test_add_and_remove_keep_every_other_line_of_the_file(tmp_path):
+    """hunt1220 configedit #1/#6/#9: `add` rebuilt cron.toml from the parsed entries, so the
+    operator's comments, order and spelling went; `remove` took the comment above the next
+    entry with the removed one; CRLF came back LF and a BOM was refused."""
+    hand = (
+        "﻿# nightly jobs\r\n# owned by the desk\r\n\r\n"
+        '[e2]\r\ncron = "0 1 * * *"  # 01:00 UTC\r\nrun = "status"\r\n\r\n'
+        "# e1: keep it after e2\r\n"
+        '[e1]\r\ncron = "0 2 * * *"\r\nrun = "job run fx_feed  --once"\r\n'
+    )
+    (tmp_path / entries.FILE).write_bytes(hand.encode())
+    current = entries.load(tmp_path)
+    e3 = entries.entry("e3", "0 3 * * *", "status")
+    entries.save({**current, "e3": e3}, tmp_path)
+    text = (tmp_path / entries.FILE).read_bytes().decode()
+    assert text.startswith(hand.removeprefix("﻿")) and "[e3]" in text[len(hand) - 1 :]
+    assert entries.load(tmp_path) == {**current, "e3": e3}
+    entries.drop("e2", tmp_path)
+    text = (tmp_path / entries.FILE).read_bytes().decode()
+    assert "# e1: keep it after e2\r\n[e1]" in text and "[e2]" not in text
+    assert "# owned by the desk\r\n" in text
