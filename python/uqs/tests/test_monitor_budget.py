@@ -173,6 +173,13 @@ def test_an_operator_override_of_monitor1s_extras_replaces_the_plan(monkeypatch)
     assert procs.monitor_dropped_proctypes(_NO_PATHS) == []
 
 
+def test_an_override_of_a_renamed_monitors_extras_replaces_the_plan(monkeypatch):
+    """By proctype, as effective_process_rows: the report looked for monitor1 by name."""
+    rows = [{**_MONITOR, "procname": "mon9"}, *_rows(rdb=ALLOWANCE, feed=4)]
+    _fleet(monkeypatch, rows, overrides={"mon9": {"extras": "-.servers.CONNECTIONS rdb"}})
+    assert procs.monitor_dropped_proctypes(_NO_PATHS) == []
+
+
 def test_a_runtime_without_overlays_has_no_budget_and_reports_nothing(monkeypatch):
     """STACK-9 (#3174): effective_process_rows applies no budget to monitor1 on
     a runtime without overlays, so nothing is dropped - and nothing reported."""
