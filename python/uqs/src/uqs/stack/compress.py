@@ -337,9 +337,10 @@ def run_partition(
 
 def reload(paths: UqsPaths, sc: Scope, *, query: Query | None = None) -> dict[str, Any]:
     """Ask every HDB to reload, once, through housekeeping1's `.qtorq.hk.reload` -
-    which connects to them, then sends `.qtorq.reload_hdb`'s (`reload;date) message:
+    which connects to them, then sends `.qtorq.reload_hdb`'s (`reload;date) message
+    once no writer holds a claim on the root (`.qtorq.reload_hdb_held`):
     how many were registered, opened, reloaded."""
-    return dict(_ask(paths, sc, ".qtorq.hk.reload[]", 120, query))
+    return dict(_ask(paths, sc, f".qtorq.hk.reload {_hdb(paths)}", 120, query))
 
 
 def partitions_to_run(doc: dict[str, Any]) -> list[str]:

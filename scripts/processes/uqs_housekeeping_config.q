@@ -37,8 +37,12 @@
 
 / Ask every HDB to reload, connecting first: what `uqs data compress` sends
 / once, after the last partition it compressed (stack/compress.py, #2147).
+/ Held, as every reload uqf sends (.qtorq.reload_hdb_held): never while a
+/ writer's claim on the root is live.
+/ @param hdb the HDB root, a file symbol
 / @return `registered`opened`reloaded - .qtorq.reload_hdb's counts
-.qtorq.hk.reload:{[] .qtorq.hk.connect[]; .qtorq.reload_hdb[]};
+/ @throws the lock's error when the root is still held after the wait
+.qtorq.hk.reload:{[hdb] .qtorq.hk.connect[]; .qtorq.reload_hdb_held hdb};
 
 / Whether TorQ's replay reads a gzipped log on this host: tickerlogreplay.q's
 / replayinner refuses one off Linux and before kdb+ 4.0.
