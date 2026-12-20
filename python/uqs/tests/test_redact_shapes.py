@@ -27,6 +27,12 @@ def test_no_part_of_the_secret_survives(text, secret):
     assert "<redacted>" in redact(text)
 
 
+def test_a_url_password_with_no_user_is_masked_as_q_masks_it():
+    """redis://:secret@host: .qetl.source.redact masks it, so this rule must too."""
+    out = redact("connect redis://:s3cret@cache:6379/0 failed")
+    assert out == "connect redis://:<redacted>@cache:6379/0 failed"
+
+
 def test_a_list_of_addresses_keeps_each_address():
     out = redact("a:1:u:p1,b:2:u:p2")
     assert "p1" not in out and "p2" not in out and out.count("<redacted>") == 2

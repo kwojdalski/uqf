@@ -63,6 +63,7 @@ def _worker_status_out(s: status.WorkerStatus) -> WorkerStatusOut:
         # permission bits, a number (test_config_push_naming.py)
         run_mode=s.mode,
         clipped_to=s.clipped_to,
+        uncovered=s.uncovered,
         deadline=s.deadline,
         past_deadline=s.past_deadline,
         abandoned=s.abandoned,

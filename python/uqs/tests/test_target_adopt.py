@@ -291,3 +291,16 @@ def test_json_is_the_plan_then_what_was_adopted(server):
     assert done.exit_code == 0 and doc["dry_run"] is False and doc["ok"] is True, done.output
     (release,) = (server / "releases").iterdir()
     assert doc["adopted"] == release.name
+
+
+@pytest.mark.parametrize("name", ["v;x", "a b", "it's", "a$(touch pwned)b", "a&b|c", "x*[?]"])
+def test_the_lock_is_removed_however_the_dest_is_spelled(tmp_path, name):
+    """The EXIT trap quoted its own quotes: a `;` ran as a command and the lock stayed."""
+    from uqs.deploy import adopt
+
+    dest = tmp_path / name
+    script = adopt.locked(str(dest), "me", "echo body-ran")
+    done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, cwd=tmp_path)
+    assert (done.returncode, done.stdout.strip(), done.stderr) == (0, "body-ran", "")
+    assert dest.is_dir() and not (dest / "deploy.lock").exists()
+    assert not (tmp_path / "pwned").exists() and not (tmp_path / "x").exists()

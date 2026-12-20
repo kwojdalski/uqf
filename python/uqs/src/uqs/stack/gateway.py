@@ -83,7 +83,8 @@ def deferred(expr: str, render: tuple[int, int] | None = None, carry: bool = Fal
 #: not a sandbox: q can build any of these at run time (`value "..."`).
 _IN_PLACE = re.compile(
     r"(?<![\w.])(?:update|delete)\b[^;]*?\bfrom\s*`"
-    r"|`[\w.]+\s*(?:upsert|insert|set)\b"
+    r"|`[\w.:/]+\s*(?:upsert|insert|set)\b"  # a name or a file handle (`:db/trade/)
+    r"|\(\s*`[\w.:/]+\s*\)\s*(?:upsert|insert|set)\b"
     r"|(?<![\w.])(?:upsert|insert|set)\s*\[\s*`"
     r"|(?:!|@|(?<![\w.])\.)\[\s*`",
 )
@@ -148,6 +149,7 @@ def expression(
     servers: str = DEFAULT_SERVERS,
     render: tuple[int, int] | None = None,
     carry: bool = False,
+    lite: bool = False,
 ) -> str:
     """`expr` as the gateway should run it.
 
@@ -167,13 +169,13 @@ def expression(
 
     With `carry`, for a result read as data (`--json`), the join is also
     where its integral infinities are made floats kola keeps (qjson.carried,
-    #2874), for the same reason.
+    #2874), for the same reason; `lite` leaves each column's type alone (qjson.CARRY_LITE).
     """
     if _AS_TYPED.match(expr):
         if (typed := deferred(expr, render, carry)) is not None:
             return typed
         if carry:
-            return qjson.carried(expr)
+            return qjson.carried(expr, lite=lite)
         return expr if render is None else stack_render.wrap(expr, render)
     if _in_place(expr):
         raise UqsError(
@@ -190,7 +192,8 @@ def expression(
     # One server type has nothing to join but its own servers' lists: raze, TorQ's own.
     join = f"{JOIN} x" if len(types) > 1 else "raze x"
     if carry:
-        return f".gw.syncexecj[{query};{targets};{{{qjson.CARRY_INFINITIES} {join}}}]"
+        carrier = qjson.CARRY_LITE if lite else qjson.CARRY_INFINITIES
+        return f".gw.syncexecj[{query};{targets};{{{carrier} {join}}}]"
     if render is None:
         if len(types) > 1:
             return f".gw.syncexecj[{query};{targets};{JOIN}]"

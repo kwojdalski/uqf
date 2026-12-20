@@ -49,45 +49,134 @@ def loads(text: str) -> Any:
     )
 
 
+#: A temporal vector `v`, atom by atom as q carries each, as symbols: a null is NULL, an
+#: infinity `inf or `-inf (a symbol cannot be either).
+_SYMBOLS = (
+    "{$[-11h=type x;x;10h=type x;`$x;-9h=type x;"
+    '$[x=0w;`inf;x=-0w;`$"-inf";`$"__uqs_null__"];`$string x]} each z[l;s;] each v'
+)
+
+
 #: A q lambda of one result: each integral column (or vector, or atom) that
 #: holds 0W or -0W as floats, with those as 0w and -0w - `"f"$0W` is
 #: 9.2e18, not 0w - and anything else as it was. A table, a keyed table's
 #: two sides, and a dictionary's values are read column by column.
 #: A long beyond the exact integer range of doubles must keep all 64 bits.
-#: For these mixed vectors use q timespans as the wire type. Kola preserves
-#: their null and both infinity sentinels, and temporal_text already decodes
-#: their raw nanosecond counts as integers for both JSON and CSV.
 #: An integral or temporal atom comes as its null (0n) or infinity (0w), a timestamp as
 #: UTC text to the nanosecond and a timespan as its nanoseconds - the spelling a column
 #: gets in temporal_text - since kola would show them as 1970, 2262 or minint and cut a
-#: timestamp at the microsecond. A month, which kola aborts on, and a guid column, which
-#: it reads as bytes, go as symbols.
-CARRY_INFINITIES = (
-    "{[r] f:{[x] t:type x;"
-    # PeachQ's string of a null guid is empty, so spell it out
-    ' if[2=abs t; :{`$$[null x;"00000000-0000-0000-0000-000000000000";string x]} each x];'
-    # a month atom as its null or infinity; a column as symbols, null and infinity spelled 0Nm
-    # 0Wm -0Wm (qjson.MONTHS), since a symbol cannot be null and `string 0Wm` is "0W"
-    " if[-13h=t; :$[null x;0n;x=0Wm;0w;x=-0Wm;-0w;`$string x]];"
-    ' if[13h=t; :{`$$[null x;"0Nm";x=0Wm;"0Wm";x=-0Wm;"-0Wm";string x]} each x];'
-    " k:abs t;"
-    " d:5 6 7 12 14 16 17 18 19h!(0Wh;0Wi;0W;0W;0Wi;0W;0Wi;0Wi;0Wi);"
-    " if[not k in key d; :x]; w:d k;"
-    # an atom: kola reads its null and infinity as the integer or date they are stored as
-    ' if[0>t; j:"j"$x; :$[null x;0n;w=abs j;$[j>0;0w;-0w];12h=k;'
-    '(ssr[string `date$x;".";"-"]),"T",(2_string `timespan$j mod 86400000000000),"+00:00";'
-    "16h=k;j;x]];"
-    # a time, second or minute column kola reads as a Time within one day: 0W, 25:00 and
-    # -00:00:01 would all be clamped, so such a column goes as timespans
-    # an infinity is set by hand: PeachQ's `timespan$0Wu overflows where KDB-X's gives 0Wn
-    ' if[k in 17 18 19h; j:"i"$x; n:"n"$x; n[where j=w]:0Wn; n[where j=neg w]:-0Wn;'
-    " :$[any (not null n)&(n<0)|n>=1D;n;x]];"
-    " if[not k in 5 6 7h; :x]; if[not any w=abs x; :x];"
-    ' if[7h=type x; if[any (w>abs x) and 9007199254740992<abs x; :"n"$x]];'
-    ' ?[x=neg w;-0w;?[x=w;0w;"f"$x]]};'
-    " $[98h=type r; flip f each flip r; 99h<>type r; f r;"
-    " 98h=type key r; (flip f each flip key r)!flip f each flip value r; f each r]}"
-)
+#: timestamp at the microsecond. A time, second or minute atom is left to kola unless it
+#: is outside a day, when it is its nanoseconds, as its column is. A month, which kola
+#: aborts on, and a guid column, which it reads as bytes, go as symbols.
+#:
+#: What kola cannot decode is carried in both forms (`_carry`): a char vector with a byte
+#: that is not UTF-8, a month, a dictionary of chars or with a null in a vector, a general
+#: list whose first item is a symbol vector (at any depth: a table column, a list in a
+#: list), a dictionary with string keys. `lite` is that alone, for a reader that wants the
+#: column's own type - Parquet, `--render kola` (#2874).
+def _carry(lite: bool) -> str:
+    return (
+        "{[r]"
+        f" l:{'1b' if lite else '0b'};"
+        # A char vector with a byte that is not UTF-8 makes kola abort the process: such bytes
+        # become U+FFFD (EF BF BD); valid UTF-8 is kept.
+        ' s:{[x] if[not any 127<"i"$x; :x]; b:"i"$x; n:count b; i:0; o:"";'
+        "  while[i<n; c:b i; l:$[c<128;1;c<194;0;c<224;2;c<240;3;c<245;4;0]; ok:(l>0)&(i+l)<=n;"
+        "   if[ok&l>1; t:b i+1+til l-1; ok:all t within 128 191;"
+        "    if[ok; $[c=224;ok:160<=t 0;c=237;ok:160>t 0;c=240;ok:144<=t 0;c=244;ok:144>t 0;::]]];"
+        '   $[ok;[o,:x i+til l;i+:l];[o,:"\\357\\277\\275";i+:1]]]; o};'
+        " f:{[l;s;x] t:type x; z:.z.s;"
+        " if[10h=t; :s x];"
+        # a general list: each item carried. Outside `lite`, a temporal vector inside it goes
+        # as one a list column of mixed items can hold: a timespan vector as its nanoseconds
+        # (a null stays null), a time, second or minute as the text a time vector gets, any
+        # other as symbols, a null spelled NULL, an infinity inf and -inf
+        ' if[0h=t; if[all 10h=type each x; :$[any 127<"i"$raze x; s each x; x]];'
+        "  x:{[z;l;s;x] $[(not l)&(type x) in 12 15 16 17 18 19h;"
+        "{[z;l;s;x] v:z[l;s;x];"
+        "$[16h=type v;$[any (v=0Wn)|v=-0Wn;"
+        f"{_SYMBOLS};"
+        '"j"$v];'
+        "(type v) in 17 18 19h;"
+        '{$[null x;`$"__uqs_null__";`$$[-19h=type x;'
+        '$[0=("j"$x) mod 1000;8#string x;(string x),"000"];'
+        '-17h=type x;(string x),":00";string x]]} each v;'
+        f"{_SYMBOLS}]}}[z;l;s;x];"
+        "z[l;s;x]]}[z;l;s;] each x;"
+        # kola reads a list whose first item is a symbol vector as one list of symbol lists and
+        # decodes the items after it as symbols, so those items go as strings (the same JSON)
+        "  :$[(11h=type first x)&not all 11h=type each x;"
+        "{$[11h=type x;string each x;-11h=type x;string x;x]} each x;x]];"
+        # a dictionary: its keys as symbols (a string key as the symbol it spells), its values
+        # carried one by one, and a last entry of an empty string, which keeps kola from reading
+        # values that are all one type as a vector - it reads a null in one as an empty list, and
+        # a char vector aborts it; `uncarried` drops it, at any depth
+        " if[99h=t; if[98h=type key x; :x]; k:key x; v:value x;"
+        "  k:$[11h=type k;k;{$[10h=type x;`$x;`$string x]} each k];"
+        "  v:$[0h=type v;z[l;s;v];z[l;s;] each v];"
+        '  :(k,`$"__uqs_pad__")!v,enlist ""];'
+        # a month atom as its null or infinity; a column as symbols, null and infinity spelled 0Nm
+        # 0Wm -0Wm (qjson.MONTHS), since a symbol cannot be null and `string 0Wm` is "0W"
+        " if[-13h=t; :$[null x;0n;x=0Wm;0w;x=-0Wm;-0w;`$string x]];"
+        ' if[13h=t; :{`$$[null x;"0Nm";x=0Wm;"0Wm";x=-0Wm;"-0Wm";string x]} each x];'
+        " if[l; :x];"
+        # PeachQ's string of a null guid is empty, so spell it out
+        ' if[2=abs t; :{`$$[null x;"00000000-0000-0000-0000-000000000000";string x]} each x];'
+        # a datetime atom is read by kola as an instant: carried as its timestamp
+        ' if[-15h=t; :$[null x;0n;x=0Wz;0w;x=-0Wz;-0w;.z.s[l;s;"p"$x]]];'
+        " k:abs t;"
+        " d:5 6 7 12 14 16 17 18 19h!(0Wh;0Wi;0W;0W;0Wi;0W;0Wi;0Wi;0Wi);"
+        " if[not k in key d; :x]; w:d k;"
+        # an atom: kola reads its null and infinity as the integer or date they are stored as; a
+        # time, second or minute only if it is outside a day, as its nanoseconds, as a column does
+        ' if[0>t; j:"j"$x; :$[null x;0n;w=abs j;$[j>0;0w;-0w];12h=k;'
+        '(ssr[string `date$x;".";"-"]),"T",(2_string `timespan$j mod 86400000000000),"+00:00";'
+        '16h=k;j;k in 17 18 19h;$[(("n"$x)<0)|("n"$x)>=1D;"j"$"n"$x;x];x]];'
+        # a time, second or minute column kola reads as a Time within one day: 0W, 25:00 and
+        # -00:00:01 would all be clamped, so such a column goes as timespans
+        # an infinity is set by hand: PeachQ's `timespan$0Wu overflows where KDB-X's gives 0Wn
+        ' if[k in 17 18 19h; j:"i"$x; n:"n"$x; n[where j=w]:0Wn; n[where j=neg w]:-0Wn;'
+        " :$[any (not null n)&(n<0)|n>=1D;n;x]];"
+        " if[not k in 5 6 7h; :x]; if[not any w=abs x; :x];"
+        ' if[7h=type x; if[any (w>abs x) and 9007199254740992<abs x; :"n"$x]];'
+        ' ?[x=neg w;-0w;?[x=w;0w;"f"$x]]};'
+        " g:f[l;s;];"
+        # a column of long vectors and float vectors cannot be a list column: the longs go as
+        # floats, unless one is past 2^53, which a float would round
+        " m:{[x] $[0h<>type x;x;not all (type each x) in 7 9h;x;not any 9h=type each x;x;"
+        '{$[7h=type x;$[any 9007199254740992<abs x;x;"f"$x];x]} each x]};'
+        # a char column holds one byte per row, so each non-ASCII one becomes "?"
+        ' h:{[g;m;x] $[10h=type x;?[127<"i"$x;"?";x];m g x]}[g;m;];'
+        ' $[(::)~r; `$"__uqs_null__"; 98h=type r; flip h each flip r; 99h<>type r; g r;'
+        "  98h=type key r; (flip h each flip key r)!flip h each flip value r; g r]}"
+    )
+
+
+CARRY_INFINITIES = _carry(False)
+#: `CARRY_INFINITIES` without what changes a column's type, for Parquet and `--render kola`.
+CARRY_LITE = _carry(True)
+
+#: The key `CARRY_INFINITIES` adds to a dictionary result, which `uncarried` takes off.
+PAD = "__uqs_pad__"
+#: What `CARRY_INFINITIES` sends for a result of `(::)`: an assignment, which shows nothing.
+NULL = "__uqs_null__"
+
+
+def uncarried(result: Any) -> Any:
+    """`result`, what kola returned for `carried` text, as q held it: a dictionary
+    without the entry that carried it, at any depth."""
+    if (
+        isinstance(result, str) and result == NULL
+    ):  # the symbol `(::)` went as: kola reads it as an empty list
+        return None
+    if isinstance(result, dict):
+        result.pop(PAD, None)
+        for v in result.values():
+            uncarried(v)
+    elif isinstance(result, list | tuple):
+        for v in result:
+            uncarried(v)
+    return result
 
 
 #: How `carried` spells a month column's null and infinities (INFINITY's spelling after
@@ -95,14 +184,15 @@ CARRY_INFINITIES = (
 MONTHS = {"0Nm": None, "0Wm": "inf", "-0Wm": "-inf"}
 
 
-def carried(expr: str) -> str:
+def carried(expr: str, *, lite: bool = False) -> str:
     """`expr` as q text whose result carries its integral infinities through
     kola. `value` on the string, as stack/render.py's wrap does, so an
     expression with its own `;` means what it would typed at a q prompt.
     The quoting is render.quoted's, written here so that every layer can
-    import this module, which imports none."""
+    import this module, which imports none. With `lite`, only what kola cannot decode is
+    carried (CARRY_LITE)."""
     quoted = expr.replace("\\", "\\\\").replace('"', '\\"')
-    return f'{CARRY_INFINITIES} value "{quoted}"'
+    return f'{CARRY_LITE if lite else CARRY_INFINITIES} value "{quoted}"'
 
 
 #: An infinity as a document or an export spells it, by its sign: q's

@@ -2690,7 +2690,10 @@ def test_query_with_neither_asks_the_gateway_through_syncexec(monkeypatch):
     rec = _patch(monkeypatch, runtime, "query", result="42")
     result = runner.invoke(cli.app, ["query", "1+1", "--render", "kola"])
     assert result.exit_code == 0, result.output
-    assert rec.args[:2] == (f'.gw.syncexecj["1+1";`rdb`hdb;{stack_gateway.JOIN}]', 6057)
+    # --render kola reads the data, so the join also carries what kola cannot decode
+    routed = stack_gateway.expression("1+1", carry=True, lite=True)
+    assert routed.startswith('.gw.syncexecj["1+1";`rdb`hdb;')
+    assert rec.args[:2] == (routed, 6057)
     assert "base" in seen, "the port came from the stack's own map"
 
 
@@ -2805,6 +2808,21 @@ def test_the_gateway_session_renders_as_chosen(monkeypatch, argv, rendered):
     )
     assert runner.invoke(cli.app, ["query", *argv]).exit_code == 0
     assert (seen["render"] is stack_render.console_size) is rendered
+
+
+def test_the_kola_session_prints_answers_as_sent(monkeypatch):
+    """A string answer is not Rich markup: "[red]" stays, "a[/b]" does not
+    fail the line, as on the one-shot path."""
+    monkeypatch.delenv(stack_render.RENDER_ENV, raising=False)
+    _conn(monkeypatch, running=("gateway1",), ports={"gateway1": "6057"})
+    seen = {}
+    monkeypatch.setattr(
+        query_cli.stack_gateway, "query_session", lambda *a, **k: seen.update(k) or 0
+    )
+    assert runner.invoke(cli.app, ["query", "--render", "kola"]).exit_code == 0
+    with query_cli.console.capture() as out:
+        seen["show"]("order [red] filled, path a[/b]")
+    assert out.get().strip() == "order [red] filled, path a[/b]"
 
 
 def test_raw_with_nothing_opens_plain_qcon_on_the_gateway(monkeypatch):

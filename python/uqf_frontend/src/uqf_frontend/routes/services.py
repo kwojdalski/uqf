@@ -222,6 +222,16 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
         "/services/{target}/files",
         response_model=RemoteUploadResponse,
         dependencies=[Depends(_renamed_query(push="push_id"))],
+        # The file's bytes are read from the stream, not parsed into a model.
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "description": "the file's bytes",
+                "content": {
+                    "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+                },
+            }
+        },
     )
     async def put_remote_file(
         request: Request, target: str, path: str, push_id: str, overwrite: bool = False

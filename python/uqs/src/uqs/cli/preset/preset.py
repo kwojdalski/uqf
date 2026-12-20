@@ -198,7 +198,7 @@ def _rows() -> list[dict[str, Any]]:
             {
                 "run": r.name,
                 "layer": r.layer + (" (over shared)" if r.name in hidden else ""),
-                "command": r.run,
+                "command": f"uqs {r.run}",  # as add and show spell it
                 "runtime": r.runtime,
                 "note": r.note,
                 "last_exit_code": last.get("exit_code"),
