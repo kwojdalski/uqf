@@ -1695,3 +1695,20 @@
     r:.qpipe.job.demo_deals_backfill.run[];
     .qunit.assertEquals[r`windows_completed;3;"the new run runs"];
     .qunit.assertEquals[exec first status from .qetl.run.runs[] where run_id=dead;`failed;"and the killed run's row is closed as failed"]};
+
+/ validate and plan are "is this a run that could start": a config the run refuses is refused by them too.
+.qt.qpipe.job.demo_deals_backfill.test_validate_refuses_a_config_the_run_refuses:{[t]
+    sp:.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4];
+    try:{[sp;k;v] .qetl.cfg.set_layers[()!();()!();()!()]; .qetl.cfg.set_override[k;v];
+        r:(@[.qetl.job.bounded.validate[`demo_deals_backfill];sp;{x}];@[.qetl.job.bounded.plan_only[`demo_deals_backfill];sp;{x}]);
+        .qetl.cfg.set_layers[()!();()!();()!()]; r}[sp];
+    .qunit.assertEquals[try[`retry_max_attempts;"thre"];2#enlist "worker config invalid (1 problem(s)): setting retry_max_attempts (from the overrides layer) is not an integer: thre";"retry attempts"];
+    .qunit.assertEquals[try[`max_duration_ms;"abc"];2#enlist "max_duration_ms (UQF_MAX_DURATION_MS) must be a positive whole number of milliseconds, got abc";"max duration"];
+    .qunit.assertEquals[try[`dry_run;"tru"];2#enlist "mode: dry_run is tru, not a boolean - use one of 1, true, yes, on, 0, false, no, off";"dry run"]};
+
+/ fill_columns from config is held to the output columns before the first window, as the flag's are.
+.qt.qpipe.job.demo_deals_backfill.test_config_fill_columns_not_in_the_output_are_refused_up_front:{[t]
+    .qetl.cfg.set_override[`on_conflict;"fill"]; .qetl.cfg.set_override[`fill_columns;"notacol"];
+    r:@[.qetl.job.bounded.validate[`demo_deals_backfill];.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4];{x}];
+    .qetl.cfg.set_layers[()!();()!();()!()];
+    .qunit.assertTrue[r like "UQF_FILL_COLUMNS (fill_columns) names notacol, not among the output columns*";"refused by validate, naming the setting"]};
