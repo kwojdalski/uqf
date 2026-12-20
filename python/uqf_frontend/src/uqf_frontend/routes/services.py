@@ -76,6 +76,8 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
             reason = (
                 "the name is reserved for this server's own stack"
                 if t["target"] == workspaces.LOCAL
+                else f"the {workspaces.TARGET_HEADER} header takes letters, digits, . _ and - only"
+                if not workspaces.NAME.fullmatch(t["target"])
                 else None
                 if settings.enable_writes
                 else "a target is reached over ssh, so it needs remote operations enabled"

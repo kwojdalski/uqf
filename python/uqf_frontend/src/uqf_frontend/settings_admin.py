@@ -111,7 +111,7 @@ class RuntimeStore:
 
     @property
     def editable(self) -> bool:
-        return self.path is not None
+        return access.writable(self.path)
 
     def apply(self, settings: Settings) -> Settings:
         """*settings* with the file's values over them, checked as Settings
@@ -229,11 +229,17 @@ def get_settings(request: Request) -> SettingsResponse:
     )
 
 
+def _unwritable(path: Path | None) -> str:
+    return f"{path} cannot be written by this server - change it where it is managed"
+
+
 def put_access(req: AccessChangeRequest, request: Request) -> SettingsChangeResponse:
     """Replace the access policy - see the module docstring for every check."""
     settings = _settings(request)
     _require_writes(settings)
     store: access.PolicyStore = request.app.state.access
+    if store.path is not None and not store.editable:
+        raise SettingsConflict(_unwritable(store.path))
     if not store.editable:
         raise SettingsConflict(
             "the packaged default policy is in force and cannot be changed - set "
@@ -272,7 +278,10 @@ def put_access(req: AccessChangeRequest, request: Request) -> SettingsChangeResp
         changes = policy_diff(before, after)
         _audited(request, "access", changes)
         activity.audit_of(request).begin()  # past here the file may be written
-        store.replace(after)
+        try:
+            store.replace(after)
+        except OSError as exc:
+            raise SettingsConflict(f"{_unwritable(store.path)}: {exc.strerror or exc}") from None
     return SettingsChangeResponse(changes=changes, version=access_version(after))
 
 
@@ -282,6 +291,8 @@ def put_runtime(req: RuntimeChangeRequest, request: Request) -> SettingsChangeRe
     settings = _settings(request)
     _require_writes(settings)
     runtime: RuntimeStore = request.app.state.runtime
+    if runtime.path is not None and not runtime.editable:
+        raise SettingsConflict(_unwritable(runtime.path))
     if not runtime.editable:
         raise SettingsConflict(
             "runtime settings changed here would be lost at the next start - set "
@@ -301,7 +312,10 @@ def put_runtime(req: RuntimeChangeRequest, request: Request) -> SettingsChangeRe
         changes = runtime_diff(before, after)
         _audited(request, "runtime", changes)
         activity.audit_of(request).begin()
-        runtime.write(req.settings)
+        try:
+            runtime.write(req.settings)
+        except OSError as exc:
+            raise SettingsConflict(f"{_unwritable(runtime.path)}: {exc.strerror or exc}") from None
         apply_live(request.app, after)
     return SettingsChangeResponse(changes=changes, version=runtime_version(after))
 

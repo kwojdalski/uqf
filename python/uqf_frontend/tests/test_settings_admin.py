@@ -258,8 +258,7 @@ def test_a_write_that_fails_halfway_leaves_the_old_file_and_policy(tmp_path, mon
         raise OSError("disk full")
 
     monkeypatch.setattr(os, "replace", refuse)
-    with pytest.raises(OSError):
-        _put_access(c, body)
+    assert _put_access(c, body).status_code == 409
     assert (tmp_path / "policy.csv").read_text() == POLICY
     assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith(".")) == []
     assert ("usage", "read") not in _caps(c, "bob")
@@ -520,3 +519,53 @@ def test_a_copy_of_the_shipped_policy_template_is_savable_and_keeps_its_comments
     assert resp.status_code == 200, resp.text
     written = (tmp_path / "policy.csv").read_text()
     assert written.startswith(template.split("p, *")[0]) and "bob" in written
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes a read-only directory")
+def test_a_file_the_server_cannot_write_is_not_editable_and_is_refused(tmp_path):
+    """A config-managed read-only file was reported editable, and the PUT died in
+    write_atomically: 500, audited unknown, though nothing was written."""
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    s = _settings(managed, activity_db=tmp_path / "activity.sqlite3")
+    managed.chmod(0o555)
+    try:
+        c = _client(s)
+        seen = _current(c)
+        assert (seen["access_editable"], seen["runtime_editable"]) == (False, False)
+        resp = _put_access(c, seen["access"])
+        assert resp.status_code == 409, resp.text
+        assert "cannot be written by this server" in resp.json()["detail"]
+        runtime = {"version": seen["runtime_version"], "settings": seen["runtime"]}
+        assert c.put("/settings/runtime", json=runtime, headers=_as("alice")).status_code == 409
+    finally:
+        managed.chmod(0o755)
+    outcomes = {r["action"]: r["outcome"] for r in _audit(tmp_path / "activity.sqlite3")}
+    assert outcomes["settings.access"] == outcomes["settings.runtime"] == "refused"
+
+
+def test_writable_says_no_where_the_write_would_fail(tmp_path, monkeypatch):
+    """A file where a directory must be made (mkdir: FileExistsError), and a file in
+    a sticky directory another user owns (os.replace: EPERM), are not editable."""
+    (tmp_path / "plain").write_text("")
+    assert not access.writable(tmp_path / "plain" / "sub" / "settings.json")
+    sticky = tmp_path / "sticky"
+    sticky.mkdir()
+    sticky.chmod(0o1777)
+    (sticky / "policy.csv").write_text(POLICY)
+    assert access.writable(sticky / "policy.csv")
+    monkeypatch.setattr(os, "geteuid", lambda: os.getuid() + 12345)
+    assert not access.writable(sticky / "policy.csv")
+    assert access.writable(sticky / "new.csv")
+
+
+def test_a_write_that_fails_anyway_is_a_conflict_not_a_500(tmp_path, monkeypatch):
+    def refuse(path, text):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(access, "write_atomically", refuse)
+    c = _client(_settings(tmp_path))
+    resp = _put_access(c, _current(c)["access"])
+    assert resp.status_code == 409, resp.text
+    assert "cannot be written by this server" in resp.json()["detail"]
+    assert resp.json()["detail"].endswith("Permission denied")

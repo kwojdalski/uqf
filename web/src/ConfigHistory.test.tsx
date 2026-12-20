@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { ApiError } from "./api/client";
 import type {
@@ -423,4 +429,43 @@ it("says when the list is the newest pushes only, and of how many (WEB-12)", asy
   expect(
     await screen.findByText("Showing the newest 1 of 812 pushes."),
   ).toBeInTheDocument();
+});
+
+it("previews a restore with services:read, and confirms one only with services:write", async () => {
+  const { CapabilitiesProvider } = await import("./capabilities");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        user: "bob",
+        authenticated: true,
+        groups: [],
+        capabilities: [{ feature: "services", action: "read" }],
+        features: {},
+        poll_seconds: 60,
+        inspection: null,
+      }),
+    })),
+  );
+  const { ops, calls } = fakeOps();
+  render(
+    <CapabilitiesProvider>
+      <ConfigHistory target="prod-a" ops={ops} onRestored={vi.fn()} />
+    </CapabilitiesProvider>,
+  );
+  await showPush();
+  const review = screen.getByRole("button", { name: "Restore…" });
+  expect(review).toBeEnabled();
+  fireEvent.click(review);
+  const confirm = await screen.findByRole("group", { name: "Confirm restore" });
+  await waitFor(() =>
+    expect(
+      within(confirm).getByRole("button", {
+        name: "Confirm restore of 2 files",
+      }),
+    ).toBeDisabled(),
+  );
+  expect(confirm).toHaveTextContent("does not include services:write");
+  expect(calls.filter((c) => c.startsWith("restore"))).toEqual([]);
 });

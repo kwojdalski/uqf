@@ -66,6 +66,8 @@ def test_an_offset_is_converted_not_dropped():
         ("2026-10-14", "needs an explicit timezone offset"),
         ("yesterday", "is not an ISO-8601 instant"),
         ("2026-10-14T10:00:00.0000000001Z", "finer than a nanosecond"),
+        ("2026-01-01T24:00:00.5Z", "is not an ISO-8601 instant"),
+        ("2026-01-01T24:00:00,000000001Z", "is not an ISO-8601 instant"),
     ],
 )
 def test_what_is_not_an_aware_instant_is_refused(raw, said):
