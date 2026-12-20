@@ -71,6 +71,7 @@ def test_the_catalog_lists_what_it_did_before_the_registry_in_the_same_order():
         "allow-computed-names",
         "even-if-edited",
         "unverified-attachment",
+        "no-hdb-coordinator",
         "bundle-edited-files",
     ]
 

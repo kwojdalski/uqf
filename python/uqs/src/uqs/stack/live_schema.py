@@ -145,11 +145,15 @@ def memory_findings(
     return rows_out, warnings, refusals
 
 
-def wdb_saved_today(wdb_dir: Path, table: str) -> bool:
+def wdb_saved_today(wdb_dir: Path | None, table: str) -> bool:
     """Has the WDB already written `table` to disk (a partition's directory holds it)? A table saved
     earlier today would meet a wider table on a splay of the old shape at the next save: refused
     (#3677)."""
-    return wdb_dir.is_dir() and any((p / table).exists() for p in wdb_dir.iterdir() if p.is_dir())
+    return (
+        wdb_dir is not None
+        and wdb_dir.is_dir()
+        and any((p / table).exists() for p in wdb_dir.iterdir() if p.is_dir())
+    )
 
 
 def declared_columns(found: dict, table: str) -> list[tuple[str, str]]:
@@ -169,15 +173,17 @@ def plan(
     experimental: bool,
     on_target: bool,
     attachments: list[str],
-    wdb_dir: Path,
+    wdb_dir: Path | None = None,
     env: dict[str, str] | None = None,
-    attach_probes: dict[str, Callable[[str], list[str]]] | None = None,
+    wdb_saved: Callable[[str], bool] | None = None,
+    require_capable: bool = False,
 ) -> Plan:
     """What an apply would do, and every reason it would not. Reads; changes nothing.
 
-    `attachments` are refused (#3674); `attach_probes` are the attachments that opted in
-    (`live_schema` in attachment.json): each is asked what capability it lacks, and any answer is
-    a refusal naming it."""
+    `attachments` are attachments of this machine's stack: refused (this changes this stack, not an
+    attached one - `--attachment NAME` names that). `wdb_saved` asks whether the WDB saved the
+    table today (default: look in `wdb_dir`, this machine's). `require_capable` (an attached
+    stack): every subscriber of the table must be registered as taking the notice."""
     env = dict(os.environ if env is None else env)
     p = Plan(table, declared=[n for n, _ in declared])
     p.window_s = int(env.get(EOD_WINDOW_ENV, DEFAULT_EOD_WINDOW_S))
@@ -194,18 +200,8 @@ def plan(
         )
     if attachments:
         p.refusals.append(
-            f"attachments exist ({', '.join(attachments)}): refused unless the attachment opts in "
-            f'("live_schema": true in its attachment.json; docs/guides/live-schema-change.md) - '
-            f"restart instead"
-        )
-    for name, probe in (attach_probes or {}).items():
-        p.refusals += probe(table)
-        # Everything below and `apply` talk to THIS machine's stack, never to the attachment's:
-        # a remote apply (its plant, its HDB under its coordinator, its declaration) is not built,
-        # and changing the wrong plant is worse than refusing.
-        p.refusals.append(
-            f"attachment {name} opted in, but remote apply is not supported yet: this would "
-            "change the local stack, not the attached one - restart the attached stack instead"
+            f"attachments exist ({', '.join(attachments)}): this changes this machine's own "
+            "stack; to change an attached stack name it with --attachment NAME - restart instead"
         )
     if p.refusals:
         return p
@@ -239,13 +235,25 @@ def plan(
         return p
     p.added = declared[len(have) :]
     p.subscribers = live["subscribers"]
+    if require_capable:
+        p.refusals += [
+            f"subscriber {s['who']} of {table} is not registered as taking the schema notice "
+            "(it would keep the old shape)"
+            for s in p.subscribers
+            if not s["capable"]
+        ]
     if not p.added:
         p.nothing_to_do = True
         return p
     why = plant.check(table, [n for n, _ in p.added], "".join(t for _, t in p.added), p.declared)
     if why:
         p.refusals.append(why)
-    if wdb_saved_today(wdb_dir, table):
+    try:
+        saved = wdb_saved(table) if wdb_saved else wdb_saved_today(wdb_dir, table)
+    except UqsError as exc:
+        saved = False
+        p.refusals.append(f"{exc}: whether the WDB saved {table} today is not known")
+    if saved:
         p.refusals.append(
             f"the WDB already saved {table} to disk today (#3677): restart the stack instead"
         )

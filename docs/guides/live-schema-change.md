@@ -47,7 +47,8 @@ Each refusal says what to do instead, which is always: restart the stack.
   | no `--experimental`                                                             | it is experimental                                                 |
   | the plant started without the switch                                            | the change function does not exist there                           |
   | `--target`                                                                      | a deployed release gets a new `plant_tables.q` only with a release |
-  | an attachment that has not opted in                                             | an attached stack's plant is not ours to change (#3674, below)     |
+  | an attachment that has not opted in, or one without the capability              | an attached stack's plant is not ours to change (#3674, below)     |
+  | an attachment's HDB with no coordinator, unless `--override` says so            | its own writers do not honor uqf's HDB write lock (#3674, below)   |
   | a plant that does not answer                                                    | down or frozen is not "started without the switch"; look at it     |
   | a column renamed, retyped, dropped, reordered or inserted                       | only appended columns can be added live                            |
   | a keyed table                                                                   | a key column cannot be added; value columns later (#3672)          |
@@ -60,24 +61,55 @@ Each refusal says what to do instead, which is always: restart the stack.
 
 ## Attachments (#3674)
 
-An attached stack is refused by default: its plant is not ours to change. An
-attachment opts in by hand, with `"live_schema": true` in its `attachment.json`
-(a missing key means no). Opting in is not permission, it is a question: the
-attached tickerplant is probed, and the change goes ahead only if it has the
-change function (started with `UQF_EXPERIMENTAL_LIVE_SCHEMA=1` and this tree's
-overlay) **and** every subscriber of the table is registered as taking the
-notice. Each missing capability is a refusal that names it. **Even when every
-probe passes, the change is still refused for now: remote apply is not supported
-yet.** An apply works on this machine's stack (its plant, its `plant_tables.q`,
-its HDB), so running it for an attachment would change the wrong plant. The
-opt-in and the probe are what a remote apply will build on. An unmodified TorQ
-stack fails the first test, so in practice this is for a stack you run yourself.
+`--attachment NAME` changes the stack an attachment names instead of this
+machine's own. It is refused by default; this machine's stack is never asked or
+changed when it is given.
 
-Do not use this against another team's production stack. The probe shows what is
-installed, not that anyone there agreed: their plant, their HDB (the fill writes
-into earlier partitions), their subscribers and their end of day are not yours.
-It is experimental code that changes a running plant; restart through their own
-change process.
+- **Opt in, by hand**: `"live_schema": true` in the attachment's
+  `attachment.json` (a missing key means no).
+- **The columns are given on the command line**: `--column NAME:TYPE`, one per
+  new column, a simple q type letter (`venue:s`). The attached stack has no
+  `plant_tables.q` here, so the declared shape is the attached plant's live
+  columns plus these. A column the plant already has with another type is
+  refused; one it has with the same type is left alone.
+- **Everything is asked of the attached stack** through the attachment's own
+  channel (discovery, then each process, with the attachment's credential): the
+  plant's survey and its day roll, the memory and rows of each process holding
+  the table, whether a WDB saved it today.
+- **Capabilities, each a refusal that names it**: the plant has the change
+  function (`UQF_EXPERIMENTAL_LIVE_SCHEMA=1` and this tree's overlay; an
+  unmodified TorQ tickerplant does not, so this is for a stack that runs our
+  overlay), and **every** subscriber of the table is registered as taking the
+  notice (an attached stack gets no "plain" subscribers).
+- **The earlier days** are filled through the attachment's pinned HDB, the path
+  `uqs data alter --attachment` uses (verified attachment, its writers and end
+  of day checked, over ssh on the stack's host): `hdb/alter.q -addcol`, with a
+  plan, a journal and an undo
+  (`uqs data alter --attachment NAME --undo JOURNAL`). The dry run prints how
+  many partitions each column reaches. A nested column (a string) cannot be
+  added this way and is refused.
+- **No coordinator**: the attached stack's own writers (its WDB, sort and
+  compression jobs, its end of day) take no part in uqf's HDB write lock, so
+  nothing fences them while the column is added to earlier partitions. The apply
+  is refused unless `--override no-hdb-coordinator --reason TEXT` says the run
+  is attended; the reason is recorded. What could race is printed with the plan:
+  a job rewriting or reloading a partition while it gets the column, and queries
+  spanning dates that fail until the run ends.
+- **Their declaration is theirs**: nothing regenerates a `plant_schema.json`
+  here. Add the column to the attached stack's own declaration, or its next
+  restart drops it (the apply says so).
+
+```text
+uqs table apply --table quote --attachment prod --column venue:s --experimental
+uqs table apply --table quote --attachment prod --column venue:s --experimental \
+    --apply --override no-hdb-coordinator --reason "attended, wdb idle"
+```
+
+**Do not use this against another team's production stack.** The probe shows
+what is installed, not that anyone there agreed: their plant, their HDB (the
+fill writes into earlier partitions), their subscribers and their end of day are
+not yours. It is experimental code that changes a running plant; restart through
+their own change process.
 
 ## What an apply does, in order
 

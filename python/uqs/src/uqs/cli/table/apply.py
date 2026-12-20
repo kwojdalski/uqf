@@ -18,11 +18,12 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 
 from uqs import remedy, state
 from uqs.attach import config as attach_config
-from uqs.attach import live_schema_probe
 from uqs.cli.common import completion, safety
+from uqs.cli.common.concepts import attach_opt
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ConfirmsOnServer
 from uqs.cli.common.shared import BasePortOpt, _die, _paths, app, console
@@ -31,6 +32,8 @@ from uqs.paths import UqsError, UqsUsageError, repo_root
 from uqs.stack import generated, hdb_alter, hdb_fill, live_schema
 from uqs.stack.hdb_types import declared_schema
 from uqs.stack.live_schema_plant import IpcPlant
+
+from . import apply_attached
 
 table_app = typer.Typer(
     no_args_is_help=True,
@@ -43,6 +46,13 @@ ApplyJson = json_opt(
     '{"ok", "table", "added": [{"column", "type"}], "refusals", "warnings", "subscribers": '
     '[{"handle", "who", "capable"}], "memory": [{"process", "rows", "bytes", "free"}], "dry_run", '
     '"nothing_to_do", "applied", "outcomes", "readers", "next_steps"}'
+)
+
+
+AttachmentOpt = attach_opt(
+    "The attachment whose stack to change, through the attachment's own channel, not this "
+    "machine's: it must have opted in (attachment.json), the plant and every subscriber "
+    "of the table must be capable, and the columns come from --column"
 )
 
 
@@ -72,7 +82,7 @@ def _document(
 
 
 def _show(p: live_schema.Plan) -> None:
-    if p.nothing_to_do:
+    if p.nothing_to_do and not p.refusals:
         console.print(f"{p.table}: the plant already has every column plant_tables.q declares")
         return
     if p.added:
@@ -87,9 +97,9 @@ def _show(p: live_schema.Plan) -> None:
             f"  {m['process']}: {m['rows']:,} rows, {m['bytes']:,} bytes for the new column(s)"
         )
     for w in p.warnings:
-        console.print(f"[yellow]warning:[/] {w}")
+        console.print(f"[yellow]warning:[/] {escape(w)}")
     for r in p.refusals:
-        console.print(f"[red]refused:[/] {r}")
+        console.print(f"[red]refused:[/] {escape(r)}")
 
 
 @table_app.command("apply", cls=ConfirmsOnServer)
@@ -110,9 +120,21 @@ def table_apply(
             help="Acknowledge that this is experimental: without it, the change is refused",
         ),
     ] = False,
+    attachment: AttachmentOpt = None,
+    column: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--column",
+            metavar="NAME:TYPE",
+            help="With --attachment: a column to add, with its q type letter (venue:s); "
+            "repeatable. An attached stack has no plant_tables.q here",
+        ),
+    ] = None,
     base_port: BasePortOpt = None,
     apply: safety.ApplyOpt = False,
     yes: safety.ApplyYesOpt = False,
+    override: safety.OverrideOpt = None,
+    reason: safety.ReasonOpt = None,
     as_json: ApplyJson = False,
 ) -> None:
     """Add the columns plant_tables.q declares at the end of TABLE to the running stack.
@@ -130,21 +152,34 @@ def table_apply(
         if len(table) != 1:
             raise UqsUsageError("--table once: a live change is one table per run")
         name = table[0]
-        paths = _paths()
-        found = plant_metadata_gen.export(repo_root())
-        declared = live_schema.declared_columns(found, name)
-        plant = IpcPlant(paths, base_port)
-        refused, probes = live_schema_probe.split(attach_config.names())
-        p = live_schema.plan(
-            name,
-            declared,
-            plant,
-            experimental=experimental,
-            on_target=bool(os.environ.get(remedy.VIA_TARGET_ENV)),
-            attachments=refused,
-            attach_probes=probes,
-            wdb_dir=_wdb_dir(paths),
-        )
+        waived = safety.given("table apply", override, reason)
+        on_target = bool(os.environ.get(remedy.VIA_TARGET_ENV))
+        plant: live_schema.Plant
+        if attachment:
+            prep = apply_attached.prepare(
+                attachment, name, column, experimental=experimental, on_target=on_target,
+                waived=waived, base_port=base_port,
+            )  # fmt: skip
+            p, plant = prep.plan, prep.plant
+            regenerate, fill, reload = prep.regenerate, prep.fill, prep.reload
+        else:
+            if column or waived:
+                raise UqsUsageError("--column and --override are for --attachment only")
+            paths = _paths()
+            found = plant_metadata_gen.export(repo_root())
+            plant = IpcPlant(paths, base_port)
+            p = live_schema.plan(
+                name,
+                live_schema.declared_columns(found, name),
+                plant,
+                experimental=experimental,
+                on_target=on_target,
+                attachments=attach_config.names(),
+                wdb_dir=_wdb_dir(paths),
+            )
+            regenerate = lambda: _regenerate(paths)  # noqa: E731
+            fill = lambda: _fill(paths)  # noqa: E731
+            reload = lambda: hdb_alter.reload_own_readers(paths, base_port)  # noqa: E731
         if not apply or not p.ok:
             if as_json:
                 emit(_document(p, dry_run=True))
@@ -158,16 +193,14 @@ def table_apply(
         safety.json_needs_yes(as_json, yes, "change the running stack")
         if not as_json:
             _show(p)
-        safety.confirm(
-            f"Add the column(s) to {name} in the running stack, with no restart?", yes=yes
-        )
-        done = live_schema.apply(
-            p,
-            plant,
-            regenerate=lambda: _regenerate(paths),
-            fill=lambda: _fill(paths),
-            reload=lambda: hdb_alter.reload_own_readers(paths, base_port),
-        )
+        where = f"attachment {attachment}'s running stack" if attachment else "the running stack"
+        safety.confirm(f"Add the column(s) to {name} in {where}, with no restart?", yes=yes)
+        done = live_schema.apply(p, plant, regenerate=regenerate, fill=fill, reload=reload)
+        if attachment:
+            done.next_steps.append(
+                f"add the column to attachment {attachment}'s own declaration of {name}: the "
+                "change lasts only until its end of day or restart"
+            )
         if as_json:
             emit(_document(p, dry_run=False, done=done))
         else:

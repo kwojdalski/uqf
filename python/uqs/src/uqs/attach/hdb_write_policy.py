@@ -52,8 +52,27 @@ STACK_UNANSWERED = "stack-unanswered"
 WRITER_UNREACHABLE = "writer-unreachable"
 CLOCK_UNKNOWN = "clock-unknown"
 RELOAD_IN_PROGRESS = "reload-in-progress"
+#: `uqs table apply --experimental --attachment`: the column is added to the attached HDB's
+#: earlier partitions under uqf's write lock, which the attached stack's own writers do not take.
+NO_COORDINATOR = "no-hdb-coordinator"
+LIVE_SCHEMA_COMMAND = "table apply"
 
 _OUTSIDE = "the write would go to a directory nothing has named as this attachment's HDB"
+
+#: Waivable by `table apply` alone: nothing says the attached stack's writers honor uqf's HDB
+#: write lock (a TorQ wdb, its sort and compression jobs and its end of day do not), so the
+#: fill is fenced only by the end-of-day check made just before it.
+COORDINATOR_GUARDRAIL = Guardrail(
+    NO_COORDINATOR,
+    (LIVE_SCHEMA_COMMAND,),
+    "add the column to an attached HDB's earlier partitions with no HDB coordinator: the stack's "
+    "own writers take no part in uqf's write lock",
+    risk="the attached stack's wdb, sort or compression jobs, or its end of day, may rewrite or "
+    "reload a partition while the column is being added to it; queries spanning dates can fail "
+    "until the run ends",
+    action="run it away from the end of day, with the stack's sort and compression idle, and "
+    "check the result with `uqs data check --attachment NAME`",
+)
 
 #: Every refusal a write into an attachment's HDB makes, and whether it may ever be waived.
 #: The shared rows are backfill_policy's own: the same finding, the same rule.
@@ -88,6 +107,12 @@ POLICY: dict[str, Policy] = {
     WRITER_UNREACHABLE: backfill.POLICY[WRITER_UNREACHABLE],
     CLOCK_UNKNOWN: backfill.POLICY[CLOCK_UNKNOWN],
     RELOAD_IN_PROGRESS: backfill.POLICY[RELOAD_IN_PROGRESS],
+    NO_COORDINATOR: Policy(
+        True,
+        COORDINATOR_GUARDRAIL.risk,
+        COORDINATOR_GUARDRAIL.action,
+        waives=COORDINATOR_GUARDRAIL.description,
+    ),
 }
 
 #: POLICY as guardrails, but `eod-fence`: that one is backfill_policy's, which names
@@ -103,15 +128,17 @@ GUARDRAILS = tuple(
         overridable=policy.overridable,
     )
     for code, policy in POLICY.items()
-    if code != EOD_FENCE
-)
+    if code not in (EOD_FENCE, NO_COORDINATOR)
+) + (COORDINATOR_GUARDRAIL,)
 
-_BY_ID = {g.id: g for g in (*backfill.GUARDRAILS, *GUARDRAILS)}
+_BY_ID = {g.id: g for g in (*backfill.GUARDRAILS, *GUARDRAILS, COORDINATOR_GUARDRAIL)}
 
 #: What each waiver does to the write, in the words the plan, the result and the record use.
 EFFECTS = {
     EOD_FENCE: "EOD fence bypassed: written though a wdb's clock is within its end-of-day fence",
     UNVERIFIED: "written into the pinned HDB of an attachment that is not verified",
+    NO_COORDINATOR: "column added to an attached HDB with no HDB coordinator: its own writers "
+    "do not honor uqf's write lock",
 }
 
 

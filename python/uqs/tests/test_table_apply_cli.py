@@ -98,7 +98,6 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(table_apply.plant_metadata_gen, "export", lambda root: FOUND)
     monkeypatch.setattr(table_apply, "_paths", lambda: SimpleNamespace(torqdata=tmp_path))
     monkeypatch.setattr(table_apply.attach_config, "names", lambda: [])
-    monkeypatch.setattr(table_apply.live_schema_probe, "split", lambda names: (list(names), {}))
     monkeypatch.setattr(
         table_apply, "_regenerate", lambda paths: FakePlant.calls.append("regenerate") or True
     )
