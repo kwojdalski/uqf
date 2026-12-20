@@ -346,6 +346,8 @@ if[undoing;
 
 tbl:$[undoing; `$journal`table; `$opt_text`table];
 if[null tbl; refuse "a table is required"];
+/ a path in it (../D/t) would be joined into every partition by .Q.par: all of them the one directory
+if[not {(first[x] in .Q.a,.Q.A,"_") and all x in .Q.an} string tbl; refuse string[tbl]," is not a q table name"];
 note[`table;string tbl];
 note[`operation;string op];
 note[`argument;arg];
