@@ -130,7 +130,9 @@
 / Pure and deterministic: the same arguments give the same reports.
 / @param venue the venue
 / @param sym the instrument
-/ @param t the instant the parent is sent
+/ @param t the instant the course ends: its last report's SendingTime. The reports are published at once, so a course
+/ STARTING at t would carry its children's later reports, and their SendingTime (the envelope's broker_time), up to a
+/ second in the future of their publication, and order_latency would count most of the demo's latencies negative
 / @param bid the best bid
 / @param ask the best ask
 / @param n the parent's number, from 0; it picks the side, the quantity and where each child's course starts
@@ -148,7 +150,8 @@
         kind:.qpipe.job.dropcopy_synth.kinds (base[`n]+j) mod count .qpipe.job.dropcopy_synth.kinds;
         (,/) enlist each .qpipe.job.dropcopy_synth.event[c] each .qpipe.job.dropcopy_synth.script[c;kind]}[base];
     ev:(,/) one each til k;
-    `source_time xasc ev}
+    late:(max ev`sending_time)-t;
+    `source_time xasc update source_time:source_time-late, sending_time:sending_time-late from ev}
 
 / The reports as FIX messages, one per row.
 / @param ev reports, as parent gives them
@@ -178,7 +181,8 @@
 / Private: one book update. Opens a parent when this (venue, sym) is due one, and counts the update.
 / The orders are stamped at the book's venue time, or - for a book with none, which is every book the
 / crypto recorder writes - at its receipt time: a report with no TransactTime (60) is refused by the
-/ decoder as `missing_required`, so a synthetic one must always carry one.
+/ decoder as `missing_required`, so a synthetic one must always carry one. The course is published at
+/ once, so parent stamps it to END at that instant.
 / @param r a book row: venue, sym, source_time, bid_prices, ask_prices, and time
 / @return the reports it opened, or an empty table
 / @private

@@ -143,6 +143,9 @@
 / the first clock it sees. A job not started through start has no entry.
 .qetl.job.stream.rolling.roll_hooks:(`symbol$())!()
 
+/ job -> the last roll its plant_roll hook reported: what end of day falls back on when the hook cannot say (bars.q roll_of).
+.qetl.job.stream.rolling.known_roll:(`symbol$())!`timestamp$()
+
 / What every rolling job declares.
 .qetl.job.stream.rolling.required_keys:`events`transform`outputs`windows`lateness`period
 
@@ -437,6 +440,7 @@
     if[not first r;
         .qetl.log.ch.warn[`transform;"the plant could not say when its log began - covering from the first message";(enlist[`transform]!enlist name),enlist[`error]!enlist last r];
         :0Np];
+    if[$[-12h=type last r; not null last r; 0b]; .qetl.job.stream.rolling.known_roll[name]:last r];
     $[-12h=type last r; last r; 0Np]}
 
 / Private: the buffer is complete from the instant the plant's log began and
