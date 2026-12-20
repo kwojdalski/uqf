@@ -21,17 +21,21 @@ JOB = WORKFLOW["jobs"]["report"]
 STEP = JOB["steps"][0]
 
 #: Answers `issue list` with $OPEN_ISSUE (empty: none open), `run view` with
-#: one failed job, and logs each call's arguments as one line.
+#: one failed job, `api .../commits/master` with $TIP, and logs each call's
+#: arguments as one line.
 FAKE_GH = """#!/bin/sh
 { printf '%s' "$*" | tr '\\n' ' '; echo; } >> "$GH_LOG"
 case "$1 $2" in
   "issue list") printf '%s' "$OPEN_ISSUE" ;;
+  "api repos/o/r/commits/master") printf '%s' "$TIP" ;;
   "run view") printf -- '- PeachQ Python tests (1/4)\\n' ;;
 esac
 """
 
 
-def _run(tmp_path: Path, conclusion: str, open_issue: str) -> list[str]:
+def _run(
+    tmp_path: Path, conclusion: str, open_issue: str, tip: str = "0123456789abcdef"
+) -> list[str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     gh = bin_dir / "gh"
@@ -47,6 +51,8 @@ def _run(tmp_path: Path, conclusion: str, open_issue: str) -> list[str]:
         "RUN_ID": "42",
         "RUN_URL": "https://github.com/o/r/actions/runs/42",
         "SHA": "0123456789abcdef",
+        "TIP": tip,
+        "GH_REPO": "o/r",
         "EVENT": "schedule",
     }
     subprocess.run(["bash", "-c", STEP["run"]], env=env, check=True)
@@ -59,7 +65,7 @@ def test_it_runs_after_ci_on_master_and_alone_may_write_issues():
         "types": ["completed"],
         "branches": ["master"],
     }
-    assert WORKFLOW["permissions"] == {"actions": "read", "issues": "write"}
+    assert WORKFLOW["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
     assert not any("uses" in step for step in JOB["steps"]), "it runs no code from the tree"
     assert "push" in JOB["if"] and "schedule" in JOB["if"] and "cancelled" not in JOB["if"]
 
@@ -83,3 +89,10 @@ def test_a_success_closes_the_open_one_and_nothing_else(tmp_path, open_issue, cl
     calls = _run(tmp_path, "success", open_issue)
     assert any(c.startswith("issue close 17 ") for c in calls) is closed
     assert not any(c.startswith(("issue create", "issue comment")) for c in calls)
+
+
+def test_a_green_run_of_an_older_commit_leaves_the_issue_open(tmp_path):
+    """hunt1220 devtools #8: runs finish out of commit order - an older commit's slow green
+    run closed the issue while master's tip was still red."""
+    calls = _run(tmp_path, "success", "17", tip="fedcba9876543210")
+    assert not any(c.startswith("issue close") for c in calls)
