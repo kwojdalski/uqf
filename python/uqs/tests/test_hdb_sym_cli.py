@@ -181,3 +181,14 @@ def test_the_plan_a_run_confirmed_is_spelt_as_the_script_reads_it():
     argv = hdb_sym.args("/h", compact=True, apply=True, wdb="/w", planned="sym:7:3:2")
     assert argv == ["-hdb", "/h", "-wdb", "/w", "-compact", "-apply", "-planned", "sym:7:3:2",
                     "-json", "-q"]  # fmt: skip
+
+
+def test_no_hdb_yet_is_nothing_to_check_not_a_refusal(tmp_path, monkeypatch):
+    """cli.md: no HDB is "nothing to show or do" (exit 0), as `data check` has it; an HDB
+    named with --hdb that is not there is still refused."""
+    (tmp_path / "data").mkdir()
+    monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path / "data"))
+    result = runner.invoke(cli.app, ["data", "sym", "check", "--no-wdb"])
+    assert result.exit_code == 0 and "nothing to check" in result.output, result.output
+    named = runner.invoke(cli.app, ["data", "sym", "check", "--hdb", str(tmp_path / "nope")])
+    assert named.exit_code == 1, named.output

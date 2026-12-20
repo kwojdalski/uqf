@@ -508,6 +508,15 @@ def start_backfill(
     # covered for the wrong window.
     bound_from = instants.bound("range_from", range_from)
     bound_to = instants.bound("range_to", range_to)
+    # the worker parses them with "P"$, which reads a year q cannot hold as null (#2951)
+    from uqs import timerange
+    from uqs.paths import UqsUsageError
+
+    try:
+        timerange.held("range_from", range_from, bound_from)
+        timerange.held("range_to", range_to, bound_to)
+    except UqsUsageError as exc:
+        raise ValidationFailed(str(exc)) from None
 
     from uqf_frontend.errors import BackfillNotStarted
     from uqs.attach import live as _registers_live_check  # noqa: F401 - the start gate's (#1651)

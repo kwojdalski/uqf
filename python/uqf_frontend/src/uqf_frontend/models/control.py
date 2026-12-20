@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from uqf_frontend.instants import AwareInstant
 from uqf_frontend.models.base import STRICT_REQUEST, ConfirmedRequest, refuse_unconfirmed
@@ -61,11 +61,27 @@ class LifecycleRequest(BaseModel):
 
     model_config = STRICT_REQUEST
 
+    #: Stripped: torq.sh compares `all` exactly, so " all " would be a process
+    #: named `all` there while uqs and control read it as the keyword.
     procs: str = Field(min_length=1)
+
+    @field_validator("procs", mode="after")
+    @classmethod
+    def _stripped(cls, procs: str) -> str:
+        procs = procs.strip()
+        if not procs:
+            raise ValueError("procs must name a process, several, or all")
+        return procs
+
     #: Required true for the verbs in CONFIRMED_LIFECYCLE (#2244), which the
     #: route holds to ConfirmedLifecycleRequest; `start` needs none, and one
     #: sent is held to the same rule.
-    confirmed: bool | None = Field(default=None, strict=True)
+    confirmed: bool | None = Field(
+        default=None,
+        strict=True,
+        description="required, and true, for `stop` and `restart` (a 422 without it); "
+        "`start` needs none",
+    )
 
     @model_validator(mode="before")
     @classmethod

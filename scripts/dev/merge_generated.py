@@ -73,8 +73,9 @@ RECORD = "uqf-generated-merged"
 #: equal).
 TARGETS: tuple[tuple[str, str], ...] = (
     ("q-facts", r"^python/(uqs/src/uqs/generated|uqf_airflow_provider/src/[^/]+)/q_facts\.py$"),
+    ("q-facts", r"^python/uqs/src/uqs/generated/q_producers\.py$"),
     ("plant-schema", r"^src/etl/generated/plant_schema\.json$"),
-    ("operational-docs", r"^src/etl/generated/(load_plan|pipeline_dag)\.q$"),
+    ("operational-docs", r"^src/etl/generated/(load_plan|pipeline_dag|ipc_far_side)\.q$"),
     ("operational-docs", r"^docs/reference/processes\.md$"),
     ("contract-surface", r"^docs/reference/surfaces/current/[^/]+\.csv$"),
     ("diagrams", r"^docs/diagrams/[^/]+\.svg$"),

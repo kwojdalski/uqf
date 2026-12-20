@@ -199,6 +199,49 @@ def test_add_appends_a_block_and_a_remove_takes_it_away_again(declared):
     assert declared.read_text() == HAND_WRITTEN
 
 
+def test_the_last_target_can_be_removed_and_its_add_reverted(declared):
+    """An emptied targets file reads {}, where the change expected {'targets': {}}: it refused."""
+    declared.write_text("")
+    add = ("target", "add", "a1", "--ssh", "a@b", "--dest", "/x")
+    assert uqs(*add).exit_code == 0
+    r = uqs("target", "remove", "a1", "--yes")
+    assert r.exit_code == 0, r.output
+    assert targets.read(ROOT) == {}
+    assert uqs(*add).exit_code == 0
+    r = uqs("target", "revert", "1")
+    assert r.exit_code == 0, r.output
+
+
+def test_a_declaration_the_environment_names_but_is_absent_is_refused(tmp_path, monkeypatch):
+    """environment.md: set but absent is refused - add did not fork a second, empty file."""
+    absent = tmp_path / "gone" / "targets.toml"
+    monkeypatch.setenv(targets.DECLARATION_ENV, str(absent))
+    r = uqs("target", "add", "x", "--ssh", "a@b", "--dest", "/srv")
+    assert r.exit_code == 1 and not absent.parent.exists(), r.output
+    assert uqs("target", "list").exit_code == 1
+
+
+def test_edit_and_revert_refuse_a_declaration_the_environment_names_but_is_absent(
+    tmp_path, monkeypatch, capfd
+):
+    absent = tmp_path / "gone" / "targets.toml"
+    monkeypatch.setenv(targets.DECLARATION_ENV, str(absent))
+    monkeypatch.setenv("EDITOR", "true")
+    for argv in (("target", "edit"), ("target", "revert", "last")):
+        r = uqs(*argv)
+        assert r.exit_code == 1 and "does not exist" in told(r, capfd), argv
+    assert not absent.exists() and not absent.parent.exists()
+
+
+def test_the_last_target_is_removed_under_an_explicit_targets_header(declared):
+    declared.write_text(
+        '[defaults]\nprofile = "essential"\n[targets]\n\n[targets.a1]\nssh = "a@b"\ndest = "/x"\n'
+    )
+    r = uqs("target", "remove", "a1", "--yes")
+    assert r.exit_code == 0, r.output
+    assert "a1" not in declared.read_text()
+
+
 def test_add_takes_a_label_value_with_a_space_as_set_does(declared):
     """#3396 CLIB3-13: `--label "owner=fx desk"` was refused as not key=value, while
     `target set NAME "labels.owner=fx desk"` wrote it."""
@@ -477,6 +520,22 @@ def test_revert_last_restores_the_previous_block_exactly(declared):
     assert r.exit_code == 0, r.output
     assert declared.read_text() == HAND_WRITTEN
     assert [e["kind"] for e in _log(declared)] == ["set", "revert"]
+
+
+def test_target_list_json_prints_the_operators_label_keys_as_written(declared):
+    """A label named `ok` crashed the document and `procname` came out as `process`."""
+    assert uqs("target", "set", "prod", "labels.ok=yes", "labels.procname=x").exit_code == 0
+    r = uqs("target", "list", "--json")
+    assert r.exit_code == 0, r.output
+    prod = next(t for t in json.loads(r.stdout)["targets"] if t["target"] == "prod")
+    assert prod["labels"] == {"ok": "yes", "procname": "x"}
+
+
+def test_revert_removes_a_table_whose_quoted_name_holds_a_dot(declared):
+    added = HAND_WRITTEN + '\n[environments."eu.prod"]\nprofile = "full"\n'
+    target_changes.replace_file(ROOT, added, HAND_WRITTEN, "uqs target edit")
+    target_changes.revert(ROOT, None, "uqs target revert last")
+    assert declared.read_text() == HAND_WRITTEN
 
 
 def test_revert_brings_back_a_removed_target_with_its_comment(declared):

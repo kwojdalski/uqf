@@ -658,7 +658,7 @@ def _py_rule(source: str):
 #: honest about what it finds. (The rule does read a `+` chain as one string,
 #: but with each non-literal operand - `_BAD_COL` here - standing in as a
 #: placeholder that is no builtin, so these fixtures stay invisible to it.)
-_BAD_COL = "col" + "s"
+_BAD_COL = "".join(reversed("sloc"))  # a call the rule cannot read, so it stays a placeholder
 
 
 def test_a_builtin_as_a_column_name_in_an_embedded_literal_is_flagged():
@@ -877,3 +877,18 @@ def test_an_inline_noqa_of_a_gated_code_is_refused(tmp_path):
         (2, "`noqa` silences `QF001`, which q-traps gates on"),
         (3, "`noqa` silences `ALL`, which q-traps gates on"),
     ]
+
+
+def test_a_spaced_table_literal_is_read():
+    """GATEMUT G28: `( [] cols:1 2)` is the same literal to q."""
+    source = 'expr = "( [] ' + _BAD_COL + ':1 2)"\n'
+    assert len(_py_rule(source)) == 1
+
+
+def test_a_head_held_in_a_variable_a_join_and_a_bytes_literal_are_read():
+    """GATEMUT G29: three ways the literal's pieces never met in one constant."""
+    var = 'head = "([] name:`a`b; "\nh(head + "' + _BAD_COL + ':1 2)")\n'
+    joined = 'h(" ".join(["([] name:`a`b;", "' + _BAD_COL + ':1 2)"]))\n'
+    raw = 'h(b"([] ' + _BAD_COL + ':1 2)")\n'
+    for source in (var, joined, raw):
+        assert len(_py_rule(source)) == 1, source

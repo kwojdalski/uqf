@@ -121,6 +121,11 @@ class WorkerStatusOut(BaseModel):
         description="where the plan cut the range short because the source is not complete "
         "after it - an idle or completed run with it before range_to left the rest uncovered",
     )
+    uncovered: bool = Field(
+        default=False,
+        description="an idle or completed run whose plan stopped short of its range, by the "
+        "server's rule (a stop at the live day's midnight is not short): what the summary counts",
+    )
     deadline: AwareInstant | None = Field(
         default=None,
         description="when the run's max_duration passes; empty for a run with no limit",

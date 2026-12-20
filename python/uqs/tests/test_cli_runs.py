@@ -39,6 +39,10 @@ def test_migrate_says_what_it_did(monkeypatch, upgraded, state, said, dry_run):
     if dry_run and state == "current":
         said = f"would upgrade {upgraded} run(s)"
     assert said in result.output
+    if dry_run:  # cli.md: an empty dry run ends "...and there is nothing to do."
+        empty = upgraded == 0
+        assert ("and there is nothing to do." in result.output) is empty
+        assert ("Run it again" in result.output) is not empty
 
 
 def test_a_migrate_refusal_exits_one(monkeypatch):

@@ -190,6 +190,10 @@ def compare(paths: UqsPaths, model_a: str, model_b: str) -> dict:
     return run(paths, f".qetl.segment.tools.compare[{_model(model_a)};{_model(model_b)}]")
 
 
+class NoHdb(UqsError):
+    """There is no HDB to read and no gateway to read the tiers through."""
+
+
 def stats(
     paths: UqsPaths,
     name: str,
@@ -211,10 +215,6 @@ def stats(
     the first end of day, the RDB alone has the cells) is no reason to refuse."""
     reached = gateway is not None and bool(gateway.address)
     local: Path | None = hdb
-    if not hdb.is_dir():
-        if not reached:
-            raise UqsError(f"no HDB at {hdb} - give the HDB directory with --hdb")
-        local = None  # nothing local to load: the tiers are read through the gateway
     start, end = window.bounds
     a, b = runs.to_q_timestamp(start), runs.to_q_timestamp(end)
     call = f".qetl.segment.tools.stats[{_symbol(name, 'segmentation')};{a};{b};{int(limit)};gw]"
@@ -222,6 +222,19 @@ def stats(
         f".qetl.segment.tools.require_window[{a};{b}]; "
         f".qetl.segment.tools.require_limit {int(limit)}"
     )
+    if not hdb.is_dir():
+        if not reached:
+            # a refused window or segmentation is named before the missing HDB
+            run(
+                paths,
+                f".qetl.segment.config_id {_symbol(name, 'segmentation')}",
+                None,
+                None,
+                login,
+                checks,
+            )
+            raise NoHdb(f"no HDB at {hdb} - give the HDB directory with --hdb")
+        local = None  # nothing local to load: the tiers are read through the gateway
     return run(paths, call, None if local is None else local.resolve(), gateway, login, checks)
 
 

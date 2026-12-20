@@ -1,6 +1,6 @@
 # lob
 
-Publishes the order-book features of `.qf.mkt.lob_` (`src/market_data/lob*.q`)
+Publishes the order-book features of `.qf.mkt.lob_*` (`src/market_data/lob*.q`)
 to one long table, `lob_measure`, from the stack's `market_data` books: live,
 and re-derived from the HDB. The features, the table, the cadence and the
 default specs are in

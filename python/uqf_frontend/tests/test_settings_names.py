@@ -150,3 +150,15 @@ def test_a_response_serving_the_default_activity_level_names_it_activity_level()
     for model in (ActivityResponse, HealthResponse):
         fields = model.model_fields
         assert "activity_level" in fields and "default_level" not in fields, model.__name__
+
+
+def test_a_settings_file_reads_an_integral_float_but_refuses_a_fractional_one_by_key(tmp_path):
+    """The file is read leniently (30.0 is 30); the API body stays strict."""
+    path = tmp_path / "settings.json"
+    full: dict[str, typing.Any] = {k: 30 for k in RuntimeSettingsBody.model_fields}
+    full["activity_level"] = "actions"
+    path.write_text(json.dumps({**full, "activity_max_kept": 30.0}), encoding="utf-8")
+    assert config.runtime_file_values(path)["activity_max_kept"] == 30
+    path.write_text(json.dumps({**full, "activity_max_kept": 30.5}), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"not valid runtime settings \(activity_max_kept\)"):
+        config.runtime_file_values(path)

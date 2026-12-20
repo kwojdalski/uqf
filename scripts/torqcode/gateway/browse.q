@@ -92,7 +92,50 @@ browse_window:{[fc;fo;fv;span;now]
     / but an exclusive `lt is the next midnight; `gt starts after the day
     e:$[count hi; min raze {[at;fo;fc;i] b:$[fo[i] in `in`within; max at i; min at i]; b+$[(`date=fc i) and not `lt=fo i; 1D; 0D]}[at;fo;fc] each hi; now];
     s:$[count lo; max raze {[at;fo;fc;i] b:$[fo[i] in `in`within; min at i; max at i]; b+$[(`date=fc i) and `gt=fo i; 1D; 0D]}[at;fo;fc] each lo; e-span];
-    (s;e)}
+    / a lower bound past `now` (or past the upper one) is an empty window, not one that ends before it starts: TorQ refuses that
+    (s;e|s)}
+
+/ Private: a string with a byte that is not UTF-8, which makes kola abort the whole
+/ process (polars-arrow panics: no catching it), with each such byte as U+FFFD, as a symbol
+/ is read. Valid UTF-8 is kept as it is.
+/ @param x a string
+/ @return the string, every ill-formed sequence one U+FFFD
+browse_utf8:{[x]
+    if[not any 127<"i"$x; :x];
+    b:"i"$x; n:count b; i:0; o:"";
+    while[i<n;
+        c:b i;
+        m:$[c<128;1;c<194;0;c<224;2;c<240;3;c<245;4;0];
+        ok:(m>0) and (i+m)<=n;
+        if[ok and m>1;
+            t:b i+1+til m-1;
+            ok:all t within 128 191;
+            if[ok;$[c=224;ok:160<=t 0;c=237;ok:160>t 0;c=240;ok:144<=t 0;c=244;ok:144>t 0;::]]];
+        $[ok;[o,:x i+til m;i+:m];[o,:"\357\277\275";i+:1]]];
+    o}
+
+/ Private: a time, second or minute column, which kola reads as a Time within one day:
+/ 25:00, -00:00:01 and every infinity would be clamped, so a column holding one goes as
+/ timespans, with the infinities set by hand (PeachQ's `timespan$0Wu overflows).
+browse_span:{[x]
+    w:0Wi; j:"i"$x; n:"n"$x;
+    n[where j=w]:0Wn;
+    n[where j=neg w]:-0Wn;
+    $[any (not null n) and (n<0) or n>=1D; n; x]}
+
+/ Private: a general list as kola reads it. A string is made valid UTF-8, a list in it the
+/ same, and a list whose first item is a symbol vector but not every item is one - which kola
+/ reads as a list of symbol lists, decoding the items after it as symbols and aborting the
+/ process past the end of the buffer - goes as strings, a symbol atom too: what it cannot
+/ decode it then refuses with an error. At any depth, so a column's cell and a list in a list
+/ are held to it as the column is.
+/ @param x a general list
+/ @return the list with each item so carried
+browse_list:{[x]
+    x:{$[0h=type x; browse_list x; 10h=type x; browse_utf8 x; x]} each x;
+    $[(11h=type first x) and not all 11h=type each x;
+        {$[11h=type x; string each x; -11h=type x; string x; x]} each x;
+        x]}
 
 / Private: an integral column with an infinity in it, as floats. kola turns
 / 0W and -0W into null on the way to Python, where they would reach the
@@ -103,6 +146,9 @@ browse_window:{[fc;fo;fv;span;now]
 / longs and floats (#3519): kola cannot decode a general list as a table column
 / ("Not supported nested list"), so the read is refused with the reason instead.
 browse_infinity:{[x]
+    if[(abs type x) in 17 18 19h; :browse_span x];
+    if[10h=type x; :?[127<"i"$x;"?";x]];
+    if[0h=type x; :browse_list x];
     if[not (k:abs type x) in 5 6 7h; :x];
     w:("hij"!(0Wh;0Wi;0W)) .Q.t k;
     if[not any w=abs x; :x];

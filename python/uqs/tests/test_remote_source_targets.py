@@ -157,6 +157,24 @@ def test_the_shell_puts_the_interpreter_and_source_first(server):
     assert "uat uat" in done.stdout and "py it's/python3" in done.stdout
 
 
+def test_the_shell_hint_prints_the_interpreter_name_literally(server):
+    """The hint sits inside the echo's double quotes: a backtick or $(...) in
+    the interpreter's file name was run by the remote shell."""
+    name = "py`touch PWNED`$(touch PWNED2)"
+    python = server / "opt dir" / name
+    python.write_text(FAKE_PYTHON)
+    python.chmod(0o755)
+    r = control.Remote(
+        "uat", "h", str(server / "srv"), launch_mode=launch.SOURCE,
+        launch_python=str(python), launch_env_file=str(server / "uat runtime.env"),
+    )  # fmt: skip
+    script = control.shell_command(r).replace('exec "${SHELL:-bash}" -i', "true")
+    done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    assert f"run {name} -m uqs" in done.stdout
+    assert not list(server.rglob("PWNED*"))
+
+
 @pytest.mark.parametrize(
     ("settings", "says"),
     [
