@@ -771,3 +771,32 @@ def test_a_request_refused_on_its_own_dials_no_target(
     resp = getattr(c, method)(path, headers={HEADER: "prod-a"}, **kw)
     assert resp.status_code == status, resp.text
     assert not targets.opened
+
+
+def test_a_registry_that_cannot_be_read_keeps_the_held_connection(declared, targets, local_gw):
+    """A registry caught mid-edit (a TOML typo) says nothing about the target: the
+    healthy held tunnel is kept, not torn down until the file is fixed."""
+    c = _client(_app(targets, local_gw))
+    assert _query(c, "prod-a").status_code == 200
+    declared.write_text(DECLARATION + "\n[targets.broken\n")
+    resp = _query(c, "prod-a")
+    assert resp.status_code == 200, resp.text
+    assert len(targets.opened) == 1 and not targets.opened[0].closed
+
+
+def test_a_re_point_during_the_open_is_caught_on_the_next_request(declared, targets, local_gw):
+    """The entry is read before the ssh opens: a re-point while it opens leaves the
+    tunnel stamped with the old entry, so the next request replaces it."""
+    opener = targets.opener
+
+    def re_pointing(settings, name):
+        conn = opener(settings, name)
+        if len(targets.opened) == 1:
+            declared.write_text(DECLARATION.replace("deploy@prod-a", "deploy@prod-a-new"))
+        return conn
+
+    targets.opener = re_pointing
+    c = _client(_app(targets, local_gw))
+    assert _query(c, "prod-a").status_code == 200
+    assert _query(c, "prod-a").status_code == 200
+    assert len(targets.opened) == 2 and targets.opened[0].closed

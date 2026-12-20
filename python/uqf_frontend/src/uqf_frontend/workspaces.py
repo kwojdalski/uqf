@@ -74,6 +74,8 @@ TARGET_HEADER = "x-uqf-target"
 LOCAL = "local"
 #: A target name as the header may carry it: uqs's registry names, no more.
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+#: The registry could not be read: a held connection is kept, not replaced.
+_UNREADABLE = object()
 #: Seconds an unused target connection is kept open before it is closed.
 IDLE_SECONDS = 600
 #: Seconds between the reaper thread's sweeps for idle connections.
@@ -314,8 +316,10 @@ class Workspaces:
             if held is not None and not held.connection.alive():
                 self._discard(name)
                 held = None
-            if held is not None and self._declared(name) != held.declared:
-                # removed from the registry or re-pointed: never served from the old tunnel
+            declared = self._declared(name)
+            if held is not None and declared is not _UNREADABLE and declared != held.declared:
+                # removed from the registry or re-pointed: never served from the old tunnel.
+                # A registry that cannot be read now (mid-edit) changes nothing.
                 with self._lock:
                     self._open.pop(name, None)
                 if held.users:
@@ -326,7 +330,8 @@ class Workspaces:
             if held is None:
                 connection = self._opener(self._settings, name)
                 held = _Open(connection, self._scope_for(name, connection), self._clock())
-                held.declared = self._declared(name)
+                # read before the open: a re-point during the ssh open is caught next time
+                held.declared = declared
                 with self._lock:
                     self._open[name] = held
             held.used = self._clock()
@@ -379,11 +384,14 @@ class Workspaces:
         )
 
     def _declared(self, name: str) -> Any:
-        """The registry's entry for `name` now, or None once it declares none."""
+        """The registry's entry for `name` now: None once it declares none, and
+        _UNREADABLE while the registry (or the entry) cannot be read."""
         try:
             return remote_files.target(self._settings, name)
-        except FrontendError:
+        except remote_files.TargetNotFound:
             return None
+        except FrontendError:
+            return _UNREADABLE
 
     def _discard(self, name: str) -> None:
         with self._lock:
