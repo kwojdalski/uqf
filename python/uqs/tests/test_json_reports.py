@@ -450,6 +450,7 @@ def _json_result(ask, expr: str):
         ("2026.01.01", "2026-01-01"),
         ("1709.01.01", "1709-01-01"),  # kola reads a date atom before ~1848 a day early
         ("0001.01.01", "0001-01-01"),
+        ("9999.12.31", "9999-12-31"),
     ],
 )
 def test_s5_s6_s11_s13_s14_s17_a_q_atom_keeps_its_null_infinity_and_nanoseconds(

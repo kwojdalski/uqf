@@ -129,12 +129,12 @@ def _carry(lite: bool) -> str:
         " d:5 6 7 12 14 16 17 18 19h!(0Wh;0Wi;0W;0W;0Wi;0W;0Wi;0Wi;0Wi);"
         " if[not k in key d; :x]; w:d k;"
         # an atom: kola reads its null and infinity as the integer or date they are stored as; a
-        # date as its text, since kola reads one before about 1848 a day early and one past 9999
-        # wrongly; a time, second or minute only if it is outside a day, as its nanoseconds, as a
-        # column does
+        # date of years 1-9999 as its text, since kola reads one before about 1848 a day early
+        # (q cannot spell one outside them); a time, second or minute only if it is outside a
+        # day, as its nanoseconds, as a column does
         ' if[0>t; j:"j"$x; :$[null x;0n;w=abs j;$[j>0;0w;-0w];12h=k;'
         '(ssr[string `date$x;".";"-"]),"T",(2_string `timespan$j mod 86400000000000),"+00:00";'
-        '14h=k;ssr[string x;".";"-"];16h=k;j;'
+        '14h=k;$[x within 0001.01.01 9999.12.31;ssr[string x;".";"-"];x];16h=k;j;'
         'k in 17 18 19h;$[(("n"$x)<0)|("n"$x)>=1D;"j"$"n"$x;x];x]];'
         # a time, second or minute column kola reads as a Time within one day: 0W, 25:00 and
         # -00:00:01 would all be clamped, so such a column goes as timespans
