@@ -978,6 +978,19 @@ class ActivityStore:
         )
         return changed == 1
 
+    def summarized(self, action: str, push_id: str) -> bool:
+        """Whether an `action` row for push `push_id` already carries its summary."""
+        with self._lock:
+            return (
+                self._db.execute(
+                    "SELECT 1 FROM activity WHERE action = ? "
+                    "AND json_extract(detail, '$.push_id') = ? "
+                    "AND json_extract(detail, '$.file_count') IS NOT NULL LIMIT 1",
+                    (action, push_id),
+                ).fetchone()
+                is not None
+            )
+
     def _settle_abandoned(self) -> None:
         """A server row left `pending` by a previous run never learned its
         outcome: the API stopped mid-action. One API process per file - but

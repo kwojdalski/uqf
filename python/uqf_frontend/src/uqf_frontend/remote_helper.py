@@ -1404,7 +1404,8 @@ def push_close(request):
             manifest = _read_manifest(pfd)
             recorded = {e["path"] for e in manifest["files"]}
             reported = [r for r in reported if r["path"] not in recorded]
-            if manifest.get("closed"):
+            repeated = bool(manifest.get("closed"))
+            if repeated:
                 # A retry whose first answer was lost gets the same manifest back.
                 if reported != manifest.get("reported"):
                     raise Refusal("exists", f"push {push_id} is closed already")
@@ -1414,7 +1415,7 @@ def push_close(request):
                 _write_manifest(pfd, manifest)
     finally:
         os.close(pfd)
-    return {"protocol": PROTOCOL, "ok": True, "manifest": manifest}
+    return {"protocol": PROTOCOL, "ok": True, "manifest": manifest, "repeated": repeated}
 
 
 def summarise(manifest):

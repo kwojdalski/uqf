@@ -533,3 +533,19 @@ def test_a_delete_or_open_that_certainly_changed_nothing_is_not_audited_unknown(
     rows = _by_action(c)
     for action in ("config.push.open", "files.delete"):
         assert sorted(r["outcome"] for r in rows[action]) == ["failed", "refused"], action
+
+
+def test_a_close_repeated_after_its_summary_was_recorded_records_it_once(served, tmp_path):
+    """A double click closed the push twice, both answered: the idempotent
+    close wrote a second `config.push` succeeded summary (review of
+    frontend2 #7). The repeat is `accepted`, with no summary."""
+    c = _client(Loopback(), tmp_path)
+    push = _open(c, files=1)
+    assert _upload(c, push, "shared/config/x", b"x").status_code == 200
+    close = f"/services/box/config/pushes/{push}/close"
+    assert c.post(close, json={"reported": []}).status_code == 200
+    assert c.post(close, json={"reported": []}).status_code == 200
+    rows = sorted(_by_action(c)["config.push"], key=lambda r: r["outcome"])
+    assert [r["outcome"] for r in rows] == ["accepted", "succeeded"]
+    assert rows[0]["items"] == [] and "file_count" not in rows[0]["detail"]
+    assert rows[1]["detail"]["file_count"] == 1

@@ -145,6 +145,12 @@ def install(
             timeout=settings.lifecycle_timeout, runner=request.app.state.remote_runner,
         )  # fmt: skip
         manifest = answer["manifest"]
+        history: activity.ActivityStore = request.app.state.activity
+        if answer.get("repeated") and history.summarized("config.push", push_id):
+            # a repeat (a double click): `accepted`, changing nothing - the summary is
+            # the first close's, recorded once
+            audit.settle("accepted")
+            return _push_response(target, answer["dest"], manifest)
         outcomes = [_file_outcome(entry) for entry in manifest["files"]]
         for entry, outcome in zip(manifest["files"], outcomes, strict=True):
             audit.item(entry["path"], outcome)
