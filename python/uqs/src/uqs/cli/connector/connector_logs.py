@@ -114,7 +114,7 @@ def logs(
         except KeyboardInterrupt:
             pass
         return
-    with path.open(errors="replace") as handle:
+    with path.open(errors="replace", newline="\n") as handle:  # a "\r" does not end a line
         tail = list(deque(handle, maxlen=max(lines, 0)))
     if as_json:
         emit({"name": name, "log": str(path), "lines": [line_record(line) for line in tail]})

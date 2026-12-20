@@ -75,7 +75,7 @@ NOT_DICTS: dict[tuple[str, str], str] = {
 }
 
 #: A registry's declaration: `name:(`symbol$())!()`, bare or fully qualified.
-DECLARED = re.compile(r"^\s*(?P<name>[.\w]+)\s*:\s*\(`symbol\$\(\)\)!\(\)")
+DECLARED = re.compile(r"^\s*(?P<name>[.\w]+)\s*::?\s*\((?:`symbol\$\(\)|`\$\(\)|0#`)\)!\(\)")
 
 
 #: `\d .ns` - the namespace a bare declaration below it lives in.
@@ -108,7 +108,7 @@ _KEY = r"\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\]"
 
 #: The key of a joined entry: `enlist[k]`, or the parenthesised `(enlist k)` - which may
 #: hold one level of parentheses, `(enlist f x)`, `(enlist (k))` - spelt as often (GATES3-17).
-_JOIN_KEY = rf"(?:enlist\s*{_KEY}|\(\s*enlist\b(?:[^()]|\([^()]*\))*\))"
+_JOIN_KEY = rf"(?:enlist\s*{_KEY}|\(\s*enlist\b(?:[^()]|\([^()]*\))*\)|\(\s*1\s*#[^()]*\))"
 
 
 def _writes(name: str, qualified: str | None = None) -> dict[str, re.Pattern[str]]:
@@ -125,15 +125,17 @@ def _writes(name: str, qualified: str | None = None) -> dict[str, re.Pattern[str
         # name[k]:v, and name[k]::v - the same amend of the global from inside a function
         "indexed": re.compile(rf"{ref}\s*{_KEY}\s*::?(?!:)\s*(?P<rhs>.*)"),
         # @[`.ns.name;k;:;v]
-        "amended": re.compile(rf"@\[\s*{sym}\s*;[^;]*;\s*:\s*;\s*(?P<rhs>.*)"),
+        "amended": re.compile(rf"@\[\s*(?:{sym}|{ref})\s*;[^;]*;\s*:\s*;\s*(?P<rhs>.*)"),
         # .[`.ns.name;enlist k;:;v] - a one-key path (a `;` in it reaches inside an entry)
-        "index-amended": re.compile(rf"(?<![\w.])\.\[\s*{sym}\s*;[^;]*;\s*:\s*;\s*(?P<rhs>.*)"),
+        "index-amended": re.compile(
+            rf"(?<![\w.])\.\[\s*(?:{sym}|{ref})\s*;[^;]*;\s*:\s*;\s*(?P<rhs>.*)"
+        ),
         # name,enlist[k]!v or name,(enlist k)!v  - a join, as `set` or `::` writes it
         "joined": re.compile(rf"{ref}\s*,\s*{_JOIN_KEY}\s*!\s*(?P<rhs>.*)"),
         # name,:v  - append in place
         "appended": re.compile(rf"{ref}\s*,:\s*(?P<rhs>.*)"),
         # `.ns.name upsert v
-        "upserted": re.compile(rf"{sym}\s+upsert\s+(?P<rhs>.*)"),
+        "upserted": re.compile(rf"(?:{sym}\s+upsert\s+|upsert\s*\[\s*{sym}\s*;\s*)(?P<rhs>.*)"),
     }
 
 
@@ -194,7 +196,7 @@ def _file_problems(
 def _write_problem(rel: str, no: int, name: str, form: str, rhs: str) -> list[str]:
     out: list[str] = []
     if form in _ONE_VALUE:
-        if not rhs.startswith("enlist"):
+        if not re.match(r"enlist\b|\(\s*enlist\b", rhs):
             out.append(
                 f"{rel}:{no}: {name} gets a bare value from an {form} write - store "
                 f"it enlisted ({name}[k]:enlist v), or a dictionary value "

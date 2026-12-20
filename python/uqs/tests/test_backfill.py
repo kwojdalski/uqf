@@ -632,6 +632,8 @@ def test_remove_checkpoint_reports_what_it_did(status, terminal):
     assert not (status / f"{WORKER}.lock").exists(), "the lock the clear took is released"
     again = PlainRunner().invoke(cli.app, ["job", "checkpoint", "remove", WORKER, "--yes"])
     assert f"{WORKER} has no checkpoint - nothing to clear" in again.output
+    dry = PlainRunner().invoke(cli.app, ["job", "checkpoint", "remove", WORKER, "--dry-run"])
+    assert "and there is nothing to do." in " ".join(dry.output.split()), dry.output
 
 
 def test_remove_checkpoint_json_without_yes_is_refused(status, monkeypatch, terminal):

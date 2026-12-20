@@ -19,7 +19,7 @@ from rich.table import Table
 
 from uqs.cells import cells
 from uqs.cli.common import completion, safety
-from uqs.cli.common.json_out import JSON_HELP, emit, records
+from uqs.cli.common.json_out import JSON_HELP, Verbatim, emit, records
 from uqs.cli.common.shared import (
     JOB_AUTHORING_PANEL,
     BasePortOpt,
@@ -37,8 +37,9 @@ from uqs.cli.common.sorting import _sorted_items
 from uqs.cli.config.config import config_app
 from uqs.cli.config.runtime_diff import runtime_app
 from uqs.cli.connector.attachment import attachment_app
-from uqs.cli.target.target import target_app
+from uqs.cli.target.target import _declared_root, target_app
 from uqs.deploy import targets
+from uqs.deploy.config import DeployError
 from uqs.model import profiles
 from uqs.paths import UqsError
 from uqs.stack import housekeeping, listing, start_lines
@@ -84,6 +85,11 @@ def _print(
     and exported as asked. `columns`: `rows()`'s declared columns, so an unknown
     --sort is refused on an empty listing too (#3246)."""
     try:
+        if kind == "targets":
+            try:
+                _declared_root()
+            except DeployError as exc:
+                raise UqsError(str(exc)) from None
         items = rows() if rows else listing.list_items(_paths(), kind, base_port=base_port)
     except UqsError as exc:
         _die(exc)
@@ -98,7 +104,13 @@ def _print(
     shown = [cells(item) for item in items]  # what a table cell and an export hold
     if as_json:
         _export(shown, export)  # first: a failed export is then the only document
-        emit({JSON_KEY.get(kind, kind): records(items)})
+        # a target's labels are the operator's own keys: as written, not the contract's;
+        # None holds their place in the column order until they are put back
+        own = [i.get("labels") for i in items] if kind == "targets" else []
+        docs = records([{**i, "labels": None} for i in items] if own else items)
+        if own:
+            docs = [{**d, "labels": Verbatim(v)} for d, v in zip(docs, own, strict=True)]
+        emit({JSON_KEY.get(kind, kind): docs})
         return
     if not items:  # a table with no columns prints a blank line, which says nothing
         console.print(f"no {kind}", markup=False)

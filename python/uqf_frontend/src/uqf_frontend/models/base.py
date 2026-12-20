@@ -70,3 +70,24 @@ class ConfirmedRequest(BaseModel):
 #: A target's deployment root, named as uqs names it (#2107): `Config.dest`,
 #: which uqs normalises as this is, without a trailing `/`.
 DEST = "the target's deployment root: its registry `dest`, without a trailing /"
+
+
+class ErrorLocation(BaseModel):
+    """One failed field of a 422, as app._handle_invalid reports it."""
+
+    loc: list[str | int]
+    msg: str
+    type: str | None = None
+
+
+class ErrorResponse(BaseModel):
+    """Every refusal this API answers (#2106), whatever its status - not
+    FastAPI's HTTPValidationError, which no route serves. `error` is the
+    refusal's type, `detail` one readable line."""
+
+    error: str
+    detail: str
+    transient: bool
+    errors: list[ErrorLocation] | None = Field(
+        default=None, description="a 422 only: each field that failed"
+    )

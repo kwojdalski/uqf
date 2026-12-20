@@ -1133,6 +1133,14 @@
     r:.qf.mkt.stream_update[.qf.mkt.stream_init[`signed_trade_flow;::];(enlist `tape)!enlist tape;::];
     .qunit.assertEquals[cols r`trades;`row`sym`time`signed_flow`cum_flow;"the same columns whether or not the batch had trades"]};
 
+.qt.qf.mkt.microstructure.test_best_across_venues_ignores_a_non_positive_side_like_a_null_one:{[t]
+    tg:([] sym:enlist `BTC; time:enlist 2026.09.17D10:00:01);
+    tob:([] time:2#2026.09.17D10:00:00; sym:2#`BTC; venue:`a`b; bid:62000 -1f; ask:62010 0f);
+    r:.qf.mkt.best_across_venues[tob;tg;0Nn];
+    .qunit.assertEquals[(first r`bid;first r`ask);62000 62010f;"a 0 ask and a -1 bid on the other venue are no price"];
+    e:.qf.mkt.best_across_venues[([] time:enlist 2026.09.17D10:00:00; sym:enlist `BTC; venue:enlist `a; bid:enlist -1f; ask:enlist 0f);tg;0Nn];
+    .qunit.assertTrue[(null first e`bid) and (null first e`ask) and null first e`mid;"a lone empty book prices nothing"]};
+
 / --- r3b: int ladders and keyed inputs -----------------------------------
 
 .qt.qf.mkt.microstructure.test_book_slope_sums_an_int_ladder_without_overflow:{[t]

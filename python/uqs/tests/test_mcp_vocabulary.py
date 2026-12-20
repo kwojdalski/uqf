@@ -88,6 +88,11 @@ def test_every_cli_command_is_a_tool_or_excluded_with_its_reason():
     assert all(why.strip() for why in mcp.EXCLUDED.values())
 
 
+def test_the_terminal_editor_is_no_tool():
+    """`target edit` runs $EDITOR and waits: under a tool vi draws into the result."""
+    assert "target edit" in mcp.EXCLUDED and "uqs_target_edit" not in mcp.MIRRORS
+
+
 def test_every_parameter_is_its_cli_commands_spelling_and_type():
     stray, wrong, missing = set(), set(), set()
     for name, t in TOOLS.items():

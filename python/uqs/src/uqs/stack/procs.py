@@ -99,12 +99,9 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 _ROW_IDS_ETL = "plant_registry.q plant_tables.q core/mapped_books.q core/mapped_pointers.q"
 ROW_IDS_LOAD = (*(f"${{UQF_ROOT}}/src/etl/{f}" for f in _ROW_IDS_ETL.split()),)
 ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
-FENCE_LOAD = (
-    # the log first: lock_wait reports a wait through it, and says nothing where it is not loaded
-    "${UQF_ROOT}/src/etl/core/log.q",
-    *(f"${{UQF_ROOT}}/{m}" for m in LOCK_MODULES),
-    "${UQF_SCRIPTS}/processes/uqs_hdb_fence.q",
-)
+# the log first: lock_wait reports a wait through it, and says nothing where it is not loaded
+FENCE_LOAD = ("${UQF_ROOT}/src/etl/core/log.q", *(f"${{UQF_ROOT}}/{m}" for m in LOCK_MODULES))
+FENCE_LOAD += ("${UQF_SCRIPTS}/processes/uqs_hdb_fence.q",)
 _ROAD = ("log", "qsql_text", "query_log")  # the query road the mapped readers log through
 VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "gateway1": (

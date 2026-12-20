@@ -335,3 +335,14 @@ def test_a_row_value_with_a_newline_cannot_split_the_text_export():
     )
     events = [line for line in text.split("\n") if line and not line.startswith("# ")]
     assert len(events) == 1 and '"rdb1\\n"' in events[0], text
+
+
+def test_an_events_detail_keys_are_the_recorders_not_the_contracts(monkeypatch, tmp_path):
+    """`worker` came out as `job`: the API and the jsonl export say `worker`."""
+    import uqs.cli.fleet.activity as activity_cli
+
+    event = {"action": "backfill.start", "time": "2026-11-03T10:00:00Z",
+             "detail": {"worker": "demo_deals_backfill", "ok": "yes"}}  # fmt: skip
+    monkeypatch.setattr(activity_cli, "_read", lambda db, q, most: (tmp_path, [event], []))
+    doc = json.loads(_run("activity", "list", "--json"))
+    assert doc["events"][0]["detail"] == {"worker": "demo_deals_backfill", "ok": "yes"}

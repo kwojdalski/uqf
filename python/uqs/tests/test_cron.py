@@ -340,6 +340,10 @@ def test_cli_install_dry_run_then_install_then_nothing(fake_crontab, cron_dir):
     )
     again = runner.invoke(cli.app, ["cron", "install", "--json"])
     assert json.loads(again.output)["changed"] is False
+    empty = runner.invoke(cli.app, ["cron", "install", "--dry-run"])
+    assert "dry run: nothing was changed, and there is nothing to do." in " ".join(
+        empty.output.split()
+    )
 
 
 def test_the_test_suite_never_reaches_the_real_crontab():

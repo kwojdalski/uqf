@@ -92,8 +92,12 @@ GATHER_CALLER = "src/etl/core/variant_run.q"
 
 _MARKET = re.compile(r"\bmarket_data\b")
 # `.qetl.mapped.name` and the same call by namespace indexing, `.qetl.mapped[`name]`
-_MAPPED_CALL = re.compile(r"(?<![\w.])\.qetl\.mapped(?:\.|\[\s*`)([\w.]+)")
-_DEPTH_AT = re.compile(r"\.qetl\.mapped(?:\.|\[\s*`)depth_at\b")
+# and by application, `.qetl.mapped@`name` / `.qetl.mapped `name` (GATEMUT G13)
+_MAPPED_CALL = re.compile(r"(?<![\w.])\.qetl\.mapped(?:\.|\[\s*`|\s*@\s*`|\s+`)([\w.]+)")
+_DEPTH_AT = re.compile(r"\.qetl\.mapped(?:\.|\[\s*`|\s*@\s*`|\s+`)depth_at\b")
+#: Another namespace's market reader (`local_store` holds `market_data`'s partitions mapped):
+#: a variant calling it reads the market per variant without naming it (GATEMUT G14).
+_MARKET_READER = re.compile(r"(?<![\w.])\.qetl\.source\.local_(?:store|parts)\b")
 _GATHER = re.compile(r"^\.qetl\.mapped\.gather:", re.M)
 
 
@@ -116,7 +120,7 @@ def problems(root: Path) -> list[str]:
     found: list[str] = []
     files = list(NO_MARKET)
     for d in DECLARATIONS:
-        files += sorted(str(p.relative_to(root)) for p in (root / d).glob("*.q"))
+        files += sorted(str(p.relative_to(root)) for p in (root / d).rglob("*.q"))
     for rel in files:
         f = root / rel
         if not f.is_file():
@@ -130,6 +134,11 @@ def problems(root: Path) -> list[str]:
                     "slice and never reads the market itself (the gather is the one reader)"
                 )
                 break
+        for m in sorted(set(_MARKET_READER.findall(text))):
+            found.append(
+                f"{rel}: calls {m} - it maps the market's partitions; a variant reads only "
+                "the gathered slice"
+            )
         allowed = SLICE_HELPERS | ({"gather"} if rel == GATHER_CALLER else set())
         for name in sorted({m.rstrip(".") for m in _MAPPED_CALL.findall(text)} - allowed):
             found.append(

@@ -109,10 +109,11 @@ PATH = (
 #: the markout core (its job, layouts, rates and routes) were not, and a depth read written in
 #: one of them was never judged (GATES3-6).
 MARKOUT_GLOBS = (
-    "src/etl/transforms/*markout*.q",
-    "src/etl/sources/*markout*.q",
-    "src/etl/workers/*markout*.q",
-    "src/etl/streaming/*markout*.q",
+    "src/etl/transforms/**/*markout*.q",
+    "src/etl/sources/**/*markout*.q",
+    "src/etl/workers/**/*markout*.q",
+    "src/etl/streaming/**/*markout*.q",
+    "src/etl/reactions/**/*markout*.q",
 )
 
 #: The sidecar files that read crypto_book for a markout: judged by the date-only select rule on
@@ -137,11 +138,15 @@ _TOKEN = re.compile(r"\b(" + "|".join(FORBIDDEN) + r")\b")
 #: `from T` / ``from `T`` / `from `.x.T`; a functional ``?[`T;...`` or ``?[T;...`` (the table by
 #: value, which copies no less); T held in a variable (a select through it names no table the
 #: gate can see); and the copying row indexer.
+#: How a functional select opens: `?[`, the parenthesised verb `(?)[`, the applied verb `.[?;(`.
+_HEAD = r"(?:[?!]\[|\(\s*[?!]\s*\)\s*\[|\.\s*\[\s*[?!]\s*;\s*\()\s*"
+
+
 def _patterns(table: str) -> tuple[re.Pattern[str], ...]:
     t = r"`?(?:\.?\w+\.)*" + table + r"\b(?![\w.])"
     return (
-        re.compile(r"\bfrom\s+\(*\s*" + t),
-        re.compile(r"[?!]\[\s*" + t),
+        re.compile(r"\bfrom\s+\(*\s*(?:(?:value|get)\s+)?" + t),
+        re.compile(_HEAD + t),
         re.compile(r"\w+\s*:\s*(?:(?:value|get)\s+)?" + t + r"\s*(?:[;}\n)]|$)"),
         re.compile(r"\.Q\.ind\s*\[\s*`?(?:\.?\w+\.)*" + table + r"\b"),
     )
@@ -226,7 +231,7 @@ def _lone_date_constraint(call: str, table: str = "market_data") -> bool:
     """Is the where argument of the functional select of `table` that starts `call` exactly
     ``enlist (=;`date;<value>)``? The second argument is cut at its top-level `;`, so a
     list of constraints, an `in` or a `within` is not it."""
-    m = re.match(r"[?!]\[\s*`?(?:\.?\w+\.)*" + table + r"\s*;", call)
+    m = re.match(_HEAD + r"`?(?:\.?\w+\.)*" + table + r"\s*;", call)
     if m is None:
         return False
     depth, arg = 0, []
@@ -339,8 +344,10 @@ def _selects(rel: str, text: str, table: str) -> list[str]:
 _WINDOW_READ = re.compile(r"\blocal_read\b")
 # a name assigned a raze anywhere in a line, and an as-of join (aj, aj0, ajf, ajf0) whose last
 # argument is a bare name or a raze itself (D9)
-_RAZED = re.compile(r"\b(\w+)\s*:\s*raze\b")
-_AJ = re.compile(r"\baj(?:f?0?)\s*\[[^\]]*;\s*(?:(\w+)\s*\]|(raze)\b)")
+_RAZED = re.compile(r"\b(\w+)\s*:\s*\(?\s*(?:raze\b|,/)")
+_LAST = r"\s*(?:(\w+)\s*[\]\)]|(raze\b|,/|\(\s*raze\b))"
+_AJ = re.compile(r"\baj(?:f?0?)\s*\[[^\]]*;" + _LAST)
+_AJ_DOT = re.compile(r"\baj(?:f?0?)\s*\.\s*\([^;]*;[^;]*;" + _LAST)
 _REMEDY = (
     "run the .qetl.mapped search where the partitions are mapped: through "
     ".qetl.source.hdb_call locally, or on the HDB over IPC"
@@ -359,7 +366,7 @@ def _whole_window(rel: str, text: str) -> list[str]:
                 f"{rel}:{n}: local_read is a whole-window read: every row of the window is "
                 f"decoded into the heap - {_REMEDY}"
             )
-        for m in _AJ.finditer(line):
+        for m in [*_AJ.finditer(line), *_AJ_DOT.finditer(line)]:
             if m.group(2) or m.group(1) in razed:
                 found.append(
                     f"{rel}:{n}: aj over `{m.group(1) or 'raze ...'}`, built by raze across "

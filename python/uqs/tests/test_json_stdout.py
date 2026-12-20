@@ -148,7 +148,7 @@ CASES: dict[str, tuple[list[str], str]] = {
     ),
     "job attachment contract list": (
         ["job", "attachment", "contract", "list", "--attachment", "nosuch"],
-        "[]",
+        "no attachment 'nosuch'",
     ),
     "job attachment show": (["job", "attachment", "show", "nosuch"], "no attachment 'nosuch'"),
     "job attachment remove": (["job", "attachment", "remove", "nosuch"], "no attachment 'nosuch'"),

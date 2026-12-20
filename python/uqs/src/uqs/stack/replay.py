@@ -48,7 +48,7 @@ from pathlib import Path
 
 from uqs import remedy
 from uqs.logger import get_logger
-from uqs.paths import UqsError, UqsPaths
+from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.stack import hdb_alter, replay_hold, runtime
 from uqs.stack.alive import _command_lines
 from uqs.stack.replay_fence import Env, replayable_days, require_handed_over
@@ -241,7 +241,7 @@ def plan(
     )
 
     if log_dir is not None and date is not None:
-        raise UqsError(
+        raise UqsUsageError(
             "--date picks a day out of a plant's log directory, so it cannot be used with "
             "--tplogdir"
         )

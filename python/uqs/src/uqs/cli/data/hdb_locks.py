@@ -13,7 +13,14 @@ import typer
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import Effect, marked
 from uqs.cli.common.shared import _die, console, data_app
-from uqs.cli.data.hdb_scope import ON_TARGET, AttachOpt, HdbOpt, local_hdb, resolve
+from uqs.cli.data.hdb_scope import (
+    ON_TARGET,
+    AttachOpt,
+    HdbOpt,
+    done_without_default_hdb,
+    local_hdb,
+    resolve,
+)
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import hdb_locks
 
@@ -56,6 +63,7 @@ def locks(
             why="a stale lock is judged by its holder's process on the machine it runs on",
         )
         handle = resolve(None, root, writes=False, command="data locks")
+        done_without_default_hdb(handle, hdb, as_json, "list")
         doc = hdb_locks.run(handle.paths, handle.hdb, free=break_)
     except UqsError as exc:
         _die(exc)

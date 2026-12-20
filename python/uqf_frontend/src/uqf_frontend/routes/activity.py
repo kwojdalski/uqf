@@ -176,7 +176,20 @@ def install(
             poll_seconds=ops.POLL_SECONDS["activity"],
         )
 
-    @app.get("/activity/export")
+    @app.get(
+        "/activity/export",
+        response_class=Response,
+        responses={
+            200: {
+                "description": "the history as a file; the media type follows `format`",
+                "content": {
+                    "application/x-ndjson": {"schema": {"type": "string"}},
+                    "text/csv": {"schema": {"type": "string"}},
+                    "text/plain": {"schema": {"type": "string"}},
+                },
+            }
+        },
+    )
     def export_activity(
         format: ActivityExportFormat = "text",  # noqa: A002 - the query parameter's name
         since: AwareInstant | None = None,

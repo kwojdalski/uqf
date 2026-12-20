@@ -174,7 +174,7 @@
     if[not -16h=type m; 'who,"'s max_duration must be a timespan, e.g. 0D00:15"];
     if[(not null m) and m<=0D; 'who,"'s max_duration must be positive"];
     o:$[`on_max_duration in key decl; decl`on_max_duration; `fail];
-    if[not (-11h=type o) and o in .qetl.job.bounded.deadline.outcomes;
+    if[not $[-11h=type o; o in .qetl.job.bounded.deadline.outcomes; 0b];
         'who,"'s on_max_duration must be one of ",", " sv string .qetl.job.bounded.deadline.outcomes];
     decl,`max_duration`on_max_duration!(m;o)}
 

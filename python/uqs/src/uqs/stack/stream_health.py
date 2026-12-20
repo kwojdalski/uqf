@@ -25,7 +25,9 @@ PREFIX = "stream_health_"
 
 
 def read(paths: UqsPaths) -> dict[str, dict]:
-    """Every job's latest record, by the process that wrote it."""
+    """Every job's latest record, by the process that wrote it. Of several files for one
+    process - a renamed job's stale one beside the live one - the live writer's wins, else
+    the newest beat, never the one that happens to sort last by name."""
     found: dict[str, dict] = {}
     for path in sorted(runs.status_dir(paths).glob(f"{PREFIX}*.txt")):
         try:
@@ -33,8 +35,15 @@ def read(paths: UqsPaths) -> dict[str, dict]:
         except OSError, ValueError:
             continue
         if isinstance(record, dict) and record.get("process"):
-            found[str(record["process"])] = record
+            name = str(record["process"])
+            if name not in found or _rank(record) >= _rank(found[name]):
+                found[name] = record
     return found
+
+
+def _rank(record: dict) -> tuple[bool, str]:
+    """Live writer first, then the latest `at` (q's `.z.p` text sorts as a time)."""
+    return running(record), str(record.get("at") or "")
 
 
 def running(record: dict) -> bool:
@@ -55,16 +64,26 @@ def running(record: dict) -> bool:
     return True
 
 
+def _is_pid(record: dict, pid: str) -> bool:
+    try:
+        return str(int(record.get("pid", -1))) == pid
+    except TypeError, ValueError:
+        return False
+
+
 def cell(record: dict | None, pid: str) -> str:
     """The Batches cell for a running process: `failing` with how many of its
     batches have failed, `ok`, or `-` for a process that runs no job (or
     whose record is another run's). Short, so `--columns status` still fits
     eighty columns: the note under the table says when, and why."""
-    if record is None or str(int(record.get("pid", -1))) != pid:
+    if record is None or not _is_pid(record, pid):
         return "-"
     if not record.get("failing"):
         return "ok"
-    return f"failing ({int(record['failed'])})"
+    try:
+        return f"failing ({int(record['failed'])})"
+    except KeyError, TypeError, ValueError:
+        return "failing (?)"  # a record that parses but is not the writer's shape
 
 
 def attach_batches_column(rows: list[dict[str, str]], paths: UqsPaths) -> list[dict]:

@@ -111,6 +111,11 @@ def _show_q(text: str) -> None:
         typer.echo(text, nl=not text.endswith("\n"))
 
 
+def _show_kola(value: object) -> None:
+    """Print a kola-rendered answer as sent: a string result is not Rich markup."""
+    console.print(value, markup=False, highlight=False)
+
+
 def _gateway_session(
     host: str,
     port: int,
@@ -141,7 +146,7 @@ def _gateway_session(
             port,
             user,
             passwd,
-            show=_show_q if render == stack_render.Q else console.print,
+            show=_show_q if render == stack_render.Q else _show_kola,
             fail=lambda msg: console.print(msg, markup=False, style="red"),
             servers=servers,
             render=stack_render.console_size if render == stack_render.Q else None,
@@ -349,12 +354,16 @@ def _ask(
     # directly, while a routed expression carries its own layout - the
     # gateway's deferred reply skips any wrapper (stack/gateway.expression).
     wrap_size, shown = size, expr
-    # kola makes an integral 0W null: the JSON and a CSV, which spell it, ask q
-    # to send it as a float infinity; Parquet keeps the column's type (#2874)
-    carry = as_json or (export is not None and export.suffix.lower() == ".csv")
+    # kola makes an integral 0W null and aborts the process on a month, a char vector in a
+    # dictionary or a byte that is not UTF-8: whatever reads the data, not q's picture, asks
+    # q for a form it can decode. A document or a CSV, which spell an infinity, get every
+    # column in the form that keeps it; Parquet and --render kola keep a column's type, so
+    # only what kola cannot decode is changed (#2874)
+    carry = not picture
+    lite = carry and not (as_json or (export is not None and export.suffix.lower() == ".csv"))
     if routed:
         try:
-            expr = stack_gateway.expression(expr, servers, size, carry=carry)
+            expr = stack_gateway.expression(expr, servers, size, carry=carry, lite=lite)
         except UqsError as exc:
             _die(exc)
         wrap_size = None
@@ -363,13 +372,15 @@ def _ask(
         # a .gw.syncexec typed to the gateway defers its reply: the join carries it
         expr, wrap_size = typed, None
     elif carry:
-        expr = qjson.carried(expr)
+        expr = qjson.carried(expr, lite=lite)
     try:
         result = runtime.query(expr, port, host=host, user=user, passwd=passwd, render=wrap_size)
     except Exception as exc:  # kola raises its own exception types on connect/query failure
         if via is not None:
             _die(via.failed(exc))
         _die(UqsError(f"query failed: {exc}"))
+    if carry:
+        result = qjson.uncarried(result)
     if as_json:
         _export(result, export)  # first: a result it cannot write is refused alone
         emit({"expression": shown, "result": Verbatim(result)})
