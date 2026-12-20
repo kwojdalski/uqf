@@ -752,3 +752,22 @@
     `.qtorq.sub_cands set was;
     .qunit.assertTrue[10h=type before;"before the marker no recorded shape fits it"];
     .qunit.assertEquals[cols after 1;`time`sym`venue;"after it, the widened shape does"]};
+
+/ The job's marker handler is defined at the ROOT, where -11! looks for it: this file is loaded in `\d .qtorq`, and a bare `uqf_schema set` there
+/ defined .qtorq.uqf_schema (so a job's catch-up quarantined every row after a marker). A fresh process shows the wiring, not just the function.
+.qt.qtorq.pipeline.test_a_job_defines_uqf_schema_at_the_root:{[t]
+    f:(first system"mktemp /tmp/pipe_root.XXXXXX"),".q";
+    (hsym `$f) 0: ("\\l src/init.q";"\\l src/etl/init.q";"\\l scripts/processes/torq_pipeline.q";"-1 string (`uqf_schema in key `.;`uqf_schema in key `.qtorq);";"exit 0");
+    out:@[system;"env ",.qt.support.q_interpreter[]," ",f," -q 2>&1 </dev/null";{enlist x}];
+    system"rm -f ",f," ",-2_f;
+    .qunit.assertEquals[-2#out;(enlist "1";enlist "0");"defined at the root, and not as .qtorq.uqf_schema"]};
+
+/ A job that has not been restarted after the plant took a column live is handed wider batches than it was declared with: it takes what it declared,
+/ by name (a transform refuses a column it does not know).
+.qt.qtorq.pipeline.test_a_wider_live_batch_is_cut_to_the_declared_columns_before_the_handler:{[t]
+    tbl:first .qetl.plant.names[];
+    cs:cols .qetl.plant.shape tbl;
+    wide:flip (cs,`extra_column)!(count[cs]#enlist enlist 1),enlist enlist 1;
+    `.qt.qtorq.pipeline.got set ();
+    .qtorq.sub_upd[`jobx;{[t;x] `.qt.qtorq.pipeline.got set .qt.qtorq.pipeline.got,enlist cols x};tbl;wide];
+    .qunit.assertEquals[.qt.qtorq.pipeline.got;enlist cs;"the handler sees the declared columns only"]};

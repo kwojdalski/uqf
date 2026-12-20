@@ -548,7 +548,14 @@
 .qt.support.spawn_q:{[script;port;flags;out]
     child:"QHOME=",getenv[`QHOME]," ",.qt.support.q_interpreter[]," ",script," -p ",string[port],flags,
           " < /dev/null > ",out," 2>&1 & echo $!";
-    "J"$first system child}
+    pid:"J"$first system child;
+    `.qt.support.child_port set @[.qt.support.child_port;pid;:;`long$port];
+    pid}
+
+// The listening port of each child spawn_q started, by pid: so that stopping one removes the unix-socket file PeachQ leaves at /tmp/kx.<port> when
+// a child is killed, and only that one's - a socket of anyone else's live process, or a neighbouring port, is never touched ('timeout ... no reply
+// in time' on the next process handed the port, #145).
+.qt.support.child_port:(`long$())!`long$()
 
 // Does something answer on `port` within `tries` polls, 0.2s apart?
 //
@@ -563,13 +570,13 @@
         if[not ready; [system"sleep 0.2"; n+:1]]];
     ready}
 
-// Remove the unix-socket file PeachQ leaves at /tmp/kx.<port> when a child on `port` is killed or exits without cleaning up: the next process
-// that is handed the port (or a neighbour) can then fail to listen or never hear a connect ('timeout ... no reply in time', #145).
-// Only the ports this run started are named: a socket of anyone else's live process is never touched.
-.qt.support.release_ports:{[ports] {@[system;"rm -f /tmp/kx.",string x;::]} each (),ports;}
-
 // Stop a child started by spawn_q: SIGTERM, and no error if it has gone.
-.qt.support.stop_pid:{[pid] @[{system"kill ",string x};pid;{[e] (::)}];}
+.qt.support.stop_pid:{[pid]
+    @[{system"kill ",string x};pid;{[e] (::)}];
+    if[pid in key .qt.support.child_port;
+        system"sleep 0.3";
+        @[system;"rm -f /tmp/kx.",string .qt.support.child_port pid;{[e] ::}];
+        `.qt.support.child_port set (enlist pid) _ .qt.support.child_port];}
 
 // A real TorQ process (lib/torq/torq.q) in a throwaway directory, on a free port, with the environment its loader reads set for
 // the child only. `opts` has: proctype, procname, port (from free_port), dir (a directory the caller made), load (extra files,

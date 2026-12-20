@@ -244,8 +244,8 @@ subscribe_tables:{[nm;sub_tables;replay]
     if[0=count handles; '"qtorq.subscribe_tables: no ",(string tp_type)," found to subscribe to"];
     subproc:first handles;
     .qetl.log.ch.info[`ipc;"subscribing";`job`tables`publisher`replay!(nm;sub_tables;subproc`procname;replay)];
+    .qtorq.schema.announce subproc;     / BEFORE the subscribe: TorQ's replays for minutes, and rows published meanwhile must reach this job as it will take them
     r:.sub.subscribe[sub_tables;`;0b;replay;subproc];
-    .qtorq.schema.announce subproc;
     .qetl.log.ch.dbg[`ipc;"subscribed";(enlist[`job]!enlist nm),enlist[`result]!enlist r];
     r}
 
@@ -253,7 +253,9 @@ subscribe_tables:{[nm;sub_tables;replay]
 / the processes that load it). A plant with no such function only logs the call on its side.
 / @param proc the plant's row, as .sub.subscribe takes it
 / @private
-.qtorq.schema.announce:{[proc] @[{neg[x](`.qtorq.schema.register;::)};proc`w;{[e] ::}]; ::}
+.qtorq.schema.announce:{[proc]
+    if[not (enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA; :(::)];
+    @[{neg[x](`.qtorq.schema.register;@[value;`.proc.procname;`unknown])};proc`w;{[e] ::}]; ::}
 
 / A live schema change as a job sees it: a live batch is a table that already names its columns, and a job selects what it declared by
 / name, so there is nothing to widen - but the shapes a replayed message is NAMED by (sub_cands, from the day's meta table) now include
@@ -266,12 +268,15 @@ subscribe_tables:{[nm;sub_tables;replay]
 / @private
 .qtorq.job_uqf_schema:{[t;nm;ty]
     .qetl.log.ch.info[`ipc;"the plant added columns to a table";`table`columns!(t;nm)];
+    / answer the plant on the handle it sent the notice on, so its report does not wait on this job
+    if[.z.w>0; .[{[w;t] neg[w](`.qtorq.schema.ack;t;@[value;`.proc.procname;`unknown];`ok;"")};(.z.w;t);{[e] ::}]];
     if[t in key sub_cands;
         c:last sub_cands t;
         new:nm!{$[x in "C ";();x in .Q.A;enlist (lower x)$();x$()]} each ty;
         if[not all nm in cols c; .qtorq.sub_cands[t],:enlist c,'flip new]];
     ()}
-if[not `uqf_schema in key `.; `uqf_schema set .qtorq.job_uqf_schema];
+/ the ROOT name: this file is in `\d .qtorq`, where a bare `uqf_schema set` would define .qtorq.uqf_schema, which a replay never calls
+if[not `uqf_schema in key `.; @[`.;`uqf_schema;:;.qtorq.job_uqf_schema]];
 
 / The directory the segmented tickerplant keeps one day's logs in:
 / <root>/<plant procname>_<date> (stplog.q createdld).
@@ -735,6 +740,11 @@ sub_upd:{[job;h;t;x]
         .qetl.job.stream.quarantine[job;t;.qetl.job.stream.next_position job;last r;x];
         :()];
     x:last r;
+    / a batch wider than the shape this job was declared with (the plant took a column live and this job has not been restarted): the job takes what it
+    / declared, by name - a transform refuses a column it does not know
+    if[98h=type x;
+        want:@[{cols .qetl.plant.shape x};t;`symbol$()];
+        if[(count want) and (all want in cols x) and not want~cols x; x:want#x]];
     tm:$[`time in cols x; x`time; `timestamp$()];
     if[count tm;
         s:sub_since;
@@ -762,7 +772,8 @@ sub_resubscribe:{[row]
     `.qtorq.sub_since set sub_hwm;
     .qetl.job.stream.catching_up[sub_job;1b];
     insts:row`instruments;
-    r:.[{[t;insts;proc] r:.sub.subscribe[t;$[((),`)~insts;`;insts];0b;1b;proc]; .qtorq.schema.announce proc; (1b;r)};(t;insts;3#row);{(0b;x)}];
+    .qtorq.schema.announce 3#row;
+    r:.[{[t;insts;proc] (1b;.sub.subscribe[t;$[((),`)~insts;`;insts];0b;1b;proc])};(t;insts;3#row);{(0b;x)}];
     `.qtorq.sub_since set (`symbol$())!`timestamp$();
     .qetl.job.stream.catching_up[sub_job;0b];
     if[not first r;

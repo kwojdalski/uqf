@@ -35,11 +35,14 @@
 / Plant side: the calling handle takes schema notices, and is called `nm`.
 .qtorq.schema.register:{[nm] .qtorq.schema.caps:distinct .qtorq.schema.caps,.z.w; .qtorq.schema.names[.z.w]:$[-11h=type nm;nm;`unknown]; ::}
 
-/ A subscribe that announces itself afterwards, so a process that subscribes through TorQ's .sub.subscribe (rdb, wdb, the
-/ chained plant) registers its capability on every (re)subscription, handle by handle.
-if[(`subscribe in key `.sub) and not `plain_subscribe in key `.qtorq.schema;
+/ A subscribe that announces itself FIRST, so a process that subscribes through TorQ's .sub.subscribe (rdb, wdb, the chained plant) is
+/ registered on the handle before its subscription: TorQ's subscribe registers at the plant, replays the log (it can take minutes), and only
+/ then returns, and rows published meanwhile must reach it in the shape it will have (an async register, then the sync subscribe, are read
+/ in order). Only with the switch on.
+.qtorq.schema.announcing_subscribe:{[a;b;c;d;p] .qtorq.schema.announce p; .qtorq.schema.plain_subscribe[a;b;c;d;p]}
+if[.qtorq.schema.on and (`subscribe in key `.sub) and not `plain_subscribe in key `.qtorq.schema;
     .qtorq.schema.plain_subscribe:.sub.subscribe;
-    .sub.subscribe:{[a;b;c;d;p] r:.qtorq.schema.plain_subscribe[a;b;c;d;p]; .qtorq.schema.announce p; r}];
+    .sub.subscribe:.qtorq.schema.announcing_subscribe];
 
 .qtorq.schema.proctype:@[value;`.proc.proctype;`]
 
@@ -61,6 +64,16 @@ if[(`subscribe in key `.sub) and not `plain_subscribe in key `.qtorq.schema;
 .qtorq.schema.padded:(`symbol$())!`long$()
 .qtorq.schema.changes:([] ts:`timestamp$(); table:`symbol$(); columns:(); types:(); version:`long$(); logged:`boolean$(); outcome:())
 .qtorq.schema.busy:0b
+
+/ The handles that did NOT take a change, and the columns each still holds (handle, table): a plain subscriber, or one whose notice failed. A publish
+/ sends these handles only those columns - never wrong columns - for as long as the handle lives, whatever the day does. A handle with no row here has
+/ the table as the plant has it (it subscribed after the change, or took the notice). `lastold` is the columns the latest change started from.
+.qtorq.schema.narrow:([handle:`int$(); table:`symbol$()] held:())
+.qtorq.schema.lastold:(`symbol$())!()
+
+/ Set only while the plant's own change code runs: the functions that change anything refuse a remote caller outside it.
+.qtorq.schema.inside:0b
+.qtorq.schema.gate:{[] if[(.z.w>0) and not .qtorq.schema.inside; '"qtorq.schema: this changes the plant: only through add_column, a notice, or the day roll"]}
 / The plant's own publish and upd, kept while the padding and stripping are installed (uqs_live_schema_apply.q).
 .qtorq.schema.orig:()!()
 
@@ -84,19 +97,32 @@ if[(`subscribe in key `.sub) and not `plain_subscribe in key `.qtorq.schema;
         dt:n`detail; dt[i]:count[i]#enlist detail;
         wh:n`who; wh[i]:count[i]#who;
         @[`.qtorq.schema.notices;`state;:;st]; @[`.qtorq.schema.notices;`detail;:;dt]; @[`.qtorq.schema.notices;`who;:;wh]];
-    if[state=`failed; .qtorq.schema.caps:.qtorq.schema.caps except h];
+    if[state=`failed;
+        .qtorq.schema.caps:.qtorq.schema.caps except h;
+        / it still holds the table as it was: the plant sends it that, not rows it cannot take
+        if[(t in key .qtorq.schema.lastold) and not (h;t) in key .qtorq.schema.narrow; `.qtorq.schema.narrow upsert (h;t;.qtorq.schema.lastold t)]];
     ::}
 
 / A closed handle is no longer capable: handle numbers are reused.
-if[`closesub in key `.stpps;
-    .stpps.closesub:{[f;h] .qtorq.schema.caps:.qtorq.schema.caps except h; .qtorq.schema.names:(.qtorq.schema.names) _ h; f h}[.stpps.closesub]];
+if[.qtorq.schema.on and `closesub in key `.stpps;
+    .stpps.closesub:{[f;h]
+        .qtorq.schema.caps:.qtorq.schema.caps except h;
+        .qtorq.schema.names:(.qtorq.schema.names) _ h;
+        .qtorq.schema.narrow:select from .qtorq.schema.narrow where not handle=h;
+        f h}[.stpps.closesub]];
+
+/ The logins that may change a schema from outside, from UQF_LIVE_SCHEMA_USERS (comma separated): exactly those named - never the blank login, and no implicit
+/ admin - or admin alone when nothing is named.
+/ @param txt the variable's text
+/ @return the logins, symbols
+/ @eg .qtorq.schema.allowed_from "ops,sre"  / `ops`sre
+.qtorq.schema.allowed_from:{[txt] $[count u:(distinct `$"," vs txt) except `; u; enlist `admin]}
 
 / The tables plant_tables.q gives row-number or pointer columns (always last): where this process has loaded the declarations.
 / @private
 .qtorq.schema.declared_last:{[]
-    r:@[{key .qetl.plant.row_ids};::;`symbol$()];
-    c:@[{exec distinct table from .qetl.plant.conditions};::;`symbol$()];
-    distinct r,c}
+    if[not all `row_ids`conditions in key `.qetl.plant; '"plant_tables.q is not loaded in this plant, so the tables whose row numbers must stay last are not known"];
+    distinct (key .qetl.plant.row_ids),exec distinct table from .qetl.plant.conditions}
 
 / The name of a subscriber's handle for a report.
 / @private
@@ -124,7 +150,11 @@ if[`closesub in key `.stpps;
     if[(.qtorq.schema.proctype=`segmentedtickerplant) and not mode in .qtorq.schema.tested_modes;
         :"qtorq.schema: the plant logs in mode ",(string mode)," which a live change has not been tested in - restart the stack instead"];
     if[t in .qtorq.schema.refused_tables; :"qtorq.schema: ",string[t]," is refused: changing it would stall every feed that shares it - restart the stack instead"];
-    if[t in .qtorq.schema.declared_last[]; :"qtorq.schema: ",string[t]," carries row-number or condition columns that must stay last - restart the stack instead"];
+    bm:@[value;`.stplg.batchmode;`];
+    if[not bm in `defaultbatch`immediate; :"qtorq.schema: the plant batches in mode ",(string bm)," (memorybatch publishes rows it has not logged yet) - restart the stack instead"];
+    dl:@[{(1b;.qtorq.schema.declared_last[])};::;{(0b;x)}];
+    if[not first dl; :"qtorq.schema: ",last dl," - restart the stack instead"];
+    if[t in last dl; :"qtorq.schema: ",string[t]," carries row-number or condition columns that must stay last - restart the stack instead"];
     if[99h=type value t; :"qtorq.schema: ",string[t]," is keyed (a key column cannot be added live, and TorQ's tickerplant does not hold a keyed table at all) - restart the stack instead"];
     if[count select from .stpps.subrequestfiltered where tbl=t; :"qtorq.schema: ",string[t]," has a subscriber that filters it - restart the stack instead"];
     live:cols value t;

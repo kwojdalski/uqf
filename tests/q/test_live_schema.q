@@ -30,15 +30,15 @@
         "localhost,",(string cport),",segmentedchainedtickerplant,sctp1,,1,0,,,,1,,q");
     me:first system"id -un";
     pid:.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedtickerplant;`stp1;port;dir;"-schemafile ",dir,"/schema.q";
-        `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!($[sw;enlist "1";""];me);
-        "lib/torq/code/processes/segmentedtickerplant.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q");
+        `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!($[sw;enlist "1";""];"admin");
+        "lib/torq/code/processes/segmentedtickerplant.q src/etl/plant_registry.q src/etl/plant_tables.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q");
     `.qt.qtorq.live_schema.pids set enlist pid;
     `.qt.qtorq.live_schema.ports set (`symbol$())!`long$();
-    ld:"lib/torq/code/processes/segmentedtickerplant.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q";
+    ld:"lib/torq/code/processes/segmentedtickerplant.q src/etl/plant_registry.q src/etl/plant_tables.q scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q";
     if[chain;
         .qt.support.wait_listening[port;100];
         `.qt.qtorq.live_schema.pids set .qt.qtorq.live_schema.pids,.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedchainedtickerplant;`sctp1;cport;dir;"-parentproctype segmentedtickerplant -.sctp.tpconnsleep 1";
-            `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!(enlist "1";me);ld);
+            `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!(enlist "1";"admin");ld);
         .qt.support.wait_listening[cport;100]];
     r:$[.qt.support.wait_listening[port;100];
         [h:hopen (`$":localhost:",(string port),":admin:admin";30000);
@@ -57,8 +57,6 @@
          res];
         (`threw;"the plant did not start: ",last system"tail -5 ",dir,"/stp1.out")];
     .qt.support.stop_pid each .qt.qtorq.live_schema.pids;
-    system"sleep 0.5";
-    .qt.support.release_ports (port+til 4),value .qt.qtorq.live_schema.ports;
     system"rm -rf ",dir;
     if[(`threw)~first r; 'last r];
     r}
@@ -66,7 +64,7 @@
 / A subscriber's script: subscribe to demo_events and keep rows; capable ones load the pad and register; failing ones refuse the notice.
 .qt.qtorq.live_schema.sub_script:{[dir;port;n;kind]
     root:first system"pwd";
-    lines:enlist "h:hopen `:localhost:",string port;
+    lines:("setenv[`UQF_EXPERIMENTAL_LIVE_SCHEMA;enlist\"1\"]";"h:hopen `:localhost:",string port);
     if[kind in `capable`failing`lossy`keyed; lines,:enlist "\\l ",root,"/scripts/processes/uqs_replay_pad.q"];
     lines,:("r:h(`.u.sub;`demo_events;`)";"`demo_events set r 1";"upd:{[t;x] insert[t;x]}");
     if[kind=`keyed; lines,:("`demo_events set 2!demo_events";"upd:{[t;x] t upsert x}")];
@@ -288,8 +286,9 @@
 
 / G10: a log reader that keeps no table (the stream jobs' catch-up, the standalone runner) reads past a marker.
 .qt.qtorq.live_schema.test_a_log_reader_with_no_table_reads_past_the_marker:{[t]
-    keep:uqf_schema;
-    ![`.;();0b;enlist `uqf_schema];
+    had:`uqf_schema in key `.;
+    keep:@[value;`uqf_schema;::];
+    if[had; ![`.;();0b;enlist `uqf_schema]];
     p:hsym `$first system"mktemp /tmp/live_schema_log.XXXXXX";
     p set ();
     fh:hopen p;
@@ -299,7 +298,7 @@
     n:.qetl.tick.replay[p;{[t;x] `.qt.qtorq.live_schema.seen set 1+.qt.qtorq.live_schema.seen}];
     system"rm -f ",1_string p;
     gone:not `uqf_schema in key `.;
-    `uqf_schema set keep;
+    if[had; `uqf_schema set keep];
     .qunit.assertEquals[(n;.qt.qtorq.live_schema.seen;gone);(3;2;1b);"three messages, two of them rows, and the stand-in marker is not left behind"]};
 
 / A pad of a row published as atoms (the plant takes no table: `.u.upd` prepends `time` to a list of columns).
@@ -351,7 +350,10 @@
         h:fl`h;
         h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
         .qunit.assertEquals[h"count .qtorq.schema.base";1;"recorded"];
-        h".qtorq.schema.reset[]";
+        h".eodtime.nextroll:.z.p+0D00:00:02; .stplg.getnextendUTC[]";
+        system"sleep 3";
+        h(.qtorq.accept_fn;`demo_other;enlist enlist `tick);
+        system"sleep 2";
         .qunit.assertEquals[h"(count .qtorq.schema.base;count .qtorq.schema.widths;count .qtorq.schema.changes)";0 0 0;"forgotten"];
         .qunit.assertEquals[h"cols demo_events";`time`sym`px`venue;"the table keeps the column"];
         r:h(.qtorq.accept_fn;`demo_events;(enlist `a;enlist 1f));
@@ -424,3 +426,96 @@
         h".stpps.t,:`demo_k; demo_k:1!flip `time`sym`px!(`timestamp$();`symbol$();`float$())";
         r:.[{x y};(h;(`.qtorq.schema.add_column_declared;`demo_k;enlist `venue;"s";();0));{x}];
         .qunit.assertTrue[r like "*demo_k is keyed*";"refused, naming it"]}]};
+
+/ --- the second review ----------------------------------------------------------------------------------------
+
+/ rv1: the day roll. TorQ's end of day flushes the day's last batch and the plant goes on publishing after it: a plain subscriber (one that did not
+/ take the change) is sent the columns it holds before, during and after, so it loses no row and gets no wider one.
+.qt.qtorq.live_schema.test_rv1_a_plain_subscriber_keeps_its_columns_across_the_day_roll:{[t]
+    .qt.qtorq.live_schema.fleet[1b;enlist[`old]!enlist `plain;{[fl]
+        h:fl`h;
+        h(.qtorq.accept_fn;`demo_events;(enlist `a;enlist 1f));
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        h(.qtorq.accept_fn;`demo_events;(enlist `b;enlist 2f;enlist `v));
+        h".eodtime.nextroll:.z.p+0D00:00:02; .stplg.getnextendUTC[]";
+        system"sleep 3";
+        h(.qtorq.accept_fn;`demo_other;enlist enlist `tick);
+        system"sleep 2";
+        h(.qtorq.accept_fn;`demo_events;(enlist `c;enlist 3f;enlist `w));
+        system"sleep 2";
+        c:hopen `$":localhost:",string fl[`subs]`old;
+        got:(c"cols demo_events";c"exec sym from demo_events");
+        hclose c;
+        .qunit.assertEquals[got 0;`time`sym`px;"still the table it holds"];
+        .qunit.assertEquals[asc got 1;`a`b`c;"and every row: before the change, after it, and after the roll"];
+        .qunit.assertEquals[h"count .qtorq.schema.changes";0;"(the roll did reset the plant's record)"]}]};
+
+/ rv2: a plain subscriber that subscribes AFTER the change is given the wider schema, so it gets wider rows: it has no entry in `narrow`.
+.qt.qtorq.live_schema.test_rv2_a_handle_that_subscribes_after_the_change_has_the_wide_schema_and_wide_rows:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        late:hopen `$":localhost:",(string fl`port),":admin:admin";
+        sub:late(`.u.sub;`demo_events;`);
+        .qunit.assertEquals[cols last sub;`time`sym`px`venue;"it was handed the wider schema"];
+        .qunit.assertEquals[h"count select from .qtorq.schema.narrow";0;"and is not held to the old columns"];
+        hclose late}]};
+
+/ rv3: the marker is one of the log's messages and the flush counts what it published: msgcount equals the log's message count at once, not at the next timer.
+.qt.qtorq.live_schema.test_rv3_the_message_count_matches_the_log_straight_after_the_change:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        h(.qtorq.accept_fn;`demo_events;(`a`b;1 2f));
+        h(.qtorq.accept_fn;`demo_events;(enlist `c;enlist 3f));
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        .qunit.assertEquals[h".stplg.msgcount`demo_events";3j;"two rows' messages and the marker"]}]};
+
+/ rv4: a handle that fails the first change and the second keeps the columns it has; one that was plain through both is held to the original.
+.qt.qtorq.live_schema.test_rv4_a_plain_handle_is_held_to_its_own_columns_through_two_changes:{[t]
+    .qt.qtorq.live_schema.fleet[1b;enlist[`old]!enlist `plain;{[fl]
+        h:fl`h;
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        h(`.qtorq.schema.add_column;`demo_events;enlist `desk;"s");
+        h(.qtorq.accept_fn;`demo_events;(enlist `a;enlist 1f;enlist `v;enlist `d));
+        system"sleep 2";
+        c:hopen `$":localhost:",string fl[`subs]`old;
+        .qunit.assertEquals[(c"cols demo_events";c"exec sym from demo_events");(`time`sym`px;enlist `a);"it got the three columns it holds, not the first change's four"];
+        hclose c}]};
+
+/ rv5: memorybatch publishes rows it has not logged: refused.
+.qt.qtorq.live_schema.test_rv5_a_batch_mode_that_publishes_unlogged_rows_is_refused:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        h".stplg.batchmode:`memorybatch";
+        r:.[{x y};(h;(`.qtorq.schema.add_column_declared;`demo_events;enlist `venue;"s";();0));{x}];
+        .qunit.assertTrue[r like "*batches in mode memorybatch*";"refused"]}]};
+
+/ rv6: a subscriber registers on its handle BEFORE it subscribes: TorQ's subscribe replays for minutes before it returns.
+.qt.qtorq.live_schema.test_rv6_the_subscribe_announces_before_it_subscribes:{[t]
+    `.qt.qtorq.live_schema.order set ();
+    keep:(.qtorq.schema.announce;@[value;`.qtorq.schema.plain_subscribe;::]);
+    `.qtorq.schema.announce set {[p] `.qt.qtorq.live_schema.order set .qt.qtorq.live_schema.order,`announce};
+    `.qtorq.schema.plain_subscribe set {[a;b;c;d;p] `.qt.qtorq.live_schema.order set .qt.qtorq.live_schema.order,`subscribe; 1b};
+    .qtorq.schema.announcing_subscribe[`t;`;1b;1b;()!()];
+    `.qtorq.schema.announce set keep 0;
+    .qunit.assertEquals[.qt.qtorq.live_schema.order;`announce`subscribe;"the register goes first"]};
+
+/ rv8: what changes the plant refuses a remote caller outside add_column and the notice; the marker too.
+.qt.qtorq.live_schema.test_rv8_apply_reset_and_the_marker_are_not_callable_around_add_column:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        a:.[{x y};(h;(`.qtorq.schema.apply;`demo_events;enlist `venue;enlist "s"));{x}];
+        r:.[{x y};(h;(`.qtorq.schema.reset;::));{x}];
+        m:.[{x y};(h;(`.qtorq.replay.marker;`demo_events;enlist `venue;enlist "s"));{x}];
+        .qunit.assertTrue[a like "*only through add_column*";"apply refused"];
+        .qunit.assertTrue[r like "*only through add_column*";"reset refused"];
+        .qunit.assertTrue[m like "*only by a replay of the log or by the plant*";"the marker refused"];
+        .qunit.assertEquals[h"cols demo_events";`time`sym`px;"nothing changed"]}]};
+
+/ rv8: without plant_tables.q loaded the plant cannot know which tables keep row numbers last: it refuses (fails closed), naming it.
+.qt.qtorq.live_schema.test_rv8_declared_last_fails_closed_without_the_declarations:{[t]
+    f:(first system"mktemp /tmp/dl_closed.XXXXXX"),".q";
+    (hsym `$f) 0: ("\\l scripts/processes/uqs_replay_pad.q";"\\l scripts/processes/uqs_live_schema.q";"-1 @[{.qtorq.schema.declared_last[]};::;{x}];";"exit 0");
+    out:@[system;"env ",.qt.support.q_interpreter[]," ",f," -q 2>&1 </dev/null";{enlist x}];
+    system"rm -f ",f," ",-2_f;
+    .qunit.assertTrue[any out like "*plant_tables.q is not loaded*";"it says so, rather than answering no tables"]};

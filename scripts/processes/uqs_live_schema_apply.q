@@ -10,8 +10,9 @@
 / hung cannot stop the plant, and an unanswered notice stays `sent. A subscriber that did not say it takes notices is PLAIN, and is sent
 / the old shape for as long as it lives (strip_pub).
 
-/ Who may call from outside this process: the stack's control login. The environment can name more. Never the blank login.
-.qtorq.schema.allowed:(distinct `admin,`$"," vs getenv`UQF_LIVE_SCHEMA_USERS) except `
+/ Who may call from outside this process. UQF_LIVE_SCHEMA_USERS, when it is set, names them EXACTLY (no implicit admin): the logins every job and
+/ TorQ's own connections use is admin, so with the variable unset the gate is only as strong as the admin password the whole stack shares. Never the blank login.
+.qtorq.schema.allowed:.qtorq.schema.allowed_from getenv`UQF_LIVE_SCHEMA_USERS
 
 / Only the control path: this process itself, or a login in `allowed` that is not a subscriber.
 / @throws error for anyone else
@@ -58,49 +59,61 @@
             `.qtorq.schema.stale upsert (.z.w;t;.z.u;.z.p;n)]];
     f[t;x]}
 
-/ Publish what a plain subscriber (one that did not say it takes notices) can take: for a table changed today, the handles that are not
-/ capable are sent the columns the table had before the day's first change - never wrong columns, never an error in a process that cannot
-/ take one. Capable handles get the rows as they are, through the publish this wraps (so filtered subscribers get them once). The plain
-/ group is sent directly, never through the wrapped publish.
+/ Publish to the handles that did not take the change what THEY hold: for a table changed today, a handle in `narrow` (a plain subscriber, or one whose
+/ notice failed) is sent the columns it has, never wrong columns and never an error in a process that cannot take them; every other handle gets the rows as
+/ they are, through the publish this wraps (so filtered subscribers get them once). The narrow groups are sent directly, never through the wrapped publish,
+/ and a handle that subscribed AFTER the change has no row in `narrow`: it was given the wider schema and gets wider rows. It outlives the day roll.
 / @param f the publish it wraps
 / @param t the table
 / @param x the rows, a table
 / @private
 .qtorq.schema.strip_pub:{[f;t;x]
-    if[not (-11h=type t) and t in key .qtorq.schema.base; :f[t;x]];
+    if[not count .qtorq.schema.narrow; :f[t;x]];
     everyone:.stpps.subrequestall t;
-    plain:everyone where not everyone in .qtorq.schema.caps;
-    if[not count plain; :f[t;x]];
+    held:{[t;h] $[(h;t) in key .qtorq.schema.narrow; (.qtorq.schema.narrow (h;t))`held; `symbol$()]}[t] each everyone;
+    isn:(0<count each held) and not held~\:cols x;
+    if[not any isn; :f[t;x]];
+    bc:@[{.proc.capabilities`broadcast};::;1b];
     if[count x;
-        msg:(`upd;t;(.qtorq.schema.base t)#x);
-        $[@[{.proc.capabilities`broadcast};::;1b]; -25!(plain;msg); neg[plain]@\:msg]];
-    .stpps.subrequestall[t]:everyone except plain;
+        / one send per distinct set of columns held
+        {[t;x;bc;ev;held;isn;c]
+            hs:ev where isn and held~\:c;
+            msg:(`upd;t;c#x);
+            $[bc; -25!(hs;msg); neg[hs]@\:msg]}[t;x;bc;everyone;held;isn] each distinct held where isn];
+    .stpps.subrequestall[t]:everyone where not isn;
     r:.[f;(t;x);{[e] e}];
     .stpps.subrequestall[t]:everyone;
     if[10h=type r; 'r];}
 
-/ Put the padding and the stripping in front of the plant's publish and upd, once: the first change installs them, so a plant that never
-/ changes pays nothing. The originals are kept for `reset`.
+/ Put the padding and the stripping in front of the plant's publish and upd: the first change installs them, so a plant that never changes pays nothing.
+/ The publish wrapper stays for the life of the process (it costs one count while `narrow` is empty): a handle that did not take a change keeps getting
+/ its own columns after the day rolls. The upd wrappers and the day-roll hook are removed by `reset`; the originals are kept for it.
 / @private
 .qtorq.schema.wrap_upd:{[]
+    .qtorq.schema.gate[];
+    if[not `strip_on in key `.qtorq.schema;
+        `.stpps.pub set .qtorq.schema.strip_pub[.stpps.pub];
+        `.u.pub set .stpps.pub;
+        `.ps.publish set .stpps.pub;
+        .qtorq.schema.strip_on:1b];
     if[count .qtorq.schema.orig; :(::)];
-    .qtorq.schema.orig:`pub`upd`stpupd`endofday!(.stpps.pub;.u.upd;@[value;`.stp.upd;::];@[value;`.stplg.endofday;::]);
-    `.stpps.pub set .qtorq.schema.strip_pub[.stpps.pub];
-    `.u.pub set .stpps.pub;
-    `.ps.publish set .stpps.pub;
+    .qtorq.schema.orig:`upd`stpupd`endofday!(.u.upd;@[value;`.stp.upd;::];@[value;`.stplg.endofday;::]);
     `.u.upd set .qtorq.schema.pad_upd[.u.upd];
     if[`upd in key `.stp; `.stp.upd set .qtorq.schema.pad_upd[.stp.upd]];
-    / the plant's day roll: the change lasts until then (the next day starts from plant_tables.q again)
-    `.stplg.endofday set {[f;a;b] .qtorq.schema.reset[]; f[a;b]}[.stplg.endofday]}
+    / the plant's day roll: TorQ's end of day FIRST - its last flush and the rows it sends still go out in the shape each handle holds - then the
+    / change record is forgotten (the next day starts from plant_tables.q again)
+    `.stplg.endofday set {[f;a;b] r:f[a;b]; .qtorq.schema.inside:1b; @[.qtorq.schema.reset;::;{[e] ::}]; .qtorq.schema.inside:0b; r}[.stplg.endofday]}
 
-/ The day is over: forget today's changes and unwrap the publish and the upd. The tables stay as they are (the plant does not restart at the
-/ end of day, and its tables are what plant_tables.q now declares); old-shape publishers are refused again, as the docs say.
+/ The day is over: forget today's changes and unwrap the upd. The tables stay as they are (the plant does not restart at the end of day, and its tables are
+/ what plant_tables.q now declares); old-shape publishers are refused again, as the docs say; handles that did not take a change keep their columns.
 / @private
 .qtorq.schema.reset:{[]
+    .qtorq.schema.gate[];
     if[not count .qtorq.schema.orig; :(::)];
     o:.qtorq.schema.orig;
-    `.stpps.pub set o`pub; `.u.pub set o`pub; `.ps.publish set o`pub; `.u.upd set o`upd;
+    `.u.upd set o`upd;
     if[`upd in key `.stp; `.stp.upd set o`stpupd];
+    `.stplg.endofday set o`endofday;
     `.qtorq.schema.version set (`symbol$())!`long$();
     `.qtorq.schema.base set (`symbol$())!();
     `.qtorq.schema.widths set (`symbol$())!();
@@ -117,6 +130,7 @@
 / @param ty their types (meta letters)
 / @return a table, one row per subscriber: handle, who, takes the notice, outcome; empty when the change was already live
 .qtorq.schema.apply:{[t;nm;ty]
+    .qtorq.schema.gate[];
     .qtorq.replay.widen[0#value t;nm;ty];     / a column already there with another type throws here, before anything moves
     cur:exec c!t from meta t;
     fresh:where not nm in key cur;
@@ -125,16 +139,22 @@
     old:cols value t;
     .qtorq.schema.hook[`before_marker;0];
     .stpps.pubclear[enlist t];
+    / pubclear published what defaultbatch had logged: count it as the next timer would (a replay reads the first `msgcount` messages of a live log)
+    if[`defaultbatch=@[value;`.stplg.batchmode;`];
+        `.stplg.msgcount set .stplg.msgcount+.stplg.tmpmsgcount;
+        `.stplg.rowcount set .stplg.rowcount+.stplg.tmprowcount;
+        `.stplg.tmpmsgcount set ()!(); `.stplg.tmprowcount set ()!()];
     lh:@[value;`loghandles;()!()];
     h:$[t in key lh; lh t; 0Ni];
     logged:(-6h=type h) and not null h;
     if[logged;
         h enlist (`uqf_schema;t;nm;ty);
-        / a replay reads the first `msgcount` messages of a live log: the marker is one of them, so it is counted like a row's message
-        / (defaultbatch counts in tmpmsgcount until its next publish, the other modes count at once)
-        $[`defaultbatch=@[value;`.stplg.batchmode;`]; @[`.stplg.tmpmsgcount;t;+;1]; @[`.stplg.msgcount;t;+;1]]];
+        / the marker is one of the log's messages: counted like a row's
+        @[`.stplg.msgcount;t;+;1]];
     .qtorq.schema.hook[`after_marker;0];
+    .qtorq.replay.inside:1b;
     .qtorq.replay.marker[t;nm;ty];
+    .qtorq.replay.inside:0b;
     `.stpps.schemas set @[.stpps.schemas;t;.qtorq.replay.widen[;nm;ty]];
     `.stpps.schemasnoattributes set @[.stpps.schemasnoattributes;t;.qtorq.replay.widen[;nm;ty]];
     `.stpps.tabcols set @[.stpps.tabcols;t;:;cols value t];
@@ -146,13 +166,17 @@
     hs:distinct .stpps.subrequestall t;
     live:hs where hs in key .z.W;
     cap:live in .qtorq.schema.caps;
+    / a handle that does not take the change keeps the columns it has (a second change leaves a first one's alone)
+    .qtorq.schema.lastold[t]:old;
+    {[t;old;h] if[not (h;t) in key .qtorq.schema.narrow; `.qtorq.schema.narrow upsert (h;t;old)]}[t;old] each live where not cap;
     / async, on the handle the data goes on: ordered before the first wider row, and never a wait on a subscriber
     {[t;nm;ty;h] neg[h](`uqf_schema;t;nm;ty); .qtorq.schema.hook[`after_notice;h]}[t;nm;ty] each live where cap;
     `.qtorq.schema.notices upsert ([] ts:(count live)#.z.p; table:(count live)#t; version:(count live)#.qtorq.schema.version t; handle:live;
         who:.qtorq.schema.who each live; state:?[cap;`sent;`plain]; detail:{$[x;"";"old shape kept"]} each cap);
     rep:([] handle:live; who:.qtorq.schema.who each live; capable:cap; outcome:{$[x;"sent";"plain: old shape kept"]} each cap);
     `.qtorq.schema.changes upsert ([] ts:enlist .z.p; table:enlist t; columns:enlist nm; types:enlist ty; version:enlist .qtorq.schema.version t; logged:enlist logged; outcome:enlist rep);
-    .qtorq.schema.audit (string .z.p)," ",(string t)," +",(","sv string nm)," ",ty," v",(string .qtorq.schema.version t)," by ",(string .z.u),$[logged;" marked";" unmarked"];
+    / a log line that cannot be written must not undo or fail a change that is made
+    @[.qtorq.schema.audit;(string .z.p)," ",(string t)," +",(","sv string nm)," ",ty," v",(string .qtorq.schema.version t)," by ",(string .z.u),$[logged;" marked";" unmarked"];{[e] ::}];
     rep}
 
 / The entry points. They are defined here, in the apply file, so with the switch off they do not exist.
@@ -176,7 +200,9 @@
         if[window_s>(`long$(nr-.z.p)) div 1000000000; '"qtorq.schema: the plant's day rolls in under ",(string window_s),"s - restart the stack instead"]];
     if[.qtorq.schema.busy; '"qtorq.schema: another change is running"];
     .qtorq.schema.busy:1b;
+    .qtorq.schema.inside:1b;
     r:@[{(1b;.qtorq.schema.apply . x)};(t;nm;ty);{(0b;x)}];
+    .qtorq.schema.inside:0b; .qtorq.replay.inside:0b;
     .qtorq.schema.busy:0b;
     if[not first r; 'last r];
     last r}
@@ -189,7 +215,9 @@
 if[.qtorq.schema.proctype=`segmentedchainedtickerplant;
     `uqf_schema set {[t;nm;ty]
         if[not .z.w=@[value;`.sctp.tph;0N]; '"uqf_schema: only the plant this one subscribes to may change its tables"];
+        .qtorq.schema.inside:1b; .qtorq.replay.inside:1b;
         r:@[{(1b;.qtorq.schema.apply . x)};(t;nm;ty);{(0b;x)}];
+        .qtorq.schema.inside:0b; .qtorq.replay.inside:0b;
         .[{[w;x;y;z] neg[w](`.qtorq.schema.ack;x;@[value;`.proc.procname;`unknown];y;z)};(.z.w;t;$[r 0;`ok;`failed];$[r 0;"";r 1]);::];
         if[not r 0; 'r 1];
         cols value t}]

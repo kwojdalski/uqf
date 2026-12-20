@@ -788,3 +788,10 @@
     a:([] time:2026.01.01D20:00+0D01*til 2; x:til 2);
     b:([] time:2026.01.02D00:00+0D01*til 2; x:10+til 2);
     .qunit.assertEquals[.uqf.tiermerge (b;a);raze (b;a);"no uj where none is needed"]};
+
+/ A tier that answered NO rows adds no columns and reorders nothing, however different its columns.
+.qt.qtorq.querypolicy.test_an_empty_tier_with_other_columns_is_dropped_before_the_merge:{[t]
+    a:([] time:2026.01.01D20:00+0D01*til 2; x:til 2);
+    empty:([] time:`timestamp$(); x:`long$(); venue:`symbol$());
+    .qunit.assertEquals[.uqf.tiermerge (a;empty);a;"the rows of the tier that has some, as they were"];
+    .qunit.assertEquals[.uqf.tiermerge (empty;a);a;"whichever order the tiers came in"]};
