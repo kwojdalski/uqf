@@ -134,3 +134,17 @@ def test_the_source_and_mapped_cycles_fusing_is_a_new_tangle():
     g["source_fetch.q"] = [*g["source_fetch.q"], "mapped_books.q"]
     g["mapped_books.q"] = [*g["mapped_books.q"], "source_fetch.q"]
     assert any("separate ones" in line for line in gate.problems(REPO, graph=g))
+
+
+@needs_graph
+@pytest.mark.parametrize("call", ["`.qetl.b.g[x;y]", "`.qetl.b.g . (x;y)", "`.qetl.b.g @ x"])
+def test_a_symbol_applied_to_arguments_is_an_edge(tmp_path, call):
+    """GATEMUT G25: the call by name qlinter draws no edge for."""
+    root = _tree(
+        tmp_path,
+        {
+            "src/etl/core/a.q": f".qetl.a.f:{{[x;y] {call}}}\n",
+            "src/etl/core/b.q": ".qetl.b.g:{[x;y] .qetl.a.f[x;y]}\n",
+        },
+    )
+    assert gate.core_graph(root) == {"a.q": ["b.q"], "b.q": ["a.q"]}

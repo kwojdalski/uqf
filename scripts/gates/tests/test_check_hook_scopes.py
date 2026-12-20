@@ -272,6 +272,11 @@ def test_a_manual_only_gate_hook_gates_nothing(run):
         ("ty", "        entry: echo ty\n", "NO TYPE GATE"),
         ("python-tests", '        entry: "/usr/bin/true"\n', "NO TEST GATE"),
         ("ty", '        entry: "ty check || true"\n', "NO TYPE GATE"),
+        # GATEMUT G30: the spellings a `language: system` entry has without a shell
+        ("ty", "        entry: 'sh -c \"ty check; exit 0\"'\n", "NO TYPE GATE"),
+        ("ty", "        entry: 'sh -c \"ty check; true\"'\n", "NO TYPE GATE"),
+        ("ty", "        entry: 'sh -c \"ty check || :\"'\n", "NO TYPE GATE"),
+        ("ty", '        entry: "ty check || :"\n', "NO TYPE GATE"),
     ],
 )
 def test_a_gate_hook_that_cannot_fail_gates_nothing(run, hook, neuter, gate):
