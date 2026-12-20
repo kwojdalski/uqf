@@ -46,8 +46,9 @@
     t:cols[.qetl.reaction.empty_outcomes[]]#t;
     s:.qetl.alog.scan .qetl.reaction.outcomes_tail_path[];
     if[s`torn; .qetl.log.ch.warn[`coverage;"the reactions ledger's tail ends in a partial record, dropped";enlist[`path]!enlist `$.qetl.reaction.outcomes_tail_path[]]];
-    / a record already in the ledger is a fold that stopped before it cleared the tail: it is read once
-    {[t;r] $[count n:.qetl.alog.new_rows[t;r]; .qetl.reaction.superseded_out[t;first n],n; t]}/[t;s`records]}
+    / a record already in the ledger is a fold that stopped before it cleared the tail: it is read once, and an
+    / ok's supersession applies again, or a failure the fold had removed came back as "not yet folded"
+    {[t;r] t:.qetl.reaction.superseded_out[t;first r]; t,.qetl.alog.new_rows[t;r]}/[t;s`records]}
 
 / Where the outcomes not yet folded into the ledger file are: its tail.
 / @return the file path

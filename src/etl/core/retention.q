@@ -380,8 +380,10 @@
             / and had no retention of its own, so it grew without bound (#3150)
             .qetl.run.init_meta[];
             `etl_run_meta set delete from .qetl.run.meta_table[] where run_id in gone;
-            .qetl.run.persist[];
+            / the facts first: `gone` is read from etl_runs, so a stop after the runs were written
+            / and before their facts left those facts with no run to prune them by, forever
             .qetl.run.persist_meta[];
+            .qetl.run.persist[];
             before-count .qetl.run.runs[]};enlist cutoff]];
     .qetl.retention.record[id;update rows:n from p;0]}
 
