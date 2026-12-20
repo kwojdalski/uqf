@@ -52,6 +52,15 @@ class Host:
             return True
         return any(_owned(address) for address in _addresses(lowered))
 
+    def elsewhere(self, at: str, stack: str) -> str:
+        """`at`, the host discovery lists a process at, when its files are not on this
+        machine, else "": this machine by name or address, or known to be the `stack`'s
+        host when that is this machine. A name that cannot be resolved and is not the
+        stack's host is another machine: a file there is never edited from here."""
+        if self.is_local(at) or (self.is_local(stack) and self.known_same(at, stack)):
+            return ""
+        return at
+
     def is_elsewhere(self, name: str) -> bool:
         """Whether `name` is KNOWN to be another machine: it resolves, and is not
         this one by `is_local`'s rule. A name that does not resolve here is not

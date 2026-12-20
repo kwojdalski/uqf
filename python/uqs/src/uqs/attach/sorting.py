@@ -71,7 +71,7 @@ from uqs.attach.sort_pending import (
     probed_post,
     unknown_outcome,
 )
-from uqs.attach.sort_plan import Change, Reader, readers, resolve_path, stopped
+from uqs.attach.sort_plan import Change, Reader, readers, remote_host, resolve_path, stopped
 from uqs.attach.topology import Observation
 
 # --------------------------------------------------------------------- apply
@@ -215,10 +215,9 @@ def checks(
                     describe(live) or "no rows: the default rule applies",
                 )
             )
-        # A remote stack's sort.csv is on its machine: a file at that path here is
+        # A remote reader's sort.csv is on its machine: a file at that path here is
         # another one, and reading it would verify the wrong file (ATTACH-15).
-        local = host.is_local(att.stack.host)
-        for path in sorted({r.path for r in rs if r.path and local}):
+        for path in sorted({r.path for r in rs if r.path and not remote_host(r, att, host)}):
             if not Path(path).is_file():
                 continue
             try:

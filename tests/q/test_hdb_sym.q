@@ -259,7 +259,12 @@
     .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"uqs: --no-wdb"];"a compaction told neither refuses, naming the CLI flags"];
     wdb:first system "dirname ",root;
     wdb,:"/wdb";
-    system "mkdir -p ",wdb,"/2026.01.03/t";
+    / what TorQ's end of day leaves there for the next day: an empty splay, which references no symbol
+    (hsym `$wdb,"/2026.01.04/t/") set ([] v:`long$());
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -wdb ",wdb," -compact";
+    .qunit.assertFalse[.qt.qproc.hdbsym.says[.Q.s1 first r;"WDB save directory"];"empty splays are not in the way"];
+    system "rm -rf ",wdb,"/2026.01.04";
+    (hsym `$wdb,"/2026.01.03/t/") set ([] v:enlist 1);
     before:.qt.qproc.hdbsym.snapshot root;
     r:.qt.qproc.hdbsym.run "-hdb ",root," -wdb ",wdb," -compact -apply";
     .qunit.assertTrue[.qt.qproc.hdbsym.says[(first r)`refused;"the WDB save directory ",wdb," holds 1 entry"];"a save directory holding a partition refuses"];

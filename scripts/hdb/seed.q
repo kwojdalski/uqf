@@ -289,6 +289,11 @@ with_attr:{[a;v] $[null a; v; a#v]}
 / @return the same, reordered
 declared_order:{[table_name;got] i:(got 0)?(cols value table_name) inter got 0; got[;i]}
 
+/ Every check passed. The filler `uqs data seed` runs straight after (fill.q) needs dbmaint, so kx.os: refused before a copy
+/ it could not complete, which would leave a partition holding the seeded tables only.
+if[not @[{use`kx.os; 1b};::;{0b}];
+    fail "the filler that completes a seed needs the kx.os module (dbmaint): install KDB-X 5 or later with kx.os, or run under PeachQ - nothing was written"];
+
 / Pass two: stage each table, re-enumerated against the target, attributes
 / kept, in the target's staging area beside its root (io_hdb_staging.q), and
 / only once every one is staged swap each in whole. Written straight into the

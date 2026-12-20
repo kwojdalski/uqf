@@ -98,6 +98,25 @@ def test_a_killed_push_s_running_release_names_a_remedy_that_works(tmp_path: Pat
     assert "pgrep -af " in said and "rm -rf " in said and "--keep 0" not in said
 
 
+def test_a_current_that_is_no_symlink_is_refused_before_anything_is_sent(tmp_path: Path):
+    """A real directory at `current` passed preflight as "no current": the push transferred,
+    started the profile, and died at activation on IsADirectoryError."""
+    text = checks.PREFLIGHT
+    line = next(ln for ln in text.splitlines() if ln.startswith('if [ -L "$current" ]'))
+    block = text[text.index(line) : text.index("fi", text.index(line)) + 2]
+    (tmp_path / "current").mkdir()
+    said = subprocess.run(
+        ["bash", "-c", f'current="$1"\n{block}', "-", str(tmp_path / "current")],
+        capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    assert said == "current_not_link=yes\n"
+    facts = T._done(T.SERVER + "data=present\ncurrent_not_link=yes\n")
+    remote = T.FakeRemote({**T._HEALTHY, "uv python find": facts})
+    cfg = T.parse_args(T._args(T._artifact(tmp_path)))
+    with pytest.raises(DeployError, match="exists and is not a symlink"):
+        driver.deploy(cfg, remote, out=io.StringIO())
+
+
 def test_deploy4_12_a_deployed_release_still_says_build_a_new_one(tmp_path: Path):
     facts = T._done(T.SERVER + "data=present\nrelease_exists=yes\nrelease_status=deployed\n")
     remote = T.FakeRemote({**T._HEALTHY, "uv python find": facts})

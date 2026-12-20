@@ -295,6 +295,13 @@ class Server:
                 "redeploy, or, when an earlier push of it failed and it never became current, "
                 f"remove it first: {prune}",
             )
+        if facts.get("current_not_link"):
+            # activation replaces a link: a real file or directory there fails it after the start
+            raise DeployError(
+                "preflight",
+                f"{self.current} exists and is not a symlink - move it aside (a hand install "
+                "or a copy?); a push makes `current` a link to its release",
+            )
         if facts.get("current") and not self.cfg.restart:
             raise DeployError(
                 "preflight",

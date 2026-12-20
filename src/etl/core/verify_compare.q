@@ -43,7 +43,10 @@
 / @private
 .qetl.verify.prepared:{[rows;ks;basis]
     rest:(cols rows) except ks;
-    rows:$[basis=`events; (ks,rest) xasc rows; rows];
+    / floats sort last, each by its tolerance step, so noise within tolerance in one float does not reorder rows that differ in another
+    fl:rest inter exec c from meta rows where t in "ef";
+    order:$[count fl; ((ks,rest except fl)#rows),'flip fl!{"j"$x%.qetl.transform.float_tolerance} each rows fl; (ks,rest)#rows];
+    rows:$[basis=`events; rows iasc order; rows];
     if[basis=`final_state;
         g:group ks#rows;
         rows:rows asc last each value g];

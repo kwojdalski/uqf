@@ -35,7 +35,15 @@ import json
 from datetime import UTC, datetime
 
 from uqs.deploy import report as deploy_report
-from uqs.deploy.config import REPLACE_PY, REPORT, UNREADABLE_REPORT, Config, DeployError, redact
+from uqs.deploy.config import (
+    REPLACE_PY,
+    REPORT,
+    UNREADABLE_REPORT,
+    Config,
+    DeployError,
+    redact,
+    shared_config_lines,
+)
 from uqs.deploy.lock import LockLost
 from uqs.deploy.remote import Transport, document, q
 from uqs.deploy.selection import Selection
@@ -194,6 +202,11 @@ def rollback(
         dep.beat()
         log.info("starting release {}'s profile {}", target, then["profile"])
         reached = "start"
+        # as a push links them: a target pushed before shared/config held a file kept a plain
+        # copy, so an edit made since was not in effect and `config set` wrote past the shared one
+        links = shared_config_lines(dep.shared_config, f"{dep.releases}/{current}")
+        dep.run("rollback", "linking the shared configuration",
+                f"cd {q(f'{dep.releases}/{target}')}", *links)  # fmt: skip
         result = _start_and_verify(dep, target, then, f"release {target}")
         dep.beat()
         if not result.get("passed"):

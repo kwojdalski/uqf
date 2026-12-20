@@ -371,6 +371,21 @@ def test_query_export_csv_writes_the_values_the_json_writes(monkeypatch, tmp_pat
 
 
 @needs_q
+def test_query_export_csv_of_an_infinite_date_writes_the_file_and_prints(monkeypatch, tmp_path):
+    """polars panics printing a date kola clamped, and the command printed before it exported:
+    no file, a PanicException traceback."""
+    work = tmp_path / "q"
+    work.mkdir()
+    monkeypatch.setattr(runtime, "query", lambda expr, *_a, **_k: _through_kola(work, expr))
+    out = tmp_path / "x.csv"
+    table = "([] d:(2026.01.01;0Wd;-0Wd))"
+    result = runner.invoke(cli.app, ["query", "--port", "6002", table, "--export", str(out)])
+    assert result.exit_code == 0, result.output
+    assert out.read_text().splitlines() == ["d", "2026-01-01", "inf", "-inf"]
+    assert "inf" in result.output and "2026-01-01" in result.output
+
+
+@needs_q
 def test_large_longs_with_infinities_remain_exact_in_json_and_csv(tmp_path):
     from uqs.stack.table_export import _csv_values
 
@@ -443,6 +458,9 @@ def _json_result(ask, expr: str):
         ("2020.01m", "2020.01"),  # S11: kola cannot decode a month
         ("5", 5),
         ("2026.01.01", "2026-01-01"),
+        ("1709.01.01", "1709-01-01"),  # kola reads a date atom before ~1848 a day early
+        ("0001.01.01", "0001-01-01"),
+        ("9999.12.31", "9999-12-31"),
     ],
 )
 def test_s5_s6_s11_s13_s14_s17_a_q_atom_keeps_its_null_infinity_and_nanoseconds(
@@ -454,6 +472,7 @@ def test_s5_s6_s11_s13_s14_s17_a_q_atom_keeps_its_null_infinity_and_nanoseconds(
 @needs_q
 def test_s5_a_dictionary_of_atoms_keeps_its_infinities(q_session):
     assert _json_result(q_session, "`a`b!(0Wp;-0Wn)") == {"a": "inf", "b": "-inf"}
+    assert _json_result(q_session, "`a`b!(1800.01.01;1)") == {"a": "1800-01-01", "b": 1}
 
 
 @needs_q

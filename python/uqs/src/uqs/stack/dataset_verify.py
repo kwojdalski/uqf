@@ -74,6 +74,7 @@ def script(
     gateway: str | None,
     producers: list[str],
     settings: Sequence[str] = (),
+    login_file: str = "login",
 ) -> str:
     """The q the child runs: load the tree, call `.qetl.verify.run`, print the marked report."""
     if not _NAME.fullmatch(dataset):
@@ -81,9 +82,9 @@ def script(
     if gateway is not None and not _ENDPOINT.fullmatch(gateway):
         raise UqsError(f"--gateway {gateway!r}: expected HOST:PORT")
     start, end = window.bounds
-    reader = (
-        f'.qetl.verify.getdata_reader[hopen `$":{gateway}";1D]' if gateway is not None else "(::)"
-    )
+    # the login read from a file only this user reads: never in the script or on a command line
+    opened = f'hopen `$":{gateway}:",first read0 hsym `$"{login_file}"'
+    reader = f".qetl.verify.getdata_reader[{opened};1D]" if gateway is not None else "(::)"
     call = (
         f".qetl.verify.run[`{dataset};{_q_scope(scope)};{runs.to_q_timestamp(start)};"
         f"{runs.to_q_timestamp(end)};{reader};{'1b' if behaviours else '0b'}]"
@@ -110,6 +111,7 @@ def verify(
     behaviours: bool = True,
     gateway: str | None = None,
     timeout: float = 600,
+    login: str = "",
 ) -> dict:
     """The report for `dataset` over `window`: `.qetl.verify.run`'s result as a dict.
 
@@ -125,10 +127,14 @@ def verify(
         raise UqsError("no q interpreter - set $QCMD, or put q on PATH; verification runs in q")
     producers = load_plan.load_plan(paths.repo_root).producers(dataset)
     settings, path_vars = source_settings.q_load(paths)
-    text = script(dataset, scope, window, behaviours, gateway, producers, settings)
     with tempfile.TemporaryDirectory() as tmp:
+        secret = Path(tmp) / "login"
+        secret.touch(mode=0o600)
+        secret.write_text(login)
         path = Path(tmp) / "verify.q"
-        path.write_text(text)
+        path.write_text(
+            script(dataset, scope, window, behaviours, gateway, producers, settings, str(secret))
+        )
         try:
             result = subprocess.run(
                 [str(q), str(path), "-q"],

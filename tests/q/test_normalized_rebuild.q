@@ -337,3 +337,9 @@
         bid_prices:(enlist 100f;enlist 100f); bid_sizes:(enlist 1f;enlist 1f); ask_prices:(enlist 101f;enlist 101f); ask_sizes:(enlist 1f;enlist 1f));
     r:.qetl.job.stream.normalizer.rows_with_time[`market_data;`crypto_book;cb];
     .qunit.assertEquals[r`venue;enlist `okx;"the book an hour ahead of its arrival is withheld, as live withheld it"]};
+
+.qt.qetl.normalizer_rebuild.test_the_job_graph_shows_a_rebuild_reading_the_normalizer_s_sources:{[t]
+    .qetl.dag.adopt_workers[];
+    .qunit.assertEquals[asc (.qetl.dag.def `hdb_executions_rebuild_backfill)`inputs;`crypto_trades`orders`trades;"not its own output at the source, executions@hdb_executions_sources"];
+    .qunit.assertTrue[`hdb_executions_rebuild_backfill in .qetl.dag.consumers `trades;"so lineage of trades reaches it"];
+    .qunit.assertTrue[`hdb_market_data_rebuild_backfill in .qetl.dag.consumers `quote;"and of quote, the market_data rebuild"]};

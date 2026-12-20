@@ -123,7 +123,9 @@ class Deployment(Soaking):
         self.run(
             "transfer",
             "creating the staging directory",
-            f"mkdir -p {q(staging)} {q(self.releases)}",
+            # emptied first: a killed push of this artifact left its archive, which the
+            # --remote-user upload's create-only write refuses
+            f"rm -rf {q(staging)} && mkdir -p {q(staging)} {q(self.releases)}",
         )
         remote_archive = self.upload(pkg.path, staging)
         self.run(
@@ -149,6 +151,9 @@ class Deployment(Soaking):
         c = self.cfg
         py = pkg.manifest["python"]
         secrets = f"{self.shared_config}/{SECRETS}"
+        # the frontend reads its stack - the web/dist it serves at /ui, the gateway - from here
+        web = bool(pkg.manifest.get("frontend"))
+        front = [f"export UQF_FRONTEND_STACK_ROOT={q(release)}"] if web else []
         lines = [
             f"cd {q(release)}",
             "cat > deploy.env <<'DEPLOYENV'",
@@ -156,6 +161,7 @@ class Deployment(Soaking):
             # the native Kafka client the release carries (#1515): its own
             # copy for every process, ahead of the server's libraries
             *(kafka.env_lines(release) if pkg.manifest.get("kafka") else []),
+            *front,
             # read as data, never run as shell (SECRETS_PY): a `$`, a backtick or a
             # space in a password reaches the processes as written
             f"if [ -f {q(secrets)} ]; then _uqf_env=$(python3 -c {q(SECRETS_PY)} {q(secrets)})"

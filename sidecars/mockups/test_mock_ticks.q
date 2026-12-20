@@ -23,6 +23,12 @@
     b:.qpipe.job.mock_ticks.tick each .qt.qpipe.job.mock_ticks.t0+(0D00:00:01*til 5);
     .qunit.assertEquals[a;b;"a tick's draws come from its timestamp"]};
 
+.qt.qpipe.job.mock_ticks.test_ticks_a_second_apart_are_not_a_sawtooth:{[t]
+    q:raze .qpipe.job.mock_ticks.tick each .qt.qpipe.job.mock_ticks.t0+0D00:00:01*til 600;
+    m:exec 0.5*bid+ask from q where sym=`EURUSD;
+    r:1_ deltas log m;
+    .qunit.assertTrue[0.15>abs (-1_r) cor 1_r;"a seed per tick hashed from its time: moves a second apart are independent"]};
+
 .qt.qpipe.job.mock_ticks.test_a_mid_moves_at_most_one_basis_point_a_tick:{[t]
     before:.qpipe.job.mock_ticks.mids;
     .qpipe.job.mock_ticks.tick .qt.qpipe.job.mock_ticks.t0;

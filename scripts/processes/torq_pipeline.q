@@ -688,6 +688,16 @@ sub_next_try:(`symbol$())!`timestamp$()
 / last one received before an outage would be dropped as a duplicate.
 sub_hwm:(`symbol$())!`timestamp$()
 
+/ Start the high-water marks of a job that does not replay at the PLANT's clock now. The plant
+/ stamps `time as .proc.cp[]+.eodtime.dailyadj (TorQ's pubsub.q: .z.P under -localtime, as stp1
+/ runs, then its data time zone), so a mark read from this process's UTC clock would, west of
+/ UTC, drop every row a resubscription replays within that offset of the start as already received.
+/ @param h the plant handle
+/ @param tbls the tables
+/ @return tbls
+/ @private
+sub_start_hwm:{[h;tbls] `.qtorq.sub_hwm set tbls!(count tbls)#h({[unused] @[{.proc.cp[]};::;{.z.p}]+@[value;`.eodtime.dailyadj;0D]};::); tbls}
+
 / While a resubscription replays: the hwm it started from. Empty otherwise,
 / and then nothing is filtered (a startup replay delivers every message once).
 sub_since:(`symbol$())!`timestamp$()
@@ -771,18 +781,23 @@ sub_resubscribe:{[row]
     t:row`table;
     .qetl.log.ch.info[`ipc;"tickerplant is back - resubscribing and replaying what it logged since";`job`table`since!(sub_job;t;sub_hwm t)];
     if[not handle_open get sub_handle; sub_handle set row`w];
-    sub_load_schemas[row`w;(),t];
     `.qtorq.sub_since set sub_hwm;
     .qetl.job.stream.catching_up[sub_job;1b];
     insts:row`instruments;
-    .qtorq.schema.announce 3#row;
-    r:.[{[t;insts;proc] (1b;.sub.subscribe[t;$[((),`)~insts;`;insts];0b;1b;proc])};(t;insts;3#row);{(0b;x)}];
+    / TorQ's updatesubscriptions deletes EVERY inactive row when this one succeeds: put back the other
+    / tables' rows it took, or a table whose resubscription failed has nothing left to retry it from
+    pending:select from .sub.SUBSCRIPTIONS where not active, table<>t;
+    / capability first, on the same handle, so the plant never strips the rows a replay is catching up on
+    .qtorq.schema.announce `procname`proctype`w#row;
+    / the schemas inside the trap: a plant that cannot answer for this table is this table's failure, not the tick's
+    r:.[{[t;insts;proc] sub_load_schemas[proc`w;(),t]; (1b;.sub.subscribe[t;$[((),`)~insts;`;insts];0b;1b;proc])};(t;insts;`procname`proctype`w#row);{(0b;x)}];
     `.qtorq.sub_since set (`symbol$())!`timestamp$();
     .qetl.job.stream.catching_up[sub_job;0b];
     if[not first r;
         sub_note_failure t;
         .qetl.log.ch.err[`ipc;"resubscription failed - retrying with backoff";(enlist[`job]!enlist sub_job),`error`failures`next_try!(last r;sub_failures t;sub_next_try t)];
         :()];
+    `.sub.SUBSCRIPTIONS insert select from pending where not table in exec table from .sub.SUBSCRIPTIONS;
     `.qtorq.sub_failures set sub_failures _ t;
     `.qtorq.sub_next_try set sub_next_try _ t;
     last r}
@@ -1058,7 +1073,7 @@ publish_reconnecting:{[name;t;x] with_reconnect[name;"publish ",string t;{[t;x;h
 / it is answered after every .u.upd sent before it.
 / @param h the publish handle
 / @param t the table
-/ @return the rows logged, a long
+/ @return (the plant's day; the rows logged, a long): its counters restart at each day roll
 / @throws error when the plant is in memorybatch, or has no counters
 logged_rows:{[h;t]
     / A table a counter has no entry for has counted none. Asked by key, not
@@ -1066,12 +1081,12 @@ logged_rows:{[h;t]
     / 0^() is still () - an empty list where a count belongs.
     r:h({[t] bm:@[get;`.stplg.batchmode;`];
         n:{[t;v] d:@[get;v;{[e] ()!()}]; $[t in key d; "j"$d t; 0]}[t];
-        (bm;n[`.stplg.rowcount]+$[bm~`defaultbatch; n`.stplg.tmprowcount; 0])};t);
+        (bm;n[`.stplg.rowcount]+$[bm~`defaultbatch; n`.stplg.tmprowcount; 0];@[get;`.eodtime.d;0Nd])};t);
     if[`memorybatch~first r;
         '"qtorq.logged_rows: the tickerplant is in memorybatch - it logs only on its timer, so a publish cannot be acknowledged; turn the poll's ack off"];
     if[null first r;
         '"qtorq.logged_rows: the process on this handle has no .stplg.batchmode - it is not a segmented tickerplant"];
-    "j"$last r}
+    (r 2;"j"$r 1)}
 
 / The proctype asked which keys a polling feed's in-doubt page already
 / published (#1651).

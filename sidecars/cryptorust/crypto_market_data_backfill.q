@@ -69,7 +69,7 @@
 .qpipe.job.crypto_market_data_backfill.quality_check:{[batch]
     if[0=count batch; :.qetl.job.bounded.no_failures[]];
     crossed:batch where .qf.mkt.crossed_top batch;
-    bad_trade:select from batch where (not null trade_price) & not (trade_price>0) & (trade_size>0);
+    bad_trade:select from batch where (not null trade_price) & not (trade_price>0) & (null trade_size) | trade_size>0;  / a missing size is absent, as a missing price is
     sample:batch`latency_ms;
     floor_ms:batch`latency_min_ms;
     negative_sample:(not null sample) & sample<0;

@@ -9,6 +9,7 @@ import urllib.request
 import pytest
 
 from uqs.deploy import fetch, prune, verify
+from uqs.deploy.config import DeployError
 
 #: What kola hands Python for q's long null 0N: an ordinary int (measured on KDB-X).
 Q_LONG_NULL = -(2**63)
@@ -83,6 +84,15 @@ def test_a_redirect_to_another_host_carries_no_token():
         server.shutdown()
     assert seen["/kept"] == "Bearer T", "the same host keeps it"
     assert seen["/dropped"] is None, "another host never sees it"
+
+
+def test_a_redirect_off_https_is_refused():
+    """https -> http was followed with the token kept on the same host, and the archive's
+    .sha256 came down the same downgraded channel."""
+    handler = fetch._DropAuthOnHostChange()
+    req = urllib.request.Request("https://github.com/o/r/x.tar.gz")
+    with pytest.raises(DeployError, match="which is not https"):
+        handler.redirect_request(req, None, 302, "Found", {}, "http://github.com/o/r/x.tar.gz")
 
 
 @pytest.mark.parametrize(

@@ -293,10 +293,12 @@ def observe(att: Attachment, ipc: Ipc) -> tuple[Observation, list[Finding]]:
         )
     for svc in by_type.get(CHAINED, []):
         port = port_of(svc["hpup"])
-        if port is not None:
-            obs.chained.append(
-                ask(ipc, host_of(svc["hpup"], stack), svc["procname"], CHAINED, port, names)
-            )
+        # one listed without a port is kept, down, as a consumer is: its warning still fires
+        obs.chained.append(
+            unaddressable(svc, stack)
+            if port is None
+            else ask(ipc, host_of(svc["hpup"], stack), svc["procname"], CHAINED, port, names)
+        )
     skip = {"discovery", TICKERPLANT, CHAINED, *CONSUMERS}
     obs.others = [s for s in obs.services if s["proctype"] not in skip]
     return obs, found

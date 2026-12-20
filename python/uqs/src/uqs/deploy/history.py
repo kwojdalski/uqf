@@ -225,11 +225,12 @@ def record(
     deployed, unless `register` is off."""
     r = report.as_dict()
     name = cfg.target
-    if r.get("status") == "deployed":
-        try:
-            name = _target_for(root, cfg, register, say)
-        except (OSError, DeployError) as exc:
-            log.warning("the server was not registered as a target: {}", exc)
+    try:
+        # a failed push is recorded under the target already declared, registering none
+        deployed = r.get("status") == "deployed"
+        name = _target_for(root, cfg, register and deployed, say if deployed else log.debug)
+    except (OSError, DeployError) as exc:
+        log.warning("the server was not registered as a target: {}", exc)
     try:
         entry = {
             "at": (now or datetime.now(UTC)).isoformat(timespec="seconds"),

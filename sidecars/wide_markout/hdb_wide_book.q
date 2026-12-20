@@ -151,7 +151,7 @@
 .qpipe.transform.wide_markout.markouts_from:{[top;crypto_book;books_context]
     if[0=count crypto_book; :.qpipe.transform.wide_markout.empty[]];
     t:top `sym`venue`time xasc crypto_book,books_context;
-    pairs:distinct select sym, venue from crypto_book;
+    pairs:distinct select sym, venue from crypto_book where not null sym, not null venue;  / a book with no sym or venue names no series
     fl:.qpipe.transform.wide_markout.fills[t;.qpipe.transform.wide_markout.window_start crypto_book`time;pairs];
     .qpipe.transform.wide_markout.score[t;fl]}
 

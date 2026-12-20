@@ -266,6 +266,10 @@ def prune_locked(
         )
     for name in unused:
         log.info("{} runtime {}", "would remove" if dry_run else "removed", name)
+    if not dry_run:
+        # a killed push's archive: nothing else removes it, and under the lock no upload is running
+        staged = f"rm -rf {q(dep.cfg.dest)}/staging/*"
+        dep.run("prune", "removing staged archives", staged, fenced=True)  # as the removals above
     return {"prune": "planned" if dry_run else "done", **result}
 
 

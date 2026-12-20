@@ -57,6 +57,7 @@ import os
 import re
 import subprocess
 import tarfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
@@ -224,12 +225,14 @@ def from_release(release: Path, manifest: dict, out_dir: Path) -> PythonRuntime 
     record = (manifest.get("python") or {}).get("runtime")
     if not record:
         return None
+    # one partial per writer: two pushes of one release share this cache directory
+    mine = f"{os.getpid()}.{threading.get_ident()}"
     want = record["sha256"]
     name = f"python-runtime-{record['version']}-{record['os']}-{record['arch']}.tar.gz"
     path = out_dir / want / name
     if not (path.is_file() and _sha256(path) == want):
         path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_name(f".{name}.partial")
+        partial = path.with_name(f".{name}.{mine}.partial")
         with tarfile.open(release, "r:gz") as tar:
             member = tar.extractfile(record["archive"])
             if member is None:
@@ -243,7 +246,9 @@ def from_release(release: Path, manifest: dict, out_dir: Path) -> PythonRuntime 
                 "its manifest records",
             )  # fmt: skip
         partial.replace(path)
-    Path(f"{path}.sha256").write_text(f"{want}  {name}\n")
+    digest = path.with_name(f".{name}.sha256.{mine}.partial")
+    digest.write_text(f"{want}  {name}\n")
+    digest.replace(f"{path}.sha256")
     rt = read_runtime(path)
     rt.carried_by = release.name
     return rt

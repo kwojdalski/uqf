@@ -32,7 +32,8 @@ def known_tables(root: Path, bundle: str) -> set[str]:
     except plant_metadata.SchemaMetadataError as exc:
         raise BundleError(str(exc)) from None
     mine = set(read_ledger(root).get(bundle, {}).get("tables", []))
-    return (set(meta.own()) - mine) | set(theirs)
+    # A .qetl.plant function or registry (with_flat, schema...) is a name a table would replace.
+    return (set(meta.own()) - mine) | set(theirs) | meta.bindings
 
 
 def refuse_unloadable(root: Path, bundle: str, body: list[str]) -> None:

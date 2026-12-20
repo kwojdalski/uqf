@@ -20,7 +20,8 @@ node_modules). A default
 build carries neither part, and its manifest is unchanged.
 
 Starting it stays the operator's: `.venv/bin/uvicorn --factory
-uqf_frontend.app:create_app` from the release, with `deploy.env` loaded.
+uqf_frontend.app:create_app` from the release, with `deploy.env` loaded - which
+names the release as UQF_FRONTEND_STACK_ROOT, where the app finds web/dist.
 """
 
 from __future__ import annotations

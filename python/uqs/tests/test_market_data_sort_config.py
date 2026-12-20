@@ -89,6 +89,15 @@ def test_every_process_that_runs_the_sort_loads_the_overlay_after_wdb():
         assert before == (), proc
 
 
+def test_the_replay_process_loads_the_overlay_before_the_script_that_replays_as_it_loads():
+    """tickerlogreplay.q ends `if[.replay.autoreplay;.replay.initandrun[]]` (on by default):
+    the replay, its .sort.sorttab and its exit happen inside that file, so an overlay loaded
+    after it never runs. Before it, common code has already defined .sort.sorttab."""
+    assert procs.VENDORED_LOAD_OVERLAY["tpreplay1"] == (procs.ROW_IDS_LOAD, ())
+    script = (ROOT / "lib" / "torq" / "code" / "processes" / "tickerlogreplay.q").read_text()
+    assert "if[.replay.autoreplay;.replay.initandrun[]]" in script
+
+
 def test_the_processes_that_write_the_hdb_load_the_fence_after_the_row_ids():
     """wdb1 and sort1 write the HDB at end of day and enumerate its sym file all day (#3076)."""
     for proc in ("wdb1", "sort1"):
@@ -182,6 +191,52 @@ def test_torqs_end_of_day_sort_is_followed_by_the_row_numbers(tmp_path, q_binary
     assert "RID|1" in out, "each row numbered by its position after the sort"
     assert "PTR|1|1|1" in out, "and each condition's pointer, null where none passes yet"
     assert "OTHER|1" in out, out
+
+
+#: The replay's own sort step (tickerlogreplay.q's applysortandattr, taken from the file), with
+#: the overlay loaded BEFORE it, as tpreplay1 loads it.
+REPLAY_SORT_Q = r"""
+.lg.o:{[x;y]};.lg.e:{[x;y] -2 string[x],": ",y; exit 3};
+.proc.getconfigfile:{enlist `:none.csv};
+system "l ",getenv`DBW;
+.sort.getsortcsv hsym `$getenv`CSV;
+system each "l ",/:":" vs getenv`OVERLAY;
+src:read0 hsym `$getenv`REPLAY;
+a:first where src like "applysortandattr:{*";
+b:a+first where (a _ src) like "*};";
+value "\n" sv src a+til 1+b-a;
+`.replay.applysortandattr set applysortandattr;
+db:hsym `$getenv`DB;
+dir:` sv db,`2026.01.01`market_data`;
+n:6; t0:2026.01.01D10:00:00;
+t:([] time:t0+1000000000*til n; sym:n#`b`a`c; venue:n#`y`x;
+    source_time:t0+1000000000*n-til n; bid:n#1 2f; ask:n#3 4f; rid:n#0N; two_sided_rid:n#0N);
+dir set .Q.en[db;t];
+.replay.applysortandattr enlist[`market_data]!enlist enlist dir;
+-1 "RID|",string (get[dir]`rid)~til n;
+exit 0
+"""
+
+
+def test_the_replays_own_sort_numbers_the_rows(tmp_path, q_binary, kdbx):
+    q, env = q_binary
+    script = tmp_path / "replay_sort.q"
+    script.write_text(REPLAY_SORT_Q)
+    db = tmp_path / "db"
+    db.mkdir()
+    before, _ = procs.VENDORED_LOAD_OVERLAY["tpreplay1"]
+    overlay = ":".join(
+        str(ROOT / p.replace("${UQF_ROOT}/", "").replace("${UQF_SCRIPTS}/", "scripts/"))
+        for p in before
+    )
+    replay = ROOT / "lib" / "torq" / "code" / "processes" / "tickerlogreplay.q"
+    r = subprocess.run(
+        [q, str(script), "-q"],
+        env={**env, "DBW": str(DBWRITEUTILS), "CSV": str(SORT_CSV), "OVERLAY": overlay,
+             "REPLAY": str(replay), "DB": str(db)},
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60, check=False,
+    )  # fmt: skip
+    assert "RID|1" in r.stdout, r.stdout + r.stderr
 
 
 @pytest.fixture

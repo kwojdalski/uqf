@@ -348,8 +348,11 @@
     {[w]
         cfg:.qetl.job.bounded.def w;
         d:.qetl.source.def cfg`source;
-        .qetl.dag.register[w;`kind`inputs`outputs!
-            (`bounded; .qetl.dag.external_ref[cfg`source;d`table_name]; cfg`dataset)]
+        ins:.qetl.dag.external_ref[cfg`source;d`table_name];
+        / a source that names its own output is a normalizer's rebuild: it reads the normalizer's source tables
+        if[(d[`table_name]~cfg`dataset) and cfg[`dataset] in key .qetl.job.stream.normalizer.registry;
+            ins:key (first .qetl.job.stream.normalizer.registry cfg`dataset)`input];
+        .qetl.dag.register[w;`kind`inputs`outputs!(`bounded;ins;cfg`dataset)]
       } each ws;
     ws}
 

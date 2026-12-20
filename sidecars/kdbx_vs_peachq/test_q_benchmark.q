@@ -27,6 +27,18 @@
         `qt_q_benchmark_run set .qpipe.source.q_benchmark.run_matrix[.qt.qpipe.job.q_benchmark.spec[.qt.qpipe.job.q_benchmark.present[];.qpipe.source.q_benchmark.groups];2026.12.01D00:00:00.000000000;"G"$"00000000-0000-0000-0000-0000000000aa"]];
     qt_q_benchmark_run}
 
+.qt.qpipe.job.q_benchmark.test_discover_reads_the_xdg_cache_and_names_each_build:{[t]
+    home:getenv `HOME; xdg:getenv `XDG_CACHE_HOME;
+    dir:"build/test-q-benchmark-xdg";
+    system "rm -rf ",dir;
+    {[d;e] system "mkdir -p ",d,"/uqf/peachq/",e; (hsym `$d,"/uqf/peachq/",e,"/q") 0: enlist ""}[dir] each ("abcdef1234567890-Darwin-arm64-111111111111";"abcdef1234567890-Darwin-arm64-222222222222");
+    `XDG_CACHE_HOME setenv dir;
+    found:@[.qpipe.source.q_benchmark.discover;::;{x}];
+    `XDG_CACHE_HOME setenv xdg;
+    system "rm -rf ",dir;
+    .qunit.assertEquals[2_found`name;`peachq_abcdef12_111111111111`peachq_abcdef12_222222222222;"the XDG cache is read, and two builds of one commit are two names"];
+    .qunit.assertEquals[2_found`version;2#`abcdef1234567890;"each still reports its commit"]};
+
 .qt.qpipe.job.q_benchmark.test_every_case_is_recorded_or_marked_unsupported:{[t]
     r:.qt.qpipe.job.q_benchmark.run[];
     cases:exec name from .qpipe.source.q_benchmark.child.reg;

@@ -178,6 +178,19 @@ def stage_bundles(
     return _staged_files(staged), record
 
 
+def _rehash_bundles(tree: Path, record: dict) -> None:
+    """The bundles' q files as converted, which is what ships: their record and the staged
+    ledger take the converted sha256s, or the release's own ledger says they were edited
+    since install and `uqs job install` there refuses them."""
+    from uqs import state
+    from uqs.stack.bundle_edits import sha256
+
+    ledger = json.loads((tree / BUNDLE_LEDGER).read_text())
+    for entry in [*record.values(), *ledger.values()]:
+        entry["files"] = {rel: sha256(tree / rel) for rel in entry.get("files", {})}
+    state.write_atomic(tree / BUNDLE_LEDGER, json.dumps(ledger, indent=2, sort_keys=True) + "\n")
+
+
 def build_artifact(
     root: Path,
     out_dir: Path,
@@ -325,6 +338,8 @@ def build(
                 portable.stage_copy(root, files, tree)
             log.info("converting the q for kdb+ {}", q_target)
             converted = portable.convert(tree, files, q_target, q_exclude, allow_computed_names)
+            if record:
+                _rehash_bundles(tree, record)
             log.info(
                 "{} q file(s) converted, {} excluded",
                 len(converted["transformed"]),

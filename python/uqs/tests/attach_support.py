@@ -137,7 +137,7 @@ def probe(procname: str, proctype: str, port: int, stack: str, **extra: Any) -> 
         "torq": "5.2.12",
         "kdb": "5",
         "port": port,
-        "host": "testhost",
+        "host": "localhost",
         "schemafile": "",
         "tplogdir": "",
         "procfile": "",
@@ -283,7 +283,7 @@ class FakeStack:
             {
                 "procname": p["procname"],
                 "proctype": p["proctype"],
-                "hpup": f":{p.get('host', 'testhost')}:{abs(p['port'])}",
+                "hpup": f":{p.get('host', 'localhost')}:{abs(p['port'])}",
             }
             for p in listed
         ]
@@ -596,11 +596,13 @@ class ListedHosts:
     def call(self, endpoint: Endpoint, op: str, request: dict[str, Any]) -> dict[str, Any]:
         self.asked.append((endpoint.procname, endpoint.host, op))
         listed = {
-            abs(p["port"]): p.get("host", "testhost")
+            abs(p["port"]): p.get("host", "localhost")
             for p in self.fake.procs.values()
             if p["proctype"] != "discovery"
         }
-        if not endpoint.local and listed.get(endpoint.port, endpoint.host) != endpoint.host:
+        at = listed.get(endpoint.port, endpoint.host)
+        # one listed at loopback is on the stack's machine, asked at the stack's host (host_of)
+        if not endpoint.local and at not in (endpoint.host, "localhost"):
             raise IpcError(endpoint, op, "cannot connect: Connection refused")
         return self.fake.call(endpoint, op, request)
 

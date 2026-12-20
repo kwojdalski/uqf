@@ -111,7 +111,7 @@
             .qtorq.sub_load_schemas[.qproc.stream.h;tbls];
             / A job that does not replay never asked for history: a later
             / resubscription replays what came after it started, not the day.
-            if[not replay; `.qtorq.sub_hwm set tbls!(count tbls)#.z.p];
+            if[not replay; .qtorq.sub_start_hwm[.qproc.stream.h;tbls]];
             `upd set .qtorq.sub_upd[job;handler];
             .qtorq.subscribe_tables[job;tbls;replay]}[job];
         {[name;period;f]

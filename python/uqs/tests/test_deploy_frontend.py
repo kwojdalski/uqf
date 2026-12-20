@@ -138,6 +138,7 @@ def _listing_a_frontend_wheel(monkeypatch) -> None:
     def with_frontend(path, expected=None):
         art = real(path, expected)
         art.manifest["python"]["extra_wheels"] = [".release/wheels/f.whl"]
+        art.manifest["frontend"] = {"package": "uqf-frontend"}
         return art
 
     monkeypatch.setattr("uqs.deploy.config.read_artifact", with_frontend)
@@ -154,6 +155,8 @@ def test_a_push_installs_the_frontend_wheel_with_uv_offline(tmp_path, monkeypatc
     assert code == 0
     assert "uv pip install --quiet --offline --no-index --python .venv/bin/python --no-deps " \
         ".release/wheels/f.whl" in prepare  # fmt: skip
+    # deploy.env names the release, where uqf_frontend finds web/dist to serve at /ui
+    assert "export UQF_FRONTEND_STACK_ROOT=/opt/uqf/releases/" in prepare
 
 
 def test_a_bundled_python_push_installs_it_too(tmp_path, monkeypatch):
