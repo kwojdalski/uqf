@@ -383,24 +383,22 @@ def _markout_read(sources: Sources, p: MarkoutParams) -> Read:
 #: How long after its fill a markout row can be stamped: a row's `time` is the fill plus the
 #: job's furthest horizon, and every shipped grid ends within a minute. The bound the chart puts
 #: on `time` for a window of fills (#3589).
-_MARKOUT_REACH = dt.timedelta(hours=1)
+_MARKOUT_REACH_NS = 3600 * 10**9
 
 
 def _markout_time_bounds(p: MarkoutParams) -> list[tuple[str, str, Any]]:
     """Bounds on `time` for a window of fills, so the gateway reads that window and not the
     latest span of the policy (#3589). `time` is the fill plus the furthest horizon, never
     before the fill, so `time >= range_from` loses nothing; the end is `range_to` plus
-    _MARKOUT_REACH. The rows are still selected by `source_time`: these only say where the
+    _MARKOUT_REACH_NS. The rows are still selected by `source_time`: these only say where the
     gateway looks."""
     out: list[tuple[str, str, Any]] = []
     if p.range_from:
         out.append(("time", "ge", p.range_from))
     if p.range_to:
-        try:
-            end = dt.datetime.fromisoformat(p.range_to) + _MARKOUT_REACH
-        except OverflowError:  # a range_to in datetime's last hour: no later row exists
-            return out
-        out.append(("time", "lt", end.isoformat()))
+        end = instants.nanoseconds(p.range_to) + _MARKOUT_REACH_NS
+        if end < queries._STAMP_LIMITS[1]:  # past q's last timestamp no later row exists
+            out.append(("time", "lt", instants.text(end)))
     return out
 
 

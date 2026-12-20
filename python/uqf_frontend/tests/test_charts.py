@@ -956,3 +956,25 @@ def test_reduce_to_a_few_points_keeps_the_last_one(n):
     ys: list[float | None] = [1.0, None, 2.0, None, 3.0, None, 4.0]
     kept, cut = charts.reduce(list(range(7)), ys, n)
     assert cut and len(kept) <= n and kept[-1] == (6 if n > 1 else kept[0])
+
+
+@pytest.mark.parametrize(
+    ("range_to", "status", "bounds"),
+    [
+        # hour 24 with a fraction is no instant: the chart refuses it as every route does
+        ("2026-01-01T24:00:00.5Z", 422, None),
+        # a range_to in q's last hour: the derived `time` bound would pass q's range, so it
+        # is dropped rather than refused naming a value the caller never sent
+        ("2262-04-11T23:00:00Z", 200, ["source_time", "source_time", "time"]),
+    ],
+)
+def test_the_markout_reach_is_added_with_the_api_instant_parser(range_to, status, bounds):
+    gw = TableGateway({"fx_markout": markout_fixture().head(0)})
+    body = {"range_from": "2262-04-11T00:00:00Z", "range_to": range_to}
+    if status == 422:
+        body["range_from"] = "2026-01-01T00:00:00Z"
+    r = client(gw).post("/charts/markout_curve", json=body)
+    assert r.status_code == status, r.text
+    if bounds:
+        _, columns, _, _, _ = next(a for p, a, _ in gw.routed if p == queries.BROWSE)
+        assert [c for c in columns if c in ("time", "source_time")] == bounds
