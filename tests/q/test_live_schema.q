@@ -380,3 +380,19 @@
         r:.[{x y};(h;(`.qtorq.schema.add_column_declared;`demo_events;enlist `venue;"s";();0));{x}];
         .qunit.assertTrue[r like "*logs in mode mystery which a live change has not been tested in*";"refused"];
         .qunit.assertEquals[h"cols demo_events";`time`sym`px;"nothing changed"]}]};
+
+/ G11: the plant remembers which publisher (handle, login) last sent a table an old-shape batch after a change, and says so.
+.qt.qtorq.live_schema.test_the_plant_names_the_publisher_still_sending_the_old_shape:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h;
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        feed:hopen `$":localhost:",(string fl`port),":feed:x";
+        feed(.qtorq.accept_fn;`demo_events;(`a`b;1 2f));
+        feed(.qtorq.accept_fn;`demo_events;(enlist `c;enlist 3f));
+        hclose feed;
+        s:h"select from .qtorq.schema.stale";
+        .qunit.assertEquals[(exec user from s;exec rows from s);(enlist `feed;enlist 1j);"one publisher, `feed; its last old-shape batch had one row"];
+        sy:h".qtorq.schema.survey`demo_events";
+        .qunit.assertEquals[exec user from sy`stale;enlist `feed;"the survey (the preview) lists it"];
+        st:h".qtorq.schema.status[]";
+        .qunit.assertTrue[(first first st`publishers) like "feed@*";"and so does the status"]}]};

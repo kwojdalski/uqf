@@ -138,21 +138,24 @@ if[`closesub in key `.stpps;
 / What the plant knows about one table, read-only: its live columns and types, who is subscribed and whether each takes a notice,
 / how many rows of it came in the old shape, and how long to the plant's next day roll. `uqs table apply` prints it.
 / @param t the table
-/ @return a dictionary (columns, types, subscribers, version, padded, roll_s)
+/ @return a dictionary (columns, types, subscribers, stale - the publishers whose last batch to it was old-shape: handle, user, ts, rows - version, padded, roll_s)
 .qtorq.schema.survey:{[t]
     hs:$[t in key .stpps.subrequestall; .stpps.subrequestall t; `int$()];
     live:hs where hs in key .z.W;
     tv:value t;
     nr:@[value;`.eodtime.nextroll;0Np];
-    `columns`types`subscribers`version`padded`roll_s!(cols tv;`$string each exec t from meta tv;
+    `columns`types`subscribers`stale`version`padded`roll_s!(cols tv;`$string each exec t from meta tv;
         ([] handle:live; who:.qtorq.schema.who each live; capable:live in .qtorq.schema.caps);
+        0!select handle,user,ts,rows from .qtorq.schema.stale where table=t;
         0j^.qtorq.schema.version t; 0j^.qtorq.schema.padded t; $[null nr; 0Nj; `long$(nr-.z.p) div 1000000000])}
 
 / The live changes of the day, one row per table: when, which version, how many old-shape rows were padded. `uqs status` prints it.
 / @return a table (table, ts, version, columns, padded)
 .qtorq.schema.status:{[]
     c:select last ts,last version,columns:last columns by table from .qtorq.schema.changes;
-    update padded:0j^.qtorq.schema.padded table from 0!c}
+    c:update padded:0j^.qtorq.schema.padded table from 0!c;
+    / the publishers whose last batch to the table was old-shape, as user@handle
+    update publishers:{[t] (string each exec user from .qtorq.schema.stale where table=t),'"@",/:string each exec handle from .qtorq.schema.stale where table=t} each table from c}
 
 / The notice a subscriber is sent when the change reaches it: no apply file, no widening (see uqs_live_schema_apply.q).
 / A chained plant with the switch off refuses a notice rather than widen its tables without its publish schemas.

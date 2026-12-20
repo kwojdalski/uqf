@@ -51,3 +51,9 @@ outmap,:(value[uqf_names] except key outmap)#(value uqf_names)!outmap key uqf_na
 AUTORECONNECT:1b
 
 \d .
+
+/ A live schema change (uqs table apply --experimental) writes `(`uqf_schema; table; columns; types)` into the day's log. A process that
+/ replays the log and has no code of ours for it - a vendored subscriber started without the overlay - would fail on the undefined name and
+/ abandon the replay. This no-op lets it read past the marker; the processes that take the notice (scripts/processes/uqs_replay_pad.q,
+/ torq_pipeline.q) define their own and replace it. A later row of the log is wider than such a process's table: that, it cannot take.
+if[not `uqf_schema in key `.; uqf_schema:{[t;nm;ty] ()}];

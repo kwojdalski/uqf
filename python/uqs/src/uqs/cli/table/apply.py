@@ -79,7 +79,12 @@ def _show(p: live_schema.Plan) -> None:
             f"{p.table}: add " + ", ".join(f"{n} ({t})" for n, t in p.added) + " at the end"
         )
     for s in p.subscribers:
-        how = "takes the notice" if s["capable"] else "PLAIN: keeps the old shape"
+        how = (
+            "takes the notice"
+            if s["capable"]
+            else "PLAIN: keeps the old shape; it will fail a restart replay of today's log"
+            " until restarted on the new code"
+        )
         console.print(f"  subscriber {s['who']} (handle {s['handle']}): {how}")
     for m in p.memory:
         console.print(
