@@ -259,6 +259,15 @@ def test_a_refusal_under_json_is_a_json_refusal(server, logged, capsys, monkeypa
     assert doc["ok"] is False and "no directory" in doc["error"]
 
 
+def test_a_command_line_error_under_json_is_a_json_usage_refusal(server, monkeypatch):
+    """cliout#4: Click's box on stderr, stdout empty - not the --json refusal."""
+    monkeypatch.setattr("sys.argv", ["uqs", "--json"])
+    argv = ("data", "compress", "--report", "--json", "--hdb", "/x", "--days", "abc")
+    with pytest.raises(UqsUsageError, match="--days.*not a valid.*`uqs data compress --help`"):
+        on_target("tp", *argv)
+    assert ssh_calls(server) == []
+
+
 def test_the_target_account_and_its_q_are_the_declared_ones():
     ssh = SshHost("t", "h.example", "svc", 7, "/opt/kx/q", "/opt/kx")
     assert ssh.argv() == [

@@ -28,7 +28,7 @@ from collections.abc import Callable
 from typing import Annotated
 
 import typer
-from typer._click.exceptions import ClickException
+from typer._click.exceptions import ClickException, UsageError
 
 from uqs.cli.common import safety
 from uqs.cli.common.concepts import LatestTargetArg
@@ -46,6 +46,7 @@ from uqs.cli.common.target_confirm import (
 from uqs.cli.data import hdb_scope
 from uqs.deploy import control, inspection, target_changelog, target_changes, targets
 from uqs.deploy.config import DeployError
+from uqs.logger import json_requested
 from uqs.paths import UqsError, UqsUsageError, repo_root
 
 target_app = typer.Typer(
@@ -299,8 +300,14 @@ def _report_here(name: str, args: list[str]) -> int | None:
         code = root_command().main(args=list(args), prog_name="uqs", standalone_mode=False)
         return int(code or 0)
     except ClickException as exc:
-        exc.show()
-        return exc.exit_code
+        if not json_requested():
+            exc.show()
+            return exc.exit_code
+        # as entry._run_for_json words it: the --json refusal, not Click's box (cliout#4)
+        ctx = exc.ctx if isinstance(exc, UsageError) else None
+        where = f" - `{ctx.command_path} --help` shows its usage" if ctx else ""
+        kind = UqsUsageError if exc.exit_code == 2 else UqsError
+        raise kind(f"{exc.format_message()}{where}") from None
     except typer.Exit as exc:
         return exc.exit_code
     finally:
