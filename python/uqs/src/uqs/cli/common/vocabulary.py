@@ -265,6 +265,7 @@ CORE_VERBS = {
 #: Rule 4's domain verbs: the words a domain needs that the core does not cover,
 #: including the few nouns kept as views of a running stack (graph, schema, ...).
 DOMAIN_VERBS = {
+    "apply": "bring the running stack up to what plant_tables.q declares (experimental)",
     "start": "the stack's lifecycle (also a connector's)",
     "stop": "the stack's lifecycle (also a connector's)",
     "restart": "the stack's lifecycle (also a connector's)",

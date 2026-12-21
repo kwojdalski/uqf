@@ -772,3 +772,32 @@
     o:`tablename`procs`sublist`postprocessing`mapreduce!(`t;`rdb`hdb;5;{x};0b);
     r:.dataaccess.razeresults[o;(rdb;hdb)];
     .qunit.assertEquals[r`x;0 1 2 3 10;"the first five in time, not today's then the hdb's oldest"]};
+
+/ A live schema change: the RDB has a column the HDB's tables do not (yet). raze of the two is a list of dictionaries (type 0h), not a table.
+.qt.qtorq.querypolicy.test_tiers_of_different_widths_merge_as_a_table_with_nulls:{[t]
+    hdb:([] time:2026.01.01D20:00+0D01*til 2; x:til 2);
+    rdb:([] time:2026.01.02D00:00+0D01*til 2; x:10+til 2; venue:`a`b);
+    o:`tablename`procs`sublist`postprocessing`mapreduce!(`t;`rdb`hdb;0W;{x};0b);
+    r:.dataaccess.razeresults[o;(rdb;hdb)];
+    .qunit.assertEquals[type r;98h;"a table, not a list of dictionaries"];
+    .qunit.assertEquals[cols r;`time`x`venue;"every column of either tier"];
+    .qunit.assertEquals[r`x;0 1 10 11;"every row, in time order"];
+    .qunit.assertEquals[r`venue;(2#`),`a`b;"nulls where a tier lacks the column"]};
+
+.qt.qtorq.querypolicy.test_tiers_of_the_same_columns_are_razed_as_before:{[t]
+    a:([] time:2026.01.01D20:00+0D01*til 2; x:til 2);
+    b:([] time:2026.01.02D00:00+0D01*til 2; x:10+til 2);
+    .qunit.assertEquals[.uqf.tiermerge (b;a);raze (b;a);"no uj where none is needed"]};
+
+/ A tier that answered NO rows adds no columns and reorders nothing, however different its columns.
+.qt.qtorq.querypolicy.test_an_empty_tier_with_other_columns_is_dropped_before_the_merge:{[t]
+    a:([] time:2026.01.01D20:00+0D01*til 2; x:til 2);
+    empty:([] time:`timestamp$(); x:`long$(); venue:`symbol$());
+    .qunit.assertEquals[.uqf.tiermerge (a;empty);a;"the rows of the tier that has some, as they were"];
+    .qunit.assertEquals[.uqf.tiermerge (empty;a);a;"whichever order the tiers came in"]};
+
+/ Every tier empty, with different columns: still a table (raze of tables with other columns is a list of dictionaries, or () on KDB-X).
+.qt.qtorq.querypolicy.test_tiers_that_are_all_empty_still_merge_to_a_table:{[t]
+    a:([] time:`timestamp$(); x:`long$());
+    b:([] time:`timestamp$(); x:`long$(); venue:`symbol$());
+    .qunit.assertEquals[(type r;cols r:.uqf.tiermerge (a;b));(98h;`time`x`venue);"a table with the union of the columns"]};

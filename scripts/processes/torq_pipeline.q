@@ -244,9 +244,42 @@ subscribe_tables:{[nm;sub_tables;replay]
     if[0=count handles; '"qtorq.subscribe_tables: no ",(string tp_type)," found to subscribe to"];
     subproc:first handles;
     .qetl.log.ch.info[`ipc;"subscribing";`job`tables`publisher`replay!(nm;sub_tables;subproc`procname;replay)];
+    .qtorq.schema.announce subproc;     / BEFORE the subscribe: TorQ's replays for minutes, and rows published meanwhile must reach this job as it will take them
     r:.sub.subscribe[sub_tables;`;0b;replay;subproc];
     .qetl.log.ch.dbg[`ipc;"subscribed";(enlist[`job]!enlist nm),enlist[`result]!enlist r];
     r}
+
+/ Tell the plant, on the handle this job subscribed through, that it takes a schema notice (uqs_live_schema.q does the same for
+/ the processes that load it). A plant with no such function only logs the call on its side.
+/ @param proc the plant's row, as .sub.subscribe takes it
+/ @private
+.qtorq.schema.announce:{[proc]
+    if[not (enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA; :(::)];
+    @[{neg[x](`.qtorq.schema.register;@[value;`.proc.procname;`unknown])};proc`w;{[e] ::}]; ::}
+
+/ A live schema change as a job sees it: a live batch is a table that already names its columns, and a job selects what it declared by
+/ name, so there is nothing to widen - but the shapes a replayed message is NAMED by (sub_cands, from the day's meta table) now include
+/ one more: a message logged after the marker is wider than any shape the plant opened a log with, and would be quarantined until the next
+/ roll. The marker adds the widened shape as a candidate, newest last, so name_columns finds it.
+/ @param t the table
+/ @param nm the added columns
+/ @param ty their type letters (" " or "C" a string column, upper case a nested one)
+/ @return ()
+/ @private
+.qtorq.job_uqf_schema:{[t;nm;ty]
+    .qetl.log.ch.info[`ipc;"the plant added columns to a table";`table`columns!(t;nm)];
+    if[t in key sub_cands;
+        c:last sub_cands t;
+        new:nm!{$[x in "C ";();x in .Q.A;enlist (lower x)$();x$()]} each ty;
+        if[not all nm in cols c; .qtorq.sub_cands[t],:enlist c,'flip new]];
+    / answer the plant, once the work is done, and only on the handle this job subscribed through (a replay inside another call has some other .z.w)
+    ph:@[{get sub_handle};::;0N];
+    if[(.z.w>0) and $[-6h=type ph; .z.w=ph; 0b];
+        .[{[w;t] neg[w](`.qtorq.schema.ack;t;@[value;`.proc.procname;`unknown];`ok;"")};(.z.w;t);{[e] ::}]];
+    ()}
+/ the ROOT name: this file is in `\d .qtorq`, where a bare `uqf_schema set` would define .qtorq.uqf_schema, which a replay never calls
+/ unconditionally: default.q defines a no-op at the root in every process before the -load files, and a job takes the notice itself (it never loads the pad)
+@[`.;`uqf_schema;:;.qtorq.job_uqf_schema];
 
 / The directory the segmented tickerplant keeps one day's logs in:
 / <root>/<plant procname>_<date> (stplog.q createdld).
@@ -591,6 +624,14 @@ assert_publishable:{[h;pub_tables]
             (", " sv string missing),
             " - rows published onto it are discarded without an error. Add it to ",
             "src/etl/plant_tables.q and restart the stack"];
+    / a plant narrower than what this job will publish: plant_tables.q was edited but the plant has not taken the change, and every
+    / batch would be refused for as long as the job runs. A handle that cannot answer (a stand-in) is skipped.
+    live:$[(enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA; @[h;"tables[]!count each cols each tables[]";{()}]; ()];
+    if[99h=type live;
+        want:{@[{count cols .qetl.plant.published x};x;{0N}]} each tbls;
+        short:tbls where {[live;t;w] (t in key live) and not null[w] and (live[t]-1)<w}[live]'[tbls;want];
+        if[count short;
+            '"qtorq.assert_publishable: the plant's ",(", " sv string short)," has fewer columns than this job publishes - plant_tables.q was edited and the plant has not taken it. Apply it (uqs table apply --experimental) or restart the stack"]];
     pub_tables}
 
 / Refuse to start when the plant has no table for something this job
@@ -712,6 +753,11 @@ sub_upd:{[job;h;t;x]
         .qetl.job.stream.quarantine[job;t;.qetl.job.stream.next_position job;last r;x];
         :()];
     x:last r;
+    / a batch wider than the shape this job was declared with (the plant took a column live and this job has not been restarted): the job takes what it
+    / declared, by name - a transform refuses a column it does not know
+    if[98h=type x;
+        want:@[{cols .qetl.plant.shape x};t;`symbol$()];
+        if[(count want) and (all want in cols x) and not want~cols x; x:want#x]];
     tm:$[`time in cols x; x`time; `timestamp$()];
     if[count tm;
         s:sub_since;
@@ -741,6 +787,8 @@ sub_resubscribe:{[row]
     / TorQ's updatesubscriptions deletes EVERY inactive row when this one succeeds: put back the other
     / tables' rows it took, or a table whose resubscription failed has nothing left to retry it from
     pending:select from .sub.SUBSCRIPTIONS where not active, table<>t;
+    / capability first, on the same handle, so the plant never strips the rows a replay is catching up on
+    .qtorq.schema.announce `procname`proctype`w#row;
     / the schemas inside the trap: a plant that cannot answer for this table is this table's failure, not the tick's
     r:.[{[t;insts;proc] sub_load_schemas[proc`w;(),t]; (1b;.sub.subscribe[t;$[((),`)~insts;`;insts];0b;1b;proc])};(t;insts;`procname`proctype`w#row);{(0b;x)}];
     `.qtorq.sub_since set (`symbol$())!`timestamp$();

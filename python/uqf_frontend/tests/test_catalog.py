@@ -214,6 +214,45 @@ def test_a_partial_answer_is_asked_again_not_cached_forever():
     assert len(gw.routed) == asked, "a complete answer is cached"
 
 
+def test_a_complete_answer_is_asked_again_after_its_ttl_so_a_live_column_shows():
+    """`uqs table apply --experimental` adds a column to a running plant: the cached columns are
+    refreshed within COMPLETE_TTL_SECONDS, without restarting the API."""
+    now = [0.0]
+    gw = FakeGateway()
+    cat = Catalog(gw, clock=lambda: now[0])
+    cat.tables()
+    asked = len(gw.routed)
+    now[0] = Catalog.COMPLETE_TTL_SECONDS - 1
+    cat.tables()
+    assert len(gw.routed) == asked
+    now[0] = Catalog.COMPLETE_TTL_SECONDS
+    cat.tables()
+    assert len(gw.routed) > asked
+
+
+def test_an_expired_answer_is_kept_when_the_stack_cannot_be_reached():
+    """A refresh after the TTL must not turn a stack briefly down into 503s for known tables."""
+    import pytest
+
+    from uqf_frontend.errors import GatewayUnavailable
+
+    class Down(Catalog):
+        def _build(self):
+            raise GatewayUnavailable("stack down")
+
+    now = [0.0]
+    gw = FakeGateway()
+    cat = Catalog(gw, clock=lambda: now[0])
+    known = cat.tables()
+    cat.__class__ = Down
+    now[0] = Catalog.COMPLETE_TTL_SECONDS
+    assert cat.tables() is known, "the cached answer is served"
+    now[0] += 1
+    assert cat.tables() is known, "and not asked again for a while"
+    with pytest.raises(GatewayUnavailable):
+        Down(gw, clock=lambda: now[0]).tables()
+
+
 def test_a_table_only_the_hdb_holds_is_browsable():
     """A table only a bounded worker writes lives in the HDB alone: meta was
     asked of the rdb only, so it was unbrowsable on every tier (FRONT3-6).
@@ -279,6 +318,43 @@ def test_a_silent_stack_raises_rather_than_serving_an_empty_whitelist():
     gw.raises = GatewayUnavailable("gateway1 is not listening")
     with pytest.raises(GatewayUnavailable):
         Catalog(gw).tables()
+
+
+def test_a_refresh_that_fails_keeps_serving_the_cached_answer_with_backoff():
+    """The 15-minute re-ask must not turn a gateway outage into an error on every request."""
+    now = [0.0]
+    gw = FakeGateway()
+    cat = Catalog(gw, clock=lambda: now[0])
+    first = cat.tables()
+    gw.raises = GatewayUnavailable("gateway1 is not listening")
+    now[0] = Catalog.COMPLETE_TTL_SECONDS
+    assert cat.tables() is first
+    gw.raises = None
+    now[0] += Catalog.PARTIAL_RETRY_SECONDS - 1
+    asked = len(gw.routed)
+    assert cat.tables() is first and len(gw.routed) == asked, "backed off: not asked again"
+    now[0] += 1
+    cat.tables()
+    assert len(gw.routed) > asked, "asked again once the wait has passed"
+
+
+def test_a_partial_refresh_never_replaces_a_complete_catalog():
+    """A rebuild that finds only some described tables (an rdb mid-restart) must not make the
+    tables it lacks vanish: the complete answer is kept until a complete one comes."""
+    from uqf_frontend.gateway import FAKE_SCHEMA
+
+    now = [0.0]
+    gw = FakeGateway()
+    cat = Catalog(gw, clock=lambda: now[0])
+    first = cat.tables()
+    assert "trades" in first
+    gw._responses[queries.SCHEMA] = [r for r in FAKE_SCHEMA if r["table"] == "position"]
+    now[0] = Catalog.COMPLETE_TTL_SECONDS
+    assert cat.tables() is first, "the complete answer is kept"
+    assert cat.table("trades").name == "trades"
+    gw._responses[queries.SCHEMA] = FAKE_SCHEMA
+    now[0] += Catalog.PARTIAL_RETRY_MAX_SECONDS
+    assert cat.tables() is not first and "trades" in cat.tables(), "and replaced by a complete one"
 
 
 def test_an_unknown_table_is_refused_listing_the_ones_that_are_known():

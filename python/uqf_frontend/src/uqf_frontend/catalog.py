@@ -273,6 +273,9 @@ class Catalog:
     PARTIAL_RETRY_SECONDS = 30.0
     #: The longest a partial answer is served: the wait doubles up to here.
     PARTIAL_RETRY_MAX_SECONDS = 960.0
+    #: How long a complete answer is served: a column added to a live table (`uqs table apply
+    #: --experimental`) shows within this, with no restart of the API.
+    COMPLETE_TTL_SECONDS = 900.0
 
     def __init__(self, gateway: Gateway, clock: Callable[[], float] = time.monotonic) -> None:
         self._gateway = gateway
@@ -280,8 +283,13 @@ class Catalog:
         self._tables: dict[str, Table] | None = None
         #: When a partial answer was built; None once an answer is complete.
         self._partial_at: float | None = None
+        #: When the answer was built, partial or not: a complete one is asked again after its TTL.
+        self._built_at: float | None = None
         #: How many partial answers in a row: each doubles the retry wait.
         self._partials = 0
+        #: Failed refreshes in a row, and the clock time before which none is tried again.
+        self._failures = 0
+        self._retry_after = 0.0
         #: `table -> why`, for each described table left out because a
         #: column's type is not one this layer knows. Filled by `tables()`.
         self.skipped: dict[str, str] = {}
@@ -298,8 +306,40 @@ class Catalog:
             self._partial_at is not None
             and self._clock() - self._partial_at >= self.retry_seconds()
         )
-        if self._tables is None or stale:
-            self._tables = self._build()
+        expired = (
+            self._built_at is not None
+            and self._clock() - self._built_at >= self.COMPLETE_TTL_SECONDS
+        )
+        if self._tables is not None and self._clock() < self._retry_after:
+            return self._tables
+        if self._tables is None or stale or expired:
+            from uqf_frontend.errors import FrontendError
+
+            held = (self._tables, self._partial_at, self._partials, dict(self.skipped))
+            was_complete = self._tables is not None and self._partial_at is None
+            try:
+                built = self._build()
+                if was_complete and self._partial_at is not None:
+                    raise FrontendError("the refresh came back partial")
+                self._tables = built
+            except FrontendError as exc:
+                # an answer we already hold beats an error on every request while the gateway is
+                # down, and a complete one is never replaced by a partial one (tables would vanish):
+                # ask again after a growing wait. With nothing cached, still raise.
+                if held[0] is None:
+                    raise
+                self._tables, self._partial_at, self._partials = held[0], held[1], held[2]
+                self.skipped = held[3]
+                self._failures += 1
+                wait = min(
+                    self.PARTIAL_RETRY_SECONDS * 2 ** (self._failures - 1),
+                    self.PARTIAL_RETRY_MAX_SECONDS,
+                )
+                self._retry_after = self._clock() + wait
+                log.warning("catalog refresh failed, serving the cached one for %ss: %s", wait, exc)
+                return self._tables
+            self._failures, self._retry_after = 0, 0.0
+            self._built_at = self._clock()
         return self._tables
 
     def retry_seconds(self) -> float:

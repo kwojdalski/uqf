@@ -56,7 +56,7 @@
     if[not t=`wide_orderbook; :()];
     / an empty batch is not published as an empty one (#3263)
     if[0=count x; :()];
-    .qpipe.job.vectorize.publish[`mkt_orderbook;.qetl.transform.apply[`mkt_orderbook;enlist[`wide_orderbook]!enlist x]];
+    .qpipe.job.vectorize.publish[`mkt_orderbook;.qetl.transform.apply[`mkt_orderbook;enlist[`wide_orderbook]!enlist (cols .qpipe.job.vectorize.wide_orderbook)#x]];
     }
 
 \d .

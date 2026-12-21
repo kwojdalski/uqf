@@ -101,6 +101,11 @@ CASES: dict[str, tuple[list[str], str]] = {
     "job attachment list": (["job", "attachment", "list"], "["),
     "override list": (["override", "list"], "q-version-check"),
     "data check": (["data", "check"], "present"),
+    # no stack answers on this port: the plan is refused, as one document
+    "table apply": (
+        ["table", "apply", "--table", "quote", "--experimental", "--base-port", "39000"],
+        "did not answer",
+    ),
     "data sym check": (["data", "sym", "check", "--hdb", "/nonexistent-3494"], "no such directory"),
     "data locks": (["data", "locks", "--hdb", "/nonexistent-locks"], "no such directory"),
     "data sym compact": (

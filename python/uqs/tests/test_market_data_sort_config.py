@@ -85,7 +85,8 @@ def test_the_row_number_overlay_names_the_plants_row_id_columns():
 def test_every_process_that_runs_the_sort_loads_the_overlay_after_wdb():
     for proc in ("wdb1", "sort1", "sortworker1", "sortworker2"):
         before, after = procs.VENDORED_LOAD_OVERLAY[proc]
-        assert after[: len(procs.ROW_IDS_LOAD)] == procs.ROW_IDS_LOAD and before == (), proc
+        assert after[: len(procs.ROW_IDS_LOAD)] == procs.ROW_IDS_LOAD, proc
+        assert before == (), proc
 
 
 def test_the_replay_process_loads_the_overlay_before_the_script_that_replays_as_it_loads():
@@ -100,7 +101,12 @@ def test_the_replay_process_loads_the_overlay_before_the_script_that_replays_as_
 def test_the_processes_that_write_the_hdb_load_the_fence_after_the_row_ids():
     """wdb1 and sort1 write the HDB at end of day and enumerate its sym file all day (#3076)."""
     for proc in ("wdb1", "sort1"):
-        assert procs.VENDORED_LOAD_OVERLAY[proc][1] == procs.ROW_IDS_LOAD + procs.FENCE_LOAD, proc
+        after = procs.VENDORED_LOAD_OVERLAY[proc][1]
+        # wdb1 then loads the replay pad (live schema change)
+        assert (
+            after[: len(procs.ROW_IDS_LOAD + procs.FENCE_LOAD)]
+            == procs.ROW_IDS_LOAD + procs.FENCE_LOAD
+        ), proc
     # a lock wait is reported through the log, so it loads before the lock modules
     assert procs.FENCE_LOAD.index("${UQF_ROOT}/src/etl/core/log.q") < procs.FENCE_LOAD.index(
         "${UQF_ROOT}/src/etl/core/lock_wait.q"

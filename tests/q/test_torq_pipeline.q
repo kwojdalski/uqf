@@ -722,3 +722,52 @@
     p5:(at;.qtorq.roll5[-0D07;r;now] each at;now;r);
     .qunit.assertEquals[.qtorq.plant_roll ask[2026.03.08D21:00:00.300;p6];2026.03.08D21:00:00;"TorQ 6: the roll ran at 21:00 UTC, the rules' roll"];
     .qunit.assertEquals[.qtorq.plant_roll ask[2026.03.08D22:00:00.300;p5];2026.03.08D22:00:00;"TorQ 5: the roll ran at 22:00 UTC"]};
+
+/ A plant that answers the width question: demo_wide has two columns on it (time, sym) where the declaration publishes more.
+.qt.qtorq.pipeline.test_a_plant_narrower_than_the_job_publishes_is_refused_naming_the_apply:{[t]
+    h:{[q] $[q~"tables[]"; enlist `demo_wide; q like "*count each cols*"; enlist[`demo_wide]!enlist 2; '"unexpected"]};
+    pub:.qetl.plant.published;
+    `.qetl.plant.published set {[t] ([] time:`timestamp$(); sym:`symbol$(); px:`float$())};
+    setenv[`UQF_EXPERIMENTAL_LIVE_SCHEMA;enlist"1"];
+    r:.[.qtorq.assert_publishable;(h;`demo_wide);{x}];
+    setenv[`UQF_EXPERIMENTAL_LIVE_SCHEMA;enlist"0"];
+    `.qetl.plant.published set pub;
+    .qunit.assertTrue[r like "*has fewer columns than this job publishes*";"refused, naming the apply"]};
+
+/ With the switch off the check is not made: a stack without live changes has no apply to name.
+.qt.qtorq.pipeline.test_the_width_check_is_off_with_the_switch_off:{[t]
+    h:{[q] $[q~"tables[]"; enlist `demo_wide; q like "*count each cols*"; enlist[`demo_wide]!enlist 2; '"unexpected"]};
+    `.qetl.plant.published set {[t] ([] time:`timestamp$(); sym:`symbol$(); px:`float$())};
+    .qunit.assertEquals[.qtorq.assert_publishable[h;`demo_wide];`demo_wide;"accepted as before"]};
+
+/ A live schema change: a message logged after the marker is wider than any shape the plant opened a log with. The marker adds the widened
+/ shape as a candidate, so the message is named, not quarantined until the next roll.
+.qt.qtorq.pipeline.test_the_marker_adds_a_candidate_a_wider_replayed_message_is_named_by:{[t]
+    was:.qtorq.sub_cands;
+    `.qtorq.sub_cands set (enlist `pos)!enlist enlist ([] time:`timestamp$(); sym:`symbol$());
+    msg:(enlist 2026.11.06D10:00:00;enlist `a;enlist `v);
+    before:.[.qtorq.name_columns;(.qtorq.sub_cands`pos;0;msg);{x}];
+    .qtorq.job_uqf_schema[`pos;enlist `venue;enlist "s"];
+    after:.qtorq.name_columns[.qtorq.sub_cands`pos;0;msg];
+    `.qtorq.sub_cands set was;
+    .qunit.assertTrue[10h=type before;"before the marker no recorded shape fits it"];
+    .qunit.assertEquals[cols after 1;`time`sym`venue;"after it, the widened shape does"]};
+
+/ The job's marker handler is defined at the ROOT, where -11! looks for it: this file is loaded in `\d .qtorq`, and a bare `uqf_schema set` there
+/ defined .qtorq.uqf_schema (so a job's catch-up quarantined every row after a marker). A fresh process shows the wiring, not just the function.
+.qt.qtorq.pipeline.test_a_job_defines_uqf_schema_at_the_root:{[t]
+    f:(first system"mktemp /tmp/pipe_root.XXXXXX"),".q";
+    (hsym `$f) 0: ("\\l src/init.q";"\\l src/etl/init.q";"if[not `uqf_schema in key `.; uqf_schema:{[t;nm;ty] ()}]";"\\l scripts/processes/torq_pipeline.q";"-1 string (`uqf_schema in key `.;(get `uqf_schema)~.qtorq.job_uqf_schema);";"exit 0");
+    out:@[system;"env ",.qt.support.q_interpreter[]," ",f," -q 2>&1 </dev/null";{enlist x}];
+    system"rm -f ",f," ",-2_f;
+    .qunit.assertEquals[-2#out;(enlist "1";enlist "1");"the root handler is the job's, replacing the no-op default.q defines in every process first"]};
+
+/ A job that has not been restarted after the plant took a column live is handed wider batches than it was declared with: it takes what it declared,
+/ by name (a transform refuses a column it does not know).
+.qt.qtorq.pipeline.test_a_wider_live_batch_is_cut_to_the_declared_columns_before_the_handler:{[t]
+    tbl:first .qetl.plant.names[];
+    cs:cols .qetl.plant.shape tbl;
+    wide:flip (cs,`extra_column)!(count[cs]#enlist enlist 1),enlist enlist 1;
+    `.qt.qtorq.pipeline.got set ();
+    .qtorq.sub_upd[`jobx;{[t;x] `.qt.qtorq.pipeline.got set .qt.qtorq.pipeline.got,enlist cols x};tbl;wide];
+    .qunit.assertEquals[.qt.qtorq.pipeline.got;enlist cs;"the handler sees the declared columns only"]};

@@ -41,6 +41,7 @@ Every verb comes from one fixed vocabulary:
   | `replay` `seed` `migrate` `sample`                                      | move data into the HDB, or a sample of it into another                            |
   | `upgrade`                                                               | bring a store an older uqs wrote up to today's layout                             |
   | `alter`                                                                 | change one table in every HDB partition holding it                                |
+  | `apply`                                                                 | bring the running stack up to what plant_tables.q declares (experimental)         |
   | `compress`                                                              | an HDB's compression: report it, plan it, or run TorQ's .cmp over it              |
   | `compact`                                                               | rewrite an HDB's sym file to hold only the symbols its columns use                |
   | `locks`                                                                 | an HDB root's lock register: list it, or free its stale entries                   |

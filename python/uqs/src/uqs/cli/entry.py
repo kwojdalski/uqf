@@ -62,6 +62,7 @@ from uqs.cli.data import hdb_sym  # noqa: F401
 from uqs.cli.data import hdb_locks  # noqa: F401
 from uqs.cli.data import snapshot  # noqa: F401
 from uqs.cli.data import data_diff  # noqa: F401
+from uqs.cli.table import apply as table_apply  # noqa: F401
 from uqs.cli.segment import segment  # noqa: F401
 from uqs.cli.summary import summary  # noqa: F401
 from uqs.cli.summary import graph  # noqa: F401

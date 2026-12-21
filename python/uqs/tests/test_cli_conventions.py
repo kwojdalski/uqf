@@ -318,6 +318,8 @@ def test_no_flag_turns_its_command_into_another_verb():
         if getattr(p, "is_flag", False)
         and _long(p)[2:] in verbs
         and _long(p)[2:] != path.split()[-1]
+        # --apply is the shared "make the change" flag of rule 5, not a verb the command becomes
+        and _long(p) != "--apply"
     }
     assert found == set(VERB_FLAGS)
 
@@ -1178,7 +1180,7 @@ PROMPTING_MODULES = {
     "install_bundle", "migrate",
     "remove", "replay", "seed", "target", "target_adopt", "target_config", "target_config_push",
     "target_edit",
-    "compress_plan", "compress_offline", "sample", "replay_hdb",
+    "compress_plan", "compress_offline", "sample", "replay_hdb", "apply",
 }  # fmt: skip
 
 #: leaf -> the issue that adds its --json. Empty since #1731: keep it so.
@@ -1376,6 +1378,7 @@ def test_rule5c_the_commands_that_ask_are_the_known_ones():
 #: exit 1 (job attachment add/remove) and a prompt mid-run (deploy prune).
 JSON_WITHOUT_YES = {
     "clean": "test_cli.py::test_clean_json_without_yes_is_refused_and_removes_nothing",
+    "table apply": "test_table_apply_cli.py::test_json_without_yes_apply_is_refused",
     "data alter": "test_hdb_alter_cli.py::test_json_without_yes_is_refused_and_writes_nothing",
     "data check": "test_hdb_alter_cli.py::test_json_without_yes_is_refused_and_writes_nothing",
     "data compress": "test_data_compress.py::test_json_cannot_ask",

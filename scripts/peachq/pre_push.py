@@ -58,8 +58,16 @@ EXAMPLES = "test_docstring_examples.q"
 #: An `@eg` tag line, as that suite's own is_tag reads one: "/ @eg <expr>".
 EG_TAG = re.compile(r"^\s*/\s*@eg\b")
 BASE = "origin/master"
-#: Seconds for the one PeachQ process; the selected suites usually take a few.
-TIMEOUT = 900
+#: Seconds for the one PeachQ process: a floor, plus a budget per selected suite
+#: file. Suites that start real TorQ processes take minutes each, and a branch
+#: changing several of them outgrew one fixed 900.
+TIMEOUT_FLOOR = 900
+TIMEOUT_PER_FILE = 300
+
+
+def timeout_for(files: list[str]) -> int:
+    """Seconds the PeachQ run of `files` may take before it is called hung."""
+    return max(TIMEOUT_FLOOR, TIMEOUT_PER_FILE * len(files))
 
 
 def _load(name: str, rel: str):
@@ -184,11 +192,17 @@ def run(base: str) -> int:
         cmd = [q, "tests/run_tests.q", "-q", "-files", joined]
         try:
             r = subprocess.run(
-                cmd, cwd=REPO, env=env, capture_output=True, text=True, timeout=TIMEOUT, check=False
+                cmd,
+                cwd=REPO,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=timeout_for(files),
+                check=False,
             )
             output = r.stdout + r.stderr
         except subprocess.TimeoutExpired:
-            r, output = None, f"timed out after {TIMEOUT}s"
+            r, output = None, f"timed out after {timeout_for(files)}s"
         repro = f"  reproduce: QCMD={q} {q} tests/run_tests.q -q -files {joined}"
         if not failures.exists():
             tail = "\n".join(output.strip().splitlines()[-25:])

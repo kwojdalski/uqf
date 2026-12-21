@@ -92,6 +92,14 @@
     .qpipe.job.vectorize.on_batch[`wide_orderbook;0#.qetl.plant.shape `wide_orderbook];
     .qunit.assertEquals[count .qt.qetl.job.stream.inputs.sent;0;"nothing is published"]};
 
+/ A live schema change widens wide_orderbook at the plant before this job restarts: the batch it is handed carries a column its
+/ transform does not declare, and the transform's input check refuses extra columns. The job selects the columns it declared.
+.qt.qetl.job.stream.inputs.test_vectorize_ignores_a_column_the_plant_added_after_the_job_loaded:{[t]
+    .qt.qetl.job.stream.inputs.ready[];
+    wide:update venue:`x from 1#.qetl.plant.shape `wide_orderbook;
+    .qunit.assertEquals[count cols wide;1+count cols .qetl.plant.shape `wide_orderbook;"the batch is one column wider than the declaration"];
+    .qunit.assertTrue[@[{.qpipe.job.vectorize.on_batch[`wide_orderbook;x]; 1b};wide;{0b}];"and the job takes it"]};
+
 / --- market_data -------------------------------------------------------------
 
 / ETLINST-7: a book of a market with no pricing rule was published, and posbook and

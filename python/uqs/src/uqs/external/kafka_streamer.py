@@ -100,6 +100,25 @@ def contract_fields(repo_root: str, table: str = KAFKA_RAW_TABLE) -> list[str]:
     return fields
 
 
+def plant_is_narrower(q: Any, table: str, fields: list[str]) -> str:
+    """Why this streamer must not start, or "".
+
+    The plant's `table` has fewer columns than plant_tables.q declares: the file was edited and the
+    plant has not taken the change, so every record would be refused and retried for ever while the
+    backlog grows. `uqs table apply --experimental` or a restart brings the plant to the
+    declaration; a plant WIDER than the declaration is fine, the plant pads a narrower publisher.
+    """
+    live = [str(c, "utf-8") if isinstance(c, bytes) else str(c) for c in q.sync(f"cols {table}")]
+    have = [c for c in live if c != "time"]
+    if len(have) >= len(fields):
+        return ""
+    return (
+        f"the plant's {table} has {len(have)} column(s) besides time and plant_tables.q declares "
+        f"{len(fields)}: apply the change (uqs table apply --table {table} --experimental) or "
+        "restart the stack, then start this streamer"
+    )
+
+
 def _carried(msg: Any, what: str, raw: bytes | None) -> bytes:
     """`raw` as it will cross to q, or a refusal naming the record.
 
@@ -314,6 +333,13 @@ def main(argv: list[str] | None = None) -> int:
     # passwd, not password: kola.Q's own keyword.
     q = kola.Q(args.host, args.port, user=user, passwd=password)
     q.connect()
+    # only where live schema changes are on: a stack without them has no apply to name, and its
+    # plant is checked by nothing else
+    if os.environ.get("UQF_EXPERIMENTAL_LIVE_SCHEMA") == "1" and (
+        narrower := plant_is_narrower(q, args.table, fields)
+    ):
+        print(narrower, file=sys.stderr)
+        return 2
 
     consumer = Consumer(
         {

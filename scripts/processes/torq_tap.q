@@ -68,6 +68,8 @@ if[0=count getenv`UQF_ROOT; '"torq_tap: UQF_ROOT is not set"];
   / manually, but never fires for real ticks - no error, just silently
   / dropped).
   r:.sub.subscribe[.qproc.tap.tap_tables;`;1b;0b;subproc];
+  / a live schema change: say this tap takes the notice (it only logs it - `upd` prints each batch as it came)
+  if[(enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA; @[{neg[x](`.qtorq.schema.register;`tap1)};subproc`w;{[e] ::}]];
   .qetl.log.ch.dbg[`ipc;"subscribed";enlist[`result]!enlist r];
   r
  };
@@ -120,3 +122,10 @@ endofperiod:{[current_period;next_period;data] / noqa: QF016 TorQ endofperiod si
     }
 
 endofday:{[dt;data] .qetl.log.ch.info[`eod;"end of day";enlist[`date]!enlist dt]; } / noqa: QF016 TorQ endofday signature
+
+/ A live schema change's notice: the tap keeps no table of its own that matters, so it logs it.
+/ unconditionally: default.q defines a no-op at the root before the -load files
+`uqf_schema set {[t;nm;ty] / noqa: QF016 the notice's signature: (table; columns; types)
+    .qetl.log.ch.info[`ipc;"the plant added columns to a table";`table`columns!(t;nm)];
+    if[.z.w>0; .[{[w;t] neg[w](`.qtorq.schema.ack;t;`tap1;`ok;"")};(.z.w;t);{[e] ::}]];
+    ()}

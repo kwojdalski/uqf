@@ -25,7 +25,7 @@ from uqs.logger import get_logger
 from uqs.model.pipelines import _pipeline_rows
 from uqs.model.runtime_members import pipeline_procnames
 from uqs.paths import UqsPaths, UqsUnknownProcess, no_such
-from uqs.stack import housekeeping
+from uqs.stack import housekeeping, schema_load
 from uqs.stack import overrides as override_files
 from uqs.stack.carriable import refuse_unfit_setting, refuse_unsafe_override
 from uqs.stack.compression import with_cmp
@@ -185,9 +185,13 @@ def _composed_rows(paths: UqsPaths) -> list[dict[str, str]]:
         for row in rows:
             if row["procname"] in VENDORED_STARTWITHALL_OVERLAY:
                 row["startwithall"] = VENDORED_STARTWITHALL_OVERLAY[row["procname"]]
-            if row["procname"] in VENDORED_LOAD_OVERLAY:
-                before, after = VENDORED_LOAD_OVERLAY[row["procname"]]
-                row["load"] = " ".join(x for x in (*before, row["load"], *after) if x)
+            # the live schema change's files (stack/schema_load.py) only with its switch on
+            live_before, live_after = schema_load.active().get(row["procname"], ((), ()))
+            if row["procname"] in VENDORED_LOAD_OVERLAY or live_before or live_after:
+                before, after = VENDORED_LOAD_OVERLAY.get(row["procname"], ((), ()))
+                row["load"] = " ".join(
+                    x for x in (*before, *live_before, row["load"], *after, *live_after) if x
+                )
             if row["proctype"] in DATAACCESS_PROCTYPES:
                 row["extras"] = " ".join(x for x in (row["extras"], DATAACCESS_EXTRAS) if x)
             if row["procname"] in ACCESS_LIST_OVERLAY:

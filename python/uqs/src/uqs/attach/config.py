@@ -171,6 +171,9 @@ class Attachment:
     #: tables the job publishes that its source does not define: not ours to create,
     #: so the plan requires the tickerplant to publish them already (#3343)
     external: tuple[str, ...] = ()
+    #: explicit opt-in to `uqs table apply --experimental` against this attachment (#3674): the
+    #: attached plant and every subscriber of the table are probed first. Off unless set by hand.
+    live_schema: bool = False
 
     @property
     def schema_writer(self) -> str:
@@ -255,6 +258,7 @@ def from_json(data: dict) -> Attachment:
         overrides=tuple(Override(**o) for o in data.get("overrides", [])),
         native=Native(**data["native"]),
         external=tuple(data["external"]),
+        live_schema=bool(data.get("live_schema", False)),
     )
 
 

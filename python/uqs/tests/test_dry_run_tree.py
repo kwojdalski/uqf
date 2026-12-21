@@ -257,6 +257,7 @@ CASES = [
     Case("job remove", ("probe_job",), _uqs("job", "new", "probe_job"), own_copy=True),
     Case("job runs upgrade", (), _status),
     Case("job runs stop", ("demo_deals_backfill", "--attachment", "nosuch")),
+    Case("table apply", ("--table", "quote", "--experimental", *NO_STACK)),
     Case("runtime prepare", ()),
     Case("runtime prepare", (), root=("--runtime", "crypto")),
     Case(
@@ -309,6 +310,8 @@ REFUSES: dict[str, str] = {
     "target adopt t1 --ssh nosuchhost.invalid --dest /opt/x": "could not reach target t1",
     "target config restore t1 20261104T000000000Z-00000000": "could not reach target t1",
     "target config push t1 README.md --api http://nosuchhost.invalid": "did not answer",
+    # the plan asks the plant first, and no stack answers on this port
+    "table apply --table quote --experimental --base-port 39000": "did not answer",
     # a backfill rehearses against a bootstrapped, running fleet
     "job backfill demo_deals_backfill --source-version v1 --date 2026-09-13":
         "is not bootstrapped, and a rehearsal writes nothing to set it up",

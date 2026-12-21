@@ -523,18 +523,29 @@
 // fixed ranges TorQ stacks use, so a busy machine never hands out a taken one
 // the way a random draw from 5010+ did. One that answers anyway - something
 // took it in between - is skipped rather than tested as the child, and a
-// taken port never fails the caller: only ten in a row does. The caller's own
+// taken port never fails the caller: only fifty in a row do. The caller's own
 // listening port, if any, is restored.
 .qt.support.free_port:{[]
     own:system"p";
     answers:{not null @[{hclose h:hopen (`$":localhost:",string x;200); h};x;{0Ni}]};
+    / A stale /tmp/kx.<port> socket file (left by a KDB-X process that was killed) does not stop a listen, but a q CONNECTING to
+    / localhost:<port> goes through that unix socket when it exists - to a dead end: a PeachQ sctp1 then never reaches stp1 and loops in TorQ's
+    / startupdepnamecycles. So a port with a socket file in p..p+7 (a fleet's children take the next few) is not free. Two hundred draws, not
+    / fifty: on a busy machine a sixth or so of the ephemeral ports sit near a stale socket.
+    stale:{[p] any not ()~/:key each hsym each `$"/tmp/kx.",/:string p+til 8};
     tries:0; port:0Ni;
-    while[(null port) and tries<10;
-        system"p 0W"; p:system"p"; system"p 0";
-        if[not answers p; port:p];
+    while[(null port) and tries<200;
+        / listening on 0W can itself fail on the pinned PeachQ ('cannot listen on uds /tmp/kx.<port>: Address already in use') when the port it drew has the
+        / socket of a dead process beside it, which is not ours to remove: draw again
+        p:@[{system"p 0W"; system"p"};::;{0Ni}];
+        system"p 0";
+        / the pinned PeachQ leaves the unix socket of a port it stopped listening on: it is OURS (this probe just made it), and a child handed the port
+        / would refuse to listen beside it ('Address already in use')
+        if[not null p; @[system;"rm -f /tmp/kx.",string p;::]];
+        if[(not null p) and (not answers p) and not stale p; port:p];
         tries+:1];
     system"p ",string own;
-    if[null port; '"free_port: ten ports in a row already answered"];
+    if[null port; '"free_port: 200 ports in a row already answered or had a stale /tmp/kx.<port> socket in the next 8"];
     port}
 
 // Start `script` in a child q listening on `port`, in the background; its pid.
@@ -545,7 +556,14 @@
 .qt.support.spawn_q:{[script;port;flags;out]
     child:"QHOME=",getenv[`QHOME]," ",.qt.support.q_interpreter[]," ",script," -p ",string[port],flags,
           " < /dev/null > ",out," 2>&1 & echo $!";
-    "J"$first system child}
+    pid:"J"$first system child;
+    `.qt.support.child_port set @[.qt.support.child_port;pid;:;`long$port];
+    pid}
+
+// The listening port of each child spawn_q started, by pid: so that stopping one removes the unix-socket file PeachQ leaves at /tmp/kx.<port> when
+// a child is killed, and only that one's - a socket of anyone else's live process, or a neighbouring port, is never touched ('timeout ... no reply
+// in time' on the next process handed the port, #145).
+.qt.support.child_port:(`long$())!`long$()
 
 // Does something answer on `port` within `tries` polls, 0.2s apart?
 //
@@ -560,8 +578,77 @@
         if[not ready; [system"sleep 0.2"; n+:1]]];
     ready}
 
+// Wait until the process on `port` really SERVES: a handshake completes and a synchronous call is answered. A listener accepts a connection while the
+// process is still loading (a q process listens from its first line, and TorQ's startup may sleep in a loop of its own for ten seconds at a time before
+// it serves), so "something answers on the port" is not "ready". Fails the test, with the tail of the child's output, after `secs` seconds - never
+// waits for ever.
+// @param port the child's port
+// @param secs the longest to wait
+// @param label what it is, for the message
+// @param out the file its output goes to
+.qt.support.await_serving:{[port;secs;label;out]
+    t0:.z.p; ok:0b;
+    while[(not ok) and (.z.p-t0)<secs*1000000000;
+        ok:@[{h:hopen (`$":localhost:",string x;3000); r:h"1+1"; hclose h; r=2};port;{0b}];
+        if[not ok; system"sleep 0.5"]];
+    if[not ok; '"await_serving: ",label," on port ",(string port)," did not serve within ",(string secs),"s; its output ends: ",last @[system;"tail -3 ",out," 2>&1";{enlist x}]];
+    1b}
+
+// A watchdog for the children a test starts: after `secs` seconds it kills, by pid, every pid listed in <dir>/pids (see note_pid), so a child that
+// hangs - and the synchronous call the test is blocked in on it - ends in an error, never in a test that does not return. Cancel it with stop_pid.
+// @return the watchdog's pid
+.qt.support.watchdog:{[dir;secs]
+    "J"$first system"(sh -c 'sleep ",(string secs),"; for p in $(cat ",dir,"/pids 2>/dev/null); do kill -9 $p 2>/dev/null; done' </dev/null >/dev/null 2>&1 & echo $!)"}
+
+// The pids each watchdog directory lists, so a child stopped early leaves its list and a reused pid is never killed.
+.qt.support.watched:(`symbol$())!()
+
+// Write a watchdog directory's list from q: `system` adds its own stdout redirect after the command, so an `echo ... >> file` there
+// writes nothing.
+.qt.support.write_pids:{[dir] (hsym `$dir,"/pids") 0: string `long$.qt.support.watched `$dir;}
+
+// Put a child's pid on the list its watchdog kills.
+.qt.support.note_pid:{[dir;pid]
+    k:`$dir;
+    have:$[k in key .qt.support.watched; .qt.support.watched k; `long$()];
+    .qt.support.watched[k]:distinct have,`long$pid;
+    .qt.support.write_pids dir;
+    pid}
+
 // Stop a child started by spawn_q: SIGTERM, and no error if it has gone.
-.qt.support.stop_pid:{[pid] @[{system"kill ",string x};pid;{[e] (::)}];}
+.qt.support.stop_pid:{[pid]
+    @[{system"kill ",string x};pid;{[e] (::)}];
+    / a stopped child leaves every watchdog list, so a later timeout cannot kill a reused pid
+    if[count d:where (`long$pid) in/: .qt.support.watched;
+        .qt.support.watched[d]:.qt.support.watched[d] except\: `long$pid;
+        .qt.support.write_pids each string d];
+    if[pid in key .qt.support.child_port;
+        system"sleep 0.3";
+        @[system;"rm -f /tmp/kx.",string .qt.support.child_port pid;{[e] ::}];
+        `.qt.support.child_port set (enlist pid) _ .qt.support.child_port];}
+
+// A real TorQ process (lib/torq/torq.q) in a throwaway directory, on a free port, with the environment its loader reads set for
+// the child only. `opts` has: proctype, procname, port (from free_port), dir (a directory the caller made), load (extra files,
+// a space-separated string, loaded after the process script), extras (more command-line switches, a string) and env (a
+// dictionary of further variables). The directory holds its own process.csv (a one-row file naming just this process) unless
+// opts has `csv`, a list of lines. The starter pack's appconfig supplies the settings, so a plant logs `tabperiod` as in the stack.
+// @return the child's pid
+.qt.support.spawn_torq:{[opts]
+    root:first system"pwd";
+    dir:opts`dir;
+    names:`TORQHOME`TORQAPPHOME`TORQDATA`KDBLOG`KDBLIB`KDBCONFIG`KDBCODE`KDBAPPCONFIG`KDBAPPCODE`KDBHDB`KDBTPLOG`TORQPROCESSES`KDBBASEPORT`UQF_SCRIPTS`UQF_ROOT;
+    vals:(root,"/lib/torq";root,"/lib/torq-finance-starter-pack";dir;dir,"/logs";root,"/lib/torq/lib";root,"/lib/torq/config";
+        root,"/lib/torq/code";root,"/lib/torq-finance-starter-pack/appconfig";root,"/lib/torq-finance-starter-pack/code";
+        dir,"/hdb";dir,"/tplogs";dir,"/process.csv";string opts`port;root,"/scripts";root);
+    names,:key e:$[`env in key opts;opts`env;()!()]; vals,:value e;
+    system"mkdir -p ",dir,"/tplogs ",dir,"/logs";
+    old:getenv each names;
+    {setenv[x;y]}'[names;vals];
+    script:"lib/torq/torq.q -stackid ",(string opts`port)," -proctype ",(string opts`proctype)," -procname ",(string opts`procname),
+        " -localtime 1 -g 0 -procfile ",dir,"/process.csv -load ",(opts`load)," -tplogdir ",dir,"/tplogs -noredirect ",opts`extras;
+    pid:.qt.support.spawn_q[script;opts`port;"";dir,"/",(string opts`procname),".out"];
+    {setenv[x;y]}'[names;old];
+    pid}
 
 // Every .q file under a directory, recursively.
 //
