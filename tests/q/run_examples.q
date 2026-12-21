@@ -27,6 +27,8 @@
 \l src/integrations/data.q
 \l docs/man.q
 \l scripts/processes/torq_pipeline.q
+\l scripts/processes/uqs_replay_pad.q
+\l scripts/processes/uqs_live_schema.q
 \l scripts/processes/torq_compress.q
 \l scripts/processes/torq_compress_survey.q
 \l scripts/processes/torq_metatables.q

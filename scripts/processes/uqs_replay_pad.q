@@ -35,7 +35,7 @@
 / @param x the message: a list of column vectors (the form a tickerplant logs)
 / @return x with typed nulls for each missing trailing column; x itself when it is not short
 / @throws error when x is short and its columns do not match the table's first columns by type
-/ @eg tbl:flip `a`b!(`long$();`symbol$()); .qtorq.replay.pad[`tbl;enlist 1 2]  / (1 2; ``)
+/ @eg eg_pad:flip `a`b!(`long$();`symbol$()); .qtorq.replay.pad[`eg_pad;enlist 1 2]  / (1 2; ``)
 .qtorq.replay.pad:{[t;x]
     if[(0h<>type x) or 0>type first x; :x];
     tv:value t;
