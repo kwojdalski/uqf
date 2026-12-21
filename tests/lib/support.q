@@ -523,21 +523,23 @@
 // fixed ranges TorQ stacks use, so a busy machine never hands out a taken one
 // the way a random draw from 5010+ did. One that answers anyway - something
 // took it in between - is skipped rather than tested as the child, and a
-// taken port never fails the caller: only fifty in a row do (a port with a stale PeachQ socket /tmp/kx.<port>..<port>+7 counts as taken). The caller's own
+// taken port never fails the caller: only fifty in a row do. The caller's own
 // listening port, if any, is restored.
 .qt.support.free_port:{[]
     own:system"p";
     answers:{not null @[{hclose h:hopen (`$":localhost:",string x;200); h};x;{0Ni}]};
-    / PeachQ listens on a unix socket /tmp/kx.<port> as well; one left by a process that died makes a later listen on that port or the next few
-    / fail with 'cannot listen', and nothing answers on it: a port with a socket file in p..p+7 is not free
+    / A stale /tmp/kx.<port> socket file (left by a KDB-X process that was killed) does not stop a listen, but a q CONNECTING to
+    / localhost:<port> goes through that unix socket when it exists - to a dead end: a PeachQ sctp1 then never reaches stp1 and loops in TorQ's
+    / startupdepnamecycles. So a port with a socket file in p..p+7 (a fleet's children take the next few) is not free. Two hundred draws, not
+    / fifty: on a busy machine a sixth or so of the ephemeral ports sit near a stale socket.
     stale:{[p] any not ()~/:key each hsym each `$"/tmp/kx.",/:string p+til 8};
     tries:0; port:0Ni;
-    while[(null port) and tries<50;
+    while[(null port) and tries<200;
         system"p 0W"; p:system"p"; system"p 0";
         if[(not answers p) and not stale p; port:p];
         tries+:1];
     system"p ",string own;
-    if[null port; '"free_port: fifty ports in a row already answered or had a stale /tmp/kx.<port> socket"];
+    if[null port; '"free_port: 200 ports in a row already answered or had a stale /tmp/kx.<port> socket in the next 8"];
     port}
 
 // Start `script` in a child q listening on `port`, in the background; its pid.

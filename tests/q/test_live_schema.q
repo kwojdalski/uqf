@@ -34,6 +34,8 @@
         `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!($[sw;enlist "1";""];"admin");ld)];
     `.qt.qtorq.live_schema.pids set enlist pid;
     `.qt.qtorq.live_schema.ports set (`symbol$())!`long$();
+    / (the chained plant's settings take its connections from a discovery service unless .Q.lim says the licence limits them - PeachQ has no .Q.lim, and
+    / no discovery service runs here: connect from the static process.csv, as the stack's own start does)
     / every wait has a deadline and a message; a child that hangs is killed by pid by the watchdog, and the call blocked on it fails
     r:.[.qt.qtorq.live_schema.run;(chain;subs;f;dir;port;cport;ld);{(`threw;x)}];
     .qt.support.stop_pid wd;
@@ -46,7 +48,7 @@
 .qt.qtorq.live_schema.run:{[chain;subs;f;dir;port;cport;ld]
     .qt.support.await_serving[port;90;"stp1";dir,"/stp1.out"];
     if[chain;
-        `.qt.qtorq.live_schema.pids set .qt.qtorq.live_schema.pids,.qt.support.note_pid[dir;.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedchainedtickerplant;`sctp1;cport;dir;"-parentproctype segmentedtickerplant -.sctp.tpconnsleep 1";
+        `.qt.qtorq.live_schema.pids set .qt.qtorq.live_schema.pids,.qt.support.note_pid[dir;.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(`segmentedchainedtickerplant;`sctp1;cport;dir;"-parentproctype segmentedtickerplant -.sctp.tpconnsleep 1 -.servers.CONNECTIONSFROMDISCOVERY 0b -.servers.DISCOVERYREGISTER 0b";
             `UQF_EXPERIMENTAL_LIVE_SCHEMA`UQF_LIVE_SCHEMA_USERS!(enlist "1";"admin");ld)];
         .qt.support.await_serving[cport;90;"sctp1";dir,"/sctp1.out"]];
     h:hopen (`$":localhost:",(string port),":admin:admin";30000);
