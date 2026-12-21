@@ -444,17 +444,20 @@
 .qt.qtorq.live_interrupt.test_a_plain_subscriber_reads_past_the_marker_but_cannot_take_wider_rows:{[t]
     `.qt.qtorq.live_interrupt.rdbplain set 1b;
     r:.qt.qtorq.live_interrupt.world[0b;{[u]
-        system"sleep 3";
+        / polls with deadlines, not fixed sleeps: under a loaded push hook the plain rdb takes longer to subscribe and to answer
+        .qt.qtorq.live_interrupt.await[`rdb1;"count demo_events";0;120];
         .qt.qtorq.live_interrupt.pub[`a`b;1 2f;`];
-        system"sleep 2";
+        .qt.qtorq.live_interrupt.await[`rdb1;"count demo_events";2;120];
         .qt.qtorq.live_interrupt.change[`;`];
         .qt.qtorq.live_interrupt.pub[enlist `c;enlist 3f;`v];
-        system"sleep 2";
+        .qt.qtorq.live_interrupt.await[`rdb1;"count demo_events";3;120];
         live:.qt.qtorq.live_interrupt.ask[`rdb1;"cols demo_events"];
         .qt.qtorq.live_interrupt.kill`rdb1;
         .qt.qtorq.live_interrupt.start`rdb1;
-        system"sleep 5";
-        (live;read0 hsym `$(.qt.qtorq.live_interrupt.w`dir),"/rdb1.out")}];
+        out:hsym `$(.qt.qtorq.live_interrupt.w`dir),"/rdb1.out";
+        lines:(); n:0;
+        while[(n<480) and not any lines like "*could not replay the log file*"; system"sleep 0.25"; lines:@[read0;out;{()}]; n+:1];
+        (live;lines)}];
     `.qt.qtorq.live_interrupt.rdbplain set 0b;
     .qunit.assertEquals[r 0;`time`sym`px;"live: it was sent the old shape and kept it"];
     .qunit.assertTrue[any (r 1) like "*could not replay the log file: length*";"its restart replay fails on the wider message"];
