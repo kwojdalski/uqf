@@ -36,10 +36,13 @@
     w:.qt.qtorq.live_interrupt.w;
     spec:$[nm=`stp1; (`segmentedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-schemafile ",w[`dir],"/schema.q ",w`stpx);
         nm=`sctp1; (`segmentedchainedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-parentproctype segmentedtickerplant ",(w`sctpx)," -.sctp.tpconnsleep 1 -.servers.CONNECTIONSFROMDISCOVERY 0b -.servers.DISCOVERYREGISTER 0b");
-        nm=`rdb1; (`rdb;$[w`rdbplain;"lib/torq/code/processes/rdb.q";"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q"];ssr[w`rdbx;"%DIR%";w`dir]);
-        nm=`wdb1; (`wdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/wdb.q";ssr[w`wdbx;"%DIR%";w`dir]);
+        nm=`rdb1; (`rdb;$[w`rdbplain;"lib/torq/code/processes/rdb.q";"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q"];ssr[w`rdbx;"%DIR%";w`dir]," -.rdb.tpconnsleepintv 1 -.servers.CONNECTIONSFROMDISCOVERY 0b -.servers.DISCOVERYREGISTER 0b");
+        nm=`wdb1; (`wdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/wdb.q";ssr[w`wdbx;"%DIR%";w`dir]," -.servers.CONNECTIONSFROMDISCOVERY 0b -.servers.DISCOVERYREGISTER 0b");
         (`rdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q";"")];
     port:w[`ports] nm;
+    / a process killed from inside the plant (the change's hook) leaves its unix socket, and the pinned PeachQ then refuses to listen on that port: it is
+    / this world's own port, whose last holder is gone before a restart
+    @[system;"rm -f /tmp/kx.",string port;::];
     pid:.qt.support.spawn_torq`proctype`procname`port`dir`extras`env`load!(spec 0;nm;port;w`dir;spec 2;.qt.qtorq.live_interrupt.env[];spec 1);
     .qt.support.note_pid[w`dir;pid];
     `.qt.qtorq.live_interrupt.w set @[.qt.qtorq.live_interrupt.w;`pids;,[;enlist[nm]!enlist pid]];
@@ -55,7 +58,7 @@
     / a process that was killed and restarted on its port can refuse the first connect (PeachQ: 'Protocol error', or a stale socket): try again a few times
     a:`$":localhost:",(string .qt.qtorq.live_interrupt.w[`ports] nm),":admin:admin";
     n:0; h:0Ni;
-    while[(null h) and n<6; h:@[{hopen (x;30000)};a;{0Ni}]; if[null h; system"sleep 1"]; n+:1];
+    while[(null h) and n<4; h:@[{hopen (x;30000)};a;{0Ni}]; if[null h; system"sleep 0.5"]; n+:1];
     if[null h; h:hopen (a;30000)];
     h}
 
@@ -64,7 +67,9 @@
 
 / Poll `ask` until it returns `want`, for up to `secs` seconds; the last answer.
 .qt.qtorq.live_interrupt.await:{[nm;q;want;secs]
-    n:0; r:`; while[(n<4*secs) and not r~want; r:@[.qt.qtorq.live_interrupt.ask[nm];q;{(`err;x)}]; if[not r~want; system"sleep 0.25"]; n+:1]; r}
+    t0:.z.p; r:`;
+    while[((.z.p-t0)<secs*1000000000) and not r~want; r:@[.qt.qtorq.live_interrupt.ask[nm];q;{(`err;x)}]; if[not r~want; system"sleep 0.25"]];
+    r}
 
 / The switches of one run never leak into the next, whatever it threw.
 .qt.qtorq.live_interrupt.reset_switches:{[]

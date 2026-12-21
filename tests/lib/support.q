@@ -535,8 +535,14 @@
     stale:{[p] any not ()~/:key each hsym each `$"/tmp/kx.",/:string p+til 8};
     tries:0; port:0Ni;
     while[(null port) and tries<200;
-        system"p 0W"; p:system"p"; system"p 0";
-        if[(not answers p) and not stale p; port:p];
+        / listening on 0W can itself fail on the pinned PeachQ ('cannot listen on uds /tmp/kx.<port>: Address already in use') when the port it drew has the
+        / socket of a dead process beside it, which is not ours to remove: draw again
+        p:@[{system"p 0W"; system"p"};::;{0Ni}];
+        system"p 0";
+        / the pinned PeachQ leaves the unix socket of a port it stopped listening on: it is OURS (this probe just made it), and a child handed the port
+        / would refuse to listen beside it ('Address already in use')
+        if[not null p; @[system;"rm -f /tmp/kx.",string p;::]];
+        if[(not null p) and (not answers p) and not stale p; port:p];
         tries+:1];
     system"p ",string own;
     if[null port; '"free_port: 200 ports in a row already answered or had a stale /tmp/kx.<port> socket in the next 8"];
