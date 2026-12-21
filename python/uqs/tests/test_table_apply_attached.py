@@ -89,7 +89,7 @@ class Handle:
     ssh = "prod-host"
 
     def __init__(self):
-        self.where = SimpleNamespace(accepted=[])
+        self.where = SimpleNamespace(accepted=[], att=SimpleNamespace(name="prod"))
         self.accepted = []
         self.waived = {}
 

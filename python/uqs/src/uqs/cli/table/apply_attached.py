@@ -19,8 +19,8 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from uqs.attach import config as attach_config
+from uqs.attach import hdb_where, service
 from uqs.attach import hdb_write_policy as policy
-from uqs.attach import service
 from uqs.attach.live_schema_remote import AttachedPlant
 from uqs.cli.data import hdb_scope
 from uqs.paths import UqsError, UqsUsageError
@@ -163,16 +163,7 @@ def _hdb(
     handle = hdb_scope.resolve(name, None, writes=True, command=COMMAND, waived=waived)
     assert handle.where is not None
     # nothing says the stack's own writers honor uqf's HDB write lock: refused unless waived
-    policy.judge(
-        policy.NO_COORDINATOR,
-        name,
-        f"attachment {name}'s writers (its wdb, sort and compression jobs, its end of day) take "
-        "no part in uqf's HDB write lock, so what writes its HDB while the column is added to "
-        "the earlier partitions is not fenced",
-        waived,
-        COMMAND,
-        handle.where.accepted,
-    )
+    hdb_where.require_coordinator(handle.where, waived=waived, command=COMMAND)
     handle.accepted = list(handle.where.accepted)
     readers: list[dict[str, Any]] = []
 

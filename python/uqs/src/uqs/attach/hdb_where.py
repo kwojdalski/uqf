@@ -177,6 +177,25 @@ def resolve(
                        ssh, setting, obs, warnings)  # fmt: skip
 
 
+def require_coordinator(
+    where: AttachedHdb, *, waived: Mapping[str, str] | None = None, command: str
+) -> None:
+    """Refuse (`no-hdb-coordinator`) a write that adds a column to an attached HDB's earlier
+    partitions while the stack's own writers - its wdb, sort and compression jobs, its end of
+    day - take no part in uqf's HDB write lock: nothing fences them. `waived` lifts it, recorded
+    on `where.accepted`; only `uqs table apply` may waive it."""
+    policy.judge(
+        policy.NO_COORDINATOR,
+        where.att.name,
+        f"attachment {where.att.name}'s writers (its wdb, sort and compression jobs, its end of "
+        "day) take no part in uqf's HDB write lock, so what writes its HDB while the column is "
+        "added to the earlier partitions is not fenced",
+        policy.check_waivers(waived, command),
+        command,
+        where.accepted,
+    )
+
+
 def refuse_running_writers(
     where: AttachedHdb,
     ipc: Ipc,
