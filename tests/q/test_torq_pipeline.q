@@ -876,25 +876,48 @@
     `.qetl.job.stream.running set had; `.qetl.job.stream.plant_day set hp;
     .qunit.assertEquals[got;2026.10.10;"the day after the one that ended"]};
 
-/ A roll that reaches the job through the tables that are subscribed, while another is still in resubscription backoff, is a gap:
-/ the snapshot and the marker are refused, and the job reads failing.
-.qt.qtorq.pipeline.test_an_end_of_day_with_a_table_unsubscribed_gaps_the_job_before_its_snapshot:{[t]
+/ --- end of day with a table unsubscribed: the job wired through start, as it runs -------------
+
+/ order_lifecycle started through .qetl.job.stream.start with a transport whose `subscribed` answers `ok` (a boolean): the end of day
+/ of 2026.10.09 is run, and what it did: (gapped; the carry marker was moved to that day by the snapshot).
+.qt.qtorq.pipeline.eod_through_start:{[ok;with_hook]
     system "mkdir -p build/test-status"; setenv[`UQF_STATUS_DIR;"build/test-status"];
-    p:.qetl.job.stream.carry_marker_path `order_lifecycle;
-    had:.qetl.job.stream.running; hh:.qetl.job.stream.subscribed_hook; hg:.qetl.stream_health.gapped; hb:.qetl.stream_health.batches;
-    one:{[sub;rep]
-        system "rm -f ",.qetl.job.stream.carry_marker_path[`order_lifecycle],"*";
-        `.qetl.job.stream.running set enlist `order_lifecycle;
-        `.qetl.stream_health.gapped set (`symbol$())!();
-        `.qetl.job.stream.subscribed_hook set $[sub~`; (`symbol$())!(); (enlist `order_lifecycle)!enlist {[v;u] v}[sub]];
-        `.qetl.job.stream.replaying set rep;
-        .qetl.job.stream.end_of_day 2026.10.09;
-        `.qetl.job.stream.replaying set 0b;
-        (`order_lifecycle in key .qetl.stream_health.gapped; not ()~key hsym `$.qetl.job.stream.carry_marker_path `order_lifecycle)};
-    r:(one[0b;0b];one[1b;0b];one[`;0b];one[0b;1b]);
-    `.qetl.job.stream.running set had; `.qetl.job.stream.subscribed_hook set hh; `.qetl.stream_health.gapped set hg; `.qetl.stream_health.batches set hb;
+    j:`order_lifecycle; p:.qetl.job.stream.carry_marker_path j;
     system "rm -f ",p,"*";
-    .qunit.assertEquals[r 0;(1b;0b);"a table unsubscribed: gapped, and no marker moved"];
-    .qunit.assertEquals[r 1;(0b;1b);"every table subscribed: a normal roll is not a gap, and its marker moves"];
-    .qunit.assertEquals[r 2;(0b;1b);"a transport with no subscribed hook is not asked"];
-    .qunit.assertEquals[r 3;(0b;1b);"nor is a replay"]};
+    had:(.qetl.job.stream.running;.qetl.stream_health.gapped;.qetl.job.stream.subscribed_hook;.qetl.job.stream.plant_day);
+    .qetl.job.stream.reset j;
+    `.qetl.job.stream.running set `symbol$();
+    tr:`connect`publisher`subscribe`timer!({[u] };{[u] {[t;x] count x}};{[tbls;h;replay] };{[n;pd;f] });
+    if[with_hook; tr[`subscribed]:{[ok;u] ok}[ok]];
+    .qetl.job.stream.start[j;tr];
+    .qetl.job.stream.end_of_day 2026.10.09;
+    r:(j in key .qetl.stream_health.gapped; 2026.10.09=.qetl.job.stream.last_end_seen j);
+    `.qetl.job.stream.running set had 0; `.qetl.stream_health.gapped set had 1; `.qetl.job.stream.subscribed_hook set had 2; `.qetl.job.stream.plant_day set had 3;
+    .qetl.job.stream.reset j;
+    system "rm -f ",p,"*";
+    r}
+
+.qt.qtorq.pipeline.test_a_normal_end_of_day_of_a_started_job_publishes_its_snapshot_and_moves_its_marker:{[t]
+    .qunit.assertEquals[.qt.qtorq.pipeline.eod_through_start[1b;1b];(0b;1b);"every table subscribed: not gapped, the snapshot moved the marker to the day that ended"];
+    .qunit.assertEquals[.qt.qtorq.pipeline.eod_through_start[0b;0b];(0b;1b);"a transport with no subscribed hook: as before"]};
+
+.qt.qtorq.pipeline.test_an_end_of_day_with_a_table_unsubscribed_gaps_the_started_job_before_its_snapshot:{[t]
+    .qunit.assertEquals[.qt.qtorq.pipeline.eod_through_start[0b;1b];(1b;0b);"gapped, and the marker stays where start put it"]};
+
+/ --- one read per log file -----------------------------------------------------------------
+
+/ A plant started twice within a second reuses a log's name and lists the file again in stpmeta.
+.qt.qtorq.pipeline.test_a_log_file_listed_twice_in_stpmeta_is_read_once:{[t]
+    root:.qt.qtorq.pipeline.plant_root[];
+    f:` sv root,`stp1_2026.10.08`stpmeta;
+    m:get f;
+    f set m,update seq:2i from 1#m;
+    logs:.qtorq.day_logs[` sv root,`stp1_2026.10.08;`pos`fill];
+    .qunit.assertEquals[count logs;count distinct logs`logname;"one row per log file"];
+    r:.qtorq.earlier_days[root;`stp1;`pos`fill;2026.10.08;2026.10.09];
+    .qunit.assertEquals[(count r;sum (raze r[;1])`qty);(4;sum 5e5 2e5 1e5 3e5);"every message once: no replay per listing"]};
+
+.qt.qtorq.pipeline.test_the_replay_of_a_current_day_reads_each_log_file_once_at_the_largest_count:{[t]
+    got:.qtorq.one_read_per_log ((2;`:/a);(5;`:/b);(0Wj;`:/a);(3;`:/b));
+    .qunit.assertEquals[got;((0Wj;`:/a);(5;`:/b));"each file once, its largest count (0Wj reads every message), in the order of its first listing"];
+    .qunit.assertEquals[.qtorq.one_read_per_log ();();"nothing to read"]};

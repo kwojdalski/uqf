@@ -333,7 +333,29 @@ day_logs:{[dir;want]
         '"qtorq.day_logs: ",(string m)," records no schema, so its logs cannot be named - refusing to guess from the plant's current tables"];
     keep:{[want;fed] any ((),fed) in want}[want] each t`tbls;
     t:select seq,logname,schema from t where keep, not null logname;
-    `seq`logname xasc t}
+    / ONE ROW PER LOG FILE: a plant started twice within a second reuses a log's name and lists it again in stpmeta, and the file was
+    / read once per listing. The listings of one file are merged: the earliest seq, and the union of their schemas (the file holds the
+    / messages of every run, so it must be named by every table any of them logged; a table named by two keeps its first schema).
+    t:0!select seq:min seq, schema:{(,/) reverse x} schema by logname from t;
+    `seq`logname xasc `seq`logname`schema#t}
+
+/ The log files a replay is asked to read, one entry per file. TorQ's `.sub.replay` reads each (message count; file) the plant
+/ lists, and the plant lists a file once per stpmeta row naming it - a plant started twice within a second reuses a log's name -
+/ so a job started on the plant's day replayed that file once per listing. A file listed twice is read once, with the largest
+/ count of its listings (0Wj, every message, covers the others), at the place of its first listing.
+/ @param logfilelist a list of (message count; file) pairs, as `.sub.replay` takes it
+/ @return the list with each file once
+/ @eg .qtorq.one_read_per_log (2 `:/a;5 `:/b;0W `:/a)  /  (0W `:/a;5 `:/b)
+one_read_per_log:{[logfilelist]
+    if[2<>count first logfilelist,enlist 0 0; :logfilelist];
+    f:logfilelist[;1];
+    g:group f;
+    ({[l;g;k] (max l[g k;0]; k)}[logfilelist;g]) each distinct f}
+
+/ TorQ's replay, behind one_read_per_log. Wrapped once, where this file loads: a process that loads it twice is not wrapped twice.
+if[(`replay in key `.sub) and not `sub_replay_orig in key `.qtorq;
+    `.qtorq.sub_replay_orig set .sub.replay;
+    `.sub.replay set {[tabs;realsubs;schemalist;logfilelist] .qtorq.sub_replay_orig[tabs;realsubs;schemalist;.qtorq.one_read_per_log logfilelist]}];
 
 / Whether housekeeping gzipped a plant day (tplogzip): its `stpmeta.gz` is there and its
 / `stpmeta` is not (OPSSCR-6).
