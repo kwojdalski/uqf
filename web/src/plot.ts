@@ -56,6 +56,17 @@ export function yValue(value: unknown): number | null {
  *  day is put on 1970-01-01 so it is drawn on a time axis. */
 export function xValue(value: unknown, type: string): number | string | null {
   if (NUMBER.has(type) || type === "timespan") return yValue(value);
+  // A time column's value outside the day arrives as whole nanoseconds
+  // (browse_span): placed on the same 1970-01-01 axis, past midnight if need be.
+  if (
+    type === "time" &&
+    (typeof value === "number" || /^-?\d+$/.test(String(value)))
+  ) {
+    const ms = Number(value) / 1e6;
+    return Math.abs(ms) < 8.64e15
+      ? new Date(ms).toISOString().replace("T", " ").replace("Z", "")
+      : null;
+  }
   if (typeof value !== "string" || value === "inf" || value === "-inf")
     return null;
   if (type === "timestamp") {

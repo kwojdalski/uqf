@@ -119,8 +119,9 @@ function text(value: unknown, decimals?: number | null, type?: string) {
     return INFINITY[value];
   // A timespan past 2^53 ns (about 104 days) arrives as its digits, kept
   // exact by parseJson (WEB-4): shown as a timespan too, not raw (#3344).
+  // A `time` column holds one too for a value outside the day (browse_span).
   if (
-    type === "timespan" &&
+    (type === "timespan" || type === "time") &&
     (typeof value === "number" ||
       (typeof value === "string" && WHOLE.test(value)))
   )
