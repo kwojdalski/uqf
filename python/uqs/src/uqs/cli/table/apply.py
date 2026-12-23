@@ -222,7 +222,7 @@ def _fill(paths) -> bool:
     """The new column into every earlier partition, under the HDB's write lock and the lifecycle
     lock."""
     with generated.lifecycle_lock(paths, wait=0), hdb_alter.write_lock(paths, op="table apply"):
-        return hdb_fill.fill_hdb_partitions(paths, strict=True)
+        return hdb_fill.fill_hdb_partitions(paths, strict=True, holder=os.getpid())
 
 
 def _report(done: live_schema.Result) -> None:
