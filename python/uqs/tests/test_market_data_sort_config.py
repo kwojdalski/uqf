@@ -74,12 +74,52 @@ def test_torqs_own_loader_accepts_the_file(tmp_path, q_binary):
     assert "ROWS|3" in r.stdout, r.stdout + r.stderr
 
 
-def test_the_row_number_overlay_names_the_plants_row_id_columns():
-    text = ROW_IDS.read_text()
-    q_tables = text.split(".qtorq.row_ids.tables:", 1)[1].splitlines()[0]
-    assert q_tables == "enlist[`market_data]!enlist `rid"
-    plant = PLANT.read_text().split(".qetl.plant.row_ids:", 1)[1].splitlines()[0]
-    assert plant == q_tables, "the overlay and the plant name the same table and column"
+def test_the_row_number_overlay_reads_the_plants_row_id_columns(tmp_path, q_binary):
+    """It numbered only a hard-coded market_data: a bundle table with row_ids kept a null rid."""
+    assert ".qtorq.row_ids.tables" not in ROW_IDS.read_text()
+    q, env = q_binary
+    part = tmp_path / "t1"
+    script = tmp_path / "num.q"
+    # the overlay refuses to load without the pointer writer: stubbed here
+    lines = [
+        ".qetl.plant.row_ids:`market_data`bundle_t!`rid`n",
+        "wrote:`symbol$()",
+        ".qetl.mapped.pointers.write:{[d;t] wrote,::t}",
+        ".qetl.plant.sort_rules:([table:`symbol$(); column:`symbol$()] att:`symbol$())",
+        "`.qetl.plant.sort_rules upsert ([] table:`bundle_t`bundle_t`other`other;"
+        " column:`sym`time`sym`time; att:4#`)",
+        ".sort.params:([] tabname:`symbol$(); att:`symbol$(); column:`symbol$(); sort:`boolean$())",
+        "`.sort.params upsert ([] tabname:`bundle_t`bundle_t`other`other; att:4#`;"
+        " column:`sym`time`time`sym; sort:4#1b)",
+        ".sort.sorttab:{[d] ::}",
+        f"\\l {ROW_IDS}",
+        f'd:hsym `$"{part}/"',
+        "d set .Q.en[`:.] ([] sym:`a`b`c; n:3#0N)",
+        '-1 "DONE|",string .qtorq.row_ids.number[`bundle_t;enlist d]',
+        '-1 "OTHER|",string .qtorq.row_ids.number[`not_declared;enlist d]',
+        '-1 "N|"," " sv string get `$(string d),"n"',
+        '-1 "WROTE|",string count wrote',
+        # sorted by other columns than declared: numbered, pointers skipped, and said
+        ".qetl.plant.row_ids[`other]:`n",
+        '-1 "SKIPPED|",string .qtorq.row_ids.number[`other;enlist d]',
+        '-1 "WROTE2|",string count wrote',
+        "exit 0",
+    ]
+    script.write_text("\n".join(lines) + "\n")
+    r = subprocess.run(
+        [q, str(script), "-q"],
+        env=env,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=60,
+        check=False,
+    )
+    out = r.stdout + r.stderr
+    for want in ("DONE|1", "OTHER|0", "N|0 1 2", "WROTE|1", "SKIPPED|1", "WROTE2|1"):
+        assert want in out, out
+    assert "not its declared sorting[]" in out, out
 
 
 def test_every_process_that_runs_the_sort_loads_the_overlay_after_wdb():

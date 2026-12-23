@@ -158,10 +158,11 @@ def browser(
         def on_input_changed(self, event: Input.Changed) -> None:
             self.refill(event.value)
 
-        def refill(self, query: str, held: str | None = None) -> None:
+        def refill(self, query: str, held: list[str] | None = None) -> None:
             """Redraw the rows for `query`, keeping the cursor on the row it was on.
 
-            `held` is the first cell of the row to stay on; without it, the row
+            `held` is the cells of the row to stay on (its first cell alone, when
+            a refresh changed the rest and only one row has it); without it, the row
             under the cursor now. A reorder moves rows under a cursor that
             keeps its index, and the stop key acts on whatever is under it, so
             the cursor follows the row, and falls back to its index only when
@@ -171,7 +172,7 @@ def browser(
             at = table.cursor_row
             if held is None:
                 index = self.highlighted_index()
-                held = self.plain[index][0] if index is not None and self.plain[index] else None
+                held = self.plain[index] if index is not None and self.plain[index] else None
             table.clear()
             kept: list[tuple[int, Hits]] = filter_rows(self.plain, query)
             for index, hits in kept:
@@ -180,7 +181,11 @@ def browser(
                 ]
                 table.add_row(*cells, key=str(index), height=None)
             if table.row_count:
-                follow = [i for i, (index, _) in enumerate(kept) if self.plain[index][:1] == [held]]
+                shown = [self.plain[index] for index, _ in kept]
+                follow = [i for i, cells in enumerate(shown) if cells == held]
+                if held is not None and not follow:
+                    follow = [i for i, cells in enumerate(shown) if cells[:1] == held[:1]]
+                    follow = follow if len(follow) == 1 else []
                 to = (
                     follow[0]
                     if held is not None and follow
@@ -283,7 +288,7 @@ def browser(
             self.busy = False
             if fresh is not None:
                 index = self.highlighted_index()
-                held = self.plain[index][0] if index is not None and self.plain[index] else None
+                held = self.plain[index] if index is not None and self.plain[index] else None
                 self.refreshed = time.strftime("%H:%M:%S")
                 self.rows = fresh
                 self.plain = [[cell.plain for cell in row] for row in fresh]
