@@ -482,3 +482,17 @@ def test_a_q_check_past_its_limit_is_a_refusal_naming_it(tmp_path, monkeypatch):
         monkeypatch.setattr(module.subprocess, "run", hang)
         with pytest.raises(UqsError, match=rf"{script} did not finish within {limit}s"):
             call()
+
+
+def test_a_table_listed_as_having_no_dot_d_holds_no_column(tmp_path):
+    """layout.q lists a table with no .d as an empty .d: its files are no column."""
+    doc = {
+        "segmented": False, "segments": [], "tables": ["t"], "problems": [],
+        "partitions": [
+            {"partition": "2026.09.17", "dir": str(tmp_path), "tables": {"t": ["px", "time"]},
+             "listed": {"t": []}},
+        ],
+    }  # fmt: skip
+    got = hdb_layout.parse(f"layout|{json.dumps(doc)}\nDONE\n", "", tmp_path)
+    assert got.listing == {"2026.09.17": {"t": []}}
+    assert got.mismatches == {"2026.09.17": {"t": {"no_file": [], "not_in_d": ["px", "time"]}}}
