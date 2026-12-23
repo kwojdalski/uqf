@@ -737,6 +737,38 @@
     .qunit.assertEquals[key ic 1;();"the file .d never listed is gone"];
     .qunit.assertEquals[(.qt.qproc.hdbalter.on[ic 0;"-addcol qty:f -apply"]) 1;0;"and the column can be added again"]};
 
+.qt.qproc.hdbalter.test_a_numeric_addcol_creates_no_sym_file_and_a_symbol_one_removes_what_it_made:{[t]
+    root:.qt.qproc.hdbalter.scratch[],"/hdb";
+    {[r;d] (` sv (hsym `$r),(`$string d),`nt`) set ([] a:1 2f)}[root] each 2026.01.05 2026.01.06;
+    .qt.qproc.hdbalter.run["-hdb ",root," -table nt -addcol q:f -apply"];
+    .qunit.assertEquals[key hsym `$root,"/sym";();"a float column needs no domain"];
+    .qt.qproc.hdbalter.run["-hdb ",root," -table nt -addcol v:s -apply"];
+    .qunit.assertTrue[not ()~key hsym `$root,"/sym";"a symbol column creates its empty domain"];
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertEquals[(u 1;key hsym `$root,"/sym");(0;());"the undo removes the file the run created"]};
+
+.qt.qproc.hdbalter.test_a_symbol_addcol_over_several_domains_is_refused_unless_one_is_named:{[t]
+    root:.qt.qproc.hdbalter.scratch[],"/hdb";
+    r:hsym `$root;
+    sym::`a`b; dom2::`x`y;
+    (` sv r,`sym) set sym; (` sv r,`dom2) set dom2;
+    (` sv r,`2026.01.05`nt`) set ([] s:`sym$`a`b; t:`dom2$`x`y);
+    f:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -addcol v:s -apply"];
+    .qunit.assertEquals[f 1;1;"refused"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[f;"several sym files"];"naming why"];
+    g:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -addcol v:s -domain dom2 -apply"];
+    .qunit.assertEquals[g 1;0;"applied once a domain is named"];
+    delete sym from `.; delete dom2 from `.};
+
+.qt.qproc.hdbalter.test_a_resume_leaves_an_unlisted_file_in_a_partition_its_journal_never_named:{[t]
+    ic:.qt.qproc.hdbalter.interrupted_addcol[];
+    r0:hsym `$ic 0;
+    / a partition written since the interrupted run, holding a file of that name .d does not list
+    (` sv r0,`2026.01.06`pb`) set .Q.en[r0] ([] time:2026.01.06D+0D 0D01; sym:`x`a; amt:1.5 2.5; n:3 4i);
+    (` sv r0,`2026.01.06`pb`qty) set 0n 0n;
+    r:.qt.qproc.hdbalter.on[ic 0;"-addcol qty:f -apply"];
+    .qunit.assertEquals[r 1;1;"dbmaint still refuses a file that is not the run's"]};
+
 .qt.qproc.hdbalter.test_an_addcol_dry_run_writes_nothing_and_its_undo_deletes_the_column:{[t]
     root:.qt.qproc.hdbalter.build[];
     before:.qt.qproc.hdbalter.snapshot[root];

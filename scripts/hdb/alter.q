@@ -692,6 +692,21 @@ if[not undoing;
         if[not was="s"; refuse "a map works on a symbol column, and ",string[target_col]," is of type ",was];
         if[any not null col_attr[;target_col] each holding; refuse "clear ",string[target_col],"'s attribute first: a map does not keep one"]]];
 
+/ The sym files a partition's enumerated columns name.
+/ @param d the table directory
+domains_of:{[d]
+    ds:{[d;c] x:get in_dir[d;c]; $[type[x] within 20 76h; key x; `]}[d] each get in_dir[d;`.d];
+    distinct ds where not null ds}
+
+/ A symbol column is enumerated against one sym file: where the table's columns name several, which is the user's to say
+/ (dbmaint refuses it as EDOMAIN, and picking one would write a column no other can be compared with)
+if[(op~`addcol) and (add_type="s") and not undoing;
+    named:distinct raze domains_of each holding;
+    if[count opt_text`domain;
+        if[(count named) and not (`$opt_text`domain) in named; refuse "-domain ",opt_text[`domain]," is not a sym file ",string[tbl]," is enumerated against (",", " sv string named,")"]];
+    if[(1<count named) and not count opt_text`domain;
+        refuse string[tbl]," is enumerated against several sym files (",(", " sv string named),"): name the one for ",string[target_col]," with -domain NAME"]];
+
 states:state_of[target_shape] each holding;
 / For -undo the journal names the partitions the run touched; the rest are not its.
 journalled:$[count journal; journal`partitions; ()];
@@ -734,7 +749,7 @@ undo_step_of:{[st]
 
 / -addcol writes the column's file and then lists it in .d: a run stopped between the two leaves a file .d does not name,
 / which dbmaint refuses to write over (EEXIST) and a delete of an unlisted column never finds. A resume, and an undo of
-/ the partitions its journal names, clear it first; a new run still meets dbmaint's refusal, for a file that is not ours.
+/ the partitions its journal names (and only those), clear it first; a new run still meets dbmaint's refusal, for a file that is not ours.
 / @param d the table directory
 / @return the files of the added column in it, when .d does not list the column
 stray_files:{[d]
@@ -743,7 +758,7 @@ stray_files:{[d]
     f:target_col,`$string[target_col],/:("#";"##");
     f where {[d;f] present in_dir[d;f]}[d] each f}
 strayed:$[(op~`addcol) and (undoing or resumed);
-    {[c] c where 0<count each stray_files each c} $[undoing; holding where mine; holding];
+    {[c] c where 0<count each stray_files each c} holding where (part_sym each holding) in journal_parts;
     `symbol$()];
 todo:$[undoing; holding where (mine and not states=`source) or holding in strayed; holding where not states=`target];
 todo_states:states holding?todo;
@@ -820,11 +835,10 @@ comp_of:{[d]
     z:first zs where 0<count each zs;
     $[count z; "i"$z`logicalBlockSize`algorithm`zipLevel; 0 0 0i]}
 
-/ The domain a symbol column added to a partition is enumerated against: the one its enumerated columns name, else sym.
+/ The domain a symbol column added to a partition is enumerated against: -domain when given, else the one its enumerated
+/ columns name (several are refused in the plan), else sym.
 / @param d the table directory
-dom_of:{[d]
-    ds:{[d;c] x:get in_dir[d;c]; $[type[x] within 20 76h; key x; `]}[d] each get in_dir[d;`.d];
-    first (ds where not null ds),`sym}
+dom_of:{[d] $[count opt_text`domain; `$opt_text`domain; first domains_of[d],`sym]}
 
 / What a column added with this type holds in every row: its null. A symbol column's is the enum null, written
 / already enumerated, so dbmaint enumerates nothing: through the temporary one-partition root it writes sym into, a
@@ -929,14 +943,20 @@ tick:{[]
 entry_of:{[d] journalled journal_parts?part_sym d}
 
 / A symbol column's domain file, empty when the HDB has none: the null enum it is written as names a domain that exists.
-ensure_domain:{[dom] f:` sv hdb,dom; if[not present f; f set `symbol$()]}
+/ A file this run creates is named in the journal, so the undo removes it again (while it is still empty).
+ensure_domain:{[dom]
+    f:` sv hdb,dom;
+    if[present f; :()];
+    f set `symbol$();
+    journal::journal,enlist[`created_domain]!enlist string dom;
+    write_json[journal_path;journal]}
 
 / One partition, forwards or back, through dbmaint.
 step:{[back;d]
     if[d in strayed;
         {[d;f] hdel in_dir[d;f]}[d] each stray_files d];
     if[back and (state_of[target_shape;d])~`source; tick[]; :()];
-    if[(not back) and op~`addcol; ensure_domain dom_of d];
+    if[(not back) and (op~`addcol) and add_type="s"; ensure_domain dom_of d];
     alone[d;{[d;back;root] c:call_of[d;root;back]; dbmaint[c 0] . c 1}[d;back]];
     tick[];}
 
@@ -969,6 +989,10 @@ if[count found;
     write_json[journal_path;journal];
     fail "final check:\n  ","\n  " sv found];
 
+/ the empty sym file this addcol created goes with it, while nothing is enumerated against it
+if[undoing and (op~`addcol) and `created_domain in key journal;
+    f:` sv hdb,`$journal`created_domain;
+    if[(present f) and 0=count get f; hdel f]];
 journal[`status]:$[undoing; "undone"; "completed"];
 journal[`finished]:string .z.p;
 write_json[journal_path;journal];
