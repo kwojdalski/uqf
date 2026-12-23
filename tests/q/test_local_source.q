@@ -438,6 +438,20 @@
     .qunit.assertEquals[.qetl.source.local_within[2026.09.18D10:00 2026.09.18D11:00;2026.09.18D10:30;2026.09.18D11:00:00.000000001];enlist 1;
         "and an unsorted column is scanned to the same rows"]};
 
+.qt.qetl.source.local.test_a_read_naming_the_null_symbol_keeps_its_rows:{[t]
+    d:"build/test-local-hdb-nullsym";
+    system"rm -rf ",d; system"mkdir -p ",d;
+    (hsym `$d,"/sym") set `a`b;
+    / the null symbol is no entry of the file: .Q.en stores it as the enum null
+    keep:@[get;`sym;{`symbol$()}];
+    `sym set `a`b;
+    (hsym `$d,"/2026.09.17/trades/") set ([] time:2026.09.17D10:00+0D01*til 4; sym:`sym!0 0N 1 0; px:1 2 3 4f);
+    `sym set keep;
+    k:{[d;syms] exec px from .qetl.source.local_read[hsym `$d;`table`time`syms!(`trades;`time;syms);2026.09.17D00:00;2026.09.18D00:00]}[d];
+    got:(k enlist `;k `b,`);
+    system"rm -rf ",d;
+    .qunit.assertEquals[got;(enlist 2f;2 3f);"a null in syms matches the rows that hold it, as a select where sym in does"]};
+
 .qt.qetl.source.local.test_a_read_naming_symbols_keeps_only_their_rows:{[t]
     r:.qt.qetl.source.local.root;
     k:{[r;syms] exec sym from .qetl.source.local_read[r;`table`time`syms!(`trades;`time;syms);2026.09.17D00:00;2026.09.19D00:00]}[r];
