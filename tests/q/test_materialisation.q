@@ -782,6 +782,20 @@
     `.qetl.io.native_day_fn set saved 1;
     .qunit.assertEquals[r`date;2026.03.02 2026.03.03;"the partitions the writer files the claim's rows under"]};
 
+/ A remainder's touched dates are plant days: on a stack rolling at 22:00 UTC the cut keeps those its window lies in.
+.qt.qetl.coverage.test_a_remainder_keeps_the_plant_days_its_window_lies_in:{[t]
+    .qt.support.reset_coverage_ledger[];
+    saved:(.qetl.io.calendar;.qetl.io.native_day_fn);
+    `.qetl.io.calendar set "off=7200000000000,adj=0";
+    `.qetl.io.native_day_fn set {[times] `date$times+0D02:00};
+    r:2026.01.01D22:00;
+    .qetl.coverage.stage_written[`rem_cal;`;`v1;r;r+3D;30;2026.01.02 2026.01.03 2026.01.04];
+    .qetl.coverage.stage_overwriting[`rem_cal;`;`v2;r+1D;r+2D;10;enlist 2026.01.03];
+    res:@[{select range_from,touched from .qetl.coverage.ledger[] where dataset=`rem_cal,source_version=`v1,superseded_at=0Wp};::;{[e] e}];
+    `.qetl.io.calendar set saved 0;
+    `.qetl.io.native_day_fn set saved 1;
+    .qunit.assertEquals[(`range_from xasc res)`touched;(enlist 2026.01.02;enlist 2026.01.04);"each remainder holds the one plant day it lies in, not the UTC day it ends in"]};
+
 / #2549: a markout twin's `time` is source_time plus its furthest horizon, so a window ending at midnight
 / writes the NEXT day's partition, which no mapping of the claim's endpoints can know. The claim records the
 / partitions the writer reported touching, and release_dates names those.

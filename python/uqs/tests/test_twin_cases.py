@@ -141,7 +141,8 @@ def test_a_nested_columns_hash_file_is_never_a_column(case: dict[str, str], tmp_
     assert sorted(hdb_shape.column_names(files)) == want
     table = tmp_path / "2026.09.15" / "t"
     table.mkdir(parents=True)
-    for name in files:
+    # a `.d` that cannot be read here, so the files alone say; a table with none holds no column
+    for name in {*files, ".d"}:
         (table / name).write_bytes(b"")
     assert sorted(hdb_shape.table_columns(table)) == want
     out = subprocess.run(

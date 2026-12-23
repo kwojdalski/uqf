@@ -97,7 +97,8 @@ def _wdb(handle: Handle, wdb: Path | None, no_wdb: bool) -> dict[str, Any]:
             "--wdb names a WDB save directory and --no-wdb says there is none: not both"
         )
     if wdb is not None:
-        return {"wdb": str(wdb.expanduser())}
+        # absolute: sym.q runs from the repo root, a relative path would name another
+        return {"wdb": str(wdb.expanduser().absolute())}
     if no_wdb:
         return {"no_wdb": True}
     own = handle.paths

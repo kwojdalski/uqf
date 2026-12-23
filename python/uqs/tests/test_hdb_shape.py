@@ -263,3 +263,15 @@ def test_an_unreadable_d_leaves_the_files_to_say(tmp_path):
     (table / ".d").write_bytes(b"kxzipped....")
     assert hdb_shape.listed_columns(table) is None
     assert hdb_shape.table_columns(table) == {"time", "px"}
+
+
+def test_a_table_directory_with_column_files_but_no_dot_d_holds_no_column(tmp_path):
+    """q reads a table by its `.d`: files beside none are no table, so the check says so
+    instead of calling the table whole."""
+    table_dir = _splay(tmp_path / "2026.01.05" / "t", ["a", "b"])
+    (table_dir / ".d").unlink()
+    assert hdb_shape.table_columns(table_dir) == set()
+    found, odd = hdb_shape.listing_and_mismatches(tmp_path)
+    assert found["2026.01.05"]["t"] == []
+    assert odd["2026.01.05"]["t"]["not_in_d"] == ["a", "b"]
+    assert hdb_shape.shape_gaps(found, {"t": ["a", "b"]})[1] == {"2026.01.05": {"t": {"a", "b"}}}

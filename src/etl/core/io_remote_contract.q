@@ -15,8 +15,9 @@
 / canonical contract) is uqs's to compute, where the contract is exported and
 / approved (python/uqs/src/uqs/attach/receiver_contract.py).
 / .
-/   time_column       the column the HDB writer partitions by: the source's
-/                     time column, as .qetl.io.hdb_scoped takes it
+/   time_column       the column the HDB writer partitions by: the output's own
+/                     time column, as .qetl.io.hdb_scoped takes it (the source's
+/                     when the output has none)
 /   window_column     the column a batch's window is cut on - what a batch's
 /                     opts name as time_column; ` when the output has none
 /   row_key           the columns a keyed strategy matches rows on
@@ -75,7 +76,8 @@
         last .qetl.io.remote.contract.versions;
         cfg`dataset;
         {[c;y] (string c;enlist y)}'[cols out;t];
-        (.qetl.source.def cfg`source)`time_column;
+        / the batch's own time, as .qetl.io.hdb partitions by it; the source's column only when the output has no such column
+        $[.qetl.plant.time_column in cols out; .qetl.plant.time_column; (.qetl.source.def cfg`source)`time_column];
         cfg`window_column;
         (),cfg`target_key;
         cfg`partition_column;

@@ -58,6 +58,13 @@
         meta 0#(.qetl.transform.def[(.qetl.job.bounded.def `demo_deals_backfill)`transform])`output;
         "its schema is the transform's output"]};
 
+.qt.qetl.io.remote.contract.test_every_workers_contract_reads_back_through_json:{[t]
+    rt:{[w] @[{[w] .qetl.io.remote.contract.require .j.k .j.j .qetl.io.remote.contract.of w; 1b};w;{[e] 0b}]};
+    ws:.qetl.job.bounded.defined[];
+    .qunit.assertEquals[ws where not rt each ws;`symbol$();"the contract names a partition column the output carries, for every worker"];
+    c:.qetl.io.remote.contract.of `hdb_exec_bars_backfill;
+    .qunit.assertEquals[c`time_column;`time;"the output's own time, not the source's source_time"]};
+
 / --- malformed and unsupported ----------------------------------------------------------
 
 .qt.qetl.io.remote.contract.test_an_unsupported_version_is_refused:{[t]

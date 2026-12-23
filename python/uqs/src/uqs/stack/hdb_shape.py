@@ -131,8 +131,9 @@ def listing_and_mismatches(hdb_root: Path) -> tuple[Listing, Mismatches]:
 
 
 def listed_columns(table_dir: Path) -> list[str] | None:
-    """The columns a splayed table's `.d` names, or None when there is no `.d`
-    or it cannot be read here (a compressed one): then the files alone say.
+    """The columns a splayed table's `.d` names: none when there is no `.d` at
+    all (q reads a table by it, so the directory holds no column), or None when
+    it cannot be read here (a compressed one): then the files alone say.
 
     `.d` is a q symbol list written by `set`: the bytes ff 01, type 11, an
     attribute byte, four bytes q leaves 0 on disk, then each name ending in a
@@ -141,6 +142,8 @@ def listed_columns(table_dir: Path) -> list[str] | None:
     """
     try:
         data = (table_dir / ".d").read_bytes()
+    except FileNotFoundError:
+        return []
     except OSError:
         return None
     if len(data) < 8 or data[:3] != b"\xff\x01\x0b":

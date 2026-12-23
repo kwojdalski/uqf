@@ -502,3 +502,17 @@ def test_a_layout_line_q_printed_with_a_non_utf8_name_is_refused_by_name(monkeyp
     )
     with pytest.raises(UqsError, match=r"near .*f.r"):
         hdb_layout.inspect(paths, tmp_path)  # ty: ignore[invalid-argument-type]
+
+
+def test_a_table_listed_as_having_no_dot_d_holds_no_column(tmp_path):
+    """layout.q lists a table with no .d as an empty .d: its files are no column."""
+    doc = {
+        "segmented": False, "segments": [], "tables": ["t"], "problems": [],
+        "partitions": [
+            {"partition": "2026.09.17", "dir": str(tmp_path), "tables": {"t": ["px", "time"]},
+             "listed": {"t": []}},
+        ],
+    }  # fmt: skip
+    got = hdb_layout.parse(f"layout|{json.dumps(doc)}\nDONE\n", "", tmp_path)
+    assert got.listing == {"2026.09.17": {"t": []}}
+    assert got.mismatches == {"2026.09.17": {"t": {"no_file": [], "not_in_d": ["px", "time"]}}}

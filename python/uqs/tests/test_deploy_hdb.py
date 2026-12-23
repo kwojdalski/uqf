@@ -166,7 +166,7 @@ def test_the_dry_run_lists_what_would_be_filled_from_the_servers_hdb(tmp_path):
 def test_the_dry_run_of_a_complete_hdb_has_nothing_to_fill(tmp_path):
     _hdb(tmp_path / "uqs" / "hdb")
     (tmp_path / "uqs" / "hdb" / "2026.01.02" / "quote").mkdir()
-    for c in ("time", "sym"):
+    for c in ("time", "sym", ".d"):
         (tmp_path / "uqs" / "hdb" / "2026.01.02" / "quote" / c).write_bytes(b"")
     dep = _dep(LocalRemote(), data_dir=str(tmp_path))
     line = hdb.planned(dep, {"hdb_shape": {"quote": ["time", "sym"]}})
@@ -202,7 +202,8 @@ def test_the_dry_run_names_a_d_that_disagrees_with_its_files(peachq, tmp_path):
         "`:uqs/hdb/2026.09.15/t/ set t; `:uqs/hdb/2026.09.16/t/ set t;"
         " `:uqs/hdb/2026.09.17/t/ set t;\n"
         "`:uqs/hdb/2026.09.15/t/.d set enlist `time;\n"
-        "`:uqs/hdb/2026.09.17/t/.d set `time`px`venue;\nexit 0\n"
+        "`:uqs/hdb/2026.09.17/t/.d set `time`px`venue;\n"
+        "`:uqs/hdb/2026.09.18/t/px set 1 2f;\nexit 0\n"
     )
     subprocess.run([str(peachq), "mk.q", "-q"], cwd=tmp_path, check=True, stdin=subprocess.DEVNULL)
     out = subprocess.run(
@@ -213,12 +214,13 @@ def test_the_dry_run_names_a_d_that_disagrees_with_its_files(peachq, tmp_path):
     assert odd == {
         "2026.09.15": {"t": {"no_file": [], "not_in_d": ["px"]}},
         "2026.09.17": {"t": {"no_file": ["venue"], "not_in_d": []}},
+        "2026.09.18": {"t": {"no_file": [], "not_in_d": ["px"]}},
     }
     line = hdb.planned(
         _dep(LocalRemote(), data_dir=str(tmp_path)), {"hdb_shape": {"t": ["time", "px"]}}
     )
-    assert line.startswith("2 table(s) whose .d and column files disagree")
-    assert "2026.09.15/t; 2026.09.17/t" in line and "refused in prepare" in line
+    assert line.startswith("3 table(s) whose .d and column files disagree")
+    assert "2026.09.15/t; 2026.09.17/t; 2026.09.18/t" in line and "refused in prepare" in line
 
 
 def test_an_artifact_without_a_shape_is_not_judged_in_the_dry_run():

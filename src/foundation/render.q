@@ -44,7 +44,7 @@
 / @private
 .qf.util.floaty:{[v]
     ty:type v;
-    $[ty=-9h; 1b; ty=9h; 1b; ty=0h; any .qf.util.floaty each v;
+    $[ty in -9 9 -8 8h; 1b; ty=0h; any .qf.util.floaty each v;
       ty=99h; (.qf.util.floaty key v) or .qf.util.floaty value v;
       ty=98h; .qf.util.floaty flip v; 0b]}
 
@@ -59,9 +59,16 @@
     if[not .qf.util.floaty v; :$[w>0; .qf.util.uncut[w;v]; .Q.s1 v]];
     if[ty=-9h; :.qf.util.float_atom v];
     if[ty=9h; :.qf.util.float_list v];
-    if[ty=0h; :$[1=count v; "enlist ",.qf.util.exact[w;first v]; "(",(";" sv .qf.util.exact[w] each v),")"]];
-    if[ty=99h; :"(",.qf.util.exact[w;key v],")!(",.qf.util.exact[w;value v],")"];
+    if[ty=-8h; :.qf.util.real_atom v];
+    if[ty=8h; :.qf.util.real_list v];
+    / a part is spelt by `piece`: .Q.s1's ",x" for a one-item vector does not read back inside a list, a dictionary or a table
+    if[ty=0h; :$[1=count v; "enlist ",.qf.util.piece[w;first v]; "(",(";" sv .qf.util.piece[w] each v),")"]];
+    if[ty=99h; :"(",.qf.util.piece[w;key v],")!(",.qf.util.piece[w;value v],")"];
     "flip ",.qf.util.exact[w;flip v]}
+
+/ Private: exact, a one-item vector spelt as enlist of its item, which reads back where the comma does not.
+/ @private
+.qf.util.piece:{[w;v] $[(1=count v) and (type v) within 1 19h; "enlist ",.qf.util.exact[w;first v]; .qf.util.exact[w;v]]}
 
 / Private: a float atom as q spells it, with the f of an integral one.
 / @private
@@ -72,10 +79,47 @@
 / Private: a float vector as q spells it: a one-item list with its comma, the f only when every item is integral.
 / @private
 .qf.util.float_list:{[v]
-    ts:.qf.util.float_text each v;
-    $[1=count v; ",",.qf.util.float_atom first v;
+    / (),: float_text spells zero as the char atom "0", which sv refuses beside strings
+    ts:{(),.qf.util.float_text x} each v;
+    / "enlist 1.5", not ",1.5": a one-item vector spelt with the comma does not read back inside a list
+    $[1=count v; "enlist ",.qf.util.float_atom first v;
       0=count v; "`float$()";
       (" " sv ts),$[all all each ts in\:"-0123456789"; "f"; ""]]}
+
+/ Private: a real as text that reads back as the same real: the fewest of 6 to 9 significant digits that do, with no e suffix;
+/ null and infinities as 0n, 0w, -0w.
+/ @private
+.qf.util.real_text:{[x]
+    if[null x; :"0n"];
+    if[(abs x)=0w; :$[x>0; "0w"; "-0w"]];
+    if[0x00000000~0x0 vs abs x; :$[0x80=first 0x0 vs x; "-0"; "0"]];
+    a:abs`float$x;
+    e:`long$floor 10 xlog a;
+    / the shortest digit count whose decimal parses (as a real) to the very bits of x
+    try:{[x;a;e;p]
+        k:e-(p-1);
+        n0:`long$a*10 xexp neg k;
+        ns:n0+0 1 -1;
+        ok:where {[x;c] (0x0 vs "E"$c)~0x0 vs abs x}[x] each (string each ns),\:"e",string k;
+        $[count ok; enlist (ns first ok;k); ()]};
+    r:();
+    p:6;
+    while[(0=count r) and p<=9; r:try[x;a;e;p]; p+:1];
+    if[0=count r; :string x];
+    sg:$[x<0; "-"; ""];
+    sg,.qf.util.float_text "F"$(string r[0;0]),"e",string r[0;1]}
+
+/ Private: a real atom as q spells it, with the e that makes it one.
+/ @private
+.qf.util.real_atom:{[x]
+    $[null x; "0Ne"; (),(.qf.util.real_text x),"e"]}
+
+/ Private: a real vector as q spells it: a one-item list as enlist, the e suffix always.
+/ @private
+.qf.util.real_list:{[v]
+    $[1=count v; "enlist ",.qf.util.real_atom first v;
+      0=count v; "`real$()";
+      (" " sv {(),.qf.util.real_text x} each v),"e"]}
 
 / Private: a float as text that reads back as the same float, from the fewest of 15, 16 and 17 significant digits that do,
 / laid out as C's %g does at 15 (positional from 1e-4 up to 1e15, else d.ddde+XX). Pure q: no \P, so a secondary thread
@@ -88,7 +132,7 @@
     if[x=0w; :"0w"];
     if[x=-0w; :"-0w"];
     / bitwise: x=0f is tolerant, so every denormal read as zero
-    if[0x0000000000000000~0x0 vs abs x; :"0"];
+    if[0x0000000000000000~0x0 vs abs x; :$[0x80=first 0x0 vs x; "-0"; "0"]];
     a:abs x;
     e:`long$floor 10 xlog a;
     nk:$[a<2.2250738585072014e-308; .qf.util.denormal_digits a; .qf.util.digits[a;e]];

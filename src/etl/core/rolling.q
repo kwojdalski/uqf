@@ -294,7 +294,8 @@
     if[0=count live; :live];
     if[lookback>0D;
         older:rows where (et>as_of-reach+lookback) and et<=as_of-reach;
-        older:older where (by#older) in distinct by#live;
+        / an empty by is one series: every older row is its context
+        if[count by; older:older where (by#older) in distinct by#live];
         live:older,live];
     one:{[tc;as_of;live;w]
         n:count live;
@@ -582,8 +583,9 @@
     rows:rows where (rows .qetl.job.stream.rolling.receipt)<=pt;
     r:@[f;rows;{[e] (0b;e)}];
     if[first r; :last r];
-    g:group flip value flip d[`by]#rows;
-    rs:@[f;;{[e] (0b;e)}] each rows value g;
+    / an empty by is one series: nothing to split a failing statistic by
+    parts:$[count d`by; rows value group flip value flip d[`by]#rows; enlist rows];
+    rs:@[f;;{[e] (0b;e)}] each parts;
     ok:first each rs;
     .qetl.log.ch.warn[`transform;"a key's statistic threw - it is left out of this point, the other keys are published";
         (enlist[`transform]!enlist name),`as_of`keys`error!(pt;count where not ok;300 sublist last first rs where not ok)];

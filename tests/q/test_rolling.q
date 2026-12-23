@@ -712,6 +712,12 @@
     .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[p;`a;0D00:01])`nb`open_v;(2;9f);"1m: the newest of the rows before it is the state it opened on"];
     .qunit.assertEquals[exec distinct k from p;enlist `a;"a key with no row in the longest window is still not published, though its older row is in the look-back"]};
 
+.qt.qetl.job.stream.rolling.test_a_job_with_no_grouping_columns_publishes_with_a_lookback:{[t]
+    .qt.qetl.job.stream.rolling.define_opening[];
+    dc:@[.qt.qetl.job.stream.rolling.decl[];`transform`lookback`by;:;(`rollingtest_open;0D00:10;`symbol$())];
+    p:.qt.qetl.job.stream.rolling.feed_open[.qt.qetl.job.stream.rolling.jobwith[`rt_l_nobyx;dc];.qt.qetl.job.stream.rolling.t0+0D00:10:00];
+    .qunit.assertEquals[0<count p;1b;"one series: an empty by is not a rank error, and the older rows are offered"]};
+
 .qt.qetl.job.stream.rolling.test_without_a_lookback_nothing_older_than_the_longest_window_is_offered:{[t]
     as_of:.qt.qetl.job.stream.rolling.t0+0D00:10:00;
     p:.qt.qetl.job.stream.rolling.feed_open[.qt.qetl.job.stream.rolling.lookjob[`rt_l0;0D];as_of];
