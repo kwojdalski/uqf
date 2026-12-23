@@ -52,9 +52,10 @@ constargs:{[a] $[0h=type a; all .z.s each a; (-11h=type a) or 99h=type a; 0b; pl
 / function, whose arguments are constants (a string) or plain data (a value
 / list). TorQ checks the head only when it is a name, and runs any other query -
 / a lambda, a projection, `@[...]`, a sequence of expressions - as the caller
-/ once its variable reads pass, so the guard refuses every other head.
+/ once its variable reads pass, so the guard refuses every other head. A process
+/ login (systemuser: backend replies carry tables, `:` symbols) is not held to it.
 requ:{[f;u;q]
-    if[enabled and not fchk[u;ALL;()];
+    if[enabled and not (fchk[u;ALL;()] or `systemuser in exec role from userrole where user=u);
         t:$[10h=type q; parse q; parsequery q];
         if[not -11h=type first t;
             '"pm: this role may only call a named function, no expression or lambda"];

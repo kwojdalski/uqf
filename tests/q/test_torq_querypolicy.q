@@ -647,6 +647,18 @@
     .qunit.assertFalse[.qt.qtorq.querypolicy.pwned;"nothing ran"];
     .qt.qtorq.querypolicy.pmrestore[]};
 
+/ A process login (systemuser only, as under UQF_SITE_AUTH) hands the gateway backend replies.
+.qt.qtorq.querypolicy.test_a_systemuser_login_may_send_a_reply_with_file_symbols_and_an_ordinary_one_may_not:{[t]
+    .qt.qtorq.querypolicy.pmstubs[];
+    `.gw.addserverresult set {[q;r] `stored};
+    .pm.grantfunction[`.gw.addserverresult;`systemuser;{1b}];
+    .pm.adduser[`proc;`local;`md5;md5 "proc"]; .pm.assignrole[`proc;`systemuser];
+    a:(".gw.addserverresult";1;([] s:`:x`y;v:1 2;c:("ab";"cd")));
+    .qunit.assertEquals[.pm.requ[`proc;a];`stored;"a reply with a :-leading symbol cell and strings"];
+    .qunit.assertThrows[.pm.requ[`browser;];a;"pm: a query for this role carries constants only*";"an ordinary role is still held to the guard"];
+    ![`.gw;();0b;enlist`addserverresult];
+    .qt.qtorq.querypolicy.pmrestore[]};
+
 .qt.qtorq.querypolicy.test_a_value_call_with_a_function_argument_is_refused:{[t]
     .qt.qtorq.querypolicy.pmstubs[];
     .qunit.assertThrows[.pm.requ[`browser;];(".uqf.browse";`t;`time;`ge;(2026.01.01D00:00;`EURUSD);100;{1});"pm: a query for this role carries constants only*";"a lambda among the arguments"];
