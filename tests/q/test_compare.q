@@ -408,4 +408,27 @@
     n:100;
     lt:([] time:.qt.qetl.compare.from+0D00:00:01*til n; sym:n#`EURUSD; price:1.1+0.0001*til n; size:n#100i);
     r:(.qetl.compare.rows_compared[`nokey;("a";"b");lt;(update price:price+1e-12 from lt) _ 10;00b])`rows;
-    .qunit.assertEquals[exec kind from r;enlist `only_left;"the one missing row is the only difference, not a shift of every pairing after it"]};
+    .qunit.assertEquals[exec detail from r;enlist "a 100 time(s), b 99";"the one missing row is the only difference (a count of one key), not a shift of every pairing after it"]};
+
+/ A sample of n distinct rows of a plant table, each column filled by its type.
+.qt.qetl.compare.rows_of:{[tbl;n]
+    m:exec c!t from meta .qetl.plant.schema tbl;
+    fill:{[n;t] $[t="s"; n#`a`b`c`d`e; t="g"; n?0Ng; t="C"; n#enlist "x"; t in .Q.a; n#t$1+til 5; n#enlist ()]}[n];
+    flip (key m)!fill each value m}
+
+/ Every table with no declared key, with one row missing on either side, one duplicated and one side wholly empty: each
+/ is compared without an error, and says what it is.
+.qt.qetl.compare.test_every_keyless_plant_table_compares_one_missing_duplicated_or_empty:{[t]
+    kt:.qetl.plant.names[] where {0=count .qetl.compare.basis[x]`key} each .qetl.plant.names[];
+    one:{[tbl;ls;r] (.qetl.compare.rows_compared[tbl;("L";"R");ls;r;00b])`rows};
+    bad:kt where not {[one;tbl]
+        ls:.qt.qetl.compare.rows_of[tbl;5];
+        a:one[tbl;ls;1_ls]; b:one[tbl;1_ls;ls]; c:one[tbl;ls,1#ls;ls]; d:one[tbl;ls;0#ls]; e:one[tbl;0#ls;ls];
+        (`only_left~first a`kind) and (`only_right~first b`kind) and (1=count a) and (1=count b) and (`duplicated~first c`kind) and (1=count c)
+            and (0<count d) and (0<count e)}[one] each kt;
+    .qunit.assertEquals[bad;`symbol$();"each keyless table's differences are named"]};
+
+.qt.qetl.compare.test_a_surplus_duplicate_is_a_duplicate_with_its_counts_not_a_missing_row:{[t]
+    ls:([] s:`a`b`b`b; v:1 2 2 2j);
+    d:(.qetl.compare.rows_compared[`nokey;("L";"R");ls;2#ls;00b])`rows;
+    .qunit.assertEquals[(exec kind from d;exec detail from d);(enlist `duplicated;enlist "L 3 time(s), R 1");"3 on the left, 1 on the right"]};

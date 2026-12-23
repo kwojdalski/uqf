@@ -59,6 +59,7 @@
 / @private
 .qetl.verify.prepared:{[rows;ks;basis]
     rest:(cols rows) except ks;
+    if[0=count rows; :flip (flip rows),(enlist `n)!enlist `long$()];  / nothing to rank or number
     / floats sort last, each by the smallest value of its cluster, so noise within tolerance in one float does not reorder rows that differ in another
     fl:rest inter exec c from meta rows where t in "ef";
     order:$[count fl; ((ks,rest except fl)#rows),'flip fl!.qetl.verify.cluster_floor each rows fl; (ks,rest)#rows];
