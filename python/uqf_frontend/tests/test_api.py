@@ -861,3 +861,16 @@ def test_health_tells_its_detail_only_to_a_caller_granted_the_process_view(tmp_p
     policy.write_text("p, *, fleet, read\n")
     r = TestClient(create_app(gateway=gw, settings=Settings(policy_file=policy))).get("/health")
     assert "localhost:1" in r.json()["detail"]
+
+
+def test_a_scoped_read_gets_the_gateways_error_detail_only_with_the_process_view(tmp_path, gw):
+    """/catalog names the same host:port and login variables /health holds back."""
+    gw.raises = GatewayUnavailable("gateway at localhost:1 is not reachable (set ..._PASSWORD)")
+    policy = tmp_path / "policy.csv"
+    policy.write_text("p, *, desk, read\n")
+    c = TestClient(create_app(gateway=gw, settings=Settings(policy_file=policy)))
+    r = c.get("/catalog")
+    assert r.status_code == 503, r.text
+    assert "localhost" not in r.json()["detail"]
+    policy.write_text("p, *, desk, read\np, *, fleet, read\n")
+    assert "localhost:1" in c.get("/catalog").json()["detail"]

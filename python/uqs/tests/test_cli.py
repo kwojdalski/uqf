@@ -2063,6 +2063,26 @@ def test_connector_start_crypto_refuses_a_trades_table_the_plant_does_not_define
     assert rec.calls == [], "nothing was started"
 
 
+def test_a_trades_table_must_be_in_the_runtime_s_plant_and_shaped_as_the_trades(monkeypatch):
+    """The runtime's subset (as feeds.unplanted reads it) and the columns the trade rows fill."""
+    from uqs.external import crypto_feed
+
+    paths = stack_paths.paths_for_root(stack_paths.repo_root())
+    full = crypto_feed.planted(paths)
+    check = crypto_feed._check_trades_table
+    check(paths, {"trades_table": "crypto_public_trades"})
+    monkeypatch.setattr(
+        crypto_feed,
+        "planted",
+        lambda _: {k: v for k, v in full.items() if k != "crypto_public_trades"},
+    )
+    with pytest.raises(UqsError, match="does not define it"):
+        check(paths, {"trades_table": "crypto_public_trades"})
+    monkeypatch.setattr(crypto_feed, "planted", lambda _: full)
+    with pytest.raises(UqsError, match="are not crypto_public_trades's"):
+        check(paths, {"trades_table": "market_data"})
+
+
 def test_connector_start_crypto_refuses_a_blank_trades_table(monkeypatch):
     errors = _error_log(monkeypatch)
     rec = _patch(monkeypatch, crypto, "start_crypto_recorder", result=1)

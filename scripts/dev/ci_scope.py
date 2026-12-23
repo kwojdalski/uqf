@@ -392,6 +392,13 @@ def decide(
     docs_py = imported(DOCS_ENTRIES, root)
     q_py = imported(Q_ENTRIES, root)
     paths = [p for _, p in changes]
+    # The imports are walked in the tree AFTER the change, where a deleted module is in
+    # none: it counts as imported when a module beside it is.
+    for status, path in changes:
+        if status == "D" and path.endswith(".py"):
+            for found in (docs_py, q_py):
+                if any(Path(m).parent == Path(path).parent for m in found):
+                    found.add(path)
     q_reads = _q_test_impact().q_readers([p for p in paths if not p.endswith(".py")], root)
     gone = named_in_docs([p for s, p in changes if s == "D"], root)
     web_named = named_by_python([p for p in paths if FRONTEND.search(p)], root)

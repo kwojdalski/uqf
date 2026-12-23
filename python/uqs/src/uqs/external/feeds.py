@@ -36,8 +36,7 @@ from typing import Any
 
 from uqs.logger import get_logger
 from uqs.model.connectors import bundle_connectors, feed_names, feed_produces
-from uqs.model.runtime_members import plant_tables
-from uqs.model.schemas import definitions_in
+from uqs.model.runtime_members import planted
 from uqs.paths import TABLES_FILE, UqsError, UqsPaths
 
 log = get_logger()
@@ -227,12 +226,8 @@ class ExternalFeed:
 
 
 def unplanted(feed: ExternalFeed, paths: UqsPaths) -> list[str]:
-    """The tables `feed` produces that `paths`' runtime's plant lacks: plant_tables.q read
-    now (with a bundle's tables), less what a subset runtime leaves out (runtimes#1)."""
-    path = paths.repo_root / TABLES_FILE
-    defined = set(definitions_in(path.read_text()) if path.is_file() else {})
-    held = plant_tables(paths.runtime_declaration)
-    return sorted(set(feed.produces) - (defined if held is None else defined & held))
+    """The tables `feed` produces that `paths`' runtime's plant lacks."""
+    return sorted(set(feed.produces) - set(planted(paths)))
 
 
 def _feeds_in(module: ModuleType) -> tuple[ExternalFeed, ...]:

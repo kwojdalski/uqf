@@ -159,7 +159,9 @@ repos:
       # is for.
       - id: ty
         name: ty (all python)
-        entry: uv run ty check
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit ty -- uv run ty check
+        always_run: true
         language: system
         files: '\.py$'
         exclude: '^lib/'
@@ -202,7 +204,9 @@ repos:
       # else's edit. A tree changes only through scripts/dev/revendor.py.
       - id: vendored
         name: Hold every vendored tree under lib/ to its recorded upstream
-        entry: uv run python scripts/gates/check.py vendored
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit vendored -- uv run python scripts/gates/check.py vendored
+        always_run: true
         language: system
         pass_filenames: false
         files: '^lib/|^scripts/gates/(check|policy/vendored)\.py$'
@@ -220,7 +224,9 @@ repos:
       # everything. Each is scoped to what it reads.
       - id: etl-layering
         name: Check the ETL core does not depend on its declarations
-        entry: uv run python scripts/gates/check.py etl-layering
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit etl-layering -- uv run python scripts/gates/check.py etl-layering
+        always_run: true
         language: system
         pass_filenames: false
         files: '\.q$|^scripts/gates/(check|q_source|policy/etl_layering)\.py$'
@@ -238,7 +244,9 @@ repos:
 
       - id: core-cycles
         name: Check no src/etl/core file joins a dependency cycle
-        entry: uv run python scripts/gates/check.py core-cycles
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit core-cycles -- uv run python scripts/gates/check.py core-cycles
+        always_run: true
         language: system
         pass_filenames: false
         files: '^src/etl/core/.*\.q$|^\.qlinter-version$|^scripts/gates/(check|qlint_graph|policy/core_cycles)\.py$'
@@ -258,28 +266,36 @@ repos:
 
       - id: q-module-size
         name: Check q modules stay under their line budget
-        entry: uv run python scripts/gates/check.py q-module-size
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit q-module-size -- uv run python scripts/gates/check.py q-module-size
+        always_run: true
         language: system
         pass_filenames: false
         files: '\.q$|^scripts/gates/(check|line_budget|policy/q_module_size)\.py$'
 
       - id: markout-mapped
         name: Check a markout's path selects market_data by its date alone and reads no depth
-        entry: uv run python scripts/gates/check.py markout-mapped
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit markout-mapped -- uv run python scripts/gates/check.py markout-mapped
+        always_run: true
         language: system
         pass_filenames: false
         files: '^src/etl/.*\.q$|^scripts/gates/(check|q_source|policy/markout_mapped)\.py$'
 
       - id: query-sites
         name: Check every query src/etl runs goes through the one road that logs it
-        entry: uv run python scripts/gates/check.py query-sites
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit query-sites -- uv run python scripts/gates/check.py query-sites
+        always_run: true
         language: system
         pass_filenames: false
         files: '^src/etl/.*\.q$|^scripts/gates/(check|q_source|policy/query_sites)\.py$'
 
       - id: variant-gather
         name: Check the reference-variant gather reads the deduped rids once and nothing else
-        entry: uv run python scripts/gates/check.py variant-gather
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit variant-gather -- uv run python scripts/gates/check.py variant-gather
+        always_run: true
         language: system
         pass_filenames: false
         # all of src/: the rule reads every q file there for a market_data read (GATES-18)
@@ -287,21 +303,27 @@ repos:
 
       - id: registry-enlist
         name: Check every q registry stores its values enlisted
-        entry: uv run python scripts/gates/check.py registry-enlist
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit registry-enlist -- uv run python scripts/gates/check.py registry-enlist
+        always_run: true
         language: system
         pass_filenames: false
         files: '\.q$|^scripts/gates/(check|q_source|policy/registry_enlist)\.py$'
 
       - id: assert-arity
         name: Check every q test assertion is given all its arguments
-        entry: uv run python scripts/gates/check.py assert-arity
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit assert-arity -- uv run python scripts/gates/check.py assert-arity
+        always_run: true
         language: system
         pass_filenames: false
         files: '^tests/.*\.q$|^scripts/gates/(check|policy/assert_arity)\.py$'
 
       - id: symbol-ids
         name: Check no plant column named like an id is declared a symbol
-        entry: uv run python scripts/gates/check.py symbol-ids
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit symbol-ids -- uv run python scripts/gates/check.py symbol-ids
+        always_run: true
         language: system
         pass_filenames: false
         files: '^src/etl/plant_tables\.q$|^src/etl/generated/plant_schema\.json$|^scripts/gates/(check|q_source|policy/symbol_ids)\.py$'
@@ -310,14 +332,18 @@ repos:
       # lib/ and tests/ for a variable read or produced, and the page itself.
       - id: env-reference
         name: Check the environment reference lists every variable
-        entry: uv run python scripts/gates/check.py env-reference
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit env-reference -- uv run python scripts/gates/check.py env-reference
+        always_run: true
         language: system
         pass_filenames: false
         files: '^(src|scripts|sidecars|web|python|lib|tests)/|^docs/reference/environment(\.md|/[a-z]+\.csv)$'
 
       - id: declaration-reference
         name: Check the pipeline declaration reference lists every key
-        entry: uv run python scripts/gates/check.py declaration-reference
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit declaration-reference -- uv run python scripts/gates/check.py declaration-reference
+        always_run: true
         language: system
         pass_filenames: false
         files: '\.q$|^docs/reference/pipeline-declarations\.md$|^scripts/gates/(check|q_source|policy/declaration_reference)\.py$'
@@ -352,22 +378,27 @@ repos:
       # developers on different versions. These two have no such skew.
       - id: operational-docs
         name: Regenerate the process table and pipeline DAG from the registry
-        entry: uv run python scripts/generate/derive.py operational-docs
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit operational-docs -- uv run python scripts/generate/derive.py operational-docs
+        always_run: true
         language: system
         pass_filenames: false
         files: ^(src/etl/|scripts/processes/|python/uqs/src/uqs/model/)
 
       - id: rendered-diagrams
         name: Check the rendered diagrams match their d2 sources
-        entry: uv run python scripts/generate/derive.py diagrams --check
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit rendered-diagrams -- uv run python scripts/generate/derive.py diagrams --check
+        always_run: true
         language: system
         pass_filenames: false
         files: ^docs/diagrams/
-        always_run: false
 
       - id: diagram-ports
         name: Check the diagram port labels match the stack (#1369)
-        entry: uv run python scripts/gates/check.py diagram-ports
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit diagram-ports -- uv run python scripts/gates/check.py diagram-ports
+        always_run: true
         language: system
         pass_filenames: false
         files: ^(docs/diagrams/.*\.d2|scripts/processes/|scripts/torqconfig/|python/uqs/src/uqs/(model|stack)/|scripts/gates/(check|policy/diagram_ports)\.py$)
@@ -451,7 +482,9 @@ repos:
         # tests/qrun/test_doc_blocks.py, a test per document; -m kdbx picks
         # the KDB-X half, and --require-q kdbx fails a run without KDB-X
         # rather than letting every test skip (#1808).
-        entry: uv run pytest -q -n auto --dist loadgroup -m kdbx --require-q kdbx tests/qrun/test_doc_blocks.py
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage push q-docs -- uv run pytest -q -n auto --dist loadgroup -m kdbx --require-q kdbx tests/qrun/test_doc_blocks.py
+        always_run: true
         language: system
         files: '\.q$|^scripts/dev/doc_examples\.py$|^tests/qrun/(qrun_support|test_doc_blocks)\.py$|^docs/(architecture/event-tape|guides/config-audit|guides/new-pipeline|reference/quant-modules|services/cross-arbitrage)\.md$'
         pass_filenames: false
@@ -523,7 +556,9 @@ repos:
         # the contract surface (CI runs it on PeachQ): it FAILS without an
         # interpreter rather than skipping. To accept an intended change:
         #   uv run python scripts/generate/derive.py q-facts
-        entry: uv run python scripts/generate/derive.py q-facts --check
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit q-facts -- uv run python scripts/generate/derive.py q-facts --check
+        always_run: true
         language: system
         pass_filenames: false
         files: '\.q$|^python/uqs/src/uqs/generated/|^python/uqf_airflow_provider/src/uqf_airflow_provider/q_facts\.py$|^scripts/generate/(derive\.py|q_facts\.py|export_q_facts\.q)$'
@@ -539,7 +574,9 @@ repos:
         # alone. FAILS without an interpreter.
         # To accept an intended change:
         #   uv run python scripts/generate/derive.py plant-schema
-        entry: uv run python scripts/generate/derive.py plant-schema --check
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit plant-schema -- uv run python scripts/generate/derive.py plant-schema --check
+        always_run: true
         language: system
         pass_filenames: false
         files: '^src/etl/plant_(tables|registry)\.q$|^src/etl/generated/plant_schema\.json$|^scripts/generate/(derive\.py|export_plant_schema\.q)$|^python/uqs/src/uqs/model/plant_metadata(_gen)?\.py$'
@@ -552,7 +589,9 @@ repos:
         # needs no q - the workers' datasets are in the committed q_facts.py.
         # To accept an intended change:
         #   uv run python scripts/generate/derive.py table-properties
-        entry: uv run python scripts/generate/derive.py table-properties --check
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit table-properties -- uv run python scripts/generate/derive.py table-properties --check
+        always_run: true
         language: system
         pass_filenames: false
         files: '^src/etl/plant_tables\.q$|^scripts/torqconfig/dataaccess/tableproperties\.csv$|^python/uqs/src/uqs/(generated/q_facts|stack/gateway_access)\.py$|^scripts/generate/derive\.py$'
@@ -564,7 +603,9 @@ repos:
         # committed so a change to its rules is reviewed as the files it reads.
         # To accept an intended change:
         #   uv run python scripts/generate/derive.py housekeeping-config
-        entry: uv run python scripts/generate/derive.py housekeeping-config --check
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit housekeeping-config -- uv run python scripts/generate/derive.py housekeeping-config --check
+        always_run: true
         language: system
         pass_filenames: false
         files: '^python/uqs/src/uqs/stack/housekeeping\.py$|^scripts/torqconfig/housekeeping(_schedule)?\.csv$|^scripts/generate/(derive|housekeeping_config)\.py$'
@@ -577,7 +618,9 @@ repos:
         # is its own and attach appends to it. Needs no q. To accept an intended
         # change:
         #   uv run python scripts/generate/derive.py sort-config
-        entry: uv run python scripts/generate/derive.py sort-config --check
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit sort-config -- uv run python scripts/generate/derive.py sort-config --check
+        always_run: true
         language: system
         pass_filenames: false
         files: '^src/etl/(plant_(tables|registry)\.q|generated/plant_schema\.json)$|^scripts/torqconfig/sort\.csv$|^lib/torq/config/sort\.csv$|^python/uqs/src/uqs/attach/sort_file\.py$|^scripts/generate/(derive|sort_config)\.py$'
@@ -588,7 +631,9 @@ repos:
         # generated (#2169) from docs/reference/environment/*.csv, which the
         # env-reference gate also reads. Needs no q. To accept an intended change:
         #   uv run python scripts/generate/derive.py environment-tables
-        entry: uv run python scripts/generate/derive.py environment-tables --check
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit environment-tables -- uv run python scripts/generate/derive.py environment-tables --check
+        always_run: true
         language: system
         pass_filenames: false
         files: '^docs/reference/environment(\.md|/[a-z]+\.csv)$|^scripts/generate/(derive|environment_tables)\.py$|^scripts/gates/policy/env_reference\.py$'
@@ -601,7 +646,9 @@ repos:
         # datasets. KDB-X or PeachQ, like q-facts: it FAILS without an interpreter.
         # To accept an intended change:
         #   uv run python scripts/generate/derive.py compression-config
-        entry: uv run python scripts/generate/derive.py compression-config --check
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit compression-config -- uv run python scripts/generate/derive.py compression-config --check
+        always_run: true
         language: system
         pass_filenames: false
         files: '^src/etl/(compression_policy\.q|core/compression\.q|plant_(tables|registry)\.q)$|^scripts/torqconfig/compressionconfig\.csv$|^scripts/generate/(derive\.py|compression_config\.py|export_compression_config\.q)$'
@@ -619,10 +666,12 @@ repos:
         # machinery and every declaration under src/etl/, the installer - and
         # to sidecars/ itself. The whole suite per bundle stays
         # tests/qrun/test_bundle_suites.py -m release.
-        entry: uv run python scripts/dev/bundle_suite.py --load
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage commit bundle-load -- uv run python scripts/dev/bundle_suite.py --load
+        always_run: true
         language: system
         pass_filenames: false
-        files: '^src/etl/(.*\.q|generated/.*)$|^sidecars/[^/]+/|^scripts/dev/bundle_suite\.py$|^python/uqs/src/uqs/stack/(bundle[a-z_]*|install)\.py$'
+        files: '^src/.*\.q$|^src/etl/generated/|^sidecars/[^/]+/|^scripts/dev/bundle_suite\.py$|^python/uqs/src/uqs/stack/(bundle[a-z_]*|install)\.py$'
 
       - id: q-coverage
         # kdbx-only
@@ -690,7 +739,9 @@ repos:
       # Push without it: SKIP=peachq-push git push.
       - id: peachq-push
         name: Run the q test files this branch changes on PeachQ (CI runs them all)
-        entry: uv run python scripts/peachq/pre_push.py
+        # always_run + hook_reach.py: a removal-only change skipped this hook (D02); the wrapper applies `files:` to it
+        entry: uv run python scripts/dev/hook_reach.py --stage push peachq-push -- uv run python scripts/peachq/pre_push.py
+        always_run: true
         language: system
         files: '\.q$'
         pass_filenames: false

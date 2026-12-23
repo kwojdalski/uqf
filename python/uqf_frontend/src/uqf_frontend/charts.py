@@ -566,6 +566,34 @@ def _wholly_covers(range_from: str, range_to: str, day: dt.date) -> bool:
     )
 
 
+def _joined_rank(runs: list[tuple[int, int, int]], day: dt.date) -> int:
+    """The worst rank of *runs* (start, end, rank), newest first, when together they
+    hold the whole of `day` (UTC), else 0: two runs that split a day cover it. A rank 0
+    entry is a failed or running run over its span: only newer runs count there."""
+    start = (day - _EPOCH_DAY).days * _DAY_NS
+    masks: list[tuple[int, int]] = []
+    kept: list[tuple[int, int, int]] = []
+    for lo, hi, rank in runs:
+        if rank == 0:
+            masks.append((lo, hi))
+            continue
+        spans = [(lo, hi)]
+        for m_lo, m_hi in masks:
+            spans = [
+                (a, b)
+                for s_lo, s_hi in spans
+                for a, b in ((s_lo, min(s_hi, m_lo)), (max(s_lo, m_hi), s_hi))
+                if a < b
+            ]
+        kept += [(a, b, rank) for a, b in spans]
+    reach = start
+    for lo, hi, _ in sorted(kept):
+        if lo > reach:
+            return 0
+        reach = max(reach, hi)
+    return max(r for _, _, r in kept) if kept and reach >= start + _DAY_NS else 0
+
+
 def _coverage_read(sources: Sources, p: CoverageParams) -> Read:
     statuses, unreadable = status.read_dir(status.status_directory(sources.settings))
     # A dry run wrote nothing, so it covers no day (FRONTPY-9): drawn, its
@@ -606,6 +634,8 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
     ).sort(["updated_at", "rank"], descending=[True, True])
     taken = {w: [False] * len(days) for w in workers}
     partial = {w: [False] * len(days) for w in workers}
+    # What each part-day run held of its day, to see whether they hold it whole together.
+    pieces: dict[str, list[list[tuple[int, int, int]]]] = {w: [[] for _ in days] for w in workers}
     for row in newest.iter_rows(named=True):
         if row["worker"] not in grid:
             continue
@@ -624,17 +654,24 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
             # red forever (#3344). A failed or running run is otherwise shown
             # over any day it touched, as a signal.
             present = row["rank"] <= _STATE_RANK["completed"]
+            midnight = (day - _EPOCH_DAY).days * _DAY_NS
+            clipped = (
+                max(instants.nanoseconds(row["range_from"]), midnight),
+                min(instants.nanoseconds(row["range_to"]), midnight + _DAY_NS),
+            )
             if present and not _wholly_covers(row["range_from"], row["range_to"], day):
                 partial[row["worker"]][k] = True
+                pieces[row["worker"]][k].append((*clipped, row["rank"]))
                 continue
             if partial[row["worker"]][k] and not present:
+                pieces[row["worker"]][k].append((*clipped, 0))
                 continue
             grid[row["worker"]][k] = row["rank"]
             taken[row["worker"]][k] = True
     for w in workers:
         for k, cut_day in enumerate(partial[w]):
             if cut_day and not taken[w][k]:
-                grid[w][k] = _PARTIAL
+                grid[w][k] = _joined_rank(pieces[w][k], days[k]) or _PARTIAL
     names = {
         r: " / ".join(k for k, v in _STATE_RANK.items() if v == r and k != "starting")
         for r in set(_STATE_RANK.values())
