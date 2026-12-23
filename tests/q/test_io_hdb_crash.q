@@ -217,6 +217,7 @@
     .qt.qetl.hdb_crash.ragged[root;`px];
     ids:100+til 20;
     m[`write][`hragged;([] time:2026.01.02D12:00:00.000000000+1000000*til 20; sym:`$"s",/:string ids mod 5; id:ids; k:ids*3; px:ids%7)];
+    m[`finish][::];
     r:.qt.qetl.hdb_crash.read[root;`hragged];
     .qunit.assertEquals[(count r;.qt.qetl.hdb_crash.aligned r);(40;1b);"every row keeps its own columns, the torn tail is gone"]};
 
@@ -228,6 +229,7 @@
     .qt.qetl.hdb_crash.ragged[root;`id];
     later:update time:time+8h from .qt.qetl.hdb_crash.keyed_rows[3 4];
     m[`write_keyed][`hragged;later;o[2026.01.02D12:00:00.000000000;2026.01.03D00:00:00.000000000]];
+    m[`finish][::];
     r:.qt.qetl.hdb_crash.read[root;`hragged];
     .qunit.assertEquals[(count r;asc r`id;all r[`px]=1.1);(4;1 2 3 4;1b);"the second window lands on whole columns"]};
 

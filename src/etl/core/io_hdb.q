@@ -224,7 +224,7 @@
     days:.qetl.io.days_of[root;data`time];
     / Every date's types are checked before any is touched, and before .Q.en
     / extends the sym file (#2329).
-    {[root;target;data;days;d] .qetl.io.require_part_types[root;hsym `$(string .Q.par[root;d;target]),"/";data where days=d]
+    {[root;target;data;days;d] .qetl.io.align_part[root;d;target]; .qetl.io.require_part_types[root;hsym `$(string .Q.par[root;d;target]),"/";data where days=d]
         }[root;target;data;days] each distinct days;
     / the sym mutex, only for the enumeration: the table's own claim is already held (#3076)
     data:.qetl.io.sym_locked[root;.qetl.io.enum_rows;(root;data)];
@@ -247,7 +247,7 @@
         / same way (#3260 COREB-3): its general columns (a string's, emptied, is
         / ()) refused every later append's typed one.
         $[(()~existing) or 0=.qetl.io.part_rows[root;d;target]; [.qetl.io.stage[root;d;target;rows]; .qetl.io.swap[root;d;target]];
-          .[{[root;d;target;part;rows] .qetl.io.align_part[root;d;target]; part upsert rows};(root;d;target;part;rows);{[root;d;target;part;rows;e]
+          .[{[part;rows] part upsert rows};(part;rows);{[root;d;target;part;rows;e]
               / PeachQ's xasc leaves a string column of a finished date as 77h, which its splayed upsert refuses ('nyi):
               / the date is rewritten from a copy instead, staged and swapped in as a keyed write is
               if[not (.qetl.io.on_peachq) and "nyi"~e; 'e];
@@ -413,6 +413,7 @@
             {[root;target;d] not ()~key hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each span;
         / a visited day is written too, rows or not (#2186)
         .qetl.io.require_eod_done[root;target;dates]];
+    .qetl.io.align_part[root;;target] each dates;
     o:opts,enlist[`target]!enlist target;
     / Every refusal before .Q.en extends the sym file, as the append path's: a refused
     / batch's new symbols otherwise stayed in the sym file for good (#3404, #3432 COREB3-12).

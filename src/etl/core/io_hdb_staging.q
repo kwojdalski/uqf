@@ -289,10 +289,13 @@
 
 / Private: the partition an append is about to extend has columns of one length, under the table's claim the
 / writer holds: a dead sibling's append (killed between two columns) is trimmed here, not appended onto (recover
-/ repaired it only for the run that crashed). The rows cut belonged to a window that was never covered.
+/ repaired it only for the run that crashed). The rows cut belonged to a window that was never covered. Run before
+/ the type check: PeachQ cannot read the meta of a ragged partition.
 / @private
 .qetl.io.align_part:{[root;d;t]
-    if[not .qetl.io.trim_ragged .qetl.io.part_path[root;d;t]; :0b];
+    base:.qetl.io.part_path[root;d;t];
+    if[()~key hsym `$base,"/.d"; :0b];
+    if[not .qetl.io.trim_ragged base; :0b];
     @[{.qetl.log.ch.warn[`storage;"trimmed the ragged columns a killed append left before appending";x]};
         `table`date!(t;d);{[e] (::)}];
     1b}
