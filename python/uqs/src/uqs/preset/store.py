@@ -257,8 +257,13 @@ def record(name: str, outcome: dict[str, Any], machine_root: Path | None = None)
 
     file = outcomes_path(name, machine_root)
     file.parent.mkdir(parents=True, exist_ok=True)
-    retention.rotate(file)
-    return state.append_lines(file, [json.dumps(outcome, sort_keys=True)])
+    # the size check, the rotation and the append are one step: two runs rotating at once renamed
+    # the first's fresh file over its .1 and lost the generation it had kept
+    with state.locked(
+        file, LOCK_WAIT_SECONDS, busy=f"another run is recording an outcome in {file}"
+    ):
+        retention.rotate(file)
+        return state.append_lines(file, [json.dumps(outcome, sort_keys=True)])
 
 
 def last_outcome(name: str, machine_root: Path | None = None) -> dict[str, Any] | None:
