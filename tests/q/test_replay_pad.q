@@ -252,14 +252,14 @@
     `.wdb.savedir set hsym `$dir;
     `.wdb.hdbdir set hsym `$dir,"/hdb";
     / the first new column is fine, the second has a type letter q cannot make: the first must not stay
-    r:.[.qtorq.replay.widen_saved;(`tt;`a`b;"j?");{x}];
-    after:(get ` sv piece,`.d;`a in key piece);
+    r:.[.qtorq.replay.widen_saved;(`tt;`a`b;"J?");{x}];
+    after:(get ` sv piece,`.d;any (`a;`$"a#";`$"a##") in key piece);
     ok:.qtorq.replay.widen_saved[`tt;enlist `c;enlist "j"];
     after2:get ` sv piece,`.d;
     if[not had; delete wdb from `.];
     system"rm -rf ",dir;
     .qunit.assertTrue[10h=type r;"the patch failed"];
-    .qunit.assertEquals[after;(`time`px;0b);"and the piece is as it was: its columns, and no file of the column that had been written"];
+    .qunit.assertEquals[after;(`time`px;0b);"and the piece is as it was: its columns, and no file of the column that had been written, a nested column's pointer files included"];
     .qunit.assertEquals[(ok;after2);(1;`time`px`c);"a good patch afterwards works"]};
 
 / --- findings of the live schema hunt (hunt 1223) ---------------------------------------------------------------------------------------
@@ -343,3 +343,24 @@
     delete sub_hooked from `.qtorq.replay;
     .qunit.assertTrue[not 10h=type r;"the replay did not throw"];
     .qunit.assertEquals[(count out;out`sym);(1;enlist `a);"the message was padded, then filtered to the subscribed sym: one row"]};
+
+/ A wdb that cannot patch its saved pieces drops a wider live batch: it says which table and why, not nothing.
+.qt.qtorq.replay_pad.test_a_wider_batch_a_wdb_cannot_take_is_named_in_a_warning:{[t]
+    old:@[value;`.proc.proctype;`];
+    `.proc.proctype set `wdb;
+    `.wdb.savedir set hsym `$first system"mktemp -d /tmp/pad_warn.XXXXXX";
+    d:` sv .wdb.savedir,`2026.12.23,`wn,`;
+    d set .Q.en[.wdb.savedir;flip `time`sym!(enlist .z.p;enlist `a)];
+    `.wdb.writedownmode set `partbyenum;
+    `wn set flip `time`sym!(`timestamp$();`symbol$());
+    `.qt.qtorq.replay_pad.said set ();
+    was:.qtorq.replay.warn;
+    `.qtorq.replay.warn set {[m] `.qt.qtorq.replay_pad.said set .qt.qtorq.replay_pad.said,enlist m; ::};
+    r:.[.qtorq.replay.wrap[insert];(`wn;flip `time`sym`venue!(enlist .z.p;enlist `c;enlist `v));{x}];
+    `.qtorq.replay.warn set was;
+    `.proc.proctype set old;
+    system"rm -rf ",1_string .wdb.savedir;
+    delete wn from `.;
+    delete writedownmode from `.wdb;
+    .qunit.assertTrue[10h=type r;"the batch is refused"];
+    .qunit.assertTrue[any .qt.qtorq.replay_pad.said like "*wn was dropped*";"and the warning names the table and the reason"]};

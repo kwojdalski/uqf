@@ -543,7 +543,7 @@
         / would refuse to listen beside it ('Address already in use')
         if[not null p; @[system;"rm -f /tmp/kx.",string p;::]];
         / the fleet's children take the next few ports (a chained plant listens on p+1): a TCP listener of anything on one of them stops it listening
-        if[(not null p) and (not any answers each p+til 8) and not stale p; port:p];
+        if[(not null p) and ((p+7)<65536) and (not any answers each p+til 8) and not stale p; port:p];
         tries+:1];
     system"p ",string own;
     if[null port; '"free_port: 200 ports in a row already answered or had a stale /tmp/kx.<port> socket in the next 8"];

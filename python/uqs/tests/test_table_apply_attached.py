@@ -15,7 +15,7 @@ from typer.testing import CliRunner
 import uqs.cli.entry  # noqa: F401 - registers every command on the app
 from uqs import remedy
 from uqs.attach import live_schema_remote, topology
-from uqs.attach.remote import Endpoint
+from uqs.attach.remote import Endpoint, IpcError
 from uqs.cli.common.shared import app
 from uqs.cli.table import apply as table_apply
 from uqs.cli.table import apply_attached
@@ -375,3 +375,17 @@ def test_a_subscriber_that_failed_its_notice_is_reported_failed_not_sent(world, 
     monkeypatch.setattr(Ipc, "state", "failed")
     r = run("--experimental", "--column", "venue:s", "--apply", "--yes", *OVERRIDE)
     assert "rdb1 (handle 7): FAILED: boom" in r.output
+
+
+def test_a_notice_poll_that_fails_leaves_the_change_reported_not_failed(world, monkeypatch):
+    real = Ipc.call
+
+    def call(self, endpoint, op, request):
+        if op == "live_schema_notices":
+            raise IpcError(endpoint, op, "gone")
+        return real(self, endpoint, op, request)
+
+    monkeypatch.setattr(Ipc, "call", call)
+    r = run("--experimental", "--column", "venue:s", "--apply", "--yes", *OVERRIDE)
+    assert r.exit_code == 0, r.output
+    assert "added in the running stack" in r.output

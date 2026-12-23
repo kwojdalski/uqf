@@ -110,7 +110,11 @@ def plant_is_narrower(q: Any, table: str, fields: list[str]) -> str:
     """
     try:
         cols = q.sync(f"cols {table}")
-    except Exception:  # noqa: BLE001 - kola's errors are untyped; q signals the missing table
+    except Exception as exc:  # noqa: BLE001 - kola's errors are untyped
+        if (
+            type(exc).__name__ != "KolaError"
+        ):  # q signalled the missing table; an IO error is not that
+            raise
         cols = None
     if cols is None:
         return (

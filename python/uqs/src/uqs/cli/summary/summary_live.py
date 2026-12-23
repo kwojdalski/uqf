@@ -8,28 +8,33 @@ without the plant function: the answer is then empty.
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack.live_schema import EXPERIMENTAL_ENV
 from uqs.stack.live_schema_plant import PLANT, IpcPlant, plant_login
 
 log = get_logger()
 
 
 def changes(paths: UqsPaths, port: int | None, up: set[str]) -> list[dict[str, Any]]:
-    """Today's live changes (table, ts, version, columns, padded); empty unless stp1 is up and the
-    switch is on here (a stack without it has no function to ask, and is not logged in to)."""
-    if PLANT not in up or os.environ.get(EXPERIMENTAL_ENV) != "1":
+    """Today's live changes (table, ts, version, columns, padded); empty unless stp1 is up and has
+    the live schema function (the stack's switch is the plant's to say, not this shell's)."""
+    if PLANT not in up:
         return []
     try:
         plant_login()
     except UqsError as exc:  # said once, not swallowed as "the plant has no changes"
         log.warning("live schema changes not shown: {}", exc)
         return []
-    return IpcPlant(paths, port).status()
+    plant = IpcPlant(paths, port)
+    try:
+        if not plant.has_change_function():
+            return []
+    except UqsError as exc:
+        log.warning("live schema changes not shown: {}", exc)
+        return []
+    return plant.status()
 
 
 def line(change: dict[str, Any]) -> str:

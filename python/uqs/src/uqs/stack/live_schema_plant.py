@@ -193,8 +193,16 @@ class IpcPlant:
             sent = self._ask(PLANT, expr, timeout=300)
         except UqsError:
             raise
-        except Exception as exc:  # noqa: BLE001 - kola's errors are untyped; this is the plant's refusal
-            raise UqsError(f"the plant refused the change: {exc}: nothing was changed") from None
+        except Exception as exc:  # noqa: BLE001 - kola's errors are untyped
+            if type(exc).__name__ == "KolaIOError":
+                raise UqsError(
+                    f"the connection to the plant failed during the change ({exc}): whether it was "
+                    "made is not known - look at `uqs status` before retrying"
+                ) from None
+            raise UqsError(
+                f"the plant refused the change: {exc}: nothing was changed in the plant (the HDB "
+                "fill and the reload before it stay; a retry skips them)"
+            ) from None
         # this change's notices only (the latest version)
         notices = (
             "select handle,who,state,detail from .qtorq.schema.notices "

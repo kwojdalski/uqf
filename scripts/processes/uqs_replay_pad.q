@@ -127,7 +127,7 @@
     r:.[{[hdb;nm;ty;pieces] .qtorq.replay.patch[hdb;nm;ty] each pieces; 1b};(hdb;nm;ty;pieces);{[e] e}];
     / a piece that could not be patched leaves none half-patched: what this call wrote is taken back, and the notice fails
     if[10h=type r;
-        {[u] {@[hdel;x;{[e] ::}]} each u 1; (` sv (u 0),`.d) set u 2} each .qtorq.replay.undo;
+        {[u] {@[hdel;x;{[e] ::}]} each raze {[f] f,`$(string f),/:("#";"##")} each u 1; (` sv (u 0),`.d) set u 2} each .qtorq.replay.undo;
         'r];
     count pieces}
 
@@ -157,6 +157,11 @@
 .qtorq.replay.from_plant:{[]
     if[not `SUBSCRIPTIONS in key `.sub; :1b];
     .z.w in exec w from .sub.SUBSCRIPTIONS where active, proctype in `segmentedtickerplant`segmentedchainedtickerplant`tickerplant`chainedtickerplant}
+
+/ A warning line: TorQ's log where there is one, else stdout.
+/ @param m the text
+/ @private
+.qtorq.replay.warn:{[m] @[{.lg.w[`uqf_schema;x]};m;{[m;e] -1 m," (",e,")"}[m]]; ::}
 
 / A table widened here: in a wdb the pieces it already saved first (if that fails nothing in memory has changed), then the table in memory.
 / @param t the table
@@ -207,7 +212,9 @@ if[(enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA; uqf_schema:.qtorq.replay.not
                 .qtorq.replay.inside:1b;
                 r:@[{.qtorq.replay.widen_both . x};(t;(count nm)_cols x;(count nm)_exec t from meta x);{x}];
                 .qtorq.replay.inside:0b;
-                if[10h=type r; 'r]]];
+                if[10h=type r;
+                    .qtorq.replay.warn["uqf_schema: a wider batch for ",(string t)," was dropped: ",r," (its rows stay in the plant's log)"];
+                    'r]]];
         :x];
     .qtorq.replay.pad[t;x]}
 

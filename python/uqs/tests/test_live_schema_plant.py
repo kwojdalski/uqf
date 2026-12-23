@@ -12,6 +12,10 @@ class KolaError(Exception):
     pass
 
 
+class KolaIOError(Exception):
+    pass
+
+
 class KolaAuthError(Exception):
     pass
 
@@ -52,3 +56,14 @@ def test_a_malformed_credential_is_said_as_it_is(plant, monkeypatch):
     monkeypatch.setenv(lp.CREDENTIAL_ENV, "ops")
     with pytest.raises(UqsError, match="must be user:password"):
         plant.has_change_function()
+
+
+def test_a_refusal_says_what_stays_and_a_lost_connection_says_the_outcome_is_unknown(
+    plant, monkeypatch
+):
+    _raises(monkeypatch, KolaError("qtorq.schema: another change is running"))
+    with pytest.raises(UqsError, match="nothing was changed in the plant"):
+        plant.add_column("quote", ["venue"], "s", ["time", "venue"])
+    _raises(monkeypatch, KolaIOError("closed"))
+    with pytest.raises(UqsError, match="not known.*status"):
+        plant.add_column("quote", ["venue"], "s", ["time", "venue"])

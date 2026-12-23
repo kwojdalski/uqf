@@ -49,18 +49,31 @@ def test_status_json_carries_the_live_change(monkeypatch):
     assert doc["live_schema"] == [CHANGE]
 
 
-def test_without_the_switch_the_plant_is_not_asked(monkeypatch):
-    def refuse(*_a, **_k):
-        raise AssertionError("logged in to a stack without live schema changes")
+class _Plant:
+    def __init__(self, has):
+        self.has = has
 
-    monkeypatch.delenv("UQF_EXPERIMENTAL_LIVE_SCHEMA", raising=False)
-    monkeypatch.setattr(summary_live, "IpcPlant", refuse)
+    def has_change_function(self):
+        return self.has
+
+    def status(self):
+        return [CHANGE]
+
+
+def test_a_plant_without_the_function_shows_nothing_whatever_this_shell_exports(monkeypatch):
+    monkeypatch.setenv("UQF_EXPERIMENTAL_LIVE_SCHEMA", "1")
+    monkeypatch.setattr(summary_live, "IpcPlant", lambda *a: _Plant(False))
     assert summary_live.changes(cast(Any, SimpleNamespace()), None, {"stp1"}) == []
+
+
+def test_a_plant_with_the_function_is_read_though_this_shell_has_no_switch(monkeypatch):
+    monkeypatch.delenv("UQF_EXPERIMENTAL_LIVE_SCHEMA", raising=False)
+    monkeypatch.setattr(summary_live, "IpcPlant", lambda *a: _Plant(True))
+    assert summary_live.changes(cast(Any, SimpleNamespace()), None, {"stp1"}) == [CHANGE]
 
 
 def test_a_malformed_credential_is_logged_not_asked(monkeypatch):
     said = []
-    monkeypatch.setenv("UQF_EXPERIMENTAL_LIVE_SCHEMA", "1")
     monkeypatch.setenv("UQF_LIVE_SCHEMA_CREDENTIAL", "ops")
     monkeypatch.setattr(summary_live, "log", SimpleNamespace(warning=lambda *a: said.append(a)))
     monkeypatch.setattr(summary_live, "IpcPlant", lambda *a: pytest.fail("asked"))

@@ -3,6 +3,8 @@ instead of retrying every record for ever (external/kafka_streamer.py)."""
 
 from __future__ import annotations
 
+import pytest
+
 from uqs.external import kafka_streamer
 
 
@@ -37,9 +39,24 @@ def test_a_narrower_plant_is_refused_naming_the_apply_and_the_restart():
 
 
 def test_a_table_the_plant_does_not_publish_yet_is_refused_not_a_traceback():
+    class KolaError(Exception):
+        pass
+
     class Missing:
         def sync(self, expr):
-            raise RuntimeError("newtab")
+            raise KolaError("newtab")
 
     said = kafka_streamer.plant_is_narrower(Missing(), "newtab", FIELDS)
     assert "does not publish newtab yet" in said and "restart the stack" in said
+
+
+def test_a_connection_failure_is_not_taken_for_a_missing_table():
+    class KolaIOError(Exception):
+        pass
+
+    class Down:
+        def sync(self, expr):
+            raise KolaIOError("closed")
+
+    with pytest.raises(KolaIOError):
+        kafka_streamer.plant_is_narrower(Down(), "kafka_message", FIELDS)

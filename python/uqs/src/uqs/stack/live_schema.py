@@ -221,11 +221,14 @@ def plan(
         p.refusals.append(f"the plant does not publish {table!r}")
         return p
     have = list(zip(live["columns"], live["types"], strict=True))
-    # a string column is " " in an empty table and "C" once it holds rows: the same column
-    same = {"C": " "}
+
+    # a string or nested column is " " in an empty table and "C"/"J"/... once it holds rows
+    def same(t: str) -> str:
+        return " " if t == " " or t.isupper() else t
+
     if [n for n, _ in declared[: len(have)]] != [n for n, _ in have] or [
-        same.get(t, t) for _, t in declared[: len(have)]
-    ] != [same.get(t, t) for _, t in have]:
+        same(t) for _, t in declared[: len(have)]
+    ] != [same(t) for _, t in have]:
         p.refusals.append(
             f"plant_tables.q declares {table} as {', '.join(n for n, _ in declared)}; the "
             f"plant has "

@@ -55,6 +55,7 @@ are reachable through the dataclass and no longer have a source.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import time
 from collections.abc import Callable
@@ -372,7 +373,11 @@ class Catalog:
         self._partials = self._partials + 1 if absent else 0
         # a described table the tiers did not answer for (an rdb mid-restart, an HDB down) keeps
         # the answer it had: merely absent is not gone. One no longer described is dropped.
-        kept = {n: t for n, t in (self._tables or {}).items() if n in absent}
+        kept = {
+            n: dataclasses.replace(t, description=described[n])
+            for n, t in (self._tables or {}).items()
+            if n in absent
+        }
         built = {
             name: Table(
                 name=name,
@@ -381,7 +386,8 @@ class Catalog:
             )
             for name in sorted(set(described) & set(columns))
         }
-        return {**kept, **built}
+        merged = {**kept, **built}
+        return {n: merged[n] for n in sorted(merged)}
 
     def _described(self) -> dict[str, str]:
         """`table -> description`, from .qcat on the gateway."""

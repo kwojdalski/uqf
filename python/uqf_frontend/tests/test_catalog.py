@@ -458,3 +458,17 @@ def test_a_restarting_rdb_does_not_hide_held_tables_while_another_was_never_publ
     gw.cols = {"quote": ["px"]}  # the rdb restarted and has not subscribed trade yet
     now[0] = Catalog.PARTIAL_RETRY_SECONDS
     assert sorted(cat.tables()) == ["quote", "trade"]
+
+
+def test_a_kept_table_takes_its_description_from_the_current_qcat_and_the_answer_is_sorted():
+    now = [0.0]
+    gw = _G(["zeta", "alpha", "never"], {"zeta": ["px"], "alpha": ["px"]})
+    cat = Catalog(gw, clock=lambda: now[0])  # ty: ignore[invalid-argument-type]
+    assert list(cat.tables()) == ["alpha", "zeta"]
+    gw.cols = {"alpha": ["px"]}
+    gw.call = lambda proc, *a: [  # ty: ignore[invalid-assignment]
+        {"table": t, "description": "new " + t} for t in ("zeta", "alpha", "never")
+    ]
+    now[0] = Catalog.PARTIAL_RETRY_SECONDS
+    got = cat.tables()
+    assert list(got) == ["alpha", "zeta"] and got["zeta"].description == "new zeta"

@@ -168,10 +168,13 @@ answered; a plain one is sent nothing and not awaited.
 - **A plain subscriber** (anything without our overlay, and every outside
   subscriber of sctp1) keeps receiving the **old shape** for as long as its
   connection lives, across the day roll too: never wrong columns. A process that
-  subscribes after the change is given the wider table. If it restarts mid-day
-  and replays the log it reads past the `uqf_schema` marker (the stack's
-  `default.q` makes it a no-op) and then stops on the first row wider than its
-  table, until it is restarted with the new code.
+  subscribes after the change is given the wider table, and so is one that calls
+  `.u.sub` again on its open connection: its old narrow shape is dropped and it
+  gets wide rows from then on (it is expected to take the schema the
+  subscription returns). If it restarts mid-day and replays the log it reads
+  past the `uqf_schema` marker (the stack's `default.q` makes it a no-op) and
+  then stops on the first row wider than its table, until it is restarted with
+  the new code.
 - **A publisher still sending the old shape** (a job not restarted, a decoder,
   an external recorder) is padded by the plant with typed nulls, and counted;
   any other width is refused as before. Restart the publishers when convenient.

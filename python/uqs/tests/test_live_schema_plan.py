@@ -58,3 +58,9 @@ def test_a_string_column_is_the_same_as_blank_or_c():
     live = Plant(types=("p", "s", "C"))
     p = _plan(DECL + [("note", " "), ("venue", "s")], live)
     assert p.refusals == [] and p.added == [("venue", "s")]
+
+
+def test_a_nested_column_the_plant_holds_rows_for_is_the_blank_the_declaration_exports():
+    live = Plant(types=("p", "s", "J"))
+    p = _plan(DECL + [("note", " "), ("venue", "s")], live)
+    assert p.refusals == [] and p.added == [("venue", "s")]

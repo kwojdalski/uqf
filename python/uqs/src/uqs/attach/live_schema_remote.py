@@ -104,12 +104,15 @@ class AttachedPlant:
             "deadline": "" if deadline is None else q_timestamp(deadline),
         }
         sent = self._ask(self.tp.endpoint, "live_schema_apply", request).get("outcomes", [])
+
         # the plant's own answer is "sent": a capable subscriber that failed its notice falls back
         # to the old shape and says so only in the plant's notices
-        return settle(
-            sent,
-            lambda: self._ask(self.tp.endpoint, "live_schema_notices", {"table": table}).get(
-                "notices", []
-            ),
-            wait_s,
-        )
+        def notices() -> list[dict[str, Any]]:
+            try:
+                return self._ask(self.tp.endpoint, "live_schema_notices", {"table": table}).get(
+                    "notices", []
+                )
+            except UqsError:  # the change is made: the answer stays "sent", not a failed command
+                return []
+
+        return settle(sent, notices, wait_s)
