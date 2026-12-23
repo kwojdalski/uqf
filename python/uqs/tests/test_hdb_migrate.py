@@ -846,3 +846,40 @@ def test_a_migrate_with_no_or_two_contradictory_operations_is_a_usage_error(hdb)
         hdb_migrate.migrate(hdb, "trade", DAY, {}, set())
     with pytest.raises(UqsUsageError, match="cannot be combined"):
         hdb_migrate.migrate(hdb, "trade", DAY, {"px": "price"}, {"price"}, reset_empty=True)
+
+
+OTHER_DOMAIN = """\
+root:hsym `$first .z.x;
+venue:`zz`v1`v2;
+(` sv root,`venue) set venue;
+(` sv .Q.par[root;2026.01.01;`fx],`) set ([] v:`venue$`v2`v1; qty:1 2);
+exit 0
+"""
+DOMAIN_OF = """\
+d:hsym `$first .z.x;
+venue:get hsym `$.z.x 1;
+c:get ` sv d,`v;
+-1 "domain=",string key c;
+-1 "values=",.Q.s1 value c;
+exit 0
+"""
+
+
+def test_a_column_enumerated_against_another_domain_is_staged_against_it(hdb, q_binary, tmp_path):
+    """The rebuilt table was enumerated against sym whatever domain a column had, so a
+    venue column came out as a sym one, which no query by its own domain could read."""
+    for name, text in (("other.q", OTHER_DOMAIN), ("domain_of.q", DOMAIN_OF)):
+        (tmp_path / name).write_text(text)
+    made = _run(q_binary, tmp_path / "other.q", hdb.hdb_dir)
+    assert made.returncode == 0, made.stdout + made.stderr
+    schema = tmp_path / "fx.q"
+    schema.write_text("fx:([] v:`symbol$(); amount:`long$())\n")
+    stage = tmp_path / "stage_fx"
+    script = ROOT / "scripts" / hdb_migrate.STAGE_SCRIPT
+    args = (hdb.hdb_dir, schema, "2026.01.01", "fx", stage, "qty", "amount", "-")
+    result = _run(q_binary, script, *args)
+    assert any(line.startswith("STAGED|2|") for line in result.stdout.splitlines()), (
+        result.stdout + result.stderr
+    )
+    said = _run(q_binary, tmp_path / "domain_of.q", stage, hdb.hdb_dir / "venue").stdout
+    assert "domain=venue" in said and "values=`v2`v1" in said, said
