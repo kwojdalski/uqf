@@ -622,20 +622,24 @@ def _why(
 ):
     starts = seen.get("starts", set()) if wide else set()
     tree = next((d for d in sorted(seen.get("trees", ())) if _under(path, d)), None)
+    # The root, listed by anything that runs git (a checkout guard every test
+    # has), lists every file: a narrow pick leaves that fan-out to CI too.
+    lists = seen.get("lists", set()) if wide else seen.get("lists", set()) - {"."}
+    listed = status in "AD" and any(_under(path, d) for d in lists)
     if path.endswith(".py"):
         if path in seen.get("scripts", ()):
             return f"starts {path}"
         if path in seen.get("reads", ()):
             return f"reads {path}"
-        return f"starts a program reading {tree}" if tree else None
+        if tree:
+            return f"starts a program reading {tree}"
+        # testmon cannot see a .py added or deleted: no test executed it
+        return f"lists the directory of {path}" if listed else None
     if tree is not None:
         return f"starts a program reading {tree}"
     if path in seen.get("reads", ()):
         return f"reads {path}"
-    # The root, listed by anything that runs git (a checkout guard every test
-    # has), lists every file: a narrow pick leaves that fan-out to CI too.
-    lists = seen.get("lists", set()) if wide else seen.get("lists", set()) - {"."}
-    if status in "AD" and any(_under(path, d) for d in lists):
+    if listed:
         return f"lists the directory of {path}"
     if "other" in starts:
         return "starts a process this cannot see into"

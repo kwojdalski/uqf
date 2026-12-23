@@ -129,10 +129,9 @@ def _runs(gateway: Gateway) -> tuple[list[dict[str, Any]], list[str]]:
     which leaves the chart with what the status files say."""
     try:
         return _records(gateway.call(queries.WORKER_RUNS, "")), []
-    except FrontendError as exc:
-        return [], [
-            f"the run ledger could not be read ({exc}): only each worker's last run is drawn"
-        ]
+    except FrontendError:
+        # not the error's text: it names the gateway's host:port and login variables
+        return [], ["the run ledger could not be read: only each worker's last run is drawn"]
 
 
 def ledger_rows(

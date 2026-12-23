@@ -119,12 +119,16 @@ function text(value: unknown, decimals?: number | null, type?: string) {
     return INFINITY[value];
   // A timespan past 2^53 ns (about 104 days) arrives as its digits, kept
   // exact by parseJson (WEB-4): shown as a timespan too, not raw (#3344).
+  // A `time` column holds one too for a value outside the day (browse_span).
   if (
-    type === "timespan" &&
+    (type === "timespan" || type === "time") &&
     (typeof value === "number" ||
       (typeof value === "string" && WHOLE.test(value)))
-  )
-    return timespan(value, decimals ?? 9);
+  ) {
+    const shown = timespan(value, decimals ?? 9);
+    // inside the day it reads as the q time a string `time` column shows
+    return type === "time" ? shown.replace(/^0D/, "") : shown;
+  }
   if (decimals == null) return String(value);
   if (typeof value === "number") {
     if (!Number.isFinite(value)) return String(value);

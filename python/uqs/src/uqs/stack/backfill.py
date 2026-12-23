@@ -28,6 +28,7 @@ from uqs.paths import UqsError, UqsPaths, runtime_from_env
 from uqs.runtimes import RUNTIMES
 from uqs.stack import capabilities, rehearsal, runs, runtime
 from uqs.stack import no_lock as no_lock_run
+from uqs.stack.backfill_wait import timespan_ms
 from uqs.stack.launcher import TORQ_SH_WORDS
 from uqs.stack.run_modes import MODES, REHEARSAL_MODES
 
@@ -99,7 +100,9 @@ def procname_for(worker: str) -> str:
     return here[worker]
 
 
-def _refuse_outranked(flag: str, variable: str, value: str | None) -> None:
+def _refuse_outranked(
+    flag: str, variable: str, value: str | None, shown: str | None = None
+) -> None:
     """Refuse, before anything starts, a flag the process would ignore because an
     exported `variable` outranks it (.qetl.job.bounded.runtime.flag_vs_env, which
     refuses it there too, but only in the process's log). The remedy is to unset
@@ -110,8 +113,8 @@ def _refuse_outranked(flag: str, variable: str, value: str | None) -> None:
         return
     if held.lower() != value.replace("-", "_").lower():
         raise UqsError(
-            f"{flag} {value} would be ignored - {variable}={held} is exported and outranks "
-            f"it; unset {variable} and run this again"
+            f"{flag} {shown or value} would be ignored - {variable}={held} is exported and "
+            f"outranks it; unset {variable} and run this again"
         )
 
 
@@ -174,7 +177,9 @@ def backfill_flags(
     _refuse_outranked("--mode", "UQF_MODE", mode)
     _refuse_outranked("--window-order", "UQF_WINDOW_ORDER", window_order)
     _refuse_outranked("--on-conflict", "UQF_ON_CONFLICT", on_conflict)
-    _refuse_outranked("--max-duration", "UQF_MAX_DURATION_MS", max_duration)
+    ms = timespan_ms(max_duration or "")  # the variable holds milliseconds (bounded_stop.q)
+    held = max_duration if ms is None else str(ms)  # not a timespan: compared as written
+    _refuse_outranked("--max-duration", "UQF_MAX_DURATION_MS", held, max_duration)
     if fill_when is not None and fill_when not in FILL_WHENS:
         raise UqsError(f"--fill-when {fill_when!r} is not one of {', '.join(FILL_WHENS)}")
     _refuse_outranked("--fill-when", "UQF_FILL_WHEN", fill_when)
@@ -306,7 +311,9 @@ def start(
     # interpreter cannot run, rather than letting it fail mid-run.
     capabilities.refuse_unsupported(paths, worker, mode)
     procname = procname_for(worker)
-    _refuse_torq_sh_words(worker, source_version, procname)
+    _refuse_torq_sh_words(
+        worker, source_version, procname, ",".join(fill_columns or ()), " ".join(settings or ())
+    )
     flags = backfill_flags(
         worker,
         source_version,
@@ -334,20 +341,24 @@ def start(
     return runtime.run_torq_sh(paths, args, base_port=base_port, capture=capture)
 
 
-def _refuse_torq_sh_words(worker: str, source_version: str, procname: str = "") -> None:
+def _refuse_torq_sh_words(
+    worker: str, source_version: str, procname: str = "", columns: str = "", settings: str = ""
+) -> None:
     """Refuse a value torq.sh would read as its own `-csv` or `-extras` flag - on the torq.sh
     start alone: `--attachment` starts its runner without torq.sh and takes either (#2931);
-    torq.sh greps every argument (launcher.TORQ_SH_WORDS), the process name among them
-    (STACK3-2): misparsed, it exits 0 having started nothing."""
+    torq.sh greps every argument (launcher.TORQ_SH_WORDS), the process name, --fill-columns
+    and --set among them (STACK3-2): misparsed, it exits 0 having started nothing."""
+    own = "backfill with --attachment, which does not go through torq.sh, or "
     way_out = {
-        "worker": "backfill with --attachment, which does not go through torq.sh, or give "
-        "the job a name without either to run it in this stack",
+        "worker": own + "give the job a name without either to run it in this stack",
         "version": "pass another --source-version, or backfill with --attachment, which does "
         "not go through torq.sh",
-        "process": "backfill with --attachment, which does not go through torq.sh, or give "
-        "the process a name without either (its `procname` declaration)",
+        "process": own + "give the process a name without either (its `procname` declaration)",
+        "--fill-columns": own + "name the columns without either",
+        "--set": own + "spell the setting without either",
     }
-    for name, value in (("worker", worker), ("version", source_version), ("process", procname)):
+    given = (("worker", worker), ("version", source_version), ("process", procname))
+    for name, value in (*given, ("--fill-columns", columns), ("--set", settings)):
         if any(word in value for word in TORQ_SH_WORDS):
             raise UqsError(
                 f"{name} {value!r} contains 'csv' or 'extras', which torq.sh reads as its own "

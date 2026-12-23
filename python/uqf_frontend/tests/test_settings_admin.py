@@ -569,3 +569,31 @@ def test_a_write_that_fails_anyway_is_a_conflict_not_a_500(tmp_path, monkeypatch
     assert resp.status_code == 409, resp.text
     assert "cannot be written by this server" in resp.json()["detail"]
     assert resp.json()["detail"].endswith("Permission denied")
+
+
+def test_a_save_over_a_hand_edit_the_server_cannot_read_is_a_conflict(tmp_path):
+    c = _client(_settings(tmp_path))
+    cur = _current(c)
+    policy = tmp_path / "policy.csv"
+    policy.write_text(POLICY + "p, viewers, desk, raed\n")  # an edit in progress, one typo
+    os.utime(policy, ns=(1, 2))
+    resp = _put_access(c, cur["access"], version=cur["access_version"])
+    assert resp.status_code == 409, resp.text
+    assert "not valid" in resp.json()["detail"]
+    assert "raed" in policy.read_text()
+
+
+def test_a_runtime_save_over_a_hand_edit_since_startup_is_a_conflict(tmp_path):
+    c = _client(_settings(tmp_path))
+    cur = _current(c)
+    body = cur["runtime"]
+    kept = dict(body, config_history_max_kept=body["config_history_max_kept"] + 1)
+    (tmp_path / "settings.json").write_text(json.dumps(kept))
+    resp = c.put(
+        "/settings/runtime",
+        json={"version": cur["runtime_version"], "settings": body},
+        headers=_as("alice"),
+    )
+    assert resp.status_code == 409, resp.text
+    assert "edited since" in resp.json()["detail"]
+    assert json.loads((tmp_path / "settings.json").read_text()) == kept

@@ -92,7 +92,14 @@ def _git_checkout(sb: Sandbox) -> None:
     import subprocess
 
     ident = ["-c", "user.name=dry-run", "-c", "user.email=dry-run@example.invalid"]
-    for args in (["init", "-q"], ["add", "-A"], [*ident, "commit", "-q", "-m", "the copy"]):
+    # Background maintenance makes and removes .git/objects/maintenance.lock mid-snapshot.
+    for args in (
+        ["init", "-q"],
+        ["config", "gc.auto", "0"],
+        ["config", "maintenance.auto", "false"],
+        ["add", "-A"],
+        [*ident, "commit", "-q", "-m", "the copy"],
+    ):
         subprocess.run(["git", *args], cwd=sb.repo, check=True, capture_output=True)
 
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import subprocess
 from pathlib import Path
+from typing import cast
 
 import pytest
 from stop_children import IGNORES, OBEYS, reap, spawn
@@ -20,7 +21,7 @@ from typer.testing import CliRunner
 
 from uqs import cli
 from uqs.cli.fleet import lifecycle
-from uqs.paths import UqsError, default_paths
+from uqs.paths import UqsError, UqsPaths, default_paths
 from uqs.process_stop import Stopped
 from uqs.stack import alive, generated, runtime, stopping
 
@@ -312,3 +313,9 @@ def test_a_real_name_started_process_is_stopped_by_all_and_another_trees_is_not(
         assert other_tree.poll() is None, "another checkout's process is left alone"
     finally:
         reap(ours, other_tree)
+
+
+def test_a_name_given_twice_is_one_process():
+    """`stop discovery1 discovery1` reported each pid twice and counted a survivor twice."""
+    found = {"discovery1": [4242]}
+    assert stopping._wanted(cast(UqsPaths, None), "discovery1 discovery1", found) == ["discovery1"]

@@ -258,6 +258,13 @@ def put_access(req: AccessChangeRequest, request: Request) -> SettingsChangeResp
         raise ValidationFailed(str(exc)) from None
     with store.lock:
         before = store.current().policy
+        # A file that no longer parses leaves the last good policy (and its version) in
+        # force, but a hand edit has been made since: a save would delete it unread.
+        if store.last_error is not None:
+            raise SettingsConflict(
+                f"the policy file changed since it was loaded here and is not valid "
+                f"({store.last_error}) - fix it by hand, then reload"
+            )
         if req.version != access_version(before):
             raise SettingsConflict(
                 "the policy changed since it was loaded here - reload it and make the change again"
@@ -300,6 +307,16 @@ def put_runtime(req: RuntimeChangeRequest, request: Request) -> SettingsChangeRe
         )
     with runtime.lock:
         before = _settings(request)
+        # The file is read at startup only: a hand edit since is not in `before`.
+        try:
+            on_disk = dataclasses.replace(before, **config.runtime_file_values(runtime.path))
+        except ValueError as exc:
+            raise SettingsConflict(f"the settings file cannot be read: {exc}") from None
+        if runtime_version(on_disk) != runtime_version(before):
+            raise SettingsConflict(
+                "the settings file was edited since it was loaded here - restart the "
+                "server to load it, or put the file back"
+            )
         if req.version != runtime_version(before):
             raise SettingsConflict(
                 "the settings changed since they were loaded here - reload them and make "

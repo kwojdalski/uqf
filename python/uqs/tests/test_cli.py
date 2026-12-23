@@ -2063,6 +2063,26 @@ def test_connector_start_crypto_refuses_a_trades_table_the_plant_does_not_define
     assert rec.calls == [], "nothing was started"
 
 
+def test_a_trades_table_must_be_in_the_runtime_s_plant_and_shaped_as_the_trades(monkeypatch):
+    """The runtime's subset (as feeds.unplanted reads it) and the columns the trade rows fill."""
+    from uqs.external import crypto_feed
+
+    paths = stack_paths.paths_for_root(stack_paths.repo_root())
+    full = crypto_feed.planted(paths)
+    check = crypto_feed._check_trades_table
+    check(paths, {"trades_table": "crypto_public_trades"})
+    monkeypatch.setattr(
+        crypto_feed,
+        "planted",
+        lambda _: {k: v for k, v in full.items() if k != "crypto_public_trades"},
+    )
+    with pytest.raises(UqsError, match="does not define it"):
+        check(paths, {"trades_table": "crypto_public_trades"})
+    monkeypatch.setattr(crypto_feed, "planted", lambda _: full)
+    with pytest.raises(UqsError, match="are not crypto_public_trades's"):
+        check(paths, {"trades_table": "market_data"})
+
+
 def test_connector_start_crypto_refuses_a_blank_trades_table(monkeypatch):
     errors = _error_log(monkeypatch)
     rec = _patch(monkeypatch, crypto, "start_crypto_recorder", result=1)
@@ -3135,6 +3155,24 @@ def test_list_env_says_not_runnable_without_a_q(monkeypatch, tmp_path):
     rows = {
         r["name"]: r["value"]
         for r in listing._list_env(stack_paths.paths_for_root(stack_paths.repo_root()), 6050)
+    }
+    assert rows["q_impl (binary)"] == "not runnable"
+
+
+def test_list_env_reports_a_peachq_it_cannot_get_instead_of_dying(monkeypatch, tmp_path):
+    """`config env` only reads: no PeachQ to be had is a problem, not a refusal (hunt 1223)."""
+    from uqs.paths import UqsError
+    from uqs.stack import env as stack_env
+
+    def refuse(*args, **kwargs):
+        raise UqsError("no PeachQ: PeachQ is not cached")
+
+    monkeypatch.setattr(stack_env, "peachq_binary", refuse)
+    monkeypatch.delenv("QCMD", raising=False)
+    root = stack_paths.repo_root()
+    rows = {
+        r["name"]: r["value"]
+        for r in listing._list_env(stack_paths.paths_for_root(root, "peachq"), 6050)
     }
     assert rows["q_impl (binary)"] == "not runnable"
 

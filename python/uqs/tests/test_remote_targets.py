@@ -240,6 +240,14 @@ def test_any_login_shell_runs_the_remote_command(server, monkeypatch, tmp_path, 
     assert "Last login: banner" in done.stderr
 
 
+def test_a_deploy_env_that_refuses_stops_the_command(server):
+    """`export VIA=...;` ended the `&&` chain: the release's uqs ran without its environment."""
+    (server / "srv" / "releases" / "r7" / "deploy.env").write_text("return 1\n")
+    done = _run("uat", ["start", "--profile", "essential"])
+    assert done.returncode != 0
+    assert "[start]" not in done.stdout
+
+
 @pytest.mark.parametrize(
     ("args", "sent"),
     [

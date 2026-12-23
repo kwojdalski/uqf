@@ -170,14 +170,14 @@ def refuse_removed(env: Mapping[str, str] | None = None) -> None:
 
 
 def q_command(env: Mapping[str, str] | None = None) -> str:
-    """The q command as TorQ spells it: ``$QCMD`` if set, otherwise ``q``.
-
+    """The q command as TorQ spells it: ``$QCMD`` (~ expanded) if set, otherwise ``q``.
     Refuses a variable REMOVED_ENV names first, wherever q is about to be
     started: it would otherwise be ignored, and the run would be on a q
     nobody chose."""
     source = os.environ if env is None else env
     refuse_removed(source)
-    return source.get(Q_INTERPRETER_ENV) or Q_DEFAULT_COMMAND
+    # ~ expanded, as torq.sh's eval does
+    return os.path.expanduser(source.get(Q_INTERPRETER_ENV) or Q_DEFAULT_COMMAND)
 
 
 def q_interpreter(env: Mapping[str, str] | None = None) -> Path | None:

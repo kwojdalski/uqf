@@ -83,6 +83,9 @@ ALL = (True, True, True, True)
         ([("D", "web/src/api/query.ts")], (False, False, True, True)),
         ([("D", "web/src/App.tsx")], (False, False, True, True)),
         ([("D", "src/pricing/forwards.q")], (True, True, False, True)),
+        # a module the q job imports, gone: the walk of the tree after it finds no import
+        ([("D", "tests/qrun/gone_support.py")], (False, True, False, True)),
+        ([("D", "python/uqs/src/uqs/scaffold/gone_plan.py")], (False, True, False, True)),
         # -- shared test configuration: every group --------------------------
         ([("M", ".github/workflows/ci.yml")], ALL),
         ([("M", "scripts/dev/ci_scope.py")], ALL),

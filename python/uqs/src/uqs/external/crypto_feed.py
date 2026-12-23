@@ -8,6 +8,7 @@ what runs.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -26,6 +27,7 @@ from uqs.external.crypto import (
     DEFAULT_OMS_SOCKET_PATH,
 )
 from uqs.external.feeds import ExternalFeed, FeedOption
+from uqs.model.runtime_members import planted
 from uqs.model.schemas import definitions_in
 from uqs.paths import TABLES_FILE, UqsError, UqsPaths, UqsUsageError
 
@@ -77,19 +79,37 @@ def _a_table_name(value: Any, origin: str) -> None:
         raise UqsError(f"{origin} is blank - name a plant table, e.g. {CRYPTO_PUBLIC_TRADES_TABLE}")
 
 
+def _columns(definition: str) -> list[str]:
+    """The column names of a one-line `([]a:...;b:...)` table definition."""
+    return re.findall(r"(?:\[\]|;)\s*(\w+):", definition)
+
+
 def _check_trades_table(paths: UqsPaths, options: Mapping[str, Any]) -> None:
-    """Refuse a trades table the plant does not define: the tickerplant would drop
-    every trade the recorder then published to it."""
+    """Refuse a trades table the plant does not hold - the tickerplant would drop
+    every trade the recorder then published to it - or one shaped otherwise than
+    crypto_public_trades, whose columns are the ones cryptorust's trade rows carry."""
     table = options["trades_table"]
     if not table:
         return
-    path = paths.repo_root / TABLES_FILE
-    defined = definitions_in(path.read_text()) if path.is_file() else {}
-    if table not in defined:
+    held = planted(paths)
+    if table not in held:
         raise UqsError(
-            f"--trades-table {table}: {TABLES_FILE} does not define it - the tickerplant "
-            f"would refuse every trade. Use {CRYPTO_PUBLIC_TRADES_TABLE}, or declare the table"
+            f"--trades-table {table}: this runtime's {TABLES_FILE} does not define it - the "
+            f"tickerplant would refuse every trade. Use {CRYPTO_PUBLIC_TRADES_TABLE} (in a "
+            "runtime that holds it), or declare the table"
         )
+    reference = definitions_in(_tables_text(paths)).get(CRYPTO_PUBLIC_TRADES_TABLE)
+    if reference and _columns(held[table]) != _columns(reference):
+        raise UqsError(
+            f"--trades-table {table}: its columns {_columns(held[table])} are not "
+            f"{CRYPTO_PUBLIC_TRADES_TABLE}'s {_columns(reference)}, which the recorder's "
+            "trade rows fill - the tickerplant would refuse every trade"
+        )
+
+
+def _tables_text(paths: UqsPaths) -> str:
+    path = paths.repo_root / TABLES_FILE
+    return path.read_text() if path.is_file() else ""
 
 
 #: What crypto_book and crypto_trades are fed by, besides the in-stack mock.

@@ -22,6 +22,12 @@ from uqs.stack import logs as stack_logs
 _PATHS = cast(UqsPaths, Path("."))
 
 
+@pytest.fixture(autouse=True)
+def no_process_rows(monkeypatch):
+    """The fakes name ports only: every process is on this machine unless a test says."""
+    monkeypatch.setattr(channel, "effective_process_rows", lambda paths: [])
+
+
 def _logmsg(*rows: tuple[str, str, str, str]) -> list[Any]:
     """A `.ps` publication as kola delivers it: (`upd; `logmsg; table)."""
     return [
@@ -134,7 +140,7 @@ def _run(monkeypatch, conns: dict[int, _FakeConn], **kw: Any) -> str:
     worker = threading.Thread(
         target=channel.follow_channel,
         args=(_PATHS, kw.pop("procs", "rdb1 stp1")),
-        kwargs={"connect": lambda port: conns[port], "stop": stop, **kw},
+        kwargs={"connect": lambda host, port: conns[port], "stop": stop, **kw},
         daemon=True,
     )
     worker.start()
@@ -195,13 +201,13 @@ def test_a_process_with_no_port_is_refused_before_connecting(monkeypatch):
     monkeypatch.setattr(channel.stack_logs, "resolve_procnames", lambda paths, procs: ["ghost1"])
     monkeypatch.setattr(channel, "configured_ports", lambda paths, base: {})
     with pytest.raises(UqsError, match="ghost1"):
-        channel.follow_channel(_PATHS, "ghost1", connect=lambda port: None)
+        channel.follow_channel(_PATHS, "ghost1", connect=lambda host, port: None)
 
 
 def test_a_bad_level_is_refused_before_connecting(monkeypatch):
     monkeypatch.setattr(channel.stack_logs, "resolve_procnames", lambda paths, procs: ["rdb1"])
     with pytest.raises(UqsError, match="not a level"):
-        channel.follow_channel(_PATHS, "rdb1", min_level="LOUD", connect=lambda port: None)
+        channel.follow_channel(_PATHS, "rdb1", min_level="LOUD", connect=lambda host, port: None)
 
 
 def test_the_subscriber_puts_each_publication_on_the_queue():
@@ -210,7 +216,7 @@ def test_the_subscriber_puts_each_publication_on_the_queue():
     msg = _logmsg(("rdb1", "WARN", "x", "m"))
     threading.Thread(
         target=channel._subscribe,
-        args=("rdb1", 1, out, stop, lambda p: _FakeConn([msg])),
+        args=("rdb1", "localhost", 1, out, stop, lambda h, p: _FakeConn([msg])),
         daemon=True,
     ).start()
     assert out.get(timeout=2)[:2] == ("up", "rdb1")
@@ -230,3 +236,23 @@ def test_a_channel_filter_keeps_q_errors_beside_the_record_they_follow(tmp_path)
     )
     got = stack_logs._recent_records([log], 20, None, ("source",))
     assert [r["message"] for r in got] == ["on_batch failed", "'type", "  [0] caret ^"]
+
+
+def test_a_process_on_another_host_is_subscribed_on_that_host(monkeypatch):
+    seen = []
+    monkeypatch.setattr(channel.stack_logs, "resolve_procnames", lambda paths, procs: ["stp1"])
+    monkeypatch.setattr(channel, "configured_ports", lambda paths, base: {"stp1": "6051"})
+    monkeypatch.setattr(channel.alive, "torq_hostnames", lambda: ("10.0.0.1", "10.0.0.1", "me"))
+    monkeypatch.setattr(
+        channel, "effective_process_rows",
+        lambda paths: [{"procname": "stp1", "host": "remote.example.com"}],
+    )  # fmt: skip
+    stop = threading.Event()
+
+    def connect(host, port):
+        seen.append((host, port))
+        stop.set()
+        raise OSError("stop")
+
+    channel.follow_channel(_PATHS, "stp1", connect=connect, stop=stop)
+    assert seen[0] == ("remote.example.com", 6051)

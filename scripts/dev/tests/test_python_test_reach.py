@@ -433,6 +433,20 @@ def test_a_scan_recorded_before_a_file_was_added_is_stale_and_a_named_read_is_no
     assert reach.stale_scans(record, files[:3]) == set()
 
 
+def test_a_python_file_added_to_a_directory_a_test_lists_selects_that_test():
+    """A new rule module in a listed directory: testmon never ran it, the listing did."""
+    record = {
+        "version": 1,
+        "owners": {"t.py::registered": {"lists": ["scripts/gates/policy"]}},
+        "tests": {"t.py::registered": ["t.py::registered"]},
+    }
+    for path in ("scripts/gates/policy/new_rule.py", "scripts/gates/policy/new_rule.txt"):
+        got = reach.reached(record, [("A", path)], {}, wide=False)
+        assert list(got.values()) == [f"lists the directory of {path}"]
+    # a modified .py is testmon's, not the listing's
+    assert reach.reached(record, [("M", "scripts/gates/policy/a.py")], {}, wide=False) == {}
+
+
 def test_each_test_is_stamped_with_the_tree_whose_run_wrote_it(tmp_path):
     """#2276: a merge keeps each test's stamp from the run that last ran it,
     so a record seeded from another worktree says which entries are whose."""
