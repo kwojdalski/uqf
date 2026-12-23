@@ -342,6 +342,22 @@
     same:same where lt[same]=rt same;
     (0=count b`key) or 0<count (b`key) except same}
 
+/ Private: two samples' rows with the rows both hold, floats within tolerance, taken out of each (a multiset: n equal
+/ rows on one side meet at most n on the other). Whole rows meet first so one missing row cannot shift every pairing after it.
+/ @param cs the columns compared
+/ @param lr the left sample
+/ @param rr the right sample
+/ @return (left;right) the rows left over
+/ @private
+.qetl.compare.unmatched:{[cs;lr;rr]
+    nl:count lr; both:(cs#lr),cs#rr;
+    ty:exec c!t from meta both; fl:cs where ty[cs] in "ef";
+    k:flip (cs!both cs),fl!.qetl.verify.cluster_floor each both fl;
+    num:{[cs;t] 0!![t;();cs!cs;(enlist `n)!enlist (til;(count;`i))]}[cs];  / not a query: numbers equal rows in memory, within a side
+    kl:num nl#k; kr:num nl _ k;
+    i:kr?kl; m:i<count kr;
+    (lr where not m;rr where not (til count rr) in i where m)}
+
 / The rows two samples hold, compared: paired on the table's key with
 / .qetl.verify.compare_rows, over the columns both hold as one type, the
 / destination's own (`time`) left out. A key one sample holds and the other
@@ -370,8 +386,9 @@
     nokey:(0=count b`key) or 0<count (b`key) except same;
     ks:$[nokey; whole; b`key];
     if[nokey; b[`basis]:`events];
-    diffs:$[(0=count ks) or 0=count[lr]+count rr; .qetl.verify.no_differences[];
-        .qetl.verify.compare_rows[same#lr;same#rr;ks;`symbol$();b`basis]];
+    u:$[nokey and 0<(count same)&(count lr)&count rr; .qetl.compare.unmatched[same;lr;rr]; (lr;rr)];
+    diffs:$[(0=count ks) or 0=count[u 0]+count u 1; .qetl.verify.no_differences[];
+        .qetl.verify.compare_rows[same#u 0;same#u 1;ks;`symbol$();b`basis]];
     / a whole row that differs beyond tolerance is still one row on each side alone, as matching whole rows says
     if[nokey; ch:select from diffs where kind=`changed;
         diffs:(select from diffs where kind<>`changed),

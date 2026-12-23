@@ -401,3 +401,11 @@
     r:.qetl.compare.run[.qt.qetl.compare.side["secondary";.qt.qetl.compare.target[enlist[`demo_deals]!enlist d,1#d;.qt.qetl.compare.whole]];
         .qt.qetl.compare.side["prod";.qt.qetl.compare.same[]];`demo_deals;.qt.qetl.compare.req ()!()];
     .qunit.assertEquals[exec detail from (first r`tables)`rows where kind=`duplicated;enlist "secondary 2 time(s), prod 1";"not \"prodary\""]};
+
+/ --- hunt 1223 ----------------------------------------------------------------
+
+.qt.qetl.compare.test_a_keyless_table_missing_one_row_differs_by_that_row_only:{[t]
+    n:100;
+    lt:([] time:.qt.qetl.compare.from+0D00:00:01*til n; sym:n#`EURUSD; price:1.1+0.0001*til n; size:n#100i);
+    r:(.qetl.compare.rows_compared[`nokey;("a";"b");lt;(update price:price+1e-12 from lt) _ 10;00b])`rows;
+    .qunit.assertEquals[exec kind from r;enlist `only_left;"the one missing row is the only difference, not a shift of every pairing after it"]};
