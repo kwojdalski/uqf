@@ -112,6 +112,29 @@
     `.qetl.job.stream.trapping set on;
     on}
 
+/ job -> the transport's `subscribed` function (start), for a job whose transport has one: what end_of_day asks.
+.qetl.job.stream.subscribed_hook:(`symbol$())!()
+
+/ At the plant's end of day, BEFORE the carry snapshot: is the job subscribed to every table it reads? A table still in
+/ resubscription backoff means the plant's roll was delivered to the job through the others, so it moves its day on, publishes
+/ its snapshot and moves its marker while that table's rows of the day are missing - the loss would be silent and a restart
+/ would not replay them. Such a job is marked gapped (.qetl.stream_health.gap), as a resubscription that found the plant rolled
+/ is. Not asked during a replay, of a job whose transport has no `subscribed`, or of one already gapped; a hook that throws
+/ is taken as subscribed.
+/ @param dt the date that ended
+/ @param job the streaming job's name
+/ @return 1b when the job is gapped
+/ @eg .qetl.job.stream.gap_unsubscribed[2026.10.09;`eg_job]  / 0b
+.qetl.job.stream.gap_unsubscribed:{[dt;job]
+    if[job in key .qetl.stream_health.gapped; :1b];
+    if[.qetl.job.stream.replaying or not job in key .qetl.job.stream.subscribed_hook; :0b];
+    r:.[{(1b;x[])};enlist .qetl.job.stream.subscribed_hook job;{(0b;x)}];
+    if[$[first r; last r; 1b]; :0b];
+    why:"was not subscribed to every table when the plant's day ",string[dt]," ended - a table was still resubscribing, so the rows it missed and the state they carried are not applied. Restart the job - it replays the day from the plant's logs. Until then it publishes no carry snapshot and moves no end-of-day marker";
+    .qetl.log.ch.err[`ipc;"end of day reached the job with a table unsubscribed - ",why;`job`date!(job;dt)];
+    .qetl.stream_health.gap[job;why];
+    1b}
+
 / At each beat: if the transport can say whether the job is still subscribed
 / and it is not, count a failed batch and warn, so the beat ends the job's
 / uptime session. A transport that cannot say (no `subscribed` key), or whose

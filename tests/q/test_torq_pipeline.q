@@ -875,3 +875,26 @@
     got:.qetl.job.stream.plant_day`order_lifecycle;
     `.qetl.job.stream.running set had; `.qetl.job.stream.plant_day set hp;
     .qunit.assertEquals[got;2026.10.10;"the day after the one that ended"]};
+
+/ A roll that reaches the job through the tables that are subscribed, while another is still in resubscription backoff, is a gap:
+/ the snapshot and the marker are refused, and the job reads failing.
+.qt.qtorq.pipeline.test_an_end_of_day_with_a_table_unsubscribed_gaps_the_job_before_its_snapshot:{[t]
+    system "mkdir -p build/test-status"; setenv[`UQF_STATUS_DIR;"build/test-status"];
+    p:.qetl.job.stream.carry_marker_path `order_lifecycle;
+    had:.qetl.job.stream.running; hh:.qetl.job.stream.subscribed_hook; hg:.qetl.stream_health.gapped; hb:.qetl.stream_health.batches;
+    one:{[sub;rep]
+        system "rm -f ",.qetl.job.stream.carry_marker_path[`order_lifecycle],"*";
+        `.qetl.job.stream.running set enlist `order_lifecycle;
+        `.qetl.stream_health.gapped set (`symbol$())!();
+        `.qetl.job.stream.subscribed_hook set $[sub~`; (`symbol$())!(); (enlist `order_lifecycle)!enlist {[v;u] v}[sub]];
+        `.qetl.job.stream.replaying set rep;
+        .qetl.job.stream.end_of_day 2026.10.09;
+        `.qetl.job.stream.replaying set 0b;
+        (`order_lifecycle in key .qetl.stream_health.gapped; not ()~key hsym `$.qetl.job.stream.carry_marker_path `order_lifecycle)};
+    r:(one[0b;0b];one[1b;0b];one[`;0b];one[0b;1b]);
+    `.qetl.job.stream.running set had; `.qetl.job.stream.subscribed_hook set hh; `.qetl.stream_health.gapped set hg; `.qetl.stream_health.batches set hb;
+    system "rm -f ",p,"*";
+    .qunit.assertEquals[r 0;(1b;0b);"a table unsubscribed: gapped, and no marker moved"];
+    .qunit.assertEquals[r 1;(0b;1b);"every table subscribed: a normal roll is not a gap, and its marker moves"];
+    .qunit.assertEquals[r 2;(0b;1b);"a transport with no subscribed hook is not asked"];
+    .qunit.assertEquals[r 3;(0b;1b);"nor is a replay"]};

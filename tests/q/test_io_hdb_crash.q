@@ -312,6 +312,34 @@
     r:.[{[x;ps] .qt.qetl.hdb_crash.with_claim[ps;{[x;u] .qetl.io.align_part[x;2026.01.02;`hragged]}[x]]};(root2;`s3);{x}];
     .qunit.assertTrue[r like "*the ledger covers*";"a claim of a partition among the tail's syms does stop it"]};
 
+/ A partition written by hand: the columns of `.d` with these lengths, `time` a day's instants, the symbol columns plain.
+.qt.qetl.hdb_crash.manual:{[root;cs;lens]
+    base:.qetl.io.part_path[root;2026.01.02;`hragged]; system"mkdir -p ",base;
+    (hsym `$base,"/.d") set cs;
+    {[base;c;n] (hsym `$base,"/",string c) set $[c=`time; 2026.01.02D00:00:00.000000000+1000000*til n; c in `sym`venue`feed; n#`fill; til n]}[base]'[cs;lens];
+    base}
+
+/ A column shorter than a LATER one is a truncated file, not a killed append (which writes in .d order): it is not cut when the day
+/ has any claim - whatever the claim's partition, and whichever column is short.
+.qt.qetl.hdb_crash.test_a_column_shorter_than_a_later_one_is_not_cut_under_any_claim:{[t]
+    root:.qt.qetl.hdb_crash.root[];
+    {[root;lens]
+        .qt.qetl.hdb_crash.manual[root;`time`sym`id`px;lens];
+        r:@[{.qt.qetl.hdb_crash.with_claim[`unrelated;{[x;u] .qetl.io.align_part[x;2026.01.02;`hragged]}[x]]};root;{x}];
+        .qunit.assertTrue[r like "*the ledger covers*";"refused for lengths ",-3!lens]}[root] each (21 30 30 30;30 21 30 30;30 30 21 30);
+    .qt.qetl.hdb_crash.manual[root;`time`sym`id`px;21 30 30 30];
+    .qunit.assertEquals[.qetl.io.align_part[root;2026.01.02;`hragged];1b;"and with no claim over the day it is cut, as before"]};
+
+/ Whichever symbol column partitions the table is compared with the claim's partition, not only `sym`.
+.qt.qetl.hdb_crash.test_the_claims_partition_is_compared_with_every_symbol_column_of_the_tail:{[t]
+    root:.qt.qetl.hdb_crash.root[];
+    .qt.qetl.hdb_crash.manual[root;`time`feed`px;30 30 21];
+    r:.[{[x;p] .qt.qetl.hdb_crash.with_claim[p;{[x;u] .qetl.io.align_part[x;2026.01.02;`hragged]}[x]]};(root;`fill);{x}];
+    .qunit.assertTrue[r like "*the ledger covers*";"a claim of the partition `fill, the value of the tail's feed, stops the cut"];
+    .qt.qetl.hdb_crash.manual[root;`time`feed`px;30 30 21];
+    r:.qt.qetl.hdb_crash.with_claim[`quote;{[x;u] .qetl.io.align_part[x;2026.01.02;`hragged]}[root]];
+    .qunit.assertEquals[r;1b;"another feed's claim over the same hours does not"]};
+
 / A killed append is repaired whatever the table looks like: finished, without sym, or with `time` not its first column.
 .qt.qetl.hdb_crash.test_a_finished_table_without_sym_is_repaired:{[t]
     root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];

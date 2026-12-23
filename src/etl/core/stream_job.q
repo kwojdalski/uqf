@@ -720,6 +720,7 @@
         `.qetl.cfg.audit.owner_here set job;
         tr[`timer][`$(string job),"_config";.qetl.cfg.audit.period;.qetl.cfg.audit.poll_and_publish]];
     `.qetl.job.stream.running set distinct .qetl.job.stream.running,job;
+    if[`subscribed in key tr; .qetl.job.stream.subscribed_hook[job]:enlist tr`subscribed];
     .[{.qetl.log.ch.info[x;y;z]};(`lifecycle;"streaming job wired - running";
         `job`subscribe_to`outputs!(job;tbls;d`outputs));::];
     job}
@@ -751,6 +752,7 @@
 / @eg .qetl.job.stream.end_of_day 2026.10.09
 .qetl.job.stream.end_of_day:{[dt]
     .qetl.job.stream.plant_day[.qetl.job.stream.running]:dt+1;
+    .qetl.job.stream.gap_unsubscribed[dt;] each .qetl.job.stream.running;
     / carried state first (#963): its snapshot opens the new day's log
     cs:.qetl.job.stream.running where {[j] `carry in key .qetl.job.stream.def j} each .qetl.job.stream.running;
     / and, only for a snapshot that was published, the day it saw end (#1072, #1307)

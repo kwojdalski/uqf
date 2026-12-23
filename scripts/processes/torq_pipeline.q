@@ -1114,7 +1114,21 @@ with_reconnect:{[name;what;f]
 / @param t the destination table
 / @param x the rows, any shape publish takes
 / @return the number of rows published
-publish_reconnecting:{[name;t;x] with_reconnect[name;"publish ",string t;{[t;x;h] publish[h;t;x]}[t;x]]}
+publish_reconnecting:{[name;t;x] with_reconnect[name;"publish ",string t;{[t;x;h] publish[h;t;sub_unrolled x]}[t;x]]}
+
+/ The rows of a bars job's output that a GAPPED job may still publish: not those of windows the plant's roll has ended. The bars
+/ timer's publish reopens the tickerplant handle when it restarted, and the reopen runs the resubscription - the roll check and
+/ the withholding (sub_check_roll) - inside that publish, which then went on with the rows it already held: a window of the day
+/ before the roll was filed in the day after. Run on the handle f is handed, so after any reopen.
+/ @param x the rows about to be published
+/ @return x, less the rows of windows ended by the plant's roll when the job is gapped and a bars job
+/ @private
+sub_unrolled:{[x]
+    j:sub_job;
+    if[not (j in key .qetl.stream_health.gapped) and (j in key .qetl.job.stream.bars.registry) and (98h=type x) and `bar_start in cols x; :x];
+    roll:.qetl.job.stream.rolling.plant_roll[j;(get ` sv (.qetl.job.stream.namespace j),`now)[]];
+    if[null roll; :x];
+    x where not ((x`bar_start)+(.qetl.job.stream.bars.def j)`width)<=roll}
 
 / How many rows of `t` the segmented tickerplant on `h` has written to its
 / log, read from its own counters (lib/torq/code/segmentedtickerplant/stplog.q).

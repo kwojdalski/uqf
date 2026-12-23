@@ -333,7 +333,8 @@
     .qetl.io.compress_pending[root;d;t];
     .qetl.io.trim_ragged[root;d;t]}
 
-/ Private: the distinct symbols of rows `from` on of a symbol column file, plain or enumerated against a domain file of the root.
+/ Private: the distinct symbols of rows `from` on of one column file, when it holds symbols - plain, or enumerated against a
+/ domain file of the root; none for any other column.
 / @private
 .qetl.io.tail_syms:{[root;file;from]
     v:from _ get file;
@@ -342,17 +343,20 @@
 / Private: cut every column of the partition back to the shortest one. A kill part way through an append leaves them
 / ragged, and an append onto that misaligns every row it adds against its columns. The lengths are the files' own: a
 / mapped read of a column file counts its rows from the header, compressed or not (0.5 ms for a 20M-row compressed column
-/ on KDB-X, 1 ms on PeachQ), so the check reads no data. A row past the shortest column lacks a column, so it was never
-/ published - unless a column was truncated since. The one test for that is the ledger: refused when a claim LIKE the tail rows (the
-/ unpartitioned sentinel, or a partition among the tail's syms) covers their `time` range; no `time` among the long columns
-/ means no row there has one, and nothing to compare. What is cut - only the cut rows of the long columns - is kept in
+/ on KDB-X, 1 ms on PeachQ), so the check reads no data. A killed append writes its columns in .d order, so the lengths
+/ never rise along .d; one that does (a column shorter than a LATER one) is a truncated file, not a killed append. A row past
+/ the shortest column lacks a column, so it was never published unless a column was truncated since; the ledger tells:
+/ the cut is REFUSED when the lengths rise along .d and the table has any claim over the day, or when a claim LIKE the tail
+/ rows - the unpartitioned sentinel, or a partition among the symbols of ANY symbol column of the tail (a table may be
+/ partitioned by feed or venue, not sym) - covers their `time` range. No `time` among the long columns means no row has one,
+/ and nothing to compare. What is cut - only the cut rows of the long columns - is kept in
 / <staging>/quarantine/<date>/<table>.torn (a partial copy is deleted if the saving fails), and logged with the short columns
 / and the counts.
 / @param root the HDB root
 / @param d the date
 / @param t the table
 / @return 1b when it trimmed something
-/ @throws error when the rows to cut are covered by a claim
+/ @throws error when the rows to cut may be covered by a claim
 / @private
 .qetl.io.trim_ragged:{[root;d;t]
     base:.qetl.io.part_path[root;d;t];
@@ -362,9 +366,12 @@
     m:min n;
     longc:c where n>m;
     tt:$[`time in longc; m _ get hsym `$base,"/time"; `timestamp$()];
-    ps:$[`sym in longc; .qetl.io.tail_syms[root;hsym `$base,"/sym";m]; `symbol$()];
-    if[$[count tt; .qetl.io.covered_range_of[t;min tt;max tt;ps]; 0b];
-        .qetl.log.ch.err[`storage;"columns of different lengths, and the ledger covers the rows past the shortest: nothing was cut. To repair it, either restore the short columns (",(", " sv string c where n=m),") from a backup, or - if the extra rows of ",(", " sv string longc)," are garbage - cut each of those to ",string[m]," rows (in q: f set ",string[m],"#get f) under the table's claim, then rerun\n";
+    ps:distinct raze {[root;base;m;c] .qetl.io.tail_syms[root;hsym `$base,"/",string c;m]}[root;base;m] each longc;
+    rises:not all (-1_n)>=1_n;
+    held:$[rises; .qetl.io.covered_range[t;`timestamp$d;(`timestamp$d+1)-1];
+        count tt; .qetl.io.covered_range_of[t;min tt;max tt;ps]; 0b];
+    if[held;
+        .qetl.log.ch.err[`storage;"columns of different lengths, and the ledger covers the rows past the shortest",$[rises;" (a column is shorter than a later one: a truncated file, not a killed append)";""],": nothing was cut. To repair it, either restore the short columns (",(", " sv string c where n=m),") from a backup, or - if the extra rows of ",(", " sv string longc)," are garbage - cut each of those to ",string[m]," rows (in q: f set ",string[m],"#get f) under the table's claim, then rerun\n";
             `table`date`rows!(t;d;c!n)];
         '"refused: ",base," has columns of different lengths (",(", " sv {string[x]," ",string y}'[c;n]),") and the ledger covers the rows past ",string[m],"; the steps to repair it are in the ERROR log line just before this"];
     q:(.qetl.io.staging[root]),"/quarantine/",string[d],"/",string[t],".torn";
