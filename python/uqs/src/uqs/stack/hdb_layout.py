@@ -121,4 +121,7 @@ def inspect(paths: UqsPaths, hdb_root: Path) -> Layout:
     except subprocess.TimeoutExpired:
         # A refusal naming the check, not a traceback (#3398).
         raise UqsError(f"{SCRIPT} did not finish within 600s") from None
+    if bad := next((ln for ln in r.stdout.splitlines() if "\ufffd" in ln), None):
+        # errors="replace" keeps q's text readable, but a name it mangled names another path
+        raise UqsError(f"{SCRIPT} printed a name that is not valid UTF-8: {bad[:200]!r}")
     return parse(r.stdout, r.stderr, hdb_root)

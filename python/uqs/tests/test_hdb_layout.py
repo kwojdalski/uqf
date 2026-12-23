@@ -482,3 +482,19 @@ def test_a_q_check_past_its_limit_is_a_refusal_naming_it(tmp_path, monkeypatch):
         monkeypatch.setattr(module.subprocess, "run", hang)
         with pytest.raises(UqsError, match=rf"{script} did not finish within {limit}s"):
             call()
+
+
+def test_a_layout_line_q_printed_with_a_non_utf8_name_is_refused_by_name(monkeypatch, tmp_path):
+    import subprocess
+
+    from uqs.paths import UqsError
+    from uqs.stack import hdb_layout
+
+    paths = type("P", (), {"scripts_dir": tmp_path, "repo_root": tmp_path})()
+    monkeypatch.setattr(hdb_layout, "with_interpreter", lambda p: {})
+    monkeypatch.setattr(hdb_layout, "q_interpreter", lambda env: Path("/bin/q"))
+    monkeypatch.setattr(
+        subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0, "d|f�r\n", "")
+    )
+    with pytest.raises(UqsError, match="not valid UTF-8.*f"):
+        hdb_layout.inspect(paths, tmp_path)  # ty: ignore[invalid-argument-type]

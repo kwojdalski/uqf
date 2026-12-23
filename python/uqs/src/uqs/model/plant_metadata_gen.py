@@ -91,6 +91,12 @@ def _check(found: dict) -> None:
         if t["name"] in seen:
             raise SchemaMetadataError(f"table {t['name']} is exported twice")
         seen.add(t["name"])
+        names = [c["name"] for c in t["columns"]]
+        for n in (t["name"], *names):
+            if "\ufffd" in n:
+                raise SchemaMetadataError(f"{t['name']}: the name {n!r} is not valid UTF-8")
+        if dup := sorted({n for n in names if names.count(n) > 1}):
+            raise SchemaMetadataError(f"table {t['name']} has duplicate columns: {', '.join(dup)}")
         for c in t["columns"]:
             where = f"{t['name']}.{c['name']}"
             if c["type"] not in Q_TYPES and c["type"] != GENERAL:
