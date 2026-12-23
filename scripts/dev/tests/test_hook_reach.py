@@ -106,3 +106,15 @@ def test_every_files_scoped_command_hook_sees_a_removal_only_change():
             if not wrapped and not hook.get("always_run"):
                 bare.append(hook["id"])
     assert bare == []
+
+
+def test_a_path_the_hook_excludes_does_not_reach_it():
+    assert hr.hook_exclude("ty") == "^lib/"
+    assert not hr.reached(["lib/torq/x.py"], r"\.py$", "^lib/")
+    assert hr.reached(["lib/torq/x.py", "a.py"], r"\.py$", "^lib/")
+
+
+def test_bundle_load_is_reached_by_the_library_a_bundle_loads():
+    """A bundle's load runs src/init.q first and reads library names (wide_markout's
+    .qf.mkt.reference_max_age): narrowing the scope to src/etl again lets that break unseen."""
+    assert hr.reached(["src/market_data/asof.q"], hr.hook_files("bundle-load"))

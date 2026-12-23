@@ -124,8 +124,11 @@ function text(value: unknown, decimals?: number | null, type?: string) {
     (type === "timespan" || type === "time") &&
     (typeof value === "number" ||
       (typeof value === "string" && WHOLE.test(value)))
-  )
-    return timespan(value, decimals ?? 9);
+  ) {
+    const shown = timespan(value, decimals ?? 9);
+    // inside the day it reads as the q time a string `time` column shows
+    return type === "time" ? shown.replace(/^0D/, "") : shown;
+  }
   if (decimals == null) return String(value);
   if (typeof value === "number") {
     if (!Number.isFinite(value)) return String(value);

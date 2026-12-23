@@ -63,6 +63,17 @@ def hook_files(hook_id: str, config: Path = CONFIG) -> str:
     raise SystemExit(f"hook_reach: no hook {hook_id!r} in {config.name}")
 
 
+def hook_exclude(hook_id: str, config: Path = CONFIG) -> str | None:
+    """The `exclude:` regex of the hook `hook_id`, or None."""
+    import yaml
+
+    for repo in yaml.safe_load(config.read_text())["repos"]:
+        for hook in repo.get("hooks", []):
+            if hook["id"] == hook_id:
+                return hook.get("exclude")
+    return None
+
+
 def changed(stage: str, environ: Mapping[str, str] | None = None, root: Path = REPO) -> list[str]:
     """Every path the commit (the index) or the push changes, a deleted one too."""
     env = os.environ if environ is None else environ
@@ -85,12 +96,13 @@ def started_by_git(stage: str, environ: Mapping[str, str] | None = None) -> bool
     return "PRE_COMMIT_TO_REF" in env and "PRE_COMMIT_REMOTE_NAME" in env
 
 
-def reached(paths: list[str], pattern: str) -> bool:
-    """Whether some path matches `pattern`; an empty change reaches everything."""
+def reached(paths: list[str], pattern: str, exclude: str | None = None) -> bool:
+    """Whether some path matches `pattern` and not `exclude`, as pre-commit applies
+    them; an empty change reaches everything."""
     if not paths:
         return True
-    rx = re.compile(pattern)
-    return any(rx.search(p) for p in paths)
+    rx, skip = re.compile(pattern), re.compile(exclude) if exclude else None
+    return any(rx.search(p) and not (skip and skip.search(p)) for p in paths)
 
 
 def main(argv: list[str]) -> int:
@@ -113,7 +125,7 @@ def main(argv: list[str]) -> int:
     except subprocess.CalledProcessError as exc:  # no origin/master: run, never skip
         print(f"hook_reach: cannot diff ({(exc.stderr or '').strip()}); running {hook_id}")
         paths = []
-    if not reached(paths, pattern):
+    if not reached(paths, pattern, hook_exclude(hook_id)):
         print(f"{hook_id}: nothing this {stage} changes or deletes reaches it - not run")
         return 0
     return subprocess.run(command, check=False).returncode

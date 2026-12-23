@@ -646,16 +646,12 @@ def _build(root: Path, qlinter: str) -> Tree:
             for m, f in nodes.items():
                 if m == n or not covers(lit, f, known):
                     continue
-                # (a child the harness starts is not a hint: it is run)
-                if (
-                    kind(n) in ("prod", "harness")
-                    and f.startswith("tests/q/")
-                    and kind(m) != "child"
-                ):
-                    continue
                 # a child named by its own path, or by a computed one, is run;
                 # one under a directory named whole is only listed or read
                 run = kind(m) == "child" and lit.rstrip("/") not in dirs
+                # production and the harness naming a test file otherwise is a hint
+                if kind(n) in ("prod", "harness") and f.startswith("tests/q/") and not run:
+                    continue
                 (deps if run else text_deps)[n].add(m)
 
     tree = Tree(root, files, texts, runner, children, nodes, deps, dynamic, node_lits)
