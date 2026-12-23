@@ -3340,3 +3340,17 @@ def test_crypto_fills_start_refuses_a_blank_symbol_or_socket(monkeypatch, log_te
     result = runner.invoke(cli.app, ["connector", "start", "crypto-fills", flag, " "])  # U9
     assert result.exit_code != 0
     assert said in log_text()
+
+
+def test_clean_refuses_a_blank_match_and_says_when_a_pattern_takes_everything(
+    data_dir, terminal, log_text
+):
+    """A hunt: `--match ''` matched every path and deleted the HDB with the rest."""
+    for blank in ("", "  "):
+        result = runner.invoke(cli.app, ["clean", "--match", blank, "--yes"])
+        assert result.exit_code == 1
+        assert "--match is empty or blank" in log_text()
+        assert (data_dir / "hdb" / "2026.09.01" / "trade").exists()
+    result = runner.invoke(cli.app, ["clean", "--match", ".*"], input="n\n")
+    assert "EVERYTHING in the data directory, the HDB included" in result.output
+    assert (data_dir / "hdb").exists()

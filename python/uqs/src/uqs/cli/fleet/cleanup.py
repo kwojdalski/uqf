@@ -89,10 +89,11 @@ def _list(targets: list[stack_clean.CleanTarget], verb: str) -> None:
     )
 
 
-def _question(targets: list[stack_clean.CleanTarget]) -> str:
+def _question(targets: list[stack_clean.CleanTarget], everything: bool = False) -> str:
     total = _human_bytes(sum(size for _entry, size in targets))
     n = len(targets)
-    return f"Remove {n} entr{'y' if n == 1 else 'ies'} ({total})? This cannot be undone"
+    scope = "EVERYTHING in the data directory, the HDB included: " if everything else ""
+    return f"Remove {scope}{n} entr{'y' if n == 1 else 'ies'} ({total})? This cannot be undone"
 
 
 #: `clean --json`: what went, or with --dry-run would go (#2988).
@@ -130,7 +131,8 @@ def clean(
             planned = stack_clean.clean(_paths(), match=match, dry_run=True)
             if planned:
                 _list(planned, "would remove")
-                safety.confirm(_question(planned), yes=False)
+                everything = stack_clean.takes_everything(_paths(), planned)
+                safety.confirm(_question(planned, everything), yes=False)
         targets = stack_clean.clean(_paths(), match=match, dry_run=dry_run)
     except UqsError as exc:
         _die(exc)

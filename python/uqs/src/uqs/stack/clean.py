@@ -90,6 +90,13 @@ def clean_targets(paths: UqsPaths, match: str | None = None) -> list[CleanTarget
                 "tplogs/ included, and keeps the link; or remove the target yourself"
             )
         return [(root, _entry_size(root))]
+    if not match.strip():
+        # an empty regex matches every path: it would delete the HDB along with the rest
+        raise UqsError(
+            "--match is empty or blank, which matches every path and would remove the whole "
+            "data directory: name what to remove (`--match '^logs$'`), or leave --match out "
+            "to clean everything on purpose"
+        )
     try:
         pattern = re.compile(match)
     except re.error as exc:
@@ -115,6 +122,13 @@ def clean_targets(paths: UqsPaths, match: str | None = None) -> list[CleanTarget
 
     walk(root)
     return found
+
+
+def takes_everything(paths: UqsPaths, targets: list[CleanTarget]) -> bool:
+    """Whether `targets` leave nothing under the data directory: a pattern such as
+    `.*` selects every entry, the HDB among them, and the question must say so."""
+    taken = {entry for entry, _size in targets}
+    return bool(taken) and all(child in taken for child in paths.torqdata.iterdir())
 
 
 def refuse_while_running(paths: UqsPaths) -> None:
