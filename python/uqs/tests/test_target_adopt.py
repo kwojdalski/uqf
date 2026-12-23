@@ -383,3 +383,87 @@ def test_a_launch_env_file_inside_the_moved_tree_by_another_spelling_follows_cur
     saved = targets.read(Path("."))["lvc"]
     assert saved["launch_env_file"] == f"{other}/current/launch.env"
     assert Path(saved["launch_env_file"]).is_file(), "it is not left naming the moved tree"
+
+
+def _linked_releases(server: Path, tmp_path: Path, pushed: bool) -> tuple[Path, str]:
+    """<dest>/releases is a link to a bigger disk holding the release r1."""
+    big = tmp_path / "big"
+    big.mkdir()
+    r1 = _pushed(big / "r1") if pushed else big / "r1"
+    if not pushed:
+        server.rename(r1)
+        server.mkdir()
+    dest = tmp_path / "d"
+    dest.mkdir()
+    (dest / "releases").symlink_to(big)
+    return dest, str(dest / "releases" / "r1")
+
+
+@pytest.mark.parametrize("pushed", [False, True])
+@pytest.mark.parametrize("by_link", [True, False])
+def test_a_release_under_a_linked_releases_dir_is_linked_not_moved(
+    server, tmp_path, pushed, by_link
+):
+    dest, given = _linked_releases(server, tmp_path, pushed)
+    extra = () if pushed else ("--launch-python", sys.executable)
+    spelled = given if by_link else str(tmp_path / "big" / "r1")
+    r = _adopt(dest, "--release-dir", spelled, *extra, "--yes")
+    assert r.exit_code == 0, r.output
+    assert (dest / "current").readlink() == Path("releases") / "r1"
+    assert (tmp_path / "big" / "r1").is_dir() and not list((tmp_path / "big").glob("adopted-*"))
+
+
+def test_a_release_that_is_itself_a_link_under_releases_is_linked_not_moved(server, tmp_path):
+    big5 = tmp_path / "big5"
+    server.rename(big5)
+    dest = tmp_path / "d"
+    (dest / "releases").mkdir(parents=True)
+    (dest / "releases" / "r1").symlink_to(big5)
+    r = _adopt(dest, "--release-dir", str(dest / "releases" / "r1"), "--launch-python",
+               sys.executable, "--yes")  # fmt: skip
+    assert r.exit_code == 0, r.output
+    assert (dest / "current").readlink() == Path("releases") / "r1"
+    assert (dest / "releases" / "r1").is_symlink() and big5.is_dir()
+
+
+def test_a_launch_python_through_a_dest_link_is_saved_through_current(server, tmp_path):
+    (server / "py").write_text("#!/bin/sh\nexit 0\n")
+    (server / "py").chmod(0o755)
+    link = tmp_path / "srv2"
+    link.symlink_to(server)
+    r = _adopt(link, "--launch-python", f"{link}/py", "--yes")
+    assert r.exit_code == 0, r.output
+    saved = targets.read(Path("."))["lvc"]
+    assert saved["launch_python"] == f"{link}/current/py"
+    assert Path(saved["launch_python"]).is_file(), "the move did not remove what it names"
+
+
+def test_a_launch_python_that_is_itself_a_link_is_not_followed(server, tmp_path):
+    (server / "py3").write_text("#!/bin/sh\nexit 0\n")
+    (server / "py3").chmod(0o755)
+    (server / "py").symlink_to("py3")
+    r = _adopt(server, "--launch-python", f"{server}/py", "--yes")
+    assert r.exit_code == 0, r.output
+    assert targets.read(Path("."))["lvc"]["launch_python"] == f"{server}/current/py"
+
+
+def test_an_env_file_outside_the_release_is_saved_as_given(server, tmp_path):
+    (tmp_path / "v3").mkdir()
+    (tmp_path / "v3" / "live.env").write_text("export A=1\n")
+    (tmp_path / "conf").symlink_to(tmp_path / "v3")
+    given = str(tmp_path / "conf" / "live.env")
+    r = _adopt(server, "--launch-env-file", given, "--launch-python", sys.executable, "--yes")
+    assert r.exit_code == 0, r.output
+    assert targets.read(Path("."))["lvc"]["launch_env_file"] == given
+
+
+def test_a_linked_release_dir_says_the_link_will_no_longer_resolve(server, tmp_path):
+    real = tmp_path / "real"
+    server.rename(real)
+    (tmp_path / "lnk").symlink_to(real)
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    r = _adopt(dest, "--release-dir", str(tmp_path / "lnk"), "--launch-python", sys.executable,
+               "--dry-run")  # fmt: skip
+    assert r.exit_code == 0, r.output
+    assert _has(r.output, f"{tmp_path}/lnk will no longer resolve; re-point it to {dest}/current")
