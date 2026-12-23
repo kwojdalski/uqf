@@ -59,6 +59,8 @@ def parse_columns(values: list[str] | None) -> list[tuple[str, str]]:
                 f"({SIMPLE}); a nested column (a string) cannot be added to the attached "
                 "HDB's saved partitions"
             )
+        if any(name == n for n, _ in out):
+            raise UqsUsageError(f"--column {v!r}: {name} is given twice")
         out.append((name, ty))
     return out
 
@@ -136,13 +138,16 @@ def _no_fill() -> bool:
 
 
 def _planned(handle: Any, req: Request, n: str, t: str) -> dict[str, Any] | None:
-    """The dry run of adding `n:t` to the attached HDB, or None when every partition holding the
-    table already has it as `t` (an earlier run of this apply stopped after it: a re-run skips it).
-    Another type is refused naming both; any other refusal is passed on."""
+    """The dry run of adding `n:t` to the attached HDB, or None when there is nothing to fill: every
+    partition holding the table already has it as `t` (an earlier run of this apply stopped after
+    it: a re-run skips it), or no partition holds the table yet (its first day). Another type is
+    refused naming both; any other refusal is passed on."""
     doc = handle.run(req, apply=False)
     if doc.get("status") == "planned":
         return doc
     why = str(doc.get("refused") or doc.get("failed"))
+    if "no partition holds" in why:
+        return None
     src = doc.get("source") or {}
     have = dict(zip(src.get("cols", []), src.get("types", ""), strict=False))
     if "already a column" in why and n in have:
@@ -166,6 +171,7 @@ def _hdb(
     hdb_where.require_coordinator(handle.where, waived=waived, command=COMMAND)
     handle.accepted = list(handle.where.accepted)
     readers: list[dict[str, Any]] = []
+    shown: dict[str, str] = {}  # column -> the journal the plan told the operator to undo with
 
     def request(n: str, t: str) -> Request:
         return Request(handle.hdb, table, "addcol", f"{n}:{t}")
@@ -174,10 +180,11 @@ def _hdb(
         doc = _planned(handle, request(n, t), n, t)
         if doc is None:
             p.warnings.append(
-                f"HDB {handle.hdb}: {n} ({t}) is already in {table}'s partitions (an earlier run "
-                "stopped after it): left as it is"
+                f"HDB {handle.hdb}: nothing to add {n} ({t}) to in {table}'s partitions (already "
+                "there from an earlier run, or none saved yet): left as it is"
             )
             continue
+        shown[n] = str(doc.get("journal") or "")
         touched = len(doc.get("partitions_touched", []))
         p.warnings.append(
             f"HDB {handle.hdb}: {n} ({t}) is added, null, to {touched}"
@@ -198,7 +205,7 @@ def _hdb(
                 continue
             done = hdb_scope.apply_plan(
                 handle,
-                replace(req, journal=doc.get("journal") or None),
+                replace(req, journal=shown.get(n) or doc.get("journal") or None),
                 as_json=False,
                 yes=True,  # the operator was asked once, before the whole apply
                 what=f"Add {n} to {table}",
