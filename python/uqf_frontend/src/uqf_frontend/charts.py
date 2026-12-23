@@ -566,6 +566,17 @@ def _wholly_covers(range_from: str, range_to: str, day: dt.date) -> bool:
     )
 
 
+def _joined_rank(runs: list[tuple[int, int, int]], day: dt.date) -> int:
+    """The worst rank of *runs* (start, end, rank) when together they hold the
+    whole of `day` (UTC), else 0: two runs that split a day cover it."""
+    reach = (day - _EPOCH_DAY).days * _DAY_NS
+    for lo, hi, _ in sorted(runs):
+        if lo > reach:
+            return 0
+        reach = max(reach, hi)
+    return max(r for _, _, r in runs) if reach >= (day - _EPOCH_DAY).days * _DAY_NS + _DAY_NS else 0
+
+
 def _coverage_read(sources: Sources, p: CoverageParams) -> Read:
     statuses, unreadable = status.read_dir(status.status_directory(sources.settings))
     # A dry run wrote nothing, so it covers no day (FRONTPY-9): drawn, its
@@ -606,6 +617,8 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
     ).sort(["updated_at", "rank"], descending=[True, True])
     taken = {w: [False] * len(days) for w in workers}
     partial = {w: [False] * len(days) for w in workers}
+    # What each part-day run held of its day, to see whether they hold it whole together.
+    pieces: dict[str, list[list[tuple[int, int, int]]]] = {w: [[] for _ in days] for w in workers}
     for row in newest.iter_rows(named=True):
         if row["worker"] not in grid:
             continue
@@ -626,6 +639,14 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
             present = row["rank"] <= _STATE_RANK["completed"]
             if present and not _wholly_covers(row["range_from"], row["range_to"], day):
                 partial[row["worker"]][k] = True
+                midnight = (day - _EPOCH_DAY).days * _DAY_NS
+                pieces[row["worker"]][k].append(
+                    (
+                        max(instants.nanoseconds(row["range_from"]), midnight),
+                        min(instants.nanoseconds(row["range_to"]), midnight + _DAY_NS),
+                        row["rank"],
+                    )
+                )
                 continue
             if partial[row["worker"]][k] and not present:
                 continue
@@ -634,7 +655,7 @@ def _coverage_build(read: Read, p: CoverageParams, cap: int) -> Built:
     for w in workers:
         for k, cut_day in enumerate(partial[w]):
             if cut_day and not taken[w][k]:
-                grid[w][k] = _PARTIAL
+                grid[w][k] = _joined_rank(pieces[w][k], days[k]) or _PARTIAL
     names = {
         r: " / ".join(k for k, v in _STATE_RANK.items() if v == r and k != "starting")
         for r in set(_STATE_RANK.values())

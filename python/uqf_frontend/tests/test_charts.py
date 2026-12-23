@@ -1093,3 +1093,34 @@ def test_the_chart_list_offers_only_what_the_caller_may_draw(tmp_path):
     c = TestClient(create_app(gateway=TableGateway({}), settings=Settings(policy_file=policy)))
     listed = c.get("/charts").json()["charts"]
     assert [(ch["name"], ch["local_only"]) for ch in listed] == [("backfill_coverage", True)]
+
+
+def _coverage_cells(runs: list[tuple[str, str, str]], days: int, end: str) -> list[list[str]]:
+    cols = ("worker", "state", "range_from", "range_to", "updated_at")
+    rows = [dict(zip(cols, ("w", "completed", a, b, u), strict=True)) for a, b, u in runs]
+    frame = pl.DataFrame(rows, schema=dict.fromkeys(cols, pl.String))
+    built = charts._coverage_build(
+        charts.Read({"status": frame}, notes=[]), charts.CoverageParams(days=days, end=end), 4000
+    )
+    return [list(r) for r in built.figure.data[0].text]
+
+
+def test_coverage_a_day_split_between_completed_runs_is_covered():
+    z = "T00:00:00.000000000Z"
+    halves = [
+        ("2026-12-10" + z, "2026-12-10T13:00:00.000000000Z", "2026-12-10T14:00:00.000000000Z"),
+        ("2026-12-10T13:00:00.000000000Z", "2026-12-11" + z, "2026-12-11T02:00:00.000000000Z"),
+    ]
+    assert _coverage_cells(halves, 1, "2026-12-10") == [["completed"]]
+    # a plant day that starts at 22:00 UTC: each daily run holds parts of two UTC days
+    rolls = [
+        (
+            f"2026-12-{d - 1:02d}T22:00:00.000000000Z",
+            f"2026-12-{d:02d}T22:00:00.000000000Z",
+            f"2026-12-{d:02d}T23:00:00.000000000Z",
+        )
+        for d in range(5, 12)
+    ]
+    assert _coverage_cells(rolls, 3, "2026-12-10") == [["completed"] * 3]
+    # a gap leaves the day partly covered
+    assert _coverage_cells(halves[:1], 1, "2026-12-10") == [["partly covered"]]
