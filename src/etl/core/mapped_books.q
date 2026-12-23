@@ -580,6 +580,20 @@
             m:one[d;rows];
             got,:select last quoted, last bid, last ask, last clock, last rid, last date by pid from m;
             left:left except exec pid from m]];
+    / Partitions are by receipt date (.qetl.mapped.receipt_skew): a book stamped before midnight and stored the next day is in a
+    / newer partition than a book stamped later. So a pid found in a partition is priced in the skew partitions before it too,
+    / and the later stamp stands - bounded: one more asof of the found pids per such partition, never a scan.
+    found:got;
+    back:desc have;
+    while[count back;
+        d:first back;
+        back:1_back;
+        rows:exec pid from found where date>d, (date-d)<=skew;
+        if[count rows;
+            c:0!select last quoted, last bid, last ask, last clock, last rid, last date by pid from one[d;rows];
+            g:0!got;
+            c:select from c where quoted>(g`quoted) (g`pid)?pid;
+            if[count c; got,:1!c]]];
     books:select distinct sym, venue, source_time:quoted, bid, ask, clock, rid, date from (f lj got) where not null quoted, quoted>=arg`read_from;
     .qetl.mapped.declared[o;.qetl.mapped.arrange[co;books]]}
 
@@ -589,8 +603,9 @@
 / Run in the process that maps market_data, like tob_at. The partitions are walked newest first from the one
 / holding `before`, each by a DATE-ONLY select (every column stays memory-mapped), the (sym; venue) runs found by
 / galloping and priced by `asof` at the instant: a few elements per run, never a scan of a day. A (sym; venue)
-/ already found in a newer partition is not looked for in an older one, so the walk back over a weekend or a
-/ holiday reads only what is still missing, down to `read_from`.
+/ already found in a newer partition is not looked for in an older one, except in one within .qetl.mapped.receipt_skew
+/ days of it - a book stamped before midnight and stored the next day sits in a newer partition than a later-stamped one -
+/ so the walk back over a weekend or a holiday reads only what is still missing, down to `read_from`.
 / .
 / The latest BOOK is returned, whether or not both its sides are quoted: the caller decides what a one-sided
 / book is worth (a mid needs both).
@@ -606,7 +621,7 @@
     sel:(co,`market`bid`ask`clock)!(o,`market`bid`ask`clock);
     / `market_data, quoted: as in tob_at, a bare name is not the global under the coverage tool
     have:desc .qetl.mapped.dates[`date$arg`read_from;`date$before];
-    got:empty;
+    got:update fd:`date$() from empty;
     while[count have;
         d:first have;
         have:1_have;
@@ -614,13 +629,20 @@
         r:.qetl.mapped.runs[co;part;`];
         if[count r;
             r:update market:`symbol$.qetl.mapped.plain (part`market) lo from r;
-            / only the (sym; venue) pairs a newer partition has not answered
-            r:r where not ((r`sym),'(r`venue)) in (got`sym),'(got`venue);
+            / the (sym; venue) pairs a newer partition has not answered, and those it answered from a date within the receipt skew of
+            / this one: a book stamped before midnight and stored the next day is in a newer partition than a later-stamped one
+            gk:(got`sym),'(got`venue);
+            k:(r`sym),'(r`venue);
+            known:k in gk;
+            recent:known and ((got[`fd] gk?k)-d)<=.qetl.mapped.receipt_skew;
+            r:r where (not known) or recent;
             if[count r;
                 j:.qetl.mapped.asof[co;part;select sym, venue, source_time:before-1 from r];
                 j:select sym, venue, source_time:quoted, bid, ask, clock from j where not null quoted, quoted>=arg`read_from;
-                got,:select sym, venue, market, source_time, bid, ask, clock from (j lj `sym`venue xkey select sym, venue, market from r)]]];
-    (o 0;o 1;`market;o 2;`bid;`ask;`clock) xcol got}
+                new:select sym, venue, market, source_time, bid, ask, clock, fd:d from (j lj `sym`venue xkey select sym, venue, market from r);
+                / the later stamp stands; at the same stamp, the newer partition's
+                got:0!select last market, last source_time, last bid, last ask, last clock, max fd by sym, venue from `source_time xasc new,got]]];
+    (o 0;o 1;`market;o 2;`bid;`ask;`clock) xcol delete fd from got}
 
 / The newest source_time among the books of one market in the newest partition of the global `market_data` that holds
 / any, read from the END of each (sym; venue) run - the run is ascending, so its last row is its newest - and the
