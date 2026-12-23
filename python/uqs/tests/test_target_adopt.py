@@ -339,3 +339,47 @@ def test_the_lock_is_removed_however_the_dest_is_spelled(tmp_path, name):
     assert (done.returncode, done.stdout.strip(), done.stderr) == (0, "body-ran", "")
     assert dest.is_dir() and not (dest / "deploy.lock").exists()
     assert not (tmp_path / "pwned").exists() and not (tmp_path / "x").exists()
+
+
+def test_a_symlinked_release_dir_is_moved_as_the_directory_it_names(server, tmp_path):
+    """The link itself was moved, and a relative one dangled from its new place."""
+    real = tmp_path / "uqf-1.2"
+    server.rename(real)
+    (tmp_path / "uqf").symlink_to("uqf-1.2")
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    r = _adopt(dest, "--release-dir", str(tmp_path / "uqf"), "--launch-python", sys.executable,
+               "--yes")  # fmt: skip
+    assert r.exit_code == 0, r.output
+    (release,) = (dest / "releases").iterdir()
+    assert not release.is_symlink() and (release / ".hidden").is_file()
+    assert (dest / "current" / "python" / "uqs" / "src" / "uqs" / "__main__.py").is_file(), (
+        "current resolves"
+    )
+
+
+def test_a_dest_symlink_and_an_env_file_naming_its_real_path_are_refused(server, tmp_path, logged):
+    link = tmp_path / "link"
+    link.symlink_to(server)
+    (server / "output" / "uqs" / "setenv.sh").write_text(f"export X={server.resolve()}/data\n")
+    before = _tree(tmp_path)
+    r = _adopt(link, "--launch-python", sys.executable, "--yes")
+    said = r.output + "".join(logged)
+    assert r.exit_code == 1 and _has(said, "sets X to paths inside"), said
+    assert _tree(tmp_path) == before
+
+
+def test_a_launch_env_file_inside_the_moved_tree_by_another_spelling_follows_current(
+    server, tmp_path
+):
+    other = tmp_path / "other"
+    other.mkdir()
+    (tmp_path / "alias").symlink_to(server)
+    (server / "launch.env").write_text("export X=1\n")
+    r = _adopt(other, "--release-dir", str(server), "--launch-env-file",
+               str(tmp_path / "alias" / "launch.env"), "--launch-python", sys.executable,
+               "--yes")  # fmt: skip
+    assert r.exit_code == 0, r.output
+    saved = targets.read(Path("."))["lvc"]
+    assert saved["launch_env_file"] == f"{other}/current/launch.env"
+    assert Path(saved["launch_env_file"]).is_file(), "it is not left naming the moved tree"

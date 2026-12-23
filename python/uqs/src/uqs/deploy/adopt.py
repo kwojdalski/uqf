@@ -78,7 +78,8 @@ class Survey:
 
     dest: str
     current: str | None  # what <dest>/current links to, when it is a link
-    release_dir: str  # the release: current's target, or what would become it
+    release_dir: str  # the release, resolved: current's target, or what would become it
+    dest_real: str  # dest, resolved: the release is dest's own contents when they are equal
     exists: bool
     is_uqf: bool  # holds python/uqs/src/uqs
     pushed: bool  # .venv/bin/uqs and deploy.env: launches as a push installs it
@@ -96,7 +97,7 @@ class Survey:
         """Already at <dest>/releases/<name>: only current is to be linked,
         never the directory moved (#2581)."""
         return self.current is None and self.release_dir.rstrip("/").rpartition("/")[0] == (
-            f"{self.dest}/releases"
+            f"{self.dest_real}/releases"
         )
 
     @property
@@ -138,22 +139,28 @@ if [ -L "$dest/current" ]; then
   echo "current=$(readlink "$dest/current")"
   R=$(cd "$dest/current" 2>/dev/null && pwd -P) || R="$dest/current"
 else
-  echo "current="; R=$rel
+  # the real directory: a symlinked --release-dir would be moved as a link
+  echo "current="; R=$(cd "$rel" 2>/dev/null && pwd -P) || R=$rel
 fi
 echo "release_dir=$R"
+echo "dest_real=$(cd "$dest" 2>/dev/null && pwd -P || printf %s "$dest")"
 echo "requested=$(cd "$rel" 2>/dev/null && pwd -P || printf %s "$rel")"
 [ -d "$R" ] && echo exists=1 || echo exists=0
 [ -f "$R/{launch.SOURCE_DIR}/uqs/__main__.py" ] && echo is_uqf=1 || echo is_uqf=0
 [ -x "$R/.venv/bin/uqs" ] && [ -r "$R/{DEPLOY_ENV}" ] && echo pushed=1 || echo pushed=0
 env=
 if [ -n "$env_flag" ]; then
-  [ -r "$env_flag" ] && env=$env_flag; echo "env_source=--launch-env-file"
+  # resolved, so a spelling through a symlink is judged by where it lands
+  if [ -r "$env_flag" ]; then
+    env=$(cd "$(dirname "$env_flag")" && pwd -P)/$(basename "$env_flag") || env=$env_flag
+  fi; echo "env_source=--launch-env-file"
 elif [ -r "$R/{DEPLOY_ENV}" ]; then env="$R/{DEPLOY_ENV}"; echo "env_source={DEPLOY_ENV}"
 elif [ -r "$R/{SETENV}" ]; then env="$R/{SETENV}"; echo "env_source={SETENV}"
 else echo env_source=
 fi
 echo "env_file=$env"
-[ -n "$env" ] && grep -F -e "$R" -e "$rel" "$env" 2>/dev/null | head -n 100 | sed 's/^/env_line=/'
+[ -n "$env" ] && grep -F -e "$R" -e "$rel" -e "$dest" "$env" 2>/dev/null |
+  head -n 100 | sed 's/^/env_line=/'
 probe() {{
   ( cd "$R" 2>/dev/null || exit 0
     if [ -n "$env" ]; then set -a; . "$env" >/dev/null 2>&1 </dev/null; set +a; fi
@@ -206,6 +213,7 @@ def survey(
         dest=r.dest.rstrip("/"),
         current=current,
         release_dir=facts.get("release_dir", ""),
+        dest_real=facts.get("dest_real") or r.dest.rstrip("/"),
         exists=facts.get("exists") == "1",
         is_uqf=facts.get("is_uqf") == "1",
         pushed=facts.get("pushed") == "1",
@@ -217,9 +225,10 @@ def survey(
     )
     if survey.in_place:
         survey.release_name = survey.release_dir.rstrip("/").rpartition("/")[2]
-    survey.env_moved = _moved_names(
-        env_lines, {survey.release_dir.rstrip("/"), (release or r.dest).rstrip("/")}, survey
-    )
+    spellings = {survey.release_dir.rstrip("/"), (release or r.dest).rstrip("/")}
+    if survey.release_dir.rstrip("/") == survey.dest_real:
+        spellings.add(survey.dest)  # the release is dest's own contents: either spelling
+    survey.env_moved = _moved_names(env_lines, spellings, survey)
     return survey
 
 
@@ -317,7 +326,7 @@ def server_changes(s: Survey) -> list[str]:
     link = f"link {s.dest}/current -> releases/{s.release_name}"
     if s.in_place:
         return [link]
-    if s.release_dir.rstrip("/") == s.dest:
+    if s.release_dir.rstrip("/") == s.dest_real:
         moved = f"move what {s.dest} holds (but releases/, current and shared/) into {new}"
     else:
         moved = f"move {s.release_dir} to {new}"
@@ -361,7 +370,7 @@ def apply_script(s: Survey) -> str:
     )
     if s.in_place:
         return locked(dest, owner, f"{appeared}ln -s releases/{q(name)} {q(dest)}/current")
-    if s.release_dir.rstrip("/") == dest:
+    if s.release_dir.rstrip("/") == s.dest_real:
         move = (
             f"mkdir {q(new)} && for f in {q(dest)}/* {q(dest)}/.[!.]* {q(dest)}/..?*; do "
             '[ -e "$f" ] || [ -L "$f" ] || continue; '
