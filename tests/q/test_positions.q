@@ -465,3 +465,8 @@
     base:.qf.port.ccy_exposure_in[book;q;`USD;2026.01.01D00:00:02.000000000];
     .qunit.assertEquals[.qf.port.ccy_exposure_in[book;`sym xkey q;`USD;2026.01.01D00:00:02.000000000];base;"keyed by sym"];
     .qunit.assertEquals[.qf.port.ccy_exposure_in[book;`time xkey q;`USD;2026.01.01D00:00:02.000000000];base;"keyed by time"]};
+
+.qt.qf.port.positions.test_first_deliveries_with_a_batch_column_named_has:{[t]
+    b:([] time:2#2026.09.17D10:00:00.000000000; venue:2#`fx; sym:2#`EURUSD; fill_id:2#enlist enlist "7"; has:00b);
+    r:.qf.port.first_deliveries[.qf.port.no_fills_applied[];b;1D];
+    .qunit.assertEquals[count r`seen;1;"the first delivery is recorded whatever the batch's has column holds"]};

@@ -1166,3 +1166,42 @@
     tob:([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:00:00.000000000; sym:2#`BTC; venue:`a`b; bid:62000 62004f; ask:62010 62008f);
     tg:([] sym:enlist `BTC; time:enlist 2026.09.17D10:00:01.000000000);
     .qunit.assertEquals[.qf.mkt.best_across_venues[tob;`sym xkey tg;0D00:00:05];.qf.mkt.best_across_venues[tob;tg;0D00:00:05];"keyed targets"]};
+
+/ A parameter's name used as a column name must not capture the parameter inside qSQL (#3200).
+.qt.qf.mkt.microstructure.test_columns_named_like_parameters_shadow_nothing:{[t]
+    t0:2026.09.17D10:00:00.000000000;
+    tt:([] time:t0+til 3; sym:3#`A; action:3#`trade; side:1 -1 1; size:1 2 3f);
+    .qunit.assertEquals[.qf.mkt.odd_lot_imbalance[update threshold:0f from tt;2.5];.qf.mkt.odd_lot_imbalance[tt;2.5];"a threshold column"];
+    bq:([] time:t0+0D00:00:01*til 4; sym:`A`A`B`B; bid_prices:4#enlist 1 2f; bid_sizes:4#enlist 1 1f; ask_prices:4#enlist 3 4f; ask_sizes:4#enlist 1 1f);
+    cfg:enlist[`window]!enlist 2;
+    st:.qf.mkt.stream_init[`ofi`signed_trade_flow;cfg];
+    tp:0#tt;
+    base:(.qf.mkt.stream_update[st;`quotes`tape!(bq;tp);cfg])`quotes;
+    shadowed:(.qf.mkt.stream_update[st;`quotes`tape!(update s:`B from bq;tp);cfg])`quotes;
+    .qunit.assertEquals[shadowed;base;"a column named s shadows no sym"];
+    tob:([] time:2#t0; sym:2#`X; venue:`a`b; bid:1 2f; ask:3 4f);
+    tg:([] sym:enlist `X; time:enlist t0+1000000000);
+    .qunit.assertEquals[.qf.mkt.best_across_venues[update v:`b from tob;tg;0D00:00:05];.qf.mkt.best_across_venues[tob;tg;0D00:00:05];"a column named v shadows no venue"]};
+
+.qt.qf.mkt.microstructure.test_newer_venue_tops_matches_an_enumerated_batch_to_plain_held_keys:{[t]
+    / an enumerated sym never matched a plain held key on KDB-X, so a stale book was let through
+    `.qt.qf.mkt.microstructure.dom set `A`B`a`b;
+    held:2!([] sym:enlist `A; venue:enlist `a; time:enlist 2026.09.17D10:00:01.000000000; bid:enlist 100f; ask:enlist 101f);
+    tops:([] sym:`.qt.qf.mkt.microstructure.dom$`A`A`B; venue:`.qt.qf.mkt.microstructure.dom$`a`b`a; time:3#2026.09.17D10:00:00.000000000; bid:1 2 3f; ask:2 3 4f);
+    en:{[x] update sym:`.qt.qf.mkt.microstructure.dom$sym, venue:`.qt.qf.mkt.microstructure.dom$venue from x};
+    want:{[held;tops] `symbol$.qf.mkt.plain_syms (.qf.mkt.newer_venue_tops[held;tops])`venue};
+    pt:update sym:`symbol$.qf.mkt.plain_syms sym, venue:`symbol$.qf.mkt.plain_syms venue from tops;
+    eh:2!en 0!held;
+    .qunit.assertEquals[want[held;pt];`b`a;"plain held, plain batch: the stale A/a book is dropped, the others kept"];
+    .qunit.assertEquals[want[held;tops];`b`a;"plain held, enum batch"];
+    .qunit.assertEquals[want[eh;pt];`b`a;"enum held, plain batch"];
+    .qunit.assertEquals[want[eh;tops];`b`a;"enum held, enum batch"]};
+
+.qt.qf.mkt.microstructure.test_odd_lot_imbalance_reads_a_keyed_tape_and_ignores_a_threshold_column:{[t]
+    tt:([] time:2026.09.17D10:00:00.000000000+til 3; sym:3#`A; action:3#`trade; side:1 -1 1; size:1 2 3f);
+    .qunit.assertEquals[.qf.mkt.odd_lot_imbalance[`time xkey tt;2.5];.qf.mkt.odd_lot_imbalance[tt;2.5];"a keyed tape reads as its rows"];
+    .qunit.assertEquals[.qf.mkt.odd_lot_imbalance[`time xkey update threshold:0f from tt;2.5];.qf.mkt.odd_lot_imbalance[tt;2.5];"keyed with a threshold column"]};
+
+.qt.qf.mkt.microstructure.test_quotes_for_sym_ignores_a_target_sym_column:{[t]
+    q:([] time:2026.09.17D10:00:00.000000000+til 4; sym:`A`B`A`B; bid_prices:4#enlist 1 2f; bid_sizes:4#enlist 1 1f; ask_prices:4#enlist 3 4f; ask_sizes:4#enlist 1 1f);
+    .qunit.assertEquals[(.qf.mkt.quotes_for_sym[`t;update target_sym:`B from q;`A])`time;2026.09.17D10:00:00.000000000 2026.09.17D10:00:00.000000002;"the parameter, not the column, picks the sym"]};

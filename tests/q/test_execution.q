@@ -874,3 +874,24 @@
     h:0D00:00:00 0D00:00:01;
     .qunit.assertEquals[.qf.exec.cross_markout_at_horizons[k;`EURUSD;t0;1;1.1003;10000;h;1];.qf.exec.cross_markout_at_horizons[q;`EURUSD;t0;1;1.1003;10000;h;1];"cross_markout_at_horizons"];
     .qunit.assertEquals[.qf.exec.cross_impact_at_horizons[k;`EURUSD;`GBPUSD;t0;1;10000;h;1];.qf.exec.cross_impact_at_horizons[q;`EURUSD;`GBPUSD;t0;1;10000;h;1];"cross_impact_at_horizons"]};
+
+.qt.qf.exec.execution.test_fill_probability_by_reads_a_0Wn_horizon_as_open_ended:{[t]
+    / submit_time+0Wn wrapped, so nothing was filled
+    o:.qt.qf.exec.execution.mk_fill_orders[];
+    r:.qf.exec.fill_probability_by[o;0Wn;`symbol$();2026.01.01D23:00:00.000000000;::];
+    .qunit.assertEquals[(.qt.qf.exec.execution.fill_row[r;`any])`censored_count;10;"an open horizon never ends by as_of: every order is censored, none wrongly failed"];
+    .qunit.assertTrue[null (.qt.qf.exec.execution.fill_row[r;`any])`probability;"so it reads as no data, not a probability of 0"]};
+
+.qt.qf.exec.execution.test_ratio_by_buckets_with_a_column_named_bucket_size:{[t]
+    / a bucket_size group column shadowed the parameter inside qSQL
+    T:2026.09.17D10:00:00.000000000;
+    r:([] time:T+0D00:00:01*til 6; hit:1 0 1 1 0 1f; reject:0 1 0 0 1 0f; size:6#1f; bucket_size:`a`a`b`b`a`b);
+    h:.qf.exec.hit_ratio_by[r;T;T+1D;0D00:00:03;enlist `bucket_size;`count];
+    .qunit.assertEquals[h`hit_ratio;0.5 1 0 1f;"hit ratio per bucket and group"];
+    j:.qf.exec.reject_ratio_by[r;T;T+1D;0D00:00:03;enlist `bucket_size;`count];
+    .qunit.assertEquals[j`reject_ratio;0.5 0 1 0f;"reject ratio per bucket and group"]};
+
+.qt.qf.exec.execution.test_fill_probability_by_huge_finite_horizon_does_not_wrap:{[t]
+    o:.qt.qf.exec.execution.mk_fill_orders[];
+    r:.qf.exec.fill_probability_by[o;106751D;`symbol$();2026.01.01D23:00:00.000000000;::];
+    .qunit.assertEquals[(.qt.qf.exec.execution.fill_row[r;`any])`censored_count;10;"a horizon past the clock is censored, not wrapped into a fail"]};

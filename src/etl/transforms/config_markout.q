@@ -289,7 +289,7 @@
     if[`kind in cols batch; batch:select from batch where kind=`total];
     / an execution is (venue; sym; fill_id) where the rows carry sym: a venue may number per symbol (#3149, #3264)
     k:`venue,((enlist `sym) inter cols batch),`fill_id;
-    "j"$count distinct k#select from batch where status in wanted}
+    "j"$count distinct k#batch where (batch`status) in wanted}  / by index: a column named wanted would shadow the parameter
 
 / Refuse rows written under another contract version (a consumer pins one).
 / .
