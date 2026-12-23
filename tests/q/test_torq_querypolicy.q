@@ -634,10 +634,23 @@
     .qunit.assertFalse[.qt.qtorq.querypolicy.pwned;"nothing ran"];
     .qt.qtorq.querypolicy.pmrestore[]};
 
+/ A query whose head is not a name skipped the guard and TorQ ran it as the caller.
+.qt.qtorq.querypolicy.test_a_query_that_does_not_start_with_a_named_call_is_refused_for_an_ordinary_role:{[t]
+    .qt.qtorq.querypolicy.pmstubs[];
+    p:"pm: this role may only call a named function*";
+    s:{[p;u;q] .qunit.assertThrows[.pm.requ[u;];q;p;"refused before it runs: ",-3!q]}[p];
+    s[`browser;] each ("{`.qt.qtorq.querypolicy.pwned set 1b}[]";"{`.qt.qtorq.querypolicy.pwned set 1b}[`x]";
+        "@[{`.qt.qtorq.querypolicy.pwned set 1b};::]";"(`.qt.qtorq.querypolicy.pwned set 1b;.checkinputs.querypolicyfor[`t])";
+        ".checkinputs.querypolicyfor[`t];`.qt.qtorq.querypolicy.pwned set 1b";"`.qt.qtorq.querypolicy.pwned set 1b";
+        ({`.qt.qtorq.querypolicy.pwned set 1b};::);({`.qt.qtorq.querypolicy.pwned set 1b};`x));
+    s[`analyst;] each ("{exec password from get`.pm.user}[]";"select from .pm.user";"@[{1};::]");
+    .qunit.assertFalse[.qt.qtorq.querypolicy.pwned;"nothing ran"];
+    .qt.qtorq.querypolicy.pmrestore[]};
+
 .qt.qtorq.querypolicy.test_a_value_call_with_a_function_argument_is_refused:{[t]
     .qt.qtorq.querypolicy.pmstubs[];
-    .qunit.assertThrows[.pm.requ[`browser;];(".uqf.browse";`t;`time;`ge;(2026.01.01D00:00;`EURUSD);100;{1});"*does not permit running function*";"a lambda among the arguments"];
-    .qunit.assertThrows[.pm.requ[`analyst;];(".dataaccess.getdata";`tablename`f!(`a;{1}));"*does not permit running function*";"a lambda in getdata's dictionary"];
+    .qunit.assertThrows[.pm.requ[`browser;];(".uqf.browse";`t;`time;`ge;(2026.01.01D00:00;`EURUSD);100;{1});"pm: a query for this role carries constants only*";"a lambda among the arguments"];
+    .qunit.assertThrows[.pm.requ[`analyst;];(".dataaccess.getdata";`tablename`f!(`a;{1}));"pm: a query for this role carries constants only*";"a lambda in getdata's dictionary"];
     .qt.qtorq.querypolicy.pmrestore[]};
 
 .qt.qtorq.querypolicy.test_the_frontends_data_calls_still_pass:{[t]

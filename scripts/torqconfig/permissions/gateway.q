@@ -48,13 +48,18 @@ plainargs:{[d] plaindata (enlist`)_d}
 / @param a the parse tree's arguments
 constargs:{[a] $[0h=type a; all .z.s each a; (-11h=type a) or 99h=type a; 0b; plaindata a]}
 
-/ A caller without the wildcard grant sends no string query whose arguments
-/ are more than constants.
+/ A caller without the wildcard grant may send one shape only: a call of a named
+/ function, whose arguments are constants (a string) or plain data (a value
+/ list). TorQ checks the head only when it is a name, and runs any other query -
+/ a lambda, a projection, `@[...]`, a sequence of expressions - as the caller
+/ once its variable reads pass, so the guard refuses every other head.
 requ:{[f;u;q]
-    if[enabled and (10h=type q) and not fchk[u;ALL;()];
-        t:parse q;
-        if[(-11h=type first t) and not all constargs each 1_t;
-            '"pm: a string query for this role carries constants only, no expression"]];
+    if[enabled and not fchk[u;ALL;()];
+        t:$[10h=type q; parse q; parsequery q];
+        if[not -11h=type first t;
+            '"pm: this role may only call a named function, no expression or lambda"];
+        if[not $[10h=type q; all constargs each 1_t; plaindata 1_(),t];
+            '"pm: a query for this role carries constants only, no expression"]];
     f[u;q]}[requ]
 
 \d .
