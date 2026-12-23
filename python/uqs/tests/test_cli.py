@@ -3159,6 +3159,24 @@ def test_list_env_says_not_runnable_without_a_q(monkeypatch, tmp_path):
     assert rows["q_impl (binary)"] == "not runnable"
 
 
+def test_list_env_reports_a_peachq_it_cannot_get_instead_of_dying(monkeypatch, tmp_path):
+    """`config env` only reads: no PeachQ to be had is a problem, not a refusal (hunt 1223)."""
+    from uqs.paths import UqsError
+    from uqs.stack import env as stack_env
+
+    def refuse(*args, **kwargs):
+        raise UqsError("no PeachQ: PeachQ is not cached")
+
+    monkeypatch.setattr(stack_env, "peachq_binary", refuse)
+    monkeypatch.delenv("QCMD", raising=False)
+    root = stack_paths.repo_root()
+    rows = {
+        r["name"]: r["value"]
+        for r in listing._list_env(stack_paths.paths_for_root(root, "peachq"), 6050)
+    }
+    assert rows["q_impl (binary)"] == "not runnable"
+
+
 # ------------------------------------------------------------ summary --sort
 
 

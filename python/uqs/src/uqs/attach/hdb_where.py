@@ -96,16 +96,31 @@ def _same(a: str, b: str, ssh: str | None) -> bool:
     return canonical(a) == canonical(b) if ssh is None else a == b
 
 
-def ssh_destination(att: Attachment, host: Host = HOST) -> tuple[str | None, str]:
-    """(where to ssh, the setting that says so); None when the stack is this machine."""
+def ssh_destination(
+    att: Attachment, host: Host = HOST, obs: Observation | None = None
+) -> tuple[str | None, str]:
+    """(where to ssh, the setting that says so); None when the HDB is on this machine.
+    Else the stack's host, or - on a stack whose host is this machine - the one machine
+    its wdbs are listed on, since their HDB is where they write (Host.elsewhere)."""
     if att.stack.ssh:
         return att.stack.ssh, f"attachment {att.name}'s ssh {att.stack.ssh!r}"
-    if host.is_local(att.stack.host):
-        return None, ""
-    return att.stack.host, (
-        f"attachment {att.name}'s stack.host {att.stack.host!r}, as the current user "
-        "(no ssh destination is set)"
-    )
+    if not host.is_local(att.stack.host):
+        return att.stack.host, (
+            f"attachment {att.name}'s stack.host {att.stack.host!r}, as the current user "
+            "(no ssh destination is set)"
+        )
+    wdbs = obs.hdb_wdbs() if obs else []
+    where = {host.elsewhere(p.endpoint.host, att.stack.host) for p in wdbs}
+    if len(where) > 1:
+        named = ", ".join(sorted(w or "this machine" for w in where))
+        raise AttachmentError(
+            f"attachment {att.name}'s wdbs are on {named}: which machine holds the HDB is "
+            "ambiguous, so nothing is planned - set the attachment's ssh destination, or name "
+            "the directory with --hdb DIR"
+        )
+    if where and (at := where.pop()):
+        return at, f"the host {at!r} its wdbs are listed on, as the current user"
+    return None, ""
 
 
 def resolve(
@@ -148,7 +163,7 @@ def resolve(
     live = {p.procname: _dir(p.probe or {}) for p in obs.hdb_wdbs()}
     live = {k: v for k, v in live.items() if v}
     pinned = att.storage.hdb_dir.rstrip("/")
-    ssh, setting = ssh_destination(att, host)
+    ssh, setting = ssh_destination(att, host, obs)
     if pinned:
         against = {k: v for k, v in live.items() if not _same(v, pinned, ssh)}
         if against:

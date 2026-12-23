@@ -70,7 +70,7 @@ def _wanted(
             if r.get("startwithall") == "1"
         }
         return [name for name in found if name in starting or (running and found[name])]
-    wanted = procs.split()
+    wanted = list(dict.fromkeys(procs.split()))
     unknown = [n for n in wanted if n not in found]
     if unknown:
         raise UqsError(f"not a local process of this stack: {', '.join(unknown)}")

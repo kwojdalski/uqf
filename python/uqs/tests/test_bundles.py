@@ -894,3 +894,20 @@ def test_a_failed_tables_write_leaves_the_file_whole_and_a_rerun_installs(
     monkeypatch.undo()
     _install(bundle, repo)
     assert "piggy" in (repo / TABLES_FILE).read_text()
+
+
+def test_a_reinstall_keeps_the_operator_s_host_row_equal_to_a_bundle_row(tmp_path):
+    """The host row an install left in place is the operator's: a reinstall or removal
+    keeps it, while a pre-bundle-file leftover (no row in the bundle file) still migrates."""
+    from uqs.stack import overrides as o
+
+    host = tmp_path / o.HOST_FILE
+    host.parent.mkdir(parents=True)
+    host.write_text("procname,field,value\nfxfeed1,g,1\nold1,g,2\n")
+    row = [("fxfeed1", "g", "1")]
+    o.merge_bundle(tmp_path, row, [], "b")
+    o.merge_bundle(tmp_path, row, [list(r) for r in row], "b")  # a reinstall
+    o.merge_bundle(tmp_path, [], [list(r) for r in row], "b")  # the bundle drops the row
+    assert o.read_file(host)["fxfeed1"] == {"g": "1"}
+    o.merge_bundle(tmp_path, [], [["old1", "g", "2"]], "b")  # a leftover of an older install
+    assert "old1" not in o.read_file(host)

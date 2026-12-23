@@ -202,3 +202,10 @@ def test_a_bom_does_not_drop_the_first_variable(tmp_path):
     env: dict[str, str] = {}
     load_env_files(tmp_path, env)
     assert env.get("FIRST_VAR") == "abc"
+
+
+def test_a_dotenv_line_that_is_not_utf8_is_skipped_not_fatal(tmp_path):
+    (tmp_path / ".env").write_bytes(b"EF_A=1\nEF_PASS=caf\xe9\nEF_B=2\n")
+    environ: dict[str, str] = {}
+    load_env_files(tmp_path, environ)
+    assert environ == {"EF_A": "1", "EF_B": "2"}

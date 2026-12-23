@@ -37,8 +37,10 @@ from typing import Any
 
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
+from uqs.stack import alive
 from uqs.stack import logs as stack_logs
 from uqs.stack.listing import configured_ports
+from uqs.stack.procs import effective_process_rows
 
 log = get_logger()
 
@@ -107,28 +109,29 @@ def wanted(rec: dict[str, str], channels: Iterable[str]) -> bool:
     return not chosen or rec["id"] in chosen
 
 
-def _connect(port: int) -> Any:
+def _connect(host: str, port: int) -> Any:
     import kola
 
     # No timeout: with one, kola reaches only the first address localhost
     # resolves to, ::1 on this Mac, where q does not listen (see
     # runtime.kola_host). A subscription blocks in receive() by design.
-    return kola.Q("localhost", port, user="admin", passwd="admin", timeout=0)
+    return kola.Q(host, port, user="admin", passwd="admin", timeout=0)
 
 
 def _subscribe(
     procname: str,
+    host: str,
     port: int,
     out: queue.Queue[tuple[str, str, Any]],
     stop: threading.Event,
-    connect: Callable[[int], Any],
+    connect: Callable[[str, int], Any],
 ) -> None:
     """Hold one process's subscription, putting ("msg", procname, message) on
     `out` for each publication, ("up"/"down", procname, detail) when the
     connection is made or lost. Reconnects until `stop` is set."""
     while not stop.is_set():
         try:
-            conn = connect(port)
+            conn = connect(host, port)
             conn.connect()
             conn.sync(SUBSCRIBE)
             out.put(("up", procname, port))
@@ -146,7 +149,7 @@ def follow_channel(
     channels: Iterable[str] = (),
     min_level: str | None = None,
     base_port: int | None = None,
-    connect: Callable[[int], Any] = _connect,
+    connect: Callable[[str, int], Any] = _connect,
     stop: threading.Event | None = None,
 ) -> None:
     """Print, live, every log line the chosen processes publish that is on any
@@ -163,12 +166,18 @@ def follow_channel(
     unknown = [name for name in procnames if name not in ports]
     if unknown:
         raise UqsError(f"no port configured for {unknown} - is it in process.csv?")
+    # a row's host, `localhost` when torq.sh starts it here: never another machine's port
+    here = alive.torq_hostnames()
+    hosts = {
+        r["procname"]: "localhost" if alive.starts_here(r.get("host") or "", here) else r["host"]
+        for r in effective_process_rows(paths)
+    }
     stop = stop or threading.Event()
     out: queue.Queue[tuple[str, str, Any]] = queue.Queue()
     for name in procnames:
         threading.Thread(
             target=_subscribe,
-            args=(name, int(ports[name]), out, stop, connect),
+            args=(name, hosts.get(name, "localhost"), int(ports[name]), out, stop, connect),
             daemon=True,
             name=f"logs-channel-{name}",
         ).start()
