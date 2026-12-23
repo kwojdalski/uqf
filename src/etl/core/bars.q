@@ -89,7 +89,7 @@
 .qetl.job.stream.bars.assign:{[width;tc;x]
     / xbar, not `div`: PeachQ divides longs through floats, which at a
     / nanosecond timestamp's magnitude moves a row across a window boundary
-    update bar_start:width xbar x tc from x}
+    flip @[flip x;`bar_start;:;width xbar x tc]}  / not qSQL: a width or x column would shadow the parameter
 
 / Declare a job that aggregates a stream into time bars.
 / @param name the job's name

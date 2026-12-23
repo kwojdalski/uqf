@@ -207,3 +207,7 @@
     rows:.qpipe.transform.fx_markout.calc[.qt.qpipe.transform.config_markout.spec[()!()];in_ 0;in_ 1];
     setenv[`UQF_MODE;"plna"];
     .qunit.assertThrows[.qpipe.transform.config_markout.check_pinned;rows;"mode: plna is not one of validate, plan, dry_run, run";"a typo for plan is not a run"]};
+
+.qt.qpipe.transform.config_markout.test_executions_with_is_not_captured_by_a_column_named_wanted:{[t]
+    b:([] venue:`a`a`a; fill_id:("x";"x";"y"); status:`unavailable`unavailable`ok);
+    .qunit.assertEquals[.qpipe.transform.config_markout.executions_with[update wanted:`zz from b;`unavailable];1;"one unavailable execution"]};

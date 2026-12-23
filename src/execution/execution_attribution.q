@@ -229,7 +229,9 @@
         total_pips:.qf.exec.sum_or_null[pips],mean_pips:avg pips
         by pair,horizon,kind,step,leg,invert,version from rows;
     agg:0!agg;
-    agg:update share:total_pips%sum total_pips where kind=`total by pair,horizon from agg;
+    / a pair-horizon whose total is zero has no share to give: null, as fill_ratio's is, not 0w
+    agg:update pair_total:sum total_pips where kind=`total by pair,horizon from agg;
+    agg:delete pair_total from update share:?[0f=pair_total;0n;total_pips%pair_total] from agg;
     agg:update ord:`leg`residual`total?kind from agg;
     agg:`pair`horizon`ord`step xasc agg;
     route_txt:(distinct exec pair from agg)!{[conv;p] .qf.mkt.attribution_route_text .qf.mkt.attribution_route_with[conv;p]}[conv;] each distinct exec pair from agg;

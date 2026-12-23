@@ -538,3 +538,10 @@
     tp:update sym:`EURUSD, id:til 2 from .qt.qpipe.event_tape.tape[`cancel`trade;1 1;2#1000f];
     .qunit.assertEquals[.qf.mkt.cancel_to_trade_ratio_by[`id xkey tp;0Nn;enlist `sym];.qf.mkt.cancel_to_trade_ratio_by[tp;0Nn;enlist `sym];"ctr_by"];
     .qunit.assertEquals[.qf.mkt.trade_arrival_rate_by[`id xkey tp;0Nn;enlist `sym];.qf.mkt.trade_arrival_rate_by[tp;0Nn;enlist `sym];"arrival_by"]};
+
+.qt.qpipe.event_tape.test_a_group_column_named_bucket_size_shadows_nothing:{[t]
+    / the bucketing read the column, not the parameter
+    tp:([] time:.qt.qpipe.event_tape.d til 8; sym:8#`A; action:`cancel`trade`trade`cancel`trade`add`trade`cancel; side:8#1; size:8#1f; bucket_size:`a`a`b`b`a`b`a`b);
+    r:.qf.mkt.cancel_to_trade_ratio_by[tp;0D00:00:04;enlist `bucket_size];
+    .qunit.assertEquals[count r;4;"two time buckets by two groups"];
+    .qunit.assertEquals[exec trades from .qf.mkt.trade_arrival_rate_by[tp;0D00:00:04;enlist `bucket_size];1 1 2;"trades per bucket and group"]};

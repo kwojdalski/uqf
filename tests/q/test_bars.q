@@ -772,3 +772,7 @@
     .qunit.assertEquals[got;2026.09.18D11:00 2026.01.16D01:00 2026.10.09D21:00 2026.10.13D00:00;"Auckland, Los Angeles, New York, UTC"];
     .qunit.assertEquals[late;2026.10.13D00:00;"an end of day days late: the midnight, a clock days past it is no roll"];
     .qunit.assertEquals[rep;2026.10.09D21:00;"a replay: the roll nearest the day's midnight, not the process clock's"]};
+
+.qt.qetl.job.stream.bars.test_assign_is_not_captured_by_columns_named_width_or_x:{[t]
+    r:.qetl.job.stream.bars.assign[0D00:01;`t;([] t:enlist 2026.10.09D10:00:59.000000000; width:enlist 5; x:enlist 7)];
+    .qunit.assertEquals[r`bar_start;enlist 2026.10.09D10:00:00.000000000;"the width parameter and the table are not shadowed"]};
