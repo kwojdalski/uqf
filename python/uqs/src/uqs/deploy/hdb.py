@@ -58,6 +58,8 @@ def listed(d):
     try:
         with open(os.path.join(d, ".d"), "rb") as f:
             data = f.read()
+    except FileNotFoundError:
+        return []
     except OSError:
         return None
     if len(data) < 8 or data[:3] != b"\xff\x01\x0b":

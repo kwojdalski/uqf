@@ -226,13 +226,13 @@
 
 / A boolean flag. Absent means false, so a flag is opt-in - which matters
 / for dry_run, where defaulting to true would make a worker silently do
-/ nothing.
+/ nothing. Trimmed like get_long: an env file or YAML value can carry a trailing space.
 .qetl.cfg.get_flag:{[k]
-    v:lower .qetl.cfg.raw k;
+    v:lower trim .qetl.cfg.raw k;
     $[0=count v; 0b;
       any v ~/: .qetl.cfg.truthy; 1b;
       any v ~/: .qetl.cfg.falsy;  0b;
-      .qetl.cfg.note["setting ",string[k]," is not a boolean: ",v;0b]]}
+      .qetl.cfg.note["setting ",.qetl.cfg.setting_name[k]," is not a boolean: ",v;0b]]}
 
 / The whole-window fallback's options (.qetl.mapped.window_fallback, #3553): opt-in only; max_rows is optional (0W: no cap).
 / @return a dictionary allow, max_rows

@@ -533,6 +533,18 @@
     .qunit.assertTrue[not null exec first ended_at from .qetl.run.runs[] where run_id=first rows`run_id;"with an end"];
     .qunit.assertEquals[.qetl.run.close_orphans `w;0#0Ng;"and a second call closes nothing more"]};
 
+/ The lock layer's staleness rule (#2692): a live pid that began after the run did is a newcomer given a dead run's number.
+.qt.qetl.run.test_close_orphans_closes_a_run_whose_pid_a_newcomer_took:{[t]
+    .qetl.run.attach[];
+    pid:"J"$first system "sleep 30 >/dev/null 2>&1 & echo $!";
+    blank:(.qetl.run.empty_runs[]) 0;
+    id:.qetl.run.mint[];
+    `etl_runs set .qetl.run.runs[],enlist blank,`run_id`worker`process`host`pid`started_at`ended_at`status!(id;`w;`p;.z.h;`int$pid;.z.p-1D;.qetl.run.not_ended;.qetl.run.in_flight);
+    .qetl.run.persist[];
+    closed:@[.qetl.run.close_orphans;`w;{[e] e}];
+    system "kill ",string pid;
+    .qunit.assertEquals[closed;enlist id;"the pid is alive but began after the run: the run is dead"]};
+
 / A worker's next start can call it before anything made etl_runs: no table in memory and no file. It threw 'etl_runs.
 .qt.qetl.run.test_close_orphans_in_a_fresh_process_closes_nothing:{[t]
     ![`.;();0b;`etl_runs`etl_run_meta];

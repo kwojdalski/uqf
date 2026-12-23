@@ -59,7 +59,7 @@
     same:{(0x0 vs x)~0x0 vs y};
     .qunit.assertEquals[.qf.util.full 0.1+0.2;"0.30000000000000004";"the digits the float needs"];
     .qunit.assertTrue[same[value .qf.util.full 1.23456789012345678;1.23456789012345678];"and it reads back as the very same float"];
-    .qunit.assertTrue[same[value 1_ .qf.util.full enlist 0.1+0.2;0.1+0.2];"in a list too"]};
+    .qunit.assertTrue[same[first value .qf.util.full enlist 0.1+0.2;0.1+0.2];"in a list too"]};
 
 / A child q with secondary threads (-s 2), which refuses \P and \c, renders the same values in a peach, through both
 / .qf.util.full and the log layer's field renderer; the text must equal this thread's, byte for byte.
@@ -78,6 +78,15 @@
     vals:.qt.qf.util.render.floats[];
     want:raze {(.qf.util.full x;.qetl.log.value1 x)} each vals;
     .qunit.assertEquals[out;want;"a peach thread's text is the main thread's, for the library and for the log layer"]};
+
+.qt.qf.util.render.test_one_item_vectors_reals_and_negative_zero_read_back_as_themselves:{[t]
+    same:{(0x0 vs x)~0x0 vs y};
+    vals:(([] a:enlist 1.5);`a`b!(enlist 1.5;2f);enlist enlist 1.5;1.0000001 2e;enlist 1.0000001e;1.0000001e;`real$0w;1.0000001 0N 2e;0 1.5);
+    back:{value .qf.util.full x} each vals;
+    .qunit.assertTrue[all vals~'back;"each reads back as the value it was, including the one-item float vectors in a list, dictionary and table"];
+    .qunit.assertTrue[same[value .qf.util.full[-0f];-0f];"negative zero keeps its sign"];
+    .qunit.assertTrue[not (.qf.util.full 1.0000001e)~.qf.util.full 1e;"two reals that differ are told apart"];
+    .qunit.assertTrue[(1%value .qf.util.full[-0f,0f])~1%-0f,0f;"and a zero among floats does not throw"]};
 
 .qt.qf.util.render.test_a_denormal_float_reads_back_as_the_same_float:{[t]
     xs:"F"$("5e-324";"1e-310";"-1e-320";"2.5e-315");

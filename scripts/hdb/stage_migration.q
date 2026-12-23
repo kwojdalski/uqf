@@ -108,6 +108,26 @@ decoded:{[root;v]
     domain set get ` sv root,domain;
     value v};
 
+/ Enumerate a rebuilt table: each column that was enumerated against a domain other than sym goes back to that
+/ domain (extended with the symbols it gained), the rest against sym as .Q.en does. A re-enumeration of everything
+/ against sym would turn a venue column into a sym one.
+/ @param root the HDB root
+/ @param t the rebuilt table, symbols decoded
+/ @param doms each column's source domain, ` for none
+/ @return the table, enumerated
+enumerated:{[root;t;doms]
+    odd:(cols t) where (not doms in ``sym) and 11h=type each value flip t;
+    plain:cols[t] except odd;
+    d:$[count plain; flip .Q.en[root;plain#t]; ()!()];
+    d,:odd!{[root;dom;v]
+        f:` sv root,dom;
+        have:get f;
+        new:(distinct v) except have,`;
+        if[count new; f set have,new; have:have,new];
+        dom set have;
+        dom!@[have?v;where null v;:;0N]}[root]'[doms (cols t)?odd;(flip t) odd];
+    flip (cols t)#d}
+
 / A cast is explicit and lossless; a changed declaration alone never
 / authorises a conversion or a truncated value.
 converted:{[want;casts;c;v]
@@ -141,6 +161,7 @@ with_attr:{[c;a;v]
 
 raw:{[dir;c] get ` sv dir,c}[source_dir] each source_for;
 source_attrs:attr each raw;
+doms:{$[type[x] within 20 76h; key x; `]} each raw;
 values:decoded[root] each raw;
 values:converted[want;cast_names]'[target_cols;values];
 values:with_attr'[target_cols;source_attrs;values];
@@ -151,7 +172,7 @@ if[mode~"check"; -1 "CHECKED|",string rows; exit 0];
 
 / Stage outside the mapped HDB and enumerate symbols against its own sym
 / file. The caller keeps the original table until an atomic directory swap.
-(hsym `$stage_dir,"/") set .Q.en[root;rebuilt];
+(hsym `$stage_dir,"/") set enumerated[root;rebuilt;doms];
 / PeachQ writes the enumerated column without its attribute: each one the
 / source held is set on the staged file itself, as KDB-X already wrote it.
 {[dir;c;a] if[(not null a) and not a~attr get ` sv dir,c; @[dir;c;a#]]}[hsym `$stage_dir]'[target_cols;source_attrs];
