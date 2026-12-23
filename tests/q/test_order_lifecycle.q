@@ -511,3 +511,16 @@
     d:first r`done;
     .qunit.assertEquals[(count r`done;d`final_status;d`order_qty;d`filled_qty;d`n_fills;d`n_replaces);(1;`filled;20f;20f;3;1);"filled at the raised 20, three fills, one replace"];
     .qunit.assertEquals[count r`violations;0;"no violation"]};
+
+/ --- hunt 1223 ----------------------------------------------------------------
+
+/ A replace refused after the order filled is no execution report, so the order ends on the first status report that is no longer pending one.
+.qt.qpipe.job.order_lifecycle.test_an_order_filled_during_a_refused_replace_ends_on_the_status_report:{[t]
+    t0:.qt.qpipe.job.order_lifecycle.t0;
+    r:.qt.qpipe.job.order_lifecycle.machine (
+        `source_time`exec_id`order_qty`price!(t0;"E0";10f;100f);
+        `source_time`exec_id`cl_ord_id`orig_cl_ord_id`exec_type`ord_status`cum_qty!(t0+1;"E2";"C2";"C1";`pending_replace;`pending_replace;0f);
+        `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+2;"E3";`trade;`pending_replace;10f;100f;10f);
+        `source_time`exec_id`exec_type`ord_status`cum_qty!(t0+3;"E4";`order_status;`filled;10f));
+    d:first r`done;
+    .qunit.assertEquals[(count r`done;d`final_status;d`filled_qty;d`done_time);(1;`filled;10f;t0+3);"ended once, filled, when the status said so"]};

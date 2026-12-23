@@ -187,6 +187,10 @@
         if[not null e`order_qty; o[`order_qty]:e`order_qty];
         if[not null e`price; o[`price]:e`price];
         if[((e`ord_status)=`filled) or .qpipe.transform.order_lifecycle.complete o; o:.qpipe.transform.order_lifecycle.ended[o;e;`filled]]];
+    / a replace refused is no report here (an OrderCancelReject is no execution report), so an order that filled while it was pending
+    / ends on the first status report that is no longer pending one, or that says filled
+    if[(x=`order_status) and ((e`ord_status)=`filled) or (.qpipe.transform.order_lifecycle.complete o) and not (e`ord_status)=`pending_replace;
+        o:.qpipe.transform.order_lifecycle.ended[o;e;`filled]];
     if[x=`canceled; o:.qpipe.transform.order_lifecycle.ended[o;e;`canceled]];
     if[x=`expired; o:.qpipe.transform.order_lifecycle.ended[o;e;`expired]];
     if[x=`rejected;
