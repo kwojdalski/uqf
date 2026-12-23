@@ -828,10 +828,11 @@
     .qunit.assertEquals[(n;.qt.qtorq.pipeline.got[;0]);(2;enlist `pos);"the plant's logs of the days since the last message are read, and only what is newer is handed on"];
     .qunit.assertEquals[(.qt.qtorq.pipeline.got[0;1])`qty;enlist 1e5;"the row at 13:00; 01:00 was received before the outage"]};
 
-.qt.qtorq.pipeline.test_a_resubscription_on_the_same_day_replays_nothing_extra_and_a_silent_plant_refuses:{[t]
+.qt.qtorq.pipeline.test_a_resubscription_on_the_same_day_replays_nothing_extra_and_a_silent_plant_is_reported:{[t]
     root:.qt.qtorq.pipeline.plant_root[];
     same:.qtorq.plant_hooks[.qt.qtorq.pipeline.ask[root;` sv root,`stp1_2026.10.08];enlist `pos];
     n:.qt.qtorq.pipeline.with_collecting_upd[(enlist `pos)!enlist 2026.10.08D02:00:00;{[h;u] .qtorq.sub_replay_missed_days[`pos;h]}[same]];
     .qunit.assertEquals[n;0;"the plant's own day is the subscription's replay, not this"];
     silent:`earlier_days`plant_day`has_log!({[t;a;b] ()};{[u] 0Nd};{[d] 0b});
-    .qunit.assertThrows[.qt.qtorq.pipeline.with_collecting_upd[(enlist `pos)!enlist 2026.10.08D02:00:00;];{[h;u] .qtorq.sub_replay_missed_days[`pos;h]}[silent];"*cannot say which day it is on*";"no gap is subscribed past"]};
+    n:.qt.qtorq.pipeline.with_collecting_upd[(enlist `pos)!enlist 2026.10.08D02:00:00;{[h;u] .qtorq.sub_replay_missed_days[`pos;h]}[silent]];
+    .qunit.assertEquals[n;0;"a plant that cannot say its day replays nothing here, and the resubscription still goes ahead"]};

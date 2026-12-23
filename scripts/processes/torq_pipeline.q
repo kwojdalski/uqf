@@ -790,8 +790,9 @@ sub_upd:{[job;h;t;x]
 / now. A resubscription replays only the plant's current day log, so a roll between the outage's start and the retry
 / otherwise lost every row logged in between, silently, and the job went on from a gap. The days are read from the
 / plant's own logs (earlier_days) and go through the root `upd`, which drops what was already received (sub_since).
-/ A plant that cannot say its day, or a log that cannot be read, throws: the resubscription then fails and is
-/ retried with backoff, never subscribed past the gap.
+/ A log that cannot be read throws: the resubscription then fails and is retried with backoff, never subscribed past the
+/ gap. A plant that cannot say its day is logged as an error and the current day replayed as before: refusing would
+/ leave the job with no subscription at all.
 / @param t the table
 / @param hooks the plant_hooks dictionary
 / @return how many messages were handed on
@@ -800,7 +801,8 @@ sub_replay_missed_days:{[t;hooks]
     since:sub_since t;
     if[null since; :0];
     today:hooks[`plant_day][];
-    if[null today; '"the plant cannot say which day it is on, so the days since ",string[since]," cannot be replayed"];
+    / not refused: a plant that cannot answer would never be resubscribed, and the job would take nothing at all
+    if[null today; .qetl.log.ch.err[`ipc;"the plant cannot say which day it is on - rows logged since the last message on an earlier day are not replayed";`table`since!(t;since)]; :0];
     if[(`date$since)>=today; :0];
     msgs:hooks[`earlier_days][enlist t;`date$since;today-1];
     {[m] (get `upd) . m} each msgs;
