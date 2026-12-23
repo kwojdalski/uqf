@@ -122,6 +122,7 @@ def envrc_values(root: Path, environ: MutableMapping[str, str] = os.environ) -> 
             env=dict(environ),
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             timeout=_DIRENV_TIMEOUT_S,
         )

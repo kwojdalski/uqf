@@ -185,13 +185,15 @@
 / The limit one run of a worker is under: -max_duration (UQF_MAX_DURATION_MS in config, in milliseconds) when given, else the declaration's.
 / @param worker the worker's name
 / @return a positive timespan, 0Nn for no limit
-/ @throws error when the config value is not a positive timespan
+/ @throws error when the config value is not a positive timespan, or so large that now plus it overflows
 / @eg .qetl.job.bounded.deadline.limit `demo_deals_backfill  ->  0Nn
 .qetl.job.bounded.deadline.limit:{[worker]
     v:.qetl.cfg.raw `max_duration_ms;
     if[0=count v; :(.qetl.job.bounded.def worker)`max_duration];
     ms:$[all v in .Q.n; "J"$v; 0N];
     if[(null ms) or ms<=0; '"max_duration_ms (UQF_MAX_DURATION_MS) must be a positive whole number of milliseconds, got ",v];
+    / now+limit must still fit a timestamp: a larger one wraps to 1759 and the deadline is past at once
+    if[ms>(0Wj-`long$.z.p) div 1000000; '"max_duration_ms (UQF_MAX_DURATION_MS) is too large: the deadline would overflow a timestamp, got ",v];
     `timespan$1000000*ms}
 
 / Apply -max_duration, when given, as this run's limit: the max_duration config override .qetl.job.bounded.deadline.limit

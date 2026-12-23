@@ -557,7 +557,7 @@
 / How far back a definition's rules read the books: the longest window, staleness and throttle interval, and the offset of the
 / rule's variant and its fallback's (a variant prices an instant from the books before it moved earlier by its offset), of any rule.
 / @param name a defined reference price
-/ @return a timespan
+/ @return a timespan; 0Wn when any rule's staleness is unlimited
 / @eg .qetl.refprice.reach .qetl.refprice.demo[]  ->  0D00:00:10
 .qetl.refprice.reach:{[name]
     d:.qetl.refprice.def name;
@@ -565,7 +565,9 @@
     / a rule's variant and its fallback's, each looked up by rule_id: the two dictionaries share their keys, so they are not joined
     of_rule:{[d;rid] raze {[m;rid] $[rid in key m; enlist m rid; `symbol$()]}[;rid] each d`variants`fallbacks};
     off:{[d;of_rule;rid] max 0D,{[v] (.qetl.reference.def v)`offset} each of_rule[d;rid]}[d;of_rule] each rs`rule_id;
-    max (rs`window)+(rs`stale)+(rs`throttle)+off}
+    / a stale of 0Wn reads back without limit, and the sum would wrap
+    parts:(rs`window;rs`stale;rs`throttle;off);
+    $[0Wn in raze parts; 0Wn; max sum parts]}
 
 / The state of a live definition: an empty buffer, and the instant through which each rule's output is final.
 / @param name a defined reference price
@@ -586,7 +588,8 @@
 .qetl.refprice.live.add:{[st;books]
     b:st`buffer;
     if[count miss:(cols b) except cols books; '"refprice: the books lack ",(", " sv string miss)," the buffer holds"];
-    oldest:(min st`done)-.qetl.refprice.reach st`name;
+    reach:.qetl.refprice.reach st`name;
+    oldest:$[0Wn=reach; -0Wp; (min st`done)-reach];
     merged:b,(cols b)#books;
     st[`buffer]:.qetl.mapped.arrange[.qetl.mapped.market_order[];select from merged where source_time>=oldest];
     st}

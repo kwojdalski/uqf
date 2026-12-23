@@ -57,7 +57,12 @@ def _hostname_text(flag: str) -> str:
     BSD hostname (macOS) knows none of these flags and prints nothing."""
     try:
         result = subprocess.run(
-            ["hostname", flag], capture_output=True, text=True, check=False, timeout=5
+            ["hostname", flag],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+            timeout=5,
         )
     except OSError, subprocess.SubprocessError:
         return ""
@@ -149,6 +154,7 @@ def _command_lines(timeout: float | None) -> list[tuple[int, str]]:
             ["ps", "-eww", "-o", "pid=,etime=,args="],
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             timeout=timeout,
         )
@@ -172,6 +178,7 @@ def _lsof_listening(selector: list[str], timeout: float | None) -> dict[int, lis
             ["lsof", "-nP", "-a", *selector, "-sTCP:LISTEN", "-Fpn"],
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             timeout=timeout,
         )

@@ -440,6 +440,17 @@
     d:.qetl.refprice.live.step[c`state;f+0D00:00:35];
     .qunit.assertEquals[count d`rows;0;"a step to an instant already reached produces nothing"]};
 
+/ A stale of 0Wn (a rule with no staleness limit) is a reach without limit: the sum wrapped to a negative span and the live
+/ buffer was trimmed of the very books the backfill reader still prices from.
+.qt.qetl.refprice.test_an_unlimited_staleness_is_an_unlimited_reach_and_the_live_buffer_keeps_its_books:{[t]
+    s:2026.09.17D10:00:00;
+    .qetl.refprice.define[`unl;`sym`rules!(`BTC;.qt.qetl.refprice.rule[`method`window`stale!(`twap_mid;0D00:00:20;0Wn)])];
+    .qunit.assertEquals[.qetl.refprice.reach `unl;0Wn;"no staleness limit: no limit to the reach"];
+    b:.qt.qetl.refprice.books enlist (`x;s-0D01;100f;102f);
+    cols_:.qetl.refprice.columns `unl;
+    st:.qetl.refprice.live.add[.qetl.refprice.live.start[`unl;s;.qetl.mapped.arrange[.qt.qetl.refprice.order;0#cols_#b]];cols_#b];
+    .qunit.assertEquals[count st`buffer;1;"a book a day old is still held"]};
+
 / ---------------------------------------------------------------- #3146
 
 / REF-7: a variant with an offset prices an instant from the books before it moved earlier, so the live buffer must keep them: the

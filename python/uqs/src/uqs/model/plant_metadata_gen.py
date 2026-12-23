@@ -65,6 +65,7 @@ def export(root: Path, vendored: Path | None = None) -> dict:
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=120,
             check=False,
         )

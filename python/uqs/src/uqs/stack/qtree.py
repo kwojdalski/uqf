@@ -179,7 +179,7 @@ def _carried(root: Path) -> list[Path] | None:
         done = subprocess.run(
             ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others",
              "--exclude-standard", "--", *COPIED],
-            env=env, capture_output=True, text=True, timeout=60, check=False,
+            env=env, capture_output=True, text=True, errors="replace", timeout=60, check=False,
         )  # fmt: skip
     except OSError, subprocess.TimeoutExpired:
         return None
@@ -264,6 +264,7 @@ def probe(tree: Path, qcmd: str, env: Mapping[str, str], timeout: float = PROBE_
             env=dict(env),
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=timeout,
             check=False,
         )

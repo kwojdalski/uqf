@@ -168,6 +168,7 @@ class Remote:
                 input=script,
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=self.client_wait(timeout),
                 check=False,
             )
@@ -192,7 +193,9 @@ class Remote:
     def put(self, local: Path, remote_path: str, timeout: int, stage: str) -> None:
         argv = ["scp", "-q", *self.options, str(local), f"{self.host}:{remote_path}"]
         try:
-            r = self.runner(argv, capture_output=True, text=True, timeout=timeout, check=False)
+            r = self.runner(
+                argv, capture_output=True, text=True, errors="replace", timeout=timeout, check=False
+            )
         except subprocess.TimeoutExpired:
             raise DeployError(stage, f"scp did not finish within {timeout}s") from None
         except OSError as exc:

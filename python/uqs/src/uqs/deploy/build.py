@@ -116,7 +116,14 @@ def tree_python(root: Path, tree: Path, runner: Runner, stage: str):
 
     def step(what: str, *argv: str) -> str:
         try:
-            r = runner([*python, *argv], cwd=tree, env=env, capture_output=True, text=True)
+            r = runner(
+                [*python, *argv],
+                cwd=tree,
+                env=env,
+                capture_output=True,
+                text=True,
+                errors="replace",
+            )
         except OSError as exc:
             raise ReleaseError(stage, f"{what}: could not run uv: {exc}") from None
         if r.returncode:

@@ -194,6 +194,7 @@ def _cargo_build(root: Path, env: dict[str, str], binary: str) -> None:
             env=env,
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
         )
     except OSError as exc:

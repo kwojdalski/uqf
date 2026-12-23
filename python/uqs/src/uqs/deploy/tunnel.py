@@ -131,6 +131,7 @@ def _list(r: control.Remote, args: list[str], runner: Runner) -> subprocess.Comp
         control.ssh_argv(r, args, tty=False),
         capture_output=True,
         text=True,
+        errors="replace",
         check=False,
         stdin=subprocess.DEVNULL,
         timeout=r.connect_timeout + LIST_TIMEOUT,
@@ -283,6 +284,7 @@ def forwarded(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             text=True,
+            errors="replace",
             start_new_session=True,
         )
     except OSError as exc:

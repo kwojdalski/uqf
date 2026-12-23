@@ -1759,6 +1759,7 @@ src/etl/sources/duckdb_deals.q	.qpipe.source.duckdb_deals.query	test_ipc_self_co
 src/etl/sources/duckdb_deals.q	.qpipe.source.duckdb_deals.sql_for	test_duckdb_deals_backfill.q
 src/etl/sources/eq_fills.q	.qpipe.source.eq_fills.fixture	test_docstring_examples.q,test_eq_fills_backfill.q,test_every_worker_runs.q,test_source_fills.q
 src/etl/sources/eq_fills.q	.qpipe.source.eq_fills.query	test_eq_fills_backfill.q
+src/etl/sources/hdb_crypto_book.q	.qpipe.source.hdb_crypto_book.complete_through	test_docstring_examples.q,test_hdb_vol_complete_through.q
 src/etl/sources/hdb_crypto_book.q	.qpipe.source.hdb_crypto_book.fixture	test_docstring_examples.q,test_every_worker_runs.q,test_half_open_windows.q
 src/etl/sources/hdb_crypto_book.q	.qpipe.source.hdb_crypto_book.query	test_half_open_windows.q
 src/etl/sources/hdb_crypto_markouts.q	.qpipe.source.hdb_crypto_markouts.complete_through	test_docstring_examples.q,test_hdb_crypto_markout_backfill.q
@@ -1786,6 +1787,7 @@ src/etl/sources/hdb_exec_benchmark_history.q	.qpipe.source.hdb_exec_benchmark_hi
 src/etl/sources/hdb_exec_benchmark_history.q	.qpipe.source.hdb_exec_benchmark_history.fixture	test_hdb_exec_benchmark_fit_backfill.q
 src/etl/sources/hdb_exec_benchmark_history.q	.qpipe.source.hdb_exec_benchmark_history.query	test_hdb_exec_benchmark_fit_backfill.q
 src/etl/sources/hdb_exec_benchmark_history.q	.qpipe.source.hdb_exec_benchmark_history.ready	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_exec_benchmark_fit_backfill.q
+src/etl/sources/hdb_executions.q	.qpipe.source.hdb_executions.complete_through	test_docstring_examples.q,test_hdb_vol_complete_through.q
 src/etl/sources/hdb_executions.q	.qpipe.source.hdb_executions.fixture	test_docstring_examples.q,test_every_worker_runs.q,test_half_open_windows.q
 src/etl/sources/hdb_executions.q	.qpipe.source.hdb_executions.query	test_half_open_windows.q
 src/etl/sources/hdb_flow_segment.q	.qpipe.source.hdb_flow_segment.complete_through	test_docstring_examples.q,test_hdb_flow_segment_backfill.q
@@ -1809,6 +1811,7 @@ src/etl/sources/hdb_fx_markouts.q	.qpipe.source.hdb_fx_markouts.read_from	test_b
 src/etl/sources/hdb_fx_markouts.q	.qpipe.source.hdb_fx_markouts.ready	test_bounded_batch_read.q,test_bounded_batching.q,test_docstring_examples.q,test_every_worker_runs.q,test_fx_markout_characterization.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_verify_report.q
 src/etl/sources/hdb_fx_markouts.q	.qpipe.source.hdb_fx_markouts.reference_symbols	test_bounded_batch_read.q,test_docstring_examples.q,test_hdb_fx_markouts_backfill.q
 src/etl/sources/hdb_fx_markouts.q	.qpipe.source.hdb_fx_markouts.window	test_bounded_batch_read.q
+src/etl/sources/hdb_market_data.q	.qpipe.source.hdb_market_data.complete_through	test_docstring_examples.q,test_hdb_vol_complete_through.q
 src/etl/sources/hdb_market_data.q	.qpipe.source.hdb_market_data.fixture	test_book_liquidity_1m.q,test_docstring_examples.q,test_every_worker_runs.q,test_half_open_windows.q
 src/etl/sources/hdb_market_data.q	.qpipe.source.hdb_market_data.query	test_half_open_windows.q
 src/etl/sources/hdb_orders.q	.qpipe.source.hdb_orders.fixture	test_docstring_examples.q,test_every_worker_runs.q

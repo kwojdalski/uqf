@@ -89,6 +89,7 @@ def evaluate(
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=120,
             check=False,
         )

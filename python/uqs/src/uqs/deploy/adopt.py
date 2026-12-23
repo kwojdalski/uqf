@@ -119,8 +119,9 @@ def _ssh(r: Remote, inner: str, runner: Runner) -> subprocess.CompletedProcess:
     opts = ["-o", "BatchMode=yes", "-o", f"ConnectTimeout={r.connect_timeout}"]
     try:
         done = runner(
-            ["ssh", *opts, r.host, _shell(r, inner)], capture_output=True, text=True, check=False
-        )
+            ["ssh", *opts, r.host, _shell(r, inner)],
+            capture_output=True, text=True, errors="replace", check=False,
+        )  # fmt: skip
     except OSError as exc:
         raise UqsError(f"could not run ssh: {exc}") from None
     refuse_unreached(r, done.returncode)
