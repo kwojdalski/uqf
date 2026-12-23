@@ -198,7 +198,8 @@ def remote_command(r: Remote, args: Sequence[str]) -> str:
     Every value is quoted. The server's uqs is told it was reached through
     `--target` (remedy.VIA_TARGET_ENV), so each remedy it prints names it -
     copied at the workstation, a bare one acts on the local stack (#3345)."""
-    via = f"export {remedy.VIA_TARGET_ENV}={shlex.quote(r.name)}; "
+    # `&&`, not `;`: a deploy.env that refuses (its secrets, an ODBC setup) must stop the command
+    via = f"export {remedy.VIA_TARGET_ENV}={shlex.quote(r.name)} && "
     run_uqs = f"{via}{uqs_command(r.launch_mode, r.launch_python)} " + " ".join(
         shlex.quote(a) for a in args
     )
@@ -234,8 +235,8 @@ def shell_command(r: Remote) -> str:
         path, hint = 'PATH="$PWD/.venv/bin:$PATH"', ""
     return _in_release(
         r,
-        f"export UQS_TARGET={shlex.quote(r.name)} {path}; "
-        f'echo "uqs: {r.name} - $(basename "$(pwd -P)") in $PWD (exit to leave{hint})"; '
+        f"export UQS_TARGET={shlex.quote(r.name)} {path} && "
+        f'echo "uqs: {r.name} - $(basename "$(pwd -P)") in $PWD (exit to leave{hint})" && '
         'exec "${SHELL:-bash}" -i',
     )
 

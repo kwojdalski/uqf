@@ -150,14 +150,24 @@ def _last_line(text: str) -> str:
     return lines[-1] if lines else ""
 
 
+def _readable_text(path: Path) -> str:
+    """`path`'s text, a line that is not UTF-8 (a Latin-1 password) skipped and logged: a stray
+    line must not stop the fleet being inspected (parse_dotenv)."""
+    lines = []
+    for number, raw in enumerate(path.read_bytes().split(b"\n"), 1):
+        try:
+            lines.append(raw.decode("utf-8-sig" if number == 1 else "utf-8"))
+        except UnicodeDecodeError:
+            log.warning("{}:{}: not UTF-8 - line skipped", path, number)
+    return "\n".join(lines)
+
+
 def load_env_files(root: Path, environ: MutableMapping[str, str] = os.environ) -> Loaded:
     """Put `.env` and `.envrc` from *root* into *environ*, under the precedence
     in this module's docstring. Returns what was set and what was shadowed."""
     loaded = Loaded()
     dotenv_path = root / ".env"
-    dotenv = (
-        parse_dotenv(dotenv_path.read_text(encoding="utf-8-sig")) if dotenv_path.is_file() else {}
-    )
+    dotenv = parse_dotenv(_readable_text(dotenv_path)) if dotenv_path.is_file() else {}
     envrc = envrc_values(root, environ)
     for name, value in {**dotenv, **envrc}.items():
         if name in environ:

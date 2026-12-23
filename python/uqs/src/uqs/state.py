@@ -166,7 +166,7 @@ def hold_open(marker: Path) -> int:
 def is_held(marker: Path) -> bool:
     """Whether any process holds `marker` through `hold_open`."""
     try:
-        fd = os.open(marker, os.O_RDWR)
+        fd = os.open(marker, os.O_RDONLY)  # flock needs no write access
     except OSError:
         return False
     try:
@@ -225,6 +225,12 @@ def write_atomic(
     return target
 
 
+def _torn(target: Path) -> bytes:
+    """`target`'s bytes when its last line has no newline, else b""."""
+    data = target.read_bytes() if target.exists() else b""
+    return data if data and not data.endswith(b"\n") else b""
+
+
 def append_lines(path: Path | str, lines: list[str]) -> Path:
     """Append JSON `lines` (one record each, no newline) to the real file `path` names
     and fsync them; the real file. A last line an earlier append left torn (no newline:
@@ -232,15 +238,16 @@ def append_lines(path: Path | str, lines: list[str]) -> Path:
     a new record never joins it and goes unread with it."""
     target = real(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    data = target.read_bytes() if target.exists() else b""
-    if data and not data.endswith(b"\n"):
-        head, tail = data[: data.rfind(b"\n") + 1], data[data.rfind(b"\n") + 1 :]
-        try:
-            json.loads(tail)
-            head = data + b"\n"
-        except ValueError:
-            pass
-        write_atomic(target, head)
+    if _torn(target):
+        with locked(target, reentrant=True):  # a read-modify-write: two repairers lost a record
+            if data := _torn(target):
+                head, tail = data[: data.rfind(b"\n") + 1], data[data.rfind(b"\n") + 1 :]
+                try:
+                    json.loads(tail)
+                    head = data + b"\n"
+                except ValueError:
+                    pass
+                write_atomic(target, head)
     with open(target, "a", encoding="utf-8") as handle:
         handle.write("".join(line + "\n" for line in lines))
         handle.flush()

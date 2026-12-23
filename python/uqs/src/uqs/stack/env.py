@@ -19,7 +19,14 @@ from __future__ import annotations
 
 import os
 
-from uqs.interpreter import PEACHQ, Q_INTERPRETER_ENV, peachq_binary, q_command
+from uqs.interpreter import (
+    PEACHQ,
+    Q_INTERPRETER_ENV,
+    InterpreterStatus,
+    interpreter_status,
+    peachq_binary,
+    q_command,
+)
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.runtimes import RUNTIME_ENV
@@ -117,3 +124,12 @@ def interpreter_env(paths: UqsPaths) -> dict[str, str]:
 def with_interpreter(paths: UqsPaths) -> dict[str, str]:
     """This process's environment with the runtime's interpreter applied."""
     return {**os.environ, **interpreter_env(paths)}
+
+
+def interpreter_report(paths: UqsPaths) -> InterpreterStatus:
+    """`interpreter_status` of the runtime's interpreter, for the commands that only read
+    (`config env`, `status`): a PeachQ it cannot get is reported as a problem, never refused."""
+    try:
+        return interpreter_status(with_interpreter(paths))
+    except UqsError as exc:
+        return InterpreterStatus(None, None, str(exc))

@@ -252,7 +252,7 @@ def _fully_run(row: dict, range_from: datetime, range_to: datetime) -> bool:
     as many windows planned and completed as the range holds at the run's width."""
     try:
         planned, done = int(row["windows_planned"]), int(row["windows_completed"])
-        width = _timespan(str(row["width"]))
+        width = timespan(str(row["width"]))
     except KeyError, TypeError, ValueError:
         return False
     span = range_to - range_from
@@ -265,10 +265,11 @@ def _fully_run(row: dict, range_from: datetime, range_to: datetime) -> bool:
     )
 
 
-def _timespan(text: str) -> timedelta:
-    """A q timespan as the ledger's JSON spells it: `1D00:00:00.000000000`."""
+def timespan(text: str) -> timedelta:
+    """A q timespan as the ledger's JSON spells it, `1D00:00:00.000000000`, or in the short
+    forms a flag takes: `0D01`, `0D00:15`. ValueError for any other text."""
     days, _, clock = text.partition("D")
-    hours, minutes, seconds = clock.split(":")
+    hours, minutes, seconds = [*clock.split(":"), "0", "0"][:3]
     whole, _, fraction = seconds.partition(".")
     return timedelta(
         days=int(days), hours=int(hours), minutes=int(minutes), seconds=int(whole),

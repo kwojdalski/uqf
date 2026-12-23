@@ -24,6 +24,13 @@ def read_file(path: Path) -> dict[str, dict[str, str]]:
     """*path*'s procname,field,value rows by process. A hand edit's byte-order
     mark is read past; a row without three cells is refused by file and line
     (#3244) - it crashed every command with a bare KeyError or None."""
+    try:
+        return _read_rows(path)
+    except UnicodeDecodeError as exc:  # a hand edit's Latin-1 byte
+        raise UqsError(f"{path}: not UTF-8 ({exc.reason} at byte {exc.start})") from None
+
+
+def _read_rows(path: Path) -> dict[str, dict[str, str]]:
     if not path.is_file():
         return {}
     overrides: dict[str, dict[str, str]] = {}

@@ -209,14 +209,17 @@ def examine(
                 )
             )
     hdb = str(dest.hdb_dir)
-    if not HOST.is_local(att.stack.host):
+    # the stack's host, else the machine its wdbs - which write the HDB - are listed on
+    wdb_hosts = {HOST.elsewhere(p.endpoint.host, att.stack.host) for p in obs.hdb_wdbs()} - {""}
+    away = att.stack.host if not HOST.is_local(att.stack.host) else min(wdb_hosts, default="")
+    if away:
         blockers.append(
             blocker(
                 "remote-host",
                 hdb,
-                f"the stack runs on {att.stack.host}, not this machine: {dest.hdb_dir} here is "
+                f"the stack runs on {away}, not this machine: {dest.hdb_dir} here is "
                 "not necessarily the directory its writers use",
-                host=att.stack.host,
+                host=away,
             )
         )
     kind = filesystem_of(dest.hdb_dir)

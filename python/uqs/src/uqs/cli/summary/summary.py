@@ -47,7 +47,6 @@ from uqs.cli.summary.summary_notes import (
     unheard_notes,
 )
 from uqs.cli.summary.summary_table import exported, gather, record, render
-from uqs.interpreter import interpreter_status
 from uqs.model import dependencies, profiles
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import deployment, listing, probe, startup
@@ -271,7 +270,7 @@ def summary(
 
     # Which q runs the fleet and the connection budget that follows (#518):
     # a 20-process fleet is fine on PeachQ and wedged past the cap on KDB-X.
-    status = interpreter_status(stack_env.with_interpreter(paths))
+    status = stack_env.interpreter_report(paths)
     if as_json:
         # first: a failed export is the only document
         _export([exported(r, chosen) for r in rows], export)

@@ -405,3 +405,15 @@ def test_one_source_in_two_bundles_is_refused_before_any_write(repo: Path, tmp_p
     with pytest.raises(BundleError, match="source shared is defined by both"):
         runtime_bundles.prepare("uqf", runtime_bundles.resolve("uqf", repo), repo)
     assert not (repo / LEDGER).exists()
+
+
+def test_a_ledger_entry_without_runtimes_leaves_the_runtime_that_no_longer_declares_it(
+    repo: Path,
+) -> None:
+    """Written before #852, it is in every runtime: a prepare names the others (hunt 1223)."""
+    (repo / bundles.LEDGER).parent.mkdir(parents=True, exist_ok=True)
+    legacy = {"oldb": {"jobs": [{"procname": "oldb1"}], "tables": ["t"]}}
+    (repo / bundles.LEDGER).write_text(json.dumps(legacy))
+    runtime_bundles.prepare("uqf", [], repo)
+    runtimes = bundles.read_ledger(repo)["oldb"]["runtimes"]
+    assert runtimes and "uqf" not in runtimes

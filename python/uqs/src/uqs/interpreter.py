@@ -184,8 +184,8 @@ def q_interpreter(env: Mapping[str, str] | None = None) -> Path | None:
     """The q interpreter ``q_command`` names, resolved - or None.
 
     A bare name resolves on the PATH of ``env`` (the process's own when env
-    is None); a path must be an executable file. None is the caller's to
-    handle: a test skips, a script refuses, the stack reports.
+    is None); a path (~ expanded, as torq.sh does) must be an executable file. None is
+    the caller's to handle: a test skips, a script refuses, the stack reports.
 
     A `$QCMD` carrying arguments (`q -s 4`, `taskset -c 0 q`) is refused, by
     name: torq.sh word-splits it, but every q uqs starts runs it as one
@@ -193,7 +193,7 @@ def q_interpreter(env: Mapping[str, str] | None = None) -> Path | None:
     """
     source = os.environ if env is None else env
     command = q_command(source)
-    found = shutil.which(command, path=source.get("PATH"))
+    found = shutil.which(os.path.expanduser(command), path=source.get("PATH"))
     if found is None and len(command.split()) > 1 and not Path(command).exists():
         raise UqsError(
             f"{Q_INTERPRETER_ENV}={command!r} names a command with arguments; uqs runs "

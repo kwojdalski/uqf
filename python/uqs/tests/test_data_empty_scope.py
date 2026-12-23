@@ -23,10 +23,10 @@ def test_a_table_that_names_nothing_is_refused(value):
     "argv",
     [["data", "check"], ["data", "sym", "compact"], ["data", "sym", "check"], ["data", "locks"]],
 )
-def test_an_empty_attachment_is_refused_not_read_as_this_runtime(argv, log_text):
+def test_an_empty_attachment_is_refused_not_read_as_this_runtime(argv):
     result = CliRunner().invoke(app, [*argv, "--attachment", ""])
     assert result.exit_code == 2, result.output
-    assert "'' is not an attachment name" in log_text()
+    assert "'' is not an attachment name" in result.output
 
 
 def test_an_empty_template_is_refused_not_read_as_the_latest(log_text):

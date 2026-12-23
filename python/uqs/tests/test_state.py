@@ -185,3 +185,39 @@ def test_an_append_never_joins_a_torn_last_line(tmp_path):
         f.write('{"n": 4}')
     state.append_lines(log, ['{"n": 5}'])
     assert log.read_text().splitlines()[-2:] == ['{"n": 4}', '{"n": 5}']
+
+
+def test_two_appenders_repairing_one_torn_tail_both_keep_their_record(tmp_path, monkeypatch):
+    """The repair is a read-modify-write: unlocked, each replaced the file with its own copy."""
+    import threading
+    import time
+
+    log = tmp_path / "x.jsonl"
+    log.write_text('{"n": 0}\n{"n": 1')
+    real_write = state.write_atomic
+
+    def slow(*args, **kwargs):  # the first repairer is still writing when the second has read
+        time.sleep(0.3)
+        return real_write(*args, **kwargs)
+
+    monkeypatch.setattr(state, "write_atomic", slow)
+    threads = [
+        threading.Thread(target=state.append_lines, args=(log, [f'{{"who": "{w}"}}'])) for w in "AB"
+    ]
+    for t in threads:
+        t.start()
+        time.sleep(0.05)
+    for t in threads:
+        t.join()
+    text = log.read_text()
+    assert '"A"' in text and '"B"' in text
+
+
+def test_a_marker_this_user_cannot_write_still_reads_as_held(tmp_path):
+    marker = tmp_path / "m"
+    fd = state.hold_open(marker)
+    try:
+        marker.chmod(0o444)
+        assert state.is_held(marker)
+    finally:
+        os.close(fd)

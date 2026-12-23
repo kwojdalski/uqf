@@ -492,3 +492,13 @@ def test_the_headline_of_a_qcmd_with_arguments_names_the_problem(tmp_path):
     """#3402: the headline said "no q found" where the problem was QCMD's arguments."""
     status = interpreter_status({"PATH": str(tmp_path), "QCMD": "q -s 4"})
     assert "names a command with arguments" in listing.interpreter_line(status)
+
+
+def test_a_qcmd_with_a_leading_tilde_resolves_as_torq_sh_expands_it(tmp_path, monkeypatch):
+    """torq.sh `eval`s the start line, so `QCMD=~/bin/q` of a .env file is home's q."""
+    q = tmp_path / "bin" / "q"
+    q.parent.mkdir()
+    q.write_text("#!/bin/sh\n")
+    q.chmod(0o755)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert interpreter.q_interpreter({"QCMD": "~/bin/q", "PATH": ""}) == q

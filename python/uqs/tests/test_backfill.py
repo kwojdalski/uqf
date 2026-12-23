@@ -1090,3 +1090,19 @@ def test_a_wait_for_a_run_is_not_satisfied_by_a_rehearsals_file(tmp_path, monkey
         sleep=stop, now=lambda: _LAUNCH, is_up=lambda: True, mode="dry-run",
     )  # fmt: skip
     assert got == ("completed", 0, "")
+
+
+def test_a_max_duration_equal_to_the_exported_milliseconds_is_accepted(monkeypatch):
+    """UQF_MAX_DURATION_MS holds milliseconds; q compares them with the flag's (hunt 1223)."""
+    monkeypatch.setenv("UQF_MAX_DURATION_MS", "60000")
+    flags = backfill.backfill_flags("w", "v1", FROM, TO, max_duration="0D00:01:00")
+    assert flags[-2:] == ["-max_duration", "0D00:01:00"]
+    with pytest.raises(UqsError, match="--max-duration 0D00:02:00 would be ignored"):
+        backfill.backfill_flags("w", "v1", FROM, TO, max_duration="0D00:02:00")
+
+
+@pytest.mark.parametrize(("columns", "settings"), [("csv_ref", ""), ("", "fmt=csv")])
+def test_a_column_or_setting_torq_sh_would_read_as_its_own_flag_is_refused(columns, settings):
+    name = "--fill-columns" if columns else "--set"
+    with pytest.raises(UqsError, match=rf"{name} '.*' contains 'csv' or 'extras'"):
+        backfill._refuse_torq_sh_words("w", "v1", "", columns, settings)

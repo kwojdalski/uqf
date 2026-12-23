@@ -185,8 +185,10 @@ def _prepare(runtime: str, members: list[Member], root: Path) -> dict[str, dict]
     ledger = bundles.read_ledger(root)
     changed = False
     for name, entry in ledger.items():
-        if name not in entries and runtime in entry.get("runtimes", []):
-            entry["runtimes"] = [r for r in entry["runtimes"] if r != runtime]
+        # an entry with no `runtimes` (written before #852) is in every runtime: name them
+        listed = entry.get("runtimes", list(RUNTIMES))
+        if name not in entries and runtime in listed:
+            entry["runtimes"] = [r for r in listed if r != runtime]
             changed = True
     if changed:
         state.write_atomic(
