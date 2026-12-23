@@ -214,7 +214,8 @@
     if[()~key f; '"local: column ",string[c]," is enumerated against `",string[key v],", but ",(1_string f)," does not exist"];
     vals:.qetl.source.local_domain f;
     p:"j"$vals?syms;
-    p where p<count vals}
+    / a row holding the null symbol stores the enum null, 0N - or, where the file holds ` as an entry (PeachQ's), that index
+    (p where p<count vals),$[any null syms; 0N; ()]}
 
 / What a read asks for, as a dictionary with every key: table, columns (every one when empty), time (the
 / window column, ` for whole partitions), syms and sym_column (` and empty for every row), finished,

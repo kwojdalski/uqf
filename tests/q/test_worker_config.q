@@ -101,6 +101,11 @@
     .qetl.cfg.set_layers[()!();()!();`a`b`c`d!("true";"1";"YES";"off")];
     .qunit.assertEquals[.qetl.cfg.get_flag each `a`b`c`d;1110b;"true/1/yes are on, off is off, case-insensitively"]};
 
+.qt.qetl.cfg.test_a_flag_is_trimmed_like_a_long:{[t]
+    .qetl.cfg.set_layers[()!();()!();`a`b!("true ";" 3")];
+    .qunit.assertEquals[(.qetl.cfg.get_flag `a;.qetl.cfg.get_long[`b;0j]);(1b;3j);"surrounding blanks are not a spelling"];
+    .qunit.assertEquals[count .qetl.cfg.errors;0;"and not an error"]};
+
 / Absent means false, so a flag is opt-in. This matters most for dry_run:
 / defaulting it to true would make a misconfigured worker silently do
 / nothing while reporting success.
