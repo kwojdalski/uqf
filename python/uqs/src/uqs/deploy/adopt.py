@@ -45,18 +45,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from uqs.deploy import launch
-from uqs.deploy.control import Remote, Runner, refuse_unreached
+from uqs.deploy.adopt_survey import DEPLOY_ENV, IMPORT, SETENV, survey_script
+from uqs.deploy.control import Remote, Runner, refuse_unreached, utf8_lines
 from uqs.deploy.lock import record
 from uqs.deploy.lock_scripts import RELEASE
 from uqs.deploy.remote import diagnostic
 from uqs.paths import UqsError
 
-#: Where a uqf checkout's own environment file is, as `uqs` writes it.
-SETENV = "output/uqs/setenv.sh"
-DEPLOY_ENV = "deploy.env"
-VENV_PYTHON = ".venv/bin/python"
-#: What a Python must import to run the release's uqs.
-IMPORT = "import uqs.cli"
 #: A shell assignment in an environment file: `NAME=...` or `export NAME=...`.
 ASSIGNMENT = re.compile(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)")
 
@@ -70,6 +65,7 @@ class Probe:
     path: str | None  # resolved on the server; None when there is none
     ok: bool
     said: str
+    real: str | None = None  # path with its directory resolved, the file itself never followed
 
 
 @dataclass
@@ -78,7 +74,8 @@ class Survey:
 
     dest: str
     current: str | None  # what <dest>/current links to, when it is a link
-    release_dir: str  # the release: current's target, or what would become it
+    release_dir: str  # the release, resolved: current's target, or what would become it
+    dest_real: str  # dest, resolved: the release is dest's own contents when they are equal
     exists: bool
     is_uqf: bool  # holds python/uqs/src/uqs
     pushed: bool  # .venv/bin/uqs and deploy.env: launches as a push installs it
@@ -90,14 +87,27 @@ class Survey:
     requested: str | None = None
     #: the names the environment file sets to a path inside the tree adopt would move
     env_moved: list[str] = field(default_factory=list)
+    env_real: str | None = None  # env_file by its resolved directory
+    given: str = ""  # --release-dir as the operator spelled it (dest when none)
+    given_link: bool = False  # ... and it is itself a symbolic link
+    releases_real: str = ""  # <dest>/releases, resolved
+
+    @property
+    def entry(self) -> str | None:
+        """The path under <dest>/releases the release is reached by - as given, or
+        resolved, since `releases/` or the entry may be a link (a bigger disk); None when
+        it is not one."""
+        homes = {f"{self.dest}/releases", f"{self.dest_real}/releases", self.releases_real} - {""}
+        for path in (self.given.rstrip("/"), self.release_dir.rstrip("/")):
+            if self.current is None and path.rpartition("/")[0] in homes:
+                return path
+        return None
 
     @property
     def in_place(self) -> bool:
         """Already at <dest>/releases/<name>: only current is to be linked,
         never the directory moved (#2581)."""
-        return self.current is None and self.release_dir.rstrip("/").rpartition("/")[0] == (
-            f"{self.dest}/releases"
-        )
+        return self.entry is not None
 
     @property
     def mode(self) -> str:
@@ -119,56 +129,13 @@ def _ssh(r: Remote, inner: str, runner: Runner) -> subprocess.CompletedProcess:
     opts = ["-o", "BatchMode=yes", "-o", f"ConnectTimeout={r.connect_timeout}"]
     try:
         done = runner(
-            ["ssh", *opts, r.host, _shell(r, inner)], capture_output=True, text=True, check=False
-        )
+            ["ssh", *opts, r.host, _shell(r, inner)],
+            capture_output=True, text=True, errors="surrogateescape", check=False,
+        )  # fmt: skip
     except OSError as exc:
         raise UqsError(f"could not run ssh: {exc}") from None
     refuse_unreached(r, done.returncode)
     return done
-
-
-def survey_script(dest: str, release: str, python: str | None, env_file: str | None) -> str:
-    """The read-only shell text that reports, one key=value per line, what
-    adopting `release` under `dest` would find."""
-    q = shlex.quote
-    return f"""
-dest={q(dest.rstrip("/"))}; rel={q(release.rstrip("/") or "/")}
-py_flag={q(python or "")}; env_flag={q(env_file or "")}
-if [ -L "$dest/current" ]; then
-  echo "current=$(readlink "$dest/current")"
-  R=$(cd "$dest/current" 2>/dev/null && pwd -P) || R="$dest/current"
-else
-  echo "current="; R=$rel
-fi
-echo "release_dir=$R"
-echo "requested=$(cd "$rel" 2>/dev/null && pwd -P || printf %s "$rel")"
-[ -d "$R" ] && echo exists=1 || echo exists=0
-[ -f "$R/{launch.SOURCE_DIR}/uqs/__main__.py" ] && echo is_uqf=1 || echo is_uqf=0
-[ -x "$R/.venv/bin/uqs" ] && [ -r "$R/{DEPLOY_ENV}" ] && echo pushed=1 || echo pushed=0
-env=
-if [ -n "$env_flag" ]; then
-  [ -r "$env_flag" ] && env=$env_flag; echo "env_source=--launch-env-file"
-elif [ -r "$R/{DEPLOY_ENV}" ]; then env="$R/{DEPLOY_ENV}"; echo "env_source={DEPLOY_ENV}"
-elif [ -r "$R/{SETENV}" ]; then env="$R/{SETENV}"; echo "env_source={SETENV}"
-else echo env_source=
-fi
-echo "env_file=$env"
-[ -n "$env" ] && grep -F -e "$R" -e "$rel" "$env" 2>/dev/null | head -n 100 | sed 's/^/env_line=/'
-probe() {{
-  ( cd "$R" 2>/dev/null || exit 0
-    if [ -n "$env" ]; then set -a; . "$env" >/dev/null 2>&1 </dev/null; set +a; fi
-    p=$2
-    case $p in /*) ;; *) p=$(command -v "$p" 2>/dev/null) ;; esac
-    if [ -z "$p" ] || [ ! -x "$p" ]; then echo "probe=$1|$2||missing|not an executable"; exit 0; fi
-    out=$(PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$R/{launch.SOURCE_DIR}" \\
-      "$p" -B -c {q(IMPORT)} 2>&1 </dev/null)
-    if [ $? -eq 0 ]; then echo "probe=$1|$2|$p|ok|"
-    else echo "probe=$1|$2|$p|fails|$(printf %s "$out" | tail -n 1)"; fi )
-}}
-[ -n "$py_flag" ] && probe --launch-python "$py_flag"
-[ -e "$R/{VENV_PYTHON}" ] && probe release "$R/{VENV_PYTHON}"
-probe PATH python3
-"""
 
 
 def survey(
@@ -191,13 +158,13 @@ def survey(
     facts: dict[str, str] = {}
     probes: list[Probe] = []
     env_lines: list[str] = []
-    for line in done.stdout.splitlines():
+    for line in utf8_lines(done.stdout, r.name):
         key, _, value = line.partition("=")
         if key == "env_line":
             env_lines.append(value)
         elif key == "probe":
-            source, given, path, verdict, said = (value.split("|", 4) + [""] * 5)[:5]
-            probes.append(Probe(source, given, path or None, verdict == "ok", said))
+            source, given, path, real, verdict, said = (value.split("|", 5) + [""] * 6)[:6]
+            probes.append(Probe(source, given, path or None, verdict == "ok", said, real or None))
         elif key:
             facts[key] = value
     current = facts.get("current") or None
@@ -206,6 +173,7 @@ def survey(
         dest=r.dest.rstrip("/"),
         current=current,
         release_dir=facts.get("release_dir", ""),
+        dest_real=facts.get("dest_real") or r.dest.rstrip("/"),
         exists=facts.get("exists") == "1",
         is_uqf=facts.get("is_uqf") == "1",
         pushed=facts.get("pushed") == "1",
@@ -214,12 +182,16 @@ def survey(
         probes=probes,
         release_name=None if current else f"adopted-{stamp}",
         requested=(facts.get("requested") or release) if release is not None else None,
+        env_real=facts.get("env_real") or None,
+        given=(release or r.dest).rstrip("/"),
+        given_link=facts.get("given_link") == "1",
+        releases_real=facts.get("releases_real", ""),
     )
     if survey.in_place:
-        survey.release_name = survey.release_dir.rstrip("/").rpartition("/")[2]
-    survey.env_moved = _moved_names(
-        env_lines, {survey.release_dir.rstrip("/"), (release or r.dest).rstrip("/")}, survey
-    )
+        survey.release_name = str(survey.entry).rpartition("/")[2]
+    spellings = {survey.release_dir, (release or r.dest).rstrip("/")}
+    spellings |= {survey.dest} if survey.release_dir == survey.dest_real else set()
+    survey.env_moved = _moved_names(env_lines, spellings, survey)
     return survey
 
 
@@ -242,12 +214,17 @@ def _moved_names(lines: list[str], spellings: set[str], s: Survey) -> list[str]:
     return names
 
 
-def _in_current(s: Survey, path: str) -> str:
-    """`path`, inside the release, as it is reached through <dest>/current
-    once adopted - so the target follows current, not today's directory."""
+def _in_current(s: Survey, path: str, real: str | None = None) -> str:
+    """`path` as it is reached through <dest>/current once adopted - so the target follows
+    current, not today's directory - when `real` (its resolved spelling) is inside the
+    release; any other path stays as the operator gave it."""
     prefix = s.release_dir.rstrip("/") + "/"
-    if path.startswith(prefix):
-        return f"{s.dest}/current/{path[len(prefix) :]}"
+    for p in (path, real or path):  # as given first: a link inside the release is still inside
+        if p.startswith(prefix):
+            rest = p[len(prefix) :]
+            if s.release_dir == s.dest_real and rest.split("/")[0] in ("shared", "releases"):
+                return path  # what dest holds besides the release stays where it is
+            return f"{s.dest}/current/{rest}"
     return path
 
 
@@ -303,8 +280,8 @@ def block(s: Survey, r: Remote) -> dict:
     entry: dict = {"ssh": r.host, "dest": r.dest, "remote_user": r.remote_user}
     if s.mode == launch.SOURCE and s.python is not None and s.env_file is not None:
         entry["launch_mode"] = launch.SOURCE
-        entry["launch_python"] = _in_current(s, str(s.python.path))
-        entry["launch_env_file"] = _in_current(s, s.env_file)
+        entry["launch_python"] = _in_current(s, str(s.python.path), s.python.real)
+        entry["launch_env_file"] = _in_current(s, s.env_file, s.env_real)
     return {k: v for k, v in entry.items() if v}
 
 
@@ -317,11 +294,13 @@ def server_changes(s: Survey) -> list[str]:
     link = f"link {s.dest}/current -> releases/{s.release_name}"
     if s.in_place:
         return [link]
-    if s.release_dir.rstrip("/") == s.dest:
-        moved = f"move what {s.dest} holds (but releases/, current and shared/) into {new}"
-    else:
-        moved = f"move {s.release_dir} to {new}"
-    return [moved, link]
+    if s.release_dir.rstrip("/") == s.dest_real:
+        return [f"move what {s.dest} holds (but releases/, current and shared/) into {new}", link]
+    steps = [f"move {s.release_dir} to {new}", link]
+    if s.given not in ("", s.dest, s.release_dir.rstrip("/")):  # given is a link
+        gone = f"{s.given} will no longer resolve"
+        steps.append(f"{gone}; re-point it to {s.dest}/current" if s.given_link else gone)
+    return steps
 
 
 #: How long adopt's own hold of deploy.lock may go unbeaten: its one short
@@ -361,7 +340,7 @@ def apply_script(s: Survey) -> str:
     )
     if s.in_place:
         return locked(dest, owner, f"{appeared}ln -s releases/{q(name)} {q(dest)}/current")
-    if s.release_dir.rstrip("/") == dest:
+    if s.release_dir.rstrip("/") == s.dest_real:
         move = (
             f"mkdir {q(new)} && for f in {q(dest)}/* {q(dest)}/.[!.]* {q(dest)}/..?*; do "
             '[ -e "$f" ] || [ -L "$f" ] || continue; '

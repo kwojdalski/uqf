@@ -143,7 +143,13 @@ def read_runtime(path: Path) -> Runtime:
 
 
 def _git(root: Path, runner: Runner, *argv: str) -> str:
-    r = runner(["git", "-C", str(root), *argv], capture_output=True, text=True, check=False)
+    r = runner(
+        ["git", "-C", str(root), *argv],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        check=False,
+    )
     if r.returncode:
         raise ReleaseError("runtime", f"git {' '.join(argv)} failed: {(r.stderr or '').strip()}")
     return r.stdout

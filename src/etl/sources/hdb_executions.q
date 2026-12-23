@@ -46,6 +46,14 @@
             where date in ds, source_time>=from_ts, source_time<to_ts
       };range_from;range_to]}
 
+/ The instant through which the HDB holds the fills: the newest source stamp, capped by the newest partition's date (.qetl.mapped.held_cap,
+/ #3342) - a row stamped before it can still be in the next date's partition, so a window past it is not claimed yet. -0Wp when the HDB holds none.
+/ @param h an open handle to the HDB
+/ @return the exclusive instant through which the fills are present
+/ @eg .qpipe.source.hdb_executions.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000
+.qpipe.source.hdb_executions.complete_through:{[h]
+    .qetl.source.ipc_call[h;{[a] f:@[value;".qetl.mapped.newest_stamp";{[e] '"complete_through: the HDB process has no uqf tree loaded (.qetl.mapped.newest_stamp is undefined) - load src/etl/core/mapped_books.q there"}]; f[a;`source_time]};enlist `executions]}
+
 / The fixture's fills, which are the bars example of exec_bars.q: EURUSD in
 / two minutes (one fill exactly on the boundary) and one USDJPY fill.
 / @return fills on 2026.10.09
@@ -59,7 +67,7 @@
         price:1.10 1.12 1.11 1.20 150.0)}
 
 .qetl.source.define[.qpipe.source.hdb_executions.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz!
-    (.qpipe.source.hdb_executions.source_name;`executions;.qpipe.source.hdb_executions.time_column;.qpipe.source.hdb_executions.row_key;.qpipe.source.hdb_executions.columns;.qpipe.source.hdb_executions.types;.qpipe.source.hdb_executions.query;.qpipe.source.hdb_executions.fixture;.qpipe.source.hdb_executions.tz)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`complete_through!
+    (.qpipe.source.hdb_executions.source_name;`executions;.qpipe.source.hdb_executions.time_column;.qpipe.source.hdb_executions.row_key;.qpipe.source.hdb_executions.columns;.qpipe.source.hdb_executions.types;.qpipe.source.hdb_executions.query;.qpipe.source.hdb_executions.fixture;.qpipe.source.hdb_executions.tz;.qpipe.source.hdb_executions.complete_through)];
 
 \d .

@@ -15,7 +15,7 @@ import typer
 from uqs.attach import config, service
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt
-from uqs.cli.common.concepts import NonEmptyPath, job_arg
+from uqs.cli.common.concepts import NonEmptyPath, job_arg, refuse_empty_value
 from uqs.paths import UqsError, repo_root
 
 JobArg = job_arg(
@@ -53,26 +53,36 @@ def _discovery_offset() -> str:
 
 HostOpt = Annotated[
     str | None,
-    typer.Option("--host", help="Where the stack's processes listen (default: localhost)"),
+    typer.Option(
+        "--host",
+        callback=refuse_empty_value,
+        help="Where the stack's processes listen (default: localhost)",
+    ),
 ]
 DiscoveryOpt = Annotated[
     str | None,
     typer.Option(
         "--discovery",
+        callback=refuse_empty_value,
         help="HOST:PORT of its discovery, on the --host machine (default: HOST:<base-port>"
         f"+{_discovery_offset()}, as the starter pack's process.csv puts it)",
     ),
 ]
 TickerplantOpt = Annotated[
-    str | None, typer.Option("--tickerplant", help="Its tickerplant, if several")
+    str | None,
+    typer.Option("--tickerplant", callback=refuse_empty_value, help="Its tickerplant, if several"),
 ]
 ConsumerOpt = Annotated[
-    list[str] | None, typer.Option("--consumer", help="An rdb/wdb to attach (default: all)")
+    list[str] | None,
+    typer.Option(
+        "--consumer", callback=refuse_empty_value, help="An rdb/wdb to attach (default: all)"
+    ),
 ]
 UserOpt = Annotated[
     str | None,
     typer.Option(
         "--user",
+        callback=refuse_empty_value,
         help=f"The user to log in to the stack's processes as (default: {config.DEFAULT_USER})",
     ),
 ]
@@ -80,6 +90,7 @@ PasswordEnvOpt = Annotated[
     str | None,
     typer.Option(
         "--password-env",
+        callback=refuse_empty_value,
         help="Environment variable holding the password (default: TorQ's own demo "
         "credential). The password itself is never saved or printed.",
     ),
@@ -119,12 +130,20 @@ StartWithAllOpt = Annotated[
         show_default=False,
     ),
 ]
-TplogdirOpt = Annotated[str, typer.Option("--tplogdir", help="Pin the tickerplant log directory")]
-SchemaFileOpt = Annotated[str, typer.Option("--schema-file", help="Pin the schema file")]
+TplogdirOpt = Annotated[
+    str,
+    typer.Option(
+        "--tplogdir", callback=refuse_empty_value, help="Pin the tickerplant log directory"
+    ),
+]
+SchemaFileOpt = Annotated[
+    str, typer.Option("--schema-file", callback=refuse_empty_value, help="Pin the schema file")
+]
 SshOpt = Annotated[
     str | None,
     typer.Option(
         "--ssh",
+        callback=refuse_empty_value,
         help="The ssh destination, USER@HOST, that reaches the stack's files, for `uqs data "
         "check` and `alter --attachment` (default: --host as the current user). Changes "
         "a saved attachment without --replace",
@@ -153,6 +172,7 @@ OverrideOpt = Annotated[
     list[str] | None,
     typer.Option(
         "--override",
+        callback=refuse_empty_value,
         metavar="NAME:COMPONENT",
         help="Bypass ONE blocker, as NAME:COMPONENT (e.g. torq-version:stp1; `uqs override "
         "list` names them); repeatable. It accepts a risk, it does not establish "
@@ -161,7 +181,11 @@ OverrideOpt = Annotated[
     ),
 ]
 ReasonOpt = Annotated[
-    str, typer.Option("--reason", help="Why the --override is acceptable: recorded with it")
+    str,
+    typer.Option(
+        "--reason",
+        help="Why the --override is acceptable: recorded with it",
+    ),
 ]
 AcceptRisksOpt = Annotated[
     bool,

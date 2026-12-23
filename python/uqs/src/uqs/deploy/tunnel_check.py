@@ -123,7 +123,7 @@ def remote_listening(r: control.Remote, ports: Sequence[int], runner: Runner) ->
     )
     argv = control.ssh_argv(r, [], tty=False, command=f"bash -c {shlex.quote(probe)}")
     try:
-        done = runner(argv, capture_output=True, text=True, check=False,
+        done = runner(argv, capture_output=True, text=True, errors="replace", check=False,
                       stdin=subprocess.DEVNULL, timeout=r.connect_timeout + 30)  # fmt: skip
     except subprocess.TimeoutExpired:
         raise UqsError(f"target {r.name}: probing its ports did not finish in time") from None

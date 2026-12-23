@@ -276,10 +276,13 @@
     .qunit.assertEquals[distinct .qt.qetl.source.hdb_read.at_write;enlist (0;1b);
         "no read claim held at any write, and end of day took the HDB at once each time"]};
 
-/ An HDB process over the test's HDB, on a port of its own: its pid and port.
+/ An HDB process over the test's HDB, on a port of its own: its pid and port. It loads the tree, as the stack's HDB loads the
+/ mapped readers the sources' complete_through hooks name.
 .qt.qetl.source.hdb_read.serve:{[]
     port:20000+.z.i mod 20000;
-    pid:"J"$first system "(",(first .z.X)," ",.qt.qetl.source.hdb_read.dir[]," -p ",string[port]," -q </dev/null >/dev/null 2>&1 & echo $!)";
+    / the tree first, then the HDB: q given a directory and a script loads only the first
+    (hsym `$.qt.qetl.source.hdb_read.dir[],"-load.q") 0: enlist "system \"l src/init.q\"; system \"l src/etl/init.q\"; system \"l ",.qt.qetl.source.hdb_read.dir[],"\"";
+    pid:"J"$first system "(",(first .z.X)," ",.qt.qetl.source.hdb_read.dir[],"-load.q -p ",string[port]," -q </dev/null >/dev/null 2>&1 & echo $!)";
     / up when it answers: a few seconds at most
     n:0; h:0Ni;
     while[(null h) and n<100; h:@[hopen;(`$"::",string port;1000);{[e] 0Ni}]; if[null h; system"sleep 0.1"]; n+:1];

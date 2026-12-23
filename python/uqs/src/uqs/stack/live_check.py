@@ -161,6 +161,7 @@ def _one(q, paths, source, window, settings, env, left, runner, clock) -> dict:
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=left,
                 check=False,
             )

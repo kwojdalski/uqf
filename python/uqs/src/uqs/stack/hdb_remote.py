@@ -136,6 +136,7 @@ def run_ssh(
             input=remote_script(repo_root, req, apply=apply),
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             timeout=TIMEOUT_S,
         )

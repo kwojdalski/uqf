@@ -136,8 +136,8 @@ def adopt_(
         targets.remote_shape(name, {"ssh": ssh, "dest": dest})
         r = control.Remote(name, ssh, dest.rstrip("/") or "/", remote_user)
         survey = adopt.survey(r, release, launch_python, launch_env_file)
-    except UqsError as exc:
-        _die(exc)
+    except (UqsError, DeployError) as exc:  # a malformed declaration is the latter
+        _die(UqsError(str(exc)))
     if not as_json:
         _say(survey, r)
     refused = adopt.problems(survey)

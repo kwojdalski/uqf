@@ -458,6 +458,7 @@ def test_adopting_a_pushed_release_elsewhere_never_suggests_a_copy():
     from uqs.deploy import adopt
 
     s = adopt.Survey(dest="/srv/uqf", current=None, release_dir="/home/ops/uqf-rel", exists=True,
+                     dest_real="/srv/uqf",
                      is_uqf=True, pushed=True, env_file="/home/ops/uqf-rel/deploy.env",
                      env_source="deploy.env")  # fmt: skip
     said = " ".join(adopt.problems(s))

@@ -179,7 +179,8 @@ def _carried(root: Path) -> list[Path] | None:
         done = subprocess.run(
             ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others",
              "--exclude-standard", "--", *COPIED],
-            env=env, capture_output=True, text=True, timeout=60, check=False,
+            env=env, capture_output=True, text=True, errors="surrogateescape",
+            timeout=60, check=False,
         )  # fmt: skip
     except OSError, subprocess.TimeoutExpired:
         return None
@@ -204,7 +205,12 @@ def sources(root: Path) -> dict[str, Path]:
 def fingerprint(root: Path, files: Mapping[str, Path]) -> str:
     digest = hashlib.sha256()
     for rel in sorted({*files, CONVERTER.as_posix()}):
-        digest.update(rel.encode() + b"\0" + (root / rel).read_bytes() + b"\0")
+        try:
+            name = rel.encode()
+        except UnicodeEncodeError:  # git listed a name that is not UTF-8
+            shown = rel.encode("utf-8", "replace").decode()
+            raise UqsError(f"{shown}: a file name that is not UTF-8 - rename it") from None
+        digest.update(name + b"\0" + (root / rel).read_bytes() + b"\0")
     return digest.hexdigest()
 
 
@@ -264,6 +270,7 @@ def probe(tree: Path, qcmd: str, env: Mapping[str, str], timeout: float = PROBE_
             env=dict(env),
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=timeout,
             check=False,
         )

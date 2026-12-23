@@ -54,14 +54,14 @@ def copy(
     """Copy the spool to `remote_spool` on the stack's machine; run again, it resumes."""
     made = runner(
         ["ssh", *SSH, to.ssh, f"mkdir -p {_quote(remote_spool)}"],
-        capture_output=True, text=True, check=False,
+        capture_output=True, text=True, errors="replace", check=False,
     )  # fmt: skip
     if made.returncode != 0:
         raise UqsError(f"ssh to {to.ssh} failed: {(made.stderr or '').strip()}")
     sent = runner(
         ["rsync", "-a", "--partial", "--exclude", "*.tmp", "-e", f"ssh {' '.join(SSH)}",
          f"{spool}/", f"{to.ssh}:{_quote(remote_spool)}/"],
-        capture_output=True, text=True, check=False,
+        capture_output=True, text=True, errors="replace", check=False,
     )  # fmt: skip
     if sent.returncode != 0:
         raise UqsError(
@@ -85,7 +85,13 @@ def run_import(
         f'"$U" job receiver import --contract {_quote(contract)} '
         f"--attachment {_quote(attachment)} --spool {_quote(remote_spool)}"
     )
-    done = runner(["ssh", *SSH, to.ssh, command], capture_output=True, text=True, check=False)
+    done = runner(
+        ["ssh", *SSH, to.ssh, command],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        check=False,
+    )
     for line in reversed((done.stdout or "").splitlines()):
         if line.startswith("{"):
             try:
@@ -119,7 +125,7 @@ def cover(paths: UqsPaths, state_dir: Path, spool: Path, report: dict[str, Any])
         argv += ["-calendar", report["calendar"]]
     done = subprocess.run(
         argv, cwd=paths.repo_root, env={**os.environ, "UQF_STATUS_DIR": str(state_dir)},
-        stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False,
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False,
     )  # fmt: skip
     if done.returncode != 0:
         raise UqsError(f"coverage not filed (batches are committed): {done.stdout}{done.stderr}")
@@ -216,7 +222,7 @@ def deliver(
         out |= {"kept": True, "spool": str(spool), "remote_spool": remote_spool}
     else:
         runner(["ssh", *SSH, to.ssh, f"rm -rf {_quote(remote_spool)}"],
-               capture_output=True, text=True, check=False)  # fmt: skip
+               capture_output=True, text=True, errors="replace", check=False)  # fmt: skip
         shutil.rmtree(run_dir, ignore_errors=True)
         out["kept"] = False
     return out, 1 if imported.get("refused") else 3 if imported.get("unreloaded") else 0

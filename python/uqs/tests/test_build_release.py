@@ -798,3 +798,30 @@ def test_an_output_dir_that_cannot_be_made_is_refused_before_anything_is_built(t
     with pytest.raises(artifact.ReleaseError, match="is a file"):
         build_checks.checked(root, "uqf", output_dir=afile, runner=tools)
     assert not [c for c in calls if "download" in c or "build" in c]
+
+
+def test_a_staged_rename_into_an_excluded_path_still_counts_as_a_change(tmp_path):
+    """`R  old -> new` was judged by `new` alone: moving a shipped file under tests/ read clean."""
+    import subprocess
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "x@example.com")
+    git("config", "user.name", "x")
+    (tmp_path / "sidecars/lob").mkdir(parents=True)
+    (tmp_path / "sidecars/lob/tests").mkdir()
+    (tmp_path / "sidecars/lob/a.q").write_text("a:1\n")
+    git("add", ".")
+    git("commit", "-qm", "c")
+    git("mv", "sidecars/lob/a.q", "sidecars/lob/tests/a.q")
+    assert payload.dirty_under(tmp_path / "sidecars/lob") is True
+    # revision() reads the same status over ALLOWLIST: a file it names moving into tests/
+    (tmp_path / "python/uqs").mkdir(parents=True)
+    (tmp_path / "python/uqs/tests").mkdir()
+    (tmp_path / "python/uqs/m.py").write_text("x = 1\n")
+    git("add", ".")
+    git("commit", "-qm", "d")
+    git("mv", "python/uqs/m.py", "python/uqs/tests/m.py")
+    assert payload.revision(tmp_path)[1] is True

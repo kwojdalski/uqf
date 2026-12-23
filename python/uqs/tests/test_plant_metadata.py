@@ -576,3 +576,20 @@ def test_q_code_reads_a_string_spanning_lines_as_code_as_q_does():
     text = 'note:"first line\n / still the string";\n/ a comment\nx:1 / trailing\n'
     assert q_code(text) == 'note:"first line\n / still the string";\nx:1'
     assert q_code(text) == strip_q_comments(text).replace("\n\n", "\n").strip()
+
+
+def _found(*columns: str, table: str = "t") -> dict:
+    cols = [{"name": c, "type": "j", "attribute": ""} for c in columns]
+    return {"tables": [{"name": table, "columns": cols}]}
+
+
+def test_a_column_name_q_printed_as_replacement_characters_is_refused():
+    with pytest.raises(plant_metadata_gen.SchemaMetadataError, match="not valid UTF-8"):
+        plant_metadata_gen._check(_found("ok", "f�r"))
+    with pytest.raises(plant_metadata_gen.SchemaMetadataError, match="not valid UTF-8"):
+        plant_metadata_gen._check(_found("ok", table="t�"))
+
+
+def test_duplicate_column_names_are_refused():
+    with pytest.raises(plant_metadata_gen.SchemaMetadataError, match="duplicate columns: a"):
+        plant_metadata_gen._check(_found("a", "b", "a"))

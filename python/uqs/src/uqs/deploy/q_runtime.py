@@ -166,6 +166,7 @@ def run_probe(binary: Path) -> str:
                 [str(binary), str(script), "-q"],
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=60,
                 check=False,
                 env={**os.environ, "QHOME": tmp},

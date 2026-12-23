@@ -132,7 +132,7 @@ def dependencies(
     platform = platform or BUILDER_PLATFORM
     tool = ["otool", "-L"] if platform == "darwin" else ["ldd"]
     try:
-        r = runner([*tool, str(lib)], capture_output=True, text=True, check=False)
+        r = runner([*tool, str(lib)], capture_output=True, text=True, errors="replace", check=False)
     except OSError as exc:
         raise ReleaseError("kafka", f"could not run {tool[0]}: {exc}") from None
     # otool reads only Mach-O: on the ELF libkfk.so a release ships it says "is not

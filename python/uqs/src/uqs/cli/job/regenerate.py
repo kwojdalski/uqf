@@ -66,6 +66,7 @@ def _regenerate_derived(repo_root: Path) -> list[subprocess.CompletedProcess[str
             cwd=repo_root,
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
         )
         for script, *args in _DERIVED
@@ -89,6 +90,7 @@ def _regenerate_with_q(repo_root: Path) -> list[subprocess.CompletedProcess[str]
             cwd=repo_root,
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
         )
         for script, *args in _WITH_Q

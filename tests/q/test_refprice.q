@@ -440,6 +440,77 @@
     d:.qetl.refprice.live.step[c`state;f+0D00:00:35];
     .qunit.assertEquals[count d`rows;0;"a step to an instant already reached produces nothing"]};
 
+/ A stale of 0Wn (a rule with no staleness limit) is a reach without limit: the sum wrapped to a negative span and the live
+/ buffer was trimmed of the very books the backfill reader still prices from. It is trimmed now to the finite reach, keeping each
+/ key's newest older book - the buffer stays flat, and the prices are the untrimmed reader's.
+.qt.qetl.refprice.test_an_unlimited_staleness_is_an_unlimited_reach_and_the_live_buffer_stays_flat_and_right:{[t]
+    s:2026.09.17D10:00:00;
+    .qetl.refprice.define[`unl;`sym`rules!(`BTC;.qt.qetl.refprice.rule[`method`stale!(`best_top;0Wn)])];
+    .qunit.assertEquals[.qetl.refprice.reach `unl;0Wn;"no staleness limit: no limit to the reach"];
+    old:((`x;s-1D;100f;102f);(`y;s-2D;110f;112f));
+    new:{[s;i] (`x;s+i*0D00:01;100f+i;102f+i)}[s] each 1+til 40;
+    b:.qt.qetl.refprice.books old,new;
+    cols_:.qetl.refprice.columns `unl;
+    st:.qetl.refprice.live.start[`unl;s-3D;.qetl.mapped.arrange[.qt.qetl.refprice.order;0#cols_#b]];
+    st:.qetl.refprice.live.add[st;cols_#select from b where source_time<=s];
+    rows:();
+    i:0;
+    while[i<40;
+        i+:1;
+        st:.qetl.refprice.live.add[st;cols_#select from b where source_time>s+(i-1)*0D00:01, source_time<=s+i*0D00:01];
+        o:.qetl.refprice.live.step[st;s+i*0D00:01+0D00:00:30];
+        rows,:enlist o`rows; st:o`state];
+    .qunit.assertTrue[(count st`buffer)<5;"the buffer stays flat: the newest book of each key and the few within the finite reach"];
+    mem:.qt.qetl.refprice.over[`unl;b;s-3D;s+41*0D00:01];
+    got:raze rows;
+    .qunit.assertEquals[select source_time, mid from got where source_time>s;select source_time, mid from mem where source_time>s;"and the prices are the untrimmed answer, the old venue's book included"]};
+
+/ The books of the two-sided test: random x books (a third one-sided), y's three older ones; (all; the older books; y0).
+.qt.qetl.refprice.two_sided_books:{[s]
+    n:1080;
+    px:100f+n?10f;
+    bid:@[px;where 0.3>n?1f;:;0nf];
+    ask:@[px+1f;where 0.3>(n?1f)&0.5;:;0nf];
+    xs:flip (n#`x;s+0D00:00:10*1+til n;bid;ask);
+    / y quotes only before the window: its price is always an older book. y1 is the newer two-sided one, y2 the one-sided newest
+    y1:(`y;(s-2D)+0D01;110f;112f);
+    y0:(`y;s-2D;120f;122f);
+    y2:(`y;(s-2D)+0D02;130f;0nf);
+    old:(`x;s-1D;100f;102f);
+    all_:.qt.qetl.refprice.books (old;y1;y2),xs;
+    first_:.qt.qetl.refprice.books (old;y1;y2);
+    (all_;first_;y0)}
+
+/ The books the buffer keeps older than its reach are each key's newest by TIME and by side shape: a variant that matches `two_sided`
+/ must still find a two-sided one when the newest older book is one-sided, and a late-arriving older book must not hide a newer one.
+/ Three hours of random books, a third of them one-sided, against the untrimmed reader.
+.qt.qetl.refprice.test_the_trimmed_buffer_prices_a_two_sided_variant_like_the_untrimmed_reader:{[t]
+    system "S 7";
+    s:2026.09.17D10:00:00;
+    .qetl.reference.register[`refprice_test_two;`venues`stale`offset`transform`combine`match!(`all;`spec;0D;`top;`best;enlist[`two_sided]!enlist 1b)];
+    .qetl.refprice.define[`two;`sym`rules!(`BTC;.qt.qetl.refprice.rule[`method`stale`every!(`refprice_test_two;0Wn;0D00:01:00)])];
+    b:.qt.qetl.refprice.two_sided_books s;
+    all_:b 0; first_:b 1; y0:b 2;
+    cols_:.qetl.refprice.columns `two;
+    st:.qetl.refprice.live.start[`two;s-3D;.qetl.mapped.arrange[.qt.qetl.refprice.order;0#cols_#all_]];
+    / y0 arrives LAST though it is the oldest: arrival order must not decide
+    st:.qetl.refprice.live.add[st;cols_#first_];
+    rows:(); i:0;
+    while[i<36;
+        i+:1;
+        lo:s+(i-1)*0D00:05; hi:s+i*0D00:05;
+        got_:select from all_ where source_time>=lo, source_time<hi, venue=`x;
+        got_:got_ (neg c)?c:count got_;
+        if[i=30; got_:got_,.qt.qetl.refprice.books enlist y0];
+        st:.qetl.refprice.live.add[st;cols_#got_];
+        o:.qetl.refprice.live.step[st;hi];
+        rows,:enlist o`rows; st:o`state;
+        if[i>2; .qunit.assertTrue[(count st`buffer)<80;"the buffer stays flat (a batch and the kept older books, not the 1000 books of the window)"]]];
+    mem:.qt.qetl.refprice.over[`two;.qetl.mapped.arrange[.qt.qetl.refprice.order;all_,.qt.qetl.refprice.books enlist y0];s-3D;s+0D03];
+    got:raze rows;
+    .qunit.assertTrue[0<count got;"it priced"];
+    .qunit.assertEquals[select source_time, mid from got where source_time>=s;select source_time, mid from mem where source_time>=s, source_time<s+0D03;"the untrimmed reader's prices"]};
+
 / ---------------------------------------------------------------- #3146
 
 / REF-7: a variant with an offset prices an instant from the books before it moved earlier, so the live buffer must keep them: the

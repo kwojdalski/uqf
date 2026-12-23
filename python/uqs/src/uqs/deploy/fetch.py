@@ -113,7 +113,7 @@ def origin_repo(root: Path) -> str | None:
     try:
         url = subprocess.run(
             ["git", "-C", str(root), "config", "--get", "remote.origin.url"],
-            capture_output=True, text=True, check=False, timeout=10,
+            capture_output=True, text=True, errors="replace", check=False, timeout=10,
         ).stdout.strip()  # fmt: skip
     except OSError, subprocess.TimeoutExpired:
         return None
