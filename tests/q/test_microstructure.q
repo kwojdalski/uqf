@@ -1188,5 +1188,20 @@
     `.qt.qf.mkt.microstructure.dom set `A`B`a`b;
     held:2!([] sym:enlist `A; venue:enlist `a; time:enlist 2026.09.17D10:00:01.000000000; bid:enlist 100f; ask:enlist 101f);
     tops:([] sym:`.qt.qf.mkt.microstructure.dom$`A`A`B; venue:`.qt.qf.mkt.microstructure.dom$`a`b`a; time:3#2026.09.17D10:00:00.000000000; bid:1 2 3f; ask:2 3 4f);
-    r:.qf.mkt.newer_venue_tops[held;tops];
-    .qunit.assertEquals[`symbol$.qf.mkt.plain_syms r`venue;`b`a;"the stale A/a book is dropped, the others kept"]};
+    en:{[x] update sym:`.qt.qf.mkt.microstructure.dom$sym, venue:`.qt.qf.mkt.microstructure.dom$venue from x};
+    want:{[held;tops] `symbol$.qf.mkt.plain_syms (.qf.mkt.newer_venue_tops[held;tops])`venue};
+    pt:update sym:`symbol$.qf.mkt.plain_syms sym, venue:`symbol$.qf.mkt.plain_syms venue from tops;
+    eh:2!en 0!held;
+    .qunit.assertEquals[want[held;pt];`b`a;"plain held, plain batch: the stale A/a book is dropped, the others kept"];
+    .qunit.assertEquals[want[held;tops];`b`a;"plain held, enum batch"];
+    .qunit.assertEquals[want[eh;pt];`b`a;"enum held, plain batch"];
+    .qunit.assertEquals[want[eh;tops];`b`a;"enum held, enum batch"]};
+
+.qt.qf.mkt.microstructure.test_odd_lot_imbalance_reads_a_keyed_tape_and_ignores_a_threshold_column:{[t]
+    tt:([] time:2026.09.17D10:00:00.000000000+til 3; sym:3#`A; action:3#`trade; side:1 -1 1; size:1 2 3f);
+    .qunit.assertEquals[.qf.mkt.odd_lot_imbalance[`time xkey tt;2.5];.qf.mkt.odd_lot_imbalance[tt;2.5];"a keyed tape reads as its rows"];
+    .qunit.assertEquals[.qf.mkt.odd_lot_imbalance[`time xkey update threshold:0f from tt;2.5];.qf.mkt.odd_lot_imbalance[tt;2.5];"keyed with a threshold column"]};
+
+.qt.qf.mkt.microstructure.test_quotes_for_sym_ignores_a_target_sym_column:{[t]
+    q:([] time:2026.09.17D10:00:00.000000000+til 4; sym:`A`B`A`B; bid_prices:4#enlist 1 2f; bid_sizes:4#enlist 1 1f; ask_prices:4#enlist 3 4f; ask_sizes:4#enlist 1 1f);
+    .qunit.assertEquals[(.qf.mkt.quotes_for_sym[`t;update target_sym:`B from q;`A])`time;2026.09.17D10:00:00.000000000 2026.09.17D10:00:00.000000002;"the parameter, not the column, picks the sym"]};

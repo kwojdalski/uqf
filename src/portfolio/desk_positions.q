@@ -262,7 +262,7 @@
     / Keeping sym (or a book with no sym to net away) sums within one pair.
     if[(`sym in g) or not `sym in .qf.port.dimensions book; :g xkey snap ?[rows; (); grouping; aggs]];
     legs:$[count rows; .qf.px.ccy_pair_legs each rows`sym; ([] base:`symbol$(); quote:`symbol$())];
-    rows:update base_ccy:legs`base, quote_ccy:legs`quote from rows;
+    rows:flip @[flip rows;`base_ccy`quote_ccy;:;(legs`base;legs`quote)];  / not qSQL: a book column named legs would shadow the local
     mixed:`base_mixed`quote_mixed!((>;(count;(distinct;`base_ccy));1);(>;(count;(distinct;`quote_ccy));1));
     r:snap ?[rows; (); grouping; aggs,mixed];
     r:update base_qty:?[base_mixed;0n;base_qty], quote_qty:?[quote_mixed;0n;quote_qty] from r;

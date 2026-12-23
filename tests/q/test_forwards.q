@@ -1290,3 +1290,7 @@
     q:([] sym:enlist `EURUSD; bid:enlist 2f; ask:enlist 2.5; flip_of:enlist 0b; target_of:enlist `zz);
     r:.qf.px.convert_quotes[q;(enlist `EURUSD)!enlist `USDEUR;::];
     .qunit.assertEquals[(r`sym;r`bid;r`ask);(enlist `USDEUR;enlist 0.4;enlist 0.5);"inverted and renamed by the lookups, not by the columns"]};
+
+.qt.qf.px.forwards.test_swap_near_side_short_is_refused_by_name:{[t]
+    s:`pair`notional`near_date`far_date`near_rate`far_rate`near_side!(`EURUSD;1e6;2026.01.01;2026.02.01;1.1;1.2;1h);
+    .qunit.assertThrows[.qf.px.require_swap;s;"swap: near_side must be 1 (buy base) or -1 (sell base)";"1h is refused by name"]};

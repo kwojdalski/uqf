@@ -193,3 +193,7 @@
     w:.qf.demo.lob_window`additive;
     e:update ladder:`.qt.qf.mkt.lob.dom$ladder from w;
     .qunit.assertEquals[.qf.mkt.lob_sides e;.qf.mkt.lob_sides w;"an enumerated ladder column reads as a plain one"]};
+
+.qt.qf.mkt.lob.test_a_huge_finite_max_age_is_no_limit_either:{[t]
+    w:.qf.demo.lob_window`additive;
+    .qunit.assertEquals[.qf.mkt.lob_durations[w;.qf.demo.lob_span,enlist[`max_age]!enlist 106751D];.qf.mkt.lob_durations[w;.qf.demo.lob_span,enlist[`max_age]!enlist 365D];"t+max_age past the clock did not wrap"]};

@@ -300,3 +300,9 @@
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];
         ([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.0850)];
     .qt.support.assertApprox[(.qf.port.break_even[update tol:1e9 from b])[`EURUSD]`break_even;1.0850;1e-9;"the flat tolerance is the library's, not the column"]};
+
+.qt.qf.port.desk_positions.test_rollup_with_a_book_column_named_legs:{[t]
+    b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book`product];.qt.qf.port.desk_positions.mk_fills[]];
+    r:.qf.port.rollup[b;enlist `book];
+    w:.qf.port.rollup[2!update legs:1 from 0!b;enlist `book];
+    .qunit.assertEquals[w`base_qty;r`base_qty;"a legs column shadows nothing"]};

@@ -129,7 +129,9 @@
 .qf.mkt.newer_venue_tops:{[tob;tops]
     t:0!select by sym, venue from `time xasc tops;
     / plain symbols: an enumerated batch (an HDB read) never matches plain held keys on KDB-X
-    held:(exec (sym,'venue)!time from 0!tob) (`symbol$.qf.mkt.plain_syms t`sym),'`symbol$.qf.mkt.plain_syms t`venue;
+    h:0!tob;
+    held:((`symbol$.qf.mkt.plain_syms h`sym),'`symbol$.qf.mkt.plain_syms h`venue)!h`time;
+    held:held (`symbol$.qf.mkt.plain_syms t`sym),'`symbol$.qf.mkt.plain_syms t`venue;
     t where (null held) or t[`time]>=held}
 
 / The rows that advance each sym's held price: per sym the newest in the

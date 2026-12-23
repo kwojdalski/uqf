@@ -890,3 +890,8 @@
     .qunit.assertEquals[h`hit_ratio;0.5 1 0 1f;"hit ratio per bucket and group"];
     j:.qf.exec.reject_ratio_by[r;T;T+1D;0D00:00:03;enlist `bucket_size;`count];
     .qunit.assertEquals[j`reject_ratio;0.5 0 1 0f;"reject ratio per bucket and group"]};
+
+.qt.qf.exec.execution.test_fill_probability_by_huge_finite_horizon_does_not_wrap:{[t]
+    o:.qt.qf.exec.execution.mk_fill_orders[];
+    r:.qf.exec.fill_probability_by[o;106751D;`symbol$();2026.01.01D23:00:00.000000000;::];
+    .qunit.assertEquals[(.qt.qf.exec.execution.fill_row[r;`any])`censored_count;10;"a horizon past the clock is censored, not wrapped into a fail"]};

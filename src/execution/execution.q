@@ -529,7 +529,7 @@
     / past as_of. ^ first, because a null timestamp is the smallest one and
     / would win the & outright.
     known_by:as_of&as_of^expanded`observed_until;
-    horizon_end:?[h=0Wn;0Wp;(expanded`submit_time)+h];  / 0Wn is open-ended: submit_time+0Wn would wrap
+    horizon_end:?[h>0Wp-expanded`submit_time;0Wp;(expanded`submit_time)+h];  / an open or huge horizon: the sum would wrap
     any_outcome:.qf.exec.fill_outcome[expanded`first_fill_time;expanded`cancel_time;horizon_end;known_by];
     full_outcome:.qf.exec.fill_outcome[expanded`full_fill_time;expanded`cancel_time;horizon_end;known_by];
     / Column by column, rather than `expanded group_cols`: with no bucket

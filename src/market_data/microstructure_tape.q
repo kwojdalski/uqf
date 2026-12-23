@@ -521,7 +521,7 @@
     .qf.mkt.require_odd_lot_threshold[`odd_lot_imbalance;threshold];
     .qf.mkt.require_tape[tape];
     .qf.mkt.require_one_sym[`odd_lot_imbalance;tape];
-    odd:select side, size:`float$size from (tape where ((tape`action)=`trade) and (tape`size)<threshold);  / by index: a threshold column would shadow the parameter
+    odd:?[tape;((=;`action;enlist `trade);(<;`size;threshold));0b;`side`size!(`side;($;enlist `float;`size))];  / functional: a threshold column would shadow the parameter in qSQL; a keyed tape reads too
     total:sum odd`size;
     if[0=total; :0n];
     (sum odd[`side]*odd`size)%total};

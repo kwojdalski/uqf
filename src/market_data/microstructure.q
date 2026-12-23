@@ -250,7 +250,7 @@
 / @private
 .qf.mkt.quotes_for_sym:{[fn_name;quotes;target_sym]
     quotes:$[.Q.qt quotes;0!quotes;quotes]; .qf.util.require_depth_quotes[fn_name;quotes];  / a keyed table reads as its rows
-    `time xasc select from quotes where (quotes`sym)=target_sym};  / by index: a target_sym column would shadow the parameter
+    `time xasc ?[quotes;enlist (=;`sym;enlist target_sym);0b;()]};  / functional: a target_sym column would shadow the parameter in qSQL; keeps the p#sym lookup
 
 / First difference of the L0 mid price for one sym's quotes, time-ordered.
 / Index 0 is forced to 0n (no prior snapshot to diff against) - `deltas`
