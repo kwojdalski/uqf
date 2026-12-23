@@ -647,6 +647,7 @@ qetl.job.stream,defined,function,1,
 qetl.job.stream,delivery,dict,,
 qetl.job.stream,drain,function,2,table_name mask
 qetl.job.stream,end_of_day,function,1,dt
+qetl.job.stream,eod_seen,dict,,
 qetl.job.stream,evict,function,2,table_name mask
 qetl.job.stream,for_procname,function,1,procname
 qetl.job.stream,handler,function,1,job

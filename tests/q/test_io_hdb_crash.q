@@ -182,17 +182,52 @@
     (hsym `$base,"/time") set 2026.01.02D00:00:00.000000000+(1000000*til 20);
     base}
 
+/ An offline compression killed between its backup and its install: the journal entry and the backup in its scratch, the marker beside the
+/ staging area, the column file gone from the partition. Returns `base`journal`backup`scratch.
+.qt.qetl.hdb_crash.compression_killed:{[root]
+    base:.qt.qetl.hdb_crash.lacking root;
+    / a whole partition but for the column the compression had moved: 20 rows in each of the others
+    {[base;c;v] (hsym `$base,"/",string c) set v}[base]'[`sym`id`k;(20#`a;til 20;3*til 20)];
+    scratch:first system"mktemp -d";
+    system"mkdir -p ",scratch,"/journal ",scratch,"/backup/2026.01.02/hcrash";
+    j:scratch,"/journal/hcrash.2026.01.02.px.json"; (hsym `$j) 0: enlist "{}";
+    bk:scratch,"/backup/2026.01.02/hcrash/px"; (hsym `$bk) set 1f*til 20;
+    mk:.qetl.io.compress_marker[root;2026.01.02;`hcrash];
+    system"mkdir -p ","/" sv -1_"/" vs mk;
+    (hsym `$mk) 0: enlist j;
+    `base`journal`backup`scratch!(base;j;bk;scratch)}
+
 .qt.qetl.hdb_crash.test_recover_refuses_to_move_a_partition_with_an_unfinished_compression:{[t]
     root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
-    base:.qt.qetl.hdb_crash.lacking root;
-    j:base,"/journal_entry.json"; (hsym `$j) 0: enlist "{}";
-    (hsym `$base,"/",.qetl.io.compress_marker) 0: enlist j;
-    .qunit.assertThrows[{[m;x] .qt.qetl.hdb_crash.window m}[m];::;"*has an unfinished offline compression*";"refused, naming the compression"];
+    c:.qt.qetl.hdb_crash.compression_killed root; base:c`base;
+    lines:.qt.support.captured_log[0b;{[m;u] .[{.qt.qetl.hdb_crash.window x};enlist m;{[e] (::)}]}[m]];
+    short:@[{.qt.qetl.hdb_crash.window x;"no error"};m;{x}];
+    .qunit.assertTrue[short like "*has an unfinished offline compression*";"refused, naming the compression"];
+    msg:first (lines where lines[;0]~\:`ERROR)[;2];
+    .qunit.assertTrue[msg like "*  mv '",(c`backup),"' '",base,"/px'*";"with the exact mv"];
+    tmp:"/" sv -1_"/" vs c`scratch;
+    .qunit.assertTrue[0<count ss[msg;"--table hcrash --date 2026.01.02 --tmp-dir '",tmp,"'"];"and the command that reruns it, with the --tmp-dir it was given"];
     .qunit.assertEquals[(not ()~key hsym `$base,"/time";()~key hsym `$(.qetl.io.staging root),"/quarantine");(1b;1b);"the partition stays"];
-    / the entry deleted after the originals were put back: the marker means nothing, and the old rule applies
-    system"rm -f ",j;
-    .qunit.assertEquals[.qt.qetl.hdb_crash.window m;0;"a marker whose journal entry is gone is stale"];
-    .qunit.assertEquals[()~key hsym `$base;1b;"and the partition is set aside as before"]};
+    / the recovery, followed literally: the mv, the rm of the journal entry
+    cmds:"\n" vs msg;
+    {system 2_x} each cmds where {x like "  mv *"} each cmds;
+    {system 2_x} each cmds where {x like "  rm -f *"} each cmds;
+    .qt.qetl.hdb_crash.window m;
+    .qunit.assertEquals[(count get hsym `$base,"/px";()~key hsym `$(.qetl.io.staging root),"/quarantine");(20;1b);"the marker is stale, nothing is set aside, and the original column is back"]};
+
+/ KDB-X refuses a table directory holding a file that is no column ('parse): the marker is no file of the partition's, and a WHOLE
+/ partition is still written to - while the marker stands, and after the recovery.
+.qt.qetl.hdb_crash.test_a_whole_partition_is_written_to_while_a_compression_marker_stands:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hcrash;.qt.qetl.hdb_crash.rows[]];
+    j:(first system"mktemp -d"),"/journal/hcrash.2026.01.02.px.json"; system"mkdir -p ","/" sv -1_"/" vs j; (hsym `$j) 0: enlist "{}";
+    mk:.qetl.io.compress_marker[root;2026.01.02;`hcrash]; system"mkdir -p ","/" sv -1_"/" vs mk; (hsym `$mk) 0: enlist j;
+    ids:100+til 20;
+    m[`write][`hcrash;([] time:2026.01.02D12:00:00.000000000+1000000*til 20; sym:`$"s",/:string ids mod 5; id:ids; k:ids*3; px:ids%7)];
+    m[`finish][::];
+    r:.qt.qetl.hdb_crash.read[root;`hcrash];
+    .qunit.assertEquals[(count r;.qt.qetl.hdb_crash.aligned r);(40;1b);"appended and sorted with the marker standing"];
+    .qunit.assertEquals[count (key hsym `$.qetl.io.part_path[root;2026.01.02;`hcrash]) except `.d`time`sym`id`k`px;0;"nothing but columns is in the table directory"]};
 
 .qt.qetl.hdb_crash.test_recover_refuses_to_move_a_partition_the_ledger_calls_covered:{[t]
     root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
@@ -232,6 +267,48 @@
     m[`finish][::];
     r:.qt.qetl.hdb_crash.read[root;`hragged];
     .qunit.assertEquals[(count r;asc r`id;all r[`px]=1.1);(4;1 2 3 4;1b);"the second window lands on whole columns"]};
+
+/ The trim names what it cut, keeps what it cut in quarantine, and refuses to cut a finished or covered partition.
+.qt.qetl.hdb_crash.test_a_trim_logs_the_short_columns_and_keeps_the_cut_state_in_quarantine:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
+    .qt.qetl.hdb_crash.ragged[root;`px];
+    lines:.qt.support.captured_log[0b;{[root;u] .qetl.io.align_part[root;2026.01.02;`hragged]}[root]];
+    w:first lines where lines[;2]~\:"trimmed the ragged columns a killed append left";
+    .qunit.assertEquals[(w[3]`short;(w[3]`rows)`px;w[3]`kept);(`time`sym`id`k;23;20);"the short columns, the row counts and the length kept"];
+    q:(.qetl.io.staging root),"/quarantine/2026.01.02/hragged.torn";
+    .qunit.assertEquals[count get hsym `$q,"/px";23;"the state before the cut is kept"]};
+
+.qt.qetl.hdb_crash.test_a_ragged_finished_partition_is_not_cut:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hragged;.qt.qetl.hdb_crash.rows[]]; m[`finish][::];
+    .qt.qetl.hdb_crash.ragged[root;`px];
+    r:@[{.qetl.io.align_part[x;2026.01.02;`hragged]};root;{x}];
+    .qunit.assertTrue[r like "*and is finished*";"refused, saying why"];
+    .qunit.assertEquals[count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hragged]),"/px";23;"nothing was cut"]};
+
+.qt.qetl.hdb_crash.test_a_ragged_partition_whose_tail_the_ledger_covers_is_not_cut:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
+    .qt.qetl.hdb_crash.ragged[root;`time];
+    old:.qetl.coverage.read_disk;
+    / the tail rows are those of the longest column, time: its last three are 00:00:00.019 repeated
+    `.qetl.coverage.read_disk set {[] ([] dataset:enlist `hragged; superseded_at:enlist .qetl.coverage.still_current; range_from:enlist 2026.01.02D00:00; range_to:enlist 2026.01.03D00:00)};
+    r:@[{.qetl.io.align_part[x;2026.01.02;`hragged]};root;{x}];
+    `.qetl.coverage.read_disk set old;
+    .qunit.assertTrue[r like "*covered by the ledger*";"refused, saying why"];
+    .qunit.assertEquals[count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hragged]),"/time";23;"nothing was cut"]};
+
+/ Nothing is lost by moving away a table whose every column present has no rows, covered or not.
+.qt.qetl.hdb_crash.test_an_empty_partition_is_set_aside_even_when_the_ledger_covers_the_day:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    base:.qt.qetl.hdb_crash.lacking root;
+    (hsym `$base,"/time") set `timestamp$();
+    old:.qetl.coverage.read_disk;
+    `.qetl.coverage.read_disk set {[] ([] dataset:enlist `hcrash; superseded_at:enlist .qetl.coverage.still_current; range_from:enlist 2026.01.02D00:00; range_to:enlist 2026.01.03D00:00)};
+    .qt.qetl.hdb_crash.window m;
+    `.qetl.coverage.read_disk set old;
+    .qunit.assertEquals[()~key hsym `$base;1b;"set aside"]};
 
 / --- #2496: a later write restores a dead writer's retired copy first -----------
 

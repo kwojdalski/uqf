@@ -721,6 +721,9 @@ sub_start_hwm:{[h;tbls] `.qtorq.sub_hwm set tbls!(count tbls)#h({[unused] @[{.pr
 / and then nothing is filtered (a startup replay delivers every message once).
 sub_since:(`symbol$())!`timestamp$()
 
+/ When this process armed its resubscription: the last message of a table that received none.
+sub_started:0Np
+
 / Per table, the schemas recorded with the day's logs, oldest first, and the
 / index of the one the last message matched.
 sub_cands:(`symbol$())!()
@@ -786,27 +789,41 @@ sub_upd:{[job;h;t;x]
     record_received[t;x];
     h[t;x]}
 
-/ Deliver what the plant logged on the days AFTER the one a table's last message came from and BEFORE the day it is on
-/ now. A resubscription replays only the plant's current day log, so a roll between the outage's start and the retry
-/ otherwise lost every row logged in between, silently, and the job went on from a gap. The days are read from the
-/ plant's own logs (earlier_days) and go through the root `upd`, which drops what was already received (sub_since).
-/ A log that cannot be read throws: the resubscription then fails and is retried with backoff, never subscribed past the
-/ gap. A plant that cannot say its day is logged as an error and the current day replayed as before: refusing would
-/ leave the job with no subscription at all.
+/ Deliver what the plant logged on the days between a table's last message and the day the plant is on now, and end
+/ each of those days for the job. A resubscription replays only the plant's current day log, so a roll between the outage's
+/ start and the retry otherwise lost every row logged in between, silently, and left the job a day behind: its end of
+/ day (an order book drops its ended orders there) never ran for the day it missed.
+/ .
+/ Day by day, from the day BEFORE the last message's date (a plant that rolls at 17:00 New York files a message of 18:00 under
+/ the next day: the calendar date is not the plant's day) to the day before the plant's. The rows go through the root `upd`,
+/ which drops what was already received (sub_since); a day is ended with .qetl.job.stream.end_of_day - live, as an
+/ uninterrupted run does at the roll - unless the job already ran it (eod_seen, the carry marker) or it is the day before the
+/ last message's date, which the job's own roll ended. A table with no message since the job started takes the day it started
+/ (sub_started) for the last. A day the plant has no log for, or whose log cannot be read (housekeeping gzips it after a few
+/ days), is logged as an ERROR naming it and skipped - then the job subscribes anyway, as refusing for ever would lose the
+/ days after it too. A plant that cannot say its day is logged and the current day replayed as before.
+/ Limit: with several tables, a day is ended on the first table's resubscription, so another's rows of that day arrive after it.
 / @param t the table
 / @param hooks the plant_hooks dictionary
 / @return how many messages were handed on
 / @private
 sub_replay_missed_days:{[t;hooks]
-    since:sub_since t;
-    if[null since; :0];
+    if[null since:sub_since t;
+        if[null sub_started; :0];
+        .qtorq.sub_since[t]:since:`timestamp$`date$sub_started];
     today:hooks[`plant_day][];
     / not refused: a plant that cannot answer would never be resubscribed, and the job would take nothing at all
     if[null today; .qetl.log.ch.err[`ipc;"the plant cannot say which day it is on - rows logged since the last message on an earlier day are not replayed";`table`since!(t;since)]; :0];
-    if[(`date$since)>=today; :0];
-    msgs:hooks[`earlier_days][enlist t;`date$since;today-1];
-    {[m] (get `upd) . m} each msgs;
-    count msgs}
+    sd:`date$since;
+    seen:max (.qetl.job.stream.eod_seen sub_job),@[.qetl.job.stream.last_end_seen;sub_job;{[e] 0Nd}];
+    sum {[t;hooks;sd;seen;d]
+        has:hooks[`has_log][d];
+        r:$[has; .[{[hooks;t;d] (1b;hooks[`earlier_days][enlist t;d;d])};(hooks;t;d);{(0b;x)}]; (0b;"the plant has no log for it")];
+        if[first r; {(get `upd) . x} each last r];
+        if[(not first r) and d>=sd;
+            .qetl.log.ch.err[`ipc;"a day of the plant's log could not be replayed - the rows it logged after the last message received are lost";`table`day`reason!(t;d;last r)]];
+        if[(d>=sd) and (null seen) or d>seen; .qetl.job.stream.end_of_day d];
+        $[first r; count last r; 0]}[t;hooks;sd;seen] each (sd-1)+til 0|1+today-sd}
 
 / TorQ's own resubscription (.sub.autoreconnect, switched on by AUTORECONNECT)
 / calls this for each subscription that went inactive once the tickerplant's
@@ -885,6 +902,7 @@ sub_retry_tick:{[]
 / @private
 sub_arm_resubscribe:{[handle_name]
     `.qtorq.sub_handle set handle_name;
+    `.qtorq.sub_started set .z.p;
     `.sub.AUTORECONNECT set 1b;
     `.sub.retrysubscription set sub_resubscribe;
     / .servers retries a closed handle every RETRY, five minutes by default and
