@@ -6,6 +6,7 @@ import json
 from types import SimpleNamespace
 from typing import Any, cast
 
+import pytest
 from typer.testing import CliRunner
 
 from uqs import cli
@@ -46,3 +47,35 @@ def test_status_json_carries_the_live_change(monkeypatch):
     monkeypatch.setattr("sys.argv", ["uqs", "status", "--json"])
     doc = json.loads(CliRunner().invoke(cli.app, ["status", "--json"]).stdout)
     assert doc["live_schema"] == [CHANGE]
+
+
+class _Plant:
+    def __init__(self, has):
+        self.has = has
+
+    def has_change_function(self):
+        return self.has
+
+    def status(self):
+        return [CHANGE]
+
+
+def test_a_plant_without_the_function_shows_nothing_whatever_this_shell_exports(monkeypatch):
+    monkeypatch.setenv("UQF_EXPERIMENTAL_LIVE_SCHEMA", "1")
+    monkeypatch.setattr(summary_live, "IpcPlant", lambda *a: _Plant(False))
+    assert summary_live.changes(cast(Any, SimpleNamespace()), None, {"stp1"}) == []
+
+
+def test_a_plant_with_the_function_is_read_though_this_shell_has_no_switch(monkeypatch):
+    monkeypatch.delenv("UQF_EXPERIMENTAL_LIVE_SCHEMA", raising=False)
+    monkeypatch.setattr(summary_live, "IpcPlant", lambda *a: _Plant(True))
+    assert summary_live.changes(cast(Any, SimpleNamespace()), None, {"stp1"}) == [CHANGE]
+
+
+def test_a_malformed_credential_is_logged_not_asked(monkeypatch):
+    said = []
+    monkeypatch.setenv("UQF_LIVE_SCHEMA_CREDENTIAL", "ops")
+    monkeypatch.setattr(summary_live, "log", SimpleNamespace(warning=lambda *a: said.append(a)))
+    monkeypatch.setattr(summary_live, "IpcPlant", lambda *a: pytest.fail("asked"))
+    assert summary_live.changes(cast(Any, SimpleNamespace()), None, {"stp1"}) == []
+    assert said and "must be user:password" in str(said[0][1])

@@ -15,7 +15,7 @@ from typer.testing import CliRunner
 import uqs.cli.entry  # noqa: F401 - registers every command on the app
 from uqs import remedy
 from uqs.attach import live_schema_remote, topology
-from uqs.attach.remote import Endpoint
+from uqs.attach.remote import Endpoint, IpcError
 from uqs.cli.common.shared import app
 from uqs.cli.table import apply as table_apply
 from uqs.cli.table import apply_attached
@@ -49,6 +49,7 @@ class Ipc:
     subscribers = [{"handle": 7, "who": "rdb1", "capable": True}]
     roll_s = 36000
     rows = 1000
+    state = "acked"
 
     def call(self, endpoint, op, request):
         EVENTS.append(f"ipc {op} {endpoint.procname}")
@@ -75,9 +76,13 @@ class Ipc:
                 "wmax": 0,
                 "proctype": endpoint.procname[:3],
             }
+        if op == "live_schema_notices":
+            return {
+                "notices": [{"handle": 7, "who": "rdb1", "state": self.state, "detail": "boom"}]
+            }
         if op == "live_schema_apply":
             self.applied = request
-            return {"outcomes": [{"handle": 7, "who": "rdb1", "capable": True, "outcome": "ok"}]}
+            return {"outcomes": [{"handle": 7, "who": "rdb1", "capable": True, "outcome": "sent"}]}
         raise AssertionError(op)
 
 
@@ -309,7 +314,7 @@ def test_a_rerun_skips_a_column_an_earlier_run_already_put_in_the_hdb(world, mon
     monkeypatch.setattr(Handle, "present", {"venue": "s"})
     r = run("--experimental", "--column", "venue:s", "--apply", "--yes", *OVERRIDE)
     assert r.exit_code == 0, r.output
-    assert "venue (s) is already in quote's partitions" in r.output
+    assert "nothing to add venue (s) to in quote's partitions" in r.output
     assert not any(e.startswith("hdb apply") for e in EVENTS), "nothing written twice"
     assert "ipc live_schema_apply stp1" in EVENTS, "the plant is still changed"
 
@@ -320,3 +325,67 @@ def test_a_column_the_hdb_holds_as_another_type_is_refused(world, monkeypatch, c
     assert r.exit_code == 1
     assert "already has venue as type j, not s" in said(r, capsys)
     assert "ipc live_schema_apply stp1" not in EVENTS
+
+
+def test_the_journal_the_plan_shows_is_the_one_the_fill_applies(world, monkeypatch):
+    seen = []
+    n = iter(range(10))
+
+    def run_(self, req, *, apply):  # every dry run names a fresh journal, as alter.q does
+        return {
+            "status": "planned",
+            "steps": [{"partition": "2026.12.18"}],
+            "partitions_touched": ["2026.12.18"],
+            "journal": f"/prod/hdb.uqf-alter/j{next(n)}.json",
+        }
+
+    def apply_plan(h, req, **kw):
+        seen.append(req.journal)
+        return {"status": "applied", "readers": []}
+
+    monkeypatch.setattr(Handle, "run", run_)
+    monkeypatch.setattr(apply_attached.hdb_scope, "apply_plan", apply_plan)
+    r = run("--experimental", "--column", "venue:s", "--apply", "--yes", *OVERRIDE)
+    assert r.exit_code == 0, r.output
+    assert "--undo /prod/hdb.uqf-alter/j0.json" in r.output
+    assert seen == ["/prod/hdb.uqf-alter/j0.json"]
+
+
+def test_a_table_with_no_saved_partition_has_nothing_to_fill_and_the_apply_proceeds(
+    world, monkeypatch
+):
+    monkeypatch.setattr(
+        Handle,
+        "run",
+        lambda self, req, *, apply: {"status": "refused", "refused": "no partition holds quote"},
+    )
+    r = run("--experimental", "--column", "venue:s", "--apply", "--yes", *OVERRIDE)
+    assert r.exit_code == 0, r.output
+    assert "none saved yet" in r.output
+    assert "ipc live_schema_apply stp1" in EVENTS
+
+
+def test_a_column_named_twice_is_refused(world):
+    r = run("--experimental", "--column", "venue:s", "--column", "venue:f", *OVERRIDE)
+    assert r.exit_code != 0
+    assert "venue is given twice" in r.output + "".join(DIED)
+
+
+def test_a_subscriber_that_failed_its_notice_is_reported_failed_not_sent(world, monkeypatch):
+    monkeypatch.setattr(Ipc, "state", "failed")
+    r = run("--experimental", "--column", "venue:s", "--apply", "--yes", *OVERRIDE)
+    assert "rdb1 (handle 7): FAILED: boom" in r.output
+
+
+def test_a_notice_poll_that_fails_leaves_the_change_reported_not_failed(world, monkeypatch):
+    real = Ipc.call
+
+    def call(self, endpoint, op, request):
+        if op == "live_schema_notices":
+            raise IpcError(endpoint, op, "gone")
+        return real(self, endpoint, op, request)
+
+    monkeypatch.setattr(Ipc, "call", call)
+    r = run("--experimental", "--column", "venue:s", "--apply", "--yes", *OVERRIDE)
+    assert r.exit_code == 0, r.output
+    assert "added in the running stack" in r.output

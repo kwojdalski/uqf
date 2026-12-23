@@ -826,3 +826,23 @@
     a:([] time:`timestamp$(); x:`long$());
     b:([] time:`timestamp$(); x:`long$(); venue:`symbol$());
     .qunit.assertEquals[(type r;cols r:.uqf.tiermerge (a;b));(98h;`time`x`venue);"a table with the union of the columns"]};
+
+/ A grouping query with no aggregates answers keyed tables: with different columns raze made a dictionary of dictionaries, not a table.
+.qt.qtorq.querypolicy.test_keyed_tiers_with_different_columns_merge_to_a_keyed_table:{[t]
+    a:([sym:`a`b] px:1 2f; venue:`x`y);
+    b:([sym:enlist `c] px:enlist 3f);
+    r:.uqf.tiermerge (a;b);
+    .qunit.assertEquals[(type r;cols r;key r);(99h;`sym`px`venue;([] sym:`a`b`c));"a keyed table with the union of the columns, every key"];
+    .qunit.assertEquals[(0!r)`venue;`x`y`;"nulls where a tier had no such column"]};
+
+/ With the same columns the answers join as they always did - whatever raze does with them on this q, an error included: dictionaries, keyed tiers whose keys
+/ differ in type, values that differ in type.
+.qt.qtorq.querypolicy.test_answers_that_raze_still_raze_and_do_not_go_through_uj:{[t]
+    same:{[x] .[.uqf.tiermerge;enlist x;{`err}]~.[raze;enlist x;{`err}]};
+    .qunit.assertTrue[same (`a`b!1 2;`c`d!3 4);"two dictionaries"];
+    .qunit.assertTrue[same (([sym:`a`b] px:1 2f);([sym:enlist `c] px:enlist 3f));"keyed tiers with the same columns"];
+    .qunit.assertTrue[same (([k:1 2i] px:1 2f);([k:enlist 3j] px:enlist 3f));"keys of int and long"];
+    .qunit.assertTrue[same (([k:1 2j] px:1 2f);([k:enlist 3j] px:enlist 3j));"values of float and long"];
+    / keyed answers whose columns differ AND whose keys cannot union: raze, not a new error
+    w:(([k:1 2i] px:1 2f; v:`a`b);([k:enlist `c] px:enlist 3f));
+    .qunit.assertTrue[same w;"a uj that cannot is raze"]};

@@ -252,12 +252,115 @@
     `.wdb.savedir set hsym `$dir;
     `.wdb.hdbdir set hsym `$dir,"/hdb";
     / the first new column is fine, the second has a type letter q cannot make: the first must not stay
-    r:.[.qtorq.replay.widen_saved;(`tt;`a`b;"j?");{x}];
-    after:(get ` sv piece,`.d;`a in key piece);
+    r:.[.qtorq.replay.widen_saved;(`tt;`a`b;"J?");{x}];
+    after:(get ` sv piece,`.d;any (`a;`$"a#";`$"a##") in key piece);
     ok:.qtorq.replay.widen_saved[`tt;enlist `c;enlist "j"];
     after2:get ` sv piece,`.d;
     if[not had; delete wdb from `.];
     system"rm -rf ",dir;
     .qunit.assertTrue[10h=type r;"the patch failed"];
-    .qunit.assertEquals[after;(`time`px;0b);"and the piece is as it was: its columns, and no file of the column that had been written"];
+    .qunit.assertEquals[after;(`time`px;0b);"and the piece is as it was: its columns, and no file of the column that had been written, a nested column's pointer files included"];
     .qunit.assertEquals[(ok;after2);(1;`time`px`c);"a good patch afterwards works"]};
+
+/ --- findings of the live schema hunt (hunt 1223) ---------------------------------------------------------------------------------------
+
+/ A restarted rdb holds the plant's widened table (a nested column is " " in meta, as an empty string column is), pads the log's old message with
+/ "" before the marker is read, and the marker then says the column is nested: it must take that, and a repeat of the marker too.
+.qt.qtorq.replay_pad.test_a_marker_for_a_nested_column_follows_a_pad_made_before_it_was_read:{[t]
+    `.qt.qtorq.replay_pad.nz set .qtorq.replay.widen[flip `time`sym!(`timestamp$();`symbol$());enlist `lots;enlist "J"];
+    .qunit.assertEquals[(exec t from meta .qt.qtorq.replay_pad.nz) 2;" ";"the plant's empty nested column shows as blank in meta"];
+    insert[`.qt.qtorq.replay_pad.nz;.qtorq.replay.pad[`.qt.qtorq.replay_pad.nz;(enlist 2026.11.06D10:00:00;enlist `a)]];
+    .qtorq.replay.marker[`.qt.qtorq.replay_pad.nz;enlist `lots;enlist "J"];
+    .qunit.assertEquals[first (0!.qt.qtorq.replay_pad.nz)`lots;`long$();"the padded cell is an empty list of the marker's type"];
+    insert[`.qt.qtorq.replay_pad.nz;(enlist 2026.11.06D10:00:01;enlist `b;enlist 1 2 3j)];
+    .qunit.assertEquals[(.qt.qtorq.replay_pad.nz)`lots;(`long$();1 2 3j);"and the next message's list lands beside it"];
+    .qunit.assertEquals[.qtorq.replay.marker[`.qt.qtorq.replay_pad.nz;enlist `lots;enlist "J"];`time`sym`lots;"a repeat of the marker is a no-op"];
+    .qunit.assertThrows[.qtorq.replay.marker[`.qt.qtorq.replay_pad.nz;enlist `lots;];enlist "f";"*lots is J but the marker says f*";"another type is still refused"]};
+
+/ After the marker the pad takes the nested column's type from it, not from meta.
+.qt.qtorq.replay_pad.test_a_short_message_is_padded_with_the_nested_type_the_marker_gave:{[t]
+    `.qt.qtorq.replay_pad.nk set .qtorq.replay.widen[flip `time`sym!(`timestamp$();`symbol$());enlist `lots;enlist "J"];
+    .qtorq.replay.marker[`.qt.qtorq.replay_pad.nk;enlist `lots;enlist "J"];
+    x:.qtorq.replay.pad[`.qt.qtorq.replay_pad.nk;(enlist 2026.11.06D10:00:00;enlist `a)];
+    .qunit.assertEquals[last x;enlist `long$();"an empty long list, not an empty string"]};
+
+/ A single-row publish logged in atom form: the time is a one-element vector and the rest are atoms.
+.qt.qtorq.replay_pad.test_a_message_logged_as_atoms_is_padded_by_the_type_of_each_value:{[t]
+    `.qt.qtorq.replay_pad.at set flip `time`sym`px`venue!(`timestamp$();`symbol$();`float$();`symbol$());
+    x:.qtorq.replay.pad[`.qt.qtorq.replay_pad.at;(enlist 2026.11.06D10:00:00;`a;1f)];
+    insert[`.qt.qtorq.replay_pad.at;x];
+    .qunit.assertEquals[.qt.qtorq.replay_pad.at;flip `time`sym`px`venue!(enlist 2026.11.06D10:00:00;enlist `a;enlist 1f;enlist `);"one row, the new column null"]};
+
+/ A table keyed by a column that is not its first: the batch lists the columns as declared, the table lists its keys first.
+.qt.qtorq.replay_pad.test_a_wider_batch_widens_a_table_keyed_by_a_later_column:{[t]
+    `.qt.qtorq.replay_pad.kl set `sym xkey flip `time`sym`px!(enlist 2026.11.06D10:00:00;enlist `a;enlist 1f);
+    x:.qtorq.replay.fit[`.qt.qtorq.replay_pad.kl;flip `time`sym`px`venue!(enlist 2026.11.06D10:00:01;enlist `b;enlist 2f;enlist `v)];
+    `.qt.qtorq.replay_pad.kl upsert x;
+    .qunit.assertEquals[cols .qt.qtorq.replay_pad.kl;`sym`time`px`venue;"the table took the column"];
+    .qunit.assertEquals[(0!.qt.qtorq.replay_pad.kl)`venue;`,`v;"and the row"]};
+
+/ A wdb that is handed a wider batch before the notice widens the pieces it already saved too, or its next save fails 'mismatch.
+.qt.qtorq.replay_pad.test_a_wider_batch_in_a_wdb_widens_the_saved_pieces:{[t]
+    dir:first system"mktemp -d /tmp/pad_wdb.XXXXXX";
+    hdb:hsym `$dir,"/hdb"; sd:hsym `$dir,"/wdb";
+    old:@[value;`.proc.proctype;`];
+    `.proc.proctype set `wdb;
+    `.wdb.savedir set sd; `.wdb.hdbdir set hdb;
+    d:` sv sd,`2026.12.23,`wt,`;
+    d set .Q.en[hdb;flip `time`sym!(2#.z.p;`a`b)];
+    `wt set flip `time`sym!(`timestamp$();`symbol$());
+    w:.qtorq.replay.wrap[insert];
+    w[`wt;flip `time`sym`venue!(1#.z.p;enlist `c;enlist `v)];
+    r:@[{.[x;();,;.Q.en[y;z]];"saved"}[d;hdb];wt;{x}];
+    cols0:get ` sv d,`.d;
+    `.proc.proctype set old;
+    delete wt from `.;
+    system"rm -rf ",dir;
+    .qunit.assertEquals[r;"saved";"the next save appends to the widened piece"];
+    .qunit.assertEquals[cols0;`time`sym`venue;"the piece has the column"]};
+
+/ TorQ's filter for a subscriber of some syms flips a logged message by the table's CURRENT columns: a message logged before a change is one short there.
+.qt.qtorq.replay_pad.test_a_sym_filtered_replay_pads_a_message_logged_before_the_change:{[t]
+    / the real .sub.replayupd, as it is defined in lib/torq/code/common/subscriptions.q
+    `.sub.replayupd set {[f;tabs;syms;t;x]
+        if[not (t in tabs) or tabs ~ `;:()];
+        if[(syms ~ `)or 99=type syms; f[t;x];:()];
+        c:cols[`. t];
+        x:select from $[type[x] in 98 99h; x; 0>type first x;enlist c!x;flip c!x] where sym in syms;
+        f[t;x]};
+    `demo_filtered set flip `time`sym`px`venue!(`timestamp$();`symbol$();`float$();`symbol$());
+    setenv[`UQF_EXPERIMENTAL_LIVE_SCHEMA;enlist"1"];
+    old:@[value;`.proc.proctype;`];
+    `.proc.proctype set `rdb;
+    .qtorq.replay.hook_sub[];
+    f:.sub.replayupd[.qtorq.replay.wrap[insert];enlist `demo_filtered;enlist `a];
+    r:@[f[`demo_filtered];(2#.z.p;`a`b;1 2f);{x}];
+    `.proc.proctype set old;
+    setenv[`UQF_EXPERIMENTAL_LIVE_SCHEMA;enlist"0"];
+    out:demo_filtered;
+    delete demo_filtered from `.;
+    delete replayupd from `.sub;
+    delete sub_hooked from `.qtorq.replay;
+    .qunit.assertTrue[not 10h=type r;"the replay did not throw"];
+    .qunit.assertEquals[(count out;out`sym);(1;enlist `a);"the message was padded, then filtered to the subscribed sym: one row"]};
+
+/ A wdb that cannot patch its saved pieces drops a wider live batch: it says which table and why, not nothing.
+.qt.qtorq.replay_pad.test_a_wider_batch_a_wdb_cannot_take_is_named_in_a_warning:{[t]
+    old:@[value;`.proc.proctype;`];
+    `.proc.proctype set `wdb;
+    `.wdb.savedir set hsym `$first system"mktemp -d /tmp/pad_warn.XXXXXX";
+    d:` sv .wdb.savedir,`2026.12.23,`wn,`;
+    d set .Q.en[.wdb.savedir;flip `time`sym!(enlist .z.p;enlist `a)];
+    `.wdb.writedownmode set `partbyenum;
+    `wn set flip `time`sym!(`timestamp$();`symbol$());
+    `.qt.qtorq.replay_pad.said set ();
+    was:.qtorq.replay.warn;
+    `.qtorq.replay.warn set {[m] `.qt.qtorq.replay_pad.said set .qt.qtorq.replay_pad.said,enlist m; ::};
+    r:.[.qtorq.replay.wrap[insert];(`wn;flip `time`sym`venue!(enlist .z.p;enlist `c;enlist `v));{x}];
+    `.qtorq.replay.warn set was;
+    `.proc.proctype set old;
+    system"rm -rf ",1_string .wdb.savedir;
+    delete wn from `.;
+    delete writedownmode from `.wdb;
+    .qunit.assertTrue[10h=type r;"the batch is refused"];
+    .qunit.assertTrue[any .qt.qtorq.replay_pad.said like "*wn was dropped*";"and the warning names the table and the reason"]};

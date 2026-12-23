@@ -55,6 +55,7 @@ are reachable through the dataclass and no longer have a source.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import time
 from collections.abc import Callable
@@ -260,7 +261,8 @@ class Catalog:
     `meta` (or skipped by name). A table added to a running stack needs a
     restart to be browsable, which is the same restart the stack needs to
     publish into it. A partial answer - an rdb asked before it had
-    subscribed holds only some of the described tables - is served, and
+    subscribed holds only some of the described tables - is served, with a
+    table it lacks kept from the previous answer while it is still described, and
     asked again once PARTIAL_RETRY_SECONDS have passed (#3185): cached, it
     made every table the rdb did not yet hold a 422 until the API restarted.
     Each partial answer in a row doubles that wait, up to
@@ -316,16 +318,11 @@ class Catalog:
             from uqf_frontend.errors import FrontendError
 
             held = (self._tables, self._partial_at, self._partials, dict(self.skipped))
-            was_complete = self._tables is not None and self._partial_at is None
             try:
-                built = self._build()
-                if was_complete and self._partial_at is not None:
-                    raise FrontendError("the refresh came back partial")
-                self._tables = built
+                self._tables = self._build()
             except FrontendError as exc:
                 # an answer we already hold beats an error on every request while the gateway is
-                # down, and a complete one is never replaced by a partial one (tables would vanish):
-                # ask again after a growing wait. With nothing cached, still raise.
+                # down: ask again after a growing wait. With nothing cached, still raise.
                 if held[0] is None:
                     raise
                 self._tables, self._partial_at, self._partials = held[0], held[1], held[2]
@@ -374,7 +371,14 @@ class Catalog:
         absent = set(described) - set(columns) - set(self.skipped)
         self._partial_at = self._clock() if absent else None
         self._partials = self._partials + 1 if absent else 0
-        return {
+        # a described table the tiers did not answer for (an rdb mid-restart, an HDB down) keeps
+        # the answer it had: merely absent is not gone. One no longer described is dropped.
+        kept = {
+            n: dataclasses.replace(t, description=described[n])
+            for n, t in (self._tables or {}).items()
+            if n in absent
+        }
+        built = {
             name: Table(
                 name=name,
                 columns=columns[name],
@@ -382,6 +386,8 @@ class Catalog:
             )
             for name in sorted(set(described) & set(columns))
         }
+        merged = {**kept, **built}
+        return {n: merged[n] for n in sorted(merged)}
 
     def _described(self) -> dict[str, str]:
         """`table -> description`, from .qcat on the gateway."""

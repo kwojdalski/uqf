@@ -107,12 +107,15 @@ class Plan:
 
 def column_bytes(rows: int, types: str) -> int:
     """What new columns of `types` (q type letters) allocate for `rows` rows: each its width a row
-    (NESTED_ROW_BYTES for an upper-case, nested type), rounded up to a power of two (q's
-    allocator)."""
+    (NESTED_ROW_BYTES for a nested type: upper case, or " " as plant_tables.q exports it) plus q's
+    16-byte vector header, rounded up to a power of two (q's allocator)."""
     if rows <= 0:
         return 0
     return sum(
-        2 ** math.ceil(math.log2((NESTED_ROW_BYTES if t.isupper() else WIDTH[t]) * rows))
+        2
+        ** math.ceil(
+            math.log2(16 + (NESTED_ROW_BYTES if t.isupper() or t == " " else WIDTH[t]) * rows)
+        )
         for t in types
     )
 
@@ -183,7 +186,11 @@ def plan(
     partition unsorted by it, unlike tomorrow's."""
     env = dict(os.environ if env is None else env)
     p = Plan(table, declared=[n for n, _ in declared])
-    p.window_s = int(env.get(EOD_WINDOW_ENV, DEFAULT_EOD_WINDOW_S))
+    raw = env.get(EOD_WINDOW_ENV, str(DEFAULT_EOD_WINDOW_S))
+    if raw.strip().isdigit():
+        p.window_s = int(raw)
+    else:
+        p.refusals.append(f"{EOD_WINDOW_ENV} must be a whole number of seconds, not {raw!r}")
     if not experimental:
         p.refusals.append(
             "live schema changes are experimental; pass --experimental, or restart the "
@@ -214,9 +221,14 @@ def plan(
         p.refusals.append(f"the plant does not publish {table!r}")
         return p
     have = list(zip(live["columns"], live["types"], strict=True))
+
+    # a string or nested column is " " in an empty table and "C"/"J"/... once it holds rows
+    def same(t: str) -> str:
+        return " " if t == " " or t.isupper() else t
+
     if [n for n, _ in declared[: len(have)]] != [n for n, _ in have] or [
-        t for _, t in declared[: len(have)]
-    ] != [t for _, t in have]:
+        same(t) for _, t in declared[: len(have)]
+    ] != [same(t) for _, t in have]:
         p.refusals.append(
             f"plant_tables.q declares {table} as {', '.join(n for n, _ in declared)}; the "
             f"plant has "

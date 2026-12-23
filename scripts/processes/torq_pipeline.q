@@ -257,6 +257,16 @@ subscribe_tables:{[nm;sub_tables;replay]
     if[not (enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA; :(::)];
     @[{neg[x](`.qtorq.schema.register;@[value;`.proc.procname;`unknown])};proc`w;{[e] ::}]; ::}
 
+/ A recorded (empty) schema with columns added at the end, each an empty column of its type: a string or nested column is an empty list.
+/ @param c the schema, an empty table
+/ @param nm the added columns
+/ @param ty their type letters (" " or "C" a string column, upper case a nested one)
+/ @return c with the columns added
+/ @private
+widen_cand:{[c;nm;ty]
+    nm:(),nm;
+    c,'flip nm!{$[x in "C ";();x in .Q.A;0#enlist (lower x)$();x$()]} each (),ty}
+
 / A live schema change as a job sees it: a live batch is a table that already names its columns, and a job selects what it declared by
 / name, so there is nothing to widen - but the shapes a replayed message is NAMED by (sub_cands, from the day's meta table) now include
 / one more: a message logged after the marker is wider than any shape the plant opened a log with, and would be quarantined until the next
@@ -270,8 +280,7 @@ subscribe_tables:{[nm;sub_tables;replay]
     .qetl.log.ch.info[`ipc;"the plant added columns to a table";`table`columns!(t;nm)];
     if[t in key sub_cands;
         c:last sub_cands t;
-        new:nm!{$[x in "C ";();x in .Q.A;enlist (lower x)$();x$()]} each ty;
-        if[not all nm in cols c; .qtorq.sub_cands[t],:enlist c,'flip new]];
+        if[not all nm in cols c; .qtorq.sub_cands[t],:enlist .qtorq.widen_cand[c;nm;ty]]];
     / answer the plant, once the work is done, and only on the handle this job subscribed through (a replay inside another call has some other .z.w)
     ph:@[{get sub_handle};::;0N];
     if[(.z.w>0) and $[-6h=type ph; .z.w=ph; 0b];
@@ -365,7 +374,8 @@ has_log:{[root;plant;want;day]
 / @throws error when no candidate from `start_at` on fits the message, or several fit with different column names
 / @eg .qtorq.name_columns[enlist ([] time:`timestamp$(); sym:`symbol$());0;(enlist 2026.11.06D00:00:00;enlist `EURUSD)]  / (0;table of time,sym)
 name_columns:{[cands;start_at;x]
-    ty:type each x;
+    / an atom of a row logged in atom form is one value of its column: compare by the element's type, as log_messages' flip does
+    ty:abs type each x;
     fits:{[ty;s] $[(count cols s)=count ty; ty~type each value flip s; 0b]}[ty] each cands;
     fit:where fits and (til count cands)>=start_at;
     if[0=count fit; '"qtorq.name_columns: no schema recorded with the day's logs fits a message of ",(string count x)," columns (types ",(" " sv string ty),") - ",string count cands," recorded"];
@@ -384,19 +394,28 @@ name_columns:{[cands;start_at;x]
 / @private
 log_messages:{[want;day;seq;path;schema]
     `.qtorq.collected set ();
-    .qetl.tick.replay[path;{[schema;path;want;day;seq;t;x]
+    / a live schema change leaves a `uqf_schema` marker in the log: the messages after it are wider, so the recorded schema widens at the marker
+    / (this replay's own copy of it - the job's candidates are not touched by a catch-up of an earlier day)
+    `.qtorq.log_schema set schema;
+    / the ROOT uqf_schema (see the note above job_uqf_schema on `\d .qtorq`), put back as it was
+    kept:$[`uqf_schema in key `.; enlist (`.) `uqf_schema; ()];
+    @[`.;`uqf_schema;:;{[t;nm;ty] if[t in key .qtorq.log_schema; .qtorq.log_schema[t]:.qtorq.widen_cand[.qtorq.log_schema t;nm;ty]]; ()}];
+    r:.[.qetl.tick.replay;(path;{[path;want;day;seq;t;x]
         if[t in want;
             if[0h=type x;
-                if[not t in key schema;
+                if[not t in key .qtorq.log_schema;
                     '"qtorq.log_messages: ",(string path)," recorded no schema for ",string t];
-                nm:cols schema t;
+                nm:cols .qtorq.log_schema t;
                 if[not (count nm)=count x;
                     '"qtorq.log_messages: ",(string path)," recorded ",(string count nm)," columns for ",(string t)," (",(", " sv string nm),") but its messages hold ",string count x];
                 x:flip nm!x];
             ts:$[count x; first x`time; 0Np];
-            .qtorq.collected,:enlist (day;seq;ts;t;x)];}[schema;path;want;day;seq]];
+            .qtorq.collected,:enlist (day;seq;ts;t;x)];}[path;want;day;seq]);{[e] (`err;e)}];
+    $[count kept; @[`.;`uqf_schema;:;first kept]; ![`.;();0b;enlist `uqf_schema]];  / not a query: deletes a global
+    `.qtorq.log_schema set ()!();
     c:collected;
     `.qtorq.collected set ();
+    if[(2=count r) and `err~first r; 'last r];
     c}
 
 / The messages the plant logged for the wanted tables on a span of its days,

@@ -545,3 +545,44 @@
         h(`.qtorq.schema.ack;`demo_events;`x;`failed;"second");
         .qunit.assertEquals[h"exec first held from .qtorq.schema.narrow where table=`demo_events";`time`sym;"the first failure keeps the columns the FIRST change started from"];
         .qunit.assertEquals[h"exec state from .qtorq.schema.notices";`failed`failed;"both answers recorded"]}]};
+
+/ Poll `f[]` (a niladic function returning a boolean) every 0.1 s for up to `secs` seconds.
+.qt.qtorq.live_schema.await:{[f;secs]
+    t:0; while[(not f[]) and t<10*secs; system"sleep 0.1"; t+:1]; f[]}
+
+/ A handle number is reused: the next connection on it must not answer the dead one's notice, nor fall back to the dead one's columns.
+.qt.qtorq.live_schema.test_a_closed_subscribers_notice_is_not_left_to_be_answered_by_the_next_handle:{[t]
+    .qt.qtorq.live_schema.fleet[1b;()!();{[fl]
+        h:fl`h; p:fl`port;
+        / this process is the subscriber: the plant's pushes to it need names to land on
+        own:not `uqf_schema in key `.;
+        if[own; `uqf_schema set {[t;n;y] ()}];
+        s1:hopen `$":localhost:",string p;
+        s1(`.qtorq.schema.register;`first);
+        s1(`.u.sub;`demo_events;`);
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        hclose s1;
+        .qunit.assertTrue[.qt.qtorq.live_schema.await[{[h;x] 0=count h".qtorq.schema.caps"}[h];10];"the closed handle is no longer capable"];
+        .qunit.assertEquals[h"exec state from .qtorq.schema.notices";enlist `closed;"and its notice is not left to be answered"];
+        s2:hopen `$":localhost:",string p;
+        s2(`.qtorq.schema.register;`second);
+        s2(`.u.sub;`demo_events;`);
+        h(`.qtorq.schema.add_column;`demo_events;enlist `lots;"j");
+        s2(`.qtorq.schema.ack;`demo_events;`second;`failed;"disk full");
+        .qunit.assertEquals[h"exec state from .qtorq.schema.notices where version=2";enlist `failed;"the answer is for the second change"];
+        .qunit.assertEquals[h"exec first held from .qtorq.schema.narrow";`time`sym`px`venue;"and falls back to the columns the SECOND change started from"];
+        hclose s2;
+        if[own; ![`.;();0b;enlist `uqf_schema]]}]};
+
+/ A plain subscriber that subscribes again on its open connection is given the table as it is now, and the rows to match.
+.qt.qtorq.live_schema.test_a_plain_subscriber_that_subscribes_again_gets_the_wide_rows:{[t]
+    .qt.qtorq.live_schema.fleet[1b;enlist[`old]!enlist `plain;{[fl]
+        h:fl`h;
+        old:hopen `$":localhost:",string fl[`subs]`old;
+        h(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s");
+        old"r:h(`.u.sub;`;`); {x[0] set x 1} each r";
+        h(.qtorq.accept_fn;`demo_events;(enlist `b;enlist 2f;enlist `v));
+        .qunit.assertTrue[.qt.qtorq.live_schema.await[{[o;x] 1=o"count demo_events"}[old];10];"the row arrived"];
+        .qunit.assertEquals[old"exec venue from demo_events";enlist `v;"with the new column's value, not a null"];
+        .qunit.assertEquals[h"count .qtorq.schema.narrow";0;"the plant holds no narrow shape for it any more"];
+        hclose old}]};

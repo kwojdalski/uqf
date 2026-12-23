@@ -398,11 +398,14 @@ clipqueries:{[options;r]
 / @param res the answers, one per tier
 / @return the rows of every tier as one table (what raze returns when the answers are not all tables)
 .uqf.tiermerge:{[res]
-    if[not all 98h=type each res; :raze res];
+    / a table, or a KEYED table (a grouping query with no aggregates): not a plain dictionary, which raze joins as it always did
+    tab:{$[99h=type x; 98h=type key x; 98h=type x]};
+    if[not all tab each res; :raze res];
     / a tier that answered no rows adds nothing: its columns (a live column change the HDB has not got yet, or the other way) must not add columns or
     / reorder the rows of those that did
     ne:res where 0<count each res;
-    $[1<count distinct cols each ne; (uj/) ne; count ne; raze ne; (uj/) res]}
+    / keyed answers with different columns: `raze` of them is a dictionary of dictionaries; `uj` unions them, and where it cannot (key types differ) the old raze stands
+    $[1<count distinct cols each ne; $[all 98h=type each ne; (uj/) ne; @[(uj/);ne;{[r;e] e; raze r}[res]]]; count ne; raze ne; (uj/) res]}
 
 / Several tiers' rows, in time order. Each tier's rows arrive in its own order and the
 / tiers in the order they were named, so a cap (sublist) applied to the bare raze kept the
