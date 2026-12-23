@@ -92,6 +92,8 @@ TERMINAL_ONLY: dict[str, frozenset[str]] = {
     "query": frozenset({"render", "host", "tunnel"}),
     "schema": frozenset({"host", "tunnel"}),
     "data replay": frozenset({"host"}),
+    # `gateway` takes any HOST:PORT and logs in there with `password_env`'s variable
+    "job check": frozenset({"gateway"}),
     "data locks": frozenset({"break"}),  # the tool lists; freeing is the terminal's
 }
 
