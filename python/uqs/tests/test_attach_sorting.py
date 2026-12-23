@@ -859,16 +859,23 @@ def test_a_hard_linked_shared_stack_file_is_refused_not_split_from_its_links(tmp
 
 def test_a_bundle_takes_the_row_ids_and_condition_lines_the_scaffold_writes(tmp_path):
     """`job new --bundle --schema-from market_data` wrote them; install refused its output."""
-    row_ids = f".qetl.plant.row_ids[`{TABLE}]:`sym;"
+    ledger = LEDGER_Q.replace("note:`symbol$())", "note:`symbol$(); rid:`long$())")
+    row_ids = f".qetl.plant.row_ids[`{TABLE}]:`rid;"
     cond = f'.qetl.plant.condition[`{TABLE};`two_sided;"(not null bid) & not null ask"];'
     good = bundles.read_bundle(
-        make_bundle(tmp_path / "a", "\n".join([LEDGER_Q, DECLARED, row_ids, cond]))
+        make_bundle(tmp_path / "a", "\n".join([ledger, DECLARED, row_ids, cond]))
     )
     lines, tables = bundle_additions.table_lines(good, set())
     assert tables == [TABLE] and lines[-2:] == [row_ids, cond]
-    early = bundles.read_bundle(make_bundle(tmp_path / "b", LEDGER_Q + "\n" + cond))
-    with pytest.raises(bundles.BundleError, match="no sorting\\[\\] above"):
-        bundle_additions.table_lines(early, set())
-    other = bundles.read_bundle(make_bundle(tmp_path / "c", LEDGER_Q + "\nrow_ids[`other]:`x"))
-    with pytest.raises(bundles.BundleError, match="row_ids\\[\\] for other"):
-        bundle_additions.table_lines(other, set())
+
+    def refused(name: str, text: str, match: str) -> None:
+        bundle = bundles.read_bundle(make_bundle(tmp_path / name, text))
+        with pytest.raises(bundles.BundleError, match=match):
+            bundle_additions.table_lines(bundle, set())
+
+    refused("b", LEDGER_Q + "\n" + cond, "no sorting\\[\\] above")
+    refused("c", LEDGER_Q + "\nrow_ids[`other]:`x", "row_ids\\[\\] for other")
+    refused("d", f"{ledger}\nrow_ids[`{TABLE}]:`amount", "does not declare as a long column")
+    refused("e", f"{ledger}\nrow_ids[`{TABLE}]:`rid\nrow_ids[`{TABLE}]:`rid", "declared twice")
+    refused("f", f"{ledger}\nrow_ids[`{TABLE}]:`rid junk", "expected")
+    refused("g", f"{ledger}\nnested[`{TABLE}]", "expected")

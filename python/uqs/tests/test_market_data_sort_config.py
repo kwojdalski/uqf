@@ -74,12 +74,39 @@ def test_torqs_own_loader_accepts_the_file(tmp_path, q_binary):
     assert "ROWS|3" in r.stdout, r.stdout + r.stderr
 
 
-def test_the_row_number_overlay_names_the_plants_row_id_columns():
-    text = ROW_IDS.read_text()
-    q_tables = text.split(".qtorq.row_ids.tables:", 1)[1].splitlines()[0]
-    assert q_tables == "enlist[`market_data]!enlist `rid"
-    plant = PLANT.read_text().split(".qetl.plant.row_ids:", 1)[1].splitlines()[0]
-    assert plant == q_tables, "the overlay and the plant name the same table and column"
+def test_the_row_number_overlay_reads_the_plants_row_id_columns(tmp_path, q_binary):
+    """It numbered only a hard-coded market_data: a bundle table with row_ids kept a null rid."""
+    assert ".qtorq.row_ids.tables" not in ROW_IDS.read_text()
+    q, env = q_binary
+    part = tmp_path / "t1"
+    script = tmp_path / "num.q"
+    # the overlay refuses to load without the pointer writer: stubbed here
+    lines = [
+        ".qetl.plant.row_ids:`market_data`bundle_t!`rid`n",
+        ".qetl.mapped.pointers.write:{[d;t] ::}",
+        ".sort.sorttab:{[d] ::}",
+        f"\\l {ROW_IDS}",
+        f'd:hsym `$"{part}/"',
+        "d set .Q.en[`:.] ([] sym:`a`b`c; n:3#0N)",
+        '-1 "DONE|",string .qtorq.row_ids.number[`bundle_t;enlist d]',
+        '-1 "OTHER|",string .qtorq.row_ids.number[`not_declared;enlist d]',
+        '-1 "N|"," " sv string get `$(string d),"n"',
+        "exit 0",
+    ]
+    script.write_text("\n".join(lines) + "\n")
+    r = subprocess.run(
+        [q, str(script), "-q"],
+        env=env,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=60,
+        check=False,
+    )
+    assert "DONE|1" in r.stdout and "OTHER|0" in r.stdout and "N|0 1 2" in r.stdout, (
+        r.stdout + r.stderr
+    )
 
 
 def test_every_process_that_runs_the_sort_loads_the_overlay_after_wdb():
