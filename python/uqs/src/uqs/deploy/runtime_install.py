@@ -174,7 +174,9 @@ def install(dep, rt: Runtime, rid: str) -> str:
     dep.run(
         "runtime",
         "creating the runtime's directories",
-        f"mkdir -p {q(staging)} {q(runtimes)}",
+        # staging emptied first: a killed push left its archive, which the --remote-user
+        # upload's create-only write refuses (as transfer's does)
+        f"rm -rf {q(staging)} && mkdir -p {q(staging)} {q(runtimes)}",
     )
     archive = dep.upload(rt.path, staging)
     out = dep.run(

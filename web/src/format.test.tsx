@@ -224,3 +224,18 @@ it("gives a cell nothing was cut from no tooltip", () => {
   render(<Table rows={[{ sym: "EURUSD" }]} />);
   expect(screen.getByText("EURUSD")).not.toHaveAttribute("title");
 });
+
+it("shows a time column's nanosecond values as times, past the day as timespans", () => {
+  // browse_span sends a time column's 0Wt, -0Wt and out-of-day values as whole
+  // nanoseconds, which the catalog's `time` type alone would leave as digits.
+  render(
+    <Table
+      rows={[{ t: 32400 * 10 ** 9 }, { t: 90000 * 10 ** 9 }, { t: "-inf" }]}
+      types={{ t: "time" }}
+      decimals={{ t: 3 }}
+    />,
+  );
+  expect(screen.getByText("09:00:00.000")).toBeInTheDocument();
+  expect(screen.getByText("1D01:00:00.000")).toBeInTheDocument();
+  expect(screen.getByText("-∞")).toBeInTheDocument();
+});

@@ -522,7 +522,7 @@
 // The OS picks it: listening on 0W takes an ephemeral port, clear of the
 // fixed ranges TorQ stacks use, so a busy machine never hands out a taken one
 // the way a random draw from 5010+ did. One that answers anyway - something
-// took it in between - is skipped rather than tested as the child, and a
+// took it in between, or one of the next seven - is skipped rather than tested as the child, and a
 // taken port never fails the caller: only fifty in a row do. The caller's own
 // listening port, if any, is restored.
 .qt.support.free_port:{[]
@@ -542,7 +542,8 @@
         / the pinned PeachQ leaves the unix socket of a port it stopped listening on: it is OURS (this probe just made it), and a child handed the port
         / would refuse to listen beside it ('Address already in use')
         if[not null p; @[system;"rm -f /tmp/kx.",string p;::]];
-        if[(not null p) and (not answers p) and not stale p; port:p];
+        / the fleet's children take the next few ports (a chained plant listens on p+1): a TCP listener of anything on one of them stops it listening
+        if[(not null p) and ((p+7)<65536) and (not any answers each p+til 8) and not stale p; port:p];
         tries+:1];
     system"p ",string own;
     if[null port; '"free_port: 200 ports in a row already answered or had a stale /tmp/kx.<port> socket in the next 8"];

@@ -176,3 +176,33 @@ def test_a_renamed_pipeline_process_cannot_be_renamed_again(stack, errors, monke
     assert _run("set", "rdbx", "procname=rdby").exit_code == 1
     assert "rdb1 is a pipeline process" in errors.messages[-1]
     assert _run("set", "rdbx", "procname=rdb1").exit_code == 0  # back to its own name
+
+
+def test_unset_judges_the_bundle_value_it_hands_back_not_process_csv_s(stack, errors):
+    """What applies once the host row goes is the installed bundle's row (hunt 1223 #1)."""
+    bundle = stack.parent / override_files.BUNDLE_FILE
+    bundle.parent.mkdir(parents=True, exist_ok=True)
+    bundle.write_text("procname,field,value\nrdb1,port,6053\n")  # hdb1's port
+    assert _run("set", "rdb1", "port=6099").exit_code == 0
+    gone = _run("unset", "rdb1", "port")
+    assert gone.exit_code == 1
+    assert "hdb1 already listens on" in errors.messages[-1]
+    assert "rdb1,port,6099" in stack.read_text()
+
+
+def test_unset_is_judged_in_every_runtime_that_applies_the_host_file(stack, errors, monkeypatch):
+    """`set` judges the one host file in each runtime; so must `unset` (hunt 1223 #3)."""
+    from types import SimpleNamespace
+
+    other = SimpleNamespace(runtime="torq")
+    monkeypatch.setattr(override_files, "applying", lambda p, *_: [p, other])
+    mine = stack_procs.effective_process_rows
+    # in torq, hdb1 holds process.csv's own rdb1 port, 6052
+    clash = [{**BASE[0], "port": "6099"}, {**BASE[1], "port": "6052"}]
+    monkeypatch.setattr(
+        stack_procs, "effective_process_rows", lambda p: clash if p is other else mine(p)
+    )
+    assert _run("set", "rdb1", "port=6099").exit_code == 0
+    gone = _run("unset", "rdb1", "port")
+    assert gone.exit_code == 1
+    assert "torq" in errors.messages[-1]

@@ -52,9 +52,9 @@
         if[(case>0) and w in .qtorq.schema.widths t;
             n:$[case=1; count x; case=2; 1; count first x];
             miss:(1+w)_cols tv;
-            x:$[case=1; .qtorq.replay.widen[x;miss;.qtorq.replay.letters[tv;miss]];
-                case=2; x,.qtorq.schema.nullatom each .qtorq.replay.letters[tv;miss];
-                x,.qtorq.replay.nulls[;n] each .qtorq.replay.letters[tv;miss]];
+            x:$[case=1; .qtorq.replay.widen[x;miss;.qtorq.replay.letters[t;tv;miss]];
+                case=2; x,.qtorq.schema.nullatom each .qtorq.replay.letters[t;tv;miss];
+                x,.qtorq.replay.nulls[;n] each .qtorq.replay.letters[t;tv;miss]];
             .qtorq.schema.padded[t]:(0j^.qtorq.schema.padded t)+n;
             `.qtorq.schema.stale upsert (.z.w;t;.z.u;.z.p;n)]];
     f[t;x]}
@@ -95,6 +95,9 @@
         `.stpps.pub set .qtorq.schema.strip_pub[.stpps.pub];
         `.u.pub set .stpps.pub;
         `.ps.publish set .stpps.pub;
+        / a handle that subscribes again (a plain one calling .u.sub on its open connection) is given the table as it is now: the shape it held
+        / before no longer applies to it, or it would get the new schema and stripped rows for as long as it lives
+        `.stpps.suball set {[f;t] .qtorq.schema.narrow:select from .qtorq.schema.narrow where not (handle=.z.w) and table=t; f t}[.stpps.suball];
         .qtorq.schema.strip_on:1b];
     if[count .qtorq.schema.orig; :(::)];
     .qtorq.schema.orig:`upd`stpupd`endofday!(.u.upd;@[value;`.stp.upd;::];@[value;`.stplg.endofday;::]);

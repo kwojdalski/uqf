@@ -38,6 +38,8 @@ from uqf_frontend.capture import CaptureScheduler, JsonlSink, UsageCapture
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import (
     FrontendError,
+    GatewayLoginUnusable,
+    GatewayUnavailable,
     InspectionMode,
     WritesDisabled,
 )
@@ -58,6 +60,7 @@ from uqf_frontend.routes import services as services_routes
 from uqf_frontend.routes.common import (
     _refuse,
     audit_user,
+    identity_of,
     identity_source,
     require_feature,
 )
@@ -467,9 +470,18 @@ def create_app(
         """Render a typed failure, keeping the transient flag the UI needs to
         tell an EOD reload window apart from a real error.
         """
-        return _error(
-            request, exc.status_code, type(exc).__name__, str(exc), transient=exc.transient
-        )
+        detail = str(exc)
+        # As /health holds it: the text names the gateway's host:port and its
+        # login's variables, for a caller granted the process view.
+        if isinstance(exc, GatewayUnavailable) and not request.app.state.access.allowed(
+            identity_of(request), "fleet", "read"
+        ):
+            detail = (
+                "the gateway refused the login"
+                if isinstance(exc, GatewayLoginUnusable)
+                else "the gateway is not reachable"
+            )
+        return _error(request, exc.status_code, type(exc).__name__, detail, transient=exc.transient)
 
     @app.exception_handler(RequestValidationError)
     async def _handle_invalid(request: Request, exc: RequestValidationError) -> JSONResponse:

@@ -22,6 +22,9 @@ if[mode=`check;
 if[mode=`apply;
   .qtorq.schema.add_column_declared:{[t;n;ty;d;dl]
     ([] who:enlist `rdb1; outcome:enlist string dl)}];
+if[mode=`notices;
+  .qtorq.schema.notices:([] table:`quote`quote`pos; version:1 2 2; handle:7 7 8i;
+    who:`rdb1`rdb1`wdb1; state:`acked`failed`acked; detail:("";"too wide";""))];
 if[mode=`memory; quote:([] a:1 2 3)];
 f:value "\\n" sv read0 hsym `$getenv`UQS_PROBE_Q;
 -1 "OUT ",f getenv`UQS_REQ;
@@ -111,4 +114,11 @@ def test_a_survey_that_throws_is_no_subscribers_not_an_error(q_binary, tmp_path:
         "change": True,
         "survey": None,
         "subscribers": [],
+    }
+
+
+def test_the_notices_are_the_latest_versions_answers_of_that_table(q_binary, tmp_path: Path):
+    said = _op(q_binary, tmp_path, "live_schema_notices", "notices")
+    assert said == {
+        "notices": [{"handle": 7, "who": "rdb1", "state": "failed", "detail": "too wide"}]
     }

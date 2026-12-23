@@ -34,8 +34,8 @@ from uqs.model import profiles
 from uqs.model.declarations import Declaration, read_declarations
 from uqs.model.dependencies import inputs_by_process, outputs_by_process
 from uqs.model.pipeline import PipelineKind
-from uqs.paths import BUNDLE_LEDGER, UqsError, repo_root
-from uqs.runtimes import Runtime
+from uqs.paths import BUNDLE_LEDGER, TABLES_FILE, UqsError, UqsPaths, repo_root
+from uqs.runtimes import RUNTIMES, Runtime
 
 log = get_logger()
 
@@ -79,6 +79,12 @@ def half_installed(ledger: dict[str, dict], exempt: frozenset[str] = frozenset()
     )
 
 
+def runtimes_of(entry: dict) -> list[str]:
+    """The runtimes a ledger entry is in: its `runtimes`, or - one written before #852 has
+    none - every runtime of all pipelines (profile None)."""
+    return entry.get("runtimes", [n for n, r in RUNTIMES.items() if r.profile is None])
+
+
 def _bundle_split(
     runtime: Runtime, selected: set[str] | None = None
 ) -> tuple[set[str], set[str], set[str], set[str]]:
@@ -90,8 +96,7 @@ def _bundle_split(
     excluded_tables: set[str] = set()
     included_tables: set[str] = set()
     for entry in _ledger().values():
-        names = entry.get("runtimes")
-        member = runtime.profile is None if names is None else runtime.name in names
+        member = runtime.name in runtimes_of(entry)
         procs = {j["procname"] for j in entry.get("jobs", []) if "procname" in j}
         if selected is not None and not procs & selected:
             member = False
@@ -208,3 +213,13 @@ def plant_tables(runtime: Runtime) -> set[str] | None:
     # and every table of a bundle it has, as uqf leaves out every table of
     # one it has not: a bounded worker's target is on no streaming edge (#1162)
     return edges | _bundle_split(runtime)[3]
+
+
+def planted(paths: UqsPaths) -> dict[str, str]:
+    """{table: q definition} of the plant tables `paths`' runtime holds: plant_tables.q read
+    now (with a bundle's tables), less what a subset runtime leaves out (runtimes#1)."""
+    from uqs.model.schemas import definitions_in
+
+    file, held = paths.repo_root / TABLES_FILE, plant_tables(paths.runtime_declaration)
+    defined = definitions_in(file.read_text()) if file.is_file() else {}
+    return {t: d for t, d in defined.items() if held is None or t in held}

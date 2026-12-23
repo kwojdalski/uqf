@@ -83,6 +83,23 @@ def test_no_pin_and_no_live_wdb_is_refused(stack):
         hdb_where.resolve("pb", fake, writes=False)
 
 
+def test_wdbs_listed_on_another_host_than_a_local_stack_host_are_reached_over_ssh(
+    stack, monkeypatch
+):
+    """Two-host layout: stack.host is this machine, the wdb that writes the HDB is on hostb
+    - editing this machine's copy of the pinned path edited nothing the wdb writes."""
+    fake, hdb = stack
+    here = Host(local_names=("localhost", "testhost"))
+    monkeypatch.setattr(hdb_where, "HOST", here)
+    for p in fake.procs.values():
+        if p["procname"] in ("wdb1", "hdb1"):
+            p["host"] = "hostb"
+    fake.refresh_discovery()
+    save_attachment("pb", hdb)
+    where = hdb_where.resolve("pb", fake, host=here, writes=True)
+    assert where.ssh == "hostb"
+
+
 def test_the_attachment_s_ssh_setting_wins_and_a_local_stack_needs_none(stack, monkeypatch):
     fake, hdb = stack
     att = save_attachment("pb", hdb)

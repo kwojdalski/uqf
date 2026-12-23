@@ -326,7 +326,7 @@ def test_a_remote_start_forwards_the_reason_intact():
     assert target_confirm.changes_the_server(args)
     r = control.Remote("uat", "h", "/srv/uqf", remote_user="svc")
     script = shlex.split(control.remote_command(r, args))[-1]  # what the account's bash runs
-    run_uqs = script.split(f"{remedy.VIA_TARGET_ENV}=uat; ", 1)[1].split("; rc=$?", 1)[0]
+    run_uqs = script.split(f"{remedy.VIA_TARGET_ENV}=uat && ", 1)[1].split("; rc=$?", 1)[0]
     assert shlex.split(run_uqs) == [".venv/bin/uqs", *args]
 
 

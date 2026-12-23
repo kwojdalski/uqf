@@ -19,7 +19,7 @@ from uqs.model.jobs import runtime_job_rows
 from uqs.model.registry import PIPELINES
 from uqs.paths import WORKER_DIR, UqsError, UqsPaths
 from uqs.stack import attach_inventory, backfill_status, runtime_report
-from uqs.stack.env import build_env, with_interpreter
+from uqs.stack.env import build_env, interpreter_report
 from uqs.stack.heartbeat_failure import heartbeat_failure
 from uqs.stack.placeholders import resolve_process_config
 from uqs.stack.procs import _read_overrides, effective_process_rows
@@ -101,7 +101,7 @@ def _list_env(paths: UqsPaths, base_port: int) -> list[dict[str, str]]:
     rows = [{"name": name, "value": value} for name, value in env.items()]
     # Which q that QCMD is, beside it (#518): what the binary says when asked
     # (#1753). A problem is reported, never refused - this command only reads.
-    status = interpreter_status(with_interpreter(paths))
+    status = interpreter_report(paths)
     rows.append({"name": "q_impl (binary)", "value": _binary_impl(status)})
     if status.problem:
         log.warning("interpreter: {}", status.problem)

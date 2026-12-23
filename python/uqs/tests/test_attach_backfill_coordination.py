@@ -350,6 +350,14 @@ def test_a_stack_on_another_host_is_refused(world, monkeypatch):
         plan_with(world, facts_of())
 
 
+def test_a_wdb_on_another_host_than_a_local_stack_host_is_refused(world, monkeypatch):
+    monkeypatch.setattr(coordination, "HOST", Host(local_names=("localhost", "testhost")))
+    world.stack.named("wdb1")["host"] = "hostb"
+    world.stack.refresh_discovery()
+    with pytest.raises(UqsError, match="the stack runs on hostb, not this machine"):
+        plan_with(world, facts_of())
+
+
 def test_a_network_filesystem_is_refused(world, monkeypatch):
     monkeypatch.setattr(coordination, "filesystem_of", lambda path: "nfs4")
     with pytest.raises(UqsError, match="is on a nfs4 filesystem: .* local file locking"):

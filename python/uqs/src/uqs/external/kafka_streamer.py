@@ -108,7 +108,20 @@ def plant_is_narrower(q: Any, table: str, fields: list[str]) -> str:
     backlog grows. `uqs table apply --experimental` or a restart brings the plant to the
     declaration; a plant WIDER than the declaration is fine, the plant pads a narrower publisher.
     """
-    live = [str(c, "utf-8") if isinstance(c, bytes) else str(c) for c in q.sync(f"cols {table}")]
+    try:
+        cols = q.sync(f"cols {table}")
+    except Exception as exc:  # noqa: BLE001 - kola's errors are untyped
+        if (
+            type(exc).__name__ != "KolaError"
+        ):  # q signalled the missing table; an IO error is not that
+            raise
+        cols = None
+    if cols is None:
+        return (
+            f"the plant does not publish {table} yet: apply the change (uqs table apply --table "
+            f"{table} --experimental) or restart the stack, then start this streamer"
+        )
+    live = [str(c, "utf-8") if isinstance(c, bytes) else str(c) for c in cols]
     have = [c for c in live if c != "time"]
     if len(have) >= len(fields):
         return ""

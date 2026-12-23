@@ -266,3 +266,8 @@ it("switches a Desk result between its table and its plot", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Table" }));
   expect(screen.getByLabelText("Results table")).toBeInTheDocument();
 });
+
+it("places a time column's nanosecond value on the time axis", () => {
+  expect(xValue(90000 * 10 ** 9, "time")).toBe("1970-01-02 01:00:00.000");
+  expect(xValue("-inf", "time")).toBeNull();
+});

@@ -503,3 +503,22 @@ def test_the_runtime_is_the_linux_one_never_the_building_machines(tmp_path):
         return subprocess.CompletedProcess(argv, 0, stdout=f"{root}\n", stderr="")
 
     assert python_runtime.fetch("3.14", "aarch64", uv).name == "cpython-3.14.5-linux-aarch64-gnu"
+
+
+def test_a_killed_push_s_staged_runtime_archive_does_not_stop_the_retry(tmp_path):
+    import shutil
+
+    from test_deploy_torq_runtime_server import R1, LocalRemote, _dep
+
+    from uqs.deploy import runtime_install
+
+    class CreateOnly(LocalRemote):  # the --remote-user upload's create-only write
+        def put(self, local, remote_path, timeout, stage):
+            with open(remote_path, "xb") as out, open(local, "rb") as src:
+                shutil.copyfileobj(src, out)
+
+    rt, dest = runtime(tmp_path), tmp_path / "uqf"
+    staged = dest / "staging" / R1 / rt.path.name
+    staged.parent.mkdir(parents=True)
+    staged.write_bytes(b"left by a push killed after its upload")
+    assert runtime_install.install(_dep(dest, CreateOnly()), rt, R1) == "installed"

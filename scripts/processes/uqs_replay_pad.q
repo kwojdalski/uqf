@@ -23,12 +23,21 @@
 / @private
 .qtorq.replay.nulls:{[y;n] $[y in "C "; n#enlist ""; y in .Q.A; n#enlist (lower y)$(); n#first y$()]}
 
-/ The type letters of some columns of a table, as meta shows them.
+/ The nested columns a marker added, as `table.column -> type letter`: meta shows an empty nested column and an empty string column alike (" "), so
+/ the letter the marker carried is what tells them apart.
+/ @private
+.qtorq.replay.kinds:(`symbol$())!`char$()
+
+/ The type letters of some columns of a table, as meta shows them - except a nested column a marker added, which is the letter the marker gave.
+/ @param t the table's name
 / @param tv the table
 / @param names the columns
 / @return one char each
 / @private
-.qtorq.replay.letters:{[tv;names] ((exec c!t from meta tv) names)}
+.qtorq.replay.letters:{[t;tv;names]
+    m:(exec c!t from meta tv) names;
+    k:.qtorq.replay.kinds `$((string t),".") ,/: string names;
+    ?[(m=" ") and not k=" ";k;m]}
 
 / A logged message widened to the table's width, for a message short at the END.
 / @param t the target table, by name
@@ -44,10 +53,11 @@
     w:count x;
     if[w>=count nm; :x];
     have:w#nm;
-    if[not (type each x)~type each tv have; '"qtorq.replay.pad: a message of ",(string w)," columns does not match the first ",(string w)," columns of ",(string t)," (",(", " sv string have),") by type, so it is not padded"];
+    / by the type of each column's element: a row logged as atoms (a single-row publish) holds atoms beside the time's vector, which an insert broadcasts
+    if[not (abs type each x)~type each tv have; '"qtorq.replay.pad: a message of ",(string w)," columns does not match the first ",(string w)," columns of ",(string t)," (",(", " sv string have),") by type, so it is not padded"];
     n:count first x;
     .qtorq.replay.padded[t]:n+0j^.qtorq.replay.padded t;
-    x,.qtorq.replay.nulls[;n] each .qtorq.replay.letters[tv;w _ nm]}
+    x,.qtorq.replay.nulls[;n] each .qtorq.replay.letters[t;tv;w _ nm]}
 
 / A table with columns added at the end: typed nulls for every row it holds.
 / @param tv the table
@@ -61,8 +71,13 @@
     cur:exec c!t from meta tv;
     {[cur;tv;c;y]
         if[c in key cur;
-            if[not (y in "C ")~(cur c) in "C "; '"uqf_schema: ",(string c)," is ",(string cur c)," but the marker says ",y];
-            if[(not y in "C ") and not (cur c)=y; '"uqf_schema: ",(string c)," is ",(string cur c)," but the marker says ",y];
+            / a column that holds only empty lists cannot tell a string from a nested column (meta says " " for both, and a restarted process padded it
+            / with "" before the marker was read): it takes the marker's type. One that holds data keeps its own, and a marker that disagrees throws.
+            if[(cur c) in "C ";
+                if[(y in .Q.A) and not y="C";
+                    if[0=count raze tv c; :@[tv;c;:;.qtorq.replay.nulls[y;count tv]]]]];
+            bad:$[(cur c)=" "; not (y in "C ") or y in .Q.A; y in "C "; not (cur c) in "C "; not (cur c)=y];
+            if[bad; '"uqf_schema: ",(string c)," is ",(string cur c)," but the marker says ",y];
             :tv];
         / @[;;:;] adds the column, keeps the others' attributes, and takes a symbol vector as data (a functional update would read it as names)
         @[tv;c;:;.qtorq.replay.nulls[y;count tv]]}[cur]/[tv;nm;ty]}
@@ -83,6 +98,7 @@
     if[(.z.w>0) and not .qtorq.replay.inside; '"uqf_schema: a table is widened only by a replay of the log or by the plant's own notice"];
     if[not (@[{type value x};t;0h]) in 98 99h; :()];
     t set .qtorq.replay.widen[value t;nm;ty];
+    {[t;c;y] if[(y in .Q.A) and not y="C"; .qtorq.replay.kinds[`$(string t),".",string c]:y]}[t]'[(),nm;(),ty];
     cols value t}
 
 / THE WDB'S SAVED PIECES (#3677). The wdb writes today's rows to its save directory as splayed tables, one directory per partition (and starts
@@ -111,7 +127,7 @@
     r:.[{[hdb;nm;ty;pieces] .qtorq.replay.patch[hdb;nm;ty] each pieces; 1b};(hdb;nm;ty;pieces);{[e] e}];
     / a piece that could not be patched leaves none half-patched: what this call wrote is taken back, and the notice fails
     if[10h=type r;
-        {[u] {@[hdel;x;{[e] ::}]} each u 1; (` sv (u 0),`.d) set u 2} each .qtorq.replay.undo;
+        {[u] {@[hdel;x;{[e] ::}]} each raze {[f] f,`$(string f),/:("#";"##")} each u 1; (` sv (u 0),`.d) set u 2} each .qtorq.replay.undo;
         'r];
     count pieces}
 
@@ -142,6 +158,21 @@
     if[not `SUBSCRIPTIONS in key `.sub; :1b];
     .z.w in exec w from .sub.SUBSCRIPTIONS where active, proctype in `segmentedtickerplant`segmentedchainedtickerplant`tickerplant`chainedtickerplant}
 
+/ A warning line: TorQ's log where there is one, else stdout.
+/ @param m the text
+/ @private
+.qtorq.replay.warn:{[m] @[{.lg.w[`uqf_schema;x]};m;{[m;e] -1 m," (",e,")"}[m]]; ::}
+
+/ A table widened here: in a wdb the pieces it already saved first (if that fails nothing in memory has changed), then the table in memory.
+/ @param t the table
+/ @param nm the added columns
+/ @param ty their types
+/ @return the table's columns
+/ @private
+.qtorq.replay.widen_both:{[t;nm;ty]
+    if[`wdb=@[value;`.proc.proctype;`]; .qtorq.replay.widen_saved[t;nm;ty]];
+    .qtorq.replay.marker[t;nm;ty]}
+
 / The notice as a subscriber takes it: apply the marker and, when a plant sent it (a handle, not a replay), answer the plant on that handle - ok, or
 / failed with the error - so the plant never waits on a subscriber and knows which handles to send the old shape.
 / @param t the table
@@ -155,7 +186,7 @@
     .qtorq.replay.inside:1b;
     / a wdb widens what it has already saved to disk FIRST: if that cannot be done (and is taken back) nothing in memory has changed, the notice fails, and
     / the plant sends this wdb the old shape. Then the table in memory.
-    r:@[{if[`wdb=@[value;`.proc.proctype;`]; .qtorq.replay.widen_saved . x]; (1b;.qtorq.replay.marker . x)};(t;nm;ty);{(0b;x)}];
+    r:@[{(1b;.qtorq.replay.widen_both . x)};(t;nm;ty);{(0b;x)}];
     .qtorq.replay.inside:0b;
     if[.z.w>0;
         .[{[w;x;y;z] neg[w](`.qtorq.schema.ack;x;@[value;`.proc.procname;`unknown];y;z)};(.z.w;t;$[r 0;`ok;`failed];$[r 0;"";r 1]);::]];
@@ -175,12 +206,15 @@ if[(enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA; uqf_schema:.qtorq.replay.not
     nm:cols value t;
     if[98h=type x;
         if[(count nm)<count cols x;
-            if[nm~(count nm)#cols x;
+            / the table's columns in any order: a keyed table lists its keys first, the batch has them as the plant declares them
+            if[(asc nm)~asc (count nm)#cols x;
                 / widening from a batch is this process's own doing, not a caller's
                 .qtorq.replay.inside:1b;
-                r:@[{.qtorq.replay.marker . x};(t;(count nm)_cols x;(count nm)_exec t from meta x);{x}];
+                r:@[{.qtorq.replay.widen_both . x};(t;(count nm)_cols x;(count nm)_exec t from meta x);{x}];
                 .qtorq.replay.inside:0b;
-                if[10h=type r; 'r]]];
+                if[10h=type r;
+                    .qtorq.replay.warn["uqf_schema: a wider batch for ",(string t)," was dropped: ",r," (its rows stay in the plant's log)"];
+                    'r]]];
         :x];
     .qtorq.replay.pad[t;x]}
 
@@ -190,6 +224,28 @@ if[(enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA; uqf_schema:.qtorq.replay.not
 / @param x the rows as logged or published
 / @return what f returns
 .qtorq.replay.wrap:{[f;t;x] f[t;$[t in tables[];.qtorq.replay.fit[t;x];x]]}
+
+/ TorQ's replay filter for a subscriber of some syms (.sub.replayupd) turns a logged message into a table by the table's CURRENT columns BEFORE it reaches the
+/ wrapped upd, so a message logged before a change is one column short there and the flip throws. This puts the pad in front of it. Done where the
+/ subscription is made (a subscribing process has loaded .sub by then; a file loaded before it has not).
+/ @param g the original .sub.replayupd
+/ @param f the upd it wraps
+/ @param tabs the subscribed tables
+/ @param syms the subscribed syms
+/ @param t the table
+/ @param x the message
+/ @private
+.qtorq.replay.sub_replayupd:{[g;f;tabs;syms;t;x] g[f;tabs;syms;t;$[((t in tabs) or tabs~`) and t in tables[]; .qtorq.replay.pad[t;x]; x]]}
+
+/ Put the pad in front of .sub.replayupd, once, in an rdb or wdb with the switch on.
+/ @private
+.qtorq.replay.hook_sub:{[]
+    if[not (enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA; :(::)];
+    if[not @[value;`.proc.proctype;`] in `rdb`wdb; :(::)];
+    if[(`replayupd in key `.sub) and not `sub_hooked in key `.qtorq.replay;
+        `.sub.replayupd set .qtorq.replay.sub_replayupd[.sub.replayupd];
+        .qtorq.replay.sub_hooked:1b];
+    ::}
 
 / Wire it into a process: only the three that replay a plant's log have anything to do.
 / @private
@@ -206,3 +262,4 @@ if[(enlist"1")~getenv`UQF_EXPERIMENTAL_LIVE_SCHEMA; uqf_schema:.qtorq.replay.not
     }
 
 .qtorq.replay.install[]
+.qtorq.replay.hook_sub[]

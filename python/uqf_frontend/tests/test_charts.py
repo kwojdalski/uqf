@@ -13,6 +13,7 @@ import json
 import math
 import os
 import socket
+from collections.abc import Sequence
 from pathlib import Path
 
 import polars as pl
@@ -954,7 +955,9 @@ def test_coverage_says_when_the_run_ledger_cannot_be_read(tmp_path, tmp_path_fac
     c = client(gw, stack_root=_unbootstrapped_root(tmp_path_factory))
     body = c.post("/charts/backfill_coverage", json={"days": 3, "end": "2026-11-03"}).json()
     assert body["figure"]["data"][0]["text"] == [["completed", "completed", "not covered"]]
-    assert any("run ledger could not be read (gateway down)" in n for n in body["notes"])
+    assert any(
+        "run ledger could not be read:" in n and "gateway down" not in n for n in body["notes"]
+    )
 
 
 def test_nanosecond_at_midnight_changes_coverage():
@@ -1093,3 +1096,52 @@ def test_the_chart_list_offers_only_what_the_caller_may_draw(tmp_path):
     c = TestClient(create_app(gateway=TableGateway({}), settings=Settings(policy_file=policy)))
     listed = c.get("/charts").json()["charts"]
     assert [(ch["name"], ch["local_only"]) for ch in listed] == [("backfill_coverage", True)]
+
+
+def _coverage_cells(runs: Sequence[tuple[str, ...]], days: int, end: str) -> list[list[str]]:
+    cols = ("worker", "state", "range_from", "range_to", "updated_at")
+    rows = [
+        dict(zip(cols, ("w", r[3] if len(r) > 3 else "completed", *r[:3]), strict=True))
+        for r in runs
+    ]
+    frame = pl.DataFrame(rows, schema=dict.fromkeys(cols, pl.String))
+    built = charts._coverage_build(
+        charts.Read({"status": frame}, notes=[]), charts.CoverageParams(days=days, end=end), 4000
+    )
+    return [list(r) for r in built.figure.data[0].text]
+
+
+def test_coverage_a_day_split_between_completed_runs_is_covered():
+    z = "T00:00:00.000000000Z"
+    halves = [
+        ("2026-12-10" + z, "2026-12-10T13:00:00.000000000Z", "2026-12-10T14:00:00.000000000Z"),
+        ("2026-12-10T13:00:00.000000000Z", "2026-12-11" + z, "2026-12-11T02:00:00.000000000Z"),
+    ]
+    assert _coverage_cells(halves, 1, "2026-12-10") == [["completed"]]
+    # a plant day that starts at 22:00 UTC: each daily run holds parts of two UTC days
+    rolls = [
+        (
+            f"2026-12-{d - 1:02d}T22:00:00.000000000Z",
+            f"2026-12-{d:02d}T22:00:00.000000000Z",
+            f"2026-12-{d:02d}T23:00:00.000000000Z",
+        )
+        for d in range(5, 12)
+    ]
+    assert _coverage_cells(rolls, 3, "2026-12-10") == [["completed"] * 3]
+    # a gap leaves the day partly covered
+    assert _coverage_cells(halves[:1], 1, "2026-12-10") == [["partly covered"]]
+
+
+def test_coverage_an_older_run_does_not_cover_hours_a_newer_failed_or_running_run_took():
+    t = "T%s:00:00.000000000Z"
+    day = lambda h: "2026-12-10" + t % h  # noqa: E731
+    first = (day("00"), day("13"), "2026-12-11" + t % "05")
+    second = (day("13"), "2026-12-11" + t % "00")
+    older = (*second, "2026-12-11" + t % "01")
+    for state in ("failed", "running"):
+        rerun = (*second, "2026-12-11" + t % "03", state)
+        assert _coverage_cells([first, rerun, older], 1, "2026-12-10") == [["partly covered"]]
+    # an older failed run inside two completed halves leaves the day covered
+    inside = (day("09"), day("10"), "2026-12-11" + t % "01", "failed")
+    halves = [first, (*second, "2026-12-11" + t % "04"), inside]
+    assert _coverage_cells(halves, 1, "2026-12-10") == [["completed"]]

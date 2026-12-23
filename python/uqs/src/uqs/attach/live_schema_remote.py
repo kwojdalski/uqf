@@ -18,7 +18,7 @@ from typing import Any
 from uqs.attach import config, topology
 from uqs.attach.remote import Endpoint, Ipc, IpcError
 from uqs.paths import UqsError
-from uqs.stack.live_schema_plant import q_timestamp
+from uqs.stack.live_schema_plant import q_timestamp, settle
 
 
 class AttachedPlant:
@@ -94,6 +94,7 @@ class AttachedPlant:
         types: str,
         declared: list[str],
         deadline: datetime | None = None,
+        wait_s: float = 10.0,
     ) -> list[dict[str, Any]]:
         request = {
             "table": table,
@@ -102,4 +103,16 @@ class AttachedPlant:
             "declared": declared,
             "deadline": "" if deadline is None else q_timestamp(deadline),
         }
-        return self._ask(self.tp.endpoint, "live_schema_apply", request).get("outcomes", [])
+        sent = self._ask(self.tp.endpoint, "live_schema_apply", request).get("outcomes", [])
+
+        # the plant's own answer is "sent": a capable subscriber that failed its notice falls back
+        # to the old shape and says so only in the plant's notices
+        def notices() -> list[dict[str, Any]]:
+            try:
+                return self._ask(self.tp.endpoint, "live_schema_notices", {"table": table}).get(
+                    "notices", []
+                )
+            except UqsError:  # the change is made: the answer stays "sent", not a failed command
+                return []
+
+        return settle(sent, notices, wait_s)

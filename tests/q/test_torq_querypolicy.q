@@ -634,10 +634,35 @@
     .qunit.assertFalse[.qt.qtorq.querypolicy.pwned;"nothing ran"];
     .qt.qtorq.querypolicy.pmrestore[]};
 
+/ A query whose head is not a name skipped the guard and TorQ ran it as the caller.
+.qt.qtorq.querypolicy.test_a_query_that_does_not_start_with_a_named_call_is_refused_for_an_ordinary_role:{[t]
+    .qt.qtorq.querypolicy.pmstubs[];
+    p:"pm: this role may only call a named function*";
+    s:{[p;u;q] .qunit.assertThrows[.pm.requ[u;];q;p;"refused before it runs: ",-3!q]}[p];
+    s[`browser;] each ("{`.qt.qtorq.querypolicy.pwned set 1b}[]";"{`.qt.qtorq.querypolicy.pwned set 1b}[`x]";
+        "@[{`.qt.qtorq.querypolicy.pwned set 1b};::]";"(`.qt.qtorq.querypolicy.pwned set 1b;.checkinputs.querypolicyfor[`t])";
+        ".checkinputs.querypolicyfor[`t];`.qt.qtorq.querypolicy.pwned set 1b";"`.qt.qtorq.querypolicy.pwned set 1b";
+        ({`.qt.qtorq.querypolicy.pwned set 1b};::);({`.qt.qtorq.querypolicy.pwned set 1b};`x));
+    s[`analyst;] each ("{exec password from get`.pm.user}[]";"select from .pm.user";"@[{1};::]");
+    .qunit.assertFalse[.qt.qtorq.querypolicy.pwned;"nothing ran"];
+    .qt.qtorq.querypolicy.pmrestore[]};
+
+/ A process login (systemuser only, as under UQF_SITE_AUTH) hands the gateway backend replies.
+.qt.qtorq.querypolicy.test_a_systemuser_login_may_send_a_reply_with_file_symbols_and_an_ordinary_one_may_not:{[t]
+    .qt.qtorq.querypolicy.pmstubs[];
+    `.gw.addserverresult set {[q;r] `stored};
+    .pm.grantfunction[`.gw.addserverresult;`systemuser;{1b}];
+    .pm.adduser[`proc;`local;`md5;md5 "proc"]; .pm.assignrole[`proc;`systemuser];
+    a:(".gw.addserverresult";1;([] s:`:x`y;v:1 2;c:("ab";"cd")));
+    .qunit.assertEquals[.pm.requ[`proc;a];`stored;"a reply with a :-leading symbol cell and strings"];
+    .qunit.assertThrows[.pm.requ[`browser;];a;"pm: a query for this role carries constants only*";"an ordinary role is still held to the guard"];
+    ![`.gw;();0b;enlist`addserverresult];
+    .qt.qtorq.querypolicy.pmrestore[]};
+
 .qt.qtorq.querypolicy.test_a_value_call_with_a_function_argument_is_refused:{[t]
     .qt.qtorq.querypolicy.pmstubs[];
-    .qunit.assertThrows[.pm.requ[`browser;];(".uqf.browse";`t;`time;`ge;(2026.01.01D00:00;`EURUSD);100;{1});"*does not permit running function*";"a lambda among the arguments"];
-    .qunit.assertThrows[.pm.requ[`analyst;];(".dataaccess.getdata";`tablename`f!(`a;{1}));"*does not permit running function*";"a lambda in getdata's dictionary"];
+    .qunit.assertThrows[.pm.requ[`browser;];(".uqf.browse";`t;`time;`ge;(2026.01.01D00:00;`EURUSD);100;{1});"pm: a query for this role carries constants only*";"a lambda among the arguments"];
+    .qunit.assertThrows[.pm.requ[`analyst;];(".dataaccess.getdata";`tablename`f!(`a;{1}));"pm: a query for this role carries constants only*";"a lambda in getdata's dictionary"];
     .qt.qtorq.querypolicy.pmrestore[]};
 
 .qt.qtorq.querypolicy.test_the_frontends_data_calls_still_pass:{[t]
@@ -801,3 +826,23 @@
     a:([] time:`timestamp$(); x:`long$());
     b:([] time:`timestamp$(); x:`long$(); venue:`symbol$());
     .qunit.assertEquals[(type r;cols r:.uqf.tiermerge (a;b));(98h;`time`x`venue);"a table with the union of the columns"]};
+
+/ A grouping query with no aggregates answers keyed tables: with different columns raze made a dictionary of dictionaries, not a table.
+.qt.qtorq.querypolicy.test_keyed_tiers_with_different_columns_merge_to_a_keyed_table:{[t]
+    a:([sym:`a`b] px:1 2f; venue:`x`y);
+    b:([sym:enlist `c] px:enlist 3f);
+    r:.uqf.tiermerge (a;b);
+    .qunit.assertEquals[(type r;cols r;key r);(99h;`sym`px`venue;([] sym:`a`b`c));"a keyed table with the union of the columns, every key"];
+    .qunit.assertEquals[(0!r)`venue;`x`y`;"nulls where a tier had no such column"]};
+
+/ With the same columns the answers join as they always did - whatever raze does with them on this q, an error included: dictionaries, keyed tiers whose keys
+/ differ in type, values that differ in type.
+.qt.qtorq.querypolicy.test_answers_that_raze_still_raze_and_do_not_go_through_uj:{[t]
+    same:{[x] .[.uqf.tiermerge;enlist x;{`err}]~.[raze;enlist x;{`err}]};
+    .qunit.assertTrue[same (`a`b!1 2;`c`d!3 4);"two dictionaries"];
+    .qunit.assertTrue[same (([sym:`a`b] px:1 2f);([sym:enlist `c] px:enlist 3f));"keyed tiers with the same columns"];
+    .qunit.assertTrue[same (([k:1 2i] px:1 2f);([k:enlist 3j] px:enlist 3f));"keys of int and long"];
+    .qunit.assertTrue[same (([k:1 2j] px:1 2f);([k:enlist 3j] px:enlist 3j));"values of float and long"];
+    / keyed answers whose columns differ AND whose keys cannot union: raze, not a new error
+    w:(([k:1 2i] px:1 2f; v:`a`b);([k:enlist `c] px:enlist 3f));
+    .qunit.assertTrue[same w;"a uj that cannot is raze"]};

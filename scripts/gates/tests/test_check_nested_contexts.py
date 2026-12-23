@@ -62,6 +62,13 @@ def test_the_parenthesized_and_value_spellings_fail_too(tmp_path):
     assert len(cnc.problems(root, ("src",))) == 3
 
 
+def test_the_trapped_and_each_spellings_fail_too(tmp_path):
+    """`@[system;"d .a.b";::]` and `system each enlist "d .c.d"` switch just the same."""
+    src = '@[system;"d .a.b";::];\nsystem each enlist "d .c.d";\n.[system;enlist "d .e.f";::];\n'
+    root = _tree(tmp_path, {"src/a.q": src})
+    assert len(cnc.problems(root, ("src",))) == 3
+
+
 def test_a_q_fence_in_a_document_is_read_and_prose_is_not(tmp_path):
     doc = "Say `\\d .a.b` in prose.\n\n```q\n\\d .a.b\nf:{x}\n```\n"
     root = _tree(tmp_path, {"docs/g.md": doc})

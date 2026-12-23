@@ -125,8 +125,12 @@ def hdb_check(
     `--override unverified-attachment` waive those two checks, with --reason:
     warned, and recorded in the attachment's override log; the rest never are.
     """
-    tables = tables_given(table)
-    scoped = bool(tables or template or attach or hdb)
+    try:
+        tables = tables_given(table)
+    except UqsError as exc:
+        _die(exc)
+    # `is not None`: an empty value is given, and refused below, never "no scope"
+    scoped = bool(tables or template is not None or attach is not None or hdb)
     if additive and (scoped or not apply):
         # accepted and ignored, as round two refused elsewhere (#3246, #3396 CLIA3-5)
         _die(
@@ -156,7 +160,7 @@ def hdb_check(
             )  # fmt: skip
             schema = hdb_types.declared_schema(handle.paths)
             declared = hdb_shape.declared_tables(handle.paths)
-            day = f"{parse_day('--template', template):%Y.%m.%d}" if template else None
+            day = f"{parse_day('--template', template):%Y.%m.%d}" if template is not None else None
             names: list[str] = tables or [_table(handle, None) or ""]
         except UqsError as exc:
             _die(exc)
