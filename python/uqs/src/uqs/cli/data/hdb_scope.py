@@ -121,6 +121,12 @@ def ssh_host(name: str) -> SshHost:
     )  # fmt: skip
 
 
+def _refuse_empty_attachment(attach: str | None) -> None:
+    """`--attachment ''` (an unset `$ATT`) is no name, never "this runtime"."""
+    if attach == "":
+        raise UqsUsageError("'' is not an attachment name")
+
+
 def resolve(
     attach: str | None,
     hdb: Path | str | None,
@@ -137,6 +143,7 @@ def resolve(
     (safety.given's, for `command`) is only an attachment's: refused elsewhere.
     `base_port` (`--base-port`) is this runtime's running stack's, so it is
     refused beside --attachment or --hdb, whose readers it does not name."""
+    _refuse_empty_attachment(attach)
     if attach and hdb:
         raise UqsUsageError(AMBIGUOUS)
     if base_port is not None and (attach or hdb):
@@ -194,6 +201,7 @@ def local_hdb(attach: str | None, hdb: Path | None, *, command: str, why: str) -
     or None for its own default. `--attachment` is refused, saying `why` the
     command cannot act on an attached stack's HDB (#2237) - check and alter
     can, because they check the attached stack's writers first."""
+    _refuse_empty_attachment(attach)
     if attach and hdb:
         raise UqsUsageError(AMBIGUOUS)
     if attach:
@@ -217,8 +225,13 @@ def done_without_default_hdb(handle: Handle, hdb: Any, as_json: bool, what: str)
 def tables_given(values: list[str] | None) -> list[str]:
     """The tables a repeatable `--table` names (#1856): each value, or a
     comma-separated list in one - one way to choose tables on every command.
-    Each name is stripped: `"trade, quote"` names quote, not " quote" (#3182)."""
-    return [t.strip() for v in values or () for t in v.split(",") if t.strip()]
+    Each name is stripped: `"trade, quote"` names quote, not " quote" (#3182).
+    A `--table` that names nothing (`''`, `,`: an unset `$T`) is refused, never
+    read as "every table"."""
+    names = [t.strip() for v in values or () for t in v.split(",") if t.strip()]
+    if values and not names:
+        raise UqsUsageError("--table names no table (an empty value or only commas)")
+    return names
 
 
 def _table(handle: Handle, given: str | None, *, required: bool = True) -> str | None:
