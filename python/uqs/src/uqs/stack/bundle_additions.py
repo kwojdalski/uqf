@@ -3,9 +3,9 @@ process_overrides.csv, each read as text and checked before anything is
 written.
 
 Each file holds only the lines it may: tables.q `name:([]...)` plant tables
-and their `nested[...]`/`sorting[...]` lines, catalog.q a description (or a
-hidden reason, or an unbounded reason) for the tables the bundle defines and
-no other, process_overrides.csv rows for the bundle's OWN processes. None
+and their `nested[...]`, `sorting[...]`, `row_ids[...]` and `condition[...]` lines,
+catalog.q a description (or a hidden reason, or an unbounded reason) for the tables the
+bundle defines and no other, process_overrides.csv rows for the bundle's OWN processes. None
 of them may define, describe or set what the tree already does; a line of
 only `/` or `\\` is refused, since it would open a q block comment in the
 tree file, and so is a line holding a second statement, which no check reads.
@@ -38,7 +38,9 @@ ADDITIONS = (TABLES, CATALOG, OVERRIDES)
 #: `name:([]...)` as uqs.model.schemas reads the plant: a bundle writes it bare, the
 #: tree holds it qualified (#1411), so both match and `table_lines` qualifies.
 _TABLE = re.compile(r"^(?:\.qetl\.plant\.)?([a-z_][a-z0-9_]*):\(\[\]")
-_CONTRACT = re.compile(r"^(?:\.qetl\.plant\.)?(nested|sorting)\[`([a-z_][a-z0-9_]*);")
+_CONTRACT = re.compile(
+    r"^(?:\.qetl\.plant\.)?(nested|sorting|condition|row_ids)\[`([a-z_][a-z0-9_]*)[;\]]"
+)
 _DESCRIBE = re.compile(r"^\.qcat\.describe\[`([a-z_][a-z0-9_]*)\]:")
 #: A raw table a desk should not browse (the input to a fold) is hidden with its
 #: reason rather than described, as the tree's own are.
@@ -82,7 +84,7 @@ def table_lines(bundle: Bundle, known: set[str]) -> tuple[list[str], list[str]]:
     the tree already defines outside this bundle's block, and every other
     .qetl.plant name (a table there would replace it)."""
     path = bundle.addition(TABLES)
-    lines, tables = _lines(path), []
+    lines, tables, sorted_tables = _lines(path), [], set()
     for n, line in enumerate(lines, 1):
         where = f"{bundle.name}/{TABLES}:{n}"
         _refuse_block_comment(line, where)
@@ -103,9 +105,17 @@ def table_lines(bundle: Bundle, known: set[str]) -> tuple[list[str], list[str]]:
                     f"{where}: {m.group(1)}[] for {m.group(2)}, which this bundle does not define "
                     "(above this line)"
                 )
+            if m.group(1) == "sorting":
+                sorted_tables.add(m.group(2))
+            elif m.group(1) == "condition" and m.group(2) not in sorted_tables:
+                raise BundleError(
+                    f"{where}: condition[] for {m.group(2)}, which has no sorting[] above this "
+                    "line - a condition's pointer lives inside a run of the declared sort"
+                )
         else:
             raise BundleError(
-                f"{where}: expected `name:([]...)`, `nested[...]`, `sorting[...]` or `/ ` lines"
+                f"{where}: expected `name:([]...)`, `nested[...]`, `sorting[...]`, "
+                "`row_ids[...]`, `condition[...]` or `/ ` lines"
             )
     return [_qualified(line) for line in lines], tables
 

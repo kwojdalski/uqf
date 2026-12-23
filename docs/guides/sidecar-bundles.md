@@ -14,8 +14,8 @@ piggybank/
   bundle.json              {"name": "piggybank", "version": "1.4.0"}
   *.q                      sources, workers, streaming jobs and reactions
   test_*.q                 its tests: run by `test_bundle_suites.py`
-  tables.q                 optional: plant tables, nested[...] contracts and
-                           sorting[...] rules
+  tables.q                 optional: plant tables, nested[...] contracts,
+                           sorting[...] rules, row_ids[...] and condition[...]
   catalog.q                optional: .qcat.describe (or .qcat.hidden, for a raw
                            table) entries for those tables,
                            and .qcat.unbounded reasons
@@ -32,14 +32,15 @@ data) stay out of the tree, except the bundle's connectors (below). A job's own
 file may also hold the transforms it uses and, for a Kafka decoder, its topics
 (`sidecars/kafka_example`, [Kafka](../services/kafka.md)).
 
-`tables.q` takes one `name:([]...)`, `nested[...]` or `sorting[...]` ([sort
-rules](attach-existing-torq.md#sort-rules)) line per entry. `catalog.q` must
-describe every table it defines, or hide it with
-`` .qcat.hidden[`table]:"reason" `` when it is the raw input to a fold. A bundle
-cannot add rows to `querypolicy.csv`, so a table of its own that the browser may
-read without a policy needs a `` .qcat.unbounded[`table]:"reason" `` line in
-`catalog.q`. An indented `catalog.q` line continues the entry above it, so it
-may hold only that entry's quoted text (`    "a description";`).
+`tables.q` takes one `name:([]...)`, `nested[...]`, `sorting[...]` ([sort
+rules](attach-existing-torq.md#sort-rules)), `row_ids[...]` or `condition[...]`
+(after its table's `sorting[...]`) line per entry. `catalog.q` must describe
+every table it defines, or hide it with `` .qcat.hidden[`table]:"reason" `` when
+it is the raw input to a fold. A bundle cannot add rows to `querypolicy.csv`, so
+a table of its own that the browser may read without a policy needs a
+`` .qcat.unbounded[`table]:"reason" `` line in `catalog.q`. An indented
+`catalog.q` line continues the entry above it, so it may hold only that entry's
+quoted text (`    "a description";`).
 
 A bundle's `tables.q` is first read as text, line by line: the line forms above
 are the whole grammar, one statement per line (in `catalog.q` too), and anything

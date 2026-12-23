@@ -855,3 +855,20 @@ def test_a_hard_linked_shared_stack_file_is_refused_not_split_from_its_links(tmp
     for f in (schema, sort_csv, procs):
         assert f.read_text() == f.with_name(f.name + ".link").read_text()
         assert f.stat().st_nlink == 2
+
+
+def test_a_bundle_takes_the_row_ids_and_condition_lines_the_scaffold_writes(tmp_path):
+    """`job new --bundle --schema-from market_data` wrote them; install refused its output."""
+    row_ids = f".qetl.plant.row_ids[`{TABLE}]:`sym;"
+    cond = f'.qetl.plant.condition[`{TABLE};`two_sided;"(not null bid) & not null ask"];'
+    good = bundles.read_bundle(
+        make_bundle(tmp_path / "a", "\n".join([LEDGER_Q, DECLARED, row_ids, cond]))
+    )
+    lines, tables = bundle_additions.table_lines(good, set())
+    assert tables == [TABLE] and lines[-2:] == [row_ids, cond]
+    early = bundles.read_bundle(make_bundle(tmp_path / "b", LEDGER_Q + "\n" + cond))
+    with pytest.raises(bundles.BundleError, match="no sorting\\[\\] above"):
+        bundle_additions.table_lines(early, set())
+    other = bundles.read_bundle(make_bundle(tmp_path / "c", LEDGER_Q + "\nrow_ids[`other]:`x"))
+    with pytest.raises(bundles.BundleError, match="row_ids\\[\\] for other"):
+        bundle_additions.table_lines(other, set())
