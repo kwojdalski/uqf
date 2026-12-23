@@ -338,9 +338,9 @@ def test_a_refresh_that_fails_keeps_serving_the_cached_answer_with_backoff():
     assert len(gw.routed) > asked, "asked again once the wait has passed"
 
 
-def test_a_partial_refresh_never_replaces_a_complete_catalog():
+def test_a_partial_refresh_keeps_the_tables_it_lacks():
     """A rebuild that finds only some described tables (an rdb mid-restart) must not make the
-    tables it lacks vanish: the complete answer is kept until a complete one comes."""
+    tables it lacks vanish: they are kept from the answer before until a complete one comes."""
     from uqf_frontend.gateway import FAKE_SCHEMA
 
     now = [0.0]
@@ -350,11 +350,44 @@ def test_a_partial_refresh_never_replaces_a_complete_catalog():
     assert "trades" in first
     gw._responses[queries.SCHEMA] = [r for r in FAKE_SCHEMA if r["table"] == "position"]
     now[0] = Catalog.COMPLETE_TTL_SECONDS
-    assert cat.tables() is first, "the complete answer is kept"
+    assert cat.tables() == first, "the tables it lacks are kept"
     assert cat.table("trades").name == "trades"
     gw._responses[queries.SCHEMA] = FAKE_SCHEMA
     now[0] += Catalog.PARTIAL_RETRY_MAX_SECONDS
-    assert cat.tables() is not first and "trades" in cat.tables(), "and replaced by a complete one"
+    assert "trades" in cat.tables(), "and a complete one follows"
+
+
+def test_a_refresh_follows_the_catalog_while_a_table_is_absent():
+    """One described table that is not held (an HDB-only table, the HDB down) must not freeze the
+    answer: a table delisted from .qcat is gone and a live-added column shows (#3684)."""
+    now = [0.0]
+    gw = _G(
+        ["fx_secret", "quote", "later"], {"fx_secret": ["px"], "quote": ["px"], "later": ["px"]}
+    )
+    cat = Catalog(gw, clock=lambda: now[0])  # ty: ignore[invalid-argument-type]
+    assert sorted(cat.tables()) == ["fx_secret", "later", "quote"]
+    gw.described = ["quote", "later"]
+    gw.cols = {"quote": ["px", "venue"]}  # `later` is not held
+    now[0] = Catalog.COMPLETE_TTL_SECONDS
+    assert sorted(cat.tables()) == ["later", "quote"]
+    assert list(cat.table("quote").columns) == ["px", "venue"]
+    with pytest.raises(ValidationFailed):
+        cat.table("fx_secret")
+
+
+class _G:
+    """A gateway answering from `described` (table names) and `cols` (table -> column names)."""
+
+    def __init__(self, described, cols):
+        self.described, self.cols = described, cols
+
+    def call(self, proc, *a):
+        return [{"table": t, "description": t} for t in self.described]
+
+    def route(self, proc, a, tiers):
+        if tiers != ["rdb"]:
+            return []
+        return [{"table": t, "column": c, "kind": "f"} for t, cs in self.cols.items() for c in cs]
 
 
 def test_an_unknown_table_is_refused_listing_the_ones_that_are_known():
@@ -415,3 +448,13 @@ def test_a_column_setting_beats_its_table():
     )
     assert tbl.decimals_for("px") == 2
     assert tbl.decimals_for("size") == 0
+
+
+def test_a_restarting_rdb_does_not_hide_held_tables_while_another_was_never_published():
+    now = [0.0]
+    gw = _G(["quote", "trade", "never"], {"quote": ["px"], "trade": ["px"]})
+    cat = Catalog(gw, clock=lambda: now[0])  # ty: ignore[invalid-argument-type]
+    assert sorted(cat.tables()) == ["quote", "trade"]
+    gw.cols = {"quote": ["px"]}  # the rdb restarted and has not subscribed trade yet
+    now[0] = Catalog.PARTIAL_RETRY_SECONDS
+    assert sorted(cat.tables()) == ["quote", "trade"]
