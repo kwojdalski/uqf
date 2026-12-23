@@ -69,22 +69,28 @@ def _refuse_restored_clash(
     """Refuse an unset that gives process.csv's value back where it clashes, as
     `config set` refuses the same state: a port another process holds, a name
     another row has. Each is judged as `set` judges it (set_process_configs)."""
-    base = next((r for r in procs._defaulted(paths, None) if r["procname"] == key), None)
-    if base is None:  # a stale override of a process since removed
-        return
-    rows, env = procs.effective_process_rows(paths), {**os.environ, **build_env(paths)}
     current = have.get("procname", key)
-    restored = {f: base.get(f, "") for f in fields}
-    after = [{**r, **restored} if r["procname"] == current else r for r in rows]
-    for field, value in restored.items():
-        renamed = field == "procname"
-        override_files.refuse_clash(
-            rows if renamed else after,
-            env,
-            current if renamed else restored.get("procname", current),
-            field,
-            value,
-        )
+    # what applies once the host row goes: an installed bundle's row, else process.csv's own
+    bundled = override_files.read_file(paths.repo_root / override_files.BUNDLE_FILE).get(key, {})
+    # HOST_FILE is one file every runtime applies: judged in each, as `set` is (cliout#7)
+    for each in override_files.applying(paths, current, list_process_names):
+        base = next((r for r in procs._defaulted(each, None) if r["procname"] == key), None)
+        if base is None:  # a stale override of a process since removed
+            continue
+        rows, env = procs.effective_process_rows(each), {**os.environ, **build_env(each)}
+        restored = {f: bundled.get(f, base.get(f, "")) for f in fields}
+        after = [{**r, **restored} if r["procname"] == current else r for r in rows]
+        other = "" if each is paths else each.runtime
+        for field, value in restored.items():
+            renamed = field == "procname"
+            override_files.refuse_clash(
+                rows if renamed else after,
+                env,
+                current if renamed else restored.get("procname", current),
+                field,
+                value,
+                other,
+            )
 
 
 def _no_override(
