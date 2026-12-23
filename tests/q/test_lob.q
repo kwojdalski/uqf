@@ -197,3 +197,8 @@
 .qt.qf.mkt.lob.test_a_huge_finite_max_age_is_no_limit_either:{[t]
     w:.qf.demo.lob_window`additive;
     .qunit.assertEquals[.qf.mkt.lob_durations[w;.qf.demo.lob_span,enlist[`max_age]!enlist 106751D];.qf.mkt.lob_durations[w;.qf.demo.lob_span,enlist[`max_age]!enlist 365D];"t+max_age past the clock did not wrap"]};
+
+.qt.qf.mkt.lob.test_a_book_with_no_time_is_never_in_force_for_ever:{[t]
+    w:update time:0Np from .qf.demo.lob_window[`additive] where i=0;
+    d:.qf.mkt.lob_durations[w;]each {.qf.demo.lob_span,enlist[`max_age]!enlist x} each 0D00:00:01 0Wn;
+    .qunit.assertEquals[first each d;0 0f;"a null time has no duration, whatever the limit"]};

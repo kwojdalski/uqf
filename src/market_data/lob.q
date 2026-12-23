@@ -406,8 +406,9 @@
     n:count t;
     if[(0=n) or (null q`start) or null q`end; :n#0f];
     nxt:(1_t),q`end;
-    / 0Wn (or any max_age past the clock) is no limit: t+max_age would wrap
-    age_cap:?[(q`max_age)>0Wp-t;0Wp;t+q`max_age];
+    / 0Wn (or any max_age past the clock) is no limit: t+max_age would wrap. A null time is below every
+    / span, so without its own test it would read as no limit too; it keeps its null cap, and no duration
+    age_cap:?[(not null t) and (q`max_age)>0Wp-t;0Wp;t+q`max_age];
     hi:(q`end)&nxt&age_cap;
     lo:(q`start)|t;
     0f|1e-9*"f"$(hi-lo)};
