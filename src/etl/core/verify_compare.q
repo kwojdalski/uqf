@@ -37,15 +37,24 @@
       type[x] in 9 8h; (null[x]=null y) & (null x) | .qetl.transform.float_tolerance>=abs x-y;
       x=y]}
 
+/ Private: each float as the smallest of the run of values it sits in, a run breaking where neighbors lie further apart than the
+/ tolerance. A fixed grid (a rounded quotient) splits a run that straddles a cell boundary differently under noise; a run does not.
+/ @private
+.qetl.verify.cluster_floor:{[x]
+    o:iasc x; s:`float$x o;
+    brk:1b,((.qetl.transform.float_tolerance<(1_s)--1_s) or (null 1_s)<>null -1_s);
+    r:`float$x; r[o]:(s where brk) (sums brk)-1;
+    r}
+
 / Private: a producer's rows reduced to what the basis compares, each row numbered
 / within its key: events sorted so that order does not matter, revisions as returned,
 / final_state the last row only.
 / @private
 .qetl.verify.prepared:{[rows;ks;basis]
     rest:(cols rows) except ks;
-    / floats sort last, each by its tolerance step, so noise within tolerance in one float does not reorder rows that differ in another
+    / floats sort last, each by the smallest value of its cluster, so noise within tolerance in one float does not reorder rows that differ in another
     fl:rest inter exec c from meta rows where t in "ef";
-    order:$[count fl; ((ks,rest except fl)#rows),'flip fl!{"j"$x%.qetl.transform.float_tolerance} each rows fl; (ks,rest)#rows];
+    order:$[count fl; ((ks,rest except fl)#rows),'flip fl!.qetl.verify.cluster_floor each rows fl; (ks,rest)#rows];
     rows:$[basis=`events; rows iasc order; rows];
     if[basis=`final_state;
         g:group ks#rows;
