@@ -72,7 +72,8 @@
         if[not `exec_benchmark in tables[]; :`symbol$()];
         ds:prune[`exec_benchmark;`trade_time;a;b;span];
         $[`date in cols exec_benchmark;
-          exec distinct sym from exec_benchmark where date in ds, feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b;
+          / exec straight over a partitioned table is 'nyi on KDB-X: the select maps it, the exec runs on the result
+          exec distinct sym from select sym from exec_benchmark where date in ds, feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b;
           exec distinct sym from exec_benchmark where feed=`fill, benchmark=`pretrade_cost, not null val, trade_time>=a, trade_time<b]};range_from;range_to]}
 
 / Refuse a window whose target holds pretrade_cost values of a sym this process does not declare a sigma and a volume for: pretrade_cost

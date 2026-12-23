@@ -53,7 +53,7 @@
         if[not `reference_price in tables[]; :`symbol$()];
         ds:prune[`reference_price;`source_time;a;b;span];
         $[`date in cols reference_price;
-          exec distinct definition from reference_price where date in ds, source_time>=a, source_time<b;
+          exec distinct definition from select definition from reference_price where date in ds, source_time>=a, source_time<b;
           exec distinct definition from reference_price where source_time>=a, source_time<b]};range_from;range_to]}
 
 / Refuse a window whose target holds prices of a definition this process has not loaded: the worker's `replace clears the whole
