@@ -260,6 +260,8 @@
 / @return the two table names
 / @eg .qetl.run.reload[]
 .qetl.run.reload:{[]
+    / the tail BEFORE the files (see .qetl.reaction.outcomes): a fold writes the metadata file, then clears the tail
+    s:.qetl.alog.scan .qetl.run.meta_tail_path[];
     pr:hsym `$.qetl.run.table_path[`etl_runs];
     if[not ()~key pr; `etl_runs set .qetl.job.bounded.state.durable_get_exact["etl_runs";.qetl.run.table_path `etl_runs]; .qetl.run.require_run_schema[]];
     pm:hsym `$.qetl.run.table_path[`etl_run_meta];
@@ -269,7 +271,6 @@
         if[not (asc cols value `etl_run_meta)~asc cols .qetl.run.empty_meta[];
             '"reload: etl_run_meta has columns ",(" " sv string cols value `etl_run_meta)," - expected ",(" " sv string cols .qetl.run.empty_meta[])];
         .qetl.job.bounded.state.require_types[`etl_run_meta;value `etl_run_meta;.qetl.run.empty_meta[]]];
-    s:.qetl.alog.scan .qetl.run.meta_tail_path[];
     if[s`torn; .qetl.log.ch.warn[`coverage;"the run metadata's tail ends in a partial record, dropped";enlist[`path]!enlist `$.qetl.run.meta_tail_path[]]];
     if[count s`records;
         .qetl.run.init_meta[];

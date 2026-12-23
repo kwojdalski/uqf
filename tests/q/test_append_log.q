@@ -109,3 +109,36 @@
     .qetl.run.reload[];
     .qunit.assertEquals[asc exec label from .qetl.run.meta_table[];`one`three`two;"base and tail, after a restart"];
     .qetl.run.release[]};
+
+/ --- a read that a fold overtakes ------------------------------------------------------------------------------
+
+/ Run f with the first tail scan preceded by `fold`, as a writer's fold lands between a reader's two reads: whichever of
+/ the file and the tail a reader takes first, the fold then moves the tail's records into the file and clears the tail.
+.qt.qetl.alog.fold_before_first_scan:{[fold;f]
+    orig:.qetl.alog.scan;
+    `.qt.qetl.alog.armed set 1b;
+    `.qetl.alog.scan set {[fold;orig;p] if[.qt.qetl.alog.armed; `.qt.qetl.alog.armed set 0b; fold[::]]; orig p}[fold;orig];
+    r:.[{(1b;x[::])};enlist f;{(0b;x)}];
+    `.qetl.alog.scan set orig;
+    $[first r; last r; 'last r]}
+
+.qt.qetl.alog.test_an_outcomes_read_a_fold_overtakes_still_sees_every_outcome:{[t]
+    {.qetl.reaction.persist_outcome .qt.qetl.alog.outcome[x;`failed;2026.09.11D01:00]} each `a`b`c;
+    full:.qetl.reaction.outcomes[];
+    fold:{[full;u] .qetl.job.bounded.state.durable_set[.qetl.reaction.outcomes_path[];full]; .qetl.alog.clear .qetl.reaction.outcomes_tail_path[]}[full];
+    r:.qt.qetl.alog.fold_before_first_scan[fold;{[u] .qetl.reaction.outcomes[]}];
+    .qunit.assertEquals[asc exec name from r;`a`b`c;"the fold moved the tail into the file between the reads; none is lost"]};
+
+.qt.qetl.alog.test_a_run_reload_a_fold_overtakes_still_sees_every_fact:{[t]
+    .qt.qetl.alog.fresh_meta[];
+    `.qetl.alog.max_tail set 10;
+    .qetl.run.begin[`alog_worker;()!()];
+    f:{[k] .qetl.run.record[`ds;2026.09.11D00:00;2026.09.12D00:00;(enlist k)!enlist 1]};
+    f each `one`two;
+    full:.qetl.run.meta_table[];
+    ![`.;();0b;enlist `etl_run_meta];
+    .qetl.run.init_meta[];
+    fold:{[full;u] .qetl.job.bounded.state.durable_set[.qetl.run.table_path `etl_run_meta;full]; .qetl.alog.clear .qetl.run.meta_tail_path[]}[full];
+    .qt.qetl.alog.fold_before_first_scan[fold;{[u] .qetl.run.reload[]}];
+    .qunit.assertEquals[asc exec label from .qetl.run.meta_table[];`one`two;"the fold moved the tail into the file between the reads; none is lost"];
+    .qetl.run.release[]};
