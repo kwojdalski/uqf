@@ -122,6 +122,7 @@ def envrc_values(root: Path, environ: MutableMapping[str, str] = os.environ) -> 
             env=dict(environ),
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             timeout=_DIRENV_TIMEOUT_S,
         )
@@ -150,14 +151,33 @@ def _last_line(text: str) -> str:
     return lines[-1] if lines else ""
 
 
+#: A line that sets one of these decides where uqs works (UQS_DATA_ROOT) or what it runs on:
+#: skipped, the command would act on the defaults - `uqs clean` on the default HDB - so it is
+#: refused instead.
+_DECIDING = re.compile(rb"\s*(?:export\s+)?(?:UQS_|UQF_|KDB)\w*\s*=")
+
+
 def _readable_text(path: Path) -> str:
     """`path`'s text, a line that is not UTF-8 (a Latin-1 password) skipped and logged: a stray
-    line must not stop the fleet being inspected (parse_dotenv)."""
+    line must not stop the fleet being inspected (parse_dotenv). An unreadable file, or a line
+    that is not UTF-8 and sets a UQS_, UQF_ or KDB variable, is refused naming the file: its
+    values are missing, and a command run without them acts on other data than the operator's."""
     lines = []
-    for number, raw in enumerate(path.read_bytes().split(b"\n"), 1):
+    try:
+        content = path.read_bytes()
+    except OSError as exc:
+        raise UqsError(
+            f"{path}: cannot be read ({exc.strerror or exc}) - fix its permissions"
+        ) from None
+    for number, raw in enumerate(content.split(b"\n"), 1):
         try:
             lines.append(raw.decode("utf-8-sig" if number == 1 else "utf-8"))
         except UnicodeDecodeError:
+            if _DECIDING.match(raw.removeprefix(b"\xef\xbb\xbf")):
+                raise UqsError(
+                    f"{path}:{number}: sets a UQS_, UQF_ or KDB variable in bytes that are not "
+                    "UTF-8 - re-save the file as UTF-8"
+                ) from None
             log.warning("{}:{}: not UTF-8 - line skipped", path, number)
     return "\n".join(lines)
 

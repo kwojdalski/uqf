@@ -32,6 +32,7 @@ def run(paths: UqsPaths, hdb: str, *, free: bool) -> dict[str, Any]:
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
+        errors="replace",
         check=False,
         cwd=paths.repo_root,
         env=env,

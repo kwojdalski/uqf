@@ -484,6 +484,26 @@ def test_a_q_check_past_its_limit_is_a_refusal_naming_it(tmp_path, monkeypatch):
             call()
 
 
+def test_a_layout_line_q_printed_with_a_non_utf8_name_is_refused_by_name(monkeypatch, tmp_path):
+    import subprocess
+
+    from uqs.paths import UqsError
+    from uqs.stack import hdb_layout
+
+    paths = type("P", (), {"scripts_dir": tmp_path, "repo_root": tmp_path})()
+    monkeypatch.setattr(hdb_layout, "with_interpreter", lambda p: {})
+    monkeypatch.setattr(hdb_layout, "q_interpreter", lambda env: Path("/bin/q"))
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda argv, **kw: subprocess.CompletedProcess(
+            argv, 0, "d|" + "x" * 300 + "f\ufffdr\n", ""
+        ),
+    )
+    with pytest.raises(UqsError, match=r"near .*f.r"):
+        hdb_layout.inspect(paths, tmp_path)  # ty: ignore[invalid-argument-type]
+
+
 def test_a_table_listed_as_having_no_dot_d_holds_no_column(tmp_path):
     """layout.q lists a table with no .d as an empty .d: its files are no column."""
     doc = {

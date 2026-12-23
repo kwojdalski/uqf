@@ -24,7 +24,7 @@ from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, YesOpt, dry_run_note
 from uqs.cli.common.shared import _die, console
 from uqs.cli.target.target import DryRun, _change, _command, _declared_root, _done, target_app
-from uqs.deploy import target_changes, target_keys, targets
+from uqs.deploy import target_changes, target_file, target_keys, targets
 from uqs.deploy.config import DeployError
 from uqs.paths import UqsError, repo_root
 
@@ -75,7 +75,10 @@ def edit(
     except DeployError as exc:
         _die(UqsError(str(exc)))
     path = targets.declaration_path(root)
-    original = path.read_text() if path.is_file() else ""
+    try:
+        original = target_file.text_of(path) if path.is_file() else ""
+    except DeployError as exc:  # not UTF-8
+        _die(UqsError(str(exc)))
     at = None
     if name is not None:
         at = targets.line_of(original, f"{targets.TARGETS}.{name}")
@@ -98,7 +101,10 @@ def edit(
                 _die(UqsError(f"could not run the editor ({exc}) - set $VISUAL or $EDITOR"))
             if done.returncode:
                 _die(UqsError(f"the editor exited {done.returncode} - {path} is unchanged"))
-            text = _strip_note(copy.read_text(), note)
+            try:
+                text = _strip_note(target_file.text_of(copy), note)
+            except DeployError as exc:  # the editor saved it in another encoding
+                _die(UqsError(f"{exc} - {path} is unchanged"))
             if text == original:
                 console.print(f"no change: {path} is as it was", markup=False)
                 if dry_run:

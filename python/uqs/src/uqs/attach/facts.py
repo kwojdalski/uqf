@@ -184,7 +184,14 @@ def filesystem_of(path: Path) -> str:
                 if len(fields) >= 3
             ]
         else:
-            out = subprocess.run(["mount"], capture_output=True, text=True, timeout=10, check=False)
+            out = subprocess.run(
+                ["mount"],
+                capture_output=True,
+                text=True,
+                errors="surrogateescape",
+                timeout=10,
+                check=False,
+            )
             rows = [(m.group(1), m.group(2)) for m in re.finditer(r" on (.+?) \((\w+)", out.stdout)]
     except OSError, subprocess.SubprocessError:
         return "unknown"

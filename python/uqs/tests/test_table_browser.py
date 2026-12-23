@@ -203,3 +203,23 @@ def test_refresh_key_works_while_the_filter_box_holds_focus():
 
     assert asyncio.run(run()) == ""
     assert reads == [1]
+
+
+def test_a_filter_keeps_the_cursor_on_its_row_when_another_shares_the_first_cell():
+    """Three rows start "w1": the cursor on the third came back on the first."""
+    table = Table()
+    for col in ("Worker", "Day"):
+        table.add_column(col)
+    for day in ("mon", "tue", "wed"):
+        table.add_row("w1", day)
+    headers, rows = table_browser.table_cells(table)
+    app = table_browser.browser("t", headers, rows)
+
+    async def run() -> None:
+        async with app.run_test() as pilot:
+            await pilot.press("down", "down", "w")
+            await pilot.pause()
+            await pilot.press("enter")
+
+    asyncio.run(run())
+    assert app.return_value == ["w1", "wed"]

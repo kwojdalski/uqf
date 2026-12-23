@@ -188,6 +188,7 @@ def default_runner(repo: Path) -> Runner:
             cwd=repo,
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
         )
         return done.returncode, done.stdout, done.stderr

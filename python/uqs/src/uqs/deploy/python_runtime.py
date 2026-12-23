@@ -279,7 +279,7 @@ def fetch(python: str, arch: str, runner: Runner = subprocess.run) -> Path:
     }
     out = ""
     for what, argv in steps.items():
-        r = runner(argv, capture_output=True, text=True, check=False)
+        r = runner(argv, capture_output=True, text=True, errors="replace", check=False)
         if r.returncode:
             tail = "\n".join((r.stderr or r.stdout or "").strip().splitlines()[-10:])
             raise ReleaseError("runtime", f"{what} {key} with uv failed:\n{tail}")

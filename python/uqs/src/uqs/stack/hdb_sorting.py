@@ -66,6 +66,7 @@ def sort_findings(
                 [str(q), str(paths.scripts_dir / SORT_SCRIPT), str(hdb_root), str(listed)],
                 capture_output=True,
                 text=True,
+                errors="replace",
                 check=False,
                 cwd=paths.repo_root,
                 env=env,

@@ -57,6 +57,14 @@
 .qpipe.source.hdb_market_data.query:{[h;range_from;range_to]
     `source_time xasc .qetl.source.hdb_read[h;.qpipe.source.hdb_market_data.read;range_from;range_to]}
 
+/ The instant through which the HDB holds the books: the newest source stamp, capped by the newest partition's date (.qetl.mapped.held_cap,
+/ #3342) - a row stamped before it can still be in the next date's partition, so a window past it is not claimed yet. -0Wp when the HDB holds none.
+/ @param h an open handle to the HDB (or its directory)
+/ @return the exclusive instant through which the books are present
+/ @eg .qpipe.source.hdb_market_data.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000
+.qpipe.source.hdb_market_data.complete_through:{[h]
+    .qetl.source.mapped_call[h;{[a] f:@[value;".qetl.mapped.newest";{[e] '"complete_through: the HDB process has no uqf tree loaded (.qetl.mapped.newest is undefined) - load src/etl/core/mapped_books.q there"}]; f a};enlist `order`market!(.qetl.mapped.market_order[];`)]}
+
 / The fixture's books: the liquidity example of book_liquidity_1m.q (UQFDEPTH twice in
 / the 10:00 minute and once on 10:01:00, a crypto book and a malformed LP_B book),
 / plus one UQFDEPTH book in the 11:00 hour, so two one-hour windows each own books.
@@ -72,7 +80,7 @@
         ask_sizes:(2e6 4e6;enlist 1f;1e6 6e6;1e6 1e6;enlist 1e6;enlist 1e6))}
 
 .qetl.source.define[.qpipe.source.hdb_market_data.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`transports`shared_credential!
-    (.qpipe.source.hdb_market_data.source_name;`market_data;.qpipe.source.hdb_market_data.time_column;.qpipe.source.hdb_market_data.row_key;.qpipe.source.hdb_market_data.columns;.qpipe.source.hdb_market_data.types;.qpipe.source.hdb_market_data.query;.qpipe.source.hdb_market_data.fixture;.qpipe.source.hdb_market_data.tz;`ipc`local;`hdb)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`transports`shared_credential`complete_through!
+    (.qpipe.source.hdb_market_data.source_name;`market_data;.qpipe.source.hdb_market_data.time_column;.qpipe.source.hdb_market_data.row_key;.qpipe.source.hdb_market_data.columns;.qpipe.source.hdb_market_data.types;.qpipe.source.hdb_market_data.query;.qpipe.source.hdb_market_data.fixture;.qpipe.source.hdb_market_data.tz;`ipc`local;`hdb;.qpipe.source.hdb_market_data.complete_through)];
 
 \d .
