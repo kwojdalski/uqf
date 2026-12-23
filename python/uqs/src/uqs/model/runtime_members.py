@@ -34,7 +34,7 @@ from uqs.model import profiles
 from uqs.model.declarations import Declaration, read_declarations
 from uqs.model.dependencies import inputs_by_process, outputs_by_process
 from uqs.model.pipeline import PipelineKind
-from uqs.paths import BUNDLE_LEDGER, UqsError, repo_root
+from uqs.paths import BUNDLE_LEDGER, TABLES_FILE, UqsError, UqsPaths, repo_root
 from uqs.runtimes import Runtime
 
 log = get_logger()
@@ -208,3 +208,13 @@ def plant_tables(runtime: Runtime) -> set[str] | None:
     # and every table of a bundle it has, as uqf leaves out every table of
     # one it has not: a bounded worker's target is on no streaming edge (#1162)
     return edges | _bundle_split(runtime)[3]
+
+
+def planted(paths: UqsPaths) -> dict[str, str]:
+    """{table: q definition} of the plant tables `paths`' runtime holds: plant_tables.q read
+    now (with a bundle's tables), less what a subset runtime leaves out (runtimes#1)."""
+    from uqs.model.schemas import definitions_in
+
+    file, held = paths.repo_root / TABLES_FILE, plant_tables(paths.runtime_declaration)
+    defined = definitions_in(file.read_text()) if file.is_file() else {}
+    return {t: d for t, d in defined.items() if held is None or t in held}

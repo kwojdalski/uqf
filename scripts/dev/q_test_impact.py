@@ -508,7 +508,8 @@ CACHE_ENV = "UQF_TEST_IMPACT_CACHE"
 def build(root: Path = REPO, qlinter: str | None = None) -> Tree:
     """Read the tree and draw its graph - or, with $UQF_TEST_IMPACT_CACHE set,
     reuse the tree built from the same q files, file list, qlinter and code."""
-    qlinter = qlint_graph.require(qlinter)
+    # held to the pin as the other graph gates are: another release draws other edges
+    qlinter = qlint_graph.require(qlinter, root=root)
     cache = os.environ.get(CACHE_ENV)
     if not cache:
         return _build(root, qlinter)
@@ -582,7 +583,7 @@ def _build(root: Path, qlinter: str) -> Tree:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(text)
         g = qlint_graph.graph(
-            sorted(node_text), cwd=Path(tmp), detail=True, symbols=True, qlinter=qlinter
+            sorted(node_text), cwd=Path(tmp), detail=True, symbols=True, qlinter=qlinter, root=root
         )
 
     def kind(n: str) -> str:
@@ -645,7 +646,12 @@ def _build(root: Path, qlinter: str) -> Tree:
             for m, f in nodes.items():
                 if m == n or not covers(lit, f, known):
                     continue
-                if kind(n) in ("prod", "harness") and f.startswith("tests/q/"):
+                # (a child the harness starts is not a hint: it is run)
+                if (
+                    kind(n) in ("prod", "harness")
+                    and f.startswith("tests/q/")
+                    and kind(m) != "child"
+                ):
                     continue
                 # a child named by its own path, or by a computed one, is run;
                 # one under a directory named whole is only listed or read
@@ -821,6 +827,7 @@ def select(changed: Iterable[str], tree: Tree) -> Selection:
     reasons: list[str] = []
     starts: set[str] = set()
     known = set(tree.files) | {str(Path(f).parent) for f in tree.files}
+    directories = known - set(tree.files)
     for path in changed:
         if why := full_suite_reason(path):
             reasons.append(why)
@@ -851,11 +858,15 @@ def select(changed: Iterable[str], tree: Tree) -> Selection:
             continue
         # a file q reads (a CSV, a fixture, a baseline): what reads it changed.
         # A bare top-level directory (`find src scripts ...`) lists q files; it
-        # does not read a Dockerfile under tests/.
+        # does not read a Dockerfile under tests/ - nor does any directory named,
+        # in code or in a message's prose: it lists q files, it reads a file named.
         readers = sorted(
             n
             for n, ls in tree.literals.items()
-            if any("/" in lit and covers(lit, path, known) for lit in ls)
+            if any(
+                "/" in lit and covers(lit, path, known) and lit.rstrip("/") not in directories
+                for lit in ls
+            )
         )
         # a harness helper reading it is a node of its own: its suites, not all
         loaders = [n for n in readers if runs_at_load(tree, n) and full_suite_reason(n)]

@@ -778,3 +778,42 @@ def test_a_cache_the_script_pickled_is_rebuilt_not_a_crash(tmp_path, monkeypatch
 def test_a_file_read_as_the_harness_loads_runs_every_suite(real):
     """T25: support.q reads variables.csv in `env_names:{...}[]`, for every suite that loads it."""
     assert _pick(real, "docs/reference/surfaces/current/variables.csv").all
+
+
+# --- a child the harness starts, a directory named in prose, the qlinter pin ----
+
+_MINI = {
+    "tests/run_tests.q": "\\l tests/lib/support.q\n\\l src/init.q\n",
+    "tests/lib/support.q": '.qt.support.run_child:{[] system "q tests/q/hchild.q"}\n',
+    "src/init.q": '\\l src/a.q\n.qf.note:"every function in src/ expects its inputs"\n',
+    "src/a.q": ".qf.a.f:{x+1}\n",
+    "src/gen/schema.json": "{}\n",
+    "tests/q/hchild.q": "x:1\n",
+    "tests/q/test_h.q": ".qt.h.test_x:{[t] .qt.support.run_child[]}\n",
+}
+
+
+@GRAPH
+def test_a_child_the_harness_runs_reaches_the_suites_calling_its_helper(tmp_path):
+    tree = ti.build(_tree(tmp_path, _MINI))
+    assert _pick(tree, "tests/q/hchild.q").files == ["tests/q/test_h.q"]
+
+
+@GRAPH
+def test_a_directory_named_in_prose_does_not_read_the_files_under_it(tmp_path):
+    sel = _pick(ti.build(_tree(tmp_path, _MINI)), "src/gen/schema.json")
+    assert sel.reasons == [] and sel.files == []
+
+
+@GRAPH
+def test_the_selector_refuses_a_qlinter_other_than_the_pin(tmp_path, monkeypatch):
+    real = ti.qlint_graph.binary()
+    fake = tmp_path / "bin" / "qlinter"
+    fake.parent.mkdir()
+    fake.write_text(
+        f'#!/bin/sh\n[ "$1" = --version ] && echo "qlinter 0.0.1" && exit 0\nexec {real} "$@"\n'
+    )
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("QLINTER", str(fake))
+    with pytest.raises(ti.qlint_graph.GraphUnavailable, match="pins"):
+        ti.build(_tree(tmp_path / "t", _MINI))
