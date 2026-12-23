@@ -22,10 +22,22 @@ from uqs.cli.common.choices import alternatives
 from uqs.deploy.components import COMPONENTS
 
 
+def _refuse_empty_attachment(value: str | None) -> str | None:
+    """`--attachment ''` (an unset `$ATT`) names nothing: refused, never read as no option, which
+    would act on this runtime instead."""
+    if value is not None and not value.strip():
+        raise typer.BadParameter("'' is not an attachment name")
+    return value
+
+
 def attach_opt(help: str, *, required: bool = False) -> Any:  # noqa: A002 - typer's name
     """`--attachment NAME`: a saved attachment."""
     option = typer.Option(
-        "--attachment", metavar="ATTACHMENT", help=help, autocompletion=completion.attachments
+        "--attachment",
+        metavar="ATTACHMENT",
+        help=help,
+        autocompletion=completion.attachments,
+        callback=_refuse_empty_attachment,
     )
     return Annotated[str, option] if required else Annotated[str | None, option]
 

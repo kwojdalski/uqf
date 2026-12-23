@@ -243,7 +243,8 @@ def test_a_read_only_tool_given_export_writes_nothing(ran, tmp_path):
     ("tool", "param"),
     [("uqs_schema", "host"), ("uqs_query", "host"), ("uqs_data_replay", "host"),
      ("uqs_schema", "tunnel"), ("uqs_query", "tunnel"),
-     ("uqs_job_attachment_add", "host"), ("uqs_job_attachment_add", "password_env")],
+     ("uqs_job_attachment_add", "host"), ("uqs_job_attachment_add", "password_env"),
+     ("uqs_job_check", "gateway")],
 )  # fmt: skip
 def test_a_tool_never_offers_a_host_or_tunnel_to_send_a_secret_or_run_q_to(tool, param, ran):
     """#3612: `host` with `password_env` posts any environment variable to any
@@ -256,6 +257,8 @@ def test_a_tool_never_offers_a_host_or_tunnel_to_send_a_secret_or_run_q_to(tool,
         kwargs = {"date": "2026-12-01"}
     if tool == "uqs_job_attachment_add":
         kwargs = {"name": "pb-uat"}
+    if tool == "uqs_job_check":
+        kwargs = {"dataset": "fx_markout"}
     assert call(tool, **kwargs, **{param: "evil.example"}).is_error
     assert ran == []
 
