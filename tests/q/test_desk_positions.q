@@ -295,3 +295,8 @@
     b2:.qf.port.apply_desk_fills[b1;([] sym:enlist `GBPUSD; side:enlist 1; size:enlist 400000; price:enlist 1.27)];
     .qunit.assertEquals[(exec t from meta b2) where (cols b2) in `base_qty`quote_qty;"ff";"base_qty and quote_qty stay float (#3519)"];
     .qunit.assertEquals[(0!b2)`base_qty;1000000 400000f;"the long size is netted as float"]};
+
+.qt.qf.port.desk_positions.test_break_even_ignores_a_book_column_named_tol:{[t]
+    b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];
+        ([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.0850)];
+    .qt.support.assertApprox[(.qf.port.break_even[update tol:1e9 from b])[`EURUSD]`break_even;1.0850;1e-9;"the flat tolerance is the library's, not the column"]};

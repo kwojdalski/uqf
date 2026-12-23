@@ -104,7 +104,7 @@
     tob:`sym`time xasc $[.Q.qt tob;0!tob;tob];
     targets:0!targets;
     per_venue:{[tob;targets;max_age;v]
-        j:aj[`sym`time;targets;select sym, time, bid, ask, quoted:time from tob where venue=v];
+        j:aj[`sym`time;targets;select sym, time, bid, ask, quoted:time from (tob where (tob`venue)=v)];  / by index: a column named v would shadow the parameter
         live:.qf.mkt.fresh[j`quoted;j`time;max_age];
         / a non-positive price (an empty side written 0 or -1) is no price, as in the reference `best` combine
         (?[live&j[`bid]>0f;j`bid;0n];?[live&j[`ask]>0f;j`ask;0n])}[tob;targets;max_age] each distinct tob`venue;
@@ -128,7 +128,8 @@
 / @eg exec bid from .qf.mkt.newer_venue_tops[2!([] sym:enlist `$"BTC-USDT"; venue:enlist `a; time:enlist 2026.09.17D10:00:01; bid:enlist 100f; ask:enlist 101f);([] sym:2#`$"BTC-USDT"; venue:`a`b; time:2#2026.09.17D10:00:00; bid:90 95f; ask:91 96f)]  ->  ,95f
 .qf.mkt.newer_venue_tops:{[tob;tops]
     t:0!select by sym, venue from `time xasc tops;
-    held:(exec (sym,'venue)!time from 0!tob) t[`sym],'t`venue;
+    / plain symbols: an enumerated batch (an HDB read) never matches plain held keys on KDB-X
+    held:(exec (sym,'venue)!time from 0!tob) (`symbol$.qf.mkt.plain_syms t`sym),'`symbol$.qf.mkt.plain_syms t`venue;
     t where (null held) or t[`time]>=held}
 
 / The rows that advance each sym's held price: per sym the newest in the

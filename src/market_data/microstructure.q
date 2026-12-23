@@ -250,7 +250,7 @@
 / @private
 .qf.mkt.quotes_for_sym:{[fn_name;quotes;target_sym]
     quotes:$[.Q.qt quotes;0!quotes;quotes]; .qf.util.require_depth_quotes[fn_name;quotes];  / a keyed table reads as its rows
-    `time xasc select from quotes where sym=target_sym};
+    `time xasc select from quotes where (quotes`sym)=target_sym};  / by index: a target_sym column would shadow the parameter
 
 / First difference of the L0 mid price for one sym's quotes, time-ordered.
 / Index 0 is forced to 0n (no prior snapshot to diff against) - `deltas`
@@ -694,7 +694,7 @@
     syms:distinct tbl`sym;
     acc:(states;0;());
     run_sym:{[what;tbl;state0;cfg;step;acc;s]
-        sub:select from tbl where sym=s;
+        sub:tbl where (tbl`sym)=s;  / by index: a column named s would shadow the parameter
         .qf.mkt.require_sorted[what;sub`time];
         known:select from acc 0 where sym=s;
         st:$[count known; (first 0!known) _ `sym; state0[]];

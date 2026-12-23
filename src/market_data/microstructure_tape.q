@@ -172,7 +172,7 @@
     by_cols:$[null bucket_size;
         (),group_cols;
         (`time,(),group_cols)];
-    t:$[null bucket_size; t; update time:bucket_size xbar time from t];
+    t:$[null bucket_size; t; flip @[flip t;`time;bucket_size xbar]];  / not qSQL: a bucket_size group column would shadow the parameter
     if[0=count by_cols;
         :([] ratio:enlist .qf.mkt.cancel_to_trade_ratio tape)];
     / The denominator is guarded, exactly as the scalar form guards it - a
@@ -380,7 +380,7 @@
     .qf.util.require_group_clash[`trade_arrival_rate_by;group_cols;$[null bucket_size;enlist `trades;`trades`time]];
     t:(distinct `time`sym,(),group_cols)#select from tape where action=`trade;
     by_cols:$[null bucket_size; (),group_cols; (`time,(),group_cols)];
-    t:$[null bucket_size; t; update time:bucket_size xbar time from t];
+    t:$[null bucket_size; t; flip @[flip t;`time;bucket_size xbar]];  / not qSQL: a bucket_size group column would shadow the parameter
     if[0=count by_cols;
         :([] trades:enlist count t)];
     ?[t;();by_cols!by_cols;(enlist `trades)!enlist (#:;`i)]}
@@ -521,7 +521,7 @@
     .qf.mkt.require_odd_lot_threshold[`odd_lot_imbalance;threshold];
     .qf.mkt.require_tape[tape];
     .qf.mkt.require_one_sym[`odd_lot_imbalance;tape];
-    odd:select side, size:`float$size from tape where action=`trade, size<threshold;
+    odd:select side, size:`float$size from (tape where ((tape`action)=`trade) and (tape`size)<threshold);  / by index: a threshold column would shadow the parameter
     total:sum odd`size;
     if[0=total; :0n];
     (sum odd[`side]*odd`size)%total};

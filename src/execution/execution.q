@@ -368,7 +368,7 @@
     .qf.util.require_cols[`hit_ratio_by;`requests;requests;distinct `time`hit`size,group_cols]; .qf.util.require_bucket_size[`hit_ratio_by;bucket_size]; .qf.util.require_group_clash[`hit_ratio_by;group_cols;$[null bucket_size;enlist `hit_ratio;`hit_ratio`time]];
     if[not mode in `count`amount; '"hit_ratio_by: mode must be `count or `amount, got ",string mode];
     windowed:update size:"f"$size from (requests where ((requests`time)>=range_from) and (requests`time)<range_to);  / by index, not `where time>=range_from`: a range_from column would shadow the parameter (#3200); float size cannot overflow
-    windowed:$[null bucket_size; windowed; update time:bucket_size xbar time from windowed];
+    windowed:$[null bucket_size; windowed; flip @[flip windowed;`time;bucket_size xbar]];  / not `update time:bucket_size xbar time`: a bucket_size column would shadow the parameter (#3200)
     time_group:$[null bucket_size; `symbol$(); enlist `time];
     effective_group_cols:time_group,group_cols;
     / an empty group-by dict is not a reliable way to say "no grouping".
@@ -411,7 +411,7 @@
     .qf.util.require_cols[`reject_ratio_by;`requests;requests;distinct `time`reject`size,group_cols]; .qf.util.require_bucket_size[`reject_ratio_by;bucket_size]; .qf.util.require_group_clash[`reject_ratio_by;group_cols;$[null bucket_size;enlist `reject_ratio;`reject_ratio`time]];
     if[not mode in `count`amount; '"reject_ratio_by: mode must be `count or `amount, got ",string mode];
     windowed:update size:"f"$size from (requests where ((requests`time)>=range_from) and (requests`time)<range_to);  / by index, not `where time>=range_from`: a range_from column would shadow the parameter (#3200); float size cannot overflow
-    windowed:$[null bucket_size; windowed; update time:bucket_size xbar time from windowed];
+    windowed:$[null bucket_size; windowed; flip @[flip windowed;`time;bucket_size xbar]];  / not `update time:bucket_size xbar time`: a bucket_size column would shadow the parameter (#3200)
     time_group:$[null bucket_size; `symbol$(); enlist `time];
     effective_group_cols:time_group,group_cols;
     / 0b, not an empty dict - see hit_ratio_by's own comment on why an empty
@@ -529,7 +529,7 @@
     / past as_of. ^ first, because a null timestamp is the smallest one and
     / would win the & outright.
     known_by:as_of&as_of^expanded`observed_until;
-    horizon_end:(expanded`submit_time)+h;
+    horizon_end:?[h=0Wn;0Wp;(expanded`submit_time)+h];  / 0Wn is open-ended: submit_time+0Wn would wrap
     any_outcome:.qf.exec.fill_outcome[expanded`first_fill_time;expanded`cancel_time;horizon_end;known_by];
     full_outcome:.qf.exec.fill_outcome[expanded`full_fill_time;expanded`cancel_time;horizon_end;known_by];
     / Column by column, rather than `expanded group_cols`: with no bucket

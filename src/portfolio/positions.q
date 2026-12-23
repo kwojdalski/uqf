@@ -177,7 +177,7 @@
     has:0<count each batch`fill_id;
     / a null stamp is below every other, so it must not read as earlier
     repeat:.qf.port.redelivered[batch;.qf.port.fill_identity] or has & (not null applied_at) & applied_at<batch`time;
-    seen:seen upsert select venue, sym, fill_id, time from batch where has & not repeat;
+    seen:seen upsert select venue, sym, fill_id, time from (batch where has & not repeat);  / by index: a batch column named has or repeat would shadow the locals
     `repeat`seen!(repeat;select from seen where time>=max[time]-keep)}
 
 / Recompute a position book from a trades table (via apply_fills) and diff

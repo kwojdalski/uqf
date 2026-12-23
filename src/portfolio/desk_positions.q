@@ -171,7 +171,8 @@
     / name twice in one namespace when the two merged (#1411) - so it is named
     / in full, which is also how the module-deps check sees the dependency.
     tol:.qf.port.flat_tolerance;
-    update break_even:?[tol>abs base_qty; 0n; (neg quote_qty)%base_qty] from book}
+    / functional: a book column named tol would shadow the local in qSQL
+    ![book;();0b;enlist[`break_even]!enlist (?;(>;tol;(abs;`base_qty));0n;(%;(neg;`quote_qty);`base_qty))]}
 
 / Net exposure per currency across a whole book.
 / .

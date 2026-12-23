@@ -406,7 +406,9 @@
     n:count t;
     if[(0=n) or (null q`start) or null q`end; :n#0f];
     nxt:(1_t),q`end;
-    hi:(q`end)&nxt&t+q`max_age;
+    / 0Wn is no limit: t+0Wn would wrap, so a book never ages out
+    age_cap:$[0Wn=q`max_age; 0Wp; t+q`max_age];
+    hi:(q`end)&nxt&age_cap;
     lo:(q`start)|t;
     0f|1e-9*"f"$(hi-lo)};
 
@@ -590,7 +592,7 @@
 / @return `bid`ask!(ladder;ladder)
 / @private
 .qf.mkt.lob_sides:{[w]
-    kind:`symbol$w`ladder;
+    kind:`symbol$.qf.mkt.plain_syms w`ladder;
     `bid`ask!(.qf.mkt.lob_ladder[`bid;w`bid_prices;w`bid_sizes;kind];.qf.mkt.lob_ladder[`ask;w`ask_prices;w`ask_sizes;kind])};
 
 / Each usable level's index within its book, 0 the best.

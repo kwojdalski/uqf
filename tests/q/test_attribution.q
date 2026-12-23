@@ -399,3 +399,12 @@
     .qunit.assertEquals[keyed;base;"a keyed quotes table reads as its rows"];
     shadowed:.qf.exec.cross_markout_attribution[update leg:`XXX,t:0Np from q;`USDPLN;1;.qt.qf.exec.attribution.tm_zero;.qt.qf.exec.attribution.tm_one;10000;1];
     .qunit.assertEquals[shadowed;base;"quotes columns named leg and t shadow nothing"]};
+
+.qt.qf.exec.attribution.test_a_zero_total_has_null_shares:{[t]
+    / USDPLN did not move while its legs did: legs and residual are not zero over a total that is, which gave 0w and -0w
+    q:.qt.qf.exec.attribution.mk_quotes[.qt.qf.exec.attribution.specs_route[],enlist (`USDPLN;3.9;3.9)];
+    tr:([] time:enlist .qt.qf.exec.attribution.tm_zero; sym:enlist `USDPLN; side:enlist 1);
+    r:.qf.exec.attribution_review[q;tr;enlist 0D00:00:01;10000;1];
+    .qunit.assertEquals[first exec total_pips from r where kind=`total;0f;"the pair did not move: total 0"];
+    .qunit.assertTrue[any not null exec total_pips from r where kind<>`total;"while a leg did"];
+    .qunit.assertTrue[all null r`share;"no share of a zero total: null, never infinite"]};

@@ -178,3 +178,18 @@
     k:`time xkey .qf.demo.lob_window`additive;
     .qunit.assertThrows[.qf.mkt.lob_in_force[k;];.qf.demo.lob_span;"lob_in_force: w must be an unkeyed table*";"lob_in_force"];
     .qunit.assertThrows[.qf.mkt.lob_durations[k;];.qf.demo.lob_span,enlist[`max_age]!enlist 0D00:00:05;"lob_durations: w must be an unkeyed table*";"lob_durations"]};
+
+.qt.qf.mkt.lob.test_max_age_0Wn_is_no_limit_for_the_durations:{[t]
+    / t+0Wn wrapped, so every book aged out at once
+    w:.qf.demo.lob_window`additive;
+    open:.qf.mkt.lob_durations[w;.qf.demo.lob_span,enlist[`max_age]!enlist 0Wn];
+    huge:.qf.mkt.lob_durations[w;.qf.demo.lob_span,enlist[`max_age]!enlist 365D];
+    .qunit.assertEquals[open;huge;"0Wn weighs the books as a year does"];
+    .qunit.assertTrue[0f<sum open;"and some book is in force"]};
+
+.qt.qf.mkt.lob.test_an_enumerated_ladder_column_is_read_by_lob_sides:{[t]
+    / `symbol$ of an enumeration is a 'type on KDB-X
+    `.qt.qf.mkt.lob.dom set `additive`full_amount;
+    w:.qf.demo.lob_window`additive;
+    e:update ladder:`.qt.qf.mkt.lob.dom$ladder from w;
+    .qunit.assertEquals[.qf.mkt.lob_sides e;.qf.mkt.lob_sides w;"an enumerated ladder column reads as a plain one"]};
