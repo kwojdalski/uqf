@@ -49,6 +49,7 @@ class Ipc:
     subscribers = [{"handle": 7, "who": "rdb1", "capable": True}]
     roll_s = 36000
     rows = 1000
+    state = "acked"
 
     def call(self, endpoint, op, request):
         EVENTS.append(f"ipc {op} {endpoint.procname}")
@@ -75,9 +76,13 @@ class Ipc:
                 "wmax": 0,
                 "proctype": endpoint.procname[:3],
             }
+        if op == "live_schema_notices":
+            return {
+                "notices": [{"handle": 7, "who": "rdb1", "state": self.state, "detail": "boom"}]
+            }
         if op == "live_schema_apply":
             self.applied = request
-            return {"outcomes": [{"handle": 7, "who": "rdb1", "capable": True, "outcome": "ok"}]}
+            return {"outcomes": [{"handle": 7, "who": "rdb1", "capable": True, "outcome": "sent"}]}
         raise AssertionError(op)
 
 
@@ -364,3 +369,9 @@ def test_a_column_named_twice_is_refused(world):
     r = run("--experimental", "--column", "venue:s", "--column", "venue:f", *OVERRIDE)
     assert r.exit_code != 0
     assert "venue is given twice" in r.output + "".join(DIED)
+
+
+def test_a_subscriber_that_failed_its_notice_is_reported_failed_not_sent(world, monkeypatch):
+    monkeypatch.setattr(Ipc, "state", "failed")
+    r = run("--experimental", "--column", "venue:s", "--apply", "--yes", *OVERRIDE)
+    assert "rdb1 (handle 7): FAILED: boom" in r.output
