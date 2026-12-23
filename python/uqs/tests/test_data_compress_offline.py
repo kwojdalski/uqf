@@ -180,6 +180,7 @@ def test_apply_compresses_every_selected_column_and_keeps_every_value(q, hdb, tm
     assert not list((tmp_path / "scratch").rglob("*.tmp")), "no half-written journal left"
     # a finished column leaves no journal entry, so the journal never grows (#3405 OPSSCR3-10)
     assert not list((tmp_path / "scratch").rglob("journal/*.json")), "only unfinished work kept"
+    assert not list(hdb.rglob(".compress_journal")), "a finished install leaves no marker"
 
 
 def test_a_rerun_skips_what_is_at_the_target_and_touches_nothing(q, hdb, tmp_path):
@@ -323,6 +324,9 @@ def test_an_interrupted_install_is_refused_on_rerun_with_its_paths_and_the_fix_w
     scratch = next((tmp_path / "scratch").glob("uqs-compress-*"))
     backup = scratch / "backup" / "2026.11.17" / "deal_a" / "px"
     assert backup.exists()
+    # the HDB's writers learn of the unfinished install from the partition, not from the scratch
+    marker = hdb / "2026.11.17" / "deal_a" / ".compress_journal"
+    assert Path(marker.read_text().strip()).name == "deal_a.2026.11.17.px.json"
 
     monkeypatch.undo()  # the real engine, no hooks
     activity_db(tmp_path, monkeypatch)  # undo removed it too

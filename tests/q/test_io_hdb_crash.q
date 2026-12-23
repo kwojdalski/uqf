@@ -44,6 +44,8 @@
 
 .qt.qetl.hdb_crash.setUp_reset:{[]
     `.qetl.io.touched set 0#.qetl.io.touched;
+    / a claim a test left on disk would make the next one's missing column a covered one
+    .qt.support.reset_coverage_ledger[];
     `.qetl.io.step set {[name] (::)}}
 
 / An unsorted, unfinished partition, as a worker's append leaves it.
@@ -169,6 +171,38 @@
     m[`write][`hcrash;.qt.qetl.hdb_crash.rows[]];
     m[`finish][::];
     .qunit.assertEquals[.qt.qetl.hdb_crash.read[root;`hcrash];.qt.qetl.hdb_crash.sorted[];"the next write is whole and sorted"]};
+
+/ A table with a column missing is not always a first write a kill cut short: an offline compression
+/ killed after moving a column to its backup leaves the same shape, and the partition is whole there.
+/ A partition the ledger calls covered held its rows once. Neither is moved away.
+.qt.qetl.hdb_crash.lacking:{[root]
+    base:.qetl.io.part_path[root;2026.01.02;`hcrash];
+    system"mkdir -p ",base;
+    (hsym `$base,"/.d") set `time`sym`id`k`px;
+    (hsym `$base,"/time") set 2026.01.02D00:00:00.000000000+(1000000*til 20);
+    base}
+
+.qt.qetl.hdb_crash.test_recover_refuses_to_move_a_partition_with_an_unfinished_compression:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    base:.qt.qetl.hdb_crash.lacking root;
+    j:base,"/journal_entry.json"; (hsym `$j) 0: enlist "{}";
+    (hsym `$base,"/",.qetl.io.compress_marker) 0: enlist j;
+    .qunit.assertThrows[{[m;x] .qt.qetl.hdb_crash.window m}[m];::;"*has an unfinished offline compression*";"refused, naming the compression"];
+    .qunit.assertEquals[(not ()~key hsym `$base,"/time";()~key hsym `$(.qetl.io.staging root),"/quarantine");(1b;1b);"the partition stays"];
+    / the entry deleted after the originals were put back: the marker means nothing, and the old rule applies
+    system"rm -f ",j;
+    .qunit.assertEquals[.qt.qetl.hdb_crash.window m;0;"a marker whose journal entry is gone is stale"];
+    .qunit.assertEquals[()~key hsym `$base;1b;"and the partition is set aside as before"]};
+
+.qt.qetl.hdb_crash.test_recover_refuses_to_move_a_partition_the_ledger_calls_covered:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    base:.qt.qetl.hdb_crash.lacking root;
+    old:.qetl.coverage.read_disk;
+    `.qetl.coverage.read_disk set {[] ([] dataset:enlist `hcrash; superseded_at:enlist .qetl.coverage.still_current; range_from:enlist 2026.01.02D00:00; range_to:enlist 2026.01.03D00:00)};
+    r:@[{.qt.qetl.hdb_crash.window x;"no error"};m;{x}];
+    `.qetl.coverage.read_disk set old;
+    .qunit.assertTrue[r like "*calls 2026.01.02 covered for hcrash*";"refused, naming the date and table"];
+    .qunit.assertEquals[not ()~key hsym `$base,"/time";1b;"the partition stays"]};
 
 / --- #2496: a later write restores a dead writer's retired copy first -----------
 

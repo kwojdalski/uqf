@@ -591,3 +591,9 @@
     if[count[h] mod 2; '"-lock_reason is not hex text: `uqs job backfill` encodes it"];
     .qetl.io.lift_locks $[count h; "c"$"X"$2 cut h; ""];
     1b}
+
+/ Private: the file offline compression leaves in a table's partition while it installs a column
+/ (scripts/hdb/compress_offline.q): its content is the path of the journal entry, which names the
+/ backup holding the original. It is dropped once the install is verified.
+/ @private
+.qetl.io.compress_marker:".compress_journal"

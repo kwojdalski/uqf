@@ -234,18 +234,43 @@
 / next run writes them again. The directory is MOVED to the staging area's
 / quarantine, not deleted - whatever else is in it stays inspectable - and the
 / date then reads as absent, which an HDB can load.
+/ .
+/ Two things make a missing column something else, and the partition is then NOT moved: an
+/ offline compression killed between its backup and its install leaves the column in its backup
+/ (the marker names the journal entry; the entry is the one a person deletes after putting the
+/ files back), and a partition the coverage ledger calls covered held its rows once. Moving
+/ either away loses a finished partition; the write is refused instead.
 / @return 1b when it set a table aside
+/ @throws error when the partition holds an unfinished compression or is covered
 / @private
 .qetl.io.quarantine_incomplete:{[root;d;t]
     base:.qetl.io.part_path[root;d;t];
     if[()~key hsym `$base,"/.d"; :0b];
     c:get hsym `$base,"/.d";
     if[all {[base;c] not ()~key hsym `$base,"/",string c}[base] each c; :0b];
+    mk:hsym `$base,"/",.qetl.io.compress_marker;
+    if[not ()~key mk;
+        j:first read0 mk;
+        $[()~key hsym `$j;
+            .qetl.io.sh["rm -f";base,"/",.qetl.io.compress_marker];
+            '"refused: ",base," has an unfinished offline compression, its original columns are in a backup (journal entry ",j,"). Run `uqs data compress --offline` to see the mv commands that put them back, delete the journal entry, and rerun"]];
+    if[.qetl.io.covered_day[t;d];
+        '"refused: ",base," lacks a column file but the coverage ledger calls ",string[d]," covered for ",string[t],"; it is not moved away - restore the column from a backup"];
     q:(.qetl.io.staging[root]),"/quarantine/",string[d],"/",string t;
     .qetl.io.sh["rm -rf";q];
     .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),"/quarantine/",string d];
     .qetl.io.sh["mv";(base;q)];
     1b}
+
+/ Private: does the persisted coverage ledger hold a current claim, under any partition and source
+/ version, that reaches into the day for dataset `t`? Dataset and table share a name. 0b where the
+/ coverage module is not loaded (a loader of the HDB writer alone) or has no ledger file.
+/ @private
+.qetl.io.covered_day:{[t;d]
+    if[not `read_disk in key `.qetl.coverage; :0b];
+    led:.qetl.coverage.read_disk[];
+    0<count select from led where dataset=t, superseded_at=.qetl.coverage.still_current,
+        range_from<`timestamp$d+1, range_to>`timestamp$d}
 
 / Private: trim a partition whose columns have different lengths back to the
 / shortest, the state a kill part way through an APPEND leaves (write_hdb

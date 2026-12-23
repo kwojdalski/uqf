@@ -311,10 +311,13 @@
     tdir:.qcmpo.tdir[ctx`root;d;tbl];
     fs:"," vs info`files;
     .qcmpo.journal[ctx;d;tbl;col;`state`files`fingerprints!("installing";info`files;"," sv prints)];
+    / the HDB's writers cannot see this scratch: the partition names the journal (io_hdb_staging.q, quarantine_incomplete)
+    .qcmpo.atomic[tdir,"/",.qetl.io.compress_marker;.qcmpo.jpath[ctx;d;tbl;col]];
     .qcmpo.hook[`installing] ctx;
     done:.qcmpo.try[.qcmpo.install[ctx;d;tbl;col;fs];enlist v];
     if[not first done; :.qcmpo.row[d;tbl;col;.qcmpo.rr;info`bytes;0;last done]];
     after:.qcmpo.info[ctx;tdir;col];
+    .qcmpo.rm tdir,"/",.qetl.io.compress_marker;
     .qcmpo.journal[ctx;d;tbl;col;`state`files`bytes_before`bytes_after!("installed";info`files;info`bytes;after`bytes)];
     .qcmpo.rm (ctx`scratch),"/backup/",(string d),"/",string tbl;
     .qcmpo.rmdir_empty (ctx`scratch),"/backup/",string d;
