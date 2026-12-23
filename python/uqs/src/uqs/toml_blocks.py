@@ -23,6 +23,9 @@ Key = tuple[str, ...]
 
 # A quoted key part may hold `]` and `#`; the key ends at the first `]` outside quotes.
 HEADER = re.compile(r"""^\s*\[(?!\[)\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])+?)\s*\]\s*(#.*)?$""")
+ARRAY_HEADER = re.compile(
+    r"""^\s*\[\[\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])+?)\s*\]\]\s*(#.*)?$"""
+)
 _COMMENT = re.compile(r"^\s*#")
 
 
@@ -48,27 +51,31 @@ class Block:
     end: int
 
 
-def _inside_string(lines: list[str]) -> list[bool]:
-    """Per line: whether it starts inside a multi-line string, where a header is text."""
-    out, close = [], ""
+def _inside_value(lines: list[str]) -> list[bool]:
+    """Per line: whether it starts inside a multi-line string or array, where a header is text."""
+    out, close, depth = [], "", 0
     for line in lines:
-        out.append(bool(close))
+        out.append(bool(close) or depth > 0)
+        if not close and depth == 0 and (HEADER.match(line) or ARRAY_HEADER.match(line)):
+            continue
         i = 0
         while i < len(line):
-            if close:
-                esc = close == '"""' and line[i] == "\\"
-                if esc:
-                    i += 2
-                    continue
-                if line.startswith(close, i):
-                    i, close = i + 3, ""
-                    continue
-                i += 1
-                continue
             c = line[i]
+            if close:
+                if close == '"""' and c == "\\":
+                    i += 2
+                elif line.startswith(close, i):
+                    i, close = i + 3, ""
+                else:
+                    i += 1
+                continue
             if c == "#":
                 break
-            if c in "\"'":
+            if c in "[{":
+                depth += 1
+            elif c in "]}":
+                depth = max(0, depth - 1)
+            elif c in "\"'":
                 if line.startswith(c * 3, i):
                     close, i = c * 3, i + 3
                     continue
@@ -77,14 +84,16 @@ def _inside_string(lines: list[str]) -> list[bool]:
                     j += 2 if c == '"' and line[j] == "\\" else 1
                 i = j
             i += 1
+    if close or depth:
+        raise UqsError("the file has an unclosed string or array; fix it by hand")
     return out
 
 
 def _headers(lines: list[str]) -> list[tuple[int, Key]]:
     out = []
-    text = _inside_string(lines)
+    text = _inside_value(lines)
     for i, line in enumerate(lines):
-        m = None if text[i] else HEADER.match(line)
+        m = None if text[i] else (HEADER.match(line) or ARRAY_HEADER.match(line))
         if m:
             out.append((i, key_of(m.group(1))))
     return out
@@ -181,6 +190,17 @@ def _others(data: Mapping, key: Key) -> dict:
     return {k: v for k, v in out.items() if v != {}}
 
 
+def _comparable(x: object) -> object:
+    """`x` with every NaN replaced by a marker, since nan != nan would read as a change."""
+    if isinstance(x, float) and x != x:
+        return "nan"
+    if isinstance(x, Mapping):
+        return {k: _comparable(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_comparable(v) for v in x]
+    return x
+
+
 def _unchanged(before: str, after: str, key: Key) -> str:
     """`after`, once it parses to what `before` did apart from table `key`; a file that was
     not TOML to begin with is left to whoever wrote it. A splice guesses where a table ends."""
@@ -194,7 +214,7 @@ def _unchanged(before: str, after: str, key: Key) -> str:
         raise UqsError(
             f"changing table {name_of(key)} would leave the file unreadable ({exc})"
         ) from None
-    if _others(old, key) != _others(new, key):
+    if _comparable(_others(old, key)) != _comparable(_others(new, key)):
         raise UqsError(
             f"changing table {name_of(key)} would change another entry; edit the file by hand"
         )

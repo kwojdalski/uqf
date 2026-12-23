@@ -32,3 +32,21 @@ def test_a_splice_that_changes_another_entry_is_refused(monkeypatch):
     monkeypatch.setattr(toml_blocks, "block", lambda t, k: toml_blocks.Block(0, 5))
     with pytest.raises(UqsError, match="would change another entry"):
         toml_blocks.remove(text, ("a",))
+
+
+def test_a_file_holding_nan_a_table_array_a_bare_bracket_line_or_spaced_names_is_not_refused():
+    text = (
+        '[a]\nx = nan\n\n["a b #c"]\nrun = "y"\n\n[arr_owner]\nlist = [\n  "q",\n  ["x"],\n]\n\n'
+        '[[jobs]]\nname = "j1"\n\n[[jobs]]\nname = "j2"\n'
+    )
+    assert tomllib.loads(toml_blocks.remove(text, ("a",)))["a b #c"] == {"run": "y"}
+    out = toml_blocks.remove(text, ("a b #c",))
+    assert [j["name"] for j in tomllib.loads(out)["jobs"]] == ["j1", "j2"]
+    assert tomllib.loads(toml_blocks.remove(text, ("arr_owner",)))["a"]["x"] != 1
+    assert tomllib.loads(toml_blocks.remove(text, ("arr_owner",)))["jobs"][1]["name"] == "j2"
+
+
+def test_removing_from_a_file_with_an_unclosed_string_is_refused():
+    text = '[a]\nrun = "x"\n\n[b]\nnote = """\nnever closed\n[c]\nrun = "z"\n'
+    with pytest.raises(UqsError, match="unclosed"):
+        toml_blocks.remove(text, ("a",))
