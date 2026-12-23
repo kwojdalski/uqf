@@ -506,6 +506,21 @@
     .qunit.assertEquals[.qpipe.job.fx_positions.positions;live;"the replayed book is the live one: the second snapshot did not drop g"];
     .qunit.assertEquals[count .qpipe.job.fx_positions.positions;3;"three positions"]};
 
+/ A snapshot that restores keeps the recording for the next: a second snapshot in the same replay holds an older
+/ state, and the fill logged ahead of both is applied again over it (it was dropped with the first restore's recording).
+.qt.qetl.job.stream.endofday.test_a_second_snapshot_in_a_replay_is_amended_by_a_fill_logged_before_both:{[t]
+    .qt.qetl.job.stream.endofday.record[`fx_positions];
+    h:.qetl.job.stream.handler `fx_positions;
+    f1:.qt.qetl.job.stream.endofday.fill[`EURUSD;1;1e6;1.1;`london;`spot];
+    f2:update time:.qt.qetl.job.stream.endofday.t1+0D01 from .qt.qetl.job.stream.endofday.fill[`GBPUSD;1;1e6;1.27;`london;`spot];
+    h[`executions;f1]; .qetl.job.stream.snapshot `fx_positions;
+    h[`executions;f2];
+    s:.qt.qetl.job.stream.endofday.sent_on[`fx_position_open];
+    live:.qpipe.job.fx_positions.positions;
+    .qetl.job.stream.reset `fx_positions;
+    .qt.qetl.job.stream.endofday.replay[`fx_positions;((`executions;f2);(`fx_position_open;s);(`fx_position_open;s))];
+    .qunit.assertEquals[.qpipe.job.fx_positions.positions;live;"the fill f2 survives the second restore"]};
+
 / --- the remedy: replay the days it was down across (#1072) ----------------
 
 / A plant whose logs run from the day after `marker` to today. The first log

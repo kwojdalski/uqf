@@ -511,3 +511,25 @@
     d:first r`done;
     .qunit.assertEquals[(count r`done;d`final_status;d`order_qty;d`filled_qty;d`n_fills;d`n_replaces);(1;`filled;20f;20f;3;1);"filled at the raised 20, three fills, one replace"];
     .qunit.assertEquals[count r`violations;0;"no violation"]};
+
+/ A job down across end of day replays the missed days (catch_up) without the roll between them: the first day's
+/ ended order stayed in its state, so the next day's order reusing the ClOrdID was refused as event_after_terminal.
+/ The replay now runs the job's own end of day after each day, as the running job does at its roll.
+.qt.qpipe.job.order_lifecycle.test_a_replayed_missed_day_ends_before_the_next_one_begins:{[t]
+    new:{[tm;id] `source_time`exec_id`exec_type`ord_status`order_qty`price!(tm;id;`new;`new;1f;100f)};
+    end:{[tm;id] `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(tm;id;`fill;`filled;1f;100f;1f)};
+    d1:.qt.qpipe.job.order_lifecycle.events_of (new[2026.10.09D10:00:00;"E1"];end[2026.10.09D10:00:01;"E2"]);
+    d2:.qt.qpipe.job.order_lifecycle.events_of enlist new[2026.10.10D10:00:00;"E3"];
+    system "mkdir -p build/test-status"; setenv[`UQF_STATUS_DIR;"build/test-status"];
+    .qt.fixture.dropcopy.ready `order_lifecycle;
+    h:.qetl.job.stream.handler `order_lifecycle;
+    p:.qetl.job.stream.carry_marker_path `order_lifecycle;
+    system "mkdir -p ",.qetl.job.bounded.state.lock_dir[];
+    .qetl.job.bounded.state.durable_set[p;([] last_end_of_day:enlist 2026.10.08)];
+    logs:((2026.10.09;enlist (`order_events;d1));(2026.10.10;enlist (`order_events;d2)));
+    tr:`plant_day`earlier_days!({[unused] 2026.10.11};{[l;tbls;a;b] raze l[;1] where l[;0] within (a;b)}[logs]);
+    `.qetl.job.stream.replaying set 1b;
+    .qetl.job.stream.catch_up[`order_lifecycle;tr;enlist `order_events;h];
+    `.qetl.job.stream.replaying set 0b;
+    system "rm -f ",p,"*";
+    .qunit.assertEquals[(count .qpipe.job.order_lifecycle.open;.qpipe.job.order_lifecycle.violations);(1;(`symbol$())!`long$());"only the second day's order is held, and nothing was refused"]};

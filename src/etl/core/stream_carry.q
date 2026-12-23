@@ -173,7 +173,9 @@
     / The state now holds what the snapshot applied, so the next snapshot says
     / so too (#2337). Neither null nor -0Wp (max over nulls) is a boundary.
     if[hwm>-0Wp; .qetl.job.stream.carried_to[job]:max (.qetl.job.stream.carried_to job;hwm)];
-    .qetl.job.stream.carry_log[job]:(`restored;0;();0Np);
+    / the recording is KEPT: a second snapshot later in the same replay is older than the state, and re-applies from it the
+    / rows logged before both - emptied here, a fill logged ahead of the two was lost
+    .qetl.job.stream.carry_log[job]:($[(r 0) in `full`restored_full; `restored_full; `restored];r 1;r 2;r 3);
     {[h;hwm;b] rs:b 1; if[(not null hwm) and `time in cols rs; rs:select from rs where time>hwm]; if[count rs; h[b 0;rs]]}[h;hwm] each r 2;
     }
 
