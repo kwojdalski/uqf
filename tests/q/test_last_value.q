@@ -356,3 +356,14 @@
     run:{[bs] .qt.qpipe.job.last_value.reset[]; {.qpipe.job.last_value.on_batch[`market_data;x]} each bs; (0!.qpipe.job.last_value.state)`bid`ask`source_time};
     .qunit.assertEquals[run enlist b;run {enlist x} each b;"the venue's withdrawal is not a price, whether or not a batch cut falls before it"];
     .qunit.assertEquals[first run enlist b;enlist 100f;"the price before it stands"]};
+
+.qt.qpipe.job.last_value.test_a_sym_whose_every_book_is_withdrawn_is_not_walked_back_quadratically:{[t]
+    d:.qt.qpipe.job.last_value.d;
+    n:8000;
+    bk:.qt.qpipe.job.last_value.cbook flip (n#`$"BTC-USDT";n#`A`B;d til n;n#0n;n#0n);
+    .qt.qpipe.job.last_value.reset[];
+    t0:.z.p;
+    .qpipe.job.last_value.on_batch[`market_data;bk];
+    ms:(`long$.z.p-t0) div 1000000;
+    .qunit.assertTrue[ms<1000;"8000 withdrawn books: one pass (took ",string[ms]," ms)"];
+    .qunit.assertEquals[count .qt.qpipe.job.last_value.latest[];0;"no price to hold"]};

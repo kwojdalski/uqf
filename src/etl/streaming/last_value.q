@@ -105,6 +105,9 @@
     v:r 1;
     back:{[mk;tob0;vt;s]
         rs:select from vt where sym=s;
+        / no bid, or no ask, anywhere in the sym's books and held tops: no instant can have a price, so the walk (a consolidation per
+        / instant, over a growing prefix) is skipped - a sym whose every book is withdrawn would otherwise cost the square of them
+        if[not all {[x] any not null x} each ((rs`bid),(0!tob0)[where s=(0!tob0)`sym]`bid; (rs`ask),(0!tob0)[where s=(0!tob0)`sym]`ask); :()];
         ts:desc distinct rs`time;
         k:1;
         while[k<count ts;
