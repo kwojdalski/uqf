@@ -95,12 +95,13 @@ def clean_targets(paths: UqsPaths, match: str | None = None) -> list[CleanTarget
     except re.error as exc:
         raise UqsError(f"--match is not a valid regular expression: {exc}") from exc
     if not match.strip() or pattern.search(""):
-        # such a pattern matches every path (`|` is what "$A|$B" is with both unset): the HDB
-        # would go with the rest
+        # the pattern matches the empty path, so it selects every entry (`|` is what "$A|$B" is
+        # with both unset): the HDB would go with the rest
         raise UqsError(
-            f"--match {match!r} matches every path, so it would remove the whole data directory: "
-            "name what to remove (`--match '^logs$'`), or leave --match out to clean everything "
-            "on purpose"
+            f"--match {match!r} matches the empty path, so it selects every entry, the HDB "
+            "included: name what to remove (`--match '^logs$'`), anchor an exclusion so that "
+            "it needs a character (`^(?!hdb).` or `.+`), or leave --match out to clean "
+            "everything on purpose"
         )
 
     found: list[CleanTarget] = []
@@ -129,13 +130,17 @@ def takes_everything(paths: UqsPaths, targets: list[CleanTarget]) -> bool:
     """Whether `targets` leave nothing under the data directory: a pattern such as
     `.*` selects every entry, the HDB among them, and the question must say so."""
     taken = {entry for entry, _size in targets}
-    return bool(taken) and all(child in taken for child in paths.torqdata.iterdir())
+    return paths.torqdata in taken or (
+        bool(taken) and all(child in taken for child in paths.torqdata.iterdir())
+    )
 
 
 def includes_hdb(paths: UqsPaths, targets: list[CleanTarget]) -> bool:
     """Whether `targets` take the HDB, or part of it: the question says so, whatever the pattern."""
     hdb = paths.hdb_dir
-    return any(e == hdb or e in hdb.parents or hdb in e.parents for e, _size in targets)
+    return hdb.exists() and any(
+        e == hdb or e in hdb.parents or hdb in e.parents for e, _size in targets
+    )
 
 
 def refuse_while_running(paths: UqsPaths) -> None:

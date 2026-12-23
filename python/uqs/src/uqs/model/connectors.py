@@ -16,6 +16,7 @@ import functools
 import json
 from pathlib import Path
 
+from uqs.model import bundle_ledger
 from uqs.paths import BUNDLE_LEDGER, PACKAGE_DIR
 
 #: Where this tree's own connectors sit: the uqs.external package, whose
@@ -34,12 +35,10 @@ def bundle_connectors(root: Path) -> dict[str, Path]:
         entries = json.loads(ledger.read_text())
     except ValueError:
         return {}  # stack/bundles.py's read_ledger names this to whoever installs
-    if not isinstance(entries, dict):
-        return {}
+    bundle_ledger.check(entries)
     return {
         f"{bundle}/{Path(rel).stem}": root / rel
         for bundle, entry in sorted(entries.items())
-        if isinstance(entry, dict)
         for rel in entry.get("connectors", [])
         if rel.endswith("_feed.py")
     }

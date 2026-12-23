@@ -205,7 +205,12 @@ def sources(root: Path) -> dict[str, Path]:
 def fingerprint(root: Path, files: Mapping[str, Path]) -> str:
     digest = hashlib.sha256()
     for rel in sorted({*files, CONVERTER.as_posix()}):
-        digest.update(rel.encode() + b"\0" + (root / rel).read_bytes() + b"\0")
+        try:
+            name = rel.encode()
+        except UnicodeEncodeError:  # git listed a name that is not UTF-8
+            shown = rel.encode("utf-8", "replace").decode()
+            raise UqsError(f"{shown}: a file name that is not UTF-8 - rename it") from None
+        digest.update(name + b"\0" + (root / rel).read_bytes() + b"\0")
     return digest.hexdigest()
 
 

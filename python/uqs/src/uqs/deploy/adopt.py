@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from uqs.deploy import launch
-from uqs.deploy.control import Remote, Runner, refuse_unreached
+from uqs.deploy.control import Remote, Runner, refuse_unreached, utf8_lines
 from uqs.deploy.lock import record
 from uqs.deploy.lock_scripts import RELEASE
 from uqs.deploy.remote import diagnostic
@@ -192,7 +192,7 @@ def survey(
     facts: dict[str, str] = {}
     probes: list[Probe] = []
     env_lines: list[str] = []
-    for line in done.stdout.splitlines():
+    for line in utf8_lines(done.stdout, r.name):
         key, _, value = line.partition("=")
         if key == "env_line":
             env_lines.append(value)

@@ -94,13 +94,10 @@ def _question(
 ) -> str:
     total = _human_bytes(sum(size for _entry, size in targets))
     n = len(targets)
-    scope = (
-        "EVERYTHING in the data directory, the HDB included: "
-        if everything
-        else "the HDB's data among it: "
-        if hdb
-        else ""
-    )
+    if everything:
+        scope = "EVERYTHING in the data directory" + (", the HDB included: " if hdb else ": ")
+    else:
+        scope = "the HDB's data among it: " if hdb else ""
     return f"Remove {scope}{n} entr{'y' if n == 1 else 'ies'} ({total})? This cannot be undone"
 
 

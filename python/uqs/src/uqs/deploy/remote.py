@@ -168,7 +168,7 @@ class Remote:
                 input=script,
                 capture_output=True,
                 text=True,
-                errors="surrogateescape",
+                errors="replace",
                 timeout=self.client_wait(timeout),
                 check=False,
             )

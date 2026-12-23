@@ -606,10 +606,13 @@
     oldest:(min st`done)-.qetl.refprice.reach_finite st`name;
     merged:b,(cols b)#books;
     kept:select from merged where source_time>=oldest;
-    / an unlimited staleness prices from a book of any age: keep each key's newest older one, so the buffer stays flat
+    / an unlimited staleness prices from a book of any age: keep each key's newest older book of each side shape, by time not by
+    / arrival (a late book), so a variant that matches two_sided still finds a two-sided one; the buffer stays flat
     if[0Wn=.qetl.refprice.reach st`name;
         k:-1_.qetl.mapped.market_order[];
-        kept:kept,(cols b)#0!?[select from merged where source_time<oldest;();k!k;()]];  / not a query: the in-memory buffer, grouped
+        older:`source_time xasc select from merged where source_time<oldest;
+        kept:kept,(cols b)#0!?[older;();(k,`nb`na)!k,((null;`bid);(null;`ask));()];  / not a query: the in-memory buffer, grouped
+    ];
     st[`buffer]:.qetl.mapped.arrange[.qetl.mapped.market_order[];kept];
     st}
 

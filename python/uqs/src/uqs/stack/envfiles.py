@@ -173,7 +173,7 @@ def _readable_text(path: Path) -> str:
         try:
             lines.append(raw.decode("utf-8-sig" if number == 1 else "utf-8"))
         except UnicodeDecodeError:
-            if _DECIDING.match(raw):
+            if _DECIDING.match(raw.removeprefix(b"\xef\xbb\xbf")):
                 raise UqsError(
                     f"{path}:{number}: sets a UQS_, UQF_ or KDB variable in bytes that are not "
                     "UTF-8 - re-save the file as UTF-8"
