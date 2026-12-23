@@ -92,6 +92,7 @@ def report(
             [str(q), str(paths.scripts_dir / REPORT_SCRIPT), *argv],
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             cwd=paths.repo_root,
             env=env,

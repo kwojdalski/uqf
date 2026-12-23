@@ -64,6 +64,7 @@ def probe(qcmd: str) -> dict[str, bool]:
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=PROBE_TIMEOUT,
                 check=False,
             )

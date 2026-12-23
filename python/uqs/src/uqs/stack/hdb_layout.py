@@ -111,6 +111,7 @@ def inspect(paths: UqsPaths, hdb_root: Path) -> Layout:
             [str(q), str(paths.scripts_dir / SCRIPT), str(hdb_root), "-q"],
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             cwd=paths.repo_root,
             env=env,

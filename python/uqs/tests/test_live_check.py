@@ -277,3 +277,16 @@ def test_the_check_takes_the_whole_shared_range(window_given):
 def test_an_unknown_source_is_refused_before_any_q_starts():
     with pytest.raises(UqsError, match="no source 'nosuch' among the sources q registers"):
         live_check.check(default_paths(), ["nosuch"], timeout=60)
+
+
+def test_q_output_that_is_not_utf8_is_read_not_a_crash(tmp_path, monkeypatch):
+    """An ODBC driver's message in a legacy codepage made the strict decode raise."""
+    fake = tmp_path / "q"
+    fake.write_text(
+        '#!/bin/sh\nprintf \'{"source":"s1","transport":"odbc","status":"failed",'
+        '"stage":"query","rows":null,"elapsed_ms":3,"diagnostic":"f\\374r Benutzer"}\\n\'\n'
+    )
+    fake.chmod(0o755)
+    monkeypatch.setattr(live_check, "q_interpreter", lambda env: fake)
+    (result,) = _run(["s1"], subprocess.run)
+    assert result["status"] == "failed" and "Benutzer" in result["diagnostic"]

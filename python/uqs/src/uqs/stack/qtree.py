@@ -264,6 +264,7 @@ def probe(tree: Path, qcmd: str, env: Mapping[str, str], timeout: float = PROBE_
             env=dict(env),
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=timeout,
             check=False,
         )
