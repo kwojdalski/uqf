@@ -59,7 +59,7 @@ def _document(
     p: live_schema.Plan, *, dry_run: bool, done: live_schema.Result | None = None
 ) -> dict:
     doc = {
-        "ok": p.ok or p.nothing_to_do,
+        "ok": p.ok or (p.nothing_to_do and not p.refusals),
         "table": p.table,
         "added": [{"column": n, "type": t} for n, t in p.added],
         "refusals": p.refusals,

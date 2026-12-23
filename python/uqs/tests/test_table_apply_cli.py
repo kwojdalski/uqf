@@ -430,3 +430,9 @@ def test_the_cli_logs_in_to_stp1_as_the_control_login_when_one_is_set(monkeypatc
     assert seen == [("ctl", "pw"), ("admin", "admin")], (
         "only the plant is asked as the control login"
     )
+
+
+def test_a_nothing_to_do_plan_that_is_also_refused_is_not_ok():
+    p = live_schema.Plan("quote", nothing_to_do=True, refusals=["venue is already a column as s"])
+    assert table_apply._document(p, dry_run=True)["ok"] is False
+    assert table_apply._document(live_schema.Plan("quote", nothing_to_do=True), dry_run=True)["ok"]

@@ -6,6 +6,7 @@ import json
 from types import SimpleNamespace
 from typing import Any, cast
 
+import pytest
 from typer.testing import CliRunner
 
 from uqs import cli
@@ -46,3 +47,22 @@ def test_status_json_carries_the_live_change(monkeypatch):
     monkeypatch.setattr("sys.argv", ["uqs", "status", "--json"])
     doc = json.loads(CliRunner().invoke(cli.app, ["status", "--json"]).stdout)
     assert doc["live_schema"] == [CHANGE]
+
+
+def test_without_the_switch_the_plant_is_not_asked(monkeypatch):
+    def refuse(*_a, **_k):
+        raise AssertionError("logged in to a stack without live schema changes")
+
+    monkeypatch.delenv("UQF_EXPERIMENTAL_LIVE_SCHEMA", raising=False)
+    monkeypatch.setattr(summary_live, "IpcPlant", refuse)
+    assert summary_live.changes(cast(Any, SimpleNamespace()), None, {"stp1"}) == []
+
+
+def test_a_malformed_credential_is_logged_not_asked(monkeypatch):
+    said = []
+    monkeypatch.setenv("UQF_EXPERIMENTAL_LIVE_SCHEMA", "1")
+    monkeypatch.setenv("UQF_LIVE_SCHEMA_CREDENTIAL", "ops")
+    monkeypatch.setattr(summary_live, "log", SimpleNamespace(warning=lambda *a: said.append(a)))
+    monkeypatch.setattr(summary_live, "IpcPlant", lambda *a: pytest.fail("asked"))
+    assert summary_live.changes(cast(Any, SimpleNamespace()), None, {"stp1"}) == []
+    assert said and "must be user:password" in str(said[0][1])
