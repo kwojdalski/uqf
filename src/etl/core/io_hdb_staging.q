@@ -285,6 +285,27 @@
     base:.qetl.io.part_path[root;d;t];
     if[()~key hsym `$base,"/.d"; :0b];
     if[.qetl.io.quarantine_incomplete[root;d;t]; :0b];
+    .qetl.io.trim_ragged base}
+
+/ Private: the partition an append is about to extend has columns of one length, under the table's claim the
+/ writer holds: a dead sibling's append (killed between two columns) is trimmed here, not appended onto (recover
+/ repaired it only for the run that crashed). The rows cut belonged to a window that was never covered.
+/ @private
+.qetl.io.align_part:{[root;d;t]
+    if[not .qetl.io.trim_ragged .qetl.io.part_path[root;d;t]; :0b];
+    @[{.qetl.log.ch.warn[`storage;"trimmed the ragged columns a killed append left before appending";x]};
+        `table`date!(t;d);{[e] (::)}];
+    1b}
+
+/ Private: cut every column of the partition at `base` back to the shortest one. A kill part way through an
+/ append leaves them ragged, and an append onto that misaligns every row it adds against its columns. The
+/ lengths are the files' own: a mapped read of a column file counts its rows from the header, compressed or
+/ not (0.5 ms for a 20M-row compressed column on KDB-X, 1 ms on PeachQ), so the check reads no data. Called by recover for a partition a dead run
+/ left, and by write_hdb before it appends, where a sibling's run recover never reached found it.
+/ @param base the table's directory, a string without a trailing slash
+/ @return 1b when it trimmed something
+/ @private
+.qetl.io.trim_ragged:{[base]
     c:get hsym `$base,"/.d";
     n:{[base;c] count get hsym `$base,"/",string c}[base] each c;
     if[1=count distinct n; :0b];

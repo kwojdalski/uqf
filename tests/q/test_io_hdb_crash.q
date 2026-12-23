@@ -204,6 +204,33 @@
     .qunit.assertTrue[r like "*calls 2026.01.02 covered for hcrash*";"refused, naming the date and table"];
     .qunit.assertEquals[not ()~key hsym `$base,"/time";1b;"the partition stays"]};
 
+/ --- a sibling's append onto the partition a dead append left ragged -------------
+
+/ Make `col` of the partition longer than its siblings, as a writer killed between two columns' upserts leaves it.
+.qt.qetl.hdb_crash.ragged:{[root;col]
+    f:hsym `$(.qetl.io.part_path[root;2026.01.02;`hragged]),"/",string col;
+    f set (get f),3#last get f}
+
+.qt.qetl.hdb_crash.test_an_append_onto_a_ragged_partition_trims_it_first:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
+    .qt.qetl.hdb_crash.ragged[root;`px];
+    ids:100+til 20;
+    m[`write][`hragged;([] time:2026.01.02D12:00:00.000000000+1000000*til 20; sym:`$"s",/:string ids mod 5; id:ids; k:ids*3; px:ids%7)];
+    r:.qt.qetl.hdb_crash.read[root;`hragged];
+    .qunit.assertEquals[(count r;.qt.qetl.hdb_crash.aligned r);(40;1b);"every row keeps its own columns, the torn tail is gone"]};
+
+/ The replace of a window with nothing on disk is an append (window_append -> write_hdb): its own path to the same refusal.
+.qt.qetl.hdb_crash.test_a_replace_that_appends_onto_a_ragged_partition_trims_it_first:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    o:{`on_conflict`row_key`time_column`range_from`range_to!(`replace;`sym`id;`time;x;y)};
+    m[`write_keyed][`hragged;.qt.qetl.hdb_crash.keyed_rows[1 2];o[2026.01.02D00:00:00.000000000;2026.01.02D12:00:00.000000000]];
+    .qt.qetl.hdb_crash.ragged[root;`id];
+    later:update time:time+8h from .qt.qetl.hdb_crash.keyed_rows[3 4];
+    m[`write_keyed][`hragged;later;o[2026.01.02D12:00:00.000000000;2026.01.03D00:00:00.000000000]];
+    r:.qt.qetl.hdb_crash.read[root;`hragged];
+    .qunit.assertEquals[(count r;asc r`id;all r[`px]=1.1);(4;1 2 3 4;1b);"the second window lands on whole columns"]};
+
 / --- #2496: a later write restores a dead writer's retired copy first -----------
 
 .qt.qetl.hdb_crash.keyed_rows:{[ids] ([] time:2026.01.02D10:00:00.000000000+(60000000000*ids); sym:(count ids)#`EURUSD; id:ids; px:(count ids)#1.1)}
