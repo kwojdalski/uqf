@@ -801,3 +801,11 @@
     a:([] time:`timestamp$(); x:`long$());
     b:([] time:`timestamp$(); x:`long$(); venue:`symbol$());
     .qunit.assertEquals[(type r;cols r:.uqf.tiermerge (a;b));(98h;`time`x`venue);"a table with the union of the columns"]};
+
+/ A grouping query with no aggregates answers keyed tables: with different columns raze made a dictionary of dictionaries, not a table.
+.qt.qtorq.querypolicy.test_keyed_tiers_with_different_columns_merge_to_a_keyed_table:{[t]
+    a:([sym:`a`b] px:1 2f; venue:`x`y);
+    b:([sym:enlist `c] px:enlist 3f);
+    r:.uqf.tiermerge (a;b);
+    .qunit.assertEquals[(type r;cols r;key r);(99h;`sym`px`venue;([] sym:`a`b`c));"a keyed table with the union of the columns, every key"];
+    .qunit.assertEquals[(0!r)`venue;`x`y`;"nulls where a tier had no such column"]};

@@ -80,6 +80,7 @@ def settle(
             "acked": "applied",
             "failed": f"FAILED: {r.get('detail', '')}",
             "sent": f"no answer within {wait_s:g}s",
+            "closed": "the subscriber disconnected before answering",
         }.get(state, s["outcome"])
         out.append(s)
     return out

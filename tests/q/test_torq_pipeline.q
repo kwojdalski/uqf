@@ -771,3 +771,40 @@
     `.qt.qtorq.pipeline.got set ();
     .qtorq.sub_upd[`jobx;{[t;x] `.qt.qtorq.pipeline.got set .qt.qtorq.pipeline.got,enlist cols x};tbl;wide];
     .qunit.assertEquals[.qt.qtorq.pipeline.got;enlist cs;"the handler sees the declared columns only"]};
+
+/ --- findings of the live schema hunt (hunt 1223) ---------------------------------------------------------------------------------------
+
+/ A marker that adds a nested or string column widens the candidate with an EMPTY column (a one-row one made `c,'flip new` throw 'length before the ack).
+.qt.qtorq.pipeline.test_the_marker_adds_a_candidate_for_a_nested_column:{[t]
+    was:.qtorq.sub_cands;
+    `.qtorq.sub_cands set (enlist `pos)!enlist enlist ([] time:`timestamp$(); sym:`symbol$());
+    .qtorq.job_uqf_schema[`pos;`ladder`note;"FC"];
+    c:last .qtorq.sub_cands`pos;
+    `.qtorq.sub_cands set was;
+    .qunit.assertEquals[(cols c;count c);(`time`sym`ladder`note;0);"an empty candidate with the columns at the end"];
+    msg:(enlist 2026.11.06D10:00:00;enlist `a;enlist 1 2f;enlist "xy");
+    .qunit.assertEquals[cols .qtorq.name_columns[enlist c;0;msg] 1;`time`sym`ladder`note;"and a message with a list in the nested column fits it"]};
+
+/ A single-row publish logged in atom form (the plant logs (enlist time; atoms...)) is named, as the flip of a replayed log names it.
+.qt.qtorq.pipeline.test_a_row_logged_as_atoms_is_named_by_the_type_of_each_value:{[t]
+    c:([] time:`timestamp$(); sym:`symbol$(); px:`float$());
+    r:.qtorq.name_columns[enlist c;0;(enlist 2026.11.06D10:00:00;`EURUSD;1.1)];
+    .qunit.assertEquals[r;(0;flip `time`sym`px!(enlist 2026.11.06D10:00:00;enlist `EURUSD;enlist 1.1));"one row, named"]};
+
+/ A log that holds a marker has wider messages after it than the schema stpmeta recorded when it opened: a catch-up names them with the widened shape.
+.qt.qtorq.pipeline.test_log_messages_widen_the_recorded_schema_at_a_marker:{[t]
+    p:hsym `$first system"mktemp /tmp/pipe_marker.XXXXXX";
+    p set ();
+    fh:hopen p;
+    tm:2026.11.06D10:00:00;
+    fh enlist (`upd;`pos;(enlist tm;enlist `a));
+    fh enlist (`uqf_schema;`pos;enlist `venue;enlist "s");
+    fh enlist (`upd;`pos;(enlist tm;enlist `b;enlist `v));
+    hclose fh;
+    sch:(enlist `pos)!enlist ([] time:`timestamp$(); sym:`symbol$());
+    root:@[value;`uqf_schema;::];
+    got:.qtorq.log_messages[enlist `pos;2026.11.06;0i;p;sch];
+    system"rm -f ",1_string p;
+    .qunit.assertEquals[cols each got[;4];(`time`sym;`time`sym`venue);"each message named as it was written"];
+    .qunit.assertEquals[@[value;`uqf_schema;::];root;"the root handler is put back"];
+    .qunit.assertEquals[.qtorq.log_schema;()!();"and the replay's copy of the schema is cleared"]};

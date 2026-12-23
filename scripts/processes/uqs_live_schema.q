@@ -39,7 +39,7 @@
 / registered on the handle before its subscription: TorQ's subscribe registers at the plant, replays the log (it can take minutes), and only
 / then returns, and rows published meanwhile must reach it in the shape it will have (an async register, then the sync subscribe, are read
 / in order). Only with the switch on.
-.qtorq.schema.announcing_subscribe:{[a;b;c;d;p] .qtorq.schema.announce p; .qtorq.schema.plain_subscribe[a;b;c;d;p]}
+.qtorq.schema.announcing_subscribe:{[a;b;c;d;p] .qtorq.schema.announce p; .qtorq.replay.hook_sub[]; .qtorq.schema.plain_subscribe[a;b;c;d;p]}
 if[.qtorq.schema.on and (`subscribe in key `.sub) and not `plain_subscribe in key `.qtorq.schema;
     .qtorq.schema.plain_subscribe:.sub.subscribe;
     .sub.subscribe:.qtorq.schema.announcing_subscribe];
@@ -104,12 +104,16 @@ if[.qtorq.schema.on and (`subscribe in key `.sub) and not `plain_subscribe in ke
         if[not (h;t) in key .qtorq.schema.narrow; `.qtorq.schema.narrow upsert (h;t;(n`old) i)]];
     ::}
 
-/ A closed handle is no longer capable: handle numbers are reused.
+/ A closed handle is no longer capable, holds no narrow shape, and answers no notice (a publisher it was stays in `stale`: that is the operator's record): handle numbers are reused, and the next connection on this
+/ number must not be taken for the one that is gone (its ack would answer the dead one's notice, and its failure fall back to the dead one's columns).
 if[.qtorq.schema.on and `closesub in key `.stpps;
     .stpps.closesub:{[f;h]
         .qtorq.schema.caps:.qtorq.schema.caps except h;
         .qtorq.schema.names:.qtorq.schema.names _ h;
         .qtorq.schema.narrow:select from .qtorq.schema.narrow where not handle=h;
+        n:.qtorq.schema.notices;
+        st:n`state; st[where ((n`handle)=h) and st=`sent]:`closed;
+        @[`.qtorq.schema.notices;`state;:;st];
         f h}[.stpps.closesub]];
 
 / The logins that may change a schema from outside, from UQF_LIVE_SCHEMA_USERS (comma separated): exactly those named - never the blank login, and no implicit

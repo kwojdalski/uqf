@@ -27,6 +27,7 @@ exit 0
 """
 
 
+@pytest.mark.needs_kx_os
 def test_fill_runs_under_the_apply_lock(tmp_path: Path) -> None:
     q = q_interpreter()
     if q is None:
