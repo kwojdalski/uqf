@@ -699,6 +699,44 @@
     .qunit.assertEquals[q 0;0;"a cross-date select naming it runs"];
     .qunit.assertEquals[.j.k last q 1;6 6f;"six rows, every value of the new column null"]};
 
+.qt.qproc.hdbalter.test_addcol_writes_a_column_compressed_as_the_partition_is:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    files:raze {[root;d] {[root;d;c] hsym `$root,"/",string[d],"/pb/",string c}[root;d] each `time`sym`amt`n}[root] each .qt.qproc.hdbalter.pb_parts;
+    {[f] v:get f; hdel f; (f;17;2;6) set v} each files;
+    .qunit.assertEquals[(.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply"]) 1;0;"applied"];
+    added:{[root;d] hsym `$root,"/",string[d],"/pb/qty"}[root] each .qt.qproc.hdbalter.pb_parts;
+    .qunit.assertEquals[{[f] (-21!f)`algorithm} each added;3#2i;"the new column is gzip-compressed like its neighbors"]};
+
+/ an HDB with no sym file: the null symbol is the enum null, and the domain it names exists
+.qt.qproc.hdbalter.test_a_symbol_addcol_over_an_hdb_with_no_sym_file_is_all_null:{[t]
+    root:.qt.qproc.hdbalter.scratch[],"/hdb";
+    {[r;d] (` sv (hsym `$r),(`$string d),`nt`) set ([] a:1 2f)}[root] each 2026.01.05 2026.01.06;
+    .qunit.assertEquals[(.qt.qproc.hdbalter.run["-hdb ",root," -table nt -addcol v:s -apply"]) 1;0;"applied"];
+    q:.qt.qproc.hdbalter.select[root;"exec count where null v from nt"];
+    .qunit.assertEquals[(q 0;.j.k last q 1);(0;4f);"all four rows are null: the column's domain is a file that exists"]};
+
+/ a run stopped between dbmaint's two writes leaves a column file .d does not list
+.qt.qproc.hdbalter.interrupted_addcol:{[]
+    root:.qt.qproc.hdbalter.build[];
+    .qunit.assertEquals[(.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply -test_interrupt_after 1"]) 1;3;"stopped after one partition"];
+    stray:hsym `$root,"/2026.01.05/pb/qty";
+    stray set 0n 0n;
+    (root;stray)}
+
+.qt.qproc.hdbalter.test_an_interrupted_addcol_with_an_unlisted_column_file_resumes:{[t]
+    ic:.qt.qproc.hdbalter.interrupted_addcol[];
+    r:.qt.qproc.hdbalter.on[ic 0;"-addcol qty:f -apply"];
+    .qunit.assertEquals[r 1;0;"the resume clears the file and finishes"];
+    got:{[root;d] .qt.qproc.hdbalter.dcols[root;d;`pb]}[ic 0] each .qt.qproc.hdbalter.pb_parts;
+    .qunit.assertEquals[got;3#enlist `time`sym`amt`n`qty;"every partition lists the column"]};
+
+.qt.qproc.hdbalter.test_the_undo_of_an_interrupted_addcol_removes_an_unlisted_column_file:{[t]
+    ic:.qt.qproc.hdbalter.interrupted_addcol[];
+    u:.qt.qproc.hdbalter.undo[ic 0];
+    .qunit.assertEquals[u 1;0;"undone"];
+    .qunit.assertEquals[key ic 1;();"the file .d never listed is gone"];
+    .qunit.assertEquals[(.qt.qproc.hdbalter.on[ic 0;"-addcol qty:f -apply"]) 1;0;"and the column can be added again"]};
+
 .qt.qproc.hdbalter.test_an_addcol_dry_run_writes_nothing_and_its_undo_deletes_the_column:{[t]
     root:.qt.qproc.hdbalter.build[];
     before:.qt.qproc.hdbalter.snapshot[root];
