@@ -97,7 +97,7 @@
     t:.qf.mkt.own_book_mids batch;
     / a crossed consolidation at the batch's last instant drops only itself: the newest valid one before it stands, as it
     / would had the plant cut the batch there, so the price held does not depend on the batch cuts. Only a sym whose
-    / newest consolidation is crossed is stepped back, an instant at a time, through its own updates
+    / newest consolidation is crossed, or none (every side withdrawn), is stepped back, an instant at a time, through its own updates
     vt:.qf.mkt.venue_tops batch;
     mk:exec last market by sym from batch;
     r:.qpipe.job.last_value.consolidated[mk;tob;vt];
@@ -105,6 +105,9 @@
     v:r 1;
     back:{[mk;tob0;vt;s]
         rs:select from vt where sym=s;
+        / no bid, or no ask, anywhere in the sym's books and held tops: no instant can have a price, so the walk (a consolidation per
+        / instant, over a growing prefix) is skipped - a sym whose every book is withdrawn would otherwise cost the square of them
+        if[not all {[x] any not null x} each ((rs`bid),(0!tob0)[where s=(0!tob0)`sym]`bid; (rs`ask),(0!tob0)[where s=(0!tob0)`sym]`ask); :()];
         ts:desc distinct rs`time;
         k:1;
         while[k<count ts;
@@ -114,7 +117,7 @@
             c:c where c[`bid]<=c`ask;
             if[count c; :c];
             k+:1];
-        ()}[mk;r 2;vt] each exec sym from v where bid>ask;
+        ()}[mk;r 2;vt] each (exec sym from v where bid>ask),(distinct vt`sym) except v`sym;
     t:t,v,raze back where 0<count each back;
     crossed:t[`bid]>t`ask;
     dropped:t[`sym] where crossed;

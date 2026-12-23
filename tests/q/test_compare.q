@@ -401,3 +401,59 @@
     r:.qetl.compare.run[.qt.qetl.compare.side["secondary";.qt.qetl.compare.target[enlist[`demo_deals]!enlist d,1#d;.qt.qetl.compare.whole]];
         .qt.qetl.compare.side["prod";.qt.qetl.compare.same[]];`demo_deals;.qt.qetl.compare.req ()!()];
     .qunit.assertEquals[exec detail from (first r`tables)`rows where kind=`duplicated;enlist "secondary 2 time(s), prod 1";"not \"prodary\""]};
+
+/ --- hunt 1223 ----------------------------------------------------------------
+
+.qt.qetl.compare.test_a_keyless_table_missing_one_row_differs_by_that_row_only:{[t]
+    n:100;
+    lt:([] time:.qt.qetl.compare.from+0D00:00:01*til n; sym:n#`EURUSD; price:1.1+0.0001*til n; size:n#100i);
+    r:(.qetl.compare.rows_compared[`nokey;("a";"b");lt;(update price:price+1e-12 from lt) _ 10;00b])`rows;
+    .qunit.assertEquals[exec detail from r;enlist "a 100 time(s), b 99";"the one missing row is the only difference (a count of one key), not a shift of every pairing after it"]};
+
+/ A sample of n distinct rows of a plant table, each column filled by its type.
+.qt.qetl.compare.rows_of:{[tbl;n]
+    m:exec c!t from meta .qetl.plant.schema tbl;
+    fill:{[n;t] $[t="s"; n#`a`b`c`d`e; t="g"; n?0Ng; t="C"; n#enlist "x"; t in .Q.a; n#t$1+til 5; n#enlist ()]}[n];
+    flip (key m)!fill each value m}
+
+/ Every table with no declared key, with one row missing on either side, one duplicated and one side wholly empty: each
+/ is compared without an error, and says what it is.
+.qt.qetl.compare.test_every_keyless_plant_table_compares_one_missing_duplicated_or_empty:{[t]
+    kt:.qetl.plant.names[] where {0=count .qetl.compare.basis[x]`key} each .qetl.plant.names[];
+    one:{[tbl;ls;r] (.qetl.compare.rows_compared[tbl;("L";"R");ls;r;00b])`rows};
+    bad:kt where not {[one;tbl]
+        ls:.qt.qetl.compare.rows_of[tbl;5];
+        a:one[tbl;ls;1_ls]; b:one[tbl;1_ls;ls]; c:one[tbl;ls,1#ls;ls]; d:one[tbl;ls;0#ls]; e:one[tbl;0#ls;ls];
+        (`only_left~first a`kind) and (`only_right~first b`kind) and (1=count a) and (1=count b) and (`duplicated~first c`kind) and (1=count c)
+            and (0<count d) and (0<count e)}[one] each kt;
+    .qunit.assertEquals[bad;`symbol$();"each keyless table's differences are named"]};
+
+.qt.qetl.compare.test_a_surplus_duplicate_is_a_duplicate_with_its_counts_not_a_missing_row:{[t]
+    ls:([] s:`a`b`b`b; v:1 2 2 2j);
+    d:(.qetl.compare.rows_compared[`nokey;("L";"R");ls;2#ls;00b])`rows;
+    .qunit.assertEquals[(exec kind from d;exec detail from d);(enlist `duplicated;enlist "L 3 time(s), R 1");"3 on the left, 1 on the right"]};
+
+.qt.qetl.compare.test_changed_keyless_rows_sharing_a_key_are_each_a_difference:{[t]
+    n:1000;
+    base:([] time:.qt.qetl.compare.from+0D00:00:01*til n; sym:n#`EURUSD; px:1.1+0.001*til n);
+    chg:update px:px+?[(til n)<300;5f;0f] from base;
+    d300:(.qetl.compare.rows_compared[`nokey;("L";"R");base;chg;00b])`rows;
+    .qunit.assertEquals[count d300;600;"300 changed rows: one missing and one extra each"];
+    all_chg:update px:px+5f from base;
+    d:(.qetl.compare.rows_compared[`nokey;("L";"R");base;1_all_chg;00b])`rows;
+    .qunit.assertEquals[count d;1999;"every row changed and one missing"]};
+
+.qt.qetl.compare.test_a_key_is_one_duplicate_with_its_whole_counts:{[t]
+    ls:([] f:1 1 2 5f; s:4#`a);
+    rs:([] f:3 5f; s:2#`a);
+    d:(.qetl.compare.rows_compared[`nokey;("L";"R");ls;rs;00b])`rows;
+    .qunit.assertEquals[exec detail from d where kind=`duplicated;enlist "L 4 time(s), R 2";"one key, once, with 4 against 2"]};
+
+.qt.qetl.compare.test_identical_large_keyless_tables_compare_in_a_blink:{[t]
+    n:100000;
+    big:([] time:.qt.qetl.compare.from+0D00:00:00.001*til n; sym:`$string n?100000; px:n?100f);
+    t0:.z.p;
+    d:(.qetl.compare.rows_compared[`nokey;("L";"R");big;big;00b])`rows;
+    ms:(`long$.z.p-t0) div 1000000;
+    .qunit.assertEquals[count d;0;"equal"];
+    .qunit.assertTrue[ms<5000;"100k distinct keys, equal: not counted per key (took ",string[ms]," ms)"]};

@@ -17,9 +17,15 @@ from dataclasses import dataclass
 
 import tomlkit
 
+from uqs.paths import UqsError
+
 Key = tuple[str, ...]
 
-HEADER = re.compile(r"^\s*\[(?!\[)\s*([^\]#]+?)\s*\]\s*(#.*)?$")
+# A quoted key part may hold `]` and `#`; the key ends at the first `]` outside quotes.
+HEADER = re.compile(r"""^\s*\[(?!\[)\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])+?)\s*\]\s*(#.*)?$""")
+ARRAY_HEADER = re.compile(
+    r"""^\s*\[\[\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\]#"'])+?)\s*\]\]\s*(#.*)?$"""
+)
 _COMMENT = re.compile(r"^\s*#")
 
 
@@ -45,10 +51,49 @@ class Block:
     end: int
 
 
+def _inside_value(lines: list[str]) -> list[bool]:
+    """Per line: whether it starts inside a multi-line string or array, where a header is text."""
+    out, close, depth = [], "", 0
+    for line in lines:
+        out.append(bool(close) or depth > 0)
+        if not close and depth == 0 and (HEADER.match(line) or ARRAY_HEADER.match(line)):
+            continue
+        i = 0
+        while i < len(line):
+            c = line[i]
+            if close:
+                if close == '"""' and c == "\\":
+                    i += 2
+                elif line.startswith(close, i):
+                    i, close = i + 3, ""
+                else:
+                    i += 1
+                continue
+            if c == "#":
+                break
+            if c in "[{":
+                depth += 1
+            elif c in "]}":
+                depth = max(0, depth - 1)
+            elif c in "\"'":
+                if line.startswith(c * 3, i):
+                    close, i = c * 3, i + 3
+                    continue
+                j = i + 1
+                while j < len(line) and line[j] != c:
+                    j += 2 if c == '"' and line[j] == "\\" else 1
+                i = j
+            i += 1
+    if close or depth:
+        raise UqsError("the file has an unclosed string or array; fix it by hand")
+    return out
+
+
 def _headers(lines: list[str]) -> list[tuple[int, Key]]:
     out = []
+    text = _inside_value(lines)
     for i, line in enumerate(lines):
-        m = HEADER.match(line)
+        m = None if text[i] else (HEADER.match(line) or ARRAY_HEADER.match(line))
         if m:
             out.append((i, key_of(m.group(1))))
     return out
@@ -135,7 +180,53 @@ def append(text: str, block_: str) -> str:
     return keep_eol(text, _separated(text) + block_.rstrip("\r\n") + "\n")
 
 
+def _others(data: Mapping, key: Key) -> dict:
+    """`data` without the table at `key`, and without the empty tables that leaves."""
+    out = dict(data)
+    if len(key) == 1:
+        out.pop(key[0], None)
+    elif isinstance(out.get(key[0]), Mapping):
+        out[key[0]] = _others(out[key[0]], key[1:])
+    return {k: v for k, v in out.items() if v != {}}
+
+
+def _comparable(x: object) -> object:
+    """`x` with every NaN replaced by a marker, since nan != nan would read as a change."""
+    if isinstance(x, float) and x != x:
+        return "nan"
+    if isinstance(x, Mapping):
+        return {k: _comparable(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_comparable(v) for v in x]
+    return x
+
+
+def _unchanged(before: str, after: str, key: Key) -> str:
+    """`after`, once it parses to what `before` did apart from table `key`; a file that was
+    not TOML to begin with is left to whoever wrote it. A splice guesses where a table ends."""
+    try:
+        old = tomllib.loads(before)
+    except tomllib.TOMLDecodeError:
+        return after
+    try:
+        new = tomllib.loads(after)
+    except tomllib.TOMLDecodeError as exc:
+        raise UqsError(
+            f"changing table {name_of(key)} would leave the file unreadable ({exc})"
+        ) from None
+    if _comparable(_others(old, key)) != _comparable(_others(new, key)):
+        raise UqsError(
+            f"changing table {name_of(key)} would change another entry; edit the file by hand"
+        )
+    return after
+
+
 def remove(text: str, key: Key) -> str:
+    """`text` without table `key`, refused if that changed anything else."""
+    return _unchanged(text, _remove(text, key), key)
+
+
+def _remove(text: str, key: Key) -> str:
     """`text` without table `key`'s block. Removing the last table takes the
     blank lines that separated it too, so an add then a remove leaves the
     file as it was."""
@@ -153,11 +244,16 @@ def remove(text: str, key: Key) -> str:
 
 
 def replace(text: str, key: Key, block_: str) -> str:
+    """Table `key` replaced by `block_`, refused if that changed anything else."""
+    return _unchanged(text, _replace(text, key, block_), key)
+
+
+def _replace(text: str, key: Key, block_: str) -> str:
     """Table `key`'s block replaced by `block_`, in its place; the blank
     lines between it and the next table stay as they were."""
     b = block(text, key)
     if b is None:
-        return append(remove(text, key), block_)
+        return append(_remove(text, key), block_)
     lines = text.splitlines(keepends=True)
     old = "".join(lines[b.start : b.end])
     gap = old[len(old.rstrip("\r\n")) :] or "\n"

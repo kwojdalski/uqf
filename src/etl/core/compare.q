@@ -342,6 +342,42 @@
     same:same where lt[same]=rt same;
     (0=count b`key) or 0<count (b`key) except same}
 
+/ Private: two samples' rows with the rows both hold, floats within tolerance, taken out of each (a multiset: n equal
+/ rows on one side meet at most n on the other). Whole rows meet first so one missing row cannot shift every pairing after it.
+/ @param cs the columns compared
+/ @param lr the left sample
+/ @param rr the right sample
+/ @return (left;right) the rows left over
+/ @private
+.qetl.compare.unmatched:{[cs;lr;rr]
+    nl:count lr; both:(cs#lr),cs#rr;
+    ty:exec c!t from meta both; fl:cs where ty[cs] in "ef";
+    k:flip (cs!both cs),fl!.qetl.verify.cluster_floor each both fl;
+    num:{[cs;t] 0!![t;();cs!cs;(enlist `qetl_row)!enlist (til;(count;`i))]}[cs];  / not a query: numbers equal rows in memory, within a side
+    kl:num nl#k; kr:num nl _ k;
+    i:kr?kl; m:i<count kr;
+    (lr where not m;rr where not (til count rr) in i where m)}
+
+/ Private: a key left over by the whole-row match that the other side holds too is a duplicate, with the real counts: the match took
+/ the equal rows out, and what was left of a key held more often looks absent. Counted over the left-over keys only, so equal tables cost nothing.
+/ @param ks the key columns
+/ @param l the left rows
+/ @param r the right rows
+/ @param diffs the differences found
+/ @return the differences with those named duplicated
+/ @private
+.qetl.compare.multiples:{[ks;l;r;diffs]
+    if[0=count diffs; :diffs];
+    / a whole row that differs beyond tolerance is one row on each side alone, as matching whole rows says: said last, after the counting
+    ch:select from diffs where kind=`changed; diffs:select from diffs where kind<>`changed;
+    if[count diffs;
+        cnt:{[ks;t] g:0!?[t;();ks!ks;(enlist `c)!enlist (count;`i)]; (.qetl.verify.key_text[ks] each g)!g`c}[ks];  / not a query: counts rows in memory
+        ca:cnt l; cb:cnt r; t:diffs`rowkey; a:0^ca t; b:0^cb t; d:(0<a)&0<b;
+        det:{"first producer ",string[x]," time(s), second ",string y}'[a;b];
+        diffs:update kind:?[d;`duplicated;kind], detail:{$[x;y;z]}'[d;det;detail] from diffs];
+    diffs,(update kind:`missing, detail:(count i)#enlist "in the first producer only" from ch),
+        update kind:`extra, detail:(count i)#enlist "in the second producer only" from ch}
+
 / The rows two samples hold, compared: paired on the table's key with
 / .qetl.verify.compare_rows, over the columns both hold as one type, the
 / destination's own (`time`) left out. A key one sample holds and the other
@@ -370,13 +406,10 @@
     nokey:(0=count b`key) or 0<count (b`key) except same;
     ks:$[nokey; whole; b`key];
     if[nokey; b[`basis]:`events];
-    diffs:$[(0=count ks) or 0=count[lr]+count rr; .qetl.verify.no_differences[];
-        .qetl.verify.compare_rows[same#lr;same#rr;ks;`symbol$();b`basis]];
-    / a whole row that differs beyond tolerance is still one row on each side alone, as matching whole rows says
-    if[nokey; ch:select from diffs where kind=`changed;
-        diffs:(select from diffs where kind<>`changed),
-            (update kind:`missing, detail:(count i)#enlist "in the first producer only" from ch),
-            update kind:`extra, detail:(count i)#enlist "in the second producer only" from ch];
+    u:$[nokey and 0<(count same)&(count lr)&count rr; .qetl.compare.unmatched[same;lr;rr]; (lr;rr)];
+    diffs:$[(0=count ks) or 0=count[u 0]+count u 1; .qetl.verify.no_differences[];
+        .qetl.verify.compare_rows[same#u 0;same#u 1;ks;`symbol$();b`basis]];
+    if[nokey; dk:distinct ks#(same#u 0),same#u 1; diffs:.qetl.compare.multiples[ks;(same#lr) where (ks#lr) in dk;(same#rr) where (ks#rr) in dk;diffs]];
     sides:2#trunc;
     / a keyless table, or a duplicate, is judged from no cut sample; a key a CUT side lacks says nothing
     undecided:$[not any sides; `symbol$();

@@ -753,6 +753,26 @@
     r:.qpipe.transform.exec_bars.bars ([] source_time:2#2026.10.09D10:00:05.000000000; sym:2#`EURUSD; size:2#1500000000i; price:1.1 1.2; bar_start:2#2026.10.09D10:00:00.000000000);
     .qunit.assertEquals[r`volume;enlist 3e9;"two 1.5e9 int fills are 3e9"]};
 
+/ --- hunt 1223 ----------------------------------------------------------------
+
+/ The last roll, moved by whole days to the job's clock (an end of day fires at the roll): Auckland (13h before UTC midnight),
+/ Los Angeles 17:00 plus 17h (25h after), New York 17:00 (3h before) and UTC, a restart's first end of day, several missed days.
+/ The day nearest UTC midnight is wrong for the first two.
+.qt.qetl.job.stream.bars.test_a_lost_roll_hook_falls_back_on_the_last_roll_moved_to_the_clock:{[t]
+    nm:.qt.qetl.job.stream.bars.job`bt_known_roll;
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[] '"the plant handle is closed"};
+    f:{[nm;k;clock;dt] .qetl.job.stream.rolling.known_roll[nm]:k; `.qt.qetl.job.stream.bars.clock set clock; .qetl.job.stream.bars.roll_of[nm;dt]};
+    got:(f[nm;2026.09.17D11:00;2026.09.18D11:00:05;2026.09.18];f[nm;2026.01.15D01:00;2026.01.16D01:00:05;2026.01.14];f[nm;2026.10.08D21:00;2026.10.09D21:00:06;2026.10.09];f[nm;2026.10.09D00:00;2026.10.13D00:00:03;2026.10.12]);
+    late:f[nm;2026.10.09D00:00;2026.10.16D00:00:03;2026.10.12];
+    `.qetl.job.stream.replaying set 1b;
+    rep:f[nm;2026.10.08D21:00;2026.12.01D00:00:03;2026.10.09];
+    `.qetl.job.stream.replaying set 0b;
+    .qetl.job.stream.rolling.roll_hooks:(enlist nm) _ .qetl.job.stream.rolling.roll_hooks;
+    .qetl.job.stream.rolling.known_roll:(enlist nm) _ .qetl.job.stream.rolling.known_roll;
+    .qunit.assertEquals[got;2026.09.18D11:00 2026.01.16D01:00 2026.10.09D21:00 2026.10.13D00:00;"Auckland, Los Angeles, New York, UTC"];
+    .qunit.assertEquals[late;2026.10.13D00:00;"an end of day days late: the midnight, a clock days past it is no roll"];
+    .qunit.assertEquals[rep;2026.10.09D21:00;"a replay: the roll nearest the day's midnight, not the process clock's"]};
+
 .qt.qetl.job.stream.bars.test_assign_is_not_captured_by_columns_named_width_or_x:{[t]
     r:.qetl.job.stream.bars.assign[0D00:01;`t;([] t:enlist 2026.10.09D10:00:59.000000000; width:enlist 5; x:enlist 7)];
     .qunit.assertEquals[r`bar_start;enlist 2026.10.09D10:00:00.000000000;"the width parameter and the table are not shadowed"]};

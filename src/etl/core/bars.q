@@ -311,11 +311,13 @@
 / Private: the UTC instant the plant began the log of the day after `dt` - its own roll, asked of the transport's
 / plant_roll (#2191), never UTC midnight, which is not the roll of a plant in another zone. The hook names the log the
 / plant is on now, which at end of day is that one. A hook that cannot say (it throws, or gives no instant) falls back on
-/ the last roll it did report, moved by whole days to the one nearest dt+1's UTC midnight: the plant's roll is the same
-/ time of its day, and UTC midnight on a 17:00 New York plant would close the next three hours as late. A job with no
-/ hook, one that never reported a roll, or an instant more than two days from that midnight (a replayed end of day of an
-/ earlier date) falls back to that midnight: a roll offset of up to a day plus the zone's puts a real roll up to two days
-/ from it.
+/ the last roll it did report moved by whole days to the job's own clock: end of day fires at the roll, so the roll is
+/ the last one plus the whole days nearest the clock, whatever the zone (17:00 New York is 21:00 or 22:00 UTC, Auckland
+/ 11:00 or 12:00 the day before). Not on a replay, where the clock is the replaying process's own and says nothing of the
+/ day: there the roll nearest dt+1's UTC midnight. A job with no hook, or one that never reported a roll, falls back to
+/ that midnight, and so does a result more than two days from it (an end of day queued days late, whose clock is days past it).
+/ Known limit: with the hook down AND an end of day handled over about 12h after the roll, the nearest whole day is the
+/ wrong one and the roll can be 24h off; on a DST change day it is 1h off.
 / @private
 .qetl.job.stream.bars.roll_of:{[name;dt]
     utc:`timestamp$dt+1;
@@ -326,7 +328,10 @@
         .qetl.job.stream.rolling.known_roll[name]:r;
         :$[2D>abs r-utc; r; utc]];
     k:.qetl.job.stream.rolling.known_roll name;
-    $[null k; utc; k+1D*"j"$(utc-k)%1D]}
+    if[null k; :utc];
+    at:$[.qetl.job.stream.replaying; utc; (get ` sv (.qetl.job.stream.namespace name),`now)[]];
+    c:k+(1D*"j"$(at-k)%1D);
+    $[2D>abs c-utc; c; utc]}
 
 / After a restart's replay: the windows the catch-up closed of a day the plant has already rolled past are NOT published
 / (#3516, N05). The plant stamps a published row's `time` itself, so they would be filed in the day the restart published

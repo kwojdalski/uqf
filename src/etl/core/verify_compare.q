@@ -59,6 +59,7 @@
 / @private
 .qetl.verify.prepared:{[rows;ks;basis]
     rest:(cols rows) except ks;
+    if[0=count rows; :flip (flip rows),(enlist `qetl_n)!enlist `long$()];  / nothing to rank or number
     / floats sort last, each by the smallest value of its cluster, so noise within tolerance in one float does not reorder rows that differ in another
     fl:rest inter exec c from meta rows where t in "ef";
     order:$[count fl; ((ks,rest except fl)#rows),'flip fl!.qetl.verify.cluster_floor each rows fl; (ks,rest)#rows];
@@ -66,7 +67,7 @@
     if[basis=`final_state;
         g:group ks#rows;
         rows:rows asc last each value g];
-    ![rows;();ks!ks;(enlist `n)!enlist (til;(count;`i))]}  / not a query: numbers rows in memory
+    ![rows;();ks!ks;(enlist `qetl_n)!enlist (til;(count;`i))]}  / not a query: numbers rows in memory
 
 / Private: the rows of a that have a match in b on the columns ks, each joined to b's other columns (an inner join, a's order).
 / .
@@ -111,11 +112,11 @@
         out,:([] rowkey:.qetl.verify.key_text[ks] each dup; kind:(count dup)#`duplicated;
             detail:{"first producer ",string[x`c]," time(s), second ",string x`cb_c} each dup)];
     / paired rows: the same key at the same position within it
-    rest:(cols pa) except ks,`n;
+    rest:(cols pa) except ks,`qetl_n;
     if[0=count rest; :out];
     bn:`$"b_",/:string rest;
-    bt:flip ((ks,`n)!pb ks,`n),bn!pb rest;
-    j:.qetl.verify.inner[pa;bt;ks,`n];
+    bt:flip ((ks,`qetl_n)!pb ks,`qetl_n),bn!pb rest;
+    j:.qetl.verify.inner[pa;bt;ks,`qetl_n];
     if[0=count j; :out];
     neq:{[j;c] not .qetl.verify.cells_equal[j c;j `$"b_",string c]}[j] each rest;
     bad:where any neq;
