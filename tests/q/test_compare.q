@@ -432,3 +432,28 @@
     ls:([] s:`a`b`b`b; v:1 2 2 2j);
     d:(.qetl.compare.rows_compared[`nokey;("L";"R");ls;2#ls;00b])`rows;
     .qunit.assertEquals[(exec kind from d;exec detail from d);(enlist `duplicated;enlist "L 3 time(s), R 1");"3 on the left, 1 on the right"]};
+
+.qt.qetl.compare.test_changed_keyless_rows_sharing_a_key_are_each_a_difference:{[t]
+    n:1000;
+    base:([] time:.qt.qetl.compare.from+0D00:00:01*til n; sym:n#`EURUSD; px:1.1+0.001*til n);
+    chg:update px:px+?[(til n)<300;5f;0f] from base;
+    d300:(.qetl.compare.rows_compared[`nokey;("L";"R");base;chg;00b])`rows;
+    .qunit.assertEquals[count d300;600;"300 changed rows: one missing and one extra each"];
+    all_chg:update px:px+5f from base;
+    d:(.qetl.compare.rows_compared[`nokey;("L";"R");base;1_all_chg;00b])`rows;
+    .qunit.assertEquals[count d;1999;"every row changed and one missing"]};
+
+.qt.qetl.compare.test_a_key_is_one_duplicate_with_its_whole_counts:{[t]
+    ls:([] f:1 1 2 5f; s:4#`a);
+    rs:([] f:3 5f; s:2#`a);
+    d:(.qetl.compare.rows_compared[`nokey;("L";"R");ls;rs;00b])`rows;
+    .qunit.assertEquals[exec detail from d where kind=`duplicated;enlist "L 4 time(s), R 2";"one key, once, with 4 against 2"]};
+
+.qt.qetl.compare.test_identical_large_keyless_tables_compare_in_a_blink:{[t]
+    n:100000;
+    big:([] time:.qt.qetl.compare.from+0D00:00:00.001*til n; sym:`$string n?100000; px:n?100f);
+    t0:.z.p;
+    d:(.qetl.compare.rows_compared[`nokey;("L";"R");big;big;00b])`rows;
+    ms:(`long$.z.p-t0) div 1000000;
+    .qunit.assertEquals[count d;0;"equal"];
+    .qunit.assertTrue[ms<5000;"100k distinct keys, equal: not counted per key (took ",string[ms]," ms)"]};

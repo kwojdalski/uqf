@@ -314,8 +314,10 @@
 / the last roll it did report moved by whole days to the job's own clock: end of day fires at the roll, so the roll is
 / the last one plus the whole days nearest the clock, whatever the zone (17:00 New York is 21:00 or 22:00 UTC, Auckland
 / 11:00 or 12:00 the day before). Not on a replay, where the clock is the replaying process's own and says nothing of the
-/ day: there the roll nearest dt+1's UTC midnight. A job with no hook, one that never reported a roll, or an instant more
-/ than two days from that midnight (an end of day queued days late, whose clock is days past it) falls back to that midnight.
+/ day: there the roll nearest dt+1's UTC midnight. A job with no hook, or one that never reported a roll, falls back to
+/ that midnight, and so does a result more than two days from it (an end of day queued days late, whose clock is days past it).
+/ Known limit: with the hook down AND an end of day handled over about 12h after the roll, the nearest whole day is the
+/ wrong one and the roll can be 24h off; on a DST change day it is 1h off.
 / @private
 .qetl.job.stream.bars.roll_of:{[name;dt]
     utc:`timestamp$dt+1;
