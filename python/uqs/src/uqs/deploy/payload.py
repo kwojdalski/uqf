@@ -125,8 +125,7 @@ def revision(root: Path, runner: Runner = subprocess.run) -> tuple[str, bool]:
         raise ReleaseError(
             "package", "this is not a git checkout - a release must name its revision"
         )
-    # "XY path", or "XY old -> new"; a path git quotes matches no exclusion: dirty
-    # a rename counts under both names: moving a shipped file out is a change
+    # "XY path", or "XY old -> new" (both count); a path git quotes matches no exclusion: dirty
     paths = (n for ln in status.stdout.splitlines() if ln.strip() for n in ln[3:].split(" -> "))
     changed = [f for f in paths if not is_excluded(f)]
     return head.stdout.strip(), bool(changed)
@@ -152,13 +151,10 @@ def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
     if status.returncode:  # not a git checkout: nothing to say about its edits
         return False
     for line in status.stdout.splitlines():
-        if not line.strip():
-            continue
         # git quotes a path with a space or non-ASCII byte: `"a b.q"` (W12)
         for path in line[3:].split(" -> "):  # a rename counts under both names
-            shipped = (
-                path.rstrip('"').endswith(".q") or "/".join(path.split("/")[-2:]) in connectors
-            )
+            tail = "/".join(path.split("/")[-2:])
+            shipped = path.rstrip('"').endswith(".q") or tail in connectors
             if line.startswith("??") and not shipped:
                 continue
             if not is_excluded(path):

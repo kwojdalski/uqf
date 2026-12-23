@@ -135,32 +135,27 @@ def survey_script(dest: str, release: str, python: str | None, env_file: str | N
     return f"""
 dest={q(dest.rstrip("/"))}; rel={q(release.rstrip("/") or "/")}
 py_flag={q(python or "")}; env_flag={q(env_file or "")}
+rp() {{ cd "$1" 2>/dev/null && pwd -P || printf %s "$1"; }}  # a path, resolved when it exists
 if [ -L "$dest/current" ]; then
   echo "current=$(readlink "$dest/current")"
   R=$(cd "$dest/current" 2>/dev/null && pwd -P) || R="$dest/current"
 else
-  # the real directory: a symlinked --release-dir would be moved as a link
-  echo "current="; R=$(cd "$rel" 2>/dev/null && pwd -P) || R=$rel
+  echo "current="; R=$(rp "$rel")
 fi
-echo "release_dir=$R"
-echo "dest_real=$(cd "$dest" 2>/dev/null && pwd -P || printf %s "$dest")"
-echo "requested=$(cd "$rel" 2>/dev/null && pwd -P || printf %s "$rel")"
+echo "release_dir=$R"; echo "dest_real=$(rp "$dest")"; echo "requested=$(rp "$rel")"
 [ -d "$R" ] && echo exists=1 || echo exists=0
 [ -f "$R/{launch.SOURCE_DIR}/uqs/__main__.py" ] && echo is_uqf=1 || echo is_uqf=0
 [ -x "$R/.venv/bin/uqs" ] && [ -r "$R/{DEPLOY_ENV}" ] && echo pushed=1 || echo pushed=0
 env=
 if [ -n "$env_flag" ]; then
-  # resolved, so a spelling through a symlink is judged by where it lands
-  if [ -r "$env_flag" ]; then
-    env=$(cd "$(dirname "$env_flag")" && pwd -P)/$(basename "$env_flag") || env=$env_flag
-  fi; echo "env_source=--launch-env-file"
+  [ -r "$env_flag" ] && env=$(rp "${{env_flag%/*}}/")/${{env_flag##*/}}
+  echo env_source=--launch-env-file
 elif [ -r "$R/{DEPLOY_ENV}" ]; then env="$R/{DEPLOY_ENV}"; echo "env_source={DEPLOY_ENV}"
 elif [ -r "$R/{SETENV}" ]; then env="$R/{SETENV}"; echo "env_source={SETENV}"
 else echo env_source=
 fi
 echo "env_file=$env"
-[ -n "$env" ] && grep -F -e "$R" -e "$rel" -e "$dest" "$env" 2>/dev/null |
-  head -n 100 | sed 's/^/env_line=/'
+[ -n "$env" ] && grep -F -e "$R" -e "$rel" -e "$dest" "$env" | head -100 | sed 's/^/env_line=/'
 probe() {{
   ( cd "$R" 2>/dev/null || exit 0
     if [ -n "$env" ]; then set -a; . "$env" >/dev/null 2>&1 </dev/null; set +a; fi
@@ -225,9 +220,8 @@ def survey(
     )
     if survey.in_place:
         survey.release_name = survey.release_dir.rstrip("/").rpartition("/")[2]
-    spellings = {survey.release_dir.rstrip("/"), (release or r.dest).rstrip("/")}
-    if survey.release_dir.rstrip("/") == survey.dest_real:
-        spellings.add(survey.dest)  # the release is dest's own contents: either spelling
+    spellings = {survey.release_dir, (release or r.dest).rstrip("/")}
+    spellings |= {survey.dest} if survey.release_dir == survey.dest_real else set()
     survey.env_moved = _moved_names(env_lines, spellings, survey)
     return survey
 
@@ -327,10 +321,8 @@ def server_changes(s: Survey) -> list[str]:
     if s.in_place:
         return [link]
     if s.release_dir.rstrip("/") == s.dest_real:
-        moved = f"move what {s.dest} holds (but releases/, current and shared/) into {new}"
-    else:
-        moved = f"move {s.release_dir} to {new}"
-    return [moved, link]
+        return [f"move what {s.dest} holds (but releases/, current and shared/) into {new}", link]
+    return [f"move {s.release_dir} to {new}", link]
 
 
 #: How long adopt's own hold of deploy.lock may go unbeaten: its one short

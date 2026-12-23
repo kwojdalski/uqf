@@ -137,7 +137,6 @@ def _q_version(q: str, stamp: tuple[int, int] | None, timeout: float) -> str:
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
-                errors="replace",
                 timeout=timeout,
                 check=False,
             )
@@ -215,7 +214,6 @@ def identify(q: Path, env: Mapping[str, str] | None = None, timeout: float = 30.
                 [str(q), str(script), "-q"],
                 capture_output=True,
                 text=True,
-                errors="replace",
                 timeout=timeout,
                 env=None if env is None else dict(env),
                 stdin=subprocess.DEVNULL,
