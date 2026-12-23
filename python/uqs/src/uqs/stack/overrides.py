@@ -321,6 +321,9 @@ def _merge_bundle(
     path = root / BUNDLE_FILE
     host_path = root / HOST_FILE
     rows = _rows(path)
+    # a ledger row the bundle file already holds was installed there: an equal host row is the
+    # operator's own, not a leftover (hunt 1223)
+    installed = {(proc, fld) for proc, fld, _value in previous if (proc, fld) in rows}
     for proc, fld, _value in previous:
         rows.pop((proc, fld), None)
     host_rows = _rows(host_path)
@@ -328,7 +331,7 @@ def _merge_bundle(
     # when they still match the ledger; changed values belong to the operator.
     migrated = False
     for proc, fld, value in previous:
-        if host_rows.get((proc, fld)) == value:
+        if (proc, fld) not in installed and host_rows.get((proc, fld)) == value:
             host_rows.pop((proc, fld))
             migrated = True
     for proc, fld, value in new_rows:
