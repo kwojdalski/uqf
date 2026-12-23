@@ -44,6 +44,17 @@
         (run enlist bk)~run cuts _ bk}[run;d;s] each 1+til 40;
     .qunit.assertTrue[all ok;"and so does every random cut of random out-of-order books"]};
 
+.qt.qpipe.job.last_value.test_in_order_crypto_books_are_applied_whole_not_row_by_row:{[t]
+    d:.qt.qpipe.job.last_value.d;
+    n:100000;
+    bk:.qt.qpipe.job.last_value.cbook flip (n#`$"BTC-USDT";n#`A`B`C;d til n;100f+n#0 1 2*0.01;102f+n#0 1 2*0.01);
+    .qt.qpipe.job.last_value.reset[];
+    t0:.z.p;
+    .qpipe.job.last_value.on_batch[`market_data;bk];
+    ms:(`long$.z.p-t0) div 1000000;
+    .qunit.assertTrue[ms<1000;"100k strictly increasing books: one pass, well under a second (took ",string[ms]," ms)"];
+    .qunit.assertEquals[count .qt.qpipe.job.last_value.latest[];1;"one row for the sym"]};
+
 .qt.qpipe.job.last_value.test_the_top_of_a_book_is_its_level_0_bid_ask_and_mid:{[t]
     .qt.qpipe.job.last_value.reset[];
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.book[enlist (`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[0];1.10;1.12)]];

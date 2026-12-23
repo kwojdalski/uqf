@@ -62,8 +62,8 @@
 / .
 / Within the batch the newest source_time per sym wins (the last arrival on a
 / tie); against the state, a row older than the held one is dropped. A crypto
-/ sym's books are applied one at a time in arrival order, as a plant that cut the batch at every row would deliver
-/ them: the price held then does not depend on where the batches were cut, which no consolidation of the
+/ sym's books are applied one at a time in arrival order when they are out of source-time order or tied (strictly
+/ increasing ones are the same whole), as a plant that cut the batch at every row would deliver them: the price held then does not depend on where the batches were cut, which no consolidation of the
 / whole batch gives once venues' books arrive out of source-time order. Its published row is the last change.
 / @param state the latest row per sym, keyed by sym
 / @param tob each crypto venue's newest top, keyed by sym and venue
@@ -73,15 +73,22 @@
 / @eg .qpipe.job.last_value.apply[.qpipe.job.last_value.state;.qpipe.job.last_value.tob;0#.qpipe.job.last_value.market_data]`changed  ->  0#.qpipe.job.last_value.last_value
 .qpipe.job.last_value.apply:{[state;tob;batch]
     cs:distinct (.qf.mkt.venue_tops batch)`sym;
-    if[0=count cs; :.qpipe.job.last_value.apply_cut[state;tob;batch]];
-    r:.qpipe.job.last_value.apply_cut[state;tob;batch where not batch[`sym] in cs];
+    / a sym whose books arrive in strictly increasing source_time is the same applied whole as one at a time; only one with
+    / an out-of-order or tied source_time is walked row by row (the walk is interpreted, per row)
+    g:group batch`sym;
+    walk:$[count cs; cs where not {[st] all 0<1_deltas st} each (batch`source_time) g cs; cs];
+    r:.qpipe.job.last_value.apply_cut[state;tob;batch where not batch[`sym] in walk];
     ch:r`changed;
-    one:{[r;row] n:.qpipe.job.last_value.apply_cut[r`state;r`tob;enlist row]; `state`tob`changed!(n`state;n`tob;r[`changed],n`changed)};
-    r:one/[`state`tob`changed!(r`state;r`tob;0#ch);batch where batch[`sym] in cs];
+    cr:r`crossed;
+    one:{[r;row] n:.qpipe.job.last_value.apply_cut[r`state;r`tob;enlist row];
+        `state`tob`changed`crossed!(n`state;n`tob;r[`changed],n`changed;r[`crossed],n`crossed)};
+    r:one/[`state`tob`changed`crossed!(r`state;r`tob;0#ch;cr);batch where batch[`sym] in walk];
     c:r`changed;
+    if[count r`crossed;
+        .qetl.log.ch.warn[`transform;"crossed prices dropped - a best bid above the best ask is not a current price";(enlist[`job]!enlist `last_value),`syms`rows!(distinct r`crossed;count r`crossed)]];
     `state`tob`changed!(r`state;r`tob;ch,c asc last each value group c`sym)}
 
-/ Private: apply for one cut of the books: the whole of a batch at once.
+/ Private: apply for one cut of the books: the whole of a batch at once. `crossed holds the sym of each crossed price dropped.
 / @private
 .qpipe.job.last_value.apply_cut:{[state;tob;batch]
     / each market by its rule (.qf.mkt.price_rules, #998), as posbook marks:
@@ -110,11 +117,10 @@
         ()}[mk;r 2;vt] each exec sym from v where bid>ask;
     t:t,v,raze back where 0<count each back;
     crossed:t[`bid]>t`ask;
-    if[any crossed;
-        .qetl.log.ch.warn[`transform;"crossed prices dropped - a best bid above the best ask is not a current price";(enlist[`job]!enlist `last_value),`syms`rows!(distinct t[`sym] where crossed;"j"$sum crossed)];
-        t:t where not crossed];
+    dropped:t[`sym] where crossed;
+    t:t where not crossed;
     t:.qf.mkt.newer_by_sym[exec sym!source_time from 0!state;t];
-    `state`tob`changed!(state upsert t;tob;cols[.qpipe.job.last_value.last_value]#t)}
+    `state`tob`changed`crossed!(state upsert t;tob;cols[.qpipe.job.last_value.last_value]#t;dropped)}
 
 / Private: the venue tops applied to the held ones, and each touched sym's consolidated top as of its newest venue time.
 / @param mk sym -> market
