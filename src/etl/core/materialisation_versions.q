@@ -84,8 +84,9 @@
 / @private
 .qetl.coverage.remainders:{[from_ts;to_ts;c]
     w:$[c[`range_from]<from_ts; enlist (c`range_from;from_ts); ()],$[to_ts<c`range_to; enlist (to_ts;c`range_to); ()];
-    {[c;w] d:`date$c`touched;
-        c,`range_from`range_to`rows_published`touched!(w 0;w 1;0j;d where (w[0]<`timestamp$d+1) and w[1]>`timestamp$d)}[c] each w}
+    / touched dates are plant days (#2549): the remainder keeps those its window lies in, cut at the plant's day, not UTC midnight
+    {[c;w] d:`date$c`touched; in_w:(.qetl.io.scoped_day_of w 0)<=d;
+        c,`range_from`range_to`rows_published`touched!(w 0;w 1;0j;d where in_w and d<=.qetl.io.scoped_day_of w[1]-1)}[c] each w}
 
 / stage_written for a window whose publish OVERWROTE it (upsert, replace):
 / the other versions' claims over it are withdrawn first.
@@ -114,8 +115,9 @@
 / not known. A real write of no rows is a known zero, and counts.
 / @private
 .qetl.coverage.reconcile_date:{[claims;observed;day]
-    start:`timestamp$day;
-    end:`timestamp$day+1;
+    / the plant's day, which a stack off UTC midnight starts elsewhere
+    start:.qetl.io.plant_day_start day;
+    end:.qetl.io.plant_day_start day+1;
     t:{`date$x} each claims`touched;
     told:0<count each t;
     window:(claims[`range_from]>=start) and claims[`range_to]<=end;

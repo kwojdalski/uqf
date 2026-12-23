@@ -498,7 +498,7 @@
     .qetl.run.finish[status;counts]}
 
 / Close, as `failed, the in-flight rows of `worker` whose process is gone: a run of this host, not this
-/ process's, whose pid no longer runs. Its process died without finishing, and the row would otherwise read
+/ process's, whose pid no longer runs - or runs a process that started after the run did (a recycled pid, as the lock layer judges it). Its process died without finishing, and the row would otherwise read
 / `running for good (#3239 COREC-5). The worker's next start calls it, from .qetl.job.bounded.record_orphan.
 / A row of another host is left alone: its pid cannot be checked from here. A row of this process's pid that is not its current run is an orphan too.
 / @param worker the worker
@@ -509,8 +509,10 @@
         .qetl.run.init_runs[];
         .qetl.run.reload[];
         / this process's own pid is alive, but a row of it that is not its current run is a dead process's whose pid came round again (#3537 ETL-9)
-        r:select run_id, pid from .qetl.run.runs[] where worker=w, status=.qetl.run.in_flight, host=.z.h, not run_id=cur;
-        ids:exec run_id from r where (pid=.z.i) or not .qetl.job.bounded.state.pid_alive each pid;
+        r:select run_id, pid, started_at from .qetl.run.runs[] where worker=w, status=.qetl.run.in_flight, host=.z.h, not run_id=cur;
+        / the lock layer's own rule (#2692): a live pid that started after the run began is a newcomer's, not the run's
+        gone:{[p;s] $[.qetl.job.bounded.state.pid_alive p; .qetl.job.bounded.state.held_by_newcomer `pid`started!(p;string s); 1b]};
+        ids:exec run_id from r where (pid=.z.i) or gone'[pid;started_at];
         if[count ids;
             `etl_runs set update ended_at:.z.p, status:`failed from .qetl.run.runs[] where run_id in ids;
             .qetl.run.persist[]];

@@ -192,3 +192,18 @@ def test_no_hdb_yet_is_nothing_to_check_not_a_refusal(tmp_path, monkeypatch):
     assert result.exit_code == 0 and "nothing to check" in result.output, result.output
     named = runner.invoke(cli.app, ["data", "sym", "check", "--hdb", str(tmp_path / "nope")])
     assert named.exit_code == 1, named.output
+
+
+def test_a_relative_wdb_is_named_from_the_callers_directory(tmp_path, monkeypatch):
+    """sym.q runs from the repository root: a relative --wdb would name another directory."""
+    from pathlib import Path
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from uqs.cli.data import hdb_sym as cli_sym
+
+    monkeypatch.chdir(tmp_path)
+    handle = cast(Any, SimpleNamespace(kind="dir", hdb=str(tmp_path / "hdb"), paths=None))
+    assert cli_sym._wdb(handle, Path("hs.wdb"), False) == {
+        "wdb": str(tmp_path.resolve() / "hs.wdb")
+    }

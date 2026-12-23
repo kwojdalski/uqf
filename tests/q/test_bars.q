@@ -794,3 +794,7 @@
     $[first keep; `.servers.gethandlebytype set last keep; ![`.servers;();0b;enlist `gethandlebytype]];
     `.qetl.job.stream.plant_day set hp; `.qetl.stream_health.gapped set hg; `.qtorq.sub_job set hj; `.qetl.stream_health.batches set hb;
     .qunit.assertEquals[(n;count first last first .qt.qetl.job.stream.bars.sent);(1;1);"one row sent: the window of the day that ended is dropped"]};
+
+.qt.qetl.job.stream.bars.test_assign_is_not_captured_by_columns_named_width_or_x:{[t]
+    r:.qetl.job.stream.bars.assign[0D00:01;`t;([] t:enlist 2026.10.09D10:00:59.000000000; width:enlist 5; x:enlist 7)];
+    .qunit.assertEquals[r`bar_start;enlist 2026.10.09D10:00:00.000000000;"the width parameter and the table are not shadowed"]};

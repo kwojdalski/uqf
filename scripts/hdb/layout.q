@@ -106,12 +106,13 @@ if[count .qhdblayout.loaded;
 / is made absolute.
 .qhdblayout.dir_text:{[d] $[d~`:.; .qhdblayout.root_text; "/"=first s:1_string d; s; .qhdblayout.absolute s]}
 
-/ What each table's .d names, for the tables that have a readable one: q and
+/ What each table's .d names, for the tables that have a readable one - and none for a table with no .d at all, which q
+/ cannot read, so its files are no column: q and
 / fill.q's column add go by .d, so a column file it does not name is no column
 / to them, and a name without a file fails the query (#3339). The caller
 / judges files against these by hdb_shape.table_shape - one rule for both.
 .qhdblayout.listed_of:{[dir;ts]
-    ds:{[dir;t] @[get;` sv dir,t,`.d;{[e] ::}]}[dir] each ts;
+    ds:{[dir;t] f:` sv dir,t,`.d; $[()~key f; `symbol$(); @[get;f;{[e] ::}]]}[dir] each ts;
     ok:where 11h=type each ds;
     (ts ok)!string ds ok}
 
