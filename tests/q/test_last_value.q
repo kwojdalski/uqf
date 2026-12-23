@@ -26,6 +26,24 @@
 / The latest row per sym, as the table a reader would see after `select by sym`.
 .qt.qpipe.job.last_value.latest:{[] 0!.qpipe.job.last_value.state}
 
+.qt.qpipe.job.last_value.test_a_crypto_price_does_not_depend_on_where_the_batches_were_cut:{[t]
+    d:.qt.qpipe.job.last_value.d;
+    s:`$"BTC-USDT";
+    / C's book, stamped before B's, arrives after it: with the rest they lock when consolidated as one batch
+    b:.qt.qpipe.job.last_value.cbook ((s;`A;d 27;100.06;100.08);(s;`B;d 41;99.98;100.02);(s;`A;d 42;100.04;100.08);(s;`C;d 39;100.02;100.06));
+    run:{[bs] .qt.qpipe.job.last_value.reset[]; {.qpipe.job.last_value.on_batch[`market_data;x]} each bs; (0!.qpipe.job.last_value.state)`bid`ask`source_time};
+    one:run enlist b;
+    .qunit.assertEquals[one;run {enlist x} each b;"one batch holds what one row per batch holds"];
+    / random cuts of random out-of-order books
+    ok:{[run;d;s;seed]
+        system "S ",string seed;
+        n:30;
+        mid:100+0.01*n?8; sp:0.01*1+n?3;
+        bk:.qt.qpipe.job.last_value.cbook flip (n#s;n?`A`B`C;d (n?300)-n?20;mid-sp;mid+sp);
+        cuts:asc distinct 0,1+3?n-1;
+        (run enlist bk)~run cuts _ bk}[run;d;s] each 1+til 40;
+    .qunit.assertTrue[all ok;"and so does every random cut of random out-of-order books"]};
+
 .qt.qpipe.job.last_value.test_the_top_of_a_book_is_its_level_0_bid_ask_and_mid:{[t]
     .qt.qpipe.job.last_value.reset[];
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.book[enlist (`EURUSD;`LP_A;.qt.qpipe.job.last_value.d[0];1.10;1.12)]];
