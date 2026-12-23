@@ -106,7 +106,8 @@ def seed(
             try:  # -check waits on no claim; the timeout is for a q that hangs anyway
                 checked = subprocess.run(
                     [*argv, "-check"], stdin=subprocess.DEVNULL, capture_output=True,
-                    text=True, check=False, cwd=target.repo_root, env=env, timeout=CHECK_TIMEOUT,
+                    text=True, errors="replace", check=False, cwd=target.repo_root, env=env,
+                    timeout=CHECK_TIMEOUT,
                 )  # fmt: skip
             except subprocess.TimeoutExpired:
                 raise UqsError(
@@ -141,6 +142,7 @@ def seed(
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             cwd=target.repo_root,
             env=env,
@@ -218,6 +220,7 @@ def _held(
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             timeout=60,
             env=env,

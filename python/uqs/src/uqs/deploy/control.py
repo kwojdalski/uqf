@@ -42,6 +42,7 @@ anyone classifies it.
 
 from __future__ import annotations
 
+import re
 import shlex
 import subprocess
 from collections.abc import Callable, Sequence
@@ -293,6 +294,17 @@ def run(
     return done.returncode
 
 
+def utf8_lines(text: str, who: str) -> list[str]:
+    """The lines of ssh output read with errors="surrogateescape" - exact bytes, so a decision
+    is made on what the server holds - refused by name when one is not UTF-8: a surrogate
+    cannot be printed, written to the history file or sent as JSON."""
+    for line in text.splitlines():
+        if re.search("[\udc80-\udcff]", line):
+            shown = line.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+            raise UqsError(f"target {who}: the server reports a path that is not UTF-8 ({shown})")
+    return text.splitlines()
+
+
 def refuse_unreached(r: Remote, code: int) -> None:
     """Raise when `code` says the command never ran: ssh could not connect,
     or there is no release to run it in."""
@@ -326,7 +338,7 @@ def current_release(r: Remote, runner: Runner = subprocess.run) -> str:
     wait = r.connect_timeout + 30
     try:
         done = runner(["ssh", *opts, r.host, shell], capture_output=True, text=True,
-                      check=False, timeout=wait)  # fmt: skip
+                      errors="replace", check=False, timeout=wait)  # fmt: skip
     except subprocess.TimeoutExpired:
         raise UqsError(f"target {r.name}: no answer from {r.host} within {wait}s") from None
     except OSError as exc:

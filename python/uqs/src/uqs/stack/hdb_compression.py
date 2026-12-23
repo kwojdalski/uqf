@@ -92,6 +92,7 @@ def report(
             [str(q), str(paths.scripts_dir / REPORT_SCRIPT), *argv],
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             cwd=paths.repo_root,
             env=env,
@@ -201,6 +202,7 @@ def remote_report(
             input=remote_script(paths, hdb, top, sort, ssh),
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             timeout=TIMEOUT_S,
         )

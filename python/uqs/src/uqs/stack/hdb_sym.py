@@ -106,6 +106,7 @@ def run(
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             cwd=paths.repo_root,
             env=env,

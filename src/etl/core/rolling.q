@@ -146,6 +146,7 @@
 / job -> the last roll its plant_roll hook reported: what end of day falls back on when the hook cannot say (bars.q roll_of).
 .qetl.job.stream.rolling.known_roll:(`symbol$())!`timestamp$()
 
+
 / What every rolling job declares.
 .qetl.job.stream.rolling.required_keys:`events`transform`outputs`windows`lateness`period
 

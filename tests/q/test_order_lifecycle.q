@@ -533,3 +533,36 @@
     `.qetl.job.stream.replaying set 0b;
     system "rm -f ",p,"*";
     .qunit.assertEquals[(count .qpipe.job.order_lifecycle.open;.qpipe.job.order_lifecycle.violations);(1;(`symbol$())!`long$());"only the second day's order is held, and nothing was refused"]};
+
+/ --- hunt 1223 ----------------------------------------------------------------
+
+/ A replace refused after the order filled is no execution report, so the order ends on the first status report that is no longer pending one.
+.qt.qpipe.job.order_lifecycle.test_an_order_filled_during_a_refused_replace_ends_on_the_status_report:{[t]
+    t0:.qt.qpipe.job.order_lifecycle.t0;
+    r:.qt.qpipe.job.order_lifecycle.machine (
+        `source_time`exec_id`order_qty`price!(t0;"E0";10f;100f);
+        `source_time`exec_id`cl_ord_id`orig_cl_ord_id`exec_type`ord_status`cum_qty!(t0+1;"E2";"C2";"C1";`pending_replace;`pending_replace;0f);
+        `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+2;"E3";`trade;`pending_replace;10f;100f;10f);
+        `source_time`exec_id`exec_type`ord_status`cum_qty!(t0+3;"E4";`order_status;`filled;10f));
+    d:first r`done;
+    .qunit.assertEquals[(count r`done;d`final_status;d`filled_qty;d`done_time);(1;`filled;10f;t0+3);"ended once, filled, when the status said so"]};
+
+/ A status that is not "filled", or says it before the fills are in, does not end an order whose replace is then accepted.
+.qt.qpipe.job.order_lifecycle.test_a_status_report_that_is_not_filled_and_complete_ends_nothing:{[t]
+    t0:.qt.qpipe.job.order_lifecycle.t0;
+    run:{[t0;st]
+        .qt.qpipe.job.order_lifecycle.machine (
+            `source_time`exec_id`order_qty`price!(t0;"E0";10f;100f);
+            `source_time`exec_id`cl_ord_id`orig_cl_ord_id`exec_type`ord_status`cum_qty!(t0+1;"E1";"C2";"C1";`pending_replace;`pending_replace;0f);
+            `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+2;"E2";`trade;`pending_replace;10f;100f;10f);
+            `source_time`exec_id`exec_type`ord_status`cum_qty!(t0+3;"E3";`order_status;st;10f);
+            `source_time`exec_id`cl_ord_id`orig_cl_ord_id`exec_type`ord_status`order_qty`cum_qty!(t0+4;"E4";"C2";"C1";`replaced;`partially_filled;20f;10f);
+            `source_time`exec_id`cl_ord_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+5;"E5";"C2";`fill;`filled;10f;100f;20f))};
+    ok:{[r] d:first r`done; (count r`done;d`order_qty;d`filled_qty;d`n_fills)~(1;20f;20f;2)};
+    .qunit.assertTrue[all ok each run[t0] each (`pending_cancel;`done_for_day;`;`new;`partially_filled);"the replace accepted at 20 and filled to 20, one end"];
+    / filled before the fills it says
+    r:.qt.qpipe.job.order_lifecycle.machine (
+        `source_time`exec_id`order_qty`price!(t0;"E0";10f;100f);
+        `source_time`exec_id`exec_type`ord_status`cum_qty!(t0+1;"E1";`order_status;`filled;10f);
+        `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+2;"E2";`trade;`partially_filled;10f;100f;10f));
+    .qunit.assertEquals[(count r`done;(first r`done)`done_time);(1;t0+2);"a filled status ahead of its fill ends nothing; the fill does"]};

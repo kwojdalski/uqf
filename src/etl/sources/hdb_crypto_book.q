@@ -48,6 +48,14 @@
             where date in ds, source_time>=from_ts, source_time<to_ts
       };range_from;range_to]}
 
+/ The instant through which the HDB holds the book updates: the newest source stamp, capped by the newest partition's date (.qetl.mapped.held_cap,
+/ #3342) - a row stamped before it can still be in the next date's partition, so a window past it is not claimed yet. -0Wp when the HDB holds none.
+/ @param h an open handle to the HDB
+/ @return the exclusive instant through which the book updates are present
+/ @eg .qpipe.source.hdb_crypto_book.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000
+.qpipe.source.hdb_crypto_book.complete_through:{[h]
+    .qetl.source.ipc_call[h;{[a] f:@[value;".qetl.mapped.newest_stamp";{[e] '"complete_through: the HDB process has no uqf tree loaded (.qetl.mapped.newest_stamp is undefined) - load src/etl/core/mapped_books.q there"}]; f[a;`source_time]};enlist `crypto_book]}
+
 / The fixture's updates: the snapshot example of crypto_book_1s.q (BTC on venue
 / a out of order inside one second, the same sym on venue b, ETH, and an update
 / exactly on 10:00:06), plus two BTC updates that straddle the 11:00 hour, so
@@ -64,7 +72,7 @@
         ask_sizes:(1 1f;2 2f;3 3f;4 4f;5 5f;6 6f;7 7f;8 8f))}
 
 .qetl.source.define[.qpipe.source.hdb_crypto_book.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz!
-    (.qpipe.source.hdb_crypto_book.source_name;`crypto_book;.qpipe.source.hdb_crypto_book.time_column;.qpipe.source.hdb_crypto_book.row_key;.qpipe.source.hdb_crypto_book.columns;.qpipe.source.hdb_crypto_book.types;.qpipe.source.hdb_crypto_book.query;.qpipe.source.hdb_crypto_book.fixture;.qpipe.source.hdb_crypto_book.tz)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`complete_through!
+    (.qpipe.source.hdb_crypto_book.source_name;`crypto_book;.qpipe.source.hdb_crypto_book.time_column;.qpipe.source.hdb_crypto_book.row_key;.qpipe.source.hdb_crypto_book.columns;.qpipe.source.hdb_crypto_book.types;.qpipe.source.hdb_crypto_book.query;.qpipe.source.hdb_crypto_book.fixture;.qpipe.source.hdb_crypto_book.tz;.qpipe.source.hdb_crypto_book.complete_through)];
 
 \d .

@@ -223,7 +223,7 @@ def export(paths: UqsPaths, worker: str) -> Contract:
         done = subprocess.run(
             [str(q), str(paths.repo_root / SCRIPT), "-worker", worker, "-q"],
             cwd=paths.repo_root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-            timeout=120, check=False,
+            errors="replace", timeout=120, check=False,
         )  # fmt: skip
     except subprocess.TimeoutExpired as exc:
         raise UqsError(f"cannot derive {worker}'s contract: q ran past {exc.timeout:g}s") from None

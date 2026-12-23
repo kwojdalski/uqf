@@ -137,7 +137,10 @@ def main() -> None:
     # Before any command, so every process a command starts inherits them -
     # see uqs.stack.envfiles. Logging is configured twice because the files may
     # set LOG_LEVEL, and a warning about the files needs a logger to land in.
-    load_repo_env_files()
+    try:
+        load_repo_env_files()
+    except UqsError as exc:  # an unreadable .env: nothing runs on the wrong data
+        _refuse(str(exc), 1)
     configure_logging(component="uqs", level=_env_log_level())
     # Under `uqs --target T`, every remedy this server's uqs logs - a refusal,
     # a warning, a hint - names the target it was reached through (#3376).

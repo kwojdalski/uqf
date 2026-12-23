@@ -247,8 +247,8 @@ def _run(
     result: dict[str, Any] | None = None
     with tempfile.TemporaryFile("w+") as err:
         proc = subprocess.Popen(  # noqa: S603 - argv, never a shell
-            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err, text=True,
-            cwd=paths.repo_root, env=env,
+            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err,
+            text=True, errors="replace", cwd=paths.repo_root, env=env,
         )  # fmt: skip
         assert proc.stdout is not None
         for line in proc.stdout:

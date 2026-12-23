@@ -55,6 +55,7 @@ def type_changes(
                 [str(q), str(paths.scripts_dir / TYPES_SCRIPT), str(listed), str(schema_file)],
                 capture_output=True,
                 text=True,
+                errors="replace",
                 check=False,
                 cwd=paths.repo_root,
                 env=env,

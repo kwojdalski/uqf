@@ -20,7 +20,9 @@
 /   trade_cancel, trade_correct   a bust removes a fill, a correction changes one: the order's filled quantity and
 /                   average price become the report's CumQty and AvgPx, as FIX restates them. Of a WORKING order only:
 /                   an ended order's row is published once, so a bust or correction after its end is fill_after_terminal
-/   done_for_day, stopped, suspended, calculated, order_status   change no state
+/   done_for_day, stopped, suspended, calculated   change no state
+/   order_status    changes no state, except that one saying filled of an order whose fills already reach its quantity ends it
+/                   (the report that stands in for a replace refused after the order filled)
 /   pending_cancel  working, waiting for the venue; pending_replace too, without changing its state - both name the
 /                   order in OrigClOrdID (41) and their own request in ClOrdID (11)
 /   canceled, expired, rejected   end it; a reject is an order's own only before its ack
@@ -187,6 +189,11 @@
         if[not null e`order_qty; o[`order_qty]:e`order_qty];
         if[not null e`price; o[`price]:e`price];
         if[((e`ord_status)=`filled) or .qpipe.transform.order_lifecycle.complete o; o:.qpipe.transform.order_lifecycle.ended[o;e;`filled]]];
+    / a replace refused is no report here (an OrderCancelReject is no execution report), so an order that filled while it was pending
+    / ends on a status report that says filled and finds it complete: a status that says anything else, or says filled
+    / of an order whose fills are still to come, ends nothing
+    if[(x=`order_status) and ((e`ord_status)=`filled) and .qpipe.transform.order_lifecycle.complete o;
+        o:.qpipe.transform.order_lifecycle.ended[o;e;`filled]];
     if[x=`canceled; o:.qpipe.transform.order_lifecycle.ended[o;e;`canceled]];
     if[x=`expired; o:.qpipe.transform.order_lifecycle.ended[o;e;`expired]];
     if[x=`rejected;

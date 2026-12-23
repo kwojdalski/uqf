@@ -162,10 +162,10 @@ def lines_opt(help: str) -> Any:  # noqa: A002
     return Annotated[int, typer.Option("--lines", "-l", min=0, help=help)]
 
 
-def _empty_refusal(param: Any) -> str:
+def _empty_refusal(param: Any, noun: str = "path") -> str:
     flag = param.opts[0] if param is not None and param.opts else None
     out = f", or leave {flag} out" if flag and not param.required else ""
-    return f"is empty - give a path{out}"
+    return f"is empty - give a {noun}{out}"
 
 
 def refuse_empty_text(param: typer.CallbackParam, value: Any) -> Any:
@@ -174,6 +174,19 @@ def refuse_empty_text(param: typer.CallbackParam, value: Any) -> Any:
     type: test_cli_conventions.py rule 3)."""
     if isinstance(value, str) and not value.strip():
         raise typer.BadParameter(_empty_refusal(param), param=param)
+    return value
+
+
+def refuse_empty_value(ctx: typer.Context, param: typer.CallbackParam, value: Any) -> Any:
+    """`refuse_empty_text` for an option that takes any text, or several (`--consumer`): an empty
+    one - an unset `$HOST` - is refused, never read as the option not given (which would act on
+    localhost, or the runtime's own, instead). A default of "" is the option not given."""
+    source = ctx.get_parameter_source(param.name or "")  # typer vendors click: compare by name
+    if source is not None and source.name == "DEFAULT":
+        return value
+    values = value if isinstance(value, list) else [value]
+    if any(isinstance(v, str) and not v.strip() for v in values):
+        raise typer.BadParameter(_empty_refusal(param, "value"), param=param)
     return value
 
 

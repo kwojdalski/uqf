@@ -3,9 +3,9 @@ process_overrides.csv, each read as text and checked before anything is
 written.
 
 Each file holds only the lines it may: tables.q `name:([]...)` plant tables
-and their `nested[...]`/`sorting[...]` lines, catalog.q a description (or a
-hidden reason, or an unbounded reason) for the tables the bundle defines and
-no other, process_overrides.csv rows for the bundle's OWN processes. None
+and their `nested[...]`, `sorting[...]`, `row_ids[...]` and `condition[...]` lines,
+catalog.q a description (or a hidden reason, or an unbounded reason) for the tables the
+bundle defines and no other, process_overrides.csv rows for the bundle's OWN processes. None
 of them may define, describe or set what the tree already does; a line of
 only `/` or `\\` is refused, since it would open a q block comment in the
 tree file, and so is a line holding a second statement, which no check reads.
@@ -38,7 +38,9 @@ ADDITIONS = (TABLES, CATALOG, OVERRIDES)
 #: `name:([]...)` as uqs.model.schemas reads the plant: a bundle writes it bare, the
 #: tree holds it qualified (#1411), so both match and `table_lines` qualifies.
 _TABLE = re.compile(r"^(?:\.qetl\.plant\.)?([a-z_][a-z0-9_]*):\(\[\]")
-_CONTRACT = re.compile(r"^(?:\.qetl\.plant\.)?(nested|sorting)\[`([a-z_][a-z0-9_]*);")
+_CONTRACT = re.compile(r"^(?:\.qetl\.plant\.)?(nested|sorting|condition)\[`([a-z_][a-z0-9_]*);")
+#: `row_ids[`t]:`col` - the column that holds a row's position once its partition is sorted.
+_ROW_IDS = re.compile(r"^(?:\.qetl\.plant\.)?row_ids\[`([a-z_][a-z0-9_]*)\]:`([a-z_]\w*);?\s*$")
 _DESCRIBE = re.compile(r"^\.qcat\.describe\[`([a-z_][a-z0-9_]*)\]:")
 #: A raw table a desk should not browse (the input to a fold) is hidden with its
 #: reason rather than described, as the tree's own are.
@@ -82,7 +84,9 @@ def table_lines(bundle: Bundle, known: set[str]) -> tuple[list[str], list[str]]:
     the tree already defines outside this bundle's block, and every other
     .qetl.plant name (a table there would replace it)."""
     path = bundle.addition(TABLES)
-    lines, tables = _lines(path), []
+    lines, tables, sorted_tables = _lines(path), [], set()
+    defined: dict[str, str] = {}  # table -> its definition line
+    numbered: set[str] = set()
     for n, line in enumerate(lines, 1):
         where = f"{bundle.name}/{TABLES}:{n}"
         _refuse_block_comment(line, where)
@@ -97,21 +101,51 @@ def table_lines(bundle: Bundle, known: set[str]) -> tuple[list[str], list[str]]:
             if m.group(1) in tables:
                 raise BundleError(f"{where}: table {m.group(1)} is defined twice")
             tables.append(m.group(1))
+            defined[m.group(1)] = line
+        elif m := _ROW_IDS.match(strip_q_comments(line)):
+            _check_row_ids(where, m.group(1), m.group(2), defined, numbered)
         elif m := _CONTRACT.match(line):
             if m.group(2) not in tables:
                 raise BundleError(
                     f"{where}: {m.group(1)}[] for {m.group(2)}, which this bundle does not define "
                     "(above this line)"
                 )
+            if m.group(1) == "sorting":
+                sorted_tables.add(m.group(2))
+            elif m.group(1) == "condition" and m.group(2) not in sorted_tables:
+                raise BundleError(
+                    f"{where}: condition[] for {m.group(2)}, which has no sorting[] above this "
+                    "line - a condition's pointer lives inside a run of the declared sort"
+                )
         else:
             raise BundleError(
-                f"{where}: expected `name:([]...)`, `nested[...]`, `sorting[...]` or `/ ` lines"
+                f"{where}: expected `name:([]...)`, `nested[...]`, `sorting[...]`, "
+                "`row_ids[...]`, `condition[...]` or `/ ` lines"
             )
     return [_qualified(line) for line in lines], tables
 
 
+def _check_row_ids(
+    where: str, table: str, col: str, defined: dict[str, str], numbered: set
+) -> None:
+    if table not in defined:
+        raise BundleError(
+            f"{where}: row_ids[] for {table}, which this bundle does not define (above this line)"
+        )
+    if table in numbered:
+        raise BundleError(f"{where}: {table} has its row_ids declared twice")
+    if not re.search(rf"[(;\s]{col}:`long\$\(\)", defined[table]):
+        raise BundleError(
+            f"{where}: row_ids[] names {col}, which {table} does not declare as a long column "
+            f"({col}:`long$()) - the sort writes row numbers over it"
+        )
+    numbered.add(table)
+
+
 def _qualified(line: str) -> str:  # a tables.q line as the tree holds it
-    matched = (_TABLE.match(line) or _CONTRACT.match(line)) and not line.startswith(".qetl.")
+    matched = (
+        _TABLE.match(line) or _CONTRACT.match(line) or _ROW_IDS.match(strip_q_comments(line))
+    ) and not line.startswith(".qetl.")
     return ".qetl.plant." + line if matched else line
 
 

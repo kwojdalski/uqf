@@ -30,7 +30,7 @@ from __future__ import annotations
 import json
 
 from uqs.logger import get_logger
-from uqs.model import profiles
+from uqs.model import bundle_ledger, profiles
 from uqs.model.declarations import Declaration, read_declarations
 from uqs.model.dependencies import inputs_by_process, outputs_by_process
 from uqs.model.pipeline import PipelineKind
@@ -51,6 +51,7 @@ def _ledger() -> dict[str, dict]:
         ledger = json.loads(path.read_text())
     except ValueError as exc:
         raise UqsError(f"{BUNDLE_LEDGER} is not JSON ({exc}) - fix or remove it") from None
+    bundle_ledger.check(ledger)
     if (why := half_installed(ledger)) and why not in _warned:
         _warned.add(why)
         log.warning(why)

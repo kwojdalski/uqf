@@ -79,6 +79,7 @@ def _ps(pid: int, *fields: str, fixed: bool = True) -> str | None:
             args,
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             env={**os.environ, **_PS_ENV} if fixed else None,
         ).stdout

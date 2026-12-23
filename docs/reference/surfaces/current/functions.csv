@@ -1302,6 +1302,7 @@ qetl.refprice,midnights,function,2,tz dates
 qetl.refprice,optional,value,,
 qetl.refprice,price,function,4,d reader r times
 qetl.refprice,reach,function,1,name
+qetl.refprice,reach_finite,function,1,name
 qetl.refprice,required,value,,
 qetl.refprice,rows,function,4,name reader from_t to_t
 qetl.refprice,rows_of,function,5,d reader r from_t to_t
@@ -3676,6 +3677,7 @@ qpipe.source.eq_fills,query,function,3,h range_from range_to
 qpipe.source.eq_fills,sides,dict,,
 qpipe.source.eq_fills,source_name,value,,
 qpipe.source.hdb_crypto_book,columns,value,,
+qpipe.source.hdb_crypto_book,complete_through,function,1,h
 qpipe.source.hdb_crypto_book,fixture,function,1,
 qpipe.source.hdb_crypto_book,query,function,3,h range_from range_to
 qpipe.source.hdb_crypto_book,row_key,value,,
@@ -3794,6 +3796,7 @@ qpipe.source.hdb_exec_benchmark_trades,time_column,value,,
 qpipe.source.hdb_exec_benchmark_trades,types,value,,
 qpipe.source.hdb_exec_benchmark_trades,tz,value,,
 qpipe.source.hdb_executions,columns,value,,
+qpipe.source.hdb_executions,complete_through,function,1,h
 qpipe.source.hdb_executions,fixture,function,1,
 qpipe.source.hdb_executions,query,function,3,h range_from range_to
 qpipe.source.hdb_executions,row_key,value,,
@@ -3861,6 +3864,7 @@ qpipe.source.hdb_fx_markouts,types,value,,
 qpipe.source.hdb_fx_markouts,tz,value,,
 qpipe.source.hdb_fx_markouts,window,function,3,h range_from range_to
 qpipe.source.hdb_market_data,columns,value,,
+qpipe.source.hdb_market_data,complete_through,function,1,h
 qpipe.source.hdb_market_data,fixture,function,1,
 qpipe.source.hdb_market_data,query,function,3,h range_from range_to
 qpipe.source.hdb_market_data,read,dict,,
