@@ -786,6 +786,26 @@ sub_upd:{[job;h;t;x]
     record_received[t;x];
     h[t;x]}
 
+/ Deliver what the plant logged on the days AFTER the one a table's last message came from and BEFORE the day it is on
+/ now. A resubscription replays only the plant's current day log, so a roll between the outage's start and the retry
+/ otherwise lost every row logged in between, silently, and the job went on from a gap. The days are read from the
+/ plant's own logs (earlier_days) and go through the root `upd`, which drops what was already received (sub_since).
+/ A plant that cannot say its day, or a log that cannot be read, throws: the resubscription then fails and is
+/ retried with backoff, never subscribed past the gap.
+/ @param t the table
+/ @param hooks the plant_hooks dictionary
+/ @return how many messages were handed on
+/ @private
+sub_replay_missed_days:{[t;hooks]
+    since:sub_since t;
+    if[null since; :0];
+    today:hooks[`plant_day][];
+    if[null today; '"the plant cannot say which day it is on, so the days since ",string[since]," cannot be replayed"];
+    if[(`date$since)>=today; :0];
+    msgs:hooks[`earlier_days][enlist t;`date$since;today-1];
+    {[m] (get `upd) . m} each msgs;
+    count msgs}
+
 / TorQ's own resubscription (.sub.autoreconnect, switched on by AUTORECONNECT)
 / calls this for each subscription that went inactive once the tickerplant's
 / handle is back. TorQ's version subscribes WITHOUT replay, so everything the
@@ -809,7 +829,9 @@ sub_resubscribe:{[row]
     / capability first, on the same handle, so the plant never strips the rows a replay is catching up on
     .qtorq.schema.announce `procname`proctype`w#row;
     / the schemas inside the trap: a plant that cannot answer for this table is this table's failure, not the tick's
-    r:.[{[t;insts;proc] sub_load_schemas[proc`w;(),t]; (1b;.sub.subscribe[t;$[((),`)~insts;`;insts];0b;1b;proc])};(t;insts;`procname`proctype`w#row);{(0b;x)}];
+    / the plant's own logs, asked where they are on the handle this resubscription is made on
+    hooks:plant_hooks[{(get sub_handle)"(.stplg.kdbtplog;.proc.procname;.stplg.dldir)"};enlist t];
+    r:.[{[t;insts;proc;hooks] sub_load_schemas[proc`w;(),t]; sub_replay_missed_days[t;hooks]; (1b;.sub.subscribe[t;$[((),`)~insts;`;insts];0b;1b;proc])};(t;insts;`procname`proctype`w#row;hooks);{(0b;x)}];
     `.qtorq.sub_since set (`symbol$())!`timestamp$();
     .qetl.job.stream.catching_up[sub_job;0b];
     if[not first r;
