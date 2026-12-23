@@ -625,6 +625,16 @@
     .qunit.assertEquals[g 1;0;"applied with the null named"];
     .qunit.assertEquals[get ` sv r,`2026.01.01`tr`side;1 0 -1j;"the null became 0"]};
 
+.qt.qproc.hdbalter.test_a_map_undo_restores_the_null_symbol_as_the_enum_null:{[t]
+    root:.qt.qproc.hdbalter.scratch[],"/hdb";
+    r:hsym `$root;
+    (` sv r,`2026.01.01`tr`) set .Q.en[r] ([] time:3#2026.01.01D; side:`buy``sell);
+    before:get ` sv r,`sym;
+    .qunit.assertEquals[(.qt.qproc.hdbalter.run["-hdb ",root," -table tr -map side:buy=1,sell=-1,=0 -apply"]) 1;0;"applied"];
+    .qunit.assertEquals[(.qt.qproc.hdbalter.undo[root]) 1;0;"undone"];
+    c:get ` sv r,`2026.01.01`tr`side;
+    .qunit.assertEquals[(`long$c;get ` sv r,`sym);(0 0N 1;before);"the null is the enum null again and the domain gained no empty symbol"]};
+
 / --- -map over a column enumerated against another domain ---------------------------
 
 / the column is decoded, and its undo re-encoded, through the domain it is enumerated against, not `sym

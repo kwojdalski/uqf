@@ -416,10 +416,12 @@ map_back:{[m;h;dom;x]
     s:m x;
     / a symbol a compact dropped from the domain is put back, as .Q.en would: dom$ cannot extend it
     d:get f;
-    d:d,distinct s except d;
+    / the null symbol is no entry of the file: it enumerates to the enum null, as .Q.en writes it
+    d:d,(distinct s except d) except `;
     @[`.;dom;:;d];
     if[(count d)>count get f; f set d];
-    dom$s}
+    / by index: dom$ cannot enumerate the null, which is the enum null and not an entry of the file
+    dom!@[d?s;where null s;:;0N]}
 
 / ---------------------------------------------------------- where the table is
 
