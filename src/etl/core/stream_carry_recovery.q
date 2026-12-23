@@ -74,6 +74,7 @@
 / @return 1b when the marker was recorded
 / @eg .qetl.job.stream.carry_end_of_day[2026.10.09;`no_such_job]  / 0b: the snapshot failed, so no marker
 .qetl.job.stream.carry_end_of_day:{[dt;j]
+    if[j in key .qetl.stream_health.gapped; .qetl.log.ch.warn[`eod;"no carry snapshot and no end-of-day marker: the job missed an end of day and must be restarted";`job`date!(j;dt)]; :0b];
     ok:@[{.qetl.job.stream.snapshot x; 1b};j;{[dt;j;e] .qetl.log.ch.err[`eod;"carry snapshot failed";(enlist[`job]!enlist j),`date`error!(dt;e)]; 0b}[dt;j]];
     if[not ok; :0b];
     / A one-row table, not a bare date: PeachQ cannot read a `set atom back.
@@ -326,7 +327,7 @@
 / @return 1b when it was written
 / @eg .qetl.job.stream.mark_day_ran[`eg_job;0Nd]  ->  0b
 .qetl.job.stream.mark_day_ran:{[job;day]
-    if[null day; :0b];
+    if[(null day) or job in key .qetl.stream_health.gapped; :0b];
     / a one-row table, not a bare date: PeachQ cannot read a `set atom back
     @[{[day;j] .qetl.job.bounded.state.durable_set[.qetl.job.stream.day_marker_path[j];([] day:enlist day)]; 1b}[day];job;
         {[j;e] .qetl.log.ch.warn[`eod;"could not record the day it ran on";(enlist[`job]!enlist j),enlist[`error]!enlist e]; 0b}[job]]}

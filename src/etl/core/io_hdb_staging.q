@@ -251,9 +251,10 @@
     have:c where {[base;c] not ()~key hsym `$base,"/",string c}[base] each c;
     if[count[have]=count c; :0b];
     j:.qetl.io.compress_pending[root;d;t];
-    empty:(0<count have) and all 0={[base;c] count get hsym `$base,"/",string c}[base] each have;
+    / nothing to lose: every column present has no rows, or none is there (a table holding only its .d)
+    empty:(0=count have) or all 0={[base;c] count get hsym `$base,"/",string c}[base] each have;
     / a signalled message is cut at 255 characters, and the commands name long paths: they go to the log, whole
-    if[(count j) and not empty;
+    if[(count j) and (0=count have) or not empty;
         .qetl.log.ch.err[`storage;.qetl.io.compress_recovery[root;d;t;j];`table`date!(t;d)];
         '"refused: ",base," has an unfinished offline compression - its original columns are in a backup; the commands that put them back and rerun it (mv, rm, uqs data compress) are in the ERROR log line just before this"];
     if[(.qetl.io.covered_range[t;`timestamp$d;(`timestamp$d+1)-1]) and not empty;
@@ -288,16 +289,24 @@
     "refused: ",live," has an unfinished offline compression - its original columns are in a backup. Put them back, delete the journal entry and rerun it:\n",
         $[count mvs; "\n" sv mvs; "  (no file is left in the backup: nothing to move back)"],
         "\n  rm -f ",sw[j],
-        "\n  uqs data compress --offline --apply --hdb ",sw[1_string root]," --table ",string[t]," --date ",string[d]," --tmp-dir ",sw "/" sv -1_"/" vs scratch}
+        "\n  uqs data compress --offline --apply --hdb ",sw[1_string root]," --table ",string[t]," --date ",string[d]," --tmp-dir ",sw["/" sv -1_"/" vs scratch]," --quiesced\n"}
 
 / Private: does the persisted coverage ledger hold a current claim, under any partition and source
 / version, that overlaps [lo;hi] for dataset `t`? Dataset and table share a name. 0b where the
 / coverage module is not loaded (a loader of the HDB writer alone) or has no ledger file.
 / @private
-.qetl.io.covered_range:{[t;lo;hi]
+.qetl.io.covered_range:{[t;lo;hi] .qetl.io.covered_range_of[t;lo;hi;`all]}
+
+/ Private: covered_range counting only the claims LIKE the rows in question: a claim of the unpartitioned sentinel, or one whose
+/ partition is among `parts`. Another partition's claim over the same hours covers other rows. `all counts every claim. A process
+/ with no status directory has no ledger to read.
+/ @private
+.qetl.io.covered_range_of:{[t;lo;hi;parts]
     if[not `read_disk in key `.qetl.coverage; :0b];
-    led:.qetl.coverage.read_disk[];
-    0<count select from led where dataset=t, superseded_at=.qetl.coverage.still_current, range_from<=hi, range_to>lo}
+    led:@[.qetl.coverage.read_disk;::;{[e] $[e like "status_dir:*"; 0b; 'e]}];
+    if[0b~led; :0b];
+    led:select from led where dataset=t, superseded_at=.qetl.coverage.still_current, range_from<=hi, range_to>lo;
+    $[`all~parts; 0<count led; 0<count select from led where (null partition) or partition in parts]}
 
 / Private: trim a partition whose columns have different lengths back to the
 / shortest, the state a kill part way through an APPEND leaves (write_hdb
@@ -324,17 +333,26 @@
     .qetl.io.compress_pending[root;d;t];
     .qetl.io.trim_ragged[root;d;t]}
 
+/ Private: the distinct symbols of rows `from` on of a symbol column file, plain or enumerated against a domain file of the root.
+/ @private
+.qetl.io.tail_syms:{[root;file;from]
+    v:from _ get file;
+    $[11h=type v; distinct v; (type v) within 20 76h; distinct (get .Q.dd[root;key v]) `long$v; `symbol$()]}
+
 / Private: cut every column of the partition back to the shortest one. A kill part way through an append leaves them
 / ragged, and an append onto that misaligns every row it adds against its columns. The lengths are the files' own: a
 / mapped read of a column file counts its rows from the header, compressed or not (0.5 ms for a 20M-row compressed column
-/ on KDB-X, 1 ms on PeachQ), so the check reads no data. Only rows no window covers are cut: a partition that is finished,
-/ or whose tail rows (their `time`) a current coverage claim covers, is refused - those rows were published. What is
-/ cut is first kept whole in <staging>/quarantine/<date>/<table>.torn, and logged with the short columns and the counts.
+/ on KDB-X, 1 ms on PeachQ), so the check reads no data. A row past the shortest column lacks a column, so it was never
+/ published - unless a column was truncated since. The one test for that is the ledger: refused when a claim LIKE the tail rows (the
+/ unpartitioned sentinel, or a partition among the tail's syms) covers their `time` range; no `time` among the long columns
+/ means no row there has one, and nothing to compare. What is cut - only the cut rows of the long columns - is kept in
+/ <staging>/quarantine/<date>/<table>.torn (a partial copy is deleted if the saving fails), and logged with the short columns
+/ and the counts.
 / @param root the HDB root
 / @param d the date
 / @param t the table
 / @return 1b when it trimmed something
-/ @throws error when the rows to cut are a finished or covered partition's
+/ @throws error when the rows to cut are covered by a claim
 / @private
 .qetl.io.trim_ragged:{[root;d;t]
     base:.qetl.io.part_path[root;d;t];
@@ -342,16 +360,19 @@
     n:{[base;c] count get hsym `$base,"/",string c}[base] each c;
     if[1=count distinct n; :0b];
     m:min n;
-    tail:$[(`time in c) and n[c?`time]>m; m _ get hsym `$base,"/time"; `timestamp$()];
-    held:$[count tail; .qetl.io.covered_range[t;min tail;max tail]; .qetl.io.covered_range[t;`timestamp$d;(`timestamp$d+1)-1]];
-    fin:@[.qetl.io.is_finished_in[root];base;{[e] 0b}];
-    if[held or fin;
-        '"refused: ",base," has columns of different lengths (",(", " sv {string[x]," ",string y}'[c;n]),") and is ",$[fin;"finished";"covered by the ledger"],"; cutting it to ",string[m]," rows would lose published rows - repair it by hand"];
+    longc:c where n>m;
+    tt:$[`time in longc; m _ get hsym `$base,"/time"; `timestamp$()];
+    ps:$[`sym in longc; .qetl.io.tail_syms[root;hsym `$base,"/sym";m]; `symbol$()];
+    if[$[count tt; .qetl.io.covered_range_of[t;min tt;max tt;ps]; 0b];
+        .qetl.log.ch.err[`storage;"columns of different lengths, and the ledger covers the rows past the shortest: nothing was cut. To repair it, either restore the short columns (",(", " sv string c where n=m),") from a backup, or - if the extra rows of ",(", " sv string longc)," are garbage - cut each of those to ",string[m]," rows (in q: f set ",string[m],"#get f) under the table's claim, then rerun\n";
+            `table`date`rows!(t;d;c!n)];
+        '"refused: ",base," has columns of different lengths (",(", " sv {string[x]," ",string y}'[c;n]),") and the ledger covers the rows past ",string[m],"; the steps to repair it are in the ERROR log line just before this"];
     q:(.qetl.io.staging[root]),"/quarantine/",string[d],"/",string[t],".torn";
     .qetl.io.sh["rm -rf";q];
-    .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),"/quarantine/",string d];
-    .qetl.io.sh["cp -R";(base;q)];
-    {[base;m;c] f:hsym `$base,"/",string c; f set m#get f}[base;m] each c where n>m;
+    .qetl.io.sh["mkdir -p";q];
+    .[{[base;m;q;longc] {[base;m;q;c] (hsym `$q,"/",string c) set m _ get hsym `$base,"/",string c}[base;m;q] each longc};
+        (base;m;q;longc);{[q;e] .qetl.io.sh["rm -rf";q]; 'e}[q]];
+    {[base;m;c] f:hsym `$base,"/",string c; f set m#get f}[base;m] each longc;
     @[{.qetl.log.ch.warn[`storage;"trimmed the ragged columns a killed append left";x]};
         `table`date`short`rows`kept`copy!(t;d;c where n=m;c!n;m;`$q);{[e] (::)}];
     1b}

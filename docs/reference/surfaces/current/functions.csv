@@ -647,7 +647,6 @@ qetl.job.stream,defined,function,1,
 qetl.job.stream,delivery,dict,,
 qetl.job.stream,drain,function,2,table_name mask
 qetl.job.stream,end_of_day,function,1,dt
-qetl.job.stream,eod_seen,dict,,
 qetl.job.stream,evict,function,2,table_name mask
 qetl.job.stream,for_procname,function,1,procname
 qetl.job.stream,handler,function,1,job
@@ -675,6 +674,7 @@ qetl.job.stream,own_rows,function,2,d x
 qetl.job.stream,owning_registries,value,,
 qetl.job.stream,passthrough,function,1,decl
 qetl.job.stream,passthrough_keys,value,,
+qetl.job.stream,plant_day,dict,,
 qetl.job.stream,plant_today,function,1,tr
 qetl.job.stream,poll_keys,value,,
 qetl.job.stream,preview,function,2,job n
@@ -1691,6 +1691,8 @@ qetl.stranded,workers,function,1,
 qetl.stream_health,batches,dict,,
 qetl.stream_health,doubts,dict,,
 qetl.stream_health,doubts_of,function,1,job
+qetl.stream_health,gap,function,2,job reason
+qetl.stream_health,gapped,dict,,
 qetl.stream_health,of,function,1,job
 qetl.stream_health,record,function,3,job ok err
 qetl.stream_health,record_doubt,function,4,job resolved n m

@@ -728,8 +728,9 @@
 / end_of_day tells.
 .qetl.job.stream.running:`symbol$()
 
-/ job -> the last date whose end this process ran for it (end_of_day): what a resubscription across a roll must not run again.
-.qetl.job.stream.eod_seen:(`symbol$())!`date$()
+/ job -> the plant's day the job expects to be on: recorded when it arms its resubscription (torq_stream.q) and moved to the day
+/ after each end of day it handles. A resubscription that finds the plant later than this missed a roll (torq_pipeline.q, sub_check_roll).
+.qetl.job.stream.plant_day:(`symbol$())!`date$()
 
 / job -> a day whose end it has been told of but still holds windows of open (a bars job under end_of_day `lateness,
 / or one whose check held the day's last bars): end_of_day does not move its day marker past that day, and the job
@@ -749,7 +750,7 @@
 / @return the jobs whose on_endofday ran without throwing
 / @eg .qetl.job.stream.end_of_day 2026.10.09
 .qetl.job.stream.end_of_day:{[dt]
-    .qetl.job.stream.eod_seen[.qetl.job.stream.running]:dt;
+    .qetl.job.stream.plant_day[.qetl.job.stream.running]:dt+1;
     / carried state first (#963): its snapshot opens the new day's log
     cs:.qetl.job.stream.running where {[j] `carry in key .qetl.job.stream.def j} each .qetl.job.stream.running;
     / and, only for a snapshot that was published, the day it saw end (#1072, #1307)
