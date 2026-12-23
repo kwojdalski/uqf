@@ -47,6 +47,24 @@
     b:([] k:1 1j; px:1.0000000005+2e-16 -2e-16; qty:1 2f);
     .qunit.assertEquals[count .qetl.verify.compare_rows[a;b;enlist `k;`symbol$();`events];0;"two rows tied on a float pair by their other columns whichever side of a bucket edge the noise puts them"]};
 
+.qt.qetl.verify.compare.test_an_empty_side_is_a_difference_not_a_length_error:{[t]
+    r:.qetl.verify.compare_rows[([] k:`long$(); px:`float$());([] k:1 2j; px:1 2f);enlist `k;`symbol$();`events];
+    .qunit.assertEquals[r`kind;`extra`extra;"every row of the other side is extra"]};
+
+.qt.qetl.verify.compare.test_a_chain_of_values_within_tolerance_does_not_pair_wrongly:{[t]
+    k:enlist `k;
+    a:([] k:3#1j; px:0 1.8e-9 0.9e-9);
+    b:([] k:3#1j; px:0.9e-9 0 1.8e-9);
+    .qunit.assertEquals[count .qetl.verify.compare_rows[a;b;k;`symbol$();`events];0;"values 0.9e-9 apart, shuffled, are equal as sets"];
+    system "S 7";
+    v:0.6e-9*til 200;
+    a:([] k:200#1j; px:v);
+    b:([] k:200#1j; px:neg[200]?v);
+    .qunit.assertEquals[count .qetl.verify.compare_rows[a;b;k;`symbol$();`events];0;"a long chain, shuffled"];
+    c:([] k:2#1j; px:2 5f);
+    d:([] k:2#1j; px:2.1 5f);
+    .qunit.assertEquals[count .qetl.verify.compare_rows[c;d;k;`symbol$();`events];1;"a real difference is still one"]};
+
 .qt.qetl.verify.compare.test_a_changed_real_is_told_apart_in_the_detail:{[t]
     d:(.qetl.verify.compare_rows[([] k:1 2j; v:1 2e);([] k:1 2j; v:1.0000001 2e);enlist `k;`symbol$();`events])`detail;
     .qunit.assertEquals[d;enlist "v: 1e -> 1.0000001e";"both sides spelt in full"]};

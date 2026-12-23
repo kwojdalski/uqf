@@ -41,9 +41,16 @@
 / tolerance. A fixed grid (a rounded quotient) splits a run that straddles a cell boundary differently under noise; a run does not.
 / @private
 .qetl.verify.cluster_floor:{[x]
+    if[2>count x; :`float$x];
     o:iasc x; s:`float$x o;
     brk:1b,((.qetl.transform.float_tolerance<(1_s)--1_s) or (null 1_s)<>null -1_s);
-    r:`float$x; r[o]:(s where brk) (sums brk)-1;
+    id:(sums brk)-1;
+    / a chain of values each within tolerance of the next can span far more than it: only a run that fits inside the
+    / tolerance is one value; a wider one is left to its raw values, which pair by rank as sorted
+    lo:(s where brk) id;
+    g:group id;
+    tight:(.qetl.transform.float_tolerance>=(max each s g)-min each s g) id;
+    r:`float$x; r[o]:?[tight;lo;s];
     r}
 
 / Private: a producer's rows reduced to what the basis compares, each row numbered
