@@ -110,7 +110,7 @@ def wait_for_outcome(
 
     def this_run() -> dict | None:
         try:
-            status = json.loads(path.read_text())
+            status = json.loads(path.read_text(errors="replace"))
         except OSError, ValueError:
             return None
         ours = _is_this_run(status, source_version, range_from, range_to, launched_at, mode)
@@ -119,7 +119,7 @@ def wait_for_outcome(
     def later_run() -> dict | None:
         """The file when a LATER run of this worker has rewritten it since this launch."""
         try:
-            status = json.loads(path.read_text())
+            status = json.loads(path.read_text(errors="replace"))
             written = _ns_stamp(status["updated_at"])
         except OSError, ValueError, KeyError:
             return None

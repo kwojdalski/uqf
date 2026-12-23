@@ -24,7 +24,7 @@ from pathlib import Path
 from uqs.generated import q_facts
 from uqs.model.registry import PIPELINES
 from uqs.model.runtime_members import pipeline_procnames
-from uqs.paths import UqsError, UqsPaths, runtime_from_env
+from uqs.paths import UqsError, UqsPaths, UqsUsageError, runtime_from_env
 from uqs.runtimes import RUNTIMES
 from uqs.stack import capabilities, rehearsal, runs, runtime
 from uqs.stack import no_lock as no_lock_run
@@ -69,6 +69,8 @@ def resolve_version(worker: str, version: str | None) -> str:
     pass --source-version, the operator would fix the wrong thing (ERRMSG-2).
     """
     procname_for(worker)
+    if version is not None and not version.strip():
+        raise UqsUsageError("--source-version is empty - give a release, or leave it out")
     if version:
         return version
     declared = {p.worker: p.default_version for p in PIPELINES if p.worker}

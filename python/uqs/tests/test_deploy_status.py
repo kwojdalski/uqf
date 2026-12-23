@@ -393,3 +393,22 @@ def test_a_stream_health_record_whose_pid_is_not_running_is_not_failing(tmp_path
         env={**os.environ, "UQF_STATUS_DIR": str(tmp_path)},
     ).stdout
     assert set(json.loads(out.strip().splitlines()[-1])) == {"newjob1"}
+
+
+def test_a_stream_health_record_its_writer_stopped_renewing_is_not_failing(tmp_path):
+    """A pid the machine reused (or a writer no longer beating) keeps running, so the pid
+    alone cannot clear a record: its age does, as the Batches column of `uqs status` judges it."""
+    import os
+    import sys
+
+    old = {"process": "oldjob1", "pid": os.getpid(), "failing": True, "failed": 3}
+    old["at"] = "2026-01-01T00:00:00.000000000"
+    (tmp_path / "stream_health_oldjob.txt").write_text(json.dumps(old))
+    out = subprocess.run(
+        [sys.executable, "-c", status._STREAM_HEALTH],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "UQF_STATUS_DIR": str(tmp_path)},
+    ).stdout
+    assert json.loads(out.strip().splitlines()[-1]) == {}

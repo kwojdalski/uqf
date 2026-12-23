@@ -59,25 +59,12 @@ fi
 #: Run from a release with its deploy.env: every streaming job's latest
 #: stream_health record, by the release's own reader. A release from before
 #: #832 has no reader, and says so rather than failing the whole status.
-#: A record is kept only while the pid that wrote it runs - stream_health.py's
-#: own rule, so a file left by an earlier run, or by a job this release no
-#: longer has, never names a job as failing (#3322). `kill -0` sends nothing.
+#: A record is kept only while it is current - stream_health.current, the rule the Batches
+#: column applies: its writer's pid runs and it was renewed within STALE_AFTER, so a file left
+#: by an earlier run, a reused pid or a job this release no longer has never names a job as
+#: failing (#3322).
 _STREAM_HEALTH = (
-    "import json, os\n"
-    "def running(record):\n"
-    "    try:\n"
-    "        pid = int(record.get('pid'))\n"
-    "    except (TypeError, ValueError):\n"
-    "        return False\n"
-    "    if pid <= 0:\n"
-    "        return False\n"
-    "    try:\n"
-    "        os.kill(pid, 0)\n"
-    "    except PermissionError:\n"
-    "        return True\n"
-    "    except OSError:\n"
-    "        return False\n"
-    "    return True\n"
+    "import json\n"
     "try:\n"
     "    from uqs.paths import default_paths\n"
     "    from uqs.stack import stream_health\n"
@@ -85,7 +72,7 @@ _STREAM_HEALTH = (
     "    print(json.dumps(None))\n"
     "else:\n"
     "    records = stream_health.read(default_paths())\n"
-    "    print(json.dumps({p: r for p, r in records.items() if running(r)}))\n"
+    "    print(json.dumps({p: r for p, r in records.items() if stream_health.current(r)}))\n"
 )
 
 

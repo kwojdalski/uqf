@@ -87,7 +87,6 @@ def process_state(pid: int) -> str:
             ["ps", "-o", "stat=", "-p", str(pid)],
             capture_output=True,
             text=True,
-            errors="replace",
             check=False,
             timeout=5,
         ).stdout.strip()
@@ -137,7 +136,6 @@ def process_started(pid: int) -> datetime | None:
             ["ps", "-o", "lstart=", "-p", str(pid)],
             capture_output=True,
             text=True,
-            errors="replace",
             env={**os.environ, "LC_ALL": "C"},
             timeout=5,
             check=False,

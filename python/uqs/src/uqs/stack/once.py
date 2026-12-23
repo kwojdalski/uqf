@@ -216,7 +216,7 @@ def read(path: Path, launched_at: datetime) -> Outcome | None:
     """The outcome this launch's process wrote, or None: no file yet, a half-read one, or a
     file an earlier launch left (its unit started before this launch)."""
     try:
-        doc = json.loads(path.read_text())
+        doc = json.loads(path.read_text(errors="replace"))
         if _stamp(str(doc["started_at"])) < launched_at.astimezone(UTC):
             return None
         outcome = str(doc["outcome"])

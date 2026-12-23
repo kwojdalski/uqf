@@ -51,6 +51,8 @@ def _ledger() -> dict[str, dict]:
         ledger = json.loads(path.read_text())
     except ValueError as exc:
         raise UqsError(f"{BUNDLE_LEDGER} is not JSON ({exc}) - fix or remove it") from None
+    if not isinstance(ledger, dict) or not all(isinstance(e, dict) for e in ledger.values()):
+        raise UqsError(f"{BUNDLE_LEDGER} is not an object of bundles - fix or remove it")
     if (why := half_installed(ledger)) and why not in _warned:
         _warned.add(why)
         log.warning(why)

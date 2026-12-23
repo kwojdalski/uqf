@@ -34,6 +34,8 @@ def bundle_connectors(root: Path) -> dict[str, Path]:
         entries = json.loads(ledger.read_text())
     except ValueError:
         return {}  # stack/bundles.py's read_ledger names this to whoever installs
+    if not isinstance(entries, dict):
+        return {}
     return {
         f"{bundle}/{Path(rel).stem}": root / rel
         for bundle, entry in sorted(entries.items())

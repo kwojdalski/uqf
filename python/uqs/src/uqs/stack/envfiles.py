@@ -155,7 +155,12 @@ def _readable_text(path: Path) -> str:
     """`path`'s text, a line that is not UTF-8 (a Latin-1 password) skipped and logged: a stray
     line must not stop the fleet being inspected (parse_dotenv)."""
     lines = []
-    for number, raw in enumerate(path.read_bytes().split(b"\n"), 1):
+    try:
+        content = path.read_bytes()
+    except OSError as exc:  # another account's 0600 file: the environment is what is left
+        log.warning("{}: not read ({}) - its values are skipped", path, exc.strerror or exc)
+        return ""
+    for number, raw in enumerate(content.split(b"\n"), 1):
         try:
             lines.append(raw.decode("utf-8-sig" if number == 1 else "utf-8"))
         except UnicodeDecodeError:
