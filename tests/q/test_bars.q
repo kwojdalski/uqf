@@ -752,3 +752,17 @@
 .qt.qpipe.transform.exec_bars.test_int_sizes_sum_without_wrapping:{[t]
     r:.qpipe.transform.exec_bars.bars ([] source_time:2#2026.10.09D10:00:05.000000000; sym:2#`EURUSD; size:2#1500000000i; price:1.1 1.2; bar_start:2#2026.10.09D10:00:00.000000000);
     .qunit.assertEquals[r`volume;enlist 3e9;"two 1.5e9 int fills are 3e9"]};
+
+/ --- hunt 1223 ----------------------------------------------------------------
+
+/ The last roll, moved by whole days from the day it ended to the day being ended: Auckland (13h before UTC midnight), Los Angeles
+/ 17:00 plus 17h (25h after), New York 17:00 (3h before) and UTC. The day nearest UTC midnight is wrong for the first two.
+.qt.qetl.job.stream.bars.test_a_lost_roll_hook_falls_back_on_the_last_roll_moved_by_whole_days:{[t]
+    nm:`bt_known_roll;
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[] '"the plant handle is closed"};
+    f:{[nm;k;kd;dt] .qetl.job.stream.rolling.known_roll[nm]:k; .qetl.job.stream.rolling.known_roll_day[nm]:kd; .qetl.job.stream.bars.roll_of[nm;dt]};
+    got:(f[nm;2026.09.17D11:00;2026.09.17;2026.09.18];f[nm;2026.01.15D01:00;2026.01.13;2026.01.14];f[nm;2026.10.08D21:00;2026.10.08;2026.10.09];f[nm;2026.10.09D00:00;2026.10.08;2026.10.12]);
+    .qetl.job.stream.rolling.roll_hooks:(enlist nm) _ .qetl.job.stream.rolling.roll_hooks;
+    .qetl.job.stream.rolling.known_roll:(enlist nm) _ .qetl.job.stream.rolling.known_roll;
+    .qetl.job.stream.rolling.known_roll_day:(enlist nm) _ .qetl.job.stream.rolling.known_roll_day;
+    .qunit.assertEquals[got;2026.09.18D11:00 2026.01.16D01:00 2026.10.09D21:00 2026.10.13D00:00;"Auckland, Los Angeles, New York, UTC"]};

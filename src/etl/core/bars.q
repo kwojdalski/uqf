@@ -311,8 +311,9 @@
 / Private: the UTC instant the plant began the log of the day after `dt` - its own roll, asked of the transport's
 / plant_roll (#2191), never UTC midnight, which is not the roll of a plant in another zone. The hook names the log the
 / plant is on now, which at end of day is that one. A hook that cannot say (it throws, or gives no instant) falls back on
-/ the last roll it did report, moved by whole days to the one nearest dt+1's UTC midnight: the plant's roll is the same
-/ time of its day, and UTC midnight on a 17:00 New York plant would close the next three hours as late. A job with no
+/ the last roll it did report, moved by whole days from the day that roll ended to dt (the one nearest dt+1's UTC midnight
+/ when that day is not known): the plant's roll is the same time of its day, and UTC midnight on a 17:00 New York plant would
+/ close the next three hours as late. The nearest is wrong by a day for a roll more than 12h from UTC midnight. A job with no
 / hook, one that never reported a roll, or an instant more than two days from that midnight (a replayed end of day of an
 / earlier date) falls back to that midnight: a roll offset of up to a day plus the zone's puts a real roll up to two days
 / from it.
@@ -324,9 +325,12 @@
     r:@[{[f] f[]};first h name;{[e] 0Np}];
     if[$[-12h=type r; not null r; 0b];
         .qetl.job.stream.rolling.known_roll[name]:r;
+        .qetl.job.stream.rolling.known_roll_day[name]:dt;
         :$[2D>abs r-utc; r; utc]];
     k:.qetl.job.stream.rolling.known_roll name;
-    $[null k; utc; k+1D*"j"$(utc-k)%1D]}
+    kd:.qetl.job.stream.rolling.known_roll_day name;
+    days:"j"$dt-kd;
+    $[null k; utc; null kd; k+(1D*"j"$(utc-k)%1D); k+(1D*days)]}
 
 / After a restart's replay: the windows the catch-up closed of a day the plant has already rolled past are NOT published
 / (#3516, N05). The plant stamps a published row's `time` itself, so they would be filed in the day the restart published

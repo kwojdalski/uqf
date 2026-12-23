@@ -146,6 +146,11 @@
 / job -> the last roll its plant_roll hook reported: what end of day falls back on when the hook cannot say (bars.q roll_of).
 .qetl.job.stream.rolling.known_roll:(`symbol$())!`timestamp$()
 
+/ job -> the day that last roll ended (the dt roll_of was asked), null when only the instant is known: the whole days
+/ between it and the day being ended are what the fallback moves the roll by. A roll alone cannot say its day, because a
+/ plant's roll sits anywhere from a day before to a day after UTC midnight.
+.qetl.job.stream.rolling.known_roll_day:(`symbol$())!`date$()
+
 / What every rolling job declares.
 .qetl.job.stream.rolling.required_keys:`events`transform`outputs`windows`lateness`period
 
@@ -441,7 +446,11 @@
     if[not first r;
         .qetl.log.ch.warn[`transform;"the plant could not say when its log began - covering from the first message";(enlist[`transform]!enlist name),enlist[`error]!enlist last r];
         :0Np];
-    if[$[-12h=type last r; not null last r; 0b]; .qetl.job.stream.rolling.known_roll[name]:last r];
+    if[$[-12h=type last r; not null last r; 0b];
+        / a later roll is the same whole days later: the day it ends moves with it
+        k:.qetl.job.stream.rolling.known_roll;
+        .qetl.job.stream.rolling.known_roll_day[name]:$[name in key k; .qetl.job.stream.rolling.known_roll_day[name]+("j"$(last[r]-k name)%1D); 0Nd];
+        .qetl.job.stream.rolling.known_roll[name]:last r];
     $[-12h=type last r; last r; 0Np]}
 
 / Private: the buffer is complete from the instant the plant's log began and
