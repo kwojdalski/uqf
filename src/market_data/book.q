@@ -8,6 +8,14 @@
 
 \d .
 
+/ A column as plain values: an enumeration (an HDB's sym, venue, ladder) is decoded by `value`, anything else
+/ is returned as it is. `symbol$ of an enumeration is a 'type on KDB-X, and an enumeration never matches a plain
+/ symbol key there; `value` of a plain symbol would evaluate a variable, so the type is checked first.
+/ @param x a vector or an atom
+/ @return x with its enumeration, if any, resolved
+/ @private
+.qf.mkt.plain_syms:{[x] $[(abs type x) within 20 76h; value x; x]};
+
 / Fold N per-level source columns into one vector-valued column, for each
 / group in level_groups. Each row of the resulting column holds the N
 / source values for that row, in the given column order - so level-0-first
@@ -192,7 +200,7 @@
 / @param level_cols the list columns to unfold (a symbol or symbols)
 / @param n levels to keep, or null for the deepest book in tbl (0 on an empty one)
 / @return tbl without level_cols, followed by the float level columns, typed on an empty tbl too
-/ @throws error when a column of level_cols is not in tbl
+/ @throws error when a column of level_cols is not in tbl, or when n is 0 (or the deepest book is empty) and tbl has no other column
 / @eg cols .qf.mkt.wide_from_book_levels[([] sym:enlist `EURUSD; bid_prices:enlist 1.10 1.09);`bid_prices;2]  -> `sym`bid_prices_0`bid_prices_1
 / @eg (.qf.mkt.wide_from_book_levels[([] bid_prices:(1.10 1.09;enlist 1.08));`bid_prices;0N])`bid_prices_1  -> 1.09 0n
 .qf.mkt.wide_from_book_levels:{[tbl;level_cols;n]
@@ -204,6 +212,8 @@
         names:`$(string[c],"_"),/:string til n;
         names!$[count tbl; flip padded; n#enlist `float$()]};
     keep:(cols tbl) except level_cols;
+    / a table with no column cannot be built on KDB-X (rank), so both engines refuse it alike
+    if[(0=n) and 0=count keep; '"wide_from_book_levels: no level to unfold and no other column to keep - nothing to return"];
     if[0=n; :keep#tbl];
     wide:(,/) one[tbl;n;] each level_cols;
     $[count keep; (keep#tbl),'flip wide; flip wide]};

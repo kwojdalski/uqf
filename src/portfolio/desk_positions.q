@@ -171,7 +171,8 @@
     / name twice in one namespace when the two merged (#1411) - so it is named
     / in full, which is also how the module-deps check sees the dependency.
     tol:.qf.port.flat_tolerance;
-    update break_even:?[tol>abs base_qty; 0n; (neg quote_qty)%base_qty] from book}
+    / functional: a book column named tol would shadow the local in qSQL
+    ![book;();0b;enlist[`break_even]!enlist (?;(>;tol;(abs;`base_qty));0n;(%;(neg;`quote_qty);`base_qty))]}
 
 / Net exposure per currency across a whole book.
 / .
@@ -261,7 +262,7 @@
     / Keeping sym (or a book with no sym to net away) sums within one pair.
     if[(`sym in g) or not `sym in .qf.port.dimensions book; :g xkey snap ?[rows; (); grouping; aggs]];
     legs:$[count rows; .qf.px.ccy_pair_legs each rows`sym; ([] base:`symbol$(); quote:`symbol$())];
-    rows:update base_ccy:legs`base, quote_ccy:legs`quote from rows;
+    rows:flip @[flip rows;`base_ccy`quote_ccy;:;(legs`base;legs`quote)];  / not qSQL: a book column named legs would shadow the local
     mixed:`base_mixed`quote_mixed!((>;(count;(distinct;`base_ccy));1);(>;(count;(distinct;`quote_ccy));1));
     r:snap ?[rows; (); grouping; aggs,mixed];
     r:update base_qty:?[base_mixed;0n;base_qty], quote_qty:?[quote_mixed;0n;quote_qty] from r;

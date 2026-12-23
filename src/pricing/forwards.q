@@ -273,7 +273,7 @@
     if[not 99h=type swap; '"swap: terms must be a dictionary of ",", " sv string .qf.px.swap_keys];
     if[count missing:.qf.px.swap_keys where not .qf.px.swap_keys in key swap;
         '"swap: terms are missing ",", " sv string missing];
-    if[not (swap`near_side) in -1 1; '"swap: near_side must be 1 (buy base) or -1 (sell base)"];
+    if[not $[(type swap`near_side) in -6 -7h; (swap`near_side) in -1 1; 0b]; '"swap: near_side must be 1 (buy base) or -1 (sell base)"];
     / a null date is before every date: a null near leg passed as before
     / far_date and was then "settled" and dropped from the PV (#3266)
     if[any null swap`near_date`far_date; '"swap: near_date and far_date must not be null"];
@@ -439,8 +439,9 @@
             '"convert_quotes: ladders come as all of ",(", " sv string ladders)," on an inverted row, got ",", " sv string part]];
     flip_of:srcs!flips;
     target_of:srcs!targets;
-    out:update source_sym:sym, inverted:flip_of sym from quotes;
-    out:update sym:target_of sym from out;
+    / dict amends, not qSQL: a quotes column named flip_of or target_of would shadow the lookups there
+    out:flip @[flip quotes;`source_sym`inverted;:;(quotes`sym;flip_of quotes`sym)];
+    out:flip @[flip out;`sym;target_of];
     if[not any flips; :out];
     w:where out`inverted;
     / the amends below write floats: a long size or a real price column takes them as float, not as its own type

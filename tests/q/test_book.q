@@ -267,3 +267,7 @@
     .qunit.assertEquals[(.qf.mkt.symbolize_columns[`px xkey s;enlist `sym])`sym;enlist `EURUSD;"symbolize_columns"];
     big:([] sym:20#enlist "EURUSD"; side:20#enlist "buy");
     .qunit.assertEquals[.qf.mkt.candidate_symbol_columns[`sym xkey big;`sym`side;0.1];`sym`side;"the key column counts as a column"]};
+
+.qt.qf.mkt.book.test_wide_from_book_levels_with_no_level_and_no_other_column_is_refused:{[t]
+    / keep#tbl on an empty keep was a bare 'rank on KDB-X, a column-less table on PeachQ
+    .qunit.assertThrows[.qf.mkt.wide_from_book_levels[;`bid_prices;0N];([] bid_prices:(`float$();`float$()));"wide_from_book_levels: no level to unfold*";"named, on both engines"]};
