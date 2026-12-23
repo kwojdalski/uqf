@@ -1092,6 +1092,41 @@ def test_a_wait_for_a_run_is_not_satisfied_by_a_rehearsals_file(tmp_path, monkey
     assert got == ("completed", 0, "")
 
 
+@pytest.mark.parametrize(
+    ("text", "ms"),
+    [
+        ("0D00:01:00", 60000),
+        ("1D", 86400000),
+        ("01:00", 3600000),
+        ("01:00:00", 3600000),
+        ("0D01", 3600000),
+        ("0D00:00:01.0025", 1003),
+        ("0D00:00:00.0004", 0),
+        ("junk", None),
+        ("60", None),
+        ("0D24", None),
+    ],
+)
+def test_a_timespan_reads_as_q_reads_it(text, ms):
+    from uqs.stack.backfill_wait import timespan_ms
+
+    assert timespan_ms(text) == ms
+
+
+@pytest.mark.parametrize("text", ["1D", "01:00", "01:00:00"])
+def test_every_q_timespan_form_is_compared_in_milliseconds(monkeypatch, text):
+    from uqs.stack.backfill_wait import timespan_ms
+
+    monkeypatch.setenv("UQF_MAX_DURATION_MS", str(timespan_ms(text)))
+    backfill.backfill_flags("w", "v1", FROM, TO, max_duration=text)
+
+
+def test_an_unparsed_max_duration_is_still_compared_raw(monkeypatch):
+    monkeypatch.setenv("UQF_MAX_DURATION_MS", "60000")
+    with pytest.raises(UqsError, match="would be ignored"):
+        backfill.backfill_flags("w", "v1", FROM, TO, max_duration="junk")
+
+
 def test_a_max_duration_equal_to_the_exported_milliseconds_is_accepted(monkeypatch):
     """UQF_MAX_DURATION_MS holds milliseconds; q compares them with the flag's (hunt 1223)."""
     monkeypatch.setenv("UQF_MAX_DURATION_MS", "60000")

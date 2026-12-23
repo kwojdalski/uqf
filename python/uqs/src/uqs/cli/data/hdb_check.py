@@ -125,7 +125,10 @@ def hdb_check(
     `--override unverified-attachment` waive those two checks, with --reason:
     warned, and recorded in the attachment's override log; the rest never are.
     """
-    tables = tables_given(table)
+    try:
+        tables = tables_given(table)
+    except UqsError as exc:
+        _die(exc)
     # `is not None`: an empty value is given, and refused below, never "no scope"
     scoped = bool(tables or template is not None or attach is not None or hdb)
     if additive and (scoped or not apply):

@@ -8,6 +8,7 @@ anything (#637, #768).
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -252,7 +253,7 @@ def _fully_run(row: dict, range_from: datetime, range_to: datetime) -> bool:
     as many windows planned and completed as the range holds at the run's width."""
     try:
         planned, done = int(row["windows_planned"]), int(row["windows_completed"])
-        width = timespan(str(row["width"]))
+        width = _timespan(str(row["width"]))
     except KeyError, TypeError, ValueError:
         return False
     span = range_to - range_from
@@ -265,16 +266,37 @@ def _fully_run(row: dict, range_from: datetime, range_to: datetime) -> bool:
     )
 
 
-def timespan(text: str) -> timedelta:
-    """A q timespan as the ledger's JSON spells it, `1D00:00:00.000000000`, or in the short
-    forms a flag takes: `0D01`, `0D00:15`. ValueError for any other text."""
+def _timespan(text: str) -> timedelta:
+    """A q timespan as the ledger's JSON spells it: `1D00:00:00.000000000`."""
     days, _, clock = text.partition("D")
-    hours, minutes, seconds = [*clock.split(":"), "0", "0"][:3]
+    hours, minutes, seconds = clock.split(":")
     whole, _, fraction = seconds.partition(".")
     return timedelta(
         days=int(days), hours=int(hours), minutes=int(minutes), seconds=int(whole),
         microseconds=int(fraction.ljust(9, "0")[:6]),
     )  # fmt: skip
+
+
+#: q's timespan text (.qetl.coerce.to_timespan): `[days D][hh[:mm[:ss[.frac]]]]` - the clock needs
+#: hh:mm without a day count, and a fraction needs seconds.
+_TIMESPAN = re.compile(
+    r"(?:(?P<d>[0-9]{1,18})D)?(?:(?P<h>[0-9]{2})(?::(?P<m>[0-9]{2})(?::(?P<s>[0-9]{2})"
+    r"(?:\.(?P<f>[0-9]+))?)?)?)?"
+)
+
+
+def timespan_ms(text: str) -> int | None:
+    """The milliseconds q reads in a timespan text, rounded to the nearest as `long$` does,
+    or None when q would not read it as one (--max-duration; UQF_MAX_DURATION_MS)."""
+    m = _TIMESPAN.fullmatch(text.strip())
+    if not m or not text.strip() or (m["d"] is None and m["m"] is None):
+        return None
+    h, mi, sec = int(m["h"] or 0), int(m["m"] or 0), int(m["s"] or 0)
+    if h > 23 or mi > 59 or sec > 59:
+        return None
+    nanos = ((int(m["d"] or 0) * 24 + h) * 60 + mi) * 60 * 10**9 + sec * 10**9
+    nanos += int((m["f"] or "")[:9].ljust(9, "0"))
+    return (nanos + 500_000) // 1_000_000
 
 
 def _outcome(status: dict) -> tuple[str, int, str] | None:

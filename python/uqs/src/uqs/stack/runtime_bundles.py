@@ -27,7 +27,7 @@ from uqs import state
 from uqs.model import registry
 from uqs.model.connectors import feed_names
 from uqs.model.declarations import read_file
-from uqs.model.runtime_members import half_installed
+from uqs.model.runtime_members import half_installed, runtimes_of
 from uqs.paths import UqsError
 from uqs.runtimes import RUNTIMES
 from uqs.stack import bundle_shadowing, bundles, generated
@@ -185,8 +185,7 @@ def _prepare(runtime: str, members: list[Member], root: Path) -> dict[str, dict]
     ledger = bundles.read_ledger(root)
     changed = False
     for name, entry in ledger.items():
-        # an entry with no `runtimes` (written before #852) is in every runtime: name them
-        listed = entry.get("runtimes", list(RUNTIMES))
+        listed = runtimes_of(entry)
         if name not in entries and runtime in listed:
             entry["runtimes"] = [r for r in listed if r != runtime]
             changed = True

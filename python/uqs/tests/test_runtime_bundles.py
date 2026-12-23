@@ -407,13 +407,15 @@ def test_one_source_in_two_bundles_is_refused_before_any_write(repo: Path, tmp_p
     assert not (repo / LEDGER).exists()
 
 
-def test_a_ledger_entry_without_runtimes_leaves_the_runtime_that_no_longer_declares_it(
-    repo: Path,
-) -> None:
-    """Written before #852, it is in every runtime: a prepare names the others (hunt 1223)."""
+def test_a_ledger_entry_without_runtimes_is_in_the_all_pipeline_runtimes_only(repo: Path) -> None:
+    """Written before #852, it is in every runtime of all pipelines (profile None), not a
+    profile's; a prepare of one runtime takes just that one off (hunt 1223)."""
     (repo / bundles.LEDGER).parent.mkdir(parents=True, exist_ok=True)
     legacy = {"oldb": {"jobs": [{"procname": "oldb1"}], "tables": ["t"]}}
     (repo / bundles.LEDGER).write_text(json.dumps(legacy))
+    entry = lambda: bundles.read_ledger(repo)["oldb"]  # noqa: E731
+    assert runtime_members.runtimes_of(entry()) == ["uqf", "torq", "peachq"]
+    runtime_bundles.prepare("crypto", [], repo)  # not a member: nothing to take off
+    assert runtime_members.runtimes_of(entry()) == ["uqf", "torq", "peachq"]
     runtime_bundles.prepare("uqf", [], repo)
-    runtimes = bundles.read_ledger(repo)["oldb"]["runtimes"]
-    assert runtimes and "uqf" not in runtimes
+    assert runtime_members.runtimes_of(entry()) == ["torq", "peachq"]

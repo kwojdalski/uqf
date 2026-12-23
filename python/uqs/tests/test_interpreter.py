@@ -502,3 +502,8 @@ def test_a_qcmd_with_a_leading_tilde_resolves_as_torq_sh_expands_it(tmp_path, mo
     q.chmod(0o755)
     monkeypatch.setenv("HOME", str(tmp_path))
     assert interpreter.q_interpreter({"QCMD": "~/bin/q", "PATH": ""}) == q
+
+
+def test_q_command_expands_a_leading_tilde_for_every_caller(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert interpreter.q_command({"QCMD": "~/bin/q"}) == str(tmp_path / "bin" / "q")

@@ -170,22 +170,22 @@ def refuse_removed(env: Mapping[str, str] | None = None) -> None:
 
 
 def q_command(env: Mapping[str, str] | None = None) -> str:
-    """The q command as TorQ spells it: ``$QCMD`` if set, otherwise ``q``.
-
+    """The q command as TorQ spells it: ``$QCMD`` (~ expanded) if set, otherwise ``q``.
     Refuses a variable REMOVED_ENV names first, wherever q is about to be
     started: it would otherwise be ignored, and the run would be on a q
     nobody chose."""
     source = os.environ if env is None else env
     refuse_removed(source)
-    return source.get(Q_INTERPRETER_ENV) or Q_DEFAULT_COMMAND
+    # ~ expanded, as torq.sh's eval does
+    return os.path.expanduser(source.get(Q_INTERPRETER_ENV) or Q_DEFAULT_COMMAND)
 
 
 def q_interpreter(env: Mapping[str, str] | None = None) -> Path | None:
     """The q interpreter ``q_command`` names, resolved - or None.
 
     A bare name resolves on the PATH of ``env`` (the process's own when env
-    is None); a path (~ expanded, as torq.sh does) must be an executable file. None is
-    the caller's to handle: a test skips, a script refuses, the stack reports.
+    is None); a path must be an executable file. None is the caller's to
+    handle: a test skips, a script refuses, the stack reports.
 
     A `$QCMD` carrying arguments (`q -s 4`, `taskset -c 0 q`) is refused, by
     name: torq.sh word-splits it, but every q uqs starts runs it as one
@@ -193,7 +193,7 @@ def q_interpreter(env: Mapping[str, str] | None = None) -> Path | None:
     """
     source = os.environ if env is None else env
     command = q_command(source)
-    found = shutil.which(os.path.expanduser(command), path=source.get("PATH"))
+    found = shutil.which(command, path=source.get("PATH"))
     if found is None and len(command.split()) > 1 and not Path(command).exists():
         raise UqsError(
             f"{Q_INTERPRETER_ENV}={command!r} names a command with arguments; uqs runs "

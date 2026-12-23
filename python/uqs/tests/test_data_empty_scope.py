@@ -32,3 +32,9 @@ def test_an_empty_attachment_is_refused_not_read_as_this_runtime(argv):
 def test_an_empty_template_is_refused_not_read_as_the_latest(log_text):
     result = CliRunner().invoke(app, ["data", "check", "--template", ""])
     assert result.exit_code == 2, result.output
+
+
+def test_an_empty_table_is_a_refusal_not_a_traceback(log_text):
+    result = CliRunner().invoke(app, ["data", "check", "--table", ""])
+    assert result.exit_code == 2, result.output
+    assert "names no table" in log_text()

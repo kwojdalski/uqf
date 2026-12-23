@@ -35,7 +35,7 @@ from uqs.model.declarations import Declaration, read_declarations
 from uqs.model.dependencies import inputs_by_process, outputs_by_process
 from uqs.model.pipeline import PipelineKind
 from uqs.paths import BUNDLE_LEDGER, UqsError, repo_root
-from uqs.runtimes import Runtime
+from uqs.runtimes import RUNTIMES, Runtime
 
 log = get_logger()
 
@@ -79,6 +79,12 @@ def half_installed(ledger: dict[str, dict], exempt: frozenset[str] = frozenset()
     )
 
 
+def runtimes_of(entry: dict) -> list[str]:
+    """The runtimes a ledger entry is in: its `runtimes`, or - one written before #852 has
+    none - every runtime of all pipelines (profile None)."""
+    return entry.get("runtimes", [n for n, r in RUNTIMES.items() if r.profile is None])
+
+
 def _bundle_split(
     runtime: Runtime, selected: set[str] | None = None
 ) -> tuple[set[str], set[str], set[str], set[str]]:
@@ -90,8 +96,7 @@ def _bundle_split(
     excluded_tables: set[str] = set()
     included_tables: set[str] = set()
     for entry in _ledger().values():
-        names = entry.get("runtimes")
-        member = runtime.profile is None if names is None else runtime.name in names
+        member = runtime.name in runtimes_of(entry)
         procs = {j["procname"] for j in entry.get("jobs", []) if "procname" in j}
         if selected is not None and not procs & selected:
             member = False

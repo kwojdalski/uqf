@@ -28,7 +28,7 @@ from uqs.paths import UqsError, UqsPaths, runtime_from_env
 from uqs.runtimes import RUNTIMES
 from uqs.stack import capabilities, rehearsal, runs, runtime
 from uqs.stack import no_lock as no_lock_run
-from uqs.stack.backfill_wait import timespan
+from uqs.stack.backfill_wait import timespan_ms
 from uqs.stack.launcher import TORQ_SH_WORDS
 from uqs.stack.run_modes import MODES, REHEARSAL_MODES
 
@@ -177,11 +177,9 @@ def backfill_flags(
     _refuse_outranked("--mode", "UQF_MODE", mode)
     _refuse_outranked("--window-order", "UQF_WINDOW_ORDER", window_order)
     _refuse_outranked("--on-conflict", "UQF_ON_CONFLICT", on_conflict)
-    try:  # the variable holds milliseconds (bounded_stop.q), the flag a timespan
-        ms = str(round(timespan(max_duration or "").total_seconds() * 1000))
-    except ValueError:  # none given, or q refuses it
-        ms = None
-    _refuse_outranked("--max-duration", "UQF_MAX_DURATION_MS", ms, max_duration)
+    ms = timespan_ms(max_duration or "")  # the variable holds milliseconds (bounded_stop.q)
+    held = max_duration if ms is None else str(ms)  # not a timespan: compared as written
+    _refuse_outranked("--max-duration", "UQF_MAX_DURATION_MS", held, max_duration)
     if fill_when is not None and fill_when not in FILL_WHENS:
         raise UqsError(f"--fill-when {fill_when!r} is not one of {', '.join(FILL_WHENS)}")
     _refuse_outranked("--fill-when", "UQF_FILL_WHEN", fill_when)
