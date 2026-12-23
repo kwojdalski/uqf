@@ -494,7 +494,11 @@ def test_a_layout_line_q_printed_with_a_non_utf8_name_is_refused_by_name(monkeyp
     monkeypatch.setattr(hdb_layout, "with_interpreter", lambda p: {})
     monkeypatch.setattr(hdb_layout, "q_interpreter", lambda env: Path("/bin/q"))
     monkeypatch.setattr(
-        subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0, "d|f�r\n", "")
+        subprocess,
+        "run",
+        lambda argv, **kw: subprocess.CompletedProcess(
+            argv, 0, "d|" + "x" * 300 + "f\ufffdr\n", ""
+        ),
     )
-    with pytest.raises(UqsError, match="not valid UTF-8.*f"):
+    with pytest.raises(UqsError, match=r"near .*f.r"):
         hdb_layout.inspect(paths, tmp_path)  # ty: ignore[invalid-argument-type]

@@ -123,5 +123,7 @@ def inspect(paths: UqsPaths, hdb_root: Path) -> Layout:
         raise UqsError(f"{SCRIPT} did not finish within 600s") from None
     if bad := next((ln for ln in r.stdout.splitlines() if "\ufffd" in ln), None):
         # errors="replace" keeps q's text readable, but a name it mangled names another path
-        raise UqsError(f"{SCRIPT} printed a name that is not valid UTF-8: {bad[:200]!r}")
+        at = bad.index("\ufffd")
+        near = bad[max(0, at - 60) : at + 60]
+        raise UqsError(f"{SCRIPT} printed a name that is not valid UTF-8, near {near!r}")
     return parse(r.stdout, r.stderr, hdb_root)

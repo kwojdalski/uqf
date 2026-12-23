@@ -467,3 +467,86 @@ def test_a_linked_release_dir_says_the_link_will_no_longer_resolve(server, tmp_p
                "--dry-run")  # fmt: skip
     assert r.exit_code == 0, r.output
     assert _has(r.output, f"{tmp_path}/lnk will no longer resolve; re-point it to {dest}/current")
+
+
+def _release_for(
+    server: Path, tmp_path: Path, separate: bool
+) -> tuple[Path, Path, tuple[str, ...]]:
+    """(dest, release, adopt args): dest is the release itself, or a release elsewhere."""
+    if not separate:
+        return server, server, ()
+    release = tmp_path / "rel"
+    server.rename(release)
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    return dest, release, ("--release-dir", str(release))
+
+
+def _link_dir(release: Path, name: str, elsewhere: Path) -> None:
+    """release/<name> becomes a link to `elsewhere`, holding what it held."""
+    if (release / name).exists():
+        (release / name).rename(elsewhere)
+    else:
+        elsewhere.mkdir(parents=True)
+    (release / name).symlink_to(elsewhere)
+
+
+@pytest.mark.parametrize("separate", [False, True])
+def test_a_linked_venv_inside_the_release_is_saved_through_current(server, tmp_path, separate):
+    dest, release, args = _release_for(server, tmp_path, separate)
+    _link_dir(release, ".venv", tmp_path / "venvs" / "u")
+    (tmp_path / "venvs" / "u" / "bin").mkdir(parents=True)
+    (tmp_path / "venvs" / "u" / "bin" / "python").write_text("#!/bin/sh\nexit 0\n")
+    (tmp_path / "venvs" / "u" / "bin" / "python").chmod(0o755)
+    r = _adopt(dest, *args, "--yes")
+    assert r.exit_code == 0, r.output
+    saved = targets.read(Path("."))["lvc"]
+    assert saved["launch_python"] == f"{dest}/current/.venv/bin/python"
+    assert Path(saved["launch_python"]).is_file()
+
+
+@pytest.mark.parametrize("separate", [False, True])
+def test_a_linked_output_dir_inside_the_release_keeps_its_setenv_through_current(
+    server, tmp_path, separate
+):
+    dest, release, args = _release_for(server, tmp_path, separate)
+    _link_dir(release, "output", tmp_path / "out")
+    r = _adopt(dest, *args, "--launch-python", sys.executable, "--yes")
+    assert r.exit_code == 0, r.output
+    saved = targets.read(Path("."))["lvc"]
+    assert saved["launch_env_file"] == f"{dest}/current/output/uqs/setenv.sh"
+    assert Path(saved["launch_env_file"]).is_file()
+
+
+@pytest.mark.parametrize("separate", [False, True])
+def test_an_env_file_under_a_linked_conf_inside_the_release_goes_through_current(
+    server, tmp_path, separate
+):
+    dest, release, args = _release_for(server, tmp_path, separate)
+    _link_dir(release, "conf", tmp_path / "confreal")
+    (tmp_path / "confreal" / "live.env").write_text("export A=1\n")
+    given = f"{release}/conf/live.env"
+    r = _adopt(dest, *args, "--launch-env-file", given, "--launch-python", sys.executable, "--yes")
+    assert r.exit_code == 0, r.output
+    saved = targets.read(Path("."))["lvc"]
+    assert saved["launch_env_file"] == f"{dest}/current/conf/live.env"
+
+
+def test_a_file_under_dest_shared_is_saved_as_given_since_the_move_leaves_it(server, tmp_path):
+    (server / "shared").mkdir()
+    (server / "shared" / "live.env").write_text("export A=1\n")
+    given = f"{server}/shared/live.env"
+    r = _adopt(server, "--launch-env-file", given, "--launch-python", sys.executable, "--yes")
+    assert r.exit_code == 0, r.output
+    assert targets.read(Path("."))["lvc"]["launch_env_file"] == given
+    assert Path(given).is_file()
+
+
+def test_a_release_dir_below_a_linked_parent_is_not_told_to_repoint_a_link(server, tmp_path):
+    (tmp_path / "up").symlink_to(tmp_path)
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    r = _adopt(dest, "--release-dir", f"{tmp_path}/up/srv", "--launch-python", sys.executable,
+               "--dry-run")  # fmt: skip
+    assert r.exit_code == 0, r.output
+    assert _has(r.output, "will no longer resolve") and "re-point" not in r.output

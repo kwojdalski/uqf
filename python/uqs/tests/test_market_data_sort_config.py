@@ -83,7 +83,14 @@ def test_the_row_number_overlay_reads_the_plants_row_id_columns(tmp_path, q_bina
     # the overlay refuses to load without the pointer writer: stubbed here
     lines = [
         ".qetl.plant.row_ids:`market_data`bundle_t!`rid`n",
-        ".qetl.mapped.pointers.write:{[d;t] ::}",
+        "wrote:`symbol$()",
+        ".qetl.mapped.pointers.write:{[d;t] wrote,::t}",
+        ".qetl.plant.sort_rules:([table:`symbol$(); column:`symbol$()] att:`symbol$())",
+        "`.qetl.plant.sort_rules upsert ([] table:`bundle_t`bundle_t`other`other;"
+        " column:`sym`time`sym`time; att:4#`)",
+        ".sort.params:([] tabname:`symbol$(); att:`symbol$(); column:`symbol$(); sort:`boolean$())",
+        "`.sort.params upsert ([] tabname:`bundle_t`bundle_t`other`other; att:4#`;"
+        " column:`sym`time`time`sym; sort:4#1b)",
         ".sort.sorttab:{[d] ::}",
         f"\\l {ROW_IDS}",
         f'd:hsym `$"{part}/"',
@@ -91,6 +98,11 @@ def test_the_row_number_overlay_reads_the_plants_row_id_columns(tmp_path, q_bina
         '-1 "DONE|",string .qtorq.row_ids.number[`bundle_t;enlist d]',
         '-1 "OTHER|",string .qtorq.row_ids.number[`not_declared;enlist d]',
         '-1 "N|"," " sv string get `$(string d),"n"',
+        '-1 "WROTE|",string count wrote',
+        # sorted by other columns than declared: numbered, pointers skipped, and said
+        ".qetl.plant.row_ids[`other]:`n",
+        '-1 "SKIPPED|",string .qtorq.row_ids.number[`other;enlist d]',
+        '-1 "WROTE2|",string count wrote',
         "exit 0",
     ]
     script.write_text("\n".join(lines) + "\n")
@@ -104,9 +116,10 @@ def test_the_row_number_overlay_reads_the_plants_row_id_columns(tmp_path, q_bina
         timeout=60,
         check=False,
     )
-    assert "DONE|1" in r.stdout and "OTHER|0" in r.stdout and "N|0 1 2" in r.stdout, (
-        r.stdout + r.stderr
-    )
+    out = r.stdout + r.stderr
+    for want in ("DONE|1", "OTHER|0", "N|0 1 2", "WROTE|1", "SKIPPED|1", "WROTE2|1"):
+        assert want in out, out
+    assert "not its declared sorting[]" in out, out
 
 
 def test_every_process_that_runs_the_sort_loads_the_overlay_after_wdb():

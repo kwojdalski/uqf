@@ -42,6 +42,14 @@ a table of its own that the browser may read without a policy needs a
 `catalog.q` line continues the entry above it, so it may hold only that entry's
 quoted text (`    "a description";`).
 
+A `row_ids[...]` column is numbered at end of day, after TorQ's sort. The
+pointer column of a `condition[...]` is written only when that sort is the
+table's `sorting[...]`: `sort.csv` needs the table's own rows
+(`tabname,att,column,sort`), one per `sorting[...]` column, in its order.
+Without them TorQ sorts the table by the `default` rows, so the end-of-day job
+numbers the rows, leaves the pointer columns null and logs a line naming the
+table.
+
 A bundle's `tables.q` is first read as text, line by line: the line forms above
 are the whole grammar, one statement per line (in `catalog.q` too), and anything
 else is refused. Only text that passes is run: q loads `plant_tables.q` with the

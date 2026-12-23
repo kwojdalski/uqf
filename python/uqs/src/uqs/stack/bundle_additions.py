@@ -102,7 +102,7 @@ def table_lines(bundle: Bundle, known: set[str]) -> tuple[list[str], list[str]]:
                 raise BundleError(f"{where}: table {m.group(1)} is defined twice")
             tables.append(m.group(1))
             defined[m.group(1)] = line
-        elif m := _ROW_IDS.match(line):
+        elif m := _ROW_IDS.match(strip_q_comments(line)):
             _check_row_ids(where, m.group(1), m.group(2), defined, numbered)
         elif m := _CONTRACT.match(line):
             if m.group(2) not in tables:
@@ -144,7 +144,7 @@ def _check_row_ids(
 
 def _qualified(line: str) -> str:  # a tables.q line as the tree holds it
     matched = (
-        _TABLE.match(line) or _CONTRACT.match(line) or _ROW_IDS.match(line)
+        _TABLE.match(line) or _CONTRACT.match(line) or _ROW_IDS.match(strip_q_comments(line))
     ) and not line.startswith(".qetl.")
     return ".qetl.plant." + line if matched else line
 

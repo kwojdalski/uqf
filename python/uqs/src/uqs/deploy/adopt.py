@@ -89,6 +89,7 @@ class Survey:
     env_moved: list[str] = field(default_factory=list)
     env_real: str | None = None  # env_file by its resolved directory
     given: str = ""  # --release-dir as the operator spelled it (dest when none)
+    given_link: bool = False  # ... and it is itself a symbolic link
     releases_real: str = ""  # <dest>/releases, resolved
 
     @property
@@ -182,6 +183,7 @@ def survey(
         requested=(facts.get("requested") or release) if release is not None else None,
         env_real=facts.get("env_real") or None,
         given=(release or r.dest).rstrip("/"),
+        given_link=facts.get("given_link") == "1",
         releases_real=facts.get("releases_real", ""),
     )
     if survey.in_place:
@@ -216,8 +218,12 @@ def _in_current(s: Survey, path: str, real: str | None = None) -> str:
     current, not today's directory - when `real` (its resolved spelling) is inside the
     release; any other path stays as the operator gave it."""
     prefix = s.release_dir.rstrip("/") + "/"
-    if (real or path).startswith(prefix):
-        return f"{s.dest}/current/{(real or path)[len(prefix) :]}"
+    for p in (path, real or path):  # as given first: a link inside the release is still inside
+        if p.startswith(prefix):
+            rest = p[len(prefix) :]
+            if s.release_dir == s.dest_real and rest.split("/")[0] in ("shared", "releases"):
+                return path  # what dest holds besides the release stays where it is
+            return f"{s.dest}/current/{rest}"
     return path
 
 
@@ -291,7 +297,8 @@ def server_changes(s: Survey) -> list[str]:
         return [f"move what {s.dest} holds (but releases/, current and shared/) into {new}", link]
     steps = [f"move {s.release_dir} to {new}", link]
     if s.given not in ("", s.dest, s.release_dir.rstrip("/")):  # given is a link
-        steps.append(f"{s.given} will no longer resolve; re-point it to {s.dest}/current")
+        gone = f"{s.given} will no longer resolve"
+        steps.append(f"{gone}; re-point it to {s.dest}/current" if s.given_link else gone)
     return steps
 
 

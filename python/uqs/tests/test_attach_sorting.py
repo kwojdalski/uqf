@@ -874,6 +874,10 @@ def test_a_bundle_takes_the_row_ids_and_condition_lines_the_scaffold_writes(tmp_
             bundle_additions.table_lines(bundle, set())
 
     refused("b", LEDGER_Q + "\n" + cond, "no sorting\\[\\] above")
+    commented = bundles.read_bundle(
+        make_bundle(tmp_path / "h", "\n".join([ledger, f"row_ids[`{TABLE}]:`rid;  / the rid"]))
+    )
+    assert bundle_additions.table_lines(commented, set())[0][-1].startswith(".qetl.plant.row_ids")
     refused("c", LEDGER_Q + "\nrow_ids[`other]:`x", "row_ids\\[\\] for other")
     refused("d", f"{ledger}\nrow_ids[`{TABLE}]:`amount", "does not declare as a long column")
     refused("e", f"{ledger}\nrow_ids[`{TABLE}]:`rid\nrow_ids[`{TABLE}]:`rid", "declared twice")

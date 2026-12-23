@@ -29,7 +29,7 @@ else
   echo "current="; R=$(rp "$rel")
 fi
 echo "release_dir=$R"; echo "dest_real=$(rp "$dest")"; echo "requested=$(rp "$rel")"
-echo "releases_real=$(rp "$dest/releases")"
+echo "releases_real=$(rp "$dest/releases")"; [ -L "$rel" ] && echo given_link=1
 # a file by its resolved directory; its own name is never followed (a venv's python is a link)
 fp() {{ printf %s "$(rp "${{1%/*}}/")/${{1##*/}}"; }}
 [ -d "$R" ] && echo exists=1 || echo exists=0
