@@ -1114,6 +1114,7 @@ src/etl/core/refprice.q	.qetl.refprice.nulls	test_refprice.q
 src/etl/core/refprice.q	.qetl.refprice.params_of	test_docstring_examples.q,test_hdb_reference_price_backfill.q,test_job_output_contracts.q,test_reference_price.q,test_refprice.q
 src/etl/core/refprice.q	.qetl.refprice.price	test_docstring_examples.q,test_hdb_reference_price_backfill.q,test_job_output_contracts.q,test_reference_price.q,test_refprice.q
 src/etl/core/refprice.q	.qetl.refprice.reach	test_docstring_examples.q,test_job_output_contracts.q,test_reference_price.q,test_refprice.q
+src/etl/core/refprice.q	.qetl.refprice.reach_finite	test_docstring_examples.q,test_refprice.q
 src/etl/core/refprice.q	.qetl.refprice.refuse	test_refprice.q
 src/etl/core/refprice.q	.qetl.refprice.rows	test_docstring_examples.q,test_hdb_reference_price_backfill.q,test_refprice.q
 src/etl/core/refprice.q	.qetl.refprice.rows_of	test_docstring_examples.q,test_hdb_reference_price_backfill.q,test_job_output_contracts.q,test_reference_price.q,test_refprice.q

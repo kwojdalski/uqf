@@ -185,7 +185,12 @@ def filesystem_of(path: Path) -> str:
             ]
         else:
             out = subprocess.run(
-                ["mount"], capture_output=True, text=True, errors="replace", timeout=10, check=False
+                ["mount"],
+                capture_output=True,
+                text=True,
+                errors="surrogateescape",
+                timeout=10,
+                check=False,
             )
             rows = [(m.group(1), m.group(2)) for m in re.finditer(r" on (.+?) \((\w+)", out.stdout)]
     except OSError, subprocess.SubprocessError:

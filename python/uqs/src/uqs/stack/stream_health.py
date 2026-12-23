@@ -70,12 +70,6 @@ def running(record: dict) -> bool:
     return True
 
 
-def current(record: dict) -> bool:
-    """Whether `record` speaks for a job now: its writer's pid runs and it is not stale. What
-    `cell` believes, for a reader that cannot ask the process table which pid a row has."""
-    return running(record) and not _stale(record)
-
-
 def _is_pid(record: dict, pid: str) -> bool:
     try:
         return str(int(record.get("pid", -1))) == pid

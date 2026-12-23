@@ -60,7 +60,7 @@ def _hostname_text(flag: str) -> str:
             ["hostname", flag],
             capture_output=True,
             text=True,
-            errors="replace",
+            errors="surrogateescape",
             check=False,
             timeout=5,
         )
@@ -154,7 +154,7 @@ def _command_lines(timeout: float | None) -> list[tuple[int, str]]:
             ["ps", "-eww", "-o", "pid=,etime=,args="],
             capture_output=True,
             text=True,
-            errors="replace",
+            errors="surrogateescape",
             check=False,
             timeout=timeout,
         )
@@ -178,7 +178,7 @@ def _lsof_listening(selector: list[str], timeout: float | None) -> dict[int, lis
             ["lsof", "-nP", "-a", *selector, "-sTCP:LISTEN", "-Fpn"],
             capture_output=True,
             text=True,
-            errors="replace",
+            errors="surrogateescape",
             check=False,
             timeout=timeout,
         )

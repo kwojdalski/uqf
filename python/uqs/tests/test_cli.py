@@ -1729,7 +1729,7 @@ def test_clean_lists_what_goes_and_a_no_removes_nothing(data_dir, terminal, log_
     result = runner.invoke(cli.app, ["clean", "--match", "hdb"], input="n\n")
     assert result.exit_code == safety.EXIT_DECLINED
     assert "would remove 1 entry" in result.output
-    assert "Remove 1 entry (900B)? This cannot be undone" in result.output
+    assert "Remove the HDB's data among it: 1 entry (900B)? This cannot be undone" in result.output
     assert (data_dir / "hdb").exists()
 
 
@@ -3342,15 +3342,18 @@ def test_crypto_fills_start_refuses_a_blank_symbol_or_socket(monkeypatch, log_te
     assert said in log_text()
 
 
-def test_clean_refuses_a_blank_match_and_says_when_a_pattern_takes_everything(
+def test_clean_refuses_a_pattern_that_matches_every_path_and_says_when_it_takes_the_hdb(
     data_dir, terminal, log_text
 ):
-    """A hunt: `--match ''` matched every path and deleted the HDB with the rest."""
-    for blank in ("", "  "):
-        result = runner.invoke(cli.app, ["clean", "--match", blank, "--yes"])
-        assert result.exit_code == 1
-        assert "--match is empty or blank" in log_text()
+    """A hunt: `--match ''` matched every path and deleted the HDB with the rest; so does `|`,
+    which is `--match "$A|$B"` with both unset."""
+    for every in ("", "  ", "|", "^", "x*", "(?:)", "2026|"):
+        result = runner.invoke(cli.app, ["clean", "--match", every, "--yes"])
+        assert result.exit_code == 1, every
+        assert "matches every path" in log_text(), every
         assert (data_dir / "hdb" / "2026.09.01" / "trade").exists()
-    result = runner.invoke(cli.app, ["clean", "--match", ".*"], input="n\n")
+    result = runner.invoke(cli.app, ["clean", "--match", "."], input="n\n")
     assert "EVERYTHING in the data directory, the HDB included" in result.output
+    result = runner.invoke(cli.app, ["clean", "--match", "^hdb$"], input="n\n")
+    assert "the HDB's data among it" in result.output
     assert (data_dir / "hdb").exists()

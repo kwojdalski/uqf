@@ -90,17 +90,18 @@ def clean_targets(paths: UqsPaths, match: str | None = None) -> list[CleanTarget
                 "tplogs/ included, and keeps the link; or remove the target yourself"
             )
         return [(root, _entry_size(root))]
-    if not match.strip():
-        # an empty regex matches every path: it would delete the HDB along with the rest
-        raise UqsError(
-            "--match is empty or blank, which matches every path and would remove the whole "
-            "data directory: name what to remove (`--match '^logs$'`), or leave --match out "
-            "to clean everything on purpose"
-        )
     try:
         pattern = re.compile(match)
     except re.error as exc:
         raise UqsError(f"--match is not a valid regular expression: {exc}") from exc
+    if not match.strip() or pattern.search(""):
+        # such a pattern matches every path (`|` is what "$A|$B" is with both unset): the HDB
+        # would go with the rest
+        raise UqsError(
+            f"--match {match!r} matches every path, so it would remove the whole data directory: "
+            "name what to remove (`--match '^logs$'`), or leave --match out to clean everything "
+            "on purpose"
+        )
 
     found: list[CleanTarget] = []
 
@@ -129,6 +130,12 @@ def takes_everything(paths: UqsPaths, targets: list[CleanTarget]) -> bool:
     `.*` selects every entry, the HDB among them, and the question must say so."""
     taken = {entry for entry, _size in targets}
     return bool(taken) and all(child in taken for child in paths.torqdata.iterdir())
+
+
+def includes_hdb(paths: UqsPaths, targets: list[CleanTarget]) -> bool:
+    """Whether `targets` take the HDB, or part of it: the question says so, whatever the pattern."""
+    hdb = paths.hdb_dir
+    return any(e == hdb or e in hdb.parents or hdb in e.parents for e, _size in targets)
 
 
 def refuse_while_running(paths: UqsPaths) -> None:

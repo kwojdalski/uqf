@@ -179,7 +179,8 @@ def _carried(root: Path) -> list[Path] | None:
         done = subprocess.run(
             ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others",
              "--exclude-standard", "--", *COPIED],
-            env=env, capture_output=True, text=True, errors="replace", timeout=60, check=False,
+            env=env, capture_output=True, text=True, errors="surrogateescape",
+            timeout=60, check=False,
         )  # fmt: skip
     except OSError, subprocess.TimeoutExpired:
         return None

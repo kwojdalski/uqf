@@ -17,14 +17,28 @@ def _runner(argv, **kwargs):
     return subprocess.run(["sh", "-c", f"printf '{BAD}'; printf '{BAD}' >&2"], **kwargs)
 
 
-def test_remote_run_replaces_a_byte_that_is_not_utf8():
+def test_remote_run_keeps_a_byte_that_is_not_utf8_as_os_fsdecode_would():
+    """Output a step acts on (a path, a release name) round-trips: it is not changed into U+FFFD."""
     done = Remote("h", 5, runner=_runner).run("true", 30, "stage")
-    assert done.stdout == "caf�" and done.stderr == "caf�"
+    assert done.stdout == "caf\udce9" and done.stderr == "caf\udce9"
 
 
-def test_adopt_ssh_replaces_a_byte_that_is_not_utf8():
+def test_adopt_ssh_keeps_a_byte_that_is_not_utf8():
     r = control.Remote("t", "h", "/srv/uqf")
-    assert adopt._ssh(r, "true", _runner).stdout == "caf�"
+    assert adopt._ssh(r, "true", _runner).stdout == "caf\udce9"
+
+
+def test_a_process_under_a_non_utf8_path_is_still_listed(monkeypatch):
+    """A running stack under such a path looked stopped, and `uqs clean` deleted its data."""
+    from uqs.stack import alive
+
+    real = subprocess.run
+    monkeypatch.setattr(
+        alive.subprocess,
+        "run",
+        lambda argv, **kw: real(["sh", "-c", r"printf '  42 00:05 /srv/caf\351/q -p 5\n'"], **kw),
+    )
+    assert alive._command_lines(5) == [(42, "/srv/caf\udce9/q -p 5")]
 
 
 def _declare(tmp_path, monkeypatch, data: bytes):
@@ -84,20 +98,42 @@ def test_an_empty_source_version_is_a_usage_error_not_the_workers_default():
         backfill.resolve_version("demo_events_backfill", "")
 
 
-def test_an_unreadable_dotenv_is_skipped_with_a_warning_not_a_traceback(tmp_path, monkeypatch):
+def test_an_unreadable_dotenv_refuses_every_command_naming_the_file(tmp_path, monkeypatch, capsys):
+    """Skipped, its UQS_DATA_ROOT was lost and `uqs clean --yes` cleaned the default directory."""
+    import json
+
+    import pytest
+
+    from uqs.cli import entry
     from uqs.stack import envfiles
 
-    (tmp_path / ".env").write_text("A=1\n")
-    real = type(tmp_path).read_bytes
-
-    def denied(self):
-        raise PermissionError(13, "Permission denied")
-
-    monkeypatch.setattr(type(tmp_path), "read_bytes", denied)
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("UQS_DATA_ROOT=/precious\n")
+    dotenv.chmod(0)
+    monkeypatch.setattr(envfiles, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr("sys.argv", ["uqs", "--json", "status"])  # never reached when refused
     try:
-        assert envfiles._readable_text(tmp_path / ".env") == ""
+        with pytest.raises(SystemExit) as gone:
+            entry.main()
     finally:
-        monkeypatch.setattr(type(tmp_path), "read_bytes", real)
+        dotenv.chmod(0o600)
+    assert gone.value.code == 1
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["ok"] is False and str(dotenv) in doc["error"]
+
+
+def test_an_undecodable_dotenv_line_is_skipped_unless_it_sets_a_deciding_variable(tmp_path):
+    import pytest
+
+    from uqs.paths import UqsError
+    from uqs.stack import envfiles
+
+    dotenv = tmp_path / ".env"
+    dotenv.write_bytes(b"A=caf\xe9\nB=1\n")
+    assert envfiles.parse_dotenv(envfiles._readable_text(dotenv)) == {"B": "1"}
+    dotenv.write_bytes(b"UQS_DATA_ROOT=/d\xe9\n")
+    with pytest.raises(UqsError, match=r"\.env:1"):
+        envfiles._readable_text(dotenv)
 
 
 def test_a_bundle_ledger_that_is_not_an_object_is_refused_by_name(tmp_path, monkeypatch):
@@ -127,3 +163,13 @@ def test_an_outcome_file_with_a_non_utf8_error_byte_is_still_the_recorded_outcom
     )
     got = once.read(path, datetime(2026, 12, 23, tzinfo=UTC))
     assert got is not None and got.outcome == "failed" and "caf" in got.reason
+
+
+def test_a_bundle_ledger_entry_that_is_not_an_object_names_no_connector(tmp_path):
+    from uqs.model import connectors
+
+    (tmp_path / "src" / "etl").mkdir(parents=True)
+    ledger = tmp_path / "src" / "etl" / "installed_bundles.json"
+    for body in ('{"b": 1}', '{"b": null}', "[]"):
+        ledger.write_text(body)
+        assert connectors.bundle_connectors(tmp_path) == {}

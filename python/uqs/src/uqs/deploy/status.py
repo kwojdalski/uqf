@@ -59,12 +59,34 @@ fi
 #: Run from a release with its deploy.env: every streaming job's latest
 #: stream_health record, by the release's own reader. A release from before
 #: #832 has no reader, and says so rather than failing the whole status.
-#: A record is kept only while it is current - stream_health.current, the rule the Batches
-#: column applies: its writer's pid runs and it was renewed within STALE_AFTER, so a file left
-#: by an earlier run, a reused pid or a job this release no longer has never names a job as
-#: failing (#3322).
+#: A record is kept only while it is current - the Batches column's rule (stream_health.cell),
+#: written out here because this runs with the SERVER release's code, which may not have it:
+#: its writer's pid runs and it was renewed within STALE_AFTER, so a file left by an earlier run,
+#: a reused pid or a job this release no longer has never names a job as failing (#3322).
 _STREAM_HEALTH = (
-    "import json\n"
+    "import json, os\n"
+    "from datetime import UTC, datetime, timedelta\n"
+    "def current(record):\n"
+    "    try:\n"
+    "        pid = int(record.get('pid'))\n"
+    "    except (TypeError, ValueError):\n"
+    "        return False\n"
+    "    if pid <= 0:\n"
+    "        return False\n"
+    "    try:\n"
+    "        os.kill(pid, 0)\n"
+    "    except PermissionError:\n"
+    "        pass\n"
+    "    except OSError:\n"
+    "        return False\n"
+    "    try:\n"
+    "        at = str(record['at'])\n"
+    "        head, _, frac = at.partition('.')\n"
+    "        at = datetime.fromisoformat(head + '.' + (frac or '0')[:6].ljust(6, '0'))\n"
+    "        at = at.replace(tzinfo=UTC) if at.tzinfo is None else at\n"
+    "    except (KeyError, TypeError, ValueError):\n"
+    "        return True\n"
+    "    return datetime.now(UTC) - at <= timedelta(minutes=3)\n"
     "try:\n"
     "    from uqs.paths import default_paths\n"
     "    from uqs.stack import stream_health\n"
@@ -72,7 +94,7 @@ _STREAM_HEALTH = (
     "    print(json.dumps(None))\n"
     "else:\n"
     "    records = stream_health.read(default_paths())\n"
-    "    print(json.dumps({p: r for p, r in records.items() if stream_health.current(r)}))\n"
+    "    print(json.dumps({p: r for p, r in records.items() if current(r)}))\n"
 )
 
 

@@ -52,7 +52,7 @@
 / @return the exclusive instant through which the fills are present
 / @eg .qpipe.source.hdb_executions.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000
 .qpipe.source.hdb_executions.complete_through:{[h]
-    .qetl.source.ipc_call[h;{[a] .qetl.mapped.newest_stamp[a;`source_time]};enlist `executions]}
+    .qetl.source.ipc_call[h;{[a] f:@[value;".qetl.mapped.newest_stamp";{[e] '"complete_through: the HDB process has no uqf tree loaded (.qetl.mapped.newest_stamp is undefined) - load src/etl/core/mapped_books.q there"}]; f[a;`source_time]};enlist `executions]}
 
 / The fixture's fills, which are the bars example of exec_bars.q: EURUSD in
 / two minutes (one fill exactly on the boundary) and one USDJPY fill.

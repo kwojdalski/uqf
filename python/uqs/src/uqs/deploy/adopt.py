@@ -120,7 +120,7 @@ def _ssh(r: Remote, inner: str, runner: Runner) -> subprocess.CompletedProcess:
     try:
         done = runner(
             ["ssh", *opts, r.host, _shell(r, inner)],
-            capture_output=True, text=True, errors="replace", check=False,
+            capture_output=True, text=True, errors="surrogateescape", check=False,
         )  # fmt: skip
     except OSError as exc:
         raise UqsError(f"could not run ssh: {exc}") from None

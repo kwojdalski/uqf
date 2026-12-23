@@ -39,6 +39,7 @@ def bundle_connectors(root: Path) -> dict[str, Path]:
     return {
         f"{bundle}/{Path(rel).stem}": root / rel
         for bundle, entry in sorted(entries.items())
+        if isinstance(entry, dict)
         for rel in entry.get("connectors", [])
         if rel.endswith("_feed.py")
     }

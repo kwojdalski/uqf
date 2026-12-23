@@ -441,15 +441,29 @@
     .qunit.assertEquals[count d`rows;0;"a step to an instant already reached produces nothing"]};
 
 / A stale of 0Wn (a rule with no staleness limit) is a reach without limit: the sum wrapped to a negative span and the live
-/ buffer was trimmed of the very books the backfill reader still prices from.
-.qt.qetl.refprice.test_an_unlimited_staleness_is_an_unlimited_reach_and_the_live_buffer_keeps_its_books:{[t]
+/ buffer was trimmed of the very books the backfill reader still prices from. It is trimmed now to the finite reach, keeping each
+/ key's newest older book - the buffer stays flat, and the prices are the untrimmed reader's.
+.qt.qetl.refprice.test_an_unlimited_staleness_is_an_unlimited_reach_and_the_live_buffer_stays_flat_and_right:{[t]
     s:2026.09.17D10:00:00;
-    .qetl.refprice.define[`unl;`sym`rules!(`BTC;.qt.qetl.refprice.rule[`method`window`stale!(`twap_mid;0D00:00:20;0Wn)])];
+    .qetl.refprice.define[`unl;`sym`rules!(`BTC;.qt.qetl.refprice.rule[`method`stale!(`best_top;0Wn)])];
     .qunit.assertEquals[.qetl.refprice.reach `unl;0Wn;"no staleness limit: no limit to the reach"];
-    b:.qt.qetl.refprice.books enlist (`x;s-0D01;100f;102f);
+    old:((`x;s-1D;100f;102f);(`y;s-2D;110f;112f));
+    new:{[s;i] (`x;s+i*0D00:01;100f+i;102f+i)}[s] each 1+til 40;
+    b:.qt.qetl.refprice.books old,new;
     cols_:.qetl.refprice.columns `unl;
-    st:.qetl.refprice.live.add[.qetl.refprice.live.start[`unl;s;.qetl.mapped.arrange[.qt.qetl.refprice.order;0#cols_#b]];cols_#b];
-    .qunit.assertEquals[count st`buffer;1;"a book a day old is still held"]};
+    st:.qetl.refprice.live.start[`unl;s-3D;.qetl.mapped.arrange[.qt.qetl.refprice.order;0#cols_#b]];
+    st:.qetl.refprice.live.add[st;cols_#select from b where source_time<=s];
+    rows:();
+    i:0;
+    while[i<40;
+        i+:1;
+        st:.qetl.refprice.live.add[st;cols_#select from b where source_time>s+(i-1)*0D00:01, source_time<=s+i*0D00:01];
+        o:.qetl.refprice.live.step[st;s+i*0D00:01+0D00:00:30];
+        rows,:enlist o`rows; st:o`state];
+    .qunit.assertTrue[(count st`buffer)<5;"the buffer stays flat: the newest book of each key and the few within the finite reach"];
+    mem:.qt.qetl.refprice.over[`unl;b;s-3D;s+41*0D00:01];
+    got:raze rows;
+    .qunit.assertEquals[select source_time, mid from got where source_time>s;select source_time, mid from mem where source_time>s;"and the prices are the untrimmed answer, the old venue's book included"]};
 
 / ---------------------------------------------------------------- #3146
 

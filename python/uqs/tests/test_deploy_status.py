@@ -412,3 +412,28 @@ def test_a_stream_health_record_its_writer_stopped_renewing_is_not_failing(tmp_p
         env={**os.environ, "UQF_STATUS_DIR": str(tmp_path)},
     ).stdout
     assert json.loads(out.strip().splitlines()[-1]) == {}
+
+
+def test_the_health_script_needs_nothing_the_server_release_may_lack(tmp_path):
+    """It runs with the SERVER release's code: one from before this rule moved here must
+    give the same answer, so the rule is in the script, not borrowed from the module."""
+    import os
+    import sys
+
+    old = {"process": "oldjob1", "pid": os.getpid(), "failing": True, "at": "2026-01-01T00:00:00"}
+    live = {"process": "newjob1", "pid": os.getpid(), "failing": True}
+    for record in (old, live):
+        (tmp_path / f"stream_health_{record['process']}.txt").write_text(json.dumps(record))
+    prelude = (
+        "import uqs.stack.stream_health as m\n"
+        "for name in ('current',):\n"
+        "    if hasattr(m, name): delattr(m, name)\n"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", prelude + status._STREAM_HEALTH],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "UQF_STATUS_DIR": str(tmp_path)},
+    ).stdout
+    assert set(json.loads(out.strip().splitlines()[-1])) == {"newjob1"}

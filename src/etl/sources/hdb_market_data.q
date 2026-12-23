@@ -63,7 +63,7 @@
 / @return the exclusive instant through which the books are present
 / @eg .qpipe.source.hdb_market_data.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000
 .qpipe.source.hdb_market_data.complete_through:{[h]
-    .qetl.source.mapped_call[h;{[a] .qetl.mapped.newest a};enlist `order`market!(.qetl.mapped.market_order[];`)]}
+    .qetl.source.mapped_call[h;{[a] f:@[value;".qetl.mapped.newest";{[e] '"complete_through: the HDB process has no uqf tree loaded (.qetl.mapped.newest is undefined) - load src/etl/core/mapped_books.q there"}]; f a};enlist `order`market!(.qetl.mapped.market_order[];`)]}
 
 / The fixture's books: the liquidity example of book_liquidity_1m.q (UQFDEPTH twice in
 / the 10:00 minute and once on 10:01:00, a crypto book and a malformed LP_B book),

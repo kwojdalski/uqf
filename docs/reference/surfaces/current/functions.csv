@@ -1299,6 +1299,7 @@ qetl.refprice,midnights,function,2,tz dates
 qetl.refprice,optional,value,,
 qetl.refprice,price,function,4,d reader r times
 qetl.refprice,reach,function,1,name
+qetl.refprice,reach_finite,function,1,name
 qetl.refprice,required,value,,
 qetl.refprice,rows,function,4,name reader from_t to_t
 qetl.refprice,rows_of,function,5,d reader r from_t to_t

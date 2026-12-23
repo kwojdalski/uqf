@@ -1741,7 +1741,7 @@
         .qetl.cfg.set_layers[()!();()!();()!()]; r}[sp];
     .qunit.assertEquals[try[`retry_max_attempts;"thre"];2#enlist "worker config invalid (1 problem(s)): setting retry_max_attempts (from the overrides layer) is not an integer: thre";"retry attempts"];
     .qunit.assertEquals[try[`max_duration_ms;"abc"];2#enlist "max_duration_ms (UQF_MAX_DURATION_MS) must be a positive whole number of milliseconds, got abc";"max duration"];
-    .qunit.assertEquals[try[`max_duration_ms;"9999999999999"];2#enlist "max_duration_ms (UQF_MAX_DURATION_MS) is too large: the deadline would overflow a timestamp, got 9999999999999";"a limit whose deadline wraps"];
+    .qunit.assertEquals[try[`max_duration_ms;"9999999999999"];2#enlist "max_duration_ms (UQF_MAX_DURATION_MS) is too large: its nanoseconds overflow a long, got 9999999999999";"a limit whose nanoseconds wrap"];
     .qunit.assertEquals[try[`dry_run;"tru"];2#enlist "mode: dry_run is tru, not a boolean - use one of 1, true, yes, on, 0, false, no, off";"dry run"]};
 
 / fill_columns from config is held to the output columns before the first window, as the flag's are.

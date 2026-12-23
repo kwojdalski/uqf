@@ -89,10 +89,18 @@ def _list(targets: list[stack_clean.CleanTarget], verb: str) -> None:
     )
 
 
-def _question(targets: list[stack_clean.CleanTarget], everything: bool = False) -> str:
+def _question(
+    targets: list[stack_clean.CleanTarget], everything: bool = False, hdb: bool = False
+) -> str:
     total = _human_bytes(sum(size for _entry, size in targets))
     n = len(targets)
-    scope = "EVERYTHING in the data directory, the HDB included: " if everything else ""
+    scope = (
+        "EVERYTHING in the data directory, the HDB included: "
+        if everything
+        else "the HDB's data among it: "
+        if hdb
+        else ""
+    )
     return f"Remove {scope}{n} entr{'y' if n == 1 else 'ies'} ({total})? This cannot be undone"
 
 
@@ -132,7 +140,8 @@ def clean(
             if planned:
                 _list(planned, "would remove")
                 everything = stack_clean.takes_everything(_paths(), planned)
-                safety.confirm(_question(planned, everything), yes=False)
+                hdb = stack_clean.includes_hdb(_paths(), planned)
+                safety.confirm(_question(planned, everything, hdb), yes=False)
         targets = stack_clean.clean(_paths(), match=match, dry_run=dry_run)
     except UqsError as exc:
         _die(exc)
