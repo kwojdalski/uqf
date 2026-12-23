@@ -386,7 +386,8 @@ jobs:
         # failure not listed fails the build, and so does a listed test that
         # now passes - the list only shrinks (#863).
         if: ${{ !cancelled() && env.PEACHQ_BIN != '' }}
-        timeout-minutes: 10
+        # 390 to 540 s on 2026-12-23, and past 600 twice that day: the live schema suites start real processes
+        timeout-minutes: 16
         # tests/qrun/test_q_suite.py drives it (#1808), and --require-q peachq
         # fails it, rather than skipping, should PeachQ not be had.
         # every test's outcome, gathered (scripts/peachq/full_suite.py), kept below
