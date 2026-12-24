@@ -622,3 +622,25 @@ def test_a_process_row_with_padded_fields_is_the_row_q_reads():
     reg = Registry(Path("p.csv"), (b"host,procname\n", b"localhost, rdb1 \n"), ("host", "procname"))
     assert reg.line_of("rdb1") == "localhost, rdb1 "
     assert reg.rows() == [{"host": "localhost", "procname": "rdb1"}]
+
+
+def test_a_retried_consumer_attach_keeps_the_subscriber_count_of_the_first_try(world, monkeypatch):
+    from attach_support import FakeStack
+
+    from uqs.attach.remote import IpcError
+
+    real, lost = FakeStack.call, []
+
+    def losing(self, endpoint, op, request):
+        answer = real(self, endpoint, op, request)
+        if op == "consumer_attach" and not lost and not request.get("dry_run"):
+            lost.append(endpoint.procname)
+            raise IpcError(endpoint, op, "the answer was lost")
+        return answer
+
+    monkeypatch.setattr(FakeStack, "call", losing)
+    assert run("add", *new(world), "--yes").exit_code == 1 and lost
+    again = run("add", "pb-uat", "--yes")
+    assert again.exit_code == 0, said(world, again)
+    removed = run("remove", "pb-uat", "--yes")
+    assert removed.exit_code == 0, said(world, removed)
