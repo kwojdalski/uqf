@@ -166,6 +166,18 @@
     w:lines where `WARNING=first each lines;
     .qunit.assertTrue[0<count ss[first w[;2];"uqs job backfill hdb_exec_bars_backfill --from 2026.10.08D23:58:00"];"the warning gives the twin's refill command"]};
 
+/ A restarted job holds none of the windows before the roll: a late row of one, logged after the roll and replayed or received now, is
+/ refused as a running job refuses it - never opened as a partial bar of the closed day.
+.qt.qetl.job.stream.bars.test_a_restart_after_the_roll_refuses_a_late_row_of_the_closed_day:{[t]
+    nm:.qt.qetl.job.stream.bars.job `bt_midnight;
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[] 2026.10.09D00:00:00};
+    `.qt.qetl.job.stream.bars.clock set 2026.10.09D00:00:03;
+    .qetl.job.stream.bars.withhold_rolled nm;
+    ns:.qetl.job.stream.namespace nm;
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[2026.10.08D23:59:55;`EURUSD;1f;1.1]];
+    .qunit.assertEquals[(get ` sv ns,`closed_before;count get ` sv ns,`pending);(2026.10.09D00:00:00;0);"no window of the closed day is opened"];
+    .qunit.assertEquals[(get ` sv ns,`dropped)`reason;enlist `late;"the row is refused as late"]};
+
 .qt.qetl.job.stream.bars.test_a_transport_that_cannot_replay_earlier_days_says_what_is_lost:{[t]
     dir:"build/test-bars-midnight-nolog";
     system"rm -rf ",dir;

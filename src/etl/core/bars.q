@@ -338,6 +338,8 @@
 / them in, not the day they belong to: `date=D` would miss the end of D, and the twin's replace of D would leave a second
 / copy in D+1. The streaming job never writes the HDB, so they are withheld, marked closed, and the warning names the twin
 / that refills the day. Windows of the plant's current day are untouched. A plant that cannot say its roll withholds nothing.
+/ The roll is also recorded as closed_before: the restarted job holds none of the earlier windows, so a late row of one is
+/ refused as late, as it is in a job that ran through the roll, never opened as a partial bar.
 / @param name the job
 / @return how many rows were withheld
 / @private
@@ -346,6 +348,10 @@
     ns:.qetl.job.stream.namespace name;
     roll:.qetl.job.stream.rolling.plant_roll[name;(get ` sv ns,`now)[]];
     if[null roll; :0];
+    / a restart holds none of the windows before the roll, so a row of one arriving now (within the lateness, logged after the roll) would
+    / open a PARTIAL bar of the closed day, which a running job refuses (closed_before) and this one, restarted, did not
+    cb:` sv ns,`closed_before;
+    cb set roll|0Np^get cb;
     pq:` sv ns,`pending;
     mask:(((get pq)`bar_start)+d`width)<=roll;
     if[not any mask; :0];
