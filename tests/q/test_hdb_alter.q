@@ -300,6 +300,25 @@
     r:.qt.qproc.hdbalter.undo root;
     .qunit.assertEquals[(r 1;not ()~key hsym `$root,"/2026.01.04/pb/amount");(0;1b);"a file that is not the old column's own is not ours to delete"]};
 
+/ An unfinished offline compression of the table refuses an alter of it - its recovery would put the old columns back over the change.
+.qt.qproc.hdbalter.test_an_alter_is_refused_while_an_offline_compression_is_unfinished:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    j:.qt.qproc.hdbalter.scratch[],"/journal/pb.json"; system "mkdir -p ","/" sv -1_"/" vs j; (hsym `$j) 0: enlist "{\"state\":\"installing\"}";
+    mk:root,".staging/compress/2026.01.04.pb"; system "mkdir -p ","/" sv -1_"/" vs mk; (hsym `$mk) 0: enlist j;
+    before:.qt.qproc.hdbalter.snapshot[root];
+    o:.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply"];
+    .qunit.assertTrue[(1=o 1) and .qt.qproc.hdbalter.says[o;"offline compression of pb is unfinished in 2026.01.04"];"refused, naming the date"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"and nothing is written"]};
+
+/ The final check compares row counts too: a column cut short while the run was stopped is not a clean run, and its journal is not closed.
+.qt.qproc.hdbalter.test_the_final_check_refuses_a_column_that_lost_rows_and_does_not_close_the_journal:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root;"-addcol qty:f -apply -test_interrupt_after 1"];
+    f:hsym `$root,"/2026.01.05/pb/n"; f set 1#get f;
+    a:.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply"];
+    .qunit.assertTrue[(1=a 1) and .qt.qproc.hdbalter.says[a;"its columns hold"];"the final check names the partition and the counts"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"failed";"and does not call the run completed"]};
+
 / --- plan, resume and undo agree with the write (#3190) ------------------------------
 
 / Undo the newest journal of `root`, applied: (output lines; exit code).

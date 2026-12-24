@@ -331,19 +331,16 @@
     .qunit.assertTrue[0<count lines where lines[;2] like "columns of different lengths*";"and the repair steps are logged"];
     .qunit.assertEquals[count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hragged]),"/time";23;"nothing was cut"]};
 
-/ Another partition's claim over the same hours covers other rows: the torn tail is still cut.
-.qt.qetl.hdb_crash.test_another_partitions_claim_over_the_same_hours_does_not_stop_the_repair:{[t]
+/ A claim of ANOTHER partition over the same date is still a claim over rows that may be in the tail: without the marker nothing is cut.
+.qt.qetl.hdb_crash.test_another_partitions_claim_does_not_let_an_unproven_tail_be_cut:{[t]
     root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
     m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
     .qt.qetl.hdb_crash.ragged[root;`time]; .qt.qetl.hdb_crash.ragged[root;`sym];
+    r:@[{.qt.qetl.hdb_crash.with_claim[`elsewhere;{[x;u] .qetl.io.align_part[x;2026.01.02;`hragged]}[x]]};root;{x}];
+    .qunit.assertTrue[r like "*the ledger covers*";"refused"];
+    .qetl.io.append_begin[root;2026.01.02;`hragged;20;3];
     r:.qt.qetl.hdb_crash.with_claim[`elsewhere;{[x;u] .qetl.io.align_part[x;2026.01.02;`hragged]}[root]];
-    .qunit.assertEquals[(r;count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hragged]),"/time");(1b;20);"cut to the shortest"];
-    root2:.qt.qetl.hdb_crash.root[]; m2:.qetl.io.hdb[root2;`time];
-    m2[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
-    .qt.qetl.hdb_crash.ragged[root2;`time]; .qt.qetl.hdb_crash.ragged[root2;`sym];
-    / the last row's sym is s3 (id 13): a claim of that partition covers what would be cut
-    r:.[{[x;ps] .qt.qetl.hdb_crash.with_claim[ps;{[x;u] .qetl.io.align_part[x;2026.01.02;`hragged]}[x]]};(root2;`s3);{x}];
-    .qunit.assertTrue[r like "*the ledger covers*";"a claim of a partition among the tail's syms does stop it"]};
+    .qunit.assertEquals[(r;count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hragged]),"/time");(1b;20);"cut once the marker proves it"]};
 
 / A partition written by hand: the columns of `.d` with these lengths, `time` a day's instants, the symbol columns plain.
 .qt.qetl.hdb_crash.manual:{[root;cs;lens]
@@ -363,16 +360,6 @@
     .qt.qetl.hdb_crash.manual[root;`time`sym`id`px;21 30 30 30];
     .qunit.assertEquals[.qetl.io.align_part[root;2026.01.02;`hragged];1b;"and with no claim over the day it is cut, as before"]};
 
-/ Whichever symbol column partitions the table is compared with the claim's partition, not only `sym`.
-.qt.qetl.hdb_crash.test_the_claims_partition_is_compared_with_every_symbol_column_of_the_tail:{[t]
-    root:.qt.qetl.hdb_crash.root[];
-    .qt.qetl.hdb_crash.manual[root;`time`feed`px;30 30 21];
-    r:.[{[x;p] .qt.qetl.hdb_crash.with_claim[p;{[x;u] .qetl.io.align_part[x;2026.01.02;`hragged]}[x]]};(root;`fill);{x}];
-    .qunit.assertTrue[r like "*the ledger covers*";"a claim of the partition `fill, the value of the tail's feed, stops the cut"];
-    .qt.qetl.hdb_crash.manual[root;`time`feed`px;30 30 21];
-    r:.qt.qetl.hdb_crash.with_claim[`quote;{[x;u] .qetl.io.align_part[x;2026.01.02;`hragged]}[root]];
-    .qunit.assertEquals[r;1b;"another feed's claim over the same hours does not"]};
-
 / A killed append is repaired whatever the table looks like: finished, without sym, or with `time` not its first column.
 .qt.qetl.hdb_crash.test_a_finished_table_without_sym_is_repaired:{[t]
     root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
@@ -381,13 +368,16 @@
     r:.qetl.io.align_part[root;2026.01.02;`hragged];
     .qunit.assertEquals[(r;count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hragged]),"/px");(1b;20);"trimmed: a finished table is no reason to keep a torn tail"]};
 
-.qt.qetl.hdb_crash.test_a_tail_with_no_time_in_the_long_columns_is_cut:{[t]
+.qt.qetl.hdb_crash.test_a_tail_with_no_time_in_the_long_columns_is_cut_only_when_the_marker_proves_it:{[t]
     root:.qt.qetl.hdb_crash.root[];
     base:.qetl.io.part_path[root;2026.01.02;`hragged]; system"mkdir -p ",base;
     (hsym `$base,"/.d") set `id`time`px;
     (hsym `$base,"/id") set til 23; (hsym `$base,"/time") set 2026.01.02D00:00:00.000000000+1000000*til 20; (hsym `$base,"/px") set 1f*til 20;
+    r:@[{.qt.qetl.hdb_crash.with_claim[`;{[x;u] .qetl.io.align_part[x;2026.01.02;`hragged]}[x]]};root;{x}];
+    .qunit.assertTrue[r like "*the ledger covers*";"a claim over the day and no marker: nothing proves the rows past the shortest column are not covered"];
+    .qetl.io.append_begin[root;2026.01.02;`hragged;20;3];
     r:.qt.qetl.hdb_crash.with_claim[`;{[x;u] .qetl.io.align_part[x;2026.01.02;`hragged]}[root]];
-    .qunit.assertEquals[(r;count get hsym `$base,"/id");(1b;20);"the rows past the shortest column have no time: nothing to be covered"]};
+    .qunit.assertEquals[(r;count get hsym `$base,"/id");(1b;20);"the marker proves it"]};
 
 / Nothing is lost by moving away a table whose every column present has no rows, covered or not.
 .qt.qetl.hdb_crash.test_an_empty_partition_is_set_aside_even_when_the_ledger_covers_the_day:{[t]
@@ -438,9 +428,12 @@
     / UTC stack: 2026.01.06 is a plain day, the claim's window is the day before and says it wrote 2026.01.06
     r:@[{.qt.qetl.hdb_crash.under_ledger[.qt.qetl.hdb_crash.ledger_claim[`hcrash;`;2026.01.05D23:00;2026.01.06D00:00;20;enlist 2026.01.06];{[x;u] .qetl.io.quarantine_incomplete[x;2026.01.06;`hcrash]}[x]]};root;{x}];
     .qunit.assertTrue[r like "*calls 2026.01.06 covered for hcrash*";"refused"];
-    / and one whose window meets the day but wrote another date does not cover it
-    r:.qt.qetl.hdb_crash.under_ledger[.qt.qetl.hdb_crash.ledger_claim[`hcrash;`;2026.01.06D00:00;2026.01.07D00:00;20;enlist 2026.01.07];{[x;u] .qetl.io.quarantine_incomplete[x;2026.01.06;`hcrash]}[root]];
-    .qunit.assertEquals[(r;()~key hsym `$base);(1b;1b);"set aside, its rows are another date's"]};
+    / a claim whose window meets the UTC day still counts when it says it wrote another date: attributing by touched only adds
+    r:@[{.qt.qetl.hdb_crash.under_ledger[.qt.qetl.hdb_crash.ledger_claim[`hcrash;`;2026.01.06D00:00;2026.01.07D00:00;20;enlist 2026.01.07];{[x;u] .qetl.io.quarantine_incomplete[x;2026.01.06;`hcrash]}[x]]};root;{x}];
+    .qunit.assertTrue[r like "*calls 2026.01.06 covered for hcrash*";"refused, as master refuses"];
+    / and a claim whose window meets neither the UTC day nor the plant day, and names no date for it, does not
+    r:.qt.qetl.hdb_crash.under_ledger[.qt.qetl.hdb_crash.ledger_claim[`hcrash;`;2026.01.08D00:00;2026.01.09D00:00;20;`date$()];{[x;u] .qetl.io.quarantine_incomplete[x;2026.01.06;`hcrash]}[root]];
+    .qunit.assertEquals[(r;()~key hsym `$base);(1b;1b);"set aside, no claim reaches it"]};
 
 / A truncated column (a short one before a longer one) is cut under no claim over the plant's day: on a 17:00 roll the claim sits before UTC midnight.
 .qt.qetl.hdb_crash.test_a_truncated_column_of_a_rolled_day_is_not_cut_under_its_claim:{[t]
@@ -454,21 +447,110 @@
     .qunit.assertTrue[r like "*the ledger covers*";"refused"];
     .qunit.assertEquals[count get hsym `$base,"/px";30;"nothing was cut"]};
 
-/ The torn tail of a killed append is repaired when the claims over the day provably hold none of it - however the claim's hours
-/ overlap the tail: an empty window's claim, or an older release's claim of the rows already there, is no claim on rows
-/ the killed append wrote. A claim of more rows than the columns hold, or a remainder (rows unknown), still refuses.
-.qt.qetl.hdb_crash.test_a_torn_tail_the_claims_provably_do_not_hold_is_cut:{[t]
-    {[claim;want]
-        root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
-        m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
-        .qt.qetl.hdb_crash.ragged[root;`time]; .qt.qetl.hdb_crash.ragged[root;`sym];
-        r:@[{.qt.qetl.hdb_crash.under_ledger[x;{[root;u] .qetl.io.align_part[root;2026.01.02;`hragged]}[y]]}[claim];root;{x}];
-        .qunit.assertEquals[$[1b~r;`cut;r like "*the ledger covers*";`refused;`other];want;"the claim's verdict"]}'[
-        (.qt.qetl.hdb_crash.ledger_of[`hragged;`;0];                 / an empty window, restated
-         .qt.qetl.hdb_crash.ledger_of[`hragged;`;20];                / the 20 rows the partition held
-         .qt.qetl.hdb_crash.ledger_of[`hragged;`;23];                / more than the shortest column holds: one is lost
-         .qt.qetl.hdb_crash.ledger_remainder`hragged);
-        `cut`cut`refused`refused]};
+/ A torn tail is cut under a claim only when the append's own marker PROVES the rows past the shortest column are its - never on the
+/ ledger's say that its claims hold fewer rows (the covered rows need not be the first in the file, and unclaimed rows are good data).
+.qt.qetl.hdb_crash.torn_under:{[claim;marker]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
+    .qt.qetl.hdb_crash.ragged[root;`time]; .qt.qetl.hdb_crash.ragged[root;`sym];
+    if[count marker; .qetl.io.append_begin[root;2026.01.02;`hragged;marker 0;marker 1]];
+    r:@[{.qt.qetl.hdb_crash.under_ledger[x;{[root;u] .qetl.io.align_part[root;2026.01.02;`hragged]}[y]]}[claim];root;{x}];
+    (r;count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hragged]),"/time";.qetl.io.append_intent[root;2026.01.02;`hragged])}
+
+.qt.qetl.hdb_crash.test_a_torn_tail_is_cut_under_a_claim_only_when_the_appends_marker_proves_it:{[t]
+    clm:.qt.qetl.hdb_crash.ledger_of[`hragged;`;23];
+    r:.qt.qetl.hdb_crash.torn_under[clm;()];
+    .qunit.assertTrue[(first r) like "*the ledger covers*";"no marker: a claim over the tail refuses, whatever its row count"];
+    .qunit.assertEquals[r 1;23;"and nothing is cut"];
+    r:.qt.qetl.hdb_crash.torn_under[clm;20 3];
+    .qunit.assertEquals[(r 0;r 1;r 2);(1b;20;());"the marker (20 rows held, 3 appended) proves the tail is the append's: cut, marker dropped"];
+    r:.qt.qetl.hdb_crash.torn_under[clm;21 3];
+    .qunit.assertTrue[(first r) like "*the ledger covers*";"a shortest column below the rows the date held is a truncation: refused despite the marker"];
+    r:.qt.qetl.hdb_crash.torn_under[clm;10 3];
+    .qunit.assertTrue[(first r) like "*the ledger covers*";"a longest column past pre+n is not that append's: refused"];
+    r:.qt.qetl.hdb_crash.torn_under[.qt.qetl.hdb_crash.ledger_remainder`hragged;20 3];
+    .qunit.assertEquals[r 0;1b;"a remainder over the day does not matter when the marker proves the tail"]};
+
+/ The cut is resumable: a kill inside it leaves lengths that RISE along .d, and the marker still proves the tail.
+.qt.qetl.hdb_crash.test_a_kill_inside_the_trim_is_resumed_under_the_marker:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
+    .qetl.io.append_begin[root;2026.01.02;`hragged;20;3];
+    {.qt.qetl.hdb_crash.ragged[x;y]}[root] each `time`sym`id;
+    b:.qetl.io.part_path[root;2026.01.02;`hragged];
+    (hsym `$b,"/time") set 20#get hsym `$b,"/time";
+    r:.qt.qetl.hdb_crash.under_ledger[.qt.qetl.hdb_crash.ledger_of[`hragged;`;23];{[root;u] .qetl.io.align_part[root;2026.01.02;`hragged]}[root]];
+    .qunit.assertEquals[(r;{count get hsym `$x,"/",string y}[b] each `time`sym`id`k`px);(1b;5#20);"every column ends at 20"]};
+
+/ The append's own write leaves the marker while it writes and none when it is done; a kill in between leaves it.
+.qt.qetl.hdb_crash.test_an_append_leaves_its_marker_only_until_it_is_done:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
+    `.qt.qetl.hdb_crash.seen set ();
+    old:.qetl.io.append_end;
+    `.qetl.io.append_end set {[root;d;t] `.qt.qetl.hdb_crash.seen set .qetl.io.append_intent[root;d;t]};
+    ids:100+til 5;
+    m[`write][`hragged;([] time:2026.01.02D12:00:00.000000000+1000000*til 5; sym:`$"s",/:string ids mod 5; id:ids; k:ids*3; px:ids%7)];
+    `.qetl.io.append_end set old;
+    .qunit.assertEquals[.qt.qetl.hdb_crash.seen;20 5;"the marker holds the rows the date had and the rows the append adds"];
+    .qetl.io.append_end[root;2026.01.02;`hragged];
+    .qunit.assertEquals[.qetl.io.append_intent[root;2026.01.02;`hragged];();"and append_end drops it"];
+    m[`write][`hragged;([] time:2026.01.02D13:00:00.000000000+1000000*til 5; sym:`$"s",/:string ids mod 5; id:ids; k:ids*3; px:ids%7)];
+    .qunit.assertEquals[.qetl.io.append_intent[root;2026.01.02;`hragged];();"a finished append leaves none"]};
+
+/ A second tear of the same date and table keeps the first copy.
+.qt.qetl.hdb_crash.test_a_second_tear_keeps_the_first_quarantined_copy:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
+    {[root] .qt.qetl.hdb_crash.ragged[root;`px]; .qetl.io.align_part[root;2026.01.02;`hragged]} each root,root;
+    q:(.qetl.io.staging root),"/quarantine/2026.01.02/";
+    .qunit.assertEquals[asc key hsym `$q;asc `hragged.torn`hragged.torn.2;"both copies stand"]};
+
+/ A claim whose window meets the UTC day of the date and says nothing of what it wrote counts, though the stack's roll puts the window in
+/ the next plant day: the calendar adopted now may not be the one the partition was filed under.
+.qt.qetl.hdb_crash.test_a_claim_meeting_only_the_utc_day_covers_the_partition_under_a_rolling_calendar:{[t]
+    root:.qt.qetl.hdb_crash.root[];
+    .qt.qetl.hdb_crash.rolled_lacking root;
+    .qetl.io.use_calendar "off=-25200000000000,adj=0";
+    r:@[{.qt.qetl.hdb_crash.under_ledger[.qt.qetl.hdb_crash.ledger_claim[`hcrash;`;2026.01.06D18:00;2026.01.06D20:00;20;`date$()];{[x;u] .qetl.io.quarantine_incomplete[x;2026.01.06;`hcrash]}[x]]};root;{x}];
+    .qetl.io.use_calendar "";
+    .qunit.assertTrue[r like "*calls 2026.01.06 covered for hcrash*";"refused: the window is in the UTC day 2026.01.06 though not in its 17:00-roll day"]};
+
+/ retire checks every table it would remove before it removes one: a pending compression on the target must not leave the date's empty tables gone.
+.qt.qetl.hdb_crash.test_retire_refuses_before_it_drops_the_empty_tables_of_the_date:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hcrash;.qt.qetl.hdb_crash.rows[]];
+    m[`write][`hother;.qt.qetl.hdb_crash.rows[]]; m[`finish][::]; .qetl.io.retire[root;2026.01.02;`hother];
+    before:key hsym `$(string root),"/2026.01.02";
+    j:(first system"mktemp -d"),"/journal/hcrash.json"; system"mkdir -p ","/" sv -1_"/" vs j; (hsym `$j) 0: enlist "{}";
+    mk:.qetl.io.compress_marker[root;2026.01.02;`hcrash]; system"mkdir -p ","/" sv -1_"/" vs mk; (hsym `$mk) 0: enlist j;
+    r:@[{.qetl.io.retire[x;2026.01.02;`hcrash]; "no error"};root;{x}];
+    .qunit.assertTrue[r like "*has an unfinished offline compression*";"refused"];
+    .qunit.assertEquals[key hsym `$(string root),"/2026.01.02";before;"and the date still holds every table it held"]};
+
+/ A marker whose journal entry says installed is a finished install a kill left: dropped, no refusal.
+.qt.qetl.hdb_crash.test_a_marker_whose_entry_says_installed_is_dropped:{[t]
+    root:.qt.qetl.hdb_crash.root[];
+    j:(first system"mktemp -d"),"/journal/hcrash.json"; system"mkdir -p ","/" sv -1_"/" vs j; (hsym `$j) 0: enlist "{\"state\":\"installing\"}";
+    mk:.qetl.io.compress_marker[root;2026.01.02;`hcrash]; system"mkdir -p ","/" sv -1_"/" vs mk; (hsym `$mk) 0: enlist j;
+    .qunit.assertEquals[.qetl.io.compress_pending[root;2026.01.02;`hcrash];j;"installing: pending"];
+    (hsym `$j) 0: enlist "{\"state\":\"installed\"}";
+    r:.qetl.io.compress_pending[root;2026.01.02;`hcrash];
+    .qunit.assertEquals[(r;()~key hsym `$mk);("";1b);"installed: not pending, marker dropped"]};
+
+/ A nested column whose companion file is gone crashes KDB-X when mapped: every writer and recover refuse it, naming the file, before
+/ anything counts the column's rows. It is known to be nested by a sibling date that has the companion.
+.qt.qetl.hdb_crash.test_a_nested_column_without_its_companion_is_refused_before_it_is_read:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    nested:{[d] ([] time:d+1000000*til 5; sym:5#`a; id:til 5; note:{"n",string x} each til 5)};
+    m[`write][`hnest;nested 2026.01.02D00:00:00.000000000]; m[`write][`hnest;nested 2026.01.03D00:00:00.000000000]; m[`finish][::];
+    b:.qetl.io.part_path[root;2026.01.03;`hnest];
+    system "rm -f ",b,"/note#";
+    r:@[{.qetl.io.align_part[x;2026.01.03;`hnest]; "no error"};root;{x}];
+    .qunit.assertTrue[r like "*lacks the companion file of nested column note*";"a write refuses"];
+    r:@[{.qetl.io.quarantine_incomplete[x;2026.01.03;`hnest]; "no error"};root;{x}];
+    .qunit.assertTrue[r like "*lacks the companion file of nested column note*";"recover refuses"];
+    .qunit.assertEquals[.qetl.io.align_part[root;2026.01.02;`hnest];0b;"the sibling that has its companion is untouched"]};
 
 / --- #2496: a later write restores a dead writer's retired copy first -----------
 

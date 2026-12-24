@@ -351,7 +351,7 @@
     / a restart holds none of the windows before the roll, so a row of one arriving now (within the lateness, logged after the roll) would
     / open a PARTIAL bar of the closed day, which a running job refuses (closed_before) and this one, restarted, did not
     cb:` sv ns,`closed_before;
-    cb set roll|0Np^get cb;
+    cb set (d[`width] xbar roll)|0Np^get cb; / the bar CONTAINING the roll stays open: a log opened mid-day (an ordinary start) is not a roll
     pq:` sv ns,`pending;
     mask:(((get pq)`bar_start)+d`width)<=roll;
     if[not any mask; :0];

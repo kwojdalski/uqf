@@ -830,6 +830,9 @@ sub_upd:{[job;h;t;x]
 / @private
 sub_read_plant_day:{[tbls] plant_hooks[{(get sub_handle)"(.stplg.kdbtplog;.proc.procname;.stplg.dldir)"};tbls][`plant_day][]}
 
+/ job -> the plant day its gap was last recorded at, so a second missed roll moves the withholding again.
+sub_gap_day:(`symbol$())!`date$()
+
 / Has the plant rolled while this job was cut off from it? The job records the plant's day when it arms its resubscription
 / (torq_stream.q) and moves it at each end of day it handles (.qetl.job.stream.plant_day); a resubscription that finds the plant
 / LATER than that missed an end of day, and with it the rows logged on the days between and the state they carried. The plant's
@@ -843,8 +846,9 @@ sub_read_plant_day:{[tbls] plant_hooks[{(get sub_handle)"(.stplg.kdbtplog;.proc.
 / @private
 sub_check_roll:{[hooks]
     job:sub_job;
-    if[job in key .qetl.stream_health.gapped; :1b];
     now:hooks[`plant_day][];
+    / already gapped: only a plant day LATER than the one the gap was recorded at (a second missed roll) is news - the buffer's hole is wider
+    if[(job in key .qetl.stream_health.gapped) and not $[null now; 1b; now>sub_gap_day job]; :1b];
     if[null now; .qetl.log.ch.err[`ipc;"the plant cannot say which day it is on - whether it rolled while this job was cut off is not known, and the resubscription goes ahead as it would without the check";enlist[`job]!enlist job]; :0b];
     want:.qetl.job.stream.plant_day job;
     if[(null want) or now<=want; :0b];
@@ -852,6 +856,7 @@ sub_check_roll:{[hooks]
     why:"missed the end of day of ",missed," while cut off from its tickerplant: the rows logged on those days and the state they carried are not applied. Restart the job - it replays the days from the plant's logs. Until then it publishes no carry snapshot and moves no end-of-day marker";
     .qetl.log.ch.err[`ipc;"resubscribed after the plant rolled - ",why;`job`expected_day`plant_day!(job;want;now)];
     .qetl.stream_health.gap[job;why];
+    .qtorq.sub_gap_day[job]:now;
     / a bars job's windows of the missed day would be published in the day they close in, not the day they belong to
     if[job in key .qetl.job.stream.bars.registry; .qetl.job.stream.bars.withhold_rolled job];
     / a rolling job's windows reaching across the missed rows would be published understated

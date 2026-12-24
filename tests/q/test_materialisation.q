@@ -651,7 +651,7 @@
 
 / #3318: the overwrite above is one partition, pinned by composed intervals. This
 / one has two partitions and asserts the whole ledger, rows_published and
-/ partition included: the remainders count no rows (they published none), the
+/ partition included: the remainders carry no row count (null: unknown, not none), the
 / other partition's claim is untouched, and a second overwrite under the same
 / version withdraws nothing of its own.
 .qt.qetl.coverage.test_an_overwrite_in_one_partition_leaves_the_ledger_exact:{[t]
@@ -667,7 +667,7 @@
         source_version:`v1`v1`v1`v2`v2`v1;
         range_from:d 1 1 3 2 2 1;
         range_to:d 5 2 5 3 3 5;
-        rows_published:400 0 0 100 100 400j;
+        rows_published:400 0N 0N 100 100 400j;
         touched:(`date$d 1 2 3 4;enlist `date$d 1;`date$d 3 4;enlist `date$d 2;enlist `date$d 2;`date$d 1 2 3 4);
         current:011111b);
     .qunit.assertEquals[got;want;"the ledger, row by row"]};
@@ -832,6 +832,19 @@
     .qunit.assertEquals[(.qetl.coverage.release_dates[k;.z.p])`date;2026.01.05 2026.01.06 2026.01.08 2026.01.09;"the days either side of the overwritten one"];
     .qetl.coverage.stage_completion[`rel_rem;`;`v1;2026.01.20D00:00;2026.01.21D00:00;0];
     .qunit.assertEquals[(.qetl.coverage.release_dates[k;.z.p])`date;2026.01.05 2026.01.06 2026.01.08 2026.01.09;"and a real window of no rows is still skipped"]};
+
+/ A remainder is told by what it carries (a null count), not by a parent still in the ledger: retention's remainders, and one whose
+/ superseded parent a later pruning removed, stay kept. A remainder an older process wrote (0 beside its superseded parent) is kept as well.
+.qt.qetl.coverage.test_a_remainder_is_known_by_its_null_count_not_by_its_parent:{[t]
+    .qt.support.reset_coverage_ledger[];
+    .qetl.coverage.stage_written[`rel_ret;`;`v1;2026.01.05D00:00;2026.01.08D00:00;300;2026.01.05+til 3];
+    .qetl.coverage.stage_completion[`rel_ret;`;`v1;2026.01.06D00:00;2026.01.08D00:00;0N];
+    c:.qetl.coverage.claims_recorded[`rel_ret;`;`v1;.z.p];
+    .qunit.assertEquals[(exec remainder from c where range_from=2026.01.06D00:00);enlist 1b;"a null count is a remainder"];
+    .qunit.assertEquals[(exec remainder from c where range_from=2026.01.05D00:00);enlist 0b;"a counted claim is not"];
+    .qt.support.reset_coverage_ledger[];
+    .qetl.coverage.stage_completion[`rel_ret;`;`v1;2026.01.05D00:00;2026.01.06D00:00;0];
+    .qunit.assertEquals[(exec remainder from .qetl.coverage.claims_recorded[`rel_ret;`;`v1;.z.p]);enlist 0b;"a 0 with no superseded parent is a window that published nothing"]};
 
 .qt.qetl.coverage.test_release_dates_skip_a_claim_that_published_nothing:{[t]
     .qt.support.reset_coverage_ledger[];

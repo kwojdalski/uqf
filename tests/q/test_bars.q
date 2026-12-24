@@ -178,6 +178,18 @@
     .qunit.assertEquals[(get ` sv ns,`closed_before;count get ` sv ns,`pending);(2026.10.09D00:00:00;0);"no window of the closed day is opened"];
     .qunit.assertEquals[(get ` sv ns,`dropped)`reason;enlist `late;"the row is refused as late"]};
 
+/ An ordinary start - the plant's log opened mid-day, which plant_roll reports as the roll - must not drop the bar the log opened in:
+/ the window CONTAINING the roll stays open, whatever the bar width.
+.qt.qetl.job.stream.bars.test_a_start_with_the_log_opened_mid_bar_keeps_that_bar_open:{[t]
+    nm:.qt.qetl.job.stream.bars.job `bt_midnight;
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[] 2026.10.09D00:00:30};
+    `.qt.qetl.job.stream.bars.clock set 2026.10.09D00:00:35;
+    .qetl.job.stream.bars.withhold_rolled nm;
+    ns:.qetl.job.stream.namespace nm;
+    .qunit.assertEquals[get ` sv ns,`closed_before;2026.10.09D00:00:00;"the bar containing the roll is the first not closed"];
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[2026.10.09D00:00:32;`EURUSD;1f;1.1]];
+    .qunit.assertEquals[(count get ` sv ns,`pending;count get ` sv ns,`dropped);(1;0);"a row of that bar is kept, not dropped as late"]};
+
 .qt.qetl.job.stream.bars.test_a_transport_that_cannot_replay_earlier_days_says_what_is_lost:{[t]
     dir:"build/test-bars-midnight-nolog";
     system"rm -rf ",dir;

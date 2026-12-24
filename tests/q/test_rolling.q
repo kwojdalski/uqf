@@ -572,13 +572,18 @@
     `.qtorq.sub_job set nm;
     `.qt.qetl.job.stream.rolling.clock set t0+0D00:03:30;
     gapped:.qtorq.sub_check_roll `earlier_days`plant_day`has_log!({[t;a;b] ()};{[u] 2026.10.09};{[d] 1b});
-    `.qetl.job.stream.plant_day set hp; `.qetl.stream_health.gapped set hg; `.qtorq.sub_job set hj;
     `.qt.qetl.job.stream.rolling.sent set ();
     `.qt.qetl.job.stream.rolling.clock set t0+0D00:04;
     .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0+0D00:04;
     p:.qt.qetl.job.stream.rolling.published[];
     .qunit.assertEquals[(gapped;before<t0+0D00:03;.qt.qetl.job.stream.rolling.ns[nm;`covered_from]);(1b;1b;t0+0D00:03);"gapped, and covered only from the plant's current log"];
-    .qunit.assertEquals[(distinct p`window;.qt.qetl.job.stream.rolling.ns[nm;`withheld]);(enlist 0D00:01;enlist 0D00:05);"the 5m window reaches across the hole: withheld"]};
+    .qunit.assertEquals[(distinct p`window;.qt.qetl.job.stream.rolling.ns[nm;`withheld]);(enlist 0D00:01;enlist 0D00:05);"the 5m window reaches across the hole: withheld"];
+    / a second missed roll, the job still not restarted: the hole is wider, covered_from moves again
+    .qt.qetl.job.stream.rolling.with_roll[nm;{[] 2026.10.10D10:03:00}];
+    `.qt.qetl.job.stream.rolling.clock set t0+1D00:03:30;
+    again:.qtorq.sub_check_roll `earlier_days`plant_day`has_log!({[t;a;b] ()};{[u] 2026.10.10};{[d] 1b});
+    `.qetl.job.stream.plant_day set hp; `.qetl.stream_health.gapped set hg; `.qtorq.sub_job set hj; `.qtorq.sub_gap_day set (`symbol$())!`date$();
+    .qunit.assertEquals[(again;.qt.qetl.job.stream.rolling.ns[nm;`covered_from]);(1b;t0+1D00:03);"covered_from moves to the second roll's log"]};
 
 / A job stood as `start` leaves it: the transport's plant_roll recorded for it.
 .qt.qetl.job.stream.rolling.with_roll:{[nm;hook] `.qetl.job.stream.rolling.roll_hooks set .qetl.job.stream.rolling.roll_hooks,enlist[nm]!enlist enlist hook;}

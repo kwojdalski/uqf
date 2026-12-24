@@ -282,6 +282,10 @@ scan_hdb:{[]
     if[count left;
         addp "the staging area ",(.qetl.io.staging root)," holds ",string[count left]," table(s) a killed write left (",(", " sv (3&count left)#left),$[3<count left; ", ..."; ""],
             "): the next write of each restores or discards it - run `uqs data check --apply`, or a backfill of that table, first"];
+    cdir:(.qetl.io.staging root),"/compress";
+    unfinished:$[()~key hsym `$cdir; (); {[x] x where 0<count each {[n] .qetl.io.compress_pending[root;"D"$10#n;`$11_n]} each x} string key hsym `$cdir];
+    if[count unfinished;
+        addb "an offline compression is unfinished (",(", " sv 3 sublist unfinished),"): its backup holds columns enumerated against the present domain, and a compaction would change what they read - put its originals back first"];
     wdb_blockers[];
     if[0=count rows; rows:()];
     cs:flip `date`table`column`file`domain`nested`flat!$[count rows; flip rows; (`symbol$();`symbol$();`symbol$();`symbol$();`symbol$();`boolean$();`boolean$())];

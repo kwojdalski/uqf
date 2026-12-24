@@ -25,8 +25,10 @@
 / .
 / A remainder keeps its parent's recorded_at and run_id - it was believed
 / from then, so every earlier as-of reads as it did and the key's readiness
-/ watermark still admits it - with rows_published 0, as retention's
-/ remainders, since how many of the parent's rows it holds is not known. A
+/ watermark still admits it - with rows_published NULL (0N), as retention's
+/ remainders, since how many of the parent's rows it holds is not known: a 0 is a window
+/ that really published nothing, and the two must not read alike. A remainder an older
+/ process wrote carries 0 and a superseded parent of the same recorded_at and run_id. A
 / reaction that succeeded over the parent is not carried over: a run at that
 / version re-fires it over the remainder, more work but no wrong claim.
 
@@ -86,7 +88,7 @@
     w:$[c[`range_from]<from_ts; enlist (c`range_from;from_ts); ()],$[to_ts<c`range_to; enlist (to_ts;c`range_to); ()];
     / touched dates are plant days (#2549): the remainder keeps those its window lies in, cut at the plant's day, not UTC midnight
     {[c;w] d:`date$c`touched; in_w:(.qetl.io.scoped_day_of w 0)<=d;
-        c,`range_from`range_to`rows_published`touched!(w 0;w 1;0j;d where in_w and d<=.qetl.io.scoped_day_of w[1]-1)}[c] each w}
+        c,`range_from`range_to`rows_published`touched!(w 0;w 1;0Nj;d where in_w and d<=.qetl.io.scoped_day_of w[1]-1)}[c] each w}
 
 / stage_written for a window whose publish OVERWROTE it (upsert, replace):
 / the other versions' claims over it are withdrawn first.
@@ -175,6 +177,6 @@
     / a remainder keeps its parent's recorded_at and run_id (remainders), and the parent is superseded: that marks a cut
     gone:select recorded_at,run_id from h where superseded_at<>.qetl.coverage.still_current;
     c:select from h where superseded_at=.qetl.coverage.still_current;
-    claims:select range_from,range_to,rows_published,touched,remainder:(0=rows_published) and ((`recorded_at`run_id#c) in gone) from c;
+    claims:select range_from,range_to,rows_published,touched,remainder:(null rows_published) or (0=rows_published) and ((`recorded_at`run_id#c) in gone) from c;
     observed:exec sum rows by date from metatable;
     .qetl.coverage.reconcile_date[claims;observed;]each distinct dates};

@@ -353,6 +353,48 @@ def test_an_interrupted_install_is_refused_on_rerun_with_its_paths_and_the_fix_w
     assert values(snapshot(q, hdb, tmp_path)) == values(before)
 
 
+def _journal_states(tmp_path) -> list[str]:
+    scratch = next((tmp_path / "scratch").glob("uqs-compress-*"))
+    return [json.loads(f.read_text())["state"] for f in (scratch / "journal").glob("*.json")]
+
+
+def test_the_marker_is_dropped_after_the_journal_says_installed_never_before(
+    q, hdb, tmp_path, monkeypatch
+):
+    """A kill at the marker's removal leaves the journal `installed` (writers enter only then)."""
+    hooked(
+        monkeypatch,
+        tmp_path,
+        ".qcmpo.rm0:.qcmpo.rm; "
+        '.qcmpo.rm:{[x] if[x like "*.staging/compress/*"; exit 3]; .qcmpo.rm0 x};',
+    )
+    with pytest.raises(UqsError):
+        engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert _journal_states(tmp_path) == ["installed"], (
+        "the journal said installed before the marker went"
+    )
+    assert (Path(f"{hdb}.staging") / "compress" / "2026.11.17.deal_a").exists()
+
+
+def test_a_journal_that_cannot_say_installed_leaves_the_marker_standing(
+    q, hdb, tmp_path, monkeypatch
+):
+    """Disk full at `installed`: the entry still says installing, so the marker stays."""
+    hooked(
+        monkeypatch,
+        tmp_path,
+        ".qcmpo.journal0:.qcmpo.journal; "
+        '.qcmpo.journal:{[c;d;t;col;f] if["installed"~f`state; \'"journal: No space"]; '
+        ".qcmpo.journal0[c;d;t;col;f]};",
+    )
+    try:
+        engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    except UqsError:
+        pass
+    assert "installing" in _journal_states(tmp_path)
+    assert (Path(f"{hdb}.staging") / "compress" / "2026.11.17.deal_a").exists()
+
+
 # ------------------------------------------------------------------------ codecs, nested
 
 

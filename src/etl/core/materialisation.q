@@ -792,7 +792,7 @@
 / @private
 .qetl.coverage.claims_recorded:{[ds;part;version;as_of]
     t:.qetl.coverage.read_disk[];
-    t:update remainder:(0=rows_published) and (`recorded_at`run_id#t) in select recorded_at, run_id from t where not superseded_at=.qetl.coverage.still_current from t;
+    t:update remainder:(null rows_published) or (0=rows_published) and (`recorded_at`run_id#t) in select recorded_at, run_id from t where not superseded_at=.qetl.coverage.still_current from t;
     select range_from, range_to, rows_published, recorded_at, touched, remainder from t
         where dataset=ds, partition=part, source_version=version, recorded_at<=as_of, as_of<superseded_at, range_to>range_from}
 

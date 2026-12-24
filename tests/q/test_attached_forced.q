@@ -113,6 +113,22 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertEquals[count get ` sv .Q.par[db;2026.09.01;`fx],`qty;3;"qty holds all three rows"];
     .qunit.assertEquals[type get ` sv .Q.par[db;2026.09.01;`fx],`qty;7h;"and is still a long vector"]};
 
+/ The writer runs none of our code, so the refusal travels with the call: a date whose offline compression is unfinished takes no -force
+/ append (its recovery would put the old rows back over the new ones); once the entry is gone, or says installed, it does.
+.qt.qetl.attached_forced.test_a_forced_append_is_refused_while_an_offline_compression_is_unfinished:{[t]
+    db:.qt.qetl.attached_forced.native[];
+    j:(first system"mktemp -d"),"/journal/fx.json"; system"mkdir -p ","/" sv -1_"/" vs j; (hsym `$j) 0: enlist "{\"state\":\"installing\"}";
+    mk:.qetl.io.compress_marker[db;2026.09.01;`fx]; system"mkdir -p ","/" sv -1_"/" vs mk; (hsym `$mk) 0: enlist j;
+    before:.qt.qetl.attached_forced.fingerprint db;
+    rows:([] sym:enlist `USDJPY; time:enlist 2026.09.01D12:00:00.000000000; px:enlist 150.1; qty:enlist 5);
+    err:.[.qdev.attached.forced_append;(db;2026.09.01;`fx;rows);{[e] e}];
+    .qunit.assertTrue[(10h=type err) and .qt.qetl.attached_forced.has[err;"offline compression"];"refused, naming the compression"];
+    .qunit.assertEquals[.qt.qetl.attached_forced.fingerprint db;before;"and nothing was written"];
+    (hsym `$j) 0: enlist "{\"state\":\"installed\"}";
+    r:.qdev.attached.forced_append[db;2026.09.01;`fx;rows];
+    system "rm -f ",mk," ",j;
+    .qunit.assertEquals[r;1;"an entry that says installed no longer refuses"]};
+
 .qt.qetl.attached_forced.test_the_refusal_lists_every_mismatched_column:{[t]
     db:.qt.qetl.attached_forced.native[];
     rows:([] sym:enlist `USDJPY; time:enlist 2026.09.01D12:00:00.000000000; px:enlist 150; qty:enlist 5f);
