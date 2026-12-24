@@ -274,6 +274,8 @@ def test_every_job_on_a_remote_plant_gets_its_own_batches_once(tmp_path: Path) -
             start(
                 "-job",
                 "fx_positions,exec_bars,fx_positions",  # a job named twice runs once
+                "-feed",
+                "fx_positions",  # and so does one named as the feed too
                 "-tp",
                 str(plant_port),
                 "-port",
@@ -340,6 +342,32 @@ def test_a_port_that_is_not_a_bare_number_is_refused_not_ignored(tmp_path: Path,
         check=False,
     )
     assert f"-{flag[1:]} localhost:5010 is not a port number" in done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("flag", ["-tp", "-port", "-plant"])
+def test_a_port_flag_with_no_value_is_refused_not_ignored(tmp_path: Path, flag: str) -> None:
+    """`-tp $PORT` with PORT unset gives a flag and nothing after it: a private plant, silently."""
+    q, env = _kdbx()
+    done = subprocess.run(
+        [
+            q,
+            "scripts/jobs/run_stream.q",
+            "-q",
+            "-job",
+            "fx_positions",
+            "-logdir",
+            str(tmp_path / "t"),
+            flag,
+        ],
+        cwd=UQF_ROOT,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert f"-{flag[1:]} was given with no port" in done.stdout + done.stderr
 
 
 def test_a_job_whose_remote_plant_dies_beats_as_not_subscribed(tmp_path: Path) -> None:
