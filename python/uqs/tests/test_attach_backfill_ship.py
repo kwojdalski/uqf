@@ -403,3 +403,25 @@ def test_cover_claims_the_destination_calendar_s_partitions_not_utc_dates(tmp_pa
         capture_output=True, text=True, timeout=60, check=False,
     )  # fmt: skip
     assert out.stdout.strip().endswith(",2026.01.03"), out.stdout
+
+
+def test_a_dry_run_delivers_nothing_a_failed_run_left_and_names_it(world, approved, receivers):  # noqa: F811
+    def importer(contract, spool):
+        return backfill_receiver.import_spool(
+            world.paths, "pb-uat", contract, spool, ipc=world.stack
+        )
+
+    remote = Remote(world.tmp / "remote", importer, rsync_fails=1)
+    state = state_dir_of(world.paths, "pb-uat")
+    with pytest.raises(UqsError, match="run the command again to resume"):
+        _ship(world, remote)
+    (left,) = (state / "ship").glob("*")
+    remote.calls.clear()
+    report, _ = backfill_ship.ship(
+        world.paths, "pb-uat", WORKER, "v1", FROM, TO, writer=WRITER, mode="dry-run",
+        on_conflict="replace", runner=remote, guard=lambda: None,
+    )  # fmt: skip
+    assert report["resumed"] == [] and report["pending"] == [left.name]
+    assert not remote.calls, "no ssh or rsync: a dry run changes nothing"
+    assert ship_state.read(left)["stage"] == "spooled"
+    assert not (state / "etl_coverage").exists()

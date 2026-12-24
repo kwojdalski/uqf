@@ -19,6 +19,7 @@ from test_deploy import _HEALTHY, SERVER, FakeRemote, _args, _artifact, _done, _
 from uqs.deploy import driver
 from uqs.deploy.config import DeployError
 from uqs.deploy.remote import Remote, StepTimedOut
+from uqs.deploy.server import Server
 
 LOCK_RELEASE = "rm -rf /opt/uqf/deploy.lock"
 
@@ -218,3 +219,134 @@ def test_an_interrupt_while_the_run_writes_its_report_still_frees_the_lock(tmp_p
     assert isinstance(raised, KeyboardInterrupt)
     assert remote.ran(LOCK_RELEASE), "the lock is released"
     assert report["status"] == "deployed"
+
+
+class SshDrops(FakeRemote):
+    """The script at `stage` runs, but ssh then answers with `stderr` and exit 255."""
+
+    def __init__(self, stage: str, marker: str, stderr: str, rules=UPGRADE):
+        super().__init__(dict(rules))
+        self.at, self.marker, self.stderr = stage, marker, stderr
+
+    def run(self, script, timeout, stage, as_login=False):
+        if stage == self.at and self.marker in script and self.stderr:
+            self.scripts.append((stage, script))
+            stderr, self.stderr = self.stderr, ""
+            return _done("", rc=255, stderr=stderr)
+        return super().run(script, timeout, stage, as_login)
+
+
+def test_a_start_whose_ssh_dropped_is_in_doubt_as_a_timeout_is(tmp_path, log_text):
+    remote = SshDrops("start", "uqs start --profile essential", "client_loop: send disconnect")
+    code, report, raised = _push(tmp_path, remote)
+    assert raised is None and code == 1
+    assert report["rollback"].startswith("not rolled back: the start step lost its ssh connection")
+    assert remote.stage("rollback") == [], "nothing starts or stops beside the start it may race"
+    assert not remote.ran(LOCK_RELEASE), "the lock is kept"
+    _says_how_to_free_the_lock(log_text(), "start", "lost its ssh connection")
+
+
+@pytest.mark.parametrize(
+    ("stderr", "doubt"),
+    [
+        ("ssh: connect to host uqf-server port 22: Connection refused", False),
+        ("user@uqf-server: Permission denied (publickey).", False),
+        ("client_loop: send disconnect: Broken pipe", True),
+    ],
+)
+def test_an_ssh_that_never_connected_leaves_nothing_in_doubt(tmp_path, stderr, doubt):
+    remote = SshDrops("start", "", stderr)
+    server = Server(parse_args(_args(_artifact(tmp_path))), remote)
+    server.remote.run("true", 30, "start")
+    assert (server.locker.in_doubt is not None) is doubt
+
+
+class ActivateInterrupted(FakeRemote):
+    """`current` moves, and the step is then interrupted or timed out on this side."""
+
+    moved = ""
+
+    def __init__(self, exc, rules=UPGRADE):
+        super().__init__(dict(rules))
+        self.exc = exc
+
+    def run(self, script, timeout, stage, as_login=False):
+        if stage == "activate":
+            self.scripts.append((stage, script))
+            self.moved = script.split("ln -sfn releases/")[1].split()[0]
+            raise self.exc
+        if stage == "inspect":
+            self.scripts.append((stage, script))
+            return _done(self.moved)
+        return super().run(script, timeout, stage, as_login)
+
+
+@pytest.mark.parametrize("exc", [StepTimedOut("activate", "no answer"), KeyboardInterrupt()])
+def test_an_interrupted_activation_that_moved_current_is_a_deployed_push(tmp_path, exc):
+    remote = ActivateInterrupted(exc)
+    _, report, raised = _push(tmp_path, remote)
+    assert report["status"] == "deployed" and report["rollback"] == "not needed"
+    assert isinstance(raised, KeyboardInterrupt) == isinstance(exc, KeyboardInterrupt)
+    assert remote.stage("rollback") == []
+
+
+_DROP = "client_loop: send disconnect: Broken pipe\n"
+
+
+@pytest.mark.parametrize(
+    ("stderr", "in_doubt"),
+    [
+        # the step ran: words ssh would use before connecting, in the middle of other output
+        ('Load key "/h/.ssh/id_rsa": Permission denied\n' + _DROP, True),
+        ("Control socket connect(/run/cm-h): Permission denied\n" + _DROP, True),
+        ("ssh: connect to host git.internal port 22: Connection refused\n" + _DROP, True),
+        ("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\n" + _DROP, True),
+        ("mkdir: cannot create '/data': Permission denied\n" + _DROP, True),
+        ("Connection closed by 10.0.0.5 port 22\n", True),
+        # a nested ssh's fatal line, then the session ending the way ssh ends without one
+        ("ssh: connect to host box2 port 22: Connection refused\n"
+         "Connection reset by 10.0.0.5 port 22", True),
+        ("git@github.com: Permission denied (publickey).\n"
+         "Connection closed by 10.0.0.5 port 22", True),
+        ("note: Too many authentication failures seen", True),
+        ("Connection reset by 10.0.0.5 port 22\n", True),
+        ("", True),
+        # nothing ran: ssh's own fatal line is the last message
+        ("ssh: connect to host h port 22: Connection refused", False),
+        ("ssh: Could not resolve hostname h: Name or service not known", False),
+        ("me@h: Permission denied (publickey).", False),
+        ("No ED25519 host key is known for h.\nHost key verification failed.", False),
+        ("kex_exchange_identification: Connection closed by remote host\n"
+         "Connection closed by 1.2.3.4 port 22", False),
+        ("ssh_exchange_identification: Connection closed by remote host", False),
+        ("Connection timed out during banner exchange\r\nConnection to 1.2.3.4 port 22 timed out",
+         False),
+        ("Unable to negotiate with 1.2.3.4 port 22: no matching host key type found.", False),
+        ("Received disconnect from 1.2.3.4 port 22:2: Too many authentication failures\n"
+         "Disconnected from 1.2.3.4 port 22", False),
+        ("/h/.ssh/config: line 3: Bad configuration option: foo", False),
+    ],
+)  # fmt: skip
+def test_only_ssh_s_own_last_fatal_line_says_nothing_ran(stderr, in_doubt):
+    from uqs.deploy.remote import dropped
+
+    assert dropped(_done("", rc=255, stderr=stderr)) is in_doubt
+
+
+class SecondCtrlCInTheReadBack(FakeRemote):
+    """Ctrl-C at activate, and again while `current` is read back: the move never ran."""
+
+    def run(self, script, timeout, stage, as_login=False):
+        if stage in ("activate", "inspect"):
+            self.scripts.append((stage, script))
+            raise KeyboardInterrupt
+        return super().run(script, timeout, stage, as_login)
+
+
+def test_a_second_ctrl_c_in_the_read_back_never_records_an_unactivated_release_as_deployed(
+    tmp_path,
+):
+    _, report, raised = _push(tmp_path, SecondCtrlCInTheReadBack(UPGRADE))
+    assert isinstance(raised, KeyboardInterrupt)
+    assert report["status"] == "failed" and report["stage"] == "interrupted"
+    assert report["rollback"].startswith("rollback interrupted")

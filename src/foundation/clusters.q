@@ -57,7 +57,8 @@
 .qf.math.zscore_fit:{[x;pool]
     if[not (count x)=count pool; '"zscore_fit: pool must name each of the ",string[count x]," features"];
     mu:avg each x;
-    v:var each x;
+    / is_constant: a constant feature's variance is float noise (5e-33), and sqrt of it passed sd>0 as a scale of 1e-17 (#3265)
+    v:?[.qf.math.is_constant each x;0f;var each x];
     names:distinct pool;
     pooled:names!{[v;pool;g] avg v where pool=g}[v;pool] each names;
     sd:sqrt pooled pool;

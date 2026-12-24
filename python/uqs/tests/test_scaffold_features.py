@@ -543,6 +543,39 @@ def test_the_budget_counts_the_producers_a_new_member_brings_with_it(monkeypatch
         profile.membership("job_a1", known_profiles=profiles.PROFILES, inputs=[table], **args)
 
 
+def test_a_job_publishing_onto_a_table_a_profile_reads_is_held_to_its_budget(monkeypatch):
+    """--unprofiled on a job publishing an existing table still joined every
+    profile reading it, unchecked: fx went from 13 to 15 of 14 after two scaffolds."""
+    from uqs.model import profiles  # noqa: PLC0415
+    from uqs.model.dependencies import inputs_by_process  # noqa: PLC0415
+
+    members = set(profiles.resolve(["fx"]))
+    unfed = profiles.unfed_inputs(["fx"])
+    table = next(
+        t
+        for r, ts in sorted(inputs_by_process().items())
+        if r in members
+        for t in ts
+        if (r, t) not in unfed
+    )
+    assert "fx" in profile._pulled_into([table]) and profile._pulled_into(["a_new_table"]) == []
+    monkeypatch.setattr(profile, "_pulled_into", lambda outputs: ["fx"] if outputs else [])
+    args: dict[str, Any] = {
+        "profile": None,
+        "start_with_all": False,
+        "known_profiles": profiles.PROFILES,
+        "outputs": [table],
+    }
+    _licence_with_room(monkeypatch, "fx", 1)
+    actions, notes = profile.membership("job_a1", unprofiled=None, **args)
+    assert not actions and "starts with fx: they read what it publishes" in notes[0]
+    actions, notes = profile.membership("job_a1", unprofiled="x", **args)
+    assert actions and "starts with fx, --unprofiled or not" in notes[0]
+    _licence_with_room(monkeypatch, "fx", 0)
+    with pytest.raises(UqsError, match="publishes a table the fx profile reads"):
+        profile.membership("job_a1", unprofiled=None, **args)
+
+
 def test_a_job_reading_what_its_profile_leaves_unfed_is_refused():
     """MODSCAF3-17: `--profile crypto` wrote a job reading `trades` into crypto,
     which leaves `trades` unfed for its normalizer only: `uqs start --profile

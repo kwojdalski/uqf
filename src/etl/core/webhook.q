@@ -47,6 +47,35 @@
         raw:rest];
     raw}
 
+/ A value for `.j.j`, which writes a float infinity as the bare token inf, and that is not JSON (the endpoint
+/ refuses the whole body): each float infinity, at any depth of a dictionary or a list, as the text "inf" or "-inf".
+/ @param x a value
+/ @return x with its float infinities as text
+/ @eg .qetl.webhook.finite `a`b!(0w;1.5)
+.qetl.webhook.finite:{[x]
+    t:type x;
+    $[99h=t; key[x]!.qetl.webhook.finite each value x;
+      0h=t; .qetl.webhook.finite each x;
+      t in 8 9h; $[any x in 0w -0w; .qetl.webhook.finite each x; x];
+      t in -8 -9h; $[x=0w; "inf"; x=-0w; "-inf"; x];
+      x]}
+
+/ The digits a number in `json` is written with.
+.qetl.webhook.precision:15
+
+/ A value as JSON text for an endpoint: floats at full precision (under the process's \P, 7 by default, .j.j rounded 1234567.89
+/ to 1234568, #3263) and a float infinity as text (`finite`).
+/ @param x a dictionary or a list
+/ @return JSON text
+/ @eg .qetl.webhook.json `a`b!(123456789.25;0w)
+.qetl.webhook.json:{[x]
+    was:system "P";
+    system "P ",string .qetl.webhook.precision;
+    r:@[.j.j;.qetl.webhook.finite x;{[e] (`error;e)}];
+    system "P ",string was;
+    if[(2=count r) and `error~first r; 'last r];
+    r}
+
 / The HTTP status of a raw response.
 / @param raw the response text, from the status line on
 / @return the status code as a long

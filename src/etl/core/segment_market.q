@@ -434,7 +434,7 @@
     i:(ts ix) bin g;
     px:(mids ix) 0|i;
     px:px where (i>=0) and (not null px) and px>0f;
-    r:1_ deltas log px;
+    r:.qf.mkt.vol_log_returns px;
     $[0=count r; 0n; sqrt 0f|sum r*r]}
 
 / The check of the volatility features' params.

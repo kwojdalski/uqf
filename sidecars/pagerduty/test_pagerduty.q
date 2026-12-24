@@ -319,3 +319,38 @@
     .qpipe.job.pagerduty.on_batch[`connections;.qt.qpipe.job.pagerduty.link[`down;t0]];
     .qunit.assertEquals[count .qpipe.job.pagerduty.pending;0;"the 400 was dropped"];
     .qunit.assertEquals[.qpipe.job.pagerduty.ingest[`connections;.qt.qpipe.job.pagerduty.link[`down;t0+0D00:01];t0+0D00:01];1;"and the same trigger a minute later is queued, not collapsed (#3543)"]};
+
+/ hunt 1224 #3: behind https_proxy the raw answer opens with the proxy's CONNECT answer, whose headers are not PagerDuty's.
+.qt.qpipe.job.pagerduty.test_retry_after_is_read_from_the_endpoint_not_the_proxys_connect_answer:{[t]
+    .qt.qpipe.job.pagerduty.ready[];
+    t0:.qt.qpipe.job.pagerduty.t0;
+    tunnel:"HTTP/1.1 200 Connection established\r\n\r\n";
+    `.qt.qpipe.job.pagerduty.script set (tunnel,.qt.qpipe.job.pagerduty.raw[429;"Retry-After: 120\r\n";"{\"status\":\"throttle exceeded\"}"];.qt.qpipe.job.pagerduty.raw[202;"";"{}"]);
+    .qpipe.job.pagerduty.ingest[`connections;.qt.qpipe.job.pagerduty.link[`down;t0];t0];
+    .qpipe.job.pagerduty.flush t0;
+    .qunit.assertEquals[.qpipe.job.pagerduty.flush[t0+0D00:01:59]`held;1;"held for the two minutes PagerDuty asked"];
+    .qunit.assertEquals[.qpipe.job.pagerduty.flush[t0+0D00:02]`sent;1;"then sent"];
+    .qunit.assertEquals[(first .qt.qpipe.job.pagerduty.rows[])`response;"{}";"the ledger holds PagerDuty's answer"]}
+
+/ hunt 1224 #8, #9: custom_details at full precision, an infinity as text (the bare token inf is not JSON).
+.qt.qpipe.job.pagerduty.test_custom_details_keep_their_digits_and_an_infinity_is_valid_json:{[t]
+    .qt.qpipe.job.pagerduty.ready[];
+    b:.qt.qpipe.job.pagerduty.breach[enlist `EURUSD;`hard;.qt.qpipe.job.pagerduty.t0];
+    b:update observed:123456789.25, cap:0w from b;
+    .qpipe.job.pagerduty.on_batch[`fx_limit_breach;b];
+    d:((.qt.qpipe.job.pagerduty.sent 0)`payload)`custom_details;
+    .qunit.assertEquals[(d`observed;d`cap);(123456789.25;"inf");"the float keeps its digits and the infinity is text"]}
+
+/ A number as text: the type suffix goes, an infinity's f does not ("inf" was cut to "in" on PeachQ).
+.qt.qpipe.job.pagerduty.test_num_keeps_an_infinity_whole:{[t]
+    .qunit.assertTrue[(.qpipe.job.pagerduty.num -0w) in ("-0w";"-inf");"a negative infinity is not cut to -in"];
+    .qunit.assertTrue[(.qpipe.job.pagerduty.num 0w) in ("0w";"inf");"nor a positive one"];
+    .qunit.assertEquals[.qpipe.job.pagerduty.num each (1.5;2000000f);("1.5";"2000000");"a number still loses its suffix"]}
+
+/ hunt 1224 #10: payload.source is required by the Events API; a row with no host is sent from this host.
+.qt.qpipe.job.pagerduty.test_a_row_with_no_host_still_has_a_source:{[t]
+    .qt.qpipe.job.pagerduty.ready[];
+    t0:.qt.qpipe.job.pagerduty.t0;
+    .qpipe.job.pagerduty.ingest[`connections;update host:` from .qt.qpipe.job.pagerduty.link[`down;t0];t0];
+    .qpipe.job.pagerduty.flush t0;
+    .qunit.assertEquals[(((.qt.qpipe.job.pagerduty.sent 0)`payload)`source);string .z.h;"the source is this host's"]}

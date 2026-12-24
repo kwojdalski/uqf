@@ -265,6 +265,8 @@
 / @eg .qf.port.ccy_legs[`EURAUD;1000000;1.6000] -> +`ccy`amount!(`EUR`AUD;(1000000;-1600000f))
 .qf.port.ccy_legs:{[sym;qty;avg_price]
     legs:.qf.px.ccy_pair_legs sym;
+    / Promote short and int rates before the product (32-bit overflow), as pnl does.
+    if[(abs type avg_price) in 5 6h; avg_price:"j"$avg_price];
     ([] ccy:(legs`base;legs`quote); amount:(qty;neg qty*avg_price))};
 
 / Net exposure per currency across an entire position book - decomposes

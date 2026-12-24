@@ -895,3 +895,9 @@
     o:.qt.qf.exec.execution.mk_fill_orders[];
     r:.qf.exec.fill_probability_by[o;106751D;`symbol$();2026.01.01D23:00:00.000000000;::];
     .qunit.assertEquals[(.qt.qf.exec.execution.fill_row[r;`any])`censored_count;10;"a horizon past the clock is censored, not wrapped into a fail"]};
+
+.qt.qf.exec.execution.test_int_quotes_do_not_wrap_at_32_bits:{[t]
+    / 1e6 * 3000 = 3e9, past an int's 2.1e9
+    .qunit.assertEquals[.qf.exec.slippage[1;16000i;19000i;1000000i];3000000000j;"slippage"];
+    .qunit.assertEquals[.qf.exec.eff_spread[1;19000i;16000i;1000000i];6000000000j;"eff_spread"];
+    .qunit.assertEquals[.qf.exec.markout[1;16000i;19000i;1000000i];3000000000j;"markout"]};

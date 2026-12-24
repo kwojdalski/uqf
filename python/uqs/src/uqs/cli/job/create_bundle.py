@@ -12,7 +12,8 @@ from pathlib import Path
 
 from uqs.cli.common.safety import dry_run_note
 from uqs.cli.common.shared import _die, console
-from uqs.paths import UqsError, UqsUsageError
+from uqs.cli.job.regenerate import tree_lock
+from uqs.paths import UqsError, UqsUsageError, repo_root
 from uqs.scaffold import bundle as bundle_mod
 from uqs.scaffold import write
 from uqs.scaffold.plan import ScaffoldPlan
@@ -66,7 +67,11 @@ def write_bundle_plan(plan: ScaffoldPlan, bundle: Path, *, dry_run: bool) -> Non
             write.prepare(plan, Path.cwd())  # a dry run refuses what the real run would (#2827)
             console.print(dry_run_note())
             return
-        written = write.apply_plan(plan, Path.cwd())
+        # apply_plan reads each file it appends to (tables.q, catalog.q) and writes
+        # back that plus its lines: under the lock the read is too, or two runs
+        # at once lose one's entry, both exiting 0.
+        with tree_lock(repo_root()):
+            written = write.apply_plan(plan, Path.cwd())
     except UqsError as exc:
         _die(exc)
     console.print(f"\n[green]scaffolded {len(written)} file(s) into {bundle}[/]")

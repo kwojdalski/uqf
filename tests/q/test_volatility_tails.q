@@ -124,3 +124,17 @@
     two:enlist[`step]!enlist 0D00:00:02;
     .qt.support.assertApprox[enlist .qf.mkt.vol_volvol[w;two,enlist[`sub]!enlist 0D00:00:04];enlist 0f;1e-9;"a multiple of step: a steady path"];
     .qunit.assertThrows[.qf.mkt.vol_volvol[w;];two,enlist[`sub]!enlist 0D00:00:03;"vol_volvol: param sub must be a multiple of step";"3s buckets of a 2s grid hold one or two returns"]};
+
+/ A mid that did not move can sit an ulp away (0.5*(bid+ask) of a symmetric widening): mid_moves' rule says it is no return,
+/ so the shape and regime measures read null for it, as for a flat 100 100 100. A real move of 1e-7 is still a return.
+.qt.qf.mkt.volatility_tails.test_a_mid_one_ulp_off_is_no_return:{[t]
+    j:120#0 1 0 0 1 2;
+    w:update mid:0.5*bid+ask from ([] time:2026.09.17D10:00:00+1000000000*til 120;bid:(109994-1+j)%1e5;ask:(109994+1+j)%1e5);
+    .qunit.assertTrue[1<count distinct `long$1e17*w`mid;"the fixture's mid does carry ulp noise"];
+    .qunit.assertEquals[0#0f;.qf.mkt.vol_returns[w;::] except 0f;"every return is exactly 0"];
+    .qunit.assertTrue[null .qf.mkt.vol_realised_skew[w;::];"skew"];
+    .qunit.assertTrue[null .qf.mkt.vol_realised_kurt[w;::];"kurt"];
+    .qunit.assertTrue[null .qf.mkt.vol_ratio_short_long[w;::];"ratio"];
+    .qunit.assertTrue[null .qf.mkt.vol_abs_autocorr[w;::];"autocorrelation"];
+    tiny:.qt.qf.mkt.volatility_tails.walk 1e-7*0.5 -1 2 -0.5 1 -2 1 -1 0.5 1.5 -1;
+    .qunit.assertTrue[not null .qf.mkt.vol_realised_kurt[tiny;::];"a tiny real move is measured"]};

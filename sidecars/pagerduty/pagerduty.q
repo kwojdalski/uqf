@@ -178,8 +178,11 @@
         '"pagerduty rule ",string[table],": severity ",string[sev]," is not one of ",", " sv string .qpipe.job.pagerduty.severities];
     tm:$[(`time in key row) and not null row`time; row`time; now];
     txt:.qpipe.job.pagerduty.text;
+    / the Events API requires payload.source (400 without it, which is dropped for good): a row with no host is this host's
+    src:txt r[`source] row;
+    if[0=count src; src:string .z.h];
     payload:`summary`source`severity`timestamp`component`group`class!(
-        .qpipe.job.pagerduty.clip txt r[`summary] row; txt r[`source] row; string sev; .qpipe.job.pagerduty.iso8601 tm;
+        .qpipe.job.pagerduty.clip txt r[`summary] row; src; string sev; .qpipe.job.pagerduty.iso8601 tm;
         txt r[`component] row; txt r[`group] row; txt r[`class] row);
     payload:(where 0<count each payload)#payload;
     payload[`custom_details]:r[`details]!row r`details;
@@ -201,7 +204,7 @@
 
 / A number as text, without q's type suffix.
 / @private
-.qpipe.job.pagerduty.num:{[v] s:$[(type v) in -9 9h; $[1000<=abs v; $[v=`float$`long$v; string `long$v; .Q.f[2;v]]; string v]; string v]; $["f"=last s; -1_s; s]}
+.qpipe.job.pagerduty.num:{[v] s:$[(type v) in -9 9h; $[1000<=abs v; $[v=`float$`long$v; string `long$v; .Q.f[2;v]]; string v]; string v]; $[("f"=last s) and (last -1_s) in .Q.n; -1_s; s]}
 
 / The body of an HTTP answer.
 / @private
@@ -246,7 +249,7 @@
     id:.qpipe.job.pagerduty.next_id;
     `.qpipe.job.pagerduty.next_id set id+1;
     `.qpipe.job.pagerduty.pending upsert ([] id:enlist id; dedup_key:enlist k; action:enlist act; rule:enlist t;
-        body:enlist .j.j ev; attempts:enlist 0j; next_try:enlist now; error:enlist "");
+        body:enlist .qetl.webhook.json ev; attempts:enlist 0j; next_try:enlist now; error:enlist "");
     1b}
 
 / One row through its rule.
@@ -327,7 +330,7 @@
     body:.qpipe.job.pagerduty.with_key[r`body;.qpipe.job.pagerduty.routing_key[]];
     ans:.[{[b] (1b;.qpipe.job.pagerduty.post[.qpipe.job.pagerduty.endpoint;b])};enlist body;{[e] (0b;e)}];
     got:first ans;
-    raw:last ans;
+    raw:.qetl.webhook.endpoint_response last ans;
     http:$[got; @[.qetl.webhook.status_of;raw;{0Nj}]; 0Nj];
     resp:$[got; .qpipe.job.pagerduty.answer_body raw; raw];
     if[$[null http; 0b; http within 200 299];

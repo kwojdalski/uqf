@@ -73,7 +73,7 @@
 .qf.mkt.sum_levels:{[sizes;n_levels]
     / a level the row does not have adds no size, where one it has but holds null stays null (#3102 item 34)
     / "j"$ so no rows is an empty long vector, not the untyped () that ?[();..] refuses
-    lens:"j"$count each sizes;
+    lens:"j"$count each sizes:.qf.mkt.zero_tail sizes;
     per_level:{[sizes;lens;l] ?[l<lens; .qf.mkt.level_at[sizes;l]; 0f]}[sizes;lens;] each til n_levels;
     sum per_level};
 
@@ -143,8 +143,8 @@
     if[not .qf.util.is_whole[level;0]; / a negative or null level read nulls, a fraction a bare 'type (#3401); 1f is level 1 (#3430)
         '("book_pressure_at_level: level must be a whole number of at least 0 (0 is the top of the book), got ",.Q.s1 level)];
     level:`long$level;
-    bid_lvl:.qf.mkt.level_at[bid_sizes;level];
-    ask_lvl:.qf.mkt.level_at[ask_sizes;level];
+    bid_lvl:.qf.mkt.level_at[.qf.mkt.zero_tail bid_sizes;level];
+    ask_lvl:.qf.mkt.level_at[.qf.mkt.zero_tail ask_sizes;level];
     denom:bid_lvl+ask_lvl;
     ?[denom=0;0f;(bid_lvl-ask_lvl)%denom]};
 
@@ -234,8 +234,8 @@
 / @eg .qf.mkt.depth_ratio[enlist 100 20 20 20 20;enlist 100 20 20 20 20]  -> ,1.25
 .qf.mkt.depth_ratio:{[bid_sizes;ask_sizes]
     top:(.qf.mkt.level_at[bid_sizes;0])+.qf.mkt.level_at[ask_sizes;0];
-    deeper_bid:sum .qf.mkt.level_at[bid_sizes;] each 1 2 3 4;
-    deeper_ask:sum .qf.mkt.level_at[ask_sizes;] each 1 2 3 4;
+    deeper_bid:sum .qf.mkt.level_at[.qf.mkt.zero_tail bid_sizes;] each 1 2 3 4;
+    deeper_ask:sum .qf.mkt.level_at[.qf.mkt.zero_tail ask_sizes;] each 1 2 3 4;
     deeper:deeper_bid+deeper_ask;
     ?[deeper=0;0n;top%deeper]};
 
@@ -457,7 +457,7 @@
 / (lag-1 pairs), written at the index the window ends on. No builtin rolls a
 / correlation, so this loops; every index before the first full window is null (0n).
 / @param ofi_series an OFI vector, e.g. from ofi or ofi_multilevel
-/ @param window the moving-window size, in rows (needs >=4: w rows give w-1 lag pairs; under 3 non-null pairs, as with ofi's warm-up null, is null, #2430)
+/ @param window the moving-window size, in rows (needs >=4: w rows give w-1 lag pairs; under 3 non-null pairs, as with ofi's warm-up null, or a constant side, is null, #2430)
 / @return a vector, same length as ofi_series, lag-1 autocorrelation per window ending at that index
 / @throws error if window is not a whole number of rows (require_window: a fraction failed with a bare 'type, #3265), or is below 4
 / @eg .qf.mkt.ofi_autocorrelation[1 -1 2 0 -3 4;4]
@@ -472,7 +472,7 @@
         lagged:-1_segment;
         current:1_segment;
         ok:not null lagged+current;
-        result[i-1]:$[3>sum ok; 0n; cor[lagged where ok;current where ok]];
+        result[i-1]:$[3>sum ok; 0n; (.qf.math.is_constant lagged where ok) or .qf.math.is_constant current where ok; 0n; cor[lagged where ok;current where ok]];
         i+:1];
     result};
 

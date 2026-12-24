@@ -60,13 +60,12 @@ def test_w16_profile_show_strips_the_names_it_is_given():
 
 
 def test_w21_a_child_killed_by_a_signal_exits_with_the_shells_128_plus_n(monkeypatch, tmp_path):
-    import subprocess
-
     from uqs.preset import execute, store
 
-    monkeypatch.setattr(
-        execute.child, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, -15)
-    )
+    killed = tmp_path / "python"
+    killed.write_text("#!/bin/sh\nkill -TERM $$\n")
+    killed.chmod(0o755)
+    monkeypatch.setattr(execute.sys, "executable", str(killed))
     r = store.run("sig", "job list")
     assert execute.execute(r, ["job", "list"], machine_root=tmp_path) == 143
 

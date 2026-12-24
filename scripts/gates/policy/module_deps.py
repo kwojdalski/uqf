@@ -200,6 +200,7 @@ ALLOWED = frozenset(
         ("lob", "schema"),
         ("lob", "stats"),  # .qf.math.is_flat: a flat flow, float noise set aside (#3265)
         ("lob", "volatility"),
+        ("clusters", "stats"),  # .qf.math.is_constant: a constant feature has scale 1 (#3265)
         ("example_defaults", "lob"),
         ("forwards", "ccy"),
         ("forwards", "rates"),
@@ -210,6 +211,7 @@ ALLOWED = frozenset(
         ("microstructure", "book"),
         ("microstructure", "execution"),
         ("microstructure", "schema"),
+        ("microstructure", "stats"),  # .qf.math.is_constant (#3265)
         ("options", "rates"),
         ("options", "schema"),
         ("options", "stats"),

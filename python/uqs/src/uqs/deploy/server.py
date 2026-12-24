@@ -15,7 +15,16 @@ from uqs.deploy.config import (
 from uqs.deploy.lock import LOST_MARKER, Lock, describe, lost
 from uqs.deploy.python_runtime import PythonRuntime
 from uqs.deploy.q_runtime import QRuntime
-from uqs.deploy.remote import Doubt, StepTimedOut, Transport, _checked, diagnostic, q, script
+from uqs.deploy.remote import (
+    Doubt,
+    StepTimedOut,
+    Transport,
+    _checked,
+    diagnostic,
+    dropped,
+    q,
+    script,
+)
 from uqs.deploy.selection import Selection
 from uqs.deploy.torq_runtime import Runtime
 from uqs.interpreter import PEACHQ
@@ -25,6 +34,12 @@ from uqs.stack import site_fields
 from uqs.stack.odbc_home import ODBC_HOME_ENV
 
 log = get_logger()
+
+
+#: the lock's own scripts only read and write the lock, and cleanup only removes staging and
+#: upload directories no one else uses: none of them can leave work behind that a rollback would
+#: race; nor can a rollback's reads (`inspect`, W15)
+LOCK_FREE_STAGES = ("lock", "cleanup", "inspect")
 
 
 class _Watched:
@@ -44,25 +59,27 @@ class _Watched:
         # now, and is KILLed by the end of its budget after that (Remote.server_limit)
         ends_by = time.time() + getattr(self._remote, "connect_timeout", 0) + timeout
         try:
-            return self._remote.run(script, timeout, stage, as_login=as_login)
+            r = self._remote.run(script, timeout, stage, as_login=as_login)
+            if dropped(r) and stage not in LOCK_FREE_STAGES:
+                self._doubt(script, stage, "lost its ssh connection", ends_by)
+            return r
         except (StepTimedOut, KeyboardInterrupt) as exc:
-            # the lock's own scripts only read and write the lock, and cleanup
-            # only removes staging and upload directories no one else uses:
-            # none of them can leave work behind that a rollback would race; nor can
-            # a rollback's reads (`inspect`, W15)
-            if stage not in ("lock", "cleanup", "inspect"):
+            if stage not in LOCK_FREE_STAGES:
                 why = (
                     "timed out on this side"
                     if isinstance(exc, StepTimedOut)
                     else "was interrupted (Ctrl-C) on this side"
                 )
-                # a fenced step is one that starts or stops processes or
-                # moves `current` (Lock.guard): what a rollback would race -
-                # but the HDB fill, fenced for the shared data it writes, runs
-                # before anything is stopped: there is nothing for it to race
-                destructive = LOST_MARKER in script and stage != "hdb"
-                self._server.locker.in_doubt = Doubt(stage, why, destructive, ends_by)
+                self._doubt(script, stage, why, ends_by)
             raise
+
+    def _doubt(self, script: str, stage: str, why: str, ends_by: float) -> None:
+        # a fenced step is one that starts or stops processes or
+        # moves `current` (Lock.guard): what a rollback would race -
+        # but the HDB fill, fenced for the shared data it writes, runs
+        # before anything is stopped: there is nothing for it to race
+        destructive = LOST_MARKER in script and stage != "hdb"
+        self._server.locker.in_doubt = Doubt(stage, why, destructive, ends_by)
 
     def put(self, local, remote_path: str, timeout: int, stage: str) -> None:
         # an scp left running only writes into staging/, which no one else uses

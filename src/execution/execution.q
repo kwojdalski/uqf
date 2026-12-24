@@ -22,7 +22,7 @@
 / @return the markout, in pips
 / @throws error naming markout when a side is not 1 or -1
 / @eg .qf.exec.markout[1;1.1000;1.1010;10000]  -> 10f
-.qf.exec.markout:{[side;price;ref_price;pip_factor] .qf.util.require_sides[`markout;side]; side*pip_factor*(ref_price-price)};
+.qf.exec.markout:{[side;price;ref_price;pip_factor] .qf.util.require_sides[`markout;side]; if[(abs type ref_price) in 5 6h; ref_price:"j"$ref_price]; side*pip_factor*(ref_price-price)};
 
 / The columns every markout-at-horizons result has, in order: `time` is the
 / instant the reference price was read (trade_time + horizon), then the pair.
@@ -291,7 +291,7 @@
 / @return the effective spread, in pips
 / @throws error naming eff_spread when a side is not 1 or -1
 / @eg .qf.exec.eff_spread[1;1.1002;1.1000;10000]  -> 4f
-.qf.exec.eff_spread:{[side;price;mid_at_trade;pip_factor] .qf.util.require_sides[`eff_spread;side]; 2*side*pip_factor*(price-mid_at_trade)};
+.qf.exec.eff_spread:{[side;price;mid_at_trade;pip_factor] .qf.util.require_sides[`eff_spread;side]; if[(abs type price) in 5 6h; price:"j"$price]; 2*side*pip_factor*(price-mid_at_trade)};
 
 / Slippage between a decision/arrival price and the actual execution
 / price, in pips. Positive = cost to the side that traded.
@@ -302,7 +302,7 @@
 / @return the slippage, in pips
 / @throws error naming slippage when a side is not 1 or -1
 / @eg .qf.exec.slippage[1;1.1000;1.1003;10000]  -> 3f
-.qf.exec.slippage:{[side;arrival_price;exec_price;pip_factor] .qf.util.require_sides[`slippage;side]; side*pip_factor*(exec_price-arrival_price)};
+.qf.exec.slippage:{[side;arrival_price;exec_price;pip_factor] .qf.util.require_sides[`slippage;side]; if[(abs type exec_price) in 5 6h; exec_price:"j"$exec_price]; side*pip_factor*(exec_price-arrival_price)};
 
 / Fraction of quotes/orders that resulted in a fill.
 / .

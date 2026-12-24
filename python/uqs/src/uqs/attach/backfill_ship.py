@@ -36,6 +36,7 @@ from uqs.attach import (
 from uqs.attach.backfill import state_dir_of
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
+from uqs.stack import run_modes
 
 COVER = Path("scripts") / "jobs" / "attached_ship_cover.q"
 #: Where a shipped spool waits on the stack's machine, under its uqf root.
@@ -157,11 +158,15 @@ def ship(
     state_dir = state_dir_of(paths, attachment)
     backfill_owner.refuse_while_active(attachment, None, then="ship again")
     # what an earlier run left - extracted but not yet covered - goes first, to the same remote path
-    # so rsync resumes; what it covers is then not planned again
-    resumed = [
-        deliver(paths, to, attachment, run_dir, contract, 0, runner)
-        for run_dir in ship_state.pending(state_dir, worker, writer)
-    ]
+    # so rsync resumes; what it covers is then not planned again. A rehearsal (validate, plan,
+    # dry-run) writes nothing: it only says what is waiting
+    waiting = ship_state.pending(state_dir, worker, writer)
+    rehearsal = mode in run_modes.REHEARSAL_MODES
+    resumed = (
+        []
+        if rehearsal
+        else [deliver(paths, to, attachment, run_dir, contract, 0, runner) for run_dir in waiting]
+    )
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     run_dir = state_dir / "ship" / run_id
     spool = run_dir / "spool"
@@ -182,7 +187,8 @@ def ship(
     code, result = backfill_run.follow(launched)
     report: dict[str, Any] = {"mode": mode, "job": worker, "writer": writer, "plan": plan,
                               "spool": str(spool), "extract": result,
-                              "resumed": [r for r, _ in resumed]}  # fmt: skip
+                              "resumed": [r for r, _ in resumed],
+                              "pending": [w.name for w in waiting] * rehearsal}  # fmt: skip
     if not any(spool.glob("*.msg")):  # a dry run, or nothing to fetch
         shutil.rmtree(run_dir, ignore_errors=True)
         return {**report, "shipped": False}, code or next((c for _, c in resumed if c), 0)

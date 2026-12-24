@@ -272,8 +272,9 @@ its next step and does not roll back.
 Killing the local `ssh` does not end the command on the server, so every remote
 step runs under the server's own `timeout -k 10`, set to end it before `push`
 stops waiting. A server without GNU `timeout`, such as macOS, is refused. When a
-step times out on your side, or you press Ctrl-C during it, the server may still
-be running it:
+step times out on your side, you press Ctrl-C during it, or the ssh connection
+drops mid-step (ssh exits 255 without saying it never connected), the server may
+still be running it:
 
 - The lock is kept. The log names the step, says when the server ends it at the
   latest, and gives the commands to check and to free the lock:
@@ -286,6 +287,10 @@ be running it:
   `uqs deploy status` and start what is down, or push again.
 - Any other step, such as a transfer or the verify wait, is rolled back as
   usual, because the rollback does not touch what that step touches.
+- After an activation that was interrupted or timed out, `push` reads `current`
+  back: a move that landed is a deployed push. A failure that ssh reports before
+  it connected (refused, unknown host, no key, host key check) is not in doubt:
+  nothing ran.
 
 Releases share one HDB. `push` refuses a release whose tables or columns are
 missing from older partitions. `--override fix-hdb --reason TEXT` writes each
