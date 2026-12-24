@@ -87,9 +87,10 @@
 / NOT HERE: deleting columns or tables (bar a -fill's undo), re-enumerating symbols (a -cast to or
 / from symbol is refused), the end-of-day and backfill checks, and reloading
 / readers - the uqs front end does the last two. A -rename killed between
-/ dbmaint's own steps leaves the new name beside the old in one partition:
-/ the next run stops on dbmaint's EEXIST naming it - delete the new file there
-/ (it is a hard link of the old) and run again.
+/ dbmaint's own steps leaves the new name beside the old in one partition,
+/ a hard link of the old: a resume or an undo of that journal removes it (stray_files);
+/ a new run, or a file under the new name that is not the old one's, stops on dbmaint's
+/ EEXIST naming it - delete the file there and run again.
 / .
 / -journal PATH names the journal a new run writes (default: a timestamped
 / file in <hdb>.uqf-alter/); `uqs` passes the one its dry run showed.
@@ -750,14 +751,27 @@ undo_step_of:{[st]
 / -addcol writes the column's file and then lists it in .d: a run stopped between the two leaves a file .d does not name,
 / which dbmaint refuses to write over (EEXIST) and a delete of an unlisted column never finds. A resume, and an undo of
 / the partitions its journal names (and only those), clear it first; a new run still meets dbmaint's refusal, for a file that is not ours.
+/ -rename is the same shape: dbmaint hard-links the old column to the new name and only then rewrites .d, so a kill between the
+/ two leaves the new name beside the old, and an undo that reads .d alone calls the partition unchanged and leaves the link
+/ for the rerun to meet as EEXIST. Only a file that IS the old column's own (the same inode) counts as ours.
 / @param d the table directory
-/ @return the files of the added column in it, when .d does not list the column
+/ @return the files of the added (or renamed-to) column in it, when .d does not list the column
 stray_files:{[d]
-    if[not (op~`addcol) and has_d d; :`symbol$()];
-    if[target_col in get in_dir[d;`.d]; :`symbol$()];
+    if[not has_d d; :`symbol$()];
+    c:get in_dir[d;`.d];
+    if[op~`rename; :$[(target_col in c) and not new_value in c; rename_links d; `symbol$()]];
+    if[not op~`addcol; :`symbol$()];
+    if[target_col in c; :`symbol$()];
     f:target_col,`$string[target_col],/:("#";"##");
     f where {[d;f] present in_dir[d;f]}[d] each f}
-strayed:$[(op~`addcol) and (undoing or resumed);
+
+/ The files under the new name that are hard links of the old column's: the column, and its nested and symbol-domain companions.
+/ @param d the table directory
+rename_links:{[d]
+    new:new_value,`$string[new_value],/:("#";"##");
+    old:target_col,`$string[target_col],/:("#";"##");
+    new where {[d;n;o] (present in_dir[d;n]) and (present in_dir[d;o]) and "0"~first first system "test ",shell_word[1_string in_dir[d;n]]," -ef ",shell_word[1_string in_dir[d;o]],"; echo $?"}[d]'[new;old]}
+strayed:$[(op in `addcol`rename) and (undoing or resumed);
     {[c] c where 0<count each stray_files each c} holding where (part_sym each holding) in journal_parts;
     `symbol$()];
 todo:$[undoing; holding where (mine and not states=`source) or holding in strayed; holding where not states=`target];
@@ -765,7 +779,7 @@ todo_states:states holding?todo;
 skipped_done:$[undoing; (); holding where states=`target];
 steps:$[undoing; undo_step_of each todo_states; step_of each todo_states];
 if[count strayed;
-    steps:{[x;d;a] $[d in x; (enlist "remove the column file .d does not list: ",", " sv string stray_files d),a; a]}[strayed]'[todo;steps]];
+    steps:{[x;d;a] $[d in x; (enlist "remove the file .d does not list: ",", " sv string stray_files d),a; a]}[strayed]'[todo;steps]];
 note[`steps;{[d;a] `partition`actions!(partition_of d;a)}'[todo;steps]];
 note[`partitions_touched;partition_of each todo];
 note[`partitions_already_done;partition_of each skipped_done];
@@ -887,7 +901,11 @@ if[(not undoing) and count todo;
     conflicts:raze {[d] r:alone[d;{[d;root] c:call_of[d;root;0b]; dbmaint.plan[c 0;c 1]}[d]]; r where `conflict=r`status} each todo where not todo in strayed;
     if[count conflicts; refuse "dbmaint refuses it: ",first conflicts`detail]];
 
-if[0=count todo;
+/ A run killed after its last partition and before it closed the journal has nothing left to change - and a journal left "started" or
+/ "undoing" refuses every other operation on the table, so a rerun that said "nothing to do" and exited could never finish it.
+/ With -apply it goes on to the final check and closes the journal.
+open_journal:applying and $[resumed or undoing; (journal`status) in ("started";"undoing"); 0b];
+if[(0=count todo) and not open_journal;
     note[`status;"planned"];
     say "nothing to do";
     emit[];

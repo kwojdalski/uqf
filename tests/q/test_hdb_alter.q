@@ -255,6 +255,51 @@
         .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"completed";"and the journal it resumed is completed"]
         } each ("-reorder n,amt,sym,time";"-rename amt=amount";"-cast n:long";"-attr sym:g")};
 
+/ A run (or undo) killed after its LAST partition, before it closed the journal, has nothing left to change - and a journal left open
+/ refuses every other operation. The rerun closes it, instead of saying "nothing to do".
+.qt.qproc.hdbalter.test_a_run_killed_after_its_last_partition_is_closed_by_the_rerun:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    .qunit.assertEquals[(.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply -test_interrupt_after 3"]) 1;3;"stopped after the last partition"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"started";"its journal is open"];
+    a:.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply"];
+    .qunit.assertTrue[(0=a 1) and .qt.qproc.hdbalter.says[a;"final check clean"];"the rerun checks and finishes"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"completed";"and closes the journal"];
+    o:.qt.qproc.hdbalter.on[root;"-rename amt=amount -apply"];
+    .qunit.assertEquals[o 1;0;"so another operation on the table is no longer refused"];
+    / the same for an undo killed after its last partition
+    root2:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root2;"-addcol qty:f -apply"];
+    j:.qt.qproc.hdbalter.journal root2;
+    .qt.qproc.hdbalter.run["-hdb ",root2," -undo ",j," -apply -test_interrupt_after 3"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root2];"undoing";"the undo's journal is open"];
+    u:.qt.qproc.hdbalter.run["-hdb ",root2," -undo ",j," -apply"];
+    .qunit.assertTrue[(0=u 1) and .qt.qproc.hdbalter.says[u;"final check clean"];"the undo's rerun finishes"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root2];"undone";"and closes it"]};
+
+/ dbmaint renames a column by hard-linking the old file to the new name and only then rewriting .d: killed between the two, the new
+/ name sits beside the old in a partition whose .d still lists the old. The undo removes the link, and so does the resume; a file under
+/ the new name that is NOT the old column's own (another inode) is left alone.
+.qt.qproc.hdbalter.test_a_rename_killed_between_dbmaints_link_and_its_dot_d_write_is_undone_and_resumed:{[t]
+    {[resume]
+        root:.qt.qproc.hdbalter.build[];
+        .qunit.assertEquals[(.qt.qproc.hdbalter.on[root;"-rename amt=amount -apply -test_interrupt_after 1"]) 1;3;"stopped after one partition"];
+        link:root,"/2026.01.04/pb/amount";
+        system "ln ",root,"/2026.01.04/pb/amt ",link;
+        $[resume;
+            [r:.qt.qproc.hdbalter.on[root;"-rename amt=amount -apply"];
+             .qunit.assertEquals[r 1;0;"the resume clears the link and finishes"]];
+            [r:.qt.qproc.hdbalter.undo root;
+             .qunit.assertEquals[r 1;0;"the undo succeeds"];
+             .qunit.assertEquals[key hsym `$link;();"and no file under the new name is left"];
+             r:.qt.qproc.hdbalter.on[root;"-rename amt=amount -apply"];
+             .qunit.assertEquals[r 1;0;"so the rename can be run again"]]];
+        .qunit.assertEquals[.qt.qproc.hdbalter.dcols[root;2026.01.04;`pb];`time`sym`amount`n;"every partition ends renamed"]} each 01b;
+    root:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root;"-rename amt=amount -apply -test_interrupt_after 1"];
+    (hsym `$root,"/2026.01.04/pb/amount") set 9 9f;
+    r:.qt.qproc.hdbalter.undo root;
+    .qunit.assertEquals[(r 1;not ()~key hsym `$root,"/2026.01.04/pb/amount");(0;1b);"a file that is not the old column's own is not ours to delete"]};
+
 / --- plan, resume and undo agree with the write (#3190) ------------------------------
 
 / Undo the newest journal of `root`, applied: (output lines; exit code).
