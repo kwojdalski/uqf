@@ -289,7 +289,7 @@
     "refused: ",live," has an unfinished offline compression - its original columns are in a backup. Put them back, delete the journal entry and rerun it:\n",
         $[count mvs; "\n" sv mvs; "  (no file is left in the backup: nothing to move back)"],
         "\n  rm -f ",sw[j],
-        "\n  uqs data compress --offline --apply --hdb ",sw[1_string root]," --table ",string[t]," --date ",string[d]," --tmp-dir ",sw["/" sv -1_"/" vs scratch]," --quiesced\n"}
+        "\n  uqs data compress --offline --apply --quiesced"," --hdb ",sw[1_string root]," --table ",string[t]," --date ",string[d]," --tmp-dir ",sw["/" sv -1_"/" vs scratch],"\n"}
 
 / Private: does the persisted coverage ledger hold a current claim, under any partition and source
 / version, that overlaps [lo;hi] for dataset `t`? Dataset and table share a name. 0b where the

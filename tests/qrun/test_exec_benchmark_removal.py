@@ -82,6 +82,8 @@ class Hook:
     #: With from_marker: stop at the end of the line holding this text (and `lines_after` more
     #: lines), not at the end of the file - so a block another feature appended after it stays.
     through: str = ""
+    #: Where to stop when `uqs job remove` already took the text `through` names.
+    or_through: str = ""
     lines_after: int = 0
 
 
@@ -96,11 +98,13 @@ HOOKS = (
         "src/etl/plant_tables.q",
         from_marker="\n/ The execution benchmarks of #3067",
         through=".qetl.plant.exec_benchmark_fit:",
+        or_through=".qetl.plant.nested[`exec_benchmark;",
     ),
     Hook(
         "scripts/processes/uqs_catalog.q",
         from_marker=".qcat.describe[`exec_benchmark]:",
         through=".qcat.unbounded[`exec_benchmark_fit]:",
+        or_through=".qcat.unbounded[`exec_benchmark]:",
         lines_after=1,
     ),
     Hook("scripts/gates/policy/symbol_ids.py", _SYMBOL_ID.format(t="exec_benchmark")),
@@ -113,6 +117,11 @@ HOOKS = (
         "tests/q/test_stack_tables.q",
         "`exec_benchmark`exec_benchmark_fit",
         optional=True,
+    ),
+    Hook(
+        "tests/q/test_hdb_held_queries.q",
+        from_marker="\n.qt.qetl.hdb_held.test_held_pretrade_syms_reads_a_partitioned_target:",
+        through="the fill syms with a non-null pretrade_cost in the window",
     ),
     Hook("docs/guides/README.md", line_with="(execution-benchmarks.md)"),
     Hook("scripts/examples/notebooks/README.md", line_with="(12_execution_benchmarks.qnb)"),
@@ -237,13 +246,14 @@ def apply_hook(root: Path, hook: Hook) -> None:
         rest = ""
         if hook.through:
             at = text.find(hook.through, start)
-            # `uqs job remove` takes the fit's table with its worker: without it the block
-            # simply runs to the end of what is left
-            if at >= 0:
-                end = at
-                for _ in range(1 + hook.lines_after):
-                    end = text.index("\n", end) + 1
-                rest = text[end:]
+            if at < 0 and hook.or_through:
+                at = text.find(hook.or_through, start)
+            if at < 0:
+                raise DrillFailed(f"{hook.path}: the block to remove has no end")
+            end = at
+            for _ in range(1 + hook.lines_after):
+                end = text.index("\n", end) + 1
+            rest = text[end:]
         path.write_text(text[:start].rstrip("\n") + "\n" + rest)
         return
     if hook.text:

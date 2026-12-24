@@ -206,7 +206,7 @@
     msg:first (lines where lines[;0]~\:`ERROR)[;2];
     .qunit.assertTrue[msg like "*  mv '",(c`backup),"' '",base,"/px'*";"with the exact mv"];
     tmp:"/" sv -1_"/" vs c`scratch;
-    .qunit.assertTrue[0<count ss[msg;"--table hcrash --date 2026.01.02 --tmp-dir '",tmp,"' --quiesced"];"and the command that reruns it, with the --tmp-dir it was given"];
+    .qunit.assertTrue[(0<count ss[msg;"uqs data compress --offline --apply --quiesced --hdb "]) and 0<count ss[msg;"--table hcrash --date 2026.01.02 --tmp-dir '",tmp,"'\n"];"and the command that reruns it, with the --tmp-dir it was given"];
     .qunit.assertEquals[last msg;"\n";"the text ends with a newline"];
     .qunit.assertEquals[(not ()~key hsym `$base,"/time";()~key hsym `$(.qetl.io.staging root),"/quarantine");(1b;1b);"the partition stays"];
     / the recovery, followed literally: the mv, the rm of the journal entry
