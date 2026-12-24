@@ -94,6 +94,8 @@ def _carry(lite: bool) -> str:
         f" s:{UTF8};"
         " f:{[l;s;x] t:type x; z:.z.s;"
         " if[10h=t; :s x];"
+        # a generic null, at any depth, goes as a token (kola reads it as an empty list)
+        ' if[(::)~x; :`$"__uqs_null__"];'
         # a function (a bare builtin too) panics kola on some: its text goes
         " if[t>99h; :-3!x];"
         # a table (a column of chars becomes "?" where one is not ASCII, a general column goes
@@ -163,7 +165,7 @@ def _carry(lite: bool) -> str:
         " if[not k in 5 6 7h; :x]; if[not any w=abs x; :x];"
         ' if[7h=type x; if[any (w>abs x) and 9007199254740992<abs x; :"n"$x]];'
         ' ?[x=neg w;-0w;?[x=w;0w;"f"$x]]};'
-        ' $[(::)~r; `$"__uqs_null__"; f[l;s;r]]}'
+        " f[l;s;r]}"
     )
 
 
@@ -206,7 +208,14 @@ def carried(expr: str, *, lite: bool = False) -> str:
     The quoting is render.quoted's, written here so that every layer can
     import this module, which imports none. With `lite`, only what kola cannot decode is
     carried (CARRY_LITE)."""
-    quoted = expr.replace("\\", "\\\\").replace('"', '\\"')
+    # a raw newline in the literal lets q read a `/` line after it as a comment to the end
+    quoted = (
+        expr.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+    )
     # an error text with a byte that is not UTF-8 would abort kola, so it is made valid
     return f'{CARRY_LITE if lite else CARRY_INFINITIES} @[value;"{quoted}";{{\'{UTF8} x}}]'
 
@@ -280,7 +289,11 @@ def temporal_text(frame: Any) -> tuple[Any, dict[str, list[str | None]]]:
             ).item():
                 # a month vector inside a list column, spelled as `carried` sent it
                 special[name] = [None] * frame.height
-                columns.append(texts.list.eval(pl.element().replace(MONTHS)).alias(name))
+                columns.append(
+                    texts.list.eval(
+                        pl.element().replace_strict(MONTHS, default=pl.element())
+                    ).alias(name)
+                )
     return (frame.with_columns(columns) if columns else frame), special
 
 
