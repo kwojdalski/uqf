@@ -134,6 +134,23 @@
     `.qt.qtorq.replay_pad.w set .qt.qtorq.replay_pad.target;
     .qunit.assertThrows[.qtorq.replay.pad[`.qt.qtorq.replay_pad.w];(enlist `a`b;1 2f);"qtorq.replay.pad: a message of 2 columns does not match*";"a reordered shape is not guessed"]};
 
+/ A table keyed by a later column lists its keys first, so the logged message (the plant's order) is compared with it by the multiset of
+/ types. The message comes out padded by value: its own columns untouched, typed nulls behind, in the plant's order.
+.qt.qtorq.replay_pad.keyed_widened:{[kc]
+    k:kc xkey flip `time`sym`px`note!(1#2026.11.06D10:00:00;1#`a;1#1f;1#`);
+    `.qt.qtorq.replay_pad.kw set k;
+    .qtorq.replay.pad[`.qt.qtorq.replay_pad.kw;(enlist 2026.11.06D11:00:00;enlist `b;enlist 2f)]}
+
+.qt.qtorq.replay_pad.test_a_short_message_is_padded_for_a_table_keyed_by_a_later_column:{[t]
+    want:(enlist 2026.11.06D11:00:00;enlist `b;enlist 2f;enlist `);
+    .qunit.assertEquals[.qt.qtorq.replay_pad.keyed_widened enlist `sym;want;"a key that is the second column"];
+    .qunit.assertEquals[.qt.qtorq.replay_pad.keyed_widened `time`sym;want;"a composite key in the plant's order"];
+    .qunit.assertEquals[.qt.qtorq.replay_pad.keyed_widened `sym`time;want;"and out of it"]};
+
+.qt.qtorq.replay_pad.test_a_wrong_type_is_still_refused_for_a_keyed_table:{[t]
+    `.qt.qtorq.replay_pad.kw set `sym xkey flip `time`sym`px`note!(1#2026.11.06D10:00:00;1#`a;1#1f;1#`);
+    .qunit.assertThrows[.qtorq.replay.pad[`.qt.qtorq.replay_pad.kw];(enlist 2026.11.06D11:00:00;enlist `b;enlist 2i);"qtorq.replay.pad: a message of 3 columns does not match*";"an int where the float is"]};
+
 .qt.qtorq.replay_pad.test_wrap_pads_a_table_by_name_and_leaves_an_unknown_table_alone:{[t]
     `demo_pad_probe set .qt.qtorq.replay_pad.target;
     f:{[t;x] `.qt.qtorq.replay_pad.seen set (t;x); ::};

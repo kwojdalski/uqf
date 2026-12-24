@@ -48,13 +48,16 @@
 .qtorq.replay.pad:{[t;x]
     if[(0h<>type x) or 0>type first x; :x];
     tv:value t;
-    if[99h=type tv; tv:0!tv];
+    / a keyed table lists its keys first, so its columns are the message's in another order: only the multiset of types can be compared
+    keyed:99h=type tv;
+    if[keyed; tv:0!tv];
     nm:cols tv;
     w:count x;
     if[w>=count nm; :x];
     have:w#nm;
     / by the type of each column's element: a row logged as atoms (a single-row publish) holds atoms beside the time's vector, which an insert broadcasts
-    if[not (abs type each x)~type each tv have; '"qtorq.replay.pad: a message of ",(string w)," columns does not match the first ",(string w)," columns of ",(string t)," (",(", " sv string have),") by type, so it is not padded"];
+    s1:abs type each x; s2:type each tv have;
+    if[not $[keyed; (asc s1)~asc s2; s1~s2]; '"qtorq.replay.pad: a message of ",(string w)," columns does not match the first ",(string w)," columns of ",(string t)," (",(", " sv string have),") by type, so it is not padded"];
     n:count first x;
     .qtorq.replay.padded[t]:n+0j^.qtorq.replay.padded t;
     x,.qtorq.replay.nulls[;n] each .qtorq.replay.letters[t;tv;w _ nm]}

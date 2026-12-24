@@ -389,7 +389,7 @@
     1b;
     1b;
     .qpipe.job.posbook.on_replayed;
-    `state`table`inputs!(`book;`position_open;enlist `executions);
+    `state`table`inputs`seen!(`book;`position_open;enlist `executions;`applied);
     1;
     "reads the normalizers' outputs - executions and market_data, not trades and quote - so one book carries FX and crypto and a new market is a mapping, not a job";
     `book`applied`mid_history`crypto_tob)];
