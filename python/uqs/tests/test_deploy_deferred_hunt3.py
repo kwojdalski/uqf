@@ -49,7 +49,7 @@ def _release_facts(release: Path) -> dict[str, str]:
     text = checks.PREFLIGHT
     block = text[text.index("# A release already there") : text.index('if [ -d "$lock" ]')]
     done = subprocess.run(
-        ["bash", "-c", f'release_dir="$1"\n{block}', "-", str(release)],
+        ["bash", "-c", f'set -euo pipefail\nrelease_dir="$1"\n{block}', "-", str(release)],
         capture_output=True, text=True, check=True,
     )  # fmt: skip
     return dict(line.split("=", 1) for line in done.stdout.splitlines())

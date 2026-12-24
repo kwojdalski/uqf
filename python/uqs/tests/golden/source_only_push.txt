@@ -155,7 +155,7 @@ elif [ -e "$current" ]; then echo "current_not_link=yes"; fi
 if [ -n "$release_dir" ] && [ -e "$release_dir" ]; then
   echo "release_exists=yes"
   for k in status stage; do
-    v=$(sed -n "s/^  \"$k\": \"\([a-z-]*\)\",*\$/\1/p" "$release_dir/deploy-report.json" 2>/dev/null | head -n 1)
+    v=$(sed -n "s/^  \"$k\": \"\([a-z-]*\)\",*\$/\1/p" "$release_dir/deploy-report.json" 2>/dev/null | head -n 1 || true)  # no report: nothing claimed
     echo "release_$k=$v"
   done
 fi

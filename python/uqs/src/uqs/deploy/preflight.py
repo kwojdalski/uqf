@@ -185,7 +185,7 @@ if [ -n "$release_dir" ] && [ -e "$release_dir" ]; then
   for k in status stage; do
     v=$(sed -n "s/^  \"$k\": \"\([a-z-]*\)\",*\$/\1/p" "$release_dir/"""
     + REPORT
-    + r"""" 2>/dev/null | head -n 1)
+    + r"""" 2>/dev/null | head -n 1 || true)  # no report: nothing claimed
     echo "release_$k=$v"
   done
 fi
