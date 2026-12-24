@@ -303,6 +303,12 @@ _DROP = "client_loop: send disconnect: Broken pipe\n"
         ("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\n" + _DROP, True),
         ("mkdir: cannot create '/data': Permission denied\n" + _DROP, True),
         ("Connection closed by 10.0.0.5 port 22\n", True),
+        # a nested ssh's fatal line, then the session ending the way ssh ends without one
+        ("ssh: connect to host box2 port 22: Connection refused\n"
+         "Connection reset by 10.0.0.5 port 22", True),
+        ("git@github.com: Permission denied (publickey).\n"
+         "Connection closed by 10.0.0.5 port 22", True),
+        ("note: Too many authentication failures seen", True),
         ("Connection reset by 10.0.0.5 port 22\n", True),
         ("", True),
         # nothing ran: ssh's own fatal line is the last message

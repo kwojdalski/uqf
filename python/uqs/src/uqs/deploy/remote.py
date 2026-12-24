@@ -90,24 +90,24 @@ def _clock(at: float) -> str:
 #: ssh's own exit when the connection fails or drops (never the script's: see `dropped`)
 SSH_FAILED = 255
 
-#: ssh's own fatal line when it never reached the server's shell: nothing ran there. Whole
-#: lines only, and only as the last message (see `dropped`): the same words in the middle of
-#: stderr may be a step's own, a login profile's or a nested ssh's.
-NEVER_RAN = re.compile(
-    r"ssh: connect to host \S+ port \d+: .+"
-    r"|ssh: Could not resolve hostname .+"
-    r"|\S+@\S+: Permission denied \([a-z,-]+\)\.?"
-    r"|Host key verification failed\.?"
-    r"|(kex|ssh)_exchange_identification: .+"
-    r"|Connection timed out during banner exchange"
-    r"|Unable to negotiate with .+"
-    r"|.*Too many authentication failures.*"
-    r"|.*line \d+: Bad configuration option: .+"
-)
-#: what ssh adds after such a line
-_TRAILER = re.compile(
-    r"Connection (closed|reset) by \S+ port \d+|Connection to \S+ port \d+ timed out"
-    r"|Disconnected from .+"
+#: ssh's own fatal line when it never reached the server's shell: nothing ran there, each with
+#: the one line ssh follows it with, if any. Whole lines only, and only as the last message
+#: (see `dropped`): the same words in the middle of stderr may be a step's own, a login
+#: profile's or a nested ssh's.
+_CLOSED = r"Connection (closed|reset) by \S+ port \d+"
+NEVER_RAN = (
+    (r"ssh: connect to host \S+ port \d+: .+", None),
+    (r"ssh: Could not resolve hostname .+", None),
+    (r"\S+@\S+: Permission denied \([a-z,-]+\)\.?", None),
+    (r"Host key verification failed\.?", None),
+    (r"(kex|ssh)_exchange_identification: .+", _CLOSED),
+    (r"Connection timed out during banner exchange", r"Connection to \S+ port \d+ timed out"),
+    (r"Unable to negotiate with .+", None),
+    (
+        r"(Received disconnect from \S+ port \d+:\d+: )?Too many authentication failures",
+        r"Disconnected from .+",
+    ),
+    (r"\S+: line \d+: Bad configuration option: .+", None),
 )
 
 
@@ -115,15 +115,19 @@ def dropped(r: subprocess.CompletedProcess) -> bool:
     """ssh lost the connection around a step that may have started: its exit 255, unless its
     last message is its own fatal line from before it connected. The server's shell may still
     be running the script, so the step is in doubt, as a timeout is (#2979); when unsure it
-    is. A script's own exit 255 reads the same: the lock is kept, which costs a `rm`, never a
-    second release."""
+    is. A script's own exit 255 reads the same, and so does a nested ssh's fatal line at the
+    very end of a step's stderr: the lock is kept, which costs a `rm`, never a second release."""
     if r.returncode != SSH_FAILED:
         return False
     lines = [ln.strip() for ln in (r.stderr or "").splitlines()]
     lines = [ln for ln in lines if ln and not SSH_NOISE.match(ln)]
-    if lines and _TRAILER.fullmatch(lines[-1]) and len(lines) > 1:
-        lines.pop()
-    return not (lines and NEVER_RAN.fullmatch(lines[-1]))
+    last = lines[-1] if lines else ""
+    prior = lines[-2] if len(lines) > 1 else ""
+    return not any(
+        re.fullmatch(fatal, last)
+        or (after and re.fullmatch(after, last) and re.fullmatch(fatal, prior))
+        for fatal, after in NEVER_RAN
+    )
 
 
 class StepTimedOut(DeployError):
