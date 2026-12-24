@@ -524,3 +524,16 @@ def test_a_take_whose_ssh_answer_was_lost_removes_the_lock_it_made(tmp_path):
     with pytest.raises(DeployError, match="exit 255"):
         server.take_lock()
     assert not (tmp_path / "uqf" / "deploy.lock").exists()
+
+
+def test_a_take_whose_cleanup_answer_is_lost_too_warns_the_lock_may_be_left(tmp_path, log_text):
+    class LosesEveryAnswer(LocalRemote):
+        def run(self, script, timeout, stage, as_login=False):
+            super().run(script, timeout, stage, as_login)
+            return subprocess.CompletedProcess([], 255, "", "client_loop: send disconnect")
+
+    cfg = _server(tmp_path / "uqf").cfg
+    server = Server(cfg, LosesEveryAnswer(), release="20261008T120000Z-0123456789ab")
+    with pytest.raises(DeployError, match="exit 255"):
+        server.take_lock()
+    assert "may be left behind" in log_text()

@@ -288,3 +288,40 @@ def test_an_interrupted_activation_that_moved_current_is_a_deployed_push(tmp_pat
     assert report["status"] == "deployed" and report["rollback"] == "not needed"
     assert isinstance(raised, KeyboardInterrupt) == isinstance(exc, KeyboardInterrupt)
     assert remote.stage("rollback") == []
+
+
+_DROP = "client_loop: send disconnect: Broken pipe\n"
+
+
+@pytest.mark.parametrize(
+    ("stderr", "in_doubt"),
+    [
+        # the step ran: words ssh would use before connecting, in the middle of other output
+        ('Load key "/h/.ssh/id_rsa": Permission denied\n' + _DROP, True),
+        ("Control socket connect(/run/cm-h): Permission denied\n" + _DROP, True),
+        ("ssh: connect to host git.internal port 22: Connection refused\n" + _DROP, True),
+        ("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\n" + _DROP, True),
+        ("mkdir: cannot create '/data': Permission denied\n" + _DROP, True),
+        ("Connection closed by 10.0.0.5 port 22\n", True),
+        ("Connection reset by 10.0.0.5 port 22\n", True),
+        ("", True),
+        # nothing ran: ssh's own fatal line is the last message
+        ("ssh: connect to host h port 22: Connection refused", False),
+        ("ssh: Could not resolve hostname h: Name or service not known", False),
+        ("me@h: Permission denied (publickey).", False),
+        ("No ED25519 host key is known for h.\nHost key verification failed.", False),
+        ("kex_exchange_identification: Connection closed by remote host\n"
+         "Connection closed by 1.2.3.4 port 22", False),
+        ("ssh_exchange_identification: Connection closed by remote host", False),
+        ("Connection timed out during banner exchange\r\nConnection to 1.2.3.4 port 22 timed out",
+         False),
+        ("Unable to negotiate with 1.2.3.4 port 22: no matching host key type found.", False),
+        ("Received disconnect from 1.2.3.4 port 22:2: Too many authentication failures\n"
+         "Disconnected from 1.2.3.4 port 22", False),
+        ("/h/.ssh/config: line 3: Bad configuration option: foo", False),
+    ],
+)  # fmt: skip
+def test_only_ssh_s_own_last_fatal_line_says_nothing_ran(stderr, in_doubt):
+    from uqs.deploy.remote import dropped
+
+    assert dropped(_done("", rc=255, stderr=stderr)) is in_doubt

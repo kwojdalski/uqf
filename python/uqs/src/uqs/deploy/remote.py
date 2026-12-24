@@ -90,19 +90,40 @@ def _clock(at: float) -> str:
 #: ssh's own exit when the connection fails or drops (never the script's: see `dropped`)
 SSH_FAILED = 255
 
-#: What ssh says when it never reached the server's shell: nothing ran there.
+#: ssh's own fatal line when it never reached the server's shell: nothing ran there. Whole
+#: lines only, and only as the last message (see `dropped`): the same words in the middle of
+#: stderr may be a step's own, a login profile's or a nested ssh's.
 NEVER_RAN = re.compile(
-    r"ssh: connect to host|ssh: Could not resolve|Permission denied|Host key verification failed"
-    r"|kex_exchange_identification|REMOTE HOST IDENTIFICATION"
+    r"ssh: connect to host \S+ port \d+: .+"
+    r"|ssh: Could not resolve hostname .+"
+    r"|\S+@\S+: Permission denied \([a-z,-]+\)\.?"
+    r"|Host key verification failed\.?"
+    r"|(kex|ssh)_exchange_identification: .+"
+    r"|Connection timed out during banner exchange"
+    r"|Unable to negotiate with .+"
+    r"|.*Too many authentication failures.*"
+    r"|.*line \d+: Bad configuration option: .+"
+)
+#: what ssh adds after such a line
+_TRAILER = re.compile(
+    r"Connection (closed|reset) by \S+ port \d+|Connection to \S+ port \d+ timed out"
+    r"|Disconnected from .+"
 )
 
 
 def dropped(r: subprocess.CompletedProcess) -> bool:
-    """ssh lost the connection around a step that may have started: its exit 255, unless it
-    says it never connected. The server's shell may still be running the script, so the step
-    is in doubt, as a timeout is (#2979). A script's own exit 255 reads the same and is
-    treated as in doubt too: the lock is kept, which costs a `rm`, never a second release."""
-    return r.returncode == SSH_FAILED and not NEVER_RAN.search(r.stderr or "")
+    """ssh lost the connection around a step that may have started: its exit 255, unless its
+    last message is its own fatal line from before it connected. The server's shell may still
+    be running the script, so the step is in doubt, as a timeout is (#2979); when unsure it
+    is. A script's own exit 255 reads the same: the lock is kept, which costs a `rm`, never a
+    second release."""
+    if r.returncode != SSH_FAILED:
+        return False
+    lines = [ln.strip() for ln in (r.stderr or "").splitlines()]
+    lines = [ln for ln in lines if ln and not SSH_NOISE.match(ln)]
+    if lines and _TRAILER.fullmatch(lines[-1]) and len(lines) > 1:
+        lines.pop()
+    return not (lines and NEVER_RAN.fullmatch(lines[-1]))
 
 
 class StepTimedOut(DeployError):

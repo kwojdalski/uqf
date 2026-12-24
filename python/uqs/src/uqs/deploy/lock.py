@@ -254,11 +254,17 @@ class Lock:
         landed. RELEASE removes the lock only while its owner is this record (#3403), so a
         lock it finds is proven this run's, and another's is never touched."""
         try:
-            self.remote.run(
+            r = self.remote.run(
                 script(RELEASE.format(lock=q(self.path), owner=q(owner))),
                 self.cfg.command_timeout,
                 "lock",
             )
+            if dropped(r):
+                log.warning(
+                    "{} may be left behind: the answer to removing it after an interrupted take "
+                    "was lost - if `ssh {} ls {}` shows it, remove it once no deployment runs",
+                    self.path, self.cfg.ssh, self.path,
+                )  # fmt: skip
         except Exception as exc:  # noqa: BLE001 - the interruption is what is raised
             log.warning("could not remove {} after an interrupted take: {}", self.path, exc)
 
