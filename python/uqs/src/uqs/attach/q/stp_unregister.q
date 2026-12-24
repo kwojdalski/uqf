@@ -49,7 +49,8 @@
  problems,:$[t in tables[];$[count value t;enlist "the table holds buffered rows";()];()];
  problems,:$[0<0^g[`.stplg.msgcount;()!()] t;enlist "messages were published to it";()];
  problems,:raze {[esz;f] $[esz=@[hcount;f;-1];();enlist "log ",(string f)," is not the empty header"]}[esz]each logs;
- problems,:$[nsub<count g[`.stpps.subrequestall;()!()] t;enlist "subscribers other than the attached consumers";()];
+ nfound:count g[`.stpps.subrequestall;()!()] t;
+ problems,:$[nsub<nfound;enlist "subscribers other than the attached consumers: expected ",(string nsub),", found ",(string nfound),"; if no other process subscribes to it, a consumer's subscription is stale: restart that consumer, then detach again";()];
  problems,:$[count select from g[`.stpps.subrequestfiltered;([]tbl:`$())] where tbl=t;enlist "a filtered subscription exists";()];
  if[count problems;:.j.j `status`problems!("refused";problems)];
  if[r`dry_run;:.j.j `status`problems!("dry_run";())];

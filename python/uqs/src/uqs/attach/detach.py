@@ -86,18 +86,28 @@ class DetachResult:
 # ------------------------------------------------------------------ steps
 
 
-def _subscribers_added(m: Manifest, table: str) -> int:
-    """Handles our consumers added to `table` alone, as stp_unregister.q counts (#1471, #1459);
-    reverted ones too: the tickerplant lists them until the table is unregistered, last."""
-    added = (o for o in m.operations if o.op in CONSUMER_OPS and o.table == table)
-    return sum(
-        max(0, int(o.post.get("subscribers_after", 0)) - int(o.post.get("subscribers_before", 0)))
-        for o in added
-        if o.ownership == CREATED and o.status != FAILED
+def _subscribers_added(m: Manifest, table: str, procs: dict[str, Proc]) -> int:
+    """The consumers still subscribed to `table` through the tickerplant, as stp_unregister.q
+    counts them (#1471, #1459): one handle for each process that has a created consumer step
+    and holds the subscription in the probe taken before the reversal began. Reverted ones
+    count too - the tickerplant lists them until the table is unregistered, last - and a
+    consumer that lost its subscription (a restart) does not: its handle is not there, so
+    counting it would let a stranger's subscriber stand in for it."""
+    return len(
+        {
+            o.process
+            for o in m.operations
+            if o.op in CONSUMER_OPS
+            and o.table == table
+            and o.ownership == CREATED
+            and o.status != FAILED
+            and o.process in procs
+            and table in (procs[o.process].probe or {}).get("subscribed", [])
+        }
     )
 
 
-def _request(m: Manifest, op: Op, dry_run: bool, ours: set[str]) -> dict:
+def _request(m: Manifest, op: Op, dry_run: bool, ours: set[str], procs: dict[str, Proc]) -> dict:
     req: dict = {"table": op.table, "token": m.token, "dry_run": dry_run}
     if op.op == "consumer_attach" and op.table in ours:
         req["follows_plant"] = True
@@ -106,7 +116,10 @@ def _request(m: Manifest, op: Op, dry_run: bool, ours: set[str]) -> dict:
     if op.op == "consumer_subscribe":
         req["subtables"] = bool(op.post.get("subtables"))
     if op.op == "stp_register":
-        req |= {"empty_size": EMPTY_LOG, "expect_subscribers": _subscribers_added(m, op.table)}
+        req |= {
+            "empty_size": EMPTY_LOG,
+            "expect_subscribers": _subscribers_added(m, op.table, procs),
+        }
     return req
 
 
@@ -126,7 +139,9 @@ def _dry_runs(ipc: Ipc, m: Manifest, procs: dict[str, Proc], ours: set[str]) -> 
     """Ask each process to run its own removal checks, changing nothing."""
     out: list[Blocker] = []
     for op in _removable(m, procs):
-        answer = ipc.call(procs[op.process].endpoint, INVERSE[op.op], _request(m, op, True, ours))
+        answer = ipc.call(
+            procs[op.process].endpoint, INVERSE[op.op], _request(m, op, True, ours, procs)
+        )
         out += [
             Blocker(op.process, problem, "nothing was removed; resolve it, then detach again")
             for problem in answer.get("problems", [])
@@ -337,7 +352,7 @@ def _rollback(
                 if op.process not in procs:
                     raise AttachmentError(f"{op.process} cannot be reached to remove {op.table}")
                 answer = ipc.call(
-                    procs[op.process].endpoint, INVERSE[op.op], _request(m, op, False, ours)
+                    procs[op.process].endpoint, INVERSE[op.op], _request(m, op, False, ours, procs)
                 )
                 if answer.get("status") not in ("removed", "absent"):
                     m.finish(op, PENDING, note=f"{answer.get('status')}: {answer.get('problems')}")

@@ -700,3 +700,21 @@ def test_a_lost_answer_for_a_consumer_that_held_the_table_still_removes(world, m
     assert run("add", "pb-uat", "--yes").exit_code == 0
     removed = run("remove", "pb-uat", "--yes")
     assert removed.exit_code == 0, said(world, removed)
+
+
+def test_remove_never_drops_a_table_a_stranger_uses_when_a_consumer_lost_its_subscription(world):
+    assert run("add", *new(world), "--yes").exit_code == 0
+    rdb, stp = world.named("rdb1"), world.named("stp1")
+    stp["subscribers"][TABLE] -= 1  # rdb1 restarts and does not subscribe again
+    for key in ("owned", "schemas"):
+        rdb[key].pop(TABLE, None)
+    for key in ("subscribed", "subtables", "names", "tables"):
+        if TABLE in rdb[key]:
+            rdb[key].remove(TABLE)
+    stp["subscribers"][TABLE] += 1  # a desk's own process subscribes
+    removed = run("remove", "pb-uat", "--yes")
+    assert removed.exit_code != 0
+    said_it = said(world, removed)
+    assert "subscribers other than the attached consumers: expected 1, found 2" in said_it
+    assert "restart that consumer" in said_it
+    assert world.named("stp1")["schemas"].get(TABLE), "the table is still there"

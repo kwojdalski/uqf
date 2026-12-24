@@ -545,8 +545,14 @@ class FakeStack:
             for f in p["logfiles"].get(t, [])
             if f["size"] != req["empty_size"]
         ]
-        if p["subscribers"].get(t, 0) > req["expect_subscribers"]:
-            problems.append("subscribers other than the attached consumers")
+        found = p["subscribers"].get(t, 0)
+        if found > req["expect_subscribers"]:
+            problems.append(
+                "subscribers other than the attached consumers: "
+                f"expected {req['expect_subscribers']}, found {found}; if no other process "
+                "subscribes to it, a consumer's subscription is stale: restart that consumer, "
+                "then detach again"
+            )
         if p["filtered"].get(t, 0):
             problems.append("a filtered subscription exists")
         if problems:
