@@ -73,7 +73,7 @@ def test_a_backfill_lands_in_a_new_bundle(tmp_path, monkeypatch, tree_files):
 
 
 def test_a_bundle_scaffold_writes_under_the_tree_lock(tmp_path, monkeypatch, tree_files):
-    """#3672: two `job new --bundle` at once lost one's tables.q / catalog.q entry."""
+    """Two `job new --bundle` at once lost one's tables.q / catalog.q entry."""
     from contextlib import contextmanager
 
     held: list[str] = []

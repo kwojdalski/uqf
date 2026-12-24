@@ -176,7 +176,7 @@ def drop(name: str, root: Path | None = None) -> None:
     """Take `name`'s table out of the file, whatever else in it is wrong; every other
     line stays, the comment above the next entry's header included. Its outcomes go
     too: an entry added again under the name must not inherit them and show overdue
-    before its first due time (#3672). Its log stays, as history."""
+    before its first due time. Its log stays, as history."""
     from uqs import toml_blocks
 
     file = path(root)

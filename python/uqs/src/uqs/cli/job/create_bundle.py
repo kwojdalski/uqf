@@ -69,7 +69,7 @@ def write_bundle_plan(plan: ScaffoldPlan, bundle: Path, *, dry_run: bool) -> Non
             return
         # apply_plan reads each file it appends to (tables.q, catalog.q) and writes
         # back that plus its lines: under the lock the read is too, or two runs
-        # at once lose one's entry, both exiting 0 (#3672).
+        # at once lose one's entry, both exiting 0.
         with tree_lock(repo_root()):
             written = write.apply_plan(plan, Path.cwd())
     except UqsError as exc:

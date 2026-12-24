@@ -100,7 +100,7 @@ def without_stubs(text: str, proc: str) -> str:
     card goes whole: it is a paragraph wrapped over several lines, and only
     its first names the process."""
     # The two shapes a scaffold wrote, not any SCAFFOLDED line using the word: a
-    # process named `page` deleted every other job's stub (#3672).
+    # process named `page` deleted every other job's stub.
     card = f"**`{proc}` · SCAFFOLDED"
     stub = f"<!-- SCAFFOLDED: name {proc} in "
     out: list[str] = []

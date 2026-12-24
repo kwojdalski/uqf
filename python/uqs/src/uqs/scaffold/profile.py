@@ -91,7 +91,7 @@ def membership(
     profile the process would take past its connection budget is refused;
     `inputs`, the tables it subscribes to, bring their producers in with it;
     `outputs`, the tables it publishes, bring it into every profile whose
-    members read them, --unprofiled or not (#3672).
+    members read them, --unprofiled or not.
     """
     known = set(known_profiles)
     if profile and unprofiled:
@@ -117,8 +117,9 @@ def membership(
     for p in dict.fromkeys(targets):
         if problem := _left_unfed(proc, p, inputs) or _past_budget(proc, p, inputs):
             raise UqsError(problem)
-    for p in _pulled_into(outputs):
-        if p not in targets and (problem := _past_budget(proc, p, inputs, pulled=True)):
+    pulled = [p for p in _pulled_into(outputs) if p not in targets]
+    for p in pulled:
+        if problem := _past_budget(proc, p, inputs, pulled=True):
             raise UqsError(problem)
     actions = [
         FileAction(PROFILES_FILE, proc, mode=WriteMode.APPEND, anchor=f"{_PROFILE_PREFIX}{p}")
@@ -136,13 +137,16 @@ def membership(
             )
         )
     notes = []
+    if pulled:
+        kept = ", --unprofiled or not" if unprofiled else ""
+        notes.append(f"{proc} starts with {', '.join(pulled)}{kept}: they read what it publishes")
     if start_with_all:
         notes.append(
             f"{proc} starts with the stack: pin it in test_core.py's always_on, and check "
             "`uqs profile list` - the default start must fit the connection budget, and "
             "everything it reads must start with the stack too"
         )
-    if actions:
+    if actions or pulled:
         # `default` alone, from --start-with-all, is enough: the process is
         # reachable by a profile, so nothing is red without another.
         return actions, notes

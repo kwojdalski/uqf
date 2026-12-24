@@ -495,7 +495,7 @@ def test_status_flags_failing_overdue_and_never_run(cron_dir):
 
 
 def test_an_entry_added_again_does_not_inherit_the_removed_ones_outcome(cron_dir):
-    """#3672: the namesake's last outcome made the new entry overdue before its first run."""
+    """The namesake's last outcome made the new entry overdue before its first run."""
     e = entries.entry("d", "0 6 * * *", "job run x --once")
     entries.save({"d": e})
     out = entries.outcomes_path("d")
@@ -508,7 +508,7 @@ def test_an_entry_added_again_does_not_inherit_the_removed_ones_outcome(cron_dir
 
 
 def test_a_run_killed_by_a_signal_exits_128_plus_the_signal():
-    """#3672: SIGTERM was recorded as -15 and exited 241, where a shell says 143."""
+    """SIGTERM was recorded as -15 and exited 241, where a shell says 143."""
     import sys as _sys
 
     from uqs.cron import child as child_mod

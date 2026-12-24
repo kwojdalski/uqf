@@ -185,7 +185,7 @@ def test_a_connectors_note_does_not_say_nothing_publishes_the_table_it_scaffolds
 
 
 def test_removing_a_process_named_like_a_word_keeps_the_other_stubs():
-    """#3672: `page` matched every SCAFFOLDED line containing the word."""
+    """`page` matched every SCAFFOLDED line containing the word."""
     page = (
         "<!-- SCAFFOLDED: name page in the process list - then delete this comment -->\n"
         "<!-- SCAFFOLDED: name other1 in the process list, and say where it sits on a page -->\n"
