@@ -176,14 +176,17 @@ def record_adopted(
     root: Path, name: str, host: str, dest: str, user: str | None, release: str
 ) -> None:
     """`uqs target adopt --apply`: the release it linked as current, as that
-    server's latest installation."""
+    server's latest installation. Never fails the adoption, which has already happened."""
     entry = {
         "at": datetime.now(UTC).isoformat(timespec="seconds"),
         "target": name, "ssh": host, "dest": dest, "remote_user": user,
         "release": release, "status": target_changelog.ADOPTED, "stage": None,
     }  # fmt: skip
-    with _updating(root) as entries:
-        entries.append(entry)
+    try:
+        with _updating(root) as entries:
+            entries.append(entry)
+    except (OSError, DeployError) as exc:
+        log.warning("the adoption was not recorded in this machine's history: {}", exc)
 
 
 def record_rolled_back(root: Path, cfg: Config, result: dict) -> None:

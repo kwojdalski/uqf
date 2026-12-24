@@ -622,3 +622,99 @@ def test_a_process_row_with_padded_fields_is_the_row_q_reads():
     reg = Registry(Path("p.csv"), (b"host,procname\n", b"localhost, rdb1 \n"), ("host", "procname"))
     assert reg.line_of("rdb1") == "localhost, rdb1 "
     assert reg.rows() == [{"host": "localhost", "procname": "rdb1"}]
+
+
+def test_a_retried_consumer_attach_keeps_the_subscriber_count_of_the_first_try(world, monkeypatch):
+    from attach_support import FakeStack
+
+    from uqs.attach.remote import IpcError
+
+    real, lost = FakeStack.call, []
+
+    def losing(self, endpoint, op, request):
+        answer = real(self, endpoint, op, request)
+        if op == "consumer_attach" and not lost and not request.get("dry_run"):
+            lost.append(endpoint.procname)
+            raise IpcError(endpoint, op, "the answer was lost")
+        return answer
+
+    monkeypatch.setattr(FakeStack, "call", losing)
+    assert run("add", *new(world), "--yes").exit_code == 1 and lost
+    again = run("add", "pb-uat", "--yes")
+    assert again.exit_code == 0, said(world, again)
+    removed = run("remove", "pb-uat", "--yes")
+    assert removed.exit_code == 0, said(world, removed)
+
+
+def _lose_first_consumer_attach(monkeypatch, only: str = ""):
+    from attach_support import FakeStack
+
+    from uqs.attach.remote import IpcError
+
+    real, lost = FakeStack.call, []
+
+    def losing(self, endpoint, op, request):
+        answer = real(self, endpoint, op, request)
+        if op == "consumer_attach" and not lost and not request.get("dry_run"):
+            if not only or endpoint.procname == only:
+                lost.append(endpoint.procname)
+                raise IpcError(endpoint, op, "the answer was lost")
+        return answer
+
+    monkeypatch.setattr(FakeStack, "call", losing)
+    return lost
+
+
+def test_a_retry_never_counts_another_process_s_subscriber_as_its_own(world, monkeypatch):
+    lost = _lose_first_consumer_attach(monkeypatch)
+    assert run("add", *new(world), "--yes").exit_code == 1 and lost
+    stp = world.named("stp1")["subscribers"]
+    stp[TABLE] = stp.get(TABLE, 0) + 1  # a desk's own process subscribes, and stays
+    assert run("add", "pb-uat", "--yes").exit_code == 0
+    removed = run("remove", "pb-uat", "--yes")
+    assert removed.exit_code != 0, "refused: the table is still in use"
+    assert "subscribers other than the attached consumers" in said(world, removed)
+    assert world.named("stp1")["schemas"].get(TABLE), "the table was not dropped"
+
+
+def test_an_add_again_after_a_consumer_restart_keeps_the_handle_it_journalled(world):
+    from uqs.attach import apply as applying
+    from uqs.attach.facts import Facts
+    from uqs.attach.preflight import Host
+    from uqs.paths import repo_root
+
+    assert run("add", *new(world), "--yes").exit_code == 0
+    world.named("rdb1")["owned"].pop(TABLE, None)  # TorQ's own startup re-subscribed it
+    idle = Facts(host=Host(lambda host, port: False, ("localhost",)))
+    applying.apply(config.load("pb-uat"), world, repo_root(), facts=idle)
+    removed = run("remove", "pb-uat", "--yes")
+    assert removed.exit_code == 0, said(world, removed)
+
+
+def test_a_lost_answer_for_a_consumer_that_held_the_table_still_removes(world, monkeypatch):
+    from attach_support import LEDGER_COLUMNS
+
+    world.named("rdb1")["schemas"] = {TABLE: [list(c) for c in LEDGER_COLUMNS]}
+    lost = _lose_first_consumer_attach(monkeypatch, only="rdb1")
+    assert run("add", *new(world), "--yes").exit_code == 1 and lost
+    assert run("add", "pb-uat", "--yes").exit_code == 0
+    removed = run("remove", "pb-uat", "--yes")
+    assert removed.exit_code == 0, said(world, removed)
+
+
+def test_remove_never_drops_a_table_a_stranger_uses_when_a_consumer_lost_its_subscription(world):
+    assert run("add", *new(world), "--yes").exit_code == 0
+    rdb, stp = world.named("rdb1"), world.named("stp1")
+    stp["subscribers"][TABLE] -= 1  # rdb1 restarts and does not subscribe again
+    for key in ("owned", "schemas"):
+        rdb[key].pop(TABLE, None)
+    for key in ("subscribed", "subtables", "names", "tables"):
+        if TABLE in rdb[key]:
+            rdb[key].remove(TABLE)
+    stp["subscribers"][TABLE] += 1  # a desk's own process subscribes
+    removed = run("remove", "pb-uat", "--yes")
+    assert removed.exit_code != 0
+    said_it = said(world, removed)
+    assert "subscribers other than the attached consumers: expected 1, found 2" in said_it
+    assert "restart that consumer" in said_it
+    assert world.named("stp1")["schemas"].get(TABLE), "the table is still there"

@@ -87,6 +87,52 @@ def _clock(at: float) -> str:
     return time.strftime("%H:%M:%S", time.localtime(at))
 
 
+#: ssh's own exit when the connection fails or drops (never the script's: see `dropped`)
+SSH_FAILED = 255
+
+#: ssh's own fatal line when it never reached the server's shell: nothing ran there, each with
+#: the one line ssh follows it with, if any. Whole lines only, and only as the last message
+#: (see `dropped`): the same words in the middle of stderr may be a step's own, a login
+#: profile's or a nested ssh's.
+_CLOSED = r"Connection (closed|reset) by \S+ port \d+"
+NEVER_RAN = (
+    (r"ssh: connect to host \S+ port \d+: .+", None),
+    (r"ssh: Could not resolve hostname .+", None),
+    (r"\S+@\S+: Permission denied \([a-z,-]+\)\.?", None),
+    (r"Host key verification failed\.?", None),
+    (r"(kex|ssh)_exchange_identification: .+", _CLOSED),
+    (r"Connection timed out during banner exchange", r"Connection to \S+ port \d+ timed out"),
+    (r"Unable to negotiate with .+", None),
+    (
+        r"(Received disconnect from \S+ port \d+:\d+: )?Too many authentication failures",
+        r"Disconnected from .+",
+    ),
+    (r"\S+: line \d+: Bad configuration option: .+", None),
+)
+
+
+def dropped(r: subprocess.CompletedProcess) -> bool:
+    """ssh lost the connection around a step that may have started: its exit 255, unless its
+    last message is its own fatal line from before it connected. The server's shell may still
+    be running the script, so the step is in doubt, as a timeout is (#2979); when unsure it
+    is. A script's own exit 255 reads the same: the lock is kept, which costs a `rm`, never a
+    second release.
+    shortcut: a nested ssh's fatal line at the very end of a step's stderr reads as ssh's own,
+    so a step that ran looks like one that never did; have the script print a start marker if
+    a remote step ever runs ssh."""
+    if r.returncode != SSH_FAILED:
+        return False
+    lines = [ln.strip() for ln in (r.stderr or "").splitlines()]
+    lines = [ln for ln in lines if ln and not SSH_NOISE.match(ln)]
+    last = lines[-1] if lines else ""
+    prior = lines[-2] if len(lines) > 1 else ""
+    return not any(
+        re.fullmatch(fatal, last)
+        or (after and re.fullmatch(after, last) and re.fullmatch(fatal, prior))
+        for fatal, after in NEVER_RAN
+    )
+
+
 class StepTimedOut(DeployError):
     """A remote step this side stopped waiting for (#2979). The server bounds
     each step below the client's wait, but this side cannot see that it

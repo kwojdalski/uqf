@@ -31,5 +31,7 @@ def shipped(attachment, worker, version, bound_from, bound_to, *, as_json, **how
         if report["shipped"]
         else "nothing was shipped"
     )
+    if report.get("pending"):  # a rehearsal delivers none of what an earlier run left
+        text += f" ({len(report['pending'])} earlier spool(s) wait for a real run)"
     _report(report, as_json, text)
     raise typer.Exit(code=code)

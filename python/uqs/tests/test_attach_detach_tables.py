@@ -95,7 +95,10 @@ def test_a_foreign_subscriber_on_one_of_two_tables_refuses_the_reversal(tmp_path
     fake.named("stp1")["subscribers"][LEDGER] += 1
     result = detach_(att, fake, state)
     assert result.outcome == "refused"
-    assert "subscribers other than the attached consumers" in [b.reason for b in result.blockers]
+    assert any(
+        b.reason.startswith("subscribers other than the attached consumers")
+        for b in result.blockers
+    )
     assert {LEDGER, JOURNAL} <= set(fake.named("stp1")["schemas"]), "nothing was removed"
 
 

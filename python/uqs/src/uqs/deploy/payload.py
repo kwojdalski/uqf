@@ -132,34 +132,35 @@ def revision(root: Path, runner: Runner = subprocess.run) -> tuple[str, bool]:
 
 
 def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
-    """Whether a file under *folder* has changed. `revision` asks only over
-    ALLOWLIST, which holds neither sidecars/ nor an outside bundle folder,
-    though a release carries both. A bundle's folder is packaged whole - every
-    `*.q` under it is installed (stack/install.plan), and so is each top-level non-test `*.py`
-    connector (stack/bundle_connectors.py): an untracked one counts, a swap file does not (D09)."""
-    from uqs.stack.bundle_connectors import sources
+    """Whether a file under *folder* has changed: a release carries a bundle's folder, which
+    `revision` (ALLOWLIST only) never sees. An untracked or ignored file counts only when the
+    installer takes it - a `*.q` that stack/install.takes, a top-level non-test connector -
+    not a swap file or a library's `*.q` (D09)."""
+    from uqs.stack import bundle_connectors, install
 
-    found = sources(folder)
-    # paths are the repository's: bare names when the bundle folder is its own root
-    connectors = {p.name for p in found} | {f"{folder.name}/{p.name}" for p in found}
-    status = runner(
-        ["git", "-C", str(folder), "status", "--porcelain", "--untracked-files=all", "--", "."],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if status.returncode:  # not a git checkout: nothing to say about its edits
-        return False
-    for line in status.stdout.splitlines():
-        # git quotes a path with a space or non-ASCII byte: `"a b.q"` (W12)
-        for path in line[3:].split(" -> "):  # a rename counts under both names
-            tail = "/".join(path.split("/")[-2:])
-            shipped = path.rstrip('"').endswith(".q") or tail in connectors
-            if line.startswith("??") and not shipped:
-                continue
-            if not is_excluded(path):
-                return True
-    return False
+    connectors = {p.name for p in bundle_connectors.sources(folder)}
+
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return runner(["git", "-C", str(folder), *args], capture_output=True, text=True)
+
+    prefix, status = git("rev-parse", "--show-prefix"), git("status", "--porcelain", "-uall", ".")
+    ignored = git("ls-files", "--others", "--ignored", "--exclude-standard", ".")
+    if prefix.returncode or status.returncode or ignored.returncode:
+        return False  # not a git checkout
+
+    def inside(path: str) -> str:  # git names paths from the root, and quotes a space (W12)
+        return path.strip('"').removeprefix(prefix.stdout.strip())
+
+    def counts(untracked: bool, rel: str) -> bool:
+        if rel.endswith(".q"):  # the installer's own rule, wherever the file sits
+            if untracked:
+                return install.takes(folder / rel)
+            return not install.TEST_FILE.match(Path(rel).name)
+        return rel in connectors if untracked else not is_excluded(rel)
+
+    seen = [(ln[:2] == "??", p) for ln in status.stdout.splitlines() for p in ln[3:].split(" -> ")]
+    seen += [(True, n) for n in ignored.stdout.splitlines()]  # untracked or ignored: if installed
+    return any(counts(only, inside(p)) for only, p in seen)
 
 
 #: The package directories the wheels are built from: uv_build packs every file under them,
