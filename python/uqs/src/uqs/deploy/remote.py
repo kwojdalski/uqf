@@ -115,8 +115,11 @@ def dropped(r: subprocess.CompletedProcess) -> bool:
     """ssh lost the connection around a step that may have started: its exit 255, unless its
     last message is its own fatal line from before it connected. The server's shell may still
     be running the script, so the step is in doubt, as a timeout is (#2979); when unsure it
-    is. A script's own exit 255 reads the same, and so does a nested ssh's fatal line at the
-    very end of a step's stderr: the lock is kept, which costs a `rm`, never a second release."""
+    is. A script's own exit 255 reads the same: the lock is kept, which costs a `rm`, never a
+    second release.
+    shortcut: a nested ssh's fatal line at the very end of a step's stderr reads as ssh's own,
+    so a step that ran looks like one that never did; have the script print a start marker if
+    a remote step ever runs ssh."""
     if r.returncode != SSH_FAILED:
         return False
     lines = [ln.strip() for ln in (r.stderr or "").splitlines()]
