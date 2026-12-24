@@ -846,3 +846,25 @@
     / keyed answers whose columns differ AND whose keys cannot union: raze, not a new error
     w:(([k:1 2i] px:1 2f; v:`a`b);([k:enlist `c] px:enlist 3f));
     .qunit.assertTrue[same w;"a uj that cannot is raze"]};
+
+/ hunt 1224 #12: a backend's error text with a byte that is not UTF-8 aborts kola, so the gateway's reply is made valid.
+.qt.qtorq.querypolicy.test_a_gateway_error_reply_is_valid_utf8_and_a_result_is_left_alone:{[t]
+    `.qt.qtorq.querypolicy.sent set ();
+    `.gw.sendclientreply set {[q;r;s] `.qt.qtorq.querypolicy.sent set .qt.qtorq.querypolicy.sent,enlist (r;s)};
+    `.proc.addinitlist set {[x] `.qt.qtorq.querypolicy.queued set x};
+    / the logging functions default.q wraps, as torq.q defines them
+    `.lg.format set {[l;p;pr;i;m] ""};
+    `.lg.publish set {[l;p;pr;i;m] ::};
+    `.lg.outmap set `ERR`INF!2 1;
+    system "l scripts/torqconfig/settings/default.q";
+    system "l scripts/torqcode/gateway/errors.q";
+    value .qt.qtorq.querypolicy.queued;
+    .gw.sendclientreply[1;"error: caf\351";0b];
+    .gw.sendclientreply[1;"caf\351";1b];
+    .gw.sendclientreply[1;1 2 3;0b];
+    r:.qt.qtorq.querypolicy.sent;
+    ![`.gw;();0b;`sendclientreply`uqf_valid_errors];
+    ![`.proc;();0b;enlist `addinitlist];
+    ![`.lg;();0b;`format`publish`outmap`uqf_names`uqf_level`torq_level`uqf_utf8];
+    ![`.sub;();0b;enlist `AUTORECONNECT];
+    .qunit.assertEquals[r;(("error: caf\357\277\275";0b);("caf\351";1b);(1 2 3;0b));"an error text is valid; a result, and an error that is not text, are as they were"]};

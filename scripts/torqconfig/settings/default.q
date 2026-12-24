@@ -46,6 +46,8 @@ torq_level:{[level] level^(value[uqf_names]!key uqf_names) level}
 / the whole process on one such byte (a Rust panic nothing can catch), so the row is made safe where it is published.
 / Valid UTF-8 is kept as it is.
 uqf_utf8:{[x]
+    / a char atom (one byte) is a string of one for this
+    if[-10h=type x; r:.z.s enlist x; :$[1=count r; first r; r]];
     if[not 10h=type x; :x];
     if[not any 127<"i"$x; :x];
     b:"i"$x; n:count b; i:0; o:"";

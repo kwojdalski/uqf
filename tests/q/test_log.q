@@ -505,8 +505,8 @@
     .qt.qetl.log.torq_text 0b;
     `.lg.pubmap set `ERROR`ERR`INF`WARN!1 1 0 1;
     system "l scripts/torqconfig/settings/default.q";
-    m:{[s] .lg.publish[`WARN;`rdb;`rdb1;`eod;s]; (last .qt.qetl.log.published)[0;`message]} each ("latin caf\351";"unicode \303\251";"plain");
+    m:{[s] .lg.publish[`WARN;`rdb;`rdb1;`eod;s]; (last .qt.qetl.log.published)[0;`message]} each ("latin caf\351";"unicode \303\251";"plain";"\377");
     ![`.lg;();0b;`uqf_names`uqf_level`torq_level`uqf_utf8];
     ![`.sub;();0b;enlist `AUTORECONNECT];
     .qt.qetl.log.torq_text_cleanup[];
-    .qunit.assertEquals[m;("latin caf\357\277\275";"unicode \303\251";"plain");"a bad byte is U+FFFD; valid UTF-8 and ASCII are kept"]};
+    .qunit.assertEquals[m;("latin caf\357\277\275";"unicode \303\251";"plain";"\357\277\275");"a bad byte, a lone one too, is U+FFFD; valid UTF-8 and ASCII are kept"]};
