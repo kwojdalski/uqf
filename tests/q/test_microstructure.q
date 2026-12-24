@@ -1205,3 +1205,18 @@
 .qt.qf.mkt.microstructure.test_quotes_for_sym_ignores_a_target_sym_column:{[t]
     q:([] time:2026.09.17D10:00:00.000000000+til 4; sym:`A`B`A`B; bid_prices:4#enlist 1 2f; bid_sizes:4#enlist 1 1f; ask_prices:4#enlist 3 4f; ask_sizes:4#enlist 1 1f);
     .qunit.assertEquals[(.qf.mkt.quotes_for_sym[`t;update target_sym:`B from q;`A])`time;2026.09.17D10:00:00.000000000 2026.09.17D10:00:00.000000002;"the parameter, not the column, picks the sym"]};
+
+/ hunt 1224 #11: an empty level's size is 0 in old backfilled partitions and null in new ones and live rows (eq_orderbook's
+/ contract); the readers give one answer for 0, null and (where the reader allows one) a missing level.
+.qt.qf.mkt.microstructure.test_an_undefined_level_weighs_the_same_as_0_or_null:{[t]
+    z:enlist 100 50 0 0 0f; n:enlist 100 50 0n 0n 0n; ask:enlist 40 60 10 5 5f;
+    .qunit.assertEquals[.qf.mkt.order_book_imbalance[n;ask;4];.qf.mkt.order_book_imbalance[z;ask;4];"imbalance: null tail = 0 tail"];
+    .qunit.assertEquals[.qf.mkt.order_book_imbalance[n;ask;4];.qf.mkt.order_book_imbalance[enlist 100 50f;ask;4];"and a missing tail"];
+    .qunit.assertEquals[.qf.mkt.book_pressure_at_level[n;enlist 40 0 0 0 0f;3];.qf.mkt.book_pressure_at_level[z;enlist 40 0 0 0 0f;3];"pressure: an undefined level on both sides is 0"];
+    .qunit.assertEquals[.qf.mkt.book_pressure_at_level[n;ask;3];.qf.mkt.book_pressure_at_level[z;ask;3];"pressure: null tail = 0 tail"];
+    .qunit.assertEquals[.qf.mkt.depth_ratio[enlist 100 20 20 0n 0n;ask];.qf.mkt.depth_ratio[enlist 100 20 20 0 0f;ask];"depth ratio: null tail = 0 tail"];
+    w:{[bs] ([] time:2026.09.17D10:00:00+1000000000*til 4; bid_sizes:4#enlist bs; ask_sizes:(enlist 1f;enlist 3f;enlist 1f;enlist 3f))};
+    v:{[w] .qf.mkt.vol_imbalance_vol[w;enlist[`levels]!enlist 3]};
+    .qunit.assertEquals[v w 3 1 0n 0n;v w 3 1 0 0f;"imbalance vol: null tail = 0 tail"];
+    .qunit.assertTrue[null first .qf.mkt.order_book_imbalance[enlist 100 0n 50f;ask;3];"a null with a size behind it is still bad data"];
+    .qunit.assertTrue[null first .qf.mkt.order_book_imbalance[enlist enlist 0n;enlist enlist 1f;1];"and a null level 0 is a side with no book"]};

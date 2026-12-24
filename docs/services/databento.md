@@ -74,6 +74,17 @@ only. The equity domain of the markout core is `src/etl/transforms/eq_domain.q`,
 and `eq_markout` is the dataset that scores equity fills against these books
 ([markouts](markouts.md#eq_markout1)).
 
+**An empty level's size is null, and history holds both spellings.** A book
+level with no price (a thin book, an emptied side) has a null price and a null
+size, which is what the live handler publishes and what the fold now writes for
+a backfill. Backfilled partitions written before that hold Databento's padding,
+`0`, at those levels. The readers (`order_book_imbalance`,
+`book_pressure_at_level`, `depth_ratio` and `imbalance_vol`, built on them) read
+a trailing run of null sizes as `0`, so old partitions, new ones and live rows
+give one answer; a null with a size behind it is still bad data and stays null.
+A reader that sees sizes and not prices cannot tell a bad null at the very end
+of a ladder from an undefined level, and reads it as `0` too.
+
 The handler is not a process.csv row, for the same reason cryptorust is not: a q
 process cannot hold a Databento subscription, so it gets a pidfile and a
 subprocess rather than a `torq.sh` entry. `databento1` *is* a normal row, but
