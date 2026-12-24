@@ -86,13 +86,14 @@ class DetachResult:
 # ------------------------------------------------------------------ steps
 
 
-def _subscribers_added(m: Manifest, table: str, procs: dict[str, Proc]) -> int:
-    """The consumers still subscribed to `table` through the tickerplant, as stp_unregister.q
-    counts them (#1471, #1459): one handle for each process that has a created consumer step
-    and holds the subscription in the probe taken before the reversal began. Reverted ones
-    count too - the tickerplant lists them until the table is unregistered, last - and a
-    consumer that lost its subscription (a restart) does not: its handle is not there, so
-    counting it would let a stranger's subscriber stand in for it."""
+def _subscribers_added(m: Manifest, table: str, procs: dict[str, Proc], resumed: bool) -> int:
+    """The consumers still listed by the tickerplant for `table`, as stp_unregister.q counts
+    them (#1471, #1459): one handle for each process with a created consumer step that either
+    holds the subscription in the probe taken before the reversal, or already had it reversed
+    - the tickerplant lists a reverted one until the table is unregistered, last. A consumer
+    that lost its subscription (a restart) is not counted: its handle is gone, and counting
+    it would let a stranger's subscriber stand in for it. Resuming a rollback that stopped,
+    a lost answer cannot be told from a restart, so every created consumer counts."""
     return len(
         {
             o.process
@@ -102,12 +103,16 @@ def _subscribers_added(m: Manifest, table: str, procs: dict[str, Proc]) -> int:
             and o.ownership == CREATED
             and o.status != FAILED
             and o.process in procs
-            and table in (procs[o.process].probe or {}).get("subscribed", [])
+            and (
+                resumed
+                or o.status == REVERTED
+                or table in (procs[o.process].probe or {}).get("subscribed", [])
+            )
         }
     )
 
 
-def _request(m: Manifest, op: Op, dry_run: bool, ours: set[str], procs: dict[str, Proc]) -> dict:
+def _request(m: Manifest, op: Op, dry_run: bool, ours: set[str], expect: dict[str, int]) -> dict:
     req: dict = {"table": op.table, "token": m.token, "dry_run": dry_run}
     if op.op == "consumer_attach" and op.table in ours:
         req["follows_plant"] = True
@@ -118,7 +123,7 @@ def _request(m: Manifest, op: Op, dry_run: bool, ours: set[str], procs: dict[str
     if op.op == "stp_register":
         req |= {
             "empty_size": EMPTY_LOG,
-            "expect_subscribers": _subscribers_added(m, op.table, procs),
+            "expect_subscribers": expect.get(op.table, 0),
         }
     return req
 
@@ -135,12 +140,14 @@ def _removable(m: Manifest, procs: dict[str, Proc]) -> list[Op]:
     ]
 
 
-def _dry_runs(ipc: Ipc, m: Manifest, procs: dict[str, Proc], ours: set[str]) -> list[Blocker]:
+def _dry_runs(
+    ipc: Ipc, m: Manifest, procs: dict[str, Proc], ours: set[str], expect: dict[str, int]
+) -> list[Blocker]:
     """Ask each process to run its own removal checks, changing nothing."""
     out: list[Blocker] = []
     for op in _removable(m, procs):
         answer = ipc.call(
-            procs[op.process].endpoint, INVERSE[op.op], _request(m, op, True, ours, procs)
+            procs[op.process].endpoint, INVERSE[op.op], _request(m, op, True, ours, expect)
         )
         out += [
             Blocker(op.process, problem, "nothing was removed; resolve it, then detach again")
@@ -270,12 +277,16 @@ def _reverse(
             return result
         return retain.retain(att, ipc, procs, m, result, obs, forget)
     ours = plant_ours(obs, m)
+    # counted once, from the probe taken before anything is reversed: one handle for each consumer
+    # still subscribed, which the tickerplant keeps listing until the table is unregistered
+    resumed = previous in ("rollback_partial", "detaching")
+    expect = {t: _subscribers_added(m, t, procs, resumed) for t in {o.table for o in m.operations}}
     result.blockers = (
         unknown
         + drift(att, obs, m, ipc)
         + forgotten_users(att, obs, m, state_dir, host)
         + [Blocker(*b) for b in sorting.blockers(att, obs, ipc, m, state_dir, host)]
-        + _dry_runs(ipc, m, procs, ours)
+        + _dry_runs(ipc, m, procs, ours, expect)
     )
     if result.blockers:
         return _refuse(m, result, result.blockers, previous, dry_run)
@@ -289,7 +300,7 @@ def _reverse(
         return result
     result.interrupted = False  # _rollback reports its own failures, and sets its own state
     backups = config.directory(att.name, state_dir) / "backups"
-    return _rollback(att, ipc, procs, m, result, ours, obs, backups, forget)
+    return _rollback(att, ipc, procs, m, result, ours, expect, obs, backups, forget)
 
 
 def _still_listed(process: str) -> Blocker:
@@ -323,6 +334,7 @@ def _rollback(
     m: Manifest,
     result: DetachResult,
     ours: set[str],
+    expect: dict[str, int],
     obs: Observation | None = None,
     backups: Path | None = None,
     forget: frozenset[str] = frozenset(),
@@ -352,7 +364,7 @@ def _rollback(
                 if op.process not in procs:
                     raise AttachmentError(f"{op.process} cannot be reached to remove {op.table}")
                 answer = ipc.call(
-                    procs[op.process].endpoint, INVERSE[op.op], _request(m, op, False, ours, procs)
+                    procs[op.process].endpoint, INVERSE[op.op], _request(m, op, False, ours, expect)
                 )
                 if answer.get("status") not in ("removed", "absent"):
                     m.finish(op, PENDING, note=f"{answer.get('status')}: {answer.get('problems')}")
