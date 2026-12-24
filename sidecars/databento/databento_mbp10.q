@@ -150,6 +150,14 @@
 / @private
 .qpipe.transform.eq_orderbook.fold:{[batch;prefix] flip batch `$prefix,/:.qpipe.source.databento_mbp10.levels}
 
+/ Private: one side's ten sizes per row, null where the level's price is undefined. Databento pads an empty level's size
+/ with 0, and the live feed handler sends it null (databento_streamer.py _level, and eq_orderbook.q's contract: "UNDEF_PRICE
+/ and a null size"): a backfill read the 0 from the HDB, so a thin book had sizes of 0 in history and null live, and an
+/ average over sizes differed by the same.
+/ @private
+.qpipe.transform.eq_orderbook.fold_sizes:{[batch;side]
+    {[px;sz] ?[null px;0N;sz]}'[.qpipe.transform.eq_orderbook.fold[batch;side,"_px_"];.qpipe.transform.eq_orderbook.fold[batch;side,"_sz_"]]}
+
 / Fold Databento's per-level columns into level-0-first vectors.
 / .
 / The output is eq_orderbook's plant shape, column for column (#1076):
@@ -167,8 +175,8 @@
     if[0=count batch; :.qpipe.transform.eq_orderbook.book];
     ([] time:batch`ts_event; sym:batch`symbol; ts_event:batch`ts_event; action:batch`action; side:batch`side;
         price:batch`price; size:batch`size; sequence:batch`sequence;
-        bid_prices:.qpipe.transform.eq_orderbook.fold[batch;"bid_px_"]; bid_sizes:.qpipe.transform.eq_orderbook.fold[batch;"bid_sz_"];
-        ask_prices:.qpipe.transform.eq_orderbook.fold[batch;"ask_px_"]; ask_sizes:.qpipe.transform.eq_orderbook.fold[batch;"ask_sz_"])}
+        bid_prices:.qpipe.transform.eq_orderbook.fold[batch;"bid_px_"]; bid_sizes:.qpipe.transform.eq_orderbook.fold_sizes[batch;"bid"];
+        ask_prices:.qpipe.transform.eq_orderbook.fold[batch;"ask_px_"]; ask_sizes:.qpipe.transform.eq_orderbook.fold_sizes[batch;"ask"])}
 
 / The example is the source's own fixture, and the expected book is written
 / out: the fixture's levels step one cent from the touch and 100 in size.

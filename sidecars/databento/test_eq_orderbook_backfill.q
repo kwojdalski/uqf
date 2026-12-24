@@ -48,3 +48,11 @@
     delete eq_orderbook_refilltest from `.;
     .qunit.assertEquals[count r;count live;"four events in, four rows out"];
     .qunit.assertEquals[(exec max n from select n:count i by sym,ts_event,sequence from r);1;"no event twice"]};
+
+/ hunt 1224 #11: Databento pads an empty level's size with 0; the live handler sends it null, so the fold does too.
+.qt.qpipe.job.eq_orderbook_backfill.test_a_thin_books_empty_levels_have_null_sizes_as_live_sends_them:{[t]
+    f:update ask_px_01:0n, ask_sz_01:0, bid_px_01:0n, bid_sz_01:0 from .qpipe.source.databento_mbp10.fixture[] where i=0;
+    b:first .qt.qpipe.job.eq_orderbook_backfill.book_of f;
+    .qunit.assertEquals[2#b`ask_sizes;(500;0N);"an empty ask level's size is null, not 0"];
+    .qunit.assertEquals[2#b`bid_sizes;(500;0N);"and so is an empty bid level's"];
+    .qunit.assertEquals[b[`ask_sizes] 2;700;"a defined level keeps its size"]}
