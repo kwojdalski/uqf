@@ -26,6 +26,7 @@ import shutil
 from collections.abc import Mapping
 
 from uqs.paths import UqsError
+from uqs.qjson import UTF8
 
 #: The variable that chooses the default; `--render` wins over it.
 RENDER_ENV = "UQS_QUERY_RENDER"
@@ -77,7 +78,8 @@ def printer(body: str, size: tuple[int, int]) -> str:
     return (
         '{o:system"c";'
         f'system"c {rows} {cols}";'
-        f"r:@[{{(1b;.Q.s {body})}};x;{{(0b;x)}}];"
+        # an error text can hold a byte that is not UTF-8, which kola aborts on
+        f"r:@[{{(1b;.Q.s {body})}};x;{{(0b;{UTF8} x)}}];"
         'system"c "," "sv string o;'
         "$[r 0;r 1;'r 1]}"
     )

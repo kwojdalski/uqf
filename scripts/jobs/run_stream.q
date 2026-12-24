@@ -74,6 +74,17 @@ if[all `job`tp in key .Q.opt .z.x;
         '"run_stream: -",string[nm]," was given ",string[count v]," times - which one binds would depend on argument order"];
     first v}
 
+/ Private: a port option as a long, null when it is not given.
+/ @param nm the option
+/ @return the port
+/ @throws error when it is not a bare whole number (localhost:5010 once meant no -tp: a private plant, silently)
+.qproc.standalone.port_opt:{[nm]
+    v:.qproc.standalone.opt[nm;""];
+    if[0=count v; if[nm in key .qproc.standalone.opts; '"run_stream: -",string[nm]," was given with no port - give the number, as in -",string[nm]," 5010 (an unset variable?)"]; :0Nj];
+    if[not (all v in .Q.n) and not null p:"J"$v;
+        '"run_stream: -",string[nm]," ",v," is not a port number - give the number alone, as in -",string[nm]," 5010"];
+    p}
+
 / Every plant table: this tree's and the vendored quote/trade/packets
 / (.qetl.plant, loaded by src/etl/init.q).
 / .
@@ -308,12 +319,12 @@ if[all `job`tp in key .Q.opt .z.x;
 / Start everything this process was asked to run.
 / @return the jobs started
 .qproc.standalone.start:{[]
-    plant_port:"J"$.qproc.standalone.opt[`plant;""];
+    plant_port:.qproc.standalone.port_opt `plant;
     / -job takes a comma list: a job and the normalizer feeding it, say.
-    jobs:{x where not null x} `$"," vs .qproc.standalone.opt[`job;""];
+    jobs:distinct {x where not null x} `$"," vs .qproc.standalone.opt[`job;""];
     feed:`$.qproc.standalone.opt[`feed;""];
-    tp:"J"$.qproc.standalone.opt[`tp;""];
-    listen:"J"$.qproc.standalone.opt[`port;""];
+    tp:.qproc.standalone.port_opt `tp;
+    listen:.qproc.standalone.port_opt `port;
     if[(0=count jobs) and null plant_port;
         '"run_stream: give -job <name>, or -plant <port> to run a bare tickerplant"];
     / A process with no -tp carries its own plant, so the bare-plant role
@@ -330,7 +341,7 @@ if[all `job`tp in key .Q.opt .z.x;
     started:();
     tr:$[local; .qproc.standalone.local_transport[]; .qproc.standalone.remote_transport tp];
     started,:raze .qetl.job.stream.start[;tr] each jobs;
-    if[not null feed; started,:.qetl.job.stream.start[feed;tr]];
+    if[not null feed; if[not feed in jobs; started,:.qetl.job.stream.start[feed;tr]]];
     / A process carrying its own plant needs the tick even with no job
     / timers: it is what rolls the plant's log at the date change (#943), and
     / a bare -plant process - the separate-process deployment - has no job to

@@ -42,7 +42,27 @@ format:{[f;loglevel;proctype;proc;id;message] f[uqf_level[loglevel];proctype;pro
 / Private: a level as it is published - TorQ's name for it, ERROR included. A name not in the map passes through.
 torq_level:{[level] level^(value[uqf_names]!key uqf_names) level}
 
-publish:{[f;loglevel;proctype;proc;id;message] f[torq_level[loglevel];proctype;proc;id;message]}[publish]
+/ Private: a string with each byte that is not UTF-8 as U+FFFD. A subscriber that is kola (`uqs logs --subscribe`) aborts
+/ the whole process on one such byte (a Rust panic nothing can catch), so the row is made safe where it is published.
+/ Valid UTF-8 is kept as it is.
+uqf_utf8:{[x]
+    / a char atom (one byte) is a string of one for this
+    if[-10h=type x; r:.z.s enlist x; :$[1=count r; first r; r]];
+    if[not 10h=type x; :x];
+    if[not any 127<"i"$x; :x];
+    b:"i"$x; n:count b; i:0; o:"";
+    while[i<n;
+        c:b i;
+        m:$[c<128;1;c<194;0;c<224;2;c<240;3;c<245;4;0];
+        ok:(m>0) and (i+m)<=n;
+        if[ok and m>1;
+            t:b i+1+til m-1;
+            ok:all t within 128 191;
+            if[ok;$[c=224;ok:160<=t 0;c=237;ok:160>t 0;c=240;ok:144<=t 0;c=244;ok:144>t 0;::]]];
+        $[ok;[o,:x i+til m;i+:m];[o,:"\357\277\275";i+:1]]];
+    o}
+
+publish:{[f;loglevel;proctype;proc;id;message] f[torq_level[loglevel];proctype;proc;id;uqf_utf8 message]}[publish]
 
 outmap,:(value[uqf_names] except key outmap)#(value uqf_names)!outmap key uqf_names
 

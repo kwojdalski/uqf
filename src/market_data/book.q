@@ -419,3 +419,16 @@
     (not null b) & (not null a) & b>a};
 
 \d .
+
+/ Private: each row's sizes with a trailing run of nulls below level 0 as 0. Databento's backfill wrote 0 at a level with no price
+/ and the live handler writes null there (eq_orderbook's contract), so history holds both; a null size with nothing defined
+/ behind it is an undefined level and weighs nothing, as 0 does. A null with a size behind it stays null: that is bad data. These
+/ readers see sizes and not prices, so the tail is the signal the price would have given - a bad null at the very end reads as 0
+/ too. Level 0 is left alone: a null there is a side with no book (lob_imbalance_of's one-sided book is null by design), so an
+/ entirely empty side is 0 in the old spelling and null in the new one.
+/ @param sizes a vector of vectors, one level-0-first vector per row
+/ @return sizes, floats where a row changed
+/ @private
+.qf.mkt.zero_tail:{[sizes]
+    if[not any null raze sizes; :sizes];
+    {[x] k:1|$[count w:where not null x; 1+last w; 0]; $[k>=count x; x; (`float$k#x),(count[x]-k)#0f]} each sizes};

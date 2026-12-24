@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import polars as pl
 import pytest
-from test_json_reports import _through_kola, needs_q
+from test_json_reports import _through_kola, needs_q, q_interpreter
 
 from uqs import qjson
 from uqs.cli.common import json_out
@@ -91,3 +91,74 @@ def test_a_datetime_column_s_negative_infinity_is_one(tmp_path):
     frame = _through_kola(tmp_path, qjson.carried("([] z:(2026.01.01T12:00:00.123;-0Wz;0Wz;0Nz))"))
     rows = json_out.plain(json_out.Verbatim(frame))
     assert [r["z"] for r in rows][1:] == ["-inf", "inf", None]
+
+
+def _carried_text(tmp_path, expr: str) -> str:
+    """`-3!` of what q holds after `carried(expr)`: what kola would be asked to decode."""
+    import subprocess
+
+    script = tmp_path / "c.q"
+    script.write_text(f"-1 .Q.s1 {qjson.carried(expr)};\nexit 0\n")
+    done = subprocess.run(
+        [str(q_interpreter()), str(script), "-q"], capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    return done.stdout
+
+
+@needs_q
+def test_a_table_in_a_dictionary_or_a_list_and_a_builtin_are_carried_as_kola_reads_them(tmp_path):
+    """kola aborts on a month, a function and a char vector with a bad byte at any depth, so a
+    table inside a dictionary or a list is carried like one at the top (hunt 1224 #2, #12)."""
+    for e in ("`t`n!(([] m:2026.01 2026.02m);1)", "(([k:1 2] m:2026.01 2026.02m);1)"):
+        assert "02m" not in _carried_text(tmp_path, e), e
+    assert "\\377" not in _carried_text(tmp_path, '`t`n!(([] c:"a\\377");1)')
+    assert _carried_text(tmp_path, "`a`b!(sum;1)").count("sum") == 1
+    assert _carried_text(tmp_path, "avg") == '"avg"\n'
+
+
+@needs_q
+def test_an_empty_temporal_cell_and_nested_months_are_carried(tmp_path):
+    """A list column with an empty timestamp or time cell failed, and a month null or infinity
+    inside one came out as text (hunt 1224 #5, #6)."""
+
+    def rows(e):
+        return json_out.plain(json_out.Verbatim(_through_kola(tmp_path, qjson.carried(e))))
+
+    assert [r["m"] for r in rows("([] m:enlist 2026.01 0N 0Wm)")][0] == ["2026.01", None, "inf"]
+    assert [r["ts"] for r in rows("([] ts:(2026.01.01D 0Np;0#0Np))")][1] == []
+    assert [r["t"] for r in rows("([] t:(enlist 10:00:00.000;0#0Nt))")][1] == []
+    assert [r["f"] for r in rows("([] f:(sum;avg))")] == ["sum", "avg"]
+
+
+def _caught(tmp_path, expr: str) -> str:
+    """The error text, as bytes, that `carried(expr)` signals when it runs."""
+    import subprocess
+
+    script = tmp_path / "e.q"
+    script.write_text(f'-1 " " sv string "i"$@[{{{qjson.carried(expr)}}};0;{{x}}];\nexit 0\n')
+    done = subprocess.run(
+        [str(q_interpreter()), str(script), "-q"], capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    return done.stdout.strip()
+
+
+@needs_q
+def test_an_error_text_with_a_bad_byte_is_valid_utf8_in_a_json_query(tmp_path):
+    """`uqs query --json` signalled the raw text, which aborts kola (hunt 1224 #12)."""
+    assert _caught(tmp_path, '\'"caf\\351"') == "99 97 102 239 191 189"
+
+
+@needs_q
+def test_a_trailing_comment_line_and_other_whitespace_survive_the_quoting(tmp_path):
+    """A raw newline in the quoted literal let q drop the rest of the text from a `/` line on."""
+    assert _carried_text(tmp_path, "1+1\n/ my note") == "2\n"
+    assert _carried_text(tmp_path, "x:1;\n\ty:2;\r\nx+y\n/ n") == "3\n"
+
+
+@needs_q
+def test_a_generic_null_inside_a_dictionary_or_list_is_a_null_token_not_text(tmp_path):
+    for expr in ("`a`b!(::;1)", "(1;::)"):
+        text = _carried_text(tmp_path, expr)
+        assert qjson.NULL in text and "::" not in text, (expr, text)
