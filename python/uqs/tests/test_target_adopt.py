@@ -558,3 +558,17 @@ def test_an_unreadable_history_is_a_warning_once_the_server_was_adopted(server, 
     assert result.exit_code == 0, result.output
     assert result.exception is None
     assert any("not recorded in this machine's history" in line for line in logged)
+
+
+def test_a_release_dir_that_contains_dest_is_refused_in_a_dry_run_and_changes_nothing(
+    server, logged
+):
+    dest = server / "deploy"
+    argv = ["target", "adopt", "lvc", "--ssh", "svc@lvc", "--dest", str(dest)]
+    argv += ["--release-dir", str(server), "--launch-python", sys.executable]
+    before = _tree(server)
+    for extra in (["--dry-run"], ["--yes"]):
+        result = CliRunner().invoke(app, [*argv, *extra], terminal_width=200)
+        assert result.exit_code != 0
+        assert _has(result.output + " ".join(logged), "contains", "move it into itself")
+    assert _tree(server) == before
