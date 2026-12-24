@@ -494,6 +494,31 @@ def test_status_flags_failing_overdue_and_never_run(cron_dir):
     assert runs.status(e, at("2026-11-28T06:30") + timedelta(minutes=1))["state"] == "failing"
 
 
+def test_an_entry_added_again_does_not_inherit_the_removed_ones_outcome(cron_dir):
+    """The namesake's last outcome made the new entry overdue before its first run."""
+    e = entries.entry("d", "0 6 * * *", "job run x --once")
+    entries.save({"d": e})
+    out = entries.outcomes_path("d")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"entry": "d", "started": "2026-11-01T06:00:00+00:00",
+                               "finished": "x", "command": [], "exit_code": 0}) + "\n")  # fmt: skip
+    entries.drop("d")
+    entries.save({"d": e})
+    assert runs.status(e, at("2026-11-28T07:30"))["state"] == "never run"
+
+
+def test_a_run_killed_by_a_signal_exits_128_plus_the_signal():
+    """SIGTERM was recorded as -15 and exited 241, where a shell says 143."""
+    import sys as _sys
+
+    from uqs.cron import child as child_mod
+
+    code = child_mod.run(
+        [_sys.executable, "-c", "import os, signal; os.kill(os.getpid(), signal.SIGTERM)"]
+    ).returncode
+    assert code == 143
+
+
 @pytest.mark.parametrize(("code", "state"), [(6, "no work"), (4, "stopped"), (0, "ok")])
 def test_status_does_not_call_no_work_or_a_requested_stop_failing(cron_dir, code, state):
     """#3254: `--once` with nothing to do exits 6, a stopped bounded run 4 - neither failed."""

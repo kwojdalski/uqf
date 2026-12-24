@@ -82,13 +82,16 @@ def membership(
     start_with_all: bool,
     known_profiles: Iterable[str],
     inputs: Iterable[str] = (),
+    outputs: Iterable[str] = (),
 ) -> tuple[list[FileAction], list[str]]:
     """The profiles.py / unprofiled.py edits for `proc`, and their notes.
 
     With neither a profile nor a reason, nothing is written and the note says
     what to do - the scaffold cannot know which set a job belongs in. A
     profile the process would take past its connection budget is refused;
-    `inputs`, the tables it subscribes to, bring their producers in with it.
+    `inputs`, the tables it subscribes to, bring their producers in with it;
+    `outputs`, the tables it publishes, bring it into every profile whose
+    members read them, --unprofiled or not.
     """
     known = set(known_profiles)
     if profile and unprofiled:
@@ -114,6 +117,10 @@ def membership(
     for p in dict.fromkeys(targets):
         if problem := _left_unfed(proc, p, inputs) or _past_budget(proc, p, inputs):
             raise UqsError(problem)
+    pulled = [p for p in _pulled_into(outputs) if p not in targets]
+    for p in pulled:
+        if problem := _past_budget(proc, p, inputs, pulled=True):
+            raise UqsError(problem)
     actions = [
         FileAction(PROFILES_FILE, proc, mode=WriteMode.APPEND, anchor=f"{_PROFILE_PREFIX}{p}")
         for p in dict.fromkeys(targets)
@@ -130,13 +137,16 @@ def membership(
             )
         )
     notes = []
+    if pulled:
+        kept = ", --unprofiled or not" if unprofiled else ""
+        notes.append(f"{proc} starts with {', '.join(pulled)}{kept}: they read what it publishes")
     if start_with_all:
         notes.append(
             f"{proc} starts with the stack: pin it in test_core.py's always_on, and check "
             "`uqs profile list` - the default start must fit the connection budget, and "
             "everything it reads must start with the stack too"
         )
-    if actions:
+    if actions or pulled:
         # `default` alone, from --start-with-all, is enough: the process is
         # reachable by a profile, so nothing is red without another.
         return actions, notes
@@ -172,7 +182,30 @@ def _left_unfed(proc: str, profile: str, inputs: Iterable[str]) -> str | None:
     )
 
 
-def _past_budget(proc: str, profile: str, inputs: Iterable[str]) -> str | None:
+def _pulled_into(outputs: Iterable[str]) -> list[str]:
+    """The profiles whose start brings in a publisher of `outputs`: the ones
+    resolve() reaches through a member reading one of them (model/profiles.py's
+    closure rule - external and unfed inputs pull no producer)."""
+    from uqs.model import profiles as model
+    from uqs.model.dependencies import external_producers, inputs_by_process
+    from uqs.paths import repo_root
+
+    wanted = set(outputs) - set(external_producers(repo_root()))
+    readers = {r: wanted & set(ts) for r, ts in inputs_by_process().items() if wanted & set(ts)}
+    pulled = []
+    for name in model.PROFILES:
+        if _holds_no_job(name):
+            continue
+        unfed = model.unfed_inputs([name])
+        members = set(model.resolve([name]))
+        if any((r, t) not in unfed for r in readers if r in members for t in readers[r]):
+            pulled.append(name)
+    return pulled
+
+
+def _past_budget(
+    proc: str, profile: str, inputs: Iterable[str], *, pulled: bool = False
+) -> str | None:
     """Why `proc` cannot join `profile`, or None: the budget `uqs profile list`
     shows and `uqs start --profile` refuses on (model/profiles.py's
     over_budget_procs), on the profile with `proc` and whatever it reads (#2921).
@@ -193,6 +226,13 @@ def _past_budget(proc: str, profile: str, inputs: Iterable[str]) -> str | None:
         return None
     # The default profile comes only from --start-with-all, beside which
     # --unprofiled is refused and --profile still adds default (#3402).
+    if pulled:
+        return (
+            f"{proc} publishes a table the {profile} profile reads, so `uqs start --profile "
+            f"{profile}` would start it too - past the connection budget, and then be "
+            f"refused: {problem} Nothing was written - publish onto a table no {profile} "
+            "member reads, or make room in the profile"
+        )
     drop = "drop --start-with-all, then " if profile == DEFAULT_PROFILE else ""
     return (
         f"{proc} would take the {profile} profile past its connection budget, and "

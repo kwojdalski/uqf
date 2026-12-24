@@ -64,7 +64,7 @@
     m:value g;
     usable:(&/) .qf.mkt.vol_is_price each m;
     at:where usable;
-    1_' deltas each log m@\:at};
+    .qf.mkt.vol_log_returns each m@\:at};
 
 / Cross-venue mid dispersion: how far apart the venues' mids are, in basis points of their mean, averaged over the
 / instants of the grid at which at least two venues have a mid. Formula: mean_t 10^4 * sdev_v(mid_vt) / mean_v(mid_vt)

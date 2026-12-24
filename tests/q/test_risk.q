@@ -154,3 +154,7 @@
     .qunit.assertThrows[.qf.port.var_parametric[;0.10;1%252;0.95];1000000 0n;"var_parametric: notional is null*";"a null in a vector"];
     / hand: 1e6 * 0.10 * sqrt(1/252) * 1.6448536 = 10361.6
     .qt.support.assertApprox[.qf.port.var_parametric[-1000000;0.10;1%252;0.95];10361.6;1e-1;"a real notional is unaffected"]};
+
+.qt.qf.port.risk.test_carry_pnl_on_int_quotes_does_not_wrap_at_32_bits:{[t]
+    / 1e6 * (19000-16000) = 3e9, past an int's 2.1e9
+    .qunit.assertEquals[.qf.port.carry_pnl[1000000i;16000i;19000i];3000000000j;"promoted, as pnl is"]};

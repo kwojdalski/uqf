@@ -74,3 +74,22 @@ def test_an_empty_char_vector_kola_hands_back_is_no_text():
 @pytest.mark.parametrize(("raw", "text"), [(b"2\n", "2\n"), ("2\n", "2\n")])
 def test_kola_bytes_or_str_both_come_back_as_text(raw, text):
     assert render.text(raw) == text
+
+
+def test_an_error_text_with_a_byte_that_is_not_utf8_reaches_the_client_as_valid_utf8(tmp_path):
+    """kola aborts the client process, uncatchably, on such a text (hunt 1224 #12)."""
+    import subprocess
+
+    from test_json_reports import q_interpreter
+
+    q = q_interpreter()
+    if q is None:
+        pytest.skip("no q interpreter")
+    script = tmp_path / "r.q"
+    expr = render.quoted('\'"caf\\351"')
+    script.write_text(
+        f'e:@[{render.printer("value x", (40, 120))};"{expr}";{{x}}];'
+        '-1 " " sv string "i"$e;exit 0\n'
+    )
+    out = subprocess.run([str(q), str(script), "-q"], capture_output=True, text=True, timeout=60)
+    assert out.stdout.split() == ["99", "97", "102", "239", "191", "189"], out.stdout + out.stderr

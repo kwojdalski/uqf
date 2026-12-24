@@ -185,26 +185,32 @@ def _register(m: Manifest, ipc: Ipc, att: Attachment, tp: Proc, spec: TableSpec)
     return _interpret(m, op, answer, tp.procname, spec.name)
 
 
-def _interpret(m: Manifest, op: manifest.Op, answer: dict, process: str, table: str) -> Step:
+def _interpret(
+    m: Manifest, op: manifest.Op, answer: dict, process: str, table: str, extra: dict | None = None
+) -> Step:
+    """Settle `op` from the process's answer; `extra` is journalled in the finish's write."""
+    extra = extra or {}
     status = answer.get("status")
     if status in ("owned", "shared") and not answer.get("matches", True):
         # the table is there with another shape: not ours to publish into (ATTACH2-6)
         status = "existing"
     if status in ("created", "owned"):
-        post = {k: answer[k] for k in ("logs", "handle", "replayed") if k in answer}
+        post = {k: answer[k] for k in ("logs", "handle", "replayed") if k in answer} | extra
         m.finish(
             op, DONE, CREATED, post, "resumed: our token was already on it" * (status == "owned")
         )
         return Step(op.op, process, table, "created" if status == "created" else "already",
                     "" if status == "created" else "our token was already on it")  # fmt: skip
     if status == "shared":
-        m.finish(op, DONE, SHARED, {"owner": answer.get("owner"), "users": answer.get("users")})
+        m.finish(
+            op, DONE, SHARED, {"owner": answer.get("owner"), "users": answer.get("users")} | extra
+        )
         return Step(op.op, process, table, "shared", f"created by attachment {answer.get('owner')}")
     if status == "existing" and answer.get("matches", True):
-        m.finish(op, DONE, EXISTING, {}, "pre-existing; never removed")
+        m.finish(op, DONE, EXISTING, extra, "pre-existing; never removed")
         return Step(op.op, process, table, "adopted", "pre-existing, same shape")
     if status == "subscribed":
-        m.finish(op, DONE, EXISTING, {}, "pre-existing table; never removed")
+        m.finish(op, DONE, EXISTING, extra, "pre-existing table; never removed")
         return Step(op.op, process, table, "subscribed", "pre-existing table, subscription added")
     detail = answer.get("detail") or "the table exists with another shape"
     if left := answer.get("undo_failed"):
@@ -226,35 +232,50 @@ def _attach(m, ipc, att, c: Proc, spec: TableSpec, tp: Proc, depends: list[int])
     if prior is not None and _in_place(c, spec, m.token, True):
         if prior.ownership != CREATED or _mine(c, spec.name, m.token):
             return Step("consumer_attach", c.procname, spec.name, "already")
-    before = _subscribers(ipc, tp, spec.name)
     earlier = m.find("consumer_attach", c.procname, spec.name)
     was = earlier.ownership if earlier is not None else ""
+    retried = earlier is not None and earlier.status in (manifest.PENDING, FAILED)
+    was_post = dict(earlier.post) if earlier is not None else {}
     probe = c.probe or {}
     op = m.begin(
         "consumer_attach", c.procname, spec.name,
         {"table_present": bool(probe.get("schemas", {}).get(spec.name)),
-         "subscribers_before": before,
+         "subscribers_before": _subscribers(ipc, tp, spec.name),
          # what a lost answer is settled against (outcome.unresolved, AD2-2)
          "subscribed_before": spec.name in probe.get("subscribed", []),
          "subtables_before": spec.name in probe.get("subtables", [])}, depends,
     )  # fmt: skip
+    # what was true before the FIRST try: a retry's own read already counts the first one's handle
+    before = int(op.pre["subscribers_before"])
     try:
         # the plant the table is registered on: a consumer of several subscribes through it (#3315)
         req = {**_request(m, att, spec), "tickerplant": tp.procname}
         answer = ipc.call(c.endpoint, "consumer_attach", req)
-        after = _subscribers(ipc, tp, spec.name)
+        # one consumer adds at most one handle: a retry also sees another process's
+        after = min(_subscribers(ipc, tp, spec.name), before + 1)
     except IpcError as exc:
         m.finish(op, manifest.PENDING, note=f"outcome unknown: {exc.reason}")
         raise
     plant = m.find("stp_register", tp.procname, spec.name)
     ours = plant is not None and plant.ownership == CREATED
     rebuilt = ours and (was == CREATED or not op.pre.get("table_present"))
-    if answer.get("status") == "subscribed" and not rebuilt:
+    # a retry of a lost answer finds the consumer subscribed: the first try's subscription,
+    # when it held the table and was not subscribed before it (outcome._subscribed_by's rule)
+    added = answer.get("status") == "existing" and retried and op.pre.get("table_present")
+    added = added and op.pre.get("subscribed_before") is False
+    if (answer.get("status") == "subscribed" or added) and not rebuilt:
         # Saved with the consumer_attach step, in one write, so the subscription is never
         # left unrecorded (#1459) - through a tickerplant table that is not ours too, so
         # detach's drift guard refuses rather than reporting a rollback it did not do (#1527).
-        subscription(m, op, c.procname, spec.name, before, after, bool(answer.get("subtables")))
-    step = _interpret(m, op, answer, c.procname, spec.name)
+        held = spec.name in probe.get("subtables", []) and not op.pre.get("subtables_before")
+        subtables = bool(answer.get("subtables")) or (added and held)
+        subscription(m, op, c.procname, spec.name, before, after, subtables)
+    counts = {"subscribers_before": before, "subscribers_after": after}
+    if rebuilt and was == CREATED and "subscribers_after" in was_post:
+        # a restart rebuilt the copy we made: the one handle it holds is the one journalled
+        counts = {k: was_post[k] for k in counts if k in was_post}
+    # one write with the finish: a kill between two saves left the count out
+    step = _interpret(m, op, answer, c.procname, spec.name, counts)
     if op.ownership == EXISTING and rebuilt:
         # The tickerplant's table is ours, and the consumer's copy did not exist before
         # this attachment (the first attempt found it absent) or an earlier run already
@@ -263,8 +284,6 @@ def _attach(m, ipc, att, c: Proc, spec: TableSpec, tp: Proc, depends: list[int])
         # never removes pre-existing state.
         op.ownership = CREATED
         m.save()
-    op.post = {**op.post, "subscribers_before": before, "subscribers_after": after}
-    m.save()
     return step
 
 

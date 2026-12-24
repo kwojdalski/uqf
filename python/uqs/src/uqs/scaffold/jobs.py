@@ -374,6 +374,7 @@ publish:.qetl.job.stream.unwired `{name};
         start_with_all=start_with_all,
         known_profiles=profile_names(known_profiles),
         inputs=subscribe_to,
+        outputs=pubs,
     )
     actions += member_actions
     notes += member_notes

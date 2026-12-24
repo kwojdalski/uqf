@@ -220,6 +220,12 @@
     .qunit.assertTrue[msg[`text] like "*1234567.89 against cap 1000000.5";"and the text says the same numbers"];
     .qunit.assertEquals[system "P";was;"and the process's precision is put back"]};
 
+/ hunt 1224 #9: .j.j writes a float infinity as the bare token inf, which is not JSON, so the endpoint refused the body.
+.qt.qpipe.job.alert_sink.test_an_infinite_number_is_text_in_the_payload:{[t]
+    row:`sym`book`product`metric`observed`cap`severity`utilisation!(`EURUSD;`london;`spot;`base_qty;0w;1000000.5;`hard;-0w);
+    msg:.j.k .qpipe.job.alert_sink.payload row;
+    .qunit.assertEquals[(msg[`breach][`observed];msg[`breach][`utilisation]);("inf";"-inf");"an infinity is the text inf, and the body parses"]};
+
 / #3263 ETLINST-11: each breach batch attempted every pending row, so a burst of
 / batches spent a failing delivery's attempts within seconds and the timer's backoff
 / never ran. A batch attempts what it queued; what was pending waits for the timer.

@@ -72,7 +72,10 @@ def checked(
     # under payload.ALLOWLIST, so `revision` never sees an edit to it (D01).
     dirty = dirty or any(dirty_under(m.bundle.root, runner) for m in members)
     if dirty and not allow_dirty:
-        why = "the tree has uncommitted changes - commit them, or --override allow-dirty --reason R"
+        why = (
+            "the tree has uncommitted changes, or a bundle folder holds an ignored file the "
+            "installer would take - commit or move them out, or --override allow-dirty --reason R"
+        )
         raise ReleaseError("package", why)
     # The wheels are built from the working tree, untracked and gitignored files and all (J01)
     extra = untracked_in_wheels(root, runner)

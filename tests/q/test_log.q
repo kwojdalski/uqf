@@ -485,7 +485,7 @@
     system "l scripts/torqconfig/settings/default.q";
     lv:{[l] .lg.publish[l;`rdb;`rdb1;`eod;"end of day failed"]; (last .qt.qetl.log.published)[0;`loglevel]} each `ERR`ERROR`WARN`WARNING;
     text:.lg.format[`ERR;`rdb;`rdb1;`eod;"end of day failed"];
-    ![`.lg;();0b;`uqf_names`uqf_level`torq_level];
+    ![`.lg;();0b;`uqf_names`uqf_level`torq_level`uqf_utf8];
     ![`.sub;();0b;enlist `AUTORECONNECT];
     .qt.qetl.log.torq_text_cleanup[];
     .qunit.assertEquals[lv;`ERR`ERR`WARN`WARN;"TorQ's own and .qetl.log's levels are published by TorQ's names"];
@@ -498,3 +498,15 @@
     .qunit.assertEquals[r;"a=`$\"x y=1\" b=`$\"p\\nq\"";"each is one field, on one line"];
     .qunit.assertEquals[value each ("`$\"x y=1\"";.qetl.log.value1 `$("a b";"c"));(`$"x y=1";`$("a b";"c"));"and reads back as itself"];
     .qunit.assertEquals[.qetl.log.value1 `demo_deals.v1;"`demo_deals.v1";"an ordinary symbol is written as before"]};
+
+/ #r9c: kola, the client of `uqs logs --subscribe`, aborts the process on a byte that is not UTF-8, so the
+/ published row carries U+FFFD for it; a valid message is published as it was.
+.qt.qetl.log.test_a_published_message_with_a_bad_byte_is_valid_utf8:{[t]
+    .qt.qetl.log.torq_text 0b;
+    `.lg.pubmap set `ERROR`ERR`INF`WARN!1 1 0 1;
+    system "l scripts/torqconfig/settings/default.q";
+    m:{[s] .lg.publish[`WARN;`rdb;`rdb1;`eod;s]; (last .qt.qetl.log.published)[0;`message]} each ("latin caf\351";"unicode \303\251";"plain";"\377");
+    ![`.lg;();0b;`uqf_names`uqf_level`torq_level`uqf_utf8];
+    ![`.sub;();0b;enlist `AUTORECONNECT];
+    .qt.qetl.log.torq_text_cleanup[];
+    .qunit.assertEquals[m;("latin caf\357\277\275";"unicode \303\251";"plain";"\357\277\275");"a bad byte, a lone one too, is U+FFFD; valid UTF-8 and ASCII are kept"]};

@@ -143,7 +143,10 @@
 / @param bc_rate rate for B/C
 / @return the implied rate for A/C
 / @eg .qf.px.cross_rate[1.10;150]  -> 165f (EURUSD * USDJPY -> EURJPY)
-.qf.px.cross_rate:{[ab_rate;bc_rate] ab_rate*bc_rate};
+.qf.px.cross_rate:{[ab_rate;bc_rate]
+    / Promote short and int rates before the product (32-bit overflow), as pnl does.
+    if[(abs type ab_rate) in 5 6h; ab_rate:"j"$ab_rate];
+    ab_rate*bc_rate};
 
 / Invert a quote convention: BASE/QUOTE -> QUOTE/BASE.
 / @param rate a rate quoted BASE/QUOTE

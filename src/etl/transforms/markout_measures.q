@@ -60,7 +60,8 @@
     g:update t0:t0-back from g;
     r:.qpipe.transform.markout_routes.t0_refs[domain;spec;tob;g;.qpipe.transform.markout_routes.chain_legs g;count g;ma;vr];
     mids:(k+1) cut r`ref0;
-    lr:{[k;x] y:log (x til k)%(x 1+til k); ?[(y>-0w) and y<0w;y;0n]}[k] each mids;
+    / a pair of mids q's tolerant = calls equal is no move (mid_moves' rule): an ulp of float noise is not volatility
+    lr:{[k;x] a:x til k; b:x 1+til k; y:?[(a=b) and not null a;0f;log a%b]; ?[(y>-0w) and y<0w;y;0n]}[k] each mids;
     cnt:{sum not null x} each lr;
     s1:sum each lr;
     s2:{sum x*x} each lr;

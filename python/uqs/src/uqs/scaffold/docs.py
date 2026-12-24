@@ -14,7 +14,6 @@ left would defeat the check.
 
 from __future__ import annotations
 
-import re
 import textwrap
 from pathlib import Path
 
@@ -100,15 +99,17 @@ def without_stubs(text: str, proc: str) -> str:
     line a scaffold put before it - what `uqs job remove` undoes. A Showcase
     card goes whole: it is a paragraph wrapped over several lines, and only
     its first names the process."""
-    named = re.compile(rf"\b{re.escape(proc)}\b")
+    # The two shapes a scaffold wrote, not any SCAFFOLDED line using the word: a
+    # process named `page` deleted every other job's stub.
     card = f"**`{proc}` · SCAFFOLDED"
+    stub = f"<!-- SCAFFOLDED: name {proc} in "
     out: list[str] = []
     in_card = False
     for line in text.splitlines(keepends=True):
         if in_card and line.strip() and not line.startswith("#"):
             continue
         in_card = False
-        if "SCAFFOLDED" in line and named.search(line):
+        if line.startswith((card, stub)):
             if out and not out[-1].strip():
                 out.pop()
             in_card = line.startswith(card)

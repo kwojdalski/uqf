@@ -660,6 +660,9 @@ def test_a_directory_given_as_the_artifact_is_named_as_one(tmp_path):
         artifact.checked_archive(tmp_path / "nosuch.tar.gz", artifact.MANIFEST)
 
 
+_JOB = (Path(__file__).parents[3] / "tests/remote/bundle/remote_trades.q").read_text()
+
+
 def test_a_bundle_folder_edit_makes_the_build_dirty(tmp_path):
     """D01: sidecars/ is packaged but outside payload.ALLOWLIST, so an edit to a
     bundle's file was shipped as dirty: false and push took it with no override."""
@@ -679,10 +682,10 @@ def test_a_bundle_folder_edit_makes_the_build_dirty(tmp_path):
     assert payload.dirty_under(folder) is False
     (folder / "a.q.swp").write_text("swap\n")
     assert payload.dirty_under(folder) is False, "a swap file is not shipped"
-    (folder / "lob_new.q").write_text("b:1\n")
+    (folder / "lob_new.q").write_text(_JOB)
     assert payload.dirty_under(folder) is True, "an untracked job file is installed (D09)"
     (folder / "lob_new.q").unlink()
-    (folder / "lob new.q").write_text("b:1\n")
+    (folder / "lob new.q").write_text(_JOB)
     assert payload.dirty_under(folder) is True, "git quotes this path (W12)"
     (folder / "lob new.q").unlink()
     (folder / "test_lob.py").write_text("x = 1\n")
@@ -825,3 +828,86 @@ def test_a_staged_rename_into_an_excluded_path_still_counts_as_a_change(tmp_path
     git("commit", "-qm", "d")
     git("mv", "python/uqs/m.py", "python/uqs/tests/m.py")
     assert payload.revision(tmp_path)[1] is True
+
+
+def test_a_bundle_under_a_folder_the_release_leaves_out_or_an_ignored_file_makes_it_dirty(tmp_path):
+    """A bundle's folder is packaged whole wherever it sits: lib/, tests/ and the like exclude
+    other files from the release, not a bundle's own, and an ignored `*.q` or connector is
+    installed all the same."""
+    import subprocess
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "x@example.com")
+    git("config", "user.name", "x")
+    (tmp_path / ".gitignore").write_text("local_*.q\n*_scratch.py\n")
+    for where in ("lib/pb", "dist/pb", "tests/pb", "output/pb"):
+        (tmp_path / where).mkdir(parents=True)
+        (tmp_path / where / "job.q").write_text("a:1\n")
+    git("add", ".")
+    git("commit", "-qm", "c")
+    for where in ("lib/pb", "dist/pb", "tests/pb", "output/pb"):
+        folder = tmp_path / where
+        assert payload.dirty_under(folder) is False, where
+        (folder / "job.q").write_text("a:2\n")
+        assert payload.dirty_under(folder) is True, f"an edit under {where} is shipped"
+        (folder / "job.q").write_text("a:1\n")
+        (folder / "local_x.q").write_text(_JOB)
+        assert payload.dirty_under(folder) is True, "an ignored job file is installed"
+        (folder / "local_x.q").unlink()
+        (folder / "feed_scratch.py").write_text("x = 1\n")
+        assert payload.dirty_under(folder) is True, "an ignored connector is installed"
+        (folder / "feed_scratch.py").unlink()
+
+
+def test_dirty_under_follows_the_installers_rule_for_a_bundles_own_subfolders(tmp_path):
+    """Every `*.q` under the bundle but a test file is installed, whatever folder it is in."""
+    import subprocess
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "x@example.com")
+    git("config", "user.name", "x")
+    folder = tmp_path / "sidecars/pb"
+    for sub in ("lib", "output", "dist", "tests", "jobs"):
+        (folder / sub).mkdir(parents=True)
+        (folder / sub / "job.q").write_text("a:1\n")
+        (folder / sub / "test_job.q").write_text("t:1\n")
+    git("add", ".")
+    git("commit", "-qm", "c")
+    assert payload.dirty_under(folder) is False
+    for sub in ("lib", "output", "dist", "tests", "jobs"):
+        (folder / sub / "test_job.q").write_text("t:2\n")
+        assert payload.dirty_under(folder) is False, f"{sub}: a q test is not installed"
+        (folder / sub / "job.q").write_text("a:2\n")
+        assert payload.dirty_under(folder) is True, f"{sub}/job.q is installed"
+        (folder / sub / "job.q").write_text("a:1\n")
+
+
+def test_an_ignored_file_counts_only_when_the_installer_would_take_it(tmp_path):
+    """A library's `*.q` in an ignored .venv ships nothing; an ignored job file does."""
+    import subprocess
+
+    from uqs.paths import repo_root
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "x@example.com")
+    git("config", "user.name", "x")
+    folder = tmp_path / "sidecars/pb"
+    (folder / ".venv/lib").mkdir(parents=True)
+    (tmp_path / ".gitignore").write_text(".venv/\nlocal_*.q\n")
+    (folder / "bundle.json").write_text("{}")
+    git("add", ".")
+    git("commit", "-qm", "c")
+    (folder / ".venv/lib/lib.q").write_text("a:1\n")
+    assert payload.dirty_under(folder) is False, "nothing in an ignored .venv is installed"
+    job = (repo_root() / "tests/remote/bundle/remote_trades.q").read_text()
+    (folder / "local_job.q").write_text(job)
+    assert payload.dirty_under(folder) is True, "an ignored job file is installed"

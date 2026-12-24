@@ -889,6 +889,22 @@
     constant:.qt.qpipe.transform.markout_core.calc[sp;fill;flat,h];
     .qunit.assertEquals[distinct constant`measure_status;enlist `thin_vol;"a mid that never moved carries no volatility to scale by"]};
 
+/ A mid that did not move can still sit an ulp away (0.5*(bid+ask) of a symmetric widening): that noise is no volatility, so
+/ the sigma is null with thin_vol, not 1e11; a real move a hundred times smaller than a pip is still measured.
+.qt.qpipe.transform.markout_core.test_a_mid_one_ulp_off_is_not_volatility:{[tc]
+    t:.qt.qpipe.transform.markout_core.t;
+    sp:.qt.qpipe.transform.markout_core.sp[`horizons`vol_lookback!(enlist 0D00:00:04;0D00:00:20)];
+    fill:.qt.qpipe.transform.markout_core.fill[`ACME;1;10f;100f;`v;`receipt];
+    h:.qt.qpipe.transform.markout_core.bk[t+0D00:00:04;`ACME;`q;`receipt;101f;103f];
+    g:t-0D00:00:00.000000001+0D00:00:01*til 21;
+    widen:raze {[g;j] .qt.qpipe.transform.markout_core.bk[g;`ACME;`q;`receipt;(109994-1+j)%1e5;(109994+1+j)%1e5]}'[g;21#0 1 0 0 1 2];
+    r:.qt.qpipe.transform.markout_core.calc[sp;fill;widen,h];
+    .qunit.assertEquals[distinct r`measure_status;enlist `thin_vol;"an unmoved mid is thin_vol"];
+    .qunit.assertTrue[all null r`markout_vol;"and has no sigma"];
+    tiny:raze {[g;m] .qt.qpipe.transform.markout_core.bk[g;`ACME;`q;`receipt;m-1e-9;m+1e-9]}'[g;100f*exp 1e-7*21#0 1 0 1 1 0 0 1 0 1 0 1 1 0 0 1 0 1 1 0];
+    r2:.qt.qpipe.transform.markout_core.calc[sp;fill;tiny,h];
+    .qunit.assertTrue[not any null r2`markout_vol;"a real move of 1e-7 is measured"]};
+
 / til of 0W / step hung the call on both engines: an infinite look-back is refused by name.
 .qt.qpipe.transform.markout_core.test_vol_offsets_refuses_an_infinite_lookback:{[tc]
     .qunit.assertThrows[.qpipe.transform.markout_measures.vol_offsets;enlist[`vol_lookback]!enlist 0Wn;"markout_core: vol_lookback must be a timespan*";"0Wn"]};

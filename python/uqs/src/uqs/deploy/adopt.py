@@ -239,6 +239,11 @@ def problems(s: Survey) -> list[str]:
         ]
     if not s.exists:
         return [f"{s.release_dir} does not exist on the server"]
+    if s.dest_real.startswith(s.release_dir.rstrip("/") + "/"):
+        return [
+            f"{s.release_dir} contains {s.dest}, so adopting would move it into itself - give "
+            "the release's own folder as --release-dir"
+        ]
     out = []
     if s.pushed and s.current is None and not s.in_place:
         # its .venv's console scripts name their interpreter by absolute path:

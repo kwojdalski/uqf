@@ -146,7 +146,11 @@
     v:.qf.exec.bench_group_vwap[tape_key;tape;t_key];
     / A trade after a tape whose volume ends on a bucket boundary, or inside a print larger than a bucket, falls
     / in a bucket with no prints yet: the last bucket that has any is then the one it is judged against.
-    last_bucket:0!select last_bucket:max tape_bucket by sym from ([] sym:tape`sym; tape_bucket:tape_bucket);
+    / Only a usable print (bench_group_vwap's rule: a price and a positive size) makes a bucket one that has prints.
+    px:`float$tape`price;
+    sz:`float$tape`size;
+    has_print:(px>0f) and (not null sz) and sz>0f;
+    last_bucket:0!select last_bucket:max tape_bucket by sym from ([] sym:tape`sym; tape_bucket:tape_bucket) where has_print;
     cap:.qf.exec.bench_lookup[last_bucket`sym;last_bucket`last_bucket;t`sym];
     fallback:?[null cap;t_bucket;t_bucket&cap];
     earlier:.qf.exec.bench_group_vwap[tape_key;tape;.qf.exec.bench_group_key (t`sym;fallback)];

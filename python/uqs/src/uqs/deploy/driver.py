@@ -179,6 +179,7 @@ def _run(
     stopped_previous = False
     started = False
     activated = False
+    activating = False  # the move of `current` was asked: an interruption may have landed it
     try:
         bundled.install(dep, rid, report)
         log.info("transferring release {}", rid)
@@ -276,6 +277,7 @@ def _run(
         report.status = "deployed"
         report.stage = "done"
         dep.write_report(release, report, required=True)
+        activating = True
         dep.activate(rid)
         # From here the push has succeeded: the new release is verified and
         # `current`. Nothing after this may roll it back (#2174).
@@ -297,7 +299,8 @@ def _run(
         report.error = str(exc)
         log.error("FAILED at {}: {}", exc.stage, redact(str(exc)))
         report.rollback = "rollback interrupted - the previous release may be down: check it"
-        names = read_current(dep) if exc.stage == "activate" and not dep.locker.in_doubt else ""
+        # read back even when the step is in doubt: a move that landed is not rolled back (W5)
+        names = read_current(dep) if exc.stage == "activate" else ""
         if names == rid:  # the answer was lost, not the move: the verified release is current (W5)
             activated = True
             report.status, report.stage, report.error = "deployed", "done", ""
@@ -315,12 +318,18 @@ def _run(
             raise  # deployed; prune_after recorded the prune as interrupted
         # Ctrl-C in the verify wait, or a bug's KeyError: the previous release
         # may already be down, so it is rolled back as a failed stage is, and
-        # then the interruption goes on to the caller (#1664).
+        # then the interruption goes on to the caller (#1664). Set before anything
+        # else runs, so a second Ctrl-C in the read-back below leaves it failed.
         report.status = "failed"
         report.stage = "interrupted"
         report.error = _describe(exc)
-        log.error("INTERRUPTED: {}", redact(report.error))
         report.rollback = "rollback interrupted - the previous release may be down: check it"
+        if activating and read_current(dep) == rid:  # Ctrl-C after the move landed
+            report.status, report.stage, report.error = "deployed", "done", ""
+            report.rollback = "not needed"
+            log.warning("interrupted, but current names {}: kept", rid)
+            raise
+        log.error("INTERRUPTED: {}", redact(report.error))
         report.rollback = rollback_failed_push(
             dep, release, started, stopped_previous, previous, (prev_profile, prev_extra, prev_env)
         )

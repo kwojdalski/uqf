@@ -353,6 +353,13 @@ def report(failed: dict[str, str], gaps: dict[str, str], recorded: str, here: st
     return 1 if new or fixed else 0
 
 
+def absolute(q: str, keep: Path | None) -> tuple[str, Path | None]:
+    """`q` and `keep` as paths that still mean the same once a q runs in the copied tree: a q named
+    with a directory (./q, bin/q) and a relative --keep both pointed at the wrong place from there.
+    A bare command name is left to PATH."""
+    return (str(Path(q).resolve()) if os.sep in q else q), (keep.resolve() if keep else None)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--q", default=os.environ.get("QCMD", "q"), help="the PeachQ binary")
@@ -364,7 +371,8 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     if a.shards < 1:
         p.error("--shards must be at least 1")
-    return run(a.q, a.timeout, a.keep, a.bundles, a.shards)
+    q, keep = absolute(a.q, a.keep)
+    return run(q, a.timeout, keep, a.bundles, a.shards)
 
 
 if __name__ == "__main__":

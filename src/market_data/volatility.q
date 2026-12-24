@@ -244,6 +244,17 @@
 / @eg .qf.mkt.vol_is_price 100 0 0n 0w -1 1.1  -> 100001b
 .qf.mkt.vol_is_price:{[px] p:`float$px; (not null p) and (p>0f) and p<0w};
 
+/ The log returns of a run of prices, by mid_moves' rule for whether a price moved: two prices q's tolerant = calls equal
+/ return exactly 0. A mid that did not move can sit one ulp away (0.5*(bid+ask) of a symmetric widening), and log of that
+/ ratio read as a return of 1e-16 gave skew, kurtosis and the ratios a number for a market that never moved (#3340).
+/ @param px a float vector of prices (vol_is_price already applied)
+/ @return a float vector one shorter than px
+/ @private
+.qf.mkt.vol_log_returns:{[px]
+    / "f"$: PeachQ's deltas of an empty float vector is () (#1047, #3401)
+    r:"f"$1_ deltas log px;
+    @[r;where (1_ px)=-1_ px;:;0f]};
+
 / The mid of a window as-of a regular grid: the latest at or before each instant, so a book is in force until the
 / next arrives, and null before the first. The grid runs from `start` to `end` (a window's first and last time
 / when they are null) in steps of `step`.
@@ -303,7 +314,7 @@
     / the first usable trade opens the first bucket, as the tick clock samples the first row and the calendar
     / grid the first instant: k buckets are k returns, not k-1 (#3388)
     pu:px where usable;
-    1_ deltas log (first pu),pu closes};
+    .qf.mkt.vol_log_returns (first pu),pu closes};
 
 / Log returns of a window's price on one of three clocks, chosen by p`clock:
 / calendar - the price as-of each instant of the regular grid (start, end, step), the grid instants without a
@@ -326,8 +337,7 @@
     if[clock=`calendar;
         g:.qf.mkt.vol_grid_span[w;q`start;q`end;q`step];
         px:exec mid from g where .qf.mkt.vol_is_price mid;
-        / "f"$: PeachQ's deltas of an empty float vector is () (#1047, #3401)
-        :"f"$1_ deltas log px];
+        :.qf.mkt.vol_log_returns px];
     t:w`time;
     px:.qf.mkt.vol_prices w;
     keep:.qf.mkt.vol_is_price px;
@@ -336,7 +346,7 @@
     if[clock=`tick;
         kept:px where keep;
         sampled:kept where 0=(til count kept) mod `long$q`every;
-        :"f"$1_ deltas log sampled];
+        :.qf.mkt.vol_log_returns sampled];
     .qf.mkt.vol_volume_returns[w;px;keep;q`bucket]};
 
 / OHLC bars of a window's price: the open, high, low and last price of each `width` of time. A bar opens on the price

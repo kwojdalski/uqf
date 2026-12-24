@@ -1294,3 +1294,10 @@
 .qt.qf.px.forwards.test_swap_near_side_short_is_refused_by_name:{[t]
     s:`pair`notional`near_date`far_date`near_rate`far_rate`near_side!(`EURUSD;1e6;2026.01.01;2026.02.01;1.1;1.2;1h);
     .qunit.assertThrows[.qf.px.require_swap;s;"swap: near_side must be 1 (buy base) or -1 (sell base)";"1h is refused by name"]};
+
+/ int ladders: sizes*prices and the cross product wrapped at 32 bits (3e7 * 16000 is 4.8e11)
+.qt.qf.px.forwards.test_int_ladders_and_rates_do_not_wrap_at_32_bits:{[t]
+    r:.qf.mkt.invert_book_depth[16000 16001i;30000000 50000000i];
+    .qunit.assertEquals[r 1;4.8e11 8.00050e11;"sizes rescale to 4.8e11, not a wrapped int"];
+    .qunit.assertEquals[.qf.px.cross_rate[16000i;160000i];2560000000j;"16000 * 160000"];
+    .qunit.assertEquals[.qf.px.cross_rate[100000i;100000i];10000000000j;"1e10, past an int"]};
