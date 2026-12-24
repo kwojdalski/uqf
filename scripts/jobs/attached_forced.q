@@ -13,6 +13,24 @@
 / have (forced_append carries its type check as a bound argument). They stay in the root context so
 / they serialize as plain lambdas.
 
+/ Evaluated BY THE WRITER, before anything is written: the journal entry of an unfinished offline compression of this date and table,
+/ "" when there is none. The marker's path is the writer's own to find (it runs none of our code): the root's staging area, as
+/ .qetl.io.compress_marker names it, spelled out so it serializes as a plain lambda.
+/ @param db the writer's HDB root, a file symbol
+/ @param d the date
+/ @param t the table
+/ @return the journal entry's path, or ""
+.qdev.attached.forced_pending:{[db;d;t]
+    p:1_string db;
+    if[not "/"=first p; p:(system"cd"),"/",p];
+    s:"/" vs p;
+    s:s where not (s~\:"") or s~\:enlist ".";
+    s:{[k;x] $[x~".."; -1_k; k,enlist x]}/[();s];
+    m:"/",("/" sv s),".staging/compress/",string[d],".",string t;
+    if[()~key hsym `$m; :""];
+    j:first read0 hsym `$m;
+    $[()~key hsym `$j; ""; 0<count ss[raze read0 hsym `$j;"\"state\":\"installed\""]; ""; j]}
+
 / Evaluated BY THE WRITER, before anything is written: refuse rows whose columns or column types are not
 / the partition's own (#2194). upsert onto a splayed table appends column by column, so a batch with one
 / column of another type fails part-way, leaving ragged columns - and a fallback that rewrote the
@@ -58,8 +76,9 @@
 / The writer runs none of our code, so the checks travel with the call (GH2-11): forced_append is a
 / projection that carries forced_require_types, scoped_native and scoped_require_partitions as its first
 / arguments, and serializes with them. The native tables are read on each call: a forced run writes one table.
-.qdev.attached.forced_append:{[check;native;require;root;d;target;rows]
+.qdev.attached.forced_append:{[check;native;require;pending;root;d;target;rows]
     db:$[null root; hsym .wdb.hdbdir; root];
+    if[count j:pending[db;d;target]; '"refused: an offline compression of ",string[target]," on ",string[d]," is unfinished - its original columns are in a backup, and its recovery would put them back over these rows: ",j];
     part:` sv .Q.par[db;d;target],`;
     require[db;native db;target;`$1_string db;enlist d];
     check[.Q.par[db;d;target];rows];
@@ -67,7 +86,7 @@
     have:key part;
     if[`sym in have; @[{@[x;`sym;`#]};part;::]];
     $[()~have; part set data; part upsert data];
-    count data}[.qdev.attached.forced_require_types;.qetl.io.scoped_native;.qetl.io.scoped_require_partitions]
+    count data}[.qdev.attached.forced_require_types;.qetl.io.scoped_native;.qetl.io.scoped_require_partitions;.qdev.attached.forced_pending]
 
 / Evaluated BY THE WRITER at the end: sort each date's partition by the table's declared sort order and
 / put `p# on sym (where the interpreter can), as a finished partition is left. Returns how many it sorted.

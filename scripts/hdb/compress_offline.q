@@ -319,8 +319,10 @@
     done:.qcmpo.try[.qcmpo.install[ctx;d;tbl;col;fs];enlist v];
     if[not first done; :.qcmpo.row[d;tbl;col;.qcmpo.rr;info`bytes;0;last done]];
     after:.qcmpo.info[ctx;tdir;col];
-    .qcmpo.rm mk;
+    / journal `installed` FIRST, the marker last: a marker gone while the entry still says `installing` lets a writer in over a partition whose
+    / recovery text puts the old rows back (a kill, or a full disk, between the two). compress_pending drops a marker whose entry says installed.
     .qcmpo.journal[ctx;d;tbl;col;`state`files`bytes_before`bytes_after!("installed";info`files;info`bytes;after`bytes)];
+    .qcmpo.rm mk;
     .qcmpo.rm (ctx`scratch),"/backup/",(string d),"/",string tbl;
     .qcmpo.rmdir_empty (ctx`scratch),"/backup/",string d;
     .qcmpo.rm (ctx`scratch),"/work";

@@ -113,6 +113,22 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertEquals[count get ` sv .Q.par[db;2026.09.01;`fx],`qty;3;"qty holds all three rows"];
     .qunit.assertEquals[type get ` sv .Q.par[db;2026.09.01;`fx],`qty;7h;"and is still a long vector"]};
 
+/ The writer runs none of our code, so the refusal travels with the call: a date whose offline compression is unfinished takes no -force
+/ append (its recovery would put the old rows back over the new ones); once the entry is gone, or says installed, it does.
+.qt.qetl.attached_forced.test_a_forced_append_is_refused_while_an_offline_compression_is_unfinished:{[t]
+    db:.qt.qetl.attached_forced.native[];
+    j:(first system"mktemp -d"),"/journal/fx.json"; system"mkdir -p ","/" sv -1_"/" vs j; (hsym `$j) 0: enlist "{\"state\":\"installing\"}";
+    mk:.qetl.io.compress_marker[db;2026.09.01;`fx]; system"mkdir -p ","/" sv -1_"/" vs mk; (hsym `$mk) 0: enlist j;
+    before:.qt.qetl.attached_forced.fingerprint db;
+    rows:([] sym:enlist `USDJPY; time:enlist 2026.09.01D12:00:00.000000000; px:enlist 150.1; qty:enlist 5);
+    err:.[.qdev.attached.forced_append;(db;2026.09.01;`fx;rows);{[e] e}];
+    .qunit.assertTrue[(10h=type err) and .qt.qetl.attached_forced.has[err;"offline compression"];"refused, naming the compression"];
+    .qunit.assertEquals[.qt.qetl.attached_forced.fingerprint db;before;"and nothing was written"];
+    (hsym `$j) 0: enlist "{\"state\":\"installed\"}";
+    r:.qdev.attached.forced_append[db;2026.09.01;`fx;rows];
+    system "rm -f ",mk," ",j;
+    .qunit.assertEquals[r;1;"an entry that says installed no longer refuses"]};
+
 .qt.qetl.attached_forced.test_the_refusal_lists_every_mismatched_column:{[t]
     db:.qt.qetl.attached_forced.native[];
     rows:([] sym:enlist `USDJPY; time:enlist 2026.09.01D12:00:00.000000000; px:enlist 150; qty:enlist 5f);
@@ -225,3 +241,14 @@ system "l scripts/jobs/attached_lib.q";
     m:.qt.qetl.attached_forced.manager[];
     .qunit.assertThrows[{x[0][`write][`market_data;x 1]};(m;.qt.qetl.attached_forced.rows enlist 2026.09.11D09:00:00.000000000);"*cannot write market_data*";"rid would be left out of step"];
     .qunit.assertEquals[count .qt.qetl.attached_forced.calls;0;"nothing was sent"]};
+
+/ Called by name, not as the value the message carries: the journal entry of an unfinished compression, "" for none, a finished or a vanished one.
+.qt.qetl.attached_forced.test_forced_pending_names_the_journal_entry_of_an_unfinished_compression:{[t]
+    d:first system"mktemp -d"; root:hsym `$d,"/x/../hdb"; m:d,"/hdb.staging/compress/2026.09.11.deals"; j:d,"/entry.json";
+    none:.qdev.attached.forced_pending[root;2026.09.11;`deals];
+    system"mkdir -p ",d,"/hdb.staging/compress"; (hsym `$m) 0: enlist j;
+    gone:.qdev.attached.forced_pending[root;2026.09.11;`deals];
+    (hsym `$j) 0: enlist "{\"state\":\"installing\"}"; open:.qdev.attached.forced_pending[root;2026.09.11;`deals];
+    (hsym `$j) 0: enlist "{\"state\":\"installed\"}"; done:.qdev.attached.forced_pending[root;2026.09.11;`deals];
+    system"rm -rf ",d;
+    .qunit.assertEquals[(none;gone;open;done);("";"";j;"");"only an installation still under way is pending"]};

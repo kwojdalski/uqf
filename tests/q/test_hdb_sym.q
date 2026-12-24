@@ -250,6 +250,17 @@
     .qunit.assertEquals[((first r)`status;last r);("refused";1);"refused"];
     .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"nothing written"]};
 
+/ An unfinished offline compression keeps the original columns in a backup, enumerated against the present domain: a compaction would
+/ change what they read when they are put back. It is refused while the marker stands.
+.qt.qproc.hdbsym.test_a_compaction_is_refused_while_an_offline_compression_is_unfinished:{[t]
+    root:.qt.qproc.hdbsym.build[];
+    j:.qt.qproc.hdbsym.scratch[],"/journal/t.json"; system "mkdir -p ","/" sv -1_"/" vs j; (hsym `$j) 0: enlist "{\"state\":\"installing\"}";
+    mk:root,".staging/compress/2026.01.01.t"; system "mkdir -p ","/" sv -1_"/" vs mk; (hsym `$mk) 0: enlist j;
+    before:.qt.qproc.hdbsym.snapshot root;
+    r:.qt.qproc.hdbsym.run "-hdb ",root," -compact -apply";
+    .qunit.assertEquals[((first r)`status;last r);("refused";1);"refused"];
+    .qunit.assertEquals[.qt.qproc.hdbsym.snapshot root;before;"nothing written"]};
+
 .qt.qproc.hdbsym.test_a_wdb_save_directory_that_holds_anything_or_is_not_named_refuses:{[t]
     root:.qt.qproc.hdbsym.build[];
     c:.qt.qproc.hdbsym.run_as_given "-hdb ",root;

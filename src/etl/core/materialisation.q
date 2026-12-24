@@ -338,8 +338,7 @@
 .qetl.coverage.claims:{[ds;part;version;as_of]
     t:.qetl.coverage.read_disk[];
     select range_from, range_to from t
-        where dataset=ds, partition=part, source_version=version,
-              recorded_at<=as_of, as_of<superseded_at, range_to>range_from}
+        where dataset=ds, partition=part, source_version=version, recorded_at<=as_of, as_of<superseded_at, range_to>range_from}
 
 / The named partitions a dataset has ever been claimed under, in this
 / process's ledger or the persisted one: what a worker that loads only itself
@@ -739,7 +738,7 @@
 / under to that of the last instant it covers, range_to less one nanosecond, so a window
 / ending at midnight does not claim the next day. A claim that published no rows is skipped: it
 / asserts a window was looked at, and leaves no partition behind to check. What would
-/ bring them back: a writer that creates an empty partition for an empty window.
+/ bring them back: a writer that creates an empty partition for an empty window. A remainder (what a cut left; rows 0, rows unknown) is kept.
 / @param ks table dataset, partition, source_version - the keys being released
 / @param at the instant the release is for: claims recorded after it are not released
 / @return table dataset, partition, source_version, date - distinct, sorted by key then date
@@ -752,7 +751,7 @@
     per:{[at;day;k]
         w:(.qetl.coverage.ready_table[])[k]`ready_at;
         c:.qetl.coverage.claims_recorded[k`dataset;k`partition;k`source_version;at];
-        c:select from c where rows_published>0;
+        c:select from c where (rows_published>0) or remainder;
         if[not null w; c:select from c where recorded_at>w];
         / a claim that recorded the partitions it wrote names those (#2549); one that recorded none, its endpoints' days
         ds:distinct raze {[day;f;t;w] $[count w; w; [d0:day f; d0+til 1+(day t-1)-d0]]}[day]'[c`range_from;c`range_to;c`touched];
@@ -789,12 +788,12 @@
     w:as_of&0Np^w;
     select range_from, range_to from .qetl.coverage.claims_recorded[ds;part;version;as_of] where recorded_at<=w}
 
-/ Private: the current claims with their recorded_at and touched - what claims reads, before it drops them. Named for what it adds, not "_at": that suffix is an as-of instant (valid_at) or a path (take_lock_file), and this takes an as_of like claims does.
+/ Private: the current claims with their recorded_at, touched and whether each is a remainder (rows_published 0 of a cut claim: unknown, not none; it keeps its parent's recorded_at and run_id) - what claims reads, before it drops them. Named for what it adds, not "_at": that suffix is an as-of instant (valid_at) or a path (take_lock_file), and this takes an as_of like claims does.
 / @private
 .qetl.coverage.claims_recorded:{[ds;part;version;as_of]
     t:.qetl.coverage.read_disk[];
-    select range_from, range_to, rows_published, recorded_at, touched from t
-        where dataset=ds, partition=part, source_version=version,
-              recorded_at<=as_of, as_of<superseded_at, range_to>range_from}
+    t:update remainder:(null rows_published) or (0=rows_published) and (`recorded_at`run_id#t) in select recorded_at, run_id from t where not superseded_at=.qetl.coverage.still_current from t;
+    select range_from, range_to, rows_published, recorded_at, touched, remainder from t
+        where dataset=ds, partition=part, source_version=version, recorded_at<=as_of, as_of<superseded_at, range_to>range_from}
 
 \d .

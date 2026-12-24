@@ -723,6 +723,18 @@
     .qunit.assertEquals[.qtorq.plant_roll ask[2026.03.08D21:00:00.300;p6];2026.03.08D21:00:00;"TorQ 6: the roll ran at 21:00 UTC, the rules' roll"];
     .qunit.assertEquals[.qtorq.plant_roll ask[2026.03.08D22:00:00.300;p5];2026.03.08D22:00:00;"TorQ 5: the roll ran at 22:00 UTC"]};
 
+/ A roll whose local time a spring-forward skips (Santiago's midnight on 2026-09-06, 00:00-01:00 not existing): TorQ 6 converts it with the
+/ offset before the change, 04:00 UTC. The offsets at began and a day before name neither 04:00 nor an hour near it, so the plant's log
+/ stood for began itself, 0.3 s past the roll.
+.qt.qtorq.pipeline.test_a_torq_6_roll_in_the_gap_of_a_spring_forward_is_the_rolls_own_instant:{[t]
+    r:update localDateTime:gmtDateTime+adjustment from ([] gmtDateTime:2026.04.05D03:00:00 2026.09.06D04:00:00; adjustment:-0D04 -0D03);
+    at:enlist 2026.09.06D03:59:59; now:2026.12.15D10:00:00;
+    p6:(at;.qtorq.roll6[0D;r] each at;now;r);
+    ask:{[began;probe;q] (2026.09.07D04:00:00;-0D03 -0D03;began;-0D03 -0D04;0D;probe)};
+    .qunit.assertEquals[.qtorq.roll6[0D;r;2026.09.06D03:50:00];2026.09.06D04:00:00;"roll6 is the roll the plant ran"];
+    .qunit.assertEquals[.qtorq.plant_roll ask[2026.09.06D04:00:00.300;p6];2026.09.06D04:00:00;"the roll, not the log's opening instant"];
+    .qunit.assertEquals[.qtorq.plant_roll ask[2026.09.06D05:30:00;p6];2026.09.06D05:30:00;"a log opened long after the roll did begin when it opened"]};
+
 / A plant that answers the width question: demo_wide has two columns on it (time, sym) where the declaration publishes more.
 .qt.qtorq.pipeline.test_a_plant_narrower_than_the_job_publishes_is_refused_naming_the_apply:{[t]
     h:{[q] $[q~"tables[]"; enlist `demo_wide; q like "*count each cols*"; enlist[`demo_wide]!enlist 2; '"unexpected"]};

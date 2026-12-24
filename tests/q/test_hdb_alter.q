@@ -255,6 +255,95 @@
         .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"completed";"and the journal it resumed is completed"]
         } each ("-reorder n,amt,sym,time";"-rename amt=amount";"-cast n:long";"-attr sym:g")};
 
+/ A run (or undo) killed after its LAST partition, before it closed the journal, has nothing left to change - and a journal left open
+/ refuses every other operation. The rerun closes it, instead of saying "nothing to do".
+.qt.qproc.hdbalter.test_a_run_killed_after_its_last_partition_is_closed_by_the_rerun:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    .qunit.assertEquals[(.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply -test_interrupt_after 3"]) 1;3;"stopped after the last partition"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"started";"its journal is open"];
+    a:.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply"];
+    .qunit.assertTrue[(0=a 1) and .qt.qproc.hdbalter.says[a;"final check clean"];"the rerun checks and finishes"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"completed";"and closes the journal"];
+    o:.qt.qproc.hdbalter.on[root;"-rename amt=amount -apply"];
+    .qunit.assertEquals[o 1;0;"so another operation on the table is no longer refused"];
+    / the same for an undo killed after its last partition
+    root2:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root2;"-addcol qty:f -apply"];
+    j:.qt.qproc.hdbalter.journal root2;
+    .qt.qproc.hdbalter.run["-hdb ",root2," -undo ",j," -apply -test_interrupt_after 3"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root2];"undoing";"the undo's journal is open"];
+    u:.qt.qproc.hdbalter.run["-hdb ",root2," -undo ",j," -apply"];
+    .qunit.assertTrue[(0=u 1) and .qt.qproc.hdbalter.says[u;"final check clean"];"the undo's rerun finishes"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root2];"undone";"and closes it"]};
+
+/ dbmaint renames a column by hard-linking the old file to the new name and only then rewriting .d: killed between the two, the new
+/ name sits beside the old in a partition whose .d still lists the old. The undo removes the link, and so does the resume; a file under
+/ the new name that is NOT the old column's own (another inode) is left alone.
+.qt.qproc.hdbalter.test_a_rename_killed_between_dbmaints_link_and_its_dot_d_write_is_undone_and_resumed:{[t]
+    {[resume]
+        root:.qt.qproc.hdbalter.build[];
+        .qunit.assertEquals[(.qt.qproc.hdbalter.on[root;"-rename amt=amount -apply -test_interrupt_after 1"]) 1;3;"stopped after one partition"];
+        link:root,"/2026.01.04/pb/amount";
+        system "ln ",root,"/2026.01.04/pb/amt ",link;
+        $[resume;
+            [r:.qt.qproc.hdbalter.on[root;"-rename amt=amount -apply"];
+             .qunit.assertEquals[r 1;0;"the resume clears the link and finishes"]];
+            [r:.qt.qproc.hdbalter.undo root;
+             .qunit.assertEquals[r 1;0;"the undo succeeds"];
+             .qunit.assertEquals[key hsym `$link;();"and no file under the new name is left"];
+             r:.qt.qproc.hdbalter.on[root;"-rename amt=amount -apply"];
+             .qunit.assertEquals[r 1;0;"so the rename can be run again"]]];
+        .qunit.assertEquals[.qt.qproc.hdbalter.dcols[root;2026.01.04;`pb];`time`sym`amount`n;"every partition ends renamed"]} each 01b;
+    root:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root;"-rename amt=amount -apply -test_interrupt_after 1"];
+    (hsym `$root,"/2026.01.04/pb/amount") set 9 9f;
+    r:.qt.qproc.hdbalter.undo root;
+    .qunit.assertEquals[(r 1;not ()~key hsym `$root,"/2026.01.04/pb/amount");(0;1b);"a file that is not the old column's own is not ours to delete"]};
+
+/ An unfinished offline compression of the table refuses an alter of it - its recovery would put the old columns back over the change.
+.qt.qproc.hdbalter.test_an_alter_is_refused_while_an_offline_compression_is_unfinished:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    j:.qt.qproc.hdbalter.scratch[],"/journal/pb.json"; system "mkdir -p ","/" sv -1_"/" vs j; (hsym `$j) 0: enlist "{\"state\":\"installing\"}";
+    mk:root,".staging/compress/2026.01.04.pb"; system "mkdir -p ","/" sv -1_"/" vs mk; (hsym `$mk) 0: enlist j;
+    before:.qt.qproc.hdbalter.snapshot[root];
+    o:.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply"];
+    .qunit.assertTrue[(1=o 1) and .qt.qproc.hdbalter.says[o;"offline compression of pb is unfinished in 2026.01.04"];"refused, naming the date"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"and nothing is written"]};
+
+/ A column cut short while the run was stopped: the rerun refuses before it writes, and the journal is not closed.
+.qt.qproc.hdbalter.test_a_column_cut_short_while_the_run_was_stopped_is_refused_and_the_journal_stays_open:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root;"-addcol qty:f -apply -test_interrupt_after 1"];
+    f:hsym `$root,"/2026.01.05/pb/n"; f set 1#get f;
+    a:.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply"];
+    .qunit.assertTrue[(1=a 1) and .qt.qproc.hdbalter.says[a;"differ in length in 2026.01.05"];"the resume names the ragged date before it writes"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"started";"and the journal is not called completed"]};
+
+/ An ordinary backfill adds rows to a journalled date while the journal is open or after it closed: the undo and the resume still run, and
+/ the final check holds only that every column of a partition is as long as the first.
+.qt.qproc.hdbalter.test_a_backfill_that_added_rows_does_not_break_the_undo_or_the_resume:{[t]
+    grow:{[root] d:hsym `$root,"/2026.01.04/pb/"; {[d;c] f:` sv d,c; .[f;();,;enlist last get f]}[d] each get ` sv d,`.d};
+    root:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root;"-addcol qty:f -apply"];
+    grow root;
+    u:.qt.qproc.hdbalter.undo root;
+    .qunit.assertTrue[(0=u 1) and .qt.qproc.hdbalter.says[u;"final check clean"];"the undo is clean after a backfill grew a date"];
+    root2:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root2;"-addcol qty:f -apply -test_interrupt_after 1"];
+    grow root2;
+    a:.qt.qproc.hdbalter.on[root2;"-addcol qty:f -apply"];
+    .qunit.assertTrue[(0=a 1) and .qt.qproc.hdbalter.says[a;"final check clean"];"and so is the resume"]};
+
+/ A date whose columns already differ in length - a torn append nobody repaired - is refused before the first write, naming it: the run
+/ would otherwise change every date and end `failed` on the final check.
+.qt.qproc.hdbalter.test_an_alter_over_a_ragged_date_is_refused_before_any_write:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    f:hsym `$root,"/2026.01.04/pb/n"; f set 1#get f;
+    before:.qt.qproc.hdbalter.snapshot[root];
+    o:.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply"];
+    .qunit.assertTrue[(1=o 1) and .qt.qproc.hdbalter.says[o;"differ in length in 2026.01.04"];"refused, naming the date"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"and nothing was written"]};
+
 / --- plan, resume and undo agree with the write (#3190) ------------------------------
 
 / Undo the newest journal of `root`, applied: (output lines; exit code).

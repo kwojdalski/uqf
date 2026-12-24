@@ -788,11 +788,11 @@
     iv:.qetl.coverage.valid_at[cfg`dataset;cfg`partition;v;.z.p]; / the claims, not composed intervals: those restaged a merged neighbor
     hit:select from iv where range_from<w`range_to, (w`range_from)<range_to;
     / each remainder is a claim of the fixture's own, over rows it did not
-    / publish in this call, so 0 rows - the interval is what is claimed
+    / publish in this call, so no count (0N: unknown, not none) - the interval is what is claimed
     k:count hit;
     froms:(hit`range_from),k#w`range_to;
     tos:(k#w`range_from),hit`range_to;
-    {[cfg;v;a;b] if[a<b; .qetl.coverage.stage_completion[cfg`dataset;cfg`partition;v;a;b;0]]}[cfg;v]'[froms;tos];
+    {[cfg;v;a;b] if[a<b; .qetl.coverage.stage_completion[cfg`dataset;cfg`partition;v;a;b;0N]]}[cfg;v]'[froms;tos];
     n:.qetl.coverage.supersede[cfg`dataset;cfg`partition;v;w`range_from;w`range_to];
     .qetl.log.ch.info[`storage;"live rows replace a fixture run's window";(enlist[`worker]!enlist worker),`range_from`range_to`claims!(w`range_from;w`range_to;n)];
     rows}
