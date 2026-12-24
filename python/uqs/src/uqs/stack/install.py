@@ -51,7 +51,7 @@ _SOURCE_CALL = re.compile(r"\.qetl\.source\.define\[")
 #: Files a sidecar may carry that are not jobs: its tests. Recognised and
 #: reported, never installed - a q test runs only once its namespace is listed
 #: in tests/run_tests.q, which is a decision, not a copy.
-_TEST_FILE = re.compile(r"^test_.*\.q$")
+TEST_FILE = re.compile(r"^test_.*\.q$")
 
 
 class Kind(StrEnum):
@@ -174,7 +174,7 @@ def plan(
     taken: dict[str, Path] = {}  # job name -> the sidecar file declaring it
     items: list[Item] = []
     for path in sorted(sidecar.rglob("*.q")):
-        if _TEST_FILE.match(path.name):
+        if TEST_FILE.match(path.name):
             items.append(Item(path, None, (), None, Status.SKIPPED, "a q test: see the next steps"))
             continue
         kinds, names = _classify_file(path)

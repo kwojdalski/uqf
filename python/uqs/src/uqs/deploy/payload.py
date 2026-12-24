@@ -132,35 +132,35 @@ def revision(root: Path, runner: Runner = subprocess.run) -> tuple[str, bool]:
 
 
 def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
-    """Whether a file under *folder* has changed. `revision` asks only over
-    ALLOWLIST, which holds neither sidecars/ nor an outside bundle folder,
-    though a release carries both. A bundle's folder is packaged whole - every
-    `*.q` under it is installed (stack/install.plan), and so is each top-level non-test `*.py`
+    """Whether a file under *folder* has changed. `revision` asks only over ALLOWLIST, which
+    holds neither sidecars/ nor an outside bundle folder, though a release carries both. A
+    bundle's folder is packaged whole - every `*.q` under it is installed (stack/install.plan),
+    and so is each top-level non-test `*.py`
     connector (stack/bundle_connectors.py): an untracked one counts, a swap file does not (D09)."""
-    from uqs.stack.bundle_connectors import sources
+    from uqs.stack import bundle_connectors, install
 
-    connectors = {p.name for p in sources(folder)}
+    connectors = {p.name for p in bundle_connectors.sources(folder)}
 
     def git(*args: str) -> subprocess.CompletedProcess:
-        argv = ["git", "-C", str(folder), *args]
-        return runner(argv, capture_output=True, text=True, check=False)
+        return runner(["git", "-C", str(folder), *args], capture_output=True, text=True)
 
     prefix, status = git("rev-parse", "--show-prefix"), git("status", "--porcelain", "-uall", ".")
     ignored = git("ls-files", "--others", "--ignored", "--exclude-standard", ".")
     if prefix.returncode or status.returncode or ignored.returncode:
-        return False  # not a git checkout: nothing to say about its edits
+        return False  # not a git checkout
     here = prefix.stdout.strip()  # git names paths from the repository's root
 
-    def inside(path: str) -> str:  # the bundle ships wherever it sits; git quotes a space (W12)
+    def inside(path: str) -> str:  # git quotes a space (W12)
         return path.strip('"').removeprefix(here)
 
-    def installed(rel: str) -> bool:
-        return not is_excluded(rel) and (rel.endswith(".q") or rel in connectors)
+    def counts(untracked: bool, rel: str) -> bool:
+        if rel.endswith(".q"):  # the installer's own rule: every `*.q` but a test, wherever
+            return not install.TEST_FILE.match(rel.rpartition("/")[2])
+        return rel in connectors if untracked else not is_excluded(rel)
 
-    lines = status.stdout.splitlines()  # a rename counts under both names
-    seen = [(ln[:2] == "??", p) for ln in lines for p in ln[3:].split(" -> ")]
+    seen = [(ln[:2] == "??", p) for ln in status.stdout.splitlines() for p in ln[3:].split(" -> ")]
     seen += [(True, n) for n in ignored.stdout.splitlines()]  # untracked or ignored: if installed
-    return any(installed(inside(p)) if only else not is_excluded(inside(p)) for only, p in seen)
+    return any(counts(only, inside(p)) for only, p in seen)
 
 
 #: The package directories the wheels are built from: uv_build packs every file under them,

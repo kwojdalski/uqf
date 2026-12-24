@@ -857,3 +857,29 @@ def test_a_bundle_under_a_folder_the_release_leaves_out_or_an_ignored_file_makes
         (folder / "feed_scratch.py").write_text("x = 1\n")
         assert payload.dirty_under(folder) is True, "an ignored connector is installed"
         (folder / "feed_scratch.py").unlink()
+
+
+def test_dirty_under_follows_the_installers_rule_for_a_bundles_own_subfolders(tmp_path):
+    """Every `*.q` under the bundle but a test file is installed, whatever folder it is in."""
+    import subprocess
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "x@example.com")
+    git("config", "user.name", "x")
+    folder = tmp_path / "sidecars/pb"
+    for sub in ("lib", "output", "dist", "tests", "jobs"):
+        (folder / sub).mkdir(parents=True)
+        (folder / sub / "job.q").write_text("a:1\n")
+        (folder / sub / "test_job.q").write_text("t:1\n")
+    git("add", ".")
+    git("commit", "-qm", "c")
+    assert payload.dirty_under(folder) is False
+    for sub in ("lib", "output", "dist", "tests", "jobs"):
+        (folder / sub / "test_job.q").write_text("t:2\n")
+        assert payload.dirty_under(folder) is False, f"{sub}: a q test is not installed"
+        (folder / sub / "job.q").write_text("a:2\n")
+        assert payload.dirty_under(folder) is True, f"{sub}/job.q is installed"
+        (folder / sub / "job.q").write_text("a:1\n")
