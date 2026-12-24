@@ -81,6 +81,7 @@
 / Private: rename a staged table into its partition, retiring the old one.
 / @private
 .qetl.io.swap:{[root;d;t]
+    .qetl.io.refuse_compressing[root;d;t];
     live:.qetl.io.part_path[root;d;t];
     old:.qetl.io.staged[root;`old;d;t];
     / A retired copy whose live table is missing is the only copy of the
@@ -146,6 +147,7 @@
 / Private: take one date's table out of the HDB: renamed into `old`, then deleted.
 / @private
 .qetl.io.drop_table:{[root;d;t]
+    .qetl.io.refuse_compressing[root;d;t];
     old:.qetl.io.staged[root;`old;d;t];
     .qetl.io.sh["rm -rf";old];
     .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),"/old/",string d];
@@ -237,27 +239,23 @@
 / .
 / Two things make a missing column something else, and the partition is then NOT moved: an
 / offline compression killed between its backup and its install leaves the column in its backup
-/ (compress_pending: a marker beside the staging area names the journal entry, which a person
-/ deletes after putting the files back), and a partition the coverage ledger calls covered held
-/ its rows once. Moving either away loses a finished partition; the write is refused instead,
-/ logging the commands that put it right. Neither holds when every column present has no rows.
+/ (refuse_compressing: refused first, whatever the columns look like), and a partition the
+/ coverage ledger calls covered held its rows once (day_claims: the plant's day, not UTC midnight).
+/ Moving either away loses a finished partition; the write is refused instead. The ledger's
+/ refusal does not hold when every column present has no rows.
 / @return 1b when it set a table aside
 / @throws error when the partition holds an unfinished compression or is covered
 / @private
 .qetl.io.quarantine_incomplete:{[root;d;t]
     base:.qetl.io.part_path[root;d;t];
+    .qetl.io.refuse_compressing[root;d;t];
     if[()~key hsym `$base,"/.d"; :0b];
     c:get hsym `$base,"/.d";
     have:c where {[base;c] not ()~key hsym `$base,"/",string c}[base] each c;
     if[count[have]=count c; :0b];
-    j:.qetl.io.compress_pending[root;d;t];
     / nothing to lose: every column present has no rows, or none is there (a table holding only its .d)
     empty:(0=count have) or all 0={[base;c] count get hsym `$base,"/",string c}[base] each have;
-    / a signalled message is cut at 255 characters, and the commands name long paths: they go to the log, whole
-    if[(count j) and (0=count have) or not empty;
-        .qetl.log.ch.err[`storage;.qetl.io.compress_recovery[root;d;t;j];`table`date!(t;d)];
-        '"refused: ",base," has an unfinished offline compression - its original columns are in a backup; the commands that put them back and rerun it (mv, rm, uqs data compress) are in the ERROR log line just before this"];
-    if[(.qetl.io.covered_range[t;`timestamp$d;(`timestamp$d+1)-1]) and not empty;
+    if[(0<count .qetl.io.day_claims[t;d]) and not empty;
         '"refused: ",base," lacks a column file but the coverage ledger calls ",string[d]," covered for ",string[t],"; it is not moved away - restore the column from a backup"];
     q:(.qetl.io.staging[root]),"/quarantine/",string[d],"/",string t;
     .qetl.io.sh["rm -rf";q];
@@ -275,6 +273,19 @@
     j:first read0 hsym `$m;
     $[()~key hsym `$j; [.qetl.io.sh["rm -f";m]; ""]; j]}
 
+/ Private: refuse any write, swap, retire or repair of a table's date while an offline compression of it is unfinished. Its
+/ recovery puts the ORIGINAL columns back over the partition, so rows written meanwhile would be replaced by the old ones.
+/ Whatever the partition looks like, nothing may change it until a person has followed the recovery. The commands go to the
+/ log, whole: a signalled message is cut at 255 characters, and they name long paths.
+/ @throws error when the marker names a journal entry that still exists
+/ @private
+.qetl.io.refuse_compressing:{[root;d;t]
+    j:.qetl.io.compress_pending[root;d;t];
+    if[count j;
+        .qetl.log.ch.err[`storage;.qetl.io.compress_recovery[root;d;t;j];`table`date!(t;d)];
+        '"refused: ",.qetl.io.part_path[root;d;t]," has an unfinished offline compression - its original columns are in a backup; the commands that put them back and rerun it (mv, rm, uqs data compress) are in the ERROR log line just before this"];
+    }
+
 / Private: the refusal for an unfinished compression: the exact commands that put the originals back and rerun it.
 / The journal entry sits in <scratch>/journal, the backup in <scratch>/backup/<date>/<table>, and the scratch directory
 / in the --tmp-dir the compression was given.
@@ -291,19 +302,47 @@
         "\n  rm -f ",sw[j],
         "\n  uqs data compress --offline --apply --quiesced"," --hdb ",sw[1_string root]," --table ",string[t]," --date ",string[d]," --tmp-dir ",sw["/" sv -1_"/" vs scratch],"\n"}
 
-/ Private: does the persisted coverage ledger hold a current claim, under any partition and source
-/ version, that overlaps [lo;hi] for dataset `t`? Dataset and table share a name. 0b where the
-/ coverage module is not loaded (a loader of the HDB writer alone) or has no ledger file.
+/ Private: the persisted ledger, 0b where there is none to read (no coverage module, or a process with no status directory).
 / @private
-.qetl.io.covered_range:{[t;lo;hi] .qetl.io.covered_range_of[t;lo;hi;`all]}
+.qetl.io.read_ledger:{[]
+    if[not `read_disk in key `.qetl.coverage; :0b];
+    @[.qetl.coverage.read_disk;::;{[e] $[e like "status_dir:*"; 0b; 'e]}]}
 
-/ Private: covered_range counting only the claims LIKE the rows in question: a claim of the unpartitioned sentinel, or one whose
+/ Private: the current claims of dataset `t` whose rows may lie in the plant day `d`, with their rows_published and whether
+/ each is a REMAINDER (what a withdrawal or retention left of a cut claim: rows_published 0 though it holds rows).
+/ A claim that recorded the dates it wrote (touched) counts when it names `d`; one that recorded none, when its window
+/ meets the day, cut where the stack's roll calendar cuts it (plant_day_start) - never at UTC midnight, which is only the
+/ roll of a stack rolling there. The partition `d` of a stack rolling at 17:00 UTC holds the previous evening.
+/ @private
+.qetl.io.day_claims:{[t;d]
+    none:([] rows_published:0#0j; remainder:0#0b);
+    led:.qetl.io.read_ledger[];
+    if[0b~led; :none];
+    gone:select recorded_at, run_id from led where dataset=t, not superseded_at=.qetl.coverage.still_current;
+    c:select from led where dataset=t, superseded_at=.qetl.coverage.still_current;
+    if[0=count c; :none];
+    s:.qetl.io.plant_day_start d; e:.qetl.io.plant_day_start d+1;
+    ds:{`date$x} each c`touched;
+    told:0<count each ds;
+    mine:(told and (d in) each ds) or (not told) and (c[`range_from]<e) and c[`range_to]>s;
+    c:update remainder:(0=rows_published) and (`recorded_at`run_id#c) in gone from c;
+    select rows_published, remainder from c where mine}
+
+/ Private: do the claims over plant day `d` provably fit in the first `m` rows of the partition? None may be a remainder (its rows
+/ are not counted) and their rows_published must not exceed `m`. Then every row the ledger vouches for is among those
+/ m, and the rows past them are no claim's: the torn tail of a killed append.
+/ @private
+.qetl.io.claims_fit_below:{[t;d;m]
+    c:.qetl.io.day_claims[t;d];
+    (not any c`remainder) and m>=sum c`rows_published}
+
+/ Private: does the persisted ledger hold a current claim of dataset `t` (dataset and table share a name) that overlaps [lo;hi]?
+/ Counting only the claims LIKE the rows in question: a claim of the unpartitioned sentinel, or one whose
 / partition is among `parts`. Another partition's claim over the same hours covers other rows. `all counts every claim. A process
 / with no status directory has no ledger to read.
 / @private
 .qetl.io.covered_range_of:{[t;lo;hi;parts]
-    if[not `read_disk in key `.qetl.coverage; :0b];
-    led:@[.qetl.coverage.read_disk;::;{[e] $[e like "status_dir:*"; 0b; 'e]}];
+    led:.qetl.io.read_ledger[];
     if[0b~led; :0b];
     led:select from led where dataset=t, superseded_at=.qetl.coverage.still_current, range_from<=hi, range_to>lo;
     $[`all~parts; 0<count led; 0<count select from led where (null partition) or partition in parts]}
@@ -326,11 +365,11 @@
 / Private: the partition an append is about to extend has columns of one length, under the table's claim the
 / writer holds: a dead sibling's append (killed between two columns) is trimmed here, not appended onto (recover
 / repaired it only for the run that crashed). Run before the type check: PeachQ cannot read the meta of a
-/ ragged partition. A stale compression marker is dropped on the way.
+/ ragged partition. An unfinished compression refuses it (refuse_compressing); a stale marker is dropped on the way.
 / @private
 .qetl.io.align_part:{[root;d;t]
+    .qetl.io.refuse_compressing[root;d;t];
     if[()~key hsym `$.qetl.io.part_path[root;d;t],"/.d"; :0b];
-    .qetl.io.compress_pending[root;d;t];
     .qetl.io.trim_ragged[root;d;t]}
 
 / Private: the distinct symbols of rows `from` on of one column file, when it holds symbols - plain, or enumerated against a
@@ -346,9 +385,11 @@
 / on KDB-X, 1 ms on PeachQ), so the check reads no data. A killed append writes its columns in .d order, so the lengths
 / never rise along .d; one that does (a column shorter than a LATER one) is a truncated file, not a killed append. A row past
 / the shortest column lacks a column, so it was never published unless a column was truncated since; the ledger tells:
-/ the cut is REFUSED when the lengths rise along .d and the table has any claim over the day, or when a claim LIKE the tail
-/ rows - the unpartitioned sentinel, or a partition among the symbols of ANY symbol column of the tail (a table may be
-/ partitioned by feed or venue, not sym) - covers their `time` range. No `time` among the long columns means no row has one,
+/ the cut is REFUSED when the lengths rise along .d and the table has any claim over the plant's day, or when a claim LIKE the
+/ tail rows - the unpartitioned sentinel, or a partition among the symbols of ANY symbol column of the tail (a table may be
+/ partitioned by feed or venue, not sym) - covers their `time` range and the claims over the day do not provably fit in
+/ the rows kept (claims_fit_below: their rows_published sum to no more than the shortest column holds, and none is a
+/ remainder). No `time` among the long columns means no row has one,
 / and nothing to compare. What is cut - only the cut rows of the long columns - is kept in
 / <staging>/quarantine/<date>/<table>.torn (a partial copy is deleted if the saving fails), and logged with the short columns
 / and the counts.
@@ -368,8 +409,10 @@
     tt:$[`time in longc; m _ get hsym `$base,"/time"; `timestamp$()];
     ps:distinct raze {[root;base;m;c] .qetl.io.tail_syms[root;hsym `$base,"/",string c;m]}[root;base;m] each longc;
     rises:not all (-1_n)>=1_n;
-    held:$[rises; .qetl.io.covered_range[t;`timestamp$d;(`timestamp$d+1)-1];
-        count tt; .qetl.io.covered_range_of[t;min tt;max tt;ps]; 0b];
+    / the tail is repaired when the claims over the day provably fit in the m rows kept (claims_fit_below): an empty
+    / window's claim, or one of an older release, over the same hours does not make a killed append's tail covered
+    held:$[rises; 0<count .qetl.io.day_claims[t;d];
+        count tt; .qetl.io.covered_range_of[t;min tt;max tt;ps] and not .qetl.io.claims_fit_below[t;d;m]; 0b];
     if[held;
         .qetl.log.ch.err[`storage;"columns of different lengths, and the ledger covers the rows past the shortest",$[rises;" (a column is shorter than a later one: a truncated file, not a killed append)";""],": nothing was cut. To repair it, either restore the short columns (",(", " sv string c where n=m),") from a backup, or - if the extra rows of ",(", " sv string longc)," are garbage - cut each of those to ",string[m]," rows (in q: f set ",string[m],"#get f) under the table's claim, then rerun\n";
             `table`date`rows!(t;d;c!n)];
