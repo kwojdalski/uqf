@@ -72,6 +72,28 @@ def test_a_backfill_lands_in_a_new_bundle(tmp_path, monkeypatch, tree_files):
     bundles.read_bundle(folder)
 
 
+def test_a_bundle_scaffold_writes_under_the_tree_lock(tmp_path, monkeypatch, tree_files):
+    """#3672: two `job new --bundle` at once lost one's tables.q / catalog.q entry."""
+    from contextlib import contextmanager
+
+    held: list[str] = []
+
+    @contextmanager
+    def lock(_root):
+        held.append("taken")
+        yield
+        held.append("released")
+
+    real = create_bundle.write.apply_plan
+    monkeypatch.setattr(create_bundle, "tree_lock", lock)
+    monkeypatch.setattr(
+        create_bundle.write, "apply_plan", lambda *a, **kw: held.append("write") or real(*a, **kw)
+    )
+    _out, refused = _job_new([*TRADES, "--bundle", str(tmp_path / "mockups")], monkeypatch)
+    assert refused == []
+    assert held == ["taken", "write", "released"]
+
+
 def test_a_second_job_sees_the_first(tmp_path, monkeypatch, tree_files):
     """A reaction on the bundle's own dataset: no worker in the TREE fills
     mock_trades, so planning against the tree alone would refuse it."""

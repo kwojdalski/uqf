@@ -66,8 +66,6 @@ def execute(
     env = {**os.environ, RUNTIME_ENV: r.runtime, ENV: r.name}
     started = datetime.now(UTC)
     code = child.run([sys.executable, "-m", "uqs", *args], cwd=cwd, env=env).returncode
-    if code < 0:  # killed by a signal: the shell's 128+N, not sys.exit's -N & 0xFF
-        code = 128 - code
     try:
         store.record(
             r.name,

@@ -174,11 +174,16 @@ def names(root: Path | None = None) -> list[str]:
 
 def drop(name: str, root: Path | None = None) -> None:
     """Take `name`'s table out of the file, whatever else in it is wrong; every other
-    line stays, the comment above the next entry's header included."""
+    line stays, the comment above the next entry's header included. Its outcomes go
+    too: an entry added again under the name must not inherit them and show overdue
+    before its first due time (#3672). Its log stays, as history."""
     from uqs import toml_blocks
 
     file = path(root)
     state.write_atomic(file, toml_blocks.remove(_text(file), (name,)))
+    outcomes = outcomes_path(name, root)
+    for old in (outcomes, outcomes.with_name(outcomes.name + ".1")):
+        old.unlink(missing_ok=True)
 
 
 @contextmanager
