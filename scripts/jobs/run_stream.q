@@ -51,7 +51,8 @@
 / in this process starts each job's upstream, which the load plan does not
 / reach, so it loads the whole tree - as the bare plant always has.
 if[all `job`tp in key .Q.opt .z.x;
-    .qetl.load.only:{x where not null x} `$"," vs "," sv raze each (.Q.opt .z.x)`job`feed];
+    / raze, not raze each: a flag not given is () on PeachQ, which "," sv refused with a bare 'type
+    .qetl.load.only:{x where not null x} `$"," vs "," sv raze (.Q.opt .z.x)`job`feed];
 \l src/etl/init.q
 
 \d .
