@@ -131,6 +131,8 @@
     c:.qetl.job.stream.def[job]`carry;
     if[not `seen in key c; :()];
     s:get ` sv (.qetl.job.stream.def[job]`ns),c`seen;
+    / a batch of another table (a carry with no `inputs` also records its job's own replayed output) has none of the ledger's key columns
+    if[not all (keys s) in cols x; :()];
     ids:(keys s)#0!x;
     r:ids,'s ids;
     $[count r:select from r where not null time; (keys s) xkey r; ()]}
@@ -199,8 +201,10 @@
     / job left it: the verdicts a repeat got must not depend on how far the ledger has been pruned since (#3680)
     led:$[`seen in key c; ` sv (.qetl.job.stream.def[job]`ns),c`seen; `];
     final:$[null led; (); get led];
-    {[h;hwm;led;final;b] rs:b 1; if[(not null hwm) and `time in cols rs; rs:select from rs where time>hwm]; if[count rs; if[not null led; led set $[count b 2; b 2; 0#final]]; h[b 0;rs]]}[h;hwm;led;final] each r 2;
+    / the ledger goes back as the live job left it even when a re-applied batch throws
+    e:@[{[h;hwm;led;final;bs] {[h;hwm;led;final;b] rs:b 1; if[(not null hwm) and `time in cols rs; rs:select from rs where time>hwm]; if[count rs; if[not null led; led set $[count b 2; b 2; 0#final]]; h[b 0;rs]]}[h;hwm;led;final] each bs; ::}[h;hwm;led;final];r 2;{x}];
     if[not null led; led set final];
+    if[10h=type e; 'e];
     }
 
 / Publish a job's carried state onto its snapshot table - what end_of_day

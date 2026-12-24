@@ -13,7 +13,7 @@
 / the plant's copies of its schema; send the notice to each subscriber that said it takes one; record the change. A subscriber
 / that did not say so is a PLAIN one, and is sent the old shape for as long as it lives (strip_pub, in the apply file).
 / .
-/ WHAT A CHANGE REFUSES: a table with row numbers or declared conditions (their columns are always LAST, so nothing can be appended), a keyed table, a table a capable subscriber holds keyed by a column that is not among the table's first (keyed_refusal), a table that is not published, the Kafka envelope (a change would stall every topic),
+/ WHAT A CHANGE REFUSES: a table with row numbers or declared conditions (their columns are always LAST, so nothing can be appended), a keyed table, a table that is not published, the Kafka envelope (a change would stall every topic),
 / a subscriber that filters the table, a column that is already there with another type, columns not in the order plant_tables.q
 / declares them (when the caller says what it declares), and a caller that is not the control path.
 
@@ -30,19 +30,10 @@
 / @private
 .qtorq.schema.announce:{[proc]
     if[not .qtorq.schema.on; :(::)];
-    @[{neg[x](`.qtorq.schema.register;@[value;`.proc.procname;`unknown])};proc`w;{[e] ::}];
-    / the tables this process holds keyed, so the plant can refuse before it changes anything (keyed_refusal): sent right behind the registration, in order
-    @[{neg[x](`.qtorq.schema.register_keyed;.qtorq.replay.keyed_tables[])};proc`w;{[e] ::}]; ::}
+    @[{neg[x](`.qtorq.schema.register;@[value;`.proc.procname;`unknown])};proc`w;{[e] ::}]; ::}
 
 / Plant side: the calling handle takes schema notices, and is called `nm`.
 .qtorq.schema.register:{[nm] .qtorq.schema.caps:distinct .qtorq.schema.caps,.z.w; .qtorq.schema.names[.z.w]:$[-11h=type nm;nm;`unknown]; ::}
-
-/ The tables each capable handle holds keyed, and their key columns (handle -> table -> keys): what a subscriber said when it subscribed. A table it keys
-/ AFTER that is not known here; its own upsert fails loudly, as it always did.
-.qtorq.schema.keyed:(`int$())!()
-
-/ Plant side: the calling handle holds these tables keyed, by these columns (.qtorq.replay.keyed_tables).
-.qtorq.schema.register_keyed:{[kd] .qtorq.schema.keyed[.z.w]:kd; ::}
 
 / A subscribe that announces itself FIRST, so a process that subscribes through TorQ's .sub.subscribe (rdb, wdb, the chained plant) is
 / registered on the handle before its subscription: TorQ's subscribe registers at the plant, replays the log (it can take minutes), and only
@@ -119,7 +110,6 @@ if[.qtorq.schema.on and `closesub in key `.stpps;
     .stpps.closesub:{[f;h]
         .qtorq.schema.caps:.qtorq.schema.caps except h;
         .qtorq.schema.names:.qtorq.schema.names _ h;
-        .qtorq.schema.keyed:.qtorq.schema.keyed _ h;
         .qtorq.schema.narrow:select from .qtorq.schema.narrow where not handle=h;
         n:.qtorq.schema.notices;
         st:n`state; st[where ((n`handle)=h) and st=`sent]:`closed;
@@ -152,23 +142,6 @@ if[.qtorq.schema.on and `closesub in key `.stpps;
 / @private
 .qtorq.schema.hook:{[pt;x] ::}
 
-/ Why a capable subscriber of a table cannot take a column added to it: it holds the table KEYED by a column that is not among the table's first, in
-/ the plant's order. A keyed table lists its keys first, so its columns no longer line up with the rows and the logged messages the plant sends (a
-/ replay pads a short message by position), the table never widens and its upsert fails. The plant cannot see a subscriber's tables: it knows only
-/ what a subscriber said when it subscribed (register_keyed), so this is the earliest the plant can refuse. Keys that ARE the table's first columns, in
-/ order, widen as value columns (a snapshot).
-/ @param t the table
-/ @param live the plant's columns of t, in its order
-/ @return the refusal as text naming the table, the subscriber and the key column, or ""
-/ @private
-.qtorq.schema.keyed_refusal:{[t;live]
-    hs:((distinct $[t in key .stpps.subrequestall; .stpps.subrequestall t; `int$()]) inter .qtorq.schema.caps) inter key .qtorq.schema.keyed;
-    ks:{[t;h] kd:.qtorq.schema.keyed h; $[t in key kd; kd t; `symbol$()]}[t] each hs;
-    bad:where {[live;k] (0<count k) and not k~(count k)#live}[live] each ks;
-    if[0=count bad; :""];
-    k:ks first bad; col:first k where not k=(count k)#live;
-    "qtorq.schema: ",string[.qtorq.schema.who hs first bad]," holds ",string[t]," keyed by ",(", " sv string k),", and ",string[col]," is not among its first columns in the plant's order (",(", " sv string (count k)#live),"): a keyed table lists its keys first, so it cannot be widened live - restart the stack instead"}
-
 / Why a change would be refused, or "" when it would go through: everything the plant can know, read-only. `uqs table apply`
 / asks this for its preview, and add_column asks it again before it changes anything.
 / @param t the table
@@ -192,8 +165,6 @@ if[.qtorq.schema.on and `closesub in key `.stpps;
     if[99h=type value t; :"qtorq.schema: ",string[t]," is keyed (a key column cannot be added live, and TorQ's tickerplant does not hold a keyed table at all) - restart the stack instead"];
     if[count select from .stpps.subrequestfiltered where tbl=t; :"qtorq.schema: ",string[t]," has a subscriber that filters it - restart the stack instead"];
     live:cols value t;
-    kr:.qtorq.schema.keyed_refusal[t;live];
-    if[count kr; :kr];
     clash:.[{[t;nm;ty] .qtorq.replay.widen[0#value t;nm;ty]; ""};(t;nm;ty);{x}];
     if[count clash; :clash];
     if[count declared;

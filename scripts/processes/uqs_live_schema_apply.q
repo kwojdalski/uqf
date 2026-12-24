@@ -183,8 +183,6 @@
 .qtorq.schema.apply:{[t;nm;ty]
     .qtorq.schema.gate[];
     .qtorq.replay.widen[0#value t;nm;ty];     / a column already there with another type throws here, before anything moves
-    / a capable subscriber holding the table keyed by a column that is not first cannot take it (the chained plant's notice reaches here too, and fails the notice)
-    if[count kr:.qtorq.schema.keyed_refusal[t;cols value t]; 'kr];
     cur:exec c!t from meta t;
     fresh:where not nm in key cur;
     if[not count fresh; :([] handle:`int$(); who:`symbol$(); capable:`boolean$(); outcome:())];

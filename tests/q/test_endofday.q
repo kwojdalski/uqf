@@ -523,7 +523,7 @@
 
 / #3680: a redelivery the live job dropped is dropped again on a restore, though the ledger of applied fills was pruned
 / (by the newest fill's time) between the redelivery and the snapshot that arrives behind it.
-.qt.qetl.job.stream.endofday.restored_book:{[job;seen]
+.qt.qetl.job.stream.endofday.restored_book:{[]
     .qt.qetl.job.stream.endofday.record[`fx_positions];
     h:.qetl.job.stream.handler `fx_positions;
     f:.qt.qetl.job.stream.endofday.fill[`EURUSD;1;1e6;1.1;`london;`spot];
@@ -538,9 +538,22 @@
     (live;.qpipe.job.fx_positions.positions;.qpipe.job.fx_positions.applied)}
 
 .qt.qetl.job.stream.endofday.test_a_redelivery_dropped_live_is_dropped_on_a_restore_too:{[t]
-    r:.qt.qetl.job.stream.endofday.restored_book[`fx_positions;1b];
+    r:.qt.qetl.job.stream.endofday.restored_book[];
     .qunit.assertEquals[r 1;r 0;"the restored book is the live one: the redelivered fill is netted once"];
     .qunit.assertEquals[count r 2;1;"and the ledger is as the live job left it, pruned"]};
+
+/ #3680: a carry with no `inputs` also records the job's own replayed output (fx_limit_breach): a batch without the ledger's key columns is recorded
+/ with no entries, not refused, so the breach throttle is restored and nothing is quarantined.
+.qt.qetl.job.stream.endofday.test_a_replayed_breach_row_restores_the_throttle_and_is_not_quarantined:{[t]
+    b:(cols .qetl.plant.shape`fx_limit_breach) xcols enlist (first each flip .qetl.plant.shape`fx_limit_breach),`time`sym`book`product`metric`observed`cap`severity!(.qt.qetl.job.stream.endofday.t1;`EURUSD;`london;`spot;`base_qty;2f;1f;`warn);
+    .qetl.job.stream.reset `fx_positions;
+    `.qetl.job.stream.replaying set 1b;
+    r:.[(.qetl.job.stream.handler `fx_positions);(`fx_limit_breach;b);{"THREW ",x}];
+    `.qetl.job.stream.replaying set 0b;
+    n:count .qpipe.job.fx_positions.alerts;
+    .qetl.job.stream.reset `fx_positions;
+    .qunit.assertTrue[not 10h=type r;"the breach row is handled, not thrown"];
+    .qunit.assertEquals[n;1;"and the throttle holds the breach it published before the restart"]};
 
 .qt.qetl.job.stream.endofday.test_a_carry_seen_must_name_a_keyed_table_the_job_defines:{[t]
     d:`procname`subscribe_to`outputs`on_batch`replay`carry!(`eodcar1;enlist `executions;enlist `eodx_open;{[t;x]};1b;`state`table`seen!(`book;`eodx_open;`nowhere));
