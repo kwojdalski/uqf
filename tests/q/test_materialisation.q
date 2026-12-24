@@ -822,6 +822,17 @@
     .qunit.assertTrue[0<count ss[r;"migrate: update touched:(count i)#enlist `date$()"];"and says how to migrate it"];
     .qt.support.reset_coverage_ledger[]};
 
+/ What an overwrite leaves of a claim is a remainder: rows_published 0 because the parent's share is unknown, not because it held none.
+/ Its dates still hold the parent's rows, so a release must check them.
+.qt.qetl.coverage.test_release_dates_keep_the_remainders_an_overwrite_left:{[t]
+    .qt.support.reset_coverage_ledger[];
+    .qetl.coverage.stage_written[`rel_rem;`;`v1;2026.01.05D00:00;2026.01.10D00:00;500;2026.01.05+til 5];
+    .qetl.coverage.stage_overwriting[`rel_rem;`;`v2;2026.01.07D00:00;2026.01.08D00:00;100;enlist 2026.01.07];
+    k:([] dataset:1#`rel_rem; partition:1#`; source_version:1#`v1);
+    .qunit.assertEquals[(.qetl.coverage.release_dates[k;.z.p])`date;2026.01.05 2026.01.06 2026.01.08 2026.01.09;"the days either side of the overwritten one"];
+    .qetl.coverage.stage_completion[`rel_rem;`;`v1;2026.01.20D00:00;2026.01.21D00:00;0];
+    .qunit.assertEquals[(.qetl.coverage.release_dates[k;.z.p])`date;2026.01.05 2026.01.06 2026.01.08 2026.01.09;"and a real window of no rows is still skipped"]};
+
 .qt.qetl.coverage.test_release_dates_skip_a_claim_that_published_nothing:{[t]
     .qt.support.reset_coverage_ledger[];
     .qetl.coverage.stage_completion[`rel_b;`;`v1;2026.09.10D00:00;2026.09.11D00:00;0];
