@@ -493,7 +493,7 @@
     m[`write][`hragged;([] time:2026.01.02D12:00:00.000000000+1000000*til 5; sym:`$"s",/:string ids mod 5; id:ids; k:ids*3; px:ids%7)];
     `.qetl.io.append_end set old;
     .qunit.assertEquals[2#.qt.qetl.hdb_crash.seen;20 5;"the marker holds the rows the date had and the rows the append adds"];
-    .qunit.assertTrue[(6=count .qt.qetl.hdb_crash.seen) and .qt.qetl.hdb_crash.seen[2]<=.z.p;"and the time it began, the hours of its rows and its run"];
+    .qunit.assertTrue[(4=count .qt.qetl.hdb_crash.seen) and .qt.qetl.hdb_crash.seen[2]<=.z.p;"and the time it began and its run"];
     .qetl.io.append_end[root;2026.01.02;`hragged];
     .qunit.assertEquals[.qetl.io.append_intent[root;2026.01.02;`hragged];();"and append_end drops it"];
     m[`write][`hragged;([] time:2026.01.02D13:00:00.000000000+1000000*til 5; sym:`$"s",/:string ids mod 5; id:ids; k:ids*3; px:ids%7)];
@@ -592,38 +592,37 @@
     r:@[{.qt.qetl.hdb_crash.under_ledger[x;{[root;u] .qetl.io.align_part[root;2026.01.02;`hragged]}[y]]}[ledger];root;{x}];
     (r;count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hragged]),"/time")}
 
-/ a marker with no run and the whole of time as its rows' hours
-.qt.qetl.hdb_crash.mk6:{[ts] "20 3 ",ts," 0 9223372036854775807 00000000-0000-0000-0000-000000000000"}
+/ a marker with no run
+.qt.qetl.hdb_crash.runless:{[ts] "20 3 ",ts," 00000000-0000-0000-0000-000000000000"}
 
 .qt.qetl.hdb_crash.refused:{[x] (10h=type x) and x like "*the ledger covers*"}
 
 .qt.qetl.hdb_crash.test_a_marker_that_outlives_its_append_proves_nothing_once_a_claim_was_recorded_since:{[t]
     ts:string `long$.z.p-0D00:00:01;
     ok:.qt.qetl.hdb_crash.refused;
-    r:.qt.qetl.hdb_crash.marker_state[2026.01.02D00:00;enlist .qt.qetl.hdb_crash.mk6 ts];
+    r:.qt.qetl.hdb_crash.marker_state[2026.01.02D00:00;enlist .qt.qetl.hdb_crash.runless ts];
     .qunit.assertEquals[r;(1b;20);"a claim recorded before the marker: proven, cut"];
-    r:.qt.qetl.hdb_crash.marker_state[.z.p+0D00:10;enlist .qt.qetl.hdb_crash.mk6 ts];
+    r:.qt.qetl.hdb_crash.marker_state[.z.p+0D00:10;enlist .qt.qetl.hdb_crash.runless ts];
     .qunit.assertTrue[ok first r;"a claim recorded after it: refused"];
-    r:.qt.qetl.hdb_crash.marker_state[`timestamp$"j"$"J"$ts;enlist .qt.qetl.hdb_crash.mk6 ts];
+    r:.qt.qetl.hdb_crash.marker_state[`timestamp$"j"$"J"$ts;enlist .qt.qetl.hdb_crash.runless ts];
     .qunit.assertTrue[ok first r;"a claim recorded at the very instant: refused"];
-    r:.qt.qetl.hdb_crash.marker_state[2026.01.02D00:00;enlist .qt.qetl.hdb_crash.mk6 string `long$.z.p+1D];
+    r:.qt.qetl.hdb_crash.marker_state[2026.01.02D00:00;enlist .qt.qetl.hdb_crash.runless string `long$.z.p+1D];
     .qunit.assertTrue[ok first r;"a marker from the future (the clock stepped back): refused"];
     {[x] r:.qt.qetl.hdb_crash.marker_state[2026.01.02D00:00;x];
         .qunit.assertTrue[(.qt.qetl.hdb_crash.refused first r) and not (first r) like "*type*";"no marker: refused as with none, never a type error: ",-3!x]} each (enlist "";enlist "20";enlist "20 3";enlist "20 3 x";enlist "20 3 ";enlist "0N 3 1";enlist "-5 3 1";enlist "20 3 1 9";enlist "a b c";enlist "  ");
     r:.qt.qetl.hdb_crash.marker_state[2026.01.02D00:00;()];
     .qunit.assertTrue[ok first r;"an empty marker file likewise"]};
 
-/ A marker that names its run is voided only by the append's OWN claim: one of the same run recorded since, or one over the hours of the
-/ rows it appended (another version's overwrite, a withdrawal's rewrite). A sibling worker's claim on other hours, or an earlier claim of the
-/ same run, does not: the killed append is repaired, as without a sibling. A claim only counts at or after the marker's time.
+/ A marker that names its run is voided only by the append's OWN claim: one of the same run recorded since, current or superseded. A
+/ sibling worker's claim, on any hours, or an earlier claim of the same run, does not: the killed append is repaired, as without a sibling. A claim only counts at or after the marker's time.
 .qt.qetl.hdb_crash.run_state:{[claims;mruns]
     root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
     m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
     .qt.qetl.hdb_crash.ragged[root;`time]; .qt.qetl.hdb_crash.ragged[root;`sym];
     mf:.qetl.io.append_marker[root;2026.01.02;`hragged]; system "mkdir -p ","/" sv -1_"/" vs mf;
-    ts:`long$.z.p-0D00:01; (hsym `$mf) 0: enlist " " sv (string (20;3;ts;`long$2026.01.02D00:00;`long$2026.01.02D00:00:01)),enlist string mruns;
+    ts:`long$.z.p-0D00:01; (hsym `$mf) 0: enlist " " sv (string (20;3;ts)),enlist string mruns;
     n:count claims;
-    led:([] dataset:n#`hragged; partition:n#`; source_version:n#`v1; superseded_at:n#.qetl.coverage.still_current; range_from:claims[;2]; range_to:claims[;3]; rows_published:n#10; recorded_at:claims[;0]; run_id:claims[;1]; touched:n#enlist `date$());
+    led:([] dataset:n#`hragged; partition:n#`; source_version:n#`v1; superseded_at:{$[4<count x;x 4;.qetl.coverage.still_current]} each claims; range_from:claims[;2]; range_to:claims[;3]; rows_published:n#10; recorded_at:claims[;0]; run_id:claims[;1]; touched:n#enlist `date$());
     r:@[{.qt.qetl.hdb_crash.under_ledger[x;{[root;u] .qetl.io.align_part[root;2026.01.02;`hragged]}[y]]}[{[l;u] l}[led]];root;{x}];
     (r;count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hragged]),"/time")}
 
@@ -637,11 +636,24 @@
     r:.qt.qetl.hdb_crash.run_state[enlist (later;g;sib;sib2);g];
     .qunit.assertTrue[.qt.qetl.hdb_crash.refused first r;"a claim of the same run recorded since: the marker outlived its append, refused"];
     r:.qt.qetl.hdb_crash.run_state[enlist (later;h;2026.01.02D00:00;2026.01.02D00:00:30);g];
-    .qunit.assertTrue[.qt.qetl.hdb_crash.refused first r;"another run's claim over the rows' hours (an overwrite): refused"];
-    r:.qt.qetl.hdb_crash.run_state[enlist (early;h;2026.01.02D00:00;2026.01.02D00:00:30);g];
-    .qunit.assertEquals[r;(1b;20);"the same claim recorded before the marker: repaired"];
+    .qunit.assertEquals[r;(1b;20);"a sibling's claim over the very hours of the rows (it found none there): repaired, or every retry is refused for good"];
+    chain:((later;g;2026.01.02D00:00;2026.01.02D00:00:30;later+0D00:01);(later+0D00:01;h;2026.01.02D00:00;2026.01.02D00:00:30));
+    r:.qt.qetl.hdb_crash.run_state[chain;g];
+    .qunit.assertTrue[.qt.qetl.hdb_crash.refused first r;"the append's own claim, since superseded by another run's overwrite: refused"];
     r:.qt.qetl.hdb_crash.run_state[enlist (later;h;sib;sib2);0Ng];
     .qunit.assertTrue[.qt.qetl.hdb_crash.refused first r;"a marker with no run: any claim since voids it"]};
+
+/ The marker holds no timestamp of the rows, so a date before 2000 (negative in q) is repaired like any other.
+.qt.qetl.hdb_crash.test_an_append_to_a_date_before_2000_leaves_a_marker_that_reads_back:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    old_rows:update time:1999.01.05D10:00:00+1000000*i from .qt.qetl.hdb_crash.rows[];
+    m[`write][`hragged;old_rows];
+    `.qt.qetl.hdb_crash.seen set ();
+    old:.qetl.io.append_end;
+    `.qetl.io.append_end set {[root;d;t] `.qt.qetl.hdb_crash.seen set .qetl.io.append_intent[root;d;t]};
+    r:.[{x[`write][`hragged;y]; `ok};(m;update id:id+100 from old_rows);{x}];
+    `.qetl.io.append_end set old;
+    .qunit.assertEquals[(r;2#.qt.qetl.hdb_crash.seen);(`ok;20 20);"the rows held and the rows added"]};
 
 / finish does not sort a date a live process's failed append tore: it is cut first.
 .qt.qetl.hdb_crash.test_finish_cuts_a_torn_date_before_it_sorts:{[t]

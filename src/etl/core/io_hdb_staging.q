@@ -344,21 +344,19 @@
 / torn: every row past `pre` was written by that append, whose claim is staged only after the write returns, so none of them is
 / acknowledged (trim_ragged). Written and removed durably (the file, then its directory, where the platform syncs): a power loss
 / must neither lose the marker of a torn append nor bring back the marker of a finished one - and if one does come back, marker_proves
-/ refuses it when a claim over the date was recorded since.
+/ refuses it when the append's own claim was recorded since.
 / @private
 .qetl.io.append_marker:{[root;d;t] (.qetl.io.staging root),"/append/",string[d],".",string t}
 
-/ Private: record an append before it writes: the rows the date holds, the rows it adds (a table, or their count), the time it began,
-/ the run it belongs to and the time range of its rows: "pre n ts tmin tmax run". Without rows' `time` the range is all time.
+/ Private: record an append before it writes: the rows the date holds, the rows it adds, the time it began and the run it belongs
+/ to: "pre n ts run".
 / @private
-.qetl.io.append_begin:{[root;d;t;pre;rows]
+.qetl.io.append_begin:{[root;d;t;pre;n]
     m:.qetl.io.append_marker[root;d;t];
     .qetl.io.sh["mkdir -p";"/" sv -1_"/" vs m];
-    tab:98h=type rows; n:$[tab; count rows; rows];
-    tr:$[tab; $[`time in cols rows; `long$(min rows`time;max rows`time); 0 0Wj]; 0 0Wj];
     run:`current_run in key `.qetl.coverage;
     g:$[run; .qetl.coverage.current_run[]; 0Ng];
-    .qetl.job.bounded.state.durable_lines[m;enlist (" " sv string `long$(pre;n;.z.p),tr)," ",string g]; m}
+    .qetl.job.bounded.state.durable_lines[m;enlist (" " sv string `long$(pre;n;.z.p))," ",string g]; m}
 
 / Private: the append finished (or its partition was rewritten whole): drop its marker, durably.
 / @private
@@ -368,7 +366,7 @@
     .qetl.job.bounded.state.durable_remove m;
     if[.qetl.job.bounded.state.fsyncs; @[system;"sync ",.qetl.job.bounded.state.shell_word "/" sv -1_"/" vs m;{[e] ()}]];}
 
-/ Private: (pre;n;ts;tmin;tmax;run) of the append marker, () when there is none OR it is not a marker: an empty or garbled file, a null
+/ Private: (pre;n;ts;run) of the append marker, () when there is none OR it is not a marker: an empty or garbled file, a null
 / or negative number, the wrong number of fields. Such a file proves nothing and is read as absent, never thrown on.
 / @private
 .qetl.io.append_intent:{[root;d;t]
@@ -377,29 +375,26 @@
     ln:@[read0;hsym `$m;{[e] ()}];
     if[(0=count ln) or not 10h=type first ln; :()];
     w:" " vs first ln;
-    if[6<>count w; :()];
-    v:"J"$5#w; g:"G"$w 5;
-    $[(5=count v) and not any null v; $[all v>=0; v,enlist g; ()]; ()]}
+    if[4<>count w; :()];
+    v:"J"$3#w;
+    $[(any null v) or any v<0; (); v,enlist "G"$w 3]}
 
 / Private: does the append marker `ai` (from append_intent) prove that the rows past its `pre` are an unacknowledged append's? It was
 / written before now (a future time is garbage), and what would show the append finished - its OWN claim - is absent. The append's
-/ claim is recorded at or after the marker's time, by the run the marker names, over the hours of the rows it appended: so a claim over
-/ the date recorded at or after the marker voids it when it is of that run (a worker's later windows are, but they come after a
-/ finished append) or its window overlaps the appended rows' hours (another version's overwrite, a withdrawal's rewrite: the append's
-/ claim may be gone while its rows stay). A sibling worker's claim on other hours does not, and nor does a claim recorded before the
-/ marker. A marker with no run (a writer outside a run) is voided by any claim over the date recorded since: nothing says which is its
-/ own. The time compares claims of one run (one clock) with its marker; for another run's claim a skewed clock can only add a refusal.
+/ claim is recorded at or after the marker's time by the run the marker names, and keeps that run id when another version's overwrite
+/ supersedes it: so a claim of that run over the date, in any state, recorded at or after the marker voids it (a worker's later windows
+/ are of that run too, but they come after a finished append). Another run's claim never does, whatever its hours: a sibling worker
+/ that found no rows there would refuse every retry for good. A marker with no run (a writer outside a run) is voided by any claim over
+/ the date recorded since: nothing says which is its own.
 / @private
 .qetl.io.marker_proves:{[t;d;ai]
-    if[6<>count ai; :0b];
+    if[4<>count ai; :0b];
     ts:`timestamp$ai 2;
     if[ts>.z.p; :0b];
     led:.qetl.io.read_ledger[];
     if[0b~led; :1b];
     after:.qetl.io.day_rows[led;t;d] and led[`recorded_at]>=ts;
-    run:ai 5;
-    mine:$[null run; after; after and (led[`run_id]=run) or (led[`range_from]<=`timestamp$ai 4) and led[`range_to]>`timestamp$ai 3];
-    not any mine}
+    not any $[null ai 3; after; after and led[`run_id]=ai 3]}
 
 / Private: trim a partition whose columns have different lengths back to the
 / shortest, the state a kill part way through an APPEND leaves (write_hdb
@@ -457,7 +452,7 @@
 / WHEN IT MAY CUT. Lengths alone cannot tell a killed append from a column truncated since (disk trouble, a copy cut short): either
 / leaves the same ragged tail, and the rows past the shortest column may be rows the ledger covers or good rows no claim names. Only
 / one thing PROVES the tail is a killed append's: its own marker (append_begin) giving the rows the date held (pre) and the rows it
-/ adds (n), when every column holds at least pre rows and none more than pre+n, and no claim over the date was recorded since the
+/ adds (n), when every column holds at least pre rows and none more than pre+n, and the append's own claim was not recorded since the
 / marker was written (marker_proves). Every row past `pre` is then the append's, never acknowledged, and EVERY column is cut to
 / `pre` rows - not to the shortest: a nested column's index can run ahead of its data, so even where all the lengths agree (the
 / append finished or its nested column is last and short) nothing past `pre` is trusted. That also resumes a kill inside this trim.
