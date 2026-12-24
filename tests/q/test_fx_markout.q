@@ -421,19 +421,23 @@
     .qunit.assertEquals[live;twin;"live and bounded agree with a dead source in the history"];
     .qunit.assertTrue[.qt.qpipe.job.fx_markout.near[exec price_t1 from twin where kind=`total;4#1.1005];"and both price the live source"]};
 
-.qt.qpipe.job.fx_markout.test_the_history_drops_the_dead_sources_book_once_nothing_can_need_it:{[tc]
+/ Readiness knows a source only by its newest book, so that one row stays however old it is (#3516); it prices nothing (max_age).
+.qt.qpipe.job.fx_markout.test_a_dead_source_keeps_one_book_in_the_history_and_it_prices_nothing:{[tc]
     t:.qt.qpipe.job.fx_markout.t;
+    .qt.qpipe.job.fx_markout.feed[`fx_markout;`market_data;.qt.qpipe.job.fx_markout.bk[t-0D00:00:30;`EURUSD;`s;1.1004;1.1009]];
     .qt.qpipe.job.fx_markout.feed[`fx_markout;`market_data;.qt.qpipe.job.fx_markout.dead_source_books[]];
     .qt.qpipe.job.fx_markout.feed[`fx_markout;`executions;.qt.qpipe.job.fx_markout.buy[]];
     .qt.qpipe.job.fx_markout.tick[`fx_markout;t+0D00:00:10];
-    / five minutes on: the queue reaches back lateness+lookback+max_age from the next execution, and s's book is past
-    / its own liveness window - horizon + lateness + max_age before that (#3516; within it, it is a slow source, kept)
-    .qt.qpipe.job.fx_markout.feed[`fx_markout;`market_data;.qt.qpipe.job.fx_markout.bk[t+0D00:05:00;`EURUSD;`a;1.1000;1.1010]];
+    / five minutes on, a still quotes every 4s and s has said nothing since T-20s
+    .qt.qpipe.job.fx_markout.feed[`fx_markout;`market_data;raze .qt.qpipe.job.fx_markout.bk[;`EURUSD;`a;1.1000;1.1010] each t+0D00:04:56+0D00:00:04*til 6];
     .qt.qpipe.job.fx_markout.feed[`fx_markout;`executions;.qt.qpipe.job.fx_markout.ex[t+0D00:05:00;t+0D00:05:00.2;`EURUSD;1;1.1001;`x2]];
     .qt.qpipe.job.fx_markout.tick[`fx_markout;t+0D00:05:01];
-    held:exec venue from .qt.qpipe.job.fx_markout.state[`fx_markout;`history];
-    .qunit.assertTrue[not `s in held;"the book of a source silent past max_age is not kept for ever"];
-    .qunit.assertTrue[`a in held;"while the live source's is"]};
+    held:.qt.qpipe.job.fx_markout.state[`fx_markout;`history];
+    .qunit.assertEquals[exec source_time from held where venue=`s;enlist t-0D00:00:20;"the dead source's newest book, and only that one"];
+    .qt.qpipe.job.fx_markout.tick[`fx_markout;t+0D00:05:10+.qpipe.transform.fx_markout_outputs.lateness];
+    r:select from .qt.qpipe.job.fx_markout.published[`fx_markout] where kind=`total,fill_id~\:"x2";
+    .qunit.assertEquals[count r;4;"the later fill is scored at all four horizons: the dead source holds it no longer than the grace"];
+    .qunit.assertTrue[.qt.qpipe.job.fx_markout.near[r`price_t1;4#1.1005];"at the live source's mid"]};
 
 / --- one definition of the reference's staleness (#1410) ---------------------------------------------
 
