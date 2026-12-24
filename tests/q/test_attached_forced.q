@@ -241,3 +241,14 @@ system "l scripts/jobs/attached_lib.q";
     m:.qt.qetl.attached_forced.manager[];
     .qunit.assertThrows[{x[0][`write][`market_data;x 1]};(m;.qt.qetl.attached_forced.rows enlist 2026.09.11D09:00:00.000000000);"*cannot write market_data*";"rid would be left out of step"];
     .qunit.assertEquals[count .qt.qetl.attached_forced.calls;0;"nothing was sent"]};
+
+/ Called by name, not as the value the message carries: the journal entry of an unfinished compression, "" for none, a finished or a vanished one.
+.qt.qetl.attached_forced.test_forced_pending_names_the_journal_entry_of_an_unfinished_compression:{[t]
+    d:first system"mktemp -d"; root:hsym `$d,"/x/../hdb"; m:d,"/hdb.staging/compress/2026.09.11.deals"; j:d,"/entry.json";
+    none:.qdev.attached.forced_pending[root;2026.09.11;`deals];
+    system"mkdir -p ",d,"/hdb.staging/compress"; (hsym `$m) 0: enlist j;
+    gone:.qdev.attached.forced_pending[root;2026.09.11;`deals];
+    (hsym `$j) 0: enlist "{\"state\":\"installing\"}"; open:.qdev.attached.forced_pending[root;2026.09.11;`deals];
+    (hsym `$j) 0: enlist "{\"state\":\"installed\"}"; done:.qdev.attached.forced_pending[root;2026.09.11;`deals];
+    system"rm -rf ",d;
+    .qunit.assertEquals[(none;gone;open;done);("";"";j;"");"only an installation still under way is pending"]};

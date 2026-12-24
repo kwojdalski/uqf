@@ -789,3 +789,12 @@
     .qetl.io.hdb[slashed;`time][`write_keyed][`hspell;.qt.qetl.hdb_crash.keyed_rows[enlist 4];o];
     .qunit.assertEquals[(fired;asc .qt.qetl.hdb_crash.read[plain;`hspell]`id);(1b;1 2 4);
         "the retired rows are back, with the new key"]};
+
+/ Only PeachQ reaches this from a trim (KDB-X maps a nested column whose data is short), so the refusal is called by name here.
+.qt.qetl.hdb_crash.test_a_column_that_cannot_be_read_is_refused_by_name:{[t]
+    old:.qetl.log.ch.err; `.qt.qetl.hdb_crash.said set "";
+    `.qetl.log.ch.err set {[c;m;x] `.qt.qetl.hdb_crash.said set m};
+    r:{.[.qetl.io.refuse_unreadable;(`hnest;2026.01.02;"/hdb/2026.01.02/hnest";`time`note;5 0N;x);{x}]} each 10b;
+    `.qetl.log.ch.err set old;
+    .qunit.assertTrue[all r like\: "refused: /hdb/2026.01.02/hnest has a column that cannot be read (note)*";"names the column"];
+    .qunit.assertTrue[(.qt.qetl.hdb_crash.said like "*Restore note (and note#) from a backup*") and not .qt.qetl.hdb_crash.said like "*KDB-X*";"with no marker the only way back is a backup"]};
