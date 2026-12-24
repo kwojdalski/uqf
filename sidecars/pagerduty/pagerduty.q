@@ -204,7 +204,7 @@
 
 / A number as text, without q's type suffix.
 / @private
-.qpipe.job.pagerduty.num:{[v] s:$[(type v) in -9 9h; $[1000<=abs v; $[v=`float$`long$v; string `long$v; .Q.f[2;v]]; string v]; string v]; $["f"=last s; -1_s; s]}
+.qpipe.job.pagerduty.num:{[v] s:$[(type v) in -9 9h; $[1000<=abs v; $[v=`float$`long$v; string `long$v; .Q.f[2;v]]; string v]; string v]; $[("f"=last s) and (last -1_s) in .Q.n; -1_s; s]}
 
 / The body of an HTTP answer.
 / @private

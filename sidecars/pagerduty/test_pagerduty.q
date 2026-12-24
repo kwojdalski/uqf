@@ -341,6 +341,12 @@
     d:((.qt.qpipe.job.pagerduty.sent 0)`payload)`custom_details;
     .qunit.assertEquals[(d`observed;d`cap);(123456789.25;"inf");"the float keeps its digits and the infinity is text"]}
 
+/ A number as text: the type suffix goes, an infinity's f does not ("inf" was cut to "in" on PeachQ).
+.qt.qpipe.job.pagerduty.test_num_keeps_an_infinity_whole:{[t]
+    .qunit.assertTrue[(.qpipe.job.pagerduty.num -0w) in ("-0w";"-inf");"a negative infinity is not cut to -in"];
+    .qunit.assertTrue[(.qpipe.job.pagerduty.num 0w) in ("0w";"inf");"nor a positive one"];
+    .qunit.assertEquals[.qpipe.job.pagerduty.num each (1.5;2000000f);("1.5";"2000000");"a number still loses its suffix"]}
+
 / hunt 1224 #10: payload.source is required by the Events API; a row with no host is sent from this host.
 .qt.qpipe.job.pagerduty.test_a_row_with_no_host_still_has_a_source:{[t]
     .qt.qpipe.job.pagerduty.ready[];
