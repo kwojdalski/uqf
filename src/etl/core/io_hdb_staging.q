@@ -348,12 +348,17 @@
 / @private
 .qetl.io.append_marker:{[root;d;t] (.qetl.io.staging root),"/append/",string[d],".",string t}
 
-/ Private: record an append before it writes: the rows the date holds, the rows it adds, the time.
+/ Private: record an append before it writes: the rows the date holds, the rows it adds (a table, or their count), the time it began,
+/ the run it belongs to and the time range of its rows: "pre n ts tmin tmax run". Without rows' `time` the range is all time.
 / @private
-.qetl.io.append_begin:{[root;d;t;pre;n]
+.qetl.io.append_begin:{[root;d;t;pre;rows]
     m:.qetl.io.append_marker[root;d;t];
     .qetl.io.sh["mkdir -p";"/" sv -1_"/" vs m];
-    .qetl.job.bounded.state.durable_lines[m;enlist " " sv string `long$(pre;n;.z.p)]; m}
+    tab:98h=type rows; n:$[tab; count rows; rows];
+    tr:$[tab; $[`time in cols rows; `long$(min rows`time;max rows`time); 0 0Wj]; 0 0Wj];
+    run:`current_run in key `.qetl.coverage;
+    g:$[run; .qetl.coverage.current_run[]; 0Ng];
+    .qetl.job.bounded.state.durable_lines[m;enlist (" " sv string `long$(pre;n;.z.p),tr)," ",string g]; m}
 
 / Private: the append finished (or its partition was rewritten whole): drop its marker, durably.
 / @private
@@ -363,30 +368,38 @@
     .qetl.job.bounded.state.durable_remove m;
     if[.qetl.job.bounded.state.fsyncs; @[system;"sync ",.qetl.job.bounded.state.shell_word "/" sv -1_"/" vs m;{[e] ()}]];}
 
-/ Private: (pre;n;ts) of the append marker, () when there is none OR it is not a marker: an empty or garbled file, a null or negative
-/ number, the wrong number of fields. Such a file proves nothing and is read as absent, never thrown on.
+/ Private: (pre;n;ts;tmin;tmax;run) of the append marker, () when there is none OR it is not a marker: an empty or garbled file, a null
+/ or negative number, the wrong number of fields. Such a file proves nothing and is read as absent, never thrown on.
 / @private
 .qetl.io.append_intent:{[root;d;t]
     m:.qetl.io.append_marker[root;d;t];
     if[()~key hsym `$m; :()];
     ln:@[read0;hsym `$m;{[e] ()}];
     if[(0=count ln) or not 10h=type first ln; :()];
-    v:"J"$" " vs first ln;
-    $[(3=count v) and not any null v; $[all v>=0; v; ()]; ()]}
+    w:" " vs first ln;
+    if[6<>count w; :()];
+    v:"J"$5#w; g:"G"$w 5;
+    $[(5=count v) and not any null v; $[all v>=0; v,enlist g; ()]; ()]}
 
-/ Private: does the append marker `ai` (from append_intent) prove that the rows past its `pre` are an unacknowledged append's? It must
-/ have been written before now (a clock stepped back since refuses it), and no claim over the date - recorded in any state, current or
-/ superseded, attributed as day_covered does - may have been recorded at or after the time it began: a claim after it means the marker
-/ outlived its append (a power loss brought it back) and the rows past `pre` may be acknowledged. A ledger with no row for the date, or
-/ none to read, proves the marker; an equal timestamp refuses (>=). Rewritten claims (retention, a withdrawal) are recorded anew, so
-/ they refuse too: the safe side.
+/ Private: does the append marker `ai` (from append_intent) prove that the rows past its `pre` are an unacknowledged append's? It was
+/ written before now (a future time is garbage), and what would show the append finished - its OWN claim - is absent. The append's
+/ claim is recorded at or after the marker's time, by the run the marker names, over the hours of the rows it appended: so a claim over
+/ the date recorded at or after the marker voids it when it is of that run (a worker's later windows are, but they come after a
+/ finished append) or its window overlaps the appended rows' hours (another version's overwrite, a withdrawal's rewrite: the append's
+/ claim may be gone while its rows stay). A sibling worker's claim on other hours does not, and nor does a claim recorded before the
+/ marker. A marker with no run (a writer outside a run) is voided by any claim over the date recorded since: nothing says which is its
+/ own. The time compares claims of one run (one clock) with its marker; for another run's claim a skewed clock can only add a refusal.
 / @private
 .qetl.io.marker_proves:{[t;d;ai]
-    if[3<>count ai; :0b];
+    if[6<>count ai; :0b];
     ts:`timestamp$ai 2;
     if[ts>.z.p; :0b];
     led:.qetl.io.read_ledger[];
-    $[0b~led; 1b; not any .qetl.io.day_rows[led;t;d] and led[`recorded_at]>=ts]}
+    if[0b~led; :1b];
+    after:.qetl.io.day_rows[led;t;d] and led[`recorded_at]>=ts;
+    run:ai 5;
+    mine:$[null run; after; after and (led[`run_id]=run) or (led[`range_from]<=`timestamp$ai 4) and led[`range_to]>`timestamp$ai 3];
+    not any mine}
 
 / Private: trim a partition whose columns have different lengths back to the
 / shortest, the state a kill part way through an APPEND leaves (write_hdb
@@ -462,8 +475,8 @@
     c:get hsym `$base,"/.d";
     n:{[base;c] @[{count get x};hsym `$base,"/",string c;{[e] 0N}]}[base] each c;
     / a column that cannot be mapped (PeachQ reads a nested column whose data is short as corrupt) cannot be cut from its first rows either
-    if[any null n; .qetl.io.refuse_unreadable[t;d;base;c;n]];
     ai:.qetl.io.append_intent[root;d;t];
+    if[any null n; .qetl.io.refuse_unreadable[t;d;base;c;n;count ai]];
     proven:$[2<count ai; (min[n]>=ai 0) and (max[n]<=ai[0]+ai 1) and .qetl.io.marker_proves[t;d;ai]; 0b];
     if[proven;
         if[(max n)>ai 0; lc:c where n>ai 0; q:.qetl.io.keep_torn[root;d;t;base;ai 0;lc]; .qetl.io.cut_to[base;ai 0;lc]; .qetl.io.log_trim[t;d;c;n;ai 0;q]];
@@ -492,8 +505,8 @@
 
 / Private: refuse a partition with a column that cannot be mapped: a nested column whose data is shorter than its index.
 / @private
-.qetl.io.refuse_unreadable:{[t;d;base;c;n]
-    .qetl.log.ch.err[`storage;"a column cannot be read - a nested column whose data is shorter than its index: nothing was cut. Restore ",(", " sv string c where null n)," (and ",(", " sv {string[x],"#"} each c where null n),") from a backup, or retire the date";`table`date!(t;d)];
+.qetl.io.refuse_unreadable:{[t;d;base;c;n;marked]
+    .qetl.log.ch.err[`storage;"a column cannot be read - a nested column whose data is shorter than its index: nothing was cut. ",$[marked; "The killed append's marker is present: running the recovery under KDB-X, which maps such a column, repairs it (cuts every column to the rows the date held). Otherwise restore "; "Restore "],(", " sv string c where null n)," (and ",(", " sv {string[x],"#"} each c where null n),") from a backup, or retire the date";`table`date!(t;d)];
     '"refused: ",base," has a column that cannot be read (",(", " sv string c where null n),"): a nested column whose data is short; the steps are in the ERROR log line just before this"}
 
 / Private: say what a trim cut.

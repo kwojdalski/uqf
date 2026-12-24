@@ -926,6 +926,9 @@ if[not applying;
 / partition: a change made to the partition meanwhile would be undone, or the columns it names would be gone. Refused, naming the dates.
 pending:todo where {[d] 0<count .qetl.io.compress_pending[hdb;"D"$partition_of d;tbl]} each todo;
 if[count pending; refuse "an offline compression of ",string[tbl]," is unfinished in ",(", " sv partition_of each pending),": put its originals back first (the commands a refused write logs: the compression's journal names them)"];
+/ A date whose columns already differ in length (a torn append nobody repaired) would be altered along with the rest and the run end `failed`: refused before the first write.
+torn:holding where {[d] 1<count distinct {[d;c] count get in_dir[d;c]}[d] each get in_dir[d;`.d]} each holding;
+if[count torn; refuse "the columns of ",string[tbl]," differ in length in ",(", " sv partition_of each torn),": repair it first (the writer's recover cuts a killed append; otherwise restore the short columns)"];
 
 / -------------------------------------------------------------------- writing
 

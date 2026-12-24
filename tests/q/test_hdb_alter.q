@@ -310,14 +310,14 @@
     .qunit.assertTrue[(1=o 1) and .qt.qproc.hdbalter.says[o;"offline compression of pb is unfinished in 2026.01.04"];"refused, naming the date"];
     .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"and nothing is written"]};
 
-/ The final check compares row counts too: a column cut short while the run was stopped is not a clean run, and its journal is not closed.
-.qt.qproc.hdbalter.test_the_final_check_refuses_a_column_that_lost_rows_and_does_not_close_the_journal:{[t]
+/ A column cut short while the run was stopped: the rerun refuses before it writes, and the journal is not closed.
+.qt.qproc.hdbalter.test_a_column_cut_short_while_the_run_was_stopped_is_refused_and_the_journal_stays_open:{[t]
     root:.qt.qproc.hdbalter.build[];
     .qt.qproc.hdbalter.on[root;"-addcol qty:f -apply -test_interrupt_after 1"];
     f:hsym `$root,"/2026.01.05/pb/n"; f set 1#get f;
     a:.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply"];
-    .qunit.assertTrue[(1=a 1) and .qt.qproc.hdbalter.says[a;"its columns hold"];"the final check names the partition and the counts"];
-    .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"failed";"and does not call the run completed"]};
+    .qunit.assertTrue[(1=a 1) and .qt.qproc.hdbalter.says[a;"differ in length in 2026.01.05"];"the resume names the ragged date before it writes"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"started";"and the journal is not called completed"]};
 
 / An ordinary backfill adds rows to a journalled date while the journal is open or after it closed: the undo and the resume still run, and
 / the final check holds only that every column of a partition is as long as the first.
@@ -333,6 +333,16 @@
     grow root2;
     a:.qt.qproc.hdbalter.on[root2;"-addcol qty:f -apply"];
     .qunit.assertTrue[(0=a 1) and .qt.qproc.hdbalter.says[a;"final check clean"];"and so is the resume"]};
+
+/ A date whose columns already differ in length - a torn append nobody repaired - is refused before the first write, naming it: the run
+/ would otherwise change every date and end `failed` on the final check.
+.qt.qproc.hdbalter.test_an_alter_over_a_ragged_date_is_refused_before_any_write:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    f:hsym `$root,"/2026.01.04/pb/n"; f set 1#get f;
+    before:.qt.qproc.hdbalter.snapshot[root];
+    o:.qt.qproc.hdbalter.on[root;"-addcol qty:f -apply"];
+    .qunit.assertTrue[(1=o 1) and .qt.qproc.hdbalter.says[o;"differ in length in 2026.01.04"];"refused, naming the date"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"and nothing was written"]};
 
 / --- plan, resume and undo agree with the write (#3190) ------------------------------
 
