@@ -142,31 +142,25 @@ def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
     connectors = {p.name for p in sources(folder)}
 
     def git(*args: str) -> subprocess.CompletedProcess:
-        return runner(
-            ["git", "-C", str(folder), *args], capture_output=True, text=True, check=False
-        )
+        argv = ["git", "-C", str(folder), *args]
+        return runner(argv, capture_output=True, text=True, check=False)
 
-    prefix = git("rev-parse", "--show-prefix")
-    status = git("status", "--porcelain", "--untracked-files=all", "--", ".")
-    ignored = git("ls-files", "--others", "--ignored", "--exclude-standard", "--", ".")
+    prefix, status = git("rev-parse", "--show-prefix"), git("status", "--porcelain", "-uall", ".")
+    ignored = git("ls-files", "--others", "--ignored", "--exclude-standard", ".")
     if prefix.returncode or status.returncode or ignored.returncode:
         return False  # not a git checkout: nothing to say about its edits
     here = prefix.stdout.strip()  # git names paths from the repository's root
 
-    def inside(path: str) -> str:
-        # judged by the path inside the bundle: the release packages its folder wherever it
-        # sits, so one under lib/, dist/ or tests/ is shipped; git quotes a path with a space (W12)
+    def inside(path: str) -> str:  # the bundle ships wherever it sits; git quotes a space (W12)
         return path.strip('"').removeprefix(here)
 
     def installed(rel: str) -> bool:
         return not is_excluded(rel) and (rel.endswith(".q") or rel in connectors)
 
-    for line in status.stdout.splitlines():
-        for path in line[3:].split(" -> "):  # a rename counts under both names
-            rel = inside(path)
-            if installed(rel) if line.startswith("??") else not is_excluded(rel):
-                return True
-    return any(installed(inside(n)) for n in ignored.stdout.splitlines())  # ignored, yet shipped
+    lines = status.stdout.splitlines()  # a rename counts under both names
+    seen = [(ln[:2] == "??", p) for ln in lines for p in ln[3:].split(" -> ")]
+    seen += [(True, n) for n in ignored.stdout.splitlines()]  # untracked or ignored: if installed
+    return any(installed(inside(p)) if only else not is_excluded(inside(p)) for only, p in seen)
 
 
 #: The package directories the wheels are built from: uv_build packs every file under them,
