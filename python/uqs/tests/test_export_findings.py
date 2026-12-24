@@ -71,6 +71,26 @@ def test_a_nested_null_carried_as_a_token_is_written_as_null_not_as_the_token(tm
     assert pl.read_parquet(parquet)["p"].to_list() == [["2026-01-01", None]]
 
 
+@needs_q
+@pytest.mark.parametrize("lite", [False, True])
+def test_a_generic_null_in_a_column_is_exported_as_null_not_as_the_token(tmp_path, lite):
+    sent = _through_kola(tmp_path, qjson.carried("([] x:(::;`a);y:1 2)", lite=lite))
+    df = qjson.uncarried(sent)
+    csv, parquet = tmp_path / "x.csv", tmp_path / "x.parquet"
+    table_export.export_table(df, csv)
+    table_export.export_table(df, parquet)
+    assert csv.read_text().splitlines() == ["x,y", ",1", "a,2"]
+    assert pl.read_parquet(parquet).to_dicts() == [{"x": None, "y": 1}, {"x": "a", "y": 2}]
+
+
+def test_the_null_token_never_reaches_a_nested_result():
+    frame = pl.DataFrame({"x": [qjson.NULL, "a"]})
+    sent = {"a": 1, "b": [qjson.NULL, (qjson.NULL, 2)], "t": frame, qjson.PAD: ""}
+    out = qjson.uncarried(sent)
+    assert out["t"]["x"].to_list() == [None, "a"]
+    assert (out["a"], out["b"], list(out)) == (1, [None, (None, 2)], ["a", "b", "t"])
+
+
 def test_an_unwritable_directory_or_a_dangling_link_is_refused_up_front(tmp_path):
     ro = tmp_path / "ro"
     ro.mkdir()
