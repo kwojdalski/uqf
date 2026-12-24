@@ -38,6 +38,16 @@ from typing import Any
 PRECISION = "\\P 0"
 
 
+#: A q lambda of one string: each byte that is not UTF-8 as U+FFFD (EF BF BD), valid UTF-8 kept.
+#: kola aborts the whole process on such a byte, in a result or in an error text (render.printer).
+UTF8 = (
+    '{[x] if[not any 127<"i"$x; :x]; b:"i"$x; n:count b; i:0; o:"";'
+    "  while[i<n; c:b i; l:$[c<128;1;c<194;0;c<224;2;c<240;3;c<245;4;0]; ok:(l>0)&(i+l)<=n;"
+    "   if[ok&l>1; t:b i+1+til l-1; ok:all t within 128 191;"
+    "    if[ok; $[c=224;ok:160<=t 0;c=237;ok:160>t 0;c=240;ok:144<=t 0;c=244;ok:144>t 0;::]]];"
+    '   $[ok;[o,:x i+til l;i+:l];[o,:"\\357\\277\\275";i+:1]]]; o}'
+)
+
 #: A JSON string, which is passed over whole, or `.j.j`'s bare infinity token.
 _INFINITY = re.compile(r'"(?:[^"\\]|\\.)*"|(-?)\binf\b')
 
@@ -81,13 +91,22 @@ def _carry(lite: bool) -> str:
         f" l:{'1b' if lite else '0b'};"
         # A char vector with a byte that is not UTF-8 makes kola abort the process: such bytes
         # become U+FFFD (EF BF BD); valid UTF-8 is kept.
-        ' s:{[x] if[not any 127<"i"$x; :x]; b:"i"$x; n:count b; i:0; o:"";'
-        "  while[i<n; c:b i; l:$[c<128;1;c<194;0;c<224;2;c<240;3;c<245;4;0]; ok:(l>0)&(i+l)<=n;"
-        "   if[ok&l>1; t:b i+1+til l-1; ok:all t within 128 191;"
-        "    if[ok; $[c=224;ok:160<=t 0;c=237;ok:160>t 0;c=240;ok:144<=t 0;c=244;ok:144>t 0;::]]];"
-        '   $[ok;[o,:x i+til l;i+:l];[o,:"\\357\\277\\275";i+:1]]]; o};'
+        f" s:{UTF8};"
         " f:{[l;s;x] t:type x; z:.z.s;"
         " if[10h=t; :s x];"
+        # a function (a bare builtin too) panics kola on some: its text goes
+        " if[t>99h; :-3!x];"
+        # a table (a column of chars becomes "?" where one is not ASCII, a general column goes
+        # through `m`) or a keyed table, as a dictionary value or a list item as well as a result
+        " g:z[l;s;];"
+        # a column of long vectors and float vectors cannot be a list column: the longs go as
+        # floats, unless one is past 2^53, which a float would round
+        " m:{[x] $[0h<>type x;x;not all (type each x) in 7 9h;x;not any 9h=type each x;x;"
+        '{$[7h=type x;$[any 9007199254740992<abs x;x;"f"$x];x]} each x]};'
+        # a char column holds one byte per row, so each non-ASCII one becomes "?"
+        ' h:{[g;m;x] $[10h=type x;?[127<"i"$x;"?";x];m g x]}[g;m;];'
+        " if[98h=t; :flip h each flip x];"
+        " if[99h=t; if[98h=type key x; :(flip h each flip key x)!flip h each flip value x]];"
         # a general list: each item carried. Outside `lite`, a temporal vector inside it goes
         # as one a list column of mixed items can hold: a timespan vector as its nanoseconds
         # (a null stays null), a time, second or minute as the text a time vector gets, any
@@ -95,7 +114,7 @@ def _carry(lite: bool) -> str:
         ' if[0h=t; if[all 10h=type each x; :$[any 127<"i"$raze x; s each x; x]];'
         "  x:{[z;l;s;x] $[(not l)&(type x) in 12 15 16 17 18 19h;"
         "{[z;l;s;x] v:z[l;s;x];"
-        "$[16h=type v;$[any (v=0Wn)|v=-0Wn;"
+        "$[(0=count v)&16h<>type v;`symbol$();16h=type v;$[any (v=0Wn)|v=-0Wn;"
         f"{_SYMBOLS};"
         '"j"$v];'
         "(type v) in 17 18 19h;"
@@ -112,7 +131,7 @@ def _carry(lite: bool) -> str:
         # carried one by one, and a last entry of an empty string, which keeps kola from reading
         # values that are all one type as a vector - it reads a null in one as an empty list, and
         # a char vector aborts it; `uncarried` drops it, at any depth
-        " if[99h=t; if[98h=type key x; :x]; k:key x; v:value x;"
+        " if[99h=t; k:key x; v:value x;"
         "  k:$[11h=type k;k;{$[10h=type x;`$x;`$string x]} each k];"
         "  v:$[0h=type v;z[l;s;v];z[l;s;] each v];"
         '  :(k,`$"__uqs_pad__")!v,enlist ""];'
@@ -144,15 +163,7 @@ def _carry(lite: bool) -> str:
         " if[not k in 5 6 7h; :x]; if[not any w=abs x; :x];"
         ' if[7h=type x; if[any (w>abs x) and 9007199254740992<abs x; :"n"$x]];'
         ' ?[x=neg w;-0w;?[x=w;0w;"f"$x]]};'
-        " g:f[l;s;];"
-        # a column of long vectors and float vectors cannot be a list column: the longs go as
-        # floats, unless one is past 2^53, which a float would round
-        " m:{[x] $[0h<>type x;x;not all (type each x) in 7 9h;x;not any 9h=type each x;x;"
-        '{$[7h=type x;$[any 9007199254740992<abs x;x;"f"$x];x]} each x]};'
-        # a char column holds one byte per row, so each non-ASCII one becomes "?"
-        ' h:{[g;m;x] $[10h=type x;?[127<"i"$x;"?";x];m g x]}[g;m;];'
-        ' $[(::)~r; `$"__uqs_null__"; 98h=type r; flip h each flip r; 99h<>type r; g r;'
-        "  98h=type key r; (flip h each flip key r)!flip h each flip value r; g r]}"
+        ' $[(::)~r; `$"__uqs_null__"; f[l;s;r]]}'
     )
 
 
@@ -196,7 +207,8 @@ def carried(expr: str, *, lite: bool = False) -> str:
     import this module, which imports none. With `lite`, only what kola cannot decode is
     carried (CARRY_LITE)."""
     quoted = expr.replace("\\", "\\\\").replace('"', '\\"')
-    return f'{CARRY_LITE if lite else CARRY_INFINITIES} value "{quoted}"'
+    # an error text with a byte that is not UTF-8 would abort kola, so it is made valid
+    return f'{CARRY_LITE if lite else CARRY_INFINITIES} @[value;"{quoted}";{{\'{UTF8} x}}]'
 
 
 #: An infinity as a document or an export spells it, by its sign: q's
@@ -261,6 +273,14 @@ def temporal_text(frame: Any) -> tuple[Any, dict[str, list[str | None]]]:
             if any(v in MONTHS for v in text):  # a month column, as `carried` sent it
                 special[name] = [MONTHS.get(v) for v in text]
                 columns.append(pl.col(name).cast(pl.String).replace("0Nm", None).alias(name))
+        elif isinstance(kind, pl.List) and kind.inner in (pl.String, pl.Categorical):
+            texts = pl.col(name).cast(pl.List(pl.String))
+            if frame.select(
+                texts.list.eval(pl.element().is_in(list(MONTHS))).list.any().any()
+            ).item():
+                # a month vector inside a list column, spelled as `carried` sent it
+                special[name] = [None] * frame.height
+                columns.append(texts.list.eval(pl.element().replace(MONTHS)).alias(name))
     return (frame.with_columns(columns) if columns else frame), special
 
 
