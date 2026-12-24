@@ -753,6 +753,48 @@
     r:.qpipe.transform.exec_bars.bars ([] source_time:2#2026.10.09D10:00:05.000000000; sym:2#`EURUSD; size:2#1500000000i; price:1.1 1.2; bar_start:2#2026.10.09D10:00:00.000000000);
     .qunit.assertEquals[r`volume;enlist 3e9;"two 1.5e9 int fills are 3e9"]};
 
+/ A bars job that resubscribed after the plant rolled (torq_pipeline.q, sub_check_roll) holds windows of the day it missed: they
+/ are withheld, not published in the day they close in; and the job moves no day marker until it is restarted.
+.qt.qetl.job.stream.bars.test_a_gapped_bars_job_withholds_the_windows_of_the_day_it_missed:{[t]
+    system"mkdir -p build/test-status"; setenv[`UQF_STATUS_DIR;"build/test-status"];
+    nm:.qt.qetl.job.stream.bars.job `bt_midnight;
+    (` sv (.qetl.job.stream.namespace nm),`pending) set .qetl.job.stream.bars.assign[0D00:01;`time;.qt.qetl.job.stream.bars.fill[2026.10.08D23:58:10;`EURUSD;1f;1.1],.qt.qetl.job.stream.bars.fill[2026.10.09D00:00:10;`EURUSD;1f;1.1]];
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[] 2026.10.09D00:00:00};
+    hp:.qetl.job.stream.plant_day; hg:.qetl.stream_health.gapped; hj:.qtorq.sub_job;
+    `.qetl.job.stream.plant_day set (enlist nm)!enlist 2026.10.08;
+    `.qetl.stream_health.gapped set (`symbol$())!();
+    `.qtorq.sub_job set nm;
+    hooks:`earlier_days`plant_day`has_log!({[t;a;b] ()};{[u] 2026.10.09};{[d] 1b});
+    gapped:.qtorq.sub_check_roll hooks;
+    kept:exec bar_start from get ` sv (.qetl.job.stream.namespace nm),`pending;
+    marked:.qetl.job.stream.mark_day_ran[nm;2026.10.09];
+    `.qetl.job.stream.plant_day set hp; `.qetl.stream_health.gapped set hg; `.qtorq.sub_job set hj;
+    .qunit.assertEquals[(gapped;kept;marked);(1b;enlist 2026.10.09D00:00;0b);"gapped, the missed day's window withheld, no day marker moved"]};
+
+/ The bars timer's publish reopens the plant handle, and the reopen runs the resubscription and its roll check inside that publish: the
+/ rows it already held must not be sent, those of the windows the roll ended.
+.qt.qetl.job.stream.bars.test_a_publish_that_reopens_the_handle_and_finds_the_job_gapped_drops_the_rolled_windows:{[t]
+    system"mkdir -p build/test-status"; setenv[`UQF_STATUS_DIR;"build/test-status"];
+    nm:.qt.qetl.job.stream.bars.job `bt_midnight;
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[] 2026.10.09D00:00:00};
+    hp:.qetl.job.stream.plant_day; hg:.qetl.stream_health.gapped; hj:.qtorq.sub_job; hb:.qetl.stream_health.batches;
+    `.qetl.job.stream.plant_day set (enlist nm)!enlist 2026.10.08;
+    `.qetl.stream_health.gapped set (`symbol$())!();
+    `.qtorq.sub_job set nm;
+    `.qt.qetl.job.stream.bars.sent set ();
+    `.qt.qetl.job.stream.bars.h set 999i;
+    had:@[{key x};`.servers;{[e] `symbol$()}];
+    keep:$[`gethandlebytype in had; (1b;.servers.gethandlebytype); (0b;::)];
+    / what reopening does here: the resubscription finds the plant rolled, then hands back the new handle
+    `.servers.gethandlebytype set {[p;s]
+        .qtorq.sub_check_roll `earlier_days`plant_day`has_log!({[t;a;b] ()};{[u] 2026.10.09};{[d] 1b});
+        {[msg] `.qt.qetl.job.stream.bars.sent set .qt.qetl.job.stream.bars.sent,enlist msg; ::}};
+    x:([] time:2#2026.10.09D00:00:30; sym:2#`EURUSD; bar_start:2026.10.08D23:58:00 2026.10.09D00:00:00; open:2#1f; high:2#1f; low:2#1f; close:2#1f; volume:2#1f; vwap:2#1f; trades:2#1);
+    n:@[{.qtorq.publish_reconnecting[`.qt.qetl.job.stream.bars.h;`exec_bar;x]};x;{[e] e}];
+    $[first keep; `.servers.gethandlebytype set last keep; ![`.servers;();0b;enlist `gethandlebytype]];
+    `.qetl.job.stream.plant_day set hp; `.qetl.stream_health.gapped set hg; `.qtorq.sub_job set hj; `.qetl.stream_health.batches set hb;
+    .qunit.assertEquals[(n;count first last first .qt.qetl.job.stream.bars.sent);(1;1);"one row sent: the window of the day that ended is dropped"]};
+
 / --- hunt 1223 ----------------------------------------------------------------
 
 / The last roll, moved by whole days to the job's clock (an end of day fires at the roll): Auckland (13h before UTC midnight),

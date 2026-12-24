@@ -35,6 +35,10 @@
 / @eg .qetl.reaction.outcomes[]
 .qetl.reaction.outcomes:{[]
     p:.qetl.reaction.outcomes_path[];
+    / the tail BEFORE the file: a fold writes the file, then clears the tail, so a reader that took the file
+    / first and the tail after the fold missed everything the fold moved (up to .qetl.alog.max_tail). Tail
+    / first, a record the fold has moved is read from both, and new_rows below keeps it once. No lock: a writer waits for nobody.
+    s:.qetl.alog.scan .qetl.reaction.outcomes_tail_path[];
     t:$[()~key hsym `$p; .qetl.reaction.empty_outcomes[]; .qetl.job.bounded.state.durable_get p];
     / A ledger written before #1099 has no partition or source_version: its
     / outcomes prove nothing for a specific one, so they read as null and
@@ -44,7 +48,6 @@
     / matches only an unrevised reaction.
     if[not `revision in cols t; t:update revision:` from t];
     t:cols[.qetl.reaction.empty_outcomes[]]#t;
-    s:.qetl.alog.scan .qetl.reaction.outcomes_tail_path[];
     if[s`torn; .qetl.log.ch.warn[`coverage;"the reactions ledger's tail ends in a partial record, dropped";enlist[`path]!enlist `$.qetl.reaction.outcomes_tail_path[]]];
     / a record already in the ledger is a fold that stopped before it cleared the tail: it is read once, and an
     / ok's supersession applies again, or a failure the fold had removed came back as "not yet folded"

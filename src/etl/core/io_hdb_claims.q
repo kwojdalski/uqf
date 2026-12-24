@@ -591,3 +591,9 @@
     if[count[h] mod 2; '"-lock_reason is not hex text: `uqs job backfill` encodes it"];
     .qetl.io.lift_locks $[count h; "c"$"X"$2 cut h; ""];
     1b}
+
+/ Private: where the offline compression leaves its marker while it installs a column: a file beside the staging area, never in
+/ the table directory (a stray file there made KDB-X refuse it). Its content is the path of the journal entry, which names the
+/ backup holding the original. It is dropped once the install is verified, or when the entry is gone (compress_pending).
+/ @private
+.qetl.io.compress_marker:{[root;d;t] (neg[count ".write.lock"]_.qetl.io.hdb_lock root),".staging/compress/",string[d],".",string t}

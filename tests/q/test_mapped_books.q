@@ -279,6 +279,27 @@
     fx:.qt.qetl.mapped.with_market[md;{[m] .qetl.mapped.newest `order`market!(`sym`venue`source_time;m)};enlist `fx];
     .qunit.assertEquals[fx;2026.12.05D00:00:00;"the books are capped the same way"]};
 
+/ A book stamped before midnight and received after it is in the NEXT date's partition (partitions are by receipt date): the newer
+/ partition then holds an older-stamped book than the one before it. The latest book is the later stamp, not the newer partition's.
+.qt.qetl.mapped.straggler_market:{[]
+    rows:([] sym:4#`EURUSD; venue:4#`a; source_time:2026.11.06D20:00:00 2026.11.06D23:59:59.950 2026.11.06D23:59:59.900 2026.11.09D10:00:00;
+        market:4#`fx; bid:1.10 1.15 1.12 1.20; ask:1.101 1.151 1.121 1.201; clock:4#`venue);
+    md:.qt.support.stand_in_market_data rows;
+    / the third row was received at 00:00:00.05: Saturday's partition
+    md:update date:2026.11.07 from md where source_time=2026.11.06D23:59:59.900;
+    `sym`venue`source_time xasc update rid:til count i by date from md}
+
+.qt.qetl.mapped.test_last_tops_takes_the_later_stamp_over_a_straggler_stored_in_a_newer_partition:{[t]
+    md:.qt.qetl.mapped.straggler_market[];
+    got:.qt.qetl.mapped.with_market[md;{[u] .qetl.mapped.last_tops `order`before`read_from!(`sym`venue`source_time;2026.11.09D00:00:00;2026.11.02D00:00:00)};enlist 0];
+    .qunit.assertEquals[(got`source_time;got`bid);(enlist 2026.11.06D23:59:59.950;enlist 1.15);"Friday's 23:59:59.95 book, not Saturday's 23:59:59.90"]};
+
+.qt.qetl.mapped.test_tob_at_takes_the_later_stamp_over_a_straggler_stored_in_a_newer_partition:{[t]
+    md:.qt.qetl.mapped.straggler_market[];
+    p:([] sym:enlist `EURUSD; time:enlist 2026.11.08D22:00:00);
+    got:.qt.qetl.mapped.with_market[md;{[p] .qetl.mapped.tob_at`order`probes`read_from`skew`venues!(`sym`venue`source_time;p;2026.11.02D00:00:00;1;`all)};enlist p];
+    .qunit.assertEquals[(got`source_time;got`bid);(enlist 2026.11.06D23:59:59.950;enlist 1.15);"Friday's 23:59:59.95 book, not Saturday's 23:59:59.90"]};
+
 / #3102: the newest stamp of any partitioned table walks back over empty and null partitions, and never reads one
 / with `exec` (nyi on a partitioned table in KDB-X).
 .qt.qetl.mapped.test_the_newest_stamp_of_a_table_skips_empty_and_null_partitions:{[t]

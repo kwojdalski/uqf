@@ -39,6 +39,21 @@
       .qetl.stream_health.batches job;
       `ok`failed`last_error`last_failure_at!(0;0;"";0Np)]}
 
+/ job -> why it is GAPPED: it resubscribed after its plant rolled and so missed an end of day (torq_pipeline.q, sub_check_roll). In
+/ this process only: a restart replays the missed days (catch_up) and clears it. While it stands the job's stream_health file says
+/ failing, with this reason, whatever its batches do, and it publishes no carry snapshot and moves no end-of-day marker.
+.qetl.stream_health.gapped:(`symbol$())!()
+
+/ Mark a job gapped: counted as one failed batch, so its uptime session ends and `uqs job gaps` reports the span, and failing in
+/ its file until the process restarts.
+/ @param job the streaming job's name
+/ @param reason why, a string
+/ @return the job's counts
+/ @eg .qetl.stream_health.gap[`eg_gap_job;"missed a roll"]`failed  ->  1
+.qetl.stream_health.gap:{[job;reason]
+    .qetl.stream_health.gapped[job]:enlist reason;
+    .qetl.stream_health.record[job;0b;reason]}
+
 / Per job, the polling pages fetched while the previous page was in doubt
 / (#1651, stream_delivery.q): republished whole as possibly duplicated, or
 / resolved by row key, and the rows each left out or sent again. last_range is a string, as last_error is: every
@@ -89,6 +104,9 @@
 / @return the file's path
 .qetl.stream_health.write:{[job;failing]
     h:.qetl.stream_health.of[job];
+    g:job in key .qetl.stream_health.gapped;
+    if[g; h[`failed]:1|h`failed; h[`last_error]:first .qetl.stream_health.gapped job];
+    failing:failing or g;
     dup:.qetl.stream_health.doubts_of[job];
     dir:.qetl.status.status_dir[];
     .qetl.job.bounded.state.ensure_dir dir;

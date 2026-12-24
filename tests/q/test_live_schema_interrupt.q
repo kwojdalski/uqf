@@ -34,7 +34,7 @@
 / Start (or restart) a process of the world; its pid is kept.
 .qt.qtorq.live_interrupt.start:{[nm]
     w:.qt.qtorq.live_interrupt.w;
-    spec:$[nm=`stp1; (`segmentedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-schemafile ",w[`dir],"/schema.q ",w`stpx);
+    spec:$[nm=`stp1; (`segmentedtickerplant;"scripts/processes/uqs_fresh_log.q ",.qt.qtorq.live_interrupt.plant_load;"-schemafile ",w[`dir],"/schema.q ",w`stpx);
         nm=`sctp1; (`segmentedchainedtickerplant;.qt.qtorq.live_interrupt.plant_load;"-parentproctype segmentedtickerplant ",(w`sctpx)," -.sctp.tpconnsleep 1 -.servers.CONNECTIONSFROMDISCOVERY 0b -.servers.DISCOVERYREGISTER 0b");
         nm=`rdb1; (`rdb;$[w`rdbplain;"lib/torq/code/processes/rdb.q";"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/rdb.q"];ssr[w`rdbx;"%DIR%";w`dir]," -.rdb.tpconnsleepintv 1 -.servers.CONNECTIONSFROMDISCOVERY 0b -.servers.DISCOVERYREGISTER 0b");
         nm=`wdb1; (`wdb;"scripts/processes/uqs_replay_pad.q scripts/processes/uqs_live_schema.q lib/torq/code/processes/wdb.q";ssr[w`wdbx;"%DIR%";w`dir]," -.servers.CONNECTIONSFROMDISCOVERY 0b -.servers.DISCOVERYREGISTER 0b");

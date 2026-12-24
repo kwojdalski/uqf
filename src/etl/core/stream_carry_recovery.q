@@ -74,6 +74,7 @@
 / @return 1b when the marker was recorded
 / @eg .qetl.job.stream.carry_end_of_day[2026.10.09;`no_such_job]  / 0b: the snapshot failed, so no marker
 .qetl.job.stream.carry_end_of_day:{[dt;j]
+    if[j in key .qetl.stream_health.gapped; .qetl.log.ch.warn[`eod;"no carry snapshot and no end-of-day marker: the job missed an end of day and must be restarted";`job`date!(j;dt)]; :0b];
     ok:@[{.qetl.job.stream.snapshot x; 1b};j;{[dt;j;e] .qetl.log.ch.err[`eod;"carry snapshot failed";(enlist[`job]!enlist j),`date`error!(dt;e)]; 0b}[dt;j]];
     if[not ok; :0b];
     / A one-row table, not a bare date: PeachQ cannot read a `set atom back.
@@ -205,8 +206,9 @@
     / a log that cannot be read loses its day, and says so: never caught up (#3153)
     pre:$[from_day<=last_eod&today-1; .qetl.job.stream.read_earlier[job;tr;tbls;from_day;last_eod&today-1;lost]; (1b;())];
     if[not first pre; .qetl.job.stream.caught_up[job]:0b; :0];
-    r:$[today>last_eod+1; .qetl.job.stream.read_earlier[job;tr;tbls;last_eod+1;today-1;lost]; (1b;())];
-    if[not first r; .qetl.job.stream.caught_up[job]:0b; :0];
+    / one read per missed day: the end of each is applied to the state between them, as the running job's roll does
+    r:{[job;tr;tbls;lost;d] .qetl.job.stream.read_earlier[job;tr;tbls;d;d;lost]}[job;tr;tbls;lost] each missed:(last_eod+1)+til 0|today-1+last_eod;
+    if[not all first each r; .qetl.job.stream.caught_up[job]:0b; :0];
     if[(`has_log in key tr) and today>last_eod+1;
         days:(last_eod+1)+til today-1+last_eod;
         missing:days where not tr[`has_log] each days;
@@ -217,10 +219,26 @@
     / the days up to the marker's are memory only: what they fold is emptied, as the state stood at the start of the day
     / after it - a snapshot in that day's log replaces it, and with none (a first start, a flat book) it was empty
     {[h;m] h . m}[h] each last pre; if[from_day<=last_eod&today-1; .qetl.job.stream.empty_carry job];
-    {[h;m] h . m}[h] each last r;
+    n:count[last pre]+.qetl.job.stream.replay_days[job;h;missed;last each r];
     .qetl.log.ch.info[`eod;"replayed the logs of the days it was down across, to rebuild the state it carried";
-        (enlist[`job]!enlist job),`last_end_of_day`through`messages!(last_eod;today-1;count[last pre]+count last r)];
-    count[last pre]+count last r}
+        (enlist[`job]!enlist job),`last_end_of_day`through`messages!(last_eod;today-1;n)];
+    n}
+
+/ Private: replay each missed day's messages through the handler, then end that day for the state.
+/ @return how many messages
+/ @private
+.qetl.job.stream.replay_days:{[job;h;days;msgs]
+    {[job;h;d;m] {[h;m] h . m}[h] each m; .qetl.job.stream.replayed_day_end[job;d]}[job;h]'[days;msgs];
+    count raze msgs}
+
+/ Private: what the running job's end of day does to its state, for a day catch_up replayed: its on_endofday (an
+/ order book drops the orders that ended). A job down across the roll never ran it, so the next day's log was
+/ applied to the previous day's ended orders, and a ClOrdID it reused was refused as already terminal. Its publishing
+/ is muted for the replay. A failure is logged, as the live end of day logs it, and the job is not caught up.
+/ @private
+.qetl.job.stream.replayed_day_end:{[job;d]
+    if[not `on_endofday in key .qetl.job.stream.def job; :()];
+    .[{[f;d] f d; ::};(.qetl.job.stream.def[job]`on_endofday;d);{[job;d;e] .qetl.log.ch.err[`eod;"on_endofday failed while replaying a day the job was down across";(enlist[`job]!enlist job),`date`error!(d;e)]; .qetl.job.stream.caught_up[job]:0b}[job;d]]}
 
 / Private: a carrying job's state, emptied as it stands at the start of a day no snapshot opened, and nothing recorded
 / for one to re-apply. What it dedups against is other state, and kept.
@@ -309,7 +327,7 @@
 / @return 1b when it was written
 / @eg .qetl.job.stream.mark_day_ran[`eg_job;0Nd]  ->  0b
 .qetl.job.stream.mark_day_ran:{[job;day]
-    if[null day; :0b];
+    if[(null day) or job in key .qetl.stream_health.gapped; :0b];
     / a one-row table, not a bare date: PeachQ cannot read a `set atom back
     @[{[day;j] .qetl.job.bounded.state.durable_set[.qetl.job.stream.day_marker_path[j];([] day:enlist day)]; 1b}[day];job;
         {[j;e] .qetl.log.ch.warn[`eod;"could not record the day it ran on";(enlist[`job]!enlist j),enlist[`error]!enlist e]; 0b}[job]]}

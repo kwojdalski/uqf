@@ -107,7 +107,8 @@
             / Named from the schema each log was written under (#2195), and
             / a message that cannot be named is quarantined, not fatal.
             .qtorq.sub_arm_resubscribe[`.qproc.stream.h];
-            `.qtorq.sub_job set job; .qtorq.assert_subscribable[job;.qproc.stream.h;tbls];
+            / the plant's day, to tell a roll it was cut off across from none (torq_pipeline.q, sub_check_roll)
+            `.qtorq.sub_job set job; .qtorq.assert_subscribable[job;.qproc.stream.h;tbls]; .qetl.job.stream.plant_day[job]:.qtorq.sub_read_plant_day tbls;
             .qtorq.sub_load_schemas[.qproc.stream.h;tbls];
             / A job that does not replay never asked for history: a later
             / resubscription replays what came after it started, not the day.

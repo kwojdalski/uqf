@@ -234,18 +234,79 @@
 / next run writes them again. The directory is MOVED to the staging area's
 / quarantine, not deleted - whatever else is in it stays inspectable - and the
 / date then reads as absent, which an HDB can load.
+/ .
+/ Two things make a missing column something else, and the partition is then NOT moved: an
+/ offline compression killed between its backup and its install leaves the column in its backup
+/ (compress_pending: a marker beside the staging area names the journal entry, which a person
+/ deletes after putting the files back), and a partition the coverage ledger calls covered held
+/ its rows once. Moving either away loses a finished partition; the write is refused instead,
+/ logging the commands that put it right. Neither holds when every column present has no rows.
 / @return 1b when it set a table aside
+/ @throws error when the partition holds an unfinished compression or is covered
 / @private
 .qetl.io.quarantine_incomplete:{[root;d;t]
     base:.qetl.io.part_path[root;d;t];
     if[()~key hsym `$base,"/.d"; :0b];
     c:get hsym `$base,"/.d";
-    if[all {[base;c] not ()~key hsym `$base,"/",string c}[base] each c; :0b];
+    have:c where {[base;c] not ()~key hsym `$base,"/",string c}[base] each c;
+    if[count[have]=count c; :0b];
+    j:.qetl.io.compress_pending[root;d;t];
+    / nothing to lose: every column present has no rows, or none is there (a table holding only its .d)
+    empty:(0=count have) or all 0={[base;c] count get hsym `$base,"/",string c}[base] each have;
+    / a signalled message is cut at 255 characters, and the commands name long paths: they go to the log, whole
+    if[(count j) and (0=count have) or not empty;
+        .qetl.log.ch.err[`storage;.qetl.io.compress_recovery[root;d;t;j];`table`date!(t;d)];
+        '"refused: ",base," has an unfinished offline compression - its original columns are in a backup; the commands that put them back and rerun it (mv, rm, uqs data compress) are in the ERROR log line just before this"];
+    if[(.qetl.io.covered_range[t;`timestamp$d;(`timestamp$d+1)-1]) and not empty;
+        '"refused: ",base," lacks a column file but the coverage ledger calls ",string[d]," covered for ",string[t],"; it is not moved away - restore the column from a backup"];
     q:(.qetl.io.staging[root]),"/quarantine/",string[d],"/",string t;
     .qetl.io.sh["rm -rf";q];
     .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),"/quarantine/",string d];
     .qetl.io.sh["mv";(base;q)];
     1b}
+
+/ Private: the journal entry of an unfinished offline compression of this table in this date, "" when none. The marker
+/ is beside the staging area, never in the table directory: a stray file there made KDB-X refuse the directory ('parse).
+/ A marker whose entry is gone - a person put the backup back and deleted it - is dropped.
+/ @private
+.qetl.io.compress_pending:{[root;d;t]
+    m:.qetl.io.compress_marker[root;d;t];
+    if[()~key hsym `$m; :""];
+    j:first read0 hsym `$m;
+    $[()~key hsym `$j; [.qetl.io.sh["rm -f";m]; ""]; j]}
+
+/ Private: the refusal for an unfinished compression: the exact commands that put the originals back and rerun it.
+/ The journal entry sits in <scratch>/journal, the backup in <scratch>/backup/<date>/<table>, and the scratch directory
+/ in the --tmp-dir the compression was given.
+/ @private
+.qetl.io.compress_recovery:{[root;d;t;j]
+    sw:.qetl.job.bounded.state.shell_word;
+    scratch:"/" sv -2_"/" vs j;
+    bdir:scratch,"/backup/",string[d],"/",string t;
+    live:.qetl.io.part_path[root;d;t];
+    fs:$[()~key hsym `$bdir; `symbol$(); key hsym `$bdir];
+    mvs:{[sw;bdir;live;f] "  mv ",sw[bdir,"/",string f]," ",sw[live,"/",string f]}[sw;bdir;live] each fs;
+    "refused: ",live," has an unfinished offline compression - its original columns are in a backup. Put them back, delete the journal entry and rerun it:\n",
+        $[count mvs; "\n" sv mvs; "  (no file is left in the backup: nothing to move back)"],
+        "\n  rm -f ",sw[j],
+        "\n  uqs data compress --offline --apply --quiesced"," --hdb ",sw[1_string root]," --table ",string[t]," --date ",string[d]," --tmp-dir ",sw["/" sv -1_"/" vs scratch],"\n"}
+
+/ Private: does the persisted coverage ledger hold a current claim, under any partition and source
+/ version, that overlaps [lo;hi] for dataset `t`? Dataset and table share a name. 0b where the
+/ coverage module is not loaded (a loader of the HDB writer alone) or has no ledger file.
+/ @private
+.qetl.io.covered_range:{[t;lo;hi] .qetl.io.covered_range_of[t;lo;hi;`all]}
+
+/ Private: covered_range counting only the claims LIKE the rows in question: a claim of the unpartitioned sentinel, or one whose
+/ partition is among `parts`. Another partition's claim over the same hours covers other rows. `all counts every claim. A process
+/ with no status directory has no ledger to read.
+/ @private
+.qetl.io.covered_range_of:{[t;lo;hi;parts]
+    if[not `read_disk in key `.qetl.coverage; :0b];
+    led:@[.qetl.coverage.read_disk;::;{[e] $[e like "status_dir:*"; 0b; 'e]}];
+    if[0b~led; :0b];
+    led:select from led where dataset=t, superseded_at=.qetl.coverage.still_current, range_from<=hi, range_to>lo;
+    $[`all~parts; 0<count led; 0<count select from led where (null partition) or partition in parts]}
 
 / Private: trim a partition whose columns have different lengths back to the
 / shortest, the state a kill part way through an APPEND leaves (write_hdb
@@ -260,11 +321,67 @@
     base:.qetl.io.part_path[root;d;t];
     if[()~key hsym `$base,"/.d"; :0b];
     if[.qetl.io.quarantine_incomplete[root;d;t]; :0b];
+    .qetl.io.trim_ragged[root;d;t]}
+
+/ Private: the partition an append is about to extend has columns of one length, under the table's claim the
+/ writer holds: a dead sibling's append (killed between two columns) is trimmed here, not appended onto (recover
+/ repaired it only for the run that crashed). Run before the type check: PeachQ cannot read the meta of a
+/ ragged partition. A stale compression marker is dropped on the way.
+/ @private
+.qetl.io.align_part:{[root;d;t]
+    if[()~key hsym `$.qetl.io.part_path[root;d;t],"/.d"; :0b];
+    .qetl.io.compress_pending[root;d;t];
+    .qetl.io.trim_ragged[root;d;t]}
+
+/ Private: the distinct symbols of rows `from` on of one column file, when it holds symbols - plain, or enumerated against a
+/ domain file of the root; none for any other column.
+/ @private
+.qetl.io.tail_syms:{[root;file;from]
+    v:from _ get file;
+    $[11h=type v; distinct v; (type v) within 20 76h; distinct (get .Q.dd[root;key v]) `long$v; `symbol$()]}
+
+/ Private: cut every column of the partition back to the shortest one. A kill part way through an append leaves them
+/ ragged, and an append onto that misaligns every row it adds against its columns. The lengths are the files' own: a
+/ mapped read of a column file counts its rows from the header, compressed or not (0.5 ms for a 20M-row compressed column
+/ on KDB-X, 1 ms on PeachQ), so the check reads no data. A killed append writes its columns in .d order, so the lengths
+/ never rise along .d; one that does (a column shorter than a LATER one) is a truncated file, not a killed append. A row past
+/ the shortest column lacks a column, so it was never published unless a column was truncated since; the ledger tells:
+/ the cut is REFUSED when the lengths rise along .d and the table has any claim over the day, or when a claim LIKE the tail
+/ rows - the unpartitioned sentinel, or a partition among the symbols of ANY symbol column of the tail (a table may be
+/ partitioned by feed or venue, not sym) - covers their `time` range. No `time` among the long columns means no row has one,
+/ and nothing to compare. What is cut - only the cut rows of the long columns - is kept in
+/ <staging>/quarantine/<date>/<table>.torn (a partial copy is deleted if the saving fails), and logged with the short columns
+/ and the counts.
+/ @param root the HDB root
+/ @param d the date
+/ @param t the table
+/ @return 1b when it trimmed something
+/ @throws error when the rows to cut may be covered by a claim
+/ @private
+.qetl.io.trim_ragged:{[root;d;t]
+    base:.qetl.io.part_path[root;d;t];
     c:get hsym `$base,"/.d";
     n:{[base;c] count get hsym `$base,"/",string c}[base] each c;
     if[1=count distinct n; :0b];
     m:min n;
-    {[base;m;c] f:hsym `$base,"/",string c; f set m#get f}[base;m] each c where n>m;
+    longc:c where n>m;
+    tt:$[`time in longc; m _ get hsym `$base,"/time"; `timestamp$()];
+    ps:distinct raze {[root;base;m;c] .qetl.io.tail_syms[root;hsym `$base,"/",string c;m]}[root;base;m] each longc;
+    rises:not all (-1_n)>=1_n;
+    held:$[rises; .qetl.io.covered_range[t;`timestamp$d;(`timestamp$d+1)-1];
+        count tt; .qetl.io.covered_range_of[t;min tt;max tt;ps]; 0b];
+    if[held;
+        .qetl.log.ch.err[`storage;"columns of different lengths, and the ledger covers the rows past the shortest",$[rises;" (a column is shorter than a later one: a truncated file, not a killed append)";""],": nothing was cut. To repair it, either restore the short columns (",(", " sv string c where n=m),") from a backup, or - if the extra rows of ",(", " sv string longc)," are garbage - cut each of those to ",string[m]," rows (in q: f set ",string[m],"#get f) under the table's claim, then rerun\n";
+            `table`date`rows!(t;d;c!n)];
+        '"refused: ",base," has columns of different lengths (",(", " sv {string[x]," ",string y}'[c;n]),") and the ledger covers the rows past ",string[m],"; the steps to repair it are in the ERROR log line just before this"];
+    q:(.qetl.io.staging[root]),"/quarantine/",string[d],"/",string[t],".torn";
+    .qetl.io.sh["rm -rf";q];
+    .qetl.io.sh["mkdir -p";q];
+    .[{[base;m;q;longc] {[base;m;q;c] (hsym `$q,"/",string c) set m _ get hsym `$base,"/",string c}[base;m;q] each longc};
+        (base;m;q;longc);{[q;e] .qetl.io.sh["rm -rf";q]; 'e}[q]];
+    {[base;m;c] f:hsym `$base,"/",string c; f set m#get f}[base;m] each longc;
+    @[{.qetl.log.ch.warn[`storage;"trimmed the ragged columns a killed append left";x]};
+        `table`date`short`rows`kept`copy!(t;d;c where n=m;c!n;m;`$q);{[e] (::)}];
     1b}
 
 \d .

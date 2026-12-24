@@ -94,6 +94,43 @@ def test_an_outcome_is_recorded_and_the_last_one_read_back(places):
     assert store.last_outcome("a") == {"exit_code": 0, "started": "s2", "ended": "e2"}
 
 
+def _record_many(name, k):
+    for i in range(400):
+        store.record(name, {"w": k, "i": i, "pad": "x" * 60})
+
+
+def test_runs_recording_at_once_never_rotate_a_fresh_file_over_the_kept_generation(
+    places, monkeypatch
+):
+    """The size check, rotation and append are one locked step: two runs that both saw the file
+    over its limit renamed the second one's fresh file over the generation the first had kept."""
+    import multiprocessing as mp
+    import time
+
+    limit = 10_000
+    monkeypatch.setenv("UQS_CRON_LOG_MAX_BYTES", str(limit))
+    file = store.outcomes_path("p")
+    kept = file.with_name(file.name + ".1")
+    procs = [mp.get_context("fork").Process(target=_record_many, args=("p", k)) for k in range(5)]
+    for proc in procs:
+        proc.start()
+    deadline = time.monotonic() + 90
+    short = []
+    while any(proc.is_alive() for proc in procs) and time.monotonic() < deadline:
+        try:
+            size = kept.stat().st_size
+        except FileNotFoundError:
+            continue
+        if size < limit:
+            short.append(size)
+    for proc in procs:
+        proc.join(timeout=5)
+        assert proc.exitcode == 0
+    assert not short, (
+        f"a generation below the {limit}-byte limit was kept: {sorted(set(short))[:5]}"
+    )
+
+
 def test_a_repeated_option_clashes_and_a_repeatable_one_does_not():
     class P:
         def __init__(self, *opts, multiple=False, secondary=()):

@@ -224,7 +224,7 @@
     days:.qetl.io.days_of[root;data`time];
     / Every date's types are checked before any is touched, and before .Q.en
     / extends the sym file (#2329).
-    {[root;target;data;days;d] .qetl.io.require_part_types[root;hsym `$(string .Q.par[root;d;target]),"/";data where days=d]
+    {[root;target;data;days;d] .qetl.io.align_part[root;d;target]; .qetl.io.require_part_types[root;hsym `$(string .Q.par[root;d;target]),"/";data where days=d]
         }[root;target;data;days] each distinct days;
     / the sym mutex, only for the enumeration: the table's own claim is already held (#3076)
     data:.qetl.io.sym_locked[root;.qetl.io.enum_rows;(root;data)];
@@ -413,6 +413,7 @@
             {[root;target;d] not ()~key hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each span;
         / a visited day is written too, rows or not (#2186)
         .qetl.io.require_eod_done[root;target;dates]];
+    .qetl.io.align_part[root;;target] each dates;
     o:opts,enlist[`target]!enlist target;
     / Every refusal before .Q.en extends the sym file, as the append path's: a refused
     / batch's new symbols otherwise stayed in the sym file for good (#3404, #3432 COREB3-12).

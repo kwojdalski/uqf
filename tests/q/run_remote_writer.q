@@ -36,7 +36,7 @@ check:{[label;ok]
 root:statusdir,"/hdb";
 system"mkdir -p ",root;
 (hsym `$root,"/sym") set `symbol$();
-/ The port is one the OS hands out (.qt.support.free_port), not a random draw
+/ The port is one .qt.support.free_port found free, not a random draw
 / from 5510+, where TorQ stacks run (#2259); one that already answers - a
 / leftover receiver - is skipped, never tested as this run's receiver.
 port:.qt.support.free_port[];

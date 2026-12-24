@@ -333,7 +333,29 @@ day_logs:{[dir;want]
         '"qtorq.day_logs: ",(string m)," records no schema, so its logs cannot be named - refusing to guess from the plant's current tables"];
     keep:{[want;fed] any ((),fed) in want}[want] each t`tbls;
     t:select seq,logname,schema from t where keep, not null logname;
-    `seq`logname xasc t}
+    / ONE ROW PER LOG FILE: a plant started twice within a second reuses a log's name and lists it again in stpmeta, and the file was
+    / read once per listing. The listings of one file are merged: the earliest seq, and the union of their schemas (the file holds the
+    / messages of every run, so it must be named by every table any of them logged; a table named by two keeps its first schema).
+    t:0!select seq:min seq, schema:{(,/) reverse x} schema by logname from t;
+    `seq`logname xasc `seq`logname`schema#t}
+
+/ The log files a replay is asked to read, one entry per file. TorQ's `.sub.replay` reads each (message count; file) the plant
+/ lists, and the plant lists a file once per stpmeta row naming it - a plant started twice within a second reuses a log's name -
+/ so a job started on the plant's day replayed that file once per listing. A file listed twice is read once, with the largest
+/ count of its listings (0Wj, every message, covers the others), at the place of its first listing.
+/ @param logfilelist a list of (message count; file) pairs, as `.sub.replay` takes it
+/ @return the list with each file once
+/ @eg .qtorq.one_read_per_log ((2;`:/a);(5;`:/b);(0Wj;`:/a))  /  the first file once, at 0Wj, then the second at 5
+one_read_per_log:{[logfilelist]
+    if[2<>count first logfilelist,enlist 0 0; :logfilelist];
+    f:logfilelist[;1];
+    g:group f;
+    ({[l;g;k] (max l[g k;0]; k)}[logfilelist;g]) each distinct f}
+
+/ TorQ's replay, behind one_read_per_log. Wrapped once, where this file loads: a process that loads it twice is not wrapped twice.
+if[(`replay in key `.sub) and not `sub_replay_orig in key `.qtorq;
+    `.qtorq.sub_replay_orig set .sub.replay;
+    `.sub.replay set {[tabs;realsubs;schemalist;logfilelist] .qtorq.sub_replay_orig[tabs;realsubs;schemalist;.qtorq.one_read_per_log logfilelist]}];
 
 / Whether housekeeping gzipped a plant day (tplogzip): its `stpmeta.gz` is there and its
 / `stpmeta` is not (OPSSCR-6).
@@ -786,6 +808,39 @@ sub_upd:{[job;h;t;x]
     record_received[t;x];
     h[t;x]}
 
+/ The plant's day, as the plant's own log directory names it, read now: the plant's `plant_day` hook over the handle `sub_handle`
+/ names. 0Nd when the plant cannot say (a warning is logged by the hook).
+/ @param tbls the tables the hooks are for
+/ @return a date, or 0Nd
+/ @private
+sub_read_plant_day:{[tbls] plant_hooks[{(get sub_handle)"(.stplg.kdbtplog;.proc.procname;.stplg.dldir)"};tbls][`plant_day][]}
+
+/ Has the plant rolled while this job was cut off from it? The job records the plant's day when it arms its resubscription
+/ (torq_stream.q) and moves it at each end of day it handles (.qetl.job.stream.plant_day); a resubscription that finds the plant
+/ LATER than that missed an end of day, and with it the rows logged on the days between and the state they carried. The plant's
+/ log of the current day is all a resubscription replays, so those rows cannot be had here: the job is marked GAPPED
+/ (.qetl.stream_health.gap: `uqs status` shows it failing, with this reason), one ERROR names the days and the remedy - restart the
+/ job, whose catch-up replays the days from the plant's logs - and it publishes no carry snapshot and moves no end-of-day marker
+/ until it is restarted (a snapshot or a marker past the gap would make that restart skip the days). The current day is replayed
+/ as before. A plant that cannot say its day is an ERROR and changes nothing: the job is not gapped.
+/ @param hooks the plant_hooks dictionary
+/ @return 1b when the job is gapped
+/ @private
+sub_check_roll:{[hooks]
+    job:sub_job;
+    if[job in key .qetl.stream_health.gapped; :1b];
+    now:hooks[`plant_day][];
+    if[null now; .qetl.log.ch.err[`ipc;"the plant cannot say which day it is on - whether it rolled while this job was cut off is not known, and the resubscription goes ahead as it would without the check";enlist[`job]!enlist job]; :0b];
+    want:.qetl.job.stream.plant_day job;
+    if[(null want) or now<=want; :0b];
+    missed:" " sv string want+til now-want;
+    why:"missed the end of day of ",missed," while cut off from its tickerplant: the rows logged on those days and the state they carried are not applied. Restart the job - it replays the days from the plant's logs. Until then it publishes no carry snapshot and moves no end-of-day marker";
+    .qetl.log.ch.err[`ipc;"resubscribed after the plant rolled - ",why;`job`expected_day`plant_day!(job;want;now)];
+    .qetl.stream_health.gap[job;why];
+    / a bars job's windows of the missed day would be published in the day they close in, not the day they belong to
+    if[job in key .qetl.job.stream.bars.registry; .qetl.job.stream.bars.withhold_rolled job];
+    1b}
+
 / TorQ's own resubscription (.sub.autoreconnect, switched on by AUTORECONNECT)
 / calls this for each subscription that went inactive once the tickerplant's
 / handle is back. TorQ's version subscribes WITHOUT replay, so everything the
@@ -809,6 +864,8 @@ sub_resubscribe:{[row]
     / capability first, on the same handle, so the plant never strips the rows a replay is catching up on
     .qtorq.schema.announce `procname`proctype`w#row;
     / the schemas inside the trap: a plant that cannot answer for this table is this table's failure, not the tick's
+    hooks:plant_hooks[{(get sub_handle)"(.stplg.kdbtplog;.proc.procname;.stplg.dldir)"};enlist t];
+    .[sub_check_roll;enlist hooks;{[e] .qetl.log.ch.warn[`ipc;"could not check whether the plant rolled";enlist[`error]!enlist e]}];
     r:.[{[t;insts;proc] sub_load_schemas[proc`w;(),t]; (1b;.sub.subscribe[t;$[((),`)~insts;`;insts];0b;1b;proc])};(t;insts;`procname`proctype`w#row);{(0b;x)}];
     `.qtorq.sub_since set (`symbol$())!`timestamp$();
     .qetl.job.stream.catching_up[sub_job;0b];
@@ -1079,7 +1136,21 @@ with_reconnect:{[name;what;f]
 / @param t the destination table
 / @param x the rows, any shape publish takes
 / @return the number of rows published
-publish_reconnecting:{[name;t;x] with_reconnect[name;"publish ",string t;{[t;x;h] publish[h;t;x]}[t;x]]}
+publish_reconnecting:{[name;t;x] with_reconnect[name;"publish ",string t;{[t;x;h] publish[h;t;sub_unrolled x]}[t;x]]}
+
+/ The rows of a bars job's output that a GAPPED job may still publish: not those of windows the plant's roll has ended. The bars
+/ timer's publish reopens the tickerplant handle when it restarted, and the reopen runs the resubscription - the roll check and
+/ the withholding (sub_check_roll) - inside that publish, which then went on with the rows it already held: a window of the day
+/ before the roll was filed in the day after. Run on the handle f is handed, so after any reopen.
+/ @param x the rows about to be published
+/ @return x, less the rows of windows ended by the plant's roll when the job is gapped and a bars job
+/ @private
+sub_unrolled:{[x]
+    j:sub_job;
+    if[not (j in key .qetl.stream_health.gapped) and (j in key .qetl.job.stream.bars.registry) and (98h=type x) and `bar_start in cols x; :x];
+    roll:.qetl.job.stream.rolling.plant_roll[j;(get ` sv (.qetl.job.stream.namespace j),`now)[]];
+    if[null roll; :x];
+    x where not ((x`bar_start)+(.qetl.job.stream.bars.def j)`width)<=roll}
 
 / How many rows of `t` the segmented tickerplant on `h` has written to its
 / log, read from its own counters (lib/torq/code/segmentedtickerplant/stplog.q).
