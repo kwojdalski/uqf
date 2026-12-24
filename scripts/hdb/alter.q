@@ -933,10 +933,8 @@ if[count pending; refuse "an offline compression of ",string[tbl]," is unfinishe
 / and attributes, so -undo can put them back. A resumed run adds each
 / partition it will change that the first run's journal does not name (one
 / written since), or -undo would leave it changed.
-/ the rows a partition holds, by its first column: what the final check holds every column to, and the run's journal records
-rows_of:{[d] count get in_dir[d;first get in_dir[d;`.d]]}
 entry:{[d] c:get in_dir[d;`.d];
-    e:`partition`dir`d`attrs`rows!(partition_of d;1_string d;string c;string col_attr[d] each c;rows_of d);
+    e:`partition`dir`d`attrs!(partition_of d;1_string d;string c;string col_attr[d] each c);
     / a -map's column is a long once mapped, so its undo needs the domain it was enumerated against
     $[op~`map; e,(enlist `domain)!enlist string key get in_dir[d;target_col]; e]};
 if[not undoing;
@@ -997,11 +995,9 @@ problems:{[]
     hold:now where has_d each now;
     want:$[undoing; source_shape; target_shape];
     bad:{[want;d] s:shape_of d; $[s~want; ""; partition_of[d],": ",describe_shape s]}[want] each hold;
-    / every column holds as many rows as the first, and as many as the partition held before the run (a journal that recorded it)
+    / every column of a partition holds as many rows as the first (not as many as before the run: a backfill may add rows meanwhile)
     bad:bad,{[d] n:{[d;c] count get in_dir[d;c]}[d] each get in_dir[d;`.d];
-        e:$[(part_sym d) in journal_parts; entry_of d; ()];
-        was:$[99h=type e; $[`rows in key e; "j"$e`rows; 0N]; 0N];
-        $[(1<count distinct n) or (not null was) and not was=first n; partition_of[d],": its columns hold ",(", " sv string n)," rows",$[null was; ""; ", the partition held ",string[was]," before the run"]; ""]} each hold;
+        $[1<count distinct n; partition_of[d],": its columns hold ",(", " sv string n)," rows"; ""]} each hold;
     if[op~`attr;
         bad:bad,{[d]
             mine:(part_sym d) in journal_parts;

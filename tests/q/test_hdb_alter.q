@@ -319,6 +319,21 @@
     .qunit.assertTrue[(1=a 1) and .qt.qproc.hdbalter.says[a;"its columns hold"];"the final check names the partition and the counts"];
     .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"failed";"and does not call the run completed"]};
 
+/ An ordinary backfill adds rows to a journalled date while the journal is open or after it closed: the undo and the resume still run, and
+/ the final check holds only that every column of a partition is as long as the first.
+.qt.qproc.hdbalter.test_a_backfill_that_added_rows_does_not_break_the_undo_or_the_resume:{[t]
+    grow:{[root] d:hsym `$root,"/2026.01.04/pb/"; {[d;c] f:` sv d,c; .[f;();,;enlist last get f]}[d] each get ` sv d,`.d};
+    root:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root;"-addcol qty:f -apply"];
+    grow root;
+    u:.qt.qproc.hdbalter.undo root;
+    .qunit.assertTrue[(0=u 1) and .qt.qproc.hdbalter.says[u;"final check clean"];"the undo is clean after a backfill grew a date"];
+    root2:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root2;"-addcol qty:f -apply -test_interrupt_after 1"];
+    grow root2;
+    a:.qt.qproc.hdbalter.on[root2;"-addcol qty:f -apply"];
+    .qunit.assertTrue[(0=a 1) and .qt.qproc.hdbalter.says[a;"final check clean"];"and so is the resume"]};
+
 / --- plan, resume and undo agree with the write (#3190) ------------------------------
 
 / Undo the newest journal of `root`, applied: (output lines; exit code).

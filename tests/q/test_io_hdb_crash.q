@@ -492,7 +492,8 @@
     ids:100+til 5;
     m[`write][`hragged;([] time:2026.01.02D12:00:00.000000000+1000000*til 5; sym:`$"s",/:string ids mod 5; id:ids; k:ids*3; px:ids%7)];
     `.qetl.io.append_end set old;
-    .qunit.assertEquals[.qt.qetl.hdb_crash.seen;20 5;"the marker holds the rows the date had and the rows the append adds"];
+    .qunit.assertEquals[2#.qt.qetl.hdb_crash.seen;20 5;"the marker holds the rows the date had and the rows the append adds"];
+    .qunit.assertTrue[(3=count .qt.qetl.hdb_crash.seen) and .qt.qetl.hdb_crash.seen[2]<=.z.p;"and the time it began"];
     .qetl.io.append_end[root;2026.01.02;`hragged];
     .qunit.assertEquals[.qetl.io.append_intent[root;2026.01.02;`hragged];();"and append_end drops it"];
     m[`write][`hragged;([] time:2026.01.02D13:00:00.000000000+1000000*til 5; sym:`$"s",/:string ids mod 5; id:ids; k:ids*3; px:ids%7)];
@@ -538,19 +539,95 @@
     r:.qetl.io.compress_pending[root;2026.01.02;`hcrash];
     .qunit.assertEquals[(r;()~key hsym `$mk);("";1b);"installed: not pending, marker dropped"]};
 
-/ A nested column whose companion file is gone crashes KDB-X when mapped: every writer and recover refuse it, naming the file, before
-/ anything counts the column's rows. It is known to be nested by a sibling date that has the companion.
-.qt.qetl.hdb_crash.test_a_nested_column_without_its_companion_is_refused_before_it_is_read:{[t]
+/ What a recover or a write does costs nothing in other dates: no partition listing of the root, and a flat column beside dates where
+/ it is nested (an older date, written before the column became nested) is a valid partition.
+.qt.qetl.hdb_crash.test_a_write_or_recover_looks_at_no_other_date_and_a_flat_beside_a_nested_one_is_valid:{[t]
     root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
     nested:{[d] ([] time:d+1000000*til 5; sym:5#`a; id:til 5; note:{"n",string x} each til 5)};
-    m[`write][`hnest;nested 2026.01.02D00:00:00.000000000]; m[`write][`hnest;nested 2026.01.03D00:00:00.000000000]; m[`finish][::];
-    b:.qetl.io.part_path[root;2026.01.03;`hnest];
-    system "rm -f ",b,"/note#";
-    r:@[{.qetl.io.align_part[x;2026.01.03;`hnest]; "no error"};root;{x}];
-    .qunit.assertTrue[r like "*lacks the companion file of nested column note*";"a write refuses"];
-    r:@[{.qetl.io.quarantine_incomplete[x;2026.01.03;`hnest]; "no error"};root;{x}];
-    .qunit.assertTrue[r like "*lacks the companion file of nested column note*";"recover refuses"];
-    .qunit.assertEquals[.qetl.io.align_part[root;2026.01.02;`hnest];0b;"the sibling that has its companion is untouched"]};
+    m[`write][`hnest;nested 2026.01.02D00:00:00.000000000]; m[`finish][::];
+    b:.qetl.io.part_path[root;2026.01.03;`hnest]; system "mkdir -p ",b;
+    (hsym `$b,"/") set .Q.en[root;([] time:2026.01.03D00:00:00.000000000+1000000*til 5; sym:5#`a; id:til 5; note:`$"n",/:string til 5)];
+    old:.qetl.io.part_dates;
+    `.qt.qetl.hdb_crash.listed set 0;
+    `.qetl.io.part_dates set {`.qt.qetl.hdb_crash.listed set 1+.qt.qetl.hdb_crash.listed; x};
+    r:.[{[x;m] .qetl.io.align_part[x;2026.01.03;`hnest]; .qetl.io.quarantine_incomplete[x;2026.01.03;`hnest]; m[`recover][`hnest;2026.01.03D00:00:00.000000000;2026.01.04D00:00:00.000000000]};(root;m);{x}];
+    `.qetl.io.part_dates set old;
+    .qunit.assertEquals[.qt.qetl.hdb_crash.listed;0;"no root listing"];
+    .qunit.assertEquals[$[10h=type r;r;`ok];`ok;"the flat partition beside a nested one is not refused"]};
+
+/ A torn nested column: its index ran ahead of its data (the natural kill between the two files). With the append's marker EVERY column
+/ is cut to the rows the date held, reading only that many rows - also when all the lengths agree (the nested column last) - and the
+/ nested tail is not copied, which crashed KDB-X on every retry.
+.qt.qetl.hdb_crash.torn_nested:{[nested_last]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    mk:{[nl;h;n;i] x:([] time:2026.01.02D00:00:00.000000000+h+1000000*til n; sym:n#`a; id:i+til n; note:{"n",string x} each i+til n); $[nl; x; `time`sym`note`id#x]}[nested_last];
+    m[`write][`hnest;mk[0;20;0]];
+    b:.qetl.io.part_path[root;2026.01.02;`hnest];
+    s0:hcount hsym `$b,"/note#";
+    .qetl.io.append_begin[root;2026.01.02;`hnest;20;20];
+    (hsym `$b,"/") upsert .Q.en[root;mk[1000000000;20;100]];
+    system "perl -e 'truncate($ARGV[0],",(string s0),")' '",b,"/note#'";
+    if[not nested_last; (hsym `$b,"/id") set 20#get hsym `$b,"/id"];
+    r:@[{.qetl.io.align_part[x;2026.01.02;`hnest]};root;{x}];
+    (r;{@[{count get x};hsym `$x,"/",string y;{[e] 0N}]}[b] each `time`sym`id`note;key hsym `$(.qetl.io.staging root),"/quarantine/2026.01.02";.qetl.io.append_intent[root;2026.01.02;`hnest])}
+
+.qt.qetl.hdb_crash.test_a_torn_nested_column_is_cut_to_the_rows_the_marker_says_the_date_held:{[t]
+    {[nl]
+        r:.qt.qetl.hdb_crash.torn_nested nl;
+        $[.qetl.io.on_peachq;
+            / PeachQ maps no nested column whose data is short: it is refused, loudly, with the date untouched
+            .qunit.assertTrue[(10h=type first r) and (first r) like "*has a column that cannot be read*";"PeachQ: refused, naming the column"];
+            [.qunit.assertEquals[(r 1;r 3);(4#20;());"every column holds the 20 rows the date held, the marker is gone (nested last: ",string[nl],")"];
+             .qunit.assertTrue[not 10h=type first r;"and nothing was thrown"]]]} each 01b};
+
+/ An append killed and a marker that outlives it (a power loss brings the file back after the append's claim was staged): the proof needs
+/ that no claim over the date was recorded since the marker was written. An empty, garbled or null marker is no marker.
+.qt.qetl.hdb_crash.marker_state:{[claim_at;marker_text]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
+    .qt.qetl.hdb_crash.ragged[root;`time]; .qt.qetl.hdb_crash.ragged[root;`sym];
+    mf:.qetl.io.append_marker[root;2026.01.02;`hragged]; system "mkdir -p ","/" sv -1_"/" vs mf;
+    if[not ()~marker_text; (hsym `$mf) 0: marker_text];
+    ledger:{[at;u] ([] dataset:enlist `hragged; partition:enlist `; source_version:enlist `v1; superseded_at:enlist .qetl.coverage.still_current; range_from:enlist 2026.01.02D00:00; range_to:enlist 2026.01.03D00:00; rows_published:enlist 23; recorded_at:enlist at; run_id:enlist 0Ng; touched:enlist `date$())}[claim_at];
+    r:@[{.qt.qetl.hdb_crash.under_ledger[x;{[root;u] .qetl.io.align_part[root;2026.01.02;`hragged]}[y]]}[ledger];root;{x}];
+    (r;count get hsym `$(.qetl.io.part_path[root;2026.01.02;`hragged]),"/time")}
+
+.qt.qetl.hdb_crash.refused:{[x] (10h=type x) and x like "*the ledger covers*"}
+
+.qt.qetl.hdb_crash.test_a_marker_that_outlives_its_append_proves_nothing_once_a_claim_was_recorded_since:{[t]
+    ts:string `long$.z.p-0D00:00:01;
+    ok:.qt.qetl.hdb_crash.refused;
+    r:.qt.qetl.hdb_crash.marker_state[2026.01.02D00:00;enlist "20 3 ",ts];
+    .qunit.assertEquals[r;(1b;20);"a claim recorded before the marker: proven, cut"];
+    r:.qt.qetl.hdb_crash.marker_state[.z.p+0D00:10;enlist "20 3 ",ts];
+    .qunit.assertTrue[ok first r;"a claim recorded after it: refused"];
+    r:.qt.qetl.hdb_crash.marker_state[`timestamp$"j"$"J"$ts;enlist "20 3 ",ts];
+    .qunit.assertTrue[ok first r;"a claim recorded at the very instant: refused"];
+    r:.qt.qetl.hdb_crash.marker_state[2026.01.02D00:00;enlist "20 3 ",string `long$.z.p+1D];
+    .qunit.assertTrue[ok first r;"a marker from the future (the clock stepped back): refused"];
+    {[x] r:.qt.qetl.hdb_crash.marker_state[2026.01.02D00:00;x];
+        .qunit.assertTrue[(.qt.qetl.hdb_crash.refused first r) and not (first r) like "*type*";"no marker: refused as with none, never a type error: ",-3!x]} each (enlist "";enlist "20";enlist "20 3";enlist "20 3 x";enlist "20 3 ";enlist "0N 3 1";enlist "-5 3 1";enlist "20 3 1 9";enlist "a b c";enlist "  ");
+    r:.qt.qetl.hdb_crash.marker_state[2026.01.02D00:00;()];
+    .qunit.assertTrue[ok first r;"an empty marker file likewise"]};
+
+/ finish does not sort a date a live process's failed append tore: it is cut first.
+.qt.qetl.hdb_crash.test_finish_cuts_a_torn_date_before_it_sorts:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
+    .qetl.io.append_begin[root;2026.01.02;`hragged;20;3];
+    .qt.qetl.hdb_crash.ragged[root;`time]; .qt.qetl.hdb_crash.ragged[root;`sym];
+    m[`finish][::];
+    b:.qetl.io.part_path[root;2026.01.02;`hragged];
+    .qunit.assertEquals[{count get hsym `$x,"/",string y}[b] each `time`sym`id`k`px;5#20;"every column holds the 20 rows"];
+    .qunit.assertEquals[`long$sum null (.qt.qetl.hdb_crash.read[root;`hragged])`px;0;"no nulls were sorted in"]};
+
+/ retire drops the table's append marker with the table.
+.qt.qetl.hdb_crash.test_a_dropped_table_takes_its_append_marker:{[t]
+    root:.qt.qetl.hdb_crash.root[]; m:.qetl.io.hdb[root;`time];
+    m[`write][`hragged;.qt.qetl.hdb_crash.rows[]];
+    .qetl.io.append_begin[root;2026.01.02;`hragged;20;3];
+    .qetl.io.retire[root;2026.01.02;`hragged];
+    .qunit.assertEquals[.qetl.io.append_intent[root;2026.01.02;`hragged];();"gone"]};
 
 / --- #2496: a later write restores a dead writer's retired copy first -----------
 

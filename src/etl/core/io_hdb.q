@@ -673,7 +673,7 @@
     .qetl.io.restore_retired[root;] each distinct todo`tbl;
     {[root;d;t]
         / Gone since it was queued (quarantined by recover, or retired): nothing to finish.
-        if[()~key hsym `$.qetl.io.part_path[root;d;t],"/.d"; :(::)];
+        if[()~key hsym `$.qetl.io.part_path[root;d;t],"/.d"; :(::)]; .qetl.io.align_part[root;d;t]; / a date a live process's failed append tore is cut first, never sorted with nulls
         c:get hsym `$.qetl.io.part_path[root;d;t],"/.d";
         rule:.qetl.io.sort_rule[t;c];
         / SORTED IN STAGING, NEVER IN PLACE (#2184). xasc rewrites a splayed
