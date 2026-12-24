@@ -271,7 +271,14 @@ def test_every_job_on_a_remote_plant_gets_its_own_batches_once(tmp_path: Path) -
                     break
             time.sleep(0.2)
         procs.append(
-            start("-job", "fx_positions,exec_bars", "-tp", str(plant_port), "-port", str(job_port))
+            start(
+                "-job",
+                "fx_positions,exec_bars,fx_positions",  # a job named twice runs once
+                "-tp",
+                str(plant_port),
+                "-port",
+                str(job_port),
+            )
         )
         out = ""
         for _ in range(50):
@@ -315,6 +322,24 @@ n:0; while[(0=f[]) and n<150; system "sleep 0.1"; n+:1];
 -1 "FAILED:",string f[];
 exit 0
 """
+
+
+@pytest.mark.parametrize("flag", ["-tp", "-port", "-plant"])
+def test_a_port_that_is_not_a_bare_number_is_refused_not_ignored(tmp_path: Path, flag: str) -> None:
+    """`-tp localhost:5010` read as no -tp: the job ran on a private plant, silently."""
+    q, env = _kdbx()
+    done = subprocess.run(
+        [q, "scripts/jobs/run_stream.q", "-q", "-job", "fx_positions", flag, "localhost:5010"]
+        + ["-logdir", str(tmp_path / "tplog")],
+        cwd=UQF_ROOT,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert f"-{flag[1:]} localhost:5010 is not a port number" in done.stdout + done.stderr
 
 
 def test_a_job_whose_remote_plant_dies_beats_as_not_subscribed(tmp_path: Path) -> None:
