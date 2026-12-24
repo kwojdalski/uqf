@@ -325,3 +325,22 @@ def test_only_ssh_s_own_last_fatal_line_says_nothing_ran(stderr, in_doubt):
     from uqs.deploy.remote import dropped
 
     assert dropped(_done("", rc=255, stderr=stderr)) is in_doubt
+
+
+class SecondCtrlCInTheReadBack(FakeRemote):
+    """Ctrl-C at activate, and again while `current` is read back: the move never ran."""
+
+    def run(self, script, timeout, stage, as_login=False):
+        if stage in ("activate", "inspect"):
+            self.scripts.append((stage, script))
+            raise KeyboardInterrupt
+        return super().run(script, timeout, stage, as_login)
+
+
+def test_a_second_ctrl_c_in_the_read_back_never_records_an_unactivated_release_as_deployed(
+    tmp_path,
+):
+    _, report, raised = _push(tmp_path, SecondCtrlCInTheReadBack(UPGRADE))
+    assert isinstance(raised, KeyboardInterrupt)
+    assert report["status"] == "failed" and report["stage"] == "interrupted"
+    assert report["rollback"].startswith("rollback interrupted")

@@ -316,19 +316,20 @@ def _run(
     except BaseException as exc:
         if activated:
             raise  # deployed; prune_after recorded the prune as interrupted
+        # Ctrl-C in the verify wait, or a bug's KeyError: the previous release
+        # may already be down, so it is rolled back as a failed stage is, and
+        # then the interruption goes on to the caller (#1664). Set before anything
+        # else runs, so a second Ctrl-C in the read-back below leaves it failed.
+        report.status = "failed"
+        report.stage = "interrupted"
+        report.error = _describe(exc)
+        report.rollback = "rollback interrupted - the previous release may be down: check it"
         if activating and read_current(dep) == rid:  # Ctrl-C after the move landed
             report.status, report.stage, report.error = "deployed", "done", ""
             report.rollback = "not needed"
             log.warning("interrupted, but current names {}: kept", rid)
             raise
-        # Ctrl-C in the verify wait, or a bug's KeyError: the previous release
-        # may already be down, so it is rolled back as a failed stage is, and
-        # then the interruption goes on to the caller (#1664).
-        report.status = "failed"
-        report.stage = "interrupted"
-        report.error = _describe(exc)
         log.error("INTERRUPTED: {}", redact(report.error))
-        report.rollback = "rollback interrupted - the previous release may be down: check it"
         report.rollback = rollback_failed_push(
             dep, release, started, stopped_previous, previous, (prev_profile, prev_extra, prev_env)
         )
