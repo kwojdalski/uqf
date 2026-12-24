@@ -119,6 +119,19 @@ def _classify_file(path: Path) -> tuple[set[Kind], tuple[str, ...]]:
         raise UqsError(f"{path}: {exc}") from None
 
 
+def takes(path: Path) -> bool:
+    """Whether `plan` would take the `*.q` file `path`: not a test, and it declares one kind
+    of source, worker or job (a library's file does not)."""
+    if TEST_FILE.match(path.name):
+        return False
+    try:
+        return len(_classify_file(path)[0]) == 1
+    except OSError:
+        return False
+    except UqsError:
+        return True  # plan refuses a file it cannot read: not one to wave through
+
+
 def _status(source: Path, destination: Path, mode: Mode | None = None) -> Status:
     """NEW, SAME or CONFLICT. Given the `mode` the install will use, a file in
     place in the OTHER form is a conflict: a link left by `--link` is not the
