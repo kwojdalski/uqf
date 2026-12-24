@@ -505,3 +505,22 @@ def test_a_lock_released_between_the_mkdir_and_the_read_is_taken(tmp_path):
     finally:
         held.release()
     assert not (tmp_path / "deploy.lock").exists()
+
+
+class LosesTheTakeAnswer(LocalRemote):
+    """The mkdir lands, and ssh then drops: exit 255."""
+
+    def run(self, script: str, timeout: int, stage: str, as_login: bool = False):
+        r = super().run(script, timeout, stage, as_login)
+        if "mkdir" in script and "deploy.lock/owner" in script and not r.returncode:
+            return subprocess.CompletedProcess([], 255, "", "client_loop: send disconnect")
+        return r
+
+
+def test_a_take_whose_ssh_answer_was_lost_removes_the_lock_it_made(tmp_path):
+    """The lock is proven this run's by its owner record, which RELEASE compares."""
+    cfg = _server(tmp_path / "uqf").cfg
+    server = Server(cfg, LosesTheTakeAnswer(), release="20261008T120000Z-0123456789ab")
+    with pytest.raises(DeployError, match="exit 255"):
+        server.take_lock()
+    assert not (tmp_path / "uqf" / "deploy.lock").exists()

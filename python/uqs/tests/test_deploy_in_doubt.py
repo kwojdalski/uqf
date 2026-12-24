@@ -19,6 +19,7 @@ from test_deploy import _HEALTHY, SERVER, FakeRemote, _args, _artifact, _done, _
 from uqs.deploy import driver
 from uqs.deploy.config import DeployError
 from uqs.deploy.remote import Remote, StepTimedOut
+from uqs.deploy.server import Server
 
 LOCK_RELEASE = "rm -rf /opt/uqf/deploy.lock"
 
@@ -218,3 +219,72 @@ def test_an_interrupt_while_the_run_writes_its_report_still_frees_the_lock(tmp_p
     assert isinstance(raised, KeyboardInterrupt)
     assert remote.ran(LOCK_RELEASE), "the lock is released"
     assert report["status"] == "deployed"
+
+
+class SshDrops(FakeRemote):
+    """The script at `stage` runs, but ssh then answers with `stderr` and exit 255."""
+
+    def __init__(self, stage: str, marker: str, stderr: str, rules=UPGRADE):
+        super().__init__(dict(rules))
+        self.at, self.marker, self.stderr = stage, marker, stderr
+
+    def run(self, script, timeout, stage, as_login=False):
+        if stage == self.at and self.marker in script and self.stderr:
+            self.scripts.append((stage, script))
+            stderr, self.stderr = self.stderr, ""
+            return _done("", rc=255, stderr=stderr)
+        return super().run(script, timeout, stage, as_login)
+
+
+def test_a_start_whose_ssh_dropped_is_in_doubt_as_a_timeout_is(tmp_path, log_text):
+    remote = SshDrops("start", "uqs start --profile essential", "client_loop: send disconnect")
+    code, report, raised = _push(tmp_path, remote)
+    assert raised is None and code == 1
+    assert report["rollback"].startswith("not rolled back: the start step lost its ssh connection")
+    assert remote.stage("rollback") == [], "nothing starts or stops beside the start it may race"
+    assert not remote.ran(LOCK_RELEASE), "the lock is kept"
+    _says_how_to_free_the_lock(log_text(), "start", "lost its ssh connection")
+
+
+@pytest.mark.parametrize(
+    ("stderr", "doubt"),
+    [
+        ("ssh: connect to host uqf-server port 22: Connection refused", False),
+        ("user@uqf-server: Permission denied (publickey).", False),
+        ("client_loop: send disconnect: Broken pipe", True),
+    ],
+)
+def test_an_ssh_that_never_connected_leaves_nothing_in_doubt(tmp_path, stderr, doubt):
+    remote = SshDrops("start", "", stderr)
+    server = Server(parse_args(_args(_artifact(tmp_path))), remote)
+    server.remote.run("true", 30, "start")
+    assert (server.locker.in_doubt is not None) is doubt
+
+
+class ActivateInterrupted(FakeRemote):
+    """`current` moves, and the step is then interrupted or timed out on this side."""
+
+    moved = ""
+
+    def __init__(self, exc, rules=UPGRADE):
+        super().__init__(dict(rules))
+        self.exc = exc
+
+    def run(self, script, timeout, stage, as_login=False):
+        if stage == "activate":
+            self.scripts.append((stage, script))
+            self.moved = script.split("ln -sfn releases/")[1].split()[0]
+            raise self.exc
+        if stage == "inspect":
+            self.scripts.append((stage, script))
+            return _done(self.moved)
+        return super().run(script, timeout, stage, as_login)
+
+
+@pytest.mark.parametrize("exc", [StepTimedOut("activate", "no answer"), KeyboardInterrupt()])
+def test_an_interrupted_activation_that_moved_current_is_a_deployed_push(tmp_path, exc):
+    remote = ActivateInterrupted(exc)
+    _, report, raised = _push(tmp_path, remote)
+    assert report["status"] == "deployed" and report["rollback"] == "not needed"
+    assert isinstance(raised, KeyboardInterrupt) == isinstance(exc, KeyboardInterrupt)
+    assert remote.stage("rollback") == []

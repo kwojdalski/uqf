@@ -68,7 +68,7 @@ from datetime import UTC, datetime
 from uqs import liveness
 from uqs.deploy.config import Config, DeployError
 from uqs.deploy.lock_scripts import BEAT, BREAK, GUARD, HEARTBEAT, INFO, RELEASE
-from uqs.deploy.remote import Doubt, Transport, _checked, q, script
+from uqs.deploy.remote import Doubt, Transport, _checked, dropped, q, script
 from uqs.logger import get_logger
 
 log = get_logger()
@@ -238,23 +238,29 @@ class Lock:
         try:
             r = self._mkdir_script(owner)
         except BaseException:
-            # Ctrl-C or a timeout in the round trip: the mkdir may have landed.
-            # RELEASE removes the lock only while its owner is this record (#3403)
-            try:
-                self.remote.run(
-                    script(RELEASE.format(lock=q(self.path), owner=q(owner))),
-                    self.cfg.command_timeout,
-                    "lock",
-                )
-            except Exception as exc:  # noqa: BLE001 - the interruption is what is raised
-                log.warning("could not remove {} after an interrupted take: {}", self.path, exc)
+            self._undo_take(owner)
             raise
+        if dropped(r):
+            self._undo_take(owner)
         if r.returncode == 3:
             return False
         _checked(r, "lock", "taking the deployment lock")
         self.owner = owner
         self._start_beater()
         return True
+
+    def _undo_take(self, owner: str) -> None:
+        """Ctrl-C, a timeout or a dropped connection in the round trip: the mkdir may have
+        landed. RELEASE removes the lock only while its owner is this record (#3403), so a
+        lock it finds is proven this run's, and another's is never touched."""
+        try:
+            self.remote.run(
+                script(RELEASE.format(lock=q(self.path), owner=q(owner))),
+                self.cfg.command_timeout,
+                "lock",
+            )
+        except Exception as exc:  # noqa: BLE001 - the interruption is what is raised
+            log.warning("could not remove {} after an interrupted take: {}", self.path, exc)
 
     def _mkdir_script(self, owner: str):
         return self.remote.run(

@@ -87,6 +87,24 @@ def _clock(at: float) -> str:
     return time.strftime("%H:%M:%S", time.localtime(at))
 
 
+#: ssh's own exit when the connection fails or drops (never the script's: see `dropped`)
+SSH_FAILED = 255
+
+#: What ssh says when it never reached the server's shell: nothing ran there.
+NEVER_RAN = re.compile(
+    r"ssh: connect to host|ssh: Could not resolve|Permission denied|Host key verification failed"
+    r"|kex_exchange_identification|REMOTE HOST IDENTIFICATION"
+)
+
+
+def dropped(r: subprocess.CompletedProcess) -> bool:
+    """ssh lost the connection around a step that may have started: its exit 255, unless it
+    says it never connected. The server's shell may still be running the script, so the step
+    is in doubt, as a timeout is (#2979). A script's own exit 255 reads the same and is
+    treated as in doubt too: the lock is kept, which costs a `rm`, never a second release."""
+    return r.returncode == SSH_FAILED and not NEVER_RAN.search(r.stderr or "")
+
+
 class StepTimedOut(DeployError):
     """A remote step this side stopped waiting for (#2979). The server bounds
     each step below the client's wait, but this side cannot see that it
