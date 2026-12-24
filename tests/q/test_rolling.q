@@ -555,6 +555,31 @@
     .qunit.assertTrue[0D00:05 in (.qt.qetl.job.stream.rolling.published[])`window;"covered from 00:05"];
     .qunit.assertEquals[.qt.qetl.job.stream.rolling.ns[nm;`withheld];`timespan$();"and no longer withheld"]};
 
+/ A rolling job that resubscribed after the plant rolled (torq_pipeline.q, sub_check_roll) has a hole in its buffer: the windows reaching
+/ back across it are withheld until the buffer covers them, not published understated - a restart would not publish them again.
+.qt.qetl.job.stream.rolling.test_a_gapped_rolling_job_withholds_the_windows_reaching_across_the_missed_rows:{[t]
+    system"mkdir -p build/test-status"; setenv[`UQF_STATUS_DIR;"build/test-status"];
+    nm:.qt.qetl.job.stream.rolling.job`rt_gapped;
+    t0:.qt.qetl.job.stream.rolling.t0;
+    .qt.qetl.job.stream.rolling.feed[nm;t0+0D00:00:30;`a;2f];
+    .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0+0D00:01;
+    before:.qt.qetl.job.stream.rolling.ns[nm;`covered_from];
+    / cut off from the plant until its new log began at 10:03
+    .qt.qetl.job.stream.rolling.with_roll[nm;{[] 2026.10.09D10:03:00}];
+    hp:.qetl.job.stream.plant_day; hg:.qetl.stream_health.gapped; hj:.qtorq.sub_job;
+    `.qetl.job.stream.plant_day set (enlist nm)!enlist 2026.10.08;
+    `.qetl.stream_health.gapped set (`symbol$())!();
+    `.qtorq.sub_job set nm;
+    `.qt.qetl.job.stream.rolling.clock set t0+0D00:03:30;
+    gapped:.qtorq.sub_check_roll `earlier_days`plant_day`has_log!({[t;a;b] ()};{[u] 2026.10.09};{[d] 1b});
+    `.qetl.job.stream.plant_day set hp; `.qetl.stream_health.gapped set hg; `.qtorq.sub_job set hj;
+    `.qt.qetl.job.stream.rolling.sent set ();
+    `.qt.qetl.job.stream.rolling.clock set t0+0D00:04;
+    .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0+0D00:04;
+    p:.qt.qetl.job.stream.rolling.published[];
+    .qunit.assertEquals[(gapped;before<t0+0D00:03;.qt.qetl.job.stream.rolling.ns[nm;`covered_from]);(1b;1b;t0+0D00:03);"gapped, and covered only from the plant's current log"];
+    .qunit.assertEquals[(distinct p`window;.qt.qetl.job.stream.rolling.ns[nm;`withheld]);(enlist 0D00:01;enlist 0D00:05);"the 5m window reaches across the hole: withheld"]};
+
 / A job stood as `start` leaves it: the transport's plant_roll recorded for it.
 .qt.qetl.job.stream.rolling.with_roll:{[nm;hook] `.qetl.job.stream.rolling.roll_hooks set .qetl.job.stream.rolling.roll_hooks,enlist[nm]!enlist enlist hook;}
 

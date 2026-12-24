@@ -553,6 +553,20 @@ roll_boundary:{[began;adjs;offset]
     c:max {[b;z] ("d"$b-z)+z}[began] each tods;
     $[(began-c)<=roll_settle; c; began]}
 
+/ roll_boundary for a TorQ 6 plant: the roll its getroll gives half a day before `began` (roll6) - the plant computes a roll at
+/ the end of the day before, not at the roll itself - when that lies within roll_settle before began, else began. Its own formula,
+/ not a candidate offset: the roll's local time may not exist that day (a spring-forward skips it), and the offsets at began and
+/ a day before it then name neither the roll nor an hour near it.
+/ @param began the UTC instant the day's first log opened, or null
+/ @param off the plant's rolltimeoffset
+/ @param rows the zone's table rows: gmtDateTime, adjustment, localDateTime
+/ @return a timestamp: the roll, or began
+/ @eg .qtorq.roll_boundary6[0Np;0D;()]  / 0Np
+roll_boundary6:{[began;off;rows]
+    if[null began; :began];
+    c:roll6[off;rows;began-0D12];
+    $[(c<=began) and (began-c)<=roll_settle; c; began]}
+
 / The roll after `p` that TorQ 5's getroll gives: the roll's time of day is rolltimeoffset less the
 / roll zone's offset now (its adjtime reads .z.p), the day is p's.
 / @param off the plant's rolltimeoffset
@@ -622,9 +636,10 @@ roll_model:{[off;rows;now;at;got]
 / @eg .qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D;0Np;0D 0D;0D)}  / 2026.10.10D00:00:00.000000000
 plant_roll:{[h]
     r:h"{[n] began:@[{[u] m:.stpm.metatable; $[count m; (min m`start)-.eodtime.dailyadj; 0Np]};::;0Np]; adj:{[t] exec adjustment from .tz.t asof `timezoneID`gmtDateTime!(.eodtime.rolltimezone;t)}; pr:@[{tz:.eodtime.rolltimezone; g:1_exec gmtDateTime from .tz.t where timezoneID=tz,adjustment<>prev adjustment; at:(neg[4&count g where g<.z.p]#g where g<.z.p)-0D00:00:01; (at;.eodtime.getroll each at;.z.p;select gmtDateTime,adjustment,localDateTime from .tz.t where timezoneID=tz)};::;{(`timestamp$();`timestamp$();.z.p;())}]; (n;adj each (n;n-1D);began;$[null began; 0D 0D; adj each (began;began-1D)];@[value;`.eodtime.rolltimeoffset;0D];pr)} .eodtime.nextroll";
-    / only the candidates of the day before began are TorQ 5's; a TorQ 6 roll used the offset at began
-    if[$[5<count r; 6=roll_model[r 4;r[5;3];r[5;2];r[5;0];r[5;1]]; 0b]; r[3]:2#r[3;0]];
-    $[null r 2; (r[0]-1D)+r[1;0]-r[1;1]; roll_boundary[r 2;r 3;r 4]]}
+    / only the candidates of the day before began are TorQ 5's; TorQ 6 computes the roll in the zone's local time, so a roll that a
+    / clock change put in the gap of a spring-forward is converted with the offset BEFORE it: neither candidate, but roll6's own answer
+    six:$[5<count r; 6=roll_model[r 4;r[5;3];r[5;2];r[5;0];r[5;1]]; 0b];
+    $[null r 2; (r[0]-1D)+r[1;0]-r[1;1]; six; roll_boundary6[r 2;r 4;r[5;3]]; roll_boundary[r 2;r 3;r 4]]}
 
 / Scratch for earlier_days: one log's messages, and the span's.
 collected:()
@@ -839,6 +854,8 @@ sub_check_roll:{[hooks]
     .qetl.stream_health.gap[job;why];
     / a bars job's windows of the missed day would be published in the day they close in, not the day they belong to
     if[job in key .qetl.job.stream.bars.registry; .qetl.job.stream.bars.withhold_rolled job];
+    / a rolling job's windows reaching across the missed rows would be published understated
+    if[job in key .qetl.job.stream.rolling.registry; .qetl.job.stream.rolling.withhold_rolled job];
     1b}
 
 / TorQ's own resubscription (.sub.autoreconnect, switched on by AUTORECONNECT)

@@ -607,6 +607,28 @@
         .qetl.log.ch.info[`transform;"every window is covered";(enlist[`transform]!enlist name),enlist[`covered_from]!enlist cf]];
     }
 
+/ After a resubscription that found the plant rolled while the job was cut off (torq_pipeline.q, sub_check_roll): the buffer has a
+/ hole - the rows logged since the cut, on the days between - and covered_from, set when the job first started, still says the
+/ buffer is complete from before it. Every window reaching back across the hole would be published understated, and a restart
+/ would not publish it again (last_as_of comes from the job's own output). So the buffer is complete only from the plant's
+/ current log: covered_from moves to its start (the clock where the plant cannot say), and the windows reaching earlier are
+/ withheld, as after a restart, until the buffer covers them. The warning names the twin that refills the span.
+/ @param name the job
+/ @return the instant the buffer is now covered from
+/ @private
+.qetl.job.stream.rolling.withhold_rolled:{[name]
+    ns:.qetl.job.stream.namespace name;
+    now:(get ` sv ns,`now)[];
+    roll:.qetl.job.stream.rolling.plant_roll[name;now];
+    cf:` sv ns,`covered_from;
+    from_ts:$[null roll; now; roll]|0Np^get cf;
+    cf set from_ts;
+    twins:.qetl.uptime.twins name;
+    refill:$[count twins; "refill it with: uqs job backfill ",string[first twins]," --from <the first point it could not publish> --to ",string from_ts; "no bounded twin refills it"];
+    .qetl.log.ch.warn[`eod;"the job resubscribed after the plant rolled - windows reaching before the plant's current log are withheld, because the rows between are not in its buffer; ",refill;
+        (enlist[`transform]!enlist name),enlist[`covered_from]!enlist from_ts];
+    from_ts}
+
 / The plant's day has ended. A rolling window is not day-bucketed, so nothing
 / is published and the buffer is kept; the series carries on across the roll.
 / @param name the job
