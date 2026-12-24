@@ -470,3 +470,8 @@
     b:([] time:2#2026.09.17D10:00:00.000000000; venue:2#`fx; sym:2#`EURUSD; fill_id:2#enlist enlist "7"; has:00b);
     r:.qf.port.first_deliveries[.qf.port.no_fills_applied[];b;1D];
     .qunit.assertEquals[count r`seen;1;"the first delivery is recorded whatever the batch's has column holds"]};
+
+.qt.qf.port.positions.test_ccy_legs_on_int_rates_does_not_wrap_at_32_bits:{[t]
+    / 3e7 * 16000 = 4.8e11, past an int
+    r:.qf.port.ccy_legs[`USDIDR;30000000i;16000i];
+    .qunit.assertEquals["j"$r`amount;30000000 -480000000000j;"the quote leg"]};

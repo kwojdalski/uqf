@@ -294,3 +294,14 @@
 .qt.qf.exec.benchmarks_market.test_an_infinite_mid_is_no_mid_at_trade:{[t]
     judged:.qt.qf.exec.benchmarks.trade[1;1.2;1e6;1];
     .qunit.assertTrue[all null .qf.exec.bench_mid_at_trade[judged;enlist[`book]!enlist .qt.qf.exec.benchmarks.book[enlist 0;enlist 0w];::];"null, not 0w"]};
+
+/ A print with no usable price or no size takes no part in a bucket's VWAP, so it does not make its bucket one that has
+/ prints: a trade after a tape that ends on such a print is judged against the last bucket with a real one, not null.
+.qt.qf.exec.benchmarks_market.test_bucket_vwap_skips_unusable_prints_when_it_finds_the_last_bucket:{[t]
+    p:enlist[`bucket]!enlist 2f;
+    judged:.qt.qf.exec.benchmarks.rows[enlist 3;enlist 1.0;enlist 1e6;enlist 1];
+    / volume before the prints 0 1 2: buckets 0 0 1; bucket 1 holds only the unusable print, so bucket 0's (1+2)/2 stands
+    zero_size:enlist[`trades]!enlist .qt.qf.exec.benchmarks.tape[0 1 2;1 2 2f;1 1 0f];
+    unpriced:enlist[`trades]!enlist .qt.qf.exec.benchmarks.tape[0 1 2;1 2 0n;1 1 1f];
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;zero_size;p];enlist 1.5;"a zero-size print closes nothing"];
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;unpriced;p];enlist 1.5;"an unpriced print closes nothing"]};

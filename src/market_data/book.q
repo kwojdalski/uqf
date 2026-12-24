@@ -242,7 +242,9 @@
 / @param sizes level sizes in the ladder's own base currency, aligned to prices
 / @return (invertedPrices;rescaledSizes), still best-first
 / @eg .qf.mkt.invert_book_depth[1.1000 1.1002;1000000 1000000]  -> (0.9090909 0.9089256;1100000 1100200f)
-.qf.mkt.invert_book_depth:{[prices;sizes] (1%prices;sizes*prices)};
+.qf.mkt.invert_book_depth:{[prices;sizes]
+    / int sizes times int prices wrapped at 32 bits: the product is taken in floats, as sweep_price promotes an int ladder
+    (1%prices;("f"$sizes)*prices)};
 
 / The share of a sweep's size under which a level's consumed slice is float
 / rounding of the running sum, not a fill: 1e-13 is some 450 ulps of a double,

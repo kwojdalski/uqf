@@ -82,7 +82,10 @@
 / @param fwd outright forward rate
 / @return the carry P&L, in quote currency
 / @eg .qf.port.carry_pnl[1000000;1.10;1.1050]  -> 5000f
-.qf.port.carry_pnl:{[notional;spot;fwd] notional*(fwd-spot)};
+.qf.port.carry_pnl:{[notional;spot;fwd]
+    / Promote short and int quotes before the difference and the notional product, as pnl does.
+    if[(abs type fwd) in 5 6h; fwd:"j"$fwd];
+    notional*(fwd-spot)};
 
 / One-sided parametric (variance-covariance) VaR for a position with
 / annualised volatility vol over a horizon of t years, at a one-tailed
