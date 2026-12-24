@@ -181,18 +181,20 @@ NULL = "__uqs_null__"
 
 def uncarried(result: Any) -> Any:
     """`result`, what kola returned for `carried` text, as q held it: a dictionary
-    without the entry that carried it, at any depth."""
-    if (
-        isinstance(result, str) and result == NULL
-    ):  # the symbol `(::)` went as: kola reads it as an empty list
-        return None
+    without the entry that carried it, and each NULL as None, at any depth and in
+    a table's columns."""
+    import polars as pl
+
+    if isinstance(result, str):
+        return None if result == NULL else result
     if isinstance(result, dict):
-        result.pop(PAD, None)
-        for v in result.values():
-            uncarried(v)
-    elif isinstance(result, list | tuple):
-        for v in result:
-            uncarried(v)
+        return {k: uncarried(v) for k, v in result.items() if k != PAD}
+    if isinstance(result, list | tuple):
+        return type(result)(uncarried(v) for v in result)
+    if isinstance(result, pl.DataFrame):
+        text = [n for n, k in result.schema.items() if k in (pl.String, pl.Categorical)]
+        named = [n for n in text if (result[n].cast(pl.String) == NULL).any()]
+        return result.with_columns(pl.col(n).cast(pl.String).replace(NULL, None) for n in named)
     return result
 
 

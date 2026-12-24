@@ -75,15 +75,20 @@ and `eq_markout` is the dataset that scores equity fills against these books
 ([markouts](markouts.md#eq_markout1)).
 
 **An empty level's size is null, and history holds both spellings.** A book
-level with no price (a thin book, an emptied side) has a null price and a null
-size, which is what the live handler publishes and what the fold now writes for
-a backfill. Backfilled partitions written before that hold Databento's padding,
-`0`, at those levels. The readers (`order_book_imbalance`,
-`book_pressure_at_level`, `depth_ratio` and `imbalance_vol`, built on them) read
-a trailing run of null sizes as `0`, so old partitions, new ones and live rows
-give one answer; a null with a size behind it is still bad data and stays null.
-A reader that sees sizes and not prices cannot tell a bad null at the very end
-of a ladder from an undefined level, and reads it as `0` too.
+level with no price has a null price and a null size, which is what the live
+handler publishes and what the fold now writes for a backfill. Backfilled
+partitions written before that hold Databento's padding, `0`, at those levels.
+The readers (`order_book_imbalance`, `book_pressure_at_level`, `depth_ratio` and
+`imbalance_vol`, built on them) read a trailing run of null sizes as `0`, so old
+partitions, new ones and live rows give one answer for a thin book; a null with
+a size behind it is still bad data and stays null. A reader that sees sizes and
+not prices cannot tell a bad null at the very end of a ladder from an undefined
+level, and reads it as `0` too.
+
+A side with no level at all is the exception. An old partition reads it as a
+size of `0` (an imbalance of 1 or -1), and a new partition or a live row gives
+null. Filter those books out (`null first bid_prices`, or the ask's) before
+comparing the measures across old and new dates.
 
 The handler is not a process.csv row, for the same reason cryptorust is not: a q
 process cannot hold a Databento subscription, so it gets a pidfile and a
