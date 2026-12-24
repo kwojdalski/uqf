@@ -457,7 +457,7 @@
 / (lag-1 pairs), written at the index the window ends on. No builtin rolls a
 / correlation, so this loops; every index before the first full window is null (0n).
 / @param ofi_series an OFI vector, e.g. from ofi or ofi_multilevel
-/ @param window the moving-window size, in rows (needs >=4: w rows give w-1 lag pairs; under 3 non-null pairs, as with ofi's warm-up null, is null, #2430)
+/ @param window the moving-window size, in rows (needs >=4: w rows give w-1 lag pairs; under 3 non-null pairs, as with ofi's warm-up null, or a constant side, is null, #2430)
 / @return a vector, same length as ofi_series, lag-1 autocorrelation per window ending at that index
 / @throws error if window is not a whole number of rows (require_window: a fraction failed with a bare 'type, #3265), or is below 4
 / @eg .qf.mkt.ofi_autocorrelation[1 -1 2 0 -3 4;4]
@@ -472,7 +472,7 @@
         lagged:-1_segment;
         current:1_segment;
         ok:not null lagged+current;
-        result[i-1]:$[3>sum ok; 0n; cor[lagged where ok;current where ok]];
+        result[i-1]:$[3>sum ok; 0n; (.qf.math.is_constant lagged where ok) or .qf.math.is_constant current where ok; 0n; cor[lagged where ok;current where ok]];
         i+:1];
     result};
 

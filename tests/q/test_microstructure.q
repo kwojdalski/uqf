@@ -1205,3 +1205,9 @@
 .qt.qf.mkt.microstructure.test_quotes_for_sym_ignores_a_target_sym_column:{[t]
     q:([] time:2026.09.17D10:00:00.000000000+til 4; sym:`A`B`A`B; bid_prices:4#enlist 1 2f; bid_sizes:4#enlist 1 1f; ask_prices:4#enlist 3 4f; ask_sizes:4#enlist 1 1f);
     .qunit.assertEquals[(.qf.mkt.quotes_for_sym[`t;update target_sym:`B from q;`A])`time;2026.09.17D10:00:00.000000000 2026.09.17D10:00:00.000000002;"the parameter, not the column, picks the sym"]};
+
+/ A constant flow has no autocorrelation: cor of identical floats read 1 (KDB-X on 10#0.3, PeachQ on 10#0.1).
+.qt.qf.mkt.microstructure.test_ofi_autocorrelation_of_a_constant_flow_is_null:{[t]
+    .qunit.assertTrue[all null .qf.mkt.ofi_autocorrelation[10#0.3;8];"0.3"];
+    .qunit.assertTrue[all null .qf.mkt.ofi_autocorrelation[10#0.1;8];"0.1"];
+    .qt.support.assertApprox[.qf.mkt.ofi_autocorrelation[1e6+1 -1 2 0 -3 4f;4] 5;cor[2 0 -3f;0 -3 4f];1e-6;"a flow on a large level still has one"]};

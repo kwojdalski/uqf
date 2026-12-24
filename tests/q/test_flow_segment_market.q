@@ -365,3 +365,11 @@
     .qunit.assertEquals[cols r;`sym`venue`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes;"the declared columns and the ladders, nothing else"];
     .qunit.assertEquals[(first r`bid_prices;first r`ask_sizes);(100 99 98 97 96f;5#2f);"cut to five levels"];
     .qunit.assertThrows[{.qetl.segment.market.rows_of x};delete bid_sizes from x;"segment: the books lack bid_sizes";"a book without a ladder is refused by name"]};
+
+/ A mid one ulp off between grid points did not move: its realized vol is 0, not 1e-16 noise.
+.qt.qetl.segment.market.test_rv_of_an_unmoved_mid_is_zero:{[t]
+    ts:2026.09.17D10:00:00+1000000000*til 31;
+    j:31#0 1 0 0 1 2;
+    / bid 109994-(1+j), ask 109994+(1+j): a symmetric widening, the mid is 1.09994 give or take an ulp
+    m:0.5*(((109994-1+j)%1e5)+(109994+1+j)%1e5);
+    .qunit.assertEquals[.qetl.segment.market.rv_of[ts;m;0D00:00:30;0D00:00:01;last ts;til 31];0f;"no move, no vol"]};

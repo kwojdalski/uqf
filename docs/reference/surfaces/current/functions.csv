@@ -1985,6 +1985,7 @@ qf.math,PI,value,,
 qf.math,burstiness,function,1,gaps
 qf.math,horner_eval,function,2,coeffs x
 qf.math,inv_ncdf,function,1,p
+qf.math,is_constant,function,1,x
 qf.math,is_flat,function,1,x
 qf.math,ncdf,function,1,x
 qf.math,nearest,function,2,centroids z

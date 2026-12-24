@@ -164,7 +164,7 @@
     px:`float$w`price;
     flow:(`float$w`side)*`float$w`size;
     ok:(.qf.mkt.vol_is_price px) and not null flow;
-    r:1_ deltas log px where ok;
+    r:.qf.mkt.vol_log_returns px where ok;
     signed:1_ flow where ok;
     if[2>count r; :0n];
     if[.qf.math.is_flat signed; :0n];

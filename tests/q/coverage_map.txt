@@ -2319,6 +2319,7 @@ src/foundation/stats.q	.qf.math.inv_ncdf	test_docstring_examples.q,test_risk.q,t
 src/foundation/stats.q	.qf.math.ncdf	test_docstring_examples.q,test_options.q,test_stats.q
 src/foundation/stats.q	.qf.math.npdf	test_docstring_examples.q,test_options.q,test_stats.q
 src/foundation/stats.q	.qf.math.round_half_away	test_docstring_examples.q,test_flow_segment_core_fixes.q,test_stats.q,test_volatility_ticks.q
+src/foundation/stats.q	.qf.math.is_constant	test_clusters.q,test_docstring_examples.q,test_flow_segment_core_fixes.q,test_microstructure.q,test_stats.q
 src/foundation/stats.q	.qf.math.is_flat	test_docstring_examples.q,test_stats.q,test_volatility_micro.q,test_volatility_tails.q
 src/integrations/data.q	.qdata.cfg	test_data.q
 src/integrations/data.q	.qdata.databentoDir	test_data.q

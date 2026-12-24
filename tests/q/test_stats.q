@@ -59,3 +59,14 @@
     .qunit.assertEquals[.qf.math.round_half_away ints;ints;"integral inputs need no float arithmetic"];
     .qunit.assertEquals[.qf.math.round_half_away 4503599627370497f;first ints;"adding a half would round up a whole double"];
     .qunit.assertEquals[.qf.math.round_half_away 0.49999999999999994 0.5;0 1;"a number immediately below a half stays below it"]};
+
+/ The extremes, not the variance against the level: a constant is one value whatever its float noise, a real spread on a
+/ large level (EURUSD mid sd 4e-6, a BTC mid, a nanosecond clock) is not.
+.qt.qf.math.stats.test_is_constant_tells_one_value_from_a_small_spread_on_a_large_level:{[t]
+    .qunit.assertTrue[.qf.math.is_constant 40#0.3;"a constant series"];
+    .qunit.assertTrue[.qf.math.is_constant 1 0n 1f;"nulls are left out"];
+    .qunit.assertTrue[(.qf.math.is_constant 0#0f) and (.qf.math.is_constant 3#0n) and .qf.math.is_constant enlist 2f;"empty, all null, one value"];
+    .qunit.assertTrue[.qf.math.is_constant 3#0w;"an infinity repeated is one value"];
+    .qunit.assertFalse[.qf.math.is_constant 1.10000+4.1e-6*40?1f;"a EURUSD mid with sd 4e-6"];
+    .qunit.assertFalse[.qf.math.is_constant 60000+0.58*-1 1 0 1 -1f;"a BTC mid with sd 0.58"];
+    .qunit.assertTrue[.qf.math.is_flat 1.10000+4.1e-6*-1 1 0 1 -1f;"is_flat would have called that flat"]};

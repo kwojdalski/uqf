@@ -197,3 +197,11 @@
     .qunit.assertEquals[fit`scale;1 0.5;"the constant is 1, the other is its own sd"];
     .qunit.assertTrue[1e-12>sum abs first .qf.math.zscore_apply[fit;(40#0.3;40#1 2f)];"and standardises to zero"];
     .qt.support.assertApprox[(.qf.math.zscore_fit[enlist 1e-6*40#1 2f;enlist `a])`scale;enlist 0.5e-6;1e-9;"a tiny real spread is measured"]};
+
+/ A small real spread on a large level is a spread: EURUSD mids with sd ~4e-6 keep their own scale (is_flat called them flat).
+.qt.qf.math.clusters.test_a_small_spread_on_a_large_level_keeps_its_scale:{[t]
+    mid:1.1+1e-5*-1 1 0 1 -1 0 1 -1f;
+    fit:.qf.math.zscore_fit[(mid;60000+0.5*-1 1 -1 1 -1 1 -1 1f);`a`b];
+    .qunit.assertTrue[all fit[`scale]<1e-3 1f;"the sd of the feature, not 1"];
+    .qt.support.assertApprox[fit`scale;(sqrt var mid;0.5);1e-9;"their own sd"];
+    .qunit.assertEquals[(.qf.math.zscore_fit[(0#0f;3#0n;enlist 2f;3#0w);`a`b`c`d])`scale;1 1 1 1f;"empty, null, one value, infinite: scale 1"]};

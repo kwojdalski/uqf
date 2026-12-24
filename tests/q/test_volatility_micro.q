@@ -191,3 +191,10 @@
     e:n#enlist `float$();
     w:([] time:2026.09.17D10:00:00.000000000+0D00:00:01*til n; bid_prices:e; bid_sizes:e; ask_prices:e; ask_sizes:e);
     .qunit.assertTrue[null .qf.mkt.vol_ofi_var[w;::];"nothing quoted, nothing measured"]};
+
+/ A price that did not move (equal by q's tolerant =) is a zero return, so the slope is exactly 0, not 1e-17.
+.qt.qf.mkt.volatility_micro.test_kyle_lambda_of_an_unmoved_price_is_zero:{[t]
+    j:0 1 0 0 1 2;
+    px:0.5*(((109994-1+j)%1e5)+(109994+1+j)%1e5);
+    w:([] time:2026.09.17D10:00:00+1000000000*til 6;price:px;size:1 2 1 3 1 2f;side:1 -1 1 1 -1 1);
+    .qunit.assertEquals[.qf.mkt.vol_kyle_lambda[w;::];0f;"no price move, no lambda"]};

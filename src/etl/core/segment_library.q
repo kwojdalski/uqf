@@ -57,7 +57,7 @@
 / @eg .qetl.segment.spread (60#0f),(20#5f),20#-5f  ->  3.162278
 .qetl.segment.spread:{[x]
     m:.qf.math.robust_std x;
-    $[(null m) or m<=0f; dev x; m]}
+    $[(null m) or m<=0f; $[(1<count x) and .qf.math.is_constant x; 0f; dev x]; m]}
 
 / The volatility each trade's curve is divided by: the robust standard deviation of the first horizon's markout across the sym's trades,
 / shrunk toward the market's by the sym's sample size, so a sym with few trades borrows from the market. A figure that is zero or unknown

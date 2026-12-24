@@ -428,3 +428,9 @@
     / too. A sub-millisecond horizon is named in microseconds, so two horizons never share a column.
     .qunit.assertEquals[.qetl.segment.round_sig 123456789012.5 -123456789012.5;123456789013 -123456789013f;"half away from zero"];
     .qunit.assertEquals[.qetl.segment.curve_column each 0D00:00:00.0025 0D00:00:00.0015 0D00:00:00.002 0D00:00:00.000000001 0D00:00:10;`curve_2500us`curve_1500us`curve_2ms`curve_1ns`curve_10000ms;"distinct names, whole milliseconds as before"]};
+
+/ Identical non-zero markouts have a dev of float noise (5.6e-17), not a spread: the market's figure stands in.
+.qt.qetl.segment.core_fixes.test_identical_markouts_have_no_spread:{[t]
+    .qunit.assertEquals[.qetl.segment.spread 40#0.3;0f;"constant: zero, not noise"];
+    .qunit.assertEquals[distinct .qetl.segment.volatility[40#`q;40#0.3;0f];enlist 1f;"so the market's 1 applies"];
+    .qunit.assertTrue[0f<.qetl.segment.spread 1e6+0.5*-1 1 -1 1 0 0 0 0 0f;"a real spread on a large level"]};

@@ -99,4 +99,15 @@
     v:"f"$x where not null x;
     $[2>count v; 1b; (var v)<=1e-10*avg v*v]};
 
+/ Is a series one value, by q's tolerant =? The variance of identical floats is a few ulps of noise (var 40#0.3 is 5e-33
+/ on KDB-X), but unlike is_flat this tests the extremes, not the variance relative to the level: a real spread on a large
+/ level (a EURUSD mid with sd 4e-6, a BTC mid, a nanosecond timestamp) is NOT constant and is_flat would call it flat.
+/ @param x a numeric vector; nulls are left out
+/ @return 1b when the largest and smallest value are tolerantly equal, or with fewer than two values
+/ @eg .qf.math.is_constant 40#0.3  -> 1b
+/ @eg .qf.math.is_constant 1.1+1e-6*til 3  -> 0b
+.qf.math.is_constant:{[x]
+    v:"f"$x where not null x;
+    $[2>count v; 1b; (max v)=min v]};
+
 \d .
