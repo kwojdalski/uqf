@@ -906,6 +906,12 @@
 
 / --- one read per log file -----------------------------------------------------------------
 
+/ stp1 loads this before it opens its logs, whose names end in the second: the names of two runs differ however fast it is started again.
+.qt.qtorq.pipeline.test_a_plant_opens_its_logs_in_a_later_second_than_it_was_started_in:{[t]
+    sec:{[] "j"$`second$.z.p};
+    took:{[sec;i] s:sec[]; t0:.z.p; system "l scripts/processes/uqs_fresh_log.q"; (sec[]<>s;(.z.p-t0)<0D00:00:02)}[sec] each til 3;
+    .qunit.assertTrue[all raze took;"a new second each time, within two seconds"]};
+
 / A plant started twice within a second reuses a log's name and lists the file again in stpmeta.
 .qt.qtorq.pipeline.test_a_log_file_listed_twice_in_stpmeta_is_read_once:{[t]
     root:.qt.qtorq.pipeline.plant_root[];

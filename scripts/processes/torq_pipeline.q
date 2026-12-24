@@ -345,7 +345,7 @@ day_logs:{[dir;want]
 / count of its listings (0Wj, every message, covers the others), at the place of its first listing.
 / @param logfilelist a list of (message count; file) pairs, as `.sub.replay` takes it
 / @return the list with each file once
-/ @eg .qtorq.one_read_per_log (2 `:/a;5 `:/b;0W `:/a)  /  (0W `:/a;5 `:/b)
+/ @eg .qtorq.one_read_per_log ((2;`:/a);(5;`:/b);(0Wj;`:/a))  /  the first file once, at 0Wj, then the second at 5
 one_read_per_log:{[logfilelist]
     if[2<>count first logfilelist,enlist 0 0; :logfilelist];
     f:logfilelist[;1];

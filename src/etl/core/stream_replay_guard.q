@@ -128,9 +128,8 @@
 .qetl.job.stream.gap_unsubscribed:{[dt;job]
     if[job in key .qetl.stream_health.gapped; :1b];
     if[.qetl.job.stream.replaying or not job in key .qetl.job.stream.subscribed_hook; :0b];
-    / start stores the hook enlisted (registry convention): one element is the function, as watch_subscription is handed it
-    h:.qetl.job.stream.subscribed_hook job;
-    r:.[{(1b;x[])};enlist $[(type h) within 100 112h; h; first h];{(0b;x)}];
+    / start stores the hook enlisted (registry convention), which is the argument list .[;;] takes
+    r:.[{(1b;x[])};.qetl.job.stream.subscribed_hook job;{(0b;x)}];
     if[$[first r; last r; 1b]; :0b];
     why:"was not subscribed to every table when the plant's day ",string[dt]," ended - a table was still resubscribing, so the rows it missed and the state they carried are not applied. Restart the job - it replays the day from the plant's logs. Until then it publishes no carry snapshot and moves no end-of-day marker";
     .qetl.log.ch.err[`ipc;"end of day reached the job with a table unsubscribed - ",why;`job`date!(job;dt)];
