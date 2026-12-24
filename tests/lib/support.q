@@ -519,34 +519,31 @@
 
 / A port nothing answers on, for a child q this process starts (#2259).
 //
-// The OS picks it: listening on 0W takes an ephemeral port, clear of the
-// fixed ranges TorQ stacks use, so a busy machine never hands out a taken one
-// the way a random draw from 5010+ did. One that answers anyway - something
-// took it in between, or one of the next seven - is skipped rather than tested as the child, and a
-// taken port never fails the caller: only fifty in a row do. The caller's own
-// listening port, if any, is restored.
+// Drawn from 20000-31999, never by the OS: a port the OS hands out is in its ephemeral range (from 32768 on Linux), where any
+// outgoing connection may take it while the caller's child is not listening yet, or is down between a kill and a restart
+// ("failed to listen: Address in use"). The draw is in blocks of eight, because a fleet's children take the next few ports, and
+// comes from the clock and the pid: q's own random numbers start the same in every process, so parallel runs would draw alike.
+// A block with a port that answers or cannot be listened on is skipped. The caller's own listening port, if any, is restored.
 .qt.support.free_port:{[]
     own:system"p";
     answers:{not null @[{hclose h:hopen (`$":localhost:",string x;200); h};x;{0Ni}]};
     / A stale /tmp/kx.<port> socket file (left by a KDB-X process that was killed) does not stop a listen, but a q CONNECTING to
     / localhost:<port> goes through that unix socket when it exists - to a dead end: a PeachQ sctp1 then never reaches stp1 and loops in TorQ's
-    / startupdepnamecycles. So a port with a socket file in p..p+7 (a fleet's children take the next few) is not free. Two hundred draws, not
-    / fifty: on a busy machine a sixth or so of the ephemeral ports sit near a stale socket.
+    / startupdepnamecycles. So a port with a socket file in p..p+7 is not free, and is left alone: the file is not ours to remove.
     stale:{[p] any not ()~/:key each hsym each `$"/tmp/kx.",/:string p+til 8};
     tries:0; port:0Ni;
     while[(null port) and tries<200;
-        / listening on 0W can itself fail on the pinned PeachQ ('cannot listen on uds /tmp/kx.<port>: Address already in use') when the port it drew has the
-        / socket of a dead process beside it, which is not ours to remove: draw again
-        p:@[{system"p 0W"; system"p"};::;{0Ni}];
-        system"p 0";
-        / the pinned PeachQ leaves the unix socket of a port it stopped listening on: it is OURS (this probe just made it), and a child handed the port
-        / would refuse to listen beside it ('Address already in use')
-        if[not null p; @[system;"rm -f /tmp/kx.",string p;::]];
-        / the fleet's children take the next few ports (a chained plant listens on p+1): a TCP listener of anything on one of them stops it listening
-        if[(not null p) and ((p+7)<65536) and (not any answers each p+til 8) and not stale p; port:p];
+        p:"i"$20000+8*((7919*.z.i)+("j"$.z.p) div 1000) mod 1500;
+        if[(not stale p) and not any answers each p+til 8;
+            if[@[{system"p ",string x; 1b};p;{0b}];
+                system"p 0";
+                / the pinned PeachQ leaves the unix socket of a port it stopped listening on: it is OURS (this probe just made it), and a child handed the
+                / port would refuse to listen beside it ('Address already in use')
+                @[system;"rm -f /tmp/kx.",string p;::];
+                port:p]];
         tries+:1];
     system"p ",string own;
-    if[null port; '"free_port: 200 ports in a row already answered or had a stale /tmp/kx.<port> socket in the next 8"];
+    if[null port; '"free_port: 200 blocks of ports in a row already answered or had a stale /tmp/kx.<port> socket"];
     port}
 
 // Start `script` in a child q listening on `port`, in the background; its pid.

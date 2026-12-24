@@ -39,7 +39,7 @@ check:{[label;ok]
 
 / --- start the upstream, and wait until it answers -----------------------
 
-/ The port is one the OS hands out (.qt.support.free_port), not a random draw
+/ The port is one .qt.support.free_port found free, not a random draw
 / from 5010+: TorQ stacks run there, so a busy machine kept failing this run on
 / a taken port (#2259). A port that already answers is still never tested as
 / this run's upstream - a leftover upstream once answered for this one (#1657) -

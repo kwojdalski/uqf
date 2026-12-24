@@ -8,7 +8,7 @@ them). Each gets a fresh status directory under tmp_path, as each lane did: a
 stale lock left by an earlier run would make the single-instance check pass for
 the wrong reason. KDB-X, as the lanes were only ever run on.
 
-The two that start a second q take a port the OS hands out
+The two that start a second q take a port found free
 (.qt.support.free_port), skipping one that already answers, so neither two
 xdist workers nor a TorQ stack on the same machine can meet them on one.
 """
