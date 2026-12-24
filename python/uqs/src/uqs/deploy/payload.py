@@ -139,27 +139,34 @@ def dirty_under(folder: Path, runner: Runner = subprocess.run) -> bool:
     connector (stack/bundle_connectors.py): an untracked one counts, a swap file does not (D09)."""
     from uqs.stack.bundle_connectors import sources
 
-    found = sources(folder)
-    # paths are the repository's: bare names when the bundle folder is its own root
-    connectors = {p.name for p in found} | {f"{folder.name}/{p.name}" for p in found}
-    status = runner(
-        ["git", "-C", str(folder), "status", "--porcelain", "--untracked-files=all", "--", "."],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if status.returncode:  # not a git checkout: nothing to say about its edits
-        return False
+    connectors = {p.name for p in sources(folder)}
+
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return runner(
+            ["git", "-C", str(folder), *args], capture_output=True, text=True, check=False
+        )
+
+    prefix = git("rev-parse", "--show-prefix")
+    status = git("status", "--porcelain", "--untracked-files=all", "--", ".")
+    ignored = git("ls-files", "--others", "--ignored", "--exclude-standard", "--", ".")
+    if prefix.returncode or status.returncode or ignored.returncode:
+        return False  # not a git checkout: nothing to say about its edits
+    here = prefix.stdout.strip()  # git names paths from the repository's root
+
+    def inside(path: str) -> str:
+        # judged by the path inside the bundle: the release packages its folder wherever it
+        # sits, so one under lib/, dist/ or tests/ is shipped; git quotes a path with a space (W12)
+        return path.strip('"').removeprefix(here)
+
+    def installed(rel: str) -> bool:
+        return not is_excluded(rel) and (rel.endswith(".q") or rel in connectors)
+
     for line in status.stdout.splitlines():
-        # git quotes a path with a space or non-ASCII byte: `"a b.q"` (W12)
         for path in line[3:].split(" -> "):  # a rename counts under both names
-            tail = "/".join(path.split("/")[-2:])
-            shipped = path.rstrip('"').endswith(".q") or tail in connectors
-            if line.startswith("??") and not shipped:
-                continue
-            if not is_excluded(path):
+            rel = inside(path)
+            if installed(rel) if line.startswith("??") else not is_excluded(rel):
                 return True
-    return False
+    return any(installed(inside(n)) for n in ignored.stdout.splitlines())  # ignored, yet shipped
 
 
 #: The package directories the wheels are built from: uv_build packs every file under them,
