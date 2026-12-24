@@ -135,7 +135,7 @@
 .qpipe.job.alert_sink.render:{[row]
     text:"limit breach (",string[row`severity],"): ",string[row`sym]," ",string[row`book]," ",string[row`product]," ",
          string[row`metric]," ",string[row`observed]," against cap ",string[row`cap];
-    .j.j `text`breach!(text;row)}
+    .j.j `text`breach!(text;.qetl.webhook.finite row)}
 
 / Queue the breaches that are not repeats of one already queued.
 / @param x fx_limit_breach rows

@@ -162,3 +162,15 @@
     .qunit.assertEquals[f "http://hook.invalid:8080?k=v";("http://";"";"hook.invalid:8080";"/?k=v");"after a port too"];
     .qunit.assertEquals[f "http://hook.invalid#x";("http://";"";"hook.invalid";"/#x");"a fragment ends the host"];
     .qunit.assertEquals[.qetl.webhook.wire_parts f "http://hook.invalid?token=abc";("/?token=abc";"");"and the request carries the token"]};
+
+/ hunt 1224 #8, #9: custom details lost digits under \P 7, and .j.j wrote a float infinity as the bare token inf.
+.qt.qetl.webhook.test_json_keeps_the_digits_and_writes_an_infinity_as_text:{[t]
+    was:system "P";
+    system "P 7";
+    j:.qetl.webhook.json `a`b`c`d!(123456789.25;0w;(1;-0w);`x`y!(0w;1.5));
+    p:system "P";
+    system "P ",string was;
+    .qunit.assertTrue[p=7;"the process's precision is put back"];
+    .qunit.assertEquals[.j.k j;`a`b`c`d!(123456789.25;"inf";(1f;"-inf");`x`y!("inf";1.5));"digits kept, infinity as text, at any depth"];
+    .qunit.assertEquals[.qetl.webhook.finite 1 2f;1 2f;"a finite vector is untouched"];
+    .qunit.assertEquals[.qetl.webhook.finite 1 0w;(1f;"inf");"a vector with an infinity is a list"]}
