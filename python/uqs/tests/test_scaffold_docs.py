@@ -182,3 +182,12 @@ def test_a_connectors_note_does_not_say_nothing_publishes_the_table_it_scaffolds
     (note,) = [n for n in plan.notes if n.startswith("start it with its producers")]
     assert "nothing publishes zz_raw" not in note
     assert "fed from outside the stack: zz_raw (from the external zz_conn feed" in note
+
+
+def test_removing_a_process_named_like_a_word_keeps_the_other_stubs():
+    """`page` matched every SCAFFOLDED line containing the word."""
+    page = (
+        "<!-- SCAFFOLDED: name page in the process list - then delete this comment -->\n"
+        "<!-- SCAFFOLDED: name other1 in the process list, and say where it sits on a page -->\n"
+    )
+    assert without_stubs(page, "page") == page.splitlines(keepends=True)[1]

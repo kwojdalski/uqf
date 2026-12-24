@@ -48,4 +48,6 @@ def run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[None]:
     finally:
         if main and previous is not None:
             signal.signal(signal.SIGTERM, previous)
+    if code < 0:  # killed by a signal: the shell's 128+N, not sys.exit's -N & 0xFF
+        code = 128 - code
     return subprocess.CompletedProcess(argv, code)
