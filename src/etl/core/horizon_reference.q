@@ -57,7 +57,7 @@
 /     slower one still in flight. Every series held, not only those whose newest
 /     book is within max_age of the horizon (#2455): a feed running further
 /     behind than max_age still has books stamped inside it in flight. A source
-/     that has stopped is held only until the grace; retain keeps its newest book (#3680)
+/     that has stopped is held only until the grace; retain keeps its newest book
 /   - a book stamped exactly at the horizon covers it only from the grace on: a
 /     second update stamped the same instant may still be in flight, and the
 /     backfill's as-of takes the last of them (#3149)
@@ -136,7 +136,7 @@
     o:old iasc rt old;
     / the newest pre-cutoff row of EVERY series stays, with max_age too: a series' newest book is all the buffer knows of the
     / source until its next one arrives, and with it gone `a source has not reached the horizon` stops naming it, so an event is
-    / scored without a book in flight that the backfill's as-of uses (#3516, #3680). A source that has stopped costs that one row
+    / scored without a book in flight that the backfill's as-of uses (#3516). A source that has stopped costs that one row
     / and holds an event only until the grace (not_ready), so #1410's "for ever" is a row, not a wait.
     latest:o last each value group (d`retain_by)#hist o;
     hist asc distinct (til[count hist] except old),latest}

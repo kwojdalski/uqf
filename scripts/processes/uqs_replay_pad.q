@@ -48,7 +48,7 @@
 .qtorq.replay.pad:{[t;x]
     if[(0h<>type x) or 0>type first x; :x];
     tv:value t;
-    / a keyed table lists its keys first, so its columns are the message's in another order: only the multiset of types can be compared (#3680)
+    / a keyed table lists its keys first, so its columns are the message's in another order: only the multiset of types can be compared
     keyed:99h=type tv;
     if[keyed; tv:0!tv];
     nm:cols tv;

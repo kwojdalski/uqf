@@ -39,6 +39,11 @@
 / the same way (#3429: order_lifecycle drops its ended orders at end of day, after the
 / snapshot, and a restart restored them).
 / .
+/ A carry may declare `seen`, the job's keyed table of what it already applied (its dedup
+/ ledger): a restore then judges each recorded batch against the entries the job held when
+/ the batch arrived. Without it a repeat the live job dropped is applied again once the
+/ ledger has forgotten it. A job that keeps such a ledger must declare it.
+/ .
 / What a recording holds is capped (`cap` rows, default 100000), because a
 / log with no snapshot - an empty book yesterday - is recorded to its end.
 / Only the batches of the tables the state folds are recorded - the carry's
@@ -79,7 +84,7 @@
         if[not $[11h=abs type c`inputs; 0<count c`inputs; 0b]; 'who,"'s inputs must be a symbol list: the tables whose batches change ",string[c`state]];
         if[count stray:((),c`inputs) except (),decl`subscribe_to;
             'who,"'s inputs names ",(", " sv string stray),", which the job does not subscribe to"]];
-    / the ledger a restore must judge each re-applied batch against (#3680): a keyed table in the job's namespace whose key columns are columns of the inputs' batches
+    / the ledger a restore must judge each re-applied batch against: a keyed table in the job's namespace whose key columns are columns of the inputs' batches
     if[`seen in key c;
         if[not -11h=type c`seen; 'who,"'s seen must be the name of a keyed table in the job's namespace"];
         if[not (c`seen) in key decl`ns; 'who,"'s seen names ",string[c`seen],", which ",string[decl`ns]," does not define"];
@@ -122,7 +127,7 @@
     if[.qetl.job.stream.replaying and t in .qetl.job.stream.carry_inputs[job;t]; .qetl.job.stream.record[job;t;x;pre]];
     }
 
-/ Private: the entries of a carry's `seen` ledger that a batch's identities already hold, before the batch is applied (#3680):
+/ Private: the entries of a carry's `seen` ledger that a batch's identities already hold, before the batch is applied:
 / what the job knew of these rows when it judged them, which a restore cannot rebuild - the ledger forgets by the newest row's
 / time, so by restore time a repeat the live job dropped may be pruned. Only the identities already seen are kept, so a
 / recording holds one entry per redelivery, not a copy of the ledger. () when there is none, or the carry declares no `seen`.
@@ -198,7 +203,7 @@
     / rows logged before both - emptied here, a fill logged ahead of the two was lost
     .qetl.job.stream.carry_log[job]:($[(r 0) in `full`restored_full; `restored_full; `restored];r 1;r 2;r 3);
     / each batch is judged against the ledger the live job held when it arrived (b 2), then the ledger is put back as the live
-    / job left it: the verdicts a repeat got must not depend on how far the ledger has been pruned since (#3680)
+    / job left it: the verdicts a repeat got must not depend on how far the ledger has been pruned since
     led:$[`seen in key c; ` sv (.qetl.job.stream.def[job]`ns),c`seen; `];
     final:$[null led; (); get led];
     / the ledger goes back as the live job left it even when a re-applied batch throws

@@ -43,7 +43,7 @@
 / several sources has an as-of answer per source, and keeping only the latest
 / row per key would evict a quiet source's book when another one ticks.
 / .
-/ With max_age too, the newest row of every series is kept, however old (#3680): a source's last book is all the buffer
+/ With max_age too, the newest row of every series is kept, however old: a source's last book is all the buffer
 / knows of it until its next one arrives, and readiness waits for it until the grace, event_time + horizon + lateness,
 / as the untrimmed history would. A source that stopped quoting costs that one row, and holds no event past the grace.
 / .

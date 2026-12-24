@@ -134,7 +134,7 @@
     `.qt.qtorq.replay_pad.w set .qt.qtorq.replay_pad.target;
     .qunit.assertThrows[.qtorq.replay.pad[`.qt.qtorq.replay_pad.w];(enlist `a`b;1 2f);"qtorq.replay.pad: a message of 2 columns does not match*";"a reordered shape is not guessed"]};
 
-/ #3680: a table keyed by a later column lists its keys first, so the logged message (the plant's order) is compared with it by the multiset of
+/ A table keyed by a later column lists its keys first, so the logged message (the plant's order) is compared with it by the multiset of
 / types. The message comes out padded by value: its own columns untouched, typed nulls behind, in the plant's order.
 .qt.qtorq.replay_pad.keyed_widened:{[kc]
     k:kc xkey flip `time`sym`px`note!(1#2026.11.06D10:00:00;1#`a;1#1f;1#`);
