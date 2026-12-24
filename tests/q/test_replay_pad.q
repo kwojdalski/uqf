@@ -125,6 +125,14 @@
         .qunit.assertEquals[.qtorq.replay.padded `.qt.qtorq.replay_pad.got;2j;"two old-shape rows were padded and counted"];
         .qunit.assertTrue[all not null got`time;"the plant's own time stamps survive the replay"]}]};
 
+/ #3680: what a subscriber tells the plant it holds keyed: each keyed table's key columns, in the table's own key order, and no unkeyed table.
+.qt.qtorq.replay_pad.test_the_keyed_tables_a_process_holds_are_listed_with_their_key_columns:{[t]
+    `eg_kplain set ([] time:1#.z.p; sym:`a; px:1f);
+    `eg_klate set `sym`time xkey ([] time:1#.z.p; sym:`a; px:1f);
+    r:.qtorq.replay.keyed_tables[];
+    delete eg_kplain, eg_klate from `.;
+    .qunit.assertEquals[r;enlist[`eg_klate]!enlist `sym`time;"only the keyed table, by its keys"]};
+
 .qt.qtorq.replay_pad.test_a_message_as_wide_as_the_table_is_untouched:{[t]
     `.qt.qtorq.replay_pad.w set .qt.qtorq.replay_pad.target;
     x:(enlist 2026.11.06D10:00:00;enlist `a;enlist 1f;enlist `n);

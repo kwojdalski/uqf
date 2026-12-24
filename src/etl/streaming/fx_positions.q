@@ -397,7 +397,7 @@
     1b;
     1b;
     enlist `fx_limit_breach;
-    `state`table!(`positions;`fx_position_open);
+    `state`table`seen!(`positions;`fx_position_open;`applied);
     1;
     "net exposure by (sym, book, product) with limit breaches. Runs here AND standalone under jobs/run_stream.q on stock kdb+ - a job is TorQ-free code and the runner decides the transport, so being runnable without TorQ is no reason not to be startable with it";
     `positions`applied`limits`alerts)];

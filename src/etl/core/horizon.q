@@ -43,12 +43,11 @@
 / several sources has an as-of answer per source, and keeping only the latest
 / row per key would evict a quiet source's book when another one ticks.
 / .
-/ With max_age the anchor kept is one per `by` key, not one per retain_by series:
-/ a source's pre-cutoff book is older than max_age for every pending event, so it
-/ can answer nothing, and keeping one per source would hold a source that stopped
-/ quoting for ever (#1410). Readiness needs only the key's anchor.
+/ With max_age too, the newest row of every series is kept, however old (#3680): a source's last book is all the buffer
+/ knows of it until its next one arrives, and readiness waits for it until the grace, event_time + horizon + lateness,
+/ as the untrimmed history would. A source that stopped quoting costs that one row, and holds no event past the grace.
 / .
-/ Either way the history is bounded by the events still waiting, and the
+/ Either way the history is bounded by the events still waiting plus one row per series, and the
 / answer for every pending event is the one the full history would give.
 / .
 / LATE EVENTS (#958). The bound above reads "no future event is older than the

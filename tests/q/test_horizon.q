@@ -776,7 +776,7 @@
     .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[enlist (`a;11);40];"";"past the grace no anchor at all is needed: an event before the first book is scored, unavailable where no book answers, as the backfill does (#3015)"];
     .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[enlist (`a;11);12];"no time at or before the lookback for a";"before the grace an older book could still arrive"]};
 
-/ #3516: a series is evicted only after its own liveness window. With max_age the buffer kept one anchor per `by` key, so a
+/ #3516, #3680: a series' newest book is never evicted. With max_age the buffer kept one anchor per `by` key, so a
 / venue that quotes every 50s, 20s behind, lost its previous book to the trim and readiness stopped waiting for it:
 / the live markout scored without the book in flight that the backfill's as-of uses.
 .qt.qetl.job.stream.horizons.test_a_slow_source_within_its_liveness_window_survives_the_trim_and_is_waited_for:{[t]
@@ -786,16 +786,16 @@
     hist:([] sym:`a`a`a`a; venue:rows[;0]; time:t0+(`timespan$1e9*rows[;1]));
     / the oldest pending event is t0: its need is lateness back, and the lookback before that
     kept:.qetl.job.stream.horizons.retain[d;hist;(t0-d`lateness)-d`lookback];
-    .qunit.assertEquals[kept`venue;`a`b`a;"b's last book, past max_age but inside horizon + lateness + max_age, stays; c, long silent, goes"];
+    .qunit.assertEquals[kept`venue;`a`b`c`a;"every source's newest book stays: b, past max_age, and c, long silent, too (#3680)"];
     / a has since passed the horizon; b, held only because it is live, has not
     reach:.qetl.job.stream.horizons.reach[d;kept,([] sym:enlist `a; venue:enlist `a; time:enlist t0+0D00:00:11)];
     .qunit.assertEquals[first .qetl.job.stream.horizons.not_ready[d;reach;enlist t0;enlist enlist `a;enlist 0Wp;t0+0D00:00:12];
         "a source has not reached the horizon for a";"so the event waits for b, which may have a book in flight"];
     .qunit.assertEquals[first .qetl.job.stream.horizons.not_ready[d;reach;enlist t0;enlist enlist `a;enlist 0Wp;t0+0D00:00:40];
         "";"and only until horizon + lateness"];
-    / a source silent past its window is dropped, so #1410's "for ever" does not return
+    / a source silent for good costs its one newest row, and no event waits on it past the grace
     later:.qetl.job.stream.horizons.retain[d;hist;(t0+0D00:02:00-d`lateness)-d`lookback];
-    .qunit.assertEquals[count later;1;"two minutes on, only the as-of anchor is left"]};
+    .qunit.assertEquals[(later`venue;later`time);(`b`c`a;t0+(`timespan$1e9*-42 -100 -1));"two minutes on, one row per source: the older row of a is gone"]};
 
 / --- jobs of one process share one reference buffer (#2288) ------------------------------------------------
 

@@ -262,7 +262,7 @@
 
 .qt.qetl.job.stream.endofday.test_a_carry_takes_only_state_table_and_a_positive_cap:{[t]
     d:`procname`subscribe_to`outputs`on_batch`replay`carry!(`eodcar1;enlist `executions;enlist `eodx_open;{[t;x]};1b;`state`table`window!(`book;`eodx_open;0D00:01));
-    .qunit.assertThrows[.qetl.job.stream.define[`eod_car;];d;"*declares window, which a carry does not take - the keys are state, table, cap, inputs, keep";"the old time window is gone"];
+    .qunit.assertThrows[.qetl.job.stream.define[`eod_car;];d;"*declares window, which a carry does not take - the keys are state, table, cap, inputs, keep, seen";"the old time window is gone"];
     d[`carry]:`state`table`cap!(`book;`eodx_open;0);
     .qunit.assertThrows[.qetl.job.stream.define[`eod_car;];d;"*cap must be a positive long*";"a cap that holds nothing"]};
 
@@ -405,7 +405,7 @@
 .qt.qetl.job.stream.endofday.test_a_dropped_batch_without_time_counts_as_latest:{[t]
     .qt.qetl.job.stream.endofday.capped2[0b];
     .qetl.job.stream.carry_log[`eod_cap2]:(`recording;2;();0Np);
-    .qetl.job.stream.record[`eod_cap2;`eodx_notime;([] sym:`AAA`BBB; qty:1 2f)];
+    .qetl.job.stream.record[`eod_cap2;`eodx_notime;([] sym:`AAA`BBB; qty:1 2f);()];
     r:.qetl.job.stream.carry_log`eod_cap2;
     / the recording is this test's alone: the next test's replay must not inherit it
     .qetl.job.stream.carry_log:(enlist `eod_cap2) _ .qetl.job.stream.carry_log;
@@ -415,7 +415,7 @@
 .qt.qetl.job.stream.endofday.test_an_empty_batch_past_the_cap_drops_nothing:{[t]
     .qt.qetl.job.stream.endofday.capped2[0b];
     .qetl.job.stream.carry_log[`eod_cap2]:(`full;3;();0Np);
-    .qetl.job.stream.record[`eod_cap2;`eodx_notime;([] sym:`symbol$(); qty:`float$())];
+    .qetl.job.stream.record[`eod_cap2;`eodx_notime;([] sym:`symbol$(); qty:`float$());()];
     r:.qetl.job.stream.carry_log`eod_cap2;
     .qetl.job.stream.carry_log:(enlist `eod_cap2) _ .qetl.job.stream.carry_log;
     / max over two nulls is -0Wp: below every carried_to, so the restore check stays quiet
@@ -520,6 +520,35 @@
     .qetl.job.stream.reset `fx_positions;
     .qt.qetl.job.stream.endofday.replay[`fx_positions;((`executions;f2);(`fx_position_open;s);(`fx_position_open;s))];
     .qunit.assertEquals[.qpipe.job.fx_positions.positions;live;"the fill f2 survives the second restore"]};
+
+/ #3680: a redelivery the live job dropped is dropped again on a restore, though the ledger of applied fills was pruned
+/ (by the newest fill's time) between the redelivery and the snapshot that arrives behind it.
+.qt.qetl.job.stream.endofday.restored_book:{[job;seen]
+    .qt.qetl.job.stream.endofday.record[`fx_positions];
+    h:.qetl.job.stream.handler `fx_positions;
+    f:.qt.qetl.job.stream.endofday.fill[`EURUSD;1;1e6;1.1;`london;`spot];
+    dup:update time:.qt.qetl.job.stream.endofday.t1+0D00:00:01 from f;
+    g:update time:.qt.qetl.job.stream.endofday.t1+2D from .qt.qetl.job.stream.endofday.fill[`GBPUSD;1;1e6;1.27;`london;`spot];
+    h[`executions;f]; .qetl.job.stream.snapshot `fx_positions;
+    h[`executions;dup]; h[`executions;g];
+    s:.qt.qetl.job.stream.endofday.sent_on[`fx_position_open];
+    live:.qpipe.job.fx_positions.positions;
+    .qetl.job.stream.reset `fx_positions;
+    .qt.qetl.job.stream.endofday.replay[`fx_positions;((`executions;f);(`executions;dup);(`executions;g);(`fx_position_open;s))];
+    (live;.qpipe.job.fx_positions.positions;.qpipe.job.fx_positions.applied)}
+
+.qt.qetl.job.stream.endofday.test_a_redelivery_dropped_live_is_dropped_on_a_restore_too:{[t]
+    r:.qt.qetl.job.stream.endofday.restored_book[`fx_positions;1b];
+    .qunit.assertEquals[r 1;r 0;"the restored book is the live one: the redelivered fill is netted once"];
+    .qunit.assertEquals[count r 2;1;"and the ledger is as the live job left it, pruned"]};
+
+.qt.qetl.job.stream.endofday.test_a_carry_seen_must_name_a_keyed_table_the_job_defines:{[t]
+    d:`procname`subscribe_to`outputs`on_batch`replay`carry!(`eodcar1;enlist `executions;enlist `eodx_open;{[t;x]};1b;`state`table`seen!(`book;`eodx_open;`nowhere));
+    .qunit.assertThrows[.qetl.job.stream.define[`eod_car;];d;"*seen names nowhere, which*";"a ledger the job lacks"];
+    `.qpipe.job.eod_car.book set ([] sym:`symbol$(); qty:`float$());
+    d[`carry]:`state`table`seen!(`book;`eodx_open;`book);
+    .qunit.assertThrows[.qetl.job.stream.define[`eod_car;];d;"*must be a keyed table*";"a ledger that is not keyed"];
+    delete book from `.qpipe.job.eod_car};
 
 / --- the remedy: replay the days it was down across (#1072) ----------------
 
@@ -827,7 +856,7 @@
 .qt.qetl.job.stream.endofday.test_recording_batches_keeps_each_in_order_and_counts_rows:{[t]
     .qt.qetl.job.stream.endofday.capped2[0b];
     .qetl.job.stream.carry_log:(enlist `eod_cap2) _ .qetl.job.stream.carry_log;
-    {.qetl.job.stream.record[`eod_cap2;`eodx_t;([] time:enlist 2026.01.01D00:00:00+x; v:enlist 1f*x)]} each 0 1;
+    {.qetl.job.stream.record[`eod_cap2;`eodx_t;([] time:enlist 2026.01.01D00:00:00+x; v:enlist 1f*x);()]} each 0 1;
     r:.qetl.job.stream.carry_log`eod_cap2;
     .qetl.job.stream.carry_log:(enlist `eod_cap2) _ .qetl.job.stream.carry_log;
     .qunit.assertEquals[r 0;`recording;"still recording"];

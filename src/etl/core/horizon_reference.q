@@ -57,8 +57,7 @@
 /     slower one still in flight. Every series held, not only those whose newest
 /     book is within max_age of the horizon (#2455): a feed running further
 /     behind than max_age still has books stamped inside it in flight. A source
-/     that has stopped is held only until the grace, and only while retain keeps
-/     a book of it
+/     that has stopped is held only until the grace; retain keeps its newest book (#3680)
 /   - a book stamped exactly at the horizon covers it only from the grace on: a
 /     second update stamped the same instant may still be in flight, and the
 /     backfill's as-of takes the last of them (#3149)
@@ -135,31 +134,12 @@
     / the latest pre-cutoff row per key is still an as-of answer
     / by reference time, not arrival: out-of-order rows must not evict the true as-of row (#1283)
     o:old iasc rt old;
-    / a series' anchor is only an ANSWER while it is within max_age; with max_age the
-    / only anchor still needed is readiness's, one per `by` key, so a source that
-    / stopped quoting does not keep its last book for ever (#1410) - and a series still
-    / within its liveness window keeps its newest too, so a slow source is waited for (live_series)
-    series:$[aged; (),d`by; d`retain_by];
-    latest:o last each value group series#hist o;
-    live:.qetl.job.stream.horizons.live_series[d;hist;o;earliest];
-    hist asc distinct (til[count hist] except old),latest,live}
-
-/ Private: with max_age, the newest row below the cutoff of each series (retain_by) that is still within its own
-/ liveness window - the row readiness needs to keep waiting for a source (#3516). A venue that quotes less often than
-/ lateness + max_age is not stale, it is slow: its previous book is all the buffer knows of it until the next one
-/ arrives, and with it gone `a source has not reached the horizon` stops naming it and an event is scored without
-/ it, where the backfill's as-of uses the book in flight. A series is live while its newest row is within
-/ horizon + lateness + max_age of the earliest instant a pending event can ask about; beyond that it is a source
-/ that has stopped, and goes (#1410's "for ever" does not return).
-/ @private
-.qetl.job.stream.horizons.live_series:{[d;hist;o;earliest]
-    / the lookup only when the key is there: q evaluates both sides of `and`
-    if[not `max_age in key d; :`long$()];
-    if[0Wn=d`max_age; :`long$()];
-    window:d[`horizon]+d[`lateness]+d`max_age;
-    fresh:o where (hist[d`reference_time] o)>=earliest-window;
-    if[0=count fresh; :`long$()];
-    fresh last each value group (d`retain_by)#hist fresh}
+    / the newest pre-cutoff row of EVERY series stays, with max_age too: a series' newest book is all the buffer knows of the
+    / source until its next one arrives, and with it gone `a source has not reached the horizon` stops naming it, so an event is
+    / scored without a book in flight that the backfill's as-of uses (#3516, #3680). A source that has stopped costs that one row
+    / and holds an event only until the grace (not_ready), so #1410's "for ever" is a row, not a wait.
+    latest:o last each value group (d`retain_by)#hist o;
+    hist asc distinct (til[count hist] except old),latest}
 
 / Count, and log, the reference rows of a batch that arrived out of order within their series (a source's rows
 / for one key, retain_by): stamped before a row of the same series already held or earlier in the batch. LIVE-3:

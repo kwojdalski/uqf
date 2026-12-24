@@ -12,6 +12,14 @@
 / log while rdb.q is still loading, and tickerlogreplay.q starts its replay as it loads and reads `.replay.upd` once. A message as wide
 / as the table, or wider, is passed through untouched.
 
+/ The tables this process holds keyed and their key columns, for the plant to refuse a change a keyed table cannot take (see .qtorq.schema.keyed_refusal).
+/ @return a dictionary: table -> its key columns
+/ @eg .qtorq.replay.keyed_tables[]
+.qtorq.replay.keyed_tables:{[]
+    ts:tables[];
+    ts:ts where 99h=type each value each ts;
+    ts!keys each value each ts}
+
 / How many rows were padded, per table, since this process started.
 .qtorq.replay.padded:(`symbol$())!`long$()
 

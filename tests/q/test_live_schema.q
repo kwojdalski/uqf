@@ -68,13 +68,17 @@
 .qt.qtorq.live_schema.sub_script:{[dir;port;n;kind]
     root:first system"pwd";
     lines:("setenv[`UQF_EXPERIMENTAL_LIVE_SCHEMA;enlist\"1\"]";"h:hopen `:localhost:",string port);
-    if[kind in `capable`failing`lossy`keyed; lines,:enlist "\\l ",root,"/scripts/processes/uqs_replay_pad.q"];
+    if[kind in `capable`failing`lossy`keyed`keyedlate; lines,:enlist "\\l ",root,"/scripts/processes/uqs_replay_pad.q"];
     lines,:("r:h(`.u.sub;`demo_events;`)";"`demo_events set r 1";"upd:{[t;x] insert[t;x]}");
     if[kind=`keyed; lines,:("`demo_events set 2!demo_events";"upd:{[t;x] t upsert x}")];
-    if[kind in `capable`failing`lossy`keyed; lines,:enlist "upd:.qtorq.replay.wrap[upd]"];
+    / keyed by the SECOND column: its key-first order is not the plant's
+    if[kind=`keyedlate; lines,:("`demo_events set `sym xkey demo_events";"upd:{[t;x] t upsert x}")];
+    if[kind in `capable`failing`lossy`keyed`keyedlate; lines,:enlist "upd:.qtorq.replay.wrap[upd]"];
     if[kind=`failing; lines,:enlist ".qtorq.replay.marker:{[t;n;y] '\"disk full\"}"];
     if[kind=`lossy; lines,:enlist "uqf_schema:{[t;n;y] ()}"];
-    if[kind in `capable`failing`lossy`keyed; lines,:enlist "neg[h](`.qtorq.schema.register;`child)"];
+    if[kind in `capable`failing`lossy`keyed`keyedlate; lines,:enlist "neg[h](`.qtorq.schema.register;`child)"];
+    / what .qtorq.schema.announce sends behind the registration
+    if[kind in `keyed`keyedlate; lines,:enlist "neg[h](`.qtorq.schema.register_keyed;.qtorq.replay.keyed_tables[])"];
     (hsym `$dir,"/sub_",(string n),".q") 0: lines}
 
 / Wait until `n` notices have been answered (or the wait is over); the plant's notices table.
@@ -421,6 +425,26 @@
         .qunit.assertEquals[c"exec sym from demo_events";`a`b`c`d;"every row, once"];
         .qunit.assertEquals[c"exec venue from demo_events";(2#`),`v`;"old rows null, the new-shape row its value, the old-shape publish padded with a null"];
         hclose c}]};
+
+/ #3680: a subscriber that holds the table keyed by a column that is not first cannot take the column - its keyed order is not the plant's, so the table
+/ would never widen - and the plant refuses before anything moves, in every way in: the preview, the call, and a chained plant's notice. Keys that are the
+/ first columns (the test above) are taken.
+.qt.qtorq.live_schema.test_a_table_a_subscriber_keys_by_a_later_column_is_refused_before_anything_moves:{[t]
+    .qt.qtorq.live_schema.fleet[1b;enlist[`snap]!enlist `keyedlate;{[fl]
+        h:fl`h;
+        .qt.qtorq.live_schema.await_caps[h;1];
+        t0:0; while[(0=count h".qtorq.schema.keyed") and t0<100; system"sleep 0.1"; t0+:1];
+        want:"qtorq.schema: child holds demo_events keyed by sym, and sym is not among its first columns*";
+        r1:h(`.qtorq.schema.check;`demo_events;enlist `venue;"s";());
+        .qunit.assertTrue[r1 like want;"the preview says so, naming the table and the key column"];
+        r2:.[{x y};(h;(`.qtorq.schema.add_column;`demo_events;enlist `venue;"s"));{x}];
+        .qunit.assertTrue[r2 like want;"and so does the call"];
+        .qunit.assertEquals[(h"cols demo_events";h"0j^.qtorq.schema.version`demo_events";h"count .qtorq.schema.notices");(`time`sym`px;0j;0);"the plant's table, version and notices are as they were"];
+        h"`.qtorq.schema.inside set 1b";
+        r3:.[{x y};(h;(`.qtorq.schema.apply;`demo_events;enlist `venue;"s"));{x}];
+        h"`.qtorq.schema.inside set 0b";
+        .qunit.assertTrue[r3 like want;"even the apply a chained plant's notice reaches"];
+        .qunit.assertEquals[h"cols demo_events";`time`sym`px;"which moved nothing"]}]};
 
 / TorQ's segmented tickerplant does not start with a keyed table at all, so a live change of a keyed PLANT table has nothing to build on: refused.
 .qt.qtorq.live_schema.test_a_keyed_plant_table_is_refused_with_the_reason:{[t]
