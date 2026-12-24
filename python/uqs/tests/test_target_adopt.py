@@ -550,3 +550,11 @@ def test_a_release_dir_below_a_linked_parent_is_not_told_to_repoint_a_link(serve
                "--dry-run")  # fmt: skip
     assert r.exit_code == 0, r.output
     assert _has(r.output, "will no longer resolve") and "re-point" not in r.output
+
+
+def test_an_unreadable_history_is_a_warning_once_the_server_was_adopted(server, tmp_path, logged):
+    (tmp_path / "deploy_history.json").write_text('{"deployments": [\n  {"at": "2026-12-0')
+    result = _adopt(server, "--launch-python", sys.executable, "--yes")
+    assert result.exit_code == 0, result.output
+    assert result.exception is None
+    assert any("not recorded in this machine's history" in line for line in logged)
