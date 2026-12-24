@@ -867,6 +867,17 @@
     .qunit.assertEquals[(f`failing;0<f`failed);(1b;1b);"failing even though no batch failed since the last beat"];
     .qunit.assertTrue[0<count ss[f`last_error;"Restart the job"];"with the reason"]};
 
+/ A started job records this day (torq_stream.q): it is asked over the handle sub_handle names, and is null when the plant does not answer.
+.qt.qtorq.pipeline.test_the_plants_day_is_read_over_the_subscription_handle:{[t]
+    had:.qtorq.sub_handle;
+    `.qtorq.sub_handle set `.qt.qtorq.pipeline.plant_h;
+    `.qt.qtorq.pipeline.plant_h set {[q] (`:/nonexistent;`stp1;`:/nonexistent/stp1_2026.10.09)};
+    named:.qtorq.sub_read_plant_day `pos`fill;
+    `.qt.qtorq.pipeline.plant_h set {[q] '"plant busy"};
+    silent:.qtorq.sub_read_plant_day `pos`fill;
+    `.qtorq.sub_handle set had;
+    .qunit.assertEquals[(named;silent);(2026.10.09;0Nd);"the day of the plant's log directory; null when it cannot say"]};
+
 .qt.qtorq.pipeline.test_an_end_of_day_moves_the_expected_plant_day_on:{[t]
     had:.qetl.job.stream.running; `.qetl.job.stream.running set enlist `order_lifecycle;
     hp:.qetl.job.stream.plant_day; `.qetl.job.stream.plant_day set (enlist `order_lifecycle)!enlist 2026.10.09;
