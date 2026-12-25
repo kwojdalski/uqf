@@ -525,3 +525,14 @@ def test_an_answer_polars_cannot_hold_is_an_error_not_a_panic_that_ends_the_proc
     finally:
         logger.remove(sink)
     assert any("kola could not represent the answer" in m for m in said), said
+
+
+@pytest.mark.parametrize("call", [".gw.syncexec", ".gw.syncexecj"])
+def test_a_gateway_call_reaches_the_gateway_under_its_own_name(call):
+    """TorQ's permissions grant the call by name: inside a trap's lambda they refused a role that
+    may make it. Its reply is deferred, so the trap saw none of its errors either."""
+    from uqs import kola_safe
+
+    typed = f'{call}["select from trade";`rdb]'
+    assert kola_safe.trapped(typed) == typed
+    assert kola_safe.trapped("select from trade") != "select from trade"
