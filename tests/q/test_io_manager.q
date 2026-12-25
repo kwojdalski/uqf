@@ -741,11 +741,47 @@
     .qunit.assertEquals[(h`s;h`ns);(b`s;b`ns);"symbols and nested symbols come back plain"];
     .qunit.assertEquals[count .qetl.io.handed[m;`iohand_reach;`upsert;b;o];1;"without a reach only the window's own date is read"]};
 
-.qt.qetl.io.test_a_memory_table_without_the_window_column_is_handed_whole:{[t]
+.qt.qetl.io.test_a_memory_table_without_the_window_column_is_handed_the_batch:{[t]
     o:`on_conflict`row_key`time_column`range_from`range_to!(`upsert;`id;`;2026.01.02D00:00:00.000000000;2026.01.03D00:00:00.000000000);
-    b:([] id:1 2; v:1 2f);
-    .qetl.io.write_keyed[.qetl.io.memory;`iohand_nocol;b;o];
-    .qunit.assertEquals[.qetl.io.handed[.qetl.io.memory;`iohand_nocol;`upsert;b;o];b;"no window column to cut on: the table"]};
+    .qetl.io.write_keyed[.qetl.io.memory;`iohand_nocol;([] id:1 2 3; v:1 2 3f);o];
+    b:([] id:enlist 3; v:enlist 3f);
+    .qunit.assertEquals[.qetl.io.handed[.qetl.io.memory;`iohand_nocol;`upsert;b;o];b;"no window column to cut on: the batch, not every window's table"]};
+
+/ two workers on one dataset, each its own partition: a reaction is handed its partition's rows, whatever the manager
+.qt.qetl.io.test_a_partition_worker_is_handed_its_own_partitions_rows_only:{[t]
+    ms:(.qetl.io.hdb[.qt.qetl.io.hdb_dir[];`time];.qetl.io.memory);
+    {[m;target]
+        o:{[p] `on_conflict`row_key`time_column`range_from`range_to`partition_column`partition!(`upsert;`id;`time;2026.01.02D00:00:00.000000000;2026.01.03D00:00:00.000000000;`part;p)};
+        b:{[p;k] ([] id:k+til 3; time:3#2026.01.02D01:00:00.000000000; part:3#p; v:3#1f)};
+        .qetl.io.write_keyed[m;target;b[`P;0];o`P];
+        .qetl.io.write_keyed[m;target;b[`Q;10];o`Q];
+        h:.qetl.io.handed[m;target;`upsert;b[`Q;10];o`Q];
+        .qunit.assertEquals[(count h;distinct h`part);(3;enlist `Q);"only Q's rows, not P's"]}'[ms;`iopart_hdb`iopart_mem]};
+
+/ a date only date_skew reaches, lacking a column a worker has since added, holds no row of the window: skipped. One that holds rows of the window refuses, saying what to do.
+.qt.qetl.io.test_a_neighbor_date_without_a_new_column_is_skipped_unless_it_holds_rows_of_the_window:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`time];
+    o:{[a;b] `on_conflict`row_key`time_column`range_from`range_to!(`upsert;`id;`ev;a;b)};
+    old:([] id:1 2; time:2026.01.02D10:00:00.000000000 2026.01.02D11:00:00.000000000; ev:2026.01.02D10:00:00.000000000 2026.01.02D11:00:00.000000000);
+    cur:([] id:3 4; time:2026.01.03D10:00:00.000000000 2026.01.03D11:00:00.000000000; ev:2026.01.03D10:00:00.000000000 2026.01.03D11:00:00.000000000; v:1 2f);
+    .qetl.io.write_keyed[m;`ionb;old;o[2026.01.02D;2026.01.03D]];
+    .qetl.io.write_keyed[m;`ionb;cur;o[2026.01.03D;2026.01.04D]];
+    w:o[2026.01.03D;2026.01.04D],enlist[`reach]!enlist 1D;
+    .qunit.assertEquals[(.qetl.io.handed[m;`ionb;`upsert;cur;w])`id;3 4;"the previous date has no v and no row of the window: skipped"];
+    / filed on the 4th by its time, but stamped inside the window by ev
+    late:([] id:enlist 5; time:enlist 2026.01.04D00:00:05.000000000; ev:enlist 2026.01.03D23:59:59.000000000);
+    .qetl.io.write_keyed[m;`ionb;late;o[2026.01.03D;2026.01.05D]];
+    .qunit.assertThrows[{.qetl.io.handed . x};(m;`ionb;`upsert;cur;w);"*uqs data check --apply*";"a date that does hold rows of the window refuses, naming the remedy"]};
+
+/ a column named like a local of the reader (`part`) no longer shadows it
+.qt.qetl.io.test_a_column_named_part_is_read:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`time];
+    b:([] id:1 2; time:2#2026.01.02D10:00:00.000000000; part:`a`b);
+    o:`on_conflict`row_key`time_column`range_from`range_to!(`upsert;`id;`time;2026.01.02D;2026.01.03D);
+    .qetl.io.write_keyed[m;`iopartcol;b;o];
+    .qunit.assertEquals[(.qetl.source.local_read[root;`table`columns`time!(`iopartcol;`id`part;`time);2026.01.02D;2026.01.03D])`part;`a`b;"read, not 'type"]};
 
 / a table a killed write parked in staging is refused, not read as empty
 .qt.qetl.io.test_a_parked_partition_is_refused_not_read_as_empty:{[t]

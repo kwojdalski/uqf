@@ -398,7 +398,7 @@
     $[(not `replace=strategy) and `held in key mgr; (mgr`held)[target;batch;opts]; .qetl.io.kept[mgr;strategy;batch;opts`row_key]]}
 
 / Private: the rows of a table inside a window, as the write's opts name it - a worker that shares the dataset with others owns its
-/ partition's rows only (as without_superseded). Without a window column the table is the window.
+/ partition's rows only (as without_superseded).
 / @private
 .qetl.io.in_window:{[t;opts]
     if[not opts[`time_column] in cols t; :t];
@@ -411,6 +411,8 @@
 .qetl.io.held_memory:{[target;batch;opts]
     if[not target in tables `.; :0#batch];
     t:value target;
+    / no window column to cut on: the batch, as the write folded it - the whole table would be every window's rows
+    if[not opts[`time_column] in cols t; :batch];
     (cols[batch] inter cols t)#.qetl.io.in_window[t;opts]}
 
 / Private: how many rows of `batch` a keyed write put in the target - what
