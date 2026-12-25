@@ -620,6 +620,17 @@ The refill of an attached stack that needs an `--override` also needs a
 `--reason` from you. Rows the ledger does not record, such as those of
 `data seed`, are lost without a warning beyond the question `--apply` asks.
 
+A replay that is refused or dies before it deletes a table gives that table its
+claims back, and there is then nothing to refill. If the `uqs` that runs it is
+killed, the claims stay withdrawn: look whether the backfilled rows are still
+there before you refill them.
+
+Rows that went through a receiver (`--writer`) are also in the receiver's batch
+journal, which would answer the refill as already written. The replay takes them
+out of a journal beside the ledger, and is refused while that receiver runs:
+stop it first. For a journal on another machine the refill says what to do
+there.
+
 The replay holds the HDB root exclusively until `tpreplay1` has finished, so no
 backfill, compression or end of day writes beside it. It is refused, naming the
 holder, when something else holds the root; `uqs` waits for the process to exit.

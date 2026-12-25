@@ -375,8 +375,10 @@ qetl.io.remote,max_staged_rows,value,,
 qetl.io.remote,open,function,1,path
 qetl.io.remote,opt_keys,value,,
 qetl.io.remote,permitted,function,1,msg
+qetl.io.remote,put_back,function,2,path ids
 qetl.io.remote,recover,function,4,attachment dataset range_from range_to
 qetl.io.remote,reloads,table,,
+qetl.io.remote,replaced,function,4,path cl d mark
 qetl.io.remote,request_keys,value,,
 qetl.io.remote,serve,function,3,attachment dataset g
 qetl.io.remote,spool,dict,,
@@ -1332,6 +1334,7 @@ qetl.retention,kinds,value,,
 qetl.retention,ledger_age,dict,,
 qetl.retention,plan,function,2,name as_of
 qetl.retention,plan_cols,value,,
+qetl.retention,put_back,function,2,cl since
 qetl.retention,record_schema,value,,
 qetl.retention,run,function,3,name as_of opts
 qetl.retention,withdraw_on,function,2,ds d

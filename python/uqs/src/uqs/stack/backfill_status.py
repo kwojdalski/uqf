@@ -29,6 +29,8 @@ OWNER_SUBDIR = "backfills"
 #: In a destination's state directory: the receiver or import working on its batch journal,
 #: from whichever attach root (uqs.attach.journal_owner writes it).
 JOURNAL_OWNER = "remote_journal.owner.json"
+#: The batch journal itself.
+JOURNAL = "remote_journal"
 RESULT_PREFIX = "RESULT "
 #: What a spool import's worker name ends in (`<dataset>.receiver-import`): it logs an `IMPORT`
 #: line and no RESULT, so it is no worker's run and has no outcome to read.

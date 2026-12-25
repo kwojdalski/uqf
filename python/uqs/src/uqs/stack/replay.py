@@ -51,10 +51,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from uqs import remedy
+from uqs.interpreter import q_interpreter
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
-from uqs.stack import hdb_alter, replay_hold, replay_tables, runtime
+from uqs.stack import alive, hdb_alter, hdb_settle, replay_claims, replay_hold, runtime
 from uqs.stack.alive import _command_lines
+from uqs.stack.env import with_interpreter
 from uqs.stack.replay_fence import Env, replayable_days, require_handed_over
 from uqs.stack.replay_logs import LOG_DIR, log_date, log_dirs, resolve_log_dir
 from uqs.stack.replay_plan import ReplayPlan, origins
@@ -313,20 +315,46 @@ def start(
     if replay.day is None:
         raise UqsError("which tables the log holds was not established, so nothing is replayed")
     flags = replay.flags()
+    env = with_interpreter(paths)
+    q = q_interpreter(env)
+    if q is None:
+        raise UqsError("a replay holds the HDB root, which needs q; set QCMD")
     log.debug(
         "replaying {} into {} under stackid {}", replay.log_dir, replay.hdb_dir, replay.base_port
     )
-    withdrawn: list[str] = []
+    done = replay_claims.Withdrawal()
 
     def launch() -> subprocess.CompletedProcess[str]:
-        replay_tables.withdraw(paths, replay)
-        withdrawn.extend([f"refill: {c}" for c in replay.refills] + list(replay.by_hand))
+        hdb_settle.settle_staging(paths, q, env, replay.hdb_dir)
+        if replay.claims:
+            log.warning(
+                "withdrawing the coverage of {} for {} while it is replayed. If this uqs is "
+                "killed, look whether its backfilled rows are still there before refilling them "
+                "or importing their spool again: one that appends would store them twice",
+                ", ".join(dict.fromkeys(c["table"] for c in replay.claims)), replay.day,
+            )  # fmt: skip
+        replay_claims.withdraw(paths, replay, done)
         return runtime.run_torq_sh(
             paths,
             ["start", REPLAY_PROCNAME, "-extras", *flags],
             base_port=replay.base_port,
             capture=capture,
         )
+
+    def settled() -> None:
+        """Undo the withdrawal over rows the replay never deleted."""
+        if not done.claims or REPLAY_PROCNAME in alive.running(paths, replay.base_port):
+            return
+        try:
+            replay_claims.put_back(paths, replay, done)
+        except UqsError as exc:
+            log.warning(
+                "the coverage of rows the replay did not delete could not be put back ({}): "
+                "look whether they are still there before you refill any", exc,
+            )  # fmt: skip
+            return
+        if not done.claims:
+            log.info("the replay deleted no backfilled row, and their coverage is back")
 
     try:
         # tpreplay1 writes the live HDB with none of uqf's locks (#3106): hold the root for it.
@@ -337,10 +365,19 @@ def start(
             replay.base_port,
             launch,
             reload=lambda: own_readers(paths, replay),
+            after=settled,
         )
     finally:  # however it ended: the claims are gone, so the rows are to be backfilled again
-        for said in withdrawn:
-            log.warning("coverage of replaced backfilled rows was withdrawn - {}", said)
+        gone = {c["table"] for c in done.claims}
+        for text in (x for table, x in replay.told if table in gone - done.kept):
+            log.warning("coverage of replaced backfilled rows was withdrawn - {}", text)
+        for table in sorted(gone & done.kept):
+            log.warning(
+                "the replay deleted no row of {} for {}, but coverage of it stays withdrawn: "
+                "another run filed coverage over the same window meanwhile, or it could not be put "
+                "back. Look which rows are there before you refill any: a backfill that appends "
+                "would store them twice", table, replay.day,
+            )  # fmt: skip
 
 
 def own_readers(paths: UqsPaths, replay: ReplayPlan) -> list[dict]:
