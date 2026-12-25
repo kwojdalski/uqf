@@ -82,8 +82,37 @@ def test_a_reader_that_fails_does_not_leave_the_child_running():
     assert _gone(seen[0]) and seen.count("tick\n") == 1
 
 
-def test_the_child_is_in_no_group_of_the_commands():
-    """A terminal's Ctrl-C ended the q wherever it was, mid-publish or mid-swap."""
+def test_the_child_stays_in_the_commands_group():
+    """In a session of its own it outlived a closed terminal, a Ctrl-Z and a kill of the group:
+    the signals uqs does not take must still reach it."""
     ended = _run(lambda line: None if line != "tick\n" else signal.raise_signal(signal.SIGINT))
     pid, group = ended.stdout.split("\n")[0].split()
-    assert group == pid != str(os.getpgid(0))
+    assert group == str(os.getpgid(0)) != pid
+
+
+@pytest.mark.parametrize("sig", q_child.BLOCKED)
+def test_a_signal_the_terminal_sends_the_child_too_does_not_end_it(sig):
+    sent = []
+
+    def on_line(line):
+        if not sent:
+            sent.append(int(line.split()[0]))
+            os.kill(sent[0], sig)
+        elif line == "tick\n" and len(sent) < 5:
+            sent.append(line)
+        elif len(sent) == 5:
+            sent.append(line)
+            signal.raise_signal(signal.SIGTERM)
+
+    assert _run(on_line).code == 0
+
+
+def test_the_child_is_stopped_although_nothing_can_be_said(monkeypatch):
+    """A closed terminal: the notice raised EIO out of the handler, before the stop."""
+
+    def gone(fd, data):
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(q_child.os, "write", gone)
+    ended = _run(lambda line: line == "tick\n" and signal.raise_signal(signal.SIGHUP))
+    assert (ended.code, ended.signalled) == (0, True) and _gone(ended.stdout)

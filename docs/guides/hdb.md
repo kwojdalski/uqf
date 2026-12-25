@@ -441,13 +441,14 @@ TorQ counts it. With a range the policy's minimum age is set aside, and
 `--older-than` alone bounds the age. The newest partition is never compressed: a
 range that ends on it (`--to`, `--date`) is refused, and a selection with no end
 of its own (`--older-than`, `--from` or `--days` alone) leaves it out.
-`--stop-file FILE`, `--stop-at TIME` (with its timezone), a Ctrl-C and a SIGTERM
-end the run cleanly before the next column (a second signal, two seconds or more
-later, ends it at once); `--reserve-bytes` is the free space to keep. The codec
-must be one this q can write: `gzip` and `qipc` on KDB-X and PeachQ, `snappy`
-where its library is present. An unsupported one is refused by name, never
-replaced by gzip. A nested column is written in KX's `c` and `c#` layout or the
-run is refused before it starts, which PeachQ always does.
+`--stop-file FILE`, `--stop-at TIME` (with its timezone), a Ctrl-C, a SIGTERM
+and a closed terminal end the run cleanly before the next column (a second
+signal, two seconds or more later, ends it at once); `--reserve-bytes` is the
+free space to keep. The codec must be one this q can write: `gzip` and `qipc` on
+KDB-X and PeachQ, `snappy` where its library is present. An unsupported one is
+refused by name, never replaced by gzip. A nested column is written in KX's `c`
+and `c#` layout or the run is refused before it starts, which PeachQ always
+does.
 
 Each partition's table is worked under a claim on `table/partition`. Each column
 is read, written compressed into `--tmp-dir`, and verified against its source:
@@ -592,10 +593,11 @@ the plant when more than one is up with a log of its own.
 
 It replays the tables you name with `--table`, or every table the log has rows
 of; the plan lists them. No other table is touched: a table the plant knows but
-logged nothing for keeps its partition, and so does one only a backfill wrote.
-Before anything starts it refuses a name the log has no rows of, a table the
-schema file does not define, a torn or missing log file, and a log whose tables
-cannot be told. A gzipped log is replayed on Linux only.
+logged nothing for keeps its partition, and so does one only a backfill wrote. A
+table of the schema that the day has no partition for is written empty, as a
+partitioned database needs. Before anything starts it refuses a name the log has
+no rows of, a table the schema file does not define, a torn or missing log file,
+and a log whose tables cannot be told. A gzipped log is replayed on Linux only.
 
 A table can hold both logged rows and rows a backfill published. When the
 coverage ledger claims rows of it for that day, the replay is refused until you
@@ -605,10 +607,12 @@ name it:
 uqs data replay --date 2026-09-22 --replace-backfilled quote --apply
 ```
 
-That deletes the backfilled rows, withdraws their coverage and prints the
-`uqs job backfill` command that puts them back; run it after the replay. Rows
-the ledger does not record, such as those of `data seed`, are lost without a
-warning beyond the question `--apply` asks.
+For an attached stack's database the ledger is the attachment's; if the
+attachment is gone, the replay can only warn. The option deletes the backfilled
+rows, withdraws their coverage and prints the `uqs job backfill` command that
+puts them back; run it after the replay. Rows the ledger does not record, such
+as those of `data seed`, are lost without a warning beyond the question
+`--apply` asks.
 
 The replay holds the HDB root exclusively until `tpreplay1` has finished, so no
 backfill, compression or end of day writes beside it. It is refused, naming the
@@ -653,18 +657,18 @@ refused, since the rows would become that stack's history. Point it at a scratch
 runtime: `uqs data sample` copies a slice of an HDB, and a runtime on another
 base port takes it.
 
-`--stop-file FILE`, `--stop-at TIME`, a Ctrl-C and a SIGTERM end the run cleanly
-between batches, never inside a tie, and print the command to resume it:
-`--from` is the first event not sent, so the rest is sent exactly once. A second
-signal, two seconds or more later, ends it at once. A stop waits for an event
-whose own date is the partition it is filed in, since `--from` reads from the
-partition of its date: a row filed just across midnight is sent before the run
-stops. A lost connection ends the run the same way, but the batch in flight may
-have been stored and is then sent again; a connection lost at a row filed across
-midnight names no resume point. Order is exact within a date partition and
-partition order across them: a row belongs to the partition of its plant `time`,
-and a `source_time` just across midnight is not moved. It replays recorded data
-as it is: it adds no gaps, bursts or crossed books.
+`--stop-file FILE`, `--stop-at TIME`, a Ctrl-C, a SIGTERM and a closed terminal
+end the run cleanly between batches, never inside a tie, and print the command
+to resume it: `--from` is the first event not sent, so the rest is sent exactly
+once. A second signal, two seconds or more later, ends it at once. A stop waits
+for an event whose own date is the partition it is filed in, since `--from`
+reads from the partition of its date: a row filed just across midnight is sent
+before the run stops. A lost connection ends the run the same way, but the batch
+in flight may have been stored and is then sent again; a connection lost at a
+row filed across midnight names no resume point. Order is exact within a date
+partition and partition order across them: a row belongs to the partition of its
+plant `time`, and a `source_time` just across midnight is not moved. It replays
+recorded data as it is: it adds no gaps, bursts or crossed books.
 
 ## Checking a dataset's producers
 

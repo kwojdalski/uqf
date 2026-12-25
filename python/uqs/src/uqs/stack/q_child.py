@@ -3,20 +3,25 @@
 `uqs data replay --into-tickerplant` and `uqs data compress --offline` read their q's lines
 until it exits. A signal to uqs alone (`kill`, a supervisor) ended uqs and not the q, which went
 on publishing history, or rewriting columns, with nobody reading; one to the whole group (a
-terminal's Ctrl-C) ended the q wherever it was. So the q is in a session of its own, uqs
-takes the signals (replay_hold.signals_taken), and the first one asks the q to stop at its next
-safe point, through the file STOP_VAR names, which both scripts look for where they look
-for --stop-file. uqs then waits for it, and reads its closing document as for any stop. A later
-signal ends the q at once: a batch may then have been sent, or a column be left for the next run
-to recover.
+terminal's Ctrl-C, or its closing) ended the q wherever it was. So the q starts with the signals
+that end a command blocked (BLOCKED), uqs takes them (replay_hold.signals_taken), and the first
+one asks the q to stop at its next safe point, through the file STOP_VAR names, which both
+scripts look for where they look for --stop-file. uqs then waits for it, and reads its closing
+document as for any stop. A later signal ends the q at once: a batch may then have been sent, or
+a column be left for the next run to recover.
 
-shortcut: a SIGKILL of uqs cannot be passed on, so the q of a replay with no progress line runs
-on; give the q its parent's pid to watch if that is ever met.
+The q stays in uqs's own process group: what cannot be taken, or is not a request to end, still
+reaches both at once - a Ctrl-Z and the `fg` after it, a SIGSTOP or a SIGKILL of the group.
+
+shortcut: a SIGKILL of the uqs pid alone cannot be passed on, so the q of a replay with no progress
+line runs on; give the q its parent's pid to watch if that is ever met.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
+import signal
 import subprocess
 import tempfile
 import time
@@ -31,6 +36,8 @@ STOP_VAR = "UQF_STOP_FILE"
 #: Seconds in which another signal is the same request: `timeout` signals a command and
 #: then its group, and a supervisor sends SIGTERM and SIGHUP together.
 FORCE_AFTER_S = 2.0
+#: Taken by uqs, and blocked in the q: a blocked signal stays so across exec.
+BLOCKED = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 #: What a command ended by a signal exits with.
 EXIT_INTERRUPTED = 130
 
@@ -80,20 +87,22 @@ def run(
             nonlocal signals
             signals += 1
             if not asked:
+                end()  # before anything is said: the terminal may be what has gone
                 if stoppable:  # not logged: the signal may have landed inside the logger
-                    os.write(2, b"stopping at the next safe point; signal again to end at once\n")
-                end()
+                    with contextlib.suppress(OSError):
+                        os.write(2, b"stopping at the next safe point; signal again to end it\n")
             elif time.monotonic() - asked > FORCE_AFTER_S:
                 end(again=True)
 
-        with signals_taken(signalled):
-            child = subprocess.Popen(  # noqa: S603 - argv, never a shell
-                cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err,
-                text=True, errors="replace", cwd=cwd, env={**env, STOP_VAR: str(stop)},
-                start_new_session=True,
-            )  # fmt: skip
-            if signals and not stoppable:  # it landed while the child was being made
-                child.kill()
+        with signals_taken(signalled, BLOCKED):
+            before = signal.pthread_sigmask(signal.SIG_BLOCK, BLOCKED)
+            try:  # one that lands meanwhile is delivered once the mask is back, to `signalled`
+                child = subprocess.Popen(  # noqa: S603 - argv, never a shell
+                    cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err,
+                    text=True, errors="replace", cwd=cwd, env={**env, STOP_VAR: str(stop)},
+                )  # fmt: skip
+            finally:
+                signal.pthread_sigmask(signal.SIG_SETMASK, before)
             assert child.stdout is not None
             for line in child.stdout:
                 out.append(line)

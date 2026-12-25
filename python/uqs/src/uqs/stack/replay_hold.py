@@ -86,11 +86,13 @@ class Interrupts:
 
 
 @contextlib.contextmanager
-def signals_taken(handler: Callable[[int, object], None]) -> Iterator[None]:
-    """`handler` in place of whatever took _STOPS, for the block."""
+def signals_taken(
+    handler: Callable[[int, object], None], signals: tuple[signal.Signals, ...] = _STOPS
+) -> Iterator[None]:
+    """`handler` in place of whatever took `signals`, for the block."""
     before = {}
     if threading.current_thread() is threading.main_thread():
-        before = {s: signal.getsignal(s) for s in _STOPS}
+        before = {s: signal.getsignal(s) for s in signals}
     taken = {s: was for s, was in before.items() if was not in (signal.SIG_IGN, None)}
     try:
         for s in taken:

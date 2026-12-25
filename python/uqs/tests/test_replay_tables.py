@@ -19,7 +19,7 @@ from plain_cli import PlainRunner
 from uqs import cli
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsUsageError, default_paths, repo_root
-from uqs.stack import replay, replay_hold, replay_tables, runs, runtime
+from uqs.stack import attach_state, replay, replay_hold, replay_tables, runs, runtime
 from uqs.stack.procs import VENDORED_LOAD_OVERLAY
 
 runner = PlainRunner()
@@ -300,3 +300,72 @@ def test_backfilled_rows_are_deleted_only_when_the_table_is_named(day, monkeypat
 def test_a_plan_that_was_not_settled_starts_nothing(day):
     with pytest.raises(UqsError, match="which tables the log holds was not established"):
         replay.start(day.paths, day.plan)
+
+
+def test_a_schema_table_the_day_lacks_is_written_empty_and_no_other_is_touched(day):
+    """An end of day that died part way, or a day older than a table: TorQ's own replay of the
+    whole log wrote every schema table, and a day short of one fails every query over it."""
+    for table in ("trade", "fx_markout"):
+        shutil.rmtree(day.hdb / DAY / table)
+    odd = day.hdb / DAY / "fx_markout"
+    before = _bytes(day.hdb, but=("quote", "trade", "fx_markout"))
+    said = _tpreplay1(day, _settle(day, "quote").flags())
+    assert "replay complete" in said, said
+    assert (_count(day, "quote"), _count(day, "trade"), _count(day, "fx_markout")) == (9, 0, 0)
+    assert _bytes(day.hdb, but=("quote", "trade", "fx_markout")) == before
+    for other in (day.hdb / DAY / "my_backfilled", day.hdb / "2026.12.01" / "my_backfilled"):
+        shutil.rmtree(other)  # q reads the tables of the last partition in every other
+    ask = day.tmp / "ask.q"
+    ask.write_text('system "l ",.z.x 0; -1 "ROWS ",string count select from fx_markout '
+                   "where date within 2026.12.01 2026.12.02; exit 0;")  # fmt: skip
+    assert "ROWS 5" in _q(ask, str(day.hdb)).stdout
+    shutil.rmtree(odd)  # a directory that is there is left alone, whatever is in it
+    odd.mkdir()
+    (odd / "note").write_text("mine")
+    assert "replay complete" in _tpreplay1(day, _settle(day, "quote").flags())
+    assert [f.name for f in odd.iterdir()] == ["note"]
+
+
+def _claimed(day, status: Path, text: str) -> None:
+    status.mkdir(parents=True, exist_ok=True)
+    claim = day.tmp / "claim.q"
+    claim.write_text(CLAIM_Q[: CLAIM_Q.index(".qetl.coverage")] + text + "\nexit 0\n")
+    done = _q(claim, UQF_STATUS_DIR=str(status))
+    assert (status / "etl_coverage").exists(), done.stdout + done.stderr
+
+
+def test_every_claim_without_a_run_keeps_its_own_refill(day, monkeypatch):
+    """What a cut leaves of a claim names no run: q's null guid, which grouped them all into
+    one, and the other refills were never printed."""
+    status = day.tmp / "data" / "status"
+    monkeypatch.setenv("UQF_STATUS_DIR", str(status))
+    _claimed(day, status, "\n".join(
+        f".qetl.coverage.stage_written[`quote;`{part};`v1;2026.12.02D00;2026.12.0{to}D00;"
+        "3;enlist 2026.12.02];" for part, to in (("EURUSD", 3), ("GBPUSD", 3), ("USDJPY", 5))
+    ))  # fmt: skip
+    plan = _settle(day, "quote", replace_backfilled=["quote"])
+    assert len(plan.claims) == 3 and {c["run_id"].strip("0-") for c in plan.claims} == {""}
+    assert len(plan.refills) == 3 and "quote partition EURUSD for [2026-12-02" in plan.refills[0]
+
+
+def test_an_attached_stacks_backfills_are_protected_too(day, monkeypatch, log_text):
+    """Its ledger is this runtime's, in the attached destination's state directory: --hdb at
+    that stack's database deleted its backfilled rows without a word."""
+    monkeypatch.setenv("UQF_STATUS_DIR", str(day.tmp / "data" / "status"))
+    monkeypatch.setenv("UQS_ATTACH_DIR", str(day.tmp / "attachments"))
+    state = day.tmp / "data" / "status" / "attached" / "desk-0123456789ab"
+    _claimed(day, state, ".qetl.coverage.stage_written[`quote;`;`v1;2026.12.02D00;"
+             "2026.12.03D00;30;enlist 2026.12.02];")  # fmt: skip
+    native = day.tmp / "native" / "hdb"
+    native.parent.mkdir()
+    day.hdb.rename(native)
+    day.plan = dataclasses.replace(day.plan, hdb_dir=native)
+    assert _settle(day).claims == ()  # which HDB it is of cannot be told: said, not guessed
+    assert "claims rows of these tables for 2026.12.02, and the attachment" in log_text()
+    config = day.tmp / "attachments" / "desk" / attach_state.CONFIG_FILE
+    config.parent.mkdir(parents=True)
+    config.write_text(json.dumps({"storage": {"hdb_dir": str(native)}}))
+    with pytest.raises(UqsError, match="quote holds rows for 2026.12.02 that a backfill publ"):
+        _settle(day)
+    config.write_text(json.dumps({"storage": {"hdb_dir": "/another/hdb"}}))
+    assert _settle(day).claims == ()

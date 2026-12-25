@@ -29,12 +29,17 @@ from pathlib import Path
 from typing import Any
 
 from uqs.interpreter import q_interpreter
+from uqs.logger import get_logger
 from uqs.model import load_plan_q
 from uqs.model.declarations import read_declarations
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
-from uqs.stack import rerun, runs
+from uqs.stack import attach_state, rerun, runs
+from uqs.stack.attach_config_check import CONFIG_FILE
+from uqs.stack.backfill_status import STATE_SUBDIR
 from uqs.stack.env import with_interpreter
 from uqs.stack.replay_plan import ReplayPlan
+
+log = get_logger()
 
 #: Reads a day's logs as tickerlogreplay.q would: the files stpmeta names, by the last part
 #: of each name (a copied directory replays too), dated by the name. One file is read no
@@ -189,14 +194,37 @@ def settle(
     return replace(settled, claims=tuple(claims), refills=refills(paths, claims))
 
 
-def _ledgers(paths: UqsPaths, hdb_dir: Path) -> list[Path]:
-    """The status directories whose etl_coverage may describe `hdb_dir`: this runtime's for
-    its own HDB, else the one beside the database, where a runtime keeps it."""
-    if hdb_dir.resolve() == paths.hdb_dir.resolve():
-        dirs = [runs.status_dir(paths), runs.recorded_status_dir(paths)]
-    else:
-        dirs = [hdb_dir.parent / "status"]
-    return [d for d in dict.fromkeys(dirs) if (d / "etl_coverage").exists()]
+def _pinned_hdb(state: Path) -> Path | None:
+    """The HDB directory the attachment of an attached destination's `state` directory pins;
+    None when its configuration is gone or names none."""
+    name = state.name.rpartition("-")[0]
+    try:
+        config = json.loads((attach_state.directory(name) / CONFIG_FILE).read_text())
+        pinned = config["storage"]["hdb_dir"]
+    except UqsError, OSError, ValueError, KeyError, TypeError:
+        return None
+    return Path(pinned) if pinned else None
+
+
+def _ledgers(paths: UqsPaths, hdb_dir: Path) -> tuple[list[Path], list[Path]]:
+    """The status directories whose etl_coverage describes `hdb_dir` - this runtime's for its own
+    HDB, else the one beside the database, where a runtime keeps it, and that of each attachment
+    pinning it - and the attached ones that cannot be told to be another HDB's."""
+    own = list(dict.fromkeys([runs.status_dir(paths), runs.recorded_status_dir(paths)]))
+    here = hdb_dir.resolve()
+    ours = own if here == paths.hdb_dir.resolve() else [hdb_dir.parent / "status"]
+    unknown = []
+    for state in (s for d in own for s in sorted((d / STATE_SUBDIR).glob("*-*"))):
+        pinned = _pinned_hdb(state)
+        if pinned is None:
+            unknown.append(state)
+        elif pinned.resolve() == here:
+            ours.append(state)
+
+    def kept(dirs: list[Path]) -> list[Path]:
+        return [d for d in dirs if (d / "etl_coverage").exists()]
+
+    return kept(ours), kept(unknown)
 
 
 def _ledger_q(paths: UqsPaths, plan: ReplayPlan, ledger: Path, expr: str) -> list[dict]:
@@ -215,9 +243,17 @@ def _claims(paths: UqsPaths, plan: ReplayPlan) -> list[dict[str, Any]]:
     """The coverage claims over the rows this replay deletes; none on a day the HDB lacks."""
     if not plan.day_in_hdb:
         return []
+    ours, unknown = _ledgers(paths, plan.hdb_dir)
+    for ledger in unknown:
+        if _ledger_q(paths, plan, ledger, ".qetl.retention.claims_on"):
+            log.warning(
+                "{} claims rows of these tables for {}, and the attachment it belongs to is "
+                "gone, so whether they are in {} cannot be told: any that are will be deleted",
+                ledger, plan.day, plan.hdb_dir,
+            )  # fmt: skip
     return [
         {"table": c.pop("dataset"), **c, "ledger": str(ledger)}
-        for ledger in _ledgers(paths, plan.hdb_dir)
+        for ledger in ours
         for c in _ledger_q(paths, plan, ledger, ".qetl.retention.claims_on")
     ]
 
@@ -225,11 +261,25 @@ def _claims(paths: UqsPaths, plan: ReplayPlan) -> list[dict[str, Any]]:
 def _refill(paths: UqsPaths, claim: dict[str, Any]) -> str | None:
     """The backfill that puts a withdrawn claim's rows back: its own run's, repeated (coverage
     skips the windows it still has), else the one worker that fills the table."""
-    ran, facts = runs.show(paths, str(claim["run_id"]), directory=Path(claim["ledger"]))
+    ran, facts = (
+        runs.show(paths, claim["run_id"], directory=Path(claim["ledger"]))
+        if _attributed(claim)
+        else ([], [])
+    )
     if ran and (command := rerun.rerun_command(ran[0], facts=facts)):
         return command
     workers = [d.name for d in read_declarations(paths.repo_root) if d.dataset == claim["table"]]
     return rerun.rerun_command({**claim, "worker": workers[0]}) if len(workers) == 1 else None
+
+
+def _slice(claim: dict[str, Any]) -> str:
+    """The partition of its dataset a claim is for, if the dataset has any."""
+    return f" partition {claim['partition']}" if claim["partition"] else ""
+
+
+def _attributed(claim: dict[str, Any]) -> bool:
+    """Whether a claim names the run that made it: what a cut leaves of one has q's null guid."""
+    return bool(str(claim["run_id"] or "").strip("0-"))
 
 
 def refills(paths: UqsPaths, claims: Iterable[dict[str, Any]]) -> tuple[str, ...]:
@@ -237,11 +287,11 @@ def refills(paths: UqsPaths, claims: Iterable[dict[str, Any]]) -> tuple[str, ...
     A run is asked for once, however many windows it claimed."""
     by_run: dict[object, dict[str, Any]] = {}
     for i, c in enumerate(claims):
-        by_run.setdefault((c["table"], c["run_id"] or i), c)
+        by_run.setdefault((c["table"], c["run_id"] if _attributed(c) else i), c)
     said = [
         _refill(paths, c)
-        or f"backfill {c['table']} for [{c['range_from']}, {c['range_to']}) at source version "
-        f"{runs.untagged(str(c['source_version']))}"
+        or f"backfill {c['table']}{_slice(c)} for [{c['range_from']}, {c['range_to']}) "
+        f"at source version {runs.untagged(str(c['source_version']))}"
         for c in by_run.values()
     ]
     return tuple(dict.fromkeys(said))

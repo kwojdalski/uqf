@@ -128,7 +128,8 @@
 .qtorq.compress.digests:{[f]
     if[0=count .qtorq.compress.companions f; :()];
     @[{[f] v:get f; n:.qtorq.compress.digest_rows; k:count v;
-        enlist[k],{[v;n;i] md5 "c"$-8!(i;n) sublist v}[v;n] each n*til ceiling k%n};f;{[e] (e;first 1?0Ng)}]}
+        / indexed, not `sublist`: PeachQ's reads a mapped column from its start for every run
+        enlist[k],{[v;n;k;i] md5 "c"$-8!v i+til n&k-i}[v;n;k] each n*til ceiling k%n};f;{[e] (e;first 1?0Ng)}]}
 
 / Bring an HDB to the state TorQ's config asks for, with TorQ's own code, then check what
 / TorQ only logs. Files already in their target state are not touched. Nothing is
@@ -169,6 +170,13 @@
     ok:(.qtorq.compress.is_compressed each todo`fullpath)=todo[`calgo]>0;
     hashes_ok:{[f;h] .qtorq.compress.digests[f]~h}'[todo`fullpath;value hashes];
     bad:todo[`fullpath] where not ok & hashes_ok;
+    / .cmp keeps the original only where its own read-back failed: a column that does not read as it did was swapped, and the
+    / hash file .cmp did not move into place then holds its only good copy. Refused first and shortly: q cuts an error at 255 bytes
+    broken:todo[`fullpath] where not hashes_ok;
+    halves:h where not ()~/:key each h:`$string[broken],\:"_kdbtempzip#";
+    if[count broken;
+        '"qtorq.compress: ",string[count broken]," file(s) were not brought to their target state and do not read: delete nothing, see compression-policy.md - ",
+            ", " sv string $[count halves; halves; broken]];
     leftover:`$string[todo`fullpath],\:"_kdbtempzip";
     left:leftover where not ()~/:key each leftover;
     if[count bad,left;
