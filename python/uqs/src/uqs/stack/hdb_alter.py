@@ -206,7 +206,7 @@ def reload_own_readers(paths: UqsPaths, base_port: int | None = None) -> list[di
             # only nothing listening is "down"; a reset connection answered (STACKA-5)
             out.append(reader_row(row["procname"], "down" if refused(exc) else "failed", str(exc)))
             continue
-        text = said.decode() if isinstance(said, bytes) else str(said)
+        text = said.decode(errors="replace") if isinstance(said, bytes) else str(said)
         outcome = "reloaded" if text == "reloaded" else "failed"
         out.append(reader_row(row["procname"], outcome, text))
     return out

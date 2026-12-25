@@ -199,7 +199,7 @@ def _ask(paths: UqsPaths, sc: Scope, expr: str, timeout: int, query: Query | Non
                 f"loaded one - {remedy.command(f'restart {PROCESS}', sc.base_port)}"
             ) from None
         raise UqsError(f"{PROCESS}: {text}") from None
-    raw = said.decode() if isinstance(said, bytes) else str(said)
+    raw = said.decode(errors="replace") if isinstance(said, bytes) else str(said)
     return json.loads(raw)
 
 
